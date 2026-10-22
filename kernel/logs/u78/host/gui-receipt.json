@@ -7,12 +7,13 @@
     "/workspace/scratch/u78-gui-release"
   ],
   "cwd": "/workspace/veridian-os",
-  "head_verified": "ad630112779d3eae9eb23fa9ba5c40d4e217c411",
+  "head_verified": "5bc96fc19802dc21b8a70b80dfece83648156ccb",
   "dirty_when_verified": false,
+  "started": "2026-10-22T09:30:48.055829+00:00",
+  "exit": 0,
+  "finished": "2026-10-22T09:31:42.584107+00:00",
   "passed": 545,
   "failed": 0,
-  "exit": 0,
   "compiler": "rustc opt-level1; overflow checks and debug assertions enabled",
-  "source_pins": 166,
-  "finished": "2026-10-22T09:10:47.211235+00:00"
+  "source_pins": 166
 }

@@ -9,14 +9,49 @@ sys.path.insert(0,str(ROOT/'tools'))
 def sha(b):return hashlib.sha256(b).hexdigest()
 def read(p):return json.loads(Path(p).read_text())
 def git(*a):return subprocess.check_output(['git',*a],cwd=ROOT)
+def equivalent_build(run,image,session):
+ """Recheck the host-only cfg correction against the actually booted bytes."""
+ rebuilt=SCRATCH/'u78-hostcfg-build';command=read(SCRATCH/'u78-hostcfg-command.json');current=read(rebuilt/'image.json')
+ assert command['exit']==0 and not command['dirty'] and '--build-only' in command['argv']
+ importlib.import_module('run-u78-tcg').validate(current,rebuilt)
+ assert set(current['source_sha256'])==set(image['source_sha256'])
+ changed=[n for n,h in image['source_sha256'].items() if current['source_sha256'][n]!=h]
+ assert changed==['console/src/main.rs'],changed
+ before=git('show',session['head']+':console/src/main.rs');after=(ROOT/'console/src/main.rs').read_bytes()
+ assert after==before.replace(b'    if !wide_math::native_self_check()',b'    #[cfg(target_os="none")] if !wide_math::native_self_check()',1).replace(b'    print("[CONSOLE] wide-integer selfcheck PASS cases=8',b'    #[cfg(target_os="none")] print("[CONSOLE] wide-integer selfcheck PASS cases=8',1)
+ for name,digest in current['source_sha256'].items():
+  assert sha((ROOT/name).read_bytes())==digest,name
+  assert sha(git('show',command['head']+':'+name))==digest,name
+ assert set(current['sha256'])==set(image['sha256'])
+ archive='esp/EFI/veridian/initramfs.tar'
+ assert [n for n in current['sha256']if current['sha256'][n]!=image['sha256'][n]]==[archive]
+ for name,digest in current['sha256'].items():assert sha((rebuilt/name).read_bytes())==digest,name
+ import tarfile
+ old_raw=(run/archive).read_bytes();new_raw=(rebuilt/archive).read_bytes();assert sha(old_raw)==image['sha256'][archive]
+ old_normalized=bytearray(old_raw);new_normalized=bytearray(new_raw);members=[]
+ with tarfile.open(run/archive)as old,tarfile.open(rebuilt/archive)as new:
+  assert old.getnames()==new.getnames() and len(old.getnames())==25
+  for a,b in zip(old.getmembers(),new.getmembers()):
+   assert a.isfile() and b.isfile() and a.offset==b.offset
+   left,right=a.get_info(),b.get_info()
+   assert all(left[k]==right[k]for k in left if k not in ['mtime','chksum'])
+   payload=old.extractfile(a).read();assert payload==new.extractfile(b).read()
+   assert sha(payload)==current['sha256']['stage/'+a.name]
+   old_normalized[a.offset+136:a.offset+156]=bytes(20);new_normalized[b.offset+136:b.offset+156]=bytes(20)
+   members.append(dict(name=a.name,bytes=len(payload),sha256=sha(payload),header_offset=a.offset,old_mtime=a.mtime,new_mtime=b.mtime))
+ assert old_normalized==new_normalized
+ parser='init/src/tar.rs';parser_sha=sha((ROOT/parser).read_bytes());assert sha(git('show',session['head']+':'+parser))==parser_sha
+ return dict(verdict='PASS',scope='After the QEMU run, a host cargo-check found a native-only function called by an ungated entry point. Only two target_os=none attributes were added, on the same source lines. The rebuilt 25 staged ELFs, kernel, bootloader, separate init and D1 fixture are byte-identical to the executed image. The tar differs only in per-header mtime and checksum fields ignored by the unchanged init parser. No new native execution is claimed for the build-only reconstruction.',native_head=session['head'],rebuild_head=command['head'],changed_source=changed,source_pins=len(current['source_sha256']),identical_nonarchive_image_members=len(current['sha256'])-1,console_elf_sha256=current['sha256']['stage/console.elf'],original_archive_sha256=sha(old_raw),rebuilt_archive_sha256=sha(new_raw),normalized_archive_sha256=sha(old_normalized),ignored_tar_header_ranges={'mtime':[136,148],'checksum':[148,156]},archive_members=members,parser=parser,parser_sha256=parser_sha)
+
 def main():
  run=SCRATCH/'u78-native-tcg';session=read(run/'session.json');image=read(run/'image.json');command=read(SCRATCH/'u78-native-command.json');native=importlib.import_module('run-u78-tcg')
  assert session['verdict']=='PASS' and command['exit']==0 and not session['dirty'] and not command['dirty']
  assert session['head']==command['head'] and session['backend']=='TCG' and session['smp']==1
  assert command['argv'][command['argv'].index('--icount')+1]=='3'
  native.validate(image,run)
+ equivalence=equivalent_build(run,image,session)
+ equivalence_receipt=SCRATCH/'u78-native-equivalence.json';equivalence_receipt.write_text(json.dumps(equivalence,indent=2)+'\n')
  for name,digest in image['source_sha256'].items():
-  assert sha((ROOT/name).read_bytes())==digest,name
   assert sha(git('show',session['head']+':'+name))==digest,name
  for name,digest in image['sha256'].items():
   if name!='d1.img':assert sha((run/name).read_bytes())==digest,name
@@ -124,6 +159,15 @@ def main():
  keep(SCRATCH/'u78-source.log','checks/source.log.gz',True);keep(SCRATCH/'u78-source-command.json','checks/source-command.json')
  keep(SCRATCH/'u78-source-archive.json','checks/previous-binary-archive.json');keep(SCRATCH/'u78-format.log','checks/format.log');keep(SCRATCH/'u78-format-receipt.json','checks/format-receipt.json')
  keep(SCRATCH/'u78-cache-recovery.json','checks/cache-recovery.json')
+ keep(equivalence_receipt,'checks/native-equivalence.json')
+ keep(SCRATCH/'u78-hostcfg-build/image.json','rebuild/image.json')
+ keep(SCRATCH/'u78-hostcfg-command.json','rebuild/command.json')
+ keep(SCRATCH/'u78-hostcfg-build.log','rebuild/runner.log.gz',True)
+ keep(SCRATCH/'u78-hostcfg-build/build.log','rebuild/build.log.gz',True)
+ keep(run/'esp/EFI/veridian/initramfs.tar','rebuild/executed-initramfs.tar.gz',True)
+ keep(SCRATCH/'u78-hostcfg-build/esp/EFI/veridian/initramfs.tar','rebuild/rebuilt-initramfs.tar.gz',True)
+ keep(SCRATCH/'u78-hostcfg-gate-attempt.json','findings/host-target/receipt.json')
+ keep(SCRATCH/'u78-hostcfg-gate-attempt.log','findings/host-target/cargo-2.log.gz',True)
  keep(SCRATCH/'u78-generated-gui-archive/manifest.json','checks/generated-executable-archives.json')
  keep(SCRATCH/'u78-resource-finding.json','findings/resource-work.json')
  keep(boot_receipt,'findings/bootloader-comparison.json')
@@ -148,6 +192,6 @@ def main():
  commands=[{k:c[k]for k in ['name','argv','cwd','env']}for c in read(ROOT/'kernel/logs/u77/checks/commands.json')]
  assert len(commands)==6;commands[0]['argv'][0]=compiled['binary']
  p=SCRATCH/'u78-commands.json';p.write_text(json.dumps(commands,indent=2)+'\n');keep(p,'checks/commands.json')
- report={'lane':'U78','verdict':'PASS','base':base,'native_head':session['head'],'native_verdict':'PASS','native_sources':len(image['source_sha256']),'host':{'passed':545,'failed':0,'source_pins':len(pins)},'source':{'compiled':16217,'selected_passed':696,'failed':0,'inherited_exclusions':43,'full_suite_executed':False},'wide_integer_validation':{'native_cases':8,'native_paths':'Opaque C ABI and separately emitted / and % operators','unused_math_symbols':0,'host':'Exhaustive small values, power boundaries and 20000 full-width pairs against platform division'},'console':{'load_pages':image['console_load_pages'],'main_stack_pages':4,'ddenv_pages':1,'demand':image['console_demand'],'reserve':140,'margin':140-image['console_demand']},'corrected_development_finding':'The first build refused oversized view frames before VM start. Borrowed metadata and outlined renderers keep the original bounds.','partial_native_reports':len(partial),'changed_image_members':changed,'bootloader_comparison':boot_comparison,'staged_elf_members':25,'local_stack_reservations':len(budget['frames']),'canonical_pngs':expected_names,'retained_snapshot_attempts':attempts,'independently_rechecked_text_masks':masks,'independently_rechecked_pointer_masks':len(captures),'disk_mutation':'Only the established P27 startup service-write sector; generated text saved in tmpfs/RAM, no cross-boot persistence.','final_gates':'Required at clean delivery HEAD by verify-delivery.py; exact-head receipt outside the repository.','protected_paths':protected,'collector_sha256':sha(Path(__file__).read_bytes()),'artifacts':artifacts}
+ report={'lane':'U78','verdict':'PASS','base':base,'native_head':session['head'],'native_verdict':'PASS','native_source_equivalence':equivalence,'native_sources':len(image['source_sha256']),'host':{'passed':545,'failed':0,'source_pins':len(pins)},'source':{'compiled':16217,'selected_passed':696,'failed':0,'inherited_exclusions':43,'full_suite_executed':False},'wide_integer_validation':{'native_cases':8,'native_paths':'Opaque C ABI and separately emitted / and % operators','unused_math_symbols':0,'host':'Exhaustive small values, power boundaries and 20000 full-width pairs against platform division'},'console':{'load_pages':image['console_load_pages'],'main_stack_pages':4,'ddenv_pages':1,'demand':image['console_demand'],'reserve':140,'margin':140-image['console_demand']},'corrected_development_finding':'The first build refused oversized view frames before VM start. Borrowed metadata and outlined renderers keep the original bounds.','partial_native_reports':len(partial),'changed_image_members':changed,'bootloader_comparison':boot_comparison,'staged_elf_members':25,'local_stack_reservations':len(budget['frames']),'canonical_pngs':expected_names,'retained_snapshot_attempts':attempts,'independently_rechecked_text_masks':masks,'independently_rechecked_pointer_masks':len(captures),'disk_mutation':'Only the established P27 startup service-write sector; generated text saved in tmpfs/RAM, no cross-boot persistence.','final_gates':'Required at clean delivery HEAD by verify-delivery.py; exact-head receipt outside the repository.','protected_paths':protected,'collector_sha256':sha(Path(__file__).read_bytes()),'artifacts':artifacts}
  OUT.mkdir(parents=True,exist_ok=True);(OUT/'validation.json').write_text(json.dumps(report,indent=2)+'\n');print('U78 evidence PASS:',len(artifacts),'artifacts;',masks,'text masks;',len(captures),'original PNGs')
 if __name__=='__main__':main()

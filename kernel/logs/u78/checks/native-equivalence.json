@@ -1,0 +1,229 @@
+{
+  "verdict": "PASS",
+  "scope": "After the QEMU run, a host cargo-check found a native-only function called by an ungated entry point. Only two target_os=none attributes were added, on the same source lines. The rebuilt 25 staged ELFs, kernel, bootloader, separate init and D1 fixture are byte-identical to the executed image. The tar differs only in per-header mtime and checksum fields ignored by the unchanged init parser. No new native execution is claimed for the build-only reconstruction.",
+  "native_head": "ad630112779d3eae9eb23fa9ba5c40d4e217c411",
+  "rebuild_head": "5bc96fc19802dc21b8a70b80dfece83648156ccb",
+  "changed_source": [
+    "console/src/main.rs"
+  ],
+  "source_pins": 263,
+  "identical_nonarchive_image_members": 30,
+  "console_elf_sha256": "4b0eff7da9c3375158feeac85cf5596d9ed171fb96a0daa744d6c3fe243fc6ff",
+  "original_archive_sha256": "55eafc6bbb3353f1b90e812b234132c2d61d41f99b3e52e848087b9a46434034",
+  "rebuilt_archive_sha256": "513e6228ac1b0e0fd7ccc05443844dd9e7ddd62d944c4767d1a475931148bae2",
+  "normalized_archive_sha256": "8909ae6f8033682f7b5f70fafa1f6c3ac5a2e89ab6f5facefbf93aebdb4afaa9",
+  "ignored_tar_header_ranges": {
+    "mtime": [
+      136,
+      148
+    ],
+    "checksum": [
+      148,
+      156
+    ]
+  },
+  "archive_members": [
+    {
+      "name": "registry.elf",
+      "bytes": 181096,
+      "sha256": "575d897798e19028637ee52c42a941c43c492aa6b08302f04460f7b00c83b3f3",
+      "header_offset": 0,
+      "old_mtime": 1792660206,
+      "new_mtime": 1792661414
+    },
+    {
+      "name": "virtio_blk_driver.elf",
+      "bytes": 229720,
+      "sha256": "18ead8281556276b0f89b05e82de7d2cc0a1d86fe9a728cb928b07ebd774321b",
+      "header_offset": 181760,
+      "old_mtime": 1792660207,
+      "new_mtime": 1792661414
+    },
+    {
+      "name": "vfs_server.elf",
+      "bytes": 76560,
+      "sha256": "5ad7ac6bb86424ec9889620883fa5077ac509a3c90ee584acc1ebae9ce64e374",
+      "header_offset": 412160,
+      "old_mtime": 1792660207,
+      "new_mtime": 1792661414
+    },
+    {
+      "name": "tmpfs.elf",
+      "bytes": 140616,
+      "sha256": "8138e9901fb37ec631fe66a4860704f436c6421759e68ef6495f9af13c33b5cd",
+      "header_offset": 489472,
+      "old_mtime": 1792660207,
+      "new_mtime": 1792661415
+    },
+    {
+      "name": "console.elf",
+      "bytes": 529120,
+      "sha256": "4b0eff7da9c3375158feeac85cf5596d9ed171fb96a0daa744d6c3fe243fc6ff",
+      "header_offset": 630784,
+      "old_mtime": 1792660213,
+      "new_mtime": 1792661421
+    },
+    {
+      "name": "shell.elf",
+      "bytes": 427928,
+      "sha256": "6ea342d162479e967e51671a77130e73cc4d72581beb201a676a0695db0e4943",
+      "header_offset": 1160704,
+      "old_mtime": 1792660214,
+      "new_mtime": 1792661421
+    },
+    {
+      "name": "bootcheck.elf",
+      "bytes": 144984,
+      "sha256": "daccade07f236c6a83b32c0b8e2978053e7437b11492fffddbe18b7e9d2f7490",
+      "header_offset": 1589248,
+      "old_mtime": 1792660214,
+      "new_mtime": 1792661421
+    },
+    {
+      "name": "pm.elf",
+      "bytes": 124856,
+      "sha256": "580eb86130a1d914d79896bac32c47dbb2c162c61b6f9bc73e5272a0beaa7e97",
+      "header_offset": 1735168,
+      "old_mtime": 1792660214,
+      "new_mtime": 1792661421
+    },
+    {
+      "name": "user-hello.elf",
+      "bytes": 14624,
+      "sha256": "d366573d3e8919f0ec36f98475b9f552abfebf5a0e33caf58ba14e082f80a20c",
+      "header_offset": 1860608,
+      "old_mtime": 1792660214,
+      "new_mtime": 1792661421
+    },
+    {
+      "name": "user-bye.elf",
+      "bytes": 18736,
+      "sha256": "c82934f43a285ffd7e91aeb2d7a59ab5abae7b1d89e4c0002577f46a49b74d15",
+      "header_offset": 1875968,
+      "old_mtime": 1792660214,
+      "new_mtime": 1792661421
+    },
+    {
+      "name": "user-filereader.elf",
+      "bytes": 23264,
+      "sha256": "6f783b2d2f538beaa1baf9ecb23bc70934a968ca44f52669800e61a5df96368e",
+      "header_offset": 1895424,
+      "old_mtime": 1792660214,
+      "new_mtime": 1792661422
+    },
+    {
+      "name": "user-fetch.elf",
+      "bytes": 18968,
+      "sha256": "cb3509c33ed33137ff68f2f963120d748dfff3652f8af09654e78163cdb1940c",
+      "header_offset": 1919488,
+      "old_mtime": 1792660215,
+      "new_mtime": 1792661422
+    },
+    {
+      "name": "user-ask.elf",
+      "bytes": 105072,
+      "sha256": "521e0a796dde3d9c8ce9268eae9b70cd8db23141c0d83a19a7e47260a32630fa",
+      "header_offset": 1939456,
+      "old_mtime": 1792660215,
+      "new_mtime": 1792661422
+    },
+    {
+      "name": "user-bench.elf",
+      "bytes": 14568,
+      "sha256": "a2beb62bfd0a7303e7c83a2d5063248b80adf5d7dd56618d57f928ba2301b208",
+      "header_offset": 2045440,
+      "old_mtime": 1792660215,
+      "new_mtime": 1792661422
+    },
+    {
+      "name": "user-bulkread.elf",
+      "bytes": 31752,
+      "sha256": "051460f48387573f8602af03874f98947aadd294251f10ba768bd3593e15f857",
+      "header_offset": 2060800,
+      "old_mtime": 1792660215,
+      "new_mtime": 1792661422
+    },
+    {
+      "name": "user-fsbind.elf",
+      "bytes": 14848,
+      "sha256": "aefe46e513ca35b9ad0e93f11a204fe2779aabb3f7f418f40363a5677974bab5",
+      "header_offset": 2093568,
+      "old_mtime": 1792660215,
+      "new_mtime": 1792661422
+    },
+    {
+      "name": "user-fsprobe.elf",
+      "bytes": 14848,
+      "sha256": "f7cbc9278475355525c2a56716cbd00ad7a63b89663d9f3817f9d9f8b742865b",
+      "header_offset": 2108928,
+      "old_mtime": 1792660215,
+      "new_mtime": 1792661422
+    },
+    {
+      "name": "user-pmprobe.elf",
+      "bytes": 14752,
+      "sha256": "6e085633e5ae018518fe0fd1b71e4fc68313d9adc7ee7e94fb36a053f77d4990",
+      "header_offset": 2124288,
+      "old_mtime": 1792660216,
+      "new_mtime": 1792661423
+    },
+    {
+      "name": "user-echo.elf",
+      "bytes": 14768,
+      "sha256": "fea53969743a54d73240898090ce9e61e65884932893adcd02fba086ccc7a463",
+      "header_offset": 2139648,
+      "old_mtime": 1792660216,
+      "new_mtime": 1792661423
+    },
+    {
+      "name": "user-cat.elf",
+      "bytes": 19792,
+      "sha256": "f05f795adf60d4e691f44c40ba301ff24d06bce5fe4e1f1d74aee86292a91e50",
+      "header_offset": 2155008,
+      "old_mtime": 1792660216,
+      "new_mtime": 1792661423
+    },
+    {
+      "name": "user-cksum.elf",
+      "bytes": 19800,
+      "sha256": "f69d6a00c488636b6c9a082c9d83fb95c17b000f4a52c23c210b85ded38feda5",
+      "header_offset": 2175488,
+      "old_mtime": 1792660216,
+      "new_mtime": 1792661423
+    },
+    {
+      "name": "user-ls.elf",
+      "bytes": 23712,
+      "sha256": "6f54bd78f8dcbb612be1fe618dce1d9b53018f037d5097dd49a7ad320113b33e",
+      "header_offset": 2195968,
+      "old_mtime": 1792660216,
+      "new_mtime": 1792661423
+    },
+    {
+      "name": "user-stat.elf",
+      "bytes": 24424,
+      "sha256": "8e706bd49e6d6a3f2c2cca555ee8806f5cd944c5ff868c532ad5615b42e63b79",
+      "header_offset": 2220544,
+      "old_mtime": 1792660216,
+      "new_mtime": 1792661423
+    },
+    {
+      "name": "user-genfile.elf",
+      "bytes": 19968,
+      "sha256": "44830ec74cc5ef0564b2c301f7f9a9c8c69f9fba24669f5c614380fe3ced983a",
+      "header_offset": 2245632,
+      "old_mtime": 1792660216,
+      "new_mtime": 1792661423
+    },
+    {
+      "name": "user-rm.elf",
+      "bytes": 19720,
+      "sha256": "cc5a19a0305b95a9db51d6400956bbf2da861643692d71775e82dd38dceb0e65",
+      "header_offset": 2266112,
+      "old_mtime": 1792660217,
+      "new_mtime": 1792661424
+    }
+  ],
+  "parser": "init/src/tar.rs",
+  "parser_sha256": "72442e75fc09fda1aebcfff9264f98b87484f1ccfe5f4cbca04e4b60d7adcf0a"
+}

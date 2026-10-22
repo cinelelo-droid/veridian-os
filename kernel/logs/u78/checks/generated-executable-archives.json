@@ -178,6 +178,14 @@
       "bytes": 11013168,
       "archive_sha256": "3215b074eb4b6989e38f762298bc8b57342cdbadae290b9f114b8623995d1dd1",
       "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u78-gui-corrected/graphics-tests",
+      "archive": "/workspace/scratch/u78-generated-gui-archive/u78-gui-corrected-graphics-tests.gz",
+      "sha256": "fdb6b94984e60b7138a650dc467d5830e6c6df1ce980eedabd7d1f9dcf8cb709",
+      "bytes": 11013128,
+      "archive_sha256": "67a1945703eaf9bb6d186587c34dc385aafd310586d550ebe24185d9055d040c",
+      "verified": true
     }
   ]
 }

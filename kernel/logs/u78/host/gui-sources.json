@@ -77,7 +77,7 @@
   "console/src/graphics.rs": "f8588ea9b0152328b63dfd8b90ba06ddf995a80a5efcfcfe046943d3b84fdbf8",
   "console/src/desktop.rs": "fc8dc6a02a4101463286864acf71770ac14836f87d2b1724ec5831fa1e19b09b",
   "console/src/keyboard.rs": "4cc8f8ba95f81090fa8528554656635a8c030a6d5c0d30b4b7632f55337e0bd8",
-  "console/src/main.rs": "3090f0484855e26882180c2a9110b27a8d44429d5e4bcf6630533bbb7de99379",
+  "console/src/main.rs": "50afe517f7df40849e1174cb9fcee8f20a3ff874e88d82c540f7a051becf4a05",
   "kernel/src/font8x16.raw": "5b28d741221ef28317783e4129834ed0246d0d3a6814128dbf1ee70a232d943f",
   "console/src/canvas.rs": "293ec9c432be22f670992f050b3762d283fc2f965b6efb5c8e492ad65506f256",
   "console/src/fonts.rs": "bc8dd69a9779dea63c8fd41d223f41bcc2a3573a4fbef0332908c4ac11f272a2",

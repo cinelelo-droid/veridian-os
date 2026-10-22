@@ -4,6 +4,235 @@
   "base": "a07424d542d2bced15d3107a24ee5d417f5efccb",
   "native_head": "ad630112779d3eae9eb23fa9ba5c40d4e217c411",
   "native_verdict": "PASS",
+  "native_source_equivalence": {
+    "verdict": "PASS",
+    "scope": "After the QEMU run, a host cargo-check found a native-only function called by an ungated entry point. Only two target_os=none attributes were added, on the same source lines. The rebuilt 25 staged ELFs, kernel, bootloader, separate init and D1 fixture are byte-identical to the executed image. The tar differs only in per-header mtime and checksum fields ignored by the unchanged init parser. No new native execution is claimed for the build-only reconstruction.",
+    "native_head": "ad630112779d3eae9eb23fa9ba5c40d4e217c411",
+    "rebuild_head": "5bc96fc19802dc21b8a70b80dfece83648156ccb",
+    "changed_source": [
+      "console/src/main.rs"
+    ],
+    "source_pins": 263,
+    "identical_nonarchive_image_members": 30,
+    "console_elf_sha256": "4b0eff7da9c3375158feeac85cf5596d9ed171fb96a0daa744d6c3fe243fc6ff",
+    "original_archive_sha256": "55eafc6bbb3353f1b90e812b234132c2d61d41f99b3e52e848087b9a46434034",
+    "rebuilt_archive_sha256": "513e6228ac1b0e0fd7ccc05443844dd9e7ddd62d944c4767d1a475931148bae2",
+    "normalized_archive_sha256": "8909ae6f8033682f7b5f70fafa1f6c3ac5a2e89ab6f5facefbf93aebdb4afaa9",
+    "ignored_tar_header_ranges": {
+      "mtime": [
+        136,
+        148
+      ],
+      "checksum": [
+        148,
+        156
+      ]
+    },
+    "archive_members": [
+      {
+        "name": "registry.elf",
+        "bytes": 181096,
+        "sha256": "575d897798e19028637ee52c42a941c43c492aa6b08302f04460f7b00c83b3f3",
+        "header_offset": 0,
+        "old_mtime": 1792660206,
+        "new_mtime": 1792661414
+      },
+      {
+        "name": "virtio_blk_driver.elf",
+        "bytes": 229720,
+        "sha256": "18ead8281556276b0f89b05e82de7d2cc0a1d86fe9a728cb928b07ebd774321b",
+        "header_offset": 181760,
+        "old_mtime": 1792660207,
+        "new_mtime": 1792661414
+      },
+      {
+        "name": "vfs_server.elf",
+        "bytes": 76560,
+        "sha256": "5ad7ac6bb86424ec9889620883fa5077ac509a3c90ee584acc1ebae9ce64e374",
+        "header_offset": 412160,
+        "old_mtime": 1792660207,
+        "new_mtime": 1792661414
+      },
+      {
+        "name": "tmpfs.elf",
+        "bytes": 140616,
+        "sha256": "8138e9901fb37ec631fe66a4860704f436c6421759e68ef6495f9af13c33b5cd",
+        "header_offset": 489472,
+        "old_mtime": 1792660207,
+        "new_mtime": 1792661415
+      },
+      {
+        "name": "console.elf",
+        "bytes": 529120,
+        "sha256": "4b0eff7da9c3375158feeac85cf5596d9ed171fb96a0daa744d6c3fe243fc6ff",
+        "header_offset": 630784,
+        "old_mtime": 1792660213,
+        "new_mtime": 1792661421
+      },
+      {
+        "name": "shell.elf",
+        "bytes": 427928,
+        "sha256": "6ea342d162479e967e51671a77130e73cc4d72581beb201a676a0695db0e4943",
+        "header_offset": 1160704,
+        "old_mtime": 1792660214,
+        "new_mtime": 1792661421
+      },
+      {
+        "name": "bootcheck.elf",
+        "bytes": 144984,
+        "sha256": "daccade07f236c6a83b32c0b8e2978053e7437b11492fffddbe18b7e9d2f7490",
+        "header_offset": 1589248,
+        "old_mtime": 1792660214,
+        "new_mtime": 1792661421
+      },
+      {
+        "name": "pm.elf",
+        "bytes": 124856,
+        "sha256": "580eb86130a1d914d79896bac32c47dbb2c162c61b6f9bc73e5272a0beaa7e97",
+        "header_offset": 1735168,
+        "old_mtime": 1792660214,
+        "new_mtime": 1792661421
+      },
+      {
+        "name": "user-hello.elf",
+        "bytes": 14624,
+        "sha256": "d366573d3e8919f0ec36f98475b9f552abfebf5a0e33caf58ba14e082f80a20c",
+        "header_offset": 1860608,
+        "old_mtime": 1792660214,
+        "new_mtime": 1792661421
+      },
+      {
+        "name": "user-bye.elf",
+        "bytes": 18736,
+        "sha256": "c82934f43a285ffd7e91aeb2d7a59ab5abae7b1d89e4c0002577f46a49b74d15",
+        "header_offset": 1875968,
+        "old_mtime": 1792660214,
+        "new_mtime": 1792661421
+      },
+      {
+        "name": "user-filereader.elf",
+        "bytes": 23264,
+        "sha256": "6f783b2d2f538beaa1baf9ecb23bc70934a968ca44f52669800e61a5df96368e",
+        "header_offset": 1895424,
+        "old_mtime": 1792660214,
+        "new_mtime": 1792661422
+      },
+      {
+        "name": "user-fetch.elf",
+        "bytes": 18968,
+        "sha256": "cb3509c33ed33137ff68f2f963120d748dfff3652f8af09654e78163cdb1940c",
+        "header_offset": 1919488,
+        "old_mtime": 1792660215,
+        "new_mtime": 1792661422
+      },
+      {
+        "name": "user-ask.elf",
+        "bytes": 105072,
+        "sha256": "521e0a796dde3d9c8ce9268eae9b70cd8db23141c0d83a19a7e47260a32630fa",
+        "header_offset": 1939456,
+        "old_mtime": 1792660215,
+        "new_mtime": 1792661422
+      },
+      {
+        "name": "user-bench.elf",
+        "bytes": 14568,
+        "sha256": "a2beb62bfd0a7303e7c83a2d5063248b80adf5d7dd56618d57f928ba2301b208",
+        "header_offset": 2045440,
+        "old_mtime": 1792660215,
+        "new_mtime": 1792661422
+      },
+      {
+        "name": "user-bulkread.elf",
+        "bytes": 31752,
+        "sha256": "051460f48387573f8602af03874f98947aadd294251f10ba768bd3593e15f857",
+        "header_offset": 2060800,
+        "old_mtime": 1792660215,
+        "new_mtime": 1792661422
+      },
+      {
+        "name": "user-fsbind.elf",
+        "bytes": 14848,
+        "sha256": "aefe46e513ca35b9ad0e93f11a204fe2779aabb3f7f418f40363a5677974bab5",
+        "header_offset": 2093568,
+        "old_mtime": 1792660215,
+        "new_mtime": 1792661422
+      },
+      {
+        "name": "user-fsprobe.elf",
+        "bytes": 14848,
+        "sha256": "f7cbc9278475355525c2a56716cbd00ad7a63b89663d9f3817f9d9f8b742865b",
+        "header_offset": 2108928,
+        "old_mtime": 1792660215,
+        "new_mtime": 1792661422
+      },
+      {
+        "name": "user-pmprobe.elf",
+        "bytes": 14752,
+        "sha256": "6e085633e5ae018518fe0fd1b71e4fc68313d9adc7ee7e94fb36a053f77d4990",
+        "header_offset": 2124288,
+        "old_mtime": 1792660216,
+        "new_mtime": 1792661423
+      },
+      {
+        "name": "user-echo.elf",
+        "bytes": 14768,
+        "sha256": "fea53969743a54d73240898090ce9e61e65884932893adcd02fba086ccc7a463",
+        "header_offset": 2139648,
+        "old_mtime": 1792660216,
+        "new_mtime": 1792661423
+      },
+      {
+        "name": "user-cat.elf",
+        "bytes": 19792,
+        "sha256": "f05f795adf60d4e691f44c40ba301ff24d06bce5fe4e1f1d74aee86292a91e50",
+        "header_offset": 2155008,
+        "old_mtime": 1792660216,
+        "new_mtime": 1792661423
+      },
+      {
+        "name": "user-cksum.elf",
+        "bytes": 19800,
+        "sha256": "f69d6a00c488636b6c9a082c9d83fb95c17b000f4a52c23c210b85ded38feda5",
+        "header_offset": 2175488,
+        "old_mtime": 1792660216,
+        "new_mtime": 1792661423
+      },
+      {
+        "name": "user-ls.elf",
+        "bytes": 23712,
+        "sha256": "6f54bd78f8dcbb612be1fe618dce1d9b53018f037d5097dd49a7ad320113b33e",
+        "header_offset": 2195968,
+        "old_mtime": 1792660216,
+        "new_mtime": 1792661423
+      },
+      {
+        "name": "user-stat.elf",
+        "bytes": 24424,
+        "sha256": "8e706bd49e6d6a3f2c2cca555ee8806f5cd944c5ff868c532ad5615b42e63b79",
+        "header_offset": 2220544,
+        "old_mtime": 1792660216,
+        "new_mtime": 1792661423
+      },
+      {
+        "name": "user-genfile.elf",
+        "bytes": 19968,
+        "sha256": "44830ec74cc5ef0564b2c301f7f9a9c8c69f9fba24669f5c614380fe3ced983a",
+        "header_offset": 2245632,
+        "old_mtime": 1792660216,
+        "new_mtime": 1792661423
+      },
+      {
+        "name": "user-rm.elf",
+        "bytes": 19720,
+        "sha256": "cc5a19a0305b95a9db51d6400956bbf2da861643692d71775e82dd38dceb0e65",
+        "header_offset": 2266112,
+        "old_mtime": 1792660217,
+        "new_mtime": 1792661424
+      }
+    ],
+    "parser": "init/src/tar.rs",
+    "parser_sha256": "72442e75fc09fda1aebcfff9264f98b87484f1ccfe5f4cbca04e4b60d7adcf0a"
+  },
   "native_sources": 263,
   "host": {
     "passed": 545,
@@ -108,7 +337,7 @@
     "console/src/accessibility.rs",
     "bootloader"
   ],
-  "collector_sha256": "5fd99d115c1b2107f05fe16d02653316d492023c6a721ededeb4d997434328e2",
+  "collector_sha256": "d44953103d3122b296b0288552e71f08636d9ea1de33e8a80230964edccd338d",
   "artifacts": {
     "kernel/logs/u78/tcg/session.json": {
       "bytes": 35358,
@@ -328,26 +557,26 @@
     },
     "kernel/logs/u78/host/gui.log.gz": {
       "bytes": 14992,
-      "sha256": "e8bbbe327cb5449dbd77a7f34a87e95cc41108b74197c347967195dbd317e2f5",
+      "sha256": "82e088ae5585ff91d422d4a0f4c257957dbd3fe18c835cc8a0576372d4fd3338",
       "source": "/workspace/scratch/u78-gui-release.log",
       "source_bytes": 56441,
-      "source_sha256": "a400b5826b82933be44f17749c50d7b65fea9a267612bb16973b999df2b14f20",
+      "source_sha256": "3565d1b1ab64fed016cbc266b7b996c6506dd6c7652e3131a7087d07e4b4f31a",
       "gzip": true
     },
     "kernel/logs/u78/host/gui-sources.json": {
       "bytes": 17156,
-      "sha256": "48b37cb75e639041864b0379e6384b7f52810fa9f49d67c8aa7da1f9de103a59",
+      "sha256": "59b5988c69a4e9e0fbe915cc61d678fa798406aeb7327d8d104c7bdaab6987d3",
       "source": "/workspace/scratch/u78-gui-release/source-sha256.json",
       "source_bytes": 17156,
-      "source_sha256": "48b37cb75e639041864b0379e6384b7f52810fa9f49d67c8aa7da1f9de103a59",
+      "source_sha256": "59b5988c69a4e9e0fbe915cc61d678fa798406aeb7327d8d104c7bdaab6987d3",
       "gzip": false
     },
     "kernel/logs/u78/host/gui-receipt.json": {
-      "bytes": 464,
-      "sha256": "0a3e47b6503ce42c702faf1f8f968fcaf57ba0a47bb130f21af6f4de7167ec1d",
+      "bytes": 513,
+      "sha256": "f7922e968d9b43cf16995c54882429a175e22963b3ed755a0d1a16e81aea4649",
       "source": "/workspace/scratch/u78-gui-receipt.json",
-      "source_bytes": 464,
-      "source_sha256": "0a3e47b6503ce42c702faf1f8f968fcaf57ba0a47bb130f21af6f4de7167ec1d",
+      "source_bytes": 513,
+      "source_sha256": "f7922e968d9b43cf16995c54882429a175e22963b3ed755a0d1a16e81aea4649",
       "gzip": false
     },
     "kernel/logs/u78/host/graphics-driver.rs.gz": {
@@ -406,12 +635,84 @@
       "source_sha256": "80171e2d54847eb2f4b34f50554189996e1d3a77f3a43cfe48547d8ff24ff1fe",
       "gzip": false
     },
+    "kernel/logs/u78/checks/native-equivalence.json": {
+      "bytes": 7480,
+      "sha256": "b1b00eec9d20c2c14af8b9ff0bde1eb0b884ee64602cc4aeae1ecd6cf3b03b2e",
+      "source": "/workspace/scratch/u78-native-equivalence.json",
+      "source_bytes": 7480,
+      "source_sha256": "b1b00eec9d20c2c14af8b9ff0bde1eb0b884ee64602cc4aeae1ecd6cf3b03b2e",
+      "gzip": false
+    },
+    "kernel/logs/u78/rebuild/image.json": {
+      "bytes": 31936,
+      "sha256": "b894d08dc3a4455a4fe2ad594f912fab3839549c23441c97a4f7415423762f49",
+      "source": "/workspace/scratch/u78-hostcfg-build/image.json",
+      "source_bytes": 31936,
+      "source_sha256": "b894d08dc3a4455a4fe2ad594f912fab3839549c23441c97a4f7415423762f49",
+      "gzip": false
+    },
+    "kernel/logs/u78/rebuild/command.json": {
+      "bytes": 898,
+      "sha256": "46a10798241e3ee21368b496aa4f0e1206cf36ec1feebf54ead326f30c9e60d5",
+      "source": "/workspace/scratch/u78-hostcfg-command.json",
+      "source_bytes": 898,
+      "source_sha256": "46a10798241e3ee21368b496aa4f0e1206cf36ec1feebf54ead326f30c9e60d5",
+      "gzip": false
+    },
+    "kernel/logs/u78/rebuild/runner.log.gz": {
+      "bytes": 523,
+      "sha256": "50099488ec8d045e02e942fc865b76871fc1735fb7d8fa83f575915a4060383f",
+      "source": "/workspace/scratch/u78-hostcfg-build.log",
+      "source_bytes": 1101,
+      "source_sha256": "6c51901d161f334bf4429392bcaa1751e28e44196c47a06437cccd1bb6801ab4",
+      "gzip": true
+    },
+    "kernel/logs/u78/rebuild/build.log.gz": {
+      "bytes": 62861,
+      "sha256": "1d4849452e0da1e35ad837b0276ce7e6d30c3a65457fe296fa15e6c8e5b7814f",
+      "source": "/workspace/scratch/u78-hostcfg-build/build.log",
+      "source_bytes": 437516,
+      "source_sha256": "731b78fc811a08a36c0556db26abb3d4c06f7a97a82c5ebf1142634e0e0ac7ff",
+      "gzip": true
+    },
+    "kernel/logs/u78/rebuild/executed-initramfs.tar.gz": {
+      "bytes": 687540,
+      "sha256": "7397d7855f915dc9b97f90ff00af53e8f0671cbf5d39dc97ee5257270c2068ee",
+      "source": "/workspace/scratch/u78-native-tcg/esp/EFI/veridian/initramfs.tar",
+      "source_bytes": 2293760,
+      "source_sha256": "55eafc6bbb3353f1b90e812b234132c2d61d41f99b3e52e848087b9a46434034",
+      "gzip": true
+    },
+    "kernel/logs/u78/rebuild/rebuilt-initramfs.tar.gz": {
+      "bytes": 687538,
+      "sha256": "0c85cfbb976f5b2b1bd8295d84ed6b77dd60d101373b107210e7ee03fde3d1e6",
+      "source": "/workspace/scratch/u78-hostcfg-build/esp/EFI/veridian/initramfs.tar",
+      "source_bytes": 2293760,
+      "source_sha256": "513e6228ac1b0e0fd7ccc05443844dd9e7ddd62d944c4767d1a475931148bae2",
+      "gzip": true
+    },
+    "kernel/logs/u78/findings/host-target/receipt.json": {
+      "bytes": 8482,
+      "sha256": "e43b2260bfc3d4a56bc75ca6350c551dc87e3285f69b445e58fa6476476274f1",
+      "source": "/workspace/scratch/u78-hostcfg-gate-attempt.json",
+      "source_bytes": 8482,
+      "source_sha256": "e43b2260bfc3d4a56bc75ca6350c551dc87e3285f69b445e58fa6476476274f1",
+      "gzip": false
+    },
+    "kernel/logs/u78/findings/host-target/cargo-2.log.gz": {
+      "bytes": 62124,
+      "sha256": "74a45e0cc5e2fb5ccf050461795af55a730176386c3b16e2d086fd0dabc082eb",
+      "source": "/workspace/scratch/u78-hostcfg-gate-attempt.log",
+      "source_bytes": 415138,
+      "source_sha256": "926ce45085edb10d5df1fc3b5af1524aea471fc72bde52c2352f69c96de1abee",
+      "gzip": true
+    },
     "kernel/logs/u78/checks/generated-executable-archives.json": {
-      "bytes": 8873,
-      "sha256": "7070421c2ca0f4cb2e1536f82c5086e867df15e7e8c2702c3c48980fa5eb63ad",
+      "bytes": 9280,
+      "sha256": "1664eab2c3974d72671f33716ef929e59a62cf7ee60cec7af0c9de4a2d109950",
       "source": "/workspace/scratch/u78-generated-gui-archive/manifest.json",
-      "source_bytes": 8873,
-      "source_sha256": "7070421c2ca0f4cb2e1536f82c5086e867df15e7e8c2702c3c48980fa5eb63ad",
+      "source_bytes": 9280,
+      "source_sha256": "1664eab2c3974d72671f33716ef929e59a62cf7ee60cec7af0c9de4a2d109950",
       "gzip": false
     },
     "kernel/logs/u78/findings/resource-work.json": {
