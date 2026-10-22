@@ -1060,8 +1060,8 @@ const READ_POLL_BOUND: u32 = 1 << 15;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_entry() -> ! {
-    if !wide_math::native_self_check() {print("[CONSOLE] WIDE_INTEGER_FAIL\n");park();}
-    print("[CONSOLE] wide-integer selfcheck PASS cases=8\n");
+    #[cfg(target_os="none")] if !wide_math::native_self_check() {print("[CONSOLE] WIDE_INTEGER_FAIL\n");park();}
+    #[cfg(target_os="none")] print("[CONSOLE] wide-integer selfcheck PASS cases=8\n");
     let entry_rdi = entry_rdi();
     if entry_rdi != DDENV_MAP_VADDR {
         print("[CONSOLE] CONSOLE_RDI_MISMATCH rdi=");
