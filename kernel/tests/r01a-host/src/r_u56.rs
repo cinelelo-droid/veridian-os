@@ -26,7 +26,16 @@ mod tests {
             main.find("status & 0x20 != 0").unwrap() < main.find("KEYBOARD)).feed(raw)").unwrap()
         );
         let actions = read_anchor("console/src/actions.rs");
-        assert!(actions.contains("NATIVE.dock(dock().count())"));
+        // U80: input and painting share the provider-published visible identity order.
+        let compact = |s: String| s.split_whitespace().collect::<String>();
+        assert!(compact(actions.clone()).contains("desktop_style::dock_hit(crate::desktop_style::published(),x,y)"));
+        let style = compact(read_anchor("console/src/desktop_style.rs"));
+        for token in ["NATIVE.dock(count)", "NATIVE.dock_slot", "NATIVE.dock_padding",
+            "INPUT_DOCK.store(pack(ids),Ordering::Release)", "INPUT_DOCK.load(Ordering::Acquire)"] {
+            assert!(style.contains(token), "{token}");
+        }
+        assert!(compact(read_anchor("console/src/graphics.rs")).contains("desktop_style::publish(desktop.theme().dock_order)"));
+        assert!(compact(read_anchor("console/src/components.rs")).contains("desktop_style::dock_actions(theme).enumerate()"));
         assert!(actions.contains("Effect::CycleTheme"));
     }
 

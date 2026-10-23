@@ -42,7 +42,11 @@ mod tests {
         let source = read_anchor("console/src/actions.rs");
         assert!(source.contains("assert!(valid_catalog(ACTIONS))"));
         assert!(read_anchor("console/src/keyboard.rs").contains("actions::by_scan_code(code)"));
-        assert!(read_anchor("console/src/components.rs").contains("actions::dock()"));
+        // U80: visible order is configurable; IDs still resolve through the one action catalogue.
+        assert!(read_anchor("console/src/components.rs").contains("desktop_style::dock_actions(theme)"));
+        let style = read_anchor("console/src/desktop_style.rs");
+        assert!(style.contains("actions::by_id(*id)"));
+        assert!(style.contains("a.dock.is_some()"));
         let observer = read_anchor("tools/run-u55-tcg.py");
         for token in [
             "qmp.tap(\"f5\")",
