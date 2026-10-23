@@ -12917,6 +12917,163 @@ fn shell_guest_console(shell_shmem: *mut SharedBuffer, op: u64) {
     shell_write_str(shell_shmem, m.as_ptr(), m.len());
 }
 
+/// `guest exec <cmd>` — scripted host-driven exec on the SAME COM2
+/// console transport the interactive session uses. `SYS_GUEST_RUN`
+/// op=EXEC copies the command line in (RSI=ptr, RDX=len), resumes the
+/// parked session (or boots fresh), and the kernel's exec driver types
+/// `<cmd>` + `echo __VGX_$?__` into the guest's ttyS1 — byte-exact like
+/// operator keystrokes. Guest COM2 TX keeps its verbatim COM1 mirror,
+/// so the echoed line + the command's REAL output stream onto this
+/// wire live; nothing is buffered, synthesized, or replayed. The run
+/// ends when the guest prints `__VGX_<status>__`; the status lands in
+/// report bits [8:15] and the session parks exactly like a `~.` detach
+/// (so `guest exec` chains work against the same resident shell).
+///
+/// Honest bounds the operator sees: a command that swallows the marker
+/// line as its own stdin (`guest exec cat`) can never produce it — the
+/// run then ends on the session's normal quiet/cap bound with that
+/// reason, printed as "incomplete" below rather than a fake result.
+/// A `~.` during exec still detaches; an aborted exec leaves the
+/// parked shell resumable by `guest`.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_guest_exec(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: usize) {
+    if cmd_len == 0 {
+        let m: &[u8] = b"[guest] usage: guest exec <command>\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        return;
+    }
+    if cmd_len as u64 > GUEST_EXEC_CMD_MAX {
+        let m: &[u8] = b"[guest] error: command too long (max ";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        shell_print_u64(shell_shmem, GUEST_EXEC_CMD_MAX);
+        let m: &[u8] = b" bytes)\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        return;
+    }
+    // Banner on the synchronous COM1 path (same reasoning as attach —
+    // the queued shmem drain can lose to the console gate's arming).
+    let m: &[u8] = b"[guest] exec: ";
+    shell_print(m.as_ptr(), m.len());
+    shell_print(cmd_ptr, cmd_len);
+    let m: &[u8] = b"\r\n[guest] attaching + running (output is the guest's live stream)...\r\n";
+    shell_print(m.as_ptr(), m.len());
+    // Same CPU0 retry dance as attach — the VMCB is a BSP-owned object.
+    let mut attempt = 0u64;
+    let report = loop {
+        let ret = shell_syscall(
+            SYS_GUEST_RUN,
+            GUEST_RUN_OP_EXEC,
+            cmd_ptr as u64,
+            cmd_len as u64,
+            0,
+            0,
+        );
+        if ret == SYS_ERR_GUEST_RETRY && attempt < 8 {
+            attempt += 1;
+            shell_yield_now();
+            continue;
+        }
+        break ret;
+    };
+    if report == SYS_ERR_GUEST_UNSUPPORTED {
+        let m: &[u8] =
+            b"[guest] error: exec needs the SVM backend (unavailable in this build/on this CPU)\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        return;
+    }
+    if report == SYS_ERR_GUEST_ACTIVE {
+        let m: &[u8] =
+            b"[guest] error: a guest console session is already active\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        return;
+    }
+    if report == SYS_ERR_GUEST_PAYLOAD {
+        let m: &[u8] =
+            b"[guest] error: lane-04 Linux payload not built into this image\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        return;
+    }
+    if report == SYS_ERR_GUEST_RETRY {
+        let m: &[u8] =
+            b"[guest] error: could not migrate to CPU0 (retry budget exhausted)\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        return;
+    }
+    if report == SYS_ERR_GUEST_ARG {
+        let m: &[u8] =
+            b"[guest] error: invalid command line (empty/too long/contains CR or LF)\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        return;
+    }
+    let reason = report & 0x7;
+    let detached = (report & 0x10) != 0;
+    let resumed = (report & 0x20) != 0;
+    let parked = (report & 0x40) != 0;
+    // EXEC reports split the TX field: [8:15]=guest exit status,
+    // [16:31]=tx bytes (saturated). Other reasons keep the 24-bit tx.
+    let (tx, rx) = if reason == GUEST_RUN_END_EXEC {
+        ((report >> 16) & 0xFFFF, (report >> 32) & 0x00FF_FFFF)
+    } else {
+        ((report >> 8) & 0x00FF_FFFF, (report >> 32) & 0x00FF_FFFF)
+    };
+    let session_id = report >> 56;
+    let m: &[u8] = b"[guest] exec ended: ";
+    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    match reason {
+        GUEST_RUN_END_EXEC => {
+            let m: &[u8] = b"marker received - guest exit status ";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+            shell_print_u64(shell_shmem, (report >> 8) & 0xFF);
+        }
+        GUEST_RUN_END_DETACH => {
+            let m: &[u8] = b"'~.' detach (exec aborted)";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+        GUEST_RUN_END_POWEROFF => {
+            let m: &[u8] = b"guest poweroff";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+        GUEST_RUN_END_QUIET => {
+            let m: &[u8] = b"quiet limit - marker never came (incomplete)";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+        GUEST_RUN_END_CAP => {
+            let m: &[u8] = b"session cap - marker never came (incomplete)";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+        _ => {
+            let m: &[u8] = b"backend fault - marker never came (incomplete)";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+    }
+    if parked {
+        let m: &[u8] = b" [guest parked: 'guest' resumes, 'guest kill' frees it]";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    } else if detached {
+        let m: &[u8] = b" [detached - guest stopped]";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    }
+    let m: &[u8] = b"  com2 tx=";
+    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    shell_print_u64(shell_shmem, tx);
+    let m: &[u8] = b" rx=";
+    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    shell_print_u64(shell_shmem, rx);
+    let m: &[u8] = b"  session #";
+    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    shell_print_u64(shell_shmem, session_id);
+    if resumed {
+        let m: &[u8] = b" (resumed)";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    } else {
+        let m: &[u8] = b" (new session)";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    }
+    let m: &[u8] = b"\r\n[guest] host shell restored\r\n";
+    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+}
+
 /// `guest kill` — the parked session's bounded lifecycle end:
 /// `SYS_GUEST_RUN(GUEST_RUN_OP_KILL)` runs the §9.5 ASID-scoped
 /// teardown flush on the parked guest's run-CPU history, then frees
@@ -13159,7 +13316,7 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"guest" as *const u8, 5)
         || raw_eq(topic_ptr, topic_len, &raw const *b"vconsole" as *const u8, 8)
     {
-        let m: &[u8] = b"  guest - interactive Linux guest console on COM2 (alias: vconsole)\r\n  usage: guest | guest new | guest kill   ('~.' at line start detaches back to this shell)\r\n  note: '~.' parks the guest (SVM) - 'guest' resumes it, 'guest kill' frees it;\r\n        guest runs busybox sh on ttyS1 - not a getty/login prompt\r\n";
+        let m: &[u8] = b"  guest - interactive Linux guest console on COM2 (alias: vconsole)\r\n  usage: guest | guest new | guest kill | guest exec <cmd>   ('~.' at line start detaches back to this shell)\r\n  note: '~.' parks the guest (SVM) - 'guest' resumes it, 'guest kill' frees it;\r\n        guest runs busybox sh on ttyS1 - not a getty/login prompt\r\n        'guest exec <cmd>' types the command into the guest shell, streams its output\r\n        on this wire live, and reports the guest exit status ('$?') when done\r\n";
         shell_write_str(shell_shmem, m.as_ptr(), m.len());
     } else {
         shell_write_str(
@@ -13557,11 +13714,21 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_guest_console(shell_shmem, GUEST_RUN_OP_KILL);
         } else if raw_eq(arg_ptr, arg_len, &raw const *b"new" as *const u8, 3) {
             shell_guest_console(shell_shmem, GUEST_RUN_OP_FRESH);
+        } else if raw_starts_with(arg_ptr, arg_len, &raw const *b"exec " as *const u8, 5) {
+            // `guest exec <cmd>` — scripted exec over the same COM2
+            // console transport: the kernel types the command line +
+            // `echo __VGX_$?__` into the guest's ttyS1 and the guest's
+            // real output mirrors onto this wire live; the run ends
+            // when the `__VGX_<status>__` marker lands. A parked
+            // session resumes for the exec and re-parks at its end.
+            let cmd_ptr2 = (arg_ptr as usize + 5) as *const u8;
+            let cmd_len2 = if arg_len > 5 { arg_len - 5 } else { 0 };
+            shell_guest_exec(shell_shmem, cmd_ptr2, cmd_len2);
         } else {
             shell_write_str(
                 shell_shmem,
-                &raw const *b"usage: guest | guest new | guest kill   ('~.' at line start detaches)\r\n" as *const u8,
-                71,
+                &raw const *b"usage: guest | guest new | guest kill | guest exec <cmd>   ('~.' at line start detaches)\r\n" as *const u8,
+                90,
             );
         }
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"run " as *const u8, 4) {

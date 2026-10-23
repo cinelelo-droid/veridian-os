@@ -491,12 +491,30 @@ pub const GUEST_RUN_END_QUIET: u64 = 2;
 pub const GUEST_RUN_END_CAP: u64 = 3;
 /// Backend stopped for a backend reason (bad exit, fault, entry fail).
 pub const GUEST_RUN_END_FAULT: u64 = 4;
+/// `GUEST_RUN_OP_EXEC` ran to its completion marker — the guest emitted
+/// `__VGX_<status>__` on COM2 and the run ended there. Distinguishes a
+/// completed exec from an incomplete one: an exec-armed run that ended
+/// on quiet/cap/poweroff/fault reports THAT reason instead, so init can
+/// say "the marker never came back" rather than claiming a result.
+pub const GUEST_RUN_END_EXEC: u64 = 5;
 
 /// `SYS_GUEST_RUN` RDI op selectors — the pure-model copy of the ABI
 /// twins' `GUEST_RUN_OP_*` block (`guest_console.rs` pins parity).
 pub const GUEST_RUN_OP_ATTACH: u64 = 0;
 pub const GUEST_RUN_OP_KILL: u64 = 1;
 pub const GUEST_RUN_OP_FRESH: u64 = 2;
+/// `guest exec <cmd>` — scripted console op: the backend types
+/// `<cmd>
+` + an `echo __VGX_$?__` marker line into the guest's COM2
+/// RX, mirrors the guest's TX onto the operator's COM1 live (the same
+/// byte-exact channel the interactive session uses — exec output is
+/// *seen*, never fabricated), and ends the run when the marker's
+/// `__VGX_<digits>__` reply lands. RSI=cmd_ptr RDX=cmd_len carry the
+/// command line (bounded at `GUEST_EXEC_CMD_MAX`, copied in before the
+/// session arms). SVM-only: a parked session RESUMES for the exec and
+/// re-parks at its end; no park → a fresh boot runs the exec once the
+/// shell prompt appears.
+pub const GUEST_RUN_OP_EXEC: u64 = 3;
 
 /// `GUEST_RUN_OP_KILL` return codes — the pure-model copy of the ABI
 /// twins' `GUEST_KILL_*` block. 0 = nothing parked, 1 = torn down
@@ -535,6 +553,10 @@ pub struct GuestConsoleOutcome {
     pub com2_rx_guest: u64,
     /// Host→guest bytes dropped at a full transport ring.
     pub com2_dropped: u64,
+    /// `GUEST_RUN_OP_EXEC` result: the guest shell exit status parsed
+    /// out of the `__VGX_<status>__` marker. Meaningful only when
+    /// `end_reason == GUEST_RUN_END_EXEC`; packed at bits [8:15] then.
+    pub exec_exit_code: u8,
 }
 
 /// Pack the outcome into the `SYS_GUEST_RUN` return word.
@@ -546,15 +568,27 @@ pub struct GuestConsoleOutcome {
 ///   bit  [6]    — the guest PARKED at run end (still resident; SVM
 ///                 only — a VMX `~.` reports bit 4 alone: detached,
 ///                 guest stopped)
-///   bits [8:31] — COM2 TX bytes (guest→host), saturated at 0xFF_FFFF
+///   bits [8:31] — COM2 TX bytes (guest→host), saturated at 0xFF_FFFF.
+///                 Repurposed when `end_reason == GUEST_RUN_END_EXEC`:
+///                 bits [8:15] = guest exit status, bits [16:31] = COM2
+///                 TX saturated at 0xFFFF (see the pack body).
 ///   bits[32:55] — COM2 RX bytes consumed by the guest (host→guest),
 ///                 saturated at 0xFF_FFFF
 pub fn pack_report(outcome: &GuestConsoleOutcome) -> u64 {
+    // `end_reason == GUEST_RUN_END_EXEC` splits the TX field: bits
+    // [8:15] carry the guest's exit status (`$?` parsed from the
+    // `__VGX_<n>__` marker) and bits [16:31] carry COM2 TX saturated
+    // at 0xFFFF. Every other reason keeps the 24-bit counter.
+    let tx_field = if outcome.end_reason == GUEST_RUN_END_EXEC {
+        (outcome.exec_exit_code as u64 & 0xFF) | (outcome.com2_tx.min(0xFFFF) << 8)
+    } else {
+        outcome.com2_tx.min(0x00FF_FFFF)
+    };
     (outcome.end_reason & 0x7)
         | ((outcome.detached as u64) << 4)
         | ((outcome.resumed as u64) << 5)
         | ((outcome.parked as u64) << 6)
-        | ((outcome.com2_tx.min(0x00FF_FFFF)) << 8)
+        | (tx_field << 8)
         | ((outcome.com2_rx_guest.min(0x00FF_FFFF)) << 32)
         | ((outcome.session_id & 0xFF) << 56)
 }
@@ -583,6 +617,36 @@ pub const fn session_disposition(detached: bool, end_reason: u64) -> SessionDisp
         SessionDisposition::Park
     } else {
         SessionDisposition::Teardown
+    }
+}
+
+/// Exec-aware disposition (`GUEST_RUN_OP_EXEC` runs): identical to
+/// `session_disposition` when no exec was armed. With an exec armed the
+/// park rule widens — any end that left a live, resumable guest keeps
+/// the session parked: the marker-completed `GUEST_RUN_END_EXEC`, an
+/// operator `~.` abort, or a quiet/cap bound hit while the shell
+/// session was armed (a parked mid-command guest resumes where it
+/// stopped — the exec's marker may even land on the next attach).
+/// `POWEROFF`/`FAULT` still tear down: there is no live shell to park.
+/// An armed exec that never reached the armed shell session (a stalled
+/// boot) tears down too — the park exists to preserve shell state, and
+/// there is none yet.
+pub const fn session_disposition_exec(
+    armed: bool,
+    detached: bool,
+    end_reason: u64,
+    shell_armed: bool,
+) -> SessionDisposition {
+    if detached && end_reason == GUEST_RUN_END_DETACH {
+        return SessionDisposition::Park;
+    }
+    if !armed {
+        return SessionDisposition::Teardown;
+    }
+    match end_reason {
+        GUEST_RUN_END_EXEC => SessionDisposition::Park,
+        GUEST_RUN_END_QUIET | GUEST_RUN_END_CAP if shell_armed => SessionDisposition::Park,
+        _ => SessionDisposition::Teardown,
     }
 }
 
@@ -660,3 +724,180 @@ pub const fn classify_end_reason(
         GUEST_RUN_END_FAULT
     }
 }
+
+// ─── Lane-04 scripted exec (`GUEST_RUN_OP_EXEC`) ─────────────────────
+//
+// The `guest exec <cmd>` verb's kernel-half contract — a *scripted*
+// guest-console session on the same COM2 transport the interactive
+// session uses, not a second channel:
+//
+//   * In — the backend pushes `<cmd>\n` + `echo __VGX_$?__\n` into the
+//     emulated COM2's transport ring once the guest shell is known to
+//     be reading (see the prompt gate below). Byte-exact like operator
+//     keystrokes: nothing is simulated — the guest's tty echoes the
+//     line, busybox runs the command, `$?` expands to its real status.
+//   * Out — guest COM2 TX keeps its verbatim mirror onto the
+//     operator's COM1 (`console_mirror`), so the whole exchange —
+//     echoed line, command output, marker — is SEEN on the host wire
+//     as it happens. `guest exec` never fabricates or buffers-then-
+//     replays output; the wire transcript is the truth.
+//   * Done — the TX stream is scanned for `__VGX_<digits>__`. The
+//     marker is collision-safe against its own echo: the typed line
+//     comes back containing the LITERAL text `__VGX_$?__` (the `$?` is
+//     echoed unexpanded), while the real marker always carries a
+//     decimal status — the scanner requires a digit right after the
+//     `__VGX_` prefix, which the echo can never produce.
+//
+// Honest bounds (nothing new is invented for exec):
+//   * Fresh-boot exec gates injection on the shell prompt: bytes queued
+//     before the guest opens ttyS1 are legitimately dropped by the
+//     guest's FCR RX reset (hardware semantics — the model implements
+//     `UART2_FCR_CLEAR_RX`). The gate is the prompt signature
+//     `# ` + ESC (busybox's `~ # ` is followed by its ESC[6n cursor
+//     query). A resumed session whose shell already armed skips the
+//     gate — type-ahead into a blocked read() is real terminal
+//     semantics.
+//   * A command that swallows the marker line as ITS OWN stdin (e.g.
+//     `guest exec cat`) can never produce the marker — the run ends on
+//     the session's quiet/cap bounds with a non-EXEC end reason, which
+//     init reports as "incomplete" rather than a result.
+//   * The operator's COM1 drain stays live for the whole exec —
+//     keystrokes are real type-ahead (they interleave into guest stdin
+//     exactly like a shared terminal) and `~.` still detaches. An
+//     aborted exec parks the session; a later `guest` attach may yet
+//     observe the marker, harmlessly.
+
+/// Longest command line `guest exec` accepts — bounded so the injected
+/// script (`<cmd>\n` + marker line) fits the COM2 transport ring's
+/// headroom under one fill. 240 leaves room inside the ring AND keeps
+/// the echoed command under one terminal line wrap.
+pub const GUEST_EXEC_CMD_MAX: usize = 240;
+/// `\n` + `echo __VGX_$?__\n` appended after the command line — the
+/// marker echo is its own line so `$?` still reads the command's
+/// status and a `;`-terminated caller command can never fuse with the
+/// marker's syntax.
+pub const GUEST_EXEC_SCRIPT_SUFFIX: &[u8] = b"\necho __VGX_$?__\n";
+/// The guest's reply marker prefix: `echo __VGX_$?__` prints
+/// `__VGX_<status>__`. The digit-after-prefix requirement is what tells
+/// the real marker from its own tty echo (`$?` echoes literally).
+pub const GUEST_EXEC_MARKER: &[u8] = b"__VGX_";
+/// Longest injected script.
+pub const GUEST_EXEC_SCRIPT_MAX: usize = GUEST_EXEC_CMD_MAX + 18;
+/// Per-boundary push budget for script injection — matches the host
+/// drains' 64-byte bound so a full script can't starve the exit loop.
+pub const GUEST_EXEC_PUSH_BUDGET: u32 = 64;
+
+/// Marker-scan phases.
+const EXEC_M_PREFIX: u8 = 0; // matching "__VGX_" (mpos = matched len)
+const EXEC_M_DIGITS: u8 = 6; // prefix seen; accumulating status digits
+const EXEC_M_TAIL: u8 = 7; // digits done; saw the first '_' of "__"
+const EXEC_M_DONE: u8 = 8; // "__VGX_<digits>__" completed
+
+/// Prompt-signature scan phases for the fresh-boot gate: the lane-04
+/// shell prompt is `~ # ` immediately followed by busybox's cursor
+/// query `ESC [ 6 n`. Requiring the ESC rules out `# ` pairs inside
+/// ordinary output.
+const EXEC_P_NONE: u8 = 0;
+const EXEC_P_HASH: u8 = 1; // saw '#'
+const EXEC_P_SPACE: u8 = 2; // saw "# "
+// (ESC confirms — prompted := true)
+
+/// The exec-script driver — one scripted session's injection + marker
+/// scan state. Lives in the run state (SVM) so it survives across
+/// exits; `arm` per launch, `pump` per boundary, `feed_tx` per guest
+/// TX byte. Pure + allocation-free: the byte sink is a caller closure
+/// (the backend maps it onto `Com2Uart::push_rx`), so host tests drive
+/// the identical state machine.
+#[derive(Debug)]
+pub struct GuestExec {
+    /// Set by `arm`; cleared by `disarm`/fresh `new`. An unarmed exec
+    /// is fully inert — pump/feed return immediately.
+    armed: bool,
+    /// Injection script: `<cmd>\n` + `echo __VGX_$?__\n`.
+    script: [u8; GUEST_EXEC_SCRIPT_MAX],
+    script_len: usize,
+    /// Injection cursor — bytes pushed into the transport ring so far.
+    script_sent: usize,
+    /// Fresh-boot gate: inject only after the prompt signature appears
+    /// on TX (queued bytes before the guest opens ttyS1 are dropped by
+    /// the guest's own FCR reset — early injection loses the command).
+    /// Cleared at arm for a resumed session whose shell already armed.
+    need_prompt: bool,
+    /// Prompt signature `~ # ` + ESC observed since the gate opened.
+    prompted: bool,
+    /// Prompt scan phase (`EXEC_P_*`).
+    prompt_scan: u8,
+    /// Marker scan state — `EXEC_M_*` (for the prefix phases, the
+    /// matched-prefix length 0..6).
+    mpos: u8,
+    /// Accumulated marker digits and how many were seen — a marker
+    /// with zero digits (`__VGX___`) is rejected like the `$?` echo.
+    status_acc: u32,
+    status_digits: u8,
+    /// Marker completed — the run ends at the next boundary.
+    done: bool,
+    /// Parsed `$?` (saturated at 255 — shell exit codes are a byte).
+    exit_code: u8,
+}
+
+impl GuestExec {
+    pub const fn new() -> Self {
+        Self {
+            armed: false,
+            script: [0; GUEST_EXEC_SCRIPT_MAX],
+            script_len: 0,
+            script_sent: 0,
+            need_prompt: false,
+            prompted: false,
+            prompt_scan: EXEC_P_NONE,
+            mpos: EXEC_M_PREFIX,
+            status_acc: 0,
+            status_digits: 0,
+            done: false,
+            exit_code: 0,
+        }
+    }
+
+    /// Arm one scripted exec. `cmd` is the command line the operator
+    /// typed after `guest exec` (no trailing newline — we append it).
+    /// `need_prompt` is the fresh-boot/pre-shell gate: true when there
+    /// is no proof the guest shell is already reading ttyS1.
+    ///
+    /// Returns false — exec never runs — on an empty or over-cap
+    /// command; the caller answers the caller-side typed error.
+    pub fn arm(&mut self, cmd: &[u8], need_prompt: bool) -> bool {
+        if cmd.is_empty() || cmd.len() > GUEST_EXEC_CMD_MAX {
+            return false;
+        }
+        // A newline inside the command would split the line — the tty
+        // would run the tail as a second command and `$?` would no
+        // longer name the first. Rejected honestly, never sanitized.
+        if cmd.contains(&b'\n') || cmd.contains(&b'\r') {
+            return false;
+        }
+        *self = Self::new();
+        self.script[..cmd.len()].copy_from_slice(cmd);
+        self.script[cmd.len()..cmd.len() + GUEST_EXEC_SCRIPT_SUFFIX.len()]
+            .copy_from_slice(GUEST_EXEC_SCRIPT_SUFFIX);
+        self.script_len = cmd.len() + GUEST_EXEC_SCRIPT_SUFFIX.len();
+        self.armed = true;
+        self.need_prompt = need_prompt;
+        true
+    }
+
+    /// End the scripted session's drive — the run ended (any reason)
+    /// or the verb is not exec.
+    pub fn disarm(&mut self) {
+        self.armed = false;
+    }
+
+    pub const fn armed(&self) -> bool {
+        self.armed
+    }
+
+    /// Marker completed — the backend ends the run at this boundary.
+    pub const fn is_done(&self) -> bool {
+        self.done
+    }
+
+    /// Th

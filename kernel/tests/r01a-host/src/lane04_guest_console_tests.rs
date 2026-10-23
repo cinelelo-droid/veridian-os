@@ -443,3 +443,342 @@ fn com2_register_semantics_for_console() {
     let effect = uart.write(0, b'Z');
     assert_eq!(effect.tx_byte, Some(b'Z'));
 }
+// ─── GuestExec: the `guest exec` scripted-session driver ─────────────
+//
+// The pure half of `GUEST_RUN_OP_EXEC`: script construction, the
+// prompt gate, the `$?` marker scan, and the exec-aware disposition.
+// What the tests pin is exactly what the SVM backend drives —
+// `state.exec.pump(feed)` pushes into the same COM2 transport ring an
+// operator's keystrokes reach, and `feed_tx` sees every guest TX byte.
+
+/// Arming builds the injected script (`<cmd>` + newline + marker echo)
+/// and the fresh-boot gate holds it until the shell prompt signature
+/// appears on guest TX.
+#[test]
+fn exec_arm_builds_script_and_gates_on_prompt() {
+    let mut ex = GuestExec::new();
+    assert!(ex.arm(b"echo hi", true));
+    assert!(ex.armed());
+    assert!(!ex.is_done());
+    assert_eq!(ex.pending(), 8 + GUEST_EXEC_SCRIPT_SUFFIX.len());
+    let mut pushed = Vec::new();
+    // No shell session armed yet → nothing injects (queued bytes would
+    // be dropped by the guest's own ttyS1 FCR reset).
+    assert_eq!(ex.pump(false, |b| { pushed.push(b); true }), 0);
+    // Shell session armed but no prompt seen yet → still gated.
+    assert_eq!(ex.pump(true, |b| { pushed.push(b); true }), 0);
+    // Boot noise containing "# " without the cursor-query ESC must not
+    // open the gate (only the real `~ # `+ESC signature counts).
+    for &b in b"boot [ok] # text
+" {
+        ex.feed_tx(b);
+    }
+    assert_eq!(ex.pump(true, |b| { pushed.push(b); true }), 0);
+    // The busybox prompt signature unlocks injection.
+    for &b in b"~ # [6n" {
+        ex.feed_tx(b);
+    }
+    let n = ex.pump(true, |b| { pushed.push(b); true });
+    assert!(n > 0);
+    assert!(pushed.starts_with(b"echo hi
+"));
+}
+
+/// A resumed post-shell session skips the prompt gate — the shell is
+/// provably already reading, so the script types in immediately like
+/// operator type-ahead.
+#[test]
+fn exec_armed_resumed_session_injects_immediately() {
+    let mut ex = GuestExec::new();
+    assert!(ex.arm(b"uname -a", false));
+    let mut pushed = Vec::new();
+    let n = ex.pump(true, |b| { pushed.push(b); true });
+    assert_eq!(n as usize, 8 + GUEST_EXEC_SCRIPT_SUFFIX.len());
+    assert_eq!(pushed, b"uname -a
+echo __VGX_$?__
+");
+    assert_eq!(ex.pending(), 0);
+    // A second pump pushes nothing — the script is fully out.
+    assert_eq!(ex.pump(true, |b| { pushed.push(b); true }), 0);
+}
+
+/// Argument hygiene mirrors the syscall-layer `SYS_ERR_GUEST_ARG`
+/// refusal: empty, over-cap, or CR/LF-bearing lines never arm. A line
+/// exactly at the cap does.
+#[test]
+fn exec_arm_rejects_bad_lines() {
+    let mut ex = GuestExec::new();
+    assert!(!ex.arm(b"", true));
+    assert!(!ex.arm(&vec![b'x'; GUEST_EXEC_CMD_MAX + 1], true));
+    // A newline would split the injection into two guest command lines
+    // and detach the marker's `$?` from the first command's status.
+    assert!(!ex.arm(b"echo a
+echo b", true));
+    assert!(!ex.arm(b"echo a", true));
+    assert!(!ex.armed());
+    assert!(ex.arm(&vec![b'x'; GUEST_EXEC_CMD_MAX], true));
+    assert_eq!(ex.pending(), GUEST_EXEC_SCRIPT_MAX);
+}
+
+/// The completion marker must come back with real digits — the tty
+/// echo of `echo __VGX_$?__` carries the LITERAL `$?` text, and a
+/// scanner that completed on it would report a result for a command
+/// that never ran.
+#[test]
+fn exec_marker_scan_rejects_own_echo() {
+    let mut ex = GuestExec::new();
+    assert!(ex.arm(b"true", false));
+    let mut pushed = Vec::new();
+    ex.pump(true, |b| { pushed.push(b); true });
+    // The guest tty echoes the whole injected script verbatim —
+    // `__VGX_$?__` text included. Feeding the echo must not finish.
+    let echo = pushed.clone();
+    for &b in &echo {
+        ex.feed_tx(b);
+    }
+    assert!(!ex.is_done(), "echo of the marker line must not complete");
+}
+
+/// A real marker completes the run and carries the guest's `$?` — the
+/// full transcript shape: command echo, command output, the literal
+/// marker-line echo, then the shell's real `__VGX_<status>__`.
+#[test]
+fn exec_marker_scan_decodes_status() {
+    let mut ex = GuestExec::new();
+    assert!(ex.arm(b"false", false));
+    let mut pushed = Vec::new();
+    ex.pump(true, |b| { pushed.push(b); true });
+    let mut tx = pushed.clone(); // tty echo of the whole script
+    tx.extend_from_slice(b"command not found
+");
+    tx.extend_from_slice(b"__VGX_$?__
+"); // marker-echo text again
+    tx.extend_from_slice(b"__VGX_127__
+"); // the real marker
+    for &b in &tx {
+        ex.feed_tx(b);
+    }
+    assert!(ex.is_done());
+    assert_eq!(ex.exit_code(), 127);
+}
+
+/// A marker prefix with zero digits (`__VGX___`) is not a marker —
+/// only `<digits>` between the underscores completes.
+#[test]
+fn exec_marker_requires_at_least_one_digit() {
+    let mut ex = GuestExec::new();
+    assert!(ex.arm(b"true", false));
+    let mut pushed = Vec::new();
+    ex.pump(true, |b| { pushed.push(b); true });
+    for &b in b"noise __VGX___ more
+" {
+        ex.feed_tx(b);
+    }
+    assert!(!ex.is_done());
+    for &b in b"__VGX_7__" {
+        ex.feed_tx(b);
+    }
+    assert!(ex.is_done());
+    assert_eq!(ex.exit_code(), 7);
+}
+
+/// Marker bytes arriving before the script is fully injected are
+/// ignored — at that point the only `__VGX_` in the stream is the tail
+/// echo of the marker line still queued to send.
+#[test]
+fn exec_marker_ignored_until_script_fully_injected() {
+    let mut ex = GuestExec::new();
+    assert!(ex.arm(b"echo hi", false));
+    let mut pushed = Vec::new();
+    // Push only the first 5 script bytes — a full ring mid-script.
+    ex.pump(true, |b| {
+        if pushed.len() < 5 {
+            pushed.push(b);
+            true
+        } else {
+            false
+        }
+    });
+    assert_eq!(pushed.len(), 5);
+    for &b in b"__VGX_0__" {
+        ex.feed_tx(b);
+    }
+    assert!(!ex.is_done(), "pre-inject marker echo must not complete");
+    // Finish injecting, then the real marker completes.
+    ex.pump(true, |b| {
+        pushed.push(b);
+        true
+    });
+    for &b in b"__VGX_0__" {
+        ex.feed_tx(b);
+    }
+    assert!(ex.is_done());
+    assert_eq!(ex.exit_code(), 0);
+}
+
+/// `$?` is a byte by shell semantics — a multi-digit status saturates
+/// rather than wrapping.
+#[test]
+fn exec_marker_status_saturates_u8() {
+    let mut ex = GuestExec::new();
+    assert!(ex.arm(b"true", false));
+    let mut pushed = Vec::new();
+    ex.pump(true, |b| { pushed.push(b); true });
+    for &b in b"__VGX_999__" {
+        ex.feed_tx(b);
+    }
+    assert!(ex.is_done());
+    assert_eq!(ex.exit_code(), 255);
+}
+
+/// The push bound per pump call matches the host drains' 64-byte
+/// budget — a max-length script takes several pumps, never one giant
+/// write that could starve the exit loop.
+#[test]
+fn exec_pump_respects_push_budget() {
+    let mut ex = GuestExec::new();
+    assert!(ex.arm(&vec![b'x'; GUEST_EXEC_CMD_MAX], false));
+    let mut pushed = Vec::new();
+    let n = ex.pump(true, |b| { pushed.push(b); true });
+    assert_eq!(n, GUEST_EXEC_PUSH_BUDGET);
+    assert_eq!(pushed.len(), GUEST_EXEC_PUSH_BUDGET as usize);
+    // Drain the rest — the full script lands byte-exact.
+    while ex.pending() > 0 {
+        ex.pump(true, |b| { pushed.push(b); true });
+    }
+    assert_eq!(pushed.len(), GUEST_EXEC_SCRIPT_MAX);
+    assert!(pushed.ends_with(GUEST_EXEC_SCRIPT_SUFFIX));
+}
+
+/// `disarm` freezes the driver mid-stream: nothing else pushes, and a
+/// marker byte stream can't complete it — a stale script must never
+/// splice into a later run.
+#[test]
+fn exec_disarm_freezes_driver() {
+    let mut ex = GuestExec::new();
+    assert!(ex.arm(b"echo hi", false));
+    let mut pushed = Vec::new();
+    ex.pump(true, |b| { pushed.push(b); pushed.len() < 5 });
+    ex.disarm();
+    assert!(!ex.armed());
+    assert_eq!(ex.pump(true, |b| { pushed.push(b); true }), 0);
+    for &b in b"__VGX_0__" {
+        ex.feed_tx(b);
+    }
+    assert!(!ex.is_done());
+}
+
+/// `pack_report` repurposes bits [8:31] on an EXEC end: [8:15] = guest
+/// exit status, [16:31] = COM2 TX saturated at 0xFFFF.
+#[test]
+fn pack_report_exec_splits_tx_field() {
+    let outcome = GuestConsoleOutcome {
+        end_reason: GUEST_RUN_END_EXEC,
+        detached: false,
+        resumed: true,
+        parked: true,
+        session_id: 7,
+        com2_tx: 0x1234_5678,
+        com2_rx_guest: 0x42,
+        com2_dropped: 0,
+        exec_exit_code: 42,
+    };
+    let r = pack_report(&outcome);
+    assert_eq!(r & 0x7, GUEST_RUN_END_EXEC);
+    assert_eq!((r >> 4) & 1, 0);
+    assert_eq!((r >> 5) & 1, 1);
+    assert_eq!((r >> 6) & 1, 1);
+    assert_eq!((r >> 8) & 0xFF, 42, "guest exit status at bits[8:15]");
+    assert_eq!((r >> 16) & 0xFFFF, 0xFFFF, "tx field saturates at 0xFFFF");
+    assert_eq!((r >> 32) & 0x00FF_FFFF, 0x42);
+    assert_eq!((r >> 56) & 0xFF, 7);
+}
+
+/// A non-EXEC end keeps the whole 24-bit TX counter — the status byte
+/// must not carve out of it.
+#[test]
+fn pack_report_non_exec_keeps_full_tx_field() {
+    let outcome = GuestConsoleOutcome {
+        end_reason: GUEST_RUN_END_DETACH,
+        detached: true,
+        resumed: false,
+        parked: true,
+        session_id: 3,
+        com2_tx: 0x0001_2345,
+        com2_rx_guest: 9,
+        com2_dropped: 0,
+        exec_exit_code: 0xEE, // stale — must not leak into a non-EXEC pack
+    };
+    let r = pack_report(&outcome);
+    assert_eq!((r >> 8) & 0x00FF_FFFF, 0x0001_2345);
+}
+
+/// Exec-aware disposition: armed execs park on every end that left a
+/// live resumable shell; unarmed runs keep the exact
+/// `session_disposition` semantics.
+#[test]
+fn disposition_exec_parks_completed_and_abortable_runs() {
+    use SessionDisposition::*;
+    for reason in [
+        GUEST_RUN_END_DETACH,
+        GUEST_RUN_END_POWEROFF,
+        GUEST_RUN_END_QUIET,
+        GUEST_RUN_END_CAP,
+        GUEST_RUN_END_FAULT,
+        GUEST_RUN_END_EXEC,
+    ] {
+        assert_eq!(
+            session_disposition_exec(false, false, reason, true),
+            session_disposition(false, reason),
+            "unarmed exec must not widen disposition for reason {reason}"
+        );
+    }
+    // Armed exec: completion parks; quiet/cap park iff the shell armed;
+    // poweroff/fault always tear down.
+    assert_eq!(
+        session_disposition_exec(true, false, GUEST_RUN_END_EXEC, true),
+        Park
+    );
+    assert_eq!(
+        session_disposition_exec(true, false, GUEST_RUN_END_EXEC, false),
+        Park
+    );
+    assert_eq!(
+        session_disposition_exec(true, false, GUEST_RUN_END_QUIET, true),
+        Park
+    );
+    assert_eq!(
+        session_disposition_exec(true, false, GUEST_RUN_END_CAP, true),
+        Park
+    );
+    assert_eq!(
+        session_disposition_exec(true, false, GUEST_RUN_END_QUIET, false),
+        Teardown,
+        "a quiet exec that never reached the shell has nothing to park"
+    );
+    assert_eq!(
+        session_disposition_exec(true, false, GUEST_RUN_END_POWEROFF, true),
+        Teardown
+    );
+    assert_eq!(
+        session_disposition_exec(true, false, GUEST_RUN_END_FAULT, true),
+        Teardown
+    );
+    // A `~.` abort mid-exec parks regardless (the shell may still be
+    // running the command — the marker can even land on reattach).
+    assert_eq!(
+        session_disposition_exec(true, true, GUEST_RUN_END_DETACH, false),
+        Park
+    );
+}
+
+/// The EXEC op/end/arg values slot into the published numbering —
+/// pinned so the op table can never drift.
+#[test]
+fn guest_exec_abi_values_are_stable() {
+    assert_eq!(GUEST_RUN_OP_EXEC, 3);
+    assert_eq!(GUEST_RUN_END_EXEC, 5);
+    assert_eq!(GUEST_EXEC_CMD_MAX, 240);
+    assert_eq!(GUEST_EXEC_MARKER, b"__VGX_");
+}
+

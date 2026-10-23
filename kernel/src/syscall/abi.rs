@@ -290,6 +290,22 @@ pub const SYS_VIRTIO_READ_CFG: u64 = 76;
 ///   `GUEST_RUN_OP_FRESH` (2) — attach with the park already retired:
 ///     `guest new` semantics — a parked session is torn down first
 ///     (same doorbell path as KILL), then a fresh guest boots.
+///   `GUEST_RUN_OP_EXEC` (3) — scripted exec (`guest exec <cmd>`):
+///     RSI = user VA of the command line, RDX = its byte length
+///     (<= `GUEST_EXEC_CMD_MAX`, no CR/LF). Resumes the parked session —
+///     or boots a fresh one — then types `<cmd>` + the
+///     `echo __VGX_$?__` marker line into the guest's emulated COM2
+///     (the same ttyS1 an attached operator types on). Guest TX still
+///     mirrors verbatim onto the operator's COM1, so the echo + the
+///     command's real output are seen live on the wire — nothing is
+///     fabricated or buffered for replay. The run ends when the guest
+///     prints `__VGX_<status>__` (end reason `GUEST_RUN_END_EXEC`,
+///     status packed per the layout below) and the session parks —
+///     exactly like a `~.` detach — so `guest`/`guest exec` keep
+///     working against the same shell. SVM backend only; a marker
+///     never seen (e.g. a stdin-swallowing command such as
+///     `guest exec cat`) ends on the session's normal quiet/cap bounds
+///     with the honest non-EXEC end reason.
 /// Only ONE concurrent session; the run is bound to the lane-04 payload
 /// contract (a feature-gated smoke payload, not a general VM verb —
 /// generic `Vm`/`Vcpu` cap flows are the R0.5 ABI).
@@ -299,6 +315,12 @@ pub const SYS_GUEST_RUN: u64 = 77;
 pub const GUEST_RUN_OP_ATTACH: u64 = 0;
 pub const GUEST_RUN_OP_KILL: u64 = 1;
 pub const GUEST_RUN_OP_FRESH: u64 = 2;
+pub const GUEST_RUN_OP_EXEC: u64 = 3;
+/// Longest command line `GUEST_RUN_OP_EXEC` accepts (the injected
+/// script — `<cmd>` + newline + marker echo — must fit the COM2
+/// transport ring's headroom under one push budget). Mirror of
+/// `uart16550_com2::GUEST_EXEC_CMD_MAX`.
+pub const GUEST_EXEC_CMD_MAX: u64 = 240;
 
 /// `GUEST_RUN_OP_KILL` return codes (not a session report — the verb
 /// decodes these contextually).
@@ -324,6 +346,11 @@ pub const GUEST_KILL_QUARANTINED: u64 = 2;
 ///                  "detached, guest stopped" — never promising a
 ///                  resume the backend cannot honour.
 ///   bits  [8:31] — COM2 TX bytes mirrored to host (guest→host).
+///                  When `end_reason == GUEST_RUN_END_EXEC` the field is
+///                  repurposed: bits [8:15] carry the guest command's
+///                  exit status (`$?` decoded from the
+///                  `__VGX_<status>__` marker, saturated at 255) and
+///                  bits [16:31] carry TX bytes saturated at 0xFFFF.
 ///   bits [32:55] — COM2 RX bytes the guest consumed (host→guest).
 /// The counters are the same `Com2Uart` tallies the scripted session's
 /// `com2(tx= rx= drop=)` report prints; `drop` is not packed (the
@@ -333,6 +360,10 @@ pub const GUEST_RUN_END_POWEROFF: u64 = 1;
 pub const GUEST_RUN_END_QUIET: u64 = 2;
 pub const GUEST_RUN_END_CAP: u64 = 3;
 pub const GUEST_RUN_END_FAULT: u64 = 4;
+/// `GUEST_RUN_OP_EXEC` completed: the guest echoed back the
+/// `__VGX_<status>__` marker — bits [8:15] carry `$?` and the session
+/// parks (same resume contract as a `~.` detach).
+pub const GUEST_RUN_END_EXEC: u64 = 5;
 
 /// `SYS_ERR_GUEST_*` — Lane-04 console run refused/failed. Allocated
 /// fresh at `MAX-20..` — above every shipped block so no merge renum
@@ -355,9 +386,16 @@ pub const SYS_ERR_GUEST_PAYLOAD: u64 = u64::MAX - 22;
 /// once and retry the verb (bounded-retry contract on the init side).
 pub const SYS_ERR_GUEST_RETRY: u64 = u64::MAX - 23;
 /// `SYS_ERR_GUEST_OP`: the RDI op selector is not one of
-/// `GUEST_RUN_OP_ATTACH`/`_KILL`/`_FRESH` — refused without touching
-/// any parked or armed state.
+/// `GUEST_RUN_OP_ATTACH`/`_KILL`/`_FRESH`/`_EXEC` — refused without
+/// touching any parked or armed state.
 pub const SYS_ERR_GUEST_OP: u64 = u64::MAX - 24;
+/// `SYS_ERR_GUEST_ARG`: `GUEST_RUN_OP_EXEC`'s command line is not a
+/// valid typed line — RSI unmapped or not user-range, RDX zero or over
+/// `GUEST_EXEC_CMD_MAX`, or the line contains CR/LF (a newline would
+/// split the injection and detach the marker's `$?` from the
+/// command's real status). Refused before the arming gate — nothing
+/// ran, nothing parked differently.
+pub const SYS_ERR_GUEST_ARG: u64 = u64::MAX - 25;
 
 // ── Lane-07 service liveness ─────────────────────────────────────────
 /// `Tcb::state` probe keyed by TID — `SYS_TCB_STATE(tid)`: RDI = tid →

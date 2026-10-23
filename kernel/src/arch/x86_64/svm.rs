@@ -1951,6 +1951,30 @@ pub fn launch_linux_guest_smoke()
 pub fn launch_linux_guest_console(
     force_fresh: bool,
 ) -> Result<crate::guest_console::GuestConsoleOutcome, SvmError> {
+    launch_linux_guest_console_impl(force_fresh, None)
+}
+
+/// `GUEST_RUN_OP_EXEC` entry (`guest exec <cmd>`): the console
+/// launcher's scripted-exec sibling. `cmd` is the validated command
+/// line staged by `sys_guest_run` (non-empty, <= `GUEST_EXEC_CMD_MAX`,
+/// no CR/LF) — the run arms `state.exec` with it so the bounded loop
+/// types `<cmd>` + `echo __VGX_$?__` into the guest's ttyS1 and ends
+/// when the `__VGX_<status>__` marker lands. Same resume-or-fresh
+/// lifecycle as attach: a parked session resumes for the exec and
+/// re-parks at its end.
+#[cfg(feature = "hypervisor-linux-smoke")]
+pub fn launch_linux_guest_exec(
+    force_fresh: bool,
+    cmd: &[u8],
+) -> Result<crate::guest_console::GuestConsoleOutcome, SvmError> {
+    launch_linux_guest_console_impl(force_fresh, Some(cmd))
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn launch_linux_guest_console_impl(
+    force_fresh: bool,
+    exec_cmd: Option<&[u8]>,
+) -> Result<crate::guest_console::GuestConsoleOutcome, SvmError> {
     let caps = init_bsp_probe()?;
     log_linux_svm_capability_gate(caps);
 
@@ -2025,15 +2049,48 @@ pub fn launch_linux_guest_console(
     // operator's wire) alongside the physical COM2 socket transport.
     parked.as_mut().unwrap().guest.uart2.console_mirror = true;
 
+    // `guest exec`: arm the scripted-session driver on the run state.
+    // The prompt gate (`need_prompt`) stays on unless the cumulative
+    // state PROVES the shell was already armed when this session last
+    // ran — a resumed post-shell park types immediately (type-ahead
+    // into the shell's blocked read), while a fresh boot or a pre-shell
+    // park waits for the `~ # `+ESC prompt signature so the line can
+    // never be FCR-dropped before the guest opens ttyS1. `arm` failing
+    // after the syscall-layer validation is a kernel bug; it is
+    // reported (never silently dropped) and the session tears down.
+    if let Some(cmd) = exec_cmd {
+        let need_prompt = !parked.as_ref().unwrap().state.shell_session;
+        if !parked.as_mut().unwrap().state.exec.arm(cmd, need_prompt) {
+            crate::serial_println!(
+                "[GCONS] exec arm failed post-validation (len={}) — refusing",
+                cmd.len()
+            );
+            return Err(SvmError::MissingCapability("exec-cmd"));
+        }
+        crate::serial_println!(
+            "[GCONS] exec armed: {}B command, prompt_gate={}",
+            cmd.len(),
+            need_prompt
+        );
+    }
+
     let result = run_svm_linux_guest(parked.as_mut().unwrap(), report.hsave_pa);
 
     match result {
         Ok((_report, mut outcome)) => {
             outcome.resumed = resumed;
             outcome.session_id = parked.as_ref().unwrap().session_id;
-            match crate::guest_console::session_disposition(
+            // Exec-aware disposition: with an exec armed the park rule
+            // widens — the marker-completed EXEC end, a `~.` abort, and
+            // a quiet/cap bound hit while the shell session was armed
+            // all leave a live resumable guest, so the session parks
+            // rather than tearing down (the exec's marker may still
+            // land on the next attach). POWEROFF/FAULT still tear down.
+            match crate::guest_console::session_disposition_exec(
+                exec_cmd.is_some(),
                 outcome.detached,
                 outcome.end_reason,
+                parked.as_ref().map(|s| s.state.shell_session).unwrap_or(false),
             ) {
                 crate::guest_console::SessionDisposition::Park => {
                     crate::serial_println!(
@@ -2600,8 +2657,10 @@ impl SvmLinuxUart2 {
 
     /// Guest register write: shared register-file effects first, then
     /// the host-visible halves — THR bytes forward to the physical COM2
-    /// backend and mirror into the diagnostic log.
-    fn write(&mut self, offset: u16, value: u8) {
+    /// backend and mirror into the diagnostic log. Returns the guest
+    /// TX byte when a THR write landed so the run state can feed the
+    /// `guest exec` marker scanner (`GUEST_RUN_OP_EXEC`).
+    fn write(&mut self, offset: u16, value: u8) -> Option<u8> {
         let effect = self.inner.write(offset, value);
         if effect.divisor_written {
             self.log_divisor();
@@ -2609,6 +2668,7 @@ impl SvmLinuxUart2 {
         if let Some(byte) = effect.tx_byte {
             self.forward_thr(byte);
         }
+        effect.tx_byte
     }
 
     /// Guest→host byte: forward to the physical COM2 backend when wired
@@ -3372,6 +3432,11 @@ struct SvmLinuxRunState {
     console_detach: bool,
     /// BOL-tracked `~.` parser for the console-mode COM1 drain.
     escape: super::uart16550_com2::GuestEscape,
+    /// `GUEST_RUN_OP_EXEC` scripted-session driver (`guest exec`): the
+    /// injected command line + marker scan. Inert (`armed == false`)
+    /// on every non-exec launch — the launcher arms it per run, so a
+    /// parked session never carries a stale exec across attaches.
+    exec: super::uart16550_com2::GuestExec,
     guest_panic_seen: bool,
     hlt_seen: bool,
     exit_count: u64,
@@ -3425,6 +3490,7 @@ impl SvmLinuxRunState {
             console_mode,
             console_detach: false,
             escape: super::uart16550_com2::GuestEscape::new(),
+            exec: super::uart16550_com2::GuestExec::new(),
             pit_deferred: false,
             last_io_port: 0,
             post_init_msr_exits: 0,
@@ -3518,6 +3584,22 @@ impl SvmLinuxRunState {
     fn touch_com2_activity(&mut self) {
         if self.shell_session {
             self.session_idle_deadline = self.exit_count + LINUX_SESSION_QUIET_EXITS;
+        }
+    }
+
+    /// `guest exec` script injection — pushes the pending script bytes
+    /// into the COM2 transport ring (bounded per call), gated by the
+    /// exec driver's shell/prompt rules. Each pushed byte counts as
+    /// COM2 activity: the line the kernel typed is session traffic the
+    /// same as an operator's.
+    fn exec_pump(&mut self, uart2: &mut SvmLinuxUart2) {
+        if !self.exec.armed() {
+            return;
+        }
+        let shell_session = self.shell_session;
+        let pushed = self.exec.pump(shell_session, |byte| uart2.push_rx(byte));
+        if pushed > 0 {
+            self.touch_com2_activity();
         }
     }
 
@@ -4184,6 +4266,19 @@ fn svm_linux_hlt_exit(
             );
             return false;
         }
+        // `guest exec`: a halted guest still needs its injected bytes —
+        // pushing them while parked here makes the COM2 wake fire this
+        // same wait (irq_pending → Com2Byte), so a shell blocked in
+        // read() wakes to the command line instead of timing out.
+        state.exec_pump(&mut guest.uart2);
+        if state.exec.is_done() {
+            crate::serial_println!(
+                "[GCONS] exec marker complete (hlt wait) rc={} at exit#{}",
+                state.exec.exit_code(),
+                state.exit_count
+            );
+            return false;
+        }
         guest.pit.advance(read_ordered_tsc());
         match hlt_wake_decision(
             interrupts_enabled,
@@ -4378,6 +4473,18 @@ fn run_svm_linux_guest(
         if state.console_detach {
             crate::serial_println!(
                 "[GCONS] '~.' detach at exit#{} — returning to host shell",
+                state.exit_count
+            );
+            break;
+        }
+        // `guest exec`: feed the pending script bytes into the COM2
+        // transport ring (no-op when unarmed / gated / fully sent), and
+        // end the run once the `__VGX_<status>__` marker completed.
+        state.exec_pump(&mut guest.uart2);
+        if state.exec.is_done() {
+            crate::serial_println!(
+                "[GCONS] exec marker complete rc={} at exit#{}",
+                state.exec.exit_code(),
                 state.exit_count
             );
             break;
@@ -4710,7 +4817,7 @@ fn run_svm_linux_guest(
     );
     // The console outcome is populated for every run — the scripted
     // smoke ignores it; `SYS_GUEST_RUN` packs it into its return word.
-    let outcome = crate::guest_console::GuestConsoleOutcome {
+    let mut outcome = crate::guest_console::GuestConsoleOutcome {
         end_reason: crate::guest_console::classify_end_reason(
             state.console_detach,
             state.payload_done_seen,
@@ -4729,7 +4836,21 @@ fn run_svm_linux_guest(
         com2_tx: guest.uart2.inner.tx_bytes,
         com2_rx_guest: guest.uart2.inner.rx_bytes_guest,
         com2_dropped: guest.uart2.inner.rx_dropped,
+        exec_exit_code: 0,
     };
+    // `guest exec`: the completed `__VGX_<status>__` marker claims the
+    // end reason — it wins over quiet/cap because the run finished its
+    // job exactly when the marker decoded. The parsed `$?` rides the
+    // report's repurposed TX field via `exec_exit_code`.
+    if state.exec.is_done() {
+        outcome.end_reason = crate::syscall::abi::GUEST_RUN_END_EXEC;
+        outcome.exec_exit_code = state.exec.exit_code();
+    }
+    // An armed exec never survives its run: a non-EXEC ending (detach,
+    // poweroff, cap…) leaves the script parked mid-stream, and letting
+    // it resume on a later attach would splice a stale command into a
+    // live console line.
+    state.exec.disarm();
     Ok((report, outcome))
 }
 
@@ -4899,7 +5020,11 @@ fn handle_svm_linux_ioio_exit(
                 io.write_rax(&mut frame.rax, value as u32);
             } else {
                 let value = io.value_from_rax(frame.rax) as u8;
-                guest.uart2.write(offset, value);
+                if let Some(tx_byte) = guest.uart2.write(offset, value) {
+                    // `guest exec`: every guest TX byte drives the
+                    // prompt gate + `__VGX_<status>__` marker scan.
+                    state.exec.feed_tx(tx_byte);
+                }
             }
         }
         0x3e8..=0x3ef | 0x2e8..=0x2ef if io.size == 1 => {

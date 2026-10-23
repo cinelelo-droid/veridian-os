@@ -55,13 +55,14 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 // into the test crate); this file keeps only the kernel-glue halves —
 // arming, telemetry flag, backend dispatch.
 pub use crate::arch::x86_64::uart16550_com2::{
-    GuestConsoleOutcome, GuestKillOutcome, SessionDisposition, classify_end_reason,
-    kill_outcome_code, pack_report, session_disposition,
+    GUEST_EXEC_CMD_MAX, GuestConsoleOutcome, GuestKillOutcome, SessionDisposition,
+    classify_end_reason, kill_outcome_code, pack_report, session_disposition,
+    session_disposition_exec,
 };
 use crate::syscall::abi::{
-    GUEST_RUN_OP_ATTACH, GUEST_RUN_OP_FRESH, GUEST_RUN_OP_KILL, SYS_ERR_GUEST_ACTIVE,
-    SYS_ERR_GUEST_OP, SYS_ERR_GUEST_PAYLOAD, SYS_ERR_GUEST_RETRY,
-    SYS_ERR_GUEST_UNSUPPORTED,
+    GUEST_RUN_OP_ATTACH, GUEST_RUN_OP_EXEC, GUEST_RUN_OP_FRESH, GUEST_RUN_OP_KILL,
+    SYS_ERR_GUEST_ACTIVE, SYS_ERR_GUEST_ARG, SYS_ERR_GUEST_OP, SYS_ERR_GUEST_PAYLOAD,
+    SYS_ERR_GUEST_RETRY, SYS_ERR_GUEST_UNSUPPORTED,
 };
 
 // The `GUEST_RUN_END_*` reason codes exist in three places by ABI
@@ -79,9 +80,12 @@ const _: () = {
     assert!(m::GUEST_RUN_END_CAP == a::GUEST_RUN_END_CAP);
     assert!(m::GUEST_RUN_END_FAULT == a::GUEST_RUN_END_FAULT);
     // Op selectors + KILL outcome codes get the same parity pin.
+    assert!(m::GUEST_RUN_END_EXEC == a::GUEST_RUN_END_EXEC);
     assert!(m::GUEST_RUN_OP_ATTACH == a::GUEST_RUN_OP_ATTACH);
     assert!(m::GUEST_RUN_OP_KILL == a::GUEST_RUN_OP_KILL);
     assert!(m::GUEST_RUN_OP_FRESH == a::GUEST_RUN_OP_FRESH);
+    assert!(m::GUEST_RUN_OP_EXEC == a::GUEST_RUN_OP_EXEC);
+    assert!(m::GUEST_EXEC_CMD_MAX as u64 == a::GUEST_EXEC_CMD_MAX);
     assert!(m::GUEST_KILL_NONE == a::GUEST_KILL_NONE);
     assert!(m::GUEST_KILL_TORN_DOWN == a::GUEST_KILL_TORN_DOWN);
     assert!(m::GUEST_KILL_QUARANTINED == a::GUEST_KILL_QUARANTINED);
@@ -119,9 +123,13 @@ pub fn next_guest_session_id() -> u64 {
 ///   ATTACH — resume the parked session or boot fresh (0);
 ///   FRESH  — retire any park, then boot fresh (2);
 ///   KILL   — §9.5-teardown the parked session, return a
-///            `GUEST_KILL_*` code instead of a session report (1).
+///            `GUEST_KILL_*` code instead of a session report (1);
+///   EXEC   — scripted `guest exec`: `cmd_ptr`/`cmd_len` (RSI/RDX) is
+///            the command line, staged into `GUEST_LAUNCH_EXEC_*` and
+///            typed into the guest's ttyS1 with the `__VGX_$?__` status
+///            marker (3).
 #[cfg(feature = "hypervisor-linux-smoke")]
-pub fn sys_guest_run(op: u64) -> u64 {
+pub fn sys_guest_run(op: u64, cmd_ptr: u64, cmd_len: u64) -> u64 {
     match op {
         GUEST_RUN_OP_KILL => {
             // KILL holds the same arming flag for the teardown's
@@ -152,11 +160,66 @@ pub fn sys_guest_run(op: u64) -> u64 {
                 }
             }
         }
+        GUEST_RUN_OP_EXEC => {
+            // Scripted exec (`guest exec <cmd>`): the command line is
+            // a user pointer — validate and copy it in BEFORE the
+            // arming gate so a bad argument never disturbs armed/parked
+            // state. An empty line, an over-cap length, a bad user
+            // window, or a CR/LF (which would split the injection and
+            // detach the marker's `$?` from the command's real status)
+            // all get the same typed refusal.
+            if cmd_len == 0 || cmd_len > GUEST_EXEC_CMD_MAX as u64 {
+                crate::serial_println!(
+                    "[GCONS] exec refused: bad cmd_len={}",
+                    cmd_len
+                );
+                return SYS_ERR_GUEST_ARG;
+            }
+            let mut line = [0u8; GUEST_EXEC_CMD_MAX];
+            if crate::mm::usercopy::copy_from_user(
+                cmd_ptr,
+                &mut line[..cmd_len as usize],
+            )
+            .is_err()
+            {
+                crate::serial_println!(
+                    "[GCONS] exec refused: cmd copyin failed ptr={:#x} len={}",
+                    cmd_ptr,
+                    cmd_len
+                );
+                return SYS_ERR_GUEST_ARG;
+            }
+            let line = &line[..cmd_len as usize];
+            if line.contains(&b'\n') || line.contains(&b'\r') {
+                crate::serial_println!("[GCONS] exec refused: CR/LF in command line");
+                return SYS_ERR_GUEST_ARG;
+            }
+            if GUEST_CONSOLE_ARMED.swap(true, Ordering::AcqRel) {
+                crate::serial_println!("[GCONS] exec refused: session already armed");
+                return SYS_ERR_GUEST_ACTIVE;
+            }
+            // Stage the line for the launch body — the naked stack
+            // switch cannot carry arguments, and `GUEST_CONSOLE_ARMED`
+            // makes this static single-tenant for the run's duration.
+            unsafe {
+                (*core::ptr::addr_of_mut!(GUEST_LAUNCH_EXEC_CMD))[..line.len()]
+                    .copy_from_slice(line);
+            }
+            GUEST_LAUNCH_EXEC_LEN.store(line.len() as u64, Ordering::Release);
+            let outcome = guest_console_run_locked(false);
+            GUEST_LAUNCH_EXEC_LEN.store(0, Ordering::Release);
+            GUEST_CONSOLE_ARMED.store(false, Ordering::Release);
+            match outcome {
+                Ok(outcome) => pack_report(&outcome),
+                Err(code) => code,
+            }
+        }
         GUEST_RUN_OP_ATTACH | GUEST_RUN_OP_FRESH => {
             if GUEST_CONSOLE_ARMED.swap(true, Ordering::AcqRel) {
                 crate::serial_println!("[GCONS] run refused: session already armed");
                 return SYS_ERR_GUEST_ACTIVE;
             }
+            GUEST_LAUNCH_EXEC_LEN.store(0, Ordering::Release);
             let outcome = guest_console_run_locked(op == GUEST_RUN_OP_FRESH);
             GUEST_CONSOLE_ARMED.store(false, Ordering::Release);
             match outcome {
@@ -172,7 +235,7 @@ pub fn sys_guest_run(op: u64) -> u64 {
 }
 
 #[cfg(not(feature = "hypervisor-linux-smoke"))]
-pub fn sys_guest_run(_op: u64) -> u64 {
+pub fn sys_guest_run(_op: u64, _cmd_ptr: u64, _cmd_len: u64) -> u64 {
     SYS_ERR_GUEST_UNSUPPORTED
 }
 
@@ -516,6 +579,16 @@ static mut GUEST_LAUNCH_RESULT: Option<
 #[cfg(feature = "hypervisor-linux-smoke")]
 static GUEST_LAUNCH_FORCE_FRESH: AtomicBool = AtomicBool::new(false);
 
+/// `GUEST_RUN_OP_EXEC` command-line staging — written by `sys_guest_run`
+/// under `GUEST_CONSOLE_ARMED` before the stack switch (the naked
+/// trampoline takes no arguments), read once by `guest_launch_body`.
+/// `GUEST_LAUNCH_EXEC_LEN == 0` means a plain attach/fresh run.
+#[cfg(feature = "hypervisor-linux-smoke")]
+static mut GUEST_LAUNCH_EXEC_CMD: [u8; GUEST_EXEC_CMD_MAX] =
+    [0; GUEST_EXEC_CMD_MAX];
+#[cfg(feature = "hypervisor-linux-smoke")]
+static GUEST_LAUNCH_EXEC_LEN: AtomicU64 = AtomicU64::new(0);
+
 /// Which job `guest_launch_body` performs after the stack switch.
 /// `LAUNCH_JOB_KILL` rides the same private stack because the parked
 /// `SvmGuestSession` is ~49 KiB of by-value state — `Option::take`,
@@ -550,8 +623,16 @@ extern "C" fn guest_launch_body() {
         return;
     }
     let force_fresh = GUEST_LAUNCH_FORCE_FRESH.load(Ordering::Acquire);
-    let result =
-        crate::arch::x86_64::hypervisor::launch_linux_guest_console(force_fresh);
+    let exec_len = GUEST_LAUNCH_EXEC_LEN.load(Ordering::Acquire) as usize;
+    let result = if exec_len > 0 {
+        // `guest exec`: the staged command line rides into the SVM
+        // launcher's exec pump — the VMX backend answers an honest
+        // unsupported (no park/exec channel there).
+        let cmd = unsafe { &(*core::ptr::addr_of!(GUEST_LAUNCH_EXEC_CMD))[..exec_len] };
+        crate::arch::x86_64::hypervisor::launch_linux_guest_exec(force_fresh, cmd)
+    } else {
+        crate::arch::x86_64::hypervisor::launch_linux_guest_console(force_fresh)
+    };
     unsafe {
         *core::ptr::addr_of_mut!(GUEST_LAUNCH_RESULT) = Some(result);
     }

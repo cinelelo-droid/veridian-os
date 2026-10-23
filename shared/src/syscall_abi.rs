@@ -478,6 +478,18 @@ pub const SYS_GUEST_RUN: u64 = 77;
 pub const GUEST_RUN_OP_ATTACH: u64 = 0;
 pub const GUEST_RUN_OP_KILL: u64 = 1;
 pub const GUEST_RUN_OP_FRESH: u64 = 2;
+/// `GUEST_RUN_OP_EXEC` (3) — `guest exec <cmd>`: RSI = user VA of the
+/// command line, RDX = byte length (<= `GUEST_EXEC_CMD_MAX`, no CR/LF).
+/// Resumes the parked session (or boots fresh), types `<cmd>` +
+/// `echo __VGX_$?__` into the guest's emulated COM2, mirrors guest
+/// TX verbatim onto the operator's COM1, and ends when the guest
+/// prints `__VGX_<status>__` — end reason `GUEST_RUN_END_EXEC` with
+/// `$?` in report bits [8:15] (bits [16:31] then carry TX bytes
+/// saturated at 0xFFFF). The session parks afterwards exactly like a
+/// `~.` detach. SVM backend only.
+pub const GUEST_RUN_OP_EXEC: u64 = 3;
+/// Longest `GUEST_RUN_OP_EXEC` command line.
+pub const GUEST_EXEC_CMD_MAX: u64 = 240;
 
 /// `GUEST_RUN_OP_KILL` return codes (not a session report — the verb
 /// decodes these contextually).
@@ -494,6 +506,9 @@ pub const GUEST_RUN_END_POWEROFF: u64 = 1;
 pub const GUEST_RUN_END_QUIET: u64 = 2;
 pub const GUEST_RUN_END_CAP: u64 = 3;
 pub const GUEST_RUN_END_FAULT: u64 = 4;
+/// `GUEST_RUN_OP_EXEC` completed: the `__VGX_<status>__` marker came
+/// back — bits [8:15] carry the command's `$?`, session parked.
+pub const GUEST_RUN_END_EXEC: u64 = 5;
 /// `SYS_ERR_GUEST_*` — Lane-04 console run refused/failed (allocated at
 /// `MAX-20..`, above every shipped typed-error block).
 /// Unsupported: no lane-04 backend compiled in, or the CPU
@@ -508,9 +523,13 @@ pub const SYS_ERR_GUEST_PAYLOAD: u64 = u64::MAX - 22;
 /// this value tells the caller to `SYS_YIELD` once and retry.
 pub const SYS_ERR_GUEST_RETRY: u64 = u64::MAX - 23;
 /// `SYS_ERR_GUEST_OP`: the RDI op selector is not one of
-/// `GUEST_RUN_OP_ATTACH`/`_KILL`/`_FRESH` — refused without touching
-/// any parked or armed state.
+/// `GUEST_RUN_OP_ATTACH`/`_KILL`/`_FRESH`/`_EXEC` — refused without
+/// touching any parked or armed state.
 pub const SYS_ERR_GUEST_OP: u64 = u64::MAX - 24;
+/// `SYS_ERR_GUEST_ARG`: `GUEST_RUN_OP_EXEC`'s command line is invalid
+/// — unmapped/non-user RSI, zero/over-`GUEST_EXEC_CMD_MAX` RDX, or a
+/// CR/LF in the line.
+pub const SYS_ERR_GUEST_ARG: u64 = u64::MAX - 25;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;

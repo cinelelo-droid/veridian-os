@@ -97,6 +97,51 @@ pub fn launch_linux_guest_console(
     }
 }
 
+/// Lane-04 scripted exec (`SYS_GUEST_RUN` op=EXEC, `guest exec <cmd>`):
+/// same resume-or-fresh lifecycle as `launch_linux_guest_console`, but
+/// the run state carries an armed `GuestExec` — the command line and
+/// its `__VGX_$?__` status marker are typed into the guest's COM2 RX,
+/// guest TX still mirrors verbatim onto the operator's COM1 (the
+/// output is *seen live*, never buffered for replay), and the run ends
+/// when the marker completes.
+///
+/// SVM backend only: exec is exactly the parked-session channel, and
+/// the VMX backend has no park to resume (a `~.` there tears down —
+/// see `kill_parked_guest_console`). A VMX `guest exec` gets the
+/// honest `UnsupportedBackendFeature`, never a fabricated result.
+#[cfg(feature = "hypervisor-linux-smoke")]
+pub fn launch_linux_guest_exec(
+    force_fresh: bool,
+    cmd: &[u8],
+) -> Result<crate::guest_console::GuestConsoleOutcome, HypervisorError> {
+    match probe_auto()?.backend {
+        HypervisorBackendKind::IntelVmx => {
+            let _ = (force_fresh, cmd);
+            Err(HypervisorError::UnsupportedBackendFeature(
+                "guest exec requires the SVM backend (VMX sessions cannot park)",
+            ))
+        }
+        HypervisorBackendKind::AmdSvm => {
+            #[cfg(feature = "hypervisor-svm")]
+            {
+                crate::arch::x86_64::svm::launch_linux_guest_exec(force_fresh, cmd)
+                    .map_err(HypervisorError::from)
+            }
+            #[cfg(not(feature = "hypervisor-svm"))]
+            {
+                let _ = (force_fresh, cmd);
+                Err(HypervisorError::UnsupportedBackendFeature(
+                    "svm backend not compiled",
+                ))
+            }
+        }
+        HypervisorBackendKind::Unsupported => {
+            let _ = (force_fresh, cmd);
+            Err(HypervisorError::UnsupportedCpu)
+        }
+    }
+}
+
 /// `SYS_GUEST_RUN` op=KILL — retire the session parked by a `~.`
 /// detach. Only the SVM backend implements park: the parked object is
 /// svm.rs's session-owned VMCB + guest RAM + NPT, and its teardown is

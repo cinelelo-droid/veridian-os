@@ -6935,11 +6935,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // (`GUEST_RUN_OP_ATTACH` resumes a `~.`-parked session or
             // boots fresh, `GUEST_RUN_OP_FRESH` retires the park then
             // boots, `GUEST_RUN_OP_KILL` tears the parked session down
-            // through the §9.5 doorbell flush). An attach parks this
-            // thread in kernel for the session — same critical-section
-            // discipline as the boot-time smoke — and returns a packed
-            // report; KILL returns a `GUEST_KILL_*` code.
-            crate::guest_console::sys_guest_run(frame.rdi)
+            // through the §9.5 doorbell flush, `GUEST_RUN_OP_EXEC`
+            // types RSI/RDX's command line + a status marker into the
+            // guest's ttyS1 and ends when `__VGX_<status>__` lands).
+            // An attach/exec parks this thread in kernel for the
+            // session — same critical-section discipline as the
+            // boot-time smoke — and returns a packed report; KILL
+            // returns a `GUEST_KILL_*` code.
+            crate::guest_console::sys_guest_run(frame.rdi, frame.rsi, frame.rdx)
         }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
