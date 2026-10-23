@@ -6931,12 +6931,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         }
 
         crate::syscall::abi::SYS_GUEST_RUN => {
-            // Lane-04 host-console bridge: attach the caller to a fresh
-            // lane-04 Linux guest boot and run the bounded COM1<->COM2
-            // console session (~. escapes). The run parks this thread in
-            // kernel for the session — same critical-section discipline
-            // as the boot-time smoke — and returns a packed report.
-            crate::guest_console::sys_guest_run()
+            // Lane-04 host-console bridge: RDI selects the op
+            // (`GUEST_RUN_OP_ATTACH` resumes a `~.`-parked session or
+            // boots fresh, `GUEST_RUN_OP_FRESH` retires the park then
+            // boots, `GUEST_RUN_OP_KILL` tears the parked session down
+            // through the §9.5 doorbell flush). An attach parks this
+            // thread in kernel for the session — same critical-section
+            // discipline as the boot-time smoke — and returns a packed
+            // report; KILL returns a `GUEST_KILL_*` code.
+            crate::guest_console::sys_guest_run(frame.rdi)
         }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);

@@ -442,18 +442,34 @@ pub const SYS_GET_RANDOM: u64 = 74;
 /// only — no device state is written or latched.
 pub const SYS_VIRTIO_READ_CFG: u64 = 76;
 // ── Lane-04 host-console guest bridge ────────────────────────────────
-/// `SYS_GUEST_RUN()` — attach the caller to a fresh lane-04 Linux guest
-/// boot and run the interactive COM2 console session. The kernel claims
-/// the physical COM1 wire for the run (the guest-console telemetry flag
-/// tells init's input driver to stand down so the shell does not
-/// double-consume the bytes) and the arch backend drains host keystrokes
-/// through the `~.` escape parser into the guest's emulated COM2
-/// transport ring, mirroring COM2 TX back onto COM1 verbatim so a real
-/// `busybox sh -i` prompt echoes. Returns a packed session report
-/// (reason[0:2] | detach-bit4 | tx[8:31] | rx_guest[32:55]) on session
-/// end — `~.` detach, payload poweroff, quiet-limit, or exit cap — or a
-/// `SYS_ERR_GUEST_*` typed error when the backend refuses to arm. Only
-/// ONE concurrent session; the run is bound to the lane-04 payload
+/// `SYS_GUEST_RUN(op)` — RDI selects the operation:
+///   `GUEST_RUN_OP_ATTACH` (0) — attach the caller to the lane-04
+///     Linux guest console session. A session parked by a previous
+///     `~.` detach RESUMES — the frozen vCPU, guest RAM, and COM2
+///     transport state all survive the detach window. Without a park
+///     (or on the VMX backend, which never parks) a fresh guest boots.
+///     The kernel claims the physical COM1 wire
+///     for the run and the arch backend drains host keystrokes through
+///     the `~.` escape parser into the guest's emulated COM2 transport
+///     ring, mirroring COM2 TX back onto COM1 verbatim so a real
+///     `busybox sh -i` prompt echoes. Returns a packed session report
+///     (reason[0:2] | detach-bit4 | resumed-bit5 | parked-bit6 |
+///     tx[8:31] | rx_guest[32:55] | session_id[56:63]) on session end —
+///     `~.` detach, payload poweroff, quiet-limit, or exit cap — or a
+///     `SYS_ERR_GUEST_*` typed error when the backend refuses to arm.
+///     `parked` (bit 6) means the guest is still resident and the next
+///     ATTACH resumes it — SVM only: on the VMX backend `~.` always
+///     tears the guest down, so a VMX detach reports bit 4 with bit 6
+///     clear ("detached, guest stopped") and never promises a resume
+///     the backend cannot honour.
+///   `GUEST_RUN_OP_KILL` (1) — bounded lifecycle for the parked
+///     session: §9.5 ASID-scoped teardown flush through the
+///     `vm_doorbell` coordinator on the recorded run-CPU history, then
+///     free. A flush failure quarantines the session (retained, never
+///     freed). Returns a `GUEST_KILL_*` code, not a session report.
+///   `GUEST_RUN_OP_FRESH` (2) — attach after retiring any parked
+///     session through the same teardown path (`guest new`).
+/// Only ONE concurrent session; the run is bound to the lane-04 payload 54778b1ba (feat(lane04): persistent guest session — SYS_GUEST_RUN op dispatch + SVM park/reattach/kill wiring)
 /// contract (a feature-gated smoke payload, not a general VM verb —
 /// generic `Vm`/`Vcpu` cap flows are the R0.5 ABI).
 pub const SYS_GUEST_RUN: u64 = 77;

@@ -3388,8 +3388,17 @@ pub fn launch_linux_guest_smoke() -> Result<LinuxGuestSmokeReport, VmxError> {
 /// into COM2 RX (`drain_console_com1`), guest COM2 TX mirrors verbatim
 /// back onto COM1 (`console_mirror`), and a completed `~.` ends the
 /// run with `GUEST_RUN_END_DETACH`.
-pub fn launch_linux_guest_console()
--> Result<crate::guest_console::GuestConsoleOutcome, VmxError> {
+///
+/// Park boundary (see `hypervisor::kill_parked_guest_console`): this
+/// backend does NOT park — every attach is a fresh boot, `~.` teardown
+/// runs inside `vmxoff_bsp`, and the report's `parked`/`resumed` bits
+/// stay clear so the ABI never promises a resume the backend cannot
+/// honour. `force_fresh` is therefore a no-op here (there is never a
+/// park to retire); it is kept in the signature so the dispatch layer
+/// speaks one contract to both backends.
+pub fn launch_linux_guest_console(
+    _force_fresh: bool,
+) -> Result<crate::guest_console::GuestConsoleOutcome, VmxError> {
     crate::arch::x86_64::interrupts::without_interrupts(|| launch_linux_guest_pinned(true))
         .map(|(_report, outcome)| outcome)
 }
@@ -3559,6 +3568,19 @@ fn launch_linux_guest_pinned(
                 || (!session_armed && report.failure_reason == LINUX_FAIL_EXIT_LIMIT),
         ),
         detached: console_detach,
+        // VMX never parks and never resumes (see the park boundary on
+        // `launch_linux_guest_console`): `resumed`/`parked` stay false,
+        // and every attach IS a fresh boot — take the shared ordinal so
+        // `session #N` increments honestly per boot. The early-return
+        // `..Default` outcomes above (payload missing / vm-entry fail)
+        // keep `session_id: 0` = "no boot happened".
+        resumed: false,
+        parked: false,
+        session_id: if console_mode {
+            crate::guest_console::next_guest_session_id()
+        } else {
+            0 // boot-time smoke: no console session, no ordinal
+        },
         com2_tx,
         com2_rx_guest: com2_rx,
         com2_dropped: com2_drop,

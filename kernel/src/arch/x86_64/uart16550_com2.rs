@@ -492,6 +492,20 @@ pub const GUEST_RUN_END_CAP: u64 = 3;
 /// Backend stopped for a backend reason (bad exit, fault, entry fail).
 pub const GUEST_RUN_END_FAULT: u64 = 4;
 
+/// `SYS_GUEST_RUN` RDI op selectors — the pure-model copy of the ABI
+/// twins' `GUEST_RUN_OP_*` block (`guest_console.rs` pins parity).
+pub const GUEST_RUN_OP_ATTACH: u64 = 0;
+pub const GUEST_RUN_OP_KILL: u64 = 1;
+pub const GUEST_RUN_OP_FRESH: u64 = 2;
+
+/// `GUEST_RUN_OP_KILL` return codes — the pure-model copy of the ABI
+/// twins' `GUEST_KILL_*` block. 0 = nothing parked, 1 = torn down
+/// (flush committed, resources freed), 2 = quarantined (flush failed,
+/// retained never freed).
+pub const GUEST_KILL_NONE: u64 = 0;
+pub const GUEST_KILL_TORN_DOWN: u64 = 1;
+pub const GUEST_KILL_QUARANTINED: u64 = 2;
+
 /// Outcome of one `SYS_GUEST_RUN` session — what the SVM/VMX backends
 /// report back and what `pack_report` folds into the syscall's u64
 /// return. The unsaturated authoritative counters ride the
@@ -502,6 +516,19 @@ pub struct GuestConsoleOutcome {
     pub end_reason: u64,
     /// `~.` escape drove the detach (mirrors bit 4 of the pack).
     pub detached: bool,
+    /// This attach RESUMED a parked session rather than booting a fresh
+    /// guest (mirrors bit 5 of the pack).
+    pub resumed: bool,
+    /// The guest PARKED at run end — still resident; the next attach
+    /// resumes it (mirrors bit 6 of the pack). Only the SVM backend
+    /// implements park: on VMX a `~.` detach tears the guest down, so
+    /// bit 4 reports the escape while bit 6 stays clear — init reads
+    /// the pair as "detached, guest stopped" rather than promising a
+    /// resume that would never come.
+    pub parked: bool,
+    /// Fresh-boot session ordinal — `GUEST_SESSION_SEQ` at launch;
+    /// packed mod 256 at bits [56:63].
+    pub session_id: u64,
     /// COM2 bytes the guest transmitted (mirrored to host COM1).
     pub com2_tx: u64,
     /// COM2 bytes the guest consumed from its RBR (host→guest).
@@ -515,14 +542,100 @@ pub struct GuestConsoleOutcome {
 /// Layout (u64):
 ///   bits [0:3]  — end reason (`GUEST_RUN_END_*`)
 ///   bit  [4]    — session ended via `~.` host detach
+///   bit  [5]    — this attach resumed a parked session
+///   bit  [6]    — the guest PARKED at run end (still resident; SVM
+///                 only — a VMX `~.` reports bit 4 alone: detached,
+///                 guest stopped)
 ///   bits [8:31] — COM2 TX bytes (guest→host), saturated at 0xFF_FFFF
 ///   bits[32:55] — COM2 RX bytes consumed by the guest (host→guest),
 ///                 saturated at 0xFF_FFFF
 pub fn pack_report(outcome: &GuestConsoleOutcome) -> u64 {
     (outcome.end_reason & 0x7)
         | ((outcome.detached as u64) << 4)
+        | ((outcome.resumed as u64) << 5)
+        | ((outcome.parked as u64) << 6)
         | ((outcome.com2_tx.min(0x00FF_FFFF)) << 8)
         | ((outcome.com2_rx_guest.min(0x00FF_FFFF)) << 32)
+        | ((outcome.session_id & 0xFF) << 56)
+}
+
+/// What a finished session does with its vCPU/memory context — the
+/// park/retire decision the SVM backend applies on every run end.
+/// Kept pure so the lifecycle contract is host-test pinned rather than
+/// re-derived per backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionDisposition {
+    /// `~.` detach — the session's frozen vCPU, guest RAM, NPT, and
+    /// COM2 transport state PARK for a later attach to resume.
+    Park,
+    /// Any other end (poweroff/quiet/cap/fault/backend error) — the
+    /// guest is dead: ASID-scoped teardown flush on the run-CPU
+    /// history, then the resources free.
+    Teardown,
+}
+
+/// The post-run disposition — parked iff the operator's `~.` ended the
+/// session. Every other end state means the guest cannot honestly
+/// resume (a powered-off or capped-out guest has no live shell to
+/// return to) so it takes the §9.5 teardown.
+pub const fn session_disposition(detached: bool, end_reason: u64) -> SessionDisposition {
+    if detached && end_reason == GUEST_RUN_END_DETACH {
+        SessionDisposition::Park
+    } else {
+        SessionDisposition::Teardown
+    }
+}
+
+/// How an ATTACH/`FRESH` op uses a possibly-parked session — pure so
+/// both the launcher and the host tests share the same truth.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttachDecision {
+    /// Boot a fresh guest (no park exists, or `GUEST_RUN_OP_FRESH`
+    /// retired it first).
+    FreshBoot,
+    /// A parked session exists and the op allows resume — the frozen
+    /// vCPU, guest RAM, NPT, and COM2 state all carry over.
+    Resume,
+}
+
+/// `op` is the `SYS_GUEST_RUN` RDI selector; `parked` whether a session
+/// is parked. Returns the attach kind plus whether a parked session
+/// must be torn down first (`FRESH` on a live park).
+pub const fn attach_decision(op: u64, parked: bool) -> (AttachDecision, bool) {
+    match op {
+        2 => (AttachDecision::FreshBoot, parked),
+        _ => {
+            if parked {
+                (AttachDecision::Resume, false)
+            } else {
+                (AttachDecision::FreshBoot, false)
+            }
+        }
+    }
+}
+
+/// `GUEST_RUN_OP_KILL` outcome — what the backend did with a request
+/// to retire the parked session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestKillOutcome {
+    /// Nothing was parked — the kill is a well-formed no-op.
+    NoParked,
+    /// The parked session's ASID flush committed and its guest
+    /// RAM/VMCB/pages were freed.
+    TornDown,
+    /// The teardown flush failed: §9.5 fail-closed — the session is
+    /// retained (never freed) and no longer resumable.
+    Quarantined,
+}
+
+/// The `SYS_GUEST_RUN` op=KILL wire code init decodes — matches the
+/// `GUEST_KILL_*` constants in both ABI twins.
+pub const fn kill_outcome_code(outcome: GuestKillOutcome) -> u64 {
+    match outcome {
+        GuestKillOutcome::NoParked => 0,
+        GuestKillOutcome::TornDown => 1,
+        GuestKillOutcome::Quarantined => 2,
+    }
 }
 
 /// Small end-reason classifier shared by both backends — kept pure so

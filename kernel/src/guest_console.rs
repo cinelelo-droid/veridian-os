@@ -1,8 +1,14 @@
 //! # Lane-04 host-console guest bridge — `SYS_GUEST_RUN` owner
 //!
-//! The `guest`/`vconsole` shell verb's kernel half: boot a fresh
-//! lane-04 Linux guest on the calling CPU and attach the host's own
-//! COM1 wire to the guest's emulated COM2 for the bounded session.
+//! The `guest`/`vconsole` shell verb's kernel half: attach the host's
+//! own COM1 wire to the lane-04 guest's emulated COM2 for the bounded
+//! session. `SYS_GUEST_RUN(op)` selects the lifecycle op on RDI —
+//! `ATTACH` resumes a session parked by a previous `~.` (SVM backend)
+//! or boots fresh, `FRESH` retires any park then boots, `KILL` tears
+//! the parked session down through the §9.5 doorbell flush. On the
+//! VMX backend a `~.` detach always tears down (no park — the report's
+//! `parked` bit stays clear so init never promises a resume that
+//! would not come); `KILL` there is a well-formed `NoParked`.
 //!
 //! ## Wire contract
 //!
@@ -49,10 +55,12 @@ use core::sync::atomic::{AtomicBool, Ordering};
 // into the test crate); this file keeps only the kernel-glue halves —
 // arming, telemetry flag, backend dispatch.
 pub use crate::arch::x86_64::uart16550_com2::{
-    GuestConsoleOutcome, classify_end_reason, pack_report,
+    GuestConsoleOutcome, GuestKillOutcome, SessionDisposition, classify_end_reason,
+    kill_outcome_code, pack_report, session_disposition,
 };
 use crate::syscall::abi::{
-    SYS_ERR_GUEST_ACTIVE, SYS_ERR_GUEST_PAYLOAD, SYS_ERR_GUEST_RETRY,
+    GUEST_RUN_OP_ATTACH, GUEST_RUN_OP_FRESH, GUEST_RUN_OP_KILL, SYS_ERR_GUEST_ACTIVE,
+    SYS_ERR_GUEST_OP, SYS_ERR_GUEST_PAYLOAD, SYS_ERR_GUEST_RETRY,
     SYS_ERR_GUEST_UNSUPPORTED,
 };
 
@@ -70,6 +78,13 @@ const _: () = {
     assert!(m::GUEST_RUN_END_QUIET == a::GUEST_RUN_END_QUIET);
     assert!(m::GUEST_RUN_END_CAP == a::GUEST_RUN_END_CAP);
     assert!(m::GUEST_RUN_END_FAULT == a::GUEST_RUN_END_FAULT);
+    // Op selectors + KILL outcome codes get the same parity pin.
+    assert!(m::GUEST_RUN_OP_ATTACH == a::GUEST_RUN_OP_ATTACH);
+    assert!(m::GUEST_RUN_OP_KILL == a::GUEST_RUN_OP_KILL);
+    assert!(m::GUEST_RUN_OP_FRESH == a::GUEST_RUN_OP_FRESH);
+    assert!(m::GUEST_KILL_NONE == a::GUEST_KILL_NONE);
+    assert!(m::GUEST_KILL_TORN_DOWN == a::GUEST_KILL_TORN_DOWN);
+    assert!(m::GUEST_KILL_QUARANTINED == a::GUEST_KILL_QUARANTINED);
 };
 
 /// Single-session arming flag — one physical COM1 wire, one bridge.
@@ -77,33 +92,87 @@ const _: () = {
 /// instead of stealing the wire mid-session.
 static GUEST_CONSOLE_ARMED: AtomicBool = AtomicBool::new(false);
 
-/// `SYS_GUEST_RUN` dispatcher body — the arming gate + run + report
-/// pack. Compiled unconditionally so the verb exists in every build;
-/// without `hypervisor-linux-smoke` it returns the honest
-/// `SYS_ERR_GUEST_UNSUPPORTED`.
+/// Fresh-boot session ordinal — shared by both backends so
+/// `session_id` means "which distinct guest boot" no matter who drove
+/// the attach. Counts new boots ONLY: a resumed park keeps the id it
+/// was booted under (the SVM launcher does not take an id on the
+/// resume arm); the VMX backend — which never parks — takes an id on
+/// every attach, which is exactly the truthful accounting there.
 #[cfg(feature = "hypervisor-linux-smoke")]
-pub fn sys_guest_run() -> u64 {
-    if GUEST_CONSOLE_ARMED.swap(true, Ordering::AcqRel) {
-        crate::serial_println!("[GCONS] run refused: session already armed");
-        return SYS_ERR_GUEST_ACTIVE;
-    }
-    let outcome = guest_console_run_locked();
-    GUEST_CONSOLE_ARMED.store(false, Ordering::Release);
-    match outcome {
-        Ok(outcome) => pack_report(&outcome),
-        Err(code) => code,
+static GUEST_SESSION_SEQ: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Allocate the next fresh-boot session ordinal. Callers: SVM's
+/// `new_fresh` arm and the VMX launcher (unconditional — every VMX
+/// attach is a fresh boot).
+#[cfg(feature = "hypervisor-linux-smoke")]
+pub fn next_guest_session_id() -> u64 {
+    GUEST_SESSION_SEQ.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+/// `SYS_GUEST_RUN` dispatcher body — op decode + the arming gate + run
+/// + report pack. Compiled unconditionally so the verb exists in every
+/// build; without `hypervisor-linux-smoke` it returns the honest
+/// `SYS_ERR_GUEST_UNSUPPORTED`.
+///
+/// RDI op contract (`GUEST_RUN_OP_*`):
+///   ATTACH — resume the parked session or boot fresh (0);
+///   FRESH  — retire any park, then boot fresh (2);
+///   KILL   — §9.5-teardown the parked session, return a
+///            `GUEST_KILL_*` code instead of a session report (1).
+#[cfg(feature = "hypervisor-linux-smoke")]
+pub fn sys_guest_run(op: u64) -> u64 {
+    match op {
+        GUEST_RUN_OP_KILL => {
+            // KILL holds the same arming flag for the teardown's
+            // duration: it fully serializes kill↔attach (an attach
+            // landing mid-teardown fails fast rather than resuming a
+            // half-flushed guest) AND refuses while a console session
+            // runs — the running attach owns CPU0 with IF=0, so a
+            // doorbell flush aimed at its run-CPU mask would stall the
+            // caller until that session ended on its own.
+            if GUEST_CONSOLE_ARMED.swap(true, Ordering::AcqRel) {
+                crate::serial_println!(
+                    "[GCONS] kill refused: session armed — detach first"
+                );
+                return SYS_ERR_GUEST_ACTIVE;
+            }
+            let outcome = crate::arch::x86_64::hypervisor::kill_parked_guest_console();
+            GUEST_CONSOLE_ARMED.store(false, Ordering::Release);
+            kill_outcome_code(outcome)
+        }
+        GUEST_RUN_OP_ATTACH | GUEST_RUN_OP_FRESH => {
+            if GUEST_CONSOLE_ARMED.swap(true, Ordering::AcqRel) {
+                crate::serial_println!("[GCONS] run refused: session already armed");
+                return SYS_ERR_GUEST_ACTIVE;
+            }
+            let outcome = guest_console_run_locked(op == GUEST_RUN_OP_FRESH);
+            GUEST_CONSOLE_ARMED.store(false, Ordering::Release);
+            match outcome {
+                Ok(outcome) => pack_report(&outcome),
+                Err(code) => code,
+            }
+        }
+        _ => {
+            crate::serial_println!("[GCONS] run refused: unknown op={}", op);
+            SYS_ERR_GUEST_OP
+        }
     }
 }
 
 #[cfg(not(feature = "hypervisor-linux-smoke"))]
-pub fn sys_guest_run() -> u64 {
+pub fn sys_guest_run(_op: u64) -> u64 {
     SYS_ERR_GUEST_UNSUPPORTED
 }
 
 /// The gated run: CPU0 check → payload check → arming markers → the
 /// arch backend's bounded `without_interrupts` session → exit marker.
+/// `force_fresh` is `GUEST_RUN_OP_FRESH` — the backend retires a parked
+/// session through the §9.5 teardown before booting (it survives to
+/// the launch body through `GUEST_LAUNCH_FORCE_FRESH` because the
+/// naked stack-switch trampoline takes no arguments).
 #[cfg(feature = "hypervisor-linux-smoke")]
-fn guest_console_run_locked() -> Result<GuestConsoleOutcome, u64> {
+fn guest_console_run_locked(force_fresh: bool) -> Result<GuestConsoleOutcome, u64> {
     // CPU0 requirement: the VMCB/HSAVE are BSP-owned objects. On a
     // foreign core we widen the caller's affinity to include CPU0, arm
     // a pending self-migration, and hand the caller a typed retry —
@@ -151,6 +220,7 @@ fn guest_console_run_locked() -> Result<GuestConsoleOutcome, u64> {
             4096,
         );
     }
+    GUEST_LAUNCH_FORCE_FRESH.store(force_fresh, Ordering::Release);
     let result = crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
         core::ptr::write_bytes(
             core::ptr::addr_of_mut!(GUEST_LAUNCH_STACK) as *mut u8,
@@ -181,8 +251,11 @@ fn guest_console_run_locked() -> Result<GuestConsoleOutcome, u64> {
     match result {
         Some(Ok(outcome)) => {
             crate::serial_println!(
-                "[GCONS] exit reason={} com2(tx={} rx={} drop={}) stack_hw={}B dmap={}",
+                "[GCONS] exit session={} reason={} resumed={} parked={} com2(tx={} rx={} drop={}) stack_hw={}B dmap={}",
+                outcome.session_id,
                 outcome.end_reason,
+                outcome.resumed,
+                outcome.parked,
                 outcome.com2_tx,
                 outcome.com2_rx_guest,
                 outcome.com2_dropped,
@@ -372,13 +445,22 @@ static mut GUEST_LAUNCH_RESULT: Option<
     Result<GuestConsoleOutcome, crate::arch::x86_64::hypervisor::HypervisorError>,
 > = None;
 
+/// The `GUEST_RUN_OP_FRESH` flag carried into the launch body — set by
+/// `guest_console_run_locked` under `GUEST_CONSOLE_ARMED` before the
+/// stack switch, read once here (the naked trampoline cannot pass
+/// arguments; the arming gate makes the static single-tenant).
+#[cfg(feature = "hypervisor-linux-smoke")]
+static GUEST_LAUNCH_FORCE_FRESH: AtomicBool = AtomicBool::new(false);
+
 /// The function actually run on the private stack: the real launch,
 /// with the outcome parked in a static for the caller's own stack to
 /// collect (naked fns cannot return Rust `Result`s across the asm
 /// boundary honestly, so the handoff is explicit).
 #[cfg(feature = "hypervisor-linux-smoke")]
 extern "C" fn guest_launch_body() {
-    let result = crate::arch::x86_64::hypervisor::launch_linux_guest_console();
+    let force_fresh = GUEST_LAUNCH_FORCE_FRESH.load(Ordering::Acquire);
+    let result =
+        crate::arch::x86_64::hypervisor::launch_linux_guest_console(force_fresh);
     unsafe {
         *core::ptr::addr_of_mut!(GUEST_LAUNCH_RESULT) = Some(result);
     }
