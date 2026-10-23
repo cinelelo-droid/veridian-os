@@ -179,6 +179,20 @@ fn authorize_permission_denied() {
     );
 }
 
+/// AUD-050 reproduction: a request carrying no access bits is not a request
+/// for "whatever the range allows". It must be rejected before any caller can
+/// treat the returned backing kind as authority to program a translation.
+#[test]
+fn authorize_prohibited_permissions_rejected() {
+    let mut auth = authority::<4>();
+    auth.add_range(0x1000, 0x2000, READ_WRITE, DmaBufferKind::Pinned)
+        .expect("range");
+    assert_eq!(
+        auth.authorize(0x1000, 0x1000, DmaPermissions::PROHIBITED),
+        Err(IntegrationError::PermissionDenied)
+    );
+}
+
 #[test]
 fn authorize_empty_rejected() {
     let mut auth = authority::<4>();
