@@ -512,6 +512,9 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // blocked-link or pending-outcome field is dead residue).
         current_entry.tcb.begin_ipc_wait();
         current_entry.tcb.state = ThreadState::BlockedOnReceive;
+        // LANE-09 r10: mirror the park so `top` does not show the caller
+        // as still Running while it reply-waits on the fastpath.
+        crate::syscall::publish_sched_row(current_idx, &current_entry.tcb);
         unsafe {
             crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
         }
@@ -559,6 +562,13 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
 
         receiver_entry.tcb.state = ThreadState::Running;
         receiver_entry.tcb.active_on_cpu = Some(cpu as u8);
+        // LANE-09 r10: the fastpath is a real dispatch (this core is
+        // switching to the receiver) — count it and stamp last-run so
+        // `top` does not undercount call-heavy threads.
+        receiver_entry.tcb.sched_dispatches =
+            receiver_entry.tcb.sched_dispatches.saturating_add(1);
+        receiver_entry.tcb.sched_last_run_tick = crate::arch::x86_64::timer::ticks();
+        crate::syscall::publish_sched_row(receiver_idx, &receiver_entry.tcb);
 
         q.current = Some(receiver_idx);
         receiver_entry.sched_ctx.replenish(q.local_ticks);
@@ -773,6 +783,9 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 // server in a linkless BlockedOnReceive (the wedge class).
                 current_entry.tcb.begin_ipc_wait();
                 current_entry.tcb.state = ThreadState::BlockedOnReceive;
+                // LANE-09 r10: mirror the fastpath park so `top` does not
+                // show the server as still Running while it reply-waits.
+                crate::syscall::publish_sched_row(current_idx, &current_entry.tcb);
                 unsafe {
                     crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
                 }
@@ -795,6 +808,12 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
 
                 client_entry.tcb.state = ThreadState::Running;
                 client_entry.tcb.active_on_cpu = Some(cpu as u8);
+                // LANE-09 r10: reply fastpath dispatch — count and stamp.
+                client_entry.tcb.sched_dispatches =
+                    client_entry.tcb.sched_dispatches.saturating_add(1);
+                client_entry.tcb.sched_last_run_tick =
+                    crate::arch::x86_64::timer::ticks();
+                crate::syscall::publish_sched_row(reply_idx, &client_entry.tcb);
                 // C2-D3/D7 (feature `pi-inheritance`): the reply wait ended —
                 // release the client's donation record on the server
                 // (current). Both entries are already locked here.

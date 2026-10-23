@@ -83,6 +83,14 @@ pub extern "C" fn _start(argv_va: u64, argv_len: u64) -> ! {
         print(b"\n[hello] argv='");
         print(argv);
         print(b"'\n");
+        // LANE-09 r10 starvation evidence: `run hello park` keeps the
+        // child alive as a yield-loop — permanently Ready-resident but
+        // never exiting, so a higher-priority flood leaves it linked in
+        // the ready queue until `top` flags STARVED on its row.
+        if argv == &b"park"[..] {
+            print(b"[hello] park mode: yield-looping (starvation target)\n");
+            park();
+        }
     }
     print(b"\n[hello] exiting via exec goodbye\n");
 

@@ -1,5 +1,7 @@
 use core::sync::atomic::Ordering;
-use veridian_shared::syscall_abi::TelemetryData;
+use veridian_shared::syscall_abi::{
+    SchedTelemetryRow, TelemetryData, SCHED_TELEMETRY_NAME, SCHED_TELEMETRY_ROWS,
+};
 
 // ── Shared Telemetry Page Helpers ────────────────────────────────────
 
@@ -46,6 +48,21 @@ pub fn init_telemetry_page() {
                     core::sync::atomic::AtomicU64::new(0),
                 ],
                 pmm_largest_free_order: core::sync::atomic::AtomicU64::new(u64::MAX),
+                // LANE-09 r10 `top`: per-thread sched rows — zeroed;
+                // the tid==0 sentinel keeps a row invisible until the
+                // first scheduler event publishes it.
+                sched_rows: [const {
+                    SchedTelemetryRow {
+                        tid: core::sync::atomic::AtomicU64::new(0),
+                        state: core::sync::atomic::AtomicU64::new(0),
+                        dispatches: core::sync::atomic::AtomicU64::new(0),
+                        last_run_tick: core::sync::atomic::AtomicU64::new(0),
+                        ready_since: core::sync::atomic::AtomicU64::new(0),
+                        wait_ticks: core::sync::atomic::AtomicU64::new(0),
+                        priority: core::sync::atomic::AtomicU64::new(0),
+                        name: [0; SCHED_TELEMETRY_NAME],
+                    }
+                }; SCHED_TELEMETRY_ROWS],
             },
         );
     }
@@ -199,5 +216,83 @@ pub fn guest_console_active() -> bool {
         let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
             as *const TelemetryData;
         (*ptr).guest_console_active.load(Ordering::Acquire) != 0
+    }
+}
+
+// ── LANE-09 r10 `top`: per-thread sched row mirror ─────────────────
+//
+// The mirror is event-driven, O(1) per call, and ONLY runs at points
+// where the caller already holds that slot's THREADS lock — queue
+// link/unlink, dispatch, park, suspend, slot free. It never scans:
+// the per-tick path stays untouched and a quiet thread costs nothing.
+//
+// Store discipline: every field is a relaxed atomic store, then `tid`
+// LAST — tid is the occupancy sentinel and (on x86 TSO, where all
+// stores retire in order) its appearance commits the identity the row
+// belongs to. `clear_sched_row` reverses that: tid=0 FIRST hides the
+// row, then the rest is zeroed. A row's counters may tear against one
+// another mid-publish — same relaxed convention as the PMM block.
+
+/// Mirror a live TCB's sched counters + name + state into its
+/// telemetry row. `idx` is the THREADS slot; slots at/above the
+/// bounded row window (and the pre-init page) are skipped — the TCB
+/// counters remain authoritative.
+#[inline]
+pub fn publish_sched_row(idx: usize, tcb: &crate::sched::tcb::Tcb) {
+    unsafe {
+        if TELEMETRY_PHYS_FRAME == 0 || idx >= SCHED_TELEMETRY_ROWS {
+            return;
+        }
+        let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
+            as *const TelemetryData;
+        let row = &(*ptr).sched_rows[idx];
+        row.state.store(tcb.state as u64, Ordering::Relaxed);
+        row.dispatches
+            .store(tcb.sched_dispatches, Ordering::Relaxed);
+        row.last_run_tick
+            .store(tcb.sched_last_run_tick, Ordering::Relaxed);
+        row.ready_since
+            .store(tcb.sched_ready_since, Ordering::Relaxed);
+        row.wait_ticks
+            .store(tcb.sched_wait_ticks, Ordering::Relaxed);
+        row.priority.store(tcb.priority as u64, Ordering::Relaxed);
+        // Name is the TCB's fixed [u8;32] field copied verbatim
+        // (NUL-padded already); plain byte stores are safe — the
+        // kernel is the only writer and the tid-last publish below
+        // gates visibility.
+        let name_dst = &raw const row.name as *mut u8;
+        for i in 0..SCHED_TELEMETRY_NAME {
+            name_dst.add(i).write_volatile(tcb.name[i]);
+        }
+        // Sentinel LAST: the row reads as this thread's only once the
+        // identity commits. Relaxed is sufficient on x86 TSO; the
+        // store's program position is what the ABI documents.
+        row.tid.store(tcb.tid, Ordering::Relaxed);
+    }
+}
+
+/// Hide a slot's telemetry row — called when the slot goes free or is
+/// reserved for a new occupant (alloc/reap). tid=0 lands FIRST so no
+/// reader can pair the old identity with the zeroed counters.
+#[inline]
+pub fn clear_sched_row(idx: usize) {
+    unsafe {
+        if TELEMETRY_PHYS_FRAME == 0 || idx >= SCHED_TELEMETRY_ROWS {
+            return;
+        }
+        let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
+            as *const TelemetryData;
+        let row = &(*ptr).sched_rows[idx];
+        row.tid.store(0, Ordering::Relaxed);
+        row.state.store(0, Ordering::Relaxed);
+        row.dispatches.store(0, Ordering::Relaxed);
+        row.last_run_tick.store(0, Ordering::Relaxed);
+        row.ready_since.store(0, Ordering::Relaxed);
+        row.wait_ticks.store(0, Ordering::Relaxed);
+        row.priority.store(0, Ordering::Relaxed);
+        let name_dst = &raw const row.name as *mut u8;
+        for i in 0..SCHED_TELEMETRY_NAME {
+            name_dst.add(i).write_volatile(0);
+        }
     }
 }

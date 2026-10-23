@@ -226,6 +226,14 @@ pub struct DynRow {
     /// lifecycle edge); `mark_live` zeroes it like the other epitaph
     /// fields so a stale figure cannot shadow a new generation.
     pub quota_need: u64,
+    /// LANE-09 r10 `prio <idx> <n>`: the generation's CURRENT scheduler
+    /// priority. The 250ms dead-probe sweep proves aliveness by
+    /// re-setting the child's priority — before `prio` existed that
+    /// write was always 128, but a reprioritised row must be re-set to
+    /// ITS OWN value or the sweep silently un-starves it (the bug the
+    /// `top` STARVED evidence exposed). `mark_live` resets to the
+    /// spawn default so a recycled row cannot inherit a lowered prio.
+    pub priority: u8,
 }
 
 const DYN_ROW_EMPTY: DynRow = DynRow {
@@ -245,6 +253,7 @@ const DYN_ROW_EMPTY: DynRow = DynRow {
     mapped_pages: 0,
     charged_pages: 0,
     quota_need: 0,
+    priority: 128,
 };
 
 pub struct DynRows {
@@ -325,6 +334,24 @@ impl DynRows {
         r.mapped_pages = 0;
         r.charged_pages = 0;
         r.quota_need = 0;
+        // Spawn always commits at the default 128 (spawn_op_run's
+        // tcb_set_priority call); a recycled row must not inherit the
+        // previous generation's `prio` verdict.
+        r.priority = 128;
+    }
+
+    /// `prio <idx> <n>` (SPAWN_OP_PRIO) records the row's new base
+    /// priority after the kernel accepts it — the 250ms dead-probe
+    /// sweep re-sets THIS value, not the spawn default.
+    pub fn note_priority(&mut self, row: usize, prio: u8) {
+        if self.rows[row].state == DYN_ROW_LIVE {
+            self.rows[row].priority = prio;
+        }
+    }
+
+    /// The generation's current scheduler priority (see `priority`).
+    pub fn priority(&self, row: usize) -> u8 {
+        self.rows[row].priority
     }
 
     /// `spawn_op_run` records the new generation's mapped-page count
