@@ -9,3 +9,4 @@ publish = false
 [dependencies]
 heapless = { version = "0.8", default-features = false }
 spin = "0.9.8"
+veridian-shared = { path = "../../../shared" }
