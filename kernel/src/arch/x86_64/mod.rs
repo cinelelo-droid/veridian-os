@@ -6,6 +6,7 @@
 pub mod bootstrap_deadline;
 pub mod bootstrap_slot;
 pub mod context;
+pub mod cpu_hardening;
 pub mod gdt;
 #[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
 pub mod hpet_temp_enable;
@@ -217,6 +218,9 @@ pub fn init() {
     unsafe {
         context::init_fpu();
     }
+
+    // F-1: CR0.WP + CR4.SMEP (if CPUID reports it) on the BSP.
+    unsafe { cpu_hardening::init_this_cpu() };
 
     // Initialize TSS with dedicated interrupt stacks
     tss::init();

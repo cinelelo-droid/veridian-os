@@ -218,6 +218,10 @@ lane09-frame-exhaustion-probe = []
 # which is a gate reject token. Boot then continues normally.
 # Default off; production builds carry no probe code.
 lane06-stack-guard-probe = []
+# Hark F-1 negative test: maps an executable user page and calls it from
+# ring 0 inside the usercopy-recovery window; expects #PF (err=0x11) when
+# CR4.SMEP is on. Marker: [SEC-PROBE] ... verdict=PASS. Default off.
+hark-smep-probe = []
 # Lane-06 AP-side guard evidence (NON-terminal): each AP translate()s
 # its own DF-IST band + its idle KERNEL_STACKS band and prints
 # [STACK-GUARD-AP] mapped=no — proves per-core bands are unmapped on the
