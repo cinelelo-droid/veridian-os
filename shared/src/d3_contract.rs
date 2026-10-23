@@ -291,6 +291,36 @@ pub const D3_VFS_RENAME_REPLACE: u64 = 0x1;
 /// the server replies [`D3_OP_ERR`] — fail-closed.
 pub const D3_VFS_TRUNCATE: u64 = 0x50;
 
+/// Client → `vfs` server: words `[op]` — the reclaim op. The fixed
+/// layout carries no free-space map, so delete's vacated extents,
+/// rename-over's victim extent, and a rewrite-shrink's released tail
+/// sectors stay abandoned inside the allocation high-water (the
+/// [`D3_VFS_CREATE`]/[`D3_VFS_DELETE`]/[`D3_VFS_TRUNCATE`] contract
+/// notes). The superblock's only free bytes are the 8-byte reserved
+/// tail — a persisted bitmap for a 16 Ki-sector device needs 2 KiB and
+/// a two-sector atomic commit the single-sector ordering cannot
+/// express — so instead of tracking holes the server repacks every
+/// live extent contiguously from LBA 1 through the free tail as
+/// bounce space, persisting a self-consistent candidate superblock at
+/// each step (the mounted layout's candidate-persist-first ordering
+/// carried to a multi-sector move). The allocation high-water then
+/// re-derives from the packed table: the reclaimed span rejoins the
+/// allocatable pool and the next [`D3_VFS_VSTAT`] (`df`) reports the
+/// dropped tail — the "image tail" shrinks to live data's end, the
+/// honest equivalent on a fixed-size block device. Success replies
+/// ONE 8-word tagged message `[D3_VFS_COMPACT, 1, new_tail_lba,
+/// reclaimed_sectors, entry_count, 0, 0, 0]`: `new_tail_lba` is the
+/// post-pass allocation high-water, `reclaimed_sectors` the drop in
+/// it (0 on an already-packed layout — a real no-op success, never a
+/// fabricated reclaim), `entry_count` the live table size; word0
+/// echoes the request op so the payload can never alias
+/// [`D3_OP_ERR`]/[`D3_OP_DONE`]. A bounce that cannot fit the recorded
+/// device extent, or a device failure inside the pass, replies
+/// [`D3_OP_ERR`] — a mid-pass failure leaves device and mounted table
+/// agreed on a complete layout (the op is re-runnable, never torn).
+/// While unmounted the server replies [`D3_OP_ERR`] — fail-closed.
+pub const D3_VFS_COMPACT: u64 = 0x51;
+
 /// Bound on [`D3_VFS_CREATE`]'s declared byte length — the write-stage
 /// geometry: a created file's whole extent always fits one commit
 /// stream's stage, so create→write evidence never needs a multi-commit
@@ -423,6 +453,7 @@ mod tests {
             D3_VFS_VSTAT,
             D3_VFS_RENAME,
             D3_VFS_TRUNCATE,
+            D3_VFS_COMPACT,
         ];
         for (i, a) in ops.iter().enumerate() {
             for b in &ops[i + 1..] {

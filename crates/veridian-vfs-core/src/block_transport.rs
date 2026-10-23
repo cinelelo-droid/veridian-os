@@ -890,6 +890,176 @@ where
         Ok(new_len)
     }
 
+    /// The `D3_VFS_COMPACT` wire op's backend: reclaim the space the
+    /// free-map-less layout abandons — delete's vacated extents,
+    /// rename-over's victim extent, a rewrite-shrink's released tail
+    /// sectors — by repacking every live extent contiguously from
+    /// LBA 1 and dropping the allocation high-water to the packed
+    /// end. This is the only reclaim the format can express honestly:
+    /// there is no free-space map (the superblock's 8 reserved bytes
+    /// could hold 64 sector bits — a 16 Ki-sector device would need a
+    /// second map sector and a two-sector atomic commit the ordering
+    /// cannot express, and every abandoning op would have to journal
+    /// map+table together), so instead of tracking holes the table
+    /// itself is moved so there are none. After the pass
+    /// [`Self::next_free_lba`] recomputes the packed end: the
+    /// reclaimed span rejoins the allocatable pool, `df`'s tail
+    /// accounting reflects it, and a mint/grow's existing zero-fill
+    /// discipline clears the stale bytes the reclaimed span still
+    /// carries (they are unreachable by name until then — the same
+    /// state abandoned extents already hold inside the high-water).
+    ///
+    /// Method — a two-phase move through the free tail as bounce
+    /// space, with every PERSISTED superblock a self-consistent
+    /// layout (the candidate-persist-first ordering carried to a
+    /// multi-step op):
+    ///   1. BOUNCE: copy each live extent into the unallocated span
+    ///      `[old_tail, old_tail + live_sectors)`, packed in table
+    ///      order. Every write lands in space the on-disk superblock
+    ///      has never allocated, so the persisted table stays valid
+    ///      for the whole phase — a crash or a device failure mid-copy
+    ///      scorches only free sectors.
+    ///   2. PERSIST the candidate with `lba_start` at each entry's
+    ///      bounce position and commit it to the mounted table
+    ///      immediately — device and memory now agree on the bounce
+    ///      layout, a complete filesystem in its own right.
+    ///   3. PACK: copy the contiguous bounce span
+    ///      `[old_tail, old_tail + live_sectors)` down to `[1,
+    ///      1 + live_sectors)` — writes land only on the OLD extents,
+    ///      which are dead under the persisted bounce table; the live
+    ///      bounce data is never touched (the spans are disjoint: the
+    ///      packed end never exceeds the old high-water).
+    ///   4. PERSIST the final candidate — `lba_start` rewrites to the
+    ///      packed positions inside the same entry slots — and commit.
+    /// A crash in any phase lands on a self-consistent superblock
+    /// (old, bounce, or final); the only residual window is a torn
+    /// sector-0 write itself, the single-sector atomicity every
+    /// mutation already rests on. A device failure inside step 3/4
+    /// reports the error honestly with device and mounted table both
+    /// on the valid bounce layout — the op is re-runnable.
+    ///
+    /// Rejections — all before a sector moves: none while the packed
+    /// end already equals the high-water (a no-op success reporting
+    /// `(tail, 0)`), and `NoSpace` when the superblock records a
+    /// device extent the bounce cannot fit inside (`old_tail +
+    /// live_sectors > total_sectors` — live data has nowhere to
+    /// park). A pre-extension image (`total_sectors == 0`) cannot
+    /// pre-prove the bounce fits: the pass proceeds and lets the
+    /// writer bound it — an overrun fails a copy inside the bounce
+    /// phase before a live sector is ever touched, fail-closed.
+    ///
+    /// Live handles are unaffected: they re-resolve
+    /// `entries[open.entry]` per op and the table slots never move —
+    /// the [`Self::rename_entry`] semantics, only `lba_start` fields
+    /// change. Mints and consumes no handle. Returns
+    /// `(new_tail_lba, reclaimed_sectors)` — `reclaimed` is the drop
+    /// in the allocation high-water the wire reply reports.
+    pub fn compact_layout(&mut self) -> VfsResult<(u64, u64)> {
+        let mut sectors = [0u64; D1_MAX_ENTRIES];
+        let mut live_total = 0u64;
+        for (index, entry) in self.entries[..self.entry_count].iter().enumerate() {
+            let s = entry
+                .byte_len
+                .checked_add((D1_SECTOR_SIZE - 1) as u64)
+                .ok_or(VfsError::InvalidInput)?
+                / D1_SECTOR_SIZE as u64;
+            sectors[index] = s;
+            live_total = live_total.checked_add(s).ok_or(VfsError::InvalidInput)?;
+        }
+        let old_tail = self.next_free_lba()?;
+        let new_tail = live_total.checked_add(1).ok_or(VfsError::InvalidInput)?;
+        if new_tail >= old_tail {
+            // Packed already (or an empty table): the high-water is
+            // the packed end — nothing to reclaim, nothing to move.
+            return Ok((old_tail, 0));
+        }
+        // The bounce span sits wholly inside the free tail: when the
+        // superblock records the device extent it must fit inside it —
+        // a refusal lands before a sector moves (`NoSpace`). A
+        // pre-extension image lets the writer bound the span instead:
+        // an overrun fails a bounce copy while only free sectors were
+        // touched.
+        let bounce_start = old_tail;
+        if self.total_sectors != 0
+            && bounce_start
+                .checked_add(live_total)
+                .ok_or(VfsError::InvalidInput)?
+                > self.total_sectors
+        {
+            return Err(VfsError::NoSpace);
+        }
+        // Bounce phase: each live extent climbs into the free tail in
+        // packed (table) order. Batches stay under the provider
+        // stage's whole-chunk coverage — the create_entry bound
+        // (three sectors, 1536 B).
+        const COPY_BATCH_SECTORS: u64 = 3;
+        let mut copy_buf = [0u8; COPY_BATCH_SECTORS as usize * D1_SECTOR_SIZE];
+        let mut packed_off = 0u64;
+        for index in 0..self.entry_count {
+            let dst = bounce_start
+                .checked_add(packed_off)
+                .ok_or(VfsError::InvalidInput)?;
+            let mut done = 0u64;
+            while done < sectors[index] {
+                let batch = core::cmp::min(COPY_BATCH_SECTORS, sectors[index] - done);
+                (self.read_sectors)(
+                    self.entries[index]
+                        .lba_start
+                        .checked_add(done)
+                        .ok_or(VfsError::InvalidInput)?,
+                    batch,
+                    &mut copy_buf[..batch as usize * D1_SECTOR_SIZE],
+                )?;
+                (self.write_sectors)(
+                    dst + done,
+                    &copy_buf[..batch as usize * D1_SECTOR_SIZE],
+                )?;
+                done += batch;
+            }
+            packed_off += sectors[index];
+        }
+        // Bounce persist + commit: the mounted table and the device
+        // superblock now agree on the bounce layout — a complete,
+        // mountable filesystem already.
+        let mut candidate = self.entries;
+        let mut packed_off = 0u64;
+        for index in 0..self.entry_count {
+            candidate[index].lba_start = bounce_start
+                .checked_add(packed_off)
+                .ok_or(VfsError::InvalidInput)?;
+            packed_off += sectors[index];
+        }
+        self.persist_entries(&candidate, self.entry_count)?;
+        self.entries = candidate;
+        // Pack phase: the contiguous bounce span drops onto the dead
+        // old extents as ONE span — same order, same offsets, just
+        // rebased from `bounce_start` to LBA 1.
+        let mut done = 0u64;
+        while done < live_total {
+            let batch = core::cmp::min(COPY_BATCH_SECTORS, live_total - done);
+            (self.read_sectors)(
+                bounce_start + done,
+                batch,
+                &mut copy_buf[..batch as usize * D1_SECTOR_SIZE],
+            )?;
+            (self.write_sectors)(1 + done, &copy_buf[..batch as usize * D1_SECTOR_SIZE])?;
+            done += batch;
+        }
+        // Final persist + commit: entry slots are stable; only the
+        // lba_start fields re-point at the packed extents.
+        let mut candidate = self.entries;
+        let mut packed_off = 0u64;
+        for index in 0..self.entry_count {
+            candidate[index].lba_start = packed_off
+                .checked_add(1)
+                .ok_or(VfsError::InvalidInput)?;
+            packed_off += sectors[index];
+        }
+        self.persist_entries(&candidate, self.entry_count)?;
+        self.entries = candidate;
+        Ok((new_tail, old_tail - new_tail))
+    }
+
     fn handle_index(&self, handle: VfsHandle, owner: ProcessId) -> Option<usize> {
         self.handles.iter().position(|slot| {
             slot.is_some_and(|open| open.handle == handle && open.owner == owner)
@@ -2518,5 +2688,272 @@ mod tests {
         assert_eq!(transport.stat_name(b"new.bin"), None);
         let (_count, _mask, entries) = store_directory(&store);
         assert_eq!(entries[0].0, b"old.bin".to_vec());
+    }
+
+    #[test]
+    fn compact_reclaims_the_interior_gap_and_packs_live_extents() {
+        // delete abandons a.bin's extent at lba 1 (no free-space map);
+        // compact repacks b/c contiguously from LBA 1, drops the
+        // high-water to the packed end, and persists the final table —
+        // the reclaimed span answers the next mint.
+        let mut sectors = image(&[
+            (b"a.bin", 1, b"aaaa"),
+            (b"b.bin", 2, b"bbbb"),
+            (b"c.bin", 3, b"cccc"),
+        ]);
+        sectors.resize(10, [0u8; D1_SECTOR_SIZE]);
+        let (store, mut transport) = writable_transport(sectors);
+        transport.delete_entry(b"a.bin").unwrap();
+        assert_eq!(transport.volume_stat().1, 4, "the hole stays under the water");
+        assert_eq!(transport.compact_layout(), Ok((3, 1)));
+        // The packed table persisted: b/c rebased onto LBA 1/2.
+        let (_count, _mask, entries) = store_directory(&store);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0], (b"b.bin".to_vec(), 1, 4));
+        assert_eq!(entries[1], (b"c.bin".to_vec(), 2, 4));
+        // Byte-exact through the move.
+        let guard = store.lock().unwrap();
+        assert_eq!(&guard[1][..4], b"bbbb");
+        assert_eq!(&guard[2][..4], b"cccc");
+        drop(guard);
+        assert_eq!(transport.volume_stat().1, 3, "df's tail accounting drops");
+        // The reclaimed span rejoins the allocation pool: the next
+        // mint lands inside the old high-water.
+        transport.create_entry(b"d.bin", 512).unwrap();
+        let (_count, _mask, entries) = store_directory(&store);
+        assert_eq!(entries[2], (b"d.bin".to_vec(), 3, 512));
+    }
+
+    #[test]
+    fn compact_is_a_no_op_on_an_already_packed_layout() {
+        // Packed at mount: the high-water IS the packed end — the pass
+        // must not write a sector, and reports (tail, 0).
+        let mut sectors = image(&[(b"a.bin", 1, b"aaaa"), (b"b.bin", 2, b"bbbb")]);
+        sectors.resize(8, [0u8; D1_SECTOR_SIZE]);
+        let (log, store, mut transport) = logging_transport(sectors);
+        assert_eq!(transport.compact_layout(), Ok((3, 0)));
+        let calls = log.lock().unwrap();
+        let writes: Vec<_> = calls.iter().filter(|c| c.0 == "write").collect();
+        assert!(writes.is_empty(), "a packed layout moves nothing");
+        drop(calls);
+        let (_count, _mask, entries) = store_directory(&store);
+        assert_eq!(entries[0], (b"a.bin".to_vec(), 1, 4));
+        assert_eq!(entries[1], (b"b.bin".to_vec(), 2, 4));
+    }
+
+    #[test]
+    fn compact_refuses_when_the_bounce_cannot_fit_the_recorded_extent() {
+        // total_sectors bounds the device; the bounce span needs the
+        // free tail to hold a full copy of every live extent. When it
+        // cannot, the refusal lands before a sector moves.
+        let mut sectors = image(&[
+            (b"a.bin", 1, b"aaaa"),
+            (b"b.bin", 2, b"bbbb"),
+            (b"c.bin", 3, b"cccc"),
+        ]);
+        sectors.resize(8, [0u8; D1_SECTOR_SIZE]);
+        // Record a 5-sector device: after delete the bounce needs
+        // [4, 6) — one sector past the recorded end.
+        sectors[0][D1_TOTAL_SECTORS_OFFSET..D1_RESERVED_TAIL_OFFSET]
+            .copy_from_slice(&5u64.to_le_bytes());
+        let (store, mut transport) = writable_transport(sectors);
+        transport.delete_entry(b"a.bin").unwrap();
+        assert_eq!(transport.compact_layout(), Err(VfsError::NoSpace));
+        // Nothing moved — live table and device agree on the holed
+        // layout.
+        assert_eq!(transport.stat_name(b"b.bin"), Some((4, false)));
+        let (_count, _mask, entries) = store_directory(&store);
+        assert_eq!(entries[0], (b"b.bin".to_vec(), 2, 4));
+        assert_eq!(entries[1], (b"c.bin".to_vec(), 3, 4));
+    }
+
+    #[test]
+    fn compact_bounce_failure_leaves_the_old_layout_untouched() {
+        // The writer refuses every bounce-span write: the pass fails
+        // inside the bounce phase with the device superblock still the
+        // pre-compact table and the mounted table unmoved — only free
+        // tail sectors were ever targeted.
+        let mut sectors = image(&[
+            (b"a.bin", 1, b"aaaa"),
+            (b"b.bin", 2, b"bbbb"),
+            (b"c.bin", 3, b"cccc"),
+        ]);
+        sectors.resize(10, [0u8; D1_SECTOR_SIZE]);
+        let store = std::sync::Arc::new(std::sync::Mutex::new(sectors));
+        let read_store = std::sync::Arc::clone(&store);
+        let write_store = std::sync::Arc::clone(&store);
+        let mut transport = BlockVfsTransport::new(
+            move |lba, count, output| {
+                let sectors = read_store.lock().unwrap();
+                for index in 0..count as usize {
+                    output[index * D1_SECTOR_SIZE..(index + 1) * D1_SECTOR_SIZE]
+                        .copy_from_slice(&sectors[lba as usize + index]);
+                }
+                Ok(())
+            },
+            move |lba, input| {
+                // The bounce span is [old_tail=4, ...): fail it.
+                if lba >= 4 {
+                    return Err(VfsError::IoError);
+                }
+                let mut sectors = write_store.lock().unwrap();
+                for (index, chunk) in input.chunks(D1_SECTOR_SIZE).enumerate() {
+                    sectors[lba as usize + index].copy_from_slice(chunk.try_into().unwrap());
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        transport.delete_entry(b"a.bin").unwrap();
+        assert_eq!(transport.compact_layout(), Err(VfsError::IoError));
+        // The mounted table still answers the holed layout.
+        assert_eq!(transport.stat_name(b"b.bin"), Some((4, false)));
+        assert_eq!(transport.stat_name(b"c.bin"), Some((4, false)));
+        let (_count, _mask, entries) = store_directory(&store);
+        assert_eq!(entries[0], (b"b.bin".to_vec(), 2, 4));
+        assert_eq!(entries[1], (b"c.bin".to_vec(), 3, 4));
+    }
+
+    #[test]
+    fn compact_pack_failure_leaves_a_valid_remountable_bounce_layout() {
+        // One-shot fault on the FIRST pack write (lba 1): the bounce
+        // persist already landed, so device and mounted table agree on
+        // the bounce layout — a complete filesystem that remounts and
+        // serves reads, and the op is re-runnable.
+        let mut sectors = image(&[
+            (b"a.bin", 1, b"aaaa"),
+            (b"b.bin", 2, b"bbbb"),
+            (b"c.bin", 3, b"cccc"),
+        ]);
+        sectors.resize(12, [0u8; D1_SECTOR_SIZE]);
+        let store = std::sync::Arc::new(std::sync::Mutex::new(sectors));
+        let read_store = std::sync::Arc::clone(&store);
+        let write_store = std::sync::Arc::clone(&store);
+        let armed = std::sync::Arc::new(std::sync::Mutex::new(true));
+        let armed_writer = std::sync::Arc::clone(&armed);
+        let mut transport = BlockVfsTransport::new(
+            move |lba, count, output| {
+                let sectors = read_store.lock().unwrap();
+                for index in 0..count as usize {
+                    output[index * D1_SECTOR_SIZE..(index + 1) * D1_SECTOR_SIZE]
+                        .copy_from_slice(&sectors[lba as usize + index]);
+                }
+                Ok(())
+            },
+            move |lba, input| {
+                if lba == 1 {
+                    let mut armed = armed_writer.lock().unwrap();
+                    if *armed {
+                        *armed = false;
+                        return Err(VfsError::IoError);
+                    }
+                }
+                let mut sectors = write_store.lock().unwrap();
+                for (index, chunk) in input.chunks(D1_SECTOR_SIZE).enumerate() {
+                    sectors[lba as usize + index].copy_from_slice(chunk.try_into().unwrap());
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        transport.delete_entry(b"a.bin").unwrap();
+        assert_eq!(transport.compact_layout(), Err(VfsError::IoError));
+        // The persisted table is the bounce layout — mounts cleanly
+        // and reads byte-exact.
+        let (_count, _mask, entries) = store_directory(&store);
+        assert_eq!(entries[0], (b"b.bin".to_vec(), 4, 4));
+        assert_eq!(entries[1], (b"c.bin".to_vec(), 5, 4));
+        let persisted = store.lock().unwrap().clone();
+        let (_s2, mut remounted) = writable_transport(persisted);
+        assert_eq!(remounted.stat_name(b"b.bin"), Some((4, false)));
+        let handle = open(&mut remounted, b"b.bin").handle;
+        let mut out = [0u8; 4];
+        assert_eq!(read(&mut remounted, handle, &mut out).bytes, 4);
+        assert_eq!(&out, b"bbbb");
+        // Re-runnable: the retry packs from the bounce state to the
+        // final contiguous layout.
+        assert_eq!(transport.compact_layout(), Ok((3, 3)));
+        let (_count, _mask, entries) = store_directory(&store);
+        assert_eq!(entries[0], (b"b.bin".to_vec(), 1, 4));
+        assert_eq!(entries[1], (b"c.bin".to_vec(), 2, 4));
+        let guard = store.lock().unwrap();
+        assert_eq!(&guard[1][..4], b"bbbb");
+        assert_eq!(&guard[2][..4], b"cccc");
+    }
+
+    #[test]
+    fn compact_preserves_live_handles_and_their_byte_stream() {
+        // Handles pin table SLOTS, never lbas — the rename discipline:
+        // an open handle keeps answering its file after the pass
+        // rebases the extent.
+        let mut sectors = image(&[
+            (b"a.bin", 1, b"aaaa"),
+            (b"b.bin", 2, b"bbbb"),
+            (b"c.bin", 3, b"cccc"),
+        ]);
+        sectors.resize(10, [0u8; D1_SECTOR_SIZE]);
+        let (_store, mut transport) = writable_transport(sectors);
+        let hb = open_for(&mut transport, b"b.bin", OpenFlags::RDONLY).handle;
+        let hc = open_for(&mut transport, b"c.bin", OpenFlags::RDONLY).handle;
+        transport.delete_entry(b"a.bin").unwrap();
+        assert_eq!(transport.compact_layout(), Ok((3, 1)));
+        let mut out = [0u8; 4];
+        assert_eq!(read(&mut transport, hb, &mut out).bytes, 4);
+        assert_eq!(&out, b"bbbb");
+        let mut out = [0u8; 4];
+        assert_eq!(read(&mut transport, hc, &mut out).bytes, 4);
+        assert_eq!(&out, b"cccc");
+    }
+
+    #[test]
+    fn compact_survives_a_remount_and_the_reclaim_is_allocatable() {
+        // The persisted final table is the whole contract: a remount
+        // reads the packed layout, and the next mint lands inside the
+        // reclaimed span.
+        let mut sectors = image(&[
+            (b"a.bin", 1, b"aaaa"),
+            (b"b.bin", 2, b"bbbb"),
+            (b"c.bin", 3, b"cccc"),
+        ]);
+        sectors.resize(10, [0u8; D1_SECTOR_SIZE]);
+        let (store, mut transport) = writable_transport(sectors);
+        transport.delete_entry(b"a.bin").unwrap();
+        assert_eq!(transport.compact_layout(), Ok((3, 1)));
+        let persisted = store.lock().unwrap().clone();
+        let (store2, mut remounted) = writable_transport(persisted);
+        assert_eq!(remounted.stat_name(b"b.bin"), Some((4, false)));
+        assert_eq!(remounted.stat_name(b"c.bin"), Some((4, false)));
+        assert_eq!(remounted.volume_stat().1, 3);
+        remounted.create_entry(b"d.bin", 512).unwrap();
+        let (_count, _mask, entries) = store_directory(&store2);
+        assert_eq!(entries[2], (b"d.bin".to_vec(), 3, 512));
+    }
+
+    #[test]
+    fn compact_reclaims_a_rewrite_shrinks_abandoned_tail_sectors() {
+        // A shrink inside the high-water abandons the released tail
+        // sectors; the pass packs the survivors and reports the whole
+        // drop — here a 2-sector shrink of the middle entry frees two.
+        let mut sectors = image(&[
+            (b"a.bin", 1, b"aaaa"),
+            (b"b.bin", 2, &[0xBB; 1536]),
+            (b"c.bin", 5, b"cccc"),
+        ]);
+        sectors.resize(12, [0u8; D1_SECTOR_SIZE]);
+        let sectors = with_writable_mask(&mut sectors, 0b111);
+        let (store, mut transport) = writable_transport(sectors);
+        let shrunk = [0xBBu8; 512];
+        transport.rewrite_entry(b"b.bin", &shrunk).unwrap();
+        // b's extent still ends at lba 5 under the water — the old
+        // sectors 3..5 are abandoned inside it.
+        assert_eq!(transport.volume_stat().1, 6);
+        assert_eq!(transport.compact_layout(), Ok((4, 2)));
+        let (_count, _mask, entries) = store_directory(&store);
+        assert_eq!(entries[0], (b"a.bin".to_vec(), 1, 4));
+        assert_eq!(entries[1], (b"b.bin".to_vec(), 2, 512));
+        assert_eq!(entries[2], (b"c.bin".to_vec(), 3, 4));
+        let guard = store.lock().unwrap();
+        assert!(guard[2].iter().all(|&byte| byte == 0xBB));
+        assert_eq!(&guard[3][..4], b"cccc");
     }
 }

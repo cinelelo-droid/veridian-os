@@ -1537,8 +1537,24 @@ $GateProfiles = [ordered]@{
             # directories are not real.
             'mkdir sub=>no directories',
             'rmdir sub=>no directories',
-            'rm ci3.txt=>removed',
+            # Lane-02 r7: compact -- the reclaim op. Deleting ci.txt
+            # FIRST leaves ci3.txt's extent at the tail (lba 7) with
+            # ci.txt's interior sector abandoned under the high-water
+            # -- exactly what rm alone never returns. `df` shows the
+            # water honestly (tail 8 over 6 live sectors); `compact`
+            # repacks ci3 into the hole and drops the water to 7
+            # (the reply renders `reclaimed 1`); the moved file still
+            # cats byte-exact; the second rm drops the tail to the
+            # seed's 6. The repack rides D3_VFS_COMPACT through the
+            # provider's bounce discipline -- every persisted
+            # superblock on the way is a mountable layout.
             'rm ci.txt=>removed',
+            'df=>allocated tail: 8',
+            'compact=>reclaimed 1',
+            'df=>allocated tail: 7',
+            'cat ci3.txt=>OW-DATA-01-R2R3',
+            'rm ci3.txt=>removed',
+            'df=>allocated tail: 6',
             'lsinit=>initramfs contents ('
         )
         Advisory       = $true   # new row - flip to blocking after a clean scripted run alongside storage-d2

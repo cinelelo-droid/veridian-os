@@ -33,7 +33,7 @@ use veridian_shared::d3_contract::{
     pack_chunk_words, pack_list_record, splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS,
     D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR,
     D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE,
-    D3_VFS_APPEND, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_HELLO, D3_VFS_LIST,
+    D3_VFS_APPEND, D3_VFS_COMPACT, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_HELLO, D3_VFS_LIST,
     D3_VFS_LIST_ENTRY_BYTES, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_RENAME,
     D3_VFS_RENAME_REPLACE, D3_VFS_STAGE_BYTES, D3_VFS_STAT, D3_VFS_SYNC,
     D3_VFS_TRUNCATE, D3_VFS_UNMOUNT, D3_VFS_VSTAT, D3_VFS_WCHUNK, D3_VFS_WRITE,
@@ -806,6 +806,58 @@ fn serve() -> ! {
                     }
                     Err(e) => {
                         print("[VFS] rewrite err=");
+                        print_hex(e as i32 as u64);
+                        print("\n");
+                        send_one(target, D3_OP_ERR);
+                    }
+                }
+            }
+            D3_VFS_COMPACT => {
+                // words [op]: the reclaim op. The fixed layout carries
+                // no free-space map — delete's vacated extents,
+                // rename-over's victim, a rewrite-shrink's released
+                // tail sectors all stay abandoned inside the high-
+                // water — and the superblock's 8 reserved bytes could
+                // never hold a real bitmap (a 16 Ki-sector device
+                // needs 2 KiB of map plus a two-sector atomic commit
+                // the ordering cannot express). So the transport's
+                // compact_layout repacks every live extent
+                // contiguously from LBA 1 through the free tail as
+                // bounce space, persisting a self-consistent candidate
+                // superblock at each step (the candidate-persist-first
+                // ordering carried to a multi-sector move): every
+                // crash lands on a complete layout — old, bounce, or
+                // final — and a mid-pass device failure leaves device
+                // and mounted table agreed (the op is re-runnable).
+                // The high-water then re-derives from the packed
+                // table: the reclaimed span rejoins the allocatable
+                // pool and VSTAT's tail accounting reflects it. The
+                // tagged reply reports (new_tail, reclaimed,
+                // entry_count); every reject — the bounce cannot fit
+                // the recorded device extent, a device failure — is a
+                // clean ERR, and unmounted fails closed.
+                let Some(client) = client.as_mut() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                match client.transport_mut().compact_layout() {
+                    Ok((new_tail, reclaimed)) => {
+                        print("[D3] vfs server: compact ok\n");
+                        let entry_count = client.transport().volume_stat().0;
+                        let reply = [
+                            D3_VFS_COMPACT,
+                            1, // compacted
+                            new_tail,
+                            reclaimed,
+                            entry_count,
+                            0,
+                            0,
+                            0,
+                        ];
+                        let _ = send_words(target, &reply);
+                    }
+                    Err(e) => {
+                        print("[VFS] compact err=");
                         print_hex(e as i32 as u64);
                         print("\n");
                         send_one(target, D3_OP_ERR);

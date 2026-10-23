@@ -6437,6 +6437,11 @@ const SPAWN_OP_VFS_COPY: u64 = 16;
 /// metadata — no extent consumed, none abandoned, live handles keep
 /// their stable slot index. Request packing is SPAWN_OP_VFS_COPY's.
 const SPAWN_OP_VFS_RENAME: u64 = 17;
+/// `compact`: D3_VFS_COMPACT — reclaim the free-map-less layout's
+/// abandoned sectors by repacking live extents contiguously through
+/// the free tail's bounce space; the result line reports the packed
+/// tail drop the next `df` then shows. Request is words[0] only.
+const SPAWN_OP_VFS_COMPACT: u64 = 18;
 /// No `vfs` binding could be reached (not registered, dead binding,
 /// or a mid-op transport failure) — mutation verbs report it; the
 /// read verbs fall back to initramfs instead of surfacing this.
@@ -6851,6 +6856,7 @@ fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
         SPAWN_OP_VFS_VSTAT => spawn_op_vfs_vstat(),
         SPAWN_OP_WAIT => spawn_op_wait(out.words[1]),        SPAWN_OP_VFS_COPY => spawn_op_vfs_copy(out),
         SPAWN_OP_VFS_RENAME => spawn_op_vfs_rename(out),
+        SPAWN_OP_VFS_COMPACT => spawn_op_vfs_compact(),
 
         _ => {
             print("[spawn-srv] bad op word0\n");
@@ -8418,6 +8424,74 @@ fn spawn_op_vfs_vstat() -> u64 {
         w.bytes(b" B)\r\n");
     }
     print("[spawn-srv] vfs df served\n");
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// `compact`: one D3_VFS_COMPACT repack rendered into the svc page —
+/// the free-map-less layout's abandoned sectors returned to the
+/// allocatable tail. The reply reports the packed tail drop the next
+/// `df` then shows. A wire-level ERR is a typed refusal: a VSTAT
+/// probe disambiguates the mount gate's ERR (volume not mounted)
+/// from the pass's own (bounce space or device), so the verb never
+/// claims a reclaim it did not make.
+fn spawn_op_vfs_compact() -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        print("[spawn-srv] vfs compact refused: svc page not mapped\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let ep = vfs_connect();
+    if ep == u64::MAX {
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let req = [d3::D3_VFS_COMPACT];
+    if vfs_svc_send(ep, &req) != 0 {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let mut rx = RecvOutput::new();
+    let w0 = vfs_svc_recv(&mut rx);
+    if w0 == d3::D3_OP_ERR {
+        // Typed refusal, never a silent success: mounted => the pass
+        // refused (a bounce that cannot fit the recorded extent, or a
+        // device failure inside the move); unmounted => the mount
+        // gate answered. The VSTAT probe tells them apart.
+        let vreq = [d3::D3_VFS_VSTAT];
+        let mut mounted = false;
+        if vfs_svc_send(ep, &vreq) == 0 {
+            let mut vrx = RecvOutput::new();
+            if vfs_svc_recv(&mut vrx) == d3::D3_VFS_VSTAT {
+                mounted = true;
+            }
+        }
+        let mut w = SvcWriter::new();
+        if mounted {
+            w.bytes(b"compact: refused (bounce space or device error)\r\n");
+        } else {
+            w.bytes(b"compact: refused (volume not mounted)\r\n");
+        }
+        print("[spawn-srv] vfs compact refused\n");
+        return SPAWN_REPLY_DATA | (w.pos as u64);
+    }
+    if w0 != d3::D3_VFS_COMPACT {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let new_tail = rx.words[2];
+    let reclaimed = rx.words[3];
+    let entry_count = rx.words[4];
+    let mut w = SvcWriter::new();
+    w.bytes(b"vfs compact: entries=");
+    w.u64_dec(entry_count);
+    w.bytes(b" tail ");
+    w.u64_dec(new_tail.saturating_add(reclaimed));
+    w.bytes(b" -> ");
+    w.u64_dec(new_tail);
+    w.bytes(b" sectors, reclaimed ");
+    w.u64_dec(reclaimed);
+    w.bytes(b" (");
+    w.u64_dec(reclaimed.saturating_mul(512));
+    w.bytes(b" B)\r\n");
+    print("[spawn-srv] vfs compact served\n");
     SPAWN_REPLY_DATA | (w.pos as u64)
 }
 
@@ -12082,6 +12156,13 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
                 as *const u8,
             118,
         );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"compact" as *const u8, 7) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  compact - repack live extents; reclaim freed tail sectors\r\n  usage: compact  (reclaims space abandoned by rm/mv/truncate)"
+                as *const u8,
+            123,
+        );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"rm" as *const u8, 2) {
         shell_write_str(
             shell_shmem,
@@ -12332,6 +12413,12 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
+            &raw const *b"  compact       Repack live extents; reclaim freed tail sectors\r\n"
+                as *const u8,
+            65,
+        );
+        shell_write_str(
+            shell_shmem,
             &raw const *b"  rm <name>     Delete a file (busy if a handle is open)\r\n"
                 as *const u8,
             58,
@@ -12491,6 +12578,10 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
     {
         // SPAWN_OP_VFS_VSTAT — the mounted layout's capacity/free tail.
         shell_svc_dump(shell_shmem, 15);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"compact" as *const u8, 7) {
+        // SPAWN_OP_VFS_COMPACT — repack live extents and reclaim
+        // the abandoned tail; the svc reply renders the tail drop.
+        shell_svc_dump(shell_shmem, 18);
     } else if shell_pair_command(shell_shmem, cmd_ptr, cmd_len) {
         // cp/mv/mkdir/rmdir handled inside — delegated as ONE arm so
         // the matching code and its locals live in a separate frame:
