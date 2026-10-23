@@ -453,6 +453,21 @@ if ($LASTEXITCODE -ne 0) {
 $Memhog2Elf = "target\x86_64-unknown-none\release\memhog2"
 Write-Host "[BUILD] memhog2 ELF: $Memhog2Elf" -ForegroundColor Green
 
+# Lane-09 user-stack-underflow evidence payload: `run deeprec` spawns a
+# component that recurses without bound until the 4-page (16 KiB)
+# `run`-child stack underflows into the unmapped band below its floor,
+# so the kernel park path prints the decoded stack-underflow reason.
+# Same agent.ld ABI and release-mode discipline as the other probes.
+Write-Host "[BUILD] Building deeprec process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "deeprec" --manifest-path "deeprec\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] deeprec process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$DeeprecElf = "target\x86_64-unknown-none\release\deeprec"
+Write-Host "[BUILD] deeprec ELF: $DeeprecElf" -ForegroundColor Green
+
 $env:RUSTFLAGS = $oldRustflags
 
 # -----------------------------------------------------------------------------
@@ -481,6 +496,7 @@ Copy-Item $SpawnExitElf -Destination "target\spawn_exit.elf"
 Copy-Item $FaultProbeElf -Destination "target\fault_probe.elf"
 Copy-Item $MemhogElf -Destination "target\memhog.elf"
 Copy-Item $Memhog2Elf -Destination "target\memhog2.elf"
+Copy-Item $DeeprecElf -Destination "target\deeprec.elf"
 if (-not $DisableMultiProcess) {
     Copy-Item $registryElf -Destination "target\registry.elf"
     Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
@@ -499,9 +515,9 @@ Set-Location target
 # picks it up by bare name like the other members.
 Set-Content -Path "hello.txt" -Value "Hello from the VeridianOS initramfs!`nThis file is served by 'cat' through the spawn service.`n" -NoNewline -Encoding Ascii
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "memhog.elf", "memhog2.elf", "dummy.safetensors", "hello.txt")
+$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "deeprec.elf", "memhog.elf", "memhog2.elf", "dummy.safetensors", "hello.txt")
 if (-not $DisableMultiProcess) {
-    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "memhog.elf", "memhog2.elf", "dummy.safetensors", "hello.txt")
+    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "deeprec.elf", "memhog.elf", "memhog2.elf", "dummy.safetensors", "hello.txt")
 }
 if ($StorageD1) {
     $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")

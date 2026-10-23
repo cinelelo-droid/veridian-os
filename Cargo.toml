@@ -8,6 +8,7 @@ members = [
     "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",
     "spawn_exit",
     "fault_probe",
+    "deeprec",
     "memhog",
     "memhog2",
     "vmm_smoke",

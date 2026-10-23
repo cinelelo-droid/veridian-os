@@ -49,6 +49,17 @@ const SUP_RX: PfLeaf = PfLeaf {
 const STK_TOP: u64 = 0x7FFF_FFFF_0000;
 const STK_FLOOR: u64 = STK_TOP - 4 * 4096;
 
+/// The `spawn_component` contract pinned literally: 4 pages below
+/// `stack_top` is 0x7FFF_FFFE_C000 — the floor fault_probe's `guard`
+/// mode and deeprec's underflow both target. If the loader's stack
+/// size or top ever moves, this constant must move with it (and the
+/// probes' fixed VAs must be re-justified).
+const LOADER_STACK_FLOOR: u64 = 0x7FFF_FFFE_C000;
+/// The argv page (only present when `run` passes args) — the nearest
+/// live mapping BELOW the stack band; the unmapped moat between it
+/// and the floor is the structural guard.
+const CHILD_ARGV_VADDR: u64 = 0x7FFF_F000_0000;
+
 // ── The four required categories ────────────────────────────────────
 
 #[test]
@@ -278,6 +289,94 @@ fn rare_bits_outrank_everything() {
     assert_eq!(
         classify(sgx, 0x400000, STK_TOP - 16, Some(USER_RO), None),
         PfCause::SgxViolation
+    );
+}
+
+// ── LANE-09 stack-safety audit (deeprec-shaped underflow) ──────────
+//
+// `run deeprec` recurses without bound on the loader's fixed 4-page
+// stack. The first touch below LOADER_STACK_FLOOR faults in the band
+// the loader leaves unmapped by construction — nothing maps between
+// CHILD_ARGV_VADDR+4096 and the floor. These cases pin the decode of
+// that exact live geometry: the RSP at a faulting push/sub-touch is
+// within bytes of the fault address, so the underflow class — never
+// a misleading UnmappedWrite — is what the [FAULT] line must print.
+
+#[test]
+fn loader_stack_geometry_is_pinned() {
+    // The constants the probes and this suite share must agree with
+    // spawn_component's `stack_top - stack_pages * 4096`.
+    assert_eq!(STK_FLOOR, LOADER_STACK_FLOOR);
+    // The band invariant: the argv page — the deepest thing the
+    // loader may map below the stack — sits 65,515 pages (~256 MiB)
+    // under the floor, so a frame-by-frame descent cannot reach any
+    // live page before faulting.
+    // (0x7FFF_FFFE_C000 - 0x7FFF_F000_1000) = 0xFFEB000.
+    let band_pages = (LOADER_STACK_FLOOR - (CHILD_ARGV_VADDR + 4096)) / 4096;
+    assert_eq!(band_pages, 65515);
+    assert_eq!(band_pages * 4096, 0xFFEB000);
+}
+
+#[test]
+fn deeprec_underflow_decodes_as_stack_underflow() {
+    let werr = PF_ERR_USER | PF_ERR_WRITE;
+    // Shape A — `push`/`call` one slot past the floor: faults are
+    // pre-instruction, so saved RSP sits exactly on the floor while
+    // the write went 8 bytes into the first band page. The page
+    // above IS the live stack (the kernel walk supplies it).
+    assert_eq!(
+        classify(werr, STK_FLOOR - 8, STK_FLOOR, None, Some(USER_RW)),
+        PfCause::StackUnderflow
+    );
+    // Shape B — post-`sub rsp, N` touch of a frame cell: the sub
+    // already retired, so saved RSP IS the faulting address. The
+    // proximity rule fires at distance 0.
+    assert_eq!(
+        classify(werr, STK_FLOOR - 0x40, STK_FLOOR - 0x40, None, Some(USER_RW)),
+        PfCause::StackUnderflow
+    );
+    // Shape C — a large frame (sub rsp, 0x3000+ then touch [rsp]):
+    // RSP rode the sub down with the write, so even a fault several
+    // pages into the band stays RSP-proximate and decodes honestly —
+    // never the generic UnmappedWrite the address alone would suggest.
+    assert_eq!(
+        classify(werr, STK_FLOOR - 0x3000, STK_FLOOR - 0x3008, None, None),
+        PfCause::StackUnderflow
+    );
+}
+
+#[test]
+fn below_stack_band_semantics_are_bounded() {
+    let werr = PF_ERR_USER | PF_ERR_WRITE;
+    // The guard class covers only the FIRST page below a live mapping:
+    // a non-RSP-proximate store one page under the floor reads
+    // "guard-page hit" because the page above is the mapped stack.
+    assert_eq!(
+        classify(
+            werr,
+            STK_FLOOR - 4096,
+            STK_TOP - 16,
+            None,
+            Some(USER_RW)
+        ),
+        PfCause::BelowMappingGuard
+    );
+    // Two+ pages deep with RSP far away, the page above is itself
+    // unmapped — the decode drops to the plain unmapped class rather
+    // than fabricate a "guard" deeper than it can prove. That is the
+    // honest edge: deep band hits without RSP proximity are
+    // indistinguishable from a wild void write.
+    assert_eq!(
+        classify(werr, STK_FLOOR - 0x2000, STK_TOP - 16, None, None),
+        PfCause::UnmappedWrite
+    );
+    // …but the argv page is a live USER mapping: a fault on it can
+    // never decode as underflow/guard — it is a P=1 protection or a
+    // legal write (no fault at all).
+    let perr = werr | PF_ERR_PRESENT;
+    assert_eq!(
+        classify(perr, CHILD_ARGV_VADDR, STK_TOP - 16, Some(USER_RW), None),
+        PfCause::PresentProtection
     );
 }
 
