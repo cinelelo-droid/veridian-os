@@ -812,6 +812,161 @@ pub fn spawn_net_claimer(elf_data: &[u8]) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// LANE-08 netd: spawn the persistent virtio-net *daemon* — the service
+/// half of the claimer proof. Identical device-claim path (loader-side
+/// `virtio_bind` scan: blk's claimed handle refuses, net's binds) plus
+/// the two service capabilities `vfs_server` carries: the registry
+/// endpoint minted to `CHILD_CSPACE_REGISTRY_SLOT` and netd's own
+/// request endpoint minted to `CHILD_CSPACE_SELF_ENDPOINT_SLOT`, which
+/// netd registers as `net` and serves on `SYS_RECV_TIMEOUT`. One
+/// endpoint, one thread: the receive timeout IS the packet pump — every
+/// timeout tick drains the RX used-ring. No IRQ pair (poll mode, same
+/// bounded-spin budgets as the claimer) and no provider TCB.
+/// `NET_CLAIMER_AGENT_IDX` is reused: netd and the one-shot claimer are
+/// never staged into the same image.
+pub fn spawn_netd(elf_data: &[u8]) -> Result<(), &'static str> {
+    print("[loader] Spawning virtio-net daemon (netd)...\n");
+    let cnode_slot = AGENT_CNODE_SLOT + NET_CLAIMER_AGENT_IDX * 10;
+    let tcb_slot = AGENT_TCB_SLOT + NET_CLAIMER_AGENT_IDX * 10;
+    let mut guard = SpawnGuard::new();
+
+    let image = elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT).map_err(|_| "invalid ELF")?;
+    let image_pages: usize = image
+        .load_segments()
+        .map(|seg| seg.page_count() as usize)
+        .sum();
+    check_agent_image_budget(image_pages + 4 /* main stack */)?;
+
+    let vspace_phys = vspace_create();
+    if vspace_phys == u64::MAX {
+        return Err("failed to create VSpace");
+    }
+    guard.vspace_created = true;
+    guard.vspace_root = vspace_phys;
+
+    if retype_tcb(tcb_slot) == u64::MAX {
+        return Err("failed to allocate TCB");
+    }
+    guard.tcb_slot = tcb_slot;
+    if retype_cnode_into(cnode_slot, 12) == u64::MAX {
+        return Err("failed to allocate CNode");
+    }
+    guard.cnode_slot = cnode_slot;
+
+    // Device ownership first (same scan as spawn_net_claimer): the first
+    // bindable VIRTIO_DEVICES handle is the net device — blk's is already
+    // claimed in every profile that stages both.
+    let mut bound = false;
+    for handle in 0..veridian_shared::slot_layout::MAX_VIRTIO_BIND_HANDLES {
+        if libveridian::syscalls::virtio_bind(
+            cnode_slot,
+            libveridian::types::CHILD_CSPACE_VIRTIO_DEVICE_SLOT,
+            crate::runtime::CPTR_POLICY_CAP,
+            handle,
+        )
+        .is_ok()
+        {
+            bound = true;
+            break;
+        }
+    }
+    if !bound {
+        return Err("virtio broker bind unavailable");
+    }
+
+    if cnode_mint(
+        tcb_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_SELF_SLOT,
+        libveridian::types::CapRights::WRITE.0,
+        0,
+    ) == u64::MAX
+    {
+        return Err("failed to inject TCB");
+    }
+    if cnode_mint(
+        CPTR_REGISTRY_ENDPOINT,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_REGISTRY_SLOT,
+        libveridian::types::CapRights::WRITE.0,
+        0,
+    ) == u64::MAX
+    {
+        return Err("failed to inject registry endpoint");
+    }
+
+    // The endpoint netd registers as `net` and serves requests on —
+    // RW|GRANT so the kernel accepts it into IPC transfer slots. Slot
+    // note: the usual self-endpoint formula `300 + idx*10` lands idx 5
+    // at 350, which is INSIDE the merged VFS server's frame window
+    // (342..490) — retype fails "destination slot already occupied".
+    // The dyn-spawn comment already documents that overlap; netd's
+    // endpoint instead takes 2142 in the 2136..2149 gap, beside the
+    // spawn-srv session endpoints (2140/2141), and is drawn from the
+    // frame untyped like them (the bootstrap untyped is at watermark).
+    let service_endpoint_slot = 2142;
+    if crate::runtime::retype_endpoint_from(
+        crate::runtime::CPTR_FRAME_UNTYPED,
+        service_endpoint_slot,
+    ) == u64::MAX
+    {
+        return Err("failed to allocate netd service endpoint");
+    }
+    guard.track(service_endpoint_slot);
+    if cnode_mint(
+        service_endpoint_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+        libveridian::types::CapRights::RW.0 | libveridian::types::CapRights::GRANT.0,
+        0,
+    ) == u64::MAX
+    {
+        return Err("failed to inject netd service endpoint");
+    }
+
+    let mut current_frame_slot = NET_CLAIMER_FRAME_BASE;
+    map_elf_image(&image, vspace_phys, &mut current_frame_slot, &mut guard)?;
+
+    let stack_pages = 4u64;
+    let stack_top = 0x7FFF_FFFF_0000;
+    let stack_start = stack_top - stack_pages * 4096;
+    for p in 0..stack_pages {
+        let page_vaddr = stack_start + p * 4096;
+        if retype_agent_image_frame(current_frame_slot) == u64::MAX {
+            return Err("failed to allocate stack frame");
+        }
+        guard.frame_retyped(current_frame_slot);
+        if vspace_map_frame(
+            current_frame_slot,
+            vspace_phys,
+            page_vaddr,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            return Err("failed to map stack frame");
+        }
+        current_frame_slot += 1;
+    }
+
+    if tcb_create(tcb_slot, NET_CLAIMER_AGENT_IDX, 0) == u64::MAX {
+        return Err("failed to create TCB thread");
+    }
+    guard.tcb_bound = true;
+    if tcb_configure(tcb_slot, image.entry(), stack_top, vspace_phys, cnode_slot) == u64::MAX {
+        return Err("failed to configure TCB");
+    }
+    if tcb_set_priority(tcb_slot, 128) == u64::MAX {
+        return Err("failed to set TCB priority");
+    }
+    if tcb_start(tcb_slot) == u64::MAX {
+        return Err("failed to start TCB");
+    }
+    guard.tcb_started = true;
+    guard.commit();
+    print("[loader] virtio-net daemon spawned successfully!\n");
+    Ok(())
+}
+
 fn check_agent_memory_budget(pages: usize) -> Result<(), &'static str> {
     // Heap-exempt kinds (Registry, VfsServer) carry a zero-page request:
     // they hold no pool or tank claim, so a prior consumer's

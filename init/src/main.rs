@@ -3307,6 +3307,37 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                 }
             }
 
+            // LANE-08 round-6: the persistent ring-3 netd -- staged into
+            // net-profile initramfs images INSTEAD of the one-shot
+            // claimer (they share the claimer slot layout and would
+            // race the same VIRTIO_DEVICES handle if both appeared).
+            // netd keeps the device, registers `net`, and serves the
+            // shell's ping/nc verbs; a staged ELF with no registered
+            // net device reports a SKIP -- never a FAIL -- and the
+            // kernel net path keeps the device (fail-closed fallback).
+            if let Some(netd_data) = archive.find_file("veridian_netd.elf") {
+                let magic_ok = netd_data.len() >= 4
+                    && netd_data[0] == 0x7F
+                    && netd_data[1] == b'E'
+                    && netd_data[2] == b'L'
+                    && netd_data[3] == b'F';
+                if magic_ok {
+                    print(
+                        "[init] Found and spawning 'veridian_netd.elf' (ring-3 netd)...
+",
+                    );
+                    report_agent_spawn(
+                        "veridian_netd",
+                        require_registry(registry_spawned, &mut registry_up)
+                            .and_then(|()| crate::loader::spawn_netd(netd_data)),
+                    );
+                } else {
+                    print("[init] Validation FAIL: Invalid 'veridian_netd.elf'.
+");
+                    report_agent_spawn("veridian_netd", Err("invalid elf"));
+                }
+            }
+
             // LANE-09 (feature `lane09-spawn-rollback-probe`): scripted
             // dyn-spawn rollback evidence — the audit's "runtime
             // exhaustion proof" gap. Runs once, after the real spawn
@@ -6496,6 +6527,35 @@ const SPAWN_REPLY_VFS_READONLY: u64 = 18;
 /// `write`: the name was absent, so the op created the entry sized
 /// to the payload — distinct from OK so the shell can say so.
 const SPAWN_REPLY_VFS_CREATED: u64 = 19;
+// -- netd verbs (lane-08 round-6): the `net` service client ops ----------
+/// `ping <ip>`: word1 = packed IPv4 (octets in the low 32 bits, LE).
+/// Reply is SPAWN_REPLY_DATA|len (svc-page line "reply from ..."/"no
+/// reply ... (timeout)") or SPAWN_REPLY_NET_UNAVAILABLE.
+const SPAWN_OP_NET_PING: u64 = 18;
+/// `nc <ip> <port> <text>`: word1 = packed IPv4, word2 =
+/// port|(len<<32), words[3..8] = payload (<=40 B inline). Sends one
+/// staged UDP datagram then performs one bounded listen for a reply
+/// to our source port -- reply renders send verdict + any staged
+/// datagram. Replies: DATA|len, NET_UNAVAILABLE, or BAD_NAME.
+const SPAWN_OP_NET_UDP: u64 = 19;
+/// `nc dns`: the canned SLIRP DNS round-trip (deterministic UDP
+/// evidence -- `nc dns` needs no args beyond the op).
+const SPAWN_OP_NET_DNS: u64 = 20;
+/// `net` service could not be reached -- lookup, HELLO, send, or
+/// reply leg failed. The shell renders "net service unavailable".
+const SPAWN_REPLY_NET_UNAVAILABLE: u64 = 20;
+/// init-CSpace slot of the spawn-srv netd receive endpoint -- minted
+/// beside the vfs session endpoint (2140) in the 2136..2149 gap.
+const CPTR_SPAWN_NET_ENDPOINT: u64 = 2141;
+/// Every net-leg IPC arms the 30s deadline (same bound as the vfs
+/// legs -- netd's own op waits are ~seconds under TCG).
+const NET_OP_TIMEOUT_US: u64 = 30_000_000;
+/// netd's UDP source port for `nc` datagrams -- the port a reply
+/// datagram would come home to, and the port the recv leg listens on.
+const NET_SPORT: u64 = 0x5608;
+/// Session state -- single-threaded (spawn-srv owns both fields).
+static mut SPAWN_NET_EP: u64 = 0; // 0 = unresolved; endpoint from the registry reply
+static mut SPAWN_NET_SESSION_READY: bool = false; // CPTR_SPAWN_NET_ENDPOINT minted
 /// init-CSpace slot of the spawn-srv VFS receive endpoint — minted
 /// once from the frame untyped (bootstrap untyped is at watermark).
 /// Slot 2140 sits in the 2136..2149 gap between lane-05's gcp-agent
@@ -6943,6 +7003,9 @@ fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
         SPAWN_OP_VFS_VSTAT => spawn_op_vfs_vstat(),
         SPAWN_OP_WAIT => spawn_op_wait(out.words[1]),        SPAWN_OP_VFS_COPY => spawn_op_vfs_copy(out),
         SPAWN_OP_VFS_RENAME => spawn_op_vfs_rename(out),
+        SPAWN_OP_NET_PING => spawn_op_net_ping(out),
+        SPAWN_OP_NET_UDP => spawn_op_net_udp(out),
+        SPAWN_OP_NET_DNS => spawn_op_net_dns(out),
 
         _ => {
             print("[spawn-srv] bad op word0\n");
@@ -7781,6 +7844,326 @@ fn vfs_resolve_idle() {
     } else {
         unsafe { *(&raw mut LOOKUP_FAILS) = fails + 1; }
     }
+}
+
+// ── netd client legs (lane-08 round-6 — service `net`) ─────────────
+// Same shape as the vfs legs: a lazily-minted session endpoint, a HELLO
+// that deposits it at the server, 8-word sends, deadline receives, and
+// idle-only registry resolution (the LOOKUP is a SYS_CALL — it can
+// never run while a client reply pin is live).
+
+fn net_ep() -> u64 {
+    unsafe { *(&raw const SPAWN_NET_EP) }
+}
+
+fn net_drop() {
+    unsafe { *(&raw mut SPAWN_NET_EP) = 0 };
+}
+
+/// HELLO the netd service with our receive-endpoint cap — re-sent on
+/// every connect; the server's CLIENT_EP rebind is idempotent.
+fn net_svc_hello(ep: u64) -> u64 {
+    let caps = [CPTR_SPAWN_NET_ENDPOINT];
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_SEND => ret,
+            in("rdi") ep,
+            in("rsi") d3::D3_NET_HELLO,
+            in("rdx") 0u64,
+            in("r10") 0u64,
+            in("r8") 0u64,
+            in("r9") 1u64,
+            in("r12") caps.as_ptr() as u64,
+            in("r15") NET_OP_TIMEOUT_US,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+#[inline]
+fn net_svc_send(ep: u64, words: &[u64]) -> u64 {
+    send_words_deadline(ep, 0, words, NET_OP_TIMEOUT_US)
+}
+
+#[inline]
+fn net_svc_recv(out: &mut RecvOutput) -> u64 {
+    l07_recv_deadline(CPTR_SPAWN_NET_ENDPOINT, out, NET_OP_TIMEOUT_US)
+}
+
+/// Resolve + HELLO the `net` service — the request endpoint on success,
+/// u64::MAX when unreachable (callers answer SPAWN_REPLY_NET_UNAVAILABLE).
+fn net_connect() -> u64 {
+    if unsafe { !*(&raw const SPAWN_NET_SESSION_READY) } {
+        if retype_endpoint_from(CPTR_FRAME_UNTYPED, CPTR_SPAWN_NET_ENDPOINT) == u64::MAX {
+            print("[spawn-srv] net: session endpoint retype refused\n");
+            return u64::MAX;
+        }
+        unsafe { *(&raw mut SPAWN_NET_SESSION_READY) = true; }
+    }
+    let ep = net_ep();
+    if ep == 0 {
+        return u64::MAX;
+    }
+    if net_svc_hello(ep) != 0 {
+        net_drop();
+        return u64::MAX;
+    }
+    ep
+}
+
+/// Registry LOOKUP + endpoint cache for `net`, run ONLY from the
+/// spawn-service idle sweep — the SYS_CALL clobbers a live reply pin
+/// (identical discipline to vfs_resolve_idle). Same backoff shape:
+/// eager ×16, then every 64 sweeps, hard stop at 256.
+fn net_resolve_idle() {
+    static mut NET_LOOKUP_FAILS: u32 = 0;
+    if net_ep() != 0 {
+        unsafe { *(&raw mut NET_LOOKUP_FAILS) = 0; }
+        return;
+    }
+    let fails = unsafe { *(&raw const NET_LOOKUP_FAILS) };
+    if fails >= 256 {
+        return;
+    }
+    if fails >= 16 && fails % 64 != 0 {
+        unsafe { *(&raw mut NET_LOOKUP_FAILS) = fails + 1; }
+        return;
+    }
+    let name = libveridian::ipc::ServiceName::from_str("net");
+    let name_words = name.into_words();
+    let mut out = RecvOutput::new();
+    let w0 = l07_registry_call(
+        CPTR_REGISTRY_ENDPOINT,
+        libveridian::ipc::OP_LOOKUP,
+        &name_words,
+        &[],
+        &mut out,
+        VFS_LOOKUP_TIMEOUT_US,
+    );
+    if w0 == 0 && out.cap_slots[0] != 0 {
+        unsafe {
+            *(&raw mut SPAWN_NET_EP) = out.cap_slots[0];
+            *(&raw mut NET_LOOKUP_FAILS) = 0;
+        }
+        print("[spawn-srv] net endpoint resolved\n");
+    } else {
+        unsafe { *(&raw mut NET_LOOKUP_FAILS) = fails + 1; }
+    }
+}
+
+/// Render a packed (LE) IPv4 word as `a.b.c.d` into the svc page.
+fn svc_write_ip(w: &mut SvcWriter, packed: u64) {
+    let b = (packed as u32).to_le_bytes();
+    for (i, oct) in b.iter().enumerate() {
+        if i > 0 {
+            w.bytes(b".");
+        }
+        w.u64_dec(*oct as u64);
+    }
+}
+
+/// `ping <ip>` → D3_NET_PING. Renders `reply from a.b.c.d: seq=N
+/// ttl=M` on a reply, `no reply from a.b.c.d (timeout)` on netd's
+/// bounded wait expiring — both are DATA replies; only a transport
+/// leg failing reports NET_UNAVAILABLE.
+fn spawn_op_net_ping(out: &RecvOutput) -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let ip = out.words[1] & 0xFFFF_FFFF;
+    if ip == 0 {
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    let ep = net_connect();
+    if ep == u64::MAX {
+        return SPAWN_REPLY_NET_UNAVAILABLE;
+    }
+    let msg = [d3::D3_NET_PING, ip];
+    if net_svc_send(ep, &msg) != 0 {
+        net_drop();
+        return SPAWN_REPLY_NET_UNAVAILABLE;
+    }
+    let mut rx = RecvOutput::new();
+    let w0 = net_svc_recv(&mut rx);
+    if w0 != d3::D3_NET_PING {
+        net_drop();
+        return SPAWN_REPLY_NET_UNAVAILABLE;
+    }
+    let ok = rx.words[1];
+    let src = rx.words[2];
+    let seq = rx.words[3];
+    let ttl = rx.words[4];
+    let mut w = SvcWriter::new();
+    if ok == 1 {
+        w.bytes(b"reply from ");
+        svc_write_ip(&mut w, src);
+        w.bytes(b": seq=");
+        w.u64_dec(seq);
+        w.bytes(b" ttl=");
+        w.u64_dec(ttl);
+        w.bytes(b"\r\n");
+    } else {
+        w.bytes(b"no reply from ");
+        svc_write_ip(&mut w, ip);
+        w.bytes(b" (timeout)\r\n");
+    }
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// `nc <ip> <port> <text>` → D3_NET_WDATA + D3_NET_UDP_SEND +
+/// D3_NET_UDP_RECV: stage the inline payload (≤40 B → one chunk),
+/// emit the datagram, then listen bounded on our source port for a
+/// reply datagram. The svc-page reply reports each leg's verdict.
+fn spawn_op_net_udp(out: &RecvOutput) -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let ip = out.words[1] & 0xFFFF_FFFF;
+    let port = out.words[2] & 0xFFFF;
+    let len = ((out.words[2] >> 32) & 0xFFFF) as usize;
+    if ip == 0 || port == 0 || len == 0 || len > 40 {
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    let ep = net_connect();
+    if ep == u64::MAX {
+        return SPAWN_REPLY_NET_UNAVAILABLE;
+    }
+    // Stage: one WDATA chunk (48 B covers the ≤40 B inline payload;
+    // bytes past len are don't-care — the commit's `len` bounds them).
+    let mut wd = [0u64; 8];
+    wd[0] = d3::D3_NET_WDATA;
+    wd[1] = 0;
+    wd[2..8].copy_from_slice(&out.words[3..8]);
+    if net_svc_send(ep, &wd) != 0 {
+        net_drop();
+        return SPAWN_REPLY_NET_UNAVAILABLE;
+    }
+    let msg = [d3::D3_NET_UDP_SEND, ip, port, len as u64];
+    if net_svc_send(ep, &msg) != 0 {
+        net_drop();
+        return SPAWN_REPLY_NET_UNAVAILABLE;
+    }
+    let mut rx = RecvOutput::new();
+    let w0 = net_svc_recv(&mut rx);
+    if w0 != d3::D3_NET_UDP_SEND {
+        net_drop();
+        return SPAWN_REPLY_NET_UNAVAILABLE;
+    }
+    let mut w = SvcWriter::new();
+    if rx.words[1] != 1 {
+        w.bytes(b"nc: send failed\r\n");
+        return SPAWN_REPLY_DATA | (w.pos as u64);
+    }
+    w.bytes(b"nc: sent ");
+    w.u64_dec(rx.words[2]);
+    w.bytes(b" to ");
+    svc_write_ip(&mut w, ip);
+    w.bytes(b":");
+    w.u64_dec(port);
+    w.bytes(b"\r\n");
+    // Bounded listen on our source port for a reply datagram — 2 s
+    // covers a live echo while staying honest on silent SLIRP.
+    let lmsg = [d3::D3_NET_UDP_RECV, NET_SPORT, 2_000];
+    if net_svc_send(ep, &lmsg) != 0 {
+        net_drop();
+        return SPAWN_REPLY_NET_UNAVAILABLE;
+    }
+    let mut lrx = RecvOutput::new();
+    let lw0 = net_svc_recv(&mut lrx);
+    if lw0 != d3::D3_NET_UDP_RECV {
+        net_drop();
+        return SPAWN_REPLY_NET_UNAVAILABLE;
+    }
+    if lrx.words[1] != 1 {
+        w.bytes(b"(no reply)\r\n");
+        return SPAWN_REPLY_DATA | (w.pos as u64);
+    }
+    let rsrc = lrx.words[2];
+    let rsport = lrx.words[3];
+    let rlen = (lrx.words[4] as usize).min(512);
+    // Drain the payload chunk stream into a bounded stage.
+    let mut buf = [0u8; 512];
+    loop {
+        let mut crx = RecvOutput::new();
+        let cw0 = net_svc_recv(&mut crx);
+        if cw0 == d3::D3_OP_DONE {
+            break;
+        }
+        if cw0 != d3::D3_OP_CHUNK || cw0 >= u64::MAX - 2 {
+            net_drop();
+            return SPAWN_REPLY_NET_UNAVAILABLE;
+        }
+        let coff = crx.words[1] as usize;
+        if coff + d3::D3_CHUNK_BYTES > buf.len() {
+            net_drop();
+            return SPAWN_REPLY_NET_UNAVAILABLE;
+        }
+        for i in 0..6usize {
+            let wv = crx.words[2 + i];
+            buf[coff + i * 8..coff + i * 8 + 8].copy_from_slice(&wv.to_le_bytes());
+        }
+    }
+    w.bytes(b"reply from ");
+    svc_write_ip(&mut w, rsrc);
+    w.bytes(b":");
+    w.u64_dec(rsport);
+    w.bytes(b" len=");
+    w.u64_dec(rlen as u64);
+    w.bytes(b" \"");
+    // Render the first ≤40 payload bytes: printable verbatim,
+    // everything else as \xHH — keeps the svc page text-safe.
+    let show = rlen.min(40);
+    for i in 0..show {
+        let c = buf[i];
+        if (0x20..=0x7E).contains(&c) && c != b'"' && c != b'\\' {
+            w.byte(c);
+        } else {
+            w.bytes(b"\\x");
+            w.hex_cell(c);
+        }
+    }
+    w.bytes(b"\"\r\n");
+    SPAWN_REPLY_DATA | (w.pos as u64)
+}
+
+/// `nc dns` → D3_NET_DNS: the deterministic SLIRP UDP round-trip.
+/// Any bound response (rcode arbitrary — NXDOMAIN included) is a
+/// positive reply; only the wait expiring reports "no reply".
+fn spawn_op_net_dns(_out: &RecvOutput) -> u64 {
+    if !SVC_PAGE_LIVE.load(Ordering::Acquire) {
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    let ep = net_connect();
+    if ep == u64::MAX {
+        return SPAWN_REPLY_NET_UNAVAILABLE;
+    }
+    let msg = [d3::D3_NET_DNS];
+    if net_svc_send(ep, &msg) != 0 {
+        net_drop();
+        return SPAWN_REPLY_NET_UNAVAILABLE;
+    }
+    let mut rx = RecvOutput::new();
+    let w0 = net_svc_recv(&mut rx);
+    if w0 != d3::D3_NET_DNS {
+        net_drop();
+        return SPAWN_REPLY_NET_UNAVAILABLE;
+    }
+    let mut w = SvcWriter::new();
+    if rx.words[1] == 1 {
+        w.bytes(b"nc: dns reply rcode=");
+        w.u64_dec(rx.words[2]);
+        w.bytes(b" ancount=");
+        w.u64_dec(rx.words[3]);
+        w.bytes(b"\r\n");
+    } else {
+        w.bytes(b"nc: dns no reply (timeout)\r\n");
+    }
+    SPAWN_REPLY_DATA | (w.pos as u64)
 }
 
 /// words[1..5) → file name: NUL- or bound-terminated, capped at the
@@ -8857,6 +9240,8 @@ extern "C" fn spawn_server_entry() -> ! {
             // a SYS_CALL and would clobber a live client reply
             // pin, so it must never run inside a request.
             vfs_resolve_idle();
+            // Same discipline for `net` -- identical pin hazard.
+            net_resolve_idle();
             continue;
         }
         if word0 == u64::MAX {
@@ -12313,6 +12698,23 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
                 as *const u8,
             118,
         );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"ping" as *const u8, 4) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  ping - send one ICMP echo request via the net service
+  usage: ping <a.b.c.d>  (reply from <ip>: seq=N ttl=M, or bounded timeout)
+" as *const u8,
+            134,
+        );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"nc" as *const u8, 2) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  nc - UDP datagram + bounded reply listen via the net service
+  usage: nc <a.b.c.d> <port> <text>  (payload <= 40 B; ICMP/UDP/ARP only - no TCP)
+         nc dns                    (canned SLIRP DNS round-trip)
+" as *const u8,
+            214,
+        );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"rm" as *const u8, 2) {
         shell_write_str(
             shell_shmem,
@@ -12477,6 +12879,286 @@ fn shell_pair_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_le
     false
 }
 
+/// Parse `a.b.c.d` into a packed LE word at `out`. Integer-address
+/// reads only — the shell's foreign-memory discipline.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_parse_ipv4(p: *const u8, len: usize, out: *mut u64) -> bool {
+    let mut v: u64 = 0;
+    let mut octet: u32 = 0;
+    let mut ndigits = 0usize;
+    let mut part = 0usize;
+    let mut i = 0usize;
+    while i <= len {
+        let c = if i < len {
+            unsafe { asm_read_u8((p as usize + i) as *const u8) }
+        } else {
+            b'.'
+        };
+        if c == b'.' {
+            if ndigits == 0 || octet > 255 || part >= 4 {
+                return false;
+            }
+            v |= (octet as u64) << (part * 8);
+            part += 1;
+            octet = 0;
+            ndigits = 0;
+        } else if c.is_ascii_digit() {
+            octet = octet * 10 + (c - b'0') as u32;
+            if octet > 255 {
+                return false;
+            }
+            ndigits += 1;
+        } else {
+            return false;
+        }
+        i += 1;
+    }
+    if part != 4 {
+        return false;
+    }
+    unsafe { asm_write_u64(out, v) };
+    true
+}
+
+/// Shared reply ladder for the net verbs — the same mapping every
+/// spawn op uses, plus `net service unavailable` on reply 20.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_net_reply(shell_shmem: *mut SharedBuffer, reply: u64, usage_ptr: *const u8, usage_len: usize) {
+    if reply == SYS_ERR_IPC_TIMEOUT {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"spawn call timed out\r\n" as *const u8,
+            22,
+        );
+    } else if reply == u64::MAX {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"spawn call transport error\r\n" as *const u8,
+            28,
+        );
+    } else if reply == 5 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"spawn service does not support this op\r\n" as *const u8,
+            40,
+        );
+    } else if reply == 20 {
+        // SPAWN_REPLY_NET_UNAVAILABLE — no `net` service this boot.
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"net service unavailable\r\n" as *const u8,
+            25,
+        );
+    } else if reply == 4 {
+        // SPAWN_REPLY_BAD_NAME — malformed address/port payload.
+        shell_write_str(shell_shmem, usage_ptr, usage_len);
+    } else if (reply >> 63) != 0 {
+        let len = (reply & !(1u64 << 63)) as usize;
+        shell_svc_stream(shell_shmem, len);
+    } else {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"spawn service: unexpected reply\r\n" as *const u8,
+            33,
+        );
+    }
+}
+
+/// `ping <a.b.c.d>` → SPAWN_OP_NET_PING: one word (the packed IPv4)
+/// to the spawn service; the netd leg prints `reply from a.b.c.d:
+/// seq=N ttl=M` or a bounded `no reply … (timeout)`.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_ping_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mut arg_len: usize) {
+    while arg_len > 0 && unsafe { asm_read_u8(arg_ptr) } == b' ' {
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
+    while arg_len > 0 {
+        let c = unsafe { asm_read_u8((arg_ptr as usize + arg_len - 1) as *const u8) };
+        if c == b' ' || c == b'\t' {
+            arg_len -= 1;
+        } else {
+            break;
+        }
+    }
+    let mut ip_raw = core::mem::MaybeUninit::<u64>::uninit();
+    let ip_ptr = ip_raw.as_mut_ptr();
+    unsafe { asm_write_u64(ip_ptr, 0) };
+    if arg_len == 0 || !shell_parse_ipv4(arg_ptr, arg_len, ip_ptr) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"usage: ping <a.b.c.d>\r\n" as *const u8,
+            23,
+        );
+        return;
+    }
+    let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+    let out_ptr = out_raw.as_mut_ptr() as *mut u64;
+    let mut oi = 0usize;
+    while oi < 16 {
+        unsafe { asm_write_u64((out_ptr as usize + oi * 8) as *mut u64, 0) };
+        oi += 1;
+    }
+    // words[1] = packed ip — one extra word, SPAWN_OP_NET_PING = 18.
+    let reply = shell_ipc_call(
+        12,
+        18,
+        0x5255_4E00,
+        1,
+        ip_ptr as u64,
+        out_ptr as u64,
+        SHELL_SPAWN_CALL_US,
+    );
+    shell_net_reply(
+        shell_shmem,
+        reply,
+        &raw const *b"usage: ping <a.b.c.d>\r\n" as *const u8,
+        23,
+    );
+}
+
+/// `nc` verbs:
+///   `nc dns`                — the canned SLIRP DNS round-trip
+///   `nc <ip> <port> <text>` — send one UDP datagram (≤40 B payload)
+///                             then listen bounded for a reply
+/// No TCP is implied: the wire carries ICMP/UDP/ARP only.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_nc_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mut arg_len: usize) {
+    while arg_len > 0 && unsafe { asm_read_u8(arg_ptr) } == b' ' {
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
+    while arg_len > 0 {
+        let c = unsafe { asm_read_u8((arg_ptr as usize + arg_len - 1) as *const u8) };
+        if c == b' ' || c == b'\t' {
+            arg_len -= 1;
+        } else {
+            break;
+        }
+    }
+    let usage_ptr = &raw const *b"usage: nc <a.b.c.d> <port> <text>\r\n       nc dns\r\n" as *const u8;
+    if arg_len == 0 {
+        shell_write_str(shell_shmem, usage_ptr, 50);
+        return;
+    }
+    let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+    let out_ptr = out_raw.as_mut_ptr() as *mut u64;
+    let mut oi = 0usize;
+    while oi < 16 {
+        unsafe { asm_write_u64((out_ptr as usize + oi * 8) as *mut u64, 0) };
+        oi += 1;
+    }
+    // `nc dns`: no args beyond the op — the deterministic UDP leg.
+    if raw_eq(arg_ptr, arg_len, &raw const *b"dns" as *const u8, 3) {
+        let reply = shell_ipc_call(
+            12,
+            20, // SPAWN_OP_NET_DNS
+            0x5255_4E00,
+            0,
+            0,
+            out_ptr as u64,
+            SHELL_SPAWN_CALL_US,
+        );
+        shell_net_reply(shell_shmem, reply, usage_ptr, 50);
+        return;
+    }
+    // `nc <ip> <port> <text>` — split on spaces.
+    let mut ip_len = 0usize;
+    while ip_len < arg_len {
+        let c = unsafe { asm_read_u8((arg_ptr as usize + ip_len) as *const u8) };
+        if c == b' ' {
+            break;
+        }
+        ip_len += 1;
+    }
+    let mut rest = (arg_ptr as usize + ip_len) as *const u8;
+    let mut rest_len = arg_len - ip_len;
+    while rest_len > 0 && unsafe { asm_read_u8(rest) } == b' ' {
+        rest = (rest as usize + 1) as *const u8;
+        rest_len -= 1;
+    }
+    let mut port_len = 0usize;
+    while port_len < rest_len {
+        let c = unsafe { asm_read_u8((rest as usize + port_len) as *const u8) };
+        if c == b' ' {
+            break;
+        }
+        port_len += 1;
+    }
+    let mut text = (rest as usize + port_len) as *const u8;
+    let mut text_len = rest_len - port_len;
+    while text_len > 0 && unsafe { asm_read_u8(text) } == b' ' {
+        text = (text as usize + 1) as *const u8;
+        text_len -= 1;
+    }
+    if ip_len == 0 || port_len == 0 || text_len == 0 || text_len > 40 {
+        shell_write_str(shell_shmem, usage_ptr, 50);
+        return;
+    }
+    // Port digits → u16.
+    let mut port: u64 = 0;
+    let mut i = 0usize;
+    while i < port_len {
+        let c = unsafe { asm_read_u8((rest as usize + i) as *const u8) };
+        if !c.is_ascii_digit() {
+            shell_write_str(shell_shmem, usage_ptr, 50);
+            return;
+        }
+        port = port * 10 + (c - b'0') as u64;
+        if port > 65535 {
+            shell_write_str(shell_shmem, usage_ptr, 50);
+            return;
+        }
+        i += 1;
+    }
+    if port == 0 {
+        shell_write_str(shell_shmem, usage_ptr, 50);
+        return;
+    }
+    // Pack: words[1]=ip, words[2]=port|len<<32, words[3..8]=payload.
+    let mut words_raw = core::mem::MaybeUninit::<[u64; 7]>::uninit();
+    let words_ptr = words_raw.as_mut_ptr() as *mut u64;
+    if !shell_parse_ipv4(arg_ptr, ip_len, words_ptr) {
+        shell_write_str(shell_shmem, usage_ptr, 50);
+        return;
+    }
+    unsafe {
+        asm_write_u64(
+            (words_ptr as usize + 8) as *mut u64,
+            port | ((text_len as u64) << 32),
+        )
+    };
+    let mut w = 2usize;
+    while w < 7 {
+        let mut v: u64 = 0;
+        let mut j = 0usize;
+        while j < 8 {
+            let idx = (w - 2) * 8 + j;
+            if idx < text_len {
+                let c = unsafe { asm_read_u8((text as usize + idx) as *const u8) };
+                v |= (c as u64) << (j * 8);
+            }
+            j += 1;
+        }
+        unsafe { asm_write_u64((words_ptr as usize + w * 8) as *mut u64, v) };
+        w += 1;
+    }
+    let reply = shell_ipc_call(
+        12,
+        19, // SPAWN_OP_NET_UDP
+        0x5255_4E00,
+        7,
+        words_ptr as u64,
+        out_ptr as u64,
+        SHELL_SPAWN_CALL_US,
+    );
+    shell_net_reply(shell_shmem, reply, usage_ptr, 50);
+}
+
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: usize) {
@@ -12560,6 +13242,20 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             &raw const *b"  df            Volume capacity/free tail (alias: vfsfree)\r\n"
                 as *const u8,
             60,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  ping <ip>     ICMP echo via the net service
+"
+                as *const u8,
+            47,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  nc <ip> <p> <t> UDP datagram + bounded reply (nc dns)
+"
+                as *const u8,
+            57,
         );
         shell_write_str(
             shell_shmem,
@@ -12722,6 +13418,18 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_stat_command(shell_shmem, arg_ptr, arg_len);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"stat" as *const u8, 4) {
         shell_stat_command(shell_shmem, cmd_ptr, 0);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"ping " as *const u8, 5) {
+        let arg_ptr = (cmd_ptr as usize + 5) as *const u8;
+        let arg_len = if cmd_len > 5 { cmd_len - 5 } else { 0 };
+        shell_ping_command(shell_shmem, arg_ptr, arg_len);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ping" as *const u8, 4) {
+        shell_ping_command(shell_shmem, cmd_ptr, 0);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"nc " as *const u8, 3) {
+        let arg_ptr = (cmd_ptr as usize + 3) as *const u8;
+        let arg_len = if cmd_len > 3 { cmd_len - 3 } else { 0 };
+        shell_nc_command(shell_shmem, arg_ptr, arg_len);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"nc" as *const u8, 2) {
+        shell_nc_command(shell_shmem, cmd_ptr, 0);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"df" as *const u8, 2)
         || raw_eq(cmd_ptr, cmd_len, &raw const *b"vfsfree" as *const u8, 7)
     {

@@ -1,0 +1,10 @@
+[package]
+name = "veridian-net-core"
+version = "0.1.0"
+edition = "2021"
+description = "Pure ethernet/ARP/IPv4/ICMP/UDP/DNS packet logic for the VeridianOS ring-3 netd — no_std, zero allocation, host-testable"
+authors = ["VeridianOS Contributors"]
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "veridian_net_core"

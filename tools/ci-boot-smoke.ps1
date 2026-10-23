@@ -874,6 +874,58 @@ $MarkerProfiles = [ordered]@{
         '[NETC] tx consumed used=',
         '[NETC] released'
     )
+    # virtio-net-netd (lane-08 round-6 - the persistent ring-3 netd):
+    # the full kernel chain (the kernel driver remains the boot-time
+    # owner and DHCP/ICMP/DNS fallback), then veridian_netd.elf's
+    # claim-and-serve evidence, in causal order. Pair with
+    # create-disk.ps1 -StorageD1 -NetDaemon: the daemon ELF stages
+    # INSTEAD of the one-shot claimer (both would race the same
+    # VIRTIO_DEVICES handle).
+    #   '[NETD] claim ok' - the daemon reset the kernel-programmed
+    #     state and re-negotiated ACK->DRIVER->FEATURES_OK through the
+    #     bound VirtioDevice cap - and KEEPS it (no release);
+    #   'queues armed' + 'rx posted' - both split rings programmed on
+    #     the bounded G3 window, two rx buffers resident;
+    #   'registered as net' + 'service up' - the naming-registry
+    #     binding the spawn-srv `net` client resolves, then the
+    #     permanent pump loop (arp/icmp/udp/dns + D3 ops).
+    # The scripted shell steps are the live service half: `ping`
+    # proves the shell->spawn-srv->netd->SLIRP ICMP round-trip, `nc`
+    # proves the staged-UDP send leg, and `nc dns` the DNS relay
+    # round-trip - silent SLIRP stalls the chain honestly, never
+    # false-passes.
+    'virtio-net-netd' = @(
+        '[BOOT] VeridianOS Bootloader',
+        '[KERN] VeridianOS boot',
+        '[PCI] device bdf=',
+        '[D1] blk device found',
+        '[PHASE4] virtio-pci transport initialized',
+        '[PHASE4] broker provisioned virtio-blk',
+        '[NET] device found bdf=',
+        '[NET] virtio-pci transport initialized',
+        '[NET] broker MMIO grant issued',
+        '[NET] broker MMIO grant issued (msix)',
+        '[NET] handoff registered handle=',
+        '[NET] dma window hpa=',
+        '[NET] virtio-net found mac=',
+        '[NET] virtio msix armed',
+        '[NET] device status DRIVER_OK',
+        '[NET] rx buffers posted n=4',
+        '[NET] tx ok',
+        '[NET] irq wake path live',
+        '[NET] dhcp offer ip=',
+        '[NET] icmp echo-reply from=',
+        '[NET] dns response rcode=',
+        '[NET] rx n=',
+        "[init] Found and spawning 'veridian_netd.elf'",
+        '[INIT] agent veridian_netd spawned',
+        '[NETD] claim ok',
+        '[NETD] queues armed n=2 size=8',
+        '[NETD] mac=',
+        '[NETD] rx posted n=2',
+        '[NETD] registered as net',
+        '[NETD] service up'
+    )
     # LANE-09 kernel timer-queue exhaustion evidence - pair with
     #   -KernelFeatures lane09-timer-queue-probe
     # The probe runs once after sched::init (BSP idle is current,
@@ -1669,6 +1721,38 @@ $GateProfiles = [ordered]@{
         RequiresText   = 'create-disk.ps1 -StorageD1 staging incl. virtio_net_claimer.elf + QEMU SLIRP user networking (-netdev user)'
         Notes          = 'lane-08 virtio-net round-5 (the netd seam): kernel round-4 chain plus the ring-3 claimer - VIRTIO_DEVICES registration, SYS_VIRTIO_BIND cap delivery, reset+renegotiate, SYS_VIRTIO_READ_CFG MAC, armed rx/tx rings on the G3 window, one posted+consumed ARP descriptor, release-reset leaving the device re-issuable'
     }
+    'virtio-net-netd' = @{
+        KernelFeatures = 'virtio-net'
+        StorageD1      = $true   # blk stays attached -> two-BDF VT-d coverage in one boot
+        CreateDiskArgs = @('-NetDaemon')   # stages veridian_netd.elf INSTEAD of virtio_net_claimer.elf
+        Markers        = @('virtio-net-netd')
+        QemuExtraArgs  = @(
+            '-machine', 'q35',
+            '-cpu', 'max',
+            '-device', 'intel-iommu,dma-translation=on',
+            '-drive', 'file={BLKIMG},if=none,id=testdrv,format=raw',
+            '-device', 'virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on',
+            '-netdev', 'user,id=n0',
+            '-device', 'virtio-net-pci,netdev=n0,disable-legacy=on,iommu_platform=on'
+        )
+        Smp            = 1
+        ScratchBlkImg  = $true
+        ScriptedShell  = $true
+        # The shell steps are the live service half of the proof:
+        # `ping` drives shell -> spawn-srv -> `net` service -> SLIRP
+        # gw ICMP round-trip, `nc` the staged-UDP send leg, and `nc
+        # dns` the SLIRP DNS relay - silent SLIRP stalls the step's
+        # expected substring honestly, never false-passes.
+        QemuTimeoutSec = 1200   # scripted-shell battery under TCG
+        ExtraShellSteps = @(
+            'ping 10.0.2.2=>reply from 10.0.2.2',
+            'nc 10.0.2.2 7 hello=>nc: sent',
+            'nc dns=>nc: dns reply rcode='
+        )
+        Advisory       = $true   # new row - flip to blocking after consecutive green runs (same discipline as virtio-net/virtio-net-claim)
+        RequiresText   = 'create-disk.ps1 -StorageD1 -NetDaemon staging incl. veridian_netd.elf + QEMU SLIRP user networking (-netdev user)'
+        Notes          = 'lane-08 virtio-net round-6: the persistent ring-3 `net` daemon - claim+keep (no release), bounded G3 DMA window, ARP/ICMP/UDP/DNS pump, registry `net` registration, spawn-srv net client, shell ping/nc verbs; kernel net path stays the boot-time fallback'
+    }
     'virtio-rng' = @{
         KernelFeatures = 'virtio-rng'
         StorageD1      = $true   # blk stays attached -> two-BDF VT-d coverage (blk domain 1 + rng domain 3) in one boot
@@ -2283,11 +2367,19 @@ try {
                 $initFeaturesArg = " -InitFeatures '" + ($InitFeatures -replace "'", "''") + "'"
             }
             # Row recipes / caller-supplied create-disk.ps1 args, verbatim.
-            # Each token is single-quoted so values with spaces survive.
+            # Bare -Name tokens are emitted UNQUOTED: quoting a switch token
+            # ('-NetDaemon') lets the parser bind it as the PRECEDING
+            # switch's value instead of a parameter name (the row's netd
+            # staging silently fell back to the claimer branch under the
+            # quoted form). Everything else is single-quoted so values
+            # with spaces survive.
             $createDiskExtra = ""
             if ($CreateDiskArgs.Count -gt 0) {
                 $createDiskExtra = " " +
-                    (($CreateDiskArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ' ')
+                    (($CreateDiskArgs | ForEach-Object {
+                        if ($_ -match '^-[A-Za-z_][A-Za-z0-9_]*$') { $_ }
+                        else { "'" + ($_ -replace "'", "''") + "'" }
+                    }) -join ' ')
             }
             Write-Ci ("build: create-disk.ps1 -BuildMode $BuildMode" + $kernelFeaturesArg +
                 $initFeaturesArg + $createDiskExtra + " (cap ${BuildTimeoutSec}s)")

@@ -13,6 +13,12 @@ param(
     [switch]$EnableMultiProcess,
     [switch]$DisableMultiProcess,
     [switch]$StorageD1,  # Stage the virtio-blk driver + vfs_server and build the D1 image
+    # Lane-08 round-6: stage veridian_netd.elf INSTEAD of the one-shot
+    # virtio_net_claimer.elf in the storage profile — both would bind the
+    # same VIRTIO_DEVICES handle if staged together (the claimer's proof
+    # is a claim+release; netd's is claim+keep+serve, so the daemon must
+    # win the handle deterministically). Requires -StorageD1.
+    [switch]$NetDaemon,
     # Generic init-crate --features passthrough (comma-separated), for
     # lane gates that need an init feature the kernel does not share —
     # e.g. 'boot-self-tests' enables the init-tx validation gauntlet
@@ -42,6 +48,10 @@ $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Pa
 
 if ($StorageD1 -and $DisableMultiProcess) {
     Write-Host "[ERROR] -StorageD1 requires the multiprocess profile (registry + agents)." -ForegroundColor Red
+    exit 1
+}
+if ($NetDaemon -and -not $StorageD1) {
+    Write-Host "[ERROR] -NetDaemon requires -StorageD1 (the netd ELF stages with the storage profile)." -ForegroundColor Red
     exit 1
 }
 if ($StorageD1) {
@@ -377,20 +387,37 @@ if ($StorageD1) {
     $VfsServerElf = "target\x86_64-unknown-none\release\vfs_server"
     Write-Host "[BUILD] vfs_server ELF: $VfsServerElf" -ForegroundColor Green
 
-    # Lane-08 round-5: the ring-3 virtio-net claimer — the `netd` seam
-    # proof. Staged with the storage profile because every net gate row
-    # already carries -StorageD1 (blk stays attached for two-BDF VT-d
-    # coverage); init logs a SKIP, never a FAIL, when no net device was
-    # registered for it to claim.
-    Write-Host "[BUILD] Building virtio-net claimer (release)..." -ForegroundColor Cyan
-    cargo build --bin virtio-net-claimer --manifest-path "crates\virtio-net-claimer\Cargo.toml" --target "x86_64-unknown-none" --release
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "[ERROR] virtio-net claimer build failed!" -ForegroundColor Red
-        $env:RUSTFLAGS = $oldRustflags
-        exit 1
+    if ($NetDaemon) {
+        # Lane-08 round-6: veridian-netd — the persistent ring-3 network
+        # daemon that claims virtio-net and serves `net` (ARP/ICMP/UDP/DNS)
+        # through the registry+IPC seam. Staged INSTEAD of the one-shot
+        # claimer: both bind the same VIRTIO_DEVICES handle, so a netd
+        # profile must not also carry the claimer.
+        Write-Host "[BUILD] Building veridian-netd (release)..." -ForegroundColor Cyan
+        cargo build -p veridian-netd --target "x86_64-unknown-none" --release
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "[ERROR] veridian-netd build failed!" -ForegroundColor Red
+            $env:RUSTFLAGS = $oldRustflags
+            exit 1
+        }
+        $VeridianNetdElf = "target\x86_64-unknown-none\release\veridian-netd"
+        Write-Host "[BUILD] veridian-netd ELF: $VeridianNetdElf" -ForegroundColor Green
+    } else {
+        # Lane-08 round-5: the ring-3 virtio-net claimer — the `netd` seam
+        # proof. Staged with the storage profile because every net gate row
+        # already carries -StorageD1 (blk stays attached for two-BDF VT-d
+        # coverage); init logs a SKIP, never a FAIL, when no net device was
+        # registered for it to claim.
+        Write-Host "[BUILD] Building virtio-net claimer (release)..." -ForegroundColor Cyan
+        cargo build --bin virtio-net-claimer --manifest-path "crates\virtio-net-claimer\Cargo.toml" --target "x86_64-unknown-none" --release
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "[ERROR] virtio-net claimer build failed!" -ForegroundColor Red
+            $env:RUSTFLAGS = $oldRustflags
+            exit 1
+        }
+        $VirtioNetClaimerElf = "target\x86_64-unknown-none\release\virtio-net-claimer"
+        Write-Host "[BUILD] virtio-net claimer ELF: $VirtioNetClaimerElf" -ForegroundColor Green
     }
-    $VirtioNetClaimerElf = "target\x86_64-unknown-none\release\virtio-net-claimer"
-    Write-Host "[BUILD] virtio-net claimer ELF: $VirtioNetClaimerElf" -ForegroundColor Green
 }
 
 # Lane-11 exec loader: the `run hello` payload — a tiny agent-ABI ELF
@@ -456,7 +483,11 @@ if (-not $DisableMultiProcess) {
 if ($StorageD1) {
     Copy-Item $VirtioDriverElf -Destination "target\virtio_blk_driver.elf"
     Copy-Item $VfsServerElf -Destination "target\vfs_server.elf"
-    Copy-Item $VirtioNetClaimerElf -Destination "target\virtio_net_claimer.elf"
+    if ($NetDaemon) {
+        Copy-Item $VeridianNetdElf -Destination "target\veridian_netd.elf"
+    } else {
+        Copy-Item $VirtioNetClaimerElf -Destination "target\virtio_net_claimer.elf"
+    }
 }
 
 # Create a tar archive with the agents
@@ -473,7 +504,12 @@ if (-not $DisableMultiProcess) {
     $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
 }
 if ($StorageD1) {
-    $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf", "virtio_net_claimer.elf")
+    $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
+    if ($NetDaemon) {
+        $initramfsEntries += @("veridian_netd.elf")
+    } else {
+        $initramfsEntries += @("virtio_net_claimer.elf")
+    }
 }
 # Deterministic archive metadata: pin ownership and mtime to epoch 0 so
 # initramfs.tar is byte-identical across rebuilds and across machines.

@@ -19,6 +19,7 @@ run_root="${RUN_ROOT:-}"
 skip_build=0
 with_virtio_driver=0
 storage_d1=0
+net_daemon=0
 accel="kvm"
 
 usage() {
@@ -43,6 +44,9 @@ Options:
                         into the initramfs and pre-fill LBA0 of the test disk with
                         the G3 data-verification pattern (PHASE4-G3-CANON runs)
   --storage-d1         Build the D1 driver profile and deterministic D1 disk image
+  --netd               Stage veridian_netd.elf INSTEAD of virtio_net_claimer.elf
+                       (lane-08 round-6: the persistent ring-3 `net` daemon;
+                       both would race the same VIRTIO_DEVICES handle)
   --accel kvm|tcg      QEMU accelerator (default: kvm)
 USAGE
 }
@@ -65,6 +69,7 @@ while [[ $# -gt 0 ]]; do
         --skip-build) skip_build=1; shift ;;
         --with-virtio-driver) with_virtio_driver=1; shift ;;
         --storage-d1) storage_d1=1; with_virtio_driver=1; shift ;;
+        --netd) net_daemon=1; storage_d1=1; with_virtio_driver=1; shift ;;
         --accel) accel="${2:?}"; shift 2 ;;
         --release) build_mode="release"; shift ;;
         -h|--help) usage; exit 0 ;;
@@ -167,12 +172,21 @@ build_disk() {
     if [[ "$storage_d1" -eq 1 ]]; then
         with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
             cargo build -p vfs_server --target x86_64-unknown-none --release
-        # Lane-08 round-5: the virtio-net claimer (the netd seam) ships in
-        # the same storage-profile initramfs — net gate rows carry
-        # storage-d1 anyway (blk stays attached); on storage-only boots
-        # the loader's bind scan finds nothing and init logs a SKIP.
-        with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
-            cargo build --bin virtio-net-claimer --manifest-path crates/virtio-net-claimer/Cargo.toml --target x86_64-unknown-none --release
+        if [[ "$net_daemon" -eq 1 ]]; then
+            # Lane-08 round-6: veridian-netd — the persistent ring-3
+            # network daemon (`net` service; ARP/ICMP/UDP/DNS). Staged
+            # INSTEAD of the one-shot claimer: both would race the same
+            # VIRTIO_DEVICES handle.
+            with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+                cargo build -p veridian-netd --target x86_64-unknown-none --release
+        else
+            # Lane-08 round-5: the virtio-net claimer (the netd seam) ships in
+            # the same storage-profile initramfs — net gate rows carry
+            # storage-d1 anyway (blk stays attached); on storage-only boots
+            # the loader's bind scan finds nothing and init logs a SKIP.
+            with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+                cargo build --bin virtio-net-claimer --manifest-path crates/virtio-net-claimer/Cargo.toml --target x86_64-unknown-none --release
+        fi
     fi
 
     python3 tools/generate_dummy.py
@@ -194,8 +208,13 @@ build_disk() {
     if [[ "$storage_d1" -eq 1 ]]; then
         cp "$cargo_target/x86_64-unknown-none/release/vfs_server" "$stage/vfs_server.elf"
         tar_entries+=(vfs_server.elf)
-        cp "$cargo_target/x86_64-unknown-none/release/virtio-net-claimer" "$stage/virtio_net_claimer.elf"
-        tar_entries+=(virtio_net_claimer.elf)
+        if [[ "$net_daemon" -eq 1 ]]; then
+            cp "$cargo_target/x86_64-unknown-none/release/veridian-netd" "$stage/veridian_netd.elf"
+            tar_entries+=(veridian_netd.elf)
+        else
+            cp "$cargo_target/x86_64-unknown-none/release/virtio-net-claimer" "$stage/virtio_net_claimer.elf"
+            tar_entries+=(virtio_net_claimer.elf)
+        fi
     fi
     if [[ -f target/dummy.safetensors ]]; then
         cp target/dummy.safetensors "$stage/dummy.safetensors"

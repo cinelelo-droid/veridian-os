@@ -113,6 +113,35 @@ pub const NET_HDR_LEN: u64 = 12;
 pub const NET_CFG_MAC_OFF: u64 = 0;
 pub const NET_CFG_LINK_STATUS_OFF: u64 = 6;
 
+// ── netd window (lane-08 round-6 — the persistent ring-3 service) ──────────
+//
+// `veridian-netd` keeps the claimer's one-page `.g3_dma` window (the only
+// range the net entry's authority permits) and the same ring offsets,
+// but splits the claimer's single 2 KiB rx buffer into TWO 1 KiB posted
+// buffers (descs 0/1) so a SLIRP reply landing while a frame is mid-
+// processing is never dropped, and narrows the tx slot to a bounded
+// 1 KiB single-frame stage — a persistent service re-posts consumed
+// descriptors instead of using the ring once.
+//
+// DMA-window contiguity bound: SYS_VIRTIO_DMA_MAP requires physically
+// contiguous backing (validate_dma_window), and the handoff authority
+// covers exactly G3_DMA_VADDR_BASE..+G3_DMA_WINDOW_LEN — a bigger netd
+// window is impossible without both a contiguous multi-page user map
+// and a re-authorized range. One page is enough: every SLIRP exchange
+// this stack serves (ARP 42 B, ICMP 74 B, DNS < 512 B) fits 1 KiB.
+/// Posted rx buffers (desc ids 0..NETD_RX_BUFS) — each holds one
+/// NET_HDR_LEN-prefixed frame up to [`NETD_RX_BUF_LEN`] bytes.
+pub const NETD_RX_BUFS: u16 = 2;
+/// First posted rx buffer: 1 KiB at the claimer's rx-buffer base.
+pub const NETD_RX_BUF0_OFF: u64 = NET_RX_BUF_OFF; // 0x800
+/// Second posted rx buffer, directly above buf0 (ends at the page end).
+pub const NETD_RX_BUF1_OFF: u64 = NET_RX_BUF_OFF + NETD_RX_BUF_LEN; // 0xC00
+/// One posted rx buffer's capacity (hdr + frame ≤ 1 KiB).
+pub const NETD_RX_BUF_LEN: u64 = 0x400;
+/// netd's tx stage is the claimer's tx slot verbatim (NET_TX_FRAME_OFF,
+/// cap = NETD_RX_BUF0_OFF - NET_TX_FRAME_OFF = 1 KiB).
+pub const NETD_TX_FRAME_CAP: u64 = NETD_RX_BUF0_OFF - NET_TX_FRAME_OFF;
+
 // ── Driver verdict codes (SYS_VIRTIO_ROUNDTRIP_RESULT) ─────────────────────
 
 /// Local verification passed (used.idx advanced, elem id/len sane, status OK,
@@ -168,5 +197,32 @@ mod tests {
         assert_eq!(NET_RX_BUF_OFF + NET_RX_BUF_LEN, G3_DMA_WINDOW_LEN);
         // One ARP request (12 B hdr + 42 B frame) fits the tx slot.
         assert!(NET_HDR_LEN + 42 <= NET_TX_FRAME_CAP);
+    }
+
+    /// The netd layout reuses the claimer's rings and tx slot; only the
+    /// payload half changes: two 1 KiB posted rx buffers where the
+    /// claimer had one 2 KiB buffer. Buffers must tile the page tail
+    /// exactly and leave the tx stage ≥ the biggest frame this stack
+    /// emits (UDP demo ≤ 256 B payload + 54 B of headers ≪ 1 KiB).
+    #[test]
+    fn netd_layout_satisfies_ring_extents() {
+        // Same ring geometry contract as the claimer (queue_gate extents):
+        // the rings and the tx stage are unchanged, so the claimer's test
+        // above owns those assertions; this test owns the buffer tiling.
+        const USED: u64 = 4 + (NET_CLAIM_QUEUE_SIZE as u64) * 8;
+        assert!(NET_RX_USED_OFF + USED <= NET_TX_DESC_OFF);
+        assert!(NET_TX_USED_OFF + USED <= NET_TX_FRAME_OFF);
+        // tx stage: 1 KiB, ends where rx buf0 begins.
+        assert_eq!(NETD_TX_FRAME_CAP, 0x400);
+        assert_eq!(NET_TX_FRAME_OFF + NETD_TX_FRAME_CAP, NETD_RX_BUF0_OFF);
+        // Two posted rx buffers tile the rest of the page, no overlap.
+        assert_eq!(NETD_RX_BUF1_OFF, NETD_RX_BUF0_OFF + NETD_RX_BUF_LEN);
+        assert_eq!(
+            NETD_RX_BUF1_OFF + NETD_RX_BUF_LEN,
+            G3_DMA_WINDOW_LEN
+        );
+        // A maximal useful frame (12 B hdr + 1 KiB payload) fits a buffer.
+        assert!(NET_HDR_LEN + 14 + 20 + 8 + 256 <= NETD_RX_BUF_LEN);
+        assert!(NETD_RX_BUFS as u64 <= NET_CLAIM_QUEUE_SIZE as u64);
     }
 }

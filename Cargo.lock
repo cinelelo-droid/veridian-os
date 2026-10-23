@@ -430,6 +430,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "veridian-net-core"
+version = "0.1.0"
+
+[[package]]
+name = "veridian-netd"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "veridian-net-core",
+ "veridian-shared",
+]
+
+[[package]]
 name = "veridian-shared"
 version = "0.1.0"
 

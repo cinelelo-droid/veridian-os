@@ -240,6 +240,58 @@ pub const D3_VFS_VSTAT: u64 = 0x4E;
 /// [`D3_OP_ERR`] — fail-closed.
 pub const D3_VFS_RENAME: u64 = 0x4F;
 
+// ── netd wire protocol (lane-08 round-6 — service `net`) ───────────────────
+//
+// Same discipline as the `vfs` surface: a HELLO cap-transfer binds the
+// client's receive endpoint once, request ops are 8-word register
+// messages, payload moves in bounded D3_OP_CHUNK/D3_NET_WDATA chunks,
+// every op's reply is a tagged word-set or a clean D3_OP_ERR — never a
+// hang. `netd` is single-client exactly like `vfs_server` (spawn-srv
+// serializes the shell's verbs), and ICMP/UDP/ARP only — no TCP state
+// machine exists on this wire.
+
+/// Client → `net` server: words `[op]` + ONE capability transfer (the
+/// client's receive endpoint). Sent once before the first op; every
+/// subsequent reply SENDs there.
+pub const D3_NET_HELLO: u64 = 0x50;
+/// Client → `net` server: words `[op, ip]` — one bounded ICMP
+/// echo-request to the packed IPv4 address (octets in the low 32 bits,
+/// little-endian `a.b.c.d → a|b<<8|c<<16|d<<24`). The server resolves
+/// ARP when needed, emits the request, and pumps the rx ring until the
+/// matching echo-reply lands or the bounded wait expires. Reply is ONE
+/// tagged message `[D3_NET_PING, ok, src_ip, seq, ttl, 0,0,0]` —
+/// `ok=1` reply received (src/seq/ttl valid), `ok=0` timeout — so the
+/// verdict can never alias [`D3_OP_ERR`]/[`D3_OP_DONE`].
+pub const D3_NET_PING: u64 = 0x51;
+/// Client → `net` server: words `[op, byte_off, w0..w5]` — splice 48
+/// bytes into the server's UDP payload stage (the [`D3_VFS_WCHUNK`]
+/// discipline, bounded by [`D3_NET_STAGE_BYTES`]). A dropped chunk only
+/// fails the send's coverage check — never a reply word here.
+pub const D3_NET_WDATA: u64 = 0x52;
+/// Client → `net` server: words `[op, ip, port, len]` — commit of a
+/// staged UDP payload: emits one UDP/IPv4 datagram `server_ip:NET_SPORT`
+/// → `ip:port`. Reply `[D3_NET_UDP_SEND, ok, len]` (`ok=1` emitted,
+/// `ok=0` ARP/bounds refusal) or [`D3_OP_ERR`] when the stage cannot
+/// cover `len`.
+pub const D3_NET_UDP_SEND: u64 = 0x53;
+/// Client → `net` server: words `[op, port, bound_ms]` — bounded wait
+/// for an inbound UDP datagram addressed to `port`. On a datagram the
+/// reply is `[D3_NET_UDP_RECV, 1, src_ip, src_port, len]` followed by a
+/// [`D3_OP_CHUNK`] stream of the payload terminated by [`D3_OP_DONE`];
+/// on timeout it is `[D3_NET_UDP_RECV, 0, 0, 0, 0]` alone.
+pub const D3_NET_UDP_RECV: u64 = 0x54;
+/// Client → `net` server: words `[op]` — the canned DNS A-record query
+/// to SLIRP's DNS relay (10.0.2.3:53, `veridian-net-core` builds it —
+/// the deterministic UDP round-trip `nc dns` needs; any well-formed
+/// response — even NXDOMAIN — is a valid reply). Reply
+/// `[D3_NET_DNS, ok, rcode, ancount]` (`ok=1` a bound response parsed,
+/// `ok=0` timeout).
+pub const D3_NET_DNS: u64 = 0x55;
+/// Bounded UDP payload stage behind [`D3_NET_WDATA`]/[`D3_NET_UDP_SEND`]
+/// — a demo datagram fits one tx slot with room to spare (≤ 256 B
+/// payload ⇒ ≤ ~310 B frame inside the 1 KiB netd tx stage).
+pub const D3_NET_STAGE_BYTES: usize = 256;
+
 /// Bound on [`D3_VFS_CREATE`]'s declared byte length — the write-stage
 /// geometry: a created file's whole extent always fits one commit
 /// stream's stage, so create→write evidence never needs a multi-commit
@@ -371,6 +423,12 @@ mod tests {
             D3_VFS_APPEND,
             D3_VFS_VSTAT,
             D3_VFS_RENAME,
+            D3_NET_HELLO,
+            D3_NET_PING,
+            D3_NET_WDATA,
+            D3_NET_UDP_SEND,
+            D3_NET_UDP_RECV,
+            D3_NET_DNS,
         ];
         for (i, a) in ops.iter().enumerate() {
             for b in &ops[i + 1..] {
@@ -388,6 +446,11 @@ mod tests {
         assert_eq!(D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS * 8);
         assert_eq!(D3_VFS_STAGE_BYTES, 2048);
         assert_eq!(D3_VFS_STAGE_BYTES / D3_CHUNK_BYTES, 42);
+        // The netd stage stays comfortably inside the 1 KiB tx slot:
+        // 256 B payload + 14 eth + 20 ip + 8 udp + 12 virtio hdr = 310 B.
+        assert_eq!(D3_NET_STAGE_BYTES, 256);
+        assert!(D3_NET_STAGE_BYTES + 12 + 14 + 20 + 8 <= 1024);
+        assert_eq!(D3_NET_STAGE_BYTES % D3_CHUNK_BYTES, 16); // 5 whole chunks + 16 B tail
     }
 
     #[test]

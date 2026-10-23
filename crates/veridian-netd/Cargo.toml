@@ -1,0 +1,16 @@
+[package]
+name = "veridian-netd"
+version = "0.1.0"
+edition = "2024"
+description = "VeridianOS ring-3 virtio-net daemon — owns the device persistently, registers the `net` service, serves ARP/IPv4/ICMP/UDP/DNS verbs"
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+veridian-shared = { path = "../../shared" }
+veridian-net-core = { path = "../veridian-net-core" }
+libveridian = { path = "../../libveridian" }
+
+[[bin]]
+name = "veridian-netd"
+path = "src/main.rs"

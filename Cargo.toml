@@ -13,6 +13,8 @@ members = [
     "crates/virtio-blk-driver",
     "crates/virtio-net-claimer",
     "crates/veridian-vfs-core",
+    "crates/veridian-net-core",
+    "crates/veridian-netd",
 ]
 
 [workspace.package]
