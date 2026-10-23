@@ -123,14 +123,20 @@ pub fn run_smep_probe() {
         return;
     }
 
+    // Window fields are written through raw pointers with volatile stores:
+    // a live `&mut` to CPU_LOCAL would let the compiler treat the arm/disarm
+    // stores as dead around the asm (which only receives the recover-field
+    // pointer), and the #PF handler would then see a disarmed window.
     let eax_out: u32;
     unsafe {
         let cpu = crate::mm::tlb::current_cpu_index();
         assert!(cpu < 4, "smep probe must run on a tracked CPU");
-        let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
-        cl.usercopy_start_rip = PROBE_VA;
-        cl.usercopy_end_rip = PROBE_VA + 4096;
-        let rec_ptr = &raw mut cl.usercopy_recover_rip;
+        let cl = &raw mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
+        let start_ptr = &raw mut (*cl).usercopy_start_rip;
+        let end_ptr = &raw mut (*cl).usercopy_end_rip;
+        let rec_ptr = &raw mut (*cl).usercopy_recover_rip;
+        core::ptr::write_volatile(start_ptr, PROBE_VA);
+        core::ptr::write_volatile(end_ptr, PROBE_VA + 4096);
         core::arch::asm!(
             "lea {tmp}, [rip + 2f]",
             "mov [{rec}], {tmp}",
@@ -146,8 +152,8 @@ pub fn run_smep_probe() {
             target = in(reg) PROBE_VA,
             inout("eax") 0u32 => eax_out,
         );
-        cl.usercopy_start_rip = 0;
-        cl.usercopy_end_rip = 0;
+        core::ptr::write_volatile(start_ptr, 0);
+        core::ptr::write_volatile(end_ptr, 0);
     }
 
     let unmapped = mgr.unmap_page(VirtAddr::new(PROBE_VA));
