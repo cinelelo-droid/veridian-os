@@ -2536,7 +2536,19 @@ pub fn unblock_thread_exact(thread_idx: usize, generation: u64) -> bool {
                 }
                 let identity = identity_of(entry, thread_idx);
                 drop(thread);
-                return push_ready_checked_inner(&mut q, cpu, thread_idx, identity);
+                let enqueued = push_ready_checked_inner(&mut q, cpu, thread_idx, identity);
+                drop(q);
+                if enqueued && cpu != crate::mm::tlb::current_cpu_index() {
+                    unsafe {
+                        crate::arch::x86_64::smp::send_preemption_ipi(
+                            crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
+                                cpu as u8,
+                            )
+                            .expect("scheduler target must be a logical CPU"),
+                        );
+                    }
+                }
+                return enqueued;
             }
             _ => return false,
         }
