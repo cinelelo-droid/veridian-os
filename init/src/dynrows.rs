@@ -118,22 +118,30 @@ pub const DYN_CAUSE_EXITED: u8 = 1;
 /// `spawn_op_kill` issued the row's SYS_TCB_DELETE — supervisor kill.
 pub const DYN_CAUSE_KILLED: u8 = 2;
 
-/// EXIT STATUS BOUNDARY (lane-03 round-4 audit): `wait` reports the
-/// CAUSE only — there is no exit code anywhere in today's pipeline.
-/// The boundary, end to end:
-///   * `libveridian::syscalls::process_exit()` issues SYS_PROCESS_EXIT
-///     with all-zero registers — the ABI defines no status operand;
-///   * the kernel's SYS_PROCESS_EXIT arm ignores every frame register
-///     and PENDING_EXIT_VSPACES records only (thread_idx, generation,
-///     vspace) — no field a status could live in;
-///   * the drain edge that records DYN_CAUSE_EXITED fires on the
-///     sweep's dead-TCB-binding probe — a boolean "binding gone"
-///     observation, never synchronized with the reaper's data.
-/// Wiring a real status therefore means an ABI change (an exit-code
-/// register), a wider pending-exit record, and a new query surface to
-/// carry it back to init — kernel-core surface work outside this
-/// lane's scope. Until then `wait: task N exited` prints everything
-/// that is genuinely true.
+/// EXIT STATUS (lane-03 round-5): `wait` reports cause AND status.
+/// The end-to-end contract, top to bottom:
+///   * userland delivers the status word to `SYS_PROCESS_EXIT` in RDI
+///     (`libveridian::syscalls::process_exit_code`); the kernel
+///     bounds it to u32 fail-closed (a larger word refuses the exit
+///     before any teardown) and records it on `PENDING_EXIT_VSPACES` —
+///     the pending-exit tuple is now (idx, generation, vspace,
+///     Option<u32>);
+///   * the post-switch reaper stamps a `Some` status onto every TCB
+///     object still bound to the dying generation STRICTLY BEFORE
+///     `delete_thread` unbinds it — so a dead binding implies the word
+///     is already readable (the sweep's dead-probe can never observe
+///     death ahead of the stamp);
+///   * the sweep's dead-probe edge reads the word back through
+///     `SYS_TCB_GET_EXIT_STATUS` on the supervisor cap at
+///     `251 + row*10` and records it here as `last_status` on the same
+///     LIVE→DRAINING edge that records the cause;
+///   * `spawn_op_wait` packs it into the reply word's status field —
+///     the wire decode below — and `mark_live` clears it when a new
+///     generation claims the row (same lifecycle as `last_cause`).
+/// Honest absences: a KILLED row never carries a status (the kill path
+/// records `None` — no fake status is fabricated), and an EXITED row
+/// whose generation left no record (e.g. a teardown init did not drive
+/// that skipped SYS_PROCESS_EXIT) reports `exited` bare.
 
 /// `wait <idx>` verdicts (lane-03 round-3 wait verb): the join primitive
 /// is a NON-BLOCKING status query the shell re-polls, not a parked
@@ -199,6 +207,14 @@ pub struct DynRow {
     /// free), but the `last:` epitaph must still name what died.
     pub last_name_len: u8,
     pub last_name: [u8; SPAWN_NAME_MAX],
+    /// The exit-status word the dead generation delivered to
+    /// SYS_PROCESS_EXIT, read back from its TCB object at the drain
+    /// edge (`SYS_TCB_GET_EXIT_STATUS` — see the EXIT STATUS block
+    /// above). `Some` only while `last_cause == DYN_CAUSE_EXITED` —
+    /// `note_exit_status` refuses to attach a status to any other
+    /// cause, so a killed row can never grow one. Cleared by
+    /// `mark_live` with the rest of the epitaph.
+    pub last_status: Option<u32>,
     /// A LIVE row whose bound TCB carries a kernel `fault_snapshot` —
     /// the thread is parked `ThreadState::Faulted`, not dead, so the
     /// dead-probe can never see it. Set/cleared by the
@@ -223,6 +239,7 @@ const DYN_ROW_EMPTY: DynRow = DynRow {
     last_cause: DYN_CAUSE_NONE,
     last_name_len: 0,
     last_name: [0; SPAWN_NAME_MAX],
+    last_status: None,
     faulted: false,
     fault_vec: 0,
     fault_rip: 0,
@@ -300,6 +317,7 @@ impl DynRows {
         }
         r.last_cause = DYN_CAUSE_NONE;
         r.last_name_len = 0;
+        r.last_status = None;
         r.faulted = false;
         r.fault_vec = 0;
         r.fault_rip = 0;
@@ -399,6 +417,31 @@ impl DynRows {
         self.rows[row].last_cause
     }
 
+    /// Record the exit-status word on the row's epitaph — called at the
+    /// drain edge right after `begin_drain(DYN_CAUSE_EXITED)`, carrying
+    /// the value the dead generation's TCB object held
+    /// (`SYS_TCB_GET_EXIT_STATUS`). Guarded: attaches ONLY to an EXITED
+    /// epitaph and only the first record wins — a killed row stays
+    /// status-free, and a late/duplicate probe cannot rewrite the
+    /// edge's authoritative word. Returns true when the status was
+    /// recorded.
+    pub fn note_exit_status(&mut self, row: usize, status: u32) -> bool {
+        let r = &mut self.rows[row];
+        if r.last_cause != DYN_CAUSE_EXITED || r.last_status.is_some() {
+            return false;
+        }
+        r.last_status = Some(status);
+        true
+    }
+
+    /// The exit-status word recorded on the row's last completed
+    /// generation — `Some(s)` only for an EXITED epitaph whose dead
+    /// generation left a readable status; `None` for killed, for
+    /// EXITED-without-record, and before the first teardown.
+    pub fn last_status(&self, row: usize) -> Option<u32> {
+        self.rows[row].last_status
+    }
+
     /// Name of the row's last completed generation — the epitaph the
     /// `last:` field renders on FREE rows (on DEAD rows `name` still
     /// holds it; both fields were snapshotted from the same edge).
@@ -463,7 +506,8 @@ impl DynRows {
     /// `spawn_op_tasks` emits per row, kept here so the format is
     /// host-testable (`init/tests/exec-loader-host`):
     ///   FREE:     `  [i]  (free)` + `  last: <name> <cause>` when a
-    ///             completed generation left an epitaph
+    ///             completed generation left an epitaph — an EXITED
+    ///             cause with a recorded status appends ` status=N`
     ///   LIVE:     `  [i]  <name>  tcb_slot=<251+i*10>  spawned`, or
     ///             `  faulted vec=<v> rip=0x<rip>` while parked
     ///   DRAINING: `  [i]  <name>  tcb_slot=<251+i*10>  draining f=n/8`
@@ -484,6 +528,10 @@ impl DynRows {
                     emit_all(emit, self.last_name(row));
                     emit(b' ');
                     emit_all(emit, cause_str(self.last_cause(row)).as_bytes());
+                    if let Some(status) = self.last_status(row) {
+                        emit_all(emit, b" status=");
+                        emit_dec(emit, status as u64);
+                    }
                 }
             }
             DYN_ROW_LIVE => {
@@ -609,6 +657,34 @@ pub const WPROBE_IDLE: u8 = 4;
 #[allow(dead_code)]
 const WALL_OPEN: u8 = u8::MAX;
 
+/// Lane-03 exit-status wire contract (round-5): a `SPAWN_OP_WAIT`
+/// reply word0 packs, above the unchanged code byte:
+///   bits  0..=7  — the `SPAWN_REPLY_*` code (values unchanged: the
+///                  wire codes stay stable — decoders mask `& 0xFF`)
+///   bit   8      — `WAIT_REPLY_STATUS_FLAG`: set ONLY on a
+///                  `SPAWN_REPLY_WAIT_EXITED` reply whose row recorded
+///                  a real exit-status word
+///   bits 16..=47 — the `u32` status word when the flag is set
+/// Every other reply code keeps zero above the code byte — a killed
+/// row can never grow a fake status — and a bare 15 still decodes as
+/// `exited` with no recorded status (pre-status ABI shape).
+pub const WAIT_REPLY_STATUS_FLAG: u64 = 1 << 8;
+
+/// Split a `SPAWN_OP_WAIT` reply word0 into `(code, status)`: the low
+/// byte is the `SPAWN_REPLY_*` code (15 = SPAWN_REPLY_WAIT_EXITED);
+/// `Some(status)` rides bits 16..=47 only on an EXITED reply carrying
+/// the flag. Host-testable decode — the shell payload spells the same
+/// masks out by hand.
+pub fn decode_wait_reply(reply: u64) -> (u64, Option<u32>) {
+    let code = reply & 0xFF;
+    let status = if code == 15 && reply & WAIT_REPLY_STATUS_FLAG != 0 {
+        Some((reply >> 16) as u32)
+    } else {
+        None
+    };
+    (code, status)
+}
+
 /// `wait` (bare, no arg) — joins EVERY row the spawn table knows:
 /// the shell probes each row's `SPAWN_OP_WAIT` per round and this
 /// aggregate decides when the loop is done and what to print. It is
@@ -638,6 +714,10 @@ const WALL_OPEN: u8 = u8::MAX;
 #[allow(dead_code)]
 pub struct WaitAll {
     rows: [u8; DYN_SPAWN_MAX],
+    /// The status word decoded from the same EXITED reply that closed
+    /// the row (round-5 wire contract above); `None` when the row's
+    /// verdict carried no status (killed, gone, idle, or open).
+    status: [Option<u32>; DYN_SPAWN_MAX],
 }
 
 #[allow(dead_code)]
@@ -645,13 +725,17 @@ impl WaitAll {
     pub fn new() -> Self {
         Self {
             rows: [WALL_OPEN; DYN_SPAWN_MAX],
+            status: [None; DYN_SPAWN_MAX],
         }
     }
 
     /// Feed one `SPAWN_OP_WAIT` reply word0 for `row`. Wire decode
-    /// (spawn protocol contract — values pin init/src/main.rs):
+    /// (spawn protocol contract — values pin init/src/main.rs): the
+    /// reply's LOW BYTE is the code (status bits ride above it —
+    /// `decode_wait_reply`):
     ///   14 SPAWN_REPLY_WAIT_RUNNING -> row stays open (still LIVE)
-    ///   15 SPAWN_REPLY_WAIT_EXITED  -> WPROBE_EXITED
+    ///   15 SPAWN_REPLY_WAIT_EXITED  -> WPROBE_EXITED; a flagged reply
+    ///       also records the u32 status word on `status[row]`
     ///   16 SPAWN_REPLY_WAIT_KILLED  -> WPROBE_KILLED
     ///   17 SPAWN_REPLY_WAIT_GONE    -> WPROBE_GONE
     ///    7 SPAWN_REPLY_BAD_INDEX    -> WPROBE_IDLE
@@ -670,9 +754,13 @@ impl WaitAll {
         if self.rows[row] != WALL_OPEN && self.rows[row] != WPROBE_RUNNING {
             return;
         }
-        match reply {
+        let (code, status) = decode_wait_reply(reply);
+        match code {
             14 => self.rows[row] = WPROBE_RUNNING,
-            15 => self.rows[row] = WPROBE_EXITED,
+            15 => {
+                self.rows[row] = WPROBE_EXITED;
+                self.status[row] = status;
+            }
             16 => self.rows[row] = WPROBE_KILLED,
             17 => self.rows[row] = WPROBE_GONE,
             7 | 8 => self.rows[row] = WPROBE_IDLE,
@@ -699,6 +787,14 @@ impl WaitAll {
             Some(&WPROBE_GONE) => Some(WPROBE_GONE),
             _ => None,
         }
+    }
+
+    /// The exit-status word decoded alongside the row's EXITED verdict
+    /// (the `wait: task N exited (status M)` report prints it); `None`
+    /// for every non-EXITED outcome and for an EXITED reply that
+    /// carried no recorded status.
+    pub fn status(&self, row: usize) -> Option<u32> {
+        self.status.get(row).copied().flatten()
     }
 
     /// True when NO row produced a reportable verdict — every row

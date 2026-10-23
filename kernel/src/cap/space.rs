@@ -302,6 +302,20 @@ pub(crate) struct TcbObject {
     /// generation ≥ 1 (`Tcb::new`), so a binding stamped while the slot is
     /// empty can never alias a real thread.
     bound_thread_gen: u64,
+    /// LANE-03 exit status: the `u32` status word the last generation
+    /// bound to this object delivered to `SYS_PROCESS_EXIT`, stamped by
+    /// the pending-exit reaper (`reap_exited_thread`) while the binding
+    /// still names the dead generation — strictly BEFORE the binding
+    /// tombstones, so a supervisor observing a dead binding is
+    /// guaranteed the word is already readable via
+    /// `SYS_TCB_GET_EXIT_STATUS`. Deliberately NOT cleared by
+    /// `unbind_thread`: the post-mortem query is only meaningful after
+    /// the binding dies. `bind_thread` clears it — a new generation's
+    /// epitaph lifecycle starts empty, so a killed or externally
+    /// deleted generation can never inherit a stale status.
+    /// `None` is the honest "no recorded exit" — live/never-bound,
+    /// killed, or torn down without `SYS_PROCESS_EXIT`.
+    last_exit_status: Option<u32>,
 }
 
 impl TcbObject {
@@ -323,6 +337,19 @@ impl TcbObject {
             .map(|idx| (idx, self.bound_thread_gen))
     }
 
+    /// LANE-03: the exit-status word recorded for the last generation
+    /// bound to this object (see field doc). `None` = no recorded exit.
+    pub(crate) fn last_exit_status(&self) -> Option<u32> {
+        self.last_exit_status
+    }
+
+    /// LANE-03: stamp the dying generation's exit status. Called only
+    /// by `stamp_tcb_exit_status_for_thread` at the reap edge, while
+    /// `bound_thread()` still names that generation.
+    fn stamp_exit_status(&mut self, status: u32) {
+        self.last_exit_status = Some(status);
+    }
+
     /// Bind to the thread currently occupying `idx`, stamping its
     /// scheduler generation. Lock order: callers hold CAP_SPACE (the
     /// TCB object lives in the registry) and this call takes THREADS —
@@ -331,6 +358,10 @@ impl TcbObject {
         self.bound_thread_idx = Some(idx);
         self.bound_thread_gen =
             crate::sched::scheduler::with_tcb_mut(idx, |tcb| tcb.generation).unwrap_or(0);
+        // LANE-03: a new generation's epitaph lifecycle starts empty —
+        // a stale status from a previous bound generation must never
+        // read as this generation's outcome (kill/rebind correctness).
+        self.last_exit_status = None;
     }
 
     pub(crate) fn unbind_thread(&mut self) {
@@ -1820,6 +1851,7 @@ impl CapabilitySpace {
                         priority: 128,
                         bound_thread_idx: None,
                         bound_thread_gen: 0,
+                        last_exit_status: None,
                     })?;
                     self.tcbs[(handle.id - 1) as usize].parent = parent_ref;
                     Capability::for_object(CapType::Tcb, created_rights, handle)
@@ -5035,6 +5067,36 @@ impl CapabilitySpace {
         released
     }
 
+    /// LANE-03 exit status: stamp `status` on every TCB object still
+    /// bound to `(thread_idx, generation)` — the dying generation's
+    /// post-mortem word. Called by `reap_exited_thread` strictly before
+    /// `delete_thread`, while the scheduler slot still hosts the dead
+    /// generation, so `bound_thread()` matches without tombstoning and
+    /// the stamp is durable before any observer can see the binding
+    /// die. Generation-exact like the unbind sweep: a binding stamped
+    /// with a recycled occupant's newer generation is never touched.
+    /// Every surviving cap naming the object reads the same word
+    /// (init's supervisor cap at slot 251+row*10 keeps the object alive
+    /// past the child's own CSpace destroy). Returns the stamp count —
+    /// 0 is honest when no cap survived (nothing left to query).
+    pub(crate) fn stamp_tcb_exit_status_for_thread(
+        &mut self,
+        thread_idx: usize,
+        generation: u64,
+        status: u32,
+    ) -> usize {
+        let mut stamped = 0usize;
+        for slot in self.tcbs.iter_mut() {
+            if let Some(tcb_obj) = slot.object.as_mut() {
+                if tcb_obj.bound_thread() == Some((thread_idx, generation)) {
+                    tcb_obj.stamp_exit_status(status);
+                    stamped += 1;
+                }
+            }
+        }
+        stamped
+    }
+
     /// R-19-2 test helper: read the `ParentRef` of a registry slot.
     #[cfg(test)]
     pub(crate) fn test_slot_parent(&self, cap_type: CapType, id: u64) -> Option<ParentRef> {
@@ -5174,6 +5236,20 @@ pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
 /// — CAP_SPACE is taken here, never under a scheduler lock).
 pub(crate) fn unbind_tcb_objects_for_thread(thread_idx: usize) -> usize {
     CAP_SPACE.lock().unbind_tcbs_of_thread(thread_idx)
+}
+
+/// LANE-03: `reap_exited_thread` callsite context runs with no
+/// CAP_SPACE hold (same lock-order contract as
+/// `unbind_tcb_objects_for_thread` — CAP_SPACE is taken here, never
+/// under a scheduler lock).
+pub(crate) fn stamp_tcb_exit_status_for_thread(
+    thread_idx: usize,
+    generation: u64,
+    status: u32,
+) -> usize {
+    CAP_SPACE
+        .lock()
+        .stamp_tcb_exit_status_for_thread(thread_idx, generation, status)
 }
 
 /// L07 dead-endpoint delivery: `thread_idx` died. For every endpoint it

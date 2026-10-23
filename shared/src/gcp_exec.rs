@@ -812,8 +812,12 @@ pub struct GcpExecResult {
     pub exec_token: u64,
     /// `GCP_EXEC_ST_*` disposition.
     pub status: u32,
-    /// Exit status when `status == GCP_EXEC_ST_EXITED` (`0` = natural
-    /// exit — `SYS_PROCESS_EXIT` carries no numeric code in this ABI).
+    /// Exit status when `status == GCP_EXEC_ST_EXITED`. Lane-03
+    /// round-5: the agent reads the child's `SYS_PROCESS_EXIT` status
+    /// word post-mortem via `SYS_TCB_GET_EXIT_STATUS` (the u32 word
+    /// bit-preservingly truncated to i32); `0` = a natural exit that
+    /// left no recorded status — the pre-status shape, never a
+    /// fabricated value.
     pub exit_code: i32,
     /// Executor errno for `DENIED`/`TIMEOUT`, `0` for `EXITED`.
     pub errno: u32,

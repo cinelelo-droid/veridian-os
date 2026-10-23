@@ -714,15 +714,50 @@ pub fn retype(
     unsafe { syscall(SYS_RETYPE, untyped_cptr, dest_slot, obj_type, size_bits, count) }
 }
 
-/// Exit the current process.  This syscall does not return on success.
+/// Exit the current process with status 0.  This syscall does not
+/// return on success.
 #[inline(always)]
 pub fn process_exit() -> ! {
+    process_exit_code(0)
+}
+
+/// Exit the current process, delivering `status` to the supervisor as
+/// the exit-status word.  The status rides in **RDI** (arg1) — the
+/// bounded ABI contract is `u32`, fail-closed: a word above
+/// `u32::MAX` makes the kernel REFUSE the exit (returns `u64::MAX`
+/// before any teardown), never a truncated fake status.  An in-bound
+/// word lands on the pending-exit record and the post-switch reaper
+/// stamps it onto every surviving TCB object bound to the dying
+/// generation, where `SYS_TCB_GET_EXIT_STATUS` reads it post-mortem.
+/// This syscall does not return on success (a refusal does — and the
+/// hang below then pins the caller, matching any other exit refusal).
+#[inline(always)]
+pub fn process_exit_code(status: u64) -> ! {
     unsafe {
-        syscall(SYS_PROCESS_EXIT, 0, 0, 0, 0, 0);
+        syscall(SYS_PROCESS_EXIT, status, 0, 0, 0, 0);
     }
     // If the kernel unexpectedly returns, hang rather than running off
     // the end of a diverging function.
     loop {
         unsafe { core::arch::asm!("hlt", options(nomem, nostack)) };
+    }
+}
+
+/// Post-mortem exit-status read on a `Tcb` object (lane-03): `Some(s)`
+/// when the last generation bound to the object exited via
+/// `SYS_PROCESS_EXIT` delivering status `s`; `None` when the object
+/// names no recorded exit — a live or never-bound generation, a
+/// killed/external teardown, or a cap resolving no live object.  The
+/// kernel answers `u64::MAX` for every no-status case and a bounded
+/// `u32` for a real status, so the two can never alias.  Meaningful
+/// exactly when the binding is dead: the reaper stamps the status
+/// before the binding tombstones, so death-implies-readable.
+#[inline(always)]
+pub fn tcb_exit_status(tcb_cptr: u64) -> Option<u32> {
+    let ret = unsafe { syscall(SYS_TCB_GET_EXIT_STATUS, tcb_cptr, 0, 0, 0, 0) };
+    if ret == u64::MAX {
+        None
+    } else {
+        Some(ret as u32)
     }
 }

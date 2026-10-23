@@ -83,7 +83,7 @@
 //! | `SYS_VIRTIO_DMA_UNMAP`ᶻ | cap_cptr | iova | len | — | — | — | — | 0 / DENIEDⁱ / UNSUPPORTEDⁱ / MAX |
 //! | `SYS_VIRTIO_BIND`ᶻ | cnode_cptr | slot | auth_cptr | handle | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT`ᶻ | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
-//! | `SYS_PROCESS_EXIT` | — | — | — | — | — | — | — | never / MAX |
+//! | `SYS_PROCESS_EXIT` | statusᵉ | — | — | — | — | — | — | never / MAX |
 //! | `SYS_VM_CREATE` | auth_cptr | dest_cn | dest_slot | backend_hint | — | — | — | backend / MAX |
 //! | `SYS_VCPU_CREATE` | vm_cptr | dest_cn | dest_slot | — | — | — | — | idx / MAX |
 //! | `SYS_VCPU_RUN` | vcpu_cptr | — | — | — | — | — | — | 0 / MAX |
@@ -105,6 +105,7 @@
 //! | `SYS_DMA_DOMAIN_INVALIDATE` | domain | iova | len | — | — | — | — | 0 / typed |
 //! | `SYS_DMA_DEVICE_QUIESCE` | device_cptr | — | — | — | — | — | — | 0 / typed |
 //! | `SYS_VSPACE_DESTROY` | vspaceʷ | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_TCB_GET_EXIT_STATUS` | tcb_cptr | — | — | — | — | — | — | status / MAX |
 //!
 //! ### `SYS_RECV` / `SYS_REPLY_RECV` / `SYS_CALL` Extended Registers
 //!
@@ -140,6 +141,23 @@
 //!   kernel `virtio` feature, `SYS_VSPACE_MAP_ANON` under
 //!   `vspace-map-anon`; otherwise the number falls to the unknown-syscall
 //!   arm and returns `u64::MAX`.
+//! - **ᵉ** `SYS_PROCESS_EXIT` (lane-03 exit status): RDI carries the
+//!   caller's exit-status word. The bounded contract is `u32`,
+//!   fail-closed: a word above `u32::MAX` REFUSES the exit with
+//!   `u64::MAX` before any teardown begins — never a truncated fake
+//!   status. An in-bound word is recorded on the pending-exit record;
+//!   the post-switch reaper then stamps it onto every surviving TCB
+//!   object still bound to the dying generation, before the binding
+//!   tombstones. A supervisor reads it
+//!   back with `SYS_TCB_GET_EXIT_STATUS` once the binding is dead —
+//!   the stamp strictly precedes the observable unbind, so a dead
+//!   binding implies the status is already readable. `0` is the legacy
+//!   no-status value every pre-status caller emitted. A teardown that
+//!   did not pass through `SYS_PROCESS_EXIT` (supervisor kill, external
+//!   `SYS_TCB_DELETE`) records nothing — `SYS_TCB_GET_EXIT_STATUS`
+//!   reads `u64::MAX` there, so a killed generation can never grow a
+//!   fake status. A rebind (`SYS_TCB_CREATE`/`SYS_TCB_BIND_CURRENT`)
+//!   clears the word for the new generation.
 //! - **††** `SYS_DMA_DOMAIN_GETFAULT`: on a recorded fault (RAX=0) the
 //!   record is returned in RSI=reason, RDX=iova, R10=device_attachment_id.
 //! - **ⁱ** `SYS_VIRTIO_DMA_UNMAP` (Lane-08 audit closeout): exact-match
@@ -233,6 +251,8 @@ pub const SYS_VIRTIO_DMA_UNMAP: u64 = 46;
 pub const SYS_VIRTIO_BIND: u64 = 47;
 pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// A3 (PLAN-PHASE7 7.3): self process exit (never returns on success).
+/// RDI carries the caller's exit-status word — the kernel records its
+/// low 32 bits on the pending-exit record; see footnote ᵉ above.
 pub const SYS_PROCESS_EXIT: u64 = 49;
 
 // ── R0.5 common virtualization ABI (Phase 14) ──────────────────────────
@@ -392,6 +412,19 @@ pub const STALLWATCH_OP_DUMP: u64 = 4;// ── Lane-08 virtio-rng entropy surfa
 /// Cap-free and read-only: the bytes came from a device queue the
 /// kernel owns; this only makes them reachable from ring 3.
 pub const SYS_GET_RANDOM: u64 = 74;
+
+/// Lane-03 exit status: `TcbObject` post-mortem read —
+/// `SYS_TCB_GET_EXIT_STATUS(tcb_cptr)`: RDI = TCB cptr (READ right) →
+/// RAX = the `u32` status word the last bound generation delivered to
+/// `SYS_PROCESS_EXIT`, or `u64::MAX` when the object names no recorded
+/// exit (live or never-bound, a killed/external-teardown generation, or
+/// a cap resolving no live object). The status lives on the TCB
+/// OBJECT — stamped by the pending-exit reaper before the binding
+/// tombstones — so the verb deliberately reads the object record, not
+/// the (dead) binding. Cap-mediated: a TCB cap's holder reads the
+/// post-mortem word of the generation it supervised — no authority
+/// escalation; a real status is bounded `u32` and never aliases MAX.
+pub const SYS_TCB_GET_EXIT_STATUS: u64 = 75;
 
 
 /// `SYS_VM_CREATE` backend hint / return encodings.

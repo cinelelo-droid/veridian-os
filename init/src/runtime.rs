@@ -644,6 +644,24 @@ pub(crate) fn tcb_delete(tcb_cptr: u64) -> u64 {
     unsafe { syscall(SYS_TCB_DELETE, tcb_cptr, 0, 0, 0, 0) }
 }
 
+/// Lane-03 exit status: post-mortem read of the status word the last
+/// generation bound to this TCB object delivered to SYS_PROCESS_EXIT.
+/// `Some(s)` = recorded exit status; `None` = no recorded exit (the
+/// kernel answers u64::MAX for live/never-bound/killed generations and
+/// for a cap resolving no object — a real status is bounded u32 and
+/// never aliases MAX). Meaningful exactly when the binding is dead:
+/// the pending-exit reaper stamps the word before the binding
+/// tombstones, so `spawn_row_alive` failing implies the word is
+/// already readable.
+pub(crate) fn tcb_exit_status(tcb_cptr: u64) -> Option<u32> {
+    let rc = unsafe { syscall(SYS_TCB_GET_EXIT_STATUS, tcb_cptr, 0, 0, 0, 0) };
+    if rc == u64::MAX {
+        None
+    } else {
+        Some(rc as u32)
+    }
+}
+
 pub(crate) fn vspace_create() -> u64 {
     unsafe { syscall(SYS_VSPACE_CREATE, 0, 0, 0, 0, 0) }
 }

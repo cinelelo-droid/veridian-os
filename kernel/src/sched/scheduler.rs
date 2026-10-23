@@ -3976,7 +3976,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             && !vspace_referenced(doomed_vspace)
             && !pending_exit_names(doomed_vspace)
         {
-            let _ = record_pending_exit(thread_idx, doomed_gen, doomed_vspace);
+            let _ = record_pending_exit(thread_idx, doomed_gen, doomed_vspace, None);
         }
 
         return Ok(());
@@ -4107,11 +4107,17 @@ pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; COR
 // ─── A3 process-exit machinery (PLAN-PHASE7 7.3) ────────────────────────
 
 /// VSpaces whose owning process exited or was killed: the thread index,
-/// the thread's generation stamp, and the VSpace root to destroy once
+/// the thread's generation stamp, the VSpace root to destroy once
 /// that thread is switched out for good (exit path) or already deleted
-/// (kill path). Recorded by the SYS_PROCESS_EXIT handler before it
-/// blocks itself permanently and by `delete_thread` for a killed
-/// thread's last-tenant VSpace; consumed by the reaper below.
+/// (kill path), and the `u32` exit-status word the thread delivered to
+/// `SYS_PROCESS_EXIT` (`Some` on the exit path — recorded before the
+/// CSpace dies so the status survives teardown; `None` on the kill
+/// path — a killed generation has no status to report). Recorded by the
+/// SYS_PROCESS_EXIT handler before it blocks itself permanently and by
+/// `delete_thread` for a killed thread's last-tenant VSpace; consumed
+/// by the reaper below, which stamps a `Some` status onto every TCB
+/// object still bound to the dead generation before deleting it —
+/// `SYS_TCB_GET_EXIT_STATUS` then reads it post-mortem.
 ///
 /// LANE-03: the generation stamps the exact dead thread. A scheduler
 /// slot is recycled on death, so a record carrying only the index could
@@ -4120,20 +4126,24 @@ pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; COR
 /// `delete_thread` could even kill the WRONG (live, recycled) thread.
 /// The readiness gate below treats a generation mismatch exactly like
 /// an empty slot: the recorded generation is gone, reap now.
-pub static PENDING_EXIT_VSPACES: Mutex<[(usize, u64, crate::mm::address::PhysAddr); 8]> =
-    Mutex::new([(0, 0, crate::mm::address::PhysAddr::ZERO); 8]);
+pub static PENDING_EXIT_VSPACES: Mutex<
+    [(usize, u64, crate::mm::address::PhysAddr, Option<u32>); 8],
+> = Mutex::new([(0, 0, crate::mm::address::PhysAddr::ZERO, None); 8]);
 
 /// Record a dead/dying process's teardown intent. Bounded; a full table
 /// refuses (fail-closed — the process stays blocked, the reaper retries).
+/// `exit_status` is `Some(word)` on the SYS_PROCESS_EXIT path, `None`
+/// for a kill-side teardown record.
 pub fn record_pending_exit(
     thread_idx: usize,
     generation: u64,
     vspace: crate::mm::address::PhysAddr,
+    exit_status: Option<u32>,
 ) -> bool {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
         if slot.0 == 0 {
-            *slot = (thread_idx, generation, vspace);
+            *slot = (thread_idx, generation, vspace, exit_status);
             return true;
         }
     }
@@ -4148,7 +4158,7 @@ pub fn release_pending_exit(thread_idx: usize, generation: u64) {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
         if slot.0 == thread_idx && slot.1 == generation {
-            *slot = (0, 0, crate::mm::address::PhysAddr::ZERO);
+            *slot = (0, 0, crate::mm::address::PhysAddr::ZERO, None);
         }
     }
 }
@@ -4204,16 +4214,21 @@ pub static A3_EXIT_BASELINE: Mutex<Option<(usize, crate::cap::space::RegistryCou
 fn reap_exited_thread(thread_idx: usize, thread_gen: u64) {
     // Find the pending record — LANE-03: matched on (idx, generation)
     // so a recycled slot's newer record (or a live reoccupant) is never
-    // confused with this dead generation's teardown intent.
-    let vspace = {
+    // confused with this dead generation's teardown intent. The record
+    // also carries the exit-status word (Some on the SYS_PROCESS_EXIT
+    // path) — stamped onto the dead generation's TCB objects below,
+    // strictly before the trailing delete_thread unbinds them.
+    let (vspace, exit_status) = {
         let table = PENDING_EXIT_VSPACES.lock();
         let mut found = crate::mm::address::PhysAddr::ZERO;
+        let mut status = None;
         for slot in table.iter() {
             if slot.0 == thread_idx && slot.1 == thread_gen {
                 found = slot.2;
+                status = slot.3;
             }
         }
-        found
+        (found, status)
     };
     if vspace.as_u64() == 0 {
         return;
@@ -4247,7 +4262,7 @@ fn reap_exited_thread(thread_idx: usize, thread_gen: u64) {
         let mut table = PENDING_EXIT_VSPACES.lock();
         for slot in table.iter_mut() {
             if slot.0 == thread_idx && slot.1 == thread_gen {
-                *slot = (0, 0, crate::mm::address::PhysAddr::ZERO);
+                *slot = (0, 0, crate::mm::address::PhysAddr::ZERO, None);
             }
         }
     }
@@ -4273,6 +4288,21 @@ fn reap_exited_thread(thread_idx: usize, thread_gen: u64) {
         thread.as_ref().map(|e| e.tcb.generation)
     };
     if occupant_gen == Some(thread_gen) {
+        // LANE-03 exit status: stamp the dying generation's status word
+        // onto every TCB object still bound to (idx, gen) BEFORE
+        // delete_thread frees the slot and unbinds them — the stamp is
+        // therefore durable before any observer can see the binding
+        // die (init's dead-probe reads SYS_TCB_GET_EXIT_STATUS only
+        // after its binding probe fails). CAP_SPACE is lawful here:
+        // this context holds no scheduler locks (same contract as
+        // delete_thread's unbind sweep below).
+        if let Some(status) = exit_status {
+            crate::cap::space::stamp_tcb_exit_status_for_thread(
+                thread_idx,
+                thread_gen,
+                status,
+            );
+        }
         let _ = delete_thread(thread_idx);
     }
 

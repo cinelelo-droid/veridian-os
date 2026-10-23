@@ -1635,6 +1635,189 @@ mod dynrows_wait_all_tests {
     }
 }
 
+/// Lane-03 round-5 real exit codes: the row's `last_status` lifecycle
+/// (recorded at the LIVE→DRAINING edge from `SYS_TCB_GET_EXIT_STATUS`,
+/// guarded against killed rows, cleared on respawn), the packed WAIT
+/// reply decode (`decode_wait_reply` — the host mirror of what
+/// `spawn_op_wait` packs and `.shell.text` unmasks), and the `WaitAll`
+/// per-row status channel.
+#[cfg(test)]
+mod dynrows_exit_status_tests {
+    use super::dynrows::*;
+
+    // Wire replies (spawn protocol constants — pinned to
+    // init/src/main.rs SPAWN_REPLY_*):
+    const RUNNING: u64 = 14; // SPAWN_REPLY_WAIT_RUNNING
+    const EXITED: u64 = 15; // SPAWN_REPLY_WAIT_EXITED
+    const KILLED: u64 = 16; // SPAWN_REPLY_WAIT_KILLED
+    const NOT_RUNNING: u64 = 8; // SPAWN_REPLY_NOT_RUNNING
+
+    /// The packed wire shape `spawn_op_wait` emits for a flagged
+    /// EXITED verdict: code byte | flag bit | u32 status at 16..=47.
+    fn packed_exited(status: u32) -> u64 {
+        EXITED | WAIT_REPLY_STATUS_FLAG | ((status as u64) << 16)
+    }
+
+    /// The drain edge records the status the dead generation's TCB
+    /// object held — and only an EXITED epitaph may carry one.
+    #[test]
+    fn exit_status_attaches_only_to_exited_epitaph() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"spawn_exit", b"");
+        assert!(rows.begin_drain(0, DYN_CAUSE_EXITED));
+        assert!(rows.note_exit_status(0, 7));
+        assert_eq!(rows.last_status(0), Some(7));
+
+        rows.mark_live(1, b"doomed", b"");
+        assert!(rows.begin_drain(1, DYN_CAUSE_KILLED));
+        assert!(!rows.note_exit_status(1, 7),
+            "a killed row can never grow a status");
+        assert_eq!(rows.last_status(1), None);
+    }
+
+    /// First record wins: a late or duplicate probe must not rewrite
+    /// the edge's authoritative word.
+    #[test]
+    fn exit_status_first_record_wins() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"spawn_exit", b"");
+        assert!(rows.begin_drain(0, DYN_CAUSE_EXITED));
+        assert!(rows.note_exit_status(0, 7));
+        assert!(!rows.note_exit_status(0, 42));
+        assert_eq!(rows.last_status(0), Some(7));
+    }
+
+    /// An EXITED row whose generation left no record — `note` never
+    /// called — reports `exited` bare: `None` is the honest absence.
+    #[test]
+    fn exit_status_absent_reads_none() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"spawn_exit", b"");
+        assert!(rows.begin_drain(0, DYN_CAUSE_EXITED));
+        assert_eq!(rows.last_status(0), None);
+        assert_eq!(rows.last_cause(0), DYN_CAUSE_EXITED);
+    }
+
+    /// mark_live clears the status with the rest of the epitaph: the
+    /// next generation can never inherit the previous one's word.
+    #[test]
+    fn exit_status_resets_on_respawn() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"spawn_exit", b"");
+        assert!(rows.begin_drain(0, DYN_CAUSE_EXITED));
+        assert!(rows.note_exit_status(0, 7));
+        assert!(rows.finish_drain(0));
+        rows.mark_live(0, b"hello", b"");
+        assert_eq!(rows.last_status(0), None,
+            "a new generation starts status-free");
+    }
+
+    /// The `tasks` epitaph renders `status=N` on an exited-with-status
+    /// row and stays bare on killed and record-free exits.
+    #[test]
+    fn tasks_epitaph_renders_status() {
+        fn render(rows: &DynRows, r: usize) -> String {
+            let mut s = String::new();
+            rows.write_tasks_row(r, &mut |b| s.push(b as char));
+            s
+        }
+
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"spawn_exit", b"");
+        assert!(rows.begin_drain(0, DYN_CAUSE_EXITED));
+        assert!(rows.note_exit_status(0, 7));
+        assert!(rows.finish_drain(0));
+
+        rows.mark_live(1, b"doomed", b"");
+        assert!(rows.begin_drain(1, DYN_CAUSE_KILLED));
+        assert!(rows.finish_drain(1));
+
+        rows.mark_live(2, b"oldie", b"");
+        assert!(rows.begin_drain(2, DYN_CAUSE_EXITED));
+        assert!(rows.finish_drain(2));
+
+        let s = render(&rows, 0);
+        assert!(s.contains("spawn_exit"), "{s}");
+        assert!(s.contains("exited"), "{s}");
+        assert!(s.contains("status=7"), "{s}");
+
+        let s = render(&rows, 1);
+        assert!(s.contains("killed"), "{s}");
+        assert!(!s.contains("status="), "{s}");
+
+        let s = render(&rows, 2);
+        assert!(s.contains("exited"), "{s}");
+        assert!(!s.contains("status="), "{s}");
+    }
+
+    /// The wire decode: the low byte is always the code (wire codes
+    /// unchanged); status rides above the flag bit only on EXITED.
+    #[test]
+    fn decode_wait_reply_splits_code_and_status() {
+        // Bare pre-status shape still decodes.
+        assert_eq!(decode_wait_reply(EXITED), (EXITED, None));
+        assert_eq!(decode_wait_reply(KILLED), (KILLED, None));
+        assert_eq!(decode_wait_reply(RUNNING), (RUNNING, None));
+
+        // Flagged EXITED carries the u32 word.
+        assert_eq!(decode_wait_reply(packed_exited(7)), (EXITED, Some(7)));
+        assert_eq!(
+            decode_wait_reply(packed_exited(u32::MAX)),
+            (EXITED, Some(u32::MAX))
+        );
+        // Status 0 is a real status — it decodes Some(0), not None.
+        assert_eq!(decode_wait_reply(packed_exited(0)), (EXITED, Some(0)));
+
+        // A flag on a non-EXITED code is not a status (never emitted,
+        // but the decoder must not grow one).
+        assert_eq!(
+            decode_wait_reply(KILLED | WAIT_REPLY_STATUS_FLAG | (7u64 << 16)),
+            (KILLED, None)
+        );
+        assert_eq!(
+            decode_wait_reply(RUNNING | WAIT_REPLY_STATUS_FLAG | (7u64 << 16)),
+            (RUNNING, None)
+        );
+    }
+
+    /// WaitAll carries the per-row status across the same replies the
+    /// .shell.text wait-all decodes — flagged EXITED rows report it,
+    /// every other outcome reports None.
+    #[test]
+    fn wait_all_records_status_per_row() {
+        let mut w = WaitAll::new();
+        w.note_reply(0, packed_exited(7));
+        w.note_reply(1, EXITED); // record-free natural exit
+        w.note_reply(2, KILLED);
+        w.note_reply(3, NOT_RUNNING);
+        assert!(!w.still_joining());
+        assert_eq!(w.verdict(0), Some(WPROBE_EXITED));
+        assert_eq!(w.status(0), Some(7));
+        assert_eq!(w.verdict(1), Some(WPROBE_EXITED));
+        assert_eq!(w.status(1), None);
+        assert_eq!(w.verdict(2), Some(WPROBE_KILLED));
+        assert_eq!(w.status(2), None);
+        assert_eq!(w.status(3), None, "idle row carries no status");
+    }
+
+    /// A status word only lands with the EXITED verdict that closes
+    /// the row: RUNNING rounds deliver none, and a re-probe on a
+    /// closed row cannot rewrite it.
+    #[test]
+    fn wait_all_status_follows_the_closing_reply() {
+        let mut w = WaitAll::new();
+        w.note_reply(0, RUNNING);
+        assert!(w.still_joining());
+        assert_eq!(w.status(0), None);
+        w.note_reply(0, packed_exited(3));
+        assert_eq!(w.verdict(0), Some(WPROBE_EXITED));
+        assert_eq!(w.status(0), Some(3));
+        // Closed row ignores a stale re-probe — status is frozen.
+        w.note_reply(0, packed_exited(99));
+        assert_eq!(w.status(0), Some(3));
+    }
+}
+
 /// Lane-09 frame-untyped pool math (`init/src/frameut.rs`) — the shadow
 /// model must equal the kernel's `UntypedMemory::retype` watermark
 /// (align-then-bump, never reclaim) and `spawn_preflight` must refuse

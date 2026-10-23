@@ -30,11 +30,15 @@
 //! endpoint/scratch mint roots are revoked after each run while the TCB
 //! cap survives and is rebound on the next spawn (`GCP_TCB_WARM`).
 //!
-//! Exit-status honesty: `SYS_PROCESS_EXIT` carries no numeric code in
-//! this ABI, so a natural child exit is reported as
-//! `status=GCP_EXEC_ST_EXITED, exit_code=0` — the wire `Exited/0` means
-//! exactly "the component ran to a normal exit", which is the only
-//! exit-status truth the kernel exposes.
+//! Exit-status honesty (lane-03 round-5): `SYS_PROCESS_EXIT` now
+//! delivers a real u32 status word in RDI (shared/src/syscall_abi.rs
+//! footnote ᵉ). The pending-exit reaper stamps it onto the child's TCB
+//! object before the binding tombstones, so the same dead-probe edge
+//! below that proves the child gone can read the word back through
+//! `SYS_TCB_GET_EXIT_STATUS` on the retained supervisor cap — a natural
+//! exit reports `status=GCP_EXEC_ST_EXITED, exit_code=<the child's
+//! word>` (truncated to i32, POSIX-style bit-preserving map; a child
+//! that left no record still reads `exit_code=0` — never fabricated).
 
 use core::sync::atomic::{AtomicBool, Ordering};
 use veridian_shared::gcp_exec::{
@@ -47,7 +51,7 @@ use veridian_shared::syscall_abi::{TelemetryData, FRAME_MAP_WRITE, SYS_ERR_IPC_T
 
 use crate::runtime::{
     cnode_revoke, frame_map, frame_unmap, recv_word_deadline, tcb_delete,
-    tcb_set_priority, yield_now, CPTR_FRAME_UNTYPED,
+    tcb_exit_status, tcb_set_priority, yield_now, CPTR_FRAME_UNTYPED,
 };
 use crate::{print, print_u64, tar, INITRAMFS_BASE, INITRAMFS_LEN};
 
@@ -371,9 +375,18 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
                 print(")\n");
             }
             result.status = GCP_EXEC_ST_EXITED;
-            result.exit_code = 0;
+            // Lane-03 round-5: the reaper stamped the dead
+            // generation's SYS_PROCESS_EXIT status onto this TCB
+            // object strictly before the binding died (the failed
+            // probe above), so the word is already readable. `None`
+            // — a teardown that skipped SYS_PROCESS_EXIT — stays 0;
+            // the i32 map is bit-preserving (POSIX truncation).
+            let exit_status = tcb_exit_status(GCP_CHILD_TCB_SLOT);
+            result.exit_code = exit_status.map(|s| s as i32).unwrap_or(0);
             result.errno = 0;
-            print("[gcp-agent] child exited (exit=0)\n");
+            print("[gcp-agent] child exited (exit=");
+            print_u64(exit_status.unwrap_or(0) as u64);
+            print(")\n");
             break;
         }
         // Exec-goodbye interleave (lane-05 round-3): SYS_SEND on

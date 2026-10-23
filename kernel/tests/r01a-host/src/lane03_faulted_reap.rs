@@ -132,7 +132,7 @@ mod tests {
         set_thread_vspace_cspace(1, 0x1000, root);
         set_thread_state(1, ThreadState::Faulted);
 
-        assert!(scheduler::record_pending_exit(2, 7, PhysAddr::new(0x1000)));
+        assert!(scheduler::record_pending_exit(2, 7, PhysAddr::new(0x1000), None));
         assert_eq!(scheduler::pending_exit_count(), 1);
         scheduler::release_pending_exit(2, 7);
         assert_eq!(scheduler::pending_exit_count(), 0);

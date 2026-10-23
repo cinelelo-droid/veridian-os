@@ -307,8 +307,8 @@ mod tests {
         clear_threads();
         scheduler::reset_pending_exits();
 
-        assert!(scheduler::record_pending_exit(4, 9, PhysAddr::new(0xA000)));
-        assert!(scheduler::record_pending_exit(4, 10, PhysAddr::new(0xB000)));
+        assert!(scheduler::record_pending_exit(4, 9, PhysAddr::new(0xA000), Some(0)));
+        assert!(scheduler::record_pending_exit(4, 10, PhysAddr::new(0xB000), Some(0)));
         assert_eq!(scheduler::pending_exit_count(), 2);
         scheduler::release_pending_exit(4, 9);
         assert_eq!(scheduler::pending_exit_count(), 1);
@@ -332,12 +332,13 @@ mod tests {
             assert!(scheduler::record_pending_exit(
                 4 + i,
                 100 + i as u64,
-                PhysAddr::new(0x7000_0000 + i as u64)
+                PhysAddr::new(0x7000_0000 + i as u64),
+                None
             ));
         }
-        assert!(!scheduler::record_pending_exit(4, 200, PhysAddr::new(0x7000_0100)));
+        assert!(!scheduler::record_pending_exit(4, 200, PhysAddr::new(0x7000_0100), None));
         scheduler::release_pending_exit(4, 100);
-        assert!(scheduler::record_pending_exit(4, 200, PhysAddr::new(0x7000_0100)));
+        assert!(scheduler::record_pending_exit(4, 200, PhysAddr::new(0x7000_0100), None));
         clear_threads();
     }
 
@@ -363,7 +364,7 @@ mod tests {
         // The SYS_PROCESS_EXIT arm records the doomed VSpace first,
         // then the thread blocks Inactive; the reaper's trailing
         // delete_thread is the only deletion the row model sees.
-        assert!(scheduler::record_pending_exit(4, 9, vspace));
+        assert!(scheduler::record_pending_exit(4, 9, vspace, Some(0)));
         assert_eq!(scheduler::pending_exit_count(), 1);
         scheduler::delete_thread(4).expect("reaper-side delete");
         assert_eq!(
@@ -400,7 +401,7 @@ mod tests {
 
         // Natural-exit sequence: the record exists (SYS_PROCESS_EXIT),
         // the reaper deletes — no SYS_TCB_DELETE from the supervisor.
-        assert!(scheduler::record_pending_exit(4, 9, vspace));
+        assert!(scheduler::record_pending_exit(4, 9, vspace, Some(0)));
         scheduler::delete_thread(4).expect("reaper delete");
 
         // The probe init's sweep performs: the dead generation's

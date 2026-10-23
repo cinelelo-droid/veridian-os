@@ -395,7 +395,7 @@ mod tests {
         // The protocol: record → destroy fails (TCB cap installed → A3
         // refuse) → release → table empty.
         let vspace = PhysAddr::new(0xDEAD_0000);
-        assert!(scheduler::record_pending_exit(3, 3, vspace));
+        assert!(scheduler::record_pending_exit(3, 3, vspace, None));
         assert_eq!(scheduler::pending_exit_count(), 1);
 
         space
@@ -442,7 +442,7 @@ mod tests {
             )
             .expect("second self cap");
         let vspace2 = PhysAddr::new(0xBEEF_0000);
-        assert!(scheduler::record_pending_exit(4, 4, vspace2));
+        assert!(scheduler::record_pending_exit(4, 4, vspace2, None));
         assert!(space.destroy_cspace(root2).is_ok());
         assert_eq!(
             scheduler::pending_exit_count(),

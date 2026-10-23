@@ -1460,7 +1460,7 @@ pub mod sched {
                 && !vspace_referenced(doomed_vspace)
                 && !pending_exit_names(doomed_vspace)
             {
-                let _ = record_pending_exit(thread_idx, doomed_gen, doomed_vspace);
+                let _ = record_pending_exit(thread_idx, doomed_gen, doomed_vspace, None);
             }
             Ok(())
         }
@@ -1468,33 +1468,50 @@ pub mod sched {
         /// §3.10 mirror of the real scheduler's `PENDING_EXIT_VSPACES`:
         /// same 8-slot shape so host tests can exercise the
         /// record → destroy-fails → release protocol. LANE-03: the
-        /// record is (idx, generation, vspace) — the generation stamps
-        /// the exact dead thread so a recycled slot's newer
-        /// record/occupant is never confused with the old one.
+        /// record is (idx, generation, vspace, Option<u32> status) —
+        /// the generation stamps the exact dead thread so a recycled
+        /// slot's newer record/occupant is never confused with the old
+        /// one; `Some` status marks a SYS_PROCESS_EXIT record, `None`
+        /// a kill-side one (kernel/src/sched/scheduler.rs).
         pub static PENDING_EXIT_VSPACES: Mutex<
-            [(usize, u64, crate::mm::address::PhysAddr); 8],
-        > = Mutex::new([(0, 0, crate::mm::address::PhysAddr::ZERO); 8]);
+            [(usize, u64, crate::mm::address::PhysAddr, Option<u32>); 8],
+        > = Mutex::new([(0, 0, crate::mm::address::PhysAddr::ZERO, None); 8]);
 
         pub fn record_pending_exit(
             thread_idx: usize,
             generation: u64,
             vspace: crate::mm::address::PhysAddr,
+            exit_status: Option<u32>,
         ) -> bool {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
                 if slot.0 == 0 {
-                    *slot = (thread_idx, generation, vspace);
+                    *slot = (thread_idx, generation, vspace, exit_status);
                     return true;
                 }
             }
             false
         }
 
+        /// The status word a record carries — `Some(s)` for a
+        /// SYS_PROCESS_EXIT teardown, `None` for a kill-side record.
+        #[cfg(test)]
+        pub fn pending_exit_status(
+            thread_idx: usize,
+            generation: u64,
+        ) -> Option<u32> {
+            PENDING_EXIT_VSPACES
+                .lock()
+                .iter()
+                .find(|slot| slot.0 == thread_idx && slot.1 == generation)
+                .and_then(|slot| slot.3)
+        }
+
         pub fn release_pending_exit(thread_idx: usize, generation: u64) {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
                 if slot.0 == thread_idx && slot.1 == generation {
-                    *slot = (0, 0, crate::mm::address::PhysAddr::ZERO);
+                    *slot = (0, 0, crate::mm::address::PhysAddr::ZERO, None);
                 }
             }
         }
@@ -1536,7 +1553,7 @@ pub mod sched {
         pub fn reset_pending_exits() {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
-                *slot = (0, 0, crate::mm::address::PhysAddr::ZERO);
+                *slot = (0, 0, crate::mm::address::PhysAddr::ZERO, None);
             }
         }
     }

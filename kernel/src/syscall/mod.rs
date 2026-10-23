@@ -1644,6 +1644,24 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+            // LANE-03 exit status: RDI carries the caller's exit-status
+            // word (shared ABI footnote ᵉ). The bounded contract is
+            // u32, fail-closed: a word above u32::MAX refuses the exit
+            // BEFORE any teardown begins — the process stays fully
+            // intact (never a truncated fake status). The word is
+            // captured BEFORE the CSpace dies so it survives the
+            // teardown inside the pending record; the reaper stamps it
+            // onto the dead generation's TCB objects, and
+            // `SYS_TCB_GET_EXIT_STATUS` reads it post-mortem. A
+            // kill-side record (`delete_thread` above) carries `None`
+            // — a killed generation reports no status.
+            let Some(exit_status) = narrow_arg::<u32>(frame.rdi) else {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_PROCESS_EXIT: status word exceeds u32 bound"
+                );
+                return u64::MAX;
+            };
+
             // Record the teardown intent BEFORE destroying anything: a
             // full pending table refuses with the process fully intact.
             // LANE-03: the generation stamps the exact dying thread - a
@@ -1651,7 +1669,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // new-generation occupant.
             let self_gen =
                 scheduler::with_tcb_mut(self_idx, |tcb| tcb.generation).unwrap_or(0);
-            if !scheduler::record_pending_exit(self_idx, self_gen, own_vspace) {
+            if !scheduler::record_pending_exit(
+                self_idx,
+                self_gen,
+                own_vspace,
+                Some(exit_status),
+            ) {
                 crate::serial_println!(
                     "[SYSCALL] SYS_PROCESS_EXIT: refused — pending-exit table full"
                 );
@@ -1688,7 +1711,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // otherwise span arbitrarily many sends. CAP_SPACE is taken
             // with no scheduler lock held — the mandated order.
             crate::cap::space::remove_thread_from_ipc_queues(self_idx);
-            crate::serial_println!("[A3] process exit: thread {} exiting", self_idx);
+            crate::serial_println!(
+                "[A3] process exit: thread {} exiting (status {})",
+                self_idx,
+                exit_status
+            );
             scheduler::block_current(ThreadState::Inactive);
             // Unreachable in practice: an Inactive thread never resumes.
             u64::MAX
@@ -6648,6 +6675,43 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             scheduler::tid_state_if_live(frame.rdi)
                 .map(|state| state as u64)
                 .unwrap_or(u64::MAX)
+        }
+        SYS_TCB_GET_EXIT_STATUS => {
+            // LANE-03 exit status: RDI = TCB CPtr (READ). Returns the
+            // u32 status word the last generation bound to the object
+            // delivered to SYS_PROCESS_EXIT — u64::MAX when the object
+            // names no recorded exit. Deliberately NOT routed through
+            // `bound_tcb_thread_idx` + `ensure_tcb_target_isolation`:
+            // the verb reads the TCB OBJECT's post-mortem record, not
+            // the bound thread, and the binding is dead (or never
+            // bound) at every meaningful query site — the reaper stamps
+            // the word before the binding tombstones. The cap itself is
+            // the authority: any holder of a TCB cap may read the
+            // post-mortem word of the generation it supervised, no
+            // escalation. A real status is bounded u32, never aliasing
+            // MAX.
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::READ) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_GET_EXIT_STATUS: {}",
+                        err
+                    );
+                    return u64::MAX;
+                }
+            };
+            match crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
+                tcb_obj.last_exit_status()
+            }) {
+                Some(Some(status)) => status as u64,
+                Some(None) => u64::MAX,
+                None => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_GET_EXIT_STATUS: invalid TCB object"
+                    );
+                    u64::MAX
+                }
+            }
         }
         crate::syscall::abi::SYS_KLOG_READ => {
             // Lane-01 `dmesg` surface: RDI = user dst, RSI = len,

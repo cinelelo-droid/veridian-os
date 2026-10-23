@@ -6655,13 +6655,21 @@ fn sweep_spawn_rows() {
         match state {
             dynrows::DYN_ROW_LIVE => {
                 if !spawn_row_alive(i) {
+                    // Dead binding with no kill in flight on this
+                    // table — self-exit (SYS_PROCESS_EXIT) or an
+                    // external teardown; both honestly read
+                    // "exited" (see dynrows.rs). The reaper stamped the
+                    // generation's exit-status word onto the TCB object
+                    // BEFORE the binding died, so the dead probe implies
+                    // SYS_TCB_GET_EXIT_STATUS is already readable here;
+                    // `None` (killed / no record) stays None and the
+                    // row reports `exited` bare — never a fake status.
+                    let exit_status = tcb_exit_status(251 + i * 10);
                     unsafe {
-                        // Dead binding with no kill in flight on this
-                        // table — self-exit (SYS_PROCESS_EXIT) or an
-                        // external teardown; both honestly read
-                        // "exited" (the kernel exposes no post-mortem
-                        // cause bit — see dynrows.rs).
                         (*rows).begin_drain(i as usize, dynrows::DYN_CAUSE_EXITED);
+                        if let Some(status) = exit_status {
+                            (*rows).note_exit_status(i as usize, status);
+                        }
                     }
                     print("[spawn-srv] row ");
                     print_u64(i);
@@ -7005,6 +7013,15 @@ fn spawn_op_kill(idx: u64) -> u64 {
 /// The shell-side poll loop owns the actual blocking (see
 /// shell_wait_command); this handler never sleeps, so a `wait` on a
 /// LIVE row cannot wedge the single-threaded service.
+///
+/// Round-5 exit-status wire extension (dynrows::WAIT_REPLY_STATUS_FLAG
+/// pins the layout): the reply word0's low byte stays the
+/// SPAWN_REPLY_* code — wire codes unchanged; an EXITED verdict with
+/// a recorded status sets bit 8 and packs the u32 status word at
+/// bits 16..=47. Reply payload headroom carried the extension — the
+/// reply channel is word0+label only (ADR-0010 forbids extra words),
+/// so the status rides word0's upper span rather than a new field.
+/// Bare 15 remains legal and decodes `exited` with no recorded status.
 fn spawn_op_wait(idx: u64) -> u64 {
     if idx >= DYN_SPAWN_MAX {
         print("[spawn-srv] wait: index out of range\n");
@@ -7012,14 +7029,26 @@ fn spawn_op_wait(idx: u64) -> u64 {
     }
     let rows = &raw mut DYN_TASKS;
     let verdict = unsafe { (*rows).wait_verdict(idx as usize) };
-    let reply = match verdict {
-        dynrows::WAIT_VERDICT_RUNNING => SPAWN_REPLY_WAIT_RUNNING,
-        dynrows::WAIT_VERDICT_NO_TASK => SPAWN_REPLY_NOT_RUNNING,
+    let (reply, status) = match verdict {
+        dynrows::WAIT_VERDICT_RUNNING => (SPAWN_REPLY_WAIT_RUNNING, None),
+        dynrows::WAIT_VERDICT_NO_TASK => (SPAWN_REPLY_NOT_RUNNING, None),
         _ => match unsafe { (*rows).last_cause(idx as usize) } {
-            dynrows::DYN_CAUSE_EXITED => SPAWN_REPLY_WAIT_EXITED,
-            dynrows::DYN_CAUSE_KILLED => SPAWN_REPLY_WAIT_KILLED,
-            _ => SPAWN_REPLY_WAIT_GONE,
+            dynrows::DYN_CAUSE_EXITED => {
+                (SPAWN_REPLY_WAIT_EXITED, unsafe {
+                    (*rows).last_status(idx as usize)
+                })
+            }
+            dynrows::DYN_CAUSE_KILLED => (SPAWN_REPLY_WAIT_KILLED, None),
+            _ => (SPAWN_REPLY_WAIT_GONE, None),
         },
+    };
+    // Pack: code byte | status-present flag (bit 8) | u32 status at
+    // bits 16..=47. Only EXITED rows can carry Some — `note_exit_status`
+    // refuses any other cause, so a KILLED verdict can never set the
+    // flag bit.
+    let reply = match status {
+        Some(s) => reply | dynrows::WAIT_REPLY_STATUS_FLAG | ((s as u64) << 16),
+        None => reply,
     };
     if reply != SPAWN_REPLY_WAIT_RUNNING {
         // One deterministic serial line per terminal verdict — the
@@ -7029,10 +7058,16 @@ fn spawn_op_wait(idx: u64) -> u64 {
         print("[spawn-srv] wait row ");
         print_u64(idx);
         print(" -> ");
-        match reply {
-            SPAWN_REPLY_WAIT_EXITED => print("exited"),
-            SPAWN_REPLY_WAIT_KILLED => print("killed"),
-            SPAWN_REPLY_NOT_RUNNING => print("not running"),
+        match reply & 0xFF {
+            x if x == SPAWN_REPLY_WAIT_EXITED => {
+                print("exited");
+                if let Some(s) = status {
+                    print(" status=");
+                    print_u64(s as u64);
+                }
+            }
+            x if x == SPAWN_REPLY_WAIT_KILLED => print("killed"),
+            x if x == SPAWN_REPLY_NOT_RUNNING => print("not running"),
             _ => print("gone"),
         }
         print("\n");
@@ -10419,32 +10454,46 @@ fn shell_wait_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
         } else {
             timeouts = 0;
         }
-        if reply != 14 && reply != u64::MAX - 1 {
+        // Round-5 wire decode: reply word0's LOW BYTE is the verdict
+        // code (wire codes unchanged); bit 8 marks an EXITED reply
+        // carrying a recorded u32 status word at bits 16..=47 (the
+        // same layout dynrows::decode_wait_reply pins — spelled out by
+        // hand here because .shell.text cannot call into .text).
+        let code = reply & 0xFF;
+        if code != 14 && reply != u64::MAX - 1 {
             // Terminal reply: a recorded verdict or a typed refusal.
-            if reply == 15 {
+            if code == 15 {
                 // SPAWN_REPLY_WAIT_EXITED
                 shell_write_str(shell_shmem, &raw const *b"wait: task " as *const u8, 11);
                 shell_print_u64(shell_shmem, idx);
-                shell_write_str(shell_shmem, &raw const *b" exited\r\n" as *const u8, 9);
-            } else if reply == 16 {
-                // SPAWN_REPLY_WAIT_KILLED
+                shell_write_str(shell_shmem, &raw const *b" exited" as *const u8, 7);
+                if reply & 0x100 != 0 {
+                    // Status flag set: the u32 word rides bits 16..=47.
+                    shell_write_str(shell_shmem, &raw const *b" (status " as *const u8, 9);
+                    shell_print_u64(shell_shmem, (reply >> 16) & 0xFFFF_FFFF);
+                    shell_write_str(shell_shmem, &raw const *b")" as *const u8, 1);
+                }
+                shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+            } else if code == 16 {
+                // SPAWN_REPLY_WAIT_KILLED — no status field: a killed
+                // generation records none, so none is printed.
                 shell_write_str(shell_shmem, &raw const *b"wait: task " as *const u8, 11);
                 shell_print_u64(shell_shmem, idx);
                 shell_write_str(shell_shmem, &raw const *b" killed\r\n" as *const u8, 9);
-            } else if reply == 17 {
+            } else if code == 17 {
                 // SPAWN_REPLY_WAIT_GONE — ended with no recorded cause
                 // (unreachable on today's transition table).
                 shell_write_str(shell_shmem, &raw const *b"wait: task " as *const u8, 11);
                 shell_print_u64(shell_shmem, idx);
                 shell_write_str(shell_shmem, &raw const *b" ended\r\n" as *const u8, 8);
-            } else if reply == 7 {
+            } else if code == 7 {
                 // SPAWN_REPLY_BAD_INDEX
                 shell_write_str(
                     shell_shmem,
                     &raw const *b"wait: no such task - 'tasks' lists spawn rows\r\n" as *const u8,
                     47,
                 );
-            } else if reply == 8 {
+            } else if code == 8 {
                 // SPAWN_REPLY_NOT_RUNNING — FREE row with no completed
                 // generation: nothing to join.
                 shell_write_str(shell_shmem, &raw const *b"wait: task " as *const u8, 11);
@@ -10521,13 +10570,20 @@ fn shell_wait_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
 #[unsafe(link_section = ".shell.text")]
 fn shell_wait_all_command(shell_shmem: *mut SharedBuffer) {
     let shell_p2c = unsafe { &raw mut (*shell_shmem).p2c as *mut ShmemQueue };
-    // Per-row outcome: 0 = open; otherwise the reply code that closed
-    // the row (verdicts 15/16/17, idle 7/8). DYN_SPAWN_MAX = 4.
+    // Per-row outcome: 0 = open; otherwise the reply CODE BYTE that
+    // closed the row (verdicts 15/16/17, idle 7/8 — the round-5 wire
+    // packs a status word above the code byte on flagged EXITED
+    // replies, so the code must be masked out of word0). DYN_SPAWN_MAX
+    // = 4. `st[]` is the parallel status slot: u64::MAX = no recorded
+    // status (killed/gone/idle/bare-exited), else the u32 word.
     let mut ver_raw = core::mem::MaybeUninit::<[u64; 4]>::uninit();
     let ver_ptr = ver_raw.as_mut_ptr() as *mut u64;
+    let mut st_raw = core::mem::MaybeUninit::<[u64; 4]>::uninit();
+    let st_ptr = st_raw.as_mut_ptr() as *mut u64;
     let mut zi = 0usize;
     while zi < 4 {
         unsafe { asm_write_u64((ver_ptr as usize + zi * 8) as *mut u64, 0) };
+        unsafe { asm_write_u64((st_ptr as usize + zi * 8) as *mut u64, u64::MAX) };
         zi += 1;
     }
     let mut word_raw = core::mem::MaybeUninit::<u64>::uninit();
@@ -10560,17 +10616,28 @@ fn shell_wait_all_command(shell_shmem: *mut SharedBuffer) {
                 out_ptr as u64,
                 10_000_000,
             );
-            if reply == 14 {
+            let code = reply & 0xFF;
+            if code == 14 {
                 // SPAWN_REPLY_WAIT_RUNNING — still LIVE; probe again.
                 any_open = true;
-            } else if reply == 15 || reply == 16 || reply == 17
-                || reply == 7 || reply == 8
+            } else if code == 15 || code == 16 || code == 17
+                || code == 7 || code == 8
             {
                 // Terminal verdict (15/16/17) or idle (7 BAD_INDEX /
-                // 8 NOT_RUNNING): record the closing code.
+                // 8 NOT_RUNNING): record the closing code byte — and
+                // for a flagged EXITED reply, the u32 status at bits
+                // 16..=47 (same layout dynrows::decode_wait_reply pins).
                 unsafe {
-                    asm_write_u64((ver_ptr as usize + row as usize * 8) as *mut u64, reply)
+                    asm_write_u64((ver_ptr as usize + row as usize * 8) as *mut u64, code)
                 };
+                if code == 15 && reply & 0x100 != 0 {
+                    unsafe {
+                        asm_write_u64(
+                            (st_ptr as usize + row as usize * 8) as *mut u64,
+                            (reply >> 16) & 0xFFFF_FFFF,
+                        )
+                    };
+                }
             } else if reply == u64::MAX - 1 {
                 // SYS_ERR_IPC_TIMEOUT — server mid-reap or dead; the
                 // row stays open and the timeout bound below applies.
@@ -10622,10 +10689,17 @@ fn shell_wait_all_command(shell_shmem: *mut SharedBuffer) {
     while row < 4 {
         let v = unsafe { asm_read_u64((ver_ptr as usize + row as usize * 8) as *const u64) };
         if v == 15 || v == 16 || v == 17 {
+            let st = unsafe { asm_read_u64((st_ptr as usize + row as usize * 8) as *const u64) };
             shell_write_str(shell_shmem, &raw const *b"wait: task " as *const u8, 11);
             shell_print_u64(shell_shmem, row);
             if v == 15 {
-                shell_write_str(shell_shmem, &raw const *b" exited\r\n" as *const u8, 9);
+                shell_write_str(shell_shmem, &raw const *b" exited" as *const u8, 7);
+                if st != u64::MAX {
+                    shell_write_str(shell_shmem, &raw const *b" (status " as *const u8, 9);
+                    shell_print_u64(shell_shmem, st);
+                    shell_write_str(shell_shmem, &raw const *b")" as *const u8, 1);
+                }
+                shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
             } else if v == 16 {
                 shell_write_str(shell_shmem, &raw const *b" killed\r\n" as *const u8, 9);
             } else {

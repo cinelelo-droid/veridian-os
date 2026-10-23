@@ -64,6 +64,12 @@ pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// success — the caller is switched out permanently and the teardown
 /// (CSpace here, VSpace + TCB via the post-switch reaper) completes in
 /// another context. No POSIX semantics: this is capability-model exit.
+/// LANE-03 exit status: RDI carries the caller's exit-status word; the
+/// bounded contract is u32, fail-closed (a word above u32::MAX refuses
+/// the exit before any teardown). An in-bound word lands on the
+/// pending-exit record, and the reaper stamps it onto every surviving
+/// TCB object bound to the dying generation before the binding
+/// tombstones — `SYS_TCB_GET_EXIT_STATUS` reads it post-mortem.
 pub const SYS_PROCESS_EXIT: u64 = 49;
 // ── R0.5 common virtualization ABI (Phase 14) ──────────────────────────
 // Capability-mediated Vm/Vcpu/GuestMemory lifecycle. There is deliberately
@@ -223,6 +229,19 @@ pub const STALLWATCH_OP_DUMP: u64 = 4;// ── Lane-08 virtio-rng entropy surfa
 /// Cap-free and read-only: the bytes came from a device queue the
 /// kernel owns; this only makes them reachable from ring 3.
 pub const SYS_GET_RANDOM: u64 = 74;
+
+/// Lane-03 exit status: `TcbObject` post-mortem read —
+/// `SYS_TCB_GET_EXIT_STATUS(tcb_cptr)`: RDI = TCB cptr (READ right) →
+/// RAX = the `u32` status word the last bound generation delivered to
+/// `SYS_PROCESS_EXIT`, or `u64::MAX` when the object names no recorded
+/// exit (live or never-bound, a killed/external-teardown generation, or
+/// a cap resolving no live object). The status lives on the TCB
+/// OBJECT — stamped by the pending-exit reaper before the binding
+/// tombstones — so the verb deliberately reads the object record, not
+/// the (dead) binding. Cap-mediated: a TCB cap's holder reads the
+/// post-mortem word of the generation it supervised — no authority
+/// escalation; a real status is bounded `u32` and never aliases MAX.
+pub const SYS_TCB_GET_EXIT_STATUS: u64 = 75;
 
 
 // ── Lane-07 service liveness ─────────────────────────────────────────
