@@ -66,8 +66,9 @@ pub const D3_VFS_CLOSE: u64 = 0x43;
 /// server writes `stage[..len]` at the handle's offset and replies
 /// `D3_OP_DONE` (all-or-error — DONE implies the full `len` landed) or
 /// `D3_OP_ERR`. `len` beyond [`D3_VFS_STAGE_BYTES`] or beyond the staged
-/// coverage rejects — whole-chunk stage capacity is 2016 bytes (42 × 48),
-/// since a partial chunk never lands. The requester-side mirror of
+/// coverage rejects; the stage itself is sized [`D3_VFS_STAGE_PADDED`]
+/// so a max-length stream's last (padded) chunk still splices and the
+/// full `D3_VFS_STAGE_BYTES` commits. The requester-side mirror of
 /// STORE_CHUNK+STORE_RANGE:
 /// there the requester streams into the PROVIDER's stage and commits a
 /// device range; here it streams into the SERVER's stage and commits a
@@ -363,13 +364,16 @@ mod tests {
 
     #[test]
     fn write_stage_geometry_matches_chunk_geometry() {
-        // The write-side geometry mirrors the provider's stage bound; the
-        // stage's whole-chunk capacity is 2016 bytes (a partial chunk at
-        // the boundary never lands — the commit's coverage check is the
-        // gate).
+        // The write-side geometry mirrors the provider's stage bound:
+        // 2048 = 42 × 48 + 32, so a max-size stream's last chunk is
+        // padded onto the grid and the stage carries one chunk of
+        // runway (2064) — the commit's coverage check is the gate, and
+        // the full logical capacity commits.
         assert_eq!(D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS * 8);
         assert_eq!(D3_VFS_STAGE_BYTES, 2048);
         assert_eq!(D3_VFS_STAGE_BYTES / D3_CHUNK_BYTES, 42);
+        assert_eq!(D3_VFS_STAGE_PADDED, 2064);
+        assert!(D3_VFS_STAGE_PADDED - D3_VFS_STAGE_BYTES < D3_CHUNK_BYTES);
     }
 
     #[test]

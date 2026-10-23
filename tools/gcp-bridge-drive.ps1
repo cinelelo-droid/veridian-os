@@ -613,12 +613,12 @@ if ($RealExec) {
     if ($FilePush) {
         Invoke-FilePush
         $client.Close()
-        Write-Drive ("verdict=PASS mode=realexec+filepush req=0x{0:x} exit=0 term=Exited refusal=EACCES oversize=E2BIG push=COMMITTED probes=EFBIG,EINVAL attempts=$execAttempt responses=4" -f $reqId)
+        Write-Drive ("verdict=PASS mode=realexec+filepush req=0x{0:x} exit=0 term=Exited refusal=EACCES oversize=E2BIG push=COMMITTED probes=EFBIG,EINVAL execAttempts=$execAttempt responses=4" -f $reqId)
         exit 0
     }
 
     $client.Close()
-    Write-Drive ("verdict=PASS mode=realexec req=0x{0:x} exit=0 term=Exited refusal=EACCES oversize=E2BIG attempts=$execAttempt responses=3" -f $reqId)
+    Write-Drive ("verdict=PASS mode=realexec req=0x{0:x} exit=0 term=Exited refusal=EACCES oversize=E2BIG execAttempts=$execAttempt responses=3" -f $reqId)
     exit 0
 }
 

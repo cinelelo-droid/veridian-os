@@ -26,8 +26,8 @@ use crate::d3_contract::{
     D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK,
     D3_OP_STORE_RANGE, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_LIST,
     D3_VFS_LIST_ENTRY_BYTES, D3_VFS_LIST_MAX_BYTES, D3_VFS_LIST_NAME_LEN, D3_VFS_OPEN,
-    D3_VFS_APPEND, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES, D3_VFS_STAT,
-    D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_VSTAT, D3_VFS_WCHUNK, D3_VFS_WRITE,
+    D3_VFS_APPEND, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES, D3_VFS_STAGE_PADDED,
+    D3_VFS_STAT, D3_VFS_SYNC, D3_VFS_UNMOUNT, D3_VFS_VSTAT, D3_VFS_WCHUNK, D3_VFS_WRITE,
 };
 use crate::vfs_chunk_receiver::ChunkReceiver;
 
@@ -347,7 +347,7 @@ fn feed_wchunk(stage: &mut [u8], staged: &mut usize, byte_off: usize, data: &[u8
 
 #[test]
 fn write_commit_requires_coverage() {
-    let mut stage = vec![0u8; D3_VFS_STAGE_BYTES];
+    let mut stage = vec![0u8; D3_VFS_STAGE_PADDED];
     let mut staged = 0usize;
     let payload = [0xCCu8; 96];
     assert!(feed_wchunk(&mut stage, &mut staged, 0, &payload[..48]));
@@ -361,7 +361,7 @@ fn write_commit_requires_coverage() {
 
 #[test]
 fn dropped_middle_wchunk_dooms_the_commit() {
-    let mut stage = vec![0u8; D3_VFS_STAGE_BYTES];
+    let mut stage = vec![0u8; D3_VFS_STAGE_PADDED];
     let mut staged = 0usize;
     assert!(feed_wchunk(&mut stage, &mut staged, 0, &[0x11; 48]));
     // chunk for off=48 lost on the wire; the third chunk is dropped by
@@ -373,18 +373,26 @@ fn dropped_middle_wchunk_dooms_the_commit() {
 }
 
 #[test]
-fn write_stage_whole_chunk_ceiling_is_2016() {
+fn write_stage_padded_grid_commits_the_full_2048() {
     // 2048 / 48 = 42.67 — the 43rd chunk's span [2016, 2064) overflows
-    // the stage and drops, so 2016 is the largest committable write.
-    let mut stage = vec![0u8; D3_VFS_STAGE_BYTES];
+    // a logical-length stage; the production WRITE_STAGE is padded to
+    // the chunk grid (D3_VFS_STAGE_PADDED = 2064), so it splices and
+    // the stream's staged coverage reaches 2064 ≥ 2048 — the whole
+    // stage's logical capacity commits. A chunk past the padded bound
+    // still drops, so coverage can never fabricate a commit.
+    let mut stage = vec![0u8; D3_VFS_STAGE_PADDED];
     let mut staged = 0usize;
-    for off in (0..2016).step_by(D3_CHUNK_BYTES) {
+    for off in (0..2048).step_by(D3_CHUNK_BYTES) {
         assert!(feed_wchunk(&mut stage, &mut staged, off, &[0x5Du8; 48]), "off {off}");
     }
-    assert_eq!(staged, 2016);
-    assert!(!feed_wchunk(&mut stage, &mut staged, 2016, &[0x5Du8; 48]));
-    assert!(!vfs_commit_ok(staged, D3_VFS_STAGE_BYTES));
-    assert!(vfs_commit_ok(staged, 2016));
+    assert_eq!(staged, D3_VFS_STAGE_PADDED);
+    // The stream's last 16 bytes are wire padding — a full-capacity
+    // commit reads only stage[..2048].
+    assert!(vfs_commit_ok(staged, D3_VFS_STAGE_BYTES));
+    // Off-grid: the next chunk overflows the padded stage and drops.
+    assert!(!feed_wchunk(&mut stage, &mut staged, 2064, &[0x5Du8; 48]));
+    // An over-capacity commit still refuses on the logical bound.
+    assert!(!vfs_commit_ok(staged, D3_VFS_STAGE_BYTES + 1));
 }
 
 #[test]
@@ -392,7 +400,7 @@ fn aborted_write_stream_cannot_leak_into_the_next() {
     // Stream A stages 96 bytes then dies; stream B restarts at off 0
     // (splice's restart rule) and commits its own length — A's bytes
     // never satisfy B's coverage.
-    let mut stage = vec![0u8; D3_VFS_STAGE_BYTES];
+    let mut stage = vec![0u8; D3_VFS_STAGE_PADDED];
     let mut staged = 0usize;
     assert!(feed_wchunk(&mut stage, &mut staged, 0, &[0xAA; 48]));
     assert!(feed_wchunk(&mut stage, &mut staged, 48, &[0xAA; 48]));
@@ -408,7 +416,7 @@ fn aborted_write_stream_cannot_leak_into_the_next() {
 fn wchunk_stream_with_byte_tail_commits_real_bytes() {
     // A 20-byte write: one WCHUNK whose only word carries 4 real bytes +
     // pad — the commit sees staged=48 ≥ 20 and the stage holds them.
-    let mut stage = vec![0u8; D3_VFS_STAGE_BYTES];
+    let mut stage = vec![0u8; D3_VFS_STAGE_PADDED];
     let mut staged = 0usize;
     let payload: Vec<u8> = (0..20u8).map(|b| b + 1).collect();
     assert!(feed_wchunk(&mut stage, &mut staged, 0, &payload));
@@ -844,7 +852,7 @@ fn churn_write_stream_coverage_never_crosses_a_cycle() {
     // supply coverage to the NEXT round's commit: the unmount drains
     // `staged`, and splice's restart rule (byte_off==0) additionally
     // means a fresh stream never inherits offsets.
-    let mut stage = vec![0u8; D3_VFS_STAGE_BYTES];
+    let mut stage = vec![0u8; D3_VFS_STAGE_PADDED];
     let mut gate = MountGate::new();
     for round in 0..12u8 {
         let fill = 0x41 + round; // 'A'..'L', the per-cycle fill byte

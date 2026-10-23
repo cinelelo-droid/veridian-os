@@ -409,12 +409,12 @@ where
         // Zero-fill the minted extent before the directory commits —
         // a fresh file can never surface an abandoned extent's stale
         // bytes. The span is free space by construction, so a failed
-        // zeroing only ever scorches unallocated sectors. Batches stay
-        // under the provider stage's whole-chunk coverage: a chunk is
-        // only staged when `off + 48 <= 2048`, so a 2048-byte write
-        // leaves its tail [2016, 2048) unstaged — stale bytes would
-        // land on a 4-sector extent. Three sectors (1536 B) always fit.
-        const ZERO_BATCH_SECTORS: u64 = 3;
+        // zeroing only ever scorches unallocated sectors. Batches are
+        // the ADR-0009 accessor bound — D3_MAX_STREAM_SECTORS whole
+        // sectors (2048 B) — which the provider stage accepts whole now
+        // that it is padded to the wire chunk grid (a max-size store's
+        // last 48-byte chunk splices into runway, never drops).
+        const ZERO_BATCH_SECTORS: u64 = D3_MAX_STREAM_SECTORS as u64;
         let zeroed = [0u8; ZERO_BATCH_SECTORS as usize * D1_SECTOR_SIZE];
         let mut filled = 0u64;
         while filled < sector_count {
@@ -1898,10 +1898,11 @@ mod tests {
     #[test]
     fn create_at_the_bound_zero_fills_the_whole_extent_in_batches() {
         // byte_len = D1_CREATE_MAX_BYTES (2048) → a four-sector extent.
-        // The zero fill must cover every sector — and batched under
-        // the wire stage's whole-chunk coverage (a 2048-byte write's
-        // last chunk lands past the 2016-byte stage ceiling), the
-        // writer sees two calls: 3 sectors + 1 sector.
+        // The zero fill must cover every sector — one accessor call at
+        // the ADR-0009 bound (D3_MAX_STREAM_SECTORS = 4 sectors), which
+        // the provider stage accepts whole now that it is padded to the
+        // wire chunk grid (the stream's last 48-byte chunk splices into
+        // runway, never drops a max-size write's tail).
         let mut sectors = image(&[(b"hello.txt", 1, b"hi")]);
         sectors.resize(16, [0xEEu8; D1_SECTOR_SIZE]); // scorched tail
         let (log, store, mut transport) = logging_transport(sectors);
@@ -1918,7 +1919,7 @@ mod tests {
             .filter(|c| c.0 == "write")
             .copied()
             .collect();
-        assert_eq!(writes, vec![("write", 2, 3), ("write", 5, 1), ("write", 0, 1)]);
+        assert_eq!(writes, vec![("write", 2, 4), ("write", 0, 1)]);
         drop(calls);
         // All four extent sectors (lba 2..6) are zero, never stale.
         let guard = store.lock().unwrap();
