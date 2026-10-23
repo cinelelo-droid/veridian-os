@@ -55,18 +55,46 @@ impl<T> IrqMutex<T> {
 }
 
 impl<T: ?Sized> IrqMutex<T> {
-    /// Mask local interrupts, then spin until the lock is held. The guard
-    /// restores the previous IF state on drop.
+    /// Spin until the lock is held, then return with local interrupts
+    /// masked; the guard restores the previous IF state on drop.
+    ///
+    /// LANE-06: the WAIT phase is interruptible on purpose. Masking IF
+    /// only needs to cover the HOLD, not the contention: the irqsave
+    /// contract exists so an IRQ handler on this CPU can never spin on a
+    /// lock its own interrupted context holds — while *waiting*, this
+    /// CPU holds nothing, so an IRQ (timer, TLB-IPI, notify) can run
+    /// freely. The old mask-before-spin form turned every contended wait
+    /// into an IF=0 parked CPU: a TLB shootdown IPI targeting a
+    /// coordinator/edit-lock waiter could never be serviced, so the
+    /// initiator's ACK window expired deterministically under concurrent
+    /// map/unmap load (live `-smp 4` evidence:
+    /// `TimedOut { target_mask: 14, acknowledged_mask: 10 }` rolling back
+    /// `SYS_FRAME_MAP` on the spawn path). The same parked-CPU window
+    /// also masked the tick, which is what made long lock waits visible
+    /// as multi-second dispatch/console stalls. `cli` is issued per
+    /// attempt so the guard is only ever entered with IF=0; on a miss IF
+    /// is restored and the CPU keeps servicing interrupts while it
+    /// re-polls.
     pub fn lock(&self) -> IrqMutexGuard<'_, T> {
-        let was_enabled = crate::arch::x86_64::interrupts::interrupts_enabled();
-        if was_enabled {
-            unsafe {
-                core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
+        loop {
+            let was_enabled = crate::arch::x86_64::interrupts::interrupts_enabled();
+            if was_enabled {
+                unsafe {
+                    core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
+                }
             }
-        }
-        IrqMutexGuard {
-            guard: ManuallyDrop::new(self.inner.lock()),
-            was_enabled,
+            if let Some(guard) = self.inner.try_lock() {
+                return IrqMutexGuard {
+                    guard: ManuallyDrop::new(guard),
+                    was_enabled,
+                };
+            }
+            if was_enabled {
+                unsafe {
+                    core::arch::asm!("sti", options(nomem, nostack, preserves_flags));
+                }
+            }
+            core::hint::spin_loop();
         }
     }
 

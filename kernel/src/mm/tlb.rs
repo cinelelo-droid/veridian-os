@@ -280,9 +280,50 @@ pub unsafe fn send_tlb_shootdown_ipi(apic_id: u8) {
     unsafe { send_tlb_shootdown_ipi_apic(apic_id) }
 }
 
+/// LANE-06 shootdown starvation fix: total publish+IPI attempts before a
+/// transient target starvation is reported as `TimedOut`. Every IRQ-off
+/// hold in the kernel is contract-bounded (IrqMutex sections are queue
+/// mutations / bounded waits — a waiter parked with IF=0 *becomes*
+/// schedulable-for-IPI as soon as its lock lands), so a missed ACK window
+/// is transient by construction. One attempt can still be lost to a
+/// contended `PAGE_TABLE_EDIT_LOCK`/`CAP_SPACE`/serial hold or to a TCG
+/// host-scheduling gap, so the flush retries a bounded number of times —
+/// each attempt re-publishes under a fresh request id, drops the
+/// coordinator between rounds, and still fails closed if a target is
+/// genuinely wedged (a real deadlock outlasts every attempt).
+const MAX_SHOOTDOWN_ATTEMPTS: usize = 4;
+
 /// The acknowledged replacement for the previous fire-and-forget shootdown.
 /// A successful return authorizes callers to reclaim a removed leaf frame.
+///
+/// LANE-06: the entry point is now a bounded retry loop over
+/// `flush_vspace_invalidations_once`. Retrying is the *root* fix for the
+/// live `-smp 4` spawn failures (`SYS_FRAME_MAP` rolled back on
+/// `TimedOut { target_mask: 14, acknowledged_mask: 10 }`): the starved
+/// CPU was parked on an IRQ-off lock wait whose hold is bounded, so a
+/// fresh round lands its ACK as soon as the wait ends — while a real
+/// deadlock still exhausts the bound and refuses the reclaim.
 pub fn flush_vspace_invalidations_batched(
+    pml4: PhysAddr,
+    pages: &[VirtAddr],
+    operation: ShootdownOperation,
+) -> Result<(), TlbShootdownError> {
+    let mut attempt = 0usize;
+    loop {
+        match flush_vspace_invalidations_once(pml4, pages, operation) {
+            Err(TlbShootdownError::TimedOut { .. })
+                if attempt + 1 < MAX_SHOOTDOWN_ATTEMPTS =>
+            {
+                attempt += 1;
+            }
+            result => return result,
+        }
+    }
+}
+
+/// One publish → IPI → wait-for-ACKs round; see
+/// `flush_vspace_invalidations_batched` for the retry contract.
+fn flush_vspace_invalidations_once(
     pml4: PhysAddr,
     pages: &[VirtAddr],
     operation: ShootdownOperation,
@@ -292,6 +333,12 @@ pub fn flush_vspace_invalidations_batched(
     }
     let initiator = current_cpu_index();
     let local_bit = cpu_bit(initiator).ok_or(TlbShootdownError::UnsupportedCpu)?;
+    // The coordinator wait is interruptible: IrqMutex::lock masks IF only
+    // once the lock lands (lane-06 fix in irqmutex.rs), so a CPU parked
+    // here still services a TLB_IPI_VECTOR aimed at it instead of
+    // deterministically timing out the in-flight request. The HOLDER
+    // keeps IF=0 across its window by design — that bound is what makes
+    // every wait finite.
     let _serial = TLB_COORDINATOR.lock();
 
     let online_mask =
