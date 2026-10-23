@@ -547,3 +547,42 @@ fn serial_input_drain_is_bounded() {
         "LSR drain loop must carry an iteration bound"
     );
 }
+
+#[test]
+fn run_component_pin_is_stealable_ap_set() {
+    // stallwatch-r4 gate evidence: `run` children were hard-pinned to
+    // cpu1 (mask 0x2). cpu1 happens to host the serial-input driver —
+    // the only never-blocking pri-140 band — so under strict-priority
+    // arbitration every pri-128 child sat Ready-but-undispatched
+    // (watchdog dumps: q1 `cur=17 ready=7`, every spawned `tcb-child`
+    // `dc=0`), spawn_exit never exited, its row never freed, and the
+    // battery wedged on `spawn table full` a step early. Worse, the
+    // single-bit mask made the chain unstealable, so cpu2/cpu3 burned
+    // ~11k futile pull-task IPIs. The pin must cover the whole AP set
+    // (every online CPU except the BSP) so work stealing can drain the
+    // child off a hot queue; the BSP bit must stay clear.
+    let loader = tree_src("init/src/loader.rs");
+    let pin = loader
+        .find("set_affinity(tcb_slot,")
+        .expect("run-component affinity pin must remain");
+    let call = &loader[pin..pin + 200];
+    let arg_start = call.find(',').unwrap() + 1;
+    let arg_end = call[arg_start..].find(')').unwrap() + arg_start;
+    let mask_arg = call[arg_start..arg_end].trim();
+    assert!(
+        mask_arg != "0x2" && mask_arg != "0x1",
+        "single-CPU pin ({mask_arg}) reintroduces the q1 starvation wedge"
+    );
+    let mask = u64::from_str_radix(mask_arg.trim_start_matches("0x"), 16)
+        .or_else(|_| mask_arg.parse::<u64>())
+        .expect("pin mask must be a literal so the BSP bit is auditable");
+    assert_eq!(
+        mask & 0x1,
+        0,
+        "BSP bit must stay clear — the pin exists to keep `run` off cpu0"
+    );
+    assert!(
+        mask.count_ones() > 1,
+        "mask must span multiple APs so steal scans can admit the child"
+    );
+}

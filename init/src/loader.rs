@@ -1811,19 +1811,31 @@ pub fn spawn_component(
         return Err(SpawnFail::Failed);
     }
     // LANE-06 (SMP spawn pinning): while the component is still Inactive,
-    // pin it to the first AP (cpu1) via SYS_SET_AFFINITY mask=0x2. For a
-    // not-running, not-Ready thread `set_affinity` assigns
-    // `assigned_cpu` + `affinity_mask` directly, so the `tcb_start`
-    // below enqueues the child on cpu1's per-core queue and the pin
-    // keeps `run` components off the BSP console path (the starvation
-    // stall this lane targets). Fail-open by design: on a UP boot
-    // (online_mask=0x1) the kernel refuses mask 0x2, we print the
-    // refusal, and the kernel's own spawn-spread default applies —
-    // identical to pre-lane behaviour.
-    if libveridian::syscalls::set_affinity(tcb_slot, 0x2) == u64::MAX {
-        print("[loader] affinity pin cpu=1 mask=0x2 refused; spawn-spread default kept\n");
+    // confine it to the AP set (mask=0xE, every online CPU except the BSP)
+    // via SYS_SET_AFFINITY. The pin keeps `run` components off the BSP
+    // console path — the starvation stall this lane targets — while the
+    // multi-CPU mask keeps them stealable: the work-theft scan honours
+    // `affinity_mask & (1 << thief_cpu)`, so any idle AP may pull the
+    // child off a busy queue. The earlier single-CPU pin (mask=0x2) was a
+    // hard starvation defect observed live in the -smp 4 stallwatch gate:
+    // cpu1 happens to host the serial-input driver — the only
+    // never-blocking pri-140 thread — so every pri-128 child pinned there
+    // sat Ready-but-undispatched (`dc=0` across all watchdog dumps, q1
+    // `cur=17 ready=7`), `spawn_exit` never exited, its row never freed,
+    // and the battery wedged on `spawn table full` one step early. Worse,
+    // cpu2/cpu3 kept issuing futile pull-task IPIs against the
+    // unstealable q1 chain (~11k 0xfc services per run), delaying
+    // TLB-shootdown ACKs past the fixed window. A spread mask fixes both:
+    // for an Inactive thread `set_affinity` keeps `assigned_cpu` when it
+    // is already inside the mask (spawn-placement spread is retained) and
+    // remaps a BSP-assigned child to the first AP. Fail-open by design:
+    // on a UP boot (online_mask=0x1) the kernel refuses mask 0xE, we
+    // print the refusal, and the kernel's own spawn-spread default
+    // applies — identical to pre-lane behaviour.
+    if libveridian::syscalls::set_affinity(tcb_slot, 0xE) == u64::MAX {
+        print("[loader] affinity pin APs mask=0xe refused; spawn-spread default kept\n");
     } else {
-        print("[loader] affinity pin cpu=1 mask=0x2 ok\n");
+        print("[loader] affinity pin APs mask=0xe ok\n");
     }
     if tcb_start(tcb_slot) == u64::MAX {
         print("[loader] failed to start component TCB\n");
