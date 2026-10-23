@@ -11520,8 +11520,12 @@ fn shell_wait_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
             out_ptr as u64,
             10_000_000,
         );
-        if reply == u64::MAX - 1 {
-            // SYS_ERR_IPC_TIMEOUT — server busy (mid-reap) or dead.
+        if reply == u64::MAX || reply == u64::MAX - 1 {
+            // SYS_ERR_* while the server is mid-sweep (a live -smp 4 run
+            // showed a plain u64::MAX landing here while spawn-srv was in
+            // its wake/vfs-fallback pass — the same retryable class the
+            // other spawn call sites accept: `r == u64::MAX ||
+            // r == SYS_ERR_IPC_TIMEOUT`). Bounded: still capped at 30.
             timeouts += 1;
             if timeouts >= 30 {
                 shell_write_str(
@@ -11535,7 +11539,7 @@ fn shell_wait_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
         } else {
             timeouts = 0;
         }
-        if reply != 14 && reply != u64::MAX - 1 {
+        if reply != 14 && reply != u64::MAX && reply != u64::MAX - 1 {
             // Terminal reply: a recorded verdict or a typed refusal.
             if reply == 15 {
                 // SPAWN_REPLY_WAIT_EXITED
