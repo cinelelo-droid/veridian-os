@@ -6939,9 +6939,10 @@ fn spawn_op_tasks() -> u64 {
 }
 /// LANE-09 `mem` (SPAWN_OP_MEM): the init-side memory picture the
 /// shell cannot read off the shared telemetry page —
-///   * `frameut`'s spawn-pool shadow: live free bytes on the
-///     slot-19 untyped (the kernel's monotonic watermark, shadowed
-///     init-side by the lane-09 accounting),
+///   * `frameut`'s untyped-watermark shadows: every RAM untyped the
+///     kernel handed init (slot-19 spawn pool, slot-23 frame pool,
+///     slot-1 bootstrap, the agent-mem/agent-img pool families),
+///     each a strict equality with the kernel's monotonic watermark,
 ///   * every LIVE dyn row's mapped-page footprint (`note_mapped`,
 ///     recorded at spawn commit) — the per-row residency figure a
 ///     bare pool counter cannot show.
@@ -6953,14 +6954,40 @@ fn spawn_op_mem() -> u64 {
         return SPAWN_REPLY_SPAWN_FAILED;
     }
     let mut w = SvcWriter::new();
-    w.bytes(b"spawn pool (slot-19 untyped):\r\n");
-    w.bytes(b"  free=");
-    w.u64_dec(frameut::free_bytes());
-    w.bytes(b" of ");
-    w.u64_dec(frameut::POOL_BYTES);
-    w.bytes(b" bytes (watermark=");
-    w.u64_dec(frameut::watermark());
-    w.bytes(b")\r\n");
+    // r5: one line per RAM untyped — free/capacity/watermark, all
+    // bytes. Only the spawn pool can ever see its watermark retreat
+    // (SYS_UNTYPED_RESET); the rest are monotonic for the boot.
+    w.bytes(b"untyped watermarks (init-shadowed; bytes):\r\n");
+    if !w.room(90) {
+        w.full = true;
+    } else {
+        w.bytes(b"  spawn pool  (slot-19, resettable): free=");
+        w.u64_dec(frameut::free_bytes());
+        w.bytes(b" of ");
+        w.u64_dec(frameut::POOL_BYTES);
+        w.bytes(b" (watermark=");
+        w.u64_dec(frameut::watermark());
+        w.bytes(b")\r\n");
+    }
+    const OTHER_POOLS: [(usize, &[u8]); 4] = [
+        (frameut::POOL_FRAME, b"  frame pool  (slot-23):              free="),
+        (frameut::POOL_BOOTSTRAP, b"  bootstrap   (slot-1):               free="),
+        (frameut::POOL_AGENT_MEM, b"  agent-mem   (slots 24-28,32):       free="),
+        (frameut::POOL_AGENT_IMG, b"  agent-img   (slots 29,31):          free="),
+    ];
+    for &(pool, label) in OTHER_POOLS.iter() {
+        if !w.room(80) {
+            w.full = true;
+            break;
+        }
+        w.bytes(label);
+        w.u64_dec(frameut::free_for(pool));
+        w.bytes(b" of ");
+        w.u64_dec(frameut::pool_capacity(pool));
+        w.bytes(b" (watermark=");
+        w.u64_dec(frameut::watermark_for(pool));
+        w.bytes(b")\r\n");
+    }
     let rows = &raw const DYN_TASKS;
     w.bytes(b"rows (mapped pages at spawn):\r\n");
     let mut live = 0u64;
@@ -10892,8 +10919,8 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"mem" as *const u8, 3) {
         shell_write_str(
             shell_shmem,
-            &raw const *b"  mem - memory stats: PMM buddy frames/orders, spawn pool, rows,\r\n        plus system telemetry (context switches, syscalls, faults)\r\n  usage: mem\r\n" as *const u8,
-            154,
+            &raw const *b"  mem - memory stats: PMM buddy frames/orders, untyped pools, rows,\r\n        plus system telemetry (context switches, syscalls, faults)\r\n  usage: mem\r\n" as *const u8,
+            151,
         );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"ps" as *const u8, 2) {
         shell_write_str(
@@ -11063,7 +11090,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
-            &raw const *b"  mem           PMM/pool/row memory stats + system telemetry\r\n" as *const u8,
+            &raw const *b"  mem           PMM/pools/rows memory stats + system telemetry\r\n" as *const u8,
             64,
         );
         shell_write_str(
@@ -11421,7 +11448,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_write_str(
             shell_shmem,
             &raw const *b"\r\nMemory (PMM buddy allocator):\r\n" as *const u8,
-            37,
+            33,
         );
         shell_write_str(
             shell_shmem,
@@ -11450,7 +11477,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_write_str(
             shell_shmem,
             &raw const *b" MiB)\r\n  orders (free frames):" as *const u8,
-            32,
+            30,
         );
         // Per-order free-frame counts - the fragmentation picture
         // a bare `free` hides. 11 fixed cells, no allocation.
@@ -11467,7 +11494,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_write_str(
             shell_shmem,
             &raw const *b"\r\n  largest free order: " as *const u8,
-            26,
+            24,
         );
         if pmm_max == u64::MAX {
         shell_write_str(
@@ -11481,7 +11508,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_write_str(
             shell_shmem,
             &raw const *b"\r\n" as *const u8,
-            4,
+            2,
         );
         // Init-side half: spawn-pool watermark + per-row mapped
         // pages live in init's address space - one service op.

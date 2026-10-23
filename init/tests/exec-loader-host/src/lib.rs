@@ -1584,7 +1584,10 @@ mod frameut_tests {
     /// Shadow sync: `note_carve` advances the atomic watermark exactly
     /// like the kernel; `note_reset` returns it to zero ONLY because
     /// the syscall reported the pool zeroed. One test owns the global
-    /// shadow so the sequence is deterministic.
+    /// shadow so the sequence is deterministic — this is also the only
+    /// test that may touch `note_carve_for` (the multi-pool shadows
+    /// share the same global cells; a second writer would race under
+    /// libtest's parallel threads).
     #[test]
     fn shadow_carve_and_reset_sync() {
         // Carve a whole spawn (cnode+endpoint+scratch+2 pages) and the
@@ -1602,6 +1605,113 @@ mod frameut_tests {
         assert_eq!(watermark(), 0);
         assert_eq!(free_bytes(), POOL_BYTES);
         assert!(!reset_worth_attempting());
+
+        // ── r5 multi-pool: note_carve_for charges by source cptr ──
+        use veridian_shared::slot_layout as slots;
+        // A carve sourced from each tracked pool lands on exactly that
+        // pool's shadow — and nowhere else.
+        note_carve_for(slots::BOOTSTRAP_ROOT_SPAWN_UNTYPED_SLOT, CNODE_BITS);
+        assert_eq!(watermark_for(POOL_SPAWN), advance(0, CNODE_BITS));
+        assert_eq!(watermark_for(POOL_FRAME), 0);
+        assert_eq!(watermark_for(POOL_BOOTSTRAP), 0);
+        // note_carve and note_carve_for agree on the spawn pool.
+        note_carve(ENDPOINT_BITS);
+        note_carve_for(
+            slots::BOOTSTRAP_ROOT_SPAWN_UNTYPED_SLOT,
+            ENDPOINT_BITS,
+        );
+        assert_eq!(watermark(), watermark_for(POOL_SPAWN));
+        // Frame pool: the row-TCB source is slot 23.
+        note_carve_for(slots::BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT, TCB_BITS);
+        assert_eq!(watermark_for(POOL_FRAME), advance(0, TCB_BITS));
+        // Bootstrap: retype_notification's source is slot 1.
+        note_carve_for(
+            slots::BOOTSTRAP_ROOT_UNTYPED_SLOT,
+            veridian_shared::syscall_abi::NOTIFICATION_SIZE_BITS,
+        );
+        assert!(watermark_for(POOL_BOOTSTRAP) > 0);
+        // Agent pools aggregate across their slot families.
+        note_carve_for(
+            veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[0],
+            FRAME_BITS,
+        );
+        note_carve_for(
+            veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[3],
+            FRAME_BITS,
+        );
+        assert_eq!(
+            watermark_for(POOL_AGENT_MEM),
+            advance(advance(0, FRAME_BITS), FRAME_BITS)
+        );
+        note_carve_for(
+            veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS[1],
+            FRAME_BITS,
+        );
+        assert_eq!(watermark_for(POOL_AGENT_IMG), advance(0, FRAME_BITS));
+        // Untracked sources (slot-20 MMIO, slot-21 IoMem path) move
+        // nothing.
+        let before: u64 = (0..POOL_COUNT).map(watermark_for).sum();
+        note_carve_for(20, FRAME_BITS);
+        note_carve_for(21, FRAME_BITS);
+        let after: u64 = (0..POOL_COUNT).map(watermark_for).sum();
+        assert_eq!(before, after);
+        // Capacities: singles are 4 MiB, aggregates sum their family.
+        assert_eq!(pool_capacity(POOL_SPAWN), POOL_BYTES);
+        assert_eq!(pool_capacity(POOL_FRAME), POOL_BYTES);
+        assert_eq!(pool_capacity(POOL_BOOTSTRAP), POOL_BYTES);
+        assert_eq!(
+            pool_capacity(POOL_AGENT_MEM),
+            POOL_BYTES
+                * veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() as u64
+        );
+        assert_eq!(
+            pool_capacity(POOL_AGENT_IMG),
+            POOL_BYTES
+                * veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.len() as u64
+        );
+        // free_for = capacity - watermark, saturating.
+        assert_eq!(
+            free_for(POOL_FRAME),
+            pool_capacity(POOL_FRAME) - watermark_for(POOL_FRAME)
+        );
+        // Only the spawn pool resets: note_reset leaves the other
+        // shadows monotonic, matching the kernel's per-pool reset.
+        note_reset();
+        assert_eq!(watermark_for(POOL_SPAWN), 0);
+        assert!(watermark_for(POOL_FRAME) > 0);
+        assert!(watermark_for(POOL_BOOTSTRAP) > 0);
+        assert!(watermark_for(POOL_AGENT_MEM) > 0);
+        assert!(watermark_for(POOL_AGENT_IMG) > 0);
+    }
+
+    /// `pool_index` is the pure source→pool map behind `note_carve_for`
+    /// — no global state, safe to pin beside the single-owner test.
+    #[test]
+    fn pool_index_maps_every_ram_untyped() {
+        use veridian_shared::slot_layout as slots;
+        assert_eq!(
+            pool_index(slots::BOOTSTRAP_ROOT_SPAWN_UNTYPED_SLOT),
+            Some(POOL_SPAWN)
+        );
+        assert_eq!(
+            pool_index(slots::BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT),
+            Some(POOL_FRAME)
+        );
+        assert_eq!(
+            pool_index(slots::BOOTSTRAP_ROOT_UNTYPED_SLOT),
+            Some(POOL_BOOTSTRAP)
+        );
+        for &s in veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.iter() {
+            assert_eq!(pool_index(s), Some(POOL_AGENT_MEM));
+        }
+        for &s in veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.iter() {
+            assert_eq!(pool_index(s), Some(POOL_AGENT_IMG));
+        }
+        // Device-memory and arbitrary slots are untracked.
+        assert_eq!(pool_index(20), None);
+        assert_eq!(pool_index(21), None);
+        assert_eq!(pool_index(0), None);
+        assert_eq!(pool_index(999), None);
     }
 
     /// Verdict mapping: the syscall's return word has exactly three

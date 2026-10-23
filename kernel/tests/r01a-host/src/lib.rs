@@ -7513,6 +7513,15 @@ pub mod lane09_spawn_pool_reset;
 #[cfg(test)]
 pub mod lane09_pf_decode;
 
+// Lane 09 (memory-mm) round 4: `mem` observability — the shared
+// telemetry-page ABI is `#[path]`-mounted verbatim (append-only /
+// one-page contract), the production BuddyAllocator publish path is
+// driven end-to-end through the thread-local `record_pmm_snapshot`
+// capture stub, and the guest-facing wiring (park call site,
+// SPAWN_OP_MEM, fault_probe staging) is source-pinned.
+#[cfg(test)]
+pub mod lane09_mem_telemetry;
+
 /// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
 /// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ
 /// edge does not exist, so it forwards to the same mutual-exclusion

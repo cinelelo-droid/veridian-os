@@ -323,8 +323,10 @@ pub(crate) fn retype_endpoint_from(source_cptr: u64, dest_cptr: u64) -> u64 {
             1,
         )
     };
-    if rc != u64::MAX && source_cptr == CPTR_SPAWN_UNTYPED {
-        crate::frameut::note_carve(ENDPOINT_SIZE_BITS);
+    if rc != u64::MAX {
+        // LANE-09 r5: charge whichever pool sourced the carve — the
+        // shadow dispatch in frameut maps every RAM untyped slot.
+        crate::frameut::note_carve_for(source_cptr, ENDPOINT_SIZE_BITS);
     }
     rc
 }
@@ -346,8 +348,8 @@ pub(crate) fn retype_cnode_from_into(source_cptr: u64, dest_cptr: u64, radix_bit
             1,
         )
     };
-    if rc != u64::MAX && source_cptr == CPTR_SPAWN_UNTYPED {
-        crate::frameut::note_carve(radix_bits as u8);
+    if rc != u64::MAX {
+        crate::frameut::note_carve_for(source_cptr, radix_bits as u8);
     }
     rc
 }
@@ -499,7 +501,7 @@ pub(crate) fn tcb_fault_get_snapshot(tcb_cptr: u64, out: &mut FaultSnapshotAbi) 
 }
 
 pub(crate) fn retype_notification(dest_cptr: u64) -> u64 {
-    unsafe {
+    let rc = unsafe {
         syscall(
             SYS_RETYPE,
             CPTR_BOOTSTRAP_UNTYPED,
@@ -508,7 +510,13 @@ pub(crate) fn retype_notification(dest_cptr: u64) -> u64 {
             NOTIFICATION_SIZE_BITS as u64,
             1,
         )
+    };
+    if rc != u64::MAX {
+        // LANE-09 r5: bootstrap-sourced, but still a real carve — the
+        // slot-1 shadow must see it or `mem` under-reports.
+        crate::frameut::note_carve_for(CPTR_BOOTSTRAP_UNTYPED, NOTIFICATION_SIZE_BITS);
     }
+    rc
 }
 
 pub(crate) fn retype_frame_4k_into(dest_cptr: u64) -> u64 {
@@ -526,8 +534,8 @@ pub(crate) fn retype_frame_4k_from_into(source_cptr: u64, dest_cptr: u64) -> u64
             1,
         )
     };
-    if rc != u64::MAX && source_cptr == CPTR_SPAWN_UNTYPED {
-        crate::frameut::note_carve(FRAME_4K_SIZE_BITS);
+    if rc != u64::MAX {
+        crate::frameut::note_carve_for(source_cptr, FRAME_4K_SIZE_BITS);
     }
     rc
 }
@@ -556,8 +564,8 @@ pub(crate) fn retype_tcb_from(source_cptr: u64, dest_cptr: u64) -> u64 {
             1,
         )
     };
-    if rc != u64::MAX && source_cptr == CPTR_SPAWN_UNTYPED {
-        crate::frameut::note_carve(TCB_SIZE_BITS);
+    if rc != u64::MAX {
+        crate::frameut::note_carve_for(source_cptr, TCB_SIZE_BITS);
     }
     rc
 }

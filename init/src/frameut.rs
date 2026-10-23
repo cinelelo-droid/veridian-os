@@ -1,6 +1,10 @@
 //! Lane-09 spawn-pool shadow accounting — a host-testable model of
 //! the kernel's monotonic watermark for the slot-19 dedicated spawn
-//! pool (`CPTR_SPAWN_UNTYPED` = `BOOTSTRAP_ROOT_SPAWN_UNTYPED_SLOT`).
+//! pool (`CPTR_SPAWN_UNTYPED` = `BOOTSTRAP_ROOT_SPAWN_UNTYPED_SLOT`),
+//! plus (r5) the same model keyed by retype source for every other RAM
+//! untyped `create_root_cspace` hands init — slot-23 frame pool,
+//! slot-1 bootstrap, and the AGENT_MEM/AGENT_IMG pool aggregates the
+//! `mem` verb renders.
 //!
 //! # Why a shadow
 //!
@@ -21,18 +25,23 @@
 //! charge is per-boot — one carve per row, then `tcb_warm` rebinds.)
 //!
 //! Init cannot query the kernel watermark (no such syscall exists), so
-//! every successful `retype_*_from*` against `CPTR_SPAWN_UNTYPED` feeds
-//! the shadow here through the SAME align+carve math the kernel runs.
+//! every successful `SYS_RETYPE` — the four runtime.rs `retype_*_from*`
+//! wrappers plus `retype_notification` — feeds the pool its source
+//! cptr names through the SAME align+carve math the kernel runs.
 //! Exactness argument (audited at lane-09):
-//!   * every slot-19 carve goes through the four runtime.rs wrappers —
-//!     the only direct `SYS_RETYPE` call sites name sources 1/20/21;
+//!   * every RAM-untyped carve goes through those five call sites —
+//!     the only direct `SYS_RETYPE` call sites left name sources
+//!     20/21 (the MMIO/IoMem device paths — not RAM-accounted) or run
+//!     negative probes on slot 1 that the kernel refuses without
+//!     moving its watermark;
 //!   * the shadow advances only on a successful syscall, matching the
 //!     kernel (it restores the watermark when the registry alloc or the
 //!     slot insert fails — both return u64::MAX to us);
-//!   * between resets the kernel watermark never retreats, so the
+//!   * between resets the kernel watermark never retreats, so each
 //!     shadow is a strict equality, not an estimate;
 //!   * `note_reset` fires ONLY after `SYS_UNTYPED_RESET` reports the
-//!     pool zeroed — the shadow then equals the kernel exactly (both 0).
+//!     spawn pool zeroed — that shadow then equals the kernel exactly
+//!     (both 0); the other pools are monotonic for the boot.
 //!
 //! `spawn_preflight` then simulates `spawn_component`'s whole carve
 //! sequence so a `run` that cannot fit refuses with the typed
@@ -121,21 +130,109 @@ pub fn spawn_end_watermark(watermark: u64, page_count: u64) -> Option<u64> {
     Some(wm)
 }
 
-/// Shadow of the kernel watermark — bytes of the 4 MiB pool already
-/// carved. Advanced ONLY by `note_carve`, only on successful retypes;
-/// zeroed ONLY by `note_reset`, only on a reported `SYS_UNTYPED_RESET`.
-static WATERMARK: AtomicU64 = AtomicU64::new(0);
+// ─── LANE-09 r5 (multi-pool watermarks) ─────────────────────────────
+//
+// The same align-then-bump model holds for EVERY RAM untyped the
+// kernel handed init: `create_root_cspace` mints them all as order-10
+// PMM blocks with watermark 0, so an init-side shadow that only moves
+// on a reported-success `SYS_RETYPE` stays a strict equality for each
+// pool — for exactly the same reasons the slot-19 shadow was exact
+// (watermark restored on carve failure, never piecemeal-returned).
+// Resetability differs: only slot-19 has `SYS_UNTYPED_RESET`; the rest
+// are monotonic for the boot.
+//
+// Pool ids (index into `WATERMARKS`):
+/// slot-19 spawn pool — resettable, all `spawn_component` mortal objects.
+pub const POOL_SPAWN: usize = 0;
+/// slot-23 frame pool — row TCBs + misc one-off consumers; monotonic.
+pub const POOL_FRAME: usize = 1;
+/// slot-1 bootstrap untyped — every boot-time and misc service object
+/// the loader/init does not charge to a dedicated pool.
+pub const POOL_BOOTSTRAP: usize = 2;
+/// Aggregate of `AGENT_MEM_UNTYPED_SLOTS` (slots 24-28,32) — the
+/// loader's child-heap/stack grant pools, 6 × 4 MiB.
+pub const POOL_AGENT_MEM: usize = 3;
+/// Aggregate of `AGENT_IMAGE_UNTYPED_SLOTS` (slots 29,31) — the
+/// loader's agent-image frame pools, 2 × 4 MiB.
+pub const POOL_AGENT_IMG: usize = 4;
+/// Number of shadowed pools.
+pub const POOL_COUNT: usize = 5;
 
-/// Account one successful carve out of the spawn pool. Called from the
-/// runtime.rs retype wrappers when `source_cptr == CPTR_SPAWN_UNTYPED`
-/// and the syscall returned success — never on a refusal.
-pub fn note_carve(size_bits: u8) {
-    // Manual CAS loop: `fetch_update` is deprecated on the pinned
-    // nightly while `try_update` is still unstable on the host test
-    // toolchain — compare_exchange is stable on both.
-    let mut wm = WATERMARK.load(Ordering::Relaxed);
+/// Shadow of the kernel watermarks — per-pool bytes already carved.
+/// Advanced ONLY by `note_carve`/`note_carve_for`, only on successful
+/// retypes; `WATERMARKS[POOL_SPAWN]` additionally zeroes via
+/// `note_reset`, only on a reported `SYS_UNTYPED_RESET`.
+static WATERMARKS: [AtomicU64; POOL_COUNT] = [
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+];
+
+/// Byte capacity behind a pool id — aggregates report the summed span.
+pub fn pool_capacity(pool: usize) -> u64 {
+    match pool {
+        POOL_AGENT_MEM => {
+            POOL_BYTES * veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() as u64
+        }
+        POOL_AGENT_IMG => {
+            POOL_BYTES * veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.len() as u64
+        }
+        _ => POOL_BYTES,
+    }
+}
+
+/// Map a `SYS_RETYPE` source cptr to its shadow pool. `None` for
+/// untracked sources — the only other one init carves is slot-20 MMIO
+/// (device memory, not a RAM pool, and never `SYS_UNTYPED_RESET`able).
+pub fn pool_index(source_cptr: u64) -> Option<usize> {
+    use veridian_shared::slot_layout as slots;
+    if source_cptr == slots::BOOTSTRAP_ROOT_SPAWN_UNTYPED_SLOT {
+        Some(POOL_SPAWN)
+    } else if source_cptr == slots::BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT {
+        Some(POOL_FRAME)
+    } else if source_cptr == slots::BOOTSTRAP_ROOT_UNTYPED_SLOT {
+        Some(POOL_BOOTSTRAP)
+    } else if veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.contains(&source_cptr)
+    {
+        Some(POOL_AGENT_MEM)
+    } else if veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.contains(&source_cptr)
+    {
+        Some(POOL_AGENT_IMG)
+    } else {
+        None
+    }
+}
+
+/// One successful carve, charged to the pool `source_cptr` names —
+/// the multi-pool entry point the runtime wrappers call with their
+/// actual `source_cptr` argument.
+pub fn note_carve_for(source_cptr: u64, size_bits: u8) {
+    let Some(pool) = pool_index(source_cptr) else {
+        return;
+    };
+    bump(&WATERMARKS[pool], size_bits);
+}
+
+/// Shadow watermark of one pool (bytes consumed, monotonic).
+pub fn watermark_for(pool: usize) -> u64 {
+    WATERMARKS[pool].load(Ordering::Relaxed)
+}
+
+/// Carvable bytes left in one pool.
+pub fn free_for(pool: usize) -> u64 {
+    pool_capacity(pool).saturating_sub(watermark_for(pool))
+}
+
+/// Shared CAS bump behind `note_carve`/`note_carve_for` — a manual
+/// compare_exchange loop: `fetch_update` is deprecated on the pinned
+/// nightly while `try_update` is still unstable on the host test
+/// toolchain — compare_exchange is stable on both.
+fn bump(counter: &AtomicU64, size_bits: u8) {
+    let mut wm = counter.load(Ordering::Relaxed);
     loop {
-        match WATERMARK.compare_exchange_weak(
+        match counter.compare_exchange_weak(
             wm,
             advance(wm, size_bits),
             Ordering::Relaxed,
@@ -147,22 +244,29 @@ pub fn note_carve(size_bits: u8) {
     }
 }
 
+/// Account one successful carve out of the spawn pool. Called from the
+/// runtime.rs retype wrappers when `source_cptr == CPTR_SPAWN_UNTYPED`
+/// and the syscall returned success — never on a refusal.
+pub fn note_carve(size_bits: u8) {
+    bump(&WATERMARKS[POOL_SPAWN], size_bits);
+}
+
 /// Mirror a reported `SYS_UNTYPED_RESET` success: the kernel zeroed the
 /// pool's watermark, so the shadow zeroes too. NEVER called
 /// speculatively — only after the syscall returns 0 (a BUSY verdict
 /// leaves the shadow untouched, matching the kernel exactly).
 pub fn note_reset() {
-    WATERMARK.store(0, Ordering::Relaxed);
+    WATERMARKS[POOL_SPAWN].store(0, Ordering::Relaxed);
 }
 
 /// Current shadow watermark (bytes consumed, monotonic between resets).
 pub fn watermark() -> u64 {
-    WATERMARK.load(Ordering::Relaxed)
+    watermark_for(POOL_SPAWN)
 }
 
 /// Bytes the shadow believes are still carvable.
 pub fn free_bytes() -> u64 {
-    POOL_BYTES.saturating_sub(watermark())
+    free_for(POOL_SPAWN)
 }
 
 /// `run`/GCP preflight: does a whole `spawn_component` fit the
