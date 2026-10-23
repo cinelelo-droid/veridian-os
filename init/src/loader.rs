@@ -1656,8 +1656,12 @@ pub fn spawn_component(
     // Fixed VA of the startup-argument page inside the component VSpace:
     // clear of the agent.ld image (0x400000..), the heap window
     // (0x5000_0000_0000+) and the 4-page main stack
-    // (0x7FFF_FFFE_0000..0x7FFF_FFFF_0000). The entry ABI hands this VA
-    // to the child in RDI — see the argv block below.
+    // (0x7FFF_FFFE_C000..0x7FFF_FFFF_0000). The entry ABI hands this VA
+    // to the child in RDI — see the argv block below. The ~256 MiB
+    // (65,515-page) gap between this page and the stack floor is the
+    // de-facto underflow band documented at the stack map below:
+    // nothing may ever be mapped here or a descending stack could hit
+    // it silently.
     const CHILD_ARGV_VADDR: u64 = 0x7FFF_F000_0000;
 
     // Map a page into the child through `recycle_slot`: retype, fill via
@@ -1750,7 +1754,19 @@ pub fn spawn_component(
         }
     }
 
-    // Stack: 4 pages at the canonical top, RW.
+    // Stack: 4 pages (16 KiB) at the canonical top, RW+NX.
+    // LANE-09 stack-safety: the guard band is structural — nothing is
+    // EVER mapped in (CHILD_ARGV_VADDR + 4096, stack_start), a ~256 MiB
+    // (65,515-page) unmapped moat, so a downward underflow always #PFs
+    // on the page directly below the floor. `pf_decode` then classifies
+    // it honestly: StackUnderflow when the faulting access is within
+    // 8 KiB of the live RSP (the recursion case), BelowMappingGuard
+    // when a non-RSP-proximate store lands in the band's first page
+    // (the page above IS the live stack floor). No guard frame is
+    // retyped or quota-charged — an unmapped page IS the guard.
+    // Residual: a single access >0xFFEB000 below RSP could skip the
+    // whole band and land on the argv page (writable) — unreachable
+    // from sequential frames; only a pathological one-shot offset.
     let stack_pages = 4u64;
     let stack_top = 0x7FFF_FFFF_0000;
     let stack_start = stack_top - stack_pages * 4096;
