@@ -27,9 +27,18 @@ struct RegistryRecvOutput {
     cap_slots: [u64; IPC_MAX_EXTRA_CAPS],
 }
 
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".registry_srv.text.start")]
-static REGISTRY_SRV_PAYLOAD_START: u8 = 0;
+// LANE-06: payload span anchors are the linker-script section edges
+// (`__registry_srv_start`/`__registry_srv_end` — declared in main.rs's
+// extern block), not in-section marker statics: the linker script's
+// `*(.registry_srv.text .registry_srv.text.*)` glob swallows
+// `.registry_srv.text.end` before its explicit KEEP, so a marker can
+// sort mid-section by codegen-unit link order (observed for .shell.text:
+// the tail past the marker carried shellkeys input handlers and the
+// shell #PF'd on the first keystroke). Section edges cannot drift.
+unsafe extern "C" {
+    static __registry_srv_start: u8;
+    static __registry_srv_end: u8;
+}
 
 // NOTE: We do NOT use a Rust slice .as_ptr() here because in debug mode that can
 // emit a call to a core function in .text which is not mapped in the registry VSpace.
@@ -386,34 +395,12 @@ extern "C" fn registry_server_entry() -> ! {
 
 #[inline(always)]
 pub fn registry_payload_start_addr() -> u64 {
-    let addr: u64;
-    unsafe {
-        core::arch::asm!(
-            "lea {out}, [rip + {payload_sym}]",
-            out = out(reg) addr,
-            payload_sym = sym REGISTRY_SRV_PAYLOAD_START,
-            options(nostack, preserves_flags)
-        );
-    }
-    addr
+    core::ptr::addr_of!(__registry_srv_start) as u64
 }
-
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".registry_srv.text.end")]
-static REGISTRY_SRV_PAYLOAD_END: u8 = 0;
 
 #[inline(always)]
 pub fn registry_payload_end_inclusive_addr() -> u64 {
-    let addr: u64;
-    unsafe {
-        core::arch::asm!(
-            "lea {out}, [rip + {payload_sym}]",
-            out = out(reg) addr,
-            payload_sym = sym REGISTRY_SRV_PAYLOAD_END,
-            options(nostack, preserves_flags)
-        );
-    }
-    addr
+    (core::ptr::addr_of!(__registry_srv_end) as u64) - 1
 }
 
 #[inline(always)]

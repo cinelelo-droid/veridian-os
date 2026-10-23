@@ -43,6 +43,29 @@ unsafe extern "C" {
     static __rodata_start: u8;
     static __rodata_end: u8;
     static __init_image_end: u8;
+    // Component payload span anchors — defined by init/linker.ld at the
+    // edges of each dedicated text subsection (`__X_start`/`__X_end`,
+    // end-exclusive). LANE-06: these replaced the in-section
+    // `*_PAYLOAD_START`/`*_PAYLOAD_END` marker statics: the linker script
+    // places `*(.x.text .x.text.*)` BEFORE `*(.x.text.end)`, so the glob
+    // swallows the `.end` input section itself and the marker floated to
+    // wherever its codegen unit landed in link order — mid-section for
+    // `.shell.text` once `shellkeys` emitted after the marker's unit
+    // (SHELL_PAYLOAD_END=0x52cf45 vs __shell_end=0x52d3a8). The payload
+    // copy then silently dropped the tail page; the shell #PF'd
+    // (not-present i-fetch at bare_key, 0x52d001) on the FIRST injected
+    // keystroke and parked, which is what presented as the scripted
+    // `-smp 4` console wedge. Linker-defined section edges cannot drift.
+    static __echo_srv_start: u8;
+    static __echo_srv_end: u8;
+    static __registry_srv_start: u8;
+    static __registry_srv_end: u8;
+    static __shmem_srv_start: u8;
+    static __shmem_srv_end: u8;
+    static __console_srv_start: u8;
+    static __console_srv_end: u8;
+    static __shell_start: u8;
+    static __shell_end: u8;
 }
 
 const INIT_IMAGE_BASE: u64 = 0x400000;
@@ -894,10 +917,6 @@ fn validate_ipc_cap_transfer(direct_endpoint_cptr: u64) -> bool {
     true
 }
 
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".echo_srv.text.start")]
-static ECHO_SRV_PAYLOAD_START: u8 = 0;
-
 #[unsafe(link_section = ".echo_srv.text")]
 static ECHO_SRV_ONLINE: [u8; 18] = *b"[echo-srv] online\n";
 const ECHO_SERVICE_NAME_WORD0: u64 = 0x0000_0000_6f68_6365;
@@ -1183,32 +1202,17 @@ extern "C" fn echo_server_entry() -> ! {
     echo_server_main()
 }
 
+// Payload span anchors bind the linker-script section edges
+// (`__echo_srv_start`/`__echo_srv_end`), not in-section marker statics —
+// see the extern block for why the markers could drift mid-section.
 #[inline(always)]
 fn echo_payload_start_addr() -> u64 {
-    let addr: u64;
-    unsafe {
-        core::arch::asm!(
-            "lea {out}, [rip + {payload_sym}]",
-            out = out(reg) addr,
-            payload_sym = sym ECHO_SRV_PAYLOAD_START,
-            options(nostack, preserves_flags)
-        );
-    }
-    addr
+    core::ptr::addr_of!(__echo_srv_start) as u64
 }
 
 #[inline(always)]
 fn echo_payload_end_inclusive_addr() -> u64 {
-    let addr: u64;
-    unsafe {
-        core::arch::asm!(
-            "lea {out}, [rip + {payload_sym}]",
-            out = out(reg) addr,
-            payload_sym = sym ECHO_SRV_PAYLOAD_END,
-            options(nostack, preserves_flags)
-        );
-    }
-    addr
+    (core::ptr::addr_of!(__echo_srv_end) as u64) - 1
 }
 
 #[inline(always)]
@@ -1296,14 +1300,6 @@ fn revoke_init_image_frames(page_count: u64, base_slot: u64) {
         cnode_revoke(base_slot + page_idx);
     }
 }
-
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".echo_srv.text.end")]
-static ECHO_SRV_PAYLOAD_END: u8 = 0;
-
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".shmem_srv.text.start")]
-static SHMEM_SRV_PAYLOAD_START: u8 = 0;
 
 #[unsafe(link_section = ".shmem_srv.text")]
 static SHMEM_SRV_ONLINE: [u8; 19] = *b"[shmem-srv] online\n";
@@ -1395,36 +1391,17 @@ extern "C" fn shmem_server_entry() -> ! {
     shmem_server_main()
 }
 
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".shmem_srv.text.end")]
-static SHMEM_SRV_PAYLOAD_END: u8 = 0;
-
+// Payload span anchors bind the linker-script section edges
+// (`__shmem_srv_start`/`__shmem_srv_end`), not in-section marker statics
+// — see the extern block for why the markers could drift mid-section.
 #[inline(always)]
 fn shmem_payload_start_addr() -> u64 {
-    let addr: u64;
-    unsafe {
-        core::arch::asm!(
-            "lea {out}, [rip + {payload_sym}]",
-            out = out(reg) addr,
-            payload_sym = sym SHMEM_SRV_PAYLOAD_START,
-            options(nostack, preserves_flags)
-        );
-    }
-    addr
+    core::ptr::addr_of!(__shmem_srv_start) as u64
 }
 
 #[inline(always)]
 fn shmem_payload_end_inclusive_addr() -> u64 {
-    let addr: u64;
-    unsafe {
-        core::arch::asm!(
-            "lea {out}, [rip + {payload_sym}]",
-            out = out(reg) addr,
-            payload_sym = sym SHMEM_SRV_PAYLOAD_END,
-            options(nostack, preserves_flags)
-        );
-    }
-    addr
+    (core::ptr::addr_of!(__shmem_srv_end) as u64) - 1
 }
 
 #[inline(always)]
@@ -5413,7 +5390,21 @@ extern "C" fn serial_input_thread_entry() -> ! {
         if guest_console == 0 {
             let mut pushed = false;
             // Drain the 16550 RX FIFO while LSR (0x3FD) reports data ready.
-            while (unsafe { inb(0x3FD) } & 0x01) != 0 {
+            // LANE-06: bound the drain pass — this thread is the only
+            // never-blocking pri-140 band on its CPU (every other path
+            // ends in yield_now()), so an LSR data-ready bit that never
+            // clears (phantom RX under a flaky/disconnected serial
+            // backend, or a genuine RX flood) pins the CPU in an
+            // infinite inb loop: it never reaches the signal below, so
+            // the console never learns input exists and scripted bytes
+            // pile into a full queue and drop — the -smp 4 stallwatch
+            // gate reproduced exactly this: a pri-140 input thread with
+            // dispatch-count frozen at 1 across all dumps while COM1
+            // went permanently silent. A full FIFO drains in 64 reads;
+            // anything beyond that is re-examined next pass.
+            let mut drained = 0u32;
+            while drained < 256 && (unsafe { inb(0x3FD) } & 0x01) != 0 {
+                drained += 1;
                 let c = unsafe { inb(0x3F8) };
                 let shmem = KB_SHMEM_PTR.load(Ordering::Acquire);
                 if shmem != 0 {
@@ -6000,10 +5991,6 @@ const SHELL_RODATA_MAX_PAGES: usize = 64;
 // below) — same mechanism, bigger margin, uniform with the console
 // stack it was merged alongside.
 
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".console_srv.text.start")]
-static CONSOLE_SRV_PAYLOAD_START: u8 = 0;
-
 #[unsafe(link_section = ".console_srv.text")]
 static CON_SRV_ONLINE: [u8; 25] = *b"[console-srv] TTY online\n";
 
@@ -6502,9 +6489,7 @@ extern "C" fn console_server_entry() -> ! {
     console_server_main()
 }
 
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".console_srv.text.end")]
-static CONSOLE_SRV_PAYLOAD_END: u8 = 0;
+
 
 // ─── Lane-03 `run <name>` dynamic component spawn service ─────────────
 // An init-managed thread (init's own VSpace/CSpace) answers IPC requests
@@ -9209,10 +9194,6 @@ extern "C" fn spawn_server_entry() -> ! {
         reply_word = handle_spawn_request(word0, &out);
     }
 }
-
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".shell.text.start")]
-static SHELL_PAYLOAD_START: u8 = 0;
 
 #[unsafe(link_section = ".shell.text")]
 static SHELL_ONLINE: [u8; 15] = *b"[shell] online\n";
@@ -14042,36 +14023,18 @@ extern "C" fn shell_entry() -> ! {
     shell_main()
 }
 
-#[unsafe(no_mangle)]
-#[unsafe(link_section = ".shell.text.end")]
-static SHELL_PAYLOAD_END: u8 = 0;
-
+// Payload span anchors bind the linker-script section edges
+// (`__console_srv_start`/`__console_srv_end`), not in-section marker
+// statics — see the extern block for why the markers could drift
+// mid-section.
 #[inline(always)]
 fn console_srv_payload_start_addr() -> u64 {
-    let addr: u64;
-    unsafe {
-        core::arch::asm!(
-            "lea {out}, [rip + {payload_sym}]",
-            out = out(reg) addr,
-            payload_sym = sym CONSOLE_SRV_PAYLOAD_START,
-            options(nostack, preserves_flags)
-        );
-    }
-    addr
+    core::ptr::addr_of!(__console_srv_start) as u64
 }
 
 #[inline(always)]
 fn console_srv_payload_end_inclusive_addr() -> u64 {
-    let addr: u64;
-    unsafe {
-        core::arch::asm!(
-            "lea {out}, [rip + {payload_sym}]",
-            out = out(reg) addr,
-            payload_sym = sym CONSOLE_SRV_PAYLOAD_END,
-            options(nostack, preserves_flags)
-        );
-    }
-    addr
+    (core::ptr::addr_of!(__console_srv_end) as u64) - 1
 }
 
 #[inline(always)]
@@ -14088,32 +14051,19 @@ fn console_server_entry_addr() -> u64 {
     addr
 }
 
+// Payload span anchors bind the linker-script section edges
+// (`__shell_start`/`__shell_end`), not in-section marker statics — see
+// the extern block for why the markers could drift mid-section (the
+// `.shell.text` tail past the marker carried the `shellkeys` input
+// handlers; leaving it unmapped faulted the shell on first keystroke).
 #[inline(always)]
 fn shell_payload_start_addr() -> u64 {
-    let addr: u64;
-    unsafe {
-        core::arch::asm!(
-            "lea {out}, [rip + {payload_sym}]",
-            out = out(reg) addr,
-            payload_sym = sym SHELL_PAYLOAD_START,
-            options(nostack, preserves_flags)
-        );
-    }
-    addr
+    core::ptr::addr_of!(__shell_start) as u64
 }
 
 #[inline(always)]
 fn shell_payload_end_inclusive_addr() -> u64 {
-    let addr: u64;
-    unsafe {
-        core::arch::asm!(
-            "lea {out}, [rip + {payload_sym}]",
-            out = out(reg) addr,
-            payload_sym = sym SHELL_PAYLOAD_END,
-            options(nostack, preserves_flags)
-        );
-    }
-    addr
+    (core::ptr::addr_of!(__shell_end) as u64) - 1
 }
 
 #[inline(always)]
