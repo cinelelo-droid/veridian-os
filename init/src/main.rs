@@ -2985,7 +2985,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             }
             let gcp_agent_ok = gcp_stack_ok
                 && retype_tcb(gcp_agent::CPTR_GCP_AGENT_TCB) != u64::MAX
-                && tcb_create(gcp_agent::CPTR_GCP_AGENT_TCB, 0, 0) != u64::MAX
+                && tcb_create_named(gcp_agent::CPTR_GCP_AGENT_TCB, 0, 0, b"gcp-agent") != u64::MAX
                 && tcb_configure(
                     gcp_agent::CPTR_GCP_AGENT_TCB,
                     gcp_agent::gcp_agent_entry as *const () as u64,
@@ -4009,7 +4009,7 @@ fn l07_svc_reply_recv(out: &mut RecvOutput, reply_word0: u64) -> u64 {
 /// slot) and wait until its REGISTER lands: bounded LOOKUP polling with
 /// yields, never an unbounded wait.
 fn l07_spawn_service() -> bool {
-    if tcb_create(L07_SVC_TCB_SLOT, 0, 0) == u64::MAX
+    if tcb_create_named(L07_SVC_TCB_SLOT, 0, 0, b"l07-svc") == u64::MAX
         || tcb_configure(
             L07_SVC_TCB_SLOT,
             l07_service_entry as *const () as u64,
@@ -4368,7 +4368,7 @@ fn validate_revoke_drain() -> bool {
         print("[L07-REV] SKIP: cap retype failed\n");
         return false;
     }
-    if tcb_create(L07_RD_RECV_TCB_SLOT, 0, 0) == u64::MAX
+    if tcb_create_named(L07_RD_RECV_TCB_SLOT, 0, 0, b"l07-rd-recv") == u64::MAX
         || tcb_configure(
             L07_RD_RECV_TCB_SLOT,
             l07_revoke_recv_entry as *const () as u64,
@@ -4377,7 +4377,7 @@ fn validate_revoke_drain() -> bool {
             0,
         ) == u64::MAX
         || tcb_start(L07_RD_RECV_TCB_SLOT) == u64::MAX
-        || tcb_create(L07_RD_SEND_TCB_SLOT, 0, 0) == u64::MAX
+        || tcb_create_named(L07_RD_SEND_TCB_SLOT, 0, 0, b"l07-rd-send") == u64::MAX
         || tcb_configure(
             L07_RD_SEND_TCB_SLOT,
             l07_revoke_send_entry as *const () as u64,
@@ -7268,6 +7268,15 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
         crate::runtime::CPTR_SPAWN_UNTYPED,
         tcb_warm,
         argv,
+        // LANE-09 thread naming: the typed `run <name>` rides
+        // SYS_TCB_CREATE's R10/R8 copyin into the child TCB's debug
+        // name — kernel [SCHED]/[FAULT]/watchdog lines then print
+        // "fault_probe"/"memhog" instead of "tcb-child". The wire
+        // bound (32) is smaller than SPAWN_NAME_MAX (48); the
+        // tcb_create_named wrapper clamps, so an over-long typed
+        // name truncates in the kernel field only (the dyn row
+        // keeps the full typed spelling).
+        &name[..typed_name_len],
     ) {
         Ok(pages) => {
             spawned_pages = pages;
@@ -12716,7 +12725,7 @@ fn validate_console_and_shell() -> bool {
     if retype_tcb(CPTR_CON_TCB) == u64::MAX {
         con_fail!("[init] console TCB retype failed\n");
     }
-    if tcb_create(CPTR_CON_TCB, con_vspace, 0) == u64::MAX {
+    if tcb_create_named(CPTR_CON_TCB, con_vspace, 0, b"console") == u64::MAX {
         con_fail!("[init] console TCB create failed\n");
     }
     con_tcb = true;
@@ -12748,7 +12757,7 @@ fn validate_console_and_shell() -> bool {
     if retype_tcb(CPTR_SHELL_TCB) == u64::MAX {
         con_fail!("[init] shell TCB retype failed\n");
     }
-    if tcb_create(CPTR_SHELL_TCB, 9, 0) == u64::MAX {
+    if tcb_create_named(CPTR_SHELL_TCB, 9, 0, b"shell") == u64::MAX {
         con_fail!("[init] shell TCB create failed\n");
     }
     shell_tcb = true;
@@ -12808,7 +12817,7 @@ fn validate_console_and_shell() -> bool {
             0,
         ) != u64::MAX
         && retype_tcb(CPTR_SPAWN_TCB) != u64::MAX
-        && tcb_create(CPTR_SPAWN_TCB, 0, 0) != u64::MAX
+        && tcb_create_named(CPTR_SPAWN_TCB, 0, 0, b"spawn-srv") != u64::MAX
         && tcb_configure(
             CPTR_SPAWN_TCB,
             spawn_server_entry as *const () as u64,
@@ -12828,7 +12837,7 @@ fn validate_console_and_shell() -> bool {
     // when no PS/2 keyboard is usable (headless boots). Spawn failure is
     // non-fatal — the PS/2 path still feeds the console on graphic boots.
     let serial_driver_ok = retype_tcb(CPTR_SERIAL_TCB) != u64::MAX
-        && tcb_create(CPTR_SERIAL_TCB, 0, 0) != u64::MAX
+        && tcb_create_named(CPTR_SERIAL_TCB, 0, 0, b"serial-in") != u64::MAX
         && tcb_configure(
             CPTR_SERIAL_TCB,
             serial_input_thread_entry as *const () as u64,

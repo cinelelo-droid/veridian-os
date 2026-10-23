@@ -53,7 +53,7 @@
 //! | `SYS_TCB_RESUME` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_CONFIGURE` | tcb_cptr | entry | stack† | vspace‡ | cspace§ | — | — | stack¶ / 0 / MAX |
 //! | `SYS_TCB_START` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
-//! | `SYS_TCB_CREATE` | tcb_cptr | arg0 | argvᵃ | — | — | — | — | tid / MAX |
+//! | `SYS_TCB_CREATE` | tcb_cptr | arg0 | argvᵃ | name_ptrᵇ | name_lenᵇ | — | — | tid / MAX |
 //! | `SYS_TCB_DELETE` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_CNODE_MINT` | src_cptr | dest_cn | dest_slot | rights | badge | — | — | 0 / MAX |
 //! | `SYS_CNODE_MOVE` | src_cptr | dest_cn | dest_slot | — | — | — | — | 0 / MAX |
@@ -164,6 +164,21 @@
 //!   `len !in 1..=USER_ARGV_MAX_LEN`; the descriptor is a register-seed
 //!   only — the kernel never dereferences it, so no mapping of `va` is
 //!   required at create time (the loader maps the page beforehand).
+//! - **ᵇ** `name_ptr`/`name_len` (R10/R8): optional debug-name copyin —
+//!   LANE-09 thread naming. When `name_len != 0` the kernel copies
+//!   `name_len` bytes (bounded at `USER_TCB_NAME_MAX_LEN`) out of the
+//!   CALLER's VSpace at `name_ptr` into the new TCB's `name` field —
+//!   the same `[u8; 32]`/`name_len` slot `Tcb::new` fills, so the
+//!   `[SCHED]`, `[FAULT]` and watchdog prints carry the component name
+//!   instead of the placeholder. `name_len == 0` is the legacy
+//!   reserved-zero form (every pre-name caller emits `0`/`0`) and
+//!   yields `"tcb-child"`. Refused (`MAX`) when
+//!   `name_len > USER_TCB_NAME_MAX_LEN`, `name_len != 0` with
+//!   `name_ptr == 0`, the range is unmapped/non-user, or the bytes are
+//!   not UTF-8 — the same fail-closed style as the argv descriptor.
+//!   Observability-only: the field is never a lookup key, and the
+//!   kernel keeps its one-byte NUL-hygiene margin inside the field
+//!   (`Tcb::new` stores at most 31 bytes).
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
@@ -725,6 +740,15 @@ pub const USER_ARGV_VA_MASK: u64 = (1u64 << USER_ARGV_LEN_SHIFT) - 1;
 /// Maximum staged argument bytes: one 4 KiB page, matching the
 /// spawn-srv svc-page staging bound (`init::SPAWN_ARGS_MAX`).
 pub const USER_ARGV_MAX_LEN: u64 = 4096;
+
+/// `SYS_TCB_CREATE` R10/R8 debug-name bound: byte length of the
+/// component-name copyin the kernel reads out of the caller's VSpace
+/// into the new TCB's `name` field (the `[u8; 32]` slot). Longer
+/// inputs are refused fail-closed — callers clamp before the syscall
+/// (init truncates its `SPAWN_NAME_MAX`-sized run names to this
+/// bound). The kernel's `Tcb::new` keeps its own 31-byte hygiene
+/// margin inside the field, so a full 32-byte name still prints 31.
+pub const USER_TCB_NAME_MAX_LEN: u64 = 32;
 
 /// Pack an argv descriptor for `SYS_TCB_CREATE` rdx. Returns `None`
 /// for anything the kernel would refuse: a null/non-canonical VA (the

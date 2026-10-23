@@ -242,6 +242,7 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
             CPTR_SPAWN_UNTYPED,
             tcb_warm,
             &[],
+            b"gcp-agent",
         ) {
             Ok(_mapped) => spawned = true,
             Err(crate::loader::SpawnFail::UntypedExhausted) => {

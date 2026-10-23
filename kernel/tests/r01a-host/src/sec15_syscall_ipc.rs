@@ -2035,6 +2035,61 @@ fn gate_tcb_create_scopes_to_caller_spaces() {
     assert!(arm.contains("scheduler::delete_thread(thread_idx)"));
 }
 
+/// LANE-09 thread naming: SYS_TCB_CREATE's R10/R8 debug-name copyin —
+/// the arm forwards the raw register pair into
+/// `create_managed_user_thread`, which bounds the copyin at
+/// `USER_TCB_NAME_MAX_LEN`, pulls the bytes out of the CALLER's VSpace
+/// via `copy_from_user` (never a blind deref), requires UTF-8, decodes
+/// BEFORE `alloc_slot` (a refused name cannot consume a thread slot),
+/// and keeps "tcb-child" on the legacy `len == 0` form. The
+/// `tcb_create_named` wrappers on both userland sides clamp to the
+/// same bound.
+#[test]
+fn gate_tcb_create_name_copyin_is_bounded() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let src = kernel_src("syscall/mod.rs");
+    let arm = arm_body(&src, "SYS_TCB_CREATE =>");
+    // The arm forwards the wire pair unchanged — R10 = caller-VSpace
+    // name ptr, R8 = name byte len.
+    let ptr = arm.find("frame.r10").expect("name ptr forwarded");
+    let len = arm.find("frame.r8").expect("name len forwarded");
+    let create = arm
+        .find("create_managed_user_thread")
+        .expect("managed create call");
+    assert!(
+        create < ptr && ptr < len,
+        "R10/R8 must ride into create_managed_user_thread"
+    );
+
+    let sched = kernel_src("sched/scheduler.rs");
+    let body = fn_body(&sched, "fn create_managed_user_thread");
+    // Bound + copyin + UTF-8 + placeholder + decode-before-alloc.
+    assert!(body.contains("USER_TCB_NAME_MAX_LEN"), "wire bound");
+    assert!(body.contains("copy_from_user(name_ptr"), "bounded copyin");
+    assert!(body.contains("from_utf8"), "UTF-8 requirement");
+    assert!(body.contains("\"tcb-child\""), "len==0 placeholder");
+    let decode = body.find("copy_from_user").expect("decode site");
+    let alloc = body.find("alloc_slot").expect("slot alloc");
+    assert!(
+        decode < alloc,
+        "name decode must precede alloc_slot — a refused name consumes no slot"
+    );
+
+    // Both userland wrappers clamp to the same wire bound.
+    for path in ["../../../init/src/runtime.rs", "../../../libveridian/src/syscalls.rs"] {
+        let src = std::fs::read_to_string(format!(
+            "{}/{path}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap_or_else(|e| panic!("read {path}: {e}"));
+        let body = fn_body(&src, "fn tcb_create_named");
+        assert!(
+            body.contains("USER_TCB_NAME_MAX_LEN"),
+            "{path}: tcb_create_named must clamp to the wire bound"
+        );
+    }
+}
+
 /// SYS_POLICY_INJECT: WRITE Policy cap → fixed-size rules copyin →
 /// field validation (period != 0, budget <= period) → raw-TID target
 /// resolve → cross-root scope → apply. The priority field can only

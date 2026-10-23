@@ -30,6 +30,14 @@ pub const SYS_TCB_SUSPEND: u64 = 15;
 pub const SYS_TCB_RESUME: u64 = 16;
 pub const SYS_TCB_CONFIGURE: u64 = 17;
 pub const SYS_TCB_START: u64 = 18;
+/// `Tcb::create` — RDI=tcb_cptr RSI=arg0 RDX=argv descriptor → tid/MAX.
+/// LANE-09 name copyin: R10=name_ptr R8=name_len — a bounded
+/// (<= `USER_TCB_NAME_MAX_LEN` = 32) UTF-8 byte copy out of the
+/// CALLER's VSpace into the new TCB's `name` field at create; `0`/`0`
+/// is the legacy reserved-zero form every pre-name caller emits and
+/// yields the `"tcb-child"` placeholder. The field is observability
+/// only ([SCHED]/[FAULT]/watchdog prints) — never a lookup key.
+/// Canonical definition: `veridian_shared::syscall_abi`.
 pub const SYS_TCB_CREATE: u64 = 19;
 pub const SYS_TCB_DELETE: u64 = 20;
 pub const SYS_CNODE_MINT: u64 = 21;

@@ -1529,6 +1529,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+            // R10/R8 = optional debug-name copyin (LANE-09 thread
+            // naming): decoded inside `create_managed_user_thread`
+            // (bounded caller-VSpace UTF-8 copy — contract in the
+            // shared ᵇ note); R8 == 0 keeps "tcb-child".
             let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
                 Ok(cap) => cap,
                 Err(err) => {
@@ -1572,7 +1576,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let thread_idx = match scheduler::create_managed_user_thread(
-                "tcb-child",
+                frame.r10,
+                frame.r8,
                 priority,
                 cspace_root,
                 vspace_root,
@@ -7009,8 +7014,12 @@ fn test_dma_window_validation() {
 fn test_ioport_recompute() {
     // Fresh process root: bootstrap inserts an IoPort(0..65535) cap at slot 2.
     let root_cap = crate::cap::space::create_process_root_cspace().expect("root cspace for T8b");
+    // (0, 0) = no name copyin — a kernel-context caller holds no
+    // user-VSpace buffer, so the placeholder stands (its label was
+    // cosmetic only; the test keys on the returned idx).
     let idx = scheduler::create_managed_user_thread(
-        "ioport-recompute-test",
+        0,
+        0,
         128,
         root_cap.clone(),
         crate::mm::vmm::active_pml4(),
