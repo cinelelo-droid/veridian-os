@@ -252,7 +252,7 @@ pub fn action(w: &mut Workspace, t: Tool, a: usize) -> Result<Command, &'static 
             }
             1 => {
                 validate_note(w)?;
-                w.workbench.status = Some("Nota validada; revê a captura antes de aplicar.");
+                w.workbench.status = Some("Nota validada; reve a captura antes de aplicar.");
             }
             2 => {
                 apply_import(w)?;

@@ -69,7 +69,7 @@ def exercise(session,records):
   start=click(134,416);wait(b'[STYLE] revision=0 wall=0 draft=1 custom=0',start)
   start=tap('ret');wait(b'[STYLE] revision=1 wall=1 draft=1 custom=0',start)
   capture('wallpaper-ocean',[title('Ambiente: fundos da secretaria'),mask('ui-sans',136,258,'Oceano','paper','accent'),mask('ui-sans',490,258,'Rascunho','paper','accent')])
-  tool('organizar',54,True)
+  tool('dock',54,True)
   start=tap('down');wait(b'[WORKBENCH] mode=54 query= selected=1',start)
   start=tap('spc');wait(b'[STYLE] revision=1 wall=1 draft=1 custom=0',start)
   start=click(400,416);wait(b'[WORKBENCH] mode=54 query= selected=2',start)
@@ -79,7 +79,7 @@ def exercise(session,records):
   start=click(532,548);wait(b'[NOTES] visible bytes=4 cursor=4',start)
   text('!',lambda n:b'[NOTES] visible bytes=5 cursor=5')
   capture('dock-opens-notes',[mask('terminal-mono',64,212,'keep!')])
-  tool('tema pessoal',55)
+  tool('pessoal',55)
   start=click(268,416);wait(b'[STYLE] revision=2 wall=1 draft=1 custom=0',start)
   start=tap('ret');wait(b'[STYLE] revision=3 wall=1 draft=1 custom=1',start)
   colours['accent']=(22,68,181);colours['menu']=colours['paper']
@@ -87,7 +87,7 @@ def exercise(session,records):
   tool('estilo',57,True)
   start=click(134,416);wait(b'[NOTEBOOK] active=1 documents=2',start)
   start=click(268,416);wait(b' captured=1',start)
-  capture('style-import-preview',[title('Ambiente: configuracao de estilo'),mask('ui-sans',490,218,'Oceano','paper','accent'),mask('ui-sans',490,258,'Pessoal','ink','menu')])
+  capture('style-import-preview',[title('Ambiente: configuracao de estilo'),mask('ui-sans',490,218,'Oceano','paper','accent'),mask('ui-sans',490,258,'Pessoal','ink','menu'),mask('ui-sans',128,444,'Nota validada; reve a captura antes de aplicar.')])
   # Undo live appearance, then apply the still-sealed exported configuration.
   start=click(400,472);wait(b'[STYLE] revision=4 wall=1 draft=1 custom=0',start)
   colours=u.u.palette(0)

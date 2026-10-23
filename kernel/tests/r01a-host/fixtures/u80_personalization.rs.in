@@ -25,6 +25,15 @@ mod u80 {
         w.handle(E::Click(r.x + 2, r.y + 2));
     }
     #[test]
+    fn successful_validation_feedback_is_supported_by_the_native_ascii_font() {
+        let mut w = note(b"keep");
+        personalization::export_note(&mut w).unwrap();
+        choose(&mut w, Tool::StyleExchange);
+        click(&mut w, personalization::ACTIONS[1]);
+        assert!(w.personal.imported.is_some());
+        assert!(w.workbench.status.unwrap().as_bytes().is_ascii());
+    }
+    #[test]
     fn menu_reserves_measured_theme_names_and_workspace_badge_without_overlap() {
         let l = &layout::NATIVE;
         assert!(l.active_menu.x + l.active_menu.width <= layout::SPACE_BADGE.x);
