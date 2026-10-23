@@ -13300,6 +13300,13 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
+            &raw const *b"  guest         Interactive Linux guest console (alias: vconsole; ~. detaches)
+" as *const u8,
+" as *const u8,
+            64,
+        );
+        shell_write_str(
+            shell_shmem,
             &raw const *b"  keys: ^A/^E home/end, ^B/^F left/right, ^D del, up/down/^P/^N hist,\r\n" as *const u8,
             71,
         );
