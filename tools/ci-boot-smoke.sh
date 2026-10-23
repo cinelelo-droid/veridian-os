@@ -85,6 +85,15 @@ UF="-C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C 
 REL=(); [[ "$BUILD_MODE" == release ]] && REL=(--release)
 T=target/x86_64-unknown-none
 
+# Release-mode helper ELFs: stage exactly the ones the TARGET tree's own
+# create-disk.ps1 builds (older trees predate memhog/deeprec/...), so the
+# script can gate/bisect historical commits faithfully.
+EXTRA_BINS=()
+for b in hello spawn_exit fault_probe memhog memhog2 deeprec; do
+  grep -q "\"$b\\\\Cargo.toml\"" tools/create-disk.ps1 2>/dev/null && [[ -f "$b/Cargo.toml" ]] && EXTRA_BINS+=("$b")
+done
+STAGE_HELLO_TXT=0; grep -q '"hello.txt"' tools/create-disk.ps1 2>/dev/null && STAGE_HELLO_TXT=1
+
 build_all() {
   set -e
   has_kf() { [[ ",${KF// /}," == *",$1,"* ]]; }
@@ -111,7 +120,7 @@ build_all() {
   cargo build --bin llm_agent --manifest-path llm_agent/Cargo.toml --target x86_64-unknown-none "${REL[@]}" "${llmf[@]}"
   echo "[BUILD] vision_agent ($BUILD_MODE)"
   cargo build --bin vision_agent --manifest-path vision_agent/Cargo.toml --target x86_64-unknown-none "${REL[@]}"
-  for b in hello spawn_exit fault_probe memhog memhog2 deeprec; do
+  for b in "${EXTRA_BINS[@]}"; do
     echo "[BUILD] $b (release, as create-disk.ps1)"
     cargo build --release --bin "$b" --manifest-path "$b/Cargo.toml" --target x86_64-unknown-none
   done
@@ -119,13 +128,18 @@ build_all() {
   echo "[BUILD] dummy.safetensors"
   python3 tools/generate_dummy.py
   cp "$T/$BUILD_MODE/llm_agent" target/llm_agent.elf
-  for b in hello spawn_exit fault_probe memhog memhog2 deeprec; do cp "$T/release/$b" "target/$b.elf"; done
+  for b in "${EXTRA_BINS[@]}"; do cp "$T/release/$b" "target/$b.elf"; done
   cp "$T/$BUILD_MODE/registry" target/registry.elf
   cp "$T/$BUILD_MODE/vision_agent" target/vision_agent.elf
   printf "Hello from the VeridianOS initramfs!\nThis file is served by 'cat' through the spawn service.\n" > target/hello.txt
-  (cd target && tar --format=ustar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf initramfs.tar \
-     registry.elf llm_agent.elf vision_agent.elf hello.elf spawn_exit.elf fault_probe.elf deeprec.elf \
-     memhog.elf memhog2.elf dummy.safetensors hello.txt)
+  local entries=(registry.elf llm_agent.elf vision_agent.elf)
+  for b in hello spawn_exit fault_probe deeprec memhog memhog2; do
+    [[ " ${EXTRA_BINS[*]} " == *" $b "* ]] && entries+=("$b.elf")
+  done
+  entries+=(dummy.safetensors)
+  [[ $STAGE_HELLO_TXT -eq 1 ]] && entries+=(hello.txt)
+  echo "[IMAGE] initramfs entries: ${entries[*]}"
+  (cd target && tar --format=ustar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf initramfs.tar "${entries[@]}")
   local objcopy; objcopy="$(find "$(rustc --print sysroot)/lib/rustlib" -type f -name 'llvm-objcopy*' | head -n1)"
   [[ -n "$objcopy" ]] || { echo "[ERROR] llvm-objcopy not found (rustup component add llvm-tools-preview)"; return 1; }
   "$objcopy" -O binary "$T/$BUILD_MODE/veridian-kernel" "$T/$BUILD_MODE/veridian-kernel.bin"
@@ -142,14 +156,16 @@ build_all() {
 
 if [[ $SKIP_BUILD -eq 0 ]]; then
   ci "build: create-disk recipe, mode=$BUILD_MODE (log: $BUILD_LOG)"
-  SECONDS=0
+  SECONDS=0; rm -f "$LOG_DIR/.build-timeout"
+  ( build_all ) > "$BUILD_LOG" 2>&1 &
+  bpid=$!; wpid=""
   if [[ "$BUILD_TIMEOUT" -gt 0 ]]; then
-    export -f build_all; export BUILD_MODE KF IF UF T; REL_S="${REL[*]}"; export REL_S
-    timeout --kill-after=10 "$BUILD_TIMEOUT" bash -c 'REL=($REL_S); build_all' > "$BUILD_LOG" 2>&1
-    rc=$?; [[ $rc -eq 124 || $rc -eq 137 ]] && finish 1 "BUILD_TIMEOUT: exceeded ${BUILD_TIMEOUT}s (log: $BUILD_LOG)"
-  else
-    ( build_all ) > "$BUILD_LOG" 2>&1; rc=$?
+    ( sleep "$BUILD_TIMEOUT"; touch "$LOG_DIR/.build-timeout"; pkill -TERM -P "$bpid"; kill -TERM "$bpid" ) 2>/dev/null &
+    wpid=$!
   fi
+  wait "$bpid"; rc=$?
+  [[ -n "$wpid" ]] && { kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null; }
+  [[ -f "$LOG_DIR/.build-timeout" ]] && { rm -f "$LOG_DIR/.build-timeout"; finish 1 "BUILD_TIMEOUT: exceeded ${BUILD_TIMEOUT}s (log: $BUILD_LOG)"; }
   [[ $rc -eq 0 ]] || { tail -n 30 "$BUILD_LOG"; finish 1 "BUILD_FAIL: exit=$rc (log: $BUILD_LOG)"; }
   ci "build: OK in ${SECONDS}s"
 fi
