@@ -18,10 +18,11 @@
 mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
-    use crate::cap::space::CapabilitySpace;
+    use crate::cap::space::{CapabilitySpace, CAP_SPACE};
     use crate::cap::untyped::UntypedMemory;
     use crate::mm::address::PhysAddr;
     use crate::mm::pmm::PMM;
+    use crate::MutexGuard;
 
     use crate::test_sync::SHARED_STATE as TEST_LOCK;
 
@@ -52,12 +53,19 @@ mod tests {
 ")
     }
 
-    fn fresh_space() -> (Box<CapabilitySpace>, u64) {
+    /// Fresh global cap space with a root CNode (radix 6) + self-cap.
+    /// `CapabilitySpace` is ~2.5 MB — `Box::new(EMPTY)` materializes the
+    /// const on the test thread's ~2 MiB stack and overflows (observed
+    /// as STATUS_STACK_OVERFLOW in this very suite); `*space = EMPTY`
+    /// on the CAP_SPACE static memcpys from rodata instead — the same
+    /// pattern lane03_faulted_reap/lane03_ipc_stale_queue use.
+    fn fresh_space() -> (MutexGuard<'static, CapabilitySpace>, u64) {
         setup_usable_ram();
         CDT.lock().init(2048);
         PMM.lock().reset();
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
-        let mut space = Box::new(EMPTY);
+        let mut space = CAP_SPACE.lock();
+        *space = EMPTY;
         let root = space.test_create_cnode(6).expect("root CNode");
         space
             .test_insert_cap(
