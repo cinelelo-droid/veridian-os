@@ -7,41 +7,69 @@
 
 #![allow(dead_code)]
 
+// ---------------------------------------------------------------------------
+// Crate-root modules the mounted broker reaches since 2591d498a (phase19
+// 19.17: `broker.rs::issue_dma_attachment(&crate::dma_domain::DmaDomainObject)`).
+// The REAL kernel/src/dma_domain.rs and cap/capability.rs are mounted; only
+// the two `crate::syscall` DMA error constants are restated, pinned against
+// kernel/src/syscall/abi.rs by `syscall_shim_matches_abi`. Same shape as
+// kernel/tests/phase5-platform-adapters.
+// ---------------------------------------------------------------------------
+
+#[path = "../../../src/dma_domain.rs"]
+pub mod dma_domain;
+
+#[path = "../../../src/cap"]
+pub mod cap {
+    pub mod capability;
+}
+
+pub mod syscall {
+    pub const SYS_ERR_DMA_UNSUPPORTED: u64 = u64::MAX - 6;
+    pub const SYS_ERR_DMA_DENIED: u64 = u64::MAX - 7;
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn syscall_shim_matches_abi() {
+            let abi = include_str!("../../../src/syscall/abi.rs");
+            assert!(abi.contains("pub const SYS_ERR_DMA_UNSUPPORTED: u64 = u64::MAX - 6;"));
+            assert!(abi.contains("pub const SYS_ERR_DMA_DENIED: u64 = u64::MAX - 7;"));
+            assert_eq!(super::SYS_ERR_DMA_UNSUPPORTED, u64::MAX - 6);
+            assert_eq!(super::SYS_ERR_DMA_DENIED, u64::MAX - 7);
+        }
+    }
+}
+
+// Directory-level #[path]: rustc resolves an inline module's per-file
+// #[path] relative to the (non-existent) src/platform/ dir, which only
+// worked on Windows or while the harness-local src/platform/broker/ existed.
+#[path = "../../../src/platform"]
 pub mod platform {
     #![forbid(unsafe_code)]
     #![allow(dead_code)]
 
-    #[path = "../../../../src/platform/attributes.rs"]
     pub mod attributes;
-    #[path = "../../../../src/platform/builder.rs"]
     pub mod builder;
-    #[path = "../../../../src/platform/canonical.rs"]
     pub mod canonical;
-    #[path = "../../../../src/platform/device_tree.rs"]
     pub mod device_tree;
-    #[path = "../../../../src/platform/error.rs"]
     pub mod error;
-    #[path = "../../../../src/platform/graph.rs"]
     pub mod graph;
-    #[path = "../../../../src/platform/id.rs"]
     pub mod id;
-    #[path = "../../../../src/platform/interrupt.rs"]
     pub mod interrupt;
-    #[path = "../../../../src/platform/memory.rs"]
+    pub mod iommu_wiring;
     pub mod memory;
-    #[path = "../../../../src/platform/node.rs"]
     pub mod node;
-    #[path = "../../../../src/platform/provenance.rs"]
     pub mod provenance;
-    #[path = "../../../../src/platform/query.rs"]
     pub mod query;
-    #[path = "../../../../src/platform/relation.rs"]
     pub mod relation;
-    #[path = "../../../../src/platform/topology.rs"]
     pub mod topology;
-    #[path = "../../../../src/platform/validation.rs"]
     pub mod validation;
 
+    // Mount the PRODUCTION kernel/src/platform/broker/mod.rs itself, so its
+    // child set (incl. `policy`, added by 9a7f03fe6 phase17) and re-exports
+    // track the kernel exactly; the old harness-local mod.rs listed the
+    // children by hand and went stale.
     pub mod broker;
 
     // Re-export surface identical to kernel/src/platform/mod.rs (minus

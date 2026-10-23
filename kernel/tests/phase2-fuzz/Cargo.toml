@@ -10,3 +10,4 @@ edition = "2024"
 [workspace]
 
 [dependencies]
+heapless = { version = "0.8", default-features = false }
