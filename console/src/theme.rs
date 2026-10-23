@@ -41,6 +41,7 @@ pub struct IconPalette {
 
 #[derive(Clone, Copy)]
 pub struct Theme {
+    pub dock_order: [u8; 7],
     pub strong_caret: bool,
     pub name: &'static [u8],
     pub palette: Palette,
@@ -89,6 +90,7 @@ const ICONS: IconPalette = IconPalette {
 };
 
 pub const LIGHT: Theme = Theme {
+    dock_order: [4, 2, 3, 1, 6, 7, 12],
     strong_caret: false,
     name: b"Claro",
     palette: Palette {
@@ -129,6 +131,7 @@ pub const LIGHT: Theme = Theme {
 };
 
 pub const DARK: Theme = Theme {
+    dock_order: [4, 2, 3, 1, 6, 7, 12],
     strong_caret: false,
     name: b"Escuro",
     palette: Palette {

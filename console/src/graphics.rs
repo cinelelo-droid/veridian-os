@@ -25,6 +25,7 @@ static mut REPORT_PENDING: bool = false;
 static THEME_REQUESTED: AtomicUsize = AtomicUsize::new(0);
 static mut APPLIED_THEME: usize = 0;
 static mut APPLIED_ACCENT:u8=0;
+static mut APPLIED_STYLE:u64=0;
 static mut APPLIED_ACCESS: crate::accessibility::Settings = crate::accessibility::Settings::new();
 static POINTER_POSITION: AtomicUsize = AtomicUsize::new(0);
 static mut POINTER: pointer::Pointer = pointer::Pointer::new();
@@ -619,10 +620,13 @@ pub fn compose_step() {
             wake_worker |= accept_document(workspace);
             let requested = THEME_REQUESTED.load(Ordering::Acquire);
             workspace.preferences.theme_index = requested % theme::THEMES.len();
-            if requested != APPLIED_THEME || workspace.preferences.access != APPLIED_ACCESS || workspace.preferences.accent != APPLIED_ACCENT {
+            if requested != APPLIED_THEME || workspace.preferences.access != APPLIED_ACCESS || workspace.preferences.accent != APPLIED_ACCENT || workspace.personal.revision != APPLIED_STYLE {
                 workspace.pointer_capture = None;
                 desktop.set_accessible(theme::at_generation(requested),workspace.preferences.access);
                 if !workspace.preferences.access.contrast {desktop.set_accent(crate::appearance::colour(theme::at_generation(requested),workspace.preferences.accent));}
+                desktop.set_personalization(workspace.personal.live,workspace.preferences.access);
+                crate::desktop_style::publish(desktop.theme().dock_order);
+                APPLIED_STYLE=workspace.personal.revision;
                 APPLIED_ACCENT=workspace.preferences.accent;
                 APPLIED_ACCESS=workspace.preferences.access;
                 APPLIED_THEME = requested;
@@ -757,6 +761,12 @@ pub fn compose_step() {
                 if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::file_workflows::supported(t)) {
                     print("[FILEFLOW] recent=");decimal(workspace.fileflow.recent.len);print(" filter=");decimal(workspace.fileflow.filter as usize);
                     print(" marked=");decimal(workspace.fileflow.marked.count_ones()as usize);print(" prefix=");if let Ok(s)=core::str::from_utf8(workspace.fileflow.input.value()){print(s);}print("\n");
+                }
+                if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::personalization::supported(t)) {
+                    print("[STYLE] revision=");decimal(workspace.personal.revision as usize);print(" wall=");decimal(workspace.personal.live.wallpaper as usize);
+                    print(" draft=");decimal(workspace.personal.draft.wallpaper as usize);print(" custom=");decimal(usize::from(workspace.personal.live.custom_theme));
+                    print(" dock=");for id in workspace.personal.live.dock.ids(){decimal(id as usize);print(",");}
+                    print(" captured=");decimal(usize::from(workspace.personal.imported.is_some()));print("\n");
                 }
                 print("[JOBS] count=");decimal(workspace.fileflow.queue.len);print(" active=");decimal(usize::from(workspace.fileflow.queue.active));
                 print(" paused=");decimal(usize::from(workspace.fileflow.queue.paused));print(" running=");decimal(usize::from(workspace.fileflow.queue.token.is_some()));

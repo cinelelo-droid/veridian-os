@@ -61,6 +61,7 @@ impl ModalView {
 }
 
 pub struct Before {
+    style_revision: u64,
     space: usize,
     app: App,
     visible: Option<App>,
@@ -74,6 +75,7 @@ pub struct Before {
 impl Before {
     pub fn new(w: &Workspace) -> Self {
         Self {
+            style_revision: w.personal.revision,
             space: w.session.space,
             app: w.active,
             visible: w.session.visible,
@@ -88,7 +90,8 @@ impl Before {
     }
     #[inline(never)]
     pub fn invalidate(self, w: &Workspace, damage: &mut Damage) {
-        if self.app != w.active
+        if self.style_revision != w.personal.revision
+            || self.app != w.active
             || self.space != w.session.space
             || self.visible != w.session.visible
             || self.overlay

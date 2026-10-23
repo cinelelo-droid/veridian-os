@@ -284,16 +284,5 @@ pub fn hit_test(x: usize, y: usize) -> Option<u8> {
     if inside(ACTIVITY_MENU, x, y) {
         return Some(11);
     }
-    let area = NATIVE.dock(dock().count());
-    for (index, action) in dock().enumerate() {
-        let x0 = area.x + NATIVE.dock_padding + index * NATIVE.dock_slot;
-        if inside(
-            Rect::new(x0, area.y + 1, NATIVE.dock_slot, area.height - 2),
-            x,
-            y,
-        ) {
-            return Some(action.id);
-        }
-    }
-    None
+    crate::desktop_style::dock_hit(crate::desktop_style::published(), x, y)
 }

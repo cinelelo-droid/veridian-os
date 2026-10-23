@@ -1,0 +1,9 @@
+TIMESTAMP: 2026-10-23 UTC
+RUNNER: Codex; QEMU TCG CPUmax smp1 Bochs800x600 icount3; host real production modules
+BASE: a7feafc0a1a1e43533e590473531e2f3967531df
+BRANCH: feat/u80-desktop-personalization
+COMMITS: track u80:
+SCOPE: Five session desktop personalization surfaces; separate model/codec/controller/view.
+GATES: Pending final clean HEAD verification; same 43 inherited source exclusions.
+DELIVERABLES: docs/U80_DESKTOP_PERSONALIZATION.md; tools/check-u80-host.py; tools/run-u80-tcg.py; kernel/logs/u80/validation.json
+never_touched: kernel/src; shared; init; runtime; workers; ABI; loader grants; console assets; shell.

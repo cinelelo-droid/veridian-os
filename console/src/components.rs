@@ -73,7 +73,24 @@ pub fn base(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout) {
         p.muted,
         menu,
     );
-    label(pixels,crate::workbench::MENU.x+4,4,crate::workbench::MENU_LABEL,UI,p.muted,menu);
+    label(
+        pixels,
+        crate::workbench::MENU.x + 4,
+        4,
+        crate::workbench::MENU_LABEL,
+        UI,
+        p.muted,
+        menu,
+    );
+    label(
+        pixels,
+        crate::personalization::MENU.x + 4,
+        4,
+        b"Controlos",
+        UI,
+        p.muted,
+        menu,
+    );
     let (x, y) = layout.theme_label;
     label(pixels, x, y, b"F5 ", UI, p.muted, menu);
     label(
@@ -159,7 +176,7 @@ fn frame(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
             wallpaper
         },
     );
-    let dock = layout.dock(actions::dock().count());
+    let dock = layout.dock(crate::desktop_style::dock_actions(theme).count());
     shadow(
         pixels,
         dock.x,
@@ -202,7 +219,7 @@ pub fn toolbar(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, active: 
             theme.title(layout),
         );
     }
-    let dock = layout.dock(actions::dock().count());
+    let dock = layout.dock(crate::desktop_style::dock_actions(theme).count());
     rounded(
         pixels,
         dock.x,
@@ -213,7 +230,7 @@ pub fn toolbar(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, active: 
         theme.dock(),
         Paint::Wallpaper(theme.wallpaper),
     );
-    for (index, action) in actions::dock().enumerate() {
+    for (index, action) in crate::desktop_style::dock_actions(theme).enumerate() {
         let entry = action.dock.as_ref().expect("dock iterator");
         let x = layout.icon_x(dock, index);
         let selected = active == action.id || (active == 0 && action.id == actions::TERMINAL);

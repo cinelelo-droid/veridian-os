@@ -74,6 +74,11 @@ pub enum Tool {
     SaveAll,
     CopyMany,
     Transfers,
+    Wallpaper,
+    Dock,
+    ThemeEditor,
+    ControlCentre,
+    StyleExchange,
 }
 pub struct Entry {
     pub tool: Tool,
@@ -197,6 +202,11 @@ pub const CATALOG: &[Entry] = &[
     Entry {tool:Tool::SaveAll,title:b"Notas: guardar copias de todas",detail:b"Prepara ate quatro revisoes; nomes numerados novos na RAM."},
     Entry {tool:Tool::CopyMany,title:b"Ficheiros: copiar varios",detail:b"Seleciona ate quatro ficheiros completos; prefixo + nome original."},
     Entry {tool:Tool::Transfers,title:b"Sistema: operacoes de ficheiros",detail:b"Fila partilhada: iniciar, pausar, cancelar os seguintes e ver resultados."},
+    Entry {tool:Tool::Wallpaper,title:b"Ambiente: fundos da secretaria",detail:b"Cinco ambientes e fundo RGB; pre-visualizar, aplicar e repor."},
+    Entry {tool:Tool::Dock,title:b"Ambiente: organizar o Dock",detail:b"Reordena e oculta apps sem fechar vistas; Terminal sempre acessivel."},
+    Entry {tool:Tool::ThemeEditor,title:b"Ambiente: editor de tema pessoal",detail:b"Quatro cores RGB, validacao de separacao tonal e prioridade de acessibilidade."},
+    Entry {tool:Tool::ControlCentre,title:b"Ambiente: centro de controlos",detail:b"Tema, realce, contraste, cursor, avisos e fundos num unico local."},
+    Entry {tool:Tool::StyleExchange,title:b"Ambiente: configuracao de estilo",detail:b"Exportar nota, validar captura e importar fundo, cores e Dock atomicamente."},
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -275,6 +285,7 @@ pub(crate) fn activate(w:&mut Workspace,tool:Tool) {
     if w.workbench.mode==Mode::Tool(tool) {w.workbench.index.visit(tool as usize);}
 }
 fn activate_tool(w: &mut Workspace, tool: Tool) {
+    if crate::personalization::supported(tool) {crate::personalization::activate(w,tool);return;}
     if crate::file_workflows::supported(tool) {crate::file_workflows::activate(w,tool);return;}
     if crate::desktop_portal::supported(tool) {crate::desktop_portal::activate(w,tool);return;}
     if crate::desktop_hub::supported(tool) {crate::desktop_hub::activate(w,tool);return;}
@@ -539,6 +550,7 @@ pub fn handle(w: &mut Workspace, event: Event) -> Command {
     }
     if matches!(event,Event::Click(x,y) if controls::contains(HELP,x,y)) {w.workbench.hub.help=!w.workbench.hub.help;w.workbench.hub.help_top=0;return Command::Paint;}
     if w.workbench.hub.help {return crate::context_help::handle(w,event);}
+    if let Mode::Tool(t)=w.workbench.mode {if crate::personalization::supported(t){return crate::personalization::handle(w,t,event);}}
     if let Mode::Tool(t)=w.workbench.mode {if crate::file_workflows::supported(t){return crate::file_workflows::handle(w,t,event);}}
     if let Mode::Tool(t)=w.workbench.mode {if crate::desktop_portal::supported(t){return crate::desktop_portal::handle(w,t,event);}}
     if w.workbench.mode==Mode::Catalog {return crate::desktop_hub::catalog(w,event);}
@@ -653,6 +665,7 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
     controls::name_label(p, 128, 144, detail, 544, t.palette.muted, paper);
     if s.hub.help {crate::context_help::paint(w,p,t);return;}
     if s.mode==Mode::Catalog {crate::desktop_hub_view::catalog(w,p,t);return;}
+    if let Mode::Tool(tool)=s.mode {if crate::personalization::supported(tool){crate::personalization_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::file_workflows::supported(tool){crate::file_workflows_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::desktop_portal::supported(tool){crate::desktop_portal_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::desktop_hub::supported(tool){crate::desktop_hub_view::paint(w,tool,p,t);return;}}

@@ -145,8 +145,8 @@ pub fn paint(w: &Workspace, pixels: &mut impl Pixels, theme: &Theme) {
         Paint::Solid(p.menu),
     );
     let layout = w.session.layout();
-    let dock = layout.dock(actions::dock().count());
-    for (i, action) in actions::dock().enumerate() {
+    let dock = layout.dock(crate::desktop_style::dock_actions(theme).count());
+    for (i, action) in crate::desktop_style::dock_actions(theme).enumerate() {
         if let Some(app) = actions::app(action.effect) {
             let x = layout.icon_x(dock, i);
             canvas::rect(pixels, x + 13, dock.y + 41, 10, 4, theme.dock());

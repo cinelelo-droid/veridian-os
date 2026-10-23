@@ -21,6 +21,9 @@ pub fn context(w: &Workspace) -> Option<Tool> {
 fn usage(t: Option<Tool>) -> &'static [u8] {
     match t {
     None=>b"Escreve palavras para pesquisar. Tab percorre Todos, Favoritos e Recentes. Ctrl+D fixa o comando escolhido.",
+    Some(Tool::Wallpaper|Tool::Dock|Tool::ThemeEditor)=>b"As escolhas editam um rascunho. Aplicar valida e confirma; Cancelar rasc. repoe o ambiente atual. Repor anterior troca a ultima personalizacao aplicada. RGB usa seis digitos sem #. Alto contraste tem prioridade. No Dock, Espaco oculta ou mostra; os botoes mudam a ordem. Terminal permanece visivel.",
+    Some(Tool::ControlCentre)=>b"Setas escolhem e Enter ou Espaco alterna. Os controlos alteram as preferencias existentes. Silenciar conserva o historico. Os quatro botoes abrem as paginas de personalizacao.",
+    Some(Tool::StyleExchange)=>b"Exportar cria uma nova nota com o estilo aplicado. Validar le a nota ativa e prepara a captura sem mudar o ambiente. Aplicar import. verifica a identidade e revisao dessa origem. O formato VERIDIAN-STYLE 1 inclui fundo, quatro cores e Dock; nomes de espacos e perfis usam a configuracao portatil anterior.",
     Some(Tool::OpenWith)=>b"Abre uma captura concluida de Ficheiros. Escolhe o leitor e Enter. Texto ASCII completo ate 1024 bytes cria uma nova nota. Hexadecimal admite prefixos.",
     Some(Tool::RecentDocuments)=>b"A biblioteca regista leituras e gravacoes concluidas. Enter volta a ler o caminho. Fixar protege contra expulsao; Mudar leitor define Abrir com. Esquecer remove so a referencia e exige confirmacao.",
     Some(Tool::SaveAll|Tool::CopyMany|Tool::Transfers)=>b"Prepara o plano antes de Iniciar. Uma operacao de cada vez. Pausar e Cancelar preservam a operacao admitida. Uma falha para a fila; Continuar avanca sem repetir a falha. Destinos novos na RAM.",

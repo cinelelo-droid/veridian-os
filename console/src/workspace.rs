@@ -21,6 +21,7 @@ pub enum Command {
     Copy(crate::file_copy::Source, [u8; 32]),
 }
 pub struct Workspace {
+    pub personal: crate::personalization::Suite,
     pub fileflow: crate::file_workflows::Suite,
     pub portal: crate::desktop_portal::State,
     pub workflows: crate::workflow_suite::Suite,
@@ -54,6 +55,7 @@ pub struct Workspace {
 impl Workspace {
     pub const fn new() -> Self {
         Self {
+            personal: crate::personalization::Suite::new(),
             fileflow: crate::file_workflows::Suite::new(),
             portal: crate::desktop_portal::State::new(),
             workflows: crate::workflow_suite::Suite::new(),
@@ -139,6 +141,10 @@ impl Workspace {
             && !self.workbench.open && self.dialog.is_none() && !self.launcher.open
             && self.session.panel == crate::session::Panel::None && !self.notes.tools.open && !self.notes.search.replace.open {
             crate::desktop_portal::activate(self,crate::workbench::Tool::Home);return Command::Paint;
+        }
+        if matches!(event,Event::Click(x,y) if controls::contains(crate::personalization::MENU,x,y))
+            && self.dialog.is_none() && !self.launcher.open && self.session.panel==crate::session::Panel::None {
+            crate::personalization::activate(self,crate::workbench::Tool::ControlCentre);return Command::Paint;
         }
         if self.workbench.open && event==Event::Open(App::Help) {
             self.workbench.hub.help=!self.workbench.hub.help;self.workbench.hub.help_top=0;return Command::Paint;

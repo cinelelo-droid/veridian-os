@@ -60,6 +60,9 @@ impl Desktop {
     pub fn set_accessible(&mut self, base: &Theme, settings: crate::accessibility::Settings) {
         self.theme = crate::accessibility::apply(base, settings);
     }
+    pub fn set_personalization(&mut self, style: crate::desktop_style::Style, access: crate::accessibility::Settings) {
+        self.theme = style.compose(&self.theme, access);
+    }
     pub fn set_accent(&mut self, colour: u32) {
         self.theme.palette.accent = colour;
     }
