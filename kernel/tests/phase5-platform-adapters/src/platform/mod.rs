@@ -36,6 +36,14 @@ pub mod topology;
 #[path = "../../../../src/platform/validation.rs"]
 pub mod validation;
 
+// Broker: mount the PRODUCTION kernel/src/platform/broker/mod.rs itself, so
+// its children (authority, broker, error, lifecycle, policy, registry,
+// resource, session) are a single copy resolved exactly as in the kernel.
+// The previous harness-local broker/mod.rs mounted each child *and* the
+// production mod.rs as `broker_root`, which gave two distinct `authority`
+// modules; since 2591d498a (phase19 19.17) `broker.rs` hands tokens to
+// `crate::dma_domain`, which names the other copy, so it no longer typechecked.
+#[path = "../../../../src/platform/broker/mod.rs"]
 pub mod broker;
 
 pub use builder::PlatformGraphBuilder;
