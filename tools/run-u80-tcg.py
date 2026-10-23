@@ -61,7 +61,7 @@ def exercise(session,records):
    u.u.u57.verify_text(frame,font,x,y,value,ink,bg);verified.append(dict(font=font,x=x,y=y,text=value,ink=ink,background=bg))
   records[-1].update(suite_glyphs_verified=verified,palette=colours)
  try:
-  app('f7');text('Keep',lambda n:f'[NOTES] visible bytes={n} cursor={n}'.encode())
+  app('f7');text('keep',lambda n:f'[NOTES] visible bytes={n} cursor={n}'.encode())
   start=click(452,12);wait(b'[WORKBENCH] mode=56 query= selected=0',start)
   capture('control-centre',[title('Ambiente: centro de controlos'),mask('ui-sans',136,218,'Tema claro / escuro','paper','accent'),mask('ui-sans',490,218,'Claro','paper','accent')])
   start=click(134,416);wait(b'[WORKBENCH] mode=53 query= selected=0',start)
@@ -69,7 +69,7 @@ def exercise(session,records):
   start=click(134,416);wait(b'[STYLE] revision=0 wall=0 draft=1 custom=0',start)
   start=tap('ret');wait(b'[STYLE] revision=1 wall=1 draft=1 custom=0',start)
   capture('wallpaper-ocean',[title('Ambiente: fundos da secretaria'),mask('ui-sans',136,258,'Oceano','paper','accent'),mask('ui-sans',490,258,'Rascunho','paper','accent')])
-  tool('organizar o Dock',54,True)
+  tool('organizar',54,True)
   start=tap('down');wait(b'[WORKBENCH] mode=54 query= selected=1',start)
   start=tap('spc');wait(b'[STYLE] revision=1 wall=1 draft=1 custom=0',start)
   start=click(400,416);wait(b'[WORKBENCH] mode=54 query= selected=2',start)
@@ -78,13 +78,13 @@ def exercise(session,records):
   # Six visible slots, Notes at index four: click the actual rearranged Dock.
   start=click(532,548);wait(b'[NOTES] visible bytes=4 cursor=4',start)
   text('!',lambda n:b'[NOTES] visible bytes=5 cursor=5')
-  capture('dock-opens-notes',[mask('terminal-mono',64,212,'Keep!')])
-  tool('editor de tema pessoal',55)
+  capture('dock-opens-notes',[mask('terminal-mono',64,212,'keep!')])
+  tool('tema pessoal',55)
   start=click(268,416);wait(b'[STYLE] revision=2 wall=1 draft=1 custom=0',start)
   start=tap('ret');wait(b'[STYLE] revision=3 wall=1 draft=1 custom=1',start)
   colours['accent']=(22,68,181)
   capture('custom-theme',[title('Ambiente: editor de tema pessoal'),mask('ui-sans',136,218,'Fundo','paper','accent'),mask('ui-sans',530,218,'FDFDFF','paper','accent')])
-  tool('configuracao de estilo',57,True)
+  tool('estilo',57,True)
   start=click(134,416);wait(b'[NOTEBOOK] active=1 documents=2',start)
   start=click(268,416);wait(b' captured=1',start)
   capture('style-import-preview',[title('Ambiente: configuracao de estilo'),mask('ui-sans',490,218,'Oceano','paper','accent'),mask('ui-sans',490,258,'Pessoal','ink','menu')])
@@ -96,7 +96,7 @@ def exercise(session,records):
   colours['accent']=(22,68,181)
   capture('style-imported',[title('Ambiente: configuracao de estilo'),mask('ui-sans',128,444,'Configuracao importada e aplicada.')])
   app('f4');u.u.u55.u54.u53.u51.checked_command(session,records,'echo Style-ok',[r'\nStyle-ok\n'])
-  records.append({'native_desktop_personalization_complete':True,'implementation_groups':5,'wallpaper':1,'visible_dock':[4,3,1,6,7,12],'physically_opened_reordered_notes':True,'notes_bytes':'Keep!','custom_theme':True,'exported_new_note':True,'sealed_import_after_revert':True,'final_style_revision':5,'physical_input_batch_limit':4,'set2_bytes_upper_bound':12,'input_batches':batches,'report_complete_pacing':True,'scope':'QEMU TCG CPUmax smp1 Bochs800x600 icount3. Style and exported note remain in RAM/session. Host tests cover invalid/stale imports, saturation, both themes and accessibility priority.'})
+  records.append({'native_desktop_personalization_complete':True,'implementation_groups':5,'wallpaper':1,'visible_dock':[4,3,1,6,7,12],'physically_opened_reordered_notes':True,'notes_bytes':'keep!','custom_theme':True,'exported_new_note':True,'sealed_import_after_revert':True,'final_style_revision':5,'physical_input_batch_limit':4,'set2_bytes_upper_bound':12,'input_batches':batches,'report_complete_pacing':True,'scope':'QEMU TCG CPUmax smp1 Bochs800x600 icount3. Style and exported note remain in RAM/session. Host tests cover invalid/stale imports, saturation, both themes and accessibility priority.'})
  finally:qmp.close()
 
 if __name__=='__main__':
