@@ -68,14 +68,17 @@ const TELEMETRY_VA: u64 = 0x7FFF_FF00_0000;
 /// 144/145 … 156/157 are the dyn-row endpoint/scratch pairs).
 pub(crate) const CPTR_GCP_AGENT_TCB: u64 = 147;
 /// Agent stack: same 64 KiB discipline as spawn-srv (the request path
-/// walks the initramfs tar and parses ELF headers). Slots 2140..2155 —
-/// moved off 2120, which collided with `CPTR_SPAWN_VFS_ENDPOINT`: the
-/// spawn-srv VFS session endpoint retypes there lazily at first
-/// `vfs_connect`, and an occupied slot makes every VFS verb answer
-/// `unavailable`. 2140.. sits clear of the spawn-srv stack window
-/// (2100..2116), the vfs endpoint (2120), and the next claimed frame
-/// window (2820+).
-pub(crate) const CPTR_GCP_STACK_FRAME_BASE: u64 = 2140;
+/// walks the initramfs tar and parses ELF headers). Slots 2170..2185.
+/// History: 2120 collided with the old lazy `CPTR_SPAWN_VFS_ENDPOINT`;
+/// 082ae8c10 moved it to 2140, but the VFS endpoint had meanwhile moved
+/// to 2140 too (eager mint, lane-02 r6) and 2140..2155 also overlapped
+/// the console stack window (`CPTR_CON_STACK_FRAME_BASE` 2150..2157) -
+/// gcp-agent provisions first, so the console stack retype failed with
+/// "SYS_RETYPE: destination slot already occupied" and Phase 6 never
+/// brought the console up. 2170.. sits above every claimed window in
+/// this range: spawn-srv stack 2100..2115, VFS endpoint 2140, console
+/// stack 2150..2157, shell stack 2160..2167.
+pub(crate) const CPTR_GCP_STACK_FRAME_BASE: u64 = 2170;
 pub(crate) const GCP_AGENT_STACK_PAGES: u64 = 16;
 pub(crate) const GCP_AGENT_STACK_VADDR: u64 = 0x9600_0000;
 /// Scratch frame used only to probe whether `GCP_EXEC_USER_VA` is
