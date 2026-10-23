@@ -165,3 +165,5 @@ commit it names, not a standing contract.
 - [U77 — Centro de comandos e gestao de documentos](U77_DESKTOP_COMMAND_CENTRE.md) — pesquisa, colecoes, ajuda contextual, notas, historico e atualizacao parcial.
 
 - [U78 — Portal do ambiente](U78_DESKTOP_PORTAL.md) — inicio, pesquisa da sessao, atalhos, notificacoes e navegacao entre aplicacoes.
+
+- [U79 — Ficheiros e operacoes](U79_FILE_WORKFLOWS.md) — abrir com, biblioteca documental, copias de notas e ficheiros, fila de operacoes.

@@ -780,6 +780,8 @@ impl Browser {
             {
                 button(pixels, SEARCH, b"Editar copia", false, theme);
             }
+            button(pixels, crate::file_workflows::OPEN_WITH, b"Abrir com", false, theme);
+            button(pixels, crate::file_workflows::LIBRARY, b"Biblioteca", false, theme);
             preview.paint(pixels, theme);
             return;
         }

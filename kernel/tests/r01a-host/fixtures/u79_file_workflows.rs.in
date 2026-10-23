@@ -1,0 +1,679 @@
+mod u79 {
+    use super::*;
+    use actions::App;
+    use desktop_events::Event as E;
+    use file_jobs::{Operation, State};
+    use file_places::Place;
+    use files::Root;
+    use workbench::{Mode, Tool};
+    fn name(b: &[u8]) -> [u8; 32] {
+        let mut n = [0; 32];
+        n[..b.len()].copy_from_slice(b);
+        n
+    }
+    fn place(root: Root, b: &[u8]) -> Place {
+        Place {
+            root,
+            name: name(b),
+        }
+    }
+    fn data(b: &[u8]) -> file_preview::Data {
+        let mut d = file_preview::Data::EMPTY;
+        d.bytes[..b.len()].copy_from_slice(b);
+        d.len = b.len();
+        d.total = b.len() as u64;
+        d
+    }
+    fn note(b: &[u8]) -> workspace::Workspace {
+        let mut w = workspace::Workspace::new();
+        w.open(App::Notes);
+        w.notes.apply_bytes(b, true).unwrap();
+        w
+    }
+    fn choose(w: &mut workspace::Workspace, t: Tool) {
+        w.workbench.show();
+        w.workbench.query.insert(
+            workbench::CATALOG
+                .iter()
+                .find(|e| e.tool == t)
+                .unwrap()
+                .title,
+        );
+        w.handle(E::Key(10));
+        assert_eq!(w.workbench.mode, Mode::Tool(t));
+    }
+    fn click(w: &mut workspace::Workspace, r: layout::Rect) {
+        w.handle(E::Click(r.x + 2, r.y + 2));
+    }
+    fn preview(w: &mut workspace::Workspace, n: &[u8], d: file_preview::Data) {
+        w.open(App::Files);
+        w.files.root = Root::Disk;
+        w.files.begin_preview(name(n), 91);
+        assert!(w.preview_complete(91, d));
+    }
+    fn two() -> workspace::Workspace {
+        let mut w = note(b"first");
+        w.notes.new_tab().unwrap();
+        w.notes.apply_bytes(b"second", true).unwrap();
+        w
+    }
+    fn completion(r: document_ops::Request, o: document_ops::Outcome) -> document_ops::Completion {
+        document_ops::Completion {
+            token: r.token,
+            kind: r.kind,
+            name: r.name,
+            revision: r.revision,
+            outcome: o,
+        }
+    }
+    fn finish(
+        w: &mut workspace::Workspace,
+        c: &document_ops::Channel,
+        r: document_ops::Request,
+        o: document_ops::Outcome,
+    ) {
+        assert!(c.publish(completion(r, o)).unwrap());
+        assert!(w.document_complete(c.take_completion().unwrap()));
+    }
+    fn source(n: &[u8], size: u64) -> file_copy::Source {
+        file_copy::Source {
+            root: Root::Disk,
+            name: name(n),
+            size,
+        }
+    }
+    #[test]
+    fn library_preserves_identity_pin_and_reader_across_visits() {
+        let mut l = recent_documents::Library::new();
+        let p = place(Root::Disk, b"one.json");
+        let id = l.visit(p, 3).unwrap();
+        l.pin(id).unwrap();
+        l.reader(id).unwrap();
+        l.visit(place(Root::Ram, b"one.json"), 2).unwrap();
+        assert_eq!(l.visit(p, 9).unwrap(), id);
+        let e = l.entries[0].unwrap();
+        assert!(e.pinned);
+        assert_eq!(e.reader, 4);
+        assert_eq!(e.bytes, 9);
+        assert_eq!(l.len, 2);
+    }
+    #[test]
+    fn library_evicts_oldest_unpinned_and_does_not_reuse_ids() {
+        let mut l = recent_documents::Library::new();
+        let a = l.visit(place(Root::Ram, b"a"), 0).unwrap();
+        l.pin(a).unwrap();
+        let b = l.visit(place(Root::Ram, b"b"), 0).unwrap();
+        for i in 0..11 {
+            l.visit(place(Root::Ram, &[b'c' + i]), 1).unwrap();
+        }
+        assert_eq!(l.len, 12);
+        assert!(l.find(a).is_some());
+        assert!(l.find(b).is_none());
+        assert!(l.entries.iter().flatten().all(|e| e.id != b));
+    }
+    #[test]
+    fn full_pinned_library_refuses_atomically_and_recovers_when_unpinned() {
+        let mut l = recent_documents::Library::new();
+        for i in 0..12 {
+            let id = l.visit(place(Root::Ram, &[b'a' + i]), 1).unwrap();
+            l.pin(id).unwrap();
+        }
+        let epoch = l.generation;
+        assert!(l.visit(place(Root::Ram, b"new"), 2).is_err());
+        assert_eq!(l.generation, epoch);
+        assert_eq!(l.len, 12);
+        let id = l.entries[11].unwrap().id;
+        l.pin(id).unwrap();
+        assert_eq!(l.visit(place(Root::Ram, b"new"), 2).unwrap(), 13);
+        assert!(l.find(id).is_none());
+    }
+    #[test]
+    fn library_validates_names_without_replacing_existing_records() {
+        let mut l = recent_documents::Library::new();
+        for b in [b"" as &[u8], b"..", b"a/b", b"a:b", b"a\n", b"a b"] {
+            assert!(l.visit(place(Root::Ram, b), 1).is_err());
+        }
+        let mut malformed = name(b"ok");
+        malformed[5] = b'x';
+        assert!(
+            l.visit(
+                Place {
+                    root: Root::Ram,
+                    name: malformed
+                },
+                1
+            )
+            .is_err()
+        );
+        assert_eq!(l.len, 0);
+        assert!(l.visit(place(Root::Ram, &[b'a'; 32]), 1).is_ok());
+    }
+    #[test]
+    fn clear_library_preserves_pins_and_reader_preferences() {
+        let mut l = recent_documents::Library::new();
+        let p = place(Root::Disk, b"a.md");
+        let id = l.visit(p, 1).unwrap();
+        l.pin(id).unwrap();
+        l.visit(place(Root::Ram, b"b"), 2).unwrap();
+        l.clear_unpinned();
+        assert_eq!(l.len, 1);
+        assert_eq!(l.entries[0].unwrap().reader, 1);
+        assert_eq!(l.entries[0].unwrap().id, id);
+    }
+    #[test]
+    fn preview_completion_records_only_current_successful_reads() {
+        let mut w = note(b"keep");
+        w.files.begin_preview(name(b"x"), 7);
+        assert!(!w.preview_complete(6, data(b"old")));
+        assert_eq!(w.fileflow.recent.len, 0);
+        assert!(w.preview_complete(7, file_preview::Data::failed("failed")));
+        assert_eq!(w.fileflow.recent.len, 0);
+        w.files.begin_preview(name(b"x"), 8);
+        assert!(w.preview_complete(8, data(b"new")));
+        assert_eq!(w.fileflow.recent.entries[0].unwrap().bytes, 3);
+    }
+    #[test]
+    fn library_filter_and_reordering_keep_selected_identity() {
+        let mut w = note(b"a");
+        let id = w
+            .fileflow
+            .recent
+            .visit(place(Root::Disk, b"one.json"), 3)
+            .unwrap();
+        w.fileflow.recent.pin(id).unwrap();
+        w.fileflow
+            .recent
+            .visit(place(Root::Ram, b"two"), 2)
+            .unwrap();
+        choose(&mut w, Tool::RecentDocuments);
+        w.handle(E::Key(9));
+        assert_eq!(file_workflows::count(&w, Tool::RecentDocuments), 1);
+        assert_eq!(w.fileflow.selected, Some(id));
+        w.fileflow
+            .recent
+            .visit(place(Root::Ram, b"new"), 3)
+            .unwrap();
+        match w.handle(E::Key(10)) {
+            workspace::Command::File(files::Change::ReadAt(p)) => {
+                assert_eq!(p, place(Root::Disk, b"one.json"))
+            }
+            _ => panic!("expected reread"),
+        }
+    }
+    #[test]
+    fn evicted_recent_selection_cannot_redirect_enter() {
+        let mut w = note(b"a");
+        let id = w
+            .fileflow
+            .recent
+            .visit(place(Root::Disk, b"old"), 3)
+            .unwrap();
+        choose(&mut w, Tool::RecentDocuments);
+        for i in 0..12 {
+            w.fileflow
+                .recent
+                .visit(place(Root::Ram, &[b'a' + i]), 1)
+                .unwrap();
+        }
+        assert!(w.fileflow.recent.find(id).is_none());
+        assert!(matches!(w.handle(E::Key(10)), workspace::Command::Paint));
+        assert!(w.workbench.open);
+        assert!(w.workbench.status.unwrap().contains("retirado"));
+    }
+    #[test]
+    fn library_forget_is_confirmed_by_id_and_navigation_cancels() {
+        let mut w = note(b"a");
+        w.fileflow
+            .recent
+            .visit(place(Root::Ram, b"one"), 1)
+            .unwrap();
+        w.fileflow
+            .recent
+            .visit(place(Root::Ram, b"two"), 1)
+            .unwrap();
+        choose(&mut w, Tool::RecentDocuments);
+        click(&mut w, file_workflows::ACTIONS[2]);
+        w.handle(E::Navigate(keyboard::Navigation::Down));
+        click(&mut w, file_workflows::ACTIONS[2]);
+        assert_eq!(w.fileflow.recent.len, 2);
+        click(&mut w, file_workflows::ACTIONS[2]);
+        assert_eq!(w.fileflow.recent.len, 1);
+    }
+    #[test]
+    fn open_with_preserves_original_document_and_opens_complete_copy() {
+        let mut w = note(b"keep");
+        preview(&mut w, b"hello.txt", data(b"new"));
+        choose(&mut w, Tool::OpenWith);
+        w.handle(E::Key(10));
+        assert_eq!(w.notes.notebook.count(), 2);
+        assert_eq!(w.notes.document.text.value(), b"new");
+        assert_eq!(note_guard::bytes(&w.notes, 0), b"keep");
+        assert_eq!(w.active, App::Notes);
+        assert!(!w.workbench.open);
+    }
+    #[test]
+    fn open_with_uses_file_extension_and_per_file_preference() {
+        let mut w = note(b"keep");
+        preview(&mut w, b"hello.json", data(b"{}"));
+        choose(&mut w, Tool::OpenWith);
+        assert_eq!(w.workbench.selected, 3);
+        let id = w.fileflow.recent.entries[0].unwrap().id;
+        w.fileflow.recent.reader(id).unwrap();
+        choose(&mut w, Tool::OpenWith);
+        assert_eq!(w.workbench.selected, 4);
+    }
+    #[test]
+    fn structured_readers_route_new_copies_through_existing_editors() {
+        for (file, bytes, tool) in [
+            (b"x.json" as &[u8], b"{}" as &[u8], Tool::Json),
+            (b"x.csv", b"a,b\n1,2", Tool::Table),
+            (b"x.md", b"# Title", Tool::Preview),
+        ] {
+            let mut w = note(b"keep");
+            preview(&mut w, file, data(bytes));
+            choose(&mut w, Tool::OpenWith);
+            w.handle(E::Key(10));
+            assert_eq!(w.workbench.mode, Mode::Tool(tool));
+            assert_eq!(w.notes.document.text.value(), bytes);
+            assert_eq!(note_guard::bytes(&w.notes, 0), b"keep");
+        }
+    }
+    #[test]
+    fn invalid_structured_input_is_retained_in_its_new_copy_with_diagnostic() {
+        let mut w = note(b"keep");
+        preview(&mut w, b"bad.json", data(b"{"));
+        choose(&mut w, Tool::OpenWith);
+        w.handle(E::Key(10));
+        assert_eq!(w.notes.notebook.count(), 2);
+        assert_eq!(w.notes.document.text.value(), b"{");
+        assert!(w.workbench.status.is_some());
+        assert_eq!(note_guard::bytes(&w.notes, 0), b"keep");
+    }
+    #[test]
+    fn full_notebook_refuses_open_without_changing_existing_notes() {
+        let mut w = note(b"keep");
+        for _ in 0..3 {
+            w.notes.new_tab().unwrap();
+            w.notes.apply_bytes(b"other", true).unwrap();
+        }
+        preview(&mut w, b"x.txt", data(b"new"));
+        choose(&mut w, Tool::OpenWith);
+        w.handle(E::Key(10));
+        assert_eq!(w.notes.notebook.count(), 4);
+        assert_eq!(w.notes.document.text.value(), b"other");
+        assert!(w.workbench.status.unwrap().contains("4 notas"));
+    }
+    #[test]
+    fn prefixes_and_binary_data_are_inspected_without_text_import() {
+        for mut d in [data(&[0, 255, 10]), data(&[b'a'; 1024])] {
+            if d.len == 1024 {
+                d.total = 2048;
+            }
+            let mut w = note(b"keep");
+            preview(&mut w, b"x", d);
+            choose(&mut w, Tool::OpenWith);
+            w.handle(E::Key(10));
+            assert_eq!(w.notes.notebook.count(), 1);
+            w.workbench.selected = 4;
+            w.handle(E::Key(10));
+            assert_eq!(w.active, App::Files);
+            assert!(w.files.preview.as_ref().unwrap().hex);
+            assert_eq!(w.notes.document.text.value(), b"keep");
+        }
+    }
+    #[test]
+    fn open_with_rejects_changed_content_name_or_root_without_allocating() {
+        for which in 0..3 {
+            let mut w = note(b"keep");
+            preview(&mut w, b"one", data(b"aaa"));
+            choose(&mut w, Tool::OpenWith);
+            match which {
+                0 => w.files.preview.as_mut().unwrap().data.bytes[1] = b'b',
+                1 => w.files.preview.as_mut().unwrap().name = name(b"two"),
+                _ => w.files.root = Root::Ram,
+            }
+            w.handle(E::Key(10));
+            assert_eq!(w.notes.notebook.count(), 1);
+            assert!(w.workbench.status.unwrap().contains("mudou"));
+        }
+    }
+    #[test]
+    fn notes_plan_is_metadata_only_and_does_not_admit_until_start() {
+        let mut w = two();
+        let c = document_ops::Channel::new();
+        file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"all").unwrap();
+        assert_eq!(w.fileflow.queue.len, 2);
+        assert_eq!(w.fileflow.queue.items[0].destination, name(b"all-1.txt"));
+        assert_eq!(w.fileflow.queue.items[1].bytes, 6);
+        assert!(!file_workflows::drive(&mut w, &c));
+        assert!(c.take_request().unwrap().is_none());
+        assert_eq!(w.notes.document.text.value(), b"second");
+    }
+    #[test]
+    fn notes_plan_checks_every_pending_document_before_replacing_history() {
+        let mut w = two();
+        w.notes.notebook.slots[0].pending = Some(99);
+        let epoch = w.fileflow.queue.generation;
+        assert!(file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"all").is_err());
+        assert_eq!(w.fileflow.queue.generation, epoch);
+        assert_eq!(w.fileflow.queue.len, 0);
+        assert_eq!(w.notes.notebook.slots[0].pending, Some(99));
+    }
+    #[test]
+    fn inactive_note_admission_and_completion_follow_identity_across_switches() {
+        let mut w = two();
+        let c = document_ops::Channel::new();
+        file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"all").unwrap();
+        w.fileflow.queue.resume();
+        assert!(file_workflows::drive(&mut w, &c));
+        assert_eq!(w.notes.notebook.active, 1);
+        assert!(w.notes.notebook.slots[0].pending.is_some());
+        let r = c.take_request().unwrap().unwrap();
+        assert_eq!(&r.bytes[..r.len], b"first");
+        w.notes.switch_tab(0).unwrap();
+        finish(&mut w, &c, r, document_ops::Outcome::Saved(5));
+        assert_eq!(w.notes.name, name(b"all-1.txt"));
+        assert!(file_workflows::drive(&mut w, &c));
+        let r = c.take_request().unwrap().unwrap();
+        assert_eq!(&r.bytes[..r.len], b"second");
+        finish(&mut w, &c, r, document_ops::Outcome::Saved(6));
+        assert_eq!(w.notes.notebook.slots[1].name, name(b"all-2.txt"));
+        assert_eq!(w.fileflow.recent.len, 2);
+        assert_eq!(w.fileflow.queue.items[1].state, State::Done);
+    }
+    #[test]
+    fn locked_notes_allow_read_only_save_copy() {
+        let mut w = note(b"keep");
+        w.notes.locked = 1;
+        let c = document_ops::Channel::new();
+        file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"all").unwrap();
+        w.fileflow.queue.resume();
+        assert!(file_workflows::drive(&mut w, &c));
+        let r = c.take_request().unwrap().unwrap();
+        finish(&mut w, &c, r, document_ops::Outcome::Saved(4));
+        assert!(w.notes.is_locked());
+        assert_eq!(w.notes.document.text.value(), b"keep");
+    }
+    #[test]
+    fn changed_queued_revision_refuses_before_admission_and_next_requires_resume() {
+        let mut w = two();
+        let c = document_ops::Channel::new();
+        file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"all").unwrap();
+        w.notes.switch_tab(0).unwrap();
+        w.notes.apply_bytes(b"changed", true).unwrap();
+        w.fileflow.queue.resume();
+        assert!(!file_workflows::drive(&mut w, &c));
+        assert_eq!(w.fileflow.queue.items[0].state, State::Failed);
+        assert!(c.take_request().unwrap().is_none());
+        assert!(!file_workflows::drive(&mut w, &c));
+        w.fileflow.queue.resume();
+        assert!(file_workflows::drive(&mut w, &c));
+        assert_eq!(w.fileflow.queue.current, 1);
+    }
+    #[test]
+    fn closed_and_reused_note_slot_cannot_supply_old_queued_job() {
+        let mut w = two();
+        let c = document_ops::Channel::new();
+        file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"all").unwrap();
+        w.notes.switch_tab(0).unwrap();
+        w.notes.close_tab().unwrap();
+        w.notes.new_tab().unwrap();
+        w.notes.apply_bytes(b"new", true).unwrap();
+        w.fileflow.queue.resume();
+        assert!(!file_workflows::drive(&mut w, &c));
+        assert_eq!(w.fileflow.queue.items[0].state, State::Failed);
+        assert!(c.take_request().unwrap().is_none());
+    }
+    #[test]
+    fn wrong_completion_metadata_or_outcome_keeps_note_and_job_pending() {
+        let mut w = note(b"a");
+        let c = document_ops::Channel::new();
+        file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"all").unwrap();
+        w.fileflow.queue.resume();
+        file_workflows::drive(&mut w, &c);
+        let r = c.take_request().unwrap().unwrap();
+        for change in 0..5 {
+            let mut done = completion(r, document_ops::Outcome::Saved(1));
+            match change {
+                0 => done.token += 1,
+                1 => done.name = name(b"wrong"),
+                2 => done.revision += 1,
+                3 => done.outcome = document_ops::Outcome::Copied(1),
+                _ => done.outcome = document_ops::Outcome::Saved(2),
+            };
+            assert!(!w.document_complete(done));
+            assert_eq!(w.notes.pending, Some(r.token));
+            assert_eq!(w.fileflow.queue.token, Some(r.token));
+        }
+        finish(&mut w, &c, r, document_ops::Outcome::Saved(1));
+    }
+    #[test]
+    fn failure_stops_queue_without_retry_and_resume_advances_to_next() {
+        let mut w = two();
+        let c = document_ops::Channel::new();
+        file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"all").unwrap();
+        w.fileflow.queue.resume();
+        file_workflows::drive(&mut w, &c);
+        let r = c.take_request().unwrap().unwrap();
+        finish(
+            &mut w,
+            &c,
+            r,
+            document_ops::Outcome::SaveFailed(writer::Failure::before_create(
+                streams::Error::File(d3_contract::D3_VFS_ERR_EXISTS),
+            )),
+        );
+        assert!(!w.fileflow.queue.active);
+        assert_eq!(w.fileflow.queue.items[0].state, State::Failed);
+        assert_eq!(w.fileflow.recent.len, 0);
+        assert!(!file_workflows::drive(&mut w, &c));
+        w.fileflow.queue.resume();
+        assert!(file_workflows::drive(&mut w, &c));
+        assert_eq!(w.fileflow.queue.current, 1);
+    }
+    #[test]
+    fn busy_worker_keeps_unadmitted_job_until_explicit_resume() {
+        let mut w = note(b"a");
+        let c = document_ops::Channel::new();
+        let token = c
+            .submit(document_ops::Kind::Save, name(b"other"), 1, b"x")
+            .unwrap();
+        let other = c.take_request().unwrap().unwrap();
+        assert_eq!(other.token, token);
+        file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"all").unwrap();
+        w.fileflow.queue.resume();
+        assert!(!file_workflows::drive(&mut w, &c));
+        assert_eq!(w.fileflow.queue.items[0].state, State::Waiting);
+        assert!(!w.fileflow.queue.active);
+        c.publish(completion(other, document_ops::Outcome::Saved(1)))
+            .unwrap();
+        c.take_completion();
+        assert!(!file_workflows::drive(&mut w, &c));
+        w.fileflow.queue.resume();
+        assert!(file_workflows::drive(&mut w, &c));
+    }
+    #[test]
+    fn pause_and_cancel_do_not_interrupt_or_erase_admitted_operation() {
+        let mut w = two();
+        let c = document_ops::Channel::new();
+        file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"all").unwrap();
+        w.fileflow.queue.resume();
+        file_workflows::drive(&mut w, &c);
+        let r = c.take_request().unwrap().unwrap();
+        w.fileflow.queue.pause();
+        assert!(!file_workflows::drive(&mut w, &c));
+        w.fileflow.queue.cancel();
+        assert_eq!(w.fileflow.queue.items[0].state, State::Running);
+        assert_eq!(w.fileflow.queue.items[1].state, State::Cancelled);
+        finish(&mut w, &c, r, document_ops::Outcome::Saved(5));
+        assert_eq!(w.fileflow.queue.items[0].state, State::Done);
+        assert!(!file_workflows::drive(&mut w, &c));
+        assert_eq!(w.notes.notebook.slots[0].name, name(b"all-1.txt"));
+    }
+    #[test]
+    fn paused_completion_leaves_next_job_waiting_until_resume() {
+        let mut w = two();
+        let c = document_ops::Channel::new();
+        file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"all").unwrap();
+        w.fileflow.queue.resume();
+        file_workflows::drive(&mut w, &c);
+        let r = c.take_request().unwrap().unwrap();
+        w.fileflow.queue.pause();
+        finish(&mut w, &c, r, document_ops::Outcome::Saved(5));
+        assert!(!file_workflows::drive(&mut w, &c));
+        assert_eq!(w.fileflow.queue.items[1].state, State::Waiting);
+        w.fileflow.queue.resume();
+        assert!(file_workflows::drive(&mut w, &c));
+    }
+    #[test]
+    fn copy_plan_validates_all_sources_and_names_before_replacing_queue() {
+        let mut q = file_jobs::Queue::new();
+        let mut s = [None; 16];
+        s[0] = Some(source(b"a", 1));
+        s[1] = Some(source(b"b", 4097));
+        assert!(file_jobs::plan_copies(&mut q, &s, 3, b"c-").is_err());
+        assert_eq!(q.len, 0);
+        assert_eq!(q.generation, 0);
+        s[1] = Some(source(b"a", 1));
+        assert!(file_jobs::plan_copies(&mut q, &s, 3, b"c-").is_err());
+        s[1] = Some(source(&[b'a'; 32], 1));
+        assert!(file_jobs::plan_copies(&mut q, &s, 3, b"c-").is_err());
+        assert_eq!(q.len, 0);
+    }
+    #[test]
+    fn copy_plan_rejects_missing_selection_empty_and_more_than_four() {
+        let mut q = file_jobs::Queue::new();
+        let s = [None; 16];
+        for mask in [0, 1, 31, 32768] {
+            assert!(file_jobs::plan_copies(&mut q, &s, mask, b"c-").is_err());
+            assert_eq!(q.len, 0);
+        }
+    }
+    #[test]
+    fn queue_plan_cannot_discard_waiting_or_running_jobs() {
+        let mut w = two();
+        file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"all").unwrap();
+        let generation = w.fileflow.queue.generation;
+        assert!(file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"new").is_err());
+        assert_eq!(w.fileflow.queue.generation, generation);
+        w.fileflow.queue.cancel();
+        assert!(file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"new").is_ok());
+    }
+    #[test]
+    fn copy_jobs_use_complete_binary_worker_and_preserve_partial_failure_detail() {
+        struct Backend {
+            writes: Vec<(String, Vec<u8>)>,
+        }
+        impl file_copy::Backend for Backend {
+            fn read(
+                &mut self,
+                _: &str,
+                sink: &mut dyn FnMut(&[u8]) -> Result<(), streams::Error>,
+            ) -> Result<u64, streams::Error> {
+                let bytes = vec![255u8; 4096];
+                sink(&bytes)?;
+                Ok(4096)
+            }
+            fn create(&mut self, p: &str, b: &[u8]) -> Result<u64, writer::Failure> {
+                self.writes.push((p.into(), b.into()));
+                Ok(b.len() as u64)
+            }
+        }
+        let mut w = note(b"keep");
+        let c = document_ops::Channel::new();
+        let mut s = [None; 16];
+        s[0] = Some(source(b"a.bin", 4096));
+        file_jobs::plan_copies(&mut w.fileflow.queue, &s, 1, b"c-").unwrap();
+        w.fileflow.queue.resume();
+        assert!(file_workflows::drive(&mut w, &c));
+        let r = c.take_request().unwrap().unwrap();
+        let document_ops::Kind::Copy(from) = r.kind else {
+            panic!("copy")
+        };
+        let mut backend = Backend { writes: vec![] };
+        let n = file_copy::copy(&mut backend, from, r.name, &mut file_copy::Buffer::new()).unwrap();
+        finish(&mut w, &c, r, document_ops::Outcome::Copied(n));
+        assert_eq!(backend.writes[0].0, "tmp:c-a.bin");
+        assert_eq!(backend.writes[0].1, vec![255; 4096]);
+        assert_eq!(w.notes.document.text.value(), b"keep");
+        assert_eq!(w.fileflow.recent.entries[0].unwrap().bytes, 4096);
+    }
+    #[test]
+    fn manager_cancel_and_clear_require_confirmation_and_preserve_files() {
+        let mut w = two();
+        file_jobs::plan_notes(&mut w.fileflow.queue, &w.notes, b"all").unwrap();
+        choose(&mut w, Tool::Transfers);
+        click(&mut w, file_workflows::ACTIONS[2]);
+        assert_eq!(w.fileflow.queue.items[0].state, State::Waiting);
+        click(&mut w, file_workflows::ACTIONS[2]);
+        assert_eq!(w.fileflow.queue.items[0].state, State::Cancelled);
+        click(&mut w, file_workflows::ACTIONS[3]);
+        assert_eq!(w.fileflow.queue.len, 2);
+        click(&mut w, file_workflows::ACTIONS[3]);
+        assert_eq!(w.fileflow.queue.len, 0);
+        assert_eq!(w.notes.document.text.value(), b"second");
+    }
+    #[test]
+    fn file_copy_ui_binds_four_explicit_selections_and_prefix_plan() {
+        let mut w = note(b"keep");
+        w.open(App::Files);
+        w.files.snapshot.len = 5;
+        for i in 0..5 {
+            w.files.snapshot.rows[i] = files::Row {
+                name: name(&[b'a' + i as u8]),
+                size: 1,
+                directory: false,
+                executable: false,
+            };
+        }
+        w.files.loading = false;
+        choose(&mut w, Tool::CopyMany);
+        for _ in 0..5 {
+            w.handle(E::Key(32));
+            w.handle(E::Navigate(keyboard::Navigation::Down));
+        }
+        assert_eq!(w.fileflow.marked.count_ones(), 4);
+        w.handle(E::Key(10));
+        assert_eq!(w.workbench.mode, Mode::Tool(Tool::Transfers));
+        assert_eq!(w.fileflow.queue.len, 4);
+        assert!(!w.fileflow.queue.active);
+        assert_eq!(w.fileflow.queue.items[0].destination, name(b"c-a"));
+    }
+    #[test]
+    fn all_new_views_help_filters_and_prefix_fields_match_full_paint_both_themes() {
+        for t in theme::THEMES.iter() {
+            for tool in [
+                Tool::OpenWith,
+                Tool::RecentDocuments,
+                Tool::SaveAll,
+                Tool::CopyMany,
+                Tool::Transfers,
+            ] {
+                let mut w = two();
+                preview(&mut w, b"a.json", data(b"{}"));
+                w.files.snapshot.len = 1;
+                w.files.snapshot.rows[0] = files::Row {
+                    name: name(b"a"),
+                    size: 1,
+                    directory: false,
+                    executable: false,
+                };
+                choose(&mut w, tool);
+                let mut p = U55Pixels::new();
+                u65_scene(&w, &mut p, t);
+                for e in [
+                    E::Navigate(keyboard::Navigation::Down),
+                    E::Key(b'x'),
+                    E::Key(8),
+                    E::Key(9),
+                    E::Open(App::Help),
+                    E::Navigate(keyboard::Navigation::PageDown),
+                    E::Key(27),
+                    E::Key(27),
+                ] {
+                    u65_input(&mut w, e, &mut p, t);
+                }
+            }
+        }
+    }
+}

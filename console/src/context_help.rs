@@ -21,6 +21,9 @@ pub fn context(w: &Workspace) -> Option<Tool> {
 fn usage(t: Option<Tool>) -> &'static [u8] {
     match t {
     None=>b"Escreve palavras para pesquisar. Tab percorre Todos, Favoritos e Recentes. Ctrl+D fixa o comando escolhido.",
+    Some(Tool::OpenWith)=>b"Abre uma captura concluida de Ficheiros. Escolhe o leitor e Enter. Texto ASCII completo ate 1024 bytes cria uma nova nota. Hexadecimal admite prefixos.",
+    Some(Tool::RecentDocuments)=>b"A biblioteca regista leituras e gravacoes concluidas. Enter volta a ler o caminho. Fixar protege contra expulsao; Mudar leitor define Abrir com. Esquecer remove so a referencia e exige confirmacao.",
+    Some(Tool::SaveAll|Tool::CopyMany|Tool::Transfers)=>b"Prepara o plano antes de Iniciar. Uma operacao de cada vez. Pausar e Cancelar preservam a operacao admitida. Uma falha para a fila; Continuar avanca sem repetir a falha. Destinos novos na RAM.",
     Some(Tool::Home)=>b"O logotipo VeridianOS abre Inicio. Os cartoes retomam conteudos e vistas. Nova nota respeita o limite do caderno. Atalhos, notas e historico existem apenas nesta sessao.",
     Some(Tool::Search)=>b"Procura palavras em nomes e conteudos. Tab filtra conteudo ou apps/comandos. Enter abre a origem. Ctrl+D guarda uma ligacao com identidade, sem copiar os dados. Uma origem retirada e recusada.",
     Some(Tool::Links)=>b"Pesquisa os nomes. Renomear abre um rascunho de ate 24 caracteres. Enter guarda, Esc cancela. Apagar pede confirmacao. Um atalho indisponivel fica visivel para gestao; nao e redirecionado.",

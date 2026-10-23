@@ -15,11 +15,13 @@ pub enum Command {
     TerminalScroll(i8),
     TerminalSearch(Event),
     Transcript,
+    Jobs,
     Save,
     Remove([u8; 32]),
     Copy(crate::file_copy::Source, [u8; 32]),
 }
 pub struct Workspace {
+    pub fileflow: crate::file_workflows::Suite,
     pub portal: crate::desktop_portal::State,
     pub workflows: crate::workflow_suite::Suite,
     pub creative: crate::creative_suite::Suite,
@@ -52,6 +54,7 @@ pub struct Workspace {
 impl Workspace {
     pub const fn new() -> Self {
         Self {
+            fileflow: crate::file_workflows::Suite::new(),
             portal: crate::desktop_portal::State::new(),
             workflows: crate::workflow_suite::Suite::new(),
             creative: crate::creative_suite::Suite::new(),
@@ -271,6 +274,12 @@ impl Workspace {
         }
         if event == Event::Key(27) && self.active != App::Files {
             return self.open(App::Terminal);
+        }
+        if self.active==App::Files && self.files.preview.is_some() && self.files.inspection.is_none() {
+            if let Event::Click(x,y)=event {
+                if controls::contains(crate::file_workflows::OPEN_WITH,x,y){crate::workbench::activate(self,crate::workbench::Tool::OpenWith);return Command::Paint;}
+                if controls::contains(crate::file_workflows::LIBRARY,x,y){crate::workbench::activate(self,crate::workbench::Tool::RecentDocuments);return Command::Paint;}
+            }
         }
         if self.active == App::Notes && self.notes.tools.open {
             match event {
@@ -593,9 +602,20 @@ impl Workspace {
         }
         Command::Paint
     }
+    pub fn preview_complete(&mut self, token:usize, data:crate::file_preview::Data)->bool {
+        let accepted=self.files.complete_preview(token,data);
+        if accepted && data.error.is_none() && data.valid() {
+            if let Some(p)=self.files.preview.as_ref() {
+                self.fileflow.remember(crate::file_places::Place{root:self.files.root,name:p.name},data.total);
+            }
+        }
+        accepted
+    }
     /// Small metadata only. No service call, retry, or request payload on this stack.
     pub fn document_complete(&mut self, completion: crate::document_ops::Completion) -> bool {
         use crate::document_ops::{Kind, Outcome};
+        let queued=self.fileflow.queue.matches(completion);
+        if self.fileflow.queue.token==Some(completion.token) && !self.fileflow.queue.accepts(completion) {return false;}
         let accepted = match completion.kind {
             Kind::Copy(_) if self.pending_copy == Some(completion.token) => {
                 self.pending_copy = None;
@@ -622,6 +642,10 @@ impl Workspace {
             _ => false,
         };
         if accepted {
+            if queued {self.fileflow.queue.complete(completion);}
+            if let Outcome::Saved(bytes)|Outcome::Copied(bytes)=completion.outcome {
+                self.fileflow.remember(crate::file_places::Place{root:files::Root::Ram,name:completion.name},bytes);
+            }
             self.files_invalid = true;
             self.activity.record(
                 completion,

@@ -422,11 +422,14 @@ unsafe fn accept_document(workspace: &mut crate::workspace::Workspace) -> bool {
             workspace.pointer_capture = None;
             unsafe {
                 (&mut *(&raw mut DAMAGE)).full();
+                REPORT_PENDING = true;
             }
+            let scheduled=crate::file_workflows::drive(workspace,&crate::document_ops::CHANNEL);
             if workspace.refresh_after_document() {
                 load_files(&mut workspace.files, files::Root::Ram);
                 return true;
             }
+            return scheduled;
         }
     }
     false
@@ -485,6 +488,7 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace, desktop: &mu
                     }
                     wake_worker = true;
                 }
+                Command::Jobs => {wake_worker |= crate::file_workflows::drive(workspace,&crate::document_ops::CHANNEL);}
                 Command::Save => {
                     if let Some(dialog) = workspace.dialog.as_ref() {
                         wake_worker |= submit_document(
@@ -576,16 +580,15 @@ unsafe fn accept_monitor(workspace: &mut crate::workspace::Workspace) {
 unsafe fn accept_files(workspace: &mut crate::workspace::Workspace) {
     use crate::actions::App;
     unsafe {
-        let browser = &mut workspace.files;
         if let Some(completion) = file_exchange::EXCHANGE.take() {
             let changed = match completion.content {
                 file_exchange::Content::Listing(snapshot) => {
-                    browser.complete(completion.token, snapshot)
+                    workspace.files.complete(completion.token, snapshot)
                 }
                 file_exchange::Content::Preview(data) => {
-                    browser.complete_preview(completion.token, data)
+                    workspace.preview_complete(completion.token,data)
                 }
-                file_exchange::Content::Inspection(report)=>browser.complete_inspection(completion.token,report),
+                file_exchange::Content::Inspection(report)=>workspace.files.complete_inspection(completion.token,report),
             };
             if changed {
                 workspace.pointer_capture = None;
@@ -751,6 +754,15 @@ pub fn compose_step() {
                     let stats=crate::text_tools::stats(workspace.notes.document.text.value());
                     print("[TEXTTOOLS] words=");decimal(stats.words);print(" lines=");decimal(stats.lines);print(" query=");if let Ok(s)=core::str::from_utf8(workspace.notes.tools.line.value()) {print(s);}print(" status=");print(workspace.notes.tools.error.unwrap_or("ready"));print("\n");
                 }
+                if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::file_workflows::supported(t)) {
+                    print("[FILEFLOW] recent=");decimal(workspace.fileflow.recent.len);print(" filter=");decimal(workspace.fileflow.filter as usize);
+                    print(" marked=");decimal(workspace.fileflow.marked.count_ones()as usize);print(" prefix=");if let Ok(s)=core::str::from_utf8(workspace.fileflow.input.value()){print(s);}print("\n");
+                }
+                print("[JOBS] count=");decimal(workspace.fileflow.queue.len);print(" active=");decimal(usize::from(workspace.fileflow.queue.active));
+                print(" paused=");decimal(usize::from(workspace.fileflow.queue.paused));print(" running=");decimal(usize::from(workspace.fileflow.queue.token.is_some()));
+                print(" done=");decimal(workspace.fileflow.queue.items[..workspace.fileflow.queue.len].iter().filter(|j|j.state==crate::file_jobs::State::Done).count());
+                print(" failed=");decimal(workspace.fileflow.queue.items[..workspace.fileflow.queue.len].iter().filter(|j|j.state==crate::file_jobs::State::Failed).count());
+                print(" waiting=");decimal(workspace.fileflow.queue.items[..workspace.fileflow.queue.len].iter().filter(|j|j.state==crate::file_jobs::State::Waiting).count());print("\n");
                 print("[A11Y] contrast=");decimal(usize::from(workspace.preferences.access.contrast));
                 print(" caret=");decimal(usize::from(workspace.preferences.access.caret));print(" status=ready\n");
                 if let Some(info)=workspace.files.inspection.as_ref().filter(|_|workspace.active==App::Files) {
