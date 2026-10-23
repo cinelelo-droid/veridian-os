@@ -205,7 +205,7 @@ else
   QARGS+=(-serial "file:$SERIAL_LOG")
 fi
 QARGS+=(-drive "if=pflash,format=raw,readonly=on,file=$CODE" -drive "if=pflash,format=raw,file=$LOG_DIR/ovmf_vars.fd"
-        -drive "format=raw,file=fat:rw:$ROOT/target/esp" -display none -cpu qemu64,+nx -smp "$SMP" -accel tcg)
+        -drive "format=raw,file=fat:rw:$ROOT/target/esp" -display none -cpu "${CI_QEMU_CPU:-qemu64,+nx}" -smp "$SMP" -accel tcg)
 ci "qemu: ${QARGS[*]}"
 python3 "$SCRIPT_DIR/ci_boot_smoke_serial.py" "${DRV[@]}" -- "${QARGS[@]}" | tee "$LOG_DIR/boot-smoke.driver.log"
 rc=${PIPESTATUS[0]}
