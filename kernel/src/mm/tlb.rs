@@ -20,7 +20,17 @@ use crate::irqmutex::IrqMutex as Mutex;
 /// There are four scheduler queues.  Do not widen this through the TLB path.
 pub const MAX_ONLINE_TLB_CPUS: usize = 4;
 pub const ONLINE_TLB_CPU_MASK: u64 = (1u64 << MAX_ONLINE_TLB_CPUS) - 1;
-const TLB_IPI_VECTOR: u32 = 251;
+/// LANE-06: the shootdown vector must sit ABOVE PULL_TASK (252) in the
+/// APIC's fixed-priority arbitration. When it was 251, a target CPU under
+/// a sustained pull-task flood kept a pending 251 parked in IRR — every
+/// arbitration picked a fresh higher-priority 252 over it, so the handler
+/// never ran and all four bounded retry rounds timed out with the same
+/// missing bit (live `-smp 4` evidence: `SYS_FRAME_MAP` rolled back,
+/// `TimedOut { target_mask: 10, acknowledged_mask: 8 }`, i.e. cpu1
+/// starved across every round while its threads kept dispatching).
+/// 253 leaves only the unused 254 and the LAPIC spurious vector 255 above
+/// it, neither of which is sent as a fixed IPI.
+const TLB_IPI_VECTOR: u32 = 253;
 const TLB_ACK_SPIN_LIMIT: usize = 2_000_000;
 /// LANE-06: hard bound for the progress-adaptive ACK wait in
 /// `flush_vspace_invalidations_once` — a round where the mask keeps
@@ -425,9 +435,9 @@ fn flush_vspace_invalidations_once(
 
     // LANE-06 progress-adaptive ACK window. Under -smp 4 the scripted
     // battery generates a sustained IPI storm (live gate evidence:
-    // ~11k vector-252 PULL_TASK + ~11k vector-251 TLB services in one
+    // ~45k vector-252 PULL_TASK + ~10k vector-253 TLB services in one
     // run, ~55 IPI/s): a target sitting in back-to-back IRQ handlers
-    // (IF=0 throughout) keeps its 251 pending in the IRR past the fixed
+    // (IF=0 throughout) keeps its TLB bit pending in the IRR past the fixed
     // window — three runs all timed out `target_mask=14, ack=10`, i.e.
     // the same busiest CPU (cpu2) missing every round. The handler
     // itself is atomic-only and lands eventually; the failure is purely
