@@ -726,6 +726,9 @@ fn park_unhandled_user_thread(frame: &InterruptFrame, fault_addr: u64) -> bool {
     }
     let current_idx = crate::sched::scheduler::current_thread_idx()
         .expect("park gate guarantees a current thread");
+    let mut fault_tid = 0u64;
+    let mut fault_name = [0u8; 32];
+    let mut fault_name_len = 0usize;
     let _ = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
         tcb.fault_snapshot = Some(crate::sched::tcb::FaultSnapshot {
             vector: frame.vector,
@@ -736,28 +739,44 @@ fn park_unhandled_user_thread(frame: &InterruptFrame, fault_addr: u64) -> bool {
             rsp: frame.rsp,
             rflags: frame.rflags,
         });
+        // LANE-09 "why did my program die": the park line also names the
+        // parked thread — `tid` is the public handle SYS_TCB_STATE /
+        // SYS_TCB_FAULT_GET_SNAPSHOT key on; the TCB debug name rides
+        // alongside (spawned rows all carry "tcb-child" — honest, if not
+        // unique; the row name resolves on the `tasks` side). Both are
+        // copied out under the lock so the print never formats through
+        // a &str borrowed from a mutex-guarded TCB.
+        fault_tid = tcb.tid;
+        fault_name_len = tcb.name_len.min(32);
+        fault_name[..fault_name_len].copy_from_slice(&tcb.name[..fault_name_len]);
     });
+    let fault_name_str =
+        core::str::from_utf8(&fault_name[..fault_name_len]).unwrap_or("?");
     // LANE-09 "why did my program die": decode the cause BEFORE the
     // park — a #PF gets the error-bits + leaf-perms reason; other
     // vectors get the trap name. Same line shape, one serial print.
     if frame.vector == 14 {
         let cause = decode_user_pf_cause(frame, fault_addr);
         crate::serial_println!(
-            "[FAULT] unhandled ring-3 #PF rip={:#x} fault_addr={:#x} rsp={:#x} err={:#x} reason={} — thread {} parked (Faulted)",
+            "[FAULT] unhandled ring-3 #PF rip={:#x} fault_addr={:#x} rsp={:#x} err={:#x} reason={} — thread \"{}\" tid={} (idx={}) parked (Faulted)",
             frame.rip,
             fault_addr,
             frame.rsp,
             frame.error_code,
             cause,
+            fault_name_str,
+            fault_tid,
             current_idx
         );
     } else {
         crate::serial_println!(
-            "[FAULT] unhandled ring-3 fault vector={} ({}) rip={:#x} fault_addr={:#x} — thread {} parked (Faulted)",
+            "[FAULT] unhandled ring-3 fault vector={} ({}) rip={:#x} fault_addr={:#x} — thread \"{}\" tid={} (idx={}) parked (Faulted)",
             frame.vector,
             crate::mm::pf_decode::vector_name(frame.vector),
             frame.rip,
             fault_addr,
+            fault_name_str,
+            fault_tid,
             current_idx
         );
     }
