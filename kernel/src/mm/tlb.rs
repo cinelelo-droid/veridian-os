@@ -22,6 +22,12 @@ pub const MAX_ONLINE_TLB_CPUS: usize = 4;
 pub const ONLINE_TLB_CPU_MASK: u64 = (1u64 << MAX_ONLINE_TLB_CPUS) - 1;
 const TLB_IPI_VECTOR: u32 = 251;
 const TLB_ACK_SPIN_LIMIT: usize = 2_000_000;
+/// LANE-06: hard bound for the progress-adaptive ACK wait in
+/// `flush_vspace_invalidations_once` — a round where the mask keeps
+/// growing without completing still fails closed inside ~8x the legacy
+/// window (a genuinely dead target never acks, so it exits on
+/// `since_progress` far earlier).
+const TLB_ACK_HARD_LIMIT: usize = TLB_ACK_SPIN_LIMIT * 8;
 
 /// Mask of active CPUs (represented as bits).
 #[derive(Debug)]
@@ -417,7 +423,24 @@ fn flush_vspace_invalidations_once(
     );
     REQUEST_STATE.store(ShootdownState::WaitingForAcks as u8, Ordering::Release);
 
-    for _ in 0..TLB_ACK_SPIN_LIMIT {
+    // LANE-06 progress-adaptive ACK window. Under -smp 4 the scripted
+    // battery generates a sustained IPI storm (live gate evidence:
+    // ~11k vector-252 PULL_TASK + ~11k vector-251 TLB services in one
+    // run, ~55 IPI/s): a target sitting in back-to-back IRQ handlers
+    // (IF=0 throughout) keeps its 251 pending in the IRR past the fixed
+    // window — three runs all timed out `target_mask=14, ack=10`, i.e.
+    // the same busiest CPU (cpu2) missing every round. The handler
+    // itself is atomic-only and lands eventually; the failure is purely
+    // the window being shorter than the IPI backlog. So: any newly
+    // acked bit resets the no-progress budget (a busy-but-live target
+    // always lands), while the hard cap keeps a genuinely dead CPU
+    // bounded. Acks can only ever belong to THIS round —
+    // `acknowledge_local` rejects a handler whose captured id predates
+    // the current publish — so mask growth is honest progress.
+    let mut last_ack = ACKNOWLEDGED_MASK.load(Ordering::Acquire);
+    let mut since_progress = 0usize;
+    let mut total_spins = 0usize;
+    loop {
         let acknowledged = ACKNOWLEDGED_MASK.load(Ordering::Acquire);
         if acknowledged == target_mask && ACK_FOR_ID.load(Ordering::Acquire) == id {
             // Release the coordinator BEFORE the THREADS sweep: a concurrent
@@ -429,6 +452,16 @@ fn flush_vspace_invalidations_once(
             r01d_trace("TLB_COMPLETE", id, pml4, initiator, acknowledged);
             mark_inactive_threads_stale(pml4);
             return Ok(());
+        }
+        if acknowledged != last_ack {
+            last_ack = acknowledged;
+            since_progress = 0;
+        } else {
+            since_progress += 1;
+        }
+        total_spins += 1;
+        if since_progress >= TLB_ACK_SPIN_LIMIT || total_spins >= TLB_ACK_HARD_LIMIT {
+            break;
         }
         core::hint::spin_loop();
     }
