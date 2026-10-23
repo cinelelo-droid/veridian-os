@@ -276,7 +276,17 @@ unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) {
     unsafe {
         while lapic.add(0x300 / 4).read_volatile() & (1 << 12) != 0 {}
         lapic.add(0x310 / 4).write_volatile((apic_id as u32) << 24);
-        lapic.add(0x300 / 4).write_volatile(TLB_IPI_VECTOR);
+        // ICR: Fixed delivery (mode 000b) + Level ASSERT (bit 14). The SDM
+        // requires Level=1 for fixed-mode sends — level=0 is INIT-deassert
+        // semantics and undefined here; real silicon may treat it as a
+        // no-op. QEMU's apic tolerates it (the vector did deliver ~10.7k
+        // times), but this write diverged from every other IPI sender in
+        // the tree (pull 0x40FC, preempt 0x40FA, logical path
+        // 0x4000|vector all assert level) and from the architecture — now
+        // it asserts, matching them.
+        lapic
+            .add(0x300 / 4)
+            .write_volatile(0x0000_4000 | TLB_IPI_VECTOR);
     }
 }
 
