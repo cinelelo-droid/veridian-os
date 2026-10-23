@@ -351,6 +351,17 @@ mod u80 {
     #[test]
     fn control_centre_changes_real_shared_preferences_and_quiet_keeps_notices() {
         let mut w = note(b"keep");
+        w.activity.record(
+            document_ops::Completion {
+                token: 1,
+                kind: document_ops::Kind::Save,
+                name: [0; 32],
+                revision: 1,
+                outcome: document_ops::Outcome::Saved(4),
+            },
+            "saved",
+        );
+        let retained = w.activity.at(0).unwrap().sequence;
         choose(&mut w, Tool::ControlCentre);
         w.workbench.selected = 0;
         assert!(matches!(w.handle(E::Key(10)), workspace::Command::Theme(1)));
@@ -362,6 +373,9 @@ mod u80 {
             w.handle(E::Key(10));
         }
         assert!(w.preferences.access.contrast && w.preferences.access.caret && w.activity.quiet);
+        assert_eq!(w.activity.len, 1);
+        assert_eq!(w.activity.at(0).unwrap().sequence, retained);
+        assert!(w.activity.toast.is_none());
         assert_eq!(w.notes.document.text.value(), b"keep");
     }
     #[test]

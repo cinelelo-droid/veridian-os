@@ -59,6 +59,7 @@ impl Suite {
         let next = self
             .revision
             .checked_add(1)
+            .filter(|n| *n <= (u64::MAX >> 2))
             .ok_or("Identidades de personalizacao esgotadas.")?;
         self.previous = Some(self.live);
         self.live = style;
