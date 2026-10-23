@@ -2142,6 +2142,7 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     unsafe {
         crate::arch::x86_64::context::init_fpu();
     }
+    unsafe { crate::arch::x86_64::cpu_hardening::init_this_cpu() }; // F-1: WP + SMEP
 
     // Initialize system call MSRs (EFER, STAR, LSTAR, FMASK) and GS bases for this core
     crate::arch::x86_64::syscall::init_core(cpu_id);
@@ -2376,6 +2377,7 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     unsafe {
         crate::arch::x86_64::context::init_fpu();
     }
+    unsafe { crate::arch::x86_64::cpu_hardening::init_this_cpu() }; // F-1: WP + SMEP
     crate::arch::x86_64::syscall::init_core(cpu_id);
     crate::arch::x86_64::tss::init_core(cpu_id);
     crate::arch::x86_64::gdt::init_core(cpu_id);

@@ -933,6 +933,12 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     #[cfg(feature = "lane06-stack-guard-probe")]
     mm::stack_guard::run_live_probe();
 
+    // Hark F-1 negative test (feature `hark-smep-probe`, default off): a
+    // ring-0 `call` into an executable user page must #PF (err=0x11) when
+    // SMEP is on; caught via the usercopy-recovery window. Non-terminal.
+    #[cfg(feature = "hark-smep-probe")]
+    arch::x86_64::cpu_hardening::run_smep_probe();
+
     // LANE-06 round-2 IRQ-stack probe banner (feature
     // lane06-irq-stack-probe, default off): arms entry/leaf sampling -
     // the actual markers arrive later on the LAPIC tick cadence as
