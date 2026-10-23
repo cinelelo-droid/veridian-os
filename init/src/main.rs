@@ -7330,7 +7330,7 @@ fn spawn_op_mem() -> u64 {
         w.bytes(b")\r\n");
     }
     let rows = &raw const DYN_TASKS;
-    w.bytes(b"rows (mapped pages at spawn; quota=");
+    w.bytes(b"rows (charged mapped pages; quota=");
     w.u64_dec(frameut::ROW_QUOTA_PAGES);
     w.bytes(b"/row):\r\n");
     let mut live = 0u64;
@@ -7349,10 +7349,11 @@ fn spawn_op_mem() -> u64 {
             unsafe {
                 w.bytes((*rows).name(i as usize));
             }
-            let pages = unsafe { (*rows).mapped_pages(i as usize) };
-            // mapped=<pages>/<cap> — the per-row residency column is
-            // also the quota ledger: every LIVE generation was
-            // admitted under the cap it renders against.
+            // LANE-09 r7: render the charge ledger — spawn footprint
+            // plus any admitted post-spawn growth (identical to
+            // `mapped_pages` while no growth path exists). Every LIVE
+            // generation was admitted under the cap it renders against.
+            let pages = unsafe { (*rows).charged_pages(i as usize) };
             w.bytes(b"  mapped=");
             w.u64_dec(pages);
             w.bytes(b"/");

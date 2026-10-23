@@ -5,7 +5,14 @@ edition.workspace = true
 
 [features]
 default = []
-# development-only concession pending the untyped-debit design; not a production capability
+# development-only concession pending the untyped-debit design; not a production capability.
+# Lane-09 r7: the arm now carries its map-site quota seam — a per-VSpace
+# present-leaf budget (MAP_ANON_VSPACE_BUDGET, mirror of init's
+# ROW_QUOTA_PAGES=256) derived by vmm::count_user_leaf_pages and checked
+# BEFORE the first allocation, plus a direct-map frame scrub before
+# map_page. Still OFF: the remaining flip blockers are row-identity
+# plumbing, a typed refusal, and PMM-vs-pool provenance —
+# docs/lane09-map-anon-quota-seam.md.
 vspace-map-anon = []
 boot-trace = []
 bringup-self-tests = []

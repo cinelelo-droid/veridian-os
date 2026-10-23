@@ -7176,6 +7176,11 @@ pub mod mm_frame_map_rights;
 /// LANE-09 (task): SYS_VSPACE_MAP_ANON fail-closed rollback — a mid-loop
 /// failure must unmap every page the call mapped and free their frames.
 pub mod mm_map_anon_atomic;
+/// LANE-09 r7: the dev-gated arm now enforces the per-VSpace leaf
+/// budget (`MAP_ANON_VSPACE_BUDGET` mirror of `ROW_QUOTA_PAGES`) at
+/// the map site and scrubs each PMM frame before install — the
+/// quota-seam model + source pins.
+pub mod mm_map_anon_quota;
 pub mod mm_map_shootdown_refusal;
 
 // Lane 14 (sec-capiso): capability isolation security regression —

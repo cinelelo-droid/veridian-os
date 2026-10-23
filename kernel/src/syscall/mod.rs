@@ -5507,6 +5507,27 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
 
                 let num_pages = size / PAGE_SIZE;
+                // LANE-09 r7 (quota seam): the per-row mapped-page bound
+                // moved to the MAP SITE — the caller's whole user-half
+                // leaf count (spawn-installed pages, cap-mapped frames,
+                // provisioned stacks, earlier anon growth — derived from
+                // the live tables so no shadow ledger can drift) plus
+                // this request must stay within MAP_ANON_VSPACE_BUDGET,
+                // the kernel mirror of init's `frameut::ROW_QUOTA_PAGES`.
+                // Refusal precedes the first allocation — typed edge:
+                // u64::MAX + a distinct [MM] line the caller can pair
+                // with its own verdict.
+                let mapped_now = crate::mm::vmm::count_user_leaf_pages(caller_root);
+                if num_pages > MAP_ANON_VSPACE_BUDGET.saturating_sub(mapped_now) {
+                    crate::serial_println!(
+                        "[MM] map-anon quota refused: vspace={:#x} mapped={} need={} cap={}",
+                        caller_root.as_u64(),
+                        mapped_now,
+                        num_pages,
+                        MAP_ANON_VSPACE_BUDGET
+                    );
+                    return u64::MAX;
+                }
                 // L13-2: no walk pin needed - `caller_root` is the running
                 // caller's own VSpace (affinity + thread reference refuse
                 // destroy/sweep for the whole syscall).
@@ -5537,6 +5558,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return u64::MAX;
                         }
                     };
+                    // LANE-09 r7 (info-leak hardening): the frame is a raw
+                    // recycled PMM page — scrub it through the direct map
+                    // BEFORE the leaf installs it into this VSpace. The
+                    // spawn path zeroes through its init-side scratch
+                    // window; this path has no such window, so the kernel
+                    // zeroes here — otherwise the mapper reads whatever
+                    // the frame's previous owner left behind.
+                    unsafe {
+                        let ptr = (phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+                        let page_len = usize::try_from(PAGE_SIZE).unwrap_or(0);
+                        core::ptr::write_bytes(ptr, 0, page_len);
+                    }
                     match vmm.map_page(VirtAddr::new(v), phys, pte_flags) {
                         Ok(()) => {}
                         Err(crate::mm::vmm::MapError::Refused(_)) => {

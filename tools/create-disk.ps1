@@ -453,6 +453,22 @@ if ($LASTEXITCODE -ne 0) {
 $MemhogElf = "target\x86_64-unknown-none\release\memhog"
 Write-Host "[BUILD] memhog ELF: $MemhogElf" -ForegroundColor Green
 
+# Lane-09 r7 post-spawn growth-quota evidence payload: `run memhog2`
+# spawns a SMALL image whose _start then calls SYS_VSPACE_MAP_ANON one
+# page at a time. Under the default profile the first call returns the
+# feature-disabled refusal; under --features vspace-map-anon pages map
+# until the arm's map-site leaf-budget gate prints
+# [MM] map-anon quota refused. Same agent.ld ABI and release discipline.
+Write-Host "[BUILD] Building memhog2 process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "memhog2" --manifest-path "memhog2\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] memhog2 process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$Memhog2Elf = "target\x86_64-unknown-none\release\memhog2"
+Write-Host "[BUILD] memhog2 ELF: $Memhog2Elf" -ForegroundColor Green
+
 $env:RUSTFLAGS = $oldRustflags
 
 # -----------------------------------------------------------------------------
@@ -480,6 +496,7 @@ Copy-Item $HelloElf -Destination "target\hello.elf"
 Copy-Item $SpawnExitElf -Destination "target\spawn_exit.elf"
 Copy-Item $FaultProbeElf -Destination "target\fault_probe.elf"
 Copy-Item $MemhogElf -Destination "target\memhog.elf"
+Copy-Item $Memhog2Elf -Destination "target\memhog2.elf"
 if (-not $DisableMultiProcess) {
     Copy-Item $registryElf -Destination "target\registry.elf"
     Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
@@ -499,9 +516,9 @@ Set-Location target
 # picks it up by bare name like the other members.
 Set-Content -Path "hello.txt" -Value "Hello from the VeridianOS initramfs!`nThis file is served by 'cat' through the spawn service.`n" -NoNewline -Encoding Ascii
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "memhog.elf", "dummy.safetensors", "hello.txt")
+$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "memhog.elf", "memhog2.elf", "dummy.safetensors", "hello.txt")
 if (-not $DisableMultiProcess) {
-    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "memhog.elf", "dummy.safetensors", "hello.txt")
+    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "memhog.elf", "memhog2.elf", "dummy.safetensors", "hello.txt")
 }
 if ($StorageD1) {
     $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf", "virtio_net_claimer.elf")

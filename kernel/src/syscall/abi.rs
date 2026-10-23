@@ -457,6 +457,21 @@ pub(crate) const FRAME_MAP_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC | 
 /// Referenced only under cfg(feature = "vspace-map-anon").
 #[allow(dead_code)]
 pub(crate) const MAP_ANON_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC;
+/// Lane-09 r7 (quota seam): the dev arm's per-VSpace mapped-page
+/// budget — the map-site half of init's `frameut::ROW_QUOTA_PAGES`
+/// (256 pages = the 4 MiB spawn pool's fair share across DYN_SPAWN_MAX
+/// = 4 rows). The arm refuses a request that would push the caller's
+/// present user-leaf count past this bound — spawn-installed pages AND
+/// earlier anon growth both count (the leaf walk derives the figure
+/// from the page tables themselves; no shadow ledger can drift).
+///
+/// A DEV BOUND, not the production design: the ratified shape carries
+/// the budget on a per-VSpace grant object (the pending untyped-debit
+/// design — see docs/lane09-map-anon-quota-seam.md). Kept equal to the
+/// init-side constant; the r01a-host suite pins the pair.
+/// Referenced only under cfg(feature = "vspace-map-anon").
+#[allow(dead_code)]
+pub(crate) const MAP_ANON_VSPACE_BUDGET: u64 = 256;
 pub(crate) const FAULT_REPLY_RESTART_AT: u64 = 2;
 pub(crate) const FAULT_REPLY_PATCH_CONTEXT: u64 = 3;
 pub(crate) const FAULT_PATCH_RIP: u64 = 1 << 0;

@@ -20,7 +20,12 @@
 //!     and staged into the initramfs by create-disk.ps1;
 //!   * the audit: no post-spawn growth path is reachable by `run`
 //!     children — `vspace-map-anon` is a dev-only kernel feature,
-//!     default OFF, so the at-spawn bound is the honest one.
+//!     default OFF, so the at-spawn bound is the honest one;
+//!   * the r7 seam: `dynrows::charged_pages` + `try_charge`/`uncharge`
+//!     keep the per-row ledger `mem` now renders, and the dev-gated
+//!     MAP_ANON arm already carries its map-site gate
+//!     (`count_user_leaf_pages` vs `MAP_ANON_VSPACE_BUDGET`) so the
+//!     feature flip cannot silently bypass the per-row cap.
 
 fn init_src(rel: &str) -> String {
     std::fs::read_to_string(format!(
@@ -285,5 +290,104 @@ fn audit_no_post_spawn_growth_path_for_run_children() {
     assert!(
         window.contains("cfg(feature = \"vspace-map-anon\")"),
         "SYS_VSPACE_MAP_ANON must stay feature-gated — it is the only          post-spawn frame-growth path a child could reach"
+    );
+}
+
+
+/// r7 SEAM, pinned: the "move the quota gate to the mapping site"
+/// requirement is implemented at the map site even while the feature
+/// stays OFF — the arm refuses `num_pages > MAP_ANON_VSPACE_BUDGET -
+/// count_user_leaf_pages(root)` BEFORE the first PMM allocation, so
+/// enabling the feature cannot create an unaccounted growth path.
+/// The leaf count is DERIVED from the live page tables: spawn-
+/// installed pages, cap-mapped frames, and earlier anon growth all
+/// count against the same 256-page per-row mirror.
+#[test]
+fn audit_map_site_gate_exists_inside_the_gated_arm() {
+    let sa = std::fs::read_to_string(format!(
+        "{}/../../src/syscall/mod.rs",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap()
+    .replace("
+", "
+");
+    let arm = sa
+        .find("SYS_VSPACE_MAP_ANON =>")
+        .expect("SYS_VSPACE_MAP_ANON arm");
+    let body = &sa[arm..arm + 6000];
+    for needle in [
+        "count_user_leaf_pages(caller_root)",
+        "MAP_ANON_VSPACE_BUDGET",
+        "[MM] map-anon quota refused",
+    ] {
+        assert!(body.contains(needle), "the gated arm must {needle}");
+    }
+    let abi = std::fs::read_to_string(format!(
+        "{}/../../src/syscall/abi.rs",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap()
+    .replace("
+", "
+");
+    assert!(
+        abi.contains("MAP_ANON_VSPACE_BUDGET: u64 = 256"),
+        "the kernel mirror must be the literal 256-page budget"
+    );
+    let v = std::fs::read_to_string(format!(
+        "{}/../../src/mm/vmm.rs",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap()
+    .replace("
+", "
+");
+    let walker = v
+        .find("pub fn count_user_leaf_pages")
+        .expect("the leaf-count walker exists in mm/vmm.rs");
+    let cfg = v[..walker]
+        .rfind("#[cfg(feature = \"vspace-map-anon\")]")
+        .expect("the walker is feature-gated with its only caller");
+    assert!(
+        walker - cfg < 400,
+        "the cfg attribute must sit directly on the walker"
+    );
+}
+
+/// r7 SEAM, init side: `mem` renders the charge ledger, not a
+/// spawn-snapshot — `charged_pages` is seeded by `note_mapped` (the
+/// spawn commit IS the first charge) and grown by `try_charge`, so a
+/// future admitted map is reflected in `mapped=N/256` without the
+/// operator-visible format changing.
+#[test]
+fn mem_renders_the_charge_ledger_not_a_spawn_snapshot() {
+    let d = init_src("dynrows.rs");
+    for needle in [
+        "pub charged_pages: u64",
+        "pub fn try_charge(",
+        "pub fn uncharge(",
+        "pub fn charged_pages(",
+    ] {
+        assert!(d.contains(needle), "dynrows must carry {needle}");
+    }
+    // note_mapped seeds the ledger: the spawn footprint is the first
+    // charge, so a generation never holds uncharged mapped pages.
+    let note = d.find("pub fn note_mapped").expect("note_mapped");
+    let seg = &d[note..note + 900];
+    assert!(
+        seg.contains("charged_pages"),
+        "note_mapped must seed charged_pages with the spawn footprint"
+    );
+    let m = init_src("main.rs");
+    let mem = m.find("fn spawn_op_mem()").expect("spawn_op_mem");
+    let body = &m[mem..(mem + 6000).min(m.len())];
+    assert!(
+        body.contains("charged_pages"),
+        "spawn_op_mem must render the charge ledger"
+    );
+    assert!(
+        body.contains("mapped="),
+        "the operator-visible mapped=N/256 format is preserved"
     );
 }
