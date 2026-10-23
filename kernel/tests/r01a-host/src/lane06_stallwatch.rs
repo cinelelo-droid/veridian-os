@@ -189,7 +189,15 @@ fn saved_frame_bytes_matches_syscall_frame() {
     assert_eq!(SAVED_FRAME_BYTES, 0x80);
     let abi = kernel_src("syscall/abi.rs");
     let i = abi.find("pub struct SyscallFrame").expect("SyscallFrame");
-    let body = &abi[i..i + 800];
+    // Bound the scan to the struct body (up to its closing brace). A
+    // fixed `i + 800` window overran the end of abi.rs on LF checkouts
+    // (SyscallFrame sits in the file's last ~770 bytes; CRLF checkouts
+    // only passed because each line carries an extra byte).
+    let end = abi[i..]
+        .find("\n}")
+        .map(|e| i + e)
+        .expect("SyscallFrame closing brace");
+    let body = &abi[i..end];
     let n = body.matches(": u64,").count();
     assert!(n >= 16, "SyscallFrame shrank below 16 u64 fields ({n})");
 }

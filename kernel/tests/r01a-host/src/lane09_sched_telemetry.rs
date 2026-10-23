@@ -292,7 +292,10 @@ fn reader_renders_rows_and_starved_flag() {
         );
     }
     // The starvation knob + service op are wired.
-    assert!(src.contains("const SPAWN_OP_PRIO: u64 = 17;"));
+    // Integration (c3073c126) renumbered PRIO 17 -> 22: 17 is
+    // SPAWN_OP_VFS_RENAME in the merged spawn-op table (16..=21 are
+    // taken), and the shell client (`shell_prio_command`) sends 22.
+    assert!(src.contains("const SPAWN_OP_PRIO: u64 = 22;"));
     assert!(src.contains("SPAWN_OP_PRIO => spawn_op_prio(out)"));
     assert!(src.contains("fn shell_prio_command"));
     assert!(src.contains("fn spawn_op_prio(out: &RecvOutput) -> u64"));
