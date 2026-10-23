@@ -106,9 +106,9 @@ fn entry(p: &mut dyn Pixels, t: &Theme, bytes: &[u8], cursor: usize, mono: bool,
 pub fn space_badge(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
     canvas::rounded(
         p,
-        552,
+        crate::layout::SPACE_BADGE.x,
         4,
-        20,
+        crate::layout::SPACE_BADGE.width,
         19,
         5,
         Paint::Solid(t.palette.accent),
@@ -117,7 +117,7 @@ pub fn space_badge(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
     let b = [b'1' + w.session.space as u8];
     canvas::label(
         p,
-        558,
+        crate::layout::SPACE_BADGE.x + 5,
         5,
         &b,
         crate::fonts::UI,

@@ -102,3 +102,6 @@ pub const MAXIMIZED: Layout = Layout {
     window_title: Rect::new(296, 35, 208, 24),
     ..NATIVE
 };
+
+/// Workspace indicator occupies the gap between the app and Search menus.
+pub const SPACE_BADGE: Rect = Rect::new(246, 4, 18, 19);

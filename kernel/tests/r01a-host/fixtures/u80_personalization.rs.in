@@ -25,6 +25,20 @@ mod u80 {
         w.handle(E::Click(r.x + 2, r.y + 2));
     }
     #[test]
+    fn menu_reserves_measured_theme_names_and_workspace_badge_without_overlap() {
+        let l = &layout::NATIVE;
+        assert!(l.active_menu.x + l.active_menu.width <= layout::SPACE_BADGE.x);
+        assert!(layout::SPACE_BADGE.x + layout::SPACE_BADGE.width < actions::SEARCH_MENU.x);
+        assert!(personalization::MENU.x + personalization::MENU.width <= l.theme_label.0 - 4);
+        assert!(fonts::UI.measure(b"Ajustes") + 8 <= personalization::MENU.width);
+        for name in [b"Claro" as &[u8], b"Escuro", b"Pessoal"] {
+            assert!(
+                l.theme_label.0 + fonts::UI.measure(b"F5 ") + fonts::UI.measure(name)
+                    < l.readiness.x - 8
+            );
+        }
+    }
+    #[test]
     fn catalogue_keeps_old_ids_and_exposes_five_new_commands() {
         assert_eq!(Tool::Transfers as usize, 51);
         assert_eq!(Tool::StyleExchange as usize, 56);
