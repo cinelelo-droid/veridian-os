@@ -11,7 +11,7 @@ use crate::{
     workbench::{BACK, Mode, RUN, SECOND, Tool},
     workspace::{Command, Workspace},
 };
-pub const MENU: Rect = Rect::new(438, 0, 78, 27);
+pub const MENU: Rect = Rect::new(438, 0, 54, 27);
 pub const PAGE: usize = 4;
 pub fn row(i: usize) -> Rect {
     Rect::new(128, 208 + i * 40, 544, 36)

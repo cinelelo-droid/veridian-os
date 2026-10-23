@@ -84,7 +84,7 @@ pub const NATIVE: Layout = Layout {
     readiness: Rect::new(576, 0, 102, 27),
     brand: (39, 4),
     keyboard: (693, 4),
-    theme_label: (518, 4),
+    theme_label: (497, 4),
     hint_y: 510,
     dock_y: 530,
     dock_height: 62,

@@ -86,7 +86,7 @@ pub fn base(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout) {
         pixels,
         crate::personalization::MENU.x + 4,
         4,
-        b"Controlos",
+        b"Ajustes",
         UI,
         p.muted,
         menu,

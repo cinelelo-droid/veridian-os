@@ -1,6 +1,6 @@
 # U80 — Personalizar o ambiente
 
-Cinco superficies nativas ampliam a personalizacao da sessao. O menu Controlos abre o centro de controlos; Ctrl+E pesquisa `fundos da secretaria`, `organizar o Dock`, `editor de tema pessoal`, `centro de controlos` e `configuracao de estilo`.
+Cinco superficies nativas ampliam a personalizacao da sessao. O menu Ajustes abre o centro de controlos; Ctrl+E pesquisa `fundos da secretaria`, `organizar o Dock`, `editor de tema pessoal`, `centro de controlos` e `configuracao de estilo`.
 
 1. Fundos: cinco ambientes predefinidos, o fundo do tema e quatro cores RGB personalizadas, com amostra antes de aplicar. Tab muda a componente RGB; Cor RGB guarda o campo no rascunho. Usar fundo escolhe a entrada selecionada. Aplicar confirma o rascunho completo.
 2. Dock: muda a ordem e visibilidade das sete aplicacoes. A visibilidade pertence a identidade da app, mesmo quando muda de posicao. Terminal fica sempre visivel. Esconder uma app conserva os seus dados e atalhos de teclado. Pintura, indicadores de estado e cliques usam a mesma ordem filtrada.
