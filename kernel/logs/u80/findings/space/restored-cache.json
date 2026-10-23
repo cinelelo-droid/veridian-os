@@ -1,0 +1,29 @@
+{
+  "reason": "Temporary removal of inactive generated native/check/UEFI cache metadata while rebuilding separate host test target; restore byte-identical after linking. No source or toolchain installation removed.",
+  "files": [
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/core/0c26ef2bd74962c1/out/libcore-0c26ef2bd74962c1.rmeta",
+      "archive": "/workspace/scratch/u80-cache-recovery/core-0.rmeta.gz",
+      "bytes": 63594497,
+      "sha256": "9fa89e08657ff682d54bf69eecde96e9ed2e0f09b3740d02700c4da7fc0d3a38",
+      "archive_sha256": "4513221112274fb16331875dd8157abcd58a6369bf44f4710d4c4fca16dd6bdb",
+      "restored": true
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/core/240e9a1d5e4a9a5f/out/libcore-240e9a1d5e4a9a5f.rmeta",
+      "archive": "/workspace/scratch/u80-cache-recovery/core-1.rmeta.gz",
+      "bytes": 67603700,
+      "sha256": "07c0306562ced645778a0f1bcfc6926601d590198c200c332da97df5591d9f79",
+      "archive_sha256": "93b2b726ea3aa45926410e7e4e68c226fcbbb9ebcdee99e18b55199901a9726a",
+      "restored": true
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/core/093cc20c601d90c4/out/libcore-093cc20c601d90c4.rmeta",
+      "archive": "/workspace/scratch/u80-cache-recovery/core-2.rmeta.gz",
+      "bytes": 63522306,
+      "sha256": "8b338156052beb763a7a8f369f104715ba424d89c5e929db51d8db77697cb755",
+      "archive_sha256": "5622319d81a0384b7c77d3e8602388ee5c8f8edd8b56847d9a813ca423c14a0a",
+      "restored": true
+    }
+  ]
+}

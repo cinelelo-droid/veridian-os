@@ -1,0 +1,65 @@
+diff --git a/console/src/personalization.rs b/console/src/personalization.rs
+index 6524c1cf7..c76849307 100644
+--- a/console/src/personalization.rs
++++ b/console/src/personalization.rs
+@@ -11,7 +11,7 @@ use crate::{
+     workbench::{BACK, Mode, RUN, SECOND, Tool},
+     workspace::{Command, Workspace},
+ };
+-pub const MENU: Rect = Rect::new(438, 0, 78, 27);
++pub const MENU: Rect = Rect::new(436, 0, 56, 27);
+ pub const PAGE: usize = 4;
+ pub fn row(i: usize) -> Rect {
+     Rect::new(128, 208 + i * 40, 544, 36)
+@@ -59,6 +59,7 @@ impl Suite {
+         let next = self
+             .revision
+             .checked_add(1)
++            .filter(|n| *n <= (u64::MAX >> 2))
+             .ok_or("Identidades de personalizacao esgotadas.")?;
+         self.previous = Some(self.live);
+         self.live = style;
+@@ -251,7 +252,7 @@ pub fn action(w: &mut Workspace, t: Tool, a: usize) -> Result<Command, &'static
+             }
+             1 => {
+                 validate_note(w)?;
+-                w.workbench.status = Some("Nota validada; revê a captura antes de aplicar.");
++                w.workbench.status = Some("Nota validada; reve a captura antes de aplicar.");
+             }
+             2 => {
+                 apply_import(w)?;
+diff --git a/console/src/repaint.rs b/console/src/repaint.rs
+index 07349fbaf..1a5884abb 100644
+--- a/console/src/repaint.rs
++++ b/console/src/repaint.rs
+@@ -61,7 +61,6 @@ impl ModalView {
+ }
+ 
+ pub struct Before {
+-    style_revision: u64,
+     space: usize,
+     app: App,
+     visible: Option<App>,
+@@ -75,8 +74,8 @@ pub struct Before {
+ impl Before {
+     pub fn new(w: &Workspace) -> Self {
+         Self {
+-            style_revision: w.personal.revision,
+-            space: w.session.space,
++            // Four spaces use two bits; the style owner caps revisions at 2^62-1.
++            space: w.session.space | ((w.personal.revision as usize) << 2),
+             app: w.active,
+             visible: w.session.visible,
+             overlay: obscured(w),
+@@ -90,9 +89,8 @@ impl Before {
+     }
+     #[inline(never)]
+     pub fn invalidate(self, w: &Workspace, damage: &mut Damage) {
+-        if self.style_revision != w.personal.revision
+-            || self.app != w.active
+-            || self.space != w.session.space
++        if self.app != w.active
++            || self.space != (w.session.space | ((w.personal.revision as usize) << 2))
+             || self.visible != w.session.visible
+             || self.overlay
+             || obscured(w)

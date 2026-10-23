@@ -1,0 +1,8 @@
+{
+  "source": "/workspace/scratch/map-retention-base-target/debug/build/r01a-host-invariants/a83d0ab8cadde72a/out/r01a_host_invariants-a83d0ab8cadde72a",
+  "source_sha256": "f86b1c85482827c2c5f0688b82c00095edf04ca77c73901e97bb5852764c02b4",
+  "source_bytes": 162140144,
+  "gzip": "/workspace/scratch/u80-u79-source-binary.gz",
+  "gzip_sha256": "051f73ab0d635964e1f7223eb09f85bf63978026f3193ba44f1a64473549e8c4",
+  "decompressed_verified": true
+}

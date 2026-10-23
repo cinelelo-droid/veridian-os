@@ -1,0 +1,6 @@
+{
+  "finding": "Direct original PNG inspection: UTF-8 \u00ea in the validation status is outside the native ASCII font, rendering two question marks. Full functional native scenario passed before this cosmetic correction.",
+  "original": "u80-native-before-font-fix/style-import-preview.png",
+  "correction": "Use reve in the native status; add regression checking actual successful validation feedback uses ASCII, and a native text mask covering the entire corrected status. Repeat full 606-test host suite and all eight native captures on final source.",
+  "severity": "minor visual defect"
+}

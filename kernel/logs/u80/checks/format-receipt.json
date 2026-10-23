@@ -1,0 +1,33 @@
+{
+  "argv": [
+    "rustfmt",
+    "--check",
+    "--edition",
+    "2024",
+    "console/src/desktop_style.rs",
+    "console/src/style_exchange.rs",
+    "console/src/personalization.rs",
+    "console/src/personalization_view.rs",
+    "console/src/theme.rs",
+    "console/src/actions.rs",
+    "console/src/components.rs",
+    "console/src/session_view.rs",
+    "console/src/repaint.rs",
+    "kernel/tests/r01a-host/fixtures/u80_personalization.rs.in",
+    "console/src/desktop_suite_view.rs"
+  ],
+  "exit": 0,
+  "source_sha256": {
+    "console/src/desktop_style.rs": "5c0df8ae4bfcadb8b2759abaf62922f09c3952b8bf57f6d22ad42165c44c1ddd",
+    "console/src/style_exchange.rs": "bc8a83c208b4f9fb55b1e36a1f9809f4c1d03b9b45fd38f81dc721a9fd62855d",
+    "console/src/personalization.rs": "9aebb165f0dc624da7689583cce8145bde5081916f38ef9ce8186075fb25a0ab",
+    "console/src/personalization_view.rs": "c47114b9f7cab789a680aa848bd21eb1631c8214dfc9a184356244b6cf067d2f",
+    "console/src/theme.rs": "523f261cde03a3539975d44863fac06a0907a5faeefba78ed0c0ed15339ad3e1",
+    "console/src/actions.rs": "65e892ca6d65d03893f2f6098e449692b5a156d3beb4032f073908d7c5d129b0",
+    "console/src/components.rs": "69839e46b3593f8f5730bd541f854358d0229645be5d173fba9d60280e1d1309",
+    "console/src/session_view.rs": "f5c7bc66661c4a283304dfd35aa10824f652ab8223c071e6dab87946ef64ed3d",
+    "console/src/repaint.rs": "c321f44af4a71c4c78dd531766dd3ba17a6d76a58b0a8da7da5bc0d37b7cc110",
+    "kernel/tests/r01a-host/fixtures/u80_personalization.rs.in": "3fa5b2bb99da939682be03577da75da1b0c8f520332097b2db20268dc80fd7b5",
+    "console/src/desktop_suite_view.rs": "183eeb1435f5aee4b77842bb13b208465093c5b2d9bff43a01cdefb4856bb1fd"
+  }
+}

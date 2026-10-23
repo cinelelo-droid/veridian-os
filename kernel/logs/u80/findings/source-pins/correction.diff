@@ -1,0 +1,39 @@
+diff --git a/kernel/tests/r01a-host/src/r_u55.rs b/kernel/tests/r01a-host/src/r_u55.rs
+index d63ed260c..061e19716 100644
+--- a/kernel/tests/r01a-host/src/r_u55.rs
++++ b/kernel/tests/r01a-host/src/r_u55.rs
+@@ -42,7 +42,11 @@ mod tests {
+         let source = read_anchor("console/src/actions.rs");
+         assert!(source.contains("assert!(valid_catalog(ACTIONS))"));
+         assert!(read_anchor("console/src/keyboard.rs").contains("actions::by_scan_code(code)"));
+-        assert!(read_anchor("console/src/components.rs").contains("actions::dock()"));
++        // U80: visible order is configurable; IDs still resolve through the one action catalogue.
++        assert!(read_anchor("console/src/components.rs").contains("desktop_style::dock_actions(theme)"));
++        let style = read_anchor("console/src/desktop_style.rs");
++        assert!(style.contains("actions::by_id(*id)"));
++        assert!(style.contains("a.dock.is_some()"));
+         let observer = read_anchor("tools/run-u55-tcg.py");
+         for token in [
+             "qmp.tap(\"f5\")",
+diff --git a/kernel/tests/r01a-host/src/r_u56.rs b/kernel/tests/r01a-host/src/r_u56.rs
+index ae8f7e0c9..c28529b0b 100644
+--- a/kernel/tests/r01a-host/src/r_u56.rs
++++ b/kernel/tests/r01a-host/src/r_u56.rs
+@@ -26,7 +26,16 @@ mod tests {
+             main.find("status & 0x20 != 0").unwrap() < main.find("KEYBOARD)).feed(raw)").unwrap()
+         );
+         let actions = read_anchor("console/src/actions.rs");
+-        assert!(actions.contains("NATIVE.dock(dock().count())"));
++        // U80: input and painting share the provider-published visible identity order.
++        let compact = |s: String| s.split_whitespace().collect::<String>();
++        assert!(compact(actions.clone()).contains("desktop_style::dock_hit(crate::desktop_style::published(),x,y)"));
++        let style = compact(read_anchor("console/src/desktop_style.rs"));
++        for token in ["NATIVE.dock(count)", "NATIVE.dock_slot", "NATIVE.dock_padding",
++            "INPUT_DOCK.store(pack(ids),Ordering::Release)", "INPUT_DOCK.load(Ordering::Acquire)"] {
++            assert!(style.contains(token), "{token}");
++        }
++        assert!(compact(read_anchor("console/src/graphics.rs")).contains("desktop_style::publish(desktop.theme().dock_order)"));
++        assert!(compact(read_anchor("console/src/components.rs")).contains("desktop_style::dock_actions(theme).enumerate()"));
+         assert!(actions.contains("Effect::CycleTheme"));
+     }
+ 

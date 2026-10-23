@@ -1,0 +1,7 @@
+{
+  "file": "/workspace/scratch/map-retention-base-target/debug/build/r01a-host-invariants/a83d0ab8cadde72a/out/r01a_host_invariants-a83d0ab8cadde72a.tmpc93b7ae",
+  "bytes": 162155968,
+  "allocated": 120975360,
+  "sha256": "82e3d993366c5c4f9768d2b6223e76a8ae7c4a2ac73c2dd4ceb852fb90b21833",
+  "reason": "Incomplete generated linker temporary after lld SIGBUS at zero free disk; source/evidence retained."
+}

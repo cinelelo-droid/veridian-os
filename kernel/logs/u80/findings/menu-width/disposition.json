@@ -1,0 +1,6 @@
+{
+  "finding": "Inherited U55 layout test: F5 label and longest theme name exceed reserved area after adding control-centre menu. 603 passed, 1 failed.",
+  "correction": "Reserve 71 pixels for theme label (x497) and 54 for new Ajustes menu (x438); built-in maximum F5+Escuro=62, custom F5+Pessoal=69, Ajustes=48. Keep inherited test and bounds.",
+  "native_attempt": "Interrupted own observer and QEMU with SIGTERM after host menu-width failure; no success claimed. A second QMP connection could not negotiate while the observer owned the monitor.",
+  "attempt_head": "dcae731fd"
+}

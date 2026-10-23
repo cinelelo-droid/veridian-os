@@ -12,4 +12,16 @@ Os tres editores partilham um rascunho. Cancelar rasc. repoe o estilo aplicado. 
 
 Modelos, codec, controlador e vista vivem em modulos separados. A publicacao do Dock para o leitor de eventos usa um unico valor atomico; o provider continua a ser o unico proprietario do modelo e da pintura. Nao ha novos syscalls, servicos ou permissoes. Definicoes e notas exportadas existem apenas durante a sessao/RAM.
 
-Validacao em curso; os resultados finais serao anexados antes da entrega.
+A regressao completa passou com **606 testes** (579 anteriores e 27 novos), overflow e debug assertions ativos, incluindo equivalencia de pintura completa/incremental das cinco vistas e da ajuda nos dois temas. A biblioteca principal foi recompilada: **16 217 testes compilados; 696 selecionados passaram**, mantendo as 43 exclusoes herdadas. A biblioteca completa nao foi executada. A formatacao dos 11 ficheiros selecionados passou.
+
+O cenario nativo passou em **QEMU TCG, CPU max, smp1, Bochs 800x600, icount3**. Abriu o centro de controlos pelo menu, aplicou Oceano, ocultou Ficheiros e alterou a ordem do Dock, abriu Notas pelo Dock de seis entradas, conservou e editou o texto, ativou o tema pessoal, exportou para uma nova nota, validou a captura, repos o estilo anterior e importou a configuracao validada. As recusas de importacao alterada/invalida, RGB personalizado, caderno cheio e prioridade de acessibilidade foram verificadas nos modelos reais no host. O cenario nativo nao e apresentado como verificacao fisica dessas recusas.
+
+As evidencias retêm 8 PNGs originais inspecionados diretamente, 20 mascaras de texto e 8 de ponteiro verificadas de novo, e 279 hashes de origem. A entrada fisica respeita lotes de ate quatro caracteres e 12 bytes Set2, com espera por cada relatorio completo. Foram observadas 13 pinturas parciais nas novas vistas.
+
+A consola usa **119 paginas LOAD +4 de pilha principal +1 DDENV =124/140**, com 16 livres. A shell permanece em 99/100. Os **73 controlos de reservas locais** passaram sem aumentar os limites herdados ou as reservas do loader; nao sao uma prova da pilha de toda a cadeia de chamadas. So a consola, entre os 25 ELFs preparados, e o arquivo que a contem mudaram face a U79. O disco so apresenta a escrita de arranque P27 ja existente; estilo e nota exportada estao na sessao/RAM.
+
+Os achados e correcoes estao preservados: compactacao do registo visual para respeitar a reserva local de route_inputs (1528 <=1536 bytes); espaco medido do menu e indicador de espaco; dois pins U55/U56 atualizados para a ordem configuravel sem novas exclusoes; ligacao interrompida por disco cheio, com remocao de um temporario gerado incompleto e restauracao byte a byte dos tres caches arquivados temporariamente. Nenhum teste foi retirado. A mensagem de validacao foi adaptada a fonte ASCII depois da inspecao visual; a regressao verifica o texto real e a mascara nativa cobre a mensagem completa.
+
+O [manifesto de evidencias](../kernel/logs/u80/validation.json) vincula os resultados. O [verificador de entrega](../kernel/logs/u80/verify-delivery.py) exige os seis controlos no HEAD limpo final; o recibo desse HEAD fica fora da arvore. Sem alegacoes de hardware, KVM, persistencia entre arranques, FPS ou latencia.
+
+O PE do bootloader difere apenas nos dois campos de data comprovados nas evidencias; os restantes bytes sao identicos. A origem do bootloader permanece inalterada.

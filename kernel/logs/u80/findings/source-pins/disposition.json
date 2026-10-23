@@ -1,0 +1,9 @@
+{
+  "finding": "Two inherited U55/U56 source pins assumed a fixed actions::dock() traversal. Configurable Dock resolves the same action IDs through desktop_style, and input uses the same provider-published visible order.",
+  "selected_passed": 694,
+  "selected_failed": 2,
+  "compiled_test_cases": 16217,
+  "binary_sha256": "884aa2fcb82af86dd9a9422b1eefd84192560d3177c37ed45686955d361199df",
+  "correction": "Check action-ID resolution, actual filtered painter traversal, native geometry and acquire/release publication from provider. Keep keyboard/mouse packet admission and all old observer assertions. No new exclusions.",
+  "attempt_head": "145e8a8b0d1f15753419374c12f76c404f3e6196"
+}

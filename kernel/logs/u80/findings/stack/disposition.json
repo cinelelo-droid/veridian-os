@@ -1,0 +1,7 @@
+{
+  "finding": "console::graphics::route_inputs local reservation 1544 exceeds inherited bound 1536 by 8 bytes",
+  "stage": "pre-boot native build; QEMU not started",
+  "correction": "Pack the four-space identity and capped 62-bit style revision in the existing word; retain full invalidation without growing Before. Bound and loader grant unchanged.",
+  "attempt_head": "145e8a8b0",
+  "old_console_demand": 124
+}

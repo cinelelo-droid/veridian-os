@@ -1,0 +1,6 @@
+{
+  "finding": "Direct original PNG review found the existing workspace-number badge at x552 overlapping longer F5 theme names after the menu extension.",
+  "evidence": "u80-native-badge-finding/control-centre.png; selected test geometry did not account for the overlay badge.",
+  "correction": "Move workspace badge to the 20-pixel gap between active-app and Search menus; add measured bounds regression for built-in and custom theme names.",
+  "native_attempt": "Own QEMU/observer interrupted with SIGTERM; partial captures retained, no PASS claimed."
+}
