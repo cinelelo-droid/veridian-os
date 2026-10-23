@@ -183,14 +183,13 @@ fn effect(w: &mut Workspace, e: Effect) -> Command {
     w.term.pending = Some(e);
     Command::TerminalWork
 }
-fn selected_command(w: &Workspace, t: Tool) -> Result<Entry, &'static str> {
+fn selected_command(w: &Workspace, t: Tool) -> Result<&Entry, &'static str> {
     let book = if t == Tool::CommandHistory {
         &w.term.history
     } else {
         &w.term.saved
     };
     book.by_id(w.term.selected.ok_or("Escolhe um comando.")?)
-        .copied()
         .ok_or("O comando foi retirado; escolhe novamente.")
 }
 fn prepared(w: &Workspace) -> Result<(), &'static str> {
@@ -227,10 +226,10 @@ pub fn action(w: &mut Workspace, t: Tool, a: usize) -> Result<Command, &'static 
                 return Ok(effect(w, Effect::Stage));
             }
             1 => {
-                let e = selected_command(w, t)?;
+                let command = selected_command(w, t)?.command;
                 w.term.saved.save(
-                    &e.command.value()[..e.command.len.min(24)],
-                    e.command.value(),
+                    &command.value()[..command.len.min(24)],
+                    command.value(),
                     None,
                 )?;
                 w.workbench.status = Some("Comando guardado na biblioteca.");
@@ -262,10 +261,11 @@ pub fn action(w: &mut Workspace, t: Tool, a: usize) -> Result<Command, &'static 
             }
             1 => {
                 let e = selected_command(w, t)?;
+                let (name, command, id) = (e.name, e.command, e.id);
                 w.term.input.clear();
-                w.term.input.insert(e.name.value());
-                w.term.value = e.command;
-                w.term.editing = Some(e.id);
+                w.term.input.insert(name.value());
+                w.term.value = command;
+                w.term.editing = Some(id);
                 w.term.field = false;
             }
             2 => {
