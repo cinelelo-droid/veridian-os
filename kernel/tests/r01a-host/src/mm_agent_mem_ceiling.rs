@@ -968,14 +968,27 @@ mod tests {
             body.contains("spin_loop"),
             "retries must pace themselves (bounded spin; the stale receiver is BlockedOnReceive so yields cannot unstall it)"
         );
-        // A timeout is still terminal without retry (deadline already
-        // proved unreachability).
-        let timeout = body
-            .find("SYS_ERR_IPC_TIMEOUT => return Err")
-            .expect("timeout arm returns");
+        // Timeouts are retried on their own bounded counter — a dead
+        // endpoint answers PEER_DEAD, not timeout, so a timeout means
+        // "live but late" under CPU flood (lane07 contract); the bail
+        // still terminates the loop.
         assert!(
-            timeout < attempts || body[..attempts].contains("SYS_ERR_IPC_TIMEOUT"),
-            "timeout arm must not fall into the retry loop"
+            body.contains("SYS_ERR_IPC_TIMEOUT => {"),
+            "the timeout arm is a bounded retry, not a terminal return"
+        );
+        let timeouts = body
+            .find("timeouts += 1")
+            .expect("timeout retry counter");
+        let timeout_bail = body
+            .find("return Err(\"registry lookup timed out\")")
+            .expect("bounded timeout bail-out");
+        assert!(
+            timeouts < timeout_bail && body.contains("timeouts >= 8"),
+            "timeout retries cap at 8 then fail closed"
+        );
+        assert!(
+            body.contains("attempts >= 4"),
+            "transient refusals cap at 4 then fail closed"
         );
         // Success still marks registry_up exactly once.
         assert!(body.contains("registry up"), "up marker preserved");

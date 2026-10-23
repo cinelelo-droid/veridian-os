@@ -1289,9 +1289,12 @@ mod tests {
             "phase B: reopen -> wedge window -> reap -> both PEER_DEAD -> PASS"
         );
         // Caller deadlines are the tripwire, not the mechanism: armed so
-        // a wedged waiter still resolves to SYS_ERR_IPC_TIMEOUT.
-        assert!(main.contains("l07_call_deadline(cap, magic, 5_000_000)"));
-        assert!(main.contains("l07_call_deadline(cap, L07_CALL_MAGIC, 5_000_000)"));
+        // a wedged waiter still resolves to SYS_ERR_IPC_TIMEOUT. 20 s
+        // because shared CI hosts run foreign QEMU instances — TCG
+        // starvation stretched the spawn->hold->delete choreography past
+        // the original 5 s and the tripwire beat the kill to the witness.
+        assert!(main.contains("l07_call_deadline(cap, magic, 20_000_000)"));
+        assert!(main.contains("l07_call_deadline(cap, L07_CALL_MAGIC, 20_000_000)"));
         // The fixture runs inside the lifecycle validation, after PASS —
         // same service instance, same endpoint object.
         let lc = main
@@ -1303,4 +1306,109 @@ mod tests {
             "the mid-request fixture runs on the lifecycle's live service"
         );
     }
+    /// Supervisor-side wedge closure: the spawn-srv sweep is the
+    /// bounded end of the faulted-park window. A `run` component that
+    /// crashes parks Faulted -- alive to the dead-probe, unservable to
+    /// its callers, and unresumable (no fault handler is ever minted
+    /// to it). The sweep probes the recorded child tid via the quiet
+    /// cap-free `SYS_TCB_STATE` (the snapshot probe logs a refusal per
+    /// empty read and cannot poll at 250ms) and reaps at
+    /// `FAULT_REAP_GRACE` consecutive faulted reads -- the TCB_DELETE
+    /// edge then delivers SYS_ERR_IPC_PEER_DEAD to every blocked caller
+    /// through the proven `fail_dead_ipc_peers` machinery.
+    #[test]
+    fn sweep_reaps_faulted_row_on_the_tcb_state_probe() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let main = read_src("init/src/main.rs");
+        let f = main
+            .find("fn sweep_spawn_rows(")
+            .expect("the periodic row sweep exists");
+        let body = &main[f..f + 12_000];
+        let alive = body
+            .find("if !spawn_row_alive(i)")
+            .expect("dead-probe arm exists");
+        let else_br = body[alive..].find("} else {").expect("alive else-branch");
+        let probe = &body[alive + else_br..];
+        assert!(
+            probe.contains("libveridian::syscalls::tcb_state(tid)"),
+            "the fault probe is the quiet SYS_TCB_STATE, not the              log-spamming snapshot read"
+        );
+        assert!(
+            probe.contains("THREAD_STATE_FAULTED_ABI"),
+            "the probe compares the raw ThreadState::Faulted discriminant"
+        );
+        assert!(
+            probe.contains("note_faulted_tick") && probe.contains("fault_reap_due"),
+            "grace counting: edge prints once, due retries quietly"
+        );
+        assert!(
+            probe.contains("tcb_delete(tcb_slot)"),
+            "the reap issues the same bounded delete the kill path does"
+        );
+        assert!(
+            probe.contains("dynrows::DYN_CAUSE_FAULTED"),
+            "the reap records an honest `faulted` epitaph"
+        );
+        assert!(
+            probe.contains("SYS_ERR_IPC_PEER_DEAD"),
+            "the reap documents the typed wake the delete delivers"
+        );
+        assert!(
+            main.contains("const THREAD_STATE_FAULTED_ABI: u64 = 7;"),
+            "the ABI discriminant pin matches kernel ThreadState::Faulted"
+        );
+        // The discriminant parity is against the kernel enum itself.
+        let tcb = read_src("kernel/src/sched/tcb.rs");
+        let faulted_line = tcb
+            .find("Faulted = 7")
+            .expect("kernel ThreadState::Faulted discriminant");
+        assert!(faulted_line > 0);
+    }
+
+    /// The sweep can only probe what `mark_live` recorded: `run`'s
+    /// spawn path must surface the child's tid (SYS_TCB_CREATE returns
+    /// it in RAX) all the way from the loader into the row.
+    #[test]
+    fn run_spawn_records_the_child_tid() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let loader = read_src("init/src/loader.rs");
+        let f = loader
+            .find("pub fn spawn_component(")
+            .expect("component spawn exists");
+        let sig_body = &loader[f..f + 2200];
+        assert!(
+            sig_body.contains("tid_out: &mut u64"),
+            "spawn_component surfaces the child tid"
+        );
+        let create = loader
+            .find("let child_tid = tcb_create(")
+            .expect("the create return is captured");
+        let commit = loader
+            .find("*tid_out = child_tid;")
+            .expect("the tid is published on commit");
+        assert!(
+            create < commit,
+            "tid capture precedes the commit-edge publication"
+        );
+        let main = read_src("init/src/main.rs");
+        assert!(
+            main.contains("&mut child_tid,")
+                && main.contains("argv, child_tid);"),
+            "spawn_op_run threads the tid into mark_live"
+        );
+        // dynrows records it per generation and clears it on the drain
+        // edge so a stale tid can never alias a recycled index.
+        let dynrows = read_src("init/src/dynrows.rs");
+        assert!(
+            dynrows.contains("pub tid: u64,")
+                && dynrows.contains("pub fault_ticks: u8,"),
+            "the row carries the probe identity + grace counter"
+        );
+        assert!(
+            dynrows.contains("pub const FAULT_REAP_GRACE")
+                && dynrows.contains("pub const DYN_CAUSE_FAULTED"),
+            "grace bound + faulted cause are declared"
+        );
+    }
 }
+

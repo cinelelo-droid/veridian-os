@@ -392,6 +392,21 @@ if ($LASTEXITCODE -ne 0) {
 $SpawnExitElf = "target\x86_64-unknown-none\release\spawn_exit"
 Write-Host "[BUILD] spawn_exit ELF: $SpawnExitElf" -ForegroundColor Green
 
+# Lane-07 crash evidence payload: `run spawn_fault` spawns the
+# component, which executes ud2 — the kernel parks the thread Faulted
+# (not dead), and the spawn-srv sweep's SYS_TCB_STATE probe reaps it
+# after FAULT_REAP_GRACE faulted reads, delivering SYS_ERR_IPC_PEER_DEAD
+# to any blocked caller. Same agent.ld ABI discipline as spawn_exit.
+Write-Host "[BUILD] Building spawn_fault process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "spawn_fault" --manifest-path "spawn_fault\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] spawn_fault process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$SpawnFaultElf = "target\x86_64-unknown-none\release\spawn_fault"
+Write-Host "[BUILD] spawn_fault ELF: $SpawnFaultElf" -ForegroundColor Green
+
 $env:RUSTFLAGS = $oldRustflags
 
 # -----------------------------------------------------------------------------
@@ -417,6 +432,7 @@ if ($pythonCmd) {
 Copy-Item $LlmAgentElf -Destination "target\llm_agent.elf"
 Copy-Item $HelloElf -Destination "target\hello.elf"
 Copy-Item $SpawnExitElf -Destination "target\spawn_exit.elf"
+Copy-Item $SpawnFaultElf -Destination "target\spawn_fault.elf"
 if (-not $DisableMultiProcess) {
     Copy-Item $registryElf -Destination "target\registry.elf"
     Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
@@ -435,9 +451,9 @@ Set-Location target
 # picks it up by bare name like the other members.
 Set-Content -Path "hello.txt" -Value "Hello from the VeridianOS initramfs!`nThis file is served by 'cat' through the spawn service.`n" -NoNewline -Encoding Ascii
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
+$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "spawn_fault.elf", "dummy.safetensors", "hello.txt")
 if (-not $DisableMultiProcess) {
-    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
+    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "spawn_fault.elf", "dummy.safetensors", "hello.txt")
 }
 if ($StorageD1) {
     $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")

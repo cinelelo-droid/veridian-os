@@ -1284,6 +1284,12 @@ impl Drop for DynSpawnGuard {
 /// `SYS_TCB_CREATE` rdx into the TCB, from which `SYS_TCB_CONFIGURE`
 /// seeds the child's initial RDI/RSI. Empty `argv` leaves the
 /// descriptor 0 and the historical zeroed entry registers.
+///
+/// `tid_out` receives the child's kernel thread id — the
+/// SYS_TCB_CREATE return — on success (lane-07: the spawn-srv sweep
+/// probes it via SYS_TCB_STATE for the faulted-reap; left untouched
+/// on failure). Callers that do not supervise the child may pass a
+/// sink.
 pub fn spawn_component(
     elf_data: &[u8],
     cnode_slot: u64,
@@ -1296,6 +1302,7 @@ pub fn spawn_component(
     untyped_cptr: u64,
     tcb_reuse: bool,
     argv: &[u8],
+    tid_out: &mut u64,
 ) -> bool {
     print("[loader] Spawning component (dynamic, run-mediated)...\n");
     let image = match elfplan::ElfImage::parse(elf_data, USER_SPACE_LIMIT) {
@@ -1569,7 +1576,8 @@ pub fn spawn_component(
         .unwrap_or(0);
     }
 
-    if tcb_create(tcb_slot, arg0, argv_desc) == u64::MAX {
+    let child_tid = tcb_create(tcb_slot, arg0, argv_desc);
+    if child_tid == u64::MAX {
         print("[loader] failed to create component TCB\n");
         return false;
     }
@@ -1604,6 +1612,7 @@ pub fn spawn_component(
         return false;
     }
     guard.commit();
+    *tid_out = child_tid;
     print("[loader] Component spawned successfully!\n");
     true
 }

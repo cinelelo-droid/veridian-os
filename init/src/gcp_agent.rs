@@ -226,6 +226,10 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
     while !spawned {
         attempt += 1;
         let tcb_warm = GCP_TCB_WARM.load(Ordering::Acquire);
+        // The GCP agent is not a dynrow — its supervisor (the GCP
+        // request path) owns its lifecycle, so the sweep never probes
+        // this tid; a sink keeps the spawn API uniform.
+        let mut tid_sink = 0u64;
         spawned = crate::loader::spawn_component(
             elf_data,
             GCP_CHILD_CNODE_SLOT,
@@ -238,6 +242,7 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
             CPTR_FRAME_UNTYPED,
             tcb_warm,
             &[],
+            &mut tid_sink,
         );
         if spawned {
             break;

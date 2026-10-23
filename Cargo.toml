@@ -7,6 +7,7 @@ members = [
     "vfs_server",
     "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",
     "spawn_exit",
+    "spawn_fault",
     "vmm_smoke",
     "crates/microtensor-kv-cache",
     "crates/microtensor-core",

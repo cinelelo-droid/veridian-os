@@ -30,17 +30,42 @@
 # create-disk.ps1 gained a -InitFeatures passthrough for exactly this
 # (init-only feature; the kernel --features side is unaffected).
 
+param(
+    # Reuse the existing target\esp image (skip the create-disk build +
+    # .lck-build wait). For lock-congested shared CI hosts: build once
+    # locally, then gate with -SkipBuild.
+    [switch]$SkipBuild,
+    # Pass QEMU -D/-d int,cpu_reset: captures the exception vector when
+    # QEMU exits silently mid-gate (observed 3x: markers 16/31/35) —
+    # distinguishes a guest triple fault from a host-side QEMU crash.
+    [switch]$QemuDebug
+)
 $ErrorActionPreference = "Stop"
 # kernel\logs\lane07\run-gate.ps1 -> four parents = repo root
 $repo = Split-Path -Parent (Split-Path -Parent (
         Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)))
 
 & (Join-Path $repo "tools\ci-boot-smoke.ps1") `
+    -SkipBuild:$SkipBuild `
+    -QemuDebug:$QemuDebug `
     -BuildTimeoutSec 900 `
     -QemuTimeoutSec 600 `
     -LockTimeoutSec 2400 `
     -ScriptedShell `
-    -ExtraShellSteps @('echo l07-shell-alive=>l07-shell-alive') `
+    -ExtraShellSteps @(
+        'echo l07-shell-alive=>l07-shell-alive',
+        # Lane-07 faulted-reap supervisor proof: `run` a component that
+        # crashes (ud2 -> Faulted park), let the spawn-srv sweep's
+        # SYS_TCB_STATE probe count the FAULT_REAP_GRACE window, then
+        # read the epitaph — a FREE row keeps `last:` forever, so the
+        # check is monotonic once the reap lands. The mem/ps/tasks
+        # steps between give the ~1 s grace + reap wall time.
+        ('run spawn_fault=>component spawned ' + [char]39 + 'spawn_fault' + [char]39),
+        'tasks=>spawn_fault',
+        'mem=>',
+        'ps=>',
+        'tasks=>last: spawn_fault faulted'
+    ) `
     -InitFeatures 'boot-self-tests' `
     -Markers @(
         '[BOOT] VeridianOS Bootloader',

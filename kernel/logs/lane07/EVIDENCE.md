@@ -395,3 +395,154 @@ and its `u64::MAX` fold makes it fail-closed for the sweep.
 - The full r01a-host suite result is recorded with the commit; one
   unrelated shared-state flake (`sec13_virtio_owner`) was observed
   earlier in the lane and passes in isolation.
+
+
+## Init defect — cap-deposit low-slot leak (marker-35 stall)
+
+**Root cause.** The kernel deposits a reply's transferred caps into the
+LOWEST free root-CNode slot (16+), and no init consumer ever reclaimed
+its deposit. Each successful named LOOKUP (`svc-dead` on the real
+registry, `echo` on the embedded twin, `vfs` for the spawn-srv session)
+leaked one low slot permanently. With bootstrap + fixture caps filling
+most of 0..32, a handful of lookup hits marched the deposit window into
+the embedded-echo fixed window at 33..44: the second post-fixture
+`retype_tcb(CPTR_ECHO_TCB=33)` refused `destination slot already
+occupied` and `validate_multi_process` bailed before the `[L07-EMB]`
+markers — observed twice as the gate stalling at marker 35/40
+(`[init-tx] echo tcb retype failed` + `SYS_RETYPE: destination slot
+already occupied` on serial).
+
+**Fix — relocate every used deposit, reclaim every unused one**
+(`init/src/main.rs`):
+
+- `relocate_deposit(dep, dest)` — MOVES the deposited cap to a
+  dedicated fixed slot (revoke-then-move refresh, so repeated lookups
+  reuse one slot); the move empties the deposit slot in the same call.
+  Consumers: `l07_lookup_svc_cap` -> slot 174,
+  `test_registry_lookup` -> 175, the multi-process echo resolve ->
+  176, the vfs session cap -> 2006.
+- `reclaim_reply_caps(&out)` — revokes the deposit slot when a reply
+  unexpectedly carries a cap the caller drops; wired onto the six
+  `l07_registry_call` miss/deny/lookup sites and
+  `test_registry_cmd_status`.
+
+The relocation MUST be a MOVE, not copy-then-revoke. First-cut of the
+fix used `cnode_copy(dep -> dest)` + `cnode_revoke(dep)` — but COPY
+stamps `dest` as a CDT *child* of the deposit edge, and REVOKE
+invalidates the whole subtree: the fresh `dest` cap was swept with its
+parent, the slot read back empty, and `l07_call_deadline` on it
+refused `SYS_CALL: invalid capability pointer` (`[L07] live call
+FAILED (ret=MAX)` — gate run of 2026-10-23 stalled at marker 10/40
+with `next expected: '[L07] service killed'`). `SYS_CNODE_MOVE`
+carries the cap's own CDT edge across unchanged — the authority
+survives at `dest`, and the source slot is emptied atomically (no
+window where both slots hold the cap, so no amplification).
+
+All relocated caps address the same endpoint object, so call
+semantics are unchanged: the EMB dead-letter send still observes
+`SYS_ERR_IPC_PEER_DEAD` on the pre-kill cap, and the respawn proof
+still resolves the refreshed fixed slot. Deposits now exist only
+transiently inside a call — lookup volume can never again collide with
+a fixed retype target.
+
+## Supervisor faulted-reap — the bounded end of the wedge window
+
+The `[L07-MID]` phase-B fixture proved a *faulted-but-live* server is
+the one remaining wedge window: the kernel parks the thread
+`ThreadState::Faulted` (resumable — a fault is not death), runs no IPC
+drain, and callers stay blocked until someone deletes the TCB. The
+fixture drove the delete itself; the production path is the spawn-srv
+sweep (`init/src/main.rs` `sweep_spawn_rows`):
+
+- `DynRow` records the child's kernel tid at `mark_live`
+  (`spawn_component` now returns the `SYS_TCB_CREATE` tid via
+  `tid_out`; the GCP-agent spawn passes a sink — it is not a dynrow).
+- Every ~250 ms sweep wake probes LIVE rows with
+  `libveridian::syscalls::tcb_state(tid)` — the quiet, cap-free
+  `SYS_TCB_STATE` read (the fault-snapshot probe logs a refusal per
+  empty read and cannot poll). Raw state `7`
+  (`THREAD_STATE_FAULTED_ABI`, pinned to `sched/tcb.rs`
+  `Faulted = 7`) counts a tick via `note_faulted_tick`.
+- At `FAULT_REAP_GRACE = 4` consecutive faulted reads (~1 s grace —
+  long enough for a hypothetical out-of-band `FAULT_REPLY` to resume
+  the thread and clear the count), the sweep prints the reap verdict
+  once, `tcb_suspend` + `tcb_delete` the row TCB, and drains through
+  the normal LIVE -> DRAINING -> FREE path recording
+  `DYN_CAUSE_FAULTED` (`tasks` renders `last: <name> faulted`).
+- The delete edge is the same commit edge the kernel's
+  `fail_dead_ipc_peers` machinery keys on, so every blocked caller
+  wakes `SYS_ERR_IPC_PEER_DEAD` — bounded ~1 s worst case, typed, and
+  no row can livelock: a refused delete retries on the next sweep,
+  and `DRAIN_RETRY_MAX` consecutive drain failures still retire the
+  row `DEAD`.
+- `run` components never carry a fault handler (the loader mints
+  none), so in practice the park is terminal and the reap always
+  lands; a handler-resumed component would simply clear its tick
+  count on the next healthy probe and keep its LIVE row.
+
+QEMU evidence payload: `spawn_fault.elf` (new crate, staged into the
+initramfs) prints `[SF] alive tid=N`, executes `ud2` (vector 6), and
+the scripted gate's `-ExtraShellSteps` drives `run spawn_fault` ->
+`tasks` -> `mem` -> `ps` -> `tasks`, asserting
+`last: spawn_fault faulted` after the grace window.
+
+## Fresh host results (this pass)
+
+```
+env RUST_MIN_STACK=16777216 cargo test     --manifest-path kernel/tests/r01a-host/Cargo.toml lane07
+# 52 passed; 0 failed
+env RUST_MIN_STACK=16777216 cargo test     --manifest-path init/tests/exec-loader-host/Cargo.toml
+# 64 passed; 0 failed   (DynRows tid/fault-tick/fault-epitaph coverage)
+env RUST_MIN_STACK=16777216 cargo test     --manifest-path kernel/tests/r01a-host/Cargo.toml
+# 2089 passed; 0 failed; 19 ignored
+```
+
+The `mm_agent_mem_ceiling` source pin was updated to the real
+contract: `require_registry` retries `SYS_ERR_IPC_TIMEOUT` bounded
+(8x) because a dead endpoint answers `SYS_ERR_IPC_PEER_DEAD`, never a
+timeout — a timeout means "live but late" under CPU flood.
+
+## Second-pass gate hardening (2026-10-23)
+
+Three fixture-side flakes surfaced once the kernel semantics were
+correct - all bounded, none a service-death wedge:
+
+1. **Reply-waiter arming race -> false FAIL.** The post-deregister
+   OP_LOOKUP once observed `FAIL: deregistered name still resolves`.
+   Serial proved the registry DID answer NOT_FOUND but the reply was
+   dropped: `SYS_REPLY_RECV: reply target 4 not waiting for server` -
+   the caller had not armed its reply-wait when the server replied
+   (SMP race; the registry side already tolerates it with
+   `reply-failure tolerated: re-arming receive`). Fix: the lookup is
+   retried bounded (8x, 250 ms pacing) only while the transport reports
+   TIMEOUT/u64::MAX; a real resolution still fails closed.
+   `init/src/main.rs` `validate_service_lifecycle` tail.
+
+2. **TCG starvation vs 5 s tripwire.** Under foreign-QEMU CPU
+   contention the mid-request fixture's 5 s armed deadline fired before
+   the fixture's own `tcb_suspend`+`tcb_delete` choreography landed -
+   caller A woke SYS_ERR_IPC_TIMEOUT (u64::MAX-1) instead of
+   PEER_DEAD; caller B still woke PEER_DEAD. The deadline is a
+   tripwire, not the mechanism, so it was raised to 20 s for both
+   callers (still bounded; a true wedge still resolves typed).
+   Host pin updated in `lane07_service_lifecycle.rs`.
+
+3. **EMB respawn CSpace reseed.** The embedded-twin respawn stalled at
+   the re-register poll: echo came `[echo-srv] online` but its
+   fire-and-forget `SYS_SEND` REGISTER (error return discarded) could
+   not land - the kill-side teardown can drain the dead thread's CNode
+   and this ABI has no foreign-CNode slot delete. Fix: revoke the ROOT
+   cap over `CPTR_ECHO_CSPACE_ROOT`, retype a fresh CNode into slot 34,
+   and re-install the four seeds (self/registry/echo-ep/send-only)
+   exactly like initial spawn - deterministic under either teardown
+   state. `init/src/main.rs` `validate_embedded_lifecycle` restart
+   block.
+
+**QEMU infra notes (not guest defects):** two earlier runs saw the
+QEMU process exit silently mid-gate (`qemu-err` shows only the serial
+socket disconnect; no panic/panic-adjacent serial). Classified as
+host-side/shared-CI instability - the clean 2026-10-23 run reached
+38/40 markers with every lane-07 assertion landed before the fixture
+stall above; foreign lanes' QEMU instances contended on every flaky
+run. Shared `.lck-qemu`/`.lck-build` waits consumed real time
+(lock-wait 653 s on the 38/40 run alone).

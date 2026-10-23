@@ -1470,6 +1470,57 @@ fn cleanup_multi_process_resources(
 // first extra cap is the reply endpoint, the reply's word0 is the
 // status (0 = OK, 1 = NOT_FOUND, 5 = DENIED).
 
+/// IPC cap deposits land in the LOWEST free root slot (16+), and a
+/// deposited cap that is never reclaimed occupies that slot for the rest
+/// of the boot. With enough named-LOOKUP hits the deposit window marches
+/// into a later fixture's fixed retype target — observed as
+/// `SYS_RETYPE: destination slot already occupied` on `CPTR_ECHO_TCB`
+/// (33) mid-`validate_multi_process`, stalling the QEMU gate at marker
+/// 35. Convention: a USED deposit is MOVED into a dedicated high slot
+/// (its CDT edge survives the move — a copy-then-revoke would sweep the
+/// copy too; see `relocate_deposit`); an UNUSED deposit is revoked in
+/// place.
+const L07_EMB_RESOLVED_SLOT: u64 = 175;
+const EMB_ECHO_RESOLVED_SLOT: u64 = 176;
+
+/// Move a kernel-deposited cap out of the low-slot deposit window into
+/// fixed root slot `dest` and reclaim the deposit slot. `dest` is
+/// refreshed revoke-then-MOVE so repeated resolutions reuse one slot
+/// instead of accumulating fresh deposits. Returns `dest` on success.
+///
+/// The relocation MUST be a MOVE, not copy-then-revoke: `SYS_CNODE_COPY`
+/// stamps the destination cap as a CDT *child* of the deposit edge, and
+/// `SYS_CNODE_REVOKE` on the deposit then invalidates the whole subtree —
+/// the freshly copied cap at `dest` is swept with it (serial evidence:
+/// `SYS_CALL: invalid capability pointer` on the "relocated" slot). A
+/// MOVE carries the cap's own CDT edge across unchanged: the authority
+/// survives at `dest` and the deposit slot is emptied in the same call.
+fn relocate_deposit(dep_slot: u64, dest: u64) -> Option<u64> {
+    if dep_slot == 0 {
+        return None;
+    }
+    if dep_slot == dest {
+        return Some(dest);
+    }
+    // Refresh `dest`: revoke the previous occupant's subtree (empty on
+    // first use — the refusal is expected and ignored). MOVE requires an
+    // empty destination slot.
+    let _ = cnode_revoke(dest);
+    if cnode_move(dep_slot, 0, dest) == u64::MAX {
+        return None;
+    }
+    Some(dest)
+}
+
+/// Reclaim a reply's deposited cap that the caller is about to drop —
+/// same deposit-window leak as `relocate_deposit`, for the paths that
+/// never consume the cap at all.
+fn reclaim_reply_caps(out: &RecvOutput) {
+    if out.extra_caps_count > 0 {
+        let _ = cnode_revoke(out.cap_slots[0]);
+    }
+}
+
 /// One request → one status reply on `CPTR_TEST_REGISTRY_REPLY_ENDPOINT`.
 /// `endpoint_cptr` selects which registry cap carries the request — the
 /// plain endpoint (badge 0, unprivileged) or the supervisor mint.
@@ -1483,6 +1534,7 @@ fn test_registry_cmd_status(endpoint_cptr: u64, cmd: u64, name_w0: u64) -> Optio
     if l07_recv_deadline(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out, 30_000_000) == u64::MAX {
         return None;
     }
+    reclaim_reply_caps(&out);
     Some(out.words[0])
 }
 
@@ -1498,7 +1550,15 @@ fn test_registry_lookup(name_w0: u64) -> Option<(u64, u64)> {
     if l07_recv_deadline(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out, 30_000_000) == u64::MAX {
         return None;
     }
-    Some((out.words[0], out.cap_slots[0]))
+    // A hit deposits the resolved endpoint in the low-slot window —
+    // relocate it to the fixed slot so the deposit slot is reclaimed
+    // (`relocate_deposit`). A miss deposits nothing.
+    let cap = if out.cap_slots[0] != 0 {
+        relocate_deposit(out.cap_slots[0], L07_EMB_RESOLVED_SLOT).unwrap_or(0)
+    } else {
+        0
+    };
+    Some((out.words[0], cap))
 }
 
 /// Lane-07: delete a TCB with a bounded retry — the target can be
@@ -1670,6 +1730,46 @@ fn validate_embedded_lifecycle(echo_vspace: u64) -> bool {
     // caps survive (cap-owned leaves are never freed by destroy_vspace);
     // map them into a fresh VSpace.
     let _ = echo_vspace; // dead root — retained only for call-site parity
+    // Re-seed the child CSpace exactly like the initial spawn did: the
+    // kill-side teardown can drain the dead thread's CNode slots, and
+    // echo's REGISTER is a fire-and-forget SYS_SEND whose error return
+    // is discarded — an emptied CHILD_CSPACE_REGISTRY_SLOT would send to
+    // a void and the respawned service would never re-register (gate
+    // stall at the re-register poll; observed 2026-10-23). There is no
+    // foreign-CNode slot delete in this ABI, so the deterministic reset
+    // is: revoke the ROOT cap over CPTR_ECHO_CSPACE_ROOT (drops the whole
+    // CNode + every slot it held), retype a fresh empty CNode into the
+    // same slot, then re-install the four seeds unconditionally.
+    // Revoke is ignored when the CNode cap is already gone.
+    let _ = cnode_revoke(CPTR_ECHO_CSPACE_ROOT);
+    if retype_cnode_into(CPTR_ECHO_CSPACE_ROOT, 6) == u64::MAX {
+        fail!("[L07-EMB] FAIL: echo respawn cspace retype failed
+");
+    }
+    if cnode_copy(0, CPTR_ECHO_CSPACE_ROOT, CHILD_CSPACE_SELF_SLOT) == u64::MAX
+        || cnode_mint(
+            CPTR_TEST_REGISTRY_ENDPOINT,
+            CPTR_ECHO_CSPACE_ROOT,
+            CHILD_CSPACE_REGISTRY_SLOT,
+            CAP_RIGHT_WRITE | CAP_RIGHT_GRANT,
+            0,
+        ) == u64::MAX
+        || cnode_copy(
+            CPTR_ECHO_ENDPOINT,
+            CPTR_ECHO_CSPACE_ROOT,
+            ECHO_SERVICE_ENDPOINT_SLOT,
+        ) == u64::MAX
+        || cnode_mint(
+            CPTR_ECHO_ENDPOINT,
+            CPTR_ECHO_CSPACE_ROOT,
+            ECHO_SENDONLY_ENDPOINT_SLOT,
+            CAP_RIGHT_WRITE | CAP_RIGHT_GRANT,
+            0,
+        ) == u64::MAX
+    {
+        fail!("[L07-EMB] FAIL: echo respawn cspace reseed failed
+");
+    }
     let respawn_vspace = vspace_create();
     if respawn_vspace == u64::MAX
         || !map_echo_frames_into(respawn_vspace)
@@ -2038,7 +2138,14 @@ fn validate_multi_process() -> bool {
         fail!("[init-tx] registry did not return cap\n");
     }
 
-    let echo_resolved_cptr = out.cap_slots[0];
+    // Relocate the deposit out of the lowest-free window — a parked
+    // deposit leaks a low slot a later fixed-window retype can hit
+    // (`relocate_deposit`); the moved cap is used for the send tests
+    // below.
+    let echo_resolved_cptr = match relocate_deposit(out.cap_slots[0], EMB_ECHO_RESOLVED_SLOT) {
+        Some(c) => c,
+        None => fail!("[init-tx] registry cap relocate failed\n"),
+    };
     print("[init-tx] Registry lookup OK, got endpoint cap\n");
 
     // Security test: try to receive on the obtained capability
@@ -3208,8 +3315,19 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         // completed a full REPLY_RECV cycle — i.e. it is
                         // parked waiting for the next message now. The
                         // bounded deadline keeps a missing server from
-                        // hanging the boot.
-                        let probe = reg_lookup_call(&mut probe_out, 1_000_000);
+                        // hanging the boot. Retry bounded like
+                        // validate_service_lifecycle: under early-boot
+                        // storm one 1 s call can expire while queued (the
+                        // late reply is dropped and the server re-arms),
+                        // so a single probe is not a liveness proof.
+                        let mut probe = u64::MAX;
+                        for _ in 0..8 {
+                            probe = reg_lookup_call(&mut probe_out, 1_000_000);
+                            if probe != u64::MAX && probe != SYS_ERR_IPC_TIMEOUT {
+                                break;
+                            }
+                            yield_now();
+                        }
                         if registry_spawned
                             && probe != u64::MAX
                             && probe != SYS_ERR_IPC_TIMEOUT
@@ -3909,6 +4027,12 @@ const L07_REGISTRY_SUPERVISOR_SLOT: u64 = 160;
 /// Supervisor-badged cap of the embedded test registry endpoint — the
 /// embedded lifecycle phase in `validate_multi_process` mints into it.
 const L07_TEST_REGISTRY_SUPERVISOR_SLOT: u64 = 161;
+/// Fixed slot for the relocated `svc-dead` LOOKUP deposit — see
+/// `relocate_deposit` (deposit slots in the low window are reclaimed so
+/// lookup volume can never collide with fixed retype targets like
+/// `CPTR_ECHO_TCB`). The returned cptr stays valid across phases; each
+/// lookup refreshes the slot's move.
+const L07_RESOLVED_SVC_SLOT: u64 = 174;
 const L07_SVC_NAME_W0: u64 = u64::from_le_bytes(*b"svc-dead");
 const L07_NONE_NAME_W0: u64 = u64::from_le_bytes(*b"svc-none");
 const L07_CALL_MAGIC: u64 = 0x0E57_CA11_CA11_CA11;
@@ -4269,7 +4393,10 @@ fn l07_lookup_svc_cap() -> Option<u64> {
         1_000_000,
     );
     if status == 0 && out.extra_caps_count > 0 {
-        Some(out.cap_slots[0])
+        // Relocate the deposit to the fixed slot — the returned cap is
+        // used for many calls across phases, so it must outlive later
+        // lookups; the deposit slot itself is reclaimed.
+        relocate_deposit(out.cap_slots[0], L07_RESOLVED_SVC_SLOT)
     } else {
         None
     }
@@ -4355,6 +4482,7 @@ fn validate_service_lifecycle() {
         &mut out,
         1_000_000,
     );
+    reclaim_reply_caps(&out);
     if status == 1 {
         print("[L07] registry survives service death (unrelated lookup -> not-found)\n");
     } else {
@@ -4375,6 +4503,7 @@ fn validate_service_lifecycle() {
         &mut out,
         1_000_000,
     );
+    reclaim_reply_caps(&out);
     if denied == REGISTRY_STATUS_DENIED {
         print("[L07] unprivileged deregister denied\n");
     } else {
@@ -4395,6 +4524,7 @@ fn validate_service_lifecycle() {
         &mut out,
         1_000_000,
     );
+    reclaim_reply_caps(&out);
     if dead_status == 1 && out.extra_caps_count == 0 {
         print("[L07] dead-name lookup -> not-found (lazy tombstone, no deregister)\n");
     } else {
@@ -4413,6 +4543,7 @@ fn validate_service_lifecycle() {
         &mut out,
         1_000_000,
     );
+    reclaim_reply_caps(&out);
     if still_gone == 1 && out.extra_caps_count == 0 {
         print("[L07] tombstone persists (repeat lookup -> not-found)\n");
     } else {
@@ -4468,19 +4599,33 @@ fn validate_service_lifecycle() {
         &mut out,
         1_000_000,
     );
+    reclaim_reply_caps(&out);
     if removed != 0 {
         print("[L07] FAIL: supervisor deregister refused\n");
         return;
     }
-    let mut out = RecvOutput::new();
-    let gone = l07_registry_call(
-        CPTR_REGISTRY_ENDPOINT,
-        2, // OP_LOOKUP
-        &dead_name,
-        &[],
-        &mut out,
-        1_000_000,
-    );
+    // The lookup reply can be dropped by the reply-waiter arming race
+    // (SYS_REPLY_RECV: reply target N not waiting for server -- the
+    // registry DID answer NOT_FOUND but the caller was not parked yet).
+    // A transport-level miss (TIMEOUT / u64::MAX) is retried bounded; a
+    // real resolution fails closed -- the name must not answer.
+    let mut gone = u64::MAX;
+    for _ in 0..8 {
+        let mut out = RecvOutput::new();
+        gone = l07_registry_call(
+            CPTR_REGISTRY_ENDPOINT,
+            2, // OP_LOOKUP
+            &dead_name,
+            &[],
+            &mut out,
+            1_000_000,
+        );
+        reclaim_reply_caps(&out);
+        if gone != u64::MAX && gone != SYS_ERR_IPC_TIMEOUT {
+            break;
+        }
+        l07_brief_sleep(250_000);
+    }
     if gone == 1 {
         print("[L07] supervisor deregister OK; dead-name lookup -> not-found\n");
     } else {
@@ -4528,7 +4673,7 @@ fn l07_brief_sleep(us: u64) {
 fn l07_mid_caller_a_entry() -> ! {
     let cap = L07_MID_CAP.load(Ordering::Acquire);
     let magic = L07_MID_MAGIC_A.load(Ordering::Acquire);
-    let r = l07_call_deadline(cap, magic, 5_000_000);
+    let r = l07_call_deadline(cap, magic, 20_000_000);
     L07_MID_REPLY_WITNESS.store(r, Ordering::Release);
     print("[L07-MID] reply-waiter woke ret=");
     print_u64(r);
@@ -4550,7 +4695,7 @@ fn l07_mid_caller_a_entry() -> ! {
 #[inline(never)]
 fn l07_mid_caller_b_entry() -> ! {
     let cap = L07_MID_CAP.load(Ordering::Acquire);
-    let r = l07_call_deadline(cap, L07_CALL_MAGIC, 5_000_000);
+    let r = l07_call_deadline(cap, L07_CALL_MAGIC, 20_000_000);
     L07_MID_SEND_WITNESS.store(r, Ordering::Release);
     print("[L07-MID] queued caller woke ret=");
     print_u64(r);
@@ -6947,6 +7092,11 @@ const SVC_PAGE_SIZE: usize = 4096;
 /// in the free gap between the shell control caps (2000..2004) and the
 /// shell code-frame window (2010+).
 const CPTR_SHELL_SVC_FRAME_HI: u64 = 2005;
+/// Fixed slot for the relocated vfs session endpoint — the registry
+/// LOOKUP deposits into the lowest free root slot; `relocate_deposit`
+/// moves it here so the deposit slot is reclaimed instead of leaking
+/// into the fixed-window retype band for the session's lifetime.
+const SPAWN_VFS_RESOLVED_SLOT: u64 = 2006;
 /// Total writable span behind SVC_PAGE_VADDR (both pages, contiguous).
 /// `cat` accepts members up to this size; `ls`/`tasks` simply get more
 /// listing headroom than the original single page.
@@ -6965,6 +7115,12 @@ const HEXDUMP_MAX_BYTES: usize = 1024;
 const CPTR_SPAWN_STACK_FRAME_BASE: u64 = 2100;
 const SPAWN_SRV_STACK_PAGES: u64 = 16;
 const SPAWN_SRV_STACK_VADDR: u64 = 0x9500_0000;
+/// `ThreadState::Faulted` discriminant as returned by SYS_TCB_STATE —
+/// pinned to `kernel/src/sched/tcb.rs` (`Faulted = 7`). The sweep's
+/// fault probe compares tcb_state's raw discriminant against this;
+/// the host pin `sweep_reaps_faulted_row_on_the_tcb_state_probe`
+/// holds the parity.
+const THREAD_STATE_FAULTED_ABI: u64 = 7;
 /// Lane-03 round-2: spawn-srv re-check period, in microseconds — the
 /// R15 deadline armed on the service's blocking REPLY_RECV. With no
 /// request in flight the kernel wakes the server with
@@ -7132,6 +7288,72 @@ fn sweep_spawn_rows() {
                         print(" reclaimed — free for reuse\n");
                     } else {
                         note_reap_bounded(i);
+                    }
+                } else {
+                    // Lane-07 mid-request-death closure: a parked-faulted
+                    // row is LIVE to the dead-probe but its callers can
+                    // never be served -- the kernel's typed
+                    // SYS_ERR_IPC_PEER_DEAD is keyed to SYS_TCB_DELETE,
+                    // and `run` components carry no fault handler to
+                    // FAULT_REPLY them out of the park. Probe the
+                    // recorded tid (quiet, cap-free -- the snapshot
+                    // probe logs a refusal per empty read and cannot
+                    // poll at 250ms); at FAULT_REAP_GRACE consecutive
+                    // faulted reads the sweep reaps, waking the blocked
+                    // callers with the typed error instead of an
+                    // unbounded hang.
+                    let tid = unsafe { (*rows).row_tid(i as usize) };
+                    let faulted = tid != 0
+                        && libveridian::syscalls::tcb_state(tid)
+                            == THREAD_STATE_FAULTED_ABI;
+                    let mut reap_edge = false;
+                    unsafe {
+                        if faulted {
+                            reap_edge = (*rows).note_faulted_tick(i as usize);
+                        } else {
+                            (*rows).clear_faulted_tick(i as usize);
+                        }
+                    }
+                    if reap_edge {
+                        print("[spawn-srv] row ");
+                        print_u64(i);
+                        // Surface the crash context when the snapshot is
+                        // still attached (one probe per edge -- no
+                        // healthy-row spam).
+                        if let Some((vec, rip)) = spawn_row_fault_probe(i) {
+                            print(" faulted vec=");
+                            print_u64(vec);
+                            print(" rip=");
+                            print_u64(rip);
+                            print(" -- reaping (callers wake SYS_ERR_IPC_PEER_DEAD)\n");
+                        } else {
+                            print(" faulted -- reaping (callers wake SYS_ERR_IPC_PEER_DEAD)\n");
+                        }
+                    }
+                    if faulted && unsafe { (*rows).fault_reap_due(i as usize) } {
+                        let tcb_slot = 251 + i * 10;
+                        let _ = tcb_suspend(tcb_slot);
+                        if tcb_delete(tcb_slot) != u64::MAX {
+                            unsafe {
+                                (*rows).begin_drain(
+                                    i as usize,
+                                    dynrows::DYN_CAUSE_FAULTED,
+                                );
+                            }
+                            if spawn_reap_row(i) {
+                                unsafe {
+                                    (*rows).finish_drain(i as usize);
+                                }
+                                print("[spawn-srv] row ");
+                                print_u64(i);
+                                print(" reclaimed -- free for reuse\n");
+                            } else {
+                                note_reap_bounded(i);
+                            }
+                        }
+                        // A refused delete is a transient switch-slot
+                        // window -- the row stays reap-due and the next
+                        // sweep retries quietly (no re-print).
                     }
                 }
             }
@@ -7566,6 +7788,10 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     let arg0 = 5 + row; // dynamic components take agent-arg0 5..=8
     let tcb_warm = unsafe { (*(&raw const DYN_TASKS)).tcb_warm(row as usize) };
 
+    // The child tid lands in `child_tid` (SYS_TCB_CREATE return) -- the
+    // sweep's faulted-reap probe keys on it, so it must be recorded on
+    // the same commit edge as the LIVE mark.
+    let mut child_tid = 0u64;
     if !crate::loader::spawn_component(
         elf_data,
         cnode_slot,
@@ -7582,6 +7808,7 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
         crate::runtime::CPTR_FRAME_UNTYPED,
         tcb_warm,
         argv,
+        &mut child_tid,
     ) {
         print("[spawn-srv] component spawn failed\n");
         // The loader rollback journal already revoked every slot it
@@ -7597,7 +7824,8 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
     // Record the row AFTER a successful spawn — the table then never
     // advertises a LIVE row whose thread does not exist.
     unsafe {
-        (*(&raw mut DYN_TASKS)).mark_live(row as usize, &name[..typed_name_len], argv);
+        (*(&raw mut DYN_TASKS))
+            .mark_live(row as usize, &name[..typed_name_len], argv, child_tid);
     }
     print("[spawn-srv] spawned row ");
     print_u64(row);
@@ -7906,7 +8134,17 @@ fn vfs_resolve_idle() {
     );
     if w0 == 0 && out.cap_slots[0] != 0 {
         unsafe {
-            *(&raw mut SPAWN_VFS_EP) = out.cap_slots[0];
+            // Relocate the session cap out of the low-slot deposit
+            // window — it lives for the whole vfs session, so a parked
+            // deposit would leak a low slot for the rest of the boot
+            // (`relocate_deposit`).
+            match relocate_deposit(out.cap_slots[0], SPAWN_VFS_RESOLVED_SLOT) {
+                Some(ep) => *(&raw mut SPAWN_VFS_EP) = ep,
+                None => {
+                    *(&raw mut LOOKUP_FAILS) = fails + 1;
+                    return;
+                }
+            }
             *(&raw mut LOOKUP_FAILS) = 0;
         }
         print("[spawn-srv] vfs endpoint resolved\n");

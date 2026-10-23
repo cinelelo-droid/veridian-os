@@ -76,6 +76,21 @@
 //!   rows — let `tasks` render `faulted` instead of a lying
 //!   `spawned`. A supervisor `kill` on a parked-faulted row then
 //!   records KILLED like any other.
+//!
+//!   Lane-07 (mid-request-death closure): a parked-faulted component
+//!   is also the one remaining wedge window for its own callers — a
+//!   client blocked mid-request on the component's endpoint has no
+//!   wake edge until the thread is reaped (the kernel's typed
+//!   SYS_ERR_IPC_PEER_DEAD is keyed to SYS_TCB_DELETE, not to the
+//!   fault edge). `run` components never carry a fault handler, so
+//!   nothing can FAULT_REPLY them out of the park: the spawn-srv
+//!   sweep counts consecutive faulted observations via the recorded
+//!   `tid` (`SYS_TCB_STATE`, the quiet cap-free probe — the snapshot
+//!   probe logs a refusal per empty read and cannot poll) and reaps
+//!   at `FAULT_REAP_GRACE` ticks, recording `DYN_CAUSE_FAULTED`. A
+//!   handler-resumed component clears its tick count on the next
+//!   healthy probe; a deleted one leaves the park through the same
+//!   begin_drain edge a kill does.
 
 /// Row states.
 pub const DYN_ROW_FREE: u8 = 0;
@@ -117,6 +132,20 @@ pub const DYN_CAUSE_NONE: u8 = 0;
 pub const DYN_CAUSE_EXITED: u8 = 1;
 /// `spawn_op_kill` issued the row's SYS_TCB_DELETE — supervisor kill.
 pub const DYN_CAUSE_KILLED: u8 = 2;
+/// The sweep found the row parked `ThreadState::Faulted` for
+/// `FAULT_REAP_GRACE` consecutive wakes and reaped it — a crash the
+/// operator did not drive. `last:` renders `faulted`.
+pub const DYN_CAUSE_FAULTED: u8 = 3;
+
+/// Consecutive `SYS_TCB_STATE == Faulted` observations before the
+/// spawn-srv sweep reaps a parked-faulted row. One probe runs per
+/// sweep wake (~250ms), so the grace spans ~1s — long enough for a
+/// hypothetical out-of-band FAULT_REPLY to resume the thread and clear
+/// the count, short enough that a crashed component's blocked callers
+/// resolve to SYS_ERR_IPC_PEER_DEAD on a bounded wall-clock window.
+/// `run` components never carry a fault handler (loader sets none), so
+/// in practice the park is terminal and the reap always lands.
+pub const FAULT_REAP_GRACE: u8 = 4;
 
 /// Printable verdict word for a recorded cause — the `tasks` `last:`
 /// field renders exactly these.
@@ -124,6 +153,7 @@ pub fn cause_str(cause: u8) -> &'static str {
     match cause {
         DYN_CAUSE_EXITED => "exited",
         DYN_CAUSE_KILLED => "killed",
+        DYN_CAUSE_FAULTED => "faulted",
         _ => "unknown",
     }
 }
@@ -166,6 +196,18 @@ pub struct DynRow {
     /// and faulting RIP.
     pub fault_vec: u64,
     pub fault_rip: u64,
+    /// The generation's kernel thread id — returned by SYS_TCB_CREATE
+    /// and recorded at `mark_live`. Feeds the sweep's quiet
+    /// `SYS_TCB_STATE` probe: `ThreadState::Faulted` (7) counts a
+    /// fault tick, anything else clears it. 0 means "tid unknown"
+    /// (never recorded) — the sweep skips the probe, never guesses.
+    /// TIDs are monotonic: a recycled index can never alias the probe
+    /// target.
+    pub tid: u64,
+    /// Consecutive sweep probes that found this LIVE row Faulted —
+    /// the fault-reap grace counter. At `FAULT_REAP_GRACE` the sweep
+    /// issues the row's SYS_TCB_DELETE; a healthy probe resets it.
+    pub fault_ticks: u8,
 }
 
 const DYN_ROW_EMPTY: DynRow = DynRow {
@@ -182,6 +224,8 @@ const DYN_ROW_EMPTY: DynRow = DynRow {
     faulted: false,
     fault_vec: 0,
     fault_rip: 0,
+    tid: 0,
+    fault_ticks: 0,
 };
 
 pub struct DynRows {
@@ -229,13 +273,14 @@ impl DynRows {
     /// Successful spawn commits the row: LIVE, name recorded, the
     /// display-only argv tag stored (first DYN_ARGV_TAG_MAX tail
     /// bytes; `argv_len` keeps the real length so a truncated tag
-    /// renders `...`), and the TCB cap is now warm for the rest of the
-    /// row's existence. `name` is truncated to SPAWN_NAME_MAX
-    /// defensively (the spawn op already validates length). Row reuse
-    /// clears the previous generation's exit epitaph -- the `last:`
-    /// field answers "how did the component on this row end" only
-    /// until a new one claims it.
-    pub fn mark_live(&mut self, row: usize, name: &[u8], argv: &[u8]) {
+    /// renders `...`), the TCB cap is now warm for the rest of the
+    /// row's existence, and `tid` (the SYS_TCB_CREATE return) is the
+    /// generation's identity for the sweep's fault probe. `name` is
+    /// truncated to SPAWN_NAME_MAX defensively (the spawn op already
+    /// validates length). Row reuse clears the previous generation's
+    /// exit epitaph -- the `last:` field answers "how did the
+    /// component on this row end" only until a new one claims it.
+    pub fn mark_live(&mut self, row: usize, name: &[u8], argv: &[u8], tid: u64) {
         let n = name.len().min(SPAWN_NAME_MAX);
         let a = argv.len().min(u8::MAX as usize) as u8;
         let tag = (a as usize).min(DYN_ARGV_TAG_MAX);
@@ -246,6 +291,8 @@ impl DynRows {
         r.name_len = n as u8;
         r.name[..n].copy_from_slice(&name[..n]);
         r.argv_len = a;
+        r.tid = tid;
+        r.fault_ticks = 0;
         // The tail is verbatim operator bytes; the `tasks` render emits
         // them unescaped, so the tag is coerced to printable ASCII here
         // (anything else renders `?`) -- a staged CR/ESC in argv must
@@ -282,6 +329,11 @@ impl DynRows {
         r.last_name_len = r.name_len;
         r.last_name = r.name;
         r.faulted = false;
+        // The generation is over: forget its tid and fault count so a
+        // stale identity can never be probed against a recycled index
+        // (defensive — the sweep only fault-probes LIVE rows).
+        r.tid = 0;
+        r.fault_ticks = 0;
         true
     }
 
@@ -389,6 +441,54 @@ impl DynRows {
     /// Reads false on any non-LIVE state.
     pub fn faulted(&self, row: usize) -> bool {
         self.rows[row].state == DYN_ROW_LIVE && self.rows[row].faulted
+    }
+
+    /// The generation's recorded kernel tid — what `mark_live` stored
+    /// from the SYS_TCB_CREATE return. 0 means unknown (row never
+    /// recorded one or the generation ended); callers must skip the
+    /// `SYS_TCB_STATE` probe on 0 rather than guess at an index.
+    pub fn row_tid(&self, row: usize) -> u64 {
+        self.rows[row].tid
+    }
+
+    /// The sweep's `SYS_TCB_STATE` probe found this LIVE row parked
+    /// `ThreadState::Faulted` — count the observation. Returns true
+    /// exactly once: on the edge where the count reaches
+    /// `FAULT_REAP_GRACE` (the caller prints the verdict + runs the
+    /// first delete); `fault_reap_due` stays true afterwards so later
+    /// sweeps keep retrying a refused delete quietly. No-op off LIVE.
+    pub fn note_faulted_tick(&mut self, row: usize) -> bool {
+        if self.rows[row].state != DYN_ROW_LIVE {
+            return false;
+        }
+        let r = &mut self.rows[row];
+        if r.fault_ticks >= FAULT_REAP_GRACE {
+            return false;
+        }
+        r.fault_ticks += 1;
+        r.fault_ticks >= FAULT_REAP_GRACE
+    }
+
+    /// The fault-reap grace is exhausted: the sweep should issue the
+    /// row's SYS_TCB_DELETE now (and keep retrying a refused one on
+    /// later wakes — a parked thread's delete refusals are transient
+    /// switch-slot windows, so the row stays reap-due until the
+    /// delete lands or a healthy probe clears the count).
+    pub fn fault_reap_due(&self, row: usize) -> bool {
+        self.rows[row].state == DYN_ROW_LIVE
+            && self.rows[row].fault_ticks >= FAULT_REAP_GRACE
+    }
+
+    /// A healthy (non-Faulted) probe result on this LIVE row — reset
+    /// the grace count. A fault-handler-resumed component clears here
+    /// and keeps its LIVE row; consecutive counting means one
+    /// transient misread can never accrue toward a reap.
+    /// No-op off LIVE.
+    pub fn clear_faulted_tick(&mut self, row: usize) {
+        if self.rows[row].state != DYN_ROW_LIVE {
+            return;
+        }
+        self.rows[row].fault_ticks = 0;
     }
 
     /// Count of non-FREE rows (the `tasks` header figure).
