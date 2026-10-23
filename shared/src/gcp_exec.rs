@@ -119,6 +119,11 @@ pub const ERRNO_ENOENT: u32 = 2;
 pub const ERRNO_ENOEXEC: u32 = 8;
 /// Linux `EIO` — the spawn itself failed inside the loader.
 pub const ERRNO_EIO: u32 = 5;
+/// Linux `ENOMEM` — LANE-09 r6: the resolved image's whole mapped
+/// footprint exceeds the per-generation spawn quota
+/// (`frameut::ROW_QUOTA_PAGES`). Distinct from EIO: a policy refusal
+/// no retry can lift (unlike the pool-exhaustion edge).
+pub const ERRNO_ENOMEM: u32 = 12;
 /// Linux `ETIMEDOUT` — the child outlived its bounded wait and was killed.
 pub const ERRNO_ETIMEDOUT: u32 = 110;
 /// Linux `E2BIG` — the re-joined argument tail exceeds the executor's

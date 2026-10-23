@@ -1393,8 +1393,7 @@ impl Drop for DynSpawnGuard {
         if self.vspace_created {
             print(" vspace-leaked=1");
         }
-        print("
-");
+        print("\n");
     }
 }
 
@@ -1408,9 +1407,19 @@ impl Drop for DynSpawnGuard {
 /// syscall also covers occupied slots and full registries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpawnFail {
-    /// The slot-23 frame pool cannot cover the spawn's whole carve
-    /// sequence — permanent for this boot (the pool never reclaims).
+    /// The spawn pool (slot-19) cannot cover the spawn's whole carve
+    /// sequence — transient across pool resets (a reaped generation
+    /// frees the pool whole via SYS_UNTYPED_RESET).
     UntypedExhausted,
+    /// LANE-09 r6 per-row quota: the generation's whole mapped
+    /// footprint (`need_pages` = ELF PT_LOAD + stack + heap + argv)
+    /// exceeds `frameut::ROW_QUOTA_PAGES` (256 pages = 1 MiB, the
+    /// 4 MiB pool's fair share across DYN_SPAWN_MAX rows). Refused
+    /// before ANY carve — identical retry semantics to
+    /// UntypedExhausted, except no pool reset can ever lift it: the
+    /// bound is the image's declared footprint, not pool state.
+    /// Carries the refused `need_pages` so callers can report it.
+    QuotaExceeded(u64),
     /// Any other stage failure — ELF, VSpace, mint, map, TCB control.
     Failed,
 }
@@ -1501,6 +1510,19 @@ pub fn spawn_component(
             .sum();
         let argv_pages = u64::from(!argv.is_empty());
         let need_pages = image_pages + crate::frameut::STACK_PAGES + heap_pages + argv_pages;
+        // LANE-09 r6 per-row quota, checked BEFORE the pool preflight:
+        // the policy bound first, the resource bound second — a hog
+        // image is refused as "quota", never mistaken for pool
+        // exhaustion, and both refuse before the first doomed carve.
+        if !crate::frameut::quota_allows(need_pages) {
+            print("[loader] spawn refused: per-row quota — ");
+            print("[MM] quota need=");
+            crate::print_u64(need_pages);
+            print(" cap=");
+            crate::print_u64(crate::frameut::ROW_QUOTA_PAGES);
+            print("\n");
+            return Err(SpawnFail::QuotaExceeded(need_pages));
+        }
         if crate::frameut::spawn_preflight(need_pages).is_none() {
             print("[loader] spawn refused: spawn-untyped exhausted — ");
             print("[MM] spawnpool free=");
@@ -2289,6 +2311,18 @@ pub fn untyped_drain_probe() {
                     Err(SpawnFail::UntypedExhausted) => {
                         exhausted[phase] += 1;
                         saw_edge = true;
+                    }
+                    // The probe's own demand (2-page image + 4 stack +
+                    // 48 heap = 54 pages) sits far under the 256-page
+                    // row quota, so this arm is unreachable by design -
+                    // a quota edge here means the cap or the ELF shape
+                    // regressed, which the probe must report, not
+                    // silently count as a pool event.
+                    Err(SpawnFail::QuotaExceeded(need)) => {
+                        print("[LANE09] untyped-drain: QUOTA edge (unexpected) need=");
+                        crate::print_u64(need);
+                        print("\n");
+                        other_fail += 1;
                     }
                     Err(SpawnFail::Failed) => {
                         print("[LANE09] untyped-drain: generic failure row=");

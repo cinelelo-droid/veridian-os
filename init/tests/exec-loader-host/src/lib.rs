@@ -1876,3 +1876,145 @@ mod frameut_tests {
         assert_eq!(POOL_BITS, 22);
     }
 }
+
+/// LANE-09 r6 per-row spawn quota: the accounting math behind
+/// `frameut::ROW_QUOTA_PAGES` + `loader.rs`'s preflight gate and the
+/// dyn-rows epitaph the refusal leaves on `tasks`/`mem`. A refused
+/// spawn is NOT a lifecycle edge — the row stays FREE and a later
+/// successful claim clears the epitaph — which the pins below check
+/// alongside the arithmetic itself.
+#[cfg(test)]
+mod quota_tests {
+    use super::dynrows::*;
+    use super::frameut::*;
+
+    fn render(rows: &DynRows, row: usize) -> String {
+        let mut out = Vec::new();
+        rows.write_tasks_row(row, &mut |b| out.push(b));
+        String::from_utf8(out).unwrap()
+    }
+
+    /// The cap is the pool's fair share of MAPPED pages across the
+    /// dyn table: POOL_BYTES = 4 MiB = 1024 pages over
+    /// DYN_SPAWN_MAX = 4 rows => 256 pages (1 MiB) per generation.
+    /// Pin the arithmetic AND the constant so a future pool or
+    /// table-size change refactors loudly.
+    #[test]
+    fn row_quota_is_pool_fair_share() {
+        assert_eq!(POOL_BYTES, 4 * 1024 * 1024);
+        assert_eq!(DYN_SPAWN_MAX, 4);
+        assert_eq!(ROW_QUOTA_PAGES, 256);
+        // 256 pages x 4 KiB = 1 MiB; four rows exactly cover the pool.
+        assert_eq!(ROW_QUOTA_PAGES * 4096, 1024 * 1024);
+        assert_eq!(
+            ROW_QUOTA_PAGES * DYN_SPAWN_MAX as u64,
+            POOL_BYTES / 4096
+        );
+    }
+
+    /// The gate is `need <= cap`: a generation landing exactly on its
+    /// fair share is admitted (the aggregate spawn_preflight remains
+    /// the tighter bound once other rows hold pages). One page over
+    /// refuses. The predicate is pure and total — u64::MAX input
+    /// refuses rather than overflowing (fail-closed).
+    #[test]
+    fn quota_edge_is_inclusive_and_total() {
+        assert!(quota_allows(0));
+        assert!(quota_allows(1));
+        assert!(quota_allows(ROW_QUOTA_PAGES - 1));
+        assert!(quota_allows(ROW_QUOTA_PAGES));
+        assert!(!quota_allows(ROW_QUOTA_PAGES + 1));
+        assert!(!quota_allows(u64::MAX));
+    }
+
+    /// `need_pages` is the WHOLE mapped footprint — ELF PT_LOAD pages
+    /// + STACK_PAGES + heap_pages + argv page — exactly the sum
+    /// loader.rs's preflight computes. A cap on image pages alone
+    /// would let a 1 MiB heap request slip under a 1-page image; pin
+    /// the composite shape. DYN_HEAP_PAGES is 64 in main.rs (the live
+    /// `run` grant).
+    #[test]
+    fn quota_counts_whole_footprint() {
+        let heap = 64u64; // == DYN_HEAP_PAGES (init/src/main.rs)
+        // memhog-shaped: 2 MiB .bss data segment ~= 514 PT_LOAD pages
+        // + stack + heap = 582 -> over the 256 cap.
+        let need = 514 + STACK_PAGES + heap;
+        assert_eq!(need, 582);
+        assert!(!quota_allows(need));
+        // hello/fault_probe-shaped: 2 image pages + 4 + 64 = 70
+        // pages -> admitted, with margin for argv.
+        let need = 2 + STACK_PAGES + heap + 1;
+        assert_eq!(need, 71);
+        assert!(quota_allows(need));
+        // Edge case: an image whose whole footprint lands exactly on
+        // the cap is admitted; one page more refuses.
+        let image = ROW_QUOTA_PAGES - STACK_PAGES - heap;
+        let need = image + STACK_PAGES + heap;
+        assert_eq!(need, ROW_QUOTA_PAGES);
+        assert!(quota_allows(need));
+        assert!(!quota_allows(need + 1));
+    }
+
+    /// A quota-refused spawn leaves a FREE row with a `quota-refused`
+    /// epitaph carrying the rejected footprint — `last: memhog
+    /// quota-refused need=581pg`. No state edge, no in_use move.
+    #[test]
+    fn quota_refusal_renders_free_row_epitaph() {
+        let mut rows = DynRows::new();
+        rows.note_quota_refused(1, b"memhog", 581);
+        assert_eq!(rows.state(1), DYN_ROW_FREE);
+        assert_eq!(rows.in_use(), 0);
+        assert_eq!(rows.last_cause(1), DYN_CAUSE_QUOTA);
+        assert_eq!(rows.quota_need(1), 581);
+        assert_eq!(
+            render(&rows, 1),
+            "  [1]  (free)  last: memhog quota-refused need=581pg\r\n"
+        );
+    }
+
+    /// A fresh claim clears the epitaph — the refused generation's
+    /// history cannot linger on a live row.
+    #[test]
+    fn quota_epitaph_cleared_on_row_reuse() {
+        let mut rows = DynRows::new();
+        rows.note_quota_refused(2, b"memhog", 581);
+        rows.mark_live(2, b"hello", b"");
+        assert_eq!(rows.last_cause(2), DYN_CAUSE_NONE);
+        assert_eq!(rows.quota_need(2), 0);
+        let s = render(&rows, 2);
+        assert!(s.contains("hello"));
+        assert!(!s.contains("quota"));
+    }
+
+    /// The refusal is a spawn-time event, not an exit cause — it can
+    /// never rewrite a non-FREE row's epitaph.
+    #[test]
+    fn quota_refusal_noop_on_live_row() {
+        let mut rows = DynRows::new();
+        rows.mark_live(1, b"hello", b"");
+        rows.note_quota_refused(1, b"memhog", 581);
+        assert_eq!(rows.state(1), DYN_ROW_LIVE);
+        assert_ne!(rows.last_cause(1), DYN_CAUSE_QUOTA);
+        assert_eq!(rows.quota_need(1), 0);
+    }
+
+    /// Wire-visible cause string pinned — what `tasks`/`mem` print.
+    #[test]
+    fn quota_cause_str_pinned() {
+        assert_eq!(cause_str(DYN_CAUSE_QUOTA), "quota-refused");
+    }
+
+    /// Overflow/fail-closed pin: a hostile need computed from a
+    /// wrapping u64 sum still lands on the refusal side — the gate
+    /// compares `need <= cap` on u64, and the loader's `need_pages`
+    /// sum cannot wrap because image_pages is bounded by elfplan
+    /// (PT_LOAD count x page span under USER_SPACE_LIMIT) and
+    /// heap_pages is caller-fixed 64. Show the boundary arithmetic is
+    /// monotone: cap+1 through u64::MAX all refuse.
+    #[test]
+    fn quota_never_fails_open_on_extremes() {
+        for need in [ROW_QUOTA_PAGES + 1, 1 << 40, u64::MAX - 1, u64::MAX] {
+            assert!(!quota_allows(need), "need={} must refuse", need);
+        }
+    }
+}

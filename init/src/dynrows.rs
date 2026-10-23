@@ -117,6 +117,13 @@ pub const DYN_CAUSE_NONE: u8 = 0;
 pub const DYN_CAUSE_EXITED: u8 = 1;
 /// `spawn_op_kill` issued the row's SYS_TCB_DELETE — supervisor kill.
 pub const DYN_CAUSE_KILLED: u8 = 2;
+/// LANE-09 r6: `spawn_op_run` refused the generation AT SPAWN — its
+/// whole mapped footprint (`need_pages`) exceeded the per-row quota
+/// (`frameut::ROW_QUOTA_PAGES`). Not a lifecycle edge: no generation
+/// ever ran on this row, nothing was carved, the row stays FREE. The
+/// epitaph answers "what did the last `run` on this row do" the same
+/// way `exited`/`killed` answer it for generations that did run.
+pub const DYN_CAUSE_QUOTA: u8 = 3;
 
 /// `wait <idx>` verdicts (lane-03 round-3 wait verb): the join primitive
 /// is a NON-BLOCKING status query the shell re-polls, not a parked
@@ -151,6 +158,7 @@ pub fn cause_str(cause: u8) -> &'static str {
     match cause {
         DYN_CAUSE_EXITED => "exited",
         DYN_CAUSE_KILLED => "killed",
+        DYN_CAUSE_QUOTA => "quota-refused",
         _ => "unknown",
     }
 }
@@ -199,6 +207,13 @@ pub struct DynRow {
     /// after `mark_live`. Residency class, not live RSS: every frame
     /// the spawn mapped, all carved from the slot-19 pool.
     pub mapped_pages: u64,
+    /// LANE-09 r6 quota: the mapped-page demand of the last spawn this
+    /// row refused for exceeding `frameut::ROW_QUOTA_PAGES` — the
+    /// `need=` figure `tasks`/`mem` render next to `quota-refused`.
+    /// Written only by `note_quota_refused` (a FREE-row event, never a
+    /// lifecycle edge); `mark_live` zeroes it like the other epitaph
+    /// fields so a stale figure cannot shadow a new generation.
+    pub quota_need: u64,
 }
 
 const DYN_ROW_EMPTY: DynRow = DynRow {
@@ -216,6 +231,7 @@ const DYN_ROW_EMPTY: DynRow = DynRow {
     fault_vec: 0,
     fault_rip: 0,
     mapped_pages: 0,
+    quota_need: 0,
 };
 
 pub struct DynRows {
@@ -294,6 +310,7 @@ impl DynRows {
         r.fault_vec = 0;
         r.fault_rip = 0;
         r.mapped_pages = 0;
+        r.quota_need = 0;
     }
 
     /// `spawn_op_run` records the new generation's mapped-page count
@@ -304,6 +321,37 @@ impl DynRows {
     pub fn note_mapped(&mut self, row: usize, pages: u64) {
         if self.rows[row].state == DYN_ROW_LIVE {
             self.rows[row].mapped_pages = pages;
+        }
+    }
+
+    /// LANE-09 r6: `spawn_op_run` refused a generation at spawn — its
+    /// `need_pages` exceeded the per-row quota. Records the refusal as
+    /// the row's `last:` epitaph (`quota-refused`) so `tasks`/`mem`
+    /// surface it, exactly where an exited/killed generation would
+    /// report. NOT a lifecycle edge: the row stays FREE, `in_use` does
+    /// not move, and a later successful `mark_live` clears the epitaph
+    /// (fresh claim = fresh history). No-op on any non-FREE row — a
+    /// refusal cannot rewrite a live/draining generation's epitaph.
+    pub fn note_quota_refused(&mut self, row: usize, name: &[u8], need: u64) {
+        if self.rows[row].state != DYN_ROW_FREE {
+            return;
+        }
+        let r = &mut self.rows[row];
+        let n = name.len().min(SPAWN_NAME_MAX);
+        r.last_cause = DYN_CAUSE_QUOTA;
+        r.last_name_len = n as u8;
+        r.last_name[..n].copy_from_slice(&name[..n]);
+        r.quota_need = need;
+    }
+
+    /// The mapped-page demand of the row's last quota-refused spawn —
+    /// the `need=` figure rendered next to `quota-refused`; 0 if the
+    /// last event on the row was not a quota refusal.
+    pub fn quota_need(&self, row: usize) -> u64 {
+        if self.rows[row].last_cause == DYN_CAUSE_QUOTA {
+            self.rows[row].quota_need
+        } else {
+            0
         }
     }
 
@@ -513,6 +561,13 @@ impl DynRows {
                     emit_all(emit, self.last_name(row));
                     emit(b' ');
                     emit_all(emit, cause_str(self.last_cause(row)).as_bytes());
+                    if self.last_cause(row) == DYN_CAUSE_QUOTA {
+                        // The refused generation's whole mapped
+                        // footprint — the number the cap rejected.
+                        emit_all(emit, b" need=");
+                        emit_dec(emit, self.quota_need(row));
+                        emit_all(emit, b"pg");
+                    }
                 }
             }
             DYN_ROW_LIVE => {
