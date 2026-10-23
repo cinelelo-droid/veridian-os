@@ -1,0 +1,45 @@
+{
+  "scope": "Inactive generated host test executables archived byte-exactly; source fixtures, logs and native images preserved.",
+  "files": [
+    {
+      "path": "/workspace/scratch/u79-tests/graphics-tests",
+      "archive": "/workspace/scratch/u81-generated-archives/u79-tests-graphics-tests.gz",
+      "bytes": 11212784,
+      "sha256": "e6adcfc4283e883b474f134f654c3e5e99e8b261fe3d0449a75f07d20d32f8c5",
+      "archive_sha256": "9d974a52f8cd183233a7ef9b0e37198d88f5df67c5ba815d6b0cfa9ba04799ca",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u79-dev/graphics-tests",
+      "archive": "/workspace/scratch/u81-generated-archives/u79-dev-graphics-tests.gz",
+      "bytes": 11068192,
+      "sha256": "a0b7ee5ef9f6e7dcd1c5a3d9ca8fe052d5d2299de2e0bbf8bf24f47035325b7a",
+      "archive_sha256": "956be337fb13f06dbe1cd0cbb78b5f191e4f0dcd15662c3037cc8922dbcaa9f8",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u79-full/graphics-tests",
+      "archive": "/workspace/scratch/u81-generated-archives/u79-full-graphics-tests.gz",
+      "bytes": 11213128,
+      "sha256": "789651b6ab19875d6d8e7924175c2bee34ed6f949dda88f12c3284755a76a967",
+      "archive_sha256": "7d7cc7cffcdef9f9de63c172eadbd2b078f3e2a16f0cbace5d9cc2460c35d126",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u80-full/graphics-tests",
+      "archive": "/workspace/scratch/u81-generated-archives/u80-full-graphics-tests.gz",
+      "bytes": 11368680,
+      "sha256": "066aa961c78997e5656a6474aa6f5de7de119fb232cfae4151e76f6d37126375",
+      "archive_sha256": "7877ebf41b765c6043eceab889d5f05caf47c454d046934071cfe0be4e14c429",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u81-dev/graphics-tests",
+      "archive": "/workspace/scratch/u81-generated-archives/u81-dev-graphics-tests.gz",
+      "bytes": 11410048,
+      "sha256": "c8bdd443c3de024aa22b3a132b78ea6fe6149a6699b9c1fcd0d91ab39f9b8aec",
+      "archive_sha256": "642a48545b65c38215fa6450970f7d3cbede16cac771678bc94fee3f7a247446",
+      "verified": true
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+diff --git a/kernel/tests/r01a-host/fixtures/u80_personalization.rs.in b/kernel/tests/r01a-host/fixtures/u80_personalization.rs.in
+index 9b97f4cbe..be2e893f2 100644
+--- a/kernel/tests/r01a-host/fixtures/u80_personalization.rs.in
++++ b/kernel/tests/r01a-host/fixtures/u80_personalization.rs.in
+@@ -51,7 +51,8 @@ mod u80 {
+     fn catalogue_keeps_old_ids_and_exposes_five_new_commands() {
+         assert_eq!(Tool::Transfers as usize, 51);
+         assert_eq!(Tool::StyleExchange as usize, 56);
+-        assert_eq!(workbench::CATALOG.len(), 57);
++        assert_eq!(workbench::CATALOG[56].tool, Tool::StyleExchange);
++        assert!(workbench::CATALOG.len() >= 57);
+         let mut w = note(b"keep");
+         for t in [
+             Tool::Wallpaper,

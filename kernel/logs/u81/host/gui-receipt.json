@@ -1,0 +1,11 @@
+{
+  "verdict": "PASS",
+  "passed": 627,
+  "failed": 0,
+  "source_pins": 181,
+  "current_source_hashes_verified": true,
+  "filtered": false,
+  "overflow_checks": true,
+  "debug_assertions": true,
+  "head": "7aff511cd422510e441c43fa0c170c6f9517a1e1"
+}

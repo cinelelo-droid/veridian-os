@@ -1,0 +1,7 @@
+{
+  "finding": "Observer waited for a Notes-only report while the Terminal remained active behind the capture tool.",
+  "evidence": "graphics.rs emits NOTEBOOK only when workspace.active == App::Notes. The captured native report confirms successful export status and stable history=2/saved=2/marks=1/capture=1/staged=1.",
+  "stop": "Runner interrupted deliberately after diagnosing the impossible wait; native attempt is not a PASS.",
+  "correction": "Wait for the capture controller success report; then explicitly verify active=1/documents=2 when physically opening Notes later in the same scenario. Preserve the original document check.",
+  "production_change": false
+}

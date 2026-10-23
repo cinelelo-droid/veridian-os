@@ -1,0 +1,6 @@
+{
+  "finding": "Initial complete GUI run: 626 passed, one carried U80 catalogue assertion failed with actual total 62 versus expected 57.",
+  "source": "Observed tool output; the original GUI log was overwritten by the successful complete rerun and is not claimed as a retained raw failure log.",
+  "correction": "The U80 guard verifies its original final tool identity and minimum original prefix length; U81 verifies exact total 62 and the five appended identities. No tests removed, ignored or waived.",
+  "final_complete_gui_passed": 627
+}

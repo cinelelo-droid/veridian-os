@@ -2,8 +2,10 @@ TIMESTAMP: 2026-10-23 UTC
 RUNNER: Codex; QEMU TCG CPUmax smp1 Bochs800x600 icount3; host production modules
 BASE: 2e125c8f660ca30cf5717dba7ea2595e464ec512
 BRANCH: feat/u81-terminal-workflows
-COMMITS: implementation/observer and retained evidence; final clean HEAD recorded in /workspace/scratch/u81-prepush-receipt.json.
+COMMITS: implementation 5587a464fa70a4cef3f8a048e0b17e88a0e2b37a; final native runtime/observer 0f6358f71; final clean delivery HEAD recorded in /workspace/scratch/u81-prepush-receipt.json.
 SCOPE: Five native terminal workflows; separate bounded model, reader/composer, controller and view. RAM/session only; explicit Enter in Terminal.
-GATES: Fresh principal library and carried selected tests, full GUI regression, native physical input and original pixels; six gates re-derived at clean delivery HEAD by verify-delivery.py. Exact results in kernel/logs/u81/validation.json; no new exclusions.
+GATES: Fresh principal library 16217 compiled / 696 selected PASS; same 43 inherited exclusions, full library not executed. Full GUI 627 PASS. QEMU native PASS. Six local gates re-derived at clean delivery HEAD by verify-delivery.py; exact commit/exits in /workspace/scratch/u81-prepush-receipt.json.
+VALIDATION: 287 native source pins; 181 GUI source pins; 81 local stack controls; console 129/140; shell 99/100; 8 original PNGs; 19 text masks; 8 pointer masks; 12 partial native reports across all five new modes. Only console changed among 25 staged ELFs; containing tar rebuilt. Bootloader PE differs only in two parsed timestamps. Only established P27 startup disk write; all new state RAM/session.
+FINDINGS: New controller local reservation reduced 584 to 216 <=512 without increasing any limits; inherited route_inputs remains 1528 <=1536. Carried catalogue guard updated without removing tests. Environment interruption and incorrect hidden-Notes observer wait retained as incomplete attempts; full final scenario repeated. Seven inactive generated metadata files restored byte-exactly. No new exclusions.
 DELIVERABLES: docs/U81_TERMINAL_WORKFLOWS.md; tools/check-u81-host.py; tools/run-u81-tcg.py; kernel/logs/u81/validation.json
 never_touched: kernel/src; shared; init; runtime; workers; ABI; loader grants; console assets; shell; theme and appearance models.

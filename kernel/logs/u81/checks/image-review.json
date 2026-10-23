@@ -1,0 +1,53 @@
+{
+  "images": [
+    {
+      "name": "command-history.png",
+      "sha256": "a590abe6a45cebd248dec1e7610ce6116d4ba77af6827735f449ee2640ac1c6e",
+      "inspection": "direct original PNG",
+      "observation": "Complete command, search field, stable selected row and both action rows are legible without overlapping labels."
+    },
+    {
+      "name": "saved-commands.png",
+      "sha256": "0633b6da263538cc08e73f5b6f9fa2cb151a47210b10fa431b7796b2980e18dc",
+      "inspection": "direct original PNG",
+      "observation": "Named library entry and full command are legible; separate name/command fields and action rows fit within the panel."
+    },
+    {
+      "name": "literal-composer.png",
+      "sha256": "813b33f4749de3167acc912982816902dcd756ae2968dccaaec2c87dd1c5da34",
+      "inspection": "direct original PNG",
+      "observation": "Echo program, literal argument, complete quoted preview and explicit no-Enter staging feedback are legible; no overlapping content."
+    },
+    {
+      "name": "output-capture.png",
+      "sha256": "89bad6bdd226ead23e3d4f76820d1f883d7acbc33686c9653eada417cecb4f2f",
+      "inspection": "direct original PNG",
+      "observation": "Captured command, literal output and prompt occupy distinct readable lines; capture count and all action rows fit.",
+      "review_source": "/workspace/scratch/u81-observer-finding/output-capture.png"
+    },
+    {
+      "name": "capture-new-note.png",
+      "sha256": "aa8ff904184ec369eb8d0eb40d235380ee9360afe61c8c123c12a58bab483e14",
+      "inspection": "direct original PNG",
+      "observation": "Original three captured lines remain legible and the successful copy-to-new-note confirmation fits above the footer."
+    },
+    {
+      "name": "output-bookmark.png",
+      "sha256": "e9565df6ff011de603d196967012983353d8c20ee1a578ad424d33e16fe2f8f1",
+      "inspection": "direct original PNG",
+      "observation": "Stable named bookmark and its quoted command-line preview are legible; action rows and pointer fit without overlap."
+    },
+    {
+      "name": "captured-note.png",
+      "sha256": "d8d7510e7faf79a7e639e36a31032002054d264857e7c8b9ab71fa56124bbcb0",
+      "inspection": "direct original PNG",
+      "observation": "Second document displays all three captured lines in the native Notes editor, with the full quoted command and literal output."
+    },
+    {
+      "name": "original-note.png",
+      "sha256": "1315792578362fa6a2677f97d270c2d19e03413212c658b174273c45d80bc113",
+      "inspection": "direct original PNG",
+      "observation": "Original first document still displays keep after switching from the captured second document."
+    }
+  ]
+}

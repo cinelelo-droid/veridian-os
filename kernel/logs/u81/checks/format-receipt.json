@@ -1,0 +1,12 @@
+{
+  "exit": 0,
+  "source_sha256": {
+    "console/src/terminal_memory.rs": "9241870a2f60698693422400bde20ff60b58e976bc4c90f4175fe1ae69baecc1",
+    "console/src/terminal_reader.rs": "0a017629ce1ff79023ddd0236f8724e874d59afe8d80c2fad26c185e9aabc0ec",
+    "console/src/terminal_suite.rs": "32ec855a26d44526618f4bce96a68daf0db255ca6df3a972e232cf7500733141",
+    "console/src/terminal_suite_view.rs": "7d1654d4fb6c48b9de79ddb09ff5189c17b4201ec5a9a99c2caaa1b6bbba6bee",
+    "console/src/scrollback.rs": "73eb0ef8da8cd0f3deff45704939a624e649d03f669c7f1dd305bd8c22f1411b",
+    "kernel/tests/r01a-host/fixtures/u81_terminal.rs.in": "f363e060cce87e6bc1745d9cc5042f6d6527c4005987d4880ed737c7704772db",
+    "kernel/tests/r01a-host/fixtures/u80_personalization.rs.in": "682a53ecfbcbfead2ee709ae535a63ea360abafa62321209afda136f35389bb7"
+  }
+}

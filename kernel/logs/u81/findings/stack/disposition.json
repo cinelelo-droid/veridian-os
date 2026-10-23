@@ -1,0 +1,12 @@
+{
+  "finding": "New terminal controller action reserved 584 bytes, exceeding its 512-byte local budget before boot.",
+  "cause": "Returning a selected whole entry by value produced unnecessary temporary copies.",
+  "correction": "Return a borrowed entry; copy only the command or explicit fields before mutating the provider model.",
+  "preflight_after": 216,
+  "bound": 512,
+  "inherited_route_inputs": 1528,
+  "inherited_route_inputs_bound": 1536,
+  "grants_changed": false,
+  "limits_raised": false,
+  "regression": "Complete 627-case GUI suite rerun; native final gate required."
+}

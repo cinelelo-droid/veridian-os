@@ -1,0 +1,6 @@
+{
+  "status": "INTERRUPTED",
+  "observation": "Environment reopened; runner and QEMU found defunct, command had no completion and session.json was absent. Last observed catalogue query was biblioteca comandos. No native PASS claimed for this attempt.",
+  "preserved": "Original screenshot, source/image manifest, command, partial serial/build/error logs and disk bytes.",
+  "resolution": "Full physical-input scenario will be repeated from boot. Shorter unique catalogue queries and direct Library button reduce redundant navigation."
+}

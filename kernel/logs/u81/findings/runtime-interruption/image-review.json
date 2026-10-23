@@ -1,0 +1,10 @@
+{
+  "images": [
+    {
+      "name": "command-history.png",
+      "sha256": "a590abe6a45cebd248dec1e7610ce6116d4ba77af6827735f449ee2640ac1c6e",
+      "inspection": "direct original PNG",
+      "observation": "History input, selected complete command, action rows and pointer are legible with no overlapping labels."
+    }
+  ]
+}
