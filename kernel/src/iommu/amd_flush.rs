@@ -12,14 +12,26 @@ pub trait AmdFlushOps {
     fn flush_unit(&mut self, unit_index: usize) -> Result<(), IommuError>;
 }
 
-/// Flush the supplied AMD units (AUD-047 pre-fix control flow).
+/// Flush every supplied AMD unit.
+///
+/// A failure on one unit is recorded and the remaining units are still
+/// visited; the first error is returned only after the full inventory has
+/// been attempted. A returned `Ok` therefore means every unit observed its
+/// own completion, never merely that the first unit did.
 pub fn flush_amd_units<O: AmdFlushOps>(
     unit_indices: &[usize],
     ops: &mut O,
 ) -> Result<(), IommuError> {
+    let mut first_error = None;
     for &unit_index in unit_indices {
-        ops.flush_unit(unit_index)?;
-        return Ok(());
+        if let Err(error) = ops.flush_unit(unit_index) {
+            if first_error.is_none() {
+                first_error = Some(error);
+            }
+        }
     }
-    Ok(())
+    match first_error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }

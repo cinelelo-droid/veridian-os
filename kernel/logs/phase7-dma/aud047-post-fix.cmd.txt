@@ -1,0 +1,557 @@
+   Compiling r01a-host-invariants v0.1.0 (C:\Users\leo1l\Haze\repos\veridian-wt\dma-iommu-hardening\kernel\tests\r01a-host)
+warning: unexpected `cfg` condition value: `bringup-self-tests`
+    --> src\cap\..\..\..\..\src\cap\space.rs:1678:7
+     |
+1678 | #[cfg(feature = "bringup-self-tests")]
+     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+     = help: consider adding `bringup-self-tests` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+     = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition value: `virtio`
+   --> src\cap\..\..\..\..\src\cap\space.rs:880:11
+    |
+880 |     #[cfg(feature = "virtio")]
+    |           ^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `virtio` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af0e-hpet-temp-enable`
+    --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:1083:31
+     |
+1083 | #[cfg(all(target_os = "none", feature = "r02b-i3af0e-hpet-temp-enable"))]
+     |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+     = help: consider adding `r02b-i3af0e-hpet-temp-enable` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af0e-hpet-temp-enable`
+    --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:1193:31
+     |
+1193 | #[cfg(all(target_os = "none", feature = "r02b-i3af0e-hpet-temp-enable"))]
+     |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+     = help: consider adding `r02b-i3af0e-hpet-temp-enable` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-tsc-calibration`
+    --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:1393:31
+     |
+1393 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+     |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+     = help: consider adding `r02b-i3af-hpet-tsc-calibration` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-tsc-calibration`
+    --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:1528:31
+     |
+1528 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+     |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+     = help: consider adding `r02b-i3af-hpet-tsc-calibration` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unused import: `PmTimerAddressSpace`
+  --> src\..\..\..\src\arch\x86_64\pre_if_pm_timer.rs:16:44
+   |
+16 |     ACPI_PM_TIMER_FREQUENCY_HZ, FadtError, PmTimerAddressSpace, PmTimerDescriptor, PmTimerWidth,
+   |                                            ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `crate::mm::address::DIRECT_MAP_OFFSET`
+  --> src\..\..\..\src\arch\x86_64\pre_if_pm_timer.rs:18:5
+   |
+18 | use crate::mm::address::DIRECT_MAP_OFFSET;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-tsc-calibration`
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:661:31
+    |
+661 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-tsc-calibration` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-tsc-calibration`
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:754:31
+    |
+754 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-tsc-calibration` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-period-zero`
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:537:11
+    |
+537 |     #[cfg(feature = "r02b-i3af-hpet-period-zero")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-period-zero` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-calculation-overflow`
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:542:11
+    |
+542 |     #[cfg(feature = "r02b-i3af-calculation-overflow")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-calculation-overflow` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-frequency-zero`
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:547:11
+    |
+547 |     #[cfg(feature = "r02b-i3af-frequency-zero")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-frequency-zero` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-period-zero`
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:554:15
+    |
+554 |     #[cfg(not(feature = "r02b-i3af-hpet-period-zero"))]
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-period-zero` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-target-overflow`
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:560:11
+    |
+560 |     #[cfg(feature = "r02b-i3af-hpet-target-overflow")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-target-overflow` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-calibration-unstable`
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:573:11
+    |
+573 |     #[cfg(feature = "r02b-i3af-calibration-unstable")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-calibration-unstable` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-watchdog-expired`
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:598:11
+    |
+598 |     #[cfg(feature = "r02b-i3af-watchdog-expired")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-watchdog-expired` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-tsc-nonmonotonic`
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:607:11
+    |
+607 |     #[cfg(feature = "r02b-i3af-tsc-nonmonotonic")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-tsc-nonmonotonic` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-backwards`
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:622:15
+    |
+622 |         #[cfg(feature = "r02b-i3af-hpet-backwards")]
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-backwards` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `alloc`
+  --> src\..\..\..\src\virtio\core\mod.rs:97:11
+   |
+97 |     !cfg!(feature = "alloc")
+   |           ^^^^^^^^^^^^^^^^^
+   |
+   = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+   = help: consider adding `alloc` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `alloc`
+   --> src\..\..\..\src\virtio\core\mod.rs:117:39
+    |
+117 |         assert!(is_no_alloc() || cfg!(feature = "alloc"));
+    |                                       ^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `alloc` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+  --> src\..\..\..\src\virtio\handoff.rs:21:7
+   |
+21 | #[cfg(feature = "iommu-program")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+   = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+   --> src\..\..\..\src\virtio\handoff.rs:174:7
+    |
+174 | #[cfg(feature = "iommu-program")]
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+  --> src\..\..\..\src\virtio\handoff.rs:53:11
+   |
+53 |     #[cfg(feature = "iommu-program")]
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+   = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+  --> src\..\..\..\src\virtio\handoff.rs:61:15
+   |
+61 |     #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+   = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+  --> src\..\..\..\src\virtio\handoff.rs:81:19
+   |
+81 |             #[cfg(feature = "iommu-program")]
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+   = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+  --> src\..\..\..\src\virtio\handoff.rs:86:23
+   |
+86 |             #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+   = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+   --> src\..\..\..\src\virtio\handoff.rs:274:11
+    |
+274 |     #[cfg(feature = "iommu-program")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+   --> src\..\..\..\src\virtio\handoff.rs:294:15
+    |
+294 |     #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+   --> src\..\..\..\src\virtio\handoff.rs:326:19
+    |
+326 |     #[cfg(not(all(feature = "iommu-program", feature = "pci-program")))]
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+    = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unused import: `Capability`
+ --> src\virtio_tests\handoff.rs:3:50
+  |
+3 | use crate::cap::capability::{CapRights, CapType, Capability};
+  |                                                  ^^^^^^^^^^
+
+warning: unused import: `AuthorityRange`
+ --> src\virtio_tests\handoff.rs:7:5
+  |
+7 |     AuthorityRange, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity, DmaBufferKind,
+  |     ^^^^^^^^^^^^^^
+
+warning: unused variable: `err`
+   --> src\cap\..\..\..\..\src\cap\space.rs:732:21
+    |
+732 |                 Err(err) => {
+    |                     ^^^ help: if this is intentional, prefix it with an underscore: `_err`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `err`
+  --> src\acpi\..\..\..\..\src\acpi\sdt.rs:62:17
+   |
+62 |             Err(err) => {
+   |                 ^^^ help: if this is intentional, prefix it with an underscore: `_err`
+
+warning: unnecessary `unsafe` block
+  --> src\acpi\..\..\..\..\src\acpi\sdt.rs:80:18
+   |
+80 |     let header = unsafe { phys_slice(phys, SDT_HEADER_LEN)? };
+   |                  ^^^^^^ unnecessary `unsafe` block
+   |
+   = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+  --> src\acpi\..\..\..\..\src\acpi\sdt.rs:86:16
+   |
+86 |     let full = unsafe { phys_slice(phys, length as usize)? };
+   |                ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+   --> src\acpi\..\..\..\..\src\acpi\sdt.rs:100:5
+    |
+100 |     unsafe { phys_slice(desc.phys, desc.length as usize) }
+    |     ^^^^^^ unnecessary `unsafe` block
+
+warning: unused variable: `err`
+   --> src\acpi\..\..\..\..\src\acpi\sdt.rs:142:17
+    |
+142 |             Err(err) => {
+    |                 ^^^ help: if this is intentional, prefix it with an underscore: `_err`
+
+warning: unused variable: `base`
+   --> src\acpi\..\..\..\..\src\acpi\dmar.rs:153:25
+    |
+153 |                     let base = read_u64(slice, 8).unwrap_or(0);
+    |                         ^^^^ help: if this is intentional, prefix it with an underscore: `_base`
+
+warning: unused variable: `proximity`
+   --> src\acpi\..\..\..\..\src\acpi\dmar.rs:154:25
+    |
+154 |                     let proximity = read_u32(slice, 16).unwrap_or(0);
+    |                         ^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_proximity`
+
+warning: unreachable pattern
+   --> src\..\..\..\src\arch\x86_64\hpet_temp_enable.rs:103:19
+    |
+ 97 |                 | (Self::CounterProgressObserved, Self::RestoreWritten)
+    |                   ----------------------------------------------------- matches all the relevant values
+...
+103 |                 | (Self::CounterProgressObserved, Self::RestoreWritten)
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
+    |
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `seen_count` is never read
+    --> src\..\..\..\src\arch\x86_64\smp_bootstrap_model.rs:1107:26
+     |
+1107 |     let mut seen_count = 0usize;
+     |                          ^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> src\lib.rs:3302:13
+     |
+3302 |         let mut zero = legacy_fadt_24(0);
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> src\lib.rs:3306:13
+     |
+3306 |         let mut io_big = extended_fadt_32(0x1_0000);
+     |             ----^^^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: value assigned to `apic` is never read
+    --> src\lib.rs:4452:9
+     |
+4452 |         apic[1] = 99;
+     |         ^^^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: field `mappings` is never read
+  --> src\cap\..\..\..\..\src\cap\space.rs:73:5
+   |
+69 | pub struct FrameObject {
+   |            ----------- field in this struct
+...
+73 |     mappings: [Option<FrameMapping>; MAX_MAPPINGS],
+   |     ^^^^^^^^
+   |
+   = note: `FrameObject` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: methods `mappings`, `add_mapping`, `remove_mapping_exact`, and `update_mapping_flags` are never used
+   --> src\cap\..\..\..\..\src\cap\space.rs:89:19
+    |
+ 76 | impl FrameObject {
+    | ---------------- methods in this implementation
+...
+ 89 |     pub(crate) fn mappings(&self) -> &[Option<FrameMapping>; MAX_MAPPINGS] {
+    |                   ^^^^^^^^
+...
+ 93 |     pub(crate) fn add_mapping(
+    |                   ^^^^^^^^^^^
+...
+114 |     pub(crate) fn remove_mapping_exact(&mut self, mapping: FrameMapping) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+...
+126 |     pub(crate) fn update_mapping_flags(&mut self, mapping: FrameMapping, new_flags: u64) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+
+warning: field `priority` is never read
+   --> src\cap\..\..\..\..\src\cap\space.rs:143:5
+    |
+140 | pub(crate) struct TcbObject {
+    |                   --------- field in this struct
+...
+143 |     priority: u8,
+    |     ^^^^^^^^
+    |
+    = note: `TcbObject` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: methods `priority`, `set_priority`, `bind_thread`, and `unbind_thread` are never used
+   --> src\cap\..\..\..\..\src\cap\space.rs:148:19
+    |
+147 | impl TcbObject {
+    | -------------- methods in this implementation
+148 |     pub(crate) fn priority(&self) -> u8 {
+    |                   ^^^^^^^^
+...
+152 |     pub(crate) fn set_priority(&mut self, priority: u8) {
+    |                   ^^^^^^^^^^^^
+...
+160 |     pub(crate) fn bind_thread(&mut self, idx: usize) {
+    |                   ^^^^^^^^^^^
+...
+164 |     pub(crate) fn unbind_thread(&mut self) {
+    |                   ^^^^^^^^^^^^^
+
+warning: methods `tcb_mut`, `ioport_ranges_for_root`, and `remove_thread_from_ipc_queues` are never used
+    --> src\cap\..\..\..\..\src\cap\space.rs:269:8
+     |
+ 181 | impl CapabilitySpace {
+     | -------------------- methods in this implementation
+...
+ 269 |     fn tcb_mut(&mut self, id: u64) -> Option<&mut TcbObject> {
+     |        ^^^^^^^
+...
+ 951 |     pub(crate) fn ioport_ranges_for_root(&self, root_cnode_id: u64) -> [(u16, u16); 4] {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^
+...
+1266 |     fn remove_thread_from_ipc_queues(&mut self, thread_idx: usize) {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `remove_thread_from_ipc_queues` is never used
+    --> src\cap\..\..\..\..\src\cap\space.rs:1317:15
+     |
+1317 | pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `with_tcb_object_mut` is never used
+    --> src\cap\..\..\..\..\src\cap\space.rs:1394:15
+     |
+1394 | pub(crate) fn with_tcb_object_mut<F, R>(tcb_id: u64, f: F) -> Option<R>
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `REG_GENERAL_CAPABILITIES` is never used
+  --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:24:7
+   |
+24 | const REG_GENERAL_CAPABILITIES: u64 = 0x00;
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `REG_GENERAL_CONFIGURATION` is never used
+  --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:25:7
+   |
+25 | const REG_GENERAL_CONFIGURATION: u64 = 0x10;
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `REG_MAIN_COUNTER` is never used
+  --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:26:7
+   |
+26 | const REG_MAIN_COUNTER: u64 = 0xF0;
+   |       ^^^^^^^^^^^^^^^^
+
+warning: unused `std::result::Result` that must be used
+  --> src\phase3_tests\authority_gate.rs:50:5
+   |
+50 |     domain.bind_authority(authority);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: this `Result` may be an `Err` variant, which should be handled
+   = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+   |
+50 |     let _ = domain.bind_authority(authority);
+   |     +++++++
+
+warning: unused `std::result::Result` that must be used
+   --> src\phase3_tests\selftest.rs:106:5
+    |
+106 |     domain.bind_authority(authority);
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this `Result` may be an `Err` variant, which should be handled
+help: use `let _ = ...` to ignore the resulting value
+    |
+106 |     let _ = domain.bind_authority(authority);
+    |     +++++++
+
+warning: unused `std::result::Result` that must be used
+  --> src\virtio_tests\iommu_integration.rs:51:5
+   |
+51 |     domain.bind_authority(auth);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: this `Result` may be an `Err` variant, which should be handled
+help: use `let _ = ...` to ignore the resulting value
+   |
+51 |     let _ = domain.bind_authority(auth);
+   |     +++++++
+
+warning: `r01a-host-invariants` (lib test) generated 58 warnings (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 11 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.99s
+     Running unittests src\lib.rs (Haze/repos/veridian-wt/dma-iommu-hardening/target-host\debug\deps\r01a_host_invariants-df5ad39584ad624f.exe)
+
+running 3 tests
+test dma_hardening_tests::aud047_duplicate_completion_is_not_treated_as_two_units ... ok
+test dma_hardening_tests::aud047_flush_visits_every_amd_unit ... ok
+test dma_hardening_tests::aud047_partial_failure_is_never_reported_as_global_success ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 953 filtered out; finished in 0.00s
+
