@@ -170,6 +170,15 @@ impl PitAccum {
         }
     }
 
+    /// Park/resume seam: guest-visible PIT time freezes while the vCPU
+    /// is parked — set the accounting epoch to `now` so the detached
+    /// host-wall-clock interval is never charged as owed ticks on
+    /// resume. Ticks already owed stay owed; the reload and the
+    /// in-service latch are guest/PIC state and carry over untouched.
+    pub fn rebase(&mut self, now_tsc: u64) {
+        self.last_tsc = now_tsc;
+    }
+
     /// Owed-but-undelivered ticks (the IRR backlog).
     pub const fn pending(&self) -> u32 {
         self.pending

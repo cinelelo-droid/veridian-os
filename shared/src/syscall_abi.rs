@@ -349,22 +349,61 @@ pub const SYS_KLOG_READ: u64 = 72;
 /// `SYS_KLOG_READ` flag bit0: drain-only, no copyout.
 pub const KLOG_READ_F_CLEAR: u64 = 1;
 
+// ── Merge-reserved syscall slots (owned by other lanes) ───────────────
+// The integration merge allocated slots 73..=76 to other lanes' work;
+// `SYS_GUEST_RUN` moved to 77 there. This lane declares the same names
+// and values so the shared numbering never collides at merge time —
+// they are NOT dispatched by this build (a ring-3 call lands on the
+// unknown-syscall return, exactly like a merged image without that
+// lane's feature compiled in).
+/// Reserved for the merged stall-watchdog verb (lane06) — not
+/// dispatched in this build.
+pub const SYS_STALLWATCH: u64 = 73;
+/// Reserved for the merged random verb — not dispatched in this build.
+pub const SYS_GET_RANDOM: u64 = 74;
+/// Reserved for the merged untyped-pool reset verb — not dispatched in
+/// this build.
+pub const SYS_UNTYPED_RESET: u64 = 75;
+/// Reserved for the merged virtio config-read verb (lane08) — not
+/// dispatched in this build.
+pub const SYS_VIRTIO_READ_CFG: u64 = 76;
+
 // ── Lane-04 host-console guest bridge ────────────────────────────────
-/// `SYS_GUEST_RUN()` — attach the caller to a fresh lane-04 Linux guest
-/// boot and run the interactive COM2 console session. The kernel claims
-/// the physical COM1 wire for the run (the guest-console telemetry flag
-/// tells init's input driver to stand down so the shell does not
-/// double-consume the bytes) and the arch backend drains host keystrokes
-/// through the `~.` escape parser into the guest's emulated COM2
-/// transport ring, mirroring COM2 TX back onto COM1 verbatim so a real
-/// `busybox sh -i` prompt echoes. Returns a packed session report
-/// (reason[0:2] | detach-bit4 | tx[8:31] | rx_guest[32:55]) on session
-/// end — `~.` detach, payload poweroff, quiet-limit, or exit cap — or a
-/// `SYS_ERR_GUEST_*` typed error when the backend refuses to arm. Only
-/// ONE concurrent session; the run is bound to the lane-04 payload
+/// `SYS_GUEST_RUN(op)` — RDI selects the operation:
+///   `GUEST_RUN_OP_ATTACH` (0) — attach the caller to the lane-04
+///     Linux guest console session. A session parked by a previous
+///     `~.` detach RESUMES — the frozen vCPU, guest RAM, and COM2
+///     transport state all survive the detach window. Without a park
+///     a fresh guest boots. The kernel claims the physical COM1 wire
+///     for the run and the arch backend drains host keystrokes through
+///     the `~.` escape parser into the guest's emulated COM2 transport
+///     ring, mirroring COM2 TX back onto COM1 verbatim so a real
+///     `busybox sh -i` prompt echoes. Returns a packed session report
+///     (reason[0:2] | detach-bit4 | resumed-bit5 | tx[8:31] |
+///     rx_guest[32:55] | session_id[56:63]) on session end — `~.`
+///     detach, payload poweroff, quiet-limit, or exit cap — or a
+///     `SYS_ERR_GUEST_*` typed error when the backend refuses to arm.
+///   `GUEST_RUN_OP_KILL` (1) — bounded lifecycle for the parked
+///     session: §9.5 ASID-scoped teardown flush through the
+///     `vm_doorbell` coordinator on the recorded run-CPU history, then
+///     free. A flush failure quarantines the session (retained, never
+///     freed). Returns a `GUEST_KILL_*` code, not a session report.
+///   `GUEST_RUN_OP_FRESH` (2) — attach after retiring any parked
+///     session through the same teardown path (`guest new`).
+/// Only ONE concurrent session; the run is bound to the lane-04 payload
 /// contract (a feature-gated smoke payload, not a general VM verb —
 /// generic `Vm`/`Vcpu` cap flows are the R0.5 ABI).
-pub const SYS_GUEST_RUN: u64 = 73;
+pub const SYS_GUEST_RUN: u64 = 77;
+/// `SYS_GUEST_RUN` RDI op selectors.
+pub const GUEST_RUN_OP_ATTACH: u64 = 0;
+pub const GUEST_RUN_OP_KILL: u64 = 1;
+pub const GUEST_RUN_OP_FRESH: u64 = 2;
+/// `GUEST_RUN_OP_KILL` return codes: 0 = no parked session, 1 = parked
+/// session torn down (flush committed, resources freed), 2 = teardown
+/// flush failed — session quarantined (retained, never freed).
+pub const GUEST_KILL_NONE: u64 = 0;
+pub const GUEST_KILL_TORN_DOWN: u64 = 1;
+pub const GUEST_KILL_QUARANTINED: u64 = 2;
 /// Session-end reason codes packed into the `SYS_GUEST_RUN` return.
 pub const GUEST_RUN_END_DETACH: u64 = 0;
 pub const GUEST_RUN_END_POWEROFF: u64 = 1;
@@ -384,6 +423,9 @@ pub const SYS_ERR_GUEST_PAYLOAD: u64 = u64::MAX - 22;
 /// The caller is not on CPU0 — the kernel armed a self-migration and
 /// this value tells the caller to `SYS_YIELD` once and retry.
 pub const SYS_ERR_GUEST_RETRY: u64 = u64::MAX - 23;
+/// The RDI op selector is not one of `GUEST_RUN_OP_ATTACH`/`_KILL`/
+/// `_FRESH` — refused without touching any parked or armed state.
+pub const SYS_ERR_GUEST_OP: u64 = u64::MAX - 24;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;
