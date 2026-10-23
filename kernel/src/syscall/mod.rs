@@ -3782,7 +3782,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         if ipc_timed_out() {
                             return SYS_ERR_IPC_TIMEOUT;
                         }
-                        break 'rendezvous unsafe { core::ptr::read_volatile(&frame.rax) };
+                        // L07 dead-endpoint epilogue: a reply-waiter whose
+                        // server was deleted resumes with
+                        // `pending_send_error` = SYS_ERR_IPC_PEER_DEAD —
+                        // the TCB-side channel the delete sweep stamps
+                        // unconditionally (the frame.rax write is skipped
+                        // when the saved frame is unreachable). Consume
+                        // it before the reply read — same contract as the
+                        // queued-sender resume below.
+                        let resumed_idx = match scheduler::current_thread_idx() {
+                            Some(idx) => idx,
+                            None => break 'rendezvous u64::MAX,
+                        };
+                        break 'rendezvous match scheduler::with_tcb_mut(resumed_idx, |tcb| {
+                            tcb.pending_send_error.take()
+                        })
+                        .flatten()
+                        {
+                            Some(err) => err,
+                            None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                        };
                     } else {
                         // Loop invariant: rx_syscall == SYS_REPLY_RECV.
                         // Fastpath direct copy for SYS_REPLY_RECV
@@ -3938,7 +3957,27 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 if ipc_timed_out() {
                                     return SYS_ERR_IPC_TIMEOUT;
                                 }
-                                break 'rendezvous unsafe { core::ptr::read_volatile(&frame.rax) };
+                                // L07 dead-endpoint epilogue: a reply-waiter
+                                // whose server was deleted resumes with
+                                // `pending_send_error` = SYS_ERR_IPC_PEER_DEAD
+                                // — the TCB-side channel the delete sweep
+                                // stamps unconditionally (the frame.rax write
+                                // is skipped when the saved frame is
+                                // unreachable). Consume it before the reply
+                                // read — same contract as the queued-sender
+                                // resume below.
+                                let resumed_idx = match scheduler::current_thread_idx() {
+                                    Some(idx) => idx,
+                                    None => break 'rendezvous u64::MAX,
+                                };
+                                break 'rendezvous match scheduler::with_tcb_mut(resumed_idx, |tcb| {
+                                    tcb.pending_send_error.take()
+                                })
+                                .flatten()
+                                {
+                                    Some(err) => err,
+                                    None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                                };
                             }
                             Some(Some(false)) => {
                                 // Frame went stale between pop validation and

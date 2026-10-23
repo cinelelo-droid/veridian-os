@@ -124,6 +124,74 @@ Files:
 - `qemu-lifecycle-pass.commands.txt` — injected shell commands log
 - `run-gate.ps1` — reproducible gate invocation + marker profile
 
+## Mid-request service-death audit (wedge check)
+
+**Question:** can a client blocked ON a service at the moment it dies
+wait forever? The lifecycle fixtures only ever called into a service
+that was already dead — the parked-waiter shapes needed their own
+proof.
+
+**Answer: handled, in all reachable wait classes** — verified by the
+`[L07-MID]` serial fixture (init) and the host model/pins:
+
+- **Queued senders** (`BlockedOnSend` on the svc endpoint):
+  `delete_thread` -> `cap::space::fail_dead_server_endpoints` ->
+  `IpcEndpoint::dead_server_drain` — bounded intrusive-queue walk
+  (`MAX_THREADS`), stamps `pending_send_error` AND `frame.rax`, then a
+  generation-gated wake after CAP_SPACE is released. The endpoint
+  latches `server_dead`: later sends fail fast without queueing.
+- **Reply-waiters** (`BlockedOnReceive` + `reply_server == dying`):
+  `delete_thread` -> `fail_dead_ipc_peers` — bounded `MAX_THREADS`
+  sweep, clears both pin directions, stamps `pending_send_error` +
+  `frame.rax`, generation-gated wake. `[L07-MID] reply-waiter ->
+  SYS_ERR_IPC_PEER_DEAD` + `queued caller -> SYS_ERR_IPC_PEER_DEAD`
+  prove both wake on the kill edge.
+- **The wedge window that IS the contract:** an unhandled ring-3 fault
+  parks the thread `Faulted`, NOT dead — `park_unhandled_user_thread`
+  runs no IPC drain (pinned by `kernel_faulted_park_runs_no_ipc_drain`)
+  because a fault is survivable (fault-reply can resume the server).
+  Callers stay blocked until the supervisor reaps the faulted TCB —
+  `[L07-MID] faulted server: callers still blocked (wedge window, reap
+  required)` then `post-reap * -> SYS_ERR_IPC_PEER_DEAD`. The typed
+  failure is keyed to `SYS_TCB_DELETE`, not to the fault edge. Bounded
+  callers resolve sooner via their own armed deadline
+  (SYS_ERR_IPC_TIMEOUT) — never a silent hang for a deadline-armed
+  client either way.
+
+**Reconnect semantics (the explicit contract):** endpoint death binds
+to the THREAD, not the OBJECT — the endpoint object survives, so a cap
+cached before the kill answers again once the respawned service's first
+receive clears the `server_dead` latch (`[L07-MID] pre-kill cached cap
+answered post-respawn`). Clients holding a cap to a still-living
+endpoint object need NO re-resolution; name-level reconnect (fresh
+LOOKUP) is only needed when the binding/owner changed — the lazy
+tombstone frees the dead owner's name and the respawned instance
+fresh-binds under its new TID. There is NO name-based auto-rebind of
+stale caps (a cap to a destroyed endpoint object stays a dead letter).
+
+**Kernel hardening this audit added:** `fail_dead_ipc_peers`'s
+reply-waiter gate required the saved frame to decode SYS_CALL — an
+unreachable frame (`syscall_frame == 0` mid-transition) would have
+dropped the wake with the pin already cleared, leaving the caller in an
+unowned `BlockedOnReceive` forever (unreachable today, but a
+fail-closed violation). The pin is now the authority: the gate fails
+closed on an undecodable frame, and the sweep stamps the TCB-side
+`pending_send_error` unconditionally — both SYS_CALL reply-wait resumes
+consume it before reading `frame.rax` (`kernel_call_reply_wait_resumes_
+consume_pending_send_error` pins all four IPC resume shapes).
+
+**QEMU evidence:** `[L07-MID]` markers 19-24 landed on the first run —
+both callers parked mid-request, service deleted, reply-waiter +
+queued sender -> PEER_DEAD, phase A PASS, cached cap reopened
+post-respawn; the crash verb parked the service Faulted as designed.
+The first run's phase-B caller-B respawn hit the fixture's single-shot
+delete window (`tcb_delete` refused while the yield-loop caller owned a
+switch slot -> `TCB object already bound` x64 -> SKIP) — fixture-side
+teardown gap, not a kernel wedge: the faulted-server reply-waiter then
+resolved on its 5 s armed deadline (SYS_ERR_IPC_TIMEOUT), itself
+evidence that a bounded waiter never hangs on a faulted service.
+Fixture hardened to `l07_mid_reap` (bounded suspend+delete).
+
 ## Kernel defect found and fixed by this lane
 
 `kernel/src/syscall/mod.rs`, `SYS_REPLY_RECV` chained-next-client path

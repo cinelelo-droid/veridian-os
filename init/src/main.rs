@@ -3913,6 +3913,24 @@ const L07_SVC_NAME_W0: u64 = u64::from_le_bytes(*b"svc-dead");
 const L07_NONE_NAME_W0: u64 = u64::from_le_bytes(*b"svc-none");
 const L07_CALL_MAGIC: u64 = 0x0E57_CA11_CA11_CA11;
 const L07_REPLY_XOR: u64 = 0xFFFF_0000_FFFF_0000;
+// [L07-MID] mid-request-death fixture verbs — the service answers these
+// by parking or crashing WITHOUT replying, so the caller is left blocked
+// on it mid-request. The dead-peer epilogue is what must wake it.
+const L07_MID_HOLD_MAGIC: u64 = 0x1101_001D_1D1D_0001;
+const L07_MID_CRASH_MAGIC: u64 = 0xC4A5_1107_DEAD_0001;
+// Root-CNode slots 167..169 — above the lifecycle (158..161) and
+// revoke-drain (162..166) fixture rows, below the pager test row (170+).
+const L07_MID_REPLY_TCB_SLOT: u64 = 167;
+const L07_MID_SEND_TCB_SLOT: u64 = 168;
+const L07_MID_HOLD_ENDPOINT_SLOT: u64 = 169;
+/// Cap the fixture callers call, per-phase magic for caller A, the
+/// service's "I consumed HOLD/CRASH" arm flag (0/1/2), and the raw rax
+/// each caller's CALL returned (0 = still blocked).
+static L07_MID_CAP: AtomicU64 = AtomicU64::new(0);
+static L07_MID_MAGIC_A: AtomicU64 = AtomicU64::new(0);
+static L07_MID_HELD: AtomicU64 = AtomicU64::new(0);
+static L07_MID_REPLY_WITNESS: AtomicU64 = AtomicU64::new(0);
+static L07_MID_SEND_WITNESS: AtomicU64 = AtomicU64::new(0);
 
 /// Lane-07: generic bounded SYS_CALL against a registry endpoint —
 /// op in words[0], the four name words via the extra-words channel,
@@ -4088,6 +4106,29 @@ fn l07_service_entry() -> ! {
         if word0 == u64::MAX {
             word0 = l07_svc_recv(&mut out);
             continue;
+        }
+        // [L07-MID] mid-request-death verbs: the request is CONSUMED but
+        // never replied — the caller is left blocked on this thread,
+        // which is exactly the wedge shape under test.
+        if word0 == L07_MID_HOLD_MAGIC {
+            // Park on a private endpoint nobody ever sends to: this
+            // thread stops receiving on the svc endpoint, so later CALLs
+            // queue there. The caller is left reply-waiting on us.
+            L07_MID_HELD.store(1, Ordering::Release);
+            let mut junk = RecvOutput::new();
+            let _ = l07_recv_deadline(L07_MID_HOLD_ENDPOINT_SLOT, &mut junk, 0);
+            // A dead-letter drain could still wake the park — resume
+            // serving from a clean recv instead of replaying HOLD.
+            word0 = l07_svc_recv(&mut out);
+            continue;
+        }
+        if word0 == L07_MID_CRASH_MAGIC {
+            // Deliberate ring-3 crash: #UD parks this thread Faulted —
+            // ALIVE from the kernel's view (no IPC drain runs) until the
+            // supervisor reaps it. The caller reply-waits on a faulted
+            // server through the documented wedge window.
+            L07_MID_HELD.store(2, Ordering::Release);
+            unsafe { core::arch::asm!("ud2", options(noreturn)) };
         }
         word0 = l07_svc_reply_recv(&mut out, word0 ^ L07_REPLY_XOR);
         if served < 4 {
@@ -4447,6 +4488,337 @@ fn validate_service_lifecycle() {
         return;
     }
     print("[L07] lifecycle PASS\n");
+
+    // The wedge audit's QEMU half: the lifecycle fixture only ever
+    // exercises POST-death calls. Kill the service again while callers
+    // are provably still BLOCKED on it — the shape a missing
+    // dead-peer epilogue would wedge on.
+    validate_midrequest_kill(svc_cap);
+}
+
+// ── Lane-07 mid-request death: callers blocked ON the dying service ──
+//
+// Distinct from the revoke-drain fixture: there the OBJECT dies while
+// waiters are parked on it; here the object outlives the thread — only
+// the serving thread dies (delete) or faults (crash), and the endpoint
+// must wake every caller bound to it.
+
+/// Bounded pacing for the mid-request polls: prefer the private
+/// never-sent-to sleep endpoint (a deadline-armed SYS_RECV parks rather
+/// than spins) so TCG -smp 4 starvation can't pin a core; fall back to
+/// yields when the sleep endpoint was never retyped.
+fn l07_brief_sleep(us: u64) {
+    if L07_SLEEP_READY.load(Ordering::Acquire) == 1 {
+        let mut junk = RecvOutput::new();
+        let _ = l07_recv_deadline(L07_SLEEP_ENDPOINT_SLOT, &mut junk, us);
+    } else {
+        for _ in 0..256 {
+            yield_now();
+        }
+    }
+}
+
+/// [L07-MID] caller A — issues the phase magic the service consumes
+/// without replying (HOLD parks it, CRASH faults it). Only the
+/// dead-peer epilogue can wake this thread — that is the evidence. The
+/// 5 s armed deadline is a tripwire, not the mechanism: a regression to
+/// a silent wedge resolves to SYS_ERR_IPC_TIMEOUT in the witness,
+/// never an unbounded boot hang.
+#[inline(never)]
+fn l07_mid_caller_a_entry() -> ! {
+    let cap = L07_MID_CAP.load(Ordering::Acquire);
+    let magic = L07_MID_MAGIC_A.load(Ordering::Acquire);
+    let r = l07_call_deadline(cap, magic, 5_000_000);
+    L07_MID_REPLY_WITNESS.store(r, Ordering::Release);
+    print("[L07-MID] reply-waiter woke ret=");
+    print_u64(r);
+    print("\n");
+    // Park forever on the never-sent-to hold endpoint: a runnable
+    // yield-loop thread keeps the reaper's suspend/delete racing a
+    // switch-slot window (observed: 8192 refused pairs); BlockedOnReceive
+    // is never Running, so the reap lands first try.
+    let mut junk = RecvOutput::new();
+    let _ = l07_recv_deadline(L07_MID_HOLD_ENDPOINT_SLOT, &mut junk, 0);
+    loop {
+        yield_now();
+    }
+}
+
+/// [L07-MID] caller B — a plain CALL issued after the service provably
+/// stopped receiving (held or faulted), so it queues on the svc
+/// endpoint. The dead-server drain is the only correct wake.
+#[inline(never)]
+fn l07_mid_caller_b_entry() -> ! {
+    let cap = L07_MID_CAP.load(Ordering::Acquire);
+    let r = l07_call_deadline(cap, L07_CALL_MAGIC, 5_000_000);
+    L07_MID_SEND_WITNESS.store(r, Ordering::Release);
+    print("[L07-MID] queued caller woke ret=");
+    print_u64(r);
+    print("\n");
+    // Same park discipline as caller A — see its entry.
+    let mut junk = RecvOutput::new();
+    let _ = l07_recv_deadline(L07_MID_HOLD_ENDPOINT_SLOT, &mut junk, 0);
+    loop {
+        yield_now();
+    }
+}
+
+/// Spawn one fixture caller with a bounded create retry — the TCB slot
+/// can still sit in a delete→rebind reap window between phases.
+fn l07_mid_spawn(slot: u64, entry: u64) -> bool {
+    let mut created = false;
+    for _ in 0..64 {
+        if tcb_create(slot, 0, 0) != u64::MAX {
+            created = true;
+            break;
+        }
+        yield_now();
+    }
+    created && tcb_configure(slot, entry, 0, 0, 0) != u64::MAX && tcb_start(slot) != u64::MAX
+}
+
+/// Bounded suspend+delete for the fixture's yield-loop callers: a
+/// single-shot pair can refuse while the caller still owns a core's
+/// switch slot ("cannot suspend a thread running on another core" /
+/// "thread owns a core switch slot"), so retry both verbs under yields —
+/// the same transient the lifecycle's `tcb_delete_reap` absorbs.
+fn l07_mid_reap(slot: u64) -> bool {
+    for _ in 0..8192 {
+        let _ = tcb_suspend(slot);
+        if tcb_delete(slot) != u64::MAX {
+            return true;
+        }
+        yield_now();
+    }
+    false
+}
+
+/// Lane-07 mid-request service-death proof. `validate_service_lifecycle`
+/// covers the POST-death surface (dead-latched endpoint, lazy tombstone,
+/// respawn); this fixture kills the service while callers are still
+/// BLOCKED on it:
+///
+///   phase A — clean delete mid-request: caller A reply-waits on the
+///   service (it received HOLD and parked without replying), caller B
+///   is queued on the svc endpoint. `tcb_delete` must wake BOTH with
+///   SYS_ERR_IPC_PEER_DEAD — the reply-waiter via `fail_dead_ipc_peers`
+///   (the `reply_server` pin sweep), the queued sender via the
+///   endpoint's `dead_server_drain`.
+///
+///   phase B — crash mid-request: caller A sends CRASH; the service's
+///   `ud2` parks it Faulted — still a LIVE TCB, so neither waiter has a
+///   wake edge and both stay blocked through the wedge window BY DESIGN
+///   (a fault is survivable — a fault-reply could still serve them).
+///   Reaping the Faulted thread is the event that fails the peers: the
+///   same sweep delivers SYS_ERR_IPC_PEER_DEAD to both.
+///
+///   Between the phases the fixture also records the reconnect semantic:
+///   the endpoint OBJECT survives thread death, so a cap cached before
+///   the kill answers again after respawn — the receiver re-engage
+///   clears the dead latch; no re-resolution is needed while the object
+///   lives (name-level reconnect via fresh LOOKUP is the lifecycle
+///   fixture's proof).
+fn validate_midrequest_kill(svc_cap: u64) {
+    if retype_endpoint(L07_MID_HOLD_ENDPOINT_SLOT) == u64::MAX
+        || retype_tcb(L07_MID_REPLY_TCB_SLOT) == u64::MAX
+        || retype_tcb(L07_MID_SEND_TCB_SLOT) == u64::MAX
+    {
+        print("[L07-MID] SKIP: cap retype failed\n");
+        return;
+    }
+    // Warm-up: prove the post-respawn service is parked on recv before
+    // any fixture caller is spawned — all ordering below is then
+    // deterministic (a call either queues and is delivered, or hits the
+    // already-parked receiver).
+    if l07_call_deadline(svc_cap, L07_CALL_MAGIC, 1_000_000) != L07_CALL_MAGIC ^ L07_REPLY_XOR {
+        print("[L07-MID] SKIP: service not answering at fixture start\n");
+        return;
+    }
+
+    // ── Phase A: delete while callers are blocked ─────────────────
+    L07_MID_CAP.store(svc_cap, Ordering::Release);
+    L07_MID_MAGIC_A.store(L07_MID_HOLD_MAGIC, Ordering::Release);
+    L07_MID_HELD.store(0, Ordering::Release);
+    L07_MID_REPLY_WITNESS.store(0, Ordering::Release);
+    L07_MID_SEND_WITNESS.store(0, Ordering::Release);
+
+    // Caller A first: its HOLD call delivers to the parked service,
+    // which then parks on the hold endpoint — only after THAT lands is
+    // caller B spawned, so B's CALL deterministically queues on a
+    // service that provably stopped receiving.
+    if !l07_mid_spawn(L07_MID_REPLY_TCB_SLOT, l07_mid_caller_a_entry as *const () as u64) {
+        print("[L07-MID] SKIP: reply-waiter spawn failed\n");
+        return;
+    }
+    let mut armed = false;
+    for _ in 0..60 {
+        if L07_MID_HELD.load(Ordering::Acquire) == 1 {
+            armed = true;
+            break;
+        }
+        l07_brief_sleep(500_000);
+    }
+    if !armed {
+        print("[L07-MID] SKIP: service never took the hold request\n");
+        return;
+    }
+    if !l07_mid_spawn(L07_MID_SEND_TCB_SLOT, l07_mid_caller_b_entry as *const () as u64) {
+        print("[L07-MID] SKIP: queued-caller spawn failed\n");
+        return;
+    }
+    // Settle: let B's CALL land on the send queue before the kill.
+    l07_brief_sleep(500_000);
+    if L07_MID_REPLY_WITNESS.load(Ordering::Acquire) == 0
+        && L07_MID_SEND_WITNESS.load(Ordering::Acquire) == 0
+    {
+        print("[L07-MID] both callers parked mid-request (pre-kill)\n");
+    }
+
+    let _ = tcb_suspend(L07_SVC_TCB_SLOT);
+    if !tcb_delete_reap(L07_SVC_TCB_SLOT) {
+        print("[L07-MID] SKIP: service delete refused\n");
+        return;
+    }
+    print("[L07-MID] service deleted mid-request\n");
+
+    let mut a_seen = 0u64;
+    let mut b_seen = 0u64;
+    for _ in 0..24 {
+        a_seen = L07_MID_REPLY_WITNESS.load(Ordering::Acquire);
+        b_seen = L07_MID_SEND_WITNESS.load(Ordering::Acquire);
+        if a_seen != 0 && b_seen != 0 {
+            break;
+        }
+        l07_brief_sleep(500_000);
+    }
+    let mut ok = true;
+    if a_seen == SYS_ERR_IPC_PEER_DEAD {
+        print("[L07-MID] reply-waiter -> SYS_ERR_IPC_PEER_DEAD\n");
+    } else {
+        print("[L07-MID] FAIL: reply-waiter woke with non-peer-dead result\n");
+        ok = false;
+    }
+    if b_seen == SYS_ERR_IPC_PEER_DEAD {
+        print("[L07-MID] queued caller -> SYS_ERR_IPC_PEER_DEAD\n");
+    } else {
+        print("[L07-MID] FAIL: queued caller woke with non-peer-dead result\n");
+        ok = false;
+    }
+
+    // Reap the fixture callers before the respawn — a single-shot
+    // delete refuses while the caller still owns a core's switch slot
+    // (observed: "TCB object already bound" 64x on the phase-B respawn).
+    let _ = l07_mid_reap(L07_MID_REPLY_TCB_SLOT);
+    let _ = l07_mid_reap(L07_MID_SEND_TCB_SLOT);
+    if !ok {
+        return;
+    }
+    print("[L07-MID] phase A (mid-request delete) PASS\n");
+
+    // ── Phase B: crash mid-request — Faulted is not dead ──────────
+    // Respawn on the same endpoint object. The new instance's first
+    // receive clears the server-dead latch, so the cap cached BEFORE
+    // phase A's kill answers again with NO re-lookup — reconnect is
+    // by-object, not by-name. Bounded retry: the respawn's registration
+    // can land a slice before its first receive does.
+    if !l07_spawn_service() {
+        print("[L07-MID] SKIP: phase-B respawn failed\n");
+        return;
+    }
+    let mut reopened = false;
+    for _ in 0..8 {
+        let r = l07_call_deadline(svc_cap, L07_CALL_MAGIC, 1_000_000);
+        if r == L07_CALL_MAGIC ^ L07_REPLY_XOR {
+            reopened = true;
+            break;
+        }
+        if r != SYS_ERR_IPC_PEER_DEAD {
+            break;
+        }
+        l07_brief_sleep(250_000);
+    }
+    if reopened {
+        print("[L07-MID] pre-kill cached cap answered post-respawn (endpoint reopened)\n");
+    } else {
+        print("[L07-MID] FAIL: cached cap did not reopen on respawn\n");
+        return;
+    }
+
+    L07_MID_MAGIC_A.store(L07_MID_CRASH_MAGIC, Ordering::Release);
+    L07_MID_HELD.store(0, Ordering::Release);
+    L07_MID_REPLY_WITNESS.store(0, Ordering::Release);
+    L07_MID_SEND_WITNESS.store(0, Ordering::Release);
+
+    if !l07_mid_spawn(L07_MID_REPLY_TCB_SLOT, l07_mid_caller_a_entry as *const () as u64) {
+        print("[L07-MID] SKIP: crash-caller spawn failed\n");
+        return;
+    }
+    let mut crashed = false;
+    for _ in 0..60 {
+        if L07_MID_HELD.load(Ordering::Acquire) == 2 {
+            crashed = true;
+            break;
+        }
+        l07_brief_sleep(500_000);
+    }
+    if !crashed {
+        print("[L07-MID] SKIP: service never took the crash request\n");
+        return;
+    }
+    // The service is Faulted — NOT deleted. Caller B queues behind it.
+    if !l07_mid_spawn(L07_MID_SEND_TCB_SLOT, l07_mid_caller_b_entry as *const () as u64) {
+        print("[L07-MID] SKIP: queued-caller spawn failed\n");
+        return;
+    }
+    // Wedge-window observation: while the server is Faulted-but-alive,
+    // neither waiter has a wake edge — the documented bound on the
+    // typed failure is the supervisor reap, not the fault itself.
+    l07_brief_sleep(1_500_000);
+    if L07_MID_REPLY_WITNESS.load(Ordering::Acquire) == 0
+        && L07_MID_SEND_WITNESS.load(Ordering::Acquire) == 0
+    {
+        print("[L07-MID] faulted server: callers still blocked (wedge window, reap required)\n");
+    } else {
+        print("[L07-MID] faulted-server waiters woke pre-reap (unexpected)\n");
+    }
+
+    // The reap is the event that fails the peers — the same sweep that
+    // handled the clean kill.
+    let _ = tcb_suspend(L07_SVC_TCB_SLOT);
+    if !tcb_delete_reap(L07_SVC_TCB_SLOT) {
+        print("[L07-MID] FAIL: faulted service delete refused\n");
+        return;
+    }
+    let mut a2_seen = 0u64;
+    let mut b2_seen = 0u64;
+    for _ in 0..24 {
+        a2_seen = L07_MID_REPLY_WITNESS.load(Ordering::Acquire);
+        b2_seen = L07_MID_SEND_WITNESS.load(Ordering::Acquire);
+        if a2_seen != 0 && b2_seen != 0 {
+            break;
+        }
+        l07_brief_sleep(500_000);
+    }
+    let mut ok2 = true;
+    if a2_seen == SYS_ERR_IPC_PEER_DEAD {
+        print("[L07-MID] post-reap reply-waiter -> SYS_ERR_IPC_PEER_DEAD\n");
+    } else {
+        print("[L07-MID] FAIL: post-reap reply-waiter woke with non-peer-dead result\n");
+        ok2 = false;
+    }
+    if b2_seen == SYS_ERR_IPC_PEER_DEAD {
+        print("[L07-MID] post-reap queued caller -> SYS_ERR_IPC_PEER_DEAD\n");
+    } else {
+        print("[L07-MID] FAIL: post-reap queued caller woke with non-peer-dead result\n");
+        ok2 = false;
+    }
+
+    let _ = l07_mid_reap(L07_MID_REPLY_TCB_SLOT);
+    let _ = l07_mid_reap(L07_MID_SEND_TCB_SLOT);
+
+    if ok2 {
+        print("[L07-MID] mid-request kill PASS\n");
+    }
 }
 
 // ── Lane-07 revoke-drain: the symmetric capability-revocation wedge ──
