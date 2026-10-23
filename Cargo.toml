@@ -26,6 +26,7 @@ members = [
     "assist_engine/decode",
     "crates/virtio-blk-driver",
     "crates/veridian-vfs-core",
+    "crates/veridian-d2fs",
 ]
 
 [workspace.package]

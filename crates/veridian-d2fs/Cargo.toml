@@ -1,0 +1,15 @@
+[package]
+name = "veridian-d2fs"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "D2 persistent journaled block filesystem backend (VRD2FS, ADR-0014) — no_std, bounded, host-testable"
+
+[dependencies]
+veridian-shared = { path = "../../shared" }
+
+[features]
+# No default features: the crate is pure logic + the BlockStore trait.
+# The vfs server instantiates it behind its own `d2-persist` feature.
+default = []

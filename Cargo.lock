@@ -615,6 +615,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "veridian-d2fs"
+version = "0.1.0"
+dependencies = [
+ "veridian-shared",
+]
+
+[[package]]
 name = "veridian-kernel"
 version = "0.1.0"
 dependencies = [
