@@ -12,6 +12,14 @@
 #                                 (blank LF, help, echo hi, mem, ps, cap);
 #                                 adds 2 agent banner markers (11 -> 13)
 #     --extra-step 'cmd=>expect'  extra shell step (repeatable; with --scripted-shell)
+#     --console-markers           Linux-only extension (NOT in the .ps1 default
+#                                 profile): also require '[console-srv] TTY
+#                                 online' + '[shell] online' and reject
+#                                 '[init] console stack frame map failed'.
+#                                 Cheap Phase-6 check when the full shell probe
+#                                 is too slow for this TCG host.
+#     --extra-marker STR          literal marker appended to the chain (repeatable)
+#     --extra-reject STR          literal reject marker (repeatable)
 #     --smp N                     default 4
 #     --kernel-features F         cargo --features for veridian-kernel
 #     --init-features F           cargo --features for init
@@ -39,13 +47,17 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_MODE=debug; SKIP_BUILD=0; SCRIPTED=0; SMP=4; KF=""; IF=""
-QEMU_TIMEOUT=240; BUILD_TIMEOUT=0; LOG_DIR=""; EXTRA_STEPS=()
+QEMU_TIMEOUT=240; BUILD_TIMEOUT=0; LOG_DIR=""; EXTRA_STEPS=(); EXTRA_DRV=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --build-mode) BUILD_MODE="$2"; shift 2;;
     --skip-build) SKIP_BUILD=1; shift;;
     --scripted-shell) SCRIPTED=1; shift;;
     --extra-step) EXTRA_STEPS+=("--extra-step" "$2"); shift 2;;
+    --extra-marker) EXTRA_DRV+=("--extra-marker" "$2"); shift 2;;
+    --extra-reject) EXTRA_DRV+=("--extra-reject" "$2"); shift 2;;
+    --console-markers) EXTRA_DRV+=(--extra-marker "[console-srv] TTY online" --extra-marker "[shell] online"
+                                   --extra-reject "[init] console stack frame map failed"); shift;;
     --smp) SMP="$2"; shift 2;;
     --kernel-features) KF="$2"; shift 2;;
     --init-features) IF="$2"; shift 2;;
@@ -53,7 +65,7 @@ while [[ $# -gt 0 ]]; do
     --build-timeout) BUILD_TIMEOUT="$2"; shift 2;;
     --log-dir) LOG_DIR="$2"; shift 2;;
     --target-root) ROOT="$(cd "$2" && pwd)"; shift 2;;
-    -h|--help) sed -n '2,38p' "$0"; exit 0;;
+    -h|--help) sed -n '2,45p' "$0"; exit 0;;
     *) echo "unknown option: $1" >&2; exit 1;;
   esac
 done
@@ -180,7 +192,7 @@ cp "$VARS_SRC" "$LOG_DIR/ovmf_vars.fd"
 rm -f "$SERIAL_LOG" "$QEMU_OUT"
 
 QARGS=(qemu-system-x86_64 -m 256M -monitor none -no-reboot -no-shutdown)
-DRV=(--serial-log "$SERIAL_LOG" --commands-log "$CMDS_LOG" --qemu-out "$QEMU_OUT" --timeout "$QEMU_TIMEOUT")
+DRV=(--serial-log "$SERIAL_LOG" --commands-log "$CMDS_LOG" --qemu-out "$QEMU_OUT" --timeout "$QEMU_TIMEOUT" "${EXTRA_DRV[@]}")
 if [[ $SCRIPTED -eq 1 ]]; then
   PORT="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')"
   QARGS+=(-chardev "socket,id=ci_serial,host=127.0.0.1,port=$PORT,server=on,wait=on,logfile=${SERIAL_LOG//,/,,}" -serial chardev:ci_serial)

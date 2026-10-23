@@ -167,11 +167,16 @@ def main():
     ap.add_argument('--serial-port', type=int, default=0)
     ap.add_argument('--extra-step', action='append', default=[],
                     help="'command=>expected-substring', appended after built-in steps")
+    ap.add_argument('--extra-marker', action='append', default=[],
+                    help='literal marker appended to the ordered chain (repeatable)')
+    ap.add_argument('--extra-reject', action='append', default=[],
+                    help='literal reject marker (repeatable)')
     ap.add_argument('qemu', nargs=argparse.REMAINDER)
     a = ap.parse_args()
     qemu = a.qemu[1:] if a.qemu and a.qemu[0] == '--' else a.qemu
 
-    markers = list(DEFAULT_MARKERS) + (SHELL_EXTRA_MARKERS if a.scripted_shell else [])
+    REJECT_MARKERS.extend(a.extra_reject)
+    markers = list(DEFAULT_MARKERS) + (SHELL_EXTRA_MARKERS if a.scripted_shell else []) + a.extra_marker
     steps = list(SHELL_STEPS)
     for es in a.extra_step:
         c, _, e = es.partition('=>')
