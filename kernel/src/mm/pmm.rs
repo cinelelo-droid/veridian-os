@@ -545,6 +545,9 @@ impl BuddyAllocator {
         if addr == 0 {
             return None;
         }
+        // DIAG (second-session launch #DF): the next deref faults when
+        // `addr` is a scribbled head — print order/color/addr raw so the
+        // serial log names the corrupt node (console gate bypassed).
         unsafe {
             let block = Self::phys_to_ptr::<FreeBlock>(addr);
             self.free_lists[color][order] = (*block).next;
@@ -645,6 +648,33 @@ impl BuddyAllocator {
         self.allocate_with_color(order, None)
     }
 
+    /// DIAG (second-session launch #DF): print `free(addr)` calls whose
+    /// `addr` cannot be a real block base — the corrupted freelist head
+    /// `0x1070` was pushed by one of these. Ungated COM1 (the console
+    /// gate hides everything inside a guest session).
+    fn diag_bad_free(&self, addr: u64, order: usize) {
+        // Raw COM1 is freestanding-only (host-test has no
+        // crate::serial::SERIAL).
+        #[cfg(target_os = "none")]
+        if addr & 0xfff != 0 || addr < 0x10_0000 || addr >= 0x2000_0000 {
+            let mut s = crate::serial::SERIAL.lock();
+            for &b in b"<FREE!o=".iter() {
+                s.write_byte_raw(b);
+            }
+            for shift in [4u32, 0] {
+                s.write_byte_raw(b'0' + ((order as u64 >> shift) & 0xf) as u8);
+            }
+            s.write_byte_raw(b'=');
+            for shift in [60u32, 52, 44, 36, 28, 20, 12, 4] {
+                let d = ((addr >> shift) & 0xf) as u8;
+                s.write_byte_raw(if d < 10 { b'0' + d } else { b'a' + d - 10 });
+            }
+            s.write_byte_raw(b'>');
+        }
+        #[cfg(not(target_os = "none"))]
+        let _ = (addr, order);
+    }
+
     /// Free a block of the given order.
     ///
     /// Attempts to coalesce with the buddy block. If the buddy is also
@@ -655,6 +685,7 @@ impl BuddyAllocator {
     /// the free is structurally invalid; `NotOwned`/`DoubleFree` are
     /// reserved for the bitmap-backed detector and are not returned today.
     pub fn free(&mut self, addr: PhysAddr, order: usize) -> Result<(), PmmError> {
+        self.diag_bad_free(addr.as_u64(), order);
         if !self.initialized {
             return Err(PmmError::NotInitialised);
         }

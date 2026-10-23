@@ -1911,42 +1911,46 @@ pub fn launch_linux_guest_smoke()
     }
 
     let report = init_bsp_svm()?;
-    let mut guest = SvmLinuxGuest::new(report.capabilities)?;
-    let mut vmcb = {
-        let mut host = BSP_SVM.lock();
-        host.vmcb
-            .take()
-            .ok_or(SvmError::MissingCapability("svm-vmcb"))?
-    };
-    let result =
-        prepare_vmcb_linux_guest(&mut vmcb, report.capabilities, &guest).and_then(|()| {
-            run_svm_linux_guest(
-                &mut vmcb,
-                report.capabilities,
-                report.hsave_pa,
-                &mut guest,
-                false,
-            )
-            .map(|(report, _outcome)| report)
+    // The smoke runs the same session shape as the console path — a
+    // session-owned VMCB + cumulative run state — with console_mode
+    // off. It can never detach (`drain_console_com1` no-ops), so every
+    // end takes the §9.5 teardown: ASID flush on the run-CPU history,
+    // then free. No park possible.
+    let mut session = SvmGuestSession::new_fresh(report.capabilities, false)?;
+    let result = prepare_vmcb_linux_guest(&mut session.vmcb, report.capabilities, &session.guest)
+        .and_then(|()| {
+            run_svm_linux_guest(&mut session, report.hsave_pa)
+                .map(|(report, _outcome)| report)
         });
-    {
-        let mut host = BSP_SVM.lock();
-        host.vmcb = Some(vmcb);
-    }
+    teardown_svm_guest_session(session);
     result
 }
 
 /// The `SYS_GUEST_RUN` entry — the console-mode sibling of
-/// `launch_linux_guest_smoke`. Same capability gates, same fresh
-/// `SvmLinuxGuest`, same VMCB lifecycle; the run itself is the
-/// difference: the operator's COM1 wire drains through the `~.` escape
-/// parser into the guest's COM2 RX ring (`drain_console_com1`), COM2 TX
-/// mirrors verbatim back onto COM1 (`console_mirror`), and the `~.`
-/// escape ends the run at the next boundary with
-/// `GUEST_RUN_END_DETACH`.
+/// `launch_linux_guest_smoke`. Same capability gates; the difference is
+/// the session lifecycle:
+///
+/// * A `~.` detach ends the run at a boundary with
+///   `GUEST_RUN_END_DETACH` and the whole `SvmGuestSession` PARKS —
+///   session-owned VMCB (frozen vCPU), guest RAM, NPT, COM2 transport
+///   ring, cumulative run state. The parked guest executes nothing
+///   while detached (no CPU — there is no background vCPU driver) but
+///   stays fully resident.
+/// * The next `GUEST_RUN_OP_ATTACH` RESUMES that park: same NPT, same
+///   ASID, same COM2 ring, same `~ #` context — `prepare_resume`
+///   clears the detach latch, resets the line-start escape parser,
+///   and rebases the tick accumulator so the detached interval is not
+///   charged as owed ticks. `init_bsp_svm` still runs first — it is
+///   what restores `EFER.SVME`/`VM_HSAVE_PA` after a kill's scrub.
+/// * Any non-detach end (poweroff/quiet/cap/fault) or `op=KILL`/`FRESH`
+///   takes `teardown_svm_guest_session`: the merged §9.5 doorbell
+///   issues `SvmAsidFlush` on the recorded run-CPU history, then the
+///   guest frees.
 #[cfg(feature = "hypervisor-linux-smoke")]
-pub fn launch_linux_guest_console()
--> Result<crate::guest_console::GuestConsoleOutcome, SvmError> {
+#[cfg(feature = "hypervisor-linux-smoke")]
+pub fn launch_linux_guest_console(
+    force_fresh: bool,
+) -> Result<crate::guest_console::GuestConsoleOutcome, SvmError> {
     let caps = init_bsp_probe()?;
     log_linux_svm_capability_gate(caps);
 
@@ -1962,48 +1966,71 @@ pub fn launch_linux_guest_console()
 
     let report = init_bsp_svm()?;
 
+    // One lock for the whole lifecycle: the session lives INSIDE
+    // `PARKED_GUEST_SESSION` from construction through run and park —
+    // never moved by value. The previous take/`match`/re-store flow
+    // materialized the ~49 KiB `SvmGuestSession` on the stack three to
+    // five times per launch (`Option::take`, the match-arm move, the
+    // `session` local, the re-park write, the teardown argument); under
+    // debug codegen those frames pushed the private launch stack past
+    // its 2 MiB band on 2026-10-23 and the underflow zeroed
+    // `DIRECT_MAP_READY` (~3 KiB below the guard base) — every
+    // subsequent `phys_to_ptr` fell back to identity and the next PMM
+    // block deref faulted on the raw phys address. Construction,
+    // resume-prep, run, park, and §9.5 teardown all happen in place
+    // now; the only by-value session frame left is `new_fresh`'s
+    // single sret destination.
+    let mut parked = PARKED_GUEST_SESSION.lock();
+
     // `guest new` (op=FRESH): a parked session is retired through the
     // §9.5 teardown before this boot — a forced-fresh attach can never
     // alias a live session.
-    if force_fresh {
-        if let Some(old) = PARKED_GUEST_SESSION.lock().take() {
-            teardown_svm_guest_session(old);
-        }
+    if force_fresh && parked.is_some() {
+        teardown_svm_guest_session(&mut parked);
     }
 
-    let parked = PARKED_GUEST_SESSION.lock().take();
     let resumed = parked.is_some();
-    let mut session = match parked {
-        Some(mut session) => {
-            session.prepare_resume();
-            crate::serial_println!(
-                "[GCONS] resumed session #{} — vCPU parked at rip={:#x}",
-                session.session_id,
-                session.vmcb.read_u64(VMCB_SAVE_RIP).unwrap_or(0)
-            );
-            session
-        }
-        None => {
-            let mut session = SvmGuestSession::new_fresh(report.capabilities, true)?;
+    if resumed {
+        let session = parked.as_mut().unwrap();
+        session.prepare_resume();
+        crate::serial_println!(
+            "[GCONS] resumed session #{} — vCPU parked at rip={:#x}",
+            session.session_id,
+            session.vmcb.read_u64(VMCB_SAVE_RIP).unwrap_or(0)
+        );
+    } else {
+        // `*parked = Some(_)` writes the session straight into the
+        // static slot — no take, no re-park move.
+        *parked = Some(SvmGuestSession::new_fresh(report.capabilities, true)?);
+        let prep = {
+            let session = parked.as_mut().unwrap();
             session.session_id = crate::guest_console::next_guest_session_id();
-            prepare_vmcb_linux_guest(&mut session.vmcb, report.capabilities, &session.guest)?;
-            crate::serial_println!(
-                "[GCONS] new session #{} — fresh lane-04 guest boot",
-                session.session_id
-            );
-            session
+            prepare_vmcb_linux_guest(&mut session.vmcb, report.capabilities, &session.guest)
+        };
+        if let Err(err) = prep {
+            // A session that never ran a VMRUN has no ASID residency —
+            // the plain in-place drop frees RAM/NPT honestly (retire()
+            // is required only for a root that guest code translated
+            // through).
+            *parked = None;
+            return Err(err);
         }
-    };
+        crate::serial_println!(
+            "[GCONS] new session #{} — fresh lane-04 guest boot",
+            parked.as_ref().unwrap().session_id
+        );
+    }
+
     // Console mode: guest COM2 TX mirrors verbatim onto COM1 (the
     // operator's wire) alongside the physical COM2 socket transport.
-    session.guest.uart2.console_mirror = true;
+    parked.as_mut().unwrap().guest.uart2.console_mirror = true;
 
-    let result = run_svm_linux_guest(&mut session, report.hsave_pa);
+    let result = run_svm_linux_guest(parked.as_mut().unwrap(), report.hsave_pa);
 
     match result {
         Ok((_report, mut outcome)) => {
             outcome.resumed = resumed;
-            outcome.session_id = session.session_id;
+            outcome.session_id = parked.as_ref().unwrap().session_id;
             match crate::guest_console::session_disposition(
                 outcome.detached,
                 outcome.end_reason,
@@ -2011,13 +2038,13 @@ pub fn launch_linux_guest_console()
                 crate::guest_console::SessionDisposition::Park => {
                     crate::serial_println!(
                         "[GCONS] session #{} parked — 'guest' resumes, 'guest kill' tears down",
-                        session.session_id
+                        outcome.session_id
                     );
                     outcome.parked = true;
-                    *PARKED_GUEST_SESSION.lock() = Some(session);
+                    // Already resident in the static — park is a no-op.
                 }
                 crate::guest_console::SessionDisposition::Teardown => {
-                    teardown_svm_guest_session(session);
+                    teardown_svm_guest_session(&mut parked);
                 }
             }
             Ok(outcome)
@@ -2025,11 +2052,10 @@ pub fn launch_linux_guest_console()
         Err(err) => {
             // A failed run retires the session through the same §9.5
             // path — a half-launched guest never parks.
-            teardown_svm_guest_session(session);
+            teardown_svm_guest_session(&mut parked);
             Err(err)
         }
     }
-    result
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -3667,10 +3693,14 @@ struct SvmGuestSession {
 }
 
 /// The single parked console session — `None` means the next attach
-/// boots fresh. Guarded like every kernel static; the take/store are
-/// pointer-brief and never run inside `run_svm_linux_guest` (the only
-/// mutators are the launch/kill paths, serialized further by
-/// `GUEST_CONSOLE_ARMED` in `guest_console.rs`).
+/// boots fresh. The session object lives INSIDE this slot for its
+/// whole life (construct → run → park → teardown in place): the ~49
+/// KiB struct is never moved by value, which is what keeps the launch
+/// stack appetite bounded. The Mutex is held across an entire
+/// interactive session — safe because the only other lockers are the
+/// launch/kill paths themselves, and `GUEST_CONSOLE_ARMED` in
+/// `guest_console.rs` already serializes `SYS_GUEST_RUN` to one caller
+/// at a time.
 #[cfg(feature = "hypervisor-linux-smoke")]
 static PARKED_GUEST_SESSION: Mutex<Option<SvmGuestSession>> = Mutex::new(None);
 
@@ -3739,9 +3769,19 @@ impl SvmGuestSession {
 /// never freed — exactly the rule `vm::GuestMemory::teardown` encodes:
 /// a still-translated root must never reach PMM reuse.
 ///
+/// The session is reached through its `Option` slot so teardown frees
+/// it IN PLACE — `*slot = None` runs the whole Drop chain against the
+/// static's bytes and never materializes the ~49 KiB struct on the
+/// stack. (The by-value version of this function was one of the frames
+/// that pushed the launch stack through its guard into the low-BSS
+/// statics on 2026-10-23.)
+///
 /// Returns true when the flush committed and the session was freed.
 #[cfg(feature = "hypervisor-linux-smoke")]
-fn teardown_svm_guest_session(mut session: SvmGuestSession) -> bool {
+fn teardown_svm_guest_session(slot: &mut Option<SvmGuestSession>) -> bool {
+    let Some(session) = slot.as_mut() else {
+        return true;
+    };
     let mask = session.run_cpu_mask | 1; // lane04 is CPU0-pinned; bit0 belt-and-braces
     let flushed = ensure_asid_scrub_resources(session.vmcb_clean).is_ok()
         && crate::vm_doorbell::execute_on_cpus(
@@ -3759,7 +3799,7 @@ fn teardown_svm_guest_session(mut session: SvmGuestSession) -> bool {
             LINUX_ASID,
             mask
         );
-        drop(session);
+        *slot = None; // in-place drop — no stack copy
         true
     } else {
         let quarantined = GUEST_QUARANTINED
@@ -3772,7 +3812,11 @@ fn teardown_svm_guest_session(mut session: SvmGuestSession) -> bool {
             mask,
             quarantined
         );
-        core::mem::forget(session);
+        // Fail-closed: a still-translated guest must never reach PMM
+        // reuse. `take` is the only by-value move left anywhere — and
+        // only on this rare failure path, where the ~49 KiB temp costs
+        // nothing the launch stack can't spare.
+        core::mem::forget(slot.take());
         false
     }
 }
@@ -3780,18 +3824,22 @@ fn teardown_svm_guest_session(mut session: SvmGuestSession) -> bool {
 /// `SYS_GUEST_RUN` op=KILL — the parked session's bounded lifecycle end:
 /// the same §9.5 teardown a non-detach run end takes. Any-CPU safe — the
 /// doorbell owns cross-CPU delivery; the parked VMCB is never run again,
-/// so this needs neither the CPU0 pin nor the launch stack.
+/// so this needs no CPU0 pin. The *stack* is another matter: the session
+/// moves through this path by value (~49 KiB of `Option`/arg frames in
+/// debug codegen), so `guest_console::sys_guest_run` runs this body on
+/// the private 1 MiB launch stack — measured live, the caller's 256 KiB
+/// managed stack double-faulted under exactly this frame shape
+/// (2026-10-23, `take`'s stack probe into a `KERNEL_STACKS` guard band).
 #[cfg(feature = "hypervisor-linux-smoke")]
 pub fn kill_parked_linux_guest_console() -> crate::guest_console::GuestKillOutcome {
-    match PARKED_GUEST_SESSION.lock().take() {
-        None => crate::guest_console::GuestKillOutcome::NoParked,
-        Some(session) => {
-            if teardown_svm_guest_session(session) {
-                crate::guest_console::GuestKillOutcome::TornDown
-            } else {
-                crate::guest_console::GuestKillOutcome::Quarantined
-            }
-        }
+    let mut parked = PARKED_GUEST_SESSION.lock();
+    if parked.is_none() {
+        return crate::guest_console::GuestKillOutcome::NoParked;
+    }
+    if teardown_svm_guest_session(&mut parked) {
+        crate::guest_console::GuestKillOutcome::TornDown
+    } else {
+        crate::guest_console::GuestKillOutcome::Quarantined
     }
 }
 
@@ -4225,13 +4273,17 @@ impl Drop for SvmPreemptGuard {
     }
 }
 
+/// The bounded VMRUN loop — shared verbatim by a fresh boot and a
+/// resumed park: `session` owns the VMCB (frozen or freshly prepared),
+/// the exit frame (guest GPRs at the last boundary), and the cumulative
+/// run state (exit budget + marker flags — a resumed session keeps the
+/// budget it was booted under; attach/detach cycles buy no new exits).
+/// A `~.` detach breaks the loop BEFORE the next VMRUN at a clean
+/// #VMEXIT boundary — the whole session is then resumable as-is.
 #[cfg(feature = "hypervisor-linux-smoke")]
 fn run_svm_linux_guest(
-    vmcb: &mut VmcbPage,
-    caps: SvmCapabilities,
+    session: &mut SvmGuestSession,
     host_save_pa: u64,
-    guest: &mut SvmLinuxGuest,
-    console_mode: bool,
 ) -> Result<
     (
         crate::arch::x86_64::vmx::LinuxGuestSmokeReport,
@@ -4317,12 +4369,12 @@ fn run_svm_linux_guest(
         }
         // COM2 transport: pull host bytes into the emulated UART before
         // interrupt delivery so a fresh byte earns an IRQ3 this entry.
-        drain_host_com2(guest, &mut state);
+        drain_host_com2(guest, state);
         // Console mode (SYS_GUEST_RUN): the operator's COM1 wire is the
         // second host→guest path — escape-parsed (`~.` detaches), same
         // IRQ3 delivery. The scripted COM2 transport keeps working in
         // parallel — guest mode adds, it never displaces.
-        drain_console_com1(guest, &mut state);
+        drain_console_com1(guest, state);
         if state.console_detach {
             crate::serial_println!(
                 "[GCONS] '~.' detach at exit#{} — returning to host shell",
@@ -4399,7 +4451,7 @@ fn run_svm_linux_guest(
                 state.pit_deferred = guest.pit.injectable();
             }
         }
-        let _status = unsafe { svm_vmrun_stub(vmcb.phys(), host_save_pa, &mut frame) };
+        let _status = unsafe { svm_vmrun_stub(vmcb.phys(), host_save_pa, frame) };
         frame.rax = vmcb.read_u64(VMCB_SAVE_RAX)?;
 
         let snapshot = SvmExitSnapshot::read(vmcb)?;
@@ -4498,32 +4550,32 @@ fn run_svm_linux_guest(
             if state.init_reached
                 && state.exit_count > state.init_exit_count + LINUX_POST_INIT_GRACE_EXITS
             {
-                svm_linux_dump_stdout_buffer(guest, &mut state);
+                svm_linux_dump_stdout_buffer(guest, state);
                 break;
             }
         }
 
         let resume = match snapshot.exitcode {
             SVM_EXIT_CPUID => {
-                handle_svm_linux_cpuid_exit(vmcb, &mut frame, snapshot, guest.pit.tsc_hz())?
+                handle_svm_linux_cpuid_exit(vmcb, frame, snapshot, guest.pit.tsc_hz())?
             }
             SVM_EXIT_IOIO => {
                 // Evidence-only: remember the last PIO port so the
                 // 8192-exit PIT-DBG sampler can name what the guest
                 // is spinning on during a silent window.
                 state.last_io_port = (snapshot.exitinfo1 >> 16) as u16;
-                handle_svm_linux_ioio_exit(vmcb, guest, &mut frame, snapshot, &mut state)?
+                handle_svm_linux_ioio_exit(vmcb, guest, frame, snapshot, state)?
             }
             SVM_EXIT_MSR => {
-                handle_svm_linux_msr_exit(vmcb, guest, &mut frame, snapshot, &mut state)?
+                handle_svm_linux_msr_exit(vmcb, guest, frame, snapshot, state)?
             }
             SVM_EXIT_NPF => {
-                handle_svm_linux_npf_exit(guest, snapshot, &mut state);
+                handle_svm_linux_npf_exit(guest, snapshot, state);
                 false
             }
             SVM_EXIT_HLT => {
                 state.hlt_seen = true;
-                svm_linux_hlt_exit(vmcb, guest, &mut state, &snapshot)
+                svm_linux_hlt_exit(vmcb, guest, state, &snapshot)
             }
             // Physical-interrupt pending while the guest ran — the INTR
             // intercept pulled us out so the pending LAPIC tick delivers
@@ -4678,7 +4730,6 @@ fn run_svm_linux_guest(
         com2_rx_guest: guest.uart2.inner.rx_bytes_guest,
         com2_dropped: guest.uart2.inner.rx_dropped,
     };
-    let _ = caps;
     Ok((report, outcome))
 }
 

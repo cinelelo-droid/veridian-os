@@ -473,6 +473,21 @@ pub const SYS_VIRTIO_READ_CFG: u64 = 76;
 /// contract (a feature-gated smoke payload, not a general VM verb —
 /// generic `Vm`/`Vcpu` cap flows are the R0.5 ABI).
 pub const SYS_GUEST_RUN: u64 = 77;
+
+/// `SYS_GUEST_RUN` RDI op selectors.
+pub const GUEST_RUN_OP_ATTACH: u64 = 0;
+pub const GUEST_RUN_OP_KILL: u64 = 1;
+pub const GUEST_RUN_OP_FRESH: u64 = 2;
+
+/// `GUEST_RUN_OP_KILL` return codes (not a session report — the verb
+/// decodes these contextually).
+///   0 — no session was parked (nothing to tear down).
+///   1 — the parked session's ASID was flushed and its resources freed.
+///   2 — the teardown flush failed: the session is QUARANTINED —
+///       retained, never freed, and no longer resumable.
+pub const GUEST_KILL_NONE: u64 = 0;
+pub const GUEST_KILL_TORN_DOWN: u64 = 1;
+pub const GUEST_KILL_QUARANTINED: u64 = 2;
 /// Session-end reason codes packed into the `SYS_GUEST_RUN` return.
 pub const GUEST_RUN_END_DETACH: u64 = 0;
 pub const GUEST_RUN_END_POWEROFF: u64 = 1;
@@ -492,6 +507,10 @@ pub const SYS_ERR_GUEST_PAYLOAD: u64 = u64::MAX - 22;
 /// The caller is not on CPU0 — the kernel armed a self-migration and
 /// this value tells the caller to `SYS_YIELD` once and retry.
 pub const SYS_ERR_GUEST_RETRY: u64 = u64::MAX - 23;
+/// `SYS_ERR_GUEST_OP`: the RDI op selector is not one of
+/// `GUEST_RUN_OP_ATTACH`/`_KILL`/`_FRESH` — refused without touching
+/// any parked or armed state.
+pub const SYS_ERR_GUEST_OP: u64 = u64::MAX - 24;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;

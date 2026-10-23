@@ -56,15 +56,45 @@ powershell.exe -ExecutionPolicy Bypass -File tools/create-disk.ps1 \
 
 ## Interactive guest console (`guest` verb → bidirectional COM1↔COM2 bridge)
 
-`SYS_GUEST_RUN` (abi 73, feature `guest-control`) claims COM1 for the
-operator: host keystrokes drain through the `~.` BOL-escape parser into
-the guest's emulated COM2, guest COM2 TX mirrors verbatim back onto
-COM1 (`write_byte_raw`), and `~.` at line start detaches back to the
-VeridianOS shell. While armed, ordinary COM1 TX is gated off (klog
-keeps the bytes) so kernel logs/`SYS_PRINT` can't interleave into the
-guest stream; fatal paths clear the gate first. One session at a time,
-CPU0-only, dedicated 1 MiB launch stack + 256 KiB underflow tripwire
-guard.
+`SYS_GUEST_RUN(op)` (abi **77** — renumbered from 73 at the integration
+merge, slots 73–76 belong to other lanes; feature `guest-control`)
+claims COM1 for the operator: host keystrokes drain through the `~.`
+BOL-escape parser into the guest's emulated COM2, guest COM2 TX mirrors
+verbatim back onto COM1 (`write_byte_raw`), and `~.` at line start
+detaches back to the VeridianOS shell. While armed, ordinary COM1 TX is
+gated off (klog keeps the bytes) so kernel logs/`SYS_PRINT` can't
+interleave into the guest stream; fatal paths clear the gate first. One
+session at a time, CPU0-only, dedicated 1 MiB launch stack + 256 KiB
+underflow tripwire guard.
+
+### Persistent session (park → reattach → kill), SVM backend
+
+`op` on RDI: `GUEST_RUN_OP_ATTACH` (0) resumes a `~.`-parked session or
+boots fresh; `GUEST_RUN_OP_FRESH` (2) retires the park first
+(`guest new`); `GUEST_RUN_OP_KILL` (1) tears the parked session down —
+§9.5 `SvmAsidFlush` doorbell on the recorded run-CPU mask, then free
+(flush failure quarantines fail-closed: retained, never freed).
+
+What the SVM park holds (and what it costs): a `SvmGuestSession` owns
+its VMCB page (the shared `BSP_SVM` VMCB cannot hold it — every
+`init_bsp_svm` wholesale-zeros that slot), the `SvmExitFrame` GPR set
+the VMCB never saves, the full `SvmLinuxGuest` (96 MiB guest RAM in the
+`linux-guest-96m` profile, NPT, IOPM/MSRPM, COM1/COM2 device state,
+PIC, accumulator-PIT), and the cumulative `SvmLinuxRunState` budget —
+attach/detach cycles buy no new exits. A parked guest executes NOTHING
+(no CPU, no background vCPU driver — "persistent" means *resident and
+resumable*, not running in the background); it holds ~100 MiB of pages
++ ASID 2's TLB residency until `guest kill` or any non-detach end
+(poweroff/quiet/cap/fault) tears it down.
+
+VMX boundary: `vmlaunch_linux_entry` runs the session inside one
+activation and `vmxoff_bsp` owns every end — a park would need
+VMCLEAR→VMXOFF with `BSP_HOST` retained plus a VMLAUNCH-resume entry
+loading guest GPRs from a saved `VmExitFrame` (feasible — VMCLEAR
+demotes launch-state to "clear" so re-entry must be VMLAUNCH — but
+unprovable on this lane's AMD-only KVM path). So on VMX `~.` detaches
+AND tears down: report bit4 set, bit6 (`parked`) clear, next attach is
+an honest fresh boot, `guest kill` returns `NoParked`.
 
 Run (git-bash, worktree root — the driver stages the ESP into WSL and
 owns the QEMU mutex side internally via its own lock discipline):
@@ -72,6 +102,8 @@ owns the QEMU mutex side internally via its own lock discipline):
 ```bash
 mkdir ../.lck-qemu && echo "lane04 gconsole $(date -Iseconds)" > ../.lck-qemu/holder.txt
 python tools/lane04-guest-console-session.py --timeout 300 --memory 512
+# persistent-session lifecycle proof (park/reattach/kill):
+python tools/lane04-guest-persist-session.py --timeout 300 --memory 512
 # ... rmdir ../.lck-qemu when done
 ```
 
@@ -81,6 +113,15 @@ underflow: `stack_hw=524288B`, `UNDERFLOW 123368B into guard`),
 `guest-console-20261021-212304.serial.txt` (1 MiB stack — `stack_hw=647656B`
 ≈632 KiB real appetite, clean). `.com2-transcript.txt` companions hold
 the parallel scripted COM2 session.
+
+Persistent-session evidence: `guest-persist-*.serial.txt` — 15 phases:
+`guest kill` on empty park → fresh boot → `V=lane04persist` set in the
+guest shell → `~.` parks → `guest` RESUMES (same shell —
+`echo RESUMED-[$V]` prints `RESUMED-[lane04persist]`, impossible on a
+fresh boot) → `~.` → `guest kill` tears down (`[GCONS] session #N torn
+down: asid=2 flush mask=0x1`) → `guest` boots fresh → `echo fresh[$V]`
+prints `fresh[]` (negative control — new shell, var gone) → `~.` →
+`guest kill` → `guest kill` again (`NoParked`, idempotent).
 
 Post-detach PMM #PF root cause (2026-10-20): launch+session stack
 appetite ≈647 KiB vs the then-512 KiB `GUEST_LAUNCH_STACK` — the
@@ -330,3 +371,107 @@ an *injection-edge* latch. Audited cases:
   the last THRI drain were discarded when `device_shutdown` masked the
   PIC and tore down the port (`[PIC] mask=0xff` → `reboot: System
   halted`). Payload-side fix: `tcdrain`+settle before `reboot()` (run9).
+
+## Persistent guest session (`~.` park / `guest` resume / `guest kill`)
+
+`SYS_GUEST_RUN(op)` (abi **77**, feature `guest-control`) — ops
+`ATTACH=0` / `KILL=1` / `FRESH=2`; kills return `GUEST_KILL_*` codes,
+runs return the packed report (reason bits[2:0], bit4 detached,
+bit5 resumed, bit6 parked, tx/rx counters, session id byte 56..63).
+
+**Audit verdict (pre-WIP semantics).** `guest` always booted a *fresh*
+guest and `~.` *tore the vCPU down* — detach was a full teardown, not a
+park. The persistence work makes `~.` park a live `SvmGuestSession`
+(guest RAM + NPT/IOPM/MSRPM + VMCB page + ASID/TLB obligations; no host
+CPU held, guest does not execute while detached) and `guest` resume it.
+`guest new`/`FRESH` retires any park through the §9.5 teardown before
+booting; `guest kill` runs the merged ASID-flush doorbell/INVEPT
+teardown, is idempotent (`NoParked`), and quarantines (never frees) on
+flush failure. VMX honestly reports `parked=false resumed=false` —
+every attach is a fresh boot there (park boundary documented at
+`vmx.rs` `launch_linux_guest_console`).
+
+**Evidence driver:** `tools/lane04-guest-persist-session.py` — 15-phase
+COM1 phase machine; needles use the *kernel* `[GCONS]` prints (direct
+UART writes) rather than the shell's c2p report lines, because queued
+shell output races the COM1 gate arm.
+
+**Live WSL2 KVM run — all 15 phases passed (~35s):**
+`kernel/logs/lane04/guest-persist-20261023-213314.serial.txt`
+(+ `.com2-transcript.txt`, `.qemu-int.log`).
+
+Verbatim beats:
+
+```
+[GCONS] kill done: outcome=Some(NoParked)            # guest kill, nothing parked
+[GCONS] enter — COM1 claimed for guest console     # fresh boot -> ~ #
+[GCONS] exit session=1 reason=0 resumed=false parked=true com2(tx=252 rx=30) dmap=true
+[GCONS] enter — COM1 claimed for guest console     # reattach (resumed path)
+~ # echo RESUMED-[$V]
+RESUMED-[lane04persist]                            # shell-local state survived the park
+[GCONS] exit session=1 reason=0 resumed=true parked=true com2(tx=368 rx=68)
+[GCONS] session #1 torn down: asid=2 flush mask=0x1 — guest RAM/NPT/VMCB freed
+[GCONS] kill done: outcome=Some(TornDown)
+[GCONS] enter — COM1 claimed for guest console     # fresh boot after kill
+~ # echo fresh[$V]
+fresh[]                                            # V empty — new shell, state reset
+[GCONS] session #2 torn down: asid=2 flush mask=0x1 — guest RAM/NPT/VMCB freed
+[GCONS] kill done: outcome=Some(TornDown)
+[GCONS] kill done: outcome=Some(NoParked)          # idempotent kill
+HOST_BACK                                          # host shell restored
+```
+
+**Stack/session-size fixes (root causes found during the lane).**
+- `SvmGuestSession` is ~49 KiB; moving it by value (take → new_fresh →
+  prep → run → teardown) overflowed the private launch stack into the
+  low-BSS page holding `DIRECT_MAP_READY`, flipping it false and making
+  `phys_to_ptr` dereference raw phys addrs (#PF at pop_free). The
+  parked session now lives in a static and every path mutates it
+  *in place* (`&mut SvmGuestSession`; teardown drops in place —
+  quarantine forgets, never frees). Launch stack 4 MiB + 256 KiB fill-
+  pattern guard + high-water report (`stack_hw` in `[GCONS] exit`).
+  Observed high-water ≈ 998 KiB fresh boot, ≈ 267 KiB resume.
+- Kill with nothing parked originally ran teardown on the caller's
+  256 KiB stack → live double fault. Kill now rides the same launch
+  stack (`LAUNCH_JOB_KILL`); `kill done: outcome=Some(NoParked)
+  stack_hw=465B` is the healthy empty-kill.
+
+**Console/UX bugs found by the driver.**
+- The `[guest] attaching` banner used to vanish on reattach: init wrote
+  it into the c2p shmem queue, which the console server only drains on
+  its next wake — while `SYS_GUEST_RUN` arms the COM1 gate in µs, and a
+  post-arm drain drops queued bytes to klog. Banner now goes through
+  `SYS_PRINT` (synchronous COM1) at `init/src/main.rs`
+  `shell_guest_console`.
+- The r15 wait-deadline unit is *scheduler ticks*, not µs — a "25_000"
+  settle sleep cost ~25 s of real time. `console_srv_poll_us`/`shell_
+  poll_us` = 5_000 ticks ⇒ console flush latency is up to ~5 s, not
+  5 ms — report lines can legitimately lag; kernel `[GCONS]` lines are
+  the authoritative ordering.
+
+**Host tests:** `cd /tmp && cargo test --release lane04
+--manifest-path kernel/tests/r01a-host/Cargo.toml` (run from outside
+the worktree so the parent `.cargo/config.toml`'s build-std does not
+leak in — running inside the tree yields a duplicate-`core` E0152;
+`RUST_MIN_STACK=8388608` if the default test-thread stack overflows on
+`e2e_msr_coverage_is_backend_dependent`). **103 passed / 0 failed**
+(lane04_guest_console 25, intercept-bitmap, pit-accum, uart16550,
+vmx-com2, kernel-stack, recv-stale-repair).
+
+**Known limitations.**
+- WSL2 nested-KVM L1 emulation intermittently refuses ring-3 re-entry
+  or stalls the boot smoke itself (QEMU `internal error, suberror 3`
+  and ~1-in-3 boot flakes) — environmental, not a lane defect; rerun.
+- A COM1 byte typed while a *parked* session exists is still delivered
+  to the host queue — a queued `guest` line executes as a real reattach
+  the moment the shell pops it (this is honest behavior, but a script
+  that blindly resends can queue a phantom attach — the driver now
+  waits on kernel markers).
+- A detached-park retains ~96 MiB guest RAM + tables + one VMCB + ASID
+  obligations indefinitely by design; `guest kill` / `guest new` are
+  the bounded retirement paths; quarantined sessions leak by fail-
+  closed policy.
+- Diagnostics retained intentionally: `<L*>`/`<R*>` launch/VMRUN
+  beacons, `<l:*>`/`<s:*>` heartbeats (all `hypervisor-linux-smoke`
+  gated), `[GCONS][WARN]` flag-page diff + stack high-water, PMM diag
+  prints (runtime flag `PMM_POP_DIAG`, off by default).
