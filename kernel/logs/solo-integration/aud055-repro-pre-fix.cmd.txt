@@ -1,0 +1,21 @@
+timestamp=2026-10-23T16:43:59Z
+runner=aud055-lifetime-worktree
+base=e34950b1f9e46e9cc9881a60f7e3b4d07d63d423
+command=RUST_MIN_STACK=16777216 cargo +nightly-2026-09-02 test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib aud055 -- --test-threads=1
+result=PRE-FIX EXPECTED FAILURE
+---
+running 1 test
+test aud055_tests::aud055_early_ready_window_permits_delete_or_second_claim_before_context_save ... FAILED
+
+failures:
+
+--
+thread 'aud055_tests::aud055_early_ready_window_permits_delete_or_second_claim_before_context_save' (40988) panicked at src\aud055_tests.rs:91:5:
+AUD-055 reproduced: claim=true delete=true late_write=true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+--
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 950 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

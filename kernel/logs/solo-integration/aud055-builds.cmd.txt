@@ -1,0 +1,20 @@
+timestamp=2026-10-23T17:34:42Z
+toolchain=nightly-2026-09-02 target=x86_64-unknown-none
+=== profile=default ===
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+exit=0
+=== profile=component-manifest,bringup-self-tests ===
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+exit=0
+=== profile=storage-d1 ===
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+exit=0
+=== profile=r01c2-smp-migration ===
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+exit=0
+=== profile=r02b-i3ar2-linearizable ===
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+exit=0
+=== profile=r01d-tlb-ack ===
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+exit=0
