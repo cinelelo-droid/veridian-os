@@ -982,14 +982,30 @@ mod tests {
             body.contains("spin_loop"),
             "retries must pace themselves (bounded spin; the stale receiver is BlockedOnReceive so yields cannot unstall it)"
         );
-        // A timeout is still terminal without retry (deadline already
-        // proved unreachability).
+        // Timeouts: since 6dff71055 ("bound the remaining transient
+        // windows") a timeout means "live but late" (a dead endpoint
+        // answers PEER_DEAD) and is retried — but on its OWN bounded
+        // counter, separate from the transient-refusal counter, and it
+        // must still terminate with a typed error.
         let timeout = body
-            .find("SYS_ERR_IPC_TIMEOUT => return Err")
-            .expect("timeout arm returns");
+            .find("SYS_ERR_IPC_TIMEOUT => {")
+            .expect("timeout arm exists");
+        let t_bump = body[timeout..]
+            .find("timeouts += 1")
+            .map(|o| timeout + o)
+            .expect("timeout retries are counted");
+        let t_bail = body[timeout..]
+            .find("return Err(\"registry lookup timed out\")")
+            .map(|o| timeout + o)
+            .expect("bounded timeout bail-out");
+        assert!(t_bump < t_bail, "timeout counter precedes its bail");
         assert!(
-            timeout < attempts || body[..attempts].contains("SYS_ERR_IPC_TIMEOUT"),
-            "timeout arm must not fall into the retry loop"
+            body[timeout..t_bail].contains("timeouts >= "),
+            "timeout retries must be bounded"
+        );
+        assert!(
+            timeout < attempts && t_bail < attempts,
+            "timeout arm must not share the transient-refusal counter"
         );
         // Success still marks registry_up exactly once.
         assert!(body.contains("registry up"), "up marker preserved");
