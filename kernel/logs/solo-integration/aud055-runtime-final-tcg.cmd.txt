@@ -1,5 +1,5 @@
-timestamp=2026-10-23T17:32:36Z
-final-code build+one-A3-cycle TCG smp=1
+timestamp=2026-10-23T17:36:00Z
+HEAD=2ab116547 final-code build+one-A3-cycle TCG smp=1
 build=ok
 [A1] vspace destroy: PASS leaves=8 tables=7 free_before=19943 free_after=19943
 [A2] cspace destroy: PASS cnodes=1 untypeds=1 frames=1 phys_freed=4194304 pmm_before=19943 pmm_after=19943
