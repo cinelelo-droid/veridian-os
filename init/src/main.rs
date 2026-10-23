@@ -6324,6 +6324,14 @@ const SPAWN_REPLY_ARGS_TOO_BIG: u64 = 13;
 /// but never returns carved bytes to the pool, so this verdict is
 /// PERMANENT for the boot (kill/reap does not recover it).
 const SPAWN_REPLY_UNTYPED_EXHAUSTED: u64 = 14;
+/// `run <name>`: the generation's whole mapped footprint (ELF PT_LOAD
+/// + stack + heap + argv pages) exceeds the per-row quota
+/// (`frameut::ROW_QUOTA_PAGES` = 256 pages — the 4 MiB spawn pool's
+/// fair share across DYN_SPAWN_MAX rows). Refused before the first
+/// carve: the row stays FREE and records the `quota-refused` epitaph.
+/// 20 keeps clear of the VFS reply domain (13..=19) — spawn-op reply
+/// codes are op-scoped, and no other op emits 20.
+const SPAWN_REPLY_QUOTA_EXCEEDED: u64 = 20;
 /// `run` request layout: word0 = op, words 1..=6 = the component name
 /// (48 bytes = SPAWN_NAME_MAX exactly), word 7 = `arg_len` — the byte
 /// count of the raw argument tail the shell staged at the head of the
@@ -6989,31 +6997,52 @@ fn spawn_op_mem() -> u64 {
         w.bytes(b")\r\n");
     }
     let rows = &raw const DYN_TASKS;
-    w.bytes(b"rows (mapped pages at spawn):\r\n");
+    w.bytes(b"rows (mapped pages at spawn; quota=");
+    w.u64_dec(frameut::ROW_QUOTA_PAGES);
+    w.bytes(b"/row):\r\n");
     let mut live = 0u64;
     for i in 0..DYN_SPAWN_MAX {
-        // Worst-case line: 5 + 48 (name) + ~20 (pages) + state
-        // word — ~100 B; bounded like `tasks`.
-        if !w.room(110) {
+        // Worst-case line: 5 + 48 (name) + ~30 (pages/cap + need=)
+        // — ~120 B; bounded like `tasks`.
+        if !w.room(130) {
             w.full = true;
             break;
         }
-        if unsafe { (*rows).state(i as usize) } != dynrows::DYN_ROW_LIVE {
-            continue;
+        if unsafe { (*rows).state(i as usize) } == dynrows::DYN_ROW_LIVE {
+            live += 1;
+            w.bytes(b"  [");
+            w.u64_dec(i);
+            w.bytes(b"] ");
+            unsafe {
+                w.bytes((*rows).name(i as usize));
+            }
+            let pages = unsafe { (*rows).mapped_pages(i as usize) };
+            // mapped=<pages>/<cap> — the per-row residency column is
+            // also the quota ledger: every LIVE generation was
+            // admitted under the cap it renders against.
+            w.bytes(b"  mapped=");
+            w.u64_dec(pages);
+            w.bytes(b"/");
+            w.u64_dec(frameut::ROW_QUOTA_PAGES);
+            w.bytes(b" pages (");
+            w.u64_dec(pages << 12);
+            w.bytes(b" B)\r\n");
+        } else if unsafe { (*rows).last_cause(i as usize) }
+            == dynrows::DYN_CAUSE_QUOTA
+        {
+            // A quota-refused spawn leaves no LIVE generation — but
+            // the refusal IS the quota evidence the row owes the
+            // operator: the name refused + the footprint rejected.
+            w.bytes(b"  [");
+            w.u64_dec(i);
+            w.bytes(b"] ");
+            unsafe {
+                w.bytes((*rows).last_name(i as usize));
+            }
+            w.bytes(b"  quota-refused need=");
+            w.u64_dec(unsafe { (*rows).quota_need(i as usize) });
+            w.bytes(b"pg\r\n");
         }
-        live += 1;
-        w.bytes(b"  [");
-        w.u64_dec(i);
-        w.bytes(b"] ");
-        unsafe {
-            w.bytes((*rows).name(i as usize));
-        }
-        let pages = unsafe { (*rows).mapped_pages(i as usize) };
-        w.bytes(b"  mapped=");
-        w.u64_dec(pages);
-        w.bytes(b" pages (");
-        w.u64_dec(pages << 12);
-        w.bytes(b" B)\r\n");
     }
     if live == 0 {
         w.bytes(b"  (none live - 'run <name>' spawns one)\r\n");
@@ -7258,6 +7287,30 @@ fn spawn_op_run(out: &RecvOutput) -> u64 {
                 (*(&raw mut DYN_TASKS)).clear_tcb_warm(row as usize);
             }
             return SPAWN_REPLY_UNTYPED_EXHAUSTED;
+        }
+        Err(crate::loader::SpawnFail::QuotaExceeded(need)) => {
+            // LANE-09 r6: the generation's whole mapped footprint
+            // exceeds the per-row quota — refused before ANY carve
+            // (the quota gate precedes even the pool preflight).
+            // Nothing was carved, the warm TCB cap survives
+            // untouched, and the row never left FREE — the refusal is
+            // recorded as the row's `last:` epitaph so `tasks`/`mem`
+            // surface it. Unlike UntypedExhausted no pool reset can
+            // lift the verdict: the bound is the image itself.
+            print("[spawn-srv] run refused: per-row memory quota\n");
+            print("[MM] quota row ");
+            print_u64(row);
+            print(" refused: need=");
+            print_u64(need);
+            print(" pages > cap=");
+            print_u64(crate::frameut::ROW_QUOTA_PAGES);
+            print("\n");
+            let _ = spawn_reap_row(row);
+            unsafe {
+                (*(&raw mut DYN_TASKS))
+                    .note_quota_refused(row as usize, &name[..typed_name_len], need);
+            }
+            return SPAWN_REPLY_QUOTA_EXCEEDED;
         }
         Err(crate::loader::SpawnFail::Failed) => {
             print("[spawn-srv] component spawn failed\n");
@@ -9373,6 +9426,16 @@ fn shell_run_command(shell_shmem: *mut SharedBuffer, mut name_ptr: *const u8, mu
             &raw const *b"run: frame pool exhausted (spawn budget gone; kill frees rows, not bytes)\r\n"
                 as *const u8,
             75,
+        );
+    } else if reply == SPAWN_REPLY_QUOTA_EXCEEDED {
+        // LANE-09 r6: the image's whole mapped footprint exceeds the
+        // 256-page per-row fair share — refused before the first
+        // carve; the serial [MM] quota line carries the exact need=.
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"run: quota refused - image footprint over the 256-page per-row cap\r\n"
+                as *const u8,
+            70,
         );
     } else if reply == SYS_ERR_IPC_TIMEOUT || reply == u64::MAX {
         shell_write_str(

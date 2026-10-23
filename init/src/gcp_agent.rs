@@ -29,7 +29,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 use veridian_shared::gcp_exec::{
     GcpExecMailbox, GcpExecRequest, GcpExecResult, ERRNO_EACCES, ERRNO_EIO, ERRNO_ENOENT,
-    ERRNO_ENOEXEC, ERRNO_ETIMEDOUT, GCP_EXEC_MAGIC, GCP_EXEC_NAME_MAX, GCP_EXEC_REQ_SLOTS,
+    ERRNO_ENOEXEC, ERRNO_ENOMEM, ERRNO_ETIMEDOUT, GCP_EXEC_MAGIC, GCP_EXEC_NAME_MAX, GCP_EXEC_REQ_SLOTS,
     GCP_EXEC_RES_SLOTS, GCP_EXEC_ST_DENIED, GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT,
     GCP_EXEC_USER_VA,
 };
@@ -253,6 +253,24 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
                 gcp_reap_row();
                 GCP_TCB_WARM.store(false, Ordering::Release);
                 break;
+            }
+            Err(crate::loader::SpawnFail::QuotaExceeded(need)) => {
+                // LANE-09 r6: the exec image's whole mapped footprint
+                // exceeds the per-generation quota — a POLICY bound
+                // no retry or pool reset can lift (it is a function of
+                // the image, not pool state). Refused before any
+                // carve; ENOMEM is the honest wire verdict.
+                print("[gcp-agent] spawn refused: per-row quota need=");
+                print_u64(need);
+                print("
+");
+                gcp_reap_row();
+                GCP_TCB_WARM.store(false, Ordering::Release);
+                // Push ENOMEM directly and return — the post-loop
+                // `!spawned` path would overwrite errno with EIO.
+                result.errno = ERRNO_ENOMEM;
+                gcp_push_result(mbox, &result);
+                return;
             }
             Err(crate::loader::SpawnFail::Failed) => {}
         }

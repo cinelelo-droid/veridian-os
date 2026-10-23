@@ -100,7 +100,8 @@ def main():
         ("tasks", b"faulted vec=14", 1.0),
         # mem again with all four rows populated — the pool watermarks
         # have moved and 'rows' lists the live mapped-page footprints.
-        ("mem", b"rows (mapped pages at spawn):", 1.0),
+        # r6 quota header: "rows (mapped pages at spawn; quota=256/row):"
+        ("mem", b"rows (mapped pages at spawn; quota=", 1.0),
         ("kill 0", b"kill: task 0 terminated", 1.0),
         ("kill 1", b"kill: task 1 terminated", 1.0),
         ("kill 2", b"kill: task 2 terminated", 1.0),

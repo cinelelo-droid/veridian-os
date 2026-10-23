@@ -7522,6 +7522,15 @@ pub mod lane09_pf_decode;
 #[cfg(test)]
 pub mod lane09_mem_telemetry;
 
+// Lane 09 (memory-mm) round 6: per-row spawn quota — the arithmetic
+// is exercised live by init/tests/exec-loader-host's quota_tests
+// (frameut/dynrows mounted verbatim); this file pins the guest-facing
+// wiring host tests cannot execute: loader gate ordering, reply-20
+// plumbing, shell verdict, GCP ENOMEM, memhog staging, and the
+// no-post-spawn-growth audit premise (vspace-map-anon stays off).
+#[cfg(test)]
+pub mod lane09_row_quota;
+
 /// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
 /// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ
 /// edge does not exist, so it forwards to the same mutual-exclusion

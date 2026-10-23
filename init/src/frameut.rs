@@ -87,6 +87,58 @@ pub const FRAME_BITS: u8 = veridian_shared::syscall_abi::FRAME_4K_SIZE_BITS; // 
 /// `spawn_component`'s fixed 4-page main stack.
 pub const STACK_PAGES: u64 = 4;
 
+// ─── LANE-09 r6 (per-generation mapped-page quota) ──────────────────
+//
+// Audit basis (this checkout, verified against kernel/src/syscall):
+// a spawn-pool child CANNOT grow its frame footprint after spawn —
+//   * `SYS_RETYPE` needs an Untyped cap; the child CSpace carries only
+//     self-TCB/endpoints/scratch + banked frame caps;
+//   * `SYS_VSPACE_MAP_ANON` is `#[cfg(feature = "vspace-map-anon")]`,
+//     default OFF — the documented "uncapped anon concession" stays
+//     refused in production builds;
+//   * there is no demand paging: a user #PF on an unmapped page parks
+//     the thread `Faulted`, it never allocates;
+//   * `SYS_FRAME_MAP`/`SYS_VSPACE_MAP_FRAME` can re-alias a banked
+//     frame at a second VA, but `MAX_MAPPINGS = 4` per frame bounds
+//     that to ≤3 extra PTEs each — page-table pages, never new data
+//     frames; and `SYS_VSPACE_CREATE` is registry-quota'd (128 slots,
+//     per-owner bound) with no frame grant attached.
+// So the mapped-page figure `spawn_component` returns is the child's
+// whole frame footprint, fixed at commit time — the honest place for
+// a per-process bound is AT SPAWN, inside the same preflight that
+// already models the aggregate pool fit.
+//
+/// Per-generation mapped-page quota — the largest `need_pages`
+/// (ELF PT_LOAD + STACK_PAGES + heap + argv) a single `spawn_component`
+/// may commit into one child VSpace.
+///
+/// Arithmetic: the slot-19 spawn pool is POOL_BYTES = 4 MiB =
+/// 1024 × 4 KiB pages; the dyn table seats DYN_SPAWN_MAX = 4 rows.
+/// The per-row fair share is 1024 / 4 = **256 pages (1 MiB)** — one
+/// over-quota generation can never starve the other seats of their
+/// share of MAPPED pages. Two honest caveats, both fail-closed:
+///   * the quota bounds MAPPED pages only — each spawn's non-page
+///     carves (CNode 4 KiB + endpoint 64 B + scratch 4 KiB ≈ 2.02
+///     pages) and the fifth pool consumer (the GCP exec child) still
+///     draw underneath it, so a table of at-cap generations can hit
+///     the aggregate `spawn_preflight` refusal first. That is the
+///     intended order: quota names the policy bound, preflight names
+///     the resource bound — both refuse before the first carve;
+///   * a refused spawn leaves the row FREE — nothing was carved, the
+///     warm TCB cap survives, and the same name retried after a pool
+///     reset evaluates the identical quota verdict (a function of the
+///     image alone, not pool state).
+pub const ROW_QUOTA_PAGES: u64 = (POOL_BYTES / 4096) / crate::dynrows::DYN_SPAWN_MAX as u64;
+
+/// Quota gate: may a generation whose whole mapped footprint would be
+/// `need_pages` pages be admitted? Pure predicate — `true` at or under
+/// the cap, `false` above. Compared `<=` so a generation landing
+/// exactly on its fair share is admitted (the aggregate pool check
+/// remains the tighter bound once other rows hold pages).
+pub fn quota_allows(need_pages: u64) -> bool {
+    need_pages <= ROW_QUOTA_PAGES
+}
+
 /// One kernel carve step: `UntypedMemory::retype` computes
 /// `aligned = (watermark + size - 1) & !(size - 1)` then
 /// `watermark = aligned + size`. `size_bits >= 64` is impossible on the

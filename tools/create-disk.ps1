@@ -422,6 +422,21 @@ if ($LASTEXITCODE -ne 0) {
 $FaultProbeElf = "target\x86_64-unknown-none\release\fault_probe"
 Write-Host "[BUILD] fault_probe ELF: $FaultProbeElf" -ForegroundColor Green
 
+# Lane-09 r6 per-row quota evidence payload: `run memhog` asks the
+# spawn service to admit a component whose whole mapped footprint
+# (its 2 MiB .bss data segment + stack + heap) exceeds the 256-page
+# per-row quota — refused AT SPAWN with the [MM] quota marker before
+# the first carve. Same agent.ld ABI and release-mode discipline.
+Write-Host "[BUILD] Building memhog process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "memhog" --manifest-path "memhog\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] memhog process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$MemhogElf = "target\x86_64-unknown-none\release\memhog"
+Write-Host "[BUILD] memhog ELF: $MemhogElf" -ForegroundColor Green
+
 $env:RUSTFLAGS = $oldRustflags
 
 # -----------------------------------------------------------------------------
@@ -448,6 +463,7 @@ Copy-Item $LlmAgentElf -Destination "target\llm_agent.elf"
 Copy-Item $HelloElf -Destination "target\hello.elf"
 Copy-Item $SpawnExitElf -Destination "target\spawn_exit.elf"
 Copy-Item $FaultProbeElf -Destination "target\fault_probe.elf"
+Copy-Item $MemhogElf -Destination "target\memhog.elf"
 if (-not $DisableMultiProcess) {
     Copy-Item $registryElf -Destination "target\registry.elf"
     Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
@@ -466,9 +482,9 @@ Set-Location target
 # picks it up by bare name like the other members.
 Set-Content -Path "hello.txt" -Value "Hello from the VeridianOS initramfs!`nThis file is served by 'cat' through the spawn service.`n" -NoNewline -Encoding Ascii
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "dummy.safetensors", "hello.txt")
+$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "memhog.elf", "dummy.safetensors", "hello.txt")
 if (-not $DisableMultiProcess) {
-    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "dummy.safetensors", "hello.txt")
+    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "memhog.elf", "dummy.safetensors", "hello.txt")
 }
 if ($StorageD1) {
     $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
