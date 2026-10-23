@@ -138,6 +138,45 @@ pub fn set_direct_map_ready() {
 /// observed `false` after a run is the signature of a stray write into
 /// the statics that neighbour `GUEST_LAUNCH_STACK` (the 2026-10-20
 /// teardown #PF root cause under bisection).
+/// DIAG (second-session launch #DF): armed only around the svm-vmcb
+/// `new_zeroed_order` alloc — `pop_free_from_color`/`push_free` then
+/// print every node phys they touch, naming the corrupted freelist
+/// entry whose direct-map deref faults.
+pub static PMM_POP_DIAG: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
+fn pmm_diag_phys(tag: u8, order: usize, color: usize, addr: u64) {
+    // Raw COM1 only exists on the freestanding build -- the host-test
+    // shim provides serial_println! but not crate::serial::SERIAL.
+    #[cfg(target_os = "none")]
+    {
+        if !PMM_POP_DIAG.load(core::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        let mut s = crate::serial::SERIAL.lock();
+        s.write_byte_raw(b'<');
+        s.write_byte_raw(tag);
+        s.write_byte_raw(b':');
+        for shift in [4u32, 0] {
+            let d = ((order as u64 >> shift) & 0xf) as u8;
+            s.write_byte_raw(b'0' + d);
+        }
+        s.write_byte_raw(b':');
+        for shift in [4u32, 0] {
+            let d = ((color as u64 >> shift) & 0xf) as u8;
+            s.write_byte_raw(b'0' + d);
+        }
+        s.write_byte_raw(b':');
+        for shift in [60u32, 56, 52, 48, 44, 40, 36, 32, 28, 24, 20, 16, 12, 8, 4, 0] {
+            let d = ((addr >> shift) & 0xf) as u8;
+            s.write_byte_raw(if d < 10 { b'0' + d } else { b'a' + d - 10 });
+        }
+        s.write_byte_raw(b'>');
+    }
+    #[cfg(not(target_os = "none"))]
+    let _ = (tag, order, color, addr);
+}
+
 pub fn direct_map_ready() -> bool {
     DIRECT_MAP_READY.load(Ordering::Acquire)
 }
@@ -515,6 +554,7 @@ impl BuddyAllocator {
     /// Push a block onto the free list for the given order.
     fn push_free(&mut self, order: usize, addr: u64) {
         let color = self.get_color(addr);
+        pmm_diag_phys(b'P', order, color, addr);
         unsafe {
             let block = Self::phys_to_ptr::<FreeBlock>(addr);
             (*block).next = self.free_lists[color][order];
@@ -529,6 +569,10 @@ impl BuddyAllocator {
         if addr == 0 {
             return None;
         }
+        // DIAG (second-session launch #DF): the next deref faults when
+        // `addr` is a scribbled head — print order/color/addr raw so the
+        // serial log names the corrupt node (console gate bypassed).
+        pmm_diag_phys(b'p', order, color, addr);
         unsafe {
             let block = Self::phys_to_ptr::<FreeBlock>(addr);
             self.free_lists[color][order] = (*block).next;
@@ -625,6 +669,33 @@ impl BuddyAllocator {
         self.allocate_with_color(order, None)
     }
 
+    /// DIAG (second-session launch #DF): print `free(addr)` calls whose
+    /// `addr` cannot be a real block base — the corrupted freelist head
+    /// `0x1070` was pushed by one of these. Ungated COM1 (the console
+    /// gate hides everything inside a guest session).
+    fn diag_bad_free(&self, addr: u64, order: usize) {
+        // Raw COM1 is freestanding-only (host-test has no
+        // crate::serial::SERIAL).
+        #[cfg(target_os = "none")]
+        if addr & 0xfff != 0 || addr < 0x10_0000 || addr >= 0x2000_0000 {
+            let mut s = crate::serial::SERIAL.lock();
+            for &b in b"<FREE!o=".iter() {
+                s.write_byte_raw(b);
+            }
+            for shift in [4u32, 0] {
+                s.write_byte_raw(b'0' + ((order as u64 >> shift) & 0xf) as u8);
+            }
+            s.write_byte_raw(b'=');
+            for shift in [60u32, 52, 44, 36, 28, 20, 12, 4] {
+                let d = ((addr >> shift) & 0xf) as u8;
+                s.write_byte_raw(if d < 10 { b'0' + d } else { b'a' + d - 10 });
+            }
+            s.write_byte_raw(b'>');
+        }
+        #[cfg(not(target_os = "none"))]
+        let _ = (addr, order);
+    }
+
     /// Free a block of the given order.
     ///
     /// Attempts to coalesce with the buddy block. If the buddy is also
@@ -635,6 +706,7 @@ impl BuddyAllocator {
     /// the free is structurally invalid; `NotOwned`/`DoubleFree` are
     /// reserved for the bitmap-backed detector and are not returned today.
     pub fn free(&mut self, addr: PhysAddr, order: usize) -> Result<(), PmmError> {
+        self.diag_bad_free(addr.as_u64(), order);
         if !self.initialized {
             return Err(PmmError::NotInitialised);
         }

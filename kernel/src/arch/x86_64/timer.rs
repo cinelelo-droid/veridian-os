@@ -123,6 +123,33 @@ pub fn timer_tick() {
     // scheduler::timer_tick — this call is the reporting tail only.
     #[cfg(feature = "lane06-irq-stack-probe")]
     crate::irq_probe::tick_report(tick);
+
+    // DIAG (lane04 persist, post-session input dead): every ~2s print
+    // COM1 LSR + telemetry console flag + cpu on the raw wire.
+    // `<l:XXf:YcZ>` answers "is the host UART holding undrained bytes"
+    // (LSR.DR), "does the kernel still think a guest session owns COM1"
+    // (f), and "did IRQ0 stay on CPU0" (c) — the all-cpu print catches
+    // an IRQ that moved off BSP, and a stop in the marks themselves is
+    // the proof that PIT ticking died with the session.
+    #[cfg(feature = "hypervisor-linux-smoke")]
+    if tick % 200 == 0 {
+        let lsr = crate::serial::SERIAL.lock().lsr();
+        let f = crate::syscall::guest_console_active() as u8;
+        let mut s = crate::serial::SERIAL.lock();
+        for b in *b"<l:" {
+            s.write_byte_raw(b);
+        }
+        for shift in [4u32, 0] {
+            let d = ((lsr >> shift) & 0xf) as u8;
+            s.write_byte_raw(if d < 10 { b'0' + d } else { b'a' + d - 10 });
+        }
+        s.write_byte_raw(b'f');
+        s.write_byte_raw(b':');
+        s.write_byte_raw(b'0' + f);
+        s.write_byte_raw(b'c');
+        s.write_byte_raw(b'0' + (cpu as u8));
+        s.write_byte_raw(b'>');
+    }
 }
 
 /// Get the current tick count.

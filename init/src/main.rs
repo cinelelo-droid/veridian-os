@@ -10268,10 +10268,17 @@ fn shell_guest_console(shell_shmem: *mut SharedBuffer, op: u64) {
         shell_guest_kill(shell_shmem);
         return;
     }
+    // Banner goes through SYS_PRINT (synchronous COM1), not the c2p
+    // shmem queue: a queued write only reaches COM1 on the console
+    // server's next wake, while SYS_GUEST_RUN arms the guest-console
+    // COM1 gate within microseconds of entry -- a post-arm drain drops
+    // the queued bytes to klog (that is how the reattach banner once
+    // vanished; a timed-wait "settle" here is unusable anyway because
+    // the r15 deadline unit is scheduler ticks, not us).
     let m: &[u8] = b"[guest] attaching to lane-04 Linux guest console...\r\n";
-    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    shell_print(m.as_ptr(), m.len());
     let m: &[u8] = b"[guest] escape: '~.' at line start returns to the VeridianOS shell\r\n";
-    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    shell_print(m.as_ptr(), m.len());
     // The VMCB/host-save state is a CPU0-owned object — a first call
     // arriving on another core gets SYS_ERR_GUEST_RETRY with a
     // self-migration armed; yield once and retry. The retry is bounded

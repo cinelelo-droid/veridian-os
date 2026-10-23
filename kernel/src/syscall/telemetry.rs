@@ -60,7 +60,21 @@ pub fn record_syscall() {
         if TELEMETRY_PHYS_FRAME != 0 {
             let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
                 as *const TelemetryData;
-            (*ptr).syscall_count.fetch_add(1, Ordering::Relaxed);
+            let n = (*ptr).syscall_count.fetch_add(1, Ordering::Relaxed) + 1;
+            // DIAG (lane04 persist): independent-of-ticks heartbeat —
+            // every 2048th syscall prints cpu index raw. If syscall
+            // marks keep flowing while `<l:` tick marks stop, PIT IRQ0
+            // died; if both stop, the CPU/userspace itself is wedged.
+            #[cfg(feature = "hypervisor-linux-smoke")]
+            if n % 2048 == 0 {
+                let cpu = crate::mm::tlb::current_cpu_index() as u8;
+                let mut s = crate::serial::SERIAL.lock();
+                s.write_byte_raw(b'<');
+                s.write_byte_raw(b's');
+                s.write_byte_raw(b':');
+                s.write_byte_raw(b'0' + (cpu & 0xf));
+                s.write_byte_raw(b'>');
+            }
         }
     }
 }
