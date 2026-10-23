@@ -13,9 +13,13 @@
 #                                 adds 2 agent banner markers (11 -> 13)
 #     --extra-step 'cmd=>expect'  extra shell step (repeatable; with --scripted-shell)
 #     --console-markers           Linux-only extension (NOT in the .ps1 default
-#                                 profile): also require '[console-srv] TTY
-#                                 online' + '[shell] online' and reject
-#                                 '[init] console stack frame map failed'.
+#                                 profile): also require init's Phase-6
+#                                 success line '[init] Interactive shell is
+#                                 live on COM1' (printed only after console +
+#                                 shell are up; '[shell] online' / '[console-srv]
+#                                 TTY online' race each other, so neither is
+#                                 ordered) and reject '[init] console stack
+#                                 frame map failed'.
 #                                 Cheap Phase-6 check when the full shell probe
 #                                 is too slow for this TCG host.
 #     --extra-marker STR          literal marker appended to the chain (repeatable)
@@ -56,7 +60,7 @@ while [[ $# -gt 0 ]]; do
     --extra-step) EXTRA_STEPS+=("--extra-step" "$2"); shift 2;;
     --extra-marker) EXTRA_DRV+=("--extra-marker" "$2"); shift 2;;
     --extra-reject) EXTRA_DRV+=("--extra-reject" "$2"); shift 2;;
-    --console-markers) EXTRA_DRV+=(--extra-marker "[console-srv] TTY online" --extra-marker "[shell] online"
+    --console-markers) EXTRA_DRV+=(--extra-marker "[init] Interactive shell is live on COM1"
                                    --extra-reject "[init] console stack frame map failed"); shift;;
     --smp) SMP="$2"; shift 2;;
     --kernel-features) KF="$2"; shift 2;;
@@ -65,7 +69,7 @@ while [[ $# -gt 0 ]]; do
     --build-timeout) BUILD_TIMEOUT="$2"; shift 2;;
     --log-dir) LOG_DIR="$2"; shift 2;;
     --target-root) ROOT="$(cd "$2" && pwd)"; shift 2;;
-    -h|--help) sed -n '2,45p' "$0"; exit 0;;
+    -h|--help) sed -n '2,49p' "$0"; exit 0;;
     *) echo "unknown option: $1" >&2; exit 1;;
   esac
 done
