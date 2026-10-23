@@ -10,7 +10,8 @@ use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
 use libveridian::ipc::{OP_PROCESS, OP_REGISTER, RegisterRequest, ServiceName};
 use libveridian::syscalls::{
-    ipc_call, ipc_receive, print, set_affinity, signal, tcb_configure, tcb_create, tcb_start,
+    ipc_call, ipc_receive, print, set_affinity, signal, tcb_configure, tcb_create_named,
+    tcb_start,
     thread_arg0, vspace_map_frame, wait, yield_now,
 };
 use libveridian::types::{
@@ -70,6 +71,32 @@ pub extern "C" fn _start() -> ! {
     libveridian::allocator::init_heap(heap_start as usize, heap_size as usize);
     print("[llm_agent] Heap initialized (pre-provisioned)!\n");
 
+    // LANE-09 heap-OOM evidence (opt-in, feature `lane09-heap-oom-probe`):
+    // first work after heap-init — the arena is live, and the run stays
+    // inside the QEMU marker window (the smoke/bench suite alone burns
+    // >120s under TCG). (a) `try_reserve` on an oversize request is the
+    // typed-refusal shape — the allocator declines and `Err` comes back,
+    // no panic; (b) an infallible `vec!` past the arena size reaches
+    // `#[alloc_error_handler]`, which prints the `[MM] heap alloc error
+    // size=.. align=..` marker over SYS_PRINT and THEN panics — the task
+    // panic banner follows; the task dies here (registry/console init on
+    // other threads is unaffected).
+    #[cfg(feature = "lane09-heap-oom-probe")]
+    {
+        print("[LANE09] heap-oom: begin\n");
+        let mut probe: alloc::vec::Vec<u8> = alloc::vec::Vec::new();
+        let refused = probe
+            .try_reserve_exact(libveridian::types::LLM_HEAP_SIZE as usize + 1)
+            .is_err();
+        print("[LANE09] heap-oom: try_reserve refused=");
+        print(if refused { "yes\n" } else { "no\n" });
+        print("[LANE09] heap-oom: forcing infallible alloc past arena size (expect [MM] heap alloc error + PANIC)\n");
+        let _bomb: alloc::vec::Vec<u8> =
+            alloc::vec![0xABu8; libveridian::types::LLM_HEAP_SIZE as usize + 1];
+        print("[LANE09] heap-oom: UNREACHABLE — oversize alloc succeeded\n");
+        core::hint::black_box(&_bomb);
+    }
+
     let workers = init_smp_workers();
     print("[llm_agent] SMP workers online: ");
     print_u64(workers as u64);
@@ -93,6 +120,8 @@ pub extern "C" fn _start() -> ! {
     wait_for_vision_agent();
 
     print("[llm_agent] Zero-Copy IPC Transaction complete. Idling...\n");
+
+
     loop {
         yield_now();
     }
@@ -247,7 +276,9 @@ fn init_smp_workers() -> usize {
     let mut started = 0usize;
     for worker in 0..LLM_WORKER_COUNT {
         let tcb_slot = CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT + worker as u64;
-        let tid = tcb_create(tcb_slot, (worker + 1) as u64);
+        // LANE-09 naming: workers all carry "llm-worker" — the tid in
+        // the same kernel line distinguishes them.
+        let tid = tcb_create_named(tcb_slot, (worker + 1) as u64, b"llm-worker");
         if tid == u64::MAX {
             print("[llm_agent] worker tcb_create failed\n");
             break;

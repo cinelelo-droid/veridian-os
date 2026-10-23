@@ -658,8 +658,8 @@ mod tests {
     /// Lane-07 QEMU finding: a queued SYS_CALL sender popped by the
     /// server's SYS_REPLY_RECV (`ep.pop_send()` chained-next-client path)
     /// was transitioned to BlockedOnReceive WITHOUT pairing
-    /// `reply_thread = Some(server_idx)`. The server's next reply then
-    /// failed its `reply_thread == Some(server_idx)` liveness check, the
+    /// `reply_server = Some(server_idx)`. The server's next reply then
+    /// failed its `reply_server == Some(server_idx)` liveness check, the
     /// reply was dropped, and the caller burned out its deadline —
     /// exactly the "dead service wedges a dependent" failure this lane
     /// exists to prevent. Pin the contract: every site that re-states a
@@ -667,9 +667,10 @@ mod tests {
     #[test]
     fn kernel_chained_caller_reply_link_is_paired() {
         let src = read_src("kernel/src/syscall/mod.rs");
-        // The reply-side liveness check itself.
+        // The reply-side liveness check itself — the CALLER-side pin
+        // (`reply_server` after the lane-07 reply-pin split).
         assert!(
-            src.contains("tcb.reply_thread == Some(server_idx)"),
+            src.contains("tcb.reply_server == Some(server_idx)"),
             "reply path must verify the caller still waits on this server"
         );
         // Every peer-state conversion to BlockedOnReceive in the queued-
@@ -959,7 +960,7 @@ mod tests {
             "SYS_CALL queued-sender resume reads frame.rax"
         );
         assert!(
-            drain_body.contains("entry.tcb.reply_thread = None"),
+            drain_body.contains("entry.tcb.reply_server = None"),
             "no dead reply link survives the drain"
         );
 
@@ -972,8 +973,12 @@ mod tests {
         let sweep = sched.find("fn fail_dead_ipc_peers(").unwrap();
         let sweep_body = &sched[sweep..sweep + 4000];
         assert!(
-            sweep_body.contains("entry.tcb.reply_thread == Some(dying_idx)"),
+            sweep_body.contains("entry.tcb.reply_server == Some(dying_idx)"),
             "the sweep finds callers bound to the dead thread"
+        );
+        assert!(
+            sweep_body.contains("entry.tcb.reply_thread == Some(dying_idx)"),
+            "the sweep also drops owed-reply pins naming the dead client"
         );
         assert!(sweep_body.contains("SYS_ERR_IPC_PEER_DEAD"));
         assert!(

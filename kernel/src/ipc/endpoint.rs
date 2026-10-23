@@ -856,7 +856,7 @@ impl IpcEndpoint {
     /// sender with `error`: the typed error is stamped into
     /// `pending_send_error` (the `SYS_SEND` resume slot) AND the saved
     /// frame's `rax` (the `SYS_CALL` queued-sender resume reads the
-    /// frame), and `reply_thread` is cleared so no dead name survives.
+    /// frame), and `reply_server` is cleared so no dead name survives.
     /// The popped waiters are pushed into `woken` for the caller to
     /// unblock after CAP_SPACE is released (collect-then-unblock, the
     /// same discipline as the IPC-timeout purge). Returns how many
@@ -915,7 +915,11 @@ impl IpcEndpoint {
             if let Some(ref mut entry) = *THREADS[idx].lock() {
                 if entry.tcb.generation == generation {
                     entry.tcb.pending_send_error = Some(error);
-                    entry.tcb.reply_thread = None;
+                    // Lane-07 (reply-pin split): the failed waiter's
+                    // caller-side pin is wait-instance residue — drop it.
+                    // Its `reply_thread` (a reply IT owes someone else)
+                    // is a separate live obligation and survives.
+                    entry.tcb.reply_server = None;
                     let f = entry.tcb.syscall_frame;
                     if f != 0 {
                         unsafe {
@@ -924,6 +928,14 @@ impl IpcEndpoint {
                     }
                 }
             }
+            // LANE-09 pin (bounded-collection "alloc" honesty): `woken`
+            // has capacity MAX_THREADS and this loop pops at most one
+            // waiter per `0..MAX_THREADS` iteration, so the push can
+            // never overflow — `let _ =` is the honest receipt, not a
+            // dropped wake. If that bound equality ever breaks, the
+            // failure mode is a waiter's typed error already stored
+            // above but its wake silently dropped — do not widen the
+            // loop bound without widening `woken`.
             let _ = woken.push(PoppedPeer { idx, generation });
             count += 1;
         }
@@ -982,7 +994,7 @@ impl IpcEndpoint {
     /// frame's `rax` (the queued SYS_CALL sender's resume reads the
     /// frame); parked receivers get the saved frame's `rax` only — the
     /// SYS_RECV/REPLY_RECV resume reads it when `take_pending_ipc`
-    /// returns empty. `reply_thread` is cleared either way so no dead
+    /// returns empty. `reply_server` is cleared either way so no dead
     /// name survives the teardown. Returns the number of waiters queued
     /// for wake.
     fn drain_dead_queue(
@@ -1006,7 +1018,11 @@ impl IpcEndpoint {
                     if sending {
                         entry.tcb.pending_send_error = Some(error);
                     }
-                    entry.tcb.reply_thread = None;
+                    // Lane-07 (reply-pin split): drop the caller-side
+                    // reply-wait pin (wait-instance residue); the
+                    // server-side `reply_thread` owed-pin is an
+                    // unrelated live obligation and must survive.
+                    entry.tcb.reply_server = None;
                     let f = entry.tcb.syscall_frame;
                     if f != 0 {
                         unsafe {

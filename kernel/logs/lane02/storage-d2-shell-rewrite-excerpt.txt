@@ -1,0 +1,153 @@
+lane-02 r6 runtime evidence — storage-d2 shell gate excerpt
+serial: target/ci-manual/vfs-shell-storage.serial.log (47/47 steps, run 3)
+driver: target/ci-manual/vfs-shell-drive.py --mode storage
+image:  storage-d1.scratch.img sha256=95627a659f007619fd2a6f9e2a574f47a28c543029b00497a4299c93198b9422
+
+veridian> echo hello > ci.txt
+[spawn-srv] request w0=11
+[D3] vfs server: rewrite ok
+[spawn-srv] vfs rewrite committed
+echo -> 'ci.txt'
+veridian> stat ci.txt
+[spawn-srv] request w0=14
+[spawn-srv] vfs stat served
+stat 'ci.txt': size=5 type=file writable=1 open=0
+veridian> hexdump ci.txt
+[spawn-srv] request w0=12
+[spawn-srv] hexdump served 5 bytes
+00000000  68 65 6c 6c 6f                                    |hello|
+veridian> cat ci.txt
+[spawn-srv] request w0=8
+[spawn-srv] vfs read served 5 bytes
+helloveridian> echo bye > ci.txt
+[spawn-srv] request w0=11
+[D3] vfs server: rewrite ok
+[spawn-srv] vfs rewrite committed
+echo -> 'ci.txt'
+veridian> stat ci.txt
+[spawn-srv] request w0=14
+[spawn-srv] vfs stat served
+stat 'ci.txt': size=3 type=file writable=1 open=0
+veridian> hexdump ci.txt
+[spawn-srv] request w0=12
+[spawn-srv] hexdump served 3 bytes
+00000000  62 79 65                                          |bye|
+veridian> cat ci.txt
+[spawn-srv] request w0=8
+[spawn-srv] vfs read served 3 bytes
+byeveridian> write ci.txt 0123456789ABCDEF
+[spawn-srv] request w0=11
+[D3] vfs server: rewrite ok
+[spawn-srv] vfs rewrite committed
+write: 16 bytes at offset 0 in 'ci.txt'
+veridian> cat ci.txt
+[spawn-srv] request w0=8
+[spawn-srv] vfs read served 16 bytes
+0123456789ABCDEFveridian> stat ci.txt
+[spawn-srv] request w0=14
+[spawn-srv] vfs stat served
+stat 'ci.txt': size=16 type=file writable=1 open=0
+veridian> hexdump ci.txt
+[spawn-srv] request w0=12
+[MM] timer queue full on cpu=0 — purged stale events (kept=2)
+[spawn-srv] hexdump served 16 bytes
+00000000  30 31 32 33 34 35 36 37  38 39 41 42 43 44 45 46  |0123456789ABCDEF|
+veridian> df
+[spawn-srv] request w0=15
+[spawn-srv] vfs df served
+vfs volume: entries=5/6 open=0/16 file_bytes=1402
+  allocated tail: 7 sectors (3584 B) + superblock
+  capacity: 16384 sectors (8388608 B)
+  free tail:  16377 sectors (8385024 B)
+veridian> cp ci.txt ci2.txt
+[spawn-srv] request w0=16
+[VFS] stat miss
+[D3] vfs server: create ok
+[spawn-srv] vfs copy committed
+cp: 'ci.txt' -> 'ci2.txt'
+veridian> cat ci2.txt
+[spawn-srv] request w0=8
+[spawn-srv] vfs read served 16 bytes
+0123456789ABCDEFveridian> cp ci.txt ci2.txt
+[spawn-srv] request w0=16
+[spawn-srv] vfs copy: destination exists
+cp: 'ci2.txt' already exists
+veridian> cat ci2.txt
+[spawn-srv] request w0=8
+[spawn-srv] vfs read served 16 bytes
+0123456789ABCDEFveridian> write ci.txt NEW-CONTENT
+[spawn-srv] request w0=11
+[D3] vfs server: rewrite ok
+[spawn-srv] vfs rewrite committed
+write: 11 bytes at offset 0 in 'ci.txt'
+veridian> cp -f ci.txt ci2.txt
+[spawn-srv] request w0=16
+[D3] vfs server: rewrite ok
+[spawn-srv] vfs copy: overwrite committed
+cp: 'ci.txt' -> 'ci2.txt'
+veridian> stat ci2.txt
+[spawn-srv] request w0=14
+[spawn-srv] vfs stat served
+stat 'ci2.txt': size=11 type=file writable=1 open=0
+veridian> hexdump ci2.txt
+[spawn-srv] request w0=12
+[spawn-srv] hexdump served 11 bytes
+00000000  4e 45 57 2d 43 4f 4e 54  45 4e 54                 |NEW-CONTENT|
+veridian> cat ci2.txt
+[spawn-srv] request w0=8
+[MM] timer queue full on cpu=0 — purged stale events (kept=2)
+[spawn-srv] vfs read served 11 bytes
+NEW-CONTENTveridian> write ci.txt OVER
+[spawn-srv] request w0=11
+[D3] vfs server: rewrite ok
+[spawn-srv] vfs rewrite committed
+write: 4 bytes at offset 0 in 'ci.txt'
+veridian> mv ci.txt ci2.txt
+[spawn-srv] request w0=17
+[D3] vfs server: rename ok
+[spawn-srv] vfs rename ok
+mv: 'ci.txt' -> 'ci2.txt'
+veridian> cat ci2.txt
+[spawn-srv] request w0=8
+[spawn-srv] vfs read served 4 bytes
+OVERveridian> hexdump ci2.txt
+[spawn-srv] request w0=12
+[spawn-srv] hexdump served 4 bytes
+00000000  4f 56 45 52                                       |OVER|
+veridian> stat ci2.txt
+[spawn-srv] request w0=14
+[spawn-srv] vfs stat served
+stat 'ci2.txt': size=4 type=file writable=1 open=0
+veridian> stat ci.txt
+[spawn-srv] request w0=14
+[VFS] stat miss
+stat: 'ci.txt' not found
+veridian> mkdir sub
+mkdir: VRD1FS is a flat layout - no directories
+veridian> rmdir sub
+rmdir: VRD1FS is a flat layout - no directories
+veridian> write hello.txt X
+[spawn-srv] request w0=11
+[spawn-srv] vfs write: entry is read-only
+write: 'hello.txt' is read-only
+veridian> rm ci2.txt
+[spawn-srv] request w0=10
+[D3] vfs server: delete ok
+[spawn-srv] vfs delete ok
+rm: 'ci2.txt' removed
+veridian> rm ci.txt
+[spawn-srv] request w0=10
+[VFS] delete err=0xffffffffffffffff
+[VFS] stat miss
+rm: 'ci.txt' not found
+veridian> cat ci.txt
+[spawn-srv] request w0=8
+[VFS] stat miss
+[spawn-srv] vfs read: name miss
+cat: 'ci.txt' not found
+  hint: 'ls' lists mounted files, 'lsinit' initramfs
+veridian> lsinit
+[spawn-srv] request w0=2
+[spawn-srv] ls served 9 initramfs entries
+initramfs contents (9 entries):
+   4498384  registry.elf

@@ -807,6 +807,63 @@ impl PageTableManager {
         }
     }
 
+    /// LANE-09 #PF decode: the leaf mapping's effective ring-3
+    /// permissions for `virt`, folded over every walked level — `USER`
+    /// and `WRITABLE` are ANDed down the ladder (a supervisor or
+    /// read-only level denies the leaf), `NO_EXECUTE` is ORed (one
+    /// non-exec level poisons the whole leaf). A huge leaf at PDPT/PD
+    /// ends the walk early, matching `translate_user`.
+    ///
+    /// Returns the folded mask (`PageFlags::USER | WRITABLE |
+    /// NO_EXECUTE` bits only), or `None` when no present leaf exists.
+    /// Read-only; the #PF park path runs this on the faulting CR3 to
+    /// refine a P=1 fault into write-to-RO vs supervisor-page — it does
+    /// NOT lock the VMM, since it reads tables by physical address
+    /// through the direct map only.
+    pub fn effective_perms(&self, virt: VirtAddr) -> Option<u64> {
+        const FOLD_MASK: u64 = PageFlags::USER.0 | PageFlags::WRITABLE.0;
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        let pt_idx = virt.pt_index();
+
+        unsafe {
+            // `eff` is the AND-folded U/S+R/W; `nx` is the ORed NX.
+            let mut eff = FOLD_MASK;
+            let mut nx = 0u64;
+            // Returns false when `entry` is not present (walk dead-ends).
+            fn fold_entry(eff: &mut u64, nx: &mut u64, entry: u64) -> bool {
+                *eff &= entry & (PageFlags::USER.0 | PageFlags::WRITABLE.0);
+                *nx |= entry & PageFlags::NO_EXECUTE.0;
+                PageTable::pte_present(entry)
+            }
+
+            let pml4e = Self::table_at(self.pml4_phys).entries[pml4_idx];
+            if !fold_entry(&mut eff, &mut nx, pml4e) {
+                return None;
+            }
+            let pdpte = Self::table_at(PageTable::pte_addr(pml4e)).entries[pdpt_idx];
+            if !fold_entry(&mut eff, &mut nx, pdpte) {
+                return None;
+            }
+            if PageTable::pte_huge(pdpte) {
+                return Some(eff | nx);
+            }
+            let pde = Self::table_at(PageTable::pte_addr(pdpte)).entries[pd_idx];
+            if !fold_entry(&mut eff, &mut nx, pde) {
+                return None;
+            }
+            if PageTable::pte_huge(pde) {
+                return Some(eff | nx);
+            }
+            let pte = Self::table_at(PageTable::pte_addr(pde)).entries[pt_idx];
+            if !fold_entry(&mut eff, &mut nx, pte) {
+                return None;
+            }
+            Some(eff | nx)
+        }
+    }
+
     /// Snapshot all available translation levels for `virt` without modifying
     /// the address space.  This is intended for pre-entry diagnostics.
     ///
@@ -1411,8 +1468,9 @@ pub fn update_vspace_affinity(old_pml4: PhysAddr, new_pml4: PhysAddr, cpu: usize
 /// Reclaim report for PMM conservation assertions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DestroyVSpaceReport {
-    /// User leaf frames returned to the PMM (kernel-owned shared pages,
-    /// e.g. the telemetry frame, are skipped by design).
+    /// User leaf frames returned to the PMM (kernel-owned shared pages —
+    /// the telemetry frame and the live gcp-exec mailbox frame — plus
+    /// cap-owned leaves are skipped by design).
     pub leaf_frames: usize,
     /// Page-table frames returned to the PMM: intermediate tables plus
     /// the PML4 itself.
@@ -1481,6 +1539,73 @@ unsafe fn user_half_teardown_check(root: PhysAddr) -> Result<(), &'static str> {
         }
         Ok(())
     }
+}
+
+/// LANE-09 r7 (`vspace-map-anon` quota seam): count the PRESENT user-half
+/// leaf PTEs of `root` — every mapped 4 KiB page the VSpace currently
+/// holds, derived from the tables themselves so the figure needs no
+/// shadow ledger (spawn-installed pages, frame-cap mappings, provisioned
+/// stacks, kernel-shared leaves AND earlier anon growth all show up the
+/// same way). A PS-bit leaf counts its full extent: user-half huge pages
+/// are not creatable in-tree, but an over-count fails closed on the
+/// budget check, never under.
+///
+/// Caller context: the `SYS_VSPACE_MAP_ANON` arm walks the RUNNING
+/// caller's own VSpace — live by construction (the L13-2 argument:
+/// affinity + the running thread's reference refuse destroy/sweep for
+/// the whole syscall), so no `pin_vspace_walk` is needed and the caller
+/// alone can grow the map in the arm's window — a foreign mapper holding
+/// a REVOKE-shared Frame cap could still install leaves concurrently;
+/// the check is then best-effort by a bounded margin, which the seam
+/// doc names as a flip blocker. Read-only walk; takes no lock.
+#[cfg(feature = "vspace-map-anon")]
+pub fn count_user_leaf_pages(root: PhysAddr) -> u64 {
+    let mut leaves: u64 = 0;
+    unsafe {
+        let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+        for pml4_i in 0..256usize {
+            // PML4E -> PDPT (PML4 entries are never leaves).
+            let pdpt_entry = pml4.entries[pml4_i];
+            if pdpt_entry & PageFlags::PRESENT.0 == 0 {
+                continue;
+            }
+            let pdpt_phys = PhysAddr::new(pdpt_entry & PTE_ADDR_MASK);
+            let pdpt = &*((pdpt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+            for pdpt_i in 0..512usize {
+                // PDPTE -> PD, or a 1 GiB leaf (PS): counts its full extent.
+                let pd_entry = pdpt.entries[pdpt_i];
+                if pd_entry & PageFlags::PRESENT.0 == 0 {
+                    continue;
+                }
+                if pd_entry & PTE_PS_BIT != 0 {
+                    leaves = leaves.saturating_add(1 << 18);
+                    continue;
+                }
+                let pd_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
+                let pd = &*((pd_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+                for pd_i in 0..512usize {
+                    // PDE -> PT, or a 2 MiB leaf (PS): counts its full extent.
+                    let pt_entry = pd.entries[pd_i];
+                    if pt_entry & PageFlags::PRESENT.0 == 0 {
+                        continue;
+                    }
+                    if pt_entry & PTE_PS_BIT != 0 {
+                        leaves = leaves.saturating_add(1 << 9);
+                        continue;
+                    }
+                    let pt_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);
+                    let pt = &*((pt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+                    for pt_i in 0..512usize {
+                        // PTE -> the 4 KiB leaf: the charged unit.
+                        if pt.entries[pt_i] & PageFlags::PRESENT.0 != 0 {
+                            leaves += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    leaves
 }
 
 /// Destroy a VSpace: full user-half PML4 walk, every leaf frame and every
@@ -1643,6 +1768,20 @@ fn destroy_vspace_reclaim(root: PhysAddr) -> Result<DestroyVSpaceReport, &'stati
         // CAP_SPACE → PMM. Each free takes PMM for the call only.
         let pmm = &PMM;
 
+        // LANE-09 r5: the second kernel-owned shared mapping —
+        // `create_new_vspace`'s gcp-exec arm installs the exec-mailbox
+        // frame at GCP_EXEC_USER_VA into EVERY VSpace it builds (a raw
+        // PMM frame, never a FrameObject, so `cap_owns_phys` cannot
+        // save it from the leaf walk). Phys-keyed, not VA-keyed: a
+        // build with no mailbox reports 0 and skips nothing, and a
+        // private leaf that happens to sit at that VA still frees
+        // normally. As with telemetry, the mapping dies with the
+        // tables; the frame is never reclaimed — freeing it would hand
+        // a page that is still mapped into every other live VSpace and
+        // still dereferenced by the kernel's direct-map mailbox back to
+        // the allocator (cross-address-space aliasing).
+        let gcp_mbox_phys = crate::gcp_exec_mbox::phys_frame();
+
         // User half only: indices 0..256 (the upper half is the shared
         // kernel mapping).
         for pml4_i in 0..256usize {
@@ -1693,6 +1832,11 @@ fn destroy_vspace_reclaim(root: PhysAddr) -> Result<DestroyVSpaceReport, &'stati
                             continue;
                         }
                         let leaf_phys = PhysAddr::new(leaf & PTE_ADDR_MASK);
+                        // LANE-09 r5: kernel-owned shared exec-mailbox
+                        // frame — same rule as the telemetry leaf above.
+                        if gcp_mbox_phys != 0 && leaf_phys.as_u64() == gcp_mbox_phys {
+                            continue;
+                        }
                         // NEW-2 (§19.C2): a leaf whose page the capability
                         // system owns — a live FrameObject or a page inside
                         // a live untyped's range — is NEVER freed here.
@@ -1745,10 +1889,22 @@ fn destroy_vspace_reclaim(root: PhysAddr) -> Result<DestroyVSpaceReport, &'stati
     // next to each `[loader] spawn rollback` marker this is the
     // CREATED_VSPACES state the spawn-failure evidence needs. Fresh lock
     // acquisition; the registry is a strict leaf lock.
+    // LANE-09 r5: the line also carries the PMM free-frame count and the
+    // per-destroy reclaim report — the repeated spawn+kill before/after
+    // counter the PMM-side leak audit asks for (a stable `pmm-free`
+    // across reaps = no PMM leak; `leaves`+`tables` is what this destroy
+    // handed back).
     #[cfg(feature = "lane09-spawn-rollback-probe")]
     {
         let n = CREATED_VSPACES.lock().iter().flatten().count();
-        crate::serial_println!("[VMM] vspace-destroy ok: records-live={}", n);
+        let pmm_free = PMM.lock().free_frames();
+        crate::serial_println!(
+            "[VMM] vspace-destroy ok: records-live={} pmm-free={} leaves={} tables={}",
+            n,
+            pmm_free,
+            report.leaf_frames,
+            report.table_frames
+        );
     }
 
     // R0.1D reasoning (review refinement): the active-affinity guard above

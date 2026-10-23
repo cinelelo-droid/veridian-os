@@ -290,3 +290,142 @@ empty request ring forever — no wire peer can ever enqueue work.
   limitation, unrelated to the diff. The r02 1969-test suite result
   stands for the unchanged channel/classification code; round-2
   coverage is the QEMU wire run above.
+
+---
+
+# Round 3 — EXEC_COMMAND argv tail into the child (this commit)
+
+The wire argv tail now reaches the spawned child:
+`EXEC_COMMAND /sbin/hello foo bar` prints `[hello] argv='foo bar'` on
+the guest serial and still answers `Exited/0` on the wire.
+
+**Wire-format decision:** the `EXEC_COMMAND` schema itself is
+unchanged — it already carried the bounded packed argv blob (`u16`
+length-prefixed entries, `MAX_EXEC_ARGS=16`, `MAX_EXEC_ARG_LEN=256`,
+`MAX_EXEC_ARGV_LEN=4 KiB`). The minimal extension is at the
+kernel↔agent mailbox: `GcpExecRequest` gained `args[512]` +
+`args_len`, carrying argv[1..] re-joined with single ASCII spaces —
+the same opaque `run`-tail shape `spawn-srv` stages on the svc page.
+`GCP_EXEC_ARGS_MAX` (512 B) sits strictly under spawn-srv's
+`SPAWN_ARGS_MAX` (`USER_ARGV_MAX_LEN` = 4 KiB) and is pinned by the
+one-page mailbox budget; the agent applies the tighter bound first,
+fail-closed.
+
+Chain:
+
+- wire → channel: `route_frame` parks `DeferredExec{argv0, args}` —
+  argv[1..] joined with single spaces; a joined tail over 512 B is a
+  typed refusal `LaunchDenied`/`E2BIG(7)` at park time, never
+  truncated.
+- channel → mailbox: `gcp_serial::process_exec` copies the tail into
+  `GcpExecRequest.args` verbatim and logs `args='foo bar'`.
+- agent: re-bounds `args_len` (a mailbox write claiming >512 B is
+  incoherent → `E2BIG`), echoes `[gcp-agent] argv=`, and passes the
+  slice to `spawn_component(..., argv, exec_ep_slot=4)` — replacing
+  the round-2 `&[]` placeholder.
+- loader: stages the tail on the child's `CHILD_ARGV_VADDR` page and
+  seeds RDI/RSI (lane-03 machinery); the new `exec_ep_slot` mint gives
+  a goodbye-contract child a live exec endpoint at child slot 4, so
+  `hello` really exits under the exec row.
+- child: `hello` echoes the page (`[hello] argv='foo bar'`), releases
+  its self-TCB cap (the A3 preflight `destroy_cspace` requires under a
+  `spawn_component` row), sends `EXEC_CMD_EXIT` on slot 4, and exits
+  for real; the agent's in-loop bounded recv pops the goodbye
+  (`child exit-notify popped`) and the TCB probe reports `exit=0`.
+
+`run` children are untouched — `spawn_op_run` passes
+`exec_ep_slot=u64::MAX`, so `hello` under `run` keeps its observed
+send-fails → park behaviour (slot 4 stays empty). The argv0 whitelist
+is unchanged (round-2 table verbatim).
+
+## Evidence run (gcp-wire-r04 — PASS)
+
+`ci-boot-smoke.ps1 -Profile gcp-exec -NoLock` → row child built
+`gcp-serial,gcp-exec`, booted QEMU with COM2 → `tcp:127.0.0.1:50444`,
+driver invoked `-RealExec -Program /sbin/hello -ExecArgs '"foo bar"'`.
+Verdict row: **PASS, 19/19 ordered markers, `verdict=PASS`** (build
+24.3 s + boot 63.5 s).
+
+Guest serial (`profile-gcp-exec/boot-smoke.serial.log`, verbatim —
+agent/loader prints interleave with concurrent registry IPC on the
+shared console; the child echo lands clean):
+
+```
+[GCP-BRIDGE] EXEC_COMMAND deferred to agent: req=0x1ebc0001 name='hello' args='foo bar'
+[gcp-agent] exec request: req=515637249 name='hello'
+[gcp-agent] argv='foo bar'
+[gcp-agent] spawned child on dedicated row (tcb slot 291)
+[hello] exec-loader child alive, tid=16
+[hello] argv='foo bar'
+[hello] exiting via exec goodbye
+[hello] self-tcb cap released
+[gcp-agent] child exit-notify popped (word0=2)
+[gcp-agent] child exited (exit=0)
+[GCP-BRIDGE] exec result: req=0x1ebc0001 status=exited exit=0 errno=0
+[GCP-BRIDGE] exec result frame on wire: response drained to COM2
+[GCP-BRIDGE] EXEC_COMMAND refused by whitelist: argv0='/sbin/vgcp-nop' errno=EACCES
+[GCP-BRIDGE] exec result frame on wire: response drained to COM2
+```
+
+Host driver transcript (`profile-gcp-exec/gcp-drive.log`, verbatim):
+
+```
+[GCP-DRIVE] EXEC_COMMAND sent: req=0x1ebc0001 token=0xa1e21001 argv='/sbin/hello foo bar' bytes=110
+[GCP-DRIVE] response: type=0x8000 flags=0x15 req=0x1ebc0001 status=0 plen=32
+[GCP-DRIVE] result{ token=0xa1e21001 exit=0 term=1 signal=0 errno=0 term_flags=0 out=0 err=0 }
+[GCP-DRIVE] real exec verified: whitelisted '/sbin/hello' ran and exited with real status 0
+[GCP-DRIVE] EXEC_COMMAND sent (non-whitelisted): req=0x1ebc0002 argv0='/sbin/vgcp-nop'
+[GCP-DRIVE] response: type=0x8000 flags=0x15 req=0x1ebc0002 status=0 plen=32
+[GCP-DRIVE] result{ token=0xa1e21002 exit=-1 term=3 signal=0 errno=13 term_flags=0 out=0 err=0 }
+[GCP-DRIVE] whitelist refusal verified: non-whitelisted argv0 got LaunchDenied/EACCES
+[GCP-DRIVE] EXEC_COMMAND sent (oversize args, 602B tail): req=0x1ebc0003
+[GCP-DRIVE] response: type=0x8000 flags=0x15 req=0x1ebc0003 status=0 plen=32
+[GCP-DRIVE] result{ token=0xa1e21003 exit=-1 term=3 signal=0 errno=7 term_flags=0 out=0 err=0 }
+[GCP-DRIVE] oversize-arg refusal verified: LaunchDenied/E2BIG (tail > 512B bound)
+[GCP-DRIVE] verdict=PASS mode=realexec req=0x1ebc0001 exit=0 term=Exited refusal=EACCES oversize=E2BIG attempts=1 responses=3
+```
+
+Three correlated responses on one session: real `Exited/0` for the
+whitelisted argv+tail, typed `LaunchDenied/EACCES` for a
+non-whitelisted argv0, typed `LaunchDenied/E2BIG` for a schema-legal
+argv whose joined tail (3×200 B + separators = 602 B) exceeds the
+512 B executor bound.
+
+## Checks (round 3)
+
+- `cargo +nightly-2026-09-02 check -p veridian-kernel --target
+  x86_64-unknown-none` — clean in both feature states (default OFF
+  and `gcp-serial,gcp-exec`); `init` checks clean; `hello` /
+  `spawn_exit` check clean in `--release`.
+- Host suite `kernel\tests\r01a-host` (WSL, `cd /` neutral cwd +
+  `--manifest-path`, `RUST_MIN_STACK=16777216`): `--features gcp-exec`
+  **2078 passed / 1 failed**; feature-off **2042 passed / 1 failed**
+  (+19 doctests each; the round-2 note's "cannot run" was a cwd
+  artifact — `.cargo/config.toml` `build-std` leaks only when the
+  cwd sits inside the worktree). The single failure is pre-existing
+  and unrelated: `sec15_syscall_ipc::
+  gate_tcb_create_scopes_to_caller_spaces` still asserts the pre-L03
+  `SYS_TCB_CREATE` reserved-zero wording that lane-03's argv
+  descriptor replaced (`467dd1139`) — identical on parent `d8276001f`.
+  All four round-3 channel tests pass:
+  `channel_deferred_exec_parks_joined_argv_tail`,
+  `channel_deferred_exec_no_tail_parks_empty_args`,
+  `channel_deferred_exec_oversize_tail_refused_e2big`,
+  `channel_deferred_exec_second_command_still_eagain_with_args`.
+
+## Honest edges (round 3)
+
+- The child ABI is one opaque space-joined tail — a wire argument
+  carrying a literal space is indistinguishable from two arguments
+  (the same aliasing the shell `run` surface already has). The wire
+  keeps structured argv (per-arg lengths); flattening happens only at
+  the executor boundary.
+- `args_len > GCP_EXEC_ARGS_MAX` in a mailbox slot is an incoherent
+  producer write — refused `E2BIG` rather than clamped, matching the
+  channel's park-time refusal for the same tail.
+- TCG spawn flakiness (SYS_FRAME_MAP shootdowns) still drives the
+  agent's deadline-bounded retry: attempts 1–4 rolled back on this
+  run, attempt 5 spawned; the driver's wire-level EIO retry did not
+  trigger (`attempts=1`).
+- `SYS_PROCESS_EXIT` carries no numeric code in this ABI — `Exited/0`
+  means "ran to a normal exit", the only exit-status truth exposed.

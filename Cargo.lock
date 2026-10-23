@@ -55,6 +55,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "deeprec"
+version = "0.1.0"
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -63,6 +67,10 @@ dependencies = [
  "block-buffer",
  "crypto-common",
 ]
+
+[[package]]
+name = "fault_probe"
+version = "0.1.0"
 
 [[package]]
 name = "generic-array"
@@ -177,6 +185,14 @@ name = "log"
 version = "0.4.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5e5032e24019045c762d3c0f28f5b6b8bbf38563a65908389bf7978758920897"
+
+[[package]]
+name = "memhog"
+version = "0.1.0"
+
+[[package]]
+name = "memhog2"
+version = "0.1.0"
 
 [[package]]
 name = "microtensor-core"
@@ -459,6 +475,14 @@ dependencies = [
  "libveridian",
  "veridian-shared",
  "veridian-vfs-proto",
+]
+
+[[package]]
+name = "virtio-net-claimer"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "veridian-shared",
 ]
 
 [[package]]

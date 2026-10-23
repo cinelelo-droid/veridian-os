@@ -268,6 +268,14 @@ if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $
     Write-Host "[BUILD] Init spawn-rollback probe: enabled" -ForegroundColor Cyan
     $buildArgsInit += @("--features", "lane09-spawn-rollback-probe")
 }
+if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "lane09-untyped-drain-probe" }) {
+    # LANE-09 frame-untyped drain evidence: init-side feature — the
+    # scripted spawn/reap loop that drives the real spawn_component
+    # until the slot-23 frame untyped refuses. The kernel accepts the
+    # same token as a no-op passthrough (kernel/Cargo.toml).
+    Write-Host "[BUILD] Init untyped-drain probe: enabled" -ForegroundColor Cyan
+    $buildArgsInit += @("--features", "lane09-untyped-drain-probe")
+}
 $oldRustflags = $env:RUSTFLAGS
 $env:RUSTFLAGS = "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
 & cargo $buildArgsInit
@@ -312,8 +320,16 @@ $Mode = $BuildMode
 $oldRustflags = $env:RUSTFLAGS
 $env:RUSTFLAGS = "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker$remapFlags"
 
+# LANE-09 userspace heap-OOM probe: task-side feature forwarded the same
+# way the init-side lane09-spawn-rollback-probe is — a same-named empty
+# kernel feature keeps the shared -KernelFeatures token valid there.
+$llmAgentFeatureArgs = @()
+if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "lane09-heap-oom-probe" }) {
+    Write-Host "[BUILD] llm_agent heap-oom probe: enabled" -ForegroundColor Cyan
+    $llmAgentFeatureArgs += @("--features", "lane09-heap-oom-probe")
+}
 Write-Host "[BUILD] Building llm_agent process (target: x86_64-unknown-none, mode: $Mode)..." -ForegroundColor Cyan
-cargo build --bin "llm_agent" --manifest-path "llm_agent\Cargo.toml" --target "x86_64-unknown-none" $CargoFlags
+cargo build --bin "llm_agent" --manifest-path "llm_agent\Cargo.toml" --target "x86_64-unknown-none" $CargoFlags @llmAgentFeatureArgs
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[ERROR] LLM Agent process build failed!" -ForegroundColor Red
     $env:RUSTFLAGS = $oldRustflags
@@ -339,6 +355,7 @@ Write-Host "[BUILD] Vision Agent ELF: $VisionAgentElf" -ForegroundColor Green
 # exceed the headroom the other initramfs agents leave.
 $VirtioDriverElf = $null
 $VfsServerElf = $null
+$VirtioNetClaimerElf = $null
 if ($StorageD1) {
     Write-Host "[BUILD] Building virtio-blk driver (feature storage-d1, release)..." -ForegroundColor Cyan
     cargo build --bin virtio-blk-driver --manifest-path "crates\virtio-blk-driver\Cargo.toml" --target "x86_64-unknown-none" --release --features storage-d1
@@ -359,6 +376,21 @@ if ($StorageD1) {
     }
     $VfsServerElf = "target\x86_64-unknown-none\release\vfs_server"
     Write-Host "[BUILD] vfs_server ELF: $VfsServerElf" -ForegroundColor Green
+
+    # Lane-08 round-5: the ring-3 virtio-net claimer — the `netd` seam
+    # proof. Staged with the storage profile because every net gate row
+    # already carries -StorageD1 (blk stays attached for two-BDF VT-d
+    # coverage); init logs a SKIP, never a FAIL, when no net device was
+    # registered for it to claim.
+    Write-Host "[BUILD] Building virtio-net claimer (release)..." -ForegroundColor Cyan
+    cargo build --bin virtio-net-claimer --manifest-path "crates\virtio-net-claimer\Cargo.toml" --target "x86_64-unknown-none" --release
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] virtio-net claimer build failed!" -ForegroundColor Red
+        $env:RUSTFLAGS = $oldRustflags
+        exit 1
+    }
+    $VirtioNetClaimerElf = "target\x86_64-unknown-none\release\virtio-net-claimer"
+    Write-Host "[BUILD] virtio-net claimer ELF: $VirtioNetClaimerElf" -ForegroundColor Green
 }
 
 # Lane-11 exec loader: the `run hello` payload — a tiny agent-ABI ELF
@@ -391,6 +423,66 @@ if ($LASTEXITCODE -ne 0) {
 }
 $SpawnExitElf = "target\x86_64-unknown-none\release\spawn_exit"
 Write-Host "[BUILD] spawn_exit ELF: $SpawnExitElf" -ForegroundColor Green
+# Lane-09 `mem` / #PF-decode evidence payload: `run fault_probe <mode>`
+# triggers a real ring-3 page fault (unmapped write / write-to-RO /
+# exec-NX / unmapped fetch / below-stack guard) with no fault handler
+# configured, so the kernel park path prints the decoded reason line.
+# Same agent.ld ABI and release-mode discipline as hello/spawn_exit.
+Write-Host "[BUILD] Building fault_probe process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "fault_probe" --manifest-path "fault_probe\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] fault_probe process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$FaultProbeElf = "target\x86_64-unknown-none\release\fault_probe"
+Write-Host "[BUILD] fault_probe ELF: $FaultProbeElf" -ForegroundColor Green
+
+# Lane-09 r6 per-row quota evidence payload: `run memhog` asks the
+# spawn service to admit a component whose whole mapped footprint
+# (its 2 MiB .bss data segment + stack + heap) exceeds the 256-page
+# per-row quota — refused AT SPAWN with the [MM] quota marker before
+# the first carve. Same agent.ld ABI and release-mode discipline.
+Write-Host "[BUILD] Building memhog process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "memhog" --manifest-path "memhog\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] memhog process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$MemhogElf = "target\x86_64-unknown-none\release\memhog"
+Write-Host "[BUILD] memhog ELF: $MemhogElf" -ForegroundColor Green
+
+# Lane-09 r7 post-spawn growth-quota evidence payload: `run memhog2`
+# spawns a SMALL image whose _start then calls SYS_VSPACE_MAP_ANON one
+# page at a time. Under the default profile the first call returns the
+# feature-disabled refusal; under --features vspace-map-anon pages map
+# until the arm's map-site leaf-budget gate prints
+# [MM] map-anon quota refused. Same agent.ld ABI and release discipline.
+Write-Host "[BUILD] Building memhog2 process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "memhog2" --manifest-path "memhog2\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] memhog2 process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$Memhog2Elf = "target\x86_64-unknown-none\release\memhog2"
+Write-Host "[BUILD] memhog2 ELF: $Memhog2Elf" -ForegroundColor Green
+
+# Lane-09 user-stack-underflow evidence payload: `run deeprec` spawns a
+# component that recurses without bound until the 4-page (16 KiB)
+# `run`-child stack underflows into the unmapped band below its floor,
+# so the kernel park path prints the decoded stack-underflow reason.
+# Same agent.ld ABI and release-mode discipline as the other probes.
+Write-Host "[BUILD] Building deeprec process (target: x86_64-unknown-none, mode: release)..." -ForegroundColor Cyan
+cargo build --release --bin "deeprec" --manifest-path "deeprec\Cargo.toml" --target "x86_64-unknown-none"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] deeprec process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$DeeprecElf = "target\x86_64-unknown-none\release\deeprec"
+Write-Host "[BUILD] deeprec ELF: $DeeprecElf" -ForegroundColor Green
 
 $env:RUSTFLAGS = $oldRustflags
 
@@ -417,6 +509,10 @@ if ($pythonCmd) {
 Copy-Item $LlmAgentElf -Destination "target\llm_agent.elf"
 Copy-Item $HelloElf -Destination "target\hello.elf"
 Copy-Item $SpawnExitElf -Destination "target\spawn_exit.elf"
+Copy-Item $FaultProbeElf -Destination "target\fault_probe.elf"
+Copy-Item $MemhogElf -Destination "target\memhog.elf"
+Copy-Item $Memhog2Elf -Destination "target\memhog2.elf"
+Copy-Item $DeeprecElf -Destination "target\deeprec.elf"
 if (-not $DisableMultiProcess) {
     Copy-Item $registryElf -Destination "target\registry.elf"
     Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
@@ -424,6 +520,7 @@ if (-not $DisableMultiProcess) {
 if ($StorageD1) {
     Copy-Item $VirtioDriverElf -Destination "target\virtio_blk_driver.elf"
     Copy-Item $VfsServerElf -Destination "target\vfs_server.elf"
+    Copy-Item $VirtioNetClaimerElf -Destination "target\virtio_net_claimer.elf"
 }
 
 # Create a tar archive with the agents
@@ -435,12 +532,12 @@ Set-Location target
 # picks it up by bare name like the other members.
 Set-Content -Path "hello.txt" -Value "Hello from the VeridianOS initramfs!`nThis file is served by 'cat' through the spawn service.`n" -NoNewline -Encoding Ascii
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
+$initramfsEntries = @("llm_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "deeprec.elf", "memhog.elf", "memhog2.elf", "dummy.safetensors", "hello.txt")
 if (-not $DisableMultiProcess) {
-    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "dummy.safetensors", "hello.txt")
+    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "hello.elf", "spawn_exit.elf", "fault_probe.elf", "deeprec.elf", "memhog.elf", "memhog2.elf", "dummy.safetensors", "hello.txt")
 }
 if ($StorageD1) {
-    $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf")
+    $initramfsEntries += @("virtio_blk_driver.elf", "vfs_server.elf", "virtio_net_claimer.elf")
 }
 # Deterministic archive metadata: pin ownership and mtime to epoch 0 so
 # initramfs.tar is byte-identical across rebuilds and across machines.

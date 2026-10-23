@@ -144,10 +144,10 @@ extern "C" fn isr_common_stub() {
 
 extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
     use super::interrupts::*;
-    // Lane-04 stall watchdog (feature l04-stall-dump): an IRQ heartbeat so a
-    // dump whose value freezes across snapshots names an IRQ-context wedge.
-    #[cfg(feature = "l04-stall-dump")]
-    crate::l04_stall_dump::L04_IRQ_SEQ.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    // Stall watchdog (unconditional): an IRQ heartbeat so a dump whose
+    // value freezes across snapshots names an IRQ-context wedge. One
+    // Relaxed fetch_add per hardware vector — cheap even when unarmed.
+    crate::stallwatch::IRQ_ENTRY_SEQ.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     // Lane-06 IRQ-stack probe (feature lane06-irq-stack-probe): record the
     // entry RSP vs the containing stack's bounds for every hardware vector.
     // `frame`'s address IS the post-push RSP on the interrupted stack, for
@@ -221,8 +221,11 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
                 lapic.add(0xB0 / 4).write_volatile(0);
             }
         }
-        251 => {
-            // Acknowledge the published TLB request after local invalidation.
+        253 => {
+            // TLB Shootdown IPI — sits above PULL_TASK (252) so a pull
+            // flood cannot starve it in IRR arbitration (LANE-06; see
+            // TLB_IPI_VECTOR in mm/tlb.rs). Acknowledge the published
+            // request after local invalidation.
             crate::mm::tlb::handle_tlb_shootdown_ipi();
             unsafe {
                 // Send EOI to APIC
@@ -301,8 +304,8 @@ isr_no_error!(isr_46, 46);
 isr_no_error!(isr_47, 47);
 isr_no_error!(isr_249, 249);
 isr_no_error!(isr_250, 250);
-isr_no_error!(isr_251, 251);
 isr_no_error!(isr_252, 252);
+isr_no_error!(isr_253, 253);
 
 /// Initialize and load the IDT.
 pub fn init() {
@@ -361,11 +364,12 @@ pub fn init() {
         // Preemption IPI vector 250
         set(250, isr_250, 0);
 
-        // TLB Shootdown IPI vector 251
-        set(251, isr_251, 0);
-
         // PULL_TASK IPI vector 252
         set(252, isr_252, 0);
+
+        // TLB Shootdown IPI vector 253 — must stay above PULL_TASK so a
+        // pull flood cannot park it in IRR (LANE-06 arbitration fix).
+        set(253, isr_253, 0);
 
         load();
     }

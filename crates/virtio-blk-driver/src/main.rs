@@ -935,7 +935,9 @@ pub extern "C" fn _start(_arg0: u64, _arg1: u64) -> ! {
 mod d3b {
     use super::*;
     use libveridian::ipc::{OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
-    use libveridian::syscalls::{ipc_call, ipc_send, print, tcb_configure, tcb_create, tcb_start, yield_now};
+    use libveridian::syscalls::{
+        ipc_call, ipc_send, print, tcb_configure, tcb_create_named, tcb_start, yield_now,
+    };
     use libveridian::types::{
         CapRights, CapType, Capability, CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT,
         CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT,
@@ -950,8 +952,15 @@ mod d3b {
     /// never touches the driver again.
     static mut PROVIDER_DRIVER: Option<VirtioBlkDriver> = None;
     /// The provider's staging buffer (the whole range moves over the
-    /// device in ONE request, then the IPC carries it in chunks).
-    static mut PROVIDER_STAGE: [u8; 2048] = [0; 2048];
+    /// device in ONE request, then the IPC carries it in chunks). Sized
+    /// to `D3_VFS_STAGE_PADDED` — every range's last wire chunk is
+    /// zero-padded to `D3_CHUNK_BYTES`, so a full `D3_VFS_STAGE_BYTES`
+    /// range needs one chunk slot of runway or the tail is dropped
+    /// silently. `STORE_RANGE` still writes only `stage[..byte_len]`
+    /// (`byte_len <= D3_VFS_STAGE_BYTES`), so the pad never reaches the
+    /// device.
+    static mut PROVIDER_STAGE: [u8; d3::D3_VFS_STAGE_PADDED] =
+        [0; d3::D3_VFS_STAGE_PADDED];
     /// The requester's receive endpoint (deposited by the HELLO cap
     /// transfer) — the provider SENDs chunks/DONE/ERR here.
     static mut REQUESTER_EP: u64 = 0;
@@ -999,7 +1008,8 @@ mod d3b {
         // Spawn the provider server thread (the loader pre-provisioned
         // its TCB; it inherits the driver's VSpace and CSpace, and its
         // stack is auto-provisioned).
-        if tcb_create(CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT, 0) == u64::MAX
+        if tcb_create_named(CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT, 0, b"blk-provider")
+            == u64::MAX
             || tcb_configure(
                 CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT,
                 provider_server as *const () as u64,
@@ -2507,7 +2517,7 @@ mod d3b {
                 }
                 d3::D3_OP_STORE_CHUNK => {
                     let off = out[5] as usize;
-                    if off + d3::D3_CHUNK_BYTES <= 2048 {
+                    if off + d3::D3_CHUNK_BYTES <= d3::D3_VFS_STAGE_PADDED {
                         let stage = unsafe { &mut *(&raw mut PROVIDER_STAGE) };
                         for i in 0..d3::D3_CHUNK_DATA_WORDS {
                             let word = out[6 + i];

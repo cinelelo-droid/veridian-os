@@ -167,6 +167,15 @@ impl SerialPort {
     /// first. SERIAL2 (COM2) is never gated — the scripted transport
     /// keeps working in parallel.
     pub fn write_byte(&self, byte: u8) {
+        // Stall watchdog mute window (SYS_STALLWATCH OP_MUTE /
+        // 'stallwatch mute'): operator-scheduled COM1 silence used to
+        // induce a real stall for evidence runs. The byte drops BEFORE
+        // the klog mirror - a muted byte was never "said", matching the
+        // mid-print wedge signature exactly.
+        if self.base == COM1_PORT && crate::stallwatch::com1_muted() {
+            crate::stallwatch::note_mute_drop();
+            return;
+        }
         if self.base == COM1_PORT && crate::syscall::guest_console_active() {
             crate::klog::KLOG.push(byte);
             return;
@@ -192,13 +201,12 @@ impl SerialPort {
             }
             outb(self.base + DATA_REG, byte);
         }
-        // Lane-04 stall watchdog (feature l04-stall-dump): COM1 traffic is
-        // the wedge's liveness heartbeat — bump per byte so a silent span
-        // triggers the thread-table dump. COM2 carries the guest-transport
-        // and must not count (it is silent by design in this profile).
-        #[cfg(feature = "l04-stall-dump")]
+        // Stall watchdog (unconditional): COM1 traffic is the wedge's
+        // liveness heartbeat — bump per emitted byte so a silent span is
+        // measurable whether or not the dump is armed. COM2 carries the
+        // guest transport and must not count (silent by design).
         if self.base == COM1_PORT {
-            crate::l04_stall_dump::L04_UART_SEQ
+            crate::stallwatch::UART_BYTE_SEQ
                 .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         }
     }

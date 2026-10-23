@@ -73,6 +73,46 @@ pub const DESC_STATUS_IDX: u16 = 2;
 pub const VRING_DESC_F_NEXT: u16 = 1;
 pub const VRING_DESC_F_WRITE: u16 = 2;
 
+// ── Virtio-net claimer window (lane-08 round-5 — the netd seam) ────────────
+//
+// The `virtio-net-claimer` agent reuses the same single-page `.g3_dma`
+// contract (G3_DMA_VADDR_BASE / G3_DMA_WINDOW_LEN — the only range its
+// handoff entry's authority permits) but lays it out for a net device:
+// TWO split queues (rx0 + tx1, virtio-net numbering), a tx frame slot,
+// and one posted rx buffer. All offsets below are inside the shared
+// page and satisfy the queue_gate extents for size 8
+// (desc = 8×16 = 128 B, avail = 22 B, used = 4+8×8 = 68 B).
+
+/// Split-ring size the claimer programs on both queues (≤ QEMU's
+/// reported queue_max; matches the kernel's NET_QUEUE_SIZE).
+pub const NET_CLAIM_QUEUE_SIZE: u16 = 8;
+/// rx queue index (virtio-net convention: rx first).
+pub const NET_RX_QUEUE: u16 = 0;
+/// tx queue index.
+pub const NET_TX_QUEUE: u16 = 1;
+
+pub const NET_RX_DESC_OFF: u64 = 0x000; // 128 B used
+pub const NET_RX_AVAIL_OFF: u64 = 0x100; // 22 B used
+pub const NET_RX_USED_OFF: u64 = 0x140; // 68 B used (ends 0x184)
+pub const NET_TX_DESC_OFF: u64 = 0x200;
+pub const NET_TX_AVAIL_OFF: u64 = 0x300;
+pub const NET_TX_USED_OFF: u64 = 0x340; // ends 0x384
+/// tx payload slot: NET_HDR_LEN zeros + one ethernet frame.
+pub const NET_TX_FRAME_OFF: u64 = 0x400;
+/// Capacity of the tx frame slot (up to the rx buffer offset).
+pub const NET_TX_FRAME_CAP: u64 = NET_RX_BUF_OFF - NET_TX_FRAME_OFF; // 0x400
+/// One posted rx buffer — device writes hdr + frame here.
+pub const NET_RX_BUF_OFF: u64 = 0x800;
+pub const NET_RX_BUF_LEN: u64 = G3_DMA_WINDOW_LEN - NET_RX_BUF_OFF; // 0x800
+
+/// Byte length of the no-offload virtio-net header a VERSION_1 device
+/// prepends on rx and expects on tx (VirtIO 1.0+ §5.1.6.2.2).
+pub const NET_HDR_LEN: u64 = 12;
+/// virtio-net device_cfg offsets the claimer reads via
+/// SYS_VIRTIO_READ_CFG: MAC at +0..6, link status word at +6..8.
+pub const NET_CFG_MAC_OFF: u64 = 0;
+pub const NET_CFG_LINK_STATUS_OFF: u64 = 6;
+
 // ── Driver verdict codes (SYS_VIRTIO_ROUNDTRIP_RESULT) ─────────────────────
 
 /// Local verification passed (used.idx advanced, elem id/len sane, status OK,
@@ -100,5 +140,33 @@ mod tests {
     fn iova_and_dma_vaddr_distinct_from_plausible_hpa() {
         // User VA chosen far above any low PMM frame so IOVA != HPA holds.
         assert!(G3_DMA_VADDR_BASE > 0x1000_0000);
+    }
+
+    /// Net-claimer layout must satisfy the same queue_gate extents the
+    /// kernel enforces for `NET_CLAIM_QUEUE_SIZE` rings (desc 8×16=128 B,
+    /// avail 22 B, used 4+8×8=68 B) and stay inside the one-page window.
+    #[test]
+    fn net_claimer_layout_satisfies_ring_extents() {
+        const DESC: u64 = (NET_CLAIM_QUEUE_SIZE as u64) * 16;
+        const AVAIL: u64 = 2 + 2 + (NET_CLAIM_QUEUE_SIZE as u64) * 2 + 2;
+        const USED: u64 = 4 + (NET_CLAIM_QUEUE_SIZE as u64) * 8;
+        // rx ring: desc → avail → used → tx region.
+        assert!(NET_RX_DESC_OFF + DESC <= NET_RX_AVAIL_OFF);
+        assert!(NET_RX_AVAIL_OFF + AVAIL <= NET_RX_USED_OFF);
+        assert!(NET_RX_USED_OFF + USED <= NET_TX_DESC_OFF);
+        // tx ring: desc → avail → used → frame slot.
+        assert!(NET_TX_DESC_OFF + DESC <= NET_TX_AVAIL_OFF);
+        assert!(NET_TX_AVAIL_OFF + AVAIL <= NET_TX_USED_OFF);
+        assert!(NET_TX_USED_OFF + USED <= NET_TX_FRAME_OFF);
+        // Alignments the gate enforces (desc 16, avail 2, used 4).
+        assert_eq!(NET_RX_DESC_OFF % 16, 0);
+        assert_eq!(NET_TX_DESC_OFF % 16, 0);
+        assert_eq!(NET_RX_USED_OFF % 4, 0);
+        assert_eq!(NET_TX_USED_OFF % 4, 0);
+        // Payload regions fit the page and never overlap the rings.
+        assert_eq!(NET_TX_FRAME_CAP, 0x400);
+        assert_eq!(NET_RX_BUF_OFF + NET_RX_BUF_LEN, G3_DMA_WINDOW_LEN);
+        // One ARP request (12 B hdr + 42 B frame) fits the tx slot.
+        assert!(NET_HDR_LEN + 42 <= NET_TX_FRAME_CAP);
     }
 }

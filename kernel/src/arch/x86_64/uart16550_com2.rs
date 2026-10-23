@@ -549,7 +549,6 @@ pub struct GuestConsoleOutcome {
 ///   bits [8:31] — COM2 TX bytes (guest→host), saturated at 0xFF_FFFF
 ///   bits[32:55] — COM2 RX bytes consumed by the guest (host→guest),
 ///                 saturated at 0xFF_FFFF
-///   bits[56:63] — fresh-boot session ordinal, `session_id` mod 256
 pub fn pack_report(outcome: &GuestConsoleOutcome) -> u64 {
     (outcome.end_reason & 0x7)
         | ((outcome.detached as u64) << 4)
@@ -604,9 +603,7 @@ pub enum AttachDecision {
 /// must be torn down first (`FRESH` on a live park).
 pub const fn attach_decision(op: u64, parked: bool) -> (AttachDecision, bool) {
     match op {
-        // `GUEST_RUN_OP_FRESH` — retire the park (if any) then boot fresh.
         2 => (AttachDecision::FreshBoot, parked),
-        // `GUEST_RUN_OP_ATTACH` — resume wins over fresh boot.
         _ => {
             if parked {
                 (AttachDecision::Resume, false)

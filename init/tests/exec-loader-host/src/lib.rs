@@ -11,6 +11,14 @@ pub mod dynrows;
 #[path = "../../../src/spawnwire.rs"]
 pub mod spawnwire;
 
+#[path = "../../../src/frameut.rs"]
+pub mod frameut;
+#[path = "../../../src/shellkeys.rs"]
+pub mod shellkeys;
+
+#[cfg(test)]
+mod shell_tests;
+
 #[cfg(test)]
 mod tests {
     use super::elfplan::*;
@@ -1119,6 +1127,32 @@ mod dynrows_tests {
         assert!(!rows.faulted(0));
     }
 
+    /// LANE-09 `mem`: the per-row mapped-page footprint recorded at
+    /// spawn commit (`spawn_component`'s Ok payload -> note_mapped).
+    /// LIVE-gated like note_faulted, reset by mark_live on reuse, and
+    /// never resurrected onto a draining generation.
+    #[test]
+    fn mapped_pages_recorded_then_reaped() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"fault_probe", b"");
+        assert_eq!(rows.mapped_pages(r), 0);
+        rows.note_mapped(r, 72);
+        assert_eq!(rows.mapped_pages(r), 72);
+        // Kill the generation: the footprint dies with the row.
+        assert!(rows.begin_drain(r, DYN_CAUSE_KILLED));
+        assert_eq!(rows.mapped_pages(r), 0);
+        // A stale record must not land on the draining row.
+        rows.note_mapped(r, 999);
+        assert_eq!(rows.mapped_pages(r), 0);
+        assert!(rows.finish_drain(r));
+        // Reuse: the new generation's own figure, never the residue.
+        rows.mark_live(r, b"hello", b"");
+        assert_eq!(rows.mapped_pages(r), 0);
+        rows.note_mapped(r, 40);
+        assert_eq!(rows.mapped_pages(r), 40);
+    }
+
     /// `write_tasks_row` is the byte-exact `tasks` line format —
     /// spawn_op_tasks emits it verbatim. Pin every rendered shape:
     /// virgin FREE, FREE+epitaph, LIVE spawned/faulted, DRAINING,
@@ -1189,6 +1223,49 @@ mod dynrows_tests {
         assert_eq!(
             render(&rows, 0),
             "  [0]  world  tcb_slot=251  spawned\r\n"
+        );
+    }
+
+
+    /// LANE-09 spawn-pool reset gate (`pool_resettable`): a LIVE or
+    /// DRAINING row can still own pool objects, so the whole-pool
+    /// `SYS_UNTYPED_RESET` must not even be attempted — reset-while-
+    /// live is refused by construction at the init layer, and by the
+    /// kernel's live-children scan at the syscall layer. A DEAD row
+    /// does NOT gate: its residue is a permanently refusing slot, and
+    /// the kernel's scan is authoritative on whether it still pins
+    /// the pool (busy verdict -> retried next sweep).
+    #[test]
+    fn pool_reset_gate_requires_no_live_or_draining() {
+        let mut rows = DynRows::new();
+        assert!(rows.pool_resettable(), "empty table must allow reset");
+
+        let r0 = rows.alloc_row().unwrap();
+        rows.mark_live(r0, b"gen_one", b"");
+        assert!(!rows.pool_resettable(), "LIVE row blocks the reset");
+
+        assert!(rows.begin_drain(r0, DYN_CAUSE_KILLED));
+        assert!(
+            !rows.pool_resettable(),
+            "DRAINING row blocks the reset — revokes still in flight"
+        );
+
+        assert!(rows.finish_drain(r0));
+        assert!(rows.pool_resettable(), "all-FREE table allows reset");
+
+        // A DEAD row — drain retries exhausted, residue possibly held —
+        // does not gate the ATTEMPT: the kernel's live-children scan
+        // decides whether its objects actually pin the pool.
+        let r1 = rows.alloc_row().unwrap();
+        rows.mark_live(r1, b"doomed", b"");
+        assert!(rows.begin_drain(r1, DYN_CAUSE_KILLED));
+        for _ in 0..DRAIN_RETRY_MAX {
+            rows.note_reap_failure(r1);
+        }
+        assert_eq!(rows.state(r1), DYN_ROW_DEAD);
+        assert!(
+            rows.pool_resettable(),
+            "DEAD row leaves the reset attempt to the kernel's scan"
         );
     }
 }
@@ -1380,5 +1457,685 @@ mod dynrows_argv_tests {
             render(&rows, r0),
             "  [0]  hello  tcb_slot=251  spawned\r\n"
         );
+    }
+}
+
+/// Lane-03 round-3 `wait <idx>`: the join verb is a NON-BLOCKING
+/// verdict probe the shell re-polls (SPAWN_OP_WAIT — the kernel's
+/// single outstanding reply slot per server cannot park the caller
+/// while other ops are serviced). `wait_verdict` is the state-machine
+/// half: which rows are joinable, which refuse, which report RUNNING.
+#[cfg(test)]
+mod dynrows_wait_tests {
+    use super::dynrows::*;
+
+    /// A virgin FREE row has no generation to join — NO_TASK, the
+    /// typed refusal spawn_op_wait maps to SPAWN_REPLY_NOT_RUNNING.
+    /// This is the 'wait 9 / wait on never-spawned row' clean error.
+    #[test]
+    fn wait_verdict_no_task_on_virgin_row() {
+        let rows = DynRows::new();
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_NO_TASK);
+        assert_eq!(rows.wait_verdict(DYN_SPAWN_MAX - 1), WAIT_VERDICT_NO_TASK);
+    }
+
+    /// LIVE rows keep the poller going — RUNNING on a spawned row and
+    /// RUNNING on a fault-PARKED one too: a parked thread is alive and
+    /// resumable, not ended, so `wait` must keep polling (a `kill` on
+    /// it still lands and produces the KILLED verdict).
+    #[test]
+    fn wait_verdict_running_on_live_and_faulted() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"hello", b"");
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_RUNNING);
+        rows.note_faulted(0, 14, 0x4012_3456);
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_RUNNING,
+            "fault-parked is alive, not ended — wait keeps polling");
+    }
+
+    /// The DRAINING edge is already the end: the thread is provably
+    /// dead (the drain entry is what proved it), only cap cleanup is
+    /// in flight — wait reports ENDED with the recorded cause instead
+    /// of polling through the teardown. Both causes land identically.
+    #[test]
+    fn wait_verdict_ended_at_drain_edge() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"spawn_exit", b"");
+        assert!(rows.begin_drain(0, DYN_CAUSE_EXITED));
+        assert_eq!(rows.state(0), DYN_ROW_DRAINING);
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_ENDED,
+            "mid-drain row already carries the verdict");
+        assert_eq!(rows.last_cause(0), DYN_CAUSE_EXITED);
+
+        rows.mark_live(1, b"hello", b"");
+        assert!(rows.begin_drain(1, DYN_CAUSE_KILLED));
+        assert_eq!(rows.wait_verdict(1), WAIT_VERDICT_ENDED);
+        assert_eq!(rows.last_cause(1), DYN_CAUSE_KILLED);
+    }
+
+    /// `wait` on an already-reaped row returns instantly with the last
+    /// status: FREE keeps the epitaph after finish_drain, so the
+    /// verdict stays ENDED — never NO_TASK, never RUNNING. This is the
+    /// scripted-gate 'wait on a dead row returns immediately' path.
+    #[test]
+    fn wait_verdict_ended_persists_on_reaped_row() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"spawn_exit", b"");
+        assert!(rows.begin_drain(0, DYN_CAUSE_EXITED));
+        assert!(rows.finish_drain(0));
+        assert_eq!(rows.state(0), DYN_ROW_FREE);
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_ENDED);
+        assert_eq!(rows.last_cause(0), DYN_CAUSE_EXITED);
+        // Repeatable: a second `wait` reads the same epitaph.
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_ENDED);
+    }
+
+    /// A DEAD row (drain retry bound) reports ENDED with the recorded
+    /// cause — the terminal verdict, never retired into a refusal.
+    #[test]
+    fn wait_verdict_ended_on_dead_row() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"doomed", b"");
+        assert!(rows.begin_drain(0, DYN_CAUSE_KILLED));
+        for _ in 0..DRAIN_RETRY_MAX {
+            rows.note_reap_failure(0);
+        }
+        assert_eq!(rows.state(0), DYN_ROW_DEAD);
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_ENDED);
+        assert_eq!(rows.last_cause(0), DYN_CAUSE_KILLED);
+    }
+
+    /// Wait joins the ROW, not a pinned generation: a respawn on the
+    /// polled row clears the epitaph via mark_live, so a wait still
+    /// inside its poll loop transitions ENDED -> RUNNING on the new
+    /// generation rather than reporting a stale status.
+    #[test]
+    fn wait_verdict_respawn_rejoins_new_generation() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"spawn_exit", b"");
+        assert!(rows.begin_drain(0, DYN_CAUSE_EXITED));
+        assert!(rows.finish_drain(0));
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_ENDED);
+        // A new generation claims the row mid-wait.
+        rows.mark_live(0, b"hello", b"");
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_RUNNING);
+        // ...and its own exit is what the wait ultimately joins.
+        assert!(rows.begin_drain(0, DYN_CAUSE_KILLED));
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_ENDED);
+        assert_eq!(rows.last_cause(0), DYN_CAUSE_KILLED);
+        assert_eq!(rows.last_name(0), b"hello", "verdict is the NEW generation's");
+    }
+
+    /// Mixed table: each row's verdict is independent — a LIVE row
+    /// stays RUNNING while a reaped neighbour reports ENDED and a
+    /// virgin row refuses NO_TASK.
+    #[test]
+    fn wait_verdict_per_row_independence() {
+        let mut rows = DynRows::new();
+        rows.mark_live(0, b"hello", b"");
+        rows.mark_live(1, b"spawn_exit", b"");
+        assert!(rows.begin_drain(1, DYN_CAUSE_EXITED));
+        assert!(rows.finish_drain(1));
+        assert_eq!(rows.wait_verdict(0), WAIT_VERDICT_RUNNING);
+        assert_eq!(rows.wait_verdict(1), WAIT_VERDICT_ENDED);
+        assert_eq!(rows.wait_verdict(2), WAIT_VERDICT_NO_TASK);
+
+    }
+}
+
+/// Lane-09 frame-untyped pool math (`init/src/frameut.rs`) — the shadow
+/// model must equal the kernel's `UntypedMemory::retype` watermark
+/// (align-then-bump, never reclaim) and `spawn_preflight` must refuse
+/// exactly when the kernel would.
+/// Lane-09 spawn-pool math (`init/src/frameut.rs`) — the shadow model
+/// must equal the kernel's `UntypedMemory::retype` watermark BETWEEN
+/// resets (align-then-bump, never piecemeal reclaim), `spawn_preflight`
+/// must refuse exactly when the kernel would, the reset verdict must
+/// map the syscall's return word exactly, and `note_reset` must resync
+/// the shadow to a fresh 4 MiB.
+#[cfg(test)]
+mod frameut_tests {
+    use super::frameut::*;
+
+    /// The kernel's aligned carve (kernel/src/cap/untyped.rs):
+    /// `aligned = (wm + size - 1) & !(size - 1); wm = aligned + size`.
+    #[test]
+    fn advance_mirrors_kernel_watermark() {
+        // Fresh pool, first 4 KiB frame lands at offset 0.
+        assert_eq!(advance(0, FRAME_BITS), 4096);
+        // A 64 B endpoint carved at a frame-aligned watermark stays put.
+        assert_eq!(advance(4096, ENDPOINT_BITS), 4096 + 64);
+        // The NEXT frame pays the alignment gap to the 4 KiB boundary:
+        // (4160 + 4095) & !4095 = 8192, then +4096 = 12288 - the 64 B
+        // endpoint's padding is charged to the pool, never refunded.
+        assert_eq!(advance(4160, FRAME_BITS), 12288);
+        // TCB (2 KiB) aligns to its own boundary only — still valid
+        // pool math, though row TCBs now charge slot 23, never this
+        // pool.
+        assert_eq!(advance(1, TCB_BITS), 2048 + 2048);
+    }
+
+    #[test]
+    fn try_advance_refuses_at_pool_edge() {
+        // Last whole frame fits exactly at the end.
+        assert_eq!(try_advance(POOL_BYTES - 4096, FRAME_BITS), Some(POOL_BYTES));
+        // One byte into the tail makes the next 4 KiB carve overflow.
+        assert_eq!(try_advance(POOL_BYTES - 4095, FRAME_BITS), None);
+        // A 64 B endpoint still fits in the same tail - landing on the
+        // next 64 B boundary first (alignment applies to the endpoint
+        // too), so the end is `advance(wm)`, not `wm + 64`.
+        assert_eq!(
+            try_advance(POOL_BYTES - 4095, ENDPOINT_BITS),
+            Some(advance(POOL_BYTES - 4095, ENDPOINT_BITS))
+        );
+        // Full pool refuses everything.
+        assert_eq!(try_advance(POOL_BYTES, ENDPOINT_BITS), None);
+    }
+
+    /// `spawn_component`'s resettable-pool carve sequence:
+    /// CNode -> endpoint -> scratch -> pages. The row TCB is NOT in it:
+    /// scheduler-pinned objects charge slot 23 so the pool can reset
+    /// (see spawn_component's CPTR_FRAME_UNTYPED TCB arm).
+    #[test]
+    fn spawn_carve_sequence_excludes_tcb() {
+        // CNode(12)@0 -> 4096; endpoint +64 = 4160; scratch frame
+        // aligns 4160 -> 8192, +4096 = 12288.
+        assert_eq!(spawn_end_watermark(0, 0), Some(12288));
+        // +2 component pages: 12288 -> 16384 -> 20480.
+        assert_eq!(spawn_end_watermark(0, 2), Some(20480));
+        // No TCB carve exists at ANY point: the simulated end for a
+        // warm row equals a cold row — the distinction lives on slot
+        // 23 now, not this pool.
+        // (2 KiB would sit at 0..2048 before the CNode if it were
+        // charged: the CNode lands at 4096 here either way, so the
+        // discriminating case is the TOTAL, not the order.)
+        assert_eq!(spawn_end_watermark(0, 0), Some(12288));
+    }
+
+    /// The simulated spawn refuses exactly at the same watermark the
+    /// kernel's InsufficientMemory would — preflight is a strict model.
+    #[test]
+    fn spawn_preflight_edge_matches_kernel_refusal() {
+        let wm0 = POOL_BYTES - 17000;
+        let end = spawn_end_watermark(wm0, 0).unwrap();
+        assert!(end <= POOL_BYTES);
+        // Room for exactly K more pages after that spawn - K+1 refuses.
+        let k = (POOL_BYTES - end) / 4096;
+        assert_eq!(spawn_end_watermark(wm0, k), Some(end + k * 4096));
+        assert_eq!(spawn_end_watermark(wm0, k + 1), None);
+        // And a spawn that cannot even place its first object refuses.
+        assert_eq!(spawn_end_watermark(POOL_BYTES - 100, 0), None);
+        assert_eq!(spawn_end_watermark(POOL_BYTES, 0), None);
+    }
+
+    /// THE between-resets contract this lane keeps: reaping a spawned
+    /// row returns the OBJECTS but the watermark never retreats, so
+    /// consecutive spawn/reap cycles drain a 4 MiB pool to a hard stop
+    /// — the bound is total bytes, not concurrent rows.
+    #[test]
+    fn drain_between_resets_is_monotonic() {
+        let mut wm = 0u64;
+        let mut spawns = 0u64;
+        while let Some(next) = spawn_end_watermark(wm, 0) {
+            wm = next;
+            spawns += 1;
+        }
+        // A hard bound exists and is byte-accounted, not row-accounted:
+        // far more than DYN_SPAWN_MAX=4 successful spawns must be able
+        // to drain the pool — reaping rows does not stop the drain.
+        assert!(spawns > 4, "drain bound must exceed the row table");
+        assert!(wm <= POOL_BYTES);
+        assert!(wm > 0);
+    }
+
+    /// The cycle contract the reset adds: a zeroed watermark admits
+    /// EXACTLY the same spawn count again — capacity returns whole
+    /// (cycle-freed=pool-on-empty), never piecemeal.
+    #[test]
+    fn reset_cycle_restores_identical_capacity() {
+        fn cycle_capacity(mut wm: u64) -> u64 {
+            let mut spawns = 0u64;
+            while let Some(next) = spawn_end_watermark(wm, 0) {
+                wm = next;
+                spawns += 1;
+            }
+            spawns
+        }
+        let cycle1 = cycle_capacity(0);
+        // Cycle 2 models the post-reset pool: wm returns to 0, so the
+        // capacity function sees the identical fresh pool.
+        let cycle2 = cycle_capacity(0);
+        assert_eq!(cycle1, cycle2);
+        assert!(cycle1 > 4);
+        // A partial pool — mid-generation — yields strictly less,
+        // proving the drain is really consumed, not re-minted.
+        let half = spawn_end_watermark(0, 0).unwrap() * 3;
+        assert!(cycle_capacity(half) < cycle1);
+    }
+
+    /// Shadow sync: `note_carve` advances the atomic watermark exactly
+    /// like the kernel; `note_reset` returns it to zero ONLY because
+    /// the syscall reported the pool zeroed. One test owns the global
+    /// shadow so the sequence is deterministic — this is also the only
+    /// test that may touch `note_carve_for` (the multi-pool shadows
+    /// share the same global cells; a second writer would race under
+    /// libtest's parallel threads).
+    #[test]
+    fn shadow_carve_and_reset_sync() {
+        // Carve a whole spawn (cnode+endpoint+scratch+2 pages) and the
+        // shadow must equal the simulated end watermark.
+        note_carve(CNODE_BITS);
+        note_carve(ENDPOINT_BITS);
+        note_carve(FRAME_BITS);
+        note_carve(FRAME_BITS);
+        note_carve(FRAME_BITS);
+        assert_eq!(watermark(), spawn_end_watermark(0, 2).unwrap());
+        assert_eq!(free_bytes(), POOL_BYTES - watermark());
+        assert!(reset_worth_attempting());
+        // The reported reset zeroes both sides.
+        note_reset();
+        assert_eq!(watermark(), 0);
+        assert_eq!(free_bytes(), POOL_BYTES);
+        assert!(!reset_worth_attempting());
+
+        // ── r5 multi-pool: note_carve_for charges by source cptr ──
+        use veridian_shared::slot_layout as slots;
+        // A carve sourced from each tracked pool lands on exactly that
+        // pool's shadow — and nowhere else.
+        note_carve_for(slots::BOOTSTRAP_ROOT_SPAWN_UNTYPED_SLOT, CNODE_BITS);
+        assert_eq!(watermark_for(POOL_SPAWN), advance(0, CNODE_BITS));
+        assert_eq!(watermark_for(POOL_FRAME), 0);
+        assert_eq!(watermark_for(POOL_BOOTSTRAP), 0);
+        // note_carve and note_carve_for agree on the spawn pool.
+        note_carve(ENDPOINT_BITS);
+        note_carve_for(
+            slots::BOOTSTRAP_ROOT_SPAWN_UNTYPED_SLOT,
+            ENDPOINT_BITS,
+        );
+        assert_eq!(watermark(), watermark_for(POOL_SPAWN));
+        // Frame pool: the row-TCB source is slot 23.
+        note_carve_for(slots::BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT, TCB_BITS);
+        assert_eq!(watermark_for(POOL_FRAME), advance(0, TCB_BITS));
+        // Bootstrap: retype_notification's source is slot 1.
+        note_carve_for(
+            slots::BOOTSTRAP_ROOT_UNTYPED_SLOT,
+            veridian_shared::syscall_abi::NOTIFICATION_SIZE_BITS,
+        );
+        assert!(watermark_for(POOL_BOOTSTRAP) > 0);
+        // Agent pools aggregate across their slot families.
+        note_carve_for(
+            veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[0],
+            FRAME_BITS,
+        );
+        note_carve_for(
+            veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[3],
+            FRAME_BITS,
+        );
+        assert_eq!(
+            watermark_for(POOL_AGENT_MEM),
+            advance(advance(0, FRAME_BITS), FRAME_BITS)
+        );
+        note_carve_for(
+            veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS[1],
+            FRAME_BITS,
+        );
+        assert_eq!(watermark_for(POOL_AGENT_IMG), advance(0, FRAME_BITS));
+        // Untracked sources (slot-20 MMIO, slot-21 IoMem path) move
+        // nothing.
+        let before: u64 = (0..POOL_COUNT).map(watermark_for).sum();
+        note_carve_for(20, FRAME_BITS);
+        note_carve_for(21, FRAME_BITS);
+        let after: u64 = (0..POOL_COUNT).map(watermark_for).sum();
+        assert_eq!(before, after);
+        // Capacities: singles are 4 MiB, aggregates sum their family.
+        assert_eq!(pool_capacity(POOL_SPAWN), POOL_BYTES);
+        assert_eq!(pool_capacity(POOL_FRAME), POOL_BYTES);
+        assert_eq!(pool_capacity(POOL_BOOTSTRAP), POOL_BYTES);
+        assert_eq!(
+            pool_capacity(POOL_AGENT_MEM),
+            POOL_BYTES
+                * veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() as u64
+        );
+        assert_eq!(
+            pool_capacity(POOL_AGENT_IMG),
+            POOL_BYTES
+                * veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.len() as u64
+        );
+        // free_for = capacity - watermark, saturating.
+        assert_eq!(
+            free_for(POOL_FRAME),
+            pool_capacity(POOL_FRAME) - watermark_for(POOL_FRAME)
+        );
+        // Only the spawn pool resets: note_reset leaves the other
+        // shadows monotonic, matching the kernel's per-pool reset.
+        note_reset();
+        assert_eq!(watermark_for(POOL_SPAWN), 0);
+        assert!(watermark_for(POOL_FRAME) > 0);
+        assert!(watermark_for(POOL_BOOTSTRAP) > 0);
+        assert!(watermark_for(POOL_AGENT_MEM) > 0);
+        assert!(watermark_for(POOL_AGENT_IMG) > 0);
+    }
+
+    /// `pool_index` is the pure source→pool map behind `note_carve_for`
+    /// — no global state, safe to pin beside the single-owner test.
+    #[test]
+    fn pool_index_maps_every_ram_untyped() {
+        use veridian_shared::slot_layout as slots;
+        assert_eq!(
+            pool_index(slots::BOOTSTRAP_ROOT_SPAWN_UNTYPED_SLOT),
+            Some(POOL_SPAWN)
+        );
+        assert_eq!(
+            pool_index(slots::BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT),
+            Some(POOL_FRAME)
+        );
+        assert_eq!(
+            pool_index(slots::BOOTSTRAP_ROOT_UNTYPED_SLOT),
+            Some(POOL_BOOTSTRAP)
+        );
+        for &s in veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.iter() {
+            assert_eq!(pool_index(s), Some(POOL_AGENT_MEM));
+        }
+        for &s in veridian_shared::syscall_abi::AGENT_IMAGE_UNTYPED_SLOTS.iter() {
+            assert_eq!(pool_index(s), Some(POOL_AGENT_IMG));
+        }
+        // Device-memory and arbitrary slots are untracked.
+        assert_eq!(pool_index(20), None);
+        assert_eq!(pool_index(21), None);
+        assert_eq!(pool_index(0), None);
+        assert_eq!(pool_index(999), None);
+    }
+
+    /// Verdict mapping: the syscall's return word has exactly three
+    /// honest outcomes — a fourth names ABI drift and must surface as
+    /// a failure, never a silent resync.
+    #[test]
+    fn reset_verdict_maps_syscall_word() {
+        assert_eq!(reset_verdict(0), ResetVerdict::Reset);
+        assert_eq!(
+            reset_verdict(veridian_shared::syscall_abi::SYS_ERR_UNTYPED_BUSY),
+            ResetVerdict::Busy
+        );
+        assert_eq!(reset_verdict(u64::MAX), ResetVerdict::Refused);
+        assert_eq!(reset_verdict(1), ResetVerdict::Refused);
+    }
+
+    /// STACK_PAGES pins the loader's fixed 4-page main stack
+    /// (loader.rs `let stack_pages = 4u64`) — the preflight count must
+    /// not drift from the real spawn.
+    #[test]
+    fn stack_pages_match_loader() {
+        assert_eq!(STACK_PAGES, 4);
+    }
+
+    /// Pool identity: order-10 of 4 KiB pages = 4 MiB, mirroring kernel
+    /// FRAME_UNTYPED_ORDER.
+    #[test]
+    fn pool_size_is_order10_frames() {
+        assert_eq!(POOL_BYTES, 1024 * 4096);
+        assert_eq!(POOL_BITS, 22);
+    }
+}
+
+/// LANE-09 r6 per-row spawn quota: the accounting math behind
+/// `frameut::ROW_QUOTA_PAGES` + `loader.rs`'s preflight gate and the
+/// dyn-rows epitaph the refusal leaves on `tasks`/`mem`. A refused
+/// spawn is NOT a lifecycle edge — the row stays FREE and a later
+/// successful claim clears the epitaph — which the pins below check
+/// alongside the arithmetic itself.
+#[cfg(test)]
+mod quota_tests {
+    use super::dynrows::*;
+    use super::frameut::*;
+
+    fn render(rows: &DynRows, row: usize) -> String {
+        let mut out = Vec::new();
+        rows.write_tasks_row(row, &mut |b| out.push(b));
+        String::from_utf8(out).unwrap()
+    }
+
+    /// The cap is the pool's fair share of MAPPED pages across the
+    /// dyn table: POOL_BYTES = 4 MiB = 1024 pages over
+    /// DYN_SPAWN_MAX = 4 rows => 256 pages (1 MiB) per generation.
+    /// Pin the arithmetic AND the constant so a future pool or
+    /// table-size change refactors loudly.
+    #[test]
+    fn row_quota_is_pool_fair_share() {
+        assert_eq!(POOL_BYTES, 4 * 1024 * 1024);
+        assert_eq!(DYN_SPAWN_MAX, 4);
+        assert_eq!(ROW_QUOTA_PAGES, 256);
+        // 256 pages x 4 KiB = 1 MiB; four rows exactly cover the pool.
+        assert_eq!(ROW_QUOTA_PAGES * 4096, 1024 * 1024);
+        assert_eq!(
+            ROW_QUOTA_PAGES * DYN_SPAWN_MAX as u64,
+            POOL_BYTES / 4096
+        );
+    }
+
+    /// The gate is `need <= cap`: a generation landing exactly on its
+    /// fair share is admitted (the aggregate spawn_preflight remains
+    /// the tighter bound once other rows hold pages). One page over
+    /// refuses. The predicate is pure and total — u64::MAX input
+    /// refuses rather than overflowing (fail-closed).
+    #[test]
+    fn quota_edge_is_inclusive_and_total() {
+        assert!(quota_allows(0));
+        assert!(quota_allows(1));
+        assert!(quota_allows(ROW_QUOTA_PAGES - 1));
+        assert!(quota_allows(ROW_QUOTA_PAGES));
+        assert!(!quota_allows(ROW_QUOTA_PAGES + 1));
+        assert!(!quota_allows(u64::MAX));
+    }
+
+    /// `need_pages` is the WHOLE mapped footprint — ELF PT_LOAD pages
+    /// + STACK_PAGES + heap_pages + argv page — exactly the sum
+    /// loader.rs's preflight computes. A cap on image pages alone
+    /// would let a 1 MiB heap request slip under a 1-page image; pin
+    /// the composite shape. DYN_HEAP_PAGES is 64 in main.rs (the live
+    /// `run` grant).
+    #[test]
+    fn quota_counts_whole_footprint() {
+        let heap = 64u64; // == DYN_HEAP_PAGES (init/src/main.rs)
+        // memhog-shaped: 2 MiB .bss data segment ~= 514 PT_LOAD pages
+        // + stack + heap = 582 -> over the 256 cap.
+        let need = 514 + STACK_PAGES + heap;
+        assert_eq!(need, 582);
+        assert!(!quota_allows(need));
+        // hello/fault_probe-shaped: 2 image pages + 4 + 64 = 70
+        // pages -> admitted, with margin for argv.
+        let need = 2 + STACK_PAGES + heap + 1;
+        assert_eq!(need, 71);
+        assert!(quota_allows(need));
+        // Edge case: an image whose whole footprint lands exactly on
+        // the cap is admitted; one page more refuses.
+        let image = ROW_QUOTA_PAGES - STACK_PAGES - heap;
+        let need = image + STACK_PAGES + heap;
+        assert_eq!(need, ROW_QUOTA_PAGES);
+        assert!(quota_allows(need));
+        assert!(!quota_allows(need + 1));
+    }
+
+    /// A quota-refused spawn leaves a FREE row with a `quota-refused`
+    /// epitaph carrying the rejected footprint — `last: memhog
+    /// quota-refused need=581pg`. No state edge, no in_use move.
+    #[test]
+    fn quota_refusal_renders_free_row_epitaph() {
+        let mut rows = DynRows::new();
+        rows.note_quota_refused(1, b"memhog", 581);
+        assert_eq!(rows.state(1), DYN_ROW_FREE);
+        assert_eq!(rows.in_use(), 0);
+        assert_eq!(rows.last_cause(1), DYN_CAUSE_QUOTA);
+        assert_eq!(rows.quota_need(1), 581);
+        assert_eq!(
+            render(&rows, 1),
+            "  [1]  (free)  last: memhog quota-refused need=581pg\r\n"
+        );
+    }
+
+    /// A fresh claim clears the epitaph — the refused generation's
+    /// history cannot linger on a live row.
+    #[test]
+    fn quota_epitaph_cleared_on_row_reuse() {
+        let mut rows = DynRows::new();
+        rows.note_quota_refused(2, b"memhog", 581);
+        rows.mark_live(2, b"hello", b"");
+        assert_eq!(rows.last_cause(2), DYN_CAUSE_NONE);
+        assert_eq!(rows.quota_need(2), 0);
+        let s = render(&rows, 2);
+        assert!(s.contains("hello"));
+        assert!(!s.contains("quota"));
+    }
+
+    /// The refusal is a spawn-time event, not an exit cause — it can
+    /// never rewrite a non-FREE row's epitaph.
+    #[test]
+    fn quota_refusal_noop_on_live_row() {
+        let mut rows = DynRows::new();
+        rows.mark_live(1, b"hello", b"");
+        rows.note_quota_refused(1, b"memhog", 581);
+        assert_eq!(rows.state(1), DYN_ROW_LIVE);
+        assert_ne!(rows.last_cause(1), DYN_CAUSE_QUOTA);
+        assert_eq!(rows.quota_need(1), 0);
+    }
+
+    /// Wire-visible cause string pinned — what `tasks`/`mem` print.
+    #[test]
+    fn quota_cause_str_pinned() {
+        assert_eq!(cause_str(DYN_CAUSE_QUOTA), "quota-refused");
+    }
+
+    /// Overflow/fail-closed pin: a hostile need computed from a
+    /// wrapping u64 sum still lands on the refusal side — the gate
+    /// compares `need <= cap` on u64, and the loader's `need_pages`
+    /// sum cannot wrap because image_pages is bounded by elfplan
+    /// (PT_LOAD count x page span under USER_SPACE_LIMIT) and
+    /// heap_pages is caller-fixed 64. Show the boundary arithmetic is
+    /// monotone: cap+1 through u64::MAX all refuse.
+    #[test]
+    fn quota_never_fails_open_on_extremes() {
+        for need in [ROW_QUOTA_PAGES + 1, 1 << 40, u64::MAX - 1, u64::MAX] {
+            assert!(!quota_allows(need), "need={} must refuse", need);
+        }
+    }
+}
+
+
+/// LANE-09 r7 growth-accounting seam (`DynRow::charged_pages`,
+/// `try_charge`, `uncharge`) — the init-side ledger a growth verb
+/// MUST keep so `mem`'s `mapped=N/256` sums to the kernel's
+/// leaf-count truth once a post-spawn frame source exists. Nothing
+/// can charge a row today (`vspace-map-anon` is dev-off and the
+/// kernel arm is the only map site) — these tests pin the seam's
+/// contract so the flip lands on verified bookkeeping, not new code.
+#[cfg(test)]
+mod map_anon_charge_tests {
+    use super::dynrows::*;
+    use super::frameut::*;
+
+    /// The spawn commit IS the first charge: `note_mapped` seeds the
+    /// ledger, so the charge equals the mapped footprint from the
+    /// first live instant — a generation can never hold uncharged
+    /// mapped pages.
+    #[test]
+    fn spawn_commit_seeds_the_charge() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"memhog2", b"");
+        assert_eq!(rows.charged_pages(r), 0);
+        rows.note_mapped(r, 71);
+        assert_eq!(rows.charged_pages(r), 71);
+        assert_eq!(rows.mapped_pages(r), 71, "spawn half of the ledger");
+    }
+
+    /// The growth gate mirrors the spawn gate: `charged + pages <=
+    /// ROW_QUOTA_PAGES` admits (edge-inclusive), one page over
+    /// refuses WITHOUT mutating — a refused map must never leave a
+    /// phantom charge on the row.
+    #[test]
+    fn try_charge_admits_to_cap_then_refuses_cleanly() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"memhog2", b"");
+        rows.note_mapped(r, 71);
+        // 71 + 185 = 256: exactly the cap admits.
+        assert!(rows.try_charge(r, ROW_QUOTA_PAGES - 71));
+        assert_eq!(rows.charged_pages(r), ROW_QUOTA_PAGES);
+        // One page past the cap refuses, ledger untouched.
+        assert!(!rows.try_charge(r, 1));
+        assert_eq!(rows.charged_pages(r), ROW_QUOTA_PAGES);
+        // A bigger overshoot refuses identically.
+        assert!(!rows.try_charge(r, 300));
+        assert_eq!(rows.charged_pages(r), ROW_QUOTA_PAGES);
+    }
+
+    /// Fail-closed on arithmetic extremes: a hostile `pages` that
+    /// would wrap the u64 ledger refuses instead of wrapping under
+    /// the cap.
+    #[test]
+    fn try_charge_never_wraps_open() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"memhog2", b"");
+        rows.note_mapped(r, 1);
+        assert!(!rows.try_charge(r, u64::MAX));
+        assert!(!rows.try_charge(r, u64::MAX - 1));
+        assert_eq!(rows.charged_pages(r), 1);
+    }
+
+    /// `uncharge` is the rollback half: a charged-but-failed map
+    /// returns its pages to the ledger headroom; saturation keeps a
+    /// double-uncharge at 0 rather than wrapping below.
+    #[test]
+    fn uncharge_restores_headroom_and_saturates() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"memhog2", b"");
+        rows.note_mapped(r, 70);
+        assert!(rows.try_charge(r, 100));
+        assert_eq!(rows.charged_pages(r), 170);
+        rows.uncharge(r, 40);
+        assert_eq!(rows.charged_pages(r), 130);
+        // Over-release clamps at 0, never wraps.
+        rows.uncharge(r, 1000);
+        assert_eq!(rows.charged_pages(r), 0);
+    }
+
+    /// Charging is a LIVE-row operation: FREE rows (never spawned),
+    /// DRAINING rows (generation dying), and reaped rows all refuse —
+    /// a late grant can never resurrect or shadow a dead generation.
+    #[test]
+    fn charge_is_gated_on_live_rows_only() {
+        let mut rows = DynRows::new();
+        // FREE row refuses.
+        assert!(!rows.try_charge(0, 10));
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"memhog2", b"");
+        rows.note_mapped(r, 70);
+        assert!(rows.begin_drain(r, DYN_CAUSE_EXITED));
+        // DRAINING: the dead generation's charge reports 0 and
+        // refuses new grants.
+        assert!(!rows.try_charge(r, 10));
+        assert_eq!(rows.charged_pages(r), 0);
+        assert!(rows.finish_drain(r));
+        // FREE again: still refused, still 0.
+        assert!(!rows.try_charge(r, 10));
+        assert_eq!(rows.charged_pages(r), 0);
+    }
+
+    /// Reuse hygiene: `mark_live` clears a stale charge so a new
+    /// generation never inherits the old one's ledger.
+    #[test]
+    fn mark_live_resets_the_ledger() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"memhog2", b"");
+        rows.note_mapped(r, 70);
+        assert!(rows.try_charge(r, 50));
+        assert!(rows.begin_drain(r, DYN_CAUSE_KILLED));
+        assert!(rows.finish_drain(r));
+        rows.mark_live(r, b"hello", b"");
+        assert_eq!(rows.charged_pages(r), 0);
+        rows.note_mapped(r, 40);
+        assert_eq!(rows.charged_pages(r), 40);
     }
 }

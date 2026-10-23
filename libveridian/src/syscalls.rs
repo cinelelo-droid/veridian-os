@@ -303,6 +303,18 @@ pub fn tcb_create(tcb_cptr: u64, user_arg0: u64) -> u64 {
     unsafe { syscall(SYS_TCB_CREATE, tcb_cptr, user_arg0, 0, 0, 0) }
 }
 
+/// Create a managed user thread carrying a debug name — LANE-09
+/// thread naming. `name` is copied out of THIS caller's VSpace into
+/// the new TCB's name field (SYS_TCB_CREATE R10/R8); clamped to
+/// `USER_TCB_NAME_MAX_LEN` (32) here because the wire refuses longer.
+/// `&[]` selects the legacy "tcb-child" placeholder.
+#[inline(always)]
+pub fn tcb_create_named(tcb_cptr: u64, user_arg0: u64, name: &[u8]) -> u64 {
+    let len = name.len().min(USER_TCB_NAME_MAX_LEN as usize);
+    let ptr = if len == 0 { 0 } else { name.as_ptr() as u64 };
+    unsafe { syscall(SYS_TCB_CREATE, tcb_cptr, user_arg0, 0, ptr, len as u64) }
+}
+
 /// Configure a managed user thread.
 #[inline(always)]
 pub fn tcb_configure(
@@ -491,7 +503,10 @@ pub fn irq_ack(irq_cptr: u64) -> Result<(), ()> {
 /// Same ABI as [`wait`] except R15 carries `timeout_us` (0 = block
 /// forever, identical to `wait`). Returns the latched notification word
 /// on wake, `SYS_ERR_IPC_TIMEOUT` (`u64::MAX - 1`) when the deadline
-/// expires, or `u64::MAX` on cap-lookup failure. A nonzero word latched
+/// expires, `SYS_ERR_TIMER_EXHAUSTED` (`u64::MAX - 11`) when the core's
+/// bounded timer queue cannot take the deadline event at all (the wait
+/// is refused before blocking rather than silently unbounded), or
+/// `u64::MAX` on cap-lookup failure. A nonzero word latched
 /// before the call still returns immediately regardless of the
 /// deadline — the timeout only bounds the *blocking* path.
 #[inline(always)]
@@ -580,6 +595,18 @@ pub fn virtio_roundtrip_result(
         )
     };
     if ret == 0 { Ok(()) } else { Err(()) }
+}
+
+/// Read `len` bytes (1|2|4|8) at `offset` inside the bound device's
+/// virtio `device_cfg` window (`SYS_VIRTIO_READ_CFG` — lane-08
+/// round-5). Returns the zero-extended value; `Err(())` on a bad cap,
+/// a wild width, an out-of-window offset, or a device with no
+/// `device_cfg` cap (blk). Read-only — no device state is
+/// written or latched.
+#[inline(always)]
+pub fn virtio_read_cfg(cap_cptr: u64, offset: u64, len: u64) -> Result<u64, ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_READ_CFG, cap_cptr, offset, len, 0, 0) };
+    if ret == u64::MAX { Err(()) } else { Ok(ret) }
 }
 
 // ── R0.5 common virtualization ABI (Phase 14) ──────────────────────────

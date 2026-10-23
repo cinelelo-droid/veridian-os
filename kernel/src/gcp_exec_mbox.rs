@@ -30,8 +30,9 @@ pub const fn phys_frame() -> u64 {
 mod imp {
     use core::sync::atomic::{AtomicU64, Ordering};
     use veridian_shared::gcp_exec::{
-        GcpExecMailbox, GcpExecRequest, GcpExecResult, GCP_EXEC_MAGIC, GCP_EXEC_REQ_SLOTS,
-        GCP_EXEC_RES_SLOTS,
+        GcpExecMailbox, GcpExecRequest, GcpExecResult, GcpPushRequest, GcpPushResult,
+        GCP_EXEC_MAGIC, GCP_EXEC_REQ_SLOTS, GCP_EXEC_RES_SLOTS, GCP_PUSH_REQ_SLOTS,
+        GCP_PUSH_RES_SLOTS,
     };
 
     /// Physical frame backing the shared mailbox page; `0` until `init`
@@ -74,6 +75,10 @@ mod imp {
             (*ptr).res_write.store(0, Ordering::Relaxed);
             (*ptr).res_read.store(0, Ordering::Relaxed);
             (*ptr).agent_ready.store(0, Ordering::Relaxed);
+            (*ptr).push_req_write.store(0, Ordering::Relaxed);
+            (*ptr).push_req_read.store(0, Ordering::Relaxed);
+            (*ptr).push_res_write.store(0, Ordering::Relaxed);
+            (*ptr).push_res_read.store(0, Ordering::Relaxed);
             // Publish the frame THEN the magic: the magic store is the
             // release edge that makes the zeroed rings observable.
             GCP_EXEC_PHYS_FRAME.store(frame.as_u64(), Ordering::Release);
@@ -128,6 +133,46 @@ mod imp {
             let result = core::ptr::read_volatile(&raw const (*mbox).results[slot]);
             (*mbox)
                 .res_read
+                .store(read.wrapping_add(1), Ordering::Release);
+            Some(result)
+        }
+    }
+
+    /// Lane-05 round-4: pushes one `FILE_PUSH` chunk request to the
+    /// agent. Returns `false` when the mailbox is absent or the single
+    /// request slot is occupied — the caller then answers the peer
+    /// with a typed `DENIED` result instead of queueing nothing.
+    pub fn push_push_request(request: &GcpPushRequest) -> bool {
+        let Some(mbox) = mailbox() else { return false };
+        unsafe {
+            let write = (*mbox).push_req_write.load(Ordering::Relaxed);
+            let read = (*mbox).push_req_read.load(Ordering::Acquire);
+            if write.wrapping_sub(read) as usize >= GCP_PUSH_REQ_SLOTS {
+                return false; // occupied — fail closed
+            }
+            let slot = (write as usize) % GCP_PUSH_REQ_SLOTS;
+            core::ptr::write_volatile(&raw mut (*mbox).push_requests[slot], *request);
+            (*mbox)
+                .push_req_write
+                .store(write.wrapping_add(1), Ordering::Release);
+            true
+        }
+    }
+
+    /// Pops the next agent `FILE_PUSH` completion. Untrusted: callers
+    /// validate status/errno interlocks before encoding a wire result.
+    pub fn pop_push_result() -> Option<GcpPushResult> {
+        let mbox = mailbox()?;
+        unsafe {
+            let read = (*mbox).push_res_read.load(Ordering::Relaxed);
+            let write = (*mbox).push_res_write.load(Ordering::Acquire);
+            if read == write {
+                return None;
+            }
+            let slot = (read as usize) % GCP_PUSH_RES_SLOTS;
+            let result = core::ptr::read_volatile(&raw const (*mbox).push_results[slot]);
+            (*mbox)
+                .push_res_read
                 .store(read.wrapping_add(1), Ordering::Release);
             Some(result)
         }

@@ -1,0 +1,35 @@
+[1792781913.191] connected /tmp/lane04-com2.sock
+[1792781913.192] sent probe newline
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader [[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 23033905 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 5330008 bytes at phys 0x1c0d2000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15697920 bytes at phys 0x1a0cc000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0x1fb7e000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0x1bfd2000-0x1c0d2000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0x1e15f000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: boolane04 guest shell: ttyS1 attached (emulated COM2 -> host socket)
+[1792781965.540] >>> send b'echo hello-from-guest\n'
+echo hello-from-guest
+
+
+BusyBox v1.37.0 (Ubuntu 1:1.37.0-7ubuntu1) built-in shell (ash)
+Enter 'help' for a list of built-in commands.
+
+~ # echo hello-from-guest
+hello-from-guest[1792781965.913] >>> send b'uname -a\n'
+
+~ # [6nuname -a
+Linux (none) 6.6.14-0-virt #1-Alpine SMP PREEMPT_DYNAMIC[1792781966.093] >>> send b'exit\n'
+ Fri, 26 Jan 2024 11:08:07 +0000 x86_64 GNU/Linux
+~ # [6nexit
+[1792781970.153] drained after exit — done
+[1792781970.158] phase=3 bytes=1755
+
+[client] end of transcript

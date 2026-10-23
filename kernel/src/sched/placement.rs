@@ -133,6 +133,57 @@ pub const fn expired_timer_is_live_wake(
         && armed_deadline == event_deadline
 }
 
+/// LANE-09 (heap-side exhaustion hardening): is a still-QUEUED
+/// `TimerEvent` live enough to survive a full-queue purge?
+///
+/// The per-core `timer_queue` is the scheduler's bounded deadline book
+/// (`heapless::BinaryHeap`, `MAX_TIMERS` = `MAX_THREADS` = 256 entries).
+/// A normally-woken wait leaves its event in the heap until the expiry
+/// scan pops it — `take_ipc_timeout`/wake/teardown clear the TCB's armed
+/// `ipc_deadline`, never the heap entry — so under repeated arm→wake
+/// cycles the queue fills with stale events while few live waits exist.
+/// `arm_ipc_timeout` answers a full queue by purging every event that
+/// fails this predicate and retrying the push once.
+///
+/// The liveness authority is the SAME field the expiry scan consults —
+/// the TCB's armed `ipc_deadline` — but the question differs: expiry
+/// asks "may this popped event wake the thread NOW" (requires the
+/// IPC-blocked states), while purge asks "can this queued event still
+/// fire a live wait LATER" — a just-armed thread has not reached
+/// `block_current` yet and must keep its event, so the blocked-state
+/// term is deliberately absent. Dropped events are exactly the ones the
+/// expiry scan would discard untouched: cleared deadline (woken /
+/// consumed / `begin_ipc_wait` reset), mismatched value (re-armed wait
+/// shadows the old event), `dying`, or an `assigned_cpu` that no longer
+/// names this core's tick domain (a woken-then-migrated wait re-armed
+/// elsewhere; its matching-value leftover would only be refused at fire
+/// time anyway).
+///
+/// A live event therefore requires ALL of: the armed deadline is nonzero
+/// and equals the event's deadline; the thread is not `dying`; and the
+/// thread's `assigned_cpu` is still the queue's own core (the event was
+/// pushed into `CORE_QUEUES[assigned_cpu]` at arm time and a blocked
+/// thread cannot migrate — `assigned_cpu` still names the domain the
+/// deadline belongs to).
+///
+/// Consequence worth pinning: with `MAX_TIMERS >= MAX_THREADS` and at
+/// most one armed deadline per thread, a queue of 256 events ALWAYS
+/// contains at least one entry this predicate drops (the arming thread
+/// itself holds no armed deadline yet), so the post-purge retry in
+/// `arm_ipc_timeout` cannot fail in the current model — the residual
+/// refusal is kept anyway as the honest typed-refusal path for any
+/// future relaxation of that bound.
+#[inline]
+pub const fn timer_event_is_live_for_purge(
+    armed_deadline: u64,
+    event_deadline: u64,
+    dying: bool,
+    assigned_cpu: usize,
+    queue_cpu: usize,
+) -> bool {
+    !dying && assigned_cpu == queue_cpu && armed_deadline != 0 && armed_deadline == event_deadline
+}
+
 /// L03-IPC: the dequeue→wake liveness gate — the unblock-side twin of the
 /// pop/push `is_live_waiter` discipline.
 ///

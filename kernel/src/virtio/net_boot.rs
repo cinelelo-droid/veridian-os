@@ -173,19 +173,26 @@ mod imp {
         }
     }
 
-    /// Broker-issued DMA-domain authority covering exactly the net window
-    /// — the same `build_manager_authority` shape the blk path uses, with
-    /// the net device's identity/ids (domain 2 / attachment 2; blk used
-    /// 1/1) and the `NET_DMA_IOVA_BASE..+LEN` range as the only
-    /// authorized IOVA span.
-    fn build_net_authority() -> Result<
-        crate::platform::broker::authority::DmaDomainAuthority<8>,
-        &'static str,
-    > {
+    /// Broker-issued DMA-domain authority covering the two IOVA spans the
+    /// net domain legitimately serves — the same
+    /// `build_manager_authority` shape the blk path uses, with the net
+    /// device's identity/ids (domain 2 / attachment 2; blk used 1/1).
+    ///
+    /// Unlike blk (whose domain carries only the claimer window), this
+    /// domain is shared between two owners over the handoff lifecycle:
+    ///   1. `NET_DMA_IOVA_BASE..+LEN` — the kernel boot path's own
+    ///      ring window (DHCP/ICMP/DNS before claim, fallback after).
+    ///   2. `G3_DMA_VADDR_BASE..+LEN` — the ring-3 claimer's window,
+    ///      mapped via `SYS_VIRTIO_DMA_MAP` → `map_iova`, which gates
+    ///      on this domain authority (not the entry authority).
+    /// Both must be authorized at domain-open time; the ranges are
+    /// immutable once the authority is bound to the domain.
+    fn build_net_authority(
+    ) -> Result<crate::platform::broker::authority::DmaDomainAuthority<8>, &'static str> {
         use crate::platform::broker::authority::{
-            DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken,
-            DeviceIdentity, DmaBufferKind, DmaDomainAuthority, DmaDomainGeneration,
-            DmaDomainId as BrokerDomainId, DmaDomainToken, DmaPermissions, MemoryDomainId,
+            DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity,
+            DmaBufferKind, DmaDomainAuthority, DmaDomainGeneration, DmaDomainId as BrokerDomainId,
+            DmaDomainToken, DmaPermissions, MemoryDomainId,
         };
 
         let mem_id = MemoryDomainId::allocate().map_err(|_| "mem-id")?;
@@ -199,9 +206,8 @@ mod imp {
             DeviceIdentity::new(0x1af4, net::VIRTIO_PCI_DEVICE_ID_NET as u64)
                 .map_err(|_| "identity")?,
         );
-        let mut authority =
-            DmaDomainAuthority::<8>::new(mem_id, dom_token, attachment)
-                .map_err(|_| "authority-new")?;
+        let mut authority = DmaDomainAuthority::<8>::new(mem_id, dom_token, attachment)
+            .map_err(|_| "authority-new")?;
         authority
             .add_range(
                 net::NET_DMA_IOVA_BASE,
@@ -212,8 +218,57 @@ mod imp {
                 },
                 DmaBufferKind::Pinned,
             )
-            .map_err(|_| "add-range")?;
+            .map_err(|_| "add-range-net")?;
+        // The claimer's `SYS_VIRTIO_DMA_MAP` window lives at
+        // `G3_DMA_VADDR_BASE` (same address the blk claimer uses — the
+        // two domains are per-device so the IOVA collision is harmless).
+        authority
+            .add_range(
+                veridian_shared::g3_contract::G3_DMA_VADDR_BASE,
+                veridian_shared::g3_contract::G3_DMA_WINDOW_LEN,
+                DmaPermissions {
+                    read: true,
+                    write: true,
+                },
+                DmaBufferKind::Pinned,
+            )
+            .map_err(|_| "add-range-g3")?;
         Ok(authority)
+    }
+
+    /// Handoff-table authority for the net entry (blk's `table_auth`
+    /// shape): `DmaDomainAuthority<16>` (`MAX_DEVICE_RANGES`) carrying
+    /// the net device's identity + domain/attachment ids (2/2 — the
+    /// `DmaDomainToken` names the same domain `open_authorized_domain`
+    /// returned above, so `set_iommu_domain` binds the entry to the
+    /// authorized attachment). Starts range-empty: the claimer's
+    /// fixed window is added by `authorize_range` at registration, the
+    /// same documented ordering `boot_selftest` uses for blk.
+    fn build_net_table_authority(
+        vendor_id: u16,
+        device_id: u16,
+    ) -> Result<
+        crate::platform::broker::authority::DmaDomainAuthority<16>,
+        &'static str,
+    > {
+        use crate::platform::broker::authority::{
+            DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken,
+            DeviceIdentity, DmaDomainAuthority, DmaDomainGeneration,
+            DmaDomainId as BrokerDomainId, DmaDomainToken, MemoryDomainId,
+        };
+
+        let mem_id = MemoryDomainId::allocate().map_err(|_| "mem-id")?;
+        let dom_id = BrokerDomainId::new(2).map_err(|_| "dom-id")?;
+        let dom_token = DmaDomainToken::new(dom_id, DmaDomainGeneration::initial());
+        let attachment = DeviceAttachmentToken::new(
+            DeviceAttachmentId::new(2).map_err(|_| "att-id")?,
+            DeviceAttachmentGeneration::initial(),
+            DeviceAttachmentGeneration::initial(),
+            dom_token,
+            DeviceIdentity::new(vendor_id as u64, device_id as u64).map_err(|_| "identity")?,
+        );
+        DmaDomainAuthority::<16>::new(mem_id, dom_token, attachment)
+            .map_err(|_| "authority-new")
     }
 
     /// Program one split queue (index, size, ring IOVAs). `msix_entry` is
@@ -587,6 +642,59 @@ mod imp {
             return;
         }
 
+        // ── 3b. Handoff-table registration (blk mirror, lane-08
+        // round-5): broker grant + authority + BDF land in VIRTIO_DEVICES
+        // so a ring-3 claimer can take ownership through SYS_VIRTIO_BIND.
+        // The kernel path below still runs to completion NOW — it is the
+        // boot-time owner and the DHCP/ICMP/DNS fallback; the entry
+        // records the programmed state (window + armed queues below) so a
+        // later claimer's mandatory device reset retires it lawfully and
+        // a dead claimer's sweep sees driven bookkeeping. Registration
+        // failure is fail-open for the kernel path (kernel networking
+        // stays live) and fail-closed for the claim chain: without this
+        // line the claimer cannot bind and no `[NETC]` marker can print.
+        let handoff_handle = match build_net_table_authority(dev.vendor_id, dev.device_id) {
+            Ok(table_auth) => match crate::virtio::handoff::register_device(
+                device_model.clone(),
+                table_auth,
+                mmio_grant,
+                dev.bdf,
+            ) {
+                Ok(h) => {
+                    // The claimer's fixed DMA window (g3 contract:
+                    // IOVA == process VA) is the only range its
+                    // SYS_VIRTIO_DMA_MAP may ever map.
+                    if let Err(err) = crate::virtio::handoff::authorize_range(
+                        h,
+                        veridian_shared::g3_contract::G3_DMA_VADDR_BASE,
+                        veridian_shared::g3_contract::G3_DMA_WINDOW_LEN,
+                    ) {
+                        crate::serial_println!("[NET] handoff SKIP reason=range {:?}", err);
+                    }
+                    if let Err(err) = crate::virtio::handoff::set_iommu_domain(h, domain) {
+                        crate::serial_println!(
+                            "[NET] handoff SKIP reason=set-domain {:?}",
+                            err
+                        );
+                    }
+                    crate::serial_println!(
+                        "[NET] handoff registered handle={} bdf={:?}",
+                        h,
+                        dev.bdf
+                    );
+                    Some(h)
+                }
+                Err(err) => {
+                    crate::serial_println!("[NET] handoff SKIP reason=register {:?}", err);
+                    None
+                }
+            },
+            Err(reason) => {
+                crate::serial_println!("[NET] handoff SKIP reason=authority-{}", reason);
+                None
+            }
+        };
+
         // ── 4. DMA window: one PMM block, mapped IOVA→HPA in the domain.
         let Some(hpa) = crate::mm::pmm::PMM
             .lock()
@@ -619,6 +727,22 @@ mod imp {
             net::NET_DMA_IOVA_BASE,
             net::NET_DMA_WINDOW_LEN
         );
+        if let Some(h) = handoff_handle {
+            // The kernel-owned window IS a live domain translation —
+            // record it so the claimer's `device_reset` (status 0) unmaps
+            // exactly this range before installing its own, and so a dead
+            // claimer's revoke sweep sees the driven state it must drain.
+            if let Err(err) = crate::virtio::handoff::record_window(
+                h,
+                crate::virtio::handoff::DmaWindow {
+                    iova: net::NET_DMA_IOVA_BASE,
+                    hpa: hpa.as_u64(),
+                    len: net::NET_DMA_WINDOW_LEN,
+                },
+            ) {
+                crate::serial_println!("[NET] handoff SKIP reason=window-record {:?}", err);
+            }
+        }
 
         // ── 5. Device init: reset → ACK → DRIVER → features → FEATURES_OK.
         let common_off = common_cap.offset;
@@ -715,6 +839,12 @@ mod imp {
                             veridian_shared::slot_layout::VIRTIO_NET_IRQ_TOKEN,
                             table_bar,
                         );
+                        if let Some(h) = handoff_handle {
+                            // Provision-time record: SYS_VIRTIO_SETUP_QUEUE
+                            // writes this entry index into
+                            // `queue_msix_vector` for the claimer's queues.
+                            let _ = crate::virtio::handoff::set_msix_queue_vector(h, 0);
+                        }
                         true
                     }
                     Err(err) => {

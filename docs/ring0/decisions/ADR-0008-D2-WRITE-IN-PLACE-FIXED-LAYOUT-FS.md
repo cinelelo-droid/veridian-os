@@ -92,3 +92,45 @@ virtio-blk e lê de volta os MESMOS bytes, com evidência de boot.
 - Risco aceite: QEMU virtio-blk em TCG não emula latência/flush reais de
   hardware; a evidência é de corretude do caminho, não de durabilidade —
   runtime em hardware real continua host-gated, como no D1.
+
+## Adenda 2026-10-20 (lane-02 r6): `byte_len` deixa de ser imutável — rewrite/truncate + rename-over
+
+A regra 2 deste ADR ("o comprimento é imutável — escritas além de `len`
+rejeitam") fica SUPERSEDED para os verbos de tabela, mantendo-se para os
+writes por handle: `D3_VFS_WRITE` continua bounded pela `byte_len`
+declarada (fail-closed `NoSpace`), mas a tabela ganhou dois caminhos de
+resize, ambos através da MESMA disciplina candidate-persist-first do
+ADR-0009 (o superblock candidato persiste via provider ANTES da tabela
+em memória cometer — uma falha de device deixa os dois lados
+intocados/consistentes):
+
+1. **`D3_VFS_TRUNCATE` (0x50) — rewrite in-place.** O cliente estagia o
+   conteúdo NOVO inteiro via `D3_VFS_WCHUNK` (bounded pelo stage de
+   2048 B) e o commit carrega `name + len`; o transporte
+   (`BlockVfsTransport::rewrite_entry`) redimensiona a `byte_len` para
+   `len` e aterra o payload no offset 0 pelo span-writer da escrita.
+   Ordem "shrink first": a `byte_len` nova persiste ANTES do payload —
+   a janela de crash documentada é persist→último setor do payload, em
+   que um ficheiro encolhido lê como a truncação do seu próprio conteúdo
+   antigo e um ficheiro crescido lê como prefixo antigo + zeros (leituras
+   stale bounded dos bytes do PRÓPRIO ficheiro, nunca de outra entrada,
+   nunca comprimento rasgado). Um grow passa os gates do append
+   (intersecção de extents + `total_sectors`) e zero-fills os setores
+   novamente reclamados ANTES da tabela mover. `len` 0 é truncate-real.
+   O shell (`write`, `echo >`, `cp -f`) usa este commit — o gap de
+   "tail stale" do overwrite offset-0 fecha. Handles vivos re-resolvem
+   `byte_len` por op (regra POSIX de visibilidade do truncate).
+
+2. **`D3_VFS_RENAME` flag REPLACE (word6 bit0) — rename-over.** Com a
+   flag, um destino que resolve é removido e a origem renomeada dentro
+   do MESMO superblock candidato — UMA persistência, atómica à
+   granularidade do setor do diretório, sem a janela delete+create. Um
+   handle vivo SOBRE a vítima recusa `Busy` (o gate do delete); handles
+   após a vítima re-indexam com a compactação.
+
+**Limite honesto (inalterado):** o layout NÃO tem free-space map —
+setores libertados por shrink/delete/rename-over ficam abandonados
+dentro do high-water de alocação (a contabilidade do `df` reporta-os
+honestamente); reclamá-los exigiria um allocator redesign fora do
+escopo r6. A imagem continua flat (sem diretórios; `mkdir`/`rmdir`
+recusam).

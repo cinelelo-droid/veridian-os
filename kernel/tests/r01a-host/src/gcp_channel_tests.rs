@@ -89,7 +89,7 @@ mod tests {
         ShutdownMode, StartComponentPayload, StartComponentResponsePayload, StatusCode,
         StopComponentPayload, StopComponentResponsePayload, UnregisterServicePayload, Version,
         VersionRange, VersionSelectionPayload, FEATURE_BIDIRECTIONAL_REQUESTS,
-        FEATURE_GUEST_EXEC, FEATURE_SERVICE_REGISTRY, MAX_GCP_PAYLOAD_LEN, MAX_MESSAGE_LEN,
+        FEATURE_GUEST_EXEC, FEATURE_GUEST_FILE_PUSH, FEATURE_SERVICE_REGISTRY, MAX_GCP_PAYLOAD_LEN, MAX_MESSAGE_LEN,
         MAX_TELEMETRY_SEQUENCE, SUPPORTED_FEATURES,
     };
     #[cfg(feature = "gcp-exec")]
@@ -2192,6 +2192,143 @@ mod tests {
         assert_eq!(refusal.header.status, StatusCode::INVALID_STATE);
         assert_eq!(refusal.header.request_id, 0x77);
         assert!(refusal.payload.is_empty());
+    }
+
+    // --- Lane-05 round-3: deferred exec carries the argv tail ---------
+
+    /// Multi-arg variant of `exec_command_bytes`: `args[0]` is the
+    /// program token, `args[1..]` the tail the deferred path re-joins
+    /// with single spaces into `DeferredExec::args`.
+    #[cfg(feature = "gcp-exec")]
+    fn exec_command_bytes_with_args(
+        request_id: u64,
+        args: &[&[u8]],
+        out: &mut [u8],
+    ) -> usize {
+        let spec = crate::gcp_exec::ExecCommandSpec {
+            exec_token: 0xE0E0_0002,
+            flags: crate::gcp_exec::EXEC_FLAG_STDOUT,
+            timeout_ms: 1000,
+            args,
+        };
+        crate::guest_control::exec::encode_exec_command_frame(
+            &spec, request_id, EPOCH, V10, out,
+        )
+        .unwrap()
+    }
+
+    /// The parked command carries argv[0] plus the space-joined tail
+    /// verbatim -- the shape the bridge copies into the exec mailbox
+    /// and the agent stages for the child's argv page.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_deferred_exec_parks_joined_argv_tail() {
+        let mut channel =
+            ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.set_exec_deferred(true);
+        let mut cmd = [0u8; 512];
+        let args: [&[u8]; 3] = [b"/sbin/hello", b"foo", b"bar"];
+        let cn = exec_command_bytes_with_args(0x5151, &args, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.stats().exec_dispatched, 1);
+
+        let pending = channel.take_pending_exec().expect("command must be parked");
+        assert_eq!(pending.request_id, 0x5151);
+        assert_eq!(pending.exec_token, 0xE0E0_0002);
+        assert_eq!(pending.timeout_ms, 1000);
+        assert_eq!(&pending.argv0[..pending.argv0_len], b"/sbin/hello");
+        assert_eq!(&pending.args[..pending.args_len], b"foo bar");
+        // The park consumes the slot exactly once.
+        assert!(channel.take_pending_exec().is_none());
+    }
+
+    /// A lone argv[0] parks an empty tail -- same shape a legacy
+    /// no-args `run` produces (the child sees argv_len = 0).
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_deferred_exec_no_tail_parks_empty_args() {
+        let mut channel =
+            ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.set_exec_deferred(true);
+        let mut cmd = [0u8; 512];
+        let args: [&[u8]; 1] = [b"/sbin/spawn_exit"];
+        let cn = exec_command_bytes_with_args(0x5152, &args, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        let pending = channel.take_pending_exec().expect("command must be parked");
+        assert_eq!(pending.args_len, 0);
+        assert_eq!(&pending.argv0[..pending.argv0_len], b"/sbin/spawn_exit");
+    }
+
+    /// Fail-closed bound: a schema-legal argv whose joined tail
+    /// exceeds GCP_EXEC_ARGS_MAX (512 B) is refused
+    /// LaunchDenied/E2BIG at park time -- never truncated into the
+    /// mailbox, never reaching the agent.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_deferred_exec_oversize_tail_refused_e2big() {
+        let mut channel =
+            ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.set_exec_deferred(true);
+        let mut cmd = [0u8; 1024];
+        // 3 x 200 B args + 2 separators = 602 B joined > 512 B cap;
+        // each arg is under the 256 B wire cap and the blob under
+        // 4 KiB, so the frame passes schema validation and the
+        // refusal names the executor bound specifically.
+        let big = [b'x'; 200];
+        let args: [&[u8]; 4] = [b"/sbin/hello", &big, &big, &big];
+        let cn = exec_command_bytes_with_args(0x5153, &args, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.stats().exec_dispatched, 1);
+        // Refused, never parked.
+        assert!(channel.take_pending_exec().is_none());
+
+        let mut tx = [0u8; 1024];
+        let total = drain_tx(&mut channel, &mut tx);
+        let hello_len =
+            u32::from_le_bytes(tx[12..16].try_into().unwrap()) as usize;
+        let result = Frame::decode(&tx[hello_len..total]).unwrap();
+        assert_eq!(result.header.request_id, 0x5153);
+        assert_eq!(result.header.status, StatusCode::OK);
+        let payload =
+            crate::gcp_exec::ExecResultPayload::decode(result.payload).unwrap();
+        assert_eq!(
+            payload.term_reason,
+            crate::gcp_exec::ExecTermReason::LaunchDenied
+        );
+        assert_eq!(payload.errno, crate::gcp_exec::ERRNO_E2BIG);
+        assert_eq!(payload.exec_token, 0xE0E0_0002);
+    }
+
+    /// The single-slot concurrency bound is unchanged by the args
+    /// payload: a second command while one is parked is refused
+    /// EAGAIN, tail or not.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_deferred_exec_second_command_still_eagain_with_args() {
+        let mut channel =
+            ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.set_exec_deferred(true);
+        let mut cmd = [0u8; 512];
+        let args: [&[u8]; 2] = [b"/sbin/hello", b"a"];
+        let cn = exec_command_bytes_with_args(0x5154, &args, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        let cn2 = exec_command_bytes_with_args(0x5155, &args, &mut cmd);
+        channel.feed_rx(&cmd[..cn2]);
+        assert_eq!(channel.stats().exec_dispatched, 2);
+
+        let pending = channel.take_pending_exec().expect("first parked");
+        assert_eq!(pending.request_id, 0x5154);
+        assert_eq!(&pending.args[..pending.args_len], b"a");
+
+        let mut tx = [0u8; 1024];
+        let total = drain_tx(&mut channel, &mut tx);
+        let hello_len =
+            u32::from_le_bytes(tx[12..16].try_into().unwrap()) as usize;
+        let result = Frame::decode(&tx[hello_len..total]).unwrap();
+        assert_eq!(result.header.request_id, 0x5155);
+        let payload =
+            crate::gcp_exec::ExecResultPayload::decode(result.payload).unwrap();
+        assert_eq!(payload.errno, crate::gcp_exec::ERRNO_EAGAIN);
     }
 
     /// With `gcp-exec` off the bit itself is unknown: a peer HELLO
@@ -6938,4 +7075,265 @@ mod tests {
         assert!(peer.plane().inbound().get(id).is_none());
     }
 
+
+    // ─── FILE_PUSH channel dispatch (lane-05 round-4) ────────────────
+
+    /// Wire bytes of a FILE_PUSH chunk request via the shipped encoder —
+    /// the same shape the QEMU host driver emits.
+    #[cfg(feature = "gcp-exec")]
+    fn file_push_bytes(
+        request_id: u64,
+        push_token: u64,
+        flags: u32,
+        seq: u32,
+        off: u32,
+        total: u32,
+        name: &[u8],
+        chunk: &[u8],
+        out: &mut [u8],
+    ) -> usize {
+        let spec = crate::gcp_exec::FilePushChunkSpec {
+            push_token,
+            flags,
+            seq,
+            file_off: off,
+            total_len: total,
+            name,
+            chunk,
+        };
+        crate::guest_control::exec::encode_file_push_chunk_frame(
+            &spec, request_id, EPOCH, V10, out,
+        )
+        .unwrap()
+    }
+
+    /// The negotiated session must carry the push bit on both ends —
+    /// ready_channel applies the same feature mask to local+peer HELLOs.
+    #[cfg(feature = "gcp-exec")]
+    const PUSH_FEATS: u64 = FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC
+        | FEATURE_GUEST_FILE_PUSH;
+
+    /// Decodes the single FILE_PUSH result frame sitting behind the
+    /// HELLO on the TX queue (drains everything, skips the HELLO by its
+    /// header total_len).
+    #[cfg(feature = "gcp-exec")]
+    fn pop_push_result_frame<'a>(tx: &'a [u8], total: usize) -> Frame<'a> {
+        let hello_len = u32::from_le_bytes(tx[12..16].try_into().unwrap()) as usize;
+        Frame::decode(&tx[hello_len..total]).unwrap()
+    }
+
+    /// Deferred mode parks each schema-legal chunk once: the binding
+    /// (kernel bridge) takes it for the mailbox round trip.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_deferred_push_parks_chunk_verbatim() {
+        let mut channel = ready_channel(PUSH_FEATS);
+        channel.set_push_deferred(true);
+        let mut cmd = [0u8; 2048];
+        let data = [0xCDu8; 64];
+        let n = file_push_bytes(
+            0x9001, 0xF00D, crate::gcp_exec::FILE_PUSH_FLAG_BEGIN, 0, 0, 2048,
+            b"scratch.bin", &data, &mut cmd,
+        );
+        channel.feed_rx(&cmd[..n]);
+        assert_eq!(channel.stats().push_dispatched, 1);
+        assert_eq!(channel.stats().push_errors, 0);
+
+        let pending = channel.take_pending_push().expect("chunk must be parked");
+        assert_eq!(pending.request_id, 0x9001);
+        assert_eq!(pending.push_token, 0xF00D);
+        assert_eq!(pending.flags, crate::gcp_exec::FILE_PUSH_FLAG_BEGIN);
+        assert_eq!(pending.seq, 0);
+        assert_eq!(pending.file_off, 0);
+        assert_eq!(pending.total_len, 2048);
+        assert_eq!(&pending.name[..pending.name_len], b"scratch.bin");
+        assert_eq!(&pending.chunk[..pending.chunk_len], &data[..]);
+        // The park consumes the slot exactly once.
+        assert!(channel.take_pending_push().is_none());
+    }
+
+    /// A second chunk while one is parked earns the typed
+    /// DENIED/EAGAIN result on the wire — the single-slot bound.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_deferred_push_second_chunk_eagain() {
+        let mut channel = ready_channel(PUSH_FEATS);
+        channel.set_push_deferred(true);
+        let mut cmd = [0u8; 2048];
+        let data = [0xCDu8; 64];
+        let n = file_push_bytes(
+            0x9010, 0xF00D, crate::gcp_exec::FILE_PUSH_FLAG_BEGIN, 0, 0, 2048,
+            b"a.bin", &data, &mut cmd,
+        );
+        channel.feed_rx(&cmd[..n]);
+        let n = file_push_bytes(
+            0x9011, 0xF00D, crate::gcp_exec::FILE_PUSH_FLAG_COMMIT, 1, 64, 2048,
+            b"", &data, &mut cmd,
+        );
+        channel.feed_rx(&cmd[..n]);
+        assert_eq!(channel.stats().push_dispatched, 2);
+
+        let pending = channel.take_pending_push().expect("first parked");
+        assert_eq!(pending.request_id, 0x9010);
+        // The second got an on-wire DENIED/EAGAIN (11), never a park.
+        let mut tx = [0u8; 2048];
+        let total = drain_tx(&mut channel, &mut tx);
+        let frame = pop_push_result_frame(&tx, total);
+        assert_eq!(frame.header.request_id, 0x9011);
+        assert_eq!(frame.header.status, StatusCode::OK);
+        let result = crate::gcp_exec::FilePushResult::decode(frame.payload).unwrap();
+        assert_eq!(result.status, crate::gcp_exec::GCP_PUSH_ST_DENIED);
+        assert_eq!(result.errno, crate::gcp_exec::ERRNO_EAGAIN);
+        assert_eq!(result.push_token, 0xF00D);
+    }
+
+    /// Without the deferred arm the stub answers every admitted chunk
+    /// with the honest DENIED/ENOSYS result — feature-on but executor
+    /// absent.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_push_stub_denies_enosys_when_not_deferred() {
+        let mut channel = ready_channel(PUSH_FEATS);
+        // No set_push_deferred — the stub path.
+        let mut cmd = [0u8; 2048];
+        let data = [0xCDu8; 64];
+        let n = file_push_bytes(
+            0x9020, 0xF00E, crate::gcp_exec::FILE_PUSH_FLAG_BEGIN, 0, 0, 64,
+            b"a.bin", &data, &mut cmd,
+        );
+        channel.feed_rx(&cmd[..n]);
+        assert_eq!(channel.stats().push_dispatched, 1);
+        assert!(channel.take_pending_push().is_none());
+
+        let mut tx = [0u8; 2048];
+        let total = drain_tx(&mut channel, &mut tx);
+        let frame = pop_push_result_frame(&tx, total);
+        let result = crate::gcp_exec::FilePushResult::decode(frame.payload).unwrap();
+        assert_eq!(result.status, crate::gcp_exec::GCP_PUSH_ST_DENIED);
+        assert_eq!(result.errno, crate::gcp_exec::ERRNO_ENOSYS);
+    }
+
+    /// A FILE_PUSH request on a session that never negotiated
+    /// `guest_file_push` gets the transport-level INVALID_STATE refusal
+    /// (empty payload), same policy as an uncommitted EXEC_COMMAND.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_push_unnegotiated_gets_invalid_state() {
+        // Session negotiates exec but not push.
+        let mut channel =
+            ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.set_push_deferred(true);
+        let mut cmd = [0u8; 2048];
+        let data = [0xCDu8; 16];
+        let n = file_push_bytes(
+            0x9030, 0xF00F, crate::gcp_exec::FILE_PUSH_FLAG_BEGIN, 0, 0, 16,
+            b"a.bin", &data, &mut cmd,
+        );
+        channel.feed_rx(&cmd[..n]);
+        assert_eq!(channel.stats().push_dispatched, 0);
+        assert_eq!(channel.stats().refusal_frames_sent, 1);
+        assert!(channel.take_pending_push().is_none());
+
+        let mut tx = [0u8; 2048];
+        let total = drain_tx(&mut channel, &mut tx);
+        let frame = pop_push_result_frame(&tx, total);
+        assert_eq!(frame.header.request_id, 0x9030);
+        assert_eq!(frame.header.status, StatusCode::INVALID_STATE);
+        assert_eq!(frame.payload.len(), 0);
+    }
+
+    /// Malformed chunk payloads are exec-surface errors, never parked
+    /// and never dispatched.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_push_malformed_payloads_error_not_dispatch() {
+        let mut channel = ready_channel(PUSH_FEATS);
+        channel.set_push_deferred(true);
+        let mut cmd = [0u8; 2048];
+        // seq 0 without the BEGIN flag — schema-illegal.
+        let data = [0xCDu8; 16];
+        let spec = crate::gcp_exec::FilePushChunkSpec {
+            push_token: 0xF010,
+            flags: 0,
+            seq: 0,
+            file_off: 0,
+            total_len: 16,
+            name: b"a.bin",
+            chunk: &data,
+        };
+        // The encoder itself refuses: build raw bytes by hand instead —
+        // header sealed, then the schema-illegal head written verbatim.
+        let mut payload = [0u8; 128];
+        payload[0..8].copy_from_slice(&0xF010u64.to_le_bytes()); // token
+        payload[8..12].copy_from_slice(&0u32.to_le_bytes()); // flags: none (illegal at seq0)
+        payload[12..16].copy_from_slice(&0u32.to_le_bytes()); // seq 0
+        payload[16..20].copy_from_slice(&0u32.to_le_bytes()); // off 0
+        payload[20..24].copy_from_slice(&16u32.to_le_bytes()); // total 16
+        payload[24..28].copy_from_slice(&5u32.to_le_bytes()); // name_len
+        payload[28..32].copy_from_slice(&16u32.to_le_bytes()); // chunk_len
+        payload[32..37].copy_from_slice(b"a.bin");
+        payload[64..80].copy_from_slice(&data);
+        let n = crate::guest_control::wire::encode_frame(
+            Header::new_with_extension_for_version(
+                V10,
+                crate::gcp_exec::FILE_PUSH_TYPE,
+                Flags::from_bits(Flags::EXTENSION).unwrap(),
+                0x9040,
+                EPOCH,
+                0,
+                StatusCode::OK,
+                0,
+                80,
+            )
+            .unwrap(),
+            &[],
+            &payload[..80],
+            &mut cmd,
+        )
+        .unwrap();
+        let _ = spec; // encoder-side proof that the spec itself is refused
+        assert!(spec.encode(&mut [0u8; 128]).is_err());
+        channel.feed_rx(&cmd[..n]);
+        assert_eq!(channel.stats().push_dispatched, 0);
+        // The payload fails classify_exec at the seam — counted on the
+        // shared exec error counter (push_errors is for result-encode
+        // failures only, same partition as the exec arm).
+        assert_eq!(channel.stats().exec_errors, 1);
+        assert!(channel.take_pending_push().is_none());
+        // Zero bytes reach the wire — a malformed request earns no result.
+        let mut tx = [0u8; 2048];
+        let total = drain_tx(&mut channel, &mut tx);
+        let hello_len = u32::from_le_bytes(tx[12..16].try_into().unwrap()) as usize;
+        assert_eq!(total, hello_len);
+    }
+
+    /// The binding's answer path: `respond_push_result` encodes one
+    /// EXTENSION|RESPONSE|ACK frame carrying the 24-byte result.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_push_respond_result_roundtrip() {
+        let mut channel = ready_channel(PUSH_FEATS);
+        channel.set_push_deferred(true);
+        let mut cmd = [0u8; 2048];
+        let data = [0xCDu8; 32];
+        let n = file_push_bytes(
+            0x9050, 0xF011, crate::gcp_exec::FILE_PUSH_FLAG_BEGIN, 0, 0, 2048,
+            b"a.bin", &data, &mut cmd,
+        );
+        channel.feed_rx(&cmd[..n]);
+        let pending = channel.take_pending_push().expect("parked");
+        let result = crate::gcp_exec::FilePushResult::acked(0xF011, 32);
+        channel.respond_push_result(pending.request_id, &result).unwrap();
+
+        let mut tx = [0u8; 2048];
+        let total = drain_tx(&mut channel, &mut tx);
+        let frame = pop_push_result_frame(&tx, total);
+        assert_eq!(frame.header.message_type, crate::gcp_exec::FILE_PUSH_TYPE);
+        assert_eq!(frame.header.request_id, 0x9050);
+        assert!(frame.header.flags.contains(Flags::RESPONSE));
+        assert!(frame.header.flags.contains(Flags::ACK));
+        let dec = crate::gcp_exec::FilePushResult::decode(frame.payload).unwrap();
+        assert_eq!(dec.status, crate::gcp_exec::GCP_PUSH_ST_ACKED);
+        assert_eq!(dec.written, 32);
+    }
 }

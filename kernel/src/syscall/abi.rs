@@ -30,6 +30,14 @@ pub const SYS_TCB_SUSPEND: u64 = 15;
 pub const SYS_TCB_RESUME: u64 = 16;
 pub const SYS_TCB_CONFIGURE: u64 = 17;
 pub const SYS_TCB_START: u64 = 18;
+/// `Tcb::create` — RDI=tcb_cptr RSI=arg0 RDX=argv descriptor → tid/MAX.
+/// LANE-09 name copyin: R10=name_ptr R8=name_len — a bounded
+/// (<= `USER_TCB_NAME_MAX_LEN` = 32) UTF-8 byte copy out of the
+/// CALLER's VSpace into the new TCB's `name` field at create; `0`/`0`
+/// is the legacy reserved-zero form every pre-name caller emits and
+/// yields the `"tcb-child"` placeholder. The field is observability
+/// only ([SCHED]/[FAULT]/watchdog prints) — never a lookup key.
+/// Canonical definition: `veridian_shared::syscall_abi`.
 pub const SYS_TCB_CREATE: u64 = 19;
 pub const SYS_TCB_DELETE: u64 = 20;
 pub const SYS_CNODE_MINT: u64 = 21;
@@ -180,23 +188,77 @@ pub const SYS_KLOG_READ: u64 = 72;
 /// `SYS_KLOG_READ` flag bit0: drain-only, no copyout.
 pub const KLOG_READ_F_CLEAR: u64 = 1;
 
-// ── Merge-reserved syscall slots (owned by other lanes) ───────────────
-// The integration merge allocated slots 73..=76 to other lanes' work;
-// `SYS_GUEST_RUN` moved to 77 there. This lane declares the same names
-// and values so the shared numbering never collides at merge time —
-// they are NOT dispatched by this build (a ring-3 call lands on the
-// unknown-syscall return, exactly like a merged image without that
-// lane's feature compiled in).
-/// Reserved for the merged stall-watchdog verb (lane06) — not
-/// dispatched in this build.
+// ── Lane-06 stall watchdog (production diagnostic) ────────────────────
+// `SYS_STALLWATCH` takes the next free slot after 72 — merging must
+// never renumber a published syscall.
+/// `SYS_STALLWATCH(op, arg0, arg1)` — console for the COM1-silence
+/// stall watchdog (docs/ring0/STALLWATCH.md): a timer-tick diagnostic
+/// that dumps the TCB table + core queues as `[WATCHDOG]` records when
+/// the COM1 byte heartbeat stalls. RDI = op, RSI/RDX = op args.
+/// Returns the packed status word — bit0 = armed, bit1 = COM1 mute
+/// window live, bits[31:8] = dumps emitted (auto + manual),
+/// bits[55:32] = COM1 bytes dropped under mute — or `u64::MAX` on a
+/// bad op. Cap-free: arming only changes diagnostic verbosity and the
+/// dump bytes already leave the machine on COM1 (SYS_KLOG_READ
+/// precedent). Ops:
+///   STATUS (0): no args — report the packed status word.
+///   ARM (1): arm the dump (`stallwatch on`).
+///   DISARM (2): disarm (`stallwatch off`).
+///   MUTE (3): arg0 = delay ticks, arg1 = duration ticks — schedule a
+///     COM1 silence window (write_byte drops bytes inside it) so a
+///     real stall can be induced on a live system. Clamped to
+///     `stallwatch::MUTE_MAX_TICKS`.
+///   DUMP (4): force one snapshot now regardless of the quiet clock.
 pub const SYS_STALLWATCH: u64 = 73;
-/// Reserved for the merged random verb — not dispatched in this build.
+pub const STALLWATCH_OP_STATUS: u64 = 0;
+pub const STALLWATCH_OP_ARM: u64 = 1;
+pub const STALLWATCH_OP_DISARM: u64 = 2;
+pub const STALLWATCH_OP_MUTE: u64 = 3;
+pub const STALLWATCH_OP_DUMP: u64 = 4;// ── Lane-08 virtio-rng entropy surface ──────────────────────────────
+// `SYS_GET_RANDOM` takes the next free slot after `SYS_STALLWATCH` —
+// merging must never renumber a published syscall.
+/// `SYS_GET_RANDOM(dst, len, flags)` — drain the kernel entropy pool
+/// (`crate::entropy::ENTROPY_POOL`) into a user buffer. RDI = user dst,
+/// RSI = len (clamped to `entropy::ENTROPY_POOL_SIZE`), RDX = flags
+/// (none defined — any nonzero value is refused `u64::MAX`). Returns
+/// the number of bytes copied — less than `len` (possibly 0) when the
+/// pool holds less; drain semantics mean each byte is served at most
+/// once. When the pool is empty and the `virtio-rng` device stayed
+/// armed from boot, the dispatch first posts one fresh device request
+/// (`virtio::rng_boot::refill_pool`); absent the device/profile the
+/// pool is simply empty and the return is an honest 0 — never
+/// fabricated bytes. `u64::MAX` on a bad user range or unknown flags.
+/// Cap-free and read-only: the bytes came from a device queue the
+/// kernel owns; this only makes them reachable from ring 3.
 pub const SYS_GET_RANDOM: u64 = 74;
-/// Reserved for the merged untyped-pool reset verb — not dispatched in
-/// this build.
+
+// ── Lane-09 spawn-pool cycle reset ─────────────────────────────────────
+/// `SYS_UNTYPED_RESET(cptr)` — RDI = cptr of an Untyped cap in the
+/// caller's root CNode (must carry WRITE). RAX = 0 on reset; the
+/// untyped's watermark zeroes so the pool's whole range is carvable
+/// again. Gated on object-level emptiness: `SYS_ERR_UNTYPED_BUSY`
+/// while any registry object still carries the untyped's
+/// `ParentRef::Untyped` stamp (a live generation or a retained
+/// residual keeps the pool draining — retry at a later reap edge).
+/// `u64::MAX` on bad cptr / wrong type / missing WRITE / dead cap.
+/// Unlike `SYS_CNODE_REVOKE` the cap itself is preserved — authority
+/// stays installed, only the bump pointer returns to base. Carve and
+/// reset serialize under the same `CAP_SPACE` hold, so a mid-flight
+/// spawn either already owns a live child (busy) or has carved
+/// nothing (the reset stands). First free number after
+/// `SYS_KLOG_READ` — merging must never renumber a published syscall.
+/// Canonical definition: `veridian_shared::syscall_abi`.
 pub const SYS_UNTYPED_RESET: u64 = 75;
-/// Reserved for the merged virtio config-read verb (lane08) — not
-/// dispatched in this build.
+// ── Lane-08 ring-3 virtio-net claimer surface ──
+// `SYS_VIRTIO_READ_CFG` takes the next free slot after `SYS_GET_RANDOM` —
+// merging must never renumber a published syscall.
+/// `SYS_VIRTIO_READ_CFG(cap_cptr, offset, len)` — read `len` bytes
+/// (`1 | 2 | 4 | 8`) at `offset` inside the bound device's `device_cfg`
+/// capability window — the device-owned config facts a `VirtioDevice`
+/// cap holder is entitled to observe (the virtio-net claimer's MAC).
+/// Fail-closed on a missing `device_cfg` cap, a wild width, or an
+/// `(offset + len)` outside the cap `length` / the granted BAR. Read-
+/// only — no device state is written or latched.
 pub const SYS_VIRTIO_READ_CFG: u64 = 76;
 
 // ── Lane-04 host-console guest bridge (Phase L04-console) ─────────────
@@ -263,9 +325,6 @@ pub const GUEST_KILL_QUARANTINED: u64 = 2;
 ///                  resume the backend cannot honour.
 ///   bits  [8:31] — COM2 TX bytes mirrored to host (guest→host).
 ///   bits [32:55] — COM2 RX bytes the guest consumed (host→guest).
-///   bits [56:63] — session ordinal: fresh-boot counter, `session_id`
-///                  mod 256 — `[GCONS] new session N` on the serial log
-///                  carries the same number.
 /// The counters are the same `Com2Uart` tallies the scripted session's
 /// `com2(tx= rx= drop=)` report prints; `drop` is not packed (the
 /// serial report line already prints it).
@@ -354,6 +413,28 @@ pub const SYS_ERR_RECLAIM_RETAINED: u64 = u64::MAX - 9;
 /// server-dead (until a live receiver re-engages it).
 pub const SYS_ERR_IPC_PEER_DEAD: u64 = u64::MAX - 10;
 
+// ── LANE-09 bounded-wait resource refusal ──────────────────────────────
+/// The caller supplied a nonzero R15 deadline but the owning core's timer
+/// queue (a bounded `MAX_TIMERS` heap) could not accept the event even
+/// after its stale entries were purged — the requested *bound* cannot be
+/// honoured, so the wait is REFUSED before blocking instead of silently
+/// degrading into an unbounded wait. Distinct from SYS_ERR_IPC_TIMEOUT
+/// (which means the deadline actually fired): a caller may retry, fall
+/// back to an unbounded wait (R15 = 0), or propagate. The wait's queue
+/// link is unlinked before return, so no state lingers. Applies to every
+/// bounded blocking verb — SYS_SEND / SYS_RECV / SYS_CALL /
+/// SYS_REPLY_RECV / SYS_WAIT — only when R15 != 0. Unreachable in the
+/// current model (MAX_TIMERS >= MAX_THREADS, one deadline per thread);
+/// kept as the honest refusal for any future bound relaxation.
+pub const SYS_ERR_TIMER_EXHAUSTED: u64 = u64::MAX - 11;
+
+// ── LANE-09 spawn-pool reset refusal ───────────────────────────────────
+/// `SYS_UNTYPED_RESET` busy verdict: a live registry object still
+/// carries the untyped's parent stamp — the pool keeps draining until
+/// the last reap lands. Transient; the caller retries at a later reap
+/// edge, never waits inside the syscall.
+pub const SYS_ERR_UNTYPED_BUSY: u64 = u64::MAX - 12;
+
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]
 pub const GMAP_PERM_READ: u64 = 1 << 0;
@@ -427,6 +508,21 @@ pub(crate) const FRAME_MAP_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC | 
 /// Referenced only under cfg(feature = "vspace-map-anon").
 #[allow(dead_code)]
 pub(crate) const MAP_ANON_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC;
+/// Lane-09 r7 (quota seam): the dev arm's per-VSpace mapped-page
+/// budget — the map-site half of init's `frameut::ROW_QUOTA_PAGES`
+/// (256 pages = the 4 MiB spawn pool's fair share across DYN_SPAWN_MAX
+/// = 4 rows). The arm refuses a request that would push the caller's
+/// present user-leaf count past this bound — spawn-installed pages AND
+/// earlier anon growth both count (the leaf walk derives the figure
+/// from the page tables themselves; no shadow ledger can drift).
+///
+/// A DEV BOUND, not the production design: the ratified shape carries
+/// the budget on a per-VSpace grant object (the pending untyped-debit
+/// design — see docs/lane09-map-anon-quota-seam.md). Kept equal to the
+/// init-side constant; the r01a-host suite pins the pair.
+/// Referenced only under cfg(feature = "vspace-map-anon").
+#[allow(dead_code)]
+pub(crate) const MAP_ANON_VSPACE_BUDGET: u64 = 256;
 pub(crate) const FAULT_REPLY_RESTART_AT: u64 = 2;
 pub(crate) const FAULT_REPLY_PATCH_CONTEXT: u64 = 3;
 pub(crate) const FAULT_PATCH_RIP: u64 = 1 << 0;

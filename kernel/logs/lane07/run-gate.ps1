@@ -38,6 +38,7 @@ $repo = Split-Path -Parent (Split-Path -Parent (
 & (Join-Path $repo "tools\ci-boot-smoke.ps1") `
     -BuildTimeoutSec 900 `
     -QemuTimeoutSec 600 `
+    -LockTimeoutSec 2400 `
     -ScriptedShell `
     -ExtraShellSteps @('echo l07-shell-alive=>l07-shell-alive') `
     -InitFeatures 'boot-self-tests' `

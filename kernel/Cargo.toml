@@ -5,7 +5,14 @@ edition.workspace = true
 
 [features]
 default = []
-# development-only concession pending the untyped-debit design; not a production capability
+# development-only concession pending the untyped-debit design; not a production capability.
+# Lane-09 r7: the arm now carries its map-site quota seam — a per-VSpace
+# present-leaf budget (MAP_ANON_VSPACE_BUDGET, mirror of init's
+# ROW_QUOTA_PAGES=256) derived by vmm::count_user_leaf_pages and checked
+# BEFORE the first allocation, plus a direct-map frame scrub before
+# map_page. Still OFF: the remaining flip blockers are row-identity
+# plumbing, a typed refusal, and PMM-vs-pool provenance —
+# docs/lane09-map-anon-quota-seam.md.
 vspace-map-anon = []
 boot-trace = []
 bringup-self-tests = []
@@ -99,6 +106,12 @@ storage-d1 = ["pci-program"]
 # readout, ARP tx -> bounded rx poll). Default off — only the `virtio-net`
 # QEMU profile supplies the device.
 virtio-net = ["pci-program"]
+# Lane-08 virtio-rng (round-5): kernel-side virtio-rng bring-up (probe,
+# broker grant, VT-d domain 3 + context for the rng BDF, single request
+# queue, one posted descriptor -> bounded used-ring poll -> kernel
+# entropy pool + SYS_GET_RANDOM surface). Default off — only the
+# `virtio-rng` QEMU profile supplies the device.
+virtio-rng = ["pci-program"]
 hypervisor-common = []
 # Phase 5: Guest Control Protocol no_std port (wire + state). Dependency-free;
 # transport + inprocess remain userland. Sealed source: b82993ae.
@@ -176,9 +189,19 @@ lane09-spawn-rollback-probe = []
 # refusal - drained-state bookkeeping check, still-drained re-refusal,
 # alive marker, bounded free+realloc recovery, free-all - printing an
 # ordered [LANE09] frame-exhaustion marker chain for the
-# Lane-04 residual-wedge watchdog: on ~15 s of COM1 silence, dump every
-# TCB + core-queue snapshot straight to the UART via raw OUTB bytes (no
-# SERIAL lock, try_lock everywhere) so a mid-print stall names its thread.
+# lane09-frame-exhaust QEMU profile. See the feature's own entry below.
+
+# Stall watchdog — PRODUCTION diagnostic (first-class documented flag;
+# contract doc docs/ring0/STALLWATCH.md). The COM1 byte heartbeat, the
+# quiet-span bookkeeping and the SYS_STALLWATCH console are always
+# compiled; this feature is the build-time ARM of the dump itself, so a
+# kernel built with it is born armed (gate usage:
+# ci-boot-smoke.ps1 -KernelFeatures l04-stall-dump, or the 'stallwatch'
+# profile row). The same surface is runtime-armable without it via
+# 'stallwatch on' / SYS_STALLWATCH ARM. Armed and silent for ~15 s of
+# COM1 ticks, the watchdog prints every TCB + core-queue snapshot to the
+# UART via raw OUTB bytes — no SERIAL lock, try_lock only, bounded
+# [WATCHDOG] lines — so a mid-print stall names its thread.
 l04-stall-dump = []
 # lane09-frame-exhaust QEMU profile. Default off; production boots carry
 # no probe code. Kernel-only feature: create-disk.ps1 forwards
@@ -236,6 +259,41 @@ lane06-irq-stack-probe = []
 # liveness proof. Pair with -Markers lane09-map-shootdown -Smp 4
 # (needs AP3 online). Default off; production boots carry no probe code.
 lane09-map-shootdown-probe = []
+
+# LANE-09 bounded-collection exhaustion evidence (the kernel has no
+# alloc heap — the per-core `timer_queue` is its bounded deadline book):
+# sched/timer_queue_probe.rs runs once after sched::init, arms a live
+# deadline on the BSP idle slot, saturates the queue with stale events
+# through the real push path to a clean refusal, then re-arms to prove
+# the stale-purge+retry keeps live events and lands the wait. Ordered
+# [LANE09] timer-queue markers -> verdict=PASS; probe leaves the queue
+# drained and boot continues. Default off; production boots carry no
+# probe code.
+lane09-timer-queue-probe = []
+
+# LANE-09 userspace heap-OOM evidence passthrough: accepted here so the
+# create-disk `-KernelFeatures` string that carries the task-side probe
+# name also validates on the kernel build (same convention as
+# lane09-spawn-rollback-probe, which pairs kernel + init features). The
+# kernel itself compiles no code for it.
+lane09-heap-oom-probe = []
+
+# LANE-09 frame-untyped exhaustion evidence passthrough: the scripted
+# spawn/reap drain loop lives in init (init feature of the same name);
+# accepted on the kernel build so the create-disk -KernelFeatures string
+# validates for both crates. The kernel compiles no code for it.
+lane09-untyped-drain-probe = []
+
+# LANE-09 vspace-teardown PMM-conservation evidence (the audit's leak
+# question): mm/vspace_cycle_probe.rs runs once right after the
+# shared-frame inits and cycles the real create_new_vspace + map_page +
+# destroy_vspace 8 times — the PMM free-frame counter must return to
+# baseline exactly after every cycle (drift down = leaked leaf/table,
+# drift up = a kernel-shared frame wrongly reclaimed). QEMU gate:
+# -Markers lane09-vspace-cycle -KernelFeatures
+# lane09-vspace-cycle-probe. Kernel-only feature; default off,
+# production boots carry no probe code.
+lane09-vspace-cycle-probe = []
 
 [dependencies]
 veridian-shared = { path = "../shared" }

@@ -61,8 +61,10 @@ use crate::irqmutex::IrqMutex;
 use crate::serial::SerialPort;
 #[cfg(feature = "gcp-exec")]
 use veridian_shared::gcp_exec::{
-    ExecResultPayload, GcpExecRequest, ERRNO_EACCES, GCP_EXEC_NAME_MAX,
-    GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT,
+    ExecResultPayload, FilePushResult, GcpExecRequest, GcpPushRequest, ERRNO_EACCES,
+    ERRNO_EAGAIN, ERRNO_EFBIG, ERRNO_EINVAL, ERRNO_ENODEV, ERRNO_ETIMEDOUT,
+    FILE_PUSH_FLAG_BEGIN, FILE_PUSH_TOTAL_MAX, GCP_EXEC_ARGS_MAX, GCP_EXEC_NAME_MAX,
+    GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT, GCP_PUSH_ST_ACKED, GCP_PUSH_ST_COMMITTED,
 };
 
 /// Display helper for wire bytes in marker lines — ASCII-printable
@@ -190,6 +192,32 @@ struct ExecInFlight {
     enqueued_tick: u64,
 }
 
+/// Bookkeeping for one deferred `FILE_PUSH` chunk pushed to the agent.
+#[cfg(feature = "gcp-exec")]
+struct PushInFlight {
+    /// Wire `request_id` the chunk response echoes.
+    request_id: u64,
+    /// `push_token` the result payload echoes — agent results match on
+    /// the pair, so a stale result can never bind a later chunk.
+    push_token: u64,
+    /// Pump tick at mailbox enqueue — drives the push bound.
+    enqueued_tick: u64,
+}
+
+/// Destination-name policy for `FILE_PUSH` (lane-05 round-4): the same
+/// printable charset `spawn-srv` enforces on VFS verbs — alphanumeric
+/// plus `_ . -`, non-empty, never dot-leading. Checked bridge-side on
+/// the `BEGIN` chunk so an illegal name is refused `EINVAL` before a
+/// single byte reaches the agent or the filesystem.
+#[cfg(feature = "gcp-exec")]
+fn push_name_ok(name: &[u8]) -> bool {
+    if name.is_empty() || name.len() > 32 || name[0] == b'.' {
+        return false;
+    }
+    name.iter()
+        .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-')
+}
+
 /// One COM2-bound GCP session: the channel, its UART, and the
 /// transition-log bookkeeping that keeps pump-side prints edge-triggered.
 struct GcpSerialBridge {
@@ -208,9 +236,16 @@ struct GcpSerialBridge {
     /// drained each pump until it answers or the bridge timeout fires.
     #[cfg(feature = "gcp-exec")]
     exec_in_flight: Option<ExecInFlight>,
+    /// A deferred `FILE_PUSH` chunk is out with the agent.
+    #[cfg(feature = "gcp-exec")]
+    push_in_flight: Option<PushInFlight>,
     /// An exec result frame was queued and not yet fully drained — the
     /// "result on wire" marker prints when TX empties after a dispatch.
     result_pending: bool,
+    /// A push result frame was queued and not yet fully drained — the
+    /// "push result frame on wire" marker prints on drain.
+    #[cfg(feature = "gcp-exec")]
+    push_result_pending: bool,
     /// First peer bytes logged (edge trigger).
     rx_logged: bool,
     /// Last periodic stats print tick.
@@ -238,7 +273,11 @@ impl GcpSerialBridge {
             exec_dispatched: 0,
             #[cfg(feature = "gcp-exec")]
             exec_in_flight: None,
+            #[cfg(feature = "gcp-exec")]
+            push_in_flight: None,
             result_pending: false,
+            #[cfg(feature = "gcp-exec")]
+            push_result_pending: false,
             rx_logged: false,
             last_stats: 0,
             rebuilds: 0,
@@ -256,7 +295,10 @@ impl GcpSerialBridge {
         {
             if channel.arm(self.tick).is_ok() {
                 #[cfg(feature = "gcp-exec")]
-                channel.set_exec_deferred(true);
+                {
+                    channel.set_exec_deferred(true);
+                    channel.set_push_deferred(true);
+                }
                 self.channel = channel;
                 self.last_arm = self.tick;
                 self.ready_logged = false;
@@ -264,6 +306,8 @@ impl GcpSerialBridge {
                 #[cfg(feature = "gcp-exec")]
                 {
                     self.exec_in_flight = None;
+                    self.push_in_flight = None;
+                    self.push_result_pending = false;
                 }
                 self.result_pending = false;
             }
@@ -320,9 +364,17 @@ impl GcpSerialBridge {
                 exec_token: pending.exec_token,
                 timeout_ms: pending.timeout_ms,
                 name_len: name.len() as u32,
+                args_len: pending.args_len as u32,
                 name: [0u8; GCP_EXEC_NAME_MAX],
+                args: [0u8; GCP_EXEC_ARGS_MAX],
             };
             request.name[..name.len()].copy_from_slice(name);
+            // The parked tail was join-bounded at park time
+            // (GCP_EXEC_ARGS_MAX); the copy stays inside both arrays by
+            // construction — `args_len` is the only cross-boundary
+            // value and it can never exceed the destination.
+            request.args[..pending.args_len]
+                .copy_from_slice(&pending.args[..pending.args_len]);
             if gcp_exec_mbox::push_request(&request) {
                 self.exec_in_flight = Some(ExecInFlight {
                     request_id: pending.request_id,
@@ -330,9 +382,10 @@ impl GcpSerialBridge {
                     enqueued_tick: self.tick,
                 });
                 crate::serial_println!(
-                    "[GCP-BRIDGE] EXEC_COMMAND deferred to agent: req={:#x} name='{}'",
+                    "[GCP-BRIDGE] EXEC_COMMAND deferred to agent: req={:#x} name='{}' args='{}'",
                     pending.request_id,
-                    printable_arg(name)
+                    printable_arg(name),
+                    printable_arg(&pending.args[..pending.args_len])
                 );
             } else {
                 // Mailbox absent or ring full — the agent cannot take
@@ -447,11 +500,233 @@ impl GcpSerialBridge {
         }
     }
 
+    /// Lane-05 round-4 `FILE_PUSH` processing — runs every pump once the
+    /// channel defers push dispatch to this binding:
+    ///
+    /// 1. **Admit/policy**: each parked chunk is checked against the
+    ///    push policy BEFORE the agent sees it — a `BEGIN` must declare
+    ///    `total_len` inside `FILE_PUSH_TOTAL_MAX` (the 2048-byte VFS
+    ///    stage ceiling) and carry a legal destination name; any chunk's
+    ///    `file_off + chunk_len` must stay inside the same ceiling.
+    ///    Violations answer `DENIED`/`EFBIG` or `DENIED`/`EINVAL` on the
+    ///    wire — typed refusals, never a silent drop and never a partial
+    ///    mutation.
+    /// 2. **Forward**: a chunk that passes becomes a `GcpPushRequest`
+    ///    on the shared mailbox push ring for the init-side agent; the
+    ///    agent stages it and, on `COMMIT`, drives the spawn-srv VFS
+    ///    write path.
+    /// 3. **Complete**: agent results drain into `FilePushResult`
+    ///    frames, matched on `(request_id, push_token)` — an orphan
+    ///    result names no in-flight chunk and is dropped.
+    /// 4. **Bound**: an unanswered chunk gets `DENIED`/`ETIMEDOUT` once
+    ///    the bound fires (absent-grace before the agent is ready, the
+    ///    shorter bound after) — a wedged commit can never hang the
+    ///    session.
+    #[cfg(feature = "gcp-exec")]
+    fn process_push(&mut self) {
+        // ── 1. Parked chunks → policy → mailbox or typed refusal ──
+        while let Some(pending) = self.channel.take_pending_push() {
+            // One outstanding chunk per session — the single mailbox
+            // slot mirrors the wire's stop-and-wait pacing.
+            if self.push_in_flight.is_some() {
+                let result = FilePushResult::denied(pending.push_token, ERRNO_EAGAIN);
+                match self
+                    .channel
+                    .respond_push_result(pending.request_id, &result)
+                {
+                    Ok(_) => {
+                        self.push_result_pending = true;
+                        crate::serial_println!(
+                            "[GCP-BRIDGE] FILE_PUSH refused: second chunk in flight (EAGAIN) req={:#x}",
+                            pending.request_id
+                        );
+                    }
+                    Err(_) => crate::serial_println!(
+                        "[GCP-BRIDGE] push refusal encode failed (EAGAIN)"
+                    ),
+                }
+                continue;
+            }
+            // Bridge-side policy — refused before the mailbox so the
+            // agent's staging state can never be poisoned by a chunk
+            // that could never legitimately land.
+            let begin = pending.flags & FILE_PUSH_FLAG_BEGIN != 0;
+            let mut errno: u32 = 0;
+            if begin {
+                if pending.total_len == 0
+                    || !push_name_ok(&pending.name[..pending.name_len])
+                {
+                    errno = ERRNO_EINVAL;
+                } else if u64::from(pending.total_len) > FILE_PUSH_TOTAL_MAX {
+                    errno = ERRNO_EFBIG;
+                }
+            }
+            if errno == 0
+                && u64::from(pending.file_off) + pending.chunk_len as u64
+                    > FILE_PUSH_TOTAL_MAX
+            {
+                errno = ERRNO_EFBIG;
+            }
+            if errno != 0 {
+                let result = FilePushResult::denied(pending.push_token, errno);
+                match self
+                    .channel
+                    .respond_push_result(pending.request_id, &result)
+                {
+                    Ok(_) => {
+                        self.push_result_pending = true;
+                        crate::serial_println!(
+                            "[GCP-BRIDGE] FILE_PUSH refused by policy: req={:#x} seq={} errno={}",
+                            pending.request_id,
+                            pending.seq,
+                            errno
+                        );
+                    }
+                    Err(_) => crate::serial_println!(
+                        "[GCP-BRIDGE] push refusal encode failed (policy)"
+                    ),
+                }
+                continue;
+            }
+            let mut request = GcpPushRequest {
+                request_id: pending.request_id,
+                push_token: pending.push_token,
+                flags: pending.flags,
+                seq: pending.seq,
+                file_off: pending.file_off,
+                total_len: pending.total_len,
+                name_len: pending.name_len as u32,
+                chunk_len: pending.chunk_len as u32,
+                name: [0u8; veridian_shared::gcp_exec::GCP_PUSH_NAME_MAX],
+                chunk: [0u8; veridian_shared::gcp_exec::GCP_PUSH_CHUNK_MAX],
+            };
+            request.name[..pending.name_len]
+                .copy_from_slice(&pending.name[..pending.name_len]);
+            request.chunk[..pending.chunk_len]
+                .copy_from_slice(&pending.chunk[..pending.chunk_len]);
+            if gcp_exec_mbox::push_push_request(&request) {
+                self.push_in_flight = Some(PushInFlight {
+                    request_id: pending.request_id,
+                    push_token: pending.push_token,
+                    enqueued_tick: self.tick,
+                });
+                crate::serial_println!(
+                    "[GCP-BRIDGE] FILE_PUSH deferred to agent: req={:#x} seq={} off={} len={} flags={:#x}",
+                    pending.request_id,
+                    pending.seq,
+                    pending.file_off,
+                    pending.chunk_len,
+                    pending.flags
+                );
+            } else {
+                // Mailbox absent or slot occupied — the agent cannot
+                // take the chunk; answer the typed unavailable verdict
+                // instead of leaving the peer waiting forever.
+                let result = FilePushResult::denied(pending.push_token, ERRNO_ENODEV);
+                match self
+                    .channel
+                    .respond_push_result(pending.request_id, &result)
+                {
+                    Ok(_) => {
+                        self.push_result_pending = true;
+                        crate::serial_println!(
+                            "[GCP-BRIDGE] push mailbox unavailable: ENODEV result queued (req={:#x})",
+                            pending.request_id
+                        );
+                    }
+                    Err(_) => crate::serial_println!(
+                        "[GCP-BRIDGE] push refusal encode failed (ENODEV)"
+                    ),
+                }
+            }
+        }
+
+        // ── 2. Agent completions → FilePushResult frames ──────────
+        while let Some(res) = gcp_exec_mbox::pop_push_result() {
+            let owns = self
+                .push_in_flight
+                .as_ref()
+                .is_some_and(|f| {
+                    f.request_id == res.request_id && f.push_token == res.push_token
+                });
+            if !owns {
+                // Orphan: no in-flight chunk names this pair. Drop — a
+                // stale result must never bind a later chunk.
+                crate::serial_println!(
+                    "[GCP-BRIDGE] orphan push result dropped: req={:#x} token={:#x}",
+                    res.request_id,
+                    res.push_token
+                );
+                continue;
+            }
+            self.push_in_flight = None;
+            // Mailbox bytes are untrusted: rebuild the result through
+            // the schema-typed constructors so an incoherent
+            // (status, errno, written) triple can never reach the wire.
+            let payload = match res.status {
+                GCP_PUSH_ST_ACKED => FilePushResult::acked(res.push_token, res.written),
+                GCP_PUSH_ST_COMMITTED => {
+                    FilePushResult::committed(res.push_token, res.written)
+                }
+                _ => FilePushResult::denied(
+                    res.push_token,
+                    if res.errno == 0 { ERRNO_EINVAL } else { res.errno },
+                ),
+            };
+            match self.channel.respond_push_result(res.request_id, &payload) {
+                Ok(_) => {
+                    self.push_result_pending = true;
+                    crate::serial_println!(
+                        "[GCP-BRIDGE] push result: req={:#x} status={} written={} errno={}",
+                        res.request_id,
+                        res.status,
+                        res.written,
+                        res.errno
+                    );
+                }
+                Err(_) => crate::serial_println!(
+                    "[GCP-BRIDGE] push result encode failed (req={:#x})",
+                    res.request_id
+                ),
+            }
+        }
+
+        // ── 3. Outstanding wait bound — same discipline as exec ────
+        let push_bound = if gcp_exec_mbox::agent_ready() {
+            EXEC_BRIDGE_TIMEOUT_TICKS
+        } else {
+            EXEC_AGENT_ABSENT_TICKS
+        };
+        if let Some(flight) = self.push_in_flight.take() {
+            if self.tick.saturating_sub(flight.enqueued_tick) >= push_bound {
+                let result = FilePushResult::denied(flight.push_token, ERRNO_ETIMEDOUT);
+                match self
+                    .channel
+                    .respond_push_result(flight.request_id, &result)
+                {
+                    Ok(_) => {
+                        self.push_result_pending = true;
+                        crate::serial_println!(
+                            "[GCP-BRIDGE] push timeout: agent never answered req={:#x} — ETIMEDOUT result queued",
+                            flight.request_id
+                        );
+                    }
+                    Err(_) => crate::serial_println!(
+                        "[GCP-BRIDGE] push timeout encode failed (req={:#x})",
+                        flight.request_id
+                    ),
+                }
+            } else {
+                self.push_in_flight = Some(flight);
+            }
+        }
+    }
+
     fn log_stats(&self) {
         let s = self.channel.stats();
         let neg = self.channel.negotiation();
         crate::serial_println!(
-            "[GCP-BRIDGE] channel: state={:?} negotiated={:#x} frames={} hello_rx={} commits={} neg_err={} stream_rej={} registry(req/rsp/ev)={}/{}/{} unsup={} refused(silent={} invalid_state={}) exec(disp={} obs={} err={}) tx(q={} pop={} drop={}) rx_bytes={} rebuilds={}",
+            "[GCP-BRIDGE] channel: state={:?} negotiated={:#x} frames={} hello_rx={} commits={} neg_err={} stream_rej={} registry(req/rsp/ev)={}/{}/{} unsup={} refused(silent={} invalid_state={}) exec(disp={} obs={} err={}) push(disp={} err={}) tx(q={} pop={} drop={}) rx_bytes={} rebuilds={}",
             neg.state(),
             neg.negotiated_features(),
             s.frames,
@@ -468,6 +743,8 @@ impl GcpSerialBridge {
             s.exec_dispatched,
             s.exec_observed,
             s.exec_errors,
+            s.push_dispatched,
+            s.push_errors,
             s.tx_queued,
             s.tx_popped,
             s.tx_dropped,
@@ -500,7 +777,10 @@ pub fn init() {
     match bridge.channel.arm(0) {
         Ok(len) => {
             #[cfg(feature = "gcp-exec")]
-            bridge.channel.set_exec_deferred(true);
+            {
+                bridge.channel.set_exec_deferred(true);
+                bridge.channel.set_push_deferred(true);
+            }
             crate::serial_println!(
                 "[GCP-BRIDGE] COM2 probed; channel armed: supervisor HELLO {}B queued (peer deadline {} ticks, retransmit ~{} ticks)",
                 len,
@@ -607,7 +887,11 @@ pub fn pump() {
     // refusals, drain agent completions into ExecResult frames, bound
     // the outstanding wait.
     #[cfg(feature = "gcp-exec")]
-    bridge.process_exec();
+    {
+        bridge.process_exec();
+        // Lane-05 round-4: same pump discipline for FILE_PUSH chunks.
+        bridge.process_push();
+    }
 
     // 5. host-bound bytes: channel TX -> physical THR (bounded by queue).
     let mut drained = 0u64;
@@ -619,6 +903,13 @@ pub fn pump() {
         bridge.result_pending = false;
         crate::serial_println!(
             "[GCP-BRIDGE] exec result frame on wire: response drained to COM2"
+        );
+    }
+    #[cfg(feature = "gcp-exec")]
+    if bridge.push_result_pending && bridge.channel.tx_pending() == 0 && drained > 0 {
+        bridge.push_result_pending = false;
+        crate::serial_println!(
+            "[GCP-BRIDGE] push result frame on wire: response drained to COM2"
         );
     }
 

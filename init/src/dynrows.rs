@@ -117,6 +117,40 @@ pub const DYN_CAUSE_NONE: u8 = 0;
 pub const DYN_CAUSE_EXITED: u8 = 1;
 /// `spawn_op_kill` issued the row's SYS_TCB_DELETE — supervisor kill.
 pub const DYN_CAUSE_KILLED: u8 = 2;
+/// LANE-09 r6: `spawn_op_run` refused the generation AT SPAWN — its
+/// whole mapped footprint (`need_pages`) exceeded the per-row quota
+/// (`frameut::ROW_QUOTA_PAGES`). Not a lifecycle edge: no generation
+/// ever ran on this row, nothing was carved, the row stays FREE. The
+/// epitaph answers "what did the last `run` on this row do" the same
+/// way `exited`/`killed` answer it for generations that did run.
+pub const DYN_CAUSE_QUOTA: u8 = 3;
+
+/// `wait <idx>` verdicts (lane-03 round-3 wait verb): the join primitive
+/// is a NON-BLOCKING status query the shell re-polls, not a parked
+/// reply — the kernel reply model gives a server exactly one
+/// outstanding reply (`reply_thread` is overwritten when the next
+/// request is delivered and consumed by the following SYS_REPLY_RECV),
+/// so spawn-srv cannot hold this caller while answering other ops.
+/// The verdict tells the poller which case it observed:
+///   RUNNING  — row is LIVE (a fault-parked child counts: the binding
+///              is alive, the thread resumable — `wait` keeps polling).
+///   ENDED    — the generation is over; `last_cause` names how.
+///              Covers DRAINING (the LIVE→DRAINING edge already
+///              recorded the cause — the thread is dead, only cap
+///              cleanup is in flight), FREE rows carrying an epitaph,
+///              and terminal DEAD rows.
+///   NO_TASK  — FREE with no recorded generation (never spawned, or
+///              pre-epitaph): there is nothing to join. A typed
+///              refusal, not a wait — the shell reports it like
+///              `kill`'s NOT_RUNNING.
+/// Semantics pinned: `wait` joins the ROW, not a pinned generation —
+/// a row re-spawned mid-wait clears the epitaph (`mark_live`) and the
+/// poll continues on the new generation. Single-waiter by
+/// construction: the one interactive shell is the only spawn-endpoint
+/// client and is itself blocked inside `wait` for the duration.
+pub const WAIT_VERDICT_RUNNING: u8 = 0;
+pub const WAIT_VERDICT_ENDED: u8 = 1;
+pub const WAIT_VERDICT_NO_TASK: u8 = 2;
 
 /// Printable verdict word for a recorded cause — the `tasks` `last:`
 /// field renders exactly these.
@@ -124,6 +158,7 @@ pub fn cause_str(cause: u8) -> &'static str {
     match cause {
         DYN_CAUSE_EXITED => "exited",
         DYN_CAUSE_KILLED => "killed",
+        DYN_CAUSE_QUOTA => "quota-refused",
         _ => "unknown",
     }
 }
@@ -166,6 +201,31 @@ pub struct DynRow {
     /// and faulting RIP.
     pub fault_vec: u64,
     pub fault_rip: u64,
+    /// LANE-09 `mem`: the generation's mapped-page footprint, returned
+    /// by `spawn_component` at commit (ELF PT_LOAD pages + 4 stack +
+    /// heap_pages + argv page) and recorded by `spawn_op_run` right
+    /// after `mark_live`. Residency class, not live RSS: every frame
+    /// the spawn mapped, all carved from the slot-19 pool.
+    pub mapped_pages: u64,
+    /// LANE-09 r7 (growth-accounting seam): pages currently CHARGED to
+    /// the row's `frameut::ROW_QUOTA_PAGES` budget — the spawn
+    /// footprint at commit (`note_mapped` seeds it) plus any post-spawn
+    /// growth a map-site grant admitted through `try_charge`. Equals
+    /// `mapped_pages` while no growth path exists (`vspace-map-anon`
+    /// is dev-only and OFF): the ledgers diverge only once a page
+    /// source starts charging mid-life. This is the policy ledger
+    /// `mem` renders — the kernel-side enforcement truth is the
+    /// VSpace's live leaf count (`count_user_leaf_pages`), which this
+    /// figure mirrors exactly as long as every grant routes through
+    /// `try_charge`/`uncharge`.
+    pub charged_pages: u64,
+    /// LANE-09 r6 quota: the mapped-page demand of the last spawn this
+    /// row refused for exceeding `frameut::ROW_QUOTA_PAGES` — the
+    /// `need=` figure `tasks`/`mem` render next to `quota-refused`.
+    /// Written only by `note_quota_refused` (a FREE-row event, never a
+    /// lifecycle edge); `mark_live` zeroes it like the other epitaph
+    /// fields so a stale figure cannot shadow a new generation.
+    pub quota_need: u64,
 }
 
 const DYN_ROW_EMPTY: DynRow = DynRow {
@@ -182,6 +242,9 @@ const DYN_ROW_EMPTY: DynRow = DynRow {
     faulted: false,
     fault_vec: 0,
     fault_rip: 0,
+    mapped_pages: 0,
+    charged_pages: 0,
+    quota_need: 0,
 };
 
 pub struct DynRows {
@@ -259,6 +322,123 @@ impl DynRows {
         r.faulted = false;
         r.fault_vec = 0;
         r.fault_rip = 0;
+        r.mapped_pages = 0;
+        r.charged_pages = 0;
+        r.quota_need = 0;
+    }
+
+    /// `spawn_op_run` records the new generation's mapped-page count
+    /// (the `Ok` payload `spawn_component` returned at commit) for the
+    /// `mem` render. Called only right after `mark_live` on a LIVE
+    /// row; still gated on LIVE so a stray call cannot resurrect the
+    /// figure onto a draining generation.
+    pub fn note_mapped(&mut self, row: usize, pages: u64) {
+        if self.rows[row].state == DYN_ROW_LIVE {
+            self.rows[row].mapped_pages = pages;
+            // LANE-09 r7: the spawn footprint IS the row's first charge —
+            // the ledger any later growth must extend (a generation can
+            // never hold uncharged mapped pages under the quota design).
+            self.rows[row].charged_pages = pages;
+        }
+    }
+
+    /// LANE-09 r7 seam: charge `pages` of post-spawn growth against the
+    /// row's `frameut::ROW_QUOTA_PAGES` ledger — the init-side half of
+    /// the map-site gate the `SYS_VSPACE_MAP_ANON` arm now runs
+    /// kernel-side under its dev feature (`count_user_leaf_pages` +
+    /// `MAP_ANON_VSPACE_BUDGET`). LIVE rows only — a FREE/DRAINING/DEAD
+    /// row has no generation to charge, so a late grant can never
+    /// resurrect or shadow one. Returns true and commits the charge on
+    /// `charged + pages <= ROW_QUOTA_PAGES`; false without mutating —
+    /// the caller must then refuse the map (fail-closed on u64 wrap
+    /// too: `checked_add` treats overflow as over-quota).
+    ///
+    /// SEAM, deliberately unwired today: nothing can grow a LIVE row's
+    /// footprint (the frameut audit block lists why — no reachable
+    /// post-spawn frame source). The growth verb — whichever shape the
+    /// untyped-debit design takes — MUST run `try_charge` before
+    /// committing pages so `mem`'s rendered ledger keeps summing to
+    /// the kernel's leaf truth; `uncharge` is the map-failure/rollback
+    /// half. See docs/lane09-map-anon-quota-seam.md.
+    #[allow(dead_code)]
+    pub fn try_charge(&mut self, row: usize, pages: u64) -> bool {
+        let r = &mut self.rows[row];
+        if r.state != DYN_ROW_LIVE {
+            return false;
+        }
+        match r.charged_pages.checked_add(pages) {
+            Some(total) if total <= crate::frameut::ROW_QUOTA_PAGES => {
+                r.charged_pages = total;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Roll back a `try_charge` (the map it paid for failed or was
+    /// rolled back — the charge dies with it). Saturating: a ledger
+    /// that somehow over-reports a release clamps at 0 rather than
+    /// wrapping below it.
+    #[allow(dead_code)]
+    pub fn uncharge(&mut self, row: usize, pages: u64) {
+        let r = &mut self.rows[row];
+        r.charged_pages = r.charged_pages.saturating_sub(pages);
+    }
+
+    /// The row's live charge — `mapped_pages` plus admitted growth —
+    /// what `mem` renders as `mapped=N/256`; 0 on any non-LIVE state
+    /// (a dead generation's pages died with its VSpace).
+    pub fn charged_pages(&self, row: usize) -> u64 {
+        if self.rows[row].state == DYN_ROW_LIVE {
+            self.rows[row].charged_pages
+        } else {
+            0
+        }
+    }
+
+    /// LANE-09 r6: `spawn_op_run` refused a generation at spawn — its
+    /// `need_pages` exceeded the per-row quota. Records the refusal as
+    /// the row's `last:` epitaph (`quota-refused`) so `tasks`/`mem`
+    /// surface it, exactly where an exited/killed generation would
+    /// report. NOT a lifecycle edge: the row stays FREE, `in_use` does
+    /// not move, and a later successful `mark_live` clears the epitaph
+    /// (fresh claim = fresh history). No-op on any non-FREE row — a
+    /// refusal cannot rewrite a live/draining generation's epitaph.
+    pub fn note_quota_refused(&mut self, row: usize, name: &[u8], need: u64) {
+        if self.rows[row].state != DYN_ROW_FREE {
+            return;
+        }
+        let r = &mut self.rows[row];
+        let n = name.len().min(SPAWN_NAME_MAX);
+        r.last_cause = DYN_CAUSE_QUOTA;
+        r.last_name_len = n as u8;
+        r.last_name[..n].copy_from_slice(&name[..n]);
+        r.quota_need = need;
+    }
+
+    /// The mapped-page demand of the row's last quota-refused spawn —
+    /// the `need=` figure rendered next to `quota-refused`; 0 if the
+    /// last event on the row was not a quota refusal.
+    pub fn quota_need(&self, row: usize) -> u64 {
+        if self.rows[row].last_cause == DYN_CAUSE_QUOTA {
+            self.rows[row].quota_need
+        } else {
+            0
+        }
+    }
+
+    /// Mapped-page footprint of the row's live generation (0 on any
+    /// non-LIVE state or before the first `note_mapped`). The spawn
+    /// half of the ledger — `mem` renders `charged_pages` (spawn +
+    /// admitted growth); this stays for the host mount and any caller
+    /// that wants the at-commit figure alone.
+    #[allow(dead_code)]
+    pub fn mapped_pages(&self, row: usize) -> u64 {
+        if self.rows[row].state == DYN_ROW_LIVE {
+            self.rows[row].mapped_pages
+        } else {
+            0
+        }
     }
 
     /// The row's thread is confirmed dead (SYS_TCB_DELETE succeeded, or
@@ -391,12 +571,45 @@ impl DynRows {
         self.rows[row].state == DYN_ROW_LIVE && self.rows[row].faulted
     }
 
+    /// `wait <idx>` verdict — see the WAIT_VERDICT_* contract above.
+    /// The caller runs `sweep_spawn_rows` first, so a row whose child
+    /// exited since the last sweep already sits DRAINING/FREE here and
+    /// reports ENDED, never a stale RUNNING. DRAINING is an END: the
+    /// thread is provably dead (the drain edge is what proved it) —
+    /// only cap-slot cleanup is still in flight, and the recorded
+    /// `last_cause` survives whichever way the drain converges.
+    pub fn wait_verdict(&self, row: usize) -> u8 {
+        let r = &self.rows[row];
+        match r.state {
+            DYN_ROW_LIVE => WAIT_VERDICT_RUNNING,
+            DYN_ROW_FREE if r.last_cause == DYN_CAUSE_NONE => WAIT_VERDICT_NO_TASK,
+            _ => WAIT_VERDICT_ENDED,
+        }
+    }
+
     /// Count of non-FREE rows (the `tasks` header figure).
     pub fn in_use(&self) -> usize {
         self.rows
             .iter()
             .filter(|r| r.state != DYN_ROW_FREE)
             .count()
+    }
+
+    /// LANE-09 spawn-pool cycle gate: may a whole-pool
+    /// `SYS_UNTYPED_RESET` even be attempted? A LIVE or DRAINING row
+    /// can still own objects carved out of the slot-19 spawn pool (a
+    /// live generation's frames are mapped; a draining row's revokes
+    /// are in flight), so the attempt is skipped entirely and the
+    /// pool keeps draining. A DEAD row does NOT gate: its residue is
+    /// a permanently refusing slot, not a generation in flight —
+    /// whether its objects still pin the pool is exactly what the
+    /// syscall's live-children check answers (busy -> retried on the
+    /// next sweep; clean -> reset).
+    pub fn pool_resettable(&self) -> bool {
+        !self
+            .rows
+            .iter()
+            .any(|r| r.state == DYN_ROW_LIVE || r.state == DYN_ROW_DRAINING)
     }
 
     /// Render this row's `tasks` line — the exact bytes
@@ -424,6 +637,13 @@ impl DynRows {
                     emit_all(emit, self.last_name(row));
                     emit(b' ');
                     emit_all(emit, cause_str(self.last_cause(row)).as_bytes());
+                    if self.last_cause(row) == DYN_CAUSE_QUOTA {
+                        // The refused generation's whole mapped
+                        // footprint — the number the cap rejected.
+                        emit_all(emit, b" need=");
+                        emit_dec(emit, self.quota_need(row));
+                        emit_all(emit, b"pg");
+                    }
                 }
             }
             DYN_ROW_LIVE => {

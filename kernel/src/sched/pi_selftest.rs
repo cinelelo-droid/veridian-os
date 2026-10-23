@@ -65,7 +65,7 @@ fn test_donation_established() {
     {
         let mut g = scheduler::THREADS[client].lock();
         let e = g.as_mut().unwrap();
-        e.tcb.reply_thread = Some(server);
+        e.tcb.reply_server = Some(server);
         e.tcb.state = ThreadState::BlockedOnReceive;
     }
 

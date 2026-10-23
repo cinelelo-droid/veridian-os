@@ -53,7 +53,7 @@
 //! | `SYS_TCB_RESUME` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_CONFIGURE` | tcb_cptr | entry | stack† | vspace‡ | cspace§ | — | — | stack¶ / 0 / MAX |
 //! | `SYS_TCB_START` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
-//! | `SYS_TCB_CREATE` | tcb_cptr | arg0 | argvᵃ | — | — | — | — | tid / MAX |
+//! | `SYS_TCB_CREATE` | tcb_cptr | arg0 | argvᵃ | name_ptrᵇ | name_lenᵇ | — | — | tid / MAX |
 //! | `SYS_TCB_DELETE` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_CNODE_MINT` | src_cptr | dest_cn | dest_slot | rights | badge | — | — | 0 / MAX |
 //! | `SYS_CNODE_MOVE` | src_cptr | dest_cn | dest_slot | — | — | — | — | 0 / MAX |
@@ -83,6 +83,7 @@
 //! | `SYS_VIRTIO_DMA_UNMAP`ᶻ | cap_cptr | iova | len | — | — | — | — | 0 / DENIEDⁱ / UNSUPPORTEDⁱ / MAX |
 //! | `SYS_VIRTIO_BIND`ᶻ | cnode_cptr | slot | auth_cptr | handle | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT`ᶻ | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_READ_CFG`ᶻ | cap_cptr | offset | width(1|2|4|8) | — | — | — | — | value / MAX |
 //! | `SYS_PROCESS_EXIT` | — | — | — | — | — | — | — | never / MAX |
 //! | `SYS_VM_CREATE` | auth_cptr | dest_cn | dest_slot | backend_hint | — | — | — | backend / MAX |
 //! | `SYS_VCPU_CREATE` | vm_cptr | dest_cn | dest_slot | — | — | — | — | idx / MAX |
@@ -164,6 +165,21 @@
 //!   `len !in 1..=USER_ARGV_MAX_LEN`; the descriptor is a register-seed
 //!   only — the kernel never dereferences it, so no mapping of `va` is
 //!   required at create time (the loader maps the page beforehand).
+//! - **ᵇ** `name_ptr`/`name_len` (R10/R8): optional debug-name copyin —
+//!   LANE-09 thread naming. When `name_len != 0` the kernel copies
+//!   `name_len` bytes (bounded at `USER_TCB_NAME_MAX_LEN`) out of the
+//!   CALLER's VSpace at `name_ptr` into the new TCB's `name` field —
+//!   the same `[u8; 32]`/`name_len` slot `Tcb::new` fills, so the
+//!   `[SCHED]`, `[FAULT]` and watchdog prints carry the component name
+//!   instead of the placeholder. `name_len == 0` is the legacy
+//!   reserved-zero form (every pre-name caller emits `0`/`0`) and
+//!   yields `"tcb-child"`. Refused (`MAX`) when
+//!   `name_len > USER_TCB_NAME_MAX_LEN`, `name_len != 0` with
+//!   `name_ptr == 0`, the range is unmapped/non-user, or the bytes are
+//!   not UTF-8 — the same fail-closed style as the argv descriptor.
+//!   Observability-only: the field is never a lookup key, and the
+//!   kernel keeps its one-byte NUL-hygiene margin inside the field
+//!   (`Tcb::new` stores at most 31 bytes).
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
@@ -332,6 +348,28 @@ pub const SYS_VSPACE_DESTROY: u64 = 70;
 /// dead letter, so the lookup tombstones it instead of resolving).
 pub const SYS_TCB_STATE: u64 = 71;
 
+// ── Lane-09 spawn-pool cycle reset ─────────────────────────────────────
+/// `SYS_UNTYPED_RESET(cptr)` — RDI = cptr of an Untyped cap in the
+/// caller's root CNode (must carry WRITE). RAX = 0 on reset; the
+/// untyped's watermark zeroes so the pool's whole range is carvable
+/// again. The reset is gated on object-level emptiness: it answers
+/// `SYS_ERR_UNTYPED_BUSY` while ANY registry object still carries the
+/// untyped's `ParentRef::Untyped` stamp — a live spawn generation (or
+/// a retained reclaim residual) keeps the pool draining, and the
+/// caller retries at the next reap edge. `u64::MAX` on a bad cptr,
+/// non-Untyped type, missing WRITE right, or a dead/recycled cap.
+///
+/// Unlike `SYS_CNODE_REVOKE` this keeps the cap itself installed —
+/// authority is preserved, only the bump pointer returns to base. The
+/// carve/reset ordering is race-free: `retype` and the reset check run
+/// under the same `CAP_SPACE` hold, so a mid-flight spawn either
+/// already holds a live child (busy) or has carved nothing (the reset
+/// stands and its next carve just consumes the fresh watermark).
+///
+/// Allocated at the first free number after `SYS_KLOG_READ` — merging
+/// must never renumber a published syscall.
+pub const SYS_UNTYPED_RESET: u64 = 75;
+
 // ── Lane-01 diagnostics surface ────────────────────────────────────────
 // `SYS_KLOG_READ` takes the first free slot after lane-owned 70/71 —
 // merging must never renumber a published syscall.
@@ -349,25 +387,60 @@ pub const SYS_KLOG_READ: u64 = 72;
 /// `SYS_KLOG_READ` flag bit0: drain-only, no copyout.
 pub const KLOG_READ_F_CLEAR: u64 = 1;
 
-// ── Merge-reserved syscall slots (owned by other lanes) ───────────────
-// The integration merge allocated slots 73..=76 to other lanes' work;
-// `SYS_GUEST_RUN` moved to 77 there. This lane declares the same names
-// and values so the shared numbering never collides at merge time —
-// they are NOT dispatched by this build (a ring-3 call lands on the
-// unknown-syscall return, exactly like a merged image without that
-// lane's feature compiled in).
-/// Reserved for the merged stall-watchdog verb (lane06) — not
-/// dispatched in this build.
+// ── Lane-06 stall watchdog (production diagnostic) ────────────────────
+// `SYS_STALLWATCH` takes the next free slot after 72 — merging must
+// never renumber a published syscall.
+/// `SYS_STALLWATCH(op, arg0, arg1)` — console for the COM1-silence
+/// stall watchdog (docs/ring0/STALLWATCH.md): a timer-tick diagnostic
+/// that dumps the TCB table + core queues as `[WATCHDOG]` records when
+/// the COM1 byte heartbeat stalls. RDI = op, RSI/RDX = op args.
+/// Returns the packed status word — bit0 = armed, bit1 = COM1 mute
+/// window live, bits[31:8] = dumps emitted (auto + manual),
+/// bits[55:32] = COM1 bytes dropped under mute — or `u64::MAX` on a
+/// bad op. Cap-free: arming only changes diagnostic verbosity and the
+/// dump bytes already leave the machine on COM1 (SYS_KLOG_READ
+/// precedent). Ops:
+///   STATUS (0): no args — report the packed status word.
+///   ARM (1): arm the dump (`stallwatch on`).
+///   DISARM (2): disarm (`stallwatch off`).
+///   MUTE (3): arg0 = delay ticks, arg1 = duration ticks — schedule a
+///     COM1 silence window (write_byte drops bytes inside it) so a
+///     real stall can be induced on a live system. Clamped to
+///     `stallwatch::MUTE_MAX_TICKS`.
+///   DUMP (4): force one snapshot now regardless of the quiet clock.
 pub const SYS_STALLWATCH: u64 = 73;
-/// Reserved for the merged random verb — not dispatched in this build.
+pub const STALLWATCH_OP_STATUS: u64 = 0;
+pub const STALLWATCH_OP_ARM: u64 = 1;
+pub const STALLWATCH_OP_DISARM: u64 = 2;
+pub const STALLWATCH_OP_MUTE: u64 = 3;
+pub const STALLWATCH_OP_DUMP: u64 = 4;// ── Lane-08 virtio-rng entropy surface ──────────────────────────────
+// `SYS_GET_RANDOM` takes the next free slot after `SYS_STALLWATCH` —
+// merging must never renumber a published syscall.
+/// `SYS_GET_RANDOM(dst, len, flags)` — drain the kernel entropy pool
+/// (`crate::entropy::ENTROPY_POOL`) into a user buffer. RDI = user dst,
+/// RSI = len (clamped to `entropy::ENTROPY_POOL_SIZE`), RDX = flags
+/// (none defined — any nonzero value is refused `u64::MAX`). Returns
+/// the number of bytes copied — less than `len` (possibly 0) when the
+/// pool holds less; drain semantics mean each byte is served at most
+/// once. When the pool is empty and the `virtio-rng` device stayed
+/// armed from boot, the dispatch first posts one fresh device request
+/// (`virtio::rng_boot::refill_pool`); absent the device/profile the
+/// pool is simply empty and the return is an honest 0 — never
+/// fabricated bytes. `u64::MAX` on a bad user range or unknown flags.
+/// Cap-free and read-only: the bytes came from a device queue the
+/// kernel owns; this only makes them reachable from ring 3.
 pub const SYS_GET_RANDOM: u64 = 74;
-/// Reserved for the merged untyped-pool reset verb — not dispatched in
-/// this build.
-pub const SYS_UNTYPED_RESET: u64 = 75;
-/// Reserved for the merged virtio config-read verb (lane08) — not
-/// dispatched in this build.
-pub const SYS_VIRTIO_READ_CFG: u64 = 76;
 
+// `SYS_VIRTIO_READ_CFG` takes the next free slot after `SYS_GET_RANDOM` —
+// merging must never renumber a published syscall.
+/// `SYS_VIRTIO_READ_CFG(cap_cptr, offset, len)` — read `len` bytes
+/// (`1 | 2 | 4 | 8`) at `offset` inside the bound device’s `device_cfg`
+/// capability window — the device-owned config facts a `VirtioDevice`
+/// cap holder is entitled to observe (the virtio-net claimer’s MAC).
+/// Fail-closed on a missing `device_cfg` cap, a wild width, or an
+/// `(offset + len)` outside the cap `length` / the granted BAR. Read-
+/// only — no device state is written or latched.
+pub const SYS_VIRTIO_READ_CFG: u64 = 76;
 // ── Lane-04 host-console guest bridge ────────────────────────────────
 /// `SYS_GUEST_RUN(op)` — RDI selects the operation:
 ///   `GUEST_RUN_OP_ATTACH` (0) — attach the caller to the lane-04
@@ -396,17 +469,22 @@ pub const SYS_VIRTIO_READ_CFG: u64 = 76;
 ///     freed). Returns a `GUEST_KILL_*` code, not a session report.
 ///   `GUEST_RUN_OP_FRESH` (2) — attach after retiring any parked
 ///     session through the same teardown path (`guest new`).
-/// Only ONE concurrent session; the run is bound to the lane-04 payload
+/// Only ONE concurrent session; the run is bound to the lane-04 payload 54778b1ba (feat(lane04): persistent guest session — SYS_GUEST_RUN op dispatch + SVM park/reattach/kill wiring)
 /// contract (a feature-gated smoke payload, not a general VM verb —
 /// generic `Vm`/`Vcpu` cap flows are the R0.5 ABI).
 pub const SYS_GUEST_RUN: u64 = 77;
+
 /// `SYS_GUEST_RUN` RDI op selectors.
 pub const GUEST_RUN_OP_ATTACH: u64 = 0;
 pub const GUEST_RUN_OP_KILL: u64 = 1;
 pub const GUEST_RUN_OP_FRESH: u64 = 2;
-/// `GUEST_RUN_OP_KILL` return codes: 0 = no parked session, 1 = parked
-/// session torn down (flush committed, resources freed), 2 = teardown
-/// flush failed — session quarantined (retained, never freed).
+
+/// `GUEST_RUN_OP_KILL` return codes (not a session report — the verb
+/// decodes these contextually).
+///   0 — no session was parked (nothing to tear down).
+///   1 — the parked session's ASID was flushed and its resources freed.
+///   2 — the teardown flush failed: the session is QUARANTINED —
+///       retained, never freed, and no longer resumable.
 pub const GUEST_KILL_NONE: u64 = 0;
 pub const GUEST_KILL_TORN_DOWN: u64 = 1;
 pub const GUEST_KILL_QUARANTINED: u64 = 2;
@@ -429,8 +507,9 @@ pub const SYS_ERR_GUEST_PAYLOAD: u64 = u64::MAX - 22;
 /// The caller is not on CPU0 — the kernel armed a self-migration and
 /// this value tells the caller to `SYS_YIELD` once and retry.
 pub const SYS_ERR_GUEST_RETRY: u64 = u64::MAX - 23;
-/// The RDI op selector is not one of `GUEST_RUN_OP_ATTACH`/`_KILL`/
-/// `_FRESH` — refused without touching any parked or armed state.
+/// `SYS_ERR_GUEST_OP`: the RDI op selector is not one of
+/// `GUEST_RUN_OP_ATTACH`/`_KILL`/`_FRESH` — refused without touching
+/// any parked or armed state.
 pub const SYS_ERR_GUEST_OP: u64 = u64::MAX - 24;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
@@ -497,6 +576,28 @@ pub const SYS_ERR_RECLAIM_RETAINED: u64 = u64::MAX - 9;
 /// immediately by `SYS_SEND`/`SYS_CALL` to an endpoint latched
 /// server-dead (until a live receiver re-engages it).
 pub const SYS_ERR_IPC_PEER_DEAD: u64 = u64::MAX - 10;
+
+// ── LANE-09 bounded-wait resource refusal ──────────────────────────────
+/// The caller supplied a nonzero R15 deadline but the owning core's timer
+/// queue (a bounded `MAX_TIMERS` heap) could not accept the event even
+/// after its stale entries were purged — the requested *bound* cannot be
+/// honoured, so the wait is REFUSED before blocking instead of silently
+/// degrading into an unbounded wait. Distinct from SYS_ERR_IPC_TIMEOUT
+/// (which means the deadline actually fired): a caller may retry, fall
+/// back to an unbounded wait (R15 = 0), or propagate. The wait's queue
+/// link is unlinked before return, so no state lingers. Applies to every
+/// bounded blocking verb — SYS_SEND / SYS_RECV / SYS_CALL /
+/// SYS_REPLY_RECV / SYS_WAIT — only when R15 != 0. Unreachable in the
+/// current model (MAX_TIMERS >= MAX_THREADS, one deadline per thread);
+/// kept as the honest refusal for any future bound relaxation.
+pub const SYS_ERR_TIMER_EXHAUSTED: u64 = u64::MAX - 11;
+
+// ── LANE-09 spawn-pool reset refusal ───────────────────────────────────
+/// `SYS_UNTYPED_RESET` busy verdict: at least one live registry object
+/// still carries the untyped's parent stamp — the pool keeps draining
+/// until the last reap lands. Transient and honest: the caller retries
+/// at a later reap edge, never waits inside the syscall.
+pub const SYS_ERR_UNTYPED_BUSY: u64 = u64::MAX - 12;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 pub const GMAP_PERM_READ: u64 = 1 << 0;
@@ -687,6 +788,27 @@ pub struct TelemetryData {
     /// keystrokes route to the guest's emulated COM2, not the shell's
     /// command queue. Written by the kernel only.
     pub guest_console_active: AtomicU64,
+
+    // ── LANE-09 r4: PMM buddy snapshot for the shell `mem` verb ──────
+    //
+    // Republished by `BuddyAllocator` on every successful allocate/free
+    // (and once at PMM init) — a read over these fields is a consistent
+    // post-op snapshot, never a torn mid-op view: the publisher runs
+    // under the same PMM lock hold that mutates the lists. Append-only
+    // layout: `mem` reads a fixed-offset window, so new fields must go
+    // at the end and the page stays one 4 KiB frame.
+    /// Total 4 KiB frames the buddy allocator manages.
+    pub pmm_total_frames: AtomicU64,
+    /// Currently free 4 KiB frames (sum of `pmm_free_frames_by_order`).
+    pub pmm_free_frames: AtomicU64,
+    /// Free frames held at each buddy order, `index == order` (orders
+    /// 0..=10). Per-order data is the fragmentation picture a bare
+    /// `free` count hides: an order-k allocation needs a free block of
+    /// order >= k, so `o0=50000, o10=0` still cannot serve a 4 MiB ask.
+    pub pmm_free_frames_by_order: [AtomicU64; 11],
+    /// Highest order with at least one free block (`largest_free_order`),
+    /// or `u64::MAX` when the pool is fully drained.
+    pub pmm_largest_free_order: AtomicU64,
 }
 
 /// Dynamic scheduling policy rules sent by the AI daemon
@@ -750,6 +872,15 @@ pub const USER_ARGV_VA_MASK: u64 = (1u64 << USER_ARGV_LEN_SHIFT) - 1;
 /// Maximum staged argument bytes: one 4 KiB page, matching the
 /// spawn-srv svc-page staging bound (`init::SPAWN_ARGS_MAX`).
 pub const USER_ARGV_MAX_LEN: u64 = 4096;
+
+/// `SYS_TCB_CREATE` R10/R8 debug-name bound: byte length of the
+/// component-name copyin the kernel reads out of the caller's VSpace
+/// into the new TCB's `name` field (the `[u8; 32]` slot). Longer
+/// inputs are refused fail-closed — callers clamp before the syscall
+/// (init truncates its `SPAWN_NAME_MAX`-sized run names to this
+/// bound). The kernel's `Tcb::new` keeps its own 31-byte hygiene
+/// margin inside the field, so a full 32-byte name still prints 31.
+pub const USER_TCB_NAME_MAX_LEN: u64 = 32;
 
 /// Pack an argv descriptor for `SYS_TCB_CREATE` rdx. Returns `None`
 /// for anything the kernel would refuse: a null/non-canonical VA (the

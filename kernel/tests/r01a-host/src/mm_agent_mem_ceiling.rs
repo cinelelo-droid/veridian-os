@@ -745,10 +745,11 @@ mod tests {
             "loader must not retype frames from the bootstrap untyped"
         );
         // Sanity: the pool helper is actually wired at every site
-        // (map_elf_image, 2x stack loops, scratch, safetensors = 5 sites).
+        // (map_elf_image, 3x stack loops, scratch, safetensors = 6 sites —
+        // the net claimer's stack loop is the sixth).
         assert_eq!(
             loader.matches("retype_agent_image_frame(").count(),
-            6, // 5 call sites + 1 definition line
+            7, // 6 call sites + 1 definition line
             "every loader frame site must use the image pool"
         );
 
@@ -774,6 +775,19 @@ mod tests {
         assert!(
             drv_preflight < drv_vspace,
             "driver image preflight must precede object creation"
+        );
+        // Same pin for the net claimer path (lane-08 round-5).
+        let net_at = loader
+            .find("pub fn spawn_net_claimer")
+            .expect("spawn_net_claimer");
+        let net = &loader[net_at..];
+        let net_preflight = net
+            .find("check_agent_image_budget(")
+            .expect("spawn_net_claimer must preflight the image pool");
+        let net_vspace = net.find("vspace_create()").expect("vspace_create");
+        assert!(
+            net_preflight < net_vspace,
+            "net claimer image preflight must precede object creation"
         );
     }
 

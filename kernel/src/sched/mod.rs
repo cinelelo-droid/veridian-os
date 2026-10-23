@@ -17,6 +17,15 @@ pub mod sc;
 pub mod scheduler;
 pub mod tcb;
 
+// LANE-09 live timer-queue exhaustion boundary probe — saturates the
+// per-core bounded deadline book (the kernel's heap-allocation analogue)
+// with stale events through the real push path, proves the arm's
+// purge+retry keeps live events and lands the wait anyway, and prints an
+// ordered `[LANE09] timer-queue:` marker chain for the QEMU gate.
+// Feature `lane09-timer-queue-probe`, default OFF.
+#[cfg(feature = "lane09-timer-queue-probe")]
+pub mod timer_queue_probe;
+
 use crate::mm::address::PhysAddr;
 use tcb::{Tcb, ThreadState};
 

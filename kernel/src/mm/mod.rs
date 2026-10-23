@@ -20,6 +20,10 @@ pub mod address;
 pub mod frame;
 // pub mod heap;
 pub mod pmm;
+// LANE-09 r4: pure #PF reason decode shared by the park path's
+// user-facing [FAULT] print and the r01a-host unit tests (mounted by
+// #[path] — no kernel deps inside).
+pub mod pf_decode;
 // LANE-06: unmapped guard bands under every fixed-size kernel stack
 // (KERNEL_STACKS slots, per-core TSS IST/RSP0 stacks, BSP boot stack).
 pub mod stack_guard;
@@ -37,6 +41,14 @@ pub mod vmm;
 // Feature `lane09-frame-exhaustion-probe`, default OFF.
 #[cfg(feature = "lane09-frame-exhaustion-probe")]
 pub mod exhaustion_probe;
+
+// LANE-09 vspace-teardown PMM-conservation probe — repeated
+// create→map→destroy cycles through the real vmm paths asserting the
+// PMM free-frame counter returns to baseline exactly (leaf + table +
+// PML4 reclaim, kernel-shared and cap-owned leaf skips). Feature
+// `lane09-vspace-cycle-probe`, default OFF.
+#[cfg(feature = "lane09-vspace-cycle-probe")]
+pub mod vspace_cycle_probe;
 
 use veridian_shared::BootInfo;
 

@@ -1511,7 +1511,7 @@ pub(crate) fn pi_release_donation(donor: usize) {
 }
 
 /// D3: a reply-wait publish — `client` now waits on `server`'s reply, so
-/// its effective priority donates along the `reply_thread` dependency.
+/// its effective priority donates along the `reply_server` dependency.
 /// Called at the reply-link pairing sites (the 10.1 invariant is not
 /// touched; this only observes the pairing that already happens there).
 #[cfg(feature = "pi-inheritance")]
@@ -1873,14 +1873,45 @@ pub fn create_user_thread(
 /// `SYS_TCB_CREATE` rdx (`(len << 48) | page_va`, 0 = none): stored on
 /// the TCB and unpacked by `configure_user_thread` into the child's
 /// initial RDI/RSI at every (re)configure.
+///
+/// `name_ptr`/`name_len` are the syscall's R10/R8 debug-name pair
+/// (LANE-09 thread naming): `name_len == 0` — the pre-name
+/// reserved-zero form every extant caller emits — selects the legacy
+/// "tcb-child" placeholder; otherwise a bounded
+/// (<= `USER_TCB_NAME_MAX_LEN`) UTF-8 copyin out of the CALLER's
+/// VSpace (still the active one inside the syscall, same discipline
+/// as `SYS_PRINT`) stamps the TCB at create, so [SCHED]/[FAULT]/
+/// watchdog prints carry the component name. The pair is decoded
+/// BEFORE `alloc_slot` — a malformed descriptor refuses the create
+/// without consuming a thread slot, and the refusal rides the same
+/// `Err` → `u64::MAX` + serial-log path as slot exhaustion.
 pub fn create_managed_user_thread(
-    name: &str,
+    name_ptr: u64,
+    name_len: u64,
     priority: u8,
     cspace_root: Capability,
     vspace_root: PhysAddr,
     user_arg0: u64,
     user_argv: u64,
 ) -> Result<usize, &'static str> {
+    let mut name_buf =
+        [0u8; veridian_shared::syscall_abi::USER_TCB_NAME_MAX_LEN as usize];
+    let name: &str = if name_len == 0 {
+        "tcb-child"
+    } else {
+        if name_len > veridian_shared::syscall_abi::USER_TCB_NAME_MAX_LEN
+            || name_ptr == 0
+        {
+            return Err("malformed TCB name descriptor");
+        }
+        // name_len ∈ 1..=32 — the try_from cannot fail on a 64-bit
+        // host; kept fail-closed rather than a raw `as` cast.
+        let len =
+            usize::try_from(name_len).map_err(|_| "TCB name length out of range")?;
+        crate::mm::usercopy::copy_from_user(name_ptr, &mut name_buf[..len])
+            .map_err(|_| "TCB name range not mapped in caller VSpace")?;
+        core::str::from_utf8(&name_buf[..len]).map_err(|_| "TCB name is not UTF-8")?
+    };
     let idx = alloc_slot().ok_or("no free thread slots")?;
     let stack_top = get_kernel_stack_top(idx);
 
@@ -2580,32 +2611,119 @@ pub fn block_current(state: ThreadState) {
     restore_interrupts(irq_was_enabled);
 }
 
+/// LANE-09: drop every stale `TimerEvent` from `q.timer_queue`.
+///
+/// The timer heap is the scheduler's bounded deadline book — a
+/// `heapless::BinaryHeap` of `MAX_TIMERS` (= `MAX_THREADS`) slots, the
+/// kernel's closest analogue of a heap allocation. Entries go STALE by
+/// design: a normal IPC wake clears the TCB's armed `ipc_deadline` but
+/// deliberately leaves the heap entry for the expiry scan to pop and
+/// discard. Under arm→wake cycles the queue can therefore fill to
+/// capacity while few *live* waits exist — and a full queue used to
+/// degrade `arm_ipc_timeout` into silently arming nothing (the caller's
+/// bounded wait became an unbounded block — the OOM-analogue wedge).
+///
+/// The purge keeps exactly the events that can still fire a live wait —
+/// the same `ipc_deadline` authority the expiry scan consults, expressed
+/// as [`placement::timer_event_is_live_for_purge`] — and drops the rest.
+/// Called under the `CORE_QUEUES[cpu]` lock from `arm_ipc_timeout`'s
+/// retry path; `THREADS[i]` locks nest inside it exactly as the expiry
+/// scan already does. Returns the number of events kept.
+fn purge_stale_timer_events(q: &mut CoreQueue, cpu: usize) -> usize {
+    // Drain-then-reinsert: BinaryHeap has no retain. `kept` is bounded
+    // by MAX_TIMERS (4 KiB of TimerEvents — same footprint the tick
+    // handler's `ipc_timeouts` array already commits on this stack).
+    let mut kept: heapless::Vec<TimerEvent, MAX_TIMERS> = heapless::Vec::new();
+    while let Some(evt) = q.timer_queue.pop() {
+        let live = THREADS[evt.thread_idx]
+            .lock()
+            .as_ref()
+            .map(|entry| {
+                placement::timer_event_is_live_for_purge(
+                    entry.tcb.ipc_deadline,
+                    evt.deadline,
+                    entry.tcb.dying,
+                    entry.tcb.assigned_cpu as usize,
+                    cpu,
+                )
+            })
+            .unwrap_or(false);
+        if live {
+            // `kept` can never exceed the queue's own capacity — every
+            // element came out of it — so the push cannot fail.
+            let _ = kept.push(evt);
+        }
+    }
+    let kept_count = kept.len();
+    for evt in kept.iter().copied() {
+        let _ = q.timer_queue.push(evt);
+    }
+    kept_count
+}
+
 /// C1 (PLAN-PHASE7 7.4): arm the current thread's IPC-block timeout.
 /// Called by a blocking IPC handler BEFORE block_current when the caller
 /// supplied a non-zero R15 timeout (microseconds). Records the absolute
 /// deadline in the owning core's local-tick domain and enqueues the
 /// timer-queue wake. The timer infrastructure existed but had NO user —
 /// this is its first.
-pub fn arm_ipc_timeout(timeout_us: u64) {
+///
+/// LANE-09 (heap-side exhaustion hardening): a full `timer_queue` no
+/// longer silently degrades the bounded wait into an unbounded block.
+/// On push failure the queue is first purged of stale events
+/// (delivered/re-armed waits leave heap entries behind — see
+/// [`purge_stale_timer_events`]); if the retry still refuses, the wait
+/// is marked `ipc_timed_out` so the already-committed queue link is
+/// stale per `is_live_waiter`, and `false` is returned — the dispatch
+/// arm then unlinks the waiter and returns `SYS_ERR_TIMER_EXHAUSTED`
+/// instead of blocking. In the current model the post-purge refusal is
+/// unreachable (MAX_TIMERS >= MAX_THREADS with one deadline per thread
+/// means a full queue always holds a purgeable stale entry) — it stays
+/// as the honest typed refusal for any future bound relaxation.
+///
+/// Returns `true` when the deadline is armed (or `false` on refusal —
+/// and when no current thread exists, which no syscall-dispatch caller
+/// ever hits).
+pub fn arm_ipc_timeout(timeout_us: u64) -> bool {
     let cpu = crate::mm::tlb::current_cpu_index();
     let Some(idx) = current_thread_idx() else {
-        return;
+        return false;
     };
     let mut q = CORE_QUEUES[cpu].lock();
     let deadline = q.local_ticks.saturating_add(timeout_us);
-    let pushed = q
-        .timer_queue
-        .push(TimerEvent {
-            deadline,
-            thread_idx: idx,
-        })
-        .is_ok();
-    if pushed {
-        if let Some(entry) = THREADS[idx].lock().as_mut() {
-            entry.tcb.ipc_deadline = deadline;
-            entry.tcb.ipc_timed_out = false;
+    let event = TimerEvent {
+        deadline,
+        thread_idx: idx,
+    };
+    if q.timer_queue.push(event).is_err() {
+        let kept = purge_stale_timer_events(&mut q, cpu);
+        crate::serial_println!(
+            "[MM] timer queue full on cpu={} — purged stale events (kept={})",
+            cpu,
+            kept
+        );
+        if q.timer_queue.push(event).is_err() {
+            // Defensive witness: unreachable while
+            // MAX_TIMERS >= MAX_THREADS and one deadline per thread —
+            // a full queue then always holds a purgeable stale entry.
+            crate::serial_println!(
+                "[MM] timer queue exhausted on cpu={} cap={} — bounded wait refused",
+                cpu,
+                MAX_TIMERS
+            );
+            drop(q);
+            if let Some(entry) = THREADS[idx].lock().as_mut() {
+                entry.tcb.ipc_deadline = 0;
+                entry.tcb.ipc_timed_out = true;
+            }
+            return false;
         }
     }
+    if let Some(entry) = THREADS[idx].lock().as_mut() {
+        entry.tcb.ipc_deadline = deadline;
+        entry.tcb.ipc_timed_out = false;
+    }
+    true
 }
 
 /// C1: consume the timed-out flag from the resumed handler. True means the
@@ -2617,10 +2735,13 @@ pub fn arm_ipc_timeout(timeout_us: u64) {
 /// L03-IPC (dequeue→wake sweep): a timed-out wait is DEAD — drop every
 /// wait-instance token a racing delivery may still have committed between
 /// the queue purge and this resume (`pending_ipc`, `pending_send_error`,
-/// `reply_thread`, `notification_bits`).  They belong to the wait that
+/// `reply_server`, `notification_bits`).  They belong to the wait that
 /// timed out; left in place they resurrect into the thread's NEXT wait —
-/// a stale delivery — and `reply_thread` in particular doubles as the
-/// reply-wait pin the generation-gated unblocks consult.
+/// a stale delivery — and `reply_server` in particular is the
+/// caller-side reply-wait pin the generation-gated unblocks consult.
+/// `reply_thread` (the server-side owed pin) is deliberately NOT
+/// drained here: a thread whose nested call timed out still owes ITS
+/// own caller a reply.
 pub fn take_ipc_timeout() -> bool {
     let Some(idx) = current_thread_idx() else {
         return false;
@@ -2642,15 +2763,15 @@ pub fn take_ipc_timeout() -> bool {
             // (`pending_ipc.is_some()` fails the delivery gate) while the
             // link is otherwise live: the observed storage-d2 registry
             // wedge. Same class for `pending_send_error` (a peer's
-            // error-wake landing in the same window), `reply_thread`
-            // (the reply pairing must die with the wait — the peer side
+            // error-wake landing in the same window), `reply_server`
+            // (the caller-side reply pairing must die with the wait — the peer side
             // drops its own pairing when this waiter fails `belongs_to`),
             // and `notification_bits` (staged signal that lost the race).
             // A thread that resumes on a NON-timeout edge keeps its fields
             // for the normal consume paths.
             entry.tcb.pending_ipc = None;
             entry.tcb.pending_send_error = None;
-            entry.tcb.reply_thread = None;
+            entry.tcb.reply_server = None;
             entry.tcb.notification_bits = 0;
         }
     }
@@ -2781,13 +2902,16 @@ where
 /// dequeue) that can never arrive.
 ///
 /// (c) Reply-waiters: a `SYS_CALL` client parked in `BlockedOnReceive`
-/// with `reply_thread == Some(dying_idx)` waits on a reply that can never
+/// with `reply_server == Some(dying_idx)` waits on a reply that can never
 /// be sent — the typed error is stamped into its saved frame's `rax`
 /// (where the CALL resume reads the result) and the thread is unblocked.
-/// A `reply_thread` naming the dead thread on a non-CALL waiter is a
+/// A `reply_server` naming the dead thread on a non-CALL waiter is a
 /// stale one-sided link (reply and timeout paths never re-clear the
 /// caller's record) — it is cleared so a dead name cannot wedge a later
-/// reply check.
+/// reply check. The server-side edge is symmetric: any `reply_thread`
+/// owed pin naming the dead thread is a reply that can never be
+/// delivered — it is dropped so the server's next REPLY_RECV takes
+/// None instead of failing "not waiting" against a dead client.
 ///
 /// (a)/(b) Senders queued on the dead thread's endpoints are drained by
 /// `cap::space::fail_dead_server_endpoints`, which also latches each
@@ -2805,8 +2929,16 @@ fn fail_dead_ipc_peers(dying_idx: usize) {
         let wake = {
             let mut guard = THREADS[idx].lock();
             match guard.as_mut() {
-                Some(entry) if entry.tcb.reply_thread == Some(dying_idx) => {
-                    entry.tcb.reply_thread = None;
+                Some(entry) if entry.tcb.reply_server == Some(dying_idx) => {
+                    entry.tcb.reply_server = None;
+                    // Lane-07 (reply-pin split): `reply_thread` is now a
+                    // SEPARATE server-side obligation — a peer whose own
+                    // owed pin names the dead thread holds a dead
+                    // pairing; clear it so its next REPLY_RECV takes
+                    // None instead of failing a "not waiting" probe.
+                    if entry.tcb.reply_thread == Some(dying_idx) {
+                        entry.tcb.reply_thread = None;
+                    }
                     let reply_waiter = !entry.tcb.dying
                         && entry.tcb.state == ThreadState::BlockedOnReceive
                         && entry.tcb.syscall_frame != 0
@@ -2826,6 +2958,15 @@ fn fail_dead_ipc_peers(dying_idx: usize) {
                     } else {
                         None
                     }
+                }
+                Some(entry) => {
+                    // Not a reply-waiter on the dead thread, but it may
+                    // still OWE the dead thread a reply — a pairing whose
+                    // client half is gone is dead; drop the stale pin.
+                    if entry.tcb.reply_thread == Some(dying_idx) {
+                        entry.tcb.reply_thread = None;
+                    }
+                    None
                 }
                 _ => None,
             }
@@ -3753,6 +3894,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         entry.tcb.pending_ipc = None;
         entry.tcb.pending_send_error = None;
         entry.tcb.reply_thread = None;
+        entry.tcb.reply_server = None;
         entry.tcb.notification_bits = 0;
         entry.tcb.prev_ready = None;
         entry.tcb.next_ready = None;
@@ -3801,7 +3943,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         // bound to the dead thread gets a bounded failure, never an
         // unbounded wedge:
         //   (c) every reply-waiter (BlockedOnReceive naming this thread in
-        //       `reply_thread` from a SYS_CALL frame) wakes to
+        //       `reply_server` from a SYS_CALL frame) wakes to
         //       SYS_ERR_IPC_PEER_DEAD; stale one-sided links to the dead
         //       thread are cleared;
         //   (a)/(b) every sender queued on an endpoint this thread last
@@ -4417,11 +4559,12 @@ pub fn dump_fault_provenance() {
                     e.tcb.syscall_frame,
                     e.tcb.assigned_cpu,
                     e.tcb.reply_thread,
+                    e.tcb.reply_server,
                 )
             })
         });
         crate::serial_println!(
-            "[L13-9] current idx={} (state,tid,kstack_top,sw_rsp,sysframe,cpu,reply_thread)={:?}",
+            "[L13-9] current idx={} (state,tid,kstack_top,sw_rsp,sysframe,cpu,reply_thread,reply_server)={:?}",
             idx,
             info
         );

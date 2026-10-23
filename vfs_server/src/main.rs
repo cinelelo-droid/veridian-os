@@ -33,10 +33,8 @@ use veridian_shared::d3_contract::{
     pack_chunk_words, pack_list_record, splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS,
     D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR,
     D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE,
-    D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_HELLO, D3_VFS_LIST, D3_VFS_LIST_ENTRY_BYTES,
-    D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_STAGE_BYTES, D3_VFS_STAT, D3_VFS_SYNC,
-    D3_VFS_UNMOUNT, D3_VFS_WCHUNK, D3_VFS_WRITE,
-};
+    D3_VFS_APPEND, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_HELLO, D3_VFS_LIST,
+    D3_VFS_LIST_ENTRY_BYTES, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_REMOUNT, D3_VFS_RENAME, D3_VFS_RENAME_REPLACE, D3_VFS_STAGE_BYTES, D3_VFS_STAGE_PADDED, D3_VFS_STAT, D3_VFS_SYNC, D3_VFS_TRUNCATE, D3_VFS_UNMOUNT, D3_VFS_VSTAT, D3_VFS_WCHUNK, D3_VFS_WRITE,};
 use veridian_vfs_proto::{
     BlockVfsTransport, BufferRef, FileDescriptor, FileMode, FileType, OpenFlags, PathRef,
     ProcessId, VfsClient, VfsError, VfsResult,
@@ -51,8 +49,12 @@ static mut CLIENT_EP: u64 = 0;
 
 /// The write stage (the requester-side mirror of the provider's
 /// PROVIDER_STAGE): D3_VFS_WCHUNK messages splice in sequentially, the
-/// D3_VFS_WRITE commit consumes `stage[..len]`.
-static mut WRITE_STAGE: [u8; D3_VFS_STAGE_BYTES] = [0; D3_VFS_STAGE_BYTES];
+/// D3_VFS_WRITE commit consumes `stage[..len]`. The allocation rounds
+/// `D3_VFS_STAGE_BYTES` up to the 48-byte chunk grid — a max-size
+/// stream's final chunk is zero-padded on the wire and splices across
+/// the logical end; an exactly-sized stage would drop it and fail the
+/// commit's coverage check (lane-05 round-4 `push.bin` 2048B).
+static mut WRITE_STAGE: [u8; D3_VFS_STAGE_PADDED] = [0; D3_VFS_STAGE_PADDED];
 /// Bytes staged so far by the current write stream.
 static mut WRITE_STAGED: usize = 0;
 
@@ -455,15 +457,15 @@ fn serve() -> ! {
                 };
                 let name = name_from_words(&out[5..9]);
                 let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
-                match client.transport().stat_name(&name[..name_len]) {
-                    Some((byte_len, writable)) => {
+                match client.transport().stat_name_full(&name[..name_len]) {
+                    Some((byte_len, writable, open_handles)) => {
                         let reply = [
                             D3_VFS_STAT,
                             1, // exists
                             byte_len,
                             FileType::File.raw() as u64,
                             writable as u64,
-                            0,
+                            open_handles,
                             0,
                             0,
                         ];
@@ -474,6 +476,33 @@ fn serve() -> ! {
                         send_one(target, D3_OP_ERR);
                     }
                 }
+            }
+            D3_VFS_VSTAT => {
+                // Volume metadata probe (`df`/`vfsfree`): one tagged
+                // reply carrying the mounted layout's honest bookkeeping
+                // — entry count, the tail allocation high-water, summed
+                // file bytes, the superblock's recorded device extent
+                // (0 = pre-extension image, reported verbatim so the
+                // caller prints "capacity unknown" instead of a
+                // fabricated bound), and the live handle count. No
+                // handle is minted and no stream runs.
+                let Some(client) = client.as_ref() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                let (entry_count, tail_lba, file_bytes, total_sectors, open_handles) =
+                    client.transport().volume_stat();
+                let reply = [
+                    D3_VFS_VSTAT,
+                    entry_count,
+                    tail_lba,
+                    file_bytes,
+                    total_sectors,
+                    open_handles,
+                    0,
+                    0,
+                ];
+                let _ = send_words(target, &reply);
             }
             D3_VFS_CREATE => {
                 // words [op, name0..3, byte_len]: mint a fresh writable
@@ -560,6 +589,224 @@ fn serve() -> ! {
                     }
                     Err(e) => {
                         print("[VFS] delete err=");
+                        print_hex(e as i32 as u64);
+                        print("\n");
+                        send_one(target, D3_OP_ERR);
+                    }
+                }
+            }
+            D3_VFS_APPEND => {
+                // words [op, name0..3, len]: the COMMIT of an append
+                // stream — the requester already staged the payload
+                // through D3_VFS_WCHUNK exactly like a write stream; the
+                // transport's append_entry backend GROWS the named
+                // entry's declared byte_len by len and lands the staged
+                // bytes at the old end (VRD1FS length mutation is a
+                // table op, never a handle-offset trick). The candidate
+                // superblock persists through the provider before the
+                // mounted table commits — the CREATE ordering. The
+                // tagged reply reports the GROWN entry on the STAT
+                // field shape; every reject — name miss, read-only
+                // entry, coverage break, intersecting extent, the
+                // file-bound or a recorded device-extent overrun, a
+                // device write failure — is a clean ERR. Words 5..9
+                // are gated on the received length (the OPEN/CREATE
+                // word convention).
+                let Some(client) = client.as_mut() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                if out[2] < 6 {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                }
+                let name = name_from_words(&out[5..9]);
+                let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
+                let len = out[9] as usize;
+                let staged = unsafe { WRITE_STAGED };
+                let result = if len <= D3_VFS_STAGE_BYTES && len <= staged {
+                    let stage = unsafe { &*(&raw const WRITE_STAGE) };
+                    client
+                        .transport_mut()
+                        .append_entry(&name[..name_len], &stage[..len])
+                } else {
+                    Err(VfsError::InvalidInput)
+                };
+                // The stage belongs to the stream that committed — a
+                // refused append never leaves coverage for a later one.
+                unsafe {
+                    WRITE_STAGED = 0;
+                }
+                match result {
+                    Ok(new_len) => {
+                        print("[D3] vfs server: append ok\n");
+                        let reply = [
+                            D3_VFS_APPEND,
+                            1, // appended
+                            new_len,
+                            FileType::File.raw() as u64,
+                            1, // writable — a refused grow never lands here
+                            0,
+                            0,
+                            0,
+                        ];
+                        let _ = send_words(target, &reply);
+                    }
+                    Err(e) => {
+                        print("[VFS] append err=");
+                        print_hex(e as i32 as u64);
+                        print("\n");
+                        send_one(target, D3_OP_ERR);
+                    }
+                }
+            }
+            D3_VFS_RENAME => {
+                // words [op, src_name0..3, len]: the COMMIT of a rename
+                // request — the requester already staged the raw
+                // destination name through D3_VFS_WCHUNK (one chunk
+                // carries it whole); len is bounded by the 32-byte
+                // ServiceName bound — a longer commit would mint a
+                // name no name-addressed op could ever reach again; the transport's
+                // rename_entry backend rewrites the entry's inline
+                // name field in the candidate superblock and persists
+                // it through the provider before the mounted table
+                // commits — the APPEND ordering, and like append a
+                // table-level op, never a handle op (the slot index is
+                // stable so live handles stay valid). The tagged reply
+                // reports the RENAMED entry on the STAT field shape;
+                // every reject — source-name miss, destination already
+                // present, bad destination bytes, coverage break, a
+                // device write failure — is a clean ERR. Words 5..9
+                // are gated on the received length (the CREATE/APPEND
+                // convention).
+                let Some(client) = client.as_mut() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                if out[2] < 6 {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                }
+                let old_name = name_from_words(&out[5..9]);
+                let old_len = old_name
+                    .iter()
+                    .position(|&byte| byte == 0)
+                    .unwrap_or(32);
+                let len = out[9] as usize;
+                // Optional REPLACE flag at message word6 (out[10]) —
+                // gated on the received length like the OPEN flags
+                // word: a 6-word request is the pre-extension rename
+                // that refuses every existing destination.
+                let replace =
+                    out[2] >= 7 && out[10] & D3_VFS_RENAME_REPLACE != 0;
+                let staged = unsafe { WRITE_STAGED };
+                let result = if len > 0 && len <= D3_CHUNK_BYTES && len <= staged {
+                    let stage = unsafe { &*(&raw const WRITE_STAGE) };
+                    if replace {
+                        client
+                            .transport_mut()
+                            .rename_entry_over(&old_name[..old_len], &stage[..len])
+                    } else {
+                        client
+                            .transport_mut()
+                            .rename_entry(&old_name[..old_len], &stage[..len])
+                    }
+                } else {
+                    Err(VfsError::InvalidInput)
+                };
+                // The stage belongs to the stream that committed — a
+                // refused rename never leaves coverage for a later one.
+                unsafe {
+                    WRITE_STAGED = 0;
+                }
+                match result {
+                    Ok((byte_len, writable)) => {
+                        print("[D3] vfs server: rename ok\n");
+                        let reply = [
+                            D3_VFS_RENAME,
+                            1, // renamed
+                            byte_len,
+                            FileType::File.raw() as u64,
+                            writable as u64,
+                            0,
+                            0,
+                            0,
+                        ];
+                        let _ = send_words(target, &reply);
+                    }
+                    Err(e) => {
+                        print("[VFS] rename err=");
+                        print_hex(e as i32 as u64);
+                        print("\n");
+                        send_one(target, D3_OP_ERR);
+                    }
+                }
+            }
+            D3_VFS_TRUNCATE => {
+                // words [op, name0..3, len]: the COMMIT of a rewrite
+                // stream — the requester already staged the entry's
+                // WHOLE new content through D3_VFS_WCHUNK exactly like
+                // an append stream; the transport's rewrite_entry
+                // backend resizes the candidate table's byte_len to
+                // len (shrink releases tail sectors into the
+                // free-map-less abandonment every mutation already
+                // produces; grow passes the append intersection/
+                // device-extent gates and zero-fills the newly
+                // claimed sectors first), persists the superblock
+                // through the provider BEFORE the mounted table
+                // commits — the shrink-first ordering — then lands
+                // the staged bytes at offset 0 through the WRITE
+                // path's span writer. The tagged reply reports the
+                // RESIZED entry on the STAT field shape; every reject
+                // — name miss, read-only entry, coverage break, the
+                // file-bound, an extent collision or device-extent
+                // overrun on a grow, a device write failure — is a
+                // clean ERR. len 0 is a real truncate-to-empty.
+                // Words 5..9 are gated on the received length (the
+                // CREATE/APPEND word convention).
+                let Some(client) = client.as_mut() else {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                };
+                if out[2] < 6 {
+                    send_one(target, D3_OP_ERR);
+                    continue;
+                }
+                let name = name_from_words(&out[5..9]);
+                let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
+                let len = out[9] as usize;
+                let staged = unsafe { WRITE_STAGED };
+                let result = if len <= D3_VFS_STAGE_BYTES && len <= staged {
+                    let stage = unsafe { &*(&raw const WRITE_STAGE) };
+                    client
+                        .transport_mut()
+                        .rewrite_entry(&name[..name_len], &stage[..len])
+                } else {
+                    Err(VfsError::InvalidInput)
+                };
+                // The stage belongs to the stream that committed — a
+                // refused rewrite never leaves coverage for a later
+                // one.
+                unsafe {
+                    WRITE_STAGED = 0;
+                }
+                match result {
+                    Ok(new_len) => {
+                        print("[D3] vfs server: rewrite ok\n");
+                        let reply = [
+                            D3_VFS_TRUNCATE,
+                            1, // rewritten
+                            new_len,
+                            FileType::File.raw() as u64,
+                            1, // writable — a refused rewrite never lands here
+                            0,
+                            0,
+                            0,
+                        ];
+                        let _ = send_words(target, &reply);
+                    }
+                    Err(e) => {
+                        print("[VFS] rewrite err=");
                         print_hex(e as i32 as u64);
                         print("\n");
                         send_one(target, D3_OP_ERR);
