@@ -201,8 +201,13 @@ fn pin_irq_vectors_stay_off_ist() {
     for pin in [
         "set(32 + i, irq_stubs[i], 0)",
         "set(250, isr_250, 0)",
-        "set(251, isr_251, 0)",
         "set(252, isr_252, 0)",
+        // LANE-06: the TLB shootdown IPI sits at 253 — ABOVE PULL_TASK
+        // (252) in APIC fixed-priority arbitration — so a pull-task flood
+        // cannot park it in IRR. It was 251 until a live -smp 4 run
+        // showed cpu1 missing all four shootdown rounds under a pull
+        // storm (SYS_FRAME_MAP rolled back, spawn failed).
+        "set(253, isr_253, 0)",
         // Exception ISTs are the only non-zero IST fields.
         "set(8, isr_8, (tss::DOUBLE_FAULT_IST_INDEX + 1) as u8)",
         "set(2, isr_2, (tss::NMI_IST_INDEX + 1) as u8)",
