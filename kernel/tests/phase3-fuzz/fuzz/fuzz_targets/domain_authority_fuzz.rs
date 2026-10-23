@@ -74,7 +74,11 @@ fuzz_target!(|data: &[u8]| {
         Ok(v) => v,
         Err(_) => return,
     };
-    let mut authority = match DmaDomainAuthority::<MAX_RANGES>::new(memory, domain, attachment) {
+    // 19520a4d7 (phase7 7.1/S6) made `DmaDomainAuthority::new` crate-private:
+    // only the broker mints authorities in the kernel. Host callers use the
+    // production host-only door `new_for_test` (cfg(not(target_os = "none"))),
+    // which forwards to the same `new`, domain-mismatch check included.
+    let mut authority = match DmaDomainAuthority::<MAX_RANGES>::new_for_test(memory, domain, attachment) {
         Ok(v) => v,
         Err(_) => return,
     };

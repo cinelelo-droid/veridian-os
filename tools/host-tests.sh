@@ -49,8 +49,18 @@
 #   This is the same discipline as tools/validate_phase6.sh (`cd / && cargo
 #   test --manifest-path ...`) and init/tests/exec-loader-host/Cargo.toml.
 #
-# NOT COVERED (by design): the `fuzz/` cargo-fuzz sub-crates (need
-# cargo-fuzz + libFuzzer; not unit tests), the kernel binary itself (no
+# FUZZ CORPUS REPLAY (`*-fuzz-replay` suites): for the libFuzzer harnesses
+# under kernel/tests/phase{2,3,4}-fuzz/fuzz, build the fuzz bins with plain
+# cargo (libfuzzer-sys compiles libFuzzer itself; needs a C++ compiler, no
+# cargo-fuzz, no sanitizer) and replay every committed corpus once
+# (`<bin> -runs=0 corpus/<target>`). Each target counts as one test: passed
+# when its whole corpus replays without a crash/assertion. This keeps the
+# fuzz targets themselves from rotting (phase3's domain_authority target had
+# stopped compiling). It is a replay, not a fuzz campaign.
+#
+# NOT COVERED (by design): cargo-fuzz campaigns (need cargo-fuzz +
+# sanitizers; the replay suites above only re-run the corpora), the
+# phase5/r02bi3ar2/vfs `fuzz/` sub-crates, the kernel binary itself (no
 # lib target; its logic is host-tested through r01a-host's #[path] mounts),
 # and the freestanding user binaries (init, vfs_server, ...), which only
 # build for x86_64-unknown-none.
@@ -113,16 +123,25 @@ SUITES=(
   "r02bi3ar2-fuzz|kernel/tests/r02bi3ar2-fuzz/Cargo.toml|"
   "init-exec-loader-host|init/tests/exec-loader-host/Cargo.toml|"
 )
+# name | cargo-fuzz sub-crate manifest (repo-relative). Always native triple.
+FUZZ_SUITES=(
+  "phase2-fuzz-replay|kernel/tests/phase2-fuzz/fuzz/Cargo.toml"
+  "phase3-fuzz-replay|kernel/tests/phase3-fuzz/fuzz/Cargo.toml"
+  "phase4-fuzz-replay|kernel/tests/phase4-fuzz/fuzz/Cargo.toml"
+)
 
 if [ "${1:-}" = "--setup" ]; then
-  if [ "$NATIVE" = "$X86" ]; then echo "host-tests: native x86_64, nothing to set up"; exit 0; fi
   set -e
+  # cc/c++ are needed by every suite (linker) and by libfuzzer-sys's build
+  # script (the *-fuzz-replay suites); the sandbox loses them on restart.
+  sudo apt-get install -y build-essential
+  if [ "$NATIVE" = "$X86" ]; then echo "host-tests: native x86_64, no cross setup needed"; exit 0; fi
   sudo apt-get install -y qemu-user gcc-x86-64-linux-gnu libc6-dev-amd64-cross
   rustup target add --toolchain "$RUSTUP_TOOLCHAIN" "$X86"
   exit 0
 fi
 if [ "${1:-}" = "--list" ]; then
-  for s in "${SUITES[@]}"; do echo "${s%%|*}"; done
+  for s in "${SUITES[@]}" "${FUZZ_SUITES[@]}"; do echo "${s%%|*}"; done
   exit 0
 fi
 
@@ -183,6 +202,39 @@ for s in "${SUITES[@]}"; do
   if [ "$status" = "BUILD-FAIL" ]; then
     grep -m5 -E '^error' "$log" | sed 's/^/    /'
   fi
+done
+
+for s in "${FUZZ_SUITES[@]}"; do
+  IFS='|' read -r name manifest <<<"$s"
+  want "$name" || continue
+  fdir="$(dirname "$REPO/$manifest")"
+  td="$TDIR/$name-$NATIVE"
+  log="$LOGDIR/$NATIVE/$name.log"; mkdir -p "$LOGDIR/$NATIVE"
+  echo "=== $name ($manifest) [$NATIVE, corpus replay] -> $log"
+  start=$(date +%s)
+  (cd / && cargo build --manifest-path "$REPO/$manifest" --target "$NATIVE" --target-dir "$td" --bins) >"$log" 2>&1
+  rc=$?
+  p=0; f=0
+  if [ "$rc" -eq 0 ]; then
+    for src in "$fdir"/fuzz_targets/*.rs; do
+      t="$(basename "$src" .rs)"; bin="$td/$NATIVE/debug/$t"
+      if [ -d "$fdir/corpus/$t" ]; then
+        echo "--- replay $t ($(find "$fdir/corpus/$t" -type f | wc -l) inputs)" >>"$log"
+        "$bin" -runs=0 "$fdir/corpus/$t" >>"$log" 2>&1
+      else
+        echo "--- $t: no committed corpus, 1000 generated inputs" >>"$log"
+        "$bin" -runs=1000 -seed=1 >>"$log" 2>&1
+      fi
+      if [ $? -eq 0 ]; then p=$((p+1)); echo "replay $t ... ok" >>"$log"
+      else f=$((f+1)); echo "replay $t ... FAILED" >>"$log"; fi
+    done
+  fi
+  secs=$(( $(date +%s) - start ))
+  status="ok"
+  if [ "$rc" -ne 0 ]; then status="BUILD-FAIL"; BAD=$((BAD+1)); grep -m5 -E '^error' "$log" | sed 's/^/    /'
+  elif [ "$f" -gt 0 ]; then status="FAIL"; BAD=$((BAD+1)); grep -E '^replay .* FAILED$' "$log" | sed 's/^/    /'; fi
+  TOT_P=$((TOT_P+p)); TOT_F=$((TOT_F+f))
+  ROWS+=("$(printf '%-28s %-10s %7d %7d %8d %6ss  %s (%s)' "$name" "$status" "$p" "$f" 0 "$secs" "$NATIVE" "replay")")
 done
 
 echo

@@ -10,7 +10,8 @@ One command runs everything:
 tools/host-tests.sh            # all suites, per-suite table at the end
 tools/host-tests.sh --list     # suite names
 tools/host-tests.sh r01a-host  # one or more named suites
-tools/host-tests.sh --setup    # non-x86_64 machine: apt qemu-user + x86_64 cross gcc, rustup target
+tools/host-tests.sh --setup    # apt build-essential; non-x86_64 machine also qemu-user + x86_64 cross gcc, rustup target
+tools/host-tests.sh phase2-fuzz-replay   # build a cargo-fuzz sub-crate + replay its committed corpus
 ```
 
 Exit status is 0 only when every selected suite builds and passes. Raw logs:
@@ -42,7 +43,7 @@ Exit status is 0 only when every selected suite builds and passes. Raw logs:
 - Harnesses that have no committed `Cargo.lock` get a generated one, which
   the script deletes afterwards, so the tree stays clean.
 
-## Results (final run: c3073c126 + this branch's two test-only commits)
+## Results (round 1 on c3073c126; round 2 rows for the revived suites on 63744580d + `hark/fuzz-harness-revival`)
 
 | Suite | Manifest | Target (how) | Passed | Failed | Ignored | Status |
 |---|---|---|---:|---:|---:|---|
@@ -53,15 +54,18 @@ Exit status is 0 only when every selected suite builds and passes. Raw logs:
 | r01a-host | `kernel/tests/r01a-host` | x86_64 (qemu-user) | 2294 (2275 + 19 doc) | **1** | 20 (19 + 1 doc) | **FAIL (documented below)** |
 | phase5-component-manifest | `kernel/tests/phase5-component-manifest` | aarch64 | 725 (272 lib + 453 integ.) | 0 | 0 | ok |
 | phase5-gcp-adapter | `kernel/tests/phase5-gcp-adapter` | aarch64 | 102 (83 + 19 integ.) | 0 | 0 | ok (**fixed**, didn't build before) |
-| phase5-platform-adapters | `kernel/tests/phase5-platform-adapters` | aarch64 | – | – | – | **BUILD-FAIL (harness rot)** |
-| phase2-fuzz | `kernel/tests/phase2-fuzz` | aarch64 | – | – | – | **BUILD-FAIL (harness rot)** |
-| phase3-fuzz | `kernel/tests/phase3-fuzz` | aarch64 | – | – | – | **BUILD-FAIL (harness rot)** |
-| phase4-fuzz | `kernel/tests/phase4-fuzz` | aarch64 | – | – | – | **BUILD-FAIL (harness rot)** |
+| phase5-platform-adapters | `kernel/tests/phase5-platform-adapters` | aarch64 | 1113 | 0 | 0 | ok (**revived, round 2**) |
+| phase2-fuzz | `kernel/tests/phase2-fuzz` | aarch64 | 86 | 0 | 0 | ok (**revived, round 2**) |
+| phase3-fuzz | `kernel/tests/phase3-fuzz` | aarch64 | 4 | 0 | 0 | ok (**revived, round 2**) |
+| phase4-fuzz | `kernel/tests/phase4-fuzz` | aarch64 | 144 (125 + 19 doc) | 0 | 1 (doc) | ok (**revived, round 2**) |
 | phase5-fuzz | `kernel/tests/phase5-fuzz` | aarch64 | 93 | 0 | 0 | ok (**fixed**, didn't build before) |
 | phase5-vfs-fuzz | `kernel/tests/phase5-vfs-fuzz` | aarch64 | 0 | 0 | 0 | ok (fuzz facade, no tests) |
 | r02bi3ar2-fuzz | `kernel/tests/r02bi3ar2-fuzz` | aarch64 | 35 | 0 | 0 | ok (**fixed**, didn't build before) |
 | init-exec-loader-host | `init/tests/exec-loader-host` | aarch64 | 105 | 0 | 0 | ok |
-| **Total** | | | **4607** | **1** | **20** | 10 ok, 1 FAIL, 4 BUILD-FAIL |
+| phase2-fuzz-replay | `kernel/tests/phase2-fuzz/fuzz` | aarch64 (corpus replay) | 3 targets (401 inputs) | 0 | 0 | ok (new, round 2) |
+| phase3-fuzz-replay | `kernel/tests/phase3-fuzz/fuzz` | aarch64 (corpus replay) | 2 targets (317 inputs) | 0 | 0 | ok (new, round 2) |
+| phase4-fuzz-replay | `kernel/tests/phase4-fuzz/fuzz` | aarch64 (corpus replay) | 2 targets (90 inputs) | 0 | 0 | ok (new, round 2) |
+| **Total** | | | **5961** (5954 tests + 7 replay targets) | **1** | **21** | 17 ok, 1 FAIL, 0 BUILD-FAIL |
 
 Wall time was about 40 minutes on this machine (2 vCPU, juicefs workspace).
 Most of it went to the r01a-host x86 link (around 10 minutes, I/O-bound on the
@@ -72,8 +76,9 @@ FUSE target dir) and the phase5-component-manifest debug campaigns (about
 passed, **4 failed**, 19 ignored. phase5-gcp-adapter, phase5-fuzz and
 r02bi3ar2-fuzz did not compile. The other suites matched the table.
 
-Not covered, by design: the `fuzz/` cargo-fuzz sub-crates (they need
-cargo-fuzz and libFuzzer, and they are not unit tests); the kernel binary
+Not covered, by design: cargo-fuzz *campaigns* (the phase2/3/4 `fuzz/`
+sub-crates are built and their corpora replayed by the `*-fuzz-replay`
+suites, see round 2; the phase5/r02bi3ar2/vfs `fuzz/` sub-crates are not); the kernel binary
 (it has no lib target, and its `#[cfg(test)]` code is host-tested through
 r01a-host's `#[path]` mounts); and the freestanding user binaries (init,
 vfs_server, …), which only build for x86_64-unknown-none. Their
@@ -147,27 +152,44 @@ Fixing it touches production code that `lane/09-memory-mm` also changes
 lane. Suggested fix: `let cpu = u8::try_from(crate::mm::tlb::current_cpu_index() & 0xf).unwrap_or(0);`. Masking first and then writing `(… & 0xf) as u8` would still trip the gate. A side note on the same line: for CPU indices ≥ 10, `b'0' + cpu`
 prints `:`…`?`, which is cosmetic.
 
-### NOT fixed: harness rot (four fuzz/adapter facades no longer compile)
+### Round 2: harness rot fixed (branch `hark/fuzz-harness-revival`, test code only)
 
-These crates `#[path]`-mount slices of `kernel/src`. The mounted production
-files have since gained `crate::` dependencies that the facades don't
-provide. The failures are arch-independent (same errors on any host).
-Fixing them means mounting or stubbing whole new subsystems, which is not a
-small or obviously-correct change, so they are documented here and nothing
-was changed. Most of the same production sources are still host-tested
-through r01a-host.
+The four facades that didn't compile in round 1 build and pass again. No
+production code changed, and no assertion was removed or weakened. All counts
+come from `tools/host-tests.sh <suite>` on aarch64 (2 vCPU), 2026-10-24.
 
-| Harness | First errors | Introduced by (hypothesis from `git log -S`) |
-|---|---|---|
-| phase2-fuzz | `super::policy` unresolved; `crate::dma_domain` missing (broker.rs:11, :227) | `9a7f03fe6` phase17 17.2+17.3 (policy), `2591d498a` phase19 19.17 (dma_domain) |
-| phase3-fuzz | `crate::platform` missing (broker/authority.rs:25) | `4c4527a20` phase17 17.1 (DeviceId→BDF identity) |
-| phase4-fuzz | `crate::irqmutex`, `platform::device_tree`, `entropy`, `mm`, `broker::resource`, `cap::space`, `veridian_shared` missing (9 errors) | `fc3b4b391` lane04 IrqMutex sweep plus phase17/19 broker changes |
-| phase5-platform-adapters | `crate::dma_domain` missing (broker.rs:227) | `2591d498a` phase19 19.17 |
+| Suite | Kernel code it exercises (value) | Root cause | Fix | Result |
+|---|---|---|---|---|
+| phase5-platform-adapters | The whole Phase-5 platform model plus the ACPI/DTB/PCI adapter campaign: 64 test files, ~45k lines. Biggest suite by far, and it is not mounted anywhere else. | `2591d498a` (phase19 19.17): `broker.rs` needs `crate::dma_domain`. Separately, the harness broker `mod.rs` mounted every child *and* the production `mod.rs` as `broker_root`, so there were two `authority` modules, and their tokens no longer unified. | Mount the production `platform/broker/mod.rs` directly (one copy of each child, `policy` included). Mount the real `dma_domain.rs` and `cap/capability.rs`. Restate the two `crate::syscall` DMA error constants and pin them to `syscall/abi.rs` with a drift-guard test. | **1113 / 0 / 0** |
+| phase4-fuzz | `virtio/*` (core, queue split+packed, transport, net, queue_gate, device), `pci/device.rs`, `cap/cnode.rs`. The same files are in r01a-host, but only for x86_64 under qemu-user. This runs them natively. | IrqMutex sweep `fc3b4b391`, phase17/19 broker types (`device_tree`, `broker::resource`), `entropy`, `mm::address`, `cap::space`, `veridian_shared`. | Mount the real `platform::{attributes,device_tree,error,interrupt,topology}`, `broker::resource` and `entropy.rs`. Make `veridian-shared` a path dependency. Shims: an `IrqMutex` over `spin::Mutex` (same as r01a-host), and `DIRECT_MAP_OFFSET` pinned to `mm/address.rs` by a drift guard. `cap::space::cspace_root_live` **panics** if called, because the owner-death sweep is only covered by r01a-host `sec13_virtio_owner` against the real `space.rs`, and nothing here reaches it. | **144 / 0 / 1** (125 unit + 19 doc; 1 doc test ignored) |
+| phase2-fuzz | Platform model + broker. As unit tests, a subset of phase5-platform-adapters. Its value is the 3 broker/manifest libFuzzer targets. | `9a7f03fe6` (phase17) added `broker::policy`, which the hand-listed harness `mod.rs` lacked. `2591d498a` added `dma_domain`. Also the per-file `#[path]` inside inline `mod platform` (the POSIX issue from round 1). | Mount the production broker `mod.rs`, put a directory-level `#[path]` on `platform`, add `iommu_wiring`. Same `dma_domain`/`capability`/syscall-constant shims as phase5-platform-adapters, plus a `heapless` dependency. | **86 / 0 / 0**; fuzz bins build again |
+| phase3-fuzz | DMAR/IVRS ACPI parsers + `DmaDomainAuthority`. None of these files has `#[cfg(test)]`, so the value is the 2 libFuzzer targets. | `4c4527a20` (phase17 17.1): `authority.rs` names `crate::platform::device_tree::DeviceId`. The fuzz target called `DmaDomainAuthority::new`, which `19520a4d7` (phase7 7.1/S6) made crate-private. | Mount the real platform slice. The fuzz target now uses the production host-only door `new_for_test` (added by the same `19520a4d7` for exactly this purpose). It forwards to `new`, and every fuzz assertion is unchanged. | **4 / 0 / 0** (the mounted platform files' own tests); fuzz bins build again |
 
-Repair option, if wanted: give each facade the same `#[path]` plus stub
-modules that r01a-host already carries for `dma_domain`, `irqmutex`,
-`platform::device_tree`, and so on, or retire the facades in favour of
-r01a-host.
+**Shim budget:** about 40 lines per harness, every one a constant or a
+one-line forwarder. All the logic under test is the production file mounted by
+`#[path]`, and nothing needed a whole subsystem stubbed.
+
+**Fuzz targets: corpus replay (new suites) and a short campaign.**
+`tools/host-tests.sh` now also has `phase{2,3,4}-fuzz-replay`. Each one
+builds the cargo-fuzz sub-crate with plain cargo and replays every committed
+corpus once, with 7/7 targets clean (808 inputs). Separately, and not part of
+the script, I ran a short coverage-guided campaign (sancov flags as
+cargo-fuzz sets them, no ASan, debug-assertions + overflow-checks on):
+domain_authority 23.2M execs/45 s, dmar_ivrs 31.6M/45 s, broker_lifecycle
+1.77M/32 s, broker_provisioning 0.61M/32 s, platform_manifest 7.4M/32 s. It
+found no crashes and wrote no artifacts. That rules out shallow bugs only;
+it is not a real fuzzing budget.
+
+**Bugs uncovered by the revived suites: none.** Every revived test passes
+against current production code. Things noticed that are not bugs:
+- The phase4-fuzz libFuzzer targets (`virtio_queue_fuzz`,
+  `virtio_transport_fuzz`) don't link the `phase4-fuzz` lib. They carry their
+  own copies of the structs, so they fuzz a model and not the kernel's virtio
+  code. Rewiring them to the production parsers is a worthwhile follow-up,
+  but it's a new test, not a revival.
+- `acpi/sdt.rs` wraps `phys_slice` calls in `unsafe {}`. The phase3 shim's
+  `phys_slice` is a safe fn, so the build warns "unnecessary unsafe". That is
+  cosmetic.
 
 ## Other things noticed
 
@@ -175,7 +197,11 @@ r01a-host.
   mid-session (uptime reset). That wiped the apt packages (qemu-user,
   gcc-x86-64-linux-gnu) and the rustup `x86_64-unknown-linux-gnu` std.
   `tools/host-tests.sh` reports this as `SKIP-ENV` (non-zero exit) and
-  points to `--setup`.
+  points to `--setup`. In round 2 (2026-10-24 ~00:43 WEST) a restart wiped
+  *all* of `~/.cargo`/`~/.rustup` and build-essential as well. Recovery:
+  install rustup (`sh.rustup.rs -y --default-toolchain none`), then
+  `tools/host-tests.sh --setup`; the pinned toolchain installs itself on first
+  use.
 - Building on the juicefs workspace is slow for big links. If speed matters
   more than keeping artifacts in the worktree, set
   `HOST_TEST_TARGET_DIR=/tmp/...`.

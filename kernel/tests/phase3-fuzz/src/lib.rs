@@ -8,7 +8,9 @@
 //! `phys_slice` (shimmed to a fixed process-local byte pool — no per-iteration
 //! allocation, so a multi-million-run fuzz campaign cannot leak).
 
-#![no_std]
+// std only for the mounted kernel files' own #[cfg(test)] modules; the
+// library stays no_std for the libFuzzer targets.
+#![cfg_attr(not(test), no_std)]
 
 #[macro_export]
 macro_rules! serial_println {
@@ -123,6 +125,19 @@ pub mod acpi {
     }
 }
 
-// Production DMA-domain authority (core-only; no crate:: refs, no unsafe).
+// Production DMA-domain authority (core-only, no unsafe). Since 4c4527a20
+// (phase17 17.1, DeviceId -> BDF identity) it names
+// `crate::platform::device_tree::DeviceId`, so the real core-only platform
+// slice that type lives in is mounted below (directory-level #[path] so
+// nested files resolve on POSIX).
 #[path = "../../../src/platform/broker/authority.rs"]
 pub mod authority;
+
+#[path = "../../../src/platform"]
+pub mod platform {
+    pub mod attributes;
+    pub mod device_tree;
+    pub mod error;
+    pub mod interrupt;
+    pub mod topology;
+}
