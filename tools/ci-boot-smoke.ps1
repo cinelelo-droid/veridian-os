@@ -372,7 +372,7 @@ $MarkerProfiles = [ordered]@{
     # fresh handle, bytes off the device — never the dropped mount's
     # memory).
     # Lane-02 file navigation (D3 wire): post-remount, LIST must
-    # enumerate all four mounted files with their sizes (chunk-streamed
+    # enumerate all five mounted files with their sizes (chunk-streamed
     # fixed records) and STAT must report scratch.bin's declared size on
     # a hit while answering a clean ERR on a name miss — both replies
     # bounded by the contract, never a hang.
@@ -407,35 +407,36 @@ $MarkerProfiles = [ordered]@{
         '[D3] vfs server: unmount ok',
         '[D3] vfs server: remount ok',
         '[D3] client persistence readback: PASS bytes=48',
-        '[D3] client list via server: PASS files=4',
+        '[D3] client list via server: PASS files=5',
         '[D3] client stat via server: PASS size=512 miss=err',
         # Lane-02 file mutation (D3 wire): post-navigation, CREATE mints a
         # writable tail entry (created.bin, 512 B), a write+readback round
-        # and a five-entry LIST verify precede this marker; DELETE then
-        # compacts the table and the closing four-entry LIST + STAT-miss
+        # and a six-entry LIST verify precede this marker; DELETE then
+        # compacts the table and the closing five-entry LIST + STAT-miss
         # verify precede the last marker. Both replies are op-tagged on
         # the STAT field shape — additive markers, appended at the END of
         # the ordered sequence so the existing 32-marker chain is
         # byte-identical.
-        '[D3] client create via server: PASS files=5',
-        '[D3] client delete via server: PASS files=4',
+        '[D3] client create via server: PASS files=6',
+        '[D3] client delete via server: PASS files=5',
         # Lane-02 created-file persistence + recreate lifecycle (D3 wire):
         # CREATE persist.bin (distinct payload), SYNC, then UNMOUNT →
         # REMOUNT — the minted entry must re-probe out of the persisted
-        # superblock (LIST=5, STAT hit, byte-verified extent on a fresh
+        # superblock (LIST=6, STAT hit, byte-verified extent on a fresh
         # handle). DELETE + UNMOUNT → REMOUNT again: the shrunk table is
-        # what persists — LIST=4 and a STAT miss on the NEW mount, not
+        # what persists — LIST=5 and a STAT miss on the NEW mount, not
         # just the dropped one. Finally recreate persist.bin at a new
         # byte_len (256) as a fresh tail entry: STAT reports the new
         # length, the readback's padded chunk extent is bounded by it
         # (288 wire B — a stale 512-byte entry would stream 528), and a
-        # closing DELETE returns the image to its four-entry ground
-        # truth. Additive at the END — the 34-marker chain above stays
+        # closing DELETE returns the image to its five-entry ground
+        # truth (the lane-01 demo.sh fixture grew it from four). Additive
+        # at the END — the 34-marker chain above stays
         # byte-identical; the intermediate unmount/remount prints are
         # not added (they already occur earlier in the chain).
-        '[D3] client persisted create: PASS files=5 bytes=512',
-        '[D3] client persisted tombstone: PASS files=4 miss=err',
-        '[D3] client persisted recreate: PASS bytes=256 files=4',
+        '[D3] client persisted create: PASS files=6 bytes=512',
+        '[D3] client persisted tombstone: PASS files=5 miss=err',
+        '[D3] client persisted recreate: PASS bytes=256 files=5',
         # Lane-02 filesystem semantics (D3 wire): the write ceiling is the
         # entry's declared byte_len — a 513 B commit on a 512 B entry
         # refuses ERR and lands nothing, while exactly 512 B commits

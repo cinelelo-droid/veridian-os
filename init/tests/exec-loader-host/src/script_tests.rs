@@ -5,8 +5,8 @@
 //! → trim → classify → cap decision over whole byte strings.
 
 use crate::shellscript::{
-    line_clean, line_end, line_kind, next_line, sh_allowed, LineKind, SH_LINE_MAX,
-    SH_MAX_DEPTH, SH_SCRIPT_MAX,
+    dec_len, line_clean, line_end, line_kind, next_line, put_u64_dec, sh_allowed,
+    verdict_span, LineKind, SH_LINE_MAX, SH_MAX_DEPTH, SH_SCRIPT_MAX,
 };
 
 /// Replay `shell_sh_command`'s loop over `script`: every Command line
@@ -53,7 +53,6 @@ fn depth_guard_admits_only_interactive() {
     assert!(!sh_allowed(u64::MAX));
     assert_eq!(SH_MAX_DEPTH, 1, "documented cap is 1");
 }
-
 #[test]
 fn line_end_finds_lf_or_tail() {
     unsafe {
@@ -177,4 +176,89 @@ fn nested_sh_dispatch_round_trip() {
     let (lines, _) = run("sh inner.sh");
     assert_eq!(lines, vec!["sh inner.sh"]);
     assert!(!sh_allowed(1), "and that command then refuses itself");
+}
+
+/// Replay `shell_sh_command`'s verdict accounting: `lines` counts every
+/// physical line iterated; `failed` adds 1 per overlong skip and per
+/// dispatch-layer failure — the host cannot call execute_command, so a
+/// dispatch failure is simulated exactly where the shell produces one:
+/// a `sh`/`sh ` Command re-enters the dispatcher at depth 1 and the
+/// depth guard refuses (returns 1). Other commands "run" (their own
+/// errors are not dispatch failures — the documented blind spot).
+fn run_verdict(script: &str) -> (u64, u64) {
+    let b = script.as_bytes();
+    let mut lines = 0u64;
+    let mut failed = 0u64;
+    let mut off = 0usize;
+    unsafe {
+        while let Some((start, llen, kind, resume)) = next_line(b.as_ptr(), b.len(), off) {
+            lines += 1;
+            off = resume;
+            if kind != LineKind::Command {
+                continue;
+            }
+            if llen > SH_LINE_MAX {
+                failed += 1;
+                continue;
+            }
+            let span = &b[start..start + llen];
+            if span == b"sh" || span.starts_with(b"sh ") {
+                failed += 1; // nested `sh` — depth-guard refusal
+            }
+        }
+    }
+    (lines, failed)
+}
+
+#[test]
+fn dec_len_widths() {
+    assert_eq!(dec_len(0), 1);
+    assert_eq!(dec_len(9), 1);
+    assert_eq!(dec_len(10), 2);
+    assert_eq!(dec_len(8192), 4);
+    assert_eq!(dec_len(u64::MAX), 20);
+}
+
+#[test]
+fn put_u64_dec_writes_digits() {
+    let mut buf = [0u8; 24];
+    unsafe {
+        assert_eq!(put_u64_dec(buf.as_mut_ptr(), 0), 1);
+        assert_eq!(&buf[..1], b"0");
+        assert_eq!(put_u64_dec(buf.as_mut_ptr(), 42), 2);
+        assert_eq!(&buf[..2], b"42");
+        assert_eq!(put_u64_dec(buf.as_mut_ptr(), u64::MAX), 20);
+        assert_eq!(&buf[..20], b"18446744073709551615");
+    }
+}
+
+#[test]
+fn verdict_span_is_one_atomic_span() {
+    let mut buf = [0u8; 64];
+    unsafe {
+        // The demo.sh shape: 8 physical lines, the nested `sh` fails.
+        let n = verdict_span(buf.as_mut_ptr(), 64, 8, 1);
+        assert_eq!(&buf[..n], b"[sh] 8 lines, 1 failed\r\n");
+        // Zero-failure and boundary shapes.
+        let n = verdict_span(buf.as_mut_ptr(), 64, 0, 0);
+        assert_eq!(&buf[..n], b"[sh] 0 lines, 0 failed\r\n");
+        let n = verdict_span(buf.as_mut_ptr(), 64, u64::MAX, u64::MAX);
+        assert_eq!(n, 62, "worst-case span fits a 64B buffer — <=256B spec bound");
+        // A cap too small refuses cleanly (a bug path, never data).
+        assert_eq!(verdict_span(buf.as_mut_ptr(), 20, 8, 1), 0);
+    }
+}
+
+#[test]
+fn verdict_counts_nested_sh_and_overlong() {
+    // Mirrors the D1/initramfs demo.sh fixture: 8 lines — comment,
+    // echo, ls, run, wait, nested sh (refused), comment, echo.
+    let demo = "# veridian lane-01 demo script\necho SCRIPT-LINE-1\nls\nrun spawn_exit\nwait 0\nsh demo.sh\n# a skipped comment line\necho SCRIPT-DONE\n";
+    assert_eq!(run_verdict(demo), (8, 1));
+    // Overlong + nested + clean mix.
+    let long = format!("x{}", "y".repeat(200));
+    let script = format!("ls\n{long}\nsh x.sh\n\necho ok\n");
+    assert_eq!(run_verdict(&script), (5, 2));
+    // CRLF + blanks: physical lines all count.
+    assert_eq!(run_verdict("echo a\r\n\r\nls"), (3, 0));
 }

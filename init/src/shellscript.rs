@@ -158,3 +158,90 @@ pub unsafe fn next_line(
     let kind = unsafe { line_kind((ptr as usize + off + s) as *const u8, l) };
     Some((off + s, l, kind, resume))
 }
+
+/// Decimal width of `v` ("0" is one digit) — the size side of the
+/// verdict formatter's two-pass write.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+pub fn dec_len(mut v: u64) -> usize {
+    let mut n = 1usize;
+    while v >= 10 {
+        v /= 10;
+        n += 1;
+    }
+    n
+}
+
+/// Append `val`'s decimal digits at `out+..` (no leading zeros; 0
+/// renders "0"). Caller guarantees `dec_len(val)` bytes fit — this is
+/// the write half of the two-pass verdict emit.
+///
+/// # Safety
+/// `out .. out+dec_len(val)` must be writable memory.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+pub unsafe fn put_u64_dec(out: *mut u8, val: u64) -> usize {
+    let dlen = dec_len(val);
+    let mut v = val;
+    let mut i = dlen;
+    while i > 0 {
+        i -= 1;
+        let p = (out as usize + i) as *mut u8;
+        unsafe { *p = b'0' + (v % 10) as u8 };
+        v /= 10;
+    }
+    dlen
+}
+
+/// Format the end-of-script verdict — `[sh] <lines> lines, <failed>
+/// failed\r\n` — into `out` as ONE span so the shell emits it with a
+/// single shmem write: an atomic verdict that cannot interleave with
+/// a dispatched line's own output the way a multi-write trailer could.
+/// Returns the span length (≤62 for any u64 pair; the caller's buffer
+/// is sized past that), or 0 when `cap` cannot hold it — a bug-class
+/// return, never a data path, since `lines`/`failed` are bounded by
+/// the 8192-byte stage anyway.
+///
+/// # Safety
+/// `out .. out+cap` must be writable memory.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+pub unsafe fn verdict_span(
+    out: *mut u8,
+    cap: usize,
+    lines: u64,
+    failed: u64,
+) -> usize {
+    let need = 5 + dec_len(lines) + 8 + dec_len(failed) + 9;
+    if need > cap {
+        return 0;
+    }
+    let mut n = 0usize;
+    let lit1 = &raw const *b"[sh] " as *const u8;
+    let mut i = 0usize;
+    while i < 5 {
+        let p = (out as usize + n) as *mut u8;
+        unsafe { *p = *((lit1 as usize + i) as *const u8) };
+        n += 1;
+        i += 1;
+    }
+    n += unsafe { put_u64_dec((out as usize + n) as *mut u8, lines) };
+    let lit2 = &raw const *b" lines, " as *const u8;
+    i = 0;
+    while i < 8 {
+        let p = (out as usize + n) as *mut u8;
+        unsafe { *p = *((lit2 as usize + i) as *const u8) };
+        n += 1;
+        i += 1;
+    }
+    n += unsafe { put_u64_dec((out as usize + n) as *mut u8, failed) };
+    let lit3 = &raw const *b" failed\r\n" as *const u8;
+    i = 0;
+    while i < 9 {
+        let p = (out as usize + n) as *mut u8;
+        unsafe { *p = *((lit3 as usize + i) as *const u8) };
+        n += 1;
+        i += 1;
+    }
+    n
+}

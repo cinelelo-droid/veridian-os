@@ -1,0 +1,55 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  VeridianOS headless boot-smoke gate
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane01
+[CI-BOOT-SMOKE]  logs:     scratch\qemu-sh\ci\profile-default-shell
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] markers: literal +1 '[BOOT] VeridianOS Bootloader'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] VeridianOS boot'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] BootInfo validated'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Memory management initialized'
+[CI-BOOT-SMOKE] markers: literal +1 'VeridianOS Phase V: Userland Transition'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Found initramfs'
+[CI-BOOT-SMOKE] markers: literal +1 '[LOADER] Process spawned and scheduled'
+[CI-BOOT-SMOKE] markers: literal +1 '[SCHED] Scheduler started'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Initramfs loaded successfully at ring 3!'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'registry.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'llm_agent.elf''
+[CI-BOOT-SMOKE] markers: gating on 11 ordered marker(s) via -Markers
+[CI-BOOT-SMOKE] QEMU: C:\Program Files\qemu\qemu-system-x86_64.exe
+[CI-BOOT-SMOKE] OVMF: present
+[CI-BOOT-SMOKE] build: create-disk.ps1 -BuildMode debug (cap 120s)
+[CI-BOOT-SMOKE] build: OK in 47,1s
+[CI-BOOT-SMOKE] extra shell step '' has no '=>' separator; expected = command echo
+[CI-BOOT-SMOKE] qemu: launching (cap 120s, serial -> scratch\qemu-sh\ci\profile-default-shell\boot-smoke.serial.log)
+[CI-BOOT-SMOKE] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe -m 256M -monitor none -no-reboot -no-shutdown -chardev "socket,id=ci_serial,host=127.0.0.1,port=49307,server=on,wait=on,logfile=scratch/qemu-sh/ci/profile-default-shell/boot-smoke.serial.log" -serial chardev:ci_serial -bios C:\Users\leo1l\Haze\repos\veridian-wt\lane01\target\ovmf\OVMF.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\lane01\target\esp -display none -cpu qemu64,+nx -smp 4
+System.Threading.Tasks.VoidTaskResult
+[CI-BOOT-SMOKE] marker 1/11 @6,6s: [BOOT] VeridianOS Bootloader
+[CI-BOOT-SMOKE] marker 2/11 @12,1s: [KERN] VeridianOS boot
+[CI-BOOT-SMOKE] marker 3/11 @12,4s: [KERN] BootInfo validated
+[CI-BOOT-SMOKE] marker 4/11 @15,3s: [KERN] Memory management initialized
+[CI-BOOT-SMOKE] marker 5/11 @15,7s: VeridianOS Phase V: Userland Transition
+[CI-BOOT-SMOKE] marker 6/11 @16,0s: [KERN] Found initramfs
+[CI-BOOT-SMOKE] marker 7/11 @17,9s: [LOADER] Process spawned and scheduled
+[CI-BOOT-SMOKE] marker 8/11 @18,1s: [SCHED] Scheduler started
+[CI-BOOT-SMOKE] marker 9/11 @18,4s: [init] Initramfs loaded successfully at ring 3!
+[CI-BOOT-SMOKE] marker 10/11 @18,5s: [init] Found and spawning 'registry.elf'
+[CI-BOOT-SMOKE] marker 11/11 @59,5s: [init] Found and spawning 'llm_agent.elf'
+[CI-BOOT-SMOKE] shell 1/116 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 1/116 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 1/116 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 1/116 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 1/116 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 1/116 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 1/116 @112,9s:  + new prompt
+[CI-BOOT-SMOKE] shell 2/116 @114,0s: help + new prompt
+[CI-BOOT-SMOKE] qemu: stopping pid 31932
+
+[CI-BOOT-SMOKE] ------------------------------------------------------------
+[CI-BOOT-SMOKE] RESULT: FAIL
+[CI-BOOT-SMOKE] detail: BOOT_TIMEOUT: shell step 3/116 'echo hi' response/new prompt missing in 120s
+[CI-BOOT-SMOKE] exit code: 1
+[CI-BOOT-SMOKE] markers: 11/11 ordered
+[CI-BOOT-SMOKE] serial log: scratch\qemu-sh\ci\profile-default-shell\boot-smoke.serial.log
+[CI-BOOT-SMOKE] injected commands: scratch\qemu-sh\ci\profile-default-shell\boot-smoke.commands.txt
+[CI-BOOT-SMOKE] timing: build 47,1s + boot 120,0s = gate 167,1s; total incl. lock waits 174,3s
+[CI-BOOT-SMOKE] ------------------------------------------------------------

@@ -1,0 +1,99 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  VeridianOS headless boot-smoke gate
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane01
+[CI-BOOT-SMOKE]  logs:     scratch\qemu-sh\ci\profile-storage-d2-shell
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] markers: literal +1 '[BOOT] VeridianOS Bootloader'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] VeridianOS boot'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] BootInfo validated'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Memory management initialized'
+[CI-BOOT-SMOKE] markers: literal +1 '[PCI] device bdf='
+[CI-BOOT-SMOKE] markers: literal +1 '[D1] blk device found'
+[CI-BOOT-SMOKE] markers: literal +1 '[PHASE4] virtio-pci transport initialized'
+[CI-BOOT-SMOKE] markers: literal +1 '[PHASE4] broker provisioned virtio-blk'
+[CI-BOOT-SMOKE] markers: literal +1 '[D1] broker grant complete'
+[CI-BOOT-SMOKE] markers: literal +1 'VeridianOS Phase V: Userland Transition'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Found initramfs'
+[CI-BOOT-SMOKE] markers: literal +1 '[LOADER] Process spawned and scheduled'
+[CI-BOOT-SMOKE] markers: literal +1 '[SCHED] Scheduler started'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Initramfs loaded successfully at ring 3!'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'registry.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'llm_agent.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'vision_agent.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'virtio_blk_driver.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'vfs_server.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[VFS] alive'
+[CI-BOOT-SMOKE] markers: literal +1 '[VFS] blk provider endpoint ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] provider hello ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] vfs server: mount ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[VFS] registered as vfs'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client read via server: PASS bytes=768'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client write via server: PASS bytes=48'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client sync via server: PASS'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] vfs server: unmount ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] vfs server: remount ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client persistence readback: PASS bytes=48'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client list via server: PASS files=5'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client stat via server: PASS size=512 miss=err'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client create via server: PASS files=6'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client delete via server: PASS files=5'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client persisted create: PASS files=6 bytes=512'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client persisted tombstone: PASS files=5 miss=err'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client persisted recreate: PASS bytes=256 files=5'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client write-boundary: PASS len512=done len513=err'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client reopen-write: PASS bytes=512 tail=kept'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client handle-bound: PASS max=16 refill=ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client stream-isolation: PASS files=2 gate=err'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client delete-busy: PASS open=err closed=ok'
+[CI-BOOT-SMOKE] markers: gating on 42 ordered marker(s) via -Markers
+[CI-BOOT-SMOKE] kernel features: storage-d1 (forwarded to kernel build)
+[CI-BOOT-SMOKE] create-disk extra args: -StorageD1
+[CI-BOOT-SMOKE] QEMU: C:\Program Files\qemu\qemu-system-x86_64.exe
+[CI-BOOT-SMOKE] OVMF: present
+[CI-BOOT-SMOKE] build: create-disk.ps1 -BuildMode debug -KernelFeatures 'storage-d1' (cap 120s)
+[CI-BOOT-SMOKE] build: OK in 13,0s
+[CI-BOOT-SMOKE] qemu: launching (cap 1200s, serial -> scratch\qemu-sh\ci\profile-storage-d2-shell\boot-smoke.serial.log)
+[CI-BOOT-SMOKE] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe -m 256M -monitor none -no-reboot -no-shutdown -chardev "socket,id=ci_serial,host=127.0.0.1,port=65450,server=on,wait=on,logfile=scratch/qemu-sh/ci/profile-storage-d2-shell/boot-smoke.serial.log" -serial chardev:ci_serial -bios C:\Users\leo1l\Haze\repos\veridian-wt\lane01\target\ovmf\OVMF.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\lane01\target\esp -display none -cpu qemu64,+nx -smp 1 -machine q35 -cpu max -device intel-iommu,dma-translation=on -drive file=scratch/qemu-sh/ci/profile-storage-d2-shell/storage-d1.scratch.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on
+System.Threading.Tasks.VoidTaskResult
+[CI-BOOT-SMOKE] marker 1/42 @1,9s: [BOOT] VeridianOS Bootloader
+[CI-BOOT-SMOKE] marker 2/42 @2,3s: [KERN] VeridianOS boot
+[CI-BOOT-SMOKE] marker 3/42 @2,3s: [KERN] BootInfo validated
+[CI-BOOT-SMOKE] marker 4/42 @3,1s: [KERN] Memory management initialized
+[CI-BOOT-SMOKE] marker 5/42 @3,1s: [PCI] device bdf=
+[CI-BOOT-SMOKE] marker 6/42 @3,3s: [D1] blk device found
+[CI-BOOT-SMOKE] marker 7/42 @3,3s: [PHASE4] virtio-pci transport initialized
+[CI-BOOT-SMOKE] marker 8/42 @3,3s: [PHASE4] broker provisioned virtio-blk
+[CI-BOOT-SMOKE] marker 9/42 @3,3s: [D1] broker grant complete
+[CI-BOOT-SMOKE] marker 10/42 @3,5s: VeridianOS Phase V: Userland Transition
+[CI-BOOT-SMOKE] marker 11/42 @3,5s: [KERN] Found initramfs
+[CI-BOOT-SMOKE] marker 12/42 @4,8s: [LOADER] Process spawned and scheduled
+[CI-BOOT-SMOKE] marker 13/42 @4,8s: [SCHED] Scheduler started
+[CI-BOOT-SMOKE] marker 14/42 @4,8s: [init] Initramfs loaded successfully at ring 3!
+[CI-BOOT-SMOKE] marker 15/42 @4,9s: [init] Found and spawning 'registry.elf'
+[CI-BOOT-SMOKE] marker 16/42 @101,2s: [init] Found and spawning 'llm_agent.elf'
+[CI-BOOT-SMOKE] marker 17/42 @122,3s: [init] Found and spawning 'vision_agent.elf'
+[CI-BOOT-SMOKE] marker 18/42 @131,7s: [init] Found and spawning 'virtio_blk_driver.elf'
+[CI-BOOT-SMOKE] marker 19/42 @132,3s: [init] Found and spawning 'vfs_server.elf'
+[CI-BOOT-SMOKE] marker 20/42 @133,2s: [VFS] alive
+[CI-BOOT-SMOKE] marker 21/42 @133,2s: [VFS] blk provider endpoint ok
+[CI-BOOT-SMOKE] marker 22/42 @133,2s: [D3] provider hello ok
+[CI-BOOT-SMOKE] marker 23/42 @133,3s: [D3] vfs server: mount ok
+[CI-BOOT-SMOKE] marker 24/42 @133,4s: [VFS] registered as vfs
+[CI-BOOT-SMOKE] marker 25/42 @133,8s: [D3] client read via server: PASS bytes=768
+[CI-BOOT-SMOKE] marker 26/42 @134,3s: [D3] client write via server: PASS bytes=48
+[CI-BOOT-SMOKE] marker 27/42 @134,3s: [D3] client sync via server: PASS
+[CI-BOOT-SMOKE] marker 28/42 @134,3s: [D3] vfs server: unmount ok
+[CI-BOOT-SMOKE] marker 29/42 @134,5s: [D3] vfs server: remount ok
+[CI-BOOT-SMOKE] marker 30/42 @134,6s: [D3] client persistence readback: PASS bytes=48
+[CI-BOOT-SMOKE] marker 31/42 @134,7s: [D3] client list via server: PASS files=5
+[CI-BOOT-SMOKE] marker 32/42 @134,7s: [D3] client stat via server: PASS size=512 miss=err
+
+[CI-BOOT-SMOKE] ------------------------------------------------------------
+[CI-BOOT-SMOKE] RESULT: FAIL
+[CI-BOOT-SMOKE] detail: BOOT_FAIL: QEMU exited early (code=unknown); see scratch\qemu-sh\ci\profile-storage-d2-shell\boot-smoke.qemu-err.log
+[CI-BOOT-SMOKE] exit code: 1
+[CI-BOOT-SMOKE] markers: 32/42 ordered
+[CI-BOOT-SMOKE] serial log: scratch\qemu-sh\ci\profile-storage-d2-shell\boot-smoke.serial.log
+[CI-BOOT-SMOKE] injected commands: scratch\qemu-sh\ci\profile-storage-d2-shell\boot-smoke.commands.txt
+[CI-BOOT-SMOKE] timing: build 13,0s + boot 755,0s = gate 768,0s; total incl. lock waits 768,3s
+[CI-BOOT-SMOKE] ------------------------------------------------------------

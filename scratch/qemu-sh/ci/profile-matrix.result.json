@@ -1,0 +1,23 @@
+{
+    "gate":  "ci-boot-smoke",
+    "mode":  "profile-matrix",
+    "worktree":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane01",
+    "tip":  "b4cb95118e7d0b4e8b5176a46be17e6e3f9f569e",
+    "scripted_shell":  false,
+    "timestamp":  "2026-10-21T21:44:59.9709069+01:00",
+    "verdict":  "FAIL",
+    "exit":  1,
+    "worst_exit_incl_advisory":  1,
+    "rows":  [
+                 {
+                     "name":  "default-shell",
+                     "verdict":  "FAIL",
+                     "exit":  1,
+                     "advisory":  false,
+                     "markers_found":  11,
+                     "markers_total":  11,
+                     "reason":  "BOOT_TIMEOUT: shell step 3/116 \u0027echo hi\u0027 response/new prompt missing in 120s",
+                     "log_dir":  "scratch\\qemu-sh\\ci\\profile-default-shell"
+                 }
+             ]
+}

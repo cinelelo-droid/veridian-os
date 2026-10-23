@@ -13,7 +13,7 @@ ENTRY_SIZE = 80
 # the writable-entry mask — bit i marks entry i as writable (write-in-place,
 # fixed length). D1 readers that predate the mask stay read-only; D2 writers
 # refuse unmasked entries fail-closed.
-WRITABLE_MASK = 1 << 3  # entry 3 (scratch.bin)
+WRITABLE_MASK = 1 << 4  # entry 4 (scratch.bin — the tail entry, so appends can grow it)
 # Round-2 extension: the u64 at superblock offset 496 (16 + 6*80) records
 # the device extent in sectors, so the mounted `df`/`vfsfree` probe can
 # report capacity/free-tail honestly. Pre-extension images carry 0 there,
@@ -26,14 +26,15 @@ FILES = (
     ("about.txt", b"VERIDIAN-D1-FILE-CONTENT-1 fixed-layout block-backed VFS\n"),
     # The D3 stream contract is exactly 768 bytes, including the prefix.
     ("multisector.bin", (b"VERIDIAN-D1-FILE-CONTENT-2 " + bytes(range(256)) * 3)[:768]),
-    # D2's fixed-length writable entry occupies exactly one sector.
-    ("scratch.bin", (b"VERIDIAN-D2-SCRATCH-INIT " + b"\x00" * 512)[:512]),
     # Lane-01 `sh <name>` fixture: a real script — comment lines skip,
     # echo/ls/run/wait dispatch through the interactive path, the
     # nested `sh demo.sh` hits the depth-1 refusal (continue-on-error),
     # and SCRIPT-DONE proves the tail still ran. The same bytes are
     # staged in initramfs (create-disk.ps1) so `sh demo.sh` behaves
     # identically on vfs-less profiles via the cat-path fallback.
+    # demo.sh sits BEFORE scratch.bin: tail allocation only ever grows
+    # the tail-most extent, so keeping the writable workbench entry at
+    # index 4 leaves `append scratch.bin` a free sector to grow into.
     ("demo.sh", b"# veridian lane-01 demo script\n"
                b"echo SCRIPT-LINE-1\n"
                b"ls\n"
@@ -42,6 +43,10 @@ FILES = (
                b"sh demo.sh\n"
                b"# a skipped comment line\n"
                b"echo SCRIPT-DONE\n"),
+    # D2's fixed-length writable entry occupies exactly one sector and
+    # stays the tail entry (WRITABLE_MASK bit 4) so in-place writes and
+    # appends keep working.
+    ("scratch.bin", (b"VERIDIAN-D2-SCRATCH-INIT " + b"\x00" * 512)[:512]),
 )
 
 

@@ -1,0 +1,9 @@
+sh demo.sh
+echo echo VIA-SHELL-LINE > one.sh
+sh one.sh
+cat one.sh
+rm one.sh
+help sh
+sh nosuch.sh
+sh
+ls

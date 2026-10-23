@@ -681,15 +681,16 @@ fn list_records_survive_the_chunk_stream_round_trip() {
     // Serialize the mounted table exactly as the server does, stream it
     // as chunk events (the READ reply discipline), then reassemble and
     // parse it the way the client does — production code on both ends.
-    let entries: [(&[u8], u64); 4] = [
+    let entries: [(&[u8], u64); 5] = [
         (b"hello.txt", 49),
         (b"about.txt", 57),
         (b"multisector.bin", 768),
+        (b"demo.sh", 128),
         (b"scratch.bin", 512),
     ];
     let mut payload = vec![0xEEu8; D3_VFS_LIST_MAX_BYTES];
     let len = serialize_listing(&entries, &mut payload);
-    assert_eq!(len, 4 * D3_VFS_LIST_ENTRY_BYTES);
+    assert_eq!(len, 5 * D3_VFS_LIST_ENTRY_BYTES);
     let events = provider_stream(&payload[..len]);
     let got = replay_read_stream(len, &events).unwrap();
     let parsed = parse_listing(&got).unwrap();
@@ -1126,31 +1127,33 @@ fn mutation_listings_reflect_the_table_after_each_op() {
     // The mutation chain's LIST verifies: serialize the grown and the
     // shrunk tables exactly as the server does and prove the client's
     // record walk sees the minted entry appear and disappear.
-    let grown: [(&[u8], u64); 5] = [
+    let grown: [(&[u8], u64); 6] = [
         (b"hello.txt", 49),
         (b"about.txt", 57),
         (b"multisector.bin", 768),
+        (b"demo.sh", 128),
         (b"scratch.bin", 512),
         (b"created.bin", 512),
     ];
     let mut payload = vec![0u8; D3_VFS_LIST_MAX_BYTES];
     let len = serialize_listing(&grown, &mut payload);
-    assert_eq!(len, 5 * D3_VFS_LIST_ENTRY_BYTES);
+    assert_eq!(len, 6 * D3_VFS_LIST_ENTRY_BYTES);
     let parsed = parse_listing(&payload[..len]).unwrap();
-    assert_eq!(parsed.len(), 5);
-    assert_eq!(parsed[4].0, b"created.bin");
-    assert_eq!(parsed[4].1, 512);
-    // After DELETE the table compacts back to the image's four — the
-    // fifth record is simply absent, never a torn tail.
-    let shrunk: [(&[u8], u64); 4] = [
+    assert_eq!(parsed.len(), 6);
+    assert_eq!(parsed[5].0, b"created.bin");
+    assert_eq!(parsed[5].1, 512);
+    // After DELETE the table compacts back to the image's five — the
+    // sixth record is simply absent, never a torn tail.
+    let shrunk: [(&[u8], u64); 5] = [
         (b"hello.txt", 49),
         (b"about.txt", 57),
         (b"multisector.bin", 768),
+        (b"demo.sh", 128),
         (b"scratch.bin", 512),
     ];
     let len = serialize_listing(&shrunk, &mut payload);
     let parsed = parse_listing(&payload[..len]).unwrap();
-    assert_eq!(parsed.len(), 4);
+    assert_eq!(parsed.len(), 5);
     assert!(parsed.iter().all(|(name, _)| name.as_slice() != b"created.bin"));
 }
 
@@ -1185,20 +1188,25 @@ struct HostImage {
 
 impl HostImage {
     /// The deterministic storage-d2 image, byte-identical to
-    /// tools/build_d1_disk.py's layout: four entries (hello.txt 49 B,
-    /// about.txt 57 B, multisector.bin 768 B, scratch.bin 512 B) with
-    /// writable mask bit 3 and tail-packed extents from LBA 1. Each
-    /// extent carries a per-file tag byte so a wrong-LBA or stale read
-    /// is distinguishable from real content.
+    /// tools/build_d1_disk.py's layout: five entries (hello.txt 49 B,
+    /// about.txt 57 B, multisector.bin 768 B, demo.sh 128 B,
+    /// scratch.bin 512 B) with writable mask bit 4 and tail-packed
+    /// extents from LBA 1. Each extent carries a per-file tag byte so
+    /// a wrong-LBA or stale read is distinguishable from real content.
+    /// (demo.sh is the lane-01 `sh <name>` fixture — read-only, and it
+    /// sits below scratch.bin so the writable seed keeps the tail
+    /// extent: monotone tail allocation only ever grows the last
+    /// file.)
     fn seeded() -> Self {
         let mut sectors = vec![[0u8; 512]; 64];
         sectors[0][..8].copy_from_slice(b"VRD1FS\0\0");
-        sectors[0][8..12].copy_from_slice(&4u32.to_le_bytes());
-        sectors[0][12..16].copy_from_slice(&(1u32 << 3).to_le_bytes());
-        let files: [(&[u8], u64, u8); 4] = [
+        sectors[0][8..12].copy_from_slice(&5u32.to_le_bytes());
+        sectors[0][12..16].copy_from_slice(&(1u32 << 4).to_le_bytes());
+        let files: [(&[u8], u64, u8); 5] = [
             (b"hello.txt", 49, 0x11),
             (b"about.txt", 57, 0x22),
             (b"multisector.bin", 768, 0x33),
+            (b"demo.sh", 128, 0x55),
             (b"scratch.bin", 512, 0x44),
         ];
         let mut lba = 1u64;
@@ -1273,13 +1281,14 @@ where
     out
 }
 
-/// The seed image's four records — the ground truth every remount
+/// The seed image's five records — the ground truth every remount
 /// starts from.
 fn image_listing() -> Vec<(Vec<u8>, u64)> {
     vec![
         (b"hello.txt".to_vec(), 49),
         (b"about.txt".to_vec(), 57),
         (b"multisector.bin".to_vec(), 768),
+        (b"demo.sh".to_vec(), 128),
         (b"scratch.bin".to_vec(), 512),
     ]
 }
@@ -1308,12 +1317,12 @@ fn created_entry_round_trips_through_the_persisted_superblock() {
     // Candidate-table commit across unmount: the create must land in
     // the persisted superblock, not just the live table — a persisted
     // form that dropped unwritten-but-created entries would remount at
-    // four entries.
+    // five entries.
     let image = HostImage::seeded();
     {
         let mut mounted = image.mount().unwrap();
         mounted.create_entry(b"persist.bin", 512).unwrap();
-        assert_eq!(mounted_listing(&mounted).len(), 5);
+        assert_eq!(mounted_listing(&mounted).len(), 6);
         // Dropping the transport here is UNMOUNT: only the device —
         // the sector store — survives.
     }
@@ -1328,14 +1337,14 @@ fn created_entry_round_trips_through_the_persisted_superblock() {
     assert_eq!(listed, want);
     assert_eq!(mounted.stat_name(b"persist.bin"), Some((512, true)));
     // The persisted superblock itself carries the minted record:
-    // entry_count 5, slot 4 holds the name + LBA + length, and the
-    // writable mask picked up bit 4 alongside the seed's bit 3.
+    // entry_count 6, slot 5 holds the name + LBA + length, and the
+    // writable mask picked up bit 5 alongside the seed's bit 4.
     let sb = image.sector(0);
-    assert_eq!(u32::from_le_bytes(sb[8..12].try_into().unwrap()), 5);
-    assert_eq!(u32::from_le_bytes(sb[12..16].try_into().unwrap()), (1 << 3) | (1 << 4));
-    assert_eq!(&sb[16 + 4 * 80..16 + 4 * 80 + 11], b"persist.bin");
+    assert_eq!(u32::from_le_bytes(sb[8..12].try_into().unwrap()), 6);
+    assert_eq!(u32::from_le_bytes(sb[12..16].try_into().unwrap()), (1 << 4) | (1 << 5));
+    assert_eq!(&sb[16 + 5 * 80..16 + 5 * 80 + 11], b"persist.bin");
     assert_eq!(
-        u64::from_le_bytes(sb[16 + 4 * 80 + 72..16 + 4 * 80 + 80].try_into().unwrap()),
+        u64::from_le_bytes(sb[16 + 5 * 80 + 72..16 + 5 * 80 + 80].try_into().unwrap()),
         512
     );
     // The seed entries' mask bits are untouched by the rebuild.
@@ -1406,21 +1415,21 @@ fn deleted_entry_stays_deleted_across_remount() {
         client.transport_mut().delete_entry(b"persist.bin").unwrap();
         assert_eq!(mounted_listing(client.transport()), image_listing());
     }
-    // Fresh probe: four entries, the name resolves nowhere.
+    // Fresh probe: five entries, the name resolves nowhere.
     let mounted = image.mount().unwrap();
     assert_eq!(mounted_listing(&mounted), image_listing());
     assert_eq!(mounted.stat_name(b"persist.bin"), None);
-    // The persisted superblock says so too — entry_count 4 and the
+    // The persisted superblock says so too — entry_count 5 and the
     // vacated record slot reads zero (the candidate's EMPTY tail).
     let sb = image.sector(0);
-    assert_eq!(u32::from_le_bytes(sb[8..12].try_into().unwrap()), 4);
-    assert_eq!(u32::from_le_bytes(sb[12..16].try_into().unwrap()), 1 << 3);
-    assert!(sb[16 + 4 * 80..16 + 5 * 80].iter().all(|&b| b == 0));
+    assert_eq!(u32::from_le_bytes(sb[8..12].try_into().unwrap()), 5);
+    assert_eq!(u32::from_le_bytes(sb[12..16].try_into().unwrap()), 1 << 4);
+    assert!(sb[16 + 5 * 80..16 + 6 * 80].iter().all(|&b| b == 0));
     // The abandoned extent still holds the deleted file's bytes — the
     // format has no free-space map, so delete abandons rather than
     // scrubs (tail allocation only ever grows past them). Unreachable
     // by name; only create's zero-fill keeps them from resurfacing.
-    let old_lba = 6; // seed tail end: 1+1+1+2+1 sectors → next free LBA
+    let old_lba = 7; // seed tail end: 1+1+2+1+1 sectors → next free LBA
     assert_eq!(
         &image.sector(old_lba)[..HOST_PERSIST_PATTERN.len()],
         HOST_PERSIST_PATTERN
@@ -1502,8 +1511,8 @@ fn recreate_on_a_fresh_mount_sees_the_persisted_tail() {
     // The recreated record persisted with its new length — and the
     // writable bit rode to its persisted slot.
     let sb = image.sector(0);
-    assert_eq!(u32::from_le_bytes(sb[8..12].try_into().unwrap()), 5);
-    assert_eq!(u32::from_le_bytes(sb[12..16].try_into().unwrap()), (1 << 3) | (1 << 4));
+    assert_eq!(u32::from_le_bytes(sb[8..12].try_into().unwrap()), 6);
+    assert_eq!(u32::from_le_bytes(sb[12..16].try_into().unwrap()), (1 << 4) | (1 << 5));
 }
 
 #[test]
@@ -1920,6 +1929,14 @@ fn delete_reindexes_handles_on_later_entries() {
     let image = HostImage::seeded();
     let mounted = image.mount().unwrap();
     let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    // The five-entry seed leaves ONE free slot under D1_MAX_ENTRIES=6;
+    // the pair this test mints needs two — demo.sh (read-only, but
+    // delete is a metadata op the mask never gates) is the droppable
+    // seed.
+    assert_eq!(
+        client.transport_mut().delete_entry(b"demo.sh"),
+        Ok((128, false))
+    );
     client
         .transport_mut()
         .create_entry(b"first.bin", 512)
@@ -1952,8 +1969,10 @@ fn delete_reindexes_handles_on_later_entries() {
     assert_eq!(&extent[..64], &payload[..]);
     assert!(extent[64..].iter().all(|&b| b == 0));
     client.close(survivor).unwrap();
-    // The compacted table lists second.bin at the tail slot.
+    // The compacted table lists second.bin at the tail slot — and the
+    // seed's demo.sh is gone (the up-front delete freed its slot).
     let mut want = image_listing();
+    want.retain(|(name, _)| name.as_slice() != b"demo.sh");
     want.push((b"second.bin".to_vec(), 512));
     assert_eq!(mounted_listing(client.transport()), want);
 }
@@ -2148,6 +2167,13 @@ fn append_refuses_past_the_file_bound_and_a_neighbors_extent() {
     let image = HostImage::seeded();
     let mounted = image.mount().unwrap();
     let mut client = VfsClient::new(ProcessId::new(7), mounted);
+    // The five-entry seed leaves one free slot (D1_MAX_ENTRIES=6); the
+    // neighbour pair needs two — drop the read-only demo.sh seed
+    // (delete is a metadata op the writable mask never gates).
+    assert_eq!(
+        client.transport_mut().delete_entry(b"demo.sh"),
+        Ok((128, false))
+    );
     client
         .transport_mut()
         .create_entry(b"a.bin", 512)
@@ -2239,7 +2265,7 @@ fn appended_growth_persists_through_remount_and_handles_see_it() {
         );
         // The persisted superblock carries the grown length already.
         let sector0 = image.sector(0);
-        let len_off = 16 + 3 * 80 + 72; // entry 3 (scratch.bin) byte_len
+        let len_off = 16 + 4 * 80 + 72; // entry 4 (scratch.bin) byte_len
         assert_eq!(
             u64::from_le_bytes(sector0[len_off..len_off + 8].try_into().unwrap()),
             560
@@ -2329,9 +2355,9 @@ fn volume_stat_reports_tail_allocation_and_recorded_capacity() {
     let image = HostImage::seeded();
     let mounted = image.mount().unwrap();
     let (entries, tail_lba, file_bytes, total, open) = mounted.volume_stat();
-    assert_eq!(entries, 4);
-    assert_eq!(tail_lba, 6, "extents claim sectors 1..6");
-    assert_eq!(file_bytes, 49 + 57 + 768 + 512);
+    assert_eq!(entries, 5);
+    assert_eq!(tail_lba, 7, "extents claim sectors 1..7");
+    assert_eq!(file_bytes, 49 + 57 + 768 + 512 + 128);
     assert_eq!(total, 0, "pre-extension image: capacity unknown");
     assert_eq!(open, 0);
     drop(mounted);
@@ -2343,8 +2369,8 @@ fn volume_stat_reports_tail_allocation_and_recorded_capacity() {
     let mounted = image.mount().unwrap();
     let (_, tail_lba, _, total, _) = mounted.volume_stat();
     assert_eq!(total, 64);
-    assert_eq!(tail_lba, 6);
-    assert_eq!(total - tail_lba, 58, "free tail = capacity - high-water");
+    assert_eq!(tail_lba, 7);
+    assert_eq!(total - tail_lba, 57, "free tail = capacity - high-water");
 }
 
 #[test]
@@ -2360,14 +2386,14 @@ fn append_grow_moves_the_tail_high_water() {
         .create_entry(b"tail.bin", 512)
         .unwrap();
     let (_, tail, _, _, _) = client.transport().volume_stat();
-    assert_eq!(tail, 7);
+    assert_eq!(tail, 8);
     let cross = tagged_fill(1, 0x55);
     client
         .transport_mut()
         .append_entry(b"tail.bin", &cross)
         .unwrap();
     let (_, tail, _, _, _) = client.transport().volume_stat();
-    assert_eq!(tail, 8, "the 513th byte claims a second sector");
+    assert_eq!(tail, 9, "the 513th byte claims a second sector");
 }
 
 #[test]

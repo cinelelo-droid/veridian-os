@@ -11227,17 +11227,30 @@ fn shell_read_command(
 ///   - a line past SH_LINE_MAX (128, the interactive bound) is SKIPPED
 ///     fail-closed — a truncated `rm`/`write`/`kill` run is worse than
 ///     no run;
-///   - a line's failure does NOT abort the script — execute_command
-///     reports each verb's own error and returns; there is no status
-///     channel for `sh -e` semantics to key on, so the honest contract
-///     is continue-on-error;
+///   - a line's failure does NOT abort the script — batch
+///     semantics are continue-on-error: the verb prints its own
+///     error note (the per-line diagnostic) and the loop moves on;
+///     there is no `sh -e` mode;
 ///   - `sh` inside a script is refused by the depth guard above
 ///     (SH_MAX_DEPTH=1): the single-stack shell keeps one staging
 ///     frame per script and this frame is already it.
 ///
 /// Output: `sh: running '<name>' (N bytes)` header, one `sh[i]> <line>`
 /// marker per dispatched line (xtrace-style — interleaved with each
-/// command's own output), a `sh: R ran, S skipped` trailer.
+/// command's own output), and a closing verdict formatted by
+/// shellscript::verdict_span — `[sh] <N> lines, <M> failed` emitted
+/// as ONE atomic span (single shmem write, <=256B). N counts every
+/// physical line (comments/blanks included); M counts dispatch-layer
+/// failures only: overlong lines skipped fail-closed, unknown verbs,
+/// and a nested `sh`'s depth refusal — a verb that ran and printed
+/// its own error is not a visible failure (no per-verb status
+/// channel exists; the shell cannot tell `cat nosuch` apart from
+/// `cat real`).
+///
+/// Returns the dispatch status execute_command forwards: 1 when the
+/// script never ran (depth refusal / usage / read failure), 0 when
+/// it did — including the ran-but-empty and ran-with-failures cases,
+/// since the verdict already reports those.
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn shell_sh_command(
@@ -11245,7 +11258,7 @@ fn shell_sh_command(
     mut name_ptr: *const u8,
     mut name_len: usize,
     sh_depth: u64,
-) {
+) -> u64 {
     // Depth guard FIRST — a script-dispatched `sh` is refused here
     // before any work happens. Worst case is two live staging frames
     // (this refusal allocates the 8 KiB frame then returns unused);
@@ -11256,7 +11269,7 @@ fn shell_sh_command(
             &raw const *b"sh: nested script refused (depth cap is 1)\r\n" as *const u8,
             44,
         );
-        return;
+        return 1;
     }
     // Trim the argument — same leading/trailing rule as `run`.
     while name_len > 0 && unsafe { asm_read_u8(name_ptr) } == b' ' {
@@ -11277,7 +11290,7 @@ fn shell_sh_command(
             &raw const *b"usage: sh <name>\r\n" as *const u8,
             18,
         );
-        return;
+        return 1;
     }
     // The shared 32-byte wire-name scan (touch/rm/write use it too).
     if shell_vfs_name_scan(name_ptr, name_len) == 0 {
@@ -11286,7 +11299,7 @@ fn shell_sh_command(
             &raw const *b"sh: invalid name (A-Z a-z 0-9 _ . -, max 32)\r\n" as *const u8,
             46,
         );
-        return;
+        return 1;
     }
 
     // Name packed little-endian into message words — identical to
@@ -11332,7 +11345,7 @@ fn shell_sh_command(
             &raw const *b"sh: spawn service unavailable\r\n" as *const u8,
             31,
         );
-        return;
+        return 1;
     }
     if (reply >> 63) == 0 {
         // Typed refusal — same classes as `cat` reports.
@@ -11392,7 +11405,7 @@ fn shell_sh_command(
                 22,
             );
         }
-        return;
+        return 1;
     }
 
     // SPAWN_REPLY_DATA|len — `len` bytes of script sit in the svc span.
@@ -11439,7 +11452,7 @@ fn shell_sh_command(
                 &raw const *b"' is empty (0 lines)\r\n" as *const u8,
                 22,
             );
-            return;
+            return 0;
         }
     }
 
@@ -11459,8 +11472,7 @@ fn shell_sh_command(
 
     let mut off = 0usize;
     let mut lineno = 0u64;
-    let mut ran = 0u64;
-    let mut skipped = 0u64;
+    let mut failed = 0u64;
     while let Some((start, llen, kind, resume)) = unsafe {
         shellscript::next_line(script_ptr as *const u8, staged, off)
     } {
@@ -11468,13 +11480,12 @@ fn shell_sh_command(
         off = resume;
         match kind {
             shellscript::LineKind::Command => {}
-            _ => {
-                skipped += 1; // Empty + Comment
-                continue;
-            }
+            // Empty + Comment lines are file lines but not commands:
+            // counted in the verdict's line total, never dispatched.
+            _ => continue,
         }
         if llen > shellscript::SH_LINE_MAX {
-            skipped += 1;
+            failed += 1;
             shell_write_str(
                 shell_shmem,
                 &raw const *b"sh: line " as *const u8,
@@ -11500,25 +11511,32 @@ fn shell_sh_command(
             llen,
         );
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
-        // The SAME dispatch the interactive Submit arm uses.
-        execute_command(
+        // The SAME dispatch the interactive Submit arm uses: its
+        // returned bit is this line's dispatch verdict (unknown verb /
+        // nested-`sh` refusal = 1); a verb's own reported error is not
+        // visible here, by design (see the fn doc).
+        failed += execute_command(
             shell_shmem,
             (script_ptr as usize + start) as *const u8,
             llen,
             sh_depth + 1,
         );
-        ran += 1;
     }
 
-    shell_write_str(shell_shmem, &raw const *b"sh: " as *const u8, 4);
-    shell_print_u64(shell_shmem, ran);
-    shell_write_str(shell_shmem, &raw const *b" ran, " as *const u8, 6);
-    shell_print_u64(shell_shmem, skipped);
-    shell_write_str(
-        shell_shmem,
-        &raw const *b" skipped\r\n" as *const u8,
-        10,
-    );
+    // `[sh] <N> lines, <M> failed` — formatted into one 64-byte span
+    // and emitted as a SINGLE shmem write: the verdict is atomic
+    // against interleaved command output in a way a multi-write
+    // trailer never could be. N = every physical line iterated
+    // (comments and blanks are still file lines); M = dispatch-layer
+    // failures (overlong lines skipped fail-closed, unknown verbs,
+    // a nested `sh`'s depth refusal). verdict_span's bound is 62 B
+    // for any u64 pair — the buffer is sized past it, so a 0 return
+    // would be a bug, never a data path.
+    let mut vbuf_raw = core::mem::MaybeUninit::<[u8; 64]>::uninit();
+    let vbuf_ptr = vbuf_raw.as_mut_ptr() as *mut u8;
+    let vlen = unsafe { shellscript::verdict_span(vbuf_ptr, 64, lineno, failed) };
+    shell_write_str(shell_shmem, vbuf_ptr as *const u8, vlen);
+    0
 }
 
 /// Shell-side VFS name scan shared by `touch`/`rm`/`write`: printable
@@ -12576,8 +12594,8 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"sh" as *const u8, 2) {
         shell_write_str(
             shell_shmem,
-            &raw const *b"  sh - run a script file's lines as shell commands\r\n  usage: sh <name>  (file lookup like 'cat': mounted volume,\r\n  initramfs when vfs is absent; 'sh' does not nest; a line's\r\n  error never aborts the rest; lines >128 bytes are skipped)\r\n" as *const u8,
-            238,
+            &raw const *b"  sh - run a script file's lines as shell commands\r\n  usage: sh <name>  (lookup like 'cat'; does not nest; a line's error\r\n  never aborts the rest; >128-byte lines skip) verdict:\r\n  [sh] <N> lines, <M> failed\r\n" as *const u8,
+            218,
         );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"tasks" as *const u8, 5)
         || raw_eq(topic_ptr, topic_len, &raw const *b"threads" as *const u8, 7)
@@ -12713,6 +12731,13 @@ fn shell_pair_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_le
     false
 }
 
+/// Dispatch one command line. Returns a 1-bit status for the `sh`
+/// batch loop's 'failed' counter: 1 = dispatch-layer failure — the
+/// unknown-verb arm, or an `sh` subcommand that never ran its file
+/// (depth refusal, usage error, read refusal). Verb-internal errors
+/// (cat's not-found, kill's bad index...) are reported by the verb
+/// itself and still return 0 — there is no per-verb status channel,
+/// and the verdict documents 'failed' as dispatch-layer failures.
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn execute_command(
@@ -12720,7 +12745,8 @@ fn execute_command(
     cmd_ptr: *const u8,
     cmd_len: usize,
     sh_depth: u64,
-) {
+) -> u64 {
+    let mut failed = 0u64;
     if raw_eq(cmd_ptr, cmd_len, &raw const *b"help" as *const u8, 4) {
         shell_write_str(
             shell_shmem,
@@ -12980,9 +13006,9 @@ fn execute_command(
         // SPAWN_OP_VFS_READ — the exact lookup 'cat' performs (mounted
         // volume, initramfs fallback when no vfs service exists); the
         // staged script's lines re-enter THIS dispatcher at depth+1.
-        shell_sh_command(shell_shmem, arg_ptr, arg_len, sh_depth);
+        failed = shell_sh_command(shell_shmem, arg_ptr, arg_len, sh_depth);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"sh" as *const u8, 2) {
-        shell_sh_command(shell_shmem, cmd_ptr, 0, sh_depth);
+        failed = shell_sh_command(shell_shmem, cmd_ptr, 0, sh_depth);
     } else if shell_pair_command(shell_shmem, cmd_ptr, cmd_len) {
         // cp/mv/mkdir/rmdir handled inside — delegated as ONE arm so
         // the matching code and its locals live in a separate frame:
@@ -13356,7 +13382,9 @@ fn execute_command(
             &raw const *b"'. Type 'help' for a list of commands.\r\n" as *const u8,
             40,
         );
+        failed = 1;
     }
+    failed
 }
 
 #[inline(never)]

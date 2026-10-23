@@ -926,7 +926,7 @@ pub extern "C" fn _start(_arg0: u64, _arg1: u64) -> ! {
 /// read, then writes `scratch.bin` (the writable-masked entry) through a
 /// D3_VFS_WCHUNK stream + D3_VFS_WRITE commit and reads it back through a
 /// fresh handle. After the unmount/remount persistence round-trip it
-/// exercises the navigation ops: D3_VFS_LIST must enumerate all four
+/// exercises the navigation ops: D3_VFS_LIST must enumerate all five
 /// mounted files with their sizes, D3_VFS_STAT must report scratch.bin's
 /// size/type/writability, and a stat on a missing name must answer a
 /// clean ERR — never a hang. The two roles are separate threads and use
@@ -1156,16 +1156,16 @@ mod d3b {
         // and a closing LIST + STAT prove the name resolves nowhere.
         // Runs last — after the mount churn (persistence round-trip)
         // and the navigation probes — and removes its entry before
-        // parking, so the chain leaves the image at its four-entry
+        // parking, so the chain leaves the image at its five-entry
         // ground truth.
         mutation_ops(vfs_ep);
 
         // ── Created-file persistence + recreate lifecycle: CREATE
         // `persist.bin`, land a distinct payload, SYNC, then UNMOUNT →
         // REMOUNT — the minted entry must come back out of the persisted
-        // superblock (LIST=5, STAT hit, byte-verified extent). DELETE it
+        // superblock (LIST=6, STAT hit, byte-verified extent). DELETE it
         // and cycle the mount again: the shrunk table must persist too —
-        // LIST=4 and a STAT miss on the fresh mount, not just the live
+        // LIST=5 and a STAT miss on the fresh mount, not just the live
         // one. Finally recreate `persist.bin` at a NEW byte_len as a
         // fresh tail entry, byte-verify, delete, park.
         created_persistence(vfs_ep);
@@ -1544,12 +1544,16 @@ mod d3b {
         Ok(received)
     }
 
-    /// The mounted image's four fixed entries — the LIST/STAT ground
-    /// truth every phase checks against.
-    const IMAGE_ENTRIES: [(&[u8], u64); 4] = [
+    /// The mounted image's five fixed entries — the LIST/STAT ground
+    /// truth every phase checks against. `demo.sh` is the lane-01
+    /// `sh <name>` fixture (128 B, read-only — the shell never writes
+    /// it); every phase's transient mints still cycle through the one
+    /// free tail slot (D1_MAX_ENTRIES=6).
+    const IMAGE_ENTRIES: [(&[u8], u64); 5] = [
         (b"hello.txt", 49),
         (b"about.txt", 57),
         (b"multisector.bin", 768),
+        (b"demo.sh", 128),
         (b"scratch.bin", 512),
     ];
 
@@ -1587,7 +1591,7 @@ mod d3b {
     }
 
     /// File-navigation evidence after the persistence readback: LIST
-    /// must enumerate all four mounted files with their on-device
+    /// must enumerate all five mounted files with their on-device
     /// sizes, STAT on scratch.bin must report the size the remounted
     /// FS still carries (write-in-place lands bytes, never metadata —
     /// the entry's byte_len is the file's declared size), and STAT on
@@ -1598,7 +1602,7 @@ mod d3b {
         // LIST — one chunk stream of fixed [name_len][byte_len][name]
         // records, whole records only.
         if list_matches(vfs_ep, &IMAGE_ENTRIES) {
-            print("[D3] client list via server: PASS files=4\n");
+            print("[D3] client list via server: PASS files=5\n");
         } else {
             print("[D3] FAIL reason=vfs-list-entries\n");
             park();
@@ -1753,7 +1757,7 @@ mod d3b {
     /// STAT field shape or a clean ERR, never a hang. Runs after the
     /// navigation probes as the chain's last phase: the created entry
     /// is deleted before parking, so the image is left at its
-    /// four-entry ground truth.
+    /// five-entry ground truth.
     fn mutation_ops(vfs_ep: u64) {
         let mut rx = [0u64; 16];
 
@@ -1799,12 +1803,13 @@ mod d3b {
             }
         }
 
-        // LIST verify: the grown table carries the image's four plus
+        // LIST verify: the grown table carries the image's five plus
         // the minted entry.
-        let grown: [(&[u8], u64); 5] = [
+        let grown: [(&[u8], u64); 6] = [
             (b"hello.txt", 49),
             (b"about.txt", 57),
             (b"multisector.bin", 768),
+            (b"demo.sh", 128),
             (b"scratch.bin", 512),
             (b"created.bin", 512),
         ];
@@ -1812,7 +1817,7 @@ mod d3b {
             print("[D3] FAIL reason=vfs-create-list\n");
             park();
         }
-        print("[D3] client create via server: PASS files=5\n");
+        print("[D3] client create via server: PASS files=6\n");
 
         // DELETE compacts the entry away — the tagged reply reports its
         // former attributes — and a repeat delete is the clean miss,
@@ -1826,7 +1831,7 @@ mod d3b {
             print("[D3] FAIL reason=vfs-delete-miss\n");
             park();
         }
-        // LIST verify: back to the image's four — and a STAT on the
+        // LIST verify: back to the image's five — and a STAT on the
         // deleted name answers the bounded miss, proving the entry is
         // gone from the mounted table.
         if !list_matches(vfs_ep, &IMAGE_ENTRIES)
@@ -1835,7 +1840,7 @@ mod d3b {
             print("[D3] FAIL reason=vfs-delete-list\n");
             park();
         }
-        print("[D3] client delete via server: PASS files=4\n");
+        print("[D3] client delete via server: PASS files=5\n");
     }
 
     /// The payload landed on `persist.bin`'s minted extent — distinct
@@ -1853,11 +1858,12 @@ mod d3b {
     const RECREATE_PATTERN: &[u8; 48] = b"VERIDIAN-D3-RECREATED-0 fedcba987654321001234567";
 
     /// The grown table during the created-file persistence phase: the
-    /// image's four entries plus `persist.bin` at its declared 512.
-    const PERSIST_ENTRIES: [(&[u8], u64); 5] = [
+    /// image's five entries plus `persist.bin` at its declared 512.
+    const PERSIST_ENTRIES: [(&[u8], u64); 6] = [
         (b"hello.txt", 49),
         (b"about.txt", 57),
         (b"multisector.bin", 768),
+        (b"demo.sh", 128),
         (b"scratch.bin", 512),
         (b"persist.bin", 512),
     ];
@@ -1877,7 +1883,7 @@ mod d3b {
     /// d. Read the full extent through a handle minted on the new mount
     ///    and byte-verify: pattern head + zero-fill tail.
     /// e. DELETE it, UNMOUNT → REMOUNT again: the shrunk table must
-    ///    persist likewise — LIST back to the image's four and a STAT
+    ///    persist likewise — LIST back to the image's five and a STAT
     ///    miss on the fresh mount (the tombstone is the persisted
     ///    superblock's entry_count, not a live-table shadow).
     /// f. RECREATE `persist.bin` at byte_len 256: the delete left no
@@ -1888,7 +1894,7 @@ mod d3b {
     ///    file — a stale 512-byte entry would stream 528). The
     ///    zero-fill proves out: bytes [48..256) read zero even though
     ///    [48..96) held the deleted file's pattern tail. DELETE again
-    ///    leaves the image at its four-entry ground truth; park clean.
+    ///    leaves the image at its five-entry ground truth; park clean.
     fn created_persistence(vfs_ep: u64) {
         let mut rx = [0u64; 16];
 
@@ -1956,7 +1962,7 @@ mod d3b {
                 park();
             }
         }
-        print("[D3] client persisted create: PASS files=5 bytes=512\n");
+        print("[D3] client persisted create: PASS files=6 bytes=512\n");
 
         // (e) DELETE, then UNMOUNT → REMOUNT again: the tombstone must
         // live in the persisted superblock — the fresh mount's table
@@ -1978,7 +1984,7 @@ mod d3b {
             print("[D3] FAIL reason=vfs-persist-tombstone\n");
             park();
         }
-        print("[D3] client persisted tombstone: PASS files=4 miss=err\n");
+        print("[D3] client persisted tombstone: PASS files=5 miss=err\n");
 
         // (f) RECREATE the same name at a NEW declared length — no
         // lingering tombstone blocks the mint, and the fresh tail entry
@@ -2020,7 +2026,7 @@ mod d3b {
             print("[D3] FAIL reason=vfs-recreate-delete\n");
             park();
         }
-        // Closing verify: the chain leaves the image at its four-entry
+        // Closing verify: the chain leaves the image at its five-entry
         // ground truth — the deleted name resolves nowhere.
         if !list_matches(vfs_ep, &IMAGE_ENTRIES)
             || vfs_stat(vfs_ep, "persist.bin", &mut rx) != d3::D3_OP_ERR
@@ -2028,12 +2034,12 @@ mod d3b {
             print("[D3] FAIL reason=vfs-recreate-list\n");
             park();
         }
-        print("[D3] client persisted recreate: PASS bytes=256 files=4\n");
+        print("[D3] client persisted recreate: PASS bytes=256 files=5\n");
     }
 
     /// Reopen/write-in-place + open-handle semantics — the chain's last
     /// phase, run after `created_persistence` leaves the image at its
-    /// four-entry ground truth. The phase mints `sem.bin` (512 B
+    /// five-entry ground truth. The phase mints `sem.bin` (512 B
     /// declared extent) and removes it again before returning.
     ///
     /// a. WRITE boundary is the declared byte_len — byte-exact: a 513 B
@@ -2059,7 +2065,7 @@ mod d3b {
     /// e. DELETE-busy: a live handle on the victim refuses the delete
     ///    (Busy → ERR), keeps reading consistent bytes afterward, and
     ///    the delete succeeds once the handle closes — leaving the
-    ///    image at its four-entry ground truth.
+    ///    image at its five-entry ground truth.
     /// Filesystem semantics over the same wire — five phases, each its
     /// own function. The ring-3 stack is one page plus a guard page
     /// (auto-provisioned), so no single frame may carry every phase's

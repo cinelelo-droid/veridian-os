@@ -1,0 +1,198 @@
+[reg-doomed] call timed out in reply-wait
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[REG] reply-failure tolerated: PASS
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff80b27000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdf000, top 0x7ffefffe0000
+[l07-svc] online
+[registry] Received IPC! op=OP_REGISTER
+[l07-svc] registered svc-dead
+[l07-svc] entering reply loop
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Received IPC! op=OP_LOOKUP
+[l07-svc] first recv w0=1033516817258236433
+[L07] live lookup+call OK
+[L07] service killed
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[L07] registry survives service death (unrelated lookup -> not-found)
+[registry] Received IPC! op=OP_DEREGISTER
+[registry] Returning error status! Words: DENIED
+[L07] unprivileged deregister denied
+[registry] Received IPC! op=OP_LOOKUP
+[registry] lazy tombstone: dead owner
+[registry] Returning error status! Words: NOT_FOUND
+[L07] dead-name lookup -> not-found (lazy tombstone, no deregister)
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[L07] tombstone persists (repeat lookup -> not-found)
+[L07] dependent call -> SYS_ERR_IPC_PEER_DEAD
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff80b27000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdf000, top 0x7ffefffe0000
+[l07-svc] online
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_REGISTER
+[l07-svc] registered svc-dead
+[l07-svc] entering reply loop
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Received IPC! op=OP_LOOKUP
+[l07-svc] first recv w0=1033516817258236433
+[L07] respawn re-register + call OK
+[registry] Received IPC! op=OP_DEREGISTER
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[L07] supervisor deregister OK; dead-name lookup -> not-found
+[L07] lifecycle PASS
+[init] Found and spawning 'llm_agent.elf'...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[VMM] Created new VSpace: PML4 at 0xc811000, kernel entries copied from 0xc901000
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff80b68000, cpu=0
+[INIT] agent llm_agent spawned
+[llm_agent] Booting...
+[llm_agent] Heap initialized (pre-provisioned)!
+[SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff80ba9000, cpu=0
+[init] Found and spawning 'vision_agent.elf'...
+[llm_worker] started
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[SCHED] Created managed user thread "tcb-child" idx=11, stack_top=0xffffffff80bea000, cpu=0
+[VMM] Created new VSpace: PML4 at 0xc829000, kernel entries copied from 0xc901000
+[llm_worker] started
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff80c2b000, cpu=0
+[llm_worker] started
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[llm_agent] SMP workers online: 3
+[registry] Received IPC! op=OP_REGISTER
+[llm_agent] Registered with Naming Server successfully.
+[LLM][KV] static kv cache smoke start
+[LLM][KV] static kv cache smoke passed
+[LLM][MT] microtensor core smoke start
+[LLM][MT] microtensor core smoke passed
+[llm_agent] Initializing MicroTensor validation...
+[llm_agent] Extracting Zero-Copy Weights from 0x6000_0000_0000...
+[llm_agent] f32 matmul start
+[llm_agent] f32 matmul done
+[llm_agent] f32 backend=avx2_f32 cycles=385862657 checksum_x1000=2048000
+[llm_agent] f32 validation OK
+[llm_agent] int4 matmul start
+[llm_agent] int4 matmul done
+[llm_agent] int4 backend=int4_avx2 cycles=610527288 checksum_x1000=2048000
+[llm_agent] INT4 validation OK
+[llm_agent] SMP INT4 scalar start
+[llm_agent] SMP INT4 scalar done
+[llm_worker] job
+[llm_worker] done
+[llm_worker] job
+[llm_worker] done
+[llm_worker] job
+[llm_worker] done
+[llm_agent] worker done bits=7
+[llm_agent] smp_f32 backend=smp_avx2 cycles=101341668 checksum_x1000=256000
+[llm_agent] SMP f32 validation OK
+[llm_agent] SMP INT4 run start
+[llm_worker] job
+[llm_worker] done
+[llm_worker] job
+[llm_worker] done
+[llm_worker] job
+[llm_worker] done
+[llm_agent] worker done bits=7
+[llm_agent] smp_int4 backend=smp_avx2 cycles=145369596 checksum_x1000=512000
+[llm_agent] SMP INT4 validation OK
+[llm_agent] bench_32 matmul start
+[llm_agent] bench_32 matmul done
+[llm_agent] bench_32 backend=avx2_f32 cycles=3661419400 checksum_x1000=6144000
+[llm_agent] bench_64 matmul start
+[SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff80c6c000, cpu=0
+[INIT] agent vision_agent spawned
+[init] Found and spawning 'virtio_blk_driver.elf' (ring-3 virtio-blk)...
+[vision_agent] Booting...
+[vision_agent] Heap initialized (pre-provisioned)!
+Vision Matrix Ready
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[loader] Spawning virtio-blk driver agent...
+[VMM] Created new VSpace: PML4 at 0xc834000, kernel entries copied from 0xc901000
+[PHASE4] capability handoff complete
+[vision_agent] Found llm_agent at Naming Server!
+[SCHED] Created managed user thread "tcb-child" idx=14, stack_top=0xffffffff80cad000, cpu=0
+[loader] virtio-blk driver spawned successfully!
+[INIT] agent virtio_blk_driver spawned
+[init] Found and spawning 'vfs_server.elf' (VFS server)...
+[D1] driver alive
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[D1] VT-d leaf iova=0x40020000 hpa=0x87d2000 pte=0x87d2003
+[PHASE4] dma translation verified (IOVA != HPA)
+[VMM] Created new VSpace: PML4 at 0xc844000, kernel entries copied from 0xc901000
+[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 11 (Msix) to Notification 5 with badge 0xb1
+[D1] queue ready
+[D1] blk status ok
+[D1] superblock magic VRD1FS
+[D1] VFS mount ok
+[BLK] irq wake path live[D1] VFS read "hello.txt" = VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk
+[D2] write submitted bytes=44
+[D2] write+readback: PASS bytes equal
+[D3] multisector stream: PASS bytes=768 ops=1
+[registry] Received IPC! op=OP_REGISTER
+[D3] blk provider registered
+[SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80cee000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd1000, top 0x7ffefffd2000
+[D3] provider thread started
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80d2f000, cpu=0
+[INIT] agent vfs_server spawned
+[init] --- Phase 6: Console Server & Interactive Shell ---
+[VMM] Created new VSpace: PML4 at 0xc84f000, kernel entries copied from 0xc901000
+[VFS] alive
+[VMM] Created new VSpace: PML4 at 0xc853000, kernel entries copied from 0xc901000
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[VFS] blk provider endpoint ok
+[D3] provider hello ok
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[D3] vfs server: mount ok
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_REGISTER
+[VFS] registered as vfs
+[registry] Received IPC! op=OP_LOOKUP
+[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80d70000, cpu=0
+[SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80db1000, cpu=0
+[console-srv] TTY online
+[shell] online
+
+==================================================
+  VeridianOS Interactive Shell - Ring 3 (no_std)  
+==================================================
+Type 'help' for a list of available commands.
+
+veridian> [SCHED] Created managed user thread "tcb-child" idx=19, stack_top=0xffffffff80df2000, cpu=0
+[spawn-srv] online: `run <name>` component spawn service
+[MM] untyped pool=4194304 used=708672 free=3485632
+[init] Spawn service online ('run <name>' via init-mediated IPC)
+[SCHED] Created managed user thread "tcb-child" idx=20, stack_top=0xffffffff80e33000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffc7000, top 0x7ffefffc8000
+[init] Serial input driver spawned (COM1 -> console queue)
+[init] Interactive shell is live on COM1
+[INIT] interactive services ready
+[SERIAL] COM1 input driver online (polled 0x3F8-0x3FF)
+[spawn-srv] first timed wake fired
