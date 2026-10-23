@@ -108,6 +108,26 @@ pub const STACK_PAGES: u64 = 4;
 // a per-process bound is AT SPAWN, inside the same preflight that
 // already models the aggregate pool fit.
 //
+// ─── LANE-09 r7 (map-site accounting seam) ──────────────────────────
+//
+// The r6 caveat — "if `vspace-map-anon` is ever enabled, the quota
+// gate must move to the mapping site" — is now PRE-STAGED, still
+// feature-off (enabling stays unsafe for reasons the syscall itself
+// cannot fix; see docs/lane09-map-anon-quota-seam.md):
+//   * kernel side: inside the `#[cfg(feature = "vspace-map-anon")]`
+//     arm, `count_user_leaf_pages(caller_root)` derives the caller's
+//     whole mapped footprint from the live tables and refuses past
+//     `MAP_ANON_VSPACE_BUDGET` (= this constant) BEFORE the first
+//     allocation — the charge IS at the map site, and no shadow
+//     ledger can drift from the PTEs;
+//   * init side: `DynRow::charged_pages` is the row's policy ledger —
+//     seeded by `note_mapped` at spawn commit, extended only by
+//     `try_charge`/`uncharge`, rendered by `mem` as `mapped=N/256`.
+//     Under feature-off the two are provably equal (growth is
+//     unreachable); at flip, whatever path grants growth MUST charge
+//     the row so `mem` keeps summing to the kernel's leaf truth —
+//     the doc names the query verb or mediated-grant wiring needed.
+//
 /// Per-generation mapped-page quota — the largest `need_pages`
 /// (ELF PT_LOAD + STACK_PAGES + heap + argv) a single `spawn_component`
 /// may commit into one child VSpace.

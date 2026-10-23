@@ -1886,3 +1886,124 @@ mod quota_tests {
         }
     }
 }
+
+
+/// LANE-09 r7 growth-accounting seam (`DynRow::charged_pages`,
+/// `try_charge`, `uncharge`) — the init-side ledger a growth verb
+/// MUST keep so `mem`'s `mapped=N/256` sums to the kernel's
+/// leaf-count truth once a post-spawn frame source exists. Nothing
+/// can charge a row today (`vspace-map-anon` is dev-off and the
+/// kernel arm is the only map site) — these tests pin the seam's
+/// contract so the flip lands on verified bookkeeping, not new code.
+#[cfg(test)]
+mod map_anon_charge_tests {
+    use super::dynrows::*;
+    use super::frameut::*;
+
+    /// The spawn commit IS the first charge: `note_mapped` seeds the
+    /// ledger, so the charge equals the mapped footprint from the
+    /// first live instant — a generation can never hold uncharged
+    /// mapped pages.
+    #[test]
+    fn spawn_commit_seeds_the_charge() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"memhog2", b"");
+        assert_eq!(rows.charged_pages(r), 0);
+        rows.note_mapped(r, 71);
+        assert_eq!(rows.charged_pages(r), 71);
+        assert_eq!(rows.mapped_pages(r), 71, "spawn half of the ledger");
+    }
+
+    /// The growth gate mirrors the spawn gate: `charged + pages <=
+    /// ROW_QUOTA_PAGES` admits (edge-inclusive), one page over
+    /// refuses WITHOUT mutating — a refused map must never leave a
+    /// phantom charge on the row.
+    #[test]
+    fn try_charge_admits_to_cap_then_refuses_cleanly() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"memhog2", b"");
+        rows.note_mapped(r, 71);
+        // 71 + 185 = 256: exactly the cap admits.
+        assert!(rows.try_charge(r, ROW_QUOTA_PAGES - 71));
+        assert_eq!(rows.charged_pages(r), ROW_QUOTA_PAGES);
+        // One page past the cap refuses, ledger untouched.
+        assert!(!rows.try_charge(r, 1));
+        assert_eq!(rows.charged_pages(r), ROW_QUOTA_PAGES);
+        // A bigger overshoot refuses identically.
+        assert!(!rows.try_charge(r, 300));
+        assert_eq!(rows.charged_pages(r), ROW_QUOTA_PAGES);
+    }
+
+    /// Fail-closed on arithmetic extremes: a hostile `pages` that
+    /// would wrap the u64 ledger refuses instead of wrapping under
+    /// the cap.
+    #[test]
+    fn try_charge_never_wraps_open() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"memhog2", b"");
+        rows.note_mapped(r, 1);
+        assert!(!rows.try_charge(r, u64::MAX));
+        assert!(!rows.try_charge(r, u64::MAX - 1));
+        assert_eq!(rows.charged_pages(r), 1);
+    }
+
+    /// `uncharge` is the rollback half: a charged-but-failed map
+    /// returns its pages to the ledger headroom; saturation keeps a
+    /// double-uncharge at 0 rather than wrapping below.
+    #[test]
+    fn uncharge_restores_headroom_and_saturates() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"memhog2", b"");
+        rows.note_mapped(r, 70);
+        assert!(rows.try_charge(r, 100));
+        assert_eq!(rows.charged_pages(r), 170);
+        rows.uncharge(r, 40);
+        assert_eq!(rows.charged_pages(r), 130);
+        // Over-release clamps at 0, never wraps.
+        rows.uncharge(r, 1000);
+        assert_eq!(rows.charged_pages(r), 0);
+    }
+
+    /// Charging is a LIVE-row operation: FREE rows (never spawned),
+    /// DRAINING rows (generation dying), and reaped rows all refuse —
+    /// a late grant can never resurrect or shadow a dead generation.
+    #[test]
+    fn charge_is_gated_on_live_rows_only() {
+        let mut rows = DynRows::new();
+        // FREE row refuses.
+        assert!(!rows.try_charge(0, 10));
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"memhog2", b"");
+        rows.note_mapped(r, 70);
+        assert!(rows.begin_drain(r, DYN_CAUSE_EXITED));
+        // DRAINING: the dead generation's charge reports 0 and
+        // refuses new grants.
+        assert!(!rows.try_charge(r, 10));
+        assert_eq!(rows.charged_pages(r), 0);
+        assert!(rows.finish_drain(r));
+        // FREE again: still refused, still 0.
+        assert!(!rows.try_charge(r, 10));
+        assert_eq!(rows.charged_pages(r), 0);
+    }
+
+    /// Reuse hygiene: `mark_live` clears a stale charge so a new
+    /// generation never inherits the old one's ledger.
+    #[test]
+    fn mark_live_resets_the_ledger() {
+        let mut rows = DynRows::new();
+        let r = rows.alloc_row().unwrap();
+        rows.mark_live(r, b"memhog2", b"");
+        rows.note_mapped(r, 70);
+        assert!(rows.try_charge(r, 50));
+        assert!(rows.begin_drain(r, DYN_CAUSE_KILLED));
+        assert!(rows.finish_drain(r));
+        rows.mark_live(r, b"hello", b"");
+        assert_eq!(rows.charged_pages(r), 0);
+        rows.note_mapped(r, 40);
+        assert_eq!(rows.charged_pages(r), 40);
+    }
+}

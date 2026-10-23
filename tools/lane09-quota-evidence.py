@@ -12,7 +12,7 @@ Expected serial evidence:
     [MM] quota row 0 refused: need=582 pages > cap=256
     run: quota refused - image footprint over the 256-page per-row cap
     tasks:  [0]  (free)  last: memhog quota-refused need=582pg
-    mem:    rows (mapped pages at spawn; quota=256/row): ...
+    mem:    rows (charged mapped pages; quota=256/row): ...
 
 Usage:
     python tools/lane09-quota-evidence.py [--log target/ci/lane09-quota.serial.log]

@@ -9,6 +9,7 @@ members = [
     "spawn_exit",
     "fault_probe",
     "memhog",
+    "memhog2",
     "vmm_smoke",
     "crates/microtensor-kv-cache",
     "crates/microtensor-core",

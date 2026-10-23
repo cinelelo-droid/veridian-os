@@ -187,6 +187,10 @@ name = "memhog"
 version = "0.1.0"
 
 [[package]]
+name = "memhog2"
+version = "0.1.0"
+
+[[package]]
 name = "microtensor-core"
 version = "0.1.0"
 

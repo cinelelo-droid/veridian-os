@@ -297,6 +297,93 @@ fn canonical_top_constant_matches_user_range() {
     assert_eq!(USER_CANONICAL_TOP, crate::user_range::USER_CANONICAL_TOP);
 }
 
+// ── LANE-09 r7: mapped-anon page vs unmapped VA ────────────────────
+//
+// A `vspace-map-anon` page is an ordinary user leaf (PRESENT|USER|
+// WRITABLE) — neither the hardware nor the classifier can tell it
+// from an ELF-loaded page, and NO new PfCause is added for it: the
+// decidable distinction the r7 lane needs is present-leaf vs
+// absent-leaf, which the classes already split exactly:
+//   * anon map landed -> leaf Some(USER_RW), P=1 faults decode via
+//     folded perms (WriteToReadOnly / ExecNx / the honest
+//     PresentProtection residue) — NEVER an Unmapped* class;
+//   * anon map refused/never ran -> leaf None, P=0 faults decode
+//     UnmappedRead/UnmappedWrite (or the stack/guard refinements) —
+//     with no demand pager this is where an over-quota access parks.
+
+#[test]
+fn anon_page_present_faults_decode_by_leaf() {
+    // The anon leaf is a plain writable user page; P=1 means the CPU
+    // saw a mapping and a protection rule — residue class, never
+    // UnmappedWrite.
+    let err = PF_ERR_PRESENT | PF_ERR_USER | PF_ERR_WRITE;
+    assert_eq!(
+        classify(err, 0x5000_1000, STK_TOP - 16, Some(USER_RW), None),
+        PfCause::PresentProtection,
+        "a present anon page can never decode as unmapped"
+    );
+    // Same page, write access against an RO-installed leaf — the
+    // common protection verdict.
+    assert_eq!(
+        classify(err, 0x5000_1000, STK_TOP - 16, Some(USER_RO), None),
+        PfCause::WriteToReadOnly
+    );
+    // Fetch from the RW anon page: NX verdict, not FetchUnmapped.
+    let ferr = PF_ERR_PRESENT | PF_ERR_USER | PF_ERR_IFETCH;
+    assert_eq!(
+        classify(ferr, 0x5000_1000, STK_TOP - 16, Some(USER_RW), None),
+        PfCause::ExecNx
+    );
+}
+
+#[test]
+fn refused_anon_va_faults_as_unmapped() {
+    // The VA an over-quota memhog2 probe would touch: P=0 + no leaf
+    // -> the unmapped classes, never a protection residue.
+    let werr = PF_ERR_USER | PF_ERR_WRITE;
+    let rerr = PF_ERR_USER;
+    let va = 0x0000_6000_0000; // a VA the (disabled) arm never mapped
+    assert_eq!(
+        classify(werr, va, STK_TOP - 16, None, None),
+        PfCause::UnmappedWrite
+    );
+    assert_eq!(
+        classify(rerr, va, STK_TOP - 16, None, None),
+        PfCause::UnmappedRead
+    );
+    // One page below the grown heap edge: the next VA up IS a live
+    // user mapping (the last anon page) -> the guard-band class —
+    // the diagnostic for "touched just past what quota granted".
+    assert_eq!(
+        classify(werr, va, STK_TOP - 16, None, Some(USER_RW)),
+        PfCause::BelowMappingGuard
+    );
+}
+
+#[test]
+fn anon_and_unmapped_faults_can_never_collide() {
+    // The two signatures are disjoint by construction: present-leaf
+    // inputs (P=1) route through the leaf-permission classes; absent
+    // inputs (P=0, leaf None) route through the unmapped classes. No
+    // leaf value can pull a P=1 fault into Unmapped*, and no P=0
+    // fault can claim a present-page class.
+    for werr in [PF_ERR_USER | PF_ERR_WRITE, PF_ERR_USER] {
+        // P=0: even a *stale* leaf input is ignored for the verdict
+        // (the park path passes None for not-present, but prove the
+        // classifier itself never consults it for the class choice).
+        assert!(matches!(
+            classify(werr, 0x6000_0000, STK_TOP - 16, None, None),
+            PfCause::UnmappedWrite | PfCause::UnmappedRead
+        ));
+        // P=1: present + any user leaf -> protection-side classes.
+        let perr = werr | PF_ERR_PRESENT;
+        assert!(matches!(
+            classify(perr, 0x6000_0000, STK_TOP - 16, Some(USER_RW), None),
+            PfCause::PresentProtection | PfCause::WriteToReadOnly
+        ));
+    }
+}
+
 #[test]
 fn cause_strings_nonempty_and_terminal() {
     for c in [

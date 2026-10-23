@@ -1541,6 +1541,73 @@ unsafe fn user_half_teardown_check(root: PhysAddr) -> Result<(), &'static str> {
     }
 }
 
+/// LANE-09 r7 (`vspace-map-anon` quota seam): count the PRESENT user-half
+/// leaf PTEs of `root` — every mapped 4 KiB page the VSpace currently
+/// holds, derived from the tables themselves so the figure needs no
+/// shadow ledger (spawn-installed pages, frame-cap mappings, provisioned
+/// stacks, kernel-shared leaves AND earlier anon growth all show up the
+/// same way). A PS-bit leaf counts its full extent: user-half huge pages
+/// are not creatable in-tree, but an over-count fails closed on the
+/// budget check, never under.
+///
+/// Caller context: the `SYS_VSPACE_MAP_ANON` arm walks the RUNNING
+/// caller's own VSpace — live by construction (the L13-2 argument:
+/// affinity + the running thread's reference refuse destroy/sweep for
+/// the whole syscall), so no `pin_vspace_walk` is needed and the caller
+/// alone can grow the map in the arm's window — a foreign mapper holding
+/// a REVOKE-shared Frame cap could still install leaves concurrently;
+/// the check is then best-effort by a bounded margin, which the seam
+/// doc names as a flip blocker. Read-only walk; takes no lock.
+#[cfg(feature = "vspace-map-anon")]
+pub fn count_user_leaf_pages(root: PhysAddr) -> u64 {
+    let mut leaves: u64 = 0;
+    unsafe {
+        let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+        for pml4_i in 0..256usize {
+            // PML4E -> PDPT (PML4 entries are never leaves).
+            let pdpt_entry = pml4.entries[pml4_i];
+            if pdpt_entry & PageFlags::PRESENT.0 == 0 {
+                continue;
+            }
+            let pdpt_phys = PhysAddr::new(pdpt_entry & PTE_ADDR_MASK);
+            let pdpt = &*((pdpt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+            for pdpt_i in 0..512usize {
+                // PDPTE -> PD, or a 1 GiB leaf (PS): counts its full extent.
+                let pd_entry = pdpt.entries[pdpt_i];
+                if pd_entry & PageFlags::PRESENT.0 == 0 {
+                    continue;
+                }
+                if pd_entry & PTE_PS_BIT != 0 {
+                    leaves = leaves.saturating_add(1 << 18);
+                    continue;
+                }
+                let pd_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
+                let pd = &*((pd_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+                for pd_i in 0..512usize {
+                    // PDE -> PT, or a 2 MiB leaf (PS): counts its full extent.
+                    let pt_entry = pd.entries[pd_i];
+                    if pt_entry & PageFlags::PRESENT.0 == 0 {
+                        continue;
+                    }
+                    if pt_entry & PTE_PS_BIT != 0 {
+                        leaves = leaves.saturating_add(1 << 9);
+                        continue;
+                    }
+                    let pt_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);
+                    let pt = &*((pt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+                    for pt_i in 0..512usize {
+                        // PTE -> the 4 KiB leaf: the charged unit.
+                        if pt.entries[pt_i] & PageFlags::PRESENT.0 != 0 {
+                            leaves += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    leaves
+}
+
 /// Destroy a VSpace: full user-half PML4 walk, every leaf frame and every
 /// intermediate table frame returned to the PMM, the PML4 freed, the
 /// CREATED_VSPACES record released. The kernel upper half (PML4 entries
