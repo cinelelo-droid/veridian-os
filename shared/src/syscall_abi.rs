@@ -374,15 +374,21 @@ pub const SYS_VIRTIO_READ_CFG: u64 = 76;
 ///     Linux guest console session. A session parked by a previous
 ///     `~.` detach RESUMES — the frozen vCPU, guest RAM, and COM2
 ///     transport state all survive the detach window. Without a park
-///     a fresh guest boots. The kernel claims the physical COM1 wire
+///     (or on the VMX backend, which never parks) a fresh guest boots.
+///     The kernel claims the physical COM1 wire
 ///     for the run and the arch backend drains host keystrokes through
 ///     the `~.` escape parser into the guest's emulated COM2 transport
 ///     ring, mirroring COM2 TX back onto COM1 verbatim so a real
 ///     `busybox sh -i` prompt echoes. Returns a packed session report
-///     (reason[0:2] | detach-bit4 | resumed-bit5 | tx[8:31] |
-///     rx_guest[32:55] | session_id[56:63]) on session end — `~.`
-///     detach, payload poweroff, quiet-limit, or exit cap — or a
+///     (reason[0:2] | detach-bit4 | resumed-bit5 | parked-bit6 |
+///     tx[8:31] | rx_guest[32:55] | session_id[56:63]) on session end —
+///     `~.` detach, payload poweroff, quiet-limit, or exit cap — or a
 ///     `SYS_ERR_GUEST_*` typed error when the backend refuses to arm.
+///     `parked` (bit 6) means the guest is still resident and the next
+///     ATTACH resumes it — SVM only: on the VMX backend `~.` always
+///     tears the guest down, so a VMX detach reports bit 4 with bit 6
+///     clear ("detached, guest stopped") and never promises a resume
+///     the backend cannot honour.
 ///   `GUEST_RUN_OP_KILL` (1) — bounded lifecycle for the parked
 ///     session: §9.5 ASID-scoped teardown flush through the
 ///     `vm_doorbell` coordinator on the recorded run-CPU history, then

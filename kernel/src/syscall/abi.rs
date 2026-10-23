@@ -206,7 +206,8 @@ pub const SYS_VIRTIO_READ_CFG: u64 = 76;
 ///     detach RESUMES — the frozen vCPU (session-owned VMCB + exit
 ///     frame), guest RAM, NPT, and the COM2 transport ring all survive
 ///     the detach window, so the shell session continues where it was
-///     left. Without a park a fresh guest boots. The kernel claims the
+///     left. Without a park (or on the VMX backend, which never parks)
+///     a fresh guest boots. The kernel claims the
 ///     physical COM1 wire for the run (the guest-console telemetry flag
 ///     tells init's input driver to stand down) and the arch backend
 ///     drains host keystrokes through the `~.` escape parser into the
@@ -252,9 +253,14 @@ pub const GUEST_KILL_QUARANTINED: u64 = 2;
 ///   bits  [0:3]  — end reason: 0 = `~.` host detach, 1 = guest
 ///                  poweroff/payload exit, 2 = quiet-limit reached,
 ///                  3 = absolute session cap, 4 = backend faulted out.
-///   bit   [4]    — session ended via `~.` host detach (the guest is
-///                  PARKED — still resident; a later ATTACH resumes it).
+///   bit   [4]    — session ended via `~.` host detach.
 ///   bit   [5]    — this attach RESUMED a parked session (no fresh boot).
+///   bit   [6]    — the guest PARKED at run end — still resident; the
+///                  next ATTACH resumes it. SVM only: on the VMX
+///                  backend `~.` always tears the guest down, so a
+///                  VMX detach reports bit 4 with bit 6 clear —
+///                  "detached, guest stopped" — never promising a
+///                  resume the backend cannot honour.
 ///   bits  [8:31] — COM2 TX bytes mirrored to host (guest→host).
 ///   bits [32:55] — COM2 RX bytes the guest consumed (host→guest).
 ///   bits [56:63] — session ordinal: fresh-boot counter, `session_id`

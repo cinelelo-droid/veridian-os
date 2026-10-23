@@ -203,12 +203,16 @@ fn classify_cap_then_fault() {
 
 // ─── pack_report: the u64 wire layout init decodes ───────────────────
 
-/// Bit layout: reason[0:3] | detach[4] | tx[8:31] | rx_guest[32:55].
+/// Bit layout: reason[0:3] | detach[4] | resumed[5] | parked[6] |
+/// tx[8:31] | rx_guest[32:55] | session_id[56:63].
 #[test]
 fn pack_report_bit_layout() {
     let report = pack_report(&GuestConsoleOutcome {
         end_reason: GUEST_RUN_END_CAP,
         detached: true,
+        resumed: false,
+        parked: false,
+        session_id: 0,
         com2_tx: 0x12345,
         com2_rx_guest: 0x23456,
         com2_dropped: 7, // not packed — serial line carries it
@@ -217,8 +221,56 @@ fn pack_report_bit_layout() {
     assert_ne!(report & 0x10, 0);
     assert_eq!((report >> 8) & 0x00FF_FFFF, 0x12345);
     assert_eq!((report >> 32) & 0x00FF_FFFF, 0x23456);
-    // Drop counter does not leak into the pack.
+    // session_id 0 + drop counter do not leak into the pack.
     assert_eq!(report & (0xFF << 56), 0);
+}
+
+/// The lifecycle bits init reads to tell "resumed a park" from "fresh
+/// boot" and "detached, parked" from "detached, stopped" — the whole
+/// persistent-session UX hangs off these three bits.
+#[test]
+fn pack_report_lifecycle_bits() {
+    // A resume that ended in a `~.` detach, re-parked: bits 4+5+6.
+    let report = pack_report(&GuestConsoleOutcome {
+        end_reason: GUEST_RUN_END_DETACH,
+        detached: true,
+        resumed: true,
+        parked: true,
+        session_id: 3,
+        com2_tx: 0,
+        com2_rx_guest: 0,
+        com2_dropped: 0,
+    });
+    assert_eq!(report & 0x7, GUEST_RUN_END_DETACH);
+    assert_ne!(report & 0x10, 0, "bit4 detached");
+    assert_ne!(report & 0x20, 0, "bit5 resumed");
+    assert_ne!(report & 0x40, 0, "bit6 parked");
+    assert_eq!(report >> 56, 3, "session ordinal rides bits[56:63]");
+
+    // A VMX `~.` detach: bit4 without bit6 — init must NOT promise a
+    // resume ("detached — guest stopped").
+    let report = pack_report(&GuestConsoleOutcome {
+        end_reason: GUEST_RUN_END_DETACH,
+        detached: true,
+        resumed: false,
+        parked: false,
+        session_id: 2,
+        com2_tx: 0,
+        com2_rx_guest: 0,
+        com2_dropped: 0,
+    });
+    assert_ne!(report & 0x10, 0);
+    assert_eq!(report & 0x60, 0, "no resumed/parked on a dead guest");
+    assert_eq!(report >> 56, 2);
+
+    // session_id packs mod 256 — the byte field saturates, never
+    // bleeds into rx.
+    let report = pack_report(&GuestConsoleOutcome {
+        session_id: 0x1FF,
+        ..GuestConsoleOutcome::default()
+    });
+    assert_eq!(report >> 56, 0xFF);
+    assert_eq!((report >> 32) & 0x00FF_FFFF, 0);
 }
 
 /// Counters saturate at the field width instead of wrapping — a long
@@ -228,6 +280,9 @@ fn pack_report_saturates() {
     let report = pack_report(&GuestConsoleOutcome {
         end_reason: GUEST_RUN_END_DETACH,
         detached: true,
+        resumed: false,
+        parked: false,
+        session_id: 0,
         com2_tx: u64::MAX,
         com2_rx_guest: u64::MAX,
         com2_dropped: 0,
@@ -243,6 +298,93 @@ fn pack_report_default_is_detach() {
     let report = pack_report(&GuestConsoleOutcome::default());
     assert_eq!(report & 0x7, GUEST_RUN_END_DETACH);
     assert_eq!(report & 0x10, 0);
+}
+
+// ─── session_disposition: the SVM park/teardown decision ─────────────
+
+/// `~.` detach is the ONLY end that parks — every other end state has
+/// no live shell to return to, so it takes the §9.5 teardown.
+#[test]
+fn disposition_parks_only_on_detach() {
+    assert_eq!(
+        session_disposition(true, GUEST_RUN_END_DETACH),
+        SessionDisposition::Park
+    );
+    // The belt-and-braces pair: a detach flag on a non-detach reason
+    // can never park (a torn flag must not smuggle a park through).
+    assert_eq!(
+        session_disposition(true, GUEST_RUN_END_POWEROFF),
+        SessionDisposition::Teardown
+    );
+    for reason in [
+        GUEST_RUN_END_POWEROFF,
+        GUEST_RUN_END_QUIET,
+        GUEST_RUN_END_CAP,
+        GUEST_RUN_END_FAULT,
+    ] {
+        assert_eq!(
+            session_disposition(false, reason),
+            SessionDisposition::Teardown,
+            "reason {reason} must tear down"
+        );
+    }
+}
+
+// ─── attach_decision: what an ATTACH/FRESH op does with a park ───────
+
+/// Resume wins over fresh boot iff a park exists and the op allows
+/// it; FRESH always boots new and reports whether it must first
+/// retire a live park.
+#[test]
+fn attach_decision_resume_vs_fresh() {
+    // ATTACH + parked → resume, nothing to retire first.
+    assert_eq!(
+        attach_decision(GUEST_RUN_OP_ATTACH, true),
+        (AttachDecision::Resume, false)
+    );
+    // ATTACH + no park → fresh boot.
+    assert_eq!(
+        attach_decision(GUEST_RUN_OP_ATTACH, false),
+        (AttachDecision::FreshBoot, false)
+    );
+    // FRESH + parked → fresh boot AFTER tearing the park down.
+    assert_eq!(
+        attach_decision(GUEST_RUN_OP_FRESH, true),
+        (AttachDecision::FreshBoot, true)
+    );
+    // FRESH + no park → plain fresh boot.
+    assert_eq!(
+        attach_decision(GUEST_RUN_OP_FRESH, false),
+        (AttachDecision::FreshBoot, false)
+    );
+}
+
+// ─── kill_outcome_code: the GUEST_KILL_* wire codes ──────────────────
+
+/// The op=KILL return codes match the `GUEST_KILL_*` ABI constants —
+/// they are NOT a session report and must never alias one: a kill
+/// code ≤ 2 could decode as a bogus end-reason, so the verb's decode
+/// path stays op-aware.
+#[test]
+fn kill_outcome_codes_match_abi() {
+    assert_eq!(kill_outcome_code(GuestKillOutcome::NoParked), GUEST_KILL_NONE);
+    assert_eq!(
+        kill_outcome_code(GuestKillOutcome::TornDown),
+        GUEST_KILL_TORN_DOWN
+    );
+    assert_eq!(
+        kill_outcome_code(GuestKillOutcome::Quarantined),
+        GUEST_KILL_QUARANTINED
+    );
+}
+
+/// The op selectors the dispatch validates — pinned so the kernel's
+/// RDI decode and init's verb mapping can never drift.
+#[test]
+fn guest_run_op_selectors_are_stable() {
+    assert_eq!(GUEST_RUN_OP_ATTACH, 0);
+    assert_eq!(GUEST_RUN_OP_KILL, 1);
+    assert_eq!(GUEST_RUN_OP_FRESH, 2);
 }
 
 // ─── End-to-end: parser output → Com2Uart transport ring ─────────────

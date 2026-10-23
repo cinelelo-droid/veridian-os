@@ -1988,8 +1988,7 @@ pub fn launch_linux_guest_console(
         }
         None => {
             let mut session = SvmGuestSession::new_fresh(report.capabilities, true)?;
-            session.session_id =
-                GUEST_SESSION_SEQ.fetch_add(1, core::sync::atomic::Ordering::Relaxed) + 1;
+            session.session_id = crate::guest_console::next_guest_session_id();
             prepare_vmcb_linux_guest(&mut session.vmcb, report.capabilities, &session.guest)?;
             crate::serial_println!(
                 "[GCONS] new session #{} — fresh lane-04 guest boot",
@@ -2017,6 +2016,7 @@ pub fn launch_linux_guest_console(
                         "[GCONS] session #{} parked — 'guest' resumes, 'guest kill' tears down",
                         session.session_id
                     );
+                    outcome.parked = true;
                     *PARKED_GUEST_SESSION.lock() = Some(session);
                 }
                 crate::guest_console::SessionDisposition::Teardown => {
@@ -3676,12 +3676,10 @@ struct SvmGuestSession {
 #[cfg(feature = "hypervisor-linux-smoke")]
 static PARKED_GUEST_SESSION: Mutex<Option<SvmGuestSession>> = Mutex::new(None);
 
-/// Fresh-boot ordinal — counts new guests, NOT resumes: `[GCONS] new
-/// session N` and the report's `session_id` field share it. A resumed
-/// session keeps the id it was booted under.
-#[cfg(feature = "hypervisor-linux-smoke")]
-static GUEST_SESSION_SEQ: core::sync::atomic::AtomicU64 =
-    core::sync::atomic::AtomicU64::new(0);
+/// Fresh-boot ordinals come from `guest_console::next_guest_session_id`
+/// (shared with the VMX backend): counts new guests, NOT resumes —
+/// `[GCONS] new session N` and the report's `session_id` field share
+/// it. A resumed session keeps the id it was booted under.
 
 /// Teardown flushes that failed — the fail-closed quarantine counter
 /// (sessions retained forever rather than freeing a still-translated
@@ -4249,6 +4247,7 @@ fn run_svm_linux_guest(
 > {
     let layout = session.guest.layout();
     session.run_cpu_mask |= 1u64 << crate::mm::tlb::current_cpu_index();
+    #[cfg(feature = "linux-guest-preempt")]
     let console_mode = session.state.console_mode;
     let SvmGuestSession {
         vmcb,
@@ -4675,9 +4674,11 @@ fn run_svm_linux_guest(
                 || state.failure_reason == LINUX_FAIL_EXIT_LIMIT,
         ),
         detached: state.console_detach,
-        // `resumed`/`session_id` are stamped by the launcher — it owns
-        // the attach-kind truth (this loop only knows the run).
+        // `resumed`/`session_id`/`parked` are stamped by the launcher —
+        // it owns the attach-kind and post-run disposition truth (this
+        // loop only knows the run).
         resumed: false,
+        parked: false,
         session_id: 0,
         com2_tx: guest.uart2.inner.tx_bytes,
         com2_rx_guest: guest.uart2.inner.rx_bytes_guest,

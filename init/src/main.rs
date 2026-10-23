@@ -10245,17 +10245,29 @@ fn shell_write_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, m
 }
 
 /// `guest`/`vconsole` — lane-04 interactive guest console. Hands the
-/// host COM1 wire to a fresh lane-04 Linux guest via `SYS_GUEST_RUN`:
+/// host COM1 wire to a lane-04 Linux guest via `SYS_GUEST_RUN(op)`:
 /// every byte the operator types drains through the kernel's `~.`
 /// escape parser into the guest's emulated COM2 RX, and guest COM2 TX
 /// mirrors back onto this wire verbatim — a real `busybox sh -i`
 /// session. The syscall parks this thread for the whole bounded
 /// session; `~.` at a line start ends it and control returns here.
+///
+/// `op` is the `GUEST_RUN_OP_*` selector:
+///   `guest`/`vconsole`        — ATTACH: resumes a `~.`-parked guest
+///                               (SVM) or boots fresh.
+///   `guest new`/`vconsole new`— FRESH: tears down any parked guest
+///                               first, then boots.
+///   `guest kill`              — KILL: §9.5-teardown the parked guest
+///                               (no console session runs).
 /// The lane-04 payload attaches an interactive shell directly on
 /// ttyS1 — it is NOT a getty/login prompt, there is no account gate.
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
-fn shell_guest_console(shell_shmem: *mut SharedBuffer) {
+fn shell_guest_console(shell_shmem: *mut SharedBuffer, op: u64) {
+    if op == GUEST_RUN_OP_KILL {
+        shell_guest_kill(shell_shmem);
+        return;
+    }
     let m: &[u8] = b"[guest] attaching to lane-04 Linux guest console...\r\n";
     shell_write_str(shell_shmem, m.as_ptr(), m.len());
     let m: &[u8] = b"[guest] escape: '~.' at line start returns to the VeridianOS shell\r\n";
@@ -10266,7 +10278,7 @@ fn shell_guest_console(shell_shmem: *mut SharedBuffer) {
     // so a scheduler that cannot place us on CPU0 fails honestly.
     let mut attempt = 0u64;
     let report = loop {
-        let ret = shell_syscall(SYS_GUEST_RUN, 0, 0, 0, 0, 0);
+        let ret = shell_syscall(SYS_GUEST_RUN, op, 0, 0, 0, 0);
         if ret == SYS_ERR_GUEST_RETRY && attempt < 8 {
             attempt += 1;
             shell_yield_now();
@@ -10300,8 +10312,11 @@ fn shell_guest_console(shell_shmem: *mut SharedBuffer) {
     }
     let reason = report & 0x7;
     let detached = (report & 0x10) != 0;
+    let resumed = (report & 0x20) != 0;
+    let parked = (report & 0x40) != 0;
     let tx = (report >> 8) & 0x00FF_FFFF;
     let rx = (report >> 32) & 0x00FF_FFFF;
+    let session_id = report >> 56;
     let m: &[u8] = b"[guest] session ended: ";
     shell_write_str(shell_shmem, m.as_ptr(), m.len());
     match reason {
@@ -10327,8 +10342,16 @@ fn shell_guest_console(shell_shmem: *mut SharedBuffer) {
         }
     }
     if detached {
-        let m: &[u8] = b" [detached]";
-        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        if parked {
+            // The guest is still resident — the honest lifecycle hint.
+            let m: &[u8] = b" [detached - guest parked: 'guest' resumes, 'guest kill' frees it]";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        } else {
+            // No park survives (VMX backend, or the park was retired) —
+            // detached, guest stopped; the next attach boots fresh.
+            let m: &[u8] = b" [detached - guest stopped]";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
     }
     let m: &[u8] = b"  com2 tx=";
     shell_write_str(shell_shmem, m.as_ptr(), m.len());
@@ -10336,8 +10359,61 @@ fn shell_guest_console(shell_shmem: *mut SharedBuffer) {
     let m: &[u8] = b" rx=";
     shell_write_str(shell_shmem, m.as_ptr(), m.len());
     shell_print_u64(shell_shmem, rx);
+    let m: &[u8] = b"  session #";
+    shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    shell_print_u64(shell_shmem, session_id);
+    if resumed {
+        let m: &[u8] = b" (resumed)";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    } else {
+        let m: &[u8] = b" (new session)";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+    }
     let m: &[u8] = b"\r\n[guest] host shell restored\r\n";
     shell_write_str(shell_shmem, m.as_ptr(), m.len());
+}
+
+/// `guest kill` — the parked session's bounded lifecycle end:
+/// `SYS_GUEST_RUN(GUEST_RUN_OP_KILL)` runs the §9.5 ASID-scoped
+/// teardown flush on the parked guest's run-CPU history, then frees
+/// its RAM/VMCB/pages. Any-CPU safe (the doorbell owns cross-CPU
+/// delivery), so there is no CPU0 retry dance here. Returns a
+/// `GUEST_KILL_*` code, not a session report.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_guest_kill(shell_shmem: *mut SharedBuffer) {
+    let code = shell_syscall(SYS_GUEST_RUN, GUEST_RUN_OP_KILL, 0, 0, 0, 0);
+    if code == SYS_ERR_GUEST_UNSUPPORTED {
+        let m: &[u8] =
+            b"[guest] error: hypervisor backend unavailable in this build\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        return;
+    }
+    if code == SYS_ERR_GUEST_ACTIVE {
+        let m: &[u8] = b"[guest] error: a guest console session is active - detach first\r\n";
+        shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        return;
+    }
+    match code {
+        GUEST_KILL_NONE => {
+            let m: &[u8] = b"[guest] no parked guest session\r\n";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+        GUEST_KILL_TORN_DOWN => {
+            let m: &[u8] =
+                b"[guest] parked session torn down: asid flushed, guest memory freed\r\n";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+        GUEST_KILL_QUARANTINED => {
+            let m: &[u8] =
+                b"[guest] WARNING: teardown flush failed - session quarantined (retained, never freed)\r\n";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+        _ => {
+            let m: &[u8] = b"[guest] error: unexpected kill result\r\n";
+            shell_write_str(shell_shmem, m.as_ptr(), m.len());
+        }
+    }
 }
 
 /// `help <topic>`: per-command detail. Aliases fold into their primary
@@ -10475,7 +10551,7 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"guest" as *const u8, 5)
         || raw_eq(topic_ptr, topic_len, &raw const *b"vconsole" as *const u8, 8)
     {
-        let m: &[u8] = b"  guest - interactive Linux guest console on COM2 (alias: vconsole)\r\n  usage: guest   ('~.' at line start detaches back to this shell)\r\n  note: guest runs busybox sh on ttyS1 - not a getty/login prompt\r\n";
+        let m: &[u8] = b"  guest - interactive Linux guest console on COM2 (alias: vconsole)\r\n  usage: guest | guest new | guest kill   ('~.' at line start detaches back to this shell)\r\n  note: '~.' parks the guest (SVM) - 'guest' resumes it, 'guest kill' frees it;\r\n        guest runs busybox sh on ttyS1 - not a getty/login prompt\r\n";
         shell_write_str(shell_shmem, m.as_ptr(), m.len());
     } else {
         shell_write_str(
@@ -10598,7 +10674,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             66,
         );
         {
-            let m: &[u8] = b"  guest         Interactive Linux guest console (~. detaches; alias: vconsole)\r\n";
+            let m: &[u8] = b"  guest         Interactive Linux guest console (~. parks; 'guest' resumes; alias: vconsole)\r\n";
             shell_write_str(shell_shmem, m.as_ptr(), m.len());
         }
         shell_write_str(
@@ -10703,8 +10779,38 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         // COM1 wire via the guest-console telemetry flag; the serial
         // input driver stands down so host keystrokes reach the guest,
         // not this queue). '~.' at line start detaches and the packed
-        // session report prints before the prompt returns.
-        shell_guest_console(shell_shmem);
+        // session report prints before the prompt returns. A session
+        // parked by a previous `~.` RESUMES on the SVM backend.
+        shell_guest_console(shell_shmem, GUEST_RUN_OP_ATTACH);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"guest " as *const u8, 6)
+        || raw_starts_with(cmd_ptr, cmd_len, &raw const *b"vconsole " as *const u8, 9)
+    {
+        // `guest kill` / `guest new` — the parked session's lifecycle
+        // verbs (KILL tears down through the §9.5 doorbell flush;
+        // FRESH retires the park then boots a new guest).
+        let arg_off = if raw_starts_with(
+            cmd_ptr,
+            cmd_len,
+            &raw const *b"guest " as *const u8,
+            6,
+        ) {
+            6usize
+        } else {
+            9usize
+        };
+        let arg_ptr = (cmd_ptr as usize + arg_off) as *const u8;
+        let arg_len = if cmd_len > arg_off { cmd_len - arg_off } else { 0 };
+        if raw_eq(arg_ptr, arg_len, &raw const *b"kill" as *const u8, 4) {
+            shell_guest_console(shell_shmem, GUEST_RUN_OP_KILL);
+        } else if raw_eq(arg_ptr, arg_len, &raw const *b"new" as *const u8, 3) {
+            shell_guest_console(shell_shmem, GUEST_RUN_OP_FRESH);
+        } else {
+            shell_write_str(
+                shell_shmem,
+                &raw const *b"usage: guest | guest new | guest kill   ('~.' at line start detaches)\r\n" as *const u8,
+                71,
+            );
+        }
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"run " as *const u8, 4) {
         let name_ptr = (cmd_ptr as usize + 4) as *const u8;
         let name_len = if cmd_len > 4 { cmd_len - 4 } else { 0 };

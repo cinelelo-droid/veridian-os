@@ -63,25 +63,31 @@ pub fn launch_linux_guest_smoke()
     }
 }
 
-/// Lane-04 host-console entry (`SYS_GUEST_RUN`): same backend dispatch
-/// as the smoke run, but the session arms console mode — the
-/// operator's COM1 wire is the host→guest path (escape-parsed, `~.`
-/// detaches) and guest COM2 TX mirrors verbatim back onto it.
+/// Lane-04 host-console entry (`SYS_GUEST_RUN` ATTACH/FRESH): same
+/// backend dispatch as the smoke run, but the session arms console
+/// mode — the operator's COM1 wire is the host→guest path
+/// (escape-parsed, `~.` detaches) and guest COM2 TX mirrors verbatim
+/// back onto it. `force_fresh` retires a parked session first
+/// (`GUEST_RUN_OP_FRESH`); a parked session only exists on the SVM
+/// backend — see `kill_parked_guest_console` for the VMX boundary.
 #[cfg(feature = "hypervisor-linux-smoke")]
-pub fn launch_linux_guest_console()
--> Result<crate::guest_console::GuestConsoleOutcome, HypervisorError> {
+pub fn launch_linux_guest_console(
+    force_fresh: bool,
+) -> Result<crate::guest_console::GuestConsoleOutcome, HypervisorError> {
     match probe_auto()?.backend {
         HypervisorBackendKind::IntelVmx => {
-            crate::arch::x86_64::vmx::launch_linux_guest_console().map_err(HypervisorError::from)
+            crate::arch::x86_64::vmx::launch_linux_guest_console(force_fresh)
+                .map_err(HypervisorError::from)
         }
         HypervisorBackendKind::AmdSvm => {
             #[cfg(feature = "hypervisor-svm")]
             {
-                crate::arch::x86_64::svm::launch_linux_guest_console()
+                crate::arch::x86_64::svm::launch_linux_guest_console(force_fresh)
                     .map_err(HypervisorError::from)
             }
             #[cfg(not(feature = "hypervisor-svm"))]
             {
+                let _ = force_fresh;
                 Err(HypervisorError::UnsupportedBackendFeature(
                     "svm backend not compiled",
                 ))
@@ -89,6 +95,39 @@ pub fn launch_linux_guest_console()
         }
         HypervisorBackendKind::Unsupported => Err(HypervisorError::UnsupportedCpu),
     }
+}
+
+/// `SYS_GUEST_RUN` op=KILL — retire the session parked by a `~.`
+/// detach. Only the SVM backend implements park: the parked object is
+/// svm.rs's session-owned VMCB + guest RAM + NPT, and its teardown is
+/// the §9.5 ASID doorbell flush.
+///
+/// VMX boundary (documented, not hidden): `vmlaunch_linux_entry`
+/// drives the whole session inside one activation — its exit loop is
+/// the vmexit-stub/vmresume trampoline on the VMCS host stack, and
+/// `vmxoff_bsp` already owns every run end (guest RAM, EPT root, VMCS
+/// region, intercept bitmaps all free there). Parking a VMX session
+/// would mean VMCLEAR→VMXOFF with `BSP_HOST` kept populated and a
+/// VMLAUNCH-resume entry that reloads guest GPRs from a saved
+/// `VmExitFrame` — feasible (VMCLEAR demotes launch-state to "clear",
+/// so the re-entry must be VMLAUNCH, which reloads the frozen VMCS
+/// guest state wholesale) but impossible to prove on this lane's
+/// AMD-only KVM evidence path. So on VMX `~.` detaches AND tears down:
+/// the report's `parked` bit stays clear, the next attach is an honest
+/// fresh boot, and KILL finds nothing — `NoParked` is the truthful
+/// answer, not an error.
+#[cfg(all(feature = "hypervisor-linux-smoke", feature = "hypervisor-svm"))]
+pub fn kill_parked_guest_console() -> crate::guest_console::GuestKillOutcome {
+    crate::arch::x86_64::svm::kill_parked_linux_guest_console()
+}
+
+/// No SVM backend compiled → no object can ever park → `NoParked`.
+#[cfg(all(
+    feature = "hypervisor-linux-smoke",
+    not(feature = "hypervisor-svm")
+))]
+pub fn kill_parked_guest_console() -> crate::guest_console::GuestKillOutcome {
+    crate::guest_console::GuestKillOutcome::NoParked
 }
 
 #[cfg(feature = "hypervisor-vmx")]

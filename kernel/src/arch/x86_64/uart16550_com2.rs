@@ -492,6 +492,20 @@ pub const GUEST_RUN_END_CAP: u64 = 3;
 /// Backend stopped for a backend reason (bad exit, fault, entry fail).
 pub const GUEST_RUN_END_FAULT: u64 = 4;
 
+/// `SYS_GUEST_RUN` RDI op selectors — the pure-model copy of the ABI
+/// twins' `GUEST_RUN_OP_*` block (`guest_console.rs` pins parity).
+pub const GUEST_RUN_OP_ATTACH: u64 = 0;
+pub const GUEST_RUN_OP_KILL: u64 = 1;
+pub const GUEST_RUN_OP_FRESH: u64 = 2;
+
+/// `GUEST_RUN_OP_KILL` return codes — the pure-model copy of the ABI
+/// twins' `GUEST_KILL_*` block. 0 = nothing parked, 1 = torn down
+/// (flush committed, resources freed), 2 = quarantined (flush failed,
+/// retained never freed).
+pub const GUEST_KILL_NONE: u64 = 0;
+pub const GUEST_KILL_TORN_DOWN: u64 = 1;
+pub const GUEST_KILL_QUARANTINED: u64 = 2;
+
 /// Outcome of one `SYS_GUEST_RUN` session — what the SVM/VMX backends
 /// report back and what `pack_report` folds into the syscall's u64
 /// return. The unsaturated authoritative counters ride the
@@ -505,6 +519,13 @@ pub struct GuestConsoleOutcome {
     /// This attach RESUMED a parked session rather than booting a fresh
     /// guest (mirrors bit 5 of the pack).
     pub resumed: bool,
+    /// The guest PARKED at run end — still resident; the next attach
+    /// resumes it (mirrors bit 6 of the pack). Only the SVM backend
+    /// implements park: on VMX a `~.` detach tears the guest down, so
+    /// bit 4 reports the escape while bit 6 stays clear — init reads
+    /// the pair as "detached, guest stopped" rather than promising a
+    /// resume that would never come.
+    pub parked: bool,
     /// Fresh-boot session ordinal — `GUEST_SESSION_SEQ` at launch;
     /// packed mod 256 at bits [56:63].
     pub session_id: u64,
@@ -520,8 +541,11 @@ pub struct GuestConsoleOutcome {
 ///
 /// Layout (u64):
 ///   bits [0:3]  — end reason (`GUEST_RUN_END_*`)
-///   bit  [4]    — session ended via `~.` host detach (guest parked)
+///   bit  [4]    — session ended via `~.` host detach
 ///   bit  [5]    — this attach resumed a parked session
+///   bit  [6]    — the guest PARKED at run end (still resident; SVM
+///                 only — a VMX `~.` reports bit 4 alone: detached,
+///                 guest stopped)
 ///   bits [8:31] — COM2 TX bytes (guest→host), saturated at 0xFF_FFFF
 ///   bits[32:55] — COM2 RX bytes consumed by the guest (host→guest),
 ///                 saturated at 0xFF_FFFF
@@ -530,6 +554,7 @@ pub fn pack_report(outcome: &GuestConsoleOutcome) -> u64 {
     (outcome.end_reason & 0x7)
         | ((outcome.detached as u64) << 4)
         | ((outcome.resumed as u64) << 5)
+        | ((outcome.parked as u64) << 6)
         | ((outcome.com2_tx.min(0x00FF_FFFF)) << 8)
         | ((outcome.com2_rx_guest.min(0x00FF_FFFF)) << 32)
         | ((outcome.session_id & 0xFF) << 56)
