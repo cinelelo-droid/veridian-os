@@ -100,10 +100,14 @@ fn telemetry_pmm_tail_is_append_only_and_bounded() {
         largest,
         "11-order array -> pmm_largest_free_order adjacent"
     );
+    // Lane-09 r10 appended `sched_rows` directly after the PMM block —
+    // the PMM fields keep their offsets (append-only holds); the
+    // scheduler-row block is now the tail. Its own bounds are pinned in
+    // lane09_sched_telemetry.
     assert_eq!(
         largest + 8,
-        core::mem::size_of::<TelemetryData>(),
-        "pmm_largest_free_order is the tail field"
+        core::mem::offset_of!(TelemetryData, sched_rows),
+        "sched_rows must be appended directly after pmm_largest_free_order"
     );
     // The telemetry frame is ONE 4 KiB page (init_telemetry_page
     // allocates a single order-0 frame); the whole struct must fit
