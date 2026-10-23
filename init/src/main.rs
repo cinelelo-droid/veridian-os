@@ -11292,12 +11292,17 @@ fn shell_wait_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
     let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
     let out_ptr = out_raw.as_mut_ptr() as *mut u64;
     // A probe can arrive while spawn-srv is inside a long sweep-side
-    // reap (a dead row's subtree revoke dwarfs the 10s reply deadline
-    // under TCG). SYS_ERR_IPC_TIMEOUT is therefore NOT fatal here: the
-    // server's work is not lost — the row keeps its state and the next
-    // probe answers instantly once the request drains. The cap below
-    // bounds a truly dead service: ~30 consecutive timeouts (~5min)
-    // still report 'unavailable' rather than spin forever.
+    // reap (a dead row's subtree revoke took ~104 s in-kernel under TCG
+    // on the -smp 4 gate — dwarfs ANY finite reply deadline). The probe
+    // therefore rides the same unbounded CALL every other spawn verb
+    // uses (SHELL_SPAWN_CALL_US): a queued send simply waits out the
+    // sweep, where a finite R15 arm expires early under the tick-warp
+    // and the unlinked probe is then never delivered — 30 premature
+    // SYS_ERR_IPC_TIMEOUTs in a row reported 'unavailable' on a LIVE
+    // service (observed at step 100, gate run after 8464dc709). The
+    // residual risk is a wedged service hanging the verb — accepted,
+    // same contract as `run`/`tasks`; a deleted endpoint still fails
+    // closed via SYS_ERR_IPC_PEER_DEAD.
     let mut timeouts: u64 = 0;
 
     loop {
@@ -11314,28 +11319,37 @@ fn shell_wait_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mu
             1,
             word_ptr as u64,
             out_ptr as u64,
-            10_000_000,
+            0,           // unbounded — see note above
         );
-        if reply == u64::MAX || reply == u64::MAX - 1 {
-            // SYS_ERR_* while the server is mid-sweep (a live -smp 4 run
-            // showed a plain u64::MAX landing here while spawn-srv was in
-            // its wake/vfs-fallback pass — the same retryable class the
-            // other spawn call sites accept: `r == u64::MAX ||
-            // r == SYS_ERR_IPC_TIMEOUT`). Bounded: still capped at 30.
+        // Verdict-shaped replies are the entire spawn_op_wait return set
+        // {bad-index 7, not-running 8, running 14, exited 15, killed 16,
+        // gone 17}. Anything else — u64::MAX, SYS_ERR_* sentinels, a
+        // stale-paired word — is transport noise, not a verdict, and is
+        // retried like the old probe timeouts were (bounded at 30: a
+        // permanently refusing endpoint still reports 'unavailable',
+        // fail-closed). The raw reply is printed on exhaustion so a
+        // persistent refusal names its own code on serial.
+        let verdict = matches!(reply, 7 | 8 | 14 | 15 | 16 | 17);
+        if !verdict {
             timeouts += 1;
             if timeouts >= 30 {
                 shell_write_str(
                     shell_shmem,
-                    &raw const *b"wait: spawn service unavailable
-" as *const u8,
-                    33,
+                    &raw const *b"wait: spawn service unavailable (rc=" as *const u8,
+                    39,
+                );
+                shell_print_u64(shell_shmem, reply);
+                shell_write_str(
+                    shell_shmem,
+                    &raw const *b" after 30 probes)\r\n" as *const u8,
+                    19,
                 );
                 return;
             }
         } else {
             timeouts = 0;
         }
-        if reply != 14 && reply != u64::MAX && reply != u64::MAX - 1 {
+        if verdict && reply != 14 {
             // Terminal reply: a recorded verdict or a typed refusal.
             if reply == 15 {
                 // SPAWN_REPLY_WAIT_EXITED
