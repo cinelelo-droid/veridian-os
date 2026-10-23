@@ -4,8 +4,8 @@ BASE: a7feafc0a1a1e43533e590473531e2f3967531df
 BRANCH: feat/u80-desktop-personalization
 COMMITS: runtime/model/observer 16808ec4ea8f8f43ee7cc855de996b3b447826e8; source pin corrections 9188834cd7e2368e23b14665621e054144e0ce8a; final delivery HEAD recorded by /workspace/scratch/u80-prepush-receipt.json.
 SCOPE: Five session desktop personalization surfaces; separate model/codec/controller/view.
-GATES: Fresh host library 16217 compiled / 696 selected PASS; same 43 inherited exclusions. Full GUI 605 PASS. QEMU native PASS. Six local gates re-derived by verify-delivery.py at clean delivery HEAD; exact commit/exits in /workspace/scratch/u80-prepush-receipt.json.
-VALIDATION: 279 native source pins; 176 GUI source pins; 73 local stack controls; console 124/140; shell 99/100; 8 original PNGs; 20 text masks. Only console ELF and containing tar changed among staged members. RAM/session only.
+GATES: Fresh host library 16217 compiled / 696 selected PASS; same 43 inherited exclusions. Full GUI 606 PASS. QEMU native PASS. Six local gates re-derived by verify-delivery.py at clean delivery HEAD; exact commit/exits in /workspace/scratch/u80-prepush-receipt.json.
+VALIDATION: 279 native source pins; 176 GUI source pins; 73 local stack controls; console 124/140; shell 99/100; 8 original PNGs; 20 text masks. Among 25 staged ELFs only console changed; its containing tar was rebuilt. Bootloader PE differences are confined to two verified timestamp fields; bootloader source and all other bytes are identical. RAM/session only.
 FINDINGS: Stack frame, measured menus, legacy source pins and disk-space linker failure resolved; original failures and corrections retained. Three native/cache metadata files restored byte-identically. No new exclusions.
 DELIVERABLES: docs/U80_DESKTOP_PERSONALIZATION.md; tools/check-u80-host.py; tools/run-u80-tcg.py; kernel/logs/u80/validation.json
 never_touched: kernel/src; shared; init; runtime; workers; ABI; loader grants; console assets; shell.

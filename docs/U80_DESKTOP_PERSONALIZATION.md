@@ -25,3 +25,5 @@ Os achados e correcoes estao preservados: compactacao do registo visual para res
 O [manifesto de evidencias](../kernel/logs/u80/validation.json) vincula os resultados. O [verificador de entrega](../kernel/logs/u80/verify-delivery.py) exige os seis controlos no HEAD limpo final; o recibo desse HEAD fica fora da arvore. Sem alegacoes de hardware, KVM, persistencia entre arranques, FPS ou latencia.
 
 O PE do bootloader difere apenas nos dois campos de data comprovados nas evidencias; os restantes bytes sao identicos. A origem do bootloader permanece inalterada.
+
+[Ambiente Oceano](../kernel/logs/u80/tcg/wallpaper-ocean.png) · [Dock personalizado](../kernel/logs/u80/tcg/dock-custom.png) · [Tema pessoal](../kernel/logs/u80/tcg/custom-theme.png).
