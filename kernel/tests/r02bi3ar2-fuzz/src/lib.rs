@@ -7,7 +7,11 @@
 //! fuzz targets exercise the exact same classifiers and CAS logic as the
 //! kernel — not a rewritten copy.
 
-#![no_std]
+// no_std for the libFuzzer targets; std under `cargo test` because the
+// #[path]-mounted production madt.rs carries a #[cfg(test)] module that uses
+// `std::vec!` / `std::vec::Vec` (the kernel never compiles that module on
+// host itself — r01a-host and this facade are its only test hosts).
+#![cfg_attr(not(test), no_std)]
 
 // Re-export the logical CPU model the production slot resolves against.
 pub mod arch {

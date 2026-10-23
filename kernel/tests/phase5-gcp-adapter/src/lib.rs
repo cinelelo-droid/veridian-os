@@ -12,11 +12,15 @@
 #![allow(unused_imports)]
 #![allow(clippy::all)]
 
+// The directory is named on the inline module itself (resolved from this
+// crate's src/ dir to kernel/src/guest_control/) rather than per-file paths
+// of the form `../../../../src/guest_control/wire.rs`: those are resolved
+// against the *non-existent* directory src/guest_control/, which Windows
+// normalises lexically but POSIX hosts (Linux/WSL) reject with "couldn't find
+// file". Same production files, portable on both.
+#[path = "../../../src/guest_control"]
 pub mod guest_control {
-    #[path = "../../../../src/guest_control/wire.rs"]
     pub mod wire;
-    #[path = "../../../../src/guest_control/state.rs"]
     pub mod state;
-    #[path = "../../../../src/guest_control/adapter.rs"]
     pub mod adapter;
 }
