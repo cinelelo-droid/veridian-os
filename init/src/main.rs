@@ -6698,7 +6698,18 @@ const SPAWN_OP_MEM: u64 = 19;
 /// duration). Reply: the same SPAWN_REPLY_* codes the write verb
 /// produces — OK/CREATED on commit, VFS_UNAVAILABLE when `vfs` is
 /// unreachable, CEILING/READONLY/BUSY/ERR for the typed refusals.
+
+///
+/// Numbering note (integration): the merged spawn-op table reserves
+/// 16..=19 for the lane-02/lane-16 VFS_COPY/VFS_RENAME pair and the
+/// WAIT/MEM ops, so this lane's PUSHFILE sits at 20 and PULLFILE at 21;
+/// nothing on this branch dispatches 16..19.
 const SPAWN_OP_VFS_PUSHFILE: u64 = 20;
+/// Lane-05 round-5 `gcp-agent` FILE_PULL stage-fill: word1 = name_len,
+/// words[2..6) carry the source name. Streams the named file off the
+/// mounted volume into the shared pull-stage page; reply is
+/// `SPAWN_REPLY_DATA | staged_len` or a typed refusal.
+const SPAWN_OP_VFS_PULLFILE: u64 = 21;
 /// No `vfs` binding could be reached (not registered, dead binding,
 /// or a mid-op transport failure) — mutation verbs report it; the
 /// read verbs fall back to initramfs instead of surfacing this.
@@ -7174,6 +7185,7 @@ fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
         SPAWN_OP_MEM => spawn_op_mem(),
         SPAWN_OP_VFS_PUSHFILE => spawn_op_vfs_pushfile(out),
 
+        SPAWN_OP_VFS_PULLFILE => spawn_op_vfs_pullfile(out),
         _ => {
             print("[spawn-srv] bad op word0\n");
             SPAWN_REPLY_BAD_OP
@@ -8627,6 +8639,104 @@ fn spawn_op_vfs_pushfile(out: &RecvOutput) -> u64 {
     }
     let payload = crate::gcp_agent::push_stage(len);
     spawn_vfs_write_commit(name, payload)
+}
+
+/// `gcp-agent` FILE_PULL stage-fill (lane-05 round-5): word1 = name_len,
+/// words[2..6) carry the source name in the same D3 four-word shape
+/// PUSHFILE takes. Reads the named entry off the mounted volume
+/// (stat → open(READ) → chunk stream → close) into the kernel-shared
+/// pull-stage page — `gcp_agent::pull_stage_*` owns the write side while
+/// the agent thread is blocked inside this very SYS_CALL; the COM2
+/// bridge then serves the staged bytes back to the host in ≤1 KiB
+/// checksummed windows. Reply: `SPAWN_REPLY_DATA | staged_len` on
+/// success — the same bit-63 tag `read` uses — else the typed refusal
+/// codes (NOT_FOUND for a name miss, VFS_UNAVAILABLE for an absent
+/// `vfs` binding or stage page, TOO_BIG for a file over the 2048-byte
+/// stage bound, BAD_NAME for an illegal name, VFS_ERR for a torn
+/// read stream).
+fn spawn_op_vfs_pullfile(out: &RecvOutput) -> u64 {
+    let name_len = (out.words[1] & 0xFFFF_FFFF) as usize;
+    if name_len == 0 || name_len > VFS_NAME_MAX || out.length < 6 {
+        print("[spawn-srv] vfs pullfile: malformed name bound\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    let mut name = [0u8; VFS_NAME_MAX];
+    for w in 0..4usize {
+        name[w * 8..w * 8 + 8].copy_from_slice(&out.words[2 + w].to_le_bytes());
+    }
+    let name = &name[..name_len];
+    if name[0] == b'.'
+        || !name
+            .iter()
+            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-')
+    {
+        print("[spawn-srv] vfs pullfile: illegal name bytes\n");
+        return SPAWN_REPLY_BAD_NAME;
+    }
+    if !crate::gcp_agent::pull_stage_live() {
+        print("[spawn-srv] vfs pullfile: stage page not mapped\n");
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let ep = vfs_connect();
+    if ep == u64::MAX {
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let nw = vfs_name_words(name);
+    let (tag, declared, _) = vfs_stat(ep, &nw);
+    if tag == d3::D3_OP_ERR {
+        print("[spawn-srv] vfs pullfile: name miss\n");
+        return SPAWN_REPLY_NOT_FOUND;
+    }
+    if tag != d3::D3_VFS_STAT {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    // The stage window IS the pull bound: a file outside it can never
+    // stream, so the refusal is typed up front rather than mid-file.
+    if declared == 0 || declared > d3::D3_VFS_STAGE_BYTES as u64 {
+        print("[spawn-srv] vfs pullfile: entry outside stage bound\n");
+        return SPAWN_REPLY_TOO_BIG;
+    }
+    let omsg = [d3::D3_VFS_OPEN, nw[0], nw[1], nw[2], nw[3], VFS_OPEN_READ];
+    if vfs_svc_send(ep, &omsg) != 0 {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let mut rx = RecvOutput::new();
+    let handle = vfs_svc_recv(&mut rx);
+    if handle == d3::D3_OP_ERR {
+        print("[spawn-srv] vfs pullfile: open refused\n");
+        return SPAWN_REPLY_NOT_FOUND;
+    }
+    if handle >= u64::MAX - 2 {
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    crate::gcp_agent::pull_stage_begin();
+    let rmsg = [d3::D3_VFS_READ, handle, declared];
+    if vfs_svc_send(ep, &rmsg) != 0 {
+        vfs_close_quiet(ep, handle);
+        vfs_drop();
+        return SPAWN_REPLY_VFS_UNAVAILABLE;
+    }
+    let received = {
+        let dst = crate::gcp_agent::pull_stage_data();
+        vfs_recv_chunk_stream(dst)
+    };
+    vfs_close_quiet(ep, handle);
+    if received == u64::MAX {
+        vfs_drop();
+        print("[spawn-srv] vfs pullfile: read stream torn\n");
+        return SPAWN_REPLY_VFS_ERR;
+    }
+    // The chunk stream is 48B-stride-padded — publish only the
+    // STAT-declared bytes so the bridge's stage == the file exactly.
+    let have = core::cmp::min(received as usize, declared as usize);
+    crate::gcp_agent::pull_stage_publish(have);
+    print("[spawn-srv] vfs pullfile staged ");
+    print_u64(have as u64);
+    print(" bytes\n");
+    SPAWN_REPLY_DATA | (have as u64)
 }
 
 /// Shared VFS commit tail for `write` and the agent's `PUSHFILE` op:

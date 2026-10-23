@@ -38,14 +38,17 @@
 
 use core::sync::atomic::{AtomicBool, Ordering};
 use veridian_shared::gcp_exec::{
-    GcpExecMailbox, GcpExecRequest, GcpExecResult, GcpPushRequest, GcpPushResult,
-    ERRNO_E2BIG, ERRNO_EACCES, ERRNO_EBUSY, ERRNO_EEXIST, ERRNO_EFBIG, ERRNO_EINVAL,
-    ERRNO_EIO, ERRNO_ENODEV, ERRNO_ENOENT, ERRNO_ENOEXEC, ERRNO_ENOMEM, ERRNO_EROFS, ERRNO_ETIMEDOUT,
-    FILE_PUSH_FLAG_BEGIN, FILE_PUSH_FLAG_COMMIT, FILE_PUSH_TOTAL_MAX, GCP_EXEC_ARGS_MAX,
-    GCP_EXEC_MAGIC, GCP_EXEC_NAME_MAX, GCP_EXEC_REQ_SLOTS, GCP_EXEC_RES_SLOTS,
-    GCP_EXEC_ST_DENIED, GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT, GCP_EXEC_USER_VA,
-    GCP_PUSH_CHUNK_MAX, GCP_PUSH_NAME_MAX, GCP_PUSH_REQ_SLOTS, GCP_PUSH_RES_SLOTS,
-    GCP_PUSH_ST_ACKED, GCP_PUSH_ST_COMMITTED, GCP_PUSH_ST_DENIED,
+    GcpExecMailbox, GcpExecRequest, GcpExecResult, GcpPullRequest, GcpPullResult,
+    GcpPullStage, GcpPushRequest, GcpPushResult, ERRNO_E2BIG, ERRNO_EACCES, ERRNO_EBUSY,
+    ERRNO_EEXIST, ERRNO_EFBIG, ERRNO_EINVAL, ERRNO_EIO, ERRNO_ENODEV, ERRNO_ENOENT,
+    ERRNO_ENOEXEC, ERRNO_ENOMEM, ERRNO_EROFS, ERRNO_ETIMEDOUT, FILE_PULL_TOTAL_MAX, FILE_PUSH_FLAG_BEGIN,
+    FILE_PUSH_FLAG_COMMIT, FILE_PUSH_TOTAL_MAX, GCP_EXEC_ARGS_MAX, GCP_EXEC_MAGIC,
+    GCP_EXEC_NAME_MAX, GCP_EXEC_REQ_SLOTS, GCP_EXEC_RES_SLOTS, GCP_EXEC_ST_DENIED,
+    GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT, GCP_EXEC_USER_VA, GCP_PULL_NAME_MAX,
+    GCP_PULL_REQ_SLOTS, GCP_PULL_RES_SLOTS, GCP_PULL_STAGE_MAGIC, GCP_PULL_STAGE_PADDED,
+    GCP_PULL_STAGE_USER_VA, GCP_PULL_ST_DENIED, GCP_PULL_ST_STAGED, GCP_PUSH_CHUNK_MAX,
+    GCP_PUSH_NAME_MAX, GCP_PUSH_REQ_SLOTS, GCP_PUSH_RES_SLOTS, GCP_PUSH_ST_ACKED,
+    GCP_PUSH_ST_COMMITTED, GCP_PUSH_ST_DENIED,
 };
 use veridian_shared::syscall_abi::{
     TelemetryData, FRAME_MAP_WRITE, SYS_CALL, SYS_ERR_IPC_TIMEOUT,
@@ -275,6 +278,43 @@ fn gcp_spawn_call(word0: u64, extras: &[u64], out: &mut libveridian::types::Recv
     ret
 }
 
+/// Tick budget for a transient `SPAWN_REPLY_VFS_UNAVAILABLE`: spawn-srv
+/// resolves its VFS endpoint lazily on the first timed wake after it
+/// comes online, so a VFS op that lands in that startup gap is refused
+/// `UNAVAILABLE` even though the filesystem is mounted and healthy
+/// (observed live: push COMMIT hit the gap and the bridge's in-flight
+/// bound fired first). The reply is transient, not a verdict — retry
+/// under a yield cadence until the endpoint resolves or the budget
+/// lapses. ~15 s stays far inside the bridge's 80 s in-flight bound,
+/// and a filesystem that truly never resolves still ends in the honest
+/// `ENODEV` reply — never a silent hang, never a fake success.
+const SPAWN_VFS_RETRY_TICKS: u64 = 1500;
+
+/// `gcp_spawn_call` for VFS-backed ops (PUSHFILE/PULLFILE): retries
+/// `SPAWN_REPLY_VFS_UNAVAILABLE` under `SPAWN_VFS_RETRY_TICKS`, all
+/// other replies return verbatim. `yield_now` between attempts keeps
+/// the retry cooperative — the agent is single-threaded and the
+/// caller's own deadline already bounds the whole in-flight request.
+fn gcp_spawn_call_vfs(word0: u64, extras: &[u64], out: &mut libveridian::types::RecvOutput) -> u64 {
+    // The budget arms on the FIRST `VFS_UNAVAILABLE` reply — never on
+    // entry: the call itself may queue behind spawn-srv's own boot for
+    // tens of seconds before anything answers, and charging that queue
+    // time against the retry window would cancel the very retries the
+    // endpoint-resolve gap needs.
+    let mut deadline: Option<u64> = None;
+    loop {
+        let reply = gcp_spawn_call(word0, extras, out);
+        if reply != crate::SPAWN_REPLY_VFS_UNAVAILABLE {
+            return reply;
+        }
+        let limit = *deadline.get_or_insert_with(|| uptime_ticks() + SPAWN_VFS_RETRY_TICKS);
+        if uptime_ticks() >= limit {
+            return reply;
+        }
+        yield_now();
+    }
+}
+
 /// One `FILE_PUSH` chunk end-to-end: validate → stage → (on COMMIT)
 /// commit through spawn-srv's VFS write path → result.
 fn gcp_handle_push(mbox: *mut GcpExecMailbox, req: &GcpPushRequest) {
@@ -398,7 +438,7 @@ fn gcp_handle_push(mbox: *mut GcpExecMailbox, req: &GcpPushRequest) {
         nw[3],
     ];
     let mut out = libveridian::types::RecvOutput::new();
-    let reply = gcp_spawn_call(crate::SPAWN_OP_VFS_PUSHFILE, &extras, &mut out);
+    let reply = gcp_spawn_call_vfs(crate::SPAWN_OP_VFS_PUSHFILE, &extras, &mut out);
     match reply {
         crate::SPAWN_REPLY_OK | crate::SPAWN_REPLY_VFS_CREATED => {
             result.status = GCP_PUSH_ST_COMMITTED;
@@ -463,6 +503,206 @@ fn gcp_drain_pushes(mbox: *mut GcpExecMailbox) {
                 .store(read.wrapping_add(1), Ordering::Release);
         }
         gcp_handle_push(mbox, &req);
+    }
+}
+
+// ── Lane-05 round-5: FILE_PULL executor ─────────────────────────────
+//
+// The kernel bridge forwards a wire `FILE_PULL` BEGIN onto the
+// mailbox's pull ring. This agent re-validates the request, then calls
+// spawn-srv's `SPAWN_OP_VFS_PULLFILE`, which streams the named file off
+// the mounted VRD1FS volume into the SHARED pull-stage page
+// (`GCP_PULL_STAGE_USER_VA` — kernel-mapped into init's VSpace). The
+// reply lands as a `GcpPullResult` (`STAGED` + `total_len`, or `DENIED`
+// + errno); the bridge then serves the staged bytes straight out of the
+// page in ≤1 KiB checksummed windows — file bytes never touch the
+// mailbox.
+
+/// Whether the kernel mapped + armed the pull-stage page into this
+/// VSpace — probed once at agent entry; a `false` means every PULLFILE
+/// answers `ENODEV` without touching the absent page.
+static PULL_STAGE_LIVE: AtomicBool = AtomicBool::new(false);
+
+/// Whether the shared pull-stage page is live. Checked by both the
+/// agent (early `ENODEV`) and spawn-srv's PULLFILE op (`UNAVAILABLE`).
+pub(crate) fn pull_stage_live() -> bool {
+    PULL_STAGE_LIVE.load(Ordering::Acquire)
+}
+
+/// Pull-stage page accessor for the PULLFILE op — the page is only
+/// sound to touch once [`pull_stage_live`] holds; the caller runs on
+/// spawn-srv while the agent blocks inside the PULLFILE SYS_CALL, so
+/// the syscall rendezvous is the exclusion proof (single writer).
+fn pull_stage() -> &'static mut GcpPullStage {
+    unsafe { &mut *(GCP_PULL_STAGE_USER_VA as *mut GcpPullStage) }
+}
+
+/// Opens a fill: clears `staged_len` and bumps the fill generation so a
+/// kernel-side reader can never mistake stale bytes for the live file.
+/// Called by the PULLFILE op immediately before the read stream.
+pub(crate) fn pull_stage_begin() {
+    let stage = pull_stage();
+    stage.staged_len.store(0, Ordering::Relaxed);
+    stage.generation.fetch_add(1, Ordering::Relaxed);
+}
+
+/// The padded data window `vfs_recv_chunk_stream` splices into — sized
+/// `GCP_PULL_STAGE_PADDED` so the chunk grid's zero-padded tail stride
+/// lands in bounds.
+pub(crate) fn pull_stage_data() -> &'static mut [u8] {
+    unsafe {
+        core::slice::from_raw_parts_mut(
+            pull_stage().data.as_mut_ptr(),
+            GCP_PULL_STAGE_PADDED,
+        )
+    }
+}
+
+/// Publishes a completed fill: `staged_len` store-Release is the edge
+/// the kernel observes (through the mailbox result's own release order)
+/// before it serves a single byte of `data`.
+pub(crate) fn pull_stage_publish(staged_len: usize) {
+    pull_stage()
+        .staged_len
+        .store(staged_len as u64, Ordering::Release);
+}
+
+/// Push a `FILE_PULL` completion onto the pull result ring — same SPSC
+/// discipline as `gcp_push_result_post`.
+fn gcp_pull_result_post(mbox: *mut GcpExecMailbox, result: &GcpPullResult) {
+    unsafe {
+        let write = (*mbox).pull_res_write.load(Ordering::Relaxed);
+        let read = (*mbox).pull_res_read.load(Ordering::Acquire);
+        if write.wrapping_sub(read) as usize >= GCP_PULL_RES_SLOTS {
+            print("[gcp-agent] pull result ring full — dropping result\n");
+            return;
+        }
+        let slot = (write as usize) % GCP_PULL_RES_SLOTS;
+        core::ptr::write_volatile(&raw mut (*mbox).pull_results[slot], *result);
+        (*mbox)
+            .pull_res_write
+            .store(write.wrapping_add(1), Ordering::Release);
+    }
+}
+
+/// One `FILE_PULL` open request end-to-end: re-validate the mailbox
+/// copy (untrusted), then PULLFILE-stages the named file and posts the
+/// `STAGED`/`DENIED` result. Every refusal is typed — `ENOENT` for a
+/// name miss, `ENODEV` for an absent stage or `vfs`, `EFBIG` for a file
+/// over the stage bound, `EINVAL` for an illegal name, `EIO` for a torn
+/// read or an incoherent reply.
+fn gcp_handle_pull(mbox: *mut GcpExecMailbox, req: &GcpPullRequest) {
+    let mut result = GcpPullResult {
+        request_id: req.request_id,
+        pull_token: req.pull_token,
+        total_len: 0,
+        status: GCP_PULL_ST_DENIED,
+        errno: ERRNO_EIO,
+    };
+    if req.name_len == 0
+        || req.name_len as usize > GCP_PULL_NAME_MAX
+        || !push_name_ok(&req.name[..req.name_len as usize])
+    {
+        result.errno = ERRNO_EINVAL;
+        gcp_pull_result_post(mbox, &result);
+        return;
+    }
+    if !pull_stage_live() {
+        print("[gcp-agent] pull refused: stage page absent\n");
+        result.errno = ERRNO_ENODEV;
+        gcp_pull_result_post(mbox, &result);
+        return;
+    }
+    // Pack the name for the PULLFILE op: extras[0] = name_len,
+    // extras[1..5] carry the four-word D3 name shape.
+    let name_len = req.name_len as usize;
+    let mut nw = [0u64; 4];
+    for (i, &b) in req.name[..name_len].iter().enumerate() {
+        nw[i / 8] |= (b as u64) << ((i % 8) * 8);
+    }
+    let extras = [name_len as u64, nw[0], nw[1], nw[2], nw[3]];
+    print("[gcp-agent] pull request: name='");
+    for &b in &req.name[..name_len] {
+        if (0x20..0x7f).contains(&b) {
+            print(core::str::from_utf8(&[b]).unwrap_or("?"));
+        }
+    }
+    print("' want=");
+    print_u64(u64::from(req.want_len));
+    print("\n");
+    let mut out = libveridian::types::RecvOutput::new();
+    let reply = gcp_spawn_call_vfs(crate::SPAWN_OP_VFS_PULLFILE, &extras, &mut out);
+    if reply == u64::MAX || reply == SYS_ERR_IPC_TIMEOUT {
+        result.errno = ERRNO_EIO;
+        print("[gcp-agent] pull: spawn-srv IPC failed\n");
+    } else if reply & crate::SPAWN_REPLY_DATA != 0 {
+        let staged = reply & !crate::SPAWN_REPLY_DATA;
+        if staged == 0 || staged > FILE_PULL_TOTAL_MAX {
+            // Incoherent reply — the stage bound is shared knowledge;
+            // a length outside it cannot name a real file.
+            result.errno = ERRNO_EIO;
+            print("[gcp-agent] pull: incoherent staged_len=");
+            print_u64(staged);
+            print("\n");
+        } else {
+            result.status = GCP_PULL_ST_STAGED;
+            result.total_len = staged;
+            result.errno = 0;
+            print("[gcp-agent] pull stage ok: name='");
+            for &b in &req.name[..name_len] {
+                if (0x20..0x7f).contains(&b) {
+                    print(core::str::from_utf8(&[b]).unwrap_or("?"));
+                }
+            }
+            print("' bytes=");
+            print_u64(staged);
+            print("\n");
+        }
+    } else {
+        match reply {
+            crate::SPAWN_REPLY_NOT_FOUND => {
+                result.errno = ERRNO_ENOENT;
+                print("[gcp-agent] pull: name miss\n");
+            }
+            crate::SPAWN_REPLY_VFS_UNAVAILABLE => {
+                result.errno = ERRNO_ENODEV;
+                print("[gcp-agent] pull: vfs unavailable\n");
+            }
+            crate::SPAWN_REPLY_TOO_BIG | crate::SPAWN_REPLY_VFS_CEILING => {
+                result.errno = ERRNO_EFBIG;
+                print("[gcp-agent] pull: file over stage bound\n");
+            }
+            crate::SPAWN_REPLY_BAD_NAME => {
+                result.errno = ERRNO_EINVAL;
+            }
+            _ => {
+                result.errno = ERRNO_EIO;
+                print("[gcp-agent] pull: spawn-srv reply=");
+                print_u64(reply);
+                print("\n");
+            }
+        }
+    }
+    gcp_pull_result_post(mbox, &result);
+}
+
+/// Drain every queued `FILE_PULL` open request (the ring is depth-1 —
+/// at most one pass does real work).
+fn gcp_drain_pulls(mbox: *mut GcpExecMailbox) {
+    loop {
+        let read = unsafe { (*mbox).pull_req_read.load(Ordering::Relaxed) };
+        let write = unsafe { (*mbox).pull_req_write.load(Ordering::Acquire) };
+        if read == write {
+            break;
+        }
+        let slot = (read as usize) % GCP_PULL_REQ_SLOTS;
+        let req = unsafe { core::ptr::read_volatile(&raw const (*mbox).pull_requests[slot]) };
+        unsafe {
+            (*mbox)
+                .pull_req_read
+                .store(read.wrapping_add(1), Ordering::Release);
+        }
+        gcp_handle_pull(mbox, &req);
     }
 }
 
@@ -782,6 +1022,24 @@ pub(crate) extern "C" fn gcp_agent_entry() -> ! {
         }
         yield_now();
     }
+    // Lane-05 round-5: probe the shared pull-stage page with the same
+    // slot-495 scratch frame — the mailbox probe left it minted but
+    // unmapped, so a *successful* map means the stage VA is a hole (a
+    // pre-round-5 kernel or a PMM-out boot): pull requests then refuse
+    // `ENODEV` without ever touching the absent page.
+    let stage_rc = frame_map(GCP_PROBE_FRAME_SLOT, GCP_PULL_STAGE_USER_VA, FRAME_MAP_WRITE);
+    if stage_rc != u64::MAX {
+        let _ = frame_unmap(GCP_PROBE_FRAME_SLOT);
+        print("[gcp-agent] no pull stage page — FILE_PULL refuses ENODEV\n");
+    } else {
+        let stage = GCP_PULL_STAGE_USER_VA as *const GcpPullStage;
+        if unsafe { (*stage).magic.load(Ordering::Acquire) } == GCP_PULL_STAGE_MAGIC {
+            PULL_STAGE_LIVE.store(true, Ordering::Release);
+            print("[gcp-agent] pull stage page live\n");
+        } else {
+            print("[gcp-agent] pull stage unarmed — FILE_PULL refuses ENODEV\n");
+        }
+    }
     // Publish liveness BEFORE the service loop: requests enqueued while
     // init was still booting are drained here, and the bridge switches
     // its in-flight bound from the absent-grace window to the short
@@ -810,6 +1068,8 @@ pub(crate) extern "C" fn gcp_agent_entry() -> ! {
         // Lane-05 round-4: FILE_PUSH chunks drain between exec
         // requests — same mailbox page, sibling ring.
         gcp_drain_pushes(mbox);
+        // Lane-05 round-5: FILE_PULL open requests drain likewise.
+        gcp_drain_pulls(mbox);
         yield_now();
     }
 }

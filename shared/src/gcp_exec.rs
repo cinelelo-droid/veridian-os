@@ -184,6 +184,13 @@ pub enum ExecError {
     InvalidExitCode,
     /// `signal` is non-zero for a non-signalled result or out of range.
     InvalidSignal,
+    /// `status` is not a known `GCP_*_ST_*` value on a file-transfer
+    /// response (lane-05 round-5 `FILE_PULL`), or a known status's
+    /// field interlocks (`errno`/`total_len`/`chunk_len`) contradict it.
+    InvalidStatus,
+    /// The integrity word (`chunk_sum`) does not match the chunk bytes —
+    /// the response is refused before a single byte is consumed.
+    ChecksumMismatch,
     /// Caller output storage is too small.
     BufferTooSmall,
 }
@@ -1039,6 +1046,398 @@ impl FilePushResult {
     }
 }
 
+// ─── FILE_PULL request/response payloads (lane-05 round-5) ─────────────
+//
+// `FILE_PULL` is the symmetric direction of `FILE_PUSH`: the host names a
+// file on the mounted VRD1FS volume and the guest streams its bytes back
+// over the same serial channel. The wire shape mirrors push's
+// request/response pacing — every request is an `EXTENSION` frame the
+// guest answers with one `EXTENSION|RESPONSE|ACK` `FilePullResp` —
+// except the *responses* carry the chunk payloads.
+//
+// Sequence: the peer sends a `BEGIN` request (seq 0, `file_off` 0,
+// `name` set, `want_len` = first window size). The guest agent resolves
+// the name through the D3 VFS client (`STAT` → `OPEN`/`READ` → `CLOSE`),
+// stages the file into the shared pull-stage page, and answers the BEGIN
+// with the first `want_len` bytes (status `DATA`, or `DONE` when that
+// window already reaches `total_len`). Later requests carry
+// `seq`/`file_off` walking the served extent strictly forward — the
+// bridge enforces continuity, a retransmitted BEGIN is answered from
+// the live stage (idempotent), and a BEGIN for a different token/name
+// restages. Every response chunk carries an FNV-1a-32 `chunk_sum` so a
+// torn stage or wire splice is *detected*, never silently consumed.
+
+/// Experimental message number for `FILE_PULL` (request + response pair).
+/// Extension space (`0x8000..`) — requires `Flags::EXTENSION`.
+pub const FILE_PULL_TYPE: u16 = 0x8003;
+
+/// Fixed `FILE_PULL` request payload — no variable tail (the host never
+/// sends file bytes on a pull; the name rides the `BEGIN` request only).
+/// Layout: token(8) flags(4) seq(4) file_off(4) want_len(4) name_len(4)
+/// rsvd(4) name[32].
+pub const FILE_PULL_REQ_LEN: usize = 64;
+/// Fixed `FILE_PULL` response prefix before the borrowed chunk.
+/// Layout: token(8) flags(4) seq(4) file_off(4) total_len(4)
+/// chunk_len(4) status(4) errno(4) chunk_sum(4).
+pub const FILE_PULL_RESP_PREFIX_LEN: usize = 40;
+/// Maximum bytes one `FILE_PULL` *response* chunk carries — same wire
+/// bound as `FILE_PUSH_CHUNK_MAX` (one request slot = one chunk).
+pub const FILE_PULL_CHUNK_MAX: usize = 1024;
+/// Maximum source-name bytes (VRD1FS name bound, same as push).
+pub const FILE_PULL_NAME_MAX: usize = 32;
+/// Guest file-size ceiling for a pull: the read stage is the same single
+/// 2048-byte VRD1FS window (`d3_contract::D3_VFS_STAGE_BYTES`) the push
+/// commits against — a `STAT`-declared size beyond it is refused `EFBIG`
+/// before a byte leaves the filesystem. No multi-range streaming exists:
+/// the stage is one window, the whole file must fit inside it.
+pub const FILE_PULL_TOTAL_MAX: u64 = 2048;
+/// Largest legal `FILE_PULL` response payload (prefix + one chunk).
+pub const FILE_PULL_RESP_MAX_LEN: usize = FILE_PULL_RESP_PREFIX_LEN + FILE_PULL_CHUNK_MAX;
+
+/// `FILE_PULL` request/response flag: this request opens (or retransmits
+/// the open of) a stream — seq 0, `file_off` 0, `name` present; on a
+/// *response* it marks the BEGIN answer (authoritative `total_len`).
+pub const FILE_PULL_FLAG_BEGIN: u32 = 1 << 0;
+/// All `FILE_PULL` flag bits implemented by this draft.
+pub const FILE_PULL_FLAGS_KNOWN: u32 = FILE_PULL_FLAG_BEGIN;
+
+/// `FilePullResp.status`: chunk served — `file_off + chunk_len <`
+/// `total_len`, more windows follow.
+pub const GCP_PULL_ST_DATA: u32 = 0;
+/// `FilePullResp.status`: this chunk delivered the stream's final byte
+/// (`file_off + chunk_len == total_len`).
+pub const GCP_PULL_ST_DONE: u32 = 1;
+/// `FilePullResp.status`: typed refusal — `errno` says why
+/// (`ENOENT`/`ENODEV`/`EFBIG`/`EINVAL`/`EAGAIN`/`ETIMEDOUT`/`EIO`…).
+pub const GCP_PULL_ST_DENIED: u32 = 2;
+/// `GcpPullResult.status` (mailbox only — never on the wire): the
+/// PULLFILE op staged the file into the shared pull page, `total_len`
+/// is the staged byte count. The bridge turns it into the BEGIN
+/// response's `DATA`/`DONE` answer.
+pub const GCP_PULL_ST_STAGED: u32 = 3;
+
+/// FNV-1a-32 over `chunk` — the integrity word on every pull response.
+/// Deliberately a *detection* checksum, not a MAC: the draft's failure
+/// model is torn/short writes and wire splices, not an adversarial
+/// guest; the kernel bridge and the host driver both compute it, so a
+/// bad stage can never pass a byte off as good data.
+pub fn pull_chunk_sum(chunk: &[u8]) -> u32 {
+    let mut h: u32 = 2_166_136_261;
+    for &b in chunk {
+        h = (h ^ u32::from(b)).wrapping_mul(16_777_619);
+    }
+    h
+}
+
+fn validate_pull_req_head(
+    flags: u32,
+    seq: u32,
+    file_off: u32,
+    want_len: u32,
+    name_len: usize,
+) -> Result<(), ExecError> {
+    if flags & !FILE_PULL_FLAGS_KNOWN != 0 {
+        return Err(ExecError::InvalidFlags);
+    }
+    let begin = flags & FILE_PULL_FLAG_BEGIN != 0;
+    // seq 0 opens a stream and must be flagged BEGIN — same strict
+    // pairing FILE_PUSH enforces (a BEGIN on a later seq would splice
+    // a fresh stream mid-flight).
+    if (seq == 0) != begin {
+        return Err(ExecError::InvalidFlags);
+    }
+    if begin && file_off != 0 {
+        return Err(ExecError::InvalidLength);
+    }
+    if want_len == 0 || want_len as usize > FILE_PULL_CHUNK_MAX {
+        return Err(ExecError::InvalidLength);
+    }
+    if name_len > FILE_PULL_NAME_MAX {
+        return Err(ExecError::ArgTooLong);
+    }
+    if begin && name_len == 0 {
+        return Err(ExecError::ArgEmpty);
+    }
+    // The name rides BEGIN only — a non-BEGIN request with a name is
+    // incoherent (which stream would it bind?).
+    if !begin && name_len != 0 {
+        return Err(ExecError::InvalidFlags);
+    }
+    Ok(())
+}
+
+/// Encode-side description of one `FILE_PULL` request.
+#[derive(Clone, Copy, Debug)]
+pub struct FilePullReqSpec<'a> {
+    /// Stream correlation token — non-zero, never `u64::MAX`.
+    pub pull_token: u64,
+    /// `FILE_PULL_FLAG_*` bits (`BEGIN` on the open request).
+    pub flags: u32,
+    /// 0-based window index — the receiver's next expected seq.
+    pub seq: u32,
+    /// Byte offset of the first wanted byte in the source file.
+    pub file_off: u32,
+    /// How many bytes this response may carry (`1..=FILE_PULL_CHUNK_MAX`).
+    pub want_len: u32,
+    /// Source name — required on `BEGIN`, must be empty elsewhere.
+    pub name: &'a [u8],
+}
+
+/// Decoded `FILE_PULL` request — borrows `name` from the frame payload.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FilePullReq<'a> {
+    /// Stream correlation token.
+    pub pull_token: u64,
+    /// `FILE_PULL_FLAG_*` bits.
+    pub flags: u32,
+    /// 0-based window index.
+    pub seq: u32,
+    /// Byte offset of the first wanted byte.
+    pub file_off: u32,
+    /// Requested window size.
+    pub want_len: u32,
+    /// Source name (present on `BEGIN`, empty otherwise).
+    pub name: &'a [u8],
+}
+
+impl FilePullReqSpec<'_> {
+    /// Validates and encodes the fixed 64-byte request payload.
+    pub fn encode(&self, out: &mut [u8]) -> Result<usize, ExecError> {
+        if !token_valid(self.pull_token) {
+            return Err(ExecError::InvalidToken);
+        }
+        validate_pull_req_head(
+            self.flags,
+            self.seq,
+            self.file_off,
+            self.want_len,
+            self.name.len(),
+        )?;
+        if self.name.contains(&0) {
+            return Err(ExecError::ArgInteriorNul);
+        }
+        if out.len() < FILE_PULL_REQ_LEN {
+            return Err(ExecError::BufferTooSmall);
+        }
+        out[..FILE_PULL_REQ_LEN].fill(0);
+        put_u64(out, 0, self.pull_token);
+        put_u32(out, 8, self.flags);
+        put_u32(out, 12, self.seq);
+        put_u32(out, 16, self.file_off);
+        put_u32(out, 20, self.want_len);
+        put_u32(out, 24, self.name.len() as u32);
+        // word 28 is the reserved field — the fill(0) above pins it.
+        out[32..32 + self.name.len()].copy_from_slice(self.name);
+        Ok(FILE_PULL_REQ_LEN)
+    }
+}
+
+impl<'a> FilePullReq<'a> {
+    /// Decodes and fully validates one `FILE_PULL` request payload.
+    pub fn decode(bytes: &'a [u8]) -> Result<Self, ExecError> {
+        if bytes.len() != FILE_PULL_REQ_LEN {
+            return Err(ExecError::InvalidLength);
+        }
+        if get_u32(bytes, 28)? != 0 {
+            return Err(ExecError::ReservedNotZero);
+        }
+        let pull_token = get_u64(bytes, 0)?;
+        let flags = get_u32(bytes, 8)?;
+        let seq = get_u32(bytes, 12)?;
+        let file_off = get_u32(bytes, 16)?;
+        let want_len = get_u32(bytes, 20)?;
+        let name_len = get_u32(bytes, 24)? as usize;
+        if !token_valid(pull_token) {
+            return Err(ExecError::InvalidToken);
+        }
+        validate_pull_req_head(flags, seq, file_off, want_len, name_len)?;
+        let name = &bytes[32..32 + name_len];
+        if name.contains(&0) {
+            return Err(ExecError::ArgInteriorNul);
+        }
+        Ok(Self {
+            pull_token,
+            flags,
+            seq,
+            file_off,
+            want_len,
+            name,
+        })
+    }
+}
+
+/// Encode-side description of one `FILE_PULL` response (the chunk-bearing
+/// direction — the guest's answer to one request).
+#[derive(Clone, Copy, Debug)]
+pub struct FilePullRespSpec<'a> {
+    /// Stream token echoed from the request.
+    pub pull_token: u64,
+    /// `FILE_PULL_FLAG_*` bits — `BEGIN` only on the seq-0 response.
+    pub flags: u32,
+    /// Window index echoed from the request.
+    pub seq: u32,
+    /// Byte offset this chunk starts at.
+    pub file_off: u32,
+    /// Authoritative staged file size (`0` on a DENIED response).
+    pub total_len: u32,
+    /// `GCP_PULL_ST_*` disposition (`DATA`/`DONE`/`DENIED`).
+    pub status: u32,
+    /// Refusal reason (`0` unless `DENIED`).
+    pub errno: u32,
+    /// Borrowed chunk bytes (empty only when `DENIED`).
+    pub chunk: &'a [u8],
+}
+
+/// Decoded `FILE_PULL` response — borrows `chunk` from the frame payload.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FilePullResp<'a> {
+    /// Stream token echoed from the request.
+    pub pull_token: u64,
+    /// `FILE_PULL_FLAG_*` bits.
+    pub flags: u32,
+    /// Window index echoed from the request.
+    pub seq: u32,
+    /// Byte offset this chunk starts at.
+    pub file_off: u32,
+    /// Authoritative staged file size.
+    pub total_len: u32,
+    /// `GCP_PULL_ST_*` disposition.
+    pub status: u32,
+    /// Refusal reason.
+    pub errno: u32,
+    /// Borrowed chunk bytes.
+    pub chunk: &'a [u8],
+}
+
+/// Validates the response's field interlocks (shared by encode/decode).
+/// `file_off + chunk_len` is computed in u64 so a hostile pair cannot
+/// wrap past the `total_len` bound.
+fn validate_pull_resp_head(
+    flags: u32,
+    seq: u32,
+    file_off: u32,
+    total_len: u32,
+    chunk_len: usize,
+    status: u32,
+    errno: u32,
+) -> Result<(), ExecError> {
+    if flags & !FILE_PULL_FLAGS_KNOWN != 0 {
+        return Err(ExecError::InvalidFlags);
+    }
+    // The BEGIN flag marks the seq-0 response only.
+    if (flags & FILE_PULL_FLAG_BEGIN != 0) && seq != 0 {
+        return Err(ExecError::InvalidFlags);
+    }
+    match status {
+        GCP_PULL_ST_DENIED => {
+            // Typed refusal: no file, no bytes — the *only* fields that
+            // may carry content are token/seq/file_off echoes.
+            if errno == 0 || chunk_len != 0 || total_len != 0 {
+                return Err(ExecError::InvalidFlags);
+            }
+        }
+        GCP_PULL_ST_DATA | GCP_PULL_ST_DONE => {
+            if errno != 0 {
+                return Err(ExecError::InvalidFlags);
+            }
+            if total_len == 0 || u64::from(total_len) > FILE_PULL_TOTAL_MAX {
+                return Err(ExecError::InvalidLength);
+            }
+            if chunk_len == 0 || chunk_len > FILE_PULL_CHUNK_MAX {
+                return Err(ExecError::ChunkTooLarge);
+            }
+            let end = u64::from(file_off) + chunk_len as u64;
+            match status {
+                GCP_PULL_ST_DATA if end < u64::from(total_len) => {}
+                GCP_PULL_ST_DONE if end == u64::from(total_len) => {}
+                _ => return Err(ExecError::InvalidLength),
+            }
+        }
+        _ => return Err(ExecError::InvalidStatus),
+    }
+    Ok(())
+}
+
+impl FilePullRespSpec<'_> {
+    /// Validates and encodes the response payload into `out`; returns
+    /// the payload length written (`FILE_PULL_RESP_PREFIX_LEN` + chunk).
+    pub fn encode(&self, out: &mut [u8]) -> Result<usize, ExecError> {
+        if !token_valid(self.pull_token) {
+            return Err(ExecError::InvalidToken);
+        }
+        validate_pull_resp_head(
+            self.flags,
+            self.seq,
+            self.file_off,
+            self.total_len,
+            self.chunk.len(),
+            self.status,
+            self.errno,
+        )?;
+        let total = FILE_PULL_RESP_PREFIX_LEN + self.chunk.len();
+        if out.len() < total {
+            return Err(ExecError::BufferTooSmall);
+        }
+        out[..total].fill(0);
+        put_u64(out, 0, self.pull_token);
+        put_u32(out, 8, self.flags);
+        put_u32(out, 12, self.seq);
+        put_u32(out, 16, self.file_off);
+        put_u32(out, 20, self.total_len);
+        put_u32(out, 24, self.chunk.len() as u32);
+        put_u32(out, 28, self.status);
+        put_u32(out, 32, self.errno);
+        out[FILE_PULL_RESP_PREFIX_LEN..total].copy_from_slice(self.chunk);
+        put_u32(out, 36, pull_chunk_sum(self.chunk));
+        Ok(total)
+    }
+}
+
+impl<'a> FilePullResp<'a> {
+    /// Decodes and fully validates one `FILE_PULL` response payload —
+    /// including the `chunk_sum` integrity word over the chunk bytes.
+    pub fn decode(bytes: &'a [u8]) -> Result<Self, ExecError> {
+        if bytes.len() < FILE_PULL_RESP_PREFIX_LEN {
+            return Err(ExecError::InvalidLength);
+        }
+        let chunk_len = get_u32(bytes, 24)? as usize;
+        let total = FILE_PULL_RESP_PREFIX_LEN
+            .checked_add(chunk_len)
+            .ok_or(ExecError::InvalidLength)?;
+        if total != bytes.len() {
+            return Err(ExecError::InvalidLength);
+        }
+        let pull_token = get_u64(bytes, 0)?;
+        if !token_valid(pull_token) {
+            return Err(ExecError::InvalidToken);
+        }
+        let flags = get_u32(bytes, 8)?;
+        let seq = get_u32(bytes, 12)?;
+        let file_off = get_u32(bytes, 16)?;
+        let total_len = get_u32(bytes, 20)?;
+        let status = get_u32(bytes, 28)?;
+        let errno = get_u32(bytes, 32)?;
+        let chunk_sum = get_u32(bytes, 36)?;
+        validate_pull_resp_head(
+            flags, seq, file_off, total_len, chunk_len, status, errno,
+        )?;
+        let chunk = &bytes[FILE_PULL_RESP_PREFIX_LEN..];
+        if pull_chunk_sum(chunk) != chunk_sum {
+            return Err(ExecError::ChecksumMismatch);
+        }
+        Ok(Self {
+            pull_token,
+            flags,
+            seq,
+            file_off,
+            total_len,
+            status,
+            errno,
+            chunk,
+        })
+    }
+}
+
 // ─── Kernel ↔ ring-3 exec mailbox (lane-05 round-2) ─────────────────────
 //
 // The COM2 `gcp-serial` bridge runs the GCP channel in kernel context and
@@ -1186,6 +1585,21 @@ pub struct GcpExecMailbox {
     pub push_requests: [GcpPushRequest; GCP_PUSH_REQ_SLOTS],
     /// Agent → kernel `FILE_PUSH` result ring.
     pub push_results: [GcpPushResult; GCP_PUSH_RES_SLOTS],
+    /// Kernel-side producer index for `FILE_PULL` file-open requests
+    /// (lane-05 round-5). Same tail-append discipline as the push rings:
+    /// the page is zeroed at init so earlier-round pairs still agree on
+    /// every field they know.
+    pub pull_req_write: core::sync::atomic::AtomicU32,
+    /// Agent-side consumer index for pull requests.
+    pub pull_req_read: core::sync::atomic::AtomicU32,
+    /// Agent-side producer index for pull results.
+    pub pull_res_write: core::sync::atomic::AtomicU32,
+    /// Kernel-side consumer index for pull results.
+    pub pull_res_read: core::sync::atomic::AtomicU32,
+    /// Kernel → agent `FILE_PULL` open-request ring.
+    pub pull_requests: [GcpPullRequest; GCP_PULL_REQ_SLOTS],
+    /// Agent → kernel `FILE_PULL` staging-result ring.
+    pub pull_results: [GcpPullResult; GCP_PULL_RES_SLOTS],
 }
 
 const _: () = assert!(core::mem::size_of::<GcpExecMailbox>() <= 4096);
@@ -1249,6 +1663,103 @@ pub struct GcpPushResult {
     /// Agent errno for `DENIED`, `0` otherwise.
     pub errno: u32,
 }
+
+// ─── Pull rings + shared pull-stage page (lane-05 round-5) ─────────────
+
+/// `FILE_PULL` ring depths: the bridge forwards at most one open request
+/// at a time (the peer waits for each `FilePullResp`), so one request
+/// slot can never fill; two result slots absorb a late answer landing
+/// beside a fresh one.
+pub const GCP_PULL_REQ_SLOTS: usize = 1;
+pub const GCP_PULL_RES_SLOTS: usize = 2;
+/// Longest source name one pull request carries (VRD1FS bound, same as
+/// `FILE_PULL_NAME_MAX`).
+pub const GCP_PULL_NAME_MAX: usize = FILE_PULL_NAME_MAX;
+
+/// One kernel → agent `FILE_PULL` open request: the owning shape of the
+/// `BEGIN` request's name + token (the mailbox cannot borrow).
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct GcpPullRequest {
+    /// Wire `request_id` the staged response must echo.
+    pub request_id: u64,
+    /// Wire `pull_token` the result must echo.
+    pub pull_token: u64,
+    /// First window size the `BEGIN` asked for (informational — the
+    /// agent stages the whole file; the bridge serves the windows).
+    pub want_len: u32,
+    /// Valid bytes in `name` (<= `GCP_PULL_NAME_MAX`).
+    pub name_len: u32,
+    /// Source name, NUL-padded.
+    pub name: [u8; GCP_PULL_NAME_MAX],
+}
+
+/// One agent → kernel `FILE_PULL` staging completion. `STAGED` means
+/// `total_len` bytes sit in the shared pull-stage page and the bridge
+/// may serve windows; `DENIED` + `errno` is the typed refusal. The
+/// kernel re-validates before encoding — mailbox data is untrusted.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct GcpPullResult {
+    /// Echoed `request_id` from the request.
+    pub request_id: u64,
+    /// Echoed `pull_token` from the request.
+    pub pull_token: u64,
+    /// Staged byte count on `GCP_PULL_ST_STAGED` (<=
+    /// `FILE_PULL_TOTAL_MAX`); `0` on `DENIED`.
+    pub total_len: u64,
+    /// `GCP_PULL_ST_STAGED` or `GCP_PULL_ST_DENIED`.
+    pub status: u32,
+    /// Agent errno for `DENIED`, `0` otherwise.
+    pub errno: u32,
+}
+
+/// Fixed user-space vaddr of the shared pull-stage page — one page above
+/// the exec mailbox (`GCP_EXEC_USER_VA`). The kernel maps it into every
+/// new VSpace (same discipline as the mailbox page): the spawn service
+/// streams the named file into it under the agent's PULLFILE call while
+/// the kernel reads the staged bytes back through the direct map.
+pub const GCP_PULL_STAGE_USER_VA: u64 = 0x7FFF_FF02_0000;
+/// `GcpPullStage.magic` once the kernel initialized the page
+/// ("VGX_PLS1" — little-endian).
+pub const GCP_PULL_STAGE_MAGIC: u64 = 0x5647_585F_504C_5331;
+/// Staged-file capacity — `FILE_PULL_TOTAL_MAX`, the VRD1FS
+/// single-stage bound.
+pub const GCP_PULL_STAGE_BYTES: usize = FILE_PULL_TOTAL_MAX as usize;
+/// Data region size including the chunk-stride pad the D3 read stream
+/// can legally splice past `staged_len`: the 2048-byte window reads in
+/// `D3_CHUNK_BYTES` strides (48 × 43 = 2064), so the region must absorb
+/// one stride's overshoot.
+pub const GCP_PULL_STAGE_PADDED: usize = crate::d3_contract::D3_VFS_STAGE_PADDED;
+
+/// The shared pull-stage page (repr(C), exactly one page). The spawn
+/// service's PULLFILE handler streams `STAT`-declared file bytes into
+/// `data`, publishes `staged_len` with a Release store, then answers the
+/// agent; the kernel-side bridge only reads the page *after* observing
+/// the matching `GcpPullResult`, so no lock is needed — the mailbox
+/// reply is the synchronizing edge.
+#[repr(C)]
+pub struct GcpPullStage {
+    /// `GCP_PULL_STAGE_MAGIC` once the kernel initialized the page.
+    pub magic: core::sync::atomic::AtomicU64,
+    /// Bytes the PULLFILE op last staged — `0` while a fill is in
+    /// flight (`pull_stage_begin` clears it before the read stream
+    /// writes, `pull_stage_publish` stores Release after).
+    pub staged_len: core::sync::atomic::AtomicU64,
+    /// Fill generation — bumps per stage attempt so a kernel-side
+    /// reader can never mistake stale bytes for the live file.
+    pub generation: core::sync::atomic::AtomicU64,
+    /// Reserved — must stay zero.
+    pub _rsvd: u64,
+    /// Staged file bytes; only `[..staged_len]` is meaningful. Sized
+    /// for the padded read stream (a `D3_CHUNK_BYTES` stride may write
+    /// <48 bytes past the declared length).
+    pub data: [u8; GCP_PULL_STAGE_PADDED],
+    /// Padding to exactly one page.
+    pub _pad: [u8; 4096 - 32 - GCP_PULL_STAGE_PADDED],
+}
+
+const _: () = assert!(core::mem::size_of::<GcpPullStage>() == 4096);
 
 // ─── Little-endian helpers (payload-local, mirror wire.rs style) ────────
 

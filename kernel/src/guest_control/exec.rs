@@ -44,18 +44,22 @@
 use crate::guest_control::state::Negotiation;
 use crate::guest_control::wire::{
     encode_frame, DecodeError, Flags, Frame, Header, StatusCode, Version, BASE_HEADER_LEN,
-    FEATURE_GUEST_EXEC, FEATURE_GUEST_FILE_PUSH,
+    FEATURE_GUEST_EXEC, FEATURE_GUEST_FILE_PULL, FEATURE_GUEST_FILE_PUSH,
 };
 use veridian_shared::gcp_exec::{
     ExecCommand, ExecCommandSpec, ExecError, ExecOutput, ExecOutputSpec, ExecResultPayload,
-    FilePushChunk, FilePushChunkSpec, FilePushResult, EXEC_COMMAND_TYPE, EXEC_OUTPUT_TYPE,
-    FILE_PUSH_CHUNK_MAX, FILE_PUSH_NAME_MAX, FILE_PUSH_TYPE,
+    FilePullReq, FilePullReqSpec, FilePullResp, FilePullRespSpec, FilePushChunk,
+    FilePushChunkSpec, FilePushResult, EXEC_COMMAND_TYPE, EXEC_OUTPUT_TYPE, FILE_PULL_NAME_MAX,
+    FILE_PULL_TYPE, FILE_PUSH_CHUNK_MAX, FILE_PUSH_NAME_MAX, FILE_PUSH_TYPE,
 };
 
 /// Tests whether a raw header message type belongs to the exec extension
-/// family (`EXEC_COMMAND`/`EXEC_OUTPUT`/`FILE_PUSH`).
+/// family (`EXEC_COMMAND`/`EXEC_OUTPUT`/`FILE_PUSH`/`FILE_PULL`).
 pub const fn is_exec_message_type(raw: u16) -> bool {
-    raw == EXEC_COMMAND_TYPE || raw == EXEC_OUTPUT_TYPE || raw == FILE_PUSH_TYPE
+    raw == EXEC_COMMAND_TYPE
+        || raw == EXEC_OUTPUT_TYPE
+        || raw == FILE_PUSH_TYPE
+        || raw == FILE_PULL_TYPE
 }
 
 /// The negotiated feature bit a raw extension kind requires — the only
@@ -63,6 +67,7 @@ pub const fn is_exec_message_type(raw: u16) -> bool {
 pub const fn required_feature_for(raw: u16) -> u64 {
     match raw {
         FILE_PUSH_TYPE => FEATURE_GUEST_FILE_PUSH,
+        FILE_PULL_TYPE => FEATURE_GUEST_FILE_PULL,
         _ => FEATURE_GUEST_EXEC,
     }
 }
@@ -76,7 +81,9 @@ pub const fn required_feature_for(raw: u16) -> u64 {
 /// `EXEC_OUTPUT` admits only the event shape (`EXTENSION|EVENT`).
 /// `FILE_PUSH` (lane-05 round-4) is a chunked request/response kind —
 /// every host→guest chunk is an `EXTENSION` request answered by one
-/// `EXTENSION|RESPONSE|ACK` `FilePushResult`. Any other combination —
+/// `EXTENSION|RESPONSE|ACK` `FilePushResult`. `FILE_PULL` (lane-05
+/// round-5) shares the same request/response shape with the bytes
+/// flowing guest→host inside the responses. Any other combination —
 /// including `CANCEL`, bare `RESPONSE`, or `EVENT` on a
 /// request/response kind — is rejected.
 pub const fn validate_exec_flags(raw: u16, flags: Flags) -> Result<(), DecodeError> {
@@ -85,7 +92,7 @@ pub const fn validate_exec_flags(raw: u16, flags: Flags) -> Result<(), DecodeErr
     }
     let base = flags.bits() & !Flags::EXTENSION;
     let valid = match raw {
-        EXEC_COMMAND_TYPE | FILE_PUSH_TYPE => {
+        EXEC_COMMAND_TYPE | FILE_PUSH_TYPE | FILE_PULL_TYPE => {
             base == 0 || base == (Flags::RESPONSE | Flags::ACK)
         }
         EXEC_OUTPUT_TYPE => base == Flags::EVENT,
@@ -345,6 +352,81 @@ pub fn encode_file_push_result_frame(
     encode_frame(header, &[], &payload, out).map_err(ExecAdapterError::Encode)
 }
 
+/// Serializes a `FILE_PULL` request (`EXTENSION` only) into `out` —
+/// the peer-side counterpart of [`encode_file_pull_response_frame`].
+/// The fixed 64-byte request payload is encoded in place at the payload
+/// offset; `request_id` must be non-zero. Hosts use this to drive the
+/// stop-and-wait stream: one window request per response, `BEGIN` opens
+/// the file and later requests advance `seq`/`file_off`.
+pub fn encode_file_pull_request_frame(
+    spec: &FilePullReqSpec<'_>,
+    request_id: u64,
+    epoch: u64,
+    version: Version,
+    out: &mut [u8],
+) -> Result<usize, ExecAdapterError> {
+    if out.len() < BASE_HEADER_LEN as usize {
+        return Err(ExecAdapterError::Encode(DecodeError::OutputTooSmall));
+    }
+    let payload_len = spec
+        .encode(&mut out[BASE_HEADER_LEN as usize..])
+        .map_err(ExecAdapterError::Payload)?;
+    seal_extension_frame(
+        FILE_PULL_TYPE,
+        Flags::EXTENSION,
+        request_id,
+        epoch,
+        StatusCode::OK,
+        payload_len,
+        version,
+        out,
+    )
+}
+
+/// `FILE_PULL`-typed variant of [`encode_ext_refusal_frame`] — the
+/// refusal a pull request earns when `guest_file_pull` was not
+/// negotiated.
+pub fn encode_pull_refusal_frame(
+    request_id: u64,
+    epoch: u64,
+    status: StatusCode,
+    version: Version,
+    out: &mut [u8],
+) -> Result<usize, ExecAdapterError> {
+    encode_ext_refusal_frame(FILE_PULL_TYPE, request_id, epoch, status, version, out)
+}
+
+/// Serializes a `FILE_PULL` response (`EXTENSION|RESPONSE|ACK`) into
+/// `out` — the chunk-bearing direction. `request_id` echoes the
+/// request's correlation ID; the header status is `OK` — the outcome is
+/// carried by the response prefix's `status`/`errno`, not the transport
+/// status (a `DENIED` file pull is still an `OK` transport frame, the
+/// same asymmetry `FilePushResult` uses).
+pub fn encode_file_pull_response_frame(
+    spec: &FilePullRespSpec<'_>,
+    request_id: u64,
+    epoch: u64,
+    version: Version,
+    out: &mut [u8],
+) -> Result<usize, ExecAdapterError> {
+    if out.len() < BASE_HEADER_LEN as usize {
+        return Err(ExecAdapterError::Encode(DecodeError::OutputTooSmall));
+    }
+    let payload_len = spec
+        .encode(&mut out[BASE_HEADER_LEN as usize..])
+        .map_err(ExecAdapterError::Payload)?;
+    seal_extension_frame(
+        FILE_PULL_TYPE,
+        Flags::EXTENSION | Flags::RESPONSE | Flags::ACK,
+        request_id,
+        epoch,
+        StatusCode::OK,
+        payload_len,
+        version,
+        out,
+    )
+}
+
 /// Serializes an `EXEC_OUTPUT` capture event (`EXTENSION|EVENT`,
 /// `request_id = 0`) into `out`, encoding the chunk payload in place.
 pub fn encode_exec_output_frame(
@@ -447,6 +529,34 @@ pub struct DeferredPush {
     pub chunk: [u8; FILE_PUSH_CHUNK_MAX],
 }
 
+/// An admitted `FILE_PULL` request parked for the transport binding
+/// (lane-05 round-5: the COM2 bridge either serves a window from the
+/// shared pull-stage page itself or forwards a `BEGIN` to the init
+/// agent's pull ring so the PULLFILE op stages the named file).
+///
+/// Owning mirror of [`FilePullReq`]: the mailbox slot cannot borrow,
+/// so `name` is copied into a fixed array bounded by the same schema
+/// constant the decoder enforced.
+#[derive(Clone, Copy, Debug)]
+pub struct DeferredPull {
+    /// Header correlation id the response must echo.
+    pub request_id: u64,
+    /// `pull_token` the response must echo.
+    pub pull_token: u64,
+    /// `FILE_PULL_FLAG_*` bits (`BEGIN` on the open request).
+    pub flags: u32,
+    /// Window index the response must echo.
+    pub seq: u32,
+    /// Byte offset of the first wanted byte.
+    pub file_off: u32,
+    /// Requested window size (`1..=FILE_PULL_CHUNK_MAX`).
+    pub want_len: u32,
+    /// Valid bytes in `name` (`0` on non-`BEGIN` requests).
+    pub name_len: usize,
+    /// Source name (present on `BEGIN` only).
+    pub name: [u8; FILE_PULL_NAME_MAX],
+}
+
 /// One decoded exec-extension frame, payload-validated.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExecInbound<'a> {
@@ -501,6 +611,28 @@ pub enum ExecInbound<'a> {
         /// Decoded chunk result, present iff `status == OK`.
         result: Option<FilePushResult>,
     },
+    /// A well-formed `FILE_PULL` window request (lane-05 round-5).
+    PullReq {
+        /// Header correlation ID (non-zero).
+        request_id: u64,
+        /// Header epoch.
+        epoch: u64,
+        /// Decoded bounded window request.
+        req: FilePullReq<'a>,
+    },
+    /// A `FILE_PULL` chunk-bearing response. `resp` is `Some` when the
+    /// header status is `OK`; a non-`OK` status carries an empty payload
+    /// and `None` — the same refusal-shape split `PushResult` uses.
+    PullResp {
+        /// Header correlation ID (non-zero).
+        request_id: u64,
+        /// Header epoch.
+        epoch: u64,
+        /// Header transport status.
+        status: StatusCode,
+        /// Decoded chunk response, present iff `status == OK`.
+        resp: Option<FilePullResp<'a>>,
+    },
 }
 
 /// Maps a decoded [`Frame`] to its exec-extension class — admission gated.
@@ -509,7 +641,8 @@ pub enum ExecInbound<'a> {
 /// `classify_inbound`. For an exec kind, admission requires its own
 /// feature bit in the session's *committed* negotiated set
 /// ([`FEATURE_GUEST_EXEC`] for `EXEC_COMMAND`/`EXEC_OUTPUT`,
-/// [`FEATURE_GUEST_FILE_PUSH`] for `FILE_PUSH`) — i.e. the `Negotiation`
+/// [`FEATURE_GUEST_FILE_PUSH`] for `FILE_PUSH`,
+/// [`FEATURE_GUEST_FILE_PULL`] for `FILE_PULL`) — i.e. the `Negotiation`
 /// machine reached `Ready` and both HELLOs advertised the bit. Without
 /// it the frame fails closed with [`ExecAdapterError::FeatureNotNegotiated`]
 /// before flag or payload inspection; the negotiated bit is the only key
@@ -600,6 +733,38 @@ pub fn classify_exec<'a>(
                     request_id: frame.header.request_id,
                     epoch: frame.header.epoch,
                     chunk,
+                }))
+            }
+        }
+        FILE_PULL_TYPE => {
+            if frame.header.flags.contains(Flags::RESPONSE) {
+                if frame.header.status == StatusCode::OK {
+                    let resp = FilePullResp::decode(frame.payload)
+                        .map_err(ExecAdapterError::Payload)?;
+                    Ok(Some(ExecInbound::PullResp {
+                        request_id: frame.header.request_id,
+                        epoch: frame.header.epoch,
+                        status: frame.header.status,
+                        resp: Some(resp),
+                    }))
+                } else {
+                    if !frame.payload.is_empty() {
+                        return Err(ExecAdapterError::UnexpectedPayload);
+                    }
+                    Ok(Some(ExecInbound::PullResp {
+                        request_id: frame.header.request_id,
+                        epoch: frame.header.epoch,
+                        status: frame.header.status,
+                        resp: None,
+                    }))
+                }
+            } else {
+                let req =
+                    FilePullReq::decode(frame.payload).map_err(ExecAdapterError::Payload)?;
+                Ok(Some(ExecInbound::PullReq {
+                    request_id: frame.header.request_id,
+                    epoch: frame.header.epoch,
+                    req,
                 }))
             }
         }

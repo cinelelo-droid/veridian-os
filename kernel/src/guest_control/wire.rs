@@ -68,10 +68,18 @@ pub const FEATURE_GUEST_EXEC: u64 = 1 << EXTENSION_FEATURE_SHIFT;
 /// `guest_exec` (`gcp-exec`); independent bit so a peer can negotiate
 /// exec-only or push-only.
 pub const FEATURE_GUEST_FILE_PUSH: u64 = 1 << (EXTENSION_FEATURE_SHIFT + 1);
+/// Draft extension feature `guest_file_pull` (lane-05 round-5): the
+/// advertising peer accepts `FILE_PULL` extension frames — the
+/// guest→host symmetric of `FILE_PUSH` (host names a VRD1FS file, the
+/// agent stages it through the D3 VFS client, and the bridge streams
+/// ≤1 KiB checksummed chunks back). Same compile gate (`gcp-exec`),
+/// independent bit so a peer can negotiate pull without push.
+pub const FEATURE_GUEST_FILE_PULL: u64 = 1 << (EXTENSION_FEATURE_SHIFT + 2);
 /// Feature bits contributed by compiled extension drafts, beyond the
 /// ratified registry set.
 #[cfg(feature = "gcp-exec")]
-pub const EXTENSION_FEATURES: u64 = FEATURE_GUEST_EXEC | FEATURE_GUEST_FILE_PUSH;
+pub const EXTENSION_FEATURES: u64 =
+    FEATURE_GUEST_EXEC | FEATURE_GUEST_FILE_PUSH | FEATURE_GUEST_FILE_PULL;
 /// Feature bits contributed by compiled extension drafts — empty when no
 /// extension feature is compiled in.
 #[cfg(not(feature = "gcp-exec"))]
@@ -134,6 +142,10 @@ pub const EXTENSION_FEATURE_TABLE: &[FeatureBit] = &[
     FeatureBit {
         name: "guest_file_push",
         bit: FEATURE_GUEST_FILE_PUSH,
+    },
+    FeatureBit {
+        name: "guest_file_pull",
+        bit: FEATURE_GUEST_FILE_PULL,
     },
 ];
 /// Extension rows of the negotiable feature table — empty when no draft

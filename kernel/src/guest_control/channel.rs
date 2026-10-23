@@ -118,13 +118,15 @@ use crate::guest_control::wire::{Flags, StatusCode, Version, BASE_HEADER_LEN};
 #[cfg(feature = "gcp-exec")]
 use crate::guest_control::exec::{
     classify_exec, encode_exec_refusal_frame, encode_exec_result_frame,
-    encode_file_push_result_frame, encode_push_refusal_frame, exec_not_implemented_response,
-    DeferredExec, DeferredPush, ExecAdapterError, ExecInbound, DEFERRED_ARGV0_MAX,
+    encode_file_pull_response_frame, encode_file_push_result_frame, encode_pull_refusal_frame,
+    encode_push_refusal_frame, exec_not_implemented_response, DeferredExec, DeferredPull,
+    DeferredPush, ExecAdapterError, ExecInbound, DEFERRED_ARGV0_MAX,
 };
 #[cfg(feature = "gcp-exec")]
 use veridian_shared::gcp_exec::{
-    ExecResultPayload, FilePushResult, EXEC_COMMAND_TYPE, ERRNO_E2BIG, ERRNO_EAGAIN,
-    ERRNO_ENOSYS, FILE_PUSH_TYPE, GCP_EXEC_ARGS_MAX,
+    ExecResultPayload, FilePullRespSpec, FilePushResult, EXEC_COMMAND_TYPE, ERRNO_E2BIG,
+    ERRNO_EAGAIN, ERRNO_ENOSYS, FILE_PULL_NAME_MAX, FILE_PULL_TYPE, FILE_PUSH_TYPE,
+    GCP_EXEC_ARGS_MAX, GCP_PULL_ST_DENIED,
 };
 
 /// Default RX reassembly capacity for a channel bound to a stream
@@ -261,6 +263,13 @@ pub struct ChannelStats {
     /// Malformed `FILE_PUSH` frames (flag/payload violations after
     /// admission).
     pub push_errors: u64,
+    /// `FILE_PULL` window requests admitted for dispatch — parked for
+    /// the deferred binding or answered by the ENOSYS stub (lane-05
+    /// round-5).
+    pub pull_dispatched: u64,
+    /// Malformed `FILE_PULL` frames (flag/payload violations after
+    /// admission).
+    pub pull_errors: u64,
     /// Host → guest bytes queued for the transport.
     pub tx_queued: u64,
     /// Host → guest bytes popped by the transport.
@@ -762,6 +771,19 @@ pub struct GuestChannel<const RX_CAP: usize = CHANNEL_RX_CAPACITY, const TX_CAP:
     /// `DENIED`/`EAGAIN`).
     #[cfg(feature = "gcp-exec")]
     pending_push: Option<DeferredPush>,
+    /// Lane-05 round-5: same deferred-fulfillment switch for
+    /// `FILE_PULL` window requests. Off: an admitted request is answered
+    /// by the `DENIED`/`ENOSYS` stub. On (`set_pull_deferred`): requests
+    /// park in `pending_pull` for the transport binding — a `BEGIN` goes
+    /// to the agent's pull ring to stage the file; later windows are
+    /// served straight from the shared pull-stage page.
+    #[cfg(feature = "gcp-exec")]
+    pull_deferred: bool,
+    /// The one parked `FILE_PULL` request awaiting binding fulfillment
+    /// (single-slot bound — a second request while parked is refused
+    /// `DENIED`/`EAGAIN`).
+    #[cfg(feature = "gcp-exec")]
+    pending_pull: Option<DeferredPull>,
 }
 
 impl<const RX_CAP: usize, const TX_CAP: usize> core::fmt::Debug
@@ -803,6 +825,10 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
             push_deferred: false,
             #[cfg(feature = "gcp-exec")]
             pending_push: None,
+            #[cfg(feature = "gcp-exec")]
+            pull_deferred: false,
+            #[cfg(feature = "gcp-exec")]
+            pending_pull: None,
         })
     }
 
@@ -993,6 +1019,10 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
                                 self.push_deferred,
                                 #[cfg(feature = "gcp-exec")]
                                 &mut self.pending_push,
+                                #[cfg(feature = "gcp-exec")]
+                                self.pull_deferred,
+                                #[cfg(feature = "gcp-exec")]
+                                &mut self.pending_pull,
                                 &frame,
                             ),
                             Err(error) => {
@@ -1177,6 +1207,60 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
         Ok(len)
     }
 
+    /// Lane-05 round-5: switches `FILE_PULL` dispatch from the
+    /// synchronous `DENIED`/`ENOSYS` stub to deferred fulfillment. With
+    /// deferral on, every admitted window request is parked in
+    /// [`pending_pull`](Self::take_pending_pull) for the transport
+    /// binding to consume via [`take_pending_pull`] and answer later via
+    /// [`respond_pull_result`]. Default off — sessions that never enable
+    /// it keep the stub bit-for-bit.
+    #[cfg(feature = "gcp-exec")]
+    pub fn set_pull_deferred(&mut self, on: bool) {
+        self.pull_deferred = on;
+        if !on {
+            self.pending_pull = None;
+        }
+    }
+
+    /// Whether a pull fulfillment is still outstanding — the binding
+    /// uses this to bound its agent-side wait.
+    #[cfg(feature = "gcp-exec")]
+    pub fn pull_pending(&self) -> bool {
+        self.pending_pull.is_some()
+    }
+
+    /// Takes the parked `FILE_PULL` request for asynchronous
+    /// fulfillment. The channel stays response-quiet until the binding
+    /// answers the returned `request_id` with [`respond_pull_result`].
+    #[cfg(feature = "gcp-exec")]
+    pub fn take_pending_pull(&mut self) -> Option<DeferredPull> {
+        self.pending_pull.take()
+    }
+
+    /// Writes the `FilePullResp` frame for a parked request:
+    /// `EXTENSION|RESPONSE|ACK`, echoed `request_id`, `OK` header status
+    /// with the 40-byte prefix + chunk payload — the chunk-bearing
+    /// direction of the pull stream. `Err` means the spec failed schema
+    /// validation (status/errno/offset interlocks, checksum field
+    /// coherence) or the frame would not encode.
+    #[cfg(feature = "gcp-exec")]
+    pub fn respond_pull_result(
+        &mut self,
+        request_id: u64,
+        spec: &FilePullRespSpec<'_>,
+    ) -> Result<usize, ExecAdapterError> {
+        let mut out = [0u8; 2048];
+        let len = encode_file_pull_response_frame(
+            spec,
+            request_id,
+            self.epoch,
+            Version::CURRENT,
+            &mut out,
+        )?;
+        enqueue_tx(&mut self.tx, &out[..len], &mut self.stats);
+        Ok(len)
+    }
+
     /// Routes one non-HELLO frame: extension dispatch under `gcp-exec`
     /// (gated on the committed negotiated bit, refusals per the documented
     /// policy), else ratified classification — counted for audit, then
@@ -1192,6 +1276,8 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
         #[cfg(feature = "gcp-exec")] pending_exec: &mut Option<DeferredExec>,
         #[cfg(feature = "gcp-exec")] push_deferred: bool,
         #[cfg(feature = "gcp-exec")] pending_push: &mut Option<DeferredPush>,
+        #[cfg(feature = "gcp-exec")] pull_deferred: bool,
+        #[cfg(feature = "gcp-exec")] pending_pull: &mut Option<DeferredPull>,
         frame: &Frame<'_>,
     ) {
         #[cfg(not(feature = "gcp-exec"))]
@@ -1375,6 +1461,86 @@ impl<const RX_CAP: usize, const TX_CAP: usize> GuestChannel<RX_CAP, TX_CAP> {
                     }
                     return;
                 }
+                Ok(Some(ExecInbound::PullReq {
+                    request_id, req, ..
+                })) => {
+                    if pull_deferred {
+                        // Lane-05 round-5: park the window request for
+                        // the transport binding — a BEGIN is forwarded
+                        // to the agent's pull ring (stage the named
+                        // file), a data request is answered from the
+                        // shared pull-stage page. Same single-slot
+                        // bound as push: a second request while parked
+                        // is refused DENIED/EAGAIN.
+                        if pending_pull.is_some() {
+                            let spec = FilePullRespSpec {
+                                pull_token: req.pull_token,
+                                flags: 0,
+                                seq: req.seq,
+                                file_off: req.file_off,
+                                total_len: 0,
+                                status: GCP_PULL_ST_DENIED,
+                                errno: ERRNO_EAGAIN,
+                                chunk: &[],
+                            };
+                            let mut out = [0u8; 256];
+                            match encode_file_pull_response_frame(
+                                &spec,
+                                request_id,
+                                epoch,
+                                Version::CURRENT,
+                                &mut out,
+                            ) {
+                                Ok(len) => {
+                                    enqueue_tx(tx, &out[..len], stats);
+                                    stats.pull_dispatched += 1;
+                                }
+                                Err(_) => stats.pull_errors += 1,
+                            }
+                            return;
+                        }
+                        let mut name = [0u8; FILE_PULL_NAME_MAX];
+                        name[..req.name.len()].copy_from_slice(req.name);
+                        *pending_pull = Some(DeferredPull {
+                            request_id,
+                            pull_token: req.pull_token,
+                            flags: req.flags,
+                            seq: req.seq,
+                            file_off: req.file_off,
+                            want_len: req.want_len,
+                            name_len: req.name.len(),
+                            name,
+                        });
+                        stats.pull_dispatched += 1;
+                        return;
+                    }
+                    // Stub: no pull agent is bound — DENIED/ENOSYS.
+                    let spec = FilePullRespSpec {
+                        pull_token: req.pull_token,
+                        flags: 0,
+                        seq: req.seq,
+                        file_off: req.file_off,
+                        total_len: 0,
+                        status: GCP_PULL_ST_DENIED,
+                        errno: ERRNO_ENOSYS,
+                        chunk: &[],
+                    };
+                    let mut out = [0u8; 256];
+                    match encode_file_pull_response_frame(
+                        &spec,
+                        request_id,
+                        epoch,
+                        Version::CURRENT,
+                        &mut out,
+                    ) {
+                        Ok(len) => {
+                            enqueue_tx(tx, &out[..len], stats);
+                            stats.pull_dispatched += 1;
+                        }
+                        Err(_) => stats.pull_errors += 1,
+                    }
+                    return;
+                }
                 Ok(Some(_)) => {
                     stats.exec_observed += 1;
                     return;
@@ -1417,14 +1583,15 @@ fn enqueue_tx<const CAP: usize>(tx: &mut TxQueue<CAP>, bytes: &[u8], stats: &mut
 }
 
 /// On-wire refusal for an unadmitted extension frame — the documented
-/// policy: a well-formed request-shaped frame (`EXEC_COMMAND` or
-/// `FILE_PUSH`, `EXTENSION` only, nonzero `request_id`) gets a
-/// `StatusCode::INVALID_STATE` response (`EXTENSION|RESPONSE|ACK`, echoed
-/// `request_id`, empty payload, floor version — a refusal must be
-/// parseable by a peer that has not agreed on a minor yet). Every other
-/// unadmitted shape is refused silently: no response shape exists for
-/// `EXEC_OUTPUT` events or result-shaped frames, and malformed flag
-/// combinations may not even name a kind honestly.
+/// policy: a well-formed request-shaped frame (`EXEC_COMMAND`,
+/// `FILE_PUSH`, or `FILE_PULL`, `EXTENSION` only, nonzero `request_id`)
+/// gets a `StatusCode::INVALID_STATE` response
+/// (`EXTENSION|RESPONSE|ACK`, echoed `request_id`, empty payload, floor
+/// version — a refusal must be parseable by a peer that has not agreed
+/// on a minor yet). Every other unadmitted shape is refused silently: no
+/// response shape exists for `EXEC_OUTPUT` events or result-shaped
+/// frames, and malformed flag combinations may not even name a kind
+/// honestly.
 #[cfg(feature = "gcp-exec")]
 fn refuse_unnegotiated<const CAP: usize>(
     tx: &mut TxQueue<CAP>,
@@ -1436,7 +1603,8 @@ fn refuse_unnegotiated<const CAP: usize>(
         && frame.header.request_id != 0;
     let exec_req = request_shaped && frame.header.message_type == EXEC_COMMAND_TYPE;
     let push_req = request_shaped && frame.header.message_type == FILE_PUSH_TYPE;
-    if exec_req || push_req {
+    let pull_req = request_shaped && frame.header.message_type == FILE_PULL_TYPE;
+    if exec_req || push_req || pull_req {
         let mut out = [0u8; BASE_HEADER_LEN as usize];
         let floor = Version {
             major: crate::guest_control::wire::SUPPORTED_MAJOR,
@@ -1450,8 +1618,16 @@ fn refuse_unnegotiated<const CAP: usize>(
                 floor,
                 &mut out,
             )
-        } else {
+        } else if push_req {
             encode_push_refusal_frame(
+                frame.header.request_id,
+                epoch,
+                StatusCode::INVALID_STATE,
+                floor,
+                &mut out,
+            )
+        } else {
+            encode_pull_refusal_frame(
                 frame.header.request_id,
                 epoch,
                 StatusCode::INVALID_STATE,

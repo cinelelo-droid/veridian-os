@@ -477,6 +477,16 @@ mod tests {
             check < leaf_free,
             "the cap-owns check precedes the leaf free in destroy_vspace"
         );
+        // Lane-05 round-5: the GCP shared frames (mailbox + pull stage) are
+        // PMM-owned, not cap-owned — only an explicit VA exemption keeps a
+        // dying VSpace from handing the live wire page back to the PMM.
+        let gcp_skip = window
+            .find("GCP_PULL_STAGE_USER_VA")
+            .expect("gcp shared-page reclaim exemption");
+        assert!(
+            gcp_skip < leaf_free,
+            "the GCP shared-page skip precedes the leaf free in destroy_vspace"
+        );
         assert!(
             !window.contains("let mut pmm = PMM.lock();"),
             "PMM must not be held across the walk (CAP_SPACE → PMM order)"

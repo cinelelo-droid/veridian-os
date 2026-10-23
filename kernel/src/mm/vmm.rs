@@ -1102,6 +1102,39 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<PhysAddr> {
                 return None;
             }
         }
+
+        // Lane-05 round-5: shared pull-stage page, user-RW at
+        // GCP_PULL_STAGE_USER_VA (one page above the exec mailbox). The
+        // spawn service's PULLFILE op streams VRD1FS file bytes into it
+        // and the COM2 bridge reads them back through the direct map —
+        // the same map-everywhere discipline as the mailbox. Absent on
+        // a build or boot that never allocated it (`phys_frame_pull()==0`
+        // means nothing to map).
+        #[cfg(feature = "gcp-exec")]
+        let gcp_pull_stage_phys = crate::gcp_exec_mbox::phys_frame_pull();
+        #[cfg(feature = "gcp-exec")]
+        if gcp_pull_stage_phys != 0 {
+            let mut vspace_mgr =
+                PageTableManager::new_for_process(new_pml4_phys).with_color(color);
+            let pte_flags = PageFlags::PRESENT
+                | PageFlags::USER
+                | PageFlags::WRITABLE
+                | PageFlags::NO_EXECUTE;
+            if vspace_mgr
+                .map_page(
+                    VirtAddr(veridian_shared::gcp_exec::GCP_PULL_STAGE_USER_VA),
+                    crate::mm::address::PhysAddr::new(gcp_pull_stage_phys),
+                    pte_flags,
+                )
+                .is_err()
+            {
+                crate::serial_println!(
+                    "[VMM] create_new_vspace: gcp pull stage map page-table OOM — refusing VSpace"
+                );
+                let _ = destroy_vspace(new_pml4_phys);
+                return None;
+            }
+        }
     }
 
     crate::serial_println!(
@@ -1829,6 +1862,20 @@ fn destroy_vspace_reclaim(root: PhysAddr) -> Result<DestroyVSpaceReport, &'stati
                         if va == TELEMETRY_USER_VA {
                             // Kernel-owned shared frame: the mapping dies
                             // with the tables; the frame is never reclaimed.
+                            continue;
+                        }
+                        #[cfg(feature = "gcp-exec")]
+                        if va == veridian_shared::gcp_exec::GCP_EXEC_USER_VA
+                            || va == veridian_shared::gcp_exec::GCP_PULL_STAGE_USER_VA
+                        {
+                            // Same kernel-owned rule for the GCP shared
+                            // pages: every VSpace maps the exec mailbox and
+                            // the pull-stage frame by VA, but the frames
+                            // belong to `gcp_exec_mbox` for the life of the
+                            // kernel — reclaiming them here hands a live
+                            // shared page back to the PMM (observed: a
+                            // recycled pull page zeroed the magic mid-run
+                            // and the bridge's stage verify failed EIO).
                             continue;
                         }
                         let leaf_phys = PhysAddr::new(leaf & PTE_ADDR_MASK);

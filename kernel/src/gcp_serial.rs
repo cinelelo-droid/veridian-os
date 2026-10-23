@@ -60,11 +60,16 @@ use crate::guest_control::wire::{
 use crate::irqmutex::IrqMutex;
 use crate::serial::SerialPort;
 #[cfg(feature = "gcp-exec")]
+use crate::guest_control::exec::DeferredPull;
+#[cfg(feature = "gcp-exec")]
 use veridian_shared::gcp_exec::{
-    ExecResultPayload, FilePushResult, GcpExecRequest, GcpPushRequest, ERRNO_EACCES,
-    ERRNO_EAGAIN, ERRNO_EFBIG, ERRNO_EINVAL, ERRNO_ENODEV, ERRNO_ETIMEDOUT,
-    FILE_PUSH_FLAG_BEGIN, FILE_PUSH_TOTAL_MAX, GCP_EXEC_ARGS_MAX, GCP_EXEC_NAME_MAX,
-    GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT, GCP_PUSH_ST_ACKED, GCP_PUSH_ST_COMMITTED,
+    ExecResultPayload, FilePullRespSpec, FilePushResult, GcpExecRequest, GcpPullRequest,
+    GcpPushRequest, ERRNO_EACCES, ERRNO_EAGAIN, ERRNO_EFBIG, ERRNO_EINVAL, ERRNO_EIO,
+    ERRNO_ENODEV, ERRNO_ETIMEDOUT, FILE_PULL_FLAG_BEGIN, FILE_PULL_NAME_MAX,
+    FILE_PULL_TOTAL_MAX, FILE_PUSH_FLAG_BEGIN, FILE_PUSH_TOTAL_MAX, GCP_EXEC_ARGS_MAX,
+    GCP_EXEC_NAME_MAX, GCP_EXEC_ST_EXITED, GCP_EXEC_ST_TIMEOUT, GCP_PULL_ST_DATA,
+    GCP_PULL_ST_DENIED, GCP_PULL_ST_DONE, GCP_PULL_ST_STAGED, GCP_PULL_STAGE_MAGIC,
+    GCP_PUSH_ST_ACKED, GCP_PUSH_ST_COMMITTED,
 };
 
 /// Display helper for wire bytes in marker lines — ASCII-printable
@@ -147,6 +152,16 @@ const EXEC_BRIDGE_TIMEOUT_TICKS: u64 = 8000;
 /// See `EXEC_BRIDGE_TIMEOUT_TICKS` — the pre-ready grace bound.
 #[cfg(feature = "gcp-exec")]
 const EXEC_AGENT_ABSENT_TICKS: u64 = 12000;
+/// VFS-transit bound (~200 s) for FILE_PUSH commit / FILE_PULL open:
+/// the agent answers those through spawn-srv's endpoint, and under TCG
+/// spawn-srv itself can still be booting when the first file op lands
+/// — the agent's `SYS_CALL` queues behind init's late service spawn and
+/// the D3/llm_agent boot traffic. Observed live: a push COMMIT queued
+/// ~85 s before spawn-srv polled it, outrunning the plain 80 s ready
+/// bound. 200 s is still strictly bounded — a genuinely wedged agent
+/// or absent service ends in the same honest `ETIMEDOUT`, just later.
+#[cfg(feature = "gcp-exec")]
+const VFS_OP_TIMEOUT_TICKS: u64 = 20000;
 
 /// Local supervisor HELLO for the COM2 channel — mirrors
 /// `svm_linux_supervisor_hello` (same offer: ratified request root +
@@ -204,13 +219,49 @@ struct PushInFlight {
     enqueued_tick: u64,
 }
 
-/// Destination-name policy for `FILE_PUSH` (lane-05 round-4): the same
-/// printable charset `spawn-srv` enforces on VFS verbs — alphanumeric
-/// plus `_ . -`, non-empty, never dot-leading. Checked bridge-side on
-/// the `BEGIN` chunk so an illegal name is refused `EINVAL` before a
-/// single byte reaches the agent or the filesystem.
+/// Bookkeeping for one deferred `FILE_PULL` open request out with the
+/// agent (lane-05 round-5): the parked `BEGIN` itself is kept so the
+/// staging result can be turned straight into the first window's
+/// response without a second trip through the parked slot.
 #[cfg(feature = "gcp-exec")]
-fn push_name_ok(name: &[u8]) -> bool {
+struct PullInFlight {
+    /// The parked `BEGIN` request (owns `request_id`, `pull_token`,
+    /// `want_len`, and the source name the stream binds).
+    req: DeferredPull,
+    /// Pump tick at mailbox enqueue — drives the pull bound.
+    enqueued_tick: u64,
+}
+
+/// One open `FILE_PULL` stream — the state the bridge serves data
+/// windows from after the agent's PULLFILE op stages the file into the
+/// shared pull-stage page. Bytes never pass through the mailbox: the
+/// result says "N bytes staged" and the bridge reads them straight out
+/// of the stage page, checksummed per window.
+#[cfg(feature = "gcp-exec")]
+struct PullStream {
+    /// Whether a file is currently open for window-serving.
+    active: bool,
+    /// `pull_token` that opened this stream — data requests must echo it.
+    token: u64,
+    /// Staged byte count, authoritative from the agent's result.
+    staged_len: u64,
+    /// Next window index the peer may legitimately request.
+    expect_seq: u32,
+    /// Bytes already served — `file_off` must equal this exactly.
+    served: u64,
+    /// Valid bytes in `name`.
+    name_len: usize,
+    /// Source name of the live stream (for `BEGIN` retransmit dedup).
+    name: [u8; FILE_PULL_NAME_MAX],
+}
+
+/// VFS file-name policy for `FILE_PUSH`/`FILE_PULL` (lane-05 rounds
+/// 4+5): the same printable charset `spawn-srv` enforces on VFS verbs —
+/// alphanumeric plus `_ . -`, non-empty, never dot-leading. Checked
+/// bridge-side so an illegal name is refused `EINVAL` before it can
+/// reach the agent or the filesystem.
+#[cfg(feature = "gcp-exec")]
+fn vfs_name_ok(name: &[u8]) -> bool {
     if name.is_empty() || name.len() > 32 || name[0] == b'.' {
         return false;
     }
@@ -239,6 +290,14 @@ struct GcpSerialBridge {
     /// A deferred `FILE_PUSH` chunk is out with the agent.
     #[cfg(feature = "gcp-exec")]
     push_in_flight: Option<PushInFlight>,
+    /// A deferred `FILE_PULL` `BEGIN` is out with the agent — the
+    /// staging result turns it into the first window's response.
+    #[cfg(feature = "gcp-exec")]
+    pull_in_flight: Option<PullInFlight>,
+    /// The open `FILE_PULL` stream — the `begin`/`served`/`expect_seq`
+    /// continuity the data windows are served against.
+    #[cfg(feature = "gcp-exec")]
+    pull_stream: PullStream,
     /// An exec result frame was queued and not yet fully drained — the
     /// "result on wire" marker prints when TX empties after a dispatch.
     result_pending: bool,
@@ -246,6 +305,10 @@ struct GcpSerialBridge {
     /// "push result frame on wire" marker prints on drain.
     #[cfg(feature = "gcp-exec")]
     push_result_pending: bool,
+    /// A pull response frame was queued and not yet fully drained — the
+    /// "pull response frame on wire" marker prints on drain.
+    #[cfg(feature = "gcp-exec")]
+    pull_result_pending: bool,
     /// First peer bytes logged (edge trigger).
     rx_logged: bool,
     /// Last periodic stats print tick.
@@ -275,9 +338,23 @@ impl GcpSerialBridge {
             exec_in_flight: None,
             #[cfg(feature = "gcp-exec")]
             push_in_flight: None,
+            #[cfg(feature = "gcp-exec")]
+            pull_in_flight: None,
+            #[cfg(feature = "gcp-exec")]
+            pull_stream: PullStream {
+                active: false,
+                token: 0,
+                staged_len: 0,
+                expect_seq: 0,
+                served: 0,
+                name_len: 0,
+                name: [0u8; FILE_PULL_NAME_MAX],
+            },
             result_pending: false,
             #[cfg(feature = "gcp-exec")]
             push_result_pending: false,
+            #[cfg(feature = "gcp-exec")]
+            pull_result_pending: false,
             rx_logged: false,
             last_stats: 0,
             rebuilds: 0,
@@ -298,6 +375,7 @@ impl GcpSerialBridge {
                 {
                     channel.set_exec_deferred(true);
                     channel.set_push_deferred(true);
+                    channel.set_pull_deferred(true);
                 }
                 self.channel = channel;
                 self.last_arm = self.tick;
@@ -307,7 +385,10 @@ impl GcpSerialBridge {
                 {
                     self.exec_in_flight = None;
                     self.push_in_flight = None;
+                    self.pull_in_flight = None;
+                    self.pull_stream.active = false;
                     self.push_result_pending = false;
+                    self.pull_result_pending = false;
                 }
                 self.result_pending = false;
             }
@@ -554,7 +635,7 @@ impl GcpSerialBridge {
             let mut errno: u32 = 0;
             if begin {
                 if pending.total_len == 0
-                    || !push_name_ok(&pending.name[..pending.name_len])
+                    || !vfs_name_ok(&pending.name[..pending.name_len])
                 {
                     errno = ERRNO_EINVAL;
                 } else if u64::from(pending.total_len) > FILE_PUSH_TOTAL_MAX {
@@ -691,12 +772,12 @@ impl GcpSerialBridge {
             }
         }
 
-        // ── 3. Outstanding wait bound — same discipline as exec ────
-        let push_bound = if gcp_exec_mbox::agent_ready() {
-            EXEC_BRIDGE_TIMEOUT_TICKS
-        } else {
-            EXEC_AGENT_ABSENT_TICKS
-        };
+        // ── 3. Outstanding wait bound — VFS-transit horizon ───────
+        // Push commit calls queue on spawn-srv, which boots late;
+        // the plain ready bound can fire while the IPC is still
+        // parked behind init's service bring-up (see
+        // VFS_OP_TIMEOUT_TICKS). Same bound pre-ready.
+        let push_bound = VFS_OP_TIMEOUT_TICKS;
         if let Some(flight) = self.push_in_flight.take() {
             if self.tick.saturating_sub(flight.enqueued_tick) >= push_bound {
                 let result = FilePushResult::denied(flight.push_token, ERRNO_ETIMEDOUT);
@@ -722,11 +803,404 @@ impl GcpSerialBridge {
         }
     }
 
+    /// Enqueues a `DENIED` pull response — the single refusal shape every
+    /// pull rejection takes (policy, busy, absent stage, incoherent
+    /// window, timeout). `why` names the refusal site for the serial log.
+    #[cfg(feature = "gcp-exec")]
+    fn deny_pull(
+        &mut self,
+        request_id: u64,
+        token: u64,
+        seq: u32,
+        file_off: u32,
+        errno: u32,
+        why: &'static str,
+    ) {
+        let spec = FilePullRespSpec {
+            pull_token: token,
+            flags: 0,
+            seq,
+            file_off,
+            total_len: 0,
+            status: GCP_PULL_ST_DENIED,
+            errno,
+            chunk: &[],
+        };
+        match self.channel.respond_pull_result(request_id, &spec) {
+            Ok(_) => {
+                self.pull_result_pending = true;
+                crate::serial_println!(
+                    "[GCP-BRIDGE] FILE_PULL refused: {} req={:#x} seq={} errno={}",
+                    why,
+                    request_id,
+                    seq,
+                    errno
+                );
+            }
+            Err(_) => crate::serial_println!(
+                "[GCP-BRIDGE] pull refusal encode failed (req={:#x})",
+                request_id
+            ),
+        }
+    }
+
+    /// Serves one pull window from the armed stage page — the `BEGIN`
+    /// answer (`begin` set, seq 0) or a continuing data request whose
+    /// seq/offset the caller already matched. `n` is clamped to the
+    /// staged remainder so a window can never run past the file; the
+    /// final window is `DONE` and closes the stream. A torn or absent
+    /// stage is `ENODEV`/`EIO`, never bytes past `staged_len`.
+    #[cfg(feature = "gcp-exec")]
+    fn serve_pull_window(
+        &mut self,
+        request_id: u64,
+        seq: u32,
+        file_off: u32,
+        want_len: u32,
+        begin: bool,
+    ) {
+        let token = self.pull_stream.token;
+        let Some((staged_len, data)) = gcp_exec_mbox::pull_stage() else {
+            self.pull_stream.active = false;
+            self.deny_pull(
+                request_id,
+                token,
+                seq,
+                file_off,
+                ERRNO_ENODEV,
+                "pull stage page absent",
+            );
+            return;
+        };
+        if staged_len != self.pull_stream.staged_len {
+            // The stage was re-filled under the live stream — the bytes
+            // cannot be trusted as the file the peer opened.
+            self.pull_stream.active = false;
+            self.deny_pull(
+                request_id,
+                token,
+                seq,
+                file_off,
+                ERRNO_EIO,
+                "pull stage torn mid-stream",
+            );
+            return;
+        }
+        let off = file_off as usize;
+        let avail = (staged_len as usize).saturating_sub(off);
+        if avail == 0 {
+            self.deny_pull(
+                request_id,
+                token,
+                seq,
+                file_off,
+                ERRNO_EINVAL,
+                "pull offset at/past staged end",
+            );
+            return;
+        }
+        let n = core::cmp::min(want_len as usize, avail);
+        let done = off + n == staged_len as usize;
+        let spec = FilePullRespSpec {
+            pull_token: token,
+            flags: if begin { FILE_PULL_FLAG_BEGIN } else { 0 },
+            seq,
+            file_off,
+            total_len: staged_len as u32,
+            status: if done { GCP_PULL_ST_DONE } else { GCP_PULL_ST_DATA },
+            errno: 0,
+            chunk: &data[off..off + n],
+        };
+        match self.channel.respond_pull_result(request_id, &spec) {
+            Ok(_) => {
+                self.pull_result_pending = true;
+                crate::serial_println!(
+                    "[GCP-BRIDGE] pull result: req={:#x} seq={} off={} len={} status={}",
+                    request_id,
+                    seq,
+                    file_off,
+                    n,
+                    spec.status
+                );
+                if done {
+                    // File fully delivered — close the stream so a later
+                    // BEGIN stages fresh.
+                    self.pull_stream.active = false;
+                } else if seq == self.pull_stream.expect_seq {
+                    // A re-served BEGIN window (retransmit) must not
+                    // double-advance the continuity cursor.
+                    self.pull_stream.served += n as u64;
+                    self.pull_stream.expect_seq += 1;
+                }
+            }
+            Err(_) => crate::serial_println!(
+                "[GCP-BRIDGE] pull response encode failed (req={:#x})",
+                request_id
+            ),
+        }
+    }
+
+    /// Lane-05 round-5 `FILE_PULL` processing — the guest→host symmetric
+    /// of `process_push`, run every pump while deferral is on:
+    ///
+    /// 1. **Admit/policy**: a parked `BEGIN` is name-checked bridge-side
+    ///    and forwarded to the agent's pull ring as a `GcpPullRequest` —
+    ///    the PULLFILE op then stages the named file (`STAT` →
+    ///    `OPEN`/`READ` → `CLOSE`) into the shared pull-stage page. A
+    ///    `BEGIN` that echoes the live stream (same token + name) is a
+    ///    retransmit and gets the first window re-served from the stage;
+    ///    any other BEGIN forwards to the agent for a fresh stage.
+    /// 2. **Serve**: a non-BEGIN request is answered straight from the
+    ///    stage — `seq`/`file_off` must continue the open stream
+    ///    exactly, the window is `min(want_len, staged-served)` bytes,
+    ///    the last window is `DONE`, and the stream closes. Anything
+    ///    incoherent (no stream, wrong token, seq/offset mismatch,
+    ///    offset past the staged end) is a typed `DENIED`.
+    /// 3. **Complete**: agent results drain off the pull ring, matched
+    ///    on `(request_id, pull_token)`. `STAGED` opens the stream and
+    ///    serves the parked `BEGIN`'s first window; `DENIED` forwards
+    ///    the typed errno. Orphans drop, never answered.
+    /// 4. **Bound**: an unanswered `BEGIN` gets `DENIED`/`ETIMEDOUT`
+    ///    once the bound fires — a wedged PULLFILE can never hang the
+    ///    session.
+    #[cfg(feature = "gcp-exec")]
+    fn process_pull(&mut self) {
+        // ── 1. Parked requests → policy → stage serve / mailbox ───
+        while let Some(pending) = self.channel.take_pending_pull() {
+            // One outstanding agent call per session — the single
+            // mailbox slot mirrors the wire's stop-and-wait pacing.
+            if self.pull_in_flight.is_some() {
+                self.deny_pull(
+                    pending.request_id,
+                    pending.pull_token,
+                    pending.seq,
+                    pending.file_off,
+                    ERRNO_EAGAIN,
+                    "second pull request in flight",
+                );
+                continue;
+            }
+            let begin = pending.flags & FILE_PULL_FLAG_BEGIN != 0;
+            if begin {
+                // A BEGIN must carry a name — schema already enforced
+                // seq 0 + file_off 0 + name_len > 0; the bridge applies
+                // the VFS name policy before the agent sees anything.
+                if !vfs_name_ok(&pending.name[..pending.name_len]) {
+                    self.deny_pull(
+                        pending.request_id,
+                        pending.pull_token,
+                        pending.seq,
+                        pending.file_off,
+                        ERRNO_EINVAL,
+                        "illegal source name",
+                    );
+                    continue;
+                }
+                // Retransmit of the live stream's BEGIN — idempotent
+                // re-serve of window 0 from the existing stage.
+                let same_stream = self.pull_stream.active
+                    && self.pull_stream.token == pending.pull_token
+                    && self.pull_stream.name_len == pending.name_len
+                    && self.pull_stream.name[..pending.name_len]
+                        == pending.name[..pending.name_len];
+                if same_stream {
+                    self.serve_pull_window(
+                        pending.request_id,
+                        pending.seq,
+                        pending.file_off,
+                        pending.want_len,
+                        true,
+                    );
+                    continue;
+                }
+                // Fresh open (or superseding a stale/abandoned stream) —
+                // the agent's PULLFILE op stages the named file. A
+                // superseded stream is discarded here: the stage's
+                // staged_len will change under it, so serving further
+                // windows would already fail closed.
+                let mut request = GcpPullRequest {
+                    request_id: pending.request_id,
+                    pull_token: pending.pull_token,
+                    want_len: pending.want_len,
+                    name_len: pending.name_len as u32,
+                    name: [0u8; FILE_PULL_NAME_MAX],
+                };
+                request.name[..pending.name_len]
+                    .copy_from_slice(&pending.name[..pending.name_len]);
+                if gcp_exec_mbox::push_pull_request(&request) {
+                    crate::serial_println!(
+                        "[GCP-BRIDGE] FILE_PULL deferred to agent: req={:#x} name='{}'",
+                        pending.request_id,
+                        printable_arg(&pending.name[..pending.name_len])
+                    );
+                    self.pull_in_flight = Some(PullInFlight {
+                        req: pending,
+                        enqueued_tick: self.tick,
+                    });
+                    self.pull_stream.active = false;
+                } else {
+                    // Mailbox absent or slot occupied — the agent cannot
+                    // stage; answer the typed unavailable verdict.
+                    self.deny_pull(
+                        pending.request_id,
+                        pending.pull_token,
+                        pending.seq,
+                        pending.file_off,
+                        ERRNO_ENODEV,
+                        "pull mailbox unavailable",
+                    );
+                }
+                continue;
+            }
+            // Non-BEGIN window request — must continue the open stream
+            // exactly: the token binds it, seq and file_off walk the
+            // served extent strictly forward.
+            if !self.pull_stream.active || self.pull_stream.token != pending.pull_token {
+                self.deny_pull(
+                    pending.request_id,
+                    pending.pull_token,
+                    pending.seq,
+                    pending.file_off,
+                    ERRNO_EINVAL,
+                    "no open pull stream for token",
+                );
+                continue;
+            }
+            if pending.seq != self.pull_stream.expect_seq
+                || u64::from(pending.file_off) != self.pull_stream.served
+            {
+                self.deny_pull(
+                    pending.request_id,
+                    pending.pull_token,
+                    pending.seq,
+                    pending.file_off,
+                    ERRNO_EINVAL,
+                    "pull seq/offset incoherent",
+                );
+                continue;
+            }
+            self.serve_pull_window(
+                pending.request_id,
+                pending.seq,
+                pending.file_off,
+                pending.want_len,
+                false,
+            );
+        }
+
+        // ── 2. Agent staging completions → first window / denial ──
+        while let Some(res) = gcp_exec_mbox::pop_pull_result() {
+            let owns = self.pull_in_flight.as_ref().is_some_and(|f| {
+                f.req.request_id == res.request_id && f.req.pull_token == res.pull_token
+            });
+            if !owns {
+                crate::serial_println!(
+                    "[GCP-BRIDGE] orphan pull result dropped: req={:#x} token={:#x}",
+                    res.request_id,
+                    res.pull_token
+                );
+                continue;
+            }
+            let pending = match self.pull_in_flight.take() {
+                Some(flight) => flight.req,
+                None => continue,
+            };
+            if res.status != GCP_PULL_ST_STAGED {
+                // Typed agent refusal — missing name, unmounted VFS,
+                // oversize file. An errno-less DENIED is incoherent;
+                // EINVAL is the honest floor.
+                self.deny_pull(
+                    pending.request_id,
+                    res.pull_token,
+                    pending.seq,
+                    pending.file_off,
+                    if res.errno == 0 { ERRNO_EINVAL } else { res.errno },
+                    "agent staging refused",
+                );
+                continue;
+            }
+            // `STAGED` claims bytes sit in the pull-stage page — verify
+            // the claim before a single byte is served: total_len must
+            // fit the wire bound AND match the page's published length.
+            let stage_state = gcp_exec_mbox::pull_stage_verbose();
+            let stage_ok = res.total_len > 0
+                && res.total_len <= FILE_PULL_TOTAL_MAX
+                && stage_state.as_ref().is_some_and(|s| {
+                    s.magic == GCP_PULL_STAGE_MAGIC && s.staged_len == res.total_len
+                });
+            if !stage_ok {
+                let (seen_len, seen_magic, seen_gen) = stage_state
+                    .as_ref()
+                    .map(|s| (s.staged_len as i64, s.magic as i64, s.generation as i64))
+                    .unwrap_or((-1, -1, -1));
+                crate::serial_println!(
+                    "[GCP-BRIDGE] pull stage verify: reported={} seen_len={} magic={:#x} gen={} phys={:#x} armed={}",
+                    res.total_len,
+                    seen_len,
+                    seen_magic as u64,
+                    seen_gen,
+                    gcp_exec_mbox::phys_frame_pull(),
+                    stage_state.is_some()
+                );
+                self.deny_pull(
+                    pending.request_id,
+                    res.pull_token,
+                    pending.seq,
+                    pending.file_off,
+                    ERRNO_EIO,
+                    "staged_len does not match stage page",
+                );
+                continue;
+            }
+            self.pull_stream = PullStream {
+                active: true,
+                token: res.pull_token,
+                staged_len: res.total_len,
+                expect_seq: 0,
+                served: 0,
+                name_len: pending.name_len,
+                name: pending.name,
+            };
+            crate::serial_println!(
+                "[GCP-BRIDGE] pull staged: req={:#x} token={:#x} total={}",
+                pending.request_id,
+                res.pull_token,
+                res.total_len
+            );
+            self.serve_pull_window(
+                pending.request_id,
+                pending.seq,
+                pending.file_off,
+                pending.want_len,
+                true,
+            );
+        }
+
+        // ── 3. Outstanding wait bound — VFS-transit horizon ───────
+        // Pull open transits the same spawn-srv endpoint as push
+        // commit — same late-service queueing, same bound.
+        let pull_bound = VFS_OP_TIMEOUT_TICKS;
+        if let Some(flight) = self.pull_in_flight.take() {
+            if self.tick.saturating_sub(flight.enqueued_tick) >= pull_bound {
+                self.deny_pull(
+                    flight.req.request_id,
+                    flight.req.pull_token,
+                    flight.req.seq,
+                    flight.req.file_off,
+                    ERRNO_ETIMEDOUT,
+                    "agent never staged — ETIMEDOUT",
+                );
+            } else {
+                self.pull_in_flight = Some(flight);
+            }
+        }
+    }
+
     fn log_stats(&self) {
         let s = self.channel.stats();
         let neg = self.channel.negotiation();
         crate::serial_println!(
-            "[GCP-BRIDGE] channel: state={:?} negotiated={:#x} frames={} hello_rx={} commits={} neg_err={} stream_rej={} registry(req/rsp/ev)={}/{}/{} unsup={} refused(silent={} invalid_state={}) exec(disp={} obs={} err={}) push(disp={} err={}) tx(q={} pop={} drop={}) rx_bytes={} rebuilds={}",
+            "[GCP-BRIDGE] channel: state={:?} negotiated={:#x} frames={} hello_rx={} commits={} neg_err={} stream_rej={} registry(req/rsp/ev)={}/{}/{} unsup={} refused(silent={} invalid_state={}) exec(disp={} obs={} err={}) push(disp={} err={}) pull(disp={} err={}) tx(q={} pop={} drop={}) rx_bytes={} rebuilds={}",
             neg.state(),
             neg.negotiated_features(),
             s.frames,
@@ -745,6 +1219,8 @@ impl GcpSerialBridge {
             s.exec_errors,
             s.push_dispatched,
             s.push_errors,
+            s.pull_dispatched,
+            s.pull_errors,
             s.tx_queued,
             s.tx_popped,
             s.tx_dropped,
@@ -780,6 +1256,7 @@ pub fn init() {
             {
                 bridge.channel.set_exec_deferred(true);
                 bridge.channel.set_push_deferred(true);
+                bridge.channel.set_pull_deferred(true);
             }
             crate::serial_println!(
                 "[GCP-BRIDGE] COM2 probed; channel armed: supervisor HELLO {}B queued (peer deadline {} ticks, retransmit ~{} ticks)",
@@ -891,6 +1368,10 @@ pub fn pump() {
         bridge.process_exec();
         // Lane-05 round-4: same pump discipline for FILE_PUSH chunks.
         bridge.process_push();
+        // Lane-05 round-5: the symmetric FILE_PULL stream — parked
+        // requests are served from the pull-stage page or forwarded to
+        // the agent's pull ring for staging.
+        bridge.process_pull();
     }
 
     // 5. host-bound bytes: channel TX -> physical THR (bounded by queue).
@@ -910,6 +1391,13 @@ pub fn pump() {
         bridge.push_result_pending = false;
         crate::serial_println!(
             "[GCP-BRIDGE] push result frame on wire: response drained to COM2"
+        );
+    }
+    #[cfg(feature = "gcp-exec")]
+    if bridge.pull_result_pending && bridge.channel.tx_pending() == 0 && drained > 0 {
+        bridge.pull_result_pending = false;
+        crate::serial_println!(
+            "[GCP-BRIDGE] pull response frame on wire: response drained to COM2"
         );
     }
 
