@@ -2630,6 +2630,27 @@ pub unsafe fn send_ipi_to_logical(
     Ok(())
 }
 
+/// NMI delivery to a logical CPU (frozen-topology path): delivery mode NMI
+/// (100b) + assert level. NMI bypasses EFLAGS.IF; used only by the TLB
+/// shootdown escalation in `mm::tlb` when a target's fixed IPI window expires.
+#[cfg(feature = "r02b-i1-logical-topology")]
+pub unsafe fn send_nmi_to_logical(
+    logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
+) -> Result<(), crate::arch::x86_64::smp_bootstrap_model::ModelError> {
+    let topology = r02bi1_topology()?;
+    let apic_id = topology.logical_to_apic(logical)?;
+    let apic_id = u8::try_from(apic_id)
+        .map_err(|_| crate::arch::x86_64::smp_bootstrap_model::ModelError::UnsupportedIcrTarget)?;
+    unsafe {
+        while (lapic_read(0x300) & (1 << 12)) != 0 {
+            core::hint::spin_loop();
+        }
+        lapic_write(0x310, (apic_id as u32) << 24);
+        lapic_write(0x300, 0x0000_4400); // NMI mode (100b), Assert
+    }
+    Ok(())
+}
+
 #[inline]
 pub unsafe fn lapic_write(reg: u32, value: u32) {
     let lapic = (0xFEE00000 + DIRECT_MAP_OFFSET) as *mut u32;

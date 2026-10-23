@@ -269,6 +269,45 @@ fn pin_probe_wiring() {
     );
 }
 
+/// NMI-escalation pin: after a shootdown's fixed-IPI window expires, the
+/// coordinator sends one NMI per missing target (delivery mode bypasses
+/// EFLAGS.IF), then waits a bounded secondary window. The handler body is
+/// atomic-only, so running it under NMI is safe — but the ordering rule is
+/// strict: the probe must run BEFORE the NMI handler's serial print, because
+/// an NMI can land while this CPU holds the serial lock. Live evidence for
+/// the mechanism: -smp 4 `SYS_FRAME_UNMAP` rolled back on
+/// `TimedOut { target_mask: 10, acknowledged_mask: 8 }` with cpu1's handler
+/// stage never reaching 1 while its threads kept dispatching.
+#[test]
+fn pin_tlb_nmi_escalation() {
+    let tlb = kernel_src("mm/tlb.rs");
+    for pin in [
+        // Delivery-mode NMI ICR (100b + assert level) to the APIC target.
+        "0x0000_4400",
+        "fn send_tlb_shootdown_nmi",
+        // The escalation is observable and bounded on both branches.
+        "escalating id=",
+        "NMI escalation recovered id=",
+        "nmi_spins < TLB_ACK_SPIN_LIMIT / 4",
+        // The handler returns whether it serviced a live request — the
+        // NMI arm uses that to decide whether to print the fault line.
+        "pub fn handle_tlb_shootdown_ipi() -> bool",
+    ] {
+        assert!(tlb.contains(pin), "mm/tlb.rs missing pin: {pin}");
+    }
+    let intr = kernel_src("arch/x86_64/interrupts.rs");
+    let probe = intr
+        .find("handle_tlb_shootdown_ipi()")
+        .expect("nmi_handler missing the TLB probe");
+    let print = intr
+        .find("[EXCEPTION] NMI at RIP")
+        .expect("nmi_handler missing the fault print");
+    assert!(
+        probe < print,
+        "nmi_handler must probe the TLB request before touching the serial lock"
+    );
+}
+
 /// The reserve may never shrink back below the measured appetite (~1.9x
 /// margin) — the reason the constant exists at all is the neighbour-wipe
 /// class it bounds.
