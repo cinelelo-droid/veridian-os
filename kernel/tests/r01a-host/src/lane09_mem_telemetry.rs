@@ -334,7 +334,7 @@ fn park_line_decodes_pf_reason() {
 #[test]
 fn mem_verb_and_spawn_op_mem_wired() {
     let init = init_src("main.rs");
-    assert!(init.contains("const SPAWN_OP_MEM: u64 = 16"));
+    assert!(init.contains("const SPAWN_OP_MEM: u64 = 19"));
     assert!(
         init.contains("SPAWN_OP_MEM => spawn_op_mem()"),
         "spawn dispatch must route op 16"
