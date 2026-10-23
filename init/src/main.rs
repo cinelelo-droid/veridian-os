@@ -6332,6 +6332,10 @@ const SPAWN_REPLY_UNTYPED_EXHAUSTED: u64 = 14;
 /// 20 keeps clear of the VFS reply domain (13..=19) — spawn-op reply
 /// codes are op-scoped, and no other op emits 20.
 const SPAWN_REPLY_QUOTA_EXCEEDED: u64 = 20;
+/// `prio <idx> <n>`: words[2] outside 0..=255 — the kernel's
+/// decode_priority bound, mirrored so the shell can name the bad
+/// field instead of surfacing a bare spawn failure.
+const SPAWN_REPLY_BAD_PRIO: u64 = 21;
 /// `run` request layout: word0 = op, words 1..=6 = the component name
 /// (48 bytes = SPAWN_NAME_MAX exactly), word 7 = `arg_len` — the byte
 /// count of the raw argument tail the shell staged at the head of the
@@ -6402,6 +6406,11 @@ const SPAWN_OP_VFS_VSTAT: u64 = 15;
 /// telemetry page — the shell reads those itself — so this op only
 /// carries what lives in init's own address space.
 const SPAWN_OP_MEM: u64 = 16;
+/// LANE-09 r10 `prio <idx> <n>`: reprioritise a run-spawned component
+/// — the starvation knob `top` needs to stage a live STARVED row
+/// (drop a parked yield-loop below the flood). words[1]=row,
+/// words[2]=priority.
+const SPAWN_OP_PRIO: u64 = 17;
 /// No `vfs` binding could be reached (not registered, dead binding,
 /// or a mid-op transport failure) — mutation verbs report it; the
 /// read verbs fall back to initramfs instead of surfacing this.
@@ -6564,10 +6573,14 @@ fn spawn_reap_row(row: u64) -> bool {
 /// → unbind sweep) the TCB object's binding is dead and this probe
 /// fails — the row's caps are then revoked and the row returns to FREE.
 /// A `kill`-style SYS_TCB_DELETE lands in the same state. The probe
-/// itself is idempotent: the spawn path sets priority 128 at create
-/// time, so re-setting 128 on a healthy child changes nothing.
+/// itself is idempotent: it re-sets the child's CURRENT stored
+/// priority (spawn default 128, or the value `prio` committed), so on
+/// a healthy child the write is a no-op — re-setting a hardcoded 128
+/// here would silently undo a `prio` starvation verdict every 250ms.
 fn spawn_row_alive(row: u64) -> bool {
-    tcb_set_priority(251 + row * 10, 128) != u64::MAX
+    let rows = &raw mut DYN_TASKS;
+    let prio = unsafe { (*rows).priority(row as usize) } as u64;
+    tcb_set_priority(251 + row * 10, prio) != u64::MAX
 }
 
 /// Fault probe for the `tasks` render: is the row's bound child
@@ -6841,6 +6854,7 @@ fn handle_spawn_request(word0: u64, out: &RecvOutput) -> u64 {
         SPAWN_OP_VFS_STAT => spawn_op_vfs_stat(out),
         SPAWN_OP_VFS_VSTAT => spawn_op_vfs_vstat(),
         SPAWN_OP_MEM => spawn_op_mem(),
+        SPAWN_OP_PRIO => spawn_op_prio(out),
         _ => {
             print("[spawn-srv] bad op word0\n");
             SPAWN_REPLY_BAD_OP
@@ -7112,6 +7126,51 @@ fn spawn_op_kill(idx: u64) -> u64 {
     }
     print("[spawn-srv] killed run-component row ");
     print_u64(idx);
+    print("\n");
+    SPAWN_REPLY_OK
+}
+
+/// `prio <idx> <n>` (SPAWN_OP_PRIO): reprioritise a LIVE run-spawn row —
+/// words[1] is the row index, words[2] the new priority. The kernel's
+/// decode_priority bound (0..=255) is mirrored so the shell can name the
+/// bad field; the row gate matches `kill` (LIVE only). LANE-09 r10: the
+/// starvation knob `top` needs — drop a parked yield-loop below the
+/// flood and its queued age climbs to STARVED live.
+fn spawn_op_prio(out: &RecvOutput) -> u64 {
+    if out.length < 3 {
+        print("[spawn-srv] prio: need words[1]=row words[2]=prio\n");
+        return SPAWN_REPLY_BAD_OP;
+    }
+    let idx = out.words[1];
+    let prio = out.words[2];
+    if idx >= DYN_SPAWN_MAX {
+        print("[spawn-srv] prio: index out of range\n");
+        return SPAWN_REPLY_BAD_INDEX;
+    }
+    if prio > 255 {
+        print("[spawn-srv] prio: priority out of range 0..=255\n");
+        return SPAWN_REPLY_BAD_PRIO;
+    }
+    let rows = &raw mut DYN_TASKS;
+    if unsafe { (*rows).state(idx as usize) } != dynrows::DYN_ROW_LIVE {
+        print("[spawn-srv] prio: task not running\n");
+        return SPAWN_REPLY_NOT_RUNNING;
+    }
+    let tcb_slot = 251 + idx * 10;
+    if tcb_set_priority(tcb_slot, prio) == u64::MAX {
+        print("[spawn-srv] prio: kernel refused set-priority\n");
+        return SPAWN_REPLY_SPAWN_FAILED;
+    }
+    // The 250ms dead-probe sweep proves aliveness by re-setting the
+    // row's stored priority — record the committed value so the probe
+    // re-asserts THIS, not the spawn default (see dynrows.priority).
+    unsafe {
+        (*rows).note_priority(idx as usize, prio as u8);
+    }
+    print("[spawn-srv] row ");
+    print_u64(idx);
+    print(" priority -> ");
+    print_u64(prio);
     print("\n");
     SPAWN_REPLY_OK
 }
@@ -9927,6 +9986,260 @@ fn shell_tab_complete(
     }
 }
 
+
+/// `prio <idx> <n>`: reprioritise a run-spawned component through the
+/// spawn service (SPAWN_OP_PRIO; words[1]=row, words[2]=priority). The
+/// starvation knob that pairs with `top` — drop a parked yield-loop
+/// below the flood and its queued age climbs to STARVED live.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_prio_command(shell_shmem: *mut SharedBuffer, mut arg_ptr: *const u8, mut arg_len: usize) {
+    while arg_len > 0 && unsafe { asm_read_u8(arg_ptr) } == b' ' {
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
+    let mut idx: u64 = 0;
+    let mut digits = 0usize;
+    let mut bad = false;
+    while arg_len > 0 {
+        let c = unsafe { asm_read_u8(arg_ptr) };
+        if c < b'0' || c > b'9' {
+            break;
+        }
+        if idx > 1_000_000 {
+            bad = true; // cap before u64 overflow — matches kill
+            break;
+        }
+        idx = idx * 10 + (c - b'0') as u64;
+        digits += 1;
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
+    while arg_len > 0 && unsafe { asm_read_u8(arg_ptr) } == b' ' {
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
+    let mut prio: u64 = 0;
+    let mut digits2 = 0usize;
+    while arg_len > 0 {
+        let c = unsafe { asm_read_u8(arg_ptr) };
+        if c < b'0' || c > b'9' {
+            break;
+        }
+        if prio > 1_000_000 {
+            bad = true;
+            break;
+        }
+        prio = prio * 10 + (c - b'0') as u64;
+        digits2 += 1;
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
+    while arg_len > 0 && unsafe { asm_read_u8(arg_ptr) } == b' ' {
+        arg_ptr = (arg_ptr as usize + 1) as *const u8;
+        arg_len -= 1;
+    }
+    if digits == 0 || digits2 == 0 || arg_len != 0 || bad {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"usage: prio <task-idx> <0-255>   (see 'tasks' for indices)\r\n" as *const u8,
+            61,
+        );
+        return;
+    }
+
+    let mut words_raw = core::mem::MaybeUninit::<[u64; 2]>::uninit();
+    let words_ptr = words_raw.as_mut_ptr() as *mut u64;
+    unsafe {
+        asm_write_u64(words_ptr, idx);
+        asm_write_u64((words_ptr as usize + 8) as *mut u64, prio);
+    }
+    let mut out_raw = core::mem::MaybeUninit::<[u64; 16]>::uninit();
+    let out_ptr = out_raw.as_mut_ptr() as *mut u64;
+    let mut oi = 0usize;
+    while oi < 16 {
+        unsafe { asm_write_u64((out_ptr as usize + oi * 8) as *mut u64, 0) };
+        oi += 1;
+    }
+    let reply = shell_ipc_call(
+        12,
+        17, // SPAWN_OP_PRIO
+        0x5255_4E00,
+        2,
+        words_ptr as u64,
+        out_ptr as u64,
+        SHELL_SPAWN_CALL_US,
+    );
+    if reply == 0 {
+        shell_write_str(shell_shmem, &raw const *b"prio: task " as *const u8, 11);
+        shell_print_u64(shell_shmem, idx);
+        shell_write_str(shell_shmem, &raw const *b" -> priority " as *const u8, 13);
+        shell_print_u64(shell_shmem, prio);
+        shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+    } else if reply == 7 {
+        // SPAWN_REPLY_BAD_INDEX
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"prio: no such task - 'tasks' lists spawn rows\r\n" as *const u8,
+            47,
+        );
+    } else if reply == 8 {
+        // SPAWN_REPLY_NOT_RUNNING
+        shell_write_str(shell_shmem, &raw const *b"prio: task " as *const u8, 11);
+        shell_print_u64(shell_shmem, idx);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b" is not running\r\n" as *const u8,
+            17,
+        );
+    } else if reply == 21 {
+        // SPAWN_REPLY_BAD_PRIO
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"prio: priority must be 0..255\r\n" as *const u8,
+            31,
+        );
+    } else if reply == 5 {
+        // SPAWN_REPLY_BAD_OP — service predates this op.
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"prio: spawn service does not support this op\r\n" as *const u8,
+            46,
+        );
+    } else {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"prio: spawn service unavailable\r\n" as *const u8,
+            33,
+        );
+    }
+}
+
+/// `top` (alias `sched`): live per-thread scheduler rows off the shared
+/// telemetry page — the LANE-09 r10 sched_rows mirror. One line per
+/// occupied slot: name, tid, mirrored state, dispatch count, last-run
+/// and ready-queue ages in PIT ticks (~10 ms, the `uptime` domain). A
+/// row still linked in a ready queue past SCHED_STARVE_TICKS renders
+/// STARVED — the direct visual for the lane-06 starvation RCA. Pure
+/// page reads: no IPC, no syscall, so it stays live while a flood
+/// starves the console's neighbours.
+#[inline(never)]
+#[unsafe(link_section = ".shell.text")]
+fn shell_top_command(shell_shmem: *mut SharedBuffer) {
+    let telemetry = 0x7FFF_FF00_0000 as *const TelemetryData;
+    let now = unsafe { asm_read_u64(&raw const (*telemetry).uptime_ticks as *const u64) };
+    shell_write_str(
+        shell_shmem,
+        &raw const *b"top: per-thread scheduler rows (tick=" as *const u8,
+        38,
+    );
+    shell_print_u64(shell_shmem, now);
+    shell_write_str(
+        shell_shmem,
+        &raw const *b", ages in ticks; STARVED when queued>" as *const u8,
+        39,
+    );
+    shell_print_u64(shell_shmem, SCHED_STARVE_TICKS);
+    shell_write_str(
+        shell_shmem,
+        &raw const *b"t; mirrored slots 0.." as *const u8,
+        20,
+    );
+    shell_print_u64(shell_shmem, SCHED_TELEMETRY_ROWS as u64);
+    shell_write_str(shell_shmem, &raw const *b")\r\n" as *const u8, 3);
+    let mut shown = 0u64;
+    let mut i = 0usize;
+    while i < SCHED_TELEMETRY_ROWS {
+        let tid =
+            unsafe { asm_read_u64(&raw const (*telemetry).sched_rows[i].tid as *const u64) };
+        if tid == 0 {
+            i += 1;
+            continue;
+        }
+        let state =
+            unsafe { asm_read_u64(&raw const (*telemetry).sched_rows[i].state as *const u64) };
+        let disp = unsafe {
+            asm_read_u64(&raw const (*telemetry).sched_rows[i].dispatches as *const u64)
+        };
+        let last = unsafe {
+            asm_read_u64(&raw const (*telemetry).sched_rows[i].last_run_tick as *const u64)
+        };
+        let since = unsafe {
+            asm_read_u64(&raw const (*telemetry).sched_rows[i].ready_since as *const u64)
+        };
+        let wait = unsafe {
+            asm_read_u64(&raw const (*telemetry).sched_rows[i].wait_ticks as *const u64)
+        };
+        let pri = unsafe {
+            asm_read_u64(&raw const (*telemetry).sched_rows[i].priority as *const u64)
+        };
+        shell_write_str(shell_shmem, &raw const *b"  [" as *const u8, 3);
+        shell_print_u64(shell_shmem, i as u64);
+        shell_write_str(shell_shmem, &raw const *b"] " as *const u8, 2);
+        let mut j = 0usize;
+        while j < SCHED_TELEMETRY_NAME {
+            let c = unsafe { asm_read_u8(&raw const (*telemetry).sched_rows[i].name[j]) };
+            if c == 0 {
+                break;
+            }
+            if !shell_write_char(shell_shmem, c) {
+                return;
+            }
+            j += 1;
+        }
+        shell_write_str(shell_shmem, &raw const *b" tid=" as *const u8, 5);
+        shell_print_u64(shell_shmem, tid);
+        shell_write_str(shell_shmem, &raw const *b" pri=" as *const u8, 5);
+        shell_print_u64(shell_shmem, pri);
+        let _ = shell_write_char(shell_shmem, b' ');
+        let (sp, sl) = match state {
+            0 => (&raw const *b"inactive" as *const u8, 8usize),
+            1 => (&raw const *b"ready" as *const u8, 5),
+            2 => (&raw const *b"running" as *const u8, 7),
+            3 => (&raw const *b"blk-send" as *const u8, 8),
+            4 => (&raw const *b"blk-recv" as *const u8, 8),
+            5 => (&raw const *b"blk-ntfy" as *const u8, 8),
+            6 => (&raw const *b"suspended" as *const u8, 9),
+            7 => (&raw const *b"faulted" as *const u8, 7),
+            8 => (&raw const *b"blk-exc" as *const u8, 7),
+            _ => (&raw const *b"?" as *const u8, 1),
+        };
+        shell_write_str(shell_shmem, sp, sl);
+        shell_write_str(shell_shmem, &raw const *b" disp=" as *const u8, 6);
+        shell_print_u64(shell_shmem, disp);
+        shell_write_str(shell_shmem, &raw const *b" last=" as *const u8, 6);
+        if last == 0 {
+            let _ = shell_write_char(shell_shmem, b'-');
+        } else {
+            let age = if now > last { now - last } else { 0 };
+            shell_print_u64(shell_shmem, age);
+            let _ = shell_write_char(shell_shmem, b't');
+        }
+        if since != 0 {
+            let qage = if now > since { now - since } else { 0 };
+            shell_write_str(shell_shmem, &raw const *b" queued=" as *const u8, 8);
+            shell_print_u64(shell_shmem, qage);
+            let _ = shell_write_char(shell_shmem, b't');
+            shell_write_str(shell_shmem, &raw const *b" wait=" as *const u8, 6);
+            shell_print_u64(shell_shmem, wait);
+            let _ = shell_write_char(shell_shmem, b't');
+            if qage > SCHED_STARVE_TICKS {
+                shell_write_str(shell_shmem, &raw const *b"  STARVED" as *const u8, 9);
+            }
+        }
+        shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
+        shown += 1;
+        i += 1;
+    }
+    if shown == 0 {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  (no rows published yet)\r\n" as *const u8,
+            26,
+        );
+    }
+}
+
 /// `kill <idx>`: parse a decimal row index, send SPAWN_OP_KILL with the
 /// index packed in request word1, decode the reply.
 #[inline(never)]
@@ -11079,6 +11392,20 @@ fn shell_help_topic(shell_shmem: *mut SharedBuffer, topic_ptr: *const u8, topic_
             &raw const *b"  tasks - list components spawned via run (alias: threads)\r\n  usage: tasks\r\n" as *const u8,
             76,
         );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"top" as *const u8, 3)
+        || raw_eq(topic_ptr, topic_len, &raw const *b"sched" as *const u8, 5)
+    {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  top - live per-thread scheduler rows: name, state, dispatches,\r\n  last-run and ready-queue ages in ticks; a queue-resident row older\r\n  than the starve window renders STARVED (alias: sched)\r\n  usage: top\r\n" as *const u8,
+            207,
+        );
+    } else if raw_eq(topic_ptr, topic_len, &raw const *b"prio" as *const u8, 4) {
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  prio - set a run-spawned component's priority 0..255\r\n  usage: prio <idx> <n>   (row indices: 'tasks'; pairs with 'top'\r\n  to stage a live starvation row)\r\n" as *const u8,
+            158,
+        );
     } else if raw_eq(topic_ptr, topic_len, &raw const *b"kill" as *const u8, 4) {
         shell_write_str(
             shell_shmem,
@@ -11245,6 +11572,16 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         shell_write_str(
             shell_shmem,
+            &raw const *b"  prio <idx> <n>  Reprioritise a run-spawned component\r\n" as *const u8,
+            56,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  top           Live scheduler rows; STARVED flags (alias: sched)\r\n" as *const u8,
+            67,
+        );
+        shell_write_str(
+            shell_shmem,
             &raw const *b"  ver           OS version and build info (alias: uname)\r\n"
                 as *const u8,
             58,
@@ -11290,6 +11627,18 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         shell_kill_command(shell_shmem, arg_ptr, arg_len);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"kill" as *const u8, 4) {
         shell_kill_command(shell_shmem, cmd_ptr, 0);
+    } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"prio " as *const u8, 5) {
+        let arg_ptr = (cmd_ptr as usize + 5) as *const u8;
+        let arg_len = if cmd_len > 5 { cmd_len - 5 } else { 0 };
+        shell_prio_command(shell_shmem, arg_ptr, arg_len);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"prio" as *const u8, 4) {
+        shell_prio_command(shell_shmem, cmd_ptr, 0);
+    } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"top" as *const u8, 3)
+        || raw_eq(cmd_ptr, cmd_len, &raw const *b"sched" as *const u8, 5)
+    {
+        // LANE-09 r10: live scheduler rows straight off the telemetry
+        // page — no IPC, so it renders even mid-starvation.
+        shell_top_command(shell_shmem);
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"cat " as *const u8, 4) {
         let arg_ptr = (cmd_ptr as usize + 4) as *const u8;
         let arg_len = if cmd_len > 4 { cmd_len - 4 } else { 0 };

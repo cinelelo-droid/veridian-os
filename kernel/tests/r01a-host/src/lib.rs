@@ -7536,6 +7536,16 @@ pub mod lane09_mem_telemetry;
 #[cfg(test)]
 pub mod lane09_row_quota;
 
+// Lane 09 (memory-mm) round 10: scheduler visibility — the `top`
+// telemetry-mirror ABI is `#[path]`-mounted verbatim (append-only /
+// one-page bound, tid sentinel discipline), the STARVED predicate and
+// wait-accumulator arithmetic are driven over their truth tables, and
+// the guest-facing wiring (queue-funnel stamps, dispatch counters on
+// slowpath + both IPC fastpaths, tid-last publish, SPAWN_OP_PRIO,
+// `hello park`) is source-pinned.
+#[cfg(test)]
+pub mod lane09_sched_telemetry;
+
 /// Facade for the kernel `irqmutex::IrqMutex` (lane-04 residual-wedge
 /// fix): on the kernel it is an irqsave `spin::Mutex`; on host the IRQ
 /// edge does not exist, so it forwards to the same mutual-exclusion

@@ -973,6 +973,10 @@ pub fn alloc_slot() -> Option<usize> {
                 switch_ctx: crate::arch::Context::zero(),
                 sched_ctx: SchedContext::default(),
             });
+            // LANE-09 r10: the row belongs to the occupant, not the slot —
+            // a recycled slot must not inherit the previous thread's
+            // counters. tid=0 keeps the placeholder invisible.
+            crate::syscall::clear_sched_row(i);
             return Some(i);
         }
     }
@@ -1071,6 +1075,8 @@ pub(crate) mod alloc_storm {
         }
         for i in 0..n {
             *THREADS[idxs[i]].lock() = None;
+            // LANE-09 r10: slot free hides the row.
+            crate::syscall::clear_sched_row(idxs[i]);
         }
         if ok {
             crate::serial_println!(
@@ -1114,6 +1120,16 @@ pub(crate) fn push_ready_back_inner(q: &mut CoreQueue, pri: usize, idx: usize) {
             {
                 entry.tcb.ready_pri = pri as u8;
             }
+            // LANE-09 r10: tail-insert IS the queue-entry event — stamp
+            // the wait clock and republish the row. A re-placement
+            // (reprio, preempt-requeue) restarts the stint. Idle-
+            // reserved slots are exempt: the idle sits queue-resident
+            // BY DESIGN — its residency is fallback, not starvation, so
+            // it must never carry the STARVED flag.
+            if !placement::is_idle_thread_index(idx) {
+                entry.tcb.sched_ready_since = crate::arch::x86_64::timer::ticks();
+            }
+            crate::syscall::publish_sched_row(idx, &entry.tcb);
         }
         queue.tail = Some(idx);
     } else {
@@ -1125,6 +1141,12 @@ pub(crate) fn push_ready_back_inner(q: &mut CoreQueue, pri: usize, idx: usize) {
             {
                 entry.tcb.ready_pri = pri as u8;
             }
+            // LANE-09 r10: same stamp on the empty-queue arm — with the
+            // same idle-reserved exemption (fallback, not starvation).
+            if !placement::is_idle_thread_index(idx) {
+                entry.tcb.sched_ready_since = crate::arch::x86_64::timer::ticks();
+            }
+            crate::syscall::publish_sched_row(idx, &entry.tcb);
         }
         queue.head = Some(idx);
         queue.tail = Some(idx);
@@ -1683,6 +1705,19 @@ fn remove_from_ready_queues_inner(q: &mut CoreQueue, thread_idx: usize) {
     if let Some(ref mut entry) = *thread {
         entry.tcb.prev_ready = None;
         entry.tcb.next_ready = None;
+        // LANE-09 r10: unlink IS the queue-exit event — charge the stint
+        // into the wait accumulator and clear the residency stamp. The
+        // republish keeps the row's `state` honest for stale-drops and
+        // suspends too (the flag keys on ready_since, so it cannot lie).
+        if was_in_queue && entry.tcb.sched_ready_since != 0 {
+            let now = crate::arch::x86_64::timer::ticks();
+            entry.tcb.sched_wait_ticks = entry
+                .tcb
+                .sched_wait_ticks
+                .saturating_add(now.saturating_sub(entry.tcb.sched_ready_since));
+            entry.tcb.sched_ready_since = 0;
+        }
+        crate::syscall::publish_sched_row(thread_idx, &entry.tcb);
     }
 
     if was_in_queue {
@@ -1721,6 +1756,12 @@ pub fn init_ap_idle(cpu_id: usize) {
         switch_ctx: crate::arch::Context::zero(),
         sched_ctx: SchedContext::default(),
     });
+    // LANE-09 r10: idle rows exist too — publish so `top` shows the
+    // per-core idle slots rather than an empty first page. A no-op
+    // before the telemetry page exists.
+    if let Some(ref entry) = *threads {
+        crate::syscall::publish_sched_row(cpu_id, &entry.tcb);
+    }
 
     CORE_QUEUES[cpu_id].lock().current = Some(cpu_id);
 }
@@ -1931,11 +1972,21 @@ pub fn create_managed_user_thread(
     let assigned = spawn_placement_cpu();
     tcb.assigned_cpu = assigned;
 
-    *THREADS[idx].lock() = Some(ThreadEntry {
-        tcb,
-        switch_ctx: crate::arch::Context::zero(),
-        sched_ctx: SchedContext::default(),
-    });
+    {
+        let mut slot = THREADS[idx].lock();
+        *slot = Some(ThreadEntry {
+            tcb,
+            switch_ctx: crate::arch::Context::zero(),
+            sched_ctx: SchedContext::default(),
+        });
+        // LANE-09 r10: a managed child is created Inactive and may sit
+        // pre-start indefinitely — publish now so `top` shows the named
+        // row (state=inactive) instead of an invisible slot until the
+        // first queue link.
+        if let Some(ref entry) = *slot {
+            crate::syscall::publish_sched_row(idx, &entry.tcb);
+        }
+    }
 
     crate::serial_println!(
         "[SCHED] Created managed user thread \"{}\" idx={}, stack_top={:#x}, cpu={}",
@@ -2201,6 +2252,12 @@ fn do_switch_inner(
                 entry.tcb.active_on_cpu = Some(cpu as u8);
                 // Re-picked without leaving the core: no save is pending.
                 entry.tcb.switch_out_pending = None;
+                // LANE-09 r10: a re-pick is not a dispatch (no context
+                // switch) — republish state only; the preempt+repick
+                // cycle also transiently stamped ready_since, and this
+                // clears it back to the honest "running, not queued".
+                entry.tcb.sched_ready_since = 0;
+                crate::syscall::publish_sched_row(old_idx, &entry.tcb);
             }
             return None;
         }
@@ -2267,6 +2324,15 @@ fn do_switch_inner(
                 }
                 entry.tcb.state = ThreadState::Running;
                 entry.tcb.active_on_cpu = Some(cpu as u8);
+                // LANE-09 r10: the dispatch event — count it and stamp
+                // the last-run tick in the global PIT domain (the
+                // domain `uptime_ticks` republishes; `top` ages rows
+                // against it). The pop already cleared ready_since and
+                // charged wait_ticks in remove_from_ready_queues_inner.
+                entry.tcb.sched_dispatches =
+                    entry.tcb.sched_dispatches.saturating_add(1);
+                entry.tcb.sched_last_run_tick = crate::arch::x86_64::timer::ticks();
+                crate::syscall::publish_sched_row(new_idx, &entry.tcb);
                 new_vspace = entry.tcb.vspace_root;
                 new_kernel_stack = entry.tcb.kernel_stack_top;
 
@@ -2592,6 +2658,11 @@ pub fn block_current(state: ThreadState) {
                     {
                         entry.tcb.state = state;
                         state_is_blocked = true;
+                        // LANE-09 r10: every self-park funnels here —
+                        // republish so the row's `state` column shows
+                        // the real blocked state (the endpoint-side
+                        // park writes run ahead of this call).
+                        crate::syscall::publish_sched_row(cur_idx, &entry.tcb);
                     }
                 }
             }
@@ -3086,6 +3157,11 @@ pub fn set_thread_priority(thread_idx: usize, new_priority: u8) -> Result<(), &'
         }
         let was_ready = entry.tcb.state == ThreadState::Ready;
         entry.tcb.priority = new_priority;
+        // LANE-09 r10: mirror the priority verdict immediately — the
+        // re-placement below also publishes, but a non-Ready target
+        // (blocked/running) never requeues, and `top` must still show
+        // the knob landed.
+        crate::syscall::publish_sched_row(thread_idx, &entry.tcb);
         // C2-D4: a base-priority change recomputes the effective priority
         // (the donation record is untouched) and refreshes this thread's own
         // onward donation edge, if any.
@@ -3149,6 +3225,11 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
             ThreadState::Suspended => break Ok(()),
             ThreadState::Ready => {
                 entry.tcb.state = ThreadState::Suspended;
+                // LANE-09 r10: the Suspended write must reach the row
+                // BEFORE the unlink republish — remove re-locks and
+                // publishes, so ordering the state write first keeps
+                // the row's `state` column honest.
+                crate::syscall::publish_sched_row(thread_idx, &entry.tcb);
                 drop(thread);
                 remove_from_ready_queues_inner(&mut q, thread_idx);
                 break Ok(());
@@ -3159,6 +3240,9 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
             | ThreadState::Faulted
             | ThreadState::BlockedOnException => {
                 entry.tcb.state = ThreadState::Suspended;
+                // LANE-09 r10: blocked→suspended never touches a ready
+                // queue — publish is the only mirror.
+                crate::syscall::publish_sched_row(thread_idx, &entry.tcb);
                 break Ok(());
             }
             ThreadState::Running => {
@@ -3182,6 +3266,10 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
                     break Err("cannot suspend a thread running on another core");
                 }
                 entry.tcb.state = ThreadState::Suspended;
+                // LANE-09 r10: running→suspended — publish before the
+                // switch pick so the row's last mirrored state is the
+                // honest park, not Running.
+                crate::syscall::publish_sched_row(thread_idx, &entry.tcb);
                 drop(thread);
                 let next_idx = pick_next_inner(&mut q);
                 pending = do_switch_inner(&mut q, cpu, thread_idx, next_idx);
@@ -3529,6 +3617,9 @@ pub fn configure_user_thread(
         entry_slot.tcb.set_cspace(root_cap);
     }
     entry_slot.tcb.state = ThreadState::Inactive;
+    // LANE-09 r10: a re-configured thread goes back to Inactive — mirror
+    // it so `top` does not keep showing the stale pre-configure state.
+    crate::syscall::publish_sched_row(thread_idx, &entry_slot.tcb);
     drop(thread);
     r01e_trace_tcb("TCB_CONTEXT_INIT", thread_idx);
     Ok(())
@@ -3641,8 +3732,11 @@ pub fn fault_reply_thread(
                 entry.tcb.notification_bits = 0;
                 entry.tcb.fault_snapshot = None;
                 entry.tcb.state = ThreadState::Inactive;
+                // LANE-09 r10: mirror the park so `top` shows Inactive.
+                crate::syscall::publish_sched_row(thread_idx, &entry.tcb);
                 None
             }
+
             1 => {
                 // Resume policy: retry current context
                 entry.tcb.fault_snapshot = None;
@@ -3899,6 +3993,9 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         *thread = None;
         drop(thread);
         drop(q);
+        // LANE-09 r10: slot freed — hide the row so `top` cannot show a
+        // dead thread's stale counters as if it were still live.
+        crate::syscall::clear_sched_row(thread_idx);
 
         // LANE-03: release every dead TCB-object binding that still names
         // this thread index. `alloc_slot` recycles scheduler slots, so a

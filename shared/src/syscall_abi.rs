@@ -677,7 +677,81 @@ pub struct TelemetryData {
     /// Highest order with at least one free block (`largest_free_order`),
     /// or `u64::MAX` when the pool is fully drained.
     pub pmm_largest_free_order: AtomicU64,
+
+    // ── LANE-09 r10: per-thread scheduler rows for the shell `top` verb ──
+    //
+    // One row per `THREADS[]` slot index, bounded by the single-page
+    // budget — slots >= SCHED_TELEMETRY_ROWS carry counters on the TCB
+    // but are NOT mirrored (documented bound, not a silent drop: `top`
+    // prints the row bound in its header). Published field-wise by the
+    // kernel at O(1) scheduler events only — queue link/unlink,
+    // dispatch, park — NEVER by tick scan. Rows are torn-readable by
+    // design (per-field atomicity, same convention as the PMM block);
+    // `tid` is the occupancy sentinel: 0 = no live thread publishes
+    // this row, and the publisher stores it LAST so a row never reads
+    // with a half-written identity.
+    pub sched_rows: [SchedTelemetryRow; SCHED_TELEMETRY_ROWS],
 }
+
+/// LANE-09 `top`: per-thread scheduler counters mirrored onto the
+/// telemetry page. Layout is part of the user-facing ABI — append new
+/// fields only at the tail of the row and treat row order/size as
+/// fixed (`top` walks `sched_rows[i]` by field name).
+#[repr(C)]
+pub struct SchedTelemetryRow {
+    /// Occupancy sentinel AND ordering release point: 0 = free slot /
+    /// placeholder / never-published (reader skips the row). The
+    /// publisher writes every other field first and stores `tid` LAST.
+    pub tid: AtomicU64,
+    /// `ThreadState` discriminant mirrored at the instrumented
+    /// transition points (u8 value widened). Best-effort: transitions
+    /// without a publish site keep the last mirrored value — the
+    /// STARVED predicate keys on `ready_since`, not this field.
+    pub state: AtomicU64,
+    /// Times this thread became the running `current` on a core
+    /// (slowpath `do_switch_inner` AND both IPC fastpaths). A same-
+    /// thread re-pick (old == new, no context switch) is not counted.
+    pub dispatches: AtomicU64,
+    /// Global PIT tick (`timer::ticks()` domain — the same ~100 Hz
+    /// counter `uptime_ticks` republishes) of the last dispatch.
+    /// `uptime_ticks - last_run_tick` is the last-run age.
+    pub last_run_tick: AtomicU64,
+    /// PIT tick when this thread was last linked into a core's ready
+    /// queue; 0 while not queue-resident. `ready_since != 0` is the
+    /// queue-resident invariant — maintained solely at
+    /// `push_ready_back_inner` / `remove_from_ready_queues_inner`, so
+    /// a linked-but-unpickable entry (deferred save, migration
+    /// transit) still counts as waiting. STARVED ⇔
+    /// `uptime_ticks - ready_since > SCHED_STARVE_TICKS`.
+    pub ready_since: AtomicU64,
+    /// Accumulated ticks spent linked in ready queues across all queue
+    /// stints (charged at unlink). A re-placement (priority change,
+    /// preempt-requeue) ends one stint and starts another, so the sum
+    /// is exact even though the CURRENT stint's age resets.
+    pub wait_ticks: AtomicU64,
+    /// The thread's base scheduling priority — the `ready[pri]` queue
+    /// index `pick_next_inner` scans for. Mirrored so `top` can prove a
+    /// `prio <idx> <n>` verdict actually reached the queue.
+    pub priority: AtomicU64,
+    /// TCB debug name (the `SYS_TCB_CREATE` copyin / spawn-time name),
+    /// NUL-padded to the TCB field's full 32 bytes; truncation only
+    /// possible where the TCB itself truncates (31-byte cap).
+    pub name: [u8; SCHED_TELEMETRY_NAME],
+}
+
+/// `top` mirror bound: rows for `THREADS[0..SCHED_TELEMETRY_ROWS]`.
+/// 44 rows × 88 B = 3872 B — with the existing 216-byte prefix the
+/// struct totals 4088 B, under the one-page budget with 8 B spare.
+pub const SCHED_TELEMETRY_ROWS: usize = 44;
+/// Row name field — sized to the TCB's own `[u8; 32]` name buffer so
+/// the publisher copies without truncation math.
+pub const SCHED_TELEMETRY_NAME: usize = 32;
+/// STARVED window in PIT ticks (~100 Hz ⇒ ~10 ms each): a ready-queue-
+/// resident thread whose last enqueue is older than this renders
+/// `STARVED` in `top`. 500 ticks ≈ 5 s ≈ 500 missed 10 ms slices —
+/// well past any legitimate round-robin wait on this system's thread
+/// count, inside the minute-scale starvation the lane-06 RCA proved.
+pub const SCHED_STARVE_TICKS: u64 = 500;
 
 /// Dynamic scheduling policy rules sent by the AI daemon
 #[repr(C)]

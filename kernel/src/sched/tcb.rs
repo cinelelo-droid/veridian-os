@@ -341,6 +341,26 @@ pub struct Tcb {
     /// itself using Release/Acquire or the runner's own THREADS lock.
     pub active_vcpu: core::sync::atomic::AtomicU64,
 
+    /// LANE-09 r10 scheduler visibility: times this thread became the
+    /// running `current` on a core — stamped at `do_switch_inner` and at
+    /// both IPC fastpaths (`arch/x86_64/syscall.rs`). Same-thread
+    /// re-picks are not counted. Mirrored to `TelemetryData.sched_rows`.
+    pub sched_dispatches: u64,
+    /// LANE-09 r10: global PIT tick (`timer::ticks()` — the ~100 Hz
+    /// domain `uptime_ticks` republishes) of the last dispatch.
+    pub sched_last_run_tick: u64,
+    /// LANE-09 r10: PIT tick when this thread was last linked into a
+    /// ready queue; 0 while not queue-resident. Maintained ONLY at the
+    /// two queue funnels (`push_ready_back_inner` stamps,
+    /// `remove_from_ready_queues_inner` clears), which makes
+    /// `ready_since != 0` the queue-resident invariant the `top`
+    /// STARVED predicate keys on — no state mirror needed for the flag.
+    pub sched_ready_since: u64,
+    /// LANE-09 r10: accumulated ticks spent linked in ready queues,
+    /// charged at each unlink (`now - ready_since`). A re-placement
+    /// ends the stint — the accumulator keeps the total.
+    pub sched_wait_ticks: u64,
+
     /// FPU/SIMD saved state.
     pub fpu_state: FpuState,
     /// Indicates if the FPU state has been initialized for this thread.
@@ -452,6 +472,10 @@ impl Tcb {
             pending_migration_target: None,
             active_on_cpu: None,
             active_vcpu: core::sync::atomic::AtomicU64::new(0),
+            sched_dispatches: 0,
+            sched_last_run_tick: 0,
+            sched_ready_since: 0,
+            sched_wait_ticks: 0,
             fpu_state: FpuState::new(),
             fpu_init: false,
             affinity_mask: u64::MAX, // Allow running on any CPU by default
