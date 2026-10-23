@@ -10,7 +10,8 @@ use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
 use libveridian::ipc::{OP_PROCESS, OP_REGISTER, RegisterRequest, ServiceName};
 use libveridian::syscalls::{
-    ipc_call, ipc_receive, print, set_affinity, signal, tcb_configure, tcb_create, tcb_start,
+    ipc_call, ipc_receive, print, set_affinity, signal, tcb_configure, tcb_create_named,
+    tcb_start,
     thread_arg0, vspace_map_frame, wait, yield_now,
 };
 use libveridian::types::{
@@ -275,7 +276,9 @@ fn init_smp_workers() -> usize {
     let mut started = 0usize;
     for worker in 0..LLM_WORKER_COUNT {
         let tcb_slot = CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT + worker as u64;
-        let tid = tcb_create(tcb_slot, (worker + 1) as u64);
+        // LANE-09 naming: workers all carry "llm-worker" — the tid in
+        // the same kernel line distinguishes them.
+        let tid = tcb_create_named(tcb_slot, (worker + 1) as u64, b"llm-worker");
         if tid == u64::MAX {
             print("[llm_agent] worker tcb_create failed\n");
             break;

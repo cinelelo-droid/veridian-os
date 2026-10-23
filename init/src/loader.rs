@@ -674,7 +674,9 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) -> Result<(), &'static str> {
         current_frame_slot += 1;
     }
 
-    if tcb_create(tcb_slot, VIRTIO_DRIVER_AGENT_IDX, 0) == u64::MAX {
+    if tcb_create_named(tcb_slot, VIRTIO_DRIVER_AGENT_IDX, 0, b"virtio-blk")
+        == u64::MAX
+    {
         return Err("failed to create TCB thread");
     }
     guard.tcb_bound = true;
@@ -935,6 +937,21 @@ pub enum AgentKind {
     /// the standard non-registry agent set (registry endpoint at WRITE,
     /// self endpoint with GRANT, scratch frame).
     VfsServer,
+}
+
+impl AgentKind {
+    /// LANE-09 thread naming: the TCB debug label `SYS_TCB_CREATE`'s
+    /// R10/R8 copyin stamps on the agent's thread — the same names the
+    /// registry bindings carry, so watchdog and [FAULT] prints read
+    /// like the service map.
+    fn tcb_name(self) -> &'static [u8] {
+        match self {
+            Self::Registry => b"registry",
+            Self::Llm => b"llm",
+            Self::Vision => b"vision",
+            Self::VfsServer => b"vfs",
+        }
+    }
 }
 
 pub fn spawn_agent(
@@ -1251,8 +1268,10 @@ pub fn spawn_agent(
         }
     }
 
-    // Bind thread
-    if tcb_create(tcb_slot, agent_idx, 0) == u64::MAX {
+    // Bind thread — LANE-09 naming: the AgentKind label rides the
+    // create's R10/R8 copyin so watchdog/[FAULT] prints identify the
+    // agent ("registry"/"llm"/"vision"/"vfs"), not "tcb-child".
+    if tcb_create_named(tcb_slot, agent_idx, 0, agent_kind.tcb_name()) == u64::MAX {
         return Err("failed to create TCB thread");
     }
     guard.tcb_bound = true;
@@ -1456,6 +1475,12 @@ pub enum SpawnFail {
 /// goodbye-contract child reach `SYS_PROCESS_EXIT` under the exec row.
 /// `run` children get no slot-4 cap, so `hello` keeps its observed
 /// send-fails → park behaviour there.
+/// `name` is the component's TCB debug label — handed to
+/// `SYS_TCB_CREATE`'s R10/R8 name copyin (clamped to
+/// `USER_TCB_NAME_MAX_LEN` by `tcb_create_named`), so the kernel's
+/// `[SCHED]`/`[FAULT]`/watchdog lines print e.g. "fault_probe"
+/// instead of the "tcb-child" placeholder. `&[]` keeps the
+/// placeholder.
 ///
 /// LANE-09 (untyped exhaustion surface): before `vspace_create` —
 /// before ANY doomed object exists — `frameut::spawn_preflight`
@@ -1481,6 +1506,7 @@ pub fn spawn_component(
     tcb_reuse: bool,
     argv: &[u8],
     exec_ep_slot: u64,
+    name: &[u8],
 ) -> Result<u64, SpawnFail> {
     // LANE-09 `mem`: Ok carries the child's mapped-page footprint --
     // `banked` at commit, i.e. ELF PT_LOAD pages + 4 stack + heap_pages
@@ -1837,7 +1863,7 @@ pub fn spawn_component(
         .unwrap_or(0);
     }
 
-    if tcb_create(tcb_slot, arg0, argv_desc) == u64::MAX {
+    if tcb_create_named(tcb_slot, arg0, argv_desc, name) == u64::MAX {
         print("[loader] failed to create component TCB\n");
         return Err(SpawnFail::Failed);
     }
@@ -2242,6 +2268,7 @@ pub fn untyped_drain_probe() {
                         crate::runtime::CPTR_SPAWN_UNTYPED,
                         warm[row as usize],
                         &[],
+                        b"drain-probe",
                     ) {
                         Err(SpawnFail::Failed) if attempt < 4 => {
                             let _ = tcb_suspend(slot(row, 1));

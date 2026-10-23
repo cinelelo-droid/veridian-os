@@ -935,7 +935,9 @@ pub extern "C" fn _start(_arg0: u64, _arg1: u64) -> ! {
 mod d3b {
     use super::*;
     use libveridian::ipc::{OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
-    use libveridian::syscalls::{ipc_call, ipc_send, print, tcb_configure, tcb_create, tcb_start, yield_now};
+    use libveridian::syscalls::{
+        ipc_call, ipc_send, print, tcb_configure, tcb_create_named, tcb_start, yield_now,
+    };
     use libveridian::types::{
         CapRights, CapType, Capability, CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT,
         CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT,
@@ -1006,7 +1008,8 @@ mod d3b {
         // Spawn the provider server thread (the loader pre-provisioned
         // its TCB; it inherits the driver's VSpace and CSpace, and its
         // stack is auto-provisioned).
-        if tcb_create(CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT, 0) == u64::MAX
+        if tcb_create_named(CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT, 0, b"blk-provider")
+            == u64::MAX
             || tcb_configure(
                 CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT,
                 provider_server as *const () as u64,

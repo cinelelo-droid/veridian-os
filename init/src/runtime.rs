@@ -673,6 +673,23 @@ pub(crate) fn tcb_create(tcb_cptr: u64, user_arg0: u64, user_argv: u64) -> u64 {
     unsafe { syscall(SYS_TCB_CREATE, tcb_cptr, user_arg0, user_argv, 0, 0) }
 }
 
+/// LANE-09 thread naming: `name` is the TCB debug label the kernel
+/// copies out of THIS caller's VSpace at create (SYS_TCB_CREATE
+/// R10=name_ptr / R8=name_len, the post-argv reserved registers).
+/// Clamped to `USER_TCB_NAME_MAX_LEN` (32) here — the wire contract
+/// refuses longer, and `Tcb::new` keeps at most 31 bytes inside the
+/// field. `&[]` is the legacy "tcb-child" placeholder.
+pub(crate) fn tcb_create_named(
+    tcb_cptr: u64,
+    user_arg0: u64,
+    user_argv: u64,
+    name: &[u8],
+) -> u64 {
+    let len = name.len().min(USER_TCB_NAME_MAX_LEN as usize);
+    let ptr = if len == 0 { 0 } else { name.as_ptr() as u64 };
+    unsafe { syscall(SYS_TCB_CREATE, tcb_cptr, user_arg0, user_argv, ptr, len as u64) }
+}
+
 pub(crate) fn tcb_delete(tcb_cptr: u64) -> u64 {
     unsafe { syscall(SYS_TCB_DELETE, tcb_cptr, 0, 0, 0, 0) }
 }

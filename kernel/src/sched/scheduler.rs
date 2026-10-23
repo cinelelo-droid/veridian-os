@@ -1873,14 +1873,45 @@ pub fn create_user_thread(
 /// `SYS_TCB_CREATE` rdx (`(len << 48) | page_va`, 0 = none): stored on
 /// the TCB and unpacked by `configure_user_thread` into the child's
 /// initial RDI/RSI at every (re)configure.
+///
+/// `name_ptr`/`name_len` are the syscall's R10/R8 debug-name pair
+/// (LANE-09 thread naming): `name_len == 0` — the pre-name
+/// reserved-zero form every extant caller emits — selects the legacy
+/// "tcb-child" placeholder; otherwise a bounded
+/// (<= `USER_TCB_NAME_MAX_LEN`) UTF-8 copyin out of the CALLER's
+/// VSpace (still the active one inside the syscall, same discipline
+/// as `SYS_PRINT`) stamps the TCB at create, so [SCHED]/[FAULT]/
+/// watchdog prints carry the component name. The pair is decoded
+/// BEFORE `alloc_slot` — a malformed descriptor refuses the create
+/// without consuming a thread slot, and the refusal rides the same
+/// `Err` → `u64::MAX` + serial-log path as slot exhaustion.
 pub fn create_managed_user_thread(
-    name: &str,
+    name_ptr: u64,
+    name_len: u64,
     priority: u8,
     cspace_root: Capability,
     vspace_root: PhysAddr,
     user_arg0: u64,
     user_argv: u64,
 ) -> Result<usize, &'static str> {
+    let mut name_buf =
+        [0u8; veridian_shared::syscall_abi::USER_TCB_NAME_MAX_LEN as usize];
+    let name: &str = if name_len == 0 {
+        "tcb-child"
+    } else {
+        if name_len > veridian_shared::syscall_abi::USER_TCB_NAME_MAX_LEN
+            || name_ptr == 0
+        {
+            return Err("malformed TCB name descriptor");
+        }
+        // name_len ∈ 1..=32 — the try_from cannot fail on a 64-bit
+        // host; kept fail-closed rather than a raw `as` cast.
+        let len =
+            usize::try_from(name_len).map_err(|_| "TCB name length out of range")?;
+        crate::mm::usercopy::copy_from_user(name_ptr, &mut name_buf[..len])
+            .map_err(|_| "TCB name range not mapped in caller VSpace")?;
+        core::str::from_utf8(&name_buf[..len]).map_err(|_| "TCB name is not UTF-8")?
+    };
     let idx = alloc_slot().ok_or("no free thread slots")?;
     let stack_top = get_kernel_stack_top(idx);
 

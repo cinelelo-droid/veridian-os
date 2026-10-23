@@ -303,6 +303,18 @@ pub fn tcb_create(tcb_cptr: u64, user_arg0: u64) -> u64 {
     unsafe { syscall(SYS_TCB_CREATE, tcb_cptr, user_arg0, 0, 0, 0) }
 }
 
+/// Create a managed user thread carrying a debug name — LANE-09
+/// thread naming. `name` is copied out of THIS caller's VSpace into
+/// the new TCB's name field (SYS_TCB_CREATE R10/R8); clamped to
+/// `USER_TCB_NAME_MAX_LEN` (32) here because the wire refuses longer.
+/// `&[]` selects the legacy "tcb-child" placeholder.
+#[inline(always)]
+pub fn tcb_create_named(tcb_cptr: u64, user_arg0: u64, name: &[u8]) -> u64 {
+    let len = name.len().min(USER_TCB_NAME_MAX_LEN as usize);
+    let ptr = if len == 0 { 0 } else { name.as_ptr() as u64 };
+    unsafe { syscall(SYS_TCB_CREATE, tcb_cptr, user_arg0, 0, ptr, len as u64) }
+}
+
 /// Configure a managed user thread.
 #[inline(always)]
 pub fn tcb_configure(

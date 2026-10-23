@@ -603,6 +603,7 @@ fn gcp_handle_request(mbox: *mut GcpExecMailbox, req: &GcpExecRequest) {
             tcb_warm,
             argv,
             GCP_CHILD_EXEC_EP_SLOT,
+            b"gcp-agent-exec",
         ) {
             Ok(_mapped) => spawned = true,
             Err(crate::loader::SpawnFail::UntypedExhausted) => {
