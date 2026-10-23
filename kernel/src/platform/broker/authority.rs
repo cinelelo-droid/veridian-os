@@ -151,6 +151,40 @@ impl DeviceIdentity {
             Ok(Self { namespace, value })
         }
     }
+
+    /// Firmware/namespace discriminator.
+    pub const fn namespace(self) -> u64 {
+        self.namespace
+    }
+
+    /// Identity within the namespace.
+    pub const fn value(self) -> u64 {
+        self.value
+    }
+}
+
+/// Firmware-neutral PCI location bound to an authority at provisioning time.
+///
+/// The broker fills this from the platform manifest; no ring-3 address ever
+/// selects a device. The IOMMU layer converts it to its own `Bdf` type only
+/// after the authority/attachment pair has been validated.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DmaDeviceLocation {
+    pub segment: u16,
+    pub bus: u8,
+    pub device: u8,
+    pub function: u8,
+}
+
+impl DmaDeviceLocation {
+    pub const fn new(segment: u16, bus: u8, device: u8, function: u8) -> Self {
+        Self {
+            segment,
+            bus,
+            device,
+            function,
+        }
+    }
 }
 
 /// One device attachment bound to a domain token.
@@ -180,6 +214,21 @@ impl DeviceAttachmentToken {
     /// The domain this attachment belongs to.
     pub const fn domain(self) -> DmaDomainToken {
         self.domain
+    }
+
+    /// Attachment identifier.
+    pub const fn id(self) -> DeviceAttachmentId {
+        self.id
+    }
+
+    /// Attachment generation.
+    pub const fn generation(self) -> DeviceAttachmentGeneration {
+        self.generation
+    }
+
+    /// The attached device identity.
+    pub const fn device(self) -> DeviceIdentity {
+        self.device
     }
 }
 
@@ -279,6 +328,11 @@ impl DmaPermissions {
     pub const fn contains(self, other: Self) -> bool {
         (!other.read || self.read) && (!other.write || self.write)
     }
+
+    /// Whether no device access is granted.
+    pub const fn is_empty(self) -> bool {
+        !self.read && !self.write
+    }
 }
 
 /// One approved guest-memory range (mirrors the sealed `AuthorityRange`).
@@ -331,6 +385,10 @@ pub struct DmaDomainAuthority<const MAX_RANGES: usize> {
     memory_domain: MemoryDomainId,
     domain: DmaDomainToken,
     attachment: DeviceAttachmentToken,
+    /// Kernel provisioning hint binding this authority to the physical device
+    /// this grant was issued for. It is never derived from an address supplied
+    /// by a ring-3 caller; the broker fills it from the platform manifest.
+    device_location: Option<DmaDeviceLocation>,
     ranges: [Option<AuthorityRange>; MAX_RANGES],
 }
 
@@ -363,8 +421,50 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
             memory_domain,
             domain,
             attachment,
+            device_location: None,
             ranges: [None; MAX_RANGES],
         })
+    }
+
+    /// Bind the kernel-selected PCI location this authority was issued for.
+    ///
+    /// This is a provisioning surface, not a client-controlled setter: the
+    /// broker derives the BDF from the platform manifest, and the IOMMU
+    /// attach gate refuses an authority without a matching binding.
+    pub fn bind_device_location(
+        &mut self,
+        location: DmaDeviceLocation,
+    ) -> Result<(), IntegrationError> {
+        if self.device_location.is_some() {
+            return Err(IntegrationError::AuthorityDomainMismatch);
+        }
+        self.device_location = Some(location);
+        Ok(())
+    }
+
+    /// The broker-bound PCI location, when one was recorded.
+    pub const fn device_location(&self) -> Option<DmaDeviceLocation> {
+        self.device_location
+    }
+
+    /// The memory-domain id this authority was issued against.
+    pub const fn memory_domain(&self) -> MemoryDomainId {
+        self.memory_domain
+    }
+
+    /// The bound DMA-domain token.
+    pub const fn domain_token(&self) -> DmaDomainToken {
+        self.domain
+    }
+
+    /// The bound device attachment token.
+    pub const fn attachment_token(&self) -> DeviceAttachmentToken {
+        self.attachment
+    }
+
+    /// Number of approved ranges currently held.
+    pub fn range_count(&self) -> usize {
+        self.ranges.iter().flatten().count()
     }
 
     #[cfg(not(target_os = "none"))]
@@ -390,7 +490,7 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
         if len == 0 {
             return Err(IntegrationError::EmptyDescriptor);
         }
-        if permissions == DmaPermissions::PROHIBITED {
+        if permissions.is_empty() {
             return Err(IntegrationError::PermissionDenied);
         }
         iova.checked_add(len)
@@ -428,6 +528,11 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
     ) -> Result<DmaBufferKind, IntegrationError> {
         if len == 0 {
             return Err(IntegrationError::EmptyDescriptor);
+        }
+        // AUD-050: "no bits requested" is not a subset relation that can grant
+        // authority. A zero-permission request must never yield a mapping.
+        if permissions.is_empty() {
+            return Err(IntegrationError::PermissionDenied);
         }
         iova.checked_add(len)
             .ok_or(IntegrationError::RangeOverflow)?;

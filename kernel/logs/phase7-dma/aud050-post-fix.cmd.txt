@@ -1,0 +1,13 @@
+timestamp=2026-10-23
+base=e34950b1f9e46e9cc9881a60f7e3b4d07d63d423
+toolchain=rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
+cmd=RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml phase3_tests::authority -- --test-threads=1
+
+test phase3_tests::authority_gate::authorize_mapping_not_bound_rejected ... ok
+test phase3_tests::authority_gate::authorize_mapping_overflow_rejected ... ok
+test phase3_tests::authority_gate::authorize_mapping_permission_denied ... ok
+test phase3_tests::authority_gate::authorize_mapping_range_not_authorized ... ok
+test phase3_tests::authority_gate::gate_is_deterministic ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 928 filtered out; finished in 0.03s
+

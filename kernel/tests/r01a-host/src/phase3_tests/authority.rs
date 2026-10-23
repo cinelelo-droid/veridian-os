@@ -227,4 +227,44 @@ fn permissions_contains_matrix() {
     assert!(!READ.contains(WRITE));
     assert!(!DmaPermissions::PROHIBITED.contains(READ));
     assert!(READ.contains(DmaPermissions::PROHIBITED));
+    assert!(DmaPermissions::PROHIBITED.is_empty());
+    assert!(!READ.is_empty());
+    assert!(!WRITE.is_empty());
+}
+
+#[test]
+fn authorize_zero_permission_never_returns_a_mapping_kind() {
+    let mut auth = authority::<4>();
+    auth.add_range(0x1000, 0x1000, READ, DmaBufferKind::Pinned)
+        .expect("range");
+    assert_eq!(
+        auth.authorize(0x1000, 0x1000, DmaPermissions::PROHIBITED),
+        Err(IntegrationError::PermissionDenied)
+    );
+    // The immutable gate must not have mutated the approved range table.
+    assert_eq!(auth.range_count(), 1);
+    assert_eq!(auth.authorize(0x1000, 0x1000, READ), Ok(DmaBufferKind::Pinned));
+}
+
+#[test]
+fn authority_exposes_exact_provisioning_identity() {
+    let (domain, attachment) = token_pair(1, 1);
+    let memory = MemoryDomainId::allocate().expect("memory domain id");
+    let mut auth = DmaDomainAuthority::<4>::new_for_test(memory, domain, attachment)
+        .expect("matching domain/attachment binds");
+    assert_eq!(auth.memory_domain(), memory);
+    assert_eq!(auth.domain_token(), domain);
+    assert_eq!(auth.attachment_token(), attachment);
+    assert_eq!(auth.device_location(), None);
+    assert_eq!(auth.range_count(), 0);
+
+    let location = crate::platform::broker::authority::DmaDeviceLocation::new(0, 0, 4, 0);
+    auth.bind_device_location(location)
+        .expect("first device binding");
+    assert_eq!(auth.device_location(), Some(location));
+    assert_eq!(
+        auth.bind_device_location(location),
+        Err(IntegrationError::AuthorityDomainMismatch),
+        "a provisioned authority cannot be re-pointed at another device"
+    );
 }

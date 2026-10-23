@@ -4,7 +4,8 @@
 use super::PlatformManifest;
 use super::authority::{
     DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity,
-    DmaDomainAuthority, DmaDomainGeneration, DmaDomainId, DmaDomainToken, MemoryDomainId,
+    DmaDeviceLocation, DmaDomainAuthority, DmaDomainGeneration, DmaDomainId, DmaDomainToken,
+    MemoryDomainId,
 };
 use super::error::BrokerError;
 use super::lifecycle::{ActiveState, BoundState, DeviceLifecycle, ProvisionedState};
@@ -138,8 +139,20 @@ impl<'a> DeviceBroker<'a> {
             domain_token,
             device_identity,
         );
-        let authority = DmaDomainAuthority::new(memory_domain, domain_token, attachment_token)
+        let mut authority = DmaDomainAuthority::new(memory_domain, domain_token, attachment_token)
             .map_err(|_| BrokerError::DriverInstantiationFailed)?;
+        // Bind the device location from the manifest, never from a caller. An
+        // IOMMU attach cannot succeed for an authority without this binding.
+        if let Some(pci) = id.as_pci() {
+            authority
+                .bind_device_location(DmaDeviceLocation::new(
+                    pci.segment(),
+                    pci.bus(),
+                    pci.device(),
+                    pci.function(),
+                ))
+                .map_err(|_| BrokerError::DriverInstantiationFailed)?;
+        }
         self.issued_dma[index] = true;
         Ok(authority)
     }
