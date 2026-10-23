@@ -1,0 +1,329 @@
+# Security findings — syscall surface & user-copy path @ c3073c1
+
+Hark Lane-C audit, 2026-10-23. Tree: `integration/native-alpha` @
+`c3073c126` (worktree branch `hark/ring0-doc-drift`). Scope: the syscall
+dispatcher (`kernel/src/syscall/mod.rs` `dispatch()`), the handlers it
+calls for numbers 0–77, and `kernel/src/mm/usercopy.rs`. **No kernel code
+was changed by this audit**; every item below is a proposal for the owning
+lane. Paths are relative to `kernel/src/` unless stated.
+
+Threat model assumed: a ring-3 component (e.g. a spawned agent) that holds
+only the capabilities init gave it, possibly with several threads sharing
+one VSpace, trying to break isolation, escalate, or deny service to other
+components. There is **no per-component syscall filter** in the kernel
+(no allowlist found by grep), so every cap-free syscall is reachable by
+every component. Default kernel features are empty (`kernel/Cargo.toml`
+`default = []`), so feature-gated findings are rated for the profile that
+enables them.
+
+Severity scale: **High** = isolation/TCB property broken or a missing
+hardware hardening that makes any kernel bug much worse; **Medium** =
+cross-component DoS/integrity of a shared kernel resource, or a plausible
+memory-safety race not yet proven; **Low** = limited DoS/info leak or
+design-level rights looseness; **Info** = worth recording, not a defect.
+
+## Ranked summary
+
+| ID | Severity | Title | Where |
+|----|----------|-------|-------|
+| F-1 | **High** (hardening) | SMEP/SMAP never enabled; user copies rely on a validate-then-copy page walk that is not atomic with sibling unmap/protect | `arch/x86_64/context.rs:333-348`, `mm/usercopy.rs:43-53`, `:104-114`, `:242-285` |
+| F-2 | **Medium** (potential High, unproven) | Cross-VSpace IPC copy-out writes through the direct map after a translate that is not serialized against leaf unmap/reclaim | `mm/usercopy.rs:163-229`, `mm/vmm.rs:1338-1350`, `:1763`, `syscall/mod.rs:3887-3916`, `:4355-4380` |
+| F-3 | **High** under `hypervisor-linux-smoke` (N/A default) | `SYS_GUEST_RUN` is cap-free: any component can seize CPU0/COM1, kill another session, self-widen affinity | `syscall/mod.rs:6933-6943`, `guest_console.rs:124-172`, `:191-204` |
+| F-4 | **Medium** | `SYS_STALLWATCH` is cap-free: any component can mute COM1 (the kernel's evidence channel) for up to ~2×600 000 ticks and spam full TCB dumps | `syscall/mod.rs:6857-6884`, `stallwatch.rs:254-260` |
+| F-5 | **Medium** | `SYS_KLOG_READ` is cap-free and destructive: any component can erase the shared kernel log and read kernel diagnostics incl. page-table physical addresses | `syscall/mod.rs:6817-6856`, `klog.rs:105-125`, `mm/usercopy.rs:268-273` |
+| F-6 | **Low–Medium** | `SYS_GET_RANDOM` is cap-free and drains a single 256-byte pool: entropy starvation of other components | `syscall/mod.rs:6885-6932`, `entropy.rs:37-52` |
+| F-7 | **Low** | `SYS_PRINT` is cap-free and unfiltered: serial/log injection of forged kernel/init markers | `syscall/mod.rs:2340-2393` |
+| F-8 | **Low** | `SYS_VM_CREATE` allocates backend pages before the authority check | `syscall/mod.rs:6330-6352`, `cap/space.rs:2218` |
+| F-9 | **Low** | IRQ bind/ack authorized by `Interrupt READ` | `syscall/mod.rs:3338`, `:5289` |
+| F-10 | **Low** | `SYS_CNODE_REVOKE` checks no right and does an O(all CNode slots) sweep under the global `CAP_SPACE` lock per call | `syscall/mod.rs:2482-2513`, `cap/space.rs:4217-4300` |
+| F-11 | **Info** | `SYS_VIRTIO_READ_CFG`: 8-byte all-ones read collides with the error value; no width alignment | `syscall/mod.rs:6266-6309` |
+| F-12 | **Info** | Stale in-code comments claim 67–69 are reserved | `syscall/abi.rs:173`, `syscall/mod.rs:6139` |
+
+Checked and **not** flagged (spot-verified at c3073c1): numeric narrowing
+on RETYPE/PRINT/CNODE_* (`try_from`, `mod.rs:1017-1037`, `:2343-2353`,
+`:1067`); MINT unknown-bit rejection (`mod.rs:2416`, `CapRights::ALL` =
+0x1F at `cap/capability.rs:85`); FRAME_MAP W^X + rights + cross-root
+REVOKE (`syscall/helpers.rs:103-135`, `mod.rs:1139-1143`); SEND extra-word
+bound + null check before copyin (`mod.rs:310-338`); POLICY_INJECT fixed-
+size POD copyin (`mod.rs:7699-7703`; `PolicyRules` is all-integer
+`repr(C)`, `shared/src/syscall_abi.rs:888-896`); `RecvOutput` /
+`FaultSnapshotAbi` byte-viewed for copy-out have no padding (`syscall/abi.rs:789-799`,
+`shared/src/syscall_abi.rs:666-674`), so no kernel-stack leak;
+VIRTIO_READ_CFG offset overflow (`checked_add`, `mod.rs:6271`);
+SYS_KLOG_READ / SYS_GET_RANDOM length clamps (`mod.rs:6829-6830`,
+`entropy.rs:47-52`). `SYS_TCB_STATE` (`mod.rs:6801-6816`,
+`sched/scheduler.rs:2074-2083`) discloses any tid's scheduler state
+without a cap — accepted by design in its own comment; not flagged.
+
+---
+
+## F-1 — SMEP/SMAP never enabled; validate-then-copy is the only U/S enforcement — **High (hardening)**
+
+**Where.** CR4 is written in `arch/x86_64/context.rs:333-348` (sets only
+OSFXSR bit 9, OSXMMEXCPT bit 10, OSXSAVE bit 18) and in the AP trampoline
+`arch/x86_64/smp.rs:113-116` (PAE, PGE, OSFXSR). `grep -rn SMAP|SMEP`
+over `kernel/src` finds only the comment `mm/usercopy.rs:235`; bits 20
+(SMEP) and 21 (SMAP) are never set, and there is no `stac`/`clac`. CR0.WP
+is set on APs (`smp.rs:130-133`, `or eax, 0x80010001`) but the BSP never
+sets it — it inherits whatever the firmware left.
+
+`copy_from_user` / `copy_to_user` (`mm/usercopy.rs:43-101`, `:104-160`)
+first walk the page tables (`validate_user_window{,_write}` →
+`validate_user_window_perms`, `:242-285`) requiring USER (and WRITABLE
+for writes), and only then run `rep movsb` as supervisor (`:53-92`,
+`:114-151`).
+
+**Why it matters.**
+1. Without SMEP, any kernel control-flow bug (there are 771 `unsafe`
+   sites in code, see `docs/ring0/UNSAFE_INVENTORY.md`) can jump straight
+   to attacker-mapped user code (ret2usr). Without SMAP, any accidental
+   kernel dereference of a user-controlled pointer silently succeeds.
+2. The page walk is a time-of-check: a sibling thread sharing the VSpace
+   can `SYS_FRAME_PROTECT`/`SYS_FRAME_UNMAP`+`SYS_FRAME_MAP` the page
+   between the walk and the `rep movsb`. Unmapping is handled (the
+   recovery window turns the #PF into `Unmapped`), but **permission
+   downgrades are not**: on the BSP with firmware-cleared CR0.WP a
+   copy-out lands in a page that was just made read-only (e.g. a shared
+   RO frame), and nothing in hardware re-checks U/S. The file's own
+   comment (`:233-238`) states the kernel "must not assume" WP.
+
+**Proposed minimal fix.** Enable CR4.SMEP (bit 20) and CR4.SMAP (bit 21)
+on every CPU when CPUID.7.0:EBX[7]/[20] report them; bracket the two
+`rep movsb` blocks in `mm/usercopy.rs` with `stac`/`clac` (inside the
+recovery window, cleared on both exit paths). Set CR0.WP explicitly on
+the BSP early in boot. With SMAP+WP on, the page walk becomes a fast-fail
+pre-check rather than the security boundary, and the TOCTOU is closed by
+hardware. Add a negative QEMU test (`-cpu ...,+smap,+smep`) that a kernel
+read of an unvalidated user VA faults.
+
+---
+
+## F-2 — Cross-VSpace copy-out through the direct map is not serialized with leaf unmap/reclaim — **Medium (potential High; exploitability not proven)**
+
+**Where.** `copy_to_user_in_vspace` (`mm/usercopy.rs:163-229`) pins the
+receiver VSpace (`pin_vspace_walk`, `:178`), translates each page
+(`translate_user(.., true)`, `:200`), then writes the bytes through
+`phys + DIRECT_MAP_OFFSET` (`:220-222`). The pin (`mm/vmm.rs:1338-1350`)
+is honoured **only** by VSpace destroy (`walk_pins != 0` check at
+`mm/vmm.rs:1763` is the sole reader). Callers are the IPC fastpaths that
+deliver into a blocked receiver: `SYS_CALL` (`syscall/mod.rs:3887-3916`)
+and `SYS_REPLY_RECV` (`:4355-4380`), which hold only the receiver's
+per-thread `THREADS` lock (`sched/scheduler.rs:2004-2011`), not
+`CAP_SPACE` (no `CAP_SPACE` acquisition in `mod.rs:3470-3990` other than
+`with_endpoint_mut` at `:3574`, which is released before the copy).
+
+**Why it matters.** The receiver is blocked, but another thread sharing
+its VSpace is not. Between the translate (`:200`) and the write (`:221`)
+that sibling can `SYS_FRAME_UNMAP` the leaf (`with_frame_mut`, under
+`CAP_SPACE` — a different lock), and then revoke the Frame cap so the
+frame is reclaimed. The kernel then writes 152 bytes of `RecvOutput`
+(whose `words` are sender-controlled, `syscall/abi.rs:789-799`) into a
+physical frame that no longer belongs to the receiver. If that memory can
+be re-typed into a kernel object (CNode, page table) inside the window,
+this is a capability-forgery / memory-corruption primitive. I did **not**
+prove that reclaim+re-retype can complete inside the window (untyped
+memory is reused only after `SYS_UNTYPED_RESET`/reclaim, see
+`cap/space.rs:4369-4382`), so this is rated Medium pending confirmation.
+
+**Proposed minimal fix (pick one).** (a) Make leaf unmap and frame
+reclaim respect the walk pin: refuse/defer `unmap_frame_translations`
+and frame reclaim for a VSpace whose record has `walk_pins != 0`
+(retry/RETAINED path already exists). (b) Hold `CAP_SPACE` (or a per-
+VSpace mapping lock that unmap also takes) across translate+write in
+`copy_to_user_in_vspace`. (a) is the smaller change and matches the
+pin's documented intent ("pins the live record while it walks",
+`syscall/abi.rs:170-172`). Add a 2-CPU stress test: one thread loops
+CALL into a receiver whose sibling loops UNMAP/MAP of the receive buffer
+page.
+
+---
+
+## F-3 — `SYS_GUEST_RUN` has no capability gate — **High under `hypervisor-linux-smoke`; Info in default builds**
+
+**Where.** Dispatch arm `syscall/mod.rs:6933-6943` calls
+`guest_console::sys_guest_run(frame.rdi)` with no cap lookup. The real
+body (`guest_console.rs:124-172`, feature `hypervisor-linux-smoke`) only
+serializes on the `GUEST_CONSOLE_ARMED` flag (`:134`, `:156`). Off CPU0,
+it ORs bit 0 into the caller's own `affinity_mask` and arms a
+self-migration (`guest_console.rs:191-204`). Without the feature it
+returns `SYS_ERR_GUEST_UNSUPPORTED` (`:174-177`). Feature defined at
+`kernel/Cargo.toml:134`.
+
+**Why it matters.** In a build with the guest console, any component can
+(1) ATTACH and hold CPU0 with interrupts disabled for the whole session
+(the attach "parks this thread in kernel for the session", comment at
+`mod.rs:6939-6941`; KILL's comment at `guest_console.rs:130-133` confirms
+"the running attach owns CPU0 with IF=0") — a whole-core DoS — and claim
+the physical COM1 wire; (2) KILL another user's parked guest session,
+destroying its state; (3) change its own CPU affinity without the
+`Tcb WRITE` cap that `SYS_SET_AFFINITY` requires (`mod.rs:5407-5450`).
+
+**Proposed minimal fix.** Require the same root-gated authority that
+`SYS_VIRTIO_BIND` uses — `lookup_typed_cptr(rsi, CapType::Policy,
+CapRights::WRITE)` (`mod.rs:6202`) — or the VM authority grant used by
+`SYS_VM_CREATE`, before `sys_guest_run`. Pass the cap in RSI so the ABI
+stays additive.
+
+---
+
+## F-4 — `SYS_STALLWATCH` lets any component silence COM1 and spam dumps — **Medium**
+
+**Where.** `syscall/mod.rs:6857-6884` (no cap). `MUTE` →
+`l04_stall_dump::schedule_mute(rsi, rdx)`; clamps in `stallwatch.rs:254-260`
+(`MUTE_MAX_TICKS = 600_000`, "~100 min at ~100 Hz", applied separately to
+delay and duration). `DUMP` forces a full TCB-table + core-queue dump.
+
+**Why it matters.** COM1 is the kernel's external evidence channel and
+the input of the boot/CI gates. Any component can open a silence window
+of up to 600 000 ticks starting up to 600 000 ticks in the future (and
+re-arm it indefinitely), during which `write_byte` drops kernel output —
+hiding its own later activity and kernel fault reports. `DUMP` in a loop
+turns into serial/CPU DoS. The "dump bytes already leave the machine"
+justification (`syscall/abi.rs:202-203`) covers confidentiality, not
+integrity/availability of the log.
+
+**Proposed minimal fix.** Keep `STATUS` cap-free; require `Policy WRITE`
+(as `SYS_VIRTIO_BIND`, `mod.rs:6202`) for ARM/DISARM/MUTE/DUMP, passed in
+R10 (unused by the verb today). Optionally rate-limit DUMP.
+
+---
+
+## F-5 — `SYS_KLOG_READ` is cap-free, destructive, and exposes kernel addresses — **Medium**
+
+**Where.** `syscall/mod.rs:6817-6856`. `KLOG_READ_F_CLEAR` drains the ring
+without copying (`:6822-6827`); a normal read advances the **shared**
+cursor in `Klog::read` (`klog.rs:105-125`) before `copy_to_user` runs
+(`mod.rs:6842`), so bytes are lost if the copy faults. Kernel messages
+include page-table physical addresses on every failed user-pointer
+validation (`mm/usercopy.rs:268-273`, "PML4 {}") and stack VAs
+(`mod.rs:2219`).
+
+**Why it matters.** Any component can erase the log for every other
+reader (including a supervisor doing post-mortem), and read kernel-
+internal layout (PML4 physical addresses, TCB dumps triggered via F-4)
+that helps exploit any memory-safety bug. Unknown RDX bits are ignored
+rather than rejected (only bit 0 is tested, `:6822`), unlike the strict-
+decode policy elsewhere.
+
+**Proposed minimal fix.** Gate CLEAR (and ideally reads) on a log/Policy
+cap; reject unknown flag bits; peek-then-commit the cursor only after a
+successful `copy_to_user`; drop the PML4 address from the
+`[DEBUG USERCOPY]` line (or print it only under a debug feature).
+
+---
+
+## F-6 — `SYS_GET_RANDOM` lets one component starve everyone's entropy — **Low–Medium**
+
+**Where.** `syscall/mod.rs:6885-6932`; pool is a single global 256-byte
+ring (`entropy.rs:37`), len clamped to it (`entropy.rs:47-52`), drain
+semantics ("each byte is served at most once", `syscall/abi.rs:225-226`).
+Refill is one device request per empty-pool call under `virtio-rng`
+(`mod.rs:6900-6905`).
+
+**Why it matters.** A component looping `GET_RANDOM(256)` keeps the pool
+empty; others get 0 bytes (honest, but useless for key generation).
+
+**Proposed minimal fix.** Seed a kernel CSPRNG (e.g. ChaCha20) from the
+pool and serve non-draining output; or add a per-caller quota / cap.
+
+---
+
+## F-7 — `SYS_PRINT` allows serial/log injection — **Low**
+
+**Where.** `syscall/mod.rs:2340-2393`: cap-free, ≤4096 bytes, written to
+COM1 verbatim; non-UTF-8 bytes are emitted as raw chars (`:2371-2378`).
+
+**Why it matters.** Any component can forge kernel/init markers
+(`[SYSCALL]`, `[init] ...`, `[WATCHDOG]`) or terminal control sequences
+in the same stream that boot gates and humans read as ground truth.
+
+**Proposed minimal fix.** Prefix each SYS_PRINT burst with a
+kernel-generated `[u:<tid>]` tag at line starts and strip C0 control
+bytes other than `\n`/`\t`; or gate on a debug cap in production
+profiles.
+
+---
+
+## F-8 — `SYS_VM_CREATE` allocates before checking authority — **Low**
+
+**Where.** `syscall/mod.rs:6330-6352` probes and provisions VMCB/VMCS
+intercept bitmaps and the NPT/EPT root (`vm.rs:1662-1720`) before
+`CapSpace::vm_create` performs `lookup_vm_authority` (`cap/space.rs:2218`).
+Pages are released by `Drop` on failure (`arch/x86_64/svm.rs:495`, `:929`;
+`arch/x86_64/vmx.rs:544`, `:1748`).
+
+**Why it matters.** An unauthorized caller can repeatedly force PMM
+allocations, briefly exhausting low memory for concurrent legitimate
+allocations (transient DoS). No leak found.
+
+**Proposed minimal fix.** Do a cheap pre-check of the authority cptr
+(`lookup_typed_cptr` for VirtioDevice/Vm WRITE) before provisioning; keep
+the authoritative check under `CAP_SPACE`.
+
+---
+
+## F-9 — IRQ bind/ack authorized by a READ right — **Low (design)**
+
+**Where.** `SYS_INTERRUPT_BIND` looks up `Interrupt READ`
+(`syscall/mod.rs:3338`); `SYS_IRQ_ACK` likewise (`:5289`).
+
+**Why it matters.** Both mutate interrupt-routing state; a component
+given a read-only derived Interrupt cap (to observe) can still bind and
+acknowledge, contrary to the READ/WRITE convention used for every other
+object family in this file.
+
+**Proposed minimal fix.** Require `CapRights::WRITE` for both (check that
+init mints Interrupt caps with WRITE first).
+
+---
+
+## F-10 — `SYS_CNODE_REVOKE`: no rights check, global-lock O(N) sweep — **Low**
+
+**Where.** Arm `syscall/mod.rs:2482-2513` → `revoke_cap_in_slot`
+(`cap/space.rs:4217-4252`) checks slot range and CDT generation only; the
+sweep then iterates every slot of every CNode under the CDT and
+`CAP_SPACE` guards (`cap/space.rs:4261-4300`).
+
+**Why it matters.** Holding a cap suffices to revoke its subtree (seL4-
+like, acceptable), but the `REVOKE` right defined in
+`cap/capability.rs:82` plays no part here, which the docs did not say.
+Each call costs a full scan of all CNodes with the global capability lock
+held, so a component can loop revokes on its own caps to stall
+capability operations on every CPU.
+
+**Proposed minimal fix.** Document the semantics (done in
+`SYSCALL_SURFACE.md`); bound the sweep to the revoked subtree via the CDT
+instead of scanning all CNodes, or rate-limit per caller.
+
+---
+
+## F-11 — `SYS_VIRTIO_READ_CFG` return/alignment — **Info**
+
+`syscall/mod.rs:6266-6309`: an 8-byte read of `0xFFFF_FFFF_FFFF_FFFF`
+is indistinguishable from `u64::MAX` error; `offset` need not be aligned
+to `width` (unaligned MMIO reads may be split or rejected by devices).
+Fix: require `offset % width == 0`; return the value via RDX with status
+in RAX.
+
+## F-12 — stale comments — **Info**
+
+`syscall/abi.rs:173` ("68–69 stay reserved") and `syscall/mod.rs:6139`
+("matching the reserved 67-69 arms") contradict the implemented arms at
+`syscall/mod.rs:6733-6800`.
+
+---
+
+## Method & limits
+
+- Dispatch table enumerated by parsing every top-level arm of the
+  `match syscall_num` in `dispatch()` (`syscall/mod.rs:247` →
+  `:6944`) and joining against `syscall/abi.rs` constants; all 78 numbers
+  (0–77) have exactly one arm; kernel numbers equal
+  `shared/src/syscall_abi.rs`. Full index in `docs/ring0/SYSCALL_SURFACE.md`.
+- Handlers were read for the cap-free verbs, all new verbs (71–77), the
+  user-copy primitives and the IPC copy-out path, plus spot checks listed
+  above. The R0.5/R0.6 VM/DMA families delegate into `cap/space.rs`,
+  `vm.rs`, `dma_domain.rs`; their rights checks were **not** re-audited
+  line by line in this pass.
+- No kernel build or boot was run (doc-only task); F-2 in particular needs
+  a dynamic reproduction before it is escalated or closed.
