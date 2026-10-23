@@ -82,7 +82,7 @@ def exercise(session,records):
   tool('tema pessoal',55)
   start=click(268,416);wait(b'[STYLE] revision=2 wall=1 draft=1 custom=0',start)
   start=tap('ret');wait(b'[STYLE] revision=3 wall=1 draft=1 custom=1',start)
-  colours['accent']=(22,68,181)
+  colours['accent']=(22,68,181);colours['menu']=colours['paper']
   capture('custom-theme',[title('Ambiente: editor de tema pessoal'),mask('ui-sans',136,218,'Fundo','paper','accent'),mask('ui-sans',530,218,'FDFDFF','paper','accent')])
   tool('estilo',57,True)
   start=click(134,416);wait(b'[NOTEBOOK] active=1 documents=2',start)
@@ -93,7 +93,7 @@ def exercise(session,records):
   colours=u.u.palette(0)
   capture('style-reverted',[title('Ambiente: configuracao de estilo')])
   start=click(400,416);wait(b'[STYLE] revision=5 wall=1 draft=1 custom=1 dock=4,3,1,6,7,12,0, captured=0',start)
-  colours['accent']=(22,68,181)
+  colours['accent']=(22,68,181);colours['menu']=colours['paper']
   capture('style-imported',[title('Ambiente: configuracao de estilo'),mask('ui-sans',128,444,'Configuracao importada e aplicada.')])
   app('f4');u.u.u55.u54.u53.u51.checked_command(session,records,'echo Style-ok',[r'\nStyle-ok\n'])
   records.append({'native_desktop_personalization_complete':True,'implementation_groups':5,'wallpaper':1,'visible_dock':[4,3,1,6,7,12],'physically_opened_reordered_notes':True,'notes_bytes':'keep!','custom_theme':True,'exported_new_note':True,'sealed_import_after_revert':True,'final_style_revision':5,'physical_input_batch_limit':4,'set2_bytes_upper_bound':12,'input_batches':batches,'report_complete_pacing':True,'scope':'QEMU TCG CPUmax smp1 Bochs800x600 icount3. Style and exported note remain in RAM/session. Host tests cover invalid/stale imports, saturation, both themes and accessibility priority.'})
