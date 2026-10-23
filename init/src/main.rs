@@ -5423,7 +5423,24 @@ extern "C" fn serial_input_thread_entry() -> ! {
                 }
             }
         }
-        yield_now();
+        // LANE-06: nap between drain passes instead of yield-spinning.
+        // At pri 140 this thread is the strict-priority winner on its
+        // core: a yield-loop re-elects it at every schedule point, so
+        // any lower-priority thread co-located on the queue starves —
+        // stallwatch-r4 showed every `run` child landing on cpu1 stuck
+        // Ready with `dc=0` while this driver held `cur=17`, spawn_exit
+        // never exited, and the battery wedged on `spawn table full`.
+        // SYS_WAIT with a 1 ms deadline blocks the thread outright, so
+        // co-located work dispatches during the nap; the deadline expiry
+        // (SYS_ERR_IPC_TIMEOUT = u64::MAX-1) is the normal wakeup and
+        // means the nap actually happened. Only when the wait was
+        // REFUSED before blocking — bad cap (u64::MAX) or a full per-core
+        // timer queue (SYS_ERR_TIMER_EXHAUSTED = u64::MAX-11) — degrade
+        // to the old yield pass so the driver keeps liveness.
+        let nap = libveridian::syscalls::wait_timeout(CPTR_SERIAL_NAP_NOTIF, 1000);
+        if nap == u64::MAX || nap == u64::MAX - 11 {
+            yield_now();
+        }
     }
 }
 
@@ -14766,6 +14783,12 @@ fn validate_console_and_shell() -> bool {
         // starves scripted input the same way the shell's output starved
         // (the 'task' line echo landed 4/5 chars then hung for ~minutes).
         && tcb_set_priority(CPTR_SERIAL_TCB, 140) != u64::MAX
+        // The nap notification: the driver blocks on it with a 1 ms
+        // deadline between drains so its core can schedule
+        // lower-priority work (stallwatch-r4 evidence: a never-blocking
+        // pri-140 yield loop owned cpu1 and starved every pri-128
+        // `run` child landing in its queue — `dc=0` forever).
+        && retype_notification(CPTR_SERIAL_NAP_NOTIF) != u64::MAX
         && tcb_start(CPTR_SERIAL_TCB) != u64::MAX;
     if serial_driver_ok {
         print("[init] Serial input driver spawned (COM1 -> console queue)\n");

@@ -541,10 +541,27 @@ fn serial_input_drain_is_bounded() {
     let entry = init
         .find("fn serial_input_thread_entry")
         .expect("serial input driver must exist");
-    let body = &init[entry..entry + 6000];
+    let body = &init[entry..entry + 8000];
     assert!(
         body.contains("drained <"),
         "LSR drain loop must carry an iteration bound"
+    );
+    // The driver is the only never-blocking pri-140 band on its core:
+    // even with the drain bounded, a yield-only pass is re-elected at
+    // every schedule point under strict priority, so every lower band
+    // co-located on the queue starves (stallwatch-r4: run-children on
+    // q1 at dc=0 behind cur=17). The pass must end in a bounded BLOCK —
+    // the nap notification + deadline — with yield only as the
+    // refused-wait fallback.
+    assert!(
+        body.contains("wait_timeout(CPTR_SERIAL_NAP_NOTIF"),
+        "input driver must block on the nap notification between drains"
+    );
+    let nap = body.find("wait_timeout(CPTR_SERIAL_NAP_NOTIF").unwrap();
+    let tail = &body[nap..];
+    assert!(
+        tail.contains("yield_now()"),
+        "refused-wait fallback must keep the yield pass"
     );
 }
 

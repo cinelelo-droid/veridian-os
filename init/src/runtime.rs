@@ -100,6 +100,9 @@ pub(crate) const CPTR_KB_TCB: u64 = 93;
 // Serial input driver slots (COM1 polled bridge into the console queue)
 pub(crate) const CPTR_SERIAL_TCB: u64 = 116;
 pub(crate) const CPTR_SERIAL_IOPORT: u64 = 117;
+// Never-signaled notification the input driver waits on with a bounded
+// deadline — the pure nap that lets lower-priority work share its core.
+pub(crate) const CPTR_SERIAL_NAP_NOTIF: u64 = 118;
 
 // Shared memory IPC slots
 pub(crate) const _CPTR_SHMEM_VSPACE: u64 = 68;
