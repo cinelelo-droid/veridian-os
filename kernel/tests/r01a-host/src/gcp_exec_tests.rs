@@ -36,7 +36,8 @@ mod tests {
     use crate::guest_control::wire::{
         encode_frame, feature_table_mask, DecodeError, Flags, Frame, Header, HelloPayload,
         MessageType, Role, StatusCode, Version, VersionRange, EXTENSION_FEATURE_TABLE,
-        FEATURE_BIDIRECTIONAL_REQUESTS, FEATURE_GUEST_EXEC, FEATURE_GUEST_FILE_PUSH, FEATURE_SERVICE_REGISTRY,
+        FEATURE_BIDIRECTIONAL_REQUESTS, FEATURE_GUEST_EXEC, FEATURE_GUEST_FILE_PULL,
+        FEATURE_GUEST_FILE_PUSH, FEATURE_SERVICE_REGISTRY,
         MAX_MESSAGE_LEN, NEGOTIABLE_FEATURES, NEGOTIABLE_FEATURE_TABLE,
     };
 
@@ -564,15 +565,20 @@ mod tests {
             ExecCommand, ExecCommandSpec, ExecError, ExecOutput, ExecOutputSpec,
             ExecResultPayload, ExecStream, ExecTermReason, ERRNO_EFBIG, ERRNO_ENOSYS,
             EXEC_COMMAND_PREFIX_LEN, EXEC_COMMAND_TYPE, EXEC_FLAG_STDERR, EXEC_FLAG_STDOUT,
-            EXEC_NO_EXIT_CODE, EXEC_OUT_FLAG_FINAL, EXEC_OUTPUT_TYPE, FILE_PUSH_FLAG_BEGIN,
-            FILE_PUSH_FLAG_COMMIT, FILE_PUSH_PREFIX_LEN, FILE_PUSH_TYPE, FilePushChunk,
-            FilePushChunkSpec, FilePushResult, GCP_PUSH_ST_ACKED, GCP_PUSH_ST_COMMITTED,
+            EXEC_NO_EXIT_CODE, EXEC_OUT_FLAG_FINAL, EXEC_OUTPUT_TYPE, FILE_PULL_FLAG_BEGIN,
+            FILE_PULL_REQ_LEN, FILE_PULL_RESP_PREFIX_LEN, FILE_PULL_TYPE, FILE_PUSH_FLAG_BEGIN,
+            FILE_PUSH_FLAG_COMMIT, FILE_PUSH_PREFIX_LEN, FILE_PUSH_TYPE, FilePullReq,
+            FilePullReqSpec, FilePullResp, FilePullRespSpec, FilePushChunk,
+            FilePushChunkSpec, FilePushResult, GCP_PULL_ST_DATA, GCP_PULL_ST_DENIED,
+            GCP_PULL_ST_DONE, GCP_PUSH_ST_ACKED, GCP_PUSH_ST_COMMITTED,
             GCP_PUSH_ST_DENIED, MAX_EXEC_ARGS, MAX_EXEC_ARGV_LEN,
             MAX_EXEC_ARG_LEN, MAX_EXEC_OUTPUT_CHUNK, MAX_EXEC_TIMEOUT_MS, MAX_EXIT_CODE,
+            ERRNO_ENOENT, pull_chunk_sum,
         };
         use crate::guest_control::exec::{
             classify_exec, dispatch_exec_command, encode_exec_command_frame,
-            encode_exec_output_frame, encode_exec_result_frame, encode_file_push_chunk_frame,
+            encode_exec_output_frame, encode_exec_result_frame, encode_file_pull_request_frame,
+            encode_file_pull_response_frame, encode_file_push_chunk_frame,
             encode_file_push_result_frame, exec_not_implemented_response,
             is_exec_message_type, ExecAdapterError, ExecInbound,
         };
@@ -1407,8 +1413,9 @@ mod tests {
             assert!(is_exec_message_type(EXEC_COMMAND_TYPE));
             assert!(is_exec_message_type(EXEC_OUTPUT_TYPE));
             assert!(is_exec_message_type(FILE_PUSH_TYPE));
+            assert!(is_exec_message_type(FILE_PULL_TYPE));
             assert!(!is_exec_message_type(MessageType::StartComponent.raw()));
-            assert!(!is_exec_message_type(0x8003));
+            assert!(!is_exec_message_type(0x8004));
         }
 
         // ─── FILE_PUSH (lane-05 round-4) ─────────────────────────────
@@ -1674,6 +1681,391 @@ mod tests {
             match classify_exec(&frame, &both).unwrap() {
                 Some(ExecInbound::PushChunk { .. }) => {}
                 other => panic!("expected PushChunk, got {other:?}"),
+            }
+        }
+
+        // ─── FILE_PULL (lane-05 round-5) ─────────────────────────────
+        //
+        // The symmetric direction of FILE_PUSH: the host names a VRD1FS
+        // file, the guest stages it and the *responses* carry the data.
+        // Request = fixed 64 B head (token/flags/seq/file_off/want_len/
+        // name_len/rsvd/name[32]); response = 40 B prefix + chunk with
+        // an FNV-1a-32 integrity word.
+
+        const PULL_TOKEN: u64 = 0x5EED_0002;
+
+        /// Same negotiation shape as `push_negotiation` with the pull
+        /// bit substituted — pull is an independent feature bit.
+        fn pull_negotiation(local_pull: bool, peer_pull: bool) -> Negotiation {
+            let offer = |pull: bool| {
+                if pull {
+                    FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC
+                        | FEATURE_GUEST_FILE_PULL
+                } else {
+                    FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC
+                }
+            };
+            let mut neg = Negotiation::new(
+                neg_hello(Role::Supervisor, SUPERVISOR.0, SUPERVISOR.1, offer(local_pull)),
+                TIMEOUT,
+            )
+            .unwrap();
+            neg.local_hello_to_send(0).unwrap();
+            neg.receive_hello(neg_hello(
+                Role::GuestAgent,
+                GUEST.0,
+                GUEST.1,
+                offer(peer_pull),
+            ))
+            .unwrap();
+            neg.commit().unwrap();
+            assert_eq!(neg.state(), NegotiationState::Ready);
+            neg
+        }
+
+        fn pull_req_frame(
+            flags: u32,
+            seq: u32,
+            off: u32,
+            want: u32,
+            name: &[u8],
+            out: &mut [u8],
+        ) -> usize {
+            let spec = FilePullReqSpec {
+                pull_token: PULL_TOKEN,
+                flags,
+                seq,
+                file_off: off,
+                want_len: want,
+                name,
+            };
+            encode_file_pull_request_frame(&spec, REQUEST_ID, EPOCH, V10, out).unwrap()
+        }
+
+        /// A BEGIN open plus one continuation window — the two request
+        /// shapes the host driver emits — encode, decode, classify.
+        #[test]
+        fn file_pull_req_roundtrip_begin_and_window() {
+            let neg = pull_negotiation(true, true);
+            let mut out = [0u8; 512];
+            let n = pull_req_frame(
+                FILE_PULL_FLAG_BEGIN, 0, 0, 1024, b"push.bin", &mut out);
+            let frame = Frame::decode(&out[..n]).unwrap();
+            assert_eq!(frame.header.message_type, FILE_PULL_TYPE);
+            assert!(frame.header.flags.contains(Flags::EXTENSION));
+            assert!(!frame.header.flags.contains(Flags::RESPONSE));
+            match classify_exec(&frame, &neg).unwrap() {
+                Some(ExecInbound::PullReq { request_id, epoch, req }) => {
+                    assert_eq!(request_id, REQUEST_ID);
+                    assert_eq!(epoch, EPOCH);
+                    assert_eq!(req.pull_token, PULL_TOKEN);
+                    assert_eq!(req.flags, FILE_PULL_FLAG_BEGIN);
+                    assert_eq!(req.seq, 0);
+                    assert_eq!(req.file_off, 0);
+                    assert_eq!(req.want_len, 1024);
+                    assert_eq!(req.name, b"push.bin");
+                }
+                other => panic!("expected PullReq, got {other:?}"),
+            }
+            // Continuation window: seq 1, off 1024, no name, no BEGIN.
+            let n = pull_req_frame(0, 1, 1024, 1024, b"", &mut out);
+            let frame = Frame::decode(&out[..n]).unwrap();
+            match classify_exec(&frame, &neg).unwrap() {
+                Some(ExecInbound::PullReq { req, .. }) => {
+                    assert_eq!(req.seq, 1);
+                    assert_eq!(req.file_off, 1024);
+                    assert_eq!(req.name.len(), 0);
+                }
+                other => panic!("expected PullReq, got {other:?}"),
+            }
+        }
+
+        /// Schema-level refusals — every malformed head fails decode
+        /// before any transport policy runs.
+        #[test]
+        fn file_pull_req_schema_refusals() {
+            let mut out = [0u8; 128];
+            let mut tmp = [0u8; 128];
+            let mut enc = move |flags: u32, seq: u32, off: u32, want: u32, name: &[u8]| {
+                FilePullReqSpec {
+                    pull_token: PULL_TOKEN,
+                    flags,
+                    seq,
+                    file_off: off,
+                    want_len: want,
+                    name,
+                }
+                .encode(&mut tmp)
+            };
+            // seq 0 without BEGIN.
+            assert_eq!(enc(0, 0, 0, 64, b""), Err(ExecError::InvalidFlags));
+            // BEGIN on a later seq.
+            assert_eq!(
+                enc(FILE_PULL_FLAG_BEGIN, 1, 0, 64, b"n"),
+                Err(ExecError::InvalidFlags)
+            );
+            // Unknown flag bit.
+            assert_eq!(
+                enc(0x80, 0, 0, 64, b"n"),
+                Err(ExecError::InvalidFlags)
+            );
+            // BEGIN with a non-zero file_off.
+            assert_eq!(
+                enc(FILE_PULL_FLAG_BEGIN, 0, 4, 64, b"n"),
+                Err(ExecError::InvalidLength)
+            );
+            // BEGIN without a name.
+            assert_eq!(
+                enc(FILE_PULL_FLAG_BEGIN, 0, 0, 64, b""),
+                Err(ExecError::ArgEmpty)
+            );
+            // Name interior NUL.
+            assert_eq!(
+                enc(FILE_PULL_FLAG_BEGIN, 0, 0, 64, b"a\0b"),
+                Err(ExecError::ArgInteriorNul)
+            );
+            // want_len 0 is absurd; over the 1 KiB window cap is refused.
+            assert_eq!(enc(0, 1, 4, 0, b""), Err(ExecError::InvalidLength));
+            assert_eq!(enc(0, 1, 4, 1025, b""), Err(ExecError::InvalidLength));
+            // Name over the 32-byte VFS bound.
+            assert_eq!(
+                enc(FILE_PULL_FLAG_BEGIN, 0, 0, 64, &[b'n'; 33]),
+                Err(ExecError::ArgTooLong)
+            );
+            // A name on a non-BEGIN request is incoherent.
+            assert_eq!(enc(0, 1, 4, 64, b"n"), Err(ExecError::InvalidFlags));
+            // Zero token.
+            let bad_tok = FilePullReqSpec {
+                pull_token: 0,
+                flags: FILE_PULL_FLAG_BEGIN,
+                seq: 0,
+                file_off: 0,
+                want_len: 64,
+                name: b"n",
+            };
+            assert_eq!(bad_tok.encode(&mut out), Err(ExecError::InvalidToken));
+            // Decode-side: wrong length and non-zero reserved word.
+            let n = FilePullReqSpec {
+                pull_token: PULL_TOKEN,
+                flags: FILE_PULL_FLAG_BEGIN,
+                seq: 0,
+                file_off: 0,
+                want_len: 64,
+                name: b"n",
+            }
+            .encode(&mut out)
+            .unwrap();
+            assert_eq!(n, FILE_PULL_REQ_LEN);
+            assert_eq!(
+                FilePullReq::decode(&out[..63]),
+                Err(ExecError::InvalidLength)
+            );
+            let mut raw = [0u8; 64];
+            raw[..n].copy_from_slice(&out[..n]);
+            raw[28] = 1; // rsvd word must be zero on the wire
+            assert_eq!(
+                FilePullReq::decode(&raw),
+                Err(ExecError::ReservedNotZero)
+            );
+        }
+
+        /// Response payload interlocks — the three dispositions, the
+        /// seq-BEGIN pairing, the served-extent arithmetic, and the
+        /// FNV-1a-32 integrity word.
+        #[test]
+        fn file_pull_resp_interlocks() {
+            let chunk = [0x5Au8; 64];
+            // DONE at the tail: off + len == total.
+            let done = FilePullRespSpec {
+                pull_token: PULL_TOKEN,
+                flags: 0,
+                seq: 1,
+                file_off: 1984,
+                total_len: 2048,
+                status: GCP_PULL_ST_DONE,
+                errno: 0,
+                chunk: &chunk,
+            };
+            let mut out = [0u8; 2048];
+            let n = done.encode(&mut out).unwrap();
+            assert_eq!(n, FILE_PULL_RESP_PREFIX_LEN + 64);
+            let dec = FilePullResp::decode(&out[..n]).unwrap();
+            assert_eq!(dec.status, GCP_PULL_ST_DONE);
+            assert_eq!(dec.chunk, &chunk[..]);
+            // DATA mid-stream: off + len < total.
+            let data = FilePullRespSpec {
+                pull_token: PULL_TOKEN,
+                flags: FILE_PULL_FLAG_BEGIN,
+                seq: 0,
+                file_off: 0,
+                total_len: 2048,
+                status: GCP_PULL_ST_DATA,
+                errno: 0,
+                chunk: &[0x11u8; 1024],
+            };
+            let n = data.encode(&mut out).unwrap();
+            let dec = FilePullResp::decode(&out[..n]).unwrap();
+            assert_eq!(dec.status, GCP_PULL_ST_DATA);
+            assert_eq!(dec.flags, FILE_PULL_FLAG_BEGIN);
+            // DENIED carries no bytes and no total.
+            let denied = FilePullRespSpec {
+                pull_token: PULL_TOKEN,
+                flags: 0,
+                seq: 0,
+                file_off: 0,
+                total_len: 0,
+                status: GCP_PULL_ST_DENIED,
+                errno: ERRNO_ENOENT,
+                chunk: &[],
+            };
+            let n = denied.encode(&mut out).unwrap();
+            assert_eq!(n, FILE_PULL_RESP_PREFIX_LEN);
+            let dec = FilePullResp::decode(&out[..n]).unwrap();
+            assert_eq!(dec.errno, ERRNO_ENOENT);
+            // DENIED without errno / DATA over the stage / DONE short of
+            // the total are all incoherent at encode time.
+            assert_eq!(
+                FilePullRespSpec {
+                    pull_token: PULL_TOKEN,
+                    flags: 0,
+                    seq: 0,
+                    file_off: 0,
+                    total_len: 0,
+                    status: GCP_PULL_ST_DENIED,
+                    errno: 0,
+                    chunk: &[],
+                }
+                .encode(&mut out),
+                Err(ExecError::InvalidFlags)
+            );
+            assert_eq!(
+                FilePullRespSpec {
+                    pull_token: PULL_TOKEN,
+                    flags: FILE_PULL_FLAG_BEGIN,
+                    seq: 0,
+                    file_off: 0,
+                    total_len: 2049, // over the stage bound
+                    status: GCP_PULL_ST_DATA,
+                    errno: 0,
+                    chunk: &chunk,
+                }
+                .encode(&mut out),
+                Err(ExecError::InvalidLength)
+            );
+            // DONE whose extent stops short of the declared total.
+            assert_eq!(
+                FilePullRespSpec {
+                    pull_token: PULL_TOKEN,
+                    flags: 0,
+                    seq: 1,
+                    file_off: 1024,
+                    total_len: 2048,
+                    status: GCP_PULL_ST_DONE,
+                    errno: 0,
+                    chunk: &chunk, // 64B lands at 1088, not 2048
+                }
+                .encode(&mut out),
+                Err(ExecError::InvalidLength)
+            );
+            // DATA whose extent reaches the total must be DONE.
+            assert_eq!(
+                FilePullRespSpec {
+                    pull_token: PULL_TOKEN,
+                    flags: FILE_PULL_FLAG_BEGIN,
+                    seq: 0,
+                    file_off: 0,
+                    total_len: 64,
+                    status: GCP_PULL_ST_DATA,
+                    errno: 0,
+                    chunk: &chunk,
+                }
+                .encode(&mut out),
+                Err(ExecError::InvalidLength)
+            );
+            // BEGIN flag on a non-zero seq.
+            assert_eq!(
+                FilePullRespSpec {
+                    pull_token: PULL_TOKEN,
+                    flags: FILE_PULL_FLAG_BEGIN,
+                    seq: 1,
+                    file_off: 1024,
+                    total_len: 2048,
+                    status: GCP_PULL_ST_DONE,
+                    errno: 0,
+                    chunk: &[0u8; 1024],
+                }
+                .encode(&mut out),
+                Err(ExecError::InvalidFlags)
+            );
+            // Checksum tamper: flip one payload byte, decode must refuse.
+            let n = done.encode(&mut out).unwrap();
+            out[n - 1] ^= 0xFF;
+            assert_eq!(
+                FilePullResp::decode(&out[..n]),
+                Err(ExecError::ChecksumMismatch)
+            );
+            // pull_chunk_sum is FNV-1a-32 — pin the known answer so a
+            // schema-side drift cannot silently change the wire word.
+            assert_eq!(pull_chunk_sum(&[]), 0x811C_9DC5);
+            assert_eq!(pull_chunk_sum(b"a"), 0xE40C_292C);
+        }
+
+        /// The response frame carries EXTENSION|RESPONSE|ACK + the
+        /// chunk payload and classifies back as a `PullResp`.
+        #[test]
+        fn file_pull_resp_frame_on_wire() {
+            let neg = pull_negotiation(true, true);
+            let mut out = [0u8; 2048];
+            let spec = FilePullRespSpec {
+                pull_token: PULL_TOKEN,
+                flags: FILE_PULL_FLAG_BEGIN,
+                seq: 0,
+                file_off: 0,
+                total_len: 2048,
+                status: GCP_PULL_ST_DATA,
+                errno: 0,
+                chunk: &[0x77u8; 1024],
+            };
+            let n = encode_file_pull_response_frame(&spec, REQUEST_ID, EPOCH, V10, &mut out)
+                .unwrap();
+            let frame = Frame::decode(&out[..n]).unwrap();
+            assert_eq!(frame.header.message_type, FILE_PULL_TYPE);
+            assert!(frame.header.flags.contains(Flags::EXTENSION));
+            assert!(frame.header.flags.contains(Flags::RESPONSE));
+            assert!(frame.header.flags.contains(Flags::ACK));
+            assert_eq!(frame.header.request_id, REQUEST_ID);
+            assert_eq!(frame.header.status, StatusCode::OK);
+            match classify_exec(&frame, &neg).unwrap() {
+                Some(ExecInbound::PullResp { request_id, resp: Some(r), .. }) => {
+                    assert_eq!(request_id, REQUEST_ID);
+                    assert_eq!(r.pull_token, PULL_TOKEN);
+                    assert_eq!(r.status, GCP_PULL_ST_DATA);
+                    assert_eq!(r.chunk, &[0x77u8; 1024][..]);
+                }
+                other => panic!("expected PullResp, got {other:?}"),
+            }
+        }
+
+        /// `guest_file_pull` is an independent bit: a pull frame on a
+        /// session that never committed it fails closed
+        /// `FeatureNotNegotiated` before the payload is decoded.
+        #[test]
+        fn file_pull_requires_negotiated_bit() {
+            let mut out = [0u8; 512];
+            let n = pull_req_frame(
+                FILE_PULL_FLAG_BEGIN, 0, 0, 1024, b"x.bin", &mut out);
+            let frame = Frame::decode(&out[..n]).unwrap();
+            // Peer offered exec but not the pull bit.
+            let neg = pull_negotiation(true, false);
+            assert_eq!(
+                classify_exec(&frame, &neg),
+                Err(ExecAdapterError::FeatureNotNegotiated)
+            );
+            let both = pull_negotiation(true, true);
+            assert!(both.feature_negotiated(FEATURE_GUEST_FILE_PULL));
+            match classify_exec(&frame, &both).unwrap() {
+                Some(ExecInbound::PullReq { .. }) => {}
+                other => panic!("expected PullReq, got {other:?}"),
             }
         }
     }

@@ -167,6 +167,13 @@ param(
     # the sweep parent (New-GcpPushPayloadText) or any caller.
     [string]$GcpPushFile = "",
     [string]$GcpPushDest = "/scratch.bin",
+    # Lane-05 round-5: guest files to pull back over COM2 via FILE_PULL
+    # (the symmetric direction of -GcpPushFile). -GcpPullNames carries
+    # the guest-side VRD1FS names; -GcpPullExpect aligns 1:1 with local
+    # files whose bytes the pulled bytes must equal exactly. Pulled
+    # bytes land in $LogDir\gcp-pull-N.out next to the driver log.
+    [string[]]$GcpPullNames = @(),
+    [string[]]$GcpPullExpect = @(),
     # Lane-01: extra scripted shell steps appended after the built-in set.
     # Each element is 'command=>expected-substring' (e.g.
     # 'run vision_agent=>component spawned'). Steps run only after all
@@ -179,6 +186,16 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+# Pull params align 1:1 and the expect files must exist before anything
+# boots -- a row that miswires these fails in seconds, not at the wire.
+if ($GcpPullNames.Count -ne $GcpPullExpect.Count -or $GcpPullNames.Count -gt 2) {
+    throw "-GcpPullNames/-GcpPullExpect must align 1:1 (max 2 pulls this round)"
+}
+foreach ($pe in $GcpPullExpect) {
+    if (-not (Test-Path -LiteralPath $pe -PathType Leaf)) {
+        throw "-GcpPullExpect '$pe' not found"
+    }
+}
 if ($TargetRoot) { $ProjectRoot = (Resolve-Path -LiteralPath $TargetRoot).Path }
 $LaneRoot = Split-Path -Parent $ProjectRoot
 
@@ -1462,7 +1479,18 @@ $GateProfiles = [ordered]@{
             '[GCP-BRIDGE] push result: req=',
             '[spawn-srv] vfs write committed',
             '[gcp-agent] push commit ok',
-            '[GCP-BRIDGE] push result: req='
+            '[GCP-BRIDGE] push result: req=',
+            # lane-05 round-5 FILE_PULL trail (pull#1): the BEGIN defers
+            # to the agent, spawn-srv's PULLFILE op stages the file off
+            # VRD1FS into the shared pull page, the bridge opens the
+            # stream and serves both 1 KiB windows of the 2048-byte file.
+            # Pull#2's completion lands only after the shell `write`
+            # step, so it is driver-verdict-gated, never marker-gated.
+            '[GCP-BRIDGE] FILE_PULL deferred to agent',
+            '[spawn-srv] vfs pullfile staged',
+            '[GCP-BRIDGE] pull staged: req=',
+            '[GCP-BRIDGE] pull result: req=',
+            '[GCP-BRIDGE] pull result: req='
         )
         QemuExtraArgs  = @(
             '-machine', 'q35',
@@ -1486,6 +1514,13 @@ $GateProfiles = [ordered]@{
         # payload>declared with CEILING/EFBIG — a fresh name exercises the
         # auto-create leg instead of bouncing off the shipped entry.
         GcpPushDest    = '/push.bin'
+        GcpFilePull    = $true   # round-5: pull the pushed file back over COM2, byte-exact vs the payload
+        # Pull#2's source does not exist at boot — the scripted-shell
+        # `write` step creates it mid-run; the driver's BEGIN retries on
+        # DENIED/ENOENT until it lands, proving a guest-created file
+        # reads back byte-exact. Expected bytes minted as gcp-pull-expect2.
+        GcpPull2Name   = 'pullsrc.txt'
+        GcpPull2Text   = 'GCP-PULL-R5-SRC'
         # Byte-exact proof over the mounted volume: after the whole
         # battery (the file already exists — every shell step runs only
         # post-push-commit), `ls` names it, `stat` reports size=2048,
@@ -1502,11 +1537,16 @@ $GateProfiles = [ordered]@{
             # parens so the step stays ONE 2065-char expected literal.
             ('cat push.bin=>' + (New-GcpPushPayloadText)),
             'hexdump push.bin=>GCP-PUSH-R4-ROW-',
-            'df=>capacity: 16384'
+            'df=>capacity: 16384',
+            # lane-05 round-5 pull#2 source: created inside the guest on
+            # the mounted volume — the driver is already retrying BEGINs
+            # on COM2 and stages the file the instant this step lands.
+            'write pullsrc.txt GCP-PULL-R5-SRC=>created, 15 bytes',
+            'cat pullsrc.txt=>GCP-PULL-R5-SRC'
         )
         Advisory       = $true   # first wire run on this lane; promote to blocking once evidence lands
         RequiresText   = "tools/gcp-bridge-drive.ps1 host driver + kernel 'gcp-serial' feature (lane05) + create-disk.ps1 -StorageD1 staging"
-        Notes          = 'GCP over QEMU wire rounds 2-4: HELLO + EXEC_COMMAND real exec, then FILE_PUSH streams a deterministic 2048B payload into the mounted VRD1FS as /push.bin; shell ls/stat/cat/hexdump prove the byte-exact landing and the driver asserts typed EFBIG/EINVAL refusals (EVIDENCE-gcp-bridge.md)'
+        Notes          = 'GCP over QEMU wire rounds 2-5: HELLO + EXEC_COMMAND real exec, FILE_PUSH streams a deterministic 2048B payload into the mounted VRD1FS as /push.bin, then FILE_PULL pulls push.bin back byte-exact and pulls the shell-created pullsrc.txt; shell ls/stat/cat/hexdump prove landings, driver asserts typed EFBIG/EINVAL/ENOENT refusals (EVIDENCE-gcp-bridge.md)'
     }
     'stallwatch' = @{
         KernelFeatures = 'l04-stall-dump'
@@ -1701,6 +1741,34 @@ if ($Profile.Count -gt 0) {
                 Write-Ci ("  gcp push payload: {0}B deterministic -> {1}" -f $pushText.Length, $pushFile) "DarkGray"
             }
 
+            # -- GCP FILE_PULL lifecycle (rows that opt in) ------------
+            # Pull#1 pulls back the file FILE_PUSH just committed --
+            # expected bytes are the minted payload itself, so the
+            # round-trip is byte-exact by construction. Pull#2 (optional
+            # row keys) names a file the guest creates mid-run via the
+            # scripted-shell `write` verb; its expected bytes are minted
+            # here so the driver's byte-exact compare has a fixed target.
+            $pullNames = @()
+            $pullExpect = @()
+            if (($null -eq $rowExit) -and $row.GcpFilePull) {
+                if (-not $pushFile) {
+                    $rowExit = 1
+                    $rowReason = "INFRA: GcpFilePull requires GcpFilePush (pull#1 reads the pushed file)"
+                    Write-Ci ("  gcp pull: " + $rowReason) "DarkYellow"
+                } else {
+                    $pullNames += (($row.GcpPushDest -replace '^/+', ''))
+                    $pullExpect += $pushFile
+                    if ($row.GcpPull2Name -and $row.GcpPull2Text) {
+                        $exp2 = Join-Path $rowDir "gcp-pull-expect2.bin"
+                        Remove-Item -LiteralPath $exp2 -Force -ErrorAction SilentlyContinue
+                        [System.IO.File]::WriteAllBytes($exp2, [System.Text.Encoding]::ASCII.GetBytes($row.GcpPull2Text))
+                        $pullNames += $row.GcpPull2Name
+                        $pullExpect += $exp2
+                        Write-Ci ("  gcp pull#2 expect: {0}B -> {1}" -f $row.GcpPull2Text.Length, $exp2) "DarkGray"
+                    }
+                }
+            }
+
             # -- Scratch block-image lifecycle (rows that opt in) ----------
             $extraArgs = [string[]]$row.QemuExtraArgs
             if (($null -eq $rowExit) -and $row.ScratchBlkImg) {
@@ -1774,6 +1842,12 @@ if ($Profile.Count -gt 0) {
                     $rowCmd += " -GcpPushFile '" + ($pushFile -replace "'", "''") + "'"
                     $pushDest = if ($row.GcpPushDest) { $row.GcpPushDest } else { '/scratch.bin' }
                     $rowCmd += " -GcpPushDest '" + ($pushDest -replace "'", "''") + "'"
+                }
+                if ($pullNames.Count -gt 0) {
+                    $rowCmd += " -GcpPullNames " +
+                        (($pullNames | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
+                    $rowCmd += " -GcpPullExpect " +
+                        (($pullExpect | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ',')
                 }
                 if ($GcpDrive) { $rowCmd += " -GcpDrive" }
                 if ($row.CreateDiskArgs -and ([string[]]$row.CreateDiskArgs).Count -gt 0) {
@@ -2606,6 +2680,21 @@ try {
                 $gcpDriveArgs += @("-FilePush", ('"' + $GcpPushFile + '"'),
                                    ('"' + $GcpPushDest + '"'))
             }
+            # lane-05 round-5: -FilePull <guest-name> -PullOut <local>
+            # -PullExpectFile <local> — each pulled file lands next to
+            # the driver log so the row dir is the evidence bundle.
+            for ($pi = 0; $pi -lt $GcpPullNames.Count; $pi++) {
+                $pout = Join-Path $LogDir ("gcp-pull-{0}.out" -f ($pi + 1))
+                if ($pi -eq 0) {
+                    $gcpDriveArgs += @("-FilePull", ('"' + $GcpPullNames[$pi] + '"'),
+                                       "-PullOut", ('"' + $pout + '"'),
+                                       "-PullExpectFile", ('"' + $GcpPullExpect[$pi] + '"'))
+                } else {
+                    $gcpDriveArgs += @("-FilePull2", ('"' + $GcpPullNames[$pi] + '"'),
+                                       "-PullOut2", ('"' + $pout + '"'),
+                                       "-PullExpectFile2", ('"' + $GcpPullExpect[$pi] + '"'))
+                }
+            }
             $gcpDriveArgs += @("-Log", $gcpDriveLog)
             $gcpDriveProc = Start-Process -FilePath "powershell.exe" `
                 -ArgumentList $gcpDriveArgs `
@@ -2783,7 +2872,7 @@ try {
             # FILE_PUSH runs after the last serial marker (typed-refusal
             # probes + VFS commit replies drain on COM2), so the verdict
             # grace is wider than the exec-only 30 s.
-            $gcpVerdictGrace = if ($GcpPushFile) { 180 } else { 30 }
+            $gcpVerdictGrace = if ($GcpPushFile -or $GcpPullNames.Count -gt 0) { 180 } else { 30 }
             while ($gcpWait.Elapsed.TotalSeconds -lt $gcpVerdictGrace) {
                 $dl = Read-SharedText $gcpDriveLog
                 if ($dl -match 'verdict=(PASS|FAIL)') { $gcpDriveVerdict = $Matches[1]; break }

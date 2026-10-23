@@ -35,7 +35,19 @@ param(
     # positionally: '-FilePush local.bin /scratch.bin'.
     [string]$FilePush = "",
     [Parameter(Position = 0)]
-    [string]$PushDest = "/scratch.bin"
+    [string]$PushDest = "/scratch.bin",
+    # lane-05 round-5: guest VRD1FS file to pull back over COM2 as
+    # FILE_PULL responses (the symmetric direction). -PullOut names the
+    # local output; -PullExpectFile a local file the pulled bytes must
+    # equal exactly -- PASS requires the byte-exact compare.
+    [string]$FilePull = "",
+    [string]$PullOut = "",
+    [string]$PullExpectFile = "",
+    # Second pull -- a file the guest creates mid-run via its shell
+    # 'write' verb; ENOENT retries ride until it exists.
+    [string]$FilePull2 = "",
+    [string]$PullOut2 = "",
+    [string]$PullExpectFile2 = ""
 )
 
 # RealExec defaults the program to the whitelisted initramfs payload
@@ -44,6 +56,10 @@ if ($RealExec -and $Program -eq "/sbin/vgcp-nop") { $Program = "/sbin/spawn_exit
 # -FilePush rides the same real-exec session (the push runs only after
 # the whitelisted exec ledger verified); a bare -FilePush implies it.
 if ($FilePush -and -not $RealExec) {
+    $RealExec = $true
+    if ($Program -eq "/sbin/vgcp-nop") { $Program = "/sbin/spawn_exit" }
+}
+if (($FilePull -or $FilePull2) -and -not $RealExec) {
     $RealExec = $true
     if ($Program -eq "/sbin/vgcp-nop") { $Program = "/sbin/spawn_exit" }
 }
@@ -96,9 +112,11 @@ $FLAG_EXTENSION = 0x0010
 $MSG_HELLO = 1
 $MSG_EXEC_COMMAND = 0x8000
 $MSG_FILE_PUSH = 0x8002
+$MSG_FILE_PULL = 0x8003
 $FEAT_BIDIRECTIONAL_REQUESTS = [uint64]0x1
 $FEAT_GUEST_EXEC = ([uint64]1 -shl 32)
 $FEAT_GUEST_FILE_PUSH = ([uint64]1 -shl 33)
+$FEAT_GUEST_FILE_PULL = ([uint64]1 -shl 34)
 $STATUS_OK = 0
 $STATUS_INVALID_STATE = 2
 # lane-05 round-4 FILE_PUSH schema (shared/src/gcp_exec.rs):
@@ -115,6 +133,20 @@ $PUSH_FLAG_COMMIT = 0x2
 $PUSH_ST_ACKED = 0
 $PUSH_ST_COMMITTED = 1
 $PUSH_ST_DENIED = 2
+# lane-05 round-5 FILE_PULL schema (shared/src/gcp_exec.rs):
+# request  = token(8) flags(4) seq(4) file_off(4) want_len(4)
+#            name_len(4) rsvd(4) name[32]                    -- fixed 64 B
+# response = token(8) flags(4) seq(4) file_off(4) total_len(4)
+#            chunk_len(4) status(4) errno(4) chunk_sum(4) chunk[..]
+$PULL_REQ_LEN = 64
+$PULL_RESP_PREFIX = 40
+$PULL_CHUNK_MAX = 1024
+$PULL_NAME_MAX = 32
+$PULL_TOTAL_MAX = 2048   # the pull stage is one VFS window -- the guest refuses larger
+$PULL_FLAG_BEGIN = 0x1
+$PULL_ST_DATA = 0
+$PULL_ST_DONE = 1
+$PULL_ST_DENIED = 2
 
 # ── Guest HELLO encoder (payload 56 B, mirrors encode_hello in the agent) ──
 function New-HelloFrame([uint64]$epoch, [uint64]$features) {
@@ -222,6 +254,53 @@ function New-FilePushFrame([uint64]$reqId, [uint64]$epoch, [uint64]$token,
     return , $frame
 }
 
+# -- FILE_PULL request encoder (lane-05 round-5, fixed 64 B payload) ----
+# The pull request never carries file bytes: BEGIN opens (or re-arms)
+# the stream with the source name; later windows ask for seq/off with a
+# want_len. The peer answers each with a 40 B FilePullResp prefix + one
+# chunk. $Name is non-empty only on BEGIN (schema forbids it elsewhere).
+function New-FilePullFrame([uint64]$reqId, [uint64]$epoch, [uint64]$token,
+                           [uint32]$flags, [uint32]$seq, [uint32]$off,
+                           [uint32]$want, [AllowNull()][byte[]]$name) {
+    $nameLen = 0
+    if ($null -ne $name) { $nameLen = $name.Length }
+    $frame = New-Object byte[] ($BASE_HEADER_LEN + $PULL_REQ_LEN)
+    $frame[0] = 0x56; $frame[1] = 0x47; $frame[2] = 0x43; $frame[3] = 0x50
+    Wr16 $frame 4 1
+    Wr16 $frame 6 1            # negotiated minor
+    Wr16 $frame 8 $BASE_HEADER_LEN
+    Wr16 $frame 10 $FLAG_EXTENSION
+    Wr32 $frame 12 ($BASE_HEADER_LEN + $PULL_REQ_LEN)
+    Wr16 $frame 16 $MSG_FILE_PULL
+    Wr64 $frame 20 $reqId
+    Wr64 $frame 28 $epoch
+    Wr32 $frame 48 $BASE_HEADER_LEN
+    Wr32 $frame 52 $PULL_REQ_LEN
+    $p = $BASE_HEADER_LEN
+    Wr64 $frame $p $token
+    Wr32 $frame ($p + 8) $flags
+    Wr32 $frame ($p + 12) $seq
+    Wr32 $frame ($p + 16) $off
+    Wr32 $frame ($p + 20) $want
+    Wr32 $frame ($p + 24) $nameLen
+    # word 28 stays zero (reserved) -- the zeroed frame already pins it.
+    if ($nameLen -gt 0) { [Array]::Copy($name, 0, $frame, $p + 32, $nameLen) }
+    return , $frame
+}
+
+# FNV-1a-32 over a pulled chunk -- the FilePullResp.chunk_sum word
+# (shared::pull_chunk_sum). Detection, not a MAC: a torn stage or wire
+# splice is caught here before a byte reaches the output file.
+function Get-PullSum([byte[]]$chunk) {
+    # PS5.1 arithmetic note: uint32*int32 promotes before -band and the
+    # widening conversion throws on overflow; a uint64 -band a negative
+    # hex literal is likewise broken. [long] operands keep FNV-1a honest —
+    # int64 -band int64 masks correctly — with [uint32] only on the way out.
+    [long]$h = 2166136261
+    foreach ($b in $chunk) { $h = (($h -bxor [long]$b) * 16777619) -band 0xFFFFFFFFL }
+    return [uint32]$h
+}
+
 # ── Frame reader over the socket stream: VGCP-magic resync, then one ───
 # ── complete frame per call; $null until enough bytes arrive. ──────────
 $rxQueue = New-Object System.Collections.Generic.List[byte]
@@ -310,6 +389,7 @@ if (-not $helloSeen) {
 $features = $FEAT_BIDIRECTIONAL_REQUESTS
 if (-not $NoExec) { $features = $features -bor $FEAT_GUEST_EXEC }
 if ($FilePush) { $features = $features -bor $FEAT_GUEST_FILE_PUSH }
+if ($FilePull -or $FilePull2) { $features = $features -bor $FEAT_GUEST_FILE_PULL }
 $hello = New-HelloFrame -epoch $peerEpoch -features $features
 $stream.Write($hello, 0, $hello.Length)
 Write-Drive ("guest HELLO sent: features=0x{0:x} epoch={1} bytes={2}" -f $features, $peerEpoch, $hello.Length)
@@ -435,6 +515,75 @@ function Wait-PushResponse([uint64]$wantReq, [uint64]$wantTok) {
     Fail "no push response frame for req=0x{0:x} (timeout)" -f $wantReq
 }
 
+# -- FILE_PULL response waiter (lane-05 round-5) ------------------------
+# Same ledger contract as Wait-PushResponse -- one response per request,
+# correlated on (request_id, pull_token) -- except the payload now
+# carries the data: 40 B FilePullResp prefix + one chunk, integrity-
+# checked against chunk_sum (FNV-1a-32) before the caller sees a byte.
+function Wait-PullResponse([uint64]$wantReq, [uint64]$wantTok) {
+    while ((Get-Date) -lt $overallDeadline) {
+        $f = Read-Frame $stream
+        if ($null -eq $f) { Start-Sleep -Milliseconds 40; continue }
+        $mtype = Rd16 $f 16
+        $flags = Rd16 $f 10
+        $rid = Rd64 $f 20
+        $status = Rd32 $f 44
+        $poff = Rd32 $f 48
+        $plen = Rd32 $f 52
+        if ($mtype -eq $MSG_HELLO) { continue }
+        if ($mtype -ne $MSG_FILE_PULL) {
+            Write-Drive ("pull wait: unrelated frame skipped type=0x{0:x} flags=0x{1:x}" -f $mtype, $flags)
+            continue
+        }
+        Write-Drive ("pull response: flags=0x{0:x} req=0x{1:x} status={2} plen={3}" -f
+            $flags, $rid, $status, $plen)
+        if (($flags -band ($FLAG_RESPONSE -bor $FLAG_ACK -bor $FLAG_EXTENSION)) -ne
+            ($FLAG_RESPONSE -bor $FLAG_ACK -bor $FLAG_EXTENSION)) {
+            Fail ("pull response missing EXTENSION|RESPONSE|ACK shape flags=0x{0:x}" -f $flags)
+        }
+        if ($rid -ne $wantReq) { Fail ("pull request_id mismatch: sent 0x{0:x} got 0x{1:x}" -f $wantReq, $rid) }
+        if ($status -eq $STATUS_INVALID_STATE -and $plen -eq 0) {
+            return @{ transport = $true }
+        }
+        if ($status -ne $STATUS_OK) { Fail "pull transport status=$status" }
+        if ($plen -lt $PULL_RESP_PREFIX) { Fail "pull OK response under the 40B prefix (plen=$plen)" }
+        $r = $f[$poff..($f.Length - 1)]
+        $rTok = Rd64 $r 0
+        $rFlags = Rd32 $r 8
+        $rSeq = Rd32 $r 12
+        $rOff = Rd32 $r 16
+        $rTotal = Rd32 $r 20
+        $rClen = Rd32 $r 24
+        $rStatus = Rd32 $r 28
+        $rErrno = Rd32 $r 32
+        $rSum = Rd32 $r 36
+        if ($plen -ne ($PULL_RESP_PREFIX + $rClen)) {
+            Fail "pull response length incoherent: plen=$plen prefix+chunk=$($PULL_RESP_PREFIX + $rClen)"
+        }
+        $chunk = [byte[]]@()
+        if ($rClen -gt 0) { $chunk = [byte[]]$r[$PULL_RESP_PREFIX..($r.Length - 1)] }
+        Write-Drive ("pull result: token=0x{0:x} flags=0x{1:x} seq={2} off={3} total={4} clen={5} status={6} errno={7} sum=0x{8:x}" -f
+            $rTok, $rFlags, $rSeq, $rOff, $rTotal, $rClen, $rStatus, $rErrno, $rSum)
+        if ($rTok -ne $wantTok) { Fail ("pull_token mismatch: sent 0x{0:x} got 0x{1:x}" -f $wantTok, $rTok) }
+        if ($rClen -gt 0 -and (Get-PullSum $chunk) -ne $rSum) {
+            Fail ("pull chunk_sum mismatch: wire=0x{0:x} computed=0x{1:x} seq={2}" -f $rSum, (Get-PullSum $chunk), $rSeq)
+        }
+        return @{
+            transport = $false
+            denied    = ($rStatus -eq $PULL_ST_DENIED)
+            flags     = $rFlags
+            seq       = $rSeq
+            off       = $rOff
+            total     = $rTotal
+            clen      = $rClen
+            status    = $rStatus
+            errno     = $rErrno
+            chunk     = $chunk
+        }
+    }
+    Fail "no pull response frame for req=0x{0:x} (timeout)" -f $wantReq
+}
+
 # Streams $FilePush into the guest VFS as $PushDest via FILE_PUSH
 # chunks, then runs the typed-refusal probes (oversize -> EFBIG, bad
 # name -> EINVAL). Called only after the exec ledger verified.
@@ -543,6 +692,168 @@ function Invoke-FilePush {
     Write-Drive "illegal-name stream refused typed: DENIED/EINVAL ('../evil')"
 }
 
+# Pulls $guestName from the guest's mounted VFS via FILE_PULL windows --
+# the symmetric direction of Invoke-FilePush: a BEGIN request makes the
+# agent stage the file (STAT/OPEN/READ into the shared pull page), then
+# stop-and-wait window requests walk the staged bytes home. DENIED/
+# ENOENT(2) and ENODEV(19) retry on a bounded budget -- the source may
+# not exist yet (pull#2's file is written by a shell step that lands
+# mid-battery); every other refusal FAILs. The byte-exact compare
+# against -PullExpectFile is the proof bar. -RunProbes then asserts the
+# typed refusals (missing file -> ENOENT, illegal name -> EINVAL, an
+# unbound stream token -> EINVAL) stay fail-closed.
+function Invoke-FilePull([string]$guestName, [string]$outPath, [string]$expectFile,
+                         [uint64]$tokBase, [uint64]$reqBase, [bool]$RunProbes) {
+    if (($peerFeatures -band $FEAT_GUEST_FILE_PULL) -eq 0) {
+        Fail ("FILE_PULL not negotiated (peer features=0x{0:x} lack bit34) - kernel lacks gcp-exec?" -f $peerFeatures)
+    }
+    $src = $guestName.TrimStart('/')
+    if ($src.Length -eq 0 -or $src.Length -gt $PULL_NAME_MAX) {
+        Fail "pull source '$guestName' -> '$src' outside the 1..$PULL_NAME_MAX name bound"
+    }
+    if ($src[0] -eq '.') { Fail "pull source '$src' leads with '.' - the VFS name policy refuses it" }
+    foreach ($c in $src.ToCharArray()) {
+        if (-not ([char]::IsLetterOrDigit($c) -or $c -eq '_' -or $c -eq '.' -or $c -eq '-')) {
+            Fail "pull source '$src' carries an illegal name byte '$c'"
+        }
+    }
+    $nameBytes = [System.Text.Encoding]::ASCII.GetBytes($src)
+    $expect = $null
+    if ($expectFile) {
+        if (-not (Test-Path -LiteralPath $expectFile -PathType Leaf)) {
+            Fail "PullExpectFile '$expectFile' not found"
+        }
+        $expect = [System.IO.File]::ReadAllBytes($expectFile)
+    }
+    $ptok = $tokBase
+    Write-Drive ("FILE_PULL begin: src='/{0}' out='{1}' token=0x{2:x}" -f $src, $outPath, $ptok)
+
+    $done = $false; $attempt = 0
+    while (-not $done -and (Get-Date) -lt $overallDeadline) {
+        $attempt++
+        $req = $reqBase + ($attempt * 64)
+        $frame = New-FilePullFrame -reqId $req -epoch $peerEpoch -token $ptok `
+            -flags $PULL_FLAG_BEGIN -seq 0 -off 0 -want $PULL_CHUNK_MAX -name $nameBytes
+        $stream.Write($frame, 0, $frame.Length)
+        Write-Drive ("FILE_PULL request: req=0x{0:x} BEGIN seq=0 off=0 want={1} name='{2}'" -f
+            $req, $PULL_CHUNK_MAX, $src)
+        $r = Wait-PullResponse -wantReq $req -wantTok $ptok
+        if ($r.transport) {
+            Fail "pull BEGIN refused at transport (INVALID_STATE) - feature negotiated but not admitted?"
+        }
+        if ($r.denied) {
+            if ($r.errno -eq 2 -or $r.errno -eq 19) {
+                Write-Drive ("pull attempt {0}: DENIED/errno={1} (source not staged yet) - retrying" -f $attempt, $r.errno)
+                Start-Sleep -Seconds 3
+                continue
+            }
+            Fail ("pull BEGIN denied: errno={0} (expected DATA/DONE)" -f $r.errno)
+        }
+        # First window -- the BEGIN answer opens the stream: seq 0,
+        # off 0, BEGIN flag set, authoritative total_len.
+        if (($r.flags -band $PULL_FLAG_BEGIN) -eq 0) { Fail "pull seq-0 response missing BEGIN flag" }
+        if ($r.seq -ne 0 -or $r.off -ne 0) {
+            Fail "pull seq-0 response seq=$($r.seq) off=$($r.off) - expected 0/0"
+        }
+        $total = $r.total
+        if ($total -lt 1 -or $total -gt $PULL_TOTAL_MAX) {
+            Fail "pull total=$total outside the 1..$PULL_TOTAL_MAX stage bound"
+        }
+        if ($r.clen -lt 1 -or $r.clen -gt $PULL_CHUNK_MAX -or $r.clen -gt $total) {
+            Fail "pull first chunk len=$($r.clen) incoherent (total=$total)"
+        }
+        $all = New-Object System.Collections.Generic.List[byte]
+        $all.AddRange([byte[]]$r.chunk)
+        $served = $r.clen
+        $seq = 1
+        while ($r.status -ne $PULL_ST_DONE) {
+            $want = [math]::Min($PULL_CHUNK_MAX, $total - $served)
+            $req2 = $reqBase + ($attempt * 64) + $seq
+            $frame = New-FilePullFrame -reqId $req2 -epoch $peerEpoch -token $ptok `
+                -flags 0 -seq $seq -off $served -want $want -name ([byte[]]@())
+            $stream.Write($frame, 0, $frame.Length)
+            Write-Drive ("FILE_PULL request: req=0x{0:x} seq={1} off={2} want={3}" -f $req2, $seq, $served, $want)
+            $r = Wait-PullResponse -wantReq $req2 -wantTok $ptok
+            if ($r.transport) { Fail "pull data request refused at transport (INVALID_STATE)" }
+            if ($r.denied) {
+                Fail ("pull window denied: seq={0} errno={1} - expected DATA/DONE" -f $seq, $r.errno)
+            }
+            if ($r.seq -ne $seq -or $r.off -ne $served) {
+                Fail "pull window echo mismatch: got seq=$($r.seq) off=$($r.off), expected $seq/$served"
+            }
+            if ($r.total -ne $total) {
+                Fail "pull total changed mid-stream: was $total now $($r.total)"
+            }
+            if ($r.clen -lt 1 -or $r.clen -gt $want -or ($served + $r.clen) -gt $total) {
+                Fail "pull window len=$($r.clen) incoherent (want=$want served=$served total=$total)"
+            }
+            $all.AddRange([byte[]]$r.chunk)
+            $served += $r.clen
+            $seq++
+        }
+        if ($served -ne $total) { Fail "pull served=$served short of total=$total" }
+        $pulled = $all.ToArray()
+        if ($null -ne $expect) {
+            if ($pulled.Length -ne $expect.Length) {
+                Fail "pull byte-compare: got $($pulled.Length)B, expected $($expect.Length)B"
+            }
+            for ($i = 0; $i -lt $expect.Length; $i++) {
+                if ($pulled[$i] -ne $expect[$i]) {
+                    Fail ("pull byte-compare: first diff at off {0} (got 0x{1:x} expected 0x{2:x})" -f $i, $pulled[$i], $expect[$i])
+                }
+            }
+        }
+        if ($outPath) {
+            [System.IO.File]::WriteAllBytes($outPath, $pulled)
+        }
+        Write-Drive ("FILE_PULL complete: src='/{0}' bytes={1} windows={2} attempts={3} out='{4}'" -f
+            $src, $pulled.Length, $seq, $attempt, $outPath)
+        $done = $true
+    }
+    if (-not $done) { Fail "FILE_PULL never completed after $attempt attempt(s)" }
+
+    if ($RunProbes) {
+        # Probe 1 -- guaranteed-missing name: the agent's STAT misses on
+        # the mounted volume, so the typed DENIED/ENOENT(2) comes back
+        # off the pull ring (not a transport drop, not a hang).
+        $probeReq = $reqBase + 960
+        $noName = [System.Text.Encoding]::ASCII.GetBytes("no_such_pull_probe")
+        $frame = New-FilePullFrame -reqId $probeReq -epoch $peerEpoch -token ($ptok + 1) `
+            -flags $PULL_FLAG_BEGIN -seq 0 -off 0 -want 64 -name $noName
+        $stream.Write($frame, 0, $frame.Length)
+        $pr = Wait-PullResponse -wantReq $probeReq -wantTok ($ptok + 1)
+        if ($pr.transport -or -not $pr.denied -or $pr.errno -ne 2) {
+            Fail "missing-file probe: expected DENIED/ENOENT(2), got denied=$($pr.denied) errno=$($pr.errno)"
+        }
+        Write-Drive "missing-file pull refused typed: DENIED/ENOENT ('no_such_pull_probe')"
+
+        # Probe 2 -- illegal source name: '../evil' trips the bridge-side
+        # VFS name policy before the agent sees it -> DENIED/EINVAL(22).
+        $probeReq++
+        $badName = [System.Text.Encoding]::ASCII.GetBytes("../evil")
+        $frame = New-FilePullFrame -reqId $probeReq -epoch $peerEpoch -token ($ptok + 2) `
+            -flags $PULL_FLAG_BEGIN -seq 0 -off 0 -want 64 -name $badName
+        $stream.Write($frame, 0, $frame.Length)
+        $pr = Wait-PullResponse -wantReq $probeReq -wantTok ($ptok + 2)
+        if ($pr.transport -or -not $pr.denied -or $pr.errno -ne 22) {
+            Fail "bad-name pull probe: expected DENIED/EINVAL(22), got denied=$($pr.denied) errno=$($pr.errno)"
+        }
+        Write-Drive "illegal-name pull refused typed: DENIED/EINVAL ('../evil')"
+
+        # Probe 3 -- data request on a token with no open stream: the
+        # bridge's stream ledger rejects it -> DENIED/EINVAL(22).
+        $probeReq++
+        $frame = New-FilePullFrame -reqId $probeReq -epoch $peerEpoch -token ($ptok + 3) `
+            -flags 0 -seq 1 -off 0 -want 64 -name ([byte[]]@())
+        $stream.Write($frame, 0, $frame.Length)
+        $pr = Wait-PullResponse -wantReq $probeReq -wantTok ($ptok + 3)
+        if ($pr.transport -or -not $pr.denied -or $pr.errno -ne 22) {
+            Fail "unbound-stream pull probe: expected DENIED/EINVAL(22), got denied=$($pr.denied) errno=$($pr.errno)"
+        }
+        Write-Drive "unbound-stream pull refused typed: DENIED/EINVAL (no open stream for token)"
+    }
+}
+
 $res = Wait-ExecResponse -wantReq $ReqId -wantTok $Token
 
 if ($RealExec) {
@@ -610,10 +921,30 @@ if ($RealExec) {
     if ($res3.exit -ne -1) { Fail "exit_code=$($res3.exit) - expected -1 on a denied launch" }
     Write-Drive "oversize-arg refusal verified: LaunchDenied/E2BIG (tail > 512B bound)"
 
-    if ($FilePush) {
-        Invoke-FilePush
+    if ($FilePush -or $FilePull -or $FilePull2) {
+        # Push first when both run -- pull#1 reads the file the push
+        # just committed (the symmetric round-trip proof).
+        if ($FilePush) { Invoke-FilePush }
+        $pulls = 0
+        if ($FilePull) {
+            Invoke-FilePull -guestName $FilePull -outPath $PullOut -expectFile $PullExpectFile `
+                -tokBase ($Token + 200) -reqBase ($reqId + 400) -RunProbes $true
+            $pulls++
+        }
+        if ($FilePull2) {
+            Invoke-FilePull -guestName $FilePull2 -outPath $PullOut2 -expectFile $PullExpectFile2 `
+                -tokBase ($Token + 300) -reqBase ($reqId + 1600) -RunProbes $false
+            $pulls++
+        }
         $client.Close()
-        Write-Drive ("verdict=PASS mode=realexec+filepush req=0x{0:x} exit=0 term=Exited refusal=EACCES oversize=E2BIG push=COMMITTED probes=EFBIG,EINVAL execAttempts=$execAttempt responses=4" -f $reqId)
+        $mode = "realexec"
+        $tags = @()
+        if ($FilePush) { $mode += "+filepush"; $tags += "push=COMMITTED" }
+        if ($pulls -gt 0) { $mode += ("+filepull" * $pulls); $tags += "pulls=$pulls" }
+        $probeList = "EFBIG,EINVAL"
+        if ($FilePull) { $probeList += ",ENOENT,EINVALx2" }
+        Write-Drive ("verdict=PASS mode={0} req=0x{1:x} exit=0 term=Exited refusal=EACCES oversize=E2BIG {2} probes={3} execAttempts={4} responses=4" -f
+            $mode, $reqId, ($tags -join ' '), $probeList, $execAttempt)
         exit 0
     }
 

@@ -149,6 +149,25 @@ pub fn spawn_user_process(
                 gcp_user_va
             );
         }
+        // Lane-05 round-5: pull-stage page user-RW at
+        // GCP_PULL_STAGE_USER_VA — the PULLFILE op streams VRD1FS file
+        // bytes into it for the COM2 bridge's FILE_PULL stream.
+        let gcp_pull_stage_phys = crate::gcp_exec_mbox::phys_frame_pull();
+        if gcp_pull_stage_phys != 0 {
+            let pull_flags =
+                PageFlags::PRESENT | PageFlags::USER | PageFlags::WRITABLE | PageFlags::NO_EXECUTE;
+            vspace
+                .map_page(
+                    VirtAddr(veridian_shared::gcp_exec::GCP_PULL_STAGE_USER_VA),
+                    crate::mm::address::PhysAddr::new(gcp_pull_stage_phys),
+                    pull_flags,
+                )
+                .expect("Failed to map gcp pull stage page");
+            serial_println!(
+                "[LOADER] GCP pull stage mapped at virtual {:#x}",
+                veridian_shared::gcp_exec::GCP_PULL_STAGE_USER_VA
+            );
+        }
     }
 
     #[cfg(feature = "r01c2-smp-migration")]

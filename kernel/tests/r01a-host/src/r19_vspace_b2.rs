@@ -465,7 +465,10 @@ mod tests {
         ))
         .expect("read mm/vmm.rs");
         let dv = vmm_src.find("pub fn destroy_vspace").expect("destroy_vspace");
-        let window = &vmm_src[dv..(dv + 9000).min(vmm_src.len())];
+        // Lane-05 r5 widened the window again: the kernel-owned shared-page
+        // exemption grew to cover the two GCP frames (exec mailbox + pull
+        // stage) — reclaiming them stranded a live wire page under the PMM.
+        let window = &vmm_src[dv..(dv + 10000).min(vmm_src.len())];
         let check = window.find("cap_owns_phys").expect("cap-owned leaf check");
         let leaf_free = window
             .find("pmm.lock().free(leaf_phys")
@@ -473,6 +476,16 @@ mod tests {
         assert!(
             check < leaf_free,
             "the cap-owns check precedes the leaf free in destroy_vspace"
+        );
+        // Lane-05 round-5: the GCP shared frames (mailbox + pull stage) are
+        // PMM-owned, not cap-owned — only an explicit VA exemption keeps a
+        // dying VSpace from handing the live wire page back to the PMM.
+        let gcp_skip = window
+            .find("GCP_PULL_STAGE_USER_VA")
+            .expect("gcp shared-page reclaim exemption");
+        assert!(
+            gcp_skip < leaf_free,
+            "the GCP shared-page skip precedes the leaf free in destroy_vspace"
         );
         assert!(
             !window.contains("let mut pmm = PMM.lock();"),
