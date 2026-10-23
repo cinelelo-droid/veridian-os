@@ -29,6 +29,7 @@ pub fn init_telemetry_page() {
                     core::sync::atomic::AtomicU64::new(0),
                 ],
                 uptime_ticks: core::sync::atomic::AtomicU64::new(0),
+                guest_console_active: core::sync::atomic::AtomicU64::new(0),
             },
         );
     }
@@ -98,5 +99,41 @@ pub fn record_uptime_tick() {
                 as *const TelemetryData;
             (*ptr).uptime_ticks.fetch_add(1, Ordering::Relaxed);
         }
+    }
+}
+
+/// Lane-04 guest console: publish the COM1-wire ownership flag to
+/// ring-3. While nonzero, init's polled COM1 input driver stands down
+/// so host keystrokes route to the guest's emulated COM2 (the
+/// `SYS_GUEST_RUN` drain), not the shell's command queue.
+#[inline]
+pub fn set_guest_console_active(active: bool) {
+    unsafe {
+        if TELEMETRY_PHYS_FRAME != 0 {
+            let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
+                as *const TelemetryData;
+            (*ptr)
+                .guest_console_active
+                .store(active as u64, Ordering::Release);
+        }
+    }
+}
+
+/// Lane-04 guest console: the kernel-side read-back of the COM1-wire
+/// ownership flag. While true, `SerialPort::write_byte` suppresses
+/// host-side COM1 TX (klog still records it) so kernel logs and init's
+/// `SYS_PRINT` stream cannot interleave into the guest's byte-exact
+/// console; the bridge's mirror path uses `write_byte_raw` to stay on
+/// the wire. Fatal paths clear the flag first so a mid-session crash
+/// still reaches the operator.
+#[inline]
+pub fn guest_console_active() -> bool {
+    unsafe {
+        if TELEMETRY_PHYS_FRAME == 0 {
+            return false;
+        }
+        let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
+            as *const TelemetryData;
+        (*ptr).guest_console_active.load(Ordering::Acquire) != 0
     }
 }
