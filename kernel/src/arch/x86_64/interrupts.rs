@@ -71,6 +71,14 @@ pub extern "C" fn debug_handler(frame: &InterruptFrame) {
 
 /// Non-Maskable Interrupt (NMI, vector 2)
 pub extern "C" fn nmi_handler(frame: &InterruptFrame) {
+    // LANE-06: the TLB coordinator escalates to NMI delivery when a target's
+    // fixed-IPI window expires (see mm::tlb::flush_vspace_invalidations_once).
+    // The probe is atomic-only and runs BEFORE any serial output — an NMI can
+    // land while this CPU holds the serial lock, and printing first would
+    // deadlock. A serviced shootdown NMI is service work, not a fault.
+    if crate::mm::tlb::handle_tlb_shootdown_ipi() {
+        return;
+    }
     crate::serial_println!("[EXCEPTION] NMI at RIP={:#018x}", frame.rip);
     // NMI can indicate hardware failure — log but continue
 }

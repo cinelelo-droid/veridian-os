@@ -280,6 +280,23 @@ unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) {
     }
 }
 
+/// Send a TLB shootdown IPI to an xAPIC destination using the NMI delivery
+/// mode. NMI bypasses EFLAGS.IF, so a target parked in an interrupt-masked
+/// kernel hold (or any state where a fixed-priority vector cannot win
+/// arbitration) still runs `handle_tlb_shootdown_ipi` and lands its ACK bit.
+/// Used only as a bounded escalation after the fixed-IPI window expires —
+/// see `flush_vspace_invalidations_once`.
+#[cfg(not(feature = "r02b-i1-logical-topology"))]
+unsafe fn send_tlb_shootdown_nmi_apic(apic_id: u8) {
+    let lapic = (LAPIC_BASE + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+    unsafe {
+        while lapic.add(0x300 / 4).read_volatile() & (1 << 12) != 0 {}
+        lapic.add(0x310 / 4).write_volatile((apic_id as u32) << 24);
+        // ICR: delivery mode NMI (100b at bits 8-10) + level assert (bit 14).
+        lapic.add(0x300 / 4).write_volatile(0x0000_4400);
+    }
+}
+
 /// Send a shootdown to a logical CPU.  APIC identity is resolved only at the
 /// architectural IPI boundary in `smp::send_ipi_to_logical`.
 #[cfg(feature = "r02b-i1-logical-topology")]
@@ -294,6 +311,23 @@ pub unsafe fn send_tlb_shootdown_ipi(
 #[cfg(not(feature = "r02b-i1-logical-topology"))]
 pub unsafe fn send_tlb_shootdown_ipi(apic_id: u8) {
     unsafe { send_tlb_shootdown_ipi_apic(apic_id) }
+}
+
+/// NMI-mode shootdown to a raw xAPIC destination (legacy path).
+#[cfg(not(feature = "r02b-i1-logical-topology"))]
+unsafe fn send_tlb_shootdown_nmi(apic_id: u8) {
+    unsafe { send_tlb_shootdown_nmi_apic(apic_id) }
+}
+
+/// NMI-mode shootdown to a logical CPU (frozen-topology path).
+#[cfg(feature = "r02b-i1-logical-topology")]
+unsafe fn send_tlb_shootdown_nmi(
+    logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
+) {
+    unsafe {
+        crate::arch::x86_64::smp::send_nmi_to_logical(logical)
+            .expect("TLB NMI target must resolve in the frozen topology");
+    }
 }
 
 /// LANE-06 shootdown starvation fix: total publish+IPI attempts before a
@@ -476,6 +510,63 @@ fn flush_vspace_invalidations_once(
         core::hint::spin_loop();
     }
 
+    // LANE-06 NMI escalation: a target that never entered the handler for the
+    // whole fixed-IPI window is either masked by a long IRQ-off kernel hold
+    // (bounded — the IPI still pends in IRR) or the delivery itself lost the
+    // race. Live `-smp 4` evidence: `SYS_FRAME_UNMAP` rolled back on
+    // `TimedOut { target_mask: 10, acknowledged_mask: 8 }` with the missing
+    // CPU's handler stage never reaching 1 while its threads kept
+    // dispatching — a fixed IPI pended-but-never-serviced. NMI ignores IF
+    // entirely, so one NMI per straggler either lands the ACK (proving the
+    // hold was transient) or leaves the bit missing (a real wedge — the
+    // caller still fails closed). The handler is atomic-only, so running it
+    // inside a held-lock context on the target is safe.
+    let missing = target_mask & !ACKNOWLEDGED_MASK.load(Ordering::Acquire);
+    if missing != 0 {
+        crate::serial_println!(
+            "[TLB] fixed-IPI window expired: escalating id={} missing_mask={:#x} to NMI",
+            id,
+            missing
+        );
+        for cpu in 0..MAX_ONLINE_TLB_CPUS {
+            let bit = 1u64 << cpu;
+            if cpu != initiator && missing & bit != 0 {
+                #[cfg(feature = "r02b-i1-logical-topology")]
+                {
+                    let logical =
+                        crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu as u8)
+                            .expect("TLB NMI target mask must contain only logical CPU IDs");
+                    unsafe { send_tlb_shootdown_nmi(logical) };
+                }
+                #[cfg(not(feature = "r02b-i1-logical-topology"))]
+                unsafe {
+                    send_tlb_shootdown_nmi(cpu as u8)
+                };
+            }
+        }
+        // Bounded secondary window — an NMI lands on the next instruction
+        // boundary, so a small fraction of the primary window suffices.
+        let mut nmi_spins = 0usize;
+        while nmi_spins < TLB_ACK_SPIN_LIMIT / 4 {
+            let acknowledged = ACKNOWLEDGED_MASK.load(Ordering::Acquire);
+            if acknowledged == target_mask && ACK_FOR_ID.load(Ordering::Acquire) == id {
+                crate::serial_println!(
+                    "[TLB] NMI escalation recovered id={} ack={:#x} after {} spins",
+                    id,
+                    acknowledged,
+                    nmi_spins
+                );
+                drop(_serial);
+                REQUEST_STATE.store(ShootdownState::Completed as u8, Ordering::Release);
+                r01d_trace("TLB_COMPLETE", id, pml4, initiator, acknowledged);
+                mark_inactive_threads_stale(pml4);
+                return Ok(());
+            }
+            nmi_spins += 1;
+            core::hint::spin_loop();
+        }
+    }
+
     let acknowledged = ACKNOWLEDGED_MASK.load(Ordering::Acquire);
     REQUEST_STATE.store(ShootdownState::TimedOut as u8, Ordering::Release);
     r01d_trace("TLB_TIMEOUT", id, pml4, initiator, acknowledged);
@@ -498,8 +589,13 @@ fn flush_vspace_invalidations_once(
 }
 
 /// IPI context: acquire the published request, invalidate locally, then emit
-/// at most one bit for the request ID.  No lock or serial logging is used here.
-pub fn handle_tlb_shootdown_ipi() {
+/// at most one bit for the request ID.  No lock or serial logging is used here,
+/// so the body is also safe to run from the NMI escalation path
+/// (`send_tlb_shootdown_nmi`) — it touches atomics and CR3 only.
+///
+/// Returns `true` when this CPU actually performed the invalidation + ack for
+/// a live request — the NMI handler uses that to skip its fault-style print.
+pub fn handle_tlb_shootdown_ipi() -> bool {
     #[cfg(feature = "lane06-irq-stack-probe")]
     crate::irq_probe::sample();
     let cpu = current_cpu_index();
@@ -514,13 +610,13 @@ pub fn handle_tlb_shootdown_ipi() {
     {
         #[cfg(feature = "r01d-tlb-ack")]
         R01D_TEST_STALE_IPIS.fetch_add(1, Ordering::Relaxed);
-        return;
+        return false;
     }
     let id = REQUEST_ID.load(Ordering::Acquire);
-    let Some(bit) = cpu_bit(cpu) else { return };
+    let Some(bit) = cpu_bit(cpu) else { return false };
     let target_mask = REQUEST_TARGET_MASK.load(Ordering::Acquire);
     if target_mask & bit == 0 {
-        return;
+        return false;
     }
     #[cfg(feature = "r01e-tcb-pf-diagnostic")]
     if cpu < MAX_ONLINE_TLB_CPUS {
@@ -528,7 +624,7 @@ pub fn handle_tlb_shootdown_ipi() {
     }
     #[cfg(any(feature = "r01d-tlb-ack-timeout", feature = "lane09-map-shootdown-probe"))]
     if R01D_TEST_WITHHOLD_CPU.load(Ordering::Acquire) == cpu as u64 {
-        return;
+        return false;
     }
 
     unsafe {
@@ -550,6 +646,7 @@ pub fn handle_tlb_shootdown_ipi() {
     if R01D_TEST_PHASE.load(Ordering::Acquire) == R01D_DUPLICATE {
         acknowledge_local(id, cpu, target_mask);
     }
+    true
 }
 
 fn local_invalidate(pages: &[VirtAddr]) {
