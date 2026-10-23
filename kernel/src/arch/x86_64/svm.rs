@@ -3782,7 +3782,12 @@ fn teardown_svm_guest_session(mut session: SvmGuestSession) -> bool {
 /// `SYS_GUEST_RUN` op=KILL — the parked session's bounded lifecycle end:
 /// the same §9.5 teardown a non-detach run end takes. Any-CPU safe — the
 /// doorbell owns cross-CPU delivery; the parked VMCB is never run again,
-/// so this needs neither the CPU0 pin nor the launch stack.
+/// so this needs no CPU0 pin. The *stack* is another matter: the session
+/// moves through this path by value (~49 KiB of `Option`/arg frames in
+/// debug codegen), so `guest_console::sys_guest_run` runs this body on
+/// the private 1 MiB launch stack — measured live, the caller's 256 KiB
+/// managed stack double-faulted under exactly this frame shape
+/// (2026-10-23, `take`'s stack probe into a `KERNEL_STACKS` guard band).
 #[cfg(feature = "hypervisor-linux-smoke")]
 pub fn kill_parked_linux_guest_console() -> crate::guest_console::GuestKillOutcome {
     match PARKED_GUEST_SESSION.lock().take() {

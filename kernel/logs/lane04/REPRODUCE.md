@@ -56,15 +56,45 @@ powershell.exe -ExecutionPolicy Bypass -File tools/create-disk.ps1 \
 
 ## Interactive guest console (`guest` verb → bidirectional COM1↔COM2 bridge)
 
-`SYS_GUEST_RUN` (abi 73, feature `guest-control`) claims COM1 for the
-operator: host keystrokes drain through the `~.` BOL-escape parser into
-the guest's emulated COM2, guest COM2 TX mirrors verbatim back onto
-COM1 (`write_byte_raw`), and `~.` at line start detaches back to the
-VeridianOS shell. While armed, ordinary COM1 TX is gated off (klog
-keeps the bytes) so kernel logs/`SYS_PRINT` can't interleave into the
-guest stream; fatal paths clear the gate first. One session at a time,
-CPU0-only, dedicated 1 MiB launch stack + 256 KiB underflow tripwire
-guard.
+`SYS_GUEST_RUN(op)` (abi **77** — renumbered from 73 at the integration
+merge, slots 73–76 belong to other lanes; feature `guest-control`)
+claims COM1 for the operator: host keystrokes drain through the `~.`
+BOL-escape parser into the guest's emulated COM2, guest COM2 TX mirrors
+verbatim back onto COM1 (`write_byte_raw`), and `~.` at line start
+detaches back to the VeridianOS shell. While armed, ordinary COM1 TX is
+gated off (klog keeps the bytes) so kernel logs/`SYS_PRINT` can't
+interleave into the guest stream; fatal paths clear the gate first. One
+session at a time, CPU0-only, dedicated 1 MiB launch stack + 256 KiB
+underflow tripwire guard.
+
+### Persistent session (park → reattach → kill), SVM backend
+
+`op` on RDI: `GUEST_RUN_OP_ATTACH` (0) resumes a `~.`-parked session or
+boots fresh; `GUEST_RUN_OP_FRESH` (2) retires the park first
+(`guest new`); `GUEST_RUN_OP_KILL` (1) tears the parked session down —
+§9.5 `SvmAsidFlush` doorbell on the recorded run-CPU mask, then free
+(flush failure quarantines fail-closed: retained, never freed).
+
+What the SVM park holds (and what it costs): a `SvmGuestSession` owns
+its VMCB page (the shared `BSP_SVM` VMCB cannot hold it — every
+`init_bsp_svm` wholesale-zeros that slot), the `SvmExitFrame` GPR set
+the VMCB never saves, the full `SvmLinuxGuest` (96 MiB guest RAM in the
+`linux-guest-96m` profile, NPT, IOPM/MSRPM, COM1/COM2 device state,
+PIC, accumulator-PIT), and the cumulative `SvmLinuxRunState` budget —
+attach/detach cycles buy no new exits. A parked guest executes NOTHING
+(no CPU, no background vCPU driver — "persistent" means *resident and
+resumable*, not running in the background); it holds ~100 MiB of pages
++ ASID 2's TLB residency until `guest kill` or any non-detach end
+(poweroff/quiet/cap/fault) tears it down.
+
+VMX boundary: `vmlaunch_linux_entry` runs the session inside one
+activation and `vmxoff_bsp` owns every end — a park would need
+VMCLEAR→VMXOFF with `BSP_HOST` retained plus a VMLAUNCH-resume entry
+loading guest GPRs from a saved `VmExitFrame` (feasible — VMCLEAR
+demotes launch-state to "clear" so re-entry must be VMLAUNCH — but
+unprovable on this lane's AMD-only KVM path). So on VMX `~.` detaches
+AND tears down: report bit4 set, bit6 (`parked`) clear, next attach is
+an honest fresh boot, `guest kill` returns `NoParked`.
 
 Run (git-bash, worktree root — the driver stages the ESP into WSL and
 owns the QEMU mutex side internally via its own lock discipline):
@@ -72,6 +102,8 @@ owns the QEMU mutex side internally via its own lock discipline):
 ```bash
 mkdir ../.lck-qemu && echo "lane04 gconsole $(date -Iseconds)" > ../.lck-qemu/holder.txt
 python tools/lane04-guest-console-session.py --timeout 300 --memory 512
+# persistent-session lifecycle proof (park/reattach/kill):
+python tools/lane04-guest-persist-session.py --timeout 300 --memory 512
 # ... rmdir ../.lck-qemu when done
 ```
 
@@ -81,6 +113,15 @@ underflow: `stack_hw=524288B`, `UNDERFLOW 123368B into guard`),
 `guest-console-20261021-212304.serial.txt` (1 MiB stack — `stack_hw=647656B`
 ≈632 KiB real appetite, clean). `.com2-transcript.txt` companions hold
 the parallel scripted COM2 session.
+
+Persistent-session evidence: `guest-persist-*.serial.txt` — 15 phases:
+`guest kill` on empty park → fresh boot → `V=lane04persist` set in the
+guest shell → `~.` parks → `guest` RESUMES (same shell —
+`echo RESUMED-[$V]` prints `RESUMED-[lane04persist]`, impossible on a
+fresh boot) → `~.` → `guest kill` tears down (`[GCONS] session #N torn
+down: asid=2 flush mask=0x1`) → `guest` boots fresh → `echo fresh[$V]`
+prints `fresh[]` (negative control — new shell, var gone) → `~.` →
+`guest kill` → `guest kill` again (`NoParked`, idempotent).
 
 Post-detach PMM #PF root cause (2026-10-20): launch+session stack
 appetite ≈647 KiB vs the then-512 KiB `GUEST_LAUNCH_STACK` — the

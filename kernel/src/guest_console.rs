@@ -48,7 +48,7 @@
 
 #![allow(dead_code)]
 
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 // The pure session-report half lives beside the device model so the
 // r01a-host suite mounts it (`uart16550_com2.rs` is already `#[path]`-ed
@@ -137,9 +137,20 @@ pub fn sys_guest_run(op: u64) -> u64 {
                 );
                 return SYS_ERR_GUEST_ACTIVE;
             }
-            let outcome = crate::arch::x86_64::hypervisor::kill_parked_guest_console();
+            // The teardown rides the same private launch stack the
+            // attach takes — see `guest_console_kill_locked` for why
+            // the caller's 256 KiB stack provably cannot host it.
+            let outcome = guest_console_kill_locked();
             GUEST_CONSOLE_ARMED.store(false, Ordering::Release);
-            kill_outcome_code(outcome)
+            match outcome {
+                Some(outcome) => kill_outcome_code(outcome),
+                None => {
+                    crate::serial_println!(
+                        "[GCONS] kill-stack trampoline returned no result"
+                    );
+                    SYS_ERR_GUEST_UNSUPPORTED
+                }
+            }
         }
         GUEST_RUN_OP_ATTACH | GUEST_RUN_OP_FRESH => {
             if GUEST_CONSOLE_ARMED.swap(true, Ordering::AcqRel) {
@@ -182,7 +193,13 @@ fn guest_console_run_locked(force_fresh: bool) -> Result<GuestConsoleOutcome, u6
             crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
                 tcb.affinity_mask |= 1;
             });
-            let _ = crate::sched::scheduler::request_current_thread_migration(idx, 0);
+            let arm = crate::sched::scheduler::request_current_thread_migration(idx, 0);
+            crate::serial_println!(
+                "[GCONS] off-CPU0 attach: idx={} cpu={} migrate-arm={:?}",
+                idx,
+                crate::mm::tlb::current_cpu_index(),
+                arm
+            );
         }
         return Err(SYS_ERR_GUEST_RETRY);
     }
@@ -220,6 +237,7 @@ fn guest_console_run_locked(force_fresh: bool) -> Result<GuestConsoleOutcome, u6
             4096,
         );
     }
+    GUEST_LAUNCH_JOB.store(LAUNCH_JOB_RUN, Ordering::Release);
     GUEST_LAUNCH_FORCE_FRESH.store(force_fresh, Ordering::Release);
     let result = crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
         core::ptr::write_bytes(
@@ -282,6 +300,52 @@ fn guest_console_run_locked(force_fresh: bool) -> Result<GuestConsoleOutcome, u6
             Err(SYS_ERR_GUEST_UNSUPPORTED)
         }
     }
+}
+
+/// `SYS_GUEST_RUN(op=KILL)` — the §9.5 teardown of the parked session,
+/// run on the private launch stack for exactly the reason the launch
+/// is: `SvmGuestSession` is ~49 KiB of by-value state (`Option::take`
+/// alone probes a 0xc348-byte frame, `mem::replace` and the
+/// `teardown_svm_guest_session` argument move each carry another), and
+/// the caller's 256 KiB managed stack — ~47 KiB already spent in
+/// `dispatch` — provably underflows: 2026-10-23 on WSL2 KVM a `guest
+/// kill` double-faulted when `take`'s stack-probe write stepped into
+/// `KERNEL_STACKS`' unmapped guard band (RSP landed 0x18 bytes above
+/// the band base).
+///
+/// Unlike the attach path this needs no CPU0 pin and no payload probe:
+/// the doorbell owns cross-CPU delivery so the flush initiates from
+/// wherever the caller sits. `without_interrupts` still wraps the
+/// stack switch itself — an IRQ landing mid-switch could preempt a
+/// thread whose `rsp` lives inside `GUEST_LAUNCH_STACK`, and a parked
+/// frame there would be wiped by the next fill.
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn guest_console_kill_locked() -> Option<GuestKillOutcome> {
+    GUEST_LAUNCH_JOB.store(LAUNCH_JOB_KILL, Ordering::Release);
+    let result = crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
+        core::ptr::write_bytes(
+            core::ptr::addr_of_mut!(GUEST_LAUNCH_STACK) as *mut u8,
+            GUEST_LAUNCH_STACK_FILL,
+            GUEST_LAUNCH_TOTAL_BYTES,
+        );
+        run_on_guest_launch_stack();
+        (*core::ptr::addr_of_mut!(GUEST_LAUNCH_KILL_RESULT)).take()
+    });
+    let stack_high_water = guest_launch_stack_high_water();
+    let guard_mark = guest_launch_guard_mark();
+    if guard_mark != usize::MAX {
+        crate::serial_println!(
+            "[GCONS][WARN] kill launch-stack UNDERFLOW: deepest write {}B below stack base (guard={}B)",
+            GUEST_LAUNCH_GUARD_BYTES - guard_mark,
+            GUEST_LAUNCH_GUARD_BYTES
+        );
+    }
+    crate::serial_println!(
+        "[GCONS] kill done: outcome={:?} stack_hw={}B",
+        result,
+        stack_high_water
+    );
+    result
 }
 
 /// Deepest byte touched on the private launch stack — first non-fill
@@ -447,17 +511,44 @@ static mut GUEST_LAUNCH_RESULT: Option<
 
 /// The `GUEST_RUN_OP_FRESH` flag carried into the launch body — set by
 /// `guest_console_run_locked` under `GUEST_CONSOLE_ARMED` before the
-/// stack switch, read once here (the naked trampoline cannot pass
+/// stack switch, read once there (the naked trampoline cannot pass
 /// arguments; the arming gate makes the static single-tenant).
 #[cfg(feature = "hypervisor-linux-smoke")]
 static GUEST_LAUNCH_FORCE_FRESH: AtomicBool = AtomicBool::new(false);
 
-/// The function actually run on the private stack: the real launch,
-/// with the outcome parked in a static for the caller's own stack to
-/// collect (naked fns cannot return Rust `Result`s across the asm
-/// boundary honestly, so the handoff is explicit).
+/// Which job `guest_launch_body` performs after the stack switch.
+/// `LAUNCH_JOB_KILL` rides the same private stack because the parked
+/// `SvmGuestSession` is ~49 KiB of by-value state — `Option::take`,
+/// `mem::replace`, and the `teardown_svm_guest_session` argument each
+/// reserve ~49 KiB frames that sum past the 256 KiB managed stack
+/// (measured live: the 2026-10-23 `guest kill` double fault).
+#[cfg(feature = "hypervisor-linux-smoke")]
+const LAUNCH_JOB_RUN: u64 = 0;
+#[cfg(feature = "hypervisor-linux-smoke")]
+const LAUNCH_JOB_KILL: u64 = 1;
+#[cfg(feature = "hypervisor-linux-smoke")]
+static GUEST_LAUNCH_JOB: AtomicU64 = AtomicU64::new(LAUNCH_JOB_RUN);
+
+/// KILL's handoff slot — `Option` like `GUEST_LAUNCH_RESULT` (`None`
+/// back means the trampoline never reached the body: kernel bug, not a
+/// guest condition).
+#[cfg(feature = "hypervisor-linux-smoke")]
+static mut GUEST_LAUNCH_KILL_RESULT: Option<GuestKillOutcome> = None;
+
+/// The function actually run on the private stack: the real launch or
+/// the parked-session teardown, with the outcome parked in a static
+/// for the caller's own stack to collect (naked fns cannot return Rust
+/// values across the asm boundary honestly, so the handoff is
+/// explicit).
 #[cfg(feature = "hypervisor-linux-smoke")]
 extern "C" fn guest_launch_body() {
+    if GUEST_LAUNCH_JOB.load(Ordering::Acquire) == LAUNCH_JOB_KILL {
+        let outcome = crate::arch::x86_64::hypervisor::kill_parked_guest_console();
+        unsafe {
+            *core::ptr::addr_of_mut!(GUEST_LAUNCH_KILL_RESULT) = Some(outcome);
+        }
+        return;
+    }
     let force_fresh = GUEST_LAUNCH_FORCE_FRESH.load(Ordering::Acquire);
     let result =
         crate::arch::x86_64::hypervisor::launch_linux_guest_console(force_fresh);
