@@ -7,9 +7,9 @@ use libveridian::ddenv::{
     DDENV_CLASS_GENERIC, DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_SLOT_NONE, DDENV_VERSION, Ddenv,
 };
 use libveridian::syscalls::{
-    dma_domain_create, interrupt_bind, irq_ack, print, thread_arg0, virtio_dma_map,
-    virtio_get_status, virtio_notify, virtio_read_isr, virtio_set_status, virtio_setup_queue, wait,
-    yield_now,
+    dma_domain_create, interrupt_bind, irq_ack, print, thread_arg0, virtio_device_info,
+    virtio_dma_map, virtio_get_status, virtio_notify, virtio_read_isr, virtio_set_status,
+    virtio_setup_queue, wait, yield_now,
 };
 #[cfg(not(feature = "storage-d1"))]
 use libveridian::syscalls::virtio_roundtrip_result;
@@ -176,6 +176,45 @@ enum DriverError {
     /// 27.5 IRQ leg: the bound notification never delivered the badge
     /// within the bounded wait, or the arming IRQ_ACK failed.
     IrqWait,
+    /// ADR-0014: `SYS_VIRTIO_DEVICE_INFO` refused (bad cap, unknown
+    /// selector, unaligned/out-of-window devcfg offset).
+    DeviceInfo,
+    /// ADR-0014: a request beyond the device-reported capacity
+    /// (`sector + count > capacity` blocks) — fail-closed, never
+    /// relayed to the device's IOERR verdict.
+    OutOfRange,
+    /// ADR-0014: write-path op on a device that negotiated
+    /// `VIRTIO_BLK_F_RO` — the read-only contract is enforced in the
+    /// driver before any descriptor is built.
+    ReadOnly,
+    /// ADR-0014: FLUSH requested without a negotiated
+    /// `VIRTIO_BLK_F_FLUSH` — the spec forbids the request, so it is
+    /// refused locally (never sent).
+    FlushUnsupported,
+}
+
+/// The ADR-0014 error-code map for serial diagnostics (the provider
+/// loop prints `drv-err=<code>` on a device leg failure).
+impl DriverError {
+    fn code(self) -> u64 {
+        match self {
+            DriverError::DmaMap => 1,
+            DriverError::UnexpectedIova => 2,
+            DriverError::SetStatus => 3,
+            DriverError::StatusRejected => 4,
+            DriverError::SetupQueue => 5,
+            DriverError::Notify => 6,
+            DriverError::PollTimeout => 7,
+            DriverError::BadUsedGeometry => 8,
+            DriverError::BlockStatus => 9,
+            DriverError::InvalidRange => 10,
+            DriverError::IrqWait => 11,
+            DriverError::DeviceInfo => 12,
+            DriverError::OutOfRange => 13,
+            DriverError::ReadOnly => 14,
+            DriverError::FlushUnsupported => 15,
+        }
+    }
 }
 
 /// Single-threaded queue-0 driver. The raw window pointer is never promoted to
@@ -193,6 +232,13 @@ struct VirtioBlkDriver {
     /// bound notification). When `Some`, request completion waits on
     /// the bound notification instead of polling the used ring.
     irq: Option<(u64, u64)>,
+    /// ADR-0014: the feature word the kernel mirrored at negotiation
+    /// (`SYS_VIRTIO_DEVICE_INFO` selector 0). Gates FLUSH and the
+    /// read-only write refusal.
+    negotiated: u64,
+    /// ADR-0014: device capacity in 512-byte blocks (devcfg word 0).
+    /// Every request is bounded by it before submission.
+    capacity: u64,
 }
 
 impl VirtioBlkDriver {
@@ -232,6 +278,8 @@ impl VirtioBlkDriver {
             used_idx: 0,
             read_ops: 0,
             irq: None,
+            negotiated: 0,
+            capacity: 0,
         };
         unsafe {
             // Descriptor chain: header(dev-reads) -> data(dev-writes) -> status.
@@ -284,6 +332,41 @@ impl VirtioBlkDriver {
             dma_iova + g3::OFF_USED,
         )
         .map_err(|_| DriverError::SetupQueue)?;
+
+        // ADR-0014: learn what actually negotiated and the device
+        // capacity — the driver's FLUSH gate, read-only enforcement,
+        // and sector bound all ride these two reads (row 95). A typed
+        // refusal here is terminal: without knowing the feature word
+        // the driver cannot honour either contract.
+        let mut driver = driver;
+        driver.negotiated = virtio_device_info(
+            cap_cptr,
+            veridian_shared::d2_contract::VIRTIO_INFO_NEGOTIATED_FEATURES,
+            0,
+        )
+        .map_err(|_| DriverError::DeviceInfo)?;
+        driver.capacity = virtio_device_info(
+            cap_cptr,
+            veridian_shared::d2_contract::VIRTIO_INFO_DEVCFG_U64,
+            0,
+        )
+        .map_err(|_| DriverError::DeviceInfo)?;
+        if driver.capacity == 0 {
+            return Err(DriverError::DeviceInfo);
+        }
+        print("[D2] features=");
+        print_hex(driver.negotiated);
+        print(" capacity=");
+        print_u64(driver.capacity);
+        print("\n");
+        if driver.negotiated & veridian_shared::d2_contract::VIRTIO_BLK_F_FLUSH != 0 {
+            print("[D2] flush negotiated\n");
+        } else {
+            print("[D2] flush unsupported\n");
+        }
+        if driver.negotiated & veridian_shared::d2_contract::VIRTIO_BLK_F_RO != 0 {
+            print("[D2] device read-only\n");
+        }
         Ok(driver)
     }
 
@@ -318,6 +401,11 @@ impl VirtioBlkDriver {
     /// the data descriptor's length carries the byte count, per spec §2.4).
     fn read_sectors(&mut self, sector: u64, count: u64, output: &mut [u8]) -> Result<(), DriverError> {
         Self::check_range(count, output.len())?;
+        // ADR-0014: the capacity bound precedes every submission — the
+        // device's IOERR verdict is a backstop, not the check.
+        if sector.checked_add(count).is_none_or(|end| end > self.capacity) {
+            return Err(DriverError::OutOfRange);
+        }
         // 31.7 (A-31-BLK v1.1): drain any entries the device already
         // published — including a late completion of a predecessor
         // that timed out — BEFORE this request can complete, so
@@ -442,6 +530,17 @@ impl VirtioBlkDriver {
             input.len() as u64 / g3::DATA_LEN,
             input.len(),
         )?;
+        // ADR-0014: a read-only device refuses before any descriptor is
+        // built — the negotiated RO bit is the contract, the device's
+        // IOERR verdict would only be the backstop.
+        if self.negotiated & veridian_shared::d2_contract::VIRTIO_BLK_F_RO != 0 {
+            return Err(DriverError::ReadOnly);
+        }
+        // ADR-0014: the capacity bound precedes every submission.
+        if sector.checked_add(input.len() as u64 / g3::DATA_LEN).is_none_or(|end| end > self.capacity)
+        {
+            return Err(DriverError::OutOfRange);
+        }
         // 31.7 (A-31-BLK v1.1): same drain-before-submit as
         // read_sectors — a predecessor's late completion must be
         // consumed before this request's baseline is fixed.
@@ -509,6 +608,98 @@ impl VirtioBlkDriver {
         // the chain's resting state.
         unsafe { self.restore_data_desc_write(data_desc) };
         Ok(())
+    }
+
+    /// ADR-0014: submit one virtio-blk FLUSH (spec §5.2.5 type 4). The
+    /// request is header-only — the chain is temporarily re-linked
+    /// `header → status` (no data descriptor), the sector field is 0,
+    /// and the only device-written byte is the status, so the used
+    /// element's length must be exactly `STATUS_LEN`. Requires a
+    /// negotiated `VIRTIO_BLK_F_FLUSH`; the refusal is local and typed
+    /// (the spec forbids sending the request unnegotiated). When the
+    /// device acknowledges, every previously completed write is durable
+    /// per the device's flush contract — the D2 journal's commit point.
+    fn flush(&mut self) -> Result<(), DriverError> {
+        if self.negotiated & veridian_shared::d2_contract::VIRTIO_BLK_F_FLUSH == 0 {
+            return Err(DriverError::FlushUnsupported);
+        }
+        self.reconcile_used();
+        let head_desc = g3::OFF_DESC;
+        unsafe {
+            // Header: type=4 FLUSH, reserved=0, sector=0 (spec: "the
+            // sector field MUST be zero for FLUSH").
+            self.write::<u32>(g3::OFF_REQ_HDR, veridian_shared::d2_contract::VIRTIO_BLK_T_FLUSH);
+            self.write::<u32>(g3::OFF_REQ_HDR + 4, 0);
+            self.write::<u64>(g3::OFF_REQ_HDR + 8, 0);
+            self.write::<u8>(g3::OFF_STATUS, 0xff);
+            // Re-link the chain header → status for this request.
+            let mut head = self.read::<SplitDesc>(head_desc);
+            head.next = g3::DESC_STATUS_IDX;
+            self.write(head_desc, head);
+            // The status descriptor keeps its device-writable shape.
+
+            let avail_slot = u64::from(self.avail_idx % g3::G3_QUEUE_SIZE);
+            self.write::<u16>(g3::OFF_AVAIL + 4 + avail_slot * 2, g3::CHAIN_HEAD);
+            compiler_fence(Ordering::Release);
+            self.avail_idx = self.avail_idx.wrapping_add(1);
+            self.write::<u16>(g3::OFF_AVAIL + 2, self.avail_idx);
+        }
+        if virtio_notify(self.cap_cptr, 0).is_err() {
+            return Err(self.request_flush_failed(DriverError::Notify));
+        }
+        let expected_used = self.used_idx.wrapping_add(1);
+        let mut spins = 0u64;
+        while unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used
+            && spins < 10_000_000
+        {
+            spins += 1;
+            if spins & 0x3ff == 0 {
+                let _ = virtio_read_isr(self.cap_cptr);
+            }
+            core::hint::spin_loop();
+        }
+        if unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used {
+            return Err(self.request_flush_failed(DriverError::PollTimeout));
+        }
+        compiler_fence(Ordering::Acquire);
+        unsafe {
+            let used_slot = u64::from(self.used_idx % g3::G3_QUEUE_SIZE);
+            let elem = self.read::<UsedElem>(g3::OFF_USED + 4 + used_slot * 8);
+            // Header-only chain: the status byte is the whole
+            // device-written extent — exactly STATUS_LEN, never the
+            // data-inclusive shapes of the READ/WRITE legs.
+            if elem.id != u32::from(g3::CHAIN_HEAD)
+                || elem.len != g3::STATUS_LEN as u32
+            {
+                return Err(self.request_flush_failed(DriverError::BadUsedGeometry));
+            }
+            if self.read::<u8>(g3::OFF_STATUS) != g3::VIRTIO_BLK_S_OK {
+                return Err(self.request_flush_failed(DriverError::BlockStatus));
+            }
+        }
+        self.used_idx = expected_used;
+        unsafe { self.restore_chain_after_flush() };
+        Ok(())
+    }
+
+    /// The flush leg's failure exit: reconcile the cursor and restore the
+    /// resting three-descriptor chain (header → data → status).
+    fn request_flush_failed(&mut self, error: DriverError) -> DriverError {
+        self.reconcile_used();
+        unsafe { self.restore_chain_after_flush() };
+        error
+    }
+
+    /// Restore the header descriptor's link to the data descriptor — the
+    /// chain's resting shape after a header-only FLUSH request.
+    unsafe fn restore_chain_after_flush(&self) {
+        unsafe {
+            let head_desc = g3::OFF_DESC;
+            let mut head = self.read::<SplitDesc>(head_desc);
+            head.next = g3::DESC_DATA_IDX;
+            head.len = 16;
+            self.write(head_desc, head);
+        }
     }
 
     /// 31.7 (A-31-BLK v1.1): reconcile the consumed-cursor with the
@@ -580,6 +771,18 @@ fn default_driver_error(error: DriverError) -> ! {
         DriverError::IrqWait => {
             fail_and_park("[PHASE4] irq-driven wait FAILED\n")
         }
+        DriverError::DeviceInfo => {
+            fail_and_park("[D2] FAIL reason=device-info\n")
+        }
+        DriverError::OutOfRange => {
+            fail_and_park("[D2] FAIL reason=out-of-range\n")
+        }
+        DriverError::ReadOnly => {
+            fail_and_park("[D2] FAIL reason=read-only\n")
+        }
+        DriverError::FlushUnsupported => {
+            fail_and_park("[D2] FAIL reason=flush-unsupported\n")
+        }
     }
 }
 
@@ -598,6 +801,10 @@ fn d1_fail(error: DriverError) -> ! {
         DriverError::BlockStatus => fail_and_park("[D1] FAIL reason=block-status\n"),
         DriverError::InvalidRange => fail_and_park("[D3] FAIL reason=invalid-stream-range\n"),
         DriverError::IrqWait => fail_and_park("[D1] FAIL reason=irq-wait\n"),
+        DriverError::DeviceInfo => fail_and_park("[D2] FAIL reason=device-info\n"),
+        DriverError::OutOfRange => fail_and_park("[D2] FAIL reason=out-of-range\n"),
+        DriverError::ReadOnly => fail_and_park("[D2] FAIL reason=read-only\n"),
+        DriverError::FlushUnsupported => fail_and_park("[D2] FAIL reason=flush-unsupported\n"),
     }
 }
 
@@ -1176,6 +1383,10 @@ mod d3b {
     /// only, so a staged LOAD_RANGE reply arms a per-word NEXT pull.
     static mut STREAM_LEN: usize = 0;
     static mut STREAM_OFF: usize = 0;
+    /// ADR-0014: the armed pull serves tagged 7-byte groups (set by
+    /// D3_OP_LOAD_TAGGED; a plain NEXT on a tagged stream lapses it —
+    /// see the serve loop).
+    static mut STREAM_TAGGED: bool = false;
     /// F-D3-A-1 (a-d3-corr): the recorded ride-along tid — the domain's
     /// own probing thread. `door_probe` publishes itself here before
     /// its first op (kernel-delivered `out[0]` can't be forged, and
@@ -2111,10 +2322,11 @@ mod d3b {
         let mut session_tid: u64 = 0;
         let mut w0 = recv_msg(door, &mut out);
         loop {
-            if w0 != d3::D3_OP_NEXT {
+            if w0 != d3::D3_OP_NEXT && w0 != d3::D3_OP_NEXT_TAGGED {
                 unsafe {
                     STREAM_LEN = 0;
                     STREAM_OFF = 0;
+                    STREAM_TAGGED = false;
                 }
             }
             let reply = match w0 {
@@ -2166,6 +2378,12 @@ mod d3b {
                 | d3::D3_OP_NEXT
                 | d3::D3_OP_STORE_CHUNK
                 | d3::D3_OP_STORE_RANGE
+                // ADR-0014: the D2 stream/mode arms ride the same
+                // recorded rider set.
+                | d3::D3_OP_LOAD_TAGGED
+                | d3::D3_OP_NEXT_TAGGED
+                | d3::D3_OP_FLUSH_DEV
+                | d3::D3_OP_MODE
                     if out[0] != session_tid && out[0] != blk_probe_tid() =>
                 {
                     err_marker(w0, "busy");
@@ -2220,7 +2438,19 @@ mod d3b {
                 d3::D3_OP_NEXT => {
                     let off = unsafe { STREAM_OFF };
                     let len = unsafe { STREAM_LEN };
-                    if off < len {
+                    let tagged = unsafe { STREAM_TAGGED };
+                    if tagged {
+                        // ADR-0014: mode mismatch — the plain pull never
+                        // serves from a tagged cursor (an 8-byte slice of
+                        // a 7-byte group stream would desync it); the
+                        // stream is abandoned, DONE forever after.
+                        unsafe {
+                            STREAM_LEN = 0;
+                            STREAM_OFF = 0;
+                            STREAM_TAGGED = false;
+                        }
+                        d3::D3_OP_DONE
+                    } else if off < len {
                         unsafe {
                             STREAM_OFF = off + 8;
                         }
@@ -2282,6 +2512,123 @@ mod d3b {
                                 d3::D3_OP_ERR
                             }
                         }
+                    }
+                }
+                // ── ADR-0014: the D2 provider arms (domain arm only —
+                // the phase-A mailbox loop answers these `unknown-op`;
+                // a D2 mount requires the reply-bound door) ──
+                d3::D3_OP_FLUSH_DEV => {
+                    let verdict = unsafe {
+                        let driver = &mut *(&raw mut PROVIDER_DRIVER);
+                        driver.as_mut().map(|driver| driver.flush().err()).flatten()
+                    };
+                    match verdict {
+                        None => d3::D3_OP_DONE,
+                        Some(err) => {
+                            err_marker(w0, "flush");
+                            print(" drv-err=");
+                            print_u64(err.code());
+                            d3::D3_OP_ERR
+                        }
+                    }
+                }
+                d3::D3_OP_MODE => {
+                    let mode = unsafe {
+                        let driver = &*(&raw const PROVIDER_DRIVER);
+                        driver.as_ref()
+                    };
+                    match mode {
+                        Some(driver) => {
+                            let mut bits = 0u64;
+                            if driver.negotiated & veridian_shared::d2_contract::VIRTIO_BLK_F_RO
+                                == 0
+                            {
+                                bits |= d3::D3_MODE_WRITABLE;
+                            }
+                            if driver.negotiated & veridian_shared::d2_contract::VIRTIO_BLK_F_FLUSH
+                                != 0
+                            {
+                                bits |= d3::D3_MODE_FLUSH;
+                            }
+                            d3::d3_vfs_val(d3::D3_OP_ACK, bits)
+                        }
+                        None => {
+                            err_marker(w0, "no-driver");
+                            d3::D3_OP_ERR
+                        }
+                    }
+                }
+                d3::D3_OP_LOAD_TAGGED => {
+                    let lba = out[5];
+                    let count = out[6];
+                    // F-39-2-B class: the count bound precedes the
+                    // multiply.
+                    if count == 0 || count > g3::D3_MAX_SECTORS {
+                        err_marker(w0, "oversized-range");
+                        d3::D3_OP_ERR
+                    } else {
+                        let byte_len = count as usize * 512;
+                        if byte_len > 2048 {
+                            err_marker(w0, "oversized-range");
+                            d3::D3_OP_ERR
+                        } else {
+                            let verdict = unsafe {
+                                let driver = &mut *(&raw mut PROVIDER_DRIVER);
+                                driver
+                                    .as_mut()
+                                    .map(|driver| {
+                                        driver
+                                            .read_sectors(
+                                                lba,
+                                                count,
+                                                &mut PROVIDER_STAGE[..byte_len],
+                                            )
+                                            .err()
+                                    })
+                                    .flatten()
+                            };
+                            if verdict.is_none() {
+                                unsafe {
+                                    STREAM_LEN = byte_len;
+                                    STREAM_OFF = 0;
+                                    STREAM_TAGGED = true;
+                                }
+                                // CHUNK arms the caller's TAGGED pull.
+                                d3::D3_OP_CHUNK
+                            } else {
+                                err_marker(w0, "device-io");
+                                print(" drv-err=");
+                                print_u64(verdict.unwrap().code());
+                                d3::D3_OP_ERR
+                            }
+                        }
+                    }
+                }
+                d3::D3_OP_NEXT_TAGGED => {
+                    let off = unsafe { STREAM_OFF };
+                    let len = unsafe { STREAM_LEN };
+                    let tagged = unsafe { STREAM_TAGGED };
+                    if !tagged {
+                        // Mode mismatch — the tagged pull never serves
+                        // from a plain cursor; DONE forever after.
+                        unsafe {
+                            STREAM_LEN = 0;
+                            STREAM_OFF = 0;
+                        }
+                        d3::D3_OP_DONE
+                    } else if off < len {
+                        unsafe {
+                            STREAM_OFF = off + 7;
+                        }
+                        let stage = unsafe { &*(&raw const PROVIDER_STAGE) };
+                        // a-d3-corr/F-D3-A-5 twin: the tail group
+                        // zero-pads past `len`, never serves residue.
+                        let mut group = [0u8; 7];
+                        let take = core::cmp::min(7, len - off);
+                        group[..take].copy_from_slice(&stage[off..off + take]);
+                        veridian_shared::d2_contract::d3_tag_data(group)
+                    } else {
+                        d3::D3_OP_DONE
                     }
                 }
                 _ => {
