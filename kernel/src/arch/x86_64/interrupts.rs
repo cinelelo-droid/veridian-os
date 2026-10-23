@@ -354,7 +354,10 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
         {
             unsafe {
                 let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
-                (*mutable_frame).rip = recover_rip;
+                // Volatile: `frame` is a shared reference, so a plain store
+                // through the cast is UB and rustc/LLVM drop it (verified in
+                // the a9ad69162 release image: no store, #PF loops forever).
+                core::ptr::write_volatile(&raw mut (*mutable_frame).rip, recover_rip);
             }
             return;
         }
@@ -423,7 +426,10 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
         {
             unsafe {
                 let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
-                (*mutable_frame).rip = recover_rip;
+                // Volatile: `frame` is a shared reference, so a plain store
+                // through the cast is UB and rustc/LLVM drop it (verified in
+                // the a9ad69162 release image: no store, #PF loops forever).
+                core::ptr::write_volatile(&raw mut (*mutable_frame).rip, recover_rip);
             }
             crate::syscall::record_page_fault();
             return;
