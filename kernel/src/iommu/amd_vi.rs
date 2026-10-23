@@ -362,62 +362,83 @@ pub fn read_event_status(base: u64) -> Result<u64, IommuError> {
 /// equal to the tail on the second flush (head==tail => no work), so the
 /// completion store would never update and the poll would spuriously timeout.
 #[cfg(feature = "iommu-program")]
-pub fn flush_domain(manager: &mut IommuManager) -> Result<(), IommuError> {
-    for unit_index in 0..manager.units.len() {
-        if manager.units[unit_index].backend != IommuBackendKind::AmdVi {
-            continue;
+fn flush_one_unit(manager: &mut IommuManager, unit_index: usize) -> Result<(), IommuError> {
+    let (command, event, register_base) = {
+        let unit = manager
+            .units
+            .get(unit_index)
+            .ok_or(IommuError::ProgramGuardFailed)?;
+        if unit.backend != IommuBackendKind::AmdVi {
+            return Err(IommuError::ProgramGuardFailed);
         }
-        let (command, event, register_base) = {
-            let unit = &manager.units[unit_index];
-            (
-                unit.tables
-                    .amd_command
-                    .ok_or(IommuError::ProgramGuardFailed)?,
-                unit.tables
-                    .amd_event
-                    .ok_or(IommuError::ProgramGuardFailed)?,
-                unit.register_base,
-            )
-        };
-        let regs = AmdRegs::map(register_base)?;
-        let tail = manager.units[unit_index].cmd_tail;
+        (
+            unit.tables
+                .amd_command
+                .ok_or(IommuError::ProgramGuardFailed)?,
+            unit.tables
+                .amd_event
+                .ok_or(IommuError::ProgramGuardFailed)?,
+            unit.register_base,
+        )
+    };
+    let regs = AmdRegs::map(register_base)?;
+    let tail = manager.units[unit_index].cmd_tail;
 
-        // Completion store: last 8 bytes of the EVENT-LOG page (separate from
-        // the command ring, so command writes can never overwrite it).
-        let store_phys = event.as_u64() + PAGE_SIZE - 8;
-        let store_virt = (store_phys + DIRECT_MAP_OFFSET) as *mut u64;
+    // Completion store: last 8 bytes of the EVENT-LOG page (separate from
+    // the command ring, so command writes can never overwrite it).
+    let store_phys = event.as_u64() + PAGE_SIZE - 8;
+    let store_virt = (store_phys + DIRECT_MAP_OFFSET) as *mut u64;
 
-        // Write the two commands at the current ring-tail offset (16-byte
-        // aligned; `tail` is a byte offset).
-        let base = (command.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
-        let words = unsafe { base.add((tail / 8) as usize) };
-        let inv = encode_invalidate_iommu_pages(0);
-        let cw = encode_completion_wait(store_phys, 0x5A5A_0000);
-        unsafe {
-            core::ptr::write_volatile(words.add(0), inv[0]);
-            core::ptr::write_volatile(words.add(1), inv[1]);
-            core::ptr::write_volatile(words.add(2), cw[0]);
-            core::ptr::write_volatile(words.add(3), cw[1]);
-            core::ptr::write_volatile(store_virt, 0);
-        }
-        // Order the command-buffer stores before the tail write that wakes the
-        // hardware to consume them.
-        fence(Ordering::SeqCst);
-
-        let new_tail = (tail + 2 * 16) % PAGE_SIZE;
-        manager.units[unit_index].cmd_tail = new_tail;
-        regs.write64(AMD_MMIO_CMD_TAIL, new_tail);
-
-        for _ in 0..AMD_POLL_LIMIT {
-            let done = unsafe { core::ptr::read_volatile(store_virt) };
-            if done == 0x5A5A_0000 {
-                return Ok(());
-            }
-            core::hint::spin_loop();
-        }
-        return Err(IommuError::HardwareTimeout);
+    // Write the two commands at the current ring-tail offset (16-byte
+    // aligned; `tail` is a byte offset).
+    let base = (command.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+    let words = unsafe { base.add((tail / 8) as usize) };
+    let inv = encode_invalidate_iommu_pages(0);
+    let cw = encode_completion_wait(store_phys, 0x5A5A_0000);
+    unsafe {
+        core::ptr::write_volatile(words.add(0), inv[0]);
+        core::ptr::write_volatile(words.add(1), inv[1]);
+        core::ptr::write_volatile(words.add(2), cw[0]);
+        core::ptr::write_volatile(words.add(3), cw[1]);
+        core::ptr::write_volatile(store_virt, 0);
     }
-    Ok(())
+    // Order the command-buffer stores before the tail write that wakes the
+    // hardware to consume them.
+    fence(Ordering::SeqCst);
+
+    let new_tail = (tail + 2 * 16) % PAGE_SIZE;
+    manager.units[unit_index].cmd_tail = new_tail;
+    regs.write64(AMD_MMIO_CMD_TAIL, new_tail);
+
+    for _ in 0..AMD_POLL_LIMIT {
+        let done = unsafe { core::ptr::read_volatile(store_virt) };
+        if done == 0x5A5A_0000 {
+            return Ok(());
+        }
+        core::hint::spin_loop();
+    }
+    Err(IommuError::HardwareTimeout)
+}
+
+#[cfg(feature = "iommu-program")]
+pub fn flush_domain(manager: &mut IommuManager) -> Result<(), IommuError> {
+    let mut indices = [0usize; super::MAX_IOMMU_UNITS];
+    let mut count = 0usize;
+    for (index, unit) in manager.units.iter().enumerate() {
+        if unit.backend == IommuBackendKind::AmdVi {
+            indices[count] = index;
+            count += 1;
+        }
+    }
+    struct Ops<'a> {
+        manager: &'a mut IommuManager,
+    }
+    impl super::amd_flush::AmdFlushOps for Ops<'_> {
+        fn flush_unit(&mut self, unit_index: usize) -> Result<(), IommuError> {
+            flush_one_unit(self.manager, unit_index)
+        }
+    }
+    super::amd_flush::flush_amd_units(&indices[..count], &mut Ops { manager })
 }
 
 #[cfg(feature = "iommu-program")]

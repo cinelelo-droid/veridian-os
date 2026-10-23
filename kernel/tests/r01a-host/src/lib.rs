@@ -5424,18 +5424,31 @@ pub mod phase3_tests;
 /// S7a-4: production PMM by #[path] (identity mode on host).
 pub mod mm_s7a;
 
-// Phase 3: production DMA-domain model (authority gate) by #[path] (top-level,
-// same depth as the madt include; avoids needing a harness src/iommu/ dir).
-#[path = "../../../src/iommu/domain.rs"]
-pub mod iommu_domain;
+// Phase 3/7.7: production IOMMU contract modules by `#[path]`, mounted under
+// one facade so their `super::` imports are identical to the kernel tree.
+// Only hardware boundaries (MMIO/PMM/page-table memory) are doubled.
+pub mod iommu_contract {
+    #[path = "../../../../src/iommu/bounds.rs"]
+    pub mod bounds;
+    #[path = "../../../../src/iommu/error.rs"]
+    pub mod error;
+    #[path = "../../../../src/iommu/domain.rs"]
+    pub mod domain;
+    #[path = "../../../../src/iommu/table.rs"]
+    pub mod table;
+    #[path = "../../../../src/iommu/invalidation.rs"]
+    pub mod invalidation;
+    #[path = "../../../../src/iommu/amd_flush.rs"]
+    pub mod amd_flush;
+    #[path = "../../../../src/iommu/amd_encoding.rs"]
+    pub mod amd_encoding;
+}
 
-// Phase 3: pure IOMMU bounds/overflow validation (host-testable).
-#[path = "../../../src/iommu/bounds.rs"]
-pub mod iommu_bounds;
-
-// Phase 3: pure AMD-Vi table/command encoders (bit-exact golden vectors).
-#[path = "../../../src/iommu/amd_encoding.rs"]
-pub mod amd_encoding;
+pub use iommu_contract::amd_encoding;
+pub use iommu_contract::bounds as iommu_bounds;
+pub use iommu_contract::domain as iommu_domain;
+pub use iommu_contract::invalidation as iommu_invalidation;
+pub use iommu_contract::table as iommu_table;
 
 // Phase 4 S2: PCI model types by #[path]
 #[path = "../../../src/pci/device.rs"]
@@ -5461,3 +5474,5 @@ pub static __kernel_end: u8 = 0;
 // S5 (Phase 6): INV-POSIX + syscall-ABI structural gates (source-scanning,
 // std-only — runs here, never on target).
 pub mod abi_gates;
+
+pub mod dma_hardening_tests;

@@ -1,6 +1,7 @@
 //! Read-only IOMMU discovery and default-deny DMA domain model.
 
 pub mod amd_encoding;
+pub mod amd_flush;
 pub mod amd_vi;
 pub mod bounds;
 pub mod domain;
