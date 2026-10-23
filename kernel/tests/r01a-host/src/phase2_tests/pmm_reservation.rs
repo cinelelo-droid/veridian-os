@@ -222,3 +222,27 @@ fn c7_many_nonusable_labels_beyond_any_fixed_cap_are_all_applied() {
         )
     };
 }
+
+#[test]
+fn pmm_is_free_frame_prevents_a_second_teardown_free() {
+    let (_ptr, base, end) = aligned_span(64);
+    let mut map = MemoryMap::empty();
+    map.add_region(region(base, end - base, MemoryRegionKind::Usable));
+    let mut pmm = BuddyAllocator::new();
+    pmm.init_with_reservations(&map, &[]);
+
+    let frame = pmm.allocate(0).expect("frame");
+    assert!(!pmm.is_free_frame(frame), "allocated frame must not be free");
+    pmm.free(frame, 0);
+    assert!(pmm.is_free_frame(frame), "freed frame must be reported free");
+
+    let before = pmm.free_frames();
+    if !pmm.is_free_frame(frame) {
+        pmm.free(frame, 0);
+    }
+    assert_eq!(
+        pmm.free_frames(),
+        before,
+        "a duplicate teardown free must be skipped, not double-counted"
+    );
+}

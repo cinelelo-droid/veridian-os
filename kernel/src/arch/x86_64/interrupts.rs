@@ -559,17 +559,33 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
     match send_result {
         Some(crate::ipc::endpoint::SendResult::Delivered {
             receiver_idx,
+            receiver_generation,
             delivered_msg,
         }) => {
-            crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
+            let sender_generation = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+                tcb.generation
+            })
+            .unwrap_or(0);
+            let stored = crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                if tcb.generation != receiver_generation
+                    || !tcb.state.accepts_wake()
+                    || tcb.dying
+                {
+                    return false;
+                }
                 tcb.pending_ipc = Some(crate::sched::tcb::PendingIpc {
                     sender_idx: current_idx,
+                    sender_generation,
                     message: delivered_msg,
                     cap_slots: [0; 3],
                     cap_count: 0,
-                })
-            });
-            crate::sched::scheduler::unblock_thread(receiver_idx);
+                });
+                true
+            })
+            .unwrap_or(false);
+            if stored {
+                crate::sched::scheduler::unblock_thread_exact(receiver_idx, receiver_generation);
+            }
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }

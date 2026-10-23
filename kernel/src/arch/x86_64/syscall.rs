@@ -3,7 +3,8 @@
 //! Handles x86_64 `syscall`/`sysret` configuration and the low-level entry point.
 
 use crate::ipc::message::MessageRegisters;
-use crate::sched::scheduler::THREADS;
+use crate::sched::lifetime::{self, SwitchTarget, TcbIdentity};
+use crate::sched::scheduler::{self, SwitchCompletion, THREADS};
 use crate::sched::tcb::ThreadState;
 use core::arch::asm;
 
@@ -150,6 +151,12 @@ pub unsafe extern "C" fn syscall_entry() {
         // Switch stack pointer to target thread's kernel stack frame
         "mov rsp, gs:[88]",      // rsp = target's SyscallFrame pointer
 
+        // AUD-055: publish the outgoing context only after CR3 and RSP have
+        // moved to the incoming thread. This runs on the incoming stack.
+        "sub rsp, 8",
+        "call {complete_fastpath_switch}",
+        "add rsp, 8",
+
         // Restore target's callee-saved registers from its SyscallFrame
         "mov rbp, [rsp + 40]",
         "mov rbx, [rsp + 32]",
@@ -175,7 +182,37 @@ pub unsafe extern "C" fn syscall_entry() {
         dispatcher = sym crate::syscall::dispatch,
         try_fastpath_lookup = sym try_fastpath_lookup,
         fastpath_resume = sym crate::arch::x86_64::context::fastpath_resume_trampoline,
+        complete_fastpath_switch = sym complete_fastpath_switch,
     );
+}
+
+#[derive(Clone, Copy)]
+struct FastpathSwitch {
+    completion: SwitchCompletion,
+    old_vspace: u64,
+    new_vspace: u64,
+}
+
+static mut FASTPATH_SWITCH: [Option<FastpathSwitch>; 4] = [None; 4];
+
+/// Runs in the incoming thread's context after the fastpath assembly has
+/// installed its CR3 and kernel stack. Completes the outgoing TCB exactly once.
+#[unsafe(no_mangle)]
+pub extern "C" fn complete_fastpath_switch() {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    if cpu >= 4 {
+        return;
+    }
+    crate::mm::tlb::synchronize_current_vspace(cpu);
+    let record = unsafe { FASTPATH_SWITCH[cpu].take() };
+    if let Some(record) = record {
+        crate::mm::vmm::update_vspace_affinity(
+            crate::mm::address::PhysAddr::new(record.old_vspace),
+            crate::mm::address::PhysAddr::new(record.new_vspace),
+            cpu,
+        );
+        scheduler::complete_switch_out_record(record.completion);
+    }
 }
 
 /// Struct placed at KERNEL_GS_BASE to handle stack switching.
@@ -343,15 +380,12 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             None => return 0,
         };
 
-        if receiver_entry.tcb.is_migrating {
-            return 0;
-        }
-
-        if receiver_entry.tcb.assigned_cpu != current_entry.tcb.assigned_cpu {
-            return 0;
-        }
-
-        if receiver_entry.tcb.state != ThreadState::BlockedOnReceive {
+        if receiver_entry.tcb.is_migrating
+            || receiver_entry.tcb.dying
+            || receiver_entry.tcb.assigned_cpu != current_entry.tcb.assigned_cpu
+            || receiver_entry.tcb.active_on_cpu.is_some()
+            || receiver_entry.tcb.state != ThreadState::BlockedOnReceive
+        {
             return 0;
         }
 
@@ -365,29 +399,54 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
+        let current_identity = TcbIdentity::new(current_idx, current_entry.tcb.generation);
+        let receiver_identity = TcbIdentity::new(receiver_idx, receiver_entry.tcb.generation);
+        if lifetime::claim_blocked_handoff(
+            receiver_entry.tcb.state,
+            receiver_entry.tcb.active_on_cpu,
+            receiver_entry.tcb.assigned_cpu,
+            cpu as u8,
+            receiver_entry.tcb.is_migrating,
+            receiver_entry.tcb.dying,
+        )
+        .is_err()
+        {
+            return 0;
+        }
+
         let mut q = match crate::sched::scheduler::CORE_QUEUES[cpu as usize].try_lock() {
             Some(lk) => lk,
             None => return 0,
         };
 
-        if ep
-            .pop_recv_already_locked(receiver_idx, receiver_entry)
-            .is_none()
-        {
+        let peer = match ep.pop_recv_already_locked(receiver_idx, receiver_entry) {
+            Some(peer) => peer,
+            None => return 0,
+        };
+        if peer.idx != receiver_idx || peer.generation != receiver_identity.generation {
             return 0;
         }
 
         // Fastpath success!
-        // Save caller's context
+        // Save caller's context and enter the quiescence fence; the completion
+        // hook runs in the incoming context after CR3/RSP move.
         current_entry.tcb.context.rip = frame.user_rip;
         current_entry.tcb.context.rsp = frame.user_rsp;
         current_entry.tcb.context.rflags = frame.user_rflags;
-        current_entry.tcb.state = ThreadState::BlockedOnReceive;
-        unsafe {
-            crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
-        }
-        current_entry.tcb.reply_thread = Some(receiver_idx);
-        receiver_entry.tcb.reply_thread = Some(current_idx);
+        let completion = match scheduler::begin_switch_out_locked(
+            current_entry,
+            current_idx,
+            cpu as usize,
+            SwitchTarget::Blocked(ThreadState::BlockedOnReceive),
+        ) {
+            Ok(completion) => completion,
+            Err(_) => {
+                ep.push_recv(receiver_idx);
+                return 0;
+            }
+        };
+        current_entry.tcb.set_reply_target(receiver_idx, receiver_identity.generation);
+        receiver_entry.tcb.set_reply_target(current_idx, current_identity.generation);
 
         let frame_addr = frame as *mut crate::syscall::SyscallFrame as u64;
         current_entry.tcb.syscall_frame = frame_addr;
@@ -405,8 +464,12 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
 
         let old_vspace = current_entry.tcb.vspace_root;
         let new_vspace = receiver_entry.tcb.vspace_root;
-        if old_vspace != new_vspace {
-            crate::mm::vmm::update_vspace_affinity(old_vspace, new_vspace, cpu as usize);
+        unsafe {
+            FASTPATH_SWITCH[cpu] = Some(FastpathSwitch {
+                completion,
+                old_vspace: old_vspace.as_u64(),
+                new_vspace: new_vspace.as_u64(),
+            });
         }
 
         unsafe {
@@ -437,15 +500,16 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
-        let reply_idx = match current_entry.tcb.reply_thread.take() {
-            Some(idx) => idx,
+        let reply_identity = match current_entry.tcb.take_reply_target_any() {
+            Some(identity) => identity,
             None => return 0,
         };
+        let reply_idx = reply_identity.index;
 
         let mut client_lock = match THREADS[reply_idx].try_lock() {
             Some(lk) => lk,
             None => {
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
                 return 0;
             }
         };
@@ -453,33 +517,42 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             Some(entry) => entry,
             None => {
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
                 return 0;
             }
         };
 
+        if client_entry.tcb.generation != reply_identity.generation
+            || client_entry.tcb.dying
+            || client_entry.tcb.active_on_cpu.is_some()
+        {
+            drop(client_lock);
+            current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
+            return 0;
+        }
+
         if client_entry.tcb.is_migrating {
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
             return 0;
         }
 
         if client_entry.tcb.assigned_cpu != current_entry.tcb.assigned_cpu {
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
             return 0;
         }
 
         if client_entry.tcb.state != ThreadState::BlockedOnReceive {
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
             return 0;
         }
 
         let tx_frame_addr = client_entry.tcb.syscall_frame;
         if tx_frame_addr == 0 {
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
             return 0;
         }
         let tx_frame = unsafe { &mut *(tx_frame_addr as *mut crate::syscall::SyscallFrame) };
@@ -502,7 +575,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             Some(cap) if cap.cap_type == crate::cap::capability::CapType::CNode => cap.object_ref,
             _ => {
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
                 return 0;
             }
         };
@@ -511,7 +584,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             Some(lk) => lk,
             None => {
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
                 return 0;
             }
         };
@@ -524,7 +597,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             }
             _ => {
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
                 return 0;
             }
         };
@@ -533,7 +606,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             Some(ep) => ep,
             None => {
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
                 return 0;
             }
         };
@@ -545,7 +618,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                     Some(lk) => lk,
                     None => {
                         drop(client_lock);
-                        current_entry.tcb.reply_thread = Some(reply_idx);
+                        current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
                         return 0;
                     }
                 };
@@ -553,10 +626,20 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 current_entry.tcb.context.rip = frame.user_rip;
                 current_entry.tcb.context.rsp = frame.user_rsp;
                 current_entry.tcb.context.rflags = frame.user_rflags;
-                current_entry.tcb.state = ThreadState::BlockedOnReceive;
-                unsafe {
-                    crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
-                }
+                let completion = match scheduler::begin_switch_out_locked(
+                    current_entry,
+                    current_idx,
+                    cpu as usize,
+                    SwitchTarget::Blocked(ThreadState::BlockedOnReceive),
+                ) {
+                    Ok(completion) => completion,
+                    Err(_) => {
+                        drop(client_lock);
+                        drop(current_thread_lock);
+                        ep.push_recv(current_idx);
+                        return 0;
+                    }
+                };
 
                 // Populate switch_ctx for slowpath resume
                 let frame_addr = frame as *mut crate::syscall::SyscallFrame as u64;
@@ -571,8 +654,12 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
 
                 let old_vspace = current_entry.tcb.vspace_root;
                 let new_vspace = client_entry.tcb.vspace_root;
-                if old_vspace != new_vspace {
-                    crate::mm::vmm::update_vspace_affinity(old_vspace, new_vspace, cpu as usize);
+                unsafe {
+                    FASTPATH_SWITCH[cpu] = Some(FastpathSwitch {
+                        completion,
+                        old_vspace: old_vspace.as_u64(),
+                        new_vspace: new_vspace.as_u64(),
+                    });
                 }
 
                 unsafe {
@@ -610,7 +697,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             Some(lk) => lk,
             None => {
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
                 return 0;
             }
         };
@@ -619,15 +706,20 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             None => {
                 drop(next_client_lock);
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
                 return 0;
             }
         };
 
-        if next_client_entry.tcb.assigned_cpu != current_entry.tcb.assigned_cpu {
+        if next_client_entry.tcb.assigned_cpu != current_entry.tcb.assigned_cpu
+            || next_client_entry.tcb.dying
+            || next_client_entry.tcb.is_migrating
+            || next_client_entry.tcb.active_on_cpu.is_some()
+            || next_client_entry.tcb.state != ThreadState::BlockedOnSend
+        {
             drop(next_client_lock);
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
             return 0;
         }
 
@@ -635,7 +727,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         if next_frame_addr == 0 {
             drop(next_client_lock);
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
             return 0;
         }
         let next_frame = unsafe { &mut *(next_frame_addr as *mut crate::syscall::SyscallFrame) };
@@ -645,18 +737,26 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             None => {
                 drop(next_client_lock);
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
                 return 0;
             }
         };
 
-        if ep
-            .pop_send_already_locked(next_client_idx, next_client_entry)
-            .is_none()
+        let next_peer = match ep.pop_send_already_locked(next_client_idx, next_client_entry) {
+            Some(peer) => peer,
+            None => {
+                drop(next_client_lock);
+                drop(client_lock);
+                current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
+                return 0;
+            }
+        };
+        if next_peer.idx != next_client_idx
+            || next_peer.generation != next_client_entry.tcb.generation
         {
             drop(next_client_lock);
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.set_reply_target(reply_identity.index, reply_identity.generation);
             return 0;
         }
 
@@ -666,17 +766,29 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         tx_frame.rdi = 0;
         tx_frame.rdx = frame.rdx;
 
-        // Transition old client to Ready
+        // Transition the old (quiescent) client to Ready.
         client_entry.tcb.state = ThreadState::Ready;
         client_entry.tcb.active_on_cpu = None;
-        let client_pri = client_entry.tcb.priority;
+        let client_identity = TcbIdentity::new(reply_idx, reply_identity.generation);
         drop(client_lock);
-        crate::sched::scheduler::push_ready_back_inner(&mut q, client_pri as usize, reply_idx);
+        if !crate::sched::scheduler::push_ready_checked_inner(
+            &mut q,
+            cpu as usize,
+            reply_idx,
+            client_identity,
+        ) {
+            crate::serial_println!(
+                "[FASTPATH] reply chain: old client changed before enqueue"
+            );
+        }
 
         // Next client becomes BlockedOnReceive (waiting for server reply)
         next_client_entry.tcb.state = ThreadState::BlockedOnReceive;
-        current_entry.tcb.reply_thread = Some(next_client_idx);
-        next_client_entry.tcb.reply_thread = Some(current_idx);
+        let next_identity =
+            TcbIdentity::new(next_client_idx, next_client_entry.tcb.generation);
+        let server_identity = TcbIdentity::new(current_idx, current_entry.tcb.generation);
+        current_entry.tcb.set_reply_target(next_identity.index, next_identity.generation);
+        next_client_entry.tcb.set_reply_target(server_identity.index, server_identity.generation);
 
         // Deliver new client's message to server
         // NO usercopy for server! It's registers-only!

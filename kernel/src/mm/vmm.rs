@@ -798,6 +798,12 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<PhysAddr> {
         }
     }
 
+    if !register_vspace_root(new_pml4_phys) {
+        // Fail closed: a root that teardown cannot claim must not escape.
+        PMM.lock().free(new_pml4_phys, 0);
+        return None;
+    }
+
     crate::serial_println!(
         "[VMM] Created new VSpace: PML4 at {}, kernel entries copied from {}",
         new_pml4_phys,
@@ -925,9 +931,55 @@ pub struct VSpaceRecord {
     pub root: PhysAddr,
     pub owner_cspace_root: u64,
     pub affinity: CpuMask,
+    /// Teardown has claimed the root; no new thread may be admitted.
+    pub destroying: bool,
+    /// Thread creations that passed admission but have not installed their TCB.
+    pub thread_admissions: u32,
 }
 
 pub static CREATED_VSPACES: Mutex<[Option<VSpaceRecord>; 128]> = Mutex::new([const { None }; 128]);
+
+pub(crate) fn register_vspace_root(root: PhysAddr) -> bool {
+    let mut registry = CREATED_VSPACES.lock();
+    if registry.iter().flatten().any(|entry| entry.root == root) {
+        return true;
+    }
+    for slot in registry.iter_mut() {
+        if slot.is_none() {
+            *slot = Some(VSpaceRecord {
+                root,
+                owner_cspace_root: 0,
+                affinity: CpuMask::new(0),
+                destroying: false,
+                thread_admissions: 0,
+            });
+            return true;
+        }
+    }
+    false
+}
+
+/// Admit one thread creation against a VSpace. `false` means teardown owns it.
+pub fn vspace_thread_admission_begin(root: PhysAddr) -> bool {
+    let mut registry = CREATED_VSPACES.lock();
+    match registry.iter_mut().flatten().find(|entry| entry.root == root) {
+        Some(entry) if !entry.destroying => {
+            entry.thread_admissions = entry.thread_admissions.saturating_add(1);
+            true
+        }
+        Some(_) => false,
+        // Unregistered roots are the kernel/active PML4 path; they are never
+        // destroyed by the user-VSpace teardown.
+        None => true,
+    }
+}
+
+pub fn vspace_thread_admission_end(root: PhysAddr) {
+    let mut registry = CREATED_VSPACES.lock();
+    if let Some(entry) = registry.iter_mut().flatten().find(|entry| entry.root == root) {
+        entry.thread_admissions = entry.thread_admissions.saturating_sub(1);
+    }
+}
 
 pub fn update_vspace_affinity(old_pml4: PhysAddr, new_pml4: PhysAddr, cpu: usize) {
     if let Some(mut registry) = CREATED_VSPACES.try_lock() {
@@ -979,32 +1031,61 @@ const PTE_PS_BIT: u64 = 1 << 7;
 /// broadcast an acknowledged shootdown via the TLB coordinator — that
 /// wiring lands with the process-exit path (A3) which is its only caller.
 pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static str> {
-    if root.as_u64() == 0 || !root.is_aligned() {
-        return Err("invalid VSpace root");
+    destroy_vspace_inner(root, None)
+}
+
+/// Destroy a VSpace whose only remaining TCB reference is the recorded owner
+/// in the process-exit reaper. Any other live user refuses the teardown.
+pub fn destroy_vspace_for_owner(
+    root: PhysAddr,
+    owner: crate::sched::lifetime::TcbIdentity,
+) -> Result<DestroyVSpaceReport, &'static str> {
+    destroy_vspace_inner(root, Some(owner))
+}
+
+fn clear_vspace_destroying(root: PhysAddr) {
+    let mut registry = CREATED_VSPACES.lock();
+    if let Some(entry) = registry.iter_mut().flatten().find(|entry| entry.root == root) {
+        entry.destroying = false;
     }
+}
+
+fn vspace_has_no_cpu_or_thread_users(
+    root: PhysAddr,
+    owner: Option<crate::sched::lifetime::TcbIdentity>,
+) -> Result<(), &'static str> {
     if root == active_pml4() {
         return Err("cannot destroy the active VSpace");
     }
-    {
-        let registry = CREATED_VSPACES.lock();
-        for entry in registry.iter().flatten() {
-            if entry.root == root && entry.affinity.load() != 0 {
-                return Err("cannot destroy a VSpace active on a CPU");
-            }
-        }
+    if crate::mm::tlb::vspace_in_cpu_transition(root) {
+        return Err("cannot destroy a VSpace active on a CPU");
     }
 
-    let mut report = DestroyVSpaceReport {
-        leaf_frames: 0,
-        table_frames: 0,
-    };
+    for idx in 0..crate::sched::scheduler::MAX_THREADS {
+        let thread = crate::sched::scheduler::THREADS[idx].lock();
+        let Some(entry) = thread.as_ref() else { continue };
+        if entry.tcb.vspace_root != root {
+            continue;
+        }
+        let owner_quiescent = owner
+            .map(|identity| {
+                identity.matches(idx, entry.tcb.generation)
+                    && entry.tcb.state == crate::sched::lifetime::ThreadState::Inactive
+                    && entry.tcb.dying
+                    && entry.tcb.active_on_cpu.is_none()
+                    && entry.tcb.switch_out.is_none()
+            })
+            .unwrap_or(false);
+        if !owner_quiescent {
+            return Err("VSpace has live thread users");
+        }
+    }
+    Ok(())
+}
 
+fn validate_user_half(root: PhysAddr) -> Result<(), &'static str> {
     unsafe {
         let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
-        let mut pmm = PMM.lock();
-
-        // User half only: indices 0..256 (the upper half is the shared
-        // kernel mapping).
         for pml4_i in 0..256usize {
             let pdpt_entry = pml4.entries[pml4_i];
             if pdpt_entry & PageFlags::PRESENT.0 == 0 {
@@ -1013,9 +1094,7 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
             if pdpt_entry & PTE_PS_BIT != 0 {
                 return Err("huge leaf in user half (unsupported)");
             }
-            let pdpt_phys = PhysAddr::new(pdpt_entry & PTE_ADDR_MASK);
-            let pdpt = &*((pdpt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
-
+            let pdpt = &*(((pdpt_entry & PTE_ADDR_MASK) + DIRECT_MAP_OFFSET) as *const PageTable);
             for pdpt_i in 0..512usize {
                 let pd_entry = pdpt.entries[pdpt_i];
                 if pd_entry & PageFlags::PRESENT.0 == 0 {
@@ -1024,9 +1103,7 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
                 if pd_entry & PTE_PS_BIT != 0 {
                     return Err("huge leaf in user half (unsupported)");
                 }
-                let pd_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
-                let pd = &*((pd_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
-
+                let pd = &*(((pd_entry & PTE_ADDR_MASK) + DIRECT_MAP_OFFSET) as *const PageTable);
                 for pd_i in 0..512usize {
                     let pt_entry = pd.entries[pd_i];
                     if pt_entry & PageFlags::PRESENT.0 == 0 {
@@ -1035,67 +1112,149 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
                     if pt_entry & PTE_PS_BIT != 0 {
                         return Err("huge leaf in user half (unsupported)");
                     }
-                    let pt_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);
-                    let pt = &*((pt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
-
-                    for pt_i in 0..512usize {
-                        let leaf = pt.entries[pt_i];
-                        if leaf & PageFlags::PRESENT.0 == 0 {
-                            continue;
-                        }
-                        let va = ((pml4_i as u64) << 39)
-                            | ((pdpt_i as u64) << 30)
-                            | ((pd_i as u64) << 21)
-                            | ((pt_i as u64) << 12);
-                        if va == TELEMETRY_USER_VA {
-                            // Kernel-owned shared frame: the mapping dies
-                            // with the tables; the frame is never reclaimed.
-                            continue;
-                        }
-                        pmm.free(PhysAddr::new(leaf & PTE_ADDR_MASK), 0);
-                        report.leaf_frames += 1;
-                    }
-                    pmm.free(pt_phys, 0);
-                    report.table_frames += 1;
                 }
-                pmm.free(pd_phys, 0);
-                report.table_frames += 1;
             }
-            pmm.free(pdpt_phys, 0);
-            report.table_frames += 1;
         }
-        // The PML4 itself.
-        pmm.free(root, 0);
-        report.table_frames += 1;
+    }
+    Ok(())
+}
+
+fn destroy_vspace_inner(
+    root: PhysAddr,
+    owner: Option<crate::sched::lifetime::TcbIdentity>,
+) -> Result<DestroyVSpaceReport, &'static str> {
+    if root.as_u64() == 0 || !root.is_aligned() {
+        return Err("invalid VSpace root");
     }
 
-    // Release the registry record (best-effort: unregistered roots — e.g.
-    // component VSpaces spawned before this registry gained a component
-    // writer — simply have no record).
+    // Claim the registry record before any inspection that can race create.
+    // `destroying` blocks new thread admissions; `thread_admissions` refuses a
+    // teardown that overlaps a create already past admission.
     {
         let mut registry = CREATED_VSPACES.lock();
-        for slot in registry.iter_mut() {
-            if let Some(entry) = slot {
-                if entry.root == root {
-                    *slot = None;
+        let entry = registry
+            .iter_mut()
+            .flatten()
+            .find(|entry| entry.root == root)
+            .ok_or("unknown VSpace root")?;
+        if entry.destroying {
+            return Err("VSpace teardown already claimed");
+        }
+        if entry.thread_admissions != 0 {
+            return Err("VSpace has a thread admission in progress");
+        }
+        entry.destroying = true;
+    }
+
+    let result = (|| {
+        vspace_has_no_cpu_or_thread_users(root, owner)?;
+        validate_user_half(root)?;
+
+        let mut report = DestroyVSpaceReport {
+            leaf_frames: 0,
+            table_frames: 0,
+        };
+
+        unsafe {
+            let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+            let mut pmm = PMM.lock();
+
+            // User half only: indices 0..256 (the upper half is the shared
+            // kernel mapping).
+            for pml4_i in 0..256usize {
+                let pdpt_entry = pml4.entries[pml4_i];
+                if pdpt_entry & PageFlags::PRESENT.0 == 0 {
+                    continue;
+                }
+                let pdpt_phys = PhysAddr::new(pdpt_entry & PTE_ADDR_MASK);
+                let pdpt = &*((pdpt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+                for pdpt_i in 0..512usize {
+                    let pd_entry = pdpt.entries[pdpt_i];
+                    if pd_entry & PageFlags::PRESENT.0 == 0 {
+                        continue;
+                    }
+                    let pd_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
+                    let pd = &*((pd_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+                    for pd_i in 0..512usize {
+                        let pt_entry = pd.entries[pd_i];
+                        if pt_entry & PageFlags::PRESENT.0 == 0 {
+                            continue;
+                        }
+                        let pt_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);
+                        let pt = &*((pt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+                        for pt_i in 0..512usize {
+                            let leaf = pt.entries[pt_i];
+                            if leaf & PageFlags::PRESENT.0 == 0 {
+                                continue;
+                            }
+                            let va = ((pml4_i as u64) << 39)
+                                | ((pdpt_i as u64) << 30)
+                                | ((pd_i as u64) << 21)
+                                | ((pt_i as u64) << 12);
+                            if va == TELEMETRY_USER_VA {
+                                // Kernel-owned shared frame: the mapping dies
+                                // with the tables; the frame is never reclaimed.
+                                continue;
+                            }
+                            let leaf_phys = PhysAddr::new(leaf & PTE_ADDR_MASK);
+                            if !pmm.is_free_frame(leaf_phys) {
+                                pmm.free(leaf_phys, 0);
+                                report.leaf_frames += 1;
+                            }
+                        }
+                        if !pmm.is_free_frame(pt_phys) {
+                            pmm.free(pt_phys, 0);
+                            report.table_frames += 1;
+                        }
+                    }
+                    if !pmm.is_free_frame(pd_phys) {
+                        pmm.free(pd_phys, 0);
+                        report.table_frames += 1;
+                    }
+                }
+                if !pmm.is_free_frame(pdpt_phys) {
+                    pmm.free(pdpt_phys, 0);
+                    report.table_frames += 1;
+                }
+            }
+            if !pmm.is_free_frame(root) {
+                pmm.free(root, 0);
+                report.table_frames += 1;
+            }
+        }
+
+        // Release the claim and the record in one step: a second destroy can
+        // never reach the freed PML4.
+        {
+            let mut registry = CREATED_VSPACES.lock();
+            for slot in registry.iter_mut() {
+                if let Some(entry) = slot {
+                    if entry.root == root {
+                        *slot = None;
+                    }
                 }
             }
         }
-    }
 
-    // R0.1D reasoning (review refinement): the active-affinity guard above
-    // means no CPU holds this VSpace in CR3 — and any CPU that previously
-    // ran it reloaded CR3 on the next switch, which flushes all non-global
-    // (user) translations. The full local flush below is therefore
-    // defensive (covers a same-CPU map/translate path that never loaded
-    // CR3), not the primary reclaim barrier.
-    unsafe {
-        let cr3: u64;
-        core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
-        core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack));
-    }
+        // No CPU holds this root in CR3 and every TCB that referenced it is
+        // quiescent. Any CPU that previously ran it reloaded CR3 on its next
+        // switch (flushing non-global translations), so reclaim is safe.
+        unsafe {
+            let cr3: u64;
+            core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+            core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack));
+        }
 
-    Ok(report)
+        Ok(report)
+    })();
+
+    if result.is_err() {
+        clear_vspace_destroying(root);
+    }
+    result
 }
 
 /// A1 bringup evidence (PLAN-PHASE7 7.2 exit gate): create a VSpace, map

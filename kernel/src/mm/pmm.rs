@@ -574,6 +574,34 @@ impl BuddyAllocator {
         self.free_frames
     }
 
+    /// Whether `addr` is currently inside a free buddy block. Teardown uses
+    /// this to avoid a second free when an untyped range and a VSpace leaf
+    /// cover the same physical frame.
+    pub fn is_free_frame(&self, addr: PhysAddr) -> bool {
+        if !self.initialized {
+            return false;
+        }
+        let target = addr.as_u64();
+        let mut scanned = 0usize;
+        for color in 0..self.num_colors {
+            for order in 0..MAX_ORDER {
+                let mut current = self.free_lists[color][order];
+                while current != 0 && scanned < self.total_frames {
+                    scanned += 1;
+                    let size = Self::block_size(order);
+                    if target >= current && target < current.saturating_add(size) {
+                        return true;
+                    }
+                    unsafe {
+                        let block = Self::phys_to_ptr::<FreeBlock>(current);
+                        current = (*block).next;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     /// Returns the total managed memory in bytes.
     pub fn total_memory(&self) -> u64 {
         self.total_frames as u64 * PAGE_SIZE

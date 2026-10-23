@@ -219,6 +219,9 @@ pub enum SmpOwnershipState {
 pub struct MigrationMessage {
     pub message_id: u64,
     pub tcb_id: usize,
+    /// Occupant generation at request time. Slot reuse cannot validate a late
+    /// message against the new occupant.
+    pub tcb_generation: u64,
     pub source_cpu: usize,
     pub destination_cpu: usize,
     pub sequence: u64,
@@ -232,15 +235,27 @@ impl MigrationMessage {
         source_cpu: usize,
         destination_cpu: usize,
     ) -> Self {
+        Self::new_identified(message_id, tcb_id, 0, source_cpu, destination_cpu)
+    }
+
+    pub const fn new_identified(
+        message_id: u64,
+        tcb_id: usize,
+        tcb_generation: u64,
+        source_cpu: usize,
+        destination_cpu: usize,
+    ) -> Self {
         let sequence = message_id;
         let checksum = message_id
             ^ (tcb_id as u64).wrapping_mul(0x9e37_79b9)
+            ^ tcb_generation.rotate_left(29)
             ^ ((source_cpu as u64) << 16)
             ^ ((destination_cpu as u64) << 32)
             ^ sequence.rotate_left(17);
         Self {
             message_id,
             tcb_id,
+            tcb_generation,
             source_cpu,
             destination_cpu,
             sequence,
@@ -250,13 +265,15 @@ impl MigrationMessage {
 
     pub const fn for_tcb(
         tcb_id: usize,
+        tcb_generation: u64,
         source_cpu: usize,
         destination_cpu: usize,
         local_sequence: u64,
     ) -> Self {
-        Self::new(
+        Self::new_identified(
             ((tcb_id as u64) << 32) | local_sequence,
             tcb_id,
+            tcb_generation,
             source_cpu,
             destination_cpu,
         )
@@ -266,6 +283,7 @@ impl MigrationMessage {
         self.checksum
             == self.message_id
                 ^ (self.tcb_id as u64).wrapping_mul(0x9e37_79b9)
+                ^ self.tcb_generation.rotate_left(29)
                 ^ ((self.source_cpu as u64) << 16)
                 ^ ((self.destination_cpu as u64) << 32)
                 ^ self.sequence.rotate_left(17)
@@ -432,7 +450,8 @@ impl SmpOwnershipModel {
             return Err(SmpOwnershipError::SameCpu);
         }
         let message_id = ((self.tcb_id as u64) << 32) | self.next_message_id;
-        let message = MigrationMessage::new(message_id, self.tcb_id, source, destination);
+        let message =
+            MigrationMessage::new_identified(message_id, self.tcb_id, 0, source, destination);
         self.next_message_id += 1;
         self.pending_message = Some(message);
         self.state = SmpOwnershipState::MigrationRequested {

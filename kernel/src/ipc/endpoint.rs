@@ -430,10 +430,13 @@ impl IpcEndpoint {
             self.last_delivered = Some(receiver);
             SendResult::Delivered {
                 receiver_idx: receiver.idx,
+                receiver_generation: receiver.generation,
                 delivered_msg,
             }
         } else {
-            // No receiver — queue the sender
+            // No receiver — queue the sender. This early blocked publication
+            // is fenced by block_current's SwitchingOut handoff; wakes that
+            // arrive meanwhile are deferred until the context is saved.
             if let Some(ref mut entry) = *THREADS[sender_idx].lock() {
                 entry.tcb.ipc_message = msg;
                 entry.tcb.ipc_badge = badge;
@@ -462,10 +465,12 @@ impl IpcEndpoint {
             self.last_received = Some(sender);
             ReceiveResult::Received {
                 sender_idx: sender.idx,
+                sender_generation: sender.generation,
                 message: msg,
             }
         } else {
-            // No sender — queue the receiver
+            // No sender — queue the receiver; block_current installs the
+            // SwitchingOut fence before any wake may enqueue it.
             if let Some(ref mut entry) = *THREADS[receiver_idx].lock() {
                 entry.tcb.state = ThreadState::BlockedOnReceive;
             }
@@ -481,6 +486,7 @@ pub enum SendResult {
     /// Message delivered to a waiting receiver.
     Delivered {
         receiver_idx: usize,
+        receiver_generation: u64,
         delivered_msg: MessageRegisters,
     },
     /// No receiver ready — sender has been queued and should be blocked.
@@ -493,6 +499,7 @@ pub enum ReceiveResult {
     /// Message received from a waiting sender.
     Received {
         sender_idx: usize,
+        sender_generation: u64,
         message: MessageRegisters,
     },
     /// No sender ready — receiver has been queued and should be blocked.

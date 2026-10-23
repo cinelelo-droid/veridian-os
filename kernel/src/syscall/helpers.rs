@@ -169,7 +169,10 @@ pub(super) fn parse_vspace_root(raw: u64) -> Result<PhysAddr, &'static str> {
 
 pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) {
     let mut registry = crate::mm::vmm::CREATED_VSPACES.lock();
-    if registry.iter().flatten().any(|entry| entry.root == root) {
+    if let Some(entry) = registry.iter_mut().flatten().find(|entry| entry.root == root) {
+        if entry.owner_cspace_root == 0 {
+            entry.owner_cspace_root = owner_cspace_root;
+        }
         return;
     }
     for slot in registry.iter_mut() {
@@ -178,6 +181,8 @@ pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) {
                 root,
                 owner_cspace_root,
                 affinity: crate::mm::tlb::CpuMask::new(0),
+                destroying: false,
+                thread_admissions: 0,
             });
             return;
         }
@@ -272,13 +277,17 @@ pub(super) fn release_provisioned_user_stack(
     crate::mm::pmm::PMM.lock().free(stack_phys, 0);
 }
 
-pub(super) fn bound_tcb_thread_idx(tcb_cap: &Capability) -> Result<usize, &'static str> {
+
+pub(super) fn bound_tcb_identity(
+    tcb_cap: &Capability,
+) -> Result<crate::sched::lifetime::TcbIdentity, &'static str> {
     match crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
-        tcb_obj.bound_thread_idx()
+        tcb_obj.bound_thread()
     }) {
-        Some(Some(idx)) => {
-            if scheduler::with_tcb_mut(idx, |_| ()).is_some() {
-                Ok(idx)
+        Some(Some(identity)) => {
+            let current = scheduler::with_tcb_mut(identity.index, |tcb| tcb.generation);
+            if current == Some(identity.generation) {
+                Ok(identity)
             } else {
                 Err("TCB object bound thread no longer exists")
             }

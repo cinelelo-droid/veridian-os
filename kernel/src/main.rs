@@ -1149,6 +1149,7 @@ fn ipc_self_test() {
     match ep.receive(5) {
         ReceiveResult::Received {
             sender_idx,
+            sender_generation: _,
             message,
         } => {
             assert_eq!(sender_idx, 4);
@@ -1175,6 +1176,7 @@ fn ipc_self_test() {
     match ep.send(7, msg2, 0x99) {
         SendResult::Delivered {
             receiver_idx,
+            receiver_generation: _,
             delivered_msg,
         } => {
             assert_eq!(receiver_idx, 6);

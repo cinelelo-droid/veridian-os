@@ -17,8 +17,8 @@ Transformar pressupostos do kernel em contratos testáveis com IDs estáveis.
 | IPC-001 | Endpoint exige capability autorizada | `syscall/mod.rs:47-123` | bringup gated | adversarial |
 | IPC-002 | Sender/receiver não ficam inconsistentes | `endpoint.rs:248-302` | bringup gated | SMP/timeout |
 | IPC-003 | Cap transfer valida rights/tamanho | `syscall/mod.rs:64-110` | parcial | fuzzing |
-| SCHED-001 | Thread executa numa CPU | `scheduler.rs:973-1172` | nenhum | stress SMP |
-| SCHED-002 | Thread não ocupa duas run queues | `scheduler.rs:1382-1447` | nenhum | migração concorrente |
+| SCHED-001 | Thread executa numa CPU | `sched/lifetime.rs`, `scheduler.rs` (`claim_next_inner`, `begin_switch_out_locked`) | `aud055_*`, `scheduler_placement_*` | stress SMP em hardware/KVM |
+| SCHED-002 | Thread não ocupa duas run queues | `sched/lifetime.rs`, `scheduler.rs` (`enqueue_ready_identity`) | `aud055_*`, `remote_smp_handoff_*` | migração concorrente em hardware/KVM |
 | MM-001 | User não mapeia kernel; W^X | `loader/elf.rs:54-222` | build | negative tests |
 | MM-002 | Revogacao de mapping exige ACK de todos os CPUs online antes de reclaim | `mm/tlb.rs`, `mm/vmm.rs` | host R0.1D + QEMU feature | bounded 4-CPU contract; hotplug/table reclaim deferred |
 | VIRT-001 | VMCS/VMCB pertence a vCPU | `vmx.rs:2458-2532`, `svm.rs:1523-1555` | histórico | modelo vCPU |
@@ -271,3 +271,26 @@ APIC ID. Iteration is by bit test over logical indices, never by
 `1..count_ones()`. Unselected logical CPUs must receive zero payload, INIT,
 SIPI, and attempt markers. An invalid snapshot is BSP-only before any AP
 attempt.
+
+## R0.1F lifetime and AUD-055 closure (2026-10-23)
+
+AUD-055 is closed in the bounded model and host harness. The outgoing TCB is
+`SwitchingOut` with `active_on_cpu` set until the incoming context publishes a
+`(index, generation, epoch)` completion; only then does it become `Ready` and
+enter a run queue. Claiming `Ready → Running`, wake publication, deletion and
+VSpace teardown all revalidate the TCB generation. The deterministic
+reproduction (early Ready → second claim/delete/late write) is preserved in
+`kernel/logs/solo-integration/aud055-repro-pre-fix.cmd.txt`; the fixed policy
+passes `aud055_tests` (12 tests, including barrier races and seeded
+interleavings) and the host suite is 944/0/19.
+
+| ID | Property | Evidence | Limit |
+|---|---|---|---|
+| SCHED-003 | No TCB is runnable or deletable between `switch_to` entry and saved-context completion | `aud055_switch_out_blocks_claim_and_delete_until_context_save`, `aud055_stale_completion_cannot_touch_a_reused_slot` | live assembly completion depends on QEMU |
+| SCHED-004 | Wake/timeout/cancel have one observable result | `aud055_wake_during_switch_out_is_deferred_exactly_once`, `aud055_timeout_and_delivery_have_one_observable_result`, barrier wake race | timer and fastpath runtime interleavings in QEMU |
+| SCHED-005 | Slot reuse rejects stale queue/timer/reply/mailbox references | `aud055_queued_peer_and_notification_identities_survive_slot_reuse`, generation fields in `TimerEvent`/`MigrationMessage` | all async producers covered by audit, not formal proof |
+| MM-003 | VSpace reclaim requires registry claim, no active/pending CR3 and no live TCB users | `destroy_vspace_inner`, `destroy_vspace_for_owner` | hardware/KVM SMP matrix not run |
+| MM-004 | Teardown never frees the same frame twice | `PMM::is_free_frame` guard; reaper `after_vspace_destroy` delete; A3 PMM conservation | untyped/A1 overlap is conservatively skipped, not proven free of leaks |
+
+Remaining hardware-dependent work: the `-smp 4` matrix on KVM/hardware, PCID/
+INVPCID, CPU hotplug and a general untyped/frame ownership proof.

@@ -4,6 +4,7 @@
 //!
 //! Uses zero-dynamic-allocation intrusive list queue.
 
+use crate::sched::lifetime::TcbIdentity;
 use crate::sched::scheduler::{MAX_THREADS, THREADS};
 use crate::sched::tcb::ThreadState;
 
@@ -27,6 +28,13 @@ impl Notification {
     }
 
     fn push_wait(&mut self, thread_idx: usize) {
+        if let Some(ref entry) = *THREADS[thread_idx].lock() {
+            if entry.tcb.dying {
+                return;
+            }
+        } else {
+            return;
+        }
         if let Some(tail_idx) = self.tail {
             if let Some(ref mut entry) = *THREADS[tail_idx].lock() {
                 entry.tcb.next_blocked = Some(thread_idx);
@@ -46,31 +54,39 @@ impl Notification {
         }
     }
 
-    fn pop_wait(&mut self) -> Option<usize> {
-        let idx = self.head?;
+    fn pop_wait(&mut self) -> Option<TcbIdentity> {
+        loop {
+            let idx = self.head?;
 
-        let next = if let Some(ref entry) = *THREADS[idx].lock() {
-            entry.tcb.next_blocked
-        } else {
-            None
-        };
+            let (next, dying, generation) = match THREADS[idx].lock().as_ref() {
+                Some(entry) => (entry.tcb.next_blocked, entry.tcb.dying, entry.tcb.generation),
+                None => {
+                    self.head = None;
+                    self.tail = None;
+                    return None;
+                }
+            };
 
-        if let Some(next_idx) = next {
-            if let Some(ref mut entry) = *THREADS[next_idx].lock() {
-                entry.tcb.prev_blocked = None;
+            if let Some(next_idx) = next {
+                if let Some(ref mut entry) = *THREADS[next_idx].lock() {
+                    entry.tcb.prev_blocked = None;
+                }
+                self.head = Some(next_idx);
+            } else {
+                self.head = None;
+                self.tail = None;
             }
-            self.head = Some(next_idx);
-        } else {
-            self.head = None;
-            self.tail = None;
-        }
 
-        if let Some(ref mut entry) = *THREADS[idx].lock() {
-            entry.tcb.prev_blocked = None;
-            entry.tcb.next_blocked = None;
-        }
+            if let Some(ref mut entry) = *THREADS[idx].lock() {
+                entry.tcb.prev_blocked = None;
+                entry.tcb.next_blocked = None;
+            }
 
-        Some(idx)
+            if dying {
+                continue;
+            }
+            return Some(TcbIdentity::new(idx, generation));
+        }
     }
 
     pub fn remove_thread(&mut self, thread_idx: usize) -> bool {
@@ -127,8 +143,8 @@ impl Notification {
         true
     }
 
-    /// Set bits in the notification word and return the first waiting thread (if any).
-    pub fn signal(&mut self, bits: u64) -> Option<usize> {
+    /// Set bits in the notification word and return the first waiting thread.
+    pub fn signal(&mut self, bits: u64) -> Option<TcbIdentity> {
         self.word |= bits;
         if self.word != 0 {
             self.pop_wait()

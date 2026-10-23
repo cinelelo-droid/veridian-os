@@ -9,6 +9,7 @@ use spin::Mutex;
 use crate::ipc::endpoint::IpcEndpoint;
 use crate::ipc::notification::Notification;
 use crate::mm::address::PhysAddr;
+use crate::sched::lifetime::TcbIdentity;
 
 use super::capability::{CDT_NODE_NONE, CapRights, CapType, Capability};
 use super::cdt::{CDT, MAX_CDT_NODES};
@@ -141,7 +142,7 @@ pub(crate) struct TcbObject {
     _phys_base: PhysAddr,
     _size_bits: u8,
     priority: u8,
-    bound_thread_idx: Option<usize>,
+    bound_thread: Option<TcbIdentity>,
 }
 
 impl TcbObject {
@@ -153,16 +154,16 @@ impl TcbObject {
         self.priority = priority;
     }
 
-    pub(crate) fn bound_thread_idx(&self) -> Option<usize> {
-        self.bound_thread_idx
+    pub(crate) fn bound_thread(&self) -> Option<TcbIdentity> {
+        self.bound_thread
     }
 
-    pub(crate) fn bind_thread(&mut self, idx: usize) {
-        self.bound_thread_idx = Some(idx);
+    pub(crate) fn bind_thread(&mut self, identity: TcbIdentity) {
+        self.bound_thread = Some(identity);
     }
 
     pub(crate) fn unbind_thread(&mut self) {
-        self.bound_thread_idx = None;
+        self.bound_thread = None;
     }
 }
 
@@ -768,7 +769,7 @@ impl CapabilitySpace {
                     _phys_base: retyped.phys_base,
                     _size_bits: object_size_bits,
                     priority: 128,
-                    bound_thread_idx: None,
+                    bound_thread: None,
                 })?;
                 Capability::new(CapType::Tcb, CapRights::ALL, tcb_id)
             }
@@ -1246,10 +1247,11 @@ impl CapabilitySpace {
             if let Some(cap) = root_cnode.get(slot_idx) {
                 if cap.cap_type == CapType::Tcb && cap.has_right(CapRights::WRITE) {
                     if let Some(tcb_obj) = self.tcb(cap.object_ref) {
-                        if let Some(thread_idx) = tcb_obj.bound_thread_idx() {
+                        if let Some(identity) = tcb_obj.bound_thread() {
                             let has_matching_vspace =
-                                crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
-                                    tcb.vspace_root == target_vspace
+                                crate::sched::scheduler::with_tcb_mut(identity.index, |tcb| {
+                                    tcb.generation == identity.generation
+                                        && tcb.vspace_root == target_vspace
                                 })
                                 .unwrap_or(false);
                             if has_matching_vspace {
@@ -1400,6 +1402,17 @@ where
     Some(f(tcb))
 }
 
+/// Drop bindings that name a torn-down TCB occupant. A later slot occupant has
+/// a different generation, so it can never inherit the old TCB object's rights.
+pub(crate) fn unbind_tcb_objects_for(identity: TcbIdentity) {
+    let mut space = CAP_SPACE.lock();
+    for slot in space.tcbs.iter_mut().flatten() {
+        if slot.bound_thread() == Some(identity) {
+            slot.unbind_thread();
+        }
+    }
+}
+
 #[allow(dead_code)]
 pub fn bootstrap_untyped_slot() -> u64 {
     ROOT_UNTYPED_SLOT as u64
@@ -1460,6 +1473,42 @@ pub struct DestroyCspaceReport {
     pub phys_bytes_freed: u64,
 }
 
+/// Dry-run used before process-exit mutates sibling threads: a CSpace that
+/// still owns a TCB cap cannot be torn down by A3's ordering.
+pub fn cspace_has_tcb_caps(root_cnode_id: u64) -> bool {
+    let space = CAP_SPACE.lock();
+    let Some(root) = space.cnode(root_cnode_id) else {
+        return true;
+    };
+    let mut tree: heapless::Vec<u64, 64> = heapless::Vec::new();
+    if tree.push(root_cnode_id).is_err() {
+        return true;
+    }
+    let mut scan = 0usize;
+    while scan < tree.len() {
+        let id = tree[scan];
+        scan += 1;
+        let Some(cnode) = space.cnode(id) else { continue };
+        for i in 0..cnode.num_slots() {
+            if let Some(cap) = cnode.get(i) {
+                if cap.cap_type == CapType::Tcb {
+                    return true;
+                }
+                if cap.cap_type == CapType::CNode
+                    && cap.object_ref != 0
+                    && cap.object_ref != id
+                    && !tree.contains(&cap.object_ref)
+                    && tree.push(cap.object_ref).is_err()
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    let _ = root;
+    false
+}
+
 /// Destroy a CSpace by root CNode id: walk the whole CNode tree (the root
 /// plus any CNode caps it contains), revoke every capability's CDT node,
 /// clear the slots, free every typed object that has no remaining
@@ -1497,6 +1546,19 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
                 {
                     tree.push(cap.object_ref)
                         .map_err(|_| "cspace tree too deep")?;
+                }
+            }
+        }
+    }
+
+    // Preflight BEFORE any mutation: a CSpace that still owns a TCB object
+    // must refuse with its slots intact (A3 owns thread teardown ordering).
+    for &id in tree.iter() {
+        let Some(cnode) = space.cnode(id) else { continue };
+        for i in 0..cnode.num_slots() {
+            if let Some(cap) = cnode.get(i) {
+                if cap.cap_type == CapType::Tcb {
+                    return Err("cspace still owns a TCB object (A3 ordering)");
                 }
             }
         }

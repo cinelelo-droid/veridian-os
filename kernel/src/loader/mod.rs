@@ -125,6 +125,10 @@ pub fn spawn_user_process(
         telemetry_user_va
     );
 
+    if !crate::mm::vmm::register_vspace_root(pml4_frame) {
+        panic!("[LOADER] VSpace registry full; refusing an untracked process root");
+    }
+
     #[cfg(feature = "r01c2-smp-migration")]
     let stack_tops = [
         VirtAddr(0x7000_0000_0000),
@@ -212,7 +216,8 @@ pub fn spawn_user_process(
             initramfs_size,    // RSI
             thread_role,
             cspace_root.clone(),
-        );
+        )
+        .expect("[LOADER] failed to create init thread while VSpace is alive");
         thread_indices[i] = thread_idx;
     }
 

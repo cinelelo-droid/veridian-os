@@ -201,7 +201,15 @@ fail-closed evidence. They do not close the gaps listed below.
 ## Known-open gaps (do not claim closed)
 
 - **C2 priority inheritance:** design-only, not ratified or implemented.
-- **AUD-055 context-switch window:** old side marks Ready before `switch_to` saves context; a racing `TCB_DELETE` can free the slot mid-save. Fix belongs to a scheduler-focused step.
+- **AUD-055 context-switch window — CLOSED (bounded):** the outgoing TCB now
+  stays `SwitchingOut` with `active_on_cpu` set until the incoming context
+  publishes a `(index, generation, epoch)` completion; delete, claim, wake,
+  migration and reply paths reject a switching-out or stale occupant. The
+  deterministic pre-fix failure and the fixed host policy are recorded in
+  `R0_1F_THREAD_LIFETIME_CONTRACT.md` and
+  `kernel/logs/solo-integration/aud055-repro-pre-fix.cmd.txt`. Remaining
+  dependency: live `-smp 4` KVM/hardware evidence for the assembly handoff;
+  TCG BSP-only is not a multicore proof.
 - **AUD-050 zero-permission DMA authorization:** `DmaDomainAuthority::authorize` accepts `DmaPermissions{false,false}`. D1 passes real R|W permissions (3), but the authorization surface is still under-audited.
 - **AUD-047 AMD multi-unit IOTLB flush:** `flush_domain` returns after the first AMD unit; irrelevant to D1 but not fixed.
 - **I.3B multi-AP runtime:** E1 re-review on the R2 baseline returned `HOLD`; multi-AP KVM evidence is host-gated.

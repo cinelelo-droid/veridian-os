@@ -47,6 +47,14 @@ Fornecer um inventário inicial auditável de operações unsafe e o método par
 | UNSAFE-SYSCALL-001 | syscall/mod.rs:77-85 | High | user pointer copy | usercopy validado | processo morre | nenhum | por auditar |
 | UNSAFE-IOMMU-001 | intel_vtd.rs:220 write_root_entry | High | tabela DMA | ownership/domain | device concorrente | nenhum | por auditar |
 
+## R0.1F thread-lifetime additions (2026-10-23)
+
+| ID | Ficheiro/símbolo | Categoria | Operação | Pré-condições | Risco SMP | Cobertura |
+| --- | --- | --- | --- | --- | --- | --- |
+| UNSAFE-SCHED-001 | `arch/x86_64/syscall.rs` `complete_fastpath_switch` call in `syscall_entry` | High | call Rust after CR3/RSP switch on incoming kernel stack | target frame at `gs:[88]`, FASTPATH_SWITCH set by the same CPU, IF=0 | outgoing completion record is per-CPU and identity/epoch bound; SMP runtime unproven | QEMU TCG A3 cycle; host lifetime model |
+| UNSAFE-MM-002 | `mm/pmm.rs` `is_free_frame` | High | bounded free-list traversal through the direct map | allocator initialized; scan bounded by `total_frames`; read-only | teardown path only, PMM lock held | PMM host suite + A1/A3 conservation |
+| UNSAFE-MM-003 | `mm/vmm.rs` `validate_user_half` / `destroy_vspace_inner` | High | direct-map page-table walk and free | `CREATED_VSPACES` claim, no active/pending CR3, no live TCB users, huge leaves prevalidated | registry claim prevents concurrent free; SMP runtime unproven | A1 self-test + A3 QEMU + host lifetime |
+
 ## Método, limitações e atualização
 
 Cada novo unsafe recebe ID, símbolo, pré-condições, aliases, interrupções, lifecycle e cobertura. Critical e High exigem teste negativo ou lacuna explicitamente aceite. Faltam contratos formais de aliasing, lock ordering e cleanup vCPU/IOMMU. Atualizar a contagem por leitura no checkout corrente; compilar não é prova de segurança.

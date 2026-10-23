@@ -349,16 +349,10 @@ pub mod r02bi3a_deadline;
 pub mod r02bi3af_calib;
 
 pub mod sched {
+    pub use crate::lifetime;
+
     pub mod tcb {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        pub enum ThreadState {
-            Inactive,
-            Ready,
-            Running,
-            BlockedOnSend,
-            BlockedOnReceive,
-            BlockedOnNotification,
-        }
+        pub use crate::lifetime::ThreadState;
     }
 
     pub mod scheduler {
@@ -419,6 +413,9 @@ pub mod ipc {
     #[path = "../../../../src/ipc/notification.rs"]
     pub mod notification;
 }
+
+#[path = "../../../src/sched/lifetime.rs"]
+pub mod lifetime;
 
 #[path = "../../../src/sched/placement.rs"]
 pub mod placement;
@@ -1258,6 +1255,7 @@ mod tests {
         match endpoint.receive(3) {
             ReceiveResult::Received {
                 sender_idx,
+                sender_generation: _,
                 message,
             } => {
                 assert_eq!(sender_idx, 0);
@@ -1270,6 +1268,7 @@ mod tests {
         match endpoint.receive(3) {
             ReceiveResult::Received {
                 sender_idx,
+                sender_generation: _,
                 message,
             } => {
                 assert_eq!(sender_idx, 2);
@@ -1299,6 +1298,7 @@ mod tests {
         match endpoint.send(0, MessageRegisters::one_word(4, 99), 0x77) {
             SendResult::Delivered {
                 receiver_idx,
+                receiver_generation: _,
                 delivered_msg,
             } => {
                 assert_eq!(receiver_idx, 1);
@@ -1346,6 +1346,7 @@ mod tests {
                     ) {
                         SendResult::Delivered {
                             receiver_idx,
+                            receiver_generation: _,
                             delivered_msg,
                         } => {
                             assert_eq!(delivered_msg.words[0], operation as u64);
@@ -1356,6 +1357,7 @@ mod tests {
                     2 | 3 => match endpoint.receive(operation) {
                         ReceiveResult::Received {
                             sender_idx,
+                            sender_generation: _,
                             message,
                         } => {
                             assert_eq!(message.words[0], sender_idx as u64);
@@ -1407,7 +1409,7 @@ mod tests {
         assert!(notification.remove_thread(2));
         assert!(!notification.remove_thread(2));
         assert!(!notification.remove_thread(7));
-        assert_eq!(notification.signal(0b101), Some(3));
+        assert_eq!(notification.signal(0b101).map(|id| id.index), Some(3));
         assert_eq!(notification.wait(3), Some(0b101));
         assert_eq!(THREADS[2].lock().as_ref().unwrap().tcb.next_blocked, None);
         assert_eq!(THREADS[3].lock().as_ref().unwrap().tcb.prev_blocked, None);
@@ -5461,3 +5463,6 @@ pub static __kernel_end: u8 = 0;
 // S5 (Phase 6): INV-POSIX + syscall-ABI structural gates (source-scanning,
 // std-only — runs here, never on target).
 pub mod abi_gates;
+
+#[cfg(test)]
+mod aud055_tests;
