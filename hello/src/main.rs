@@ -46,6 +46,7 @@ fn panic(_: &PanicInfo) -> ! {
 
 const SYS_YIELD: u64 = 0;
 const SYS_SEND: u64 = 1;
+const SYS_TCB_SUSPEND: u64 = 15;
 const SYS_PRINT: u64 = 4;
 const SYS_THREAD_ID: u64 = 5;
 const SYS_CNODE_REVOKE: u64 = 23;
@@ -124,7 +125,21 @@ pub extern "C" fn _start(argv_va: u64, argv_len: u64) -> ! {
 
 fn park() -> ! {
     loop {
-        syscall2(SYS_YIELD, 0, 0);
+        // LANE-06: self-suspend instead of a bare yield-spin. A parked
+        // yield-looper owns its core's switch slot essentially forever —
+        // `SYS_TCB_DELETE` from the spawn service refuses a thread that
+        // is current or mid switch-out, so `kill <row>` can never land
+        // (the -smp 4 stallwatch gate wedged on exactly this: 'kill
+        // refused (thread busy/mid-switch)' storms). Suspended keeps the
+        // bank live — the TCB still exists and the row stays occupied —
+        // while freeing the core and becoming delete-able. If the
+        // self-TCB cap at slot 0 is gone or the verb refuses, yield so
+        // the park still costs only scheduling slack.
+        if syscall2(SYS_TCB_SUSPEND, SELF_TCB_SLOT, 0) == u64::MAX {
+            syscall2(SYS_YIELD, 0, 0);
+        }
+        // A suspended thread returning means somebody resumed us — no
+        // run-child is ever resumed; loop and re-park.
     }
 }
 
