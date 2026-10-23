@@ -694,6 +694,24 @@ pub fn virtio_bind(cnode_cptr: u64, slot: u64, device_handle: u64) -> Result<(),
     if ret == 0 { Ok(()) } else { Err(()) }
 }
 
+/// ADR-0014 (row 95): query one device-side fact of a claimed virtio
+/// device. `selector`/`sub` follow `veridian_shared::d2_contract`
+/// (`VIRTIO_INFO_NEGOTIATED_FEATURES`, `VIRTIO_INFO_DEVCFG_U32/U64`).
+#[inline(always)]
+pub fn virtio_device_info(cap_cptr: u64, selector: u64, sub: u64) -> Result<u64, ()> {
+    let ret = unsafe {
+        syscall(
+            SYS_VIRTIO_DEVICE_INFO,
+            cap_cptr,
+            selector,
+            sub,
+            0,
+            0,
+        )
+    };
+    if ret == u64::MAX { Err(()) } else { Ok(ret) }
+}
+
 /// Report the driver's local round-trip verdict to the kernel. `checksum`
 /// must be FNV-1a over the full 512-byte data buffer; the kernel re-computes
 /// it before accepting any PASS.

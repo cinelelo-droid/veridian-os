@@ -70,6 +70,12 @@ pub struct VirtioDeviceEntry {
     pub fault_observed: Option<(u32, u64, u64)>,
     /// The one recorded full-window DMA mapping used by round-trip verification.
     pub window: Option<DmaWindow>,
+    /// ADR-0014: the feature word mirrored as driver features at the last
+    /// FEATURES_OK negotiation leg (`SYS_VIRTIO_SET_STATUS`). 0 before any
+    /// negotiation ran; read back through `SYS_VIRTIO_DEVICE_INFO`
+    /// selector 0 so a Ring-3 driver learns which device features
+    /// (e.g. `VIRTIO_BLK_F_FLUSH`/`_RO`) actually negotiated.
+    pub negotiated_features: u64,
 }
 
 impl VirtioDeviceEntry {
@@ -95,6 +101,7 @@ impl VirtioDeviceEntry {
             #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
             fault_observed: None,
             window: None,
+            negotiated_features: 0,
         }
     }
 }

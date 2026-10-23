@@ -7107,7 +7107,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(c) => c,
                 Err(_) => return u64::MAX,
             };
-            let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+            // `mut`: the ADR-0014 negotiation leg records the mirrored
+            // feature word on the entry (SYS_VIRTIO_DEVICE_INFO sel 0).
+            let mut table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
             let idx = cap.object_ref as usize;
             if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
                 return u64::MAX;
@@ -7167,7 +7169,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             Ok(v) => v,
                             Err(_) => return u64::MAX,
                         };
-                        let supported = feats & ((1u64 << 32) | (1u64 << 33));
+                        // ADR-0014: the mirror mask is a whitelist —
+                        // VERSION_1 and IOMMU_PLATFORM as before, plus the
+                        // virtio-blk RO and FLUSH bits when the device
+                        // offers them (the additive widening this phase;
+                        // still never RING_PACKED, and never a bit the
+                        // device did not offer). The mirrored word is
+                        // recorded on the entry for
+                        // SYS_VIRTIO_DEVICE_INFO selector 0.
+                        let mirror_mask = (1u64 << 32)
+                            | (1u64 << 33)
+                            | veridian_shared::d2_contract::VIRTIO_BLK_F_FLUSH
+                            | veridian_shared::d2_contract::VIRTIO_BLK_F_RO;
+                        let supported = feats & mirror_mask;
                         if supported & (1u64 << 32) == 0 {
                             return u64::MAX;
                         }
@@ -7206,11 +7220,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             );
                             return u64::MAX; // device refused the feature word
                         }
+                        // ADR-0014: record the mirrored feature word on
+                        // the entry. `entry`/`common` borrows end at their
+                        // last use above; the mut borrow of the table slot
+                        // starts here (index/liveness already validated).
+                        let (bar_phys, bar_len, common_offset) =
+                            (entry.bar_phys, entry.bar_len, common.offset);
+                        if let Some(e) = table[idx].as_mut() {
+                            e.negotiated_features = supported;
+                        }
                         if crate::virtio::transport::mmio::set_device_status(
-                            entry.bar_phys,
-                            common.offset,
+                            bar_phys,
+                            common_offset,
                             status | 0x08,
-                            entry.bar_len,
+                            bar_len,
                         )
                         .is_err()
                         {
@@ -7427,6 +7450,70 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         }
         #[cfg(all(feature = "virtio", feature = "pci-program"))]
         crate::syscall::abi::SYS_VIRTIO_ROUNDTRIP_RESULT => virtio_roundtrip_result(frame),
+        #[cfg(all(feature = "virtio", feature = "pci-program"))]
+        crate::syscall::abi::SYS_VIRTIO_DEVICE_INFO => {
+            // ADR-0014 (row 95): RDI = VirtioDevice cap (WRITE),
+            // RSI = selector, RDX = sub. RAX = u64 answer / u64::MAX on
+            // any refusal. Selector 0 = the feature word mirrored at the
+            // last FEATURES_OK negotiation; 1/2 = u32/u64 devcfg reads
+            // (4-/8-aligned `sub`, inside the device-config PCI
+            // capability's window — the broker grant stays the boundary).
+            use veridian_shared::d2_contract::{
+                VIRTIO_INFO_DEVCFG_U32, VIRTIO_INFO_DEVCFG_U64, VIRTIO_INFO_NEGOTIATED_FEATURES,
+            };
+            let cap = match lookup_typed_cptr(frame.rdi, CapType::VirtioDevice, CapRights::WRITE) {
+                Ok(c) => c,
+                Err(_) => return u64::MAX,
+            };
+            let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+            let idx = cap.object_ref as usize;
+            if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
+                return u64::MAX;
+            }
+            let entry = match table[idx].as_ref() {
+                Some(e) if e.active => e,
+                _ => return u64::MAX,
+            };
+            match frame.rsi {
+                VIRTIO_INFO_NEGOTIATED_FEATURES => entry.negotiated_features,
+                sel @ (VIRTIO_INFO_DEVCFG_U32 | VIRTIO_INFO_DEVCFG_U64) => {
+                    let (width, align) = if sel == VIRTIO_INFO_DEVCFG_U32 {
+                        (4u64, 4u64)
+                    } else {
+                        (8u64, 8u64)
+                    };
+                    let devcfg = match entry.device.device_cfg {
+                        Some(c) => c,
+                        None => return u64::MAX,
+                    };
+                    let sub = frame.rdx;
+                    if sub % align != 0 || sub + width > u64::from(devcfg.length) {
+                        return u64::MAX;
+                    }
+                    let reg = u64::from(devcfg.offset) + sub;
+                    if sel == VIRTIO_INFO_DEVCFG_U32 {
+                        match crate::virtio::transport::mmio::read_bar32(
+                            entry.bar_phys,
+                            reg as u32,
+                            entry.bar_len,
+                        ) {
+                            Ok(v) => u64::from(v),
+                            Err(_) => u64::MAX,
+                        }
+                    } else {
+                        match crate::virtio::transport::mmio::read_bar64(
+                            entry.bar_phys,
+                            reg as u32,
+                            entry.bar_len,
+                        ) {
+                            Ok(v) => v,
+                            Err(_) => u64::MAX,
+                        }
+                    }
+                }
+                _ => u64::MAX,
+            }
+        }
         crate::syscall::abi::SYS_VM_CREATE => {
             // RDI = authority CPtr (Authority cap, WRITE, grant class
             // VM_HOSTING — R0.8 §6 / R0_E1 row 50),
