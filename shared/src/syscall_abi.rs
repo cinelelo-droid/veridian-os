@@ -904,6 +904,17 @@ pub const SYS_VM_RESET: u64 = 93;
 /// Vm+WRITE, valid CDT; target table slot must be populated and nonzero.
 /// Busy target refuses before mutation; shared pending and siblings are retained.
 pub const SYS_VM_VCPU_INIT: u64 = 94;
+/// ADR-0014 (D2 persistent storage, additive amendment): query one
+/// device-side fact of a claimed virtio device. RDI = VirtioDevice cap
+/// (WRITE), RSI = selector (`VIRTIO_INFO_*` in `shared::d2_contract`),
+/// RDX = sub (selector argument). RAX = the u64 answer, or `u64::MAX`
+/// on any refusal (bad cap, unknown selector, out-of-bounds/unaligned
+/// devcfg offset, no devcfg capability). Selector 0 returns the feature
+/// word the kernel mirrored at FEATURES_OK negotiation (0 before any
+/// negotiation leg ran); selectors 1/2 read u32/u64 words of the
+/// device config region (4-/8-aligned `sub`, inside the devcfg PCI
+/// capability's `offset..offset+length` window).
+pub const SYS_VIRTIO_DEVICE_INFO: u64 = 95;
 /// Exit-status word encoding (ADR-0013): `class << 32 | code`.
 /// `class` is kernel-assigned at the terminal transition — a
 /// `SYS_PROCESS_EXIT` caller supplies only the low-32 `code`, so

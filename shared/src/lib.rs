@@ -10,6 +10,7 @@ pub mod assist_toolcall;
 pub mod boot_info;
 pub mod component_abi;
 pub mod console_contract;
+pub mod d2_contract;
 pub mod d3_contract;
 pub mod d3_session;
 pub mod ddenv;

@@ -141,6 +141,38 @@ pub const D3_OP_NEXT: u64 = 0x38;
 /// the amendment block in the module doc.
 pub const D3_OP_CLOSE: u64 = 0x39;
 
+// ── ADR-0014 — the D2 persistent-storage amendment (additive, contiguous
+// under the provider band; every op above keeps its value and shape) ──
+
+/// vfs_server → `blk` provider: words `[op]` — submit one virtio-blk
+/// FLUSH (requires a negotiated `VIRTIO_BLK_F_FLUSH`; the driver
+/// refuses typed otherwise). Replies `D3_OP_DONE` when the device
+/// barrier completed, `D3_OP_ERR` on refusal/failure. The D2 journal's
+/// commit point rides this op.
+pub const D3_OP_FLUSH_DEV: u64 = 0x3A;
+/// vfs_server → `blk` provider: words `[op]` — query the device/mount
+/// mode. Reply `D3_OP_ACK | mode << 32` with `D3_MODE_WRITABLE` (bit 0)
+/// and `D3_MODE_FLUSH` (bit 1); `D3_OP_ERR` before the driver finished
+/// feature negotiation.
+pub const D3_OP_MODE: u64 = 0x3B;
+/// `D3_OP_MODE` reply bit 0: the device accepted writes (no negotiated
+/// `VIRTIO_BLK_F_RO`).
+pub const D3_MODE_WRITABLE: u64 = 1;
+/// `D3_OP_MODE` reply bit 1: `VIRTIO_BLK_F_FLUSH` was negotiated.
+pub const D3_MODE_FLUSH: u64 = 2;
+/// vfs_server → `blk` provider: words `[op, lba, count]` — the tagged
+/// twin of `D3_OP_LOAD_RANGE` (ADR-0014): the provider stages
+/// `count × 512` bytes and the requester pulls them with
+/// `D3_OP_NEXT_TAGGED` 7-byte groups until `D3_OP_DONE`. Binary-safe:
+/// every data reply carries `D3_TAGGED_BIT`, so payload words equal to
+/// the DONE/ERR/lapse sentinels — unrepresentable on the plain
+/// per-word pull (F-D3-A-2) — round-trip exactly.
+pub const D3_OP_LOAD_TAGGED: u64 = 0x3C;
+/// Pull one tagged 7-byte group from a `D3_OP_LOAD_TAGGED` stream (the
+/// tagged twin of `D3_OP_NEXT`; see `shared::d2_contract` for the
+/// encoding helpers).
+pub const D3_OP_NEXT_TAGGED: u64 = 0x3D;
+
 // ── A-U6-VFS — the v2 amendment (status: PROPOSED — Track U.6 lane) ─
 //
 // Additive only, same rule as A-31-BLK: every v1 op code keeps its
@@ -313,6 +345,49 @@ pub const D3_VFS_ATTR_EXEC: u64 = 1;
 /// bit lands by amendment, never by silent acceptance).
 pub const D3_VFS_ATTR_KNOWN: u64 = D3_VFS_ATTR_EXEC;
 
+// ── ADR-0014 — D3_VFS band additions for the D2 persistent mount
+// (additive, contiguous after the ATTR op; every op above keeps its
+// value and wire shape). Served only by a D2-format `vfs` mount; a
+// v1/v2 provider answers `unknown-op`, never silently. ──
+
+/// Client → provider: words `[op, name0..3]` — create a directory at
+/// the path. Replies `D3_OP_ACK`, or `malformed`/`exists`-as-`io`/
+/// `no-space` typed ERR. The path names a directory on the D2 mount;
+/// parents must exist (no mkdir -p).
+pub const D3_VFS_MKDIR: u64 = 0x4C;
+/// Client → provider: words `[op, req_id, old0..3]` — stage the first
+/// half of a two-message rename (a 32-byte path does not fit beside a
+/// second one in the 8-word message). `req_id` is caller-chosen and
+/// must repeat verbatim in the `D3_VFS_RENAME_B` half. Replies
+/// `D3_OP_ACK`; the staging is per-session, single-outstanding, and
+/// lapses on any other non-NEXT op (an abandoned A-half is discarded,
+/// never aliased onto a later request).
+pub const D3_VFS_RENAME_A: u64 = 0x4D;
+/// Client → provider: words `[op, req_id, new0..3]` — execute the
+/// rename staged by the matching A-half. Replies `D3_OP_ACK`; a
+/// mismatched/missing `req_id` is `malformed` (the typed
+/// incomplete-transfer recovery).
+pub const D3_VFS_RENAME_B: u64 = 0x4E;
+/// Client → provider: words `[op, name0..3, new_len]` — truncate the
+/// file at the path to exactly `new_len` bytes (grow zero-fills the
+/// tail inside the new last block on read-back by contract: v1
+/// truncates extents on shrink and defines no sparse tail). Replies
+/// `D3_OP_ACK`, or `not-found`/`no-space` typed ERR.
+pub const D3_VFS_TRUNCATE: u64 = 0x4F;
+/// Client → provider: words `[op, handle]` — the explicit persistence
+/// point: every staged byte of the handle is committed as ONE
+/// journaled D2 transaction and the device barrier (flush) completed
+/// before the ACK. Handles also commit at CLOSE; FLUSH exists so a
+/// client can name its own durability points. Replies `D3_OP_ACK` or
+/// `bad-handle`/`no-space`/`io` typed ERR.
+pub const D3_VFS_FLUSH: u64 = 0x50;
+/// Client → provider: words `[op, handle, len]` — the READ shape
+/// answered on the TAGGED pull (`D3_OP_NEXT_TAGGED` 7-byte groups):
+/// binary file data is not representable on the plain per-word pull
+/// (F-D3-A-2). `len` clamps to `D3_BULK_MAX`. Replies `D3_OP_CHUNK`
+/// arming the session's tagged staged pull.
+pub const D3_VFS_READ_T: u64 = 0x51;
+
 /// v2 session bound — the per-tid session table on every vfs-band
 /// provider. Chosen against the CDT-arena headroom U.5 proved tight:
 /// covers shell + a spawned program + assistant + one spare.
@@ -425,6 +500,13 @@ pub const D3_VFS_ERR_IO: u64 = 12;
 /// to set file attrs. tmpfs-exec ruling 5: the exec grant is a
 /// boot-class act, not an implication of write authority.
 pub const D3_VFS_ERR_PERMISSION: u64 = 13;
+/// ADR-0014: the named path resolves to a directory where a file (or
+/// the file-only op's subject) is required — OPEN/READ on a D2
+/// directory refuses typed, never by reading dirent bytes as data.
+pub const D3_VFS_ERR_IS_DIR: u64 = 14;
+/// ADR-0014: the create target already names a directory (MKDIR on an
+/// existing name; CREATE on a directory answers IS_DIR instead).
+pub const D3_VFS_ERR_EXISTS: u64 = 15;
 
 /// A-V1-6 (a-v1-corr): the wire-name bound every name resolver
 /// enforces — a 32-byte name field must be NUL-padded: any nonzero

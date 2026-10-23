@@ -608,12 +608,23 @@ mod tests {
         for &r in &ASSIST_REPLY_OPS_V1 {
             assert!(!assist_op_known(r), "reply op {r:#x} leaked into request alphabet");
         }
-        let mut all: Vec<u64> = ASSIST_REQUEST_OPS_V1.to_vec();
-        all.extend_from_slice(&ASSIST_REQUEST_OPS_V2);
-        let mut sorted = all.clone();
-        sorted.sort();
-        sorted.dedup();
-        assert_eq!(sorted.len(), all.len(), "dup request op");
+        // Pairwise dup check without `Vec` (this crate is `no_std`;
+        // the earlier `to_vec` shape never compiled off a std host).
+        let v1 = ASSIST_REQUEST_OPS_V1;
+        let v2 = ASSIST_REQUEST_OPS_V2;
+        for (i, &a) in v1.iter().enumerate() {
+            for &b in v1.iter().skip(i + 1) {
+                assert_ne!(a, b, "dup request op within v1");
+            }
+            for &b in v2.iter() {
+                assert_ne!(a, b, "dup request op across v1/v2");
+            }
+        }
+        for (i, &a) in v2.iter().enumerate() {
+            for &b in v2.iter().skip(i + 1) {
+                assert_ne!(a, b, "dup request op within v2");
+            }
+        }
         // v2's extension sits past the reply alphabet — never inside
         // v1's band and never colliding with a reply code point.
         for &op in &ASSIST_REQUEST_OPS_V2 {

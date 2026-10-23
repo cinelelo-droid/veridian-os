@@ -35,6 +35,13 @@ pub struct D3Session {
     pub pull_len: u64,
     /// Next byte offset the pull serves.
     pub pull_off: u64,
+    /// ADR-0014: the armed pull serves tagged 7-byte groups
+    /// (`D3_OP_NEXT_TAGGED`) when set — armed by `arm_pull_tagged`
+    /// (the `D3_VFS_READ_T` / `D3_OP_LOAD_TAGGED` replies). A plain
+    /// `D3_OP_NEXT` on a tagged pull (or the converse) is a mode
+    /// mismatch the serve side answers as a lapsed pull — never a
+    /// desynced cursor.
+    pub pull_tagged: bool,
 }
 
 impl D3Session {
@@ -44,6 +51,7 @@ impl D3Session {
             fds: [0; D3_VFS_MAX_FDS],
             pull_len: 0,
             pull_off: 0,
+            pull_tagged: false,
         }
     }
 }
@@ -151,6 +159,17 @@ impl D3SessionTable {
         if let Some(s) = &mut self.sessions[idx] {
             s.pull_len = len.min(D3_BULK_MAX as u64);
             s.pull_off = 0;
+            s.pull_tagged = false;
+        }
+    }
+
+    /// ADR-0014: arm the TAGGED pull (serves 7-byte groups via
+    /// `D3_OP_NEXT_TAGGED` — `pull_next_tagged` advances by 7).
+    pub fn arm_pull_tagged(&mut self, idx: usize, len: u64) {
+        if let Some(s) = &mut self.sessions[idx] {
+            s.pull_len = len.min(D3_BULK_MAX as u64);
+            s.pull_off = 0;
+            s.pull_tagged = true;
         }
     }
 
@@ -165,12 +184,37 @@ impl D3SessionTable {
 
     /// Pull state for `D3_OP_NEXT`: `Some((off, len))` while staged
     /// bytes remain — the server serves `stage[off..off+8]` and
-    /// advances `off`; `None` (or off ≥ len) means DONE.
+    /// advances `off`; `None` (or off ≥ len) means DONE. A mode
+    /// mismatch (a plain NEXT against a tagged-armed pull) also
+    /// answers `None` after lapsing — never a mixed cursor.
     pub fn pull_next(&mut self, idx: usize) -> Option<(u64, u64)> {
         let s = self.sessions[idx].as_mut()?;
+        if s.pull_tagged {
+            self.lapse_pull(idx);
+            return None;
+        }
         if s.pull_off < s.pull_len {
             let off = s.pull_off;
             s.pull_off += 8;
+            Some((off, s.pull_len))
+        } else {
+            s.pull_len = 0;
+            None
+        }
+    }
+
+    /// ADR-0014: pull state for `D3_OP_NEXT_TAGGED` — same contract as
+    /// `pull_next` but the caller serves `stage[off..off+7]` and the
+    /// cursor advances by 7. A plain-armed pull answers `None` (lapse).
+    pub fn pull_next_tagged(&mut self, idx: usize) -> Option<(u64, u64)> {
+        let s = self.sessions[idx].as_mut()?;
+        if !s.pull_tagged {
+            self.lapse_pull(idx);
+            return None;
+        }
+        if s.pull_off < s.pull_len {
+            let off = s.pull_off;
+            s.pull_off += crate::d2_contract::D3_TAGGED_GROUP_BYTES as u64;
             Some((off, s.pull_len))
         } else {
             s.pull_len = 0;
@@ -240,5 +284,25 @@ mod tests {
         t.arm_pull(i, 24);
         t.lapse_pull(i);
         assert_eq!(t.pull_next(i), None, "lapsed pull serves DONE");
+    }
+
+    #[test]
+    fn tagged_pull_serves_seven_byte_groups_and_modes_never_mix() {
+        let mut t = D3SessionTable::new();
+        let i = t.bind(1).unwrap();
+        t.arm_pull_tagged(i, 16);
+        assert_eq!(t.pull_next_tagged(i), Some((0, 16)));
+        assert_eq!(t.pull_next_tagged(i), Some((7, 16)));
+        assert_eq!(t.pull_next_tagged(i), Some((14, 16)));
+        assert_eq!(t.pull_next_tagged(i), None, "past len is DONE");
+        // A plain NEXT against a tagged pull lapses instead of serving
+        // an 8-byte slice of a 7-byte cursor stream.
+        t.arm_pull_tagged(i, 16);
+        assert_eq!(t.pull_next(i), None);
+        assert_eq!(t.pull_next_tagged(i), None, "the lapse killed the pull");
+        // And the converse.
+        t.arm_pull(i, 16);
+        assert_eq!(t.pull_next_tagged(i), None);
+        assert_eq!(t.pull_next(i), None);
     }
 }
