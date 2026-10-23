@@ -51,7 +51,8 @@ mod u80 {
     fn catalogue_keeps_old_ids_and_exposes_five_new_commands() {
         assert_eq!(Tool::Transfers as usize, 51);
         assert_eq!(Tool::StyleExchange as usize, 56);
-        assert_eq!(workbench::CATALOG.len(), 57);
+        assert_eq!(workbench::CATALOG[56].tool, Tool::StyleExchange);
+        assert!(workbench::CATALOG.len() >= 57);
         let mut w = note(b"keep");
         for t in [
             Tool::Wallpaper,

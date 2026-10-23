@@ -20,6 +20,8 @@ fn text(pixels: &mut impl Pixels, x: usize, y: usize, bytes: &[u8], fg: u32, bg:
 }
 
 pub struct Desktop {
+    pub commands: crate::terminal_memory::Commands,
+    pub terminal_generation: Option<u64>,
     theme: Theme,
     cells: [u8; COLS * ROWS],
     pub history: crate::scrollback::Scrollback,
@@ -35,6 +37,8 @@ pub struct Desktop {
 impl Desktop {
     pub const fn new() -> Self {
         Self {
+            commands: crate::terminal_memory::Commands::new(),
+            terminal_generation: Some(0),
             theme: crate::theme::LIGHT,
             cells: [b' '; COLS * ROWS],
             history: crate::scrollback::Scrollback::new(),
@@ -48,6 +52,11 @@ impl Desktop {
         }
     }
 
+    pub fn terminal_rows(&self)->usize{self.history.len+(0..ROWS).rfind(|r|self.cells[r*COLS..(r+1)*COLS].iter().any(|b|*b!=b' ')).map_or(1,|r|r+1)}
+    pub fn terminal_line(&self,index:usize)->Option<&[u8]>{(index<self.terminal_rows()).then(||self.history.retained(&self.cells,index))}
+    pub fn terminal_token(&self,index:usize)->Option<crate::terminal_memory::Row>{if index>=self.terminal_rows(){None}else{self.history.identity(index)}}
+    pub fn terminal_jump(&mut self,row:crate::terminal_memory::Row)->Result<(),&'static str>{let at=self.history.locate(row).filter(|at|*at<self.terminal_rows()).ok_or("A linha saiu do historico ou o Terminal foi limpo.")?;self.history.offset=self.history.len.saturating_sub(at);Ok(())}
+    pub fn terminal_empty_prompt(&self)->bool{self.escape==0&&self.echo_escape==0&&self.history.offset==0&&self.col==10&&self.cells[self.row*COLS..self.row*COLS+10]==*b"veridian> "&&self.cells[self.row*COLS+10..(self.row+1)*COLS].iter().all(|b|*b==b' ')}
     pub fn theme(&self) -> &Theme {
         &self.theme
     }
@@ -255,6 +264,7 @@ impl Desktop {
     }
 
     pub fn write(&mut self, pixels: &mut impl Pixels, byte: u8) {
+        self.terminal_generation=self.terminal_generation.and_then(|n|n.checked_add(1));
         self.search.invalidate();
         self.cursor(pixels, false);
         if self.escape != 0 {
@@ -329,6 +339,9 @@ impl Desktop {
         if byte == 0x1b {
             self.echo_escape = 1;
             return;
+        }
+        if (byte==b'\r'||byte==b'\n'&&self.echo_term!=b'\r')&&self.col>10&&self.cells[self.row*COLS..self.row*COLS+10]==*b"veridian> " {
+            let _=self.commands.record(&self.cells[self.row*COLS+10..self.row*COLS+self.col]);
         }
         match byte {
             b'\r' => {

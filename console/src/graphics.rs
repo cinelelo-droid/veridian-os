@@ -489,6 +489,7 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace, desktop: &mu
                     }
                     wake_worker = true;
                 }
+                Command::TerminalWork => {if let Err(e)=crate::terminal_suite::perform(workspace,desktop,&mut |bytes|crate::terminal_stage(bytes)){workspace.workbench.status=Some(e);}}
                 Command::Jobs => {wake_worker |= crate::file_workflows::drive(workspace,&crate::document_ops::CHANNEL);}
                 Command::Save => {
                     if let Some(dialog) = workspace.dialog.as_ref() {
@@ -609,7 +610,10 @@ pub fn compose_step() {
         if !ENABLED { return; }
         if let Some(desktop) = (&mut *(&raw mut DESKTOP)).as_mut() {
             let workspace = &mut *(&raw mut WORKSPACE);
+            crate::terminal_suite::sync(workspace,desktop);
             wake_worker = route_inputs(workspace,desktop);
+            if workspace.term.pending.is_some(){if let Err(e)=crate::terminal_suite::perform(workspace,desktop,&mut |bytes|crate::terminal_stage(bytes)){workspace.workbench.status=Some(e);}(&mut *(&raw mut DAMAGE)).add(crate::layout::Rect::new(108,104,584,400));}
+            crate::terminal_suite::sync(workspace,desktop);
             desktop.search.open=workspace.terminal_search;
             if workspace.session.visible==Some(App::Terminal) && desktop.search.open && desktop.search.dirty {
                 desktop.refresh_search(None);
@@ -768,6 +772,10 @@ pub fn compose_step() {
                     print(" dock=");for id in workspace.personal.live.dock.ids(){decimal(id as usize);print(",");}
                     print(" captured=");decimal(usize::from(workspace.personal.imported.is_some()));print("\n");
                 }
+                if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::terminal_suite::supported(t)) {
+                    print("[TERMINAL_INPUT] text=");if let Ok(s)=core::str::from_utf8(workspace.term.input.value()){print(s);}print(" value=");if let Ok(s)=core::str::from_utf8(workspace.term.value.value()){print(s);}print(" ready=");decimal(usize::from(workspace.term.ready));print("\n");
+                }
+                print("[TERMINAL_FLOW] history=");decimal(workspace.term.history.len);print(" saved=");decimal(workspace.term.saved.len);print(" marks=");decimal(workspace.term.marks.len);print(" capture=");decimal(usize::from(workspace.term.capture.is_some()));print(" staged=");decimal(workspace.term.staged);print("\n");
                 print("[JOBS] count=");decimal(workspace.fileflow.queue.len);print(" active=");decimal(usize::from(workspace.fileflow.queue.active));
                 print(" paused=");decimal(usize::from(workspace.fileflow.queue.paused));print(" running=");decimal(usize::from(workspace.fileflow.queue.token.is_some()));
                 print(" done=");decimal(workspace.fileflow.queue.items[..workspace.fileflow.queue.len].iter().filter(|j|j.state==crate::file_jobs::State::Done).count());

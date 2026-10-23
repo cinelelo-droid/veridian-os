@@ -1,0 +1,9 @@
+TIMESTAMP: 2026-10-23 UTC
+RUNNER: Codex; QEMU TCG CPUmax smp1 Bochs800x600 icount3; host production modules
+BASE: 2e125c8f660ca30cf5717dba7ea2595e464ec512
+BRANCH: feat/u81-terminal-workflows
+COMMITS: implementation/observer and retained evidence; final clean HEAD recorded in /workspace/scratch/u81-prepush-receipt.json.
+SCOPE: Five native terminal workflows; separate bounded model, reader/composer, controller and view. RAM/session only; explicit Enter in Terminal.
+GATES: Fresh principal library and carried selected tests, full GUI regression, native physical input and original pixels; six gates re-derived at clean delivery HEAD by verify-delivery.py. Exact results in kernel/logs/u81/validation.json; no new exclusions.
+DELIVERABLES: docs/U81_TERMINAL_WORKFLOWS.md; tools/check-u81-host.py; tools/run-u81-tcg.py; kernel/logs/u81/validation.json
+never_touched: kernel/src; shared; init; runtime; workers; ABI; loader grants; console assets; shell; theme and appearance models.

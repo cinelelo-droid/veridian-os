@@ -38,6 +38,10 @@ use veridian_shared::boot_info::*;
 use veridian_shared::console_contract as cc;
 mod recent_documents;
 mod file_jobs;
+mod terminal_memory;
+mod terminal_reader;
+mod terminal_suite;
+mod terminal_suite_view;
 mod desktop_style;
 mod style_exchange;
 mod personalization;
@@ -387,6 +391,14 @@ pub(crate) fn terminal_input(byte: u8) -> bool {
     }
     TOOLBAR_ACTION.store(0, Ordering::Release);
     rx_echo(byte);
+    true
+}
+/// Provider holds the input producer lease. Publish a complete draft, without Enter.
+pub(crate) fn terminal_stage(bytes:&[u8])->bool{
+    if !crate::terminal_memory::valid_command(bytes)||RX_HEAD.load(Ordering::Relaxed)!=RX_TAIL.load(Ordering::Acquire){return false;}
+    if !rx_push_batch(bytes){return false;}
+    TOOLBAR_ACTION.store(0,Ordering::Release);
+    for &byte in bytes{rx_echo(byte);}
     true
 }
 /// Shared keyboard/click delivery. Reserve whole input packets before publishing.

@@ -16,11 +16,13 @@ pub enum Command {
     TerminalSearch(Event),
     Transcript,
     Jobs,
+    TerminalWork,
     Save,
     Remove([u8; 32]),
     Copy(crate::file_copy::Source, [u8; 32]),
 }
 pub struct Workspace {
+    pub term: crate::terminal_suite::Suite,
     pub personal: crate::personalization::Suite,
     pub fileflow: crate::file_workflows::Suite,
     pub portal: crate::desktop_portal::State,
@@ -55,6 +57,7 @@ pub struct Workspace {
 impl Workspace {
     pub const fn new() -> Self {
         Self {
+            term: crate::terminal_suite::Suite::new(),
             personal: crate::personalization::Suite::new(),
             fileflow: crate::file_workflows::Suite::new(),
             portal: crate::desktop_portal::State::new(),

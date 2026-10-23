@@ -1,0 +1,389 @@
+mod u81 {
+    use super::*;
+    use desktop_events::Event as E;
+    use terminal_memory::{Commands, Marks, Row};
+    use terminal_suite::Effect;
+    use workbench::{Mode, Tool};
+    struct Hidden;
+    impl canvas::Pixels for Hidden {
+        fn pixel(&mut self, _: usize, _: usize, _: u32) {}
+    }
+    fn write(d: &mut desktop::Desktop, b: &[u8]) {
+        for c in b {
+            d.write(&mut Hidden, *c);
+        }
+    }
+    fn echo(d: &mut desktop::Desktop, b: &[u8]) {
+        for c in b {
+            d.echo(&mut Hidden, *c);
+        }
+    }
+    fn prompt() -> desktop::Desktop {
+        let mut d = desktop::Desktop::new();
+        write(&mut d, b"veridian> ");
+        d
+    }
+    fn workspace() -> workspace::Workspace {
+        let mut w = workspace::Workspace::new();
+        w.open(actions::App::Notes);
+        w.notes.apply_bytes(b"keep", true).unwrap();
+        w
+    }
+    fn choose(w: &mut workspace::Workspace, t: Tool) {
+        w.workbench.show();
+        w.workbench.query.insert(
+            workbench::CATALOG
+                .iter()
+                .find(|e| e.tool == t)
+                .unwrap()
+                .title,
+        );
+        w.handle(E::Key(10));
+        assert_eq!(w.workbench.mode, Mode::Tool(t));
+    }
+    fn perform(w: &mut workspace::Workspace, d: &mut desktop::Desktop) -> Result<(), &'static str> {
+        terminal_suite::perform(w, d, &mut |_| true)
+    }
+    fn click(w: &mut workspace::Workspace, r: layout::Rect) {
+        w.handle(E::Click(r.x + 2, r.y + 2));
+    }
+    #[test]
+    fn catalogue_preserves_all_old_ids_and_adds_five_terminal_tools() {
+        assert_eq!(Tool::StyleExchange as usize, 56);
+        assert_eq!(Tool::TerminalMarks as usize, 61);
+        assert_eq!(workbench::CATALOG.len(), 62);
+        let mut w = workspace();
+        for t in [
+            Tool::CommandHistory,
+            Tool::SavedCommands,
+            Tool::CommandComposer,
+            Tool::TerminalCapture,
+            Tool::TerminalMarks,
+        ] {
+            choose(&mut w, t);
+            assert_eq!(w.notes.document.text.value(), b"keep");
+        }
+    }
+    #[test]
+    fn history_records_only_submitted_complete_prompt_lines_and_deduplicates() {
+        let mut d = prompt();
+        echo(&mut d, b"echo one\r\n");
+        assert_eq!(d.commands.len, 1);
+        let id = d.commands.rows[0].unwrap().id;
+        write(&mut d, b"veridian> ");
+        echo(&mut d, b"echo one\n");
+        assert_eq!(d.commands.len, 1);
+        assert_eq!(d.commands.rows[0].unwrap().id, id);
+        write(&mut d, b"program input: ");
+        echo(&mut d, b"other\n");
+        assert_eq!(d.commands.len, 1);
+    }
+    #[test]
+    fn long_or_wrapped_command_is_not_truncated_into_history() {
+        let mut d = prompt();
+        echo(&mut d, &[b'a'; 65]);
+        echo(&mut d, b"\n");
+        assert_eq!(d.commands.len, 0);
+        write(&mut d, b"veridian> ");
+        echo(&mut d, &[b'b'; 100]);
+        echo(&mut d, b"\n");
+        assert_eq!(d.commands.len, 0);
+    }
+    #[test]
+    fn histories_evict_oldest_without_reusing_ids() {
+        let mut h = Commands::new();
+        for b in b'a'..=b'j' {
+            h.record(&[b]).unwrap();
+        }
+        assert_eq!(h.len, 8);
+        assert!(h.by_id(1).is_none());
+        assert_eq!(h.rows[0].unwrap().id, 10);
+        h.clear();
+        h.record(b"new").unwrap();
+        assert_eq!(h.rows[0].unwrap().id, 11);
+    }
+    #[test]
+    fn named_library_replaces_by_identity_and_refuses_capacity_atomically() {
+        let mut b = Commands::new();
+        let id = b.save(b"one", b"echo one", None).unwrap();
+        b.save(b"two", b"echo two", Some(id)).unwrap();
+        assert_eq!(b.by_id(id).unwrap().name.value(), b"two");
+        for _ in 1..8 {
+            b.save(b"item", b"help", None).unwrap();
+        }
+        let next = b.next;
+        assert!(b.save(b"full", b"ls", None).is_err());
+        assert_eq!(b.next, next);
+        assert!(b.save(b"x", b"bad\n", Some(id)).is_err());
+        assert_eq!(b.by_id(id).unwrap().command.value(), b"echo two");
+    }
+    #[test]
+    fn identity_exhaustion_and_blank_names_refuse_before_mutation() {
+        let mut b = Commands::new();
+        b.next = u64::MAX;
+        assert!(b.record(b"a").is_err());
+        assert_eq!(b.len, 0);
+        assert!(b.save(b" ", b"a", None).is_err());
+        let mut m = Marks::new();
+        m.next = u64::MAX;
+        assert!(m.add(b"m", Row { era: 1, number: 0 }).is_err());
+        assert_eq!(m.len, 0);
+    }
+    #[test]
+    fn composer_quotes_literal_connectors_and_refuses_live_expansion_or_unsupported_escapes() {
+        let mut out = buffer::Buffer::new();
+        terminal_reader::compose(0, b"u81; ok", &mut out).unwrap();
+        assert_eq!(out.value(), b"echo 'u81; ok'");
+        let prior = out;
+        for arg in [
+            b"$(help)" as &[u8],
+            b"$HOME",
+            b"a'b",
+            b"a\"b",
+            b"a\\b",
+            b"a\nb",
+            &[b'x'; 41],
+        ] {
+            assert!(terminal_reader::compose(0, arg, &mut out).is_err());
+            assert_eq!(out, prior);
+        }
+        assert!(terminal_reader::compose(1, b"a b", &mut out).is_err());
+        assert!(terminal_reader::compose(9, b"", &mut out).is_err());
+    }
+    #[test]
+    fn command_admission_is_atomic_and_never_adds_enter() {
+        ring::reset();
+        assert!(terminal_stage(b"echo hi"));
+        assert!(!terminal_stage(b"help"));
+        let mut got = vec![];
+        while let Some(b) = ring::pop() {
+            got.push(b);
+        }
+        assert_eq!(got, b"echo hi");
+        for invalid in [b"" as &[u8], b"a\n", b"\x1b", &[b'a'; 65]] {
+            assert!(!terminal_stage(invalid));
+            assert!(ring::pop().is_none());
+        }
+    }
+    #[test]
+    fn prompt_gate_refuses_partial_text_escape_state_and_scrollback() {
+        let mut d = prompt();
+        assert!(d.terminal_empty_prompt());
+        echo(&mut d, b"x");
+        assert!(!d.terminal_empty_prompt());
+        let mut d = prompt();
+        write(&mut d, b"\x1b[");
+        assert!(!d.terminal_empty_prompt());
+        let mut d = prompt();
+        for _ in 0..30 {
+            write(&mut d, b"x\r\n");
+        }
+        write(&mut d, b"veridian> ");
+        d.history.offset = 1;
+        assert!(!d.terminal_empty_prompt());
+    }
+    #[test]
+    fn stage_refusals_preserve_line_view_and_stage_count() {
+        let mut d = prompt();
+        echo(&mut d, b"keep");
+        let mut w = workspace();
+        choose(&mut w, Tool::CommandHistory);
+        w.term.value.insert(b"help");
+        w.term.pending = Some(Effect::Stage);
+        let mut calls = 0;
+        assert!(
+            terminal_suite::perform(&mut w, &mut d, &mut |_| {
+                calls += 1;
+                true
+            })
+            .is_err()
+        );
+        assert_eq!(calls, 0);
+        assert_eq!(w.term.staged, 0);
+        assert!(w.workbench.open);
+        let mut d = prompt();
+        w.term.pending = Some(Effect::Stage);
+        assert!(terminal_suite::perform(&mut w, &mut d, &mut |_| false).is_err());
+        assert_eq!(w.term.staged, 0);
+        assert!(w.workbench.open);
+    }
+    #[test]
+    fn successful_stage_closes_tool_opens_terminal_and_preserves_notes() {
+        let mut d = prompt();
+        let mut w = workspace();
+        choose(&mut w, Tool::CommandComposer);
+        w.term.input.insert(b"hello");
+        click(&mut w, terminal_suite::ACTIONS[0]);
+        assert!(w.term.ready);
+        w.handle(E::Key(10));
+        let mut got = vec![];
+        terminal_suite::perform(&mut w, &mut d, &mut |b| {
+            got.extend_from_slice(b);
+            true
+        })
+        .unwrap();
+        assert_eq!(got, b"echo 'hello'");
+        assert_eq!(w.term.staged, 1);
+        assert!(!w.workbench.open);
+        assert_eq!(w.active, actions::App::Terminal);
+        assert_eq!(w.notes.document.text.value(), b"keep");
+    }
+    #[test]
+    fn capture_trims_padding_preserves_blank_lines_and_refuses_overflow_without_touching_output() {
+        let mut d = desktop::Desktop::new();
+        write(&mut d, b"one\r\n\r\nthree");
+        let mut b = buffer::Buffer::new();
+        let c = terminal_reader::capture(&d, 0, 3, &mut b).unwrap();
+        assert_eq!(b.value(), b"one\n\nthree\n");
+        assert!(terminal_reader::fresh(c, &d));
+        let prior = b;
+        for _ in 0..14 {
+            write(&mut d, &[b'x'; 92]);
+        }
+        assert!(terminal_reader::capture(&d, 0, d.terminal_rows(), &mut b).is_err());
+        assert_eq!(b, prior);
+    }
+    #[test]
+    fn capture_range_rejects_overflow_zero_reversed_and_extra_fields() {
+        for b in [
+            b"0 1" as &[u8],
+            b"2 1",
+            b"1 9",
+            b"1 2 3",
+            b"-1 2",
+            b"999999999999999999999999999999 2",
+        ] {
+            assert!(terminal_reader::range(b, 8).is_err());
+        }
+        assert_eq!(terminal_reader::range(b" 2  4 ", 8), Ok((1, 4)));
+    }
+    #[test]
+    fn changing_output_or_clearing_terminal_invalidates_a_capture() {
+        let mut d = prompt();
+        let mut b = buffer::Buffer::new();
+        let c = terminal_reader::capture(&d, 0, 1, &mut b).unwrap();
+        echo(&mut d, b"x");
+        assert!(!terminal_reader::fresh(c, &d));
+        let c = terminal_reader::capture(&d, 0, 1, &mut b).unwrap();
+        write(&mut d, b"\x1b[2J");
+        assert!(!terminal_reader::fresh(c, &d));
+    }
+    #[test]
+    fn capture_export_uses_a_new_note_and_refuses_stale_or_full_book() {
+        let mut w = workspace();
+        let mut d = prompt();
+        choose(&mut w, Tool::TerminalCapture);
+        perform(&mut w, &mut d).unwrap();
+        w.term.pending = Some(Effect::CaptureNote);
+        perform(&mut w, &mut d).unwrap();
+        assert_eq!(w.notes.notebook.count(), 2);
+        assert_eq!(w.notes.notebook.slots[0].document.text.value(), b"keep");
+        assert_eq!(w.notes.document.text.value(), b"veridian>\n");
+        echo(&mut d, b"x");
+        w.term.pending = Some(Effect::CaptureNote);
+        assert!(perform(&mut w, &mut d).is_err());
+        assert_eq!(w.notes.notebook.count(), 2);
+    }
+    #[test]
+    fn capture_refuses_full_book_before_allocating() {
+        let mut w = workspace();
+        for _ in 1..4 {
+            w.notes.new_tab().unwrap();
+        }
+        let labels = w.notes.notebook.labels;
+        let mut d = prompt();
+        choose(&mut w, Tool::TerminalCapture);
+        perform(&mut w, &mut d).unwrap();
+        w.term.pending = Some(Effect::CaptureNote);
+        assert!(perform(&mut w, &mut d).is_err());
+        assert_eq!(w.notes.notebook.labels, labels);
+    }
+    #[test]
+    fn row_references_survive_scrolling_and_refuse_eviction_or_clear() {
+        let mut d = desktop::Desktop::new();
+        write(&mut d, b"first\r\n");
+        let row = d.terminal_token(0).unwrap();
+        for _ in 0..25 {
+            write(&mut d, b"next\r\n");
+        }
+        assert_eq!(d.history.locate(row), Some(0));
+        d.terminal_jump(row).unwrap();
+        assert!(d.history.offset > 0);
+        for _ in 0..80 {
+            write(&mut d, b"more\r\n");
+        }
+        assert!(d.terminal_jump(row).is_err());
+        let row = d.terminal_token(0).unwrap();
+        write(&mut d, b"\x1b[2J");
+        assert!(d.terminal_jump(row).is_err());
+    }
+    #[test]
+    fn marks_remain_visible_when_their_lines_expire_and_do_not_retarget() {
+        let mut d = prompt();
+        let mut w = workspace();
+        choose(&mut w, Tool::TerminalMarks);
+        w.term.pending = Some(Effect::Mark);
+        perform(&mut w, &mut d).unwrap();
+        let id = w.term.marks.rows[0].unwrap().id;
+        w.term.selected = Some(id);
+        write(&mut d, b"\x1b[2J");
+        terminal_suite::sync(&mut w, &d);
+        assert!(!w.term.available[0]);
+        w.term.pending = Some(Effect::Jump);
+        assert!(perform(&mut w, &mut d).is_err());
+        assert_eq!(w.term.marks.len, 1);
+    }
+    #[test]
+    fn stale_history_selection_does_not_stage_another_entry() {
+        let mut w = workspace();
+        w.term.history.record(b"echo a").unwrap();
+        choose(&mut w, Tool::CommandHistory);
+        let id = w.term.selected;
+        w.term.history.clear();
+        w.term.history.record(b"echo b").unwrap();
+        assert_eq!(w.term.selected, id);
+        assert!(terminal_suite::action(&mut w, Tool::CommandHistory, 0).is_err());
+        assert!(w.term.pending.is_none());
+    }
+    #[test]
+    fn composer_editing_or_changing_program_invalidates_prepared_line() {
+        let mut w = workspace();
+        choose(&mut w, Tool::CommandComposer);
+        click(&mut w, terminal_suite::ACTIONS[0]);
+        assert!(w.term.ready);
+        w.handle(E::Key(b'a'));
+        assert!(!w.term.ready);
+        click(&mut w, terminal_suite::ACTIONS[0]);
+        w.handle(E::Navigate(keyboard::Navigation::Down));
+        assert!(!w.term.ready);
+    }
+    #[test]
+    fn five_views_and_context_help_are_pixel_equivalent_with_both_themes() {
+        for theme in theme::THEMES {
+            for t in [
+                Tool::CommandHistory,
+                Tool::SavedCommands,
+                Tool::CommandComposer,
+                Tool::TerminalCapture,
+                Tool::TerminalMarks,
+            ] {
+                let mut w = workspace();
+                w.term.history.record(b"echo first").unwrap();
+                w.term.saved.save(b"first", b"echo first", None).unwrap();
+                choose(&mut w, t);
+                let mut p = U55Pixels::new();
+                u65_scene(&w, &mut p, theme);
+                for e in [
+                    E::Navigate(keyboard::Navigation::Down),
+                    E::Key(b'\t'),
+                    E::Edit(keyboard::Edit::Home),
+                    E::Open(actions::App::Help),
+                    E::Key(27),
+                ] {
+                    u65_input(&mut w, e, &mut p, theme);
+                }
+                assert_eq!(w.notes.document.text.value(), b"keep");
+            }
+        }
+    }
+}

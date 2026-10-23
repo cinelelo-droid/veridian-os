@@ -13162,6 +13162,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U78 |", /* Session desktop portal END row. */
         "| U79 |", /* Native file workflows END row. */
         "| U80 |", /* Desktop personalization END row. */
+        "| U81 |", /* Native terminal workflows END row. */
         "| U4 |",
         "| U5 |",
         "| U6 |",

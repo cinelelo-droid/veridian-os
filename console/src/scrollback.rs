@@ -5,6 +5,9 @@ pub const CAPACITY: usize = 64;
 pub struct Scrollback {
     cells: [[u8; COLS]; CAPACITY],
     first: usize,
+    first_row: u64,
+    era: u64,
+    exhausted: bool,
     pub len: usize,
     pub offset: usize,
 }
@@ -13,6 +16,9 @@ impl Scrollback {
         Self {
             cells: [[b' '; COLS]; CAPACITY],
             first: 0,
+            first_row: 0,
+            era: 1,
+            exhausted: false,
             len: 0,
             offset: 0,
         }
@@ -22,6 +28,10 @@ impl Scrollback {
         self.cells[next].copy_from_slice(row);
         if self.len == CAPACITY {
             self.first = (self.first + 1) % CAPACITY;
+            match self.first_row.checked_add(1) {
+                Some(n) => self.first_row = n,
+                None => self.exhausted = true,
+            }
         } else {
             self.len += 1;
         }
@@ -53,7 +63,28 @@ impl Scrollback {
         };
         self.offset != previous
     }
+    pub fn identity(&self, index: usize) -> Option<crate::terminal_memory::Row> {
+        if self.exhausted || index >= self.len + ROWS {
+            return None;
+        }
+        Some(crate::terminal_memory::Row {
+            era: self.era,
+            number: self.first_row.checked_add(index as u64)?,
+        })
+    }
+    pub fn locate(&self, row: crate::terminal_memory::Row) -> Option<usize> {
+        if self.exhausted || row.era != self.era {
+            return None;
+        }
+        let at = row.number.checked_sub(self.first_row)?;
+        (at < (self.len + ROWS) as u64).then_some(at as usize)
+    }
     pub fn clear(&mut self) {
+        match self.era.checked_add(1) {
+            Some(n) => self.era = n,
+            None => self.exhausted = true,
+        }
+        self.first_row = 0;
         self.first = 0;
         self.len = 0;
         self.offset = 0;

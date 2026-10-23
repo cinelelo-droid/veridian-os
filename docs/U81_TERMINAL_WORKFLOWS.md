@@ -1,0 +1,15 @@
+# U81 — Fluxos de trabalho do Terminal
+
+Ctrl+E pesquisa `historico comandos`, `biblioteca comandos`, `compor`, `capturar saida` e `marcadores saida`. Cada painel tem ajuda contextual F1 e regressa ao catalogo com Esc.
+
+1. Historico: pesquisa, prepara, guarda na biblioteca e retira comandos completos enviados pelo prompt. Retem oito entradas ate 64 caracteres ASCII; comandos repetidos conservam a identidade e regressam ao inicio. Linhas compridas ou repartidas nao sao truncadas. O registo observa a linha visivel enviada, nao o resultado da execucao.
+2. Biblioteca: oito comandos com nome ate 24 caracteres. Tab alterna nome/comando; Carregar edita a entrada escolhida. Guardar uma substituicao e Retirar exigem repetir a acao. Novo rascunho limpa os campos sem eliminar entradas. A lotacao recusa novas entradas antes de alterar as existentes.
+3. Compositor: seis programas (`echo`, `cat`, `stat`, `ls`, `wc`, `help`), com argumento ate 40 caracteres e previa da linha inteira. Escolher outro programa ou editar o argumento invalida a preparacao. Este shell expande `$` mesmo entre aspas simples: por isso o compositor recusa $, aspas e contrabarras. Os comandos de ficheiros aceitam um nome simples; echo aceita espacos e conectores literais entre aspas. Pode guardar a linha na biblioteca ou numa nova nota.
+4. Captura: vazio seleciona as tres ultimas linhas; `inicio fim` usa numeracao a partir de 1 relativa ao historico retido. Atualizar captura ate 1024 bytes, incluindo LF, conservando linhas vazias e retirando espacos de preenchimento. A previa mostra ate oito linhas. Nova nota exige que a saida conserve a revisao capturada e recusa um caderno cheio antes de criar a nota. A captura nunca substitui outra nota.
+5. Marcadores: oito nomes associados a identidades de linhas. Marcar inicio usa a primeira linha da captura; Marcar vista usa o topo da pagina atual. Ir a linha abre o Terminal na saida retida. Ao sair do anel ou limpar o Terminal, a referencia fica indisponivel e nunca passa a apontar para outra linha. Marcadores nao guardam copias da saida. Retirar exige confirmacao.
+
+Preparar/Ao Terminal envia uma linha inteira, sem Enter, apenas quando a apresentacao mostra um prompt vazio `veridian> `, sem estado de escape, consulta de historico ou bytes de entrada pendentes. A publicacao usa a reserva atomica existente do anel sob a posse do provider. Recusas conservam o painel e o rascunho. O utilizador confirma a linha no Terminal com Enter.
+
+Modelos limitados, leitor/compositor, controlador e vista estao em quatro modulos separados. O provider continua a ser o unico proprietario da interface; nao ha novos IPC, servicos ou syscalls. Historico, biblioteca, capturas, notas e marcadores existem apenas na sessao/RAM.
+
+A verificacao e as limitacoes medidas estao no [manifesto de evidencias](../kernel/logs/u81/validation.json). O [verificador de entrega](../kernel/logs/u81/verify-delivery.py) reexecuta os seis controlos no HEAD limpo final. Apenas QEMU TCG; sem alegacoes de hardware ou persistencia entre arranques.
