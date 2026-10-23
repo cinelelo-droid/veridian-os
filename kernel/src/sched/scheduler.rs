@@ -2535,6 +2535,27 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
     // re-armed with its true remainder on the following tick.
     delay = delay.min(crate::arch::TimerImpl::oneshot_max_micros());
 
+    // LANE-06 stallwatch cadence floor: the watchdog's quiet accounting
+    // is denominated in BSP timer-ISR landings (QUIET_THRESHOLD_TICKS was
+    // calibrated for a ~100 Hz periodic tick), but this queue is tickless
+    // — an idle BSP programs NO one-shot (delay==0) or a far-future one,
+    // so a real COM1 wedge can park the console while the armed watchdog
+    // never reaches threshold. Live -smp 4 gate evidence: 95 s of total
+    // silence serviced only 316 BSP INT=0x20 landings (quiet stalled at
+    // ~316/1500 — no dump could ever fire in the window). While the
+    // watchdog is armed, the BSP's own one-shot arm is capped at the
+    // ~10 ms cadence the watchdog was designed around; AP cores and
+    // disarmed builds keep their demand-driven arm. The extra ISR
+    // landings only re-arm the true deadline remainder, so timer
+    // semantics are unchanged (a fired tick advances local_ticks by the
+    // armed amount and the pending event still crosses on schedule).
+    if crate::mm::tlb::current_cpu_index() == 0 && crate::stallwatch::armed() {
+        const WATCHDOG_TICK_CAP_MICROS: u64 = 10_000; // ~100 Hz BSP floor
+        if delay == 0 || delay > WATCHDOG_TICK_CAP_MICROS {
+            delay = WATCHDOG_TICK_CAP_MICROS;
+        }
+    }
+
     q.last_programmed_delay = delay;
     crate::arch::TimerImpl::set_oneshot(delay);
 }

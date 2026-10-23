@@ -396,3 +396,154 @@ fn bound_constants_are_production_sized() {
     assert_eq!(QUIET_THRESHOLD_TICKS, 1500);
     assert_eq!(REDUMP_EVERY_TICKS, 500);
 }
+
+#[test]
+fn bsp_tick_floor_while_armed() {
+    // The quiet budget above is denominated in BSP timer-ISR landings,
+    // but the scheduler is tickless: an idle BSP arms NO one-shot
+    // (schedule_next_timer delay==0 disables the LAPIC timer), so a
+    // real COM1 wedge on a quiet machine never reaches 1500 ticks —
+    // live -smp 4 gate evidence: 95 s of silence serviced only 316 BSP
+    // INT=0x20 landings. While the watchdog is armed, the BSP's own
+    // arm must be capped at the ~10 ms cadence the watchdog was
+    // calibrated for; APs and disarmed builds keep the demand arm.
+    let sched = kernel_src("sched/scheduler.rs");
+    assert!(
+        sched.contains("WATCHDOG_TICK_CAP_MICROS"),
+        "schedule_next_timer must carry the armed-BSP cadence floor"
+    );
+    assert!(
+        sched.contains("current_cpu_index() == 0 && crate::stallwatch::armed()"),
+        "the cap must apply only to the BSP arm and only while armed"
+    );
+    assert!(
+        sched.contains("const WATCHDOG_TICK_CAP_MICROS: u64 = 10_000"),
+        "cap must hold the ~100 Hz cadence the quiet budget assumes"
+    );
+    // The cap must run BEFORE the arm is recorded/programmed, i.e.
+    // inside schedule_next_timer ahead of `last_programmed_delay` —
+    // otherwise local_ticks would advance by the uncapped value while
+    // the hardware fired early.
+    let cap_at = sched.find("WATCHDOG_TICK_CAP_MICROS").unwrap();
+    let arm_at = sched.find("q.last_programmed_delay = delay;").unwrap();
+    assert!(cap_at < arm_at, "cap must precede the recorded arm");
+}
+
+#[test]
+fn payload_span_is_linker_anchored() {
+    // Regression pin for the -smp 4 scripted-shell wedge: the payload
+    // span anchors used to be in-section `*_PAYLOAD_START/END` marker
+    // statics whose `.x.text.end` input section was swallowed by the
+    // preceding `*(.x.text .x.text.*)` glob, so the marker floated to
+    // codegen-unit link order — mid-section for .shell.text once
+    // shellkeys emitted after the marker's unit
+    // (SHELL_PAYLOAD_END=0x52cf45 vs __shell_end=0x52d3a8). The payload
+    // copy silently dropped the tail page and the shell #PF'd
+    // (not-present i-fetch at 0x52d001) on the FIRST injected
+    // keystroke — the 'console starvation' was a parked-faulted shell.
+    // Span bounds must come from the linker-script section edges.
+    let main = tree_src("init/src/main.rs");
+    for sym in [
+        "__echo_srv_start",
+        "__echo_srv_end",
+        "__registry_srv_start",
+        "__registry_srv_end",
+        "__shmem_srv_start",
+        "__shmem_srv_end",
+        "__console_srv_start",
+        "__console_srv_end",
+        "__shell_start",
+        "__shell_end",
+    ] {
+        assert!(
+            main.contains(&format!("static {sym}: u8;")),
+            "init extern block must declare {sym}"
+        );
+    }
+    for helper in ["shell_payload_start_addr", "shell_payload_end_inclusive_addr"] {
+        assert!(main.contains(&format!("fn {helper}()")), "missing {helper}");
+    }
+    assert!(
+        main.contains("addr_of!(__shell_start)"),
+        "shell span must start at __shell_start"
+    );
+    assert!(
+        main.contains("addr_of!(__shell_end)"),
+        "shell span must end at __shell_end"
+    );
+    // The drifted marker statics must stay gone — a re-introduced
+    // `.x.text.start`/`.x.text.end` static is invisible until the link
+    // order shifts again. (Bare names stay legal in comments; the
+    // regression vector is a `static` declaration or a `.x.text.end`
+    // section attribute.)
+    for marker in [
+        "ECHO_SRV_PAYLOAD_START",
+        "ECHO_SRV_PAYLOAD_END",
+        "SHMEM_SRV_PAYLOAD_START",
+        "SHMEM_SRV_PAYLOAD_END",
+        "CONSOLE_SRV_PAYLOAD_START",
+        "CONSOLE_SRV_PAYLOAD_END",
+        "SHELL_PAYLOAD_START",
+        "SHELL_PAYLOAD_END",
+    ] {
+        assert!(
+            !main.contains(&format!("static {marker}")),
+            "{marker} re-appeared — span anchors must stay linker-defined"
+        );
+    }
+    for sec in [
+        ".echo_srv.text.start",
+        ".echo_srv.text.end",
+        ".registry_srv.text.start",
+        ".registry_srv.text.end",
+        ".shmem_srv.text.start",
+        ".shmem_srv.text.end",
+        ".console_srv.text.start",
+        ".console_srv.text.end",
+        ".shell.text.start",
+        ".shell.text.end",
+    ] {
+        assert!(
+            !main.contains(&format!("link_section = \"{sec}\"")),
+            "section-edge marker {sec} re-appeared"
+        );
+    }
+    let reg = tree_src("init/src/registry_srv.rs");
+    assert!(!reg.contains("static REGISTRY_SRV_PAYLOAD_START"));
+    assert!(!reg.contains("static REGISTRY_SRV_PAYLOAD_END"));
+    assert!(!reg.contains("link_section = \".registry_srv.text.start\""));
+    assert!(!reg.contains("link_section = \".registry_srv.text.end\""));
+    assert!(reg.contains("addr_of!(__registry_srv_start)"));
+    assert!(reg.contains("addr_of!(__registry_srv_end)"));
+    // The anchors are defined in init/linker.ld at the edges of each
+    // dedicated text subsection — `start` before the first input,
+    // `end` after the last, so codegen-unit order cannot move them.
+    let ld = tree_src("init/linker.ld");
+    for name in ["echo_srv", "registry_srv", "shmem_srv", "console_srv", "shell"] {
+        let s = format!("__{name}_start = .;");
+        let e = format!("__{name}_end = .;");
+        assert!(ld.contains(&s), "linker.ld must emit {s}");
+        assert!(ld.contains(&e), "linker.ld must emit {e}");
+    }
+}
+
+#[test]
+fn serial_input_drain_is_bounded() {
+    // The serial input driver is a pri-140 yield-poll loop — the only
+    // non-yielding path inside it is the LSR data-ready drain. A stuck
+    // or phantom RX-ready bit (or an RX flood) would pin that band on
+    // its CPU forever without ever signaling the console — the -smp 4
+    // stallwatch gate reproduced exactly this shape (pri-140 input
+    // thread, dispatch count frozen at 1, COM1 silent while IRQ entries
+    // kept racing). The inner drain must be iteration-bounded so the
+    // loop always reaches the signal + yield.
+    let init = tree_src("init/src/main.rs");
+    let entry = init
+        .find("fn serial_input_thread_entry")
+        .expect("serial input driver must exist");
+    let body = &init[entry..entry + 6000];
+    assert!(
+        body.contains("drained <"),
+        "LSR drain loop must carry an iteration bound"
+    );
+}

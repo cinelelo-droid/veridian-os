@@ -1744,6 +1744,10 @@ $GateProfiles = [ordered]@{
         # raw serial log as [WATCHDOG] records — step Expects can't
         # name them (reply view tag-strips) and markers can't wait on
         # them (steps run only after the marker chain completes).
+        # The row reuses the full ~115-step interactive battery, so it
+        # needs the same TCG budget as the interactive row -- the 120 s
+        # default dies mid-battery and masks real wedges as step timeouts.
+        QemuTimeoutSec = 1200
         ExtraShellSteps = @(
             'stallwatch => armed=1',
             'stallwatch dump => dumps=',
