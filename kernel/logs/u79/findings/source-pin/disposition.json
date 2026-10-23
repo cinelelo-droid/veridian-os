@@ -1,0 +1,11 @@
+{
+  "scope": "Required inherited source pin, no production change.",
+  "attempt_head": "f66127585fc4ad37faae47b5880009bc43e851b5",
+  "selected_passed": 695,
+  "selected_failed": 1,
+  "test": "r_u57::tests::input_and_worker_intents_preserve_single_renderer_ownership",
+  "failure": "The pin required a local variable name browser in graphics::accept_files. U79 routes listing completion through workspace.files and preview bookkeeping through Workspace::preview_complete.",
+  "correction": "Retain the 696 selected cases and same43 exclusions. Assert provider-owned listing completion, provider invocation of Workspace preview completion, actual Browser completion in Workspace and no service I/O there.",
+  "compiled_test_cases": 16217,
+  "attempt_binary_sha256": "fe1b77ad1d61747af213f124c040c543900a72c8cfd05825ccd3f7779fd95d5a"
+}

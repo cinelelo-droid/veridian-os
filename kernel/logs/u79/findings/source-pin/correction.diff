@@ -1,0 +1,21 @@
+diff --git a/kernel/tests/r01a-host/src/r_u57.rs b/kernel/tests/r01a-host/src/r_u57.rs
+index 85256c97d..6c5c314d3 100644
+--- a/kernel/tests/r01a-host/src/r_u57.rs
++++ b/kernel/tests/r01a-host/src/r_u57.rs
+@@ -30,7 +30,15 @@ mod tests {
+         assert!(read_anchor("console/src/pointer_capture.rs").contains("Event::Click(intent.x, intent.y)"));
+         let graphics = read_anchor("console/src/graphics.rs");
+         assert!(graphics.contains("for _ in 0..15"));
+-        assert!(graphics.contains("browser.complete(completion.token, snapshot)"));
++        // U79: listing completion stays on the provider; preview bookkeeping
++        // now belongs to Workspace, still called only by that same provider.
++        let graphics_compact: String = graphics.split_whitespace().collect();
++        assert!(graphics_compact.contains("workspace.files.complete(completion.token,snapshot)"));
++        assert!(graphics_compact.contains("workspace.preview_complete(completion.token,data)"));
++        let workspace = read_anchor("console/src/workspace.rs");
++        let workspace_compact: String = workspace.split_whitespace().collect();
++        assert!(workspace_compact.contains("self.files.complete_preview(token,data)"));
++        assert!(!workspace.contains("services::list_files"));
+         assert!(graphics.contains("desktop.write(&mut Hidden, byte)"));
+         assert!(graphics.contains("workspace.paint(&mut strip, desktop.theme())"));
+         assert!(!graphics.contains("services::list_files"));

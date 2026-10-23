@@ -1,0 +1,23 @@
+{
+  "argv": [
+    "rustfmt",
+    "--edition",
+    "2024",
+    "--check",
+    "console/src/recent_documents.rs",
+    "console/src/file_jobs.rs",
+    "console/src/file_workflows.rs",
+    "console/src/file_workflows_view.rs",
+    "kernel/tests/r01a-host/fixtures/u79_file_workflows.rs.in"
+  ],
+  "head": "f66127585fc4ad37faae47b5880009bc43e851b5",
+  "exit": 0,
+  "finished": "2026-10-23T16:41:42.623853+00:00",
+  "source_sha256": {
+    "console/src/recent_documents.rs": "ef980c2e807b5f4f17f453e7e26f059c7bf7fccf4d881bca14b224c05b762075",
+    "console/src/file_jobs.rs": "58f7b14711562ff04e00cf99496a5cb3418f45f8aa03dd1e07a65c18a04bf7b8",
+    "console/src/file_workflows.rs": "6d1e809d114474a04acdd279b96043edaec0326a798ffe6291901ee692651d8b",
+    "console/src/file_workflows_view.rs": "999064b328fd365104ae2882280036e7346b5945856eed7e017355b2119905b3",
+    "kernel/tests/r01a-host/fixtures/u79_file_workflows.rs.in": "d0b6eaf44c0f1e14c6c54ab532420986084502e4489c8ca18a056f6ae4a50fc0"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "images": [
+    {
+      "name": "save-all-plan.png",
+      "sha256": "a6c0664a4ec4e69bdd739cffbd4073224acb9ecd3f457be4f59e2507d9557720",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "jobs-ready.png",
+      "sha256": "6f07cc6984bd718aa6d20e240ee341ad2be293c674f2c9569564dfc315dbf236",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "notes-saved.png",
+      "sha256": "4ebef5492acd87f56346bc6bbb66a3a3c4f29692ea8b0c3b7d9491ceaab95ed5",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "existing-destination.png",
+      "sha256": "c7a6c20b0fb5176e56fbb83126d9377440e7eb1609932b7b66c6a3ec051f0bbf",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "copy-selection.png",
+      "sha256": "da76755210e5805d7e7814b3bc02a26b996ef24b71b023d15896b658103da710",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "copies-complete.png",
+      "sha256": "e764bcd76a62fca1e8eab25bbcd1a8dfc1d0034731aad57b28c165f6614db8d3",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "document-library.png",
+      "sha256": "a706dcbb1f52a3be106c71ba94eeae081456c62e82effb732885831cc84c108b",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "open-with.png",
+      "sha256": "5948e838fe7f378ba51429482d70b7a1ab83c2520f3ff57c3862a9115b98e5bd",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    },
+    {
+      "name": "opened-markdown.png",
+      "sha256": "1bf96123af42a7ef49c815448bceb68e0f5848b08bf342ea5bbc3d5aa53493a6",
+      "inspection": "direct original PNG",
+      "notes": "Inspected native text, selected state, controls, clipping and surrounding desktop; no image editing."
+    }
+  ]
+}

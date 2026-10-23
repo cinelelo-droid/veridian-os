@@ -1,0 +1,733 @@
+{
+  "scope": "Generated inactive host/graphics executables only; original authored drivers and logs retained. Verified gzip archives replace generated executables.",
+  "files": [
+    {
+      "path": "/workspace/scratch/u58-carried-launch/native-tests",
+      "bytes": 8121400,
+      "sha256": "a3366bf1c8c15801725eb7ece4494d5b96708cbc5318111de24170c14401d624",
+      "archive": "/workspace/scratch/u79-generated-executables/u58-carried-launch__native-tests.gz",
+      "archive_sha256": "6c38e36772399f1a4d5fcf8d6fdda235b4eac282449b322a0b849a0b7db0bfce",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u56-carried-process/native-tests",
+      "bytes": 7839496,
+      "sha256": "2e9f48bab79bbd229ca968fa4e55b25562e118e35befb04342e62215e8064cfe",
+      "archive": "/workspace/scratch/u79-generated-executables/u56-carried-process__native-tests.gz",
+      "archive_sha256": "64fe70dd5735c0fd65bc4d95e23c8cbfdb37843ab3d892b4a1d3261e36dcebe6",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u44-carried-host/native-tests",
+      "bytes": 7738032,
+      "sha256": "8a4ee1489ca68ccd394cd4fd4cb63cceb172994d725549a0e24a57ed473623d9",
+      "archive": "/workspace/scratch/u79-generated-executables/u44-carried-host__native-tests.gz",
+      "archive_sha256": "b0845babfdaba7ce429eca4235b2d662d5ae42f1f0a170bb7ba7f0343044e2d0",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u72-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "ff010b545df5ddd4010cf81dce85f925f6b0d8cd2ab5c99aa525b57de3568d34",
+      "archive": "/workspace/scratch/u79-generated-executables/u72-process__native-tests.gz",
+      "archive_sha256": "a91d135d3df82de0a420b37bc8af49efedb4cef5df6a4944293203a23050094d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u66-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "74eb5887d24e131eb58b3c89c39e976689f2a562b9a4bfec32a0ce639e773856",
+      "archive": "/workspace/scratch/u79-generated-executables/u66-process__native-tests.gz",
+      "archive_sha256": "68e5ac6b20b2171b4bf341735c40fb0e2df0483739e770ea2982073654d95f1f",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u53-carried-launch/native-tests",
+      "bytes": 8121400,
+      "sha256": "551d5cc359a83de2c0b95de257c4a8878abf51b73ff14c29f08b8a62b48c7f9c",
+      "archive": "/workspace/scratch/u79-generated-executables/u53-carried-launch__native-tests.gz",
+      "archive_sha256": "f3fc06b41dbade18df5ad8c1f205d43591072d93156e011acf17fb454cb185e9",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u73-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "686581ce49a3834e01ac1f84d21250970b0ec084f8759f11711021228c5e2ba7",
+      "archive": "/workspace/scratch/u79-generated-executables/u73-launch__native-tests.gz",
+      "archive_sha256": "12bb9817fca302b84b8ce7c57fcb7c82a3ae49868415271b82b577ceb7dbfda6",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-host/native-tests",
+      "bytes": 7565576,
+      "sha256": "16331d4150c26848e58dee6635e6b9eeb00e740bfd5b5a090513e6428a9e4308",
+      "archive": "/workspace/scratch/u79-generated-executables/u51-host__native-tests.gz",
+      "archive_sha256": "36c6756139586d9e85ebf8a485e96d93e31057cb85a7b74eb6d8e4503527a2a9",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u57-carried-launch/native-tests",
+      "bytes": 8121400,
+      "sha256": "e5d83be15e042b8999d4558cc83d81d0975c92a42f53e8f51a0c759b7d28d145",
+      "archive": "/workspace/scratch/u79-generated-executables/u57-carried-launch__native-tests.gz",
+      "archive_sha256": "59d783d93cabe9271b4744b08a02a13880124276e6b6feadcf890eb6b09a5b1d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u63-sdk/native-tests",
+      "bytes": 9073568,
+      "sha256": "e4a900c49e6d8f504a16d7cc01ed8d55d2fbf88a60fed7f44f73c85b717cd2cb",
+      "archive": "/workspace/scratch/u79-generated-executables/u63-sdk__native-tests.gz",
+      "archive_sha256": "a248c5bcad01047213743771d66a0a511496abfac2d2fbf9c17612f1df992aff",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u61-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "f810a2620d0748e17c17d3e22d7fd18393cd04cb1e0b0126c50a738c640fe5ea",
+      "archive": "/workspace/scratch/u79-generated-executables/u61-process__native-tests.gz",
+      "archive_sha256": "21722d852887e3c16a8aa6acc8e7320b03a119e23c698b26341fd82666927f8b",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u68-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "d783cf7b39e25311467cfcdb2fb7e1f8dcfe3f24f93b52fe3046541748c49919",
+      "archive": "/workspace/scratch/u79-generated-executables/u68-process__native-tests.gz",
+      "archive_sha256": "69700dd3f65825c867bac34a5da871f524a5d22e8b903469386f0c77bfa62d59",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u68-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "2b7874cf97af801bbace4e0611a88b1b779be76ea4dbdf574f163d47b4e7f852",
+      "archive": "/workspace/scratch/u79-generated-executables/u68-launch__native-tests.gz",
+      "archive_sha256": "8abe3c539081ddcbf1266c50df43a2ff83bb0ee4dbb255be4f8957cf934a9b9e",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "5d6bcd54f66dbf2fa38304ea7567b675fc365b9ec09376c057ac7bc4f0711d05",
+      "archive": "/workspace/scratch/u79-generated-executables/u60-process__native-tests.gz",
+      "archive_sha256": "67530c6d8773400a8f5902eb499273d700f51e81e8529f516e85e9ca9f5456dd",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u61-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "434906cd635854ec91ae84b2f30143f16fed5e9aaaf585128e89e7cbccb122d8",
+      "archive": "/workspace/scratch/u79-generated-executables/u61-launch__native-tests.gz",
+      "archive_sha256": "1b85aa4c821900e6988646f24e68a9137fad8cb008a45cc3183c9831798bcd1a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-sdk/native-tests",
+      "bytes": 8388920,
+      "sha256": "ad6342cb9b4fcbaaa35f6c7efa077f0bc449abc4b97b7a6c035c8b31f77e41ad",
+      "archive": "/workspace/scratch/u79-generated-executables/u60-sdk__native-tests.gz",
+      "archive_sha256": "1871050aa7d9200d50bc868a2661d6a1e5f01f8f42dc5d1f74607e12081619b2",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "5abfe0c90fd56b5017ba13bed60b49aa7de36b6e6b2a63e713c46aec57905ed4",
+      "archive": "/workspace/scratch/u79-generated-executables/u75-launch__native-tests.gz",
+      "archive_sha256": "e8bfb67d594de047043f0c121a950400e8a51c80331b76f807ea5229760f65cb",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u74-sdk/native-tests",
+      "bytes": 9077680,
+      "sha256": "1530634296068c9215e2e928da0c1bea60f109a0c5591d8359112a42a0479839",
+      "archive": "/workspace/scratch/u79-generated-executables/u74-sdk__native-tests.gz",
+      "archive_sha256": "7a5e130e4ccec06b2e5631a253b7d04c0977059e2d47e8d0e6af5f787f483252",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u67-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "e3486ddf42985245491c2df7d9df2d5a182e7869b1d576d801f8ba8cc90e4569",
+      "archive": "/workspace/scratch/u79-generated-executables/u67-process__native-tests.gz",
+      "archive_sha256": "0b74d7cbd3727afebea0089e1e0b88e11b0efdb39ab703afd1aa1fdc6753c41f",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u65-sdk/native-tests",
+      "bytes": 9077680,
+      "sha256": "e1ac7a7d7fd2f29a730c423d5af8ec55a0cc61a3d3a2a216f0b1d81f17f9d686",
+      "archive": "/workspace/scratch/u79-generated-executables/u65-sdk__native-tests.gz",
+      "archive_sha256": "e63a9d7cbb3afb72740320c6f8565e233c2ff319954e77f8b88ef978252baaac",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u64-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "fcec71a54490377c8c47641618012eeab62d9fe158e2baf3d3722418c5c66146",
+      "archive": "/workspace/scratch/u79-generated-executables/u64-launch__native-tests.gz",
+      "archive_sha256": "9c7c25df7ba2300de4a2dc8e93fed58e23c88341a8f1ea42452817876702f3dd",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "20160a72cd95c9bea229ac77b4f08548407bf5746a636a500ddfed7c6d69419b",
+      "archive": "/workspace/scratch/u79-generated-executables/u71-launch__native-tests.gz",
+      "archive_sha256": "49e5bf9de7ad7caf1e34e08d49d99d8c49db4fe40e5806fb8936e775545af873",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u55-carried-process/native-tests",
+      "bytes": 7839496,
+      "sha256": "2d9687c137d2a0237cf0bdf60e26e664cb53c17a33bd550dee0210c8aecc5c8e",
+      "archive": "/workspace/scratch/u79-generated-executables/u55-carried-process__native-tests.gz",
+      "archive_sha256": "47d787be88ad10e53bc3fb6d4692ee7cdd13fd3eae9977048ab8f7269d8bba94",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u61-sdk/native-tests",
+      "bytes": 8388920,
+      "sha256": "606c5ff7cf894da7f4db276d591f427995d9d67a7a59a7648f707490b374e59c",
+      "archive": "/workspace/scratch/u79-generated-executables/u61-sdk__native-tests.gz",
+      "archive_sha256": "02af3e100ad59a767dea2b43f28c22d1c652f79800024162a5f88d463d8bd89c",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u63-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "4be9e56f06f98eea486d95d175f46f1b5786ace51b1b71a817afc1bfa21eff2d",
+      "archive": "/workspace/scratch/u79-generated-executables/u63-process__native-tests.gz",
+      "archive_sha256": "5821e82a0b6a936030e527c928379da3a18239b4384b5063a4186c81acc1cd4f",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u73-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "a0310f011909bda73952d13c046c2be7f9526f280f9f2544b55a0dd518c02ff4",
+      "archive": "/workspace/scratch/u79-generated-executables/u73-process__native-tests.gz",
+      "archive_sha256": "c6c8eb36a470779cd6f171448c054d500902796c12bfdd50e19706fe1600779b",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u54-carried-process/native-tests",
+      "bytes": 7839496,
+      "sha256": "fe6ef525612de19899cc1cfca79fefd0d2cceee11eacf5e08598a038e3b7e607",
+      "archive": "/workspace/scratch/u79-generated-executables/u54-carried-process__native-tests.gz",
+      "archive_sha256": "4714cd34832a7596f9bcc3f40b6a2f9675e1ea2b14d8f77660aca75f5e17ccb6",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u74-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "0604bb778c42033312691705f13465397099f8e33a24c0028c5f873fb71812a3",
+      "archive": "/workspace/scratch/u79-generated-executables/u74-launch__native-tests.gz",
+      "archive_sha256": "5e7f80949f584d620560b936534690ece96061b17639e64a0fdac4dc7b0ff2b1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u74-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "5f7e749035c4dc0b56a811a088b6fd0b3ca2c21263c17b02c27443bbd9db991a",
+      "archive": "/workspace/scratch/u79-generated-executables/u74-process__native-tests.gz",
+      "archive_sha256": "95353a5552a7e116b002b92d2183466f34435a5b8130f839461a8b80642e1a69",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u62-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "aad368d4a9221ddd7ee13f614c07fef21ca2262e7dcbfc8ee1432ec223bc66dd",
+      "archive": "/workspace/scratch/u79-generated-executables/u62-process__native-tests.gz",
+      "archive_sha256": "4f31221b3d63304b07b09fba7c5eb9fb8478205e9bd68cb1114284cb41819a78",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "83e06e0285b9637753d1ebc4354e9e7c396a1bb9799df5ef05cff650e902816b",
+      "archive": "/workspace/scratch/u79-generated-executables/u60-launch__native-tests.gz",
+      "archive_sha256": "682065baed0ff397ccc632a4158415df1d6165f65e5e8b182248c8977b231e09",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u52-host/native-tests",
+      "bytes": 7834936,
+      "sha256": "1dd13642bf69f8b91666b169ee6681ebe5c63a2e2acd6949721377425d315ae6",
+      "archive": "/workspace/scratch/u79-generated-executables/u52-host__native-tests.gz",
+      "archive_sha256": "33085d8a48c1a01dfe4ecb5d669d24f466156fe5a0e640c58e63c2bbf3fbae03",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-carried-launch/native-tests",
+      "bytes": 8121400,
+      "sha256": "bc1a0121682c94dffa6064ef96bf501eba3ef5dd846b8695566b04ae9988da16",
+      "archive": "/workspace/scratch/u79-generated-executables/u51-carried-launch__native-tests.gz",
+      "archive_sha256": "02a9486e73ba718da241fbd5a0ab63979b4c49af36e9b3d130aa5c6583171c06",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-host-drive-rebased/native-tests",
+      "bytes": 7697848,
+      "sha256": "8df3b409f5d335cf722ca99a9fced7660cddaf7f0d18f6e1f842d6d2f878bf31",
+      "archive": "/workspace/scratch/u79-generated-executables/u41-host-drive-rebased__native-tests.gz",
+      "archive_sha256": "a7d8cb301a0bc04da63eea8804d9a2e81cb1f335349643d3e38a3debeeb192e3",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u42-native-host/native-tests",
+      "bytes": 7474656,
+      "sha256": "e5b7b7ee282ed44d80eda97338288587a920001d9e13ad9bee6f01975b4507bf",
+      "archive": "/workspace/scratch/u79-generated-executables/u42-native-host__native-tests.gz",
+      "archive_sha256": "9df21c6796feef282c59d4ab35dcd8074b42ddcb0a1157a52d1e58673742866a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u59-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "d22e977338876bbefbe671dcfb3a15ed6c2985086a24aee1203888aeeaf4e515",
+      "archive": "/workspace/scratch/u79-generated-executables/u59-process__native-tests.gz",
+      "archive_sha256": "695dd21314c6462579bf9ab517e1a32ba0af0000d1d6b56312c34c546b4f42fe",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u69-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "e594453229f0dd32dae3aa1db02e12cab709393ccc8a7d8b157c5f547d16c302",
+      "archive": "/workspace/scratch/u79-generated-executables/u69-launch__native-tests.gz",
+      "archive_sha256": "9a6d05d0091b728b934613a2814aa4b052518422c158b35d182bf09161d940bc",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u44-host/native-tests",
+      "bytes": 7810048,
+      "sha256": "fa53da07d9daa4895cf9ca579eba2097b334c9bef146567dcde31a81af2d934a",
+      "archive": "/workspace/scratch/u79-generated-executables/u44-host__native-tests.gz",
+      "archive_sha256": "e49749a15bce555cdc72d9bf0527a17852b552aae633ceddfebf47aa22d9ce9c",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u53-carried-process/native-tests",
+      "bytes": 7839496,
+      "sha256": "24b1203e44cb348fa2965338b6c59b22c02de6da0459e0a09358b667ee04a1ee",
+      "archive": "/workspace/scratch/u79-generated-executables/u53-carried-process__native-tests.gz",
+      "archive_sha256": "59741ac692572d1f751d59309cde560c5bb9fbbe6c43641498fa36fcfa80c64a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u54-carried-launch/native-tests",
+      "bytes": 8121400,
+      "sha256": "05e34595652fbb7806850c903a52a9485f476a30164a7bc8f9ac6580dc12f587",
+      "archive": "/workspace/scratch/u79-generated-executables/u54-carried-launch__native-tests.gz",
+      "archive_sha256": "ef6812bfc4ec3c9049c89d72498c3a1ac688ce78bb7775dd9a0d142d7c59376d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u67-sdk/native-tests",
+      "bytes": 9077680,
+      "sha256": "64c4c32d00e51c868c6efc30d105a8c99d276d223ba03461d2dd53769705ffd2",
+      "archive": "/workspace/scratch/u79-generated-executables/u67-sdk__native-tests.gz",
+      "archive_sha256": "16fe6fd31140f5730dab244c9378d70a8d2de51ad8011700352fe7aacf46f31d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u70-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "20de35d73e0f6abcdf6858535838bc8ae75d5693287d5015b75d3ff5f759f759",
+      "archive": "/workspace/scratch/u79-generated-executables/u70-process__native-tests.gz",
+      "archive_sha256": "488b89088b691e5af84c559f8d9b4d24595d020548b0457673367725f709b27f",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u48-carried-host/native-tests",
+      "bytes": 7746920,
+      "sha256": "6747f37908e2196fcebabf6754ef11ac05ef45ae121ea7fcc550d7a5714607c4",
+      "archive": "/workspace/scratch/u79-generated-executables/u48-carried-host__native-tests.gz",
+      "archive_sha256": "b3139704322af59a304236f316440c080ee501b78f2fce2162baa2c001c0951b",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u62-sdk/native-tests",
+      "bytes": 8388920,
+      "sha256": "3fa08aaf9c21dfa7e1efa6e85dc0e377d093691206417ab64a9e54c54617fb2c",
+      "archive": "/workspace/scratch/u79-generated-executables/u62-sdk__native-tests.gz",
+      "archive_sha256": "e7fbad72c40f6b5838f7a74eb69f64aead5c876c337abcdbf7e99538189bb8bd",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u72-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "37eb0c8e12f6366cb71f4d568566b923a0b54f38a54230b2a2bd7731603a1661",
+      "archive": "/workspace/scratch/u79-generated-executables/u72-launch__native-tests.gz",
+      "archive_sha256": "1d6c424363d82a4d1fd21b02c09e5a062d30e4e4593ab184f3590651497391ae",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-host-drive-final/native-tests",
+      "bytes": 7697848,
+      "sha256": "1c4b6868b1f6afc4eb18f440ffe54e1b85d5cd7f3becba28eff51a88ff63612d",
+      "archive": "/workspace/scratch/u79-generated-executables/u41-host-drive-final__native-tests.gz",
+      "archive_sha256": "2df8dfd12f654a9e30b7445518d8fd112753701fcf24d687b6cef29afd531e45",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "e34b46a7aeee6f3cb39dde62a7d127fc640465b7bece5e80aa828cdb28339016",
+      "archive": "/workspace/scratch/u79-generated-executables/u75-process__native-tests.gz",
+      "archive_sha256": "70455fed3e7c5f4879615941481182aed8efc04ace0e484a4fb84daa5f48a60f",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u78-gui-release/graphics-tests",
+      "bytes": 11013752,
+      "sha256": "24d960818903ca41acecf0aedb5a0f3f4e0dcd5effda1a54423dbf774eff8853",
+      "archive": "/workspace/scratch/u79-generated-executables/u78-gui-release__graphics-tests.gz",
+      "archive_sha256": "6513fe72f7db30c1c25c43c3879b717427c46532e102ae428922663c0cf7fdf0",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u64-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "e6b4ffd2b29cd4222a0cdbb1a43810003deea588eead57d5a2f04fcc5dc67980",
+      "archive": "/workspace/scratch/u79-generated-executables/u64-process__native-tests.gz",
+      "archive_sha256": "d897d73f4aea41bf5590192486fe5621f7ac4aeee96e944875c6944856e9d799",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u48-host/native-tests",
+      "bytes": 9076744,
+      "sha256": "40f335b3878e78e65882263de8773d4c1f7a8b663cd3d1ee1ea80821ab9fbc55",
+      "archive": "/workspace/scratch/u79-generated-executables/u48-host__native-tests.gz",
+      "archive_sha256": "96eeaa907a17fc834238f8272c1873781828488e52822483361ed10f13569175",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u58-sdk-final/native-tests",
+      "bytes": 8388904,
+      "sha256": "dc60c3b5be5fbb1c0a877a6602196838689cd57e23f953c093f08095cef41983",
+      "archive": "/workspace/scratch/u79-generated-executables/u58-sdk-final__native-tests.gz",
+      "archive_sha256": "6ff8e39b0956e9c886d729e51cf9eebce9efbcaba2850ef4fd0c51b8bff7f877",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u49-u41-host/native-tests",
+      "bytes": 7697848,
+      "sha256": "0eda4f3c4855349fbad16300bcbeb496bce1cb727d39ce4b7cf6c9bfddc5fbe8",
+      "archive": "/workspace/scratch/u79-generated-executables/u49-u41-host__native-tests.gz",
+      "archive_sha256": "e6bc0e2fd89e34ffa1534aa4ef442ab8054b8f9861c54f402ae60ed875fa7799",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u69-sdk/native-tests",
+      "bytes": 9077680,
+      "sha256": "a075836779741ef5e01822b25c3f16a862c92706e00ed140718d428a4d7246c1",
+      "archive": "/workspace/scratch/u79-generated-executables/u69-sdk__native-tests.gz",
+      "archive_sha256": "993f5bc34a76b8664cba26e91ab5fb65fa34b03836ac5b793bf18a322c6d3a36",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-host/native-tests",
+      "bytes": 7349712,
+      "sha256": "31d83aca283bc4637a5f2a937bd15549fdd281c3c85af890febc7128b32b2c38",
+      "archive": "/workspace/scratch/u79-generated-executables/u50-host__native-tests.gz",
+      "archive_sha256": "0522442bdab7f4e38d27597e2912c52039f67b7c9637124d6b52cca0294ac866",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u70-sdk/native-tests",
+      "bytes": 9077680,
+      "sha256": "6fb3d753fbbbfbf639b5241404468b7b3775d9e91a07ac09fe86d1aabfd74686",
+      "archive": "/workspace/scratch/u79-generated-executables/u70-sdk__native-tests.gz",
+      "archive_sha256": "a90d45a6c5b124cb94422d0a8072186d162468878b660024b852fdc510465447",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u67-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "1c316fad10e1f52f78d51c406a4cc47663d87846e983d59248390a32e87c3fb6",
+      "archive": "/workspace/scratch/u79-generated-executables/u67-launch__native-tests.gz",
+      "archive_sha256": "9281ad02e6e42bdb04e730caf12b8841dd9b463003a2bc2a741aca1f0c92cc67",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u66-sdk/native-tests",
+      "bytes": 9077680,
+      "sha256": "6d40f7682466a02f1f7de315edb83fc6a1d2619ca7af4bde9c3fa236489e6ab8",
+      "archive": "/workspace/scratch/u79-generated-executables/u66-sdk__native-tests.gz",
+      "archive_sha256": "a799301cf8038894a444fb97bc1fd2ca5e586332ed63f7e7f699f8cd2dde66de",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u55-carried-launch/native-tests",
+      "bytes": 8121400,
+      "sha256": "d36bd0b7512e9ce827597aa2a2891ac2fb87051528c958fe1e789e26f65b25f9",
+      "archive": "/workspace/scratch/u79-generated-executables/u55-carried-launch__native-tests.gz",
+      "archive_sha256": "cb588dcc0500c2b8fc17eebab6caef30469ef745c01b5d19b8c88ad3dc67969c",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u62-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "dc1a9aca280a856627df9c35daf1ca3cef58e2db492cb8ea0413db56bdeb3e47",
+      "archive": "/workspace/scratch/u79-generated-executables/u62-launch__native-tests.gz",
+      "archive_sha256": "23f933075e2b2bfb0d29d047abb06e704dc39e51039d77e4dbd63bbeee9ca8d3",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u49-carried-host/native-tests",
+      "bytes": 9076760,
+      "sha256": "ad57278ecd8657f99f57b2e162e480fd16f49945008cfb7c944aed143c16642b",
+      "archive": "/workspace/scratch/u79-generated-executables/u49-carried-host__native-tests.gz",
+      "archive_sha256": "367018a42dfd952ce816c6803113e1fe19d73cec43a99f03d0783efaa8998b5c",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u64-sdk/native-tests",
+      "bytes": 9073568,
+      "sha256": "3e57f8e15a48668a466a80eefb150f2cd7145150fe9e97a0c1b5eb6c93cab391",
+      "archive": "/workspace/scratch/u79-generated-executables/u64-sdk__native-tests.gz",
+      "archive_sha256": "cfd6dce8578fe315c123d72faacf7c2a20172b55660e6a5ad9716cb41bd5bb3d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u46-host/native-tests",
+      "bytes": 8665728,
+      "sha256": "135857a18da20333d72f806f0bd41cca7984dfe5f6ad3581547a9c25e3862ed7",
+      "archive": "/workspace/scratch/u79-generated-executables/u46-host__native-tests.gz",
+      "archive_sha256": "a6d3e27e8f85d884bc03212ee6443ea93ef1d85ff282f4edc9932c77c3225350",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "32a1403bb96a9dc4af98c54f490bf9394c15dd0314204e0d3de5d7b81a1bc9ad",
+      "archive": "/workspace/scratch/u79-generated-executables/u71-process__native-tests.gz",
+      "archive_sha256": "ae3b105bad2770ffe49ec4f5fb0eb027b424a4d5cf82fa6ea7ef6e4d1c6a9426",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u57-carried-process/native-tests",
+      "bytes": 7839496,
+      "sha256": "d3809f998fe83b02705d084b4851646d970800c831520385a787fbac66426375",
+      "archive": "/workspace/scratch/u79-generated-executables/u57-carried-process__native-tests.gz",
+      "archive_sha256": "19afa710d3491f2677b21bb03f052228e2ccaddb6834681f17e052832be2858e",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u45-host/native-tests",
+      "bytes": 8373864,
+      "sha256": "4d83bee37fda1218d384be8ad35e893a154ae8b01c3a8e87088f3fc4b14ecfeb",
+      "archive": "/workspace/scratch/u79-generated-executables/u45-host__native-tests.gz",
+      "archive_sha256": "b7584d5fb4d98bafd513b7e66c388b5d23c16e166e05c39db7d4623a66ad6bb4",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u73-sdk/native-tests",
+      "bytes": 9077680,
+      "sha256": "2a56470e2cbb0ec7656c5da5e7035426376a64235c99f0ebf28312604aa6a846",
+      "archive": "/workspace/scratch/u79-generated-executables/u73-sdk__native-tests.gz",
+      "archive_sha256": "6654ab9f586834c74f4f7fdee7c13d841ca9583dba0dd8155818f8baffb4a04c",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u68-sdk/native-tests",
+      "bytes": 9077680,
+      "sha256": "ee6f7ff667f006d34905c2ea4af070ea885aa48ff1afb66fb0ef456362d7d896",
+      "archive": "/workspace/scratch/u79-generated-executables/u68-sdk__native-tests.gz",
+      "archive_sha256": "61411c5a0c83463bd426e3445ea4ca0a47effd43256fde1216ffa19546cabdeb",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u65-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "2f9f9b66912c6e271a33668d13ff4aa4f10d6dc0e08b49212f9b7c1e5b223b92",
+      "archive": "/workspace/scratch/u79-generated-executables/u65-process__native-tests.gz",
+      "archive_sha256": "cd00ab8e10fe5695e347abe9b737eade729ec9dba02bdc2546a50bda205bcb1c",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u58-carried-process/native-tests",
+      "bytes": 7839496,
+      "sha256": "c3ff03417fb7b26e5cbcb6593978594c0491de1a235a351b2d4cf53dfc76abf1",
+      "archive": "/workspace/scratch/u79-generated-executables/u58-carried-process__native-tests.gz",
+      "archive_sha256": "20d50088d2ed3f686e06e7042bb6f7aa8ccf6692f143b9f066ceb8c320033ac1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u70-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "5f7ede0e557d0c521b523e4f794ee72bbad3fa76aba8c7f46785cbe237fd0b2b",
+      "archive": "/workspace/scratch/u79-generated-executables/u70-launch__native-tests.gz",
+      "archive_sha256": "9467efc4de29c6bd5de87a011e0887e20a809bad8cb894ea4749fdee82d186d0",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u46-carried-host/native-tests",
+      "bytes": 7746520,
+      "sha256": "7f1c372baff98258e076b0b5cf7ab99f1ef96e5d6d813b913cfa760bbb9a264d",
+      "archive": "/workspace/scratch/u79-generated-executables/u46-carried-host__native-tests.gz",
+      "archive_sha256": "470634438c465ad787c89497ecf8f5593ce3e97ada93fd6142e0322d7171210f",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u52-carried-launch/native-tests",
+      "bytes": 8121400,
+      "sha256": "3a0272c843e08a95976655dbe35a7551b11f9f17194e5238c8a006a0ead30c24",
+      "archive": "/workspace/scratch/u79-generated-executables/u52-carried-launch__native-tests.gz",
+      "archive_sha256": "a9b1e0c8bb80879fce925ae342292c5c4656b07be71d0dfad4625281df7d0042",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-sdk/native-tests",
+      "bytes": 9077680,
+      "sha256": "06f7b31025a2d9ac68d835abcd9a28589667c40509f7476b4368847d7fedef16",
+      "archive": "/workspace/scratch/u79-generated-executables/u75-sdk__native-tests.gz",
+      "archive_sha256": "710e2822843735b7342544f2b57a5d018d64baf6c04373c823d16315f0620e75",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u47-host/native-tests",
+      "bytes": 8922368,
+      "sha256": "1bd333824dd518dd87e6a2b7f4e1d005289ea169b7fc5a695fbafbc8348ea89b",
+      "archive": "/workspace/scratch/u79-generated-executables/u47-host__native-tests.gz",
+      "archive_sha256": "93fed27dd6b71fcbf863d39da64d4ecce2245cb162594dab8c62818243544829",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u56-carried-launch/native-tests",
+      "bytes": 8121400,
+      "sha256": "d9b4f7379d9e8b32dae537118e17116d293b33955d6902749ff1e4702213cd89",
+      "archive": "/workspace/scratch/u79-generated-executables/u56-carried-launch__native-tests.gz",
+      "archive_sha256": "5827121ca432e45f7a3d8a8379eda2440b22c49da5dcb9651cd1e65fc95c5f56",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u66-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "3853db955ba35cbb30f4edf9b6f7fe39ea23697e30295c01edd07979384293c6",
+      "archive": "/workspace/scratch/u79-generated-executables/u66-launch__native-tests.gz",
+      "archive_sha256": "9810a1fb352b1108027b63aaabd0fc3b555f8fb47a468a3184ea55ce2dea303d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u63-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "eb6458962c9517a79326ae7a5d069ddde95e3d9dc33330c183fdef9f3b1e59e3",
+      "archive": "/workspace/scratch/u79-generated-executables/u63-launch__native-tests.gz",
+      "archive_sha256": "0e0bc255b1958c13372778b705d6832289ba91b1a34828cc1bf9de6dd721c540",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-sdk/native-tests",
+      "bytes": 9077680,
+      "sha256": "1acff117d66a4f59fb04b9c0a69bf4a5b894f18722347c22e8dddd4a9131983f",
+      "archive": "/workspace/scratch/u79-generated-executables/u71-sdk__native-tests.gz",
+      "archive_sha256": "d81002be05303e9420d703ee23006667ccf6c2086e0c42ea80f9be7d9f69cb0e",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-host-drive/native-tests",
+      "bytes": 7684904,
+      "sha256": "123bab9a51920fd704db7f9b265b721d5f11e9df59edc2ad3492d343d37e17d5",
+      "archive": "/workspace/scratch/u79-generated-executables/u41-host-drive__native-tests.gz",
+      "archive_sha256": "2a886138ff3c9a4176da35a12204103a2b53d2ab62ef660061a6a62b766ef285",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u65-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "aa02e7222f154f7d2ce6b71bef2c4c0b52821953acdb889fb5a5995bdedc3875",
+      "archive": "/workspace/scratch/u79-generated-executables/u65-launch__native-tests.gz",
+      "archive_sha256": "0d19791d268f9c32a7b33d23d4f24dda7631893058680c0ee61cf4aa6830df63",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u69-process/native-tests",
+      "bytes": 7839480,
+      "sha256": "93ef1c270b86ff6ac8c49eb9610227f9246693130fc130882acfb794587866eb",
+      "archive": "/workspace/scratch/u79-generated-executables/u69-process__native-tests.gz",
+      "archive_sha256": "dfad4452ede99c44dfa742752d5c74e63568e961ea6f52710352f51fc10f15c8",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u49-host/native-tests",
+      "bytes": 8117744,
+      "sha256": "4c47d9b7fe606081a1fd8621782c854c2e210f3b016ae9fa7058186db2b6858d",
+      "archive": "/workspace/scratch/u79-generated-executables/u49-host__native-tests.gz",
+      "archive_sha256": "5181ec12cc0809a3b9916edb5ed46d5f35945c395b643b1e042c40e6bc96e0e7",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u47-carried-host/native-tests",
+      "bytes": 7746776,
+      "sha256": "67b138d5dd725002af2f00cf095bdb49a2eadef35fb2a168a795fa26b7613bc1",
+      "archive": "/workspace/scratch/u79-generated-executables/u47-carried-host__native-tests.gz",
+      "archive_sha256": "f101cd0315ca0092937d42ed98dd32a06f4c0fbc6c16201ee6ad4523391c056b",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u72-sdk/native-tests",
+      "bytes": 9077680,
+      "sha256": "3b65c89630447fc4d7b557c97e7f69bd3f50d28c9bb334d4034bff16d0edad44",
+      "archive": "/workspace/scratch/u79-generated-executables/u72-sdk__native-tests.gz",
+      "archive_sha256": "0e5633d3c9121f3c742773e0d7715ecade03cc517cc9e9d73599c1fd85fd75e8",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u52-host-final/native-tests",
+      "bytes": 7839496,
+      "sha256": "1a79e1b46685993b8b236b578c74c519511405688de3d68d92bb5259b29cdffa",
+      "archive": "/workspace/scratch/u79-generated-executables/u52-host-final__native-tests.gz",
+      "archive_sha256": "634ad16e0377951b9e8ab67b533a7ff431201dd25910074bc907423da7b8a612",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u43-host/native-tests",
+      "bytes": 7708000,
+      "sha256": "f77ba42e0ef57aaa5c69d174babdc9f220b4deba9da256ae188d2cf5de5f21d6",
+      "archive": "/workspace/scratch/u79-generated-executables/u43-host__native-tests.gz",
+      "archive_sha256": "7ec18df4fe1e1993b0619b78213af078c94696f819376a48934379523de23462",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u52-carried-process/native-tests",
+      "bytes": 7709168,
+      "sha256": "42c417d0945cdf33734eb8a9b4de9f9b6e5f950c782391d1437f4b9d426adf44",
+      "archive": "/workspace/scratch/u79-generated-executables/u52-carried-process__native-tests.gz",
+      "archive_sha256": "6459e4f18a4e8fc6c752d0519b64a1bbd2702e8c3240974dc919540ef45c4746",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-before-host/native-tests",
+      "bytes": 7344112,
+      "sha256": "56affe2d96c6a00a70e24696965741d06ae3733a6f80bf4b4d1fe8fa18695551",
+      "archive": "/workspace/scratch/u79-generated-executables/u50-before-host__native-tests.gz",
+      "archive_sha256": "4491e12ff7db7fc6ffe75023a9d0a73172c539895e97fe6e4463173408fbbb45",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u59-sdk/native-tests",
+      "bytes": 8388920,
+      "sha256": "3aec7fd793366b86013c16e2edc794e5e5e0f2f70498b83ac9dc8cac6af1ca1c",
+      "archive": "/workspace/scratch/u79-generated-executables/u59-sdk__native-tests.gz",
+      "archive_sha256": "90b4394717d2c323337af154303e7458fc1337d287981a1d83119bc3fd8a1a28",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u45-carried-host/native-tests",
+      "bytes": 7738032,
+      "sha256": "72f99f5e56afc2d77a2e0162943345d816845285f988bb2d1bf9977be6c892c2",
+      "archive": "/workspace/scratch/u79-generated-executables/u45-carried-host__native-tests.gz",
+      "archive_sha256": "6e76db5b3e805ef5cb27a1172f413b013dc1479a5aab7fcf1a9b76fefeaa059b",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u59-launch/native-tests",
+      "bytes": 8121384,
+      "sha256": "64b8994e75d328fd8383ba4c6504ae72d48cb5f33ddee810b8bfb3e572ab2d99",
+      "archive": "/workspace/scratch/u79-generated-executables/u59-launch__native-tests.gz",
+      "archive_sha256": "5c6e23d5db0e2ae230fa2d2edddc2f37938179f90cab3b9bbca04d4f7245342c",
+      "verified": true
+    }
+  ]
+}
