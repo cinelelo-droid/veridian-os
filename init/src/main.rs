@@ -923,6 +923,9 @@ fn echo_srv_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5: 
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
+            lateout("r12") _,
+            lateout("r13") _,
+            lateout("r14") _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -955,6 +958,8 @@ fn echo_srv_syscall7(
             inout("r8") arg5 => _,
             inout("r9") arg6 => _,
             inout("r12") arg7 => _,
+            lateout("r13") _,
+            lateout("r14") _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -1329,6 +1334,9 @@ fn shmem_srv_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5:
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
+            lateout("r12") _,
+            lateout("r13") _,
+            lateout("r14") _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -3874,15 +3882,15 @@ fn reg_doomed_client_entry() -> ! {
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_CALL => word0,
-            in("rdi") CPTR_REGISTRY_ENDPOINT,
-            in("rsi") 2u64, // OP_LOOKUP (libveridian::ipc)
-            in("rdx") 0u64, // label
-            in("r10") 4u64, // extra words — keeps the CALL off the fastpath
-            in("r8") name.as_ptr() as u64,
-            in("r9") 0u64,
-            in("r12") 0u64,
-            in("r13") 0u64,
-            in("r14") &mut out as *mut RecvOutput as u64,
+            inout("rdi") CPTR_REGISTRY_ENDPOINT => _,
+            inout("rsi") 2u64 => _, // OP_LOOKUP (libveridian::ipc)
+            inout("rdx") 0u64 => _, // label
+            inout("r10") 4u64 => _, // extra words — keeps the CALL off the fastpath
+            inout("r8") name.as_ptr() as u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") &mut out as *mut RecvOutput as u64 => _,
             in("r15") 50_000u64, // IPC deadline (us) — fires mid reply-wait
             out("rcx") _,
             out("r11") _,
@@ -3938,15 +3946,15 @@ fn reg_lookup_call(out: &mut RecvOutput, timeout_us: u64) -> u64 {
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_CALL => word0,
-            in("rdi") CPTR_REGISTRY_ENDPOINT,
-            in("rsi") 2u64, // OP_LOOKUP (libveridian::ipc)
-            in("rdx") 0u64, // label
-            in("r10") 4u64, // extra words: the (empty) service name
-            in("r8") name.as_ptr() as u64,
-            in("r9") 0u64,
-            in("r12") 0u64,
-            in("r13") 0u64,
-            in("r14") out as *mut RecvOutput as u64,
+            inout("rdi") CPTR_REGISTRY_ENDPOINT => _,
+            inout("rsi") 2u64 => _, // OP_LOOKUP (libveridian::ipc)
+            inout("rdx") 0u64 => _, // label
+            inout("r10") 4u64 => _, // extra words: the (empty) service name
+            inout("r8") name.as_ptr() as u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") out as *mut RecvOutput as u64 => _,
             in("r15") timeout_us,
             out("rcx") _,
             out("r11") _,
@@ -4017,18 +4025,18 @@ fn l07_registry_call(
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_CALL => word0,
-            // rdi/rsi are pure inputs on the CALLER side — unlike the
-            // receive side, the reply path updates the caller's rdx/r8/
-            // r9/r10/r12/r13/r14 but leaves rdi and rsi holding the sent
-            // values. The r14 copyout fills sender_tid/badge correctly.
-            in("rdi") endpoint_cptr,
-            in("rsi") op,
-            in("rdx") 0u64,
-            in("r10") 4u64,
-            in("r8") name_words.as_ptr() as u64,
+            // The slowpath reply leaves rdi/rsi holding the sent values,
+            // but the IPC fastpath reply zeroes them and never restores
+            // r8-r10 — every kernel-written reg is an output (lane B4).
+            // The r14 copyout fills sender_tid/badge correctly.
+            inout("rdi") endpoint_cptr => _,
+            inout("rsi") op => _,
+            inout("rdx") 0u64 => _,
+            inout("r10") 4u64 => _,
+            inout("r8") name_words.as_ptr() as u64 => _,
             inout("r9") caps.len() as u64 => out.extra_caps_count,
             inout("r12") caps_ptr => cap_slots_ptr,
-            in("r13") 0u64,
+            inout("r13") 0u64 => _,
             inout("r14") out as *mut RecvOutput as u64 => _,
             in("r15") timeout_us,
             out("rcx") _,
@@ -4092,11 +4100,11 @@ fn l07_call_deadline(endpoint_cptr: u64, word0: u64, timeout_us: u64) -> u64 {
             inout("rdi") endpoint_cptr => _,
             inout("rsi") word0 => _,
             inout("rdx") 0u64 => _,
-            in("r10") 0u64,
-            in("r8") 0u64,
-            in("r9") 0u64,
-            in("r12") 0u64,
-            in("r13") 0u64,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
             inout("r14") &mut out as *mut RecvOutput as u64 => _,
             in("r15") timeout_us,
             out("rcx") _,
@@ -4220,12 +4228,13 @@ fn l07_svc_reply_recv(out: &mut RecvOutput, reply_word0: u64) -> u64 {
             inout("rdi") L07_SVC_ENDPOINT_SLOT => out.badge,
             inout("rsi") reply_word0 => out.sender_tid,
             inout("rdx") 0u64 => out.label,
-            in("r10") 0u64,
-            in("r8") 0u64,
-            in("r9") 0u64,
-            in("r12") 0u64,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
             inout("r14") out as *mut RecvOutput as u64 => _,
             in("r15") 0u64,
+            lateout("r13") _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -6064,6 +6073,9 @@ fn console_srv_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
+            lateout("r12") _,
+            lateout("r13") _,
+            lateout("r14") _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -6097,6 +6109,8 @@ fn console_srv_syscall7(
             inout("r8") arg5 => _,
             inout("r9") arg6 => _,
             inout("r12") arg7 => _,
+            lateout("r13") _,
+            lateout("r14") _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -9659,6 +9673,9 @@ fn shell_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5: u64
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
+            lateout("r12") _,
+            lateout("r13") _,
+            lateout("r14") _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)

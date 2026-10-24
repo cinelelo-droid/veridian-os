@@ -133,6 +133,12 @@ FUZZ_SUITES=(
   "phase4-fuzz-replay|kernel/tests/phase4-fuzz/fuzz/Cargo.toml"
 )
 
+# name | command (run from the repo root). Source-pin scripts: no cargo, no
+# target triple; they print a libtest-style "test result:" line.
+SCRIPT_SUITES=(
+  "asm-syscall-clobbers|python3 tools/asm-syscall-clobber-check.py"
+)
+
 if [ "${1:-}" = "--setup" ]; then
   set -e
   # cc/c++ are needed by every suite (linker) and by libfuzzer-sys's build
@@ -144,7 +150,7 @@ if [ "${1:-}" = "--setup" ]; then
   exit 0
 fi
 if [ "${1:-}" = "--list" ]; then
-  for s in "${SUITES[@]}" "${FUZZ_SUITES[@]}"; do echo "${s%%|*}"; done
+  for s in "${SUITES[@]}" "${FUZZ_SUITES[@]}" "${SCRIPT_SUITES[@]}"; do echo "${s%%|*}"; done
   exit 0
 fi
 
@@ -238,6 +244,24 @@ for s in "${FUZZ_SUITES[@]}"; do
   elif [ "$f" -gt 0 ]; then status="FAIL"; BAD=$((BAD+1)); grep -E '^replay .* FAILED$' "$log" | sed 's/^/    /'; fi
   TOT_P=$((TOT_P+p)); TOT_F=$((TOT_F+f))
   ROWS+=("$(printf '%-28s %-10s %7d %7d %8d %6ss  %s (%s)' "$name" "$status" "$p" "$f" 0 "$secs" "$NATIVE" "replay")")
+done
+
+for s in "${SCRIPT_SUITES[@]}"; do
+  IFS='|' read -r name cmd <<<"$s"
+  want "$name" || continue
+  log="$LOGDIR/script/$name.log"; mkdir -p "$LOGDIR/script"
+  echo "=== $name ($cmd) [source pin] -> $log"
+  start=$(date +%s)
+  # shellcheck disable=SC2086
+  (cd "$REPO" && $cmd) >"$log" 2>&1
+  rc=$?
+  secs=$(( $(date +%s) - start ))
+  read -r p f < <(awk '/^test result:/ { for (k=1;k<=NF;k++){ if($(k+1) ~ /^passed;?/) p+=$k; if($(k+1) ~ /^failed;?/) f+=$k } }
+      END { printf "%d %d\n", p, f }' "$log")
+  status="ok"
+  if [ "$rc" -ne 0 ]; then status="FAIL"; BAD=$((BAD+1)); grep -E '^(VIOLATION|KERNEL-PIN)' "$log" | sed 's/^/    /'; fi
+  TOT_P=$((TOT_P+p)); TOT_F=$((TOT_F+f))
+  ROWS+=("$(printf '%-28s %-10s %7d %7d %8d %6ss  %s' "$name" "$status" "$p" "$f" 0 "$secs" "script")")
 done
 
 echo
