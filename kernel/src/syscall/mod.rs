@@ -4535,7 +4535,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 // Re-pinning it would poison every later
                                 // reply attempt on this server (SEC-15).
                                 crate::serial_println!(
-                                    "[SYSCALL] SYS_REPLY_RECV: reply target {} slot reused or wait ended before frame write -- dropping dead pairing",
+                                    "[SYSCALL] SYS_REPLY_RECV: reply target {} slot reused before frame write (or its wait timed out) -- dropping dead pairing",
                                     tx_idx
                                 );
                                 return u64::MAX;

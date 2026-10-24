@@ -698,7 +698,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             // IPC-LR: `ipc_timed_out` joins the gate (a timer-marked wait
             // awaiting its deferred wake is dead), and the pin is handed
             // BACK to the slowpath instead of being dropped here: the
-            // fastpath `return 0` used to leave `reply_thread` consumed, so
+            // fastpath bail-out used to leave `reply_thread` consumed, so
             // the slowpath took None and the server's reply vanished with
             // no failure reported. The slowpath re-runs the same gate,
             // drops the dead pin there (it is never re-published), and

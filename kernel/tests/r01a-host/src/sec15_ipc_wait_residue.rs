@@ -360,27 +360,44 @@ mod tests {
     }
 
     /// The fastpath reply arm authenticates the caller-side pin
-    /// (`belongs_to`), drops dead pairings, and drains residue before
-    /// the server's own re-park.
+    /// (`reply_may_commit` = `belongs_to` + `!ipc_timed_out`), never
+    /// delivers into a dead pairing, and drains residue before the
+    /// server's own re-park.
+    ///
+    /// IPC-LR: a dead pairing is handed back to the slowpath in the SAME
+    /// syscall (`return 0` with the pin restored) — the slowpath takes it,
+    /// fails its own `reply_may_commit` gate, drops it for good (never
+    /// re-published, `reply_recv_drops_dead_pairing_and_keeps_live_one`)
+    /// and fails the server's SYS_REPLY_RECV. Dropping it on the fastpath
+    /// made the slowpath take `None` and the server's reply vanished with
+    /// no failure reported.
     #[test]
     fn fastpath_reply_validates_pairing_and_drains() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let src = kernel_src("arch/x86_64/syscall.rs");
         assert!(
-            src.contains("reply_wait::belongs_to("),
+            src.contains("reply_wait::reply_may_commit("),
             "fastpath must authenticate the caller-side pin, not bare state"
         );
         assert!(
             src.contains("begin_ipc_wait()"),
             "fastpath re-park must drain wait-instance residue"
         );
-        // A failed belongs_to must NOT restore the consumed pin.
-        let belongs = src.find("reply_wait::belongs_to(").unwrap();
-        let window = &src[belongs..belongs + 1200];
+        let gate = src.find("reply_wait::reply_may_commit(").unwrap();
+        let window = &src[gate..gate + 1800];
         let ret = window.find("return 0").expect("fastpath bail");
+        let dead_arm = &window[..ret];
         assert!(
-            !window[..ret].contains("reply_thread = Some(reply_idx)"),
-            "dead pairing on the fastpath is dropped, not restored"
+            dead_arm.contains("client_entry.tcb.ipc_timed_out"),
+            "a timer-marked wait is dead on the fastpath too"
+        );
+        assert!(
+            dead_arm.contains("current_entry.tcb.reply_thread = Some(reply_idx)"),
+            "the dead pin goes back to the slowpath, which drops it and reports"
+        );
+        assert!(
+            !dead_arm.contains("tx_frame"),
+            "no reply is written into a dead pairing"
         );
     }
 
