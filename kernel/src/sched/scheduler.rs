@@ -2716,13 +2716,6 @@ where
                 if let Some(ref mut entry) = *current_thread {
                     let s = entry.tcb.state;
                     let state = choose(s, entry.tcb.reply_server);
-                    if s == ThreadState::BlockedOnReceive && state == ThreadState::BlockedOnSend {
-                        crate::serial_println!(
-                            "[IPCLR] block_current clobbers paired reply wait idx={} rs={:?}",
-                            cur_idx,
-                            entry.tcb.reply_server
-                        );
-                    }
                     if s == ThreadState::Running
                         || s == ThreadState::BlockedOnSend
                         || s == ThreadState::BlockedOnReceive

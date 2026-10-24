@@ -36,6 +36,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         let frame_ptr = frame as *mut SyscallFrame as u64;
         scheduler::with_tcb_mut(idx, |tcb| {
             tcb.syscall_frame = frame_ptr;
+            // IPC-LR: a committed-reply mark belongs to exactly one
+            // syscall's reply wait; never let it reach a later wait's
+            // `arm_ipc_timeout` (e.g. a resume path that never ran
+            // `take_ipc_timeout`), where it would leave that wait unarmed.
+            tcb.ipc_reply_committed = false;
         });
         scheduler::r01e_note_user_entry(idx);
     }
@@ -238,22 +243,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
     /// Sites that used to test `frame.rax == SYS_CALL` alone must go
     /// through this so the state half can never be forgotten.
     fn queued_sender_is_call(tcb: &crate::sched::tcb::Tcb) -> bool {
-        // IPCLR-PROBE (temporary): a SYS_CALL caller still mid-park
-        // (queued by ep.send, not yet switched out) is refused pairing.
-        if tcb.state == ThreadState::BlockedOnSend && tcb.active_on_cpu.is_some() {
-            let rax = if tcb.syscall_frame == 0 {
-                u64::MAX
-            } else {
-                unsafe { (*(tcb.syscall_frame as *const SyscallFrame)).rax }
-            };
-            crate::serial_println!(
-                "[IPCLR] midpark sender tid={} cpu={:?} frame_rax={} call_queued={}",
-                tcb.tid,
-                tcb.active_on_cpu,
-                rax,
-                tcb.ipc_call_queued
-            );
-        }
         // IPC-LR: the explicit `ipc_call_queued` wait-kind mark (stamped
         // with the SYS_CALL push) makes a still-RUNNING caller pairable —
         // on SMP a server on another core pops it inside the window
@@ -4122,29 +4111,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     match result {
                         Some(SendResult::Blocked) => {
                             break 'rendezvous ({
-                                // IPCLR-PROBE (temporary): widen the
-                                // queued-but-still-running window (~2 ms
-                                // of TSC) so a server on another core pops
-                                // this caller mid-park deterministically.
-                                {
-                                    static QN: core::sync::atomic::AtomicU64 =
-                                        core::sync::atomic::AtomicU64::new(0);
-                                    let n = QN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-                                    if n < 40 {
-                                        crate::serial_println!(
-                                            "[IPCLR] call queued #{} idx={:?} cpu={}",
-                                            n,
-                                            scheduler::current_thread_idx(),
-                                            crate::mm::tlb::current_cpu_index()
-                                        );
-                                    }
-                                    let t0 = unsafe { core::arch::x86_64::_rdtsc() };
-                                    while unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0)
-                                        < 2_000_000
-                                    {
-                                        core::hint::spin_loop();
-                                    }
-                                }
                                 if !arm_ipc_timeout_from_frame(frame) {
                                     return SYS_ERR_TIMER_EXHAUSTED;
                                 }
@@ -4155,17 +4121,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 // pairing back to BlockedOnSend.
                                 scheduler::block_current_call_wait();
                                 if ipc_timed_out() {
-                                    crate::serial_println!(
-                                        "[IPCLR] call(queued) -> IPC_TIMEOUT idx={:?}",
-                                        scheduler::current_thread_idx()
-                                    );
                                     return SYS_ERR_IPC_TIMEOUT;
-                                }
-                                if unsafe { core::ptr::read_volatile(&frame.rax) } == SYS_CALL {
-                                    crate::serial_println!(
-                                        "[IPCLR] call(queued) resumed with rax=SYS_CALL idx={:?}",
-                                        scheduler::current_thread_idx()
-                                    );
                                 }
                                 // L15-IPC: consume a peer-side error wake —
                                 // a receiver-side cap-deposit failure stages
