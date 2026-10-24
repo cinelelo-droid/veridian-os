@@ -9531,10 +9531,18 @@ fn spawn_srv_reply_recv(endpoint_cptr: u64, reply_word0: u64, out: &mut RecvOutp
             inout("rdi") endpoint_cptr => badge,
             inout("rsi") reply_word0 => sender_tid,
             inout("rdx") SPAWN_LABEL => label,
-            in("r10") 0u64,     // reply extra-words rejected fail-closed (ADR-0010)
-            in("r8") 0u64,      // no zero-copy receive window
-            in("r9") 0u64,      // no reply cap transfer
-            in("r12") 0u64,
+            // The receive leg rewrites R8/R9/R10/R12/R13/R14 in this
+            // thread's frame (cap count, first cap slot, and the
+            // SENDER's r8/r10/r13/r14 passed through — syscall/mod.rs
+            // SYS_REPLY_RECV/SYS_CALL delivery). Declaring them `in`
+            // only let release codegen keep `&out` in r13 across this
+            // asm; a shell request then handed handle_spawn_request a
+            // null `out` (#PF addr=0x28 in spawn_unpack_vfs_pair).
+            inout("r10") 0u64 => _,     // reply extra-words rejected fail-closed (ADR-0010)
+            inout("r8") 0u64 => _,      // no zero-copy receive window
+            inout("r9") 0u64 => _,      // no reply cap transfer
+            inout("r12") 0u64 => _,
+            out("r13") _,
             inout("r14") out as *mut RecvOutput as u64 => _,
             in("r15") timeout_us, // C1 deadline (us) — 250ms periodic re-check
             out("rcx") _,
@@ -14280,7 +14288,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         // Init-side half: spawn-pool watermark + per-row mapped
         // pages live in init's address space - one service op.
-        shell_svc_dump(shell_shmem, 16); // SPAWN_OP_MEM
+        shell_svc_dump(shell_shmem, 19); // SPAWN_OP_MEM (16 is SPAWN_OP_VFS_COPY)
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ps" as *const u8, 2) {
         shell_write_str(
