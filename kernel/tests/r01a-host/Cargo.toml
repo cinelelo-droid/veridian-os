@@ -26,6 +26,10 @@ iommu-program = []
 # #[path]-mounted kernel/src/stallwatch.rs check-cfg resolves — the
 # born-armed static evaluates false on host, matching a default kernel.
 l04-stall-dump = []
+# Hark F-5(d): declared (never enabled) so the #[path]-mounted
+# kernel/src/mm/usercopy.rs `cfg(feature = "usercopy-debug")` resolves
+# under check-cfg; host builds take the production (no-PML4) arm.
+usercopy-debug = []
 
 [dependencies]
 heapless = { version = "0.8", default-features = false }

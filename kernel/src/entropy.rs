@@ -37,16 +37,28 @@ use crate::irqmutex::IrqMutex as Mutex;
 pub const ENTROPY_POOL_SIZE: usize = 256;
 const ENTROPY_MASK: usize = ENTROPY_POOL_SIZE - 1;
 
-/// `SYS_GET_RANDOM` length ceiling: a single call may drain at most the
-/// whole pool (the syscall clamps `len` to this, same shape as the
-/// KLOG_SIZE clamp on `SYS_KLOG_READ`).
-pub const GET_RANDOM_MAX_LEN: u64 = ENTROPY_POOL_SIZE as u64;
+/// `SYS_GET_RANDOM` per-call draw ceiling (Hark F-6). A single call may
+/// take at most a QUARTER of the pool — 64 bytes = 512 bits, enough to
+/// seed any userland key or CSPRNG — so one request can never empty the
+/// shared reservoir that every component draws from; a larger `len` is
+/// clamped (the return value already reports the short count, so this
+/// is invisible to correct callers — init's `rand` asks for 32). This
+/// bounds the per-call blast radius only: a component looping the verb
+/// can still keep the pool low between refills; the durable fix
+/// (kernel CSPRNG seeded from the pool, non-draining output, or a
+/// per-caller quota) is tracked in docs/hark-security-findings-c3073c1.md
+/// §F-6.
+pub const GET_RANDOM_MAX_LEN: u64 = (ENTROPY_POOL_SIZE / 4) as u64;
 
-/// Clamp a `SYS_GET_RANDOM` `len` argument to the pool size — the pure
-/// half of the syscall bound, host-tested.
+// The per-call ceiling must stay strictly below the pool size (else a
+// single call drains everything again) and nonzero.
+const _: () = assert!(GET_RANDOM_MAX_LEN > 0 && GET_RANDOM_MAX_LEN < ENTROPY_POOL_SIZE as u64);
+
+/// Clamp a `SYS_GET_RANDOM` `len` argument to the per-call ceiling — the
+/// pure half of the syscall bound, host-tested.
 pub const fn get_random_len(len: u64) -> usize {
     if len > GET_RANDOM_MAX_LEN {
-        ENTROPY_POOL_SIZE
+        GET_RANDOM_MAX_LEN as usize
     } else {
         len as usize
     }

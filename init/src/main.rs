@@ -5993,6 +5993,10 @@ const CON_RODATA_MAX_PAGES: usize = 64;
 
 const CPTR_SHELL_TCB: u64 = 2000;
 const CPTR_SHELL_CSPACE_ROOT: u64 = 2001;
+/// Hark F-5: slot (== CPtr, the shell's own root CNode) of the shell's
+/// READ-only Policy token — the SYS_KLOG_READ consume/clear authority
+/// `dmesg` passes in R10. Slots 10/11 hold the notifications.
+const SHELL_CPTR_LOG_POLICY: u64 = 12;
 const CPTR_SHELL_NOTIF: u64 = 2002;
 const CPTR_SHELL_SHMEM_FRAME: u64 = 2003;
 const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
@@ -10959,7 +10963,14 @@ const SHELL_DMESG_TAIL: usize = 768;
 #[unsafe(link_section = ".shell.text")]
 fn shell_dmesg(shell_shmem: *mut SharedBuffer, flags: u64, tail_lines: usize) {
     if flags & KLOG_READ_F_CLEAR != 0 {
-        let ret = shell_syscall(SYS_KLOG_READ, 0, 0, KLOG_READ_F_CLEAR, 0, 0);
+        let ret = shell_syscall(
+            SYS_KLOG_READ,
+            0,
+            0,
+            KLOG_READ_F_CLEAR,
+            SHELL_CPTR_LOG_POLICY,
+            0,
+        );
         if ret == u64::MAX {
             shell_write_str(
                 shell_shmem,
@@ -11005,7 +11016,7 @@ fn shell_dmesg(shell_shmem: *mut SharedBuffer, flags: u64, tail_lines: usize) {
             (tail as usize + wpos) as u64,
             want as u64,
             0,
-            0,
+            SHELL_CPTR_LOG_POLICY,
             0,
         );
         if ret == u64::MAX {
@@ -15317,6 +15328,23 @@ fn validate_console_and_shell() -> bool {
     }
     if cnode_copy(CPTR_CON_NOTIF, CPTR_SHELL_CSPACE_ROOT, 11) == u64::MAX {
         con_fail!("[init] shell copy con_notif failed\n");
+    }
+    // Hark F-5: `dmesg` / `dmesg -c` consume the SHARED kernel-log
+    // cursor, which SYS_KLOG_READ now gates on a Policy cap with READ.
+    // Hand the operator shell a READ-only attenuation of init's
+    // bootstrap Policy token: it authorizes exactly the log-consume
+    // verb (every other Policy verb — TCB_MIGRATE, POLICY_INJECT,
+    // VIRTIO_BIND — demands WRITE), so the shell gains no scheduling
+    // or device authority.
+    if cnode_mint(
+        CPTR_POLICY_CAP,
+        CPTR_SHELL_CSPACE_ROOT,
+        SHELL_CPTR_LOG_POLICY,
+        CAP_RIGHT_READ,
+        0,
+    ) == u64::MAX
+    {
+        con_fail!("[init] shell mint log policy failed\n");
     }
 
     if vspace_map_frame(

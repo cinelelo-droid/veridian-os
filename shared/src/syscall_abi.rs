@@ -373,19 +373,29 @@ pub const SYS_UNTYPED_RESET: u64 = 75;
 // ── Lane-01 diagnostics surface ────────────────────────────────────────
 // `SYS_KLOG_READ` takes the first free slot after lane-owned 70/71 —
 // merging must never renumber a published syscall.
-/// `SYS_KLOG_READ(dst, len, flags)` — drain the kernel log ring (the
-/// byte-exact mirror of the COM1 serial stream) into a user buffer.
-/// RDI = user dst, RSI = len (clamped to `klog::KLOG_SIZE`),
-/// RDX = flags: bit0 `KLOG_READ_F_CLEAR` advances the read cursor to the
-/// write head without copying (`dmesg -c`; dst may be null). Returns
-/// `(dropped_total << 32) | bytes_moved` — dropped_total is the
+/// `SYS_KLOG_READ(dst, len, flags, policy_cptr)` — read the kernel log
+/// ring (the byte-exact mirror of the COM1 serial stream) into a user
+/// buffer. RDI = user dst, RSI = len (clamped to `klog::KLOG_SIZE`),
+/// RDX = flags, R10 = Policy authority CPtr (consuming modes only).
+/// Modes (Hark F-5 strict decode — any other flags value, including
+/// unknown bits or CLEAR|PEEK, is refused `u64::MAX`):
+///   0 (consume): copy out and advance the SHARED read cursor — needs a
+///     Policy cap with READ in R10 (`u64::MAX` otherwise). The cursor
+///     advances only past bytes whose copy-out succeeded.
+///   `KLOG_READ_F_CLEAR` (bit0): advance the cursor to the write head
+///     without copying (`dmesg -c`; dst may be null) — needs Policy READ.
+///   `KLOG_READ_F_PEEK` (bit1): copy out WITHOUT advancing the cursor —
+///     cap-free (R10 ignored): the bytes already leave the machine on
+///     COM1 and nothing is mutated.
+/// Returns `(dropped_total << 32) | bytes_moved` — dropped_total is the
 /// cumulative count of bytes overwritten before being read, so callers
-/// always learn the evidence was truncated. `u64::MAX` on a bad user
-/// range. Cap-free and read-only: the bytes already leave the machine
-/// on COM1; this only makes them reachable from inside the guest.
+/// always learn the evidence was truncated. A copy-out fault returns
+/// `u64::MAX` when no byte was delivered, else the partial count.
 pub const SYS_KLOG_READ: u64 = 72;
-/// `SYS_KLOG_READ` flag bit0: drain-only, no copyout.
+/// `SYS_KLOG_READ` flag bit0: drain-only, no copyout (Policy READ).
 pub const KLOG_READ_F_CLEAR: u64 = 1;
+/// `SYS_KLOG_READ` flag bit1: non-destructive read, cap-free (Hark F-5).
+pub const KLOG_READ_F_PEEK: u64 = 2;
 
 // ── Lane-06 stall watchdog (production diagnostic) ────────────────────
 // `SYS_STALLWATCH` takes the next free slot after 72 — merging must
@@ -418,7 +428,8 @@ pub const STALLWATCH_OP_DUMP: u64 = 4;// ── Lane-08 virtio-rng entropy surfa
 // merging must never renumber a published syscall.
 /// `SYS_GET_RANDOM(dst, len, flags)` — drain the kernel entropy pool
 /// (`crate::entropy::ENTROPY_POOL`) into a user buffer. RDI = user dst,
-/// RSI = len (clamped to `entropy::ENTROPY_POOL_SIZE`), RDX = flags
+/// RSI = len (clamped per call to `entropy::GET_RANDOM_MAX_LEN` = 64,
+/// a quarter of the pool — Hark F-6), RDX = flags
 /// (none defined — any nonzero value is refused `u64::MAX`). Returns
 /// the number of bytes copied — less than `len` (possibly 0) when the
 /// pool holds less; drain semantics mean each byte is served at most
