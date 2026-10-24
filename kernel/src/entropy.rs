@@ -48,7 +48,10 @@ const ENTROPY_MASK: usize = ENTROPY_POOL_SIZE - 1;
 /// (kernel CSPRNG seeded from the pool, non-draining output, or a
 /// per-caller quota) is tracked in docs/hark-security-findings-c3073c1.md
 /// §F-6.
-pub const GET_RANDOM_MAX_LEN: u64 = (ENTROPY_POOL_SIZE / 4) as u64;
+pub const GET_RANDOM_MAX_LEN: u64 = GET_RANDOM_MAX_BYTES as u64;
+/// `GET_RANDOM_MAX_LEN` as a `usize` — sizes the syscall's bounce buffer
+/// (no narrowing cast at the use site).
+pub const GET_RANDOM_MAX_BYTES: usize = ENTROPY_POOL_SIZE / 4;
 
 // The per-call ceiling must stay strictly below the pool size (else a
 // single call drains everything again) and nonzero.
@@ -58,7 +61,7 @@ const _: () = assert!(GET_RANDOM_MAX_LEN > 0 && GET_RANDOM_MAX_LEN < ENTROPY_POO
 /// pure half of the syscall bound, host-tested.
 pub const fn get_random_len(len: u64) -> usize {
     if len > GET_RANDOM_MAX_LEN {
-        GET_RANDOM_MAX_LEN as usize
+        GET_RANDOM_MAX_BYTES
     } else {
         len as usize
     }

@@ -341,8 +341,11 @@ fn dispatch_arm_is_bounded_and_fail_closed() {
         arm.contains("copy_to_user"),
         "user copyout must go through the checked helper"
     );
+    // Hark F-5: the CLEAR bit is decoded by `klog::klog_read_mode`
+    // (pinned equal to KLOG_READ_F_CLEAR in abi.rs), so the arm names
+    // the decoded mode rather than the raw bit.
     assert!(
-        arm.contains("KLOG_READ_F_CLEAR"),
+        arm.contains("crate::klog::KlogReadMode::Clear"),
         "CLEAR flag path (dmesg -c) must exist"
     );
     assert!(

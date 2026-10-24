@@ -271,7 +271,7 @@ mod tests {
         let at = src.find("crate::syscall::abi::SYS_GET_RANDOM =>").unwrap();
         let arm = &src[at..at + 3500];
         assert!(arm.contains("crate::entropy::get_random_len(frame.rsi)"));
-        assert!(arm.contains("[0u8; crate::entropy::GET_RANDOM_MAX_LEN as usize]"));
+        assert!(arm.contains("[0u8; crate::entropy::GET_RANDOM_MAX_BYTES]"));
     }
 
     #[test]

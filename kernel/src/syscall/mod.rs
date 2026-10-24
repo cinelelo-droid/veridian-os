@@ -6948,7 +6948,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let mut total: u64 = 0;
             let mut remaining = crate::entropy::get_random_len(frame.rsi);
             let mut dst = frame.rdi;
-            let mut kbuf = [0u8; crate::entropy::GET_RANDOM_MAX_LEN as usize];
+            let mut kbuf = [0u8; crate::entropy::GET_RANDOM_MAX_BYTES];
             let mut err = false;
             while remaining > 0 {
                 let want = core::cmp::min(remaining, kbuf.len());
