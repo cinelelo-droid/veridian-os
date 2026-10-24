@@ -732,6 +732,8 @@ pub fn calibrate_lapic_timer() {
         // Start LAPIC timer counting down from 0xFFFFFFFF
         lapic_write(0x3E0, 0x03); // Divide by 16
         lapic_write(0x380, 0xFFFFFFFF); // Initial count
+        #[cfg(feature = "r3-probe")]
+        let tsc0 = crate::sched::r3probe::rdtsc();
 
         // Poll PIT Channel 2 until OUT2 status (bit 5) goes high
         while (inb(0x61) & 0x20) == 0 {
@@ -739,6 +741,12 @@ pub fn calibrate_lapic_timer() {
         }
 
         let current = lapic_read(0x390);
+        #[cfg(feature = "r3-probe")]
+        {
+            let d = crate::sched::r3probe::rdtsc().wrapping_sub(tsc0);
+            crate::sched::r3probe::TSC_PER_10MS.store(d, Ordering::SeqCst);
+            crate::serial_println!("[R3] TSC calibrated: {} cycles per 10ms", d);
+        }
         let elapsed = 0xFFFFFFFF - current;
 
         LAPIC_TICKS_10MS.store(elapsed, Ordering::SeqCst);

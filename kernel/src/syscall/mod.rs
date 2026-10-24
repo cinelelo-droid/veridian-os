@@ -4286,6 +4286,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         "[SYSCALL] SYS_REPLY_RECV: reply target {} not waiting for server",
                         tx_idx
                     );
+                    #[cfg(feature = "r3-probe")]
+                    crate::sched::r3probe::reply_fail_report(
+                        server_idx,
+                        tx_idx,
+                        crate::mm::tlb::current_cpu_index(),
+                    );
                     // SEC-15: the pairing is DEAD -- the client left this
                     // reply wait (timed out, re-paired, or died) or never
                     // held it. `take()` already consumed the server's pin;

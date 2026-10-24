@@ -2433,6 +2433,8 @@ pub fn timer_tick(_tick: u64) {
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         let elapsed = q.last_programmed_delay;
         q.local_ticks += elapsed;
+        #[cfg(feature = "r3-probe")]
+        super::r3probe::on_tick(cpu, q.local_ticks);
 
         #[cfg(feature = "lane06-hb")]
         {
@@ -2513,6 +2515,8 @@ pub fn timer_tick(_tick: u64) {
         // CRITICAL FIX: If we couldn't acquire the lock, we MUST re-arm the oneshot timer,
         // otherwise the scheduler on this core will permanently halt!
         use crate::arch::Timer;
+        #[cfg(feature = "r3-probe")]
+        super::r3probe::TRYLOCK_MISS[cpu.min(15)].fetch_add(1, Ordering::Relaxed);
         crate::arch::TimerImpl::set_oneshot(10); // Try again very soon (10us)
     }
 
@@ -2801,6 +2805,8 @@ pub fn arm_ipc_timeout(timeout_us: u64) -> bool {
         entry.tcb.ipc_deadline = deadline;
         entry.tcb.ipc_timed_out = false;
     }
+    #[cfg(feature = "r3-probe")]
+    super::r3probe::on_arm(idx, timeout_us);
     true
 }
 
@@ -2852,6 +2858,10 @@ pub fn take_ipc_timeout() -> bool {
             entry.tcb.reply_server = None;
             entry.tcb.notification_bits = 0;
         }
+    }
+    #[cfg(feature = "r3-probe")]
+    if timed_out {
+        super::r3probe::timeout_report(idx, crate::mm::tlb::current_cpu_index());
     }
     timed_out
 }
@@ -2956,6 +2966,12 @@ where
             let pri = entry.tcb.priority as usize;
             drop(thread);
             push_ready_back_inner(&mut q, pri, thread_idx);
+            #[cfg(feature = "r3-probe")]
+            super::r3probe::on_wake(thread_idx);
+            #[cfg(feature = "r3-probe")]
+            if q.current == q.idle_idx && cpu != crate::mm::tlb::current_cpu_index() {
+                super::r3probe::FOREIGN_PROG.fetch_add(1, Ordering::Relaxed);
+            }
             if q.current == q.idle_idx {
                 schedule_next_timer(&mut q);
             }
@@ -4762,6 +4778,8 @@ fn execute_switch(pending: PendingSwitch) {
 
     let old_idx = pending.old_idx.unwrap();
     let new_idx = pending.new_idx;
+    #[cfg(feature = "r3-probe")]
+    super::r3probe::on_switch_in(new_idx);
     if new_idx >= 4 && r01e_first_switch_in(new_idx) {
         r01e_trace_tcb("TCB_SWITCH_IN", new_idx);
     }

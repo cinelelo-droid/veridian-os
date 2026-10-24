@@ -253,6 +253,7 @@ lane06-stack-guard-apcheck = []
 # — never spins in IRQ context; a contended beat is skipped. Default
 # builds are bit-identical (all code cfg'd out).
 lane06-hb = []
+r3-probe = []
 
 # Lane-06 IRQ-stack hi-water probe (round 2): instruments the IRQ entry
 # path (vectors >= 32) to answer whether interrupt handlers may keep
