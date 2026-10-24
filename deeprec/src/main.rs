@@ -59,8 +59,15 @@ fn syscall2(num: u64, a1: u64, a2: u64) -> u64 {
         asm!(
             "syscall",
             inout("rax") num => ret,
-            in("rdi") a1,
-            in("rsi") a2,
+            inout("rdi") a1 => _,
+            inout("rsi") a2 => _,
+            lateout("rdx") _,
+            lateout("r10") _,
+            lateout("r8") _,
+            lateout("r9") _,
+            lateout("r12") _,
+            lateout("r13") _,
+            lateout("r14") _,
             out("rcx") _,
             out("r11") _,
             options(nostack)
