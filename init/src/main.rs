@@ -4429,18 +4429,31 @@ fn validate_service_lifecycle() {
     // (a) the registry keeps serving unrelated names.
     let none_name = [L07_NONE_NAME_W0, 0, 0, 0];
     let mut out = RecvOutput::new();
-    let status = l07_registry_call(
-        CPTR_REGISTRY_ENDPOINT,
-        2, // OP_LOOKUP
-        &none_name,
-        &[],
-        &mut out,
-        1_000_000,
-    );
+    // Idempotent lookup: retry a deadline expiry boundedly, like
+    // reg_lookup_call_tcg_tolerant — under loaded TCG the registry can
+    // answer after the 1 s deadline (soak f3d545985 d4: FAIL here, then
+    // 'SYS_REPLY_RECV: reply target 4 not waiting for server').
+    let mut status = SYS_ERR_IPC_TIMEOUT;
+    for _ in 0..8 {
+        status = l07_registry_call(
+            CPTR_REGISTRY_ENDPOINT,
+            2, // OP_LOOKUP
+            &none_name,
+            &[],
+            &mut out,
+            1_000_000,
+        );
+        if status != SYS_ERR_IPC_TIMEOUT {
+            break;
+        }
+        yield_now();
+    }
     if status == 1 {
         print("[L07] registry survives service death (unrelated lookup -> not-found)\n");
     } else {
-        print("[L07] FAIL: unrelated lookup after kill returned non-1\n");
+        print("[L07] FAIL: unrelated lookup after kill returned non-1 status=");
+        print_u64(status);
+        print("\n");
         return;
     }
 
