@@ -1,0 +1,10 @@
+TIMESTAMP: 2026-10-24 UTC
+RUNNER: Codex; host production modules; QEMU TCG CPUmax smp1 Bochs800x600 icount3
+BASE: fd0e958f569d1d51676052bbee2a544dac511db0
+BRANCH: feat/u82-structured-editing
+COMMITS: implementation/model/observer and retained evidence; final clean HEAD in /workspace/scratch/u82-prepush-receipt.json.
+SCOPE: Five structured Notes editing workflows and scalable stable command catalogue. RAM/session only.
+GATES: Full GUI regression; fresh principal library and carried selected source tests with the same 43 exclusions; native physical-input scenario. Six gates re-derived at clean delivery HEAD by verify-delivery.py; exact measured results in validation.json.
+FINDINGS: Oversized preflight from a wide favourites-mask shift corrected using two u64 words; no reserve, loader or linker changes. Failed preflight and original ELF retained.
+DELIVERABLES: docs/U82_STRUCTURED_EDITING.md; tools/check-u82-host.py; tools/run-u82-tcg.py; kernel/logs/u82/validation.json
+never_touched: kernel/src; shared; init; runtime; workers; frozen ABI; loader grants; shell; console assets; theme and appearance models.

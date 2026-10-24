@@ -1,0 +1,477 @@
+mod u82 {
+    use super::*;
+    use block_edit::{Op, Range};
+    use desktop_events::Event as E;
+    use workbench::{Mode, Tool};
+    fn w(b: &[u8]) -> workspace::Workspace {
+        let mut w = workspace::Workspace::new();
+        w.open(actions::App::Notes);
+        w.notes.apply_bytes(b, true).unwrap();
+        w
+    }
+    fn choose(w: &mut workspace::Workspace, t: Tool) {
+        w.workbench.show();
+        w.workbench.query.insert(
+            workbench::CATALOG
+                .iter()
+                .find(|e| e.tool == t)
+                .unwrap()
+                .title,
+        );
+        w.handle(E::Key(10));
+        assert_eq!(w.workbench.mode, Mode::Tool(t));
+    }
+    fn plan(b: &[u8], a: usize, z: usize, op: Op) -> Vec<u8> {
+        let r = block_edit::lines(b, a, z).unwrap();
+        let mut out = buffer::Buffer::new();
+        block_edit::prepare(b, r, op, &mut out).unwrap();
+        out.value().to_vec()
+    }
+    fn edit(w: &mut workspace::Workspace, t: Tool, range: &[u8], option: usize) {
+        choose(w, t);
+        w.editing.input.insert(range);
+        w.editing.option = option;
+        editing_suite::prepare(w, t).unwrap();
+        editing_suite::apply(w).unwrap();
+    }
+    #[test]
+    fn catalogue_scales_past_word_boundary_without_changing_old_ids() {
+        assert_eq!(Tool::TerminalMarks as usize, 61);
+        assert_eq!(Tool::Indent as usize, 62);
+        assert_eq!(Tool::NoteMarks as usize, 66);
+        assert_eq!(workbench::CATALOG.len(), 67);
+        let mut i = command_index::Index::new();
+        for id in [0, 63, 64, 65, 66] {
+            i.toggle(id);
+            assert!(i.starred(id));
+        }
+        assert!(!i.starred(67));
+        i.toggle(128);
+        i.filter = command_index::Filter::Favorites;
+        i.rebuild(b"");
+        assert_eq!(&i.order[..i.len], &[0, 63, 64, 65, 66]);
+        i.toggle(64);
+        assert!(i.starred(0) && !i.starred(64));
+        i.visit(66);
+        i.filter = command_index::Filter::Recent;
+        i.rebuild(b"");
+        assert_eq!(i.at(0), Some(66));
+    }
+    #[test]
+    fn indentation_preserves_other_lines_newlines_and_partial_dedent() {
+        assert_eq!(
+            plan(b"a\n b\n    c\nz", 2, 3, Op::Indent(2)),
+            b"a\n   b\n      c\nz"
+        );
+        assert_eq!(
+            plan(b"a\n b\n    c\nz", 2, 3, Op::Outdent(4)),
+            b"a\nb\nc\nz"
+        );
+        assert_eq!(plan(b"a\n", 1, 1, Op::Indent(4)), b"    a\n");
+    }
+    #[test]
+    fn selection_end_at_next_line_start_does_not_edit_that_next_line() {
+        assert_eq!(
+            block_edit::scope(b"aa\nbb\ncc", 1, 3).unwrap(),
+            Range { start: 0, end: 3 }
+        );
+        assert_eq!(
+            block_edit::scope(b"aa\nbb\ncc", 3, 3).unwrap(),
+            Range { start: 3, end: 6 }
+        );
+    }
+    #[test]
+    fn logical_line_parser_rejects_overflow_and_distinguishes_trailing_empty_line() {
+        assert_eq!(
+            block_edit::lines(b"a\n", 2, 2).unwrap(),
+            Range { start: 2, end: 2 }
+        );
+        assert_eq!(block_edit::position(b"a\n", 2, 1).unwrap(), 2);
+        for b in [
+            b"0 1" as &[u8],
+            b"1 0",
+            b"1 2 3",
+            b"999999999999999999999999999999 2",
+            b"1 -1",
+        ] {
+            assert!(block_edit::fields(b).is_err());
+        }
+        assert!(block_edit::lines(b"a", 2, 2).is_err());
+        assert!(block_edit::position(b"a", 1, 3).is_err());
+        assert_eq!(block_edit::location(b"aa\nb", 4), (2, 2));
+    }
+    #[test]
+    fn overflow_and_invalid_operations_preserve_preview_atomically() {
+        let mut out = buffer::Buffer::new();
+        out.insert(b"keep");
+        let b = [b'a'; 1024];
+        assert!(
+            block_edit::prepare(
+                &b,
+                Range {
+                    start: 0,
+                    end: 1024
+                },
+                Op::Indent(2),
+                &mut out
+            )
+            .is_err()
+        );
+        assert_eq!(out.value(), b"keep");
+        for op in [
+            Op::Up,
+            Op::Down,
+            Op::Join,
+            Op::Indent(3),
+            Op::Comment(9),
+            Op::Split(9),
+        ] {
+            assert!(block_edit::prepare(b"a", Range { start: 0, end: 1 }, op, &mut out).is_err());
+            assert_eq!(out.value(), b"keep");
+        }
+        assert!(
+            block_edit::prepare(b"", Range { start: 0, end: 0 }, Op::Indent(3), &mut out).is_err()
+        );
+    }
+    #[test]
+    fn every_short_block_move_matches_independent_line_permutation() {
+        for final_lf in [false, true] {
+            let source = if final_lf {
+                b"\na\nbb\nccc\n" as &[u8]
+            } else {
+                b"\na\nbb\nccc"
+            };
+            for a in 0..4 {
+                for z in a..4 {
+                    for up in [true, false] {
+                        if up && a == 0 || !up && z == 3 {
+                            continue;
+                        }
+                        let mut rows = vec!["", "a", "bb", "ccc"];
+                        let selected: Vec<_> = rows.drain(a..=z).collect();
+                        let at = if up { a - 1 } else { a + 1 };
+                        for (i, row) in selected.iter().enumerate() {
+                            rows.insert(at + i, *row);
+                        }
+                        let mut expected = rows.join("\n").into_bytes();
+                        if final_lf {
+                            expected.push(b'\n');
+                        }
+                        let actual = plan(source, a + 1, z + 1, if up { Op::Up } else { Op::Down });
+                        assert_eq!(actual, expected, "a={a} z={z} up={up} lf={final_lf}");
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn moving_final_empty_line_and_blank_first_line_preserves_exact_bytes() {
+        assert_eq!(plan(b"a\n", 2, 2, Op::Up), b"\na");
+        assert_eq!(plan(b"\na", 1, 1, Op::Down), b"a\n");
+    }
+    #[test]
+    fn joining_and_splitting_are_bounded_and_preserve_suffix() {
+        assert_eq!(plan(b"x\n  a  \n b\nz", 2, 3, Op::Join), b"x\n  a b\nz");
+        assert_eq!(plan(b"abc", 1, 1, Op::Split(1)), b"a\nbc");
+        let mut out = buffer::Buffer::new();
+        out.insert(b"keep");
+        assert!(
+            block_edit::prepare(
+                &[b'a'; 1024],
+                Range {
+                    start: 0,
+                    end: 1024
+                },
+                Op::Split(500),
+                &mut out
+            )
+            .is_err()
+        );
+        assert_eq!(out.value(), b"keep");
+    }
+    #[test]
+    fn comments_toggle_after_indent_and_leave_blank_lines_untouched() {
+        for (style, tag) in [b"#" as &[u8], b"//", b"--"].iter().enumerate() {
+            let source = b"  a\n\n b\nz";
+            let changed = plan(source, 1, 3, Op::Comment(style));
+            assert!(changed.starts_with(&[b"  " as &[u8], tag, b" a\n\n"].concat()));
+            assert_eq!(plan(&changed, 1, 3, Op::Comment(style)), source);
+        }
+        assert_eq!(plan(b"#a\n# b", 1, 2, Op::Comment(0)), b"a\nb");
+    }
+    #[test]
+    fn mixed_comments_round_trip_and_blank_only_refuses_without_mutation() {
+        let b = b" # a\nb";
+        let changed = plan(b, 1, 2, Op::Comment(0));
+        assert_eq!(plan(&changed, 1, 2, Op::Comment(0)), b);
+        let mut out = buffer::Buffer::new();
+        out.insert(b"keep");
+        assert!(
+            block_edit::prepare(
+                b"  \n\n",
+                Range { start: 0, end: 4 },
+                Op::Comment(0),
+                &mut out
+            )
+            .is_err()
+        );
+        assert_eq!(out.value(), b"keep");
+    }
+    #[test]
+    fn applying_block_is_one_undo_step_and_reveals_selected_result() {
+        let mut w = w(b"a\nb");
+        edit(&mut w, Tool::Indent, b"1 2", 1);
+        assert_eq!(w.notes.document.text.value(), b"    a\n    b");
+        assert_eq!(w.notes.selection(), Some((0, 11)));
+        assert_eq!(w.editing.applied, 1);
+        w.notes.key(26);
+        assert_eq!(w.notes.document.text.value(), b"a\nb");
+        w.notes.key(25);
+        assert_eq!(w.notes.document.text.value(), b"    a\n    b");
+    }
+    #[test]
+    fn stale_locked_pending_and_wrong_active_note_refuse_before_mutation() {
+        let mut w = w(b"a");
+        choose(&mut w, Tool::Indent);
+        editing_suite::prepare(&mut w, Tool::Indent).unwrap();
+        let before = w.notes.revision;
+        w.notes.locked |= 1;
+        assert!(editing_suite::apply(&mut w).is_err());
+        assert_eq!(w.notes.revision, before);
+        w.notes.locked = 0;
+        w.notes.pending = Some(77);
+        assert!(editing_suite::apply(&mut w).is_err());
+        assert_eq!(w.notes.revision, before);
+        w.notes.pending = None;
+        w.notes.key(b'b');
+        assert!(editing_suite::apply(&mut w).is_err());
+        assert_eq!(w.notes.document.text.value(), b"ab");
+        editing_suite::activate(&mut w, Tool::Indent);
+        editing_suite::prepare(&mut w, Tool::Indent).unwrap();
+        w.notes.new_tab().unwrap();
+        assert!(editing_suite::apply(&mut w).is_err());
+        assert_eq!(w.notes.document.text.len, 0);
+    }
+    #[test]
+    fn failed_reprepare_and_changing_operation_clear_previous_admission() {
+        let mut w = w(b"a");
+        choose(&mut w, Tool::Indent);
+        editing_suite::prepare(&mut w, Tool::Indent).unwrap();
+        w.editing.input.insert(b"0 99");
+        assert!(editing_suite::prepare(&mut w, Tool::Indent).is_err());
+        assert!(!w.editing.ready);
+        w.editing.input.clear();
+        editing_suite::prepare(&mut w, Tool::Indent).unwrap();
+        w.handle(E::Navigate(keyboard::Navigation::Down));
+        assert!(!w.editing.ready);
+        assert!(editing_suite::apply(&mut w).is_err());
+    }
+    #[test]
+    fn changed_source_requires_explicit_recapture() {
+        let mut w = w(b"a");
+        choose(&mut w, Tool::Indent);
+        w.notes.key(b'b');
+        assert!(editing_suite::prepare(&mut w, Tool::Indent).is_err());
+        editing_suite::action(&mut w, Tool::Indent, 3).unwrap();
+        editing_suite::prepare(&mut w, Tool::Indent).unwrap();
+        assert_eq!(w.workbench.scratch.value(), b"  ab");
+    }
+    #[test]
+    fn no_change_does_not_create_an_undo_boundary() {
+        let mut w = w(b"a");
+        choose(&mut w, Tool::Indent);
+        w.editing.option = 2;
+        editing_suite::prepare(&mut w, Tool::Indent).unwrap();
+        let r = w.notes.revision;
+        let u = w.notes.history.undo_count();
+        assert!(editing_suite::apply(&mut w).is_err());
+        assert_eq!((w.notes.revision, w.notes.history.undo_count()), (r, u));
+    }
+    #[test]
+    fn delimiter_scan_orders_pairs_and_ignores_escaped_quoted_delimiters() {
+        let mut s = delimiter_scan::Scan::new();
+        delimiter_scan::scan(b"{\"[\": [1, (2)]}", false, &mut s);
+        assert!(s.error.is_none());
+        assert_eq!(s.len, 3);
+        assert_eq!(s.pairs[0].byte, b'{');
+        assert_eq!(s.pairs[1].byte, b'[');
+        assert_eq!(s.at(0, false), Some(0));
+        assert_eq!(s.at(0, true), Some(14));
+        delimiter_scan::scan(br#"["\" ]"]"#, false, &mut s);
+        assert!(s.error.is_none());
+        assert_eq!(s.len, 1);
+    }
+    #[test]
+    fn code_mode_ignores_all_documented_comment_forms() {
+        let mut s = delimiter_scan::Scan::new();
+        delimiter_scan::scan(b"// [\n# {\n-- )\n/* ] */ '(' []", true, &mut s);
+        assert!(s.error.is_none());
+        assert_eq!(s.len, 1);
+        delimiter_scan::scan(b"/* [", true, &mut s);
+        assert_eq!(s.error.unwrap().0, 0);
+        assert_eq!(s.len, 0);
+    }
+    #[test]
+    fn delimiter_errors_and_limits_never_leave_old_pairs_available() {
+        let mut s = delimiter_scan::Scan::new();
+        for b in [b"[)" as &[u8], b"'(", b"\"unfinished"] {
+            delimiter_scan::scan(b, true, &mut s);
+            assert!(s.error.is_some());
+            assert_eq!(s.len, 0);
+            assert!(s.at(1, false).is_none());
+        }
+        delimiter_scan::scan(&[b'('; 33], false, &mut s);
+        assert!(s.error.unwrap().1.contains("32"));
+        delimiter_scan::scan(&b"()".repeat(65), false, &mut s);
+        assert!(s.error.unwrap().1.contains("64"));
+        assert_eq!(s.len, 0);
+    }
+    #[test]
+    fn delimiter_jump_checks_original_revision_and_positions() {
+        let mut w = w(b"[1]");
+        choose(&mut w, Tool::Delimiters);
+        editing_suite::action(&mut w, Tool::Delimiters, 0).unwrap();
+        editing_suite::action(&mut w, Tool::Delimiters, 2).unwrap();
+        assert_eq!(w.notes.document.text.cursor, 2);
+        assert!(!w.workbench.open);
+        choose(&mut w, Tool::Delimiters);
+        editing_suite::action(&mut w, Tool::Delimiters, 0).unwrap();
+        w.notes.key(b'x');
+        assert!(editing_suite::action(&mut w, Tool::Delimiters, 1).is_err());
+        assert!(w.workbench.open);
+    }
+    #[test]
+    fn modes_invalidate_scan_and_errors_can_navigate_to_the_diagnostic() {
+        let mut w = w(b"[)");
+        choose(&mut w, Tool::Delimiters);
+        editing_suite::action(&mut w, Tool::Delimiters, 0).unwrap();
+        editing_suite::action(&mut w, Tool::Delimiters, 1).unwrap();
+        assert_eq!(w.notes.document.text.cursor, 1);
+        choose(&mut w, Tool::Delimiters);
+        editing_suite::action(&mut w, Tool::Delimiters, 0).unwrap();
+        editing_suite::action(&mut w, Tool::Delimiters, 3).unwrap();
+        assert!(!w.editing.analyzed);
+        assert!(editing_suite::action(&mut w, Tool::Delimiters, 1).is_err());
+    }
+    #[test]
+    fn bookmarks_open_inactive_note_and_survive_focus_without_copying_payload() {
+        let mut w = w(b"aa\nbb");
+        choose(&mut w, Tool::NoteMarks);
+        w.editing.value.insert(b"2 2");
+        editing_suite::action(&mut w, Tool::NoteMarks, 0).unwrap();
+        let id = w.editing.selected;
+        w.notes.new_tab().unwrap();
+        w.notes.apply_bytes(b"other", true).unwrap();
+        choose(&mut w, Tool::NoteMarks);
+        assert_eq!(w.editing.selected, id);
+        editing_suite::action(&mut w, Tool::NoteMarks, 1).unwrap();
+        assert_eq!(w.notes.notebook.active, 0);
+        assert_eq!(w.notes.document.text.cursor, 4);
+        assert_eq!(w.notes.document.text.value(), b"aa\nbb");
+    }
+    #[test]
+    fn bookmarks_refuse_changed_and_closed_origins_without_retargeting() {
+        let mut w = w(b"a");
+        choose(&mut w, Tool::NoteMarks);
+        editing_suite::action(&mut w, Tool::NoteMarks, 0).unwrap();
+        let id = w.editing.selected;
+        w.notes.key(b'b');
+        assert!(editing_suite::action(&mut w, Tool::NoteMarks, 1).is_err());
+        assert_eq!(w.editing.selected, id);
+        w.notes.new_tab().unwrap();
+        w.notes.switch_tab(0).unwrap();
+        w.notes.close_tab().unwrap();
+        w.notes.new_tab().unwrap();
+        assert!(editing_suite::action(&mut w, Tool::NoteMarks, 1).is_err());
+        assert_eq!(w.editing.marks.len, 1);
+    }
+    #[test]
+    fn bookmark_capacity_invalid_coordinates_and_identity_exhaustion_are_atomic() {
+        let mut w = w(b"a");
+        let source = note_guard::Seal::capture(&w.notes, 0).unwrap();
+        for _ in 0..8 {
+            w.editing
+                .marks
+                .save(&w.notes, b"x", source, 0, None)
+                .unwrap();
+        }
+        assert!(
+            w.editing
+                .marks
+                .save(&w.notes, b"x", source, 0, None)
+                .is_err()
+        );
+        let mut m = note_marks::Marks::new();
+        m.next = u64::MAX;
+        assert!(m.save(&w.notes, b"x", source, 0, None).is_err());
+        assert_eq!(m.len, 0);
+        choose(&mut w, Tool::NoteMarks);
+        w.editing.value.insert(b"1 9");
+        assert!(editing_suite::action(&mut w, Tool::NoteMarks, 0).is_err());
+        assert_eq!(w.editing.marks.len, 8);
+    }
+    #[test]
+    fn saturated_note_labels_are_refused_by_new_identity_based_tools() {
+        let mut w = w(b"a");
+        w.notes.notebook.labels[0] = u64::MAX;
+        choose(&mut w, Tool::Indent);
+        assert!(editing_suite::prepare(&mut w, Tool::Indent).is_err());
+        choose(&mut w, Tool::Delimiters);
+        assert!(editing_suite::action(&mut w, Tool::Delimiters, 0).is_err());
+        choose(&mut w, Tool::NoteMarks);
+        assert!(editing_suite::action(&mut w, Tool::NoteMarks, 0).is_err());
+    }
+    #[test]
+    fn bookmark_update_and_delete_require_repeated_identity_specific_actions() {
+        let mut w = w(b"a");
+        choose(&mut w, Tool::NoteMarks);
+        editing_suite::action(&mut w, Tool::NoteMarks, 0).unwrap();
+        let id = w.editing.selected.unwrap();
+        w.notes.key(b'b');
+        assert!(editing_suite::action(&mut w, Tool::NoteMarks, 3).is_err());
+        editing_suite::action(&mut w, Tool::NoteMarks, 3).unwrap();
+        assert_eq!(
+            w.editing.marks.by_id(id).unwrap().source.revision,
+            w.notes.revision
+        );
+        assert!(editing_suite::action(&mut w, Tool::NoteMarks, 2).is_err());
+        editing_suite::action(&mut w, Tool::NoteMarks, 2).unwrap();
+        assert_eq!(w.editing.marks.len, 0);
+    }
+    #[test]
+    fn five_editing_views_ready_previews_and_help_match_incremental_paint_in_both_themes() {
+        for theme in theme::THEMES {
+            for t in [
+                Tool::Indent,
+                Tool::LineArrange,
+                Tool::Comments,
+                Tool::Delimiters,
+                Tool::NoteMarks,
+            ] {
+                let mut w = w(b"a\n[1]\nc");
+                choose(&mut w, t);
+                if editing_suite::transforming(t) {
+                    w.editing.input.insert(b"1 3");
+                    if t == Tool::LineArrange {
+                        w.editing.option = 2;
+                    }
+                    editing_suite::prepare(&mut w, t).unwrap();
+                } else {
+                    editing_suite::action(&mut w, t, 0).unwrap();
+                }
+                let mut p = U55Pixels::new();
+                u65_scene(&w, &mut p, theme);
+                for e in [
+                    E::Edit(keyboard::Edit::Home),
+                    E::Navigate(keyboard::Navigation::Down),
+                    E::Key(9),
+                    E::Open(actions::App::Help),
+                    E::Key(27),
+                ] {
+                    u65_input(&mut w, e, &mut p, theme);
+                }
+                assert_eq!(w.notes.document.text.value(), b"a\n[1]\nc");
+            }
+        }
+    }
+}

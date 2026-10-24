@@ -775,6 +775,10 @@ pub fn compose_step() {
                 if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::terminal_suite::supported(t)) {
                     print("[TERMINAL_INPUT] text=");if let Ok(s)=core::str::from_utf8(workspace.term.input.value()){print(s);}print(" value=");if let Ok(s)=core::str::from_utf8(workspace.term.value.value()){print(s);}print(" ready=");decimal(usize::from(workspace.term.ready));print("\n");
                 }
+                if workspace.workbench.open {print("[COMMAND_INDEX] capacity=128 favorites_hi=");decimal(workspace.workbench.index.favorites_hi as usize);print("\n");}
+                if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::editing_suite::supported(t)) {
+                    print("[EDITING] ready=");decimal(usize::from(workspace.editing.ready));print(" analyzed=");decimal(usize::from(workspace.editing.analyzed));print(" option=");decimal(workspace.editing.option);print(" pairs=");decimal(workspace.editing.scan.len);print(" marks=");decimal(workspace.editing.marks.len);print(" applied=");decimal(workspace.editing.applied);print(" input=");if let Ok(s)=core::str::from_utf8(workspace.editing.input.value()){print(s);}print(" value=");if let Ok(s)=core::str::from_utf8(workspace.editing.value.value()){print(s);}print("\n");
+                }
                 print("[TERMINAL_FLOW] history=");decimal(workspace.term.history.len);print(" saved=");decimal(workspace.term.saved.len);print(" marks=");decimal(workspace.term.marks.len);print(" capture=");decimal(usize::from(workspace.term.capture.is_some()));print(" staged=");decimal(workspace.term.staged);print("\n");
                 print("[JOBS] count=");decimal(workspace.fileflow.queue.len);print(" active=");decimal(usize::from(workspace.fileflow.queue.active));
                 print(" paused=");decimal(usize::from(workspace.fileflow.queue.paused));print(" running=");decimal(usize::from(workspace.fileflow.queue.token.is_some()));

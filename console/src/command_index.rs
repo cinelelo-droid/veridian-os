@@ -1,6 +1,6 @@
 //! Stable catalogue IDs with bounded, ranked token search and session collections.
 use crate::workbench::CATALOG;
-pub const LIMIT: usize = 64;
+pub const LIMIT: usize = 128;
 const _: () = assert!(CATALOG.len() <= LIMIT);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Filter {
@@ -10,6 +10,7 @@ pub enum Filter {
 }
 pub struct Index {
     pub favorites: u64,
+    pub favorites_hi: u64,
     pub recent: [u8; 8],
     pub recent_len: usize,
     pub filter: Filter,
@@ -27,6 +28,7 @@ impl Index {
         }
         Self {
             favorites: 0,
+            favorites_hi: 0,
             recent: [0; 8],
             recent_len: 0,
             filter: Filter::All,
@@ -36,11 +38,22 @@ impl Index {
         }
     }
     pub fn starred(&self, id: usize) -> bool {
-        id < CATALOG.len() && self.favorites & (1u64 << id) != 0
+        id < CATALOG.len()
+            && (if id < 64 {
+                self.favorites
+            } else {
+                self.favorites_hi
+            }) & (1u64 << (id % 64))
+                != 0
     }
     pub fn toggle(&mut self, id: usize) {
         if id < CATALOG.len() {
-            self.favorites ^= 1u64 << id;
+            let word = if id < 64 {
+                &mut self.favorites
+            } else {
+                &mut self.favorites_hi
+            };
+            *word ^= 1u64 << (id % 64);
         }
     }
     pub fn visit(&mut self, id: usize) {

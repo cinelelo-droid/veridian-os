@@ -51,7 +51,8 @@ mod u81 {
     fn catalogue_preserves_all_old_ids_and_adds_five_terminal_tools() {
         assert_eq!(Tool::StyleExchange as usize, 56);
         assert_eq!(Tool::TerminalMarks as usize, 61);
-        assert_eq!(workbench::CATALOG.len(), 62);
+        assert_eq!(workbench::CATALOG[61].tool, Tool::TerminalMarks);
+        assert!(workbench::CATALOG.len() >= 62);
         let mut w = workspace();
         for t in [
             Tool::CommandHistory,
