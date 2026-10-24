@@ -57,6 +57,9 @@
 # when its whole corpus replays without a crash/assertion. This keeps the
 # fuzz targets themselves from rotting (phase3's domain_authority target had
 # stopped compiling). It is a replay, not a fuzz campaign.
+# Since round 3 the phase4 targets (virtio_queue_fuzz, virtio_transport_fuzz,
+# virtio_net_rx_fuzz) drive the real kernel/src/virtio code; campaigns for
+# them: tools/fuzz-phase4.sh.
 #
 # NOT COVERED (by design): cargo-fuzz campaigns (need cargo-fuzz +
 # sanitizers; the replay suites above only re-run the corpora), the

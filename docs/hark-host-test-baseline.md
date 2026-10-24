@@ -57,15 +57,15 @@ Exit status is 0 only when every selected suite builds and passes. Raw logs:
 | phase5-platform-adapters | `kernel/tests/phase5-platform-adapters` | aarch64 | 1113 | 0 | 0 | ok (**revived, round 2**) |
 | phase2-fuzz | `kernel/tests/phase2-fuzz` | aarch64 | 86 | 0 | 0 | ok (**revived, round 2**) |
 | phase3-fuzz | `kernel/tests/phase3-fuzz` | aarch64 | 4 | 0 | 0 | ok (**revived, round 2**) |
-| phase4-fuzz | `kernel/tests/phase4-fuzz` | aarch64 | 144 (125 + 19 doc) | 0 | 1 (doc) | ok (**revived, round 2**) |
+| phase4-fuzz | `kernel/tests/phase4-fuzz` | aarch64 | 146 (127 + 19 doc) | 0 | 1 (doc) | ok (revived round 2; +2 net.rs regression tests round 3) |
 | phase5-fuzz | `kernel/tests/phase5-fuzz` | aarch64 | 93 | 0 | 0 | ok (**fixed**, didn't build before) |
 | phase5-vfs-fuzz | `kernel/tests/phase5-vfs-fuzz` | aarch64 | 0 | 0 | 0 | ok (fuzz facade, no tests) |
 | r02bi3ar2-fuzz | `kernel/tests/r02bi3ar2-fuzz` | aarch64 | 35 | 0 | 0 | ok (**fixed**, didn't build before) |
 | init-exec-loader-host | `init/tests/exec-loader-host` | aarch64 | 105 | 0 | 0 | ok |
 | phase2-fuzz-replay | `kernel/tests/phase2-fuzz/fuzz` | aarch64 (corpus replay) | 3 targets (401 inputs) | 0 | 0 | ok (new, round 2) |
 | phase3-fuzz-replay | `kernel/tests/phase3-fuzz/fuzz` | aarch64 (corpus replay) | 2 targets (317 inputs) | 0 | 0 | ok (new, round 2) |
-| phase4-fuzz-replay | `kernel/tests/phase4-fuzz/fuzz` | aarch64 (corpus replay) | 2 targets (90 inputs) | 0 | 0 | ok (new, round 2) |
-| **Total** | | | **5961** (5954 tests + 7 replay targets) | **1** | **21** | 17 ok, 1 FAIL, 0 BUILD-FAIL |
+| phase4-fuzz-replay | `kernel/tests/phase4-fuzz/fuzz` | aarch64 (corpus replay) | 3 targets (669 inputs) | 0 | 0 | ok (**rewritten, round 3**: real kernel virtio code) |
+| **Total** | | | **5964** (5956 tests + 8 replay targets; round 3) | **1** | **21** | 17 ok, 1 FAIL, 0 BUILD-FAIL |
 
 Wall time was about 40 minutes on this machine (2 vCPU, juicefs workspace).
 Most of it went to the r01a-host x86 link (around 10 minutes, I/O-bound on the
@@ -185,11 +185,88 @@ against current production code. Things noticed that are not bugs:
 - The phase4-fuzz libFuzzer targets (`virtio_queue_fuzz`,
   `virtio_transport_fuzz`) don't link the `phase4-fuzz` lib. They carry their
   own copies of the structs, so they fuzz a model and not the kernel's virtio
-  code. Rewiring them to the production parsers is a worthwhile follow-up,
-  but it's a new test, not a revival.
+  code. **Fixed in round 3** (below).
 - `acpi/sdt.rs` wraps `phys_slice` calls in `unsafe {}`. The phase3 shim's
   `phys_slice` is a safe fn, so the build warns "unnecessary unsafe". That is
   cosmetic.
+
+### Round 3: phase4 virtio fuzz targets on real kernel code (branch `hark/virtio-fuzz-real`)
+
+Base `integration/native-alpha` @ `189e83495`. aarch64, 2 vCPU shared with
+other lanes, 2026-10-24.
+
+**What changed.** Both phase4 libFuzzer targets now call production code
+through the `phase4-fuzz` lib's existing `#[path]` mounts (no new shims), and
+one target was added:
+
+| Target | Kernel code driven | Untrusted input | Oracles (beyond "no panic") |
+|---|---|---|---|
+| `virtio_queue_fuzz` (rewritten) | `virtio/queue/{chain,ring,state}.rs`: `parse_descriptor_chain` on every head, `acquire_next`, `AcquiredChain::{for_each_*,complete,abort}`, `ReadableBuffer::read` | guest memory image (desc table, indirect tables, avail ring idx + heads), INDIRECT/EVENT_IDX negotiation, queue size 1..256, chain limits, region permissions | validated chain within limits; readable-before-writable; byte sums; **every validated descriptor inside guest memory with the right access**; direct index < q; over-capacity `used_len` refused and lease kept; used.id/len/idx published exactly; failed acquire/complete never advance indices or leave a lease in flight; `AvailOverrun` when pending > q |
+| `virtio_transport_fuzz` (rewritten) | `virtio/transport.rs` `parse_capabilities`, `mmio_bar`, `compute_notify_offset`, `checked_mmio_addr`; `virtio/msix.rs` `table_grant_len`, `table_entry_in_grant`; `virtio/queue_gate.rs` `mmio_within_grant`, `index_selectable`, `validate_queue_setup` (real `DmaDomainAuthority`), `notify_target` | 256-byte config dump (what `ecam::read_config_dump` returns), device-reported num_queues / queue max / queue_notify_off, BAR grant length, SETUP_QUEUE / NOTIFY syscall registers | parse deterministic; non-virtio vendor and short buffer refused; status bit clear => `InvalidCapList`; recorded caps name BAR <= 5 and the right type; MSI-X decode consistent; `mmio_bar` Ok => all caps share the BAR; every accepted queue setup has index < num_queues and < 16, power-of-two size <= device max, aligned rings each authorized with the right permission; accepted doorbell inside the BAR grant; `notify_target` only returns armed queues; MSI-X grant/entry math |
+| `virtio_net_rx_fuzz` (new) | `virtio/net.rs` `rx_used_buffer`, `rx_frame_ethertype`, `frame_ethertype`, `parse_arp`, `parse_dhcp_offer`, `parse_icmp_echo_reply`, `parse_dns_response`, `dns_name_decode`, `ip_checksum` | device-written used-ring id/len + the rx buffer (network frame) | accepted used id < RX_POSTED and frame inside its buffer and the DMA window; every accepted IPv4 reply has a valid header checksum; DNS answer name printable and <= 128 B; our own ARP reply round-trips; checksum algebra |
+
+The glue in `virtio_transport_fuzz` copies `syscall/mod.rs`
+SYS_VIRTIO_SETUP_QUEUE (pci-program arm) step by step with the MMIO reads
+replaced by fuzzed device facts. `handoff::register_device` and the stateful
+handoff verbs (`record_window`/`retire_window`/`mark_queue_armed`/...) are
+**not** covered: they need a broker-issued `MMIOGrant` (constructor is
+`pub(super)` to the broker), and the broker is not mounted in phase4-fuzz.
+The packed-queue path (`queue/packed/*`) is not covered yet either.
+
+**Corpora.** The old queue corpus (55 raw descriptor blobs) is kept,
+converted by prepending the 16-byte zero control block, so each blob is now
+a real descriptor table (q=8, INDIRECT negotiated). The old transport corpus
+(35 config blobs) is kept verbatim: it is a valid prefix of the new layout.
+`fuzz/seeds/gen_seeds.py` writes deterministic well-formed seeds (two-desc,
+indirect, multi-head, event-idx; a full virtio-net config with all 4 vendor
+caps + MSI-X; ARP reply, DHCP offer, ICMP echo reply, DNS answer with
+CNAME + compression, and the id=0x1_0000 regression). After the campaign the
+committed corpus got the libFuzzer `-merge=1` additions only.
+
+**Campaign** (`-Zsanitizer=address`, sancov inline-8bit + trace-compares,
+debug-assertions, overflow-checks, release; 95 s each; same flags as
+`tools/fuzz-phase4.sh` minus stack-depth):
+
+| Target | Execs | exec/s | cov / ft at end | Corpus committed | Crashes |
+|---|---:|---:|---|---:|---:|
+| virtio_queue_fuzz | 2,848,550 | 29.7k | 636 / 2404 | 293 | 0 |
+| virtio_transport_fuzz | 11,456,987 | 119k | 543 / 830 | 163 | 0 |
+| virtio_net_rx_fuzz | 6,494,241 | 67.6k | 444 / 862 | 213 | 0 |
+
+`tools/host-tests.sh phase4-fuzz-replay` replays all 669 inputs: 3/3 ok
+(31 s). The only crash during development was a harness oracle bug (my flat
+memory refused zero-length ranges at out-of-range addresses, which the kernel
+and r01a-host `ByteMemory` legitimately accept); fixed in the harness.
+
+**Bug found and fixed (kernel, small): virtio-net rx used-ring id truncation.**
+`kernel/src/virtio/net_boot.rs:1150-1154` (base `189e83495`):
+`buf_off = RX_BUF_BASE + (id as u64) * RX_BUF_LEN` was computed from the
+device-written u32 `id`, but the bounds check was `(id as u16) < RX_POSTED`.
+`id = 0x0001_0000` passes the check, and the frame copy (up to 1024 `r8`
+reads) then starts ~128 MiB past the 16 KiB DMA window: a kernel
+out-of-bounds read, and a #PF if that address is unmapped. The device (or
+anything that can write the shared window) controls `id`. Found by code
+review while writing `virtio_net_rx_fuzz` (the rx loop itself is MMIO code
+and can't run on the host). Input: used elem `{id: 0x00010000, len: >= 26}`,
+`corpus/virtio_net_rx_fuzz/seed-rx-id-0x10000.bin`. Fix (`3764d6cc9`): pure
+`net::rx_used_buffer(id, len, cap)` checks `u16::try_from(id)` and
+`< RX_POSTED` before scaling, and clamps flen to the copy buffer and the
+buffer's room. net_boot uses it and reposts the validated id. Regression
+tests: `virtio::net::tests::rx_used_buffer_*` (phase4-fuzz + r01a-host). The
+fuzz target pins the contract, and with the old expression restored it fails
+on the seed ("accepted id 0x10000"). `cargo check -p veridian-kernel
+--features virtio-net` (x86_64-unknown-none) is clean. **Not boot-tested**
+(this lane runs no QEMU). The virtio-net boot profile should be re-gated
+before the merge.
+
+**Noticed, not fixed (low):** `bar_base_from_dump` (`virtio/boot_selftest.rs:418`,
+`net_boot.rs:149`, `rng_boot.rs:90`) treats a 64-bit memory BAR at index 5
+as valid and reads dword 6 (config offset 0x28, the CardBus CIS pointer) as
+the high half. A 64-bit BAR5 is malformed per PCI. The device controls the
+BAR contents anyway, so the impact is spec non-compliance, not an
+escalation. The suggested fix is to refuse `want_bar == 5` with a 64-bit
+type. It is not fuzzable here because these are private fns behind
+`pci-program`.
 
 ## Other things noticed
 
