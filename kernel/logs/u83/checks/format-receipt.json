@@ -1,0 +1,12 @@
+{
+  "exit": 0,
+  "source_sha256": {
+    "console/src/process_compare.rs": "cb6390c1ad6ae010668cadb16ee94f665a74ed1566d5c537fbf4b7d63d5a3b16",
+    "console/src/process_journal.rs": "30f1f1a97ad7ae0ba6bb7dcb40daa51dcbd7ced42ec0849ffc04908c0e41de28",
+    "console/src/process_report.rs": "b7c7aeb4e77330f438d7835ec6e8f7b9db27b9afb0e9be48adf196a4a5b58478",
+    "console/src/process_suite.rs": "349004f4ec1f5e59eae3ea933bf4793c38ef53ef2ebc9e9359bfdae10c22aba0",
+    "console/src/process_suite_view.rs": "d97d692bdf5763bc014affe90a73e260f2c49664841b103cc86d6fc092e5475f",
+    "kernel/tests/r01a-host/fixtures/u82_editing.rs.in": "755a2dc9e637dd87150a8a9af1a8cdbf1909a6b1e57719690ee23637295cb7a4",
+    "kernel/tests/r01a-host/fixtures/u83_processes.rs.in": "fe77027b24e149822c72261c75284dfe8793f8703c52d84ec89979b98f94250f"
+  }
+}

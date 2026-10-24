@@ -1,0 +1,52 @@
+{
+  "images": [
+    {
+      "name": "process-inspector.png",
+      "sha256": "b75f6160a97bced0683888b719eb3cd2137768c70783ece827af6298b06e40d0",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: PID 8 hello is shown as Ativo with code 0, timestamp 82956001, selected pid:8 query and readable controls; original 800x600 frame and cursor intact."
+    },
+    {
+      "name": "watching-live.png",
+      "sha256": "97a888acaebca1426c43f02b0cc767bfb5038a65746444353c6b3f78944f23ce",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: selected hello PID 8 shows Ativo and Sem alerta, with zero alerts, timestamp and readable watch controls; original frame and cursor intact."
+    },
+    {
+      "name": "process-differences.png",
+      "sha256": "a919716fef6dad43b9de7ae2445783b731e327d8707138c45bbcab75d0d18977",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: PID 8 hello changes from Ativo to Interrompido. Current timestamp 369290001 and pinned base 82956001 are both visible; selected pid:8 query, readable actions and original cursor intact."
+    },
+    {
+      "name": "watching-alert.png",
+      "sha256": "0a1b9cc6040f1e55c61747c641ac3301f228264e08c74008d9922f5438924a38",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: selected hello PID 8 now shows Interrompido and Alerta, and the alert count is 1. Timestamp 369290001, readable watch controls and original cursor are intact."
+    },
+    {
+      "name": "process-history.png",
+      "sha256": "84f76b978bbc747c6cd207def99c0e05fdf157c94b1c6548447a35e6cc7a14ac",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: filtered history contains sequence 1 for hello PID 8, Ativo > Interrompido, with zero evicted events and capture timestamp 369290001. Text, controls and original cursor are intact."
+    },
+    {
+      "name": "diagnostic-preview.png",
+      "sha256": "60de042398c7e05a0adff5742aab6c6068860a7f54a8abfea075a96fa279674f",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: sealed report preview states Pagina de processos filtrada, timestamp 369290001, total 8 / active 7, page 1 of 1 with pid:8 and hello Interrompido codigo=0. Manual snapshot and session/RAM limits are visible; controls and original cursor intact."
+    },
+    {
+      "name": "diagnostic-note.png",
+      "sha256": "6730720bb05e622bb87e34305ac16abcc988d6434d3a7bcc5da9c6e377310001",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: new Nota 2 contains the 227-byte filtered process report for hello PID 8, Interrompido codigo=0, matching preview timestamp/page/filter. Nota 1 remains present; original text frame and pointer intact."
+    },
+    {
+      "name": "original-note.png",
+      "sha256": "7b19295c9a503ce0e7cc1233e012109c221c5880726229ee1dd7bbae592f8ec0",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: switching back to Nota 1 shows exactly keep with four bytes and cursor at column 5. Nota 2 remains present; original frame and pointer intact."
+    }
+  ]
+}

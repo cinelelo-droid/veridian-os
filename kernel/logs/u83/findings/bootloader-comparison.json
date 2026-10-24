@@ -1,0 +1,18 @@
+{
+  "old_sha256": "bba01645cc0d9966540377633f9e6c7e09c3f5f350337d079de5a3ba55981204",
+  "new_sha256": "12fc7f0a17fb8730f1d98f2ea19e7fc3a1ac290c2308b58292e84e05d6416712",
+  "timestamp_offsets": [
+    128,
+    50364
+  ],
+  "normalized_sha256": "79b0ee43de3c7139dccdf586c8ccc1ebf9ecca24020b86c59addbb8f0367eaa6",
+  "changed_offsets": [
+    128,
+    129,
+    130,
+    50364,
+    50365,
+    50366
+  ],
+  "scope": "Original PE bytes retained; only parsed COFF/debug timestamps differ. Comparison normalization only, no file editing."
+}

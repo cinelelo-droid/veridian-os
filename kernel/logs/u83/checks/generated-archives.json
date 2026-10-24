@@ -1,0 +1,101 @@
+{
+  "scope": "Inactive generated test disks, tar staging copies and raw kernel staging copies archived byte-exactly. All PNGs, ELF binaries, source and retained evidence preserved.",
+  "files": [
+    {
+      "path": "/workspace/scratch/u82-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u83-generated-archives/0-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u82-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u83-generated-archives/1-initramfs.tar.gz",
+      "bytes": 2375680,
+      "sha256": "8130528cc0ac44cafdb0ee6df68ab2b4a8e2364f00d6a008c789ecec3510173b",
+      "archive_sha256": "8094d1890ae6fd456f4ce6bd58696240484359878066eaa294b3a2ee42a8d39d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u82-native-tcg/esp/EFI/veridian/initramfs.tar",
+      "archive": "/workspace/scratch/u83-generated-archives/2-initramfs.tar.gz",
+      "bytes": 2375680,
+      "sha256": "8130528cc0ac44cafdb0ee6df68ab2b4a8e2364f00d6a008c789ecec3510173b",
+      "archive_sha256": "8094d1890ae6fd456f4ce6bd58696240484359878066eaa294b3a2ee42a8d39d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u76-native-tcg/esp/EFI/veridian/kernel.bin",
+      "archive": "/workspace/scratch/u83-generated-archives/u76-native-tcg-kernel.bin.gz",
+      "bytes": 9567144,
+      "sha256": "1fce64669f02954c9895e0cd1945e1f0b3670cb22ed868bf20bd7f1496ce0ee2",
+      "archive_sha256": "79160d02d92a8aad0f6e74d61ac75d637d5c4eeb7070101491e9312afba0eec1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u77-native-tcg/esp/EFI/veridian/kernel.bin",
+      "archive": "/workspace/scratch/u83-generated-archives/u77-native-tcg-kernel.bin.gz",
+      "bytes": 9567144,
+      "sha256": "1fce64669f02954c9895e0cd1945e1f0b3670cb22ed868bf20bd7f1496ce0ee2",
+      "archive_sha256": "79160d02d92a8aad0f6e74d61ac75d637d5c4eeb7070101491e9312afba0eec1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u78-native-tcg/esp/EFI/veridian/kernel.bin",
+      "archive": "/workspace/scratch/u83-generated-archives/u78-native-tcg-kernel.bin.gz",
+      "bytes": 9567144,
+      "sha256": "1fce64669f02954c9895e0cd1945e1f0b3670cb22ed868bf20bd7f1496ce0ee2",
+      "archive_sha256": "79160d02d92a8aad0f6e74d61ac75d637d5c4eeb7070101491e9312afba0eec1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u79-native-tcg/esp/EFI/veridian/kernel.bin",
+      "archive": "/workspace/scratch/u83-generated-archives/u79-native-tcg-kernel.bin.gz",
+      "bytes": 9567144,
+      "sha256": "1fce64669f02954c9895e0cd1945e1f0b3670cb22ed868bf20bd7f1496ce0ee2",
+      "archive_sha256": "79160d02d92a8aad0f6e74d61ac75d637d5c4eeb7070101491e9312afba0eec1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u80-native-tcg/esp/EFI/veridian/kernel.bin",
+      "archive": "/workspace/scratch/u83-generated-archives/u80-native-tcg-kernel.bin.gz",
+      "bytes": 9567144,
+      "sha256": "1fce64669f02954c9895e0cd1945e1f0b3670cb22ed868bf20bd7f1496ce0ee2",
+      "archive_sha256": "79160d02d92a8aad0f6e74d61ac75d637d5c4eeb7070101491e9312afba0eec1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u81-native-tcg/esp/EFI/veridian/kernel.bin",
+      "archive": "/workspace/scratch/u83-generated-archives/u81-native-tcg-kernel.bin.gz",
+      "bytes": 9567144,
+      "sha256": "1fce64669f02954c9895e0cd1945e1f0b3670cb22ed868bf20bd7f1496ce0ee2",
+      "archive_sha256": "79160d02d92a8aad0f6e74d61ac75d637d5c4eeb7070101491e9312afba0eec1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u82-native-tcg/esp/EFI/veridian/kernel.bin",
+      "archive": "/workspace/scratch/u83-generated-archives/u82-native-tcg-kernel.bin.gz",
+      "bytes": 9567144,
+      "sha256": "1fce64669f02954c9895e0cd1945e1f0b3670cb22ed868bf20bd7f1496ce0ee2",
+      "archive_sha256": "79160d02d92a8aad0f6e74d61ac75d637d5c4eeb7070101491e9312afba0eec1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u83-current/graphics-tests",
+      "archive": "/workspace/scratch/u83-generated-archives/development-graphics-tests.gz",
+      "bytes": 11801392,
+      "sha256": "10a8760fafab289e179ae07d910155073f01aa2dfa9f58af212d2e3a7bec3ee6",
+      "archive_sha256": "d4e066379d1f25a87a317a2b724b72e999ddb1f38ce1e7225c40be7d4d4cd550",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u83-full/graphics-tests",
+      "archive": "/workspace/scratch/u83-generated-archives/full-regression-graphics-tests.gz",
+      "bytes": 11816904,
+      "sha256": "5d12467ddc714e39a7f603a68508cb84c6bbc4fdac57a369f9b9b58a045cdcef",
+      "archive_sha256": "a020719b41a5f21d863edc8ddbacfec77d45185af11463c8490623d65cba17af",
+      "verified": true
+    }
+  ]
+}
