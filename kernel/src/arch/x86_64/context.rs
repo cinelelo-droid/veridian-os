@@ -440,3 +440,30 @@ pub fn clear_ts() {
         core::arch::asm!("clts", options(nomem, nostack));
     }
 }
+
+/// Set CR0.TS (bit 3) so the next Ring-3 x87/SSE/AVX instruction traps to
+/// #NM and the lazy-FPU handler swaps in the running thread's own state.
+///
+/// C6: every path that changes the thread running on a core without going
+/// through `switch_to` (the IPC fastpaths in `syscall.rs`) must call this,
+/// otherwise the new thread inherits the previous FPU owner's live
+/// registers (cross-thread SIMD state leak + corruption of the owner's
+/// state, since `fpu_owner` still names the previous thread).
+#[inline]
+pub fn set_ts() {
+    unsafe {
+        core::arch::asm!(
+            // Skip the (serializing) CR0 write when TS is already set,
+            // which is the common case: nothing re-cleared it since the
+            // last switch.
+            "mov {tmp}, cr0",
+            "test {tmp}, 8",
+            "jnz 2f",
+            "or {tmp}, 8",
+            "mov cr0, {tmp}",
+            "2:",
+            tmp = out(reg) _,
+            options(nomem, nostack)
+        );
+    }
+}
