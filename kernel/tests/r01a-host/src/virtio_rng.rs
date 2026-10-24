@@ -236,12 +236,42 @@ mod tests {
     // ── SYS_GET_RANDOM argument bounds ─────────────────────────────────────
 
     #[test]
-    fn getrandom_len_clamps_to_pool() {
+    fn getrandom_len_clamps_to_per_call_cap() {
+        // Hark F-6: one call may take at most a quarter of the pool.
+        assert_eq!(GET_RANDOM_MAX_LEN, 64);
+        assert_eq!(GET_RANDOM_MAX_LEN as usize * 4, ENTROPY_POOL_SIZE);
         assert_eq!(get_random_len(0), 0);
-        assert_eq!(get_random_len(32), 32);
-        assert_eq!(get_random_len(GET_RANDOM_MAX_LEN), ENTROPY_POOL_SIZE);
-        assert_eq!(get_random_len(GET_RANDOM_MAX_LEN + 1), ENTROPY_POOL_SIZE);
-        assert_eq!(get_random_len(u64::MAX), ENTROPY_POOL_SIZE);
+        assert_eq!(get_random_len(32), 32, "init's `rand` (32 B) is unaffected");
+        assert_eq!(get_random_len(GET_RANDOM_MAX_LEN), 64);
+        assert_eq!(get_random_len(GET_RANDOM_MAX_LEN + 1), 64);
+        assert_eq!(get_random_len(ENTROPY_POOL_SIZE as u64), 64);
+        assert_eq!(get_random_len(u64::MAX), 64);
+    }
+
+    #[test]
+    fn f6_one_max_call_leaves_pool_for_others() {
+        // Re-enact a full pool + one maximal SYS_GET_RANDOM draw: three
+        // quarters of the pool must remain for other components.
+        let pool = EntropyPool::new();
+        let seed: [u8; ENTROPY_POOL_SIZE] = core::array::from_fn(|i| i as u8 ^ 0xA5);
+        assert_eq!(pool.fill(&seed), ENTROPY_POOL_SIZE);
+        let mut kbuf = [0u8; GET_RANDOM_MAX_LEN as usize];
+        let want = get_random_len(u64::MAX);
+        assert_eq!(pool.read(&mut kbuf[..want]), 64);
+        assert_eq!(pool.available(), ENTROPY_POOL_SIZE - 64);
+    }
+
+    #[test]
+    fn f6_dispatch_uses_per_call_cap() {
+        let src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/syscall/mod.rs"
+        ))
+        .unwrap();
+        let at = src.find("crate::syscall::abi::SYS_GET_RANDOM =>").unwrap();
+        let arm = &src[at..at + 3500];
+        assert!(arm.contains("crate::entropy::get_random_len(frame.rsi)"));
+        assert!(arm.contains("[0u8; crate::entropy::GET_RANDOM_MAX_LEN as usize]"));
     }
 
     #[test]
