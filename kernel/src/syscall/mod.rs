@@ -4090,6 +4090,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     match result {
                         Some(SendResult::Blocked) => {
                             break 'rendezvous ({
+                                // IPCLR-PROBE (temporary): widen the
+                                // queued-but-still-running window (~2 ms
+                                // of TSC) so a server on another core pops
+                                // this caller mid-park deterministically.
+                                {
+                                    let t0 = unsafe { core::arch::x86_64::_rdtsc() };
+                                    while unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0)
+                                        < 2_000_000
+                                    {
+                                        core::hint::spin_loop();
+                                    }
+                                }
                                 if !arm_ipc_timeout_from_frame(frame) {
                                     return SYS_ERR_TIMER_EXHAUSTED;
                                 }
