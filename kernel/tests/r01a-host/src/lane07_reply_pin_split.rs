@@ -231,8 +231,11 @@ fn kernel_caller_pairing_never_touches_the_owed_pin() {
     // The reply path takes the OWED pin, then authenticates via the
     // client's WAIT pin.
     assert!(src.contains("tcb.reply_thread.take()"), "REPLY_RECV consumes the owed pin");
+    // IPC-LR: the reply-commit gate is `reply_may_commit` (belongs_to +
+    // !ipc_timed_out) and still reads the client's wait pin.
+    let flat: String = src.chars().filter(|c| !c.is_whitespace()).collect();
     assert!(
-        src.contains("reply_wait::belongs_to(tcb.state, tcb.reply_server"),
+        flat.contains("reply_wait::reply_may_commit(tcb.state,tcb.reply_server,"),
         "reply auth reads the client's wait pin"
     );
 }
@@ -284,9 +287,10 @@ fn kernel_fastpath_pairs_the_same_two_fields() {
         fast.contains("receiver_entry.tcb.reply_thread = Some(current_idx)"),
         "fastpath conversion arms the server's owed pin"
     );
+    let fast_flat: String = fast.chars().filter(|c| !c.is_whitespace()).collect();
     assert!(
-        fast.contains(
-            "reply_wait::belongs_to(\n            client_entry.tcb.state,\n            client_entry.tcb.reply_server,"
+        fast_flat.contains(
+            "reply_wait::reply_may_commit(client_entry.tcb.state,client_entry.tcb.reply_server,"
         ),
         "fastpath reply auth reads the caller's wait pin"
     );
@@ -296,4 +300,67 @@ fn kernel_fastpath_pairs_the_same_two_fields() {
         fast.contains("client_entry.tcb.reply_server != Some(current_idx)"),
         "fastpath stale-pairing gate reads the caller's wait pin"
     );
+}
+
+/// IPC-LR (late reply): the production wiring behind the pure decisions in
+/// `ipc/reply_wait.rs` (whose host tests prove the race model). A queued
+/// SYS_CALL is marked in the push's CAP_SPACE hold, pairs through
+/// `queued_call_pairable` even mid-park, parks without clobbering a
+/// concurrent pairing, and the reply-vs-timeout commit is one TCB-lock
+/// decision that disarms the deadline.
+#[test]
+fn kernel_late_reply_wiring() {
+    let flat = |s: &str| -> String { s.chars().filter(|c| !c.is_whitespace()).collect() };
+    let sys = kernel_src("syscall/mod.rs");
+    let sysf = flat(&sys);
+    let call_at = sys.find("SYS_CALL =>").expect("SYS_CALL arm");
+    let reply_at = sys.find("SYS_REPLY_RECV =>").expect("REPLY_RECV arm");
+    let call_arm = flat(&sys[call_at..reply_at]);
+    assert!(
+        call_arm.contains(
+            "letr=ep.send(sender_idx,msg.clone(),endpoint_cap.badge);ifmatches!(r,SendResult::Blocked){"
+        ),
+        "the CALL mark is stamped inside the ep.send CAP_SPACE hold"
+    );
+    assert!(call_arm.contains("tcb.ipc_call_queued=true;"));
+    assert!(call_arm.contains("scheduler::block_current_call_wait();"));
+    assert!(
+        !call_arm.contains("block_current(ThreadState::BlockedOnSend)"),
+        "the queued CALL must not park with a clobbering BlockedOnSend"
+    );
+    assert!(
+        !call_arm.contains("tcb.reply_thread=None;tcb.state=ThreadState::Running;"),
+        "arm-refusal rollbacks drop the caller pin, not the owed pin"
+    );
+    let is_call = flat(fn_body(&sys, "fn queued_sender_is_call"));
+    assert!(is_call.contains("reply_wait::queued_call_pairable(tcb.state,tcb.ipc_call_queued,"));
+    // Commit point: gate + disarm + mark inside the frame-write hold.
+    let commit_at = sys.find("let frame_result = scheduler::with_tcb_mut(tx_idx").expect("commit");
+    let commit = flat(&sys[commit_at..commit_at + 6000]);
+    let gate = commit.find("reply_wait::reply_may_commit(").expect("commit gate");
+    let write = commit.find("tx_frame.rax=").expect("frame write");
+    let disarm = commit.find("tcb.ipc_deadline=0;tcb.ipc_reply_committed=true;").expect("disarm");
+    assert!(gate < write && write < disarm, "gate -> write -> disarm in one hold");
+    assert!(sysf.contains("tcb.ipc_reply_committed=false;"), "per-syscall mark reset");
+    // Arm and resume honour the mark.
+    let sched = kernel_src("sched/scheduler.rs");
+    let arm = flat(fn_body(&sched, "pub fn arm_ipc_timeout"));
+    assert!(arm.contains("reply_wait::arm_may_stamp_deadline(entry.tcb.ipc_reply_committed)"));
+    let take = flat(fn_body(&sched, "pub fn take_ipc_timeout"));
+    assert!(take.contains("entry.tcb.ipc_reply_committed=false;"));
+    let park = flat(fn_body(&sched, "pub fn block_current_call_wait"));
+    assert!(park.contains("reply_wait::call_park_state("));
+    // Both marks die with every new wait.
+    let tcb = kernel_src("sched/tcb.rs");
+    let begin = flat(fn_body(&tcb, "fn begin_ipc_wait"));
+    assert!(begin.contains("self.ipc_call_queued=false;self.ipc_reply_committed=false;"));
+    // Fastpath: timed-out waits are dead; the dead pin goes back to the
+    // slowpath (which drops it and fails the reply) instead of vanishing.
+    let fast = flat(&kernel_src("arch/x86_64/syscall.rs"));
+    let fgate = fast
+        .find("reply_wait::reply_may_commit(client_entry.tcb.state,client_entry.tcb.reply_server,current_idx,client_entry.tcb.ipc_timed_out,)")
+        .expect("fastpath gate");
+    let fwin = &fast[fgate..fgate + 1500];
+    let fret = fwin.find("return0;").expect("fastpath bail");
+    assert!(fwin[..fret].contains("current_entry.tcb.reply_thread=Some(reply_idx);"));
 }

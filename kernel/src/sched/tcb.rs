@@ -230,6 +230,20 @@ pub struct Tcb {
     /// clears it to return the typed timeout error (no ambiguous success).
     pub ipc_timed_out: bool,
 
+    /// IPC-LR (late reply): this thread's current `BlockedOnSend` wait was
+    /// queued by the `SYS_CALL` slowpath. Stamped in the same `CAP_SPACE`
+    /// hold as the `ep.send` push, drained by `begin_ipc_wait` — the
+    /// explicit wait-kind proof `reply_wait::queued_call_pairable` uses to
+    /// pair a caller a server pops while it is still mid-park (running).
+    pub ipc_call_queued: bool,
+
+    /// IPC-LR: a server committed its reply into this thread's reply wait
+    /// (frame written, deadline disarmed) — the reply won the
+    /// reply-vs-timeout race. A later `arm_ipc_timeout` for the same wait
+    /// (the mid-park window) consumes the mark instead of stamping a
+    /// deadline; `take_ipc_timeout` and `begin_ipc_wait` drain it.
+    pub ipc_reply_committed: bool,
+
     /// Thread priority (0 = lowest, 255 = highest).
     pub priority: u8,
 
@@ -462,6 +476,8 @@ impl Tcb {
             switch_out_pending: None,
             ipc_deadline: 0,
             ipc_timed_out: false,
+            ipc_call_queued: false,
+            ipc_reply_committed: false,
             priority: 128, // Default: middle priority
             fault_handler: None,
             tid,
@@ -607,6 +623,8 @@ impl Tcb {
         self.notification_bits = 0;
         self.ipc_deadline = 0;
         self.ipc_timed_out = false;
+        self.ipc_call_queued = false;
+        self.ipc_reply_committed = false;
     }
 
     /// Set the user bootstrap argument 0.
