@@ -17,6 +17,13 @@ static RX_TID: AtomicU64 = AtomicU64::new(0);
 /// `u64::MAX` = no pending request.
 static RX_DESIRED_CPU: AtomicU64 = AtomicU64::new(u64::MAX);
 static KB_SHMEM_PTR: AtomicU64 = AtomicU64::new(0);
+/// Notification the serial-in poller sleeps on between COM1 polls
+/// (0 = retype failed: fall back to the old yield poll).
+static SERIAL_POLL_NOTIF: AtomicU64 = AtomicU64::new(0);
+/// COM1 poll period. QEMU's 16550 back-pressures the chardev while the
+/// RX FIFO is full, so a coarse poll loses no input; it only bounds
+/// keystroke latency.
+const SERIAL_POLL_US: u64 = 2_000;
 static KB_SIGNAL_NOTIF: AtomicU64 = AtomicU64::new(0);
 static IPC_BOOTSTRAP_READY: AtomicU64 = AtomicU64::new(0);
 static R01B3_RUNTIME_MODE: AtomicBool = AtomicBool::new(false);
@@ -5396,7 +5403,22 @@ extern "C" fn serial_input_thread_entry() -> ! {
                 }
             }
         }
-        yield_now();
+        // Park between polls. This thread runs at 140 (above the 128
+        // band, see its spawn site); a bare yield_now() loop at 140 never
+        // leaves the ready queue, and the strict-priority pick hands it
+        // its core forever — whatever <140 thread shares that core (init
+        // itself, the registry, llm/vision, depending on round-robin
+        // placement) is starved for the rest of the boot. A timed wait on
+        // a private notification nobody signals is a sleep: the poller
+        // becomes a short burst every SERIAL_POLL_US like the console and
+        // shell. Any wait failure falls back to the old yield.
+        let poll_notif = SERIAL_POLL_NOTIF.load(Ordering::Relaxed);
+        if poll_notif == 0
+            || libveridian::syscalls::wait_timeout(poll_notif, SERIAL_POLL_US)
+                != SYS_ERR_IPC_TIMEOUT
+        {
+            yield_now();
+        }
     }
 }
 
@@ -15646,6 +15668,11 @@ fn validate_console_and_shell() -> bool {
     // input queue so a `-serial stdio` session reaches the shell even
     // when no PS/2 keyboard is usable (headless boots). Spawn failure is
     // non-fatal — the PS/2 path still feeds the console on graphic boots.
+    if retype_notification(CPTR_SERIAL_POLL_NOTIF) != u64::MAX {
+        SERIAL_POLL_NOTIF.store(CPTR_SERIAL_POLL_NOTIF, Ordering::Relaxed);
+    } else {
+        print("[init] WARNING: serial poll notification retype failed; yield-polling COM1\n");
+    }
     let serial_driver_ok = retype_tcb(CPTR_SERIAL_TCB) != u64::MAX
         && tcb_create_named(CPTR_SERIAL_TCB, 0, 0, b"serial-in") != u64::MAX
         && tcb_configure(
