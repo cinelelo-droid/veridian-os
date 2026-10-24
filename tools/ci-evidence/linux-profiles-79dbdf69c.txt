@@ -1,0 +1,127 @@
+Linux ci-boot-smoke.sh --profile runs (hark/ci-linux-profiles, tree 79dbdf69c + d118ae63d script-only)
+Host: aarch64 sandbox, qemu-system-x86_64 TCG, OVMF_CODE_4M, -cpu max -smp 1 -m 256M, q35 + intel-iommu,dma-translation=on, release
+
+== virtio-net ==
+[CI-BOOT-SMOKE] RESULT PASS markers=21/21 shell=n/a boot=16.7s reason=all 21 ordered markers observed
+== storage-d2 ==
+[CI-BOOT-SMOKE] RESULT PASS markers=42/42 shell=n/a boot=23.6s reason=all 42 ordered markers observed
+== storage ==
+[CI-BOOT-SMOKE] RESULT PASS markers=16/16 shell=n/a boot=11.6s reason=all 16 ordered markers observed
+
+== virtio-net [NET] lines ==
+[NET] device found bdf=0000:00:03.0 vendor=1af4 device=1041
+[NET] virtio-pci transport initialized
+[NET] broker MMIO grant issued base=0xc000004000 len=0x10000
+[NET] broker MMIO grant issued (msix) bar=1 base=0x81041000 len=0x1000
+[NET] handoff registered handle=1 bdf=0000:00:03.0
+[NET] dma window hpa=0x4b78000 iova=0x60000000 len=0x4000
+[NET] virtio-net found mac=52:54:00:12:34:56
+[NET] virtio msix armed entry=0 vector=44 irq_token=12 table_bar=1
+[NET] device status DRIVER_OK queues=2 size=8
+[NET] link status=1
+[NET] rx buffers posted n=4
+[NET] tx ok used=2
+[NET] irq wake path live vector=44 irq_token=12 count=1
+[NET] arp reply rx gw-mac=52:55:0a:00:02:02
+[NET] dhcp offer ip=10.0.2.15 gw=10.0.2.2
+[NET] icmp echo-request tx ip=10.0.2.15->10.0.2.2 seq=1 dst-mac-src=arp-reply
+[NET] dns query tx name=example.com dst=10.0.2.3:53 sport=49152 txid=0x5308
+[NET] icmp echo-reply from=10.0.2.2 seq=1 ttl=255
+[NET] dns response rcode=0 ancount=2 qd=1 txid=0x5308 from=10.0.2.3
+[NET] dns answer name=example.com ip=104.20.23.154
+[NET] rx n=4 proto=0x0806 id=0 len=76 b0=0000
+
+== storage-d2 [D3]/[VFS] lines ==
+[D3] multisector stream: PASS bytes=768 ops=1
+[D3] blk provider registered
+[VFS] alive
+[D3] provider thread started
+[VFS] blk provider endpoint ok
+[D3] provider hello ok
+[D3] vfs server: mount ok
+[VFS] registered as vfs
+[D3] client write via server: PASS bytes=48
+[D3] client sync via server: PASS
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] client persistence readback: PASS bytes=48
+[D3] vfs server: list entries=0x0000000000000004
+[D3] client list via server: PASS files=4
+[VFS] stat miss
+[D3] client stat via server: PASS size=512 miss=err
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 01/12 ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 02/12 ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 03/12 ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 04/12 ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 05/12 ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 06/12 ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 07/12 ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 08/12 ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 09/12 ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 10/12 ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 11/12 ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 12/12 ok
+[D3] churn complete: PASS cycles=12
+[D3] vfs server: create ok
+[VFS] create err=0xfffffffffffffffd
+[D3] vfs server: list entries=0x0000000000000005
+[D3] client create via server: PASS files=5
+[D3] vfs server: delete ok
+[VFS] delete err=0xffffffffffffffff
+[D3] vfs server: list entries=0x0000000000000004
+[VFS] stat miss
+[D3] client delete via server: PASS files=4
+[D3] vfs server: create ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] vfs server: list entries=0x0000000000000005
+[D3] client persisted create: PASS files=5 bytes=512
+[D3] vfs server: delete ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] vfs server: list entries=0x0000000000000004
+[VFS] stat miss
+[D3] client persisted tombstone: PASS files=4 miss=err
+[D3] vfs server: create ok
+[D3] vfs server: delete ok
+[D3] vfs server: list entries=0x0000000000000004
+[VFS] stat miss
+[D3] client persisted recreate: PASS bytes=256 files=4
+[D3] vfs server: create ok
+[D3] client write-boundary: PASS len512=done len513=err
+[VFS] open err=0xfffffffffffffff5
+[VFS] open err=0xfffffffffffffff5
+[VFS] open err=0xfffffffffffffff5
+[D3] client reopen-write: PASS bytes=512 tail=kept
+[VFS] open err=0xfffffffffffffff0
+[D3] client handle-bound: PASS max=16 refill=ok
+[D3] client stream-isolation: PASS files=2 gate=err
+[VFS] delete err=0xffffffffffffffd6
+[D3] vfs server: delete ok
+[D3] vfs server: list entries=0x0000000000000004
+[VFS] stat miss
+[D3] client delete-busy: PASS open=err closed=ok

@@ -171,12 +171,16 @@ def main():
                     help='literal marker appended to the ordered chain (repeatable)')
     ap.add_argument('--extra-reject', action='append', default=[],
                     help='literal reject marker (repeatable)')
+    ap.add_argument('--chain-marker', action='append', default=[],
+                    help='literal marker of a named profile chain (repeatable, ordered); '
+                         'when given it REPLACES the default chain, like -Markers <profile> in the .ps1')
     ap.add_argument('qemu', nargs=argparse.REMAINDER)
     a = ap.parse_args()
     qemu = a.qemu[1:] if a.qemu and a.qemu[0] == '--' else a.qemu
 
     REJECT_MARKERS.extend(a.extra_reject)
-    markers = list(DEFAULT_MARKERS) + (SHELL_EXTRA_MARKERS if a.scripted_shell else []) + a.extra_marker
+    base = list(a.chain_marker) if a.chain_marker else list(DEFAULT_MARKERS)
+    markers = base + (SHELL_EXTRA_MARKERS if a.scripted_shell else []) + a.extra_marker
     steps = list(SHELL_STEPS)
     for es in a.extra_step:
         c, _, e = es.partition('=>')
