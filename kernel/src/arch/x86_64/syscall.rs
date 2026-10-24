@@ -684,19 +684,27 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
-        if !crate::ipc::reply_wait::belongs_to(
+        if !crate::ipc::reply_wait::reply_may_commit(
             client_entry.tcb.state,
             client_entry.tcb.reply_server,
             current_idx,
+            client_entry.tcb.ipc_timed_out,
         ) {
             // SEC-15: DEAD pairing -- the client left this reply wait
             // (timed out, re-paired, died) or was never paired to THIS
-            // server. `take()` already consumed the server's pin; a bare
-            // `state == BlockedOnReceive` check would deliver the reply to
-            // a QUEUED receive wait or a re-paired caller, and re-pinning a
-            // dead entry makes every later SYS_REPLY_RECV take and fail
-            // the same dead pin while live callers queue behind it. Drop.
+            // server. A bare `state == BlockedOnReceive` check would
+            // deliver the reply to a QUEUED receive wait or a re-paired
+            // caller.
+            // IPC-LR: `ipc_timed_out` joins the gate (a timer-marked wait
+            // awaiting its deferred wake is dead), and the pin is handed
+            // BACK to the slowpath instead of being dropped here: the
+            // fastpath `return 0` used to leave `reply_thread` consumed, so
+            // the slowpath took None and the server's reply vanished with
+            // no failure reported. The slowpath re-runs the same gate,
+            // drops the dead pin there (it is never re-published), and
+            // fails the server's SYS_REPLY_RECV with the typed error.
             drop(client_lock);
+            current_entry.tcb.reply_thread = Some(reply_idx);
             return 0;
         }
 
@@ -832,6 +840,12 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
 
                 client_entry.tcb.state = ThreadState::Running;
                 client_entry.tcb.active_on_cpu = Some(cpu as u8);
+                // IPC-LR: reply committed under the client lock — disarm
+                // the deadline so a stale heap event can never time out
+                // this (or a later untimed) wait. The client resumes
+                // straight in user mode here, never through
+                // `take_ipc_timeout`, so no committed mark is left behind.
+                client_entry.tcb.ipc_deadline = 0;
                 // LANE-09 r10: reply fastpath dispatch — count and stamp.
                 client_entry.tcb.sched_dispatches =
                     client_entry.tcb.sched_dispatches.saturating_add(1);
@@ -989,6 +1003,9 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // Transition old client to Ready
         client_entry.tcb.state = ThreadState::Ready;
         client_entry.tcb.active_on_cpu = None;
+        // IPC-LR: reply committed under the client lock — the deadline
+        // dies with the wait (same commit rule as the slowpath).
+        client_entry.tcb.ipc_deadline = 0;
         crate::sched::scheduler::swtrace_record(
             3,
             cpu,

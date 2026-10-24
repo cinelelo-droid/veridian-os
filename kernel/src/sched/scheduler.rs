@@ -2686,6 +2686,25 @@ pub fn yield_now() {
 
 /// Block current thread.
 pub fn block_current(state: ThreadState) {
+    block_current_with(|_, _| state);
+}
+
+/// IPC-LR: park a `SYS_CALL` caller that queued on the send queue.
+/// The park state is chosen under the same `THREADS` hold as the write:
+/// a server on another core may have popped the still-running caller and
+/// upgraded its send wait into a reply wait (`reply_wait::begin`) —
+/// overwriting that with `BlockedOnSend` would break the pairing and the
+/// server's reply would fail `belongs_to` (see
+/// `reply_wait::call_park_state`). A wait already ended (`Ready`) stays a
+/// no-op exactly as in `block_current`.
+pub fn block_current_call_wait() {
+    block_current_with(|current, peer| crate::ipc::reply_wait::call_park_state(current, peer));
+}
+
+fn block_current_with<F>(choose: F)
+where
+    F: FnOnce(ThreadState, Option<usize>) -> ThreadState,
+{
     let irq_was_enabled = disable_interrupts();
     let cpu = crate::mm::tlb::current_cpu_index();
     let pending = {
@@ -2696,6 +2715,7 @@ pub fn block_current(state: ThreadState) {
                 let mut current_thread = THREADS[cur_idx].lock();
                 if let Some(ref mut entry) = *current_thread {
                     let s = entry.tcb.state;
+                    let state = choose(s, entry.tcb.reply_server);
                     if s == ThreadState::BlockedOnReceive && state == ThreadState::BlockedOnSend {
                         crate::serial_println!(
                             "[IPCLR] block_current clobbers paired reply wait idx={} rs={:?}",
@@ -2851,7 +2871,17 @@ pub fn arm_ipc_timeout(timeout_us: u64) -> bool {
         }
     }
     if let Some(entry) = THREADS[idx].lock().as_mut() {
-        entry.tcb.ipc_deadline = deadline;
+        // IPC-LR: a reply committed into this wait before the caller got
+        // here (a server paired the queued CALL while it was still
+        // mid-park) already won the reply-vs-timeout race — stamping a
+        // deadline now could still time out a delivered call. Consume the
+        // mark and leave the wait unarmed; the heap event just pushed is
+        // stale (deadline mismatch) and drops at expiry.
+        if crate::ipc::reply_wait::arm_may_stamp_deadline(entry.tcb.ipc_reply_committed) {
+            entry.tcb.ipc_deadline = deadline;
+        } else {
+            entry.tcb.ipc_reply_committed = false;
+        }
         entry.tcb.ipc_timed_out = false;
     }
     true
@@ -2880,7 +2910,12 @@ pub fn take_ipc_timeout() -> bool {
     let mut timed_out = false;
     if let Some(entry) = THREADS[idx].lock().as_mut() {
         timed_out = entry.tcb.ipc_timed_out;
+        // IPC-LR: the commit gate (`reply_wait::reply_may_commit`) refuses
+        // a timed-out wait and a commit disarms the deadline under the
+        // same lock the expiry scan marks under — both can never hold.
+        debug_assert!(!(timed_out && entry.tcb.ipc_reply_committed));
         entry.tcb.ipc_timed_out = false;
+        entry.tcb.ipc_reply_committed = false;
         entry.tcb.ipc_deadline = 0;
         if timed_out {
             // SEC-15 (lane15): the timed-out wait is DEAD — drain every

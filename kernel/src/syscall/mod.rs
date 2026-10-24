@@ -253,10 +253,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 rax
             );
         }
-        tcb.state == ThreadState::BlockedOnSend
-            && tcb.active_on_cpu.is_none()
-            && tcb.syscall_frame != 0
-            && unsafe { (*(tcb.syscall_frame as *const SyscallFrame)).rax } == SYS_CALL
+        // IPC-LR: the explicit `ipc_call_queued` wait-kind mark (stamped
+        // with the SYS_CALL push) makes a still-RUNNING caller pairable —
+        // on SMP a server on another core pops it inside the window
+        // between `ep.send` and the completed switch-out. Refusing it
+        // classified the CALL as a plain SEND: the message was consumed
+        // with no reply pin (reply lost -> full-deadline
+        // SYS_ERR_IPC_TIMEOUT) or the caller was woken as a delivered SEND
+        // and returned its own `rax` (SYS_CALL = 33). Unmarked running
+        // waiters (fault-arm mid-park, residue) stay unpairable.
+        let frame_is_call = tcb.syscall_frame != 0
+            && unsafe { (*(tcb.syscall_frame as *const SyscallFrame)).rax } == SYS_CALL;
+        crate::ipc::reply_wait::queued_call_pairable(
+            tcb.state,
+            tcb.ipc_call_queued,
+            tcb.active_on_cpu.is_some(),
+            frame_is_call,
+        )
     }
 
     let ret = match syscall_num {
@@ -3853,8 +3866,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // The reply-wait pairing was already published
                             // (state + reply_thread) — roll it back exactly
                             // like the PEER_DEAD arm above before refusing.
+                            // IPC-LR: roll back the CALLER-side pin
+                            // (`reply_server`); `reply_thread` is this
+                            // thread's own server-side obligation to a
+                            // different client and must survive.
                             scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                tcb.reply_thread = None;
+                                tcb.reply_server = None;
                                 tcb.state = ThreadState::Running;
                             });
                             return SYS_ERR_TIMER_EXHAUSTED;
@@ -4017,8 +4034,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     // Same rollback as the PEER_DEAD arm:
                                     // the published reply-wait pairing dies
                                     // with the refused wait.
+                                    // IPC-LR: caller-side pin, not the
+                                    // server-side `reply_thread` obligation.
                                     scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                        tcb.reply_thread = None;
+                                        tcb.reply_server = None;
                                         tcb.state = ThreadState::Running;
                                     });
                                     return SYS_ERR_TIMER_EXHAUSTED;
@@ -4085,7 +4104,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 } else {
                     let result = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                        ep.send(sender_idx, msg.clone(), endpoint_cap.badge)
+                        let r = ep.send(sender_idx, msg.clone(), endpoint_cap.badge);
+                        if matches!(r, SendResult::Blocked) {
+                            // IPC-LR: mark the queued wait as a CALL in the
+                            // SAME CAP_SPACE hold as the push — every pop
+                            // takes CAP_SPACE, so no server can see this
+                            // waiter without the mark. `ep.send` ran
+                            // `begin_ipc_wait`, so a plain SEND or a
+                            // fault-report park never carries it.
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.ipc_call_queued = true;
+                            });
+                        }
+                        r
                     });
                     match result {
                         Some(SendResult::Blocked) => {
@@ -4116,7 +4147,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 if !arm_ipc_timeout_from_frame(frame) {
                                     return SYS_ERR_TIMER_EXHAUSTED;
                                 }
-                                scheduler::block_current(ThreadState::BlockedOnSend);
+                                // IPC-LR: a server may already have paired
+                                // this still-running caller (send wait ->
+                                // reply wait); park in whichever wait the
+                                // TCB holds now instead of clobbering the
+                                // pairing back to BlockedOnSend.
+                                scheduler::block_current_call_wait();
                                 if ipc_timed_out() {
                                     crate::serial_println!(
                                         "[IPCLR] call(queued) -> IPC_TIMEOUT idx={:?}",
@@ -4319,7 +4355,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 // client is still waiting for this server; `generation` is
                 // captured now and re-checked before the frame is touched.
                 let (tx_migrating, tx_gen, tx_ok) = match scheduler::with_tcb_mut(tx_idx, |tcb| {
-                    if crate::ipc::reply_wait::belongs_to(tcb.state, tcb.reply_server, server_idx) {
+                    // IPC-LR: a wait the timer already judged dead
+                    // (`ipc_timed_out`, still BlockedOnReceive until the
+                    // deferred purge wakes it) is NOT waiting — the
+                    // reply must fail here, not be deposited and then
+                    // drained silently by `take_ipc_timeout`.
+                    if crate::ipc::reply_wait::reply_may_commit(
+                        tcb.state,
+                        tcb.reply_server,
+                        server_idx,
+                        tcb.ipc_timed_out,
+                    ) {
                         Some((tcb.is_migrating, tcb.generation))
                     } else {
                         None
@@ -4425,14 +4471,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             if tcb.generation != tx_gen {
                                 return None;
                             }
+                            // IPC-LR: the commit point of the
+                            // reply-vs-timeout race. Re-proved under the
+                            // same hold as the frame write: a wait the
+                            // timer marked since the pre-check is dead
+                            // (the reply fails, the caller returns
+                            // SYS_ERR_IPC_TIMEOUT).
+                            if !crate::ipc::reply_wait::reply_may_commit(
+                                tcb.state,
+                                tcb.reply_server,
+                                server_idx,
+                                tcb.ipc_timed_out,
+                            ) {
+                                return None;
+                            }
                             if tcb.syscall_frame != tx_frame_addr || tcb.syscall_frame == 0 {
                                 return Some(false);
-                            }
-                            if tcb.ipc_timed_out {
-                                crate::serial_println!(
-                                    "[IPCLR] reply committed into timed-out wait tid={}",
-                                    tcb.tid
-                                );
                             }
                             let tx_frame =
                                 unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
@@ -4488,6 +4542,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 tx_frame.r14 = frame.r14;
                             }
 
+                            // IPC-LR: the reply is committed — disarm the
+                            // deadline in this same hold so the expiry scan
+                            // (which marks only a non-zero armed deadline,
+                            // under this lock) can no longer time the call
+                            // out, and stamp the mark that stops a
+                            // not-yet-run `arm_ipc_timeout` (mid-park
+                            // caller) from re-arming it.
+                            tcb.ipc_deadline = 0;
+                            tcb.ipc_reply_committed = true;
                             Some(true)
                         });
 
@@ -4509,12 +4572,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 return u64::MAX;
                             }
                             _ => {
-                                // `generation != tx_gen`: the client slot
-                                // turned over -- the pairing is DEAD.
+                                // `generation != tx_gen` (slot turned over)
+                                // or IPC-LR: the wait timed out / ended
+                                // before the commit -- the pairing is DEAD.
                                 // Re-pinning it would poison every later
                                 // reply attempt on this server (SEC-15).
                                 crate::serial_println!(
-                                    "[SYSCALL] SYS_REPLY_RECV: reply target {} slot reused before frame write -- dropping dead pairing",
+                                    "[SYSCALL] SYS_REPLY_RECV: reply target {} slot reused or wait ended before frame write -- dropping dead pairing",
                                     tx_idx
                                 );
                                 return u64::MAX;
