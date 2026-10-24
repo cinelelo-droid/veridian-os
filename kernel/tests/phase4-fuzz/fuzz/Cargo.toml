@@ -25,3 +25,9 @@ name = "virtio_transport_fuzz"
 path = "fuzz_targets/virtio_transport_fuzz.rs"
 test = false
 doc = false
+
+[[bin]]
+name = "virtio_net_rx_fuzz"
+path = "fuzz_targets/virtio_net_rx_fuzz.rs"
+test = false
+doc = false

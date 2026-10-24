@@ -1147,11 +1147,11 @@ mod imp {
                 } else {
                     RX_DRAIN_ITERS
                 };
-                let buf_off = net::RX_BUF_BASE + (id as u64) * net::RX_BUF_LEN;
-                let flen = (len as usize)
-                    .saturating_sub(net::VIRTIO_NET_HDR_LEN as usize)
-                    .min(frame.len());
-                if (id as u16) < net::RX_POSTED && flen >= 14 {
+                // Device-written id/len: validated at full width before
+                // either scales a window offset (net::rx_used_buffer).
+                let rx = net::rx_used_buffer(id, len, frame.len());
+                if let Some((buf_id, frame_off, flen)) = rx.filter(|r| r.2 >= 14) {
+                    let buf_off = frame_off - net::VIRTIO_NET_HDR_LEN;
                     unsafe {
                         if rx_done == 1 {
                             first_id = id;
@@ -1160,7 +1160,7 @@ mod imp {
                             first_b1 = r8(win_virt, buf_off + 1);
                         }
                         for (k, b) in frame[..flen].iter_mut().enumerate() {
-                            *b = r8(win_virt, buf_off + net::VIRTIO_NET_HDR_LEN + k as u64);
+                            *b = r8(win_virt, frame_off + k as u64);
                         }
                     }
                     let fr = &frame[..flen];
@@ -1241,7 +1241,7 @@ mod imp {
                         _ => {}
                     }
                     // Buffer back into the pool for late traffic.
-                    unsafe { rx_repost(win_virt, id as u16, rx_avail) };
+                    unsafe { rx_repost(win_virt, buf_id, rx_avail) };
                     rx_avail += 1;
                 }
             }
