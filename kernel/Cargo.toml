@@ -227,6 +227,11 @@ hark-smep-probe = []
 # CR2=VA) when CR4.SMAP is on, then reads it via copy_from_user (stac/clac)
 # and expects success. Marker: [SEC-PROBE] ... smap verdict=PASS. Default off.
 hark-smap-probe = []
+# Hark F-2 regression hook: widens the translate->direct-map-write window
+# of copy_to_user_in_vspace (spin inside the copy-out window) so concurrent
+# unmaps on other CPUs land inside it and exercise the unmap-side fence wait.
+# Counters vmm::F2_DELAY_WINDOWS / F2_UNMAP_WAITS. Default off.
+hark-f2-copyout-delay = []
 # Lane-06 AP-side guard evidence (NON-terminal): each AP translate()s
 # its own DF-IST band + its idle KERNEL_STACKS band and prints
 # [STACK-GUARD-AP] mapped=no — proves per-core bands are unmapped on the

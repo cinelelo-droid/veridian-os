@@ -274,6 +274,16 @@ pub mod arch {
             }
         }
 
+        /// Hark F-1b mirror: production `usercopy` (mounted verbatim) reads
+        /// `cpu_hardening::smap_active()` to gate `stac`/`clac`. The host
+        /// model has no CR4, so SMAP is reported off (no stac/clac emitted
+        /// semantics are exercised here; the asm copies are not run).
+        pub mod cpu_hardening {
+            pub fn smap_active() -> bool {
+                false
+            }
+        }
+
         /// L13-2 mirror of `arch/x86_64/ioapic.rs`: production
         /// `syscall::abi::{unbind_irq_if_dead, sweep_dead_irq_bindings}`
         /// (mounted verbatim) mask a dead binding's redirection line
@@ -525,6 +535,17 @@ pub mod mm {
                 Some(PhysAddr::new(phys))
             }
         }
+
+        /// Hark F-2 mirror of production `vmm::direct_map_copyout_window`:
+        /// the model has no CPUs/interrupts, so the window just runs `f`.
+        /// The fence protocol itself (`mm/copyout_fence.rs`) is mounted
+        /// verbatim and raced with real threads in `f2_copyout_fence`.
+        pub fn direct_map_copyout_window<R>(_root: PhysAddr, f: impl FnOnce() -> R) -> Option<R> {
+            Some(f())
+        }
+
+        /// Hark F-2 mirror: the injection delay is a no-op on the host.
+        pub fn f2_copyout_injection_delay() {}
 
         /// NEW-2 mirror: is `root` still a live (registered) VSpace?
         /// Same semantics as `crate::mm::vmm::vspace_is_registered`.
@@ -1615,6 +1636,13 @@ pub mod user_range;
 
 #[path = "../../../src/mm/usercopy.rs"]
 pub mod usercopy;
+
+// Hark F-2: dependency-free copy-out fence, raced with real threads.
+#[path = "../../../src/mm/copyout_fence.rs"]
+pub mod copyout_fence;
+
+#[cfg(test)]
+mod f2_copyout_fence;
 
 #[path = "../../../src/mm/address.rs"]
 pub mod address;

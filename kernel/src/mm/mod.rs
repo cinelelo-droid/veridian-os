@@ -17,6 +17,7 @@
 //! 4. Self-tests verify everything works
 
 pub mod address;
+pub mod copyout_fence;
 pub mod frame;
 // pub mod heap;
 pub mod pmm;
