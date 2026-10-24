@@ -8,6 +8,8 @@
 //! standard approach used by Linux and seL4.
 
 use crate::sched::tcb::FpuState;
+use super::fpu_policy::{self, XsaveProbe};
+use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use super::gdt::{USER_CS, USER_DS};
 
@@ -373,6 +375,14 @@ pub unsafe fn init_fpu() {
                 xcr0 |= 1 << 2;
             }
             core::arch::x86_64::_xsetbv(0, xcr0);
+            // C6 follow-up: XSAVE writes CPUID.(0Dh,0):EBX bytes for this
+            // XCR0 into the fixed per-TCB buffer; refuse to boot rather
+            // than let a larger area overrun every TCB's neighbour fields.
+            let size = core::arch::x86_64::__cpuid_count(0xD, 0).ebx;
+            assert!(
+                fpu_policy::xsave_size_fits(size, crate::sched::tcb::FPU_STATE_BYTES),
+                "XSAVE area larger than FpuState buffer"
+            );
         }
 
         // Initialize FPU
@@ -380,30 +390,78 @@ pub unsafe fn init_fpu() {
     }
 }
 
+/// C6 follow-up: per-core cache of the XSAVE decision (see
+/// `fpu_policy::xcache_word` for the encoding) and of the XSAVE area size
+/// for that core's XCR0. Indexed by the scheduler core index; written and
+/// read only on the owning core (callers pass their own core index), so
+/// Relaxed ordering suffices. Populated lazily by the first save/restore
+/// after `init_fpu` has set CR4.OSXSAVE on the core — never before, so an
+/// AP that has not run `init_fpu` yet can never pick up a mask it has not
+/// enabled.
+static XSAVE_MASK_CACHE: [AtomicU64; crate::sched::placement::CORE_QUEUE_COUNT] =
+    [const { AtomicU64::new(fpu_policy::XCACHE_EMPTY) }; crate::sched::placement::CORE_QUEUE_COUNT];
+static XSAVE_SIZE_CACHE: [AtomicU32; crate::sched::placement::CORE_QUEUE_COUNT] =
+    [const { AtomicU32::new(0) }; crate::sched::placement::CORE_QUEUE_COUNT];
+
+/// Uncached probe: CPUID.1 + CR4 + XGETBV (+ CPUID.0Dh for the size).
 #[inline]
-unsafe fn xsave_enabled_mask() -> Option<u64> {
+unsafe fn xsave_probe() -> XsaveProbe {
     unsafe {
         let res = core::arch::x86_64::__cpuid(1);
         let xsave_supported = (res.ecx & (1 << 26)) != 0;
         if !xsave_supported {
-            return None;
+            return XsaveProbe::NoXsave;
         }
 
         let mut cr4: u64;
         core::arch::asm!("mov {}, cr4", out(reg) cr4, options(nomem, nostack));
         if (cr4 & (1 << 18)) == 0 {
-            return None;
+            return XsaveProbe::NotEnabledYet;
         }
 
-        Some(core::arch::x86_64::_xgetbv(0))
+        let mask = core::arch::x86_64::_xgetbv(0);
+        // CPUID.(EAX=0Dh,ECX=0):EBX = XSAVE area size for the current XCR0.
+        let size = core::arch::x86_64::__cpuid_count(0xD, 0).ebx;
+        XsaveProbe::Enabled { mask, size }
     }
 }
 
-/// Save FPU state to buffer.
 #[inline]
-pub unsafe fn fpu_save(state: &mut FpuState) {
+fn probe_mask(probe: XsaveProbe) -> Option<u64> {
+    match probe {
+        XsaveProbe::Enabled { mask, .. } => Some(mask),
+        XsaveProbe::NoXsave | XsaveProbe::NotEnabledYet => None,
+    }
+}
+
+/// XSAVE mask for core `cpu` (`None` = use FXSAVE), from the per-core
+/// cache when populated, otherwise probed (and cached when final).
+#[inline]
+unsafe fn xsave_mask_for(cpu: usize) -> Option<u64> {
+    let Some(slot) = XSAVE_MASK_CACHE.get(cpu) else {
+        return probe_mask(unsafe { xsave_probe() });
+    };
+    if let Some(decision) = fpu_policy::xcache_decode(slot.load(Ordering::Relaxed)) {
+        return decision;
+    }
+    let probe = unsafe { xsave_probe() };
+    if let Some(word) = fpu_policy::xcache_word(probe) {
+        if let XsaveProbe::Enabled { size, .. } = probe {
+            // `init_fpu` already refused to boot on an oversized area;
+            // the cached size keeps that invariant checkable per core.
+            debug_assert!(fpu_policy::xsave_size_fits(size, crate::sched::tcb::FPU_STATE_BYTES));
+            XSAVE_SIZE_CACHE[cpu].store(size, Ordering::Relaxed);
+        }
+        slot.store(word, Ordering::Relaxed);
+    }
+    probe_mask(probe)
+}
+
+
+#[inline]
+unsafe fn fpu_save_with(mask: Option<u64>, state: &mut FpuState) {
     unsafe {
-        if let Some(mask) = xsave_enabled_mask() {
+        if let Some(mask) = mask {
             core::arch::asm!(
                 "xsave64 [{}]",
                 in(reg) state.data.as_mut_ptr(),
@@ -416,11 +474,10 @@ pub unsafe fn fpu_save(state: &mut FpuState) {
     }
 }
 
-/// Restore FPU state from buffer.
 #[inline]
-pub unsafe fn fpu_restore(state: &FpuState) {
+unsafe fn fpu_restore_with(mask: Option<u64>, state: &FpuState) {
     unsafe {
-        if let Some(mask) = xsave_enabled_mask() {
+        if let Some(mask) = mask {
             core::arch::asm!(
                 "xrstor64 [{}]",
                 in(reg) state.data.as_ptr(),
@@ -431,6 +488,34 @@ pub unsafe fn fpu_restore(state: &FpuState) {
             core::arch::asm!("fxrstor64 [{}]", in(reg) state.data.as_ptr());
         }
     }
+}
+
+/// Save FPU state to buffer (uncached probe; prefer `fpu_save_on`).
+#[inline]
+#[allow(dead_code)] // Arch-trait entry point; hot paths use the cached `_on` forms.
+pub unsafe fn fpu_save(state: &mut FpuState) {
+    unsafe { fpu_save_with(probe_mask(xsave_probe()), state) }
+}
+
+/// Restore FPU state from buffer (uncached probe; prefer `fpu_restore_on`).
+#[inline]
+#[allow(dead_code)] // Arch-trait entry point; hot paths use the cached `_on` forms.
+pub unsafe fn fpu_restore(state: &FpuState) {
+    unsafe { fpu_restore_with(probe_mask(xsave_probe()), state) }
+}
+
+/// Save the live FPU state of the CURRENT core, whose scheduler index is
+/// `cpu`, using that core's cached XSAVE mask.
+#[inline]
+pub unsafe fn fpu_save_on(cpu: usize, state: &mut FpuState) {
+    unsafe { fpu_save_with(xsave_mask_for(cpu), state) }
+}
+
+/// Restore into the CURRENT core (scheduler index `cpu`) using that core's
+/// cached XSAVE mask.
+#[inline]
+pub unsafe fn fpu_restore_on(cpu: usize, state: &FpuState) {
+    unsafe { fpu_restore_with(xsave_mask_for(cpu), state) }
 }
 
 /// Clear CR0.TS bit.

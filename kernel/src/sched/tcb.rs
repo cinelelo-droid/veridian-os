@@ -131,6 +131,15 @@ impl FpuState {
             data: [0; FPU_STATE_BYTES],
         }
     }
+
+    /// C6 follow-up: overwrite the buffer's legacy region + XSAVE header
+    /// with the architectural init image (XMM/YMM zero, FCW 0x037F, MXCSR
+    /// 0x1F80, XSTATE_BV 0). Restoring it afterwards leaves no previous
+    /// owner's register contents visible — unlike `fninit`, which keeps
+    /// XMM/YMM.
+    pub fn reset_to_init(&mut self) {
+        crate::arch::x86_64::fpu_policy::write_init_image(&mut self.data);
+    }
 }
 
 impl CpuContext {
@@ -385,6 +394,8 @@ pub struct Tcb {
     /// FPU/SIMD saved state.
     pub fpu_state: FpuState,
     /// Indicates if the FPU state has been initialized for this thread.
+    /// `false` makes the next `#NM` load the init image (fresh TCB, or a
+    /// TCB re-configured for a new image by `configure_user_thread`).
     pub fpu_init: bool,
     /// Allowed CPU cores for this thread (bitmask). 1 = Core 0, 2 = Core 1, 4 = Core 2, 8 = Core 3.
     pub affinity_mask: u64,
