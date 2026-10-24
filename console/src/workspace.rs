@@ -22,6 +22,7 @@ pub enum Command {
     Copy(crate::file_copy::Source, [u8; 32]),
 }
 pub struct Workspace {
+    pub process: crate::process_suite::Suite,
     pub editing: crate::editing_suite::Suite,
     pub term: crate::terminal_suite::Suite,
     pub personal: crate::personalization::Suite,
@@ -58,6 +59,7 @@ pub struct Workspace {
 impl Workspace {
     pub const fn new() -> Self {
         Self {
+            process: crate::process_suite::Suite::new(),
             editing: crate::editing_suite::Suite::new(),
             term: crate::terminal_suite::Suite::new(),
             personal: crate::personalization::Suite::new(),

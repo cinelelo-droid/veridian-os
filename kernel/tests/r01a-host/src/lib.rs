@@ -13164,6 +13164,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U80 |", /* Desktop personalization END row. */
         "| U81 |", /* Native terminal workflows END row. */
         "| U82 |", /* Structured editing END row. */
+        "| U83 |", /* Native process diagnostics END row. */
         "| U4 |",
         "| U5 |",
         "| U6 |",

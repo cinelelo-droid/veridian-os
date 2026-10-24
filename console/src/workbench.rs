@@ -89,6 +89,11 @@ pub enum Tool {
     Comments,
     Delimiters,
     NoteMarks,
+    ProcessInspect,
+    ProcessCompare,
+    ProcessWatch,
+    ProcessEvents,
+    ProcessReport,
 }
 pub struct Entry {
     pub tool: Tool,
@@ -227,6 +232,11 @@ pub const CATALOG: &[Entry] = &[
     Entry {tool:Tool::Comments,title:b"Notas: comentarios de codigo",detail:b"Alternar #, // ou -- depois da indentacao; protege a origem capturada."},
     Entry {tool:Tool::Delimiters,title:b"Notas: explorar delimitadores",detail:b"Pares e diagnosticos com salto para a abertura ou fecho na revisao analisada."},
     Entry {tool:Tool::NoteMarks,title:b"Notas: marcadores de leitura",detail:b"Oito nomes ligados a uma nota e revisao; Tab alterna nome e linha coluna."},
+    Entry {tool:Tool::ProcessInspect,title:b"Processos: inspetor detalhado",detail:b"Pesquisa nome ou pid:numero, filtra estados e acompanha uma identidade."},
+    Entry {tool:Tool::ProcessCompare,title:b"Processos: comparar capturas",detail:b"Fixa uma referencia e compara capturas completas, sem deduzir eventos ocultos."},
+    Entry {tool:Tool::ProcessWatch,title:b"Processos: acompanhamento",detail:b"Oito referencias com alertas entre consultas; reconhecer e retirar por identidade."},
+    Entry {tool:Tool::ProcessEvents,title:b"Processos: historico de alteracoes",detail:b"Dezasseis diferencas observadas, carimbo e sequencia; ausente nao significa terminado."},
+    Entry {tool:Tool::ProcessReport,title:b"Processos: relatorios de diagnostico",detail:b"Preparar texto da captura e exportar uma nova nota, sem substituir documentos."},
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -305,6 +315,7 @@ pub(crate) fn activate(w:&mut Workspace,tool:Tool) {
     if w.workbench.mode==Mode::Tool(tool) {w.workbench.index.visit(tool as usize);}
 }
 fn activate_tool(w: &mut Workspace, tool: Tool) {
+    if crate::process_suite::supported(tool){crate::process_suite::activate(w,tool);return;}
     if crate::editing_suite::supported(tool){crate::editing_suite::activate(w,tool);return;}
     if crate::terminal_suite::supported(tool){crate::terminal_suite::activate(w,tool);return;}
     if crate::personalization::supported(tool) {crate::personalization::activate(w,tool);return;}
@@ -572,6 +583,7 @@ pub fn handle(w: &mut Workspace, event: Event) -> Command {
     }
     if matches!(event,Event::Click(x,y) if controls::contains(HELP,x,y)) {w.workbench.hub.help=!w.workbench.hub.help;w.workbench.hub.help_top=0;return Command::Paint;}
     if w.workbench.hub.help {return crate::context_help::handle(w,event);}
+    if let Mode::Tool(t)=w.workbench.mode {if crate::process_suite::supported(t){return crate::process_suite::handle(w,t,event);}}
     if let Mode::Tool(t)=w.workbench.mode {if crate::editing_suite::supported(t){return crate::editing_suite::handle(w,t,event);}}
     if let Mode::Tool(t)=w.workbench.mode {if crate::terminal_suite::supported(t){return crate::terminal_suite::handle(w,t,event);}}
     if let Mode::Tool(t)=w.workbench.mode {if crate::personalization::supported(t){return crate::personalization::handle(w,t,event);}}
@@ -689,6 +701,7 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
     controls::name_label(p, 128, 144, detail, 544, t.palette.muted, paper);
     if s.hub.help {crate::context_help::paint(w,p,t);return;}
     if s.mode==Mode::Catalog {crate::desktop_hub_view::catalog(w,p,t);return;}
+    if let Mode::Tool(tool)=s.mode {if crate::process_suite::supported(tool){crate::process_suite_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::editing_suite::supported(tool){crate::editing_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::terminal_suite::supported(tool){crate::terminal_suite_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::personalization::supported(tool){crate::personalization_view::paint(w,tool,p,t);return;}}

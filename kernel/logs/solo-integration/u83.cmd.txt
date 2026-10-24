@@ -1,0 +1,9 @@
+TIMESTAMP: 2026-10-24 UTC
+RUNNER: Codex; host production modules; QEMU TCG CPUmax smp1 Bochs800x600 icount3
+BASE: cfa5e0d40e3008cc95a741de4a942093bbd05528
+BRANCH: feat/u83-process-diagnostics
+COMMITS: implementation/model/observer and retained evidence; final clean delivery HEAD in /workspace/scratch/u83-prepush-receipt.json.
+SCOPE: Five native read-only process diagnostic workflows over the existing PM LIST worker. Manual complete observations; no CPU/memory utilization metrics. RAM/session only.
+GATES: Full GUI regression; fresh principal library and selected source checks with the same 43 exclusions; native physical-input scenario. Six gates re-derived at clean delivery HEAD by verify-delivery.py; exact measured results in validation.json.
+DELIVERABLES: docs/U83_PROCESS_DIAGNOSTICS.md; tools/check-u83-host.py; tools/run-u83-tcg.py; kernel/logs/u83/validation.json
+never_touched: kernel/src; shared; init; runtime; workers; monitor transport; frozen ABI; loader grants; shell; console assets; theme and appearance models.

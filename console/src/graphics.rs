@@ -572,6 +572,8 @@ unsafe fn accept_monitor(workspace: &mut crate::workspace::Workspace) {
     unsafe {
         if let Some(result) = crate::monitor::EXCHANGE.take() {
             if workspace.monitor.complete(result) {
+                crate::process_suite::accept(workspace);
+                REPORT_PENDING=true;
                 workspace.pointer_capture = None;
                 if workspace.active == App::Processes { (&mut *(&raw mut DAMAGE)).full(); }
             }
@@ -778,6 +780,9 @@ pub fn compose_step() {
                 if workspace.workbench.open {print("[COMMAND_INDEX] capacity=128 favorites_hi=");decimal(workspace.workbench.index.favorites_hi as usize);print("\n");}
                 if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::editing_suite::supported(t)) {
                     print("[EDITING] ready=");decimal(usize::from(workspace.editing.ready));print(" analyzed=");decimal(usize::from(workspace.editing.analyzed));print(" option=");decimal(workspace.editing.option);print(" pairs=");decimal(workspace.editing.scan.len);print(" marks=");decimal(workspace.editing.marks.len);print(" applied=");decimal(workspace.editing.applied);print(" input=");if let Ok(s)=core::str::from_utf8(workspace.editing.input.value()){print(s);}print(" value=");if let Ok(s)=core::str::from_utf8(workspace.editing.value.value()){print(s);}print("\n");
+                }
+                if workspace.active==App::Processes || workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::process_suite::supported(t)) {
+                    let s=&workspace.process;print("[PROCESS_DIAG] ready=");decimal(usize::from(s.journal.ready));print(" stamp=");decimal(s.journal.last.observed_us as usize);print(" base=");decimal(usize::from(s.journal.base_ready));print(" watch=");decimal(s.journal.watch_len);print(" alerts=");decimal(s.journal.alerts());print(" events=");decimal(s.journal.event_len);print(" compared=");decimal(usize::from(crate::process_suite::compared(workspace)));print(" changes=");decimal(crate::process_suite::count(workspace,crate::workbench::Tool::ProcessCompare));print(" plan=");decimal(usize::from(s.planned.is_some()));print(" detail=");decimal(usize::from(s.detail));print(" selected=");decimal(s.selected.unwrap_or(0)as usize);print(" input=");if let Ok(v)=core::str::from_utf8(s.input.value()){print(v);}print(" error=");print(s.error.unwrap_or("none"));print("\n");
                 }
                 print("[TERMINAL_FLOW] history=");decimal(workspace.term.history.len);print(" saved=");decimal(workspace.term.saved.len);print(" marks=");decimal(workspace.term.marks.len);print(" capture=");decimal(usize::from(workspace.term.capture.is_some()));print(" staged=");decimal(workspace.term.staged);print("\n");
                 print("[JOBS] count=");decimal(workspace.fileflow.queue.len);print(" active=");decimal(usize::from(workspace.fileflow.queue.active));
