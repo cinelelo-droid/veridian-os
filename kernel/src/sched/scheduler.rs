@@ -2810,6 +2810,11 @@ pub fn arm_ipc_timeout(timeout_us: u64) -> bool {
         return false;
     };
     let mut q = CORE_QUEUES[cpu].lock();
+    // R3: bring this core's tick domain up to now before stamping the
+    // deadline — `local_ticks` otherwise still reads the last accounting
+    // point (up to one programmed interval stale) and a short bound would
+    // expire that much early. Own core only (`cpu` is the current one).
+    account_tick_domain(&mut q, false);
     let deadline = q.local_ticks.saturating_add(timeout_us);
     let event = TimerEvent {
         deadline,

@@ -15,6 +15,8 @@ pub static TSC_PER_10MS: AtomicU64 = AtomicU64::new(0);
 /// Hardware timer re-armed on the wrong core (remote-queue schedule_next_timer).
 pub static FOREIGN_PROG: AtomicU64 = AtomicU64::new(0);
 /// timer_tick could not take its own queue lock (set_oneshot(10) path).
+/// IPC/notification waits whose deadline fired before `armed` real µs.
+pub static EARLY: AtomicU64 = AtomicU64::new(0);
 pub static TRYLOCK_MISS: [AtomicU64; CPUS] = [const { AtomicU64::new(0) }; CPUS];
 
 static ARM_TSC: [AtomicU64; MAX_THREADS] = [const { AtomicU64::new(0) }; MAX_THREADS];
@@ -96,18 +98,28 @@ pub fn timeout_report(idx: usize, cpu: usize) {
     if idx >= MAX_THREADS {
         return;
     }
+    let armed = ARM_US[idx].load(Ordering::Relaxed);
     let real = tsc_to_us(rdtsc().wrapping_sub(ARM_TSC[idx].load(Ordering::Relaxed)));
+    // Quiet for the shell/console pollers' ms-scale waits (their spam
+    // corrupted the scripted-shell transcript); count early ones instead.
+    if real < armed {
+        EARLY.fetch_add(1, Ordering::Relaxed);
+    }
+    if armed < 100_000 {
+        return;
+    }
     let (lt, rt) = core_drift(cpu);
     crate::serial_println!(
-        "[R3] timeout tid={} cpu={} armed_us={} real_us={} core_virt_us={} core_real_us={} foreign_prog={} trylock_miss={}",
+        "[R3] timeout tid={} cpu={} armed_us={} real_us={} core_virt_us={} core_real_us={} foreign_prog={} trylock_miss={} early_total={}",
         idx,
         cpu,
-        ARM_US[idx].load(Ordering::Relaxed),
+        armed,
         real,
         lt,
         rt,
         FOREIGN_PROG.load(Ordering::Relaxed),
-        TRYLOCK_MISS[cpu.min(CPUS - 1)].load(Ordering::Relaxed)
+        TRYLOCK_MISS[cpu.min(CPUS - 1)].load(Ordering::Relaxed),
+        EARLY.load(Ordering::Relaxed)
     );
 }
 
