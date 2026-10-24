@@ -3282,7 +3282,13 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                             // fired in reply-wait and the doomed thread has
                             // observed the typed timeout.
                             let mut spins = 0u64;
-                            while !REG_DOOMED_TIMED_OUT.load(Ordering::Relaxed) {
+                            // Stop as soon as the doomed thread left its CALL
+                            // either way: on SMP the starved server can still
+                            // run on another CPU and answer before the
+                            // deadline, and spinning the full 2M yields then
+                            // costs ~170 s of boot under TCG (soak f3d545985,
+                            // smp2 2/2).
+                            while !REG_DOOMED_SETTLED.load(Ordering::Acquire) {
                                 yield_now();
                                 spins += 1;
                                 if spins > 2_000_000 {
@@ -3290,7 +3296,22 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                                 }
                             }
                             let doomed_timed_out = REG_DOOMED_TIMED_OUT.load(Ordering::Relaxed);
-                            let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
+                            // The early release can race the doomed thread's
+                            // own self-suspend: the kernel refuses the delete
+                            // while it still owns a core switch slot (seen in
+                            // soak f3d545985: 'SYS_TCB_DELETE: thread owns a
+                            // core switch slot'). Retry boundedly.
+                            let mut doomed_deleted = false;
+                            for _ in 0..10_000 {
+                                if tcb_delete(REG_DOOMED_TCB_SLOT) != u64::MAX {
+                                    doomed_deleted = true;
+                                    break;
+                                }
+                                yield_now();
+                            }
+                            if !doomed_deleted {
+                                print("[REG] doomed fixture thread could not be deleted\n");
+                            }
                             let _ = tcb_set_priority(REG_AGENT_TCB_SLOT, 128);
                             // The server now processes the dead client's
                             // message: the reply fails (u64::MAX), the
@@ -3300,6 +3321,14 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                             let word0 = reg_lookup_call_tcg_tolerant(&mut post_out, 2_000_000);
                             if doomed_timed_out && (word0 == 0 || word0 == 1) {
                                 print("[REG] reply-failure tolerated: PASS\n");
+                            } else if !doomed_timed_out
+                                && REG_DOOMED_SETTLED.load(Ordering::Acquire)
+                                && (word0 == 0 || word0 == 1)
+                            {
+                                // Precondition not met (server answered on
+                                // another CPU before the deadline): no reply
+                                // failure was exercised, so no verdict.
+                                print("[REG] reply-failure tolerated: SKIP (server not starved: reply beat the deadline)\n");
                             } else {
                                 print("[REG] reply-failure tolerated: FAIL\n");
                             }
@@ -3869,6 +3898,10 @@ fn print_u64(mut val: u64) {
 /// left reply-wait before the server answered.
 static REG_DOOMED_TIMED_OUT: AtomicBool = AtomicBool::new(false);
 
+/// Set (after REG_DOOMED_TIMED_OUT) once the doomed client's CALL has
+/// returned, timed out or not, so init stops waiting for it.
+static REG_DOOMED_SETTLED: AtomicBool = AtomicBool::new(false);
+
 /// 11.4 (C1): init-CSpace slot of the doomed client's TCB cap — the
 /// thread shares init's CSpace, so it can also steer its own TCB.
 const REG_DOOMED_TCB_SLOT: u64 = 141;
@@ -3908,6 +3941,7 @@ fn reg_doomed_client_entry() -> ! {
     } else {
         print("[reg-doomed] call returned before the deadline\n");
     }
+    REG_DOOMED_SETTLED.store(true, Ordering::Release);
     // Hand the CPU back: drop below init and suspend — init stays the
     // only high-priority actor until the fixture completes.
     let _ = unsafe { syscall(SYS_TCB_SET_PRIORITY, REG_DOOMED_TCB_SLOT, 60, 0, 0, 0) };
@@ -4400,18 +4434,31 @@ fn validate_service_lifecycle() {
     // (a) the registry keeps serving unrelated names.
     let none_name = [L07_NONE_NAME_W0, 0, 0, 0];
     let mut out = RecvOutput::new();
-    let status = l07_registry_call(
-        CPTR_REGISTRY_ENDPOINT,
-        2, // OP_LOOKUP
-        &none_name,
-        &[],
-        &mut out,
-        1_000_000,
-    );
+    // Idempotent lookup: retry a deadline expiry boundedly, like
+    // reg_lookup_call_tcg_tolerant — under loaded TCG the registry can
+    // answer after the 1 s deadline (soak f3d545985 d4: FAIL here, then
+    // 'SYS_REPLY_RECV: reply target 4 not waiting for server').
+    let mut status = SYS_ERR_IPC_TIMEOUT;
+    for _ in 0..8 {
+        status = l07_registry_call(
+            CPTR_REGISTRY_ENDPOINT,
+            2, // OP_LOOKUP
+            &none_name,
+            &[],
+            &mut out,
+            1_000_000,
+        );
+        if status != SYS_ERR_IPC_TIMEOUT {
+            break;
+        }
+        yield_now();
+    }
     if status == 1 {
         print("[L07] registry survives service death (unrelated lookup -> not-found)\n");
     } else {
-        print("[L07] FAIL: unrelated lookup after kill returned non-1\n");
+        print("[L07] FAIL: unrelated lookup after kill returned non-1 status=");
+        print_u64(status);
+        print("\n");
         return;
     }
 
