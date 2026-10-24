@@ -2940,6 +2940,36 @@ mod tests {
         assert_eq!(thread.enqueue(0), Err(PlacementError::Destroyed));
     }
 
+    /// R3 (L07 SMP flake): the tick domain credits only what the one-shot
+    /// really consumed. A stale IRQ latched before a re-arm to a 1 s
+    /// deadline must credit the few µs that passed, not the whole second
+    /// (the forward warp that expired CALL deadlines after ~1 ms real).
+    #[test]
+    fn tick_domain_credits_consumed_time_not_the_rearmed_delay() {
+        use placement::tick_domain_advance;
+        // Normal expiry: whole programmed interval consumed.
+        assert_eq!(tick_domain_advance(1_000, Some(0), true), (1_000, 0));
+        // Re-arm accounting: partial interval closed, rest stays in flight.
+        assert_eq!(tick_domain_advance(1_000, Some(400), false), (600, 400));
+        // R3 shape: re-armed to a 1 s deadline, stale IRQ 3 µs later.
+        assert_eq!(
+            tick_domain_advance(1_000_000, Some(999_997), true),
+            (3, 999_997)
+        );
+        // Successive points never double-count: 1000 -> 400 -> 0.
+        let (c1, f1) = tick_domain_advance(1_000, Some(400), false);
+        let (c2, f2) = tick_domain_advance(f1, Some(0), true);
+        assert_eq!((c1 + c2, f2), (1_000, 0));
+        // Unrecorded hardware re-arm (read-back above in-flight): credit
+        // nothing — lag, never lead.
+        assert_eq!(tick_domain_advance(50, Some(900), true), (0, 50));
+        // Already-closed books (in_flight 0) credit nothing.
+        assert_eq!(tick_domain_advance(0, Some(0), true), (0, 0));
+        // No read-back: legacy credit on a tick, none on a re-arm.
+        assert_eq!(tick_domain_advance(1_000, None, true), (1_000, 0));
+        assert_eq!(tick_domain_advance(1_000, None, false), (0, 1_000));
+    }
+
     /// Lane-10 (sched-smp) regression: a popped `TimerEvent` is a live IPC
     /// wake only while the TCB's armed `ipc_deadline` still equals it.
     /// `arm_ipc_timeout` leaves the heap entry behind on a normal wake

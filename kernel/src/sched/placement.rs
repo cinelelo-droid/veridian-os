@@ -133,6 +133,39 @@ pub const fn expired_timer_is_live_wake(
         && armed_deadline == event_deadline
 }
 
+/// R3 (L07 SMP flake): tick-domain accounting step for one core.
+///
+/// `in_flight` is the µs the armed one-shot still had to run at the last
+/// accounting point (`CoreQueue::last_programmed_delay`); `remaining` is
+/// the hardware read-back now (`Timer::oneshot_remaining_micros`), or
+/// `None` when the timer cannot be read. Returns `(credit, new_in_flight)`:
+/// the µs to add to `local_ticks` and what stays in flight.
+///
+/// With read-back, the credit is exactly what the count consumed since
+/// the last point — a stale IRQ latched before a re-arm credits only the
+/// µs that really passed, never the new full delay (the R3 forward warp
+/// that expired 1 s IPC deadlines after a few ms). A read-back above
+/// `in_flight` (someone re-armed the hardware without recording it)
+/// credits nothing: the tick domain may lag real time, never lead it.
+/// Without read-back: legacy whole-delay credit on a tick, nothing on a
+/// re-arm.
+#[inline]
+pub const fn tick_domain_advance(in_flight: u64, remaining: Option<u64>, at_tick: bool) -> (u64, u64) {
+    match remaining {
+        Some(r) => {
+            let r = if r < in_flight { r } else { in_flight };
+            (in_flight - r, r)
+        }
+        None => {
+            if at_tick {
+                (in_flight, 0)
+            } else {
+                (0, in_flight)
+            }
+        }
+    }
+}
+
 /// LANE-09 (heap-side exhaustion hardening): is a still-QUEUED
 /// `TimerEvent` live enough to survive a full-queue purge?
 ///
