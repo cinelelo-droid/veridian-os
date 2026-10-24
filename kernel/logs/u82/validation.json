@@ -114,7 +114,7 @@
     "bootloader",
     "console/src/theme.rs"
   ],
-  "collector_sha256": "9ba2b457fc5e8487e4d7e0d2ecd2e19c5855959d5bb342c29cc2dd5f852b3e00",
+  "collector_sha256": "ca1d287ab64fc59a2688391e3bf160307bc8c1e67d1248776b8bd28c54edd85d",
   "artifacts": {
     "kernel/logs/u82/tcg/session.json": {
       "bytes": 34204,
@@ -588,13 +588,13 @@
       "source_sha256": "f5c65329e9c381f577e25c1df7d2841113aa4622f61d2302877f87ea5cca545d",
       "gzip": false
     },
-    "kernel/logs/u82/findings/caret/observer-correction.diff": {
-      "bytes": 2308,
-      "sha256": "64a94ecb9a288c890501ca2349b259e575fc8cd02104980a0f82016852b0ae22",
+    "kernel/logs/u82/findings/caret/observer-correction.diff.gz": {
+      "bytes": 901,
+      "sha256": "d2788a2f1c13bef979633d4790b02024f689fcc8ac468d19a3de32b2d7ea5d91",
       "source": "/workspace/scratch/u82-caret-finding/observer-correction.diff",
       "source_bytes": 2308,
       "source_sha256": "64a94ecb9a288c890501ca2349b259e575fc8cd02104980a0f82016852b0ae22",
-      "gzip": false
+      "gzip": true
     },
     "kernel/logs/u82/findings/caret/bookmark-restored.attempt-1.png": {
       "bytes": 52868,
