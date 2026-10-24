@@ -453,11 +453,17 @@ pub fn clear_ts() {
 pub fn set_ts() {
     unsafe {
         core::arch::asm!(
+            // Skip the (serializing) CR0 write when TS is already set,
+            // which is the common case: nothing re-cleared it since the
+            // last switch.
             "mov {tmp}, cr0",
+            "test {tmp}, 8",
+            "jnz 2f",
             "or {tmp}, 8",
             "mov cr0, {tmp}",
+            "2:",
             tmp = out(reg) _,
-            options(nomem, nostack, preserves_flags)
+            options(nomem, nostack)
         );
     }
 }
