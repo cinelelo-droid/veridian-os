@@ -76,9 +76,40 @@ L07 PASS, the spawn-poll lookups succeed first try (no 'not waiting' storm), SMP
 (Probe runs printing every ms-scale timeout once corrupted the scripted-shell transcript —
 fixprobe-3 shell 2/6; probe later made quiet. Not a kernel issue; probe is gone from the tip.)
 
-## Gate + soak on the final tip ec04c6f71 (no probe)
-See table below (updated as runs finish). Command: `CI_QEMU_CPU=max tools/ci-boot-smoke.sh
---build-mode release --scripted-shell` (smp4), run 1 = gate (fresh build), 2..7 = soak (--skip-build).
-Logs: /workspace/work/l07r3/final-N/.
+## Gate + soak, pre-rebase tip ec04c6f71 (base 50deca14e, no probe)
+`CI_QEMU_CPU=max tools/ci-boot-smoke.sh --build-mode release --scripted-shell` (run 1 = gate,
+fresh build; rest --skip-build). Logs /workspace/work/l07r3/final-N, smp2-N.
+"init-reply-late" = count of `SYS_REPLY_RECV: reply target 4 not waiting for server` (init gave
+up before the registry replied) — 3..8 per boot before the fix (probe-1..4), 5 on base1.
 
-STATUS: in progress
+| run | result | L07 | init-reply-late | REG | INT4 | panics |
+|---|---|---|---|---|---|---|
+| final-1 smp4 (gate) | PASS 13/13 6/6 48.6s | PASS | 0 | SKIP | OK | 0 |
+| final-2 smp4 | PASS 13/13 6/6 82.8s | PASS | 0 | SKIP | OK | 0 |
+| final-3 smp4 | PASS 13/13 6/6 73.8s | PASS | 0 | SKIP | OK | 0 |
+| final-4 smp4 | PASS 13/13 6/6 50.5s | PASS | 0 | SKIP | OK | 0 |
+| final-5 smp4 | PASS 13/13 6/6 56.3s | PASS | 0 | SKIP | OK | 0 |
+| final-6 smp4 | PASS 13/13 6/6 55.2s | PASS | 0 | SKIP | OK | 0 |
+| final-7 smp4 | PASS 13/13 6/6 60.8s | PASS | 0 | SKIP | OK | 0 |
+| smp2-1 | PASS 13/13 6/6 48.7s | PASS | 0 | SKIP | OK | 0 |
+| smp2-2 | PASS 13/13 6/6 47.5s | PASS | 0 | SKIP | OK | 0 |
+
+Host tests r01a-host (qemu-user): 2300 pass / 1 fail = the known sec15
+`no_narrowing_as_casts_anywhere_in_syscall_dir` (telemetry.rs:137, pre-existing);
+new `tick_domain_credits_consumed_time_not_the_rearmed_delay` passes, existing
+`stale_timer_event_cannot_fire_across_tick_domains` and `gate_next_timer_clamps_delay_to_oneshot_hw_max` pass.
+
+### Side effect worth knowing: REG reply-failure fixture is now SKIP on SMP
+The `[reg-doomed]` CALL has a 50 ms deadline. Its earlier smp4 PASSes were themselves premature
+expiries (probe-1: `tid=8 armed_us=50000 real_us=13138`). With a correct clock the registry
+answers well inside 50 ms on its own core, so the fixture reports SKIP ("server not starved"),
+the outcome b015a6599 defines for SMP. It still exercises the timeout path on smp1 only.
+Follow-up (not done here): a SMP-meaningful starvation premise for that fixture.
+
+## Rebase onto 8d3eea537 (hark/fpu-followups merged)
+Clean rebase, no conflicts; fpu-followups did not touch the timer/tick code. Rebased commits:
+0f2eba61e (probe) 4fa373d8b (remote re-arm fix) 646bc340d (read-back accounting)
+edeeab175 (arm accounting) 81a724c67 (probe removed) + this REPORT.
+Gate/soak on the rebased SHA: see below.
+
+STATUS: see rebased results below
