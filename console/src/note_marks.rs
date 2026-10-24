@@ -34,7 +34,7 @@ impl Marks {
         offset: usize,
         replace: Option<u64>,
     ) -> Result<u64, &'static str> {
-        if source.label == u64::MAX {
+        if source.label == u64::MAX || source.revision == u64::MAX {
             return Err("Identidades de notas esgotadas.");
         }
         source.check(n)?;

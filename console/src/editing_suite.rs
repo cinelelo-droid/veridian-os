@@ -142,7 +142,7 @@ pub fn activate(w: &mut Workspace, t: Tool) {
     select(w, t, 0);
 }
 fn checked_source(s: Seal, n: &crate::notes::Notes) -> Result<(), &'static str> {
-    if s.label == u64::MAX {
+    if s.label == u64::MAX || s.revision == u64::MAX {
         return Err("Identidades de notas esgotadas.");
     }
     s.check(n)
