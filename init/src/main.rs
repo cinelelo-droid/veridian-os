@@ -3231,7 +3231,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         // parked waiting for the next message now. The
                         // bounded deadline keeps a missing server from
                         // hanging the boot.
-                        let probe = reg_lookup_call(&mut probe_out, 1_000_000);
+                        let probe = reg_lookup_call_tcg_tolerant(&mut probe_out, 1_000_000);
                         if registry_spawned
                             && probe != u64::MAX
                             && probe != SYS_ERR_IPC_TIMEOUT
@@ -3284,7 +3284,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                             // hardened loop tolerates it and re-arms, and
                             // this normal lookup must still be served.
                             let mut post_out = RecvOutput::new();
-                            let word0 = reg_lookup_call(&mut post_out, 2_000_000);
+                            let word0 = reg_lookup_call_tcg_tolerant(&mut post_out, 2_000_000);
                             if doomed_timed_out && (word0 == 0 || word0 == 1) {
                                 print("[REG] reply-failure tolerated: PASS\n");
                             } else {
@@ -3900,6 +3900,28 @@ fn reg_doomed_client_entry() -> ! {
     let _ = unsafe { syscall(SYS_TCB_SET_PRIORITY, REG_DOOMED_TCB_SLOT, 60, 0, 0, 0) };
     let _ = unsafe { syscall(SYS_TCB_SUSPEND, REG_DOOMED_TCB_SLOT, 0, 0, 0, 0) };
     loop {
+        yield_now();
+    }
+}
+
+/// `reg_lookup_call` re-issued (bounded, 8 attempts) while it returns
+/// SYS_ERR_IPC_TIMEOUT. The C1 probe / post-death lookup deadlines are
+/// wall-clock (host time under QEMU TCG) while the freshly spawned
+/// registry runs on another vCPU: on a loaded TCG host the first 1-2 s
+/// deadline can expire before the server reaches its first receive or
+/// finishes the dead client's reply, which used to report the live
+/// registry as 'unreachable' (C1 SKIP) or the fixture as FAIL. A dead
+/// endpoint fails with u64::MAX (not retried), and every retry still
+/// needs a real reply from the server, so the fixture's assertion is
+/// unchanged — same rule as `require_registry`.
+fn reg_lookup_call_tcg_tolerant(out: &mut RecvOutput, timeout_us: u64) -> u64 {
+    let mut attempts = 1u32;
+    loop {
+        let w0 = reg_lookup_call(out, timeout_us);
+        if w0 != SYS_ERR_IPC_TIMEOUT || attempts >= 8 {
+            return w0;
+        }
+        attempts += 1;
         yield_now();
     }
 }
