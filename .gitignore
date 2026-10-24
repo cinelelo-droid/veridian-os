@@ -71,3 +71,6 @@ kernel/tests/phase4-fuzz/fuzz/corpus/
 # Lane 09 memory-mm evidence serial logs are tracked (scripted-gate proofs:
 # spawn-rollback probe, live dyn-table ceiling).
 !kernel/logs/lane09/**/*.log
+
+# tools/fuzz-phase4.sh build dir
+target-phase4-fuzz/
