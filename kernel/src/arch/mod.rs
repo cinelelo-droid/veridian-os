@@ -53,6 +53,13 @@ pub trait Timer {
     fn oneshot_max_micros() -> u64 {
         u64::MAX
     }
+    /// R3: µs still left on THIS core's armed one-shot (0 once it has
+    /// fired or while masked), rounded UP so tick accounting can only
+    /// under-count elapsed time. `None` = the timer cannot be read back;
+    /// the scheduler then falls back to whole-delay accounting per tick.
+    fn oneshot_remaining_micros() -> Option<u64> {
+        None
+    }
 }
 
 pub trait InterruptController {

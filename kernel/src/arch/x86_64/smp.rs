@@ -2703,6 +2703,28 @@ pub fn lapic_oneshot_max_micros() -> u64 {
     (0xFFFF_FFFFu64 * 10_000) / ticks_per_10ms
 }
 
+/// R3 (L07 SMP flake): µs left on this core's LAPIC one-shot, read from
+/// the Current Count register (0x390, same divide-by-16 domain the
+/// calibration and `lapic_set_oneshot` use). 0 once the count has run out
+/// or while the timer is stopped/masked. Rounded UP: the scheduler adds
+/// `programmed - remaining` to its tick domain, so rounding can only make
+/// a deadline late by < 1 µs per accounting point, never early.
+/// `None` before calibration.
+pub fn lapic_oneshot_remaining_micros() -> Option<u64> {
+    let ticks_per_10ms = LAPIC_TICKS_10MS.load(Ordering::SeqCst) as u64;
+    if ticks_per_10ms == 0 {
+        return None;
+    }
+    let current = unsafe { lapic_read(0x390) } as u64;
+    Some(lapic_count_to_micros_ceil(current, ticks_per_10ms))
+}
+
+/// Inverse of `lapic_oneshot_count`, rounded up (`current` <= u32::MAX, so
+/// `current * 10_000` cannot overflow).
+fn lapic_count_to_micros_ceil(current: u64, ticks_per_10ms: u64) -> u64 {
+    (current * 10_000).div_ceil(ticks_per_10ms)
+}
+
 /// Compute the LAPIC one-shot initial count from a microsecond timeout and
 /// the calibrated ticks-per-10ms value. Uses `checked_mul` to avoid u64
 /// overflow on very large timeouts; on overflow, returns `u64::MAX` which

@@ -2431,8 +2431,7 @@ pub fn timer_tick(_tick: u64) {
     #[cfg(feature = "lane06-hb")]
     let mut hb_pending: Option<(usize, Option<usize>, usize, u64, u64)> = None;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
-        let elapsed = q.last_programmed_delay;
-        q.local_ticks += elapsed;
+        let elapsed = account_tick_domain(&mut q, true);
         #[cfg(feature = "r3-probe")]
         super::r3probe::on_tick(cpu, q.local_ticks);
 
@@ -2586,8 +2585,47 @@ pub fn timer_tick(_tick: u64) {
     }
 }
 
+/// R3 (L07 SMP flake): advance this core's `local_ticks` by the time the
+/// armed one-shot has ACTUALLY consumed since the last accounting point,
+/// read back from the hardware, and leave `last_programmed_delay` holding
+/// what is still in flight.
+///
+/// The old rule — every vector-32 entry adds the whole
+/// `last_programmed_delay` — assumes each interrupt belongs to the most
+/// recent programming. It does not when the one-shot expires inside an
+/// IF=0 window (syscall path, scheduler locks) and `schedule_next_timer`
+/// re-arms before the IRQ is taken: the latched IRQ then lands right
+/// after the re-arm and is credited with the NEW full delay. A SYS_CALL
+/// client that blocks with a 1 s deadline on a core that goes idle is the
+/// worst case — the re-arm delay IS the deadline, so the stale IRQ
+/// expires it at once (r3-probe: 0.5 s / 1 s CALL deadlines firing after
+/// 0.4–9 ms real; tick domain of the caller's core 13–28x ahead of the
+/// TSC; each warp = exactly the armed deadline). Hardware read-back makes
+/// a stale IRQ credit only the few µs that really passed.
+///
+/// Must only run on the core that owns `q` (the count register is per
+/// core) — every caller (`timer_tick`, `schedule_next_timer`) does.
+/// `at_tick`: without read-back support, keep the legacy whole-delay
+/// credit on a tick and credit nothing on a re-arm.
+fn account_tick_domain(q: &mut CoreQueue, at_tick: bool) -> u64 {
+    use crate::arch::Timer;
+    let (used, in_flight) = placement::tick_domain_advance(
+        q.last_programmed_delay,
+        crate::arch::TimerImpl::oneshot_remaining_micros(),
+        at_tick,
+    );
+    q.local_ticks += used;
+    q.last_programmed_delay = in_flight;
+    used
+}
+
 pub fn schedule_next_timer(q: &mut CoreQueue) {
     use crate::arch::Timer;
+    // R3: close the books on the outgoing programming before re-arming —
+    // the partial interval it already ran is real elapsed time, and the
+    // fresh delay recorded below must be the only thing a later IRQ can
+    // credit.
+    account_tick_domain(q, false);
     let mut delay: u64 = 0; // 0 means disabled (infinite)
 
     // Check thread budget
