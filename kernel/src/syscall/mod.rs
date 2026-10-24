@@ -4109,9 +4109,31 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // runs the normal delivery (deposit + reply edge +
                             // wake). Dropping it here would lose the receiver's
                             // wait entirely.
-                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                                ep.take_last_delivered()
-                            });
+                            //
+                            // Lane-A4 (soak RCA): `send()` UNLINKED the
+                            // receiver (pop_recv), so it must be put back
+                            // before the retry — previously the receipt was
+                            // taken and discarded, the top-of-loop pop found
+                            // an empty queue, this CALL re-sent and queued as
+                            // a sender, and the receiver stayed
+                            // BlockedOnReceive with no queue link and no wake
+                            // edge forever (SMP-only: the receiver must park
+                            // on another CPU inside this window). Observed as
+                            // the registry wedge ("[REG] ... registry
+                            // unreachable", every later lookup timing out;
+                            // [WATCHDOG] t7 "registry" st=4 pb=- nb=-
+                            // frame rax=SYS_RECV). Relink through the strict
+                            // gen+state+frame-gated helper (wake-free, the
+                            // same repair the pop loop uses); a receiver
+                            // whose wait already ended is dropped by it.
+                            let delivered = crate::cap::space::with_endpoint_mut(
+                                &endpoint_cap,
+                                |ep| ep.take_last_delivered(),
+                            )
+                            .flatten();
+                            if let Some(peer) = delivered {
+                                let _ = requeue_ipc_receiver(&endpoint_cap, peer);
+                            }
                             continue 'rendezvous;
                         }
                         // L07: dead-latched endpoint — fail fast, never
