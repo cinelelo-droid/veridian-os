@@ -415,7 +415,7 @@ fn reply_recv(ep: u64, reply_word0: u64, recv_out_ptr: u64, timeout_us: u64) -> 
             inout("r12") 0u64 => _,
             inout("r14") recv_out_ptr => _,
             in("r15") timeout_us,
-            lateout("r13") _,
+            inout("r13") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack)
@@ -469,10 +469,11 @@ fn syscall2(nr: u64, a1: u64, a2: u64) -> u64 {
             lateout("rdx") _,
             lateout("r10") _,
             lateout("r8") _,
-            lateout("r9") _,
-            lateout("r12") _,
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack)
@@ -493,10 +494,11 @@ fn syscall6(nr: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64) -> u64 {
             inout("rdx") a3 => _,
             inout("r10") a4 => _,
             inout("r8") a5 => _,
-            lateout("r9") _,
-            lateout("r12") _,
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack)

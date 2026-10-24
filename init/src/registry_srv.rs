@@ -67,9 +67,10 @@ fn registry_srv_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, ar
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
-            lateout("r12") _,
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -103,8 +104,8 @@ fn registry_srv_syscall7(
             inout("r9") arg6 => _,
             inout("r12") arg7 => _,
             in("r15") 0u64, // C1: never arm an IPC deadline from stale r15
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
