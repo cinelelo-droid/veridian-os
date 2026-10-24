@@ -177,6 +177,22 @@ pub unsafe extern "C" fn syscall_entry() {
         "mov r14, [rsp + 88]",
         "mov r15, [rsp + 96]",
 
+        // B5 (K-1, kernel->user info leak): R8/R9/R10 are not restored
+        // from the target frame on this path, so they still hold whatever
+        // try_fastpath_lookup's Rust code left in them (kernel scratch,
+        // possibly kernel pointers). Give them the values the slowpath
+        // receive/reply ABI defines for a fastpath-eligible message:
+        //   R8  = "extra words present" flag -> 0 (fastpath is 1-word only),
+        //   R9  = transferred cap count      -> 0 (fastpath refuses R9!=0),
+        //   R10 = extra word count           -> 0 (fastpath refuses R10!=0).
+        // Every other GPR is loaded below from the target frame, CPU_LOCAL
+        // payload, or the SYSRET RIP/RFLAGS pair. Pinned by
+        // tools/asm-syscall-clobber-check.py (KERNEL-SYSRET) and r01a-host
+        // b5_sysret_scrub.
+        "xor r8d, r8d",
+        "xor r9d, r9d",
+        "xor r10d, r10d",
+
         // Load payload registers from gs:
         "mov rax, gs:[56]",      // Target RAX
         "mov rsi, gs:[64]",      // Target RSI
