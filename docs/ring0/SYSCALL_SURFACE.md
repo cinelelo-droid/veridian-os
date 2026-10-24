@@ -155,9 +155,9 @@ table. **[c3073c1]** REVOKE checks **no `CapRights` bit** on the target — hold
 
 | # | Name | Status | Input validation |
 |---|------|--------|------------------|
-| 72 | SYS_KLOG_READ | IMPLEMENTED, **cap-free** | RDI dst, RSI len clamped to `klog::KLOG_SIZE`, RDX bit0 `KLOG_READ_F_CLEAR` (drain without copy, dst ignored). 512 B kernel bounce + `copy_to_user` per chunk; bad range → `u64::MAX`. Returns `(dropped_total << 32) \| bytes`. Read is **destructive** (`klog.rs:105-125` advances the shared cursor before the copy-out). Other RDX bits are ignored, not rejected. `abi.rs:176-189`, arm `mod.rs:6817-6856` |
+| 72 | SYS_KLOG_READ | IMPLEMENTED; **PEEK cap-free, consume/CLEAR need `Policy READ`** (Hark F-5, round 5) | RDI dst, RSI len clamped to `klog::KLOG_SIZE`, RDX flags strict-decoded by `klog::klog_read_mode` (`klog.rs:69`): 0 = consume, bit0 `KLOG_READ_F_CLEAR` = drain without copy (dst ignored), bit1 `KLOG_READ_F_PEEK` = copy without advancing; unknown bits or CLEAR\|PEEK → `u64::MAX` (`mod.rs:6835`). Consume/CLEAR move the **shared** cursor and require a Policy cap with READ in R10 (`mod.rs:6843`); init's shell holds a READ-only mint (`init/src/main.rs` `SHELL_CPTR_LOG_POLICY`), and READ confers nothing else since every other Policy verb needs WRITE. 512 B bounce; each chunk is `peek`ed, copied out, and only then `commit`ted (`mod.rs:6878`, `klog.rs:172`, `:203`) — a faulting buffer no longer erases bytes; fault before any byte → `u64::MAX`, later fault → partial count (`mod.rs:6886`). Returns `(dropped_total << 32) \| bytes`. `abi.rs:177-203`, arm `mod.rs:6817-6896` |
 | 73 | SYS_STALLWATCH | IMPLEMENTED, **cap-free** | RDI op ∈ {STATUS 0, ARM 1, DISARM 2, MUTE 3, DUMP 4}, else `u64::MAX`; MUTE delay/duration each clamped to `stallwatch::MUTE_MAX_TICKS` = 600 000 ticks (`stallwatch.rs:256-260`). `abi.rs:191-218`, arm `mod.rs:6857-6884` |
-| 74 | SYS_GET_RANDOM | IMPLEMENTED, **cap-free** | RDX flags must be 0 (`entropy.rs:58-60`); len clamped to `ENTROPY_POOL_SIZE` = 256 (`entropy.rs:37-52`); drain semantics; under `virtio-rng` an empty pool triggers one device refill (`mod.rs:6900-6905`); bad range → `u64::MAX`. `abi.rs:219-233`, arm `mod.rs:6885-6932` |
+| 74 | SYS_GET_RANDOM | IMPLEMENTED, **cap-free** | RDX flags must be 0 (`entropy::get_random_flags_ok`); len clamped **per call** to `GET_RANDOM_MAX_LEN` = 64 = pool/4 (Hark F-6, `entropy.rs:51-65`) so one call cannot empty the 256 B pool; drain semantics; under `virtio-rng` an empty pool triggers one device refill; bad range → `u64::MAX`. A looping caller can still keep the pool low (see findings §F-6). `abi.rs:233-248`, arm `mod.rs:6925-6974` |
 | 75 | SYS_UNTYPED_RESET | IMPLEMENTED | Untyped cap in root CNode with WRITE (`cap/space.rs:4369-4372`), live/generation checks (`:4375-4382`); `SYS_ERR_UNTYPED_BUSY` while any child still parent-stamped. Runs `drain_pending_reclaim` before the `CAP_SPACE` hold. `abi.rs:235-251`, arm `mod.rs:2514-2541` |
 | 76 | SYS_VIRTIO_READ_CFG | FEATURE-GATED `virtio` (+`pci-program` for the read) | `VirtioDevice READ` (`mod.rs:6246`); active entry with a `device_cfg` window; width ∈ {1,2,4,8}; `offset+width` checked-add and ≤ cfg length and within the granted BAR (`mod.rs:6270-6282`); abs offset `u32::try_from`; without `pci-program` → `u64::MAX`. Note: an 8-byte read of all-ones is indistinguishable from the error value; alignment of `offset` to `width` is not required. `abi.rs:253-262`, arm `mod.rs:6239-6314` |
 | 77 | SYS_GUEST_RUN | IMPLEMENTED under `hypervisor-linux-smoke`, otherwise TYPED-STUB (`SYS_ERR_GUEST_UNSUPPORTED`, `guest_console.rs:174-177`); **cap-free** | RDI op ∈ {ATTACH 0, KILL 1, FRESH 2}, else `SYS_ERR_GUEST_OP`; single session via `GUEST_CONSOLE_ARMED` swap (`guest_console.rs:134`, `:156`); off-CPU0 callers get their own `affinity_mask \|= 1` + self-migration and `SYS_ERR_GUEST_RETRY` (`guest_console.rs:191-204`). `abi.rs:264-361`, arm `mod.rs:6933-6943` |
@@ -168,7 +168,7 @@ Reachable by every ring-3 thread with no capability argument (there is no
 per-component syscall filter in the kernel): 0 YIELD, 4 PRINT, 5 THREAD_ID,
 6 THREAD_ARG0, 11 CSPACE_ROOT_RADIX, 29 VSPACE_CREATE (quota-bounded),
 49 PROCESS_EXIT, 70 VSPACE_DESTROY (owner-exact, not cap-gated),
-71 TCB_STATE, 72 KLOG_READ, 73 STALLWATCH, 74 GET_RANDOM, 77 GUEST_RUN.
+71 TCB_STATE, 72 KLOG_READ (PEEK mode only since Hark F-5; consume/CLEAR need Policy READ), 73 STALLWATCH, 74 GET_RANDOM, 77 GUEST_RUN.
 39 VSPACE_MAP_ANON is cap-free too when `vspace-map-anon` is compiled in
 (caller's own VSpace, per-VSpace budget). See the findings doc for the
 security assessment of 4/72/73/74/77.
@@ -255,9 +255,9 @@ tables above for those. All paths are relative to `kernel/src/syscall/`.
 | 69 | SYS_DMA_DEVICE_QUIESCE | :162 | :6782-6800 | — | (delegated / none — see row) | — |
 | 70 | SYS_VSPACE_DESTROY | :174 | :3195-3227 | — | (delegated / none — see row) | — |
 | 71 | SYS_TCB_STATE | :372 | :6801-6816 | — | (delegated / none — see row) | — |
-| 72 | SYS_KLOG_READ | :187 | :6817-6856 | — | (delegated / none — see row) | — |
-| 73 | SYS_STALLWATCH | :212 | :6857-6884 | — | (delegated / none — see row) | — |
-| 74 | SYS_GET_RANDOM | :233 | :6885-6932 | — | (delegated / none — see row) | virtio-rng |
+| 72 | SYS_KLOG_READ | :195 | :6817-6896 | — | Policy READ (consume/CLEAR only; PEEK none) | — |
+| 73 | SYS_STALLWATCH | :220 | :6897-6924 | — | (delegated / none — see row) | — |
+| 74 | SYS_GET_RANDOM | :248 | :6925-6974 | — | (delegated / none — see row) | virtio-rng |
 | 75 | SYS_UNTYPED_RESET | :251 | :2514-2541 | — | (delegated / none — see row) | — |
 | 76 | SYS_VIRTIO_READ_CFG | :262 | :6239-6314 | virtio | VirtioDevice READ | pci-program |
 | 77 | SYS_GUEST_RUN | :296 | :6933-6943 | — | (delegated / none — see row) | — |

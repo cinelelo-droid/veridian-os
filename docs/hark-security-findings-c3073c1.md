@@ -30,9 +30,9 @@ design-level rights looseness; **Info** = worth recording, not a defect.
 | F-2 | **High** (confirmed by code reading) — **FIXED** on hark/ipc-copyout-pin (copy-out fence) | Cross-VSpace IPC copy-out writes through the direct map after a translate that is not serialized against leaf unmap/reclaim | `mm/usercopy.rs:163-229`, `mm/vmm.rs:1338-1350`, `:1763`, `syscall/mod.rs:3887-3916`, `:4355-4380` |
 | F-3 | **High** under `hypervisor-linux-smoke` (N/A default) | `SYS_GUEST_RUN` is cap-free: any component can seize CPU0/COM1, kill another session, self-widen affinity | `syscall/mod.rs:6933-6943`, `guest_console.rs:124-172`, `:191-204` |
 | F-4 | **Medium** | `SYS_STALLWATCH` is cap-free: any component can mute COM1 (the kernel's evidence channel) for up to ~2×600 000 ticks and spam full TCB dumps | `syscall/mod.rs:6857-6884`, `stallwatch.rs:254-260` |
-| F-5 | **Medium** | `SYS_KLOG_READ` is cap-free and destructive: any component can erase the shared kernel log and read kernel diagnostics incl. page-table physical addresses | `syscall/mod.rs:6817-6856`, `klog.rs:105-125`, `mm/usercopy.rs:268-273` |
-| F-6 | **Low–Medium** | `SYS_GET_RANDOM` is cap-free and drains a single 256-byte pool: entropy starvation of other components | `syscall/mod.rs:6885-6932`, `entropy.rs:37-52` |
-| F-7 | **Low** | `SYS_PRINT` is cap-free and unfiltered: serial/log injection of forged kernel/init markers | `syscall/mod.rs:2340-2393` |
+| F-5 | **Medium** — FIXED round 5 (`hark/klog-random-caps`) | `SYS_KLOG_READ` is cap-free and destructive: any component can erase the shared kernel log and read kernel diagnostics incl. page-table physical addresses | `syscall/mod.rs:6817-6856`, `klog.rs:105-125`, `mm/usercopy.rs:268-273` |
+| F-6 | **Low–Medium** — MITIGATED round 5 (per-call cap; CSPRNG still open) | `SYS_GET_RANDOM` is cap-free and drains a single 256-byte pool: entropy starvation of other components | `syscall/mod.rs:6885-6932`, `entropy.rs:37-52` |
+| F-7 | **Low** — OPEN (proposal in §F-7 status, round 5) | `SYS_PRINT` is cap-free and unfiltered: serial/log injection of forged kernel/init markers | `syscall/mod.rs:2340-2393` |
 | F-8 | **Low** | `SYS_VM_CREATE` allocates backend pages before the authority check | `syscall/mod.rs:6330-6352`, `cap/space.rs:2218` |
 | F-9 | **Low** | IRQ bind/ack authorized by `Interrupt READ` | `syscall/mod.rs:3338`, `:5289` |
 | F-10 | **Low** — OPEN (proposal in §F-10 status, round 4) | `SYS_CNODE_REVOKE` checks no right and does an O(all CNode slots) sweep under the global `CAP_SPACE` lock per call | `syscall/mod.rs:2482-2513`, `cap/space.rs:4217-4300` |
@@ -321,6 +321,43 @@ cap; reject unknown flag bits; peek-then-commit the cursor only after a
 successful `copy_to_user`; drop the PML4 address from the
 `[DEBUG USERCOPY]` line (or print it only under a debug feature).
 
+**Status (round 5, Lane C, branch `hark/klog-random-caps`, base 6aa9f5209): FIXED.**
+
+* *(a) strict decode.* `klog::klog_read_mode` (`klog.rs:69`) accepts only
+  0 (consume), `KLOG_READ_F_CLEAR` (bit0) and the new `KLOG_READ_F_PEEK`
+  (bit1); unknown bits and CLEAR|PEEK return the verb's existing
+  `u64::MAX` (`syscall/mod.rs:6835`). ABI bits are compile-time asserted
+  equal to the decoder's (`syscall/abi.rs:202-203`).
+* *(b) authority.* The modes that move the **shared** cursor (consume and
+  CLEAR) require a `Policy` cap with **READ** in R10
+  (`syscall/mod.rs:6843`); PEEK stays cap-free. Justification: the verb's
+  documented intent was "the bytes already leave the machine on COM1" —
+  an argument about *disclosure*, which still holds for a read that
+  mutates nothing; it never justified *erasing* the log for other readers.
+  `Policy` is the repo's system-manager token (VIRTIO_BIND / TCB_MIGRATE /
+  POLICY_INJECT, ADR-0005 seeds it only into root). READ rather than WRITE
+  so the operator shell can hold a READ-only mint of it without gaining
+  any other authority — every other Policy gate demands WRITE, and the
+  host pin `f5_policy_read_confers_only_log_consume` keeps it that way.
+  Init mints that token into the shell CSpace (slot 12,
+  `SHELL_CPTR_LOG_POLICY`) and `dmesg` / `dmesg -c` pass it.
+* *(c) no loss on fault.* `KlogRing::peek(offset)` + monotonic
+  `commit(start, n)` (`klog.rs:172`, `:203`); the arm commits each chunk
+  only after `copy_to_user` succeeded (`syscall/mod.rs:6878`). A fault
+  before any byte moved returns `u64::MAX` (nothing consumed); a later
+  fault returns the partial count (those bytes are in the caller's buffer)
+  (`:6886`). Concurrent consumers get at-least-once delivery (a stale
+  commit is a no-op, never a rewind).
+* *(d) address disclosure.* The `[DEBUG USERCOPY]` line prints the PML4
+  physical address only under the new opt-in `usercopy-debug` kernel
+  feature (`mm/usercopy.rs:336-348`, `kernel/Cargo.toml`). Not done here:
+  the stack-VA print at `syscall/mod.rs:2219` (a ring-3 VA, lower value);
+  F-4 TCB dumps (lane06 WIP).
+* *Residual.* PEEK still lets any component read the whole 64 KiB backlog
+  (same bytes as COM1). If production profiles want the log private,
+  gate PEEK on Policy READ too — the shell already holds the token, so
+  that is a one-line change plus a pin flip.
+
 ---
 
 ## F-6 — `SYS_GET_RANDOM` lets one component starve everyone's entropy — **Low–Medium**
@@ -337,6 +374,16 @@ empty; others get 0 bytes (honest, but useless for key generation).
 **Proposed minimal fix.** Seed a kernel CSPRNG (e.g. ChaCha20) from the
 pool and serve non-draining output; or add a per-caller quota / cap.
 
+**Status (round 5, Lane C, branch `hark/klog-random-caps`): MITIGATED.**
+`entropy::GET_RANDOM_MAX_LEN` is now 64 B = pool/4 (`entropy.rs:51`,
+compile-time asserted `0 < max < pool`), and the arm's bounce buffer is
+sized to it (`syscall/mod.rs:6925-6974`). One call can no longer empty
+the shared pool; existing callers are unaffected (init's `rand` asks for
+32 B; the return value already reports short counts). **Still open:** a
+component looping the verb keeps the pool low between refills — the
+durable fix remains a kernel CSPRNG (seeded from the pool, non-draining)
+or a per-caller quota keyed on the caller's CSpace root.
+
 ---
 
 ## F-7 — `SYS_PRINT` allows serial/log injection — **Low**
@@ -352,6 +399,28 @@ in the same stream that boot gates and humans read as ground truth.
 kernel-generated `[u:<tid>]` tag at line starts and strip C0 control
 bytes other than `\n`/`\t`; or gate on a debug cap in production
 profiles.
+
+**Status (round 5): OPEN — proposal only, deliberately not implemented.**
+Boot/CI gates (`tools/ci-boot-smoke.{sh,ps1}` marker chains) match init's
+own `[init] ...` lines, and init prints them through the same SYS_PRINT a
+hostile component would use, so any kernel-side prefix applied to every
+SYS_PRINT burst rewrites the gate markers. Proposed staging:
+1. *Control-byte filter (no gate impact):* in the SYS_PRINT arm, replace
+   C0 bytes other than `\n`, `\r`, `\t` and ESC-less text with `?` —
+   kills terminal-escape injection (ESC `[2J`, cursor moves) without
+   touching any marker. Init's `clear` verb emits `\x1b[2J` through the
+   shell/console path, so check whether that path is SYS_PRINT before
+   enabling (it would need a console-only exemption).
+2. *Provenance tag for non-root callers:* prefix line starts with
+   `[u:<tid>] ` only when the caller's CSpace root is NOT the bootstrap
+   root (or does not hold a Policy cap) — init's markers stay byte-exact,
+   every other component is unforgeable. Needs a cheap per-call
+   "is-root" check (`current_cspace_root()` compared against the
+   bootstrap root stamp) and a per-TCB "at line start" bit so tags land
+   only after `\n`.
+3. *Gate hardening:* teach the marker matcher to reject `[u:` prefixed
+   copies of protected markers, so a forged `[init] ...` from a child is
+   visible as a forgery rather than a pass.
 
 ---
 
