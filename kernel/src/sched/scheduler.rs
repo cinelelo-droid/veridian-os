@@ -12,6 +12,7 @@ use crate::irqmutex::IrqMutex as Mutex;
 use super::placement::{self, ThreadPlacement, CORE_QUEUE_COUNT};
 use super::sc::SchedContext;
 use super::tcb::{Tcb, ThreadState};
+use crate::arch::x86_64::fpu_policy::{eager_save_verdict, EagerSave, FpuOwner};
 use crate::arch::CpuContext;
 use crate::cap::capability::Capability;
 use crate::mm::address::{PhysAddr, VirtAddr};
@@ -239,6 +240,11 @@ pub struct CoreQueue {
     pub last_programmed_delay: u64,
     /// The thread index that currently owns the FPU state on this core.
     pub fpu_owner: Option<usize>,
+    /// C6 follow-up: `Tcb::generation` of `fpu_owner` when it was
+    /// recorded. Slots are recycled, so the index alone cannot tell the
+    /// owner from a later occupant of the same slot; a mismatch means the
+    /// owner is dead and its live registers belong to nobody.
+    pub fpu_owner_gen: u64,
 }
 
 impl CoreQueue {
@@ -252,6 +258,7 @@ impl CoreQueue {
             timer_queue: BinaryHeap::new(),
             last_programmed_delay: 0,
             fpu_owner: None,
+            fpu_owner_gen: 0,
         }
     }
 }
@@ -3636,6 +3643,13 @@ pub fn configure_user_thread(
     }
     entry_slot.tcb.context = super::tcb::CpuContext::new_user(entry, user_stack_top);
     entry_slot.tcb.vspace_root = vspace;
+    // C6 follow-up: a re-configured TCB starts a new image (spawn service
+    // `tcb_warm` reuse) — it must not resume the previous image's saved
+    // x87/SSE/AVX state, nor the live registers a core may still hold for
+    // this (unchanged) slot+generation. `fpu_init = false` makes the next
+    // #NM load the init image even when this thread is still the core's
+    // recorded owner (`fpu_policy::nm_plan`).
+    entry_slot.tcb.fpu_init = false;
     if let Some(root_cap) = cspace_root {
         entry_slot.tcb.set_cspace(root_cap);
     }
@@ -4233,14 +4247,27 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
 /// stale FPU state.
 fn ensure_fpu_saved_in_queue(q: &mut CoreQueue, queue_cpu: usize, thread_idx: usize) -> bool {
     if q.fpu_owner == Some(thread_idx) {
-        // C6: the owner's live state sits in `queue_cpu`'s registers. An
-        // XSAVE executed on any other core would capture THAT core's
-        // registers (another thread's state) into this TCB and drop the
-        // real state. Refuse; callers keep the source placement.
-        if queue_cpu != crate::mm::tlb::current_cpu_index() {
-            return false;
-        }
         if let Some(mut guard) = THREADS[thread_idx].try_lock() {
+            // C6 follow-up: the record may name this slot under a dead
+            // generation (slot recycled). Those registers belong to
+            // nobody: drop the record, nothing of THIS thread to save.
+            let owner = q.fpu_owner.map(|idx| FpuOwner { idx, generation: q.fpu_owner_gen });
+            let generation = guard.as_ref().map(|e| e.tcb.generation);
+            match generation.map(|g| eager_save_verdict(owner, thread_idx, g)) {
+                Some(EagerSave::Owner) => {}
+                Some(EagerSave::NotOwner) => return true,
+                Some(EagerSave::StaleRecord) | None => {
+                    q.fpu_owner = None;
+                    return true;
+                }
+            }
+            // C6: the owner's live state sits in `queue_cpu`'s registers. An
+            // XSAVE executed on any other core would capture THAT core's
+            // registers (another thread's state) into this TCB and drop the
+            // real state. Refuse; callers keep the source placement.
+            if queue_cpu != crate::mm::tlb::current_cpu_index() {
+                return false;
+            }
             if let Some(entry) = guard.as_mut() {
                 // C6: CR0.TS is set on every switch, so it may still be
                 // set here. XSAVE with TS=1 raises #NM in ring 0 and the
@@ -4250,7 +4277,7 @@ fn ensure_fpu_saved_in_queue(q: &mut CoreQueue, queue_cpu: usize, thread_idx: us
                 // here must trap on its next FPU use and restore its own.
                 crate::arch::x86_64::context::clear_ts();
                 unsafe {
-                    crate::arch::x86_64::context::fpu_save(&mut entry.tcb.fpu_state);
+                    crate::arch::x86_64::context::fpu_save_on(queue_cpu, &mut entry.tcb.fpu_state);
                 }
                 crate::arch::x86_64::context::set_ts();
             }

@@ -7522,6 +7522,19 @@ pub mod lane04_pit_accum_tests;
 #[path = "../../../src/arch/x86_64/intercept_bitmaps.rs"]
 pub mod intercept_bitmaps;
 pub mod lane04_intercept_bitmap_tests;
+// C6 follow-ups (hark/fpu-followups): pure lazy-FPU policy — owner
+// identity is (slot, generation), first use loads the init image, and
+// the per-core XSAVE cache encoding. Same mounting contract as above.
+#[path = "../../../src/arch/x86_64/fpu_policy.rs"]
+pub mod fpu_policy;
+#[cfg(test)]
+pub mod c6_fpu_followups;
+// hark/fpu-followups task 2: llm_agent SMP worker start handshake —
+// time-bounded blocking wait instead of a 1024-yield budget.
+#[path = "../../../../llm_agent/src/worker_start.rs"]
+pub mod llm_worker_start_policy;
+#[cfg(test)]
+pub mod llm_worker_start;
 // Lane 09 (memory-mm): spawn OOM/exhaustion rollback — SpawnGuard
 // journal coverage in the loader, retype_into_slot watermark restore on
 // alloc/insert failure (real CapabilitySpace via #[path]), spawn_component

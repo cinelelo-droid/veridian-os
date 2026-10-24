@@ -144,6 +144,39 @@ pub extern "C" fn invalid_opcode_handler(frame: &InterruptFrame) {
     fatal_halt("invalid opcode", frame);
 }
 
+/// C6 follow-up: load the architectural init image (XMM/YMM zero, FCW
+/// 0x037F, MXCSR 0x1F80) into this core's registers from a static buffer.
+/// Used when there is no TCB to own the state; `fninit` alone would leave
+/// the previous owner's vector registers visible.
+unsafe fn reset_fpu_registers_to_init(cpu_id: usize) {
+    static INIT_IMAGE: crate::sched::tcb::FpuState = {
+        let mut st = crate::sched::tcb::FpuState::new();
+        // FCW 0x037F (little endian) and MXCSR 0x1F80 at offset 24; all
+        // else (incl. XSTATE_BV) zero — see fpu_policy::write_init_image.
+        st.data[0] = 0x7F;
+        st.data[1] = 0x03;
+        st.data[24] = 0x80;
+        st.data[25] = 0x1F;
+        st
+    };
+    unsafe { crate::arch::x86_64::context::fpu_restore_on(cpu_id, &INIT_IMAGE) };
+}
+
+/// C6 follow-up: save the core's recorded FPU owner (only into the TCB of
+/// that exact generation — a recycled slot's new occupant never receives a
+/// dead thread's registers) and drop the record. Caller holds `q` and runs
+/// on core `cpu_id` with CR0.TS clear.
+fn save_recorded_fpu_owner(q: &mut crate::sched::scheduler::CoreQueue, cpu_id: usize) {
+    if let Some(idx) = q.fpu_owner.take() {
+        let owner = crate::arch::x86_64::fpu_policy::FpuOwner { idx, generation: q.fpu_owner_gen };
+        let _ = crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
+            if crate::arch::x86_64::fpu_policy::owner_save_allowed(owner, Some(tcb.generation)) {
+                unsafe { crate::arch::x86_64::context::fpu_save_on(cpu_id, &mut tcb.fpu_state) };
+            }
+        });
+    }
+}
+
 /// Device Not Available (#NM, vector 7)
 pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
     // 1. Clear CR0.TS so FPU instructions can execute
@@ -159,50 +192,69 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
     if cpu_id >= crate::sched::placement::CORE_QUEUE_COUNT {
         // Cannot determine the core-local queue — just clear FPU state
         // and return. This is safe because no thread ownership tracking
-        // can be done without a valid core index.
-        unsafe {
-            core::arch::asm!("fninit", options(nomem, nostack));
-        }
+        // can be done without a valid core index. C6 follow-up: full init
+        // image (uncached probe for an out-of-range index), not `fninit`.
+        unsafe { reset_fpu_registers_to_init(cpu_id) };
         return;
     }
 
     if let Some(current_idx) = current_thread {
+        use crate::arch::x86_64::fpu_policy::{nm_plan, owner_save_allowed, FpuLoad, FpuOwner};
         let mut q = crate::sched::scheduler::CORE_QUEUES[cpu_id].lock();
-        let last_owner = q.fpu_owner;
-        if last_owner != Some(current_idx) {
-            // Save state of the last thread that used the FPU on this core
-            if let Some(last_idx) = last_owner {
-                let _ = crate::sched::scheduler::with_tcb_mut(last_idx, |tcb| {
-                    unsafe { crate::arch::x86_64::context::fpu_save(&mut tcb.fpu_state) };
-                });
-            }
+        let last_owner = q
+            .fpu_owner
+            .map(|idx| FpuOwner { idx, generation: q.fpu_owner_gen });
+        // C6 follow-up: identify the trapping thread by (slot, generation)
+        // and read its `fpu_init`, so a recycled slot (new generation) or a
+        // re-configured TCB (`fpu_init == false`) is never mistaken for the
+        // owner whose registers are live.
+        let Some((cur_gen, cur_fpu_init)) =
+            crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| (tcb.generation, tcb.fpu_init))
+        else {
+            // The current slot vanished under us: hand out a clean register
+            // file owned by nobody rather than the last owner's state.
+            save_recorded_fpu_owner(&mut q, cpu_id);
+            unsafe { reset_fpu_registers_to_init(cpu_id) };
+            return;
+        };
+        let cur = FpuOwner { idx: current_idx, generation: cur_gen };
+        let plan = nm_plan(last_owner, cur, cur_fpu_init);
 
-            // Restore or initialize state for the current thread
-            let _ = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
-                if tcb.fpu_init {
-                    unsafe { crate::arch::x86_64::context::fpu_restore(&tcb.fpu_state) };
-                } else {
-                    // Reset FPU to default state
-                    unsafe {
-                        core::arch::asm!("fninit", options(nomem, nostack));
-
-                        // Default MXCSR for SSE (mask all exceptions, round to nearest)
-                        let default_mxcsr: u32 = 0x1F80;
-                        core::arch::asm!("ldmxcsr [{}]", in(reg) &default_mxcsr);
-                    }
-                    tcb.fpu_init = true;
+        // Save state of the last thread that used the FPU on this core —
+        // only into the TCB of that exact generation; a dead owner's
+        // registers are dropped (they are overwritten by the load below).
+        if let Some(owner) = plan.save_last {
+            let _ = crate::sched::scheduler::with_tcb_mut(owner.idx, |tcb| {
+                if owner_save_allowed(owner, Some(tcb.generation)) {
+                    unsafe { crate::arch::x86_64::context::fpu_save_on(cpu_id, &mut tcb.fpu_state) };
                 }
             });
+        }
 
-            q.fpu_owner = Some(current_idx);
+        match plan.load {
+            FpuLoad::Keep => {}
+            FpuLoad::Restore | FpuLoad::Reset => {
+                let _ = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+                    if plan.load == FpuLoad::Reset {
+                        // Full init image instead of `fninit`: fninit leaves
+                        // XMM/YMM holding the previous owner's values.
+                        tcb.fpu_state.reset_to_init();
+                        tcb.fpu_init = true;
+                    }
+                    unsafe { crate::arch::x86_64::context::fpu_restore_on(cpu_id, &tcb.fpu_state) };
+                });
+                q.fpu_owner = Some(current_idx);
+                q.fpu_owner_gen = cur_gen;
+            }
         }
     } else {
-        // Thread-less execution (e.g. idle loop) touched FPU
-        unsafe {
-            core::arch::asm!("fninit", options(nomem, nostack));
-        }
+        // Thread-less execution (e.g. idle loop) touched FPU.
+        // C6 follow-up: save the recorded owner first (its live state
+        // would otherwise be lost when the record is dropped), then hand
+        // out the init image rather than `fninit` (which keeps XMM/YMM).
         let mut q = crate::sched::scheduler::CORE_QUEUES[cpu_id].lock();
-        q.fpu_owner = None;
+        save_recorded_fpu_owner(&mut q, cpu_id);
+        unsafe { reset_fpu_registers_to_init(cpu_id) };
     }
 }
 

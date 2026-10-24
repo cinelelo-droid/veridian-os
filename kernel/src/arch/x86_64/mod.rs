@@ -6,6 +6,7 @@
 pub mod bootstrap_deadline;
 pub mod bootstrap_slot;
 pub mod context;
+pub mod fpu_policy;
 pub mod cpu_hardening;
 pub mod gdt;
 #[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
