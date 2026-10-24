@@ -4095,6 +4095,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 // of TSC) so a server on another core pops
                                 // this caller mid-park deterministically.
                                 {
+                                    static QN: core::sync::atomic::AtomicU64 =
+                                        core::sync::atomic::AtomicU64::new(0);
+                                    let n = QN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                                    if n < 40 {
+                                        crate::serial_println!(
+                                            "[IPCLR] call queued #{} idx={:?} cpu={}",
+                                            n,
+                                            scheduler::current_thread_idx(),
+                                            crate::mm::tlb::current_cpu_index()
+                                        );
+                                    }
                                     let t0 = unsafe { core::arch::x86_64::_rdtsc() };
                                     while unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0)
                                         < 2_000_000
