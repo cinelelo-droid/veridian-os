@@ -353,6 +353,10 @@ successful `copy_to_user`; drop the PML4 address from the
   feature (`mm/usercopy.rs:336-348`, `kernel/Cargo.toml`). Not done here:
   the stack-VA print at `syscall/mod.rs:2219` (a ring-3 VA, lower value);
   F-4 TCB dumps (lane06 WIP).
+  Also still in the ring: `[VMM] PML4 at ...` / `[VMM] Created new VSpace:
+  PML4 at ...` boot/spawn lines (`mm/` VSpace creation; seen 7x in the
+  round-5 gate serial log) — same class of disclosure, follow-up candidate
+  for the same `usercopy-debug`-style gate (or a broader `addr-debug`).
 * *Residual.* PEEK still lets any component read the whole 64 KiB backlog
   (same bytes as COM1). If production profiles want the log private,
   gate PEEK on Policy READ too — the shell already holds the token, so
