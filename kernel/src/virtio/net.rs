@@ -180,6 +180,34 @@ pub const fn rx_buf_iova(i: u16) -> u64 {
     NET_DMA_IOVA_BASE + RX_BUF_BASE + (i as u64) * RX_BUF_LEN
 }
 
+/// Validate one rx used-ring element written by the DEVICE and locate its
+/// frame inside the DMA window: `(buffer id, window offset of the ethernet
+/// frame, frame length)`. `None` when `id` does not name one of the
+/// `RX_POSTED` buffers the driver posted.
+///
+/// Both fields are untrusted. The id is checked at its full 32-bit width
+/// BEFORE it scales an offset: the earlier inline form tested
+/// `(id as u16) < RX_POSTED` but computed the offset from the untruncated
+/// `id`, so `id = 0x1_0000` passed the check and pointed the frame copy
+/// ~128 MiB past the 16 KiB window (found while wiring phase4-fuzz
+/// `virtio_net_rx_fuzz`; that target now pins this contract). The frame
+/// length is clamped to the caller's
+/// copy buffer and to the posted buffer's capacity.
+pub fn rx_used_buffer(id: u32, len: u32, frame_cap: usize) -> Option<(u16, u64, usize)> {
+    let buf = u16::try_from(id).ok().filter(|&b| b < RX_POSTED)?;
+    let room = (RX_BUF_LEN - VIRTIO_NET_HDR_LEN) as usize;
+    let flen = usize::try_from(len)
+        .unwrap_or(usize::MAX)
+        .saturating_sub(VIRTIO_NET_HDR_LEN as usize)
+        .min(frame_cap)
+        .min(room);
+    Some((
+        buf,
+        RX_BUF_BASE + u64::from(buf) * RX_BUF_LEN + VIRTIO_NET_HDR_LEN,
+        flen,
+    ))
+}
+
 /// `true` when the layout is internally consistent — every region inside
 /// the window, no overlap between the tx payload region and the rx
 /// buffers, and at least `RX_POSTED` buffers mapped. Checked at compile
@@ -1058,6 +1086,32 @@ pub fn parse_dns_response(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rx_used_buffer_rejects_truncating_ids() {
+        // Regression: the u16-truncated check accepted these and the
+        // offset was computed from the full id.
+        for id in [0x1_0000u32, 0x1_0001, 0x1_0003, 0xFFFF_0000, u32::MAX] {
+            assert_eq!(rx_used_buffer(id, 64, 1024), None, "id {id:#x}");
+        }
+        assert_eq!(rx_used_buffer(u32::from(RX_POSTED), 64, 1024), None);
+    }
+
+    #[test]
+    fn rx_used_buffer_stays_inside_posted_buffer() {
+        for id in 0..u32::from(RX_POSTED) {
+            for len in [0u32, 11, 12, 26, 1500, 2048, 4096, u32::MAX] {
+                let (buf, off, flen) = rx_used_buffer(id, len, 1024).unwrap();
+                assert_eq!(u32::from(buf), id);
+                let start = RX_BUF_BASE + u64::from(buf) * RX_BUF_LEN;
+                assert_eq!(off, start + VIRTIO_NET_HDR_LEN);
+                assert!(off + flen as u64 <= start + RX_BUF_LEN);
+                assert!(off + flen as u64 <= NET_DMA_WINDOW_LEN);
+                assert!(flen <= 1024);
+                assert_eq!(flen, (len as usize).saturating_sub(12).min(1024));
+            }
+        }
+    }
 
     #[test]
     fn negotiation_accepts_only_mask_bits() {
