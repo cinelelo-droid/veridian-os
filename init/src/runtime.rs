@@ -100,6 +100,11 @@ pub(crate) const CPTR_KB_TCB: u64 = 93;
 // Serial input driver slots (COM1 polled bridge into the console queue)
 pub(crate) const CPTR_SERIAL_TCB: u64 = 116;
 pub(crate) const CPTR_SERIAL_IOPORT: u64 = 117;
+// Private, never-signalled notification the serial-in poller blocks on
+// with an R15 deadline between COM1 polls (a timed sleep, so the 140-band
+// poller parks instead of yield-spinning over every lower-band thread on
+// its core). Slot 118 is otherwise unused in init's CSpace.
+pub(crate) const CPTR_SERIAL_POLL_NOTIF: u64 = 118;
 
 // Shared memory IPC slots
 pub(crate) const _CPTR_SHMEM_VSPACE: u64 = 68;

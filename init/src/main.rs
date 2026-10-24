@@ -17,6 +17,13 @@ static RX_TID: AtomicU64 = AtomicU64::new(0);
 /// `u64::MAX` = no pending request.
 static RX_DESIRED_CPU: AtomicU64 = AtomicU64::new(u64::MAX);
 static KB_SHMEM_PTR: AtomicU64 = AtomicU64::new(0);
+/// Notification the serial-in poller sleeps on between COM1 polls
+/// (0 = retype failed: fall back to the old yield poll).
+static SERIAL_POLL_NOTIF: AtomicU64 = AtomicU64::new(0);
+/// COM1 poll period. QEMU's 16550 back-pressures the chardev while the
+/// RX FIFO is full, so a coarse poll loses no input; it only bounds
+/// keystroke latency.
+const SERIAL_POLL_US: u64 = 2_000;
 static KB_SIGNAL_NOTIF: AtomicU64 = AtomicU64::new(0);
 static IPC_BOOTSTRAP_READY: AtomicU64 = AtomicU64::new(0);
 static R01B3_RUNTIME_MODE: AtomicBool = AtomicBool::new(false);
@@ -3224,7 +3231,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         // parked waiting for the next message now. The
                         // bounded deadline keeps a missing server from
                         // hanging the boot.
-                        let probe = reg_lookup_call(&mut probe_out, 1_000_000);
+                        let probe = reg_lookup_call_tcg_tolerant(&mut probe_out, 1_000_000);
                         if registry_spawned
                             && probe != u64::MAX
                             && probe != SYS_ERR_IPC_TIMEOUT
@@ -3277,7 +3284,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                             // hardened loop tolerates it and re-arms, and
                             // this normal lookup must still be served.
                             let mut post_out = RecvOutput::new();
-                            let word0 = reg_lookup_call(&mut post_out, 2_000_000);
+                            let word0 = reg_lookup_call_tcg_tolerant(&mut post_out, 2_000_000);
                             if doomed_timed_out && (word0 == 0 || word0 == 1) {
                                 print("[REG] reply-failure tolerated: PASS\n");
                             } else {
@@ -3893,6 +3900,28 @@ fn reg_doomed_client_entry() -> ! {
     let _ = unsafe { syscall(SYS_TCB_SET_PRIORITY, REG_DOOMED_TCB_SLOT, 60, 0, 0, 0) };
     let _ = unsafe { syscall(SYS_TCB_SUSPEND, REG_DOOMED_TCB_SLOT, 0, 0, 0, 0) };
     loop {
+        yield_now();
+    }
+}
+
+/// `reg_lookup_call` re-issued (bounded, 8 attempts) while it returns
+/// SYS_ERR_IPC_TIMEOUT. The C1 probe / post-death lookup deadlines are
+/// wall-clock (host time under QEMU TCG) while the freshly spawned
+/// registry runs on another vCPU: on a loaded TCG host the first 1-2 s
+/// deadline can expire before the server reaches its first receive or
+/// finishes the dead client's reply, which used to report the live
+/// registry as 'unreachable' (C1 SKIP) or the fixture as FAIL. A dead
+/// endpoint fails with u64::MAX (not retried), and every retry still
+/// needs a real reply from the server, so the fixture's assertion is
+/// unchanged — same rule as `require_registry`.
+fn reg_lookup_call_tcg_tolerant(out: &mut RecvOutput, timeout_us: u64) -> u64 {
+    let mut attempts = 1u32;
+    loop {
+        let w0 = reg_lookup_call(out, timeout_us);
+        if w0 != SYS_ERR_IPC_TIMEOUT || attempts >= 8 {
+            return w0;
+        }
+        attempts += 1;
         yield_now();
     }
 }
@@ -5396,7 +5425,22 @@ extern "C" fn serial_input_thread_entry() -> ! {
                 }
             }
         }
-        yield_now();
+        // Park between polls. This thread runs at 140 (above the 128
+        // band, see its spawn site); a bare yield_now() loop at 140 never
+        // leaves the ready queue, and the strict-priority pick hands it
+        // its core forever — whatever <140 thread shares that core (init
+        // itself, the registry, llm/vision, depending on round-robin
+        // placement) is starved for the rest of the boot. A timed wait on
+        // a private notification nobody signals is a sleep: the poller
+        // becomes a short burst every SERIAL_POLL_US like the console and
+        // shell. Any wait failure falls back to the old yield.
+        let poll_notif = SERIAL_POLL_NOTIF.load(Ordering::Relaxed);
+        if poll_notif == 0
+            || libveridian::syscalls::wait_timeout(poll_notif, SERIAL_POLL_US)
+                != SYS_ERR_IPC_TIMEOUT
+        {
+            yield_now();
+        }
     }
 }
 
@@ -9487,10 +9531,18 @@ fn spawn_srv_reply_recv(endpoint_cptr: u64, reply_word0: u64, out: &mut RecvOutp
             inout("rdi") endpoint_cptr => badge,
             inout("rsi") reply_word0 => sender_tid,
             inout("rdx") SPAWN_LABEL => label,
-            in("r10") 0u64,     // reply extra-words rejected fail-closed (ADR-0010)
-            in("r8") 0u64,      // no zero-copy receive window
-            in("r9") 0u64,      // no reply cap transfer
-            in("r12") 0u64,
+            // The receive leg rewrites R8/R9/R10/R12/R13/R14 in this
+            // thread's frame (cap count, first cap slot, and the
+            // SENDER's r8/r10/r13/r14 passed through — syscall/mod.rs
+            // SYS_REPLY_RECV/SYS_CALL delivery). Declaring them `in`
+            // only let release codegen keep `&out` in r13 across this
+            // asm; a shell request then handed handle_spawn_request a
+            // null `out` (#PF addr=0x28 in spawn_unpack_vfs_pair).
+            inout("r10") 0u64 => _,     // reply extra-words rejected fail-closed (ADR-0010)
+            inout("r8") 0u64 => _,      // no zero-copy receive window
+            inout("r9") 0u64 => _,      // no reply cap transfer
+            inout("r12") 0u64 => _,
+            out("r13") _,
             inout("r14") out as *mut RecvOutput as u64 => _,
             in("r15") timeout_us, // C1 deadline (us) — 250ms periodic re-check
             out("rcx") _,
@@ -14236,7 +14288,7 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         );
         // Init-side half: spawn-pool watermark + per-row mapped
         // pages live in init's address space - one service op.
-        shell_svc_dump(shell_shmem, 16); // SPAWN_OP_MEM
+        shell_svc_dump(shell_shmem, 19); // SPAWN_OP_MEM (16 is SPAWN_OP_VFS_COPY)
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ps" as *const u8, 2) {
         shell_write_str(
@@ -15646,6 +15698,11 @@ fn validate_console_and_shell() -> bool {
     // input queue so a `-serial stdio` session reaches the shell even
     // when no PS/2 keyboard is usable (headless boots). Spawn failure is
     // non-fatal — the PS/2 path still feeds the console on graphic boots.
+    if retype_notification(CPTR_SERIAL_POLL_NOTIF) != u64::MAX {
+        SERIAL_POLL_NOTIF.store(CPTR_SERIAL_POLL_NOTIF, Ordering::Relaxed);
+    } else {
+        print("[init] WARNING: serial poll notification retype failed; yield-polling COM1\n");
+    }
     let serial_driver_ok = retype_tcb(CPTR_SERIAL_TCB) != u64::MAX
         && tcb_create_named(CPTR_SERIAL_TCB, 0, 0, b"serial-in") != u64::MAX
         && tcb_configure(
