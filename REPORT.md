@@ -110,6 +110,41 @@ Follow-up (not done here): a SMP-meaningful starvation premise for that fixture.
 Clean rebase, no conflicts; fpu-followups did not touch the timer/tick code. Rebased commits:
 0f2eba61e (probe) 4fa373d8b (remote re-arm fix) 646bc340d (read-back accounting)
 edeeab175 (arm accounting) 81a724c67 (probe removed) + this REPORT.
-Gate/soak on the rebased SHA: see below.
+## Gate + soak on the rebased branch (code = a1049ab31; later commits are REPORT.md only)
+Logs /workspace/work/l07r3/rebased-N (run 1 = gate, fresh build after a sandbox restart),
+extra-N (6 more, --skip-build, tip e8eb9bff1 = same code).
 
-STATUS: see rebased results below
+| run | result | L07 | init-reply-late | REG | INT4 | panics |
+|---|---|---|---|---|---|---|
+| rebased-1 smp4 (GATE) | PASS 13/13 6/6 46.5s | PASS | 0 | SKIP | OK | 0 |
+| rebased-2 | PASS 13/13 6/6 48.4s | PASS | 0 | SKIP | OK | 0 |
+| rebased-3 | PASS 13/13 6/6 42.9s | PASS | 0 | SKIP | OK | 0 |
+| rebased-4 | PASS 13/13 6/6 43.0s | PASS | 0 | SKIP | OK | 0 |
+| rebased-5 | PASS 13/13 6/6 41.8s | **live call FAILED (ret=SYS_ERR_IPC_TIMEOUT)** | 0 | SKIP | OK | 0 |
+| rebased-6 | PASS 13/13 6/6 47.9s | PASS | 0 | SKIP | OK | 0 |
+| rebased-7 | PASS 13/13 6/6 42.0s | PASS | 0 | SKIP | OK | 0 |
+| extra-1..6 | PASS 13/13 6/6 43.9–52.9s | PASS 6/6 | 0 | SKIP | OK | 0 |
+
+Totals with the fix (pre- and post-rebase, no probe): 22 boots, gate 22/22 PASS, L07 21/22 PASS,
+`reply target 4 not waiting` 0 in every boot (was 3–8 per boot), 0 panics.
+
+## Residual (open, NOT the R3 mechanism): l07-svc's own first REGISTER CALL misbehaves
+rebased-5: init's lookup found `svc-dead`, but the service thread was still stuck in its REGISTER
+CALL (4 s deadline) — the registry logged `Received OP_REGISTER` and replied without any
+`not waiting` failure, yet the service's CALL later returned SYS_ERR_IPC_TIMEOUT
+(`[l07-svc] register retry attempt=0 ret=18446744073709551614`), so init's 1 s live call hit a
+service not yet in its reply loop. extra-6 shows the same first-REGISTER anomaly with a different
+return (`ret=33`, not a valid registry status), which recovered on retry before init's call.
+Suspects (unverified — I stopped here instead of widening scope):
+1. timeout-vs-reply race: `timer_tick` marks `ipc_timed_out` but leaves the caller
+   `BlockedOnReceive` + `reply_server` set until the deferred unblock; a REPLY_RECV in that window
+   passes `reply_wait::belongs_to`, deposits and "succeeds", then `take_ipc_timeout` drains the
+   reply (SEC-15 dead-wait rule) -> silently lost reply. Needs the 4 s deadline to expire near the
+   reply, so it does not by itself explain why the REGISTER took that long.
+2. the `ret=33` return points at a wrong-rax delivery on the CALL resume path for this
+   (extra-words + cap-transfer) REGISTER — fastpath/slowpath reply-register disagreement is
+   already in the backlog ("Fast vs slow path disagree on r12-r14 returned to receiver").
+Suggested next step: make `l07_spawn_service` wait for the service's `entering reply loop`
+witness (an AtomicU64 like L07_RD_*), and separately instrument the REGISTER return path.
+
+STATUS: done for R3 (root cause fixed, gate PASS on the rebased SHA); residual above left open.
