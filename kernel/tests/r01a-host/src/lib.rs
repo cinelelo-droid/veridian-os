@@ -7529,6 +7529,12 @@ pub mod lane04_intercept_bitmap_tests;
 pub mod fpu_policy;
 #[cfg(test)]
 pub mod c6_fpu_followups;
+// hark/fpu-followups task 2: llm_agent SMP worker start handshake —
+// time-bounded blocking wait instead of a 1024-yield budget.
+#[path = "../../../../llm_agent/src/worker_start.rs"]
+pub mod llm_worker_start_policy;
+#[cfg(test)]
+pub mod llm_worker_start;
 // Lane 09 (memory-mm): spawn OOM/exhaustion rollback — SpawnGuard
 // journal coverage in the loader, retype_into_slot watermark restore on
 // alloc/insert failure (real CapabilitySpace via #[path]), spawn_component

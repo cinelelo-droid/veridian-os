@@ -12,7 +12,7 @@ use libveridian::ipc::{OP_PROCESS, OP_REGISTER, RegisterRequest, ServiceName};
 use libveridian::syscalls::{
     ipc_call, ipc_receive, print, set_affinity, signal, tcb_configure, tcb_create_named,
     tcb_start,
-    thread_arg0, vspace_map_frame, wait, yield_now,
+    thread_arg0, vspace_map_frame, wait, wait_timeout, yield_now,
 };
 use libveridian::types::{
     CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
@@ -26,6 +26,7 @@ extern crate alloc;
 mod kv_cache_smoke;
 mod microtensor;
 mod microtensor_core_smoke;
+mod worker_start;
 
 const WEIGHTS_VADDR: u64 = 0x6000_0000_0000;
 const SHARED_VADDR: u64 = 0x6100_0000_0000;
@@ -40,6 +41,10 @@ const SMP_SMOKE_DIM: usize = 8;
 static WORKERS_STARTED: AtomicUsize = AtomicUsize::new(0);
 static WORKER_READY_BITS: AtomicU64 = AtomicU64::new(0);
 static WORKER_IDLE_BITS: AtomicU64 = AtomicU64::new(0);
+/// Workers the master gave up on during start-up; they park for good
+/// (`worker_start::worker_must_park`). Published before WORKERS_STARTED
+/// and before any job generation (Release) the workers Acquire-load.
+static WORKER_ABANDONED_BITS: AtomicU64 = AtomicU64::new(0);
 static JOB_GENERATION: AtomicU64 = AtomicU64::new(0);
 static JOB_KIND: AtomicUsize = AtomicUsize::new(0);
 static JOB_ACTIVE_WORKERS: AtomicUsize = AtomicUsize::new(0);
@@ -305,14 +310,10 @@ fn init_smp_workers() -> usize {
             break;
         }
 
-        let ready_bit = 1u64 << worker;
-        for _ in 0..1024 {
-            if WORKER_READY_BITS.load(Ordering::Acquire) & ready_bit != 0 {
-                break;
-            }
-            yield_now();
-        }
-        if WORKER_READY_BITS.load(Ordering::Acquire) & ready_bit == 0 {
+        if !wait_worker_ready(worker) {
+            // Fail closed: the worker may still come up later; it must
+            // never run a job (see worker_start::worker_must_park).
+            WORKER_ABANDONED_BITS.fetch_or(1u64 << worker, Ordering::Release);
             print("[llm_agent] worker did not reach wait loop\n");
             break;
         }
@@ -329,6 +330,41 @@ fn init_smp_workers() -> usize {
     ready
 }
 
+/// Block until worker `worker` reports ready (see `worker_start`): the
+/// worker sets its READY bit, then signals the worker notification with
+/// `ready_signal_bit(worker)`. The master sleeps in bounded
+/// `wait_timeout` slices; the give-up bound is kernel-timer time
+/// (`START_WAIT_SLICES * START_WAIT_SLICE_US`), not a count of master
+/// yields, so it does not shrink when TCG is oversubscribed.
+fn wait_worker_ready(worker: usize) -> bool {
+    use worker_start::{classify_wait, StartBudget, WaitReturn, START_WAIT_SLICE_US};
+    let ready_bit = 1u64 << worker;
+    let mut budget = StartBudget::new();
+    loop {
+        if WORKER_READY_BITS.load(Ordering::Acquire) & ready_bit != 0 {
+            return true;
+        }
+        let ret = classify_wait(wait_timeout(
+            CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT,
+            START_WAIT_SLICE_US,
+        ));
+        if ret == WaitReturn::Refused {
+            yield_now();
+        }
+        if !budget.charge(ret) {
+            return WORKER_READY_BITS.load(Ordering::Acquire) & ready_bit != 0;
+        }
+    }
+}
+
+/// Park an abandoned / uncounted worker for good: block on its own start
+/// notification, which the master never signals for it again.
+fn park_worker(start_notif: u64) -> ! {
+    loop {
+        let _ = wait(start_notif);
+    }
+}
+
 extern "C" fn microtensor_worker_entry() -> ! {
     let raw_idx = thread_arg0() as usize;
     let worker_idx = raw_idx.saturating_sub(1);
@@ -337,7 +373,16 @@ extern "C" fn microtensor_worker_entry() -> ! {
     let start_notif = CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT + worker_idx as u64;
     WORKER_IDLE_BITS.fetch_or(worker_bit, Ordering::Release);
     WORKER_READY_BITS.fetch_or(worker_bit, Ordering::Release);
+    // Wake the master blocked in `wait_worker_ready` (high-half bit, never
+    // confused with this worker's per-job done bit).
+    let _ = signal(
+        CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT,
+        worker_start::ready_signal_bit(worker_idx),
+    );
     let _ = wait(start_notif);
+    if WORKER_ABANDONED_BITS.load(Ordering::Acquire) & worker_bit != 0 {
+        park_worker(start_notif);
+    }
     WORKER_IDLE_BITS.fetch_and(!worker_bit, Ordering::Release);
 
     let mut seen_generation = 0u64;
@@ -351,12 +396,18 @@ extern "C" fn microtensor_worker_entry() -> ! {
         WORKER_IDLE_BITS.fetch_and(!worker_bit, Ordering::Release);
         seen_generation = generation;
         // A worker the master gave up on in init_smp_workers (readiness
-        // poll timed out, so it is not counted in JOB_ACTIVE_WORKERS) can
+        // wait timed out, so it is not counted in JOB_ACTIVE_WORKERS) can
         // still get here. Its row_range(m, idx + 1, active + 1) lies past
         // the end of A/C and would write out of bounds into the heap
         // (soak f3d545985: SMP INT4 checksum corrupted + llm_agent PANIC).
-        if worker_idx >= JOB_ACTIVE_WORKERS.load(Ordering::Acquire) {
-            continue;
+        // It parks for good instead of running (or yield-spinning on) jobs.
+        if worker_start::worker_must_park(
+            worker_idx,
+            WORKER_ABANDONED_BITS.load(Ordering::Acquire),
+            JOB_ACTIVE_WORKERS.load(Ordering::Acquire),
+        ) {
+            WORKER_IDLE_BITS.fetch_and(!worker_bit, Ordering::Release);
+            park_worker(start_notif);
         }
         print("[llm_worker] job\n");
         process_worker_job(worker_idx);
