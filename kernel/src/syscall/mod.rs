@@ -238,6 +238,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
     /// Sites that used to test `frame.rax == SYS_CALL` alone must go
     /// through this so the state half can never be forgotten.
     fn queued_sender_is_call(tcb: &crate::sched::tcb::Tcb) -> bool {
+        // IPCLR-PROBE (temporary): a SYS_CALL caller still mid-park
+        // (queued by ep.send, not yet switched out) is refused pairing.
+        if tcb.state == ThreadState::BlockedOnSend && tcb.active_on_cpu.is_some() {
+            let rax = if tcb.syscall_frame == 0 {
+                u64::MAX
+            } else {
+                unsafe { (*(tcb.syscall_frame as *const SyscallFrame)).rax }
+            };
+            crate::serial_println!(
+                "[IPCLR] midpark sender tid={} cpu={:?} frame_rax={} -> not pairable",
+                tcb.tid,
+                tcb.active_on_cpu,
+                rax
+            );
+        }
         tcb.state == ThreadState::BlockedOnSend
             && tcb.active_on_cpu.is_none()
             && tcb.syscall_frame != 0
@@ -4080,7 +4095,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 }
                                 scheduler::block_current(ThreadState::BlockedOnSend);
                                 if ipc_timed_out() {
+                                    crate::serial_println!(
+                                        "[IPCLR] call(queued) -> IPC_TIMEOUT idx={:?}",
+                                        scheduler::current_thread_idx()
+                                    );
                                     return SYS_ERR_IPC_TIMEOUT;
+                                }
+                                if unsafe { core::ptr::read_volatile(&frame.rax) } == SYS_CALL {
+                                    crate::serial_println!(
+                                        "[IPCLR] call(queued) resumed with rax=SYS_CALL idx={:?}",
+                                        scheduler::current_thread_idx()
+                                    );
                                 }
                                 // L15-IPC: consume a peer-side error wake —
                                 // a receiver-side cap-deposit failure stages
@@ -4379,6 +4404,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             }
                             if tcb.syscall_frame != tx_frame_addr || tcb.syscall_frame == 0 {
                                 return Some(false);
+                            }
+                            if tcb.ipc_timed_out {
+                                crate::serial_println!(
+                                    "[IPCLR] reply committed into timed-out wait tid={}",
+                                    tcb.tid
+                                );
                             }
                             let tx_frame =
                                 unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };

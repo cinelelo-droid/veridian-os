@@ -2696,6 +2696,13 @@ pub fn block_current(state: ThreadState) {
                 let mut current_thread = THREADS[cur_idx].lock();
                 if let Some(ref mut entry) = *current_thread {
                     let s = entry.tcb.state;
+                    if s == ThreadState::BlockedOnReceive && state == ThreadState::BlockedOnSend {
+                        crate::serial_println!(
+                            "[IPCLR] block_current clobbers paired reply wait idx={} rs={:?}",
+                            cur_idx,
+                            entry.tcb.reply_server
+                        );
+                    }
                     if s == ThreadState::Running
                         || s == ThreadState::BlockedOnSend
                         || s == ThreadState::BlockedOnReceive
