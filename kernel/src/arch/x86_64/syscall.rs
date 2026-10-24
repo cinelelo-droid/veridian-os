@@ -42,8 +42,14 @@ pub fn init_core(cpu_id: usize) {
         let lstar = syscall_entry as *const () as usize as u64;
         asm!("wrmsr", in("ecx") IA32_LSTAR, in("eax") lstar as u32, in("edx") (lstar >> 32) as u64 as u32);
 
-        // FMASK: Clear IF (interrupts disabled) upon syscall
-        let fmask = 0x200; // IF flag
+        // FMASK: flags cleared on SYSCALL entry.
+        //  - IF (bit 9): interrupts disabled until the kernel stack is live.
+        //  - DF (bit 10): ring 3 can set DF; the SysV ABI and the
+        //    `rep movsb` usercopy windows require DF=0 in the kernel.
+        //  - AC (bit 18): ring 3 can set AC with popf; without masking it a
+        //    syscall would run with SMAP's user-access override open
+        //    (Hark F-1b). SYSRET restores the user's RFLAGS from R11.
+        let fmask: u32 = 0x200 | 0x400 | 0x4_0000;
         asm!("wrmsr", in("ecx") IA32_FMASK, in("eax") fmask, in("edx") 0);
 
         // GS_BASE & KERNEL_GS_BASE: Point to CPU_LOCAL[cpu_id] for stack switching

@@ -26,7 +26,7 @@ design-level rights looseness; **Info** = worth recording, not a defect.
 
 | ID | Severity | Title | Where |
 |----|----------|-------|-------|
-| F-1 | **High** (hardening) | SMEP/SMAP never enabled; user copies rely on a validate-then-copy page walk that is not atomic with sibling unmap/protect | `arch/x86_64/context.rs:333-348`, `mm/usercopy.rs:43-53`, `:104-114`, `:242-285` |
+| F-1 | **High** (hardening) — **FIXED** (part 1 SMEP+WP 11633f71e; part 2 SMAP on hark/smap) | SMEP/SMAP never enabled; user copies rely on a validate-then-copy page walk that is not atomic with sibling unmap/protect | `arch/x86_64/context.rs:333-348`, `mm/usercopy.rs:43-53`, `:104-114`, `:242-285` |
 | F-2 | **Medium** (potential High, unproven) | Cross-VSpace IPC copy-out writes through the direct map after a translate that is not serialized against leaf unmap/reclaim | `mm/usercopy.rs:163-229`, `mm/vmm.rs:1338-1350`, `:1763`, `syscall/mod.rs:3887-3916`, `:4355-4380` |
 | F-3 | **High** under `hypervisor-linux-smoke` (N/A default) | `SYS_GUEST_RUN` is cap-free: any component can seize CPU0/COM1, kill another session, self-widen affinity | `syscall/mod.rs:6933-6943`, `guest_console.rs:124-172`, `:191-204` |
 | F-4 | **Medium** | `SYS_STALLWATCH` is cap-free: any component can mute COM1 (the kernel's evidence channel) for up to ~2×600 000 ticks and spam full TCB dumps | `syscall/mod.rs:6857-6884`, `stallwatch.rs:254-260` |
@@ -95,6 +95,52 @@ the BSP early in boot. With SMAP+WP on, the page walk becomes a fast-fail
 pre-check rather than the security boundary, and the TOCTOU is closed by
 hardware. Add a negative QEMU test (`-cpu ...,+smap,+smep`) that a kernel
 read of an unvalidated user VA faults.
+
+**Status (2026-10-24): FIXED on CPUs that report SMEP/SMAP.**
+
+*Part 1 (merged 11633f71e, `hark/smep-wp`).* `arch/x86_64/cpu_hardening.rs::init_this_cpu`
+runs on every CPU (BSP `arch/x86_64/mod.rs`, APs `smp.rs` both variants):
+CR0.WP set unconditionally; CR4.SMEP set when CPUID.7.0:EBX[7]. Usercopy
+#PF/#GP recovery redirect made a volatile frame store (release-build UB fix).
+Probe `hark-smep-probe`.
+
+*Part 2 (`hark/smap`).* CR4.SMAP set when CPUID.7.0:EBX[20]; `[SEC]` line is
+now `SMEP=on|unsupported SMAP=on|unsupported WP=on cpu=N`.
+`SMAP_ACTIVE` (AtomicBool, armed on the BSP before CR4.SMAP) gates every
+`stac`/`clac`, which #UD without SMAP. Audit of ring-0 accesses to user VAs:
+the only sanctioned ones are the two `rep movsb` windows; every other kernel
+touch of user memory (`copy_to_user_in_vspace` / IPC fastpath copy-out, ELF
+loader, stack provisioning `syscall/mod.rs` RETYPE/FRAME paths, telemetry,
+klog/entropy, gcp mailbox, SVM/VMX guest memory) goes through the direct map
+or kernel-only mappings, and SYSCALL entry never dereferences the user stack
+(only saves RSP in `gs:[0]`). Sites:
+
+| Site | What |
+|---|---|
+| `mm/usercopy.rs:81` / `:92` / `:105` | `copy_from_user`: `stac` before `rep movsb`, `clac` on success exit and on the recovery label |
+| `mm/usercopy.rs:161` / `:172` / `:185` | `copy_to_user`: same |
+| `arch/x86_64/interrupts.rs:373` (#GP), `:450` (#PF) | usercopy recovery redirect also clears RFLAGS.AC in the frame |
+| `arch/x86_64/idt.rs:105` | `isr_common_stub`: gated `clac` on every interrupt/exception entry (hardware does not clear AC on gate delivery; iretq restores the interrupted AC) |
+| `arch/x86_64/syscall.rs:52` | IA32_FMASK = IF\|DF\|AC (was IF only: ring 3 could enter the kernel with AC=1, i.e. SMAP off, and DF=1 under `rep movsb`) |
+| `arch/x86_64/cpu_hardening.rs:110` | `clac` before setting CR4.SMAP |
+
+VM exits: VMX loads host RFLAGS=0x2; SVM #VMEXIT restores the host RFLAGS
+saved at VMRUN (kernel AC=0), so neither leaks guest AC into the host.
+
+Evidence (release, smp 4, TCG): `CI_QEMU_CPU=max` → 12/12 PASS, `[SEC]
+SMEP=on SMAP=on WP=on` on cpu 0-3, zero `#PF DEBUG` lines in the whole boot
+(no missed stac site on the default path). Default `qemu64,+nx` → 12/12 PASS,
+`SMAP=unsupported` on all 4, no #UD. `--kernel-features hark-smap-probe`
+(max): `ring0-read-user-page no-stac fault-caught=true err=0x1
+cr2=0x600000010000` then `copy_from_user(stac) ok=true byte=0x5a
+ac_clear_after=true smap verdict=PASS`, 12/12 PASS; same probe on qemu64:
+read succeeds (`read=0x5a`), verdict=PASS.
+
+Residual: (1) on CPUs without SMAP the validate-then-copy walk remains the
+only U/S check (WP now closes the RO-downgrade case on writes). (2) Paths
+not exercised by the default boot profile (guest/hypervisor features,
+scripted shell) were audited by reading, not booted with SMAP on. (3) The
+F-2 direct-map copy-out race is unaffected by SMAP (kernel mapping).
 
 ---
 

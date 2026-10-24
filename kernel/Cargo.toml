@@ -222,6 +222,11 @@ lane06-stack-guard-probe = []
 # ring 0 inside the usercopy-recovery window; expects #PF (err=0x11) when
 # CR4.SMEP is on. Marker: [SEC-PROBE] ... verdict=PASS. Default off.
 hark-smep-probe = []
+# Hark F-1b negative test: maps an NX user data page and reads it from ring 0
+# without stac inside the usercopy-recovery window; expects #PF (err=0x1,
+# CR2=VA) when CR4.SMAP is on, then reads it via copy_from_user (stac/clac)
+# and expects success. Marker: [SEC-PROBE] ... smap verdict=PASS. Default off.
+hark-smap-probe = []
 # Lane-06 AP-side guard evidence (NON-terminal): each AP translate()s
 # its own DF-IST band + its idle KERNEL_STACKS band and prints
 # [STACK-GUARD-AP] mapped=no — proves per-core bands are unmapped on the

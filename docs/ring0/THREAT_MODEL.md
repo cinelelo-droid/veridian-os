@@ -313,6 +313,14 @@ fail-closed evidence. They do not close the gaps listed below.
 | Teardown protocol part 2 — delegation-scoped ordering (13.2, A2) | R0_5 §9.8: delegation never pins — delegated caps are CDT children revoked in-scope at the delegator's phase-2 (mint-scope = revocation-scope, post-order children-first); object reclamation is last-*valid*-reference (validity-aware `object_referenced`, scoped to Vm-family objects); in-flight delegate `run()`s drain via the CDT-revalidation entry contract; ADR-0001/ADR-0002 consistency cited; `r05_vm_policy.rs` lifecycle-rules section (still doc-level, UNRATIFIED) | `kernel/logs/solo-integration/13.2-a2-teardown-protocol-part2.cmd.txt` | none named at design level; implementation is post-ratification |
 | RING0_ROADMAP currency (13.3, B1) | "Próxima fase recomendada" names R0.5 (re-verdict is the real next gate); status tail records I.3A-R2 CLOSED / I.3B HOLD / R0.5 active gate / phases 9-12 one-liners | `kernel/logs/solo-integration/13.3-b1-ring0-roadmap-refresh.cmd.txt` | — |
 
+## Hark F-1 supervisor hardening (2026-10-24)
+
+| Fronteira | Mecanismo | Evidência | Estado |
+| --- | --- | --- | --- |
+| Ring 0 → código Ring 3 (ret2usr) | CR4.SMEP (CPUID.7.0:EBX[7]) por CPU | `arch/x86_64/cpu_hardening.rs::init_this_cpu`; probe `hark-smep-probe` | FIXED (11633f71e) |
+| Ring 0 → escrita em página RO | CR0.WP explícito no BSP e APs | idem | FIXED (11633f71e) |
+| Ring 0 → dados Ring 3 | CR4.SMAP (CPUID.7.0:EBX[20]) por CPU; `stac`/`clac` só nas duas janelas `rep movsb` de `mm/usercopy.rs` (gate `SMAP_ACTIVE`); `clac` em toda entrada IDT; IA32_FMASK ⊇ AC\|DF; recovery #PF/#GP limpa AC | `docs/hark-security-findings-c3073c1.md` F-1 Status; probe `hark-smap-probe` (err=0x1, CR2=VA) | FIXED (hark/smap) em CPUs com SMAP; sem SMAP o walk validate-then-copy continua a ser a única verificação U/S |
+
 ## Known-open gaps (do not claim closed)
 
 - **C2 priority inheritance enablement:** the ratified-amended implementation LANDED under `pi-inheritance` + `pi-inheritance-order` (phase 11, verified boundaries above) — but **neither gate is enabled in the default profile**; enablement is its own ratified step and remains with the architect. The default binary is unchanged (identity evidence in 11.1/11.3).

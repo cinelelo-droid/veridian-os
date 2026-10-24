@@ -2,6 +2,13 @@
 //!
 //! Validates user pointers before copying to/from kernel buffers.
 //! This avoids blind dereferences of Ring 3 pointers in syscall handlers.
+//!
+//! F-1b (SMAP): `copy_from_user` / `copy_to_user` are the ONLY places ring 0
+//! dereferences a user VA. Each `rep movsb` is bracketed by `stac`/`clac`
+//! (runtime-gated on `cpu_hardening::smap_active()`), with `clac` on both the
+//! success and the fault-recovery exit. `copy_to_user_in_vspace` writes via
+//! the kernel direct map and needs no `stac`. Any other ring-0 access to a
+//! user page faults under CR4.SMAP — by design.
 
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
 use crate::mm::user_range::{UserRangeError, validate_user_bounds};
@@ -50,6 +57,8 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
     let len = dst.len();
     let dst_ptr = dst.as_mut_ptr();
 
+    let smap = u32::from(crate::arch::x86_64::cpu_hardening::smap_active());
+
     unsafe {
         core::arch::asm!(
             "mov rax, 0",
@@ -64,6 +73,13 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
             "lea r9, [rip + 2f]",
             "mov gs:[104], r9",
 
+            // F-1b SMAP: open the user-access window (AC=1) only inside
+            // the recovery window, right before the copy. `stac`/`clac`
+            // #UD without SMAP, hence the runtime gate.
+            "test {smap:e}, {smap:e}",
+            "jz 6f",
+            "stac",
+            "6:",
             "5:",
             "mov rcx, {len}",
             "mov rsi, {src}",
@@ -71,12 +87,23 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
             "rep movsb",
 
             "2:",
+            "test {smap:e}, {smap:e}",
+            "jz 7f",
+            "clac",
+            "7:",
             "mov qword ptr gs:[16], 0",
             "mov qword ptr gs:[96], 0",
             "mov qword ptr gs:[104], 0",
             "jmp 4f",
 
             "3:",
+            // Recovery: the #PF/#GP handler already cleared AC in the
+            // redirected frame; clac again so the fault path can never
+            // return to Rust with user access open.
+            "test {smap:e}, {smap:e}",
+            "jz 8f",
+            "clac",
+            "8:",
             "mov rax, 1",
             "mov qword ptr gs:[16], 0",
             "mov qword ptr gs:[96], 0",
@@ -86,6 +113,7 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
             src = in(reg) user_ptr,
             dst = in(reg) dst_ptr,
             len = in(reg) len,
+            smap = in(reg) smap,
             out("rax") error,
             out("rdx") _,
             out("r8") _, out("r9") _,
@@ -111,6 +139,8 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
     let len = src.len();
     let src_ptr = src.as_ptr();
 
+    let smap = u32::from(crate::arch::x86_64::cpu_hardening::smap_active());
+
     unsafe {
         core::arch::asm!(
             "mov rax, 0",
@@ -123,6 +153,13 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
             "lea r9, [rip + 2f]",
             "mov gs:[104], r9",
 
+            // F-1b SMAP: open the user-access window (AC=1) only inside
+            // the recovery window, right before the copy. `stac`/`clac`
+            // #UD without SMAP, hence the runtime gate.
+            "test {smap:e}, {smap:e}",
+            "jz 6f",
+            "stac",
+            "6:",
             "5:",
             "mov rcx, {len}",
             "mov rsi, {src}",
@@ -130,12 +167,23 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
             "rep movsb",
 
             "2:",
+            "test {smap:e}, {smap:e}",
+            "jz 7f",
+            "clac",
+            "7:",
             "mov qword ptr gs:[16], 0",
             "mov qword ptr gs:[96], 0",
             "mov qword ptr gs:[104], 0",
             "jmp 4f",
 
             "3:",
+            // Recovery: the #PF/#GP handler already cleared AC in the
+            // redirected frame; clac again so the fault path can never
+            // return to Rust with user access open.
+            "test {smap:e}, {smap:e}",
+            "jz 8f",
+            "clac",
+            "8:",
             "mov rax, 1",
             "mov qword ptr gs:[16], 0",
             "mov qword ptr gs:[96], 0",
@@ -145,6 +193,7 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
             src = in(reg) src_ptr,
             dst = in(reg) user_ptr,
             len = in(reg) len,
+            smap = in(reg) smap,
             out("rax") error,
             out("rdx") _,
             out("r8") _, out("r9") _,
