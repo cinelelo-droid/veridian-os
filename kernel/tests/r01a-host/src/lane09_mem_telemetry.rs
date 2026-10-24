@@ -332,7 +332,7 @@ fn park_line_decodes_pf_reason() {
     );
 }
 
-/// init's half of `mem`: the spawn service answers op 16 with the
+/// init's half of `mem`: the spawn service answers op 19 (SPAWN_OP_MEM) with the
 /// slot-19 pool watermark + per-row mapped pages, and the verb pulls
 /// PMM numbers straight off the telemetry page before that call.
 #[test]
@@ -341,10 +341,10 @@ fn mem_verb_and_spawn_op_mem_wired() {
     assert!(init.contains("const SPAWN_OP_MEM: u64 = 19"));
     assert!(
         init.contains("SPAWN_OP_MEM => spawn_op_mem()"),
-        "spawn dispatch must route op 16"
+        "spawn dispatch must route op 19"
     );
     // The verb reads the three telemetry counters and ends with the
-    // svc dump of op 16.
+    // svc dump of op 19.
     for field in [
         "pmm_total_frames",
         "pmm_free_frames",
@@ -357,8 +357,10 @@ fn mem_verb_and_spawn_op_mem_wired() {
         );
     }
     assert!(
-        init.contains("shell_svc_dump(shell_shmem, 16)"),
-        "mem verb must end with the SPAWN_OP_MEM svc dump"
+        // a9ec12614 fixed the verb to send SPAWN_OP_MEM (19); 16 is
+        // SPAWN_OP_VFS_COPY. Pin updated by Hark lane B5 (was stale).
+        init.contains("shell_svc_dump(shell_shmem, 19)"),
+        "mem verb must end with the SPAWN_OP_MEM (19) svc dump"
     );
     // The service render carries the pool and per-row footprints.
     let op = init.find("fn spawn_op_mem()").expect("spawn_op_mem");
