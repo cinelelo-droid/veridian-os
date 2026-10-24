@@ -2432,8 +2432,6 @@ pub fn timer_tick(_tick: u64) {
     let mut hb_pending: Option<(usize, Option<usize>, usize, u64, u64)> = None;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         let elapsed = account_tick_domain(&mut q, true);
-        #[cfg(feature = "r3-probe")]
-        super::r3probe::on_tick(cpu, q.local_ticks);
 
         #[cfg(feature = "lane06-hb")]
         {
@@ -2514,8 +2512,6 @@ pub fn timer_tick(_tick: u64) {
         // CRITICAL FIX: If we couldn't acquire the lock, we MUST re-arm the oneshot timer,
         // otherwise the scheduler on this core will permanently halt!
         use crate::arch::Timer;
-        #[cfg(feature = "r3-probe")]
-        super::r3probe::TRYLOCK_MISS[cpu.min(15)].fetch_add(1, Ordering::Relaxed);
         crate::arch::TimerImpl::set_oneshot(10); // Try again very soon (10us)
     }
 
@@ -2598,13 +2594,16 @@ pub fn timer_tick(_tick: u64) {
 /// after the re-arm and is credited with the NEW full delay. A SYS_CALL
 /// client that blocks with a 1 s deadline on a core that goes idle is the
 /// worst case — the re-arm delay IS the deadline, so the stale IRQ
-/// expires it at once (r3-probe: 0.5 s / 1 s CALL deadlines firing after
-/// 0.4–9 ms real; tick domain of the caller's core 13–28x ahead of the
-/// TSC; each warp = exactly the armed deadline). Hardware read-back makes
+/// expires it at once (temporary r3-probe, commit 0b066c255: 0.5 s / 1 s
+/// CALL deadlines firing after 0.4–9 ms real; the caller core's tick
+/// domain 13–28x ahead of the TSC; each warp = exactly the armed
+/// deadline). Hardware read-back makes
 /// a stale IRQ credit only the few µs that really passed.
 ///
 /// Must only run on the core that owns `q` (the count register is per
-/// core) — every caller (`timer_tick`, `schedule_next_timer`) does.
+/// core) — every caller (`timer_tick`, `schedule_next_timer`,
+/// `arm_ipc_timeout`) does; `unblock_thread_at` no longer re-arms a remote
+/// queue.
 /// `at_tick`: without read-back support, keep the legacy whole-delay
 /// credit on a tick and credit nothing on a re-arm.
 fn account_tick_domain(q: &mut CoreQueue, at_tick: bool) -> u64 {
@@ -2848,8 +2847,6 @@ pub fn arm_ipc_timeout(timeout_us: u64) -> bool {
         entry.tcb.ipc_deadline = deadline;
         entry.tcb.ipc_timed_out = false;
     }
-    #[cfg(feature = "r3-probe")]
-    super::r3probe::on_arm(idx, timeout_us);
     true
 }
 
@@ -2901,10 +2898,6 @@ pub fn take_ipc_timeout() -> bool {
             entry.tcb.reply_server = None;
             entry.tcb.notification_bits = 0;
         }
-    }
-    #[cfg(feature = "r3-probe")]
-    if timed_out {
-        super::r3probe::timeout_report(idx, crate::mm::tlb::current_cpu_index());
     }
     timed_out
 }
@@ -3009,28 +3002,20 @@ where
             let pri = entry.tcb.priority as usize;
             drop(thread);
             push_ready_back_inner(&mut q, pri, thread_idx);
-            #[cfg(feature = "r3-probe")]
-            super::r3probe::on_wake(thread_idx);
-            #[cfg(feature = "r3-probe")]
-            if q.current == q.idle_idx && cpu != crate::mm::tlb::current_cpu_index() {
-                super::r3probe::FOREIGN_PROG.fetch_add(1, Ordering::Relaxed);
-            }
-            // R3 (L07 SMP flake): `schedule_next_timer` programs the
-            // LAPIC of the core it RUNS on and stamps the queue's
-            // `last_programmed_delay`.  For a remote target that armed
-            // THIS core's timer with the remote queue's delay (typically
-            // 1 us: idle + ready_count > 0) while this core's own
-            // `last_programmed_delay` kept its old value, so the stale
-            // early tick advanced this core's `local_ticks` by a full
-            // programmed delay — often the caller's whole IPC deadline,
-            // since a SYS_CALL client blocks right after waking the
-            // server and its core then idles with only that deadline
-            // queued.  Measured (r3-probe): 1 s / 0.5 s CALL deadlines
-            // expiring after 0.4–9 ms real, core-3 tick domain 28x ahead
-            // of the TSC.  It also left the remote queue's stamp out of
-            // step with its hardware timer.  Re-arm only our own core;
-            // a remote idle core is kicked by the preemption IPI below
-            // and re-arms its own timer in `execute_switch`.
+            // R3 (L07 SMP flake): `schedule_next_timer` programs the LAPIC
+            // of the core it RUNS on and stamps the queue's
+            // `last_programmed_delay`. For a remote target it armed THIS
+            // (the waker's) core with the remote queue's delay — typically
+            // 1 us — behind this core's own bookkeeping, and stamped the
+            // remote queue with a delay its hardware never got. The early
+            // unrecorded tick credited the waker's core a whole programmed
+            // interval: a SYS_CALL client wakes the server, then blocks with
+            // its deadline as the next re-arm, so the warp was often the
+            // entire deadline (one of the two forward-warp sources behind
+            // 1 s CALL deadlines expiring after ~1-9 ms real; the other is
+            // fixed in `account_tick_domain`). Re-arm only our own core; a
+            // remote idle core is kicked by the preemption IPI below and
+            // re-arms its own timer in `execute_switch`.
             let my_cpu = crate::mm::tlb::current_cpu_index();
             if q.current == q.idle_idx && cpu == my_cpu {
                 schedule_next_timer(&mut q);
@@ -4837,8 +4822,6 @@ fn execute_switch(pending: PendingSwitch) {
 
     let old_idx = pending.old_idx.unwrap();
     let new_idx = pending.new_idx;
-    #[cfg(feature = "r3-probe")]
-    super::r3probe::on_switch_in(new_idx);
     if new_idx >= 4 && r01e_first_switch_in(new_idx) {
         r01e_trace_tcb("TCB_SWITCH_IN", new_idx);
     }
