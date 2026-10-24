@@ -2197,7 +2197,7 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
                 // Thread is migrating. Save FPU state through the queue guard
                 // already held by this scheduler path; a failed TCB try-lock
                 // retains the source placement.
-                if !ensure_fpu_saved_in_queue(q, cur_idx) {
+                if !ensure_fpu_saved_in_queue(q, cpu, cur_idx) {
                     if let Some(ref mut entry) = *THREADS[cur_idx].lock() {
                         entry.tcb.assigned_cpu = cpu as u8;
                         entry.tcb.is_migrating = false;
@@ -4231,13 +4231,28 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
 /// Returns `false` without modifying ownership if the TCB is contended. The
 /// caller must then retain the source placement rather than migrate it with
 /// stale FPU state.
-fn ensure_fpu_saved_in_queue(q: &mut CoreQueue, thread_idx: usize) -> bool {
+fn ensure_fpu_saved_in_queue(q: &mut CoreQueue, queue_cpu: usize, thread_idx: usize) -> bool {
     if q.fpu_owner == Some(thread_idx) {
+        // C6: the owner's live state sits in `queue_cpu`'s registers. An
+        // XSAVE executed on any other core would capture THAT core's
+        // registers (another thread's state) into this TCB and drop the
+        // real state. Refuse; callers keep the source placement.
+        if queue_cpu != crate::mm::tlb::current_cpu_index() {
+            return false;
+        }
         if let Some(mut guard) = THREADS[thread_idx].try_lock() {
             if let Some(entry) = guard.as_mut() {
+                // C6: CR0.TS is set on every switch, so it may still be
+                // set here. XSAVE with TS=1 raises #NM in ring 0 and the
+                // #NM handler re-locks this core queue (already held by
+                // the caller) -> deadlock. Clear TS around the save and
+                // re-arm it: fpu_owner becomes None, so the thread running
+                // here must trap on its next FPU use and restore its own.
+                crate::arch::x86_64::context::clear_ts();
                 unsafe {
                     crate::arch::x86_64::context::fpu_save(&mut entry.tcb.fpu_state);
                 }
+                crate::arch::x86_64::context::set_ts();
             }
             q.fpu_owner = None;
         } else {
@@ -4251,7 +4266,7 @@ fn ensure_fpu_saved_in_queue(q: &mut CoreQueue, thread_idx: usize) -> bool {
 /// This prevents FPU state corruption during cross-core migration.
 pub fn ensure_fpu_saved(thread_idx: usize, cpu_id: usize) -> bool {
     let mut q = CORE_QUEUES[cpu_id].lock();
-    ensure_fpu_saved_in_queue(&mut q, thread_idx)
+    ensure_fpu_saved_in_queue(&mut q, cpu_id, thread_idx)
 }
 
 pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; CORE_QUEUE_COUNT];

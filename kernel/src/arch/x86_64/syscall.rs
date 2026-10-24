@@ -609,6 +609,8 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             CPU_LOCAL[cpu].kernel_rsp = rx_kstack;
             crate::arch::x86_64::tss::set_rsp0(rx_kstack);
 
+            // C6: thread change without switch_to -> re-arm lazy-FPU trap.
+            crate::arch::x86_64::context::set_ts();
             CPU_LOCAL[cpu].target_cr3 = receiver_entry.tcb.vspace_root.as_u64();
             CPU_LOCAL[cpu].target_rsp = rx_frame.user_rsp;
             CPU_LOCAL[cpu].target_rip = rx_frame.user_rip;
@@ -868,6 +870,8 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                     CPU_LOCAL[cpu].kernel_rsp = client_kstack;
                     crate::arch::x86_64::tss::set_rsp0(client_kstack);
 
+                    // C6: thread change without switch_to -> re-arm lazy-FPU trap.
+                    crate::arch::x86_64::context::set_ts();
                     CPU_LOCAL[cpu].target_cr3 = client_entry.tcb.vspace_root.as_u64();
                     CPU_LOCAL[cpu].target_rsp = tx_frame.user_rsp;
                     CPU_LOCAL[cpu].target_rip = tx_frame.user_rip;
