@@ -217,6 +217,69 @@ pub fn map_mmio_region(phys: u64, len: u64) {
 /// shootdown, so a second unmap cannot publish/reclaim around the first one.
 static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());
 
+/// Hark F-2: per-CPU windows of foreign-VSpace direct-map copy-outs
+/// (`usercopy::copy_to_user_in_vspace`). Every leaf clear in `unmap_page`
+/// waits for windows open on the same root, so a frame is never handed
+/// back to its caller (and from there to the PMM / untyped reclaim) while
+/// a copier that translated it is still writing. See `mm/copyout_fence.rs`
+/// for the ordering proof and why this is not PAGE_TABLE_EDIT_LOCK
+/// (PAGE_TABLE_EDIT_LOCK → THREADS is established by the shootdown's
+/// `mark_inactive_threads_stale`; the IPC copier holds THREADS[rx]).
+static COPYOUT_FENCE: super::copyout_fence::CopyoutFence =
+    super::copyout_fence::CopyoutFence::new();
+
+/// Hark F-2: run `f` (a translate of `root` + direct-map write) inside a
+/// copy-out window: interrupts off, window open before `f` reads the page
+/// tables, closed after its last write. `None` means the window could not
+/// be opened (untracked CPU index or nested use) — the caller must treat
+/// it as an unmapped target and not copy.
+///
+/// Lock discipline: `f` must not take any lock and must not call
+/// `unmap_page`; it may run with any caller lock held (THREADS[rx] in the
+/// IPC fast paths), because the unmapper's wait needs none of them.
+pub fn direct_map_copyout_window<R>(root: PhysAddr, f: impl FnOnce() -> R) -> Option<R> {
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let cpu = super::tlb::current_cpu_index();
+        if !COPYOUT_FENCE.open(cpu, root.as_u64()) {
+            return None;
+        }
+        let result = f();
+        COPYOUT_FENCE.close(cpu);
+        Some(result)
+    })
+}
+
+/// Hark F-2 regression hook (feature `hark-f2-copyout-delay`, default
+/// off): widen the translate→write window so a concurrent unmap on another
+/// CPU deterministically lands inside it. No-op in normal builds.
+#[inline(always)]
+pub fn f2_copyout_injection_delay() {
+    #[cfg(feature = "hark-f2-copyout-delay")]
+    {
+        F2_DELAY_WINDOWS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        for _ in 0..200_000u32 {
+            core::hint::spin_loop();
+        }
+    }
+}
+
+/// Hark F-2 (feature `hark-f2-copyout-delay`): delayed copy-out windows
+/// opened, and unmaps that actually had to wait on an open window.
+#[cfg(feature = "hark-f2-copyout-delay")]
+pub static F2_DELAY_WINDOWS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+#[cfg(feature = "hark-f2-copyout-delay")]
+pub static F2_UNMAP_WAITS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Hark F-2: unmapper half of the copy-out fence. Call after the leaf PTE
+/// store, before the cleared frame is reported to the caller.
+fn wait_direct_map_copyouts(root: PhysAddr) {
+    let _waited = COPYOUT_FENCE.wait_for_root(root.as_u64(), Some(super::tlb::current_cpu_index()));
+    #[cfg(feature = "hark-f2-copyout-delay")]
+    if _waited != 0 {
+        F2_UNMAP_WAITS.fetch_add(_waited as u64, core::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 /// Manages the kernel's page tables.
 pub struct PageTableManager {
     /// Physical address of the PML4 (CR3).
@@ -535,6 +598,7 @@ impl PageTableManager {
             super::tlb_protocol::ShootdownOperation::Map,
         ) {
             let _ = self.unmap_page_no_flush(virt);
+            wait_direct_map_copyouts(self.pml4_phys);
             return Err(MapError::ShootdownFailed(error));
         }
         Ok(())
@@ -594,6 +658,10 @@ impl PageTableManager {
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
         crate::mm::tlb::r01d_vmm_edit_locked(virt);
         let phys = self.unmap_page_no_flush(virt).ok_or(UnmapError::NotMapped)?;
+        // Hark F-2: a foreign-VSpace copier may have translated this leaf
+        // just before the clear; let its direct-map write drain before the
+        // frame can be reclaimed by our caller.
+        wait_direct_map_copyouts(self.pml4_phys);
         // A timed-out shootdown forbids reclaim: propagate instead of
         // panicking — this path is reachable from syscalls and from
         // delete_thread, which must not take the kernel down.

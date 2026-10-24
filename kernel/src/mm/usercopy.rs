@@ -239,35 +239,50 @@ pub fn copy_to_user_in_vspace(
                 break;
             }
         };
-        // SEC-15: the write below goes through the DIRECT MAP — a kernel
-        // mapping — so the target PTE's own U/S and R/W bits are NOT
-        // enforced by hardware here (unlike the active-VSpace `rep movsb`
-        // paths, where CR0.WP faults a read-only page). Require an
-        // effective USER+WRITABLE walk or a caller could name a read-only
-        // (e.g. shared-RO frame) or supervisor-only user-half page and the
-        // kernel would write straight through its direct-map alias.
-        let phys = match vmm.translate_user(VirtAddr::new(vaddr), true) {
-            Some(p) => p,
+        let page_remaining = PAGE_SIZE as usize - (vaddr as usize & (PAGE_SIZE as usize - 1));
+        let chunk_len = core::cmp::min(page_remaining, src.len() - copied);
+        // Hark F-2: translate + direct-map write run inside ONE copy-out
+        // window (`vmm::direct_map_copyout_window`, interrupts off). Every
+        // leaf clear (`unmap_page`) waits for an open window on this root
+        // before its caller may reclaim the frame, so a receiver sibling
+        // on another CPU cannot unmap + free (PMM / untyped reclaim) the
+        // page between our translate and our write. A window that opens
+        // after the clear sees the empty PTE and fails closed below.
+        let step = crate::mm::vmm::direct_map_copyout_window(vspace_root, || {
+            // SEC-15: the write below goes through the DIRECT MAP — a kernel
+            // mapping — so the target PTE's own U/S and R/W bits are NOT
+            // enforced by hardware here (unlike the active-VSpace `rep movsb`
+            // paths, where CR0.WP faults a read-only page). Require an
+            // effective USER+WRITABLE walk or a caller could name a read-only
+            // (e.g. shared-RO frame) or supervisor-only user-half page and the
+            // kernel would write straight through its direct-map alias.
+            let phys = match vmm.translate_user(VirtAddr::new(vaddr), true) {
+                Some(p) => p,
+                None => return Err(UserCopyError::Unmapped),
+            };
+            let dst = match phys
+                .as_u64()
+                .checked_add(DIRECT_MAP_OFFSET)
+            {
+                Some(a) => a as *mut u8,
+                None => return Err(UserCopyError::DirectMapOverflow),
+            };
+            crate::mm::vmm::f2_copyout_injection_delay();
+            unsafe {
+                core::ptr::copy_nonoverlapping(src.as_ptr().add(copied), dst, chunk_len);
+            }
+            Ok(())
+        });
+        match step {
+            Some(Ok(())) => {}
+            Some(Err(err)) => {
+                outcome = Err(err);
+                break;
+            }
             None => {
                 outcome = Err(UserCopyError::Unmapped);
                 break;
             }
-        };
-        let page_remaining = PAGE_SIZE as usize - (vaddr as usize & (PAGE_SIZE as usize - 1));
-        let chunk_len = core::cmp::min(page_remaining, src.len() - copied);
-        let dst = match phys
-            .as_u64()
-            .checked_add(DIRECT_MAP_OFFSET)
-        {
-            Some(a) => a as *mut u8,
-            None => {
-                outcome = Err(UserCopyError::DirectMapOverflow);
-                break;
-            }
-        };
-
-        unsafe {
-            core::ptr::copy_nonoverlapping(src.as_ptr().add(copied), dst, chunk_len);
         }
 
         copied += chunk_len;
