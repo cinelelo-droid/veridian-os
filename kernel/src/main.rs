@@ -939,6 +939,12 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     #[cfg(feature = "hark-smep-probe")]
     arch::x86_64::cpu_hardening::run_smep_probe();
 
+    // Hark F-1b negative test (feature `hark-smap-probe`, default off): a
+    // ring-0 read of a user page without `stac` must #PF (err=0x1) when
+    // SMAP is on; copy_from_user (stac/clac) must still succeed.
+    #[cfg(feature = "hark-smap-probe")]
+    arch::x86_64::cpu_hardening::run_smap_probe();
+
     // LANE-06 round-2 IRQ-stack probe banner (feature
     // lane06-irq-stack-probe, default off): arms entry/leaf sampling -
     // the actual markers arrive later on the LAPIC tick cadence as

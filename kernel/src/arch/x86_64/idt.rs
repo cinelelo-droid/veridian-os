@@ -94,6 +94,16 @@ extern "C" fn isr_common_stub() {
         "jz 1f",
         "swapgs",
         "1:",
+        // F-1b SMAP: an interrupt/exception taken inside a stac'd usercopy
+        // window arrives with RFLAGS.AC=1 (hardware does not clear AC on
+        // gate delivery). Scrub it so handlers run with SMAP enforced; the
+        // interrupted context's AC is restored by iretq from the frame.
+        // `clac` #UDs without SMAP, hence the gate (flags are already saved
+        // in the hardware frame, so clobbering ZF here is fine).
+        "test byte ptr [rip + {smap}], 1",
+        "jz 3f",
+        "clac",
+        "3:",
 
         "push rax",
         "push rbx",
@@ -139,6 +149,7 @@ extern "C" fn isr_common_stub() {
 
         "iretq",
         sym interrupt_dispatch,
+        smap = sym super::cpu_hardening::SMAP_ACTIVE,
     );
 }
 

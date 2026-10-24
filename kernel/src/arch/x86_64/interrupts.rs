@@ -272,6 +272,14 @@ pub extern "C" fn stack_segment_handler(frame: &InterruptFrame) {
     halt_loop();
 }
 
+/// RFLAGS.AC (bit 18): SMAP user-access override.
+const RFLAGS_AC: u64 = 1 << 18;
+
+/// Error code / CR2 of the last kernel #PF redirected to a usercopy
+/// recovery label (evidence for the `hark-smap-probe` negative test).
+pub static LAST_RECOVERED_PF: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(u64::MAX);
+pub static LAST_RECOVERED_PF_ADDR: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
 /// Decide whether a kernel-mode #PF/#GP at `rip` on `cpu` redirects to the
 /// in-flight usercopy recovery label. Only faults whose RIP lies inside the
 /// armed [start, end) copy window redirect; anything else — including a
@@ -358,6 +366,11 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
                 // through the cast is UB and rustc/LLVM drop it (verified in
                 // the a9ad69162 release image: no store, #PF loops forever).
                 core::ptr::write_volatile(&raw mut (*mutable_frame).rip, recover_rip);
+                // F-1b SMAP: the fault interrupted a stac'd copy; drop AC from
+                // the frame so iretq does not resume the recovery path with
+                // user access still open (the recovery label clacs too).
+                let rf = core::ptr::read_volatile(&raw const (*mutable_frame).rflags);
+                core::ptr::write_volatile(&raw mut (*mutable_frame).rflags, rf & !RFLAGS_AC);
             }
             return;
         }
@@ -430,7 +443,14 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
                 // through the cast is UB and rustc/LLVM drop it (verified in
                 // the a9ad69162 release image: no store, #PF loops forever).
                 core::ptr::write_volatile(&raw mut (*mutable_frame).rip, recover_rip);
+                // F-1b SMAP: the fault interrupted a stac'd copy; drop AC from
+                // the frame so iretq does not resume the recovery path with
+                // user access still open (the recovery label clacs too).
+                let rf = core::ptr::read_volatile(&raw const (*mutable_frame).rflags);
+                core::ptr::write_volatile(&raw mut (*mutable_frame).rflags, rf & !RFLAGS_AC);
             }
+            LAST_RECOVERED_PF.store(frame.error_code, core::sync::atomic::Ordering::Relaxed);
+            LAST_RECOVERED_PF_ADDR.store(faulting_address, core::sync::atomic::Ordering::Relaxed);
             crate::syscall::record_page_fault();
             return;
         }
