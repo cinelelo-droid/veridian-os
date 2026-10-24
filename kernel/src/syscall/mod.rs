@@ -247,10 +247,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 unsafe { (*(tcb.syscall_frame as *const SyscallFrame)).rax }
             };
             crate::serial_println!(
-                "[IPCLR] midpark sender tid={} cpu={:?} frame_rax={} -> not pairable",
+                "[IPCLR] midpark sender tid={} cpu={:?} frame_rax={} call_queued={}",
                 tcb.tid,
                 tcb.active_on_cpu,
-                rax
+                rax,
+                tcb.ipc_call_queued
             );
         }
         // IPC-LR: the explicit `ipc_call_queued` wait-kind mark (stamped
