@@ -1,0 +1,363 @@
+{
+  "elf_sha256": "d22733d4bb22479f2037db033d82c82074f8434f90195e67dfe0940a7704ebd5",
+  "scope": "Selected emitted local stack reservations only; excludes register saves, return addresses and complete call-chain proof.",
+  "frames": {
+    "console::creative_suite::action": {
+      "reservation": 0,
+      "bound": 768
+    },
+    "console::creative_suite::run": {
+      "reservation": 0,
+      "bound": 256
+    },
+    "console::creative_suite::handle": {
+      "reservation": 0,
+      "bound": 256
+    },
+    "console::creative_suite::activate": {
+      "reservation": 88,
+      "bound": 256
+    },
+    "console::creative_suite::secondary": {
+      "reservation": 104,
+      "bound": 512
+    },
+    "<console::contact_book::Book>::import": {
+      "reservation": 632,
+      "bound": 768
+    },
+    "<console::pixel_studio::Studio>::draw": {
+      "reservation": 200,
+      "bound": 384
+    },
+    "<console::text_pipeline::Pipeline>::build": {
+      "reservation": 40,
+      "bound": 256
+    },
+    "<console::worksheet::Parser>::atom": {
+      "reservation": 88,
+      "bound": 192
+    },
+    "<console::worksheet::Sheet>::recalculate": {
+      "reservation": 72,
+      "bound": 256
+    },
+    "<console::data_digest::Digest>::load": {
+      "reservation": 456,
+      "bound": 768
+    },
+    "console::essentials::action": {
+      "reservation": 32,
+      "bound": 768
+    },
+    "console::essentials::run": {
+      "reservation": 72,
+      "bound": 512
+    },
+    "console::essentials::handle": {
+      "reservation": 24,
+      "bound": 256
+    },
+    "console::essentials::activate": {
+      "reservation": 80,
+      "bound": 256
+    },
+    "console::essentials::secondary": {
+      "reservation": 32,
+      "bound": 512
+    },
+    "<console::finance::Finance>::calculate": {
+      "reservation": 24,
+      "bound": 384
+    },
+    "<console::calendar::Agenda>::import": {
+      "reservation": 216,
+      "bound": 512
+    },
+    "console::productivity::action": {
+      "reservation": 432,
+      "bound": 768
+    },
+    "console::productivity::apply": {
+      "reservation": 840,
+      "bound": 1024
+    },
+    "console::productivity::handle": {
+      "reservation": 40,
+      "bound": 128
+    },
+    "console::productivity::activate": {
+      "reservation": 80,
+      "bound": 256
+    },
+    "console::desktop_preset::parse": {
+      "reservation": 888,
+      "bound": 1024
+    },
+    "<console::json_tree::Parser>::value": {
+      "reservation": 168,
+      "bound": 384
+    },
+    "<console::note_merge::Merge>::accept": {
+      "reservation": 472,
+      "bound": 512
+    },
+    "console::graphics::route_inputs": {
+      "reservation": 1528,
+      "bound": 1536
+    },
+    "console::workbench::run": {
+      "reservation": 0,
+      "bound": 128
+    },
+    "<console::workflow_suite::Suite>::prepare": {
+      "reservation": 664,
+      "bound": 768
+    },
+    "<console::workflow_suite::Suite>::load": {
+      "reservation": 32,
+      "bound": 128
+    },
+    "console::workflow_suite::activate": {
+      "reservation": 80,
+      "bound": 192
+    },
+    "console::workflow_suite::prepare": {
+      "reservation": 0,
+      "bound": 128
+    },
+    "console::workflow_suite::run": {
+      "reservation": 24,
+      "bound": 192
+    },
+    "console::workflow_suite::action": {
+      "reservation": 0,
+      "bound": 128
+    },
+    "console::workflow_suite::handle": {
+      "reservation": 0,
+      "bound": 128
+    },
+    "console::desktop_hub::handle": {
+      "reservation": 24,
+      "bound": 128
+    },
+    "console::desktop_hub::action": {
+      "reservation": 24,
+      "bound": 128
+    },
+    "console::desktop_hub::run": {
+      "reservation": 40,
+      "bound": 128
+    },
+    "console::desktop_hub::select": {
+      "reservation": 96,
+      "bound": 128
+    },
+    "console::desktop_hub_view::paint": {
+      "reservation": 168,
+      "bound": 256
+    },
+    "console::desktop_hub_view::catalog": {
+      "reservation": 104,
+      "bound": 192
+    },
+    "console::context_help::paint": {
+      "reservation": 136,
+      "bound": 192
+    },
+    "console::context_help::lines": {
+      "reservation": 120,
+      "bound": 128
+    },
+    "<console::command_index::Index>::rebuild": {
+      "reservation": 24,
+      "bound": 128
+    },
+    "console::notebook_replace::render": {
+      "reservation": 40,
+      "bound": 128
+    },
+    "console::notebook_replace::measure": {
+      "reservation": 56,
+      "bound": 128
+    },
+    "<console::note_merge::Merge>::compare": {
+      "reservation": 56,
+      "bound": 128
+    },
+    "console::desktop_portal::handle": {
+      "reservation": 40,
+      "bound": 384
+    },
+    "console::desktop_portal::open": {
+      "reservation": 72,
+      "bound": 256
+    },
+    "console::desktop_portal::jump": {
+      "reservation": 0,
+      "bound": 256
+    },
+    "console::desktop_portal_view::paint": {
+      "reservation": 200,
+      "bound": 384
+    },
+    "console::desktop_portal_view::home": {
+      "reservation": 248,
+      "bound": 384
+    },
+    "console::desktop_portal_view::list": {
+      "reservation": 312,
+      "bound": 384
+    },
+    "console::notice_centre::handle": {
+      "reservation": 56,
+      "bound": 384
+    },
+    "console::notice_centre::paint": {
+      "reservation": 264,
+      "bound": 384
+    },
+    "<console::desktop_navigation::Trail>::record": {
+      "reservation": 0,
+      "bound": 128
+    },
+    "console::wide_math::divide": {
+      "reservation": 0,
+      "bound": 128
+    },
+    "console::wide_math::native_self_check": {
+      "reservation": 632,
+      "bound": 1024
+    },
+    "console::file_workflows::activate": {
+      "reservation": 40,
+      "bound": 512
+    },
+    "console::file_workflows::handle": {
+      "reservation": 0,
+      "bound": 384
+    },
+    "console::file_workflows::open_with": {
+      "reservation": 120,
+      "bound": 384
+    },
+    "console::file_workflows::action": {
+      "reservation": 88,
+      "bound": 512
+    },
+    "console::file_workflows::drive": {
+      "reservation": 152,
+      "bound": 512
+    },
+    "console::file_workflows_view::paint": {
+      "reservation": 112,
+      "bound": 384
+    },
+    "console::file_workflows_view::list": {
+      "reservation": 216,
+      "bound": 384
+    },
+    "console::file_jobs::plan_notes": {
+      "reservation": 104,
+      "bound": 512
+    },
+    "console::file_jobs::plan_copies": {
+      "reservation": 184,
+      "bound": 512
+    },
+    "console::personalization::activate": {
+      "reservation": 0,
+      "bound": 384
+    },
+    "console::personalization::handle": {
+      "reservation": 88,
+      "bound": 384
+    },
+    "console::personalization::action": {
+      "reservation": 88,
+      "bound": 512
+    },
+    "console::personalization_view::paint": {
+      "reservation": 200,
+      "bound": 384
+    },
+    "console::personalization_view::list": {
+      "reservation": 104,
+      "bound": 384
+    },
+    "<console::desktop_style::Style>::compose": {
+      "reservation": 232,
+      "bound": 512
+    },
+    "console::style_exchange::parse": {
+      "reservation": 200,
+      "bound": 384
+    },
+    "console::terminal_suite::activate": {
+      "reservation": 0,
+      "bound": 384
+    },
+    "console::terminal_suite::handle": {
+      "reservation": 88,
+      "bound": 384
+    },
+    "console::terminal_suite::action": {
+      "reservation": 216,
+      "bound": 512
+    },
+    "console::terminal_suite::perform": {
+      "reservation": 152,
+      "bound": 512
+    },
+    "console::terminal_suite::sync": {
+      "reservation": 0,
+      "bound": 256
+    },
+    "console::terminal_suite_view::paint": {
+      "reservation": 192,
+      "bound": 384
+    },
+    "console::terminal_suite_view::list": {
+      "reservation": 136,
+      "bound": 384
+    },
+    "console::terminal_reader::capture": {
+      "reservation": 56,
+      "bound": 384
+    },
+    "console::editing_suite::activate": {
+      "reservation": 112,
+      "bound": 384
+    },
+    "console::editing_suite::handle": {
+      "reservation": 0,
+      "bound": 384
+    },
+    "console::editing_suite::action": {
+      "reservation": 24,
+      "bound": 512
+    },
+    "console::editing_suite::prepare": {
+      "reservation": 40,
+      "bound": 384
+    },
+    "console::editing_suite::apply": {
+      "reservation": 40,
+      "bound": 384
+    },
+    "console::editing_view::paint": {
+      "reservation": 200,
+      "bound": 512
+    },
+    "console::block_edit::prepare": {
+      "reservation": 88,
+      "bound": 384
+    },
+    "console::delimiter_scan::scan": {
+      "reservation": 232,
+      "bound": 512
+    }
+  },
+  "verdict": "PASS"
+}

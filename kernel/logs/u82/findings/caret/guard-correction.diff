@@ -1,0 +1,63 @@
+diff --git a/console/src/editing_suite.rs b/console/src/editing_suite.rs
+index 48614d8bf..2f4c7b47e 100644
+--- a/console/src/editing_suite.rs
++++ b/console/src/editing_suite.rs
+@@ -142,7 +142,7 @@ pub fn activate(w: &mut Workspace, t: Tool) {
+     select(w, t, 0);
+ }
+ fn checked_source(s: Seal, n: &crate::notes::Notes) -> Result<(), &'static str> {
+-    if s.label == u64::MAX {
++    if s.label == u64::MAX || s.revision == u64::MAX {
+         return Err("Identidades de notas esgotadas.");
+     }
+     s.check(n)
+diff --git a/console/src/note_marks.rs b/console/src/note_marks.rs
+index e58655ec8..1e41e4561 100644
+--- a/console/src/note_marks.rs
++++ b/console/src/note_marks.rs
+@@ -34,7 +34,7 @@ impl Marks {
+         offset: usize,
+         replace: Option<u64>,
+     ) -> Result<u64, &'static str> {
+-        if source.label == u64::MAX {
++        if source.label == u64::MAX || source.revision == u64::MAX {
+             return Err("Identidades de notas esgotadas.");
+         }
+         source.check(n)?;
+diff --git a/kernel/tests/r01a-host/fixtures/u82_editing.rs.in b/kernel/tests/r01a-host/fixtures/u82_editing.rs.in
+index a3bfbaa52..774d6d86b 100644
+--- a/kernel/tests/r01a-host/fixtures/u82_editing.rs.in
++++ b/kernel/tests/r01a-host/fixtures/u82_editing.rs.in
+@@ -411,15 +411,23 @@ mod u82 {
+         assert_eq!(w.editing.marks.len, 8);
+     }
+     #[test]
+-    fn saturated_note_labels_are_refused_by_new_identity_based_tools() {
+-        let mut w = w(b"a");
+-        w.notes.notebook.labels[0] = u64::MAX;
+-        choose(&mut w, Tool::Indent);
+-        assert!(editing_suite::prepare(&mut w, Tool::Indent).is_err());
+-        choose(&mut w, Tool::Delimiters);
+-        assert!(editing_suite::action(&mut w, Tool::Delimiters, 0).is_err());
+-        choose(&mut w, Tool::NoteMarks);
+-        assert!(editing_suite::action(&mut w, Tool::NoteMarks, 0).is_err());
++    fn saturated_note_identities_and_revisions_are_refused_by_new_tools() {
++        for label_exhausted in [true, false] {
++            let mut w = w(b"a");
++            if label_exhausted {
++                w.notes.notebook.labels[0] = u64::MAX;
++            } else {
++                w.notes.revision = u64::MAX;
++            }
++            choose(&mut w, Tool::Indent);
++            assert!(editing_suite::prepare(&mut w, Tool::Indent).is_err());
++            choose(&mut w, Tool::Delimiters);
++            assert!(editing_suite::action(&mut w, Tool::Delimiters, 0).is_err());
++            choose(&mut w, Tool::NoteMarks);
++            assert!(editing_suite::action(&mut w, Tool::NoteMarks, 0).is_err());
++            assert_eq!(w.notes.document.text.value(), b"a");
++            assert_eq!(w.editing.marks.len, 0);
++        }
+     }
+     #[test]
+     fn bookmark_update_and_delete_require_repeated_identity_specific_actions() {

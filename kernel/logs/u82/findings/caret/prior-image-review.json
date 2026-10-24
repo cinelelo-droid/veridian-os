@@ -1,0 +1,46 @@
+{
+  "images": [
+    {
+      "name": "indent-preview.png",
+      "sha256": "5f58365037084551f7784543c1f0073071990b230f4fc1fd0660a865dd053e8c",
+      "inspection": "direct original PNG",
+      "observation": "Four-space block preview and confirmation fit, with all three original words legible."
+    },
+    {
+      "name": "indented-note.png",
+      "sha256": "1aaa21cf150178d10aff60cbf2219593950e0752753b88900580606074fd3e95",
+      "inspection": "direct original PNG",
+      "observation": "Notes shows the applied indentation after physical undo and redo, with correct line separation and no overlap."
+    },
+    {
+      "name": "reorder-preview.png",
+      "sha256": "8120e20e52756569b5ee854491d33503063b469f5e25cd2af04c0ba2860fcf43",
+      "inspection": "direct original PNG",
+      "observation": "Moved block preview shows beta before alpha while retaining indentation and gamma; controls and status are legible."
+    },
+    {
+      "name": "comment-preview.png",
+      "sha256": "2eb7d8925244bbd5e9ab35e566c74b8e1d161e599900a249840174f8a6448fa1",
+      "inspection": "direct original PNG",
+      "observation": "Preview adds # after indentation on all three lines, while the original remains behind the modal. Status and buttons fit."
+    },
+    {
+      "name": "commented-note.png",
+      "sha256": "bc4cba0c4b7214a83a41ad0d09afd2ba305c1506997415d1921b790334dad5c4",
+      "inspection": "direct original PNG",
+      "observation": "Applied comment block is legible after physical undo and redo, retaining beta, alpha and gamma in the intended order."
+    },
+    {
+      "name": "delimiter-pairs.png",
+      "sha256": "d95591554f694c916042b12a0c5cc8a14d342baffbf0f6275cb07ed8420511ef",
+      "inspection": "direct original PNG",
+      "observation": "Outer curly and inner square pairs are legible with correctly placed byte numbers and mode explanation."
+    },
+    {
+      "name": "reading-bookmarks.png",
+      "sha256": "765223a520b739d3ffbf2cd76b16b76780e8e2f95fa19036a89c4493dad70efc",
+      "inspection": "direct original PNG",
+      "observation": "Named reference, logical coordinate field and revision availability fit the panel with confirmation and navigation controls."
+    }
+  ]
+}

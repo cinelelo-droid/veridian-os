@@ -1,0 +1,109 @@
+{
+  "scope": "Inactive generated test executable, test disks and tar staging copies archived byte-exactly. All original PNGs, staged ELFs, source and retained evidence remain.",
+  "files": [
+    {
+      "path": "/workspace/scratch/u81-full/graphics-tests",
+      "archive": "/workspace/scratch/u82-generated-archives/0-graphics-tests.gz",
+      "bytes": 11489352,
+      "sha256": "9029bfbb9e42d972b58d53d3f2245f05eebf7083de128498fd27d2b2ea948cf1",
+      "archive_sha256": "0647ad63739f3b29701994f1f7e6cccb61434c737d524180b05979890bb2ec4a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u79-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u82-generated-archives/1-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u79-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u82-generated-archives/2-initramfs.tar.gz",
+      "bytes": 2314240,
+      "sha256": "803ecc8b5ae9364933653e91f702917339b6db818e969380f9de014cd43d4f42",
+      "archive_sha256": "54184d6491e13a1d3a42e40969ba77b4a343207442b845ee34c410f26be45bdd",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u79-native-tcg/esp/EFI/veridian/initramfs.tar",
+      "archive": "/workspace/scratch/u82-generated-archives/3-initramfs.tar.gz",
+      "bytes": 2314240,
+      "sha256": "803ecc8b5ae9364933653e91f702917339b6db818e969380f9de014cd43d4f42",
+      "archive_sha256": "54184d6491e13a1d3a42e40969ba77b4a343207442b845ee34c410f26be45bdd",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u80-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u82-generated-archives/4-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u80-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u82-generated-archives/5-initramfs.tar.gz",
+      "bytes": 2334720,
+      "sha256": "986cb9b329ce5f7e836fb936beb813a14e639e9b1a68483a73e67d38d2c42580",
+      "archive_sha256": "e5d30d55d67f1059d450a13d42871503894cc20c7c7c45db6a66bb4a13c026c9",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u80-native-tcg/esp/EFI/veridian/initramfs.tar",
+      "archive": "/workspace/scratch/u82-generated-archives/6-initramfs.tar.gz",
+      "bytes": 2334720,
+      "sha256": "986cb9b329ce5f7e836fb936beb813a14e639e9b1a68483a73e67d38d2c42580",
+      "archive_sha256": "e5d30d55d67f1059d450a13d42871503894cc20c7c7c45db6a66bb4a13c026c9",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u81-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u82-generated-archives/7-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u81-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u82-generated-archives/8-initramfs.tar.gz",
+      "bytes": 2355200,
+      "sha256": "89f850b964f8debfecb66141c5200321dcaddbfdeff5b222bdc97bed29430404",
+      "archive_sha256": "a03bd727c67dd53353a257a4ecde8c37f4f433b6e34e1b83c75fd92315d030fe",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u81-native-tcg/esp/EFI/veridian/initramfs.tar",
+      "archive": "/workspace/scratch/u82-generated-archives/9-initramfs.tar.gz",
+      "bytes": 2355200,
+      "sha256": "89f850b964f8debfecb66141c5200321dcaddbfdeff5b222bdc97bed29430404",
+      "archive_sha256": "a03bd727c67dd53353a257a4ecde8c37f4f433b6e34e1b83c75fd92315d030fe",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u82-current/graphics-tests",
+      "archive": "/workspace/scratch/u82-generated-archives/current-graphics-tests.gz",
+      "bytes": 11669624,
+      "sha256": "942942ca5b54724ab74ebe19b7785d2d2d63094f897dabd73c1e054e56fb9c08",
+      "archive_sha256": "ca4cc82e49cc138af9c2b493938e0ebebea3064aac358a831357514eea079f74",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u82-full/graphics-tests",
+      "archive": "/workspace/scratch/u82-generated-archives/before-revision-guard-graphics-tests.gz",
+      "bytes": 11669648,
+      "sha256": "30549b6c97585f39ac1a4e53fc66ca1c7a54bfc29747624b838f6f7cf10e733b",
+      "archive_sha256": "8171cb76996db0ef38d37495d44e92fe6bae7f42cc91605ab1d0d89f76954daa",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u82-full/graphics-tests",
+      "archive": "/workspace/scratch/u82-generated-archives/final-graphics-tests.gz",
+      "bytes": 11670504,
+      "sha256": "0af3e6a2da904e0da05468b544055a2b732afff2a41469da56d416b04b951c11",
+      "archive_sha256": "686fd613073889e3c9dd738735e3deebd86034cac11f802f89c9f664e73eb9a5",
+      "verified": true
+    }
+  ]
+}

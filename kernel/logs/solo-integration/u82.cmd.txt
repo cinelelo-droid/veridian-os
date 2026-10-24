@@ -2,9 +2,10 @@ TIMESTAMP: 2026-10-24 UTC
 RUNNER: Codex; host production modules; QEMU TCG CPUmax smp1 Bochs800x600 icount3
 BASE: fd0e958f569d1d51676052bbee2a544dac511db0
 BRANCH: feat/u82-structured-editing
-COMMITS: implementation/model/observer and retained evidence; final clean HEAD in /workspace/scratch/u82-prepush-receipt.json.
+COMMITS: implementation 917217a56; final runtime/observer 94ac95333; final clean delivery HEAD in /workspace/scratch/u82-prepush-receipt.json.
 SCOPE: Five structured Notes editing workflows and scalable stable command catalogue. RAM/session only.
-GATES: Full GUI regression; fresh principal library and carried selected source tests with the same 43 exclusions; native physical-input scenario. Six gates re-derived at clean delivery HEAD by verify-delivery.py; exact measured results in validation.json.
-FINDINGS: Oversized preflight from a wide favourites-mask shift corrected using two u64 words; no reserve, loader or linker changes. Failed preflight and original ELF retained.
+GATES: Full GUI 653 PASS (627 carried +26 new). Fresh principal library 16217 compiled /696 selected PASS, same 43 inherited exclusions; full library not executed. Final native PASS. Six gates re-derived at clean delivery HEAD by verify-delivery.py; exact HEAD/exits in /workspace/scratch/u82-prepush-receipt.json.
+VALIDATION: 296 native source pins; 187 GUI source pins; 89 local stack controls; console 134/140; shell 99/100; 8 canonical PNGs; 22 text masks; 8 pointer masks; 17 partial reports across all five new modes. Only console changed among 25 staged ELFs; containing tar rebuilt. Bootloader PE differs only in two parsed timestamps. Only established P27 startup disk write.
+FINDINGS: Wide favourite-mask shift pulled the builtin math archive and caused 164-page preflight demand; two u64 words reduced it to 134. No reserve, loader, linker or inherited stack-limit changes. Text caret obscured a screenshot glyph; final observer verifies the jump then physically moves End for the full-text mask. Prior incomplete attempt, original PNGs and corrections retained. Saturated note identities/revisions are refused. Seven generated metadata files restored byte-exactly. No new exclusions.
 DELIVERABLES: docs/U82_STRUCTURED_EDITING.md; tools/check-u82-host.py; tools/run-u82-tcg.py; kernel/logs/u82/validation.json
 never_touched: kernel/src; shared; init; runtime; workers; frozen ABI; loader grants; shell; console assets; theme and appearance models.

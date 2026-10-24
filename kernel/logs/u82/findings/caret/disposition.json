@@ -1,0 +1,7 @@
+{
+  "finding": "Final bookmark screenshot glyph mask collided with the visible text caret at byte 1, hiding quote pixels at x=73,y=215.",
+  "observed": "Native report verified active note 1, two documents, 11 bytes, cursor byte 1 before the screenshot. The original failed PNG was inspected directly and retained.",
+  "observer_correction": "Keep the jump assertion, physically move End, verify cursor 11, then capture the full text with the caret after the last glyph. No image editing.",
+  "additional_production_hardening": "Reject saturated revision u64::MAX as well as saturated note label before plans, analysis or marker publication. Complete 653-case regression rerun; final native rerun required.",
+  "status": "Superseded incomplete native attempt; no PASS claimed."
+}

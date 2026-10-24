@@ -1,0 +1,11 @@
+{
+  "finding": "Release preflight admitted all 89 local stack bounds but measured console demand 164 > 140 pages.",
+  "cause": "A variable u128 bit shift in the expanded command favourite mask resolved an integer compiler builtin. The agent linker retains the archive object with its floating-point library.",
+  "correction": "Preserve the original u64 word for IDs 0..63 and add a second u64 word for 64..127; no loader or linker changes. Both words use bounded u64 shifts.",
+  "source_before_sha256": "25f2deff3580dfab8502dd480cd9b6f6f99713086f4436b1003295b35d6c2f35",
+  "scope": "Preflight only; oversized image was not booted.",
+  "after_demand": 134,
+  "reserve": 140,
+  "after_source_sha256": "1b6b3b4b53eaa3c1fa05b5d843cf3d1533f890489575ac1ea73f22a8b3aa031b",
+  "after_no_compiler_builtins_math": true
+}

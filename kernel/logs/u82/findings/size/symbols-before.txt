@@ -1,0 +1,1445 @@
+0000000000408d2d 0000000000000001 t console::context_help::line_count::{closure#0}
+000000000049cec0 0000000000000001 d console::INPUT_DRAIN
+000000000049cec1 0000000000000001 d console::MOUSE_READY
+000000000049cec2 0000000000000001 d console::KEYBOARD_READY
+000000000049cec3 0000000000000001 d console::TOOLBAR_ACTION
+000000000049cec4 0000000000000001 d console::GRAPHICAL_USER_SESSION
+000000000049ced8 0000000000000001 d console::ECHO_ESC
+000000000049ced9 0000000000000001 d console::KEYBOARD
+000000000049ceda 0000000000000001 d console::KEYBOARD
+000000000049cedb 0000000000000001 d console::KEYBOARD
+000000000049cedc 0000000000000001 d console::KEYBOARD
+000000000049cedd 0000000000000001 d console::KEYBOARD
+000000000049cede 0000000000000001 d console::KEYBOARD
+000000000049cedf 0000000000000001 d console::KEYBOARD
+000000000049cee0 0000000000000001 d console::KEYBOARD
+000000000049cee1 0000000000000001 d console::KEYBOARD
+000000000049cee2 0000000000000001 d console::KEYBOARD
+000000000049cee3 0000000000000001 d console::ECHO_TERM
+000000000049df00 0000000000000001 d console::graphics::APPLIED_ACCENT
+000000000049df01 0000000000000001 d console::graphics::APPLIED_ACCESS
+000000000049df02 0000000000000001 d console::graphics::APPLIED_ACCESS
+000000000049df03 0000000000000001 d console::graphics::REPORT_PENDING
+000000000049df28 0000000000000001 d console::graphics::APPLICATION_VISIBLE
+000000000049df29 0000000000000001 d console::graphics::READY
+000000000049df2a 0000000000000001 d console::graphics::ACTIVE
+000000000049df2b 0000000000000001 d console::graphics::ENABLED
+000000000049e3b0 0000000000000001 d userland_rt::services::TMPFS_HELD
+000000000049e3b1 0000000000000001 d userland_rt::services::PM_HELD
+000000000049e3b2 0000000000000001 d userland_rt::services::VFS_HELD
+0000000000460ee7 0000000000000001 t compiler_builtins::math::libm_math::support::cold_path
+000000000044a40f 0000000000000001 t <console::graphics::Hidden as console::canvas::Pixels>::pixel
+00000000004618c8 0000000000000002 t <usize as compiler_builtins::math::libm_math::support::int_traits::Int>::unsigned_abs
+00000000004618ca 0000000000000002 t <usize as compiler_builtins::math::libm_math::support::int_traits::Int>::abs
+0000000000461b1c 0000000000000002 t <bool as compiler_builtins::math::libm_math::support::hex_float::hex_fmt::DisplayHex>::fmt
+0000000000461b7e 0000000000000002 t <i128 as compiler_builtins::math::libm_math::support::int_traits::HInt>::widen_mul
+0000000000461b80 0000000000000002 t <u8 as compiler_builtins::math::libm_math::support::int_traits::Int>::unsigned_abs
+0000000000461b82 0000000000000002 t <u8 as compiler_builtins::math::libm_math::support::int_traits::Int>::abs
+0000000000461bb0 0000000000000002 t <compiler_builtins::math::libm_math::support::big::u256 as core::fmt::Debug>::fmt
+0000000000461bb2 0000000000000002 t <compiler_builtins::math::libm_math::support::big::i256 as core::fmt::Debug>::fmt
+0000000000461bb4 0000000000000002 t <u16 as compiler_builtins::math::libm_math::support::int_traits::Int>::unsigned_abs
+0000000000461bb6 0000000000000002 t <u16 as compiler_builtins::math::libm_math::support::int_traits::Int>::abs
+0000000000461bd0 0000000000000002 t <compiler_builtins::math::libm_math::support::big::u256 as core::fmt::LowerHex>::fmt
+0000000000461bd2 0000000000000002 t <compiler_builtins::math::libm_math::support::big::i256 as core::fmt::LowerHex>::fmt
+0000000000461bf0 0000000000000002 t <u32 as compiler_builtins::math::libm_math::support::int_traits::Int>::unsigned_abs
+0000000000461bf2 0000000000000002 t <u32 as compiler_builtins::math::libm_math::support::int_traits::Int>::abs
+0000000000461c1a 0000000000000002 t <u64 as compiler_builtins::math::libm_math::support::int_traits::Int>::unsigned_abs
+0000000000461c1c 0000000000000002 t <u64 as compiler_builtins::math::libm_math::support::int_traits::Int>::abs
+0000000000461c3c 0000000000000002 t <u128 as compiler_builtins::math::libm_math::support::int_traits::Int>::unsigned_abs
+0000000000461c3e 0000000000000002 t <u128 as compiler_builtins::math::libm_math::support::int_traits::Int>::abs
+000000000040af23 0000000000000003 t userland_rt::halt
+0000000000450c88 0000000000000005 t compiler_builtins::math::full_availability::sqrt
+0000000000451240 0000000000000005 t compiler_builtins::math::full_availability::sqrtf
+0000000000451cf8 0000000000000005 t compiler_builtins::math::partial_availability::exp
+0000000000451d00 0000000000000005 t compiler_builtins::math::partial_availability::log
+0000000000451d08 0000000000000005 t compiler_builtins::math::partial_availability::pow
+0000000000452ad8 0000000000000005 t compiler_builtins::math::partial_availability::atan
+0000000000453940 0000000000000005 t compiler_builtins::math::partial_availability::expf
+0000000000453c48 0000000000000005 t compiler_builtins::math::partial_availability::logf
+0000000000455d28 0000000000000005 t compiler_builtins::math::partial_availability::atanf
+00000000004561a0 0000000000000005 t compiler_builtins::math::partial_availability::expm1
+0000000000456bd8 0000000000000005 t compiler_builtins::math::partial_availability::log1p
+0000000000457390 0000000000000005 t compiler_builtins::math::partial_availability::expm1f
+0000000000457790 0000000000000005 t compiler_builtins::math::partial_availability::log1pf
+0000000000457798 0000000000000005 t compiler_builtins::math::partial_availability::tgamma
+000000000044a4b3 0000000000000005 t <console::buffer::Buffer<24> as console::contact_book::Field>::put
+000000000044a4b8 0000000000000005 t <console::buffer::Buffer<48> as console::contact_book::Field>::put
+0000000000461ca0 0000000000000005 t __adddf3
+0000000000461ca8 0000000000000005 t __addhf3
+0000000000461cb0 0000000000000005 t __addsf3
+0000000000461cb8 0000000000000005 t __addtf3
+0000000000461e80 0000000000000005 t __bswapsi2
+0000000000461f98 0000000000000005 t __clzti2
+00000000004620a8 0000000000000005 t __ctzti2
+00000000004620b0 0000000000000005 t __divdf3
+00000000004621a8 0000000000000005 t __divmoddi4
+00000000004621b0 0000000000000005 t __divmodsi4
+00000000004621b8 0000000000000005 t __divmodti4
+00000000004621c0 0000000000000005 t __divsf3
+0000000000464870 0000000000000005 t __muldf3
+0000000000464d60 0000000000000005 t __mulsf3
+0000000000466758 0000000000000005 t acos
+0000000000466760 0000000000000005 t acosf
+0000000000466768 0000000000000005 t acosh
+0000000000466770 0000000000000005 t acoshf
+0000000000466778 0000000000000005 t asin
+0000000000466780 0000000000000005 t asinf
+0000000000466788 0000000000000005 t asinh
+0000000000466790 0000000000000005 t asinhf
+0000000000466798 0000000000000005 t atan
+00000000004667a0 0000000000000005 t atan2
+00000000004667a8 0000000000000005 t atan2f
+00000000004667b0 0000000000000005 t atanf
+000000000044cf7c 0000000000000005 t bcmp
+0000000000466888 0000000000000005 t cbrt
+0000000000466890 0000000000000005 t cbrtf
+0000000000466b20 0000000000000005 t cos
+0000000000466b28 0000000000000005 t cosf
+0000000000466b30 0000000000000005 t cosh
+0000000000466b38 0000000000000005 t coshf
+0000000000466b40 0000000000000005 t erf
+0000000000466b48 0000000000000005 t erfc
+0000000000466b50 0000000000000005 t erfcf
+0000000000466b58 0000000000000005 t erff
+0000000000466b60 0000000000000005 t exp
+0000000000466b68 0000000000000005 t exp2
+0000000000466b70 0000000000000005 t exp2f
+0000000000466b78 0000000000000005 t expf
+0000000000466b80 0000000000000005 t expm1
+0000000000466b88 0000000000000005 t expm1f
+0000000000466f20 0000000000000005 t fma
+0000000000466f28 0000000000000005 t fmaf
+00000000004681b8 0000000000000005 t fmod
+00000000004681c0 0000000000000005 t fmodf
+00000000004689e8 0000000000000005 t hypot
+00000000004689f0 0000000000000005 t hypotf
+0000000000468b60 0000000000000005 t lgamma_r
+0000000000468b68 0000000000000005 t lgammaf_r
+0000000000468b70 0000000000000005 t log
+0000000000468b78 0000000000000005 t log10
+0000000000468b80 0000000000000005 t log10f
+0000000000468b88 0000000000000005 t log1p
+0000000000468b90 0000000000000005 t log1pf
+0000000000468b98 0000000000000005 t log2
+0000000000468ba0 0000000000000005 t log2f
+0000000000468ba8 0000000000000005 t logf
+0000000000468d78 0000000000000005 t pow
+0000000000468d80 0000000000000005 t powf
+00000000004694e8 0000000000000005 t sin
+00000000004694f0 0000000000000005 t sinf
+00000000004694f8 0000000000000005 t sinh
+0000000000469500 0000000000000005 t sinhf
+0000000000469508 0000000000000005 t sqrt
+0000000000469510 0000000000000005 t sqrtf
+0000000000469948 0000000000000005 t tan
+0000000000469950 0000000000000005 t tanf
+0000000000469958 0000000000000005 t tanh
+0000000000469960 0000000000000005 t tanhf
+0000000000469968 0000000000000005 t tgamma
+000000000044bd70 0000000000000006 t core::option::expect_failed
+000000000044bd78 0000000000000006 t core::result::unwrap_failed
+000000000044bd56 0000000000000006 t core::panicking::panic_bounds_check
+000000000044bd50 0000000000000006 t core::panicking::panic
+000000000044bb48 0000000000000006 t core::panicking::panic_fmt
+000000000044bd48 0000000000000006 t core::slice::index::slice_index_fail
+000000000044be50 0000000000000006 t core::panicking::panic_const::panic_const_div_by_zero
+000000000044be58 0000000000000006 t core::slice::copy_from_slice_impl::len_mismatch_fail
+0000000000461e78 0000000000000007 t __bswapdi2
+000000000049cec8 0000000000000008 d console::RX_HEAD
+000000000049ced0 0000000000000008 d console::RX_TAIL
+000000000049e3a8 0000000000000008 d userland_rt::ENTRY_RDI
+0000000000482558 0000000000000008 d console::desktop_style::INPUT_DOCK
+0000000000482db8 0000000000000008 d console::graphics::PREVIOUS_APP
+000000000049def0 0000000000000008 d console::graphics::APPLIED_STYLE
+000000000049def8 0000000000000008 d console::graphics::APPLIED_THEME
+000000000049df08 0000000000000008 d console::graphics::THEME_REQUESTED
+000000000049df10 0000000000000008 d console::graphics::PAINTED_POSITION
+000000000049df18 0000000000000008 d console::graphics::POINTER_POSITION
+0000000000482dc0 0000000000000008 d console::graphics::APPLICATION_FOCUS
+000000000049df20 0000000000000008 d console::graphics::CANCELLED_POINTER
+0000000000466ba0 0000000000000008 t fabsf
+0000000000466bc8 0000000000000008 t fabsf16
+0000000000411260 0000000000000009 t <console::buffer::Buffer<32>>::value
+000000000044beae 000000000000000a t userland_rt::call_deadline
+000000000044cf72 000000000000000a t <userland_rt::services::Native as userland_rt::streams::Transport>::call
+0000000000461c00 000000000000000a t <u32 as compiler_builtins::math::libm_math::support::int_traits::Int>::ilog2
+0000000000461c10 000000000000000a t <i32 as compiler_builtins::math::libm_math::support::int_traits::Int>::ilog2
+000000000044b2be 000000000000000a t <console::document_ops::Kind as core::cmp::PartialEq>::ne
+000000000044b2c8 000000000000000a t <console::desktop_events::Event as core::cmp::PartialEq>::ne
+000000000044b34a 000000000000000a t <[u8] as core::cmp::PartialEq>::ne
+0000000000409369 000000000000000b t console::graphics::compose_step::{closure#0}
+000000000044bd60 000000000000000b t core::option::unwrap_failed
+000000000045a730 000000000000000b t compiler_builtins::float::sub::__subsf3
+0000000000465820 000000000000000b t __subhf3
+0000000000465830 000000000000000b t __subsf3
+000000000041157d 000000000000000c t <console::buffer::Buffer<1024>>::value
+00000000004618d0 000000000000000c t <usize as compiler_builtins::math::libm_math::support::int_traits::Int>::ilog2
+00000000004618e0 000000000000000c t <isize as compiler_builtins::math::libm_math::support::int_traits::Int>::ilog2
+0000000000461c20 000000000000000c t <u64 as compiler_builtins::math::libm_math::support::int_traits::Int>::ilog2
+0000000000461c30 000000000000000c t <i64 as compiler_builtins::math::libm_math::support::int_traits::Int>::ilog2
+0000000000408b3e 000000000000000d t console::block_edit::prepare::{closure#1}
+00000000004207d6 000000000000000d t console::components::scene
+000000000044f7e0 000000000000000d t compiler_builtins::int::addsub::__rust_i128_add
+000000000044f820 000000000000000d t compiler_builtins::int::addsub::__rust_u128_add
+000000000044a83d 000000000000000d t <u8 as core::slice::cmp::SlicePartialEq<u8>>::equal_same_length
+0000000000461e90 000000000000000d t __bswapti2
+00000000004654e0 000000000000000d t __rust_i128_add
+00000000004656b0 000000000000000d t __rust_u128_add
+000000000044af50 000000000000000e t <[u8; 36] as core::ops::index::IndexMut<core::ops::range::Range<usize>>>::index_mut
+000000000044af5e 000000000000000e t <[u8; 36] as core::ops::index::IndexMut<core::ops::range::RangeTo<usize>>>::index_mut
+0000000000466b90 000000000000000e t fabs
+0000000000461b90 000000000000000f t <u8 as compiler_builtins::math::libm_math::support::int_traits::Int>::ilog2
+0000000000461ba0 000000000000000f t <i8 as compiler_builtins::math::libm_math::support::int_traits::Int>::ilog2
+0000000000461bc0 000000000000000f t <u16 as compiler_builtins::math::libm_math::support::int_traits::Int>::ilog2
+000000000044ac63 000000000000000f t <console::provider_server::Service as console::provider::Service>::finish
+0000000000461be0 000000000000000f t <i16 as compiler_builtins::math::libm_math::support::int_traits::Int>::ilog2
+000000000040b13c 0000000000000010 t <core::result::Result<(), console::notebook::Refusal>>::expect
+0000000000451450 0000000000000010 t compiler_builtins::math::full_availability::copysignf
+000000000044a427 0000000000000010 t <[u8; 32] as core::cmp::PartialEq>::eq
+000000000044c690 0000000000000010 t <[u8; 32] as core::cmp::PartialEq>::eq
+000000000044a437 0000000000000010 t <[u8; 32] as core::cmp::PartialEq>::ne
+000000000044a85e 0000000000000010 t <core::ops::range::RangeTo<usize> as core::slice::index::SliceIndex<[u8]>>::index_mut
+000000000044be7e 0000000000000010 t <core::ops::range::RangeTo<usize> as core::slice::index::SliceIndex<[u8]>>::index_mut
+0000000000466ad0 0000000000000010 t copysignf
+0000000000466b10 0000000000000010 t copysignf16
+0000000000408a18 0000000000000011 t core::iter::traits::iterator::Iterator::any::check::<&u8, <console::notebook_replace::Replace>::plan::{closure#0}>::{closure#0}
+000000000041114a 0000000000000011 t <console::buffer::Buffer<512>>::value
+000000000041191d 0000000000000011 t <console::buffer::Buffer<6>>::value
+000000000044adba 0000000000000011 t <[u8; 20] as core::ops::index::Index<core::ops::range::RangeFrom<usize>>>::index
+000000000044ae00 0000000000000011 t <[u8; 32] as core::ops::index::Index<core::ops::range::RangeFrom<usize>>>::index
+000000000044af3f 0000000000000011 t <[u8; 32] as core::ops::index::IndexMut<core::ops::range::RangeTo<usize>>>::index_mut
+0000000000466bb0 0000000000000011 t fabsf128
+000000000040b103 0000000000000012 t <core::option::Option<&console::actions::Action>>::expect
+000000000040b115 0000000000000012 t <core::result::Result<usize, &str>>::expect
+000000000045a710 0000000000000012 t compiler_builtins::float::sub::__subdf3
+000000000044c55e 0000000000000012 t <&str as core::cmp::PartialEq>::ne
+0000000000465800 0000000000000012 t __subdf3
+0000000000465840 0000000000000012 t __subtf3
+000000000040af10 0000000000000013 t __rustc::rust_begin_unwind
+000000000040b276 0000000000000013 t <console::scrollback::Scrollback>::line
+0000000000412993 0000000000000013 t <console::document::Document>::sync_cursor
+0000000000425bcc 0000000000000013 t console::context_help::line_count
+000000000044af82 0000000000000013 t <[u8; 1024] as core::ops::index::IndexMut<core::ops::range::RangeTo<usize>>>::index_mut
+0000000000408b0b 0000000000000014 t <console::session::Session>::at::{closure#0}
+0000000000412356 0000000000000014 t <console::finance::Mode>::name
+0000000000412d0a 0000000000000014 t <console::document::Document>::point
+0000000000413468 0000000000000014 t <console::notebook::Refusal>::message
+0000000000414011 0000000000000014 t <console::worksheet::Error>::text
+000000000042fd16 0000000000000014 t console::desktop_portal::kind
+000000000044a84a 0000000000000014 t <console::file_places::Place as core::cmp::PartialEq>::eq
+000000000044af2b 0000000000000014 t <[u8; 32] as core::ops::index::IndexMut<core::ops::range::Range<usize>>>::index_mut
+000000000044cfcd 0000000000000014 t memset
+000000000040b127 0000000000000015 t <core::result::Result<u16, core::num::error::TryFromIntError>>::expect
+000000000041a5f8 0000000000000015 t <console::notebook::Notebook>::count
+0000000000427f96 0000000000000015 t console::session_view::count
+000000000040043c 0000000000000016 t <core::option::Option<u8>>::and_then::<u8, console::data_codec::hex>
+0000000000408a8f 0000000000000016 t <console::text_search::Search>::next::{closure#0}
+00000000004091d7 0000000000000016 t console::file_workflows_view::list::{closure#1}
+0000000000446b62 0000000000000016 t console::wide_math::quotient_probe
+0000000000446b78 0000000000000016 t console::wide_math::remainder_probe
+000000000044866d 0000000000000016 t console::workbench::run
+000000000044a447 0000000000000016 t <[u8] as core::cmp::PartialEq>::eq
+000000000044af15 0000000000000016 t <[u8; 512] as core::ops::index::IndexMut<core::ops::range::Range<usize>>>::index_mut
+000000000044af6c 0000000000000016 t <[u8; 1024] as core::ops::index::IndexMut<core::ops::range::Range<usize>>>::index_mut
+0000000000402ae8 0000000000000017 t <console::desktop::Desktop>::toolbar::<console::graphics::NativePixels>
+0000000000402aff 0000000000000017 t <console::desktop::Desktop>::readiness::<console::damage::Clip<console::graphics::NativePixels>>
+000000000044a410 0000000000000017 t <console::graphics::Hidden as console::canvas::Pixels>::bounds
+0000000000402b16 0000000000000018 t <console::desktop::Desktop>::readiness::<console::graphics::NativePixels>
+000000000044a69d 0000000000000018 t <core::iter::adapters::filter::Filter<core::slice::iter::Split<u8, <u8>::is_ascii_whitespace>, console::block_edit::fields::{closure#0}> as core::iter::traits::iterator::Iterator>::next
+000000000044ad0d 0000000000000018 t <[core::option::Option<console::note_marks::Mark>; 8] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044ad25 0000000000000018 t <[core::option::Option<console::terminal_memory::Entry>; 8] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044ad3d 0000000000000018 t <[core::option::Option<console::recent_documents::Entry>; 12] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044ad72 0000000000000018 t <[console::calendar::Entry; 16] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044ad8a 0000000000000018 t <[console::recovery::Checkpoint; 4] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044ada2 0000000000000018 t <[console::file_jobs::Item; 4] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044ade8 0000000000000018 t <[u8; 32] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044ae11 0000000000000018 t <[u8; 36] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044ae6e 0000000000000018 t <[u8; 68] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044ae86 0000000000000018 t <[u8; 4] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044ae9e 0000000000000018 t <[u8; 6] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044aeda 0000000000000018 t <[u8; 12] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044cf81 0000000000000018 t memcpy
+000000000041ba41 000000000000001a t <console::file_compare::Comparison>::verdict_label
+0000000000440ef9 000000000000001a t console::graphics::begin_frame
+000000000044563d 000000000000001a t console::graphics::request_next_theme
+00000000004577a0 000000000000001a t compiler_builtins::math::partial_availability::tgammaf
+0000000000469970 000000000000001a t tgammaf
+000000000040b0a3 000000000000001b t <[u8]>::ends_with
+000000000042b260 000000000000001b t console::editing_suite::checked_source
+000000000044a822 000000000000001b t <core::array::iter::IntoIter<u32, 4> as core::iter::traits::iterator::Iterator>::next
+000000000044a8f8 000000000000001b t <core::ops::range::RangeFrom<usize> as core::slice::index::SliceIndex<[u8]>>::index
+0000000000411561 000000000000001c t <console::buffer::Buffer<3>>::value
+00000000004118b4 000000000000001c t <console::buffer::Buffer<5>>::value
+0000000000411bb5 000000000000001c t <console::buffer::Buffer<10>>::value
+0000000000411e50 000000000000001c t <console::desktop::Desktop>::terminal_line
+000000000043ae55 000000000000001c t console::productivity_view::firstline
+000000000044a7ce 000000000000001c t <core::array::iter::IntoIter<usize, 2> as core::iter::traits::iterator::Iterator>::next
+000000000044a7ea 000000000000001c t <core::array::iter::IntoIter<usize, 3> as core::iter::traits::iterator::Iterator>::next
+000000000044a806 000000000000001c t <core::array::iter::IntoIter<usize, 4> as core::iter::traits::iterator::Iterator>::next
+0000000000408b4b 000000000000001d t console::text_batch::apply::{closure#4}
+000000000044c8ba 000000000000001d t <userland_rt::directory::Entry>::name
+000000000044c2b7 000000000000001d t <userland_rt::process_snapshot::Row>::name
+000000000044ad55 000000000000001d t <[console::pattern_query::Token; 128] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044adcb 000000000000001d t <[u8; 512] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044ae51 000000000000001d t <[u8; 1024] as core::ops::index::Index<core::ops::range::RangeTo<usize>>>::index
+000000000044b32d 000000000000001d t <console::graphics::NativePixels as console::canvas::Pixels>::bounds
+000000000041ca7b 000000000000001e t <console::files::Row>::name
+000000000042172a 000000000000001e t console::data_codec::sextet
+00000000004269df 000000000000001e t console::file_compare::name
+000000000042c3a2 000000000000001e t console::notice_centre::name
+000000000042fd2a 000000000000001e t console::desktop_portal::name
+000000000043632f 000000000000001e t console::essentials_view::text
+0000000000451370 000000000000001e t compiler_builtins::math::full_availability::copysign
+000000000044a7b0 000000000000001e t <core::array::iter::IntoIter<u8, 7> as core::iter::traits::iterator::Iterator>::next
+0000000000466ab0 000000000000001e t copysign
+0000000000408b1f 000000000000001f t console::block_edit::prepare::{closure#0}
+00000000004110b9 000000000000001f t <console::buffer::Buffer<24>>::value
+000000000041146e 000000000000001f t <console::buffer::Buffer<48>>::value
+00000000004116fa 000000000000001f t <console::buffer::Buffer<64>>::value
+00000000004123b1 000000000000001f t <console::monitor::Monitor>::pages
+000000000044f8d0 000000000000001f t compiler_builtins::int::addsub::__rust_u128_addo
+00000000004656c0 000000000000001f t __rust_u128_addo
+000000000044be5e 0000000000000020 t core::slice::copy_from_slice_impl::<u8>
+0000000000407e92 0000000000000020 t console::mouse::send::<console::mouse_initialize::Ports>
+0000000000407eb2 0000000000000020 t console::mouse::command::<console::mouse_initialize::Ports>
+0000000000408992 0000000000000020 t core::iter::adapters::map::map_try_fold::<usize, usize, (), core::ops::control_flow::ControlFlow<usize>, console::productivity::next_reference::{closure#0}, core::iter::traits::iterator::Iterator::find::check<usize, console::productivity::next_reference::{closure#1}>::{closure#0}>::{closure#0}
+0000000000482038 0000000000000020 d console::MOUSE
+000000000040c2f5 0000000000000020 t <console::integer_expr::Parser>::space
+00000000004112d5 0000000000000020 t <console::buffer::Buffer<640>>::value
+00000000004164c0 0000000000000020 t <char>::to_digit
+0000000000417f27 0000000000000020 t <console::json_tree::Parser>::take
+000000000041ffac 0000000000000020 t console::components::fill
+000000000044084e 0000000000000020 t console::session::index
+000000000044a6e5 0000000000000020 t <core::ops::range::Range<usize> as core::slice::index::SliceIndex<[u8]>>::index_mut
+000000000044be8e 0000000000000020 t <core::ops::range::Range<usize> as core::slice::index::SliceIndex<[u8]>>::index_mut
+000000000044b1d9 0000000000000020 t <core::option::Option<&[u8]> as core::cmp::PartialEq>::ne
+000000000044b1f9 0000000000000020 t <core::option::Option<&str> as core::cmp::PartialEq>::ne
+00000000004130bc 0000000000000021 t <console::launcher::Launcher>::selected_id
+0000000000426a83 0000000000000021 t console::productivity::export_preset
+000000000044a95c 0000000000000021 t <&str as core::cmp::PartialEq>::eq
+000000000044bfe1 0000000000000021 t <str as core::cmp::PartialEq>::eq
+0000000000466ae0 0000000000000021 t copysignf128
+000000000041636d 0000000000000022 t <console::workspace::Workspace>::new_tab
+000000000041f715 0000000000000022 t console::block_edit::content
+000000000044f7f0 0000000000000022 t compiler_builtins::int::addsub::__rust_i128_sub
+000000000044f830 0000000000000022 t compiler_builtins::int::addsub::__rust_u128_sub
+000000000044a76c 0000000000000022 t <core::array::iter::IntoIter<&[u8], 3> as core::iter::traits::iterator::Iterator>::next
+000000000044a78e 0000000000000022 t <core::array::iter::IntoIter<&[u8], 4> as core::iter::traits::iterator::Iterator>::next
+0000000000465640 0000000000000022 t __rust_i128_sub
+0000000000465790 0000000000000022 t __rust_u128_sub
+000000000044bfbf 0000000000000022 t memcmp
+000000000041a60d 0000000000000023 t <u8>::eq_ignore_ascii_case
+0000000000422f03 0000000000000023 t console::text_batch::put
+000000000042d21c 0000000000000023 t console::text_pipeline::put
+00000000004315eb 0000000000000023 t console::desktop_preset::put
+000000000044aef2 0000000000000023 t <core::ops::range::RangeInclusive<usize> as core::iter::traits::iterator::Iterator>::next
+000000000044bf9b 0000000000000024 t <[u8]>::starts_with
+000000000040c55b 0000000000000024 t <console::notice_centre::Centre>::at
+0000000000410f21 0000000000000024 t <console::buffer::Buffer<256>>::value
+0000000000411ac0 0000000000000024 t <console::buffer::Buffer<128>>::value
+000000000041a708 0000000000000024 t <console::calculator::Parser>::peek
+000000000041ea32 0000000000000024 t console::appearance::colour
+00000000004269fd 0000000000000024 t console::file_inspect::update
+000000000042bfab 0000000000000024 t console::editing_suite::options
+0000000000459900 0000000000000024 t compiler_builtins::float::cmp::__unordsf2
+000000000044aeb6 0000000000000024 t <[u8; 2300] as core::ops::index::Index<core::ops::range::Range<usize>>>::index
+000000000044afbe 0000000000000024 t <core::option::Option<console::file_places::Place> as core::cmp::PartialEq>::eq
+00000000004666c0 0000000000000024 t __unordhf2
+00000000004666f0 0000000000000024 t __unordsf2
+0000000000406ee2 0000000000000025 t <core::ops::range::RangeInclusive<u8>>::contains::<u8>
+00000000004405d5 0000000000000025 t console::actions::by_id
+0000000000446402 0000000000000025 t console::file_jobs::pending
+000000000044abbb 0000000000000025 t <core::iter::adapters::rev::Rev<core::ops::range::RangeInclusive<usize>> as core::iter::traits::iterator::Iterator>::next
+0000000000461c40 0000000000000025 t <u128 as compiler_builtins::math::libm_math::support::int_traits::Int>::ilog2
+000000000040ab67 0000000000000026 t console::uart_write_byte
+000000000040ab8d 0000000000000026 t console::cancel_pointer_input
+000000000041ea0c 0000000000000026 t console::appearance::label
+00000000004259d0 0000000000000026 t console::report_text::push
+0000000000432f16 0000000000000026 t console::style_exchange::put
+0000000000439806 0000000000000026 t console::notebook_replace::hit
+0000000000446af3 0000000000000026 t console::json_tree::push
+000000000044a97d 0000000000000026 t <&[u8] as core::cmp::PartialOrd>::gt
+0000000000406f07 0000000000000027 t <core::ops::range::RangeInclusive<usize>>::contains::<usize>
+0000000000406f2e 0000000000000027 t <core::ops::range::RangeInclusive<u16>>::contains::<u16>
+0000000000421703 0000000000000027 t console::data_codec::hex
+000000000044a45d 0000000000000027 t <console::provider_server::Door as console::provider::Door>::failure
+000000000040c533 0000000000000028 t <console::desktop_style::Dock>::shown
+000000000041e891 0000000000000028 t <console::worksheet::Parser>::peek
+000000000043f6e2 0000000000000028 t console::files::inside
+000000000044ae29 0000000000000028 t <[u8; 1024] as core::ops::index::Index<core::ops::range::Range<usize>>>::index
+0000000000466c00 0000000000000028 t fdimf
+0000000000408045 0000000000000029 t console::finance::number::<512>
+000000000044c6a0 0000000000000029 t userland_rt::park
+000000000042943c 0000000000000029 t console::desktop_suite::checkpoint
+00000000004351b1 0000000000000029 t console::workflow_suite::prepare
+0000000000444d62 0000000000000029 t console::graphics::cancel_pointer
+000000000044a4bd 0000000000000029 t <core::slice::iter::Chunks<u8> as core::iter::traits::iterator::Iterator>::next
+000000000044af95 0000000000000029 t <[u8; 1024] as core::ops::index::IndexMut<core::ops::range::RangeFrom<usize>>>::index_mut
+0000000000412619 000000000000002a t <console::activity::Activity>::get
+00000000004188cc 000000000000002a t <i64>::checked_div
+0000000000425a21 000000000000002a t console::report_text::number
+00000000004405fa 000000000000002a t console::actions::input
+000000000044f860 000000000000002a t compiler_builtins::int::addsub::__rust_i128_addo
+0000000000451340 000000000000002a t compiler_builtins::math::full_availability::truncf
+0000000000461c70 000000000000002a t <i128 as compiler_builtins::math::libm_math::support::int_traits::Int>::ilog2
+00000000004654f0 000000000000002a t __rust_i128_addo
+00000000004699e0 000000000000002a t truncf
+000000000040801a 000000000000002b t console::finance::number::<256>
+000000000040acfa 000000000000002b t console::ps2_wait
+000000000041a29e 000000000000002b t <console::json_tree::Explorer>::value
+000000000041a630 000000000000002b t <u8>::is_ascii_alphanumeric
+00000000004259f6 000000000000002b t console::report_text::metric
+0000000000466bd0 000000000000002b t fdim
+00000000004598d0 000000000000002c t compiler_builtins::float::cmp::__unorddf2
+0000000000466690 000000000000002c t __unorddf2
+0000000000469a80 000000000000002c t truncf16
+00000000004088b5 000000000000002d t core::slice::index::range::<core::ops::range::Range<usize>>
+000000000040e7dd 000000000000002d t <console::help::Help>::count
+0000000000422fb3 000000000000002d t console::console_log::print
+0000000000422ed5 000000000000002e t console::note_guard::bytes
+0000000000408adc 000000000000002f t <console::task_board::Board>::at::{closure#0}
+0000000000408df3 000000000000002f t console::text_replace::apply::{closure#1}
+000000000041af92 000000000000002f t <console::task_board::Board>::title
+000000000044703b 000000000000002f t console::workbench::other_bytes
+0000000000450ec0 000000000000002f t compiler_builtins::math::full_availability::fmaxf
+0000000000450ef0 000000000000002f t compiler_builtins::math::full_availability::fminf
+000000000044a484 000000000000002f t <console::provider_server::Door as console::provider::Door>::receive
+00000000004677d0 000000000000002f t fmaxf
+0000000000467ce0 000000000000002f t fminf
+000000000044c002 0000000000000030 t <str>::strip_prefix::<&str>
+0000000000408dc3 0000000000000030 t console::text_replace::apply::{closure#2}
+0000000000423bf6 0000000000000030 t console::desktop_hub::refresh
+000000000044f7b0 0000000000000030 t compiler_builtins::int::shift::__lshrti3
+000000000044a6b5 0000000000000030 t <console::notebook::DraftSlots as core::ops::index::IndexMut<usize>>::index_mut
+0000000000464450 0000000000000030 t __lshrti3
+0000000000410d37 0000000000000031 t <console::notes::Notes>::writable
+000000000041268c 0000000000000031 t <console::activity::Activity>::unread
+000000000044f8f0 0000000000000031 t compiler_builtins::int::addsub::__rust_u128_subo
+0000000000463b40 0000000000000031 t __floatunsidf
+00000000004657c0 0000000000000031 t __rust_u128_subo
+000000000041b8c4 0000000000000032 t <console::contact_book::Book>::visible
+000000000041d7b3 0000000000000032 t <console::session::Session>::count
+000000000042934f 0000000000000032 t console::desktop_style::brightness
+000000000044f6e0 0000000000000032 t compiler_builtins::int::shift::__ashrti3
+000000000045ab50 0000000000000032 t compiler_builtins::float::conv::__fixunssfsi
+0000000000461e40 0000000000000032 t __ashrti3
+0000000000463450 0000000000000032 t __fixunssfsi
+0000000000432ee3 0000000000000033 t console::notebook_query::bytes
+0000000000438dcc 0000000000000033 t console::text_navigation::class
+0000000000440624 0000000000000033 t console::actions::title
+000000000044f5f0 0000000000000033 t compiler_builtins::int::shift::__ashlti3
+000000000044a4e6 0000000000000033 t <console::graphics::NativePixels as console::canvas::Pixels>::pixel
+0000000000461d50 0000000000000033 t __ashlti3
+00000000004088e2 0000000000000034 t <core::ops::try_trait::NeverShortCircuit<usize>>::wrap_mut_2::<usize, usize, core::iter::adapters::map::map_fold<usize, usize, usize, <core::iter::adapters::filter::Filter<_, _> as core::iter::traits::iterator::Iterator>::count::to_usize<usize, console::text_tools::apply::{closure#0}>::{closure#0}, <usize as core::iter::traits::accum::Sum>::sum<core::iter::adapters::map::Map<core::ops::range::RangeInclusive<usize>, <core::iter::adapters::filter::Filter<_, _> as core::iter::traits::iterator::Iterator>::count::to_usize<usize, console::text_tools::apply::{closure#0}>::{closure#0}>>::{closure#0}>::{closure#0}>::{closure#0}
+000000000040f8a5 0000000000000034 t <console::notes::Notes>::clear_edit_state
+000000000044f560 0000000000000034 t compiler_builtins::int::shift::__ashldi3
+000000000044f720 0000000000000034 t compiler_builtins::int::shift::__lshrdi3
+000000000045ac90 0000000000000034 t compiler_builtins::float::conv::__floatunsisf
+000000000044b219 0000000000000034 t <console::buffer::Buffer<32> as core::cmp::PartialEq>::ne
+0000000000461cc0 0000000000000034 t __ashldi3
+0000000000463b80 0000000000000034 t __floatunsisf
+00000000004643c0 0000000000000034 t __lshrdi3
+000000000044cf99 0000000000000034 t memmove
+0000000000426aa4 0000000000000035 t console::productivity::next_reference
+0000000000450840 0000000000000035 t compiler_builtins::math::full_availability::fmax
+0000000000450880 0000000000000035 t compiler_builtins::math::full_availability::fmin
+0000000000463bc0 0000000000000035 t __floatunsitf
+0000000000467790 0000000000000035 t fmax
+0000000000467ca0 0000000000000035 t fmin
+0000000000407d05 0000000000000036 t console::creative_suite::change::<24>
+0000000000407d3b 0000000000000036 t console::creative_suite::change::<32>
+000000000040806e 0000000000000036 t console::finance::number::<64>
+00000000004102c7 0000000000000036 t <console::notes::Notes>::range
+000000000041d820 0000000000000036 t <console::session::Session>::layout
+000000000041d856 0000000000000036 t <console::session::Session>::fallback
+0000000000440c87 0000000000000036 t console::controls::button
+000000000044ac2d 0000000000000036 t <core::iter::adapters::enumerate::Enumerate<core::slice::iter::Chunks<u8>> as core::iter::traits::iterator::Iterator>::next
+0000000000408aa5 0000000000000037 t <console::calendar::Date>::parse::{closure#1}
+000000000040b2ca 0000000000000037 t <console::scrollback::Scrollback>::locate
+000000000042d23f 0000000000000037 t console::workflow_view::label
+000000000043634d 0000000000000037 t console::essentials_view::label
+000000000043cdd0 0000000000000037 t console::desktop_portal_view::label
+000000000044a9a3 0000000000000037 t <core::iter::adapters::flatten::Flatten<core::slice::iter::Iter<core::option::Option<console::file_places::Place>>> as core::iter::traits::iterator::Iterator>::count
+0000000000466720 0000000000000037 t __unordtf2
+0000000000482000 0000000000000038 d console::POINTER_STREAM
+0000000000411030 0000000000000038 t <console::buffer::Buffer<24>>::edit
+00000000004111d7 0000000000000038 t <console::buffer::Buffer<32>>::edit
+00000000004113e5 0000000000000038 t <console::buffer::Buffer<48>>::edit
+0000000000411671 0000000000000038 t <console::buffer::Buffer<64>>::edit
+000000000045ab10 0000000000000038 t compiler_builtins::float::conv::__fixunssfdi
+000000000044a556 0000000000000038 t <core::iter::adapters::filter::Filter<core::iter::adapters::filter_map::FilterMap<core::slice::iter::Iter<u8>, console::desktop_style::dock_actions::{closure#0}>, console::desktop_style::dock_actions::{closure#1}> as core::iter::traits::iterator::Iterator>::count
+000000000044a9da 0000000000000038 t <core::iter::adapters::flatten::Flatten<core::slice::iter::IterMut<core::option::Option<console::activity::Notice>>> as core::iter::traits::iterator::Iterator>::next
+0000000000463410 0000000000000038 t __fixunssfdi
+000000000044d2c0 0000000000000039 t __rustc::__rust_probestack
+000000000041b295 0000000000000039 t <console::task_board::Board>::completed
+000000000041df47 0000000000000039 t <console::csv_table::Editor>::grow
+000000000044b354 0000000000000039 t __udivti3
+000000000044b38d 0000000000000039 t __umodti3
+000000000040020a 000000000000003a t <[u8]>::strip_prefix::<[u8; 1]>
+000000000040b069 000000000000003a t <[u8]>::contains
+000000000044b19f 000000000000003a t <console::actions::Effect as core::cmp::PartialEq>::eq
+000000000040ab2c 000000000000003b t console::publish_pointer
+000000000041d7e5 000000000000003b t <console::session::Session>::state
+0000000000428315 000000000000003b t console::creative_view::text
+000000000042b802 000000000000003b t console::editing_suite::count
+0000000000439b51 000000000000003b t console::productivity_view::text
+0000000000440410 000000000000003b t console::canvas::rounded
+0000000000440813 000000000000003b t console::repaint::obscured
+0000000000400244 000000000000003c t <[u8]>::strip_prefix::<[u8; 4]>
+0000000000400280 000000000000003c t <[u8]>::strip_prefix::<[u8; 5]>
+00000000004002bc 000000000000003c t <[u8]>::strip_prefix::<[u8; 8]>
+0000000000412d1e 000000000000003c t <console::document::Document>::reveal
+000000000041330f 000000000000003c t <console::launcher::Launcher>::reveal
+0000000000413b92 000000000000003c t <console::csv_table::Table>::reset
+0000000000407f13 000000000000003d t console::mouse::auxiliary::<console::mouse_initialize::Ports>
+000000000040b02c 000000000000003d t <[bool]>::swap
+00000000004190fb 000000000000003d t <console::files::Browser>::open
+000000000044a519 000000000000003d t <console::notebook::DraftSlots as core::ops::index::Index<usize>>::index
+00000000004002f8 000000000000003e t <[u8]>::strip_suffix::<[u8; 1]>
+000000000040701a 000000000000003e t console::input_field::paint::<24>
+0000000000407058 000000000000003e t console::input_field::paint::<32>
+0000000000407096 000000000000003e t console::input_field::paint::<48>
+00000000004070d4 000000000000003e t console::input_field::paint::<64>
+000000000040ba07 000000000000003e t <console::file_places::Places>::contains
+000000000040e586 000000000000003e t <console::terminal_search::Search>::highlighted
+000000000042d01f 000000000000003e t console::notice_centre::selected
+0000000000440a4c 000000000000003e t console::calendar::lines
+000000000044f890 000000000000003e t compiler_builtins::int::addsub::__rust_i128_subo
+0000000000451300 000000000000003e t compiler_builtins::math::full_availability::roundf
+000000000045aa60 000000000000003e t compiler_builtins::float::conv::__fixunsdfsi
+0000000000463360 000000000000003e t __fixunsdfsi
+0000000000465670 000000000000003e t __rust_i128_subo
+00000000004693b0 000000000000003e t roundf
+00000000004135c8 000000000000003f t <console::snippets::Library>::select
+0000000000413caf 000000000000003f t <console::file_copy::Failure>::message
+000000000041de4a 000000000000003f t <console::clipboard::Clips>::index
+000000000042d05d 000000000000003f t console::pattern_query::closure
+00000000004001ca 0000000000000040 t <[u8]>::copy_within::<core::ops::range::RangeFrom<usize>>
+000000000042dea7 0000000000000040 t console::creative_suite::note
+000000000044afe2 0000000000000040 t <core::slice::iter::Split<u8, console::text_batch::apply::{closure#3}> as core::iter::traits::iterator::Iterator>::next
+000000000044b022 0000000000000040 t <core::slice::iter::Split<u8, console::style_exchange::parse::{closure#3}> as core::iter::traits::iterator::Iterator>::next
+000000000044b0ca 0000000000000040 t <core::slice::iter::Split<u8, console::finance::decimal::{closure#0}> as core::iter::traits::iterator::Iterator>::next
+000000000044b10a 0000000000000040 t <core::slice::iter::Split<u8, <console::contact_book::Book>::import::row::{closure#0}> as core::iter::traits::iterator::Iterator>::next
+0000000000407112 0000000000000041 t console::input_field::paint::<128>
+0000000000407ed2 0000000000000041 t console::mouse::response::<console::mouse_initialize::Ports>
+000000000040ac0c 0000000000000041 t console::rx_pop
+000000000040b289 0000000000000041 t <console::scrollback::Scrollback>::clear
+000000000041bbe3 0000000000000041 t <console::pixel_studio::Studio>::set
+000000000041dbe0 0000000000000041 t <console::exchange::Exchange<console::file_exchange::Job, console::file_exchange::Content>>::request
+000000000043c5e8 0000000000000041 t console::desktop_suite_view::readonly
+000000000044c64f 0000000000000041 t userland_rt::directory::root
+0000000000402a64 0000000000000042 t <console::desktop::Desktop>::repaint::<console::graphics::NativePixels>
+0000000000402aa6 0000000000000042 t <console::desktop::Desktop>::repaint::<console::graphics::Hidden>
+00000000004126bd 0000000000000042 t <console::activity::Activity>::mark_all
+0000000000412ecb 0000000000000042 t <console::document::Document>::navigate
+000000000041c122 0000000000000042 t <console::desktop_style::Style>::wall
+0000000000438dff 0000000000000042 t console::desktop_hub_view::text
+000000000043f70a 0000000000000042 t console::files::number
+0000000000463540 0000000000000042 t __fixunstfsi
+0000000000400187 0000000000000043 t <[u8]>::copy_within::<core::ops::range::Range<usize>>
+00000000004029de 0000000000000043 t <console::desktop::Desktop>::newline::<console::graphics::NativePixels>
+0000000000402a21 0000000000000043 t <console::desktop::Desktop>::newline::<console::graphics::Hidden>
+000000000040be5f 0000000000000043 t <console::file_preview::Data>::text
+000000000041f844 0000000000000043 t console::block_edit::line_end
+0000000000440592 0000000000000043 t console::actions::app_from_value
+0000000000451250 0000000000000043 t compiler_builtins::math::full_availability::trunc
+000000000045a820 0000000000000043 t compiler_builtins::float::conv::__floatsidf
+0000000000463750 0000000000000043 t __floatsidf
+0000000000466c30 0000000000000043 t fdimf128
+0000000000469990 0000000000000043 t trunc
+000000000040b908 0000000000000044 t <console::file_places::Places>::count
+0000000000438264 0000000000000044 t console::personalization::select
+000000000040b0be 0000000000000045 t <[u64]>::swap
+0000000000413d6f 0000000000000045 t <console::workbench::Panel>::show
+000000000042302e 0000000000000045 t console::desktop_hub::selected_clip
+000000000040ba45 0000000000000046 t <console::text_search::Search>::count
+00000000004164e0 0000000000000046 t <[u8]>::eq_ignore_ascii_case
+000000000044f5a0 0000000000000046 t compiler_builtins::int::shift::__ashlsi3
+000000000045aa10 0000000000000046 t compiler_builtins::float::conv::__fixunsdfdi
+0000000000461d00 0000000000000046 t __ashlsi3
+0000000000463310 0000000000000046 t __fixunsdfdi
+00000000004637f0 0000000000000046 t __floatsitf
+0000000000411a18 0000000000000047 t <console::buffer::Buffer<128>>::edit
+000000000041236a 0000000000000047 t <console::monitor::Monitor>::count
+000000000041ab0c 0000000000000047 t <console::data_codec::Codec>::textual
+000000000041baae 0000000000000047 t <console::file_compare::Comparison>::capture
+00000000004293f5 0000000000000047 t console::desktop_style::hex_text
+000000000044f760 0000000000000047 t compiler_builtins::int::shift::__lshrsi3
+000000000044c1f4 0000000000000047 t <userland_rt::services::Native as userland_rt::streams::Transport>::revoke
+0000000000464400 0000000000000047 t __lshrsi3
+0000000000400336 0000000000000048 t <core::option::Option<&[u8]>>::and_then::<usize, console::block_edit::number>
+00000000004003f4 0000000000000048 t <core::option::Option<&[u8]>>::and_then::<usize, console::terminal_reader::range::number>
+00000000004197c2 0000000000000048 t <console::files::Browser>::remove
+000000000040b389 0000000000000049 t <console::scrollback::Scrollback>::retained
+0000000000412643 0000000000000049 t <console::activity::Activity>::mark
+0000000000417ede 0000000000000049 t <console::json_tree::Parser>::skip
+000000000041e019 0000000000000049 t <console::csv_table::Editor>::begin
+000000000042c2ed 0000000000000049 t console::notice_centre::paragraphs
+0000000000446b19 0000000000000049 t console::json_tree::newline
+000000000044a913 0000000000000049 t <console::document_ops::Kind as core::cmp::PartialEq>::eq
+0000000000466c80 0000000000000049 t fdimf16
+000000000040000c 000000000000004a t <[core::option::Option<console::file_places::Place>]>::copy_within::<core::ops::range::Range<usize>>
+00000000004000a9 000000000000004a t <[core::option::Option<console::recent_documents::Entry>]>::copy_within::<core::ops::range::Range<usize>>
+00000000004000f3 000000000000004a t <[core::option::Option<console::activity::Notice>]>::copy_within::<core::ops::range::Range<usize>>
+000000000040013d 000000000000004a t <[console::calendar::Entry]>::copy_within::<core::ops::range::Range<usize>>
+0000000000451460 000000000000004a t compiler_builtins::math::full_availability::fmaximumf
+00000000004514b0 000000000000004a t compiler_builtins::math::full_availability::fminimumf
+000000000045abf0 000000000000004a t compiler_builtins::float::conv::__floatundidf
+0000000000463a50 000000000000004a t __floatundidf
+0000000000467b30 000000000000004a t fmaximumf
+0000000000468050 000000000000004a t fminimumf
+000000000044c1a9 000000000000004b t userland_rt::streams::call::<userland_rt::services::Native>
+000000000040ba8b 000000000000004b t <console::text_search::Search>::matches
+0000000000423073 000000000000004b t console::desktop_hub::selected_note
+0000000000427fab 000000000000004b t console::session_view::select
+000000000042cf87 000000000000004b t console::notice_centre::refresh
+0000000000450de0 000000000000004b t compiler_builtins::math::full_availability::ceilf
+0000000000459a40 000000000000004b t compiler_builtins::float::cmp::__gesf2
+0000000000459af0 000000000000004b t compiler_builtins::float::cmp::__gtsf2
+000000000045a870 000000000000004b t compiler_builtins::float::conv::__floatsisf
+00000000004634f0 000000000000004b t __fixunstfdi
+00000000004637a0 000000000000004b t __floatsisf
+0000000000463e50 000000000000004b t __gesf2
+0000000000464140 000000000000004b t __gtsf2
+0000000000466920 000000000000004b t ceilf
+000000000041375a 000000000000004c t <console::csv_table::Table>::cell
+0000000000417663 000000000000004c t <console::edit_history::History>::forget
+000000000041ac20 000000000000004c t <console::note_merge::Lines>::line
+000000000041e31f 000000000000004c t <console::file_jobs::Queue>::available
+00000000004282c9 000000000000004c t console::command_index::contains
+0000000000463af0 000000000000004c t __floatunditf
+0000000000408b68 000000000000004d t console::desktop_hub::clip_at::{closure#0}
+00000000004095c3 000000000000004d t console::err_marker
+0000000000411867 000000000000004d t <console::buffer::Buffer<5>>::erase
+00000000004118d0 000000000000004d t <console::buffer::Buffer<6>>::erase
+0000000000411b68 000000000000004d t <console::buffer::Buffer<10>>::erase
+000000000042cfd2 000000000000004d t console::notice_centre::activate
+000000000045ac40 000000000000004d t compiler_builtins::float::conv::__floatundisf
+000000000045afd0 000000000000004d t compiler_builtins::float::conv::__fixsfsi
+000000000044abe0 000000000000004d t <core::iter::adapters::enumerate::Enumerate<core::iter::adapters::filter::Filter<core::iter::adapters::filter_map::FilterMap<core::slice::iter::Iter<u8>, console::desktop_style::dock_actions::{closure#0}>, console::desktop_style::dock_actions::{closure#1}>> as core::iter::traits::iterator::Iterator>::next
+0000000000463090 000000000000004d t __fixsfsi
+0000000000463aa0 000000000000004d t __floatundisf
+0000000000409610 000000000000004e t console::rx_push_batch
+0000000000422fe0 000000000000004e t console::desktop_hub::scratch_note
+000000000044e390 000000000000004e t compiler_builtins::int::mul::__multi3
+000000000044f630 000000000000004e t compiler_builtins::int::shift::__ashrdi3
+0000000000461d90 000000000000004e t __ashrdi3
+0000000000465130 000000000000004e t __multi3
+0000000000466a60 000000000000004e t ceilf16
+00000000004106da 000000000000004f t <console::notes::Notes>::escape
+0000000000423b49 000000000000004f t console::desktop_hub::matches
+0000000000440c38 000000000000004f t console::controls::text
+0000000000445994 000000000000004f t console::launcher::contains
+000000000044ab6c 000000000000004f t <console::damage::Clip<console::graphics::NativePixels> as console::canvas::Pixels>::bounds
+0000000000463e00 000000000000004f t __gehf2
+00000000004640f0 000000000000004f t __gthf2
+0000000000459990 0000000000000050 t compiler_builtins::float::cmp::__eqsf2
+0000000000459ba0 0000000000000050 t compiler_builtins::float::cmp::__lesf2
+0000000000459c50 0000000000000050 t compiler_builtins::float::cmp::__ltsf2
+0000000000459d00 0000000000000050 t compiler_builtins::float::cmp::__nesf2
+00000000004629f0 0000000000000050 t __eqsf2
+00000000004642e0 0000000000000050 t __lesf2
+0000000000464540 0000000000000050 t __ltsf2
+0000000000465240 0000000000000050 t __nesf2
+0000000000467860 0000000000000050 t fmaxf16
+0000000000467d70 0000000000000050 t fminf16
+0000000000411068 0000000000000051 t <console::buffer::Buffer<24>>::erase
+000000000041120f 0000000000000051 t <console::buffer::Buffer<32>>::erase
+000000000041141d 0000000000000051 t <console::buffer::Buffer<48>>::erase
+00000000004116a9 0000000000000051 t <console::buffer::Buffer<64>>::erase
+0000000000413577 0000000000000051 t <console::snippets::Library>::text
+000000000045ab90 0000000000000051 t compiler_builtins::float::conv::__fixunssfti
+0000000000463490 0000000000000051 t __fixunssfti
+00000000004130dd 0000000000000052 t <console::launcher::Launcher>::show
+000000000041db8e 0000000000000052 t <console::calendar::Agenda>::set_date
+000000000044e330 0000000000000052 t compiler_builtins::int::mul::__muldi3
+0000000000464880 0000000000000052 t __muldi3
+0000000000400056 0000000000000053 t <[core::option::Option<console::terminal_memory::Entry>]>::copy_within::<core::ops::range::Range<usize>>
+0000000000410a85 0000000000000053 t <console::notes::Notes>::tab_name
+000000000041ba5b 0000000000000053 t <console::file_compare::Comparison>::pin
+0000000000447c7c 0000000000000053 t console::workbench::execute_catalog
+000000000040e5c4 0000000000000054 t <console::recent_documents::Library>::find
+000000000041990b 0000000000000054 t <console::files::Browser>::inspect
+000000000041c0ce 0000000000000054 t <console::desktop_links::Library>::find
+00000000004312af 0000000000000054 t console::desktop_preset::valid_name
+0000000000438aec 0000000000000054 t console::terminal_memory::valid_command
+0000000000462990 0000000000000054 t __eqhf2
+0000000000464280 0000000000000054 t __lehf2
+00000000004644e0 0000000000000054 t __lthf2
+00000000004651e0 0000000000000054 t __nehf2
+000000000041b240 0000000000000055 t <console::task_board::Board>::visible
+00000000004383a5 0000000000000055 t console::personalization::activate
+000000000044a5e9 0000000000000055 t <core::iter::adapters::filter::Filter<core::slice::iter::Split<u8, console::units::convert::{closure#0}>, console::units::convert::{closure#1}> as core::iter::traits::iterator::Iterator>::next
+000000000044b14a 0000000000000055 t <core::slice::iter::Split<u8, <u8>::is_ascii_whitespace> as core::iter::traits::iterator::Iterator>::next
+0000000000407f50 0000000000000056 t console::finance::money::<512>
+00000000004599e0 0000000000000056 t compiler_builtins::float::cmp::__gedf2
+0000000000459a90 0000000000000056 t compiler_builtins::float::cmp::__gtdf2
+0000000000463da0 0000000000000056 t __gedf2
+0000000000464090 0000000000000056 t __gtdf2
+00000000004121db 0000000000000057 t <console::desktop::Desktop>::terminal_token
+000000000041d5b7 0000000000000057 t <console::session::Session>::space_count
+0000000000467800 0000000000000057 t fmaxf128
+0000000000467d10 0000000000000057 t fminf128
+0000000000451390 0000000000000058 t compiler_builtins::math::full_availability::fmaximum
+00000000004513f0 0000000000000058 t compiler_builtins::math::full_availability::fminimum
+00000000004678b0 0000000000000058 t fmaximum
+0000000000467dc0 0000000000000058 t fminimum
+000000000040abb3 0000000000000059 t console::flush_pointer_motion
+0000000000411e6c 0000000000000059 t <console::desktop::Desktop>::terminal_rows
+000000000043362c 0000000000000059 t console::terminal_suite::count
+000000000044f680 0000000000000059 t compiler_builtins::int::shift::__ashrsi3
+000000000045af70 0000000000000059 t compiler_builtins::float::conv::__fixsfdi
+0000000000461de0 0000000000000059 t __ashrsi3
+0000000000463030 0000000000000059 t __fixsfdi
+000000000040b21c 000000000000005a t <console::note_guard::Seal>::writable
+00000000004409f2 000000000000005a t console::calendar::days
+0000000000410a2a 000000000000005b t <console::notes::Notes>::replace
+00000000004292f4 000000000000005b t console::creative_view::buttons
+0000000000438b40 000000000000005b t console::terminal_reader::fresh
+00000000004511e0 000000000000005b t compiler_builtins::math::full_availability::round
+0000000000459930 000000000000005b t compiler_builtins::float::cmp::__eqdf2
+0000000000459b40 000000000000005b t compiler_builtins::float::cmp::__ledf2
+0000000000459bf0 000000000000005b t compiler_builtins::float::cmp::__ltdf2
+0000000000459ca0 000000000000005b t compiler_builtins::float::cmp::__nedf2
+000000000044a58e 000000000000005b t <core::iter::adapters::filter::Filter<core::iter::adapters::take::Take<core::slice::iter::Iter<userland_rt::process_snapshot::Row>>, <console::monitor::Monitor>::visible::{closure#0}> as core::iter::traits::iterator::Iterator>::next
+000000000044b2d2 000000000000005b t <console::outline::Entries as core::iter::traits::iterator::Iterator>::nth
+0000000000462930 000000000000005b t __eqdf2
+0000000000464220 000000000000005b t __ledf2
+0000000000464480 000000000000005b t __ltdf2
+0000000000465180 000000000000005b t __nedf2
+0000000000469070 000000000000005b t round
+00000000004327ee 000000000000005c t console::file_workflows::select
+000000000044fa80 000000000000005c t compiler_builtins::math::full_availability::fmaximum_numf
+000000000044fae0 000000000000005c t compiler_builtins::math::full_availability::fminimum_numf
+0000000000467980 000000000000005c t fmaximum_numf
+0000000000467e90 000000000000005c t fminimum_numf
+000000000040b14c 000000000000005d t <console::note_guard::Seal>::check
+000000000042cf2a 000000000000005d t console::notice_centre::select
+00000000004618f0 000000000000005d t <u128 as compiler_builtins::math::libm_math::support::int_traits::HInt>::widen_mul
+0000000000461b20 000000000000005d t <i128 as compiler_builtins::math::libm_math::support::int_traits::HInt>::zero_widen_mul
+0000000000423b98 000000000000005e t console::desktop_hub::note_at
+000000000044a63e 000000000000005f t <core::iter::adapters::filter::Filter<core::slice::iter::Split<u8, console::calendar::lines::{closure#0}>, console::calendar::lines::{closure#1}> as core::iter::traits::iterator::Iterator>::next
+000000000040a318 0000000000000060 t console::terminal_stage
+0000000000410d68 0000000000000060 t <console::notes::Notes>::any_dirty
+000000000041a598 0000000000000060 t <console::notebook::Notebook>::next
+000000000041b1e0 0000000000000060 t <console::task_board::Board>::rescan
+00000000004512a0 0000000000000060 t compiler_builtins::math::full_availability::floorf
+0000000000466d60 0000000000000060 t floorf
+000000000040f535 0000000000000061 t <console::notes::Notes>::copy_external
+0000000000411a5f 0000000000000061 t <console::buffer::Buffer<128>>::erase
+0000000000411def 0000000000000061 t <console::damage::Damage>::full
+0000000000429aec 0000000000000061 t console::desktop_suite::switch_space
+000000000045aaa0 0000000000000061 t compiler_builtins::float::conv::__fixunsdfti
+00000000004633a0 0000000000000061 t __fixunsdfti
+00000000004114ff 0000000000000062 t <console::buffer::Buffer<3>>::erase
+0000000000426a21 0000000000000062 t console::integer_expr::format
+000000000043ae71 0000000000000062 t console::desktop_suite_view::num
+0000000000440990 0000000000000062 t console::calendar::valid_title
+000000000044ddb0 0000000000000062 t compiler_builtins::int::leading_zeros::__clzsi2
+000000000045a7b0 0000000000000062 t compiler_builtins::float::conv::__floatdisf
+000000000044a058 0000000000000062 t core::slice::index::into_slice_range
+0000000000461f30 0000000000000062 t __clzsi2
+0000000000463670 0000000000000062 t __floatdisf
+0000000000417de9 0000000000000063 t <console::repaint::NoteView>::caret
+0000000000419098 0000000000000063 t <console::files::Browser>::copy
+000000000041f887 0000000000000063 t console::calculator::number
+000000000042697c 0000000000000063 t console::editing_view::row_text
+000000000041e17f 0000000000000064 t <console::file_jobs::Queue>::begin
+0000000000436236 0000000000000064 t console::essentials_view::item
+0000000000439b8c 0000000000000064 t console::productivity_view::label
+000000000043c584 0000000000000064 t console::desktop_suite_view::limited
+000000000043d566 0000000000000064 t console::file_workflows_view::line
+0000000000445930 0000000000000064 t console::launcher::description
+000000000040c99f 0000000000000065 t <console::layout_library::Layouts>::valid_name
+00000000004127ce 0000000000000065 t <console::calendar::Date>::valid
+000000000041d68b 0000000000000065 t <console::session::Session>::at
+000000000041e1e3 0000000000000065 t <console::file_jobs::Queue>::accepts
+0000000000438d67 0000000000000065 t console::text_navigation::line
+000000000043e018 0000000000000065 t console::terminal_suite_view::line
+00000000004089b2 0000000000000066 t core::iter::traits::iterator::Iterator::any::check::<&[u8], <console::help::Help>::matches::{closure#0}>::{closure#0}
+0000000000408a29 0000000000000066 t console::file_copy::copy::<console::document_worker::CopyBackend>::{closure#0}::{closure#2}
+000000000040b8a2 0000000000000066 t <console::file_places::Places>::at
+000000000041ca99 0000000000000066 t <console::layout::Layout>::dock
+00000000004319c0 0000000000000066 t console::desktop_preset::settings
+000000000045ae60 0000000000000066 t compiler_builtins::float::conv::__fixdfsi
+0000000000462f20 0000000000000066 t __fixdfsi
+0000000000469480 0000000000000066 t roundf16
+000000000041dc21 0000000000000067 t <console::recovery::Recovery>::remove
+000000000044a705 0000000000000067 t <<char>::is_whitespace as core::str::pattern::MultiCharEq>::matches
+00000000004160d1 0000000000000068 t <console::workspace::Workspace>::hint
+000000000043ea81 0000000000000068 t console::personalization_view::line
+000000000044639a 0000000000000068 t console::file_jobs::prefix
+000000000044f9a0 0000000000000068 t compiler_builtins::math::full_availability::fmaximum_num
+000000000044fa10 0000000000000068 t compiler_builtins::math::full_availability::fminimum_num
+000000000044b062 0000000000000068 t <core::slice::iter::Split<u8, console::document_metrics::words::{closure#0}> as core::iter::traits::iterator::Iterator>::next
+0000000000467910 0000000000000068 t fmaximum_num
+0000000000467e20 0000000000000068 t fminimum_num
+000000000040e9ee 0000000000000069 t <console::fonts::Font>::measure
+0000000000411608 0000000000000069 t <console::buffer::Buffer<64>>::key
+000000000044ab03 0000000000000069 t <console::damage::Clip<console::graphics::NativePixels> as console::canvas::Pixels>::pixel
+0000000000469a10 0000000000000069 t truncf128
+0000000000413859 000000000000006a t <console::csv_table::Table>::field
+0000000000438a82 000000000000006a t console::pointer_capture::target
+000000000044c5e5 000000000000006a t userland_rt::services::permit
+00000000004636e0 000000000000006a t __floatditf
+000000000044f930 000000000000006b t compiler_builtins::math::full_availability::roundevenf
+0000000000451170 000000000000006b t compiler_builtins::math::full_availability::rintf
+000000000045a740 000000000000006b t compiler_builtins::float::conv::__floatdidf
+00000000004631f0 000000000000006b t __fixtfsi
+0000000000463600 000000000000006b t __floatdidf
+0000000000468e40 000000000000006b t rintf
+0000000000469180 000000000000006b t roundevenf
+0000000000408c48 000000000000006c t console::file_worker::run::{closure#2}
+0000000000411269 000000000000006c t <console::buffer::Buffer<32>>::insert
+00000000004117fb 000000000000006c t <console::buffer::Buffer<80>>::insert
+0000000000414025 000000000000006c t <console::workspace::Workspace>::save_dialog
+000000000041ac6c 000000000000006c t <console::task_board::Board>::at
+000000000041b2ce 000000000000006c t <console::contact_book::Book>::at
+0000000000423add 000000000000006c t console::desktop_hub::clip_at
+000000000042c336 000000000000006c t console::notice_centre::current_row
+0000000000416453 000000000000006d t <userland_rt::streams::Error>::name
+000000000045a6a0 000000000000006d t compiler_builtins::float::pow::__powisf2
+0000000000463590 000000000000006d t __fixunstfti
+00000000004653b0 000000000000006d t __powisf2
+0000000000409169 000000000000006e t console::desktop_hub_view::paint::{closure#1}
+00000000004383fa 000000000000006f t console::pointer_capture::set
+0000000000445707 000000000000006f t console::graphics::write
+000000000044aa12 000000000000006f t <console::damage::Clip<dyn console::canvas::Pixels> as console::canvas::Pixels>::pixel
+000000000041178b 0000000000000070 t <console::buffer::Buffer<4>>::insert
+0000000000466eb0 0000000000000070 t floorf16
+00000000004091ed 0000000000000071 t console::units::convert::{closure#2}
+0000000000429b4d 0000000000000071 t console::desktop_suite::apply_profile
+000000000044f420 0000000000000071 t compiler_builtins::int::udiv::__umodsi3
+000000000044b24d 0000000000000071 t <core::iter::adapters::filter::Filter<core::iter::adapters::take::Take<core::slice::iter::Iter<userland_rt::process_snapshot::Row>>, <console::monitor::Monitor>::visible::{closure#0}> as core::iter::traits::iterator::Iterator>::nth
+0000000000466550 0000000000000071 t __umodsi3
+00000000004110d8 0000000000000072 t <console::buffer::Buffer<24>>::insert
+000000000041148d 0000000000000072 t <console::buffer::Buffer<48>>::insert
+0000000000411719 0000000000000072 t <console::buffer::Buffer<64>>::insert
+000000000043d4f4 0000000000000072 t console::desktop_portal_view::number
+000000000040b1a9 0000000000000073 t <console::note_guard::Seal>::capture
+000000000041b33a 0000000000000073 t <console::contact_book::Book>::begin
+0000000000462c30 0000000000000073 t __extendhfsf2
+0000000000464010 0000000000000073 t __gnu_h2f_ieee
+0000000000407fa6 0000000000000074 t console::finance::append::<512>
+0000000000410f45 0000000000000074 t <console::buffer::Buffer<256>>::insert
+00000000004119a4 0000000000000074 t <console::buffer::Buffer<128>>::key
+0000000000428076 0000000000000074 t console::session_view::selected
+0000000000429381 0000000000000074 t console::desktop_style::hex
+000000000044dfd0 0000000000000074 t compiler_builtins::int::trailing_zeros::__ctzsi2
+0000000000462030 0000000000000074 t __ctzsi2
+000000000044c570 0000000000000075 t <core::result::Result<[u64; 4], userland_rt::streams::Error>>::map_err::<userland_rt::removal::Failure, <userland_rt::removal::Failure>::before_remove>
+0000000000437431 0000000000000075 t console::essentials_view::buttons
+0000000000437655 0000000000000075 t console::personalization::load
+000000000040037e 0000000000000076 t <core::option::Option<&[u8]>>::and_then::<usize, console::worksheet::index>
+000000000040e8a0 0000000000000076 t <console::help::Help>::navigate
+000000000041192e 0000000000000076 t <console::buffer::Buffer<6>>::insert
+0000000000411bd1 0000000000000076 t <console::buffer::Buffer<10>>::insert
+0000000000430beb 0000000000000076 t console::desktop_portal::matches
+0000000000450680 0000000000000076 t compiler_builtins::math::full_availability::ceil
+00000000004668a0 0000000000000076 t ceil
+0000000000410fb9 0000000000000077 t <console::buffer::Buffer<24>>::key
+000000000041136e 0000000000000077 t <console::buffer::Buffer<48>>::key
+000000000041ca03 0000000000000078 t <console::visual_profiles::Profiles>::save
+0000000000408cb4 0000000000000079 t console::file_worker::run::{closure#4}
+00000000004112f5 0000000000000079 t <console::buffer::Buffer<640>>::insert
+000000000045ade0 0000000000000079 t compiler_builtins::float::conv::__fixdfdi
+0000000000462ea0 0000000000000079 t __fixdfdi
+000000000044c36d 000000000000007a t <core::result::Result<[u64; 4], userland_rt::streams::Error>>::map_err::<userland_rt::writer::Failure, <userland_rt::writer::Failure>::before_create>
+000000000041e991 000000000000007b t core::ptr::swap_nonoverlapping_bytes
+0000000000408916 000000000000007c t <console::file_preview::Preview>::paint::<console::damage::Clip<console::graphics::NativePixels>>::{closure#1}
+000000000044c23b 000000000000007c t userland_rt::call_words_deadline
+000000000041115b 000000000000007c t <console::buffer::Buffer<32>>::key
+000000000041c8ea 000000000000007c t <console::visual_profiles::Profiles>::initialize
+0000000000445776 000000000000007c t console::graphics::decimal
+00000000004102fd 000000000000007d t <console::notes::Notes>::reset
+000000000041d60e 000000000000007d t <console::session::Session>::switch_space
+000000000045acd0 000000000000007d t compiler_builtins::float::conv::__floatuntidf
+0000000000463c00 000000000000007d t __floatuntidf
+0000000000429d20 000000000000007e t console::desktop_suite::comparison_refresh
+0000000000437548 000000000000007e t console::personalization::save_colour
+0000000000440795 000000000000007e t console::finance::integer
+0000000000463170 000000000000007e t __fixtfdi
+0000000000411589 000000000000007f t <console::buffer::Buffer<1024>>::insert
+0000000000438469 000000000000007f t console::pointer_capture::area
+0000000000418bd6 0000000000000080 t <console::files::Browser>::complete_inspection
+0000000000427ff6 0000000000000080 t console::session_view::activate
+0000000000481c98 0000000000000080 r compiler_builtins::math::libm_math::exp2f::EXP2FT
+0000000000413cee 0000000000000081 t <console::scrollbar::Scroll>::thumb
+000000000042b27b 0000000000000081 t console::editing_suite::jump
+0000000000419f42 0000000000000082 t <console::files::Browser>::complete
+000000000044aa81 0000000000000082 t <console::damage::Clip<dyn console::canvas::Pixels> as console::canvas::Pixels>::bounds
+0000000000463ea0 0000000000000082 t __getf2
+0000000000464190 0000000000000082 t __gttf2
+000000000040af26 0000000000000083 t <[console::buffer::Buffer<1024>]>::swap
+000000000040afa9 0000000000000083 t <[console::recovery::Checkpoint]>::swap
+000000000040e0d3 0000000000000083 t <console::personalization::Suite>::apply
+0000000000422e52 0000000000000083 t console::note_guard::apply
+000000000043284a 0000000000000083 t console::file_workflows::toggle
+000000000040f2f8 0000000000000084 t <console::notes::Notes>::apply_bytes
+0000000000411ae4 0000000000000084 t <console::buffer::Buffer<128>>::insert
+000000000041328b 0000000000000084 t <console::launcher::Launcher>::visit
+0000000000439acd 0000000000000084 t console::recent_documents::suggested
+000000000040bb71 0000000000000085 t <console::compact_text::Packed>::restore
+00000000004351da 0000000000000085 t console::workflow_suite::activate
+000000000044df40 0000000000000085 t compiler_builtins::int::trailing_zeros::__ctzdi2
+000000000045ad50 0000000000000085 t compiler_builtins::float::conv::__floatuntisf
+000000000045b1d0 0000000000000085 t compiler_builtins::float::extend::__extendsfdf2
+0000000000461fa0 0000000000000085 t __ctzdi2
+0000000000462d60 0000000000000085 t __extendsfdf2
+0000000000463c80 0000000000000085 t __floatuntisf
+0000000000467b80 0000000000000085 t fmaximumf128
+00000000004680a0 0000000000000085 t fminimumf128
+00000000004109a4 0000000000000086 t <console::notes::Notes>::new_tab
+000000000043fbae 0000000000000086 t console::canvas::blend
+0000000000461610 0000000000000086 t compiler_builtins::float::conv::int_to_float::u128_to_f128_bits
+0000000000463d10 0000000000000086 t __floatuntitf
+0000000000467c10 0000000000000086 t fmaximumf16
+0000000000468130 0000000000000086 t fminimumf16
+000000000041d530 0000000000000087 t <console::session::Session>::space_name
+0000000000431aae 0000000000000087 t console::file_workflows::count
+0000000000450e30 0000000000000087 t compiler_builtins::math::full_availability::floor
+000000000045efb0 0000000000000087 t compiler_builtins::math::libm_math::floor::floor
+0000000000462a40 0000000000000087 t __eqtf2
+0000000000464330 0000000000000087 t __letf2
+0000000000464590 0000000000000087 t __lttf2
+0000000000465290 0000000000000087 t __netf2
+0000000000466cd0 0000000000000087 t floor
+000000000040b301 0000000000000088 t <console::scrollback::Scrollback>::archive
+00000000004268f4 0000000000000088 t console::editing_view::number
+0000000000431a26 0000000000000088 t console::file_workflows::open_recent
+0000000000482dc8 0000000000000088 d console::graphics::DAMAGE
+000000000044dd20 0000000000000088 t compiler_builtins::int::leading_zeros::__clzdi2
+000000000045a610 0000000000000088 t compiler_builtins::float::pow::__powidf2
+000000000045b020 0000000000000088 t compiler_builtins::float::conv::__fixsfti
+0000000000461ea0 0000000000000088 t __clzdi2
+00000000004630e0 0000000000000088 t __fixsfti
+0000000000465320 0000000000000088 t __powidf2
+00000000004693f0 0000000000000088 t roundf128
+000000000044c831 0000000000000089 t <userland_rt::process_snapshot::Error>::name
+000000000044a86e 000000000000008a t <console::desktop_events::Event as core::cmp::PartialEq>::eq
+000000000040ca92 000000000000008c t <console::workflow_suite::Suite>::load
+00000000004122ca 000000000000008c t <console::dialogs::Dialog>::new
+000000000044ed40 000000000000008c t compiler_builtins::int::sdiv::__modsi3
+0000000000462ba0 000000000000008c t __extendhfdf2
+00000000004646e0 000000000000008c t __modsi3
+0000000000422f26 000000000000008d t console::text_tools::stats
+000000000040ca04 000000000000008e t <console::layout_library::Layouts>::select
+00000000004375c6 000000000000008f t console::personalization::run
+00000000004028be 0000000000000090 t <console::desktop::Desktop>::cursor::<console::graphics::NativePixels>
+000000000040294e 0000000000000090 t <console::desktop::Desktop>::cursor::<console::graphics::Hidden>
+000000000043df88 0000000000000090 t console::file_workflows_view::number
+000000000044c79f 0000000000000092 t userland_rt::print_hex
+0000000000417e4c 0000000000000092 t <console::json_tree::Parser>::hex4
+00000000004679e0 0000000000000092 t fmaximum_numf128
+0000000000467ef0 0000000000000092 t fminimum_numf128
+0000000000408bb5 0000000000000093 t console::desktop_hub::note_at::{closure#0}
+000000000040c619 0000000000000094 t <console::notice_centre::Centre>::at_ref
+0000000000419138 0000000000000094 t <console::files::Browser>::begin
+000000000041d88c 0000000000000094 t <console::calendar::Agenda>::shift
+000000000041eb45 0000000000000094 t console::block_edit::fields
+0000000000439a39 0000000000000094 t console::recent_documents::valid_name
+0000000000408d2e 0000000000000095 t console::context_help::paint::{closure#0}
+000000000042321d 0000000000000095 t console::desktop_hub::star
+0000000000434ac7 0000000000000095 t console::terminal_suite::activate
+000000000043629a 0000000000000095 t console::essentials_view::slot
+000000000040e80a 0000000000000096 t <console::help::Help>::matches
+00000000004090d2 0000000000000097 t console::terminal_suite::entry::{closure#0}
+000000000040e4ee 0000000000000098 t <console::terminal_memory::Commands>::remove
+0000000000412232 0000000000000098 t <console::dialogs::Dialog>::valid_name
+0000000000431217 0000000000000098 t console::desktop_portal::search_at
+0000000000408e22 0000000000000099 t console::notice_centre::paint::{closure#0}
+0000000000410e88 0000000000000099 t <console::notes::Notes>::open_copy
+000000000041c035 0000000000000099 t <console::pixel_studio::Studio>::export
+000000000041df80 0000000000000099 t <console::csv_table::Editor>::load
+0000000000432e4a 0000000000000099 t console::file_workflows::recent_at
+000000000044c2d4 0000000000000099 t userland_rt::writer::preflight
+000000000040c57f 000000000000009a t <console::notice_centre::Centre>::count
+000000000041a9c7 000000000000009a t <console::data_codec::Codec>::load
+000000000040bad6 000000000000009b t <console::compact_text::Packed>::capture
+000000000044ac72 000000000000009b t <console::desktop_style::Style as core::cmp::PartialEq>::eq
+0000000000440e5d 000000000000009c t console::graphics::load_files
+000000000044f210 000000000000009c t compiler_builtins::int::udiv::__udivsi3
+0000000000466340 000000000000009c t __udivsi3
+000000000041c966 000000000000009d t <console::visual_profiles::Profiles>::new
+000000000041c84c 000000000000009e t <console::text_pipeline::Pipeline>::header
+000000000042bf0d 000000000000009e t console::editing_suite::select
+00000000004574d0 000000000000009e t compiler_builtins::math::partial_availability::ldexpf
+000000000045ffe0 000000000000009e t compiler_builtins::math::libm_math::scalbn::scalbnf
+0000000000468ac0 000000000000009e t ldexpf
+0000000000408ebb 00000000000000a0 t console::desktop_portal::link_at::{closure#0}
+000000000045a8c0 00000000000000a0 t compiler_builtins::float::conv::__floattidf
+000000000045aed0 00000000000000a0 t compiler_builtins::float::conv::__fixdfti
+0000000000462f90 00000000000000a0 t __fixdfti
+0000000000463840 00000000000000a0 t __floattidf
+000000000044e280 00000000000000a1 t compiler_builtins::int::mul::__rust_u128_mulo
+000000000044f370 00000000000000a1 t compiler_builtins::int::udiv::__umoddi3
+000000000044a1e3 00000000000000a1 t <console::pixel_studio::Studio>::import::token
+00000000004656e0 00000000000000a1 t __rust_u128_mulo
+00000000004664a0 00000000000000a1 t __umoddi3
+00000000004374a6 00000000000000a2 t console::essentials_view::preview
+000000000040c490 00000000000000a3 t <console::desktop_style::Dock>::ids
+0000000000444cbf 00000000000000a3 t console::graphics::accept_monitor
+000000000041418f 00000000000000a4 t <console::workspace::Workspace>::apply_replacement
+0000000000431547 00000000000000a4 t console::desktop_preset::read_settings
+0000000000440cbd 00000000000000a4 t console::controls::number
+0000000000462df0 00000000000000a4 t __extendsftf2
+0000000000422dac 00000000000000a6 t console::essentials::secondary
+0000000000450be0 00000000000000a6 t compiler_builtins::math::full_availability::rint
+0000000000451500 00000000000000a6 t compiler_builtins::math::full_availability::roundeven
+000000000045a960 00000000000000a6 t compiler_builtins::float::conv::__floattisf
+00000000004638e0 00000000000000a6 t __floattisf
+0000000000468d90 00000000000000a6 t rint
+00000000004690d0 00000000000000a6 t roundeven
+000000000040bbf6 00000000000000a7 t <console::edit_history::Snapshot>::capture
+000000000040fd7c 00000000000000a7 t <console::notes::Notes>::edit
+0000000000412833 00000000000000a7 t <console::calendar::Date>::write
+0000000000430b44 00000000000000a7 t console::desktop_portal::link_at
+0000000000463260 00000000000000a7 t __fixtfti
+000000000043433b 00000000000000a9 t console::terminal_suite::select
+000000000044e4a0 00000000000000a9 t compiler_builtins::int::mul::__mulosi4
+000000000044efb0 00000000000000a9 t compiler_builtins::int::udiv::__udivmodsi4
+0000000000464b90 00000000000000a9 t __mulosi4
+00000000004661a0 00000000000000a9 t __udivmodsi4
+000000000041aa61 00000000000000ab t <console::data_codec::Codec>::convert
+0000000000462cb0 00000000000000ab t __extendhftf2
+000000000041660d 00000000000000ac t <console::calculator::Calculator>::memory_action
+000000000040ac4d 00000000000000ad t console::rx_echo
+000000000041a65b 00000000000000ad t <console::calculator::Parser>::expression
+000000000041e7e4 00000000000000ad t <console::worksheet::Parser>::expr
+000000000041300e 00000000000000ae t <console::document::Document>::validate
+0000000000445657 00000000000000b0 t console::graphics::echo
+0000000000467a80 00000000000000b0 t fmaximum_numf16
+00000000004137a6 00000000000000b3 t <console::csv_table::Table>::swap
+0000000000467f90 00000000000000b3 t fminimum_numf16
+000000000044f150 00000000000000b4 t compiler_builtins::int::udiv::__udivdi3
+0000000000466000 00000000000000b4 t __udivdi3
+0000000000463990 00000000000000b6 t __floattitf
+000000000044dc60 00000000000000b7 t compiler_builtins::mem::strlen
+0000000000433495 00000000000000b7 t console::terminal_suite::selected_command
+000000000042d164 00000000000000b8 t console::template_fill::pair
+00000000004128da 00000000000000b9 t <console::calendar::Date>::weekday
+0000000000412b19 00000000000000b9 t <console::document::Document>::rows
+000000000040b94c 00000000000000bb t <console::file_places::Places>::toggle
+000000000041c397 00000000000000bb t <console::text_pipeline::Pipeline>::load
+000000000042b1a5 00000000000000bb t console::desktop_suite::restore
+000000000044e3e0 00000000000000bc t compiler_builtins::int::mul::__mulodi4
+0000000000464ad0 00000000000000bc t __mulodi4
+0000000000409506 00000000000000bd t console::door_write
+000000000042efdd 00000000000000bd t console::creative_suite::activate
+0000000000465420 00000000000000bd t __powitf2
+000000000041880e 00000000000000be t <console::worksheet::Sheet>::export
+000000000041de89 00000000000000be t <console::clipboard::Clips>::remove
+000000000044f2b0 00000000000000be t compiler_builtins::int::udiv::__udivti3
+00000000004567f0 00000000000000be t compiler_builtins::math::partial_availability::ldexp
+000000000045ff20 00000000000000be t compiler_builtins::math::libm_math::scalbn::scalbn
+0000000000468a00 00000000000000be t ldexp
+000000000044ec80 00000000000000bf t compiler_builtins::int::sdiv::__moddi3
+0000000000464620 00000000000000bf t __moddi3
+0000000000410dc8 00000000000000c0 t <console::notes::Notes>::close_tab
+000000000044f4a0 00000000000000c0 t compiler_builtins::int::udiv::__umodti3
+0000000000411c47 00000000000000c1 t <console::canvas::Wallpaper>::at
+000000000041d6f0 00000000000000c3 t <console::session::Session>::open
+000000000044dac0 00000000000000c3 t compiler_builtins::mem::bcmp
+000000000044db90 00000000000000c3 t compiler_builtins::mem::memcmp
+0000000000402b2e 00000000000000c4 t <console::pointer::Pointer>::hide::<console::graphics::NativePixels>
+000000000041638f 00000000000000c4 t <console::workspace::Workspace>::close_tab
+0000000000406f55 00000000000000c5 t console::note_guard::replace::<1024>
+000000000040bc9d 00000000000000c6 t <console::file_compare::Capture>::set
+00000000004520a0 00000000000000c6 t compiler_builtins::math::partial_availability::tan
+0000000000457010 00000000000000c6 t compiler_builtins::math::partial_availability::acoshf
+0000000000462ad0 00000000000000c6 t __extenddftf2
+000000000041759c 00000000000000c7 t <console::edit_history::History>::sync
+000000000042fec8 00000000000000c7 t console::desktop_portal::count
+0000000000469880 00000000000000c7 t strlen
+000000000042d09c 00000000000000c8 t console::preview_tools::unsigned
+000000000041acd8 00000000000000cb t <console::task_board::Board>::load
+000000000041ab53 00000000000000cd t <console::note_merge::Lines>::new
+0000000000430a76 00000000000000ce t console::desktop_portal::source
+000000000044eaa0 00000000000000ce t compiler_builtins::int::sdiv::__divsi3
+00000000004621d0 00000000000000ce t __divsi3
+00000000004126ff 00000000000000cf t <console::calendar::Date>::parse
+000000000044bd80 00000000000000cf t core::slice::memchr::memchr_aligned
+00000000004188f6 00000000000000d0 t <console::files::Browser>::selected_row
+000000000042fc46 00000000000000d0 t console::desktop_portal::jump
+000000000043ad84 00000000000000d1 t console::productivity_view::buttons
+000000000044eed0 00000000000000d2 t compiler_builtins::int::udiv::__udivmoddi4
+00000000004660c0 00000000000000d2 t __udivmoddi4
+0000000000468f90 00000000000000d3 t rintf16
+00000000004692d0 00000000000000d3 t roundevenf16
+0000000000417aad 00000000000000d5 t <console::canvas::Paint>::at
+0000000000433685 00000000000000d5 t console::terminal_suite::entry
+000000000044c6c9 00000000000000d6 t userland_rt::print_dec
+00000000004280ea 00000000000000d6 t console::accessibility::apply
+0000000000416139 00000000000000d7 t <console::workspace::Workspace>::open
+000000000041e248 00000000000000d7 t <console::file_jobs::Queue>::matches
+0000000000468eb0 00000000000000d7 t rintf128
+00000000004691f0 00000000000000d7 t roundevenf128
+000000000040e916 00000000000000d8 t <console::fonts::Font>::glyph
+000000000041e8b9 00000000000000d8 t <console::worksheet::Parser>::product
+0000000000463f30 00000000000000d8 t __gnu_f2h_ieee
+0000000000465ab0 00000000000000d8 t __truncsfhf2
+0000000000422cd3 00000000000000d9 t console::essentials::activate
+0000000000423a04 00000000000000d9 t console::desktop_hub::select
+000000000043fad5 00000000000000d9 t console::canvas::rect
+00000000004174c1 00000000000000db t <console::document_ops::Channel>::submit
+0000000000427ebb 00000000000000db t console::productivity::activate
+000000000040e618 00000000000000e0 t <console::desktop_navigation::Trail>::record
+000000000043354c 00000000000000e0 t console::terminal_suite::sync
+0000000000413bce 00000000000000e1 t <console::csv_table::Table>::resize
+000000000044e780 00000000000000e1 t compiler_builtins::int::sdiv::__divmodsi4
+000000000044e9b0 00000000000000e1 t compiler_builtins::int::sdiv::__divdi3
+00000000004620c0 00000000000000e1 t __divdi3
+000000000044beb8 00000000000000e3 t userland_rt::call_deadline_us
+0000000000466970 00000000000000e4 t ceilf128
+000000000040e6f8 00000000000000e5 t <console::help::Help>::key
+0000000000455d30 00000000000000e5 t compiler_builtins::math::partial_availability::coshf
+0000000000466dc0 00000000000000e5 t floorf128
+0000000000411d08 00000000000000e7 t <console::damage::Damage>::add
+0000000000416526 00000000000000e7 t <console::calculator::Calculator>::insert_value
+000000000044f060 00000000000000e9 t compiler_builtins::int::udiv::__udivmodti4
+0000000000466250 00000000000000e9 t __udivmodti4
+0000000000401fce 00000000000000ea t <console::desktop::Desktop>::cell::<console::graphics::NativePixels>
+00000000004020b8 00000000000000ea t <console::desktop::Desktop>::cell::<console::graphics::Hidden>
+000000000041baf5 00000000000000ee t <console::file_compare::Comparison>::verdict
+0000000000430988 00000000000000ee t console::desktop_portal::select
+000000000041ea56 00000000000000ef t console::block_edit::lines
+0000000000469780 00000000000000f6 t sqrtf16
+000000000043982c 00000000000000f7 t console::notebook_replace::render
+0000000000446f42 00000000000000f9 t console::wide_math::divide
+000000000044edd0 00000000000000fa t compiler_builtins::int::sdiv::__modti3
+0000000000464770 00000000000000fa t __modti3
+000000000041347c 00000000000000fb t <console::snippets::Library>::check_name
+000000000041b7c9 00000000000000fb t <console::contact_book::Book>::matches
+000000000040bd63 00000000000000fc t <console::file_history::History>::visit
+0000000000440d61 00000000000000fc t console::controls::button_on
+00000000004382a8 00000000000000fd t console::personalization::control
+0000000000414091 00000000000000fe t <console::workspace::Workspace>::replace_note
+000000000040fc7d 00000000000000ff t <console::notes::Notes>::copy
+000000000049cdc0 0000000000000100 d console::RX_BUF
+000000000047f7e7 0000000000000100 r core::unicode::unicode_data::white_space::WHITESPACE_MAP
+0000000000481dd0 0000000000000100 r compiler_builtins::math::libm_math::generic::sqrt::RSQRT_TAB
+0000000000412f0d 0000000000000101 t <console::document::Document>::position
+000000000041980a 0000000000000101 t <console::files::Browser>::travel
+000000000044eb70 0000000000000101 t compiler_builtins::int::sdiv::__divti3
+0000000000462820 0000000000000101 t __divti3
+000000000040c6ad 0000000000000107 t <console::notice_centre::Centre>::accepts
+000000000041c290 0000000000000107 t <console::desktop_style::Style>::validate
+00000000004281c0 0000000000000109 t console::command_index::score
+0000000000445e74 0000000000000109 t console::file_jobs::destination
+0000000000456f00 0000000000000109 t compiler_builtins::math::partial_availability::tanhf
+000000000044e670 000000000000010a t compiler_builtins::int::sdiv::__divmoddi4
+000000000040925e 000000000000010b t console::markup::paint::{closure#0}
+00000000004556c0 000000000000010c t compiler_builtins::math::partial_availability::acosh
+000000000041f737 000000000000010d t console::block_edit::prepare
+000000000044e050 0000000000000110 t compiler_builtins::int::trailing_zeros::__ctzti2
+00000000004459e3 0000000000000114 t console::notebook::complete
+0000000000439923 0000000000000116 t console::notebook_replace::measure
+00000000004570e0 0000000000000116 t compiler_builtins::math::partial_availability::asinhf
+000000000043896b 0000000000000117 t console::pointer_capture::scroll
+000000000045b0b0 0000000000000117 t compiler_builtins::float::trunc::__truncdfsf2
+0000000000465990 0000000000000117 t __truncdfsf2
+0000000000412501 0000000000000118 t <console::activity::Activity>::clear_read
+000000000044de20 0000000000000119 t compiler_builtins::int::leading_zeros::__clzti2
+000000000041334b 000000000000011d t <console::launcher::Launcher>::rebuild
+000000000041e062 000000000000011d t <console::csv_table::Editor>::commit
+0000000000425f98 000000000000011d t console::context_help::paint
+000000000044e160 000000000000011e t compiler_builtins::int::mul::__rust_i128_mulo
+000000000044e550 000000000000011e t compiler_builtins::int::mul::__muloti4
+0000000000464c40 000000000000011e t __muloti4
+0000000000465520 000000000000011e t __rust_i128_mulo
+000000000045e6c0 000000000000011f t compiler_builtins::math::libm_math::sqrt::sqrtf
+0000000000407d71 0000000000000121 t console::files::button::<console::damage::Clip<console::graphics::NativePixels>>
+0000000000430ea4 0000000000000121 t console::desktop_portal::activate
+00000000004573a0 0000000000000121 t compiler_builtins::math::partial_availability::hypotf
+0000000000420f0d 0000000000000122 t console::components::readiness
+000000000042ff8f 0000000000000122 t console::desktop_portal::score
+000000000044086e 0000000000000122 t console::calendar::parse_entry
+0000000000456dd0 0000000000000122 t compiler_builtins::math::partial_availability::sinhf
+000000000041a179 0000000000000125 t <console::json_tree::Explorer>::load
+00000000004688c0 0000000000000126 t fmodf16
+000000000044a0ba 0000000000000129 t <console::contact_book::Book>::import::row
+000000000041c164 000000000000012c t <console::desktop_style::Style>::compose
+0000000000465860 000000000000012c t __truncdfhf2
+0000000000444b91 000000000000012e t console::graphics::request_event
+00000000004123d0 0000000000000131 t <console::monitor::Monitor>::complete
+0000000000445af7 0000000000000136 t console::file_copy::path
+0000000000412bd2 0000000000000138 t <console::document::Document>::place
+000000000044e870 000000000000013a t compiler_builtins::int::sdiv::__divmodti4
+0000000000434b5c 000000000000013c t console::workflow_suite::run
+0000000000450700 000000000000013c t compiler_builtins::math::full_availability::fmaf
+00000000004530f0 000000000000013d t compiler_builtins::math::partial_availability::cosh
+000000000041059c 000000000000013e t <console::notes::Notes>::edited
+0000000000440657 000000000000013e t console::finance::decimal
+00000000004457f2 000000000000013e t console::graphics::read_file
+000000000041a887 0000000000000140 t <console::calculator::Parser>::product
+000000000044044b 0000000000000147 t console::markup::classify
+0000000000450c90 0000000000000149 t compiler_builtins::math::full_availability::cbrtf
+000000000041b8f6 000000000000014b t <console::file_compare::Comparison>::difference
+0000000000413607 0000000000000153 t <console::snippets::Library>::capture
+00000000004454e3 000000000000015a t console::graphics::submit_document
+000000000041a72c 000000000000015b t <console::calculator::Parser>::factor
+000000000041312f 000000000000015c t <console::launcher::Launcher>::score
+00000000004559e0 000000000000015c t compiler_builtins::math::partial_availability::asinh
+0000000000416210 000000000000015d t <console::workspace::Workspace>::handle
+000000000042b6a5 000000000000015d t console::editing_suite::apply
+000000000040a1b9 000000000000015f t console::deliver_action
+00000000004230be 000000000000015f t console::desktop_hub::run
+0000000000429bbe 0000000000000162 t console::desktop_suite::comparison_jump
+00000000004552b0 0000000000000165 t compiler_builtins::math::partial_availability::tanh
+0000000000465e90 0000000000000167 t __trunctfsf2
+0000000000454c20 000000000000016d t compiler_builtins::math::partial_availability::sinh
+000000000045f040 000000000000016f t compiler_builtins::math::libm_math::k_sin::k_sin
+0000000000412d5a 0000000000000171 t <console::document::Document>::replace
+00000000004129a6 0000000000000173 t <console::document::Document>::edit
+000000000042c17a 0000000000000173 t console::editing_suite::activate
+0000000000408f5b 0000000000000177 t console::file_workflows::recent_at::{closure#0}
+000000000044c3e7 0000000000000177 t userland_rt::streams::path
+000000000044c032 0000000000000177 t <userland_rt::services::Native as userland_rt::streams::Transport>::lookup
+0000000000465b90 000000000000017a t __trunctfdf2
+000000000040c315 000000000000017b t <console::command_index::Index>::rebuild
+0000000000440f13 000000000000017d t console::graphics::accept_files
+000000000044d940 000000000000017e t compiler_builtins::mem::impls::compare_bytes::{closure#3}
+0000000000425e1a 000000000000017e t console::context_help::lines
+0000000000465d10 000000000000017e t __trunctfhf2
+000000000042fd48 0000000000000180 t console::desktop_portal::open
+0000000000425a4b 0000000000000181 t console::contact_book::validate
+00000000004021a2 0000000000000189 t <console::desktop::Desktop>::echo::<console::graphics::NativePixels>
+000000000040232b 0000000000000189 t <console::desktop::Desktop>::echo::<console::graphics::Hidden>
+0000000000457200 000000000000018a t compiler_builtins::math::partial_availability::atan2f
+0000000000434c98 000000000000018b t console::workflow_suite::action
+000000000044a284 000000000000018b t <console::outline::Entries as core::iter::traits::iterator::Iterator>::next
+000000000045e530 000000000000018f t compiler_builtins::math::libm_math::sqrt::sqrt
+0000000000416b3e 0000000000000190 t <console::calculator::Calculator>::navigate
+0000000000409374 0000000000000192 t console::workbench::paint::{closure#2}
+000000000040e35c 0000000000000192 t <console::terminal_memory::Commands>::record
+0000000000461470 0000000000000194 t compiler_builtins::math::libm_math::rem_pio2f::rem_pio2f
+0000000000416cce 0000000000000196 t <console::note_merge::Merge>::load
+00000000004169a1 000000000000019d t <console::calculator::Calculator>::click
+0000000000453490 00000000000001a5 t compiler_builtins::math::partial_availability::erff
+0000000000455ff0 00000000000001aa t compiler_builtins::math::partial_availability::exp2f
+000000000042bfcf 00000000000001ab t console::editing_suite::prepare
+0000000000418662 00000000000001ac t <console::worksheet::Sheet>::recalculate
+0000000000440a8a 00000000000001ae t console::controls::name_label
+000000000040ea57 00000000000001af t <console::notes::Notes>::checkpoint
+000000000045e380 00000000000001af t compiler_builtins::math::libm_math::logf::logf
+0000000000419fc4 00000000000001b5 t <console::files::Browser>::navigate
+000000000040f37c 00000000000001b9 t <console::notes::Notes>::line_action
+000000000041dc88 00000000000001c2 t <console::clipboard::Clips>::push
+0000000000443da8 00000000000001c2 t console::graphics::finish_frame
+000000000045a440 00000000000001c4 t compiler_builtins::float::mul::__mulsf3
+0000000000455e20 00000000000001ca t compiler_builtins::math::partial_availability::erfcf
+0000000000461950 00000000000001cb t <compiler_builtins::math::libm_math::support::big::u256 as compiler_builtins::math::libm_math::support::int_traits::narrowing_div::NarrowingDiv>::unchecked_narrowing_div_rem
+0000000000438b9b 00000000000001cc t console::terminal_reader::capture
+000000000043ff02 00000000000001d0 t console::canvas::shadow
+0000000000432c74 00000000000001d6 t console::file_workflows::open_with
+0000000000455b40 00000000000001e8 t compiler_builtins::math::partial_availability::atan2
+0000000000456be0 00000000000001e9 t compiler_builtins::math::partial_availability::log2f
+000000000040ad25 00000000000001eb t console::rx_thread
+000000000040c7b4 00000000000001eb t <console::file_workflows::Suite>::remember
+000000000041ada3 00000000000001ef t <console::task_board::Board>::scan
+00000000004648e0 00000000000001ef t __mulhf3
+000000000044bb50 00000000000001f3 t core::str::converts::from_utf8
+00000000004596d0 00000000000001f9 t compiler_builtins::float::add::__addsf3
+0000000000421beb 00000000000001fd t console::essentials::field
+00000000004176af 00000000000001fe t <console::edit_history::History>::allocate
+000000000040fe23 0000000000000200 t <console::notes::Notes>::find
+00000000004178ad 0000000000000200 t <console::file_preview::Preview>::pages
+00000000004024b4 0000000000000205 t <console::desktop::Desktop>::write::<console::graphics::NativePixels>
+00000000004026b9 0000000000000205 t <console::desktop::Desktop>::write::<console::graphics::Hidden>
+000000000040e156 0000000000000206 t <console::terminal_memory::Commands>::save
+000000000045a230 0000000000000208 t compiler_builtins::float::mul::__muldf3
+00000000004557d0 0000000000000209 t compiler_builtins::math::partial_availability::asinf
+00000000004189c6 0000000000000210 t <console::files::Browser>::complete_preview
+0000000000482e50 0000000000000218 d console::graphics::EVENTS
+0000000000457570 000000000000021a t compiler_builtins::math::partial_availability::log10f
+000000000040bea2 000000000000021e t <console::integer_expr::Parser>::atom
+000000000041afc1 000000000000021f t <console::task_board::Board>::commit
+000000000041037a 0000000000000222 t <console::notes::Notes>::action
+000000000045a000 0000000000000222 t compiler_builtins::float::div::__divsf3
+00000000004616a0 0000000000000228 t compiler_builtins::math::libm_math::rem_pio2::rem_pio2::medium
+000000000043c629 000000000000022b t console::desktop_portal_view::home
+000000000040ec06 0000000000000230 t <console::notes::Notes>::switch_tab
+0000000000459490 0000000000000232 t compiler_builtins::float::add::__adddf3
+000000000040c0c0 0000000000000235 t <console::integer_expr::Parser>::expr
+0000000000425bdf 000000000000023b t console::context_help::paragraphs
+0000000000451ab0 0000000000000242 t compiler_builtins::math::partial_availability::erf
+000000000041841f 0000000000000243 t <console::json_tree::Parser>::string
+0000000000430c61 0000000000000243 t console::desktop_portal::resolve
+0000000000431303 0000000000000244 t console::desktop_preset::export_parts
+0000000000445c2d 0000000000000247 t console::file_jobs::plan_notes
+0000000000416e64 000000000000024b t <console::note_merge::Merge>::accept
+000000000045fcd0 000000000000024b t compiler_builtins::math::libm_math::log1pf::log1pf
+0000000000450f20 000000000000024d t compiler_builtins::math::full_availability::fmodf
+0000000000430fc5 0000000000000252 t console::desktop_portal::save_link
+0000000000413db4 000000000000025d t <console::workbench::Panel>::count
+0000000000469520 000000000000025e t sqrtf128
+0000000000410ad8 000000000000025f t <console::notes::Notes>::tool_key
+0000000000453230 000000000000025f t compiler_builtins::math::partial_availability::erfc
+0000000000417b82 0000000000000267 t <console::repaint::NoteView>::new
+000000000041d920 000000000000026e t <console::calendar::Agenda>::import
+000000000045e7e0 000000000000026f t compiler_builtins::math::libm_math::atanf::atanf
+000000000043aed3 0000000000000274 t console::desktop_suite_view::entry
+000000000044d300 0000000000000277 t compiler_builtins::float::add::add::<f16>
+000000000045cae0 0000000000000278 t compiler_builtins::math::libm_math::log::log
+0000000000410729 000000000000027b t <console::notes::Notes>::import
+000000000042f9b9 000000000000028d t console::desktop_portal::run
+0000000000455420 0000000000000292 t compiler_builtins::math::partial_availability::acosf
+000000000042573a 0000000000000296 t console::input_field::paint_bytes
+0000000000459d50 00000000000002a2 t compiler_builtins::float::div::__divdf3
+0000000000431b35 00000000000002a3 t console::file_workflows::drive
+0000000000410023 00000000000002a4 t <console::notes::Notes>::click
+000000000042bc63 00000000000002aa t console::editing_suite::handle
+000000000041caff 00000000000002c6 t <console::finance::Finance>::calculate
+0000000000427bf3 00000000000002c8 t console::productivity::reload
+00000000004232b2 00000000000002cc t console::desktop_hub::action
+000000000043fc34 00000000000002ce t console::canvas::label
+00000000004138c3 00000000000002cf t <console::csv_table::Table>::parse
+000000000041a2c9 00000000000002cf t <console::json_tree::Explorer>::format
+000000000044cff0 00000000000002d0 t veridian_shared::d3_contract::d3_tagged_name_ok
+000000000045e0a0 00000000000002dc t compiler_builtins::math::libm_math::expf::expf
+00000000004166b9 00000000000002e8 t <console::calculator::Calculator>::key
+000000000042dee7 00000000000002f2 t console::creative_suite::field
+0000000000400452 00000000000002f3 t <console::help::Help>::paint::<console::damage::Clip<console::graphics::NativePixels>>
+0000000000453950 00000000000002f4 t compiler_builtins::math::partial_availability::log2
+0000000000453640 00000000000002fd t compiler_builtins::math::partial_availability::exp2
+000000000040f596 000000000000030f t <console::notes::Notes>::replace_matches
+00000000004508c0 0000000000000313 t compiler_builtins::math::full_availability::fmod
+00000000004394f1 0000000000000315 t console::desktop_hub_view::catalog
+0000000000411ec5 0000000000000316 t <console::desktop::Desktop>::refresh_search
+00000000004568b0 0000000000000322 t compiler_builtins::math::partial_availability::log10
+000000000040196c 0000000000000331 t <console::desktop::Desktop>::history_controls::<console::damage::Clip<console::graphics::NativePixels>>
+0000000000401c9d 0000000000000331 t <console::desktop::Desktop>::history_controls::<console::graphics::NativePixels>
+00000000004400d2 000000000000033e t console::canvas::stroke
+000000000041fc6d 000000000000033f t console::components::base
+000000000045f550 000000000000035b t compiler_builtins::math::libm_math::log1p::log1p
+00000000004080a4 000000000000035c t console::outline::paint::<console::damage::Clip<console::graphics::NativePixels>>
+000000000042db29 000000000000037e t console::creative_suite::run
+0000000000451d10 0000000000000381 t compiler_builtins::math::partial_availability::sin
+000000000041f8ea 0000000000000383 t console::components::scene_with_hint
+000000000043f74c 0000000000000389 t console::canvas::rounded_border
+0000000000434e23 000000000000038e t console::workflow_suite::handle
+0000000000433f9f 000000000000039c t console::terminal_suite::handle
+000000000045f1b0 000000000000039f t compiler_builtins::math::libm_math::k_tan::k_tan
+000000000040f8d9 00000000000003a4 t <console::notes::Notes>::key
+000000000045d930 00000000000003a5 t compiler_builtins::math::libm_math::atan::atan
+00000000004328cd 00000000000003a7 t console::file_workflows::activate
+000000000042b2fc 00000000000003a9 t console::editing_suite::mark
+000000000043243f 00000000000003af t console::file_workflows::handle
+000000000043160e 00000000000003b2 t console::desktop_preset::parse
+0000000000446b8e 00000000000003b4 t console::wide_math::native_self_check
+000000000044d580 00000000000003b6 t compiler_builtins::float::add::add::<f128>
+000000000045dce0 00000000000003bd t compiler_builtins::math::libm_math::erff::erfc2
+0000000000464d70 00000000000003be t __multf3
+0000000000449c89 00000000000003cf t console::workbench::activate
+0000000000447ccf 00000000000003d5 t console::workbench::handle_existing
+00000000004829c8 00000000000003f0 d console::monitor::EXCHANGE
+000000000043db90 00000000000003f8 t console::file_workflows_view::paint
+000000000045c6e0 00000000000003f9 t compiler_builtins::math::libm_math::exp::exp
+000000000041c452 00000000000003fa t <console::text_pipeline::Pipeline>::build
+000000000042f5bd 00000000000003fc t console::delimiter_scan::scan
+00000000004052c5 0000000000000405 t <console::file_inspect::Inspection>::paint::<console::damage::Clip<console::graphics::NativePixels>>
+000000000041bc24 0000000000000411 t <console::pixel_studio::Studio>::draw
+00000000004170af 0000000000000412 t <console::note_merge::Merge>::compare
+000000000045f8b0 0000000000000418 t compiler_builtins::math::libm_math::expm1f::expm1f
+000000000041b3ad 000000000000041c t <console::contact_book::Book>::import
+0000000000445f7d 000000000000041d t console::file_jobs::plan_copies
+000000000043e07d 0000000000000423 t console::terminal_suite_view::list
+000000000042b83d 0000000000000426 t console::editing_suite::action
+0000000000418c56 0000000000000442 t <console::files::Browser>::key
+0000000000452690 0000000000000448 t compiler_builtins::math::partial_availability::asin
+0000000000482560 0000000000000468 d console::file_exchange::EXCHANGE
+0000000000437dfa 000000000000046a t console::personalization::handle
+000000000049df30 0000000000000478 d console::graphics::POINTER
+000000000041e36b 0000000000000479 t <console::worksheet::Parser>::atom
+00000000004384e8 0000000000000483 t console::pointer_capture::handle
+000000000042357e 0000000000000486 t console::desktop_hub::handle
+0000000000421748 00000000000004a3 t console::essentials::run
+0000000000408400 00000000000004b5 t console::provider::step::<console::provider_server::Door, console::provider_server::Service>
+000000000040ee36 00000000000004c2 t <console::notes::Notes>::tool_click
+000000000040b3d2 00000000000004d0 t <console::data_digest::Digest>::load
+0000000000417f47 00000000000004d8 t <console::json_tree::Parser>::value
+0000000000426ad9 00000000000004ea t console::productivity::apply
+000000000042ca32 00000000000004f8 t console::notice_centre::handle
+00000000004515b0 00000000000004f9 t compiler_builtins::math::partial_availability::cos
+0000000000482058 0000000000000500 d console::document_ops::CHANNEL
+0000000000452170 0000000000000517 t compiler_builtins::math::partial_availability::acos
+0000000000454d90 000000000000051c t compiler_builtins::math::partial_availability::tanf
+000000000042f09a 0000000000000523 t console::creative_suite::secondary
+0000000000449763 0000000000000526 t console::workbench::handle
+0000000000402bf2 000000000000052a t <console::launcher::Launcher>::paint::<console::damage::Clip<console::graphics::NativePixels>>
+000000000044fb40 000000000000052d t compiler_builtins::math::full_availability::fma
+000000000045c1a0 0000000000000534 t compiler_builtins::math::libm_math::erf::erfc2
+0000000000426fc3 0000000000000546 t console::productivity::action
+0000000000432f3c 0000000000000559 t console::style_exchange::parse
+000000000045ea50 000000000000055c t compiler_builtins::math::libm_math::expm1::expm1
+00000000004622a0 0000000000000571 t __divtf3
+0000000000460ef0 000000000000057b t compiler_builtins::math::libm_math::rem_pio2::rem_pio2
+000000000043c854 000000000000057c t console::desktop_portal_view::list
+000000000042e1d9 00000000000005a8 t console::creative_suite::action
+000000000043d5ca 00000000000005c6 t console::file_workflows_view::list
+00000000004480a4 00000000000005c9 t console::workbench::activate_existing
+000000000043f113 00000000000005cf t console::personalization_view::paint
+0000000000404ce6 00000000000005df t <console::calculator::Calculator>::paint::<console::damage::Clip<console::graphics::NativePixels>>
+000000000043e4a0 00000000000005e1 t console::terminal_suite_view::paint
+000000000041995f 00000000000005e3 t <console::files::Browser>::rebuild
+00000000004191cc 00000000000005f6 t <console::files::Browser>::click
+0000000000450070 0000000000000603 t compiler_builtins::math::full_availability::cbrt
+0000000000452ae0 0000000000000610 t compiler_builtins::math::partial_availability::cosf
+000000000043eae9 000000000000062a t console::personalization_view::list
+00000000004561b0 0000000000000636 t compiler_builtins::math::partial_availability::hypot
+0000000000431dd8 0000000000000667 t console::file_workflows::action
+000000000042c3c0 0000000000000672 t console::notice_centre::paint
+0000000000429465 0000000000000687 t console::desktop_suite::table_edit
+000000000044c8d7 000000000000069b t userland_rt::services::create_file
+0000000000438e41 00000000000006b0 t console::desktop_hub_view::paint
+0000000000421de8 00000000000006bc t console::essentials::action
+0000000000446427 00000000000006cc t console::file_read::read
+000000000042102f 00000000000006d4 t console::data_codec::convert_inner
+00000000004343e4 00000000000006e3 t console::terminal_suite::perform
+00000000004681d0 00000000000006e8 t fmodf128
+0000000000427509 00000000000006ea t console::productivity::handle
+000000000043ce07 00000000000006ed t console::desktop_portal_view::paint
+0000000000454530 00000000000006ee t compiler_builtins::math::partial_availability::sinf
+00000000004207e3 000000000000072a t console::components::toolbar
+00000000004376ca 0000000000000730 t console::personalization::action
+0000000000444d8b 0000000000000758 t console::graphics::accept_document
+000000000041cdc5 000000000000076b t <console::repaint::Before>::invalidate
+000000000044b3c6 000000000000077b T rust_entry
+000000000040a378 00000000000007b4 t console::provider_server
+000000000041ffcc 000000000000080a t console::components::icon
+00000000004224a4 000000000000082f t console::essentials::handle
+00000000004260b5 000000000000083f t console::editing_view::paint
+000000000043375a 0000000000000845 t console::terminal_suite::action
+0000000000466f30 0000000000000855 t fmaf128
+000000000042e781 000000000000085c t console::creative_suite::handle
+000000000042d276 00000000000008b3 t console::workflow_view::paint
+00000000004300b1 00000000000008d7 t console::desktop_portal::handle
+0000000000453c50 00000000000008df t compiler_builtins::math::partial_availability::powf
+000000000041ebd9 0000000000000b3c t console::block_edit::render
+000000000040965e 0000000000000b5b t console::uart_drain_rx
+0000000000407153 0000000000000bb2 t console::session_view::paint::<console::damage::Clip<console::graphics::NativePixels>>
+000000000045cd60 0000000000000bd0 t compiler_builtins::math::libm_math::pow::pow
+000000000044706a 0000000000000c12 t console::workbench::run_existing
+0000000000443f6a 0000000000000c27 t console::graphics::route_inputs
+00000000004587d0 0000000000000cb3 t compiler_builtins::math::partial_availability::lgammaf_r
+0000000000460080 0000000000000e67 t compiler_builtins::math::libm_math::tgamma::tgamma
+000000000045b260 0000000000000f36 t compiler_builtins::math::libm_math::rem_pio2_large::rem_pio2_large
+0000000000428350 0000000000000fa4 t console::creative_view::paint
+000000000043525f 0000000000000fd7 t console::document_worker::step
+0000000000480c98 0000000000001000 r compiler_builtins::math::libm_math::exp2::TBL
+000000000049cee8 0000000000001008 d console::document_worker::COPY_BUFFER
+00000000004577c0 000000000000100c t compiler_builtins::math::partial_availability::lgamma_r
+0000000000436384 00000000000010ad t console::essentials_view::paint
+0000000000448683 00000000000010e0 t console::workbench::paint
+0000000000439bf0 0000000000001194 t console::productivity_view::paint
+0000000000400745 0000000000001227 t <console::notes::Notes>::paint::<console::damage::Clip<console::graphics::NativePixels>>
+0000000000429d9e 0000000000001407 t console::desktop_suite::handle
+000000000043b147 000000000000143d t console::desktop_suite_view::paint
+000000000040cb1e 00000000000015b5 t <console::workflow_suite::Suite>::prepare
+00000000004056ca 0000000000001818 t <console::files::Browser>::paint::<console::damage::Clip<console::graphics::NativePixels>>
+0000000000423c26 0000000000001b14 t console::file_worker::run
+000000000040311c 0000000000001bca t <console::workspace::Workspace>::paint::<console::damage::Clip<console::graphics::NativePixels>>
+0000000000414233 0000000000001e9e t <console::workspace::Workspace>::handle_application
+0000000000483068 00000000000025e8 d console::graphics::DESKTOP
+0000000000441090 0000000000002d18 t console::graphics::compose_step
+0000000000485650 0000000000017770 d console::graphics::WORKSPACE

@@ -1,0 +1,13 @@
+{
+  "exit": 0,
+  "source_sha256": {
+    "console/src/block_edit.rs": "abf531e16ad490eb8a0f22b7fc6c311f1c49d452a48ef99d5482a208e85c8fdd",
+    "console/src/delimiter_scan.rs": "8c6db1ebea7964ea5c652d0ad1e7712922e61b7fea057f287ed9056bb73c4005",
+    "console/src/note_marks.rs": "692345307c83a3f0ab77fa39f8e5fb5c0add6fe9c32e606ed89372d628090915",
+    "console/src/editing_suite.rs": "00c304cc5b46fc012f8190e6eae5feeb01c06c2a19f506f36fa1c9aa0993f934",
+    "console/src/editing_view.rs": "7bc3b9ab72ec8034bddec2fa03d59213f94bbdd1c60960b65b1e1f050c34edaf",
+    "console/src/command_index.rs": "1b6b3b4b53eaa3c1fa05b5d843cf3d1533f890489575ac1ea73f22a8b3aa031b",
+    "kernel/tests/r01a-host/fixtures/u81_terminal.rs.in": "b943bae5de8b36dfe67d88d9c3381c1168c2858a064c9f9b12a8e7b387db62b1",
+    "kernel/tests/r01a-host/fixtures/u82_editing.rs.in": "db3938b9a610612cda8967d6a41776c856accf3ad20bdca0fcef395ef56b04f5"
+  }
+}

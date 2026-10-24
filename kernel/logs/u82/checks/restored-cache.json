@@ -1,0 +1,61 @@
+{
+  "reason": "Temporary byte-verified archive of inactive generated native metadata for separate host library compilation; restored before native build.",
+  "files": [
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/debug/build/core/0c26ef2bd74962c1/out/libcore-0c26ef2bd74962c1.rmeta",
+      "archive": "/workspace/scratch/u80-cache-recovery/core-0.rmeta.gz",
+      "bytes": 63594497,
+      "sha256": "9fa89e08657ff682d54bf69eecde96e9ed2e0f09b3740d02700c4da7fc0d3a38",
+      "archive_sha256": "4513221112274fb16331875dd8157abcd58a6369bf44f4710d4c4fca16dd6bdb",
+      "restored": true
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/debug/build/core/093cc20c601d90c4/out/libcore-093cc20c601d90c4.rmeta",
+      "archive": "/workspace/scratch/u80-cache-recovery/core-2.rmeta.gz",
+      "bytes": 63522306,
+      "sha256": "8b338156052beb763a7a8f369f104715ba424d89c5e929db51d8db77697cb755",
+      "archive_sha256": "5622319d81a0384b7c77d3e8602388ee5c8f8edd8b56847d9a813ca423c14a0a",
+      "restored": true
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/core/61a4789a21035cb3/out/libcore-61a4789a21035cb3.rmeta",
+      "archive": "/workspace/scratch/u81-cache-recovery/core-2.rmeta.gz",
+      "bytes": 67628809,
+      "sha256": "759def0c99de87faeabd9b6c169e088a918f833e50968cfecd23d3af611da97f",
+      "archive_sha256": "a9b854fca24a5d373649845db36ff78468110ae730c2cbbc52ce71eb2a06fdf4",
+      "restored": true
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/core/79e9e95126ea30c7/out/libcore-79e9e95126ea30c7.rmeta",
+      "archive": "/workspace/scratch/u81-cache-recovery/core-3.rmeta.gz",
+      "bytes": 67628809,
+      "sha256": "57b089c46ad6fb650392c3d949502498ef9a48e30179249aead57afefd4d06ad",
+      "archive_sha256": "9bb916ea91cd58049c7666673740a37618de3091e1ba21441c3604ea64d141e3",
+      "restored": true
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/core/f250ebee0e1266f1/out/libcore-f250ebee0e1266f1.rmeta",
+      "archive": "/workspace/scratch/u81-cache-recovery/core-4.rmeta.gz",
+      "bytes": 67628809,
+      "sha256": "050542d3bd1fd6a8f21258987a0b776b8e62e07096221b8247630a1abb308117",
+      "archive_sha256": "9565ad1fa1dec4ca88778cd2ee0f41c97d6eb66ce71c405e2ce56b72ec1871ab",
+      "restored": true
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-none/release/build/core/f2a6a112168a74e3/out/libcore-f2a6a112168a74e3.rmeta",
+      "archive": "/workspace/scratch/u81-cache-recovery/core-5.rmeta.gz",
+      "bytes": 67628809,
+      "sha256": "417afe85fd878a1f5b91f55cffdbb00feb302f1e0352aedb498a9d3773fce2e2",
+      "archive_sha256": "e41695bf9ab900244f7d65f5aa2ec5a769e7a1afbf132f4a8b8f0c92d87b994b",
+      "restored": true
+    },
+    {
+      "path": "/workspace/scratch/veridian-kernel-target/x86_64-unknown-uefi/release/build/core/240e9a1d5e4a9a5f/out/libcore-240e9a1d5e4a9a5f.rmeta",
+      "archive": "/workspace/scratch/u80-cache-recovery/core-1.rmeta.gz",
+      "bytes": 67603700,
+      "sha256": "07c0306562ced645778a0f1bcfc6926601d590198c200c332da97df5591d9f79",
+      "archive_sha256": "93b2b726ea3aa45926410e7e4e68c226fcbbb9ebcdee99e18b55199901a9726a",
+      "restored": true
+    }
+  ]
+}
