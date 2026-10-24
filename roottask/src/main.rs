@@ -78,10 +78,11 @@ fn syscall2(nr: u64, a1: u64, a2: u64) -> u64 {
             lateout("rdx") _,
             lateout("r10") _,
             lateout("r8") _,
-            lateout("r9") _,
-            lateout("r12") _,
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack)
@@ -102,10 +103,11 @@ fn syscall5(nr: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64) -> u64 {
             inout("rdx") a3 => _,
             inout("r10") a4 => _,
             inout("r8") a5 => _,
-            lateout("r9") _,
-            lateout("r12") _,
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack)

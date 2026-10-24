@@ -17,9 +17,10 @@ pub unsafe fn syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
-            lateout("r12") _,
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -52,8 +53,9 @@ pub unsafe fn syscall7(
             inout("r8") arg5 => _,
             inout("r9") arg6 => _,
             inout("r12") arg7 => _,
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -261,7 +263,7 @@ pub fn ipc_reply_recv(
             inout("r12") cptrs_ptr => out_cap_slots_ptr,
             inout("r14") out as *mut RecvOutput as u64 => _,
             in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
-            lateout("r13") _,
+            inout("r13") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)

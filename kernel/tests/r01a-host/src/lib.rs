@@ -7260,6 +7260,12 @@ pub mod sec13_virtio_owner;
 #[cfg(test)]
 pub mod lane13_resume_frame_atomicity;
 
+// Hark lane B5 (K-1): every return to ring 3 defines every GPR -- the IPC
+// fastpath SYSRET zeroes R8/R9/R10 (were kernel scratch) and the first
+// ring-3 entry zeroes all scratch GPRs.
+#[cfg(test)]
+pub mod b5_sysret_scrub;
+
 // Lane-11 (exec-loader): unified canonical user-half bound — kernel
 // load_elf shares USER_CANONICAL_TOP + 1 with the syscall layer and
 // init's elfplan, validates all PT_LOADs before mapping, and honors the

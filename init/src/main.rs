@@ -923,9 +923,10 @@ fn echo_srv_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5: 
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
-            lateout("r12") _,
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -958,8 +959,9 @@ fn echo_srv_syscall7(
             inout("r8") arg5 => _,
             inout("r9") arg6 => _,
             inout("r12") arg7 => _,
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -1051,6 +1053,7 @@ fn echo_srv_recv_word(endpoint_cptr: u64, out: *mut RecvOutput) -> u64 {
             inout("rsi") 0u64 => _,
             inout("rdx") 0u64 => _,
             inout("r14") out as u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -1334,9 +1337,10 @@ fn shmem_srv_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5:
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
-            lateout("r12") _,
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -2211,6 +2215,7 @@ fn r01b3_recv_with_output(endpoint_cptr: u64, out_ptr: u64) -> u64 {
             inout("rsi") 0u64 => _,
             inout("rdx") 0u64 => _,
             in("r14") out_ptr,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -4234,7 +4239,7 @@ fn l07_svc_reply_recv(out: &mut RecvOutput, reply_word0: u64) -> u64 {
             inout("r12") 0u64 => _,
             inout("r14") out as *mut RecvOutput as u64 => _,
             in("r15") 0u64,
-            lateout("r13") _,
+            inout("r13") 0u64 => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -6073,9 +6078,10 @@ fn console_srv_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
-            lateout("r12") _,
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -6109,8 +6115,9 @@ fn console_srv_syscall7(
             inout("r8") arg5 => _,
             inout("r9") arg6 => _,
             inout("r12") arg7 => _,
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -9556,7 +9563,7 @@ fn spawn_srv_reply_recv(endpoint_cptr: u64, reply_word0: u64, out: &mut RecvOutp
             inout("r8") 0u64 => _,      // no zero-copy receive window
             inout("r9") 0u64 => _,      // no reply cap transfer
             inout("r12") 0u64 => _,
-            out("r13") _,
+            inout("r13") 0u64 => _,
             inout("r14") out as *mut RecvOutput as u64 => _,
             in("r15") timeout_us, // C1 deadline (us) — 250ms periodic re-check
             out("rcx") _,
@@ -9673,9 +9680,10 @@ fn shell_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5: u64
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
-            lateout("r12") _,
-            lateout("r13") _,
-            lateout("r14") _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _, // B5: kernel reads this reg; never pass stale
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
