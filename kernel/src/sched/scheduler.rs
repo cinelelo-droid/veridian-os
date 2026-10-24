@@ -2972,11 +2972,27 @@ where
             if q.current == q.idle_idx && cpu != crate::mm::tlb::current_cpu_index() {
                 super::r3probe::FOREIGN_PROG.fetch_add(1, Ordering::Relaxed);
             }
-            if q.current == q.idle_idx {
+            // R3 (L07 SMP flake): `schedule_next_timer` programs the
+            // LAPIC of the core it RUNS on and stamps the queue's
+            // `last_programmed_delay`.  For a remote target that armed
+            // THIS core's timer with the remote queue's delay (typically
+            // 1 us: idle + ready_count > 0) while this core's own
+            // `last_programmed_delay` kept its old value, so the stale
+            // early tick advanced this core's `local_ticks` by a full
+            // programmed delay — often the caller's whole IPC deadline,
+            // since a SYS_CALL client blocks right after waking the
+            // server and its core then idles with only that deadline
+            // queued.  Measured (r3-probe): 1 s / 0.5 s CALL deadlines
+            // expiring after 0.4–9 ms real, core-3 tick domain 28x ahead
+            // of the TSC.  It also left the remote queue's stamp out of
+            // step with its hardware timer.  Re-arm only our own core;
+            // a remote idle core is kicked by the preemption IPI below
+            // and re-arms its own timer in `execute_switch`.
+            let my_cpu = crate::mm::tlb::current_cpu_index();
+            if q.current == q.idle_idx && cpu == my_cpu {
                 schedule_next_timer(&mut q);
             }
 
-            let my_cpu = crate::mm::tlb::current_cpu_index();
             if cpu != my_cpu {
                 unsafe {
                     crate::arch::x86_64::smp::send_preemption_ipi(
