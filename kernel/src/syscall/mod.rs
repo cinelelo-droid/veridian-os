@@ -6838,41 +6838,81 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         }
         crate::syscall::abi::SYS_KLOG_READ => {
             // Lane-01 `dmesg` surface: RDI = user dst, RSI = len,
-            // RDX = flags. Returns (dropped_total << 32) | bytes_moved.
-            // No cap required — the bytes already leave the machine on
-            // COM1; this only makes them reachable from ring 3.
-            if frame.rdx & crate::syscall::abi::KLOG_READ_F_CLEAR != 0 {
+            // RDX = flags, R10 = Policy authority CPtr (consuming modes
+            // only). Returns (dropped_total << 32) | bytes_moved.
+            //
+            // Hark F-5 (docs/hark-security-findings-c3073c1.md):
+            // * strict decode — unknown flag bits (and CLEAR|PEEK) fail
+            //   closed with `u64::MAX` instead of being ignored;
+            // * PEEK stays cap-free: it discloses only bytes that already
+            //   leave the machine on COM1 and mutates nothing (the verb's
+            //   original intent);
+            // * Consume / CLEAR advance the SHARED read cursor — erasing
+            //   evidence for every other reader — so they need a Policy
+            //   cap with READ (any Policy token: root's bootstrap cap or a
+            //   READ-attenuated mint of it, which confers no other
+            //   authority since every other Policy verb demands WRITE);
+            // * the cursor advances only after `copy_to_user` succeeded,
+            //   so a faulting buffer no longer erases unreceived bytes.
+            let mode = match crate::klog::klog_read_mode(frame.rdx) {
+                Some(mode) => mode,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_KLOG_READ: unknown flags");
+                    return u64::MAX;
+                }
+            };
+            if mode.requires_authority()
+                && lookup_typed_cptr(frame.r10, CapType::Policy, CapRights::READ).is_err()
+            {
+                crate::serial_println!("[SYSCALL] SYS_KLOG_READ: Policy authority cap required");
+                return u64::MAX;
+            }
+            if mode == crate::klog::KlogReadMode::Clear {
                 // `dmesg -c`: advance the read cursor to the write head,
                 // discard without copying (dst is ignored, may be null).
                 let discarded = crate::klog::KLOG.drain() as u64;
                 (crate::klog::KLOG.dropped_total() << 32) | discarded
             } else {
+                let consume = mode == crate::klog::KlogReadMode::Consume;
                 let mut total: u64 = 0;
                 let len = usize::try_from(frame.rsi).unwrap_or(usize::MAX);
                 let mut remaining = len.min(crate::klog::KLOG_SIZE);
                 let mut dst = frame.rdi;
+                // PEEK walks forward by offset; Consume commits each chunk
+                // so its offset is always 0 relative to the moved cursor.
+                let mut peek_off: usize = 0;
                 // 512 B kernel bounce: bounds the copy_to_user window and
                 // never aliases the ring across a user-fault recovery.
                 let mut kbuf = [0u8; 512];
                 let mut err = false;
                 while remaining > 0 {
                     let want = core::cmp::min(remaining, kbuf.len());
-                    let n = crate::klog::KLOG.read(&mut kbuf[..want]);
+                    let (n, start) = crate::klog::KLOG.peek(peek_off, &mut kbuf[..want]);
                     if n == 0 {
                         break;
                     }
                     if crate::mm::usercopy::copy_to_user(dst, &kbuf[..n]).is_err() {
+                        // Not committed: these bytes stay unread.
                         err = true;
                         break;
+                    }
+                    if consume {
+                        crate::klog::KLOG.commit(start, n);
+                    } else {
+                        peek_off += n;
                     }
                     dst += n as u64;
                     total += n as u64;
                     remaining -= n;
                 }
-                if err {
+                if err && total == 0 {
                     crate::serial_println!("[SYSCALL] SYS_KLOG_READ: bad user range");
                     return u64::MAX;
                 }
+                // A fault after >=1 delivered chunk reports the partial
+                // count (read(2) semantics): those bytes are in the
+                // caller's buffer and — for Consume — already committed;
+                // returning MAX would hide them.
                 (crate::klog::KLOG.dropped_total() << 32) | total
             }
         }
@@ -6909,7 +6949,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // RDX = flags. Returns bytes copied (drain semantics — a
             // byte is served at most once). No cap required — the
             // bytes are device entropy the kernel owns; this only
-            // makes them reachable from ring 3.
+            // makes them reachable from ring 3. Hark F-6: `len` is
+            // clamped to `entropy::GET_RANDOM_MAX_LEN` (a quarter of
+            // the pool) so one call can never empty the shared pool.
             if !crate::entropy::get_random_flags_ok(frame.rdx) {
                 crate::serial_println!("[SYSCALL] SYS_GET_RANDOM: unknown flags");
                 return u64::MAX;
@@ -6928,7 +6970,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let mut total: u64 = 0;
             let mut remaining = crate::entropy::get_random_len(frame.rsi);
             let mut dst = frame.rdi;
-            let mut kbuf = [0u8; crate::entropy::ENTROPY_POOL_SIZE];
+            let mut kbuf = [0u8; crate::entropy::GET_RANDOM_MAX_BYTES];
             let mut err = false;
             while remaining > 0 {
                 let want = core::cmp::min(remaining, kbuf.len());

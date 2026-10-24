@@ -329,10 +329,21 @@ fn validate_user_window_perms(
             .translate_user(VirtAddr::new(page), for_write)
             .is_none()
         {
+            // Hark F-5(d): the kernel log is ring-3 readable
+            // (SYS_KLOG_READ), so the page-table root's PHYSICAL address
+            // is only printed on an opt-in `usercopy-debug` build. The
+            // user VA and direction are the caller's own data.
+            #[cfg(feature = "usercopy-debug")]
             crate::serial_println!(
                 "[DEBUG USERCOPY] Translation/perms failed for page {:#x} in PML4 {} (write={})",
                 page,
                 active_pml4(),
+                for_write
+            );
+            #[cfg(not(feature = "usercopy-debug"))]
+            crate::serial_println!(
+                "[DEBUG USERCOPY] Translation/perms failed for page {:#x} (write={})",
+                page,
                 for_write
             );
             return Err(UserCopyError::Unmapped);

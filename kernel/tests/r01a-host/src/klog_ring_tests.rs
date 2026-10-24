@@ -14,7 +14,10 @@
 //! and the bounded-copy error contract so a future edit cannot silently
 //! renumber the verb or leak COM2 guest traffic into the ring.
 
-use super::klog::{KlogRing, KLOG_SIZE};
+use super::klog::{
+    klog_read_mode, KlogReadMode, KlogRing, KLOG_FLAGS_KNOWN, KLOG_FLAG_CLEAR, KLOG_FLAG_PEEK,
+    KLOG_SIZE,
+};
 
 fn kernel_src(rel: &str) -> String {
     std::fs::read_to_string(format!(
@@ -205,24 +208,53 @@ fn interleaved_producer_consumer_stream() {
 //
 // kernel/src/syscall/mod.rs: the non-CLEAR path bounces the ring
 // through a 512 B kernel buffer into user memory, bounded by
-// `rsi.min(KLOG_SIZE)`. On host the identical protocol runs against a
-// Vec standing in for the user range — the point is the *shape*
-// (bounded chunks until the ring is empty), not the copy primitive.
-fn sys_klog_read_shape(ring: &KlogRing, user_len: usize, user: &mut Vec<u8>) -> usize {
+// `rsi.min(KLOG_SIZE)`. Hark F-5(c): each chunk is `peek`ed, copied
+// out, and only THEN `commit`ted (Consume) — PEEK never commits and
+// walks forward by offset. On host the identical protocol runs against
+// a Vec standing in for the user range; `fault_after` makes the N-th
+// chunk's copy-out fail like an unmapped user page. Returns
+// `None` for the arm's `u64::MAX` (fault before any byte moved).
+fn sys_klog_read_full(
+    ring: &KlogRing,
+    user_len: usize,
+    user: &mut Vec<u8>,
+    consume: bool,
+    fault_after: Option<usize>,
+) -> Option<usize> {
     let mut total = 0usize;
     let mut remaining = user_len.min(KLOG_SIZE);
+    let mut peek_off = 0usize;
     let mut kbuf = [0u8; 512];
+    let mut chunks = 0usize;
+    let mut err = false;
     while remaining > 0 {
         let want = core::cmp::min(remaining, kbuf.len());
-        let n = ring.read(&mut kbuf[..want]);
+        let (n, start) = ring.peek(peek_off, &mut kbuf[..want]);
         if n == 0 {
             break;
         }
+        if fault_after == Some(chunks) {
+            err = true;
+            break;
+        }
+        chunks += 1;
         user.extend_from_slice(&kbuf[..n]);
+        if consume {
+            ring.commit(start, n);
+        } else {
+            peek_off += n;
+        }
         total += n;
         remaining -= n;
     }
-    total
+    if err && total == 0 {
+        return None;
+    }
+    Some(total)
+}
+
+fn sys_klog_read_shape(ring: &KlogRing, user_len: usize, user: &mut Vec<u8>) -> usize {
+    sys_klog_read_full(ring, user_len, user, true, None).unwrap()
 }
 
 #[test]
@@ -295,7 +327,11 @@ fn dispatch_arm_is_bounded_and_fail_closed() {
     let arm_at = src
         .find("crate::syscall::abi::SYS_KLOG_READ =>")
         .expect("dispatch must carry a SYS_KLOG_READ arm");
-    let arm = &src[arm_at..arm_at + 4000];
+    let arm_end = src[arm_at..]
+        .find("crate::syscall::abi::SYS_STALLWATCH =>")
+        .expect("SYS_STALLWATCH arm follows SYS_KLOG_READ")
+        + arm_at;
+    let arm = &src[arm_at..arm_end];
     assert!(
         arm.contains(".min(crate::klog::KLOG_SIZE)"),
         "len must be clamped to ring capacity — an unbounded user len \
@@ -305,8 +341,11 @@ fn dispatch_arm_is_bounded_and_fail_closed() {
         arm.contains("copy_to_user"),
         "user copyout must go through the checked helper"
     );
+    // Hark F-5: the CLEAR bit is decoded by `klog::klog_read_mode`
+    // (pinned equal to KLOG_READ_F_CLEAR in abi.rs), so the arm names
+    // the decoded mode rather than the raw bit.
     assert!(
-        arm.contains("KLOG_READ_F_CLEAR"),
+        arm.contains("crate::klog::KlogReadMode::Clear"),
         "CLEAR flag path (dmesg -c) must exist"
     );
     assert!(
@@ -345,4 +384,230 @@ fn com1_only_mirror_guard_pins() {
         klog.contains("pub const KLOG_SIZE: usize = 1 << 16;"),
         "KLOG_SIZE must remain the 64 KiB power-of-two ring"
     );
+}
+
+// ── Hark F-5: peek / commit / strict decode / authority ─────────────
+
+#[test]
+fn f5_peek_does_not_advance_cursor() {
+    let ring = KlogRing::new();
+    for b in b"hello world" {
+        ring.push(*b);
+    }
+    let mut a = [0u8; 5];
+    let (n, start) = ring.peek(0, &mut a);
+    assert_eq!((n, &a[..]), (5, &b"hello"[..]));
+    assert_eq!(start, 0);
+    // Offset walks without consuming.
+    let mut b = [0u8; 16];
+    let (n, start) = ring.peek(6, &mut b);
+    assert_eq!(&b[..n], b"world");
+    assert_eq!(start, 6);
+    // Offset at/after the head yields nothing.
+    assert_eq!(ring.peek(11, &mut b).0, 0);
+    assert_eq!(ring.peek(usize::MAX, &mut b).0, 0);
+    // Everything is still unread.
+    let mut all = [0u8; 32];
+    assert_eq!(ring.read(&mut all), 11);
+    assert_eq!(&all[..11], b"hello world");
+}
+
+#[test]
+fn f5_commit_is_monotonic_and_never_rewinds() {
+    let ring = KlogRing::new();
+    for i in 0..100u8 {
+        ring.push(i);
+    }
+    let mut buf = [0u8; 10];
+    let (n1, s1) = ring.peek(0, &mut buf);
+    // A second consumer peeks the same window and commits first.
+    let (n2, s2) = ring.peek(0, &mut buf);
+    ring.commit(s2, n2);
+    // The stale commit is a no-op (no rewind, no double advance).
+    ring.commit(s1, n1);
+    let mut rest = [0u8; 200];
+    let n = ring.read(&mut rest);
+    assert_eq!(n, 90);
+    assert_eq!(rest[0], 10);
+    // commit of 0 and commit past the write head are no-ops.
+    ring.commit(100, 0);
+    ring.commit(100, 5);
+    ring.push(7);
+    assert_eq!(ring.read(&mut rest), 1);
+    assert_eq!(rest[0], 7);
+}
+
+#[test]
+fn f5_commit_after_lap_is_noop() {
+    let ring = KlogRing::new();
+    for _ in 0..100 {
+        ring.push(b'a');
+    }
+    let mut buf = [0u8; 50];
+    let (n, start) = ring.peek(0, &mut buf);
+    // Writer laps the whole ring before the commit lands.
+    for i in 0..KLOG_SIZE + 10 {
+        ring.push((i % 251) as u8);
+    }
+    ring.commit(start, n);
+    let mut sink = vec![0u8; KLOG_SIZE];
+    assert_eq!(ring.read(&mut sink), KLOG_SIZE, "newest ringful survives");
+    assert_eq!(sink[KLOG_SIZE - 1], ((KLOG_SIZE + 9) % 251) as u8);
+}
+
+#[test]
+fn f5_copyout_fault_loses_no_bytes() {
+    let ring = KlogRing::new();
+    for i in 0..2000u32 {
+        ring.push((i % 256) as u8);
+    }
+    // Fault on the very first chunk: arm returns MAX, nothing consumed.
+    let mut user = Vec::new();
+    assert_eq!(sys_klog_read_full(&ring, 4096, &mut user, true, Some(0)), None);
+    assert!(user.is_empty());
+    // Fault on the third chunk: two 512 B chunks delivered + committed,
+    // partial count returned, the faulted chunk stays unread.
+    let mut user = Vec::new();
+    assert_eq!(
+        sys_klog_read_full(&ring, 4096, &mut user, true, Some(2)),
+        Some(1024)
+    );
+    let mut rest = Vec::new();
+    assert_eq!(sys_klog_read_shape(&ring, 4096, &mut rest), 976);
+    user.extend(rest);
+    assert_eq!(user, (0..2000u32).map(|i| (i % 256) as u8).collect::<Vec<_>>());
+}
+
+#[test]
+fn f5_peek_mode_reads_everything_and_consumes_nothing() {
+    let ring = KlogRing::new();
+    for i in 0..1500u32 {
+        ring.push((i % 199) as u8);
+    }
+    let mut a = Vec::new();
+    assert_eq!(sys_klog_read_full(&ring, KLOG_SIZE, &mut a, false, None), Some(1500));
+    let mut b = Vec::new();
+    assert_eq!(sys_klog_read_full(&ring, KLOG_SIZE, &mut b, false, None), Some(1500));
+    assert_eq!(a, b, "peek is repeatable");
+    let mut c = Vec::new();
+    assert_eq!(sys_klog_read_shape(&ring, KLOG_SIZE, &mut c), 1500);
+    assert_eq!(a, c, "consume after peek sees the same bytes");
+}
+
+#[test]
+fn f5_flag_decode_is_strict() {
+    assert_eq!(KLOG_FLAG_CLEAR, 1);
+    assert_eq!(KLOG_FLAG_PEEK, 2);
+    assert_eq!(KLOG_FLAGS_KNOWN, 3);
+    assert_eq!(klog_read_mode(0), Some(KlogReadMode::Consume));
+    assert_eq!(klog_read_mode(1), Some(KlogReadMode::Clear));
+    assert_eq!(klog_read_mode(2), Some(KlogReadMode::Peek));
+    assert_eq!(klog_read_mode(3), None, "CLEAR|PEEK is contradictory");
+    for bit in 2..64 {
+        assert_eq!(klog_read_mode(1u64 << bit), None, "unknown bit {bit}");
+        assert_eq!(klog_read_mode((1u64 << bit) | 1), None);
+    }
+    assert_eq!(klog_read_mode(u64::MAX), None);
+}
+
+#[test]
+fn f5_only_peek_is_cap_free() {
+    assert!(KlogReadMode::Consume.requires_authority());
+    assert!(KlogReadMode::Clear.requires_authority());
+    assert!(!KlogReadMode::Peek.requires_authority());
+}
+
+#[test]
+fn f5_dispatch_arm_source_pins() {
+    let src = kernel_src("syscall/mod.rs");
+    let arm_at = src.find("crate::syscall::abi::SYS_KLOG_READ =>").unwrap();
+    let arm_end = src[arm_at..]
+        .find("crate::syscall::abi::SYS_STALLWATCH =>")
+        .unwrap()
+        + arm_at;
+    let arm = &src[arm_at..arm_end];
+    let decode = arm
+        .find("crate::klog::klog_read_mode(frame.rdx)")
+        .expect("flags must go through the strict decoder");
+    let auth = arm
+        .find("lookup_typed_cptr(frame.r10, CapType::Policy, CapRights::READ)")
+        .expect("consume/clear must check a Policy READ cap in R10");
+    assert!(
+        arm[..auth].contains("mode.requires_authority()"),
+        "the authority check must be keyed on the decoded mode"
+    );
+    let drain = arm.find("KLOG.drain()").expect("CLEAR path");
+    let peek = arm.find("KLOG.peek(").expect("copy path peeks");
+    assert!(decode < auth && auth < drain && auth < peek, "decode, then authorize, then act");
+    assert!(!arm.contains("KLOG.read("), "the arm must not use the advance-before-copy read");
+    let copy = arm.find("copy_to_user").unwrap();
+    let commit = arm.find("KLOG.commit(start, n)").expect("consume commits");
+    assert!(copy < commit, "cursor may only advance after a successful copy-out");
+    assert!(arm.contains("if err && total == 0"), "partial delivery is reported, not hidden");
+}
+
+#[test]
+fn f5_abi_flag_mirrors_pinned() {
+    for rel in ["syscall/abi.rs", "../../shared/src/syscall_abi.rs"] {
+        let abi = kernel_src(rel);
+        assert!(abi.contains("pub const KLOG_READ_F_CLEAR: u64 = 1;"), "{rel}");
+        assert!(abi.contains("pub const KLOG_READ_F_PEEK: u64 = 2;"), "{rel}");
+    }
+    let abi = kernel_src("syscall/abi.rs");
+    assert!(abi.contains("assert!(KLOG_READ_F_CLEAR == crate::klog::KLOG_FLAG_CLEAR)"));
+    assert!(abi.contains("assert!(KLOG_READ_F_PEEK == crate::klog::KLOG_FLAG_PEEK)"));
+}
+
+#[test]
+fn f5_policy_read_confers_only_log_consume() {
+    // The shell holds a READ-only Policy mint. That is safe only while
+    // every OTHER Policy-gated verb demands WRITE — pin it.
+    let src = kernel_src("syscall/mod.rs");
+    let mut reads = 0;
+    for (i, _) in src.match_indices("CapType::Policy") {
+        let tail = &src[i..core::cmp::min(src.len(), i + 80)];
+        if tail.contains("CapRights::READ") {
+            reads += 1;
+            let before = &src[i.saturating_sub(120)..i];
+            assert!(
+                before.contains("frame.r10"),
+                "only SYS_KLOG_READ's R10 check may accept Policy READ"
+            );
+        }
+    }
+    assert_eq!(reads, 1, "exactly one Policy READ gate (SYS_KLOG_READ)");
+}
+
+#[test]
+fn f5_init_shell_dmesg_passes_log_policy() {
+    let init = kernel_src("../../init/src/main.rs");
+    assert!(init.contains("const SHELL_CPTR_LOG_POLICY: u64 = 12;"));
+    let mint = init
+        .find("SHELL_CPTR_LOG_POLICY,\n        CAP_RIGHT_READ,")
+        .or_else(|| init.find("SHELL_CPTR_LOG_POLICY,\r\n        CAP_RIGHT_READ,"))
+        .expect("init must mint the shell a READ-only (never WRITE) Policy token");
+    assert!(init[mint.saturating_sub(120)..mint].contains("CPTR_POLICY_CAP"));
+    let dm = init.find("fn shell_dmesg(").expect("shell_dmesg");
+    let body = &init[dm..dm + 4000];
+    assert_eq!(
+        body.matches("SHELL_CPTR_LOG_POLICY").count(),
+        2,
+        "both dmesg SYS_KLOG_READ calls (clear + consume) pass the token"
+    );
+}
+
+#[test]
+fn f5_usercopy_pml4_only_under_debug_feature() {
+    let src = kernel_src("mm/usercopy.rs");
+    for (i, _) in src.match_indices("in PML4 {}") {
+        let before = &src[i.saturating_sub(200)..i];
+        assert!(
+            before.contains("#[cfg(feature = \"usercopy-debug\")]"),
+            "page-table physical addresses may only be logged on usercopy-debug builds"
+        );
+    }
+    assert!(src.contains("#[cfg(not(feature = \"usercopy-debug\"))]"));
+    let cargo = kernel_src("../Cargo.toml");
+    assert!(cargo.contains("\nusercopy-debug = []"), "feature must be declared, never default");
+    assert!(!cargo.contains("default = [\"usercopy-debug"));
 }

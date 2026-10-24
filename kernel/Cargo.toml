@@ -15,6 +15,11 @@ default = []
 # docs/lane09-map-anon-quota-seam.md.
 vspace-map-anon = []
 boot-trace = []
+# Hark F-5(d): OPT-IN debug — re-adds the active PML4 physical address to
+# the `[DEBUG USERCOPY]` validation-failure line. Off by default so a
+# routine bad user pointer never discloses page-table physical addresses
+# into the ring-3-readable kernel log (SYS_KLOG_READ).
+usercopy-debug = []
 bringup-self-tests = []
 r01s-alloc-storm = []
 r01b-runtime-ipc = []

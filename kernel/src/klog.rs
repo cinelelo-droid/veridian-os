@@ -31,6 +31,53 @@ use crate::irqmutex::IrqMutex as Mutex;
 pub const KLOG_SIZE: usize = 1 << 16; // 64 KiB
 const KLOG_MASK: usize = KLOG_SIZE - 1;
 
+/// `SYS_KLOG_READ` flag bit0 (CLEAR, `dmesg -c`): advance the shared
+/// read cursor to the write head without copying. Mirrored by
+/// `syscall::abi::KLOG_READ_F_CLEAR` (compile-time asserted equal).
+pub const KLOG_FLAG_CLEAR: u64 = 1 << 0;
+/// `SYS_KLOG_READ` flag bit1 (PEEK, Hark F-5): copy unread bytes WITHOUT
+/// advancing the shared cursor. Mirrored by `syscall::abi::KLOG_READ_F_PEEK`.
+pub const KLOG_FLAG_PEEK: u64 = 1 << 1;
+/// Every defined `SYS_KLOG_READ` flag bit.
+pub const KLOG_FLAGS_KNOWN: u64 = KLOG_FLAG_CLEAR | KLOG_FLAG_PEEK;
+
+/// Decoded `SYS_KLOG_READ` mode (Hark F-5 strict decode).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KlogReadMode {
+    /// flags == 0: copy out and advance the shared cursor (`dmesg`).
+    Consume,
+    /// CLEAR: discard every unread byte (`dmesg -c`).
+    Clear,
+    /// PEEK: copy out, cursor untouched.
+    Peek,
+}
+
+impl KlogReadMode {
+    /// Consume and Clear move the SHARED read cursor — they erase the
+    /// log for every other reader, so the syscall requires Policy
+    /// authority for them. Peek discloses exactly the bytes that already
+    /// leave the machine on COM1 and mutates nothing, so it stays
+    /// cap-free (the verb's original stated intent).
+    pub const fn requires_authority(self) -> bool {
+        !matches!(self, KlogReadMode::Peek)
+    }
+}
+
+/// Strict flag decode: unknown bits, or CLEAR and PEEK together (a
+/// contradiction — discard vs. preserve), refuse with `None`; the
+/// dispatch maps that to the verb's existing fail-closed `u64::MAX`.
+pub const fn klog_read_mode(flags: u64) -> Option<KlogReadMode> {
+    if flags & !KLOG_FLAGS_KNOWN != 0 {
+        return None;
+    }
+    match flags {
+        0 => Some(KlogReadMode::Consume),
+        KLOG_FLAG_CLEAR => Some(KlogReadMode::Clear),
+        KLOG_FLAG_PEEK => Some(KlogReadMode::Peek),
+        _ => None,
+    }
+}
+
 /// Bounded kernel-log ring. See the module note above for the
 /// concurrency contract.
 pub struct KlogRing {
@@ -101,28 +148,72 @@ impl KlogRing {
 
     /// Copy up to `dst.len()` unread bytes out of the ring, advancing the
     /// read cursor past them. Returns the number of bytes copied.
-    /// Serializes against other readers via `read_lock`.
+    /// Serializes against other readers via `read_lock`. Equivalent to
+    /// `peek(0, dst)` immediately followed by `commit` — kept for
+    /// kernel-internal consumers that copy into kernel memory, where the
+    /// copy cannot fail.
     pub fn read(&self, dst: &mut [u8]) -> usize {
+        let (n, start) = self.peek(0, dst);
+        self.commit(start, n);
+        n
+    }
+
+    /// Hark F-5(c): copy up to `dst.len()` unread bytes starting `offset`
+    /// bytes past the read cursor, WITHOUT advancing it. Returns
+    /// `(bytes_copied, start)` where `start` is the cursor value the
+    /// bytes were read from (`cursor + offset`); pass it to `commit`
+    /// once the bytes have safely reached their destination. Used by
+    /// `SYS_KLOG_READ` both for its cap-free PEEK mode (never commits)
+    /// and for the consuming read (commits only after `copy_to_user`
+    /// succeeded, so a faulting user buffer can no longer erase log
+    /// bytes nobody received). The lap clamp may still discard bytes the
+    /// writer has already overwritten — those are gone regardless and
+    /// are counted in `dropped`.
+    pub fn peek(&self, offset: usize, dst: &mut [u8]) -> (usize, usize) {
         let _guard = self.read_lock.lock();
         self.clamp_read();
         let w = self.write.load(Ordering::Acquire);
         let r = self.read.load(Ordering::Relaxed);
         let avail = w.wrapping_sub(r);
-        let n = core::cmp::min(avail, dst.len());
-        if n == 0 {
-            return 0;
+        let start = r.wrapping_add(offset);
+        if offset >= avail {
+            return (0, start);
         }
-        let start = r & KLOG_MASK;
-        let first = core::cmp::min(n, KLOG_SIZE - start);
+        let n = core::cmp::min(avail - offset, dst.len());
+        let phys = start & KLOG_MASK;
+        let first = core::cmp::min(n, KLOG_SIZE - phys);
         unsafe {
             let base = (*self.buf.get()).as_ptr();
-            core::ptr::copy_nonoverlapping(base.add(start), dst.as_mut_ptr(), first);
+            core::ptr::copy_nonoverlapping(base.add(phys), dst.as_mut_ptr(), first);
             if n > first {
                 core::ptr::copy_nonoverlapping(base, dst.as_mut_ptr().add(first), n - first);
             }
         }
-        self.read.store(r.wrapping_add(n), Ordering::Release);
-        n
+        (n, start)
+    }
+
+    /// Hark F-5(c): mark `n` bytes read from cursor value `start` (as
+    /// returned by `peek`) as consumed. Monotonic: the cursor only ever
+    /// moves forward, so a commit that lost a race with another
+    /// consumer — or with a lap clamp that already moved the cursor past
+    /// `start + n` — is a no-op rather than a rewind. Concurrent
+    /// consumers therefore get at-least-once delivery (never loss); the
+    /// syscall gates consuming reads on Policy authority, so in practice
+    /// there is one consumer (the operator shell).
+    pub fn commit(&self, start: usize, n: usize) {
+        if n == 0 {
+            return;
+        }
+        let _guard = self.read_lock.lock();
+        let end = start.wrapping_add(n);
+        let r = self.read.load(Ordering::Relaxed);
+        let w = self.write.load(Ordering::Acquire);
+        // Advance only when `end` lies strictly ahead of the cursor and
+        // not beyond the write head (wrapping-safe window test).
+        let ahead = end.wrapping_sub(r);
+        if ahead != 0 && ahead <= w.wrapping_sub(r) {
+            self.read.store(end, Ordering::Release);
+        }
     }
 
     /// Advance the read cursor to the write head without copying
