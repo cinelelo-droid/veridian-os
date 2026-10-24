@@ -27,7 +27,7 @@ design-level rights looseness; **Info** = worth recording, not a defect.
 | ID | Severity | Title | Where |
 |----|----------|-------|-------|
 | F-1 | **High** (hardening) — **FIXED** (part 1 SMEP+WP 11633f71e; part 2 SMAP on hark/smap) | SMEP/SMAP never enabled; user copies rely on a validate-then-copy page walk that is not atomic with sibling unmap/protect | `arch/x86_64/context.rs:333-348`, `mm/usercopy.rs:43-53`, `:104-114`, `:242-285` |
-| F-2 | **Medium** (potential High, unproven) | Cross-VSpace IPC copy-out writes through the direct map after a translate that is not serialized against leaf unmap/reclaim | `mm/usercopy.rs:163-229`, `mm/vmm.rs:1338-1350`, `:1763`, `syscall/mod.rs:3887-3916`, `:4355-4380` |
+| F-2 | **High** (confirmed by code reading) — **FIXED** on hark/ipc-copyout-pin (copy-out fence) | Cross-VSpace IPC copy-out writes through the direct map after a translate that is not serialized against leaf unmap/reclaim | `mm/usercopy.rs:163-229`, `mm/vmm.rs:1338-1350`, `:1763`, `syscall/mod.rs:3887-3916`, `:4355-4380` |
 | F-3 | **High** under `hypervisor-linux-smoke` (N/A default) | `SYS_GUEST_RUN` is cap-free: any component can seize CPU0/COM1, kill another session, self-widen affinity | `syscall/mod.rs:6933-6943`, `guest_console.rs:124-172`, `:191-204` |
 | F-4 | **Medium** | `SYS_STALLWATCH` is cap-free: any component can mute COM1 (the kernel's evidence channel) for up to ~2×600 000 ticks and spam full TCB dumps | `syscall/mod.rs:6857-6884`, `stallwatch.rs:254-260` |
 | F-5 | **Medium** | `SYS_KLOG_READ` is cap-free and destructive: any component can erase the shared kernel log and read kernel diagnostics incl. page-table physical addresses | `syscall/mod.rs:6817-6856`, `klog.rs:105-125`, `mm/usercopy.rs:268-273` |
@@ -35,7 +35,7 @@ design-level rights looseness; **Info** = worth recording, not a defect.
 | F-7 | **Low** | `SYS_PRINT` is cap-free and unfiltered: serial/log injection of forged kernel/init markers | `syscall/mod.rs:2340-2393` |
 | F-8 | **Low** | `SYS_VM_CREATE` allocates backend pages before the authority check | `syscall/mod.rs:6330-6352`, `cap/space.rs:2218` |
 | F-9 | **Low** | IRQ bind/ack authorized by `Interrupt READ` | `syscall/mod.rs:3338`, `:5289` |
-| F-10 | **Low** | `SYS_CNODE_REVOKE` checks no right and does an O(all CNode slots) sweep under the global `CAP_SPACE` lock per call | `syscall/mod.rs:2482-2513`, `cap/space.rs:4217-4300` |
+| F-10 | **Low** — OPEN (proposal in §F-10 status, round 4) | `SYS_CNODE_REVOKE` checks no right and does an O(all CNode slots) sweep under the global `CAP_SPACE` lock per call | `syscall/mod.rs:2482-2513`, `cap/space.rs:4217-4300` |
 | F-11 | **Info** | `SYS_VIRTIO_READ_CFG`: 8-byte all-ones read collides with the error value; no width alignment | `syscall/mod.rs:6266-6309` |
 | F-12 | **Info** | Stale in-code comments claim 67–69 are reserved | `syscall/abi.rs:173`, `syscall/mod.rs:6139` |
 
@@ -181,6 +181,71 @@ pin's documented intent ("pins the live record while it walks",
 `syscall/abi.rs:170-172`). Add a 2-CPU stress test: one thread loops
 CALL into a receiver whose sibling loops UNMAP/MAP of the receive buffer
 page.
+
+**Status (round 4, Lane C, branch `hark/ipc-copyout-pin`, base 422c9512d): CONFIRMED by reading, FIXED.**
+
+*Verdict.* Real. Nothing between the translate and the direct-map write in
+`copy_to_user_in_vspace` excludes a concurrent leaf clear + frame reuse:
+
+1. The walk pin is read only by `claim_vspace_destroy` (`mm/vmm.rs:1831`
+   after this change; `:1763` at base) — it protects the page *tables*, not
+   leaves.
+2. `translate_user` takes no lock (`mm/vmm.rs` `translate_user`); every leaf
+   clear goes through `PageTableManager::unmap_page`, which serializes only
+   against other editors via `PAGE_TABLE_EDIT_LOCK` (`mm/vmm.rs:218`, held
+   `:656-680`). The copier never takes that lock.
+3. There is **no deferred free / epoch**: the acknowledged shootdown
+   (`mm/tlb.rs:358-` `flush_vspace_invalidations_batched`) only waits for
+   CPUs whose CR3 is the target root (`ACTIVE_VSPACES`/`PENDING_VSPACES`
+   match), i.e. never the copier's CPU, which runs the *sender's* VSpace; and
+   a direct-map write does not depend on any user TLB entry anyway. Success
+   of the shootdown is documented as authorising immediate reclaim.
+4. Concrete free-after-unmap paths reachable by a receiver sibling with no
+   further synchronisation: `release_provisioned_user_stack`
+   (`syscall/helpers.rs:306-360`: `unmap_page` then `PMM.free(stack_phys)`
+   immediately) and the same in `delete_thread` (`sched/scheduler.rs:~4086-4110`)
+   — the receiver can aim its `RecvOutput` pointer (r14) into a sibling's
+   provisioned stack and delete that sibling; `SYS_FRAME_UNMAP`
+   (`syscall/mod.rs:1209-1350`) + revoke → `unmap_frame_translations`
+   (`cap/space.rs:6492-6560`) → untyped reclaim; `MAP_ANON` rollback
+   (`syscall/helpers.rs` `rollback_anon_user_pages`). A PMM-freed 4 KiB frame
+   can be reallocated immediately (page tables, kernel stacks), so the
+   152-byte sender-controlled `RecvOutput` write is a kernel memory
+   corruption primitive. The window is narrow (one page walk + ≤152-byte
+   memcpy), so exploitability needs a precise race, but nothing prevents it.
+
+*Fix.* A per-CPU seqcount copy-out fence (`kernel/src/mm/copyout_fence.rs`,
+static in `mm/vmm.rs`):
+- copier (`mm/usercopy.rs:251`, `vmm::direct_map_copyout_window`): with
+  interrupts off, open the CPU's window (odd seq, root stamped, SeqCst fence)
+  **before** the translate, write, then close;
+- unmapper (`unmap_page`, `mm/vmm.rs:664`, and the `map_page` shootdown
+  rollback `:601`): after the PTE store, SeqCst fence, then spin until every
+  window open on the same root has closed — before the shootdown and before
+  the frame is returned to any caller that may free it.
+Dekker argument: either the unmapper sees the odd seq and waits for the
+write, or the copier's translate sees the cleared PTE and fails closed
+(`UserCopyError::Unmapped`). Covers all three callers (CALL / REPLY_RECV fast
+paths via `helpers.rs` `write_recv_output_to_vspace`).
+
+*Lock ordering.* Deliberately **not** `PAGE_TABLE_EDIT_LOCK`: `unmap_page`
+holds it across the shootdown, whose completion calls
+`mark_inactive_threads_stale` (`mm/tlb.rs:473/538/651`, locks every
+`THREADS[i]`) ⇒ existing order PAGE_TABLE_EDIT_LOCK → THREADS; the IPC fast
+paths call the copier under `THREADS[rx]` (`sched/scheduler.rs:2008`) ⇒
+taking PAGE_TABLE_EDIT_LOCK in the copier would be AB-BA. The fence window
+holds no lock and takes none (bounded walk + memcpy, IF=0), so the
+unmapper's spin is bounded and adds no lock edge. A copy on an untracked CPU
+index (≥4) or a nested window fails closed.
+
+*Tests.* `kernel/tests/r01a-host/src/f2_copyout_fence.rs` mounts the fence
+verbatim and races it with real threads (deterministic "unmap waits for an
+in-flight write", late-window-fails-closed, other-root/own-CPU non-blocking,
+fail-closed open, 2-thread copy-out vs unmap/free/remap stress, source pins
+on the production wiring). Negative control (same stress, fence wait
+removed, native aarch64): 1441 / 5 / 1685 writes-after-free in 3 runs;
+with the wait: 0 / 0 / 0. Feature `hark-f2-copyout-delay` (default off)
+spins inside the window to widen it for boot-level stress.
 
 ---
 
@@ -340,6 +405,22 @@ capability operations on every CPU.
 **Proposed minimal fix.** Document the semantics (done in
 `SYSCALL_SURFACE.md`); bound the sweep to the revoked subtree via the CDT
 instead of scanning all CNodes, or rate-limit per caller.
+
+**Status (round 4): OPEN — proposal, not implemented.** Requiring
+`CapRights::REVOKE` on the target cap (`revoke_cap_in_slot`,
+`cap/space.rs:4217-4237`, check `cap.has_right(CapRights::REVOKE)` next to
+the CDT-node check) is a one-line kernel change, but it is not small to land
+safely: there are ~45 userland `cnode_revoke` call sites (init `main.rs`,
+`loader.rs` ×20, `runtime.rs`, `dynrows.rs`, `gcp_agent.rs`, `hello`,
+`spawn_exit`) whose targets include minted/derived caps (e.g.
+`CPTR_MOVED_ENDPOINT`, the `validate_cnode_revoke` stress slots, loader
+recycle slots); each one's mint rights mask must be audited to keep
+REVOKE, and many of those paths are only exercised by the scripted-shell /
+non-default profiles. Recommended sequencing: (1) add a counter-only
+"would-refuse" log in the revoke path, boot default + scripted shell, list
+call sites that lack REVOKE; (2) fix their mint masks; (3) flip to refuse.
+The O(N) global-lock sweep should be bounded via the CDT subtree walk
+separately.
 
 ---
 
