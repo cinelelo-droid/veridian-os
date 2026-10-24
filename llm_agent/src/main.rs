@@ -350,6 +350,14 @@ extern "C" fn microtensor_worker_entry() -> ! {
         }
         WORKER_IDLE_BITS.fetch_and(!worker_bit, Ordering::Release);
         seen_generation = generation;
+        // A worker the master gave up on in init_smp_workers (readiness
+        // poll timed out, so it is not counted in JOB_ACTIVE_WORKERS) can
+        // still get here. Its row_range(m, idx + 1, active + 1) lies past
+        // the end of A/C and would write out of bounds into the heap
+        // (soak f3d545985: SMP INT4 checksum corrupted + llm_agent PANIC).
+        if worker_idx >= JOB_ACTIVE_WORKERS.load(Ordering::Acquire) {
+            continue;
+        }
         print("[llm_worker] job\n");
         process_worker_job(worker_idx);
         JOB_DONE_BITS.fetch_or(1u64 << worker_idx, Ordering::Release);
