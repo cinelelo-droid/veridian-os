@@ -27,9 +27,12 @@
 #     --smp N                     default 4
 #     --kernel-features F         cargo --features for veridian-kernel
 #     --init-features F           cargo --features for init
-#     --qemu-timeout S            default 240 (the .ps1 uses 120 on a
-#                                 dedicated Windows host; TCG on a shared
-#                                 2-vCPU box needs more headroom)
+#     --qemu-timeout S            default 240, or 480 with --scripted-shell
+#                                 (the .ps1 uses 120 on a dedicated Windows
+#                                 host; TCG on a shared 2-vCPU box needs
+#                                 more headroom: the 6-step shell probe
+#                                 measured 70 s alone and 208 s with one
+#                                 other TCG guest running, release smp4)
 #     --build-timeout S           default 0 = unbounded (cold builds)
 #     --log-dir DIR               default <target-root>/target/ci-linux
 #     --target-root DIR           gate another checkout (default: this repo)
@@ -51,7 +54,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_MODE=debug; SKIP_BUILD=0; SCRIPTED=0; SMP=4; KF=""; IF=""
-QEMU_TIMEOUT=240; BUILD_TIMEOUT=0; LOG_DIR=""; EXTRA_STEPS=(); EXTRA_DRV=()
+QEMU_TIMEOUT=""; BUILD_TIMEOUT=0; LOG_DIR=""; EXTRA_STEPS=(); EXTRA_DRV=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --build-mode) BUILD_MODE="$2"; shift 2;;
@@ -69,11 +72,14 @@ while [[ $# -gt 0 ]]; do
     --build-timeout) BUILD_TIMEOUT="$2"; shift 2;;
     --log-dir) LOG_DIR="$2"; shift 2;;
     --target-root) ROOT="$(cd "$2" && pwd)"; shift 2;;
-    -h|--help) sed -n '2,49p' "$0"; exit 0;;
+    -h|--help) sed -n '2,51p' "$0"; exit 0;;
     *) echo "unknown option: $1" >&2; exit 1;;
   esac
 done
 [[ "$BUILD_MODE" == debug || "$BUILD_MODE" == release ]] || { echo "bad --build-mode" >&2; exit 1; }
+if [[ -z "$QEMU_TIMEOUT" ]]; then
+  if [[ $SCRIPTED -eq 1 ]]; then QEMU_TIMEOUT=480; else QEMU_TIMEOUT=240; fi
+fi
 
 export PATH="$HOME/.cargo/bin:$PATH"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-1}"
