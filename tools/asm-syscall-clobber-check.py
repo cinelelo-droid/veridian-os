@@ -279,6 +279,46 @@ def kernel_pin():
     return problems
 
 
+SELF_TEST_BAD = r'''
+const SYS_REPLY_RECV: u64 = 34;
+fn bad(ep: u64, w: u64) -> u64 {
+    let r: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_REPLY_RECV => r,
+            inout("rdi") ep => _, inout("rsi") w => _, inout("rdx") 0u64 => _,
+            in("r10") 0u64, in("r8") 0u64, in("r9") 0u64, in("r12") 0u64,
+            inout("r14") 0u64 => _, in("r15") 0u64,
+            out("rcx") _,
+            options(nostack)
+        );
+    }
+    r
+}
+fn ok_print(p: u64) { unsafe { core::arch::asm!("syscall", inout("rax") 4u64 => _, in("rdi") p, out("rcx") _, out("r11") _) } }
+'''
+
+
+def self_test(consts):
+    """The checker must flag the pre-a9ec12614 spawn_srv_reply_recv shape
+    (plain in r8/r9/r10/r12, r13 omitted) and a missing r11, and must
+    accept a SYS_PRINT block with plain in("rdi")."""
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".rs", delete=False) as t:
+        t.write(SELF_TEST_BAD)
+    try:
+        rows = audit_file(t.name, consts, "self-test.rs")
+    finally:
+        os.unlink(t.name)
+    bad = {i.split()[0] for i in rows[0][3]} if rows else set()
+    want = {"r8", "r9", "r10", "r12", "r13", "r11"}
+    ok = len(rows) == 2 and bad == want and rows[1][3] == []
+    if not ok:
+        print(f"SELF-TEST FAILED: rows={rows}")
+    return ok
+
+
 def main():
     consts = load_consts()
     rows = []
@@ -301,6 +341,10 @@ def main():
             passed += 1
             if verbose:
                 print(f"ok        {rel}:{line} (nr={nr})")
+    if self_test(consts):
+        passed += 1
+    else:
+        failed += 1
     kp = kernel_pin()
     for k in kp:
         print("KERNEL-PIN " + k)
