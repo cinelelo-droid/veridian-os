@@ -460,6 +460,135 @@ pub fn drain_ipc_wakes() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// F-10 phase 1 — `SYS_CNODE_REVOKE` audit-log mode (would-refuse counter).
+//
+// docs/hark-security-findings-c3073c1.md §F-10 stages the REVOKE-right
+// check: (1) log-only "would-refuse" mode, boot default + scripted shell
+// and list the call sites whose target cap lacks `CapRights::REVOKE`;
+// (2) fix their mint masks; (3) flip to refuse. This block is stage (1)
+// ONLY: nothing here changes a return value, a slot, or the sweep. A
+// revoke the future check would refuse is counted, its identity captured
+// under the CAP_SPACE hold, and logged after the hold drops (serial must
+// never run under the global capability lock longer than needed).
+// ---------------------------------------------------------------------------
+
+/// F-10 audit: one revoke that today succeeds but that the staged
+/// REVOKE-right check (`cap.has_right(CapRights::REVOKE)`) would refuse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RevokeAudit {
+    /// Root CNode id of the caller's CSpace (identifies the component).
+    pub root_cnode: u64,
+    /// The CPtr (root-CNode slot) passed in RDI.
+    pub slot: u64,
+    /// Target cap's type.
+    pub cap_type: CapType,
+    /// Target cap's raw rights bits (REVOKE = 0x10 absent by definition).
+    pub rights: u32,
+    /// Target cap's badge (minted endpoint/notification caps).
+    pub badge: u64,
+    /// CDT depth of the target node: 0 = original (retype/bootstrap),
+    /// >0 = derived (mint / copy / IPC deposit / spawn install).
+    pub cdt_depth: u32,
+}
+
+/// F-10 audit: every revoke that passed slot + CDT-generation validation
+/// (i.e. would reach the sweep today).
+static F10_REVOKE_CHECKED: AtomicU64 = AtomicU64::new(0);
+/// F-10 audit: subset of `F10_REVOKE_CHECKED` the REVOKE-right check
+/// would refuse.
+static F10_WOULD_REFUSE: AtomicU64 = AtomicU64::new(0);
+
+/// F-10 audit: distinct `(root, slot, type, rights, depth)` keys already
+/// logged — repeat hits (loader recycle loops, row reaps) only bump the
+/// counter so the audit cannot flood serial. Overflow falls back to
+/// power-of-two sampling.
+const F10_SEEN_MAX: usize = 64;
+static F10_SEEN: Mutex<heapless::Vec<(u64, u64, u8, u32, u32), F10_SEEN_MAX>> =
+    Mutex::new(heapless::Vec::new());
+
+/// F-10 audit: `(revokes checked, would-refuse)` since boot.
+pub fn f10_revoke_audit_counts() -> (u64, u64) {
+    (
+        F10_REVOKE_CHECKED.load(Ordering::Relaxed),
+        F10_WOULD_REFUSE.load(Ordering::Relaxed),
+    )
+}
+
+/// F-10 audit: the pure decision the phase-3 check will make — `Some`
+/// iff the cap lacks `CapRights::REVOKE`. Kept separate so the host
+/// suite pins the predicate the flip will reuse.
+pub(crate) fn f10_would_refuse(cap: &Capability) -> bool {
+    !cap.has_right(CapRights::REVOKE)
+}
+
+#[cfg(test)]
+pub(crate) fn f10_reset_audit_for_test() {
+    F10_REVOKE_CHECKED.store(0, Ordering::Relaxed);
+    F10_WOULD_REFUSE.store(0, Ordering::Relaxed);
+    F10_SEEN.lock().clear();
+}
+
+/// F-10 audit: log one would-refuse record. Runs with NO CAP_SPACE hold.
+/// Returns whether a line was emitted (host tests pin the dedup).
+fn f10_emit(rec: &RevokeAudit, caller_idx: Option<usize>) -> bool {
+    let total = F10_WOULD_REFUSE.load(Ordering::Relaxed);
+    let key = (
+        rec.root_cnode,
+        rec.slot,
+        rec.cap_type as u8,
+        rec.rights,
+        rec.cdt_depth,
+    );
+    let first = {
+        let mut seen = F10_SEEN.lock();
+        if seen.iter().any(|k| *k == key) {
+            false
+        } else {
+            // Full table: sample on powers of two of the global total.
+            seen.push(key).is_ok() || total.is_power_of_two()
+        }
+    };
+    if !first {
+        return false;
+    }
+    let (tidx, name) = f10_caller_name(caller_idx);
+    crate::serial_println!(
+        "[F10-AUDIT] would-refuse CNODE_REVOKE n={}/{} thread={} name={} root={} slot={} type={} rights={:#x} depth={} badge={:#x}",
+        total,
+        F10_REVOKE_CHECKED.load(Ordering::Relaxed),
+        tidx,
+        name.as_str(),
+        rec.root_cnode,
+        rec.slot,
+        rec.cap_type,
+        rec.rights,
+        rec.cdt_depth,
+        rec.badge,
+    );
+    true
+}
+
+/// Caller thread index and (production only) its TCB name, copied out so
+/// no scheduler lock is held while printing.
+fn f10_caller_name(caller_idx: Option<usize>) -> (i64, heapless::String<32>) {
+    let mut out: heapless::String<32> = heapless::String::new();
+    let Some(idx) = caller_idx else {
+        let _ = out.push_str("?");
+        return (-1, out);
+    };
+    #[cfg(not(test))]
+    {
+        let _ = crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
+            let _ = out.push_str(tcb.name());
+        });
+    }
+    if out.is_empty() {
+        let _ = out.push_str("?");
+    }
+    (idx as i64, out)
+}
+
 /// R-19-3 §3.11/5: drain re-entrance guard — checked, never blocked on.
 /// The drain itself re-enters `CAP_SPACE` per entry to free, so a drain
 /// must never run from inside a reclaim pass (or an IRQ handler).
@@ -4242,8 +4371,20 @@ impl CapabilitySpace {
         root_cnode_id: u64,
         target_cptr: u64,
     ) -> Result<(bool, usize), &'static str> {
+        self.revoke_cap_in_slot_audited(root_cnode_id, target_cptr, &mut None)
+    }
+
+    /// `revoke_cap_in_slot` plus the F-10 phase-1 audit out-param: set to
+    /// `Some` when the revoke goes ahead but the staged REVOKE-right check
+    /// would refuse it. Behaviour is identical either way.
+    pub(crate) fn revoke_cap_in_slot_audited(
+        &mut self,
+        root_cnode_id: u64,
+        target_cptr: u64,
+        audit: &mut Option<RevokeAudit>,
+    ) -> Result<(bool, usize), &'static str> {
         let target_slot = usize::try_from(target_cptr).map_err(|_| "invalid target cptr")?;
-        let (cdt_node, cdt_gen) = {
+        let (cdt_node, cdt_gen, target_cap) = {
             let Some(root_cnode) = self.cnode(root_cnode_id) else {
                 return Err("invalid root CNode object");
             };
@@ -4256,7 +4397,7 @@ impl CapabilitySpace {
             if cap.cdt_node == CDT_NODE_NONE {
                 return Err("target capability has no CDT node");
             }
-            (cap.cdt_node, cap.cdt_gen)
+            (cap.cdt_node, cap.cdt_gen, cap.clone())
         };
 
         // One guard across revoke AND the sweep: revoke frees node ids onto
@@ -4272,6 +4413,22 @@ impl CapabilitySpace {
         let mut cdt = CDT.lock();
         if !cdt.is_valid_at(cdt_node, cdt_gen) {
             return Err("target capability has invalid CDT node");
+        }
+        // F-10 phase 1 (audit-log only): every revoke that reaches this
+        // point succeeds today; record the ones the staged REVOKE-right
+        // check would refuse. No behaviour change — logged by the free fn
+        // after CAP_SPACE drops.
+        F10_REVOKE_CHECKED.fetch_add(1, Ordering::Relaxed);
+        if f10_would_refuse(&target_cap) {
+            F10_WOULD_REFUSE.fetch_add(1, Ordering::Relaxed);
+            *audit = Some(RevokeAudit {
+                root_cnode: root_cnode_id,
+                slot: target_cptr,
+                cap_type: target_cap.cap_type,
+                rights: target_cap.rights.bits(),
+                badge: target_cap.badge,
+                cdt_depth: u32::try_from(cdt.depth(cdt_node)).unwrap_or(u32::MAX),
+            });
         }
         cdt.revoke(cdt_node);
 
@@ -5602,13 +5759,17 @@ pub fn revoke_cap_in_slot(
     root: &Capability,
     target_cptr: u64,
 ) -> Result<(bool, usize), &'static str> {
+    // F-10 audit: caller identity read before CAP_SPACE (scheduler locks
+    // never nest inside the capability lock).
+    let caller = crate::sched::scheduler::current_thread_idx();
+    let mut audit = None;
     let result = {
         let mut space = CAP_SPACE.lock();
         // F-L14-1: a live non-CNode root is refused before its object_ref
         // is walked as a CNode id (`require_live_cnode_root`).
-        space
-            .require_live_cnode_root(root)
-            .and_then(|()| space.revoke_cap_in_slot(root.object_ref, target_cptr))
+        space.require_live_cnode_root(root).and_then(|()| {
+            space.revoke_cap_in_slot_audited(root.object_ref, target_cptr, &mut audit)
+        })
     };
     // L07 revoke-drain: any endpoint/notification whose last cap this
     // revoke swept was freed under the hold with its waiters stamped —
@@ -5616,6 +5777,9 @@ pub fn revoke_cap_in_slot(
     // error path included: a partially-completed teardown still owes
     // its stamped waiters a wake.
     drain_ipc_wakes();
+    if let Some(rec) = audit {
+        f10_emit(&rec, caller);
+    }
     result
 }
 
