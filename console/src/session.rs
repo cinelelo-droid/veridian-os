@@ -32,15 +32,15 @@ pub enum Control {
     Maximize,
 }
 /// View placement only. Application models, documents and I/O are never captured.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Arrangement {
-    space: usize,
-    homes: [usize; 7],
-    focus: [Option<App>; 4],
-    states: [State; 7],
-    maximized: [bool; 7],
-    recent: [App; 7],
-    visible: Option<App>,
+    pub(crate) space: usize,
+    pub(crate) homes: [usize; 7],
+    pub(crate) focus: [Option<App>; 4],
+    pub(crate) states: [State; 7],
+    pub(crate) maximized: [bool; 7],
+    pub(crate) recent: [App; 7],
+    pub(crate) visible: Option<App>,
 }
 impl Arrangement {
     pub fn space(&self) -> usize {
@@ -133,6 +133,15 @@ impl Session {
         } else {
             State::Closed
         }
+    }
+    /// Seven exact five-bit placements; all fields are bounded by this model.
+    pub fn presentation_key(&self) -> u64 {
+        (0..7).fold(0, |key, i| {
+            key | ((self.homes[i] as u64
+                | ((self.states[i] as u64) << 2)
+                | (u64::from(self.maximized[i]) << 4))
+                << (5 * i))
+        })
     }
     pub fn open(&mut self, app: App) {
         if self.states[index(app)] != State::Closed && self.homes[index(app)] != self.space {

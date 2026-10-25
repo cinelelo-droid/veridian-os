@@ -1,0 +1,10 @@
+TIMESTAMP: 2026-10-25 UTC
+RUNNER: Codex; production model host tests; QEMU TCG CPUmax smp1 Bochs800x600 icount3
+BASE: 1ae17049e276decfcdc41912e57efb78e515df8e
+BRANCH: feat/u84-workspace-orchestration
+COMMITS: Implementation and observers; measured evidence; final clean delivery HEAD in /workspace/scratch/u84-prepush-receipt.json.
+SCOPE: Five native view-organisation workflows: manager, sealed batch move, local focus, exact-placement undo/redo and versioned layout interchange. Session/RAM only. Surveyed preparation relocation gives console200 slots while preserving tmpfs59 and all child grants.
+GATES: Full graphical regression; fresh principal library and selected tests with inherited exclusions; physical native scenario. Six gates re-derived by verify-delivery.py at clean delivery HEAD; exact measured results in validation.json.
+FINDINGS: Initial GUI regression exposed stale Dock markers for background placement changes. Exact filtered reproduction and source snapshot retained; fixed exact presentation key covers all seven placements. Verified inactive generated disk/tar/raw-kernel archives preserve bytes; authored sources, ELFs and original PNGs retained.
+DELIVERABLES: docs/U84_VIEW_ORGANISATION.md; tools/check-u84-host.py; tools/check-u84-stack.py; tools/check-u84-resources.py; tools/run-u84-tcg.py; kernel/logs/u84/validation.json
+never_touched: kernel/src; shared; libveridian; userland_rt; init runtime and provisioning logic outside three preparation-band values; worker transports; monitor; shell; manifest; frozen ABI; child grants; fonts and assets; themes and appearance.

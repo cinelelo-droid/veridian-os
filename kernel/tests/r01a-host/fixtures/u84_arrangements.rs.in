@@ -1,0 +1,434 @@
+#[cfg(test)]
+mod u84_arrangements {
+    use super::*;
+    use actions::App;
+    use desktop_events::Event as E;
+    use session::State;
+    use view_arrangement::{Map, index};
+    use workbench::Tool;
+    fn w() -> workspace::Workspace {
+        let mut w = workspace::Workspace::new();
+        w.open(App::Notes);
+        w.notes.apply_bytes(b"keep", true).unwrap();
+        w.open(App::Help);
+        w
+    }
+    fn choose(w: &mut workspace::Workspace, t: Tool) {
+        workbench::activate(w, t);
+    }
+    fn move_plan(w: &mut workspace::Workspace) {
+        choose(w, Tool::MoveViews);
+        w.arrange.mask = 1 << index(App::Notes);
+        w.arrange.destination = 1;
+        arrangement_suite::prepare(w, Tool::MoveViews, 0).unwrap();
+    }
+    #[test]
+    fn stable_catalogue_prefix_and_five_new_commands() {
+        assert_eq!(Tool::ProcessReport as usize, 71);
+        assert_eq!(Tool::ViewManager as usize, 72);
+        assert_eq!(Tool::LayoutExchange as usize, 76);
+        assert_eq!(workbench::CATALOG.len(), 77);
+        for (i, e) in workbench::CATALOG.iter().enumerate() {
+            assert_eq!(e.tool as usize, i);
+        }
+    }
+    #[test]
+    fn recipes_reject_inconsistent_visibility_and_out_of_range_fields() {
+        let w = w();
+        let original = view_arrangement::current(&w.session);
+        for f in 0..4 {
+            let mut m = original;
+            match f {
+                0 => m.space = 4,
+                1 => m.homes[0] = 4,
+                2 => m.expanded = 128,
+                _ => m.visible = Some(App::Calculator),
+            };
+            assert!(m.validate().is_err());
+        }
+        assert_eq!(view_arrangement::current(&w.session), original);
+    }
+    #[test]
+    fn batch_move_preserves_states_expansion_and_other_homes() {
+        let mut w = w();
+        w.session.move_app(App::Terminal, 2);
+        let a = w.session.capture_arrangement();
+        let mut m = Map::capture(&a);
+        m.expanded |= 1 << index(App::Notes);
+        m.states[index(App::Notes)] = State::Minimized;
+        let before = m;
+        let mask = (1 << index(App::Notes)) | (1 << index(App::Help));
+        m.move_many(mask, 1, &a).unwrap();
+        assert_eq!(m.homes[index(App::Terminal)], 2);
+        assert_eq!(m.homes[index(App::Notes)], 1);
+        assert_eq!(m.states, before.states);
+        assert_eq!(m.expanded, before.expanded);
+        assert_eq!(m.visible, None);
+    }
+    #[test]
+    fn batch_move_rejects_closed_or_empty_selection_before_mutation() {
+        let w = w();
+        let a = w.session.capture_arrangement();
+        let base = Map::capture(&a);
+        for (mask, dest) in [(0, 1), (128, 1), (1 << index(App::Calculator), 1), (1, 4)] {
+            let mut m = base;
+            assert!(m.move_many(mask, dest, &a).is_err());
+            assert_eq!(m, base);
+        }
+    }
+    #[test]
+    fn focus_changes_only_local_nonclosed_views() {
+        let mut w = w();
+        w.session.move_app(App::Terminal, 2);
+        let a = w.session.capture_arrangement();
+        let mut m = Map::capture(&a);
+        m.focus(1 << index(App::Help), &a).unwrap();
+        assert_eq!(m.states[index(App::Terminal)], State::Open);
+        assert_eq!(m.states[index(App::Notes)], State::Minimized);
+        assert_eq!(m.states[index(App::Help)], State::Open);
+        assert_eq!(m.visible, Some(App::Help));
+    }
+    #[test]
+    fn focus_refuses_no_local_choice_before_changing_recipe() {
+        let mut w = w();
+        w.session.move_app(App::Terminal, 2);
+        let a = w.session.capture_arrangement();
+        let original = Map::capture(&a);
+        let mut m = original;
+        assert!(m.focus(1 << index(App::Terminal), &a).is_err());
+        assert_eq!(m, original);
+    }
+    #[test]
+    fn deterministic_portable_roundtrip_for_many_valid_placements() {
+        let w = w();
+        let base = view_arrangement::current(&w.session);
+        let mut out = buffer::Buffer::new();
+        let mut seed = 123u64;
+        for _ in 0..1024 {
+            let mut m = base;
+            m.visible = None;
+            for i in 0..7 {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                m.homes[i] = (seed % 4) as u8;
+                m.states[i] =
+                    [State::Closed, State::Open, State::Minimized][((seed >> 8) % 3) as usize];
+            }
+            m.space = ((seed >> 16) % 4) as u8;
+            m.expanded = ((seed >> 24) & 127) as u8;
+            layout_exchange::write(&m, &mut out).unwrap();
+            assert_eq!(layout_exchange::parse(out.value()).unwrap(), m);
+            assert!(out.len < 512);
+        }
+    }
+    #[test]
+    fn portable_format_rejects_duplicates_unknown_versions_and_extra_payload() {
+        let w = w();
+        let mut out = buffer::Buffer::new();
+        layout_exchange::write(&view_arrangement::current(&w.session), &mut out).unwrap();
+        let text = core::str::from_utf8(out.value()).unwrap();
+        for bad in [
+            text.replace("LAYOUT 1", "LAYOUT 2"),
+            text.replace("view=2,", "view=1,"),
+            text.replace("view=7,1,0,0\n", ""),
+            text.replace("space=1", "space=5"),
+            format!("{text}ignored\n"),
+            text.replace("visible=4", "visible=7"),
+            text.replace("view=1,1,1,0", "view=1,1,3,0"),
+        ] {
+            assert!(layout_exchange::parse(bad.as_bytes()).is_err(), "{bad}");
+        }
+        assert!(layout_exchange::parse(&[b'x'; 513]).is_err());
+        assert!(layout_exchange::parse(b"VERIDIAN-LAYOUT 1\r\n").is_err());
+    }
+    #[test]
+    fn invalid_export_keeps_previous_preview_intact() {
+        let w = w();
+        let mut m = view_arrangement::current(&w.session);
+        m.space = 4;
+        let mut out = buffer::Buffer::new();
+        out.insert(b"old");
+        assert!(layout_exchange::write(&m, &mut out).is_err());
+        assert_eq!(out.value(), b"old");
+    }
+    #[test]
+    fn preparing_and_cancelling_never_mutate_session_or_documents() {
+        let mut w = w();
+        let a = w.session.capture_arrangement();
+        move_plan(&mut w);
+        assert_eq!(w.session.capture_arrangement(), a);
+        assert_eq!(w.notes.document.text.value(), b"keep");
+        w.handle(E::Key(27));
+        assert!(w.arrange.plan.is_none());
+        assert_eq!(w.session.capture_arrangement(), a);
+    }
+    #[test]
+    fn apply_changes_only_placement_and_preserves_draft_revision_and_names() {
+        let mut w = w();
+        w.session.rename_space(1, b"Work").unwrap();
+        let revision = w.notes.revision;
+        move_plan(&mut w);
+        arrangement_suite::apply(&mut w).unwrap();
+        assert_eq!(w.session.home(App::Notes), 1);
+        assert_eq!(w.session.space_name(1), b"Work");
+        assert_eq!(w.notes.revision, revision);
+        assert_eq!(w.notes.document.text.value(), b"keep");
+        assert_eq!((w.arrange.history.len, w.arrange.history.cursor), (1, 1));
+    }
+    #[test]
+    fn stale_plan_refuses_after_external_focus_or_placement_change() {
+        for focus in [false, true] {
+            let mut w = w();
+            move_plan(&mut w);
+            if focus {
+                w.session.open(App::Notes);
+            } else {
+                w.session.move_app(App::Help, 2);
+            }
+            let current = w.session.capture_arrangement();
+            assert!(arrangement_suite::apply(&mut w).is_err());
+            assert_eq!(w.session.capture_arrangement(), current);
+            assert_eq!(w.arrange.history.len, 0);
+        }
+    }
+    #[test]
+    fn undo_redo_restore_exact_original_arrangements() {
+        let mut w = w();
+        let before = w.session.capture_arrangement();
+        move_plan(&mut w);
+        arrangement_suite::apply(&mut w).unwrap();
+        let after = w.session.capture_arrangement();
+        arrangement_suite::travel(&mut w, false).unwrap();
+        arrangement_suite::apply(&mut w).unwrap();
+        assert_eq!(w.session.capture_arrangement(), before);
+        arrangement_suite::travel(&mut w, true).unwrap();
+        arrangement_suite::apply(&mut w).unwrap();
+        assert_eq!(w.session.capture_arrangement(), after);
+        assert_eq!(w.notes.document.text.value(), b"keep");
+    }
+    #[test]
+    fn undo_refuses_an_external_change_without_mutation() {
+        let mut w = w();
+        move_plan(&mut w);
+        arrangement_suite::apply(&mut w).unwrap();
+        w.session.open(App::Terminal);
+        let current = w.session.capture_arrangement();
+        assert!(arrangement_suite::travel(&mut w, false).is_err());
+        assert_eq!(w.session.capture_arrangement(), current);
+        assert_eq!(w.arrange.history.cursor, 1);
+    }
+    #[test]
+    fn four_transaction_bound_evicts_oldest_and_keeps_ids_unique() {
+        let mut w = w();
+        for destination in [1, 2, 3, 0, 1, 2] {
+            choose(&mut w, Tool::MoveViews);
+            w.arrange.mask = 1 << index(App::Notes);
+            w.arrange.destination = destination;
+            arrangement_suite::prepare(&mut w, Tool::MoveViews, 0).unwrap();
+            arrangement_suite::apply(&mut w).unwrap();
+        }
+        assert_eq!((w.arrange.history.len, w.arrange.history.cursor), (4, 4));
+        assert_eq!(w.arrange.history.entries[0].unwrap().id, 3);
+        for _ in 0..4 {
+            arrangement_suite::travel(&mut w, false).unwrap();
+            arrangement_suite::apply(&mut w).unwrap();
+        }
+        assert!(arrangement_suite::travel(&mut w, false).is_err());
+    }
+    #[test]
+    fn new_branch_truncates_redo_without_reusing_identity() {
+        let mut w = w();
+        move_plan(&mut w);
+        arrangement_suite::apply(&mut w).unwrap();
+        arrangement_suite::travel(&mut w, false).unwrap();
+        arrangement_suite::apply(&mut w).unwrap();
+        w.arrange.destination = 2;
+        arrangement_suite::prepare(&mut w, Tool::MoveViews, 0).unwrap();
+        arrangement_suite::apply(&mut w).unwrap();
+        assert_eq!(w.arrange.history.entries[0].unwrap().id, 2);
+        assert!(arrangement_suite::travel(&mut w, true).is_err());
+    }
+    #[test]
+    fn revision_and_id_exhaustion_refuse_before_touching_session() {
+        for ids in [false, true] {
+            let mut w = w();
+            if ids {
+                w.arrange.history.next = u64::MAX;
+            } else {
+                w.arrange.history.version = u64::MAX;
+            }
+            move_plan(&mut w);
+            let current = w.session.capture_arrangement();
+            assert!(arrangement_suite::apply(&mut w).is_err());
+            assert_eq!(w.session.capture_arrangement(), current);
+            assert_eq!(w.arrange.history.len, 0);
+        }
+    }
+    #[test]
+    fn malformed_or_unrecognised_plan_is_atomic() {
+        let mut w = w();
+        move_plan(&mut w);
+        let before = w.session.capture_arrangement();
+        w.arrange.plan.as_mut().unwrap().after.space = 99;
+        assert!(arrangement_suite::apply(&mut w).is_err());
+        assert_eq!(w.session.capture_arrangement(), before);
+        w.arrange.plan.as_mut().unwrap().kind = 99;
+        assert!(arrangement_suite::apply(&mut w).is_err());
+        assert_eq!(w.arrange.history.len, 0);
+    }
+    #[test]
+    fn history_clear_requires_repeat_and_does_not_change_placement_or_ids() {
+        let mut w = w();
+        move_plan(&mut w);
+        arrangement_suite::apply(&mut w).unwrap();
+        choose(&mut w, Tool::LayoutHistory);
+        let before = w.session.capture_arrangement();
+        assert!(arrangement_suite::action(&mut w, Tool::LayoutHistory, 3).is_err());
+        arrangement_suite::action(&mut w, Tool::LayoutHistory, 3).unwrap();
+        assert_eq!(w.arrange.history.next, 2);
+        assert_eq!(w.arrange.history.len, 0);
+        assert_eq!(w.session.capture_arrangement(), before);
+    }
+    #[test]
+    fn export_creates_independent_new_note_without_opening_a_view() {
+        let mut w = w();
+        let before = w.session.capture_arrangement();
+        arrangement_suite::export(&mut w).unwrap();
+        assert_eq!(w.notes.notebook.count(), 2);
+        let map = layout_exchange::parse(w.notes.document.text.value()).unwrap();
+        assert_eq!(map, Map::capture(&before));
+        assert_eq!(w.session.capture_arrangement(), before);
+        w.notes.switch_tab(0).unwrap();
+        assert_eq!(w.notes.document.text.value(), b"keep");
+    }
+    #[test]
+    fn full_notebook_and_exhausted_note_ids_preserve_export_source() {
+        for ids in [false, true] {
+            let mut w = w();
+            if ids {
+                w.notes.notebook.next_label = u64::MAX;
+            } else {
+                for _ in 0..3 {
+                    w.notes.new_tab().unwrap();
+                }
+                w.notes.apply_bytes(b"keep", true).unwrap();
+            }
+            let count = w.notes.notebook.count();
+            assert!(arrangement_suite::export(&mut w).is_err());
+            assert_eq!(w.notes.notebook.count(), count);
+            assert_eq!(w.notes.document.text.value(), b"keep");
+        }
+    }
+    #[test]
+    fn importing_does_not_copy_contents_and_source_revision_is_checked() {
+        let mut w = w();
+        arrangement_suite::export(&mut w).unwrap();
+        w.session.move_app(App::Notes, 2);
+        arrangement_suite::import(&mut w).unwrap();
+        let before = w.session.capture_arrangement();
+        w.notes.apply_bytes(b"changed", true).unwrap();
+        assert!(arrangement_suite::apply(&mut w).is_err());
+        assert_eq!(w.session.capture_arrangement(), before);
+        assert_eq!(w.notes.document.text.value(), b"changed");
+    }
+    #[test]
+    fn import_preserves_note_identity_text_and_space_names() {
+        let mut w = w();
+        arrangement_suite::export(&mut w).unwrap();
+        let label = w.notes.notebook.labels[w.notes.notebook.active];
+        let bytes = w.notes.document.text.value().to_vec();
+        w.session.move_app(App::Notes, 2);
+        w.session.rename_space(0, b"My space").unwrap();
+        arrangement_suite::import(&mut w).unwrap();
+        arrangement_suite::apply(&mut w).unwrap();
+        assert_eq!(w.session.home(App::Notes), 0);
+        assert_eq!(w.session.space_name(0), b"My space");
+        assert_eq!(w.notes.notebook.labels[w.notes.notebook.active], label);
+        assert_eq!(w.notes.document.text.value(), bytes);
+    }
+    #[test]
+    fn manager_open_preserves_existing_first_read_effect() {
+        let mut w = w();
+        choose(&mut w, Tool::ViewManager);
+        w.arrange.selected = Some(App::Files);
+        assert!(matches!(
+            arrangement_suite::action(&mut w, Tool::ViewManager, 0).unwrap(),
+            workspace::Command::File(files::Change::Load(_))
+        ));
+    }
+    #[test]
+    fn keyboard_filters_and_checked_selection_are_independent_of_list_indices() {
+        let mut w = w();
+        choose(&mut w, Tool::MoveViews);
+        for b in b"nOtAs" {
+            w.handle(E::Key(*b));
+        }
+        assert_eq!(arrangement_suite::count(&w), 1);
+        assert_eq!(w.arrange.selected, Some(App::Notes));
+        w.handle(E::Key(b' '));
+        assert_eq!(w.arrange.mask, 1 << index(App::Notes));
+        w.handle(E::Key(9));
+        assert_eq!(w.arrange.filter, 1);
+        assert_eq!(w.arrange.mask, 1 << index(App::Notes));
+    }
+    #[test]
+    fn empty_desktop_layout_can_be_imported_without_losing_catalogue_access() {
+        let mut w = w();
+        let mut map = view_arrangement::current(&w.session);
+        map.states.fill(State::Closed);
+        map.visible = None;
+        layout_exchange::write(&map, &mut w.workbench.scratch).unwrap();
+        w.notes
+            .apply_bytes(w.workbench.scratch.value(), true)
+            .unwrap();
+        arrangement_suite::import(&mut w).unwrap();
+        arrangement_suite::apply(&mut w).unwrap();
+        assert_eq!(w.session.visible, None);
+        w.handle(E::Key(27));
+        w.handle(E::Key(27));
+        w.handle(E::Key(5));
+        assert!(w.workbench.open);
+        assert_eq!(
+            w.notes
+                .document
+                .text
+                .value()
+                .split(|b| *b == b'\n')
+                .next()
+                .unwrap(),
+            b"VERIDIAN-LAYOUT 1"
+        );
+    }
+    #[test]
+    fn all_five_views_plans_and_help_match_incremental_paint_in_both_themes() {
+        for theme in theme::THEMES {
+            for tool in [
+                Tool::ViewManager,
+                Tool::MoveViews,
+                Tool::FocusViews,
+                Tool::LayoutHistory,
+                Tool::LayoutExchange,
+            ] {
+                let mut w = w();
+                choose(&mut w, tool);
+                let mut p = U55Pixels::new();
+                u65_scene(&w, &mut p, theme);
+                for event in [
+                    E::Key(b'n'),
+                    E::Key(8),
+                    E::Navigate(keyboard::Navigation::Down),
+                    E::Open(App::Help),
+                    E::Key(27),
+                ] {
+                    u65_input(&mut w, event, &mut p, theme);
+                }
+                if tool == Tool::MoveViews {
+                    w.arrange.mask = 1 << index(App::Notes);
+                    w.arrange.destination = 1;
+                    u65_input(&mut w, E::Click(134, 416), &mut p, theme);
+                    u65_input(&mut w, E::Click(556, 472), &mut p, theme);
+                }
+                assert_eq!(w.notes.document.text.value(), b"keep");
+            }
+        }
+    }
+}

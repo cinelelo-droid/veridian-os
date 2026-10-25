@@ -44,7 +44,8 @@ mod u83 {
         assert_eq!(Tool::NoteMarks as usize, 66);
         assert_eq!(Tool::ProcessInspect as usize, 67);
         assert_eq!(Tool::ProcessReport as usize, 71);
-        assert_eq!(workbench::CATALOG.len(), 72);
+        assert_eq!(workbench::CATALOG[71].tool, Tool::ProcessReport);
+        assert!(workbench::CATALOG.len() >= 72);
         let mut w = w();
         for t in [
             Tool::ProcessInspect,

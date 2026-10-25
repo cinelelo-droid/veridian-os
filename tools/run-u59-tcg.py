@@ -32,7 +32,7 @@ def validate(data, run):
         raise ValueError('U59 requires actual routing, PM client, app and observer receipts')
     # Historical U59 reservation remains valid for retained images. U71 explicitly
     # relocates INIT-root staging after the bootcheck CNode extraction.
-    if data['console_band'] not in ([1440, 1500], [1200, 1340]):
+    if data['console_band'] not in ([1440, 1500], [1200, 1340], [1140, 1340]):
         raise ValueError('console requires a surveyed, declared reservation')
     if data['console_demand'] > data['console_band'][1] - data['console_band'][0]:
         raise ValueError('console exceeds its declared staging reservation')

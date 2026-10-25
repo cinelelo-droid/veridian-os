@@ -32,7 +32,7 @@ def build(args, run):
 def validate(data, run):
     if data.get('lane') != 'U71' or data.get('scenario') != 'native-workbench' or not set(SOURCES).issubset(data.get('source_sha256', {})):
         raise ValueError('U71 requires all production tools and its actual observer')
-    if data['console_band'] != [1200, 1340] or data['console_demand'] > 140:
+    if data['console_band'] not in ([1200,1340],[1140,1340]) or data['console_demand'] > data['console_band'][1]-data['console_band'][0]:
         raise ValueError('U71 requires its explicitly surveyed INIT-root reserve')
     u.validate(dict(data, lane='U70', scenario='native-desktop-workflows'), run)
 

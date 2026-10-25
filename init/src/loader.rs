@@ -3427,7 +3427,9 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // legacy1200/1300 rodata probes now run in BOOTCHECK root (Wave A c3);
     // provision_bootcheck_authority mints into spec.cnode_slot, never init root.
     // This is an explicit staging-budget relocation, not a child grant or ABI change.
-    // Full shell1340..1440 and agent-memory1065..1112 stay reserved.
+    // U84: tmpfs's whole59-slot reserve moves to1440..1499, below
+    // agent idx1 at1500. Console preparation now owns1140..1340.
+    // Child grants, shell1340..1440 and agent-memory1065..1112 stay unchanged.
     // The image observer measures PT_LOAD +4 stack +1 DDENV, refusing overflow.
     DriverDomainSpec {
         elf_name: "console.elf",
@@ -3438,7 +3440,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         tcb_slot: 891,
         anchor_base: 899,
         stage_span: SlotSpan {
-            base: 1200,
+            base: 1140,
             limit: 1340,
         },
         grant_untyped: true,
@@ -3488,7 +3490,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // (1200). Pair 1130/1131; service staging tail 1132..1137 (the
     // 892..897 pattern); anchor base 1138
     // declared for shape uniformity but never minted (zero requests);
-    // staging window 1140..1199 — the measured ELF demand is ~17
+    // U84 staging window1440..1499 (same59 slots); the original
+    // 1140..1199 becomes part of console preparation. The measured ELF demand is ~17
     // PT_LOAD pages (the 64KiB arena rides bss) + 4 stack + DDENV =
     // ~22 slots, so the declared bound carries ~38 slots of headroom.
     DriverDomainSpec {
@@ -3500,8 +3503,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         tcb_slot: 1131,
         anchor_base: 1138,
         stage_span: SlotSpan {
-            base: 1140,
-            limit: 1199,
+            base: 1440,
+            limit: 1499,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

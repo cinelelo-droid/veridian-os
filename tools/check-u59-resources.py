@@ -54,7 +54,7 @@ def main():
     abi = (ROOT / 'shared/src/syscall_abi.rs').read_text()
     result = check(loader, abi)
     # The initial failed proposal must be rejected by this same source-derived check.
-    source_band = 'base: 1200,\n            limit: 1340,'
+    source_band = 'base: 1140,\n            limit: 1340,'
     bad = loader.replace(source_band, 'base: 1065,\n            limit: 1129,', 1)
     if bad == loader:
         raise ValueError('negative reserve fixture no longer matches; update it explicitly')
@@ -64,7 +64,7 @@ def main():
         result['initial_collision_proposal_refused'] = True
     else:
         raise AssertionError('colliding reserve accepted')
-    for proposed in [(1339,1400),(1490,1510),(1140,1201)]:
+    for proposed in [(1339,1400),(1490,1510),(1130,1201),(1439,1450)]:
         bad = loader.replace(source_band, f'base: {proposed[0]},\n            limit: {proposed[1]},', 1)
         try:
             check(bad,abi)
@@ -72,7 +72,7 @@ def main():
             pass
         else:
             raise AssertionError(f'colliding reserve accepted: {proposed}')
-    result['negative_bands_refused'] = 4
+    result['negative_bands_refused'] = 5
     print(json.dumps(result, indent=2))
 
 if __name__ == '__main__':

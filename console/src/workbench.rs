@@ -94,6 +94,11 @@ pub enum Tool {
     ProcessWatch,
     ProcessEvents,
     ProcessReport,
+    ViewManager,
+    MoveViews,
+    FocusViews,
+    LayoutHistory,
+    LayoutExchange,
 }
 pub struct Entry {
     pub tool: Tool,
@@ -237,6 +242,11 @@ pub const CATALOG: &[Entry] = &[
     Entry {tool:Tool::ProcessWatch,title:b"Processos: acompanhamento",detail:b"Oito referencias com alertas entre consultas; reconhecer e retirar por identidade."},
     Entry {tool:Tool::ProcessEvents,title:b"Processos: historico de alteracoes",detail:b"Dezasseis diferencas observadas, carimbo e sequencia; ausente nao significa terminado."},
     Entry {tool:Tool::ProcessReport,title:b"Processos: relatorios de diagnostico",detail:b"Preparar texto da captura e exportar uma nova nota, sem substituir documentos."},
+    Entry {tool:Tool::ViewManager,title:b"Ambiente: gestor de vistas",detail:b"Todas as apps e espacos; pesquisar, abrir e preparar minimizar ou expandir."},
+    Entry {tool:Tool::MoveViews,title:b"Ambiente: mover vistas em lote",detail:b"Marca vistas e prepara o destino; aplicar valida a disposicao inteira."},
+    Entry {tool:Tool::FocusViews,title:b"Ambiente: planos de foco",detail:b"Conserva as vistas marcadas e minimiza as outras neste espaco."},
+    Entry {tool:Tool::LayoutHistory,title:b"Ambiente: historico de disposicoes",detail:b"Quatro alteracoes destas ferramentas; previa de desfazer e refazer."},
+    Entry {tool:Tool::LayoutExchange,title:b"Ambiente: layouts portateis",detail:b"Exporta a disposicao e valida uma nota versionada antes de importar."},
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -315,6 +325,7 @@ pub(crate) fn activate(w:&mut Workspace,tool:Tool) {
     if w.workbench.mode==Mode::Tool(tool) {w.workbench.index.visit(tool as usize);}
 }
 fn activate_tool(w: &mut Workspace, tool: Tool) {
+    if crate::arrangement_suite::supported(tool){crate::arrangement_suite::activate(w,tool);return;}
     if crate::process_suite::supported(tool){crate::process_suite::activate(w,tool);return;}
     if crate::editing_suite::supported(tool){crate::editing_suite::activate(w,tool);return;}
     if crate::terminal_suite::supported(tool){crate::terminal_suite::activate(w,tool);return;}
@@ -583,6 +594,7 @@ pub fn handle(w: &mut Workspace, event: Event) -> Command {
     }
     if matches!(event,Event::Click(x,y) if controls::contains(HELP,x,y)) {w.workbench.hub.help=!w.workbench.hub.help;w.workbench.hub.help_top=0;return Command::Paint;}
     if w.workbench.hub.help {return crate::context_help::handle(w,event);}
+    if let Mode::Tool(t)=w.workbench.mode {if crate::arrangement_suite::supported(t){return crate::arrangement_suite::handle(w,t,event);}}
     if let Mode::Tool(t)=w.workbench.mode {if crate::process_suite::supported(t){return crate::process_suite::handle(w,t,event);}}
     if let Mode::Tool(t)=w.workbench.mode {if crate::editing_suite::supported(t){return crate::editing_suite::handle(w,t,event);}}
     if let Mode::Tool(t)=w.workbench.mode {if crate::terminal_suite::supported(t){return crate::terminal_suite::handle(w,t,event);}}
@@ -701,6 +713,7 @@ pub fn paint(w: &Workspace, p: &mut dyn Pixels, t: &Theme) {
     controls::name_label(p, 128, 144, detail, 544, t.palette.muted, paper);
     if s.hub.help {crate::context_help::paint(w,p,t);return;}
     if s.mode==Mode::Catalog {crate::desktop_hub_view::catalog(w,p,t);return;}
+    if let Mode::Tool(tool)=s.mode {if crate::arrangement_suite::supported(tool){crate::arrangement_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::process_suite::supported(tool){crate::process_suite_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::editing_suite::supported(tool){crate::editing_view::paint(w,tool,p,t);return;}}
     if let Mode::Tool(tool)=s.mode {if crate::terminal_suite::supported(tool){crate::terminal_suite_view::paint(w,tool,p,t);return;}}

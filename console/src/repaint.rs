@@ -62,10 +62,7 @@ impl ModalView {
 
 pub struct Before {
     space: usize,
-    app: App,
-    visible: Option<App>,
-    overlay: bool,
-    maximized: bool,
+    views: u64,
     toast: Option<u64>,
     hint: &'static [u8],
     notes: Option<NoteView>,
@@ -76,10 +73,7 @@ impl Before {
         Self {
             // Four spaces use two bits; the style owner caps revisions at 2^62-1.
             space: w.session.space | ((w.personal.revision as usize) << 2),
-            app: w.active,
-            visible: w.session.visible,
-            overlay: obscured(w),
-            maximized: w.session.layout().window.x == 0,
+            views: presentation(w),
             toast: w.activity.toast,
             hint: w.hint(),
             notes: (w.session.visible == Some(App::Notes) && !obscured(w))
@@ -89,12 +83,10 @@ impl Before {
     }
     #[inline(never)]
     pub fn invalidate(self, w: &Workspace, damage: &mut Damage) {
-        if self.app != w.active
+        if self.views != presentation(w)
             || self.space != (w.session.space | ((w.personal.revision as usize) << 2))
-            || self.visible != w.session.visible
-            || self.overlay
+            || self.views & (1 << 43) != 0
             || obscured(w)
-            || self.maximized != (w.session.layout().window.x == 0)
             || self.toast != w.activity.toast
             || self.hint != w.hint()
         {
@@ -114,6 +106,12 @@ impl Before {
             }
         }
     }
+}
+fn presentation(w: &Workspace) -> u64 {
+    w.session.presentation_key()
+        | ((w.session.visible.map_or(0, |app| app as u64)) << 35)
+        | ((w.active as u64) << 39)
+        | (u64::from(obscured(w)) << 43)
 }
 fn obscured(w: &Workspace) -> bool {
     if w.active == App::Notes && w.notes.tools.open {
