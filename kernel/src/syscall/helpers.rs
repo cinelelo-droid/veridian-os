@@ -556,6 +556,66 @@ pub(super) fn resolve_send_caps(
         .resolve_ipc_send_caps(root, &cptr_buf[..num_caps])
 }
 
+/// IPC-CC (cap deposit inside the delivery commit): deposit the message's
+/// transferred caps into the receiver's CSpace ATOMICALLY with the
+/// delivery's own commit gate.
+///
+/// `commit(&slots, count)` is the delivery commit point (e.g. the
+/// `reply_may_commit` re-check + frame write under the receiver's
+/// `THREADS` lock). It returns `(committed, result)`:
+/// * `committed == true`  — the delivery happened; the caps are published
+///   in the same `CAP_SPACE` hold, at exactly the `slots` the commit
+///   wrote. The receiver can only inspect its CSpace through `CAP_SPACE`,
+///   so it never observes the reply without its caps.
+/// * `committed == false` — the delivery was refused (timeout won, slot
+///   turned over, frame moved); the prepared CDT children are revoked in
+///   the same hold. Nothing reaches the receiver CSpace, the sender's
+///   caps are untouched, no slot or CDT quota leaks.
+///
+/// `Err` = the transfer itself was refused (no CSpace root, no free slot,
+/// stale source, CDT capacity, ...) and `commit` was NOT run — the caller
+/// keeps its pre-IPC-CC rejection handling.
+///
+/// Lock order (see `ipc/reply_wait.rs` "IPC-CC lock order"):
+/// `THREADS[rx]` (root read, released) ; `CAP_SPACE` -> `CDT` (prepare,
+/// released) -> `THREADS[rx]` (commit, inside `commit`) -> [usercopy:
+/// `CREATED_VSPACES` pin + copy-out window] ; `CDT` (abort only, after
+/// `THREADS` is released). `commit` must not take `CAP_SPACE` or `CDT`.
+/// A cap-less message runs `commit` with no `CAP_SPACE` hold at all,
+/// exactly as before.
+pub(super) fn deposit_received_caps_at_commit<R>(
+    receiver_idx: usize,
+    message: &MessageRegisters,
+    commit: impl FnOnce(&[u64; 3], usize) -> (bool, R),
+) -> Result<R, &'static str> {
+    let extra_caps = message.info.extra_caps;
+    if extra_caps == 0 {
+        return Ok(commit(&[0; 3], 0).1);
+    }
+
+    let receiver_root = match scheduler::with_tcb_mut(receiver_idx, |tcb| {
+        tcb.cspace_root.as_ref().map(|cap| cap.object_handle())
+    })
+    .and_then(|v| v)
+    {
+        Some(id) => id,
+        None => return Err("receiver has no CSpace root"),
+    };
+
+    let mut space = crate::cap::space::CAP_SPACE.lock();
+    let prepared =
+        space.prepare_ipc_deposit(receiver_root, &message.cap_transfer, extra_caps)?;
+    let slots = prepared.slots();
+    let count = prepared.count();
+    let (committed, result) = commit(&slots, count);
+    if committed {
+        let _ = space.publish_ipc_deposit(prepared);
+    } else {
+        space.abort_ipc_deposit(prepared);
+    }
+    Ok(result)
+}
+
 /// Deposit transferred caps into receiver's CSpace, returning the slot CPtrs.
 pub(super) fn try_deposit_received_caps(
     _sender_idx: usize,
