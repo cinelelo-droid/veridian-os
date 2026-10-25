@@ -2610,6 +2610,28 @@ pub unsafe fn send_pull_task_ipi(logical: crate::arch::x86_64::smp_bootstrap_mod
     }
 }
 
+/// hark/fpu-ipi: synchronous cross-core lazy-FPU flush request (vector
+/// `sched::fpu_flush::FPU_FLUSH_VECTOR` = 254, above PULL_TASK so a pull
+/// flood cannot park it in IRR).
+#[inline]
+pub unsafe fn send_fpu_flush_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    {
+        unsafe { send_ipi_to_logical(logical, crate::sched::fpu_flush::FPU_FLUSH_VECTOR) }
+            .expect("FPU flush IPI target must resolve in the frozen topology");
+        return;
+    }
+    #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    unsafe {
+        let cpu_id = logical.index();
+        while (lapic_read(0x300) & (1 << 12)) != 0 {
+            core::hint::spin_loop();
+        }
+        lapic_write(0x310, (cpu_id as u32) << 24);
+        lapic_write(0x300, 0x0000_4000 | crate::sched::fpu_flush::FPU_FLUSH_VECTOR as u32);
+    }
+}
+
 /// Runtime IPI boundary: logical identity is resolved to the xAPIC destination
 /// immediately before the existing ICR write. INIT/SIPI deliberately do not use
 /// this function in R0.2B-I.1.

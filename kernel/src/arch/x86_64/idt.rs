@@ -244,6 +244,18 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
                 lapic.add(0xB0 / 4).write_volatile(0);
             }
         }
+        254 => {
+            // hark/fpu-ipi: cross-core lazy-FPU flush request — XSAVE the
+            // named thread's live registers into its TCB and drop this
+            // core's ownership record, then acknowledge (bounded try-locks,
+            // no serial output). See sched/fpu_flush.rs.
+            crate::sched::fpu_flush::handle_fpu_flush_ipi();
+            unsafe {
+                // Send EOI to APIC
+                let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+                lapic.add(0xB0 / 4).write_volatile(0);
+            }
+        }
         252 => {
             // Work-Stealing PULL_TASK IPI
             unsafe {
@@ -317,6 +329,7 @@ isr_no_error!(isr_249, 249);
 isr_no_error!(isr_250, 250);
 isr_no_error!(isr_252, 252);
 isr_no_error!(isr_253, 253);
+isr_no_error!(isr_254, 254);
 
 /// Initialize and load the IDT.
 pub fn init() {
@@ -381,6 +394,10 @@ pub fn init() {
         // TLB Shootdown IPI vector 253 — must stay above PULL_TASK so a
         // pull flood cannot park it in IRR (LANE-06 arbitration fix).
         set(253, isr_253, 0);
+
+        // hark/fpu-ipi: cross-core lazy-FPU flush IPI vector 254 (above
+        // PULL_TASK for the same IRR-arbitration reason as 253).
+        set(254, isr_254, 0);
 
         load();
     }
