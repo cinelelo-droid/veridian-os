@@ -8,9 +8,14 @@
 #   tools/ci-boot-smoke.sh [options]
 #     --build-mode debug|release  default debug (same default as the .ps1)
 #     --skip-build                reuse target/esp
-#     --scripted-shell            socket-chardev serial + 6-step shell probe
-#                                 (blank LF, help, echo hi, mem, ps, cap);
+#     --scripted-shell            socket-chardev serial + 8-step shell probe
+#                                 (blank LF, help, echo hi, mem, ps, cap,
+#                                 run spawn_exit, run hello - the last two
+#                                 are a Linux-only extension covering the
+#                                 init spawn service; the .ps1 has 6);
 #                                 adds 2 agent banner markers (11 -> 13)
+#                                 and rejects '[init] WARNING: spawn
+#                                 service unavailable'
 #     --extra-step 'cmd=>expect'  extra shell step (repeatable; with --scripted-shell)
 #     --console-markers           Linux-only extension (NOT in the .ps1 default
 #                                 profile): also require init's Phase-6
