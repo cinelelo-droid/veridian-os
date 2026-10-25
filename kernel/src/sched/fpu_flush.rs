@@ -63,6 +63,7 @@ static FLUSH_ACK: [AtomicU64; CORE_QUEUE_COUNT] = [const { AtomicU64::new(0) }; 
 pub static FLUSH_SAVED: AtomicU64 = AtomicU64::new(0);
 pub static FLUSH_BUSY: AtomicU64 = AtomicU64::new(0);
 pub static FLUSH_TIMEOUTS: AtomicU64 = AtomicU64::new(0);
+static FLUSH_LOGGED: AtomicU64 = AtomicU64::new(0);
 
 /// Ask core `target` to XSAVE slot `idx`'s live FPU state into its TCB and
 /// drop its ownership record. Returns `true` once `target` acknowledged
@@ -112,7 +113,7 @@ pub fn flush_remote(target: usize, idx: usize) -> bool {
     }
     FLUSH_COORD.store(false, Ordering::Release);
 
-    match result {
+    let ok = match result {
         Some(FLUSH_RES_DONE) => true,
         Some(_) => {
             FLUSH_BUSY.fetch_add(1, Ordering::Relaxed);
@@ -122,7 +123,24 @@ pub fn flush_remote(target: usize, idx: usize) -> bool {
             FLUSH_TIMEOUTS.fetch_add(1, Ordering::Relaxed);
             false
         }
+    };
+    // One-shot boot-log evidence per outcome (requester context: no
+    // scheduler lock held, so serial output is safe here — never in the
+    // handler).
+    let bit = if ok { 1 } else if result.is_some() { 2 } else { 4 };
+    if FLUSH_LOGGED.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
+        crate::serial_println!(
+            "[FPU] cross-core flush cpu{}->cpu{} slot={} result={} (saved={} busy={} timeouts={})",
+            crate::mm::tlb::current_cpu_index(),
+            target,
+            idx,
+            if ok { "done" } else if result.is_some() { "busy" } else { "timeout" },
+            FLUSH_SAVED.load(Ordering::Relaxed),
+            FLUSH_BUSY.load(Ordering::Relaxed),
+            FLUSH_TIMEOUTS.load(Ordering::Relaxed),
+        );
     }
+    ok
 }
 
 /// IPI handler for `FPU_FLUSH_VECTOR`. Runs with IF=0 on the target core.
