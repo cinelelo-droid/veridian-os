@@ -47,7 +47,7 @@ def main():
  offset=int.from_bytes(before[16+3*80+64:16+3*80+72],'little')*512;expected=bytearray(range(256))*2;expected[:22]=b'VERIDIAN-P27-SVC-WRITE'
  assert after[:offset]==before[:offset]and after[offset+512:]==before[offset+512:]and after[offset:offset+512]==expected
  budget=read(run/'arrangement-stack-budget.json');assert budget['verdict']=='PASS'and budget['elf_sha256']==image['sha256']['stage/console.elf']
- importlib.import_module('check-u84-stack').m.validate({n:r['reservation']for n,r in budget['frames'].items()});assert len(budget['frames'])==105
+ importlib.import_module('check-u84-stack').m.validate({n:r['reservation']for n,r in budget['frames'].items()});assert len(budget['frames'])==111
  pins=read(SCRATCH/'u84-delivery/source-sha256.json')
  for name,digest in pins.items():assert sha((ROOT/name).read_bytes())==digest,name
  assert re.search(r'test result: ok\. 706 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;', (SCRATCH/'u84-delivery.log').read_text())
@@ -98,6 +98,23 @@ def main():
   assert {m.name for m in tar.getmembers()}==set(failed_pins)
   for member in tar.getmembers():assert sha(tar.extractfile(member).read())==failed_pins[member.name]
  for name in ['finding.json','source-sha256.json','sources.tar.gz','initial-full.log.gz','reproduction.log.gz','graphics-driver.rs.gz','graphics-tests.gz']:keep(SCRATCH/'u84-repaint-finding'/name,'findings/repaint/'+name)
+ for name in ['correction.diff.gz','disposition.json']:keep(SCRATCH/'u84-repaint-finding'/name,'findings/repaint/'+name)
+ failed=SCRATCH/'u84-stack-finding';failed_image=read(failed/'native/image.json');failed_session=read(failed/'native/session.json');failed_command=read(failed/'command.json');assert failed_command['exit']==1 and not failed_command['dirty']and failed_session['verdict']!='PASS'and '[USERFAULT]'in (failed/'native/serial.raw.log').read_text()
+ with tarfile.open(failed/'sources.tar.gz','r:gz')as tar:
+  assert {m.name for m in tar.getmembers()}==set(failed_image['source_sha256'])
+  for member in tar.getmembers():assert sha(tar.extractfile(member).read())==failed_image['source_sha256'][member.name]
+ assert sha((failed/'native/stage/console.elf').read_bytes())==failed_image['sha256']['stage/console.elf']
+ oldframes=importlib.import_module('check-u84-stack').m.reservations(subprocess.check_output(['objdump','-d','-C',str(failed/'native/stage/console.elf')],text=True));assert oldframes['console::arrangement_suite::action']==584 and oldframes['console::arrangement_suite::prepare']==720
+ assert budget['frames']['console::arrangement_suite::action']['reservation']<=128 and len(budget['selected_call_fragments'])==5 and all(r['reservation']<=1024 for r in budget['selected_call_fragments'])
+ for name in ['finding.json','sources.tar.gz','command.json']:keep(failed/name,'findings/stack/'+name)
+ for name in ['image.json','session.json','arrangement-stack-budget.json']:keep(failed/'native'/name,'findings/stack/'+name)
+ for name in ['serial.raw.log','build.log','qemu.stderr.log']:keep(failed/'native'/name,'findings/stack/'+name+'.gz',True)
+ keep(failed/'runner.log','findings/stack/runner.log.gz',True);keep(failed/'native/stage/console.elf','findings/stack/console.elf.gz',True)
+ import difflib
+ with tarfile.open(failed/'sources.tar.gz','r:gz')as tar:
+  names=['console/src/arrangement_suite.rs','tools/check-u84-stack.py'];patch=''.join(''.join(difflib.unified_diff(tar.extractfile(n).read().decode().splitlines(keepends=True),(ROOT/n).read_text().splitlines(keepends=True),fromfile='failed/'+n,tofile='corrected/'+n))for n in names)
+ p=SCRATCH/'u84-stack-correction.diff';p.write_text(patch);keep(p,'findings/stack/correction.diff.gz',True)
+ for p in sorted((failed/'native').glob('*.png')):keep(p,'findings/stack/'+p.name)
  for r in read(SCRATCH/'u84-generated-archives/manifest.json')['files']:
   archived=Path(r['archive']).read_bytes();assert r['verified']and sha(archived)==r['archive_sha256']and sha(gzip.decompress(archived))==r['sha256']
  p=SCRATCH/'u84-resource-negatives.json';p.write_text(json.dumps(negatives,indent=2)+'\n');keep(p,'checks/resource-negatives.json')

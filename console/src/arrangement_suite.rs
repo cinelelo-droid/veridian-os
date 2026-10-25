@@ -147,6 +147,7 @@ pub fn prepare(w: &mut Workspace, t: Tool, action: u8) -> Result<(), &'static st
     w.workbench.status = Some("Plano preparado; Aplicar verifica o ambiente inteiro.");
     Ok(())
 }
+#[inline(never)]
 pub fn import(w: &mut Workspace) -> Result<(), &'static str> {
     discard(w);
     let seal = Seal::capture(&w.notes, w.notes.notebook.active)?;
@@ -161,6 +162,7 @@ pub fn import(w: &mut Workspace) -> Result<(), &'static str> {
     w.workbench.status = Some("Layout validado; Aplicar verifica origem e ambiente.");
     Ok(())
 }
+#[inline(never)]
 pub fn export(w: &mut Workspace) -> Result<(), &'static str> {
     if w.notes.notebook.count() == 4 || w.notes.notebook.next_label == u64::MAX {
         return Err("Sem lugar ou identidade para uma nova nota.");
@@ -200,6 +202,7 @@ fn toggle(w: &mut Workspace) -> Result<(), &'static str> {
     w.arrange.mask ^= 1 << i;
     Ok(())
 }
+#[inline(never)]
 pub fn travel(w: &mut Workspace, redo: bool) -> Result<(), &'static str> {
     discard(w);
     w.arrange.plan = Some(w.arrange.history.travel(&w.session, redo)?);
