@@ -532,6 +532,7 @@ pub(crate) fn f10_reset_audit_for_test() {
     F10_REVOKE_CHECKED.store(0, Ordering::Relaxed);
     F10_WOULD_REFUSE.store(0, Ordering::Relaxed);
     F10_SEEN.lock().clear();
+    F10_SUMMARY_NEXT.store(1, Ordering::Relaxed);
 }
 
 /// F-10 audit: log one would-refuse record. Runs with NO CAP_SPACE hold.
@@ -571,6 +572,37 @@ pub(crate) fn f10_emit(rec: &RevokeAudit, caller_idx: Option<usize>) -> bool {
         rec.cdt_depth,
         rec.swept,
         rec.badge,
+    );
+    true
+}
+
+/// F-10 audit: next power-of-two of `F10_REVOKE_CHECKED` at which the
+/// running totals are printed — proves the revoke path ran (a boot with
+/// zero would-refuse lines is otherwise indistinguishable from a boot
+/// that never revoked). log2-bounded, so it can never flood serial.
+static F10_SUMMARY_NEXT: AtomicU64 = AtomicU64::new(1);
+
+/// F-10 audit: print `checked/would-refuse` totals when `checked` crosses
+/// the next power of two. Runs with NO CAP_SPACE hold. Returns whether a
+/// line was emitted.
+pub(crate) fn f10_summary_tick() -> bool {
+    let checked = F10_REVOKE_CHECKED.load(Ordering::Relaxed);
+    let next = F10_SUMMARY_NEXT.load(Ordering::Relaxed);
+    if checked < next {
+        return false;
+    }
+    let bumped = checked.checked_next_power_of_two().unwrap_or(u64::MAX);
+    let bumped = if bumped == checked { checked.saturating_mul(2) } else { bumped };
+    if F10_SUMMARY_NEXT
+        .compare_exchange(next, bumped, Ordering::Relaxed, Ordering::Relaxed)
+        .is_err()
+    {
+        return false;
+    }
+    crate::serial_println!(
+        "[F10-AUDIT] revoke totals: checked={} would-refuse={}",
+        checked,
+        F10_WOULD_REFUSE.load(Ordering::Relaxed),
     );
     true
 }
@@ -5792,6 +5824,7 @@ pub fn revoke_cap_in_slot(
     if let Some(rec) = audit {
         f10_emit(&rec, caller);
     }
+    f10_summary_tick();
     result
 }
 

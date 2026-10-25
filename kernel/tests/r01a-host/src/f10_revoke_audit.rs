@@ -19,7 +19,7 @@ mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
     use crate::cap::space::{
-        f10_emit, f10_revoke_audit_counts, f10_would_refuse, CapabilitySpace, RevokeAudit,
+        f10_emit, f10_revoke_audit_counts, f10_summary_tick, f10_would_refuse, CapabilitySpace, RevokeAudit,
         CAP_SPACE,
     };
     use crate::mm::pmm::PMM;
@@ -261,6 +261,24 @@ mod tests {
         assert!(!f10_emit(&rec, None), "repeat is counter-only");
         let other = RevokeAudit { slot: 8, ..rec };
         assert!(f10_emit(&other, Some(3)), "a new slot logs");
+    }
+
+    #[test]
+    fn summary_line_is_log2_bounded() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        crate::cap::space::f10_reset_audit_for_test();
+        assert!(!f10_summary_tick(), "nothing checked yet");
+        let (mut space, root) = fresh_space();
+        let mut lines = 0;
+        for _ in 0..20u64 {
+            space.test_create_notification(root, 2).expect("notification");
+            let _ = space.revoke_cap_in_slot(root, 2).expect("revoke");
+            if f10_summary_tick() {
+                lines += 1;
+            }
+        }
+        // checked = 1..=20 -> lines at 1, 2, 4, 8, 16.
+        assert_eq!(lines, 5, "one line per power of two");
     }
 
     fn flat(s: &str) -> String {
