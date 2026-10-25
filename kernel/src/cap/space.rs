@@ -461,21 +461,26 @@ pub fn drain_ipc_wakes() {
 }
 
 // ---------------------------------------------------------------------------
-// F-10 phase 1 — `SYS_CNODE_REVOKE` audit-log mode (would-refuse counter).
+// F-10 — `SYS_CNODE_REVOKE` REVOKE-right check, option (b).
 //
-// docs/hark-security-findings-c3073c1.md §F-10 stages the REVOKE-right
-// check: (1) log-only "would-refuse" mode, boot default + scripted shell
-// and list the call sites whose target cap lacks `CapRights::REVOKE`;
-// (2) fix their mint masks; (3) flip to refuse. This block is stage (1)
-// ONLY: nothing here changes a return value, a slot, or the sweep. A
-// revoke the future check would refuse is counted, its identity captured
-// under the CAP_SPACE hold, and logged after the hold drops (serial must
-// never run under the global capability lock longer than needed).
+// docs/hark-security-findings-c3073c1.md §F-10 staged the check:
+// (1) log-only audit (done, 49f3d203b); (2) mint-mask review -> replaced by
+// design option (b); (3) refuse. Option (b): `CapRights::REVOKE` is
+// required only for a SUBTREE revoke (the target has live CDT
+// descendants). A leaf delete (no descendants) removes only the caller's
+// own authority and stays allowed without REVOKE, so the ADR-0005
+// WRITE-only self-TCB mint and the spawn_exit/hello exit contract keep
+// working. A refused revoke is counted, its identity captured under the
+// CAP_SPACE hold, and logged after the hold drops. The check lives ONLY
+// in `revoke_cap_in_slot_audited` (the user-authority path behind
+// SYS_CNODE_REVOKE); kernel-internal CDT revokes (abort/prepare/publish
+// IPC deposit undo, move rollback, reclaim_pass teardown) call
+// `cdt.revoke` directly and are never gated.
 // ---------------------------------------------------------------------------
 
-/// F-10 audit: one SUBTREE revoke (target has live CDT descendants) whose
-/// target cap lacks `CapRights::REVOKE` — the case the option-(b) check
-/// refuses. Leaf self-deletes without REVOKE are not recorded.
+/// F-10: one REFUSED subtree revoke (target has live CDT descendants and
+/// lacks `CapRights::REVOKE`). Leaf deletes without REVOKE are allowed and
+/// not recorded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RevokeAudit {
     /// Root CNode id of the caller's CSpace (identifies the component).
@@ -500,7 +505,7 @@ pub struct RevokeAudit {
 /// F-10 audit: every revoke that passed slot + CDT-generation validation
 /// (i.e. would reach the sweep today).
 static F10_REVOKE_CHECKED: AtomicU64 = AtomicU64::new(0);
-/// F-10 audit: subset of `F10_REVOKE_CHECKED` that is a subtree revoke
+/// F-10: subset of `F10_REVOKE_CHECKED` refused as a subtree revoke
 /// without REVOKE (option (b)).
 static F10_WOULD_REFUSE: AtomicU64 = AtomicU64::new(0);
 
@@ -512,7 +517,14 @@ const F10_SEEN_MAX: usize = 64;
 static F10_SEEN: Mutex<heapless::Vec<(u64, u64, u8, u32, u32), F10_SEEN_MAX>> =
     Mutex::new(heapless::Vec::new());
 
-/// F-10 audit: `(revokes checked, would-refuse)` since boot.
+/// F-10: typed refusal of `revoke_cap_in_slot` (option b) — the target
+/// has live CDT descendants and lacks `CapRights::REVOKE`. Surfaces as
+/// `u64::MAX` at the SYS_CNODE_REVOKE arm, like every other cap-rights
+/// refusal (no new ABI code). Nothing was revoked or swept.
+pub const F10_ERR_SUBTREE_REVOKE_NEEDS_REVOKE: &str =
+    "subtree revoke requires REVOKE right on target capability";
+
+/// F-10: `(revokes checked, refused)` since boot.
 pub fn f10_revoke_audit_counts() -> (u64, u64) {
     (
         F10_REVOKE_CHECKED.load(Ordering::Relaxed),
@@ -528,7 +540,7 @@ pub fn f10_revoke_audit_counts() -> (u64, u64) {
 /// ADR-0005 WRITE-only self-TCB mint and the `spawn_exit`/`hello` exit
 /// contract (revoke slot 0 before `SYS_PROCESS_EXIT`). Kept separate so
 /// the host suite pins the exact predicate.
-pub(crate) fn f10_would_refuse(cap: &Capability, live_children: usize) -> bool {
+pub(crate) fn f10_subtree_revoke_refused(cap: &Capability, live_children: usize) -> bool {
     live_children > 0 && !cap.has_right(CapRights::REVOKE)
 }
 
@@ -540,7 +552,7 @@ pub(crate) fn f10_reset_audit_for_test() {
     F10_SUMMARY_NEXT.store(1, Ordering::Relaxed);
 }
 
-/// F-10 audit: log one would-refuse record. Runs with NO CAP_SPACE hold.
+/// F-10: log one refused-revoke record. Runs with NO CAP_SPACE hold.
 /// Returns whether a line was emitted (host tests pin the dedup).
 pub(crate) fn f10_emit(rec: &RevokeAudit, caller_idx: Option<usize>) -> bool {
     let total = F10_WOULD_REFUSE.load(Ordering::Relaxed);
@@ -565,7 +577,7 @@ pub(crate) fn f10_emit(rec: &RevokeAudit, caller_idx: Option<usize>) -> bool {
     }
     let (tidx, name) = f10_caller_name(caller_idx);
     crate::serial_println!(
-        "[F10-AUDIT] would-refuse subtree CNODE_REVOKE n={}/{} thread={} name={} root={} slot={} type={} rights={:#x} depth={} children={} badge={:#x}",
+        "[F10] refused subtree CNODE_REVOKE without REVOKE n={}/{} thread={} name={} root={} slot={} type={} rights={:#x} depth={} children={} badge={:#x}",
         total,
         F10_REVOKE_CHECKED.load(Ordering::Relaxed),
         tidx,
@@ -583,11 +595,11 @@ pub(crate) fn f10_emit(rec: &RevokeAudit, caller_idx: Option<usize>) -> bool {
 
 /// F-10 audit: next power-of-two of `F10_REVOKE_CHECKED` at which the
 /// running totals are printed — proves the revoke path ran (a boot with
-/// zero would-refuse lines is otherwise indistinguishable from a boot
+/// zero refusal lines is otherwise indistinguishable from a boot
 /// that never revoked). log2-bounded, so it can never flood serial.
 static F10_SUMMARY_NEXT: AtomicU64 = AtomicU64::new(1);
 
-/// F-10 audit: print `checked/would-refuse` totals when `checked` crosses
+/// F-10: print `checked/refused` totals when `checked` crosses
 /// the next power of two. Runs with NO CAP_SPACE hold. Returns whether a
 /// line was emitted.
 pub(crate) fn f10_summary_tick() -> bool {
@@ -605,7 +617,7 @@ pub(crate) fn f10_summary_tick() -> bool {
         return false;
     }
     crate::serial_println!(
-        "[F10-AUDIT] revoke totals: checked={} would-refuse={}",
+        "[F10] revoke totals: checked={} refused={}",
         checked,
         F10_WOULD_REFUSE.load(Ordering::Relaxed),
     );
@@ -4424,9 +4436,10 @@ impl CapabilitySpace {
         self.revoke_cap_in_slot_audited(root_cnode_id, target_cptr, &mut None)
     }
 
-    /// `revoke_cap_in_slot` plus the F-10 phase-1 audit out-param: set to
-    /// `Some` when the revoke goes ahead but the staged REVOKE-right check
-    /// would refuse it. Behaviour is identical either way.
+    /// `revoke_cap_in_slot` plus the F-10 out-param: set to `Some` exactly
+    /// when the revoke is refused with
+    /// [`F10_ERR_SUBTREE_REVOKE_NEEDS_REVOKE`] (subtree revoke without
+    /// REVOKE, option b).
     pub(crate) fn revoke_cap_in_slot_audited(
         &mut self,
         root_cnode_id: u64,
@@ -4464,14 +4477,13 @@ impl CapabilitySpace {
         if !cdt.is_valid_at(cdt_node, cdt_gen) {
             return Err("target capability has invalid CDT node");
         }
-        // F-10 audit (option b): every revoke that reaches this point
-        // succeeds today; record the SUBTREE revokes (target has live
-        // descendants) whose target lacks REVOKE — the ones the option-(b)
-        // check refuses. A REVOKE-less leaf self-delete is not counted.
+        // F-10 option (b): a SUBTREE revoke (target has live descendants)
+        // requires REVOKE on the target; a leaf delete does not. Refused
+        // BEFORE `cdt.revoke` — nothing is revoked, swept or reclaimed.
         // Logged by the free fn after CAP_SPACE drops.
         F10_REVOKE_CHECKED.fetch_add(1, Ordering::Relaxed);
         let live_children = cdt.live_child_count(cdt_node);
-        if f10_would_refuse(&target_cap, live_children) {
+        if f10_subtree_revoke_refused(&target_cap, live_children) {
             F10_WOULD_REFUSE.fetch_add(1, Ordering::Relaxed);
             *audit = Some(RevokeAudit {
                 root_cnode: root_cnode_id,
@@ -4482,6 +4494,7 @@ impl CapabilitySpace {
                 cdt_depth: u32::try_from(cdt.depth(cdt_node)).unwrap_or(u32::MAX),
                 live_children: u32::try_from(live_children).unwrap_or(u32::MAX),
             });
+            return Err(F10_ERR_SUBTREE_REVOKE_NEEDS_REVOKE);
         }
         cdt.revoke(cdt_node);
 
