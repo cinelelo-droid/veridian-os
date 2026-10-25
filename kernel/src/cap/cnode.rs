@@ -156,12 +156,26 @@ pub fn cdt_slot_index_note_freed(nodes: &[u32]) {
 }
 
 /// F-10: are all of `nodes` unreferenced by every pool slot?
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn cdt_slot_index_all_unreferenced(nodes: &[u32]) -> bool {
     without_interrupts(|| {
         let pool = CNODE_POOL.lock();
         nodes
             .iter()
             .all(|&n| (n as usize) >= CDT_SLOT_INDEX_NODES || pool.node_refs[n as usize] == 0)
+    })
+}
+
+/// F-10 host-test probe: slots currently indexed as holding `node`.
+#[cfg(test)]
+pub fn test_cdt_slot_index_refs(node: u32) -> u32 {
+    without_interrupts(|| {
+        CNODE_POOL
+            .lock()
+            .node_refs
+            .get(node as usize)
+            .copied()
+            .unwrap_or(0)
     })
 }
 

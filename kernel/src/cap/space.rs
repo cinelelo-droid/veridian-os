@@ -4599,6 +4599,9 @@ impl CapabilitySpace {
             });
             return Err(F10_ERR_SUBTREE_REVOKE_NEEDS_REVOKE);
         }
+        // F-10 sweep: sampled BEFORE `cdt.revoke`, which raises the flag
+        // itself while the slots of the set it frees are still occupied.
+        let stale_before = super::cnode::cdt_slot_index_stale();
         cdt.revoke(cdt_node);
 
         // R-19-3 §3.3: the sweep collects every cap it removes as a reclaim
@@ -4617,7 +4620,6 @@ impl CapabilitySpace {
         // outside the set — the stale flag) the original full sweep runs
         // instead, so the result is identical either way.
         let mut sweep = RevokeSweep::new(root_cnode_id);
-        let stale_before = super::cnode::cdt_slot_index_stale();
         if !stale_before && !f10_force_full_sweep() && self.revoke_sweep_indexed(&cdt, &mut sweep) {
             F10_SWEEP_INDEXED.fetch_add(1, Ordering::Relaxed);
         } else {
