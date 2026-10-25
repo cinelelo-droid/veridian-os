@@ -65,7 +65,10 @@ SHELL_STEPS = [
     # profile. F-5 (aecdeae59) minted the shell's log-Policy cap into the
     # spawn endpoint's slot 12 and every boot since ran with "spawn
     # service unavailable" while the 6-step probe stayed green - nothing
-    # in it reached the service. Both children exit on their own.
+    # in it reached the service. spawn_exit self-exits and its row is
+    # reaped; hello parks by design under `run` (its goodbye slot 4 is
+    # empty for run children - hello/src/main.rs header), so it holds
+    # one of the 4 rows until QEMU is killed.
     # Expect only the short 'component spawned' (the .ps1 run-step
     # convention): the detached child prints straight to the serial port
     # and splits the shell's "...spawned 'name' (detached...)" line - one
