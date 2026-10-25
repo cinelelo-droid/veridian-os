@@ -617,11 +617,16 @@ fn f10_caller_name(caller_idx: Option<usize>) -> (i64, heapless::String<32>) {
     };
     // Host builds (r01a-host) mount this file over a TCB facade with no
     // name field; only the bare-metal kernel reads it.
+    // try_lock only: a diagnostic must never spin on a scheduler lock.
     #[cfg(target_os = "none")]
     {
-        let _ = crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
-            let _ = out.push_str(tcb.name());
-        });
+        if let Some(slot) = crate::sched::scheduler::THREADS.get(idx) {
+            if let Some(guard) = slot.try_lock() {
+                if let Some(entry) = guard.as_ref() {
+                    let _ = out.push_str(entry.tcb.name());
+                }
+            }
+        }
     }
     if out.is_empty() {
         let _ = out.push_str("?");
