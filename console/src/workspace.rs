@@ -619,11 +619,15 @@ impl Workspace {
         }
         Command::Paint
     }
+    #[inline(never)]
     pub fn preview_complete(&mut self, token:usize, data:crate::file_preview::Data)->bool {
+        // Retain only metadata across completion; the preview payload has one owner.
+        let valid=data.error.is_none() && data.valid();
+        let total=data.total;
         let accepted=self.files.complete_preview(token,data);
-        if accepted && data.error.is_none() && data.valid() {
+        if accepted && valid {
             if let Some(p)=self.files.preview.as_ref() {
-                self.fileflow.remember(crate::file_places::Place{root:self.files.root,name:p.name},data.total);
+                self.fileflow.remember(crate::file_places::Place{root:self.files.root,name:p.name},total);
             }
         }
         accepted

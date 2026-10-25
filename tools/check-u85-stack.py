@@ -3,7 +3,9 @@
 import importlib,json,sys
 from pathlib import Path
 u=importlib.import_module('check-u84-stack');m=u.m
-m.LIMITS.update({'console::graphics::accept_files':2304,
+m.LIMITS.update({'console::graphics::accept_files':1152,
+ 'console::graphics::take_file_completion':1152,'console::graphics::compose_step':512,
+ '<console::workspace::Workspace>::preview_complete':64,'<console::files::Browser>::complete_preview':1152,
  '<console::file_index::Index>::observe':384,'<console::file_index::Index>::at':256,
  '<console::file_index::Index>::delta':192,'console::file_index::totals':192,
  'console::file_discovery::activate':128,'console::file_discovery::accept':128,
@@ -16,8 +18,10 @@ m.LIMITS.update({'console::graphics::accept_files':2304,
  '<console::saved_file_search::Library>::save':256})
 FRAGMENTS=[(['console::file_discovery::action','console::file_discovery::save_search','<console::saved_file_search::Library>::save'],512),
  (['console::file_discovery::action','console::file_discovery::plan','console::file_inventory::prepare','console::file_inventory::emit','console::file_index::totals','<console::file_index::Index>::at'],1024),
- (['console::graphics::accept_files','console::file_discovery::accept','<console::file_index::Index>::observe'],2816),
- (['console::file_discovery_view::paint','console::file_discovery_view::summary','console::file_index::totals','<console::file_index::Index>::at'],1024)]
+ (['console::graphics::accept_files','console::file_discovery::accept','<console::file_index::Index>::observe'],1536),
+ (['console::file_discovery_view::paint','console::file_discovery_view::summary','console::file_index::totals','<console::file_index::Index>::at'],1024),
+ (['console::graphics::compose_step','console::graphics::accept_files','console::graphics::take_file_completion'],2816),
+ (['console::graphics::compose_step','console::graphics::accept_files','<console::workspace::Workspace>::preview_complete','<console::files::Browser>::complete_preview'],2816)]
 prior=m.validate
 def validate(frames):
     result=prior(frames)

@@ -52,8 +52,8 @@ def main():
  offset=int.from_bytes(before[16+3*80+64:16+3*80+72],'little')*512;expected=bytearray(range(256))*2;expected[:22]=b'VERIDIAN-P27-SVC-WRITE'
  assert after[:offset]==before[:offset]and after[offset+512:]==before[offset+512:]and after[offset:offset+512]==expected
  budget=read(run/'file-discovery-stack-budget.json');assert budget['verdict']=='PASS'and budget['elf_sha256']==image['sha256']['stage/console.elf']
- stack=importlib.import_module('check-u85-stack');actual=stack.m.reservations(subprocess.check_output(['objdump','-d','-C',str(run/'stage/console.elf')],text=True));assert stack.m.validate(actual)==budget['frames']and len(budget['frames'])==131
- assert len(budget['selected_call_fragments'])==4 and len(budget['inherited_call_fragments'])==5
+ stack=importlib.import_module('check-u85-stack');actual=stack.m.reservations(subprocess.check_output(['objdump','-d','-C',str(run/'stage/console.elf')],text=True));assert stack.m.validate(actual)==budget['frames']and len(budget['frames'])==135
+ assert len(budget['selected_call_fragments'])==6 and len(budget['inherited_call_fragments'])==5
  for receipt,(functions,bound) in zip(budget['selected_call_fragments'],stack.FRAGMENTS):assert receipt['functions']==functions and receipt['bound']==bound and receipt['reservation']==sum(actual[n]for n in functions)<=bound
  pins=read(SCRATCH/'u85-delivery/source-sha256.json')
  for name,digest in pins.items():assert sha((ROOT/name).read_bytes())==digest,name
@@ -102,6 +102,25 @@ def main():
   for member in tar.getmembers():assert sha(tar.extractfile(member).read())==failed_pins[member.name]
  assert not git('diff',BASE,'--','console/src/preview_tools.rs')
  for name in ['finding.json','source-sha256.json','sources.tar.gz','initial-full.log.gz','graphics-driver.rs.gz']:keep(finding/name,'findings/fixture/'+name)
+ failed=SCRATCH/'u85-stack-finding';failed_image=read(failed/'native/image.json');failed_session=read(failed/'native/session.json');failed_command=read(failed/'u85-native-command.json')
+ assert failed_command['exit']==1 and not failed_command['dirty']and failed_session['verdict']!='PASS'
+ fault_serial=(failed/'native/serial.raw.log').read_text();assert '[USERFAULT]'in fault_serial and '[FILES] read bytes=49 captured=49 status=ready'in fault_serial
+ assert sha((failed/'native/stage/console.elf').read_bytes())==failed_image['sha256']['stage/console.elf']
+ with tarfile.open(failed/'sources.tar.gz','r:gz')as tar:
+  assert{m.name for m in tar.getmembers()}==set(failed_image['source_sha256'])
+  for member in tar.getmembers():assert sha(tar.extractfile(member).read())==failed_image['source_sha256'][member.name]
+ negative=read(failed/'negative-gate.json');assert negative['exit']!=0 and negative['expected_refusal']
+ assert 'console::graphics::accept_files: reservation 2144 > bound'in (failed/'negative-gate.log').read_text()
+ oldframes=stack.m.reservations(subprocess.check_output(['objdump','-d','-C',str(failed/'native/stage/console.elf')],text=True));assert oldframes['console::graphics::accept_files']==2144
+ for name in ['finding.json','sources.tar.gz','source-sha256.json','u85-native-command.json','disposition.json','negative-gate.json','u85-image-review.json']:keep(failed/name,'findings/stack/'+name)
+ for name in ['image.json','session.json','file-discovery-stack-budget.json']:keep(failed/'native'/name,'findings/stack/'+name)
+ for name in ['serial.raw.log','build.log','qemu.stderr.log']:keep(failed/'native'/name,'findings/stack/'+name+'.gz',True)
+ keep(failed/'negative-gate.log','findings/stack/negative-gate.log.gz',True);keep(failed/'u85-native.log','findings/stack/runner.log.gz',True);keep(failed/'native/stage/console.elf','findings/stack/console.elf.gz',True)
+ import difflib
+ with tarfile.open(failed/'sources.tar.gz','r:gz')as tar:
+  names=['console/src/graphics.rs','console/src/workspace.rs','tools/check-u85-stack.py'];patch=''.join(''.join(difflib.unified_diff(tar.extractfile(n).read().decode().splitlines(keepends=True),(ROOT/n).read_text().splitlines(keepends=True),fromfile='failed/'+n,tofile='corrected/'+n))for n in names)
+ p=SCRATCH/'u85-stack-correction.diff';p.write_text(patch);keep(p,'findings/stack/correction.diff.gz',True)
+ for p in sorted((failed/'native').glob('*.png')):keep(p,'findings/stack/'+p.name)
  commands=[{k:c[k]for k in ['name','argv','cwd','env']}for c in read(ROOT/'kernel/logs/u84/checks/commands.json')];assert len(commands)==6;commands[0]['argv'][0]=compiled['binary'];p=SCRATCH/'u85-commands.json';p.write_text(json.dumps(commands,indent=2)+'\n');keep(p,'checks/commands.json')
  report=dict(lane='U85',verdict='PASS',base=BASE,native_head=session['head'],native_verdict='PASS',native_sources=len(image['source_sha256']),host={'passed':734,'failed':0,'source_pins':len(pins)},source={'compiled':16217,'selected_passed':696,'failed':0,'inherited_exclusions':43,'full_suite_executed':False},console={'load_pages':image['console_load_pages'],'main_stack_pages':4,'ddenv_pages':1,'demand':image['console_demand'],'reserve':200,'margin':200-image['console_demand']},partial_native_reports=len(partial),partial_native_modes=sorted(contexts),changed_image_members=changed,bootloader_comparison=boot_receipt,staged_elf_members=25,local_stack_reservations=len(budget['frames']),canonical_pngs=expected_names,retained_snapshot_attempts=attempts,independently_rechecked_text_masks=masks,independently_rechecked_pointer_masks=len(captures),native_files={k:completed[k]for k in ['both_roots_observed','baseline_both_roots','fresh_open','fresh_open_bytes','saved_search_name','saved_query','saved_scope','dynamic_match_after_creation','owned_file','owned_file_bytes','directory_changes','directory_change_kind','filtered_storage_files','filtered_storage_bytes','exported_new_note','original_note_preserved','owned_file_readback']},disk_mutation='Only the established P27 startup sector. All new user state stays in session/RAM; no cross-boot persistence.',native_limits='TCG only, light theme. Complete directory metadata from independent accepted LIST responses, 16 rows per root. No cross-root atomic snapshot, inode identity, content-equality or free-space claim. References identify observed paths; opening asks for fresh bytes. Only a new owned four-byte RAM file is created through existing Notes Save. New models and notes stay in session/RAM. Host tests cover both themes, malformed/old/ambiguous observations, disappeared paths, exhaustion, overflow, stale reports and full notebooks. Selected emitted local reservations/fragments exclude other callers, register saves and return addresses; not a whole-stack proof.',final_gates='Required at clean delivery HEAD by verify-delivery.py; exact HEAD/exits outside the repository.',protected_paths=protected,collector_sha256=sha(Path(__file__).read_bytes()),artifacts=artifacts)
  assert report['console']['demand']<=200

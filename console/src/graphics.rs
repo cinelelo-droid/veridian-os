@@ -580,28 +580,40 @@ unsafe fn accept_monitor(workspace: &mut crate::workspace::Workspace) {
         }
     }
 }
+// Provider-only resident slot: extracting the mailbox cannot leave another payload
+// on the stack while dispatching the preview. No IPC or reentrant paint here.
+static mut FILE_COMPLETION: Option<file_exchange::Completion> = None;
+// Finish mailbox extraction before dispatching a potentially nested preview update.
+#[inline(never)]
+fn take_file_completion() -> Option<file_exchange::Completion> {
+    file_exchange::EXCHANGE.take()
+}
 #[inline(never)]
 unsafe fn accept_files(workspace: &mut crate::workspace::Workspace) {
     use crate::actions::App;
     unsafe {
-        if let Some(completion) = file_exchange::EXCHANGE.take() {
-            let changed = match completion.content {
-                file_exchange::Content::Listing(snapshot) => {
-                    let accepted=workspace.files.complete(completion.token, snapshot);
-                    if accepted {crate::file_discovery::accept(workspace,completion.token);REPORT_PENDING=true;
-                        if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::file_discovery::supported(t)){(&mut *(&raw mut DAMAGE)).add(crate::layout::Rect::new(108,104,584,400));}}
-                    accepted
-                }
-                file_exchange::Content::Preview(data) => {
-                    workspace.preview_complete(completion.token,data)
-                }
-                file_exchange::Content::Inspection(report)=>workspace.files.complete_inspection(completion.token,report),
+        let pending = &mut *(&raw mut FILE_COMPLETION);
+        *pending = take_file_completion();
+        if let Some(completion) = pending.as_ref() {
+            let listing = matches!(&completion.content, file_exchange::Content::Listing(_));
+            let changed = match &completion.content {
+                file_exchange::Content::Listing(snapshot) => workspace.files.complete(completion.token, *snapshot),
+                file_exchange::Content::Preview(data) => workspace.preview_complete(completion.token,*data),
+                file_exchange::Content::Inspection(report)=>workspace.files.complete_inspection(completion.token,*report),
             };
+            if changed && listing {
+                crate::file_discovery::accept(workspace,completion.token);
+                REPORT_PENDING=true;
+                if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::file_discovery::supported(t)) {
+                    (&mut *(&raw mut DAMAGE)).add(crate::layout::Rect::new(108,104,584,400));
+                }
+            }
             if changed {
                 workspace.pointer_capture = None;
                 if workspace.active == App::Files { (&mut *(&raw mut DAMAGE)).full(); }
             }
         }
+        *pending = None;
     }
 }
 
