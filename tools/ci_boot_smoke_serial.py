@@ -66,8 +66,14 @@ SHELL_STEPS = [
     # spawn endpoint's slot 12 and every boot since ran with "spawn
     # service unavailable" while the 6-step probe stayed green - nothing
     # in it reached the service. Both children exit on their own.
-    {'cmd': 'run spawn_exit', 'exp': "run: component spawned 'spawn_exit'"},
-    {'cmd': 'run hello', 'exp': "run: component spawned 'hello'"},
+    # Expect only the short 'component spawned' (the .ps1 run-step
+    # convention): the detached child prints straight to the serial port
+    # and splits the shell's "...spawned 'name' (detached...)" line - one
+    # boot showed "[SX] alive tid=" + "38run: component spawned
+    # 'spawn_exit\r\n' (detached...". The match only scans text after
+    # the step's send, so the two steps cannot satisfy each other.
+    {'cmd': 'run spawn_exit', 'exp': 'component spawned'},
+    {'cmd': 'run hello', 'exp': 'component spawned'},
 ]
 # Scripted-shell-only literal rejects (Phase-6 degradations the shell
 # probe would otherwise only notice as a step timeout).
