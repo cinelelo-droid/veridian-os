@@ -53,6 +53,20 @@ const CNODE_POOL_SIZE: usize = 65536;
 /// harnesses that mount this file without the CDT still build.
 pub const CDT_SLOT_INDEX_NODES: usize = 12288;
 
+/// F-10: buckets of the object-reference prefilter (`object_index_probe`).
+/// A bucket counts the pool slots whose cap hashes `(cap_type, object_ref)`
+/// into it; a zero bucket proves no slot names that object.
+pub const OBJECT_INDEX_BUCKETS: usize = 16384;
+
+fn object_bucket(cap: &Capability) -> usize {
+    object_bucket_of(cap.cap_type as u8, cap.object_ref)
+}
+
+fn object_bucket_of(cap_type: u8, object_ref: u64) -> usize {
+    let h = (object_ref ^ (u64::from(cap_type) << 56)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    (h >> 50) as usize & (OBJECT_INDEX_BUCKETS - 1)
+}
+
 /// `hint` sentinel: slot unknown.
 const POOL_SLOT_NONE: u32 = u32::MAX;
 
@@ -92,13 +106,20 @@ struct CNodeMemoryPool {
     initialized: bool,
     /// F-10 reverse index: slots holding each CDT node id.
     node_refs: [u32; CDT_SLOT_INDEX_NODES],
-    /// F-10 reverse index: the slot when `node_refs == 1` (or NONE).
+    /// F-10 reverse index: newest still-present holder (or NONE).
     node_hint: [u32; CDT_SLOT_INDEX_NODES],
+    /// F-10 object prefilter: slots per `(cap_type, object_ref)` bucket.
+    obj_refs: [u32; OBJECT_INDEX_BUCKETS],
+    /// F-10 object prefilter: newest still-present holder (or NONE).
+    obj_hint: [u32; OBJECT_INDEX_BUCKETS],
 }
 
 impl CNodeMemoryPool {
     /// F-10: account `cap` entering pool slot `at`.
     fn index_add(&mut self, cap: &Capability, at: usize) {
+        let b = object_bucket(cap);
+        self.obj_refs[b] = self.obj_refs[b].saturating_add(1);
+        self.obj_hint[b] = at as u32;
         let n = cap.cdt_node;
         if n == NODE_NONE {
             return;
@@ -118,6 +139,11 @@ impl CNodeMemoryPool {
 
     /// F-10: account `cap` leaving pool slot `at`.
     fn index_del(&mut self, cap: &Capability, at: usize) {
+        let b = object_bucket(cap);
+        self.obj_refs[b] = self.obj_refs[b].saturating_sub(1);
+        if self.obj_refs[b] == 0 || self.obj_hint[b] == at as u32 {
+            self.obj_hint[b] = POOL_SLOT_NONE;
+        }
         let n = cap.cdt_node as usize;
         if cap.cdt_node == NODE_NONE || n >= CDT_SLOT_INDEX_NODES {
             return;
@@ -143,7 +169,32 @@ static CNODE_POOL: Mutex<CNodeMemoryPool> = Mutex::new(CNodeMemoryPool {
     initialized: false,
     node_refs: [0; CDT_SLOT_INDEX_NODES],
     node_hint: [POOL_SLOT_NONE; CDT_SLOT_INDEX_NODES],
+    obj_refs: [0; OBJECT_INDEX_BUCKETS],
+    obj_hint: [POOL_SLOT_NONE; OBJECT_INDEX_BUCKETS],
 });
+
+/// F-10: object-reference prefilter for the reclaim "is this object still
+/// named by a live cap" scans. `None`: no pool slot holds a cap of
+/// `cap_type` naming `object_ref` (the scan would return false). `Some(h)`:
+/// some slot in the bucket may; `h` is the bucket's newest holder (a
+/// candidate the caller must fully re-verify) or `None`.
+pub fn object_index_probe(cap_type: u8, object_ref: u64) -> Option<Option<u32>> {
+    let b = object_bucket_of(cap_type, object_ref);
+    without_interrupts(|| {
+        let pool = CNODE_POOL.lock();
+        if pool.obj_refs[b] == 0 {
+            None
+        } else {
+            let h = pool.obj_hint[b];
+            Some((h != POOL_SLOT_NONE).then_some(h))
+        }
+    })
+}
+
+/// F-10: copy of the cap in pool slot `at` (for hint verification).
+pub fn pool_slot_cap(at: u32) -> Option<Capability> {
+    without_interrupts(|| CNODE_POOL.lock().slots.get(at as usize)?.clone())
+}
 
 /// F-10: after a CDT revoke freed `nodes`, raise the stale flag if any of
 /// them is still held by a slot. One pool-lock hold for the whole set.

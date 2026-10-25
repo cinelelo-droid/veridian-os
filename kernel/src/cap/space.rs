@@ -517,6 +517,21 @@ static F10_SWEEP_INDEXED: AtomicU64 = AtomicU64::new(0);
 /// slot).
 static F10_SWEEP_FULL: AtomicU64 = AtomicU64::new(0);
 
+/// F-10: object-reference checks (`live_cap_names_object`) answered by the
+/// empty-bucket prefilter / by the verified bucket hint / by the full scan.
+static F10_REF_PROBE_EMPTY: AtomicU64 = AtomicU64::new(0);
+static F10_REF_PROBE_HINT: AtomicU64 = AtomicU64::new(0);
+static F10_REF_PROBE_SCAN: AtomicU64 = AtomicU64::new(0);
+
+/// F-10: `(empty, hint, scan)` object-reference checks since boot.
+pub fn f10_ref_probe_counts() -> (u64, u64, u64) {
+    (
+        F10_REF_PROBE_EMPTY.load(Ordering::Relaxed),
+        F10_REF_PROBE_HINT.load(Ordering::Relaxed),
+        F10_REF_PROBE_SCAN.load(Ordering::Relaxed),
+    )
+}
+
 /// F-10: `(indexed, full)` revoke sweeps since boot.
 pub fn f10_sweep_counts() -> (u64, u64) {
     (
@@ -716,12 +731,16 @@ pub(crate) fn f10_summary_tick() -> bool {
         return false;
     }
     let (indexed, full) = f10_sweep_counts();
+    let (empty, hint, scan) = f10_ref_probe_counts();
     crate::serial_println!(
-        "[F10] revoke totals: checked={} refused={} sweep_indexed={} sweep_full={}",
+        "[F10] revoke totals: checked={} refused={} sweep_indexed={} sweep_full={} ref_empty={} ref_hint={} ref_scan={}",
         checked,
         F10_WOULD_REFUSE.load(Ordering::Relaxed),
         indexed,
         full,
+        empty,
+        hint,
+        scan,
     );
     true
 }
@@ -7623,7 +7642,51 @@ impl CapabilitySpace {
         if !self.slot_matches_handle(cap_type, handle) {
             return false;
         }
+        self.live_cap_names_object(cap_type, handle)
+    }
+
+    /// F-10: "does any registry CNode slot hold a `cap_type` cap naming
+    /// `handle.id` whose object is live and whose CDT edge is valid" — the
+    /// predicate both reference checks share. Exact in every case; the
+    /// CNode-pool object prefilter only short-cuts it:
+    ///   * empty bucket → no slot names the object → `false` (what the
+    ///     scan would return) in O(1) — the common case right after a
+    ///     revoke removed an object's last cap;
+    ///   * bucket hint whose slot (inside a registry CNode) satisfies the
+    ///     full predicate → `true` (the scan would find at least that one);
+    ///   * otherwise the original O(all slots) scan.
+    fn live_cap_names_object(&self, cap_type: CapType, handle: ObjectHandle) -> bool {
+        // Host equivalence suite: the forced reference mode is the
+        // original scan, prefilter off.
+        let probe = if f10_force_full_sweep() {
+            Some(None)
+        } else {
+            super::cnode::object_index_probe(cap_type as u8, handle.id)
+        };
+        let Some(hint) = probe else {
+            F10_REF_PROBE_EMPTY.fetch_add(1, Ordering::Relaxed);
+            return false;
+        };
         let cdt = CDT.lock();
+        let qualifies = |cap: &Capability| {
+            cap.cap_type == cap_type
+                && cap.object_ref == handle.id
+                && self.cap_names_live_object(cap)
+                && Self::cap_edge_valid_with(cap, &cdt)
+        };
+        if let Some(at) = hint {
+            let in_registry = self.cnodes.iter().any(|slot| {
+                slot.object.as_ref().is_some_and(|cn| {
+                    let start = cn.pool_index();
+                    (at as usize) >= start && (at as usize) < start + cn.num_slots()
+                })
+            });
+            if in_registry && super::cnode::pool_slot_cap(at).is_some_and(|cap| qualifies(&cap)) {
+                F10_REF_PROBE_HINT.fetch_add(1, Ordering::Relaxed);
+                return true;
+            }
+        }
+        F10_REF_PROBE_SCAN.fetch_add(1, Ordering::Relaxed);
         for slot in self.cnodes.iter() {
             let Some(cnode) = slot.object.as_ref() else {
                 continue;
@@ -7631,11 +7694,7 @@ impl CapabilitySpace {
             let slots = cnode.num_slots();
             for i in 0..slots {
                 if let Some(cap) = cnode.get(i) {
-                    if cap.cap_type == cap_type
-                        && cap.object_ref == handle.id
-                        && self.cap_names_live_object(&cap)
-                        && Self::cap_edge_valid_with(&cap, &cdt)
-                    {
+                    if qualifies(&cap) {
                         return true;
                     }
                 }
@@ -7658,25 +7717,7 @@ impl CapabilitySpace {
         if !self.slot_matches_handle(cap_type, handle) {
             return false;
         }
-        let cdt = CDT.lock();
-        for slot in self.cnodes.iter() {
-            let Some(cnode) = slot.object.as_ref() else {
-                continue;
-            };
-            let slots = cnode.num_slots();
-            for i in 0..slots {
-                if let Some(cap) = cnode.get(i) {
-                    if cap.cap_type == cap_type
-                        && cap.object_ref == handle.id
-                        && self.cap_names_live_object(&cap)
-                        && Self::cap_edge_valid_with(&cap, &cdt)
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-        false
+        self.live_cap_names_object(cap_type, handle)
     }
 
     /// §9.3 teardown rank for a Vm-family and DmaDomain object.  Lower

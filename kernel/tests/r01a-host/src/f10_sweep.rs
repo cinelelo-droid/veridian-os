@@ -247,8 +247,18 @@ mod tests {
                 // Revoke a random slot of a random CNode (as its root).
                 let cn = all[rng.below(all.len() as u64) as usize];
                 let nslots = space.cnode(cn).map(|c| c.num_slots()).unwrap_or(1) as u64;
-                // Mostly non-self slots; slot 0 (self cap) occasionally.
-                let s = if rng.below(40) == 0 { 0 } else { 1 + rng.below(nslots - 1) };
+                // Mostly occupied non-self slots; an empty or the self
+                // slot (0) occasionally.
+                let occupied: Vec<u64> = (1..nslots)
+                    .filter(|&i| space.test_slot_cap(cn, i as usize).is_some())
+                    .collect();
+                let s = if rng.below(40) == 0 {
+                    0
+                } else if !occupied.is_empty() && rng.below(4) != 0 {
+                    occupied[rng.below(occupied.len() as u64) as usize]
+                } else {
+                    1 + rng.below(nslots - 1)
+                };
                 let mut audit = None;
                 let r = space.revoke_cap_in_slot_audited(cn, s, &mut audit);
                 trace.push(format!("{step} revoke {cn}:{s} {r:?} audit={}", audit.is_some()));
@@ -289,7 +299,7 @@ mod tests {
         let swept = indexed_total + full_total;
         println!("F10-EQ revokes={revokes} swept={swept} indexed={indexed_total} full={full_total}");
         assert!(revokes > 500, "fixture revokes: {revokes}");
-        assert!(swept > 150, "revokes reaching a sweep: {swept}");
+        assert!(swept > 1000, "revokes reaching a sweep: {swept}");
         assert!(
             indexed_total * 10 >= swept * 8,
             "indexed sweeps {indexed_total} of {swept} sweeps"
@@ -488,6 +498,12 @@ mod tests {
     /// the full and the indexed sweep. `cargo test ... f10_sweep_bench --
     /// --ignored --nocapture`.
     fn bench_one(cnodes: usize, fill: usize, iters: usize, force_full: bool) -> f64 {
+        bench_case(cnodes, fill, iters, force_full, false)
+    }
+
+    /// `child = true`: revoke one leaf mint while the original survives
+    /// (the reclaim reference check must find a surviving cap).
+    fn bench_case(cnodes: usize, fill: usize, iters: usize, force_full: bool, child: bool) -> f64 {
         f10_set_force_full_sweep(force_full);
         let (mut space, root) = fresh_space(crate::cap::cdt::MAX_CDT_NODES, 8);
         let radixes = vec![8u8; cnodes];
@@ -508,9 +524,26 @@ mod tests {
                 let slot = 16 + fill + rng.below(32) as usize;
                 let _ = space.test_mint_cap(root, 201, d, slot, CapRights::RW, 0);
             }
-            let t = std::time::Instant::now();
-            space.revoke_cap_in_slot(root, 201).expect("revoke");
-            total += t.elapsed();
+            if child {
+                // Revoke the first mint that landed (a leaf), timed; then
+                // clean up the rest untimed.
+                let leaf = (1..=cnodes as u64).find_map(|d| {
+                    (16 + fill..16 + fill + 32).find_map(|sl| {
+                        let id = extras[(d - 1) as usize];
+                        space.test_slot_cap(id, sl).map(|_| (id, sl))
+                    })
+                });
+                if let Some((id, sl)) = leaf {
+                    let t = std::time::Instant::now();
+                    space.revoke_cap_in_slot(id, sl as u64).expect("leaf revoke");
+                    total += t.elapsed();
+                }
+                space.revoke_cap_in_slot(root, 201).expect("cleanup");
+            } else {
+                let t = std::time::Instant::now();
+                space.revoke_cap_in_slot(root, 201).expect("revoke");
+                total += t.elapsed();
+            }
         }
         drop(space);
         f10_set_force_full_sweep(false);
@@ -521,18 +554,21 @@ mod tests {
     #[ignore = "micro-benchmark; run with --ignored --nocapture"]
     fn f10_sweep_bench() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        println!("F10-BENCH cnodes slots fill full_ns indexed_ns speedup");
-        for &(cnodes, fill) in &[(4usize, 16usize), (16, 32), (64, 32), (128, 16)] {
-            let iters = 64;
-            let full = bench_one(cnodes, fill, iters, true);
-            let fast = bench_one(cnodes, fill, iters, false);
-            println!(
-                "F10-BENCH {cnodes} {} {fill} {:.0} {:.0} {:.1}x",
-                (cnodes + 1) * 256,
-                full,
-                fast,
-                full / fast
-            );
+        println!("F10-BENCH case cnodes slots fill old_ns new_ns speedup");
+        for child in [false, true] {
+            for &(cnodes, fill) in &[(4usize, 16usize), (16, 32), (64, 32), (128, 16)] {
+                let iters = 48;
+                let full = bench_case(cnodes, fill, iters, true, child);
+                let fast = bench_case(cnodes, fill, iters, false, child);
+                println!(
+                    "F10-BENCH {} {cnodes} {} {fill} {:.0} {:.0} {:.1}x",
+                    if child { "leaf-mint" } else { "subtree4" },
+                    (cnodes + 1) * 256,
+                    full,
+                    fast,
+                    full / fast
+                );
+            }
         }
     }
 
@@ -632,6 +668,31 @@ mod tests {
         let rp = flat(method_body(&s, "fn reclaim_pass("));
         assert!(rp.contains("if!Self::cap_edge_valid_with(&cap,&cdt){"));
         assert_eq!(s.matches("revoke_sweep_indexed(").count(), 2, "def + one call");
+    }
+
+    #[test]
+    fn pin_reference_checks_share_one_exact_prefiltered_scan() {
+        let s = src("cap/space.rs");
+        for sig in [
+            "pub(crate) fn object_referenced(",
+            "pub(crate) fn object_referenced_valid(",
+        ] {
+            let b = flat(method_body(&s, sig));
+            assert!(b.contains("if!self.slot_matches_handle(cap_type,handle){returnfalse;}"), "{sig}");
+            assert!(b.contains("self.live_cap_names_object(cap_type,handle)"), "{sig}");
+        }
+        let b = flat(method_body(&s, "fn live_cap_names_object("));
+        // The predicate is the original one, verbatim.
+        assert!(b.contains(
+            "cap.cap_type==cap_type&&cap.object_ref==handle.id&&self.cap_names_live_object(cap)&&Self::cap_edge_valid_with(cap,&cdt)"
+        ));
+        // Hint only ever answers `true`, after the full predicate; the
+        // empty bucket only ever answers `false`; else the full scan.
+        assert!(b.contains("ifin_registry&&super::cnode::pool_slot_cap(at).is_some_and(|cap|qualifies(&cap)){"));
+        assert!(b.contains("forslotinself.cnodes.iter(){"));
+        assert!(b.contains("ifqualifies(&cap){returntrue;}"));
+        let c = flat(&src("cap/cnode.rs"));
+        assert!(c.contains("ifpool.obj_refs[b]==0{None}"));
     }
 
     #[test]
