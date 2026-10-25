@@ -575,25 +575,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             continue;
                         }
 
-                        let (cap_slots, cap_count) = match try_deposit_received_caps(
-                            sender_idx,
-                            receiver.idx,
-                            &delivered_msg,
-                        ) {
-                            Ok(result) => result,
-                            Err(err) => {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_SEND: capability transfer rejected: {}",
-                                    err
-                                );
-                                if !requeue_ipc_receiver(&endpoint_cap, receiver) {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_SEND: failed to requeue receiver"
-                                    );
-                                }
-                                return u64::MAX;
-                            }
-                        };
                         #[cfg(feature = "r01b-runtime-ipc")]
                         r01b3_trace::event(
                             "TRANSFER_COMMIT",
@@ -608,31 +589,61 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             Some(sender_idx),
                             Some(receiver.idx),
                         );
-                        let stored = scheduler::with_tcb_mut(receiver.idx, |tcb| {
-                            // L15-IPC: `ipc_timed_out` joins the gate -- the flag
-                            // can land between the pop-side liveness check and
-                            // this store (timeout purge runs on another lock
-                            // set). Committing `pending_ipc` to a waiter whose
-                            // resume will take the timeout early-return would
-                            // leave an unconsumed receipt that reads the slot
-                            // STALE at every later pop -- the wedge class.
-                            if tcb.generation != receiver.generation
-                                || tcb.state != ThreadState::BlockedOnReceive
-                                || tcb.dying
-                                || tcb.ipc_timed_out
-                                || tcb.pending_ipc.is_some()
-                            {
-                                return false;
+                        // IPC-CC: the caps are deposited inside the store's
+                        // commit (`deposit_received_caps_at_commit`): a
+                        // receiver whose wait ended between the pop gate and
+                        // this store gets NO caps (prepared children revoked
+                        // in the same CAP_SPACE hold) before the retry picks
+                        // the next waiter — no orphan slots, no double
+                        // charge. Lock order: ipc/reply_wait.rs.
+                        let deposit = deposit_received_caps_at_commit(
+                            receiver.idx,
+                            &delivered_msg,
+                            |cap_slots, cap_count| {
+                                let cap_slots = *cap_slots;
+                                let stored = scheduler::with_tcb_mut(receiver.idx, |tcb| {
+                                    // L15-IPC: `ipc_timed_out` joins the gate -- the flag
+                                    // can land between the pop-side liveness check and
+                                    // this store (timeout purge runs on another lock
+                                    // set). Committing `pending_ipc` to a waiter whose
+                                    // resume will take the timeout early-return would
+                                    // leave an unconsumed receipt that reads the slot
+                                    // STALE at every later pop -- the wedge class.
+                                    if tcb.generation != receiver.generation
+                                        || tcb.state != ThreadState::BlockedOnReceive
+                                        || tcb.dying
+                                        || tcb.ipc_timed_out
+                                        || tcb.pending_ipc.is_some()
+                                    {
+                                        return false;
+                                    }
+                                    tcb.set_pending_ipc(PendingIpc {
+                                        sender_idx,
+                                        sender_tid,
+                                        message: delivered_msg.clone(),
+                                        cap_slots,
+                                        cap_count,
+                                    });
+                                    true
+                                });
+                                (stored == Some(true), stored)
+                            },
+                        );
+                        let stored = match deposit {
+                            Ok(stored) => stored,
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_SEND: capability transfer rejected: {}",
+                                    err
+                                );
+                                if !requeue_ipc_receiver(&endpoint_cap, receiver) {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_SEND: failed to requeue receiver"
+                                    );
+                                }
+                                return u64::MAX;
                             }
-                            tcb.set_pending_ipc(PendingIpc {
-                                sender_idx,
-                                sender_tid,
-                                message: delivered_msg,
-                                cap_slots,
-                                cap_count,
-                            });
-                            true
-                        });
+                        };
                         if stored != Some(true) {
                             stale_pops += 1;
                             crate::serial_println!(
@@ -3835,22 +3846,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     if rx_syscall == SYS_RECV {
                         // For SYS_RECV, we must deliver via pending_ipc because SYS_RECV resumption path
                         // expects to pull the message from pending_ipc.
-                        let (cap_slots, cap_count) =
-                            match try_deposit_received_caps(sender_idx, rx_idx, &msg) {
-                                Ok(result) => result,
-                                Err(err) => {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_CALL: capability transfer rejected: {}",
-                                        err
-                                    );
-                                    if !requeue_ipc_receiver(&endpoint_cap, receiver) {
-                                        crate::serial_println!(
-                                            "[SYSCALL] SYS_CALL: failed to requeue receiver"
-                                        );
-                                    }
-                                    return u64::MAX;
-                                }
-                            };
+                        // IPC-CC: caps deposited inside the store commit
+                        // (see SYS_SEND): a refused store leaves no caps in
+                        // the stale receiver before the retry.
+                        let deposit = deposit_received_caps_at_commit(rx_idx, &msg, |cap_slots, cap_count| {
+                        let cap_slots = *cap_slots;
                         let stored = scheduler::with_tcb_mut(rx_idx, |tcb| {
                             if tcb.generation != rx_gen
                                 || tcb.state != ThreadState::BlockedOnReceive
@@ -3875,6 +3875,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             });
                             true
                         });
+                        (stored == Some(true), stored)
+                        });
+                        let stored = match deposit {
+                            Ok(stored) => stored,
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_CALL: capability transfer rejected: {}",
+                                    err
+                                );
+                                if !requeue_ipc_receiver(&endpoint_cap, receiver) {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_CALL: failed to requeue receiver"
+                                    );
+                                }
+                                return u64::MAX;
+                            }
+                        };
                         if stored != Some(true) {
                             // The popped receiver transitioned between the
                             // pop-loop validation and this store — its wait
@@ -3971,23 +3988,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     } else {
                         // Loop invariant: rx_syscall == SYS_REPLY_RECV.
                         // Fastpath direct copy for SYS_REPLY_RECV
-                        let (cap_slots, cap_count) =
-                            match try_deposit_received_caps(sender_idx, rx_idx, &msg) {
-                                Ok(result) => result,
-                                Err(err) => {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_CALL: capability transfer rejected: {}",
-                                        err
-                                    );
-                                    if !requeue_ipc_receiver(&endpoint_cap, receiver) {
-                                        crate::serial_println!(
-                                            "[SYSCALL] SYS_CALL: failed to requeue receiver"
-                                        );
-                                    }
-                                    return u64::MAX;
-                                }
-                            };
-
+                        // IPC-CC: caps deposited inside the frame-write
+                        // commit (see SYS_SEND).
+                        let deposit = deposit_received_caps_at_commit(rx_idx, &msg, |cap_slots, cap_count| {
+                        let cap_slots = *cap_slots;
                         // T5: all peer SyscallFrame writes and the user copy must run
                         // while we hold the peer's THREADS lock. L15-IPC: a
                         // waiter already judged timed-out is refused too --
@@ -4070,6 +4074,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             tcb.reply_thread = Some(sender_idx);
                             Some(true)
                         });
+                        (frame_result == Some(Some(true)), frame_result)
+                        });
+                        let frame_result = match deposit {
+                            Ok(frame_result) => frame_result,
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_CALL: capability transfer rejected: {}",
+                                    err
+                                );
+                                if !requeue_ipc_receiver(&endpoint_cap, receiver) {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_CALL: failed to requeue receiver"
+                                    );
+                                }
+                                return u64::MAX;
+                            }
+                        };
 
                         match frame_result {
                             Some(Some(true)) => {
