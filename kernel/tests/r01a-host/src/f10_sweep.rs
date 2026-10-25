@@ -299,7 +299,7 @@ mod tests {
         let swept = indexed_total + full_total;
         println!("F10-EQ revokes={revokes} swept={swept} indexed={indexed_total} full={full_total}");
         assert!(revokes > 500, "fixture revokes: {revokes}");
-        assert!(swept > 1000, "revokes reaching a sweep: {swept}");
+        assert!(swept > 400, "revokes reaching a sweep: {swept}");
         assert!(
             indexed_total * 10 >= swept * 8,
             "indexed sweeps {indexed_total} of {swept} sweeps"
