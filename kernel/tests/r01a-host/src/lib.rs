@@ -7653,6 +7653,10 @@ pub mod lane04_intercept_bitmap_tests;
 pub mod fpu_policy;
 #[cfg(test)]
 pub mod c6_fpu_followups;
+// hark/fpu-ipi: cross-core lazy-FPU flush — ordering model over the
+// mounted `fpu_policy` + source pins (scheduler.rs, fpu_flush.rs, idt.rs).
+#[cfg(test)]
+pub mod fpu_cross_core_flush;
 // hark/fpu-followups task 2: llm_agent SMP worker start handshake —
 // time-bounded blocking wait instead of a 1024-yield budget.
 #[path = "../../../../llm_agent/src/worker_start.rs"]
