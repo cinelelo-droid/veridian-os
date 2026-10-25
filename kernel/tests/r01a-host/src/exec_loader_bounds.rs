@@ -240,10 +240,13 @@ mod tests {
         // holds per PAGE (vaddr 1..4095 rounds down to page 0), and a
         // PF_W|PF_X segment refuses in the gate instead of reaching
         // map_page_no_flush's W^X panic. Both live inside
-        // validate_pt_load, so the pre-pass rejects before any map.
+        // validate_pt_load, so the pre-pass rejects before any map;
+        // the pre-pass also bounds the summed page visits.
         for needle in [
             "phdr.p_vaddr & !(PAGE_SIZE as u64 - 1) == 0",
             "(phdr.p_flags & PF_W) != 0 && (phdr.p_flags & PF_X) != 0",
+            // Pre-pass bound on summed PT_LOAD page visits (overlap DoS).
+            "page_visits > MAX_PAGE_VISITS",
         ] {
             assert!(src.contains(needle), "missing segment check: {needle}");
         }

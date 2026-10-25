@@ -224,6 +224,17 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
     // loader, so a malformed late phdr cannot leave a half-mapped VSpace
     // behind. The map loop re-runs `validate_pt_load` per segment as
     // defense-in-depth (unreachable after this pass).
+    //
+    // `page_visits` bounds the map loop's total work: every PT_LOAD page
+    // is visited once, and each visit scans `loaded_pages` (<= 512), so
+    // N fully-overlapping 511-page segments cost N * 511 * 512 steps plus
+    // a 4 KiB copy per file-backed visit — a 56 KiB image with 1000 such
+    // phdrs took ~1.4 s of host CPU (tools/fuzz `kernel_elf`), and
+    // e_phnum goes to 65535. A well-formed image visits each page once,
+    // plus one shared boundary page per adjacent segment pair, so twice
+    // the distinct-page cap never refuses a real binary.
+    const MAX_PAGE_VISITS: usize = 2 * MAX_LOADED_PAGES;
+    let mut page_visits: usize = 0;
     for i in 0..phdr_num {
         let entry_start = phdr_offset.checked_add(i.checked_mul(phdr_size)?)?;
         let entry_end = entry_start.checked_add(min_phdr_size)?;
@@ -246,6 +257,11 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
         let num_pages = ((end_page - start_page) / PAGE_SIZE as u64) as usize;
         if num_pages > MAX_LOADED_PAGES {
             serial_println!("[ELF] PT_LOAD segment too large ({} pages)", num_pages);
+            return None;
+        }
+        page_visits = page_visits.checked_add(num_pages)?;
+        if page_visits > MAX_PAGE_VISITS {
+            serial_println!("[ELF] PT_LOAD segments overlap past the page-visit bound");
             return None;
         }
     }

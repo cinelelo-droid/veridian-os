@@ -101,6 +101,27 @@ fn low_vaddr_never_maps_the_null_page() {
     targets::kernel_elf(&std::fs::read(reg("kernel_elf-null-page-mapped.bin")).unwrap());
 }
 
+/// Bug 5 (unbounded loader work): N fully overlapping PT_LOADs each
+/// re-visit the same <= 512 pages, every visit scanning `loaded_pages`
+/// (and copying 4 KiB when file-backed) — 1000 such phdrs in a 56 KiB
+/// image cost ~1.4 s of host CPU, e_phnum allows 65535. The pre-pass now
+/// bounds the summed page visits (2 * 512) and refuses before any map.
+#[test]
+fn overlapping_segments_are_bounded_before_map() {
+    let segs: Vec<(u32, u64, u64, u64)> = (0..1000).map(|_| (4, 0x400000, 0, 511 * 4096)).collect();
+    let img = elf(0x400000, &segs);
+    let t = std::time::Instant::now();
+    let (r, allocs, maps) = kernel_load(&img);
+    assert_eq!(r, None);
+    assert_eq!((allocs, maps.len()), (0, 0), "refusal must precede any mapping");
+    assert!(t.elapsed() < std::time::Duration::from_millis(500), "pre-pass must stay cheap");
+    // Real-binary shape: text + rodata sharing one boundary page, at the
+    // full 512 distinct-page budget, still loads.
+    let ok = elf(0x400000, &[(4 | 1, 0x400000, 64, 256 * 4096), (4, 0x400000 + 256 * 4096 - 8, 8, 256 * 4096)]);
+    assert!(kernel_load(&ok).0.is_some());
+    targets::kernel_elf(&std::fs::read(reg("kernel_elf-overlap-page-visits.bin")).unwrap());
+}
+
 /// Bug 3 (driver panic): the storage-d1 evidence path walked
 /// `0..entry_count` straight off sector 0 — a magic-valid superblock
 /// with entry_count > 6 indexed past the 512-byte sector.

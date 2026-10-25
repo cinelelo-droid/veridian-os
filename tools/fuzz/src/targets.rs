@@ -22,8 +22,15 @@ const KERNEL_MAX_PAGES: u64 = 512;
 /// (per-segment / total 512-page cap, W^X), else the expected page map.
 fn kernel_model(elf: &[u8], img: &elfplan::ElfImage<'_>) -> Option<BTreeMap<u64, (Vec<u8>, bool, bool)>> {
     let mut pages: BTreeMap<u64, (Vec<u8>, bool, bool)> = BTreeMap::new();
+    let mut visits = 0u64;
     for seg in img.load_segments() {
         if seg.page_count() > KERNEL_MAX_PAGES {
+            return None;
+        }
+        // load_elf's MAX_PAGE_VISITS (2 * 512) bounds the summed
+        // per-segment page counts.
+        visits += seg.page_count();
+        if visits > 2 * KERNEL_MAX_PAGES {
             return None;
         }
         let w = seg.flags & elfplan::PF_W != 0;
