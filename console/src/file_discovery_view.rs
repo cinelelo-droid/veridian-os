@@ -298,8 +298,8 @@ pub fn paint(w: &Workspace, tool: Tool, p: &mut dyn Pixels, t: &Theme) {
     }
     let status = if w.files.loading {
         "A consultar; ultimas listagens conservadas."
-    } else if s.index.errors.iter().any(Option::is_some) {
-        "Falha na consulta; ultima listagem valida conservada."
+    } else if let Some(error) = s.index.errors.iter().find_map(|error| *error) {
+        error
     } else if let Some(e) = w.workbench.status {
         e
     } else if s.index.ready() & (if s.scope == 0 { 3 } else { 1 << (s.scope - 1) })
