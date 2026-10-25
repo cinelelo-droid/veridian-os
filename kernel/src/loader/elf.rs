@@ -62,7 +62,8 @@ const USER_SPACE_LIMIT: u64 = USER_CANONICAL_TOP + 1;
 /// user half, and `p_vaddr + p_memsz` neither wrapping nor crossing the
 /// bound — the same contract `init/src/elfplan.rs::validate_segment`
 /// enforces (plus the null-page rule `SYS_VSPACE_MAP_FRAME` applies at
-/// `vaddr == 0`). Returns the exclusive segment end on success.
+/// `vaddr == 0`), and W^X: a segment may not be both `PF_W` and `PF_X`.
+/// Returns the exclusive segment end on success.
 fn validate_pt_load(phdr: &Elf64Phdr, elf_len: usize) -> Option<u64> {
     let seg_end_file = phdr.p_offset.checked_add(phdr.p_filesz)?;
     if seg_end_file as usize > elf_len {
@@ -85,10 +86,31 @@ fn validate_pt_load(phdr: &Elf64Phdr, elf_len: usize) -> Option<u64> {
         serial_println!("[ELF] PT_LOAD vaddr outside canonical user range");
         return None;
     }
+    // The map loop rounds `p_vaddr` DOWN to its page, so any vaddr in
+    // 1..PAGE_SIZE maps virtual page 0 just as `vaddr == 0` would — the
+    // null-page rule has to hold for the page, not the byte (found by
+    // tools/fuzz `kernel_elf`: p_vaddr = 6 mapped page 0).
+    if phdr.p_vaddr & !(PAGE_SIZE as u64 - 1) == 0 {
+        serial_println!("[ELF] PT_LOAD would map the null page");
+        return None;
+    }
 
     let end_vaddr = phdr.p_vaddr.checked_add(phdr.p_memsz)?;
     if end_vaddr > USER_SPACE_LIMIT {
         serial_println!("[ELF] PT_LOAD segment crosses canonical user bound");
+        return None;
+    }
+
+    // W^X at the segment level: a PF_W|PF_X segment would reach
+    // `map_page` with WRITABLE and no NO_EXECUTE, which
+    // `map_page_no_flush` treats as a kernel-contract violation and
+    // PANICS on (found by tools/fuzz `kernel_elf`). `merge_page_flags`
+    // only guarded the overlap case; reject the single-segment case
+    // here, in the pre-pass, before any frame is mapped — the same
+    // outcome the init loader gets from SYS_VSPACE_MAP_FRAME's W^X
+    // refusal.
+    if (phdr.p_flags & PF_W) != 0 && (phdr.p_flags & PF_X) != 0 {
+        serial_println!("[ELF] PT_LOAD is both writable and executable (W^X)");
         return None;
     }
     Some(end_vaddr)

@@ -10,7 +10,9 @@
 //!   (checked) — the previous `spawn_virtio_driver` copy loop skipped this
 //!   validation and could read past the end of the tar member;
 //! - `p_filesz <= p_memsz`;
-//! - `p_vaddr` must be non-zero — the null page is unmappable
+//! - `p_vaddr` must lie above the null page (`>= PAGE_SIZE`; the
+//!   loader maps whole pages from `p_vaddr` rounded down) — the null
+//!   page is unmappable
 //!   (`SYS_VSPACE_MAP_FRAME` rejects `vaddr == 0`, so the kernel loader
 //!   does too);
 //! - `p_vaddr + p_memsz` must not wrap and the whole segment must stay
@@ -58,7 +60,7 @@ pub enum ElfError {
 
 /// A validated `PT_LOAD` program header. Invariants (established by
 /// `ElfImage::parse`): `offset + filesz <= image len`, `filesz <= memsz`,
-/// `vaddr != 0`, `vaddr + memsz` does not wrap, `memsz > 0`, and
+/// `vaddr >= PAGE_SIZE`, `vaddr + memsz` does not wrap, `memsz > 0`, and
 /// `vaddr + memsz <= user_space_limit`.
 #[derive(Debug, Clone, Copy)]
 pub struct LoadSegment {
@@ -279,7 +281,11 @@ fn validate_segment(
     // (`SYS_VSPACE_MAP_FRAME`/`SYS_VSPACE_MAP_ANON` reject `vaddr == 0`
     // and the kernel loader does too) — reject at parse time so the
     // loader never maps page zero.
-    if ph.p_vaddr == 0 {
+    // Page granularity: the loader maps from `start_page()` (vaddr
+    // rounded down), so any vaddr below PAGE_SIZE would map page zero
+    // just like vaddr 0 (found by tools/fuzz `kernel_elf`, which runs the
+    // same image through both loaders).
+    if ph.p_vaddr < PAGE_SIZE {
         return Err(ElfError::SegmentNullVaddr);
     }
     let seg_end = ph
