@@ -629,9 +629,15 @@ pub fn vrd1fs(data: &[u8]) {
                         });
                         ok = err_of(r.header.result).is_none();
                         if ok {
-                            if let Some(s) = slot {
-                                opens.remove(s);
-                            }
+                            // A guessed handle (no model slot) may name a
+                            // live one: drop whichever model entry the
+                            // transport closed, matched by handle + owner.
+                            // Closing a handle the model never opened is a
+                            // real bug.
+                            let _ = slot;
+                            let at = opens.iter().position(|o| o.handle == handle && o.pid == pid);
+                            let at = at.expect("close succeeded on a handle no open returned to this pid");
+                            opens.remove(at);
                         }
                     }
                     _ => {
@@ -641,6 +647,11 @@ pub fn vrd1fs(data: &[u8]) {
                         });
                         ok = err_of(r.header.result).is_none();
                     }
+                }
+                // Handles are owner-bound: pid 9 never opens, so no
+                // handle op may succeed for it.
+                if pid == 9 {
+                    assert!(!ok, "op {op} succeeded on another process's handle");
                 }
                 // Handle ops never change the table; writes may change
                 // the bytes of the handle's own entry only — resync below.

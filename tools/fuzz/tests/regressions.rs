@@ -150,6 +150,19 @@ fn vrd1fs_nul_name_reproducer_replays_clean() {
     targets::vrd1fs(&std::fs::read(reg("vrd1fs-nul-name-unmountable.bin")).unwrap());
 }
 
+/// Harness bug (tools/fuzz `vrd1fs` model, not production): a close
+/// through a guessed handle number (no model slot) that named a live
+/// handle of the same pid succeeded in `BlockVfsTransport` — correctly —
+/// but the model only dropped entries closed through a slot, so it kept
+/// the closed handle and the next open tripped the
+/// D1_MAX_OPEN_HANDLES oracle with 15 real handles open. The model now
+/// removes the (handle, owner) the transport closed and asserts it knew
+/// it; a foreign pid must never succeed on a handle op.
+#[test]
+fn vrd1fs_guessed_close_keeps_handle_model_in_sync() {
+    targets::vrd1fs(&std::fs::read(reg("vrd1fs-guessed-close-desync.bin")).unwrap());
+}
+
 fn reg(name: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("regressions").join(name)
 }
