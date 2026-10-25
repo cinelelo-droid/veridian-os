@@ -95,7 +95,7 @@ pub fn call_park_state(current: ThreadState, peer: Option<usize>) -> ThreadState
 
 /// IPC-LR: the reply-commit gate. Evaluated in the SAME `THREADS` hold as
 /// the caller's frame write; on success that hold also disarms the
-/// caller's deadline (`ipc_deadline = 0`) and stamps `ipc_reply_committed`.
+/// caller's deadline (`ipc_deadline = 0`) and stamps `ipc_wait_committed`.
 /// The timeout side marks `ipc_timed_out` only under that lock and only
 /// while the armed deadline is still non-zero, so exactly one of the two
 /// edges wins: a reply into a wait the timer already judged dead is
@@ -116,6 +116,44 @@ pub fn reply_may_commit(
 /// delivered call. The arm consumes the mark instead of stamping.
 pub fn arm_may_stamp_deadline(reply_committed: bool) -> bool {
     !reply_committed
+}
+
+/// IPC-RR: may the timer-queue refusal path of `arm_ipc_timeout` (heap
+/// still full after the stale purge) mark this wait timed out? Not when a
+/// delivery already committed into it (mid-park receiver or claimed
+/// plain-SEND waiter): the delivery won, and the wait needs no deadline —
+/// marking it would hand back `SYS_ERR_TIMER_EXHAUSTED` and let
+/// `take_ipc_timeout` drain a message the peer was told it delivered.
+pub fn arm_refusal_may_time_out(wait_committed: bool) -> bool {
+    !wait_committed
+}
+
+/// IPC-RR (send side): does the pop gate that just accepted a send waiter
+/// also COMMIT its delivery (disarm its deadline, stamp
+/// `ipc_wait_committed`)? Only for a plain `SYS_SEND` wait
+/// (`send_queued`), still `BlockedOnSend`, not yet timed out — evaluated in
+/// the same `THREADS` hold as the pop-gate `!ipc_timed_out` check, so the
+/// sender's result is exactly one of {delivered, timeout}. A queued CALL
+/// keeps its deadline (it becomes the reply wait's bound); a fault-report
+/// park carries no deadline and no mark.
+pub fn send_delivery_commits(state: ThreadState, send_queued: bool, timed_out: bool) -> bool {
+    state == ThreadState::BlockedOnSend && send_queued && !timed_out
+}
+
+/// IPC-RR: may a receiver's release wake (delivered SEND, error wake,
+/// unpaired-call release) wake a popped send waiter? A switched-out waiter
+/// always; a still-RUNNING one (`active_on_cpu` set: popped by a receiver
+/// on another core between its `ep.send` push and its completed
+/// switch-out) only when the wait carries an explicit syscall wait-kind
+/// mark. The old confirm refused every running waiter (meant for the
+/// fault arm's mid-park report, which carries no mark), so a delivered
+/// plain SEND parked afterwards with no queue link and no wake edge and
+/// slept to its deadline (returning a false `SYS_ERR_IPC_TIMEOUT`) or
+/// forever. Waking a running waiter is the same edge the reply path
+/// already uses for a mid-park CALL: the wake turns it `Ready` and its
+/// own `block_current` becomes a no-op.
+pub fn queued_wait_wakeable(running: bool, send_queued: bool, call_queued: bool) -> bool {
+    !running || send_queued || call_queued
 }
 
 #[cfg(test)]
@@ -430,5 +468,396 @@ mod tests {
             }
         }
         assert!(lost && input_rax);
+    }
+
+    // ---------------------------------------------------------------
+    // IPC-RR (recv race): the receive-side and plain-SEND follow-ups of
+    // the late-reply race. Same modelling style as the CALL model above:
+    // each edge is one production step under its own TCB-lock hold.
+    // ---------------------------------------------------------------
+
+    #[test]
+    fn plain_send_delivery_commit_and_mid_park_wake_rules() {
+        use ThreadState::*;
+        // Only a live, marked plain-SEND wait commits at the pop gate.
+        assert!(send_delivery_commits(BlockedOnSend, true, false));
+        assert!(!send_delivery_commits(BlockedOnSend, true, true));
+        assert!(!send_delivery_commits(BlockedOnSend, false, false));
+        assert!(!send_delivery_commits(Faulted, true, false));
+        assert!(!send_delivery_commits(BlockedOnReceive, true, false));
+        // Switched-out waiters are always wakeable; a running one only with
+        // an explicit syscall wait-kind mark. The fault arm's mid-park
+        // report (running, unmarked) stays refused.
+        assert!(queued_wait_wakeable(false, false, false));
+        assert!(queued_wait_wakeable(true, true, false));
+        assert!(queued_wait_wakeable(true, false, true));
+        assert!(!queued_wait_wakeable(true, false, false));
+        // A committed delivery is never turned into a timer refusal.
+        assert!(arm_refusal_may_time_out(false));
+        assert!(!arm_refusal_may_time_out(true));
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum RecvResult {
+        Message,
+        Timeout,
+        Spurious,
+        Stuck,
+    }
+
+    /// One SYS_RECV with a deadline that pushed itself on the recv queue
+    /// (`ep.receive`: `begin_ipc_wait` + BlockedOnReceive while still
+    /// running) and one sender that pops it. Edges:
+    ///   A  receiver arms its deadline (`arm_may_stamp_deadline`)
+    ///   K  receiver parks (no-op once Ready) and switches out
+    ///   P  sender's pop gate (`!ipc_timed_out`, state, no pending)
+    ///   S  sender stores the message (fixed: re-gate + disarm + mark in
+    ///      the same hold — `set_pending_ipc`; pre-fix: store only)
+    ///   W  sender wakes it (confirm: still BlockedOnReceive + pending)
+    ///   T  deadline expiry: marks a blocked wait with a non-zero armed
+    ///      deadline and wakes it (the deferred purge)
+    /// Invariants (fixed): the receiver gets exactly one of {message,
+    /// timeout}; message <=> the sender was told it delivered; never a
+    /// spurious resume, never stuck.
+    struct RecvModel {
+        fixed: bool,
+        state: ThreadState,
+        deadline: u64,
+        timed_out: bool,
+        committed: bool,
+        pending: bool,
+        gate_ok: bool,
+        sender_delivered: bool,
+        woken: bool,
+    }
+
+    impl RecvModel {
+        fn new(fixed: bool) -> Self {
+            Self {
+                fixed,
+                state: ThreadState::BlockedOnReceive,
+                deadline: 0,
+                timed_out: false,
+                committed: false,
+                pending: false,
+                gate_ok: false,
+                sender_delivered: false,
+                woken: false,
+            }
+        }
+
+        fn wake(&mut self) {
+            if self.state == ThreadState::BlockedOnReceive {
+                self.state = ThreadState::Ready;
+                self.deadline = 0;
+                self.woken = true;
+            }
+        }
+
+        fn step(&mut self, edge: char) {
+            match edge {
+                'A' => {
+                    if !self.fixed || arm_may_stamp_deadline(self.committed) {
+                        if self.state != ThreadState::Ready {
+                            self.deadline = 1;
+                        }
+                    } else {
+                        self.committed = false;
+                    }
+                }
+                'K' => {}
+                'P' => {
+                    self.gate_ok = self.state == ThreadState::BlockedOnReceive
+                        && !self.timed_out
+                        && !self.pending;
+                }
+                'S' => {
+                    if !self.gate_ok {
+                        return;
+                    }
+                    // Every production store re-checks state/timeout/pending
+                    // under the store hold.
+                    if self.state != ThreadState::BlockedOnReceive
+                        || self.timed_out
+                        || self.pending
+                    {
+                        return; // refused: the sender retries, not delivered
+                    }
+                    self.pending = true;
+                    self.sender_delivered = true;
+                    if self.fixed {
+                        self.deadline = 0;
+                        self.committed = true;
+                    }
+                }
+                'W' => {
+                    if self.sender_delivered && self.pending {
+                        self.wake();
+                    }
+                }
+                'T' => {
+                    if self.state == ThreadState::BlockedOnReceive && self.deadline != 0 {
+                        self.timed_out = true;
+                        self.deadline = 0;
+                        self.wake();
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        fn resume(&mut self) -> RecvResult {
+            if !self.woken {
+                return RecvResult::Stuck;
+            }
+            // `take_ipc_timeout` first (drains pending on a timeout), then
+            // `take_pending_ipc`.
+            if self.timed_out {
+                self.pending = false;
+                RecvResult::Timeout
+            } else if self.pending {
+                RecvResult::Message
+            } else {
+                RecvResult::Spurious
+            }
+        }
+    }
+
+    fn ordered_perms(edges: &[char], before: &[(char, char)]) -> Vec<Vec<char>> {
+        fn perms(rest: &mut Vec<char>, cur: &mut Vec<char>, out: &mut Vec<Vec<char>>) {
+            if rest.is_empty() {
+                out.push(cur.clone());
+                return;
+            }
+            for i in 0..rest.len() {
+                let e = rest.remove(i);
+                cur.push(e);
+                perms(rest, cur, out);
+                cur.pop();
+                rest.insert(i, e);
+            }
+        }
+        let mut all = Vec::new();
+        perms(&mut edges.to_vec(), &mut Vec::new(), &mut all);
+        all.into_iter()
+            .filter(|o| {
+                let pos = |c| o.iter().position(|&x| x == c).unwrap();
+                before.iter().all(|&(a, b)| pos(a) < pos(b))
+            })
+            .collect()
+    }
+
+    fn recv_orders() -> Vec<Vec<char>> {
+        ordered_perms(
+            &['A', 'K', 'P', 'S', 'W', 'T'],
+            &[('A', 'K'), ('P', 'S'), ('S', 'W')],
+        )
+    }
+
+    fn run_recv(order: &[char], fixed: bool) -> (RecvResult, bool) {
+        let mut m = RecvModel::new(fixed);
+        for &e in order {
+            m.step(e);
+        }
+        if !m.woken {
+            m.step('T');
+        }
+        (m.resume(), m.sender_delivered)
+    }
+
+    #[test]
+    fn recv_deadline_race_resolves_exactly_one_way_in_every_interleaving() {
+        let all = recv_orders();
+        assert_eq!(all.len(), 720 / (2 * 6));
+        for o in &all {
+            let (res, delivered) = run_recv(o, true);
+            match res {
+                RecvResult::Message => assert!(delivered, "{o:?}"),
+                RecvResult::Timeout => {
+                    assert!(!delivered, "timeout won but the sender was told delivered: {o:?}")
+                }
+                other => panic!("invalid receiver result {other:?} for {o:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn pre_fix_recv_model_loses_a_delivered_message_to_the_timer() {
+        // The shipped follow-up: store without disarm, the timer marks the
+        // wait before the wake, `take_ipc_timeout` drains the message —
+        // receiver TIMEOUT while the sender returned "delivered".
+        let lost = recv_orders()
+            .iter()
+            .any(|o| run_recv(o, false) == (RecvResult::Timeout, true));
+        assert!(lost);
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum SendOutcome {
+        Delivered,
+        Timeout,
+        Stuck,
+    }
+
+    /// One plain SYS_SEND with a deadline that queued itself (`ep.send`:
+    /// BlockedOnSend while still running; fixed: `ipc_send_queued` stamped
+    /// in the same CAP_SPACE hold) and one receiver on another core that
+    /// pops it. Edges:
+    ///   A  sender arms its deadline
+    ///   K  sender parks (no-op once Ready) and finishes switching out
+    ///   P  receiver's pop gate (`!ipc_timed_out`; fixed: the same hold
+    ///      commits the delivery — `claim_popped_sender`)
+    ///   W  receiver's release wake (fixed: `queued_wait_wakeable`;
+    ///      pre-fix: refused while the owner is still running)
+    ///   T  deadline expiry (marks a blocked, armed wait and wakes it)
+    /// Invariants (fixed): receiver got the message <=> sender returns
+    /// delivered; the sender never sleeps past a delivery.
+    struct SendModel {
+        fixed: bool,
+        bounded: bool,
+        state: ThreadState,
+        send_queued: bool,
+        running: bool,
+        deadline: u64,
+        timed_out: bool,
+        committed: bool,
+        received: bool,
+        woken: bool,
+    }
+
+    impl SendModel {
+        fn new(fixed: bool, bounded: bool) -> Self {
+            Self {
+                fixed,
+                bounded,
+                state: ThreadState::BlockedOnSend,
+                send_queued: fixed,
+                running: true,
+                deadline: 0,
+                timed_out: false,
+                committed: false,
+                received: false,
+                woken: false,
+            }
+        }
+
+        fn wake(&mut self) {
+            if self.state == ThreadState::BlockedOnSend {
+                self.state = ThreadState::Ready;
+                self.deadline = 0;
+                self.woken = true;
+            }
+        }
+
+        fn step(&mut self, edge: char) {
+            match edge {
+                'A' => {
+                    // r15 == 0: `arm_ipc_timeout_from_frame` arms nothing.
+                    if !self.bounded {
+                        return;
+                    }
+                    if !self.fixed || arm_may_stamp_deadline(self.committed) {
+                        if self.state != ThreadState::Ready {
+                            self.deadline = 1;
+                        }
+                    } else {
+                        self.committed = false;
+                    }
+                }
+                'K' => {
+                    self.running = false;
+                }
+                'P' => {
+                    if self.state == ThreadState::BlockedOnSend && !self.timed_out {
+                        self.received = true;
+                        if self.fixed
+                            && send_delivery_commits(self.state, self.send_queued, self.timed_out)
+                        {
+                            self.deadline = 0;
+                            self.committed = true;
+                        }
+                    }
+                }
+                'W' => {
+                    if !self.received {
+                        return;
+                    }
+                    let ok = if self.fixed {
+                        queued_wait_wakeable(self.running, self.send_queued, false)
+                    } else {
+                        !self.running
+                    };
+                    if ok {
+                        self.wake();
+                    }
+                }
+                'T' => {
+                    if self.state == ThreadState::BlockedOnSend && self.deadline != 0 {
+                        self.timed_out = true;
+                        self.deadline = 0;
+                        self.wake();
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+
+        fn resume(&self) -> SendOutcome {
+            if !self.woken {
+                SendOutcome::Stuck
+            } else if self.timed_out {
+                SendOutcome::Timeout
+            } else {
+                SendOutcome::Delivered
+            }
+        }
+    }
+
+    fn send_orders() -> Vec<Vec<char>> {
+        ordered_perms(&['A', 'K', 'P', 'W', 'T'], &[('A', 'K'), ('P', 'W')])
+    }
+
+    fn run_send(order: &[char], fixed: bool, bounded: bool) -> (SendOutcome, bool) {
+        let mut m = SendModel::new(fixed, bounded);
+        for &e in order {
+            m.step(e);
+        }
+        if !m.woken {
+            m.step('T');
+        }
+        (m.resume(), m.received)
+    }
+
+    #[test]
+    fn mid_park_plain_send_resolves_exactly_one_way_in_every_interleaving() {
+        let all = send_orders();
+        assert_eq!(all.len(), 120 / (2 * 2));
+        for bounded in [true, false] {
+            for o in &all {
+                let (res, received) = run_send(o, true, bounded);
+                match res {
+                    SendOutcome::Delivered => assert!(received, "{o:?}"),
+                    SendOutcome::Timeout => {
+                        assert!(bounded && !received, "message consumed but sender timed out: {o:?}")
+                    }
+                    SendOutcome::Stuck => panic!("sender slept past its delivery: {o:?}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pre_fix_send_model_sleeps_past_a_delivery() {
+        // The shipped follow-up: the release wake of a still-running SEND
+        // waiter is refused, so a consumed message leaves the sender
+        // sleeping to its deadline (false timeout) or — unarmed — forever.
+        let all = send_orders();
+        let false_timeout = all
+            .iter()
+            .any(|o| run_send(o, false, true) == (SendOutcome::Timeout, true));
+        let stuck = all
+            .iter()
+            .any(|o| run_send(o, false, false) == (SendOutcome::Stuck, true));
+        assert!(false_timeout && stuck);
     }
 }

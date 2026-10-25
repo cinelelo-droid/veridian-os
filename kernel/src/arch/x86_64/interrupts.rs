@@ -717,6 +717,11 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
                 if tcb.generation != receiver.generation
                     || tcb.state != crate::sched::tcb::ThreadState::BlockedOnReceive
                     || tcb.dying
+                    // IPC-RR: a receive wait the timer already judged dead
+                    // must not get the report stored (and its deadline
+                    // disarmed by `set_pending_ipc`) — the resume would
+                    // drain it in `take_ipc_timeout` and the report is lost.
+                    || tcb.ipc_timed_out
                     || tcb.pending_ipc.is_some()
                 {
                     return false;
