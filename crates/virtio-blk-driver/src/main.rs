@@ -17,6 +17,9 @@ use veridian_shared::g3_contract as g3;
 use veridian_shared::syscall_abi::SYS_ERR_IPC_TIMEOUT;
 use veridian_shared::virtio_irq_wait::{wait_for_used_idx, WaitOutcome, WaitVerdict};
 
+#[cfg(feature = "storage-d1")]
+mod d1_lookup;
+
 /// Lane-08 IRQ stage-1: badge the kernel latches into the IRQ
 /// notification's word when the virtio-blk MSI-X vector arrives. The
 /// value is a marker only — completion is arbitrated on the used ring,
@@ -687,18 +690,10 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
     // fixed directory (ADR-0006 layout: entries of 80 bytes from offset 16 —
     // name[64], lba_start u64, byte_len u64; the deterministic image places
     // the 1.5-sector file there).
-    let entry_count = u32::from_le_bytes(superblock[8..12].try_into().unwrap()) as usize;
-    let mut multi_lba = 0u64;
-    let mut multi_len = 0u64;
-    for index in 0..entry_count {
-        let base = 16 + index * 80;
-        let name = &superblock[base..base + 64];
-        let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(64);
-        if &name[..name_len] == b"multisector.bin" {
-            multi_lba = u64::from_le_bytes(superblock[base + 64..base + 72].try_into().unwrap());
-            multi_len = u64::from_le_bytes(superblock[base + 72..base + 80].try_into().unwrap());
-        }
-    }
+    // `d1_lookup` bounds `entry_count` by the six layout slots — the old
+    // inline walk indexed past the sector on a hostile count (panic).
+    let (multi_lba, multi_len) =
+        d1_lookup::find_entry(&superblock, b"multisector.bin").unwrap_or((0, 0));
     if multi_lba == 0 || multi_len < 768 {
         fail_and_park("[D3] FAIL reason=multisector-entry-unexpected\n");
     }

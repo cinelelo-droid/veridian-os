@@ -62,7 +62,8 @@ const USER_SPACE_LIMIT: u64 = USER_CANONICAL_TOP + 1;
 /// user half, and `p_vaddr + p_memsz` neither wrapping nor crossing the
 /// bound — the same contract `init/src/elfplan.rs::validate_segment`
 /// enforces (plus the null-page rule `SYS_VSPACE_MAP_FRAME` applies at
-/// `vaddr == 0`). Returns the exclusive segment end on success.
+/// `vaddr == 0`), and W^X: a segment may not be both `PF_W` and `PF_X`.
+/// Returns the exclusive segment end on success.
 fn validate_pt_load(phdr: &Elf64Phdr, elf_len: usize) -> Option<u64> {
     let seg_end_file = phdr.p_offset.checked_add(phdr.p_filesz)?;
     if seg_end_file as usize > elf_len {
@@ -85,10 +86,31 @@ fn validate_pt_load(phdr: &Elf64Phdr, elf_len: usize) -> Option<u64> {
         serial_println!("[ELF] PT_LOAD vaddr outside canonical user range");
         return None;
     }
+    // The map loop rounds `p_vaddr` DOWN to its page, so any vaddr in
+    // 1..PAGE_SIZE maps virtual page 0 just as `vaddr == 0` would — the
+    // null-page rule has to hold for the page, not the byte (found by
+    // tools/fuzz `kernel_elf`: p_vaddr = 6 mapped page 0).
+    if phdr.p_vaddr & !(PAGE_SIZE as u64 - 1) == 0 {
+        serial_println!("[ELF] PT_LOAD would map the null page");
+        return None;
+    }
 
     let end_vaddr = phdr.p_vaddr.checked_add(phdr.p_memsz)?;
     if end_vaddr > USER_SPACE_LIMIT {
         serial_println!("[ELF] PT_LOAD segment crosses canonical user bound");
+        return None;
+    }
+
+    // W^X at the segment level: a PF_W|PF_X segment would reach
+    // `map_page` with WRITABLE and no NO_EXECUTE, which
+    // `map_page_no_flush` treats as a kernel-contract violation and
+    // PANICS on (found by tools/fuzz `kernel_elf`). `merge_page_flags`
+    // only guarded the overlap case; reject the single-segment case
+    // here, in the pre-pass, before any frame is mapped — the same
+    // outcome the init loader gets from SYS_VSPACE_MAP_FRAME's W^X
+    // refusal.
+    if (phdr.p_flags & PF_W) != 0 && (phdr.p_flags & PF_X) != 0 {
+        serial_println!("[ELF] PT_LOAD is both writable and executable (W^X)");
         return None;
     }
     Some(end_vaddr)
@@ -202,6 +224,17 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
     // loader, so a malformed late phdr cannot leave a half-mapped VSpace
     // behind. The map loop re-runs `validate_pt_load` per segment as
     // defense-in-depth (unreachable after this pass).
+    //
+    // `page_visits` bounds the map loop's total work: every PT_LOAD page
+    // is visited once, and each visit scans `loaded_pages` (<= 512), so
+    // N fully-overlapping 511-page segments cost N * 511 * 512 steps plus
+    // a 4 KiB copy per file-backed visit — a 56 KiB image with 1000 such
+    // phdrs took ~1.4 s of host CPU (tools/fuzz `kernel_elf`), and
+    // e_phnum goes to 65535. A well-formed image visits each page once,
+    // plus one shared boundary page per adjacent segment pair, so twice
+    // the distinct-page cap never refuses a real binary.
+    const MAX_PAGE_VISITS: usize = 2 * MAX_LOADED_PAGES;
+    let mut page_visits: usize = 0;
     for i in 0..phdr_num {
         let entry_start = phdr_offset.checked_add(i.checked_mul(phdr_size)?)?;
         let entry_end = entry_start.checked_add(min_phdr_size)?;
@@ -224,6 +257,11 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
         let num_pages = ((end_page - start_page) / PAGE_SIZE as u64) as usize;
         if num_pages > MAX_LOADED_PAGES {
             serial_println!("[ELF] PT_LOAD segment too large ({} pages)", num_pages);
+            return None;
+        }
+        page_visits = page_visits.checked_add(num_pages)?;
+        if page_visits > MAX_PAGE_VISITS {
+            serial_println!("[ELF] PT_LOAD segments overlap past the page-visit bound");
             return None;
         }
     }
