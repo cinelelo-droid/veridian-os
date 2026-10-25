@@ -12,7 +12,9 @@ use crate::irqmutex::IrqMutex as Mutex;
 use super::placement::{self, ThreadPlacement, CORE_QUEUE_COUNT};
 use super::sc::SchedContext;
 use super::tcb::{Tcb, ThreadState};
-use crate::arch::x86_64::fpu_policy::{eager_save_verdict, EagerSave, FpuOwner};
+use crate::arch::x86_64::fpu_policy::{
+    eager_save_verdict, move_allowed, retire_record, EagerSave, FpuOwner,
+};
 use crate::arch::CpuContext;
 use crate::cap::capability::Capability;
 use crate::mm::address::{PhysAddr, VirtAddr};
@@ -248,6 +250,22 @@ pub struct CoreQueue {
 }
 
 impl CoreQueue {
+    /// hark/fpu-ipi: this core's lazy-FPU ownership record as one value.
+    pub fn fpu_record(&self) -> Option<FpuOwner> {
+        self.fpu_owner.map(|idx| FpuOwner { idx, generation: self.fpu_owner_gen })
+    }
+
+    /// hark/fpu-ipi: replace the ownership record (`None` drops it).
+    pub fn set_fpu_record(&mut self, record: Option<FpuOwner>) {
+        match record {
+            Some(o) => {
+                self.fpu_owner = Some(o.idx);
+                self.fpu_owner_gen = o.generation;
+            }
+            None => self.fpu_owner = None,
+        }
+    }
+
     pub const fn new(idle_idx: usize) -> Self {
         Self {
             ready: [ReadyQueue::new(); NUM_PRIORITIES],
@@ -3529,6 +3547,12 @@ pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'stati
                 {
                     return Err("thread state changed during affinity migration");
                 }
+                // hark/fpu-ipi: the thread may have run on `current_cpu`
+                // and re-acquired the FPU after the flush above; final
+                // check under the source queue lock.
+                if !move_allowed(q_current.fpu_record(), thread_idx, entry.tcb.generation) {
+                    return Err("thread re-acquired the FPU during affinity migration");
+                }
             }
 
             remove_from_ready_queues_inner(&mut q_current, thread_idx);
@@ -3574,23 +3598,35 @@ pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'stati
             if state == ThreadState::Running || is_active {
                 return Err("cannot migrate a running thread through affinity");
             }
+            // hark/fpu-ipi: a Suspended / Faulted (or re-configured
+            // Inactive) thread that ran on `current_cpu` still owns that
+            // core's live FPU registers — nothing is saved on a context
+            // switch. Rewriting `assigned_cpu` without a flush made it resume
+            // on `valid_cpu` from a stale TCB buffer, and `current_cpu` later
+            // XSAVEd its old registers over the newer state. Flush first,
+            // then re-check everything under the source queue lock (order
+            // CORE_QUEUES -> THREADS): the thread may have been resumed and
+            // run in between.
+            if !ensure_fpu_saved(thread_idx, current_cpu) {
+                return Err("thread FPU state is busy during affinity change");
+            }
+            let q_current = CORE_QUEUES[current_cpu].lock();
             let mut thread = THREADS[thread_idx].lock();
             if let Some(entry) = thread.as_mut() {
+                if entry.tcb.assigned_cpu as usize != current_cpu
+                    || entry.tcb.state != state
+                    || entry.tcb.active_on_cpu.is_some()
+                {
+                    return Err("thread state changed during affinity change");
+                }
+                if !move_allowed(q_current.fpu_record(), thread_idx, entry.tcb.generation) {
+                    return Err("thread re-acquired the FPU during affinity change");
+                }
                 entry.tcb.affinity_mask = affinity_mask;
                 entry.tcb.assigned_cpu = valid_cpu as u8;
-                if entry.tcb.state == ThreadState::Running || entry.tcb.active_on_cpu.is_some() {
-                    if current_cpu != my_cpu {
-                        unsafe {
-                            crate::arch::x86_64::smp::send_preemption_ipi(
-                                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
-                                    current_cpu as u8,
-                                )
-                                .expect("running scheduler target must be a logical CPU"),
-                            );
-                        }
-                    }
-                }
             }
+            drop(thread);
+            drop(q_current);
         }
 
         if (state == ThreadState::Running || is_active) && current_cpu == my_cpu {
@@ -3632,11 +3668,31 @@ pub fn migrate_thread_core(thread_idx: usize, target_cpu: usize) -> Result<(), &
         (entry.tcb.assigned_cpu as usize, entry.tcb.priority as usize)
     };
 
-    if !ensure_fpu_saved(thread_idx, source_cpu) {
-        return Err("thread FPU state is busy during migration");
-    }
-
-    let mut source_queue = CORE_QUEUES[source_cpu].lock();
+    // hark/fpu-ipi: flush (locally or via the flush IPI), then re-check
+    // under the source queue lock that the thread did not run on
+    // `source_cpu` and re-acquire the FPU in between — while that lock is
+    // held and the thread is pulled from the ready list it cannot run there
+    // again, so the check is final.
+    let mut fpu_attempts = 0usize;
+    let mut source_queue = loop {
+        if !ensure_fpu_saved(thread_idx, source_cpu) {
+            return Err("thread FPU state is busy during migration");
+        }
+        let source_queue = CORE_QUEUES[source_cpu].lock();
+        let generation = THREADS[thread_idx]
+            .lock()
+            .as_ref()
+            .map(|e| e.tcb.generation)
+            .ok_or("thread not found")?;
+        if move_allowed(source_queue.fpu_record(), thread_idx, generation) {
+            break source_queue;
+        }
+        drop(source_queue);
+        fpu_attempts += 1;
+        if fpu_attempts >= FPU_MOVE_ATTEMPTS {
+            return Err("thread re-acquired the FPU during migration");
+        }
+    };
     let message = begin_remote_migration(thread_idx, source_cpu, target_cpu)?;
     remove_from_ready_queues_inner(&mut source_queue, thread_idx);
     #[cfg(feature = "r01c2-smp-migration")]
@@ -3715,7 +3771,30 @@ pub fn configure_user_thread(
     if placement::is_idle_thread_index(thread_idx) {
         return Err("cannot configure an idle-reserved thread");
     }
-    let mut thread = THREADS[thread_idx].lock();
+    // hark/fpu-ipi: hold the thread's `assigned_cpu` queue (order
+    // CORE_QUEUES -> THREADS) so the lazy-FPU record naming this slot can
+    // be retired together with the image below.
+    let (mut q, mut thread) = loop {
+        let cpu = THREADS[thread_idx]
+            .lock()
+            .as_ref()
+            .map(|e| e.tcb.assigned_cpu as usize)
+            .ok_or("thread not found")?;
+        if cpu >= CORE_QUEUE_COUNT {
+            return Err("thread has an invalid assigned CPU");
+        }
+        let q = CORE_QUEUES[cpu].lock();
+        let thread = THREADS[thread_idx].lock();
+        match thread.as_ref() {
+            None => return Err("thread not found"),
+            Some(e) if e.tcb.assigned_cpu as usize != cpu => {
+                drop(thread);
+                drop(q);
+                continue;
+            }
+            Some(_) => break (q, thread),
+        }
+    };
     let entry_slot = thread.as_mut().ok_or("thread not found")?;
 
     if entry_slot.tcb.state == ThreadState::Running {
@@ -3762,6 +3841,13 @@ pub fn configure_user_thread(
     // #NM load the init image even when this thread is still the core's
     // recorded owner (`fpu_policy::nm_plan`).
     entry_slot.tcb.fpu_init = false;
+    // hark/fpu-ipi: and drop the core's ownership claim on this slot: the
+    // registers it names belong to the previous image (same slot and
+    // generation), so they are never saved into the re-configured TCB and
+    // no core keeps a live claim on it. `q` is the `assigned_cpu` queue —
+    // the only core a record for this thread can live on.
+    let record = retire_record(q.fpu_record(), thread_idx);
+    q.set_fpu_record(record);
     if let Some(root_cap) = cspace_root {
         entry_slot.tcb.set_cspace(root_cap);
     }
@@ -3770,6 +3856,7 @@ pub fn configure_user_thread(
     // it so `top` does not keep showing the stale pre-configure state.
     crate::syscall::publish_sched_row(thread_idx, &entry_slot.tcb);
     drop(thread);
+    drop(q);
     r01e_trace_tcb("TCB_CONTEXT_INIT", thread_idx);
     Ok(())
 }
@@ -4100,6 +4187,13 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         }
 
         let entry = thread.as_mut().ok_or("thread not found")?;
+        // hark/fpu-ipi: invalidate this core's lazy-FPU claim on the dying
+        // slot (`q` is the thread's `assigned_cpu` queue — the only core a
+        // record for it can live on, since every placement change flushes
+        // first). The generation check already made a leftover record
+        // inert; dropping it means no core keeps naming a freed TCB.
+        let record = retire_record(q.fpu_record(), thread_idx);
+        q.set_fpu_record(record);
         // C2-D7 (feature `pi-inheritance`): capture the dying thread's
         // recorded donation edge before the fields are cleared; the release
         // runs after both scheduler locks are dropped below.
@@ -4403,10 +4497,36 @@ fn ensure_fpu_saved_in_queue(q: &mut CoreQueue, queue_cpu: usize, thread_idx: us
 
 /// Eagerly save the FPU state if the thread owns the FPU on the specified core.
 /// This prevents FPU state corruption during cross-core migration.
+///
+/// hark/fpu-ipi: when `cpu_id` is not the calling core and the thread is
+/// its recorded owner, the save is done ON `cpu_id` through a synchronous,
+/// acknowledged flush IPI (`fpu_flush::flush_remote`) instead of failing
+/// closed. `true` means: no state of `thread_idx` is live in `cpu_id`'s
+/// registers any more (at the moment of the ack). Callers that then move
+/// the thread must re-check `move_allowed` under the source queue lock —
+/// the thread may be dispatched on `cpu_id` and re-acquire the FPU between
+/// this call and that lock. Caller holds no scheduler lock.
 pub fn ensure_fpu_saved(thread_idx: usize, cpu_id: usize) -> bool {
-    let mut q = CORE_QUEUES[cpu_id].lock();
-    ensure_fpu_saved_in_queue(&mut q, cpu_id, thread_idx)
+    if cpu_id >= CORE_QUEUE_COUNT || thread_idx >= MAX_THREADS {
+        return false;
+    }
+    if cpu_id == crate::mm::tlb::current_cpu_index() {
+        let mut q = CORE_QUEUES[cpu_id].lock();
+        return ensure_fpu_saved_in_queue(&mut q, cpu_id, thread_idx);
+    }
+    {
+        let q = CORE_QUEUES[cpu_id].lock();
+        if q.fpu_owner != Some(thread_idx) {
+            return true;
+        }
+    }
+    crate::sched::fpu_flush::flush_remote(cpu_id, thread_idx)
 }
+
+/// hark/fpu-ipi: bounded flush + re-check rounds before a migration that
+/// keeps losing the race against its own thread re-acquiring the FPU on
+/// the source core gives up (the source placement is kept).
+const FPU_MOVE_ATTEMPTS: usize = 4;
 
 pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; CORE_QUEUE_COUNT];
 
