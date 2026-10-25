@@ -4629,6 +4629,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 // before the commit -- the pairing is DEAD.
                                 // Re-pinning it would poison every later
                                 // reply attempt on this server (SEC-15).
+                                // IPC-RR (assessed, deliberately NOT rolled
+                                // back): caps the server granted with this
+                                // refused reply were already deposited into
+                                // the client's CSpace (`try_deposit_received_caps`
+                                // above) and stay there. They are GRANT-right
+                                // copies (CDT-derived, charged to the client)
+                                // the server chose to give this client, so no
+                                // authority escalates; the timed-out client
+                                // is already running and may have used,
+                                // derived from or moved them, so revoking
+                                // across its CSpace + CDT here would race its
+                                // own cap ops. Same contract as the C3
+                                // copyout-after-commit rule (caps REMAIN).
+                                // See tools/ci-evidence/ipc-recv-race.md.
                                 crate::serial_println!(
                                     "[SYSCALL] SYS_REPLY_RECV: reply target {} slot reused before frame write (or its wait timed out) -- dropping dead pairing",
                                     tx_idx
