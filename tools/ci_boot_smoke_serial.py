@@ -69,14 +69,18 @@ SHELL_STEPS = [
     # reaped; hello parks by design under `run` (its goodbye slot 4 is
     # empty for run children - hello/src/main.rs header), so it holds
     # one of the 4 rows until QEMU is killed.
-    # Expect only the short 'component spawned' (the .ps1 run-step
-    # convention): the detached child prints straight to the serial port
-    # and splits the shell's "...spawned 'name' (detached...)" line - one
-    # boot showed "[SX] alive tid=" + "38run: component spawned
-    # 'spawn_exit\r\n' (detached...". The match only scans text after
-    # the step's send, so the two steps cannot satisfy each other.
-    {'cmd': 'run spawn_exit', 'exp': 'component spawned'},
-    {'cmd': 'run hello', 'exp': 'component spawned'},
+    # Expect init's gate-anchored row line, NOT the shell's reply: the
+    # detached child prints straight to the serial port and tears the
+    # shell's "run: component spawned 'name' (detached...)" line at any
+    # byte (seen live: "...spawned 'spawn_exit\r\n' (detached" and
+    # "tid=run: compone40 ... nt spawned 'hello'"). spawn-srv emits
+    # "[spawn-srv] spawned row N component via `run`" as ONE SYS_PRINT
+    # (one SERIAL-mutex hold, init/src/main.rs - no mid-line tear), only
+    # after a successful spawn; the .ps1 battery anchors on it as well.
+    # The match only scans text after the step's send, so the two steps
+    # cannot satisfy each other.
+    {'cmd': 'run spawn_exit', 'exp': '[spawn-srv] spawned row'},
+    {'cmd': 'run hello', 'exp': '[spawn-srv] spawned row'},
 ]
 # Scripted-shell-only literal rejects (Phase-6 degradations the shell
 # probe would otherwise only notice as a step timeout).
