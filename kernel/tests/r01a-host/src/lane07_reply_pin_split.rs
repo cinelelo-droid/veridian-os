@@ -339,21 +339,21 @@ fn kernel_late_reply_wiring() {
     let commit = flat(&sys[commit_at..commit_at + 6000]);
     let gate = commit.find("reply_wait::reply_may_commit(").expect("commit gate");
     let write = commit.find("tx_frame.rax=").expect("frame write");
-    let disarm = commit.find("tcb.ipc_deadline=0;tcb.ipc_reply_committed=true;").expect("disarm");
+    let disarm = commit.find("tcb.ipc_deadline=0;tcb.ipc_wait_committed=true;").expect("disarm");
     assert!(gate < write && write < disarm, "gate -> write -> disarm in one hold");
-    assert!(sysf.contains("tcb.ipc_reply_committed=false;"), "per-syscall mark reset");
+    assert!(sysf.contains("tcb.ipc_wait_committed=false;"), "per-syscall mark reset");
     // Arm and resume honour the mark.
     let sched = kernel_src("sched/scheduler.rs");
     let arm = flat(fn_body(&sched, "pub fn arm_ipc_timeout"));
-    assert!(arm.contains("reply_wait::arm_may_stamp_deadline(entry.tcb.ipc_reply_committed)"));
+    assert!(arm.contains("reply_wait::arm_may_stamp_deadline(entry.tcb.ipc_wait_committed)"));
     let take = flat(fn_body(&sched, "pub fn take_ipc_timeout"));
-    assert!(take.contains("entry.tcb.ipc_reply_committed=false;"));
+    assert!(take.contains("entry.tcb.ipc_wait_committed=false;"));
     let park = flat(fn_body(&sched, "pub fn block_current_call_wait"));
     assert!(park.contains("reply_wait::call_park_state("));
     // Both marks die with every new wait.
     let tcb = kernel_src("sched/tcb.rs");
     let begin = flat(fn_body(&tcb, "fn begin_ipc_wait"));
-    assert!(begin.contains("self.ipc_call_queued=false;self.ipc_reply_committed=false;"));
+    assert!(begin.contains("self.ipc_call_queued=false;self.ipc_send_queued=false;self.ipc_wait_committed=false;"));
     // Fastpath: timed-out waits are dead; the dead pin goes back to the
     // slowpath (which drops it and fails the reply) instead of vanishing.
     let fast = flat(&kernel_src("arch/x86_64/syscall.rs"));
@@ -363,4 +363,107 @@ fn kernel_late_reply_wiring() {
     let fwin = &fast[fgate..fgate + 1500];
     let fret = fwin.find("return0;").expect("fastpath bail");
     assert!(fwin[..fret].contains("current_entry.tcb.reply_thread=Some(reply_idx);"));
+}
+
+/// Body of a fn nested one level inside `dispatch` (4-space indent).
+fn inner_fn_body<'a>(src: &'a str, name: &str) -> &'a str {
+    let at = src.find(name).unwrap_or_else(|| panic!("fn {name}"));
+    let rest = &src[at..];
+    let end = rest
+        .find("\n    }\n")
+        .map(|i| at + i)
+        .unwrap_or_else(|| panic!("fn {name} end"));
+    &src[at..end]
+}
+
+/// IPC-RR (recv race): production wiring behind the receive-side and
+/// plain-SEND decisions in `ipc/reply_wait.rs` (whose host tests model
+/// every interleaving). (1) every receive-wait store disarms the deadline
+/// in its gate hold; (2) a plain SEND is marked in the push hold, every
+/// send-queue pop commits it through one helper, and no release wake
+/// refuses a marked running waiter; the timer refusal path honours a
+/// committed delivery.
+#[test]
+fn kernel_recv_race_wiring() {
+    // Code only: `//` comments stripped per line, then whitespace.
+    let flat = |s: &str| -> String {
+        s.lines()
+            .map(|l| l.split("//").next().unwrap_or(""))
+            .flat_map(|l| l.chars())
+            .filter(|c| !c.is_whitespace())
+            .collect()
+    };
+    // (1) receive side: the store commits.
+    let tcb = kernel_src("sched/tcb.rs");
+    let store = flat(fn_body(&tcb, "pub fn set_pending_ipc"));
+    assert!(
+        store.contains("self.pending_ipc=Some(pending);self.ipc_deadline=0;self.ipc_wait_committed=true;"),
+        "set_pending_ipc disarms the receive deadline in the store hold"
+    );
+    let sys = kernel_src("syscall/mod.rs");
+    let sysf = flat(&sys);
+    let irq = flat(&kernel_src("arch/x86_64/interrupts.rs"));
+    for (name, src) in [("syscall/mod.rs", &sysf), ("interrupts.rs", &irq)] {
+        let mut from = 0;
+        let mut n = 0;
+        while let Some(i) = src[from..].find("tcb.set_pending_ipc(") {
+            let at = from + i;
+            let window = &src[at.saturating_sub(700)..at];
+            assert!(
+                window.contains("||tcb.ipc_timed_out"),
+                "{name}: a receive-wait store must gate on !ipc_timed_out in its hold"
+            );
+            n += 1;
+            from = at + 1;
+        }
+        assert!(n >= 1, "{name}: store site not found");
+    }
+    let rr_write = sysf
+        .find("tcb.ipc_deadline=0;tcb.ipc_wait_committed=true;tcb.reply_thread=Some(sender_idx);Some(true)")
+        .expect("SYS_CALL -> REPLY_RECV frame write commits the receive wait");
+    let rr_gate = sysf[..rr_write].rfind("letframe_result=scheduler::with_tcb_mut(rx_idx").expect("gate");
+    assert!(sysf[rr_gate..rr_write].contains("||tcb.ipc_timed_out"));
+    let fast = flat(&kernel_src("arch/x86_64/syscall.rs"));
+    let ftmo = fast.find("ifreceiver_entry.tcb.ipc_timed_out{return0;}").expect("fastpath timed-out refusal");
+    let fpop = fast.find(".pop_recv_already_locked(receiver_idx,receiver_entry)").expect("fastpath pop");
+    assert!(ftmo < fpop, "refuse a timed-out receiver before popping it");
+    assert!(fast.contains("receiver_entry.tcb.active_on_cpu=Some(cpuasu8);receiver_entry.tcb.ipc_deadline=0;"));
+    // (2) plain SEND: mark in the push hold, one claiming pop gate.
+    let send_at = sys.find("SYS_SEND =>").expect("SYS_SEND arm");
+    let recv_at = sys.find("SYS_RECV =>").expect("SYS_RECV arm");
+    let send_arm = flat(&sys[send_at..recv_at]);
+    assert!(send_arm.contains(
+        "letresult=ep.send(sender_idx,msg.clone(),endpoint_cap.badge);ifmatches!(result,SendResult::Blocked){scheduler::with_tcb_mut(sender_idx,|tcb|{tcb.ipc_send_queued=true;});}"
+    ));
+    let claim = flat(inner_fn_body(&sys, "fn claim_popped_sender"));
+    assert!(claim.contains("!tcb.ipc_timed_out&&queued_sender_frame_live(tcb);"));
+    assert!(claim.contains(
+        "reply_wait::send_delivery_commits(tcb.state,tcb.ipc_send_queued,tcb.ipc_timed_out,)"
+    ));
+    assert!(claim.contains("{tcb.ipc_deadline=0;tcb.ipc_wait_committed=true;}"));
+    assert_eq!(
+        sysf.matches("claim_popped_sender(tcb,peer.generation)").count(),
+        4,
+        "SYS_RECV + three SYS_REPLY_RECV send-queue pop gates claim"
+    );
+    let wakeable = flat(inner_fn_body(&sys, "fn queued_sender_wakeable"));
+    assert!(wakeable.contains(
+        "reply_wait::queued_wait_wakeable(tcb.active_on_cpu.is_some(),tcb.ipc_send_queued,tcb.ipc_call_queued,)"
+    ));
+    assert!(
+        !sysf.contains("e.tcb.active_on_cpu.is_none()"),
+        "no release wake may refuse a marked mid-park waiter"
+    );
+    assert!(sysf.matches("queued_sender_wakeable(&e.tcb)").count() >= 10);
+    // A claimed waiter is never re-linked without its bound.
+    assert!(!sysf.contains("requeue_ipc_sender(&endpoint_cap"));
+    let refail = flat(inner_fn_body(&sys, "fn requeue_or_fail_popped_sender"));
+    assert!(refail.contains("tcb.generation==sender.generation&&tcb.ipc_send_queued"));
+    assert!(refail.contains("tcb.pending_send_error=Some(u64::MAX);"));
+    // Timer refusal honours a committed delivery.
+    let sched = kernel_src("sched/scheduler.rs");
+    let arm = flat(fn_body(&sched, "pub fn arm_ipc_timeout"));
+    let refusal = arm.find("reply_wait::arm_refusal_may_time_out(entry.tcb.ipc_wait_committed,)").expect("refusal gate");
+    let mark = arm.find("entry.tcb.ipc_timed_out=true;").expect("refusal mark");
+    assert!(refusal < mark);
 }
