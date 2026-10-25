@@ -473,8 +473,9 @@ pub fn drain_ipc_wakes() {
 // never run under the global capability lock longer than needed).
 // ---------------------------------------------------------------------------
 
-/// F-10 audit: one revoke that today succeeds but that the staged
-/// REVOKE-right check (`cap.has_right(CapRights::REVOKE)`) would refuse.
+/// F-10 audit: one SUBTREE revoke (target has live CDT descendants) whose
+/// target cap lacks `CapRights::REVOKE` — the case the option-(b) check
+/// refuses. Leaf self-deletes without REVOKE are not recorded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RevokeAudit {
     /// Root CNode id of the caller's CSpace (identifies the component).
@@ -490,18 +491,17 @@ pub struct RevokeAudit {
     /// CDT depth of the target node: 0 = original (retype/bootstrap),
     /// >0 = derived (mint / copy / IPC deposit / spawn install).
     pub cdt_depth: u32,
-    /// Caps the sweep removed for this revoke (target included). `1`
-    /// means the revoke was a pure self-delete (no live descendants) —
-    /// the phase-2/3 design must decide whether that case keeps working
-    /// without REVOKE (seL4 `Delete` vs `Revoke` split).
-    pub swept: u32,
+    /// Live direct CDT children of the target at check time (> 0 by
+    /// definition: F-10 option (b) only records SUBTREE revokes — a
+    /// REVOKE-less leaf self-delete is allowed and never recorded).
+    pub live_children: u32,
 }
 
 /// F-10 audit: every revoke that passed slot + CDT-generation validation
 /// (i.e. would reach the sweep today).
 static F10_REVOKE_CHECKED: AtomicU64 = AtomicU64::new(0);
-/// F-10 audit: subset of `F10_REVOKE_CHECKED` the REVOKE-right check
-/// would refuse.
+/// F-10 audit: subset of `F10_REVOKE_CHECKED` that is a subtree revoke
+/// without REVOKE (option (b)).
 static F10_WOULD_REFUSE: AtomicU64 = AtomicU64::new(0);
 
 /// F-10 audit: distinct `(root, slot, type, rights, depth)` keys already
@@ -520,11 +520,16 @@ pub fn f10_revoke_audit_counts() -> (u64, u64) {
     )
 }
 
-/// F-10 audit: the pure decision the phase-3 check will make — `Some`
-/// iff the cap lacks `CapRights::REVOKE`. Kept separate so the host
-/// suite pins the predicate the flip will reuse.
-pub(crate) fn f10_would_refuse(cap: &Capability) -> bool {
-    !cap.has_right(CapRights::REVOKE)
+/// F-10 option (b), decided 2026-10-25: the `REVOKE` right is required
+/// only for a SUBTREE revoke — the target has at least one live CDT
+/// descendant (`live_children > 0`). Deleting a leaf (no descendants) is
+/// a pure self-delete of the holder's own authority and stays allowed
+/// without REVOKE (seL4 `Delete` vs `Revoke` split). This keeps the
+/// ADR-0005 WRITE-only self-TCB mint and the `spawn_exit`/`hello` exit
+/// contract (revoke slot 0 before `SYS_PROCESS_EXIT`). Kept separate so
+/// the host suite pins the exact predicate.
+pub(crate) fn f10_would_refuse(cap: &Capability, live_children: usize) -> bool {
+    live_children > 0 && !cap.has_right(CapRights::REVOKE)
 }
 
 #[cfg(test)]
@@ -560,7 +565,7 @@ pub(crate) fn f10_emit(rec: &RevokeAudit, caller_idx: Option<usize>) -> bool {
     }
     let (tidx, name) = f10_caller_name(caller_idx);
     crate::serial_println!(
-        "[F10-AUDIT] would-refuse CNODE_REVOKE n={}/{} thread={} name={} root={} slot={} type={} rights={:#x} depth={} swept={} badge={:#x}",
+        "[F10-AUDIT] would-refuse subtree CNODE_REVOKE n={}/{} thread={} name={} root={} slot={} type={} rights={:#x} depth={} children={} badge={:#x}",
         total,
         F10_REVOKE_CHECKED.load(Ordering::Relaxed),
         tidx,
@@ -570,7 +575,7 @@ pub(crate) fn f10_emit(rec: &RevokeAudit, caller_idx: Option<usize>) -> bool {
         rec.cap_type,
         rec.rights,
         rec.cdt_depth,
-        rec.swept,
+        rec.live_children,
         rec.badge,
     );
     true
@@ -4459,12 +4464,14 @@ impl CapabilitySpace {
         if !cdt.is_valid_at(cdt_node, cdt_gen) {
             return Err("target capability has invalid CDT node");
         }
-        // F-10 phase 1 (audit-log only): every revoke that reaches this
-        // point succeeds today; record the ones the staged REVOKE-right
-        // check would refuse. No behaviour change — logged by the free fn
-        // after CAP_SPACE drops.
+        // F-10 audit (option b): every revoke that reaches this point
+        // succeeds today; record the SUBTREE revokes (target has live
+        // descendants) whose target lacks REVOKE — the ones the option-(b)
+        // check refuses. A REVOKE-less leaf self-delete is not counted.
+        // Logged by the free fn after CAP_SPACE drops.
         F10_REVOKE_CHECKED.fetch_add(1, Ordering::Relaxed);
-        if f10_would_refuse(&target_cap) {
+        let live_children = cdt.live_child_count(cdt_node);
+        if f10_would_refuse(&target_cap, live_children) {
             F10_WOULD_REFUSE.fetch_add(1, Ordering::Relaxed);
             *audit = Some(RevokeAudit {
                 root_cnode: root_cnode_id,
@@ -4473,7 +4480,7 @@ impl CapabilitySpace {
                 rights: target_cap.rights.bits(),
                 badge: target_cap.badge,
                 cdt_depth: u32::try_from(cdt.depth(cdt_node)).unwrap_or(u32::MAX),
-                swept: 0,
+                live_children: u32::try_from(live_children).unwrap_or(u32::MAX),
             });
         }
         cdt.revoke(cdt_node);
@@ -4498,9 +4505,6 @@ impl CapabilitySpace {
                             removed_ioport = true;
                         }
                         cnode.remove(slot_idx);
-                        if let Some(rec) = audit.as_mut() {
-                            rec.swept = rec.swept.saturating_add(1);
-                        }
                         // §3.11.2: the caller's own root CNode is never a
                         // reclaim candidate — the revoke of its self-cap
                         // stands, but the object is refused to reclaim

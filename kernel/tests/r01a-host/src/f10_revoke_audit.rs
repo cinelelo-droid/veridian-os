@@ -70,14 +70,17 @@ mod tests {
     }
 
     #[test]
-    fn predicate_is_exactly_missing_revoke_bit() {
+    fn predicate_is_subtree_and_missing_revoke_bit() {
         for bits in 0u32..=0x1F {
             let cap = Capability::new(CapType::Endpoint, CapRights::from_bits(bits), 1);
-            assert_eq!(
-                f10_would_refuse(&cap),
-                bits & 0x10 == 0,
-                "rights {bits:#x}: would-refuse iff REVOKE (0x10) absent"
-            );
+            assert!(!f10_would_refuse(&cap, 0), "rights {bits:#x}: leaf delete never refused");
+            for children in [1usize, 2, 64] {
+                assert_eq!(
+                    f10_would_refuse(&cap, children),
+                    bits & 0x10 == 0,
+                    "rights {bits:#x} children {children}: refuse iff REVOKE (0x10) absent"
+                );
+            }
         }
     }
 
@@ -93,7 +96,7 @@ mod tests {
     }
 
     #[test]
-    fn minted_cap_without_revoke_is_recorded_and_still_revoked() {
+    fn leaf_mint_without_revoke_is_not_recorded() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root) = fresh_space();
         space.test_create_notification(root, 2).expect("notification");
@@ -103,24 +106,12 @@ mod tests {
         let child = space.test_slot_cap(root, 3).expect("child");
         assert!(!child.has_right(CapRights::REVOKE));
 
-        let (before_checked, before_refuse) = f10_revoke_audit_counts();
         let (r, audit) = revoke(&mut space, root, 3);
-        // Behaviour unchanged: success, no retained objects, child gone,
-        // parent intact (revoking a leaf derivation never touches it).
+        // Option (b): a leaf self-delete is not a subtree revoke.
         assert_eq!(r, Ok((false, 0)));
         assert!(space.test_slot_cap(root, 3).is_none(), "child swept");
         assert!(space.test_slot_cap(root, 2).is_some(), "parent untouched");
-        let rec = audit.expect("would-refuse recorded");
-        assert_eq!(rec.root_cnode, root);
-        assert_eq!(rec.slot, 3);
-        assert_eq!(rec.cap_type, CapType::Notification);
-        assert_eq!(rec.rights, CapRights::RW.bits());
-        assert_eq!(rec.badge, 0x42);
-        assert!(rec.cdt_depth >= 1, "minted cap is a derived CDT node");
-        assert_eq!(rec.swept, 1, "leaf mint: revoke == self-delete");
-        let (after_checked, after_refuse) = f10_revoke_audit_counts();
-        assert!(after_checked > before_checked);
-        assert!(after_refuse > before_refuse);
+        assert_eq!(audit, None, "leaf delete without REVOKE is allowed, not audited");
     }
 
     #[test]
@@ -147,10 +138,7 @@ mod tests {
         space.test_copy_cap(root, 3, 0, 4).expect("copy RG");
         let (r, audit) = revoke(&mut space, root, 4);
         assert!(r.is_ok());
-        let rec = audit.expect("copy keeps the reduced mask");
-        assert_eq!(rec.slot, 4);
-        assert!(rec.cdt_depth >= 2, "copy of a mint is two derivations deep");
-        assert_eq!(rec.swept, 1, "leaf copy: self-delete");
+        assert_eq!(audit, None, "leaf copy: self-delete, not audited");
     }
 
     #[test]
@@ -165,10 +153,19 @@ mod tests {
             .test_mint_cap(root, 2, 0, 3, CapRights::READ | CapRights::GRANT, 0)
             .expect("mint RG");
         space.test_copy_cap(root, 3, 0, 4).expect("copy RG");
+        let (before_checked, before_refuse) = f10_revoke_audit_counts();
         let (r, audit) = revoke(&mut space, root, 3);
         assert_eq!(r, Ok((false, 0)));
-        let rec = audit.expect("mint RG recorded");
-        assert_eq!(rec.swept, 2, "target + its copy");
+        let rec = audit.expect("subtree revoke without REVOKE recorded");
+        assert_eq!(rec.root_cnode, root);
+        assert_eq!(rec.slot, 3);
+        assert_eq!(rec.cap_type, CapType::Notification);
+        assert_eq!(rec.rights, (CapRights::READ | CapRights::GRANT).bits());
+        assert!(rec.cdt_depth >= 1, "minted cap is a derived CDT node");
+        assert_eq!(rec.live_children, 1, "one live copy");
+        let (after_checked, after_refuse) = f10_revoke_audit_counts();
+        assert!(after_checked > before_checked);
+        assert!(after_refuse > before_refuse);
         assert!(space.test_slot_cap(root, 4).is_none(), "descendant swept as before");
         assert!(space.test_slot_cap(root, 2).is_some(), "original untouched");
     }
@@ -234,6 +231,7 @@ mod tests {
             space
                 .test_mint_cap(root, 2, 0, 3, CapRights::READ, 0)
                 .expect("mint R");
+            space.test_copy_cap(root, 3, 0, 4).expect("copy R");
             (root, space.test_slot_cap(root, 0).expect("root cap"))
         };
         let (_, before) = f10_revoke_audit_counts();
@@ -255,7 +253,7 @@ mod tests {
             rights: CapRights::RW.bits(),
             badge: 0,
             cdt_depth: 1,
-            swept: 1,
+            live_children: 1,
         };
         assert!(f10_emit(&rec, None), "first sighting logs");
         assert!(!f10_emit(&rec, None), "repeat is counter-only");
@@ -298,7 +296,7 @@ mod tests {
             .expect("audited fn");
         let body = &f[start..];
         let gen_at = body.find("if!cdt.is_valid_at(cdt_node,cdt_gen)").expect("gen check");
-        let audit = body.find("iff10_would_refuse(&target_cap)").expect("audit check");
+        let audit = body.find("iff10_would_refuse(&target_cap,live_children)").expect("audit check");
         let revoke = body.find("cdt.revoke(cdt_node);").expect("cdt revoke");
         assert!(gen_at < audit && audit < revoke, "order: gen-check -> audit -> revoke");
         let window = &body[audit..revoke];
