@@ -571,7 +571,21 @@ separately.
   `prepare/publish_ipc_deposit`, `move_cap_between_slots`, `reclaim_pass`
   (including its own destroy total sweep), CDT quotas (refund still in
   `free_node`), reclamation (`reclaim_pass` on the same candidate list).
-* Counters: `[F10] revoke totals: ... sweep_indexed=N sweep_full=M`.
+* The reclaim step that follows the sweep had a second O(all slots) scan
+  under the same lock: `object_referenced` / `object_referenced_valid`
+  ("does a live cap still name this candidate object"). Both now go
+  through `live_cap_names_object`, same predicate, prefiltered by a
+  CNode-pool `(cap_type, object_ref)` bucket count: empty bucket → `false`
+  in O(1) (the usual case — the revoke just removed the last cap), a
+  bucket hint that passes the full predicate in a registry CNode → `true`,
+  anything else → the original scan. Exact in every case.
+* Counters: `[F10] revoke totals: ... sweep_indexed=N sweep_full=M
+  ref_empty=A ref_hint=B ref_scan=C`.
+* Host micro-benchmark (qemu-user on the aarch64 sandbox, so absolute
+  times are inflated; ratios are what matter), ns per revoke, old (forced
+  reference path) vs new: subtree of 4 — 1 280 slots 8.4 ms → 0.30 ms
+  (28×), 4 352 → 65×, 16 640 → 102×, 33 024 slots 232 ms → 2.0 ms (116×);
+  leaf mint with the object still referenced — 8.5× / 21× / 32× / 41×.
 * Host suite `kernel/tests/r01a-host/src/f10_sweep.rs`: indexed vs forced
   full sweep on 24 deterministic random CSpace forests (~2.5k revokes,
   identical per-step results and full state: slots, CDT count, quotas,
