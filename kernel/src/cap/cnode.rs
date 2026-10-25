@@ -29,8 +29,9 @@ const CNODE_POOL_SIZE: usize = 65536;
 // Per CDT node id `n` (< `CDT_SLOT_INDEX_NODES`):
 //   * `refs[n]`  — number of pool slots whose cap carries `cdt_node == n`
 //                  (any `cdt_gen`);
-//   * `hint[n]`  — the pool slot holding it when `refs[n] == 1` and the
-//                  slot is known, else `POOL_SLOT_NONE`.
+//   * `hint[n]`  — the most recently inserted holder still present, or
+//                  `POOL_SLOT_NONE` once that holder left; trusted only
+//                  when `refs[n] == 1` and re-verified against the slot.
 // `cdt_slot_index_collect` resolves a revoked node set to pool slots in
 // O(set) and reports "unknown" (caller falls back to the full sweep)
 // whenever a node is held by more than one slot or its slot is unknown.
@@ -108,9 +109,11 @@ impl CNodeMemoryPool {
             cdt_slot_index_mark_stale();
             return;
         }
-        let refs = self.node_refs[idx].saturating_add(1);
-        self.node_refs[idx] = refs;
-        self.node_hint[idx] = if refs == 1 { at as u32 } else { POOL_SLOT_NONE };
+        self.node_refs[idx] = self.node_refs[idx].saturating_add(1);
+        // Newest holder: a move (insert dest, then remove source) leaves
+        // the hint on the surviving slot. Only trusted while refs == 1
+        // and re-verified against the slot contents at collect time.
+        self.node_hint[idx] = at as u32;
     }
 
     /// F-10: account `cap` leaving pool slot `at`.
@@ -120,8 +123,9 @@ impl CNodeMemoryPool {
             return;
         }
         self.node_refs[n] = self.node_refs[n].saturating_sub(1);
-        // The surviving holder (if any) is unknown: refs 2 -> 1 leaves
-        // the hint NONE and the revoke path falls back to the full sweep.
+        // Removing the hinted holder while another remains leaves the
+        // survivor unknown (hint NONE -> the revoke path falls back to the
+        // full sweep); removing any other holder keeps the hint valid.
         if self.node_refs[n] == 0 || self.node_hint[n] == at as u32 {
             self.node_hint[n] = POOL_SLOT_NONE;
         }

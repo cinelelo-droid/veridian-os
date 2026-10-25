@@ -188,7 +188,7 @@ mod tests {
     /// Drive one deterministic op sequence. Returns the per-step trace
     /// (op results + state snapshot after every revoke) and the number of
     /// indexed sweeps taken.
-    fn run_forest(seed: u64, force_full: bool, steps: usize) -> (Vec<String>, u64) {
+    fn run_forest(seed: u64, force_full: bool, steps: usize) -> (Vec<String>, u64, u64) {
         f10_set_force_full_sweep(force_full);
         let (mut space, root) = fresh_space(2048, 6);
         let mut rng = Rng::new(seed);
@@ -203,7 +203,7 @@ mod tests {
         }
         let mut notifs = Vec::new();
         let mut trace = Vec::new();
-        let (idx0, _) = f10_sweep_counts();
+        let (idx0, full0) = f10_sweep_counts();
 
         for step in 0..steps {
             let op = rng.below(100);
@@ -259,33 +259,40 @@ mod tests {
         if !force_full {
             assert_index_exact(&space, &all);
         }
-        let (idx1, _) = f10_sweep_counts();
+        let (idx1, full1) = f10_sweep_counts();
         drop(space);
         f10_set_force_full_sweep(false);
-        (trace, idx1 - idx0)
+        (trace, idx1 - idx0, full1 - full0)
     }
 
     #[test]
     fn indexed_sweep_equals_full_sweep_on_random_forests() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut indexed_total = 0u64;
+        let mut full_total = 0u64;
         let mut revokes = 0usize;
         for seed in 1..=24u64 {
-            let (full, _) = run_forest(seed, true, 260);
-            let (fast, indexed) = run_forest(seed, false, 260);
+            let (full, _, _) = run_forest(seed, true, 260);
+            let (fast, indexed, fulls) = run_forest(seed, false, 260);
             assert_eq!(full.len(), fast.len(), "seed {seed}: trace length");
             for (i, (a, b)) in full.iter().zip(fast.iter()).enumerate() {
                 assert_eq!(a, b, "seed {seed}: divergence at trace entry {i}");
             }
             indexed_total += indexed;
+            full_total += fulls;
             revokes += full.iter().filter(|l| l.contains(" revoke ")).count();
         }
         // The fast path must actually be exercised, not silently fall
-        // back on every revoke.
+        // back on every revoke. (Most random revokes hit empty slots and
+        // never reach a sweep; one full sweep per seed is the first revoke
+        // after the fixture's CDT re-init.)
+        let swept = indexed_total + full_total;
+        println!("F10-EQ revokes={revokes} swept={swept} indexed={indexed_total} full={full_total}");
         assert!(revokes > 500, "fixture revokes: {revokes}");
+        assert!(swept > 150, "revokes reaching a sweep: {swept}");
         assert!(
-            indexed_total * 2 > revokes as u64,
-            "indexed sweeps {indexed_total} of {revokes} revokes"
+            indexed_total * 10 >= swept * 8,
+            "indexed sweeps {indexed_total} of {swept} sweeps"
         );
     }
 
