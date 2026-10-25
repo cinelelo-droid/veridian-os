@@ -6047,8 +6047,15 @@ const CPTR_SHELL_TCB: u64 = 2000;
 const CPTR_SHELL_CSPACE_ROOT: u64 = 2001;
 /// Hark F-5: slot (== CPtr, the shell's own root CNode) of the shell's
 /// READ-only Policy token — the SYS_KLOG_READ consume/clear authority
-/// `dmesg` passes in R10. Slots 10/11 hold the notifications.
-const SHELL_CPTR_LOG_POLICY: u64 = 12;
+/// `dmesg` passes in R10. Slots 10/11 hold the notifications and slot
+/// 12 is the spawn-service endpoint (`SHELL_CSPACE_SPAWN_SLOT`). F-5
+/// originally put this token in 12 too: the Policy mint runs first in
+/// Phase 6, so the later spawn-endpoint mint hit "destination slot
+/// already occupied", init printed "spawn service unavailable" and
+/// every spawn-service verb (`run`, `mem`'s row summary, `tasks`,
+/// `ls`, ...) called a Policy cap ("SYS_CALL: capability has unexpected
+/// type"). 13 is free and below the kernel's first-fit deposit floor.
+const SHELL_CPTR_LOG_POLICY: u64 = 13;
 const CPTR_SHELL_NOTIF: u64 = 2002;
 const CPTR_SHELL_SHMEM_FRAME: u64 = 2003;
 const CPTR_SHELL_CODE_FRAME_BASE: u64 = 2010;
@@ -6619,8 +6626,19 @@ static SPAWN_ENDPOINT_MINTED: AtomicBool = AtomicBool::new(false);
 const CPTR_SPAWN_ENDPOINT: u64 = 142;
 const CPTR_SPAWN_TCB: u64 = 143;
 /// Slot inside the shell's own CSpace where the spawn endpoint cap is
-/// minted (shell CSpace layout: 0=self, 10=wait notif, 11=console notif).
+/// minted (shell CSpace layout: 0=self, 10=wait notif, 11=console notif,
+/// 12=spawn endpoint, 13=log Policy READ).
 const SHELL_CSPACE_SPAWN_SLOT: u64 = 12;
+// The shell's fixed CSpace slots must stay pairwise distinct: a collision
+// does not fail loudly - the second Phase-6 mint is refused and the
+// subsystem behind it silently runs degraded (see SHELL_CPTR_LOG_POLICY).
+const _: () = assert!(
+    SHELL_CPTR_LOG_POLICY != SHELL_CSPACE_SPAWN_SLOT
+        && SHELL_CPTR_LOG_POLICY != 10
+        && SHELL_CPTR_LOG_POLICY != 11
+        && SHELL_CSPACE_SPAWN_SLOT != 10
+        && SHELL_CSPACE_SPAWN_SLOT != 11
+);
 
 /// `run` request: word0 of the SYS_CALL payload carries this opcode.
 const SPAWN_OP_RUN: u64 = 1;
@@ -14485,6 +14503,11 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
             shell_shmem,
             &raw const *b"  Slot 12: Spawn Service Endpoint (WRITE)\r\n" as *const u8,
             43,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  Slot 13: Log Policy (READ, dmesg)\r\n" as *const u8,
+            37,
         );
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"clear" as *const u8, 5)
         || raw_eq(cmd_ptr, cmd_len, &raw const *b"cls" as *const u8, 3)

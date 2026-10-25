@@ -339,7 +339,7 @@ successful `copy_to_user`; drop the PML4 address from the
   so the operator shell can hold a READ-only mint of it without gaining
   any other authority — every other Policy gate demands WRITE, and the
   host pin `f5_policy_read_confers_only_log_consume` keeps it that way.
-  Init mints that token into the shell CSpace (slot 12,
+  Init mints that token into the shell CSpace (slot 13 — 12 is the spawn endpoint,
   `SHELL_CPTR_LOG_POLICY`) and `dmesg` / `dmesg -c` pass it.
 * *(c) no loss on fault.* `KlogRing::peek(offset)` + monotonic
   `commit(start, n)` (`klog.rs:172`, `:203`); the arm commits each chunk

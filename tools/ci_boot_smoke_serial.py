@@ -12,7 +12,7 @@ Faithful to the .ps1 contract:
   * reject list identical; scripted-shell adds the regex rejects with the
     deterministic self-test park exemptions (complete lines only);
   * shell steps: blank LF, help, echo hi (ready: '[echo-srv] online'), mem,
-    ps, cap; each needs its expected text then a fresh 'veridian> ' prompt
+    ps, cap, then (Linux-only) run spawn_exit, run hello; each needs its expected text then a fresh 'veridian> ' prompt
     (prompt may be bisected once by <=1024 bytes of noise); a blank-LF nudge
     every >=8 s of pending (max 6);
   * reply matching on a '\r'-stripped, printk-record-stripped view with one
@@ -60,6 +60,32 @@ SHELL_STEPS = [
     {'cmd': 'mem', 'exp': 'System Telemetry Statistics:'},
     {'cmd': 'ps', 'exp': 'Active system threads:'},
     {'cmd': 'cap', 'exp': 'Shell Process Capability Slots Layout:'},
+    # Hark spawn-svc (Linux-only extension, not in the .ps1 default-shell
+    # row): the init-mediated spawn service must be up in the default
+    # profile. F-5 (aecdeae59) minted the shell's log-Policy cap into the
+    # spawn endpoint's slot 12 and every boot since ran with "spawn
+    # service unavailable" while the 6-step probe stayed green - nothing
+    # in it reached the service. spawn_exit self-exits and its row is
+    # reaped; hello parks by design under `run` (its goodbye slot 4 is
+    # empty for run children - hello/src/main.rs header), so it holds
+    # one of the 4 rows until QEMU is killed.
+    # Expect init's gate-anchored row line, NOT the shell's reply: the
+    # detached child prints straight to the serial port and tears the
+    # shell's "run: component spawned 'name' (detached...)" line at any
+    # byte (seen live: "...spawned 'spawn_exit\r\n' (detached" and
+    # "tid=run: compone40 ... nt spawned 'hello'"). spawn-srv emits
+    # "[spawn-srv] spawned row N component via `run`" as ONE SYS_PRINT
+    # (one SERIAL-mutex hold, init/src/main.rs - no mid-line tear), only
+    # after a successful spawn; the .ps1 battery anchors on it as well.
+    # The match only scans text after the step's send, so the two steps
+    # cannot satisfy each other.
+    {'cmd': 'run spawn_exit', 'exp': '[spawn-srv] spawned row'},
+    {'cmd': 'run hello', 'exp': '[spawn-srv] spawned row'},
+]
+# Scripted-shell-only literal rejects (Phase-6 degradations the shell
+# probe would otherwise only notice as a step timeout).
+SHELL_REJECT_MARKERS = [
+    "[init] WARNING: spawn service unavailable",
 ]
 PROMPT = 'veridian> '
 
@@ -85,6 +111,9 @@ def reject_hit(text, scripted):
         if r in text:
             return r
     if scripted:
+        for r in SHELL_REJECT_MARKERS:
+            if r in text:
+                return r
         m = re.search(r'(?im)receiver[- ]slot[^\r\n]*reused|\[FATAL\]', text)
         if m:
             return m.group(0)
