@@ -361,6 +361,29 @@ impl TcbObject {
 }
 
 /// Global capability-space/object registry.
+/// IPC-CC: an IPC capability transfer validated and CDT-derived by
+/// [`CapabilitySpace::prepare_ipc_deposit`] but not yet visible in the
+/// receiver CSpace. It must be consumed by `publish_ipc_deposit` or
+/// `abort_ipc_deposit` inside the same `CAP_SPACE` hold that prepared it.
+#[must_use = "a prepared IPC deposit must be published or aborted"]
+pub(crate) struct PreparedIpcDeposit {
+    receiver_root: ObjectHandle,
+    derived: [Option<Capability>; 3],
+    slots: [u64; 3],
+    count: usize,
+}
+
+impl PreparedIpcDeposit {
+    /// The receiver slots the caps land in iff the delivery commits.
+    pub(crate) fn slots(&self) -> [u64; 3] {
+        self.slots
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.count
+    }
+}
+
 pub static CAP_SPACE: Mutex<CapabilitySpace> = Mutex::new(CapabilitySpace::new());
 
 pub struct CapabilitySpace {
@@ -4497,11 +4520,38 @@ impl CapabilitySpace {
         caps: &[Option<Capability>; 3],
         count: usize,
     ) -> Result<([u64; 3], usize), &'static str> {
+        let prepared = self.prepare_ipc_deposit(receiver_root, caps, count)?;
+        Ok(self.publish_ipc_deposit(prepared))
+    }
+
+    /// IPC-CC (cap deposit inside the delivery commit): phase 1 of
+    /// [`Self::deposit_ipc_caps_transactional`]. Runs every validation and
+    /// derives the CDT children (charged to the receiver), choosing the
+    /// receiver slots, but makes NOTHING visible in the receiver CSpace.
+    /// The caller must, in the SAME `CAP_SPACE` hold, end it with exactly
+    /// one of [`Self::publish_ipc_deposit`] (the delivery committed) or
+    /// [`Self::abort_ipc_deposit`] (the delivery was refused — the derived
+    /// children are revoked, the sender's caps are untouched, no slot and
+    /// no CDT capacity leaks). Between the two the caller may take a
+    /// `THREADS` lock to run the delivery commit gate (CAP_SPACE ->
+    /// THREADS, the lawful order) but must not take `CAP_SPACE` or `CDT`.
+    /// `slots`/`count` are already final, so the commit can write them.
+    pub(crate) fn prepare_ipc_deposit(
+        &mut self,
+        receiver_root: ObjectHandle,
+        caps: &[Option<Capability>; 3],
+        count: usize,
+    ) -> Result<PreparedIpcDeposit, &'static str> {
         if count > caps.len() {
             return Err("too many IPC capabilities");
         }
         if count == 0 {
-            return Ok(([0; 3], 0));
+            return Ok(PreparedIpcDeposit {
+                receiver_root,
+                derived: [None, None, None],
+                slots: [0; 3],
+                count: 0,
+            });
         }
 
         #[cfg(feature = "r01b-runtime-ipc")]
@@ -4671,13 +4721,49 @@ impl CapabilitySpace {
             }
         }
 
-        let receiver = self
-            .cnode_mut(receiver_root.id)
-            .ok_or("receiver root CNode disappeared during IPC transfer")?;
+        let mut derived: [Option<Capability>; 3] = [None, None, None];
         for index in 0..count {
-            let mut derived = caps[index].as_ref().expect("validated IPC cap").clone();
-            derived.cdt_node = derived_nodes[index].0;
-            derived.cdt_gen = derived_nodes[index].1;
+            let mut child = caps[index].as_ref().expect("validated IPC cap").clone();
+            child.cdt_node = derived_nodes[index].0;
+            child.cdt_gen = derived_nodes[index].1;
+            derived[index] = Some(child);
+        }
+        Ok(PreparedIpcDeposit {
+            receiver_root,
+            derived,
+            slots,
+            count,
+        })
+    }
+
+    /// IPC-CC: phase 2a — the delivery committed; make the prepared caps
+    /// visible in the receiver CSpace. Infallible by construction: every
+    /// fallible check ran in [`Self::prepare_ipc_deposit`] and the
+    /// receiver CNode cannot change under the same `CAP_SPACE` hold.
+    pub(crate) fn publish_ipc_deposit(&mut self, prepared: PreparedIpcDeposit) -> ([u64; 3], usize) {
+        let PreparedIpcDeposit {
+            receiver_root,
+            derived,
+            slots,
+            count,
+        } = prepared;
+        if count == 0 {
+            return ([0; 3], 0);
+        }
+        let Some(receiver) = self.cnode_mut(receiver_root.id) else {
+            // Unreachable under the prepare hold (the root was proved live
+            // and nothing can free it without CAP_SPACE). Fail closed: the
+            // children are revoked, nothing is deposited.
+            let mut cdt = CDT.lock();
+            for cap in derived.iter().take(count).flatten() {
+                if cap.cdt_node != CDT_NODE_NONE {
+                    cdt.revoke(cap.cdt_node);
+                }
+            }
+            return ([0; 3], 0);
+        };
+        for (index, derived) in derived.into_iter().take(count).enumerate() {
+            let derived = derived.expect("prepared IPC cap");
             // F-L14-3 funnel-equivalence invariant: this raw
             // `CNode::insert` is provably equivalent to routing through
             // `insert_cap_slot`, because every fallible funnel check has
@@ -4705,7 +4791,24 @@ impl CapabilitySpace {
             let replaced = receiver.insert(slots[index] as usize, derived);
             debug_assert!(replaced.is_none());
         }
-        Ok((slots, count))
+        (slots, count)
+    }
+
+    /// IPC-CC: phase 2b — the delivery was refused (e.g. the reply target
+    /// timed out first); undo [`Self::prepare_ipc_deposit`]. The derived
+    /// children were never visible in any CSpace, so revoking them is
+    /// local: the sender keeps its caps, the receiver gets nothing, and
+    /// the CDT capacity charged to the receiver is returned.
+    pub(crate) fn abort_ipc_deposit(&mut self, prepared: PreparedIpcDeposit) {
+        if prepared.count == 0 {
+            return;
+        }
+        let mut cdt = CDT.lock();
+        for cap in prepared.derived.iter().take(prepared.count).flatten() {
+            if cap.cdt_node != CDT_NODE_NONE {
+                cdt.revoke(cap.cdt_node);
+            }
+        }
     }
 
     #[cfg(test)]

@@ -156,6 +156,54 @@ pub fn queued_wait_wakeable(running: bool, send_queued: bool, call_queued: bool)
     !running || send_queued || call_queued
 }
 
+/// IPC-CC (cap deposit inside the reply commit): are the reply's
+/// transferred caps made visible in the client CSpace? Exactly when the
+/// reply itself committed (`reply_may_commit` held and the frame was
+/// written, in the client's `THREADS` hold). The caps are prepared under
+/// `CAP_SPACE` before the gate and published/aborted in that SAME hold
+/// after it, so the client — which can only look at its CSpace through
+/// `CAP_SPACE` — observes either {reply + caps} or {timeout, no caps},
+/// never the pre-IPC-CC orphan (caps deposited, reply refused). A C3
+/// copy-out failure is still a committed reply (typed error frame), so its
+/// caps are published, as before.
+pub fn reply_caps_publish(reply_committed: bool) -> bool {
+    reply_committed
+}
+
+/// IPC-CC lock order — the nested (blocking) acquisitions the kernel uses,
+/// as `(held, then taken)`. The cap-carrying delivery commit adds only
+/// edges already lawful here:
+///
+/// ```text
+/// deposit_received_caps_at_commit (SYS_REPLY_RECV reply with caps):
+///   THREADS[client]                     cspace_root read, released
+///   CAP_SPACE                           prepare_ipc_deposit
+///     -> CDT                            derive children, released
+///     -> THREADS[client]                commit gate + frame write
+///          -> CREATED_VSPACES           copy-out pin (leaf), released
+///          -> copy-out window           IRQ-off, takes no lock
+///        (THREADS released)
+///     -> CDT                            abort_ipc_deposit only
+///   (publish = CNode insert, no further lock)
+/// ```
+///
+/// Rules: CAP_SPACE is never taken (blocking) under THREADS, CORE_QUEUES,
+/// CDT, PMM or CREATED_VSPACES; CDT and THREADS are never nested in either
+/// direction; the commit closure takes neither CAP_SPACE nor CDT. The arch
+/// fastpaths reach CAP_SPACE under THREADS[current] only through
+/// `try_lock` (no wait edge), so they add no cycle. A cap-less message
+/// runs the commit with no CAP_SPACE hold, exactly as before IPC-CC.
+#[allow(dead_code)]
+pub const IPC_CC_LOCK_ORDER: &[(&str, &str)] = &[
+    ("CAP_SPACE", "CDT"),
+    ("CAP_SPACE", "THREADS"),
+    ("CAP_SPACE", "CREATED_VSPACES"),
+    ("CAP_SPACE", "PMM"),
+    ("CAP_SPACE", "VCPU_LATCH"),
+    ("THREADS", "CREATED_VSPACES"),
+    ("BOUND_INTERRUPTS", "CAP_SPACE"),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -859,5 +907,246 @@ mod tests {
             .iter()
             .any(|o| run_send(o, false, false) == (SendOutcome::Stuck, true));
         assert!(false_timeout && stuck);
+    }
+
+    // ---------------------------------------------------------------
+    // IPC-CC: reply caps vs the timeout, every interleaving.
+    // ---------------------------------------------------------------
+
+    /// One SYS_REPLY_RECV carrying `n` caps to a client whose reply wait has
+    /// an armed deadline. Edges (each atomic under the lock it names):
+    ///   fixed (IPC-CC):  'P' prepare under CAP_SPACE (hold begins)
+    ///                    'G' commit gate + frame write under THREADS[client]
+    ///                    'F' publish / abort, CAP_SPACE released
+    ///   pre-fix:         'D' deposit (publish) under CAP_SPACE
+    ///                    'G' commit gate under THREADS[client]
+    ///   'T' deadline expiry (marks the armed, uncommitted wait timed out)
+    ///   'O' the client inspects its CSpace (needs CAP_SPACE)
+    /// Invariants (fixed): at every 'O' and at the end, client caps == n
+    /// iff the reply committed, else 0; exactly one of {reply, timeout};
+    /// live CDT children == client caps (nothing charged, nothing leaked);
+    /// the server keeps its own caps.
+    struct CapModel {
+        fixed: bool,
+        n: usize,
+        cap_space_held: bool,
+        prepared: usize,
+        gate: Option<bool>,
+        timed_out: bool,
+        committed: bool,
+        client_caps: usize,
+        cdt_children: usize,
+        server_caps: usize,
+        orphan_seen: bool,
+    }
+
+    impl CapModel {
+        fn new(fixed: bool, n: usize) -> Self {
+            Self {
+                fixed,
+                n,
+                cap_space_held: false,
+                prepared: 0,
+                gate: None,
+                timed_out: false,
+                committed: false,
+                client_caps: 0,
+                cdt_children: 0,
+                server_caps: n,
+                orphan_seen: false,
+            }
+        }
+
+        fn consistent(&self) -> bool {
+            self.client_caps == if self.committed { self.n } else { 0 }
+        }
+
+        /// Returns false when the edge cannot run now (blocked on a lock).
+        fn step(&mut self, edge: char) -> bool {
+            match edge {
+                'P' => {
+                    self.cap_space_held = true;
+                    self.prepared = self.n;
+                    self.cdt_children += self.n;
+                }
+                'D' => {
+                    self.client_caps += self.n;
+                    self.cdt_children += self.n;
+                }
+                'G' => {
+                    // `reply_may_commit` in the client's THREADS hold.
+                    let ok = reply_may_commit(
+                        ThreadState::BlockedOnReceive,
+                        Some(1),
+                        1,
+                        self.timed_out,
+                    );
+                    if ok {
+                        self.committed = true;
+                    }
+                    self.gate = Some(ok);
+                }
+                'F' => {
+                    let publish = reply_caps_publish(self.gate == Some(true));
+                    if publish {
+                        self.client_caps += self.prepared;
+                    } else {
+                        self.cdt_children -= self.prepared;
+                    }
+                    self.prepared = 0;
+                    self.cap_space_held = false;
+                }
+                'T' => {
+                    // Marks only an armed (uncommitted) wait.
+                    if !self.committed {
+                        self.timed_out = true;
+                    }
+                }
+                'O' => {
+                    if self.cap_space_held {
+                        return false;
+                    }
+                    if !self.consistent() {
+                        self.orphan_seen = true;
+                    }
+                }
+                _ => unreachable!(),
+            }
+            true
+        }
+    }
+
+    /// Every merge of the server sequence with one 'T' and two 'O's that
+    /// respects lock blocking. Returns the end states.
+    fn cap_runs(fixed: bool, n: usize) -> Vec<CapModel> {
+        let server: &[char] = if fixed { &['P', 'G', 'F'] } else { &['D', 'G'] };
+        let others = ['T', 'O', 'O'];
+        let total = server.len() + others.len();
+        let mut runs = Vec::new();
+        // Choose the positions of the server edges; the rest are filled
+        // with each distinct arrangement of `others`.
+        let arrangements = [['T', 'O', 'O'], ['O', 'T', 'O'], ['O', 'O', 'T']];
+        let _ = others;
+        for mask in 0u32..(1 << total) {
+            if mask.count_ones() as usize != server.len() {
+                continue;
+            }
+            for arr in arrangements.iter() {
+                let mut m = CapModel::new(fixed, n);
+                let (mut si, mut oi) = (0, 0);
+                let mut realizable = true;
+                for pos in 0..total {
+                    let e = if mask & (1 << pos) != 0 {
+                        si += 1;
+                        server[si - 1]
+                    } else {
+                        oi += 1;
+                        arr[oi - 1]
+                    };
+                    if !m.step(e) {
+                        realizable = false;
+                        break;
+                    }
+                }
+                if realizable {
+                    runs.push(m);
+                }
+            }
+        }
+        runs
+    }
+
+    #[test]
+    fn reply_caps_arrive_with_the_reply_or_not_at_all_in_every_interleaving() {
+        for n in 1..=3 {
+            let runs = cap_runs(true, n);
+            assert_eq!(runs.len(), 18, "realizable orders (no CSpace look inside the hold)");
+            let mut replies = 0;
+            let mut timeouts = 0;
+            for m in &runs {
+                assert!(!m.orphan_seen, "client saw caps without the reply (or vice versa)");
+                assert!(m.consistent(), "end state: caps iff reply");
+                assert_ne!(m.committed, m.timed_out, "exactly one of reply / timeout");
+                assert_eq!(m.cdt_children, m.client_caps, "no leaked CDT child");
+                assert_eq!(m.server_caps, n, "server keeps its caps");
+                assert!(!m.cap_space_held);
+                if m.committed {
+                    replies += 1;
+                } else {
+                    timeouts += 1;
+                }
+            }
+            assert!(replies > 0 && timeouts > 0, "both outcomes reachable");
+        }
+    }
+
+    #[test]
+    fn pre_fix_cap_model_leaves_orphan_caps_in_a_timed_out_client() {
+        let runs = cap_runs(false, 3);
+        // Timeout won after the deposit: the client keeps 3 slots it was
+        // never told about, charged to it in the CDT.
+        assert!(runs
+            .iter()
+            .any(|m| m.timed_out && !m.committed && m.client_caps == 3 && m.cdt_children == 3));
+        // And even a reply that later commits was observable without it.
+        assert!(runs.iter().any(|m| m.committed && m.orphan_seen));
+    }
+
+    #[test]
+    fn reply_caps_publish_follows_the_commit_exactly() {
+        assert!(reply_caps_publish(true));
+        assert!(!reply_caps_publish(false));
+    }
+
+    /// IPC-CC: the documented nested-lock graph is acyclic, and the
+    /// cap-carrying commit path only nests along its edges.
+    #[test]
+    fn ipc_cc_lock_order_is_acyclic_and_covers_the_commit_path() {
+        let edges = IPC_CC_LOCK_ORDER;
+        let lawful = |a: &str, b: &str| edges.iter().any(|&(x, y)| x == a && y == b);
+        // Forbidden directions (would close a cycle with an existing edge).
+        for (a, b) in [
+            ("THREADS", "CAP_SPACE"),
+            ("CDT", "CAP_SPACE"),
+            ("CDT", "THREADS"),
+            ("THREADS", "CDT"),
+            ("CREATED_VSPACES", "CAP_SPACE"),
+            ("CREATED_VSPACES", "THREADS"),
+            ("PMM", "CAP_SPACE"),
+        ] {
+            assert!(!lawful(a, b), "{a} -> {b} must not be a nested edge");
+        }
+        // Acyclic: DFS from every node.
+        let nodes: Vec<&str> = edges.iter().flat_map(|&(a, b)| [a, b]).collect();
+        fn reaches(edges: &[(&str, &str)], from: &str, to: &str, depth: usize) -> bool {
+            if depth > 16 {
+                return true;
+            }
+            edges
+                .iter()
+                .filter(|&&(a, _)| a == from)
+                .any(|&(_, b)| b == to || reaches(edges, b, to, depth + 1))
+        }
+        for n in &nodes {
+            assert!(!reaches(edges, n, n, 0), "cycle through {n}");
+        }
+        // The commit path's nestings (held-stack at each acquisition).
+        let path: &[&[&str]] = &[
+            &["CAP_SPACE", "CDT"],
+            &["CAP_SPACE", "THREADS", "CREATED_VSPACES"],
+            &["CAP_SPACE", "CDT"],
+        ];
+        for stack in path {
+            for i in 0..stack.len() {
+                for j in (i + 1)..stack.len() {
+                    assert!(
+                        lawful(stack[i], stack[j]),
+                        "{} -> {} not in IPC_CC_LOCK_ORDER",
+                        stack[i],
+                        stack[j]
+                    );
+                }
+            }
+        }
     }
 }
