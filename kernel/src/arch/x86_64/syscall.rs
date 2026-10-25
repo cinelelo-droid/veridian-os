@@ -465,6 +465,14 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
+        // IPC-RR: a receive wait the timer already judged dead
+        // (`ipc_timed_out`, still BlockedOnReceive until the deferred purge
+        // wakes it) is not a delivery target — the slowpath's pop gate
+        // drops it and the purge completes its timeout.
+        if receiver_entry.tcb.ipc_timed_out {
+            return 0;
+        }
+
         let rx_frame_addr = receiver_entry.tcb.syscall_frame;
         if rx_frame_addr == 0 {
             return 0;
@@ -584,6 +592,11 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
 
         receiver_entry.tcb.state = ThreadState::Running;
         receiver_entry.tcb.active_on_cpu = Some(cpu as u8);
+        // IPC-RR: delivery committed under the receiver lock — its receive
+        // deadline dies with the wait (the expiry scan only marks a
+        // non-zero armed deadline under this lock). It resumes straight in
+        // user mode, never through `take_ipc_timeout`.
+        receiver_entry.tcb.ipc_deadline = 0;
         // LANE-09 r10: the fastpath is a real dispatch (this core is
         // switching to the receiver) — count it and stamp last-run so
         // `top` does not undercount call-heavy threads.

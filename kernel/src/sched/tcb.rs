@@ -237,12 +237,27 @@ pub struct Tcb {
     /// pair a caller a server pops while it is still mid-park (running).
     pub ipc_call_queued: bool,
 
-    /// IPC-LR: a server committed its reply into this thread's reply wait
-    /// (frame written, deadline disarmed) — the reply won the
-    /// reply-vs-timeout race. A later `arm_ipc_timeout` for the same wait
-    /// (the mid-park window) consumes the mark instead of stamping a
-    /// deadline; `take_ipc_timeout` and `begin_ipc_wait` drain it.
-    pub ipc_reply_committed: bool,
+    /// IPC-RR (recv race): this thread's current `BlockedOnSend` wait was
+    /// queued by the plain `SYS_SEND` slowpath. Stamped in the same
+    /// `CAP_SPACE` hold as the `ep.send` push (twin of `ipc_call_queued`),
+    /// drained by `begin_ipc_wait`. It is the proof that a popped, still
+    /// RUNNING send waiter is a real send wait (not the fault arm's
+    /// mid-park report): its delivery may commit
+    /// (`reply_wait::send_delivery_commits`) and its release wake is
+    /// honoured (`reply_wait::queued_wait_wakeable`) instead of being
+    /// refused by the `active_on_cpu` confirm.
+    pub ipc_send_queued: bool,
+
+    /// IPC-LR / IPC-RR: a delivery committed into this thread's CURRENT
+    /// wait — a server's reply into its reply wait (frame written), a
+    /// message stored into its receive wait (`set_pending_ipc` or the
+    /// REPLY_RECV frame write), or a popped plain-SEND wait claimed by its
+    /// receiver. The same hold disarms `ipc_deadline`, so the delivery won
+    /// the delivery-vs-timeout race. A later `arm_ipc_timeout` for the same
+    /// wait (the mid-park window) consumes the mark instead of stamping a
+    /// deadline; `take_ipc_timeout`, `begin_ipc_wait` and syscall entry
+    /// drain it.
+    pub ipc_wait_committed: bool,
 
     /// Thread priority (0 = lowest, 255 = highest).
     pub priority: u8,
@@ -477,7 +492,8 @@ impl Tcb {
             ipc_deadline: 0,
             ipc_timed_out: false,
             ipc_call_queued: false,
-            ipc_reply_committed: false,
+            ipc_send_queued: false,
+            ipc_wait_committed: false,
             priority: 128, // Default: middle priority
             fault_handler: None,
             tid,
@@ -559,8 +575,20 @@ impl Tcb {
     }
 
     /// Store an IPC payload for deferred receive completion.
+    ///
+    /// IPC-RR: the store IS the commit point of the receive wait. Every
+    /// caller gates it on `!ipc_timed_out` under this same `THREADS` hold,
+    /// and the store disarms `ipc_deadline` in that hold — the expiry scan
+    /// marks only a non-zero armed deadline under the same lock — so a
+    /// timer can no longer judge a wait that already holds its message
+    /// dead (the resume would take the timeout early-return and
+    /// `take_ipc_timeout` would drain the message while the sender
+    /// believed it delivered). `ipc_wait_committed` stops a not-yet-run
+    /// `arm_ipc_timeout` (receiver still mid-park) from re-arming it.
     pub fn set_pending_ipc(&mut self, pending: PendingIpc) {
         self.pending_ipc = Some(pending);
+        self.ipc_deadline = 0;
+        self.ipc_wait_committed = true;
     }
 
     /// Take and clear a pending IPC payload.
@@ -624,7 +652,8 @@ impl Tcb {
         self.ipc_deadline = 0;
         self.ipc_timed_out = false;
         self.ipc_call_queued = false;
-        self.ipc_reply_committed = false;
+        self.ipc_send_queued = false;
+        self.ipc_wait_committed = false;
     }
 
     /// Set the user bootstrap argument 0.

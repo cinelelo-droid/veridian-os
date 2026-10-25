@@ -40,7 +40,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // syscall's reply wait; never let it reach a later wait's
             // `arm_ipc_timeout` (e.g. a resume path that never ran
             // `take_ipc_timeout`), where it would leave that wait unarmed.
-            tcb.ipc_reply_committed = false;
+            tcb.ipc_wait_committed = false;
         });
         scheduler::r01e_note_user_entry(idx);
     }
@@ -262,6 +262,81 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         )
     }
 
+    /// IPC-RR: the pop gate for a send-queue waiter — generation, !dying,
+    /// !timed_out, send-family wait identity — AND, in the same `THREADS`
+    /// hold, the delivery commit of a plain `SYS_SEND` wait
+    /// (`reply_wait::send_delivery_commits`): its deadline is disarmed and
+    /// `ipc_wait_committed` stamped, so a timer can no longer turn a
+    /// message the receiver is consuming into a `SYS_ERR_IPC_TIMEOUT` for
+    /// the sender (and a not-yet-run `arm_ipc_timeout` of a mid-park sender
+    /// consumes the mark instead of arming). A claimed plain-SEND waiter is
+    /// never re-linked afterwards (its bound is gone): a later refusal
+    /// fails it with an error wake (`requeue_or_fail_popped_sender`).
+    fn claim_popped_sender(tcb: &mut crate::sched::tcb::Tcb, generation: u64) -> bool {
+        let live = tcb.generation == generation
+            && !tcb.dying
+            && !tcb.ipc_timed_out
+            && queued_sender_frame_live(tcb);
+        if live
+            && crate::ipc::reply_wait::send_delivery_commits(
+                tcb.state,
+                tcb.ipc_send_queued,
+                tcb.ipc_timed_out,
+            )
+        {
+            tcb.ipc_deadline = 0;
+            tcb.ipc_wait_committed = true;
+        }
+        live
+    }
+
+    /// IPC-RR: the running-waiter half of every receiver-side release /
+    /// error-wake confirm (`reply_wait::queued_wait_wakeable`). Replaces the
+    /// bare `active_on_cpu.is_none()` pin, which refused a popped plain
+    /// SEND (or marked CALL) waiter still mid-park on its own core — it then
+    /// parked with no link and no wake edge and slept past its delivery.
+    fn queued_sender_wakeable(tcb: &crate::sched::tcb::Tcb) -> bool {
+        crate::ipc::reply_wait::queued_wait_wakeable(
+            tcb.active_on_cpu.is_some(),
+            tcb.ipc_send_queued,
+            tcb.ipc_call_queued,
+        )
+    }
+
+    /// IPC-RR: a popped sender the receiver could not take (capability
+    /// deposit refused). An unclaimed waiter (queued CALL, fault report) is
+    /// re-linked exactly as before. A CLAIMED plain-SEND waiter
+    /// (`ipc_send_queued`: its deadline was disarmed by
+    /// `claim_popped_sender`) must not be re-linked — it would sit on the
+    /// queue with no bound — so it is failed instead with the same typed
+    /// error wake SYS_RECV's deposit refusal uses (`pending_send_error`).
+    fn requeue_or_fail_popped_sender(
+        endpoint: &Capability,
+        sender: crate::ipc::endpoint::PoppedPeer,
+    ) -> bool {
+        let claimed = scheduler::with_tcb_mut(sender.idx, |tcb| {
+            if tcb.generation == sender.generation && tcb.ipc_send_queued {
+                if !tcb.ipc_timed_out {
+                    tcb.pending_send_error = Some(u64::MAX);
+                }
+                true
+            } else {
+                false
+            }
+        })
+        .unwrap_or(false);
+        if !claimed {
+            return requeue_ipc_sender(endpoint, sender);
+        }
+        scheduler::unblock_thread_at(sender.idx, Some(sender.generation), |e| {
+            e.tcb.pending_send_error.is_some()
+                && e.tcb.prev_blocked.is_none()
+                && e.tcb.next_blocked.is_none()
+                && queued_sender_wakeable(&e.tcb)
+        });
+        false
+    }
+
     let ret = match syscall_num {
         SYS_SEND => {
             // RDI = endpoint CPtr
@@ -396,6 +471,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 let (result, delivered) =
                     match crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                         let result = ep.send(sender_idx, msg.clone(), endpoint_cap.badge);
+                        if matches!(result, SendResult::Blocked) {
+                            // IPC-RR: mark the queued wait as a plain SEND in
+                            // the SAME CAP_SPACE hold as the push (twin of the
+                            // SYS_CALL `ipc_call_queued` mark) — every pop
+                            // takes CAP_SPACE, so no receiver can see this
+                            // waiter without it. `ep.send` ran
+                            // `begin_ipc_wait`, so a fault-report park never
+                            // carries it.
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.ipc_send_queued = true;
+                            });
+                        }
                         let delivered = ep.take_last_delivered();
                         (result, delivered)
                     }) {
@@ -723,11 +810,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 // a send-queue wait-state, AND (for
                                 // BlockedOnSend) a frame still decoding the
                                 // send-family syscall that queued it.
+                                // IPC-RR: gate + plain-SEND delivery commit
+                                // in one hold.
                                 !scheduler::with_tcb_mut(*sender_idx, |tcb| {
-                                    tcb.generation == peer.generation
-                                        && !tcb.dying
-                                        && !tcb.ipc_timed_out
-                                        && queued_sender_frame_live(tcb)
+                                    claim_popped_sender(tcb, peer.generation)
                                 })
                                 .unwrap_or(false)
                             }
@@ -818,7 +904,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     Some(sender.generation),
                                     |e| {
                                         e.tcb.pending_send_error.is_some()
-                                            && e.tcb.active_on_cpu.is_none()
+                                            && queued_sender_wakeable(&e.tcb)
                                     },
                                 );
                                 #[cfg(feature = "r01b-runtime-ipc")]
@@ -888,7 +974,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 |e| {
                                     e.tcb.prev_blocked.is_none()
                                         && e.tcb.next_blocked.is_none()
-                                        && e.tcb.active_on_cpu.is_none()
+                                        && queued_sender_wakeable(&e.tcb)
                                 },
                             );
                         }
@@ -901,7 +987,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         scheduler::unblock_thread_at(sender_idx, Some(sender.generation), |e| {
                             e.tcb.prev_blocked.is_none()
                                 && e.tcb.next_blocked.is_none()
-                                && e.tcb.active_on_cpu.is_none()
+                                && queued_sender_wakeable(&e.tcb)
                         });
                     }
 
@@ -3972,6 +4058,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 rx_frame.r14 = frame.r14;
                             }
 
+                            // IPC-RR: the frame write is this receive wait's
+                            // commit point (the `set_pending_ipc` twin for a
+                            // REPLY_RECV waiter): disarm its deadline in this
+                            // same hold — the gate above already refused a
+                            // timed-out wait — so the delivered request can
+                            // no longer be timed out and abandoned, and stamp
+                            // the mark a mid-park `arm_ipc_timeout` consumes.
+                            tcb.ipc_deadline = 0;
+                            tcb.ipc_wait_committed = true;
                             tcb.reply_thread = Some(sender_idx);
                             Some(true)
                         });
@@ -4507,7 +4602,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // not-yet-run `arm_ipc_timeout` (mid-park
                             // caller) from re-arming it.
                             tcb.ipc_deadline = 0;
-                            tcb.ipc_reply_committed = true;
+                            tcb.ipc_wait_committed = true;
                             Some(true)
                         });
 
@@ -4563,11 +4658,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| ep.pop_send())
                                 .flatten();
                         let Some(peer) = popped else { break None };
+                        // IPC-RR: gate + plain-SEND delivery commit in one
+                        // hold (`claim_popped_sender`).
                         let live = scheduler::with_tcb_mut(peer.idx, |tcb| {
-                            tcb.generation == peer.generation
-                                && !tcb.dying
-                                && !tcb.ipc_timed_out
-                                && queued_sender_frame_live(tcb)
+                            claim_popped_sender(tcb, peer.generation)
                         })
                         .unwrap_or(false);
                         if live {
@@ -4643,7 +4737,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         // from pop_send pins the slot;
                                         // a turned-over or woken slot
                                         // is never re-linked.
-                                        let _ = requeue_ipc_sender(
+                                        let _ = requeue_or_fail_popped_sender(
                                             &endpoint_cap,
                                             crate::ipc::endpoint::PoppedPeer {
                                                 idx: next_idx,
@@ -4742,7 +4836,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             |e| {
                                                 e.tcb.prev_blocked.is_none()
                                                     && e.tcb.next_blocked.is_none()
-                                                    && e.tcb.active_on_cpu.is_none()
+                                                    && queued_sender_wakeable(&e.tcb)
                                             },
                                         );
                                     }
@@ -4756,7 +4850,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     scheduler::unblock_thread_at(next_idx, Some(next_gen), |e| {
                                         e.tcb.prev_blocked.is_none()
                                             && e.tcb.next_blocked.is_none()
-                                            && e.tcb.active_on_cpu.is_none()
+                                            && queued_sender_wakeable(&e.tcb)
                                     });
                                 }
                                 scheduler::unblock_thread_at(tx_idx, Some(tx_gen), |e| {
@@ -4902,11 +4996,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         let stale = match &pair.0 {
                             ReceiveResult::Received { sender_idx, .. } => match pair.1 {
                                 Some(peer) if peer.idx == *sender_idx => {
+                                    // IPC-RR: gate + plain-SEND delivery
+                                    // commit in one hold.
                                     !scheduler::with_tcb_mut(*sender_idx, |tcb| {
-                                        tcb.generation == peer.generation
-                                            && !tcb.dying
-                                            && !tcb.ipc_timed_out
-                                            && queued_sender_frame_live(tcb)
+                                        claim_popped_sender(tcb, peer.generation)
                                     })
                                     .unwrap_or(false)
                                 }
@@ -4981,7 +5074,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
                                     err
                                 );
-                                let _ = requeue_ipc_sender(&endpoint_cap, sender);
+                                let _ = requeue_or_fail_popped_sender(&endpoint_cap, sender);
                                 return u64::MAX;
                             }
                             // L03-IPC: state+frame reply-pair gate —
@@ -5030,7 +5123,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         |e| {
                                             e.tcb.prev_blocked.is_none()
                                                 && e.tcb.next_blocked.is_none()
-                                                && e.tcb.active_on_cpu.is_none()
+                                                && queued_sender_wakeable(&e.tcb)
                                         },
                                     );
                                 }
@@ -5047,7 +5140,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     |e| {
                                         e.tcb.prev_blocked.is_none()
                                             && e.tcb.next_blocked.is_none()
-                                            && e.tcb.active_on_cpu.is_none()
+                                            && queued_sender_wakeable(&e.tcb)
                                     },
                                 );
                             }
@@ -5150,11 +5243,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     let stale = match &pair.0 {
                         ReceiveResult::Received { sender_idx, .. } => match pair.1 {
                             Some(peer) if peer.idx == *sender_idx => {
+                                // IPC-RR: gate + plain-SEND delivery commit
+                                // in one hold.
                                 !scheduler::with_tcb_mut(*sender_idx, |tcb| {
-                                    tcb.generation == peer.generation
-                                        && !tcb.dying
-                                        && !tcb.ipc_timed_out
-                                        && queued_sender_frame_live(tcb)
+                                    claim_popped_sender(tcb, peer.generation)
                                 })
                                 .unwrap_or(false)
                             }
@@ -5222,7 +5314,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
                                     err
                                 );
-                                    let _ = requeue_ipc_sender(&endpoint_cap, sender);
+                                    let _ = requeue_or_fail_popped_sender(&endpoint_cap, sender);
                                     return u64::MAX;
                                 }
                             };
@@ -5270,7 +5362,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     |e| {
                                         e.tcb.prev_blocked.is_none()
                                             && e.tcb.next_blocked.is_none()
-                                            && e.tcb.active_on_cpu.is_none()
+                                            && queued_sender_wakeable(&e.tcb)
                                     },
                                 );
                             }
@@ -5286,7 +5378,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 |e| {
                                     e.tcb.prev_blocked.is_none()
                                         && e.tcb.next_blocked.is_none()
-                                        && e.tcb.active_on_cpu.is_none()
+                                        && queued_sender_wakeable(&e.tcb)
                                 },
                             );
                         }

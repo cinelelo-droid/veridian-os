@@ -2857,6 +2857,20 @@ pub fn arm_ipc_timeout(timeout_us: u64) -> bool {
             );
             drop(q);
             if let Some(entry) = THREADS[idx].lock().as_mut() {
+                // IPC-RR: a delivery already committed into this wait (a
+                // mid-park receiver's message store, a claimed plain-SEND
+                // wait, a mid-park CALL's reply) won — it needs no bound.
+                // Marking it timed out would refuse a delivered wait and
+                // let `take_ipc_timeout` drain what the peer was told it
+                // delivered. Consume the mark and report the arm as done.
+                if !crate::ipc::reply_wait::arm_refusal_may_time_out(
+                    entry.tcb.ipc_wait_committed,
+                ) {
+                    entry.tcb.ipc_wait_committed = false;
+                    entry.tcb.ipc_deadline = 0;
+                    entry.tcb.ipc_timed_out = false;
+                    return true;
+                }
                 entry.tcb.ipc_deadline = 0;
                 entry.tcb.ipc_timed_out = true;
             }
@@ -2870,10 +2884,13 @@ pub fn arm_ipc_timeout(timeout_us: u64) -> bool {
         // deadline now could still time out a delivered call. Consume the
         // mark and leave the wait unarmed; the heap event just pushed is
         // stale (deadline mismatch) and drops at expiry.
-        if crate::ipc::reply_wait::arm_may_stamp_deadline(entry.tcb.ipc_reply_committed) {
+        // IPC-RR: same for a message stored into a still-running
+        // receiver (`set_pending_ipc` / REPLY_RECV frame write) and for a
+        // plain-SEND wait a receiver claimed before its owner got here.
+        if crate::ipc::reply_wait::arm_may_stamp_deadline(entry.tcb.ipc_wait_committed) {
             entry.tcb.ipc_deadline = deadline;
         } else {
-            entry.tcb.ipc_reply_committed = false;
+            entry.tcb.ipc_wait_committed = false;
         }
         entry.tcb.ipc_timed_out = false;
     }
@@ -2906,9 +2923,9 @@ pub fn take_ipc_timeout() -> bool {
         // IPC-LR: the commit gate (`reply_wait::reply_may_commit`) refuses
         // a timed-out wait and a commit disarms the deadline under the
         // same lock the expiry scan marks under — both can never hold.
-        debug_assert!(!(timed_out && entry.tcb.ipc_reply_committed));
+        debug_assert!(!(timed_out && entry.tcb.ipc_wait_committed));
         entry.tcb.ipc_timed_out = false;
-        entry.tcb.ipc_reply_committed = false;
+        entry.tcb.ipc_wait_committed = false;
         entry.tcb.ipc_deadline = 0;
         if timed_out {
             // SEC-15 (lane15): the timed-out wait is DEAD — drain every

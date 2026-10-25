@@ -95,7 +95,7 @@ pub fn call_park_state(current: ThreadState, peer: Option<usize>) -> ThreadState
 
 /// IPC-LR: the reply-commit gate. Evaluated in the SAME `THREADS` hold as
 /// the caller's frame write; on success that hold also disarms the
-/// caller's deadline (`ipc_deadline = 0`) and stamps `ipc_reply_committed`.
+/// caller's deadline (`ipc_deadline = 0`) and stamps `ipc_wait_committed`.
 /// The timeout side marks `ipc_timed_out` only under that lock and only
 /// while the armed deadline is still non-zero, so exactly one of the two
 /// edges wins: a reply into a wait the timer already judged dead is
@@ -116,6 +116,44 @@ pub fn reply_may_commit(
 /// delivered call. The arm consumes the mark instead of stamping.
 pub fn arm_may_stamp_deadline(reply_committed: bool) -> bool {
     !reply_committed
+}
+
+/// IPC-RR: may the timer-queue refusal path of `arm_ipc_timeout` (heap
+/// still full after the stale purge) mark this wait timed out? Not when a
+/// delivery already committed into it (mid-park receiver or claimed
+/// plain-SEND waiter): the delivery won, and the wait needs no deadline —
+/// marking it would hand back `SYS_ERR_TIMER_EXHAUSTED` and let
+/// `take_ipc_timeout` drain a message the peer was told it delivered.
+pub fn arm_refusal_may_time_out(wait_committed: bool) -> bool {
+    !wait_committed
+}
+
+/// IPC-RR (send side): does the pop gate that just accepted a send waiter
+/// also COMMIT its delivery (disarm its deadline, stamp
+/// `ipc_wait_committed`)? Only for a plain `SYS_SEND` wait
+/// (`send_queued`), still `BlockedOnSend`, not yet timed out — evaluated in
+/// the same `THREADS` hold as the pop-gate `!ipc_timed_out` check, so the
+/// sender's result is exactly one of {delivered, timeout}. A queued CALL
+/// keeps its deadline (it becomes the reply wait's bound); a fault-report
+/// park carries no deadline and no mark.
+pub fn send_delivery_commits(state: ThreadState, send_queued: bool, timed_out: bool) -> bool {
+    state == ThreadState::BlockedOnSend && send_queued && !timed_out
+}
+
+/// IPC-RR: may a receiver's release wake (delivered SEND, error wake,
+/// unpaired-call release) wake a popped send waiter? A switched-out waiter
+/// always; a still-RUNNING one (`active_on_cpu` set: popped by a receiver
+/// on another core between its `ep.send` push and its completed
+/// switch-out) only when the wait carries an explicit syscall wait-kind
+/// mark. The old confirm refused every running waiter (meant for the
+/// fault arm's mid-park report, which carries no mark), so a delivered
+/// plain SEND parked afterwards with no queue link and no wake edge and
+/// slept to its deadline (returning a false `SYS_ERR_IPC_TIMEOUT`) or
+/// forever. Waking a running waiter is the same edge the reply path
+/// already uses for a mid-park CALL: the wake turns it `Ready` and its
+/// own `block_current` becomes a no-op.
+pub fn queued_wait_wakeable(running: bool, send_queued: bool, call_queued: bool) -> bool {
+    !running || send_queued || call_queued
 }
 
 #[cfg(test)]
