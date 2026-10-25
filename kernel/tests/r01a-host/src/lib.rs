@@ -7667,6 +7667,9 @@ pub mod lane07_service_lifecycle;
 // generation-gated wake after the lock), never wedge a caller on a
 // dead letter.
 pub mod lane07_revoke_drain;
+// F-10 phase 1: SYS_CNODE_REVOKE audit-log mode (would-refuse record,
+// no behaviour change) on the real CapabilitySpace.
+pub mod f10_revoke_audit;
 // Lane-07 (services): reply-pin split — `reply_thread` (server-side
 // owed pin) vs `reply_server` (client-side wait pin) regression
 // coverage for the nested-SYS_CALL clobber that produced

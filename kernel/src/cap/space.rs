@@ -490,6 +490,11 @@ pub struct RevokeAudit {
     /// CDT depth of the target node: 0 = original (retype/bootstrap),
     /// >0 = derived (mint / copy / IPC deposit / spawn install).
     pub cdt_depth: u32,
+    /// Caps the sweep removed for this revoke (target included). `1`
+    /// means the revoke was a pure self-delete (no live descendants) —
+    /// the phase-2/3 design must decide whether that case keeps working
+    /// without REVOKE (seL4 `Delete` vs `Revoke` split).
+    pub swept: u32,
 }
 
 /// F-10 audit: every revoke that passed slot + CDT-generation validation
@@ -531,7 +536,7 @@ pub(crate) fn f10_reset_audit_for_test() {
 
 /// F-10 audit: log one would-refuse record. Runs with NO CAP_SPACE hold.
 /// Returns whether a line was emitted (host tests pin the dedup).
-fn f10_emit(rec: &RevokeAudit, caller_idx: Option<usize>) -> bool {
+pub(crate) fn f10_emit(rec: &RevokeAudit, caller_idx: Option<usize>) -> bool {
     let total = F10_WOULD_REFUSE.load(Ordering::Relaxed);
     let key = (
         rec.root_cnode,
@@ -554,7 +559,7 @@ fn f10_emit(rec: &RevokeAudit, caller_idx: Option<usize>) -> bool {
     }
     let (tidx, name) = f10_caller_name(caller_idx);
     crate::serial_println!(
-        "[F10-AUDIT] would-refuse CNODE_REVOKE n={}/{} thread={} name={} root={} slot={} type={} rights={:#x} depth={} badge={:#x}",
+        "[F10-AUDIT] would-refuse CNODE_REVOKE n={}/{} thread={} name={} root={} slot={} type={} rights={:#x} depth={} swept={} badge={:#x}",
         total,
         F10_REVOKE_CHECKED.load(Ordering::Relaxed),
         tidx,
@@ -564,6 +569,7 @@ fn f10_emit(rec: &RevokeAudit, caller_idx: Option<usize>) -> bool {
         rec.cap_type,
         rec.rights,
         rec.cdt_depth,
+        rec.swept,
         rec.badge,
     );
     true
@@ -577,7 +583,9 @@ fn f10_caller_name(caller_idx: Option<usize>) -> (i64, heapless::String<32>) {
         let _ = out.push_str("?");
         return (-1, out);
     };
-    #[cfg(not(test))]
+    // Host builds (r01a-host) mount this file over a TCB facade with no
+    // name field; only the bare-metal kernel reads it.
+    #[cfg(target_os = "none")]
     {
         let _ = crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
             let _ = out.push_str(tcb.name());
@@ -4428,6 +4436,7 @@ impl CapabilitySpace {
                 rights: target_cap.rights.bits(),
                 badge: target_cap.badge,
                 cdt_depth: u32::try_from(cdt.depth(cdt_node)).unwrap_or(u32::MAX),
+                swept: 0,
             });
         }
         cdt.revoke(cdt_node);
@@ -4452,6 +4461,9 @@ impl CapabilitySpace {
                             removed_ioport = true;
                         }
                         cnode.remove(slot_idx);
+                        if let Some(rec) = audit.as_mut() {
+                            rec.swept = rec.swept.saturating_add(1);
+                        }
                         // §3.11.2: the caller's own root CNode is never a
                         // reclaim candidate — the revoke of its self-cap
                         // stands, but the object is refused to reclaim
