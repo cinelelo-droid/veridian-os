@@ -35,7 +35,7 @@ design-level rights looseness; **Info** = worth recording, not a defect.
 | F-7 | **Low** — OPEN (proposal in §F-7 status, round 5) | `SYS_PRINT` is cap-free and unfiltered: serial/log injection of forged kernel/init markers | `syscall/mod.rs:2340-2393` |
 | F-8 | **Low** | `SYS_VM_CREATE` allocates backend pages before the authority check | `syscall/mod.rs:6330-6352`, `cap/space.rs:2218` |
 | F-9 | **Low** | IRQ bind/ack authorized by `Interrupt READ` | `syscall/mod.rs:3338`, `:5289` |
-| F-10 | **Low** — OPEN (proposal in §F-10 status, round 4) | `SYS_CNODE_REVOKE` checks no right and does an O(all CNode slots) sweep under the global `CAP_SPACE` lock per call | `syscall/mod.rs:2482-2513`, `cap/space.rs:4217-4300` |
+| F-10 | **Low** — rights half FIXED (option (b): REVOKE required for subtree revoke only, hark/f10-revoke-enforce); O(N) sweep half OPEN | `SYS_CNODE_REVOKE` checks no right and does an O(all CNode slots) sweep under the global `CAP_SPACE` lock per call | `syscall/mod.rs:2482-2513`, `cap/space.rs:4217-4300` |
 | F-11 | **Info** | `SYS_VIRTIO_READ_CFG`: 8-byte all-ones read collides with the error value; no width alignment | `syscall/mod.rs:6266-6309` |
 | F-12 | **Info** | Stale in-code comments claim 67–69 are reserved | `syscall/abi.rs:173`, `syscall/mod.rs:6139` |
 
@@ -494,6 +494,51 @@ non-default profiles. Recommended sequencing: (1) add a counter-only
 call sites that lack REVOKE; (2) fix their mint masks; (3) flip to refuse.
 The O(N) global-lock sweep should be bounded via the CDT subtree walk
 separately.
+
+**Status (2026-10-25): rights check ENFORCED — design option (b).**
+
+* Phase 1 (audit log, merged 49f3d203b) found exactly 3 call sites whose
+  target lacks REVOKE: `validate_cnode_revoke` (boot-self-tests, R|W
+  mint moved to `CPTR_MOVED_ENDPOINT`), and the self-TCB release in
+  `spawn_exit` / `hello` (slot 0, WRITE-only mint from the init loader).
+  All three are **leaf** deletes (no live CDT descendants).
+* Phase 2 as first written ("fix their mint masks") would contradict
+  ADR-0005: the self-TCB cap is WRITE-only on purpose (REVOKE there is
+  gratuitous cross-root control authority if the cap were delegated), yet
+  the A3 exit gate requires the child to drop it before
+  `SYS_PROCESS_EXIT`. Options were (a) mint WRITE|REVOKE, (b) seL4-style
+  Delete/Revoke split, (c) a dedicated self-release path.
+* **Decision (orchestrator, 2026-10-25): (b).** `CapRights::REVOKE` is
+  required only for a **subtree** revoke — the target has at least one
+  live CDT child (`CapDerivationTree::live_child_count > 0`). Deleting a
+  leaf only removes the caller's own authority (nothing derived from it
+  exists to be pulled from anyone else), so it stays allowed without
+  REVOKE. Why (b): keeps ADR-0005's WRITE-only self-TCB and the
+  spawn_exit/hello exit contract unchanged, needs no mint-mask or ABI
+  change, and still closes the actual hole — a REVOKE-less holder can no
+  longer pull caps it delegated (copies, IPC deposits, mints) out of other
+  CSpaces.
+* Implementation: `revoke_cap_in_slot_audited` (`cap/space.rs`), after
+  the CDT generation check and **before** `cdt.revoke`, computes
+  `live_children` and, if `f10_subtree_revoke_refused(cap, live_children)`
+  (`live_children > 0 && !REVOKE`), returns
+  `Err(F10_ERR_SUBTREE_REVOKE_NEEDS_REVOKE)` — nothing revoked, swept or
+  reclaimed. The arm maps it to `u64::MAX` like every other cap-rights
+  refusal (no new ABI code). Serial: `[F10] refused subtree CNODE_REVOKE
+  without REVOKE ...` (deduped) and `[F10] revoke totals: checked=N
+  refused=M` (log2-bounded). A caller that lacks REVOKE can still dismantle
+  its own subtree leaf-first.
+* Kernel-internal CDT revokes are **not** gated (they call `cdt.revoke`
+  directly on nodes the kernel itself derived or is tearing down):
+  `prepare_ipc_deposit` unwind, `publish_ipc_deposit` fail-closed arm,
+  `abort_ipc_deposit`, `move_cap_between_slots` rollback, `reclaim_pass`
+  (destroy_cspace / process exit). Source-pinned in
+  `kernel/tests/r01a-host/src/f10_revoke_audit.rs`.
+* Fail-closed corner: while an IPC deposit is prepared but not yet
+  published/aborted, the sender cap has a live derived child, so a
+  REVOKE-less sender revoking it in that window is refused; the window is
+  inside one `CAP_SPACE` hold, so user code cannot observe it today.
+* Still OPEN: the O(all CNodes) sweep under the global lock.
 
 ---
 
