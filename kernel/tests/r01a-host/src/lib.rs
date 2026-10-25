@@ -2235,6 +2235,94 @@ mod tests {
         assert_eq!(CDT.lock().count(), cdt_before + 3);
     }
 
+    /// IPC-CC (cap deposit inside the delivery commit): the split
+    /// prepare / publish / abort transaction the reply commit drives.
+    /// A prepared deposit is invisible in the receiver; abort (the reply
+    /// lost to its timeout) returns every CDT child and leaves the
+    /// receiver's slots free and the sender's caps intact; publish lands
+    /// exactly at the slots the commit wrote into the client frame.
+    #[test]
+    fn ipc_cap_deposit_prepare_abort_leaves_no_trace_and_publish_matches_slots() {
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root, receiver) = fresh_cap_space();
+        for slot in 3..=5 {
+            space
+                .test_insert_cap(
+                    root,
+                    slot,
+                    Capability::new(
+                        CapType::Endpoint,
+                        CapRights::READ | CapRights::GRANT,
+                        slot as u64,
+                    ),
+                )
+                .expect("source cap");
+        }
+        let sources = [
+            Some(space.test_slot_cap(root, 3).unwrap()),
+            Some(space.test_slot_cap(root, 4).unwrap()),
+            Some(space.test_slot_cap(root, 5).unwrap()),
+        ];
+        let recv = space.test_handle_for(CapType::CNode, receiver).unwrap();
+        let cdt_before = CDT.lock().count();
+        let avail_before = CDT.lock().available();
+
+        for count in 1..=3 {
+            // Refused delivery: prepare, then abort — repeated, to prove no
+            // slot and no CDT capacity is consumed by a refused reply.
+            for _ in 0..4 {
+                let prepared = space
+                    .prepare_ipc_deposit(recv, &sources, count)
+                    .expect("prepare");
+                assert_eq!(prepared.count(), count);
+                assert_eq!(&prepared.slots()[..count], &[16u64, 17, 18][..count]);
+                // Nothing visible before the commit decision.
+                for slot in 16..19 {
+                    assert!(space.test_slot_cap(receiver, slot).is_none());
+                }
+                assert_eq!(CDT.lock().count(), cdt_before + count);
+                space.abort_ipc_deposit(prepared);
+                for slot in 16..19 {
+                    assert!(space.test_slot_cap(receiver, slot).is_none());
+                }
+                assert_eq!(CDT.lock().count(), cdt_before);
+                assert_eq!(CDT.lock().available(), avail_before);
+                for slot in 3..=5 {
+                    assert_eq!(
+                        space.test_slot_cap(root, slot).unwrap().object_ref,
+                        slot as u64,
+                        "sender keeps its caps"
+                    );
+                }
+            }
+        }
+
+        // Committed delivery: publish lands exactly at the prepared slots.
+        let prepared = space
+            .prepare_ipc_deposit(recv, &sources, 3)
+            .expect("prepare");
+        let planned = prepared.slots();
+        let (slots, count) = space.publish_ipc_deposit(prepared);
+        assert_eq!((slots, count), (planned, 3));
+        for (i, slot) in slots.iter().enumerate() {
+            let cap = space.test_slot_cap(receiver, *slot as usize).expect("published");
+            assert_eq!(cap.object_ref, 3 + i as u64);
+            assert_ne!(cap.cdt_node, CDT_NODE_NONE);
+        }
+        assert_eq!(CDT.lock().count(), cdt_before + 3);
+
+        // Zero-cap prepare is a no-op both ways.
+        let empty = space
+            .prepare_ipc_deposit(recv, &[None, None, None], 0)
+            .expect("zero");
+        assert_eq!(space.publish_ipc_deposit(empty), ([0; 3], 0));
+        let empty = space
+            .prepare_ipc_deposit(recv, &[None, None, None], 0)
+            .expect("zero");
+        space.abort_ipc_deposit(empty);
+        assert_eq!(CDT.lock().count(), cdt_before + 3);
+    }
+
     #[test]
     fn ipc_cap_deposit_handles_zero_repeated_sources_and_sparse_destinations() {
         let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());

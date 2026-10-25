@@ -467,3 +467,84 @@ fn kernel_recv_race_wiring() {
     let mark = arm.find("entry.tcb.ipc_timed_out=true;").expect("refusal mark");
     assert!(refusal < mark);
 }
+
+/// IPC-CC (cap deposit inside the delivery commit): production wiring
+/// behind `reply_wait::reply_caps_publish` / `IPC_CC_LOCK_ORDER` (whose
+/// host tests model every interleaving and the lock graph). The reply and
+/// the three SYS_SEND / SYS_CALL store sites deposit through ONE helper
+/// that prepares under CAP_SPACE, runs the commit gate inside that hold
+/// and publishes iff it committed (else aborts); no delivery to a waiting
+/// peer deposits ahead of its commit gate any more.
+#[test]
+fn kernel_cap_deposit_inside_commit_wiring() {
+    let flat = |s: &str| -> String {
+        s.lines()
+            .map(|l| l.split("//").next().unwrap_or(""))
+            .flat_map(|l| l.chars())
+            .filter(|c| !c.is_whitespace())
+            .collect()
+    };
+    let sys = kernel_src("syscall/mod.rs");
+    let sysf = flat(&sys);
+    // No pre-commit deposit into a peer whose wait can still end.
+    for gone in [
+        "try_deposit_received_caps(server_idx,tx_idx,&msg)",
+        "try_deposit_received_caps(sender_idx,rx_idx,&msg)",
+        "try_deposit_received_caps(sender_idx,receiver.idx,&delivered_msg",
+    ] {
+        assert!(!sysf.contains(gone), "pre-commit deposit still present: {gone}");
+    }
+    assert_eq!(
+        sysf.matches("deposit_received_caps_at_commit(").count(),
+        4,
+        "SYS_REPLY_RECV reply + SYS_SEND + SYS_CALL->RECV + SYS_CALL->REPLY_RECV"
+    );
+    // The reply: the commit gate and the frame write run inside the deposit.
+    let at = sysf
+        .find("letdeposit=deposit_received_caps_at_commit(tx_idx,&msg,|cap_slots,cap_count|{")
+        .expect("reply deposit at commit");
+    let end = sysf[at..].find("letframe_result=matchdeposit{").expect("reply result") + at;
+    let reply = &sysf[at..end];
+    let gate = reply
+        .find("crate::ipc::reply_wait::reply_may_commit(tcb.state,tcb.reply_server,server_idx,tcb.ipc_timed_out,)")
+        .expect("reply_may_commit inside the deposit hold");
+    let write = reply.find("tcb.ipc_deadline=0;tcb.ipc_wait_committed=true;Some(true)").expect("commit");
+    let publish = reply
+        .find("crate::ipc::reply_wait::reply_caps_publish(frame_result==Some(Some(true)))")
+        .expect("publish follows the commit");
+    assert!(gate < write && write < publish);
+    // Store sites: the store gate is inside the deposit too.
+    for (rx, gate) in [
+        ("receiver.idx,&delivered_msg,", "||tcb.ipc_timed_out||tcb.pending_ipc.is_some()"),
+        ("rx_idx,&msg,", "||tcb.ipc_timed_out||tcb.pending_ipc.is_some()"),
+    ] {
+        let at = sysf
+            .find(&format!("letdeposit=deposit_received_caps_at_commit({rx}"))
+            .unwrap_or_else(|| panic!("store deposit {rx}"));
+        let win = &sysf[at..at + 2500];
+        assert!(win.contains(gate), "{rx}: store gate inside the deposit hold");
+    }
+    // The helper: prepare -> commit -> publish | abort in ONE CAP_SPACE hold;
+    // cap-less messages never take CAP_SPACE.
+    let helpers = flat(fn_body(&kernel_src("syscall/helpers.rs"), "pub(super) fn deposit_received_caps_at_commit"));
+    assert!(helpers.contains("ifextra_caps==0{returnOk(commit(&[0;3],0).1);}"));
+    let lock = helpers.find("letmutspace=crate::cap::space::CAP_SPACE.lock();").expect("hold");
+    let prep = helpers.find("space.prepare_ipc_deposit(receiver_root,&message.cap_transfer,extra_caps)?").expect("prepare");
+    let commit = helpers.find("=commit(&slots,count);").expect("commit");
+    let publ = helpers.find("let_=space.publish_ipc_deposit(prepared);").expect("publish");
+    let abort = helpers.find("space.abort_ipc_deposit(prepared);").expect("abort");
+    assert!(lock < prep && prep < commit && commit < publ && publ < abort);
+    assert!(!helpers.contains("drop(space)"), "the hold spans the commit");
+    // CapabilitySpace: abort revokes the never-visible children; the
+    // one-shot transactional deposit is prepare + publish.
+    let space = kernel_src("cap/space.rs");
+    let abortb = flat(inner_fn_body(&space, "pub(crate) fn abort_ipc_deposit"));
+    assert!(abortb.contains("letmutcdt=CDT.lock();"));
+    assert!(abortb.contains("cdt.revoke(cap.cdt_node);"));
+    let tx = flat(inner_fn_body(&space, "pub(crate) fn deposit_ipc_caps_transactional"));
+    assert!(tx.contains(
+        "letprepared=self.prepare_ipc_deposit(receiver_root,caps,count)?;Ok(self.publish_ipc_deposit(prepared))"
+    ));
+    // The dead-pairing arm no longer documents surviving caps.
+    assert!(!sys.contains("caps the server granted with this"));
+}
