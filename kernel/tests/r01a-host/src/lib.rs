@@ -7681,6 +7681,10 @@ pub mod lane07_revoke_drain;
 // revoke (leaf delete allowed; kernel-internal revokes ungated) on the
 // real CapabilitySpace.
 pub mod f10_revoke_audit;
+// F-10 (sweep half): SYS_CNODE_REVOKE clears only the revoked subtree's
+// slots through the CNode-pool reverse index; equivalence with the full
+// sweep on random forests, fallbacks, micro-benchmark, source pins.
+pub mod f10_sweep;
 // Lane-07 (services): reply-pin split — `reply_thread` (server-side
 // owed pin) vs `reply_server` (client-side wait pin) regression
 // coverage for the nested-SYS_CALL clobber that produced

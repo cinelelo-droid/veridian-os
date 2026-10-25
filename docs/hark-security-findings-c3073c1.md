@@ -35,7 +35,7 @@ design-level rights looseness; **Info** = worth recording, not a defect.
 | F-7 | **Low** — OPEN (proposal in §F-7 status, round 5) | `SYS_PRINT` is cap-free and unfiltered: serial/log injection of forged kernel/init markers | `syscall/mod.rs:2340-2393` |
 | F-8 | **Low** | `SYS_VM_CREATE` allocates backend pages before the authority check | `syscall/mod.rs:6330-6352`, `cap/space.rs:2218` |
 | F-9 | **Low** | IRQ bind/ack authorized by `Interrupt READ` | `syscall/mod.rs:3338`, `:5289` |
-| F-10 | **Low** — rights half FIXED (option (b): REVOKE required for subtree revoke only, hark/f10-revoke-enforce); O(N) sweep half OPEN | `SYS_CNODE_REVOKE` checks no right and does an O(all CNode slots) sweep under the global `CAP_SPACE` lock per call | `syscall/mod.rs:2482-2513`, `cap/space.rs:4217-4300` |
+| F-10 | **Low** — FIXED: rights half (option (b): REVOKE required for subtree revoke only, hark/f10-revoke-enforce); sweep half (O(subtree) via CNode-pool reverse index, hark/f10-sweep) | `SYS_CNODE_REVOKE` checks no right and does an O(all CNode slots) sweep under the global `CAP_SPACE` lock per call | `syscall/mod.rs:2482-2513`, `cap/space.rs:4217-4300` |
 | F-11 | **Info** | `SYS_VIRTIO_READ_CFG`: 8-byte all-ones read collides with the error value; no width alignment | `syscall/mod.rs:6266-6309` |
 | F-12 | **Info** | Stale in-code comments claim 67–69 are reserved | `syscall/abi.rs:173`, `syscall/mod.rs:6139` |
 
@@ -539,6 +539,59 @@ separately.
   REVOKE-less sender revoking it in that window is refused; the window is
   inside one `CAP_SPACE` hold, so user code cannot observe it today.
 * Still OPEN: the O(all CNodes) sweep under the global lock.
+
+**Status (2026-10-25, `hark/f10-sweep`): sweep bounded to the revoked subtree.**
+
+* The CDT links nodes to each other but NOT to the slot holding each
+  node's cap, so the slot side was added where every slot already lives:
+  the global CNode slot pool (`cap/cnode.rs`). Per CDT node id it keeps
+  `node_refs` (slots whose cap carries that id) and `node_hint` (the slot,
+  when exactly one). It is updated inside `CNode::insert` / `remove` /
+  `free_slots` under the pool lock, so it is exact by construction and
+  independent of CDT state.
+* `revoke_cap_in_slot_audited`: after the unchanged option-(b) check and
+  `cdt.revoke`, `revoke_sweep_indexed` takes `cdt.last_revoked()` (the
+  freed node set), resolves it to pool slots, maps them to (registry
+  index, slot) and clears them in the same order as the old loop, with
+  the same per-cap bookkeeping (`revoke_sweep_take`: IoPort flag, own-root
+  exclusion, 256-candidate bound + `omitted`/orphan work). Cost:
+  O(k + R log R + k log k), k = freed nodes, R ≤ 256 registry CNodes,
+  instead of O(all slots).
+* Exact-equivalence fallback to the original loop (`revoke_sweep_full`)
+  whenever the index cannot answer exactly: a node held by > 1 slot, an
+  unknown slot, or the **stale flag** — "a dead-edge cap may sit outside
+  the freed set" (the old sweep removed those on any revoke). The flag is
+  raised by `cdt.revoke` freeing a node a slot still holds (outside this
+  path), CDT `init`, an insert whose edge is not proven live
+  (`f10_note_inserted_edge`: funnel, IPC publish, raw test insert;
+  `CDT.try_lock` failure counts as not proven) and an out-of-range node
+  id; it is lowered only after a full sweep, an indexed sweep that started
+  with it down, or the destroy-path total sweep in `reclaim_pass`.
+* Unchanged: option-(b) check and its position, `abort_ipc_deposit`,
+  `prepare/publish_ipc_deposit`, `move_cap_between_slots`, `reclaim_pass`
+  (including its own destroy total sweep), CDT quotas (refund still in
+  `free_node`), reclamation (`reclaim_pass` on the same candidate list).
+* The reclaim step that follows the sweep had a second O(all slots) scan
+  under the same lock: `object_referenced` / `object_referenced_valid`
+  ("does a live cap still name this candidate object"). Both now go
+  through `live_cap_names_object`, same predicate, prefiltered by a
+  CNode-pool `(cap_type, object_ref)` bucket count: empty bucket → `false`
+  in O(1) (the usual case — the revoke just removed the last cap), a
+  bucket hint that passes the full predicate in a registry CNode → `true`,
+  anything else → the original scan. Exact in every case.
+* Counters: `[F10] revoke totals: ... sweep_indexed=N sweep_full=M
+  ref_empty=A ref_hint=B ref_scan=C`.
+* Host micro-benchmark (qemu-user on the aarch64 sandbox, so absolute
+  times are inflated; ratios are what matter), ns per revoke, old (forced
+  reference path) vs new: subtree of 4 — 1 280 slots 8.4 ms → 0.30 ms
+  (28×), 4 352 → 65×, 16 640 → 102×, 33 024 slots 232 ms → 2.0 ms (116×);
+  leaf mint with the object still referenced — 8.5× / 21× / 32× / 41×.
+* Host suite `kernel/tests/r01a-host/src/f10_sweep.rs`: indexed vs forced
+  full sweep on 24 deterministic random CSpace forests (~2.5k revokes,
+  identical per-step results and full state: slots, CDT count, quotas,
+  object liveness, orphan flag), > 256-candidate truncation order, stale /
+  duplicate / CDT-reinit / destroy fallbacks, index-exactness recount,
+  source pins, and an `#[ignore]` micro-benchmark (`f10_sweep_bench`).
 
 ---
 
