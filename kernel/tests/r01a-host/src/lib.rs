@@ -1996,7 +1996,13 @@ mod tests {
     fn cspace_copy_mint_revoke_and_slot_reuse_use_real_cnode_and_cdt() {
         let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, destination) = fresh_cap_space();
-        let source = Capability::new(CapType::Endpoint, CapRights::READ | CapRights::GRANT, 0x44);
+        // F-10 option (b): revoking a cap with live descendants (the copy
+        // and the mint below) needs REVOKE on it.
+        let source = Capability::new(
+            CapType::Endpoint,
+            CapRights::READ | CapRights::GRANT | CapRights::REVOKE,
+            0x44,
+        );
         space
             .test_insert_cap(root, 1, source)
             .expect("insert source capability");
