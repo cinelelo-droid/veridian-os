@@ -1,0 +1,86 @@
+{
+  "console_band": [
+    1140,
+    1340
+  ],
+  "shell_band": [
+    1340,
+    1440
+  ],
+  "first_agent_floor": 1500,
+  "agent_memory_slots_checked": 72,
+  "domain_bands_checked": [
+    {
+      "domain": "vmm_smoke.elf",
+      "band": [
+        3840,
+        4096
+      ]
+    },
+    {
+      "domain": "tcg_driver.elf",
+      "band": [
+        465,
+        490
+      ]
+    },
+    {
+      "domain": "virtio_blk_driver.elf",
+      "band": [
+        342,
+        400
+      ]
+    },
+    {
+      "domain": "e1000_claim_stub.elf",
+      "band": [
+        282,
+        300
+      ]
+    },
+    {
+      "domain": "assistant.elf",
+      "band": [
+        704,
+        832
+      ]
+    },
+    {
+      "domain": "vfs_server.elf",
+      "band": [
+        600,
+        643
+      ]
+    },
+    {
+      "domain": "tmpfs.elf",
+      "band": [
+        1440,
+        1499
+      ]
+    },
+    {
+      "domain": "shell.elf",
+      "band": [
+        1340,
+        1440
+      ]
+    },
+    {
+      "domain": "bootcheck.elf",
+      "band": [
+        947,
+        987
+      ]
+    }
+  ],
+  "fixed_numeric_consumers_checked": 121,
+  "disjoint": true,
+  "base": "1ae17049e276decfcdc41912e57efb78e515df8e",
+  "console_reserve": 200,
+  "prior_console_reserve": 140,
+  "tmpfs_reserve": 59,
+  "child_grants_unchanged": true,
+  "all_other_loader_code_unchanged": true,
+  "scope": "INIT-root preparation slots only; no new child authority, ABI, worker, or kernel changes."
+}

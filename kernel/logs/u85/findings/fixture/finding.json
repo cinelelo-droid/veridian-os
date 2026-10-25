@@ -1,0 +1,10 @@
+{
+  "id": "F-U85-TEST-GLOB-1",
+  "severity": "n",
+  "status": "fixture correction",
+  "initial_passed": 732,
+  "initial_failed": 1,
+  "issue": "New pagination test used number-0? as a partial glob, but the existing predicate applies wildcards to the full filename.",
+  "correction": "Use *number-0?.txt. Production matcher is unchanged.",
+  "source_pins": 206
+}

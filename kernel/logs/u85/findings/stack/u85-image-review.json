@@ -1,0 +1,10 @@
+{
+  "images": [
+    {
+      "name": "joint-index.png",
+      "sha256": "37f98b4f946619880ddbc04e390fcf6eb7932ad1af924e3514c286d35a323156",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: hello.txt is selected in the joint index, blk: source and49 bytes are visible. Disk reading1 and unknown RAM question mark are distinguished, with a prompt to consult the missing location. Original controls, cursor and frame intact."
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "argv": [
+    "rustfmt",
+    "--edition",
+    "2024",
+    "--check",
+    "console/src/file_index.rs",
+    "console/src/saved_file_search.rs",
+    "console/src/file_inventory.rs",
+    "console/src/file_discovery.rs",
+    "console/src/file_discovery_view.rs",
+    "kernel/tests/r01a-host/fixtures/u84_arrangements.rs.in",
+    "kernel/tests/r01a-host/fixtures/u85_files.rs.in"
+  ],
+  "exit": 0,
+  "source_sha256": {
+    "console/src/file_index.rs": "d10758b2d5c051d83d06d4b70d9cc2b94382765fd4f82bfeddd8fc5d466814d5",
+    "console/src/saved_file_search.rs": "b39e95bbf155e16d833c6ec97348915bf89c9d5f047863209e6000ad05770be2",
+    "console/src/file_inventory.rs": "24fcb22b1f93d6e3221f441cd42a9a941dac5c70ecbaf6c73c853f24154a05f7",
+    "console/src/file_discovery.rs": "d82b4066f172f3d8e516f1b1bfaef3d2a85f583cb3ffb0114c9e41f749c55b31",
+    "console/src/file_discovery_view.rs": "9beaa2a7912b218c7884aa3bcc2e0137b832d0b448fae0089c3d0ba17e4fa547",
+    "kernel/tests/r01a-host/fixtures/u84_arrangements.rs.in": "e0811aef65102320de830fd23b6af32d0bbce5da57513ca72429c6c1d2f95eaf",
+    "kernel/tests/r01a-host/fixtures/u85_files.rs.in": "1c60f532e8ba5bdac027b54f34a530ef1166a59bfeec4e55c677eff97acad683"
+  }
+}

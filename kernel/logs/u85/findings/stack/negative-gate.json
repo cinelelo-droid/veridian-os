@@ -1,0 +1,13 @@
+{
+  "argv": [
+    "python3",
+    "-B",
+    "tools/check-u85-stack.py",
+    "--elf",
+    "/workspace/scratch/u85-stack-finding/native/stage/console.elf",
+    "--output",
+    "/workspace/scratch/u85-stack-finding/must-not-pass.json"
+  ],
+  "exit": 1,
+  "expected_refusal": true
+}

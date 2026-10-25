@@ -1,0 +1,13 @@
+{
+  "correction": "Provider-only resident completion slot separates mailbox extraction from preview delivery. Non-inlined preview completion retains only validity/size metadata across the browser update. Listing discovery observation occurs after the original accepted dispatch.",
+  "failed_accept_files_local": 2144,
+  "corrected_accept_files_local": 1072,
+  "new_local_points": 4,
+  "selected_preview_fragment_local": 2568,
+  "selected_preview_fragment_bound": 2816,
+  "unchanged": "Four provider stack pages, 200-page console reserve, file browser model and mailbox transport, worker, loader, grants and ABI.",
+  "scope": "Selected emitted local reservations only; complete callers, saved registers and return addresses are excluded. Physical native preview scenario remains required.",
+  "resident_completion_slot_bytes": 1072,
+  "console_demand_after_correction": 151,
+  "console_demand_before_correction": 150
+}

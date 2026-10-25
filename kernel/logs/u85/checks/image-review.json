@@ -1,0 +1,52 @@
+{
+  "images": [
+    {
+      "name": "joint-index.png",
+      "sha256": "37f98b4f946619880ddbc04e390fcf6eb7932ad1af924e3514c286d35a323156",
+      "inspection": "direct original PNG",
+      "notes": "Light theme; real hello.txt Disk result with 49 bytes; Disk read 1, RAM explicitly unknown. Controls and selected path visible."
+    },
+    {
+      "name": "saved-search.png",
+      "sha256": "648a7b2d6e7cfe252b3c9f6da1e9d9afc4f2ed376a77376187970ff5f1044e97",
+      "inspection": "direct original PNG",
+      "notes": "Named Trabalho predicate u85-* with RAM scope, focused query field, selected saved row and explicit save status."
+    },
+    {
+      "name": "saved-live.png",
+      "sha256": "715139ea09ab55875828d171593f6e8f6a7298abefbb2d2144786ba6f92939b4",
+      "inspection": "direct original PNG",
+      "notes": "Saved u85-* predicate now finds new tmp:u85-note.txt, four bytes, RAM read 2. Original keep note and saved filename remain behind the modal."
+    },
+    {
+      "name": "directory-changes.png",
+      "sha256": "fc65a0cef4b9db7ca1066f1a7c488addf850e569cf131aa85611d2f1cb52c8df",
+      "inspection": "direct original PNG",
+      "notes": "One Novo delta for u85-note.txt on tmp:, absent before and four bytes after; comparison prepared status and baseline actions visible."
+    },
+    {
+      "name": "storage-summary.png",
+      "sha256": "1961e9f3e9f10a206d6ed32c8bd58afcd4224ee36b94aceaa8899b613e78e543",
+      "inspection": "direct original PNG",
+      "notes": "RAM scope reports one file and four observed bytes; .txt/.md category owns the four bytes and full relative bar; other categories zero. Explicit no-free-space description."
+    },
+    {
+      "name": "inventory-preview.png",
+      "sha256": "6f647c49160dc149e2ed38ab4baa1b5aadbdd50866cceca83f6ba6a9d81f3456",
+      "inspection": "direct original PNG",
+      "notes": "Prepared inventory for RAM and u85-note.txt; Disk read 1/RAM read 2, one page, tmp row with four bytes and explicit metadata limits."
+    },
+    {
+      "name": "inventory-note.png",
+      "sha256": "e3b875e155fd47310383410a42039275f853a8d32ab8c63700f4caabf6eaa475",
+      "inspection": "direct original PNG",
+      "notes": "New Nota 2 contains the complete 259-byte inventory; original u85-note.txt remains a separate saved tab; report text wraps within the Notes canvas."
+    },
+    {
+      "name": "original-note.png",
+      "sha256": "10e9e4093dd83fae553cd16c8fe1570350292db1965683e65d52ee6d6b16c62a",
+      "inspection": "direct original PNG",
+      "notes": "Original u85-note.txt selected again, exactly keep and four bytes, unchanged/saved; inventory remains in separate Nota 2 tab."
+    }
+  ]
+}
