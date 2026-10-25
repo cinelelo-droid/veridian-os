@@ -99,6 +99,9 @@ fn discard(w: &mut Workspace) {
 }
 #[inline(never)]
 pub fn activate(w: &mut Workspace, t: Tool) {
+    if t == Tool::LayoutExchange {
+        w.workbench.scratch.clear();
+    }
     w.workbench.open = true;
     w.workbench.mode = Mode::Tool(t);
     w.workbench.hub.help = false;
