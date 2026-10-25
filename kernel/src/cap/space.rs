@@ -509,6 +509,105 @@ static F10_REVOKE_CHECKED: AtomicU64 = AtomicU64::new(0);
 /// without REVOKE (option (b)).
 static F10_WOULD_REFUSE: AtomicU64 = AtomicU64::new(0);
 
+/// F-10 (sweep half): revokes whose slot sweep went through the CNode-pool
+/// reverse index (O(subtree)).
+static F10_SWEEP_INDEXED: AtomicU64 = AtomicU64::new(0);
+/// F-10 (sweep half): revokes that took the full O(all slots) sweep — the
+/// index could not answer exactly (stale flag, multiply-held node, unknown
+/// slot).
+static F10_SWEEP_FULL: AtomicU64 = AtomicU64::new(0);
+
+/// F-10: `(indexed, full)` revoke sweeps since boot.
+pub fn f10_sweep_counts() -> (u64, u64) {
+    (
+        F10_SWEEP_INDEXED.load(Ordering::Relaxed),
+        F10_SWEEP_FULL.load(Ordering::Relaxed),
+    )
+}
+
+// The reverse index in `cnode.rs` must cover every CDT node id.
+const _: () = assert!(
+    super::cnode::CDT_SLOT_INDEX_NODES == MAX_CDT_NODES,
+    "CNode slot index must cover every CDT node id"
+);
+
+/// F-10: host-test switch forcing the reference full sweep — the
+/// equivalence suite runs the same fixture both ways and compares.
+#[cfg(test)]
+static F10_FORCE_FULL_SWEEP: AtomicBool = AtomicBool::new(false);
+
+#[cfg(test)]
+pub(crate) fn f10_set_force_full_sweep(v: bool) {
+    F10_FORCE_FULL_SWEEP.store(v, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+fn f10_force_full_sweep() -> bool {
+    F10_FORCE_FULL_SWEEP.load(Ordering::Relaxed)
+}
+
+#[cfg(not(test))]
+#[inline(always)]
+fn f10_force_full_sweep() -> bool {
+    false
+}
+
+/// F-10: an insert whose CDT edge is not PROVEN live raises the CNode
+/// slot-index stale flag, so the next `SYS_CNODE_REVOKE` takes the full
+/// sweep — which, like the original sweep, removes a dead-edge cap no
+/// matter which revoke runs next. Production inserts always carry a live
+/// edge (fresh root / derive / validated IPC deposit / move of a live
+/// cap); this keeps a funnel bypass or a crafted host fixture from
+/// making the indexed sweep diverge. `try_lock`: if CDT is already held
+/// (by this CPU, inside a CAP_SPACE hold) the edge is not checked and the
+/// flag is raised conservatively — a slower sweep, never a wrong one.
+fn f10_note_inserted_edge(cap: &Capability) {
+    if cap.cdt_node == CDT_NODE_NONE {
+        return;
+    }
+    let live = CDT
+        .try_lock()
+        .is_some_and(|cdt| cdt.is_valid_at(cap.cdt_node, cap.cdt_gen));
+    if !live {
+        super::cnode::cdt_slot_index_mark_stale();
+    }
+}
+
+/// F-10: output of one revoke sweep (see `revoke_sweep_take`).
+struct RevokeSweep {
+    root_cnode_id: u64,
+    removed_ioport: bool,
+    omitted: usize,
+    candidates: heapless::Vec<(CapType, ObjectHandle), 256>,
+}
+
+impl RevokeSweep {
+    fn new(root_cnode_id: u64) -> Self {
+        Self {
+            root_cnode_id,
+            removed_ioport: false,
+            omitted: 0,
+            candidates: heapless::Vec::new(),
+        }
+    }
+}
+
+/// F-10: lock-owned (BSS) worklists of the indexed sweep — up to
+/// `MAX_CDT_NODES` entries, far too large for a kernel stack. Locked only
+/// inside `revoke_sweep_indexed`, under CAP_SPACE → CDT; it takes the
+/// CNode pool lock inside (order CAP_SPACE → CDT → scratch → pool).
+struct SweepScratch {
+    pool_slots: [u32; MAX_CDT_NODES],
+    keys: [u64; MAX_CDT_NODES],
+    ranges: [(u32, u32, u32); MAX_REGISTRY_CNODES],
+}
+
+static F10_SWEEP_SCRATCH: Mutex<SweepScratch> = Mutex::new(SweepScratch {
+    pool_slots: [0; MAX_CDT_NODES],
+    keys: [0; MAX_CDT_NODES],
+    ranges: [(0, 0, 0); MAX_REGISTRY_CNODES],
+});
+
 /// F-10 audit: distinct `(root, slot, type, rights, depth)` keys already
 /// logged — repeat hits (loader recycle loops, row reaps) only bump the
 /// counter so the audit cannot flood serial. Overflow falls back to
@@ -616,10 +715,13 @@ pub(crate) fn f10_summary_tick() -> bool {
     {
         return false;
     }
+    let (indexed, full) = f10_sweep_counts();
     crate::serial_println!(
-        "[F10] revoke totals: checked={} refused={}",
+        "[F10] revoke totals: checked={} refused={} sweep_indexed={} sweep_full={}",
         checked,
         F10_WOULD_REFUSE.load(Ordering::Relaxed),
+        indexed,
+        full,
     );
     true
 }
@@ -1387,6 +1489,7 @@ impl CapabilitySpace {
             &mut cap,
             edge_owner.unwrap_or(super::cdt::CDT_NO_PRINCIPAL),
         )?;
+        f10_note_inserted_edge(&cap);
         let replaced = cnode.insert(slot, cap);
         debug_assert!(replaced.is_none());
         Ok(())
@@ -4502,52 +4605,36 @@ impl CapabilitySpace {
         // candidate, bounded at 256. Overflow truncates and NEVER fails the
         // revoke — the orphan sweep (§3.7) collects the remainder; a
         // bookkeeping vector must not veto authority removal.
-        let mut removed_ioport = false;
-        let mut omitted = 0usize;
-        let mut candidates: heapless::Vec<(CapType, ObjectHandle), 256> = heapless::Vec::new();
-        for cnode_slot in self.cnodes.iter_mut() {
-            let Some(cnode) = cnode_slot.object.as_mut() else {
-                continue;
-            };
-            for slot_idx in 0..cnode.num_slots() {
-                if let Some(slot_cap) = cnode.get(slot_idx) {
-                    if slot_cap.cdt_node != CDT_NODE_NONE
-                        && !cdt.is_valid_at(slot_cap.cdt_node, slot_cap.cdt_gen)
-                    {
-                        if slot_cap.cap_type == CapType::IoPort {
-                            removed_ioport = true;
-                        }
-                        cnode.remove(slot_idx);
-                        // §3.11.2: the caller's own root CNode is never a
-                        // reclaim candidate — the revoke of its self-cap
-                        // stands, but the object is refused to reclaim
-                        // (the current thread still runs under it).
-                        if slot_cap.cap_type == CapType::CNode
-                            && slot_cap.object_ref == root_cnode_id
-                        {
-                            continue;
-                        }
-                        // REV-03/REV-09 (ruling 10): a truncated candidate
-                        // is real deferred work — counted retained and
-                        // flagged for the generic sweep, never silent.
-                        if candidates
-                            .push((
-                                slot_cap.cap_type,
-                                ObjectHandle {
-                                    id: slot_cap.object_ref,
-                                    generation: slot_cap.object_gen,
-                                },
-                            ))
-                            .is_err()
-                        {
-                            omitted += 1;
-                            mark_orphan_work();
-                        }
-                    }
-                }
-            }
+        //
+        // F-10 (sweep half): the slots to clear are found through the
+        // CNode-pool reverse index (`cnode::cdt_slot_index_*`) for exactly
+        // the node set `cdt.revoke` just freed — O(subtree + registry
+        // CNodes) instead of O(every slot of every CNode) under the global
+        // lock. Same removals, same candidate ORDER (registry order, then
+        // slot order), same per-cap bookkeeping (`revoke_sweep_take`).
+        // Whenever the index cannot answer exactly (a node held by two
+        // slots, an unknown slot, or a dead-edge cap possibly sitting
+        // outside the set — the stale flag) the original full sweep runs
+        // instead, so the result is identical either way.
+        let mut sweep = RevokeSweep::new(root_cnode_id);
+        let stale_before = super::cnode::cdt_slot_index_stale();
+        if !stale_before && !f10_force_full_sweep() && self.revoke_sweep_indexed(&cdt, &mut sweep) {
+            F10_SWEEP_INDEXED.fetch_add(1, Ordering::Relaxed);
+        } else {
+            self.revoke_sweep_full(&cdt, &mut sweep);
+            F10_SWEEP_FULL.fetch_add(1, Ordering::Relaxed);
         }
+        // Either sweep left no dead-edge cap in any registry CNode: the
+        // full one by construction, the indexed one because the flag was
+        // down before this revoke and every node it freed was cleared.
+        super::cnode::cdt_slot_index_set_stale(false);
         drop(cdt);
+        let RevokeSweep {
+            removed_ioport,
+            omitted,
+            candidates,
+            ..
+        } = sweep;
 
         // R-19-3 §3.6: the reclaim pass runs AFTER the CDT guard is
         // dropped (the pass takes CDT internally and takes vCPU latches;
@@ -4580,6 +4667,134 @@ impl CapabilitySpace {
         }
 
         Ok((removed_ioport, retained))
+    }
+
+    /// F-10: per-cap bookkeeping of the revoke sweep, shared verbatim by
+    /// the indexed and the full sweep so both produce the same
+    /// `(removed_ioport, omitted, candidates)` for the same removals.
+    /// `slot_cap` was just removed from its slot.
+    fn revoke_sweep_take(sweep: &mut RevokeSweep, slot_cap: Capability) {
+        if slot_cap.cap_type == CapType::IoPort {
+            sweep.removed_ioport = true;
+        }
+        // §3.11.2: the caller's own root CNode is never a
+        // reclaim candidate — the revoke of its self-cap
+        // stands, but the object is refused to reclaim
+        // (the current thread still runs under it).
+        if slot_cap.cap_type == CapType::CNode && slot_cap.object_ref == sweep.root_cnode_id {
+            return;
+        }
+        // REV-03/REV-09 (ruling 10): a truncated candidate
+        // is real deferred work — counted retained and
+        // flagged for the generic sweep, never silent.
+        if sweep
+            .candidates
+            .push((
+                slot_cap.cap_type,
+                ObjectHandle {
+                    id: slot_cap.object_ref,
+                    generation: slot_cap.object_gen,
+                },
+            ))
+            .is_err()
+        {
+            sweep.omitted += 1;
+            mark_orphan_work();
+        }
+    }
+
+    /// F-10: the original O(all CNode slots) sweep — every slot of every
+    /// registry CNode whose cap carries a dead CDT edge is removed. The
+    /// reference semantics; the fallback whenever the index cannot answer.
+    fn revoke_sweep_full(&mut self, cdt: &CapDerivationTree, sweep: &mut RevokeSweep) {
+        for cnode_slot in self.cnodes.iter_mut() {
+            let Some(cnode) = cnode_slot.object.as_mut() else {
+                continue;
+            };
+            for slot_idx in 0..cnode.num_slots() {
+                if let Some(slot_cap) = cnode.get(slot_idx) {
+                    if slot_cap.cdt_node != CDT_NODE_NONE
+                        && !cdt.is_valid_at(slot_cap.cdt_node, slot_cap.cdt_gen)
+                    {
+                        cnode.remove(slot_idx);
+                        Self::revoke_sweep_take(sweep, slot_cap);
+                    }
+                }
+            }
+        }
+    }
+
+    /// F-10: the indexed sweep — only the slots holding a node the last
+    /// `cdt.revoke` freed. Returns `false` WITHOUT touching any slot when
+    /// the reverse index cannot answer exactly; the caller then runs
+    /// [`Self::revoke_sweep_full`]. Slots are visited in the full sweep's
+    /// order (registry index, then slot index) so the bounded candidate
+    /// list — and its truncation — is identical. A held slot in a CNode
+    /// outside the registry is skipped, exactly as the full sweep (which
+    /// only walks the registry) skips it.
+    ///
+    /// Cost: O(k) index lookups + O(R log R) for the R ≤ 256 registry
+    /// CNodes + O(k log k) sort, k = freed nodes — independent of how
+    /// many slots exist.
+    fn revoke_sweep_indexed(&mut self, cdt: &CapDerivationTree, sweep: &mut RevokeSweep) -> bool {
+        let revoked = cdt.last_revoked();
+        if revoked.is_empty() {
+            return true;
+        }
+        let mut guard = F10_SWEEP_SCRATCH.lock();
+        let scratch = &mut *guard;
+        let Some(held) = super::cnode::cdt_slot_index_collect(revoked, &mut scratch.pool_slots)
+        else {
+            return false;
+        };
+        if held == 0 {
+            return true;
+        }
+        let mut ranges = 0usize;
+        for (ord, reg) in self.cnodes.iter().enumerate() {
+            if let Some(cnode) = reg.object.as_ref() {
+                scratch.ranges[ranges] = (
+                    cnode.pool_index() as u32,
+                    cnode.num_slots() as u32,
+                    ord as u32,
+                );
+                ranges += 1;
+            }
+        }
+        let ranges = &mut scratch.ranges[..ranges];
+        ranges.sort_unstable_by_key(|r| r.0);
+        let mut keys = 0usize;
+        for &at in &scratch.pool_slots[..held] {
+            let pos = ranges.partition_point(|r| r.0 <= at);
+            if pos == 0 {
+                continue;
+            }
+            let (start, len, ord) = ranges[pos - 1];
+            let offset = at - start;
+            if offset >= len {
+                continue;
+            }
+            scratch.keys[keys] = (u64::from(ord) << 32) | u64::from(offset);
+            keys += 1;
+        }
+        let keys = &mut scratch.keys[..keys];
+        keys.sort_unstable();
+        for &key in keys.iter() {
+            let ord = (key >> 32) as usize;
+            let slot_idx = (key & 0xFFFF_FFFF) as usize;
+            let Some(cnode) = self.cnodes[ord].object.as_mut() else {
+                continue;
+            };
+            if let Some(slot_cap) = cnode.get(slot_idx) {
+                if slot_cap.cdt_node != CDT_NODE_NONE
+                    && !cdt.is_valid_at(slot_cap.cdt_node, slot_cap.cdt_gen)
+                {
+                    cnode.remove(slot_idx);
+                    Self::revoke_sweep_take(sweep, slot_cap);
+                }
+            }
+        }
+        true
     }
 
     /// LANE-09 spawn-pool cycle reset (`SYS_UNTYPED_RESET`).
@@ -5011,6 +5226,7 @@ impl CapabilitySpace {
             // transaction after earlier caps were already deposited,
             // silently breaking atomicity. Funnel policy changes belong
             // in the validation phase.
+            f10_note_inserted_edge(&derived);
             let replaced = receiver.insert(slots[index] as usize, derived);
             debug_assert!(replaced.is_none());
         }
@@ -5178,6 +5394,7 @@ impl CapabilitySpace {
         cap: Capability,
     ) -> Result<(), &'static str> {
         let cnode = self.cnode_mut(cnode_id).ok_or("invalid CNode object")?;
+        f10_note_inserted_edge(&cap);
         if cnode.insert(slot, cap).is_some() {
             return Err("slot was occupied");
         }
@@ -6375,6 +6592,11 @@ impl CapabilitySpace {
                     }
                 }
             }
+            // F-10: this total sweep just removed every dead-edge cap from
+            // every registry CNode (the edges the destroy revoked above
+            // included) — the CNode slot index is exact again, so the
+            // next SYS_CNODE_REVOKE may take the indexed sweep.
+            super::cnode::cdt_slot_index_set_stale(false);
             drop(cdt);
         }
 

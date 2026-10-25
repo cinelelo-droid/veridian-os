@@ -214,6 +214,9 @@ pub struct CapDerivationTree {
     /// grew past a few thousand.
     to_visit: [CdtNodeId; MAX_CDT_NODES],
     post_order: [CdtNodeId; MAX_CDT_NODES],
+    /// F-10: number of valid entries of `post_order` left by the last
+    /// `revoke` — the node ids it freed (`last_revoked`).
+    post_order_len: usize,
     /// Lane-09: per-principal live-node counters, indexed by root-CNode
     /// slot id (slot 0 is unused — ids are 1-based).
     quotas: [PrincipalQuota; MAX_CDT_PRINCIPALS + 1],
@@ -228,6 +231,7 @@ impl CapDerivationTree {
             nodes: [CdtEntry::empty(); MAX_CDT_NODES],
             to_visit: [CDT_NONE; MAX_CDT_NODES],
             post_order: [CDT_NONE; MAX_CDT_NODES],
+            post_order_len: 0,
             quotas: [PrincipalQuota::empty(); MAX_CDT_PRINCIPALS + 1],
             free_head: CDT_NONE,
             count: 0,
@@ -240,6 +244,11 @@ impl CapDerivationTree {
         // re-`init` the static CDT between fixtures and would otherwise
         // inherit stale charges.
         self.quotas = [PrincipalQuota::empty(); MAX_CDT_PRINCIPALS + 1];
+        // F-10: a re-init frees every node without `revoke`, so caps still
+        // sitting in slots may now carry dead edges — the next revoke must
+        // take the full sweep.
+        self.post_order_len = 0;
+        super::cnode::cdt_slot_index_mark_stale();
         let actual_cap = capacity.min(MAX_CDT_NODES);
         if actual_cap == 0 {
             // No slots to provision: leave the CDT empty and unusable rather
@@ -318,7 +327,15 @@ impl CapDerivationTree {
     }
 
     /// Revoke a node and all its descendants.
+    ///
+    /// F-10: the freed ids are left in [`Self::last_revoked`] until the
+    /// next `revoke`, and if any of them is still held by a CNode slot
+    /// the slot index is flagged stale (`cnode::cdt_slot_index_note_freed`)
+    /// so a later `SYS_CNODE_REVOKE` falls back to the full sweep — the
+    /// SYS_CNODE_REVOKE path itself sweeps its own set and restores the
+    /// flag.
     pub fn revoke(&mut self, node: CdtNodeId) {
+        self.post_order_len = 0;
         if node == CDT_NONE {
             return;
         }
@@ -382,6 +399,16 @@ impl CapDerivationTree {
 
             self.free_node(revoked);
         }
+        self.post_order_len = post_order_count;
+        super::cnode::cdt_slot_index_note_freed(&self.post_order[..post_order_count]);
+    }
+
+    /// F-10: node ids freed by the most recent [`Self::revoke`] (target
+    /// and every descendant), in pre-order. Empty after `init` or a no-op
+    /// revoke. Entries skipped during the free pass (already unallocated)
+    /// are included; they hold no slot, so the indexed sweep ignores them.
+    pub fn last_revoked(&self) -> &[CdtNodeId] {
+        &self.post_order[..self.post_order_len]
     }
 
     /// F-10 (option b): number of live direct children of `node` — the
