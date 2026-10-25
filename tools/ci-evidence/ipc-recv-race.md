@@ -66,6 +66,11 @@ atomic: the deadline stayed armed between the pop gate and the wake.
 
 ## (3) Caps transferred before a refused reply — assessed, NOT rolled back (documented)
 
+> **Superseded by hark/ipc-cap-commit (IPC-CC):** the deposit now happens inside the commit
+> (prepare under CAP_SPACE, publish iff committed, else abort) for the reply and the three
+> SYS_SEND/SYS_CALL store sites — see tools/ci-evidence/ipc-cap-commit.md. The text below is the
+> original IPC-RR assessment.
+
 `SYS_REPLY_RECV` deposits the reply caps into the client CSpace before the frame-write commit
 gate; if the gate then refuses (timed out / slot turned over) the caps stay. Not rolled back:
 - They are GRANT-right copies (CDT-derived, holder-pays, charged to the client) that the
