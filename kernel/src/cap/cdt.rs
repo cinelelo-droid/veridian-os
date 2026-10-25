@@ -384,6 +384,34 @@ impl CapDerivationTree {
         }
     }
 
+    /// F-10 (option b): number of live direct children of `node` — the
+    /// derivations (mint / copy / IPC deposit / spawn install) a revoke of
+    /// `node` would sweep besides `node` itself. `0` means a revoke of
+    /// `node` is a pure self-delete of a leaf; `>0` means a subtree
+    /// revoke. Bounded by `MAX_CDT_NODES` iterations (a sibling chain can
+    /// never legitimately exceed the pool; the cap only terminates a
+    /// corruption-only cycle). A stale / free `node` has no children.
+    pub fn live_child_count(&self, node: CdtNodeId) -> usize {
+        if !self.is_allocated_valid(node) {
+            return 0;
+        }
+        let mut n = 0usize;
+        let mut child = self.nodes[node as usize].first_child;
+        let mut steps = 0usize;
+        while child != CDT_NONE && steps < MAX_CDT_NODES {
+            let idx = child as usize;
+            if idx >= MAX_CDT_NODES {
+                break;
+            }
+            if self.nodes[idx].allocated && self.nodes[idx].valid {
+                n += 1;
+            }
+            child = self.nodes[idx].next_sibling;
+            steps += 1;
+        }
+        n
+    }
+
     /// R-19-1: check if `node` is a live, non-revoked, unrecycled CDT edge
     /// with the exact generation `gen`.
     pub fn is_valid_at(&self, node: CdtNodeId, generation: u32) -> bool {

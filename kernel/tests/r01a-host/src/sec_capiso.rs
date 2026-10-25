@@ -1185,7 +1185,21 @@ mod tests {
         );
         // A CDT child of the sender's edge, so the owner keeps lifecycle
         // authority: one sender-side revoke sweeps the foreign copy.
-        space.test_revoke_cap(root, 5).expect("revoke iomem source");
+        // F-10 option (b): the REVOKE-less mint (slot 5) now has a live
+        // descendant, so revoking IT is a subtree revoke and is refused;
+        // the owner exercises lifecycle authority through the
+        // REVOKE-bearing original (slot 4), which sweeps 5 and the copy.
+        assert_eq!(
+            space.test_revoke_cap(root, 5),
+            Err(crate::cap::space::F10_ERR_SUBTREE_REVOKE_NEEDS_REVOKE),
+            "subtree revoke without REVOKE is refused"
+        );
+        assert!(
+            space.test_slot_cap(receiver, slots[0] as usize).is_some(),
+            "refused revoke swept nothing"
+        );
+        space.test_revoke_cap(root, 4).expect("revoke iomem original");
+        assert!(space.test_slot_cap(root, 5).is_none(), "mint swept with the original");
         assert!(
             space.test_slot_cap(receiver, slots[0] as usize).is_none(),
             "owner's revoke collapses the deposited IoMem cap"

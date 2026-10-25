@@ -53,3 +53,15 @@ consumo desta sessão estabeleceu os factos:
    contrato; o loader do init deve mantê-la.
 - Boot smoke default obrigatório após qualquer mudança nestes ficheiros
    (executado e PASS nesta sessão).
+
+## Adenda 2026-10-25 — F-10 (direito REVOKE em `SYS_CNODE_REVOKE`)
+
+O cap de self-TCB (slot 0 dos filhos do init) continua **WRITE-only**.
+O F-10 passou a exigir `CapRights::REVOKE` apenas para um revoke de
+**subtree** (o cap alvo tem descendentes vivos na CDT); apagar uma
+**folha** (sem descendentes) remove só a autoridade do próprio chamador e
+continua permitido sem REVOKE (opção (b), divisão Delete/Revoke ao estilo
+seL4). Assim o `spawn_exit`/`hello` continuam a libertar o self-TCB antes
+de `SYS_PROCESS_EXIT` sem que o loader tenha de lhes dar REVOKE, o que
+violaria este ADR. Detalhe em `docs/hark-security-findings-c3073c1.md`
+§F-10.
