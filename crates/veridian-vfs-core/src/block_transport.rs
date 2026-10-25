@@ -378,17 +378,14 @@ where
     /// persists, then the candidate table commits to memory — a failure
     /// at either device step leaves the mounted table untouched and the
     /// on-disk superblock uncommitted or unchanged (fail-closed).
-    /// Rejections: an empty, over-long, non-ASCII, or '/'-carrying name
+    /// Rejections: an empty, over-long, non-ASCII, '/'- or NUL-carrying name
     /// (`InvalidInput`), `byte_len` 0 (`InvalidInput`) or past
     /// [`D1_CREATE_MAX_BYTES`] (`FileTooLarge`), a name already present
     /// (`AlreadyExists`), a full table (`NoSpace`). Mints no handle —
     /// the created file opens through the usual `send_open` path.
     pub fn create_entry(&mut self, name: &[u8], byte_len: u64) -> VfsResult<()> {
         let name = name.strip_prefix(b"/").unwrap_or(name);
-        if name.is_empty()
-            || name.len() > D1_NAME_LEN
-            || name.iter().any(|&byte| !byte.is_ascii() || byte == b'/')
-        {
+        if !Self::storable_name(name) {
             return Err(VfsError::InvalidInput);
         }
         if byte_len == 0 {
@@ -619,7 +616,8 @@ where
     /// high-water, which a client-side copy+delete could never claim.
     ///
     /// Rejections — all before any sector moves: either name empty,
-    /// over-long, non-ASCII, or '/'-carrying (`InvalidInput`); the
+    /// over-long, non-ASCII, or '/'-carrying, or the new name carrying
+    /// a NUL (`InvalidInput`); the
     /// source not in the table (`NotFound`); the destination name
     /// already present (`AlreadyExists` — the flat layout's create
     /// uniqueness carried into rename, so `mv` can never silently
@@ -664,12 +662,7 @@ where
     ) -> VfsResult<(u64, bool)> {
         let old_name = old_name.strip_prefix(b"/").unwrap_or(old_name);
         let new_name = new_name.strip_prefix(b"/").unwrap_or(new_name);
-        if new_name.is_empty()
-            || new_name.len() > D1_NAME_LEN
-            || new_name
-                .iter()
-                .any(|&byte| !byte.is_ascii() || byte == b'/')
-        {
+        if !Self::storable_name(new_name) {
             return Err(VfsError::InvalidInput);
         }
         if old_name.is_empty() || old_name.len() > D1_NAME_LEN {
@@ -888,6 +881,23 @@ where
             self.write_span(entry.lba_start, 0, payload)?;
         }
         Ok(new_len)
+    }
+
+    /// A name the table may PERSIST (create's name, rename's
+    /// destination): non-empty, at most [`D1_NAME_LEN`] bytes, ASCII,
+    /// no '/', and no NUL. The on-disk name field is NUL-padded and
+    /// the mount probe reads it up to the first NUL, then requires the
+    /// padding to be all zero — a stored "a\0b" re-mounts as an error
+    /// (the whole volume stops mounting) and "a\0" re-reads as "a",
+    /// a duplicate of a live "a" (found by tools/fuzz `vrd1fs`). The
+    /// predicate is exactly the mount probe's per-name acceptance, so
+    /// every persisted table re-mounts.
+    fn storable_name(name: &[u8]) -> bool {
+        !name.is_empty()
+            && name.len() <= D1_NAME_LEN
+            && name
+                .iter()
+                .all(|&byte| byte.is_ascii() && byte != b'/' && byte != 0)
     }
 
     fn handle_index(&self, handle: VfsHandle, owner: ProcessId) -> Option<usize> {
@@ -2519,5 +2529,38 @@ mod tests {
         assert_eq!(transport.stat_name(b"new.bin"), None);
         let (_count, _mask, entries) = store_directory(&store);
         assert_eq!(entries[0].0, b"old.bin".to_vec());
+    }
+
+    /// tools/fuzz `vrd1fs` regression: create/rename used to persist a
+    /// name carrying NUL. The on-disk name field is NUL-padded and the
+    /// mount probe reads up to the first NUL then zero-checks the rest,
+    /// so "a\0b" made the NEXT mount fail (the volume stopped mounting)
+    /// and "hello.txt\0" re-read as a duplicate of "hello.txt". Both
+    /// now refuse with InvalidInput before any sector moves, and the
+    /// persisted image keeps re-mounting.
+    #[test]
+    fn create_and_rename_refuse_nul_names_so_the_volume_still_mounts() {
+        let mut sectors = image(&[(b"hello.txt", 1, b"hi")]);
+        sectors.resize(8, [0u8; D1_SECTOR_SIZE]);
+        let (store, mut transport) = writable_transport(sectors);
+        let before = store.lock().unwrap().clone();
+        for bad in [&b"a\0b"[..], b"hello.txt\0", b"\0", b"/x\0"] {
+            assert_eq!(transport.create_entry(bad, 16), Err(VfsError::InvalidInput));
+            assert_eq!(
+                transport.rename_entry(b"hello.txt", bad),
+                Err(VfsError::InvalidInput)
+            );
+            assert_eq!(
+                transport.rename_entry_over(b"hello.txt", bad),
+                Err(VfsError::InvalidInput)
+            );
+        }
+        assert!(*store.lock().unwrap() == before, "no sector may move");
+        transport.create_entry(b"ok.bin", 16).unwrap();
+        transport.rename_entry(b"ok.bin", b"renamed.bin").unwrap();
+        let persisted = store.lock().unwrap().clone();
+        let (_s2, remounted) = writable_transport(persisted);
+        assert_eq!(remounted.stat_name(b"renamed.bin"), Some((16, true)));
+        assert_eq!(remounted.stat_name(b"hello.txt"), Some((2, false)));
     }
 }
