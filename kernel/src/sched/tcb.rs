@@ -587,6 +587,11 @@ impl Tcb {
     /// `arm_ipc_timeout` (receiver still mid-park) from re-arming it.
     pub fn set_pending_ipc(&mut self, pending: PendingIpc) {
         self.pending_ipc = Some(pending);
+        if self.ipc_deadline != 0 {
+            // IPCRR-PROBE (temporary): a store into a wait with a live
+            // armed deadline — the race surface the disarm closes.
+            crate::serial_println!("[IPCRR] store disarmed live recv deadline tid={}", self.tid);
+        }
         self.ipc_deadline = 0;
         self.ipc_wait_committed = true;
     }
