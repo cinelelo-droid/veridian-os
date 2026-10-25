@@ -692,43 +692,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // frame with the reply result — the wake must return
                         // what the frame carries, never discard it.
                         unsafe { core::ptr::write_volatile(&mut frame.rax, 0) };
-                        // IPCRR-PROBE (temporary): widen the queued-but-
-                        // still-running window (~2 ms TSC) so a receiver on
-                        // another core pops this SEND mid-park, then report
-                        // what the pop left behind.
-                        crate::serial_println!("[IPCRR] SEND queued idx={} r15={}", sender_idx, frame.r15);
-                        let ipcrr_midpark = {
-                            let t0 = unsafe { core::arch::x86_64::_rdtsc() };
-                            while unsafe { core::arch::x86_64::_rdtsc() }.wrapping_sub(t0) < 2_000_000 {
-                                core::hint::spin_loop();
-                            }
-                            let queued = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                                ep.send_head() == Some(sender_idx)
-                            })
-                            .unwrap_or(false)
-                                || scheduler::with_tcb_mut(sender_idx, |tcb| tcb.prev_blocked.is_some())
-                                    .unwrap_or(false);
-                            let st = scheduler::with_tcb_mut(sender_idx, |tcb| tcb.state);
-                            if !queued {
-                                crate::serial_println!(
-                                    "[IPCRR] midpark SEND popped idx={} state={:?} r15={}",
-                                    sender_idx,
-                                    st,
-                                    frame.r15
-                                );
-                            }
-                            !queued
-                        };
                         if !arm_ipc_timeout_from_frame(frame) {
                             return SYS_ERR_TIMER_EXHAUSTED;
                         }
                         scheduler::block_current(ThreadState::BlockedOnSend);
-                        if ipcrr_midpark {
-                            crate::serial_println!(
-                                "[IPCRR] midpark SEND idx={} resumed",
-                                sender_idx
-                            );
-                        }
                         if ipc_timed_out() {
                             return SYS_ERR_IPC_TIMEOUT;
                         }
