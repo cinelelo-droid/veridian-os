@@ -13166,6 +13166,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| U82 |", /* Structured editing END row. */
         "| U83 |", /* Native process diagnostics END row. */
         "| U84 |", /* View organisation END row. */
+        "| U85 |", /* Native file discovery END row. */
         "| U4 |",
         "| U5 |",
         "| U6 |",

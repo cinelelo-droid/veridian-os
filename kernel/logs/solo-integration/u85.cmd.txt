@@ -1,0 +1,10 @@
+TIMESTAMP: 2026-10-25 UTC
+RUNNER: Codex; production model host regressions; QEMU TCG CPUmax smp1 Bochs800x600 icount3
+BASE: 12f7d21f46623df82f9f82903cfdb46776067521
+BRANCH: feat/u85-file-discovery
+COMMITS: implementation and observers; measured evidence; exact clean delivery HEAD in /workspace/scratch/u85-prepush-receipt.json.
+SCOPE: Five native file workflows: combined observed Disk/RAM index with fresh reads, named dynamic predicates, pinned directory metadata comparison, observed size summaries and sealed inventories to new Notes. Complete separate LIST responses; no cross-root atomic snapshot, content-equality or free-space claim. Session/RAM only.
+GATES: Full graphical regression, fresh principal library and selected source tests with inherited exclusions, physical native scenario. Six gates re-derived at clean delivery HEAD by verify-delivery.py; measured results in validation.json.
+FINDINGS: F-U85-TEST-GLOB-1 (n): an initial new test used a partial glob despite the existing whole-filename predicate. Corrected fixture to *number-0?.txt; production matcher unchanged. Exact initial source snapshot and failed log retained.
+DELIVERABLES: docs/U85_FILE_DISCOVERY.md; tools/check-u85-host.py; tools/check-u85-stack.py; tools/run-u85-tcg.py; kernel/logs/u85/validation.json
+never_touched: kernel/src; shared; init; libveridian; userland_rt; shell; tmpfs; VFS/PM/registry; manifest; frozen ABI; child grants; worker transports; file browser model; monitor; fonts and assets; themes and appearance; inherited staging and stack limits.

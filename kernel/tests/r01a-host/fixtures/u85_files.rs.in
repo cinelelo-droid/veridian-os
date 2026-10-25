@@ -1,0 +1,524 @@
+#[cfg(test)]
+mod u85_files {
+    use super::*;
+    use desktop_events::Event as E;
+    use files::{Root, Row, Snapshot};
+    use workbench::Tool;
+    fn name(s: &[u8]) -> [u8; 32] {
+        let mut out = [0; 32];
+        out[..s.len()].copy_from_slice(s);
+        out
+    }
+    fn row(s: &[u8], size: u64) -> Row {
+        Row {
+            name: name(s),
+            size,
+            directory: false,
+            executable: false,
+        }
+    }
+    fn snapshot(rows: &[Row]) -> Snapshot {
+        let mut s = Snapshot::EMPTY;
+        s.len = rows.len();
+        s.rows[..rows.len()].copy_from_slice(rows);
+        s
+    }
+    fn index() -> file_index::Index {
+        let mut i = file_index::Index::new();
+        i.observe(Root::Disk, 1, &snapshot(&[row(b"disk.txt", 11)]))
+            .unwrap();
+        i.observe(Root::Ram, 2, &Snapshot::EMPTY).unwrap();
+        i
+    }
+    fn w() -> workspace::Workspace {
+        let mut w = workspace::Workspace::new();
+        w.open(actions::App::Notes);
+        w.notes.apply_bytes(b"keep", true).unwrap();
+        w.discovery.index = index();
+        w
+    }
+    fn choose(w: &mut workspace::Workspace, t: Tool) {
+        workbench::activate(w, t);
+    }
+    fn complete(w: &mut workspace::Workspace, root: Root, token: usize, s: Snapshot) {
+        w.files.begin(root, token);
+        assert!(w.files.complete(token, s));
+        file_discovery::accept(w, token);
+    }
+    #[test]
+    fn catalogue_preserves_prior_ids_and_adds_five_file_workflows() {
+        assert_eq!(Tool::LayoutExchange as usize, 76);
+        assert_eq!(Tool::FileIndex as usize, 77);
+        assert_eq!(Tool::FileInventory as usize, 81);
+        assert_eq!(workbench::CATALOG.len(), 82);
+        for (i, e) in workbench::CATALOG.iter().enumerate() {
+            assert_eq!(e.tool as usize, i);
+        }
+    }
+    #[test]
+    fn unknown_root_is_not_an_observed_empty_directory() {
+        let mut i = file_index::Index::new();
+        assert_eq!(i.ready(), 0);
+        assert!(i.pin().is_err());
+        i.observe(Root::Ram, 1, &Snapshot::EMPTY).unwrap();
+        assert_eq!(i.ready(), 2);
+        assert!(i.pin().is_err());
+        assert_eq!(i.current[0].sequence, 0);
+        assert_eq!(i.current[1].sequence, 1);
+    }
+    #[test]
+    fn malformed_snapshots_leave_all_last_good_rows_and_counters_unchanged() {
+        let mut i = index();
+        let epoch = i.epoch;
+        let id = i.current[0].entries[0].id;
+        for kind in 0..5 {
+            let mut s = snapshot(&[row(b"ok", 5)]);
+            match kind {
+                0 => s.len = 17,
+                1 => s.rows[0].name = [0; 32],
+                2 => s.rows[0].name = name(b"bad/name"),
+                3 => {
+                    s.len = 2;
+                    s.rows[1] = s.rows[0];
+                }
+                _ => s.rows[0].name[4] = 1,
+            };
+            assert!(i.observe(Root::Disk, 3, &s).is_err());
+            assert_eq!(i.epoch, epoch);
+            assert_eq!(i.current[0].entries[0].id, id);
+            assert_eq!(i.current[0].entries[0].row.name, name(b"disk.txt"));
+        }
+    }
+    #[test]
+    fn duplicate_receipt_is_inert_but_ambiguous_payload_is_refused() {
+        let mut i = index();
+        let before = i.epoch;
+        assert!(
+            !i.observe(Root::Disk, 1, &snapshot(&[row(b"disk.txt", 11)]))
+                .unwrap()
+        );
+        assert!(
+            i.observe(Root::Disk, 1, &snapshot(&[row(b"disk.txt", 12)]))
+                .is_err()
+        );
+        assert_eq!(i.epoch, before);
+        assert!(i.observe(Root::Disk, 0, &Snapshot::EMPTY).is_err());
+    }
+    #[test]
+    fn stable_path_ids_survive_order_and_metadata_changes_but_not_observed_absence() {
+        let mut i = index();
+        let id = i.current[0].entries[0].id;
+        i.observe(
+            Root::Disk,
+            3,
+            &snapshot(&[row(b"other", 4), row(b"disk.txt", 12)]),
+        )
+        .unwrap();
+        assert_eq!(i.current[0].entries[1].id, id);
+        i.observe(Root::Disk, 4, &Snapshot::EMPTY).unwrap();
+        assert!(i.lookup(id).is_none());
+        i.observe(Root::Disk, 5, &snapshot(&[row(b"disk.txt", 12)]))
+            .unwrap();
+        assert_ne!(i.current[0].entries[0].id, id);
+        assert!(i.lookup(id).is_none());
+    }
+    #[test]
+    fn stale_browser_completion_never_enters_discovery() {
+        let mut w = w();
+        let epoch = w.discovery.index.epoch;
+        w.files.begin(Root::Ram, 9);
+        if w.files.complete(8, snapshot(&[row(b"old", 1)])) {
+            file_discovery::accept(&mut w, 8);
+        }
+        assert_eq!(w.discovery.index.epoch, epoch);
+        assert!(w.files.loading);
+        assert!(w.files.complete(9, snapshot(&[row(b"new", 2)])));
+        file_discovery::accept(&mut w, 9);
+        assert_eq!(
+            w.discovery.index.current[1].entries[0].row.name,
+            name(b"new")
+        );
+    }
+    #[test]
+    fn failure_preserves_data_and_pinned_baseline_and_reports_the_error() {
+        let mut w = w();
+        w.discovery.index.pin().unwrap();
+        let epoch = w.discovery.index.epoch;
+        complete(&mut w, Root::Disk, 8, Snapshot::failed("deadline"));
+        assert_eq!(w.discovery.index.epoch, epoch);
+        assert_eq!(w.discovery.index.errors[0], Some("deadline"));
+        assert_eq!(w.discovery.index.base[0].entries[0].row.size, 11);
+        assert_eq!(w.discovery.index.current[0].entries[0].row.size, 11);
+        assert!(w.discovery.index.pin().is_err());
+    }
+    #[test]
+    fn entire_observation_preflights_id_and_revision_exhaustion() {
+        for kind in 0..3 {
+            let mut i = index();
+            match kind {
+                0 => i.next = u64::MAX - 1,
+                1 => i.epoch = u64::MAX,
+                _ => i.current[1].sequence = u64::MAX,
+            };
+            let epoch = i.epoch;
+            assert!(
+                i.observe(Root::Ram, 8, &snapshot(&[row(b"a", 1), row(b"b", 2)]))
+                    .is_err()
+            );
+            assert_eq!(i.current[1].len, 0);
+            assert_eq!(i.epoch, epoch);
+        }
+    }
+    #[test]
+    fn metadata_comparison_distinguishes_new_missing_changed_and_reobserved() {
+        let mut i = index();
+        i.pin().unwrap();
+        i.observe(
+            Root::Disk,
+            3,
+            &snapshot(&[row(b"disk.txt", 12), row(b"new", 0)]),
+        )
+        .unwrap();
+        assert_eq!(i.delta_count(b"", 0), 2);
+        assert_eq!(i.delta(b"disk", 0, 0).unwrap().kind, 3);
+        assert_eq!(i.delta(b"new", 0, 0).unwrap().kind, 1);
+        i.observe(Root::Disk, 4, &Snapshot::EMPTY).unwrap();
+        assert_eq!(i.delta(b"disk", 0, 0).unwrap().kind, 2);
+        i.observe(Root::Disk, 5, &snapshot(&[row(b"disk.txt", 11)]))
+            .unwrap();
+        assert_eq!(i.delta(b"disk", 0, 0).unwrap().kind, 4);
+    }
+    #[test]
+    fn flags_changes_are_visible_and_equal_metadata_does_not_assert_equal_contents() {
+        let mut i = index();
+        i.pin().unwrap();
+        i.observe(Root::Disk, 3, &snapshot(&[row(b"disk.txt", 11)]))
+            .unwrap();
+        assert_eq!(i.delta_count(b"", 0), 0);
+        let mut r = row(b"disk.txt", 11);
+        r.executable = true;
+        i.observe(Root::Disk, 4, &snapshot(&[r])).unwrap();
+        let d = i.delta(b"", 0, 0).unwrap();
+        assert_eq!((d.kind, d.before_flags, d.after_flags), (3, 1, 5));
+    }
+    #[test]
+    fn strict_query_grammar_never_widens_invalid_or_overflowed_terms() {
+        for q in [
+            b"min:".as_slice(),
+            b"max:-1",
+            b"min:18446744073709551616",
+            b"min:8 max:3",
+            b"root:tmp",
+            b"type:any",
+            b"ext:",
+            b"!",
+            b"x\n",
+        ] {
+            assert!(file_index::query_valid(q, 0).is_err());
+        }
+        assert!(file_index::query_valid(b"", 3).is_err());
+        let i = index();
+        assert_eq!(i.count(b"*.TXT min:0xA max:12 type:file !other", 1), 1);
+        assert_eq!(i.count(b"disk", 2), 0);
+    }
+    #[test]
+    fn totals_respect_roots_filters_and_categories_without_counting_directory_sizes() {
+        let mut i = index();
+        let mut dir = row(b"folder", u64::MAX);
+        dir.directory = true;
+        let mut exec = row(b"app", 5);
+        exec.executable = true;
+        i.observe(
+            Root::Ram,
+            4,
+            &snapshot(&[row(b"a.JSON", 7), dir, exec, row(b"note.md", 3)]),
+        )
+        .unwrap();
+        let all = file_index::totals(&i, b"", 0, None).unwrap();
+        assert_eq!(
+            (all.files, all.directories, all.bytes, all.executable),
+            (4, 1, 26, 1)
+        );
+        assert_eq!(file_index::totals(&i, b"", 2, Some(3)).unwrap().bytes, 7);
+        assert_eq!(file_index::totals(&i, b"*.md", 0, None).unwrap().bytes, 3);
+    }
+    #[test]
+    fn sum_overflow_is_explicit_and_does_not_overwrite_preview() {
+        let mut i = index();
+        i.observe(Root::Ram, 4, &snapshot(&[row(b"huge", u64::MAX)]))
+            .unwrap();
+        assert!(file_index::totals(&i, b"", 0, None).is_err());
+        let mut out = buffer::Buffer::new();
+        out.insert(b"old");
+        assert!(file_inventory::prepare(&i, 2, b"", 0, 0, &mut out).is_err());
+        assert_eq!(out.value(), b"old");
+    }
+    #[test]
+    fn narrow_bar_scaling_matches_independent_wide_integer_reference() {
+        let mut seed = 98u64;
+        for _ in 0..4096 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let total = seed.max(1);
+            let value = seed.rotate_left(23) % total;
+            assert_eq!(
+                file_index::bar(value, total),
+                (u128::from(value) * 256 / u128::from(total)) as usize
+            );
+        }
+        assert_eq!(file_index::bar(u64::MAX - 1, u64::MAX), 255);
+        assert_eq!(file_index::bar(u64::MAX, u64::MAX), 256);
+        assert_eq!(file_index::bar(0, 0), 0);
+    }
+    #[test]
+    fn saved_queries_keep_ids_across_edits_and_never_reuse_removed_ids() {
+        let mut l = saved_file_search::Library::new();
+        let id = l.save(b"Text", b"ext:txt", 2, None).unwrap();
+        l.save(b"Docs", b"*.md", 0, Some(id)).unwrap();
+        assert_eq!(l.at(id).unwrap().query.value(), b"*.md");
+        l.remove(id).unwrap();
+        let next = l.save(b"New", b"", 0, None).unwrap();
+        assert_ne!(id, next);
+        assert!(l.at(id).is_none());
+    }
+    #[test]
+    fn full_library_bad_queries_and_exhaustion_refuse_atomically() {
+        let mut l = saved_file_search::Library::new();
+        for _ in 0..8 {
+            l.save(b"ok", b"", 0, None).unwrap();
+        }
+        let version = l.version;
+        assert!(l.save(b"full", b"", 0, None).is_err());
+        assert_eq!(l.version, version);
+        assert!(l.save(b"bad", b"min:!", 0, Some(1)).is_err());
+        l.version = u64::MAX;
+        assert!(l.remove(1).is_err());
+        assert_eq!(l.len, 8);
+        let mut fresh = saved_file_search::Library::new();
+        fresh.next = u64::MAX;
+        assert!(fresh.save(b"ok", b"", 0, None).is_err());
+        assert_eq!(fresh.len, 0);
+    }
+    #[test]
+    fn replacing_loaded_query_requires_repeat_and_unchanged_library_revision() {
+        let mut w = w();
+        choose(&mut w, Tool::SavedFileSearch);
+        w.discovery.name.insert(b"Docs");
+        w.discovery.input.insert(b"*.txt");
+        file_discovery::save_search(&mut w, false).unwrap();
+        w.discovery.input.key(b'!');
+        assert!(file_discovery::save_search(&mut w, true).is_err());
+        assert_eq!(w.discovery.searches.at(1).unwrap().query.value(), b"*.txt");
+        file_discovery::save_search(&mut w, true).unwrap();
+        assert_eq!(w.discovery.searches.at(1).unwrap().query.value(), b"*.txt!");
+        w.discovery.searches.save(b"Other", b"", 0, None).unwrap();
+        assert!(file_discovery::save_search(&mut w, true).is_err());
+    }
+    #[test]
+    fn saved_predicate_picks_up_future_observations_without_copying_rows() {
+        let mut w = w();
+        let id = w
+            .discovery
+            .searches
+            .save(b"Future", b"future*", 2, None)
+            .unwrap();
+        assert_eq!(w.discovery.index.count(b"future*", 2), 0);
+        complete(&mut w, Root::Ram, 4, snapshot(&[row(b"future.txt", 4)]));
+        choose(&mut w, Tool::SavedFileSearch);
+        w.discovery.selected = Some(id);
+        file_discovery::use_search(&mut w).unwrap();
+        assert_eq!(w.workbench.mode, workbench::Mode::Tool(Tool::FileIndex));
+        assert_eq!(file_discovery::count(&w, Tool::FileIndex), 1);
+    }
+    #[test]
+    fn removed_selection_is_never_redirected_to_recreated_path() {
+        let mut w = w();
+        choose(&mut w, Tool::FileIndex);
+        let id = w.discovery.selected.unwrap();
+        complete(&mut w, Root::Disk, 5, Snapshot::EMPTY);
+        assert!(w.discovery.selected.is_none());
+        complete(&mut w, Root::Disk, 6, snapshot(&[row(b"disk.txt", 11)]));
+        assert!(w.discovery.selected.is_none());
+        assert!(w.discovery.index.lookup(id).is_none());
+        assert!(file_discovery::open(&mut w).is_err());
+    }
+    #[test]
+    fn opening_requests_fresh_read_for_the_exact_root_and_path() {
+        let mut w = w();
+        choose(&mut w, Tool::FileIndex);
+        let command = file_discovery::open(&mut w).unwrap();
+        match command {
+            workspace::Command::File(files::Change::ReadAt(place)) => {
+                assert_eq!(place.root, Root::Disk);
+                assert_eq!(place.name, name(b"disk.txt"));
+            }
+            _ => panic!("not a fresh read"),
+        };
+        assert!(!w.workbench.open);
+        assert_eq!(w.active, actions::App::Files);
+    }
+    #[test]
+    fn overflow_preflight_preserves_prior_preview_and_pages_cover_filtered_rows() {
+        let mut i = index();
+        let rows: Vec<Row> = (0..16)
+            .map(|n| {
+                row(
+                    format!("long-file-name-number-{n:02}.txt").as_bytes(),
+                    u64::MAX - 1,
+                )
+            })
+            .collect();
+        i.observe(Root::Disk, 3, &snapshot(&rows)).unwrap();
+        i.observe(Root::Ram, 4, &snapshot(&rows)).unwrap();
+        let mut out = buffer::Buffer::new();
+        out.insert(b"old");
+        assert!(file_inventory::prepare(&i, 3, b"", 0, 0, &mut out).is_err());
+        assert_eq!(out.value(), b"old");
+        assert_eq!(file_inventory::pages(&i, 0, b"*number-0?.txt", 2), 4);
+        let mut all = String::new();
+        for page in 0..4 {
+            file_inventory::prepare(&i, 0, b"*number-0?.txt", 2, page, &mut out).unwrap();
+            all.push_str(core::str::from_utf8(out.value()).unwrap());
+        }
+        for n in 0..10 {
+            assert_eq!(
+                all.matches(&format!("tmp:long-file-name-number-{n:02}.txt"))
+                    .count(),
+                1
+            );
+        }
+        assert!(file_inventory::prepare(&i, 0, b"*number-0?.txt", 2, 4, &mut out).is_err());
+    }
+    #[test]
+    fn delta_report_applies_filter_and_needs_a_base() {
+        let mut i = index();
+        let mut out = buffer::Buffer::new();
+        assert!(file_inventory::prepare(&i, 1, b"", 0, 0, &mut out).is_err());
+        i.pin().unwrap();
+        i.observe(
+            Root::Ram,
+            3,
+            &snapshot(&[row(b"new.txt", 4), row(b"hidden.bin", 8)]),
+        )
+        .unwrap();
+        file_inventory::prepare(&i, 1, b"ext:txt", 2, 0, &mut out).unwrap();
+        let text = core::str::from_utf8(out.value()).unwrap();
+        assert!(text.contains("Novo tmp:new.txt bytes - > 4 flags 0 > 1"));
+        assert!(!text.contains("hidden.bin"));
+    }
+    #[test]
+    fn report_creates_new_note_and_preserves_original_while_full_or_stale_refuses() {
+        let mut w = w();
+        choose(&mut w, Tool::FileInventory);
+        file_discovery::plan(&mut w).unwrap();
+        complete(&mut w, Root::Ram, 4, snapshot(&[row(b"new", 1)]));
+        assert!(file_discovery::export(&mut w).is_err());
+        assert_eq!(w.notes.notebook.count(), 1);
+        file_discovery::plan(&mut w).unwrap();
+        file_discovery::export(&mut w).unwrap();
+        assert_eq!(w.notes.notebook.count(), 2);
+        assert!(
+            w.notes
+                .document
+                .text
+                .value()
+                .starts_with(b"VERIDIAN FICHEIROS 1\n")
+        );
+        w.notes.switch_tab(0).unwrap();
+        assert_eq!(w.notes.document.text.value(), b"keep");
+        for _ in 0..2 {
+            w.notes.new_tab().unwrap();
+        }
+        assert!(file_discovery::export(&mut w).is_err());
+        assert_eq!(w.notes.notebook.count(), 4);
+    }
+    #[test]
+    fn exhausted_note_identity_refuses_before_changing_existing_document() {
+        let mut w = w();
+        choose(&mut w, Tool::FileInventory);
+        file_discovery::plan(&mut w).unwrap();
+        w.notes.notebook.next_label = u64::MAX;
+        assert!(file_discovery::export(&mut w).is_err());
+        assert_eq!(w.notes.notebook.count(), 1);
+        assert_eq!(w.notes.document.text.value(), b"keep");
+    }
+    #[test]
+    fn failed_refresh_can_export_only_the_sealed_last_good_observation() {
+        let mut w = w();
+        choose(&mut w, Tool::FileInventory);
+        file_discovery::plan(&mut w).unwrap();
+        complete(&mut w, Root::Disk, 9, Snapshot::failed("deadline"));
+        file_discovery::export(&mut w).unwrap();
+        assert!(
+            core::str::from_utf8(w.notes.document.text.value())
+                .unwrap()
+                .contains("blk:disk.txt bytes=11")
+        );
+        assert_eq!(w.discovery.index.current[0].sequence, 1);
+    }
+    #[test]
+    fn inventory_scope_survives_typing_and_clicks_select_all_four_options() {
+        let mut w = w();
+        choose(&mut w, Tool::FileInventory);
+        w.handle(E::Click(160, 314));
+        assert_eq!(w.discovery.report_scope, 2);
+        w.handle(E::Key(b'd'));
+        assert_eq!(w.discovery.report_scope, 2);
+        w.handle(E::Click(160, 348));
+        assert_eq!(w.discovery.report_scope, 3);
+    }
+    #[test]
+    fn source_field_focus_and_delete_confirmation_use_stable_library_ids() {
+        let mut w = w();
+        w.discovery
+            .searches
+            .save(b"Docs", b"*.txt", 0, None)
+            .unwrap();
+        choose(&mut w, Tool::SavedFileSearch);
+        w.handle(E::Click(140, 210));
+        assert!(w.discovery.field);
+        w.handle(E::Click(140, 170));
+        assert!(!w.discovery.field);
+        assert!(file_discovery::action(&mut w, Tool::SavedFileSearch, 3).is_err());
+        w.handle(E::Key(b'x'));
+        assert!(file_discovery::action(&mut w, Tool::SavedFileSearch, 3).is_err());
+        assert_eq!(w.discovery.searches.len, 1);
+        file_discovery::action(&mut w, Tool::SavedFileSearch, 3).unwrap();
+        assert_eq!(w.discovery.searches.len, 0);
+    }
+    #[test]
+    fn all_five_views_reports_and_help_match_partial_paint_in_both_themes() {
+        for theme in theme::THEMES {
+            for tool in [
+                Tool::FileIndex,
+                Tool::SavedFileSearch,
+                Tool::DirectoryCompare,
+                Tool::StorageSummary,
+                Tool::FileInventory,
+            ] {
+                let mut w = w();
+                w.discovery.index.pin().unwrap();
+                w.discovery
+                    .index
+                    .observe(Root::Ram, 3, &snapshot(&[row(b"new.txt", 4)]))
+                    .unwrap();
+                choose(&mut w, tool);
+                let mut p = U55Pixels::new();
+                u65_scene(&w, &mut p, theme);
+                for e in [
+                    E::Key(b'n'),
+                    E::Key(8),
+                    E::Navigate(keyboard::Navigation::Down),
+                    E::Open(actions::App::Help),
+                    E::Key(27),
+                ] {
+                    u65_input(&mut w, e, &mut p, theme);
+                }
+                if tool == Tool::FileInventory {
+                    u65_input(&mut w, E::Click(134, 416), &mut p, theme);
+                    u65_input(&mut w, E::Click(268, 416), &mut p, theme);
+                }
+                assert_eq!(crate::note_guard::bytes(&w.notes, 0), b"keep");
+            }
+        }
+    }
+}

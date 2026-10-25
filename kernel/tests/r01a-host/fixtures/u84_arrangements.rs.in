@@ -27,7 +27,8 @@ mod u84_arrangements {
         assert_eq!(Tool::ProcessReport as usize, 71);
         assert_eq!(Tool::ViewManager as usize, 72);
         assert_eq!(Tool::LayoutExchange as usize, 76);
-        assert_eq!(workbench::CATALOG.len(), 77);
+        assert_eq!(workbench::CATALOG[76].tool, Tool::LayoutExchange);
+        assert!(workbench::CATALOG.len() >= 77);
         for (i, e) in workbench::CATALOG.iter().enumerate() {
             assert_eq!(e.tool as usize, i);
         }

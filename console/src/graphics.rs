@@ -74,12 +74,12 @@ pub fn cancel_pointer(id: usize) {
     print("[CONSOLE] pointer gesture cancelled\n");
 }
 
-fn load_files(browser: &mut files::Browser, root: files::Root) {
+fn load_files(workspace: &mut crate::workspace::Workspace, root: files::Root) {
     match file_exchange::EXCHANGE.request(file_exchange::Job::List(root)) {
-        Ok(token) => browser.begin(root, token),
+        Ok(token) => workspace.files.begin(root, token),
         Err(_) => {
-            browser.begin(root, 0);
-            browser.complete(0, files::Snapshot::failed("busy"));
+            workspace.files.begin(root, 0);
+            if workspace.files.complete(0, files::Snapshot::failed("busy")) {crate::file_discovery::accept(workspace,0);}
         }
     }
     print("[FILES] loading root=");
@@ -427,7 +427,7 @@ unsafe fn accept_document(workspace: &mut crate::workspace::Workspace) -> bool {
             }
             let scheduled=crate::file_workflows::drive(workspace,&crate::document_ops::CHANNEL);
             if workspace.refresh_after_document() {
-                load_files(&mut workspace.files, files::Root::Ram);
+                load_files(workspace, files::Root::Ram);
                 return true;
             }
             return scheduled;
@@ -460,7 +460,7 @@ unsafe fn route_inputs(workspace: &mut crate::workspace::Workspace, desktop: &mu
             }
             match command {
                 Command::File(files::Change::Load(root)) => {
-                    load_files(&mut workspace.files, root);
+                    load_files(workspace, root);
                     wake_worker = true;
                 }
                 Command::File(files::Change::ReadAt(place))=>{
@@ -587,7 +587,10 @@ unsafe fn accept_files(workspace: &mut crate::workspace::Workspace) {
         if let Some(completion) = file_exchange::EXCHANGE.take() {
             let changed = match completion.content {
                 file_exchange::Content::Listing(snapshot) => {
-                    workspace.files.complete(completion.token, snapshot)
+                    let accepted=workspace.files.complete(completion.token, snapshot);
+                    if accepted {crate::file_discovery::accept(workspace,completion.token);REPORT_PENDING=true;
+                        if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::file_discovery::supported(t)){(&mut *(&raw mut DAMAGE)).add(crate::layout::Rect::new(108,104,584,400));}}
+                    accepted
                 }
                 file_exchange::Content::Preview(data) => {
                     workspace.preview_complete(completion.token,data)
@@ -780,6 +783,9 @@ pub fn compose_step() {
                 if workspace.workbench.open {print("[COMMAND_INDEX] capacity=128 favorites_hi=");decimal(workspace.workbench.index.favorites_hi as usize);print("\n");}
                 if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::editing_suite::supported(t)) {
                     print("[EDITING] ready=");decimal(usize::from(workspace.editing.ready));print(" analyzed=");decimal(usize::from(workspace.editing.analyzed));print(" option=");decimal(workspace.editing.option);print(" pairs=");decimal(workspace.editing.scan.len);print(" marks=");decimal(workspace.editing.marks.len);print(" applied=");decimal(workspace.editing.applied);print(" input=");if let Ok(s)=core::str::from_utf8(workspace.editing.input.value()){print(s);}print(" value=");if let Ok(s)=core::str::from_utf8(workspace.editing.value.value()){print(s);}print("\n");
+                }
+                if workspace.workbench.open && matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::file_discovery::supported(t)) {
+                    let s=&workspace.discovery;print("[DISCOVERY] ready=");decimal(s.index.ready()as usize);print(" epoch=");decimal(s.index.epoch as usize);print(" disk=");decimal(s.index.current[0].sequence as usize);print(" ram=");decimal(s.index.current[1].sequence as usize);print(" searches=");decimal(s.searches.len);print(" scope=");decimal(s.scope as usize);print(" compared=");decimal(usize::from(s.compared==Some(s.index.epoch)));print(" differences=");decimal(s.index.delta_count(s.input.value(),s.scope));print(" planned=");decimal(usize::from(s.planned.is_some()));print(" field=");decimal(usize::from(s.field));print(" matches=");decimal(s.index.count(s.input.value(),s.scope));print(" selected=");decimal(s.selected.unwrap_or(0)as usize);print(" errors=");decimal(s.index.errors.iter().filter(|e|e.is_some()).count());print(" query=");if let Ok(v)=core::str::from_utf8(s.input.value()){print(v);}print(" name=");if let Ok(v)=core::str::from_utf8(s.name.value()){print(v);}print("\n");
                 }
                 if matches!(workspace.workbench.mode,crate::workbench::Mode::Tool(t) if crate::arrangement_suite::supported(t)) && workspace.workbench.open {
                     let s=&workspace.arrange;print("[ARRANGE] space=");decimal(workspace.session.space+1);print(" visible=");decimal(workspace.session.visible.map_or(0,|a|a as usize));print(" mask=");decimal(s.mask as usize);print(" dest=");decimal(s.destination as usize+1);print(" plan=");decimal(s.plan.map_or(0,|p|p.kind as usize));print(" version=");decimal(s.history.version as usize);print(" records=");decimal(s.history.len);print(" cursor=");decimal(s.history.cursor);print(" input=");if let Ok(v)=core::str::from_utf8(s.input.value()){print(v);}print("\n");
