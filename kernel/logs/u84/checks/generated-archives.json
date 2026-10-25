@@ -1,0 +1,1829 @@
+{
+  "scope": "Inactive generated native disks, tar staging copies and raw kernel.bin copies archived byte-exactly. Authored source, original PNGs and ELF binaries preserved.",
+  "files": [
+    {
+      "path": "/workspace/scratch/u41-base-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/5845ac25b7fe1156-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149",
+      "archive_sha256": "b96151b83e073398e8d53834e9c8863863879fd517bfe1183c0b6b09ad132d91",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/013489d3b6b2c038-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149",
+      "archive_sha256": "b96151b83e073398e8d53834e9c8863863879fd517bfe1183c0b6b09ad132d91",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-tcg-clock3/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/14898185b23db352-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149",
+      "archive_sha256": "b96151b83e073398e8d53834e9c8863863879fd517bfe1183c0b6b09ad132d91",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-tcg-final/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/6c412eeb0c776c13-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149",
+      "archive_sha256": "b96151b83e073398e8d53834e9c8863863879fd517bfe1183c0b6b09ad132d91",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-tcg-interactive/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/37e9792795d425e3-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149",
+      "archive_sha256": "b96151b83e073398e8d53834e9c8863863879fd517bfe1183c0b6b09ad132d91",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-tcg-rebased/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/58a9f8c0620d4570-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149",
+      "archive_sha256": "b96151b83e073398e8d53834e9c8863863879fd517bfe1183c0b6b09ad132d91",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-tcg2/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/657b767d03d3fb10-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149",
+      "archive_sha256": "b96151b83e073398e8d53834e9c8863863879fd517bfe1183c0b6b09ad132d91",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u42-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/41d32cb87cfe4892-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149",
+      "archive_sha256": "b96151b83e073398e8d53834e9c8863863879fd517bfe1183c0b6b09ad132d91",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u43-build-final/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/dbc10d2d4e989b9b-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "a5022672a58c68174cb28c5a20345ea117d7f3689a01f2b9e6ab5d3b3de84d47",
+      "archive_sha256": "0057e62b0df908d21dbad050fd2c1f10bc3f5d02d238e4f8987e2e28b9a32200",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u43-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/854574e6b9fcd0aa-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "a5022672a58c68174cb28c5a20345ea117d7f3689a01f2b9e6ab5d3b3de84d47",
+      "archive_sha256": "0057e62b0df908d21dbad050fd2c1f10bc3f5d02d238e4f8987e2e28b9a32200",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u43-tcg-default/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/708bd7cc19f4e622-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "a5022672a58c68174cb28c5a20345ea117d7f3689a01f2b9e6ab5d3b3de84d47",
+      "archive_sha256": "0057e62b0df908d21dbad050fd2c1f10bc3f5d02d238e4f8987e2e28b9a32200",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u44-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/150a1b126f15cbd2-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u45-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/98f98acc9117b53d-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u46-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/4a3573344f3ab3b0-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u47-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/a2b73111f8753498-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u48-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/e611a868984834c3-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u49-final-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/f7cc09e5d9c38845-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u49-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/a6c70554054b2695-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-complete-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/087036206804890f-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-final-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/b8f0fa56e3fa96e2-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-full-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/d5d1459196f712bd-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-identity-probe/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/4fc613e3fef78f62-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-observer-corrected-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/7abba4348716f2f7-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-stack-probe/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/94a693ee05b7aad7-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-timer-probe/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/c8999668f331adee-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-claim-probe/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/7a8f082a5c30ea92-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-complete-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/16bbd5df2534ad9c-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-completion-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/f25d16384f7175cc-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-disk-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/cb518bd538da4238-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-final-disk-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/d40ca4b15003e3d7-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-final-install-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/f23af83a64fd1715-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-framed-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/14fdf5086fdde067-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-full-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/32c337106ab7831e-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-install-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/91998a8eb602cdf1-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-pci-probe/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/df2731cb4d37f80e-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-tagged-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/c6bf935cfa5e9b2b-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u52-complete-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/d5481eaf337b100c-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u52-final-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/05b63e565fa2dc3c-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u52-native-probe/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/91fefe7dd4e6ec19-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u57-balanced-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/e505a59fc5933f54-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u57-delivery-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/1d928a6a4636ff7c-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u57-focus-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/ea92850e3542b4fe-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u57-probe-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/13f874c10b967911-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u57-size-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/0a977e1d462875c3-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u58-delivery-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/a8218752115026d5-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u58-probe-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/158f69cce41fef15-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u58-refined-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/9dc68bcc224d658f-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u59-delivery-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/1c43ea8f59ad95ec-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u59-probe-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/ad3dc36516582719-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u59-refined-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/202e6918d6349a9c-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u59-separated-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/ba5594fd6ce86815-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-caret-trial-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/5adf208c11ec42f1-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-complete-workflow-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/2ab8e6945d4edd59-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-cursor-trial-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/770e0b479bbfed61-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-delivery-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/ea0690d84428dc94-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-observer-trial-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/8e749bb551f571a2-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-probe-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/8e69a7d6ec19438f-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-provider-probe-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/aafd8de014e1745e-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-removal-final-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/bfda129a42184597-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-reply-trial-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/7ab123ff810fea63-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u61-editor-final-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/28428fff233cbc6e-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u61-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/9e467889f3a2ec80-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u62-final-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/72b435c58f03d6fd-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u62-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/37f7ef52e3c9e550-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u62-u61-boot-control/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/9a5db0c09364f18a-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u63-final-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/3f4c931f367fdbc5-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u63-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/be7270def73db52f-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u64-final-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/2924de008cbcae0f-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u64-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/00f1ec2d8eb5045c-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u64-verified-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/f329cd9288460093-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u65-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/2ae9783250e56959-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u66-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/6f3ff232f2dd4662-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u66-paced-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/01982591297095c1-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u66-verified-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/0afcc9afb79efa98-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u67-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/af1e2ea721da2157-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u67-verified-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/a1a2dcb7f55b16b2-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u68-final-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/5096fbd6b9dca0be-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u68-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/bf4e2a65ca024505-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u68-release-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/72676bf4a2d8bb22-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u68-resource-preflight/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/c881747251a2718f-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u68-verified-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/0fb72ca218b057e7-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u69-final-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/1aef77796639f752-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u69-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/a2f25b006fbc90de-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u69-release-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/dbfc5a07a9dbabeb-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u69-verified-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/25ec4e410efa4ac1-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u70-final-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/1cb27a59ea237083-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u70-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/28924351b188ac46-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u70-release-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/ac4a16d2fa6154b8-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-delivery-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/f4b714abd03ebc10-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-detached-interruption-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/861f9043e4e95210-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-final-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/073fcfcf5d58a945-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/33b693f2b2c0bd64-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-release-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/7da680f1c9d555b7-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-verified-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/337b1a270987ff8b-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u72-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/24a7dc1deb113fdb-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u73-native-first-stack-failure-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/4e67f2283e68e253-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u73-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/13a10da40dea1a67-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u73-native-title-mask-finding-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/d540a8255d038def-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u74-native-enter-finding-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/a8a7503feb5411d3-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u74-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/9934942f44d42420-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-caret-bound-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/f96f00f42211f10d-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-catalogue-bound-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/05461c8c54895e21-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-contact-closure-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/703d1959b64cec92-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-native-preflight/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/ab615770237e6d0f-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-pre-separator-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/13bc1664b12e1ba0-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-search-bound-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/dee80fab5cb72341-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u75-viewport-review-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/3b7cf73e669fe102-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u76-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/81febee3d5ad6fc7-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u77-native-bytewrap-attempt/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/dcfce0ebe4e9a11b-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u77-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/d1b65136d63e82e8-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u78-before-rename-fix/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/56ab99a4dec56fb2-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u78-hostcfg-build/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/83c583d995809e62-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u78-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/6544069285f97d05-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u78-stack-attempt/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/9993cc1d19c0d2ce-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u79-resource-build/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/c5cc449167d92923-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u80-native-badge-finding/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/b021436477925647-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u80-native-before-font-fix/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/43e879f0a981a0b2-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u80-native-menu-finding/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/6facc3d9128ed7d7-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u80-native-stack-finding/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/de469dbd849c063c-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "89622247ee2292ed658639182441b73a59b6da9795fd75ba7b37437058099cd5",
+      "archive_sha256": "e0928c1815c4df9f6d8b8efbe6b68baab7800716fb16bee8620f0a190b0c3684",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u83-native-tcg/d1.img",
+      "archive": "/workspace/scratch/u84-generated-archives/bef3c268ab7569b3-d1.img.gz",
+      "bytes": 8388608,
+      "sha256": "ebe57e85f5fb33ff3336cec7adbbbd6f9fdf52eb21e67f2084345cd6dd7af381",
+      "archive_sha256": "9a764333c4524bde3ab14fd9d66935527702469a92edddf283eaed5666af3f2a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/8eb21041ae66903f-initramfs.tar.gz",
+      "bytes": 1536000,
+      "sha256": "40f0eca93143f29913c404fab433c90d2381b261dcb1eae3658be7aeb4fb04bd",
+      "archive_sha256": "78b40148454be7bfc201cc95667ea5fed066f00e52d1bb7ef77460d5e1721d16",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-tcg-clock3/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/9b3e8a8b4a26aae1-initramfs.tar.gz",
+      "bytes": 1536000,
+      "sha256": "bff5b4a6dbd9cc4e9ebffb7791e98d217e8c0017fa5c84a921214b5f5a4f39a1",
+      "archive_sha256": "376f8f23c88e2066c4ebb0920064a2ebd768854e31ad874732b687e7cb00df99",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-tcg-final/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/2835b267523b80f5-initramfs.tar.gz",
+      "bytes": 1536000,
+      "sha256": "9fdd0dabff0aac6610a71d33e230c91495c3cb2c9b7db63f91bfc07029ced217",
+      "archive_sha256": "eedab8203bcab9b259f1f44fdea3e1e1d5a53d139c6f2d010784984914c5c339",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-tcg-interactive/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/5923a86f104e4a9c-initramfs.tar.gz",
+      "bytes": 1536000,
+      "sha256": "5a97f877ab16b06477181ff9ba3c8ef33755413b52a1e4b642fedc5b20922b33",
+      "archive_sha256": "3f4ff6da1a3c25db1eea692906000cfc2b7289f2c278cf28d5c7728b4346c375",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-tcg-rebased/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/4a99076fbf071cd6-initramfs.tar.gz",
+      "bytes": 1536000,
+      "sha256": "40d51fb9d76c7d671202a2604e09ca1311d853e686fbf96b45d43e065f1e22cb",
+      "archive_sha256": "4737f2d811fb257f3183ffd57e2fe2c7328a315561568583584ce8ed1651a00c",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u41-tcg2/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/69536c3a7510b4a6-initramfs.tar.gz",
+      "bytes": 1536000,
+      "sha256": "938b2babd1dbefeb8051dff9dc4afdf106aad44b1dc03a095eaa261e75ff5701",
+      "archive_sha256": "679f2c1cbd684314aa328f676ec8396468691fb28355d2ac933d90a3515464e6",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u42-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/e6cb51bb75312312-initramfs.tar.gz",
+      "bytes": 1536000,
+      "sha256": "2a6217db761f6dbf9866e26ad10b74549a9f5303c73237ef65c83ad7c8c66e8a",
+      "archive_sha256": "da00ddb516ac63e8bf41199d14f786c917c8ee1988feba49a6ae15aed7e5223a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u43-build-final/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/8a4d9f02ddd257aa-initramfs.tar.gz",
+      "bytes": 1628160,
+      "sha256": "8aa4de239fee01f259820552ef7f689b4aabfaf2f388c7ff2d5fe7014994f30f",
+      "archive_sha256": "3b36c7ed7490dd9bd4af4fc40fed56a328ad4c8b5519ed6cf78f635171102b52",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u43-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/51d8f67806f4b39b-initramfs.tar.gz",
+      "bytes": 1628160,
+      "sha256": "ad549a3ee44348007187f1d2d081edf8d5e5bb25d39a6f6030c471ecce2f6b16",
+      "archive_sha256": "055034c2179d0f073187cd5f504821d7b4090f612c7b71ab7c1e55e3366be8fb",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u43-tcg-default/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/a5dc0c01f4f6c03e-initramfs.tar.gz",
+      "bytes": 1628160,
+      "sha256": "ad549a3ee44348007187f1d2d081edf8d5e5bb25d39a6f6030c471ecce2f6b16",
+      "archive_sha256": "055034c2179d0f073187cd5f504821d7b4090f612c7b71ab7c1e55e3366be8fb",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u44-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/473f217526aad584-initramfs.tar.gz",
+      "bytes": 1648640,
+      "sha256": "281bf47f027806a93502923b27f9d99b742d3eeb3736529de3872a22b4828afe",
+      "archive_sha256": "f11c89b968646af67762409a2e20dce7321f54c1b3ae9ed59c62d168d450f42f",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u45-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/3dcd2bae4e265df8-initramfs.tar.gz",
+      "bytes": 1710080,
+      "sha256": "2b6e7a255098cf796971e8e46a862a1a235e29c8d9e21242608f3d1412f07516",
+      "archive_sha256": "d3389b9f7707edfcf1c7aeec13a268dacd9ba50c0cedf481596a0f1208ddaba8",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u46-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/4c39930ec255bf6e-initramfs.tar.gz",
+      "bytes": 1751040,
+      "sha256": "0c817f6d30b5046bffe38a07de4a8b09132de40a06481bbc8d4480b2e4b779da",
+      "archive_sha256": "7fd48a2560297a20f3885e7acbe9f4117ca37d165ae82c10769b3fb0c308fbfe",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u47-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/46c65f14df305fda-initramfs.tar.gz",
+      "bytes": 1771520,
+      "sha256": "ad06824e645d2037c210ca11004770edfc9d407db789879360704868a48a4e55",
+      "archive_sha256": "21320e8627f5f610a1e18bbdb19c208637d2e631083e2a2f3143d2a12aa68d42",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u48-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/8e08755488db7ca4-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "59cff600e112225c938e5267351ccfabf8c7a8d6df4ee495ce701fbadcd2a237",
+      "archive_sha256": "4fa6e8da32618d51a672e22e4569bf44b61530337fa70350ea26d05ba344cb73",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u49-final-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/737a73fa0d6a0127-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "97b7c85411fe4247674e5301f46a040b4cca57ab5ed7206dfbd1a991835f56c2",
+      "archive_sha256": "ce1a5ff0c65af0ddf52446cf15573a2b5e9df53e87d8b5f46718a963347daaae",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u49-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/73f8ee4aa69bdb1a-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "de6e9d046c7a35c9dd795d2027bce75248befb8c0682ac8c8a664525f2a4fb91",
+      "archive_sha256": "ccb1683c7d1370116376e467d7248f5e319c8a73fe8914c3d93a1213e57de1be",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-complete-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/239ce9c9f63030a1-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "906fd2b525343fbe6940568c3ef0dc12cf44dd77dae093229326e710827d0b28",
+      "archive_sha256": "4c2825e6b73e753e033677c4f598ccc31669cca28da1c1cf9848dd50adcd12d1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-final-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/d701e42e0ddc2ae8-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "6c53ea783fe623549d67425d7280b5df4bf1051783f400f7ae969a743d760475",
+      "archive_sha256": "c8c09a82bb605b65b51f45864a83ef67dd986d803c3bbc6548e057d78e882e06",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-identity-probe/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/11a036f17041fc81-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "27b33718f20eaa22e287e9de9a7cdaf141c009a8c7af13f70305f815771927c5",
+      "archive_sha256": "6f3643ec59a73032c48f441dfe46dedc0b886d5b4a2da0731d074f1f098be0a8",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-stack-probe/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/78de99fd28eac5bd-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "95065381848827eea69913ff6ac72f1467a33e9f26b085ccc99112bc92554761",
+      "archive_sha256": "c44693f00f9df80abdd6aa0c30377b4c82e66062ecee6d65a131b81fa0386c83",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u50-timer-probe/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/9f27f7fa66618a9e-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "a9ec34ab56da309fd9d7a3df008d284ee70c78b097ef46e9592c2a83c4768eb5",
+      "archive_sha256": "fbced65d291c860c3bdfddec3b245e9f7683e704d678e2a07a565c1c365ddcc7",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-claim-probe/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/0dd0f4515067f54a-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "3e6fc9cccf62bd76ee70255a7d57eeee15a611e44f273fbad13f15bbfe1227e3",
+      "archive_sha256": "35119426b9189834841c7e68627ce8bf32a131cc61eb8d4e9b946f972c6fcc8b",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-complete-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/d5e80ffa0bdc74cb-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "4b8ab7f04d628455020a4fd111146d428a9e9a61066be52922a22e7556efbd6c",
+      "archive_sha256": "9fa2c39536afaf22b4c3e684a49a7f99868efc126c46e2626956818976045dc1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-completion-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/fc29d0d96fadbe7d-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "505ed00b3288568bfaf0c1b65f2274575aec86edff7d811c2bd93a9389e9deaa",
+      "archive_sha256": "7d033011560e3c19d838f8ebdea59a3e76816500f84873f9f8e1e3e289235225",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-disk-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/3db09dbd78dda51f-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "f0c54d909e29274887c9ab02cc4fd0fd88140e18841e9afd87c147ac0fb3816e",
+      "archive_sha256": "8e5a2b113cb072cffa6edf68f239769dbd214163e9b723c37466851544b88271",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-final-disk-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/df3f3614cb319214-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "6acfe392095322bca8afb8c4949fa2b33ee9b253de13ab05520a334180d15ae3",
+      "archive_sha256": "4223b8984d195522108d33b79bf91e804d52755bb5b33fc2e0640656636a4e96",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-final-install-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/493b07ab6a9699fd-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "5fb364f66c548e9fa330d110bde5e5fe3a9a537cce8fe6148b7cb260988aad72",
+      "archive_sha256": "a2896e6fe301259539a16ab836eafe18b8f66056113b488ac9ae83c96915d671",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-framed-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/4a85a4aab98aa719-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "f4de3e0e39047f0bf7e72e97c26a706df43940f537581af007902f1b860f2ce6",
+      "archive_sha256": "b780ab1d95b37368715aebb908032a66fa84816b5a93077a618350c6178f7cab",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-full-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/fd0a9b6947d10e16-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "56e55f09026db109ef6a970bec003b1c034923042214d8556ed31a5490ae4c1b",
+      "archive_sha256": "bf5c9cd4d50ed85188d25753371dd8b20ea3ed8c4cb16e8bd31a7d5ee0cd2bea",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-install-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/e03b49471e262adc-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "f48d91ebe0d702a6b9361c1ef83855ee10ba54dbe60974a7e4abf87c8135819d",
+      "archive_sha256": "e4259b3946221c3185a69ede1717ad305787ec6646bd191e9135404cca2f532f",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-pci-probe/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/58a293b7dc53e42c-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "576b79462ffb0939bd0368cc85687b9b8dfa6f31fb6898ac671f2f0434409d08",
+      "archive_sha256": "49c15b5665972e97c27564cac8b77f04fcff7995d9c1f13a21f19507cdcc1771",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u51-tagged-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/6fb08d86aabfac13-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "0a2a3b385a77e38cf9009d1b579843e43c13bf983a2fa984b18ec59503830636",
+      "archive_sha256": "f473245ab626f3922009475e0aae5e9cdb17f6c0fb33a752b0376e1fac7fa09a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u52-complete-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/0914f5282afe70dc-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "9b951d34118484f03767abc2e56aea8832ea38ed763f347999dfab6b1ee9801d",
+      "archive_sha256": "4b73cc36db6300ba7f52551278c439eedd0798b2018f0fff0c6beb253d71b6ef",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u52-final-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/bf53aeed86d270c6-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "412146edeafb53287f9f263379e00ec65468f586e4390923d22e5eb2e43db888",
+      "archive_sha256": "3b4c78662adc12ddd1d45d86a4dfe43c91381dbee7d840cfeba9f98b4b733c53",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u52-native-probe/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/5ca75d4778f57f7c-initramfs.tar.gz",
+      "bytes": 1792000,
+      "sha256": "8f8409ecd56766658d600b33621efc1388f6416bd2e414caba90dda775ec32e4",
+      "archive_sha256": "f71dd23652f7a287acbef90b02b9a925989d52fcc97e7f0b50f440db4457e12f",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u53-clean-interface-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/71df87d990d458c4-initramfs.tar.gz",
+      "bytes": 1812480,
+      "sha256": "23d16b88a91d4cf7360c96eb95658868cdff96f1cdfb98b1e060a2011c75dd65",
+      "archive_sha256": "49073b18c8e19a114df391d00d03d38d81a1ff0ee7e599cfbb25ed93e43deb30",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u53-delivery-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/2962371ac1838990-initramfs.tar.gz",
+      "bytes": 1812480,
+      "sha256": "d655e6723fa3c5987280f5063fc833a389a3fcb353eda70e9fd551fc6e1f0095",
+      "archive_sha256": "79d393130dee6e766c3c57cf96a563e5365093c4d9515b9c81cc4ce87e168965",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u53-final-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/53d4e3197bcb9875-initramfs.tar.gz",
+      "bytes": 1812480,
+      "sha256": "0c79e02ff0dcdf3329fe7dad090e8c132511149944a90eca9004ff144a95f7bf",
+      "archive_sha256": "3a359d713c1d9fd109def747387a2251da962e5a81bd8ad6a515d19a979a673e",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u53-mapped-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/ab077a32377ce36a-initramfs.tar.gz",
+      "bytes": 1812480,
+      "sha256": "0bb7fda3f2ce8e570f83f7b1f8fb985f7b098fbe2e5d0fbfa3a4d9a9c4c768c1",
+      "archive_sha256": "1daf3c43a2f31c833e19fbbdd443571f6decf4eb5f44c1a06154068fb4834f6a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u53-probe-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/2e1681c560da6ae7-initramfs.tar.gz",
+      "bytes": 1812480,
+      "sha256": "d7e48e56f26dbafefdb3c77659de47021437a59144c0de2f8dcede95f32456cd",
+      "archive_sha256": "11d0673ea647624f2f1fe08c567357d904e6d6be43d49cb17b6d60cee3069525",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u54-current-command-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/4a0f91314014fb83-initramfs.tar.gz",
+      "bytes": 1832960,
+      "sha256": "fe045ec2847cfb74efe6aad7a5585e4ca0368d342f9f6588e8dee73e981f676e",
+      "archive_sha256": "a6f96302acf135318b96478a39c6f4288d0d772d7a5cdb02bc29514cf880213d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u54-delivery-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/cfd7d4e0a79f99ee-initramfs.tar.gz",
+      "bytes": 1832960,
+      "sha256": "4504f85c5afc859c31543ab87d2775bdcb8b4bb0828c7718f469966bffab7abf",
+      "archive_sha256": "ca533bfccd514a8db2c9767566144682b5777b3ab9cc013fb8d7768e727fefcd",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u54-design-probe/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/6a9e2c4c9bb5935d-initramfs.tar.gz",
+      "bytes": 1822720,
+      "sha256": "37d9aa535ff35fce658dc088abcee1db6438b230eb8bc948b6370bc19fd14969",
+      "archive_sha256": "803f62c7d69e7fa270c262642de654b924b42612f01ddba3d47589439c530037",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u54-paint-optimized/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/14ab17c8bcedbead-initramfs.tar.gz",
+      "bytes": 1822720,
+      "sha256": "3794c484eadb94a6a1d28fd36d591b15f6cd0945078ba2e501157a6d783394d0",
+      "archive_sha256": "88b7d1cb6edd4a5e7768618bfd4accef12b8e349e17f619b0b41db24778918b4",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u54-progressive/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/baa025d067764b77-initramfs.tar.gz",
+      "bytes": 1832960,
+      "sha256": "add00e88e8802fbaa39ae63cfedd3ec9ec8f11815f7926d0f73ffcd74f049d4c",
+      "archive_sha256": "1ee6dc1bafc31b93296074e06e84da2fa926526be85e5efcec5472b3cba28c82",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u54-ready-first/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/bf05acd5756df095-initramfs.tar.gz",
+      "bytes": 1822720,
+      "sha256": "29a92ab25d5c62f8e53118de19fd848cfb5751131d77a9630585e3013486c94d",
+      "archive_sha256": "c8a0d8bb2125c65aead10c305b4b5037a3198293e3454489d25e92bcf865e87c",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u55-delivery-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/33b335abd1cc85f5-initramfs.tar.gz",
+      "bytes": 1832960,
+      "sha256": "1b263f5ac0db9ed0f4782204955157d2413139893b0121ea351cbd02d81499ab",
+      "archive_sha256": "aa1344e00a57c92ed03e60a39b53307831e2e2c946069bd1a0072af047407877",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u55-probe-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/c69ba94b5659ee66-initramfs.tar.gz",
+      "bytes": 1832960,
+      "sha256": "b795295effc3c6d28dc7b04614e7f7be9971889b7d6d703445b1a029fed57daf",
+      "archive_sha256": "6a4e96657f0945c509d39593c1b7ed020761202d1d2580ff61fa2b82dc8908aa",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u55-refined-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/45a5657208b48518-initramfs.tar.gz",
+      "bytes": 1832960,
+      "sha256": "bc890516f815fe05c7d112cd1cccc8cd457237d878a2bed40e5655a53ffe1320",
+      "archive_sha256": "4e9fda62feb08ec6fcc9101eef444b43c44a4c32b876a05685ab79c3b13dc815",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u56-clicks-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/f744445811df8f88-initramfs.tar.gz",
+      "bytes": 1843200,
+      "sha256": "8aa6677c36ad2b1ff5e7b1b54e6ecbc2c745128f598ba49a16f644c3a3256619",
+      "archive_sha256": "f03302507a7ce03c5117230712ad5388f8c65c1e890cef16189a0470825a6b59",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u56-delivery-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/165eaf21a7eea016-initramfs.tar.gz",
+      "bytes": 1843200,
+      "sha256": "a08ce7c6affb696fe947302e309d7a1b162bd58261fd66a67d28e61dcc15bb0a",
+      "archive_sha256": "2681597f661a05b82d5d810a19999d844aa099b9a5806062418abd120939bf90",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u56-probe-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/8dfd0b16ffe5fc62-initramfs.tar.gz",
+      "bytes": 1843200,
+      "sha256": "215ce1a4cc1fe82b5fd3d6fbf27183f6b2ca81070baf40bb597c360115124471",
+      "archive_sha256": "d2e110dc890b4dafe844b3666499110b3391148921d8fc57dc1a63bbe66aeadf",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u57-balanced-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/de855b5485775688-initramfs.tar.gz",
+      "bytes": 1843200,
+      "sha256": "ab6f7df6cf5e57b495e5585d4e970c9fb24b469bbd9c402415bbcdb1fcd78d49",
+      "archive_sha256": "c550a2fa023059761f8aee616c95faf6ae308037796e752c3a6ceba60981ce66",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u57-delivery-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/aac7460969b45f61-initramfs.tar.gz",
+      "bytes": 1843200,
+      "sha256": "4a150f173df349aa2a6bd09f2e01d4bd012b8db5b39e2673b3df63b831cdce4c",
+      "archive_sha256": "611ee54b83db2eddd14f5c2f5b613551dda5fb5426f89eea5bed556540ecb283",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u57-focus-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/bc52632850595b49-initramfs.tar.gz",
+      "bytes": 1843200,
+      "sha256": "9bfc37e89e84dcf4624da6bdf0971dcae08d3b3a326546b38cc79079926ab79f",
+      "archive_sha256": "a971a39910649623d3c97bea8650f09532c6d6518729c769c6f88fe4ec7dd4c1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u57-probe-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/95d0b98413d67148-initramfs.tar.gz",
+      "bytes": 1863680,
+      "sha256": "11894ccdfffead169336df66f69bde1166290aa8fe066ec950de5a9b6f62c250",
+      "archive_sha256": "5cee1cf96c61b30c0e8124cccd6a85c81f9395d22ca906714b31825ac1fb8c20",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u57-size-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/1c9bf8c7b8c549d6-initramfs.tar.gz",
+      "bytes": 1843200,
+      "sha256": "ec10c678ffe66729d7755488b5cdf2ba152cff9eb2811f0c5c645e083fc39b8b",
+      "archive_sha256": "5a64a1296c92473bcd2d1c5953f4c2a1e09b4147e9c8d96900dc96acc65b51a0",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u58-delivery-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/ba62a85d4fa04983-initramfs.tar.gz",
+      "bytes": 1863680,
+      "sha256": "d8ed8b224e3b458d94aded311c1bb326d4cfdf9545e54b5b84101da9ada81d60",
+      "archive_sha256": "167c904bed277013afe0c3246f67e7a551d0b3756bd929480eaf40fa5508e21e",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u58-probe-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/108979fed8e92b45-initramfs.tar.gz",
+      "bytes": 1863680,
+      "sha256": "88364bb6bf74fef98ca798b58930d29de77d2a304f031a5b5b0c2e3c29c3bd92",
+      "archive_sha256": "a560d67a3f11b606795f9598a2ed8d374ff52d2c2fc5e6d33d6fb250de8ff893",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u58-refined-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/3553a378ce8e244b-initramfs.tar.gz",
+      "bytes": 1863680,
+      "sha256": "9f7179043771191e877149f8895ceca0dad5af3bde77182ca527902f63eb9599",
+      "archive_sha256": "5ca099f250f402f6a437180614c9e39a6634c5d08d7ee8313981d4f34f39d73a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u59-delivery-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/69151b28871cbe83-initramfs.tar.gz",
+      "bytes": 1884160,
+      "sha256": "0865d4ce7e79fbf53765d1fe008adc154180d8561422c0048e3a2a842a3fad9c",
+      "archive_sha256": "0842e0470c6fed653b35cb4de72369ae95911c94ebb9ac9849383fbd9e559584",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u59-probe-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/1b2634d0256e7e54-initramfs.tar.gz",
+      "bytes": 1884160,
+      "sha256": "5e42231d66a023b18388cedcaf0c2ec8c072073430a9741d8d70564fc3e5d7a3",
+      "archive_sha256": "2f70b5829d3d1bc5f2c55577570e4386cb338dfae5db44c3c6dff5d3a3c348f4",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u59-refined-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/bfe56355503ffbeb-initramfs.tar.gz",
+      "bytes": 1884160,
+      "sha256": "9b041eae5aa55e87dddc50159593d97cd31664f372ef8284b1cd2ea36dfacffa",
+      "archive_sha256": "65d87ebfa3421c73396e6dc79cab391c40141cee548301ed4b8e20bad057e78d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u59-separated-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/c56c8a2347796922-initramfs.tar.gz",
+      "bytes": 1884160,
+      "sha256": "6c51d5f17c149cb33d467a35c2c1c8fdc59838811c0fcfe84947eee927a0378d",
+      "archive_sha256": "a9561bc07e5d787dab80c93b84bed92099d3b79136fa36dcaa859a4b81deaa83",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-caret-trial-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/adb3ae208da8cfc3-initramfs.tar.gz",
+      "bytes": 1904640,
+      "sha256": "3baea14c6e46b2d607861dd650371b9fb9d26a97d5f92239bcd0114f84550b36",
+      "archive_sha256": "0f5a6dd7d69b190a7c007c42112aaa86bc7e2f2ae90c2041cde77a4c53260cd0",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-complete-workflow-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/8c6044c3422a1029-initramfs.tar.gz",
+      "bytes": 1904640,
+      "sha256": "a148e162c2b863b02483e4d296855875a87d55dd5037028d4843e0420823ad79",
+      "archive_sha256": "61a002fbc062134ca14348f074a36a24a9948a89c6ab9ad70fde09c9d0afddd1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-cursor-trial-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/cae52ef8fa8a3265-initramfs.tar.gz",
+      "bytes": 1904640,
+      "sha256": "48f03916db0da6a4c510a498138ceef55ff2d8462bd955184e648f2b7066b997",
+      "archive_sha256": "d8b8c2d8ba86249996fa3c8efa465e470cbe86a611be876f10f51c8ac83fff51",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-delivery-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/4b24be1967d21e72-initramfs.tar.gz",
+      "bytes": 1904640,
+      "sha256": "42e710b07098f55e4e913e0c3fa8eb2971a42bd1a9f4c18fd0e1f8549e7c4aea",
+      "archive_sha256": "544a00380337a178fde070773412120433c6ad7b5173f7e7b4fdb762c6ca54a1",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-observer-trial-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/e72fdbd19fc4fea1-initramfs.tar.gz",
+      "bytes": 1904640,
+      "sha256": "9d369b2776a4ec27caa3d77e118476e39f265fdd6ed43869496700ab30a1281c",
+      "archive_sha256": "897420a3cefbae4f1135fae8b2b55e109f58544049985cf71aea394983a8b247",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-probe-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/2422f4b150c879d4-initramfs.tar.gz",
+      "bytes": 1904640,
+      "sha256": "8ec35ec3268ed4ac8c0f715e1a27c7b0d7984df18606413b7c7aef5644fe6a34",
+      "archive_sha256": "a74a6c1f8f36bcc30c66b204f1a1717a731b96385892d9e989c76b4b2a783187",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-provider-probe-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/bb42817108e913e4-initramfs.tar.gz",
+      "bytes": 1904640,
+      "sha256": "fbf8dfa1f17a41fe071afadfb1d8d1cdc1354b566eec1174b92f95047b37601a",
+      "archive_sha256": "ca2c2246a4b20add533e7fb146f64702fe5cc3141ec58de4f4fee685ea53c2a5",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-removal-final-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/4d5506c5925597f1-initramfs.tar.gz",
+      "bytes": 1904640,
+      "sha256": "077a947a6c989a525b7ad491d1a88a196e0f76081acc1f6c76bbd10651849d26",
+      "archive_sha256": "f34def9bb4ff3f6604b4a6d03f2726e1b29feb9f32bec16f0bda109eb0d7e157",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u60-reply-trial-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/08833ca50566c1a2-initramfs.tar.gz",
+      "bytes": 1904640,
+      "sha256": "3193bccb25694a8eee8892da750e34f22bda876bcfb241ef79a3413268b6e5c9",
+      "archive_sha256": "0e01e41b69e9f108f23b6393016f4e0878d53aa5c7a8713b124a8b93b17c40da",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u61-editor-final-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/5952bb8d5ab3cb42-initramfs.tar.gz",
+      "bytes": 1945600,
+      "sha256": "1ee4d8f88cdb5179975acdb3b418dd42fb2561731d86e68e3e35f8f8444776db",
+      "archive_sha256": "8f9d7667249adaee72fd3ec55d18e7c541ae39e49d61da5abf84edd2b14be781",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u61-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/74a270cbc2b7080d-initramfs.tar.gz",
+      "bytes": 1945600,
+      "sha256": "6c5e3792eddae31acd2ba323873bcdc654be032004427383dd75fda1e0772804",
+      "archive_sha256": "7622d26479162a4ebb97cd78aa0a5bbe79533e14a68e799857ec941316876067",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u62-final-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/756f6d735848db4f-initramfs.tar.gz",
+      "bytes": 1955840,
+      "sha256": "7b6c3c16c90a05c0a7e333b3936dd34199a757d96a9a161dd778eb6401d61c92",
+      "archive_sha256": "b0a56ebe2e42616e6a89d534ea6e94355933544d41ecc0f4799dd3a52eba7558",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u62-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/d64cac0a476af8a1-initramfs.tar.gz",
+      "bytes": 1955840,
+      "sha256": "4bd2ce77131215fc323240553f1889248a4c7d3f3860594bbd1a5de5d3071ca0",
+      "archive_sha256": "33404a1f3d378766ff2a8b2d02eae3656f012dd41aea598d1fb720e23a3cc658",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u63-final-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/ca21476cb156073e-initramfs.tar.gz",
+      "bytes": 1966080,
+      "sha256": "73b38aafa85a87a41398a253ccf7809e508d7e9a70cedd05273b6889b105ffef",
+      "archive_sha256": "8b578ea06c3621b844ab20cfa2c431a19864d49d1604a01b3ce5ff2b8e42b339",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u63-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/315f55b354e0784e-initramfs.tar.gz",
+      "bytes": 1966080,
+      "sha256": "8334978cd1644c357e1adf21eb018caa414bc10c108496ff21789ff86c9460c1",
+      "archive_sha256": "48648a24691f4fd2045bde4b7ea5d229f094ae02fb299d6bb19301cb0b675f45",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u64-final-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/bc6d04ccbc60aff2-initramfs.tar.gz",
+      "bytes": 1986560,
+      "sha256": "c51511496c132847c00da83d16e4af2da932197141be79139381e56124a65909",
+      "archive_sha256": "44e2c19dcb92ae22dd9f67c78064bf95575e52c3b55cfd73f8c9669b1c2843f0",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u64-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/9378e7faf6fd6e97-initramfs.tar.gz",
+      "bytes": 1986560,
+      "sha256": "b799437b4e343fdcfb99384ff1e86d8cdd07864fadf72fd87b39b17c0bcd2f32",
+      "archive_sha256": "cb9ede27c4dd1339b6b7753ed8d56c9b0557edd4fe7e807db0eef1e0f6132eaf",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u64-verified-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/6a8f9b0bf5608660-initramfs.tar.gz",
+      "bytes": 1986560,
+      "sha256": "456257f74df5365b72aad58c2b0943709a801534fbf596bfe9a07a33d830df06",
+      "archive_sha256": "e8c916385c56a7a429dbc8e6388f133adda10f039f79697167d19fc974ea502d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u65-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/fcaf44bf45d285f4-initramfs.tar.gz",
+      "bytes": 1986560,
+      "sha256": "6ec1185a4c6be3f20cf021b6da250ca565f529e5b5a75301b90132e5735adba5",
+      "archive_sha256": "ea957af9d46d52f1dd1a4ddbddfa1395ff46c8b92d0a8381556ec63a6d748b55",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u66-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/6b3016d740a5dad3-initramfs.tar.gz",
+      "bytes": 1986560,
+      "sha256": "d1264f3f041278c828538c2944869ba5aa741f7edc174d4424df0213e4a4c00c",
+      "archive_sha256": "53fb3ffbb364131d1242fe7947e075702ee98db2ee0e2fb94889412bb743f464",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u66-paced-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/5e3f5acd8afaf80f-initramfs.tar.gz",
+      "bytes": 1986560,
+      "sha256": "1c2b782fc549c95fc1cab20a9d1f88977ad919a147c7f72dd25a3d274056d0d6",
+      "archive_sha256": "8abc8a848290611817536851905045549fb02216500cc75c29590e62ec39de85",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u66-verified-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/17c8d11441f9d0a4-initramfs.tar.gz",
+      "bytes": 1986560,
+      "sha256": "98a1be791b92963d031231966434bb8661b889f35bc84b379642247229969340",
+      "archive_sha256": "062f5d2fcfb4bc8852e0e4b38576d1450cdd9c68ec4183372f3dbcfb5401390a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u67-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/5df17d2acd1c2d21-initramfs.tar.gz",
+      "bytes": 2017280,
+      "sha256": "cedaee5ee867d266bec62996d93d4d16a9a2973f891d804080ac68a945b7dd48",
+      "archive_sha256": "eae0f2a1f4ff4e29e927cb663205077bcb617044427a331d942d4bd1d05631c0",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u67-verified-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/c61d6d846881431d-initramfs.tar.gz",
+      "bytes": 2017280,
+      "sha256": "72722d2bd8db6fa80e3a976d3644622fabb16b8462df7ee2e2e2c1501f9c5cf6",
+      "archive_sha256": "ffc7d060d55f7a56de12d83d231bafcf9245a469d6fec514f4e88f4674f4251b",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u68-final-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/ba3b029ed72b7d42-initramfs.tar.gz",
+      "bytes": 2027520,
+      "sha256": "859c0eb0eb17189f30c034d30c950d4563e92cbad9caaa0b7c120965178035bc",
+      "archive_sha256": "b968e364e459e3339f7f21a8e153880e937efde4064851cc75f2c203e054bd35",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u68-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/7a4219432a788cce-initramfs.tar.gz",
+      "bytes": 2027520,
+      "sha256": "1fc98a72950c0b5b89d75be049ec26f17d62622fc14767e0c84212e1c3276340",
+      "archive_sha256": "6de929c5d4867c3bd97c30ac97d3b0eef98b0e274ff39f2aa80f280e5c823b41",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u68-release-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/9a467f20f609a3a9-initramfs.tar.gz",
+      "bytes": 2027520,
+      "sha256": "b842b15e8bbd7d96a4d54987bceb00758b21f34e8849d8963733edc65fd19789",
+      "archive_sha256": "9191c45ae2149a2cfd9a95ea051c20a3d7b39a722a008dc6c5630e5ee77d2210",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u68-resource-preflight/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/95c5bb9a99b14173-initramfs.tar.gz",
+      "bytes": 2027520,
+      "sha256": "3f93eb881cca29ee96c4752550c22b72d163942371bd47a57e48677cf2f9c739",
+      "archive_sha256": "3ccdbec336e32bd16ec97d83e8d030739612a195ddecc173a427cadca704da8e",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u68-verified-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/b85cd62e8a91bdc8-initramfs.tar.gz",
+      "bytes": 2027520,
+      "sha256": "fedbacd82c40cc9657ba0653eea926040a54f6e980e1b3748d397ee7a08f3e09",
+      "archive_sha256": "4169bfd3814af7042a79687717b2e03c9bba1e6b7f617c4adb6a612b2dc055f5",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u69-final-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/759aa1ca6ce45b0d-initramfs.tar.gz",
+      "bytes": 2027520,
+      "sha256": "7f945a0abbad6ba566a9d1ccbe1402e611e72d0cbc412b35a2d2ca8b5759b1dd",
+      "archive_sha256": "dad98be2fdc67fb54861c255eb1292d171cdb24dc86c75b6643bde24e7cba995",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u69-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/f23f38cb3da579f2-initramfs.tar.gz",
+      "bytes": 2027520,
+      "sha256": "269982830abeb35d28c01c798c81eaa45b43b05138cdaf1b79592fb6606c1ac7",
+      "archive_sha256": "51229ad3d7e899cd857e86a950165123893fa48b6e972f19d3b06b9acf5eb30c",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u69-release-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/ec4065714c520c95-initramfs.tar.gz",
+      "bytes": 2027520,
+      "sha256": "621a1017362d44dfac95d418229d016415760c7df382536ac939960ade261c09",
+      "archive_sha256": "f75661b0cc54f9249bba0acec31c61bf2751d3c28f4a17c4cb447d5bf15f8f4f",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u69-verified-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/a5fb267580809ab7-initramfs.tar.gz",
+      "bytes": 2027520,
+      "sha256": "05fe1f75672af67f9c6ee6baf0f10846a88e78a4462e06f7db75e0056076dbf1",
+      "archive_sha256": "c610bb24b96750b827fef7bd5bca0710b3680b445ee3f60a840efa65ffea5195",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u70-final-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/852f39084d15cf18-initramfs.tar.gz",
+      "bytes": 2027520,
+      "sha256": "6ca0b964dc991e17bccb3c44cfb573ce274564821428ee4b07ae4b3c92192da8",
+      "archive_sha256": "df6d566504f0f844e1cc7eccf95b7a51db169d2d8b203c6a6bdcba2ffc0bd5ef",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u70-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/2ffe5bceb3ae909e-initramfs.tar.gz",
+      "bytes": 2027520,
+      "sha256": "b4da90775377b11d6d9b3638b744a75b8786e22f31afe5f989bd9a82b3730008",
+      "archive_sha256": "df9fc17f80de112b96d84a4c1b4c95f29968b82a006b13bca71138b66e009abe",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u70-release-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/ecc2a67cb25dfe42-initramfs.tar.gz",
+      "bytes": 2027520,
+      "sha256": "83e25a7a8f7ecd31d6dba4db44283172cba3bded8f3229757fec2abc508bdf8d",
+      "archive_sha256": "9defe6cfde4e82edda7f51ad57a663155b6fd1cbd84f552cf5c0ca298a919bfb",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-delivery-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/4c66d4bffe508e3f-initramfs.tar.gz",
+      "bytes": 2068480,
+      "sha256": "74abced2d0ad2cf905e378df6f25a476b287f3be7d5b736ec438de1bb84e0bd6",
+      "archive_sha256": "4ab5945550c512c51a7a622657052a72ca0a729ad590bb079514fa0452134794",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-detached-interruption-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/094256e70fc26ff1-initramfs.tar.gz",
+      "bytes": 2068480,
+      "sha256": "0ec466e7fed5eb831b4b8836ec4d95b5ffed5eca0eba82719c9055d91c09b17f",
+      "archive_sha256": "1b61d1b90a3af60d95e6ea49b854b65bb6734bd9ab8dc4e9b54c00c42156762d",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-final-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/addf29679d8ea168-initramfs.tar.gz",
+      "bytes": 2068480,
+      "sha256": "b1b1a3e3619d1f2252ca49528247d89684fe02ef9ab86ec02b5a7d3ca7c38007",
+      "archive_sha256": "9b70837fea626c92fcd3f701e88b9c50f332e4b5a7f7c2ca332f2abde91dacff",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/bc3874ea3d04d7a7-initramfs.tar.gz",
+      "bytes": 2068480,
+      "sha256": "4a77a44aba12776b6ed21e3a2788e763fca3c2bfb80a9cc0d8e29c06622b6103",
+      "archive_sha256": "0612370c1cd310c0a09ba12d529e6454ef091acc8da24bb73275628e028185c6",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-release-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/df0426eeaa0e5de8-initramfs.tar.gz",
+      "bytes": 2068480,
+      "sha256": "fbaa6f33a355902f977f052ea7365f218f511ddb6e5e144b37bf020b09ae3242",
+      "archive_sha256": "dcb315101d9d15900160ebd0c4f163214ee93106842bd44a93df038e8a772300",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u71-verified-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/5ba585de0ab8c7a0-initramfs.tar.gz",
+      "bytes": 2068480,
+      "sha256": "f9b862dfbef3dca6e8628025cd0da099d18202312cdc5c270f62c84d08ddc1b7",
+      "archive_sha256": "ceb66a440a41e2ba3f0a6f1c2664a34e8df8f6edc84b46ad4c965735230df66a",
+      "verified": true
+    },
+    {
+      "path": "/workspace/scratch/u72-native-tcg/stage/initramfs.tar",
+      "archive": "/workspace/scratch/u84-generated-archives/309d8b749470a52c-initramfs.tar.gz",
+      "bytes": 2109440,
+      "sha256": "8c5a11b00e364f6191aec2c3d7721fd2161d7aa57d4f337f5ff14c9c919fb09e",
+      "archive_sha256": "70a19e12bf26cfe6b0e2d1dc3f380b5b9c81a83803e8059ca56a24d8677a7141",
+      "verified": true
+    }
+  ]
+}

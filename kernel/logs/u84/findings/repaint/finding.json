@@ -1,0 +1,28 @@
+{
+  "verdict": "reproduced",
+  "issue": "Background view placement changed Dock markers without global invalidation. First differing pixel 574,572.",
+  "initial_full_passed": 705,
+  "initial_full_failed": 1,
+  "reproduction_passed": 0,
+  "reproduction_failed": 1,
+  "current_sources_captured": 200,
+  "scope": "Source snapshot binds the exact filtered reproduction. Initial full log retained separately.",
+  "artifacts": {
+    "initial-full.log.gz": {
+      "raw_sha256": "1a591e03709c4bc44601ea1bc1057b14a5de9ec43499f8f6b12d49d9ac64d277",
+      "sha256": "c2c5d1b2b2f273657f65a9f9c50c50da5a1b1e2dc11d5819bb3505203e271045"
+    },
+    "reproduction.log.gz": {
+      "raw_sha256": "bc82297e211a732c643c0c18eab918229bc5b2a4ad766349939e66cc14e23714",
+      "sha256": "f9f713e250a9ef80e86292ab8b81ab22f37c42a03aa9b091abcc02906f9de3ba"
+    },
+    "graphics-driver.rs.gz": {
+      "raw_sha256": "8f233a304dd558288b564ad0815f99cde00c6d9a938afded869018be8451e3e5",
+      "sha256": "04eacdbfa6c679afd90e572a5774620a8b24fe5a7f20cdf50e5ded220635a981"
+    },
+    "graphics-tests.gz": {
+      "raw_sha256": "94f403a25204773c7567be305bb70df0c1e0c19fa5e2e761f12997e309ee1a4c",
+      "sha256": "e5aae12b110210a1618e54bcf4c0788b0072150b87de10c6637e3c779a17301d"
+    }
+  }
+}

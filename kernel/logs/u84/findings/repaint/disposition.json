@@ -1,0 +1,14 @@
+{
+  "id": "F-U84-REPAINT-1",
+  "severity": "m",
+  "status": "fixed",
+  "problem": "Background placement changed Dock markers while active app remained unchanged.",
+  "correction": "Exact presentation bits cover all seven app placements, visible app, active app and overlay state; placement change requests a full scene.",
+  "corrected_source_sha256": {
+    "console/src/session.rs": "aec39532a6bfbfe25c28478c2b9fe771dbee97111f5a04fb1f05d85d56fbd28c",
+    "console/src/repaint.rs": "2f9dbb11945948f4b29208bf95a7fdcba8e8384b1f0d3c72d883e9cb37db1185"
+  },
+  "gui_regression_passed": 706,
+  "failed_source_snapshot": "sources.tar.gz",
+  "patch": "correction.diff.gz"
+}

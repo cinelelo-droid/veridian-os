@@ -1,0 +1,29 @@
+{
+  "argv": [
+    "rustfmt",
+    "--edition",
+    "2024",
+    "--check",
+    "console/src/view_arrangement.rs",
+    "console/src/arrangement_history.rs",
+    "console/src/layout_exchange.rs",
+    "console/src/arrangement_suite.rs",
+    "console/src/arrangement_view.rs",
+    "console/src/session.rs",
+    "console/src/repaint.rs",
+    "kernel/tests/r01a-host/fixtures/u83_processes.rs.in",
+    "kernel/tests/r01a-host/fixtures/u84_arrangements.rs.in"
+  ],
+  "exit": 0,
+  "source_sha256": {
+    "console/src/view_arrangement.rs": "7824aeb380f992594c6915b02280fa7dbb7a7a5b35df8824663d5693af1d2974",
+    "console/src/arrangement_history.rs": "4a56f3c91072cff933846b2a472535e861587fbf7c690f2db8c67599e7d0855a",
+    "console/src/layout_exchange.rs": "51e24a2f40da45213d22946d945e9d22294a332463f8ae845196dc9f7228b53c",
+    "console/src/arrangement_suite.rs": "e17a16b301a028d81715de6f31b40de51cdb5e2a3fee45fde9d83539be39a2f6",
+    "console/src/arrangement_view.rs": "2e8b03287bf4d8bfbad03c775a5ca58cee07fc07b2be1a3313c2e6f8e607aa16",
+    "console/src/session.rs": "aec39532a6bfbfe25c28478c2b9fe771dbee97111f5a04fb1f05d85d56fbd28c",
+    "console/src/repaint.rs": "2f9dbb11945948f4b29208bf95a7fdcba8e8384b1f0d3c72d883e9cb37db1185",
+    "kernel/tests/r01a-host/fixtures/u83_processes.rs.in": "eb3cc9cbb11844e004d6b92e7a1b5c1b97d8f86b1fd0e8199faf13bc92417bc2",
+    "kernel/tests/r01a-host/fixtures/u84_arrangements.rs.in": "db8af67d05db1e0b063822fc7d133d07ea0e13272c135a52aaf9d647838c04f6"
+  }
+}

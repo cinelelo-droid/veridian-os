@@ -1,0 +1,52 @@
+{
+  "images": [
+    {
+      "name": "manager-preview.png",
+      "sha256": "1c13aaffa82c6151c66acd529c07f49b0646264fb130a41d5472d60717cc8a84",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: selected Notas is previewed Aberta > Minimizada, E1 > 1, Normal, with one changed view. Help remains the active background app; controls and cursor are legible in the original frame."
+    },
+    {
+      "name": "batch-applied.png",
+      "sha256": "03f19b200e4e27f9bd85b219fbcdbdfbcf9fa59379ba73f6d2625c4bb2c7e0ab",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: Notas remains Aberta/Normal and now belongs to Espaco 2 after applying the marked batch. Destination 2, one marked app and applied status are visible. Help remains active in space1; original frame and cursor intact."
+    },
+    {
+      "name": "focus-applied.png",
+      "sha256": "8e9866f77ba9619591da280d195863297efb5d4b171c3dd0257a4cfb5bf820ee",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: focus is applied with one marked app and Help still active in space1. Terminal is Minimizada/Normal in the selected row; closed File and Process views remain closed. Controls, Dock and original pointer are intact."
+    },
+    {
+      "name": "history-redo.png",
+      "sha256": "00981d762713f1b74cd30889fcf4141285a40a1698ad250e853f92d59a4708ff",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: history shows transaction3 Foco as Aplicada after undo/redo. Preview undo/redo and apply controls, active Help background, original cursor and Dock are intact."
+    },
+    {
+      "name": "layout-export-preview.png",
+      "sha256": "88cc2cf4150521e22e02405f8a51c93beb4d8cf40c632eba5750b79f5cb993a6",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: export preview displays VERIDIAN-LAYOUT 1, space=1, visible=4 and the beginning of the seven-view recipe. Status confirms a new note. Help remains active and original cursor is intact."
+    },
+    {
+      "name": "portable-note.png",
+      "sha256": "45789d0deed73ca843c6d269b7b772f09e2c6006b87637a198185de8b4803914",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: Nota2 contains the complete127-byte layout, all seven view rows, including Terminal and Notes minimized. Nota1 remains present. The source is ASCII with LF, and cursor is after the final line."
+    },
+    {
+      "name": "layout-import-preview.png",
+      "sha256": "77bc106545ebccc5b51ce0bfe6a86b4366ff4f8eb2fe87b5f1e32abbcd56141c",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: import preview is tied to the active portable note. Selected Notas shows Aberta > Minimizada, E1 > 1, Normal, with one changed view. Source recipe remains visible behind the modal; original cursor and controls intact."
+    },
+    {
+      "name": "original-note.png",
+      "sha256": "264b703567285a420ad62d9aec8fa6b5fbbd4ecd3add75120d2767107bde035e",
+      "inspection": "direct original PNG",
+      "observation": "Direct inspection: Nota1 still contains exactly keep, four bytes, cursor column5. Nota2 remains present after layout import and return to Notes; original frame and cursor intact."
+    }
+  ]
+}

@@ -76,7 +76,7 @@ def main():
  for name in ['session.json','image.json','resource-survey.json','stack-budget.json','creative-stack-budget.json','workflow-stack-budget.json','hub-stack-budget.json','portal-stack-budget.json','file-workflows-stack-budget.json','desktop-personalization-stack-budget.json','terminal-workflows-stack-budget.json','structured-editing-stack-budget.json','process-diagnostics-stack-budget.json','arrangement-stack-budget.json','arrangement-resource-survey.json']:keep(run/name,'tcg/'+name)
  for name in ['serial.raw.log','build.log','qemu.stderr.log']:keep(run/name,'tcg/'+name+'.gz',True)
  keep(SCRATCH/'u84-qemu-version.log','tcg/qemu-version.log')
- keep(SCRATCH/'u84-native.log','tcg/runner.log.gz',True);keep(SCRATCH/'u84-native-command.json','tcg/command.json');keep(ROOT/'tools/run-u84-tcg.py','tcg/observer.py.gz',True);keep(run/'stage/console.elf','tcg/console.elf.gz',True)
+ keep(SCRATCH/'u84-native.log','tcg/runner.log.gz',True);keep(SCRATCH/'u84-native-command.json','tcg/command.json');keep(ROOT/'tools/run-u84-tcg.py','tcg/observer.py.gz',True);keep(run/'stage/console.elf','tcg/console.elf.gz',True);keep(run/'esp/EFI/veridian/init.elf','tcg/init.elf.gz',True)
  if boot_receipt:
   p=SCRATCH/'u84-bootloader-comparison.json';p.write_text(json.dumps(boot_receipt,indent=2)+'\n');keep(p,'findings/bootloader-comparison.json');keep(SCRATCH/'u83-native-tcg'/boot,'findings/bootloader-u83.efi.gz',True);keep(run/boot,'findings/bootloader-u84.efi.gz',True)
  expected_names=['manager-preview.png','batch-applied.png','focus-applied.png','history-redo.png','layout-export-preview.png','portable-note.png','layout-import-preview.png','original-note.png'];captures=[r for r in session['commands']if 'screenshot'in r];assert[r['screenshot']for r in captures]==expected_names
@@ -104,11 +104,15 @@ def main():
   assert {m.name for m in tar.getmembers()}==set(failed_image['source_sha256'])
   for member in tar.getmembers():assert sha(tar.extractfile(member).read())==failed_image['source_sha256'][member.name]
  assert sha((failed/'native/stage/console.elf').read_bytes())==failed_image['sha256']['stage/console.elf']
+ for name,digest in failed_image['sha256'].items():
+  if name not in {'stage/console.elf','esp/EFI/veridian/initramfs.tar','esp/EFI/BOOT/BOOTX64.EFI'}:assert digest==image['sha256'][name],name
+ negative=read(failed/'negative-gate.json');assert negative['exit']!=0 and negative['expected_refusal']and 'action: reservation 584 > bound 128'in (failed/'negative-gate.log').read_text()
  oldframes=importlib.import_module('check-u84-stack').m.reservations(subprocess.check_output(['objdump','-d','-C',str(failed/'native/stage/console.elf')],text=True));assert oldframes['console::arrangement_suite::action']==584 and oldframes['console::arrangement_suite::prepare']==720
  assert budget['frames']['console::arrangement_suite::action']['reservation']<=128 and len(budget['selected_call_fragments'])==5 and all(r['reservation']<=1024 for r in budget['selected_call_fragments'])
- for name in ['finding.json','sources.tar.gz','command.json']:keep(failed/name,'findings/stack/'+name)
+ for name in ['finding.json','sources.tar.gz','command.json','disposition.json','negative-gate.json']:keep(failed/name,'findings/stack/'+name)
  for name in ['image.json','session.json','arrangement-stack-budget.json']:keep(failed/'native'/name,'findings/stack/'+name)
  for name in ['serial.raw.log','build.log','qemu.stderr.log']:keep(failed/'native'/name,'findings/stack/'+name+'.gz',True)
+ keep(failed/'negative-gate.log','findings/stack/negative-gate.log.gz',True)
  keep(failed/'runner.log','findings/stack/runner.log.gz',True);keep(failed/'native/stage/console.elf','findings/stack/console.elf.gz',True)
  import difflib
  with tarfile.open(failed/'sources.tar.gz','r:gz')as tar:

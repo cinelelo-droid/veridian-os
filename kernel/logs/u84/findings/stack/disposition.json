@@ -1,0 +1,13 @@
+{
+  "id": "F-U84-STACK-1",
+  "severity": "M",
+  "status": "fixed",
+  "correction": "Keep import/export/travel out of the shared action dispatcher using explicit non-inlining. Dispatcher shrinks584 to56 bytes; inherited stack and grant declarations unchanged.",
+  "new_dispatch_reservation": 56,
+  "selected_fragment_max": 880,
+  "selected_fragment_bound": 1024,
+  "local_controls": 111,
+  "native_final_verdict": "PASS",
+  "native_final_head": "d402dd9a52a031648652c4a50ecbed73df42df6e",
+  "scope": "Selected emitted local frames/fragments only, not a complete stack proof; full scripted native scenario passed."
+}
