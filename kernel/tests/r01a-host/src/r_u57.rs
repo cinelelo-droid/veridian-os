@@ -33,8 +33,11 @@ mod tests {
         // U79: listing completion stays on the provider; preview bookkeeping
         // now belongs to Workspace, still called only by that same provider.
         let graphics_compact: String = graphics.split_whitespace().collect();
-        assert!(graphics_compact.contains("workspace.files.complete(completion.token,snapshot)"));
-        assert!(graphics_compact.contains("workspace.preview_complete(completion.token,data)"));
+        // U85: the sole provider borrows its resident completion slot, then
+        // copies only the active variant into the same completion methods.
+        assert!(graphics_compact.contains("match&completion.content"));
+        assert!(graphics_compact.contains("workspace.files.complete(completion.token,*snapshot)"));
+        assert!(graphics_compact.contains("workspace.preview_complete(completion.token,*data)"));
         let workspace = read_anchor("console/src/workspace.rs");
         let workspace_compact: String = workspace.split_whitespace().collect();
         assert!(workspace_compact.contains("self.files.complete_preview(token,data)"));
