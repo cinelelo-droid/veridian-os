@@ -236,6 +236,18 @@ mod tests {
             "pre-pass and map loop must both run the segment gate"
         );
 
+        // tools/fuzz `kernel_elf` findings, pinned: the null-page rule
+        // holds per PAGE (vaddr 1..4095 rounds down to page 0), and a
+        // PF_W|PF_X segment refuses in the gate instead of reaching
+        // map_page_no_flush's W^X panic. Both live inside
+        // validate_pt_load, so the pre-pass rejects before any map.
+        for needle in [
+            "phdr.p_vaddr & !(PAGE_SIZE as u64 - 1) == 0",
+            "(phdr.p_flags & PF_W) != 0 && (phdr.p_flags & PF_X) != 0",
+        ] {
+            assert!(src.contains(needle), "missing segment check: {needle}");
+        }
+
         // Entry gate up front: `e_entry == 0` check precedes the map loop.
         let entry_gate = src.find("header.e_entry == 0").expect("entry gate");
         assert!(entry_gate < vspace, "entry must validate before mapping");

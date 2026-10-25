@@ -1,0 +1,24 @@
+[package]
+name = "vrd1fs-elf-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Host harnesses for the two untrusted-input parsers (see README.md):
+#   * VRD1FS: crates/veridian-vfs-core BlockVfsTransport (path dependency,
+#     the production crate itself) + crates/virtio-blk-driver/src/d1_lookup.rs
+#   * ELF: kernel/src/loader/elf.rs and init/src/elfplan.rs, both mounted
+#     by #[path] over host shims of mm::{address,vmm,pmm} — no copied logic.
+# Standalone ([workspace]); run cargo from outside the repo (see run.sh /
+# tools/host-tests.sh for why).
+[workspace]
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "vfuzz"
+path = "src/bin/vfuzz.rs"
+
+[dependencies]
+veridian-vfs-proto = { path = "../../crates/veridian-vfs-core" }

@@ -1,0 +1,35 @@
+[package]
+name = "vrd1fs-elf-fuzz-harness"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+# libFuzzer front-ends for tools/fuzz targets. Built by tools/fuzz/run.sh
+# with the cargo-fuzz sancov+ASan RUSTFLAGS from a neutral cwd (the repo's
+# .cargo/config build-std would otherwise link a second `core`).
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+vrd1fs-elf-fuzz = { path = ".." }
+
+[workspace]
+
+[[bin]]
+name = "kernel_elf"
+path = "fuzz_targets/kernel_elf.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "vrd1fs"
+path = "fuzz_targets/vrd1fs.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "d1_lookup"
+path = "fuzz_targets/d1_lookup.rs"
+test = false
+doc = false

@@ -61,6 +61,10 @@
 # virtio_net_rx_fuzz) drive the real kernel/src/virtio code; campaigns for
 # them: tools/fuzz-phase4.sh.
 #
+# `vrd1fs-elf-fuzz` (tools/fuzz) is a plain lib+tests crate: its tests
+# replay the committed VRD1FS / ELF corpora and crash reproducers through
+# the fuzz-target oracles (no libFuzzer needed); campaigns: tools/fuzz/run.sh.
+#
 # NOT COVERED (by design): cargo-fuzz campaigns (need cargo-fuzz +
 # sanitizers; the replay suites above only re-run the corpora), the
 # phase5/r02bi3ar2/vfs `fuzz/` sub-crates, the kernel binary itself (no
@@ -125,6 +129,7 @@ SUITES=(
   "phase5-vfs-fuzz|kernel/tests/phase5-vfs-fuzz/Cargo.toml|"
   "r02bi3ar2-fuzz|kernel/tests/r02bi3ar2-fuzz/Cargo.toml|"
   "init-exec-loader-host|init/tests/exec-loader-host/Cargo.toml|"
+  "vrd1fs-elf-fuzz|tools/fuzz/Cargo.toml|"
 )
 # name | cargo-fuzz sub-crate manifest (repo-relative). Always native triple.
 FUZZ_SUITES=(
