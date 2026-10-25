@@ -1060,7 +1060,7 @@ mod tests {
     fn reply_caps_arrive_with_the_reply_or_not_at_all_in_every_interleaving() {
         for n in 1..=3 {
             let runs = cap_runs(true, n);
-            assert!(runs.len() >= 20, "enough realizable orders ({})", runs.len());
+            assert_eq!(runs.len(), 18, "realizable orders (no CSpace look inside the hold)");
             let mut replies = 0;
             let mut timeouts = 0;
             for m in &runs {
