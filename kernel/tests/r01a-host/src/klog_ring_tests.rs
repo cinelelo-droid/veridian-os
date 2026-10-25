@@ -581,7 +581,14 @@ fn f5_policy_read_confers_only_log_consume() {
 #[test]
 fn f5_init_shell_dmesg_passes_log_policy() {
     let init = kernel_src("../../init/src/main.rs");
-    assert!(init.contains("const SHELL_CPTR_LOG_POLICY: u64 = 12;"));
+    // Slot 13, not 12: 12 is SHELL_CSPACE_SPAWN_SLOT. Sharing it made the
+    // Phase-6 spawn-endpoint mint fail ("spawn service unavailable").
+    assert!(init.contains("const SHELL_CPTR_LOG_POLICY: u64 = 13;"));
+    assert!(init.contains("const SHELL_CSPACE_SPAWN_SLOT: u64 = 12;"));
+    assert!(
+        init.contains("SHELL_CPTR_LOG_POLICY != SHELL_CSPACE_SPAWN_SLOT"),
+        "init keeps a const assert that the shell's fixed slots are distinct"
+    );
     let mint = init
         .find("SHELL_CPTR_LOG_POLICY,\n        CAP_RIGHT_READ,")
         .or_else(|| init.find("SHELL_CPTR_LOG_POLICY,\r\n        CAP_RIGHT_READ,"))
