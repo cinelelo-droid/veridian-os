@@ -1,0 +1,120 @@
+timestamp_start=2026-09-24T00:23:17+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u19.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u19.com1.in, guest TX drained from kernel/logs/solo-integration/u19.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help (set export env unset listed), mounts, ls — the assistant's T20 namespace legs fail closed on foreign tmpfs files, so every tmpfs write below gates on '[ASSIST] serving door=97'; assign+expand legs (X=ok ; echo $X -> 'ok' via the var set X marker + cmd=echo, echo ${X}-done -> ok-done, set F=lines.txt -> grep apple $F over the D1 fixture, export L=wc -> $L -l $F mints cmd=wc — VERB-position expansion, env lists all three, unset F -> echo [$F] -> []), ordering legs (false && echo $X prints RAW 'chain skip echo $X', false || echo $? -> 1, true && echo $? -> 0, Y=persist echo keep then echo $Y -> persist — the named carry, echo $$X -> $X literal, echo cost-$5 stays literal, echo $X # scripted note -> [SHELL] comment + ok, echo var-$MISSING-end -> var--end, false && Z=never -> echo [$Z] -> [] proves the skip never assigned), bounds legs (set BIGVAL=<64B> at cap, echo $BIGVAL$BIGVAL -> 'expand: line too long after expansion' — 133 > LINE_CAP=128, echo ${X -> 'expand: unterminated ${name', V1..V12 fill to 16 then set V13=v -> 'variable table full (16 vars)', set 9LIVES=v -> malformed name, 25-byte name -> name exceeds the 24-byte bound, 65-byte value -> value exceeds the 64-byte bound, usage rows 'set X'/'unset'/'env extra', bare 'set' lists the table), fs leg 'echo $X > tmp:s19b' -> wrote 3 bytes + cat -> ok, cleanup rm tmp:s19b, 'quit ; echo never' — quit parks before the tail segment (cmd=echo stays 13, never 14)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 00:23:17 up 51 min,  0 users,  load average: 1.27, 1.40, 1.13
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u19.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u19-run/esp -drive file=/tmp/u19-run/disks/u19_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u19-run/ovmf/OVMF_VARS-u19.fd -display none
+note=TCG emulated-evidence for Track U.19 — shell variables (export/set/bare NAME=VAL assigns, env/set list, unset, $NAME/${NAME}/$?/$$ expansion after comment-strip before the token split, unknown->empty splice, expansion over LINE_CAP refuses typed) run client-side inside the shell's own memory: the table is RAM not fs, expansion output never re-enters connector/comment detection, gated-out segments never expand — zero wire changes'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@545 -> [CONSOLE] irq4 fired@646
+iter1_order_pair_ok=[CONSOLE] close ack@662 -> [SHELL] console hello ack ver=1@665
+iter1_order_pair_ok=[SHELL] prompt up@684 -> [SHELL] cmd=help@827
+iter1_order_pair_ok=[D3] blk provider registered@452 -> [VFS] blk provider endpoint ok@550
+iter1_order_pair_ok=[D3] vfs registered@767 -> [ASSIST] WGT_OPEN name=model.gguf@780
+iter1_order_pair_ok=[SPAWN] door thread armed@562 -> [SPAWN] registered as pm@584
+iter1_order_pair_ok=[TMPFS] serving door=97@557 -> [SHELL] cmd=help@827
+iter1_order_pair_ok=[SHELL] var set X@3035 -> ok-done@3067
+iter1_order_pair_ok=[SHELL] var set F@3113 -> grep name=lines.txt pat=apple@3143
+iter1_order_pair_ok=[SHELL] var set L@3184 -> [SHELL] cmd=wc@3207
+iter1_order_pair_ok=[SHELL] var unset F@3265 -> chain skip echo $X@3332
+iter1_order_pair_ok=chain skip Z=never@3662 -> wrote 3 bytes to tmp:s19b@4581
+iter1_order_pair_ok=chain skip echo $X@3332 -> [SHELL] cmd=true@3410
+iter1_order_pair_ok=[SHELL] var set Y@3446 -> persist@3481
+iter1_order_pair_ok=[SHELL] var set BIGVAL@3788 -> expand: line too long after expansion@3837
+iter1_order_pair_ok=expand: line too long after expansion@3837 -> expand: unterminated@3861
+iter1_order_pair_ok=expand: unterminated@3861 -> [SHELL] var set V1@3896
+iter1_order_pair_ok=[SHELL] var set V12@4218 -> variable table full@4253
+iter1_order_pair_ok=variable table full@4253 -> malformed name@4281
+iter1_order_pair_ok=malformed name@4281 -> 24-byte bound@4338
+iter1_order_pair_ok=24-byte bound@4338 -> 64-byte bound@4425
+iter1_order_pair_ok=usage: env@4502 -> V12=v@4546
+iter1_order_pair_ok=wrote 3 bytes to tmp:s19b@4581 -> [SHELL] cmd=cat@4625
+iter1_order_pair_ok=deleted tmp:s19b@4660 -> [SHELL] cmd=quit@4703
+iter1_order_pair_ok=[SHELL] cmd=quit@4703 -> [SHELL] parked@4705
+iter1_order_pairs=all_honored
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=set export env unset
+iter1_detail_found=var set X
+iter1_detail_found=ok-done
+iter1_detail_found=var set F
+iter1_detail_found=grep name=lines.txt pat=apple
+iter1_detail_found=apple
+iter1_detail_found=var set L
+iter1_detail_found=cmd=wc
+iter1_detail_found=X=ok
+iter1_detail_found=F=lines.txt
+iter1_detail_found=L=wc
+iter1_detail_found=var unset F
+iter1_detail_found=chain skip echo $X
+iter1_detail_found=persist
+iter1_detail_found=keep
+iter1_detail_found=cost-$5
+iter1_detail_found=var--end
+iter1_detail_found=[]
+iter1_detail_found=chain skip Z=never
+iter1_detail_found=var set BIGVAL
+iter1_detail_found=expand: line too long after expansion
+iter1_detail_found=expand: unterminated
+iter1_detail_found=var set V1
+iter1_detail_found=var set V12
+iter1_detail_found=set: variable table full (16 vars)
+iter1_detail_found=set: malformed name
+iter1_detail_found=set: name exceeds the 24-byte bound
+iter1_detail_found=set: value exceeds the 64-byte bound
+iter1_detail_found=usage: set <name=val>
+iter1_detail_found=usage: unset <name>
+iter1_detail_found=usage: env
+iter1_detail_found=wrote 3 bytes to tmp:s19b
+iter1_detail_found=deleted tmp:s19b
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_echo_invoke_count=13
+iter1_set_invoke_count=20
+iter1_export_invoke_count=1
+iter1_env_invoke_count=2
+iter1_unset_invoke_count=2
+iter1_var_set_count=17
+iter1_var_unset_count=1
+iter1_expand_toolong_count=1
+iter1_expand_unterminated_count=1
+iter1_chain_skip_count=2
+iter1_comment_marker_count=1
+iter1_table_full_count=1
+iter1_refused_count=7
+iter1_shell_cmd_count=50
+iter1_prompt_count=50
+iter1_rx_byte_count=723
+iter1_busy_err_count=15
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=c275148aed30cce15103f0466c5cdaf579361d2fa0ec8aa4bc67ef3e6d074c65
+timestamp_end=2026-09-24T00:48:18+00:00
+exit_status=0

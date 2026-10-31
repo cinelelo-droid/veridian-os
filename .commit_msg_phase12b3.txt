@@ -1,0 +1,3 @@
+phase12 12.4 (B3): capability-rights policy note + teardown-ordering audit — shared/src/r05_vm_policy.rs (doc-only: rights model over existing CapRights, ADR-0005 creation rules, UNRATIFIED) + R0_5 §8.4 composition audit of the §1.5 ordering law vs destroy_cspace/SYS_PROCESS_EXIT/PENDING_EXIT_VSPACES with named gaps G-B3-1..G-B3-5 for the implementation phase; no cap types/syscalls/mint code; shared check+tests green
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

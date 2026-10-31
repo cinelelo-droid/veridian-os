@@ -1,0 +1,40 @@
+# Phase 22.4e — dispositions (ONE commit)
+#
+# F-22-2 (code + contract) — receive window removed entirely
+#   - kernel/src/sched/tcb.rs: `ipc_receive_window` field + init deleted.
+#   - kernel/src/syscall/mod.rs SYS_RECV (~:340): `frame.rdx` read,
+#     window validation, and the `with_tcb_mut` store deleted; RDX now
+#     reserved — ignored. SYS_REPLY_RECV (~:3099): same for `frame.r8`.
+#   - Woken-peer frame R13 now stores 0 (CALL ~:2932, REPLY_RECV ×2
+#     ~:3308/:3322) instead of echoing the caller's stale register.
+#   - libveridian: ipc_call / ipc_reply_recv / ipc_receive_zero_copy
+#     `window` params renamed `_window` (API kept) and now pass 0 in
+#     R13/R8/RDX.
+#   - shared twin: SYS_RECV table row `recv_window` -> reserved†;
+#     ADR-0010 comment updated (window no longer the stated reason —
+#     reply extra-words remain rejected); F-22-2 removal note added.
+#   - contract: §1 R13 row, §3.1 rows 2/33/34, §3.6 items 3/13 all
+#     marked "reserved — ignored (pass 0)".
+#
+# F-22-14 (contract only) — READ-right honesty
+#   Contract §3.1 row 30 + new §4 note: x86-64 has no user-write-only
+#   page; Frame/IoMem WRITE is necessary+sufficient for
+#   SYS_VSPACE_MAP_FRAME, READ is architecturally implied. Documented
+#   why SYS_FRAME_MAP differs (it can express RO mappings, so it gates
+#   READ up front).
+#
+# F-22-1 — formal deferral recorded in contract §9: ADR-0010
+#   register-only replies stand; a multi-word reply channel is an ABI
+#   amendment deferred pending an ADR.
+#
+# F-22-8 — closed in ledger: documented semantic (§3.6.13); no change.
+#
+# F-22-9 — deferral recorded in contract §9: wrapper coverage completes
+#   in R0.8 where driver domains consume the DMA surface.
+#
+# Commands:
+#   cargo check -p veridian-kernel  -> clean (warnings only)
+#   cargo check -p veridian-shared  -> clean
+#   cargo check -p libveridian      -> clean
+#   python twin-parity check on FAULT_REPLY_* consts -> green
+#   grep: no live `ipc_receive_window` references outside log artifacts

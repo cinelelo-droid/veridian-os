@@ -1,0 +1,136 @@
+# ipc-rev-1 — the audit-ipc-1 corrective review: adversarial +
+# fidelity review of a-ipc-corr (corrective 43582a78, merge
+# ddb04d5a) against docs/audits/AUDIT-REPORT-IPC-1.md.
+# lane: review/ipc-1 off hoplite/parion-f1e092d0 (head 0d03d14f)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-9ee51f77646743e59b4eee69ce9e63a4)
+BASE: hoplite/parion-f1e092d0 @ 0d03d14f
+BRANCH: review/ipc-1
+COMMITS: review i-ipc-1: ×11
+SCOPE: docs/reviews/REV-IPC-1.md (verdict REVISE 0c/0M/1m/2n —
+       claim-fidelity census + evasion hunt + suspend-window proof
+       + consume symmetry + reply_thread lifecycle + findings table
+       + per-fix verdicts + evidence record);
+       kernel/tests/r01a-host/src/r_ipc_rev1.rs ×11 pins
+       (verified-good fix shapes + merge-note censuses + findings'
+       anchors + report cells + ledger row at END with `ipc`
+       admitted + `| ipc` whitelist propagation + sidecar fields);
+       verdict REVISE 0c/0M/1m/2n;
+       `pub mod r_ipc_rev1;` at END of lib.rs; one `| ipc-rev-1 |`
+       row at END of ## U-ledger in TRACK-U-NATIVE-USERLAND.md;
+       `|| next_row.starts_with("| ipc")` propagated into the two
+       U-ledger whitelist pins missing `| i`-coverage
+       (r_arch_r1_corr, r_comp_corr). Review lane: source
+       untouched — findings reported, never fixed. Prior lanes'
+       pins untouched per review-lane convention.
+METHOD: re-derived every a-ipc-corr claim against merged HEAD
+       code (kernel/src is byte-identical merge→tip — zero
+       `git log ddb04d5a..HEAD -- kernel/src`): (a) two-core
+       suspend invariant on all six edges — suspend refuses
+       `q.current == Some(thread_idx)` :3072/:3151-3153,
+       `unlink_ipc_waiter` + post-hold unlink :3090-3115,
+       `block_current` Suspended mark-preserving leg :2418-2428,
+       `prepare_waiter`/`push_wait` refuse Suspended||cancelled,
+       door pre-unlink :1750 then sole `suspend_thread(` callsite
+       :1752, migration `Ready && !migrating` :3310-3314, delete
+       dying-mark + unconditional purge :3640+; (b) consume
+       symmetry — 2 arm sites :539/:595 ↔ 9 takes
+       :438+8 SYS_CALL legs, `None => read_volatile` census = 9,
+       all three take_ipc_* clear the flag (no strandable wake);
+       (c) fastpath chained arm — `next_badge` :872 →
+       `target_rdi` :1008, `next_has_caps` refuse :854-861
+       pre-pop, `next_is_call = next_frame.rax == 33` :876 with
+       pairing :931-934 + PI gate :943, `is_migrating` refuse
+       :844; (d) reply_thread census mod 3 / sched 5 / fastpath 2
+       + forged-reply gates :3890-3891 (slow) :600-604 (fast);
+       (e) fault arm unlink :745 → Faulted :746,
+       fault_reply_thread pre-hold unlink :3502-3504 +
+       reply-field parity :3527-3528; (f) cancel consume unlink
+       :2747 + outrank guard :2723; (g) gated head-advances
+       endpoint 4+4 + notification 1; (h) non-call double gate
+       `!tx_is_call` :3949 + `f.rax != SYS_CALL` :4003 +
+       documented-dead arm :4029-4108 (merge-note censuses
+       2/2/2/1 + endpoint-gone MAX-only 2 byte-exact); (i)
+       slowpath `is_migrating` → `push_send_front` :4210 + 6 more
+       restores; (j) SYS_WAIT `frame.r15 != 0` refuse :2310 +
+       fault-forward `badge: 0` provenance comment
+       interrupts.rs:660-662; (k) evasion hunt — enumerated every
+       pop (send/recv ×2 each + wait + drains), pair
+       (pair_pending_call ×4, commit_reply_link, fastpath ×2),
+       deposit (8 ipc_deposit_and_commit + reply + probes),
+       badge, timeout-consume surface; no third implementation of
+       the fixed semantics survives. (l) recount re-executed per
+       r42_6 convention (files / \n bytes / unsafe fn|{|impl
+       lines / asm! lines): 248/144,751/559/133 — the corrective's
+       144,512/561 was its pre-sys-merge lane cut; the merged
+       truth was re-aimed into r42_6 :340-353 and this lane's
+       recount matches it byte-exact.
+PINS:  kernel/tests/r01a-host/src/r_ipc_rev1.rs (+11 at lib.rs
+       END): rev1_f_ipc_1_1_suspend_window_all_edges (3
+       q.current refuses / unlink_ipc_waiter / 4 post-hold
+       unlinks / Suspended leg / prepare refuse / door
+       pre-unlink + sole callsite); rev1_f_ipc_1_2_consume_
+       symmetry (2 arms ↔ 9 takes ↔ 9 volatile fallbacks + trio
+       ordering); rev1_f_ipc_1_3_1_4_1_6_fastpath_chained
+       (next_badge/target_rdi/next_is_call/is_migrating/
+       reply_thread gate + pre-pop ordering + ifnext_is_call ×2);
+       rev1_f_ipc_1_5_reply_thread_consume_census (3/5/2 + both
+       identity gates); rev1_f_ipc_1_7_1_8_fault_and_cancel_
+       unlink (interrupts unlink<Faulted order +
+       take_ipc_wait_cancelled body unlink + symmetric clears);
+       rev1_f_ipc_1_9_gated_head_advances (4+4+1);
+       rev1_f_ipc_1_10_1_11_noncall_gate_and_dead_arm (door
+       refuse + plan reject + 2/2/2/1 dead-arm censuses +
+       endpoint-gone MAX 2 + zero r14 echoes);
+       rev1_f_ipc_1_12_1_13_migration_wait_badge (7
+       push_send_front + migrating filters + r15 refuse +
+       badge:0 + fastpath is_migrating); rev1_findings_anchors
+       (pop_send_already_locked bound+dying present, no
+       BlockedOnSend gate — the F-IPC-REV-1-1 asymmetry is real;
+       sole suspend_thread callsite — the bound's unreachability
+       holds; absent A-IPC-1-CORRECTIVE.md; r_ipc_corr = 14
+       #[test]); rev1_report_shape_and_findings (REVISE cells,
+       finding severities, sections, dispositions);
+       rev1_ledger_row_at_end_whitelist_propagation_and_sidecar
+       (row at END + `| ipc` admitted + r_arch_r1_corr/
+       r_comp_corr propagated + sidecar fields).
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+       --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+       — verbatim below; tools/check-abi-freeze.sh — verbatim
+       below. Pre-pin ancestry run at the merge boundary
+       (0d03d14f) recorded 3703/0/19. This lane's `| ipc-rev-1 |`
+       row at END + `| ipc` propagation into r_arch_r1_corr +
+       r_comp_corr leaves zero ancestry whitelist fallout — every
+       other U-ledger pin already admits `| i` (covers
+       `| ipc-`); r_u13-17/r_contrib2-3/r_llm_corr are
+       other-section-scoped. TCG not re-run on this lane
+       (read-only review; equivalence re-verified from the
+       corrective's sidecar).
+VERDICT: REVISE — 0c/0M/1m/2n.
+       F-IPC-REV-1-1 (minor) — the fastpath chained next-client
+         pick lacks the popped peer's `generation + state ==
+         BlockedOnSend` revalidation the slowpath carries at
+         mod.rs:4189-4195 (`pop_send_already_locked` gates
+         bound+dying only; the fastpath's own CALL arm gates
+         `state != BlockedOnReceive` :398). Latent — unreachable
+         today by construction (suspend's sole caller pre-unlinks;
+         prepare_waiter refuses Suspended/cancelled at bind; delete
+         marks dying, which is gated). Defense-in-depth ask.
+       F-IPC-REV-1-2 (nit) — docs/corr/A-IPC-1-CORRECTIVE.md does
+         not exist; claims live in this lane's inputs' sidecar +
+         `| a-ipc-corr |` ledger row + r_ipc_corr pin comments.
+         Report-shape gap only — all claims verified regardless.
+       F-IPC-REV-1-3 (nit) — the "+14" r_ipc_corr pin count
+         (commit subject + sidecar PINS + ledger row) vs the file's
+         16 #[test] fns — the same count-cell class as
+         F-SYS-REV-1-1.
+
+=== verbatim: tools/check-abi-freeze.sh ===
+PASS: frozen surface identical to committed manifest
+
+=== verbatim: host suite tail (cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib, run from /tmp with
+    RUST_MIN_STACK=16777216) ===
+test result: ok. 3714 passed; 0 failed; 19 ignored; 0 measured;
+    0 filtered out; finished in 2.43s

@@ -1,0 +1,59 @@
+LANE: rev/pm-failure-domain-r1-1 — hostile re-review of merged
+  corr/pm-failure-domain-r1 (squash 2dddf514, merge daf6a2cf)
+TIMESTAMP: 2026-09-27T23:59Z
+BASE: daf6a2cf (hoplite/parion-f1e092d0 tip at branch)
+BRANCH: rev/pm-failure-domain-r1-1
+VERDICT: REVISE — 0c/0M/1m/2n. R-PFD-R1-1 (m): the re-poll has no
+  permanent-refusal class — post-foreign-erase bound-probe refusals
+  (KILLED: erase already ran in-stamp; EXITED: reaper owns the erase)
+  retry per yield forever; PM_DELETED/notify/handled never fire; the
+  doc's KILLED/EXITED "same" census rows overclaim. Latent today
+  (FAULTED is pm's only reachable record class). Nits: class-blind
+  refusal print (R-PFD-R1-2); transience pin binds gate names, not
+  convergence (R-PFD-R1-3). SOUND: every refusal gate transient for a
+  Faulted park; re-poll ordering exact; once-per-yield bounded; R-PFD-2
+  + nits verify; both defect-pin re-derivations flip correctly.
+DELIVERABLES: docs/audits/REV-PM-FAILURE-DOMAIN-R1.md;
+  kernel/tests/r01a-host/src/r_rev_pm_failure_domain_r1.rs (7 tests);
+  lib.rs MODS+ROWS+END; TRACK-U row | pm-failure-domain-r1-rev-1 |;
+  this sidecar. Read-only on production files — findings filed, no fix.
+RE-AIMS (all marked Re-aim (pm-failure-domain-r1-rev-1)):
+  lib.rs ×3 — MODS "r_rev_pm_failure_domain_r1" + ROWS
+  "| pm-failure-domain-r1-rev-1 |" sorted inserts; END decl block.
+  Zero `||`-joined disjuncts added (census held at 17); zero census
+  additions; zero production bytes.
+
+GATES:
+
+1) cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+   tail:
+     test result: ok. 6276 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.71s
+   (first run 6275/1 failed — r_evid1 fn_body terminator census 48->49:
+    the pin file's literal "\\n    fn " section marker tripped it;
+    switched the lookup slice to "\\n}\\n" — pattern absent, green on
+    re-run with no census re-aim)
+
+2) bash tools/check-abi-freeze.sh
+   tail:
+     PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+     PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+     PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3) cargo check -p veridian-kernel --target x86_64-unknown-none (×4 profiles)
+   + cargo check for veridian-shared, shell, userland_rt, assistant,
+     init, registry, bootcheck
+   tail:
+     each profile Finished `dev` profile clean — kernel plain /
+     virtio / bringup-self-tests / iommu-program all pass;
+     veridian-shared 10.68s, shell 1.09s, userland_rt 0.02s,
+     assistant 0.86s, init 0.15s, registry 0.05s, bootcheck 0.18s
+
+4) crate tests from /tmp (same env):
+   tail:
+     veridian-vfs-core:    test result: ok. 1191 passed; 0 failed
+     microtensor-core:     test result: ok. 63 passed; 0 failed
+     microtensor-kv-cache: test result: ok. 15 passed; 0 failed
+
+NO base merge — branch only. TCG evidence not required: the finding
+class is source-level and SMP-window-shaped; the TCG fixture pins
+-smp 1, so hardware evidence could not exercise it anyway.

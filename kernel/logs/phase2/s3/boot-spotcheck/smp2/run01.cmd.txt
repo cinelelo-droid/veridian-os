@@ -1,0 +1,22 @@
+timestamp_start=2026-08-15T16:39:31+01:00
+features=r02b-i3ar2-linearizable
+smp=2
+timeout_s=90
+repeat=1
+backend=WSL2-KVM
+host=Linux Computador 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+cpu_model=AMD Ryzen 5 7500F 6-Core Processor
+load_avg= 16:39:31 up  4:11,  1 user,  load average: 1.04, 1.05, 0.92
+command=qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35 -m 256M -smp 2 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/p2-s3-boot/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/p2-s3-boot/ovmf/OVMF_VARS-r02bi3ar2.fd -display none
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_log_sha256=52978f42de3925d74216b84ec9276b66d877ffb2f8f90eb3e828750c360a7d46
+timestamp_end=2026-08-15T16:41:01+01:00
+exit_status=124
+timeout_status=timed_out
+ws4_run_id=smp2-run01
+ws4_runner_exit=124
+ws4_wall_time_ns=92360000000
+ws4_wall_time_ms=92360
+ws4_env_string=WS4-CANON-1|qemu=10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.1)|accel=kvm|cpu=host,migratable=off|machine=q35|mem=256M|smp=2|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=WSL2-KVM|host=6.18.33.2-microsoft-standard-WSL2
+ws4_recorded_at=2026-08-15T15:46:08Z

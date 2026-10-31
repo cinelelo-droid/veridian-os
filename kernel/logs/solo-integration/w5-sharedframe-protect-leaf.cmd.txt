@@ -1,0 +1,85 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 3b937ca3 (origin/wave1/integration tip at branch point —
+      merge(w4-vcpu-sregs-live-write) chain census re-aims)
+BRANCH: feat/w5-sharedframe-protect-leaf
+VERDICT: LANDED — SYS_SHAREDFRAME_PROTECT now acts on huge-leaf
+         installs (SHAREDFRAME_MAP_HUGE 2 MiB / SHAREDFRAME_MAP_1G
+         1 GiB) at leaf granularity: an interior `gpa` selects the
+         leaf install and the door demotes the WHOLE leaf (the only
+         honest shape — splitting a served leaf into 4 KiB records
+         is a different feature). Wire shape honored unchanged —
+         zero drift, no A-D1-7 filed: same regs, same in/out RDX,
+         same refusal classes, same row-78 consts; `gpa`'s
+         documented meaning already covers interior pages of a leaf
+         and no apply-to-leaf flag was needed (a leaf-covering name
+         is unambiguous; refusing on leaves would strand the only
+         unmap+remap-free demotion path).
+SCOPE: kernel/src/cap/space.rs (+`SharedInstall.leaf_pages: u32` —
+       1/512/262144 recorded at map, since `map_flags` is rewritten
+       by protect and the backing frame may be dead at consult;
+       leaf-coverage install selection `m.gpa <= gpa_base <
+       m.gpa + leaf_pages*4KiB` collapses 4 KiB installs back to
+       A-D1-4 page-exact equality; door doc re-aim), lib.rs END
+       decl + sorted MODS/ROWS + host-model parity
+       (`reprotect_page_expect` leaf consults PDPT then PD in
+       production walk order, `map_huge_page`/`map_gigantic_page`
+       seed TRANSLATION_FLAGS at the leaf base, `unmap_page_locked`
+       clears the flag row at the removed leaf's base), pin file
+       kernel/tests/r01a-host/src/r_w5_sharedframe_protect_leaf.rs
+       (8 tests), docs/tracku/W5_SHAREDFRAME_PROTECT_LEAF.md,
+       TRACK-U END row (483->484), sibling pin cells re-aimed in
+       place (kernel/src LoC 153_355->153_382, cap/space.rs LoC
+       12947/12_947->12974/12_974 — incl. the `12947usize` literal
+       in r_cnode_rev1 — TRACK-U `| ` census 483->484, R0_14
+       cap/ cluster row 14,786->14,813 + appended head total row
+       153,318->153,345, three lib.rs-cell needles re-headed to the
+       w5 marker), displaced-END citation in own row, this sidecar.
+
+ENV PROBE:
+  host test harness: R01A_HOST_REPO_ROOT=$HOME/worktrees/w5-protect-leaf,
+  RUST_MIN_STACK=16777216, run from /tmp per convention.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=$HOME/worktrees/w5-protect-leaf \
+    cargo test --manifest-path \
+    $HOME/worktrees/w5-protect-leaf/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+
+(verbatim tails appended below)
+
+--- verbatim tails ---
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ d41f0881908d) (amendment-backed drift): 1
+  drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+  commit d41f0881908d — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  warning: `veridian-kernel` (bin "veridian-kernel") generated 545 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 43 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.64s
+  warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (.../nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+  (warnings only — preexisting)
+
+$ cargo test --lib (tail):
+  test r_w5_sharedframe_protect_leaf::tests::evidence_and_bookkeeping ... ok
+  test r_w5_sharedframe_protect_leaf::tests::mechanism_source_shapes ... ok
+  test r_w5_sharedframe_protect_leaf::tests::tracker_census ... ok
+  test r_w5_sharedframe_protect_leaf::tests::leaf_coverage_survives_flags_rewrite ... ok
+  test r_w5_sharedframe_protect_leaf::tests::page_exact_install_still_selects_exactly ... ok
+  test r_w5_sharedframe_protect_leaf::tests::protect_demotes_gigantic_leaf_wholesale ... ok
+  test r_w5_sharedframe_protect_leaf::tests::protect_demotes_huge_leaf_wholesale ... ok
+  test r_w5_sharedframe_protect_leaf::tests::record_consistency_post_protect ... ok
+  test r_w5_sharedframe_protect_leaf::tests::refusal_shapes_preserved ... ok
+  test result: ok. 7236 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.36s
+  (re-aims applied across sibling pins: kernel/src LoC 153_355 -> 153_382,
+   cap/space.rs LoC 12947/12_947 -> 12974/12_974 incl. the `12947usize`
+   literal, TRACK-U `| ` census 483 -> 484 (+1 END row), R0_14 cap/ cluster
+   row 14,786 -> 14,813 + appended head total row 153,318 -> 153,345,
+   three lib.rs-cell needles re-headed — all `Re-aim
+   (w5-sharedframe-protect-leaf)` marked; own row cites displaced END
+   corr-w4-vcpu-sregs-live-write for the strict last_row rev pin)

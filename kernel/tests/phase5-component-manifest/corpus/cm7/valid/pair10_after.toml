@@ -1,0 +1,11 @@
+manifest_version = "3.0"
+component_id = "org.example.cm7.pair10"
+component_version = "1.0.1"
+architecture = "x86_64"
+execution_backend = "native"
+memory_limit_bytes = 8192
+required_dependencies = ["component:org.example.cm7.dep.y"]
+capability_requests = ["compute:npu:shared", "compute:gpu:shared"]
+[entrypoint]
+kind = "native_symbol"
+target = "cm7_entry"

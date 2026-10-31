@@ -1,0 +1,108 @@
+# r25-7-rmrr-deny — Phase 25.7 (GAP-25-5, P25-R7, DQ-25-6)
+# Base: hoplite/parion-f1e092d0 @ fb6d8b4.
+# Branch: p25/c-rmrr.
+# Output: RMRR is no longer preserve-only — firmware reserved regions
+#   author deny entries on the device inventory, the assignment policy
+#   denies RMRR-covered devices unless an identity-map policy exists,
+#   and the attach gate gathers the deny predicate from the tree.
+#   Companion item: 25.6b boot wiring (r25-6b-dmar-install.cmd.txt).
+
+## Steps performed
+
+# 1. Normative inputs: PLAN-PHASE25 P25-R7 ("RMRR → deny-list policy in
+#    the assignment gate + documented preserve; identity-mapping
+#    deferred unless a target device requires it"), step 25.7 row;
+#    R0_7_VTD_SURFACE_AUDIT GAP-25-5 (intel_vtd.rs:95-102 preserve-only
+#    RMRR loop), DQ-25-6, host-doability item 9 (deny-vs-identity-map
+#    decision over parsed RMRRs, mirroring IommuAssignmentPolicy
+#    discipline).
+
+# 2. Deny-list storage (platform::device_tree):
+#    - RmrrDenyEntry { scope: DeviceScope, base, limit } — the "documented
+#      preserve": window bounds kept verbatim so a later identity-map
+#      lane (DQ-25-6) needs no DMAR re-parse. base>limit rejected at
+#      construction (InvalidProperty).
+#    - DeviceTree gains rmrr_deny: [Option<RmrrDenyEntry>;
+#      MAX_RMRR_DENY_ENTRIES(32 — mirrors MAX_DMAR_STRUCTURES)].
+#      register_rmrr_deny: identical entry -> Ok(false) no-op; capacity
+#      -> IommuCapacityExceeded (a truncated deny-list would
+#      under-deny — fail closed). rmrr_covers(&DeviceId) is the deny
+#      predicate (scope.contains); rmrr_deny_entries() iterates the
+#      preserved set.
+
+# 3. Authoring (platform::iommu_wiring):
+#    - FirmwareRmrr { segment, base, limit, scopes } — same PCI
+#      reduction as DRHD scopes (endpoint -> Exact, bridge -> PciBus).
+#    - register_rmrr_deny_list(tree, rmrrs) -> Result<usize>: one deny
+#      entry per scope; scope-less or inverted RMRRs reject the batch
+#      (InvalidProperty). Advisory metadata only — nothing programs
+#      translations.
+
+# 4. Policy (platform::broker::policy):
+#    - IommuAssignmentReason::RmrrRequiresIdentityMap.
+#    - IommuAssignmentInput gains `rmrr_covered` (gathered, not caller-
+#      supplied) and `identity_map_policy` (the P25-R7 escape hatch —
+#      no caller sets it in this phase).
+#    - evaluate(): deny-list check FIRST, ahead of §6.2 coverage —
+#      precedence documented + pinned both directions (RMRR preempts
+#      coverage/ACS reasons; with identity_map_policy set the §6
+#      predicates take over again).
+
+# 5. Gate wiring (cap::space::dma_domain_attach_device, test-path input
+#    gather): rmrr_covered = tree.rmrr_covers(&device_id) alongside the
+#    existing coverage/unit gather; identity_map_policy = false.
+#    Production kernels keep the UnsupportedBackend short-circuit.
+
+# 6. intel_vtd.rs consume lines only (lane boundary): RMRR loop log
+#    now records "registered as deny-list scope" — the consume point
+#    documents that RMRRs feed the deny list, no behavior change in
+#    unit discovery itself.
+
+# 7. Host pins (kernel/tests/r01a-host/r25_7.rs, 15 tests):
+#    - apply_dmar_inventory (the exact install_from_madt helper):
+#      unit+endpoint+deny authoring with preserved window bounds;
+#      non-PCI scope kinds skip fail-closed; scope collision aborts;
+#      bridge scope covers bus without authoring records; inverted
+#      RMRR window aborts.
+#    - DeviceTree deny semantics: Exact/bus coverage, dedupe no-op,
+#      MAX_RMRR_DENY_ENTRIES capacity -> IommuCapacityExceeded,
+#      inverted window -> InvalidProperty.
+#    - register_rmrr_deny_list: per-scope authoring, segment/buss-scope
+#      coverage, empty-scope batch reject.
+#    - Policy: RMRR-covered denied; identity_map_policy escape ->
+#      Assignable; precedence over coverage+ACS verdicts both ways;
+#      non-RMRR clean input still Assignable.
+#    - End-to-end attach pin (B1 harness): RMRR-covered device with
+#      full IOMMU coverage -> InvalidState("blocked by platform
+#      policy"), covered non-RMRR sibling -> UnsupportedBackend (§5.1
+#      IR gate — pre-RMRR behavior for covered devices).
+
+## Verification (from the workorder)
+
+# cargo check -p veridian-kernel --target x86_64-unknown-none
+#   -> Finished dev profile (441 warnings, preexisting class).
+# cargo check -p veridian-kernel --target x86_64-unknown-none \
+#     --features r02b-i1-logical-topology
+#   -> Finished dev profile (363 warnings).
+# cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+#     --target x86_64-unknown-none
+#   -> Finished dev profile.
+# cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+#     --manifest-path .../kernel/tests/r01a-host/Cargo.toml
+#   -> 1339 passed / 0 failed / 19 ignored (baseline 1324 + 15 new).
+#   All r25_7 pins green; zero regressions.
+
+## Deferred (explicit, not a STOP)
+
+# - identity_map_policy producers: no backend programs identity
+#   mappings this phase (DQ-25-6); the field is wired but always false.
+#   When a target device requires identity-mapping, a later lane sets
+#   it per-assignment AND implements the translation.
+# - RMRR coverage does not mint or deny Authority(DeviceDma) claims —
+#   it only gates assignment. A claimed device still fails at attach.
+
+## Commits
+
+# 3e4a573  phase25 25.7: RMRR deny-list storage on the device inventory
+# 192a51e  phase25 25.6b: join parsed DMAR into install_from_madt
+# d37f172  phase25 25.7: deny RMRR-covered devices at the assignment gate

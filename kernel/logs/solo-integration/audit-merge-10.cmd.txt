@@ -1,0 +1,67 @@
+LANE: audit-merge-10
+TIMESTAMP: 2026-09-28T06:35Z
+BASE: 74bd22af (origin/hoplite/parion-f1e092d0 tip at branch)
+BRANCH: audit/merge-10
+WINDOW: 9baa285f..74bd22af (first-parent): merge 4cbeb349 (rev/door-3-l2-1),
+        bd806096, fc8c95d4, 63f6509b, eb876f49, merge 65d073ec (feat/tcg-ci),
+        merge f61b2ff2 (rev/shell-envp-r2-1), 2959666f, 74bd22af
+VERDICT: 0c/0M/2m/0n — all 3 merges clean on bytes at the pair; zero file
+         drops, zero uncontested tears either direction, zero
+         resolve-to-one-side contests, zero chain-internal merges. Two
+         committed-marker residuals (m): F-AM10-1 — 4cbeb349's result
+         committed two diff3 marker regions in r_rev_door_3_l1_1.rs
+         (:455-477), healed by bd806096 to the fused users,84 needle;
+         F-AM10-2 — f61b2ff2's result committed a bare HEAD-side marker
+         at lib.rs:12587, healed by 2959666f. Census re-derivations all
+         at merged truth (users 82+83->84->85, terminator 55+55->56->57,
+         r_rev_door_3_l1_1 absorbed needle); TRACK-U |-rows 396->397->398
+         ->399 this lane; disjunct census held at 17. Report:
+         docs/audits/AUDIT-MERGE-10.md
+
+GATES:
+--- gate 1: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+(first run, mid-lane)
+test result: FAILED. 6582 passed; 2 failed; 19 ignored — r_audit_merge10::tests::lane_bookkeeping (sidecar not yet written) + r_audit_merge6::tests::repair_merges_verified (TRACK-U row quoted a literal marker — scrubbed to non-matching form, re-run below).
+(final re-run, post-scrub + sidecar land)
+test result: ok. 6584 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.18s
+(note: the L-D3L1-1 defect pin no longer fails — door-3-l2-rev re-aimed it to post-fix truth; zero expected failures this window.)
+
+--- gate 2: bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+--- gate 3a: cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.06s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (.../nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+--- gate 3b: cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.64s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (...)
+--- gate 3c: cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.60s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (...)
+--- gate 3d: cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.99s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (...)
+
+--- gate 4: cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck
+    Checking assistant v0.1.0 (/home/ubuntu/repos/veridian-os/assistant)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.11s
+(note: `veridian-shell` is not a package id — the shell crate is named `shell`; workspace member dir `shared` hosts the `veridian-shared` package.)
+
+--- gate 5: crate tests from /tmp (same env)
+=== veridian-vfs-core
+running 1191 tests
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+running 1 test
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+=== microtensor-core
+running 63 tests
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+=== microtensor-kv-cache
+running 15 tests
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
