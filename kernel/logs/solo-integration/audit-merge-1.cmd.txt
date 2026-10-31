@@ -1,0 +1,18 @@
+# audit-merge-1 — verbatim gate tails
+#
+# $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+# (bootstrap run — sidecar not yet written)
+test result: FAILED. 5558 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out
+  failure: r_audit_merge1::tests::lane_bookkeeping — expected bootstrap:
+  sidecar file itself was missing; resolved by writing this file.
+#
+# $ bash tools/check-abi-freeze.sh
+PASS: no manifest-touching commits since latest gated manifest commit c09a3912b8d2 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# $ cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 537 warnings (preexisting)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+#
+# $ (same command, rerun after sidecar written)
+test result: ok. 5559 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.61s

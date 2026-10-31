@@ -1,0 +1,71 @@
+LANE: feat/shell-ps — `ps` verb pins (pm door LIST pull proc table)
+TIMESTAMP: 2026-09-28T06:50Z (gate run window)
+BASE: origin/hoplite/parion-f1e092d0 @ eb876f49
+BRANCH: feat/shell-ps
+VERDICT: PASS — `ps`/`domains` list the live proc table through the
+  pm door's LIST pull (HELLO epoch via pm_open, SPAWN_OP_LIST arms,
+  SPAWN_OP_NEXT per staged word until SPAWN_OP_DONE, bounded decode
+  of `count * SPAWN_ROW_WORDS` into `  pid N <state> <name>` rows,
+  spawn-band BUDGET footer, CLOSE). Registry-probe table is the
+  honest fallback when `pm` is unbound. The verb pre-existed on the
+  base (Track U.5, 15dc2212): this lane lands pins only — zero
+  production bytes, zero ABI/wire change.
+
+GATES:
+
+== gate 1: host suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 6569 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.10s
+(r_shell_ps: 6/6 green inside the suite; zero re-aims required —
+fn_body uses unindented terminators, r_evid1 census held at 56;
+ledger row + this sidecar landed before the run)
+
+== gate 2: ABI freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 3: cargo check matrix (target x86_64-unknown-none) ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.09s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.50s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.47s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.12s
+$ cargo check -p {veridian-shared,shell,userland_rt,assistant,init,registry,bootcheck} --target x86_64-unknown-none
+    each: Finished `dev` profile (all 7 clean; only pre-existing core future-incompat note)
+
+== gate 4: crate tests (from /tmp, RUST_MIN_STACK=16777216) ==
+$ cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s (doctest)
+$ cargo test --manifest-path crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+test result: ok. 0 passed; 0 failed (doctest, none)
+$ cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed (doctest, none)
+
+== lane pin (scoped rerun during development) ==
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib r_shell_ps
+running 6 tests
+test r_shell_ps::tests::door_side_bounded_table ... ok
+test r_shell_ps::tests::lane_bookkeeping ... ok
+test r_shell_ps::tests::list_next_done_wire_shape ... ok
+test r_shell_ps::tests::ps_verb_registered ... ok
+test r_shell_ps::tests::refusal_paths_typed ... ok
+test r_shell_ps::tests::row_decode_bounded ... ok
+
+VERIFICATION LIMIT: no live TCG run on this box (no KVM; gates don't
+include TCG). What `ps` prints at runtime (pinned source-side):
+  processes (pm door LIST):
+    pid <N> live <name>            (or exit / kill / fault [code=N])
+  spawn bands used=<L>/<T> stage=<n>-slots region=<base>..<limit>
+    band <i> used|free stage=<base>..<limit>
+    untyped watermark: kernel-internal (no init-readable surface)
+and, when `pm` is unbound, the probe fallback table
+(`domains by registry probe (no thread door - R-U-6):` + one
+`registered`/`absent` row per PROBE_NAMES service).

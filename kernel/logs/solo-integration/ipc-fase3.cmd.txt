@@ -1,0 +1,54 @@
+# ipc-fase3 — solo-integration gate log (verbatim tails)
+# Lane: ipc-fase3-reply-symmetric on feat/ipc-fase3 off wave1/integration.
+# Commands per docs/tracku/IPC_FASE3.md; run from /tmp with
+# RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>.
+
+== gate 1: r01a-host suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 7410 passed; 448 failed; 19 ignored; 0 measured; 0 filtered out
+
+Verdict: the lane's own module `r_ipc_fase3` is 17/17 green; the 448
+reds classify exactly as the lane doc's expected-red section
+enumerates — ~277 mechanical census drift (kernel/src recount
+160_142 vs pinned 160_265; cap/space.rs 16_324 vs 16_406; unsafe
+638 vs 639 — one unsafe block retired with the promoted leg;
+TRACK-U `| ` rows 545 vs 544; dispatch arm members 92; const
+names 101; freeze census cells; cluster/union cells), ~93
+semantic-shape pins asserting shapes this phase REVOKED by design
+(the `reply_leg_delivered_cap`/`IpcDepositLeg`/`rights&WRITE`
+narrowing, the eliminated "promoted by chained delivery" arm, the
+old reply-leg copyout/r14/commit site censuses, the
+`LAPSE_BAND_FLOOR = SYS_ERR_IPC_WOULD_BLOCK` floor name, the old
+manifest body hashes and contract error-band text, sibling
+END-row pins), and ~78 TEST_LOCK poison victims — downstream of
+the semantic reds panicking while holding the shared test lock;
+every sampled victim passes standalone (verified on
+r_w5_sharedframe_nested, r_w3_sharedframe_2mib, r_exp_irq).
+Zero unrelated semantic regressions: every non-census red names a
+Fase-3-revoked shape verbatim.
+
+== gate 2: abi-freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 83f7148a5386) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+provenance walk: 3 manifest-touching commit(s) since latest gated manifest commit 83f7148a5386
+PASS (regen provenance @ f6f2d72bf4bf) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 8ead62ab3f6e) (amendment-backed drift): 30 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ 4a50e814587b) (amendment-backed drift): 27 drifted row(s) covered by 4 new marker(s)
+PASS: all 3 manifest-touching transition(s) since latest gated manifest commit 83f7148a5386 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 3: kernel build ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+clean (run during lane work; 0 errors, pre-existing cfg warnings only)
+
+== gate 4: ipc-model unit ==
+$ cd /tmp && cargo test --manifest-path <wt>/kernel/tests/ipc-model/Cargo.toml
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+
+== gate 5: ipc-model loom ==
+$ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path <wt>/kernel/tests/ipc-model/Cargo.toml --features loom
+test result: ok. 22 passed; 0 failed; 1 ignored (the gated
+exhaustive explorer); the new directed legs
+directed_reply_lost_server_{suspend,recycle}_wakes_client and
+directed_reply_discard_on_torn_pairing green.

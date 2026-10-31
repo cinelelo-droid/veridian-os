@@ -1,0 +1,149 @@
+# p41-plan.cmd.txt — Phase 41 planning-lane sidecar
+#
+# Tasking: lane "Phase 41 — draft PLAN-PHASE41.md (the R0.13
+# multiplatform matrix phase)". Doc-only: the plan draft + this
+# sidecar + ONE ledger row at END of ## Ledger + Sign-off
+# PROPOSED. No PR — push the branch; the architect merges.
+# Branch: p41/plan. Base: hoplite/parion-f1e092d0 @ af0031c5
+# ("phase40 40.4: F-40-1-6/7 discharge + freeze doc §13 amendment
+# record + lane record" — post-removal, post-freeze head).
+# Never-touch sets at branch time (verbatim): U12
+# (shared/src/d3_contract.rs, shared/src/vfs_contract.rs,
+# vfs_server/, userland_rt/, shell/, tmpfs/), G-corr-2
+# (assistant/, shared/src/assist_contract.rs, conformance/assist/,
+# tools/run-g9-tcg.sh), 39.6-corr (kernel/src/cap/space.rs,
+# kernel/tests/r01a-host/src/r39_6.rs, tools/run-r39-6-tcg.sh).
+#
+# ## Steps performed
+#
+# 1. git checkout hoplite/parion-f1e092d0 → pulled → af0031c5
+#    (matches the tasked head af0031c); git checkout -b p41/plan.
+# 2. Read the roadmap verbatim: `git show
+#    487ce77:PLAN-ROADMAP-PHASES-28-42.md` (absent at HEAD by
+#    construction) — Phase-41 rows 552–573 quoted verbatim into
+#    Normative inputs; Phase-42 read for the boundary (the
+#    matrix is 42.1's input, never its substitute).
+# 3. Read the format source: PLAN-PHASE40.md + PLAN-PHASE39.md
+#    (title → Base/Track/Why-now/boundary → produce list →
+#    Normative inputs → allocation table → Rulings → Amendments →
+#    Steps → verification → Carries → Design questions → Out of
+#    scope → Ledger → Sign-off). Draft mirrors it.
+# 4. Read the normative set: RING0_ROADMAP (R0.13 :27 + R0.4 :18
+#    parity-claims blocker + R0.7 :21),
+#    R0_5_COMMON_VIRTUALIZATION_ABI (RATIFIED-AMENDED — object
+#    model, teardown rows :149/:151, §9.6 vmclear+last_cpu, F-14
+#    corrections), HYPERVISOR_STATE full (pre-removal parity
+#    matrix :38–51, E3 dispositions, Phase-39 removal note —
+#    kept-mechanism list + 4160→1604/4096→1610), IOMMU_STATE
+#    :105–107 (I.3B deferral set), HARDWARE_SUPPORT_POLICY (Tier
+#    table), ABI-FREEZE-1.0.md + freeze_manifest.py (watch set —
+#    shared/syscall_abi + kernel/syscall/{abi,mod} + freeze doc
+#    + decisions/; kernel/src/vm.rs unwatched → 41.2's decode
+#    model lands amendment-free).
+# 5. Verified the surviving mechanism at af0031c5:
+#    - svm.rs 1604: VMCB offsets :62–107, intercept bits
+#      :109–118, SVM_EXIT_* :121–127, NPT consts+NptPerms+Npt
+#      :139–774 (PWT/PCD/NX/PS/UC, MAX_NPT_TABLE_PAGES=192),
+#      VmcbPage :808–1174, init_bsp_probe/validate_vm_cr/
+#      enable_svme/write_vm_hsave_pa/svm_vmrun_stub/
+#      lapic_exit_vector :1176/:1246/:1318/:1335/:1359/:1483,
+#      SvmInterceptBitmaps + MSRPM_RANGE_* :1505–1604 (IOPM
+#      direction-blind; 3 ranges; BadBitmap on the 4th).
+#    - vmx.rs 1610: capability MSRs :60–74, control bits
+#      :89–95, EPT consts :97–120 (MT field, PERM_MEM_UC bit63,
+#      EPTP AD, MAX_EPT_TABLE_PAGES=160), VMCS encodings
+#      :122–224, EXIT_REASON_* :226–231, VmExitContext::read +
+#      io_* decode :807–836, probe/VMXON/host-state/vmxoff
+#      :838–1309, handle_vmexit skeleton :1151 — no VMX→VmExit
+#      decode exists; vmexit_stub/vmlaunch_entry/vmresume_failed
+#      :1163/:1231/:1269.
+#    - vm.rs 2444: VmExit 16 variants :381–400 + MemAccess +
+#      encode() :412–455 (the frozen VCPU_RUN_EXIT_* alphabet),
+#      VM_SVM_EXIT_* twins :1900–1925 + SvmExitRecord :1933 +
+#      total svm_exitcode_to_vmexit :1962, svm_vcpu_run :2077
+#      (K-complete, NRIPS/NP gates first) vs VMX arm's
+#      "VMX vmlaunch is host-gated in A3" :1457, ept_perms_for/
+#      npt_perms_for :883–921, staged VMX intercepts :513/:515 +
+#      take_staged_controls :1325 + "staged model until vmlaunch"
+#      :1237, cfg-twin state enums :288–343, provision_vcpu_state
+#      :1830, set_*_intercept live-SVM/staged-VMX split
+#      :1219–1314; vm.rs host-mounted at r01a-host lib.rs:6623.
+# 6. Read the parked inventories: kernel/logs/r39-k/NOTES.md
+#    (K-1..K-5 + A-29-1 + §9.5; 31-K1..6 closed-as-moot per
+#    DQ-39-9(a); 32-K1..5/33-K1..3/34-K1/35-K1/36-K1/38-K-1
+#    re-pointed; 38-K-2 + 36-K2..4 + 37-K1/2 + K-36-1/2 +
+#    38-K-3/4 unchanged; 39-K-1..5 — all AMD-box) +
+#    r38-hw/NOTES.md (38-HW-1..4, RX 7600; P38-R6 flag) +
+#    DQ-29-1's bound verbatim (TCG qemu64,+svm,+npt — svm+npt
+#    advertised, nrip-save absent, VT-x impossible; every SVM
+#    runtime row host-gated K) + DQ-RM-6 (HW campaign owner:
+#    user).
+# 7. Verified the TCG live column: tools/run-r30-1-tcg.sh
+#    (+r30-2/r30-6 — hypervisor-svm; SYS_VCPU_RUN → typed
+#    MissingCapability("nrips") → SYS_ERR_VM_UNSUPPORTED;
+#    [VM] SYS_VCPU_RUN: nrips / [VMM] VCPU_RUN refused: nrips;
+#    SYS_VCPU_REGS door chain on the created-but-refused vcpu)
+#    + tools/run-r39-6-tcg.sh (the 6-cell pt/ptvblk/ptgpu ×
+#    intremap{0,1} grid — the 39.4 non-regression shape,
+#    kernel/logs/r39-4-tcg/ evidence).
+# 8. Re-verified m-38-2 verbatim (PLAN-PHASE38:554 38-rev row):
+#    shared/src/ddenv.rs:351–355 keys dma_authority_slot on
+#    has_dma_scope alone (+ inventory.rs:267–271 window_len on
+#    the same bit) vs kernel/src/cap/space.rs ~:2909 mints it on
+#    dma_scope().is_some() && dma_covered — one-slot swap,
+#    fail-closed downstream, unreachable on TCG; space.rs is
+#    39.6-corr's file (DQ-41-3).
+#
+# ## Dispositions proposed (architect ratifies)
+#
+# - Matrix honesty (DQ-41-1/2): mechanism-fidelity matrix —
+#    TCG-SVM the one live column (T), the VMX static verifier
+#    the Intel column's named placeholder (H — decode-contract
+#    parity, never execution), K/HW columns parked run-ready;
+#    every cell evidenced or "not run — gated on X" verbatim; no
+#    Tier 1 claim without both vendors on HW.
+# - m-38-2 (DQ-41-3): carried verbatim with the boundary
+#    recorded — mint side in 39.6-corr's space.rs (never-touch);
+#    corroborate-side fix needs the coverage verdict visible to
+#    the frozen DDENV-v2 record (amendment-class); neither
+#    direction lane-clean this phase. Re-offered to the
+#    architect if a corroborate-side-only fix is ruled legal.
+# - Record shape (DQ-41-4): kernel/logs/r41-k/NOTES.md — two
+#    named vendor columns (AMD = r39-k promoted verbatim; Intel
+#    = authored: roadmap's 41.1 legs + vmclear doorbell + I.3B
+#    both vendors + census-derived mechanism twins).
+# - VMX decode model (DQ-41-5): the r29_4 shape in vm.rs —
+#    VM_VMX_EXIT_REASON_* twins + VmxExitRecord +
+#    vmx_exit_reason_to_vmexit total decode; pinned r41_2; never
+#    wired to handle_vmexit (vmlaunch arm stays host-gated).
+# - Matrix venue (DQ-41-6): docs/ring0/R0_13_PLATFORM_MATRIX.md
+#    authored (the ABI-FREEZE-1.0.md precedent) + status tails.
+# - TCG cells (DQ-41-7): the surviving grid + the vmentry-gate
+#    family — the refusal path is the column's observable
+#    vmentry evidence.
+# - R0.13 row verdict (DQ-41-8): recorded verbatim — the
+#    architect disposes CLOSED-vs-carried at sign-off.
+# - Ordering (DQ-41-9): nothing gates on U12/G-corr-2/39.6-corr;
+#    never-touch lists verbatim in P41-R7.
+#
+# ## Artifacts
+#
+# - PLAN-PHASE41.md (new — the deliverable; rulings P41-R1..R8
+#   PROPOSED, DQ-41-1..9 with recommendations, steps 41.1–41.6 +
+#   41-rev, matrix-column allocation table, carries, ledger =
+#   the 41-plan row only).
+# - kernel/logs/solo-integration/p41-plan.cmd.txt (this file).
+#
+# ## Verification
+#
+# - Host suite re-run at base: 2636/0/19 + 19 doctests —
+#   matches the recorded floor (40.4's ledger); doc-only lane.
+# - cargo check -p veridian-kernel --target x86_64-unknown-none
+#   clean; the 4-crate workspace check (veridian-shared + init +
+#   libveridian + vmm_smoke) clean.
+# - git status: only PLAN-PHASE41.md + this sidecar added.
+# - Every file:line citation in the plan re-verified against
+#   af0031c5 this session (svm.rs/vmx.rs/vm.rs anchors listed in
+#   step 5; ddenv/inventory/space anchors in step 8).
+# - No docs/ring0/ edits; no U12/G-corr-2/39.6-corr files; no
+#   cargo fmt; no PR — branch is the deliverable.

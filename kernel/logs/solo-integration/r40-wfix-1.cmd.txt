@@ -1,0 +1,101 @@
+# r40-wfix-1 — Phase 40 wfix-1: the amendment-or-fix lane
+# (F-40-3-1 + F-40-3-3 wrapper fidelity, per the 40.3 audit's findings)
+
+TIMESTAMP: 2026-09-22
+RUNNER: devin (session devin-2b2f7dc159c0438f90560657278bb3b3)
+BASE: hoplite/parion-f1e092d0 @ 2c6b29e9
+BRANCH: p40/wfix-1
+COMMITS: (see ledger; phase40 wfix-1: ×1)
+SCOPE: 40.3 audit findings F-40-3-1 (`tcb_configure` cannot express
+       R9=`initial_rdi`; init bypasses via a private `syscall7` arm at
+       init/src/runtime.rs:533) and F-40-3-3 (`ipc_send` returns `()`,
+       swallowing the row-1 wake/copyout codes) + the F-40-3-4 fold-in
+       (`print` `()` swallows MAX) — each resolved in the direction the
+       wire honestly supports, the init bypass removed-or-narrowed, the
+       in-repo caller sweep dispositioned.
+
+METHOD: read the freeze rows first — ABI-FREEZE-1.0.md row 17
+  Args(in) names `R9=initial_rdi(0=none)` and row 1 pins the SYS_SEND
+  out surface (0 delivered / MAX wake-refusal / MAX-1|MAX-10 wake /
+  MAX-2 post-commit copyout). The dispatch arms already honor both
+  (mod.rs TCB_CONFIGURE arm threads `frame.r9`; SYS_SEND arm surfaces
+  the code in RAX — both kernel-side pinned). Direction (a) therefore
+  verified for F-40-3-1: the wire carried the arg; the wrapper dropped
+  it. libveridian is contract-internal (outside the freeze boundary,
+  P40-R1) — no §13 amendment, no manifest regen. F-40-3-3 follows the
+  IPC-class convention (`ipc_receive`/`ipc_reply_recv`/
+  `ipc_receive_zero_copy` all return raw `u64`).
+
+DELIVERABLES:
+- libveridian/src/syscalls.rs — `ipc_send` -> u64 (RAX captured and
+  returned verbatim); `print` -> u64 (the row-4 code); NEW sibling
+  `tcb_configure_rdi` riding `syscall7` (arg6=initial_rdi -> R9,
+  arg7=0 reserved); `tcb_configure` 5-arg convenience untouched
+  (R9=0="none").
+- init/src/runtime.rs — `pub(crate) fn tcb_configure_rdi` is now a
+  pure delegation to `libveridian::syscalls::tcb_configure_rdi`; the
+  private `syscall7(SYS_TCB_CONFIGURE,…)` arm is dead (count 1 -> 0
+  across init/src). Remaining `syscall7` uses are unrelated helpers
+  for arg6/arg7 surfaces the lib cannot express (SYS_SEND multi-word
+  sends, TCB_FAULT_REPLY, SYS_CALL) — not the F-40-3-1 bypass.
+  init/src/loader.rs:2683's single call site unchanged.
+- kernel/tests/r01a-host/src/r40_wfix.rs — 8 pins: sibling arg-order
+  map (RDI/RSI/RDX/R10/R8/R9 + arg7=0), the R9=0 convenience kept,
+  private arm gone + shim delegates + single call site, `ipc_send`
+  returns the code (`=> ret` + verbatim return), `print` returns the
+  code, the caller-sweep consumers still consume RAX, freeze rows
+  unchanged, ledger row at END + this sidecar.
+- kernel/tests/r01a-host/src/r40_3.rs — divergence pin re-pinned at
+  the fixed shape (ipc_send/print -> u64, tcb_configure_rdi exists);
+  row1 map needle `SYS_SEND => ret`; module doc updated. F-40-3-2
+  (dest_cnode=0 on rows 50/51/59) remains open — pinned current state.
+- kernel/tests/r01a-host/src/r24_8c.rs — the non-driver arm now
+  asserts the delegation (`libveridian::syscalls::tcb_configure_rdi(`)
+  and forbids a private `syscall7(SYS_TCB_CONFIGURE` in init.
+- kernel/tests/r01a-host/src/lib.rs — `pub mod r40_wfix;`
+- PLAN-PHASE40.md — one ledger row appended at END of ## Ledger.
+- kernel/logs/solo-integration/r40-wfix-1.cmd.txt — this file.
+
+RESULTS:
+- F-40-3-1: DIRECTION (a) — wrapper-only. The frozen wire already
+  carries R9; `syscall7` already exposes arg6; the gap was the missing
+  sibling, not the ABI. No §13 record, no decisions/ file, manifest
+  untouched.
+- F-40-3-3: `ipc_send` -> u64; `print` -> u64 (F-40-3-4 folded in).
+- Init bypass: REMOVED (not narrowed) — the TCB_CONFIGURE arm is gone;
+  the shim keeps the r24_8c-pinned name and the single call site.
+- Caller sweep: `ipc_send` had zero call sites; every in-repo SYS_SEND
+  consumer hand-rolls asm and already reads RAX (init send helpers
+  return it, virtio-blk retries on nonzero, ipc_copyout reads rc,
+  r01b3 arms test != MAX / != 0). Sole `let _ =` discard = echo_srv's
+  registration send inside the self-contained `.echo_srv.text`
+  payload — it physically cannot call libveridian (copied into the
+  child's address space) → recorded as a note, not a fix. No caller
+  was silently ignoring a refused wake.
+- Wire values changed: NONE — the guard passes untouched.
+- Forced compat wraps (disclosed): the `print` -> u64 widen broke
+  expression-position callers — mechanical `{ print(...); }` arm wraps
+  and `};` terminators ONLY, zero behavior change: vmm_smoke ×52,
+  assistant ×2, console ×1, tcg_driver ×1, e1000_claim_stub ×1,
+  user/ask + user/fetch ×1 each (a `;` after an all-print-arm match
+  tail). These files include G11-scoped paths (assistant/, user/ask)
+  — touched only to keep the compile contract the signature change
+  broke; no G11 logic touched.
+- kernel/tests/r01a-host/src/r40_rev_corr.rs — the "nothing follows
+  40-rev-corr" state pin relaxed to the 40.7 convention (only
+  `40-*`/`40.*` rows may follow), since lane rows append at END.
+
+GATES:
+- cargo check -p veridian-kernel --target x86_64-unknown-none — CLEAN
+- cargo check -p veridian-kernel -p veridian-shared -p init
+  -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt
+  -p console -p shell -p tmpfs --features
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+  hypervisor-svm,hypervisor-vmx — CLEAN
+- cargo check -p tcg_driver -p e1000_claim_stub -p virtio-blk-driver
+  -p ask -p fetch — CLEAN (the out-of-gate consumers)
+- cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+  ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml —
+  2738 passed / 0 failed / 19 ignored + 19 doctests
+- tools/check-abi-freeze.sh — exit 0 (PASS: frozen surface identical —
+  contract-internal surface only; §13 untouched, manifest untouched)

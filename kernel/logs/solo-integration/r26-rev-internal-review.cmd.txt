@@ -1,0 +1,29 @@
+# r26-rev-internal-review — Phase 26 read-only internal adversarial + fidelity review
+# Base: origin/hoplite/parion-f1e092d0 head 4a69427 (26.8 evidence).
+# Branch: p26/rev (review lane — one report file + one ledger row + this sidecar;
+#   no source, plan, or normative text modified).
+# Inputs: PLAN-PHASE26.md (rulings P26-R1..R8, step ledger), all merged
+#   phase26 diffs 74ca91f..4a69427, REVIEW-INTERNAL-PHASE25 precedent.
+
+## Commands run
+
+# Compile claims (all three tiers — clean):
+cargo check -p veridian-kernel --target x86_64-unknown-none
+cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program,iommu-program-confirm
+cargo check -p veridian-kernel --target x86_64-unknown-none --features pci-program,iommu-program,iommu-program-confirm,virtio,r02b-i1-logical-topology
+
+# r26 pin subset re-run (host harness; /tmp cwd per E0152 workaround):
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml r26
+# Result: 55 passed / 0 failed (1544 filtered out; suite total 1599).
+
+## Verdict
+
+# SOUND — 0 critical, 0 major, 2 minor, 6 notes.
+# F-1 minor: vblk unresolved-DDENV → legacy-mode fallback runs dead on
+#   empty slot 320 instead of terminating like the MISMATCH arm
+#   (crates/virtio-blk-driver/src/main.rs:953-959 vs :932).
+# F-2 minor: SYS_INTERRUPT_BIND reads `binding_of` outside the CAP_SPACE
+#   hold — a concurrent rebind could store a stale claim key into the
+#   BOUND_INTERRUPTS entry (kernel/src/syscall/mod.rs:2697 vs :2726).
+# Report: REVIEW-INTERNAL-PHASE26-2026-09-19.md at repo root.

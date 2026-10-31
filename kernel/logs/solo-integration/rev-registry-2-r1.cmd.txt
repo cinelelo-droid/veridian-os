@@ -1,0 +1,62 @@
+LANE: rev/registry-2-r1 — hostile review of merged corr/registry-2-r1
+  (merge 4348e769, lane squash d67c6c7f — closes AUDIT-REGISTRY-2's
+  F-ARG2-1/2/3 on registry/src/main.rs + kernel/src/cap/space.rs)
+TIMESTAMP: 2026-09-28 (UTC)
+RUNNER: Devin session (lane rev/registry-2-r1)
+BASE: cdaca26a (origin/hoplite/parion-f1e092d0 tip at branch point —
+  carries merged corr/registry-2-r1 + corr/probe-death-siblings)
+BRANCH: rev/registry-2-r1
+VERDICT: SOUND — 0c/0M/0m/4n. All three corrective mechanisms verified
+  at source level on the merged tip:
+  F-ARG2-1 (major): closed — reply_leg_delivered_cap's non-channel arm
+  mints `rights ∩ {NONE}` badge-0 (space.rs:7290); mint's None arm is
+  unreachable behind the Null/Authority/GRANT/live-object deposit
+  gates (all precede the leg match), so the reply commits with an
+  inert delivered copy; rights=0 refuses every object verb (typed
+  cptr lookups carry a required right; the sole bare lookup_cptr —
+  VSPACE_MAP_FRAME — checks WRITE inline; mint/re-deposit need
+  GRANT). Only in-tree reply-leg producer (registry) always marshals
+  Endpoint — unchanged by the narrowing.
+  F-ARG2-2 (minor): closed — rows carry bound member_tid (eager at
+  REGISTER/claim, lazy-once in lookup(), never rebound; tomb.5 wins
+  across the death boundary); the pin disjunct compares bound
+  provenance, and monotonic NEXT_TID means a bound dead tid admits
+  nobody — dead-member name reclaim transfers nothing.
+  F-ARG2-3 (minor): closed — NOTIFY_EXIT requires
+  janitor_tid()==sender_tid (live `pm`-row owner via member_owner,
+  tombstones excluded); pm dead/unregistered -> fail-closed, consult
+  is a pure table read (no deadlock); init's refused advisory report
+  loses promptness only — sweep_bounded/per-hit/sweep_dead cover the
+  drain.
+  n-REG2R1-1: never-bound member pins to first live owner at consult
+  (carried M-RT-2 squat class, one-way once bound).
+  n-REG2R1-2: janitor = `pm`-row owner incl. post-death name
+  claimers — gate reach degrades to pre-fix exactly when pm is gone;
+  probe re-proof still protects live tids.
+  n-REG2R1-3: corr's flipped defect pins are presence-only — this
+  lane binds mechanism shape.
+  n-REG2R1-4: corr landed no ledger row/report doc (small-corr
+  precedent) — this lane adds both.
+  Interim host run also surfaced one hatchless END-row pin in
+  r_probe_death_siblings (m-TS2R2-1 class) — hatched with
+  successor_admits + Re-aim mark, per convention.
+GATES:
+
+[1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+tail (final, post-sidecar):
+    test result: ok. 6804 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+    (interim run pre-sidecar: 6802 passed, 2 failed — missing this
+     sidecar (env error) + hatchless END-row pin in
+     r_probe_death_siblings, both resolved in-lane; users 98 -> 99,
+     rows 427 -> 428)
+
+[2] bash tools/check-abi-freeze.sh
+tail:
+    PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] cargo check -p veridian-kernel --target x86_64-unknown-none (+virtio, +bringup-self-tests, +iommu-program) + -p veridian-shared -p shell -p userland_rt -p init -p registry -p bootcheck
+tail:
+    Finished `dev` profile [unoptimized + debuginfo] — all five
+    invocations clean (warnings only, pre-existing)

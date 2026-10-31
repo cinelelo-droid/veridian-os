@@ -1,0 +1,117 @@
+TIMESTAMP: 2026-09-30
+BASE: impl/w10-ddenv-effective-scope @ f6f2d72bf (PR #120 → wave1/integration; merge-base 7da66885f)
+BRANCH: rev/w10-ddenv-effective-scope
+DOC: docs/reviews/REVIEW_W10_DDENV_EFFECTIVE_SCOPE.md
+VERDICT: SOUND — 0c/0M/0m/2n (two notes; no production-behavior divergence reachable)
+PINS: kernel/tests/r01a-host/src/r_rev_w10_ddenv.rs — 14 tests
+      (rev_lifted_verdict_equivalence — lifted old verdict vs the
+      predicate on every DeviceId × tree-state cell, divergent
+      (Platform,None) cell proved unreachable by the preceding
+      ok_or(ClaimError::Unknown)?; rev_platform_gate_necessary —
+      platform ids resolve Blocked by construction,
+      scope_to_platform emits only Pci scopes;
+      rev_page_bit_joint_recomputed — bit == declared ∧ installable
+      recomputed on an independent fixture;
+      rev_covered_pci_agreement / rev_uncovered_pci_agreement /
+      rev_platform_declared_agreement / rev_platform_bare_agreement —
+      mint↔page↔DDENV agreement re-executed end to end on review ids;
+      rev_single_source_and_consumers — one definition, two consult
+      sites, assign-side resolve_protection survivors, both DDENV
+      consumers; rev_wire_shape_verbatim — versions/sentinels/layouts
+      + window_len semantics; rev_r_m38_2_reaim_truthful — re-aimed
+      cells recomputed + marker counts; 2 expected-red defect_n_*
+      pins; rev_tracker_census; rev_bookkeeping)
+SCOPE: docs/reviews/REVIEW_W10_DDENV_EFFECTIVE_SCOPE.md (new),
+      kernel/tests/r01a-host/src/r_rev_w10_ddenv.rs (new) +
+      lib.rs ×3 (sorted MODS/ROWS admits + END decl),
+      TRACK-U-NATIVE-USERLAND.md (+1 END row, 533→534),
+      this sidecar. Zero production bytes — read-only on
+      kernel/src, shared/, libveridian/, and the lane's own files.
+FINDINGS:
+      F-W10D-REV-1 (n) — the recount annotations misattribute the
+      per-file +28 split: lib.rs recount:kernel_loc comment and the
+      impl sidecar's EXPECTED-RED both claim "iommu_wiring +19,
+      space.rs +2, inventory_fill +7" where merge-base numstat nets
+      +19/+1/+8 (gross 9i8d / 9i1d / 19i0d). Total +28 and cell
+      158_698 re-measure truthful (the drifting sibling pins' live
+      left-hand sides agree: (248, 158698, 633, 141)); only the
+      per-file text is wrong. Expected-red defect pin.
+      F-W10D-REV-2 (n) — the impl sidecar's EXPECTED-RED enumerates
+      census-literal classes + the re-aimed r_m38_2 set but never
+      names r_wave4_corr_rev1::m38_2_ddenv_dispositions_hold — a
+      semantic code-site pin freezing the deferred cell's old
+      verbatim fill line (...is_some()asu8). Verified red at lane
+      head (panics on exactly that needle); the integrator's one
+      remaining NON-census re-aim. Expected-red defect pin.
+EXPECTED-RED (this lane's own): the 2 defect_n_w10d_rev* pins
+      assert the FIXED shape of impl-lane artifacts and are red by
+      design; the +1 TRACK-U row drifts sibling `| ` census
+      literals (incl. the impl pin's "rows, 533" cell) — review-lane
+      convention: classified, not re-aimed.
+
+GATES:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_w10_ddenv_effective_scope
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 7752 filtered out
+(impl lane's own pin — green at lane head)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_m38_2
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 7766 filtered out
+(the re-aimed pins — green at lane head)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w10_ddenv
+test result: FAILED. 12 passed; 2 failed; 0 ignored; 0 measured; 7763 filtered out
+(this lane: 12 green rev_* legs; the 2 reds are defect_n_w10d_rev1
+ and defect_n_w10d_rev2 — expected-red by design, they assert the
+ FIXED shape of impl-lane artifacts)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 7433 passed; 325 failed; 19 ignored; 0 measured; 0 filtered out
+(at this review head — impl head measured 7422/322/19, reproducing
+ the lane's evidence exactly; the delta is precisely +12 green
+ rev_* legs, +2 expected-red defect_n_w10d_rev* pins, and the impl
+ pin's own tracker_census (rows 533 cell drifting +1 on this
+ lane's END row — review-lane convention, integrator-owned).
+ All 325 reds classified first-hand: frozen
+ TRACK-U/kernel-LoC/R0_14/recount census literals drifting on
+ truthful deltas (rows 533→534, kernel/src 158,698), PoisonError
+ cascades off mid-lock census panics (r_sch_r1_corr, r_sys_corr1,
+ r_vmm_corr victims — pure harness-state collateral, each verified
+ non-behavioral: .unwrap() on a poisoned lock before the test's own
+ assertions ever ran), and
+ r_wave4_corr_rev1::m38_2_ddenv_dispositions_hold — the semantic
+ disposition pin the consumption flips by design (F-W10D-REV-2).
+ Zero behavioral failures: no pin asserts a wire shape, a mint
+ outcome, or a consumer behavior this lane altered.)
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 42b1ae87348b) (amendment-backed drift): 26 drifted row(s) covered by 3 new marker(s)
+provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit 42b1ae87348b
+PASS (regen provenance @ f6f2d72bf4bf) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS: all 1 manifest-touching transition(s) since latest gated manifest commit 42b1ae87348b are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+(zero wire-shape drift — the review carries no production bytes)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+(warnings only — pre-existing classes)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features 'iommu-program,virtio,r02b-i1-logical-topology'
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+(warnings only — the production feature set compiles clean)
+
+MERGE-ORDER DISCLOSURE: this review row + its lib.rs admits land
+      over the impl lane's END row; if a sibling lane's END row or
+      census cells land first, re-run the recorder to re-aim this
+      lane's tracker census literal (534) at the merged tip. The
+      impl PR's merge conflict vs wave1/integration is TRACK-U /
+      lib.rs census rows — integrator-owned, disclosed in the impl
+      sidecar's MERGE-ORDER DISCLOSURE.

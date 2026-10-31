@@ -1,0 +1,190 @@
+TIMESTAMP: 2026-09-30T23Z (UTC)
+RUNNER:    devin session devin-1dfecbdf641048bead611f202017eb25
+BASE:      wave1/integration @ e45c0ca15 (impl PR #152 head
+           06e1b4f11)
+BRANCH     rev/w13-self-ipi (fused at local merge 623833c1e:
+           lane head 06e1b4f11 + wave1/integration e45c0ca15 -
+           13 conflict files, OURS-additive resolution; the
+           linux_leg.rs want_vector/consume block fused both
+           latch-API spellings - `pending_*` ≡ `peek_*` on the
+           same fields, proven by a `debug_assert_eq!` at the
+           site; zero kernel/src + shared/ bytes from the lane's
+           own commit)
+COMMITS    this lane adds: docs/reviews/REVIEW_W13_SELF_IPI.md,
+           kernel/tests/r01a-host/src/r_rev_w13_self_ipi.rs,
+           kernel/logs/solo-integration/rev-w13-self-ipi.cmd.txt;
+           lib.rs END decl + sorted MODS/ROWS admits;
+           TRACK-U END row | w13-self-ipi-rev | (566 -> 567)
+VERDICT:   REVISE - 0c/0M/1m/7n (F-W13SIPI-REV-1..8)
+SCOPE      hostile, read-only on production + lane files; every
+           PR-152 claim re-derived from the fused head; every
+           behavioral defect reproduced against
+           consumer.rs::Lapic directly via the vmm_boot host
+           mount (the w10 lane fabricated log lines - this
+           lane's every verbatim claim was checked against the
+           committed 210,921-line carrier log).
+EVIDENCE   vmm_smoke/src/boot/consumer.rs (:1112 icr_self_targeted
+           shorthand + physical/logical/DFR-cluster/x2APIC decode,
+           :1171 note_icr DM dispatch + illegal counting +
+           pending latches + tally, :939-964 mmio_sync ID/LDR/
+           DFR/LINT folds + poll-pair send detect, :1244-1338
+           pending_*/peek_*/take_* latch surface, :1291 due()
+           enable gates);
+           vmm_smoke/src/linux_leg.rs (:89-90 W9_LOGBUF .bss
+           statics, :1130-1132/:1911-1913 flat-window
+           .max(LAPIC_STUB_GPA + 0x1000) bound, :2324 gmap-fenced
+           lapic.mmio_sync, :2354-2363 w13 icr census print under
+           the w10 budget, :2546-2585 fused want_vector ->
+           vm_inject_interrupt -> consume-on-ok F-4 block, :2603/
+           :2619 ioapic+pic drains riding the same door);
+           kernel/src/arch/x86_64/vmxrun.rs (:272 ty map - the
+           merged w10 base, not this lane's commit);
+           init/src/loader.rs (:2341-2342 stage_span base:3888
+           limit:3969, demand-81 re-aim comment chain);
+           kernel/tests/r01a-host/src/r_w13_self_ipi.rs (12
+           #[test], all real asserts, none vacuous);
+           kernel/logs/w13-self-ipi/carrier-release.host-smp1-
+           m512.log (210,921 lines exact; L65419 w10 icr
+           v=0x88500 + L65420 w13 icr init=1; L94636-94638
+           w10 icr v=0x100000000000c00 -> w13 icr nmi=1 ->
+           w10 inject vec=0x2 exits=17846 ok=1; L95026
+           `local IPI:  ok`; L191220 `Kernel panic - not
+           syncing: System is deadlocked on memory` @
+           t=248.121705; L203294 end-panic; post-freeable
+           Unpacking initramfs / kernel_execve / get_arg_page /
+           out_of_memory stream; panic-idle rips 0x819ca1c2 /
+           0x819ca1dd alternate; `w4 run done` count=0;
+           w9 timer park census + halt/stack/idt/logbuf dumps
+           print).
+FINDINGS   F-W13SIPI-REV-1 (m) ICR latches bypass the APIC
+           enable gates - pending_nmi/take_nmi/pending_ipi/
+           take_ipi (and the fused peek_nmi/peek_ipi twins)
+           ignore apic_base bit11 + SVR bit8 which due()
+           enforces on the timer latch: a send latched while
+           enabled still injects after software-disable, and a
+           send arriving while disabled latches + delivers;
+           F-W13SIPI-REV-2 (n) icr_illegal double-counts one
+           send (trigger+vector<16 / trigger+reserved-DM ->
+           ill twice; trigger+remote -> ill+rem): the census
+           is not a partition;
+           F-W13SIPI-REV-3 (n) DFR-cluster logical sends return
+           false from icr_self_targeted -> counted `remote`,
+           but the send is undecoded (may contain the BSP);
+           the ADR's "counted parked" has no counter;
+           F-W13SIPI-REV-4 (n) ICR MSR read-back stores only
+           `value as u32` (ICRH half dropped from the reg file)
+           and DS bit 12 echoes guest writes - "always reads
+           idle" holds only because the guest never sets DS;
+           F-W13SIPI-REV-5 (n) the lane doc describes
+           `v=0x88500` as "INIT-assert, shorthand self" -
+           actually shorthand=2 (all-including-self), level=0
+           (broadcast-deassert shape): wrong on both counts;
+           F-W13SIPI-REV-6 (n) take_due/due_vector/peek_due
+           reread the CURRENT LVTT vector at drain - a latched
+           fire delivers the drain-time vector, not the
+           fire-time one (the IRR bit IS the vector at fire);
+           w10-inherited, still unnamed;
+           F-W13SIPI-REV-7 (n) the two named drift fixes carry
+           no pin anchor - a revert ships silently;
+           F-W13SIPI-REV-8 (n) Fixed/Lowest IPI vectors 16..31
+           the decode admits ride the door's `vector < 32` ->
+           ty=3 (hardware-exception) encoding - silicon
+           delivers them as normal interrupts; the bound
+           intersection is named nowhere.
+GATES      1) cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os
+           cargo test --manifest-path
+           /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+           --lib -- --test-threads=1
+             head: 7784 pass / 376 fail / 19 ignored
+             (104.04s; this lane adds 9 green re-derivation
+             pins + 8 expected-red defect pins - all 9 green
+             PASS, all 8 defect pins FAIL verbatim on the
+             correct-state assertion; the other 368 fails are
+             3 other-lane expected-red defect_* pins (w5sf-
+             nested, w3sf-protect, vfs-reap) + ~365 inherited
+             sibling census/bookkeeping/stale-needle literals
+             incl. r_rev_w13_pic_8259::{stage_span_carries_
+             forward stale-3964, review_evidence_and_bookkeep-
+             ing}, r_w13_self_ipi::evidence_and_bookkeeping
+             last-row/last-mod red on this lane's successor
+             append, r_w12_pit_rtc*/r_w13_pic_8259 census
+             rows, r_rev_w10_guest_tick::rev_lapic_model_
+             verified_legs + r_corr_w10_guest_tick::corr_-
+             rev4_peek_never_consumes (both send dest8=1
+             asserting w10's dest8&1-is-self quirk; the impl's
+             honest physical-dest decode counts dest8=1 remote
+             vs BSP id 0 - stale-assumption drift, integrator
+             re-aims), and r_rev_w9_native_halt_console::rev_-
+             inject_plumbing_consumed vmxrun needle drift
+             (file identical to wave tip - the expected shape
+             was split across two lines by an earlier lane) -
+             all classified, not chased).
+           2) cargo test --lib r_rev_w13_self_ipi -
+             9 passed; 8 failed = the expected-red defects
+             verbatim.
+           3) bash tools/check-abi-freeze.sh - PASS x6
+             ("all 4 manifest-touching transition(s) since
+             latest gated manifest commit 4024c5d0cb55 are
+             amendment-covered; frozen surface identical to
+             committed manifest").
+           4) cargo check -p veridian-kernel -p vmm_smoke
+             --target x86_64-unknown-none - Finished dev
+             profile [unoptimized + debuginfo], zero new
+             warnings (548 inherited warnings, none in the
+             lane's files).
+           5) rustfmt --check
+             kernel/tests/r01a-host/src/r_rev_w13_self_ipi.rs
+             - clean.
+           6) git diff HEAD -- vmm_smoke kernel/src shared
+             init - only kernel/tests/r01a-host/src/lib.rs
+             (+28/-1 admits); zero production bytes.
+EXPECTED-RED defect_m_w13sipi_rev1_icr_latches_bypass_enable_gate
+           (consumer.rs:1244-1338 - pending_*/take_*/peek_* lack
+           the apic_base[11]/SVR[8] gates due() enforces),
+           defect_n_w13sipi_rev2_census_double_count
+           (consumer.rs:1180-1184 - ill++ precedes the remote
+           return + recurs at dm dispatch),
+           defect_n_w13sipi_rev3_cluster_send_is_undecoded
+           (consumer.rs:1139-1141 - `dfr >> 28 != 0xf` returns
+           false -> remote++),
+           defect_n_w13sipi_rev4_icr_readback
+           (consumer.rs:994-1000 - `*self.reg(msr) = value as
+           u32` drops the ICRH half; no DS mask),
+           defect_n_w13sipi_rev5_init_send_doc_desc
+           (docs/tracku/W13_SELF_IPI.md - "INIT-assert,
+           shorthand self" vs decoded shorthand=2/level=0),
+           defect_n_w13sipi_rev6_timer_vector_at_drain
+           (consumer.rs:1291-1338 - due()/take_due reread lvtt
+           at consume),
+           defect_n_w13sipi_rev7_drift_fixes_unpinned
+           (r_w13_self_ipi.rs - zero anchors for
+           `LAPIC_STUB_GPA + 0x1000` / `W9_LOGBUF_*`),
+           defect_n_w13sipi_rev8_door_ty16_31_unnamed
+           (vmxrun.rs:272 - `vector < 32` -> ty=3; decode
+           admits IPI vectors 16..31; bound unnamed).
+           Inherited sibling reds on the fused head:
+           r_rev_w13_pic_8259::stage_span_carries_forward
+           (asserts the 3964 literal; the impl's honest 3969
+           re-aim postdates that lane - integrator re-aims) +
+           r_rev_w13_pic_8259::review_evidence_and_bookkeep-
+           ing (TRACK-U rows==561 literal) +
+           r_w13_self_ipi::evidence_and_bookkeeping last-row/
+           last-mod asserts (red once this lane's END row +
+           decl land - successor_admits hatch class) +
+           r_rev_w10_guest_tick::rev_lapic_model_verified_legs
+           + r_corr_w10_guest_tick::corr_rev4_peek_never_-
+           consumes (both send dest8=1 asserting w10's dest8&1
+           quirk the impl's honest physical-dest decode
+           corrected - red only on the fused head) +
+           r_rev_w9_native_halt_console::rev_inject_plumbing_-
+           consumed (vmxrun needle drift; file identical to
+           wave tip) + ~360 census/recount bookkeeping
+           literals across sibling lanes. All classified,
+           not chased.
+CI POSTURE  repo-wide CI red since 09-28 (job-setup outage -
+           infra, not code); gates re-derived locally above.
+NOTE       corr lane flips defect pins via production fixes ONLY -
+           zero edits to r_rev_w13_self_ipi.rs defect pins.
+RESULT     REVISE - 8 defect pins expected-red at fused head
+           623833c1e.

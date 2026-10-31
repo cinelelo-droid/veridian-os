@@ -1,0 +1,10 @@
+# header comment
+manifest_version = "1.0" # trailing
+component_id = "org.example.a" # id
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+# before entrypoint
+[entrypoint] # table comment
+kind = "native_symbol"
+target = "main"

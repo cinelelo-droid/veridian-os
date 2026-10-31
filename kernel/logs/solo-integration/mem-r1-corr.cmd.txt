@@ -1,0 +1,96 @@
+TIMESTAMP: 2026-09-23T12:30:00Z
+RUNNER: devin session devin-df92343fbaab402ebb3085c16b1d63e7 (lane mem-r1-corr)
+BASE: hoplite/parion-f1e092d0 @ f7c95df1
+BRANCH: corr/mem-r1
+COMMITS: corr mem-r1: ×1
+SCOPE: docs/reviews/REV-MEM-1.md findings only — F-MEM-REV-1-1 (M), F-MEM-REV-1-2 (M),
+  F-MEM-REV-1-3 (m), F-MEM-REV-1-4 (m), F-MEM-REV-1-5..7 (n), m-I1-2 carry-forward.
+METHOD: source-anchored host pins (r_mem_r1_corr.rs) + generation plumbing in
+  kernel/src — TCG-only evidence; no hardware claims.
+
+F-MEM-REV-1-1 (phys-incarnation resurrection) — FIXED:
+  VSpaceHandle { root, generation } minted at create_new_vspace
+  (NEXT_VSPACE_GENERATION, kernel-internal — wire ABI untouched, no §8
+  amendment). VSpaceRecord.generation stamped at
+  register_vspace_record(root, owner, generation) -> Option<u64>;
+  gen==0 mints a fresh birth; a (root, g >= generation) tombstone
+  REFUSES — tombstones are one-way (root, generation) pairs,
+  clear_vspace_tombstone deleted. Stored references carry the
+  incarnation: TCB vspace_generation, FrameMapping.vspace_generation,
+  PENDING_EXIT_VSPACES 4-tuple (idx, vspace, gen, committed). Every
+  door consult is generation-exact (vspace_registration_state_at /
+  vspace_is_registered_at; gen==0 remains the phys-only wildcard).
+  destroy_vspace(root, generation) refuses "vspace incarnation
+  required" (gen 0 on live), "incarnation superseded" (mismatch),
+  "incarnation unknown"/"already destroyed" (tombstone match), and
+  tombstones the dead record's OWN generation (fresh mint when
+  untracked) — a re-issued phys registers only as a NEW generation.
+
+F-MEM-REV-1-2 (consult→walk TOCTOU, 3 doors) — FIXED:
+  TCB_CONFIGURE takes CAP_SPACE before vspace_is_registered_at and
+  holds it across consult + auto-provision stack walk; MAP_FRAME's
+  vspace_is_registered gate sits INSIDE the with_frame_mut closure
+  (rsi==0 self-map exempt, active_pml4() exempt);
+  release_provisioned_user_stack consults under CAP_SPACE held across
+  consult + unmap + free. No check-then-use split.
+
+F-MEM-REV-1-3 (DetectorOffline wedge) — FIXED (structural degrade):
+  alloc_map==0 && !detector_disabled still refuses DetectorOffline;
+  under detector_disabled an uncoverable free (misaligned/unmanaged)
+  PARKS — PmmError::Parked, parked_frees counter, serial log (named,
+  leak-bounded) — while recorded-region frees still check
+  free_list_contains → DoubleFree. Never silent, never a halt.
+
+F-MEM-REV-1-4 (register-vs-destroy TOCTOU) — FIXED: register refuses
+  a tombstoned incarnation (return None); new incarnation = NEW
+  record/generation, never an un-tombstone.
+
+F-MEM-REV-1-5..7 (notes) — DISPOSITIONED: mid-walk-Err tail leak
+  documented honestly in the destroy doc-comment (tombstone already
+  committed; no resumable cursor; retry refuses; tail bounded by the
+  resident set); the r01e-tcb-pf-diagnostic door consults
+  generation-exact liveness (active_pml4() exempt) before either
+  stored-root walk; r42_6 doc cells collapse to the one honest
+  recount row; every `let _ =` free discard honored
+  (if let Err(err) + serial log — trait frees, stack frees, MAP_ANON
+  rollback/data-frame frees, T6 pair frees, r01d/iommu fixtures).
+
+m-I1-2 carry-forward — DISPOSITIONED: agent_staged_pages phdr end is
+  checked_add (p_vaddr + p_memsz + 0xFFF can't wrap; malformed phdr
+  contributes nothing).
+
+UNCHANGED INVARIANTS (verified, never weakened): tombstone-first
+  destroy (record release + note_vspace_destroyed before the first
+  pmm.free); six door gates + decode source + spawn registration;
+  active_pml4() exemption; leaf W|U under one EDIT hold; honored
+  frees; unmap_page_expect phys-match under one hold;
+  entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)
+  restore discipline ×3, `dying = false` count 0; usize::MAX
+  pending-exit sentinel.
+
+PINS: kernel/tests/r01a-host/src/r_mem_r1_corr.rs — NEW at lib.rs END
+  (rev1_1 plumbing end-to-end, rev1_2 shared-hold orderings, rev1_3
+  degrade shape + wedge-shape-gone, rev1_4 tombstone refusal,
+  rev1_5_7 minors, m_i1_2, unchanged_invariants_hold,
+  position_ledger_and_sidecar).
+GATES: prior pins re-aimed in-lane — _at consult needles, bound.0/1
+  decode, 4-tuple pending table, CAP_SPACE orderings, honored frees,
+  census (state_at=5, is_reg=3), r42_2/r42_6 recount 248/142,408/
+  557/132, r40_1 cfg window widened, r21_2 own-incarnation scope,
+  r19_vspace_b2 window 16000, r28_7 capture pair, r29_7 + r_i1_corr2
+  + r_i_rev1 checked_add anchors, r_mem_audit1 + r_mem_corr + r_mem_rev1
+  re-aims, R0_14 cluster cells mm 5,241 / syscall 7,955 / iommu 7,874
+  (own-lane deltas: mm +237, syscall +113, arch +90, sched +45,
+  cap/space +20, component +15, loader +3, iommu +2 — +525 net).
+
+SUITE RESULT:
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+  ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+test result: ok. 3424 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out
+ABI FREEZE:
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+VERDICT: all REV-MEM-1 findings closed; prior fixes intact; wire
+untouched; TCG-only evidence.

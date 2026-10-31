@@ -1,0 +1,15 @@
+timestamp_start=2026-09-28T22:14:05+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-vmx
+init_features=
+smp=4
+timeout_s=120
+repeat=1
+expect=exec
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+backend=QEMU-KVM nested-VMX (qemu-system-x86_64, -accel kvm -cpu host,+nx,+xsave,+vmx, q35 — L0 nVMX carries the guest's VMX instructions)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 22:14:05 up 11 min,  0 users,  load average: 1.70, 0.72, 0.27
+nested=Y
+command=qemu-system-x86_64 -accel kvm -cpu host,+nx,+xsave,+vmx -machine q35 -m 256M -smp 4 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:kernel/logs/kvm-vmx-exec/d-w1kvm1-panic/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/kvm-vmx-exec/d-w1kvm1-panic/ovmf/OVMF_VARS-w1.fd -display none
+note=KVM-Intel evidence for W1 (vmx-exec-kvm): KI-5 (expect=refusal) records the VMX run arm's typed refusal verbatim on vmx silicon; KI-1+KI-6 (expect=exec) record the vmlaunch marker chain and the Cpuid→Io→Msr→Msr→Npf→Halt traversal through the 41.2 decode contract

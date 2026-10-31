@@ -1,0 +1,42 @@
+a-shell-r3cc-corr — REDESIGN corrective sidecar
+TIMESTAMP: 2026-09-26T13:37Z
+LANE: corr/shell-r3cc — corrective closing docs/shell-r3cc-rev-1.md
+BASE: rev/shell-r3cc @ 4d57fb08 (review commit, finding
+docs/shell-r3cc-rev-1.md R-SHELL-R3CC-REV-1-1, 0c/1M/0m/0n)
+BRANCH: corr/shell-r3cc
+SUBJECT: `corr shell-r3cc: ×1` — dispatch-side SCRIPT_RO gate +
+`case`/`in`/`)` WORD/`in` consume (claim source
+docs/a-shell-r3cc-corr.md, verdict closures-confirmed 1/1).
+
+METHOD:
+- One shared classification surface: `SCRIPT_RO_VERBS` ([&str;46]) +
+  `script_ro_stage_ok` re-running `script_stage_class` on the
+  EXPANDED head+tail at dispatch; `SCRIPT_RO` flag armed by
+  `ScriptRoGuard` (Drop-restores on every exit path) across the whole
+  `exec_script` extent via `ConfirmGate::exec_script_ro`; dispatch
+  refuses unlisted heads, non-ReadOnly stages, minted `>` tails and
+  effectful assigns — before `u19_assign`, before `[SHELL] cmd=`.
+- `)`-hunt fixed by consuming WORD/`in` on `case` heads (mirrors
+  `u30_parse_case`); `in`/`)`-headed stages keep the verbatim hunt.
+- Differential pins assert all three historical admits refuse AT
+  DISPATCH via `script_ro_stage_ok` (non-vacuous).
+
+VERDICT: closures-confirmed 1/1 — dispatch gate retires the C2/C3
+class by construction. TCG legs not run (host-side corrective
+surface).
+
+GATES:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  --lib
+  test result: ok. 4990 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 3.86s
+
+$ bash tools/check-abi-freeze.sh
+  PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel -p veridian-shared -p shell
+  warning: `veridian-kernel` (bin "veridian-kernel") generated 535
+  warnings
+  Finished `dev` profile [unoptimized + debuginfo] target(s)
