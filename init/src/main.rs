@@ -8382,10 +8382,27 @@ extern "C" fn spawn_server_entry() -> ! {
     // (vfs_resolve_idle), and vfs_connect keeps its retry path for a
     // refused eager mint.
     if unsafe { !*(&raw const SPAWN_VFS_SESSION_READY) } {
-        if retype_endpoint_from(CPTR_FRAME_UNTYPED, CPTR_SPAWN_VFS_ENDPOINT) != u64::MAX {
+        // TEMP DIAGNOSTIC (lane-20): characterize the retype refusal.
+        let ep_r = retype_endpoint_from(CPTR_FRAME_UNTYPED, CPTR_SPAWN_VFS_ENDPOINT);
+        let fr_r = retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, CPTR_SPAWN_VFS_ENDPOINT + 1);
+        let ep2 = retype_endpoint_from(CPTR_FRAME_UNTYPED, CPTR_SPAWN_VFS_ENDPOINT + 2);
+        print("[spawn-srv] vfs diag: ep2120=");
+        print_u64(ep_r);
+        print(" frame2121=");
+        print_u64(fr_r);
+        print(" ep2122=");
+        print_u64(ep2);
+        print("\n");
+        if ep_r != u64::MAX {
             unsafe { *(&raw mut SPAWN_VFS_SESSION_READY) = true; }
-        } else {
-            print("[spawn-srv] vfs: eager session endpoint retype refused\n");
+        } else if ep2 != u64::MAX {
+            unsafe { *(&raw mut SPAWN_VFS_SESSION_READY) = true; }
+            unsafe { *(&raw mut SPAWN_VFS_EP) = 0 };
+            // session endpoint slot moved: retarget the constant use
+            // below via CPTR_SPAWN_VFS_ENDPOINT is impossible at compile
+            // time -- TEMP: park a marker and fall back to lazy retries.
+            print("[spawn-srv] vfs diag: ep2122 minted; slot move unsupported\n");
+            unsafe { *(&raw mut SPAWN_VFS_SESSION_READY) = false; }
         }
     }
     let mut reply_word = SPAWN_REPLY_OK;
