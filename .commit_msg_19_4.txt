@@ -1,0 +1,3 @@
+phase19 19.4: R-19-1 enforcement — generation checks in lookup_slot_cap + object predicates + destroy_cspace foreign sweep + IPC transactional revalidation + r19_identity_a1/a2/a3 tests + fixture migration (test_materialize_object, CdtInvalid -> absent errors, insert_cap_slot debug_assert narrowed to live objects only)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

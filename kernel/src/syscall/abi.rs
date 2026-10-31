@@ -1,0 +1,357 @@
+//! Kernel syscall ABI — the component ABI dispatch surface.
+//!
+//! **UNSTABLE (ARCH-DECISION-2 §5):** this ABI is explicitly unstable; no
+//! stability promise before Phase 8/9. It is designed for three consumers
+//! (VMM, native drivers, native apps). INV-POSIX (§4): POSIX verbs live
+//! only in user-space libraries — enforced by the `abi_gates` host tests.
+//! Components are spawned by `consume()` at boot, never by a syscall
+//! (there is no SYS_SPAWN). The user-space contract twin is
+//! `shared/src/syscall_abi.rs` — the drift gate keeps both in sync.
+
+use spin::Mutex;
+
+/// System Call Numbers
+pub const SYS_YIELD: u64 = 0;
+pub const SYS_SEND: u64 = 1;
+pub const SYS_RECV: u64 = 2;
+pub const SYS_RETYPE: u64 = 3;
+pub const SYS_PRINT: u64 = 4; // Temporary for testing
+pub const SYS_THREAD_ID: u64 = 5;
+pub const SYS_THREAD_ARG0: u64 = 6;
+pub const SYS_CNODE_COPY: u64 = 7;
+pub const SYS_FRAME_MAP: u64 = 8;
+pub const SYS_FRAME_UNMAP: u64 = 9;
+pub const SYS_FRAME_PROTECT: u64 = 10;
+pub const SYS_CSPACE_ROOT_RADIX: u64 = 11;
+pub const SYS_TCB_BIND_CURRENT: u64 = 12;
+pub const SYS_TCB_SET_PRIORITY: u64 = 13;
+pub const SYS_TCB_BIND_THREAD: u64 = 14;
+pub const SYS_TCB_SUSPEND: u64 = 15;
+pub const SYS_TCB_RESUME: u64 = 16;
+pub const SYS_TCB_CONFIGURE: u64 = 17;
+pub const SYS_TCB_START: u64 = 18;
+pub const SYS_TCB_CREATE: u64 = 19;
+pub const SYS_TCB_DELETE: u64 = 20;
+pub const SYS_CNODE_MINT: u64 = 21;
+pub const SYS_CNODE_MOVE: u64 = 22;
+pub const SYS_CNODE_REVOKE: u64 = 23;
+pub const SYS_SIGNAL: u64 = 24;
+pub const SYS_WAIT: u64 = 25;
+pub const SYS_TCB_SET_FAULT_HANDLER: u64 = 26;
+pub const SYS_TCB_FAULT_REPLY: u64 = 27;
+pub const SYS_TCB_FAULT_GET_SNAPSHOT: u64 = 28;
+pub const SYS_VSPACE_CREATE: u64 = 29;
+pub const SYS_VSPACE_MAP_FRAME: u64 = 30;
+pub const SYS_IOPORT_ENABLE: u64 = 31;
+pub const SYS_INTERRUPT_BIND: u64 = 32;
+pub const SYS_CALL: u64 = 33;
+pub const SYS_REPLY_RECV: u64 = 34;
+pub const SYS_POLICY_INJECT: u64 = 35;
+pub const SYS_IRQ_ACK: u64 = 36;
+pub const SYS_TCB_MIGRATE: u64 = 37;
+pub const SYS_SET_AFFINITY: u64 = 38;
+pub const SYS_VSPACE_MAP_ANON: u64 = 39;
+pub const SYS_VIRTIO_SETUP_QUEUE: u64 = 40;
+pub const SYS_VIRTIO_NOTIFY: u64 = 41;
+pub const SYS_VIRTIO_READ_ISR: u64 = 42;
+pub const SYS_VIRTIO_GET_STATUS: u64 = 43;
+pub const SYS_VIRTIO_SET_STATUS: u64 = 44;
+pub const SYS_VIRTIO_DMA_MAP: u64 = 45;
+pub const SYS_VIRTIO_DMA_UNMAP: u64 = 46;
+pub const SYS_VIRTIO_BIND: u64 = 47;
+pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
+/// A3 (PLAN-PHASE7 7.3): self process exit. Never returns to ring 3 on
+/// success — the caller is switched out permanently and the teardown
+/// (CSpace here, VSpace + TCB via the post-switch reaper) completes in
+/// another context. No POSIX semantics: this is capability-model exit.
+pub const SYS_PROCESS_EXIT: u64 = 49;
+// ── R0.5 common virtualization ABI (Phase 14) ──────────────────────────
+// Capability-mediated Vm/Vcpu/GuestMemory lifecycle. There is deliberately
+// NO destroy syscall — teardown is capability-lifecycle behavior (R0.5 §9).
+// Creation is authority-gated (§1.4, named decision A1-D1): the authority
+// token is a VirtioDevice cap whose object_ref names a registered
+// virtualization-authority object, and every op revalidates the cap's CDT
+// node at entry (§9.4/§9.8.5).
+/// `Vm::create(authority_cptr, dest_cnode, dest_slot, backend_hint)` →
+/// backend kind (`1` VMX, `2` SVM) / `MAX`. Requires a live tagged
+/// virtualization-authority cap with `WRITE`; fail-closed with a typed
+/// `VmmError` (logged) when no backend is compiled or the CPU probe fails.
+pub const SYS_VM_CREATE: u64 = 50;
+/// `Vcpu::create(vm_cptr, dest_cnode, dest_slot)` → vcpu table index /
+/// `MAX`. Requires `WRITE` on the `Vm` cap.
+pub const SYS_VCPU_CREATE: u64 = 51;
+/// `Vcpu::run(vcpu_cptr)` → `0` / `MAX` (VmExit reporting lands in 14.3).
+pub const SYS_VCPU_RUN: u64 = 52;
+/// `Vcpu::pause(vcpu_cptr)` → `0` / `MAX` (cooperative, holder-initiated).
+pub const SYS_VCPU_PAUSE: u64 = 53;
+/// `GuestMemory::map(gmem_cptr, frame_cptr, gpa, perms)` → `0` / `MAX`
+/// (lands in 14.2).
+pub const SYS_GMEM_MAP: u64 = 54;
+/// `GuestMemory::unmap(gmem_cptr, gpa)` → `0` / `MAX` (lands in 14.2).
+pub const SYS_GMEM_UNMAP: u64 = 55;
+/// `Vm::inject_interrupt(vm_cptr, vector)` → `0` / `MAX` (lands in 14.2).
+pub const SYS_VM_INJECT_INTERRUPT: u64 = 56;
+/// `Vm::set_msr_intercept(vm_cptr, msr, flags)` → `0` / `MAX` (14.2).
+pub const SYS_VM_SET_MSR_INTERCEPT: u64 = 57;
+/// `Vm::set_io_intercept(vm_cptr, port, flags)` → `0` / `MAX` (14.2).
+pub const SYS_VM_SET_IO_INTERCEPT: u64 = 58;
+/// Derive the `Vm`'s `GuestMemory` cap as a CDT child of the `Vm` cap —
+/// `derive_gmem(vm_cptr, dest_cnode, dest_slot)` → `0` / `MAX`. Requires
+/// `GRANT` on the `Vm` cap (§1.4 ancestry).
+pub const SYS_VM_DERIVE_GMEM: u64 = 59;
+
+// ── R0.6 DMA-domain surface (Phase 18) ────────────────────────────────
+/// `DmaDomain::create(authority_cptr, dest_cnode, dest_slot)` → domain
+/// object id / `MAX`. Requires `WRITE` on a `VirtioDevice` authority grant
+/// or a `Vm` cap (§2.3).
+pub const SYS_DMA_DOMAIN_CREATE: u64 = 60;
+/// `DmaDomain::quiesce` — explicit cooperative pre-verb before revocation.
+pub const SYS_DMA_DOMAIN_QUIESCE: u64 = 61;
+/// `DmaDomain::map(domain, iova, frame_cptr, len, perms)` (§2.5) —
+/// RDI=domain_cptr RSI=iova RDX=frame_cptr R10=len R8=perms.
+/// The RSI/RDX order is the ratified R0.6 §2.6 order (F-6); the
+/// dispatcher and `shared/src/syscall_abi.rs` are pinned to it by
+/// `abi_gates::sys_dma_map_argument_order_is_pinned`.
+pub const SYS_DMA_MAP: u64 = 62;
+/// `DmaDomain::unmap(domain, iova, len)` (§2.5).
+pub const SYS_DMA_UNMAP: u64 = 63;
+/// `DmaDomain::attach_device(domain, device_cptr, ...)` (§6).
+pub const SYS_DMA_ATTACH_DEVICE: u64 = 64;
+/// `DmaDomain::detach_device(domain, device_cptr)` (§6.6).
+pub const SYS_DMA_DETACH_DEVICE: u64 = 65;
+/// `DmaDomain::get_fault(domain)` — poll first fault record (§4).
+pub const SYS_DMA_DOMAIN_GETFAULT: u64 = 66;
+/// 67–69 reserved; never allocate without a design-doc amendment.
+pub const SYS_DMA_RESERVED_67: u64 = 67;
+pub const SYS_DMA_RESERVED_68: u64 = 68;
+pub const SYS_DMA_RESERVED_69: u64 = 69;
+
+// ── R0.8 device/broker block 70–79 (Phase 24, Provisional) ────────────
+// Contract-ahead-of-code: the consts pin dense numbering and the block
+// boundary; `SYS_DEVICE_CLAIM` dispatch lands in Phase 24.3.
+/// `SYS_DEVICE_CLAIM` (R0_E1 §3.7): `claim(target, dest_cnode, base_slot,
+/// access, anchor_slot)` — RDI=packed target (`ns<<56 | id`, bits 55:48
+/// reserved-zero → CLAIM_INVALID), RSI=target CNode cptr, RDX=base slot,
+/// R10=access (0=Exclusive, 1=Shared), R8=anchor slot → RAX=0,
+/// RDX=claim_generation.
+pub const SYS_DEVICE_CLAIM: u64 = 70;
+/// Packed-target namespace values (RDI bits 63:56): PCI-BDF device.
+pub const DEVICE_NS_PCI_BDF: u64 = 0;
+/// Packed-target namespace: statically-declared platform device record.
+pub const DEVICE_NS_PLATFORM: u64 = 1;
+/// Packed-target namespace: §6 authority record.
+pub const DEVICE_NS_AUTHORITY: u64 = 2;
+/// `DeviceAccess` encoding in R10: at most one live claim generation.
+pub const CLAIM_ACCESS_EXCLUSIVE: u64 = 0;
+/// `DeviceAccess` encoding: Shared — resolves like Exclusive until a
+/// per-class sharing row is amended in (R0.8 §1.5).
+pub const CLAIM_ACCESS_SHARED: u64 = 1;
+/// 71–79 reserved for the device/broker block; never allocate without a
+/// design-doc amendment.
+pub const SYS_DEVICE_RESERVED_71: u64 = 71;
+pub const SYS_DEVICE_RESERVED_72: u64 = 72;
+pub const SYS_DEVICE_RESERVED_73: u64 = 73;
+pub const SYS_DEVICE_RESERVED_74: u64 = 74;
+pub const SYS_DEVICE_RESERVED_75: u64 = 75;
+pub const SYS_DEVICE_RESERVED_76: u64 = 76;
+pub const SYS_DEVICE_RESERVED_77: u64 = 77;
+pub const SYS_DEVICE_RESERVED_78: u64 = 78;
+pub const SYS_DEVICE_RESERVED_79: u64 = 79;
+
+// ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
+//
+// Distinct from u64::MAX (generic error) so callers can distinguish the
+// failure class. R15 carries the caller-supplied IPC timeout in
+// MICROSECONDS on the blocking IPC syscalls (SEND / RECV / CALL /
+// REPLY_RECV); 0 (the pre-C1 default) blocks forever. The deadline lives
+// in the owning core's local-tick domain (microseconds).
+pub const SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1;
+/// C3 copyout-after-commit contract: the receiver's output buffer rejected
+/// the copy AFTER the message (and any deposited caps) committed. The
+/// message is lost; deposited caps REMAIN in the receiver's CSpace (the
+/// transfer already committed — rollback is not attempted); the receiver
+/// gets this typed error instead of a silent drop.
+pub const SYS_ERR_IPC_COPYOUT: u64 = u64::MAX - 2;
+
+// ── R0.5 typed VM errors (Phase 14.2/A2) ───────────────────────────────
+pub const SYS_ERR_VM_UNSUPPORTED: u64 = u64::MAX - 3;
+pub const SYS_ERR_VM_DENIED: u64 = u64::MAX - 4;
+pub const SYS_ERR_VM_INVALID: u64 = u64::MAX - 5;
+
+// ── R0.6 typed DMA-domain errors (Phase 18) ────────────────────────────
+pub const SYS_ERR_DMA_UNSUPPORTED: u64 = u64::MAX - 6;
+pub const SYS_ERR_DMA_DENIED: u64 = u64::MAX - 7;
+pub const SYS_ERR_DMA_INVALID: u64 = u64::MAX - 8;
+
+// ── R-19-3/A-19-5 (Phase 19.9) ─────────────────────────────────────────
+/// `SYS_CNODE_REVOKE` success-with-information: Phase A removed the
+/// authority unconditionally; Phase B retained at least one object for
+/// the deferred drain (e.g. a non-`Quiesced` `DmaDomain`). The caller can
+/// distinguish "authority gone, resources pending" from a clean `0`.
+pub const SYS_ERR_RECLAIM_RETAINED: u64 = u64::MAX - 9;
+
+// ── F-20-6 (Phase 20.6f) ───────────────────────────────────────────────
+/// Returned to a thread woken because the endpoint/notification it was
+/// blocked on was destroyed (drain-and-fail): the wait can never
+/// complete — the object no longer exists. Distinct from
+/// SYS_ERR_IPC_TIMEOUT: the deadline did not fire, the peer is gone.
+pub const SYS_ERR_OBJECT_DESTROYED: u64 = u64::MAX - 10;
+
+// ── R0.8 typed device-claim errors (Phase 24; contract-ahead-of-code) ──
+/// Claim target not present in the frozen platform inventory.
+pub const SYS_ERR_DEVICE_UNKNOWN: u64 = u64::MAX - 11;
+/// Device already claimed under a live generation.
+pub const SYS_ERR_DEVICE_CLAIMED: u64 = u64::MAX - 12;
+/// A prior claim's revocation is indeterminate (cleanup unconfirmed) —
+/// re-claim is blocked until the lifecycle resolves (GCP-6).
+pub const SYS_ERR_DEVICE_INDETERMINATE: u64 = u64::MAX - 13;
+/// The device's lifecycle state is `Failed` (terminal).
+pub const SYS_ERR_DEVICE_FAILED: u64 = u64::MAX - 14;
+/// Malformed claim encoding: unknown namespace, non-zero reserved bits
+/// 55:48, bad slot window/access value, or unusable anchor slot.
+pub const SYS_ERR_CLAIM_INVALID: u64 = u64::MAX - 15;
+
+// ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
+#[allow(dead_code)]
+pub const GMAP_PERM_READ: u64 = 1 << 0;
+#[allow(dead_code)]
+pub const GMAP_PERM_WRITE: u64 = 1 << 1;
+#[allow(dead_code)]
+pub const GMAP_PERM_EXEC: u64 = 1 << 2;
+
+// ── R0.5 intercept flag bits (Phase 14.2/A2) ───────────────────────────
+#[allow(dead_code)]
+pub const MSR_INTERCEPT_READ: u64 = 1 << 0;
+#[allow(dead_code)]
+pub const MSR_INTERCEPT_WRITE: u64 = 1 << 1;
+#[allow(dead_code)]
+pub const IO_INTERCEPT_IN: u64 = 1 << 0;
+#[allow(dead_code)]
+pub const IO_INTERCEPT_OUT: u64 = 1 << 1;
+#[allow(dead_code)]
+pub const IO_INTERCEPT_SIZE_SHIFT: u64 = 2;
+#[allow(dead_code)]
+pub const IO_INTERCEPT_SIZE_MASK: u64 = 0x7 << IO_INTERCEPT_SIZE_SHIFT;
+#[allow(dead_code)]
+pub const IO_INTERCEPT_SIZE_1: u64 = 1;
+#[allow(dead_code)]
+pub const IO_INTERCEPT_SIZE_2: u64 = 2;
+#[allow(dead_code)]
+pub const IO_INTERCEPT_SIZE_4: u64 = 4;
+
+// ── R0.5 `SYS_VCPU_RUN` exit encoding (Phase 14.3/A3) ──────────────────
+// On success `RAX=0` and the VmExit is delivered in RDX/R8/R9:
+//   RDX = kind, R8 = payload0, R9 = payload1.
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_HALT: u64 = 1;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_PAUSE: u64 = 2;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_IO: u64 = 3;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_MSR: u64 = 4;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_CPUID: u64 = 5;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_EXCEPTION: u64 = 6;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_EPT_VIOLATION: u64 = 7;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_NPF: u64 = 8;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_SHUTDOWN: u64 = 9;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_INVALID_INSTRUCTION: u64 = 10;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_EXTERNAL_INTERRUPT: u64 = 11;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_TIMER: u64 = 12;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_NESTED_PAGING_FAILURE: u64 = 13;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_DEBUG: u64 = 14;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_UNKNOWN: u64 = 15;
+
+pub(crate) const FRAME_MAP_WRITE: u64 = 1 << 0;
+pub(crate) const FRAME_MAP_EXEC: u64 = 1 << 1;
+pub(crate) const FRAME_MAP_WC: u64 = 1 << 2;
+pub(crate) const FRAME_MAP_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC | FRAME_MAP_WC;
+pub(crate) const FAULT_REPLY_RESTART: u64 = 0;
+pub(crate) const FAULT_REPLY_RESUME: u64 = 1;
+pub(crate) const FAULT_REPLY_RESTART_AT: u64 = 2;
+pub(crate) const FAULT_REPLY_PATCH_CONTEXT: u64 = 3;
+pub(crate) const FAULT_PATCH_RIP: u64 = 1 << 0;
+pub(crate) const FAULT_PATCH_RSP: u64 = 1 << 1;
+pub(crate) const FAULT_PATCH_RFLAGS: u64 = 1 << 2;
+pub(crate) const FAULT_PATCH_RAX: u64 = 1 << 3;
+pub(crate) const FAULT_PATCH_KNOWN_BITS: u64 =
+    FAULT_PATCH_RIP | FAULT_PATCH_RSP | FAULT_PATCH_RFLAGS | FAULT_PATCH_RAX;
+pub(crate) const USER_RFLAGS_ALLOWED_BITS: u64 = (1 << 0)  // CF
+    | (1 << 2) // PF
+    | (1 << 4) // AF
+    | (1 << 6) // ZF
+    | (1 << 7) // SF
+    | (1 << 8) // TF
+    | (1 << 9) // IF
+    | (1 << 10) // DF
+    | (1 << 11) // OF
+    | (1 << 16) // RF
+    | (1 << 18) // AC
+    | (1 << 21); // ID
+pub(crate) const USER_RFLAGS_REQUIRED_BITS: u64 = (1 << 1) | (1 << 9); // bit1=1 and IF=1
+pub(crate) const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
+pub(crate) const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
+
+/// REV-01: the binding retains the full Notification `Capability`, not a
+/// bare object id — the IRQ path revalidates object generation + edge
+/// under the use-side `CAP_SPACE` hold, so a recycled slot or a revoked
+/// binding cap can never be signalled.
+#[derive(Clone)]
+pub struct BoundInterrupt {
+    pub irq: u8,
+    pub notification: crate::cap::capability::Capability,
+    pub badge: u64,
+}
+
+pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> =
+    Mutex::new([const { None }; 16]);
+
+/// Dispatches a system call.
+///
+/// Called from the assembly trampoline in `arch::x86_64::syscall`.
+/// The syscall number is passed in RAX.
+#[derive(Debug)]
+#[repr(C)]
+pub struct SyscallFrame {
+    pub rax: u64,
+    pub rdx: u64,
+    pub rsi: u64,
+    pub rdi: u64,
+    pub rbx: u64,
+    pub rbp: u64,
+    pub r8: u64,
+    pub r9: u64,
+    pub r10: u64,
+    pub r12: u64,
+    pub r13: u64,
+    pub r14: u64,
+    pub r15: u64,
+    pub user_rsp: u64,
+    pub user_rflags: u64,
+    pub user_rip: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct RecvOutput {
+    pub(crate) sender_tid: u64,
+    pub(crate) label: u64,
+    pub(crate) length: u64,
+    pub(crate) badge: u64,
+    pub(crate) words: [u64; 8],
+    /// Number of capabilities transferred with this message (0..3).
+    pub(crate) extra_caps_count: u64,
+    /// CPtr slots where transferred caps were deposited in receiver's CSpace.
+    pub(crate) cap_slots: [u64; 3],
+}

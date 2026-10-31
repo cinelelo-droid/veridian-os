@@ -1,0 +1,11 @@
+Phase 18.4/A4: DMA-domain fault surface and owner notification.
+
+Implements kernel-side fault processing (first-fault log, storm budget,
+transient Faulted state, quiesce-abort, quarantine attempt), the
+SYS_DMA_DOMAIN_GETFAULT read-only poll, and owner notification via an
+optional Notification object (word0 + label, no capability slots).
+Adds r06_iommu_a4.rs host tests and updates the 18.4 sidecar/ledger.
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

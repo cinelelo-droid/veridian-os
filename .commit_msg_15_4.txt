@@ -1,0 +1,3 @@
+phase15 15.4 (D1): Phase-15 closure — refresh IOMMU_STATE.md and RING0_ROADMAP.md. Updates docs/ring0/IOMMU_STATE.md with audited per-gate dispositions (Implemented/Partially implemented/Missing) for all nine pre-translation gates, the named F-15-x gap list, and preserved host-gated caveats. Updates docs/ring0/RING0_ROADMAP.md "Próxima fase recomendada" and the R0.6 table row to: audit complete, F-15-x named, design phase (Phase 16) next. Passthrough, device assignment, and iommu-program-confirm remain forbidden until R0.6 and R0.7 gates are met with real hardware evidence. PLAN-PHASE15.md execution ledger completed. Sidecar: kernel/logs/solo-integration/15.4-d1-closure.cmd.txt. No runtime behavior changed.
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

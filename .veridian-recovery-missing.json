@@ -1,0 +1,14 @@
+{
+  "original_tree": "fea25930aa51a6aa0412d6eac09a6fe2151cc04c",
+  "unavailable_auxiliary_files": [
+    {
+      "path": ".commit_msg_19_2.txt",
+      "expected_blob": "f682094caf39bdef1483b293a90c7b66b0c6c1e7"
+    },
+    {
+      "path": ".commit_msg_19_5.txt",
+      "expected_blob": "2a4f76b394b88e7a0f0278073cf9361757d6605f"
+    }
+  ],
+  "reason": "The original shared Git directory was deleted; all recoverable source files are retained."
+}

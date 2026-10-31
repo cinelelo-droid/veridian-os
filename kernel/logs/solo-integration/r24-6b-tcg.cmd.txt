@@ -1,0 +1,18 @@
+# Phase 24.6b — TCG claim->DDENV->driver->IRQ->revoke->re-claim scaffold
+# Evidence class: TCG-provable (R0.8 §10 / R-24-3) — emulated
+# behaviour only; no hardware claims are made or implied.
+timestamp_start=2026-09-18T20:05:58+01:00
+kernel_features=r02b-i1-logical-topology
+init_features=r24-6b-tcg
+initramfs=tcg_driver.elf
+irq_source=QEMU ne2k_isa iobase=0x300 irq=11 (IOAPIC pin 11)
+smp=1
+timeout_s=240
+backend=QEMU-TCG (/usr/bin/qemu-system-x86_64, -accel tcg -cpu max)
+host=Linux Computador 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+cpu_model=AMD Ryzen 5 7500F 6-Core Processor
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -display none -netdev user,id=n0 -device ne2k_isa,iobase=0x300,irq=11,netdev=n0 -drive format=raw,file=fat:rw:/home/leo1l/r24-6b-run/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/home/leo1l/r24-6b-run/ovmf/OVMF_VARS-r24-6b.fd
+exit_status=124
+timeout_status=timed_out
+log_sha256=992b9e9018a3b4870f60e818580ca47958dc4a5ef12f5643c975957b49fbe280
+timestamp_end=2026-09-18T20:09:58+01:00

@@ -1,0 +1,22 @@
+phase17 17.2+17.3 (Track A): IommuAssignmentPolicy and DeviceBroker may_be_assigned.
+
+- Add pure IommuAssignmentPolicy evaluator (kernel/src/platform/broker/policy.rs)
+  producing Assignable / AssignableWithPeerGroup / Blocked per R0.6 §6.2-§6.5.
+  Covers missing/ambiguous IOMMU coverage, BDF identity, downstream-port p2p
+  translation, ACS peer forwarding, peer-group co-assignment, and unsafe
+  SR-IOV/ARI/ATS/PRI/PASID capability states. No IommuManager calls, no
+  hardware register reads, no mutations.
+
+- Wire the policy into DeviceBroker via new may_be_assigned entry point
+  (kernel/src/platform/broker/broker.rs). It returns the conjunction of the
+  broker lifecycle/ownership predicate and IommuAssignmentPolicy::evaluate.
+  Preserves single-issuance, generation, and revoke invariants.
+
+- Update broker module exports and the r01a host mirror to expose the policy
+  API. Add golden host fixtures covering all predicate classes and the
+  lifecycle/policy precedence cases.
+
+- Confirm the existing kernel construction path uses an honest 'static
+  reference through spin::Once<Phase2PlatformState>; no fake lifetimes.
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

@@ -1,0 +1,560 @@
+# R0.E1 — Ring-3 ABI Contract
+
+**Status:** normative for conformance review (ruling R-22-1) — **not** a
+freeze. The freeze is R0.12's job after Track C+E convergence. This
+document is the single normative reference for what a Ring-3 component
+can observe and invoke. Where it conflicts with any other source the
+dispatcher (`kernel/src/syscall/mod.rs`) and this document win; stale
+comments elsewhere are bugs to be corrected.
+
+**Authority:** every register mapping, rights requirement, and error
+code below was derived line-by-line from `kernel/src/syscall/mod.rs`
+(the real dispatch arms), `kernel/src/syscall/helpers.rs` (the
+lookup/validation funnel), `kernel/src/cap/space.rs` (capability
+lifecycle), `kernel/src/arch/x86_64/syscall.rs` (the register-level IPC
+fastpath), `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs`
+(the ABI twins), and `shared/src/slot_layout.rs` (boot slot contract).
+
+**Scope (R-22-2):** the Ring-3-visible surface only — syscall numbers,
+registers, errors, boot-time capability environment, fault and
+notification semantics, capability lifecycle as Ring-3 observes it.
+Kernel internals are context, not contract.
+
+---
+
+## 1. Invocation convention (x86_64 `syscall`)
+
+Entry is the `syscall` instruction; the kernel reads a saved
+`SyscallFrame` (`kernel/src/syscall/abi.rs:276-295`).
+
+| Register | Role |
+|---|---|
+| RAX | syscall number (in) / return value (out) |
+| RDI | arg1 |
+| RSI | arg2 |
+| RDX | arg3 |
+| R10 | arg4 |
+| R8  | arg5 |
+| R9  | arg6 (extended) |
+| R12 | arg7 (extended) |
+| R13 | **reserved — ignored (pass 0)** (was the receive-window input on CALL/REPLY_RECV; removed F-22-2, Phase 22.4e — the kernel never consumes it and stores 0 into the woken peer's frame) |
+| R14 | IPC receive `RecvOutput` pointer (SYS_RECV / SYS_CALL / SYS_REPLY_RECV) |
+| R15 | IPC timeout/deadline in **microseconds** on the blocking IPC syscalls (SEND, RECV, CALL, REPLY_RECV); `0` = block forever |
+
+Rules:
+
+- `RCX` and `R11` are clobbered by the `syscall` instruction itself.
+- The kernel never preserves caller values in argument registers beyond
+  the documented per-syscall outputs. Unlisted output registers are
+  **undefined** on return.
+- Reserved argument registers documented as "—" in the tables below
+  MUST be zero where a dispatcher arm checks them
+  (e.g. `SYS_TCB_CREATE` RDX, `SYS_TCB_FAULT_GET_SNAPSHOT` RDX/R10/R8/R9/R12,
+  `SYS_REPLY_RECV` R10). Fail-closed: non-zero reserved arguments return
+  `u64::MAX`.
+- All capability-pointer (CPtr) arguments are indices into the calling
+  thread's CSpace rooted at its root CNode (radix 12, guard 0): a CPtr
+  `N < 4096` names root slot `N`; larger CPtrs walk into nested CNodes
+  (each level consumes 12 bits, least-significant first).
+
+### 1.1 Entry/exit flag contract (F-22-11 / F-22-12, Phase 22.4)
+
+- `IA32_FMASK = 0x47700` masks IF|TF|DF|IOPL|NT|AC at `syscall` entry;
+  `syscall_entry` additionally executes `cld` as its first instruction,
+  and `isr_common_stub` executes `cld` after the conditional `swapgs`
+  (IDT delivery clears TF/NT/RF but never DF). Userland may therefore
+  hold DF=1 in Ring 3 (e.g. after `std`) without consequence — the
+  kernel never inherits it. Note: QEMU TCG masks DF unconditionally at
+  `syscall` (an emulation gap, not the hardware contract).
+- **Exit-window invariant (residual, verified):** IF=0 at every
+  `swapgs`→`sysretq` — FMASK masks IF at entry, all in-kernel `sti`
+  sites are `was_enabled`-guarded restores, and IRQ delivery uses
+  interrupt gates — so only non-maskable vectors (NMI/#MC/#DF,
+  IST-stacked) can reach the window, where `GS.base` is already the
+  user's. **Handlers reachable in the syscall-exit window must not
+  perform gs-relative memory access.** The staged `RCX`/`R11` come only
+  from entry-saved `SyscallFrame` fields (hardware-canonical) or
+  validator-filtered values (`validate_user_thread_entry`,
+  `validate_user_stack_top`, `validate_user_rflags`), so `sysretq`
+  cannot `#GP` in-window.
+
+## 2. Error convention
+
+All failures return `u64::MAX` (`0xFFFF_FFFF_FFFF_FFFF`) or a typed
+error in the reserved band `u64::MAX-1 ..= u64::MAX-15`:
+
+| Value | Name | Semantics |
+|---|---|---|
+| `u64::MAX` | *(generic)* | Unspecified failure: invalid cptr/type/rights, bad argument, object state, OOM, or any failure without a narrower code. Also the return for an unknown syscall number (any number not in the table below). |
+| `MAX-1` | `SYS_ERR_IPC_TIMEOUT` | The R15 deadline fired while blocked on SEND / RECV / CALL / REPLY_RECV. The blocked operation did not complete; the caller was dequeued. |
+| `MAX-2` | `SYS_ERR_IPC_COPYOUT` | Copyout-after-commit failure: the message (and any transferred caps) already committed; the receiver's `RecvOutput` buffer rejected the copy. **The message is lost; deposited caps REMAIN in the receiver's CSpace.** |
+| `MAX-3` | `SYS_ERR_VM_UNSUPPORTED` | VM-family operation requires a backend/feature this build/host lacks (also: unimplemented `vmlaunch`/`vmrun` paths). |
+| `MAX-4` | `SYS_ERR_VM_DENIED` | VM-family authority failure: missing/insufficient rights, wrong cap type, dead/recycled/authority-less cap, CDT ancestry rejection, cap-space/registry denial. |
+| `MAX-5` | `SYS_ERR_VM_INVALID` | VM-family argument/state failure: bad GPA/perms, bad slot, duplicate or conflicting state. |
+| `MAX-6` | `SYS_ERR_DMA_UNSUPPORTED` | DMA-domain operation not implementable in this build/profile (e.g. `SYS_DMA_ATTACH_DEVICE`/`DETACH_DEVICE` outside the host/virtio+broker profile; reserved numbers 67–69). |
+| `MAX-7` | `SYS_ERR_DMA_DENIED` | DMA-domain authority failure: rights/type/CDT/cap-space/registry denial. |
+| `MAX-8` | `SYS_ERR_DMA_INVALID` | DMA-domain argument failure: bad alignment, zero/overflowing length, overlapping mapping, frame/rights mismatch for the requested perms. |
+| `MAX-9` | `SYS_ERR_RECLAIM_RETAINED` | `SYS_CNODE_REVOKE` success-with-information: authority was removed unconditionally, but at least one object was retained for deferred drain (e.g. a non-`Quiesced` DmaDomain). |
+| `MAX-10` | `SYS_ERR_OBJECT_DESTROYED` | Woken because the endpoint/notification the thread was blocked on was destroyed (drain-and-fail). Distinct from timeout: the peer is gone. |
+| `MAX-11` | `SYS_ERR_DEVICE_UNKNOWN` | `SYS_DEVICE_CLAIM`: the packed target names no record in the platform inventory (unknown namespace/id). |
+| `MAX-12` | `SYS_ERR_DEVICE_CLAIMED` | `SYS_DEVICE_CLAIM`: a live claim generation already owns the device (exclusive conflict or duplicate claim — INV-DD-2/13). |
+| `MAX-13` | `SYS_ERR_DEVICE_INDETERMINATE` | `SYS_DEVICE_CLAIM`: the previous generation is in `RevokeIndeterminate` — cleanup unconfirmed, re-claim blocked (GCP-6). |
+| `MAX-14` | `SYS_ERR_DEVICE_FAILED` | `SYS_DEVICE_CLAIM`: the device is in the terminal `Failed` lifecycle state. |
+| `MAX-15` | `SYS_ERR_CLAIM_INVALID` | `SYS_DEVICE_CLAIM`: malformed request — bad namespace/access value, occupied anchor or window slots, wrong caller profile, unwritable target CNode. |
+
+`u64::MAX-16` and below are **free/reserved** — not allocated. New error
+codes are ABI amendments (R-22-2 / A-20-1 discipline): they require
+architect review, never a silent allocation. The `SYS_ERR_DEVICE_*` band
+was allocated by Phase 23.3 (ADR-0011); the shared twin and the
+`abi_gates` typed-error pin update with the Phase-24 implementation.
+
+## 3. Syscall table (0–79)
+
+Legend: **Auth** = required capability type + right on the *primary*
+cptr argument. Additional caps and their required rights are listed in
+the argument column. All errors are `u64::MAX` unless a typed code is
+listed.
+
+### 3.1 Core (0–39)
+
+| # | Name | Args (in) | Returns | Auth |
+|---|---|---|---|---|
+| 0 | `SYS_YIELD` | — | 0 | none |
+| 1 | `SYS_SEND` | RDI=ep, RSI=word0, RDX=label, R10=extra_words(0..7), R8=extra_ptr, R9=extra_caps(0..3), R12=cptrs_ptr, R15=timeout | 0 on delivered; on block: 0 or wake-time `SYS_ERR_IPC_TIMEOUT` / `SYS_ERR_OBJECT_DESTROYED` / send error | Endpoint+WRITE; each transferred cap needs GRANT. **Ownership gate (R0.8 §1.4):** a device-resource cap deposits only into the CSpace of its OwningRoot (receiver root == OwningRoot); `Authority` caps never transfer — reject is fail-closed `u64::MAX` before commit, no partial deposit |
+| 2 | `SYS_RECV` | RDI=ep, RDX=**reserved — ignored (pass 0)**, **R14=out_ptr**, R15=timeout | word0; `RecvOutput` copyout → R14 buffer; IPC_TIMEOUT / IPC_COPYOUT / OBJECT_DESTROYED | Endpoint+READ |
+| 3 | `SYS_RETYPE` | RDI=ut_cptr, RSI=dest_slot (**root-CNode slot index**, not a walked cptr), RDX=obj_type, R10=size_bits, R8=count | 0 | Untyped+WRITE; dest slot must be empty; type gates per §7. **Ownership gate (R0.8 §1.3):** retype→IoMem over a range intersecting a *declared* device MMIO window requires the caller's root to own the device under a live claim generation — otherwise `u64::MAX`; undeclared foreign ranges unaffected |
+| 4 | `SYS_PRINT` | RDI=str_ptr, RSI=len (≤4096) | 0 | none (debug) |
+| 5 | `SYS_THREAD_ID` | — | caller tid | none |
+| 6 | `SYS_THREAD_ARG0` | — | caller's creation arg0 | none |
+| 7 | `SYS_CNODE_COPY` | RDI=src_cptr, RSI=dest_cnode_cptr, RDX=dest_slot | 0 | src: any non-Null + GRANT; dest cptr: CNode+WRITE; slot empty. **Ownership gate (R0.8 §1.4):** a device-resource cap copies only into the CSpace of its owning root; `Authority` caps are non-delegable — always rejected |
+| 8 | `SYS_FRAME_MAP` | RDI=frame_cptr, RSI=vaddr, RDX=flags | 0 | Frame+READ; WRITE right needed if `FRAME_MAP_WRITE`, EXECUTE if `FRAME_MAP_EXEC`; cross-root mapping needs REVOKE; W^X enforced |
+| 9 | `SYS_FRAME_UNMAP` | RDI=frame_cptr | unmapped vaddr | Frame+WRITE; non-owner roots may unmap only their own mappings and only with REVOKE |
+| 10 | `SYS_FRAME_PROTECT` | RDI=frame_cptr, RSI=new_flags | 0 | Frame+READ (+WRITE/EXECUTE per requested flags); REVOKE for non-owner mappings |
+| 11 | `SYS_CSPACE_ROOT_RADIX` | — | root CNode radix bits (12) | none |
+| 12 | `SYS_TCB_BIND_CURRENT` | RDI=tcb_cptr | 0 | Tcb+WRITE; rebind over another thread needs REVOKE |
+| 13 | `SYS_TCB_SET_PRIORITY` | RDI=tcb_cptr, RSI=priority (0..255) | 0 | Tcb+WRITE, bound, isolation (same-root or REVOKE) |
+| 14 | `SYS_TCB_BIND_THREAD` | RDI=tcb_cptr, RSI=target_tid | 0 | Tcb+WRITE; target tid nonzero+live; isolation; rebind needs REVOKE |
+| 15 | `SYS_TCB_SUSPEND` | RDI=tcb_cptr | 0 | Tcb+WRITE, bound, isolation; cancels in-flight blocking IPC first |
+| 16 | `SYS_TCB_RESUME` | RDI=tcb_cptr | 0 | Tcb+WRITE, bound, isolation |
+| 17 | `SYS_TCB_CONFIGURE` | RDI=tcb_cptr, RSI=entry, RDX=stack_top(0=auto), R10=vspace_root_phys(0=keep), R8=cspace_cptr(0=keep) | provisioned stack top (auto) or 0 | Tcb+WRITE, bound, isolation; R8 cap: CNode+READ; entry must be nonzero user-canonical; nonzero stack must be 16-byte aligned |
+| 18 | `SYS_TCB_START` | RDI=tcb_cptr | 0 | Tcb+WRITE, bound, isolation |
+| 19 | `SYS_TCB_CREATE` | RDI=tcb_cptr (must be **unbound**), RSI=arg0, RDX=0 | new tid | Tcb+WRITE; thread inherits caller's CSpace+VSpace roots and TCB-object priority |
+| 20 | `SYS_TCB_DELETE` | RDI=tcb_cptr | 0 | Tcb+WRITE, bound, isolation; unbinds the TCB object after deleting the thread |
+| 21 | `SYS_CNODE_MINT` | RDI=src_cptr, RSI=dest_cnode_cptr, RDX=dest_slot, R10=new_rights, R8=badge | 0 | src: non-Null + GRANT; dest: CNode+WRITE; slot empty; `new_rights` masked by source rights; badge semantics per §7. **Ownership gate (R0.8 §1.4):** device-resource caps mint only within the owning root's CSpace; `Authority` caps non-delegable |
+| 22 | `SYS_CNODE_MOVE` | RDI=src_cptr, RSI=dest_cnode_cptr, RDX=dest_slot | 0 | src: non-Null + GRANT; dest: CNode+WRITE; slot empty; source slot cleared. **Ownership gate (R0.8 §1.4):** same as COPY/MINT — device-resource caps stay inside the owning root's CSpace; `Authority` caps non-delegable |
+| 23 | `SYS_CNODE_REVOKE` | RDI=tgt_cptr | 0 or `SYS_ERR_RECLAIM_RETAINED` | target: any valid cptr in caller's root; CDT subtree invalidated; authority removed first, reclaim best-effort |
+| 24 | `SYS_SIGNAL` | RDI=notif_cptr, RSI=bits | 0 | Notification+WRITE |
+| 25 | `SYS_WAIT` | RDI=notif_cptr | pending word (consume-and-clear); blocks if zero; **no timeout** | Notification+READ |
+| 26 | `SYS_TCB_SET_FAULT_HANDLER` | RDI=tcb_cptr, RSI=ep_cptr | 0 | Tcb+WRITE, bound, isolation; Endpoint+WRITE; stored cap is generation-exact and revalidated per use |
+| 27 | `SYS_TCB_FAULT_REPLY` | RDI=tcb_cptr, RSI=action, RDX/R10/R8/R9/R12 per action | 0 | Tcb+WRITE, bound, isolation; see §6 |
+| 28 | `SYS_TCB_FAULT_GET_SNAPSHOT` | RDI=tcb_cptr, **RSI=out_ptr** to `FaultSnapshotAbi`, RDX/R10/R8/R9/R12=0 | 0 | Tcb+READ, bound, isolation |
+| 29 | `SYS_VSPACE_CREATE` | — | new VSpace PML4 phys addr | none (registered to caller's root) |
+| 30 | `SYS_VSPACE_MAP_FRAME` | RDI=frame_cptr, RSI=vspace_phys(0=self), RDX=vaddr, R10=flags | 0 | Frame **or** IoMem + WRITE; RAM→Frame only, non-RAM→IoMem only; cross-root needs REVOKE; vspace must be caller's or owned/TCB-authorized; W^X; `FRAME_MAP_WC` only affects non-RAM. **READ is not separately gated** — x86-64 has no user-write-only page (WRITE implies architectural readability); see §4 note |
+| 31 | `SYS_IOPORT_ENABLE` | RDI=tcb_cptr, RSI=ioport_cptr | 0 | Tcb+WRITE + isolation; IoPort+READ; installs the cap's port range on the target TCB (max 4 ranges, idempotent) |
+| 32 | `SYS_INTERRUPT_BIND` | RDI=interrupt_cptr, RSI=notif_cptr, RDX=badge | 0 | Interrupt+READ; Notification+WRITE. **Singleton requirement (R0.8 §5):** the cap's IRQ range must be exactly one line (start==end) — a multi-line range fails closed `u64::MAX`; subdivide by `SYS_CNODE_MINT` first. IRQ = the singleton line; fails if IRQ already bound or registry full (16) |
+| 33 | `SYS_CALL` | SEND regs + R14=out_ptr, R15=timeout (R13 **reserved — ignored (pass 0)**) | reply word0; RDX=reply label, R9=cap count, R12=cap slot0; IPC_TIMEOUT / OBJECT_DESTROYED / IPC_COPYOUT | Endpoint+WRITE; GRANT per transferred cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer |
+| 34 | `SYS_REPLY_RECV` | RDI=ep, RSI=reply word0, RDX=reply label, **R10=0** (extra reply words rejected — ADR-0010), R8=**reserved — ignored (pass 0)**, R9=reply_caps(0..3), R12=cptrs_ptr, R14=out_ptr, R15=timeout | next client's word0; wake: RDI=badge, RSI=sender_tid, RDX=label, R8≠0 iff extra words, R9=cap count, R12=cap slot0; copyout → R14 | Endpoint+READ; GRANT per reply cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — reply device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer |
+| 35 | `SYS_POLICY_INJECT` | RDI=policy_cptr, RSI=user ptr to `PolicyRules` | 0 | Policy+WRITE; `new_period≠0`, `new_budget≤new_period`, target tid must exist |
+| 36 | `SYS_IRQ_ACK` | RDI=interrupt_cptr | 0 | Interrupt+READ; unmasks the bound IRQ. **Singleton requirement (R0.8 §5):** same as row 32 — multi-line range caps fail closed |
+| 37 | `SYS_TCB_MIGRATE` | RDI=policy_cptr, RSI=target_tid, RDX=target_cpu | 0 | Policy+WRITE; target tid live |
+| 38 | `SYS_SET_AFFINITY` | RDI=tcb_cptr, RSI=cpu_mask | 0 | Tcb+WRITE, bound, isolation |
+| 39 | `SYS_VSPACE_MAP_ANON` | RDI=vaddr, RSI=size, RDX=flags | 0 | feature `vspace-map-anon` only — otherwise `u64::MAX`; vaddr page-aligned ≤ `USER_CANONICAL_TOP`; W^X |
+
+### 3.2 VirtIO block (40–48) — feature `virtio`; absent feature → `u64::MAX` (unknown-syscall path)
+
+| # | Name | Args (in) | Returns | Auth |
+|---|---|---|---|---|
+| 40 | `SYS_VIRTIO_SETUP_QUEUE` | RDI=dev_cptr, RSI=queue_idx(u16), RDX=queue_size(u16), R10=desc_iova, R8=avail_iova, R9=used_iova | queue_notify_off (u16); `pci-program` absent → 0 (no-op) | VirtioDevice+WRITE, device active |
+| 41 | `SYS_VIRTIO_NOTIFY` | RDI=dev_cptr, RSI=queue_idx | 0 | VirtioDevice+WRITE, device active |
+| 42 | `SYS_VIRTIO_READ_ISR` | RDI=dev_cptr | ISR byte; 0 when no ISR cfg | VirtioDevice+READ, device active |
+| 43 | `SYS_VIRTIO_GET_STATUS` | RDI=dev_cptr | device status byte | VirtioDevice+READ, device active |
+| 44 | `SYS_VIRTIO_SET_STATUS` | RDI=dev_cptr, RSI=status(u8) | 0 | VirtioDevice+WRITE; setting `DRIVER_OK` (bit 2) runs feature negotiation (VERSION_1 + IOMMU_PLATFORM) and sets FEATURES_OK in the same write |
+| 45 | `SYS_VIRTIO_DMA_MAP` | RDI=dev_cptr, RSI=vaddr, RDX=len, R10=perms(bit0=read,bit1=write) | 0 | VirtioDevice+WRITE; device-window authorize; page-aligned nonzero len; contiguous mapped phys backing |
+| 46 | `SYS_VIRTIO_DMA_UNMAP` | RDI=dev_cptr, RSI=iova, RDX=len | 0 | VirtioDevice+WRITE; `iommu-program` required for real unmap |
+| 47 | `SYS_VIRTIO_BIND` | RDI=dest_cnode_cptr, RSI=slot, R10=device_handle | 0 | dest CNode+WRITE; installs a `VirtioDevice` cap with `R|W|G|V` (rights fixed by policy, not caller-chosen). **Ownership (R0.8 §1.3):** claim-equivalent for handoff-table devices — binds ownership of the named device to the destination root; rejected when the device is owned by another root |
+| 48 | `SYS_VIRTIO_ROUNDTRIP_RESULT` | RDI=dev_cptr, RSI=verdict, RDX=used_idx(unused), R10=FNV-1a checksum | 0 | VirtioDevice+WRITE; `virtio`+`pci-program` only; single-shot latch; kernel independently re-verifies device-visible memory before accepting PASS |
+
+### 3.3 Process exit (49)
+
+| # | Name | Args | Returns | Auth |
+|---|---|---|---|---|
+| 49 | `SYS_PROCESS_EXIT` | — | **never returns on success** | none; fail-closed `u64::MAX` if a sibling thread shares the CSpace or VSpace and is Running, if the pending-exit table is full, or if the CSpace still holds TCB caps. Teardown order: threads → CSpace → (switch away) → VSpace+TCB reaped post-switch |
+
+### 3.4 VM family (50–59)
+
+All VM syscalls return `0`/payload on success or a typed
+`SYS_ERR_VM_*` error; `u64::MAX` only for malformed cptr plumbing that
+precedes typed-error mapping. Legal rights on Vm/Vcpu/GuestMemory caps
+are `READ|WRITE|GRANT|REVOKE` — `EXECUTE` is never legal.
+
+| # | Name | Args (in) | Returns | Auth |
+|---|---|---|---|---|
+| 50 | `SYS_VM_CREATE` | RDI=authority_cptr, RSI=dest_cnode_cptr, RDX=dest_slot, R10=backend_hint(0=auto,1=VMX,2=SVM) | backend kind (`VM_BACKEND_*`) | `Authority` cap (type 18) +WRITE with grant class `VM_HOSTING` — kernel-issued via `SYS_DEVICE_CLAIM` on the inventory's virtualization record, mint-once, generation-exact, non-delegable (R0.8 §6); dest CNode+WRITE; fail-closed — probe/provision/authority failure creates nothing |
+| 51 | `SYS_VCPU_CREATE` | RDI=vm_cptr, RSI=dest_cnode_cptr, RDX=dest_slot | vcpu table index | Vm+WRITE; dest CNode+WRITE |
+| 52 | `SYS_VCPU_RUN` | RDI=vcpu_cptr | 0 + **RDX=exit kind, R8=payload0, R9=payload1** (`VCPU_RUN_EXIT_*`) | Vcpu+WRITE; runs on the calling thread (run-latched); the only blocking VM call |
+| 53 | `SYS_VCPU_PAUSE` | RDI=vcpu_cptr | 0 | Vcpu+WRITE; cooperative — pause lands at next interceptable point |
+| 54 | `SYS_GMEM_MAP` | RDI=gmem_cptr, RSI=frame_cptr, RDX=gpa, R10=perms(`GMAP_PERM_*`) | 0 | GuestMemory+WRITE; Frame+WRITE |
+| 55 | `SYS_GMEM_UNMAP` | RDI=gmem_cptr, RSI=gpa | 0 | GuestMemory+WRITE |
+| 56 | `SYS_VM_INJECT_INTERRUPT` | RDI=vm_cptr, RSI=vector(u8) | 0 | Vm+WRITE |
+| 57 | `SYS_VM_SET_MSR_INTERCEPT` | RDI=vm_cptr, RSI=msr(u32), RDX=flags(u8, `MSR_INTERCEPT_*`) | 0 | Vm+WRITE |
+| 58 | `SYS_VM_SET_IO_INTERCEPT` | RDI=vm_cptr, RSI=port(u16), RDX=flags(u8, `IO_INTERCEPT_*`) | 0 | Vm+WRITE |
+| 59 | `SYS_VM_DERIVE_GMEM` | RDI=vm_cptr, RSI=dest_cnode_cptr, RDX=dest_slot | 0 | Vm+**GRANT** (not WRITE); dest CNode+WRITE; GuestMemory cap lands as a CDT child of the Vm cap (one per Vm) |
+
+There is deliberately **no VM destroy syscall** — teardown is
+capability-lifecycle behavior (R0.5 §9): revoke the Vm cap.
+
+### 3.5 DMA domain (60–66) + reserved (67–69)
+
+All DMA syscalls return `0`/payload or a typed `SYS_ERR_DMA_*` error.
+Legal rights on a DmaDomain cap are `READ|WRITE|GRANT|REVOKE` —
+`EXECUTE` is never legal.
+
+| # | Name | Args (in) | Returns | Auth |
+|---|---|---|---|---|
+| 60 | `SYS_DMA_DOMAIN_CREATE` | RDI=authority_cptr, RSI=dest_cnode_cptr, RDX=dest_slot | 1-based domain object id | `Authority` cap (type 18) +WRITE with grant class `DEVICE_DMA` **or** `VM_HOSTING`, **or** a `Vm` cap +WRITE; dest CNode+WRITE |
+| 61 | `SYS_DMA_DOMAIN_QUIESCE` | RDI=domain_cptr | 0 | DmaDomain+WRITE; cooperative pre-verb before revocation |
+| 62 | `SYS_DMA_MAP` | RDI=domain_cptr, RSI=iova, **RDX=frame_cptr**, R10=len, R8=perms(u8) | 0 | DmaDomain+WRITE; Frame cap whose rights cover the requested DMA read/write; iova+len page-aligned, len≠0, no overflow/overlap, len≤frame size. **The RSI=iova / RDX=frame order is ratified (R0.6 §2.6, F-6) and pinned by `abi_gates` — do not transpose.** |
+| 63 | `SYS_DMA_UNMAP` | RDI=domain_cptr, RSI=iova, RDX=len | 0 | DmaDomain+WRITE |
+| 64 | `SYS_DMA_ATTACH_DEVICE` | RDI=domain_cptr, R8=device_cptr | 0 | DmaDomain+WRITE; device: `VirtioDevice`+READ (a pure device handle — the retired `VM_AUTHORITY_TAG` overload no longer exists; non-test builds → `SYS_ERR_DMA_UNSUPPORTED`) |
+| 65 | `SYS_DMA_DETACH_DEVICE` | RDI=domain_cptr, R8=device_cptr | 0 | same as attach |
+| 66 | `SYS_DMA_DOMAIN_GETFAULT` | RDI=domain_cptr | 0 + **RSI=reason, RDX=iova, R10=device_attachment_id** when a fault is recorded; `u64::MAX` when none | DmaDomain+READ |
+| 67 | `SYS_DMA_RESERVED_67` | — | `SYS_ERR_DMA_UNSUPPORTED` | reserved — never allocate without a design-doc amendment |
+| 68 | `SYS_DMA_RESERVED_68` | — | `SYS_ERR_DMA_UNSUPPORTED` | reserved |
+| 69 | `SYS_DMA_RESERVED_69` | — | `SYS_ERR_DMA_UNSUPPORTED` | reserved |
+
+**70+** and any unlisted number: generic `u64::MAX` via the
+unknown-syscall arm.
+
+### 3.6 Explicit register-deviation list (vs the base RDI/RSI/RDX/R10/R8 pattern)
+
+1. `SYS_RECV` output pointer is **R14**, not RSI. (The stale `RSI=out_buf_ptr` note in `shared/src/syscall_abi.rs`'s doc table and the `SYS_RECV` arm comment in `kernel/src/syscall/mod.rs` are corrected — R14 is authoritative.)
+2. `R15` = IPC deadline in µs on SEND/RECV/CALL/REPLY_RECV (`0`=forever). `SYS_WAIT` has **no** timeout input.
+3. The receive-window inputs — `SYS_RECV` **RDX**, `SYS_REPLY_RECV` **R8**, `SYS_CALL` **R13** — are **reserved — ignored (pass 0)** (F-22-2, Phase 22.4e): the window was validated and stored on the TCB but never consumed by delivery; the field, both stores, and the validation are removed. The kernel stores **0** into the woken peer's frame R13 rather than echoing the caller's value.
+4. `SYS_CALL` reply delivery is register-only: RAX=word0, RDX=label, R9=cap count, R12=first deposited cap slot. The client's `RecvOutput` pointer is never written for the reply direction (replies carry no extra words — ADR-0010).
+5. `SYS_TCB_FAULT_GET_SNAPSHOT` copies out to **RSI** (pointer to `FaultSnapshotAbi`); all other arg regs must be 0.
+6. `SYS_TCB_FAULT_REPLY` extended args: action 2 → RDX=new RIP; action 3 → RDX=mask, R10=RIP, R8=RSP, R9=RFLAGS, R12=RAX (see §6).
+7. `SYS_VCPU_RUN` returns the VmExit in **RDX/R8/R9**.
+8. `SYS_DMA_DOMAIN_GETFAULT` returns fault fields in **RSI/RDX/R10**.
+9. `SYS_DEVICE_CLAIM` (a) packs its claim target into **RDI** (namespace in
+   bits 63:56, id in bits 47:0 — §3.7; **bits 55:48 are reserved-zero —
+   non-zero → `SYS_ERR_CLAIM_INVALID`**), and (b) returns the claim
+   generation in **RDX** (`RAX=0` + `RDX=claim_generation`).
+
+### 3.7 Device/broker block (70–79) — Provisional (Phase 23.3, ADR-0011)
+
+| # | Name | Args (in) | Returns | Auth |
+|---|---|---|---|---|
+| 70 | `SYS_DEVICE_CLAIM` | RDI=target packed: bits 63:56=namespace (**0**=PCI-BDF, **1**=Platform device, **2**=Authority record), **bits 55:48=reserved-zero (non-zero → `SYS_ERR_CLAIM_INVALID`)**, bits 47:0=id (PCI: `bus<<16\|dev<<11\|fn<<8`; platform/authority: record id); RSI=target CNode cptr (caller-addressed); RDX=base slot (window start); R10=access (0=Exclusive, 1=Shared→resolves Exclusive per R0.8 §1.5); R8=anchor slot in the **caller's** root CNode; R9, R12–R15=0 (**R11 is never captured** — the CPU writes the RFLAGS image into R11 at `syscall` entry, so no reserved check applies to it) | `0` + **RDX=claim_generation**; typed `SYS_ERR_DEVICE_*`/`CLAIM_INVALID` (`MAX-11..15`), `u64::MAX` for cap/rights plumbing failures | **SystemManager root profile only.** Kernel mints the device's whole resource set into the target window — IoMem cap per declared MMIO window, singleton Interrupt cap per declared IRQ source, `DEVICE_DMA` Authority cap when the record declares DMA scope, pure `VirtioDevice` device handle — plus a revocable claim-anchor `Authority` cap (grant class `BROKER_FACING`) at R8; the entire installed set derives CDT-child of the anchor, so `SYS_CNODE_REVOKE(anchor)` is the release path (R0.8 §2/§4.2). All-or-nothing: any failure installs nothing |
+| 71–79 | reserved | — | `u64::MAX` | never allocate without an A-20-1 amendment |
+
+Semantics are normative in `docs/ring0/R0_8_DRIVER_DOMAINS.md` §2 — this
+row fixes only the encoding. Generation-exact issuance, the re-claim
+matrix, and GCP-6 indeterminate-revoke behavior are contract, not options.
+9. `SYS_DMA_MAP` uses **RDX=frame_cptr, RSI=iova** (ratified non-obvious order, pinned by `abi_gates`).
+10. `SYS_DMA_ATTACH_DEVICE`/`DETACH_DEVICE` carry the device cptr in **R8**.
+11. `SYS_VIRTIO_SETUP_QUEUE` uses R9 (used_iova) — the only non-IPC syscall that consumes the extended arg registers besides the IPC family and `SYS_DMA_MAP`'s R8.
+12. `SYS_RETYPE`'s RSI is a **root-CNode slot index**; `SYS_CNODE_*`'s RSI is a **walked CNode cptr**. Do not conflate them.
+13. `SYS_REPLY_RECV` reply delivery to a **non-CALL reply target**
+    (`tx_frame.rax != SYS_CALL` — a SEND-origin thread promoted to
+    reply-blocked by chained delivery) treats the target's saved **RSI
+    as its `RecvOutput` pointer**: a non-zero RSI triggers a vspace
+    copyout whose failure returns `SYS_ERR_IPC_COPYOUT` to that target;
+    on success the target wakes with `RAX`=reply word0, `RDX`=reply
+    label, `R9`/`R12` reply-cap count/slot0, `R8`/`R10`/`R14`
+    echoing the server's registers, and `R13`=0 (reserved input — the
+    server's value is not echoed, F-22-2). For CALL targets no copyout
+    is performed (register-only, item 4). The `ipc_copyout` fixture
+    deliberately exercises the RSI path.
+
+## 4. Capability object types and rights
+
+`CapType` discriminants (`kernel/src/cap/capability.rs`, mirrored by
+`shared/src/syscall_abi.rs` `CAP_TYPE_*`):
+
+| # | Type | Registry-backed | Retypeable | Legal rights | Notes |
+|---|---|---|---|---|---|
+| 0 | Null | — | no | none | absence of a cap |
+| 1 | Untyped | yes | no | all | memory authority source |
+| 2 | Tcb | yes | yes (size_bits=11) | all | thread-control object |
+| 3 | CNode | yes | yes (radix 4..12) | all | CSpace node |
+| 4 | Endpoint | yes | yes (6) | all | IPC rendezvous |
+| 5 | Notification | yes | yes (6) | all | bitwise signaling |
+| 6 | VSpace | no | no | all | created by `SYS_VSPACE_CREATE`, referenced by phys root |
+| 7 | Frame | yes | yes (12) | all | 4 KiB RAM page; mapping metadata + dma refcount |
+| 8 | IoPort | no | no | all | object_ref packs `start|end<<16` port range |
+| 9 | Interrupt | no | no | all | object_ref packs IRQ range |
+| 10 | Policy | no | no | all | scheduler-policy authority |
+| 11 | IoMem | yes | yes (12, foreign untyped only) | all | non-RAM/MMIO page |
+| 12 | SharedFrame | no | no | all | **deferred** — see §9 |
+| 13 | VirtioDevice | no | no | `R|W|G|V` (fixed at bind) | broker-installed pure **device handle**; the `VM_AUTHORITY_TAG` authority overload is retired — see `Authority` (18) |
+| 14 | Vm | yes | no | `R|W|G|V` | created by `SYS_VM_CREATE` |
+| 15 | Vcpu | yes | no | `R|W|G|V` | created by `SYS_VCPU_CREATE` |
+| 16 | GuestMemory | yes | no | `R|W|G|V` | derived by `SYS_VM_DERIVE_GMEM` |
+| 17 | DmaDomain | yes | no | `R|W|G|V` | created by `SYS_DMA_DOMAIN_CREATE` |
+| 18 | Authority | no | no | `R|W` (fixed at issuance) | kernel-issued only by `SYS_DEVICE_CLAIM`; `object_ref` packs an opaque u8 grant class — **1**=`VM_HOSTING`, **2**=`DEVICE_DMA`, **3**=`BROKER_FACING` (claim anchor). Non-retypeable, mint-once per claim, generation-exact to the claim, **non-delegable** (COPY/MINT/MOVE reject unconditionally) |
+
+Rights bits: `READ=1<<0`, `WRITE=1<<1`, `EXECUTE=1<<2`, `GRANT=1<<3`,
+`REVOKE=1<<4`, `ALL=0x1F`.
+
+Non-registry types carry addressing/authority data in `object_ref`
+(`IoPort`/`Interrupt` pack a range; `Policy`/`VirtioDevice`/`VSpace`/
+`SharedFrame`/`Null` have no registry generation).
+
+`SYS_RETYPE` accepts only types `{Endpoint, Notification, CNode, Tcb,
+Frame, IoMem}` (each with fixed `size_bits`/`count=1`; CNode takes radix
+4..12). `Untyped`, `VSpace`, `IoPort`, `Interrupt`, `Policy`,
+`SharedFrame`, `VirtioDevice`, `Vm`, `Vcpu`, `GuestMemory`, `DmaDomain`,
+`Authority` are **not** retypeable — they are created by dedicated
+syscalls or installed by the kernel/broker. `IoMem` may only be carved from a
+"foreign" (non-usable-RAM) untyped; conversely usable-RAM untypeds
+cannot produce `IoMem`.
+
+**F-22-14 note (READ rights on frame mappings):** `SYS_VSPACE_MAP_FRAME`
+(row 30) requires WRITE on the Frame/IoMem cap and does not separately
+gate READ. On x86-64 this is complete, not a hole: the architecture has
+no user-write-only page — a `WRITABLE|USER` PTE is architecturally
+readable, so WRITE is necessary **and sufficient**; READ is implied.
+`SYS_FRAME_MAP` (row 8) differs deliberately: it can express a
+read-only mapping (flags without `FRAME_MAP_WRITE`), so it gates READ
+up front and then requires WRITE/EXECUTE per requested flag. The two
+surfaces are consistent — each gates exactly the rights the mapping
+can express.
+
+## 5. Boot capability environment
+
+Every Ring-3 process starts with a root CNode of radix **12** (4096
+slots, guard 0) installed as its CSpace root, addressed by CPtr 0 = the
+self cap.
+
+### 5.1 `RootCspaceProfile::Minimal` (ADR-0005 least privilege)
+
+| Slot | Cap | Rights |
+|---|---|---|
+| 0 | self CNode | ALL |
+| 1 | bootstrap Untyped (order-10 buddy block = **4 MiB**, RAM) | ALL |
+
+Everything beyond these two must arrive by explicit grant.
+
+### 5.2 `RootCspaceProfile::SystemManager` (the directly-loaded `init`)
+
+| Slot | Cap | Provisioning |
+|---|---|---|
+| 0 | self CNode (ALL) | kernel `create_root_cspace` |
+| 1 | bootstrap Untyped, 4 MiB RAM (ALL) | kernel (PMM order-10) |
+| 2 | global IoPort, ports 0..65535 (ALL) | kernel |
+| 3 | global Interrupt, IRQs 0..255 (ALL) | kernel |
+| 20 | reserved/MMIO "foreign" Untyped, 4 KiB at first non-Usable bootinfo region (fallback `0xFEC00000`) | kernel from `BOOT_INFO` memory map |
+| 21 | framebuffer "foreign" Untyped (only when bootinfo carries a framebuffer) | kernel from `BOOT_INFO` |
+| 23 | dedicated frame Untyped, 4 MiB RAM | kernel |
+| 24–28 | five agent-memory Untypeds, 4 MiB each (`AGENT_MEM_UNTYPED_SLOTS`) | kernel — the loader's pre-provisioning pool for child heaps/stacks |
+| 30 | global Policy (ALL) | kernel |
+
+Foreign untypeds cover non-usable physical memory and can only retype
+to `IoMem` — they are the MMIO/framebuffer authority path.
+
+### 5.3 Spawned-child CSpace (loader-provisioned; `shared/src/slot_layout.rs`)
+
+| Slot | Cap |
+|---|---|
+| 0 | child self CNode |
+| 1 | registry endpoint |
+| 2 | scratch frame (ELF staging/messages) |
+| 3 | child self endpoint (reply endpoint) |
+| 4 | virtio provider TCB (driver agent) |
+| 5 | virtio client endpoint (driver agent) |
+| 256+ | LLM worker TCB window |
+| 272+ | LLM worker start-notification window |
+| 288 | LLM workers' shared done-notification |
+| 320 | VirtioDevice cap (driver agent, broker-installed) |
+
+Children get **mapped memory, not caps** — the loader maps agent heaps
+from the slot-24..28 pool before start; a child cannot unmap, share, or
+grow the grant.
+
+## 6. Fault model (Ring-3 contract)
+
+Three syscalls + the exception-delivery path
+(`kernel/src/arch/x86_64/interrupts.rs::handle_user_fault`):
+
+- **`SYS_TCB_SET_FAULT_HANDLER(tcb_cptr, ep_cptr)`** — installs the
+  per-TCB handler endpoint. Requires Tcb+WRITE on a bound target under
+  the same-root-or-REVOKE isolation rule, and Endpoint+WRITE. The stored
+  handler is the full `Capability` — revalidated generation-exact at
+  every fault delivery (a stale/revoked handler falls through to the
+  default path).
+- **Delivery** — on any Ring-3 exception (`cs&3==3`), the kernel:
+  1. stores a `FaultSnapshot {vector, fault_addr, error_code, rax, rip, rsp, rflags}` on the faulted TCB;
+  2. sends an IPC to the handler endpoint: `label=vector`, `length=4`, `words[0..4]=[rip, fault_addr, error_code, rflags]`, badge 0, no caps — the handler reads it with `SYS_RECV`/`SYS_REPLY_RECV` (`RecvOutput.sender_tid` = the faulted thread's tid);
+  3. parks the faulted thread in `ThreadState::Faulted`.
+  If no handler is installed or the handler cap is dead, the fault falls
+  through to the default handler — **fail-closed halt** in this phase
+  (no per-process kill exists yet; this is provisional development-stage
+  behavior, not the final fault policy).
+- **`SYS_TCB_FAULT_GET_SNAPSHOT(tcb_cptr, out_ptr)`** — copies the stored
+  `FaultSnapshotAbi` to `out_ptr` (RSI). Tcb+READ. Fails if no fault is
+  pending.
+- **`SYS_TCB_FAULT_REPLY(tcb_cptr, action, ...)`** — resolves the fault.
+  Tcb+WRITE + isolation. Actions:
+
+  | Action | Name | Args | Effect |
+  |---|---|---|---|
+  | 0 | `FAULT_REPLY_RESTART` | all others 0 | faulted → `Inactive` (explicit reconfigure/start required) |
+  | 1 | `FAULT_REPLY_RESUME` | all others 0 | faulted → `Ready`, retry current context |
+  | 2 | `FAULT_REPLY_RESTART_AT` | RDX=new user RIP | rebuild context at entry, → `Ready` |
+  | 3 | `FAULT_REPLY_PATCH_CONTEXT` | RDX=mask, R10=RIP, R8=RSP, R9=RFLAGS, R12=RAX | patch selected fields from the snapshot, → `Ready` |
+
+  Patch-mask bits: `FAULT_PATCH_RIP=1<<0`, `RSP=1<<1`, `RFLAGS=1<<2`,
+  `RAX=1<<3`. Mask must be non-zero and contain no unknown bits; an arg
+  for an unselected field must be 0. Patched RIP must be user-canonical
+  non-zero; patched RSP must be 16-byte aligned user-canonical (or the
+  call fails); patched RFLAGS is filtered through
+  `USER_RFLAGS_ALLOWED_BITS` (CF/PF/AF/ZF/SF/TF/IF/DF/OF/RF/AC/ID) with
+  bit1 and IF force-set (`USER_RFLAGS_REQUIRED_BITS`).
+
+## 7. Notification model
+
+- **`SYS_SIGNAL(notif, bits)`** — Notification+WRITE. `word |= bits`;
+  if the accumulated word is non-zero and a waiter is queued, the head
+  waiter receives the entire accumulated word and the word is cleared
+  (atomic signal-and-consume, one `CAP_SPACE` hold — a signal wakes at
+  most **one** waiter). A `bits=0` signal is a no-op wake-wise.
+- **`SYS_WAIT(notif)`** — Notification+READ. If `word≠0`, returns it and
+  clears it (non-blocking consume). Otherwise blocks in
+  `BlockedOnNotification` until a signal delivers the accumulated word
+  via RAX. **No timeout parameter** (no R15). Wake-by-destroy returns
+  `SYS_ERR_OBJECT_DESTROYED`.
+- **`SYS_INTERRUPT_BIND(irq_cap, notif_cap, badge)`** — Interrupt+READ,
+  Notification+WRITE, badge in RDX. Binds the IRQ named by the cap's
+  range start to the notification. The binding retains the **full
+  notification Capability** (generation + CDT edge) — a recycled slot or
+  revoked binding can never be signalled. Registry capacity 16; duplicate
+  IRQ binds fail.
+- **IRQ delivery** — on hardware IRQ `n` the IOAPIC masks the line and
+  `trigger_hardware_interrupt` signals the bound notification with the
+  bound **badge as the bits word**. The driver drains via `SYS_WAIT`.
+- **`SYS_IRQ_ACK(irq_cap)`** — Interrupt+READ; unmasks the IOAPIC line.
+  The protocol is mask-on-arrival → signal → WAIT → `IRQ_ACK` to
+  re-arm. (Level-style discipline; the handler runs between mask and
+  ack.)
+- Driver-facing signalers: IRQ bindings (badge bits) and any
+  Notification+WRITE holder. `SYS_SIGNAL` never wakes
+  endpoint-blocked threads; `SYS_SEND` never wakes
+  notification-blocked threads — the two wait classes are disjoint.
+
+## 8. Capability lifecycle (Ring-3 view)
+
+- **Identity is generation-exact.** A capability names `(type, object
+  id, object generation)` plus a CDT edge `(cdt_node, cdt_gen)`. Every
+  use re-validates the exact live instance inside the `CAP_SPACE` hold —
+  a revoked cap, a recycled registry slot, or a dead CSpace root
+  resolves as absent. Stale caps can never alias a new object.
+- **`SYS_RETYPE`** carves objects out of an Untyped (WRITE). First caps
+  get `created_cap_rights`: `R|W|G` intersected with the source
+  untyped's rights, `REVOKE` always granted when legal for the family,
+  `EXECUTE` from the family mask (Vm-family and DmaDomain never get X).
+- **`SYS_CNODE_COPY`** clones a cap (same rights + badge) into an empty
+  destination slot; source needs GRANT; the clone is a CDT child.
+- **`SYS_CNODE_MINT`** derives `rights = source.rights ∩ requested` plus
+  a badge. Source needs GRANT. For `IoPort`/`Interrupt` caps a non-zero
+  badge is **range subdivision**, not an opaque badge: it encodes
+  `child_start | child_end<<16`, must be a non-empty sub-range of the
+  parent's, and the child's `object_ref` becomes the badge (the minted
+  cap's badge resets to 0). For other types the badge is an opaque
+  unforgeable token delivered to receivers on IPC send.
+- **`SYS_CNODE_MOVE`** relocates a cap to an empty slot of another CNode
+  (GRANT on source, WRITE on dest); the source slot is cleared.
+- **IPC transfer** deposits *derived* caps into the receiver's CSpace:
+  every transferred cap needs GRANT; deposited slots are reported in
+  `RecvOutput.cap_slots`/`extra_caps_count`. **Ownership gate
+  (R0.8 §1.4):** a device-resource cap (any cap carrying a
+  `(DeviceId, claim_generation)` binding) deposits only when the
+  receiver's CSpace root is the cap's OwningRoot; `Authority` caps are
+  unconditionally non-transferable. Rejection is fail-closed inside the
+  transactional deposit **before** message commit — the send returns
+  `u64::MAX`, the message is not delivered, no partial deposit.
+  Same-root (intra-domain) transfer stays legal. Committed transfers
+  are never rolled back (C3 copyout contract, §2 `MAX-2`).
+- **`SYS_CNODE_REVOKE`** invalidates the target's whole CDT subtree:
+  authority is removed unconditionally first; reclamation is
+  best-effort and deferred work is reported as
+  `SYS_ERR_RECLAIM_RETAINED`. Revoking the root self-cap does not
+  reclaim the live root.
+- **Implicit teardown:** `SYS_PROCESS_EXIT` destroys the CSpace (with
+  the sibling/TCB gates of §3.3); object teardown follows CDT
+  invalidation — a revoked Vm/DmaDomain/endpoint stops resolving at the
+  next use.
+
+## 9. Versioning and stability classification
+
+Per `docs/ring0/ABI_POLICY.md`: every public structure carries **ABI
+major**, **ABI minor**, **feature bitmap**, architecture, backend
+capabilities, security profile. Major breaks compatibility; minor adds
+a compatible extension; patch never changes the contract;
+experimental features are explicit and excluded from the stable
+profile.
+
+Feature-gated surface in this contract: `virtio` (40–48),
+`pci-program` (40, 41, 44, 45 real effects + 48),
+`iommu-program` (46 real unmap), `vspace-map-anon` (39),
+`r01b-runtime-ipc` (fault-injection test arm inside SYS_SEND —
+test-only, never contractual), `pi-inheritance` (scheduling donation,
+invisible to the syscall contract).
+
+### Stability classification (R-22-1)
+
+| Class | Surface |
+|---|---|
+| **Stable** (in use; numbers/discriminants fixed) | syscall numbers 0–39, 49; register convention §1; error codes `MAX`/`MAX-1`/`MAX-2`/`MAX-9`/`MAX-10`; cap types 0–11, 13; rights bits; boot slot layout §5; fault model §6; notification model §7; lifecycle §8 |
+| **Provisional** (contracted but flagged pending in ABI_POLICY) | VirtIO block 40–48 (device-facing, `virtio`-gated); VM block 50–59 (`SYS_VM_CREATE`..`SYS_VM_DERIVE_GMEM` + `SYS_ERR_VM_*`); DMA block 60–66 (+`SYS_ERR_DMA_*`); **device/broker block 70–79 (`SYS_DEVICE_CLAIM` + `SYS_ERR_DEVICE_*`) and `Authority` cap type 18 — Phase 23.3/ADR-0011, land with the Phase-24 implementation**; `SYS_VSPACE_MAP_ANON` (feature-gated concession); `SYS_VIRTIO_ROUNDTRIP_RESULT` (single-shot test verb); pending decisions: exit formats, queue/event model, snapshots, dirty tracking, huge pages, nested virt, APICv/AVIC |
+| **Deferred** | `SharedFrame` (type 12) — the R0.1B.4 deferral stands: IPC has no authority to create mappings for SharedFrame; no syscall surface binds it (reaffirmed for R0.8 device models — R0.8 §7.3). Reserved syscall numbers 67–69, 71–79 and error codes `MAX-16+`. `SYS_TCB_MIGRATE`/`SYS_SET_AFFINITY`/`SYS_POLICY_INJECT` semantics are stable-surface but their scheduling effect is hardware-bound for full verification (I.3B) |
+
+### Recorded dispositions (Phase 22.4e)
+
+- **F-22-1 — formal deferral:** ADR-0010 register-only replies stand
+  (`SYS_REPLY_RECV` extra reply words remain rejected; the receive
+  direction's copyout is via `R14`). A multi-word reply channel would
+  be an ABI amendment — deferred pending an ADR; no free register
+  exists for a reply extra-words pointer without repurposing a
+  reserved one.
+- **F-22-2 — closed (removed):** the IPC "receive window" inputs are
+  reserved — ignored (pass 0); see §3.6 item 3. The Provisional table
+  no longer lists them — the semantic is deleted, not pending.
+- **F-22-8 — closed (documented):** `SYS_REPLY_RECV` delivery to a
+  non-CALL reply target interprets the target's saved RSI as its
+  `RecvOutput` pointer — confirmed as the ratified semantic (§3.6
+  item 13); no code change.
+- **F-22-9 — deferred to R0.8:** many syscalls lack `libveridian`
+  wrappers; wrapper coverage is completed where the consuming phase
+  (R0.8 driver domains, which also consume the DMA surface) exercises
+  it. Not a contract defect — the contract is normative regardless of
+  wrapper coverage.
+
+### Recorded amendments (Phase 23.3 — ADR-0011)
+
+- **`SYS_DEVICE_CLAIM` = 70** allocated, device/broker block 70–79
+  created (§3.7); `SYS_ERR_DEVICE_*` band `MAX-11..MAX-15` allocated
+  (§2); `Authority` cap type 18 allocated (§4); ownership/singleton
+  gates amended into rows 3, 7, 21, 22, 32, 36, 47, 50, 60.
+- These rows are **contract-ahead-of-code**: no kernel, twin, wrapper,
+  or `abi_gates` changes accompany them — implementation and pin
+  updates land in Phase 24. Until then the amended rows describe the
+  ratified target, not the running dispatcher.
+
+### Amendment rule
+
+New syscall numbers, new error codes, and new cap types are ABI
+amendments requiring architect review (A-20-1 discipline) — never a
+silent allocation. `abi_gates` enforces name-set parity between the ABI
+twins, dense numbering, typed-error value equality, and the DMA
+argument order.
+
+---
+
+*Normative source anchors: `kernel/src/syscall/mod.rs` (dispatch arms),
+`kernel/src/syscall/helpers.rs`, `kernel/src/syscall/abi.rs`,
+`shared/src/syscall_abi.rs`, `shared/src/slot_layout.rs`,
+`kernel/src/cap/space.rs`, `kernel/src/cap/capability.rs`,
+`kernel/src/ipc/notification.rs`, `kernel/src/ipc/endpoint.rs`,
+`kernel/src/arch/x86_64/syscall.rs` (fastpath),
+`kernel/src/arch/x86_64/interrupts.rs` (fault + IRQ delivery),
+`kernel/tests/r01a-host/src/abi_gates.rs` (drift pins).*

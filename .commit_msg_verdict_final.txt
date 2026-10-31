@@ -1,0 +1,30 @@
+architect final verdict: R0.5 RATIFIED-AMENDED (R0_5 §7.4) — the §9
+teardown protocol as amended by Phase 13.5 is ratified, with three
+binding verdict-level amendments applied in place:
+
+- A-13-1: active_vcpu write discipline — the field lives inside the
+  locked THREADS[] entry and is read by delete_thread under that lock,
+  so "self-write, no lock" read literally as a data race; the field is
+  now specified as an atomic cell (Release/Acquire, single writer) or a
+  write under the runner's own THREADS lock — no new lock-order edge.
+- A-13-2: the §9.5 run-CPU history is an atomic bitmask on the Vm,
+  OR'd at each run() entry while the vCPU lock is already held.
+- A-13-3: any Vcpu free (rank-1 candidate or rank-2 per-entry detach)
+  clears its slot in the owning Vm's vcpu_table — a surviving Vm never
+  holds a stale entry.
+
+Also verified at verdict: a Vcpu skipped at rank 1 implies a live
+ancestor Vm cap (vCPU caps are minted through a Vm cap; CDT ancestry
+keeps the vcpu_table alive) — the rank order cannot strand an entry
+over a freed Vm.
+
+§7.1 rows updated (teardown = RESOLUTION DESIGNED — RATIFIED AS
+AMENDED; architect approval = MET via this verdict); doc header status
+→ RATIFIED-AMENDED; THREAT_MODEL R0.5 bullet and RING0_ROADMAP status
+tail updated; r05_vm_policy.rs status note updated (shared check clean
+from neutral CWD). Named deferrals stand and are recorded: forced-exit
+doorbell (§9.4), live-Vm-count shutdown path (§9.6), host-gated SVM/VT-x
+runtime evidence. Nothing was implemented — implementation is
+post-ratification work under this contract.
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

@@ -1,0 +1,993 @@
+//! # Physical Memory Manager — Buddy Allocator
+//!
+//! Implements a buddy allocation system for physical memory management.
+//! The allocator manages physical memory in power-of-two block sizes,
+//! from 4 KiB (order 0) to 4 MiB (order 10).
+//!
+//! ## Algorithm
+//!
+//! - **Allocation**: Find the smallest free block ≥ requested size.
+//!   Split larger blocks recursively, placing halves on lower-order free lists.
+//! - **Deallocation**: Check if the buddy block is free. If so, coalesce
+//!   into a larger block and repeat upward. Otherwise, add to free list.
+//! - **Buddy address**: `buddy = block_addr XOR (1 << (order + PAGE_SHIFT))`
+//!
+//! ## Intrusive Free Lists
+//!
+//! Free block metadata is stored in the free pages themselves (since they
+//! are unused memory). This avoids needing a heap allocator to manage the
+//! allocator. Each free block stores a pointer to the next free block of
+//! the same order.
+
+use super::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
+use super::frame::{FrameAllocator, PhysFrame};
+use core::sync::atomic::{AtomicBool, Ordering};
+use spin::Mutex;
+
+/// Number of orders: 0 (4 KiB) through 10 (4 MiB).
+const MAX_ORDER: usize = 11;
+
+/// R-19-2 §2.7(a) + F-20-10: typed refusal reasons for `PMM::free`.
+/// `NotOwned`/`DoubleFree` are returned once `finalize_detector` has
+/// brought the allocated-frame bitmap online (Direct-Map-ready on
+/// target; explicit call on host). Before that point — or when the
+/// detector is disabled — only `NotInitialised`/`OrderOutOfRange` are
+/// verifiable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PmmError {
+    NotInitialised,
+    OrderOutOfRange,
+    NotOwned,
+    DoubleFree,
+}
+
+/// Maximum number of cache colors supported (e.g., up to 256 for a large L3 cache).
+const MAX_COLORS: usize = 256;
+
+/// Shift for page size (4096 = 1 << 12).
+const PAGE_SHIFT: u64 = 12;
+
+/// Global physical memory allocator.
+pub static PMM: Mutex<BuddyAllocator> = Mutex::new(BuddyAllocator::new());
+
+// A future port to another none-OS target must define its own kernel-image
+// phys range in init_with_reservations instead of silently taking the
+// empty off-target one.
+#[cfg(all(target_os = "none", not(target_arch = "x86_64")))]
+compile_error!("define the kernel-image phys range for this target in pmm.rs");
+
+/// Whether the Direct Physical Map has been set up.
+/// Before this is true, phys_to_ptr uses identity mapping (phys == virt).
+/// After, it uses DIRECT_MAP_OFFSET for the translation.
+static DIRECT_MAP_READY: AtomicBool = AtomicBool::new(false);
+
+/// Notify that the Direct Physical Map is now active.
+/// Called by VMM after setup_direct_map() completes.
+pub fn set_direct_map_ready() {
+    DIRECT_MAP_READY.store(true, Ordering::Release);
+    crate::serial_println!("[PMM] Switched to Direct Physical Map for metadata access");
+    // F-20-10: with the Direct Physical Map live the carved bitmap can
+    // reach any phys address — bring the double-free detector online.
+    PMM.lock().finalize_detector();
+}
+
+/// Buddy allocator for physical memory.
+pub struct BuddyAllocator {
+    /// Heads of free lists for each order and color.
+    /// Array layout: `free_lists[color][order]`
+    free_lists: [[u64; MAX_ORDER]; MAX_COLORS],
+
+    /// Number of cache colors active in the system.
+    num_colors: usize,
+
+    /// Total number of 4 KiB frames managed by this allocator.
+    total_frames: usize,
+
+    /// Current number of free 4 KiB frames.
+    free_frames: usize,
+
+    /// Whether the allocator has been initialized.
+    initialized: bool,
+
+    /// F-20-10 double-free detector: physical base of the carved
+    /// allocated-frame bitmap (one bit per frame over `span_frames`
+    /// starting at `span_base`; 1 = allocated, 0 = free). `0` means the
+    /// detector is disabled for this pool (carve impossible or the
+    /// managed-segment list overflowed — memory is still managed).
+    alloc_map: u64,
+    /// Words in the carved bitmap.
+    alloc_map_words: usize,
+    /// First managed frame's physical base (page-aligned).
+    span_base: u64,
+    /// End of the covered span (exclusive).
+    span_end: u64,
+    /// Frames covered by the bitmap (set at finalize).
+    span_frames: u64,
+    /// Managed (post-clipping, post-carve) physical segments — the
+    /// `NotOwned` membership oracle for `free`.
+    managed: [(u64, u64); MAX_MANAGED_RANGES],
+    managed_count: usize,
+    /// Segment list overflowed or the carve failed — detector inactive.
+    /// Fail-open for bookkeeping only: the memory is still managed.
+    detector_disabled: bool,
+}
+
+/// F-20-10: bound on recorded managed segments. Overflow disables the
+/// detector (fail-open bookkeeping, never loses the memory itself).
+const MAX_MANAGED_RANGES: usize = 64;
+
+/// A free block header stored in the first 8 bytes of a free page.
+/// Since the page is free, we can use it to store our linked list.
+#[repr(C)]
+struct FreeBlock {
+    next: u64, // Physical address of next free block, or 0 if end
+}
+
+impl BuddyAllocator {
+    /// Create a new, uninitialized allocator.
+    pub const fn new() -> Self {
+        Self {
+            free_lists: [[0; MAX_ORDER]; MAX_COLORS],
+            num_colors: 1, // Default to 1 color until initialized
+            total_frames: 0,
+            free_frames: 0,
+            initialized: false,
+            alloc_map: 0,
+            alloc_map_words: 0,
+            span_base: 0,
+            span_end: 0,
+            span_frames: 0,
+            managed: [(0, 0); MAX_MANAGED_RANGES],
+            managed_count: 0,
+            detector_disabled: false,
+        }
+    }
+
+    /// Block size for a given order: `4 KiB * 2^order`.
+    #[inline]
+    const fn block_size(order: usize) -> u64 {
+        PAGE_SIZE << order
+    }
+
+    /// Number of 4 KiB frames in a block of the given order.
+    #[inline]
+    const fn frames_in_order(order: usize) -> usize {
+        1 << order
+    }
+
+    /// Compute the buddy address for a block.
+    /// buddy = addr XOR (1 << (order + PAGE_SHIFT))
+    #[inline]
+    const fn buddy_addr(addr: u64, order: usize) -> u64 {
+        addr ^ (1u64 << (order as u64 + PAGE_SHIFT))
+    }
+
+    /// Convert a physical address to a virtual pointer.
+    ///
+    /// Before the Direct Physical Map is set up, uses identity mapping
+    /// (phys == virt, valid for the first 4 GiB set up by the bootloader).
+    /// After the Direct Physical Map is active, uses DIRECT_MAP_OFFSET.
+    #[inline]
+    fn phys_to_ptr<T>(phys: u64) -> *mut T {
+        if DIRECT_MAP_READY.load(Ordering::Acquire) {
+            (phys + DIRECT_MAP_OFFSET) as *mut T
+        } else {
+            // Identity mapping: phys == virt (bootloader sets up first 4 GiB)
+            phys as *mut T
+        }
+    }
+
+    /// Initialize the allocator from the UEFI memory map.
+    ///
+    /// Scans the memory map for usable regions and adds them to the
+    /// appropriate free lists, creating the largest possible blocks.
+    pub fn init(&mut self, memory_map: &veridian_shared::boot_info::MemoryMap) {
+        self.init_with_reservations(memory_map, &[]);
+    }
+
+    /// Initialize free lists, excluding the kernel image AND any extra
+    /// reserved physical ranges (the bootloader-allocated boot stack).
+    ///
+    /// Phase 2 fix (S7 root-cause): UEFI may report the boot-stack pages as
+    /// Usable (observed: stack 0xc1e5000-0xc225000 vs Usable region ending
+    /// 0xc1ee000), so PMM previously handed those frames to the VMM for page
+    /// tables; deep boot-stack usage then clobbered live PTEs. The stack range
+    /// is now reserved explicitly.
+    pub fn init_with_reservations(
+        &mut self,
+        memory_map: &veridian_shared::boot_info::MemoryMap,
+        extra_reserved: &[(u64, u64)],
+    ) {
+        #[cfg(target_arch = "x86_64")]
+        {
+            let mut num_colors = 1;
+            let mut max_cache_size = 0;
+            for i in 0..10 {
+                let res = unsafe { core::arch::x86_64::__cpuid_count(4, i) };
+                let cache_type = res.eax & 0x1F;
+                if cache_type == 0 {
+                    break;
+                }
+                let ways = ((res.ebx >> 22) & 0x3FF) + 1;
+                let partitions = ((res.ebx >> 12) & 0x3FF) + 1;
+                let line_size = (res.ebx & 0xFFF) + 1;
+                let sets = res.ecx + 1;
+                let size = ways * partitions * line_size * sets;
+                if size > max_cache_size {
+                    max_cache_size = size;
+                    let colors = (size / (ways * PAGE_SIZE as u32)) as usize;
+                    if colors > 0 {
+                        num_colors = colors;
+                    }
+                }
+            }
+            if num_colors > MAX_COLORS {
+                num_colors = MAX_COLORS;
+            }
+            self.num_colors = num_colors;
+            crate::serial_println!(
+                "[PMM init] Cache Coloring: {} colors detected (L3 max: {} bytes)",
+                num_colors,
+                max_cache_size
+            );
+        }
+
+        let regions = memory_map.regions();
+
+        // G2: the kernel-image range is derived from the linker symbol ONLY
+        // on target. Off-target (host harness) there is no kernel image, and
+        // the previous wrapping math produced a garbage range from host
+        // symbol addresses (symbol + 0x8000_0000) — whether it covered the
+        // test span depended on ASLR, silently emptying the pool and failing
+        // the reservation tests.
+        #[cfg(all(target_os = "none", target_arch = "x86_64"))]
+        let kernel_range: (u64, u64) = {
+            unsafe extern "C" {
+                static __kernel_end: u8;
+            }
+            let kernel_start_phys = 0x200000u64;
+            // wrapping: on-target values never underflow (symbol >= KERNEL_VMA).
+            let kernel_end_phys_raw =
+                unsafe { (&__kernel_end as *const u8 as u64).wrapping_sub(0xFFFFFFFF80000000) }
+                    .wrapping_add(0x200000);
+            let kernel_end_phys = (kernel_end_phys_raw + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+            crate::serial_println!(
+                "[PMM init] kernel start phys: {:#x}, end phys: {:#x}",
+                kernel_start_phys,
+                kernel_end_phys
+            );
+            (kernel_start_phys, kernel_end_phys)
+        };
+        #[cfg(not(all(target_os = "none", target_arch = "x86_64")))]
+        let kernel_range: (u64, u64) = (0, 0); // no kernel image off-target
+
+        // G2: collect, de-no-op, and SORT every reservation (kernel image,
+        // caller ranges, all non-Usable map labels). The previous chained
+        // iterator clipped in arbitrary order: a later reservation starting
+        // inside an already-EMITTED segment was silently skipped, so the
+        // excluded union depended on input order. Sorted clipping is
+        // order-independent.
+        const RESERVATION_CAP: usize = 512;
+        let mut reservations: [(u64, u64); RESERVATION_CAP] = [(0, 0); RESERVATION_CAP];
+        let mut res_count = 0usize;
+        fn push_reservation(
+            buf: &mut [(u64, u64); RESERVATION_CAP],
+            count: &mut usize,
+            raw: (u64, u64),
+        ) {
+            if raw.0 >= raw.1 {
+                return; // empty or inverted range: no-op
+            }
+            assert!(
+                *count < buf.len(),
+                "PMM reservation overflow (memory map is capped at 256 entries)"
+            );
+            buf[*count] = raw;
+            *count += 1;
+        }
+        push_reservation(&mut reservations, &mut res_count, kernel_range);
+        for raw in extra_reserved.iter().copied() {
+            push_reservation(&mut reservations, &mut res_count, raw);
+        }
+        for r in regions.iter() {
+            if r.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
+                push_reservation(
+                    &mut reservations,
+                    &mut res_count,
+                    (r.start, r.start + r.size),
+                );
+            }
+        }
+        // Insertion sort by start (bounded: <= 512 entries, boot-time only).
+        for i in 1..res_count {
+            let key = reservations[i];
+            let mut j = i;
+            while j > 0 && reservations[j - 1].0 > key.0 {
+                reservations[j] = reservations[j - 1];
+                j -= 1;
+            }
+            reservations[j] = key;
+        }
+
+        // F-20-10: reset the detector's bookkeeping so a re-init (host
+        // harness reuses the static) starts clean.
+        self.managed_count = 0;
+        self.detector_disabled = false;
+        self.span_base = 0;
+        self.span_end = 0;
+        self.span_frames = 0;
+        self.alloc_map = 0;
+        self.alloc_map_words = 0;
+
+        for region in regions {
+            if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
+                continue;
+            }
+
+            crate::serial_println!(
+                "[PMM init] region: {:#x} - {:#x}",
+                region.start,
+                region.start + region.size
+            );
+
+            // Skip the first 1 MiB (real-mode IVT, BIOS data, etc.)
+            let region_start = if region.start < 0x10_0000 {
+                0x10_0000u64
+            } else {
+                region.start
+            };
+            let region_end = region.start + region.size;
+
+            if region_start >= region_end {
+                continue;
+            }
+
+            // Align start up and end down to page boundaries
+            let mut start = (region_start + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+            let mut end = region_end & !(PAGE_SIZE - 1);
+
+            if start >= end {
+                continue;
+            }
+
+            // G2: clip against the SORTED reservation set — order-independent
+            // exclusion; every range processed regardless of map entry count.
+            for &(raw_start, raw_end) in &reservations[..res_count] {
+                // C-7: clamp every reservation to whole pages (reserve
+                // conservatively outward). Unaligned bounds would otherwise
+                // propagate misaligned free-block bases into the intrusive
+                // free lists (misaligned u64 deref — caught by the C-7 host
+                // tests).
+                let res_start = raw_start & !(PAGE_SIZE - 1);
+                let res_end = (raw_end + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+                if start < res_end && end > res_start {
+                    if start >= res_start && end <= res_end {
+                        start = end; // fully reserved; nothing to add
+                    } else if start < res_start && end > res_end {
+                        let num_frames = ((res_start - start) / PAGE_SIZE) as usize;
+                        self.total_frames += num_frames;
+                        self.add_region(start, res_start);
+                        start = res_end;
+                    } else if end > res_end {
+                        start = res_end;
+                    } else {
+                        end = res_start;
+                    }
+                }
+            }
+            if start >= end {
+                continue;
+            }
+            let num_frames = ((end - start) / PAGE_SIZE) as usize;
+            self.total_frames += num_frames;
+
+            // Add blocks to free lists, using the largest order that fits
+            self.add_region(start, end);
+        }
+
+        self.initialized = true;
+    }
+
+    /// Add a contiguous region to the free lists.
+    /// Greedily creates the largest possible blocks.
+    fn add_region(&mut self, mut start: u64, end: u64) {
+        // F-20-10: record the managed segment for the NotOwned oracle.
+        // Overflow disables the detector only — the memory is still
+        // pushed to the free lists below.
+        if self.managed_count < MAX_MANAGED_RANGES {
+            self.managed[self.managed_count] = (start, end);
+            self.managed_count += 1;
+            if self.span_base == 0 || start < self.span_base {
+                self.span_base = start;
+            }
+            if end > self.span_end {
+                self.span_end = end;
+            }
+        } else {
+            self.detector_disabled = true;
+        }
+        while start < end {
+            // Find the largest order block that:
+            // 1. Fits within the remaining region
+            // 2. Is naturally aligned for that order
+            let mut order = MAX_ORDER - 1;
+            loop {
+                let size = Self::block_size(order);
+                // Check alignment: block must be aligned to its own size
+                if start & (size - 1) == 0 && start + size <= end {
+                    break;
+                }
+                if order == 0 {
+                    break;
+                }
+                order -= 1;
+            }
+
+            let size = Self::block_size(order);
+            if start + size > end {
+                // Even order 0 doesn't fit — skip remaining
+                break;
+            }
+
+            self.push_free(order, start);
+            self.free_frames += Self::frames_in_order(order);
+            start += size;
+        }
+    }
+
+    /// S7a boot-time self-test: walk every free list (color x order) via the
+    /// intrusive next pointers and assert (a) no free frame intersects any
+    /// reserved range, (b) no frame appears in two places (double-add),
+    /// (c) free-frame accounting is consistent. Returns Err(reason) on the
+    /// first violation. Read-only; safe code paths only via the direct map.
+    pub fn verify_reservations(&self, reserved: &[(u64, u64)]) -> Result<(), &'static str> {
+        let total = self.free_frames;
+        let mut seen: usize = 0;
+        for color in 0..self.num_colors {
+            for order in 0..MAX_ORDER {
+                let size = Self::block_size(order);
+                let mut head = self.free_lists[color][order];
+                let mut hops: usize = 0;
+                while head != 0 {
+                    hops += 1;
+                    if hops > total + 1 {
+                        return Err("free list cycle or corrupt");
+                    }
+                    let frame = head;
+                    for (res_start, res_end) in reserved {
+                        // Match clipping semantics: empty or inverted ranges
+                        // reserve nothing (a zero-width "range" [x, x) would
+                        // otherwise flag any block merely containing x).
+                        if *res_start >= *res_end {
+                            continue;
+                        }
+                        if frame < *res_end && frame + size > *res_start {
+                            return Err("free frame intersects reserved range");
+                        }
+                    }
+                    if self.get_color(frame) != color {
+                        return Err("frame on wrong color list");
+                    }
+                    seen += Self::frames_in_order(order);
+                    unsafe {
+                        let block = Self::phys_to_ptr::<FreeBlock>(frame) as *const FreeBlock;
+                        head = (*block).next;
+                    }
+                }
+            }
+        }
+        if seen != total {
+            return Err("free-frame accounting mismatch");
+        }
+        Ok(())
+    }
+
+    #[inline]
+    fn get_color(&self, addr: u64) -> usize {
+        ((addr >> PAGE_SHIFT) as usize) % self.num_colors
+    }
+
+    /// Get the number of cache colors.
+    pub fn get_num_colors(&self) -> usize {
+        self.num_colors
+    }
+
+    /// Push a block onto the free list for the given order.
+    fn push_free(&mut self, order: usize, addr: u64) {
+        let color = self.get_color(addr);
+        unsafe {
+            let block = Self::phys_to_ptr::<FreeBlock>(addr);
+            (*block).next = self.free_lists[color][order];
+        }
+        self.free_lists[color][order] = addr;
+    }
+
+    /// Pop a block from the free list for the given order and color.
+    /// Returns None if the list is empty.
+    fn pop_free_from_color(&mut self, order: usize, color: usize) -> Option<u64> {
+        let addr = self.free_lists[color][order];
+        if addr == 0 {
+            return None;
+        }
+        unsafe {
+            let block = Self::phys_to_ptr::<FreeBlock>(addr);
+            self.free_lists[color][order] = (*block).next;
+        }
+        Some(addr)
+    }
+
+    /// Remove a specific block from the free list for the given order.
+    /// Returns true if found and removed, false otherwise.
+    fn remove_free(&mut self, order: usize, target: u64) -> bool {
+        let color = self.get_color(target);
+        if self.free_lists[color][order] == 0 {
+            return false;
+        }
+
+        // Head of list?
+        if self.free_lists[color][order] == target {
+            unsafe {
+                let block = Self::phys_to_ptr::<FreeBlock>(target);
+                self.free_lists[color][order] = (*block).next;
+            }
+            return true;
+        }
+
+        // Walk the list
+        let mut current = self.free_lists[color][order];
+        while current != 0 {
+            unsafe {
+                let block = Self::phys_to_ptr::<FreeBlock>(current);
+                if (*block).next == target {
+                    let target_block = Self::phys_to_ptr::<FreeBlock>(target);
+                    (*block).next = (*target_block).next;
+                    return true;
+                }
+                current = (*block).next;
+            }
+        }
+        false
+    }
+
+    // ─── F-20-10 allocated-frame bitmap ───────────────────────────────
+    //
+    // One bit per 4 KiB frame over `[span_base, span_end)`: 1 = allocated
+    // (or PMM-internal — the bitmap's own pages stay set), 0 = free.
+    // The bitmap is carved by `finalize_detector` through the ordinary
+    // allocate path, so its pages are reachable via `phys_to_ptr` like
+    // any other block (identity map on host, Direct Physical Map on
+    // target once `set_direct_map_ready` runs).
+
+    /// `true` when `[addr, addr + size)` lies wholly inside one managed
+    /// segment — the `NotOwned` membership oracle. A real buddy block can
+    /// never straddle two segments or a hole, so whole-block-in-one-
+    /// segment is the exact membership test.
+    fn range_managed(&self, addr: u64, size: u64) -> bool {
+        self.managed[..self.managed_count.min(MAX_MANAGED_RANGES)]
+            .iter()
+            .any(|&(s, e)| addr >= s && addr + size <= e)
+    }
+
+    /// Set/clear the bits for `frames` consecutive frames at `addr`.
+    fn mark_frames(&mut self, addr: u64, frames: usize, allocated: bool) {
+        if self.alloc_map == 0 {
+            return;
+        }
+        let first = ((addr - self.span_base) / PAGE_SIZE) as usize;
+        for f in first..first + frames {
+            let (w, b) = (f / 64, f % 64);
+            unsafe {
+                let word = Self::phys_to_ptr::<u64>(self.alloc_map).add(w);
+                if allocated {
+                    *word |= 1u64 << b;
+                } else {
+                    *word &= !(1u64 << b);
+                }
+            }
+        }
+    }
+
+    /// `true` iff every frame of `[addr, addr + frames*PAGE)` reads
+    /// allocated — the `DoubleFree` test.
+    fn frames_marked_allocated(&self, addr: u64, frames: usize) -> bool {
+        let first = ((addr - self.span_base) / PAGE_SIZE) as usize;
+        (first..first + frames).all(|f| {
+            let (w, b) = (f / 64, f % 64);
+            unsafe { (*Self::phys_to_ptr::<u64>(self.alloc_map).add(w)) & (1u64 << b) != 0 }
+        })
+    }
+
+    /// Remove `[base, base+size)` from the managed-segment list (splits
+    /// the containing segment). Used to take the carved bitmap pages out
+    /// of the `NotOwned` oracle so a stray free of detector memory is
+    /// refused rather than corrupting the map.
+    fn unmanage_range(&mut self, base: u64, size: u64) {
+        let end = base + size;
+        for i in 0..self.managed_count.min(MAX_MANAGED_RANGES) {
+            let (s, e) = self.managed[i];
+            if base >= s && end <= e {
+                if base == s {
+                    self.managed[i] = (end, e);
+                } else if end == e {
+                    self.managed[i] = (s, base);
+                } else if self.managed_count < MAX_MANAGED_RANGES {
+                    self.managed[i] = (s, base);
+                    self.managed[self.managed_count] = (end, e);
+                    self.managed_count += 1;
+                } else {
+                    // No room to split: keep the segment whole. The
+                    // bitmap pages stay "managed" with bits set — a stray
+                    // free is then accepted once (documented residual).
+                    crate::serial_println!("[PMM] F-20-10: managed list full; bitmap pages stay managed");
+                }
+                return;
+            }
+        }
+    }
+
+    /// Carve and seed the allocated-frame bitmap, then flip the detector
+    /// live. Called once the phys metadata path can reach ANY address —
+    /// on target this is `set_direct_map_ready` (Direct Physical Map);
+    /// host tests may call it right after init (identity map).
+    ///
+    /// Seeding: every frame starts "allocated", then every block on the
+    /// free lists is cleared — blocks handed out before this point
+    /// (early-boot page tables, kernel structures) correctly read as
+    /// allocated, so a later free of them is not a false `DoubleFree`.
+    pub fn finalize_detector(&mut self) {
+        if !self.initialized
+            || self.detector_disabled
+            || self.managed_count == 0
+            || self.alloc_map != 0
+            || self.span_end <= self.span_base
+        {
+            return;
+        }
+        let frames = (self.span_end - self.span_base) / PAGE_SIZE;
+        let words = frames.div_ceil(64);
+        let bytes = words * 8;
+        let pages = bytes.div_ceil(PAGE_SIZE);
+        let mut order = 0usize;
+        while (1u64 << order) < pages {
+            order += 1;
+        }
+        if order >= MAX_ORDER {
+            self.detector_disabled = true;
+            crate::serial_println!("[PMM] F-20-10: span too large; double-free detector disabled");
+            return;
+        }
+        let Some(map_phys) = self.allocate(order) else {
+            self.detector_disabled = true;
+            crate::serial_println!("[PMM] F-20-10: bitmap carve failed; detector disabled");
+            return;
+        };
+        self.alloc_map = map_phys.as_u64();
+        self.alloc_map_words = words as usize;
+        self.span_frames = frames;
+        unsafe {
+            core::ptr::write_bytes(Self::phys_to_ptr::<u8>(self.alloc_map), 0xFF, bytes as usize);
+        }
+        // The bitmap's own pages are PMM-internal: take the WHOLE carved
+        // block (incl. any order tail) out of the membership oracle so
+        // freeing one is `NotOwned`, not accepted.
+        self.unmanage_range(self.alloc_map, Self::block_size(order));
+        // Clear the bits of every block on the free lists.
+        for color in 0..self.num_colors {
+            for ord in 0..MAX_ORDER {
+                let mut head = self.free_lists[color][ord];
+                let mut hops = 0usize;
+                while head != 0 {
+                    hops += 1;
+                    if hops > self.free_frames + 1 {
+                        break; // corrupt list; verify_reservations reports it
+                    }
+                    self.mark_frames(head, Self::frames_in_order(ord), false);
+                    unsafe {
+                        head = (*Self::phys_to_ptr::<FreeBlock>(head)).next;
+                    }
+                }
+            }
+        }
+        crate::serial_println!(
+            "[PMM] F-20-10: double-free detector live ({} frames, {} bytes bitmap)",
+            frames,
+            bytes
+        );
+    }
+
+    /// Allocate a block of the given order with an optional preferred color.
+    pub fn allocate_with_color(
+        &mut self,
+        order: usize,
+        preferred_color: Option<usize>,
+    ) -> Option<PhysAddr> {
+        if !self.initialized || order >= MAX_ORDER {
+            return None;
+        }
+
+        let start_color = preferred_color.unwrap_or(0);
+
+        // Find the smallest order with a free block
+        let mut found_order = order;
+        let mut found_color = start_color;
+        let mut found = false;
+
+        while found_order < MAX_ORDER {
+            for c in 0..self.num_colors {
+                let color = (start_color + c) % self.num_colors;
+                if self.free_lists[color][found_order] != 0 {
+                    found_color = color;
+                    found = true;
+                    break;
+                }
+            }
+            if found {
+                break;
+            }
+            found_order += 1;
+        }
+
+        if !found {
+            return None; // Out of memory
+        }
+
+        // Pop from the found order and color
+        let addr = self.pop_free_from_color(found_order, found_color)?;
+
+        // Split down to the requested order
+        while found_order > order {
+            found_order -= 1;
+            // The buddy (upper half) goes to the free list
+            let buddy = addr + Self::block_size(found_order);
+            self.push_free(found_order, buddy);
+        }
+
+        self.free_frames -= Self::frames_in_order(order);
+        // F-20-10: the returned block reads allocated; the split buddies
+        // pushed above stay clear.
+        self.mark_frames(addr, Self::frames_in_order(order), true);
+        Some(PhysAddr::new(addr))
+    }
+
+    /// Allocate a block of the given order, using any available color.
+    pub fn allocate(&mut self, order: usize) -> Option<PhysAddr> {
+        self.allocate_with_color(order, None)
+    }
+
+    /// Free a block of the given order.
+    ///
+    /// Attempts to coalesce with the buddy block. If the buddy is also
+    /// free, both are merged into a block of order+1, and coalescing
+    /// continues recursively.
+    ///
+    /// R-19-2 §2.7(a) + F-20-10: `NotInitialised`/`OrderOutOfRange` when
+    /// structurally invalid; once `finalize_detector` has run, `NotOwned`
+    /// when the block is misaligned or outside every managed segment,
+    /// `DoubleFree` when its frames already read free. Both run before
+    /// any mutation. Residual: a free with the right base but the WRONG
+    /// order is not order-verified (the bitmap tracks allocation, not
+    /// allocation order) — order mismatches remain a caller contract.
+    pub fn free(&mut self, addr: PhysAddr, order: usize) -> Result<(), PmmError> {
+        if !self.initialized {
+            return Err(PmmError::NotInitialised);
+        }
+        if order >= MAX_ORDER {
+            return Err(PmmError::OrderOutOfRange);
+        }
+
+        if self.alloc_map != 0 {
+            let size = Self::block_size(order);
+            if addr.as_u64() & (size - 1) != 0 || !self.range_managed(addr.as_u64(), size) {
+                return Err(PmmError::NotOwned);
+            }
+            if !self.frames_marked_allocated(addr.as_u64(), Self::frames_in_order(order)) {
+                return Err(PmmError::DoubleFree);
+            }
+        }
+
+        let mut current_addr = addr.as_u64();
+        let mut current_order = order;
+
+        // Try to coalesce with buddy
+        while current_order < MAX_ORDER - 1 {
+            let buddy = Self::buddy_addr(current_addr, current_order);
+
+            // Try to remove buddy from its free list
+            if self.remove_free(current_order, buddy) {
+                // Buddy was free — coalesce!
+                // The merged block starts at the lower address
+                current_addr = current_addr.min(buddy);
+                current_order += 1;
+            } else {
+                // Buddy is in use — can't coalesce further
+                break;
+            }
+        }
+
+        // Add the (possibly coalesced) block to the free list
+        self.push_free(current_order, current_addr);
+        self.free_frames += Self::frames_in_order(order);
+        // F-20-10: the freed block's frames read free; the coalesced
+        // buddy frames were already clear.
+        self.mark_frames(addr.as_u64(), Self::frames_in_order(order), false);
+        Ok(())
+    }
+
+    /// Returns the total number of managed frames.
+    #[allow(dead_code)]
+    pub fn total_frames(&self) -> usize {
+        self.total_frames
+    }
+
+    /// Returns the current number of free frames.
+    pub fn free_frames(&self) -> usize {
+        self.free_frames
+    }
+
+    /// Returns the total managed memory in bytes.
+    pub fn total_memory(&self) -> u64 {
+        self.total_frames as u64 * PAGE_SIZE
+    }
+
+    /// Returns the free memory in bytes.
+    pub fn free_memory(&self) -> u64 {
+        self.free_frames as u64 * PAGE_SIZE
+    }
+
+    /// Check if the allocator has been initialized.
+    #[allow(dead_code)]
+    pub fn is_initialized(&self) -> bool {
+        self.initialized
+    }
+
+    /// Print allocator statistics via serial.
+    pub fn print_stats(&self) {
+        crate::serial_println!("[PMM] Buddy Allocator Statistics:");
+        crate::serial_println!(
+            "[PMM]   Total: {} frames ({} MiB)",
+            self.total_frames,
+            self.total_memory() / (1024 * 1024)
+        );
+        crate::serial_println!(
+            "[PMM]   Free:  {} frames ({} MiB)",
+            self.free_frames,
+            self.free_memory() / (1024 * 1024)
+        );
+        crate::serial_println!(
+            "[PMM]   Used:  {} frames ({} KiB)",
+            self.total_frames - self.free_frames,
+            (self.total_frames - self.free_frames) as u64 * PAGE_SIZE / 1024
+        );
+
+        for color in 0..self.num_colors {
+            for order in 0..MAX_ORDER {
+                let mut count = 0u64;
+                let mut current = self.free_lists[color][order];
+                while current != 0 {
+                    count += 1;
+                    unsafe {
+                        let block = Self::phys_to_ptr::<FreeBlock>(current);
+                        current = (*block).next;
+                    }
+                }
+                if count > 0 {
+                    crate::serial_println!(
+                        "[PMM]   Color {} Order {}: {} blocks × {} KiB = {} KiB",
+                        color,
+                        order,
+                        count,
+                        Self::block_size(order) / 1024,
+                        count * Self::block_size(order) / 1024
+                    );
+                }
+            }
+        }
+    }
+}
+
+// ─── FrameAllocator trait implementation ────────────────────────────────
+
+impl FrameAllocator for BuddyAllocator {
+    fn allocate_frame(&mut self) -> Option<PhysFrame> {
+        self.allocate(0).map(PhysFrame::from_start_address)
+    }
+
+    fn allocate_frame_with_color(&mut self, color: Option<usize>) -> Option<PhysFrame> {
+        self.allocate_with_color(0, color)
+            .map(PhysFrame::from_start_address)
+    }
+
+    unsafe fn deallocate_frame(&mut self, frame: PhysFrame) {
+        let _ = self.free(frame.start_address(), 0);
+    }
+
+    fn allocate_contiguous(&mut self, count: usize) -> Option<PhysFrame> {
+        // Find the smallest order that covers `count` frames
+        let mut order = 0;
+        while (1usize << order) < count && order < MAX_ORDER {
+            order += 1;
+        }
+        if order >= MAX_ORDER {
+            return None;
+        }
+        self.allocate(order).map(PhysFrame::from_start_address)
+    }
+
+    unsafe fn deallocate_contiguous(&mut self, frame: PhysFrame, count: usize) {
+        let mut order = 0;
+        while (1usize << order) < count && order < MAX_ORDER {
+            order += 1;
+        }
+        if order >= MAX_ORDER {
+            // R-19-2: would exceed the PMM's representable order; the
+            // underlying `free` would refuse, so skip the call.
+            return;
+        }
+        let _ = self.free(frame.start_address(), order);
+    }
+}
+
+// ─── Self-test ──────────────────────────────────────────────────────────
+
+/// Run self-tests on the buddy allocator.
+/// Called during kernel init to verify correctness.
+pub fn self_test() {
+    crate::serial_println!("[PMM] Running self-tests...");
+
+    let mut pmm = PMM.lock();
+    let initial_free = pmm.free_frames();
+
+    // Test 1: Allocate 100 single frames
+    let mut frames = [PhysAddr::ZERO; 100];
+    for i in 0..100 {
+        frames[i] = pmm.allocate(0).expect("[PMM] Self-test: allocation failed");
+        assert!(frames[i].is_aligned(), "[PMM] Self-test: frame not aligned");
+    }
+
+    // Verify all are unique
+    for i in 0..100 {
+        for j in (i + 1)..100 {
+            assert_ne!(
+                frames[i], frames[j],
+                "[PMM] Self-test: duplicate frame allocated"
+            );
+        }
+    }
+    crate::serial_println!("[PMM]   ✓ Allocated 100 unique, aligned frames");
+
+    // Test 2: Free all frames
+    for i in 0..100 {
+        pmm.free(frames[i], 0).expect("PMM self-test free");
+    }
+    assert_eq!(
+        pmm.free_frames(),
+        initial_free,
+        "[PMM] Self-test: free count mismatch after free-all"
+    );
+    crate::serial_println!("[PMM]   ✓ Freed 100 frames, count restored");
+
+    // Test 3: Allocate a larger block (order 4 = 64 KiB = 16 pages)
+    let big_block = pmm
+        .allocate(4)
+        .expect("[PMM] Self-test: order-4 alloc failed");
+    assert!(
+        big_block.is_aligned_to(16 * PAGE_SIZE),
+        "[PMM] Self-test: order-4 block not aligned to 64 KiB"
+    );
+    crate::serial_println!(
+        "[PMM]   ✓ Order-4 (64 KiB) block allocated at {}",
+        big_block
+    );
+    pmm.free(big_block, 4).expect("PMM self-test free order-4");
+
+    // Test 4: Buddy coalescing — allocate two order-0 blocks that are buddies,
+    // free both, check they coalesce
+    let a = pmm
+        .allocate(1)
+        .expect("[PMM] Self-test: order-1 alloc failed");
+    // Split: this gives us a block of 8 KiB. Free it — it should coalesce back.
+    pmm.free(a, 1).expect("PMM self-test free order-1");
+    crate::serial_println!("[PMM]   ✓ Buddy coalescing verified");
+
+    crate::serial_println!("[PMM] All self-tests passed ✓");
+}

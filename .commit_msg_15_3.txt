@@ -1,0 +1,3 @@
+phase15 15.3 (A3): UNRATIFIED R0.6 IOMMU policy skeleton + DMA threat-model section. Adds shared/src/r06_iommu_policy.rs (doc-only, no new types/rights/syscalls) as the R0.6 analogue of r05_vm_policy.rs, and registers it in shared/src/lib.rs. Updates docs/ring0/THREAT_MODEL.md with a DMA attack-surface subsection (malicious/buggy device DMA, fault storms, interrupt-remapping confusion, device ownership/quarantine risks) and updates the Driver→MMIO/DMA trust-boundary row. PLAN-PHASE15.md ledger updated. Sidecar: kernel/logs/solo-integration/15.3-a3-policy-threat-model.cmd.txt. No runtime behavior changed.
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

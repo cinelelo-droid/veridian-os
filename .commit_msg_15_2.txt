@@ -1,0 +1,3 @@
+phase15 15.2 (A2): extract R0.6 design questions DQ-1..5 into the audit doc. Appends section 5 to docs/ring0/R0_6_AMDV_I_AUDIT.md: each question is grounded in the 15.1 evidence, lists invariants (no new syscalls/caps/rights, fail-closed, R0.5 §9 composition), and enumerates options without selecting an answer. Topics: DMA capability mediation, DMA domain lifecycle vs §9, fault/recovery contract, interrupt-remapping boundary, Track-A platform prerequisites. PLAN-PHASE15.md ledger updated. Sidecar: kernel/logs/solo-integration/15.2-a2-design-questions.cmd.txt. No implementation.
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

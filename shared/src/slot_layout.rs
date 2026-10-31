@@ -1,0 +1,71 @@
+//! # Slot layout — the canonical CPtr slot contracts
+//!
+//! Single source of truth for the two slot layouts that cross a crate
+//! boundary. Values are FROZEN: every constant here is a wire-level
+//! contract between the kernel bootstrap, `init`, the loader, and the
+//! userland agents. Changing a value is an ABI change and requires a
+//! policy note in this file (pre-R0.12 discipline), never a silent edit
+//! in a consumer.
+//!
+//! Families:
+//! - **Bootstrap root layout** (`BOOTSTRAP_ROOT_*`): the slots the kernel
+//!   fills in the `init` root CNode during `create_root_cspace`
+//!   (ADR-0005 least-privilege bootstrap). Consumers: the kernel
+//!   (`kernel/src/cap/space.rs`) and `init` (`init/src/runtime.rs`).
+//! - **Child CSpace layout** (`CHILD_CSPACE_*`): the slots the loader
+//!   pre-provisions in every spawned agent's own CSpace, and the agent
+//!   runtime (libveridian) consumes. Re-exported by `libveridian::types`
+//!   so existing import paths keep working.
+//!
+//! The agent memory-grant untyped slots live in
+//! [`crate::syscall_abi::AGENT_MEM_UNTYPED_SLOTS`] (same contract status).
+
+#![allow(dead_code)]
+
+/// Root CNode self-capability slot.
+pub const BOOTSTRAP_ROOT_SELF_SLOT: u64 = 0;
+/// Bootstrap Untyped: the single authority source for `init` retype.
+pub const BOOTSTRAP_ROOT_UNTYPED_SLOT: u64 = 1;
+/// Global IoPort capability (0..65535).
+pub const BOOTSTRAP_ROOT_IOPORT_SLOT: u64 = 2;
+/// Global Interrupt capability (IRQs 0..255).
+pub const BOOTSTRAP_ROOT_INTERRUPT_SLOT: u64 = 3;
+/// Reserved/MMIO physical region exposed as a 4 KiB Untyped.
+pub const BOOTSTRAP_ROOT_MMIO_RESERVED_SLOT: u64 = 20;
+/// Dedicated RAM Untyped for frame-heavy validation paths.
+pub const BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT: u64 = 23;
+/// Global Policy manager capability.
+pub const BOOTSTRAP_ROOT_POLICY_SLOT: u64 = 30;
+
+/// Child CNode self-capability slot.
+pub const CHILD_CSPACE_SELF_SLOT: u64 = 0;
+/// Registry endpoint granted to every spawned agent.
+pub const CHILD_CSPACE_REGISTRY_SLOT: u64 = 1;
+/// Scratch frame used for ELF loading and message staging.
+pub const CHILD_CSPACE_SCRATCH_FRAME_SLOT: u64 = 2;
+/// The agent's own reply endpoint.
+pub const CHILD_CSPACE_SELF_ENDPOINT_SLOT: u64 = 3;
+/// Provider-server thread TCB of the virtio-blk driver agent (ADR-0009
+/// §4/10.6 addendum: the driver's CSpace has no untyped — the loader
+/// provisions the TCB and mints it here, exactly like the LLM worker
+/// TCB window).
+pub const CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT: u64 = 4;
+/// Client-role receive endpoint of the virtio-blk driver agent (ADR-0009
+/// 10.6): the driver's provider thread serves `blk` on the self endpoint
+/// while the main thread receives the VFS chunk streams here — the two
+/// roles are concurrent threads and must not share a receive endpoint.
+pub const CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT: u64 = 5;
+/// Broker-issued MMIO/device capability (virtio driver agent).
+pub const CHILD_CSPACE_VIRTIO_DEVICE_SLOT: u64 = 320;
+/// First slot of the LLM worker TCB window (worker provisioning).
+pub const CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT: u64 = 256;
+/// First slot of the LLM worker start-notification window.
+pub const CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT: u64 = 272;
+/// Slot of the LLM workers' shared done-notification.
+pub const CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT: u64 = 288;
+/// R0.8 Phase 24.5: the `VM_HOSTING` `Authority` cap in a driver domain's
+/// CSpace — the claim window base for the `vmm_smoke` domain's
+/// namespace-2 claim (cross-stream contract: `vmm_smoke` reads its
+/// Authority cap at this cptr). Slots 0..32 stay free for the domain's
+/// own bootstrap shape (self CNode at 0, bootstrap Untyped at 1).
+pub const CHILD_CSPACE_VMM_AUTHORITY_SLOT: u64 = 32;

@@ -1,0 +1,11 @@
+Phase 18.3/A3: SYS_DMA_DOMAIN_QUIESCE and §9 teardown integration.
+
+Implements kernel-enforced quiescence, lifecycle gating for map/unmap,
+the §9 teardown rank (Vcpu -> Vm -> DmaDomain -> GuestMemory -> residual),
+zero-mutation destroy preflight, and DmaDomain free with release of
+Frame DMA references.  Adds r06_iommu_a3.rs host tests and updates the
+18.3 execution sidecar/ledger.
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

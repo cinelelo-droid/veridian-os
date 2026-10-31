@@ -1,0 +1,88 @@
+# 19.3 — R-19-1 mechanics: identity plumbing, no behaviour change
+
+## Base
+
+- Branch: `hoplite/parion-f1e092d0`
+- Head: `a0b16e44` (before this step)
+- Required read: `DESIGN-PROPOSAL-FOUNDATION-REPAIR.md` §1.1–1.9,
+  §1.11–1.13; `PLAN-PHASE19.md` §19.0 rulings (1: `u32`, retire-not-wrap;
+  6: delete `lookup_cap_in_cnode`) and the step table; `kernel/src/cap/
+  {capability,cdt,space}.rs`.
+
+## Scope
+
+Stamp, don't check.  Generations are allocated and carried by every
+capability/identity path, but the validity predicates are still the
+pre-existing `allocated && valid` checks.  `destroy_cspace` keeps its
+conservative refuse-with-zero-mutation semantics (A-19-1 deferred to
+19.8).  No new feature flags, no hardware claims, no passthrough.
+
+## Implementation
+
+1. `kernel/src/cap/capability.rs` — `ObjectHandle { id, generation }`
+   (`u32` id/generation) added; `Capability` gains `object_gen` and
+   `cdt_gen`; `for_object(handle)` stamps `object_gen`; `GEN_NONE`
+   remains the reserved generation sentinel.
+
+2. `kernel/src/cap/space.rs` — all ten registry tables are converted to
+   `RegistrySlot<T>` (object payload + `u32` generation + `ParentRef`
+   stub).  `alloc_object` skips `GEN_RETIRED` slots and bumps the
+   generation on allocate; every `alloc_*` returns `ObjectHandle`.
+   `CapType::registry_table()` is added; `test_insert_cap` stamps
+   `object_gen` from the live slot; `ensure_root_cdt_node` and every
+   derived-cap path stamp `cdt_node`/`cdt_gen`; `insert_cap_slot`
+   requires an explicit `cdt_node` (none are stamped implicitly).
+
+3. `kernel/src/cap/cdt.rs` — `create_root()`/`derive()` return
+   `(CdtNodeId, u32)`; `is_valid_at(node, gen)` validates the exact
+   node identity; `is_valid(node)` is removed; `revoke` frees nodes by
+   pushing them back to the free list with the generation bumped
+   (retire-not-wrap via `NODE_GEN_RETIRED`).
+
+4. `kernel/src/cap/mod.rs` — `CDT` initialization uses the
+   `CapDerivationTree` type directly and stays unchanged semantically.
+
+5. `kernel/src/cap/space.rs` — `lookup_cap_in_cnode` is deleted (ruling 6).
+
+6. `kernel/tests/r01a-host` — fixture updates only: `create_root`/`derive`
+   tuple destructure, `cdt.is_valid_at(node, gen)` in the two CDT tests,
+   and `r05_vm_a1` uses `vm_cap.cdt_gen` for the same assertion.
+
+## Verification commands
+
+```text
+rustup run nightly-2026-09-02 cargo check -p veridian-kernel
+rustup run nightly-2026-09-02 cargo check -p veridian-kernel --features iommu
+rustup run nightly-2026-09-02 cargo check -p veridian-kernel --features iommu,iommu-program
+rustup run nightly-2026-09-02 cargo check -p veridian-shared
+$env:RUST_MIN_STACK='16777216'; rustup run nightly-2026-09-02 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1
+```
+
+`RUST_MIN_STACK` is needed because `r01a-host`'s `fresh_space` materialises
+`Box<CapabilitySpace>`; the suite's stack-sensitive fixture path is
+unchanged from 19.2.
+
+## Results
+
+- `veridian-kernel` checks (default, `iommu`, `iommu,iommu-program`) and
+  `veridian-shared`: all clean.
+- `r01a-host`: **1062 passed, 0 failed, 19 ignored**; 19 merged doctests
+  passed.
+
+## Warnings / ignored tests
+
+- Preexisting `unexpected_cfgs` warnings (`bringup-self-tests`, `virtio`,
+  `iommu-program`, `r02b-i3af0e-hpet-temp-enable`, `r02b-i3af-hpet-tsc-calibration`,
+  `alloc`) and preexisting unused-import warnings remain.
+- 19 host tests are intentionally ignored (C-12/C-13 superseded and
+  evidence-verifier tooling); none are related to this change.
+
+## Host-gated limitations
+
+- `RegistrySlot`/`ObjectHandle` identity is stamped but not yet enforced
+  outside the existing CDT predicates; the enforcement step (19.4) will
+  wire `lookup_slot_cap`, reference predicates, `destroy_cspace` foreign
+  sweep, and `r19_identity_*` tests.
+- `ParentRef` is a stub in 19.3; the real untyped parentage graph lands
+  in 19.6.

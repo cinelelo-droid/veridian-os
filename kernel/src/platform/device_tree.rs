@@ -1,0 +1,736 @@
+//! Static device identity and IOMMU ownership topology.
+//!
+//! The model contains only firmware-derived topology facts. It does not probe
+//! PCI configuration space, touch I/O ports, discover hardware, or program an
+//! IOMMU. All storage is bounded by compile-time array capacities.
+
+use crate::platform::attributes::DeviceCapabilities;
+use crate::platform::error::{PlatformError, Result};
+use crate::platform::interrupt::{InterruptSource, PciBdf};
+
+/// A strongly typed platform-device identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DeviceId {
+    /// A PCI segment/bus/device/function identity.
+    Pci(PciBdf),
+    /// A platform-specific identity in a named namespace.
+    Platform {
+        /// Namespace assigned by the describing firmware source.
+        namespace: u32,
+        /// Identity within the namespace.
+        identifier: u64,
+    },
+}
+
+impl DeviceId {
+    /// Construct a PCI device identity.
+    #[must_use]
+    pub const fn pci(bdf: PciBdf) -> Self {
+        Self::Pci(bdf)
+    }
+
+    /// Construct a generic platform device identity.
+    #[must_use]
+    pub const fn platform(namespace: u32, identifier: u64) -> Self {
+        Self::Platform {
+            namespace,
+            identifier,
+        }
+    }
+
+    /// Return the PCI BDF when this is a PCI identity.
+    #[must_use]
+    pub const fn as_pci(self) -> Option<PciBdf> {
+        match self {
+            Self::Pci(bdf) => Some(bdf),
+            Self::Platform { .. } => None,
+        }
+    }
+}
+
+/// High-level device classification used by platform policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DeviceType {
+    /// Network interface or network controller.
+    Network,
+    /// Block, storage, or storage-controller device.
+    Storage,
+    /// Display or graphics device.
+    Display,
+    /// Human-interface or input device.
+    Input,
+    /// Serial or console device.
+    Serial,
+    /// Other device class identified by a stable policy tag.
+    Generic(u16),
+}
+
+/// Maximum MMIO windows per device record (PCI BAR-class bound).
+pub const MAX_MMIO_WINDOWS: usize = 4;
+/// Maximum declared interrupt-source singletons per device record.
+pub const MAX_IRQ_SOURCES: usize = 2;
+
+/// `DeviceId::platform` namespace carrying the statically-declared
+/// (authored) device records — the records a namespace-1
+/// `SYS_DEVICE_CLAIM` target names by `identifier` (R0.8 §1.2 /
+/// Phase 24.1). Namespace 0 is reserved for firmware-derived
+/// (MADT/IOAPIC) records; declared records start at 1.
+pub const DECLARED_DEVICE_NAMESPACE: u32 = 1;
+
+/// `DeviceId::platform` namespace used as the ownership key for
+/// namespace-2 claim targets (§6 authority records). Authority records
+/// have no `DeviceId` of their own — the claim op keys
+/// `owns(DeviceId, gen)` on this synthesized identity so one record
+/// tracks each record's live generation exactly like a device's.
+pub const AUTHORITY_RECORD_NAMESPACE: u32 = 2;
+
+/// A physical MMIO window declared by a device record (R0.8 §1.2).
+///
+/// Validity is enforced at construction (PM-I020): the interval must be
+/// non-empty and `phys + len` must not overflow. Global non-overlap across
+/// devices is enforced at [`DeviceTree::register_device`] (PM-INV-022
+/// discipline applied to phys space).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MmioWindow {
+    phys: u64,
+    len: u64,
+}
+
+impl MmioWindow {
+    /// Placeholder for unused resource slots (never exposed: slots are
+    /// only meaningful below `mmio_count`).
+    const EMPTY: Self = Self { phys: 0, len: 0 };
+
+    /// Construct a validated window: `len > 0`, `phys + len` non-overflowing.
+    pub const fn new(phys: u64, len: u64) -> Result<Self> {
+        if len == 0 {
+            return Err(PlatformError::EmptyInterval);
+        }
+        if phys.checked_add(len).is_none() {
+            return Err(PlatformError::AddressOverflow);
+        }
+        Ok(Self { phys, len })
+    }
+
+    /// Physical base address of the window.
+    #[must_use]
+    pub const fn phys(self) -> u64 {
+        self.phys
+    }
+
+    /// Window length in bytes.
+    #[must_use]
+    pub const fn len(self) -> u64 {
+        self.len
+    }
+
+    /// Exclusive end address (`phys + len`); construction guarantees it
+    /// does not overflow.
+    #[must_use]
+    pub const fn end(self) -> u64 {
+        self.phys + self.len
+    }
+
+    /// Half-open `[phys, phys+len)` overlap test.
+    #[must_use]
+    pub const fn overlaps(self, other: Self) -> bool {
+        self.phys < other.end() && other.phys < self.end()
+    }
+}
+
+/// The bounded resource list a device record declares (R0.8 §1.2 /
+/// Phase 24.1): MMIO windows, declared IRQ-source singletons, and the DMA
+/// scope the device's DMA authority may cover (`None` = no DMA).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeviceResources {
+    mmio: [MmioWindow; MAX_MMIO_WINDOWS],
+    mmio_count: usize,
+    irq_sources: [InterruptSource; MAX_IRQ_SOURCES],
+    irq_count: usize,
+    dma_scope: Option<DeviceScope>,
+}
+
+impl DeviceResources {
+    /// An empty resource list.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self {
+            mmio: [MmioWindow::EMPTY; MAX_MMIO_WINDOWS],
+            mmio_count: 0,
+            irq_sources: [InterruptSource::LegacyIsaLine { line: 0 }; MAX_IRQ_SOURCES],
+            irq_count: 0,
+            dma_scope: None,
+        }
+    }
+
+    /// Iterate the declared MMIO windows.
+    pub fn mmio_windows(&self) -> impl Iterator<Item = &MmioWindow> + '_ {
+        self.mmio[..self.mmio_count].iter()
+    }
+
+    /// Iterate the declared interrupt-source singletons.
+    pub fn irq_sources(&self) -> impl Iterator<Item = &InterruptSource> + '_ {
+        self.irq_sources[..self.irq_count].iter()
+    }
+
+    /// The DMA scope the device's DMA authority may cover, if any.
+    #[must_use]
+    pub const fn dma_scope(&self) -> Option<DeviceScope> {
+        self.dma_scope
+    }
+
+    /// Append a validated MMIO window (bounded, deduplicated by overlap).
+    pub fn push_mmio_window(&mut self, window: MmioWindow) -> Result<()> {
+        if self.mmio_count >= MAX_MMIO_WINDOWS {
+            return Err(PlatformError::DeviceCapacityExceeded);
+        }
+        if self
+            .mmio[..self.mmio_count]
+            .iter()
+            .any(|existing| existing.overlaps(window))
+        {
+            return Err(PlatformError::InvalidMemoryOverlap);
+        }
+        self.mmio[self.mmio_count] = window;
+        self.mmio_count += 1;
+        Ok(())
+    }
+
+    /// Append a declared interrupt-source singleton (bounded, deduplicated).
+    pub fn push_irq_source(&mut self, source: InterruptSource) -> Result<()> {
+        if self.irq_count >= MAX_IRQ_SOURCES {
+            return Err(PlatformError::DeviceCapacityExceeded);
+        }
+        if self.irq_sources[..self.irq_count].contains(&source) {
+            return Err(PlatformError::InvalidProperty);
+        }
+        self.irq_sources[self.irq_count] = source;
+        self.irq_count += 1;
+        Ok(())
+    }
+
+    /// Set the declared DMA scope (must contain the device — checked at
+    /// `register_device` where the device identity is known).
+    pub fn set_dma_scope(&mut self, scope: DeviceScope) {
+        self.dma_scope = Some(scope);
+    }
+}
+
+/// Grant classes for non-device authority records (R0.8 §6; discriminants
+/// ARE the contract's `Authority` cap `object_ref` grant-class field —
+/// R0_E1 §4 row 18 pins 1/2/3; `shared::syscall_abi::AUTHORITY_GRANT_*`
+/// carries the same values).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum AuthorityGrantClass {
+    /// Class 1 — VM-hosting authority (`SYS_VM_CREATE` input).
+    VmHosting = 1,
+    /// Class 2 — device-DMA authority (`SYS_DMA_DOMAIN_CREATE` input).
+    DeviceDma = 2,
+    /// Class 3 — broker/claim-facing (the claim anchor class).
+    BrokerFacing = 3,
+}
+
+impl AuthorityGrantClass {
+    /// The packed u8 carried in an `Authority` cap's `object_ref`.
+    #[must_use]
+    pub const fn as_u8(self) -> u8 {
+        self as u8
+    }
+
+    /// Fail-closed decode of the packed grant class (claim path, 24.3).
+    #[must_use]
+    pub const fn from_u8(value: u8) -> Option<Self> {
+        match value {
+            1 => Some(Self::VmHosting),
+            2 => Some(Self::DeviceDma),
+            3 => Some(Self::BrokerFacing),
+            _ => None,
+        }
+    }
+}
+
+/// A claimable non-device authority record (R0.8 §1.2; claim namespace 2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AuthorityRecord {
+    id: u64,
+    grant_class: AuthorityGrantClass,
+}
+
+impl AuthorityRecord {
+    /// Construct an authority record.
+    #[must_use]
+    pub const fn new(id: u64, grant_class: AuthorityGrantClass) -> Self {
+        Self { id, grant_class }
+    }
+
+    /// The record identifier a namespace-2 claim target names.
+    #[must_use]
+    pub const fn id(self) -> u64 {
+        self.id
+    }
+
+    /// The grant class the issued authority cap carries.
+    #[must_use]
+    pub const fn grant_class(self) -> AuthorityGrantClass {
+        self.grant_class
+    }
+}
+
+/// A device record in the static platform tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlatformDevice {
+    id: DeviceId,
+    device_type: DeviceType,
+    capabilities: DeviceCapabilities,
+    interrupt_source: InterruptSource,
+    resources: DeviceResources,
+}
+
+impl PlatformDevice {
+    /// Construct a device record linking its capabilities and PM-2 interrupt
+    /// source identity. Starts resource-empty; declare resources via the
+    /// `try_with_*` builders before registration.
+    #[must_use]
+    pub const fn new(
+        id: DeviceId,
+        device_type: DeviceType,
+        capabilities: DeviceCapabilities,
+        interrupt_source: InterruptSource,
+    ) -> Self {
+        Self {
+            id,
+            device_type,
+            capabilities,
+            interrupt_source,
+            resources: DeviceResources::empty(),
+        }
+    }
+
+    /// Return the unique device identity.
+    #[must_use]
+    pub const fn id(self) -> DeviceId {
+        self.id
+    }
+
+    /// Return the high-level device classification.
+    #[must_use]
+    pub const fn device_type(self) -> DeviceType {
+        self.device_type
+    }
+
+    /// Return the device capability bitmask.
+    #[must_use]
+    pub const fn capabilities(self) -> DeviceCapabilities {
+        self.capabilities
+    }
+
+    /// Return the PM-2 interrupt source linked to this device.
+    #[must_use]
+    pub const fn interrupt_source(self) -> InterruptSource {
+        self.interrupt_source
+    }
+
+    /// Return the declared resource list (R0.8 §1.2).
+    #[must_use]
+    pub const fn resources(&self) -> &DeviceResources {
+        &self.resources
+    }
+
+    /// Declare an MMIO window on this record (validated by
+    /// [`MmioWindow::new`] and [`DeviceResources::push_mmio_window`]).
+    pub fn try_with_mmio_window(mut self, phys: u64, len: u64) -> Result<Self> {
+        self.resources.push_mmio_window(MmioWindow::new(phys, len)?)?;
+        Ok(self)
+    }
+
+    /// Declare an interrupt-source singleton on this record.
+    pub fn try_with_irq_source(mut self, source: InterruptSource) -> Result<Self> {
+        self.resources.push_irq_source(source)?;
+        Ok(self)
+    }
+
+    /// Declare the DMA scope this device's DMA authority may cover. The
+    /// scope must contain this device's identity — enforced at
+    /// [`DeviceTree::register_device`].
+    #[must_use]
+    pub fn with_dma_scope(mut self, scope: DeviceScope) -> Self {
+        self.resources.set_dma_scope(scope);
+        self
+    }
+}
+
+/// A deterministic set-like scope of devices managed by one IOMMU unit.
+///
+/// The variants are intentionally small and explicit. Scope overlap is
+/// decidable without enumerating devices: a segment contains its buses and
+/// exact PCI devices, while a platform namespace contains exact platform IDs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DeviceScope {
+    /// One exact device identity.
+    Exact(DeviceId),
+    /// Every PCI device in one segment group.
+    PciSegment {
+        /// PCI segment group.
+        segment: u16,
+    },
+    /// Every PCI device on one bus in one segment group.
+    PciBus {
+        /// PCI segment group.
+        segment: u16,
+        /// PCI bus number.
+        bus: u8,
+    },
+    /// Every platform device in one namespace.
+    PlatformNamespace {
+        /// Platform identity namespace.
+        namespace: u32,
+    },
+}
+
+impl DeviceScope {
+    /// Construct an exact-device scope.
+    #[must_use]
+    pub const fn exact(device: DeviceId) -> Self {
+        Self::Exact(device)
+    }
+
+    /// Construct a whole-PCI-segment scope.
+    #[must_use]
+    pub const fn pci_segment(segment: u16) -> Self {
+        Self::PciSegment { segment }
+    }
+
+    /// Construct a PCI-bus scope.
+    #[must_use]
+    pub const fn pci_bus(segment: u16, bus: u8) -> Self {
+        Self::PciBus { segment, bus }
+    }
+
+    /// Construct a platform-namespace scope.
+    #[must_use]
+    pub const fn platform_namespace(namespace: u32) -> Self {
+        Self::PlatformNamespace { namespace }
+    }
+
+    /// Return whether this scope contains the supplied device identity.
+    #[must_use]
+    pub fn contains(self, device: DeviceId) -> bool {
+        match (self, device) {
+            (Self::Exact(expected), actual) => expected == actual,
+            (Self::PciSegment { segment }, DeviceId::Pci(bdf)) => bdf.segment() == segment,
+            (Self::PciBus { segment, bus }, DeviceId::Pci(bdf)) => {
+                bdf.segment() == segment && bdf.bus() == bus
+            }
+            (
+                Self::PlatformNamespace { namespace },
+                DeviceId::Platform {
+                    namespace: actual, ..
+                },
+            ) => namespace == actual,
+            (Self::PciSegment { .. }, DeviceId::Platform { .. })
+            | (Self::PciBus { .. }, DeviceId::Platform { .. })
+            | (Self::PlatformNamespace { .. }, DeviceId::Pci(_)) => false,
+        }
+    }
+
+    /// Return whether two scopes share at least one possible device identity.
+    #[must_use]
+    pub fn overlaps(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Exact(left), Self::Exact(right)) => left == right,
+            (Self::Exact(device), scope) | (scope, Self::Exact(device)) => scope.contains(device),
+            (Self::PciSegment { segment: left }, Self::PciSegment { segment: right }) => {
+                left == right
+            }
+            (
+                Self::PciSegment { segment },
+                Self::PciBus {
+                    segment: bus_segment,
+                    ..
+                },
+            )
+            | (
+                Self::PciBus {
+                    segment: bus_segment,
+                    ..
+                },
+                Self::PciSegment { segment },
+            ) => segment == bus_segment,
+            (
+                Self::PciBus {
+                    segment: left_segment,
+                    bus: left_bus,
+                },
+                Self::PciBus {
+                    segment: right_segment,
+                    bus: right_bus,
+                },
+            ) => left_segment == right_segment && left_bus == right_bus,
+            (
+                Self::PlatformNamespace { namespace: left },
+                Self::PlatformNamespace { namespace: right },
+            ) => left == right,
+            (Self::PciSegment { .. }, Self::PlatformNamespace { .. })
+            | (Self::PciBus { .. }, Self::PlatformNamespace { .. })
+            | (Self::PlatformNamespace { .. }, Self::PciSegment { .. })
+            | (Self::PlatformNamespace { .. }, Self::PciBus { .. }) => false,
+        }
+    }
+}
+
+/// A uniquely identified IOMMU unit and its firmware-derived device scope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IommuUnit {
+    id: IommuUnitId,
+    scope: DeviceScope,
+}
+
+impl IommuUnit {
+    /// Construct an IOMMU unit policy record.
+    #[must_use]
+    pub const fn new(id: IommuUnitId, scope: DeviceScope) -> Self {
+        Self { id, scope }
+    }
+
+    /// Return the unique IOMMU unit identity.
+    #[must_use]
+    pub const fn id(self) -> IommuUnitId {
+        self.id
+    }
+
+    /// Return the unit's managed-device scope.
+    #[must_use]
+    pub const fn scope(self) -> DeviceScope {
+        self.scope
+    }
+}
+
+/// Maximum claimable authority records in the static inventory (R0.8 §1.2).
+pub const MAX_AUTHORITY_RECORDS: usize = 8;
+
+/// Stable identifier for an IOMMU unit in the static topology.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct IommuUnitId(u32);
+
+impl IommuUnitId {
+    /// Construct an IOMMU unit identifier.
+    #[must_use]
+    pub const fn new(value: u32) -> Self {
+        Self(value)
+    }
+
+    /// Return the identifier value.
+    #[must_use]
+    pub const fn value(self) -> u32 {
+        self.0
+    }
+}
+
+/// A bounded static device and IOMMU topology.
+///
+/// Both device and IOMMU storage are bounded by `MAX_DEVICES`; no dynamic
+/// allocation is used. IOMMU scopes are checked pairwise on registration, so
+/// a successful lookup can return at most one owning unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeviceTree<const MAX_DEVICES: usize> {
+    devices: [Option<PlatformDevice>; MAX_DEVICES],
+    iommu_units: [Option<IommuUnit>; MAX_DEVICES],
+    authority_records: [Option<AuthorityRecord>; MAX_AUTHORITY_RECORDS],
+    device_count: usize,
+    iommu_count: usize,
+    authority_count: usize,
+}
+
+impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
+    /// Construct an empty static device tree.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            devices: [None; MAX_DEVICES],
+            iommu_units: [None; MAX_DEVICES],
+            authority_records: [None; MAX_AUTHORITY_RECORDS],
+            device_count: 0,
+            iommu_count: 0,
+            authority_count: 0,
+        }
+    }
+
+    /// Return the number of registered devices.
+    #[must_use]
+    pub const fn device_count(self) -> usize {
+        self.device_count
+    }
+
+    /// Return the number of registered IOMMU units.
+    #[must_use]
+    pub const fn iommu_count(self) -> usize {
+        self.iommu_count
+    }
+
+    /// Register a device, rejecting duplicate identities transactionally.
+    ///
+    /// Declare-time resource validation (R0.8 §1.2 / PM-I020 / PM-INV-022
+    /// discipline): a declared DMA scope must contain the device's own
+    /// identity and must not overlap another record's declared scope;
+    /// every MMIO window must be globally non-overlapping across all
+    /// registered devices. Violations fail closed — the record is not
+    /// installed and nothing is silently dropped.
+    pub fn register_device(&mut self, device: PlatformDevice) -> Result<()> {
+        if self
+            .devices
+            .iter()
+            .flatten()
+            .any(|existing| existing.id() == device.id())
+        {
+            return Err(PlatformError::DuplicateDevice);
+        }
+        if let Some(scope) = device.resources().dma_scope() {
+            if !scope.contains(device.id()) {
+                return Err(PlatformError::InvalidProperty);
+            }
+            if self
+                .devices
+                .iter()
+                .flatten()
+                .filter_map(|existing| existing.resources().dma_scope())
+                .any(|existing| existing.overlaps(scope))
+            {
+                return Err(PlatformError::IommuScopeCollision);
+            }
+        }
+        for window in device.resources().mmio_windows() {
+            if self
+                .devices
+                .iter()
+                .flatten()
+                .flat_map(|existing| existing.resources().mmio_windows())
+                .any(|existing| existing.overlaps(*window))
+            {
+                return Err(PlatformError::InvalidMemoryOverlap);
+            }
+        }
+        let slot = self
+            .devices
+            .iter_mut()
+            .find(|entry| entry.is_none())
+            .ok_or(PlatformError::DeviceCapacityExceeded)?;
+        *slot = Some(device);
+        self.device_count += 1;
+        Ok(())
+    }
+
+    /// Register a claimable authority record (namespace 2), rejecting
+    /// duplicate identifiers transactionally.
+    pub fn register_authority_record(&mut self, record: AuthorityRecord) -> Result<()> {
+        if self
+            .authority_records
+            .iter()
+            .flatten()
+            .any(|existing| existing.id() == record.id())
+        {
+            return Err(PlatformError::DuplicateDevice);
+        }
+        let slot = self
+            .authority_records
+            .iter_mut()
+            .find(|entry| entry.is_none())
+            .ok_or(PlatformError::DeviceCapacityExceeded)?;
+        *slot = Some(record);
+        self.authority_count += 1;
+        Ok(())
+    }
+
+    /// Return a registered authority record, if present.
+    #[must_use]
+    pub fn authority_record(&self, id: u64) -> Option<AuthorityRecord> {
+        self.authority_records
+            .iter()
+            .flatten()
+            .find(|record| record.id() == id)
+            .copied()
+    }
+
+    /// Iterate registered authority records without allocating.
+    pub fn authority_records(&self) -> impl Iterator<Item = &AuthorityRecord> + '_ {
+        self.authority_records.iter().flatten()
+    }
+
+    /// Register an IOMMU unit after rejecting duplicate IDs and overlapping
+    /// scopes.
+    pub fn register_iommu(&mut self, unit: IommuUnit) -> Result<()> {
+        if self
+            .iommu_units
+            .iter()
+            .flatten()
+            .any(|existing| existing.id() == unit.id())
+        {
+            return Err(PlatformError::DuplicateIommuUnit);
+        }
+        if self
+            .iommu_units
+            .iter()
+            .flatten()
+            .any(|existing| existing.scope().overlaps(unit.scope()))
+        {
+            return Err(PlatformError::IommuScopeCollision);
+        }
+        let slot = self
+            .iommu_units
+            .iter_mut()
+            .find(|entry| entry.is_none())
+            .ok_or(PlatformError::IommuCapacityExceeded)?;
+        *slot = Some(unit);
+        self.iommu_count += 1;
+        Ok(())
+    }
+
+    /// Return a registered device record, if present.
+    #[must_use]
+    pub fn device(&self, id: &DeviceId) -> Option<PlatformDevice> {
+        self.devices
+            .iter()
+            .flatten()
+            .find(|device| device.id() == *id)
+            .copied()
+    }
+
+    /// Resolve a registered device to its unique IOMMU unit, if scoped.
+    #[must_use]
+    pub fn resolve_device_iommu(&self, id: &DeviceId) -> Option<IommuUnitId> {
+        self.device(id)?;
+        self.iommu_units
+            .iter()
+            .flatten()
+            .find(|unit| unit.scope().contains(*id))
+            .map(|unit| unit.id())
+    }
+
+    /// Alias for [`Self::resolve_device_iommu`] used by topology policy code.
+    #[must_use]
+    pub fn resolve_iommu(&self, id: &DeviceId) -> Option<IommuUnitId> {
+        self.resolve_device_iommu(id)
+    }
+
+    /// Resolve a registered device to its PM-2 interrupt source, if present.
+    #[must_use]
+    pub fn resolve_interrupt_source(&self, id: &DeviceId) -> Option<InterruptSource> {
+        self.device(id).map(PlatformDevice::interrupt_source)
+    }
+
+    /// Iterate registered devices without allocating.
+    pub fn devices(&self) -> impl Iterator<Item = &PlatformDevice> + '_ {
+        self.devices.iter().flatten()
+    }
+
+    /// Iterate registered IOMMU units without allocating.
+    pub fn iommu_units(&self) -> impl Iterator<Item = &IommuUnit> + '_ {
+        self.iommu_units.iter().flatten()
+    }
+}
+
+impl<const MAX_DEVICES: usize> Default for DeviceTree<MAX_DEVICES> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
