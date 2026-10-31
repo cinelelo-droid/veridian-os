@@ -1,0 +1,127 @@
+# llm-r1-corr — the REV-LLM-1 corrective: all three findings
+# from docs/llm-rev-1.md (verdict REVISE — 0c/1M/1m/1n) closed
+# on the sanctioned shapes.
+# lane: corr/llm-r1 off hoplite/parion-f1e092d0 (review merge 1ac469a0)
+
+TIMESTAMP: 2026-09-24T13:05Z
+RUNNER: devin session devin-3269bd11482f47d4bdc3cf9183459a98
+  (corr lane — child of devin-39dfe67c83d44792932507a17506b3d0)
+BASE: hoplite/parion-f1e092d0 @ 1ac469a0 (llm-rev-1 merge tip)
+BRANCH: corr/llm-r1
+COMMITS:
+  llm r1 corr: ×3 — F-LLM-REV-1-1/2/3 closed; pins
+  kernel/tests/r01a-host/src/r_llm_r1_corr.rs at lib.rs END,
+  `| llm-r1-corr |` row at ## U-ledger END, this sidecar;
+  equal-or-greater re-aims for every whitelist/cell the
+  appended mod/row trips.
+SCOPE: shared/src/assist_toolcall.rs (the run-line gate —
+  RunSubst/run_subst_close/run_subst_verb_ok/run_subst_arm +
+  the depth-tagged run_line_gate; `pub fn run_line_ok`
+  signature verbatim); shell/src/main.rs (exec_line's
+  invariant comment only); userland_rt/src/toolcall.rs
+  (gate-consult comment only); docs/corr/A-LLM-1.md (live
+  anchors); kernel/tests/r01a-host/src/ (new pin file +
+  equal-or-greater re-aims); TRACK-U-NATIVE-USERLAND.md.
+METHOD: F-LLM-REV-1-1 — run_line_ok now classifies `$(`
+  exactly as dispatch_line does: on `$(` the gate runs the
+  u25_subst_close twin (quote-suppressed, `(`/`)` balanced,
+  `$(` inside the span → TooDeep, exhausted scan → Unclosed),
+  copies the span verbatim into the normalized buffer so the
+  inner's connectors never mint outer sentinels, and
+  recursively gates the inner line at exactly one level of
+  depth (a `$(` inside the inner line → refusal, matching
+  dispatch's own one-level bound). The inner census takes the
+  observation/production alphabet — TOOL_VERBS minus `write`
+  plus `echo` — because the consent displays the inner text
+  verbatim but never its effect; every mutate-family head
+  (rm/cp/mv/mkdir/touch/rmdir/sed/write/append) plus
+  run/kill/source/./edit/tool/ask refuses inside `$(`,
+  bare/tailed/quoted, while `cat $(echo tmp:x)` admits —
+  the gate admits iff the live grammar admits. Pure function
+  over the line; no new state; the consumer order
+  (run_verb_ok → run_line_ok → TOOL_RUN_MAX → propose →
+  `cl == line` reparse → exec_line) is unchanged — verified
+  by call-site counts and exec-order needles, not asserted.
+  F-LLM-REV-1-2 — exec_line's comment restated: a raw `$(`
+  CAN reach the line on the tag path (u19_expand's arm
+  dispatches the inner text inside the same dispatch); the
+  gate is named the shared authority over the FULL connector
+  grammar (;/&&/||/|/$( alike) for BOTH typed and tag-sourced
+  dispatch. F-LLM-REV-1-3 — corr-doc anchors re-cited live:
+  con_write_escaped :7536-7559, propose call :7564.
+PINS: kernel/tests/r01a-host/src/r_llm_r1_corr.rs — 9 tests at
+  lib.rs END (`pub mod r_llm_r1_corr;`): own ledger-row /
+  mod-at-END / sidecar cells; f_rev_1_1 probe tables driving
+  the production run_line_ok (34 refusals — the review's
+  named payloads plus quoted/tailed/nested/unclosed/empty-head
+  variants — and 10 admissions incl. `cat $(echo tmp:x)`);
+  mechanism parity needles (RunSubst variants, the depth-1
+  balance scan, verbatim copy loop, one-level recursion, the
+  inner alphabet) plus every pre-corrective grammar needle
+  re-pinned; consumer order + call-site counts unchanged;
+  F-LLM-REV-1-2 comment presence/absence; F-LLM-REV-1-3 live
+  anchors + stale anchors gone; re-aim census (14 union
+  files + 8 last-mod files + 5 `| llm-` files + ≥15 marker
+  files) and prior-admission preservation; merged recount
+  246/147,624/570/135 (kernel/src untouched).
+RE-AIMS (equal-or-greater, marked `Re-aim (llm-r1-corr)`):
+  14 SUCCESSORS unions +1 admit `pub mod r_llm_r1_corr;`
+  (r_lo_rev1 →23, r_plat_rev1 →17, r_plat_wire2_rev →8,
+  r_plat_wire2 →9, r_urt_r1_corr →24, r_u22 →12, r_u23 →7,
+  r_g17 →11, r_plat_wire_rev1 →14, r_pci_rev1 →21,
+  r_pci_rev1_corr →18, r_iommu_r1_corr →30, r_urt_rev1 →26,
+  r_plat_wire_r1_corr →13); 8 last-mod disjunctions admit it
+  (r_u22, r_u24, r_u25, r_u26, r_g18, r_llm_corr1,
+  r_llm_audit1, r_llm_rev1's own_mod); 5 `| llm-`-family
+  last-row gates admit `| llm-r1-corr |`; r_llm_rev1's stale
+  cells re-aimed (absent-arm → arm-present census, admit
+  probes → refusal probes, falsified-comment → restated
+  comment, stale anchors → live anchors); r_plat_wire2_rev's
+  f1 case table +1 each + membership assert; r_urt_audit1 +
+  r_llm_audit1 census counts re-aimed (assist_toolcall
+  1,259→1,400, shell 8,888→8,892, toolcall 2,461→2,464).
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  cargo check -p veridian-kernel --features pci-program
+  cargo check -p veridian-shared -p shell -p userland_rt
+GATE RESULTS (actual invocations + verbatim tails):
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test
+      --manifest-path /home/ubuntu/repos/veridian-os/
+      kernel/tests/r01a-host/Cargo.toml --lib
+    test result: ok. 4336 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 2.59s
+      (baseline run during the fix: 4330 passed / 6 failed —
+      the six were this lane's own unwritten sidecar, two
+      un-admitted unions, and three flat-needle breaks —
+      all closed before this commit)
+  $ tools/check-abi-freeze.sh
+    PASS: frozen surface identical to committed manifest
+    (assist_toolcall.rs grew +141 inside the convention's
+    grammar — the freeze manifest covers wire constants/tags,
+    which are untouched; reported honestly per the brief)
+  $ cargo check -p veridian-kernel
+    warning: `veridian-kernel` (bin "veridian-kernel")
+      generated 532 warnings
+        Finished `dev` profile [unoptimized + debuginfo]
+        target(s) in 2.72s
+  $ cargo check -p veridian-kernel --features pci-program
+    warning: `veridian-kernel` (bin "veridian-kernel")
+      generated 1014 warnings
+        Finished `dev` profile [unoptimized + debuginfo]
+        target(s) in 5.05s
+  $ cargo check -p veridian-shared -p shell -p userland_rt
+        Finished `dev` profile [unoptimized + debuginfo]
+        target(s) in 0.53s
+VERDICT: findings-closed — all three REV-LLM-1 findings CLOSED
+  on the sanctioned shape; the inner-census alphabet
+  (observation/production heads only) is the named deviation
+  from a literal "same union as the outer" reading — the
+  mandated probes themselves require it (rm ∈ the outer union
+  must refuse inside; echo ∉ the outer union must admit), so
+  the review's own probe table is the binding spec.
+TCG: not run this lane — the F-LLM-REV-1-1 pins drive the real
+  run_line_ok directly (the refusal decision IS the function);
+  pin-anchored + production-function evidence is the stronger
+  class for this stack.

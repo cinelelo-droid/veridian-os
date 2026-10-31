@@ -1,0 +1,18 @@
+[package]
+name = "blk-conf"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]
+veridian-shared = { path = "../../shared" }
+
+[[bin]]
+name = "blk-conf"
+path = "src/bin/blk-conf.rs"
+required-features = ["std"]

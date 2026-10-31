@@ -1,0 +1,167 @@
+# i2-corr — the i-rev-2 corrective (M-I2-1 + m-I2-1 + n-I2-1/2/3 discharge)
+# lane: corr/i2 off hoplite/parion-f1e092d0 (head 333b4192 — the
+#        i-rev-2 merge; implementation-lane discipline: the report's
+#        discharge is the architect's committed-flag design; parallel
+#        lanes U14/G14/a-v1-corr disjoint)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-d111895070fd407dbc4094413699c2a5)
+BASE: hoplite/parion-f1e092d0 @ 333b4192
+BRANCH: corr/i2
+COMMITS: corr i2: ×1
+SCOPE: kernel/src/sched/scheduler.rs — PENDING_EXIT_VSPACES rows are
+       (idx, vspace, committed) triples; record_pending_exit lands
+       the record uncommitted; mark_dying_commit_pending_exit flips
+       `dying` + the row's `committed` bit under ONE THREADS hold;
+       pending_exit_committed reader (bare read-only committed-only
+       scan); `was_dying || pending_exit_committed(thread_idx)` on
+       all three fail-closed gates. kernel/src/syscall/mod.rs — the
+       SYS_PROCESS_EXIT mark site calls the commit helper (indivisible
+       mark+commit; the exit cannot abort once destroy_cspace
+       succeeded). shell/src/main.rs — cmd_grep `n < want → io` covers
+       the got==0 fold (no `n == 0` arm in-loop — fs_copy convention);
+       fs_arm_err off-alphabet catch-all emits `err err`. Host-suite
+       pins r_i2_corr.rs ×13 + re-aims (r_i_rev2 ×7 + ledger END,
+       r_i_rev1 axis1 + END whitelist, r_i1_corr2 model/arms, r_s_audit1
+       grep arms, r_i1_corr/r_i_audit1/r_s_audit1/r_v_audit1 successor
+       whitelists → `| i` family, r42_2/r42_6 recount → 140,727).
+       TRACK-U-NATIVE-USERLAND.md `## U-ledger` row at END; this
+       sidecar; docs/ring0 recount rows (R0_14 §2/§3/§7,
+       UNSAFE_INVENTORY, COMP_INVENTORY, KERNEL_INVARIANTS — counts,
+       never normative text).
+VERDICT: DISCHARGED — every sanctioned arm landed; the committed-flag
+       discipline holds under one THREADS hold by construction (the
+       deleter reads dying + calls the reader under its own THREADS
+       hold — mark and commit are indivisible to the only reader that
+       can undo the mark). No record-mark gap shipped.
+
+ARMS DISCHARGED (anchors):
+(M-I2-1) committed-flag discipline — `PENDING_EXIT_VSPACES` is
+    `Mutex<[(usize, PhysAddr, bool); 8]>` (scheduler.rs:3801); the
+    record writes `(thread_idx, vspace, false)` at :3813 (speculative
+    — `destroy_cspace` may still abort; released on its failure);
+    `mark_dying_commit_pending_exit` at :3843 takes
+    `THREADS[thread_idx]` then sets `entry.tcb.dying = true` then the
+    table take then `slot.2 = true` — ONE hold spans the mark and the
+    commit (syscall/mod.rs:1276 — after destroy_cspace succeeded, so
+    committed flips only at the mark, never at record); the reader
+    `pending_exit_committed` at :3866 is
+    `.iter().any(|(idx,_,committed)| *idx == thread_idx && *committed)`;
+    the three gates restore `was_dying || pending_exit_committed
+    (thread_idx)` at :3503/:3513/:3523. Commit/release are idx-scoped
+    (n-I2-3: a recycled idx can't carry a stale committed flag; free
+    slots read `committed=false`, narrowing the latent idx-0 arm).
+    Lock order: the table is a bare scoped take at every site; the
+    only nests are THREADS→PENDING (the deleter's reader call and the
+    commit fn) — same one-way order, no inverse (grep-clean).
+    Arms verified: (a) straddler → committed=true → restore true;
+    (b) refusal while speculative → false → `was_dying` only;
+    (c) failure release → record gone → `was_dying`; (d) release on
+    erase + exit-failure clears committed rows; (e) reaper consume
+    clears — no committed residue post-reap.
+(m-I2-1) cmd_grep arm ordering — `n < want → D3_VFS_ERR_IO` FIRST
+    inside `while scanned < flen` (want ≥ 1 in-loop — the got==0
+    fold, first-word sentinel-alias, and transport lapse land the
+    typed io; the legit concurrent-truncate early-EOF reads io as a
+    race verdict); the `n == 0 → break` arm is gone — fs_copy's own
+    convention mirrored; no bound widened (`buf[..want]` scan stands).
+(n-I2-1) fs_arm_err catch-all — the `} else {` arm emits
+    `cmd: err err` + the `[SHELL] <cmd> err off-alphabet reply` COM1
+    note for non-CHUNK/non-ERR/non-lapse request replies — the bare
+    anomaly marker `fs_err_show` printed for this class before the
+    conversion; refusal totality restored (the marker, never a
+    verdict — the arm carries no trustworthy payload to decode).
+(n-I2-2) reproducer grew the window — Machine::process_exit composes
+    `exit_record` (uncommitted row) + `exit_mark_commit` (dying +
+    `committed` under one step); `exit_destroy_failed` carries the
+    rollback arm. Arm D asserts the deleter's refusal inside the
+    speculative-record window leaves the live thread unmarked —
+    FAILS under the pre-fix any-record ordering per the pin comment.
+    Arm E asserts the post-release refusal reads `was_dying` only.
+    Arms A–C stand.
+
+INTERLEAVINGS:
+(a) straddler — deleter marks pre-exit-mark, refuses post-mark:
+    committed=true → restore true → the exit's mark stands → reaper
+    refires (CLOSED — the committed record is indivisible with the
+    mark to the deleter's read).
+(b) M-I2-1's window — deleter marks + refuses while the record is
+    still speculative (destroy hasn't run/failed yet): committed=false
+    → `was_dying` only → the deleter revokes only its own mark; the
+    destroy then fails → release drains the row → live thread
+    unmarked (CLOSED — the inverse never installs).
+(c) post-release refusal — mark + refusal land after the failure
+    release drained the row: no record → `was_dying` only → revoked
+    (CLOSED — Arm E).
+(d) mark+commit vs deleter — any deleter reading under its THREADS
+    hold sees `dying` and `committed` together or not at all — the
+    writes happen under the mark's own THREADS hold (CLOSED by
+    construction — one hold, no observable gap).
+(e) reaper consume — the reaped exit's row clears to
+    `(0, ZERO, false)` — no committed residue; a recycled idx's fresh
+    record writes `false` (CLOSED — idx-scoped).
+
+RESIDUALS RECORDED VERBATIM:
+  n-I2-3 — the idx-0/empty-sentinel collision stands in-tree
+    unreachable: `slot.0 == 0` still reads empty so a record for idx
+    0 is un-recordable, and `pending_exit_committed(0)` still matches
+    every free slot — but the committed flag narrows it: a free slot
+    reads `committed=false`, so the unconditional over-mark arm now
+    needs a real committed idx-0 record (latent; idx 0 is never
+    deletable in-tree). The erase→release window stands (erase
+    precedes release inside delete_thread — a standing record on a
+    freed idx; commit/release are idx-scoped so a recycled idx can't
+    inherit the flag; in-tree unreachable). Discharged at anchor,
+    named verbatim per the report.
+  carries (the review's own carry rows — future sweep, NOT this
+    lane's scope): `exec_cat`'s can't-know arm silently claims
+    completeness (more=0 on SEEK-fail) where the shell's arm prints
+    `+? more` — toolcall-layer asymmetry; `fs_stat_typed`'s raw NEXT
+    pulls (len word fs_is_err-checked only — a DONE-aliased len
+    passes as a size; pre-existing, same sweep).
+  TCG-single-CPU bound — the ≥2-CPU interleavings (a deleter
+    concurrent with `current`) are mechanism-pinned at source +
+    host-modeled, never claimed on hardware (the review's own
+    evidence class).
+
+PINS: kernel/tests/r01a-host/src/r_i2_corr.rs ×13 — committed-field
+  anchors at record/commit/release sites; mark+commit one-hold
+  indivisibility + the record→destroy→release→mark→block ordering;
+  reader committed-only + ×3 call sites + the any-record reader gone;
+  the three deleter gates carry `pending_exit_committed` inside their
+  holds; release/erase/reaper clear committed rows; `slot.2 = true`
+  only at the mark + zero unconditional-false survivors; the table
+  bare except the two sanctioned THREADS→PENDING nests; the reader
+  called only inside the deleter's hold; Arm D anchors + fails-
+  pre-fix comment + A–C/E survivors; Arm E anchors; grep ordering
+  mirrors fs_copy + no zero arm; fs_arm_err catch-all; ledger END +
+  sidecar fields.
+  Re-aims at equal strength: r_i_rev2 — axis1 verbatim bodies
+    (3-tuple, record `,false`, release `,false`, committed-only
+    reader, the one-hold commit fn), axis2 fix anchor (window +
+    committed-flag seam), axis2 totality (committed ×3), axis3
+    idx-domain narrowed, axis4 model-grew (retain/destroy arms),
+    axis6 grep ordering (zero arm gone), axis9 catch-all, ledger
+    END→position+family; r_i_rev1 — axis1 post-ruling re-aim
+    (committed reader + 3-tuple + mark site) + END whitelist `| i`;
+    r_i1_corr/r_i_audit1/r_s_audit1/r_v_audit1 successor whitelists →
+    `| i` family (covers the i2-* generation); r_s_audit1 grep
+    n<want + zero-arm-gone; r_i1_corr2 model + reproducer arms;
+    r42_2 + r42_6 recount 140,679 → 140,727 (docs carry i2-corr
+    recount rows per the recount-tail convention).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → test result: ok. 3151 passed; 0 failed; 19 ignored
+      (+ 19 doctests) — 3138 held (3125 + 13 audit-vfs-1 rows in the
+      merged base) + r_i2_corr ×13
+  tools/check-abi-freeze.sh → PASS (exit 0) — no wire change;
+      kernel-internal + shell side only.
+  cargo check kernel + init + shell (x86_64-unknown-none) → clean.
+
+OBSERVABILITY: the M-I2-1 interleavings need ≥2 CPUs — mechanism-
+  pinned at source + host-modeled in the reproducer (Arm D/E), the
+  same evidence class the review itself used (no TCG leg exists;
+  TCG is single-CPU — the ≥2-CPU deleter-concurrent-with-current
+  window is pinned, never hardware-claimed).

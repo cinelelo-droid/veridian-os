@@ -1,0 +1,93 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: origin/wave1/integration @ 9f4d61ee (lane branched off 3340e4ad;
+      protect-leaf chain merged after branch — F-W5RN-REV-2's corrective
+      is already upstream; F-W5RN-REV-1 is not covered by the merge)
+BRANCH: rev/w5-sharedframe-rights-narrowing (worktree off feat head 95f9d896)
+LANE: hostile review of w5-sharedframe-rights-narrowing (feat head
+      95f9d896, PR #74 -> wave1/integration); read-only on production +
+      lane files; artifacts:
+      docs/reviews/REVIEW_W5_SHAREDFRAME_RIGHTS_NARROWING.md,
+      kernel/tests/r01a-host/src/r_rev_w5_sharedframe_rights_narrowing.rs
+      (+pub mod END decl, sorted MODS/ROWS), TRACK-U END row, this sidecar.
+VERDICT: REVISE — 0c/1M/1m/0n
+FINDINGS:
+  F-W5RN-REV-1 (M): sharedframe_map's bound consult keys on the leaf
+    BASE gpa — `gpa = sf.gpa_base() + page_index * 4096` (space.rs:7349)
+    feeds one `sharedframe_effective_bound(sf_id, gpa)` call (space.rs:7359).
+    A SharedNarrowBound recorded at an interior page of a requested
+    512-page / 262144-page leaf extent is never consulted. Reachable
+    escape (pinned in-model on both leaf classes): 4 KiB install at
+    interior page P -> protect(W,P,0) -> bound[P]=0 + demotion -> unmap
+    -> huge/1G install at covering base B commits WRITABLE over the
+    bound page — verbatim the "re-widen via unmap+remap" path the lane
+    claims closed. Pins: defect_m_w5rn_rev1_huge_extent_skips_interior_bound,
+    defect_m_w5rn_rev1_gigantic_extent_skips_interior_bound (expected-red).
+  F-W5RN-REV-2 (m): protect selection is page-exact `m.gpa == gpa_base`
+    (space.rs:8182) — a leaf install covering the named page is never
+    selected: leaf-only interior protect refuses
+    InvalidMapping("window page has no installed translations") despite
+    the live leaf translation, and under leaf+4 KiB coexistence
+    protect(W,P,0) demotes only the 4 KiB side while bound[P] records
+    and the leaf keeps P writable — silent defeat. Corrective already
+    merged upstream via the protect-leaf interval coverage
+    (`SharedInstall.leaf_pages`) at 9f4d61ee — counted because the
+    reviewed artifact falsifies its claim at head; integrator's re-aim
+    carries the fix. Pin: defect_m_w5rn_rev2_interior_protect_misses_covering_leaf
+    (expected-red here, greens on merge).
+VERIFIED SOUND (hostile hunt, all re-derived):
+  chain fixpoint generation-exact + dedup + 64-cap; dead-middle-link
+  unreachable via CDT cascade; demote-only both arms; ledger gen-exact,
+  id-wide evict on free, intersect-only repeat, records-first fail-closed
+  at 256; m.map_flags & new_flags strips door leaf bits harmlessly (leaf
+  select keys backing.size_bits — A-D1-7 arm); re-entry excluded by
+  &mut self; derive-time installs on other roots covered (window-keyed);
+  cap.rights never written — zero wire drift (shared/, libveridian/,
+  kernel/src/syscall/, conformance/, freeze doc + manifest byte-identical);
+  census re-aims honest: kernel/src 153,823 / cap/ 15,230 / `| ` rows 490
+  (all re-derived live); PT-leg model/production consistent.
+NON-FINDINGS: debug_assert!-side-effect at space.rs:8399 is pre-existing
+  (identical at base 3340e4ad:8131 — inherited); bound-consult ordering
+  precedes structural refusals (observation only).
+GATES:
+  host suite baseline at feat head 95f9d896 (stash-verified):
+    7222 passed / 75 failed / 19 ignored — all 75 integrator-owned
+    expected-red (prior lanes' re-aimed census literals: TRACK-U `| `-row
+    490-vs-489 drift cells, merge-union cells, recount cells,
+    evidence/bookkeeping END cells). Zero functional failures.
+  host suite at rev head:
+    7226 passed / 79 failed / 19 ignored — delta +4 failures vs baseline:
+      +3 this lane's expected-red defect pins (F-W5RN-REV-1 x2,
+        F-W5RN-REV-2 x1 — confirmed in-model: huge leaf committed
+        Ok(8600420352), 1 GiB leaf committed Ok(20401094656) over the
+        bound interior page; interior protect demoted 1 of 2 installs);
+      +1 r_w5_sharedframe_rights_narrowing::tracker_census — the lane's
+        own `| `-row cell drifts 490 -> 491 on this diff's END row
+        (integrator-owned expected-red per review-lane convention,
+        NOT re-aimed).
+      slicers_terminate_indent_aware re-aimed 32 -> 33 (cell changed by
+        this diff — rev pin file carries one indent-aware slicer).
+      Remaining 75 = integrator-owned baseline set (unchanged).
+  bash tools/check-abi-freeze.sh: PASS (3/3 — amendment-covered drift,
+    provenance walk empty, frozen surface identical to committed manifest)
+  cargo check -p veridian-kernel --target x86_64-unknown-none:
+    Finished `dev` profile (warnings only — 545 pre-existing); PASS.
+--- verbatim tails ---
+  $ cargo test --lib (rev head):
+    test r_rev_w5_sharedframe_rights_narrowing::tests::tracker_census ... ok
+    test r_rev_w5_sharedframe_rights_narrowing::tests::wire_surface_unchanged ... ok
+    test r_rev_w5_sharedframe_rights_narrowing::tests::bound_gate_4k_remap_refuses ... ok
+    test r_rev_w5_sharedframe_rights_narrowing::tests::evidence_and_bookkeeping ... ok
+    test r_rev_w5_sharedframe_rights_narrowing::tests::chain_and_ledger_source_anchors ... ok
+    defect_m_w5rn_rev1_huge_extent_skips_interior_bound: F-W5RN-REV-1: huge leaf at a base covering a bound interior page committed Ok(8600420352) — the demotion was re-widened via unmap+remap
+    defect_m_w5rn_rev1_gigantic_extent_skips_interior_bound: F-W5RN-REV-1: 1 GiB leaf covering a bound interior page committed Ok(20401094656) — the demotion was re-widened via unmap+remap
+    defect_m_w5rn_rev2_interior_protect_misses_covering_leaf: F-W5RN-REV-2: interior protect demoted 1 installs — the covering leaf escaped selection (left: 1, right: 2)
+    test result: FAILED. 7226 passed; 79 failed; 19 ignored; 0 measured; 0 filtered out; finished in 11.38s
+  $ cargo test --lib (feat head 95f9d896, stash baseline):
+    test result: FAILED. 7222 passed; 75 failed; 19 ignored; 0 measured; 0 filtered out; finished in 11.20s
+  $ bash tools/check-abi-freeze.sh:
+    PASS (bound proof @ 3340e4aded46) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 3340e4aded46 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+  $ cargo check -p veridian-kernel --target x86_64-unknown-none:
+    warning: `veridian-kernel` (bin "veridian-kernel") generated 545 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.74s

@@ -1,0 +1,41 @@
+TIMESTAMP: 2026-09-28T15:33:14Z
+BRANCH: feat/echo-bounds
+BASE: 7abc68ea7c690dbc9c82f7781fbd0d1372d17542
+TREE: dirty
+FLAGS: timeout=1800 skip_build=0 keep=1 memory=256M display=0 echo_readback=1 esp=target/runs/<RUN>/esp disk=target/runs/<RUN>/d1.img
+COMMAND: qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -no-reboot -no-shutdown -device intel-iommu,intremap=on,caching-mode=on -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=none,id=testdrv,format=raw,file=target/runs/<RUN>/d1.img -drive format=raw,file=fat:rw:target/runs/<RUN>/esp -chardev pipe,id=com1,path=kernel/logs/solo-integration/echo-bounds.serial.com1 -serial chardev:com1 -display none -drive if=pflash,format=raw,unit=0,file=/usr/share/OVMF/OVMF_CODE_4M.fd,readonly=on -drive if=pflash,format=raw,unit=1,file=target/runs/<RUN>/OVMF_VARS.fd
+TIMEOUT: 1800s
+FEATURES: kernel=r02b-i1-logical-topology,pci-program,iommu-program-confirm init=blk-conf-profile assistant=0
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/echo-bounds.serial.com1 (-serial chardev:com1)
+QEMU_PID: 80591
+lf_injected=1
+mode=claimed
+probes_injected=ls,ps,run bye 7,run nosuchprobe rx_bytes=32319
+echo_injection_offset=33116
+echo_injected=export ECHO_V=lit
+echo_injected=run echo a b
+echo_injected=run echo
+echo_injected=run echo --envp ECHO_V=lit
+echo_injected=run echo --envp ECHO_V=zzz
+echo_injected=run --bare echo
+echo_injected=run echo a b c d e f g h
+echo_injected=run echo --envp
+echo_injected=for v in 1 2 3 4 5 6 7 8; do export EN_V$v=x; done
+echo_injected=run echo
+echo_injected=for v in 1 2 3 4 5 6 7 8; do unset EN_V$v; done
+echo_injected=run echo
+stop_reason=echo-readback-complete
+log_bytes=34050
+log_sha256=e868f74d2177893b2ebcf92dc54aee59759a920437d968b99802599852d53c8c
+PASS: argv bound refused; missing-arg pid=14 code=32; envp overflow refused; recovery pid=15 code=1
+echo_gate=pid-bound-3-1-30-31-9-32+bounds-refusals+recover
+VERDICT: PASS
+GATES: Python verifier fixtures 7/7 PASS; host suite pending in this sidecar revision — see lane PR gates; ABI freeze PASS; kernel/userland cargo checks PASS; QEMU TCG PASS bound to injection offset 33116.
+TCG_COMMAND: tools/check-echo-readback.sh --keep --timeout 1800 --log kernel/logs/solo-integration/echo-bounds.serial.log
+TCG_CONFIG: -accel tcg -cpu max -machine q35 -display none -device intel-iommu,intremap=on,caching-mode=on -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -chardev pipe,id=com1
+TCG_RAW_SERIAL_SHA256: e868f74d2177893b2ebcf92dc54aee59759a920437d968b99802599852d53c8c
+TCG_SERIAL_NORMALIZATION: none; committed copy is the raw capture byte-for-byte so --from-offset re-verifies it
+TCG_SERIAL_SHA256: e868f74d2177893b2ebcf92dc54aee59759a920437d968b99802599852d53c8c
+TCG_SERIAL_PATH: kernel/logs/solo-integration/echo-bounds.serial.log
+TCG_INJECTION_OFFSET_RAW: 33116
+TCG_RESULT: PASS: argv bound refused; missing-arg pid=14 code=32; envp overflow refused; recovery pid=15 code=1
