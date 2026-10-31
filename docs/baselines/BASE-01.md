@@ -79,3 +79,10 @@ O teste Python inclui a recusa de um exit 126, alem de frames perdidos,
 marcadores truncados/fora de ordem/concatenados, citacoes e faults tardios.
 O diretorio original da campanha foi conservado e a campanha corrigida usa
 `/workspace/scratch/base01-campaign-corrected`.
+
+A segunda campanha passou os gates host/build mas QEMU terminou antes do boot
+com `Block node is read-only`: faltava readonly=on no frontend do disco FAT.
+Corrigiu-se exclusivamente o argumento de arranque do runner, mantendo o backend
+fat:ro. As duas tentativas ficam conservadas. A campanha completa final usa
+`/workspace/scratch/base01-campaign-final`; a identidade da imagem sera comparada
+com a tentativa anterior ao boot.

@@ -263,7 +263,7 @@ class Campaign:
                     "-machine", "q35", "-m", "256", "-display", "none", "-net", "none",
                     "-no-reboot", "-no-shutdown", "-drive", "if=pflash,format=raw,readonly=on,file=" + str(args.ovmf_code),
                     "-drive", "if=pflash,format=raw,file=" + str(run / "vars.fd"),
-                    "-drive", "format=raw,file=fat:ro:" + str(self.out / "esp"),
+                    "-drive", "format=raw,readonly=on,file=fat:ro:" + str(self.out / "esp"),
                     "-serial", "file:" + str(log)]
             if args.qemu_data_dir:
                 argv += ["-L", str(args.qemu_data_dir)]
