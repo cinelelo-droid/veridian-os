@@ -1,0 +1,147 @@
+timestamp_start=2026-09-25T07:06:09+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=5400
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u33-arith.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u33-arith.com1.in, guest TX drained from kernel/logs/solo-integration/u33-arith.com1.out
+script=LF for console evidence client at 'irq4 armed'; boot leg before injection: 'tmpfs epoch bound' -> 'rc name=rc' -> 'rc: no file' -> 'rc_lines=0 rc_err=0' -> first prompt; then: help (the '$((expr)) / expr / let' row listed); expansion legs: 'ARITH-$((1+2*3))' -> ARITH-7, 'P-$((10/3))-R$((10%3))' -> P-3-R1, 'a=5; echo A2-$((a*2))' -> A2-10, UNSET-1 (unset -> 0), CMP-1-0-1-0, SC-0-1 (lazy && / ||), N-3-U-6 (unary), QQ-6 (quoted); scripting: while-counter W0 W1 W2, IFGT; expr 4 '*' 5 -> 20, EXPR-$(expr 6*7) -> EXPR-42, let j=3*4 -> LET-12, expr 0 -> Z-1 / expr 7 -> NZ-0 (POSIX exit class), PRE-6-POST mid-word splice, expr 1 + 1 | wc -l -> pipe stages=2; typed refusals: arith: div-zero (x2), arith: not-numeric, arith: op (x4), arith: overflow, arith: parse (x2), arith: too-deep, subst: too deep, expr: err malformed, let: err malformed; 'exit' -> 'cmd=exit' + 'console epoch released' + '[SHELL] parked'
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 07:06:09 up 47 min,  0 users,  load average: 1.83, 1.90, 1.15
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u33-arith.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u33-esp4 -drive file=/tmp/u33-disks/u33_d1.20106.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u33.XpPBNI.fd -display none
+note=TCG emulated-evidence for Track U.33 — shell arithmetic: `$((expr))` expands inside the existing expansion pass, `expr`/`let` ride the SAME pure recursive-descent i64 evaluator (never a second engine — the G17 lesson); ops + - * / %, parens, unary minus, comparisons and &&/|| as 1/0 (lazy short-circuit: the skipped side parses but never evaluates); SHELL_VAR resolution — unset/EMPTY -> 0, garbage -> arith: not-numeric; checked ops -> arith: overflow (i64::MIN edges refuse, never wrap); bounds ARITH_EXPR_MAX=64 (too-long) / ARITH_DEPTH_MAX=8 (too-deep); unlisted ops (**, <<, >>, &, |, ~, ++, --, =, ?:, !) -> arith: op; `$((` inside `$( )` meets the shared walker's ONE-level subst bound (subst: too deep — the existing rules verbatim, no special casing); expr exit class POSIX (0 -> fail, nonzero -> ok); let stores via the U19 assign path; expr joins U21_PRODUCE_ONLY (24); all client-side — zero wire changes, no 0x4B minted, R-U-4 intact; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@567 -> [CONSOLE] irq4 fired@830
+iter1_order_pair_ok=[CONSOLE] close ack@847 -> [SHELL] console hello ack ver=1@852
+iter1_order_pair_ok=[D3] blk provider registered@476 -> [VFS] blk provider endpoint ok@574
+iter1_order_pair_ok=[D3] vfs registered@807 -> [ASSIST] WGT_OPEN name=model.gguf@829
+iter1_order_pair_ok=[SPAWN] door thread armed@588 -> [SPAWN] registered as pm@612
+iter1_order_pair_ok=[SHELL] console hello ack ver=1@852 -> [SHELL] tmpfs epoch bound@860
+iter1_order_pair_ok=[SHELL] tmpfs epoch bound@860 -> [SHELL] rc name=rc@861
+iter1_order_pair_ok=[SHELL] rc name=rc@861 -> [SHELL] rc: no file@864
+iter1_order_pair_ok=[SHELL] rc: no file@864 -> rc_lines=0 rc_err=0@865
+iter1_order_pair_ok=rc_lines=0 rc_err=0@865 -> [SHELL] prompt up@866
+iter1_order_pair_ok=[TMPFS] serving door=97@580 -> [SHELL] cmd=help@948
+iter1_order_pair_ok=[SHELL] prompt up@866 -> [SHELL] cmd=help@948
+iter1_order_pair_ok=[SHELL] cmd=help@948 -> ARITH-7@5317
+iter1_order_pair_ok=ARITH-7@5317 -> P-3-R1@5365
+iter1_order_pair_ok=P-3-R1@5365 -> A2-10@5403
+iter1_order_pair_ok=A2-10@5403 -> UNSET-1@5438
+iter1_order_pair_ok=UNSET-1@5438 -> CMP-1-0-1-0@5510
+iter1_order_pair_ok=CMP-1-0-1-0@5510 -> SC-0-1@5559
+iter1_order_pair_ok=SC-0-1@5559 -> N-3-U-6@5603
+iter1_order_pair_ok=N-3-U-6@5603 -> QQ-6@5637
+iter1_order_pair_ok=QQ-6@5637 -> W0@5716
+iter1_order_pair_ok=W0@5716 -> W1@5722
+iter1_order_pair_ok=W1@5722 -> W2@5728
+iter1_order_pair_ok=W2@5728 -> IFGT@5792
+iter1_order_pair_ok=IFGT@5792 -> [SHELL] cmd=expr@5819
+iter1_order_pair_ok=[SHELL] cmd=expr@5819 -> EXPR-42@5863
+iter1_order_pair_ok=EXPR-42@5863 -> LET-12@5903
+iter1_order_pair_ok=LET-12@5903 -> Z-1@5938
+iter1_order_pair_ok=Z-1@5938 -> NZ-0@5979
+iter1_order_pair_ok=NZ-0@5979 -> PRE-6-POST@6019
+iter1_order_pair_ok=PRE-6-POST@6019 -> [SHELL] pipe stages=2@6052
+iter1_order_pair_ok=[SHELL] pipe stages=2@6052 -> arith: div-zero@6085
+iter1_order_pair_ok=arith: div-zero@6085 -> arith: not-numeric@6146
+iter1_order_pair_ok=arith: not-numeric@6146 -> arith: op@6176
+iter1_order_pair_ok=arith: op@6176 -> arith: overflow@6277
+iter1_order_pair_ok=arith: overflow@6277 -> arith: parse@6310
+iter1_order_pair_ok=arith: parse@6310 -> arith: too-deep@6372
+iter1_order_pair_ok=arith: too-deep@6372 -> subst: too deep@6406
+iter1_order_pair_ok=subst: too deep@6406 -> expr: err malformed@6440
+iter1_order_pair_ok=expr: err malformed@6440 -> let: err malformed@6442
+iter1_order_pair_ok=let: err malformed@6442 -> [SHELL] cmd=exit@6461
+iter1_order_pair_ok=[SHELL] cmd=exit@6461 -> [SHELL] parked@6463
+iter1_order_pairs=all_honored
+iter1_detail_missing=registered (virtio-blk, D3 provider)
+iter1_detail_missing=registered - VRD1FS ro
+iter1_detail_missing=registered - RAM arena rw
+iter1_detail_found=[SHELL] rc: no file
+iter1_detail_found=rc_lines=0 rc_err=0
+iter1_detail_found=[SHELL] prompt up
+iter1_detail_found=ARITH-7
+iter1_detail_found=P-3-R1
+iter1_detail_found=A2-10
+iter1_detail_found=UNSET-1
+iter1_detail_found=CMP-1-0-1-0
+iter1_detail_found=SC-0-1
+iter1_detail_found=N-3-U-6
+iter1_detail_found=QQ-6
+iter1_detail_found=W0
+iter1_detail_found=W1
+iter1_detail_found=W2
+iter1_detail_found=IFGT
+iter1_detail_found=EXPR-42
+iter1_detail_found=LET-12
+iter1_detail_found=Z-1
+iter1_detail_found=NZ-0
+iter1_detail_found=PRE-6-POST
+iter1_detail_found=[SHELL] pipe stages=2
+iter1_detail_found=[SHELL] arith tag=
+iter1_detail_found=arith: div-zero
+iter1_detail_found=arith: not-numeric
+iter1_detail_found=arith: op
+iter1_detail_found=arith: overflow
+iter1_detail_found=arith: parse
+iter1_detail_found=arith: too-deep
+iter1_detail_found=subst: too deep
+iter1_detail_found=expr: err malformed
+iter1_detail_found=let: err malformed
+iter1_detail_found=[SHELL] var set i
+iter1_detail_found=[SHELL] var set a
+iter1_detail_found=[SHELL] var set j
+iter1_detail_found=[SHELL] cmd=expr
+iter1_detail_found=[SHELL] cmd=let
+iter1_detail_found=[SHELL] cmd=[
+iter1_detail_found=[SHELL] cmd=wc
+iter1_detail_found=[SHELL] cmd=exit
+iter1_detail_found=console epoch released
+iter1_detail_found=[SHELL] parked
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_expr_cmd_count=7
+iter1_let_cmd_count=2
+iter1_bracket_cmd_count=5
+iter1_echo_cmd_count=17
+iter1_wc_cmd_count=1
+iter1_pipe_stages_count=1
+iter1_div_zero_count=2
+iter1_not_numeric_count=1
+iter1_op_count=4
+iter1_overflow_count=1
+iter1_parse_count=2
+iter1_too_deep_count=1
+iter1_subst_too_deep_count=1
+iter1_arith_tag_count=11
+iter1_var_set_i_count=4
+iter1_shell_cmd_count=34
+iter1_prompt_count=34
+iter1_rx_byte_count=688
+iter1_busy_err_count=46
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=0
+iter1_timeout_status=not_timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=4628abef3ba8a0eaf3ee8ecb191dceddb7c02e8efa41fa06b71f96d537beec58
+timestamp_end=2026-09-25T07:29:19+00:00
+exit_status=0
+VERDICT=PASS — U33 arithmetic legs green: 0 expansion (precedence/parens/unary/vars/lazy && || / quoted), while-loop counter + exit-code arithmetic, expr POSIX surface + exit class, let assign path, mid-word + -capture legs, pipe produce stage, and every typed arith:/subst: refusal on the wire

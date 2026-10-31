@@ -1,0 +1,30 @@
+TIMESTAMP=2026-09-25T15:15Z
+RUNNER=devin-lane audit-mm-1 (32nd dedicated audit cycle)
+BASE=hoplite/parion-f1e092d0 @ 2f12ca96
+BRANCH=audit/mm-1
+COMMITS=1 (`audit mm-1:` — single commit per lane convention)
+SCOPE=kernel/src/mm/ (10 files / 5,471 LoC: vmm 1886, pmm 1214, tlb 879, usercopy 323, user_range 24, tlb_protocol 194, tlb_targets 56, address 382, frame 150, mod 363; 64 lexical unsafe, 17 asm!) + consumers (cap/space.rs 10,788 LoC, init/src/loader.rs 4,156 LoC, syscall doors, #PF fault-forward, delete_thread stack reclaim)
+METHOD=adversarial read-only full-file audit; every PTE-install/remove/re-flag door traced; alloc/free counterparts; TLB-invalidation decisions traced to shootdown protocol; user-VA arithmetic recomputed vs canonical bounds; prior fix-shapes (F-MEM-1-1..7, F-22-13, F-LO-1-3, C2-N1/N2, F-ARCH-REV, i1-corr2/M-I1-1, a-sys-corr) re-verified and NOT re-filed.
+PINS=kernel/tests/r01a-host/src/r_mm_audit1.rs (+`pub mod r_mm_audit1;` at lib.rs END) — 14 pins: report shape+verdict, measured cluster census, F-1-1 try_lock+guard+call-site needles, F-1-2 no-invalidation bound, F-1-3 PDPT no-PS, F-1-4 telemetry P|U, F-1-5 leaf-only contract, nit needles x5, verified-consistent anchors, ledger END+sidecar, own-mod-last+marker, kernel/src recount cell, re-aim census+size mirror
+VERDICT=findings-filed 0c/2M/3m/5n — F-MM-1-1 major (update_vspace_affinity try_lock drops affinity under contention → destroy guard can see a running vspace as inactive through the documented non-atomic binder-scan→destroy window), F-MM-1-2 major (map_mmio_region installs/splits/re-flags PTEs with zero TLB invalidation); minors: PDPT no-PS walk, telemetry page executable, leaf-only U/S contract; nits: MAP_ANON flag bits, selected[4] coupling, FRAME_PROTECT two-hold gap, phys-only destroy arm, partial-write residue.
+GATES=
+  [1] host pin suite
+      $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  [2] ABI freeze
+      $ bash tools/check-abi-freeze.sh
+  [3] kernel check
+      $ cargo check -p veridian-kernel
+
+---- verbatim tails ----
+
+[1] host pin suite
+test result: ok. 4490 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 3.43s
+
+[2] tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+[3] cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 529 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 43 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.00s
+
+HOLD DISCHARGE=none — findings only, no fixes minted.

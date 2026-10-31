@@ -1,0 +1,38 @@
+LANE: rev-door-3-l1-1 — hostile review of corr/door-3-l1 (merged)
+TIMESTAMP: 2026-09-28 UTC
+BASE: origin/hoplite/parion-f1e092d0 @ 5bd6e5b6 (merge door-3-l1)
+BRANCH: rev/door-3-l1-1
+VERDICT: REVISE — 0c/0M/0m/1L/3n (docs/audits/REV-DOOR3-L1-1.md)
+  L-D3L1-1 (L): the BUDGET `const _: ()` proof re-derives arm_budget's
+  staged word list in spawn_pool.rs — a second staging site or new word
+  in spawn_door.rs escapes the sweep with a green build. Defect pin
+  asserts the shared-enumerator fix shape and fails at current truth.
+GATES: (verbatim tails below)
+  1. host suite (cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>
+     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib)
+     -> test result: FAILED. 6499 passed; 3 failed; 19 ignored
+        (expected failures: r_rev_door_3_l1_1::defect_budget_proof_unhooked_from_staging
+         [L-D3L1-1 defect pin — by design] and
+         r_rev_uart_rx_1::defect_con_simulate_type_unbounded_elevated_wait
+         [R-URX-1 defect pin — pre-existing]; plus this file's
+         lane_bookkeeping tail check before this sidecar was final —
+         re-verified PASS below)
+  2. bash tools/check-abi-freeze.sh -> exit 0:
+     PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+     PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+     PASS: frozen surface identical to committed manifest (regen provenance verified)
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     (+ --features virtio, --features bringup-self-tests, --features iommu-program)
+     + cargo check -p veridian-shared / shell / userland_rt / assistant /
+     init / registry / bootcheck / pm -> all 12 exit=0
+  4. crate tests (cd /tmp, same env):
+     crates/veridian-vfs-core: test result: ok. 1191 passed; 0 failed
+     crates/microtensor-core: test result: ok. 63 passed; 0 failed
+     crates/microtensor-kv-cache: test result: ok. 15 passed; 0 failed
+     all exit=0
+
+GATES:EVIDENCE
+[GATE-1 re-run after sidecar write]
+test result: FAILED. 6500 passed; 2 failed; 19 ignored; 0 measured; 0 filtered out
+failures: r_rev_door_3_l1_1::tests::defect_budget_proof_unhooked_from_staging
+          r_rev_uart_rx_1::tests::defect_con_simulate_type_unbounded_elevated_wait

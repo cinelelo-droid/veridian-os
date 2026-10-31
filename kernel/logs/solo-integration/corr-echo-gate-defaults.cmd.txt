@@ -1,0 +1,6 @@
+TIMESTAMP: 2026-09-28T17:10:00Z
+BASE: f3b3d88d (rev/echo-gate-chain head)
+BRANCH: corr/echo-gate-defaults
+SCOPE: tools/verify-echo-readback.py — offset mandatory on both surfaces: verify(serial, stage, from_offset) required-positional + argparse --from-offset required=True (n-EGC-2), straddle binding disclosed in-function; tools/check-boot-smoke.sh — the three default-bound verify calls now name --stage envp-recover (m-EGC-1); all in-tree callers bind the offset — pin subprocess calls, runpy harnesses (n-EGC-3); pin file r_corr_echo_gate_defaults + lib.rs END/MODS/ROWS admissions + TRACK-U END row + census re-aim 438->439
+GATES: Python verifier fixtures 7/7 PASS under the mandatory signature; offsetless CLI refused at argparse, offsetless verify() raises TypeError; committed serial triad re-verifies at --from-offset 34041 (bare) / 33543 (bare0) / 33116 (envp-recover); host suite 6854 passed; 0 failed; 19 ignored; exit 0 (review defect pins m-EGC-1/n-EGC-2/n-EGC-3 green at repaired truth); ABI freeze PASS; cargo check kernel ×4 profiles + userland crates PASS; no TCG re-run (tool-surface corrective only — the wire/runner bytes are unchanged beyond the explicit --stage naming; the committed serial evidence stands)
+VERDICT: host-only corrective; three review defect pins (m-EGC-1, n-EGC-2, n-EGC-3) re-derived at repaired truth

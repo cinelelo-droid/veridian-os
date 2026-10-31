@@ -1,0 +1,212 @@
+TIMESTAMP: 2026-09-24T05:35Z
+RUNNER: devin session devin-a90683b797c94fafb0a8320df4fbeb28 (review lane)
+BASE: hoplite/parion-f1e092d0 @ b2af02fb (merged tip — carries a-plat-corr
+  at corrective 7f66b946)
+BRANCH: review/plat-1
+COMMITS:
+  review plat-rev-1: ×18 — pins r_plat_rev1.rs at lib.rs END, report
+  docs/reviews/REV-PLAT-1.md, `| plat-rev-1 |` row at ## U-ledger END,
+  this sidecar.
+SCOPE: adversarial + fidelity review of `corr a-plat-corr`
+  (docs/corr/PLAT-1-CORRECTIVE.md; corrective 7f66b946, reviewed at
+  merged tip b2af02fb). Read-only on kernel/src, user/, init/,
+  bootloader/, shared/ — reported, never fixed. Edits:
+  r_plat_rev1.rs, lib.rs END mod, REV-PLAT-1.md, TRACK-U row, this
+  sidecar.
+METHOD: mechanical re-derivation on merged truth — literal censuses
+  over kernel/src (interrupt_source readers, `as u16` sites in
+  platform/, `message: 0` fabrication sites, setter assignments,
+  cfg-twin bound literals, reader call-site counts), gate-ordering
+  positions inside interrupt_msi_bind/author_bar_window/
+  join_iommu_inventory, fn-body slices for per-arm verification,
+  feature-graph resolution diff (pci-program chain → the
+  module-defining cfg on `pub mod wiring`), recount by byte census.
+
+AXIS EVIDENCE (abbreviated; full table in REV-PLAT-1.md):
+  1 mechanism COMPLETE: kernel/src census — exactly 3
+    `.interrupt_source()` call sites, all excluded-gated
+    (declares_msi `!record.interrupt_source_synthetic()` →
+    KindAbsent; isa_line_declared `!device.interrupt_source_synthetic()`;
+    deliver_irq `synthetic || != source` → IrqNotDeclared) + 1
+    flag-stripping accessor map (`resolve_interrupt_source`, zero
+    kernel/src callers — filed). irq_sources() readers consume only
+    authored entries (LegacyIsaLine) or the declares_msi MSI arm.
+    PASS.
+  2 MSI_BIND door end-to-end: `table_index > 0x7FF` precedes
+    `as u16`; CNode root → VirtioDevice cap → WRITE → CDT live →
+    binding_of/owner_of owner match → CLAIM_HANDLE_TAG decode /
+    virtio handoff leg → declares_msi → Notification+WRITE+cap_usable
+    → msi_vector_alloc → iommu::msi_bind_route — all positional.
+    Non-virtio stub twin fails closed CapPlumbing. PASS.
+  3 leg (b) honest-minimum: `new` defaults the flag false; private
+    field; with_synthetic_interrupt_source is the ONLY `=` writer and
+    sets true only — no unmark path; Clone+Copy keeps it across
+    `.copied()`; join skips extant ids before authoring; no
+    serialization drops it. Residuals filed (below). PASS with nits.
+  4 F-1 parity: acpi_pci_dma.rs segment arm = read_u32_le(.., 28) →
+    u16::try_from(raw_segment) → InvalidIortPciSegment{value:
+    raw_segment} → `rc_segment != host.segment` continue — same
+    error type/value/ordering as the acpi_pci_msi.rs twin's
+    read_u32(rc.bytes(), 28) arm; `as u16` census in both files = 0.
+    PASS.
+  5 F-3 dedupe: author_mmio_window Ok(false) identical /
+    Err(InvalidMemoryOverlap) overlap / Ok(true) newly;
+    author_bar_window adds usize::from(newly) — re-declare +0;
+    `slots_used >= MAX_MMIO_WINDOWS` precedes the author call. PASS.
+  6 F-4 bound unified: `topology.cpus.len() > cpu_apic_ids.len()`
+    refuse + `cpu_apic_ids[..cpu_count]` dedup + `cpu_count <
+    cpu_apic_ids.len()` store — each needle exactly ×2 (both cfg
+    twins); `cpu_count.min(64)` ×1 confined to vacuous online_mask.
+    PASS.
+  7 F-5 compile: `cargo check -p veridian-kernel --features
+    pci-program` finished clean (dev profile, 16s, warnings
+    baseline-only). Feature-resolution diff = one line: pci-program
+    += "r02b-i1-logical-topology" — the module-defining gate
+    (`#[cfg(feature = "r02b-i1-logical-topology")] pub mod wiring`);
+    chain r02b-i1 → r02a1 → r02a-madt-shadow → acpi is the coarsest
+    seam available. PASS.
+  8 evasion census: `as u16` in platform/ = 12 sites — all widenings
+    under bound/precondition (probe.line, index, location.*, domain,
+    mask, entry_count) or masked field extractions; no unfielded
+    truncation. `message: 0` fabrication census = the marked join +
+    the two selftest sites (filed). PASS.
+  9 fidelity: r_plat_corr needles re-derive; r_plat_audit1 carries 9
+    `Re-aim (a-plat-corr)` markers at fixed-truth strength; recount
+    246/146,647/570/135 byte-exact. PASS.
+
+FINDINGS (filed, never fixed — this lane is read-only on src):
+  F-PLAT-REV-1-1 (nit): virtio/boot_selftest.rs:125 and :422 author
+    fabricated `InterruptSource::PciMsi { bdf, message: 0 }` primaries
+    through PlatformDevice::new — `interrupt_source_synthetic`
+    defaults FALSE = half-minted entries of the F-PLAT-1-2 class.
+    Doubly latent: those manifests never feed claim_inventory_tree()
+    (the gate's tree is state.device_tree alone) and deliver_irq has
+    zero production callers (deliver_mmio is the only broker method
+    exercised).
+  F-PLAT-REV-1-2 (nit): the marker is opt-in on a non-closed surface.
+    (a) DeviceTree::resolve_interrupt_source returns
+    Option<InterruptSource> WITHOUT the synthetic witness — a caller
+    cannot check a flag it is not given (pub, zero kernel/src
+    callers, one host-test caller). (b) irq_sources entries carry no
+    synthetic concept — push_irq_source validates only the
+    LegacyIsaLine bound and accepts PciMsi/PciMsiX unvalidated;
+    declares_msi's second arm mints on any authored entry. Latent:
+    every production author passes probed/declared LegacyIsaLine.
+
+PINS: kernel/tests/r01a-host/src/r_plat_rev1.rs — 18 tests at
+  lib.rs END (`pub mod r_plat_rev1;`). Fixed-truth anchors
+  re-derived (declares_msi gate shape + door ordering + stub parity,
+  both consumer exclusions, reader census, marker field/setter/copy,
+  join mark + no-replace ordering, IORT try_from twin parity,
+  Ok(newly) dedupe + bound ordering, unified madt bound ×2 twins,
+  pci-program feature seam, platform as-u16 census), both residuals
+  frozen with evidence, re-aim strength + report shape + verdict
+  cells, ledger-row-END + `| plat` successor whitelist, sidecar
+  fields, recount cell.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --features pci-program
+VERDICT: REVISE (0c/0M/0m/2n)
+
+GATE RESULTS (verbatim tails):
+---
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+---
+$ cargo check -p veridian-kernel --features pci-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.08s
+---
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 4060 passed; 61 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 2.22s
+All 18 r_plat_rev1 pins PASS. All 61 failures are prior-lane
+successor-whitelist END pins tripped by the NEW `| plat` family
+(the `| plat-rev-1 |` row + `pub mod r_plat_rev1;` at lib.rs END) —
+expected fallout, none re-aimed. Failure classes verbatim —
+`ledger row after <lane> not whitelisted: | plat-rev-1 |` /
+`an unexpected U-ledger row follows <lane>` /
+`unexpected mod after <lane>: pub mod r_plat_rev1;`:
+failures:
+    r_arch_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_boot_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_cap_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_cap_rev1::tests::rev_ledger_row_at_end
+    r_cnode_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_iommu_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_iommu_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_iommu_r1_corr::tests::corr_report_ledger_row_and_sidecar_present
+    r_iommu_r1_corr::tests::rev1_and_sibling_pins_re_aimed
+    r_iommu_rev1::tests::report_shape_verdict_ledger_sidecar
+    r_ipc_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_rev1::tests::rev1_ledger_row_at_end_whitelist_propagation_and_sidecar
+    r_lo_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_lo_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_lo_rev1::tests::ledger_row_at_end_and_sidecar_fields
+    r_lo_rev1::tests::lib_rs_last_mod
+    r_mem_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_mem_r1_corr::tests::position_ledger_and_sidecar
+    r_mem_rev1::tests::ledger_row_at_end_and_sidecar
+    r_pci_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_pci_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_pci_rev1::tests::ledger_row_at_end_and_sidecar_fields
+    r_pci_rev1::tests::lib_rs_last_mod
+    r_plat_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_plat_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_sys_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_corr1::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_tcb_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_tcb_corr::tests::corr_report_ledger_row_and_sidecar_present
+    r_tcb_r1_corr::tests::corr_report_ledger_row_and_sidecar_present
+    r_tcb_rev1::tests::report_ledger_row_and_sidecar
+    r_ulib_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_urt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_urt_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_urt_r1_corr::tests::report_ledger_sidecar_and_last_mod
+    r_urt_rev1::tests::report_ledger_sidecar_and_last_mod
+    r_virt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_r1_corr::tests::position_ledger_and_sidecar
+    r_virt_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_vmm_audit1::tests::ledger_row_at_end_and_sidecar_fields
+
+test result: FAILED. 4060 passed; 61 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.22s
+
+error: test failed, to rerun pass `--lib`
+
+---
+WHITELIST FALLOUT (expected — `| plat` is a NEW family): the
+  `| plat-rev-1 |` ledger row and `pub mod r_plat_rev1;` at lib.rs END
+  trip prior lanes' successor-whitelist END pins by design; none
+  re-aimed by this lane. Failed-test enumeration verbatim in the
+  host tail above.
+RECOUNT (mechanical, at b2af02fb):
+  find kernel/src -name '*.rs' | wc -l            -> 246
+  find kernel/src -name '*.rs' -exec cat {} + | wc -l -> 146647
+  unsafe {/fn/impl census                          -> 570
+  asm! sites                                       -> 135
+TCG leg: n/a — no fix's verification path is TCG-executable from this
+  tree (the corrective's own documented honesty); TCG-only evidence,
+  never hardware.

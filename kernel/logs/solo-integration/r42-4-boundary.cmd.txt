@@ -1,0 +1,200 @@
+r42-4-boundary — phase 42.4 lane (p42/4-boundary)
+
+timestamp=2026-09-22T23:59Z
+runner=devin (lane 42.4 — the 1.0 boundary statement (doc))
+base=hoplite/parion-f1e092d0 — branch cut @ e0173081 ("merge
+  p42/2-tcb"; the 42.1 gate audit 0da5006, the 42.2 TCB statement
+  e0173081, and the 39.2-corr corrective b6dfa430 all landed).
+  In flight at branch state: G-corr-3, 42.3 (tools/release.sh,
+  RELEASE-1.0*, MANIFEST.sha256 absent at HEAD) — recorded verbatim
+  in the gated list's in-flight cell (G-15), never pre-staged; this
+  lane touches none of their never-touch sets.
+branch=p42/4-boundary
+commits=phase42 42.4: (<=2 — see git log)
+
+scope_walked =
+  PLAN-PHASE42.md row 42.4 verbatim :104 (the three-list shape —
+    supported / gated-experimental / refused-absent) + rulings
+    P42-R1..R8 :72–81 — P42-R6 (supported = under-emulation only;
+    no Tier-1 hardware claim; LDD supported-claims are GATED),
+    P42-R3 (a parked K/HW leg never silently upgrades — class +
+    park location on every leg), P42-R7 (lane discipline),
+    P42-R5 (vmm_smoke is the only reproducible vmm artefact; the
+    production LDD vmm domain is a parked K deliverable) + the
+    ## Carries tail + ## Ledger.
+  docs/ring0/R0_14_GATE_AUDIT.md — the boundary's input: §3
+    verdicts, §4 the 14-invariant cross-check (pin series +
+    lacunae verbatim), §5 the 31-row carry table (the ⊆ source
+    set), §6 in-flight records, §7 A-42-1-1 / A-42-1-2 / F-42-2-1.
+  docs/ring0/R0_14_TCB_STATEMENT.md — the 42.2 record (counts,
+    whitelist+deltas, F-42-2-1, suite floor 2892/0/19).
+  docs/ring0/R0_13_PLATFORM_MATRIX.md — the §7 cell evidence
+    classes (T/H/K/HW/HV/named/no vendor twin) + the §6 grid's K
+    cells + the 79x5=395-cell counts.
+  docs/QUICKSTART.md — the supported boot chain verbatim + the
+    honest-boundary section.
+  docs/ring0/{HARDWARE_SUPPORT_POLICY,IOMMU_STATE}.md +
+    docs/ring0/R0_2B_SMP_BOOTSTRAP_PLAN.md — the R0.2B bounded
+    profile + x2APIC não-suportado tier + the gates tables.
+  docs/ring0/HYPERVISOR_STATE.md phase tails (A-42-1-2 honored —
+    the posture is read from the tails, never the stale body
+    parity matrix).
+  docs/audits/AUDIT-REPORT-PHASE39-39.2.md — F-39-2-A/F-39-2-B
+    findings-filed 0c/2M; corrective LANDED b6dfa430 mid-phase.
+  kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md (R-LDD-1..3
+    normative text), kernel/docs/ARCH-DECISION-5-NATIVE-USERLAND.md
+    (R-U-2/R-U-4), docs/ring0/RING0_ROADMAP.md :531 (R-RM-1 adopted).
+  manifest/userland.toml — the 18-member set verbatim.
+  tools/run-userland-tcg.sh — the TCG fixture verbatim (-accel tcg
+    -cpu max -smp 1 pinned, -m 256 default; q35 + intel-iommu +
+    virtio-blk + COM1 pipe).
+  kernel/logs/{r41-k,r37-hw,r38-hw,r39-hw}/NOTES.md — the K/HW leg
+    rosters + park archives (AMD column 36 active + 6 moot, Intel
+    KI-1..7, HW-AMD 38-HW-1..4+37-HW-3, HWI-1/2).
+  kernel/logs/r34-3/ptvblk/intremap-{0,1}/cmd.txt,
+    r35-3/{pt,ptvblk}/*, r37-2/ptvblk-ir1/r37-2-pttcg.cmd.txt,
+    r41-3/{pt,ptvblk,ptgpu}-ir{0,1}/*, r41-3/vmentry-r30-1/* —
+    the emulated-VT-d lifecycle + fault→quarantine→containment +
+    TCG-bound SVM posture evidence verbatim.
+  kernel/logs/solo-integration/{track-u10,track-u11,track-u12,
+    track-u-corr2,u-corr2-nonreg,ai-g11,ai-g8-hugepage,ai-g-corr,
+    ai-daemon}.cmd.txt + kernel/logs/g8{,b}/logs/g7-instruct-tcg.* +
+    kernel/logs/g8/timeout-bound/ — the Track-U chains + the ASSIST
+    evidence + the SmolLM2 bound records.
+  AI-PILLAR-ASSESSMENT.md — the G3..G11/G-rev ledger rows (the
+    evidenced model class + BOUND-RECORDED verbatim + carries).
+  TRACK-U-NATIVE-USERLAND.md §6 — the consolidated-limitations row
+    this doc owns.
+  assist_engine/fixtures/{stories260k.gguf,SHA256SUMS.txt},
+  conformance/assist/, docs/ring0/ABI-FREEZE-1.0.md,
+  conformance/abi-freeze-1.0.manifest.txt, tools/check-abi-freeze.sh,
+  tools/freeze_manifest.py, tools/linux-guest/build.sh,
+  shared/src/vbridge_contract.rs, kernel/docs/VBRIDGE-CONTRACT.md,
+  kernel/src/arch/x86_64/smp.rs (MissingInvariantTsc + the R02BI3B
+    markers).
+
+lists_counts =
+  SUPPORTED (under-emulation only, P42-R6) = 6 cells:
+    S-1 the TCG-proven boot chain verbatim (q35 + intel-iommu +
+      virtio-blk + COM1 pipe, -accel tcg -cpu max -smp 1, 256–512
+      MiB — the 512 shape is the ASSIST staging profile's);
+    S-2 the Track-U service domains + shell + programs (18-member
+      manifest; u10/u11/u12/u-corr2 chains green);
+    S-3 capability/IPC/MM/scheduler machinery at host-model + TCG
+      classes (the §4 lacunae carried verbatim inside the cell);
+    S-4 the emulated-VT-d attach/detach lifecycle incl.
+      fault→quarantine→containment (r34-3/r37-2/r41-3 verbatim);
+    S-5 the ASSIST service at its evidenced model class (260k
+      emits prose; the tool machinery proven on the scripted
+      emitter; BOUND-RECORDED verbatim);
+    S-6 the 74-row frozen ABI (0–66, 70, 71, 73–77 implemented;
+      A-30-1/A-37-1 named-not-consumed).
+  GATED / EXPERIMENTAL = 15 cells, each naming class + park:
+    G-1 SVM guest execution (K — r41-k AMD column: K-1..K-5,
+      A-29-1, §9.5, F-22-9, 32-K1..5, 33-K1..3, 34-K1, 35-K1,
+      36-K1..4, 37-K1/K2, K-36-1/2, 38-K-1..4, 39-K-1..5; 31-K1..6
+      moot-recorded; TCG posture = the typed refusal verbatim);
+    G-2 VMX guest execution (K-Intel — KI-1..KI-7; the 15 HV cells
+      are parity never execution, P41-R4);
+    G-3 I.3B multi-AP (K both vendors — R2 HOLD verbatim; XCPU-7 +
+      L-IRQ-1 + ≤4-CPU + LAST_SWITCHED_OUT cpu≥4 ride it);
+    G-4 real VT-d transitions (K/HW — KI-3, HWI-2, 37-HW-3;
+      A-18-a/c + F-8 bound to the real post-IR paths);
+    G-5 real AMD-Vi transitions (K/HW — F-15-2, F-15-12, s5.1-ir,
+      36-K2);
+    G-6 the LDD legs (K — the §6 grid's K cells incl. native blk /
+      LDD blk / LDD net / lifecycle / IR; the production vmm domain
+      parked K; the vbridge daemon — source absent, VBRIDGE_ELF
+      unbound, VB1 wire frozen v1; the LDD-bridge oracle);
+    G-7 -smp>1 on TCG + multi-vCPU guests (named bound + K — the
+      runner's pinned -smp 1, MissingInvariantTsc → BSP-only);
+    G-8 the SmolLM2 staging bound + EVIDENCE_PASS-RESET posture
+      (experimental — host-TCG-throughput: ~110-min staging pull,
+      timeout_s=3600/7200 records, ctx=36 honest bound);
+    G-9 TCG-timing-sensitive legs (experimental — A-42-1-1's
+      flaky-pin class: r21_2 xcpu_4_orphan_epoch_cas; a failing
+      run never reads as regression);
+    G-10 the hardware campaigns per DQ-RM-6 (HW — 38-HW-1..4,
+      37-HW-3, HWI-1/2; P38-R6's owner-GPU flag; user-owned);
+    G-11 deferred kernel mechanism legs (open — G-19-1 reclaim
+      thread, G-19-2b guest EPT/NPT shootdown, PI default-profile);
+    G-12 frozen-as-reserved ABI surface (named bound — rows
+      67–69/72/78–79, A-30-1@72, A-37-1@67, cap type 12
+      SharedFrame — the first 1.x amendment candidate);
+    G-13 open carries (open — m-38-2, the unmap→reclaim consumer,
+      the prior-sweep carry sets, the Track-U residual set);
+    G-14 the 39.2 cycle — record LANDED b6dfa430 (named bound on
+      audit coverage; F-39-2-A/B's residual consumer leg is
+      G-13's unmap→reclaim row);
+    G-15 in-flight at branch state (in flight — G-corr-3:
+      m-G3-5 + M-G3-1; 42.3: release machinery absent).
+  REFUSED / ABSENT = 6 cells, each with its normative cite:
+    R-1 new native device drivers (R-RM-1 @ RING0_ROADMAP:531 +
+      R-LDD-1; CRIT-DECAY (d) the only exception route);
+    R-2 Linux-kernel-side code (R-LDD-3 — stock Linux only;
+      vbridge the only authored in-guest code, userland);
+    R-3 virtio-console native claim (R-U-2 — rejected);
+    R-4 write-path VRD1FS-on-blk (DQ-RM-4 + R-U-4 — tmpfs is the
+      write venue; masked-write amendment rejected);
+    R-5 generic USB / native GPU / native net datapath (R-LDD-1
+      enumeration; e1000 stub fixture-only, never a datapath);
+    R-6 SMP topology beyond the named profiles (x2APIC não
+      suportado; the R0.2B bounded profile only).
+
+carried_set_subset =
+  verified ⊆ — the audit's §5 31-row carry table lands verbatim:
+    every open/in-flight/named-bound row maps to a §4.1 cell in
+    §4.3's verification table (G-1..G-15); the 7 record-only rows
+    are discharged-named, never held as a gate; the K-leg
+    inventory row hosts at G-1/G-2/G-4/G-6/G-10. No live carry is
+    absent from the gated list; no record-only row holds a gate.
+  disjointness two-directions: no S-* row id appears in §4/§5
+    tables; no G-*/R-* row id appears in §3. An item needing a
+    fourth class is flagged for the architect — none found this
+    lane (recorded verbatim in §6 + §7).
+  supported cites: every `path :: needle` chain in §3 resolves at
+    HEAD (the r42_4 pin greps each pair); no cell resolved weakly
+    — the bounded postures (S-3 lacunae, S-5 model class, S-4
+    emulated backend, S-1 scripted-serial) are carried inside
+    their cells verbatim.
+
+gates_re-derived_at_HEAD =
+  r01a-host suite: 2904 passed / 0 failed / 19 ignored + 19
+    doctests (floor 2892 + 12 r42_4 pins) — see suite= line below.
+  tools/check-abi-freeze.sh -> exit 0.
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    (default features) -> clean.
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    --features iommu-program -> clean.
+  cargo check -p veridian-shared -p init -p libveridian -p
+    vmm_smoke --target x86_64-unknown-none -> clean.
+
+flags =
+  supported = under-emulation only (P42-R6): no hardware, no KVM,
+    no SMP, no performance claim anywhere in §3.
+  A-42-1-2 honored: HYPERVISOR_STATE posture read from phase
+    tails, never the stale body matrix.
+  A-42-1-1 recorded: the r21_2 timing-flaky pin class is gated
+    (G-9); a failing run never reads as regression.
+  m-38-2 open at "a 42.x row" (DQ-41-3(a)); G-corr-3 + 42.3 in
+    flight verbatim; F-39-2-A/B record LANDED b6dfa430.
+  suite=2904/0/19+19 at HEAD.
+
+deliverables =
+  docs/ring0/R0_14_BOUNDARY_1.0.md (new — the user-facing 1.0
+    contract; closes TRACK-U §6's consolidated-limitations row)
+  kernel/tests/r01a-host/src/r42_4.rs (new — 12 structural pins)
+  kernel/tests/r01a-host/src/lib.rs (pub mod r42_4)
+  PLAN-PHASE42.md (one row appended at END of ## Ledger)
+  kernel/logs/solo-integration/r42-4-boundary.cmd.txt (this file)
+
+never_touched =
+  tools/release.sh, RELEASE-1.0*, MANIFEST.sha256 (42.3's set);
+  vmm_smoke/, tools/run-*-tcg.sh, kernel/logs/r41-ev/ (41-ev's);
+  assistant/, userland_rt/, conformance/assist/, shell/, user/ask
+    (G-corr-3's); shared/src/assist_contract.rs, tools/run-g*.sh
+    (G11's); kernel/logs/r41-k/ (41.4's); libveridian/, init/src/,
+    PLAN-PHASE40.md (wfix-1's); kernel/src/**, all doc sources
+    outside the deliverable doc, every other lane's ledger rows.
+  (the one exception to "doc sources": this doc's own cites —
+    read-only greps, never edits.)

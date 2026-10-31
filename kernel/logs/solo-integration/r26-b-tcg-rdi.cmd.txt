@@ -1,0 +1,86 @@
+# Phase 26.b — TCG evidence for 24.8c initial-RDI DDENV delivery (lane B)
+#
+# Scope honored: extend tcg_driver so the driver-domain thread reads
+# its INITIAL RDI at entry — the R0.8 §3 entry-register channel
+# (SYS_TCB_CONFIGURE R9 -> CpuContext.rdi, written by
+# tcb_configure_rdi(.., DDENV_MAP_VADDR) in init/src/loader.rs:
+# spawn_driver_domain) — and prove the two doors agree:
+# initial RDI == thread_arg0() == DDENV_MAP_VADDR. DDENV is then read
+# through the RDI-delivered address — the contract surface itself.
+# No contract text touched; kernel/ and init/ untouched.
+#
+# Read first (in order):
+#   PLAN-PHASE24/25 ledgers; kernel/logs/solo-integration/r24-6b-tcg-evidence.cmd.txt
+#   init/src/loader.rs (tcb_create arg0 + tcb_configure_rdi, 24.8c)
+#   tcg_driver/src/main.rs, tools/run-r26-b-tcg-rdi.sh
+#
+# ── tcg_driver/ (this lane) ─────────────────────────────────────
+#   global_asm! `_start` prologue: `mov [rip+ENTRY_RDI], rdi; jmp
+#   rust_entry` — captures the raw entry rdi BEFORE any Rust code can
+#   clobber it. rust_entry prints `boot arg0= rdi=` then emits the
+#   ordered marker:
+#     TCG_RDI_MATCH rdi=arg0=0x7ffffd000000   (both doors agree)
+#     TCG_RDI_MISMATCH rdi=.. arg0=.. + FAIL  (on divergence)
+#   corroborate_ddenv(entry_rdi): the DDENV page is parsed via the
+#   rdi-delivered vaddr, not the arg0-queried one. Rest of the 24.6b
+#   choreography (iomem map, irq bind/arm/ack, cap-death probes,
+#   re-claim generation) unchanged.
+#   Disasm check: _start @0x400000 = movq %rdi,0x2ff9(%rip)->0x403000
+#   then jmp rust_entry; --entry=_start -static ELF.
+#
+# ── tools/run-r26-b-tcg-rdi.sh (variant of run-r24-6b-tcg.sh) ────
+#   Ordered MARKERS chain gains "TCG_RDI_MATCH" directly after
+#   "TCG-DRIVER] boot arg0=". Defaults renamed (r26-b run-root, log,
+#   OVMF vars, stage dir). Original runner untouched — other lanes
+#   rely on its contract. One robustness delta in the variant only:
+#   the per-marker grep is `|| true`-guarded so a broken run writes
+#   the complete per-marker sidecar instead of truncating at note=
+#   (observed on the pre-fix run of this script).
+#
+# ── Evidence attempt (kernel/logs/r26-b/logs/r26-b-tcg-rdi.log) ──
+#   HEAD d705309 + tcg changes (845bea9, 43a9bf6), release, features
+#   r02b-i1-logical-topology, TCG qemu 6.2.0, 150s window.
+#   Run 1 (pre-sidecar-fix): stalled at [ACPI] probe complete
+#     (95 lines) — timeout SIGTERM.
+#   Run 2 (artifacts committed): reached [R02BI1] topology frozen
+#     (line ~95) then went silent — QEMU SIGTERM at timeout.
+#   iter1_marker_chain=broken; all 19 markers missing; driver never
+#   reached entry. cmd.txt records command/exit/sha256.
+#
+# ── Boot blocker forensics (out-of-lane, recorded for the hotfix
+#    lane) ──────────────────────────────────────────────────────
+#   QEMU -d int,cpu_reset at HEAD: instruction-fetch #PF storm —
+#   v=0e e=0010 (P=0) at kernel-text VAs (first ffffffff80031b90,
+#   mm::init span), recursive (millions of faults until timeout);
+#   RSP ffff80000d73xxxx direct-mapped below boot-stack base →
+#   post-mm::init, inside install_from_madt's call graph
+#   (r02bi1_freeze_topology). Matches the documented S7-class PMM/
+#   boot-stack landmine (kernel/logs/phase2/s7/S7-BLOCKER.md: UEFI
+#   map marks boot-stack frames Usable -> alloc_zeroed_table hands
+#   stack-adjacent frames to the VMM -> deep stack clobbers live page
+#   tables -> kernel text unmapped -> fetch storm). Stall point
+#   varies per build layout (ACPI-probe-complete vs topology-frozen).
+#   NOT a regression of this lane or the upstream merge: the
+#   07:22-verified-good f787d98 rebuilt on this box fails the SAME
+#   way (first fetch fault ffffffff800310c0 inside the same call
+#   graph); builds at a given commit are byte-identical (md5), so the
+#   trigger is environment/layout drift on this snapshot, not code.
+#   Distinct signature from C-1 (ioapic.rs raw 0xFEC0_0000 deref —
+#   that would be a DATA #PF with CR2=0xfec00000, not a text-fetch
+#   storm): the p26/e-critical fix alone may not clear this family.
+#
+# ── Verification ────────────────────────────────────────────────
+#   cargo check -p veridian-kernel (default + r02b-i1-logical-topology)
+#     -p veridian-shared -p init -p libveridian -p vmm_smoke
+#     -p tcg_driver                                             -> green
+#   r01a-host via neutral-cwd: 1525 passed + 19 ignored +
+#     19 doctests, 0 failed (baseline met, zero regressions)
+#   QEMU TCG run EXECUTED TWICE at head: log + sidecar above;
+#     marker chain BROKEN — boot never reaches driver entry.
+#
+# STOP condition reached: TCG run cannot produce the RDI marker —
+# merged-head boot is blocked by an S7-class latent landmine outside
+# this lane's ownership (init/, kernel/, main.rs untouched by this
+# lane). tcg_driver code is committed and statically verified
+# (disassembly + cargo check); re-run run-r26-b-tcg-rdi.sh
+# --run-root kernel/logs/r26-b once the boot hotfix lane lands.
