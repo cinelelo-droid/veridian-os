@@ -1,0 +1,89 @@
+# r25-13a-encoding-fix — Phase 25.13a (R0.7 VT-d register-encoding
+# corrective, encoding lane)
+# Base: origin/hoplite/parion-f1e092d0 (67c700e, post-25-rev merge).
+# Branch: p25/m-encfix. Lane scope: kernel/src/iommu/intel_encoding.rs,
+#   GCMD write paths in intel_vtd.rs, intel_ir.rs (contract reviewed,
+#   unchanged — see below), intel_invscope.rs doc comments, own
+#   test/sidecar/ledger files.
+# Findings source: REVIEW-INTERNAL-PHASE25-2026-09-19.md (F-1, F-2, F-6
+#   + in-lane audit surface). Every bit position was re-derived from
+#   the Intel VT-d spec rev 3.0 (D51397-010) PDF and cross-checked
+#   against QEMU v9.2 hw/i386/intel_iommu{,_internal}.{c,h} and Linux
+#   v6.10 drivers/iommu/intel/iommu.h — neither the report's constants
+#   nor the code's were trusted.
+
+## Steps performed
+
+# 1. Branch
+git checkout -b p25/m-encfix origin/hoplite/parion-f1e092d0   # 67c700e
+
+# 2. Spec extraction (~/spec-ref/vtd-spec.pdf via pymupdf):
+#    - IOTLB_REG §10.4.8.1 Fig 10-50: IVT=63, IIRG=[61:60], IAIG=[58:57]
+#      (RO), DR=49, DW=48, DID=[47:32].
+#    - CCMD_REG §10.4.7 Fig 10-49: ICC=63, CIRG=[62:61], CAIG=[60:59]
+#      (RO), FM=[33:32], SID=[31:16], DID=[15:0].
+#    - IVA_REG Fig 10-51: ADDR=[63:12], IH=6, AM=[5:0]. IH semantics:
+#      set = "software has NOT modified non-leaf entries → hardware may
+#      preserve PSC"; clear = "must invalidate non-leaf too".
+#    - GCMD §10.4.4: update recipe 'GCMD = (GSTS & 0x96FFFFFF) | new' —
+#      enable bits (TE/EAFL/QIE/IRE/CFI + Rsvd[22:0]) preserved through
+#      GSTS; one-shot commands (SRTP/SFL/WBF/SIRTP) drop out.
+#    - CAP §10.4.2, GSTS §10.4.5, RTADDR §10.4.6, FRCD §10.4.14,
+#      FSTS §10.4.9 — all fields spot-verified against QEMU/Linux.
+#    QEMU writeback behavior (hw/i386/intel_iommu.c):
+#    - IOTLB: performs the requested granularity, reports n<<57
+#      (global=1, domain=2, page=3).
+#    - CCMD: domain request performs GLOBAL, reports caig=1<<59 —
+#      readback may be coarser than CIRG, hence log-not-assert.
+#    - The 25.11 log's iaig=2/0/2 for global/domain/page is exactly the
+#      old 3<<56 mask misreading QEMU's n<<57 writebacks.
+
+# 3. Fixes (one commit per finding):
+#    c0e2984 F-1  IOTLB_DR 1<<59→1<<49, IOTLB_DW 1<<58→1<<48; 25.2
+#         golden vectors recomputed independently
+#         (domain+drains 0xA003_1234_0000_0000, page+drains
+#         0xB003_1234_0000_0000).
+#    6d178da F-6  IOTLB_IAIG_MASK 3<<56→3<<57; iotlb_iaig shift 56→57;
+#         run_invalidate_plan comment corrected (readback = granularity
+#         performed, may be coarser — not an echo of the request).
+#    b86d6f4 F-2  GCMD desired-state: new GCMD_PRESERVE_MASK=0x96FF_FFFF
+#         + gcmd_write(gsts,new); applied at all GCMD write sites —
+#         program_blocked_unit SRTP (was GCMD read-modify-write; QEMU
+#         reads GCMD as 0, so it dropped latched enables too), attach
+#         SRTP, first-TE. Attach on an IR-armed unit no longer requests
+#         IR-disable while unit.ir stays cached-enabled.
+#    eec5647 Audit residuals: IVA.IH comments corrected (inverted
+#         semantics — behavior already correct: SLPT never modifies
+#         non-leaf after creation); cap_did_max capped at the 16-bit
+#         DID field for reserved ND=7 (was advertising 0x3FFFF).
+#    5580d7f r25_13a host pins: absolute DR/DW positions, recomputed
+#         vectors, IAIG decode on QEMU-observed writebacks incl. the
+#         buggy-mask regression signature, GCMD recipe incl. the
+#         attach-on-IR-armed case, CCMD CAIG confirmed [60:59],
+#         did_max 16-bit bound.
+
+# 4. Audit verdict (rest of surface, confirmed clean):
+#    IVA IH(6)/AM(5:0) positions correct; CCMD ICC/CIRG/CAIG/FM/SID/DID
+#    all correct; RTADDR TTM[11:10]+RTA[63:12] correct; CAP/ECAP
+#    extractors correct (ND[2:0], AFL3, RWBF4, PLMR5, PHMR6, CM7,
+#    SAGAW[12:8], MGAW[21:16]=N+1, ZLR22, FRO[33:24], SLLPS[37:34],
+#    PSI39, NFR[47:40], MAMV[53:48], DWD54, DRD55, FL1GP56, PI59,
+#    5LP60; ECAP IRO/MHMV/PASID/ERS/IRS/PT/EIM/dit/mwdt/SL etc.);
+#    root/context/SLPT/IRTE/FRCD/FSTS layouts bit-exact vs QEMU+Linux;
+#    remappable MSI address format correct. IrEnable gcmd_base contract
+#    correct by construction (runs before TE).
+
+# 5. Verification
+#    cargo check -p veridian-kernel --target x86_64-unknown-none
+#      default / r02b-i1-logical-topology / iommu / iommu-program /
+#      pci-program — all clean.
+#    cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke
+#      --target x86_64-unknown-none — clean.
+#    Host suite (neutral cwd):
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+#    → 1457 passed / 0 failed / 19 ignored (baseline 1448 + 9 new
+#      r25_13a pins), 19 doctests. Zero regressions.
+#
+# Deferred: hardware readback on a real VT-d unit stays with 25.12
+# (host-side proof only in this lane, per coordinator).

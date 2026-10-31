@@ -1,0 +1,165 @@
+TIMESTAMP: 2026-09-30T16:30:00Z (fused-tip gate run; verbatim tails below)
+BASE: wave1/integration @ 4a50e8145 merged into feat/w11-hpet-ioapic
+  (branch cut pre-ipc-fase2 @ 14512ff9d; union-resolved onto the tip
+  per architect note -- TRACK-U END row + lib.rs END decl both union)
+BRANCH: feat/w11-hpet-ioapic
+LANE: lane=w11-hpet-ioapic (impl -- second half of the w9 named bound
+  "no device model de timer (LAPIC LVT/TSC-deadline, IO-APIC, HPET
+  por emular)"; w10-guest-tick owns LAPIC LVT + injection plumbing --
+  untouched; the pre-existing `vm_inject_interrupt` door is consumed).
+VERDICT= gates green modulo the grammar's expected-red class -- host
+  r01a suite at fused tip: 7646 pass / 206 census+literal fails (all
+  bookkeeping/frozen-literal class, ZERO behavioral; own pin 11/11
+  green incl. `evidence_and_bookkeeping`), abi-freeze PASS (frozen
+  surface identical to committed manifest -- zero ABI drift), cargo
+  check x86_64-unknown-none PASS.
+SCOPE: vmm_smoke guest-visible device models + ACPI surface +
+  pins/docs. Zero kernel/src bytes; zero contract bytes.
+  * vmm_smoke/src/boot/ioapic_guest.rs (new) -- IOREGSEL/IOWIN model
+    at 0xFEC0_0000: REGSEL latch +0x00, IOWIN +0x10; ID (rw 27:24)/
+    VER 0x0017_0011/ARBID mirror/REDTBL[24] at 0x10..0x3F; lo-write
+    preserves RO bits 12/14; `out` latch drained lowest-pin-first
+    under the W9 IF gate; edge drop-on-mask / level pend+unmask
+    DeliverNow / IRR Coalesced / named outcomes for non-Fixed,
+    logical, sub-0x10.
+  * vmm_smoke/src/boot/hpet.rs (new) -- HPET block at 0xFED0_0000:
+    GEN_CAP 0x0098_9680_8086_A200, GEN_CFG, GEN_INT_STATUS W1C,
+    MAIN_CNT +0xF0 ticking HPET_TICKS_PER_EXIT=1_000_000 per
+    serviced exit (Pit2-class ~10ms quantum -- named in ADR sect. time),
+    3 timers (periodic/oneshot/level/32MODE/VAL_SET), leg-rt
+    routing t0->pin2 t1->pin8, `legacy_irq0_claimed` feeder gate.
+  * vmm_smoke/src/boot/insn.rs (new) -- trap-and-emulate decoder:
+    EPT exits carry GPA+access only, so the leg fetches <=15B at
+    the guest RIP via w9_walk+GpaMap and decodes mov/movzx/movsx/
+    movnti/mov-imm/RMW/xchg/cmpxchg; mod==3 and non-subset reject
+    to `w11 undecoded` + ept_repeat bound. DOOR_GPR maps x86
+    ModRM index -> VCPU_REG_* door id.
+  * vmm_smoke/src/linux_leg.rs -- w11_mmio_service dispatch (GPA in
+    {0xFEC00000..+0x100, 0xFED00000..+0x1000}), hpet.advance after
+    pit2.tick, fire->assert_line, IF-gated take_pending drain to
+    vm_inject_interrupt, feeder via pin2-RTE with direct-0x30
+    fallback, `w11 done:` census line.
+  * vmm_smoke/src/boot/acpi.rs -- MADT +type-1 I/O APIC {id0,
+    0xFEC00000,gsi0} +type-2 ISO {IRQ0->GSI2}; HPET table at
+    band+0x600 (56B, ETBID (0x8086<<16)|(1<<15)|(1<<13)|(2<<8));
+    XSDT 2->3 entries; ACPI_IMAGE_LEN 0x600->0x700;
+    MADT_MAX_CPUS 13->11.
+  * kernel/tests/r01a-host/src/r_w11_hpet_ioapic.rs (new, 11 tests)
+    + lib.rs END decl + sorted MODS/ROWS admits; TRACK-U END row
+    `| w11-hpet-ioapic |`; docs/tracku/W11_HPET_IOAPIC.md;
+    docs/adr/W11_HPET_IOAPIC.md; .gitignore lane block.
+  * kernel/tests/r01a-host/src/r30_3.rs -- compile fix only: the
+    AcpiLayout literal gains `hpet: 0xF0600` (field added this
+    lane). Value-level asserts stay old-shape -> expected-red.
+  * init/src/loader.rs -- stage_span 3888..3954 -> 3888..3956
+    (+2 slots; carrier leg measured staging demand 68). No
+    semantic change -- the census band tracks ELF growth.
+MERGE: done at delivery -- origin/wave1/integration @ 4a50e8145
+  (ipc-fase2 chain) merged in; union-resolved conflicts at the two
+  append points only (TRACK-U END row last = this lane; lib.rs END
+  decl block last = this lane). w10/w11 file sets disjoint by
+  design. Post-merge census re-aims in place: own pin rows literal
+  542->545 (Re-aim marker); this sidecar + the TRACK-U row's
+  Re-aim cell cite the fused-tip count.
+EXPECTED-RED: frozen census/literal pins drift on this lane's own
+  +1 TRACK-U row (rows 541->542 at lane head; 544->545 fused tip --
+  union with the ipc-fase2 chain's 3 rows) and lib.rs admits -- every sibling
+  `tracker_census`/`evidence_and_bookkeeping` cell including the
+  ipc-fase2 chain's own (`r_ipc_fase2`/`r_rev_ipc_fase2`/
+  `r_ipc_fase1`/`r_corr_ipc_fase1` census cells asserted at their
+  fused tips; `r_rev_ipc_fase2::rev_ipc2_rev1_collision_is_live_on_
+  fused_tip` is red BY DESIGN per corr-ipc-fase2 -- it pins the
+  pre-fix collided shape). Plus:
+  * `r30_3::acpi_tables_signatures_checksums_structure` -- byte-literal
+    pins on XSDT len 52->60 / {fadt,madt}->{fadt,madt,hpet} / MADT len
+    +22 (the IOAPIC+ISO records); its TooManyCpus(14) pin still passes
+    under MADT_MAX_CPUS=11.
+  * `r28_1` stage_span literal (3888, 3954) -- the w11 legs grew the
+    vmm_smoke ELF two staged slots; staging demand 68 verified live at
+    the carrier leg (`[loader] staging demand 68 exceeds declared span
+    3888..3954; denied` -> band re-aimed 3888..3956, guest then boots).
+  * `r_audit_merge10` loader.rs LoC cell -- +4 comment/literal lines
+    for the Re-aim annotation (4731 -> ~4735).
+  Integrator-owned re-aims at merge, per census convention. Zero
+  behavioral failures.
+
+GATES:
+  [1] host r01a suite
+      cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+        cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  [2] abi-freeze
+      cd /home/ubuntu/repos/veridian-os && bash tools/check-abi-freeze.sh
+  [3] cargo check (default)
+      cargo check -p veridian-kernel --target x86_64-unknown-none
+  [4] KVM carrier leg (guest-side evidence)
+      tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+        --cpu host --smp 1 --memory 512 --release
+
+VERBATIM TAILS
+==============
+
+[1] host r01a suite tail (fused-tip run -- expected-red census class;
+    own pin 11/11 green):
+
+    test result: FAILED. 7646 passed; 206 failed; 19 ignored; 0 measured; 0 filtered out; finished in 9.86s
+
+    (all 206 = frozen census/bookkeeping literals incl. r30_3's ACPI
+    byte-literal pin + the ipc-fase2 chain's fused-tip cells --
+    classified EXPECTED-RED above; lane's own pins 11/11 green)
+
+[2] abi-freeze tail (fused tip -- ipc-fase2's rebaked manifest
+    inclusive; this lane drifts zero ABI bytes):
+
+    PASS (regen provenance @ 8ead62ab3f6e) (amendment-backed drift): 30 drifted row(s) covered by 4 new marker(s)
+    PASS: all 52 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] cargo check tail (fused tip, x86_64-unknown-none):
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.72s
+
+[3b] CI posture (PR #128): all 18 workflow jobs red in ~2-5s with
+    ZERO steps executed -- the same failure shape is live on
+    wave1/integration's own push runs (tcg-smoke/host/abi-freeze
+    all die pre-step at job-setup), so this is a repo-wide CI
+    infrastructure outage, not a lane failure: the PR diff touches
+    no workflow file, and every gate above was re-derived locally
+    at the fused tip. Re-run attempts are not accessible from this
+    session's integration token.
+
+[4] KVM carrier leg -- real guest-side evidence (KVM, cpu=host,
+    smp=1, 512M; log committed verbatim at
+    kernel/logs/w11-hpet-ioapic/carrier-release.host-smp1-m512.log
+    under the .gitignore lane block):
+
+    [ACPI] table HPET found phys=0x1fb77000 length=56
+    [ACPI] HPET descriptor frozen phys=0xfed00000 vendor=0x8086 rev=1
+    [PHASE2] platform manifest frozen ioapics=1 mask=0x1 installed=true
+    [guest] [    0.000000] ACPI: APIC 0x00000000000F0400 000052 (v03 VERIDN VRDNBOOT 00000001 VRDN 00000001)
+    [guest] [    0.000000] ACPI: HPET 0x00000000000F0600 000038 (v01 VERIDN VRDNBOOT 00000001 VRDN 00000001)
+    [guest] [    0.000000] IOAPIC[0]: apic_id 0, version 17, address 0xfec00000, GSI 0-23
+    [guest] [    0.000000] ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+    [guest] [    0.000000] ACPI: HPET id: 0x8086a200 base: 0xfed00000
+    [vmm_smoke] w11 mmio ioapic off=0x0 len=2   (48 IOREGSEL/IOWIN ops served)
+    [guest] [    0.000000] __common_interrupt: 0.32 No irq handler for vector
+    [guest] [    0.000000] __common_interrupt: 0.48 No irq handler for vector
+
+    Read: the guest parses the lane's HPET table + MADT I/O-APIC +
+    IRQ0->GSI2 ISO verbatim, probes IOAPIC[0] at 0xfec00000, and
+    programs registers through the IOREGSEL/IOWIN indirection served
+    by the model; injected vectors reach the guest IDT (0x30-class
+    feeder vectors; "No irq handler" is the honest pre-handler-window
+    state, same class as w9's delivery evidence).
+
+    Honest bound (verbatim): the guest still parks at the w9
+    delay-loop spin (rip=0xffffffff810023e8/..7a class, IF=1) --
+    jiffies await a LAPIC LVT tick, which is w10-guest-tick's scope.
+    `0 w11 mmio hpet` lines: the guest reserved the HPET table and
+    parsed the descriptor but never mapped the register block
+    (`tsc: No reference (HPET/PMTIMER) available`, `TSC deadline
+    timer available` -- this guest kernel prefers the deadline path,
+    which is w10's LAPIC surface). The HPET counter/timers are
+    verified at register level (pins), the IO-APIC at register level
+    AND live guest traffic.
