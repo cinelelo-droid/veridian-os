@@ -1,0 +1,7 @@
+{
+  "id": "BASE01-TOOL-01",
+  "category": "preexisting tooling",
+  "head": "04042c37c896c8cd72517a2d99b980f3d6c9c9c7",
+  "issue": "I.LC test invokes a tracked 100644 verifier directly; POSIX checkout rejects execution. Five positive fixtures failed; ten negative fixtures misleadingly counted the launch error as rejection. Kernel/host tests had passed.",
+  "disposition": "Invoke the verifier with Bash and require exit 1 plus its own refusal diagnostic in negative cases. Keep failed campaign intact and use a fresh output directory."
+}

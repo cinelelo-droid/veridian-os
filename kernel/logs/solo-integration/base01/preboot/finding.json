@@ -1,0 +1,7 @@
+{
+  "id": "BASE01-TOOL-02",
+  "category": "new runner configuration",
+  "head": "d10cf5e5cfe0a8847375ba59ce6b08e6c1b3d207",
+  "issue": "QEMU 6.2 refused a read-only FAT backend through a frontend lacking readonly=on. Process exit 1 before guest start; serial empty. All host/build steps passed.",
+  "disposition": "Declare readonly=on on the drive frontend and retain fat:ro for the backend. Same built image; no kernel/firmware/payload changes. Failed campaign retained."
+}

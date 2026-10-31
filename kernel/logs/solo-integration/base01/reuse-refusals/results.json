@@ -1,0 +1,60 @@
+[
+  {
+    "name": "source",
+    "argv": [
+      "python3",
+      "-B",
+      "tools/check-integration-baseline.py",
+      "--output",
+      "/workspace/scratch/base01-reuse-refused-source",
+      "--target-dir",
+      "/workspace/scratch/base01-target",
+      "--image-from",
+      "/workspace/scratch/base01-reuse-input-source",
+      "--qemu",
+      "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+      "--qemu-data-dir",
+      "/workspace/scratch/u41-qemu/roms",
+      "--ovmf-code",
+      "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+      "--ovmf-vars",
+      "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd"
+    ],
+    "exit": 1,
+    "expected_error": "image source changed",
+    "actual_error": "image source changed: kernel/src/main.rs",
+    "guest_started": false,
+    "receipt": "/workspace/scratch/base01-reuse-refused-source/receipt.json",
+    "input": "/workspace/scratch/base01-reuse-input-source/receipt.json",
+    "log": "/workspace/scratch/base01-reuse-refused-source.log"
+  },
+  {
+    "name": "image",
+    "argv": [
+      "python3",
+      "-B",
+      "tools/check-integration-baseline.py",
+      "--output",
+      "/workspace/scratch/base01-reuse-refused-image",
+      "--target-dir",
+      "/workspace/scratch/base01-target",
+      "--image-from",
+      "/workspace/scratch/base01-reuse-input-image",
+      "--qemu",
+      "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+      "--qemu-data-dir",
+      "/workspace/scratch/u41-qemu/roms",
+      "--ovmf-code",
+      "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+      "--ovmf-vars",
+      "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd"
+    ],
+    "exit": 1,
+    "expected_error": "built image changed",
+    "actual_error": "built image changed",
+    "guest_started": false,
+    "receipt": "/workspace/scratch/base01-reuse-refused-image/receipt.json",
+    "input": "/workspace/scratch/base01-reuse-input-image/receipt.json",
+    "log": "/workspace/scratch/base01-reuse-refused-image.log"
+  }
+]

@@ -1,0 +1,335 @@
+{
+  "sources": {
+    "solo-integration": {
+      "commit": "cb528d97a1648ce30521f2f763d418d82de4fc8b",
+      "path": "shared/src/syscall_abi.rs",
+      "git_blob": "2f084c286150dfa9e4a9782a8188e0c8156cee47",
+      "sha256": "ab111907480f351d53623577216e0d4a7f4a3df31beddca57f08c4b2ebd4d2df",
+      "literal_decimal_definitions": {
+        "SYS_YIELD": 0,
+        "SYS_SEND": 1,
+        "SYS_RECV": 2,
+        "SYS_RETYPE": 3,
+        "SYS_PRINT": 4,
+        "SYS_THREAD_ID": 5,
+        "SYS_THREAD_ARG0": 6,
+        "SYS_CNODE_COPY": 7,
+        "SYS_FRAME_MAP": 8,
+        "SYS_FRAME_UNMAP": 9,
+        "SYS_FRAME_PROTECT": 10,
+        "SYS_CSPACE_ROOT_RADIX": 11,
+        "SYS_TCB_BIND_CURRENT": 12,
+        "SYS_TCB_SET_PRIORITY": 13,
+        "SYS_TCB_BIND_THREAD": 14,
+        "SYS_TCB_SUSPEND": 15,
+        "SYS_TCB_RESUME": 16,
+        "SYS_TCB_CONFIGURE": 17,
+        "SYS_TCB_START": 18,
+        "SYS_TCB_CREATE": 19,
+        "SYS_TCB_DELETE": 20,
+        "SYS_CNODE_MINT": 21,
+        "SYS_CNODE_MOVE": 22,
+        "SYS_CNODE_REVOKE": 23,
+        "SYS_SIGNAL": 24,
+        "SYS_WAIT": 25,
+        "SYS_TCB_SET_FAULT_HANDLER": 26,
+        "SYS_TCB_FAULT_REPLY": 27,
+        "SYS_TCB_FAULT_GET_SNAPSHOT": 28,
+        "SYS_VSPACE_CREATE": 29,
+        "SYS_VSPACE_MAP_FRAME": 30,
+        "SYS_IOPORT_ENABLE": 31,
+        "SYS_INTERRUPT_BIND": 32,
+        "SYS_CALL": 33,
+        "SYS_REPLY_RECV": 34,
+        "SYS_POLICY_INJECT": 35,
+        "SYS_IRQ_ACK": 36,
+        "SYS_TCB_MIGRATE": 37,
+        "SYS_SET_AFFINITY": 38,
+        "SYS_VSPACE_MAP_ANON": 39,
+        "SYS_VIRTIO_SETUP_QUEUE": 40,
+        "SYS_VIRTIO_NOTIFY": 41,
+        "SYS_VIRTIO_READ_ISR": 42,
+        "SYS_VIRTIO_GET_STATUS": 43,
+        "SYS_VIRTIO_SET_STATUS": 44,
+        "SYS_VIRTIO_DMA_MAP": 45,
+        "SYS_VIRTIO_DMA_UNMAP": 46,
+        "SYS_VIRTIO_BIND": 47,
+        "SYS_VIRTIO_ROUNDTRIP_RESULT": 48,
+        "SYS_PROCESS_EXIT": 49
+      }
+    },
+    "integration/native-alpha": {
+      "commit": "be9d07cb693ccc5a4baa11d00f6313b115d3d305",
+      "path": "shared/src/syscall_abi.rs",
+      "git_blob": "14e5e0c5cb41564096a14302263e4783d6f8494a",
+      "sha256": "5b45b70f7c04d84c1b6ca510c9e60e6a0f30076fee7b5546ba6fcc1a9df318d8",
+      "literal_decimal_definitions": {
+        "SYS_YIELD": 0,
+        "SYS_SEND": 1,
+        "SYS_RECV": 2,
+        "SYS_RETYPE": 3,
+        "SYS_PRINT": 4,
+        "SYS_THREAD_ID": 5,
+        "SYS_THREAD_ARG0": 6,
+        "SYS_CNODE_COPY": 7,
+        "SYS_FRAME_MAP": 8,
+        "SYS_FRAME_UNMAP": 9,
+        "SYS_FRAME_PROTECT": 10,
+        "SYS_CSPACE_ROOT_RADIX": 11,
+        "SYS_TCB_BIND_CURRENT": 12,
+        "SYS_TCB_SET_PRIORITY": 13,
+        "SYS_TCB_BIND_THREAD": 14,
+        "SYS_TCB_SUSPEND": 15,
+        "SYS_TCB_RESUME": 16,
+        "SYS_TCB_CONFIGURE": 17,
+        "SYS_TCB_START": 18,
+        "SYS_TCB_CREATE": 19,
+        "SYS_TCB_DELETE": 20,
+        "SYS_CNODE_MINT": 21,
+        "SYS_CNODE_MOVE": 22,
+        "SYS_CNODE_REVOKE": 23,
+        "SYS_SIGNAL": 24,
+        "SYS_WAIT": 25,
+        "SYS_TCB_SET_FAULT_HANDLER": 26,
+        "SYS_TCB_FAULT_REPLY": 27,
+        "SYS_TCB_FAULT_GET_SNAPSHOT": 28,
+        "SYS_VSPACE_CREATE": 29,
+        "SYS_VSPACE_MAP_FRAME": 30,
+        "SYS_IOPORT_ENABLE": 31,
+        "SYS_INTERRUPT_BIND": 32,
+        "SYS_CALL": 33,
+        "SYS_REPLY_RECV": 34,
+        "SYS_POLICY_INJECT": 35,
+        "SYS_IRQ_ACK": 36,
+        "SYS_TCB_MIGRATE": 37,
+        "SYS_SET_AFFINITY": 38,
+        "SYS_VSPACE_MAP_ANON": 39,
+        "SYS_VIRTIO_SETUP_QUEUE": 40,
+        "SYS_VIRTIO_NOTIFY": 41,
+        "SYS_VIRTIO_READ_ISR": 42,
+        "SYS_VIRTIO_GET_STATUS": 43,
+        "SYS_VIRTIO_SET_STATUS": 44,
+        "SYS_VIRTIO_DMA_MAP": 45,
+        "SYS_VIRTIO_DMA_UNMAP": 46,
+        "SYS_VIRTIO_BIND": 47,
+        "SYS_VIRTIO_ROUNDTRIP_RESULT": 48,
+        "SYS_PROCESS_EXIT": 49,
+        "SYS_VM_CREATE": 50,
+        "SYS_VCPU_CREATE": 51,
+        "SYS_VCPU_RUN": 52,
+        "SYS_VCPU_PAUSE": 53,
+        "SYS_GMEM_MAP": 54,
+        "SYS_GMEM_UNMAP": 55,
+        "SYS_VM_INJECT_INTERRUPT": 56,
+        "SYS_VM_SET_MSR_INTERCEPT": 57,
+        "SYS_VM_SET_IO_INTERCEPT": 58,
+        "SYS_VM_DERIVE_GMEM": 59,
+        "SYS_DMA_DOMAIN_CREATE": 60,
+        "SYS_DMA_DOMAIN_QUIESCE": 61,
+        "SYS_DMA_MAP": 62,
+        "SYS_DMA_UNMAP": 63,
+        "SYS_DMA_ATTACH_DEVICE": 64,
+        "SYS_DMA_DETACH_DEVICE": 65,
+        "SYS_DMA_DOMAIN_GETFAULT": 66,
+        "SYS_DMA_DOMAIN_BIND_NOTIFICATION": 67,
+        "SYS_DMA_DOMAIN_INVALIDATE": 68,
+        "SYS_DMA_DEVICE_QUIESCE": 69,
+        "SYS_VSPACE_DESTROY": 70,
+        "SYS_TCB_STATE": 71,
+        "SYS_UNTYPED_RESET": 75,
+        "SYS_KLOG_READ": 72,
+        "SYS_STALLWATCH": 73,
+        "SYS_GET_RANDOM": 74,
+        "SYS_VIRTIO_READ_CFG": 76,
+        "SYS_GUEST_RUN": 77
+      }
+    },
+    "wave1-integration": {
+      "commit": "c1c46da607a1bdfb5a3d015860be15412c201089",
+      "path": "shared/src/syscall_abi.rs",
+      "git_blob": "83cc3d12af9ef13ee1bf47037e431b03d27c50a8",
+      "sha256": "e8cab150c90e3c89afa3a63e202fd44dad0b747c5c45bc3313d5bf766c265997",
+      "literal_decimal_definitions": {
+        "SYS_YIELD": 0,
+        "SYS_SEND": 1,
+        "SYS_RECV": 2,
+        "SYS_RETYPE": 3,
+        "SYS_PRINT": 4,
+        "SYS_THREAD_ID": 5,
+        "SYS_THREAD_ARG0": 6,
+        "SYS_CNODE_COPY": 7,
+        "SYS_FRAME_MAP": 8,
+        "SYS_FRAME_UNMAP": 9,
+        "SYS_FRAME_PROTECT": 10,
+        "SYS_CSPACE_ROOT_RADIX": 11,
+        "SYS_TCB_BIND_CURRENT": 12,
+        "SYS_TCB_SET_PRIORITY": 13,
+        "SYS_TCB_BIND_THREAD": 14,
+        "SYS_TCB_SUSPEND": 15,
+        "SYS_TCB_RESUME": 16,
+        "SYS_TCB_CONFIGURE": 17,
+        "SYS_TCB_START": 18,
+        "SYS_TCB_CREATE": 19,
+        "SYS_TCB_DELETE": 20,
+        "SYS_CNODE_MINT": 21,
+        "SYS_CNODE_MOVE": 22,
+        "SYS_CNODE_REVOKE": 23,
+        "SYS_SIGNAL": 24,
+        "SYS_WAIT": 25,
+        "SYS_TCB_SET_FAULT_HANDLER": 26,
+        "SYS_TCB_FAULT_REPLY": 27,
+        "SYS_TCB_FAULT_GET_SNAPSHOT": 28,
+        "SYS_VSPACE_CREATE": 29,
+        "SYS_VSPACE_MAP_FRAME": 30,
+        "SYS_IOPORT_ENABLE": 31,
+        "SYS_INTERRUPT_BIND": 32,
+        "SYS_CALL": 33,
+        "SYS_REPLY_RECV": 34,
+        "SYS_POLICY_INJECT": 35,
+        "SYS_IRQ_ACK": 36,
+        "SYS_TCB_MIGRATE": 37,
+        "SYS_SET_AFFINITY": 38,
+        "SYS_VSPACE_MAP_ANON": 39,
+        "SYS_VIRTIO_SETUP_QUEUE": 40,
+        "SYS_VIRTIO_NOTIFY": 41,
+        "SYS_VIRTIO_READ_ISR": 42,
+        "SYS_VIRTIO_GET_STATUS": 43,
+        "SYS_VIRTIO_SET_STATUS": 44,
+        "SYS_VIRTIO_DMA_MAP": 45,
+        "SYS_VIRTIO_DMA_UNMAP": 46,
+        "SYS_VIRTIO_BIND": 47,
+        "SYS_VIRTIO_ROUNDTRIP_RESULT": 48,
+        "SYS_PROCESS_EXIT": 49,
+        "SYS_VM_CREATE": 50,
+        "SYS_VCPU_CREATE": 51,
+        "SYS_VCPU_RUN": 52,
+        "SYS_VCPU_PAUSE": 53,
+        "SYS_GMEM_MAP": 54,
+        "SYS_GMEM_UNMAP": 55,
+        "SYS_VM_INJECT_INTERRUPT": 56,
+        "SYS_VM_SET_MSR_INTERCEPT": 57,
+        "SYS_VM_SET_IO_INTERCEPT": 58,
+        "SYS_VM_DERIVE_GMEM": 59,
+        "SYS_DMA_DOMAIN_CREATE": 60,
+        "SYS_DMA_DOMAIN_QUIESCE": 61,
+        "SYS_DMA_MAP": 62,
+        "SYS_DMA_UNMAP": 63,
+        "SYS_DMA_ATTACH_DEVICE": 64,
+        "SYS_DMA_DETACH_DEVICE": 65,
+        "SYS_DMA_DOMAIN_GETFAULT": 66,
+        "SYS_DMA_RESERVED_67": 67,
+        "SYS_DMA_RESERVED_68": 68,
+        "SYS_DMA_RESERVED_69": 69,
+        "SYS_DEVICE_CLAIM": 70,
+        "SYS_DEVICE_RESERVED_71": 71,
+        "SYS_VCPU_REGS": 71,
+        "SYS_DEVICE_RESERVED_72": 72,
+        "SYS_VCPU_SREGS": 72,
+        "SYS_DEVICE_RESERVED_73": 73,
+        "SYS_GMEM_MAP_RANGE": 73,
+        "SYS_DEVICE_RESERVED_74": 74,
+        "SYS_GMEM_MAP_IOMEM": 74,
+        "SYS_DEVICE_RESERVED_75": 75,
+        "SYS_DEVICE_CFG": 75,
+        "SYS_DEVICE_RESERVED_76": 76,
+        "SYS_VCPU_KICK": 76,
+        "SYS_DEVICE_RESERVED_77": 77,
+        "SYS_INTERRUPT_MSI_BIND": 77,
+        "SYS_DEVICE_RESERVED_78": 78,
+        "SYS_SHAREDFRAME_PROTECT": 78,
+        "SYS_DEVICE_RESERVED_79": 79,
+        "SYS_SHAREDFRAME_DMA_BIND": 79,
+        "SYS_TCB_EXIT_STATUS": 80,
+        "SYS_SHAREDFRAME_DERIVE": 81,
+        "SYS_SHAREDFRAME_MAP": 82,
+        "SYS_SHAREDFRAME_UNMAP": 83,
+        "SYS_SHAREDFRAME_DMA_PROGRAM": 84,
+        "SYS_SHAREDFRAME_DMA_UNBIND": 85,
+        "SYS_SHAREDFRAME_DMA_WIDEN": 86,
+        "SYS_TCB_SET_IPC_BUFFER": 87,
+        "SYS_IRQ_CONTROL": 88,
+        "SYS_NBSEND": 89,
+        "SYS_NBRECV": 90,
+        "SYS_REPLY": 91,
+        "SYS_TCB_BIND_NOTIFICATION": 92,
+        "SYS_VM_RESET": 93,
+        "SYS_VM_VCPU_INIT": 94
+      }
+    }
+  },
+  "active_literal_number_conflicts": [
+    {
+      "number": 70,
+      "native_alpha": [
+        "SYS_VSPACE_DESTROY"
+      ],
+      "wave1": [
+        "SYS_DEVICE_CLAIM"
+      ]
+    },
+    {
+      "number": 71,
+      "native_alpha": [
+        "SYS_TCB_STATE"
+      ],
+      "wave1": [
+        "SYS_VCPU_REGS"
+      ]
+    },
+    {
+      "number": 72,
+      "native_alpha": [
+        "SYS_KLOG_READ"
+      ],
+      "wave1": [
+        "SYS_VCPU_SREGS"
+      ]
+    },
+    {
+      "number": 73,
+      "native_alpha": [
+        "SYS_STALLWATCH"
+      ],
+      "wave1": [
+        "SYS_GMEM_MAP_RANGE"
+      ]
+    },
+    {
+      "number": 74,
+      "native_alpha": [
+        "SYS_GET_RANDOM"
+      ],
+      "wave1": [
+        "SYS_GMEM_MAP_IOMEM"
+      ]
+    },
+    {
+      "number": 75,
+      "native_alpha": [
+        "SYS_UNTYPED_RESET"
+      ],
+      "wave1": [
+        "SYS_DEVICE_CFG"
+      ]
+    },
+    {
+      "number": 76,
+      "native_alpha": [
+        "SYS_VIRTIO_READ_CFG"
+      ],
+      "wave1": [
+        "SYS_VCPU_KICK"
+      ]
+    },
+    {
+      "number": 77,
+      "native_alpha": [
+        "SYS_GUEST_RUN"
+      ],
+      "wave1": [
+        "SYS_INTERRUPT_MSI_BIND"
+      ]
+    }
+  ],
+  "scope": "Textual decimal SYS_* definitions, excluding SYS_ERR* and reserved placeholder names from conflicts. No wire/layout/register or semantic compatibility certification. Source files are immutable objects at the listed commits."
+}

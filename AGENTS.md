@@ -87,13 +87,24 @@ atualizar essa referência remota. Manter o contexto ao trocar de worktree.
 **Fecho:** baseline identificada por SHA, âmbito explícito e resultados
 reproduzíveis dos gates exigidos para esse âmbito.
 
-**Execução iniciada em 31/10/2026:** a frente local
+**Progresso BASE-01 em 31/10/2026:** a frente
 `feat/base-01-verified-baseline` parte de
-`cb528d97a1648ce30521f2f763d418d82de4fc8b` e valida o recorte de kernel e
-componentes de `solo-integration`. A comparação das três linhas e o comando
-reproduzível constam de [BASE-01](docs/baselines/BASE-01.md). Os critérios acima
-continuam por fechar até existirem os resultados e a integração efetiva;
-esta execução não declara resolvidos RUN-01, SEC-01 nem a integração Native Alpha.
+`cb528d97a1648ce30521f2f763d418d82de4fc8b`, com destino a `solo-integration`.
+O recorte de kernel/componentes passou 944 testes host, 19 testes de
+documentação, 271 testes de biblioteca de componentes, 453 de integração,
+seis builds release de kernel e três ciclos TCG smp1 de criação/saída do
+componente A3. Os testes ignorados e os limites deste recorte estão registados.
+
+A comparação confirmou oito colisões nas atribuições de syscall 70–77 entre
+Native Alpha e Wave 1. **Por conciliar:** escolher o contrato e o percurso de
+migração antes de transportar binários ou dispatchers entre essas linhas.
+Os resultados, SHAs de execução, comandos, falhas de tooling conservadas e
+checksums constam de [BASE-01](docs/baselines/BASE-01.md) e do seu
+[manifesto de evidências](kernel/logs/solo-integration/base01/manifest.json).
+
+Os critérios acima continuam abertos até à integração efetiva e validação
+da combinação pretendida. Este recorte não fecha RUN-01, SEC-01 nem a
+integração Native Alpha, e não demonstra shell, VFS E2E, KVM ou hardware.
 
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
