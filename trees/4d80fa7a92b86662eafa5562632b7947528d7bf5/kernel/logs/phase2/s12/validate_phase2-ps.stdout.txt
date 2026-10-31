@@ -1,0 +1,19 @@
+VERIDIANOS PHASE 2 VALIDATOR
+CHECK-1 lineage phase2-platform-broker + closure 8fcb32f ancestor: PASS
+CHECK-2 sealed refs resolve MAIN+WT (r02b-i3b-head, r02b-i3ar2-evidence): PASS
+CHECK-3 frozen/phase4-inflight single non-merge not-ancestor-of-master: PASS
+CHECK-4 no_std builds default + linearizable rc=0: PASS
+CHECK-5 worktree porcelain clean: PASS
+CHECK-6 AP_ONLINE_TIMEOUT=250_000 unchanged: PASS
+CHECK-7 platform port forbid(unsafe_code) 2 roots: PASS
+CHECK-8 IOMMU dry-run (kernel/src/iommu/ delta empty): PASS
+CHECK-9 WS4-CANON-1 boot matrix 23/23 green: PASS
+CHECK-10 test accounting 523=226+297 zero-del/ren 1-ignored: PASS
+CHECK-11 fuzz 0 crashes >=1M runs/harness + manifest 6/6: PASS
+CHECK-12a forbidden-token write_volatile(.rs)=0: PASS
+CHECK-12b forbidden-token iommu-program(.toml)=0: PASS
+CHECK-12c forbidden-token dma-enable VT-d|AMD-Vi|DMAR|IVRS=0: PASS
+CHECK-12d forbidden-token unsafe-block platform=0: PASS
+CHECK-12e forbidden-token unsafe-block kernel/src=2 pmm.rs=2: PASS
+VERDICT: PHASE 2 VALIDATION PASS
+EXIT: 0

@@ -1,0 +1,3 @@
+phase10 plan: reply-fastpath copyout totality (two gates, copyout-free by construction; plan-time finding: the reply arm also misses the server r14 receive-out-struct gate), C2 verdict AMENDED-ratified (donation core first, D5 ordering its own sub-gate; implementation contracted to phase 11), D3 multi-sector streaming + separate VFS server (ADR-0009 design-first, userland-only)
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

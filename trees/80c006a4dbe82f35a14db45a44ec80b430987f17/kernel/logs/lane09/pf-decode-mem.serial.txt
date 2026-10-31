@@ -1,0 +1,179 @@
+VeridianOS Interactive Shell - Ring 3 (no_std)  
+===========================
+Type 'help' for a list of available commands.
+
+veridian> mem
+System Telemetry Statistics:
+  Context Switches: 3777
+  System Calls:     8504766
+  Page Faults:      0
+  CPU Ticks:        24652
+Memory (PMM buddy allocator):
+  frames: free=12678 total=24409  (49 MiB free of 95 MiB)
+  orders (free frames): o0=0 o1=2 o2=4 o3=0 o4=0 o5=0 o6=0 o7=128 o8=256 o9=0 o10=12288
+  largest free order: 10
+[spawn-srv] request w0=16
+untyped watermarks (init-shadowed; bytes):
+  spawn pool  (slot-19, resettable): free=4194304 of 4194304 (watermark=0)
+  frame pool  (slot-23):              free=3592192 of 4194304 (watermark=602112)
+  bootstrap   (slot-1):               free=4157376 of 4194304 (watermark=36928)
+  agent-mem   (slots 24-28,32):       free=25165824 of 25165824 (watermark=0)
+  agent-img   (slots 29,31):          free=7249920 of 8388608 (watermark=1138688)
+rows (mapped pages at spawn):
+  (none live - 'run <name>' spawns one)
+
+veridian> run fault_probe
+run: requesting init spawn for 'fault_probe'...
+[spawn-srv] request w0=1
+[loader] Spawning component (dynamic, run-mediated)...
+[VMM] Created new VSpace: PML4 at 0x9c7a000, kernel entries copied from 0x9d35000
+[SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff80c5c000, cpu=1
+[loader] affinity pin cpu=1 mask=0x2 ok
+[loader] Component spawned successfully!
+[FP] fault-probe alive
+[spawn-srv] spawned row [FP] mode=unmapped: writing unmapped VA
+0[#PF DEBUG] addr=0x400000000000 RIP=0x400137 CS=0x23 err=0x6 RSP=0x7ffffffefff8
+ component via `run`
+[MM] spawnpool free=3895296
+[FAULT] unhandled ring-3 #PF rip=0x400137 fault_addr=0x400000000000 rsp=0x7ffffffefff8 err=0x6 reason=write to unmapped VA — thread "tcb-child" tid=28 (idx=13) parked (Faulted)
+run: component spawned 'fault_probe' (detached; child output on serial)
+veridian> tasks
+[spawn-srv] request w0=3
+run-spawned tasks (1/4 rows in use):
+  [0]  fault_probe  tcb_slot=251  faulted vec=14 rip=0x400137
+  [1]  (free)
+  [2]  (free)
+  [3]  (free)
+veridian> run fault_probe ro
+run: requesting init spawn for 'fault_probe'...
+[spawn-srv] request w0=1
+[loader] Spawning component (dynamic, run-mediated)...
+[VMM] Created new VSpace: PML4 at 0x9c85000, kernel entries copied from 0x9d35000
+[SCHED] Created managed user thread "tcb-child" idx=14, stack_top=0xffffffff80c9d000, cpu=2
+[loader] affinity pin cpu=1 mask=0x2 ok
+[loader] Component spawned successfully!
+[spawn-srv] spawned row 1[FP] fault-probe alive
+ component via `run`
+[FP] mode=ro: writing own text page
+[MM] spawnpool free=3592192[#PF DEBUG] addr=0x400000 RIP=0x400069 CS=0x23 err=0x7 RSP=0x7ffffffefff8
+
+[FAULT] unhandled ring-3 #PF rip=0x400069 fault_addr=0x400000 rsp=0x7ffffffefff8 err=0x7 reason=write to read-only page — thread "tcb-child" tid=30 (idx=14) parked (Faulted)
+run: component spawned 'fault_probe' (detached; child output on serial)
+veridian> run fault_probe nx
+run: requesting init spawn for 'fault_probe'...
+[spawn-srv] request w0=1
+[loader] Spawning component (dynamic, run-mediated)...
+[VMM] Created new VSpace: PML4 at 0x9c91000, kernel entries copied from 0x9d35000
+[SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80cde000, cpu=3
+[loader] affinity pin cpu=1 mask=0x2 ok
+[loader] Component spawned successfully!
+[spawn-srv] spawned row 2[FP] fault-probe alive
+ component via `run`
+[MM] spawnpool free=[FP] mode=nx: fetching from stack (NX) page
+3289088[#PF DEBUG] addr=0x7ffffffeffff RIP=0x7ffffffeffff CS=0x23 err=0x15 RSP=0x7ffffffefff0
+
+[FAULT] unhandled ring-3 #PF rip=0x7ffffffeffff fault_addr=0x7ffffffeffff rsp=0x7ffffffefff0 err=0x15 reason=exec-NX violation (fetch from non-exec page) — thread "tcb-child" tid=32 (idx=15) parked (Faulted)
+run: component spawned 'fault_probe' (detached; child output on serial)
+veridian> run fault_probe guard
+run: requesting init spawn for 'fault_probe'...
+[spawn-srv] request w0=1
+[loader] Spawning component (dynamic, run-mediated)...
+[VMM] Created new VSpace: PML4 at 0x9c9d000, kernel entries copied from 0x9d35000
+[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80d1f000, cpu=0
+[loader] affinity pin cpu=1 mask=0x2 ok
+[loader] Component spawned successfully!
+[spawn-srv] spawned row 3 component via `run`
+[FP] fault-probe alive
+[MM] spawnpool free=2985984[FP] mode=guard: writing below stack floor
+
+[#PF DEBUG] addr=0x7ffffffebfff RIP=0x400137 CS=0x23 err=0x6 RSP=0x7ffffffefff8
+[FAULT] unhandled ring-3 #PF rip=0x400137 fault_addr=0x7ffffffebfff rsp=0x7ffffffefff8 err=0x6 reason=guard-page hit (unmapped access directly below a live mapping) — thread "tcb-child" tid=34 (idx=16) parked (Faulted)
+run: component spawned 'fault_probe' (detached; child output on serial)
+veridian> tasks
+[spawn-srv] request w0=3
+run-spawned tasks (4/4 rows in use):
+  [0]  fault_probe  tcb_slot=251  faulted vec=14 rip=0x400137
+  [1]  fault_probe  tcb_slot=261  faulted vec=14 rip=0x400069  argv="ro"
+  [2]  fault_probe  tcb_slot=271  faulted vec=14 rip=0x7ffffffeffff  argv="nx"
+  [3]  fault_probe  tcb_slot=281  faulted vec=14 rip=0x400137  argv="guard"
+veridian> mem
+System Telemetry Statistics:
+  Context Switches: 9744
+  System Calls:     10384753
+  Page Faults:      4
+  CPU Ticks:        33945
+Memory (PMM buddy allocator):
+  frames: free=12631 total=24409  (49 MiB free of 95 MiB)
+  orders (free frames): o0=1 o1=2 o2=4 o3=0 o4=16 o5=0 o6=64 o7=0 o8=256 o9=0 o10=12288
+  largest free order: 10
+[spawn-srv] request w0=16
+untyped watermarks (init-shadowed; bytes):
+  spawn pool  (slot-19, resettable): free=2985984 of 4194304 (watermark=1208320)
+  frame pool  (slot-23):              free=3584000 of 4194304 (watermark=610304)
+  bootstrap   (slot-1):               free=4157376 of 4194304 (watermark=36928)
+  agent-mem   (slots 24-28,32):       free=25165824 of 25165824 (watermark=0)
+  agent-img   (slots 29,31):          free=7249920 of 8388608 (watermark=1138688)
+rows (mapped pages at spawn):
+  [0] fault_probe  mapped=70 pages (286720 B)
+  [1] fault_probe  mapped=71 pages (290816 B)
+  [2] fault_probe  mapped=71 pages (290816 B)
+  [3] fault_probe  mapped=71 pages (290816 B)
+
+veridian> kill 0
+[spawn-srv] request w0=4
+[spawn-srv] row 0 reclaimed — free for reuse
+[spawn-srv] killed run-component row 0
+kill: task 0 terminated
+veridian> kill 1
+[spawn-srv] request w0=4
+[spawn-srv] row 1 reclaimed — free for reuse
+[spawn-srv] killed run-component row 1
+kill: task 1 terminated
+veridian> kill 2
+[spawn-srv] request w0=4
+[spawn-srv] row 2 reclaimed — free for reuse
+[spawn-srv] killed run-component row 2
+kill: task 2 terminated
+veridian> kill 3
+[spawn-srv] request w0=4
+[spawn-srv] row 3 reclaimed — free for reuse
+[spawn-srv] killed run-component row 3
+kill: task 3 terminated
+veridian> [MM] pool reset free=4MiB bytes=4194304
+[spawn-srv] request w0=1
+[loader] Spawning component (dynamic, run-mediated)...
+[VMM] Created new VSpace: PML4 at 0x9c7a000, kernel entries copied from 0x9d35000
+[SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff80c5c000, cpu=1
+[loader] affinity pin cpu=1 mask=0x2 ok
+[loader] Component spawned successfully!
+run fault_probe fetch
+run: requesting init spawn for 'fault_probe'...
+[spawn-srv] spawned row 0 component via `run`
+[MM] spawnpool free=3891200
+[FP] fault-probe alive
+run: component spawned 'fault_probe' (detached; child output on serial)
+veridian> [FP] mode=fetch: calling unmapped VA
+[#PF DEBUG] addr=0x400000000000 RIP=0x400000000000 CS=0x23 err=0x14 RSP=0x7ffffffefff0
+[FAULT] unhandled ring-3 #PF rip=0x400000000000 fault_addr=0x400000000000 rsp=0x7ffffffefff0 err=0x14 reason=instruction fetch from unmapped VA — thread "tcb-child" tid=36 (idx=13) parked (Faulted)
+[spawn-srv] request w0=3
+tasks
+run-spawned tasks (1/4 rows in use):
+  [0]  fault_probe  tcb_slot=251  faulted vec=14 rip=0x400000000000  argv="fetch"
+  [1]  (free)  last: fault_probe killed
+  [2]  (free)  last: fault_probe killed
+  [3]  (free)  last: fault_probe killed
+veridian> [spawn-srv] request w0=4
+kill 0
+[spawn-srv] row 0 reclaimed — free for reuse
+[spawn-srv] killed run-component row 0
+kill: task 0 terminated
+veridian> [MM] pool reset free=4MiB bytes=4194304
+[spawn-srv] request w0=3
+tasks
+run-spawned tasks (0/4 rows in use):
+  [0]  (free)  last: fault_probe killed
+  [1]  (free)  last: fault_probe killed
+  [2]  (free)  last: fault_probe killed
+  [3]  (free)  last: fault_probe killed
+  (none - 'run <name>' spawns one)
+veridian> 

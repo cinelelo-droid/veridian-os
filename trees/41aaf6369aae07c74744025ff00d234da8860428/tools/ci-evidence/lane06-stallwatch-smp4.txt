@@ -1,0 +1,128 @@
+Lane-06 stall watchdog — QEMU -smp 4 evidence run
+=================================================
+
+Source: tools/stallwatch-evidence.py (socket COM1 transcript ->
+target/ci/stallwatch-evidence.serial.log). Kernel built with
+-KernelFeatures l04-stall-dump (born armed, banner at first BSP tick).
+TCG host shared with other lane QEMU runs.
+
+ROUND-4 UPDATE (llm_worker flood fix): the earlier round claimed a ~35 s
+"real starvation" window. Instrumented dumps (ac=/pri=/dc= fields) proved
+the console was NEVER unschedulable — it polled and dispatched every
+~5 ms local tick even mid-flood (pri 144 beats the 128-band workers on
+every pick). The real flood mechanism was llm workers yield-spinning on
+JOB_GENERATION at 100% CPU between jobs, scattered across all cpus
+because the post-start set_affinity silently failed on blocked threads.
+The r4 remedy: workers park on the per-job start_notif doorbell (already
+signaled once per job by signal_workers) instead of spinning, and
+affinity is applied while the TCB is Inactive — a per-worker bit from
+AP_CPU_MASK, so the three workers spread 1:1 across APs.
+
+VERDICT: PASS — gate answered sub-second on first send under a live
+bench_256 flood; workers verifiably parked; console recovered.
+
+Timeline (verbatim transcript excerpts)
+---------------------------------------
+
+Born-armed banner (first BSP tick after arm):
+
+    [WATCHDOG] stallwatch armed thr=1500t redump=500t maxdumps=10
+
+(1) Boot-phase benign silence — auto-dumps n=1..9 while the console had
+    legitimately nothing to print (pre-prompt, useq frozen at 11354):
+
+    [WATCHDOG] stall-dump a n=1 tick=1854 useq=11354 quiet=1500 irq=9978 ser=.. mdrop=0
+    ...
+    [WATCHDOG] done auto=9 man=0
+
+    The watchdog still cannot distinguish "starved" from "nothing to
+    say" — early-boot quiet windows dump as designed.
+
+(2) llm_agent spawn + doorbell-dispatched SMP jobs — the flood is GONE:
+
+    [INIT] agent llm_agent spawned
+    [llm_worker] started   (x3)
+    [llm_agent] SMP workers online: 3
+    [llm_agent] SMP INT4 scalar start
+    [llm_worker] job (x3) / [llm_worker] done (x3)
+    [llm_agent] worker done bits=7
+    [llm_agent] smp_f32 backend=smp_scalar ... SMP f32 validation OK
+    [llm_agent] smp_int4 backend=smp_scalar ... SMP INT4 validation OK
+    [llm_agent] bench_256 matmul start
+
+    Worker parking verified in the dump rows: t10/t11/t12 all
+    st=5 (BlockedOnNotification) with dc=7/6/6 — a handful of
+    dispatches total, versus thousands of yield-spin dispatches per
+    window before the fix. Assigned cpus: ac=1, ac=2, ac=3 — the
+    pre-start per-worker affinity held (round-robin placement had
+    scattered creation across all cpus).
+
+(3) THE GATE UNDER THE FLOOD — every step first-attempt, sub-second:
+
+    [drv] >> stallwatch              -> status reply latency: 0.6s
+    [drv] >> stallwatch mute 100 1800
+    [drv] >> echo MUTE-CANARY        -> dropped (mdrop=41 counted)
+    [drv] mute lifted seen: True
+    [drv] >> stallwatch              -> post-mute status latency: 0.1s
+    [drv] >> stallwatch off          -> armed=0 confirmed
+    [drv] >> stallwatch on           -> armed=1 confirmed
+    [drv] >> stallwatch dump         -> [WATCHDOG] stall-dump m n=11 ... done
+    [drv] >> echo still-alive        -> still-alive latency: 0.7s ok=True
+
+    Compare the pre-fix baseline: the first gate reply historically
+    needed ~25 s retry windows during a ~35 s COM1-quiet span.
+
+(4) Mid-bench queue state (auto-dump n=10, bench_256 running on cpu0):
+
+    [WATCHDOG] stall-dump a n=10 tick=12947 useq=18198 quiet=1500 irq=54661 ser=.. mdrop=0
+    [WATCHDOG] q0 cur=9 idle=0 ready=1 top=0 ...        (llm main + idle only)
+    [WATCHDOG] q1 cur=6 idle=1 ready=1 top=1 ...
+    [WATCHDOG] q2 cur=2 idle=2 ready=0 top=- ...        (idle core)
+    [WATCHDOG] q3 cur=17 idle=3 ready=1 top=3 ...
+    [WATCHDOG] t10 ... st=5 ... ac=1 pri=128 dc=7       (worker 0: parked)
+    [WATCHDOG] t11 ... st=5 ... ac=2 pri=128 dc=6       (worker 1: parked)
+    [WATCHDOG] t12 ... st=5 ... ac=3 pri=128 dc=6       (worker 2: parked)
+    [WATCHDOG] t14 ... st=5 ... ac=1 pri=144 dc=664     (console: healthy poll cadence)
+    [WATCHDOG] done auto=10 man=0
+
+    cpu0 runs the scalar bench with an otherwise empty queue; no
+    spin-churn anywhere. The console polls on its own core.
+
+(5) Induced mute + recovery + manual dump — unchanged semantics:
+
+    stallwatch: muting COM1 in 100t for 1800t
+    stallwatch: mute lifted d=41
+    stallwatch: armed=1 muted=0 dumps=11 mdrop=41
+    veridian> echo still-alive
+    still-alive
+
+Residual limitations (honest)
+-----------------------------
+
+* The watchdog still cannot separate "starved" from "nothing to print":
+  early-boot and inter-command quiet windows dump as designed.
+* Registry-spawn flake: a >1 s lookup reply at boot made init declare
+  "registry lookup timed out" and skip llm_agent (observed twice).
+  require_registry now retries timeouts boundedly (3 x 1 s) — a live
+  slow registry is no longer classified dead.
+* When a dependent agent IS skipped, vision_agent's registry re-poll
+  storm floods COM1 with [registry] lines and once buried the shell
+  prompt entirely — a different starvation class, out of scope.
+* kernel set_affinity still refuses blocked threads; the userspace
+  Inactive-time pin is the working path. A deferred-migration kernel
+  arm remains future work.
+* The console is not explicitly pinned — it rides spawn placement;
+  priority 144 + bounded polls keep it serviceable regardless (proven
+  by dc= counters under load).
+* bench_256 may still be in flight when the driver stops QEMU — the
+  bench is a soak, not a gate.
+
+Companion regression leg (unarmed default build):
+    ci-boot-smoke.ps1 -NoLock -Smp 1 -BuildTimeoutSec 900 -QemuTimeoutSec 300
+    => PASS 11/11 ordered markers in 11.6 s; zero '[WATCHDOG]' bytes in
+    the serial log — unconditional heartbeat/bookkeeping invisible.
+
+Host tests: kernel/tests/r01a-host/src/lane06_sched_flood.rs — 5 source
+pins locking the doorbell-wait loop, publish->signal ordering,
+Inactive-time per-worker affinity, cpu0 exclusion, and the bounded
+registry timeout retry. Suite: 2124 passed / 0 failed (plus 19 doctests).

@@ -1,0 +1,17 @@
+storage-d2 verify run5 — commit b191df1 (L13-9 instrumentation)
+Verdict: CRASH — original signature RECURRED.
+[#PF DEBUG] addr=0x0 RIP=0x0 CS=0x8 err=0x10 RSP=0xffffffff809c4f90
+Reached ~17/26 markers. L13-7 validator did NOT panic — consume was
+self-consistent. L13-9 provenance:
+  current idx=6 Running tid=7 kstack=0x809c5010 sw_rsp=0x809b11b8
+  sysframe=0x809c4f90 cpu=0 reply_thread=Some(4)
+  last consume seq27 old=7 new=6 new_rsp=0x809b11b8 ret_slot=0x8006e963
+Stack dump: region above rsp (f90..5050) all-zero/pristine — no
+syscall_entry pushes ever landed there.
+Analysis: rip=0 faulted INSIDE idx6's own run at rsp=SyscallFrame base;
+root cause = L13-10 — publish_fastpath_resume_frame writes the mock
+frame over the live call return slot (frame_addr-8) + inside the callee
+frame; every publish-path ret -> fastpath_resume_trampoline ejects the
+*blocking* thread to user while q.current/kernel_rsp name the other
+thread -> split-brain cross-stack execution -> torn frame -> ret to 0.
+Fix: 2df9982 reserves a 0x40 gap below the SyscallFrame.

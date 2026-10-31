@@ -1,0 +1,70 @@
+# Hardware support policy
+
+## R0.2A MADT policy
+
+MADT parsing is Tier 3 evidence: it describes firmware topology safely but does
+not establish generic APIC, x2APIC, IOAPIC, timer or SMP hardware support. The
+current fixed AP bootstrap still assumes IDs 1--3. Hardware support cannot be
+promoted from a shadow parse or from QEMU alone.
+
+## R0.2B planned xAPIC bootstrap profile
+
+R0.2B does not promote any SMP hardware tier. Its proposed 1.0 profile is
+UEFI/ACPI with valid MADT, a BSP executing in xAPIC mode, and up to four
+enabled type-0 Local APIC records whose IDs fit the xAPIC 8-bit ICR destination.
+Sparse IDs are expected through an explicit logical-to-APIC map; contiguous IDs
+are not required. Type-9/x2APIC, IDs above 255, BSP x2APIC mode, hotplug, NUMA
+and changed routing are unsupported and select BSP-only rather than a partial
+SMP claim.
+
+QEMU `-smp 1/2/4` is planned evidence for this bounded profile only. Tier
+promotion requires documented real UEFI/ACPI xAPIC hardware, firmware settings,
+reproducible MADT identity/epoch logs and failure behaviour. x2APIC needs a
+separate design, implementation and hardware matrix.
+> Escopo: baseline documental R0.0 do checkout auditado. Evidencia: codigo, feature gates, testes, scripts, logs e commits atuais. Limitacoes e decisoes pendentes sao explicitas neste documento. Atualizar quando a responsabilidade privilegiada, a evidencia ou o contrato referido mudar.
+
+## Objetivo
+
+Definir suporte global como matriz de evidência, não como o computador de desenvolvimento.
+
+## Estado e âmbito
+
+**Experimental.** Perfil desejado: x86-64, UEFI, ACPI, PCIe, Intel VMX/EPT, AMD SVM/NPT, Intel VT-d, AMD-Vi, APIC, futuro x2APIC, MSI/MSI-X e SMP.
+
+| Tier | Significado | Critério |
+| --- | --- | --- |
+| 1 | Hardware real testado regularmente | Boot, stress e regressão documentados |
+| 2 | Esperado compatível | Código/gates compatíveis, sem matriz completa |
+| 3 | Experimental ou não suportado | Apenas build, parsing ou log histórico |
+
+## Evidência atual
+
+- Desenvolvimento: AMD Ryzen 5 7500F em Windows; SVM tem log histórico, não reprodução atual.
+- VMX não é testável nessa CPU AMD; hardware Intel é **Unknown**.
+- `kernel/src/acpi/mod.rs:1-88` não implementa MADT/FADT/HPET/SRAT.
+- AP bootstrap assume CPUs 1–3 e trampoline `0x8000`: `kernel/src/arch/x86_64/smp.rs:250-347`.
+- x2APIC, MSI/MSI-X e interrupt remapping são Missing.
+- Boot sem IOMMU pode existir; passthrough continua desativado.
+
+## Critérios Tier 1
+
+Exigir hardware identificado, firmware/configuração, comando reproduzível, log de sucesso, regressão, comportamento de falha e cobertura SMP.
+
+## Decisões pendentes, limitações e atualização
+
+Definir perfis mínimos Intel/AMD antes de prometer suporte. Atualizar por run de hardware; não promover Tier por compilar ou existir QEMU.
+
+## R0.2B-I.3A pre-IF deadline evidence
+
+The only selected source is an invariant TSC with checked CPUID 0x15/0x16
+frequency. TCG in the local QEMU 10.2 build explicitly reports that it cannot
+provide CPUID.80000007H.EDX.invtsc, so its `-smp 1/2/4` boots are evidence for
+the safe BSP-only preflight path, not an SMP promotion. The available WHPX
+backend faults in OVMF before the kernel. HPET/PIT are not support claims:
+neither has the required ACPI/MMIO/global-state evidence in this phase.
+
+External WSL/KVM evidence refines this boundary without changing it: KVM and
+guest-visible invtsc are usable with `-cpu host,migratable=off`, but the
+Microsoft Hyper-V guest exposes no CPUID 0x15/0x16 frequency leaves. That
+profile is therefore still pre-INIT BSP-only, not I.3A SMP-success evidence;
+see `R0_2B_I3A_KVM_EXTERNAL_VALIDATION.md`.

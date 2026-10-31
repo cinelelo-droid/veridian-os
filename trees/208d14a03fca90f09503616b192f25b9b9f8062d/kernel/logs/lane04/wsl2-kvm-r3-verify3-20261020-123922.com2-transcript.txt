@@ -1,0 +1,130 @@
+[1792496373.958] connected /tmp/lane04-com2.sock
+[1792496373.958] sent probe newline
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 25400480 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 5140608 bytes at phys 0x1bef9000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15697920 bytes at phys 0x1a0cc000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0x1fb7e000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0x19fcc000-0x1a0cc000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0x1e15c000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+lane04 guest shell: ttyS1 attached (emulated COM2 -> ho[1792496402.478] >>> send b'uname -a ; echo ==D1==\n'
+st socket)
+uname -a ; echo ==D1==
+
+
+BusyBox v1.37.0 (Ubuntu 1:1.37.0-7ubuntu1) built-in shell (ash)
+Enter 'help' for a list of built-in commands.
+
+~ # uname -a ; echo ==D1==
+Linux (none) 6.6.14-0-virt #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000 x86_64 GNU/Linux
+==D1==
+~ # [6n[1792496402.930] >>> send b'ls /proc 2>&1 | head -2 ; echo ==D2==\n'
+ls /proc 2>&1 | head -2 ; echo ==D2==
+==D2==
+~ # [6n[1792496403.081] >>> send b'cat /sys/devices/system/cpu/online ; echo ==D3==\n'
+cat /sys/devices/system/cpu/online ; echo ==D3==
+0
+==D3==
+[1792496403.282] >>> send b'dmesg | head -5 ; echo ==D4==\n'
+~ # [6ndmesg | head -5 ; echo ==D4==
+[    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+[    0.000000] Command line: console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp initcall_blacklist=i8042_init
+[    0.000000] Disabled fast string operations
+[    0.000000] BIOS-provided physical RAM map:
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000008ffff] usable
+==D4==
+[1792496403.734] >>> send b'ls -la / ; echo ==D5==\n'
+~ # [6nls -la / ; echo ==D5==
+total 824
+drwxrwxrwt    9 0        0              200 Jul  1 00:00 .
+drwxrwxrwt    9 0        0              200 Jul  1 00:00 ..
+drwxr-xr-x    2 0        0              720 Jan  1  1970 bin
+drwxr-xr-x    2 0        0             1780 Jul  1 00:00 dev
+-rwxr-xr-x    1 0        0           842088 Jan  1  1970 init
+drwxr-xr-x    2 0        0               40 Jan  1  1970 proc
+drwx------    2 0        0               40 Jan 26  2024 root
+drwxr-xr-x    2 0        0               60 Jan  1  1970 sbin
+dr-xr-xr-x   13 0        0                0 Jul  1 00:00 sys
+drwxrwxrwt    2 0        0               40 Jul  1 00:00 tmp
+==D5==
+~ # [6n[1792496404.186] >>> send b'/bin/lane04-workload; echo WL_RC=$? ; echo ==D6==\n'
+/bin/lane04-workload; echo WL_RC=$? ; echo ==D6==
+[WL] lane04 guest workload start pid=358
+[WL] step 1: kernel VFS reads (procfs if present, else sysfs)
+[WL]   procfs absent in this kernel; using sysfs
+[WL] PASS 1: sysfs readable: cpu/online=0 uevent_seqnum=445
+
+[WL] step 2: filesystem I/O (128 KiB write/read/verify on rootfs)
+[WL] PASS 2: /tmp/lane04-wl.bin 131072 B written+read+verified (st_size=131072)
+[WL] step 3: computation (sieve of Eratosthenes to 2,000,000)
+[WL] PASS 3: primes<2e6 = 148933 checksum=0xc73d65759311195d wall=5ms
+[WL] step 4: fork/execve/waitpid — exec /bin/busybox ls -la /
+total 824
+drwxrwxrwt    9 0        0              200 Jul  1 00:00 .
+drwxrwxrwt    9 0        0              200 Jul  1 00:00 ..
+drwxr-xr-x    2 0        0              720 Jan  1  1970 bin
+drwxr-xr-x    2 0        0             1780 Jul  1 00:00 dev
+-rwxr-xr-x    1 0        0           842088 Jan  1  1970 init
+drwxr-xr-x    2 0        0               40 Jan  1  1970 proc
+drwx------    2 0        0               40 Jan 26  2024 root
+drwxr-xr-x    2 0        0               60 Jan  1  1970 sbin
+dr-xr-xr-x   13 0        0                0 Jul  1 00:00 sys
+drwxrwxrwt    2 0        0               60 Jul  1 00:00 tmp
+[WL] PASS 4: child ls -la / exited 0 (raw status=0)
+[WL] step 5: signal handling (SIGUSR1 self + SIGTERM child)
+[WL] PASS 5: SIGUSR1 handler ran; child died on SIGTERM (status=0xf)
+[WL] step 6: timing (nanosleep 250ms vs CLOCK_MONOTONIC)
+[WL] PASS 6: nanosleep(250ms) measured 415ms
+[WL] step 7: memory (4 MiB malloc pattern verify)
+[WL] PASS 7: 4 MiB alloc+touch+verify sum=168960
+[WL] step 8: sequential programs (8x fork+execve+waitpid busybox true)
+[WL] PASS 8: 8/8 sequential exec children exited 0
+[WL] LANE04-WORKLOAD: PASS 8/8
+WL_RC=0
+==D6==
+~ # [6n[1792496406.245] >>> send b'date +%s ; echo ==D7==\n'
+date +%s ; echo ==D7==
+1593561606
+==D7==
+~ # [6n[1792496406.446] >>> send b'/bin/spinsleep sleep 1000 ; echo ==D8==\n'
+/bin/spinsleep sleep 1000 ; echo ==D8==
+[SS] sleep target=1000ms actual=1020ms
+==D8==
+~ # [6n[1792496407.851] >>> send b'/bin/spinsleep alt 300 4 ; echo ==D9==\n'
+/bin/spinsleep alt 300 4 ; echo ==D9==
+[SS] alt 1/4 spin=300ms sleep=317ms
+[SS] alt 2/4 spin=300ms sleep=318ms
+[SS] alt 3/4 spin=300ms sleep=321ms
+[SS] alt 4/4 spin=300ms sleep=317ms
+==D9==
+~ # [6n[1792496410.561] >>> send b'/bin/spinsleep hog 3000 & /bin/spinsleep sleep 2000 ; echo ==D10==\n'
+/bin/spinsleep hog 3000 & /bin/spinsleep sleep 2000 ; echo ==D10==
+[SS] hog start 3000ms target
+[SS] hog done actual=3001ms
+[SS] sleep target=2000ms actual=2019ms
+==D10==
+[1]+  Done               [1792496416.031] >>> send b'wait; echo HOG_DONE ; echo ==D11==\n'
+        /bin/spinsleep hog 3000
+~ # [6nwait; echo HOG_DONE ; echo ==D11==
+HOG_DONE
+==D11==
+~ # [6n[1792496416.232] >>> send b'date +%s ; echo ==D12==\n'
+date +%s ; echo ==D12==
+1593561616
+==D12==
+~ # [6n[1792496416.382] >>> send b'exit\n'
+exit
+[1792496421.386] drained after final command — done
+[1792496421.387] done: commands_sent=13/13 bytes=5764
+
+[client] end of transcript

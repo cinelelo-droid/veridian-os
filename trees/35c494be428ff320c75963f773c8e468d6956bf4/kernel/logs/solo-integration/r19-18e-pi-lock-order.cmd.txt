@@ -1,0 +1,72 @@
+PHASE 19.18e — F-14 + F-15: pi-inheritance-order lock cycle + unlink atomicity
+=============================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 78d4c60b (19.18d tip).
+
+FINDINGS (AUDIT-EXTERNAL-2026-09-10.md — feature `pi-inheritance-order`, off by default)
+=======================================================================================
+
+F-14 (HIGH): `select_max_effective` walked the blocked queue with a
+BLOCKING `THREADS[idx].lock()` (endpoint.rs:130) while its callers hold
+`THREADS[current]` (syscall.rs:291) and often `CAP_SPACE` (:312). The
+walk order is queue order — arbitrary index order — which pairs against
+`do_switch_inner`'s strictly index-ordered THREADS[a]->THREADS[b]
+acquisition (scheduler.rs:1902-1909): CPU0 holds THREADS[5]+CAP_SPACE
+spinning on THREADS[3]; CPU1 holds THREADS[3] spinning on THREADS[5].
+With CAP_SPACE held, every other CPU's cap op wedges behind it. The
+codebase treats this hazard as known — six neighbouring sites all use
+try_lock + slowpath fallback; :130 was the single blocking outlier.
+
+F-15 (MEDIUM): `unlink_ordered_already_locked` wrote
+`prev.next_blocked = next` BEFORE the successor's try_lock could fail —
+on contention the `?` bailed with no rollback, leaving the forward
+chain skipping `idx` while `idx`'s own links and the queue head/tail
+still referenced it: a still-blocked thread removed from the forward
+walk — lost wakeup the slowpath cannot repair.
+
+FIX
+===
+F-14: `endpoint.rs:130` -> `THREADS[idx].try_lock()?`. Contention now
+fails the selection (None) — the fastpath caller falls back to the
+slowpath exactly like its six neighbours. The function doc records the
+lock-order invariant: queue-order walks never take a blocking THREADS
+lock while a caller may hold another THREADS lock. Audited the two
+remaining blocking locks in the pop path (:210/:217/:362/:369): they
+run under `with_endpoint_mut` = CAP_SPACE only, no THREADS held — no
+THREADS->CAP_SPACE blocking edge exists anywhere (all CAP_SPACE takes
+from THREADS-holding contexts are try_lock), so they cannot close a
+cycle. Scope confirmed correct as audited.
+
+F-15: `unlink_ordered_already_locked` rewritten — BOTH neighbour
+try_locks are acquired into guards BEFORE any link write. A failed
+second try_lock drops the first guard with zero writes: the queue is
+entirely unchanged. (prev == next or prev/next == idx — corrupt-queue
+shapes — self-fail the try_lock and bail unchanged, still safe.)
+
+TEST COVERAGE (honest gap, per the phase instruction)
+====================================================
+The feature is kernel-side and compiled out of the host crate entirely
+(the r01a-host manifest defines only r01b-runtime-ipc/pci-program) — no
+host test exercises either path. `pi_selftest` runs only at boot under
+`bringup-self-tests`, not on host. The fix is therefore compile-verified
+and review-verified; a host harness for the feature does not exist —
+recorded as the documented lacuna.
+
+PRE-EXISTING GAP DISCOVERED (not introduced, not fixed here)
+==========================================================
+`cargo check --features pi-inheritance-order` ALONE fails at
+`sched/mod.rs:43` (E0433): `self_test()` calls `pi_selftest::run()`
+under `pi-inheritance`, but `mod pi_selftest` requires
+`bringup-self-tests` too. Identical on base 2591d498 — pre-existing
+feature-matrix gap. `pi-inheritance-order,bringup-self-tests` (the
+combination the self-test path is built for) compiles clean.
+
+VERIFICATION
+============
+- `cargo check -p veridian-kernel --features pi-inheritance-order,bringup-self-tests`: clean
+- no cargo fmt --all (per instruction)
+
+EVIDENCE CLASS: compile + code review only — feature off by default,
+no runnable coverage exists (documented above).

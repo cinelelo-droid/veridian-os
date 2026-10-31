@@ -1,0 +1,27 @@
+16,450s: <blank LF>
+18,696s: help
+25,325s: echo hi
+25,403s: mem
+25,480s: ps
+33,510s: <nudge LF #1>
+33,742s: cap
+41,769s: <nudge LF #1>
+41,958s: ver
+42,362s: uname
+42,841s: uptime
+43,245s: ticks
+43,665s: ls
+51,666s: <nudge LF #1>
+51,866s: tasks
+52,337s: kill 0
+52,522s: kill
+52,901s: run dummy.safetensors
+53,374s: run no_such_component
+61,392s: <nudge LF #1>
+61,588s: bogus_command
+61,965s: lsinit
+69,980s: <nudge LF #1>
+70,202s: threads
+70,808s: run vision_agent
+73,161s: kill 0
+73,379s: tasks

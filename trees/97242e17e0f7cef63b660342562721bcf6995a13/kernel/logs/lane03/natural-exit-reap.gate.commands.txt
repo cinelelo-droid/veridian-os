@@ -1,0 +1,18 @@
+18,086s: <blank LF>
+22,121s: help
+22,254s: echo hi
+22,323s: mem
+22,455s: ps
+22,589s: cap
+22,723s: mem
+22,791s: mem
+23,325s: run hello
+23,941s: tasks
+24,663s: kill 0
+25,212s: run hello
+25,827s: run ..
+26,296s: run nosuch
+26,831s: run spawn_exit
+31,588s: tasks
+113,083s: tasks
+113,798s: run hello

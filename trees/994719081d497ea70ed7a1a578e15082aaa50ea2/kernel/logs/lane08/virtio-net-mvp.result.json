@@ -1,0 +1,23 @@
+{
+    "gate":  "ci-boot-smoke",
+    "mode":  "profile-matrix",
+    "worktree":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane08",
+    "tip":  "3a170c60402b5a0d12ed0ace3e16c64016fe2a46",
+    "scripted_shell":  false,
+    "timestamp":  "2026-10-20T10:54:53.2200085+01:00",
+    "verdict":  "PASS",
+    "exit":  0,
+    "worst_exit_incl_advisory":  0,
+    "rows":  [
+                 {
+                     "name":  "virtio-net",
+                     "verdict":  "PASS",
+                     "exit":  0,
+                     "advisory":  true,
+                     "markers_found":  15,
+                     "markers_total":  15,
+                     "reason":  "all 15 ordered markers observed",
+                     "log_dir":  "target\\ci-lane08-net3\\profile-virtio-net"
+                 }
+             ]
+}

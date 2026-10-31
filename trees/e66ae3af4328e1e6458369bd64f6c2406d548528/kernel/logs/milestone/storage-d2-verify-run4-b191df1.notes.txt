@@ -1,0 +1,6 @@
+storage-d2 verify run 4 — lane13 @ b191df1 (L13-9 provenance instrumentation active)
+command: powershell -ExecutionPolicy Bypass -File tools/ci-boot-smoke.ps1 -Profile storage-d2
+verdict: BOOT_TIMEOUT exit=1 — 19/26 markers in 120s; next expected '[VFS] alive'
+L13 CHECKS: rip=0 ABSENT, [L13-7] panic ABSENT, [SWX-BAD] ABSENT, KERNEL PANIC/FATAL ABSENT
+known-issue: registry-lookup timeout (lane02). boot reached interactive shell.
+NOTE: instrumented build — L13-9 consume-provenance ring armed; no crash to drain.

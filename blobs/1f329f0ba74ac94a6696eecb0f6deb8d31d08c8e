@@ -1,0 +1,4 @@
+import sys
+data=open("target/linux-guest/vmlinux","rb").read()
+idx=data.find(bytes.fromhex("48c7472800000000c3"))
+print("Found at offset:", hex(idx)) if idx!=-1 else print("Not found")

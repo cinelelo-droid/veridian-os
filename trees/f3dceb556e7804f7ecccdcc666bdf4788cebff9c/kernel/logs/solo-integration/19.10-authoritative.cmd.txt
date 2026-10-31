@@ -1,0 +1,55 @@
+timestamp=2026-09-11
+runner=phase19-19.10
+base=hoplite/parion-f1e092d0 @ b46b7da
+scope=REV-06 + REV-04 corrective slice: generation-authoritative reclaim.
+      slot_matches_handle (table lookup + generation match + occupied)
+      gates every preflight/pin/reference/free decision on a candidate.
+      object_referenced / object_referenced_valid /
+      object_referenced_valid_outside_tree, reclaim_pins, park_preflight,
+      dma_domain_teardown_preflight, and ALL free helpers (free_vcpu,
+      free_vm, free_dma_domain, free_gmem, free_untyped_object,
+      free_frame_object, free_residual_object, free_orphan) consume
+      ObjectHandle and no-op/false on a generation mismatch. destroy
+      candidate dedup is the full (type,id,generation) triple; the Vm-
+      owner candidate check matches the complete handle. Phase-4 root free
+      upgrades via live_handle. REV-04: in the pin_check path and in the
+      drain, object_referenced_valid runs BEFORE reclaim_pins — a domain
+      with a surviving valid cap is never queued and never quiesced
+      (drain_quiesce_entry drops the entry without touching lifecycle).
+
+cmd: cargo check -p veridian-kernel
+out: Finished dev profile; warnings only (pre-existing)
+exit=0
+
+cmd: cargo check -p veridian-kernel --features bringup-self-tests
+out: Finished dev profile; warnings only
+exit=0
+
+cmd: RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml r19_reclaim --no-fail-fast -- --test-threads=1
+out: running 24 tests — all ok
+     (a3: stale_candidate_cannot_preflight_or_free_recycled_slot,
+      stale_destroy_candidate_neither_refuses_nor_frees_recycled_slot,
+      orphan_sweep_uses_the_live_generation;
+      a1: non_last_active_domain_is_not_queued_or_quiesced_after_next_drain)
+exit=0
+
+cmd: RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+out: test result: ok. 1122 passed; 0 failed; 19 ignored; 0 measured
+     doctests: 19 passed, 1 ignored
+exit=0
+
+notes:
+- stale-candidate injection is structural: free the object under a live
+  cap, realloc the same first-fit slot at g+1 — the cap still names
+  (T,i,g). Without slot_matches_handle the drain/preflight would act on
+  the g+1 occupant; with it every decision is a no-op.
+- REV-04 ordering is observable on the software lifecycle: a non-last
+  revoke leaves the domain Created and out of PENDING_RECLAIM; removing
+  the ref-first check lets the drain quiesce it.
+- test call sites for object_referenced* migrated to test_handle_for
+  (reads the live slot generation) — stale-cap tests keep a captured
+  handle so the dead-generation assertion also exercises the gate.
+- out of scope per the step contract: use-side resolvers (19.12),
+  unmap-on-free (19.11), orphan progress (19.13), queue slot-keying
+  (19.13), drain claim/release shape (19.14).
+- evidence scope: host/software capability model only — no hardware claim.

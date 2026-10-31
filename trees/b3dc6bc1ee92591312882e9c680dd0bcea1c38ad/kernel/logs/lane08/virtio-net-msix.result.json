@@ -1,0 +1,23 @@
+{
+    "gate":  "ci-boot-smoke",
+    "mode":  "profile-matrix",
+    "worktree":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane08",
+    "tip":  "4cd899a3de67a9245e9ba4ae222d18327f408be3",
+    "scripted_shell":  false,
+    "timestamp":  "2026-10-20T11:20:45.6433483+01:00",
+    "verdict":  "PASS",
+    "exit":  0,
+    "worst_exit_incl_advisory":  0,
+    "rows":  [
+                 {
+                     "name":  "storage-d3",
+                     "verdict":  "PASS",
+                     "exit":  0,
+                     "advisory":  false,
+                     "markers_found":  33,
+                     "markers_total":  33,
+                     "reason":  "all 33 ordered markers observed",
+                     "log_dir":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane08\\target\\ci\\profile-storage-d3"
+                 }
+             ]
+}

@@ -1,0 +1,16 @@
+[1792489150.936] connected /tmp/lane04-com2.sock
+[1792489150.936] sent probe newline
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Boo[[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 25358304 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 5118072 bytes at phys 0xbf00000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15697920 bytes at phys 0xa0cc000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfb7e000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0x9fcc000-0xa0cc000
+[ INFO]: bootloader\src\main.rs[1792489378.968] done: commands_sent=0/13 bytes=1160
+
+[client] end of transcript

@@ -1,0 +1,16 @@
+timestamp_start=2026-08-10T15:23:58+01:00
+features=r02b-i3ar2-linearizable,r02b-i3a-fi-timeout-before-rust
+smp=2
+timeout_s=90
+repeat=1
+backend=WSL2-KVM
+host=Linux Computador 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+cpu_model=AMD Ryzen 5 7500F 6-Core Processor
+load_avg= 15:23:58 up 51 min,  1 user,  load average: 3.43, 1.83, 1.35
+command=qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35 -m 256M -smp 2 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:kernel/logs/r02bi3ar2/faults/timeout-before-rust/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r02bi3ar2/faults/timeout-before-rust/ovmf/OVMF_VARS-r02bi3ar2.fd -display none
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_log_sha256=5dcb5edd18e0036927e4daee64933266c72b049ec79538dd653b41345a91ae76
+timestamp_end=2026-08-10T15:25:28+01:00
+exit_status=124
+timeout_status=timed_out

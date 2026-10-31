@@ -1,0 +1,65 @@
+   Compiling libc v0.2.186
+   Compiling guest-control-wire v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/crates/guest-control-wire)
+   Compiling find-msvc-tools v0.1.9
+   Compiling shlex v2.0.1
+   Compiling arbitrary v1.4.2
+   Compiling guest-control-transport v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/crates/guest-control-transport)
+   Compiling guest-control-core v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/crates/guest-control-core)
+   Compiling guest-control-test-support v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/crates/guest-control-test-support)
+   Compiling guest-control-inprocess v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/crates/guest-control-inprocess)
+   Compiling jobserver v0.1.35
+   Compiling cc v1.3.0
+   Compiling libfuzzer-sys v0.4.13
+   Compiling guest-control-fuzz-native v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/fuzz-native)
+    Finished `release` profile [optimized + debuginfo] target(s) in 9.73s
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.13s
+     Running `/home/leo1l/phase5-guestctl-fuzz-build/x86_64-unknown-linux-gnu/release/frame_decode -artifact_prefix=fuzz-native/artifacts/frame_decode/ -runs=1000000 -max_total_time=300 -max_len=65536 -timeout=5 fuzz-native/corpus/frame_decode`
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 4142009907
+INFO: Loaded 1 modules   (597 inline 8-bit counters): 597 [0x6550f6686e00, 0x6550f6687055), 
+INFO: Loaded 1 PC tables (597 PCs): 597 [0x6550f6687058,0x6550f66895a8), 
+INFO:       20 files found in fuzz-native/corpus/frame_decode
+INFO: seed corpus: files: 20 min: 1b max: 65537b total: 197823b rss: 32Mb
+#21	INITED cov: 79 ft: 81 corp: 11/676b exec/s: 0 rss: 34Mb
+#167	REDUCE cov: 79 ft: 81 corp: 11/675b lim: 78 exec/s: 0 rss: 34Mb L: 77/78 MS: 1 EraseBytes-
+#720	REDUCE cov: 79 ft: 81 corp: 11/667b lim: 78 exec/s: 0 rss: 35Mb L: 70/77 MS: 3 ChangeBit-ChangeBit-EraseBytes-
+#827	REDUCE cov: 79 ft: 81 corp: 11/663b lim: 78 exec/s: 0 rss: 35Mb L: 73/73 MS: 2 InsertByte-EraseBytes-
+#1410	REDUCE cov: 79 ft: 81 corp: 11/660b lim: 78 exec/s: 0 rss: 36Mb L: 70/70 MS: 3 InsertByte-ChangeBit-EraseBytes-
+#1752	REDUCE cov: 79 ft: 81 corp: 11/657b lim: 78 exec/s: 0 rss: 36Mb L: 67/70 MS: 2 EraseBytes-ChangeBinInt-
+#1933	REDUCE cov: 81 ft: 83 corp: 12/725b lim: 78 exec/s: 0 rss: 36Mb L: 68/70 MS: 1 InsertByte-
+#2175	REDUCE cov: 81 ft: 83 corp: 12/724b lim: 78 exec/s: 0 rss: 37Mb L: 66/70 MS: 2 ChangeByte-EraseBytes-
+#4274	REDUCE cov: 81 ft: 83 corp: 12/722b lim: 96 exec/s: 0 rss: 38Mb L: 66/70 MS: 4 ShuffleBytes-InsertByte-ChangeBit-EraseBytes-
+#4490	REDUCE cov: 82 ft: 84 corp: 13/788b lim: 96 exec/s: 0 rss: 38Mb L: 66/70 MS: 1 ChangeByte-
+#4971	REDUCE cov: 82 ft: 84 corp: 13/787b lim: 96 exec/s: 0 rss: 38Mb L: 65/70 MS: 1 EraseBytes-
+#6904	REDUCE cov: 82 ft: 84 corp: 13/786b lim: 114 exec/s: 0 rss: 38Mb L: 65/70 MS: 3 EraseBytes-InsertByte-InsertByte-
+#10210	REDUCE cov: 82 ft: 84 corp: 13/782b lim: 146 exec/s: 0 rss: 39Mb L: 66/70 MS: 1 CrossOver-
+#10361	REDUCE cov: 82 ft: 84 corp: 13/781b lim: 146 exec/s: 0 rss: 39Mb L: 65/70 MS: 1 EraseBytes-
+#15735	REDUCE cov: 82 ft: 84 corp: 13/780b lim: 195 exec/s: 0 rss: 40Mb L: 64/70 MS: 4 EraseBytes-ChangeBinInt-ChangeBinInt-CopyPart-
+#15770	REDUCE cov: 82 ft: 84 corp: 13/779b lim: 195 exec/s: 0 rss: 40Mb L: 65/70 MS: 5 InsertRepeatedBytes-EraseBytes-ChangeByte-ChangeBinInt-InsertByte-
+#16221	REDUCE cov: 82 ft: 84 corp: 13/778b lim: 195 exec/s: 0 rss: 40Mb L: 69/69 MS: 1 EraseBytes-
+#27743	REDUCE cov: 82 ft: 84 corp: 13/774b lim: 306 exec/s: 0 rss: 42Mb L: 65/65 MS: 2 CMP-EraseBytes- DE: "\000\000\000\000\000\000\000\000"-
+#33655	REDUCE cov: 82 ft: 84 corp: 13/773b lim: 362 exec/s: 0 rss: 43Mb L: 64/65 MS: 2 CopyPart-EraseBytes-
+#36921	REDUCE cov: 85 ft: 87 corp: 14/837b lim: 394 exec/s: 0 rss: 43Mb L: 64/65 MS: 1 ShuffleBytes-
+#50268	REDUCE cov: 86 ft: 88 corp: 15/901b lim: 523 exec/s: 0 rss: 45Mb L: 64/65 MS: 2 ChangeBit-ChangeBinInt-
+#54994	NEW    cov: 87 ft: 89 corp: 16/965b lim: 568 exec/s: 0 rss: 46Mb L: 64/65 MS: 1 ShuffleBytes-
+#58931	NEW    cov: 88 ft: 90 corp: 17/1030b lim: 604 exec/s: 0 rss: 47Mb L: 65/65 MS: 2 InsertByte-ShuffleBytes-
+#59462	REDUCE cov: 88 ft: 90 corp: 17/1029b lim: 604 exec/s: 0 rss: 47Mb L: 64/65 MS: 1 EraseBytes-
+#87114	REDUCE cov: 88 ft: 90 corp: 17/1028b lim: 874 exec/s: 0 rss: 51Mb L: 64/65 MS: 2 InsertByte-EraseBytes-
+#100310	NEW    cov: 91 ft: 93 corp: 18/1092b lim: 1000 exec/s: 0 rss: 54Mb L: 64/65 MS: 1 ChangeBinInt-
+#119327	NEW    cov: 92 ft: 94 corp: 19/1156b lim: 1187 exec/s: 0 rss: 57Mb L: 64/65 MS: 2 ChangeByte-PersAutoDict- DE: "\000\000\000\000\000\000\000\000"-
+#121773	REDUCE cov: 92 ft: 94 corp: 19/1155b lim: 1207 exec/s: 0 rss: 57Mb L: 64/65 MS: 1 EraseBytes-
+#540891	REDUCE cov: 92 ft: 94 corp: 19/1154b lim: 5375 exec/s: 0 rss: 126Mb L: 64/65 MS: 3 EraseBytes-ChangeByte-PersAutoDict- DE: "\000\000\000\000\000\000\000\000"-
+#604859	NEW    cov: 93 ft: 95 corp: 20/1218b lim: 6011 exec/s: 0 rss: 137Mb L: 64/65 MS: 3 ShuffleBytes-CrossOver-CMP- DE: "@\000'\000"-
+#733006	NEW    cov: 97 ft: 99 corp: 21/1282b lim: 7283 exec/s: 733006 rss: 158Mb L: 64/65 MS: 2 CopyPart-ChangeBinInt-
+#733847	NEW    cov: 98 ft: 100 corp: 22/1346b lim: 7283 exec/s: 733847 rss: 158Mb L: 64/65 MS: 1 ChangeBit-
+#734238	NEW    cov: 99 ft: 101 corp: 23/1410b lim: 7283 exec/s: 734238 rss: 158Mb L: 64/65 MS: 1 PersAutoDict- DE: "\000\000\000\000\000\000\000\000"-
+#734501	NEW    cov: 100 ft: 102 corp: 24/1474b lim: 7283 exec/s: 734501 rss: 158Mb L: 64/65 MS: 3 ShuffleBytes-ShuffleBytes-ChangeBit-
+#757992	NEW    cov: 101 ft: 103 corp: 25/1538b lim: 7511 exec/s: 757992 rss: 162Mb L: 64/65 MS: 1 ChangeBinInt-
+#758903	NEW    cov: 102 ft: 104 corp: 26/1602b lim: 7511 exec/s: 758903 rss: 162Mb L: 64/65 MS: 1 PersAutoDict- DE: "\000\000\000\000\000\000\000\000"-
+#900908	REDUCE cov: 102 ft: 104 corp: 26/1601b lim: 8923 exec/s: 900908 rss: 186Mb L: 64/64 MS: 1 EraseBytes-
+#1000000	DONE   cov: 102 ft: 104 corp: 26/1601b lim: 9898 exec/s: 1000000 rss: 203Mb
+###### Recommended dictionary. ######
+"\000\000\000\000\000\000\000\000" # Uses: 69762
+"@\000'\000" # Uses: 17962
+###### End of recommended dictionary. ######
+Done 1000000 runs in 1 second(s)

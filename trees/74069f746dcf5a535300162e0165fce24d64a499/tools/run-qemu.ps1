@@ -1,0 +1,209 @@
+# VeridianOS - QEMU Launch Script
+#
+# Builds the bootloader and kernel, creates an ESP directory,
+# and launches QEMU with OVMF firmware.
+
+param(
+    [string]$BuildMode = "debug",
+    [switch]$Release,
+    [switch]$Debug,       # Enable GDB server (-s -S)
+    [switch]$NoGraphic,   # Headless mode
+    [switch]$EnableMultiProcess,
+    [switch]$DisableMultiProcess,
+    [switch]$Avx2,        # Expose AVX2/FMA/XSAVE for tensor acceleration benchmarks
+    [switch]$HypervisorProbe, # Build kernel with VMX probe only
+    [switch]$HypervisorSmoke, # Build and run the VMX/EPT smoke guest
+    [switch]$PciProbe,    # Build kernel with ACPI+PCI ECAM read-only probe
+    [switch]$GpuDiscovery,# Build kernel with ACPI+PCI+AMD GPU candidate discovery
+    [switch]$IommuSmoke,  # Build kernel with read-only DMAR/IVRS + IOMMU default-deny smoke
+    [switch]$IntelIommu,  # Add QEMU intel-iommu device; implies q35 machine selection
+    [switch]$MachineQ35,  # Use QEMU q35 machine to expose PCIe/MCFG where supported
+    [int]$Memory = 256    # RAM in MiB
+)
+
+$ErrorActionPreference = "Stop"
+$ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+
+if ($Release) { $BuildMode = "release" }
+if ($HypervisorProbe -and $HypervisorSmoke) {
+    Write-Host "[ERROR] Use either -HypervisorProbe or -HypervisorSmoke, not both." -ForegroundColor Red
+    exit 1
+}
+
+Write-Host ""
+Write-Host "----------------------------------------------------" -ForegroundColor Cyan
+Write-Host "-          VeridianOS QEMU Launcher                -" -ForegroundColor Cyan
+Write-Host "----------------------------------------------------" -ForegroundColor Cyan
+Write-Host ""
+
+# -- Check for QEMU -----------------------------------------------------
+$qemuExe = (Get-Command qemu-system-x86_64 -ErrorAction SilentlyContinue).Source
+if (-not $qemuExe) {
+    # Try common install paths
+    $qemuPaths = @(
+        "C:\Program Files\qemu\qemu-system-x86_64.exe",
+        "C:\Program Files (x86)\qemu\qemu-system-x86_64.exe",
+        "$env:USERPROFILE\scoop\apps\qemu\current\qemu-system-x86_64.exe"
+    )
+    foreach ($path in $qemuPaths) {
+        if (Test-Path $path) {
+            $qemuExe = $path
+            break
+        }
+    }
+    if (-not $qemuExe) {
+        Write-Host "[ERROR] QEMU not found! Install with:" -ForegroundColor Red
+        Write-Host "        winget install --id SoftFever.QEMU -e" -ForegroundColor Yellow
+        Write-Host "   or:  scoop install qemu" -ForegroundColor Yellow
+        exit 1
+    }
+}
+Write-Host "[QEMU] Found: $qemuExe" -ForegroundColor Green
+
+# -- Check for OVMF firmware -------------------------------------------
+$ovmfDir = Join-Path $ProjectRoot "target\ovmf"
+$ovmfCode = Join-Path $ovmfDir "OVMF_CODE.fd"
+$ovmfVars = Join-Path $ovmfDir "OVMF_VARS.fd"
+
+if (-not (Test-Path $ovmfCode)) {
+    $ovmfCombined = Join-Path $ovmfDir "OVMF.fd"
+    if (Test-Path $ovmfCombined) {
+        Write-Host "[OVMF] Using existing combined OVMF.fd" -ForegroundColor Green
+    } else {
+    Write-Host "[OVMF] Downloading OVMF firmware..." -ForegroundColor Yellow
+    New-Item -ItemType Directory -Path $ovmfDir -Force | Out-Null
+
+    # Download OVMF from the RPM package on Fedora's repository
+    $ovmfUrl = "https://retrage.github.io/edk2-nightly/bin/RELEASEX64_OVMF.fd"
+    try {
+        Invoke-WebRequest -Uri $ovmfUrl -OutFile (Join-Path $ovmfDir "OVMF.fd") -UseBasicParsing
+        # Use the combined OVMF.fd as BIOS
+        $useCombinedOvmf = $true
+        Write-Host "[OVMF] Downloaded combined OVMF.fd" -ForegroundColor Green
+    } catch {
+        Write-Host "[OVMF] Failed to download OVMF. Trying alternate source..." -ForegroundColor Yellow
+        # Try alternate: use the OVMF that comes with QEMU
+        $qemuDir = Split-Path (Split-Path $qemuExe)
+        $qemuOvmf = Join-Path $qemuDir "share\edk2-x86_64-code.fd"
+        if (Test-Path $qemuOvmf) {
+            Copy-Item $qemuOvmf $ovmfCode
+            # Create empty VARS file
+            $varsSize = 256 * 1024  # 256 KiB
+            [byte[]]$zeros = New-Object byte[] $varsSize
+            [System.IO.File]::WriteAllBytes($ovmfVars, $zeros)
+            Write-Host "[OVMF] Using QEMU bundled OVMF" -ForegroundColor Green
+        } else {
+            Write-Host "[ERROR] Cannot find OVMF firmware!" -ForegroundColor Red
+            Write-Host "        Download manually from: https://retrage.github.io/edk2-nightly/" -ForegroundColor Yellow
+            exit 1
+        }
+    }
+    }
+}
+
+# -- Build --------------------------------------------------------------
+Write-Host ""
+$kernelFeatureList = @()
+if ($HypervisorSmoke) {
+    $kernelFeatureList += "hypervisor-smoke"
+} elseif ($HypervisorProbe) {
+    $kernelFeatureList += "hypervisor"
+}
+if ($IommuSmoke) {
+    $kernelFeatureList += "iommu-smoke"
+} elseif ($GpuDiscovery) {
+    $kernelFeatureList += "gpu-discovery"
+} elseif ($PciProbe) {
+    $kernelFeatureList += "pci"
+}
+$kernelFeatures = $kernelFeatureList -join ","
+& (Join-Path $ProjectRoot "tools\create-disk.ps1") -BuildMode $BuildMode -KernelFeatures $kernelFeatures -EnableMultiProcess:$EnableMultiProcess -DisableMultiProcess:$DisableMultiProcess
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] Build pipeline failed. Aborting QEMU launch." -ForegroundColor Red
+    exit $LASTEXITCODE
+}
+
+# -- Prepare ESP directory ----------------------------------------------
+$espDir = Join-Path $ProjectRoot "target\esp"
+
+# -- Launch QEMU --------------------------------------------------------
+Write-Host ""
+Write-Host "[QEMU] Launching VeridianOS in QEMU..." -ForegroundColor Cyan
+Write-Host "[QEMU] RAM: ${Memory} MiB | Build: $BuildMode" -ForegroundColor Cyan
+if ($kernelFeatures) {
+    Write-Host "[QEMU] Kernel features: $kernelFeatures" -ForegroundColor Cyan
+}
+if ($HypervisorProbe -or $HypervisorSmoke) {
+    Write-Host "[QEMU] Hypervisor expected without VMX/nested VMX: safe UnsupportedCpu failure" -ForegroundColor Cyan
+    Write-Host "[QEMU] Hypervisor expected with VMX/nested VMX: VMXON, CPUID, IO, EPT violation, HLT, VMXOFF" -ForegroundColor Cyan
+}
+if ($PciProbe -or $GpuDiscovery -or $IommuSmoke) {
+    Write-Host "[QEMU] PCI/GPU probe mode is read-only: no PCI command writes, no bus mastering" -ForegroundColor Cyan
+}
+if ($IommuSmoke) {
+    Write-Host "[QEMU] IOMMU smoke is read-only: no TE, no DMA enable, no IOMMU control writes" -ForegroundColor Cyan
+}
+if ($IntelIommu) {
+    Write-Host "[QEMU] Intel IOMMU device requested (q35 implied)" -ForegroundColor Cyan
+}
+if ($MachineQ35 -or $IntelIommu) {
+    Write-Host "[QEMU] Machine: q35" -ForegroundColor Cyan
+}
+Write-Host "[QEMU] Serial output below:" -ForegroundColor Cyan
+Write-Host "----------------------------------------------------" -ForegroundColor DarkGray
+
+$qemuArgs = @(
+    "-m", "${Memory}M",
+    "-serial", "stdio",
+    "-no-reboot",
+    "-no-shutdown"
+)
+if ($MachineQ35 -or $IntelIommu) {
+    $qemuArgs += @("-machine", "q35")
+}
+if ($IntelIommu) {
+    $qemuArgs += @("-device", "intel-iommu")
+}
+
+# OVMF firmware - use split CODE+VARS if available, else combined BIOS
+$ovmfCombined = Join-Path $ovmfDir "OVMF.fd"
+if (Test-Path $ovmfCode) {
+    $qemuArgs += @(
+        "-drive", "if=pflash,format=raw,readonly=on,file=$ovmfCode",
+        "-drive", "if=pflash,format=raw,file=$ovmfVars"
+    )
+} elseif (Test-Path $ovmfCombined) {
+    $qemuArgs += @("-bios", $ovmfCombined)
+} else {
+    Write-Host "[ERROR] No OVMF firmware found!" -ForegroundColor Red
+    exit 1
+}
+
+# ESP as FAT directory (QEMU can mount a directory as a FAT drive)
+$qemuArgs += @(
+    "-drive", "format=raw,file=fat:rw:$espDir"
+)
+
+# Display
+if ($NoGraphic) {
+    $qemuArgs += @("-display", "none")
+}
+
+# Debug options
+if ($Debug) {
+    $qemuArgs += @("-s", "-S")
+    Write-Host "[QEMU] GDB server enabled - attach with: target remote :1234" -ForegroundColor Magenta
+}
+
+# CPU features. Default remains conservative so scalar fallback is always tested.
+if ($HypervisorProbe -or $HypervisorSmoke) {
+    $qemuArgs += @("-cpu", "max,+nx,+xsave,+vmx,+vmx-true-ctls,+vmx-secondary-ctls,+vmx-ept,+vmx-page-walk-4,+vmx-eptad,+vmx-unrestricted-guest,+vmx-hlt-exit")
+} elseif ($Avx2) {
+    $qemuArgs += @("-cpu", "max,+nx,+xsave,+avx,+avx2,+fma")
+} else {
+    $qemuArgs += @("-cpu", "qemu64,+nx")
+}
+$qemuArgs += @("-smp", "4", "-D", "qemu.log", "-d", "int,cpu_reset")
+
+# Run QEMU
+& $qemuExe $qemuArgs

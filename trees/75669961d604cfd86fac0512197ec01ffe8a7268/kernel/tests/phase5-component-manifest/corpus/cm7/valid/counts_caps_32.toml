@@ -1,0 +1,51 @@
+manifest_version = "3.0"
+component_id = "org.example.cm7.counts.caps"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+required_dependencies = [
+    "service:org.example.cm7.extra.s0",
+    "service:org.example.cm7.extra.s1",
+    "service:org.example.cm7.extra.s2",
+    "service:org.example.cm7.extra.s3",
+    "service:org.example.cm7.extra.s4",
+    "service:org.example.cm7.extra.s5",
+    "service:org.example.cm7.extra.s6",
+]
+capability_requests = [
+    "filesystem:component-data:read-only",
+    "filesystem:component-cache:read-only",
+    "filesystem:temporary:read-only",
+    "filesystem:shared-data:read-only",
+    "network:loopback:tcp:connect",
+    "network:loopback:tcp:listen",
+    "network:loopback:udp:connect",
+    "network:loopback:udp:listen",
+    "network:local-network:tcp:connect",
+    "network:local-network:tcp:listen",
+    "network:local-network:udp:connect",
+    "network:local-network:udp:listen",
+    "network:internet:tcp:connect",
+    "network:internet:tcp:listen",
+    "network:internet:udp:connect",
+    "network:internet:udp:listen",
+    "device:display:shared",
+    "device:human-input:shared",
+    "device:audio-input:shared",
+    "device:audio-output:shared",
+    "device:camera:shared",
+    "device:removable-storage:shared",
+    "compute:gpu:shared",
+    "compute:npu:shared",
+    "compute:dsp:shared",
+    "service:org.example.cm7.extra.s0:invoke",
+    "service:org.example.cm7.extra.s1:invoke",
+    "service:org.example.cm7.extra.s2:invoke",
+    "service:org.example.cm7.extra.s3:invoke",
+    "service:org.example.cm7.extra.s4:invoke",
+    "service:org.example.cm7.extra.s5:invoke",
+    "service:org.example.cm7.extra.s6:invoke",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "cm7_entry"

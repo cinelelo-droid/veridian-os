@@ -1,0 +1,186 @@
+# ci-boot-smoke PASS excerpt (auto-trimmed)
+# full serial log: kernel\logs\lane01\gate-default-final\profile-default\boot-smoke.serial.log
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 8810440 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 5127752 bytes at phys 0xc9d8000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15697920 bytes at phys 0x9d4a000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfe53000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0xc8d8000-0xc9d8000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0xdc71000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 89 entries
+[KERN] Total usable RAM: 155 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff8000132e
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xdc71000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x4ab9000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x812000
+[PMM init] region: 0x813000 - 0x814000
+[PMM init] region: 0x1780000 - 0x9d4a000
+[PMM init] region: 0xbb5c000 - 0xc8d8000
+[PMM init] region: 0xdc41000 - 0xdc65000
+[PMM] reservation self-test passed (17 ranges)
+[KERN] PMM: 24880 frames available (97 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 24880 frames (97 MiB)
+[PMM]   Free:  24872 frames (97 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 2: 4 blocks × 16 KiB = 64 KiB
+[PMM]   Color 0 Order 3: 3 blocks × 32 KiB = 96 KiB
+[PMM]   Color 0 Order 4: 2 blocks × 64 KiB = 128 KiB
+[PMM]   Color 0 Order 5: 1 blocks × 128 KiB = 128 KiB
+[PMM]   Color 0 Order 6: 3 blocks × 256 KiB = 768 KiB
+[PMM]   Color 0 Order 7: 2 blocks × 512 KiB = 1024 KiB
+[PMM]   Color 0 Order 8: 3 blocks × 1024 KiB = 3072 KiB
+[PMM]   Color 0 Order 10: 23 blocks × 4096 KiB = 94208 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0xc8c0000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0x4abc000
+[CAP] Initializing capability system...
+[CAP] CDT initialized (12288 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 625912 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3B] no topology source in build profile; BSP-only (fixed AP list removed)
+[KERN] Interrupts enabled (STI)
+[KERN] System call interface (syscall/sysret) configured
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[KERN] Found initrd at phys 0xc9d8000 (5127752 bytes)
+[KERN] Found initramfs at phys 0x9d4a000 (15697920 bytes)
+[LOADER] Spawning new user process...
+[ELF] Loading segment: VAddr 0x400000 - 0x514166 (277 pages) flags: P|U
+[ELF] Loading segment: VAddr 0x515000 - 0x53ef28 (42 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x53ef28 - 0x53f3c0 (2 pages) flags: P|W|U|NX
+[LOADER] Telemetry page mapped at virtual 0x7fffff000000
+[LOADER] User stack allocated at 0x700000000000
+[LOADER] User stack allocated at 0x700000010000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (15697920 bytes)
+[LOADER] User entry point: 0x40d350
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff809e71e0, cpu=0
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff80a271e0, cpu=0
+[LOADER] Process spawned and scheduled
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[TIMER DEBUG] cpu=0 tick=2
+[init-rx] receiver online
+[TIMER DEBUG] cpu=0 tick=3
+[init-tx] bootstrap IPC endpoint ready
+[init] Initramfs loaded successfully at ring 3!
+[init-rx] bootstrap IPC endpoint ready
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[VMM] Created new VSpace: PML4 at 0xc83b000, kernel entries copied from 0xbb5c000
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff80a671e0, cpu=0
+[INIT] agent registry spawned
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[INIT] registry up
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80aa71e0, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[reg-doomed] call timed out in reply-wait
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[REG] reply-failure tolerated: PASS
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80aa71e0, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[l07-svc] online
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_REGISTER
+[l07-svc] registered svc-dead
+[l07-svc] entering reply loop
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Received IPC! op=OP_LOOKUP
+[l07-svc] first recv w0=1033516817258236433
+[L07] live lookup+call OK
+[L07] service killed
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[L07] registry survives service death (unrelated lookup -> not-found)
+[registry] Received IPC! op=OP_DEREGISTER
+[registry] Returning error status! Words: DENIED
+[L07] unprivileged deregister denied
+[registry] Received IPC! op=OP_LOOKUP
+[registry] lazy tombstone: dead owner
+[registry] Returning error status! Words: NOT_FOUND
+[L07] dead-name lookup -> not-found (lazy tombstone, no deregister)
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[L07] tombstone persists (repeat lookup -> not-found)
+[L07] dependent call -> SYS_ERR_IPC_PEER_DEAD
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80aa71e0, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[l07-svc] online
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_REGISTER
+[l07-svc] registered svc-dead
+[l07-svc] entering reply loop
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Received IPC! op=OP_LOOKUP
+[l07-svc] first recv w0=1033516817258236433
+[L07] respawn re-register + call OK
+[registry] Received IPC! op=OP_DEREGISTER
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[L07] supervisor deregister OK; dead-name lookup -> not-found
+[L07] lifecycle PASS
+[init] Found and spawning 'llm_agent.elf'...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[VMM] Created new VSpace: PML4 at 0xc846000, kernel entries copied from 0xbb5c000

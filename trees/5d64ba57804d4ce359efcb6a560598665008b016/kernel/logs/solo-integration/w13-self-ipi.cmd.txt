@@ -1,0 +1,142 @@
+TIMESTAMP: 2026-09-30T22:55Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release --run-root /tmp/w13-runroot-b --log kernel/logs/w13-self-ipi/carrier-release.host-smp1-m512.log
+BASE:      wave1/integration fused tip 72db1020e (merge-sweep(w12)) + merge impl/w10-guest-tick dd9c21683 -- the MERGED w10 head per work order
+BRANCH:    feat/w13-self-ipi
+COMMITS:   (see git log feat/w13-self-ipi)
+VERDICT:   BOUNDED-ADVANCED -- the named bound is dead. The guest's
+           `local IPI:TIMEOUT` is gone: the ICR write path in the
+           merged LAPIC model decodes vector + delivery mode +
+           destination shorthand, the self-directed send latches
+           `nmi_pending`/`ipi`, and the inject commits through the
+           same `vm_inject_interrupt` door -- the log carries
+           `w10 icr v=0x100000000000c00 n=2` (self-NMI latch) then
+           `w10 inject vec=0x2` (NMI delivered) and the guest prints
+           `local IPI:  ok`. INIT-assert/SIPI/SMI/ExtINT decodes
+           park with named census fields (`w10 icr v=0x88500 n=1`
+           is the INIT-assert park). The guest streams past
+           `kernel_init_freeable` -- new park point verbatim:
+           `Kernel panic - not syncing: System is deadlocked on
+           memory` (guest-internal OOM inside
+           call_usermodehelper_exec_async/kworker -- nondeterministic
+           ~245s/~578s guest-time, unrelated to IPI delivery).
+           Canonical evidence: carrier-release.host-smp1-m512.log.
+
+SCOPE
+ - vmm_smoke/src/boot/consumer.rs: `note_icr` rewritten -- dest-set
+   first (Self/All-inc/All-exc shorthands + physical/logical
+   dest-mode decode: targeted send with BSP bit set counts as
+   self), then DM match (0|1 fixed/lowest -> `ipi` latch, 2 SMI
+   park, 4 NMI latch, 5 INIT park, 6 SIPI park, 7 ExtINT park, 3
+   illegal; vector<16 and level-triggered non-INIT illegal-
+   counted). Adds MMIO_ID/LDR/DFR/LINT0/LINT1 regs, DFR reset
+   0xffff_ffff, `local_apic_id`/`x2apic_enabled`/
+   `icr_self_targeted`/`icr_tally` census + `pending_nmi`/
+   `pending_ipi`/`due_vector` peeks.
+ - vmm_smoke/src/linux_leg.rs: `enum LapicInject { Nmi, Timer(u8),
+   Ipi(u8) }`; F-4 ordering at the inject site -- peek ->
+   `vm_inject_interrupt(vm_cptr, v)` -> consume-on-ok (`take_nmi`/
+   `take_due`/`take_ipi`); `w10 inject vec=` print preserved;
+   `w13 icr fx= lo= nmi= smi= init= sipi= ext= rem= ill=` census.
+   Fused-tip drift fixed in-lane: the W11 flat-window `gmap` bound
+   fenced LAPIC_STUB_GPA out (`mmio_sync` never ran) -- window bound
+   now `.max(con::LAPIC_STUB_GPA + 0x1000)` at install + BAR3
+   commit (GuestMem DMA bound untouched). Second drift fix:
+   `w9_scan_logbuf`'s 7 KiB page/text locals -> `.bss` statics
+   (W9_LOGBUF_PAGE/W9_LOGBUF_TEXT) -- the merged legs' frames ran
+   the park census's stack under 0x7FFF_FFFE_C000 (#PF-EMERG in
+   w9_halt_census+0x20 blocked `w4 run done`).
+ - init/src/loader.rs: vmm_smoke stage_span.limit 3964->3969
+   (demand 81 = 76 PT_LOAD + 4 stack + DDENV) + Re-aim
+   (w13-self-ipi) tags -- convention per w9/w11/w12 lanes.
+   DOMAIN_STACK_PAGES (shared const) NOT touched.
+ - kernel/tests/r01a-host/src/r_w13_self_ipi.rs (new, 12 pins):
+   icr write decode both halves, shorthand resolution, delivery
+   modes, level/trigger, illegal/misprogrammed shapes, self send
+   reaching the inject door, parked decodes named, evidence
+   verbatim, bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: `pub mod r_w13_self_ipi;` at
+   END + sorted MODS/ROWS admits.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row.
+ - docs/adr/W13_SELF_IPI.md + docs/tracku/W13_SELF_IPI.md (new).
+ - kernel/logs/w13-self-ipi/: canonical carrier log +
+   .gitignore carve-out.
+ - Wire surface untouched -- no ABI/sec.8 amendment, no manifest
+   rebake, no kernel/src or shared/ bytes.
+
+ENV PROBE (KVM-Intel legs)
+ /dev/kvm rw; kvm_intel nested=Y; Xeon Platinum 8375C; QEMU 6.2.0;
+ OVMF_CODE_4M/VARS_4M; nested-VMX under -accel kvm -cpu host.
+ Guest payload: Alpine vmlinuz-virt 6.6.14 (bzImage) + a minimal
+ static-busybox initramfs staged at target/linux-guest/{bzImage,
+ initramfs.cpio} (symlinked from kernel/payloads/linux/).
+
+KVM-INTEL EVIDENCE -- verbatim tails (canonical run)
+ INIT-assert park (SMP machinery -- named parked):
+   [vmm_smoke] w10 icr v=0x88500 n=1
+   [vmm_smoke] w13 icr fx=0 lo=0 nmi=0 smi=0 init=1 sipi=0 ext=0 rem=0 ill=0
+ self-NMI latch + delivery:
+   [vmm_smoke] w10 icr v=0x100000000000c00 n=2
+   [vmm_smoke] w13 icr fx=0 lo=0 nmi=1 smi=0 init=1 sipi=0 ext=0 rem=0 ill=0
+   [vmm_smoke] w10 inject vec=0x2 exits=17846 ok=1
+ the named bound, dead:
+   [guest] [  164.857107]    local IPI:  ok  |
+ LAPIC-timer stream continues:
+   [vmm_smoke] w10 inject vec=0xec exits=16762 ok=1
+   [vmm_smoke] w10 inject vec=0xec exits=29327 ok=1
+ new park point (guest-internal OOM, verbatim):
+   [guest] [  248.121705] Kernel panic - not syncing: System is deadlocked on memory
+   [guest] [  248.121705] ---[ end Kernel panic - not syncing: System is deadlocked on memory ]---
+ run tail (bounded externally after the dumps -- the panic-idle
+   two-rip alternation defeats the streak bound, so `w4 run done`
+   is not the honest tail):
+   [vmm_smoke] w9 timer park census rip=0xffffffff819ca1c2
+   [vmm_smoke] w9 halt: rip=0xffffffff819ca1c2 rsp=0xffffc900004fba40 rflags=0x283 if=1
+   [vmm_smoke] w9 stack: text_words=23 other_nonzero=95
+   [vmm_smoke] w9 logbuf hit @gpa=0x1c00100
+ prior probe wedges (recorded honestly): two runs stalled at guest
+   serial line ~222 inside L1 init's driver-domain spawn -- NOT the
+   w10 v19-v22 env flake: the log carried `[loader] staging demand
+   81 exceeds declared span 3888..3967; denied`. The census scan
+   buffers' .bss residency had grown the ELF two PT_LOAD pages past
+   the first re-aim; span re-aimed to 3888..3969, the canonical run
+   booted through.
+
+GATES:
+ - host suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+     cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib \
+     -- --test-threads=1
+ - abi-freeze: bash tools/check-abi-freeze.sh
+ - cargo check -p veridian-kernel -p vmm_smoke --target x86_64-unknown-none
+ - KVM leg: verbatim tails above.
+
+GATE TAILS (verbatim, final run 2026-09-30T22:55Z)
+ - host suite: test result: FAILED. 7712 passed; 346 failed;
+   19 ignored; 0 measured; 0 filtered out; finished in 64.12s --
+   all 12 r_w13_self_ipi pins GREEN (delivery_modes_named,
+   evidence_and_bookkeeping, evidence_log_verbatim,
+   icr_write_decode_both_interfaces, illegal_shapes_dropped,
+   lapic_icr_decode_surface_present, level_trigger_decode,
+   parked_decodes_named, peek_commit_ordering,
+   self_delivery_reaches_inject_door, shorthand_resolution,
+   targeted_destination_decode). The 346 residual reds are the
+   standard integrator-owned expected-red classes at a fused tip:
+   TRACK-U row census literals pinned at pre-w13 counts (561 vs
+   554/559 on r_w10_guest_tick, r_w11_hpet_ioapic,
+   r_w12_virtio_net, r_w12_pit_rtc_rev1, siblings), recount_cells/
+   kernel_src_recount/merged_truth cells, lane-doc census drifts --
+   classified, not chased. The six own-admit stage_span pins I
+   re-aimed (r26_2/r26_8/r29_5/r36_2/r41_ev/r_w12_pit_rtc_rev1
+   literal) are green at 3969.
+ - abi-freeze: PASS (bound proof @ 4024c5d0cb55); PASS (regen
+   provenance @ aa0060cca4bf); PASS (amendment-backed drift: 36
+   drifted row(s) covered by 7 new marker(s)); PASS: all 3
+   manifest-touching transition(s) since latest gated manifest
+   commit 4024c5d0cb55 are amendment-covered; PASS: frozen surface
+   identical to committed manifest.
+ - cargo check -p veridian-kernel -p vmm_smoke --target
+   x86_64-unknown-none: Finished `dev` profile -- clean (warnings
+   only, no errors).
+ - KVM leg: canonical carrier-release.host-smp1-m512.log
+   (210,921 lines) -- verbatim tails in KVM-INTEL EVIDENCE above;
+   bounded externally after the park census (panic-idle two-rip
+   alternation defeats the streak bound).

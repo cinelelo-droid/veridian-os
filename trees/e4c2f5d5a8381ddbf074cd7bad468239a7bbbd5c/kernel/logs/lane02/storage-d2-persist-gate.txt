@@ -1,0 +1,55 @@
+=== powershell -File tools/ci-boot-smoke.ps1 -Profile storage-d2 -NoLock ===
+QEMU: C:\Program Files\qemu\qemu-system-x86_64.exe (script fallback path; not on PATH)
+scratch image: build_d1_disk.py -> target/ci/profile-storage-d2/storage-d1.scratch.img (4-entry VRD1FS)
+
+[CI-BOOT-SMOKE] markers: literal +1 '[BOOT] VeridianOS Bootloader'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] VeridianOS boot'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] BootInfo validated'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Memory management initialized'
+[CI-BOOT-SMOKE] markers: literal +1 '[PCI] device bdf='
+[CI-BOOT-SMOKE] markers: literal +1 '[D1] blk device found'
+[CI-BOOT-SMOKE] markers: literal +1 '[PHASE4] virtio-pci transport initialized'
+[CI-BOOT-SMOKE] markers: literal +1 '[PHASE4] broker provisioned virtio-blk'
+[CI-BOOT-SMOKE] markers: literal +1 '[D1] broker grant complete'
+[CI-BOOT-SMOKE] markers: literal +1 'VeridianOS Phase V: Userland Transition'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Found initramfs'
+[CI-BOOT-SMOKE] markers: literal +1 '[LOADER] Process spawned and scheduled'
+[CI-BOOT-SMOKE] markers: literal +1 '[SCHED] Scheduler started'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Initramfs loaded successfully at ring 3!'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'registry.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'llm_agent.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'vision_agent.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'virtio_blk_driver.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'vfs_server.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[VFS] alive'
+[CI-BOOT-SMOKE] markers: literal +1 '[VFS] blk provider endpoint ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] provider hello ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] vfs server: mount ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[VFS] registered as vfs'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client read via server: PASS bytes=768'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client write via server: PASS bytes=48'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client sync via server: PASS'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] vfs server: unmount ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] vfs server: remount ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client persistence readback: PASS bytes=48'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client list via server: PASS files=4'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client stat via server: PASS size=512 miss=err'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client create via server: PASS files=5'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client delete via server: PASS files=4'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client persisted create: PASS files=5 bytes=512'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client persisted tombstone: PASS files=4 miss=err'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client persisted recreate: PASS bytes=256 files=4'
+[CI-BOOT-SMOKE] markers: gating on 37 ordered marker(s) via -Markers
+[CI-BOOT-SMOKE] marker 30/37 @17,0s: [D3] client persistence readback: PASS bytes=48
+[CI-BOOT-SMOKE] marker 31/37 @17,0s: [D3] client list via server: PASS files=4
+[CI-BOOT-SMOKE] marker 32/37 @17,0s: [D3] client stat via server: PASS size=512 miss=err
+[CI-BOOT-SMOKE] marker 33/37 @17,5s: [D3] client create via server: PASS files=5
+[CI-BOOT-SMOKE] marker 34/37 @18,0s: [D3] client delete via server: PASS files=4
+[CI-BOOT-SMOKE] marker 35/37 @18,5s: [D3] client persisted create: PASS files=5 bytes=512
+[CI-BOOT-SMOKE] marker 36/37 @19,1s: [D3] client persisted tombstone: PASS files=4 miss=err
+[CI-BOOT-SMOKE] marker 37/37 @19,6s: [D3] client persisted recreate: PASS bytes=256 files=4
+[CI-BOOT-SMOKE] RESULT: PASS
+[CI-BOOT-SMOKE] detail: all 37 ordered markers observed
+[CI-BOOT-SMOKE] markers: 37/37 ordered
+
+row exit code: 0

@@ -1,0 +1,702 @@
+//! Deterministic host tests for R0.1A kernel invariants.
+//!
+//! Production modules are imported by path. The small scheduler and spin
+//! facades only provide the dependency boundary needed by IPC/CDT tests.
+
+extern crate self as spin;
+extern crate self as veridian_shared;
+
+use core::ops::{Deref, DerefMut};
+
+#[macro_export]
+macro_rules! serial_println {
+    ($($arg:tt)*) => {{}};
+}
+
+pub mod boot_info {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    pub enum MemoryRegionKind {
+        Usable,
+        Reserved,
+    }
+}
+
+pub struct MemoryRegion {
+    pub start: u64,
+    pub size: u64,
+    pub kind: boot_info::MemoryRegionKind,
+}
+
+pub struct MemoryMap;
+
+impl MemoryMap {
+    pub fn regions(&self) -> &[MemoryRegion] {
+        &[]
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct FramebufferInfo {
+    pub address: u64,
+    pub size: u64,
+}
+
+pub struct BootInfo {
+    pub memory_map: MemoryMap,
+    pub framebuffer: Option<FramebufferInfo>,
+}
+
+pub static mut BOOT_INFO: Option<&'static BootInfo> = None;
+
+pub struct Mutex<T>(std::sync::Mutex<T>);
+
+impl<T> Mutex<T> {
+    pub const fn new(value: T) -> Self {
+        Self(std::sync::Mutex::new(value))
+    }
+
+    pub fn lock(&self) -> MutexGuard<'_, T> {
+        MutexGuard(self.0.lock().expect("host harness mutex poisoned"))
+    }
+
+    pub fn try_lock(&self) -> Option<MutexGuard<'_, T>> {
+        self.0.try_lock().ok().map(MutexGuard)
+    }
+}
+
+pub struct MutexGuard<'a, T>(std::sync::MutexGuard<'a, T>);
+
+impl<T> Deref for MutexGuard<'_, T> {
+    type Target = T;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl<T> DerefMut for MutexGuard<'_, T> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+pub mod arch {
+    pub mod x86_64 {
+        pub mod interrupts {
+            pub fn without_interrupts<T>(f: impl FnOnce() -> T) -> T {
+                f()
+            }
+        }
+    }
+}
+
+pub mod mm {
+    pub mod address {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct PhysAddr(u64);
+
+        impl PhysAddr {
+            pub const ZERO: Self = Self(0);
+
+            pub const fn new(value: u64) -> Self {
+                Self(value)
+            }
+
+            pub const fn as_u64(self) -> u64 {
+                self.0
+            }
+        }
+    }
+
+    pub mod pmm {
+        use crate::mm::address::PhysAddr;
+        use crate::Mutex;
+
+        pub struct TestPmm;
+
+        impl TestPmm {
+            pub fn allocate(&mut self, _order: usize) -> Option<PhysAddr> {
+                Some(PhysAddr::new(0x20_0000))
+            }
+        }
+
+        pub static PMM: Mutex<TestPmm> = Mutex::new(TestPmm);
+    }
+}
+
+pub mod cap {
+    #[path = "../../../../src/cap/capability.rs"]
+    pub mod capability;
+    #[path = "../../../../src/cap/cdt.rs"]
+    pub mod cdt;
+    #[path = "../../../../src/cap/cnode.rs"]
+    pub mod cnode;
+    #[path = "../../../../src/cap/transfer_policy.rs"]
+    pub mod transfer_policy;
+    #[path = "../../../../src/cap/untyped.rs"]
+    pub mod untyped;
+    #[path = "../../../../src/cap/space.rs"]
+    pub mod space;
+}
+
+pub mod sched {
+    pub mod tcb {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum ThreadState {
+            Inactive,
+            Ready,
+            Running,
+            BlockedOnSend,
+            BlockedOnReceive,
+            BlockedOnNotification,
+        }
+    }
+
+    pub mod scheduler {
+        use crate::ipc::message::MessageRegisters;
+        use crate::sched::tcb::ThreadState;
+        use crate::Mutex;
+
+        pub const MAX_THREADS: usize = 8;
+
+        pub struct TestTcb {
+            pub prev_blocked: Option<usize>,
+            pub next_blocked: Option<usize>,
+            pub ipc_message: MessageRegisters,
+            pub ipc_badge: u64,
+            pub state: ThreadState,
+            pub vspace_root: crate::mm::address::PhysAddr,
+        }
+
+        impl TestTcb {
+            pub fn new() -> Self {
+                Self {
+                    prev_blocked: None,
+                    next_blocked: None,
+                    ipc_message: MessageRegisters::empty(),
+                    ipc_badge: 0,
+                    state: ThreadState::Ready,
+                    vspace_root: crate::mm::address::PhysAddr::ZERO,
+                }
+            }
+        }
+
+        pub struct ThreadEntry {
+            pub tcb: TestTcb,
+        }
+
+        pub static THREADS: [Mutex<Option<ThreadEntry>>; MAX_THREADS] =
+            [const { Mutex::new(None) }; MAX_THREADS];
+
+        pub fn with_tcb_mut<F, R>(thread_idx: usize, f: F) -> Option<R>
+        where
+            F: FnOnce(&mut TestTcb) -> R,
+        {
+            let mut entry = THREADS.get(thread_idx)?.lock();
+            Some(f(&mut entry.as_mut()?.tcb))
+        }
+    }
+}
+
+pub mod ipc {
+    #[path = "../../../../src/ipc/message.rs"]
+    pub mod message;
+    #[path = "../../../../src/ipc/endpoint.rs"]
+    pub mod endpoint;
+    #[path = "../../../../src/ipc/notification.rs"]
+    pub mod notification;
+}
+
+#[path = "../../../src/sched/placement.rs"]
+pub mod placement;
+
+#[path = "../../../src/mm/tlb_targets.rs"]
+pub mod tlb_targets;
+
+#[cfg(test)]
+mod tests {
+    use super::cap::capability::{CapRights, CapType, Capability};
+    use super::cap::cdt::{CapDerivationTree, CDT};
+    use super::cap::space::CapabilitySpace;
+    use super::ipc::endpoint::{IpcEndpoint, ReceiveResult, SendResult};
+    use super::ipc::message::MessageRegisters;
+    use super::ipc::notification::Notification;
+    use super::sched::scheduler::{TestTcb, ThreadEntry, THREADS};
+    use super::sched::tcb::ThreadState;
+    use super::{placement, tlb_targets};
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn reset_threads() {
+        for slot in &THREADS {
+            *slot.lock() = None;
+        }
+    }
+
+    fn install_thread(index: usize) {
+        *THREADS[index].lock() = Some(ThreadEntry { tcb: TestTcb::new() });
+    }
+
+    fn fresh_cap_space() -> (Box<CapabilitySpace>, u64, u64) {
+        CDT.lock().init(2048);
+        let mut space = Box::new(CapabilitySpace::new());
+        let root = space.test_create_cnode(6).expect("root CNode");
+        let destination = space.test_create_cnode(5).expect("destination CNode");
+        space
+            .test_insert_cap(
+                root,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, root),
+            )
+            .expect("root self capability");
+        space
+            .test_insert_cap(
+                root,
+                2,
+                Capability::new(CapType::CNode, CapRights::WRITE, destination),
+            )
+            .expect("destination CNode capability");
+        (space, root, destination)
+    }
+
+    #[test]
+    fn cap_rights_cannot_be_amplified_and_require_grant() {
+        let no_grant = Capability::new(CapType::Endpoint, CapRights::READ, 0x10);
+        assert!(no_grant.mint(CapRights::ALL, 0x55).is_none());
+
+        let parent = Capability::new(CapType::Endpoint, CapRights::READ | CapRights::GRANT, 0x10);
+        let child = parent.mint(CapRights::ALL, 0x55).expect("parent grants");
+        assert_eq!(child.rights.bits(), (CapRights::READ | CapRights::GRANT).bits());
+        assert!(!child.has_right(CapRights::WRITE));
+        assert_eq!(CapRights::from_bits(u32::MAX).bits(), CapRights::ALL.bits());
+    }
+
+    #[test]
+    fn cap_rights_remain_monotonic_across_mint_chains_and_special_ranges() {
+        let cases = [
+            (CapRights::NONE, CapRights::ALL, CapRights::NONE),
+            (CapRights::READ | CapRights::GRANT, CapRights::WRITE, CapRights::NONE),
+            (CapRights::READ | CapRights::WRITE | CapRights::GRANT, CapRights::READ, CapRights::READ),
+            (CapRights::ALL, CapRights::from_bits(0xFFFF_FFFF), CapRights::ALL),
+        ];
+        for (parent_rights, requested, expected) in cases {
+            let parent = Capability::new(CapType::Endpoint, parent_rights, 1);
+            let result = parent.mint(requested, 0x12);
+            if parent_rights.contains(CapRights::GRANT) {
+                assert_eq!(result.expect("grant right").rights.bits(), expected.bits());
+            } else {
+                assert!(result.is_none());
+            }
+        }
+
+        let root = Capability::new(CapType::Endpoint, CapRights::READ | CapRights::GRANT, 1);
+        let first = root.mint(CapRights::READ, 2).expect("first derivation");
+        assert!(first.mint(CapRights::ALL, 3).is_none());
+
+        let port = Capability::new(CapType::IoPort, CapRights::GRANT, (20u64 << 16) | 10);
+        assert!(port.mint(CapRights::GRANT, (19u64 << 16) | 9).is_none());
+        let restricted = port
+            .mint(CapRights::GRANT, (18u64 << 16) | 11)
+            .expect("subrange");
+        assert_eq!(restricted.object_ref, (18u64 << 16) | 11);
+        assert_eq!(restricted.badge, 0);
+    }
+
+    #[test]
+    fn capability_destination_requires_a_writable_cnode() {
+        use super::cap::transfer_policy::destination_cnode_allows_insert;
+
+        let endpoint = Capability::new(CapType::Endpoint, CapRights::WRITE, 1);
+        let readonly = Capability::new(CapType::CNode, CapRights::READ, 2);
+        let writable = Capability::new(CapType::CNode, CapRights::WRITE, 3);
+        assert!(!destination_cnode_allows_insert(&endpoint));
+        assert!(!destination_cnode_allows_insert(&readonly));
+        assert!(destination_cnode_allows_insert(&writable));
+    }
+
+    #[test]
+    fn cdt_revoke_invalidates_descendants_and_stale_nodes() {
+        let mut cdt = CapDerivationTree::new();
+        cdt.init(8);
+        let root = cdt.create_root().expect("root");
+        let child = cdt.derive(root).expect("child");
+        let grandchild = cdt.derive(child).expect("grandchild");
+        assert_eq!(cdt.depth(grandchild), 2);
+
+        cdt.revoke(child);
+        assert!(cdt.is_valid(root));
+        assert!(!cdt.is_valid(child));
+        assert!(!cdt.is_valid(grandchild));
+        assert!(cdt.derive(child).is_none());
+        assert_eq!(cdt.count(), 1);
+    }
+
+    #[test]
+    fn cdt_revoke_is_transitive_idempotent_and_preserves_siblings() {
+        let mut cdt = CapDerivationTree::new();
+        cdt.init(32);
+        let root = cdt.create_root().expect("root");
+        let left = cdt.derive(root).expect("left");
+        let right = cdt.derive(root).expect("right");
+        let left_child = cdt.derive(left).expect("left child");
+        let mut deep = left_child;
+        for _ in 0..8 {
+            deep = cdt.derive(deep).expect("deep child");
+        }
+
+        cdt.revoke(left);
+        assert!(cdt.is_valid(root));
+        assert!(cdt.is_valid(right));
+        assert!(!cdt.is_valid(left));
+        assert!(!cdt.is_valid(left_child));
+        assert!(!cdt.is_valid(deep));
+        assert_eq!(cdt.count(), 2);
+        cdt.revoke(left);
+        assert_eq!(cdt.count(), 2);
+        cdt.revoke(root);
+        assert_eq!(cdt.count(), 0);
+        assert!(!cdt.is_valid(right));
+    }
+
+    #[test]
+    fn cspace_copy_mint_revoke_and_slot_reuse_use_real_cnode_and_cdt() {
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        let (mut space, root, destination) = fresh_cap_space();
+        let source = Capability::new(
+            CapType::Endpoint,
+            CapRights::READ | CapRights::GRANT,
+            0x44,
+        );
+        space
+            .test_insert_cap(root, 1, source)
+            .expect("insert source capability");
+        let source_before = space.test_slot_cap(root, 1).expect("source");
+
+        space.test_copy_cap(root, 1, 2, 16).expect("copy");
+        let copied = space.test_slot_cap(destination, 16).expect("copied cap");
+        assert_eq!(copied.object_ref, source_before.object_ref);
+        assert_eq!(copied.rights.bits(), source_before.rights.bits());
+        assert_ne!(copied.cdt_node, source_before.cdt_node);
+
+        space
+            .test_mint_cap(root, 1, 2, 17, CapRights::READ, 0xA5)
+            .expect("mint");
+        let minted = space.test_slot_cap(destination, 17).expect("minted cap");
+        assert_eq!(minted.rights.bits(), CapRights::READ.bits());
+        assert_eq!(minted.badge, 0xA5);
+
+        space.test_revoke_cap(root, 1).expect("revoke source");
+        assert!(space.test_slot_cap(root, 1).is_none());
+        assert!(space.test_slot_cap(destination, 16).is_none());
+        assert!(space.test_slot_cap(destination, 17).is_none());
+
+        space
+            .test_insert_cap(
+                destination,
+                16,
+                Capability::new(CapType::Notification, CapRights::READ, 0x99),
+            )
+            .expect("reuse destination slot");
+        assert!(space.test_slot_cap(root, 1).is_none());
+        let reused = space.test_slot_cap(destination, 16).expect("reused slot");
+        assert_eq!(reused.cap_type, CapType::Notification);
+        assert!(space.test_revoke_cap(root, 1).is_err());
+    }
+
+    #[test]
+    fn cspace_copy_and_mint_fail_without_partial_cdt_mutation() {
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        let (mut space, root, destination) = fresh_cap_space();
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::new(CapType::Endpoint, CapRights::READ | CapRights::GRANT, 7),
+            )
+            .expect("source");
+        space
+            .test_insert_cap(
+                destination,
+                16,
+                Capability::new(CapType::Notification, CapRights::READ, 8),
+            )
+            .expect("occupied destination");
+        let cdt_before = CDT.lock().count();
+        assert!(space.test_copy_cap(root, 1, 2, 16).is_err());
+        assert!(space
+            .test_mint_cap(root, 1, 2, 16, CapRights::READ, 0)
+            .is_err());
+        assert_eq!(CDT.lock().count(), cdt_before);
+        assert_eq!(
+            space.test_slot_cap(destination, 16).unwrap().cap_type,
+            CapType::Notification
+        );
+    }
+
+    #[test]
+    fn ipc_cap_deposit_is_all_or_nothing_for_each_failure_position() {
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        let (mut space, root, receiver) = fresh_cap_space();
+        for slot in 3..=5 {
+            space
+                .test_insert_cap(
+                    root,
+                    slot,
+                    Capability::new(CapType::Endpoint, CapRights::READ | CapRights::GRANT, slot as u64),
+                )
+                .expect("source cap");
+        }
+        let sources = [
+            Some(space.test_slot_cap(root, 3).unwrap()),
+            Some(space.test_slot_cap(root, 4).unwrap()),
+            Some(space.test_slot_cap(root, 5).unwrap()),
+        ];
+        let cdt_before = CDT.lock().count();
+
+        for failure_at in 0..3 {
+            let mut caps = sources.clone();
+            caps[failure_at] = None;
+            assert!(space
+                .deposit_ipc_caps_transactional(receiver, &caps, 3)
+                .is_err());
+            assert_eq!(CDT.lock().count(), cdt_before);
+            for slot in 16..19 {
+                assert!(space.test_slot_cap(receiver, slot).is_none());
+            }
+        }
+
+        let (slots, count) = space
+            .deposit_ipc_caps_transactional(receiver, &sources, 3)
+            .expect("three-cap transaction");
+        assert_eq!(count, 3);
+        assert_eq!(slots, [16, 17, 18]);
+        for slot in slots {
+            assert!(space.test_slot_cap(receiver, slot as usize).is_some());
+        }
+        assert_eq!(CDT.lock().count(), cdt_before + 3);
+    }
+
+    #[test]
+    fn ipc_endpoint_preserves_fifo_queue_links_and_message_badge() {
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        reset_threads();
+        for index in 0..4 {
+            install_thread(index);
+        }
+        let mut endpoint = IpcEndpoint::new();
+
+        assert!(matches!(endpoint.send(0, MessageRegisters::one_word(7, 10), 0xA0), SendResult::Blocked));
+        assert!(matches!(endpoint.send(1, MessageRegisters::one_word(8, 20), 0xB0), SendResult::Blocked));
+        assert!(matches!(endpoint.send(2, MessageRegisters::one_word(9, 30), 0xC0), SendResult::Blocked));
+        assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.state, ThreadState::BlockedOnSend);
+        assert!(endpoint.remove_thread(1));
+
+        match endpoint.receive(3) {
+            ReceiveResult::Received { sender_idx, message } => {
+                assert_eq!(sender_idx, 0);
+                assert_eq!(message.info.label, 7);
+                assert_eq!(message.words[0], 10);
+                assert_eq!(message.badge, 0xA0);
+            }
+            ReceiveResult::Blocked => panic!("first sender should be queued"),
+        }
+        match endpoint.receive(3) {
+            ReceiveResult::Received { sender_idx, message } => {
+                assert_eq!(sender_idx, 2);
+                assert_eq!(message.info.label, 9);
+                assert_eq!(message.badge, 0xC0);
+            }
+            ReceiveResult::Blocked => panic!("third sender should remain queued"),
+        }
+        assert_eq!(endpoint.send_head(), None);
+        assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.prev_blocked, None);
+        assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.next_blocked, None);
+    }
+
+    #[test]
+    fn ipc_receiver_queue_delivers_without_leaving_a_stale_link() {
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        reset_threads();
+        install_thread(0);
+        install_thread(1);
+        let mut endpoint = IpcEndpoint::new();
+
+        assert!(matches!(endpoint.receive(1), ReceiveResult::Blocked));
+        assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.state, ThreadState::BlockedOnReceive);
+        match endpoint.send(0, MessageRegisters::one_word(4, 99), 0x77) {
+            SendResult::Delivered { receiver_idx, delivered_msg } => {
+                assert_eq!(receiver_idx, 1);
+                assert_eq!(delivered_msg.badge, 0x77);
+                assert_eq!(delivered_msg.words[0], 99);
+            }
+            SendResult::Blocked => panic!("receiver should be queued"),
+        }
+        assert_eq!(endpoint.recv_head(), None);
+        assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.prev_blocked, None);
+        assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.next_blocked, None);
+    }
+
+    #[test]
+    fn ipc_rendezvous_interleavings_are_fifo_and_leave_no_queue_membership() {
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        let mut permutations = Vec::new();
+        let mut values = [0usize, 1, 2, 3];
+        fn permute(values: &mut [usize], start: usize, output: &mut Vec<[usize; 4]>) {
+            if start == values.len() {
+                output.push([values[0], values[1], values[2], values[3]]);
+                return;
+            }
+            for index in start..values.len() {
+                values.swap(start, index);
+                permute(values, start + 1, output);
+                values.swap(start, index);
+            }
+        }
+        permute(&mut values, 0, &mut permutations);
+
+        for order in permutations {
+            reset_threads();
+            for index in 0..4 {
+                install_thread(index);
+            }
+            let mut endpoint = IpcEndpoint::new();
+            let mut paired = [None; 2];
+            for operation in order {
+                match operation {
+                    0 | 1 => match endpoint.send(
+                        operation,
+                        MessageRegisters::one_word(operation as u64, operation as u64),
+                        0xA0 + operation as u64,
+                    ) {
+                        SendResult::Delivered { receiver_idx, delivered_msg } => {
+                            assert_eq!(delivered_msg.words[0], operation as u64);
+                            paired[operation] = Some(receiver_idx);
+                        }
+                        SendResult::Blocked => {}
+                    },
+                    2 | 3 => match endpoint.receive(operation) {
+                        ReceiveResult::Received { sender_idx, message } => {
+                            assert_eq!(message.words[0], sender_idx as u64);
+                            paired[sender_idx] = Some(operation);
+                        }
+                        ReceiveResult::Blocked => {}
+                    },
+                    _ => unreachable!(),
+                }
+            }
+            assert!(paired[0].is_some() && paired[1].is_some(), "order {order:?}");
+            assert_ne!(paired[0], paired[1], "order {order:?}");
+            assert_eq!(endpoint.send_head(), None, "order {order:?}");
+            assert_eq!(endpoint.recv_head(), None, "order {order:?}");
+            for index in 0..4 {
+                let thread = THREADS[index].lock();
+                let tcb = &thread.as_ref().expect("installed").tcb;
+                assert_eq!(tcb.prev_blocked, None, "order {order:?}, thread {index}");
+                assert_eq!(tcb.next_blocked, None, "order {order:?}, thread {index}");
+            }
+        }
+    }
+
+    #[test]
+    fn ipc_and_notification_cleanup_is_idempotent_for_missing_and_waiting_threads() {
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        reset_threads();
+        for index in 0..4 {
+            install_thread(index);
+        }
+        let mut endpoint = IpcEndpoint::new();
+        assert!(matches!(endpoint.send(0, MessageRegisters::empty(), 0), SendResult::Blocked));
+        assert!(matches!(endpoint.receive(1), ReceiveResult::Received { .. }));
+        assert!(!endpoint.remove_thread(0));
+        assert!(!endpoint.remove_thread(7));
+
+        let mut notification = Notification::new();
+        assert_eq!(notification.wait(2), None);
+        assert_eq!(notification.wait(3), None);
+        assert!(notification.remove_thread(2));
+        assert!(!notification.remove_thread(2));
+        assert!(!notification.remove_thread(7));
+        assert_eq!(notification.signal(0b101), Some(3));
+        assert_eq!(notification.wait(3), Some(0b101));
+        assert_eq!(THREADS[2].lock().as_ref().unwrap().tcb.next_blocked, None);
+        assert_eq!(THREADS[3].lock().as_ref().unwrap().tcb.prev_blocked, None);
+    }
+
+    #[test]
+    fn scheduler_placement_rejects_duplicate_or_invalid_cpu_locations() {
+        assert!(placement::placement_is_valid(None, None));
+        assert!(placement::placement_is_valid(Some(0), None));
+        assert!(placement::placement_is_valid(None, Some(3)));
+        assert!(!placement::placement_is_valid(Some(0), Some(0)));
+        assert!(!placement::placement_is_valid(Some(4), None));
+        assert!(!placement::placement_is_valid(None, Some(4)));
+    }
+
+    #[test]
+    fn scheduler_model_detects_duplicate_enqueue_running_block_and_cpu_boundaries() {
+        let transitions = [
+            (Some(0), None, true),
+            (Some(1), Some(1), false),
+            (Some(0), Some(2), false),
+            (Some(3), None, true),
+            (None, Some(0), true),
+            (None, Some(3), true),
+            (Some(4), None, false),
+            (None, Some(4), false),
+        ];
+        for (queued, running, expected) in transitions {
+            assert_eq!(placement::placement_is_valid(queued, running), expected);
+        }
+        for cpu in 0..placement::CORE_QUEUE_COUNT {
+            assert!(placement::valid_cpu(cpu));
+        }
+        assert!(!placement::valid_cpu(placement::CORE_QUEUE_COUNT));
+    }
+
+    #[test]
+    fn scheduler_placement_state_machine_rejects_duplicate_and_invalid_transitions() {
+        use placement::{PlacementError, ThreadPlacement};
+
+        let mut thread = ThreadPlacement::new();
+        assert!(thread.is_valid());
+        assert_eq!(thread.enqueue(0), Ok(()));
+        assert_eq!(thread.enqueue(1), Err(PlacementError::AlreadyQueued));
+        assert_eq!(thread.begin_running(1), Err(PlacementError::NotQueued));
+        assert_eq!(thread.begin_running(0), Ok(()));
+        assert_eq!(thread.running_on(), Some(0));
+        assert_eq!(thread.enqueue(0), Err(PlacementError::AlreadyRunning));
+        assert_eq!(thread.stop_running(), Ok(()));
+        assert_eq!(thread.block(), Ok(()));
+        assert_eq!(thread.enqueue(0), Err(PlacementError::Blocked));
+        assert_eq!(thread.wake(), Ok(()));
+        assert_eq!(thread.enqueue(1), Ok(()));
+        assert_eq!(thread.migrate_queued(2), Ok(()));
+        assert_eq!(thread.queued_on(), Some(2));
+        assert_eq!(thread.migrate_queued(4), Err(PlacementError::InvalidCpu));
+        thread.destroy();
+        assert!(thread.is_valid());
+        assert_eq!(thread.enqueue(0), Err(PlacementError::Destroyed));
+    }
+
+    #[test]
+    fn tlb_targets_exclude_local_cpu_and_untracked_bits() {
+        let mask = (1u64 << 0) | (1u64 << 2) | (1u64 << 7) | (1u64 << 12);
+        assert_eq!(tlb_targets::remote_shootdown_targets(mask, 2), (1 << 0) | (1 << 7));
+        assert_eq!(tlb_targets::remote_shootdown_targets(mask, 9), (1 << 0) | (1 << 2) | (1 << 7));
+    }
+
+    #[test]
+    fn tlb_target_selection_covers_empty_local_remote_and_inconsistent_masks() {
+        let cases = [
+            (0, 0, 0),
+            (1 << 0, 0, 0),
+            (1 << 1, 0, 1 << 1),
+            ((1 << 0) | (1 << 1) | (1 << 3), 1, (1 << 0) | (1 << 3)),
+            ((1 << 7) | (1 << 9), 7, 0),
+            ((1 << 6) | (1 << 8), 9, 1 << 6),
+        ];
+        for (mask, local_cpu, expected) in cases {
+            assert_eq!(tlb_targets::remote_shootdown_targets(mask, local_cpu), expected);
+        }
+    }
+}

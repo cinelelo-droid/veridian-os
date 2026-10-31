@@ -1,0 +1,11 @@
+# C-2 token scan — Phase 2 delta code files (8fcb32f..worktree, 2026-08-15)
+Scope: *.rs *.toml *.sh *.py (docs/plan prose excluded; full prose-level scan in git history)
+
+## write_volatile in added lines:
+0
+0
+## unsafe in added lines (excluding forbid(unsafe_code) attributes):
++//! Uses arrays of `Option<T>`. Fully safe, deterministic, no heap, no unsafe.
+## iommu-program / feature-gate changes in Cargo.toml/Cargo.lock:
+0
+VERDICT: CLEAN (zero write_volatile additions; unsafe additions are only forbid(unsafe_code) enforcement attributes; zero manifest/feature changes)

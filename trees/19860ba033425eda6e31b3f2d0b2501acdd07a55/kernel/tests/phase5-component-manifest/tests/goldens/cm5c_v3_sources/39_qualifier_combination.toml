@@ -1,0 +1,18 @@
+manifest_version = "3.0"
+component_id = "org.example.cm5c.case-39-qualifier-combination"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+required_dependencies = [
+    "service:org.example.qualifier",
+]
+capability_requests = [
+    "filesystem:temporary:read-write",
+    "network:local-network:udp:connect",
+    "device:audio-output:shared",
+    "service:org.example.qualifier:subscribe",
+    "compute:npu:exclusive",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

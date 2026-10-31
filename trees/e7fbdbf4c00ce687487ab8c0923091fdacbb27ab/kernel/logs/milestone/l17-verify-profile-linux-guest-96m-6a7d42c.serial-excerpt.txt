@@ -1,0 +1,54 @@
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0x2b34000
+[HYP] CPU vendor=AuthenticAMD
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10010001
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=false decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=false
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=false
+[SVM] feature vmcb_clean=false
+[HYP] selected backend=SVM
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10010001
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=false decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=false
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=false
+[SVM] feature vmcb_clean=false
+[SVM][LINUX] CPUID 0x8000000A gate: np=true nrips=false decode_assist=false asid_count=16
+[SVM][LINUX] payload missing: no real bzImage/initramfs linked; VMRUN Linux is not attempted
+[HYP-LINUX] smoke complete: result=PayloadMissing payload=false attempted=false entry_failed=false uart=false linux_version=false init=false userspace=false payload_done=false panic=false exits=0 cpuid=0 io=0 msr=0 ept=0 hlt=0 unknown=0 uart_bytes=0 uart_lines=0 failure=0x0 first_port=0x0 first_msr=0x0 first_exit=0x0
+[CAP] Initializing capability system...
+[CAP] CDT initialized (12288 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 626862 ticks per 10ms
+[... elided — userland boot spam ...]
+[SYSCALL] SYS_CALL: stale receiver slot 6 was a live wait — link restored (pop #19)
+[SYSCALL] SYS_CALL: stale receiver slot 6 was a live wait — link restored (pop #20)
+[SYSCALL] SYS_CALL: stale receiver slot 6 was a live wait — link restored (pop #21)
+[SYSCALL] SYS_CALL: stale receiver slot 6 was a live wait — link restored (pop #22)
+[SYSCALL] SYS_CALL: stale receiver slot 6 was a live wait — link restored (pop #23)
+[SYSCALL] SYS_CALL: stale receiver slot 6 was a live wait — link restored (pop #24)
+[SYSCALL] SYS_CALL: stale receiver slot 6 was a live wait — link restored (pop #25)
+[SYSCALL] SYS_CALL: stale receiver slot 6 was a live wait — link restored (pop #26)
+[SYSCALL] SYS_CALL: stale receiver slot 6 was a live wait — link restored (pop #27)
+[SYSCALL] SYS_CALL: stale receiver slot 6 was a live wait — link restored (pop #28)
+[SYSCALL] SYS_CALL: stale receiver slot 6 was a live wait — link restored (pop #29)
+[SYSCALL] SYS_CALL: stale receiver slot 

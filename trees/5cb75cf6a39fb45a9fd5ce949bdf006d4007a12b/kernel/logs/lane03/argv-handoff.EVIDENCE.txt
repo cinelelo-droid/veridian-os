@@ -1,0 +1,132 @@
+LANE-03 ARGV HANDOFF — EVIDENCE SUMMARY
+======================================
+Branch: lane/03-proc-ipc   Worktree: lane03   Date: 2026-10-20
+
+TASK
+----
+`run <name> <args>` argv handoff end-to-end: the interactive shell
+parses a bounded arg tail, a version-safe extension to the spawn-srv
+`run` request carries it into init, and the exec loader delivers it to
+the child's entry registers per the component ABI — proven live by
+`run hello foo bar`.
+
+WIRE FORMAT (spawn-srv request, SYS_CALL on spawn endpoint)
+-----------------------------------------------------------
+  word0        = SPAWN_OP_RUN (1)                     — unchanged
+  words 1..=6  = component name, LE-packed, <=48 bytes — unchanged
+                 (48B = SPAWN_NAME_MAX exactly: a legal name can never
+                 reach word 7, so the new field cannot alias name bytes)
+  word 7       = arg_len: byte count of the raw arg tail the sender
+                 staged at offset 0 of the shared svc page
+  arg bytes    = head of the shared svc page (same span ls/tasks/cat
+                 replies use; `run` replies are word0-only so the two
+                 directions never collide)
+
+BACKCOMPAT
+----------
+`decode_run` (init/src/spawnwire.rs, the single host-tested source)
+honours word7 ONLY when RecvOutput.length proves the sender actually
+transmitted 7 extra words (length == 1 + extra_words >= 8). A pre-argv
+client sending ceil(name_len/8) extras leaves word7 zeroed and decodes
+to arg_len == 0 — the legacy no-args spawn. The merged shell sends the
+same short shape when the tail is empty, so no-args new clients are
+indistinguishable from old clients (correct by construction). Reply
+shape is unchanged; SPAWN_REPLY_ARGS_TOO_BIG (13) added for a word7
+that exceeds the one-page staging bound (fail-closed).
+
+CHILD ABI (delivery)
+--------------------
+- loader::spawn_component maps a dedicated zero-filled 4KiB page at
+  CHILD_ARGV_VADDR = 0x7FFF_F000_0000 (clear of image/heap/stack),
+  copies the tail, banks the frame cap in the child CNode (reaped with
+  the subtree like every component frame).
+- SYS_TCB_CREATE rdx = (len << 48) | page_va; the kernel validates
+  with unpack_user_argv (syscall_abi.rs), stores the descriptor on the
+  TCB, and SYS_TCB_CONFIGURE seeds child RDI = page VA / RSI = len
+  into the initial ring-3 frame (Context::new_user_thread).
+- desc == 0 (any legacy caller — every extant tcb_create site passes
+  0) reproduces the historical zeroed registers; pre-argv binaries
+  decode identically. Convention: opaque raw tail, tokenising is the
+  child's business; the page is NUL-padded beyond the tail.
+
+SHELL-SIDE POLICY (init/src/main.rs shell_run_command)
+------------------------------------------------------
+- split at first space: head = name (existing charset/length rules),
+  rest = verbatim arg tail (interior spacing preserved)
+- tail <= 96 bytes         -> 'run: args too large (max 96 bytes)'
+- <= 8 whitespace tokens   -> 'run: too many arguments (max 8)'
+- metacharacters refused:  ; | & < > ` $ ( ) " ' \ ! # plus
+  control bytes / TAB / DEL -> 'run: bad args (metacharacter)'
+- consecutive spaces collapse: a zero-length token is unrepresentable
+  (no "empty arg" error case exists by construction)
+- name with metachar ('run hello; rm') -> 'illegal character in name'
+
+LIVE GATE (tools/ci-boot-smoke.ps1 -ScriptedShell -NoLock)
+--------------------------------------------------------
+Run: PASS — 13/13 ordered markers + 78/78 scripted shell steps,
+boot 549.6s under TCG with three concurrent lane gates sharing the
+host (lane01+lane07 also mid-run; serial/c2p stalls needed the
+script's built-in nudge recovery — no step lost).
+
+argv-germane serial lines (argv-handoff.gate.serial.txt):
+  :392  run: bad args (metacharacter)              <- 'run hello a;b'
+  :394  run: args too large (max 96 bytes)         <- 'run hello ' + 110 x's
+  :396  run: too many arguments (max 8)            <- 9 tokens
+  :565  [spawn-srv] argv 'foo bar' 7 bytes         <- deterministic srv
+                                                     receipt printed BEFORE
+                                                     the reply (gate anchor)
+  :568  run hello foo bar                          <- injected command echo
+  :574  [hello] argv='foo bar'                     <- CHILD entry ABI proof:
+                                                     _start(rdi=page,rsi=7)
+                                                     reads the staged tail
+  :590-3  [spawn-srv] row 2 reclaimed — free for reuse
+        [spawn-srv] killed run-component row 2
+        kill: task 2 terminated                    <- kill/reap intact on
+                                                     an argv-carrying row
+`tasks` renders the bounded 24B argv tag on the LIVE row
+(argv="foo bar"); the gate anchors the header only — the c2p console
+queue decimates multi-line bursts under agent IPC flood, so the
+srv-side serial receipt is the deterministic argv anchor and the
+child's `[hello] argv=` line is the delivery evidence.
+
+HOST TESTS (init/tests/exec-loader-host, hosts production
+init/src/spawnwire.rs + dynrows.rs by #[path])
+--------------------------------------------------------
+  cd <neutral dir>   # NOT inside the worktree (cargo config poisoning)
+  RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path <wt>/init/tests/exec-loader-host/Cargo.toml \
+    --no-fail-fast -- --test-threads=1
+
+  59 passed; 0 failed. argv additions (13):
+    spawnwire_tests::run_encode_decode_round_trip
+    spawnwire_tests::run_legacy_short_send_decodes_no_args
+    spawnwire_tests::run_no_arg_new_client_also_decodes
+    spawnwire_tests::run_oversize_arg_len_refused
+    spawnwire_tests::run_48_byte_name_cannot_bleed_into_word7
+    spawnwire_tests::split_run_tail_cases
+    spawnwire_tests::argv_descriptor_round_trip
+    spawnwire_tests::argv_descriptor_bounds
+    dynrows_argv_tests::live_row_renders_argv_tag
+    dynrows_argv_tests::no_args_row_renders_no_tag
+    dynrows_argv_tests::long_tail_truncates_with_ellipsis
+    dynrows_argv_tests::nonprintable_bytes_coerced_to_question_marks
+    dynrows_argv_tests::tag_cleared_on_reuse
+
+COMPONENTS
+----------
+- hello/src/main.rs   — `_start(argv_va, argv_len)`: echoes
+  `[hello] argv='<tail>'` when len != 0 (exercised live).
+- spawn_exit/src/main.rs — same entry convention, ` argv='<tail>'`
+  echo on the [SX] banner ( dormant under the gate's arg-less
+  `run spawn_exit`, same ABI path).
+
+FLAKES OBSERVED (not argv-related, documented for triage)
+---------------------------------------------------------
+Two earlier runs of this same binary image failed inside the shared
+host-contention window: run A — QEMU exited early at the second
+spawn_exit sweep-drain (step 77/78) after every argv step had passed;
+run B — a >400s console c2p output wedge at step 46 with the full
+response present in the serial log (matcher-visible only post-mortem).
+Both are the scripted-gate's documented TCG/c2p flake classes
+(nudge-recovery, tear-tolerance comments), reproduced while three
+lane gates shared the host; the third run passed cleanly end-to-end.

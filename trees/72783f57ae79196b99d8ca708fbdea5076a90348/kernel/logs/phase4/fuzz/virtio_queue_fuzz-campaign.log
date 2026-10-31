@@ -1,0 +1,49 @@
+== fuzz virtio_queue_fuzz (max 300s) ==
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 1973110246
+INFO: Loaded 1 modules   (28199 inline 8-bit counters): 28199 [0x580b3a2defa0, 0x580b3a2e5dc7), 
+INFO: Loaded 1 PC tables (28199 PCs): 28199 [0x580b3a2e5dc8,0x580b3a354038), 
+INFO:       33 files found in /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-phase4-wt/kernel/tests/phase4-fuzz/fuzz/corpus/virtio_queue_fuzz
+INFO: -max_len is not provided; libFuzzer will not generate inputs larger than 4096 bytes
+INFO: seed corpus: files: 33 min: 1b max: 128b total: 2573b rss: 33Mb
+#34	INITED cov: 75 ft: 76 corp: 26/1893b exec/s: 0 rss: 35Mb
+#849230	REDUCE cov: 75 ft: 76 corp: 26/1892b lim: 4096 exec/s: 424615 rss: 200Mb L: 113/128 MS: 1 EraseBytes-
+#1048576	pulse  cov: 75 ft: 76 corp: 26/1892b lim: 4096 exec/s: 524288 rss: 239Mb
+#1369881	REDUCE cov: 75 ft: 76 corp: 26/1891b lim: 4096 exec/s: 456627 rss: 301Mb L: 80/128 MS: 1 EraseBytes-
+#1396194	REDUCE cov: 75 ft: 76 corp: 26/1875b lim: 4096 exec/s: 465398 rss: 306Mb L: 48/128 MS: 3 CopyPart-EraseBytes-ChangeBit-
+#2010240	REDUCE cov: 75 ft: 76 corp: 26/1874b lim: 4096 exec/s: 402048 rss: 425Mb L: 112/128 MS: 1 EraseBytes-
+#2097152	pulse  cov: 75 ft: 76 corp: 26/1874b lim: 4096 exec/s: 419430 rss: 441Mb
+#3049986	REDUCE cov: 75 ft: 76 corp: 26/1873b lim: 4096 exec/s: 435712 rss: 469Mb L: 112/128 MS: 1 EraseBytes-
+#4194304	pulse  cov: 75 ft: 76 corp: 26/1873b lim: 4096 exec/s: 419430 rss: 476Mb
+#8040501	REDUCE cov: 75 ft: 76 corp: 26/1866b lim: 4096 exec/s: 446694 rss: 478Mb L: 73/128 MS: 5 InsertRepeatedBytes-ShuffleBytes-EraseBytes-ShuffleBytes-ChangeBinInt-
+#8049802	REDUCE cov: 75 ft: 76 corp: 26/1850b lim: 4096 exec/s: 447211 rss: 478Mb L: 57/128 MS: 1 EraseBytes-
+#8066245	REDUCE cov: 75 ft: 76 corp: 26/1848b lim: 4096 exec/s: 448124 rss: 478Mb L: 55/128 MS: 3 ChangeBinInt-CrossOver-EraseBytes-
+#8077041	REDUCE cov: 75 ft: 76 corp: 26/1846b lim: 4096 exec/s: 448724 rss: 478Mb L: 53/128 MS: 1 EraseBytes-
+#8229357	REDUCE cov: 75 ft: 76 corp: 26/1844b lim: 4096 exec/s: 457186 rss: 478Mb L: 51/128 MS: 1 EraseBytes-
+#8241458	REDUCE cov: 75 ft: 76 corp: 26/1843b lim: 4096 exec/s: 457858 rss: 478Mb L: 50/128 MS: 2 ShuffleBytes-EraseBytes-
+#8388608	pulse  cov: 75 ft: 76 corp: 26/1843b lim: 4096 exec/s: 441505 rss: 478Mb
+#8389744	REDUCE cov: 75 ft: 76 corp: 26/1842b lim: 4096 exec/s: 441565 rss: 478Mb L: 49/128 MS: 1 EraseBytes-
+#8487710	REDUCE cov: 75 ft: 76 corp: 26/1841b lim: 4096 exec/s: 446721 rss: 478Mb L: 48/128 MS: 1 EraseBytes-
+#12332620	REDUCE cov: 75 ft: 76 corp: 26/1830b lim: 4096 exec/s: 456763 rss: 478Mb L: 69/128 MS: 5 InsertRepeatedBytes-ChangeBit-ChangeBinInt-CopyPart-EraseBytes-
+#12334912	REDUCE cov: 75 ft: 76 corp: 26/1825b lim: 4096 exec/s: 456848 rss: 478Mb L: 64/128 MS: 2 CMP-EraseBytes- DE: "\001\000\000\000\000\000\000e"-
+#16777216	pulse  cov: 75 ft: 76 corp: 26/1825b lim: 4096 exec/s: 466033 rss: 481Mb
+#28567360	REDUCE cov: 75 ft: 76 corp: 26/1809b lim: 4096 exec/s: 468317 rss: 481Mb L: 48/128 MS: 4 CrossOver-PersAutoDict-PersAutoDict-EraseBytes- DE: "\001\000\000\000\000\000\000e"-"\001\000\000\000\000\000\000e"-
+#33554432	pulse  cov: 75 ft: 76 corp: 26/1809b lim: 4096 exec/s: 466033 rss: 481Mb
+#38296010	REDUCE cov: 75 ft: 76 corp: 26/1804b lim: 4096 exec/s: 467024 rss: 481Mb L: 91/128 MS: 3 EraseBytes-CrossOver-InsertRepeatedBytes-
+#38300531	REDUCE cov: 75 ft: 76 corp: 26/1799b lim: 4096 exec/s: 467079 rss: 481Mb L: 86/128 MS: 1 EraseBytes-
+#38331714	REDUCE cov: 75 ft: 76 corp: 26/1794b lim: 4096 exec/s: 467459 rss: 481Mb L: 81/128 MS: 3 ChangeBinInt-ChangeByte-EraseBytes-
+#40678827	REDUCE cov: 75 ft: 76 corp: 26/1793b lim: 4096 exec/s: 467572 rss: 481Mb L: 80/128 MS: 1 EraseBytes-
+#67108864	pulse  cov: 75 ft: 76 corp: 26/1793b lim: 4096 exec/s: 472597 rss: 481Mb
+#115577875	REDUCE cov: 75 ft: 76 corp: 26/1777b lim: 4096 exec/s: 473679 rss: 481Mb L: 96/128 MS: 5 ShuffleBytes-PersAutoDict-ChangeBinInt-ChangeBinInt-EraseBytes- DE: "\001\000\000\000\000\000\000e"-
+#127681305	REDUCE cov: 75 ft: 76 corp: 26/1745b lim: 4096 exec/s: 472893 rss: 481Mb L: 80/128 MS: 5 ChangeByte-ChangeByte-EraseBytes-PersAutoDict-CrossOver- DE: "\001\000\000\000\000\000\000e"-
+#134217728	pulse  cov: 75 ft: 76 corp: 26/1745b lim: 4096 exec/s: 472597 rss: 482Mb
+#142191755	DONE   cov: 75 ft: 76 corp: 26/1745b lim: 4096 exec/s: 472397 rss: 482Mb
+###### Recommended dictionary. ######
+"\001\000\000\000\000\000\000e" # Uses: 12046990
+###### End of recommended dictionary. ######
+Done 142191755 runs in 301 second(s)
+stat::number_of_executed_units: 142191755
+stat::average_exec_per_sec:     472397
+stat::new_units_added:          22
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              482

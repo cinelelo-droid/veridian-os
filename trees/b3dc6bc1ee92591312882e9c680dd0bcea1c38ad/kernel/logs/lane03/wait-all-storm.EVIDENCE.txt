@@ -1,0 +1,219 @@
+LANE-03 ROUND-4 — BARE `wait` (ALL-ROWS JOIN) + SPAWN STORM — EVIDENCE
+======================================================================
+Branch: lane/03-proc-ipc   Worktree: lane03   Date: 2026-10-21
+
+TASK
+----
+Extend round-3's `wait <idx>` with a bare form: `wait` (no arg) joins
+EVERY live spawn row — poll all DYN_SPAWN_MAX (4) rows until no row
+answers RUNNING, then print one verdict line per row that produced a
+terminal verdict, in row order, or 'wait: no tasks running' when no
+row ever carried a generation. Ctrl-C aborts the all-rows wait
+identically (components untouched). Plus a spawn-storm proof: four
+rows held concurrently, mixed killed/exited verdicts attributed
+per-generation, rows reaped clean and reusable after.
+
+INTEGRATION CONFLICT FOUND + FIXED (why SPAWN_OP_WAIT moved)
+----------------------------------------------------------
+The round-3 commit set SPAWN_OP_WAIT = 7 as "first free op after
+HEXDUMP=6". The integration/native-alpha re-sync (4ac2d53b5) brought
+the VFS block: SPAWN_OP_VFS_LS=7 .. SPAWN_OP_VFS_VSTAT=15, dispatched
+by the SAME handle_spawn_request match — op 7 answered every wait
+probe as an `ls`. Verified in tree: init/src/main.rs:6406-6439 (VFS
+op consts), :6812-6821 (dispatch arms precede WAIT). Renumbered:
+  SPAWN_OP_WAIT               7 -> 16   (first free op word)
+  SPAWN_REPLY_UNTYPED_EXHAUSTED 14 -> 18 (wait replies own 14..=17
+                                  contiguously; sharing 14 would let
+                                  an exhaustion verdict decode as
+                                  WAIT_RUNNING on an op-confused path)
+The syscall/mod.rs hunk in the same WIP restores a brace pair the
+merge folded (SYS_STALLWATCH arm closed `} }` onto the SYS_GET_RANDOM
+line) — verified against kernel/src/syscall/mod.rs:6715-6720.
+
+SHELL STACK WIDENED (why the dedicated stack exists)
+--------------------------------------------------
+The kernel's auto-provision gives a thread ONE stack page + guard
+below. The round-4 evidence run proved the full command path
+(line-edit -> dispatch -> verb body -> IPC call) sits at that
+ceiling: bare `wait` overflowed it (#PF at stack_base-0x29, thread
+parked, console dead). The spawn service hit the same wall earlier
+and maps SPAWN_SRV_STACK_PAGES; the shell now gets the same
+treatment: 8 pages (32 KiB) at 0x9500_0000 in ITS vspace
+(CPTR_SHELL_STACK_FRAME_BASE=2136), wired through
+validate_console_and_shell + cleanup_console_and_shell_resources.
+
+MECHANISM — CLIENT-SIDE FAN-OUT, NO NEW WIRE OP
+----------------------------------------------
+The join is iteration over the same non-blocking per-row
+SPAWN_OP_WAIT probe — the single-reply-slot kernel model (see
+wait-verb.EVIDENCE.txt) is untouched. Per round, the shell probes
+only OPEN rows; RUNNING keeps a row open, a terminal verdict
+(15/16/17) or an idle reply (7 BAD_INDEX / 8 NOT_RUNNING) closes it,
+SYS_ERR_IPC_TIMEOUT leaves it open and counts toward the same
+30-probe 'unavailable' bound as `wait <idx>`. Between rounds the same
+50ms bounded sleep + p2c drain runs, so ^C aborts the wait (never
+the components). Loop exits when no row is open — a virgin table
+returns on the FIRST round; epitaph-only tables likewise. Because
+.shell.text cannot call into .text, the transition table is spelled
+out by hand in shell_wait_all_command (init/src/main.rs:10516+); the
+host-tested mirror is dynrows::WaitAll (init/src/dynrows.rs:636+),
+which these invariants pin.
+
+SEMANTICS
+---------
+- Report = deterministic row order: 'wait: task N exited|killed|ended'
+  per row with a verdict — INCLUDING generations that finished before
+  `wait` ran (the instant last-status path `wait <idx>` exposes).
+  Virgin/idle rows print nothing. All-idle -> 'wait: no tasks running'.
+- The join is on the ROW, not a pinned generation (same as `wait <idx>`).
+- Closed rows are never re-probed: a stale/garbage reply cannot
+  re-open a recorded verdict (WaitAll::note_reply ignores non-open
+  rows; the shell loop skips closed rows outright).
+- Unknown replies are conservative non-closing: the wire delivered no
+  verdict; the timeout bound is what turns a dead service into
+  'unavailable'.
+- Help text now reads "join run-spawned tasks... reports the verdict"
+  — the ABI carries no numeric exit code (audit below), so no
+  'exit status' claim remains.
+
+EXIT-CODE AUDIT (honest negative — ABI has no status operand)
+-----------------------------------------------------------
+Traced end to end (boundary documented in init/src/dynrows.rs:121-136):
+  * libveridian::syscalls::process_exit() issues
+    syscall(SYS_PROCESS_EXIT, 0,0,0,0,0) — all-zero registers, the
+    ABI defines no status operand (libveridian/src/syscalls.rs:719).
+  * The kernel's SYS_PROCESS_EXIT arm (kernel/src/syscall/mod.rs:1612)
+    reads NO frame register — it acts on current thread/vspace/cspace
+    only.
+  * PENDING_EXIT_VSPACES is [(thread_idx, generation, vspace); 8]
+    (kernel/src/sched/scheduler.rs:4123) — no field a status could
+    live in.
+  * The drain edge that records DYN_CAUSE_EXITED is a boolean
+    "binding gone" observation, unsynchronized with reaper data.
+So `wait` reports the cause CLASS (exited/killed/ended) — the only
+exit status that exists on this tree. The minimal seam for a real
+exit=<n> is documented in the comment: an ABI status register on
+SYS_PROCESS_EXIT + a wider pending-exit record + a query surface to
+carry it back to init — kernel-core surface work outside this lane.
+Help text was corrected to say "verdict", not "exit status".
+
+HOST TESTS (init/tests/exec-loader-host — hosts production
+init/src/dynrows.rs + spawnwire.rs by #[path])
+-------------------------------------------------------------
+  cd <neutral dir>   # NOT inside the worktree (cargo config poisoning)
+  RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path <wt>/init/tests/exec-loader-host/Cargo.toml
+
+  79 passed; 0 failed. New dynrows_wait_all_tests (5):
+    wait_all_virgin_table_is_instant_and_empty  all NOT_RUNNING ->
+                                              instant, empty report
+    wait_all_epitaph_rows_report_instantly      finished generations
+                                              verdict instantly
+    wait_all_storm_rows_close_independently     4 LIVE rows close
+                                              per-verdict; closed
+                                              rows ignore stale
+                                              replies
+    wait_all_timeout_and_garbage_keep_row_open  IPC timeout/unknown
+                                              never fabricate a
+                                              verdict
+    wait_all_idle_decodes                       BAD_INDEX/NOT_RUNNING
+                                              close silently
+
+FOCUSED SESSION (kernel/logs/lane03/wait-all-storm-session.py —
+deterministic driver; committed serial copy:
+wait-all-storm.session.serial.txt; raw socket capture:
+wait-all-storm.session.serial.log + .sockdump)
+-------------------------------------------------------------
+QEMU 10.2.0, -m 256M -smp 1, WHPX (whpx,kernel-irqchip=off) +
+-cpu qemu64,+nx. ACCEL NOTE: `-cpu max` under WHPX #GP-faulted in the
+UEFI phase (RIP inside the loaded image, boot dead before kernel
+entry) — qemu64 is run-qemu.ps1's WHPX default and boots clean;
+LANE03_NO_WHPX=1 falls back to TCG.
+
+Final run: ALL 20 STEPS PASS ('ALL-WAIT-ALL-STORM-STEPS-PASS'):
+  PASS virgin instant            'wait: no tasks running'   (srv:
+                                 4x 'wait row N -> not running')
+  PASS spawn row0 hello          'component spawned'
+  PASS spawn row1 spawn_exit     'component spawned'
+  PASS ^C aborts all-rows wait   'wait: interrupted'  — join held on
+                                 LIVE row0 while row1's exit verdict
+                                 landed mid-wait (srv: 'wait row 1 ->
+                                 exited'); ^C aborted the WAIT only
+  PASS row0 still LIVE after ^C  'hello  tcb_slot' in tasks
+  PASS kill row0                 'kill: task 0 terminated'
+  PASS all-rows mixed verdicts   'wait: task 0 killed'  +
+  PASS row1 verdict same read    'wait: task 1 exited' — instant,
+                                 row order, two lines one wait
+  STORM (4 rows concurrent):
+  PASS storm row0/1/2 hello LIVE + row3 spawn_exit  'component spawned'
+                                 x4 on DISTINCT rows (srv: 'spawned
+                                 row 0..3' — self-exiting runs alone
+                                 cannot hold rows: each drains in the
+                                 inter-step gap, collapsing onto one
+                                 row — observed live; hence 3 parked
+                                 hellos hold rows 0-2)
+  PASS join blocks on live rows, ^C aborts  'wait: interrupted' —
+                                 row3 exited verdict recorded while
+                                 0/1/2 answered RUNNING; the abort
+                                 itself proves the join was polling
+  PASS kill row0/1/2             'kill: task N terminated' x3
+  PASS storm join all four       'wait: task 3 exited' — full join:
+                                 task 0/1/2 killed + task 3 exited,
+                                 ordered, one per distinct row
+  PASS killed epitaphs           'last: hello killed' x3 in tasks
+  PASS exited epitaph            'last: spawn_exit exited' in tasks —
+                                 per-generation attribution never
+                                 crossed
+  PASS idempotent re-wait        'wait: task 0 killed' — the all-rows
+                                 epitaph report repeats instantly
+
+Serial anchors (wait-all-storm.session.serial.txt): each probe's own
+sweep does the reap inline ('row N thread gone — draining' ->
+'reclaimed — free for reuse' -> 'wait row N -> <verdict>'), verdict
+lines print only after the terminal reply. Untyped pool drains
+monotonically across the storm (free=3551232 -> 3248128 -> 2945024
+-> ...) — rows respawn on reaped rows across both cycles (kill-then-
+storm reuses rows 0-3 whole), proving the table/pool path stays
+usable; whole-pool reset (SYS_UNTYPED_RESET, lane09) is an
+init-level op no shell verb drives — out of scope here.
+
+SCRIPTED GATE (tools/ci-boot-smoke.ps1 -ScriptedShell)
+----------------------------------------------------
+New steps after the round-3 wait block (same 1200s TCG budget):
+  wait 3            'wait: task 3 killed'       4th-row epitaph read
+  wait              'wait: task 2 killed\nwait: task 3 killed'
+                                              bare wait, ordered tail
+  STORM: run hello x3 + run spawn_exit          4 rows concurrent
+  wait\n\x03        'wait: interrupted'         blocking join proof
+  kill 0/1/2        'kill: task N terminated'
+  wait              'wait: task 0 killed\nwait: task 1 killed'
+  wait              'wait: task 2 killed\nwait: task 3 exited'
+                                              mixed causes per-gen
+  tasks             'last: hello killed' / 'last: spawn_exit exited'
+The old 'wait -> usage: wait' step is gone (bare wait is now the
+all-rows join); wait-session.py pins the new bare shape on the
+round-3 table state instead.
+
+REGRESSION — SINGLE-ROW `wait <idx>` AT RENUMBERED OP 16
+-------------------------------------------------------
+wait-session.py (round-3 driver, WHPX accel_args added; serial:
+wait.session.serial.txt) re-ran on this build — ALL 16 STEPS PASS
+('ALL-WAIT-STEPS-PASS'): ^C abort on a live wait leaves the component,
+BAD_INDEX/junk refusals, virgin-row instant 'wait: task 2 is not
+running', the real join (spawn_exit self-exits while `wait 1` polls
+-> 'wait: task 1 exited'), idempotent re-wait, respawn + rejoin on
+the NEW generation, kill -> 'wait: task 0 killed', and the round-4
+bare-wait step on the old table state (task 0 killed + task 1
+exited, one read). The op-16 renumber keeps the single-row path
+fully wired.
+
+KNOWN FLAKES / LIMITATIONS
+--------------------------
+- kill on a yield-parked hello needs the SYS_TCB_DELETE descheduled
+  window; the driver resends on 'refused - thread busy' (bounded 20x).
+- Serial-mux can tear a glue printk into a response; the matcher
+  allows one prefix/suffix bisection (>=3 bytes each).
+- `wait` verdicts are cause-class only — no numeric exit code exists
+  in the ABI (audit above); documented seam, not implemented.
+- TCG fallback path is ~10x slower (drain = orphan-sweep registry
+  revolution per pending epoch); WHPX is the default for that reason.

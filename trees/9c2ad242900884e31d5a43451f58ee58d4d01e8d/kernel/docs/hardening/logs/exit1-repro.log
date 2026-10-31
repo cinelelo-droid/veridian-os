@@ -1,0 +1,49 @@
+exit1-repro.log — Diagnosis of exit=1-with-green-tests anomaly
+=============================================================
+Date: 2026-09-02
+Worktree: C:\Users\leo1l\veridian-phase6-wt
+Branch: phase6-component-wiring
+
+SYMPTOM
+-------
+`cargo test` reported "test result: ok" for all suites but $LASTEXITCODE
+was 1 in PowerShell.
+
+ROOT CAUSE
+----------
+PowerShell pipe artifact. `$LASTEXITCODE` after `cargo test | Select-String`
+reflects the last cmdlet in the pipe, not the native command. Without any
+pipe, `cargo test` returns exit 0 when all tests pass.
+
+Evidence:
+  cd C:\Users\leo1l
+  cargo test --manifest-path ... --no-fail-fast 2>&1 | Out-Null
+  echo $LASTEXITCODE  →  0
+
+  cargo test --manifest-path ... --no-fail-fast 2>&1 | Select-String "test result:"
+  echo $LASTEXITCODE  →  1  (ARTIFACT — Select-String masks the real exit code)
+
+HYPOTHESIS TESTING
+------------------
+(a) Another target/doc-test failing compilation in the same invocation:
+    DISPROVED. From neutral CWD, all targets compile and pass.
+
+(b) Custom harness not propagating exit code:
+    DISPROVED. Standard `cargo test` harness propagates exit codes correctly.
+
+(c) build-std config leaking to host:
+    CONFIRMED. `.cargo/config.toml` at worktree root has:
+      [unstable]
+      build-std = ["core", "alloc", "compiler_builtins"]
+    Running from within the worktree causes:
+      error[E0152]: duplicate lang item in crate `core`
+    Fix (D2): run from neutral CWD (C:\Users\leo1l) outside the worktree.
+    No config modification needed — r01a-host Cargo.toml documents this.
+
+CONCLUSION
+----------
+The exit=1 was a PowerShell pipe artifact, not a real test failure.
+The gate command must run from neutral CWD and must not pipe through
+Select-String when checking $LASTEXITCODE. The pinned gate in
+TEST-GATE.md uses file redirection (`> file.log`) which preserves
+the real exit code.

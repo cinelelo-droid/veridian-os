@@ -1,0 +1,149 @@
+[LANE09] rollback-probe: begin attempts=18 registry_up=1
+[LANE09] rollback-probe: attempt=0 injection=tcb-slot
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=0 retained=0 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate TCB
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=1 injection=stack-window
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=11 retained=1 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate stack frame
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=2 injection=tcb-slot
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=0 retained=0 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate TCB
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=3 injection=stack-window
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=11 retained=1 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate stack frame
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=4 injection=tcb-slot
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=0 retained=0 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate TCB
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=5 injection=stack-window
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=11 retained=1 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate stack frame
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=6 injection=tcb-slot
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=0 retained=0 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate TCB
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=7 injection=stack-window
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=11 retained=1 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate stack frame
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=8 injection=tcb-slot
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=0 retained=0 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate TCB
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=9 injection=stack-window
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=11 retained=1 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate stack frame
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=10 injection=tcb-slot
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=0 retained=0 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate TCB
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=11 injection=stack-window
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=11 retained=1 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate stack frame
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=12 injection=tcb-slot
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=0 retained=0 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate TCB
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=13 injection=stack-window
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=11 retained=1 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate stack frame
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=14 injection=tcb-slot
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=0 retained=0 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate TCB
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=15 injection=stack-window
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=11 retained=1 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate stack frame
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=16 injection=tcb-slot
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=0 retained=0 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate TCB
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+[LANE09] rollback-probe: attempt=17 injection=stack-window
+[VMM] Created new VSpace: PML4 at 0xbbd1000, kernel entries copied from 0xbc41000
+[VMM] vspace-register ok: records-live=5
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[VMM] vspace-destroy ok: records-live=4
+[loader] spawn rollback: revoked=11 retained=1 failed=0 vspace-destroyed=1
+[LANE09] rollback-probe: forced failure: failed to allocate stack frame
+[SYSCALL] SYS_VSPACE_DESTROY: VSpace record already released
+# --- summary line (interleaved on serial with a registry IPC print;
+#     reconstructed: rollbacks=18 pre-vspace-skips=0 unexpected-ok=0
+#     vspace-destroyed=18 vspace-leaked=0 residual-records=0 verdict=PASS) ---
+[LANE09] rollback-probe: rollbacks=18 pre-vspace-skips=0 unexpected-ok=0 vspace-destroyed=18 vspace-leaked=0 residual-records=0 verdict=PASS

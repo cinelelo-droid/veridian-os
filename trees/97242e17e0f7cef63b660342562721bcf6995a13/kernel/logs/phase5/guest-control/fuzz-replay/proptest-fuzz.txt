@@ -1,0 +1,55 @@
+ Downloading crates ...
+  Downloaded zerocopy v0.8.54
+   Compiling libc v0.2.186
+   Compiling cfg-if v1.0.4
+   Compiling getrandom v0.3.4
+   Compiling rustix v1.1.4
+   Compiling getrandom v0.4.3
+   Compiling guest-control-wire v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/crates/guest-control-wire)
+   Compiling zerocopy v0.8.54
+   Compiling bitflags v2.13.1
+   Compiling autocfg v1.5.1
+   Compiling linux-raw-sys v0.12.1
+   Compiling fastrand v2.5.0
+   Compiling once_cell v1.21.4
+   Compiling fnv v1.0.7
+   Compiling bit-vec v0.8.0
+   Compiling quick-error v1.2.3
+   Compiling regex-syntax v0.8.11
+   Compiling unarray v0.1.4
+   Compiling num-traits v0.2.19
+   Compiling bit-set v0.8.0
+   Compiling guest-control-transport v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/crates/guest-control-transport)
+   Compiling guest-control-core v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/crates/guest-control-core)
+   Compiling guest-control-test-support v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/crates/guest-control-test-support)
+   Compiling wait-timeout v0.2.1
+   Compiling guest-control-inprocess v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/crates/guest-control-inprocess)
+   Compiling rand_core v0.9.5
+   Compiling rand v0.9.5
+   Compiling rand_xorshift v0.4.0
+   Compiling guest-control-fuzz v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/fuzz)
+   Compiling tempfile v3.27.0
+   Compiling rusty-fork v0.3.1
+   Compiling ppv-lite86 v0.2.21
+   Compiling rand_chacha v0.9.0
+   Compiling proptest v1.11.0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.92s
+     Running unittests src/lib.rs (/home/leo1l/phase5-guestctl-fuzz-build/debug/build/guest-control-fuzz/360bc116494737c2/out/guest_control_fuzz-360bc116494737c2)
+
+running 7 tests
+test tests::fuzz_action_decoder_is_bounded_deterministic_and_input_driven ... ok
+test tests::semantic_action_sequences_are_executed_with_invariants_after_each_action ... ok
+test tests::bounded_fuzz_smoke_campaigns_are_deterministic ... ok
+test tests::request_lifecycle_model_matches_tracker ... ok
+test tests::queue_multiplicity_model_matches_transport ... ok
+test tests::arbitrary_bounded_bytes_do_not_escape_decoder_or_transport ... ok
+test tests::semantic_reference_models_match_real_registry_and_telemetry_campaigns ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+   Doc-tests guest_control_fuzz
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

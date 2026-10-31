@@ -1,0 +1,34 @@
+timestamp=2026-09-08T09:55:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line, Phase 13)
+step=phase13 13.3 (B1) — RING0_ROADMAP currency refresh (doc-only)
+base=94fc761 (phase13 13.2)
+qemu=not-invoked (doc-only step; no boot artifact required)
+
+== deliverable ==
+docs/ring0/RING0_ROADMAP.md refresh, doc-only. Two changes, both
+additive-in-place (accreted evidence sections preserved verbatim):
+
+1. "Próxima fase recomendada" (was R0.1A-era) → R0.5: names the real
+   next gate — the architect's R0.5 re-verdict after Phase-13 closure;
+   records the HOLD-with-named-path position (§7.2, commit b342be9) and
+   that §9 resolved the §1.5 gaps at design level; I.3B stays HOLD,
+   PI default-profile enablement stays DEFERRED.
+
+2. New "Status tail — Phase-13 currency refresh (2026-09-08)" table at
+   the end: I.3A-R2 CLOSED (11.5); I.3B HOLD (host-gated); R0.5 active
+   gate (HOLD → §9 teardown design); phases 9-12 one-liners sourced
+   from the commit log (9: IPC copyout + VMX launch hardening + D2/
+   ADR-0008; 10: reply-fastpath gates + C2 AMENDED verdict + D3/
+   ADR-0009; 11: PI donation core + ordering under gates, registry
+   hardening, F-E3 dispositions, I.3A-R2 CLOSED, PI enablement
+   deferred; 12: R0.5 audit §8/§8.3/§8.4, ADR-0010 RATIFIED-B, D3
+   deferral C2, R0.5 left UNRATIFIED); Phase 13 row records the
+   design-only position and that the verdict is the architect's.
+
+== gates ==
+doc-only: git diff = RING0_ROADMAP.md (+13/-3 at "Próxima fase
+recomendada", +19/-3 status tail append). No code, no tests touched.
+No build/boot impact claimed or observed.
+
+verdict=PASS — the roadmap's "next recommended" names the real next
+gate (R0.5 re-verdict); evidence sections preserved.

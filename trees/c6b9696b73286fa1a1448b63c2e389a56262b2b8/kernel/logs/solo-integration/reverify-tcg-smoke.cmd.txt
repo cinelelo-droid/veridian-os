@@ -1,0 +1,8 @@
+timestamp_start=2026-09-05T20:49:39+01:00
+features=r02b-i3ar2-linearizable
+smp=1
+timeout_s=90
+backend=QEMU-TCG
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/mnt/c/Users/leo1l/AppData/Local/Temp/veridian-reverify-tcg/esp -display none -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/mnt/c/Users/leo1l/AppData/Local/Temp/veridian-reverify-tcg/ovmf/OVMF_VARS-reverify.fd
+exit_status=124
+log_sha256=1f68bf7b565f8e8968618fa263900fe3b3bae308195ece28711fd6b3036e91a4

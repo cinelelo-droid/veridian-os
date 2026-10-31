@@ -1,0 +1,8 @@
+manifest_version = "3.0"
+component_id = "org.example.cm7.arch.indep"
+component_version = "1.0.0"
+architecture = "architecture_independent"
+execution_backend = "native"
+[entrypoint]
+kind = "native_symbol"
+target = "cm7_entry"

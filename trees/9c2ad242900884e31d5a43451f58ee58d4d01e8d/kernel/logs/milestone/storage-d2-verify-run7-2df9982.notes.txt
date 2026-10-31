@@ -1,0 +1,3 @@
+storage-d2 verify run7 — commit 2df9982 (L13-10 mock-gap fix)
+Verdict: CLEAN. 19/26 markers, BOOT_TIMEOUT at [VFS] alive —
+known lane02 registry-lookup timeout. No rip=0, no [FATAL], no L13-7 panic.

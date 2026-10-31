@@ -1,0 +1,68 @@
+timestamp=2026-09-05T16:05:00Z
+runner=architect-solo-phase7 (branch solo-integration)
+step=7.4 C1+C3 — bounded IPC timeouts + copyout-after-commit policy
+kernel_features=component-manifest,bringup-self-tests
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=1 ovmf=4M timeout=220s
+
+C1 bounded IPC timeouts:
+  ABI (policy note in shared/src/syscall_abi.rs, pre-R0.12 discipline):
+  R15 on the blocking IPC syscalls carries the timeout in MICROSECONDS;
+  0 blocks forever (the previous contract — zero behavior change for
+  every existing caller). Typed wake: SYS_ERR_IPC_TIMEOUT = u64::MAX - 1
+  (distinct from the generic MAX; never an ambiguous success). The
+  one-shot sender-error semantics are untouched.
+  Mechanism: Tcb.ipc_deadline/ipc_timed_out + arm_ipc_timeout() (records
+  the absolute deadline in the owning core's local-tick domain and
+  ENQUEUES the timer-queue wake — the timer infrastructure existed with
+  NO user; this is its first) + take_ipc_timeout() on resume. ALL 15
+  blocking-IPC sites in syscall/mod.rs carry the arm+check pattern
+  (SEND / RECV / CALL / REPLY_RECV / fault-wait paths uniformly).
+  timer_tick's expired-timer loop recognizes an expired event on an
+  IPC-blocked thread: marks timed-out, sets Ready, and collects it for
+  the POST-LOCK purge (CAP_SPACE never under CORE_QUEUES — the same law
+  delete_thread follows) — remove_thread_from_ipc_queues guarantees a
+  later sender can never deliver into a waiter that already returned the
+  typed error.
+
+  boot evidence (c1-boot2.log, TCG):
+    [CM] booted 1 component(s)
+    [IT] alive
+    [IT] endpoint retype ok
+    [IT] recv timeout: PASS typed error observed
+  The ipc_timeout component (pinned, tar member "ipc_timeout") retypes an
+  Endpoint from its ADR-0005 bootstrap untyped (slot 1 -> slot 2,
+  size_bits=6 — ENDPOINT_OBJECT_SIZE_BITS, learned from the first boot's
+  honest rejection), RECVs on it with R15=1_000_000 us and a null out
+  buffer, and observes EXACTLY SYS_ERR_IPC_TIMEOUT on the deadline wake.
+
+C3 copyout-after-commit policy:
+  Contract (documented in shared/src/syscall_abi.rs): if the receiver's
+  output buffer rejects the copy AFTER the message/caps committed, the
+  message is lost, deposited caps REMAIN in the receiver's CSpace (no
+  rollback of a committed transfer — the loss is the receiver's own bad
+  buffer), and the receiver gets SYS_ERR_IPC_COPYOUT = u64::MAX - 2
+  instead of the previous silent drop+log.
+  Implemented at both receiver-context copyout sites (SYS_RECV primary +
+  pending path). SCOPE NOTE (honest): the two sender-context
+  write_recv_output_to_vspace error paths (SYS_CALL / SYS_REPLY_RECV
+  cross-VSpace delivery) still log-and-lose; delivering the typed error
+  there requires storing it in the RECEIVER's pending wake state —
+  deferred to the inter-process sender fixture (7.5/D1 territory).
+  Runtime proof of C3 likewise needs a sender fixture (the receiver's
+  copyout only runs when a message arrives); the typed-error code path is
+  compiled and the contract is the ABI document.
+
+review catches:
+  1. First payload build passed size_bits=0 for the endpoint retype —
+     rejected by the kernel's validate_retype_request (expects 6); the
+     payload's self-diagnosing rc print exposed it; fixed + re-pinned.
+  2. timer_tick restructure: the purge list is hoisted ABOVE the queue
+     lock and the purge runs AFTER its release (lock-order law), not via
+     a drop/relock dance inside the if-let.
+
+gates:
+  r01a-host 931/0/19 (ABI drift/dense gates green with the new constants
+  — the ERR codes carry no syscall NUMBER so the dense-numbering gate is
+  unaffected); phase5 consumer 22/0; cargo check default EXIT:0; feature
+  build EXIT:0; boot evidence above.

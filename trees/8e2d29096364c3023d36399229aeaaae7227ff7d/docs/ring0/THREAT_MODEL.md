@@ -1,0 +1,52 @@
+# Ring 0 threat model
+> Escopo: baseline documental R0.0 do checkout auditado. Evidencia: codigo, feature gates, testes, scripts, logs e commits atuais. Limitacoes e decisoes pendentes sao explicitas neste documento. Atualizar quando a responsabilidade privilegiada, a evidencia ou o contrato referido mudar.
+
+## Objetivo
+
+Definir assets, adversários e fronteiras que o Ring 0 deve proteger.
+
+## Estado e âmbito
+
+**Scaffold documental.** Não há verificação formal nem equivalência a seL4. Abrange kernel, processos Ring 3, guests e devices; não afirma que propriedades já estão comprovadas.
+
+## Assets e adversários
+
+Assets: memória kernel, page tables, capability graph, scheduler/IPC, memória de processos e guests, EPT/NPT, tabelas IOMMU, estado device e registos privilegiados.
+
+Adversários potenciais: processo/driver/VMM Ring 3, Linux guest e aplicações guest, device DMA, ACPI/PCIe malformado, syscall/mensagem IPC malformada, interrupção adversarial, guest state inválido e CPU com errata.
+
+## Trust boundaries
+
+| Fronteira | Mecanismo atual | Evidência | Lacuna |
+| --- | --- | --- | --- |
+| Ring 3 → syscall | CPtr/usercopy | `kernel/src/syscall/mod.rs:24-3052` | auditoria adversarial |
+| Processo → IPC | endpoint/capability | `ipc/endpoint.rs:248-302` | timeouts e PI |
+| Capability → object | CSpace/CDT | `cap/space.rs:758-885` | destruction/lifecycle |
+| Driver → MMIO/DMA | sem cap DMA | `iommu/mod.rs:251-289` | ownership/map-unmap |
+| Guest → VM-exit | handlers VMX/SVM | `vmx.rs:2881`, `svm.rs:2649` | ABI Ring 3 |
+| Firmware → ACPI | checksum/parse | `acpi/mod.rs:45-140` | MADT/FADT/HPET |
+| AP → estado partilhado | atomics/mutex/IPI | `smp.rs:250-347` | topologia/stress |
+
+## Propriedades pretendidas
+
+Integridade, isolamento, não escalada de autoridade, revogação, cleanup, deny-by-default e contenção de falhas. DMA não pode atingir memória fora do domínio; guest não pode atingir memória host.
+
+## R0.1B capability and IPC evidence
+
+The CSpace/CDT host harness exercises production `space.rs`, `cnode.rs`, and
+`cdt.rs` operations for CPtr resolution, copy/mint/move authorization, slot
+reuse, revoke, and transactional IPC deposits. It proves finite module
+behaviour only: the host replaces the freestanding registry and mutex boundary.
+The CNode dispatcher path (`current_cspace_root` and frame decoding) and the
+registry-backed endpoint/notification cleanup have also run in temporary-
+artifact QEMU. Usercopy-backed cap transfer and live SMP races remain separate
+runtime-integration work.
+
+CPtr is a caller-Cspace slot address, not object identity. Authorized slot
+replacement does not itself create authority; pending IPC snapshots the
+resolved capability and rejects a revoked source before commit. See
+`KERNEL_INVARIANTS.md` and `decisions/ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md`.
+
+## Limitações, decisões pendentes e atualização
+
+Faltam ownership de device, interrupt remapping, lifecycle vCPU e fault injection. Atualizar antes de cada capability privilegiada, device model ou alteração ABI.

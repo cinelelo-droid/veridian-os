@@ -1,0 +1,16 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  VeridianOS headless boot-smoke gate
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\apex
+[CI-BOOT-SMOKE]  logs:     C:/Users/leo1l/Haze/repos/veridian-wt/apex/kernel/logs/apex/baseline-serial
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] QEMU: C:\Program Files\qemu\qemu-system-x86_64.exe
+[CI-BOOT-SMOKE] OVMF: present
+[CI-BOOT-SMOKE] build: SKIPPED (-SkipBuild)
+[CI-BOOT-SMOKE] waiting for .lck-qemu (held by another lane)...
+[CI-BOOT-SMOKE] error: Timed out (180s) waiting for lane mutex .lck-qemu at C:\Users\leo1l\Haze\repos\veridian-wt\.lck-qemu
+
+[CI-BOOT-SMOKE] ------------------------------------------------------------
+[CI-BOOT-SMOKE] RESULT: FAIL
+[CI-BOOT-SMOKE] detail: INFRA: Timed out (180s) waiting for lane mutex .lck-qemu at C:\Users\leo1l\Haze\repos\veridian-wt\.lck-qemu
+[CI-BOOT-SMOKE] timing: build 0,0s + boot 0,0s = gate 0,0s; total incl. lock waits 180,1s
+[CI-BOOT-SMOKE] ------------------------------------------------------------

@@ -1,0 +1,672 @@
+command: temporarily move .cargo/config.toml; env CARGO_TARGET_DIR=target-seal-host-corrected cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1; restore config
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+   Compiling byteorder v1.5.0
+   Compiling heapless v0.8.0
+   Compiling stable_deref_trait v1.2.1
+   Compiling hash32 v0.3.1
+   Compiling r01a-host-invariants v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt/kernel/tests/r01a-host)
+warning: unexpected `cfg` condition value: `r02b-i3af0e-hpet-temp-enable`
+    --> src/../../../src/arch/x86_64/pre_if_hpet.rs:1073:31
+     |
+1073 | #[cfg(all(target_os = "none", feature = "r02b-i3af0e-hpet-temp-enable"))]
+     |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: expected values for `feature` are: `r01b-runtime-ipc`
+     = help: consider adding `r02b-i3af0e-hpet-temp-enable` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+     = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition value: `r02b-i3af0e-hpet-temp-enable`
+    --> src/../../../src/arch/x86_64/pre_if_hpet.rs:1183:31
+     |
+1183 | #[cfg(all(target_os = "none", feature = "r02b-i3af0e-hpet-temp-enable"))]
+     |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: expected values for `feature` are: `r01b-runtime-ipc`
+     = help: consider adding `r02b-i3af0e-hpet-temp-enable` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-tsc-calibration`
+    --> src/../../../src/arch/x86_64/pre_if_hpet.rs:1384:31
+     |
+1384 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+     |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: expected values for `feature` are: `r01b-runtime-ipc`
+     = help: consider adding `r02b-i3af-hpet-tsc-calibration` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-tsc-calibration`
+    --> src/../../../src/arch/x86_64/pre_if_hpet.rs:1527:31
+     |
+1527 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+     |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: expected values for `feature` are: `r01b-runtime-ipc`
+     = help: consider adding `r02b-i3af-hpet-tsc-calibration` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unused import: `PmTimerAddressSpace`
+  --> src/../../../src/arch/x86_64/pre_if_pm_timer.rs:16:44
+   |
+16 |     ACPI_PM_TIMER_FREQUENCY_HZ, FadtError, PmTimerAddressSpace, PmTimerDescriptor, PmTimerWidth,
+   |                                            ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `crate::mm::address::DIRECT_MAP_OFFSET`
+  --> src/../../../src/arch/x86_64/pre_if_pm_timer.rs:18:5
+   |
+18 | use crate::mm::address::DIRECT_MAP_OFFSET;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-tsc-calibration`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:658:31
+    |
+658 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-tsc-calibration` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-tsc-calibration`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:751:31
+    |
+751 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-tsc-calibration` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-period-zero`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:534:11
+    |
+534 |     #[cfg(feature = "r02b-i3af-hpet-period-zero")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-period-zero` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-calculation-overflow`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:539:11
+    |
+539 |     #[cfg(feature = "r02b-i3af-calculation-overflow")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-calculation-overflow` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-frequency-zero`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:544:11
+    |
+544 |     #[cfg(feature = "r02b-i3af-frequency-zero")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-frequency-zero` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-period-zero`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:551:15
+    |
+551 |     #[cfg(not(feature = "r02b-i3af-hpet-period-zero"))]
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-period-zero` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-target-overflow`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:557:11
+    |
+557 |     #[cfg(feature = "r02b-i3af-hpet-target-overflow")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-target-overflow` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-calibration-unstable`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:570:11
+    |
+570 |     #[cfg(feature = "r02b-i3af-calibration-unstable")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-calibration-unstable` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-watchdog-expired`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:595:11
+    |
+595 |     #[cfg(feature = "r02b-i3af-watchdog-expired")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-watchdog-expired` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-tsc-nonmonotonic`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:604:11
+    |
+604 |     #[cfg(feature = "r02b-i3af-tsc-nonmonotonic")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-tsc-nonmonotonic` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-backwards`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:619:15
+    |
+619 |         #[cfg(feature = "r02b-i3af-hpet-backwards")]
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-backwards` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unused imports: `AtomicU32` and `Ordering`
+    --> src/lib.rs:4454:30
+     |
+4454 |     use core::sync::atomic::{AtomicU32, Ordering};
+     |                              ^^^^^^^^^  ^^^^^^^^
+
+warning: unused variable: `err`
+   --> src/cap/../../../../src/cap/space.rs:692:21
+    |
+692 |                 Err(err) => {
+    |                     ^^^ help: if this is intentional, prefix it with an underscore: `_err`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+   --> src/../../../src/arch/x86_64/hpet_temp_enable.rs:105:19
+    |
+ 99 |                 | (Self::CounterProgressObserved, Self::RestoreWritten)
+    |                   ----------------------------------------------------- matches all the relevant values
+...
+105 |                 | (Self::CounterProgressObserved, Self::RestoreWritten)
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
+    |
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `seen_count` is never read
+    --> src/../../../src/arch/x86_64/smp_bootstrap_model.rs:1062:26
+     |
+1062 |     let mut seen_count = 0usize;
+     |                          ^^^^^^ this value is reassigned later and never used
+1063 |     seen_apics[0] = bsp_apic;
+1064 |     seen_count = 1;
+     |     -------------- `seen_count` is overwritten here before the previous value is read
+     |
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `phys_base`, `size_bits`, `owner_cspace_root`, and `mappings` are never read
+  --> src/cap/../../../../src/cap/space.rs:54:5
+   |
+53 | pub struct FrameObject {
+   |            ----------- fields in this struct
+54 |     phys_base: PhysAddr,
+   |     ^^^^^^^^^
+55 |     size_bits: u8,
+   |     ^^^^^^^^^
+56 |     owner_cspace_root: u64,
+   |     ^^^^^^^^^^^^^^^^^
+57 |     mappings: [Option<FrameMapping>; MAX_MAPPINGS],
+   |     ^^^^^^^^
+   |
+   = note: `FrameObject` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: multiple methods are never used
+   --> src/cap/../../../../src/cap/space.rs:61:19
+    |
+ 60 | impl FrameObject {
+    | ---------------- methods in this implementation
+ 61 |     pub(crate) fn phys_base(&self) -> PhysAddr {
+    |                   ^^^^^^^^^
+...
+ 65 |     pub(crate) fn size_bits(&self) -> u8 {
+    |                   ^^^^^^^^^
+...
+ 69 |     pub(crate) fn owner_cspace_root(&self) -> u64 {
+    |                   ^^^^^^^^^^^^^^^^^
+...
+ 73 |     pub(crate) fn mappings(&self) -> &[Option<FrameMapping>; MAX_MAPPINGS] {
+    |                   ^^^^^^^^
+...
+ 77 |     pub(crate) fn add_mapping(
+    |                   ^^^^^^^^^^^
+...
+ 98 |     pub(crate) fn remove_mapping_exact(&mut self, mapping: FrameMapping) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+...
+110 |     pub(crate) fn update_mapping_flags(&mut self, mapping: FrameMapping, new_flags: u64) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+
+warning: field `priority` is never read
+   --> src/cap/../../../../src/cap/space.rs:127:5
+    |
+124 | pub(crate) struct TcbObject {
+    |                   --------- field in this struct
+...
+127 |     priority: u8,
+    |     ^^^^^^^^
+    |
+    = note: `TcbObject` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: methods `priority`, `set_priority`, `bind_thread`, and `unbind_thread` are never used
+   --> src/cap/../../../../src/cap/space.rs:132:19
+    |
+131 | impl TcbObject {
+    | -------------- methods in this implementation
+132 |     pub(crate) fn priority(&self) -> u8 {
+    |                   ^^^^^^^^
+...
+136 |     pub(crate) fn set_priority(&mut self, priority: u8) {
+    |                   ^^^^^^^^^^^^
+...
+144 |     pub(crate) fn bind_thread(&mut self, idx: usize) {
+    |                   ^^^^^^^^^^^
+...
+148 |     pub(crate) fn unbind_thread(&mut self) {
+    |                   ^^^^^^^^^^^^^
+
+warning: methods `frame_owner_cspace_root`, `tcb_mut`, `resolve_ipc_send_caps`, `deposit_ipc_caps_transactional`, and `remove_thread_from_ipc_queues` are never used
+    --> src/cap/../../../../src/cap/space.rs:229:19
+     |
+ 165 | impl CapabilitySpace {
+     | -------------------- methods in this implementation
+...
+ 229 |     pub(crate) fn frame_owner_cspace_root(&self, id: u64) -> Option<u64> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^
+...
+ 253 |     fn tcb_mut(&mut self, id: u64) -> Option<&mut TcbObject> {
+     |        ^^^^^^^
+...
+ 443 |     pub(crate) fn resolve_ipc_send_caps(
+     |                   ^^^^^^^^^^^^^^^^^^^^^
+...
+ 934 |     pub(crate) fn deposit_ipc_caps_transactional(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1170 |     fn remove_thread_from_ipc_queues(&mut self, thread_idx: usize) {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `remove_thread_from_ipc_queues` is never used
+    --> src/cap/../../../../src/cap/space.rs:1210:15
+     |
+1210 | pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `with_tcb_object_mut` is never used
+    --> src/cap/../../../../src/cap/space.rs:1287:15
+     |
+1287 | pub(crate) fn with_tcb_object_mut<F, R>(tcb_id: u64, f: F) -> Option<R>
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `REG_GENERAL_CAPABILITIES` is never used
+  --> src/../../../src/arch/x86_64/pre_if_hpet.rs:24:7
+   |
+24 | const REG_GENERAL_CAPABILITIES: u64 = 0x00;
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `REG_GENERAL_CONFIGURATION` is never used
+  --> src/../../../src/arch/x86_64/pre_if_hpet.rs:25:7
+   |
+25 | const REG_GENERAL_CONFIGURATION: u64 = 0x10;
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `REG_MAIN_COUNTER` is never used
+  --> src/../../../src/arch/x86_64/pre_if_hpet.rs:26:7
+   |
+26 | const REG_MAIN_COUNTER: u64 = 0xF0;
+   |       ^^^^^^^^^^^^^^^^
+
+warning: function `e` is never used
+    --> src/lib.rs:4456:8
+     |
+4456 |     fn e(n: u64) -> AttemptEpoch {
+     |        ^
+
+warning: function `to_state` is never used
+    --> src/lib.rs:4460:8
+     |
+4460 |     fn to_state(w: &ApBootstrapControlR2) -> ApBootState {
+     |        ^^^^^^^^
+
+warning: function `drive_to` is never used
+    --> src/lib.rs:4466:8
+     |
+4466 |     fn drive_to(ctl: &ApBootstrapControlR2, epoch: AttemptEpoch, target: ApBootState) {
+     |        ^^^^^^^^
+
+warning: function `publish_first` is never used
+    --> src/lib.rs:4491:8
+     |
+4491 |     fn publish_first(ctl: &ApBootstrapControlR2) -> AttemptEpoch {
+     |        ^^^^^^^^^^^^^
+
+warning: function `thread_payload` is never used
+    --> src/lib.rs:4818:8
+     |
+4818 |     fn thread_payload(logical: u8) -> ApBootstrapPayload {
+     |        ^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> src/lib.rs:3077:13
+     |
+3077 |         let mut zero = legacy_fadt_24(0);
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> src/lib.rs:3081:13
+     |
+3081 |         let mut io_big = extended_fadt_32(0x1_0000);
+     |             ----^^^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: value assigned to `apic` is never read
+    --> src/lib.rs:4227:9
+     |
+4227 |         apic[1] = 99;
+     |         ^^^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: fields `phys_base`, `size_bits`, and `mappings` are never read
+  --> src/cap/../../../../src/cap/space.rs:54:5
+   |
+53 | pub struct FrameObject {
+   |            ----------- fields in this struct
+54 |     phys_base: PhysAddr,
+   |     ^^^^^^^^^
+55 |     size_bits: u8,
+   |     ^^^^^^^^^
+56 |     owner_cspace_root: u64,
+57 |     mappings: [Option<FrameMapping>; MAX_MAPPINGS],
+   |     ^^^^^^^^
+   |
+   = note: `FrameObject` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: methods `phys_base`, `size_bits`, `mappings`, `add_mapping`, `remove_mapping_exact`, and `update_mapping_flags` are never used
+   --> src/cap/../../../../src/cap/space.rs:61:19
+    |
+ 60 | impl FrameObject {
+    | ---------------- methods in this implementation
+ 61 |     pub(crate) fn phys_base(&self) -> PhysAddr {
+    |                   ^^^^^^^^^
+...
+ 65 |     pub(crate) fn size_bits(&self) -> u8 {
+    |                   ^^^^^^^^^
+...
+ 73 |     pub(crate) fn mappings(&self) -> &[Option<FrameMapping>; MAX_MAPPINGS] {
+    |                   ^^^^^^^^
+...
+ 77 |     pub(crate) fn add_mapping(
+    |                   ^^^^^^^^^^^
+...
+ 98 |     pub(crate) fn remove_mapping_exact(&mut self, mapping: FrameMapping) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+...
+110 |     pub(crate) fn update_mapping_flags(&mut self, mapping: FrameMapping, new_flags: u64) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `tcb_mut` and `remove_thread_from_ipc_queues` are never used
+    --> src/cap/../../../../src/cap/space.rs:253:8
+     |
+ 165 | impl CapabilitySpace {
+     | -------------------- methods in this implementation
+...
+ 253 |     fn tcb_mut(&mut self, id: u64) -> Option<&mut TcbObject> {
+     |        ^^^^^^^
+...
+1170 |     fn remove_thread_from_ipc_queues(&mut self, thread_idx: usize) {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `r01a-host-invariants` (lib) generated 36 warnings (run `cargo fix --lib -p r01a-host-invariants` to apply 4 suggestions)
+warning: `r01a-host-invariants` (lib test) generated 33 warnings (27 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 2 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.33s
+     Running unittests src/lib.rs (target-seal-host-corrected/debug/build/r01a-host-invariants/4684e3196545ebeb/out/r01a_host_invariants-4684e3196545ebeb)
+
+running 217 tests
+test madt::tests::bsp_absent_or_disabled_fail ... ok
+test madt::tests::checksum_and_table_length_fail ... ok
+test madt::tests::conflicting_overrides_are_rejected ... ok
+test madt::tests::disabled_and_online_capable_are_not_candidates ... ok
+test madt::tests::duplicate_apic_and_uid_fail ... ok
+test madt::tests::every_prefix_is_rejected_or_parsed_without_panic ... ok
+test madt::tests::four_and_more_than_four_cpus_are_bounded ... ok
+test madt::tests::invalid_iso_and_duplicate_ioapic_fail ... ok
+test madt::tests::lapic_override_ioapic_iso_and_nmi_parse ... ok
+test madt::tests::malformed_records_and_capacity_are_bounded ... ok
+test madt::tests::multiple_ioapics_and_compatible_lapic_overrides_are_preserved ... ok
+test madt::tests::normalized_selection_is_deterministic_when_entries_are_reordered ... ok
+test madt::tests::parser_fuzz_smoke_and_shadow_classification_are_deterministic ... ok
+test madt::tests::reconcile_ap_timeout_is_unsafe_only_after_barrier ... ok
+test madt::tests::reconcile_apic_id_eight_is_not_logical_bit_eight ... ok
+test madt::tests::reconcile_before_barrier_is_pending_not_unsafe ... ok
+test madt::tests::reconcile_bsp_only_mask_is_not_an_ap_failure ... ok
+test madt::tests::reconcile_delayed_ap_is_pending_until_barrier_then_valid ... ok
+test madt::tests::reconcile_four_complete_cpus_match_fixed_profile ... ok
+test madt::tests::reconcile_more_than_four_candidates_is_unsupported ... ok
+test madt::tests::reconcile_noncontiguous_apic_ids_map_to_logical_bits ... ok
+test madt::tests::reconcile_one_cpu_is_compatible_after_barrier ... ok
+test madt::tests::reconcile_online_bit_outside_selected_limit_is_unsafe ... ok
+test madt::tests::reconcile_online_without_scheduler_ready_is_unsafe ... ok
+test madt::tests::reconcile_release_acquire_snapshot_after_barrier_is_complete ... ok
+test madt::tests::reconcile_scheduler_ready_without_online_is_unsafe ... ok
+test madt::tests::reconcile_selected_mask_differs_from_discovered_without_failure ... ok
+test madt::tests::reconcile_two_complete_cpus_are_compatible_after_barrier ... ok
+test madt::tests::truncated_zero_and_short_entries_fail ... ok
+test madt::tests::unknown_entries_continue ... ok
+test madt::tests::valid_mixed_interfaces ... ok
+test madt::tests::x2apic_simple ... ok
+test madt::tests::xapic_simple_and_bsp_not_first ... ok
+test madt::tests::xapic_x2apic_conflict_fails ... ok
+test r02b_address_validation::future_64_bit_cr3_is_accepted_but_bad_addresses_are_not ... ok
+test r02b_deadline::deadline_contract_is_absolute_bounded_and_rejects_spin_policy ... ok
+test r02b_epoch::timeout_is_fallback_only_pre_init_and_terminal_after_init ... ok
+test r02b_epoch::zero_stale_duplicate_and_overflow_epochs_are_rejected ... ok
+test r02b_icr_boundary::icr_boundary_resolves_sparse_apic_without_truncation ... ok
+test r02b_icr_boundary::wide_x2apic_and_unknown_targets_never_become_icr_destinations ... ok
+test r02b_identity::limited_and_unselected_cpus_do_not_resolve_online ... ok
+test r02b_identity::logical_claims_are_single_owner ... ok
+test r02b_identity::sparse_apic_round_trip_has_dense_logical_masks ... ok
+test r02b_ilc_selected_targets::apic_above_xapic_rejected ... ok
+test r02b_ilc_selected_targets::apic_sentinel_rejected ... ok
+test r02b_ilc_selected_targets::bits_outside_four_cpus_rejected ... ok
+test r02b_ilc_selected_targets::bsp_apic_sentinel_rejected_even_if_mask_has_bsp ... ok
+test r02b_ilc_selected_targets::capacity_max_three_aps ... ok
+test r02b_ilc_selected_targets::cardinality_does_not_determine_iteration_range ... ok
+test r02b_ilc_selected_targets::duplicate_apic_ids_rejected ... ok
+test r02b_ilc_selected_targets::duplicate_with_bsp_rejected ... ok
+test r02b_ilc_selected_targets::mask_0x1_yields_empty_ap_list ... ok
+test r02b_ilc_selected_targets::mask_0x3_yields_logical_1_only ... ok
+test r02b_ilc_selected_targets::mask_0xf_yields_logical_1_2_3 ... ok
+test r02b_ilc_selected_targets::mask_zero_rejected ... ok
+test r02b_ilc_selected_targets::missing_bsp_rejected ... ok
+test r02b_ilc_selected_targets::publication_order_model_apic_before_mask_bit ... ok
+test r02b_ilc_selected_targets::selected_target_with_absent_apic_rejected ... ok
+test r02b_ilc_selected_targets::snapshot_immutable_after_construction ... ok
+test r02b_ilc_selected_targets::sparse_0x5_yields_logical_2_never_1 ... ok
+test r02b_ilc_selected_targets::sparse_0x9_yields_logical_3 ... ok
+test r02b_ilc_selected_targets::targets_ordered_by_ascending_logical_id ... ok
+test r02b_ilc_selected_targets::unselected_apic_garbage_ignored ... ok
+test r02b_resources::resources_are_exclusive_and_only_for_selected_logicals ... ok
+test r02b_resources::resources_can_cancel_pre_init_but_never_reuse_after_init ... ok
+test r02b_scheduler_policy::scheduler_and_mailbox_require_selected_ready_online_logical_id ... ok
+test r02b_selection::bsp_only_one_ap_and_four_cpu_plans_are_dense ... ok
+test r02b_selection::bsp_x2apic_wide_mode_and_capacity_boundaries_fallback_or_limit ... ok
+test r02b_selection::capacity_sorting_and_reorder_are_deterministic ... ok
+test r02b_selection::eight_valid_cpus_are_limited_without_failed_candidates ... ok
+test r02b_selection::invalid_bsp_and_topology_cases_fallback_bsp_only ... ok
+test r02b_selection::x2apic_wide_disabled_online_capable_and_duplicates_are_not_booted ... ok
+test r02b_state_machine::ack_before_sipi_and_failed_or_quarantined_online_are_illegal ... ok
+test r02b_state_machine::mismatched_stale_and_duplicate_acknowledgments_are_rejected ... ok
+test r02b_state_machine::second_sipi_preserves_epoch_and_is_not_a_second_transition ... ok
+test r02b_state_machine::valid_progress_requires_every_state_and_scheduler_ready ... ok
+test r02b_tlb_policy::tlb_targets_are_logical_online_and_active_or_pending_only ... ok
+test r02bi1_frozen_topology::fallback_or_incomplete_selection_cannot_be_frozen ... ok
+test r02bi1_frozen_topology::freeze_publishes_dense_logical_identity_for_one_two_and_four_cpus ... ok
+test r02bi1_frozen_topology::nonzero_bsp_apic_remains_logical_zero_without_becoming_an_array_index ... ok
+test r02bi1_frozen_topology::sparse_apic_topology_is_frozen_but_rejected_by_legacy_bootstrap_gate ... ok
+test r02bi2_bootstrap_slot::attempt_epochs_states_and_online_ack_are_monotonic ... ok
+test r02bi2_bootstrap_slot::payload_layout_is_assembly_auditable_and_integral ... ok
+test r02bi2_bootstrap_slot::payload_rejects_bad_magic_version_size_checksum_and_addresses ... ok
+test r02bi2_bootstrap_slot::stale_duplicate_and_identity_mismatches_never_progress ... ok
+test r02bi2_bootstrap_slot::terminal_failure_quarantines_slot_and_prevents_reuse ... ok
+test r02bi3a_bootstrap_deadline::checked_duration_conversion_and_deadline_boundaries_are_explicit ... ok
+test r02bi3a_bootstrap_deadline::cpuid_frequency_leaves_reject_zero_and_support_leaf16_fallback ... ok
+test r02bi3a_bootstrap_deadline::cpuid_selection_requires_tsc_invariance_and_consistent_frequency ... ok
+test r02bi3a_bootstrap_deadline::overflow_and_wraparound_are_rejected_before_a_deadline_is_armed ... ok
+test r02bi3af0_hpet_prereq::capabilities_period_width_and_config_enabled ... ok
+test r02bi3af0_hpet_prereq::counter_model_progress_stall_wrap_regression ... ok
+test r02bi3af0_hpet_prereq::disabled_counter_contract_rejects_without_enable_write ... ok
+test r02bi3af0_hpet_prereq::fake_counter_and_diagnostic_observation_not_deadline_contract ... ok
+test r02bi3af0_hpet_prereq::mapping_geometry_one_page_and_boundary_crossing ... ok
+test r02bi3af0_hpet_prereq::mmio_flags_are_nx_supervisor_uncacheable_and_document_writable_limitation ... ok
+test r02bi3af0_hpet_prereq::parser_accepts_valid_32_and_64_bit_descriptors ... ok
+test r02bi3af0_hpet_prereq::parser_rejects_absent_signature_checksum_gas_zero_overflow_width ... ok
+test r02bi3af0_hpet_prereq::properties_no_pit_no_tsc_calibration_no_fixed_poll_deadline_contract ... ok
+test r02bi3af0_hpet_prereq::state_machine_forward_only_and_terminal_reject ... ok
+test r02bi3af0e_temp_enable::classify_never_promotes_unproven_to_rejected_restored ... ok
+test r02bi3af0e_temp_enable::counter_backwards_after_enable_verified_restore ... ok
+test r02bi3af0e_temp_enable::counter_stalled_after_enable_verified_restore ... ok
+test r02bi3af0e_temp_enable::deadline_creation_fails_after_enable_verified_restore ... ok
+test r02bi3af0e_temp_enable::duration_conversion_fails_after_enable_verified_restore ... ok
+test r02bi3af0e_temp_enable::enable_readback_mismatch_plus_restore_failure_is_restore_unproven ... ok
+test r02bi3af0e_temp_enable::enable_readback_mismatch_plus_verified_restore_is_rejected_restored ... ok
+test r02bi3af0e_temp_enable::enable_readback_mismatch_verified_restore ... ok
+test r02bi3af0e_temp_enable::full_path_two_stores_only_on_config ... ok
+test r02bi3af0e_temp_enable::legacy_and_comparator_reject_without_store ... ok
+test r02bi3af0e_temp_enable::operational_failure_with_verified_restore_helper ... ok
+test r02bi3af0e_temp_enable::restore_readback_forced_error_model_unproven ... ok
+test r02bi3af0e_temp_enable::restore_readback_mismatch_unproven ... ok
+test r02bi3af0e_temp_enable::restore_write_ignored_unproven ... ok
+test r02bi3af0e_temp_enable::rmw_preserves_reserved_bits ... ok
+test r02bi3af0e_temp_enable::second_restore_attempt_rejected_no_extra_store ... ok
+test r02bi3af0e_temp_enable::state_machine_rejects_skips_and_retry ... ok
+test r02bi3af0e_temp_enable::structural_post_enable_returns_go_through_f0e_restore_once ... ok
+test r02bi3af0e_temp_enable::watchdog_unavailable_rejects_without_store ... ok
+test r02bi3af0e_temp_enable::wrap_and_timer_count_helpers ... ok
+test r02bi3af0w_pm_timer_tests::fadt_parser_legacy_extended_conflict_and_rejects ... ok
+test r02bi3af0w_pm_timer_tests::fadt_system_memory_and_unsupported_spaces ... ok
+test r02bi3af0w_pm_timer_tests::fake_reader_progress_and_stall ... ok
+test r02bi3af0w_pm_timer_tests::micros_conversion_checked ... ok
+test r02bi3af0w_pm_timer_tests::properties_no_hpet_write_no_pit_no_tsc_no_poll_deadline ... ok
+test r02bi3af0w_pm_timer_tests::state_machine_full_path_and_terminal_reject ... ok
+test r02bi3af0w_pm_timer_tests::width_mask_frequency_and_wrap ... ok
+test r02bi3af_tsc_calibration::both_absent_is_missing_frequency_hpet_allowed ... ok
+test r02bi3af_tsc_calibration::collect_five_stable_samples_from_fake ... ok
+test r02bi3af_tsc_calibration::cpuid15_wins_without_hpet_and_records_origin ... ok
+test r02bi3af_tsc_calibration::cpuid16_when_15_absent ... ok
+test r02bi3af_tsc_calibration::divergent_leaves_reject ... ok
+test r02bi3af_tsc_calibration::invalid_15_does_not_fall_back_to_hpet_or_16 ... ok
+test r02bi3af_tsc_calibration::invalid_16_when_15_absent_does_not_use_hpet ... ok
+test r02bi3af_tsc_calibration::median_and_stability_ppm ... ok
+test r02bi3af_tsc_calibration::missing_tsc_and_invariant_reject ... ok
+test r02bi3af_tsc_calibration::provisional_not_final_until_restore_state ... ok
+test r02bi3af_tsc_calibration::rounding_nearest_ties_up_boundaries ... ok
+test r02bi3af_tsc_calibration::sample_frequency_formula_and_bounds ... ok
+test r02bi3af_tsc_calibration::state_machine_cpuid_and_hpet_paths ... ok
+test r02bi3af_tsc_calibration::state_machine_rejects_skips_and_regression ... ok
+test r02bi3af_tsc_calibration::tsc_midpoint_and_hpet_delta_wrap ... ok
+test r02bi3af_tsc_calibration::window_conversion_ceil_and_period_zero ... ok
+test r02bi3ar2_model::r2_failed_does_not_exist_and_advance_never_creates_terminal ... ok
+test r02bi3ar2_model::r2_no_terminal_word_without_successful_cas ... ok
+test r02bi3ar2_model::r2_success_predicate_requires_onlinecommitted ... ok
+test r02bi3ar2_model::s01_first_attempt_is_linear_and_single_cas ... ok
+test r02bi3ar2_model::s02_busy_slot_rejects_concurrent_first_publish ... ok
+test r02bi3ar2_model::s03_reuse_requires_committed_and_advances_epoch ... ok
+test r02bi3ar2_model::s04_reuse_rejected_from_active_or_terminal ... ok
+test r02bi3ar2_model::s05_bsp_init_phase_cas_chain ... ok
+test r02bi3ar2_model::s06_ap_progress_chain_is_linear ... ok
+test r02bi3ar2_model::s07_ap_cannot_skip_states ... ok
+test r02bi3ar2_model::s08_deadline_arbitration_ap_wins_if_at_target ... ok
+test r02bi3ar2_model::s09_deadline_arbitration_timeout_wins_on_active_pre_auth ... ok
+test r02bi3ar2_model::s10_deadline_arbitration_already_terminal_and_stale ... ok
+test r02bi3ar2_model::s11_quarantine_legal_from_active_pre_auth ... ok
+test r02bi3ar2_model::s12_quarantine_rejects_authorization_and_commit ... ok
+test r02bi3ar2_model::s13_commit_helping_is_bounded_idempotent_and_linear ... ok
+test r02bi3ar2_model::s14_commit_helping_detects_quarantined_and_wrong_state ... ok
+test r02bi3ar2_model::threaded_commit_duplicate_effects_advance_once ... ok
+test r02bi3ar2_model::threaded_s01_concurrent_first_publish_single_winner ... ok
+test r02bi3ar2_model::threaded_s02_busy_slot_rejects_all_concurrent_republish ... ok
+test r02bi3ar2_model::threaded_s05_bsp_advance_single_cas_winner ... ok
+test r02bi3ar2_word::arbitration_reclassification_bound_is_finite ... ok
+test r02bi3ar2_word::classify_advance_rejects_stale_terminal_wrong_invalid ... ok
+test r02bi3ar2_word::classify_deadline_step_decision_matrix ... ok
+test r02bi3ar2_word::classify_quarantine_only_accepts_active_pre_authorization ... ok
+test r02bi3ar2_word::epoch_boundaries_and_exhaustion ... ok
+test r02bi3ar2_word::invalid_raw_state_or_cause_do_not_panic ... ok
+test r02bi3ar2_word::monotonic_epoch_implies_distinct_words ... ok
+test r02bi3ar2_word::pack_decode_round_trip_and_boundaries ... ok
+test r02bi3ar2_word::transition_tables_exact_per_role ... ok
+test tests::cap_rights_cannot_be_amplified_and_require_grant ... ok
+test tests::cap_rights_remain_monotonic_across_mint_chains_and_special_ranges ... ok
+test tests::capability_destination_requires_a_writable_cnode ... ok
+test tests::cdt_revoke_invalidates_descendants_and_stale_nodes ... ok
+test tests::cdt_revoke_is_transitive_idempotent_and_preserves_siblings ... ok
+test tests::cspace_authorization_failures_and_rights_reduction_use_real_operations ... ok
+test tests::cspace_copy_and_mint_fail_without_partial_cdt_mutation ... ok
+test tests::cspace_copy_mint_revoke_and_slot_reuse_use_real_cnode_and_cdt ... ok
+test tests::cspace_ipc_sender_resolution_validates_each_cptr_without_mutation ... ok
+test tests::cspace_move_checks_destination_before_removing_source ... ok
+test tests::deferred_recv_contract_requires_pending_before_wakeup_and_single_consumption ... ok
+test tests::equal_cptr_values_are_resolved_within_the_selected_cspace_only ... ok
+test tests::ipc_and_notification_cleanup_is_idempotent_for_missing_and_waiting_threads ... ok
+test tests::ipc_cap_deposit_handles_zero_repeated_sources_and_sparse_destinations ... ok
+test tests::ipc_cap_deposit_is_all_or_nothing_for_each_failure_position ... ok
+test tests::ipc_endpoint_preserves_fifo_queue_links_and_message_badge ... ok
+test tests::ipc_receiver_queue_delivers_without_leaving_a_stale_link ... ok
+test tests::ipc_rendezvous_interleavings_are_fifo_and_leave_no_queue_membership ... ok
+test tests::ipc_transaction_detects_a_destination_conflict_without_overwrite ... ok
+test tests::mpmc_q8_public_api_has_exact_capacity_and_returns_rejected_message ... ok
+test tests::mpmc_q8_two_producer_two_consumer_interleaving_has_no_loss_or_duplicate ... ok
+test tests::mpmc_q8_two_producers_and_two_consumers_deliver_each_unique_id_once ... ok
+test tests::mpmc_q8_wraparound_preserves_each_unique_message_once ... ok
+test tests::pending_ipc_rejects_a_snapshot_revoked_before_commit ... ok
+test tests::pending_ipc_uses_a_capability_snapshot_not_a_later_source_slot_value ... ok
+test tests::queued_sender_transfer_failure_returns_error_once_without_receiver_wakeup ... ok
+test tests::r01c2_duplicate_wakeup_is_contained_and_blocked_migration_is_rejected ... ok
+test tests::r01c2_ownership_lifecycle_preserves_one_location_at_a_time ... ok
+test tests::r01c2_rejects_invalid_duplicate_and_destroyed_migration_requests ... ok
+test tests::r01c2_self_migration_waits_for_the_running_tcb_handoff ... ok
+test tests::r01c2_timeout_rollback_and_bidirectional_messages_do_not_cross_owners ... ok
+test tests::r01d_tlb_ack_rejects_invalid_duplicate_and_stale_acknowledgments ... ok
+test tests::r01d_tlb_ack_requires_publish_and_every_target_before_completion ... ok
+test tests::r01d_tlb_requests_are_serialized_and_ids_wrap_without_zero ... ok
+test tests::r01d_tlb_timeout_never_becomes_completion_or_reclaim_permission ... ok
+test tests::remote_smp_handoff_never_drops_or_duplicates_a_runnable_thread ... ok
+test tests::scheduler_model_detects_duplicate_enqueue_running_block_and_cpu_boundaries ... ok
+test tests::scheduler_placement_rejects_duplicate_or_invalid_cpu_locations ... ok
+test tests::scheduler_placement_state_machine_rejects_duplicate_and_invalid_transitions ... ok
+test tests::tlb_target_selection_covers_empty_local_remote_and_inconsistent_masks ... ok
+test tests::tlb_targets_exclude_local_cpu_and_untracked_bits ... ok
+test tests::user_range_rejects_noncanonical_crossing_and_overflow_windows ... ok
+test tlb_targets::tests::child_vspace_still_invalidates_locally_before_first_remote_execution ... ok
+test tlb_targets::tests::targets_active_and_pending_cr3s_but_not_unrelated_online_cpus ... ok
+
+test result: ok. 217 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+   Doc-tests r01a_host_invariants
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+exit_code: 0

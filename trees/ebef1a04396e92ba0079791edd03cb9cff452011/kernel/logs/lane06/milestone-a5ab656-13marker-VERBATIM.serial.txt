@@ -1,0 +1,1342 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 8164288 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 4963064 bytes at phys 0xcac5000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15667200 bytes at phys 0xac4b000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfe53000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0xab4b000-0xac4b000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0xdc71000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 89 entries
+[KERN] Total usable RAM: 156 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d57
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xdc71000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x2a0c000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x812000
+[PMM init] region: 0x813000 - 0x814000
+[PMM init] region: 0x1780000 - 0xab4b000
+[PMM init] region: 0xbb5c000 - 0xbbd3000
+[PMM init] region: 0xdc41000 - 0xdc65000
+[PMM] reservation self-test passed (17 ranges)
+[KERN] PMM: 33497 frames available (130 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 33497 frames (130 MiB)
+[PMM]   Free:  33489 frames (130 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 0: 1 blocks × 4 KiB = 4 KiB
+[PMM]   Color 0 Order 2: 4 blocks × 16 KiB = 64 KiB
+[PMM]   Color 0 Order 3: 2 blocks × 32 KiB = 64 KiB
+[PMM]   Color 0 Order 4: 3 blocks × 64 KiB = 192 KiB
+[PMM]   Color 0 Order 5: 2 blocks × 128 KiB = 256 KiB
+[PMM]   Color 0 Order 6: 3 blocks × 256 KiB = 768 KiB
+[PMM]   Color 0 Order 7: 1 blocks × 512 KiB = 512 KiB
+[PMM]   Color 0 Order 8: 3 blocks × 1024 KiB = 3072 KiB
+[PMM]   Color 0 Order 9: 1 blocks × 2048 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 31 blocks × 4096 KiB = 126976 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0x2a10000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0xab49000
+[CAP] Initializing capability system...
+[CAP] CDT initialized (12288 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 626881 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3B] no topology source in build profile; BSP-only (fixed AP list removed)
+[KERN] Interrupts enabled (STI)
+[KERN] System call interface (syscall/sysret) configured
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[KERN] Found initrd at phys 0xcac5000 (4963064 bytes)
+[KERN] Found initramfs at phys 0xac4b000 (15667200 bytes)
+[LOADER] Spawning new user process...
+[ELF] Loading segment: VAddr 0x400000 - 0x50c516 (269 pages) flags: P|U
+[ELF] Loading segment: VAddr 0x50d000 - 0x536fd0 (42 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x536fd0 - 0x537248 (2 pages) flags: P|W|U|NX
+[LOADER] Telemetry page mapped at virtual 0x7fffff000000
+[LOADER] User stack allocated at 0x700000000000
+[LOADER] User stack allocated at 0x700000010000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (15667200 bytes)
+[LOADER] User entry point: 0x4120c0
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff808aa1c0
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff808ca1c0
+[LOADER] Process spawned and scheduled
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[TIMER DEBUG] cpu=0 tick=2
+[init-rx] receiver online
+[TIMER DEBUG] cpu=0 tick=3
+[init-tx] bootstrap IPC endpoint ready
+[init] Initramfs loaded successfully at ring 3!
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[VMM] Created new VSpace: PML4 at 0x2a8a000, kernel entries copied from 0x2a0f000
+[init-rx] bootstrap IPC endpoint ready
+[SYSCALL] SYS_CNODE_MINT: rights value has unknown bits 0xffffffff
+[INIT] agent registry skipped: failed to inject scratch frame
+[REG] reply-failure tolerated: SKIP (registry not spawned)
+[init] Found and spawning 'llm_agent.elf'...
+[INIT] agent llm_agent skipped: registry not spawned
+[init] Found and spawning 'vision_agent.elf'...
+[INIT] agent vision_agent skipped: registry not spawned
+[init] File 'vfs_server.elf' not found in initramfs.
+[init] --- Phase 6: Console Server & Interactive Shell ---
+[VMM] Created new VSpace: PML4 at 0x2a8e000, kernel entries copied from 0x2a0f000
+[VMM] Created new VSpace: PML4 at 0x2a92000, kernel entries copied from 0x2a0f000
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff808ea1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe3000, top 0x7ffefffe4000
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff8090a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff8092a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdf000, top 0x7ffefffe0000
+[init] Serial input driver spawned (COM1 -> console queue)
+[console-srv] TTY online
+[shell] online
+[SERIAL] COM1 input driver online (polled 0x3F8-0x3FF)
+[init] Sending simulated command: 'help\n'...
+[init] Yielding to process...
+
+==================================================
+  VeridianOS Interactive Shell - Ring 3 (no_std)  
+==================================================
+Type 'help' for a list of available commands.
+
+veridian> help
+Available commands:
+  help          Show this help message
+  echo <msg>    Echo the message back
+  mem           Show memory and system telemetry
+  ps            List active system threads
+  cap           Show capability slots layout
+veridian> [init] TTY Output from Shell:
+[init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)
+[init] ✓ Help command verified!
+[init] Sending simulated command: 'mem\n'...
+mem
+System Telemetry Statistics:
+  Context Switches: 179
+  System Calls:     3534
+  Page Faults:      0
+  CPU Ticks:        62
+veridian> [init] TTY Output from Shell:
+[init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)
+[init] ✓ Telemetry command verified!
+[init] Console Server & Shell validation successful!
+[init] Interactive shell is live: veridian> prompt on console
+[init]   input: PS/2 keyboard + COM1 serial (polled)
+[init]   output: framebuffer console + COM1 serial mirror
+[SYSCALL] SYS_TCB_SUSPEND: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_START: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_CONFIGURE: cannot configure running thread
+[SYSCALL] SYS_TCB_START: thread is already started/active
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff8094a1c0
+[SYSCALL] SYS_TCB_CREATE: TCB object already bound to a thread
+[SYSCALL] SYS_TCB_START: thread has not been configured
+[SYSCALL] SYS_TCB_DELETE: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_RESUME: thread is not suspended
+[SYSCALL] SYS_FRAME_PROTECT: W^X policy forbids WRITE+EXEC mappings
+[init-tx] frame multi-map test OK
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff8094a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdd000, top 0x7ffefffde000
+[SYSCALL] SYS_FRAME_MAP: frame mapping across CSpace roots requires REVOKE share right
+[SYSCALL] SYS_FRAME_UNMAP: frame is not mapped
+[init-tx] frame cross-root share test OK
+[init-tx] cnode mint OK
+[SYSCALL] SYS_CNODE_MINT: source capability missing GRANT right
+[init-tx] cnode mint negative test OK
+[init-tx] cnode move OK
+[SYSCALL] SYS_CNODE_MOVE: source slot is empty
+[init-tx] cnode move negative test OK
+[init-tx] ipc cap transfer send OK
+[init-tx] cnode revoke OK
+[init-rx] received cap transfer OK
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[init-tx] cspace stress test OK
+[init-tx] notification test OK
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff8094a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdd000, top 0x7ffefffde000
+[init-tx] auto-provisioned stack OK
+[SYSCALL] SYS_TCB_FAULT_REPLY: invalid fault reply action
+[SYSCALL] SYS_TCB_FAULT_REPLY: thread is not faulted or blocked on exception
+[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: fault snapshot is not available
+[init-tx] fault handling test OK
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff8094a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdd000, top 0x7ffefffde000
+[FAULT] unhandled ring-3 fault vector=6 rip=0x41a3a1 fault_addr=0x0 — thread 9 parked (Faulted)
+[init-tx] unhandled fault park OK
+[init-tx] --- Spawning Registry Service ---
+[VMM] Created new VSpace: PML4 at 0x2ab2000, kernel entries copied from 0x2a0f000
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff8094a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdd000, top 0x7ffefffde000
+[init-tx] --- Spawning Echo Service ---
+[VMM] Created new VSpace: PML4 at 0x2abc000, kernel entries copied from 0x2a0f000
+[registry-srv] online
+[SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff8096a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdb000, top 0x7ffefffdc000
+[echo-srv] online
+[init-tx] --- Testing Registry Lookup ---
+[init-tx] Registry lookup OK, got endpoint cap
+[SYSCALL] SYS_RECV: capability rights check failed
+[init-tx] Security negative test (Send-Only cap recv) OK
+[init-tx] --- Testing IPC and Shared Memory with Echo ---
+[init-tx] multi-process echo test OK
+[init] --- Phase 7 (Part 1): I/O Port & Interrupt Infrastructure ---
+[SCHED] Created managed user thread "tcb-child" idx=11, stack_top=0xffffffff8098a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd9000, top 0x7ffefffda000
+[init-ioport] thread started. Triggering first GP fault on port 0x3f8...
+[#GP DEBUG] RIP=0x40235b CS=0x23 err=0x0 RSP=0x7ffefffd9ff8
+[init] ✓ Thread GP faulted correctly on disabled port 0x3f8
+U[init-ioport] wrote to 0x3f8 successfully! Triggering second GP fault on port 0x3f9...
+[#GP DEBUG] RIP=0x402376 CS=0x23 err=0x0 RSP=0x7ffefffd9ff8
+[init] ✓ Thread GP faulted correctly on disabled port 0x3f9
+[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 1 to Notification 4 with badge 0x55aa
+[SCHED] Created managed user thread "tcb-child" idx=11, stack_top=0xffffffff8098a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd9000, top 0x7ffefffda000
+[init] Bound IRQ 1 to notification. Awaiting interrupt notification...
+[init-mock-irq] Helper thread started. Waiting to signal IRQ notification...
+[init-mock-irq] Signaling CPTR_P7_IRQ_NOTIF with badge 0x55AA
+[init] ✓ Received interrupt notification with correct badge 0x55AA!
+[init] Phase 7 Part 1 successful!
+[init] --- Phase 7 (Part 2): Fastpath IPC ---
+[SCHED] Created managed user thread "tcb-child" idx=11, stack_top=0xffffffff8098a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd9000, top 0x7ffefffda000
+[init] Client calling server via SYS_CALL...
+[init] ✓ Client received correct reply 0x55AA from server!
+[init] Measuring fastpath latency over 100 iterations...
+[init] Avg fastpath cycle count: 484546 cycles
+[init] Phase 7 Part 2 successful!
+[init] --- Phase 7 (Part 4): IoMem & MMIO Guarding ---
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[init] ✓ Usable RAM to IoMem rejected correctly
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[init] ✓ MMIO to Frame rejected correctly
+[init] ✓ MMIO to IoMem retyped successfully
+[VMM] Created new VSpace: PML4 at 0x2ac6000, kernel entries copied from 0x2a0f000
+[init] ✓ IoMem frame mapped successfully in test VSpace
+[init] Phase 7 Part 4 successful!
+[init] --- Phase 7 (Part 3): Telemetry & AI Control Plane ---
+[init] Telemetry page read OK: switches=563, syscalls=4737
+[SCHED] Created managed user thread "tcb-child" idx=11, stack_top=0xffffffff8098a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd9000, top 0x7ffefffda000
+[init] AI Daemon spawned successfully!
+[init] --- Phase 8: Demand Paging & VM Pager ---
+[VMM] Created new VSpace: PML4 at 0x2ace000, kernel entries copied from 0x2a0f000
+[AI-DAEMON] Online in user space (Ring 3, no_std)
+[SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff809aa1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd7000, top 0x7ffefffd8000
+[init] Test thread started. Waiting for Page Fault...
+[init-demand-test] Reading from unmapped address 0x5000_0000...
+[#PF DEBUG] addr=0x50000000 RIP=0x4062c5 CS=0x23 err=0x4 RSP=0x7ffefffd7fd8
+[init] ✓ Received Page Fault (#PF) at address: 1342177280
+[init] Frame mapped successfully. Resuming test thread...
+[init] Waiting for test thread success signal...
+[init-demand-test] Read completed! Checking value...
+[init-demand-test] Magic value verified! Signaling success...
+[init] ✓ Demand Paging validation successful!
+[init] --- Phase 5: VM Pager & Exception IPC ---
+[VMM] Created new VSpace: PML4 at 0x2ad6000, kernel entries copied from 0x2a0f000
+[SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff809aa1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd7000, top 0x7ffefffd8000
+[init] Test thread started. Waiting for Page Fault via Exception IPC...
+[init-pager-test] Reading from unmapped address 0x5000_0000...
+[#PF DEBUG] addr=0x50000000 RIP=0x40fd15 CS=0x23 err=0x4 RSP=0x7ffefffd7fd8
+[init] ✓ Received VM Pager Exception IPC Page Fault!
+[init]   Fault Address: 1342177280
+[init]   Fault RIP:     4259093
+[init]   Error Code:    4
+[init] Frame mapped successfully. Resuming test thread via tcb_fault_reply...
+[init] Waiting for test thread success signal...
+[init-pager-test] Read completed! Checking value...
+[init-pager-test] Magic value verified! Signaling success...
+[init] ✓ VM Pager Exception IPC validation successful!
+[init] --- Phase 1: User-Space PS/2 Keyboard Driver ---
+[SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff809aa1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd7000, top 0x7ffefffd8000
+[init] Keyboard driver thread spawned successfully!
+[init-tx] --- Phase 2: Shared Memory IPC (Zero-Copy) ---
+[VMM] Created new VSpace: PML4 at 0x2ae6000, kernel entries copied from 0x2a0f000
+[init-tx] shmem vspace create OK
+[KEYBOARD] User-space keyboard driver thread online!
+[SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff809ca1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd5000, top 0x7ffefffd6000
+[shmem-srv] online
+[init-tx] shmem IPC test successful!
+[init-tx] sender online
+[init-rx] recv OK!
+[AI-DAEMON] Telemetry read: cs=10001, syscalls=18455, page_faults=2, ticks=881
+[AI-DAEMON] Core switches: C0=10001, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[AI-DAEMON] Thread migrated successfully!
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=20002, syscalls=28485, page_faults=2, ticks=881
+[AI-DAEMON] Core switches: C0=20002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=30002, syscalls=38514, page_faults=2, ticks=881
+[AI-DAEMON] Core switches: C0=30002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=40002, syscalls=48542, page_faults=2, ticks=882
+[AI-DAEMON] Core switches: C0=40002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=50002, syscalls=58571, page_faults=2, ticks=882
+[AI-DAEMON] Core switches: C0=50002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=60002, syscalls=68600, page_faults=2, ticks=882
+[AI-DAEMON] Core switches: C0=60002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=70002, syscalls=78628, page_faults=2, ticks=883
+[AI-DAEMON] Core switches: C0=70002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=80002, syscalls=88656, page_faults=2, ticks=884
+[AI-DAEMON] Core switches: C0=80002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=90002, syscalls=98685, page_faults=2, ticks=884
+[AI-DAEMON] Core switches: C0=90002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=100002, syscalls=108710, page_faults=2, ticks=888
+[AI-DAEMON] Core switches: C0=100002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=110002, syscalls=118738, page_faults=2, ticks=889
+[AI-DAEMON] Core switches: C0=110002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=120002, syscalls=128764, page_faults=2, ticks=892
+[AI-DAEMON] Core switches: C0=120002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=130002, syscalls=138793, page_faults=2, ticks=892
+[AI-DAEMON] Core switches: C0=130002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=140002, syscalls=148822, page_faults=2, ticks=892
+[AI-DAEMON] Core switches: C0=140002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=150002, syscalls=158851, page_faults=2, ticks=892
+[AI-DAEMON] Core switches: C0=150002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=160002, syscalls=168880, page_faults=2, ticks=892
+[AI-DAEMON] Core switches: C0=160002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=170002, syscalls=178908, page_faults=2, ticks=893
+[AI-DAEMON] Core switches: C0=170002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=180002, syscalls=188936, page_faults=2, ticks=894
+[AI-DAEMON] Core switches: C0=180002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=190002, syscalls=198965, page_faults=2, ticks=894
+[AI-DAEMON] Core switches: C0=190002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=200002, syscalls=208993, page_faults=2, ticks=895
+[AI-DAEMON] Core switches: C0=200002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=210002, syscalls=219021, page_faults=2, ticks=896
+[AI-DAEMON] Core switches: C0=210002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=220002, syscalls=229050, page_faults=2, ticks=896
+[AI-DAEMON] Core switches: C0=220002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=230002, syscalls=239077, page_faults=2, ticks=898
+[AI-DAEMON] Core switches: C0=230002, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=240003, syscalls=249105, page_faults=2, ticks=901
+[AI-DAEMON] Core switches: C0=240003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=250003, syscalls=259134, page_faults=2, ticks=901
+[AI-DAEMON] Core switches: C0=250003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=260003, syscalls=269163, page_faults=2, ticks=901
+[AI-DAEMON] Core switches: C0=260003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=270003, syscalls=279191, page_faults=2, ticks=902
+[AI-DAEMON] Core switches: C0=270003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=280003, syscalls=289220, page_faults=2, ticks=902
+[AI-DAEMON] Core switches: C0=280003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=290003, syscalls=299248, page_faults=2, ticks=903
+[AI-DAEMON] Core switches: C0=290003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=300003, syscalls=309277, page_faults=2, ticks=903
+[AI-DAEMON] Core switches: C0=300003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=310003, syscalls=319306, page_faults=2, ticks=903
+[AI-DAEMON] Core switches: C0=310003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=320003, syscalls=329335, page_faults=2, ticks=903
+[AI-DAEMON] Core switches: C0=320003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=330003, syscalls=339364, page_faults=2, ticks=903
+[AI-DAEMON] Core switches: C0=330003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=340003, syscalls=349393, page_faults=2, ticks=903
+[AI-DAEMON] Core switches: C0=340003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=350003, syscalls=359421, page_faults=2, ticks=904
+[AI-DAEMON] Core switches: C0=350003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=360003, syscalls=369450, page_faults=2, ticks=904
+[AI-DAEMON] Core switches: C0=360003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=370003, syscalls=379479, page_faults=2, ticks=904
+[AI-DAEMON] Core switches: C0=370003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=380003, syscalls=389507, page_faults=2, ticks=905
+[AI-DAEMON] Core switches: C0=380003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=390003, syscalls=399536, page_faults=2, ticks=905
+[AI-DAEMON] Core switches: C0=390003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=400003, syscalls=409565, page_faults=2, ticks=905
+[AI-DAEMON] Core switches: C0=400003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=410003, syscalls=419593, page_faults=2, ticks=906
+[AI-DAEMON] Core switches: C0=410003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=420003, syscalls=429622, page_faults=2, ticks=906
+[AI-DAEMON] Core switches: C0=420003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=430003, syscalls=439651, page_faults=2, ticks=906
+[AI-DAEMON] Core switches: C0=430003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=440003, syscalls=449679, page_faults=2, ticks=907
+[AI-DAEMON] Core switches: C0=440003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=450003, syscalls=459707, page_faults=2, ticks=908
+[AI-DAEMON] Core switches: C0=450003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=460003, syscalls=469735, page_faults=2, ticks=909
+[AI-DAEMON] Core switches: C0=460003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=470003, syscalls=479764, page_faults=2, ticks=909
+[AI-DAEMON] Core switches: C0=470003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=480003, syscalls=489793, page_faults=2, ticks=909
+[AI-DAEMON] Core switches: C0=480003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=490003, syscalls=499822, page_faults=2, ticks=909
+[AI-DAEMON] Core switches: C0=490003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=500003, syscalls=509850, page_faults=2, ticks=910
+[AI-DAEMON] Core switches: C0=500003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=510003, syscalls=519879, page_faults=2, ticks=910
+[AI-DAEMON] Core switches: C0=510003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=520003, syscalls=529908, page_faults=2, ticks=910
+[AI-DAEMON] Core switches: C0=520003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=530003, syscalls=539937, page_faults=2, ticks=910
+[AI-DAEMON] Core switches: C0=530003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=540003, syscalls=549965, page_faults=2, ticks=911
+[AI-DAEMON] Core switches: C0=540003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=550003, syscalls=559993, page_faults=2, ticks=912
+[AI-DAEMON] Core switches: C0=550003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=560003, syscalls=570021, page_faults=2, ticks=913
+[AI-DAEMON] Core switches: C0=560003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=570003, syscalls=580050, page_faults=2, ticks=913
+[AI-DAEMON] Core switches: C0=570003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=580003, syscalls=590078, page_faults=2, ticks=914
+[AI-DAEMON] Core switches: C0=580003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=590003, syscalls=600107, page_faults=2, ticks=914
+[AI-DAEMON] Core switches: C0=590003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=600003, syscalls=610135, page_faults=2, ticks=915
+[AI-DAEMON] Core switches: C0=600003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=610003, syscalls=620164, page_faults=2, ticks=915
+[AI-DAEMON] Core switches: C0=610003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=620003, syscalls=630192, page_faults=2, ticks=916
+[AI-DAEMON] Core switches: C0=620003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=630003, syscalls=640220, page_faults=2, ticks=917
+[AI-DAEMON] Core switches: C0=630003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=640003, syscalls=650249, page_faults=2, ticks=917
+[AI-DAEMON] Core switches: C0=640003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=650003, syscalls=660277, page_faults=2, ticks=918
+[AI-DAEMON] Core switches: C0=650003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=660003, syscalls=670306, page_faults=2, ticks=918
+[AI-DAEMON] Core switches: C0=660003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=670003, syscalls=680335, page_faults=2, ticks=918
+[AI-DAEMON] Core switches: C0=670003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=680003, syscalls=690364, page_faults=2, ticks=918
+[AI-DAEMON] Core switches: C0=680003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=690003, syscalls=700393, page_faults=2, ticks=918
+[AI-DAEMON] Core switches: C0=690003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=700003, syscalls=710422, page_faults=2, ticks=918
+[AI-DAEMON] Core switches: C0=700003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=710003, syscalls=720450, page_faults=2, ticks=919
+[AI-DAEMON] Core switches: C0=710003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=720003, syscalls=730478, page_faults=2, ticks=920
+[AI-DAEMON] Core switches: C0=720003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=730003, syscalls=740506, page_faults=2, ticks=921
+[AI-DAEMON] Core switches: C0=730003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=740003, syscalls=750535, page_faults=2, ticks=921
+[AI-DAEMON] Core switches: C0=740003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=750003, syscalls=760563, page_faults=2, ticks=922
+[AI-DAEMON] Core switches: C0=750003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=760003, syscalls=770591, page_faults=2, ticks=923
+[AI-DAEMON] Core switches: C0=760003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=770003, syscalls=780620, page_faults=2, ticks=923
+[AI-DAEMON] Core switches: C0=770003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=780003, syscalls=790649, page_faults=2, ticks=923
+[AI-DAEMON] Core switches: C0=780003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=790003, syscalls=800677, page_faults=2, ticks=924
+[AI-DAEMON] Core switches: C0=790003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=800003, syscalls=810706, page_faults=2, ticks=924
+[AI-DAEMON] Core switches: C0=800003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=810003, syscalls=820735, page_faults=2, ticks=924
+[AI-DAEMON] Core switches: C0=810003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=820003, syscalls=830763, page_faults=2, ticks=925
+[AI-DAEMON] Core switches: C0=820003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=830003, syscalls=840792, page_faults=2, ticks=925
+[AI-DAEMON] Core switches: C0=830003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=840003, syscalls=850820, page_faults=2, ticks=926
+[AI-DAEMON] Core switches: C0=840003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=850003, syscalls=860849, page_faults=2, ticks=926
+[AI-DAEMON] Core switches: C0=850003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=860003, syscalls=870877, page_faults=2, ticks=927
+[AI-DAEMON] Core switches: C0=860003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=870003, syscalls=880905, page_faults=2, ticks=928
+[AI-DAEMON] Core switches: C0=870003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=880003, syscalls=890934, page_faults=2, ticks=928
+[AI-DAEMON] Core switches: C0=880003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=890003, syscalls=900963, page_faults=2, ticks=928
+[AI-DAEMON] Core switches: C0=890003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=900003, syscalls=910992, page_faults=2, ticks=928
+[AI-DAEMON] Core switches: C0=900003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=910003, syscalls=921020, page_faults=2, ticks=929
+[AI-DAEMON] Core switches: C0=910003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=920003, syscalls=931049, page_faults=2, ticks=929
+[AI-DAEMON] Core switches: C0=920003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=930003, syscalls=941078, page_faults=2, ticks=929
+[AI-DAEMON] Core switches: C0=930003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=940003, syscalls=951107, page_faults=2, ticks=929
+[AI-DAEMON] Core switches: C0=940003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=950003, syscalls=961136, page_faults=2, ticks=929
+[AI-DAEMON] Core switches: C0=950003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=960003, syscalls=971164, page_faults=2, ticks=930
+[AI-DAEMON] Core switches: C0=960003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=970003, syscalls=981193, page_faults=2, ticks=930
+[AI-DAEMON] Core switches: C0=970003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=980003, syscalls=991222, page_faults=2, ticks=930
+[AI-DAEMON] Core switches: C0=980003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=990003, syscalls=1001251, page_faults=2, ticks=930
+[AI-DAEMON] Core switches: C0=990003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1000003, syscalls=1011279, page_faults=2, ticks=931
+[AI-DAEMON] Core switches: C0=1000003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1010003, syscalls=1021307, page_faults=2, ticks=932
+[AI-DAEMON] Core switches: C0=1010003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1020003, syscalls=1031335, page_faults=2, ticks=933
+[AI-DAEMON] Core switches: C0=1020003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1030003, syscalls=1041364, page_faults=2, ticks=933
+[AI-DAEMON] Core switches: C0=1030003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1040003, syscalls=1051392, page_faults=2, ticks=934
+[AI-DAEMON] Core switches: C0=1040005, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1050003, syscalls=1061420, page_faults=2, ticks=935
+[AI-DAEMON] Core switches: C0=1050003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1060003, syscalls=1071449, page_faults=2, ticks=935
+[AI-DAEMON] Core switches: C0=1060003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1070003, syscalls=1081477, page_faults=2, ticks=936
+[AI-DAEMON] Core switches: C0=1070003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1080003, syscalls=1091506, page_faults=2, ticks=936
+[AI-DAEMON] Core switches: C0=1080003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1090003, syscalls=1101534, page_faults=2, ticks=937
+[AI-DAEMON] Core switches: C0=1090003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1100003, syscalls=1111563, page_faults=2, ticks=937
+[AI-DAEMON] Core switches: C0=1100003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1110003, syscalls=1121591, page_faults=2, ticks=938
+[AI-DAEMON] Core switches: C0=1110003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1120003, syscalls=1131620, page_faults=2, ticks=938
+[AI-DAEMON] Core switches: C0=1120003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1130003, syscalls=1141649, page_faults=2, ticks=938
+[AI-DAEMON] Core switches: C0=1130003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1140003, syscalls=1151678, page_faults=2, ticks=938
+[AI-DAEMON] Core switches: C0=1140003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1150003, syscalls=1161706, page_faults=2, ticks=939
+[AI-DAEMON] Core switches: C0=1150003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1160003, syscalls=1171734, page_faults=2, ticks=940
+[AI-DAEMON] Core switches: C0=1160003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1170003, syscalls=1181763, page_faults=2, ticks=940
+[AI-DAEMON] Core switches: C0=1170003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1180003, syscalls=1191791, page_faults=2, ticks=941
+[AI-DAEMON] Core switches: C0=1180003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1190003, syscalls=1201820, page_faults=2, ticks=941
+[AI-DAEMON] Core switches: C0=1190003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1200003, syscalls=1211849, page_faults=2, ticks=941
+[AI-DAEMON] Core switches: C0=1200003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1210003, syscalls=1221878, page_faults=2, ticks=941
+[AI-DAEMON] Core switches: C0=1210003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1220003, syscalls=1231907, page_faults=2, ticks=941
+[AI-DAEMON] Core switches: C0=1220003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1230003, syscalls=1241936, page_faults=2, ticks=941
+[AI-DAEMON] Core switches: C0=1230003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1240003, syscalls=1251965, page_faults=2, ticks=941
+[AI-DAEMON] Core switches: C0=1240003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1250003, syscalls=1261994, page_faults=2, ticks=941
+[AI-DAEMON] Core switches: C0=1250003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1260003, syscalls=1272021, page_faults=2, ticks=943
+[AI-DAEMON] Core switches: C0=1260005, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1270003, syscalls=1282049, page_faults=2, ticks=944
+[AI-DAEMON] Core switches: C0=1270003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1280003, syscalls=1292078, page_faults=2, ticks=944
+[AI-DAEMON] Core switches: C0=1280003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1290003, syscalls=1302107, page_faults=2, ticks=944
+[AI-DAEMON] Core switches: C0=1290003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1300003, syscalls=1312135, page_faults=2, ticks=945
+[AI-DAEMON] Core switches: C0=1300003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1310003, syscalls=1322163, page_faults=2, ticks=946
+[AI-DAEMON] Core switches: C0=1310003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1320003, syscalls=1332192, page_faults=2, ticks=946
+[AI-DAEMON] Core switches: C0=1320003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1330003, syscalls=1342221, page_faults=2, ticks=946
+[AI-DAEMON] Core switches: C0=1330003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1340003, syscalls=1352249, page_faults=2, ticks=947
+[AI-DAEMON] Core switches: C0=1340003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1350003, syscalls=1362277, page_faults=2, ticks=948
+[AI-DAEMON] Core switches: C0=1350003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1360003, syscalls=1372305, page_faults=2, ticks=949
+[AI-DAEMON] Core switches: C0=1360003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1370003, syscalls=1382334, page_faults=2, ticks=949
+[AI-DAEMON] Core switches: C0=1370003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1380003, syscalls=1392363, page_faults=2, ticks=949
+[AI-DAEMON] Core switches: C0=1380003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1390003, syscalls=1402392, page_faults=2, ticks=949
+[AI-DAEMON] Core switches: C0=1390003, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1400004, syscalls=1412422, page_faults=2, ticks=950
+[AI-DAEMON] Core switches: C0=1400004, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1410004, syscalls=1422450, page_faults=2, ticks=951
+[AI-DAEMON] Core switches: C0=1410004, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1420004, syscalls=1432479, page_faults=2, ticks=951
+[AI-DAEMON] Core switches: C0=1420004, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1430004, syscalls=1442508, page_faults=2, ticks=951
+[AI-DAEMON] Core switches: C0=1430006, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1440004, syscalls=1452536, page_faults=2, ticks=952
+[AI-DAEMON] Core switches: C0=1440004, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1450004, syscalls=1462565, page_faults=2, ticks=952
+[AI-DAEMON] Core switches: C0=1450004, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1460004, syscalls=1472594, page_faults=2, ticks=952
+[AI-DAEMON] Core switches: C0=1460004, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!
+[AI-DAEMON] Telemetry read: cs=1470004, syscalls=1482623, page_faults=2, ticks=952
+[AI-DAEMON] Core switches: C0=1470004, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+[SYSCALL] SYS_TCB_MIGRATE error: thread is already migrating
+[AI-DAEMON] Thread migration failed
+[POLICY] AI policy applied to thread 5 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 5!

@@ -1,0 +1,12 @@
+17,665s: <blank LF>
+21,088s: help
+23,224s: echo hi
+23,617s: mem
+24,046s: ps
+24,604s: cap
+24,807s: mem
+25,572s: mem
+26,603s: run hello
+27,008s: run hello
+27,384s: run ..
+27,890s: run nosuch

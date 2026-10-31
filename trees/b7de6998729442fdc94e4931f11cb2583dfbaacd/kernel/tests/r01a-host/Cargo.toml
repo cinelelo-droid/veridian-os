@@ -1,0 +1,9 @@
+[package]
+name = "r01a-host-invariants"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Keep this harness outside VeridianOS' freestanding workspace so host cargo
+# tests do not inherit its build-std configuration.
+[workspace]

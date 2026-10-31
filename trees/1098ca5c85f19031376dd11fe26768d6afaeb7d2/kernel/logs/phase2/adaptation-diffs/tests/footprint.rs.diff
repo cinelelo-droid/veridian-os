@@ -1,0 +1,21 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/footprint.rs	2026-07-15 13:39:48.327976600 +0100
++++ kernel/tests/r01a-host/src/pm_tests/footprint.rs	2026-08-15 16:50:36.150356000 +0100
+@@ -2,12 +2,12 @@
+ //! of large graphs).
+ 
+ use core::mem::size_of;
+-use veridian_platform_model::canonical::{CanonicalRelation, CanonicalSnapshot};
+-use veridian_platform_model::graph::{NodeIter, PlatformGraph, RelationIter};
+-use veridian_platform_model::node::PlatformNode;
+-use veridian_platform_model::query::FinalizedGraphView;
+-use veridian_platform_model::relation::Relation;
+-use veridian_platform_model::{GraphId, NodeId};
++use crate::platform::canonical::{CanonicalRelation, CanonicalSnapshot};
++use crate::platform::graph::{NodeIter, PlatformGraph, RelationIter};
++use crate::platform::node::PlatformNode;
++use crate::platform::query::FinalizedGraphView;
++use crate::platform::relation::Relation;
++use crate::platform::{GraphId, NodeId};
+ 
+ #[test]
+ fn fixed_handle_footprints() {

@@ -1,0 +1,23 @@
+command: bash tools/test-verify-r02bi3ar2-log.sh
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+OK  success smp4
+OK  wrong expected mask
+OK  missing mask
+OK  contradictory mask
+OK  partial mask token
+OK  timeout then accepted Online
+OK  timeout then rejection only (Success)
+OK  timeout then rejection only (PostInitTerminal)
+OK  authorization without commit
+OK  commit without authorization
+OK  effect before authorization
+OK  premature next AP
+OK  stale epoch
+OK  terminal overwritten
+OK  terminal overwritten (PostInitTerminal auth present)
+OK  expectation text mistaken for evidence
+
+verifier self-tests: 16 passed, 0 failed
+
+exit_code: 0

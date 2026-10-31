@@ -1,0 +1,56 @@
+timestamp=2026-09-05T10:40:00Z
+runner=architect-solo-phase7 (branch solo-integration)
+step=7.1/S6-close — provider-swap evidence + spawn-atomicity preflight
+kernel_features=component-manifest
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=1 ovmf=4M timeout=200-240s
+
+second_payload_build:
+  command=RUSTFLAGS="-C link-arg=-Tprovider_svc/provider_svc.ld -C relocation-model=static" \
+    cargo build --release -p provider_svc --target x86_64-unknown-none
+  artifact=provider_svc (9240 bytes, _start @ 0x400000, markers [PS])
+  sha256=24a8a04d99663b16049af74b54e338e4ddfdef53c29ac5b819a1f8d95b9878f8
+  pin=PINNED_COMPONENT_HASHES key "provider_svc"
+  note=component_id charset: underscores are INVALID in ComponentId segments
+  (org.veridian.provider_svc rejected at the frame parse —
+  cm-manifest-truncated; the working id is org.veridian.providersvc while
+  the tar member / pin key / entrypoint target keep the underscore, which
+  IS legal in NativeSymbol).
+
+manifest_two_frame (kernel/payloads/provider_svc/manifest-two-frame.vcmf):
+  VCMC count=2 abi=1.0 root=0; frame0=RootTask "roottask"; frame1=Service
+  "provider_svc" (org.veridian.providersvc)
+
+positive_boot (ps-boot2.log, TCG 240s):
+  [CM] booted 2 component(s)                                    [line 108]
+  [RT] alive tid=... (timer-interleaved)                        [line 111]
+  [PS] alive tid=0x5                                            [line 112]
+  [PS] retype ok: granted untyped authority live                [line 115]
+  [RT] retype ok: granted untyped authority live                [line 116]
+  interpretation=RootTask + a second native component boot from
+  ONE collection; each gets its own VSpace/CSpace/thread (distinct
+  tids) and exercises its own granted untyped authority. Compared
+  with the single-component boot of the previous commit (same kernel
+  lineage, only manifest.vcmf bytes differ): the provider set is a
+  PURE function of the manifest — INV-SYM provider-swap evidence at
+  the in-tree fidelity (native<->native; the Linux driver-domain side
+  is D1/Phase-6 territory).
+
+atomicity_before (ps-boot.log, pre-preflight kernel):
+  bad frame1 (underscore component_id) -> "[CM] rejected reason=cm-manifest-
+  truncated" [line 104] BUT frame-0's component was ALREADY spawned and kept
+  running ([RT] alive [107], retype ok [110]). The documented S3 atomicity
+  gap, demonstrated LIVE: reject-after-spawn leaves installed state.
+
+atomicity_after (ps-negboot.log, preflight kernel, same bad manifest):
+  "[CM] rejected reason=cm-manifest-truncated" [line 99] with ZERO component
+  markers (grep count [RT]|[PS] = 0). The new PREFLIGHT phase (validate +
+  pin-verify + resolve EVERY frame before the first spawn) restores fail-
+  closed: a malformed or unpinned later frame rejects the whole boot with
+  nothing installed. Residual (documented, closed by A1/A2 teardown):
+  spawn-time failures mid-loop (e.g. PMM OOM after an earlier spawn).
+
+gates:
+  cargo check/build component-manifest EXIT:0 (0 errors)
+  r01a-host 931/0/19
+  phase5-component-manifest (background, result in p7-ps-phase5.log)

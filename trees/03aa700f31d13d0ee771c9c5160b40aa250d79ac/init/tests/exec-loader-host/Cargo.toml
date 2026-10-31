@@ -1,0 +1,12 @@
+[package]
+name = "init-exec-loader-host-tests"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone harness (same discipline as kernel/tests/r01a-host): keeps the
+# freestanding workspace layout out of this crate and hosts the production
+# init/src/elfplan.rs module by #[path] — no copied or rewritten logic.
+[workspace]
+
+[dependencies]

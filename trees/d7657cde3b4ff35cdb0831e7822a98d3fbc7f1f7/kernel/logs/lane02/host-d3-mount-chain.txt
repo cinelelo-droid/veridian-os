@@ -1,0 +1,398 @@
+  --> src\cap\..\..\..\..\src\cap\space.rs:45:17
+45 | #[cfg(any(test, feature = "r02b-i1-logical-topology"))]
+    --> src\cap\..\..\..\..\src\cap\space.rs:7050:7
+7050 | #[cfg(feature = "bringup-self-tests")]
+  --> src\cap\..\..\..\..\src\cap\space.rs:27:5
+27 | use crate::pci::device::Bdf;
+   --> src\cap\..\..\..\..\src\cap\space.rs:758:15
+758 |     #[cfg(any(feature = "virtio", test))]
+    --> src\cap\..\..\..\..\src\cap\space.rs:1843:15
+1843 |     #[cfg(any(feature = "virtio", test))]
+    --> src\cap\..\..\..\..\src\cap\space.rs:6361:15
+6361 |     #[cfg(any(feature = "virtio", test))]
+    --> src\cap\..\..\..\..\src\cap\space.rs:6385:15
+6385 |     #[cfg(any(feature = "virtio", test))]
+    --> src\cap\..\..\..\..\src\cap\space.rs:6947:25
+6947 |         #[cfg(any(test, feature = "r02b-i1-logical-topology"))]
+    --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:1083:31
+1083 | #[cfg(all(target_os = "none", feature = "r02b-i3af0e-hpet-temp-enable"))]
+    --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:1193:31
+1193 | #[cfg(all(target_os = "none", feature = "r02b-i3af0e-hpet-temp-enable"))]
+    --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:1393:31
+1393 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+    --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:1528:31
+1528 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+  --> src\..\..\..\src\arch\x86_64\pre_if_pm_timer.rs:16:44
+16 |     ACPI_PM_TIMER_FREQUENCY_HZ, FadtError, PmTimerAddressSpace, PmTimerDescriptor, PmTimerWidth,
+  --> src\..\..\..\src\arch\x86_64\pre_if_pm_timer.rs:18:5
+18 | use crate::mm::address::DIRECT_MAP_OFFSET;
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:661:31
+661 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:754:31
+754 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:537:11
+537 |     #[cfg(feature = "r02b-i3af-hpet-period-zero")]
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:542:11
+542 |     #[cfg(feature = "r02b-i3af-calculation-overflow")]
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:547:11
+547 |     #[cfg(feature = "r02b-i3af-frequency-zero")]
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:554:15
+554 |     #[cfg(not(feature = "r02b-i3af-hpet-period-zero"))]
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:560:11
+560 |     #[cfg(feature = "r02b-i3af-hpet-target-overflow")]
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:573:11
+573 |     #[cfg(feature = "r02b-i3af-calibration-unstable")]
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:598:11
+598 |     #[cfg(feature = "r02b-i3af-watchdog-expired")]
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:607:11
+607 |     #[cfg(feature = "r02b-i3af-tsc-nonmonotonic")]
+   --> src\..\..\..\src\arch\x86_64\tsc_hpet_calibration.rs:622:15
+622 |         #[cfg(feature = "r02b-i3af-hpet-backwards")]
+  --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:42:11
+42 |     #[cfg(feature = "pi-inheritance")]
+  --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:68:11
+68 |     #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:139:11
+139 |     #[cfg(feature = "pi-inheritance-order")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:170:11
+170 |     #[cfg(feature = "pi-inheritance-order")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:178:11
+178 |     #[cfg(feature = "pi-inheritance-order")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:195:11
+195 |     #[cfg(feature = "pi-inheritance-order")]
+  --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:56:19
+56 |             #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:121:15
+121 |         #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:233:15
+233 |         #[cfg(feature = "pi-inheritance-order")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:254:19
+254 |         #[cfg(not(feature = "pi-inheritance-order"))]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:277:19
+277 |             #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:322:19
+322 |             #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:297:23
+297 |                 #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:372:15
+372 |         #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:383:15
+383 |         #[cfg(feature = "pi-inheritance-order")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:405:19
+405 |         #[cfg(not(feature = "pi-inheritance-order"))]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:428:19
+428 |             #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:478:19
+478 |             #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:448:23
+448 |                 #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:500:15
+500 |         #[cfg(feature = "pi-inheritance-order")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:572:15
+572 |         #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:545:19
+545 |             #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:589:15
+589 |         #[cfg(feature = "pi-inheritance-order")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:661:15
+661 |         #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:638:19
+638 |             #[cfg(feature = "pi-inheritance")]
+   --> src\ipc\..\..\..\..\src\ipc\endpoint.rs:778:15
+778 |         #[cfg(feature = "pi-inheritance")]
+  --> src\..\..\..\src\virtio\core\mod.rs:97:11
+97 |     !cfg!(feature = "alloc")
+   --> src\..\..\..\src\virtio\core\mod.rs:117:39
+117 |         assert!(is_no_alloc() || cfg!(feature = "alloc"));
+ --> src\virtio_tests\handoff.rs:3:50
+3 | use crate::cap::capability::{CapRights, CapType, Capability};
+ --> src\virtio_tests\handoff.rs:7:5
+7 |     AuthorityRange, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity, DmaBufferKind,
+   --> src\syscall\..\..\..\..\src\syscall\helpers.rs:381:7
+381 | #[cfg(feature = "vspace-map-anon")]
+   --> src\..\..\..\src\vm.rs:315:11
+315 |     #[cfg(feature = "hypervisor-vmx")]
+   --> src\..\..\..\src\vm.rs:319:11
+319 |     #[cfg(feature = "hypervisor-svm")]
+   --> src\..\..\..\src\vm.rs:334:11
+334 |     #[cfg(feature = "hypervisor-vmx")]
+   --> src\..\..\..\src\vm.rs:338:11
+338 |     #[cfg(feature = "hypervisor-svm")]
+   --> src\..\..\..\src\vm.rs:352:11
+352 |     #[cfg(feature = "hypervisor-vmx")]
+   --> src\..\..\..\src\vm.rs:354:11
+354 |     #[cfg(feature = "hypervisor-svm")]
+   --> src\..\..\..\src\vm.rs:585:15
+585 |         #[cfg(feature = "hypervisor-vmx")]
+   --> src\..\..\..\src\vm.rs:603:15
+603 |         #[cfg(feature = "hypervisor-svm")]
+   --> src\..\..\..\src\vm.rs:624:19
+624 |             #[cfg(feature = "hypervisor-vmx")]
+   --> src\..\..\..\src\vm.rs:629:19
+629 |             #[cfg(feature = "hypervisor-svm")]
+   --> src\..\..\..\src\vm.rs:658:19
+658 |             #[cfg(feature = "hypervisor-vmx")]
+   --> src\..\..\..\src\vm.rs:663:19
+663 |             #[cfg(feature = "hypervisor-svm")]
+   --> src\..\..\..\src\vm.rs:695:19
+695 |             #[cfg(feature = "hypervisor-vmx")]
+   --> src\..\..\..\src\vm.rs:702:19
+702 |             #[cfg(feature = "hypervisor-svm")]
+   --> src\..\..\..\src\vm.rs:742:19
+742 |             #[cfg(feature = "hypervisor-svm")]
+   --> src\..\..\..\src\vm.rs:754:19
+754 |             #[cfg(feature = "hypervisor-vmx")]
+   --> src\..\..\..\src\vm.rs:786:19
+786 |             #[cfg(feature = "hypervisor-vmx")]
+   --> src\..\..\..\src\vm.rs:792:19
+792 |             #[cfg(feature = "hypervisor-svm")]
+   --> src\..\..\..\src\vm.rs:841:19
+841 |             #[cfg(feature = "hypervisor-vmx")]
+   --> src\..\..\..\src\vm.rs:847:19
+847 |             #[cfg(feature = "hypervisor-svm")]
+   --> src\..\..\..\src\vm.rs:979:23
+979 |                 #[cfg(feature = "hypervisor-vmx")]
+   --> src\..\..\..\src\vm.rs:987:23
+987 |                 #[cfg(feature = "hypervisor-svm")]
+    --> src\..\..\..\src\vm.rs:1031:19
+1031 |             #[cfg(feature = "hypervisor-svm")]
+    --> src\..\..\..\src\vm.rs:1036:19
+1036 |             #[cfg(feature = "hypervisor-vmx")]
+    --> src\..\..\..\src\vm.rs:1094:19
+1094 |             #[cfg(feature = "hypervisor-vmx")]
+    --> src\..\..\..\src\vm.rs:1105:19
+1105 |             #[cfg(feature = "hypervisor-svm")]
+    --> src\..\..\..\src\vm.rs:1262:11
+1262 |     #[cfg(feature = "hypervisor-vmx")]
+    --> src\..\..\..\src\vm.rs:1264:11
+1264 |     #[cfg(feature = "hypervisor-svm")]
+    --> src\..\..\..\src\vm.rs:1284:9
+1284 |         feature = "hypervisor-common",
+    --> src\..\..\..\src\vm.rs:1285:13
+1285 |         any(feature = "hypervisor-vmx", feature = "hypervisor-svm")
+    --> src\..\..\..\src\vm.rs:1285:41
+1285 |         any(feature = "hypervisor-vmx", feature = "hypervisor-svm")
+    --> src\..\..\..\src\vm.rs:1353:9
+1353 |         feature = "hypervisor-common",
+    --> src\..\..\..\src\vm.rs:1354:17
+1354 |         not(any(feature = "hypervisor-vmx", feature = "hypervisor-svm"))
+    --> src\..\..\..\src\vm.rs:1354:45
+1354 |         not(any(feature = "hypervisor-vmx", feature = "hypervisor-svm"))
+    --> src\..\..\..\src\vm.rs:1368:15
+1368 |     #[cfg(not(feature = "hypervisor-common"))]
+    --> src\..\..\..\src\vm.rs:1385:19
+1385 |             #[cfg(feature = "hypervisor-svm")]
+    --> src\..\..\..\src\vm.rs:1395:23
+1395 |             #[cfg(not(feature = "hypervisor-svm"))]
+    --> src\..\..\..\src\vm.rs:1399:19
+1399 |             #[cfg(feature = "hypervisor-vmx")]
+    --> src\..\..\..\src\vm.rs:1406:23
+1406 |             #[cfg(not(feature = "hypervisor-vmx"))]
+    --> src\..\..\..\src\vm.rs:1418:19
+1418 |             #[cfg(feature = "hypervisor-svm")]
+    --> src\..\..\..\src\vm.rs:1422:23
+1422 |             #[cfg(not(feature = "hypervisor-svm"))]
+    --> src\..\..\..\src\vm.rs:1426:19
+1426 |             #[cfg(feature = "hypervisor-vmx")]
+    --> src\..\..\..\src\vm.rs:1435:23
+1435 |             #[cfg(not(feature = "hypervisor-vmx"))]
+    --> src\..\..\..\src\vm.rs:1447:15
+1447 |         #[cfg(feature = "hypervisor-svm")]
+    --> src\..\..\..\src\vm.rs:1461:15
+1461 |         #[cfg(feature = "hypervisor-vmx")]
+  --> src\r06_iommu_a1.rs:19:65
+19 |     use crate::dma_domain::{DmaDomainError, DmaDomainLifecycle, DmaDomainObject};
+  --> src\r06_iommu_b1.rs:23:30
+23 |         DmaDomainGeneration, DmaDomainId, DmaDomainToken, MemoryDomainId,
+  --> src\r19_untyped_a4.rs:12:46
+12 |     use crate::cap::space::{CapabilitySpace, ParentRef};
+  --> src\r19_reclaim_a3.rs:22:9
+22 |     use crate::cap::untyped::UntypedMemory;
+  --> src\r19_reclaim_a3.rs:24:9
+24 |     use crate::mm::address::PhysAddr;
+    --> src\sec_capiso.rs:1752:39
+1752 |         use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
+    --> src\cap\..\..\..\..\src\cap\space.rs:1616:21
+1616 |                 Err(err) => {
+    --> src\cap\..\..\..\..\src\cap\space.rs:2885:18
+2885 |         let Some(domain) = self.dma_domain_object(domain_id) else {
+    --> src\cap\..\..\..\..\src\cap\space.rs:3022:17
+3022 |             let domain_id = domain_cap.object_ref;
+    --> src\cap\..\..\..\..\src\cap\space.rs:6730:24
+6730 |             if let Err(reason) = vcpu.detach() {
+    --> src\cap\..\..\..\..\src\cap\space.rs:6831:13
+6831 |         let run_cpu_mask = if let Some(gmem) = self.gmem_object(gmem_id) {
+    --> src\cap\..\..\..\..\src\cap\space.rs:6842:21
+6842 |                 Err(reason) => {
+  --> src\acpi\..\..\..\..\src\acpi\sdt.rs:62:17
+62 |             Err(err) => {
+  --> src\acpi\..\..\..\..\src\acpi\sdt.rs:80:18
+80 |     let header = unsafe { phys_slice(phys, SDT_HEADER_LEN)? };
+  --> src\acpi\..\..\..\..\src\acpi\sdt.rs:86:16
+86 |     let full = unsafe { phys_slice(phys, length as usize)? };
+   --> src\acpi\..\..\..\..\src\acpi\sdt.rs:100:5
+100 |     unsafe { phys_slice(desc.phys, desc.length as usize) }
+   --> src\acpi\..\..\..\..\src\acpi\sdt.rs:142:17
+142 |             Err(err) => {
+   --> src\acpi\..\..\..\..\src\acpi\dmar.rs:153:25
+153 |                     let base = read_u64(slice, 8).unwrap_or(0);
+   --> src\acpi\..\..\..\..\src\acpi\dmar.rs:154:25
+154 |                     let proximity = read_u32(slice, 16).unwrap_or(0);
+   --> src\..\..\..\src\arch\x86_64\hpet_temp_enable.rs:103:19
+ 97 |                 | (Self::CounterProgressObserved, Self::RestoreWritten)
+...
+103 |                 | (Self::CounterProgressObserved, Self::RestoreWritten)
+    --> src\..\..\..\src\arch\x86_64\smp_bootstrap_model.rs:1107:26
+1107 |     let mut seen_count = 0usize;
+    --> src\lib.rs:4426:13
+4426 |         let mut zero = legacy_fadt_24(0);
+    --> src\lib.rs:4430:13
+4430 |         let mut io_big = extended_fadt_32(0x1_0000);
+    --> src\lib.rs:5576:9
+5576 |         apic[1] = 99;
+   --> src\syscall\..\..\..\..\src\syscall\helpers.rs:346:17
+346 |             Err(err) => {
+   --> src\syscall\..\sec15_syscall_ipc.rs:467:21
+467 |     let (mut space, root) = fresh_space();
+   --> src\..\..\..\src\vm.rs:682:13
+682 |         let mask = self
+    --> src\..\..\..\src\vm.rs:1054:13
+1054 |         let mut latch = self.latch.lock();
+   --> src\r05_vm_a2.rs:113:14
+113 |         let (vm_id, gmem_id, gmem_cptr, frame_cptr) = model_vm_with_gmem(&mut space, root, destination);
+   --> src\r05_vm_a2.rs:138:14
+138 |         let (vm_id, gmem_id, gmem_cptr, frame_cptr) = model_vm_with_gmem(&mut space, root, destination);
+   --> src\r05_vm_a2.rs:240:14
+240 |         let (vm_id, gmem_id, gmem_cptr, frame_cptr) = model_vm_with_gmem(&mut space, root, destination);
+   --> src\r05_vm_a2.rs:260:14
+260 |         let (vm_id, gmem_id, gmem_cptr, frame_cptr) = model_vm_with_gmem(&mut space, root, destination);
+   --> src\r05_vm_a3.rs:307:32
+307 |         let (_vm_id, _vcpu_id, vcpu_cptr) = model_vm_with_vcpu(&mut space, root, destination);
+  --> src\r06_iommu_a3.rs:78:31
+78 |         let (mut space, root, dest) = fresh_space();
+   --> src\r06_iommu_a3.rs:154:31
+154 |         let (mut space, root, dest) = fresh_space();
+   --> src\r06_iommu_a3.rs:172:31
+172 |         let (mut space, root, dest) = fresh_space();
+   --> src\r06_iommu_a3.rs:329:31
+329 |         let (mut space, root, dest) = fresh_space();
+   --> src\r06_iommu_a3.rs:377:13
+377 |         let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+  --> src\r06_iommu_a4.rs:99:13
+99 |         let dma_cptr = dest_cptr(5);
+   --> src\r06_iommu_b1.rs:207:31
+207 |         let (mut space, root, dest) = fresh_space();
+   --> src\r19_b4.rs:322:14
+322 |         let (mut space, root, _destination) = fresh_space();
+  --> src\r19_identity_a1.rs:57:13
+57 |         let stale_foreign_cap = space.test_slot_cap(destination, 5).unwrap();
+  --> src\r19_identity_a2.rs:97:14
+97 |         let (mut space, root_a, _root_b) = fresh_two_roots();
+   --> src\r19_identity_a2.rs:205:13
+205 |         let notif_id = space
+  --> src\r19_untyped_a2.rs:45:13
+45 |         let root_id = root_cap.object_ref;
+   --> src\r19_reclaim_a1.rs:280:13
+280 |         let ep_cap = space
+   --> src\sec_cdt_quota.rs:158:14
+158 |         let (mut space, root_a, _root_b) = fresh_two_roots();
+   --> src\cap\..\..\..\..\src\cap\space.rs:275:19
+199 | impl FrameObject {
+...
+275 |     pub(crate) fn update_mapping_flags(&mut self, mapping: FrameMapping, new_flags: u64) -> bool {
+   --> src\cap\..\..\..\..\src\cap\space.rs:312:19
+307 | impl TcbObject {
+...
+312 |     pub(crate) fn set_priority(&mut self, priority: u8) {
+...
+316 |     pub(crate) fn bound_thread_idx(&self) -> Option<usize> {
+    --> src\cap\..\..\..\..\src\cap\space.rs:876:19
+ 763 | impl CapabilitySpace {
+...
+ 876 |     pub(crate) fn untyped_object_mut(&mut self, id: u64) -> Option<&mut UntypedMemory> {
+...
+4677 |     pub(crate) fn test_dma_domain_generation(&self, id: u64) -> u32 {
+    --> src\cap\..\..\..\..\src\cap\space.rs:4945:15
+4945 | pub(crate) fn remove_timed_out_thread_from_ipc_queues(thread_idx: usize, generation: u64) -> bool {
+    --> src\cap\..\..\..\..\src\cap\space.rs:5036:15
+5036 | pub(crate) fn cap_owns_phys(phys: crate::mm::address::PhysAddr) -> bool {
+    --> src\cap\..\..\..\..\src\cap\space.rs:5044:15
+5044 | pub(crate) fn drop_dead_vspace_records(root: crate::mm::address::PhysAddr) {
+  --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:24:7
+24 | const REG_GENERAL_CAPABILITIES: u64 = 0x00;
+  --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:25:7
+25 | const REG_GENERAL_CONFIGURATION: u64 = 0x10;
+  --> src\..\..\..\src\arch\x86_64\pre_if_hpet.rs:26:7
+26 | const REG_MAIN_COUNTER: u64 = 0xF0;
+   --> src\syscall\..\..\..\..\src\syscall\abi.rs:261:18
+261 | pub(crate) const FAULT_REPLY_RESTART_AT: u64 = 2;
+   --> src\syscall\..\..\..\..\src\syscall\abi.rs:262:18
+262 | pub(crate) const FAULT_REPLY_PATCH_CONTEXT: u64 = 3;
+   --> src\syscall\..\..\..\..\src\syscall\abi.rs:263:18
+263 | pub(crate) const FAULT_PATCH_RIP: u64 = 1 << 0;
+   --> src\syscall\..\..\..\..\src\syscall\abi.rs:264:18
+264 | pub(crate) const FAULT_PATCH_RSP: u64 = 1 << 1;
+   --> src\syscall\..\..\..\..\src\syscall\abi.rs:265:18
+265 | pub(crate) const FAULT_PATCH_RFLAGS: u64 = 1 << 2;
+   --> src\syscall\..\..\..\..\src\syscall\abi.rs:266:18
+266 | pub(crate) const FAULT_PATCH_RAX: u64 = 1 << 3;
+   --> src\syscall\..\..\..\..\src\syscall\abi.rs:267:18
+267 | pub(crate) const FAULT_PATCH_KNOWN_BITS: u64 =
+ --> src\syscall\..\..\..\..\src\syscall\helpers.rs:9:15
+9 | pub(super) fn thread_tid(thread_idx: usize) -> Option<u64> {
+   --> src\syscall\..\..\..\..\src\syscall\helpers.rs:227:15
+227 | pub(super) fn decode_vspace_root_for_caller(
+   --> src\syscall\..\..\..\..\src\syscall\helpers.rs:306:15
+306 | pub(super) fn release_provisioned_user_stack(
+   --> src\syscall\..\..\..\..\src\syscall\helpers.rs:466:15
+466 | pub(crate) fn write_recv_output_to_vspace(
+   --> src\syscall\..\..\..\..\src\syscall\helpers.rs:560:15
+560 | pub(super) fn try_deposit_received_caps(
+    --> src\..\..\..\src\vm.rs:1382:15
+1382 | pub(crate) fn provision_vm_state(probe: &BackendProbe) -> Result<VmBackendState, VmmError> {
+    --> src\..\..\..\src\vm.rs:1415:15
+1415 | pub(crate) fn provision_gmem_state(probe: &BackendProbe) -> Result<GmemBackendState, VmmError> {
+  --> src\r19_identity_a3.rs:43:14
+43 |     const fn dest_cptr(slot: u64) -> u64 {
+running 40 tests
+test d3_mount_chain::aborted_write_stream_cannot_leak_into_the_next ... ok
+test d3_mount_chain::delete_request_wire_shape_is_the_stat_name_shape ... ok
+test d3_mount_chain::dropped_middle_wchunk_dooms_the_commit ... ok
+test d3_mount_chain::create_request_wire_shape_carries_name_and_declared_length ... ok
+test d3_mount_chain::exact_chunk_multiple_needs_no_padding ... ok
+test d3_mount_chain::duplicate_chunk_cannot_rewrite_landed_bytes ... ok
+test d3_mount_chain::empty_request_completes_with_zero_chunks ... ok
+test d3_mount_chain::list_records_survive_the_chunk_stream_round_trip ... ok
+test d3_mount_chain::list_reply_is_bounded_by_the_layout_ceiling ... ok
+test d3_mount_chain::hello_must_precede_the_first_data_op ... ok
+test d3_mount_chain::list_truncated_or_malformed_records_fail_closed ... ok
+test d3_mount_chain::malformed_mutation_requests_fail_the_serve_length_gates ... ok
+test d3_mount_chain::mid_stream_err_word_fails_the_exchange ... ok
+test d3_mount_chain::mount_probe_read_reassembles_the_superblock_range ... ok
+test d3_mount_chain::mutation_listings_reflect_the_table_after_each_op ... ok
+test d3_mount_chain::mutation_opcodes_join_the_distinct_wire_space ... ok
+test d3_mount_chain::mutation_ops_fail_closed_while_unmounted ... ok
+test d3_mount_chain::mutation_tagged_replies_decode_without_aliasing ... ok
+test d3_mount_chain::navigation_opcodes_join_the_distinct_wire_space ... ok
+test d3_mount_chain::navigation_ops_fail_closed_while_unmounted ... ok
+test d3_mount_chain::one_byte_request_still_completes ... ok
+test d3_mount_chain::overrun_chunk_after_full_coverage_is_rejected ... ok
+test d3_mount_chain::packer_carries_a_partial_tail_words_real_bytes ... ok
+test d3_mount_chain::packer_full_chunk_and_empty_chunk ... ok
+test d3_mount_chain::persistence_ops_are_distinct_across_the_wire_space ... ok
+test d3_mount_chain::premature_done_leaves_the_range_incomplete ... ok
+test d3_mount_chain::provider_stage_ceiling_range_streams_end_to_end ... ok
+test d3_mount_chain::remount_refuses_over_a_live_mount ... ok
+test d3_mount_chain::reordered_chunks_fail_closed ... ok
+test d3_mount_chain::sector_unaligned_tail_clips_the_last_chunk ... ok
+test d3_mount_chain::sector_write_size_is_an_11_chunk_stream ... ok
+test d3_mount_chain::stat_reply_carries_size_type_and_writable_without_aliasing ... ok
+test d3_mount_chain::sub_chunk_request_lands_one_partial_chunk ... ok
+test d3_mount_chain::truncated_message_length_is_rejected_before_the_receiver ... ok
+test d3_mount_chain::unmount_drains_the_staged_write_coverage ... ok
+test d3_mount_chain::unmount_fails_file_ops_closed_until_remount ... ok
+test d3_mount_chain::wchunk_and_chunk_opcodes_never_alias_across_directions ... ok
+test d3_mount_chain::wchunk_stream_with_byte_tail_commits_real_bytes ... ok
+test d3_mount_chain::write_commit_requires_coverage ... ok
+test d3_mount_chain::write_stage_whole_chunk_ceiling_is_2016 ... ok
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 1650 filtered out; finished in 0.00s

@@ -1,0 +1,3840 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 8680640 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 4964672 bytes at phys 0xcf36000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15667200 bytes at phys 0xafcd000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfb7e000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0xbf44000-0xc044000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0xe162000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 138 entries
+[KERN] Total usable RAM: 160 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d57
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xe162000
+[R02BI1] TLB logical targeting validated logical_id=0
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x2a93000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x814000
+[PMM init] region: 0x1780000 - 0xafcd000
+[PMM init] region: 0xbede000 - 0xbf44000
+[PMM init] region: 0xe132000 - 0xe156000
+[PMM init] region: 0xfe00000 - 0xfe3c000
+[PMM init] region: 0xfe95000 - 0xfe96000
+[PMM] reservation self-test passed (17 ranges)
+[KERN] PMM: 34560 frames available (135 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 34560 frames (135 MiB)
+[PMM]   Free:  34552 frames (134 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 2: 6 blocks × 16 KiB = 96 KiB
+[PMM]   Color 0 Order 3: 4 blocks × 32 KiB = 128 KiB
+[PMM]   Color 0 Order 4: 2 blocks × 64 KiB = 128 KiB
+[PMM]   Color 0 Order 5: 3 blocks × 128 KiB = 384 KiB
+[PMM]   Color 0 Order 6: 3 blocks × 256 KiB = 768 KiB
+[PMM]   Color 0 Order 7: 1 blocks × 512 KiB = 512 KiB
+[PMM]   Color 0 Order 8: 3 blocks × 1024 KiB = 3072 KiB
+[PMM]   Color 0 Order 9: 1 blocks × 2048 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 32 blocks × 4096 KiB = 131072 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0xe140000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0x2a94000
+[ACPI] RSDP found phys=0xfb7e000 revision=0 rsdt=0xfb7d000 xsdt=0x0
+[ACPI] table FACP found phys=0xfb79000 length=116
+[ACPI] table APIC found phys=0xfb78000 length=144
+[ACPI] table HPET found phys=0xfb77000 length=56
+[ACPI] table WAET found phys=0xfb76000 length=40
+[ACPI] table BGRT found phys=0xfb75000 length=56
+[ACPI] RSDT found phys=0xfb7d000 tables=5
+[ACPI] table MCFG missing
+[ACPI] table DMAR missing
+[ACPI] table IVRS missing
+[ACPI] table APIC found phys=0xfb78000 length=144
+[ACPI] table HPET found phys=0xfb77000 length=56
+[ACPI] table FACP found phys=0xfb79000 length=116
+[ACPI] HPET descriptor frozen phys=0xfed00000 vendor=0x8086 rev=1
+[ACPI] PM timer descriptor frozen space=SystemIo addr=0xb008 width=24
+[ACPI] probe complete root=RSDT tables=5 mcfg=false madt=true dmar=false ivrs=false hpet=true pm_timer=true
+[R02BI3AF0W] FADT validated
+[R02BI3AF0W] PM timer descriptor validated address_space=SystemIO width=24 frequency_hz=3579545 state=TimerDescriptorFrozen
+[R02BI3AF0W] PM timer access prepared
+[R02BI3AF0W] PM timer width validated
+[R02BI3AF0W] PM timer progress observed
+[R02BI3AF0W] PM timer watchdog ready address_space=SystemIO width=24 frequency_hz=3579545 state=WatchdogReady
+[R02BI3AF0W] prerequisite protocol passed
+[R02BI3AF0W] PM timer address=0xb008
+[R02BI3AF0] HPET table discovered
+[R02BI3AF0] HPET descriptor validated
+[R02BI3AF0] HPET MMIO mapped
+[R02BI3AF0] HPET regcaps period_fs=10000000 bits=64 vendor=0x8086 rev=1 config=0x0 enable=0
+[R02BI3AF0] HPET prerequisite rejected reason=hpet-disabled
+[R02BI3AF0] BSP-only before INIT
+[R02BI3AF0E] disabled HPET candidate mapped counter_bits=64 timers=3
+[R02A1] stage sequence=1 logical_cpu_id=0 apic_id=0 stage=Discovered online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=2 logical_cpu_id=0 apic_id=0 stage=Selected online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=3 logical_cpu_id=1 apic_id=1 stage=Discovered online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=4 logical_cpu_id=1 apic_id=1 stage=Selected online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=5 logical_cpu_id=2 apic_id=2 stage=Discovered online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=6 logical_cpu_id=2 apic_id=2 stage=Selected online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=7 logical_cpu_id=3 apic_id=3 stage=Discovered online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=8 logical_cpu_id=3 apic_id=3 stage=Selected online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02BI3B] topology freeze boot_candidate_count=4 selected_mask=0xf topology_epoch=1
+[R02BI1] topology plan validated selected_mask=0xf topology_epoch=1
+[R02BI1] topology frozen logical_id=0 apic_id=0 selected_mask=0xf topology_epoch=1 compatibility=Compatible
+[PHASE2] platform manifest frozen ioapics=1 mask=0xf installed=true
+[PHASE2] device broker initialized devices=1 ownership-before-userland=true
+[R02A1] OBSERVE_BEFORE_SMP pre-SMP topology observed selected_mask=0xf tlb_online_mask=0x1 reconcile_online_mask=0x0
+[CAP] Initializing capability system...
+[CAP] CDT initialized (12288 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[R02A1] stage sequence=9 logical_cpu_id=0 apic_id=0 stage=SchedulerReady online_mask=0x0 started_mask=0x1 ready_mask=0x0
+[R02A1] stage sequence=10 logical_cpu_id=0 apic_id=0 stage=OnlinePublished online_mask=0x1 started_mask=0x1 ready_mask=0x1
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 625595 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3AF] HPET calibration required
+[R02BI3AF] temporary HPET calibration transaction entered
+[R02BI3AF0E] HPET temporary enable written
+[R02BI3AF0E] HPET temporary enable readback passed
+[R02BI3AF] calibration sample index=0 frequency_hz=3703350113
+[R02BI3AF] calibration sample index=1 frequency_hz=3702942697
+[R02BI3AF] calibration sample index=2 frequency_hz=3702915454
+[R02BI3AF] calibration sample index=3 frequency_hz=3702946131
+[R02BI3AF] calibration sample index=4 frequency_hz=3702913447
+[R02BI3AF] calibration samples stable samples=5 median_hz=3702942697 max_deviation_ppm=110
+[R02BI3AF0E] HPET original configuration restored
+[R02BI3AF0E] HPET restore readback passed
+[R02BI3AF] HPET configuration restore verified
+[R02BI3AF] frequency source selected source=hpet-calibrated frequency_hz=3702942697
+[R02BI3AF] calibration protocol passed
+[R02BI3AR2] bootstrap clock selected clock=invariant-tsc frequency_hz=3702942697
+[R02BI3B] AP targets materialized from frozen topology mask=0xf target_count=3 epoch=1
+[SMP] Booting AP Core 1...
+[SCHED] AP Core 1 scheduler idle loop started
+[R02BI3AR2] AP Online arbitration won clock=invariant-tsc logical_id=1 apic_id=1 attempt_epoch=1
+[R02BI3AR2] Online commit completed clock=invariant-tsc logical_id=1 apic_id=1 attempt_epoch=1
+[R02BI3AR2] online mask updated clock=invariant-tsc logical_id=1 apic_id=1 attempt_epoch=1
+[R02BI3AR2] AP deadline honored clock=invariant-tsc logical_id=1 apic_id=1 attempt_epoch=1 target=OnlineAuthorized
+[SMP] AP Core 1 booted successfully.
+[SMP] Booting AP Core 2...
+[SCHED] AP Core 2 scheduler idle loop started
+[R02BI3AR2] AP Online arbitration won clock=invariant-tsc logical_id=2 apic_id=2 attempt_epoch=2
+[R02BI3AR2] Online commit completed clock=invariant-tsc logical_id=2 apic_id=2 attempt_epoch=2
+[R02BI3AR2] online mask updated clock=invariant-tsc logical_id=2 apic_id=2 attempt_epoch=2
+[R02BI3AR2] AP deadline honored clock=invariant-tsc logical_id=2 apic_id=2 attempt_epoch=2 target=OnlineAuthorized
+[SMP] AP Core 2 booted successfully.
+[SMP] Booting AP Core 3...
+[SCHED] AP Core 3 scheduler idle loop started
+[R02BI3AR2] AP Online arbitration won clock=invariant-tsc logical_id=3 apic_id=3 attempt_epoch=3
+[R02BI3AR2] Online commit completed clock=invariant-tsc logical_id=3 apic_id=3 attempt_epoch=3
+[R02BI3AR2] online mask updated clock=invariant-tsc logical_id=3 apic_id=3 attempt_epoch=3
+[R02BI3AR2] AP deadline honored clock=invariant-tsc logical_id=3 apic_id=3 attempt_epoch=3 target=OnlineAuthorized
+[SMP] AP Core 3 booted successfully.
+[R02BI3AR2] final online mask mask=0xf expected_aps=3
+[KERN] Interrupts enabled (STI)
+[R02A1] OBSERVE_AFTER_INIT_SIPI AP startup stages captured selected_mask=0xf started_mask=0xf ready_mask=0xf online_mask=0xf tlb_online_mask=0xf
+[R02A1] AP startup stages captured
+[R02A1] OBSERVE_AFTER_AP_BARRIER AP startup barrier completed selected_mask=0xf online_mask=0xf ready_mask=0xf
+[R02A1] AP startup barrier completed
+[ACPI] RSDP found phys=0xfb7e000 revision=0 rsdt=0xfb7d000 xsdt=0x0
+[ACPI] table FACP found phys=0xfb79000 length=116
+[ACPI] table APIC found phys=0xfb78000 length=144
+[ACPI] table HPET found phys=0xfb77000 length=56
+[ACPI] table WAET found phys=0xfb76000 length=40
+[ACPI] table BGRT found phys=0xfb75000 length=56
+[ACPI] RSDT found phys=0xfb7d000 tables=5
+[ACPI] table MCFG missing
+[ACPI] table DMAR missing
+[ACPI] table IVRS missing
+[ACPI] table APIC found phys=0xfb78000 length=144
+[ACPI] table HPET found phys=0xfb77000 length=56
+[ACPI] table FACP found phys=0xfb79000 length=116
+[ACPI] HPET descriptor frozen phys=0xfed00000 vendor=0x8086 rev=1
+[ACPI] PM timer descriptor frozen space=SystemIo addr=0xb008 width=24
+[R02A1] logical/APIC mapping validated=true selected_mask=0xf
+[R02A1] stable online topology compared classification=Match selected_mask=0xf online_mask=0xf ready_mask=0xf tlb_online_mask=0xf
+[R02A1] topology reconciliation passed
+[R02BI1] logical topology integration passed
+[R02BI2] bootstrap slot protocol passed
+[R02BI3A] architectural deadline protocol passed
+[KERN] System call interface (syscall/sysret) configured
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[R02A1] OBSERVE_BEFORE_USERLAND selected_mask=0xf online_mask=0xf ready_mask=0xf
+[KERN] Found initrd at phys 0xcf36000 (4964672 bytes)
+[KERN] Found initramfs at phys 0xafcd000 (15667200 bytes)
+[LOADER] Spawning new user process...
+[ELF] Loading segment: VAddr 0x400000 - 0x50c516 (269 pages) flags: P|U
+[ELF] Loading segment: VAddr 0x50d000 - 0x536fd8 (42 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x536fd8 - 0x537258 (2 pages) flags: P|W|U|NX
+[LOADER] Telemetry page mapped at virtual 0x7fffff000000
+[LOADER] User stack allocated at 0x700000000000
+[LOADER] User stack allocated at 0x700000010000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (15667200 bytes)
+[LOADER] User entry point: 0x4120e0
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff809327a0
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff809527a0
+[LOADER] Process spawned and scheduled
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[TIMER DEBUG] cpu=0 tick=2
+[TIMER DEBUG] cpu=0 tick=3
+[init-tx] bootstrap IPC endpoint ready
+[init-rx] receiver online
+[init] Initramfs loaded successfully at ring 3!
+[init-rx] bootstrap IPC endpoint ready
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[VMM] Created new VSpace: PML4 at 0x2ae3000, kernel entries copied from 0xafc8000
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff809727a0
+[INIT] agent registry spawned
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[INIT] registry up
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff809927a0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[reg-doomed] call timed out in reply-wait
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SYSCALL] SYS_REPLY_RECV: reply target 7 not waiting for server
+[registry] reply-failure tolerated: re-arming receive
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[REG] reply-failure tolerated: PASS
+[init] Found and spawning 'llm_agent.elf'...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[VMM] Created new VSpace: PML4 at 0x2aeb000, kernel entries copied from 0xafc8000
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff809927a0
+[INIT] agent llm_agent[llm_agent] Booting...
+[llm_agent] Heap initialized (pre-provisioned)!
+ spawned
+[init] Found and spawning 'vision_agent.elf'...
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff809b27a0
+[registry] Received IPC! op=[llm_worker] started
+OP_LOOKUP
+[registry] Returning error status! Words: [SYSCALL] SYS_SET_AFFINITY error: cannot migrate a blocked thread through affinity
+UNKNOWN
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff809d27a0
+[VMM] Created new VSpace: PML4 at 0xaf05000, kernel entries copied from 0xafc8000
+[llm_worker] started
+[SYSCALL] SYS_SET_AFFINITY error: cannot migrate a blocked thread through affinity
+[SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff809f27a0
+[llm_worker] started
+[SYSCALL] SYS_SET_AFFINITY error: cannot migrate a blocked thread through affinity
+[llm_agent] SMP workers online: 3
+[LLM][KV] static kv cache smoke start
+[LLM][KV] static kv cache smoke passed
+[LLM][MT] microtensor core smoke start
+[LLM][MT] microtensor core smoke passed
+[llm_agent] Initializing MicroTensor validation...
+[llm_agent] Extracting Zero-Copy Weights from 0x6000_0000_0000...
+[llm_agent] f32 matmul start
+[llm_agent] f32 matmul done
+[llm_agent] f32 backend=avx2_f32 cycles=10490129 checksum_x1000=2048000
+[llm_agent] f32 validation OK
+[llm_agent] int4 matmul start
+[llm_agent] int4 matmul done
+[llm_agent] int4 backend=int4_avx2 cycles=27922050 checksum_x1000=2048000
+[llm_agent] INT4 validation OK
+[llm_agent] SMP INT4 scalar start
+[llm_agent] SMP INT4 scalar done
+[llm_worker] job
+[llm_worker] done
+[llm_worker] job
+[llm_worker] done
+[llm_worker] job
+[llm_worker] done
+[llm_agent] worker done bits=7
+[llm_agent] smp_f32 backend=smp_avx2 cycles=39103746 checksum_x1000=256000
+[llm_agent] SMP f32 validation OK
+[llm_agent] SMP INT4 run start
+[llm_worker] job
+[llm_worker] done
+[llm_worker] job
+[llm_worker] done
+[llm_worker] job
+[llm_worker] done
+[llm_agent] worker done bits=7
+[llm_agent] smp_int4 backend=smp_avx2 cycles=41257590 checksum_x1000=512000
+[llm_agent] SMP INT4 validation OK
+[llm_agent] bench_32 matmul start
+[llm_agent] bench_32 matmul done
+[llm_agent] bench_32 backend=avx2_f32 cycles=127424561 checksum_x1000=6144000
+[llm_agent] bench_64 matmul start
+[llm_agent] bench_64 matmul done
+[llm_agent] bench_64 backend=avx2_f32 cycles=936245669 checksum_x1000=49152000
+[llm_agent] bench_256 matmul start
+[SCHED] Created managed user thread "tcb-child" idx=11, stack_top=0xffffffff80a127a0
+[INIT] agent vision_agent[vision_agent] Booting...
+[vision_agent] Heap initialized (pre-provisioned)!
+ spawned
+[init] File 'vfs_server.elf' not found in initramfs.
+Vision Matrix Ready
+[init] --- Phase 6: Console Server & Interactive Shell ---
+[VMM] Created new VSpace: PML4 at 0xaf10000, kernel entries copied from 0xafc8000
+[registry] Received IPC! op=[VMM] Created new VSpace: PML4 at 0xaf14000, kernel entries copied from 0xafc8000
+OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff80a327a0
+[registry] Returning error status! Words: [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd7000, top 0x7ffefffd8000
+UNKNOWN
+[SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff80a527a0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd5000, top 0x7ffefffd6000
+[SCHED] Created managed user thread "tcb-child" idx=14, stack_top=0xffffffff80a727a0
+[registry] Received IPC! op=[console-srv] TTY online
+[shell] online
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd3000, top 0x7ffefffd4000
+OP_LOOKUP
+[registry] Returning error status! Words: [init] Serial input driver spawned (COM1 -> console queue)
+UNKNOWN
+[SERIAL] COM1 input driver online (polled 0x3F8-0x3FF)
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init] Sending simulated command: 'help\n'...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init] Yielding to process...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init] TTY Output from Shell:
+
+================[registry] Received IPC! op=OP_LOOKUP
+==================[registry] Returning error status! Words: ================
+UNKNOWN
+  VeridianOS Interactive Shell - Ring 3 (no_std)  [registry] Received IPC! op=OP_LOOKUP
+
+=================[registry] Returning error status! Words: ==================UNKNOWN
+===============
+Type 'help' for a list of available co[registry] Received IPC! op=mmands.
+
+veridiOP_LOOKUP
+[registry] Returning error status! Words: an> [init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)
+UNKNOWN
+[init] ✓ Help command verified!
+[init] Sending simulated command: 'mem\n'...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init] TTY Output from Shell:
+[registry] Received IPC! op=[init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)
+OP_LOOKUP
+[registry] Returning error status! Words: [init] ✓ Telemetry command verified!
+UNKNOWN
+[init] Console Server & Shell validation successful!
+[init] Interactive shell is live: veridian> prompt on console
+[init]   input: PS/2 keyboard + COM1 serial (polled)
+[registry] Received IPC! op=[init]   output: framebuffer console + COM1 serial mirror
+OP_LOOKUP
+[registry] Returning error status! Words: [SYSCALL] SYS_TCB_SUSPEND: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_START: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_CONFIGURE: cannot configure running thread
+UNKNOWN
+[SYSCALL] SYS_TCB_START: thread is already started/active
+[SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80a927a0
+[SYSCALL] SYS_TCB_CREATE: TCB object already bound to a thread
+[registry] Received IPC! op=[SYSCALL] SYS_TCB_START: thread has not been configured
+OP_LOOKUP
+[registry] Returning error status! Words: [SYSCALL] SYS_TCB_DELETE: TCB object is not bound to any thread
+UNKNOWN
+[SYSCALL] SYS_TCB_RESUME: thread is not suspended
+[SYSCALL] SYS_FRAME_PROTECT: W^X policy forbids WRITE+EXEC mappings
+[init-tx] frame multi-map test OK
+[registry] Received IPC! op=OP_LOOKUP
+[SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80a927a0
+[registry] Returning error status! Words: [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd1000, top 0x7ffefffd2000
+UNKNOWN
+[SYSCALL] SYS_FRAME_MAP: frame mapping across CSpace roots requires REVOKE share right
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=[SYSCALL] SYS_FRAME_UNMAP: frame is not mapped
+OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init-tx] frame cross-root share test OK
+[init-tx] cnode mint OK
+[SYSCALL] SYS_CNODE_MINT: source capability missing GRANT right
+[init-tx] cnode mint negative test OK
+[registry] Received IPC! op=OP_LOOKUP
+[init-tx] cnode move OK
+[SYSCALL] SYS_CNODE_MOVE: source slot is empty
+[registry] Returning error status! Words: [init-tx] cnode move negative test OK
+UNKNOWN
+[init-tx] ipc cap transfer send OK
+[init-rx] received cap transfer OK
+[init-tx] cnode revoke OK
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+help
+Available commands:
+  help          Show this he[registry] Received IPC! op=OP_LOOKUP
+lp message
+  echo [registry] Returning error status! Words: UNKNOWN
+<msg>    Echo the message back
+  mem           Show memory and system t[registry] Received IPC! op=elemetry
+  ps     OP_LOOKUP
+[registry] Returning error status! Words:        List activeUNKNOWN
+ system threads
+  cap           Show capability slot[registry] Received IPC! op=s layout
+veridian>OP_LOOKUP
+[registry] Returning error status! Words:  mem
+System TeleUNKNOWN
+metry Statistics:
+  Context Switches: 2446
+  System C[registry] Received IPC! op=OP_LOOKUP
+alls:     34436
+  [registry] Returning error status! Words: Page Faults:    UNKNOWN
+  0
+  CPU Ticks:        17905
+veridian> [registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[registry] Received IPC! op=[init-tx] cspace stress test OK
+[init-tx] notification test OK
+OP_LOOKUP
+[registry] Returning error status! Words: [SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80a927a0
+UNKNOWN
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd1000, top 0x7ffefffd2000
+[init-tx] auto-provisioned stack OK
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: [SYSCALL] SYS_TCB_FAULT_REPLY: invalid fault reply action
+UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: [SYSCALL] SYS_TCB_FAULT_REPLY: thread is not faulted or blocked on exception
+UNKNOWN
+[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: fault snapshot is not available
+[init-tx] fault handling test OK
+[SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80a927a0
+[registry] Received IPC! op=OP_LOOKUP
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd1000, top 0x7ffefffd2000
+[registry] Returning error status! Words: UNKNOWN
+[FAULT] unhandled ring-3 fault vector=6 rip=0x41a431 fault_addr=0x0 — thread 15 parked (Faulted)
+[init-tx] unhandled fault park OK
+[init-tx] --- Spawning Registry Service ---
+[registry] Received IPC! op=[VMM] Created new VSpace: PML4 at 0xaf32000, kernel entries copied from 0xafc8000
+OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80a927a0
+[registry] Received IPC! op=[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd1000, top 0x7ffefffd2000
+OP_LOOKUP
+[registry] Returning error status! Words: [init-tx] --- Spawning Echo Service ---
+UNKNOWN
+[registry-srv] online
+[VMM] Created new VSpace: PML4 at 0xaf3c000, kernel entries copied from 0xafc8000
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80ab27a0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcf000, top 0x7ffefffd0000
+[registry] Received IPC! op=[echo-srv] online
+OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init-tx] --- Testing Registry Lookup ---
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init-tx] Registry lookup OK, got endpoint cap
+[SYSCALL] SYS_RECV: capability rights check failed
+[init-tx] Security negative test (Send-Only cap recv) OK
+[registry] Received IPC! op=[init-tx] --- Testing IPC and Shared Memory with Echo ---
+OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init-tx] multi-process echo test OK
+[init] --- Phase 7 (Part 1): I/O Port & Interrupt Infrastructure ---
+[registry] Received IPC! op=[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80ad27a0
+OP_LOOKUP
+[registry] Returning error status! Words: [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcd000, top 0x7ffefffce000
+UNKNOWN
+[init-ioport] thread started. Triggering first GP fault on port 0x3f8...
+[#GP DEBUG] RIP=0x40237b CS=0x23 err=0x0 RSP=0x7ffefffcdff8
+[registry] Received IPC! op=[init] ✓ Thread GP faulted correctly on disabled port 0x3f8
+OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+U[init-ioport] wrote to 0x3f8 successfully! Triggering second GP fault on port 0x3f9...
+[#GP DEBUG] RIP=0x402396 CS=0x23 err=0x0 RSP=0x7ffefffcdff8
+[init] ✓ Thread GP faulted correctly on disabled port 0x3f9
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: [SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 1 to Notification 8 with badge 0x55aa
+UNKNOWN
+[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80ad27a0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcd000, top 0x7ffefffce000
+[init] Bound IRQ 1 to notification. Awaiting interrupt notification...
+[registry] Received IPC! op=OP_LOOKUP
+[init-mock-irq] Helper thread started. Waiting to signal IRQ notification...
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init] ✓ Received interrupt notification with correct badge 0x55AA!
+[registry] Received IPC! op=[init] Phase 7 Part 1 successful!
+OP_LOOKUP
+[registry] Returning error status! Words: [init] --- Phase 7 (Part 2): Fastpath IPC ---
+UNKNOWN
+[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80ad27a0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcd000, top 0x7ffefffce000
+[registry] Received IPC! op=[init] Client calling server via SYS_CALL...
+OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init] ✓ Client received correct reply 0x55AA from server!
+[init] Measuring fastpath latency over 100 iterations...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: [init] Avg fastpath cycle count: UNKNOWN
+1107294 cycles
+[registry] Received IPC! op=[init] Phase 7 Part 2 successful!
+OP_LOOKUP
+[registry] Returning error status! Words: [init] --- Phase 7 (Part 4): IoMem & MMIO Guarding ---
+UNKNOWN
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[init] ✓ Usable RAM to IoMem rejected correctly
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[registry] Received IPC! op=[init] ✓ MMIO to Frame rejected correctly
+OP_LOOKUP
+[registry] Returning error status! Words: [init] ✓ MMIO to IoMem retyped successfully
+UNKNOWN
+[VMM] Created new VSpace: PML4 at 0xaf46000, kernel entries copied from 0xafc8000
+[init] ✓ IoMem frame mapped successfully in test VSpace
+[registry] Received IPC! op=[init] Phase 7 Part 4 successful!
+OP_LOOKUP
+[init] --- Phase 7 (Part 3): Telemetry & AI Control Plane ---
+[registry] Returning error status! Words: [init] Telemetry page read OK: switches=UNKNOWN
+3625, syscalls=36271
+[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80ad27a0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcd000, top 0x7ffefffce000
+[registry] Received IPC! op=[init] AI Daemon spawned successfully!
+OP_LOOKUP
+[registry] Returning error status! Words: [AI-DAEMON] Online in user space (Ring 3, no_std)
+[init] --- Phase 8: Demand Paging & VM Pager ---
+UNKNOWN
+[VMM] Created new VSpace: PML4 at 0xaf4e000, kernel entries copied from 0xafc8000
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=[SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80af27a0
+OP_LOOKUP
+[registry] Returning error status! Words: [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcb000, top 0x7ffefffcc000
+UNKNOWN
+[init] Test thread started. Waiting for Page Fault...
+[init-demand-test] Reading from unmapped address 0x5000_0000...
+[#PF DEBUG] addr=0x50000000 RIP=0x4062e5 CS=0x23 err=0x4 RSP=0x7ffefffcbfd8
+[registry] Received IPC! op=[init] ✓ Received Page Fault (#PF) at address: OP_LOOKUP
+[registry] Returning error status! Words: 1342177280
+[init] Frame mapped successfully. Resuming test thread...
+UNKNOWN
+[init] Waiting for test thread success signal...
+[init-demand-test] Read completed! Checking value...
+[init-demand-test] Magic value verified! Signaling success...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: [init] ✓ Demand Paging validation successful!
+UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init] --- Phase 5: VM Pager & Exception IPC ---
+[registry] Received IPC! op=[VMM] Created new VSpace: PML4 at 0xaf56000, kernel entries copied from 0xafc8000
+OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80af27a0
+[registry] Returning error status! Words: [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcb000, top 0x7ffefffcc000
+UNKNOWN
+[init] Test thread started. Waiting for Page Fault via Exception IPC...
+[init-pager-test] Reading from unmapped address 0x5000_0000...
+[#PF DEBUG] addr=0x50000000 RIP=0x40fd35 CS=0x23 err=0x4 RSP=0x7ffefffcbfd8
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: [init] ✓ Received VM Pager Exception IPC Page Fault!
+UNKNOWN
+[init]   Fault Address: 1342177280
+[init]   Fault RIP:     4259125
+[init]   Error Code:    4
+[registry] Received IPC! op=[init] Frame mapped successfully. Resuming test thread via tcb_fault_reply...
+OP_LOOKUP
+[registry] Returning error status! Words: [init] Waiting for test thread success signal...
+UNKNOWN
+[init-pager-test] Read completed! Checking value...
+[init-pager-test] Magic value verified! Signaling success...
+[registry] Received IPC! op=[init] ✓ VM Pager Exception IPC validation successful!
+OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[AI-DAEMON] Telemetry read: cs=10001[registry] Received IPC! op=OP_LOOKUP
+, syscalls=44468, page_faults=[registry] Returning error status! Words: 2, ticks=20181
+[AI-DAEMON] Core switches: C0=UNKNOWN
+10017, C1=0, C2=0, C3=0
+[AI-DAEMON] Core imbalance detected, requesting TID 8 move to Core 1
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[registry] Received IPC! op=[AI-DAEMON] Policy injected successfully for TID OP_LOOKUP
+[registry] Returning error status! Words: 8!
+UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[init] --- Phase 1: User-Space PS/2 Keyboard Driver ---
+[registry] Returning error status! Words: [SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80af27a0
+UNKNOWN
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcb000, top 0x7ffefffcc000
+[init] Keyboard driver thread spawned successfully!
+[KEYBOARD] User-space keyboard driver thread online!
+[init-tx] --- Phase 2: Shared Memory IPC (Zero-Copy) ---
+[registry] Received IPC! op=OP_LOOKUP
+[VMM] Created new VSpace: PML4 at 0xaf66000, kernel entries copied from 0xafc8000
+[registry] Returning error status! Words: [init-tx] shmem vspace create OK
+UNKNOWN
+[SCHED] Created managed user thread "tcb-child" idx=19, stack_top=0xffffffff80b127a0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffc9000, top 0x7ffefffca000
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: [shmem-srv] online
+UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[init-tx] shmem IPC test successful!
+[init-tx] sender online
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[AI-DAEMON] Telemetry read: cs=20001, syscalls=52776, page_faults=2, ticks=23140[registry] Received IPC! op=OP_LOOKUP
+
+[AI-DAEMON] Core switches: C0=20017, C1=[registry] Returning error status! Words: 0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+UNKNOWN
+[AI-DAEMON] Policy injected successfully for TID 8!
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[AI-DAEMON] Telemetry read: cs=[registry] Received IPC! op=OP_LOOKUP
+30004, syscalls=60961, page_faults=[registry] Returning error status! Words: UNKNOWN
+2, ticks=26087
+[AI-DAEMON] Core switches: C0=30020, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID [registry] Received IPC! op=8!
+OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[AI-DAEMON] Telemetry read: cs=[registry] Returning error status! Words: 40008, syscalls=69085, page_faults=UNKNOWN
+2, ticks=29063
+[AI-DAEMON] Core switches: C0=40024, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[registry] Received IPC! op=[AI-DAEMON] Policy injected successfully for TID OP_LOOKUP
+[registry] Returning error status! Words: 8!
+UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[AI-DAEMON] Telemetry read: cs=50011, syscalls=77286, page_faults=2, ticks=[registry] Received IPC! op=OP_LOOKUP
+32004
+[AI-DAEMON] Core switches: C0=50027[registry] Returning error status! Words: , C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+UNKNOWN
+[AI-DAEMON] Policy injected successfully for TID 8!
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[llm_agent] bench_256 matmul done
+[llm_agent] [registry] Received IPC! op=bench_256 backend=avx2_f32 cycles=OP_LOOKUP
+[registry] Returning error status! Words: 68964177049 checksum_x1000=UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+3145728000
+[llm_agent] Zero-Copy Math Success! Shape: [16, 16]
+[registry] Received IPC! op=OP_REGISTER
+[registry] Received IPC! op=[llm_agent] Registered with Naming Server successfully.
+OP_LOOKUP
+[vision_agent] Found llm_agent at Naming Server!
+[llm_agent] Recebido: Matriz de Visao Pronta
+[llm_agent] Zero-Copy IPC Transaction complete. Idling...
+[AI-DAEMON] Telemetry read: cs=60016, syscalls=85911, page_faults=2, ticks=33506
+[AI-DAEMON] Core switches: C0=60030, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=70019, syscalls=94533, page_faults=2, ticks=34937
+[AI-DAEMON] Core switches: C0=70033, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=80023, syscalls=103158, page_faults=2, ticks=36367
+[AI-DAEMON] Core switches: C0=80044, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=90026, syscalls=111780, page_faults=2, ticks=37798
+[AI-DAEMON] Core switches: C0=90048, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=100030, syscalls=120403, page_faults=2, ticks=39230
+[AI-DAEMON] Core switches: C0=100044, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=110034, syscalls=129027, page_faults=2, ticks=40661
+[AI-DAEMON] Core switches: C0=110055, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=120037, syscalls=137648, page_faults=2, ticks=42093
+[AI-DAEMON] Core switches: C0=120051, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=130041, syscalls=146272, page_faults=2, ticks=43524
+[AI-DAEMON] Core switches: C0=130055, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=140045, syscalls=154895, page_faults=2, ticks=44956
+[AI-DAEMON] Core switches: C0=140059, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=150048, syscalls=163517, page_faults=2, ticks=46387
+[AI-DAEMON] Core switches: C0=150062, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=160052, syscalls=172142, page_faults=2, ticks=47817
+[AI-DAEMON] Core switches: C0=160066, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=170055, syscalls=180765, page_faults=2, ticks=49247
+[AI-DAEMON] Core switches: C0=170070, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=180059, syscalls=189389, page_faults=2, ticks=50678
+[AI-DAEMON] Core switches: C0=180073, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=190063, syscalls=198013, page_faults=2, ticks=52109
+[AI-DAEMON] Core switches: C0=190077, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=200066, syscalls=206634, page_faults=2, ticks=53541
+[AI-DAEMON] Core switches: C0=200080, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=210070, syscalls=215258, page_faults=2, ticks=54972
+[AI-DAEMON] Core switches: C0=210084, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=220074, syscalls=223883, page_faults=2, ticks=56402
+[AI-DAEMON] Core switches: C0=220088, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=230077, syscalls=232505, page_faults=2, ticks=57833
+[AI-DAEMON] Core switches: C0=230091, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=240081, syscalls=241130, page_faults=2, ticks=59263
+[AI-DAEMON] Core switches: C0=240095, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=250084, syscalls=249753, page_faults=2, ticks=60693
+[AI-DAEMON] Core switches: C0=250098, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=260088, syscalls=258377, page_faults=2, ticks=62124
+[AI-DAEMON] Core switches: C0=260102, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=270092, syscalls=267001, page_faults=2, ticks=63555
+[AI-DAEMON] Core switches: C0=270106, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=280095, syscalls=275623, page_faults=2, ticks=64986
+[AI-DAEMON] Core switches: C0=280109, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=290099, syscalls=284247, page_faults=2, ticks=66417
+[AI-DAEMON] Core switches: C0=290113, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=300102, syscalls=292867, page_faults=2, ticks=67850
+[AI-DAEMON] Core switches: C0=300117, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=310106, syscalls=301491, page_faults=2, ticks=69281
+[AI-DAEMON] Core switches: C0=310120, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=320110, syscalls=310116, page_faults=2, ticks=70711
+[AI-DAEMON] Core switches: C0=320124, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=330113, syscalls=318737, page_faults=2, ticks=72143
+[AI-DAEMON] Core switches: C0=330127, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=340117, syscalls=327361, page_faults=2, ticks=73574
+[AI-DAEMON] Core switches: C0=340131, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=350121, syscalls=335985, page_faults=2, ticks=75005
+[AI-DAEMON] Core switches: C0=350135, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=360124, syscalls=344607, page_faults=2, ticks=76436
+[AI-DAEMON] Core switches: C0=360138, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=370128, syscalls=353229, page_faults=2, ticks=77869
+[AI-DAEMON] Core switches: C0=370135, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=380131, syscalls=361852, page_faults=2, ticks=79299
+[AI-DAEMON] Core switches: C0=380146, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=390135, syscalls=370477, page_faults=2, ticks=80729
+[AI-DAEMON] Core switches: C0=390149, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=400139, syscalls=379101, page_faults=2, ticks=82160
+[AI-DAEMON] Core switches: C0=400153, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=410142, syscalls=387723, page_faults=2, ticks=83591
+[AI-DAEMON] Core switches: C0=410156, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=420146, syscalls=396347, page_faults=2, ticks=85022
+[AI-DAEMON] Core switches: C0=420167, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=430150, syscalls=404969, page_faults=2, ticks=86455
+[AI-DAEMON] Core switches: C0=430164, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=440153, syscalls=413591, page_faults=2, ticks=87886
+[AI-DAEMON] Core switches: C0=440167, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=450157, syscalls=422215, page_faults=2, ticks=89317
+[AI-DAEMON] Core switches: C0=450171, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=460160, syscalls=430837, page_faults=2, ticks=90748
+[AI-DAEMON] Core switches: C0=460175, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=470164, syscalls=439462, page_faults=2, ticks=92178
+[AI-DAEMON] Core switches: C0=470178, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=480168, syscalls=448087, page_faults=2, ticks=93608
+[AI-DAEMON] Core switches: C0=480182, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=490171, syscalls=456709, page_faults=2, ticks=95039
+[AI-DAEMON] Core switches: C0=490185, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=500175, syscalls=465333, page_faults=2, ticks=96470
+[AI-DAEMON] Core switches: C0=500196, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=510179, syscalls=473957, page_faults=2, ticks=97901
+[AI-DAEMON] Core switches: C0=510193, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=520182, syscalls=482579, page_faults=2, ticks=99332
+[AI-DAEMON] Core switches: C0=520196, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=530186, syscalls=491203, page_faults=2, ticks=100763
+[AI-DAEMON] Core switches: C0=530200, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=540189, syscalls=499825, page_faults=2, ticks=102194
+[AI-DAEMON] Core switches: C0=540203, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=550193, syscalls=508449, page_faults=2, ticks=103625
+[AI-DAEMON] Core switches: C0=550207, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=560197, syscalls=517074, page_faults=2, ticks=105055
+[AI-DAEMON] Core switches: C0=560218, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=570200, syscalls=525695, page_faults=2, ticks=106487
+[AI-DAEMON] Core switches: C0=570221, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=580204, syscalls=534315, page_faults=2, ticks=107922
+[AI-DAEMON] Core switches: C0=580225, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=590208, syscalls=542938, page_faults=2, ticks=109354
+[AI-DAEMON] Core switches: C0=590222, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=600211, syscalls=551561, page_faults=2, ticks=110784
+[AI-DAEMON] Core switches: C0=600225, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=610215, syscalls=560185, page_faults=2, ticks=112215
+[AI-DAEMON] Core switches: C0=610229, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=620218, syscalls=568808, page_faults=2, ticks=113645
+[AI-DAEMON] Core switches: C0=620240, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=630222, syscalls=577431, page_faults=2, ticks=115077
+[AI-DAEMON] Core switches: C0=630236, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=640226, syscalls=586055, page_faults=2, ticks=116508
+[AI-DAEMON] Core switches: C0=640240, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=650229, syscalls=594677, page_faults=2, ticks=117939
+[AI-DAEMON] Core switches: C0=650243, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=660233, syscalls=603301, page_faults=2, ticks=119370
+[AI-DAEMON] Core switches: C0=660247, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=670237, syscalls=611925, page_faults=2, ticks=120801
+[AI-DAEMON] Core switches: C0=670251, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=680240, syscalls=620547, page_faults=2, ticks=122232
+[AI-DAEMON] Core switches: C0=680254, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=690244, syscalls=629171, page_faults=2, ticks=123663
+[AI-DAEMON] Core switches: C0=690265, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=700247, syscalls=637792, page_faults=2, ticks=125095
+[AI-DAEMON] Core switches: C0=700261, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=710251, syscalls=646416, page_faults=2, ticks=126526
+[AI-DAEMON] Core switches: C0=710265, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=720255, syscalls=655039, page_faults=2, ticks=127958
+[AI-DAEMON] Core switches: C0=720269, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=730258, syscalls=663661, page_faults=2, ticks=129389
+[AI-DAEMON] Core switches: C0=730272, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=740262, syscalls=672285, page_faults=2, ticks=130820
+[AI-DAEMON] Core switches: C0=740276, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=750266, syscalls=680909, page_faults=2, ticks=132251
+[AI-DAEMON] Core switches: C0=750287, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=760269, syscalls=689531, page_faults=2, ticks=133682
+[AI-DAEMON] Core switches: C0=760283, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=770273, syscalls=698156, page_faults=2, ticks=135112
+[AI-DAEMON] Core switches: C0=770287, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=780276, syscalls=706779, page_faults=2, ticks=136542
+[AI-DAEMON] Core switches: C0=780297, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=790280, syscalls=715402, page_faults=2, ticks=137974
+[AI-DAEMON] Core switches: C0=790294, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=800284, syscalls=724026, page_faults=2, ticks=139405
+[AI-DAEMON] Core switches: C0=800305, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=810287, syscalls=732647, page_faults=2, ticks=140837
+[AI-DAEMON] Core switches: C0=810301, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=820291, syscalls=741271, page_faults=2, ticks=142268
+[AI-DAEMON] Core switches: C0=820305, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=830294, syscalls=749894, page_faults=2, ticks=143698
+[AI-DAEMON] Core switches: C0=830309, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=840298, syscalls=758518, page_faults=2, ticks=145129
+[AI-DAEMON] Core switches: C0=840312, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=850302, syscalls=767142, page_faults=2, ticks=146560
+[AI-DAEMON] Core switches: C0=850316, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=860305, syscalls=775762, page_faults=2, ticks=147993
+[AI-DAEMON] Core switches: C0=860319, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=870309, syscalls=784387, page_faults=2, ticks=149423
+[AI-DAEMON] Core switches: C0=870323, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=880313, syscalls=793009, page_faults=2, ticks=150856
+[AI-DAEMON] Core switches: C0=880327, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=890316, syscalls=801631, page_faults=2, ticks=152287
+[AI-DAEMON] Core switches: C0=890330, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=900320, syscalls=810255, page_faults=2, ticks=153718
+[AI-DAEMON] Core switches: C0=900334, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=910323, syscalls=818878, page_faults=2, ticks=155148
+[AI-DAEMON] Core switches: C0=910338, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=920327, syscalls=827502, page_faults=2, ticks=156579
+[AI-DAEMON] Core switches: C0=920348, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=930331, syscalls=836125, page_faults=2, ticks=158011
+[AI-DAEMON] Core switches: C0=930345, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=940334, syscalls=844747, page_faults=2, ticks=159442
+[AI-DAEMON] Core switches: C0=940348, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=950338, syscalls=853371, page_faults=2, ticks=160873
+[AI-DAEMON] Core switches: C0=950352, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=960342, syscalls=861995, page_faults=2, ticks=162304
+[AI-DAEMON] Core switches: C0=960356, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=970345, syscalls=870617, page_faults=2, ticks=163735
+[AI-DAEMON] Core switches: C0=970359, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=980349, syscalls=879239, page_faults=2, ticks=165168
+[AI-DAEMON] Core switches: C0=980363, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=990352, syscalls=887861, page_faults=2, ticks=166599
+[AI-DAEMON] Core switches: C0=990367, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1000356, syscalls=896486, page_faults=2, ticks=168029
+[AI-DAEMON] Core switches: C0=1000370, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1010360, syscalls=905111, page_faults=2, ticks=169459
+[AI-DAEMON] Core switches: C0=1010381, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1020363, syscalls=913732, page_faults=2, ticks=170891
+[AI-DAEMON] Core switches: C0=1020377, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1030367, syscalls=922356, page_faults=2, ticks=172322
+[AI-DAEMON] Core switches: C0=1030381, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1040371, syscalls=930980, page_faults=2, ticks=173753
+[AI-DAEMON] Core switches: C0=1040385, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1050374, syscalls=939602, page_faults=2, ticks=175184
+[AI-DAEMON] Core switches: C0=1050388, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1060378, syscalls=948226, page_faults=2, ticks=176615
+[AI-DAEMON] Core switches: C0=1060392, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1070381, syscalls=956849, page_faults=2, ticks=178045
+[AI-DAEMON] Core switches: C0=1070395, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1080385, syscalls=965473, page_faults=2, ticks=179476
+[AI-DAEMON] Core switches: C0=1080399, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1090389, syscalls=974096, page_faults=2, ticks=180908
+[AI-DAEMON] Core switches: C0=1090403, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1100392, syscalls=982718, page_faults=2, ticks=182339
+[AI-DAEMON] Core switches: C0=1100413, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1110396, syscalls=991341, page_faults=2, ticks=183771
+[AI-DAEMON] Core switches: C0=1110410, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1120400, syscalls=999965, page_faults=2, ticks=185202
+[AI-DAEMON] Core switches: C0=1120414, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1130403, syscalls=1008587, page_faults=2, ticks=186633
+[AI-DAEMON] Core switches: C0=1130417, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1140407, syscalls=1017211, page_faults=2, ticks=188064
+[AI-DAEMON] Core switches: C0=1140428, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1150410, syscalls=1025832, page_faults=2, ticks=189496
+[AI-DAEMON] Core switches: C0=1150424, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1160414, syscalls=1034457, page_faults=2, ticks=190926
+[AI-DAEMON] Core switches: C0=1160428, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1170418, syscalls=1043081, page_faults=2, ticks=192357
+[AI-DAEMON] Core switches: C0=1170432, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1180421, syscalls=1051703, page_faults=2, ticks=193788
+[AI-DAEMON] Core switches: C0=1180442, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1190425, syscalls=1060326, page_faults=2, ticks=195220
+[AI-DAEMON] Core switches: C0=1190439, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1200429, syscalls=1068950, page_faults=2, ticks=196651
+[AI-DAEMON] Core switches: C0=1200450, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1210432, syscalls=1077571, page_faults=2, ticks=198083
+[AI-DAEMON] Core switches: C0=1210446, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1220436, syscalls=1086195, page_faults=2, ticks=199514
+[AI-DAEMON] Core switches: C0=1220450, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1230439, syscalls=1094817, page_faults=2, ticks=200945
+[AI-DAEMON] Core switches: C0=1230453, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1240443, syscalls=1103441, page_faults=2, ticks=202376
+[AI-DAEMON] Core switches: C0=1240457, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1250447, syscalls=1112065, page_faults=2, ticks=203807
+[AI-DAEMON] Core switches: C0=1250461, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1260450, syscalls=1120687, page_faults=2, ticks=205238
+[AI-DAEMON] Core switches: C0=1260464, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1270454, syscalls=1129311, page_faults=2, ticks=206669
+[AI-DAEMON] Core switches: C0=1270468, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1280457, syscalls=1137933, page_faults=2, ticks=208100
+[AI-DAEMON] Core switches: C0=1280472, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1290461, syscalls=1146557, page_faults=2, ticks=209531
+[AI-DAEMON] Core switches: C0=1290475, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1300465, syscalls=1155181, page_faults=2, ticks=210962
+[AI-DAEMON] Core switches: C0=1300479, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1310468, syscalls=1163803, page_faults=2, ticks=212393
+[AI-DAEMON] Core switches: C0=1310482, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1320472, syscalls=1172427, page_faults=2, ticks=213824
+[AI-DAEMON] Core switches: C0=1320493, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1330476, syscalls=1181050, page_faults=2, ticks=215256
+[AI-DAEMON] Core switches: C0=1330490, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1340479, syscalls=1189672, page_faults=2, ticks=216687
+[AI-DAEMON] Core switches: C0=1340493, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1350483, syscalls=1198296, page_faults=2, ticks=218118
+[AI-DAEMON] Core switches: C0=1350497, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1360486, syscalls=1206918, page_faults=2, ticks=219549
+[AI-DAEMON] Core switches: C0=1360501, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1370490, syscalls=1215542, page_faults=2, ticks=220980
+[AI-DAEMON] Core switches: C0=1370511, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1380494, syscalls=1224165, page_faults=2, ticks=222412
+[AI-DAEMON] Core switches: C0=1380508, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1390497, syscalls=1232787, page_faults=2, ticks=223843
+[AI-DAEMON] Core switches: C0=1390511, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1400501, syscalls=1241411, page_faults=2, ticks=225274
+[AI-DAEMON] Core switches: C0=1400515, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1410505, syscalls=1250035, page_faults=2, ticks=226705
+[AI-DAEMON] Core switches: C0=1410526, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1420508, syscalls=1258656, page_faults=2, ticks=228137
+[AI-DAEMON] Core switches: C0=1420522, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1430512, syscalls=1267280, page_faults=2, ticks=229568
+[AI-DAEMON] Core switches: C0=1430526, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1440515, syscalls=1275902, page_faults=2, ticks=230999
+[AI-DAEMON] Core switches: C0=1440530, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1450519, syscalls=1284526, page_faults=2, ticks=232430
+[AI-DAEMON] Core switches: C0=1450533, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1460523, syscalls=1293151, page_faults=2, ticks=233860
+[AI-DAEMON] Core switches: C0=1460537, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1470526, syscalls=1301773, page_faults=2, ticks=235291
+[AI-DAEMON] Core switches: C0=1470540, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1480530, syscalls=1310397, page_faults=2, ticks=236722
+[AI-DAEMON] Core switches: C0=1480544, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1490534, syscalls=1319021, page_faults=2, ticks=238153
+[AI-DAEMON] Core switches: C0=1490548, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1500537, syscalls=1327643, page_faults=2, ticks=239584
+[AI-DAEMON] Core switches: C0=1500551, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1510541, syscalls=1336267, page_faults=2, ticks=241015
+[AI-DAEMON] Core switches: C0=1510555, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1520544, syscalls=1344889, page_faults=2, ticks=242446
+[AI-DAEMON] Core switches: C0=1520558, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1530548, syscalls=1353513, page_faults=2, ticks=243877
+[AI-DAEMON] Core switches: C0=1530562, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1540552, syscalls=1362137, page_faults=2, ticks=245308
+[AI-DAEMON] Core switches: C0=1540566, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1550555, syscalls=1370760, page_faults=2, ticks=246738
+[AI-DAEMON] Core switches: C0=1550576, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1560559, syscalls=1379383, page_faults=2, ticks=248170
+[AI-DAEMON] Core switches: C0=1560580, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1570563, syscalls=1388006, page_faults=2, ticks=249602
+[AI-DAEMON] Core switches: C0=1570577, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1580566, syscalls=1396628, page_faults=2, ticks=251033
+[AI-DAEMON] Core switches: C0=1580587, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1590570, syscalls=1405251, page_faults=2, ticks=252465
+[AI-DAEMON] Core switches: C0=1590584, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1600573, syscalls=1413873, page_faults=2, ticks=253896
+[AI-DAEMON] Core switches: C0=1600587, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1610577, syscalls=1422497, page_faults=2, ticks=255327
+[AI-DAEMON] Core switches: C0=1610591, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1620581, syscalls=1431121, page_faults=2, ticks=256758
+[AI-DAEMON] Core switches: C0=1620602, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1630584, syscalls=1439742, page_faults=2, ticks=258190
+[AI-DAEMON] Core switches: C0=1630598, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1640588, syscalls=1448366, page_faults=2, ticks=259621
+[AI-DAEMON] Core switches: C0=1640609, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1650592, syscalls=1456988, page_faults=2, ticks=261054
+[AI-DAEMON] Core switches: C0=1650606, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1660595, syscalls=1465610, page_faults=2, ticks=262485
+[AI-DAEMON] Core switches: C0=1660616, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1670599, syscalls=1474233, page_faults=2, ticks=263917
+[AI-DAEMON] Core switches: C0=1670613, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1680602, syscalls=1482855, page_faults=2, ticks=265348
+[AI-DAEMON] Core switches: C0=1680624, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1690606, syscalls=1491478, page_faults=2, ticks=266780
+[AI-DAEMON] Core switches: C0=1690620, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1700610, syscalls=1500102, page_faults=2, ticks=268211
+[AI-DAEMON] Core switches: C0=1700631, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1710613, syscalls=1508722, page_faults=2, ticks=269644
+[AI-DAEMON] Core switches: C0=1710634, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1720617, syscalls=1517343, page_faults=2, ticks=271078
+[AI-DAEMON] Core switches: C0=1720638, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1730621, syscalls=1525959, page_faults=2, ticks=272517
+[AI-DAEMON] Core switches: C0=1730642, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1740625, syscalls=1534579, page_faults=2, ticks=273952
+[AI-DAEMON] Core switches: C0=1740646, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1750628, syscalls=1543200, page_faults=2, ticks=275384
+[AI-DAEMON] Core switches: C0=1750649, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1760632, syscalls=1551823, page_faults=2, ticks=276816
+[AI-DAEMON] Core switches: C0=1760646, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1770635, syscalls=1560445, page_faults=2, ticks=278247
+[AI-DAEMON] Core switches: C0=1770650, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1780639, syscalls=1569069, page_faults=2, ticks=279678
+[AI-DAEMON] Core switches: C0=1780653, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1790643, syscalls=1577693, page_faults=2, ticks=281109
+[AI-DAEMON] Core switches: C0=1790657, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1800646, syscalls=1586314, page_faults=2, ticks=282541
+[AI-DAEMON] Core switches: C0=1800667, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1810650, syscalls=1594937, page_faults=2, ticks=283973
+[AI-DAEMON] Core switches: C0=1810671, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1820654, syscalls=1603560, page_faults=2, ticks=285405
+[AI-DAEMON] Core switches: C0=1820675, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1830657, syscalls=1612181, page_faults=2, ticks=286837
+[AI-DAEMON] Core switches: C0=1830678, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1840661, syscalls=1620803, page_faults=2, ticks=288270
+[AI-DAEMON] Core switches: C0=1840682, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1850665, syscalls=1629426, page_faults=2, ticks=289702
+[AI-DAEMON] Core switches: C0=1850686, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1860668, syscalls=1638047, page_faults=2, ticks=291134
+[AI-DAEMON] Core switches: C0=1860689, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1870672, syscalls=1646667, page_faults=2, ticks=292569
+[AI-DAEMON] Core switches: C0=1870693, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1880676, syscalls=1655290, page_faults=2, ticks=294001
+[AI-DAEMON] Core switches: C0=1880690, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1890679, syscalls=1663912, page_faults=2, ticks=295432
+[AI-DAEMON] Core switches: C0=1890700, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1900683, syscalls=1672535, page_faults=2, ticks=296864
+[AI-DAEMON] Core switches: C0=1900697, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1910686, syscalls=1681157, page_faults=2, ticks=298295
+[AI-DAEMON] Core switches: C0=1910700, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1920690, syscalls=1689781, page_faults=2, ticks=299726
+[AI-DAEMON] Core switches: C0=1920711, C1=0, C2=0, C3=0
+[POLICY] AI policy applied to thread 8 (idx 5): budget=5, period=10, priority=128
+[AI-DAEMON] Policy injected successfully for TID 8!
+[AI-DAEMON] Telemetry read: cs=1930694, syscalls=1698404, page_faults=2, ticks=qemu-system-x86_64: terminating on signal 15 from pid 462 (timeout)

@@ -1,0 +1,89 @@
+23,943s: <blank LF>
+30,627s: help
+60,812s: echo hi
+60,875s: mem
+60,938s: ps
+61,003s: cap
+61,160s: mem
+62,033s: mem
+62,871s: run hello
+63,623s: tasks
+64,433s: kill 0
+65,010s: run hello
+65,867s: kill 0
+66,315s: run ..
+66,689s: run nosuch
+67,206s: ver
+67,687s: uname
+68,183s: uptime
+68,619s: ticks
+68,995s: ls
+70,182s: tasks
+70,965s: kill 0
+71,215s: kill
+71,474s: run dummy.safetensors
+71,798s: run no_such_component
+72,372s: bogus_command
+72,719s: echo ZHIST
+[A
+73,348s: [A[Bver
+73,733s: cat hello.t	
+74,112s: echo ABCD[D[Dzz
+74,349s: echo ABCD[D[D
+74,584s: echo ABCD[D[D
+74,899s: echo ABCD[D[D[D[Cz
+75,289s: echo XY[D[Czz
+75,761s: echo WXYZODOD[3~
+76,229s: [A[D[Dq
+76,689s: echo DROPMEver
+77,419s: echo MIDX[D[Duname
+77,980s: echo CSIX[ver
+78,523s: [Aver
+78,957s: echo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+79,493s: echo BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB[DZ
+80,021s: dmesg
+82,708s: dmesg -c
+83,285s: dmesg
+84,344s: dmesg 2
+84,966s: run hello
+85,651s: run spawn_exit
+90,865s: echo settle-a
+91,203s: echo settle-b
+99,221s: <nudge LF #1>
+107,227s: <nudge LF #2>
+115,308s: <nudge LF #3>
+123,366s: <nudge LF #4>
+131,388s: <nudge LF #5>
+139,445s: <nudge LF #6>
+207,320s: echo settle-c
+209,038s: tasks
+210,417s: tasks
+211,626s: run hello
+212,768s: run hello
+214,047s: run hello
+215,295s: tasks
+216,451s: run hello
+217,030s: tasks
+218,268s: kill 0
+218,978s: tasks
+220,241s: run hello
+221,492s: tasks
+222,644s: kill 0
+223,410s: kill 1
+224,225s: kill 2
+224,938s: kill 3
+225,516s: tasks
+226,839s: run hello
+227,857s: run hello
+228,845s: kill 1
+229,466s: tasks
+230,554s: run spawn_exit
+237,380s: echo settle-d
+237,752s: tasks
+245,766s: <nudge LF #1>
+253,796s: <nudge LF #2>
+261,817s: <nudge LF #3>
+269,819s: <nudge LF #4>
+277,869s: <nudge LF #5>
+285,927s: <nudge LF #6>
+373,648s: tasks

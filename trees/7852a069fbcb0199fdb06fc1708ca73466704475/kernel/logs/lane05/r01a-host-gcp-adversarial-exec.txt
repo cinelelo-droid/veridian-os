@@ -1,0 +1,301 @@
+25 |     pack_chunk_words, splice_write_chunk, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK,
+45 | #[cfg(any(test, feature = "r02b-i1-logical-topology"))]
+7050 | #[cfg(feature = "bringup-self-tests")]
+27 | use crate::pci::device::Bdf;
+758 |     #[cfg(any(feature = "virtio", test))]
+1843 |     #[cfg(any(feature = "virtio", test))]
+6361 |     #[cfg(any(feature = "virtio", test))]
+6385 |     #[cfg(any(feature = "virtio", test))]
+6947 |         #[cfg(any(test, feature = "r02b-i1-logical-topology"))]
+1083 | #[cfg(all(target_os = "none", feature = "r02b-i3af0e-hpet-temp-enable"))]
+1193 | #[cfg(all(target_os = "none", feature = "r02b-i3af0e-hpet-temp-enable"))]
+1393 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+1528 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+16 |     ACPI_PM_TIMER_FREQUENCY_HZ, FadtError, PmTimerAddressSpace, PmTimerDescriptor, PmTimerWidth,
+18 | use crate::mm::address::DIRECT_MAP_OFFSET;
+661 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+754 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+537 |     #[cfg(feature = "r02b-i3af-hpet-period-zero")]
+542 |     #[cfg(feature = "r02b-i3af-calculation-overflow")]
+547 |     #[cfg(feature = "r02b-i3af-frequency-zero")]
+554 |     #[cfg(not(feature = "r02b-i3af-hpet-period-zero"))]
+560 |     #[cfg(feature = "r02b-i3af-hpet-target-overflow")]
+573 |     #[cfg(feature = "r02b-i3af-calibration-unstable")]
+598 |     #[cfg(feature = "r02b-i3af-watchdog-expired")]
+607 |     #[cfg(feature = "r02b-i3af-tsc-nonmonotonic")]
+622 |         #[cfg(feature = "r02b-i3af-hpet-backwards")]
+42 |     #[cfg(feature = "pi-inheritance")]
+68 |     #[cfg(feature = "pi-inheritance")]
+139 |     #[cfg(feature = "pi-inheritance-order")]
+170 |     #[cfg(feature = "pi-inheritance-order")]
+178 |     #[cfg(feature = "pi-inheritance-order")]
+195 |     #[cfg(feature = "pi-inheritance-order")]
+56 |             #[cfg(feature = "pi-inheritance")]
+121 |         #[cfg(feature = "pi-inheritance")]
+233 |         #[cfg(feature = "pi-inheritance-order")]
+254 |         #[cfg(not(feature = "pi-inheritance-order"))]
+277 |             #[cfg(feature = "pi-inheritance")]
+322 |             #[cfg(feature = "pi-inheritance")]
+297 |                 #[cfg(feature = "pi-inheritance")]
+372 |         #[cfg(feature = "pi-inheritance")]
+383 |         #[cfg(feature = "pi-inheritance-order")]
+405 |         #[cfg(not(feature = "pi-inheritance-order"))]
+428 |             #[cfg(feature = "pi-inheritance")]
+478 |             #[cfg(feature = "pi-inheritance")]
+448 |                 #[cfg(feature = "pi-inheritance")]
+500 |         #[cfg(feature = "pi-inheritance-order")]
+572 |         #[cfg(feature = "pi-inheritance")]
+545 |             #[cfg(feature = "pi-inheritance")]
+589 |         #[cfg(feature = "pi-inheritance-order")]
+661 |         #[cfg(feature = "pi-inheritance")]
+638 |             #[cfg(feature = "pi-inheritance")]
+778 |         #[cfg(feature = "pi-inheritance")]
+97 |     !cfg!(feature = "alloc")
+117 |         assert!(is_no_alloc() || cfg!(feature = "alloc"));
+ --> src\virtio_tests\handoff.rs:3:50
+3 | use crate::cap::capability::{CapRights, CapType, Capability};
+ --> src\virtio_tests\handoff.rs:7:5
+7 |     AuthorityRange, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity, DmaBufferKind,
+381 | #[cfg(feature = "vspace-map-anon")]
+315 |     #[cfg(feature = "hypervisor-vmx")]
+319 |     #[cfg(feature = "hypervisor-svm")]
+334 |     #[cfg(feature = "hypervisor-vmx")]
+338 |     #[cfg(feature = "hypervisor-svm")]
+352 |     #[cfg(feature = "hypervisor-vmx")]
+354 |     #[cfg(feature = "hypervisor-svm")]
+585 |         #[cfg(feature = "hypervisor-vmx")]
+603 |         #[cfg(feature = "hypervisor-svm")]
+624 |             #[cfg(feature = "hypervisor-vmx")]
+629 |             #[cfg(feature = "hypervisor-svm")]
+658 |             #[cfg(feature = "hypervisor-vmx")]
+663 |             #[cfg(feature = "hypervisor-svm")]
+695 |             #[cfg(feature = "hypervisor-vmx")]
+702 |             #[cfg(feature = "hypervisor-svm")]
+742 |             #[cfg(feature = "hypervisor-svm")]
+754 |             #[cfg(feature = "hypervisor-vmx")]
+786 |             #[cfg(feature = "hypervisor-vmx")]
+792 |             #[cfg(feature = "hypervisor-svm")]
+841 |             #[cfg(feature = "hypervisor-vmx")]
+847 |             #[cfg(feature = "hypervisor-svm")]
+979 |                 #[cfg(feature = "hypervisor-vmx")]
+987 |                 #[cfg(feature = "hypervisor-svm")]
+1031 |             #[cfg(feature = "hypervisor-svm")]
+1036 |             #[cfg(feature = "hypervisor-vmx")]
+1094 |             #[cfg(feature = "hypervisor-vmx")]
+1105 |             #[cfg(feature = "hypervisor-svm")]
+1262 |     #[cfg(feature = "hypervisor-vmx")]
+1264 |     #[cfg(feature = "hypervisor-svm")]
+1284 |         feature = "hypervisor-common",
+1285 |         any(feature = "hypervisor-vmx", feature = "hypervisor-svm")
+1285 |         any(feature = "hypervisor-vmx", feature = "hypervisor-svm")
+1353 |         feature = "hypervisor-common",
+1354 |         not(any(feature = "hypervisor-vmx", feature = "hypervisor-svm"))
+1354 |         not(any(feature = "hypervisor-vmx", feature = "hypervisor-svm"))
+1368 |     #[cfg(not(feature = "hypervisor-common"))]
+1385 |             #[cfg(feature = "hypervisor-svm")]
+1395 |             #[cfg(not(feature = "hypervisor-svm"))]
+1399 |             #[cfg(feature = "hypervisor-vmx")]
+1406 |             #[cfg(not(feature = "hypervisor-vmx"))]
+1418 |             #[cfg(feature = "hypervisor-svm")]
+1422 |             #[cfg(not(feature = "hypervisor-svm"))]
+1426 |             #[cfg(feature = "hypervisor-vmx")]
+1435 |             #[cfg(not(feature = "hypervisor-vmx"))]
+1447 |         #[cfg(feature = "hypervisor-svm")]
+1461 |         #[cfg(feature = "hypervisor-vmx")]
+19 |     use crate::dma_domain::{DmaDomainError, DmaDomainLifecycle, DmaDomainObject};
+23 |         DmaDomainGeneration, DmaDomainId, DmaDomainToken, MemoryDomainId,
+12 |     use crate::cap::space::{CapabilitySpace, ParentRef};
+22 |     use crate::cap::untyped::UntypedMemory;
+24 |     use crate::mm::address::PhysAddr;
+1752 |         use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
+1616 |                 Err(err) => {
+2885 |         let Some(domain) = self.dma_domain_object(domain_id) else {
+3022 |             let domain_id = domain_cap.object_ref;
+6730 |             if let Err(reason) = vcpu.detach() {
+6831 |         let run_cpu_mask = if let Some(gmem) = self.gmem_object(gmem_id) {
+6842 |                 Err(reason) => {
+62 |             Err(err) => {
+80 |     let header = unsafe { phys_slice(phys, SDT_HEADER_LEN)? };
+86 |     let full = unsafe { phys_slice(phys, length as usize)? };
+100 |     unsafe { phys_slice(desc.phys, desc.length as usize) }
+142 |             Err(err) => {
+153 |                     let base = read_u64(slice, 8).unwrap_or(0);
+154 |                     let proximity = read_u32(slice, 16).unwrap_or(0);
+ 97 |                 | (Self::CounterProgressObserved, Self::RestoreWritten)
+...
+103 |                 | (Self::CounterProgressObserved, Self::RestoreWritten)
+1107 |     let mut seen_count = 0usize;
+4426 |         let mut zero = legacy_fadt_24(0);
+4430 |         let mut io_big = extended_fadt_32(0x1_0000);
+5576 |         apic[1] = 99;
+346 |             Err(err) => {
+467 |     let (mut space, root) = fresh_space();
+682 |         let mask = self
+1054 |         let mut latch = self.latch.lock();
+113 |         let (vm_id, gmem_id, gmem_cptr, frame_cptr) = model_vm_with_gmem(&mut space, root, destination);
+138 |         let (vm_id, gmem_id, gmem_cptr, frame_cptr) = model_vm_with_gmem(&mut space, root, destination);
+240 |         let (vm_id, gmem_id, gmem_cptr, frame_cptr) = model_vm_with_gmem(&mut space, root, destination);
+260 |         let (vm_id, gmem_id, gmem_cptr, frame_cptr) = model_vm_with_gmem(&mut space, root, destination);
+307 |         let (_vm_id, _vcpu_id, vcpu_cptr) = model_vm_with_vcpu(&mut space, root, destination);
+78 |         let (mut space, root, dest) = fresh_space();
+154 |         let (mut space, root, dest) = fresh_space();
+172 |         let (mut space, root, dest) = fresh_space();
+329 |         let (mut space, root, dest) = fresh_space();
+377 |         let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+99 |         let dma_cptr = dest_cptr(5);
+207 |         let (mut space, root, dest) = fresh_space();
+322 |         let (mut space, root, _destination) = fresh_space();
+57 |         let stale_foreign_cap = space.test_slot_cap(destination, 5).unwrap();
+97 |         let (mut space, root_a, _root_b) = fresh_two_roots();
+205 |         let notif_id = space
+45 |         let root_id = root_cap.object_ref;
+280 |         let ep_cap = space
+158 |         let (mut space, root_a, _root_b) = fresh_two_roots();
+199 | impl FrameObject {
+...
+275 |     pub(crate) fn update_mapping_flags(&mut self, mapping: FrameMapping, new_flags: u64) -> bool {
+307 | impl TcbObject {
+...
+312 |     pub(crate) fn set_priority(&mut self, priority: u8) {
+...
+316 |     pub(crate) fn bound_thread_idx(&self) -> Option<usize> {
+ 763 | impl CapabilitySpace {
+...
+ 876 |     pub(crate) fn untyped_object_mut(&mut self, id: u64) -> Option<&mut UntypedMemory> {
+...
+4677 |     pub(crate) fn test_dma_domain_generation(&self, id: u64) -> u32 {
+4945 | pub(crate) fn remove_timed_out_thread_from_ipc_queues(thread_idx: usize, generation: u64) -> bool {
+5036 | pub(crate) fn cap_owns_phys(phys: crate::mm::address::PhysAddr) -> bool {
+5044 | pub(crate) fn drop_dead_vspace_records(root: crate::mm::address::PhysAddr) {
+24 | const REG_GENERAL_CAPABILITIES: u64 = 0x00;
+25 | const REG_GENERAL_CONFIGURATION: u64 = 0x10;
+26 | const REG_MAIN_COUNTER: u64 = 0xF0;
+261 | pub(crate) const FAULT_REPLY_RESTART_AT: u64 = 2;
+262 | pub(crate) const FAULT_REPLY_PATCH_CONTEXT: u64 = 3;
+263 | pub(crate) const FAULT_PATCH_RIP: u64 = 1 << 0;
+264 | pub(crate) const FAULT_PATCH_RSP: u64 = 1 << 1;
+265 | pub(crate) const FAULT_PATCH_RFLAGS: u64 = 1 << 2;
+266 | pub(crate) const FAULT_PATCH_RAX: u64 = 1 << 3;
+267 | pub(crate) const FAULT_PATCH_KNOWN_BITS: u64 =
+ --> src\syscall\..\..\..\..\src\syscall\helpers.rs:9:15
+9 | pub(super) fn thread_tid(thread_idx: usize) -> Option<u64> {
+227 | pub(super) fn decode_vspace_root_for_caller(
+306 | pub(super) fn release_provisioned_user_stack(
+466 | pub(crate) fn write_recv_output_to_vspace(
+560 | pub(super) fn try_deposit_received_caps(
+1382 | pub(crate) fn provision_vm_state(probe: &BackendProbe) -> Result<VmBackendState, VmmError> {
+1415 | pub(crate) fn provision_gmem_state(probe: &BackendProbe) -> Result<GmemBackendState, VmmError> {
+43 |     const fn dest_cptr(slot: u64) -> u64 {
+running 111 tests
+test gcp_channel_tests::tests::channel_clear_tx_models_fifo_reset ... ok
+test gcp_channel_tests::tests::channel_deadline_timeout_fails_closed ... ok
+test gcp_channel_tests::tests::channel_conflicting_second_hello_fails_closed ... ok
+test gcp_channel_tests::tests::channel_corrupt_frame_is_stream_rejected_and_session_survives ... ok
+test gcp_channel_tests::tests::channel_arm_after_ready_is_invalid_transition ... ok
+test gcp_channel_tests::tests::channel_classification_is_structural_but_admission_is_semantic ... ok
+test gcp_channel_tests::tests::channel_cancel_request_gets_a_ledger_response_on_the_wire ... ok
+test gcp_channel_tests::tests::channel_disjoint_version_offers_still_commit_features ... ok
+test gcp_channel_tests::tests::channel_duplicate_orphan_and_stale_frames_meet_their_verdicts ... ok
+test gcp_channel_tests::tests::channel_duplicate_peer_hello_is_harmless ... ok
+test gcp_channel_tests::tests::channel_exec_before_any_hello_is_refused ... ok
+test gcp_channel_tests::tests::channel_exec_after_failed_session_is_refused ... ok
+test gcp_channel_tests::tests::channel_exec_duplicate_request_id_is_answered_again ... ok
+test gcp_channel_tests::tests::channel_exec_output_pre_ready_is_silent_refusal ... ok
+test gcp_channel_tests::tests::channel_exec_payload_corruption_is_an_exec_error ... ok
+test gcp_channel_tests::tests::channel_exec_refused_when_peer_did_not_offer_bit ... ok
+test gcp_channel_tests::tests::channel_exec_round_trips_answer_in_request_order ... ok
+test gcp_channel_tests::tests::channel_fail_closes_ready_session_retroactively ... ok
+test gcp_channel_tests::tests::channel_frames_after_fail_are_counted_and_refused_inactive ... ok
+test gcp_channel_tests::tests::channel_future_epoch_peer_hello_fails_closed ... ok
+test gcp_channel_tests::tests::channel_guest_peer_handshake_kinds_never_move_the_session ... ok
+test gcp_channel_tests::tests::channel_guest_peer_duplicate_request_replays_response ... ok
+test gcp_channel_tests::tests::channel_guest_peer_conflicting_nonce_hello_teardown_semantics ... ok
+test gcp_channel_tests::tests::channel_guest_peer_id_sentinels_refuse_at_every_layer ... ok
+test gcp_channel_tests::tests::channel_guest_peer_request_after_guest_shutdown_refused ... ok
+test gcp_channel_tests::tests::channel_guest_peer_refusal_response_crosses ... ok
+test gcp_channel_tests::tests::channel_guest_peer_malformed_frames_resync_without_corruption ... ok
+test gcp_channel_tests::tests::channel_guest_side_role_stays_unbound_and_refuses ... ok
+test gcp_channel_tests::tests::channel_guest_peer_response_after_teardown_never_reopens ... ok
+test gcp_channel_tests::tests::channel_guest_peer_requests_correlate_out_of_order ... ok
+test gcp_channel_tests::tests::channel_guest_peer_replay_and_conflict_at_both_hops ... ok
+test gcp_channel_tests::tests::channel_guest_peer_wrong_epoch_frames_refused_at_both_hops ... ok
+test gcp_channel_tests::tests::channel_guest_peer_round_trip_completes_both_ledgers ... ok
+test gcp_channel_tests::tests::channel_heartbeat_is_admitted_by_the_monitor ... ok
+test gcp_channel_tests::tests::channel_hello_exchange_over_byte_stream ... ok
+test gcp_channel_tests::tests::channel_guest_peer_shutdown_round_trip_closes ... ok
+test gcp_channel_tests::tests::channel_hello_with_unknown_feature_bit_is_rejected ... ok
+test gcp_channel_tests::tests::channel_hello_with_wrong_flags_is_stream_noise ... ok
+test gcp_channel_tests::tests::channel_linux_guest_agent_exec_mode_dispatches ... ok
+test gcp_channel_tests::tests::channel_linux_guest_agent_noexec_probe_refused ... ok
+test gcp_channel_tests::tests::channel_linux_guest_agent_hello_drives_ready ... ok
+test gcp_channel_tests::tests::channel_oversized_and_giant_declared_lengths_are_skipped ... ok
+test gcp_channel_tests::tests::channel_guest_peer_response_past_deadline_is_late ... ok
+test gcp_channel_tests::tests::channel_inbound_window_full_refuses_bounded ... ok
+test gcp_channel_tests::tests::channel_peer_hello_before_arm_is_sequencing_error ... ok
+test gcp_channel_tests::tests::channel_peer_cannot_force_unoffered_exec_bit ... ok
+test gcp_channel_tests::tests::channel_outbound_window_full_refuses_bounded_not_wrap ... ok
+test gcp_channel_tests::tests::channel_peer_claiming_supervisor_role_fails_closed ... ok
+test gcp_channel_tests::tests::channel_pre_ready_exec_request_gets_invalid_state_on_wire ... ok
+test gcp_channel_tests::tests::channel_pre_ready_request_is_classified_and_refused_inactive ... ok
+test gcp_channel_tests::tests::channel_post_ready_frames_are_classified_and_accounted ... ok
+test gcp_channel_tests::tests::channel_ready_session_ignores_negotiation_deadline ... ok
+test gcp_channel_tests::tests::channel_registry_frame_on_exec_session_still_classifies ... ok
+test gcp_channel_tests::tests::channel_post_ready_exec_admitted_and_stub_answers ... ok
+test gcp_channel_tests::tests::channel_rearm_requeues_identical_hello_for_retry ... ok
+test gcp_channel_tests::tests::channel_registry_payload_schema_is_an_admission_verdict ... ok
+test gcp_channel_tests::tests::channel_send_deadline_at_top_of_tick_space ... ok
+test gcp_channel_tests::tests::channel_response_for_never_sent_id_is_still_orphan ... ok
+test gcp_channel_tests::tests::channel_send_duplicate_payloads_allocate_distinct_outstanding ... ok
+test gcp_channel_tests::tests::channel_send_request_before_ready_is_refused_inactive ... ok
+test gcp_channel_tests::tests::channel_send_request_emits_wire_frame_and_response_admits ... ok
+test gcp_channel_tests::tests::channel_guest_peer_both_ledgers_fill_and_refuse_at_bounds ... ok
+test gcp_channel_tests::tests::channel_send_request_deadline_expires_on_tick ... ok
+test gcp_channel_tests::tests::channel_send_request_passes_through_the_trackers_verdicts ... ok
+test gcp_channel_tests::tests::channel_shutdown_request_is_refused_and_never_closes_the_channel ... ok
+test gcp_channel_tests::tests::channel_send_request_truncated_by_tx_queue_is_not_sent ... ok
+test gcp_channel_tests::tests::channel_stale_epoch_peer_hello_fails_closed ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_admission_requires_negotiated_bit ... ok
+test gcp_channel_tests::tests::channel_tick_regression_is_counted_and_survivable ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_argv_count_bound_enforced ... ok
+test gcp_channel_tests::tests::channel_telemetry_floor_at_top_of_sequence_space ... ok
+test gcp_channel_tests::tests::channel_telemetry_conflicting_duplicate_is_refused ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_argv_interior_nul_and_empty_rejected ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_argv_per_arg_length_bound_enforced ... ok
+test gcp_channel_tests::tests::channel_tx_overflow_truncates_and_counts ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_argv_total_blob_bound_enforced ... ok
+test gcp_channel_tests::tests::channel_two_frames_in_one_feed_are_both_consumed ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_bit_negotiated_only_when_both_advertise ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_command_decode_rejects_malformed_blob ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_command_request_roundtrip ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_command_over_stream_roundtrip ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_dispatch_wrong_shape_and_non_exec ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_frame_encoders_refuse_tiny_output ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_message_type_predicate ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_not_implemented_response_roundtrip_on_wire ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_output_bounds_and_interlocks ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_output_event_roundtrip ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_response_status_without_payload ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_result_field_interlocks ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_result_roundtrip_exited ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_stub_dispatch_answers_not_implemented ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_wrong_flag_shapes_rejected ... ok
+test gcp_exec_tests::tests::exec_enabled::exec_session_end_to_end_over_wire ... ok
+test gcp_exec_tests::tests::extension_kinds_rejected_by_shipped_classifier ... ok
+test gcp_exec_tests::tests::exec_enabled::malformed_exec_frame_resyncs_stream ... ok
+test gcp_exec_tests::tests::negotiation_happy_path_commits_intersection ... ok
+test gcp_exec_tests::tests::extension_frame_survives_stream_but_never_dispatches ... ok
+test gcp_exec_tests::tests::negotiation_masks_unoffered_and_unknown_bits ... ok
+test gcp_exec_tests::tests::negotiation_rejects_duplicate_hello ... ok
+test gcp_exec_tests::tests::negotiation_requires_send_first_and_valid_deadline ... ok
+test gcp_exec_tests::tests::negotiation_timeout_fails_closed ... ok
+test gcp_exec_tests::tests::oversized_declared_frame_is_skipped_by_stream ... ok
+test gcp_exec_tests::tests::negotiation_wire_glue_roundtrip_over_stream ... ok
+test gcp_exec_tests::tests::unflagged_extension_kind_rejected_at_decode_and_resyncs ... ok
+test gcp_exec_tests::tests::unflagged_extension_kind_fails_header_construction ... ok
+test guest_control::wire::tests::gcp4_payloads_have_stable_golden_vectors_and_exact_validation ... ok
+test guest_control::state::tests::gcp5_request_namespaces_are_direction_scoped_and_feature_gated ... ok
+test guest_control::wire::tests::gcp4_payloads_reject_targets_reserved_values_and_truncation ... ok
+test guest_control::wire::tests::gcp5_payloads_roundtrip_and_service_frames_are_golden ... ok
+test guest_control::wire::tests::gcp6_resource_payloads_are_fixed_width_bounded_and_roundtrip ... ok
+test guest_control::state::tests::coordinators_commit_ledger_and_registry_atomically_for_gcp5_and_gcp6 ... ok
+test result: ok. 111 passed; 0 failed; 0 ignored; 0 measured; 1640 filtered out; finished in 0.01s

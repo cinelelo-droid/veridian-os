@@ -1,0 +1,40 @@
+# SANDBOX-DRIFT-1 inspection: platform-adapters-p2
+# Seal (parent): e00a0e6
+# Drift commit : db689b9  (+1 ahead of seal)
+# Generated 2026-08-29T11:55:49Z
+
+## Commit metadata
+db689b9e9c0f408d174685e0dd27c1fd080dcf9b
+Leonardo <leo1.lourenco@hotmail.com>
+Fri Jul 17 15:44:10 2026 +0100
+docs: reconcile exact final P2 inventory
+
+Record measured adapter 1004 / workspace 1256 / doc-tests 0, document R10D
+MCFG-only final x86 pipelines, and keep pre-R10C 998/1250 as historical only.
+
+
+## Files changed (name-status)
+M	P2_FINAL_MANIFEST.sha256
+M	PHASE_STATUS.md
+M	README.md
+M	RELEASE_NOTES.md
+M	docs/P2_FINAL_ACCEPTANCE.md
+M	docs/P2_TEST_INVENTORY.md
+
+## Diffstat
+ PHASE_STATUS.md             | 17 +++++++++--------
+ README.md                   |  2 +-
+ RELEASE_NOTES.md            |  8 ++++++++
+ docs/P2_FINAL_ACCEPTANCE.md | 20 ++++++++++++++------
+ docs/P2_TEST_INVENTORY.md   | 23 +++++++++++++++++------
+ 6 files changed, 58 insertions(+), 30 deletions(-)
+
+## Classification
+All 6 changed files are documentation / manifest / status files:
+  P2_FINAL_MANIFEST.sha256, PHASE_STATUS.md, README.md, RELEASE_NOTES.md,
+  docs/P2_FINAL_ACCEPTANCE.md, docs/P2_TEST_INVENTORY.md
+Zero .rs / Cargo.toml / build script changes.
+
+## Verdict: EVIDENCE-ONLY (no code)
+Per R4: REPORTED, NOT adopted unilaterally. No code from db689b9 is needed
+for the port (source code is identical at seal e00a0e6). Architect decides.

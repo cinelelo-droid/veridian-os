@@ -1,0 +1,28 @@
+timestamp=2026-09-05T20:47:12+01:00
+runner=reverify
+head=90ad61463314043b847f15fe584f2b556ae66933
+--- default ---
+cmd: cargo build -p veridian-kernel --target x86_64-unknown-none
+
+warning: `veridian-kernel` (bin "veridian-kernel") generated 403 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 26 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.56s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 2`
+exit=0
+--- r2 ---
+cmd: cargo build -p veridian-kernel --target x86_64-unknown-none --features r02b-i3ar2-linearizable
+
+warning: `veridian-kernel` (bin "veridian-kernel") generated 350 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 25 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.43s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 2`
+exit=0
+--- storage-d1 ---
+cmd: cargo build -p veridian-kernel --target x86_64-unknown-none --features storage-d1
+For more information about this error, try `rustc --explain E0133`.
+warning: `veridian-kernel` (bin "veridian-kernel") generated 1083 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 46 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.72s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 2`
+exit=0
+overall_done

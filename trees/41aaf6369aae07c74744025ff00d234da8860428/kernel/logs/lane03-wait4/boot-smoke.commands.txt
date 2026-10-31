@@ -1,0 +1,23 @@
+29,607s: <blank LF>
+34,522s: help
+64,800s: echo hi
+64,876s: mem
+64,952s: ps
+65,015s: cap
+65,170s: mem
+73,288s: <nudge LF #1>
+73,527s: mem
+81,605s: <nudge LF #1>
+81,777s: run hello
+82,544s: tasks
+90,587s: <nudge LF #1>
+90,744s: kill 0
+98,779s: <nudge LF #1>
+106,822s: <nudge LF #2>
+114,893s: <nudge LF #3>
+122,902s: <nudge LF #4>
+130,955s: <nudge LF #5>
+139,015s: <nudge LF #6>
+147,072s: <resend #1: kill 0>
+155,119s: <resend #2: kill 0>
+163,123s: <resend #3: kill 0>

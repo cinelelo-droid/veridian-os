@@ -1,0 +1,42 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  VeridianOS headless boot-smoke gate
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane06
+[CI-BOOT-SMOKE]  logs:     C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run10
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] markers: profile 'storage' -> 16 expected markers
+[CI-BOOT-SMOKE] markers: gating on 16 ordered marker(s) via -Markers
+[CI-BOOT-SMOKE] kernel features: storage-d1 (forwarded to kernel build)
+[CI-BOOT-SMOKE] note: -KernelFeatures ignored under -SkipBuild (existing ESP reused)
+[CI-BOOT-SMOKE] QEMU: C:\Program Files\qemu\qemu-system-x86_64.exe
+[CI-BOOT-SMOKE] OVMF: present
+[CI-BOOT-SMOKE] build: SKIPPED (-SkipBuild)
+[CI-BOOT-SMOKE] qemu: launching (cap 120s, serial -> C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run10\boot-smoke.serial.log)
+[CI-BOOT-SMOKE] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe -m 256M -monitor none -no-reboot -no-shutdown -chardev "socket,id=ci_serial,host=127.0.0.1,port=60616,server=on,wait=on,logfile=C:/Users/leo1l/Haze/repos/veridian-wt/lane06/kernel/logs/lane06/determinism/residual-storage-N10/run10/boot-smoke.serial.log" -serial chardev:ci_serial -bios C:\Users\leo1l\Haze\repos\veridian-wt\lane06\target\ovmf\OVMF.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\lane06\target\esp -display none -cpu qemu64,+nx -smp 1 -machine q35 -cpu max -device intel-iommu,dma-translation=on -drive file=C:/Users/leo1l/Haze/repos/veridian-wt/lane06/kernel/logs/lane06/determinism/residual-storage-N10/storage-d1.scratch.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on
+System.Threading.Tasks.VoidTaskResult
+[CI-BOOT-SMOKE] marker 1/16 @1,7s: [BOOT] VeridianOS Bootloader
+[CI-BOOT-SMOKE] marker 2/16 @2,1s: [KERN] VeridianOS boot
+[CI-BOOT-SMOKE] marker 3/16 @2,1s: [KERN] BootInfo validated
+[CI-BOOT-SMOKE] marker 4/16 @2,7s: [KERN] Memory management initialized
+[CI-BOOT-SMOKE] marker 5/16 @2,7s: [PCI] device bdf=
+[CI-BOOT-SMOKE] marker 6/16 @2,8s: [D1] blk device found
+[CI-BOOT-SMOKE] marker 7/16 @2,8s: [PHASE4] virtio-pci transport initialized
+[CI-BOOT-SMOKE] marker 8/16 @2,8s: [PHASE4] broker provisioned virtio-blk
+[CI-BOOT-SMOKE] marker 9/16 @2,8s: [D1] broker grant complete
+[CI-BOOT-SMOKE] marker 10/16 @2,9s: VeridianOS Phase V: Userland Transition
+[CI-BOOT-SMOKE] marker 11/16 @2,9s: [KERN] Found initramfs
+[CI-BOOT-SMOKE] marker 12/16 @3,4s: [LOADER] Process spawned and scheduled
+[CI-BOOT-SMOKE] marker 13/16 @3,4s: [SCHED] Scheduler started
+[CI-BOOT-SMOKE] marker 14/16 @3,5s: [init] Initramfs loaded successfully at ring 3!
+[CI-BOOT-SMOKE] marker 15/16 @3,5s: [init] Found and spawning 'registry.elf'
+[CI-BOOT-SMOKE] marker 16/16 @4,6s: [init] Found and spawning 'llm_agent.elf'
+[CI-BOOT-SMOKE] qemu: stopping pid 14400
+
+[CI-BOOT-SMOKE] ------------------------------------------------------------
+[CI-BOOT-SMOKE] RESULT: FAIL
+[CI-BOOT-SMOKE] detail: BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-SMOKE] exit code: 3
+[CI-BOOT-SMOKE] markers: 16/16 ordered
+[CI-BOOT-SMOKE] serial log: C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run10\boot-smoke.serial.log
+[CI-BOOT-SMOKE] injected commands: C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run10\boot-smoke.commands.txt
+[CI-BOOT-SMOKE] timing: build 0,0s + boot 10,2s = gate 10,2s; total incl. lock waits 10,4s
+[CI-BOOT-SMOKE] ------------------------------------------------------------

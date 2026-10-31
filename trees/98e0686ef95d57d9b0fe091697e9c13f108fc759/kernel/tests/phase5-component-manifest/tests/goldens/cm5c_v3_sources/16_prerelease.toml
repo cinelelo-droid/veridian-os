@@ -1,0 +1,8 @@
+manifest_version = "3.0"
+component_id = "org.example.cm5c.case-16-prerelease"
+component_version = "7.8.9-alpha.1"
+architecture = "x86_64"
+execution_backend = "native"
+[entrypoint]
+kind = "native_symbol"
+target = "main"

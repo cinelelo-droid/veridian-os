@@ -1,0 +1,127 @@
+LANE-03 NATURAL-EXIT REAP — EVIDENCE SUMMARY
+============================================
+Branch: lane/03-proc-ipc   Worktree: lane03   Date: 2026-10-17
+
+TASK
+----
+A `run <name>`-spawned component that terminates ITSELF
+(SYS_PROCESS_EXIT, no `kill`) must reclaim its dynamic spawn row:
+LIVE -> DRAINING -> FREE with the same revoke ordering as `kill`,
+disappear from `tasks`, and hand the row to the next `run` under
+lowest-free allocation. Prior gap: only an explicit `kill` reclaimed a
+row; a self-exited component wedged the row LIVE forever.
+
+DETECTION POINT (chosen after kernel investigation)
+---------------------------------------------------
+- This checkout has NO SYS_TCB_STATE syscall (abi.rs ends at the
+  reserved DMA range, 68/69) and NO death-notification path.
+- What DOES exist: the kernel's pending-exit reaper.
+  SYS_PROCESS_EXIT records (thread_idx, generation, vspace) in
+  PENDING_EXIT_VSPACES, blocks the caller Inactive, and the
+  post-switch reaper (clear_last_switched_out -> reap_exited_thread ->
+  delete_thread) frees the scheduler slot, destroys the VSpace, and
+  unbinds the dead generation's TCB-OBJECT binding generation-exactly.
+- Therefore the observable contract for init is the TCB-object binding:
+  bound_thread_live_idx() -> None once the reaper ran. Every SYS_TCB_*
+  verb on init's retained mint-root TCB cap (slot 251+row*10) reduces
+  to that probe — spawn_row_alive() uses SYS_TCB_SET_PRIORITY(128),
+  idempotent for a live child.
+- sweep_spawn_rows() runs at the top of EVERY spawn-srv request
+  (init/src/main.rs:5277, invoked :5390 in handle_spawn_request):
+  bounded, nonblocking, request-driven — no timer, no notification
+  plumbing. A dead-probed LIVE row now drains in the SAME pass:
+  begin_drain -> spawn_reap_row (child-CNode subtree + endpoint/scratch
+  mint roots; TCB cap kept, never double-deleted) -> finish_drain.
+  A refused revoke leaves the row DRAINING for the next request —
+  deferred FREE, never resurrected.
+
+KERNEL-SIDE FIX (the gate caught this; see FAIL-then-PASS below)
+----------------------------------------------------------------
+SYS_PROCESS_EXIT could never succeed for a supervised component:
+`destroy_cspace` Phase 4 refuses when the root CNode is still named by
+a foreign cap — init's mint root at slot 250+row*10 exists precisely so
+init can revoke the subtree later, and the dying process cannot drop a
+cap it does not own. A refused exit leaves an immortal zombie.
+
+- cap/space.rs:4940  ReclaimScope gains `retain_referenced_root`.
+- cap/space.rs:5028  destroy_cspace_self_exit() — identical teardown;
+  Phase 4 treats a foreign-referenced root as RETAINED (counted,
+  orphan-sweep eligible) instead of Err. REV-05 precedent: a
+  foreign-ownership pin is retain semantics, never a refusal. Strict
+  destroy_cspace() unchanged (flag=false) — the B-3 latch pin
+  (r19_b4.rs) still asserts the Err.
+- cap/space.rs:5485  retained root counted + mark_orphan_work(); the
+  object frees when init's sweep revokes slot 250 — verified by host
+  test.
+- cap/space.rs:6123  pub wrapper mirrors destroy_cspace() incl. the
+  dead-owner VSpace/IRQ/virtio drain points.
+- syscall/mod.rs:1564  SYS_PROCESS_EXIT calls the self-exit variant.
+  All other fail-closed preflights (TCB-bearing CSpace — A3, DMA
+  quiescence, vCPU park) still refuse; the pending-exit record is still
+  released on a real refusal.
+
+EVIDENCE PAYLOAD — spawn_exit/ (staged as spawn_exit.elf)
+----------------------------------------------------------
+Unlike `hello` (parks forever), `spawn_exit` terminates itself:
+  1. SYS_CNODE_REVOKE on its self-TCB cap (child slot 0) — the A3 exit
+     gate refuses a CSpace still owning a TCB object.
+  2. SYS_PROCESS_EXIT.
+Every step prints on serial; a refused exit would leave the component
+parked-LIVE and the gate would fail loudly.
+
+HOST EVIDENCE (neutral cwd to escape .cargo/config.toml discovery)
+------------------------------------------------------------------
+- cargo check -p init / -p veridian-kernel: clean (warnings only).
+- init/tests/exec-loader-host: 27 passed, 0 failed — new dynrows pins:
+  natural_exit_reclaimed_row_is_lowest_free_for_respawn,
+  natural_exit_drain_keeps_tcb_warm_for_rebind.
+  (exec-loader-host.dynrows.txt)
+- kernel/tests/r01a-host: 1604 passed, 0 failed, 19 ignored.
+  lane03_dyn_spawn_reap: 11/11 — new pins:
+  exit_path_delete_does_not_double_record_pending_exit,
+  exit_reaped_thread_dead_to_supervisor_probe_but_rebindable,
+  self_exit_destroy_retains_supervisor_referenced_root.
+  (r01a-host.lane03_dyn_spawn_reap.txt, r01a-host.summary.txt)
+
+SCRIPTED-GATE EVIDENCE (tools/ci-boot-smoke.ps1 -ScriptedShell -Smp 1)
+--------------------------------------------------------------------
+Gate steps appended to the scripted shell:
+  run spawn_exit -> tasks -> tasks -> run hello   (expected 'spawned row 1')
+
+FIRST RUN — FAIL (before the destroy_cspace_self_exit kernel change):
+  [SX] exiting
+  [SYSCALL] SYS_PROCESS_EXIT: cspace destroy: root CNode still
+          referenced after teardown
+  tasks:  [1] spawn_exit tcb_slot=261 spawned      <- zombie row
+  run hello -> [spawn-srv] spawned row 2           <- expected 'row 1';
+                                                    gate timed out loud.
+  (The gate caught the real contract violation, not a silent pass.)
+
+SECOND RUN — RESULT: PASS, 13/13 markers + 18/18 shell steps.
+Full capture: natural-exit-reap.gate.serial.txt / .commands.txt
+
+Natural exit -> sweep -> row reuse, verbatim from the serial log:
+
+  run spawn_exit
+  [spawn-srv] spawned row 1 component via `run`
+  [SX] alive tid=33
+  [SX] self-tcb cap released
+  [SX] exiting                                   <- SYS_PROCESS_EXIT OK
+
+  tasks                                          <- sweep on request top
+  [spawn-srv] row 1 thread gone — draining       <- dead-binding probe
+  [spawn-srv] row 1 reclaimed — free for reuse   <- same-pass reap
+  run-spawned tasks (1/4 rows in use):
+    [0]  hello  tcb_slot=251  spawned
+    [1..3] (free)                                <- gone from `tasks`
+
+  tasks                                          <- stays reclaimed
+
+  run hello
+  [spawn-srv] spawned row 1 component via `run`  <- ROW 1 REUSED
+  [hello] exec-loader child alive, tid=35        <- new generation on
+                                                    the warm TCB object
+
+Ordering parity with `kill <i>`: probe replaces SYS_TCB_DELETE only —
+the revoke sequence (CNode subtree, endpoint, scratch; VSpace via the
+kernel's own pending-exit reaper) is identical.

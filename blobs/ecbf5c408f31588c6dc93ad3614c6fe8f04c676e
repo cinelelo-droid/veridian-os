@@ -1,0 +1,821 @@
+ffffffff832182f0 <setup_arch>:
+ffffffff832182f0:	f3 0f 1e fa          	endbr64
+ffffffff832182f4:	41 57                	push   %r15
+ffffffff832182f6:	48 c7 c6 00 c9 28 83 	mov    $0xffffffff8328c900,%rsi
+ffffffff832182fd:	41 56                	push   %r14
+ffffffff832182ff:	41 55                	push   %r13
+ffffffff83218301:	41 54                	push   %r12
+ffffffff83218303:	49 89 fc             	mov    %rdi,%r12
+ffffffff83218306:	48 c7 c7 68 6f 6a 82 	mov    $0xffffffff826a6f68,%rdi
+ffffffff8321830d:	55                   	push   %rbp
+ffffffff8321830e:	53                   	push   %rbx
+ffffffff8321830f:	48 83 ec 28          	sub    $0x28,%rsp
+ffffffff83218313:	65 48 8b 04 25 28 00 	mov    %gs:0x28,%rax
+ffffffff8321831a:	00 00 
+ffffffff8321831c:	48 89 44 24 20       	mov    %rax,0x20(%rsp)
+ffffffff83218321:	31 c0                	xor    %eax,%eax
+ffffffff83218323:	e8 08 19 ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83218328:	e9 d4 05 07 00       	jmp    ffffffff83288901 <_einittext+0x492>
+ffffffff8321832d:	b8 34 00 00 00       	mov    $0x34,%eax
+ffffffff83218332:	88 05 e5 ae a8 ff    	mov    %al,-0x57511b(%rip)        # ffffffff82ca321d <boot_cpu_data+0x1d>
+ffffffff83218338:	e8 d3 f9 ff ff       	call   ffffffff83217d10 <idt_setup_early_traps>
+ffffffff8321833d:	e8 8e 64 00 00       	call   ffffffff8321e7d0 <early_cpu_init>
+ffffffff83218342:	e8 69 af 02 00       	call   ffffffff832432b0 <jump_label_init>
+ffffffff83218347:	e8 a4 a9 02 00       	call   ffffffff83242cf0 <static_call_init>
+ffffffff8321834c:	e8 1f 88 01 00       	call   ffffffff83230b70 <early_ioremap_init>
+ffffffff83218351:	0f b7 15 84 f7 26 00 	movzwl 0x26f784(%rip),%edx        # ffffffff83487adc <boot_params+0x1fc>
+ffffffff83218358:	89 d0                	mov    %edx,%eax
+ffffffff8321835a:	0f b6 d2             	movzbl %dl,%edx
+ffffffff8321835d:	66 c1 e8 08          	shr    $0x8,%ax
+ffffffff83218361:	c1 e0 14             	shl    $0x14,%eax
+ffffffff83218364:	09 d0                	or     %edx,%eax
+ffffffff83218366:	89 05 c4 dc 26 00    	mov    %eax,0x26dcc4(%rip)        # ffffffff83486030 <ROOT_DEV>
+ffffffff8321836c:	48 8b 05 6d f5 26 00 	mov    0x26f56d(%rip),%rax        # ffffffff834878e0 <boot_params>
+ffffffff83218373:	48 89 05 06 f5 26 00 	mov    %rax,0x26f506(%rip)        # ffffffff83487880 <screen_info>
+ffffffff8321837a:	48 8b 05 67 f5 26 00 	mov    0x26f567(%rip),%rax        # ffffffff834878e8 <boot_params+0x8>
+ffffffff83218381:	48 89 05 00 f5 26 00 	mov    %rax,0x26f500(%rip)        # ffffffff83487888 <screen_info+0x8>
+ffffffff83218388:	48 8b 05 61 f5 26 00 	mov    0x26f561(%rip),%rax        # ffffffff834878f0 <boot_params+0x10>
+ffffffff8321838f:	48 89 05 fa f4 26 00 	mov    %rax,0x26f4fa(%rip)        # ffffffff83487890 <screen_info+0x10>
+ffffffff83218396:	48 8b 05 5b f5 26 00 	mov    0x26f55b(%rip),%rax        # ffffffff834878f8 <boot_params+0x18>
+ffffffff8321839d:	48 89 05 f4 f4 26 00 	mov    %rax,0x26f4f4(%rip)        # ffffffff83487898 <screen_info+0x18>
+ffffffff832183a4:	48 8b 05 55 f5 26 00 	mov    0x26f555(%rip),%rax        # ffffffff83487900 <boot_params+0x20>
+ffffffff832183ab:	48 89 05 ee f4 26 00 	mov    %rax,0x26f4ee(%rip)        # ffffffff834878a0 <screen_info+0x20>
+ffffffff832183b2:	48 8b 05 4f f5 26 00 	mov    0x26f54f(%rip),%rax        # ffffffff83487908 <boot_params+0x28>
+ffffffff832183b9:	48 89 05 e8 f4 26 00 	mov    %rax,0x26f4e8(%rip)        # ffffffff834878a8 <screen_info+0x28>
+ffffffff832183c0:	48 8b 05 49 f5 26 00 	mov    0x26f549(%rip),%rax        # ffffffff83487910 <boot_params+0x30>
+ffffffff832183c7:	48 89 05 e2 f4 26 00 	mov    %rax,0x26f4e2(%rip)        # ffffffff834878b0 <screen_info+0x30>
+ffffffff832183ce:	48 8b 05 43 f5 26 00 	mov    0x26f543(%rip),%rax        # ffffffff83487918 <boot_params+0x38>
+ffffffff832183d5:	48 89 05 dc f4 26 00 	mov    %rax,0x26f4dc(%rip)        # ffffffff834878b8 <screen_info+0x38>
+ffffffff832183dc:	48 8b 05 3d f6 26 00 	mov    0x26f63d(%rip),%rax        # ffffffff83487a20 <boot_params+0x140>
+ffffffff832183e3:	48 89 05 16 f4 26 00 	mov    %rax,0x26f416(%rip)        # ffffffff83487800 <edid_info>
+ffffffff832183ea:	48 8b 05 37 f6 26 00 	mov    0x26f637(%rip),%rax        # ffffffff83487a28 <boot_params+0x148>
+ffffffff832183f1:	48 89 05 10 f4 26 00 	mov    %rax,0x26f410(%rip)        # ffffffff83487808 <edid_info+0x8>
+ffffffff832183f8:	48 8b 05 31 f6 26 00 	mov    0x26f631(%rip),%rax        # ffffffff83487a30 <boot_params+0x150>
+ffffffff832183ff:	48 89 05 0a f4 26 00 	mov    %rax,0x26f40a(%rip)        # ffffffff83487810 <edid_info+0x10>
+ffffffff83218406:	48 8b 05 2b f6 26 00 	mov    0x26f62b(%rip),%rax        # ffffffff83487a38 <boot_params+0x158>
+ffffffff8321840d:	48 89 05 04 f4 26 00 	mov    %rax,0x26f404(%rip)        # ffffffff83487818 <edid_info+0x18>
+ffffffff83218414:	48 8b 05 25 f6 26 00 	mov    0x26f625(%rip),%rax        # ffffffff83487a40 <boot_params+0x160>
+ffffffff8321841b:	48 89 05 fe f3 26 00 	mov    %rax,0x26f3fe(%rip)        # ffffffff83487820 <edid_info+0x20>
+ffffffff83218422:	48 8b 05 1f f6 26 00 	mov    0x26f61f(%rip),%rax        # ffffffff83487a48 <boot_params+0x168>
+ffffffff83218429:	48 89 05 f8 f3 26 00 	mov    %rax,0x26f3f8(%rip)        # ffffffff83487828 <edid_info+0x28>
+ffffffff83218430:	48 8b 05 19 f6 26 00 	mov    0x26f619(%rip),%rax        # ffffffff83487a50 <boot_params+0x170>
+ffffffff83218437:	48 89 05 f2 f3 26 00 	mov    %rax,0x26f3f2(%rip)        # ffffffff83487830 <edid_info+0x30>
+ffffffff8321843e:	48 8b 05 13 f6 26 00 	mov    0x26f613(%rip),%rax        # ffffffff83487a58 <boot_params+0x178>
+ffffffff83218445:	48 89 05 ec f3 26 00 	mov    %rax,0x26f3ec(%rip)        # ffffffff83487838 <edid_info+0x38>
+ffffffff8321844c:	48 8b 05 0d f6 26 00 	mov    0x26f60d(%rip),%rax        # ffffffff83487a60 <boot_params+0x180>
+ffffffff83218453:	48 89 05 e6 f3 26 00 	mov    %rax,0x26f3e6(%rip)        # ffffffff83487840 <edid_info+0x40>
+ffffffff8321845a:	48 8b 05 07 f6 26 00 	mov    0x26f607(%rip),%rax        # ffffffff83487a68 <boot_params+0x188>
+ffffffff83218461:	48 89 05 e0 f3 26 00 	mov    %rax,0x26f3e0(%rip)        # ffffffff83487848 <edid_info+0x48>
+ffffffff83218468:	48 8b 05 01 f6 26 00 	mov    0x26f601(%rip),%rax        # ffffffff83487a70 <boot_params+0x190>
+ffffffff8321846f:	48 89 05 da f3 26 00 	mov    %rax,0x26f3da(%rip)        # ffffffff83487850 <edid_info+0x50>
+ffffffff83218476:	48 8b 05 fb f5 26 00 	mov    0x26f5fb(%rip),%rax        # ffffffff83487a78 <boot_params+0x198>
+ffffffff8321847d:	48 89 05 d4 f3 26 00 	mov    %rax,0x26f3d4(%rip)        # ffffffff83487858 <edid_info+0x58>
+ffffffff83218484:	48 8b 05 f5 f5 26 00 	mov    0x26f5f5(%rip),%rax        # ffffffff83487a80 <boot_params+0x1a0>
+ffffffff8321848b:	48 89 05 ce f3 26 00 	mov    %rax,0x26f3ce(%rip)        # ffffffff83487860 <edid_info+0x60>
+ffffffff83218492:	48 8b 05 ef f5 26 00 	mov    0x26f5ef(%rip),%rax        # ffffffff83487a88 <boot_params+0x1a8>
+ffffffff83218499:	48 89 05 c8 f3 26 00 	mov    %rax,0x26f3c8(%rip)        # ffffffff83487868 <edid_info+0x68>
+ffffffff832184a0:	48 8b 05 e9 f5 26 00 	mov    0x26f5e9(%rip),%rax        # ffffffff83487a90 <boot_params+0x1b0>
+ffffffff832184a7:	48 89 05 c2 f3 26 00 	mov    %rax,0x26f3c2(%rip)        # ffffffff83487870 <edid_info+0x70>
+ffffffff832184ae:	48 8b 05 e3 f5 26 00 	mov    0x26f5e3(%rip),%rax        # ffffffff83487a98 <boot_params+0x1b8>
+ffffffff832184b5:	48 89 05 bc f3 26 00 	mov    %rax,0x26f3bc(%rip)        # ffffffff83487878 <edid_info+0x78>
+ffffffff832184bc:	0f b7 05 17 f6 26 00 	movzwl 0x26f617(%rip),%eax        # ffffffff83487ada <boot_params+0x1fa>
+ffffffff832184c3:	48 89 05 1e f3 26 00 	mov    %rax,0x26f31e(%rip)        # ffffffff834877e8 <saved_video_mode>
+ffffffff832184ca:	0f b6 05 1f f6 26 00 	movzbl 0x26f61f(%rip),%eax        # ffffffff83487af0 <boot_params+0x210>
+ffffffff832184d1:	89 c1                	mov    %eax,%ecx
+ffffffff832184d3:	89 05 eb f3 26 00    	mov    %eax,0x26f3eb(%rip)        # ffffffff834878c4 <bootloader_type>
+ffffffff832184d9:	89 c2                	mov    %eax,%edx
+ffffffff832184db:	c1 f9 04             	sar    $0x4,%ecx
+ffffffff832184de:	83 f9 0e             	cmp    $0xe,%ecx
+ffffffff832184e1:	75 18                	jne    ffffffff832184fb <setup_arch+0x20b>
+ffffffff832184e3:	0f b6 05 1d f6 26 00 	movzbl 0x26f61d(%rip),%eax        # ffffffff83487b07 <boot_params+0x227>
+ffffffff832184ea:	83 e2 0f             	and    $0xf,%edx
+ffffffff832184ed:	83 c0 10             	add    $0x10,%eax
+ffffffff832184f0:	c1 e0 04             	shl    $0x4,%eax
+ffffffff832184f3:	09 d0                	or     %edx,%eax
+ffffffff832184f5:	89 05 c9 f3 26 00    	mov    %eax,0x26f3c9(%rip)        # ffffffff834878c4 <bootloader_type>
+ffffffff832184fb:	0f b6 15 04 f6 26 00 	movzbl 0x26f604(%rip),%edx        # ffffffff83487b06 <boot_params+0x226>
+ffffffff83218502:	83 e0 0f             	and    $0xf,%eax
+ffffffff83218505:	48 c7 c6 7c 6f 6a 82 	mov    $0xffffffff826a6f7c,%rsi
+ffffffff8321850c:	48 c7 c7 a0 7a 48 83 	mov    $0xffffffff83487aa0,%rdi
+ffffffff83218513:	c1 e2 04             	shl    $0x4,%edx
+ffffffff83218516:	09 d0                	or     %edx,%eax
+ffffffff83218518:	ba 04 00 00 00       	mov    $0x4,%edx
+ffffffff8321851d:	89 05 9d f3 26 00    	mov    %eax,0x26f39d(%rip)        # ffffffff834878c0 <bootloader_version>
+ffffffff83218523:	e8 88 d7 c7 fe       	call   ffffffff81e95cb0 <strncmp>
+ffffffff83218528:	85 c0                	test   %eax,%eax
+ffffffff8321852a:	0f 85 27 0a 00 00    	jne    ffffffff83218f57 <setup_arch+0xc67>
+ffffffff83218530:	f0 80 0d b0 d2 a8 ff 	lock orb $0x1,-0x572d50(%rip)        # ffffffff82ca57e8 <efi+0x108>
+ffffffff83218537:	01 
+ffffffff83218538:	48 8b 05 41 03 0c 00 	mov    0xc0341(%rip),%rax        # ffffffff832d8880 <x86_init+0x60>
+ffffffff8321853f:	48 bd 00 00 00 01 00 	movabs $0x1000000,%rbp
+ffffffff83218546:	00 00 00 
+ffffffff83218549:	ff d0                	call   *%rax
+ffffffff8321854b:	48 8b 3d be da 81 ff 	mov    -0x7e2542(%rip),%rdi        # ffffffff82a36010 <phys_base>
+ffffffff83218552:	48 c7 c6 00 00 60 83 	mov    $0xffffffff83600000,%rsi
+ffffffff83218559:	48 81 ee 00 00 00 81 	sub    $0xffffffff81000000,%rsi
+ffffffff83218560:	48 01 ef             	add    %rbp,%rdi
+ffffffff83218563:	e8 d8 df 06 00       	call   ffffffff83286540 <memblock_reserve>
+ffffffff83218568:	31 ff                	xor    %edi,%edi
+ffffffff8321856a:	be 00 00 01 00       	mov    $0x10000,%esi
+ffffffff8321856f:	e8 cc df 06 00       	call   ffffffff83286540 <memblock_reserve>
+ffffffff83218574:	8b 3d 26 f4 26 00    	mov    0x26f426(%rip),%edi        # ffffffff834879a0 <boot_params+0xc0>
+ffffffff8321857a:	8b 05 78 f5 26 00    	mov    0x26f578(%rip),%eax        # ffffffff83487af8 <boot_params+0x218>
+ffffffff83218580:	8b 15 76 f5 26 00    	mov    0x26f576(%rip),%edx        # ffffffff83487afc <boot_params+0x21c>
+ffffffff83218586:	48 c1 e7 20          	shl    $0x20,%rdi
+ffffffff8321858a:	48 09 c7             	or     %rax,%rdi
+ffffffff8321858d:	8b 05 11 f4 26 00    	mov    0x26f411(%rip),%eax        # ffffffff834879a4 <boot_params+0xc4>
+ffffffff83218593:	48 0f 44 3d cd 4b 07 	cmove  0x74bcd(%rip),%rdi        # ffffffff8328d168 <phys_initrd_start>
+ffffffff8321859a:	00 
+ffffffff8321859b:	48 c1 e0 20          	shl    $0x20,%rax
+ffffffff8321859f:	48 09 d0             	or     %rdx,%rax
+ffffffff832185a2:	48 0f 44 05 b6 4b 07 	cmove  0x74bb6(%rip),%rax        # ffffffff8328d160 <phys_initrd_size>
+ffffffff832185a9:	00 
+ffffffff832185aa:	80 3d 3f f5 26 00 00 	cmpb   $0x0,0x26f53f(%rip)        # ffffffff83487af0 <boot_params+0x210>
+ffffffff832185b1:	74 21                	je     ffffffff832185d4 <setup_arch+0x2e4>
+ffffffff832185b3:	48 85 ff             	test   %rdi,%rdi
+ffffffff832185b6:	74 1c                	je     ffffffff832185d4 <setup_arch+0x2e4>
+ffffffff832185b8:	48 85 c0             	test   %rax,%rax
+ffffffff832185bb:	74 17                	je     ffffffff832185d4 <setup_arch+0x2e4>
+ffffffff832185bd:	48 8d b4 07 ff 0f 00 	lea    0xfff(%rdi,%rax,1),%rsi
+ffffffff832185c4:	00 
+ffffffff832185c5:	48 81 e6 00 f0 ff ff 	and    $0xfffffffffffff000,%rsi
+ffffffff832185cc:	48 29 fe             	sub    %rdi,%rsi
+ffffffff832185cf:	e8 6c df 06 00       	call   ffffffff83286540 <memblock_reserve>
+ffffffff832185d4:	4c 8b 2d 55 f5 26 00 	mov    0x26f555(%rip),%r13        # ffffffff83487b30 <boot_params+0x250>
+ffffffff832185db:	4d 85 ed             	test   %r13,%r13
+ffffffff832185de:	75 1c                	jne    ffffffff832185fc <setup_arch+0x30c>
+ffffffff832185e0:	e9 aa 00 00 00       	jmp    ffffffff8321868f <setup_arch+0x39f>
+ffffffff832185e5:	4c 89 fe             	mov    %r15,%rsi
+ffffffff832185e8:	48 89 df             	mov    %rbx,%rdi
+ffffffff832185eb:	e8 60 4b 03 00       	call   ffffffff8324d150 <early_memunmap>
+ffffffff832185f0:	4d 85 f6             	test   %r14,%r14
+ffffffff832185f3:	0f 84 96 00 00 00    	je     ffffffff8321868f <setup_arch+0x39f>
+ffffffff832185f9:	4d 89 f5             	mov    %r14,%r13
+ffffffff832185fc:	be 10 00 00 00       	mov    $0x10,%esi
+ffffffff83218601:	4c 89 ef             	mov    %r13,%rdi
+ffffffff83218604:	e8 a7 49 03 00       	call   ffffffff8324cfb0 <early_memremap>
+ffffffff83218609:	48 89 c3             	mov    %rax,%rbx
+ffffffff8321860c:	48 85 c0             	test   %rax,%rax
+ffffffff8321860f:	0f 84 45 0a 00 00    	je     ffffffff8321905a <setup_arch+0xd6a>
+ffffffff83218615:	8b 70 0c             	mov    0xc(%rax),%esi
+ffffffff83218618:	4c 89 ef             	mov    %r13,%rdi
+ffffffff8321861b:	4c 8b 30             	mov    (%rax),%r14
+ffffffff8321861e:	41 bf 10 00 00 00    	mov    $0x10,%r15d
+ffffffff83218624:	48 83 c6 10          	add    $0x10,%rsi
+ffffffff83218628:	e8 13 df 06 00       	call   ffffffff83286540 <memblock_reserve>
+ffffffff8321862d:	81 7b 08 00 00 00 80 	cmpl   $0x80000000,0x8(%rbx)
+ffffffff83218634:	75 af                	jne    ffffffff832185e5 <setup_arch+0x2f5>
+ffffffff83218636:	8b 43 0c             	mov    0xc(%rbx),%eax
+ffffffff83218639:	48 89 df             	mov    %rbx,%rdi
+ffffffff8321863c:	be 10 00 00 00       	mov    $0x10,%esi
+ffffffff83218641:	44 8d 78 10          	lea    0x10(%rax),%r15d
+ffffffff83218645:	e8 06 4b 03 00       	call   ffffffff8324d150 <early_memunmap>
+ffffffff8321864a:	4c 89 fe             	mov    %r15,%rsi
+ffffffff8321864d:	4c 89 ef             	mov    %r13,%rdi
+ffffffff83218650:	e8 5b 49 03 00       	call   ffffffff8324cfb0 <early_memremap>
+ffffffff83218655:	48 89 c3             	mov    %rax,%rbx
+ffffffff83218658:	48 85 c0             	test   %rax,%rax
+ffffffff8321865b:	0f 84 b3 0b 00 00    	je     ffffffff83219214 <setup_arch+0xf24>
+ffffffff83218661:	81 78 10 00 00 00 80 	cmpl   $0x80000000,0x10(%rax)
+ffffffff83218668:	0f 84 77 ff ff ff    	je     ffffffff832185e5 <setup_arch+0x2f5>
+ffffffff8321866e:	48 8b 70 18          	mov    0x18(%rax),%rsi
+ffffffff83218672:	48 8b 78 20          	mov    0x20(%rax),%rdi
+ffffffff83218676:	e8 c5 de 06 00       	call   ffffffff83286540 <memblock_reserve>
+ffffffff8321867b:	4c 89 fe             	mov    %r15,%rsi
+ffffffff8321867e:	48 89 df             	mov    %rbx,%rdi
+ffffffff83218681:	e8 ca 4a 03 00       	call   ffffffff8324d150 <early_memunmap>
+ffffffff83218686:	4d 85 f6             	test   %r14,%r14
+ffffffff83218689:	0f 85 6a ff ff ff    	jne    ffffffff832185f9 <setup_arch+0x309>
+ffffffff8321868f:	e8 ac f3 ff ff       	call   ffffffff83217a40 <reserve_bios_regions>
+ffffffff83218694:	e8 a7 04 c6 fe       	call   ffffffff81e78b40 <early_pci_allowed>
+ffffffff83218699:	85 c0                	test   %eax,%eax
+ffffffff8321869b:	0f 85 25 09 00 00    	jne    ffffffff83218fc6 <setup_arch+0xcd6>
+ffffffff832186a1:	0f b6 0d 75 ab a8 ff 	movzbl -0x57548b(%rip),%ecx        # ffffffff82ca321d <boot_cpu_data+0x1d>
+ffffffff832186a8:	b8 01 00 00 00       	mov    $0x1,%eax
+ffffffff832186ad:	48 d3 e0             	shl    %cl,%rax
+ffffffff832186b0:	48 83 e8 01          	sub    $0x1,%rax
+ffffffff832186b4:	48 89 05 ed 7f 83 ff 	mov    %rax,-0x7c8013(%rip)        # ffffffff82a506a8 <iomem_resource+0x8>
+ffffffff832186bb:	e8 80 34 00 00       	call   ffffffff8321bb40 <e820__memory_setup>
+ffffffff832186c0:	48 8b 1d 69 f4 26 00 	mov    0x26f469(%rip),%rbx        # ffffffff83487b30 <boot_params+0x250>
+ffffffff832186c7:	48 85 db             	test   %rbx,%rbx
+ffffffff832186ca:	74 5b                	je     ffffffff83218727 <setup_arch+0x437>
+ffffffff832186cc:	48 89 df             	mov    %rbx,%rdi
+ffffffff832186cf:	be 10 00 00 00       	mov    $0x10,%esi
+ffffffff832186d4:	49 89 de             	mov    %rbx,%r14
+ffffffff832186d7:	e8 d4 48 03 00       	call   ffffffff8324cfb0 <early_memremap>
+ffffffff832186dc:	be 10 00 00 00       	mov    $0x10,%esi
+ffffffff832186e1:	48 89 c7             	mov    %rax,%rdi
+ffffffff832186e4:	8b 40 0c             	mov    0xc(%rax),%eax
+ffffffff832186e7:	44 8b 7f 08          	mov    0x8(%rdi),%r15d
+ffffffff832186eb:	48 8b 1f             	mov    (%rdi),%rbx
+ffffffff832186ee:	44 8d 68 10          	lea    0x10(%rax),%r13d
+ffffffff832186f2:	e8 59 4a 03 00       	call   ffffffff8324d150 <early_memunmap>
+ffffffff832186f7:	41 83 ff 08          	cmp    $0x8,%r15d
+ffffffff832186fb:	0f 84 5b 07 00 00    	je     ffffffff83218e5c <setup_arch+0xb6c>
+ffffffff83218701:	0f 87 04 07 00 00    	ja     ffffffff83218e0b <setup_arch+0xb1b>
+ffffffff83218707:	41 83 ff 01          	cmp    $0x1,%r15d
+ffffffff8321870b:	0f 84 5c 07 00 00    	je     ffffffff83218e6d <setup_arch+0xb7d>
+ffffffff83218711:	41 83 ff 04          	cmp    $0x4,%r15d
+ffffffff83218715:	75 b0                	jne    ffffffff832186c7 <setup_arch+0x3d7>
+ffffffff83218717:	44 89 ee             	mov    %r13d,%esi
+ffffffff8321871a:	4c 89 f7             	mov    %r14,%rdi
+ffffffff8321871d:	e8 de d4 01 00       	call   ffffffff83235c00 <parse_efi_setup>
+ffffffff83218722:	48 85 db             	test   %rbx,%rbx
+ffffffff83218725:	75 a5                	jne    ffffffff832186cc <setup_arch+0x3dc>
+ffffffff83218727:	66 83 3d a3 f3 26 00 	cmpw   $0x0,0x26f3a3(%rip)        # ffffffff83487ad2 <boot_params+0x1f2>
+ffffffff8321872e:	00 
+ffffffff8321872f:	75 07                	jne    ffffffff83218738 <setup_arch+0x448>
+ffffffff83218731:	83 25 10 41 7f ff fe 	andl   $0xfffffffe,-0x80bef0(%rip)        # ffffffff82a0c848 <root_mountflags>
+ffffffff83218738:	48 8b 0d 21 ff 81 ff 	mov    -0x7e00df(%rip),%rcx        # ffffffff82a38660 <_brk_end>
+ffffffff8321873f:	48 c7 c2 80 cd ca 82 	mov    $0xffffffff82cacd80,%rdx
+ffffffff83218746:	48 c7 c6 00 00 20 82 	mov    $0xffffffff82200000,%rsi
+ffffffff8321874d:	48 c7 c7 00 00 00 81 	mov    $0xffffffff81000000,%rdi
+ffffffff83218754:	e8 47 e4 03 fe       	call   ffffffff81256ba0 <setup_initial_init_mm>
+ffffffff83218759:	48 8b 05 b0 d8 81 ff 	mov    -0x7e2750(%rip),%rax        # ffffffff82a36010 <phys_base>
+ffffffff83218760:	48 c7 c6 00 c9 28 83 	mov    $0xffffffff8328c900,%rsi
+ffffffff83218767:	48 c7 c7 20 80 2d 83 	mov    $0xffffffff832d8020,%rdi
+ffffffff8321876e:	48 8d 14 28          	lea    (%rax,%rbp,1),%rdx
+ffffffff83218772:	48 89 15 27 fe 81 ff 	mov    %rdx,-0x7e01d9(%rip)        # ffffffff82a385a0 <code_resource>
+ffffffff83218779:	48 8d 90 ff ff 1f 02 	lea    0x21fffff(%rax),%rdx
+ffffffff83218780:	48 89 15 21 fe 81 ff 	mov    %rdx,-0x7e01df(%rip)        # ffffffff82a385a8 <code_resource+0x8>
+ffffffff83218787:	ba 00 00 00 80       	mov    $0x80000000,%edx
+ffffffff8321878c:	48 8d 8c 10 00 00 20 	lea    -0x7de00000(%rax,%rdx,1),%rcx
+ffffffff83218793:	82 
+ffffffff83218794:	48 89 0d 85 fe 81 ff 	mov    %rcx,-0x7e017b(%rip)        # ffffffff82a38620 <rodata_resource>
+ffffffff8321879b:	48 8d 88 ff 1f 86 02 	lea    0x2861fff(%rax),%rcx
+ffffffff832187a2:	48 89 0d 7f fe 81 ff 	mov    %rcx,-0x7e0181(%rip)        # ffffffff82a38628 <rodata_resource+0x8>
+ffffffff832187a9:	48 8d 8c 10 00 00 a0 	lea    -0x7d600000(%rax,%rdx,1),%rcx
+ffffffff832187b0:	82 
+ffffffff832187b1:	48 8d 94 10 00 20 48 	lea    -0x7cb7e000(%rax,%rdx,1),%rdx
+ffffffff832187b8:	83 
+ffffffff832187b9:	48 89 0d 20 fe 81 ff 	mov    %rcx,-0x7e01e0(%rip)        # ffffffff82a385e0 <data_resource>
+ffffffff832187c0:	48 8d 88 7f cd ca 02 	lea    0x2cacd7f(%rax),%rcx
+ffffffff832187c7:	48 05 ff ff 5f 03    	add    $0x35fffff,%rax
+ffffffff832187cd:	48 89 15 8c fd 81 ff 	mov    %rdx,-0x7e0274(%rip)        # ffffffff82a38560 <bss_resource>
+ffffffff832187d4:	ba 00 08 00 00       	mov    $0x800,%edx
+ffffffff832187d9:	48 89 0d 08 fe 81 ff 	mov    %rcx,-0x7e01f8(%rip)        # ffffffff82a385e8 <data_resource+0x8>
+ffffffff832187e0:	48 89 05 81 fd 81 ff 	mov    %rax,-0x7e027f(%rip)        # ffffffff82a38568 <bss_resource+0x8>
+ffffffff832187e7:	e8 a4 db c7 fe       	call   ffffffff81e96390 <strscpy>
+ffffffff832187ec:	49 c7 04 24 20 80 2d 	movq   $0xffffffff832d8020,(%r12)
+ffffffff832187f3:	83 
+ffffffff832187f4:	48 8b 05 2d aa a8 ff 	mov    -0x5755d3(%rip),%rax        # ffffffff82ca3228 <boot_cpu_data+0x28>
+ffffffff832187fb:	48 0f ba e0 34       	bt     $0x34,%rax
+ffffffff83218800:	0f 83 e9 06 00 00    	jae    ffffffff83218eef <setup_arch+0xbff>
+ffffffff83218806:	48 b8 00 00 00 00 00 	movabs $0x8000000000000000,%rax
+ffffffff8321880d:	00 00 80 
+ffffffff83218810:	48 0b 05 79 af a8 ff 	or     -0x575087(%rip),%rax        # ffffffff82ca3790 <__supported_pte_mask>
+ffffffff83218817:	48 89 05 72 af a8 ff 	mov    %rax,-0x57508e(%rip)        # ffffffff82ca3790 <__supported_pte_mask>
+ffffffff8321881e:	e8 9d 4f ff ff       	call   ffffffff8320d7c0 <parse_early_param>
+ffffffff83218823:	48 8b 05 be cf a8 ff 	mov    -0x573042(%rip),%rax        # ffffffff82ca57e8 <efi+0x108>
+ffffffff8321882a:	a8 01                	test   $0x1,%al
+ffffffff8321882c:	0f 85 b4 08 00 00    	jne    ffffffff832190e6 <setup_arch+0xdf6>
+ffffffff83218832:	48 8b 05 ef a9 a8 ff 	mov    -0x575611(%rip),%rax        # ffffffff82ca3228 <boot_cpu_data+0x28>
+ffffffff83218839:	48 0f ba e0 34       	bt     $0x34,%rax
+ffffffff8321883e:	0f 82 c1 06 00 00    	jb     ffffffff83218f05 <setup_arch+0xc15>
+ffffffff83218844:	48 c7 c7 28 f3 6f 82 	mov    $0xffffffff826ff328,%rdi
+ffffffff8321884b:	e8 e0 13 ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83218850:	e8 7b 2b 01 00       	call   ffffffff8322b3d0 <apic_setup_apic_calls>
+ffffffff83218855:	e8 f6 dc 00 00       	call   ffffffff83226550 <acpi_mps_check>
+ffffffff8321885a:	85 c0                	test   %eax,%eax
+ffffffff8321885c:	0f 85 c1 06 00 00    	jne    ffffffff83218f23 <setup_arch+0xc33>
+ffffffff83218862:	e8 69 2c 00 00       	call   ffffffff8321b4d0 <e820__reserve_setup_data>
+ffffffff83218867:	e8 14 2e 00 00       	call   ffffffff8321b680 <e820__finish_early_params>
+ffffffff8321886c:	48 8b 05 75 cf a8 ff 	mov    -0x57308b(%rip),%rax        # ffffffff82ca57e8 <efi+0x108>
+ffffffff83218873:	a8 01                	test   $0x1,%al
+ffffffff83218875:	0f 85 d2 06 00 00    	jne    ffffffff83218f4d <setup_arch+0xc5d>
+ffffffff8321887b:	48 8b 05 b6 ff 0b 00 	mov    0xbffb6(%rip),%rax        # ffffffff832d8838 <x86_init+0x18>
+ffffffff83218882:	48 c7 c3 00 00 63 83 	mov    $0xffffffff83630000,%rbx
+ffffffff83218889:	ff d0                	call   *%rax
+ffffffff8321888b:	48 81 eb 00 00 00 81 	sub    $0xffffffff81000000,%rbx
+ffffffff83218892:	e8 b9 be 00 00       	call   ffffffff83224750 <init_hypervisor_platform>
+ffffffff83218897:	e8 d4 42 00 00       	call   ffffffff8321cb70 <tsc_early_init>
+ffffffff8321889c:	48 8b 05 7d ff 0b 00 	mov    0xbff7d(%rip),%rax        # ffffffff832d8820 <x86_init>
+ffffffff832188a3:	ff d0                	call   *%rax
+ffffffff832188a5:	48 c7 c6 a0 85 a3 82 	mov    $0xffffffff82a385a0,%rsi
+ffffffff832188ac:	48 c7 c7 a0 06 a5 82 	mov    $0xffffffff82a506a0,%rdi
+ffffffff832188b3:	e8 a8 95 e7 fd       	call   ffffffff81091e60 <insert_resource>
+ffffffff832188b8:	48 c7 c6 20 86 a3 82 	mov    $0xffffffff82a38620,%rsi
+ffffffff832188bf:	48 c7 c7 a0 06 a5 82 	mov    $0xffffffff82a506a0,%rdi
+ffffffff832188c6:	e8 95 95 e7 fd       	call   ffffffff81091e60 <insert_resource>
+ffffffff832188cb:	48 c7 c6 e0 85 a3 82 	mov    $0xffffffff82a385e0,%rsi
+ffffffff832188d2:	48 c7 c7 a0 06 a5 82 	mov    $0xffffffff82a506a0,%rdi
+ffffffff832188d9:	e8 82 95 e7 fd       	call   ffffffff81091e60 <insert_resource>
+ffffffff832188de:	48 c7 c6 60 85 a3 82 	mov    $0xffffffff82a38560,%rsi
+ffffffff832188e5:	48 c7 c7 a0 06 a5 82 	mov    $0xffffffff82a506a0,%rdi
+ffffffff832188ec:	e8 6f 95 e7 fd       	call   ffffffff81091e60 <insert_resource>
+ffffffff832188f1:	48 03 2d 18 d7 81 ff 	add    -0x7e28e8(%rip),%rbp        # ffffffff82a36010 <phys_base>
+ffffffff832188f8:	ba 01 00 00 00       	mov    $0x1,%edx
+ffffffff832188fd:	48 8d 74 1d 00       	lea    0x0(%rbp,%rbx,1),%rsi
+ffffffff83218902:	48 89 ef             	mov    %rbp,%rdi
+ffffffff83218905:	e8 16 1c 00 00       	call   ffffffff8321a520 <e820__mapped_all>
+ffffffff8321890a:	84 c0                	test   %al,%al
+ffffffff8321890c:	75 2e                	jne    ffffffff8321893c <setup_arch+0x64c>
+ffffffff8321890e:	48 c7 c7 98 f3 6f 82 	mov    $0xffffffff826ff398,%rdi
+ffffffff83218915:	e8 16 13 ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff8321891a:	ba 01 00 00 00       	mov    $0x1,%edx
+ffffffff8321891f:	48 89 de             	mov    %rbx,%rsi
+ffffffff83218922:	48 89 ef             	mov    %rbp,%rdi
+ffffffff83218925:	31 c9                	xor    %ecx,%ecx
+ffffffff83218927:	e8 14 21 00 00       	call   ffffffff8321aa40 <e820__range_remove>
+ffffffff8321892c:	ba 01 00 00 00       	mov    $0x1,%edx
+ffffffff83218931:	48 89 de             	mov    %rbx,%rsi
+ffffffff83218934:	48 89 ef             	mov    %rbp,%rdi
+ffffffff83218937:	e8 a4 1c 00 00       	call   ffffffff8321a5e0 <e820__range_add>
+ffffffff8321893c:	31 ff                	xor    %edi,%edi
+ffffffff8321893e:	b9 02 00 00 00       	mov    $0x2,%ecx
+ffffffff83218943:	ba 01 00 00 00       	mov    $0x1,%edx
+ffffffff83218948:	be 00 10 00 00       	mov    $0x1000,%esi
+ffffffff8321894d:	e8 be 20 00 00       	call   ffffffff8321aa10 <e820__range_update>
+ffffffff83218952:	b9 01 00 00 00       	mov    $0x1,%ecx
+ffffffff83218957:	ba 01 00 00 00       	mov    $0x1,%edx
+ffffffff8321895c:	be 00 00 06 00       	mov    $0x60000,%esi
+ffffffff83218961:	bf 00 00 0a 00       	mov    $0xa0000,%edi
+ffffffff83218966:	e8 d5 20 00 00       	call   ffffffff8321aa40 <e820__range_remove>
+ffffffff8321896b:	48 8b 3d 26 ef a4 ff 	mov    -0x5b10da(%rip),%rdi        # ffffffff82c67898 <e820_table>
+ffffffff83218972:	e8 59 1d 00 00       	call   ffffffff8321a6d0 <e820__update_table>
+ffffffff83218977:	e8 f4 2a 00 00       	call   ffffffff8321b470 <e820__end_of_ram_pfn>
+ffffffff8321897c:	48 89 05 2d e5 2c 00 	mov    %rax,0x2ce52d(%rip)        # ffffffff834e6eb0 <max_pfn>
+ffffffff83218983:	e8 68 59 00 00       	call   ffffffff8321e2f0 <cache_bp_init>
+ffffffff83218988:	48 8b 3d 21 e5 2c 00 	mov    0x2ce521(%rip),%rdi        # ffffffff834e6eb0 <max_pfn>
+ffffffff8321898f:	e8 4c a9 00 00       	call   ffffffff832232e0 <mtrr_trim_uncached_memory>
+ffffffff83218994:	85 c0                	test   %eax,%eax
+ffffffff83218996:	0f 85 39 07 00 00    	jne    ffffffff832190d5 <setup_arch+0xde5>
+ffffffff8321899c:	48 8b 05 0d e5 2c 00 	mov    0x2ce50d(%rip),%rax        # ffffffff834e6eb0 <max_pfn>
+ffffffff832189a3:	48 89 05 fe e4 2c 00 	mov    %rax,0x2ce4fe(%rip)        # ffffffff834e6ea8 <max_possible_pfn>
+ffffffff832189aa:	e8 51 aa 01 00       	call   ffffffff83233400 <kernel_randomize_memory>
+ffffffff832189af:	e8 4c 15 01 00       	call   ffffffff83229f00 <check_x2apic>
+ffffffff832189b4:	48 8b 05 f5 e4 2c 00 	mov    0x2ce4f5(%rip),%rax        # ffffffff834e6eb0 <max_pfn>
+ffffffff832189bb:	48 3d 00 00 10 00    	cmp    $0x100000,%rax
+ffffffff832189c1:	0f 87 f6 06 00 00    	ja     ffffffff832190bd <setup_arch+0xdcd>
+ffffffff832189c7:	48 89 05 f2 e4 2c 00 	mov    %rax,0x2ce4f2(%rip)        # ffffffff834e6ec0 <max_low_pfn>
+ffffffff832189ce:	48 c1 e0 0c          	shl    $0xc,%rax
+ffffffff832189d2:	48 03 05 1f 78 5a ff 	add    -0xa587e1(%rip),%rax        # ffffffff827c01f8 <page_offset_base>
+ffffffff832189d9:	48 89 05 d0 e1 2c 00 	mov    %rax,0x2ce1d0(%rip)        # ffffffff834e6bb0 <high_memory>
+ffffffff832189e0:	48 8b 05 61 fe 0b 00 	mov    0xbfe61(%rip),%rax        # ffffffff832d8848 <x86_init+0x28>
+ffffffff832189e7:	ff d0                	call   *%rax
+ffffffff832189e9:	e8 c2 70 01 00       	call   ffffffff8322fab0 <early_alloc_pgt_buf>
+ffffffff832189ee:	48 8b 35 6b fc 81 ff 	mov    -0x7e0395(%rip),%rsi        # ffffffff82a38660 <_brk_end>
+ffffffff832189f5:	48 8b 3d 6c fc 81 ff 	mov    -0x7e0394(%rip),%rdi        # ffffffff82a38668 <_brk_start>
+ffffffff832189fc:	48 39 f7             	cmp    %rsi,%rdi
+ffffffff832189ff:	0f 82 9c 06 00 00    	jb     ffffffff832190a1 <setup_arch+0xdb1>
+ffffffff83218a05:	48 c7 05 58 fc 81 ff 	movq   $0x0,-0x7e03a8(%rip)        # ffffffff82a38668 <_brk_start>
+ffffffff83218a0c:	00 00 00 00 
+ffffffff83218a10:	e8 db 7d 01 00       	call   ffffffff832307f0 <cleanup_highmap>
+ffffffff83218a15:	bf 00 00 10 00       	mov    $0x100000,%edi
+ffffffff83218a1a:	e8 f1 e7 06 00       	call   ffffffff83287210 <memblock_set_current_limit>
+ffffffff83218a1f:	e8 cc 31 00 00       	call   ffffffff8321bbf0 <e820__memblock_setup>
+ffffffff83218a24:	e8 f7 6c 05 00       	call   ffffffff8326f720 <efi_find_mirror>
+ffffffff83218a29:	e8 62 81 05 00       	call   ffffffff83270b90 <efi_esrt_init>
+ffffffff83218a2e:	e8 2d b8 01 00       	call   ffffffff83234260 <efi_reserve_boot_services>
+ffffffff83218a33:	e8 f8 0e 01 00       	call   ffffffff83229930 <e820__memblock_alloc_reserved_mpc_new>
+ffffffff83218a38:	e8 f3 66 01 00       	call   ffffffff8322f130 <setup_bios_corruption_check>
+ffffffff83218a3d:	48 8b 05 94 78 5a ff 	mov    -0xa5876c(%rip),%rax        # ffffffff827c02d8 <x86_platform+0x78>
+ffffffff83218a44:	ff d0                	call   *%rax
+ffffffff83218a46:	e8 15 73 01 00       	call   ffffffff8322fd60 <init_mem_mapping>
+ffffffff83218a4b:	e8 30 f3 ff ff       	call   ffffffff83217d80 <idt_setup_early_pf>
+ffffffff83218a50:	0f 20 e0             	mov    %cr4,%rax
+ffffffff83218a53:	48 8b 3d 86 fe 26 00 	mov    0x26fe86(%rip),%rdi        # ffffffff834888e0 <max_pfn_mapped>
+ffffffff83218a5a:	48 25 ff ff fd ff    	and    $0xfffffffffffdffff,%rax
+ffffffff83218a60:	48 89 05 c9 77 5a ff 	mov    %rax,-0xa58837(%rip)        # ffffffff827c0230 <mmu_cr4_features>
+ffffffff83218a67:	48 c1 e7 0c          	shl    $0xc,%rdi
+ffffffff83218a6b:	e8 a0 e7 06 00       	call   ffffffff83287210 <memblock_set_current_limit>
+ffffffff83218a70:	8b 05 ea 15 0e 00    	mov    0xe15ea(%rip),%eax        # ffffffff832fa060 <init_ohci1394_dma_early>
+ffffffff83218a76:	85 c0                	test   %eax,%eax
+ffffffff83218a78:	0f 85 ed 05 00 00    	jne    ffffffff8321906b <setup_arch+0xd7b>
+ffffffff83218a7e:	bf 01 00 00 00       	mov    $0x1,%edi
+ffffffff83218a83:	e8 b8 26 02 00       	call   ffffffff8323b140 <setup_log_buf>
+ffffffff83218a88:	48 8b 05 59 cd a8 ff 	mov    -0x5732a7(%rip),%rax        # ffffffff82ca57e8 <efi+0x108>
+ffffffff83218a8f:	a8 01                	test   $0x1,%al
+ffffffff83218a91:	74 23                	je     ffffffff83218ab6 <setup_arch+0x7c6>
+ffffffff83218a93:	0f b6 05 32 f0 26 00 	movzbl 0x26f032(%rip),%eax        # ffffffff83487acc <boot_params+0x1ec>
+ffffffff83218a9a:	3c 02                	cmp    $0x2,%al
+ffffffff83218a9c:	0f 84 5f 06 00 00    	je     ffffffff83219101 <setup_arch+0xe11>
+ffffffff83218aa2:	3c 03                	cmp    $0x3,%al
+ffffffff83218aa4:	0f 84 46 06 00 00    	je     ffffffff832190f0 <setup_arch+0xe00>
+ffffffff83218aaa:	48 c7 c7 d0 f3 6f 82 	mov    $0xffffffff826ff3d0,%rdi
+ffffffff83218ab1:	e8 7a 11 ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83218ab6:	8b 1d e4 ee 26 00    	mov    0x26eee4(%rip),%ebx        # ffffffff834879a0 <boot_params+0xc0>
+ffffffff83218abc:	8b 05 36 f0 26 00    	mov    0x26f036(%rip),%eax        # ffffffff83487af8 <boot_params+0x218>
+ffffffff83218ac2:	8b 2d dc ee 26 00    	mov    0x26eedc(%rip),%ebp        # ffffffff834879a4 <boot_params+0xc4>
+ffffffff83218ac8:	48 c1 e3 20          	shl    $0x20,%rbx
+ffffffff83218acc:	48 09 c3             	or     %rax,%rbx
+ffffffff83218acf:	8b 05 27 f0 26 00    	mov    0x26f027(%rip),%eax        # ffffffff83487afc <boot_params+0x21c>
+ffffffff83218ad5:	48 0f 44 1d 8b 46 07 	cmove  0x7468b(%rip),%rbx        # ffffffff8328d168 <phys_initrd_start>
+ffffffff83218adc:	00 
+ffffffff83218add:	48 c1 e5 20          	shl    $0x20,%rbp
+ffffffff83218ae1:	48 09 c5             	or     %rax,%rbp
+ffffffff83218ae4:	48 0f 44 2d 74 46 07 	cmove  0x74674(%rip),%rbp        # ffffffff8328d160 <phys_initrd_size>
+ffffffff83218aeb:	00 
+ffffffff83218aec:	80 3d fd ef 26 00 00 	cmpb   $0x0,0x26effd(%rip)        # ffffffff83487af0 <boot_params+0x210>
+ffffffff83218af3:	74 6b                	je     ffffffff83218b60 <setup_arch+0x870>
+ffffffff83218af5:	48 85 db             	test   %rbx,%rbx
+ffffffff83218af8:	74 66                	je     ffffffff83218b60 <setup_arch+0x870>
+ffffffff83218afa:	48 85 ed             	test   %rbp,%rbp
+ffffffff83218afd:	74 61                	je     ffffffff83218b60 <setup_arch+0x870>
+ffffffff83218aff:	4c 8d a4 2b ff 0f 00 	lea    0xfff(%rbx,%rbp,1),%r12
+ffffffff83218b06:	00 
+ffffffff83218b07:	48 89 de             	mov    %rbx,%rsi
+ffffffff83218b0a:	48 c7 c7 f8 f3 6f 82 	mov    $0xffffffff826ff3f8,%rdi
+ffffffff83218b11:	48 c7 05 34 d5 26 00 	movq   $0x0,0x26d534(%rip)        # ffffffff83486050 <initrd_start>
+ffffffff83218b18:	00 00 00 00 
+ffffffff83218b1c:	49 81 e4 00 f0 ff ff 	and    $0xfffffffffffff000,%r12
+ffffffff83218b23:	49 8d 54 24 ff       	lea    -0x1(%r12),%rdx
+ffffffff83218b28:	e8 03 11 ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83218b2d:	4c 89 e6             	mov    %r12,%rsi
+ffffffff83218b30:	48 89 df             	mov    %rbx,%rdi
+ffffffff83218b33:	48 c1 ee 0c          	shr    $0xc,%rsi
+ffffffff83218b37:	48 c1 ef 0c          	shr    $0xc,%rdi
+ffffffff83218b3b:	e8 10 97 e5 fd       	call   ffffffff81072250 <pfn_range_is_mapped>
+ffffffff83218b40:	84 c0                	test   %al,%al
+ffffffff83218b42:	0f 84 ca 05 00 00    	je     ffffffff83219112 <setup_arch+0xe22>
+ffffffff83218b48:	48 03 1d a9 76 5a ff 	add    -0xa58957(%rip),%rbx        # ffffffff827c01f8 <page_offset_base>
+ffffffff83218b4f:	48 01 dd             	add    %rbx,%rbp
+ffffffff83218b52:	48 89 1d f7 d4 26 00 	mov    %rbx,0x26d4f7(%rip)        # ffffffff83486050 <initrd_start>
+ffffffff83218b59:	48 89 2d e8 d4 26 00 	mov    %rbp,0x26d4e8(%rip)        # ffffffff83486048 <initrd_end>
+ffffffff83218b60:	e8 bb f3 03 00       	call   ffffffff83257f20 <acpi_table_upgrade>
+ffffffff83218b65:	e8 46 d2 00 00       	call   ffffffff83225db0 <acpi_boot_table_init>
+ffffffff83218b6a:	e8 d1 6b 01 00       	call   ffffffff8322f740 <vsmp_init>
+ffffffff83218b6f:	e8 7c 44 00 00       	call   ffffffff8321cff0 <io_delay_init>
+ffffffff83218b74:	e8 87 34 00 00       	call   ffffffff8321c000 <early_platform_quirks>
+ffffffff83218b79:	e8 92 d2 00 00       	call   ffffffff83225e10 <early_acpi_boot_init>
+ffffffff83218b7e:	e8 3d a2 01 00       	call   ffffffff83232dc0 <initmem_init>
+ffffffff83218b83:	48 8b 05 9e a6 a8 ff 	mov    -0x575962(%rip),%rax        # ffffffff82ca3228 <boot_cpu_data+0x28>
+ffffffff83218b8a:	48 c7 04 24 00 00 00 	movq   $0x0,(%rsp)
+ffffffff83218b91:	00 
+ffffffff83218b92:	48 c7 44 24 08 00 00 	movq   $0x0,0x8(%rsp)
+ffffffff83218b99:	00 00 
+ffffffff83218b9b:	e8 e0 e1 06 00       	call   ffffffff83286d80 <memblock_phys_mem_size>
+ffffffff83218ba0:	48 c7 c7 00 c9 28 83 	mov    $0xffffffff8328c900,%rdi
+ffffffff83218ba7:	48 8d 4c 24 08       	lea    0x8(%rsp),%rcx
+ffffffff83218bac:	48 89 e2             	mov    %rsp,%rdx
+ffffffff83218baf:	48 89 c6             	mov    %rax,%rsi
+ffffffff83218bb2:	48 89 c3             	mov    %rax,%rbx
+ffffffff83218bb5:	e8 b6 5f 02 00       	call   ffffffff8323eb70 <parse_crashkernel>
+ffffffff83218bba:	85 c0                	test   %eax,%eax
+ffffffff83218bbc:	0f 85 bb 02 00 00    	jne    ffffffff83218e7d <setup_arch+0xb8d>
+ffffffff83218bc2:	48 8b 3c 24          	mov    (%rsp),%rdi
+ffffffff83218bc6:	48 85 ff             	test   %rdi,%rdi
+ffffffff83218bc9:	0f 84 ae 02 00 00    	je     ffffffff83218e7d <setup_arch+0xb8d>
+ffffffff83218bcf:	48 8b 54 24 08       	mov    0x8(%rsp),%rdx
+ffffffff83218bd4:	48 85 d2             	test   %rdx,%rdx
+ffffffff83218bd7:	0f 85 b9 03 00 00    	jne    ffffffff83218f96 <setup_arch+0xca6>
+ffffffff83218bdd:	48 b9 00 00 00 00 01 	movabs $0x100000000,%rcx
+ffffffff83218be4:	00 00 00 
+ffffffff83218be7:	ba 00 00 00 01       	mov    $0x1000000,%edx
+ffffffff83218bec:	be 00 00 00 01       	mov    $0x1000000,%esi
+ffffffff83218bf1:	e8 7a ff 02 00       	call   ffffffff83248b70 <memblock_phys_alloc_range>
+ffffffff83218bf6:	48 89 44 24 08       	mov    %rax,0x8(%rsp)
+ffffffff83218bfb:	48 85 c0             	test   %rax,%rax
+ffffffff83218bfe:	0f 84 4e 06 00 00    	je     ffffffff83219252 <setup_arch+0xf62>
+ffffffff83218c04:	48 89 c1             	mov    %rax,%rcx
+ffffffff83218c07:	48 c1 e9 20          	shr    $0x20,%rcx
+ffffffff83218c0b:	0f 84 cb 00 00 00    	je     ffffffff83218cdc <setup_arch+0x9ec>
+ffffffff83218c11:	48 c7 44 24 10 00 00 	movq   $0x0,0x10(%rsp)
+ffffffff83218c18:	00 00 
+ffffffff83218c1a:	48 c7 44 24 18 00 00 	movq   $0x0,0x18(%rsp)
+ffffffff83218c21:	00 00 
+ffffffff83218c23:	e8 58 e1 06 00       	call   ffffffff83286d80 <memblock_phys_mem_size>
+ffffffff83218c28:	48 c7 c7 00 c9 28 83 	mov    $0xffffffff8328c900,%rdi
+ffffffff83218c2f:	49 89 c4             	mov    %rax,%r12
+ffffffff83218c32:	48 8d 4c 24 10       	lea    0x10(%rsp),%rcx
+ffffffff83218c37:	48 8d 54 24 18       	lea    0x18(%rsp),%rdx
+ffffffff83218c3c:	48 b8 00 00 00 00 01 	movabs $0x100000000,%rax
+ffffffff83218c43:	00 00 00 
+ffffffff83218c46:	49 39 c4             	cmp    %rax,%r12
+ffffffff83218c49:	4c 0f 47 e0          	cmova  %rax,%r12
+ffffffff83218c4d:	4c 89 e6             	mov    %r12,%rsi
+ffffffff83218c50:	e8 5b 5f 02 00       	call   ffffffff8323ebb0 <parse_crashkernel_low>
+ffffffff83218c55:	85 c0                	test   %eax,%eax
+ffffffff83218c57:	0f 85 95 05 00 00    	jne    ffffffff832191f2 <setup_arch+0xf02>
+ffffffff83218c5d:	48 8b 7c 24 18       	mov    0x18(%rsp),%rdi
+ffffffff83218c62:	48 85 ff             	test   %rdi,%rdi
+ffffffff83218c65:	74 70                	je     ffffffff83218cd7 <setup_arch+0x9e7>
+ffffffff83218c67:	48 b9 00 00 00 00 01 	movabs $0x100000000,%rcx
+ffffffff83218c6e:	00 00 00 
+ffffffff83218c71:	31 d2                	xor    %edx,%edx
+ffffffff83218c73:	be 00 00 00 01       	mov    $0x1000000,%esi
+ffffffff83218c78:	e8 f3 fe 02 00       	call   ffffffff83248b70 <memblock_phys_alloc_range>
+ffffffff83218c7d:	48 89 c5             	mov    %rax,%rbp
+ffffffff83218c80:	48 85 c0             	test   %rax,%rax
+ffffffff83218c83:	0f 84 9c 05 00 00    	je     ffffffff83219225 <setup_arch+0xf35>
+ffffffff83218c89:	48 8b 74 24 18       	mov    0x18(%rsp),%rsi
+ffffffff83218c8e:	48 89 c2             	mov    %rax,%rdx
+ffffffff83218c91:	4c 89 e1             	mov    %r12,%rcx
+ffffffff83218c94:	48 c7 c7 98 f5 6f 82 	mov    $0xffffffff826ff598,%rdi
+ffffffff83218c9b:	48 c1 e9 14          	shr    $0x14,%rcx
+ffffffff83218c9f:	48 c1 ea 14          	shr    $0x14,%rdx
+ffffffff83218ca3:	48 c1 ee 14          	shr    $0x14,%rsi
+ffffffff83218ca7:	e8 84 0f ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83218cac:	48 8b 44 24 18       	mov    0x18(%rsp),%rax
+ffffffff83218cb1:	48 c7 c6 c0 31 b4 82 	mov    $0xffffffff82b431c0,%rsi
+ffffffff83218cb8:	48 c7 c7 a0 06 a5 82 	mov    $0xffffffff82a506a0,%rdi
+ffffffff83218cbf:	48 89 2d fa a4 92 ff 	mov    %rbp,-0x6d5b06(%rip)        # ffffffff82b431c0 <crashk_low_res>
+ffffffff83218cc6:	48 8d 44 05 ff       	lea    -0x1(%rbp,%rax,1),%rax
+ffffffff83218ccb:	48 89 05 f6 a4 92 ff 	mov    %rax,-0x6d5b0a(%rip)        # ffffffff82b431c8 <crashk_low_res+0x8>
+ffffffff83218cd2:	e8 89 91 e7 fd       	call   ffffffff81091e60 <insert_resource>
+ffffffff83218cd7:	48 8b 44 24 08       	mov    0x8(%rsp),%rax
+ffffffff83218cdc:	48 8b 34 24          	mov    (%rsp),%rsi
+ffffffff83218ce0:	48 c1 e8 14          	shr    $0x14,%rax
+ffffffff83218ce4:	48 89 d9             	mov    %rbx,%rcx
+ffffffff83218ce7:	48 c7 c7 f0 f5 6f 82 	mov    $0xffffffff826ff5f0,%rdi
+ffffffff83218cee:	48 c1 e9 14          	shr    $0x14,%rcx
+ffffffff83218cf2:	48 89 c2             	mov    %rax,%rdx
+ffffffff83218cf5:	48 c1 ee 14          	shr    $0x14,%rsi
+ffffffff83218cf9:	e8 32 0f ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83218cfe:	48 8b 44 24 08       	mov    0x8(%rsp),%rax
+ffffffff83218d03:	48 c7 c6 00 32 b4 82 	mov    $0xffffffff82b43200,%rsi
+ffffffff83218d0a:	48 c7 c7 a0 06 a5 82 	mov    $0xffffffff82a506a0,%rdi
+ffffffff83218d11:	48 89 05 e8 a4 92 ff 	mov    %rax,-0x6d5b18(%rip)        # ffffffff82b43200 <crashk_res>
+ffffffff83218d18:	48 03 04 24          	add    (%rsp),%rax
+ffffffff83218d1c:	48 83 e8 01          	sub    $0x1,%rax
+ffffffff83218d20:	48 89 05 e1 a4 92 ff 	mov    %rax,-0x6d5b1f(%rip)        # ffffffff82b43208 <crashk_res+0x8>
+ffffffff83218d27:	e8 34 91 e7 fd       	call   ffffffff81091e60 <insert_resource>
+ffffffff83218d2c:	e8 ef 73 01 00       	call   ffffffff83230120 <memblock_find_dma_reserve>
+ffffffff83218d31:	48 8b 05 58 fb 0b 00 	mov    0xbfb58(%rip),%rax        # ffffffff832d8890 <x86_init+0x70>
+ffffffff83218d38:	ff d0                	call   *%rax
+ffffffff83218d3a:	e8 61 7e ff ff       	call   ffffffff83210ba0 <map_vsyscall>
+ffffffff83218d3f:	e8 bc eb 00 00       	call   ffffffff83227900 <early_quirks>
+ffffffff83218d44:	e8 27 d2 00 00       	call   ffffffff83225f70 <acpi_boot_init>
+ffffffff83218d49:	31 ff                	xor    %edi,%edi
+ffffffff83218d4b:	48 8b 05 fe fa 0b 00 	mov    0xbfafe(%rip),%rax        # ffffffff832d8850 <x86_init+0x30>
+ffffffff83218d52:	ff d0                	call   *%rax
+ffffffff83218d54:	e8 a7 1c 01 00       	call   ffffffff8322aa00 <init_apic_mappings>
+ffffffff83218d59:	e8 62 f3 00 00       	call   ffffffff832280c0 <prefill_possible_map>
+ffffffff83218d5e:	e8 1d 92 01 00       	call   ffffffff83231f80 <init_cpu_to_node>
+ffffffff83218d63:	e8 68 9e 01 00       	call   ffffffff83232bd0 <init_gi_nodes>
+ffffffff83218d68:	e8 a3 2b 01 00       	call   ffffffff8322b910 <io_apic_init_mappings>
+ffffffff83218d6d:	48 8b 05 6c fb 0b 00 	mov    0xbfb6c(%rip),%rax        # ffffffff832d88e0 <x86_init+0xc0>
+ffffffff83218d74:	ff d0                	call   *%rax
+ffffffff83218d76:	e8 75 29 00 00       	call   ffffffff8321b6f0 <e820__reserve_resources>
+ffffffff83218d7b:	48 8b 3d 2e e1 2c 00 	mov    0x2ce12e(%rip),%rdi        # ffffffff834e6eb0 <max_pfn>
+ffffffff83218d82:	e8 99 25 00 00       	call   ffffffff8321b320 <e820__register_nosave_regions>
+ffffffff83218d87:	48 8b 05 9a fa 0b 00 	mov    0xbfa9a(%rip),%rax        # ffffffff832d8828 <x86_init+0x8>
+ffffffff83218d8e:	ff d0                	call   *%rax
+ffffffff83218d90:	e8 fb 22 00 00       	call   ffffffff8321b090 <e820__setup_pci_gap>
+ffffffff83218d95:	48 8b 05 4c ca a8 ff 	mov    -0x5735b4(%rip),%rax        # ffffffff82ca57e8 <efi+0x108>
+ffffffff83218d9c:	a8 01                	test   $0x1,%al
+ffffffff83218d9e:	0f 85 e5 02 00 00    	jne    ffffffff83219089 <setup_arch+0xd99>
+ffffffff83218da4:	48 c7 05 09 63 2f 00 	movq   $0xffffffff8226e020,0x2f6309(%rip)        # ffffffff8350f0b8 <conswitchp>
+ffffffff83218dab:	20 e0 26 82 
+ffffffff83218daf:	48 8b 05 d2 fa 0b 00 	mov    0xbfad2(%rip),%rax        # ffffffff832d8888 <x86_init+0x68>
+ffffffff83218db6:	ff d0                	call   *%rax
+ffffffff83218db8:	48 8b 05 e9 fa 0b 00 	mov    0xbfae9(%rip),%rax        # ffffffff832d88a8 <x86_init+0x88>
+ffffffff83218dbf:	ff d0                	call   *%rax
+ffffffff83218dc1:	e8 aa 1f 05 00       	call   ffffffff8326ad70 <therm_lvt_init>
+ffffffff83218dc6:	e8 85 98 00 00       	call   ffffffff83222650 <mcheck_init>
+ffffffff83218dcb:	bf de 34 12 00       	mov    $0x1234de,%edi
+ffffffff83218dd0:	e8 cb 63 f2 fd       	call   ffffffff8113f1a0 <register_refined_jiffies>
+ffffffff83218dd5:	48 8b 05 0c ca a8 ff 	mov    -0x5735f4(%rip),%rax        # ffffffff82ca57e8 <efi+0x108>
+ffffffff83218ddc:	a8 01                	test   $0x1,%al
+ffffffff83218dde:	0f 85 9b 02 00 00    	jne    ffffffff8321907f <setup_arch+0xd8f>
+ffffffff83218de4:	48 8b 44 24 20       	mov    0x20(%rsp),%rax
+ffffffff83218de9:	65 48 2b 04 25 28 00 	sub    %gs:0x28,%rax
+ffffffff83218df0:	00 00 
+ffffffff83218df2:	0f 85 55 04 00 00    	jne    ffffffff8321924d <setup_arch+0xf5d>
+ffffffff83218df8:	48 83 c4 28          	add    $0x28,%rsp
+ffffffff83218dfc:	5b                   	pop    %rbx
+ffffffff83218dfd:	5d                   	pop    %rbp
+ffffffff83218dfe:	41 5c                	pop    %r12
+ffffffff83218e00:	41 5d                	pop    %r13
+ffffffff83218e02:	41 5e                	pop    %r14
+ffffffff83218e04:	41 5f                	pop    %r15
+ffffffff83218e06:	e9 45 65 01 00       	jmp    ffffffff8322f350 <unwind_init>
+ffffffff83218e0b:	41 83 ff 09          	cmp    $0x9,%r15d
+ffffffff83218e0f:	0f 85 b2 f8 ff ff    	jne    ffffffff832186c7 <setup_arch+0x3d7>
+ffffffff83218e15:	4c 89 ee             	mov    %r13,%rsi
+ffffffff83218e18:	4c 89 f7             	mov    %r14,%rdi
+ffffffff83218e1b:	e8 90 41 03 00       	call   ffffffff8324cfb0 <early_memremap>
+ffffffff83218e20:	4c 8d 78 10          	lea    0x10(%rax),%r15
+ffffffff83218e24:	8b 70 0c             	mov    0xc(%rax),%esi
+ffffffff83218e27:	49 89 c6             	mov    %rax,%r14
+ffffffff83218e2a:	4c 89 ff             	mov    %r15,%rdi
+ffffffff83218e2d:	e8 9e 69 04 00       	call   ffffffff8325f7d0 <add_bootloader_randomness>
+ffffffff83218e32:	41 8b 56 0c          	mov    0xc(%r14),%edx
+ffffffff83218e36:	31 f6                	xor    %esi,%esi
+ffffffff83218e38:	4c 89 ff             	mov    %r15,%rdi
+ffffffff83218e3b:	e8 90 0b c9 fe       	call   ffffffff81ea99d0 <__memset>
+ffffffff83218e40:	41 c7 46 0c 00 00 00 	movl   $0x0,0xc(%r14)
+ffffffff83218e47:	00 
+ffffffff83218e48:	49 8d 46 0c          	lea    0xc(%r14),%rax
+ffffffff83218e4c:	4c 89 ee             	mov    %r13,%rsi
+ffffffff83218e4f:	4c 89 f7             	mov    %r14,%rdi
+ffffffff83218e52:	e8 f9 42 03 00       	call   ffffffff8324d150 <early_memunmap>
+ffffffff83218e57:	e9 6b f8 ff ff       	jmp    ffffffff832186c7 <setup_arch+0x3d7>
+ffffffff83218e5c:	48 c7 c7 e8 f2 6f 82 	mov    $0xffffffff826ff2e8,%rdi
+ffffffff83218e63:	e8 c8 0d ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83218e68:	e9 5a f8 ff ff       	jmp    ffffffff832186c7 <setup_arch+0x3d7>
+ffffffff83218e6d:	44 89 ee             	mov    %r13d,%esi
+ffffffff83218e70:	4c 89 f7             	mov    %r14,%rdi
+ffffffff83218e73:	e8 b8 23 00 00       	call   ffffffff8321b230 <e820__memory_setup_extended>
+ffffffff83218e78:	e9 4a f8 ff ff       	jmp    ffffffff832186c7 <setup_arch+0x3d7>
+ffffffff83218e7d:	48 8d 4c 24 08       	lea    0x8(%rsp),%rcx
+ffffffff83218e82:	48 89 e2             	mov    %rsp,%rdx
+ffffffff83218e85:	48 89 de             	mov    %rbx,%rsi
+ffffffff83218e88:	48 c7 c7 00 c9 28 83 	mov    $0xffffffff8328c900,%rdi
+ffffffff83218e8f:	e8 fc 5c 02 00       	call   ffffffff8323eb90 <parse_crashkernel_high>
+ffffffff83218e94:	85 c0                	test   %eax,%eax
+ffffffff83218e96:	0f 85 90 fe ff ff    	jne    ffffffff83218d2c <setup_arch+0xa3c>
+ffffffff83218e9c:	48 8b 3c 24          	mov    (%rsp),%rdi
+ffffffff83218ea0:	48 85 ff             	test   %rdi,%rdi
+ffffffff83218ea3:	0f 84 83 fe ff ff    	je     ffffffff83218d2c <setup_arch+0xa3c>
+ffffffff83218ea9:	48 8b 54 24 08       	mov    0x8(%rsp),%rdx
+ffffffff83218eae:	48 85 d2             	test   %rdx,%rdx
+ffffffff83218eb1:	0f 85 df 00 00 00    	jne    ffffffff83218f96 <setup_arch+0xca6>
+ffffffff83218eb7:	48 b9 00 00 00 00 00 	movabs $0x400000000000,%rcx
+ffffffff83218ebe:	40 00 00 
+ffffffff83218ec1:	ba 00 00 00 01       	mov    $0x1000000,%edx
+ffffffff83218ec6:	be 00 00 00 01       	mov    $0x1000000,%esi
+ffffffff83218ecb:	e8 a0 fc 02 00       	call   ffffffff83248b70 <memblock_phys_alloc_range>
+ffffffff83218ed0:	48 89 44 24 08       	mov    %rax,0x8(%rsp)
+ffffffff83218ed5:	48 85 c0             	test   %rax,%rax
+ffffffff83218ed8:	0f 85 26 fd ff ff    	jne    ffffffff83218c04 <setup_arch+0x914>
+ffffffff83218ede:	48 c7 c7 d0 f4 6f 82 	mov    $0xffffffff826ff4d0,%rdi
+ffffffff83218ee5:	e8 46 0d ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83218eea:	e9 3d fe ff ff       	jmp    ffffffff83218d2c <setup_arch+0xa3c>
+ffffffff83218eef:	48 b8 ff ff ff ff ff 	movabs $0x7fffffffffffffff,%rax
+ffffffff83218ef6:	ff ff 7f 
+ffffffff83218ef9:	48 23 05 90 a8 a8 ff 	and    -0x575770(%rip),%rax        # ffffffff82ca3790 <__supported_pte_mask>
+ffffffff83218f00:	e9 12 f9 ff ff       	jmp    ffffffff83218817 <setup_arch+0x527>
+ffffffff83218f05:	48 c7 c7 68 f3 6f 82 	mov    $0xffffffff826ff368,%rdi
+ffffffff83218f0c:	e8 1f 0d ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83218f11:	e8 ba 24 01 00       	call   ffffffff8322b3d0 <apic_setup_apic_calls>
+ffffffff83218f16:	e8 35 d6 00 00       	call   ffffffff83226550 <acpi_mps_check>
+ffffffff83218f1b:	85 c0                	test   %eax,%eax
+ffffffff83218f1d:	0f 84 3f f9 ff ff    	je     ffffffff83218862 <setup_arch+0x572>
+ffffffff83218f23:	bf 09 00 00 00       	mov    $0x9,%edi
+ffffffff83218f28:	c6 05 25 8c 5a ff 01 	movb   $0x1,-0xa573db(%rip)        # ffffffff827c1b54 <apic_is_disabled>
+ffffffff83218f2f:	e8 4c 2e e3 fd       	call   ffffffff8104bd80 <setup_clear_cpu_cap>
+ffffffff83218f34:	e8 97 25 00 00       	call   ffffffff8321b4d0 <e820__reserve_setup_data>
+ffffffff83218f39:	e8 42 27 00 00       	call   ffffffff8321b680 <e820__finish_early_params>
+ffffffff83218f3e:	48 8b 05 a3 c8 a8 ff 	mov    -0x57375d(%rip),%rax        # ffffffff82ca57e8 <efi+0x108>
+ffffffff83218f45:	a8 01                	test   $0x1,%al
+ffffffff83218f47:	0f 84 2e f9 ff ff    	je     ffffffff8321887b <setup_arch+0x58b>
+ffffffff83218f4d:	e8 de bb 01 00       	call   ffffffff83234b30 <efi_init>
+ffffffff83218f52:	e9 24 f9 ff ff       	jmp    ffffffff8321887b <setup_arch+0x58b>
+ffffffff83218f57:	ba 04 00 00 00       	mov    $0x4,%edx
+ffffffff83218f5c:	48 c7 c6 81 6f 6a 82 	mov    $0xffffffff826a6f81,%rsi
+ffffffff83218f63:	48 c7 c7 a0 7a 48 83 	mov    $0xffffffff83487aa0,%rdi
+ffffffff83218f6a:	e8 41 cd c7 fe       	call   ffffffff81e95cb0 <strncmp>
+ffffffff83218f6f:	85 c0                	test   %eax,%eax
+ffffffff83218f71:	0f 85 c1 f5 ff ff    	jne    ffffffff83218538 <setup_arch+0x248>
+ffffffff83218f77:	f0 80 0d 69 c8 a8 ff 	lock orb $0x1,-0x573797(%rip)        # ffffffff82ca57e8 <efi+0x108>
+ffffffff83218f7e:	01 
+ffffffff83218f7f:	f0 80 0d 61 c8 a8 ff 	lock orb $0x20,-0x57379f(%rip)        # ffffffff82ca57e8 <efi+0x108>
+ffffffff83218f86:	20 
+ffffffff83218f87:	e9 ac f5 ff ff       	jmp    ffffffff83218538 <setup_arch+0x248>
+ffffffff83218f8c:	b8 2e 00 00 00       	mov    $0x2e,%eax
+ffffffff83218f91:	e9 9c f3 ff ff       	jmp    ffffffff83218332 <setup_arch+0x42>
+ffffffff83218f96:	48 8d 0c 3a          	lea    (%rdx,%rdi,1),%rcx
+ffffffff83218f9a:	be 00 00 10 00       	mov    $0x100000,%esi
+ffffffff83218f9f:	e8 cc fb 02 00       	call   ffffffff83248b70 <memblock_phys_alloc_range>
+ffffffff83218fa4:	48 89 c2             	mov    %rax,%rdx
+ffffffff83218fa7:	48 8b 44 24 08       	mov    0x8(%rsp),%rax
+ffffffff83218fac:	48 39 c2             	cmp    %rax,%rdx
+ffffffff83218faf:	0f 84 4f fc ff ff    	je     ffffffff83218c04 <setup_arch+0x914>
+ffffffff83218fb5:	48 c7 c7 10 f5 6f 82 	mov    $0xffffffff826ff510,%rdi
+ffffffff83218fbc:	e8 6f 0c ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83218fc1:	e9 66 fd ff ff       	jmp    ffffffff83218d2c <setup_arch+0xa3c>
+ffffffff83218fc6:	31 c9                	xor    %ecx,%ecx
+ffffffff83218fc8:	31 d2                	xor    %edx,%edx
+ffffffff83218fca:	31 ff                	xor    %edi,%edi
+ffffffff83218fcc:	be 02 00 00 00       	mov    $0x2,%esi
+ffffffff83218fd1:	e8 1a fa c5 fe       	call   ffffffff81e789f0 <read_pci_config_16>
+ffffffff83218fd6:	66 3d 86 80          	cmp    $0x8086,%ax
+ffffffff83218fda:	0f 85 c1 f6 ff ff    	jne    ffffffff832186a1 <setup_arch+0x3b1>
+ffffffff83218fe0:	31 d2                	xor    %edx,%edx
+ffffffff83218fe2:	b9 02 00 00 00       	mov    $0x2,%ecx
+ffffffff83218fe7:	be 02 00 00 00       	mov    $0x2,%esi
+ffffffff83218fec:	31 ff                	xor    %edi,%edi
+ffffffff83218fee:	e8 fd f9 c5 fe       	call   ffffffff81e789f0 <read_pci_config_16>
+ffffffff83218ff3:	48 c7 c2 08 47 30 83 	mov    $0xffffffff83304708,%rdx
+ffffffff83218ffa:	eb 11                	jmp    ffffffff8321900d <setup_arch+0xd1d>
+ffffffff83218ffc:	48 83 c2 02          	add    $0x2,%rdx
+ffffffff83219000:	48 81 fa 16 47 30 83 	cmp    $0xffffffff83304716,%rdx
+ffffffff83219007:	0f 84 94 f6 ff ff    	je     ffffffff832186a1 <setup_arch+0x3b1>
+ffffffff8321900d:	66 3b 02             	cmp    (%rdx),%ax
+ffffffff83219010:	75 ea                	jne    ffffffff83218ffc <setup_arch+0xd0c>
+ffffffff83219012:	48 c7 c7 40 f6 6f 82 	mov    $0xffffffff826ff640,%rdi
+ffffffff83219019:	31 db                	xor    %ebx,%ebx
+ffffffff8321901b:	e8 10 0c ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83219020:	eb 0e                	jmp    ffffffff83219030 <setup_arch+0xd40>
+ffffffff83219022:	48 83 c3 01          	add    $0x1,%rbx
+ffffffff83219026:	48 83 fb 05          	cmp    $0x5,%rbx
+ffffffff8321902a:	0f 84 71 f6 ff ff    	je     ffffffff832186a1 <setup_arch+0x3b1>
+ffffffff83219030:	4c 8b 2c dd e0 46 30 	mov    -0x7ccfb920(,%rbx,8),%r13
+ffffffff83219037:	83 
+ffffffff83219038:	be 00 10 00 00       	mov    $0x1000,%esi
+ffffffff8321903d:	4c 89 ef             	mov    %r13,%rdi
+ffffffff83219040:	e8 fb d4 06 00       	call   ffffffff83286540 <memblock_reserve>
+ffffffff83219045:	85 c0                	test   %eax,%eax
+ffffffff83219047:	74 d9                	je     ffffffff83219022 <setup_arch+0xd32>
+ffffffff83219049:	4c 89 ee             	mov    %r13,%rsi
+ffffffff8321904c:	48 c7 c7 86 6f 6a 82 	mov    $0xffffffff826a6f86,%rdi
+ffffffff83219053:	e8 d8 0b ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83219058:	eb c8                	jmp    ffffffff83219022 <setup_arch+0xd32>
+ffffffff8321905a:	48 c7 c7 80 f2 6f 82 	mov    $0xffffffff826ff280,%rdi
+ffffffff83219061:	e8 ca 0b ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83219066:	e9 24 f6 ff ff       	jmp    ffffffff8321868f <setup_arch+0x39f>
+ffffffff8321906b:	e8 20 f5 04 00       	call   ffffffff83268590 <init_ohci1394_dma_on_all_controllers>
+ffffffff83219070:	bf 01 00 00 00       	mov    $0x1,%edi
+ffffffff83219075:	e8 c6 20 02 00       	call   ffffffff8323b140 <setup_log_buf>
+ffffffff8321907a:	e9 09 fa ff ff       	jmp    ffffffff83218a88 <setup_arch+0x798>
+ffffffff8321907f:	e8 5c b0 01 00       	call   ffffffff832340e0 <efi_apply_memmap_quirks>
+ffffffff83219084:	e9 5b fd ff ff       	jmp    ffffffff83218de4 <setup_arch+0xaf4>
+ffffffff83219089:	bf 00 00 0a 00       	mov    $0xa0000,%edi
+ffffffff8321908e:	e8 9d 39 8a fe       	call   ffffffff81abca30 <efi_mem_type>
+ffffffff83219093:	83 f8 07             	cmp    $0x7,%eax
+ffffffff83219096:	0f 85 08 fd ff ff    	jne    ffffffff83218da4 <setup_arch+0xab4>
+ffffffff8321909c:	e9 0e fd ff ff       	jmp    ffffffff83218daf <setup_arch+0xabf>
+ffffffff832190a1:	48 29 fe             	sub    %rdi,%rsi
+ffffffff832190a4:	b8 00 00 00 80       	mov    $0x80000000,%eax
+ffffffff832190a9:	48 03 3d 60 cf 81 ff 	add    -0x7e30a0(%rip),%rdi        # ffffffff82a36010 <phys_base>
+ffffffff832190b0:	48 01 c7             	add    %rax,%rdi
+ffffffff832190b3:	e8 88 d4 06 00       	call   ffffffff83286540 <memblock_reserve>
+ffffffff832190b8:	e9 48 f9 ff ff       	jmp    ffffffff83218a05 <setup_arch+0x715>
+ffffffff832190bd:	e8 ee 23 00 00       	call   ffffffff8321b4b0 <e820__end_of_low_ram_pfn>
+ffffffff832190c2:	48 89 05 f7 dd 2c 00 	mov    %rax,0x2cddf7(%rip)        # ffffffff834e6ec0 <max_low_pfn>
+ffffffff832190c9:	48 8b 05 e0 dd 2c 00 	mov    0x2cdde0(%rip),%rax        # ffffffff834e6eb0 <max_pfn>
+ffffffff832190d0:	e9 f9 f8 ff ff       	jmp    ffffffff832189ce <setup_arch+0x6de>
+ffffffff832190d5:	e8 96 23 00 00       	call   ffffffff8321b470 <e820__end_of_ram_pfn>
+ffffffff832190da:	48 89 05 cf dd 2c 00 	mov    %rax,0x2cddcf(%rip)        # ffffffff834e6eb0 <max_pfn>
+ffffffff832190e1:	e9 bd f8 ff ff       	jmp    ffffffff832189a3 <setup_arch+0x6b3>
+ffffffff832190e6:	e8 65 b7 01 00       	call   ffffffff83234850 <efi_memblock_x86_reserve_range>
+ffffffff832190eb:	e9 42 f7 ff ff       	jmp    ffffffff83218832 <setup_arch+0x542>
+ffffffff832190f0:	48 c7 c7 bb 6f 6a 82 	mov    $0xffffffff826a6fbb,%rdi
+ffffffff832190f7:	e8 34 0b ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff832190fc:	e9 b5 f9 ff ff       	jmp    ffffffff83218ab6 <setup_arch+0x7c6>
+ffffffff83219101:	48 c7 c7 a3 6f 6a 82 	mov    $0xffffffff826a6fa3,%rdi
+ffffffff83219108:	e8 23 0b ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff8321910d:	e9 a4 f9 ff ff       	jmp    ffffffff83218ab6 <setup_arch+0x7c6>
+ffffffff83219112:	44 8b 2d 87 e8 26 00 	mov    0x26e887(%rip),%r13d        # ffffffff834879a0 <boot_params+0xc0>
+ffffffff83219119:	8b 05 d9 e9 26 00    	mov    0x26e9d9(%rip),%eax        # ffffffff83487af8 <boot_params+0x218>
+ffffffff8321911f:	be 00 10 00 00       	mov    $0x1000,%esi
+ffffffff83219124:	8b 2d 7a e8 26 00    	mov    0x26e87a(%rip),%ebp        # ffffffff834879a4 <boot_params+0xc4>
+ffffffff8321912a:	48 8b 0d af f7 26 00 	mov    0x26f7af(%rip),%rcx        # ffffffff834888e0 <max_pfn_mapped>
+ffffffff83219131:	49 c1 e5 20          	shl    $0x20,%r13
+ffffffff83219135:	49 09 c5             	or     %rax,%r13
+ffffffff83219138:	8b 05 be e9 26 00    	mov    0x26e9be(%rip),%eax        # ffffffff83487afc <boot_params+0x21c>
+ffffffff8321913e:	4c 0f 44 2d 22 40 07 	cmove  0x74022(%rip),%r13        # ffffffff8328d168 <phys_initrd_start>
+ffffffff83219145:	00 
+ffffffff83219146:	48 c1 e5 20          	shl    $0x20,%rbp
+ffffffff8321914a:	48 09 c5             	or     %rax,%rbp
+ffffffff8321914d:	48 0f 44 2d 0b 40 07 	cmove  0x7400b(%rip),%rbp        # ffffffff8328d160 <phys_initrd_size>
+ffffffff83219154:	00 
+ffffffff83219155:	48 c1 e1 0c          	shl    $0xc,%rcx
+ffffffff83219159:	31 d2                	xor    %edx,%edx
+ffffffff8321915b:	48 8d bd ff 0f 00 00 	lea    0xfff(%rbp),%rdi
+ffffffff83219162:	48 81 e7 00 f0 ff ff 	and    $0xfffffffffffff000,%rdi
+ffffffff83219169:	e8 02 fa 02 00       	call   ffffffff83248b70 <memblock_phys_alloc_range>
+ffffffff8321916e:	48 89 05 6b e6 26 00 	mov    %rax,0x26e66b(%rip)        # ffffffff834877e0 <relocated_ramdisk>
+ffffffff83219175:	48 89 c6             	mov    %rax,%rsi
+ffffffff83219178:	48 85 c0             	test   %rax,%rax
+ffffffff8321917b:	0f 84 da 00 00 00    	je     ffffffff8321925b <setup_arch+0xf6b>
+ffffffff83219181:	48 8b 05 70 70 5a ff 	mov    -0xa58f90(%rip),%rax        # ffffffff827c01f8 <page_offset_base>
+ffffffff83219188:	48 8d 54 35 ff       	lea    -0x1(%rbp,%rsi,1),%rdx
+ffffffff8321918d:	48 c7 c7 50 f4 6f 82 	mov    $0xffffffff826ff450,%rdi
+ffffffff83219194:	48 01 f0             	add    %rsi,%rax
+ffffffff83219197:	48 89 05 b2 ce 26 00 	mov    %rax,0x26ceb2(%rip)        # ffffffff83486050 <initrd_start>
+ffffffff8321919e:	48 01 e8             	add    %rbp,%rax
+ffffffff832191a1:	48 89 05 a0 ce 26 00 	mov    %rax,0x26cea0(%rip)        # ffffffff83486048 <initrd_end>
+ffffffff832191a8:	e8 83 0a ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff832191ad:	48 8b 3d 9c ce 26 00 	mov    0x26ce9c(%rip),%rdi        # ffffffff83486050 <initrd_start>
+ffffffff832191b4:	48 89 ea             	mov    %rbp,%rdx
+ffffffff832191b7:	4c 89 ee             	mov    %r13,%rsi
+ffffffff832191ba:	e8 b1 3e 03 00       	call   ffffffff8324d070 <copy_from_early_mem>
+ffffffff832191bf:	48 8b 0d 1a e6 26 00 	mov    0x26e61a(%rip),%rcx        # ffffffff834877e0 <relocated_ramdisk>
+ffffffff832191c6:	4c 89 ee             	mov    %r13,%rsi
+ffffffff832191c9:	49 8d 54 2d ff       	lea    -0x1(%r13,%rbp,1),%rdx
+ffffffff832191ce:	48 c7 c7 88 f4 6f 82 	mov    $0xffffffff826ff488,%rdi
+ffffffff832191d5:	4c 8d 44 0d ff       	lea    -0x1(%rbp,%rcx,1),%r8
+ffffffff832191da:	e8 51 0a ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff832191df:	4c 89 e6             	mov    %r12,%rsi
+ffffffff832191e2:	48 89 df             	mov    %rbx,%rdi
+ffffffff832191e5:	48 29 de             	sub    %rbx,%rsi
+ffffffff832191e8:	e8 43 d7 06 00       	call   ffffffff83286930 <memblock_phys_free>
+ffffffff832191ed:	e9 6e f9 ff ff       	jmp    ffffffff83218b60 <setup_arch+0x870>
+ffffffff832191f2:	e8 49 d8 f0 fd       	call   ffffffff81126a40 <swiotlb_size_or_default>
+ffffffff832191f7:	48 8d b8 00 00 80 00 	lea    0x800000(%rax),%rdi
+ffffffff832191fe:	b8 00 00 00 10       	mov    $0x10000000,%eax
+ffffffff83219203:	48 39 c7             	cmp    %rax,%rdi
+ffffffff83219206:	48 0f 42 f8          	cmovb  %rax,%rdi
+ffffffff8321920a:	48 89 7c 24 18       	mov    %rdi,0x18(%rsp)
+ffffffff8321920f:	e9 53 fa ff ff       	jmp    ffffffff83218c67 <setup_arch+0x977>
+ffffffff83219214:	48 c7 c7 b0 f2 6f 82 	mov    $0xffffffff826ff2b0,%rdi
+ffffffff8321921b:	e8 10 0a ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff83219220:	e9 6a f4 ff ff       	jmp    ffffffff8321868f <setup_arch+0x39f>
+ffffffff83219225:	48 8b 74 24 18       	mov    0x18(%rsp),%rsi
+ffffffff8321922a:	48 c7 c7 48 f5 6f 82 	mov    $0xffffffff826ff548,%rdi
+ffffffff83219231:	48 c1 ee 14          	shr    $0x14,%rsi
+ffffffff83219235:	e8 f6 09 ee fd       	call   ffffffff810f9c30 <_printk>
+ffffffff8321923a:	48 8b 34 24          	mov    (%rsp),%rsi
+ffffffff8321923e:	48 8b 7c 24 08       	mov    0x8(%rsp),%rdi
+ffffffff83219243:	e8 e8 d6 06 00       	call   ffffffff83286930 <memblock_phys_free>
+ffffffff83219248:	e9 df fa ff ff       	jmp    ffffffff83218d2c <setup_arch+0xa3c>
+ffffffff8321924d:	e8 ae f6 c8 fe       	call   ffffffff81ea8900 <__stack_chk_fail>
+ffffffff83219252:	48 8b 3c 24          	mov    (%rsp),%rdi
+ffffffff83219256:	e9 5c fc ff ff       	jmp    ffffffff83218eb7 <setup_arch+0xbc7>
+ffffffff8321925b:	48 89 ee             	mov    %rbp,%rsi
+ffffffff8321925e:	48 c7 c7 20 f4 6f 82 	mov    $0xffffffff826ff420,%rdi
+ffffffff83219265:	e8 e6 e9 e6 fd       	call   ffffffff81087c50 <panic>
+ffffffff8321926a:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+

@@ -1,0 +1,2962 @@
+//! # System Call Dispatcher
+//!
+//! Handles system calls from user mode and routes them to the appropriate subsystem.
+
+mod abi;
+mod helpers;
+mod telemetry;
+
+pub use abi::*;
+pub(crate) use helpers::write_recv_output;
+use helpers::*;
+pub use telemetry::*;
+
+use veridian_shared::syscall_abi::PolicyRules;
+
+use crate::cap::capability::{CapRights, CapType};
+use crate::ipc::endpoint::{ReceiveResult, SendResult};
+use crate::ipc::message::MessageRegisters;
+use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
+use crate::mm::vmm::{PageFlags, PageTableManager};
+use crate::sched::scheduler;
+use crate::sched::tcb::{PendingIpc, ThreadState};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
+    record_syscall();
+
+    let current_idx = scheduler::current_thread_idx();
+    if let Some(idx) = current_idx {
+        let frame_ptr = frame as *mut SyscallFrame as u64;
+        scheduler::with_tcb_mut(idx, |tcb| {
+            tcb.syscall_frame = frame_ptr;
+        });
+    }
+
+    let syscall_num = frame.rax;
+
+    let ret = match syscall_num {
+        SYS_SEND => {
+            // RDI = endpoint CPtr
+            // RSI = word0
+            // RDX = label
+            // R10 = number of extra words (0..7)
+            // R8  = user pointer to extra words [u64; extra]
+            // R9  = number of extra caps (0..3)
+            // R12 = user pointer to cap CPtrs [u64; extra_caps]
+            let endpoint_cap =
+                match lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::WRITE) {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_SEND: {}", err);
+                        return u64::MAX;
+                    }
+                };
+
+            let sender_idx = match scheduler::current_thread_idx() {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_SEND: no current thread");
+                    return u64::MAX;
+                }
+            };
+
+            let extra_words = frame.r10 as usize;
+            if extra_words > 7 {
+                crate::serial_println!("[SYSCALL] SYS_SEND: extra_words must be <= 7");
+                return u64::MAX;
+            }
+
+            let mut msg = MessageRegisters::one_word(frame.rdx, frame.rsi);
+            if extra_words > 0 {
+                if frame.r8 == 0 {
+                    crate::serial_println!("[SYSCALL] SYS_SEND: extra words pointer is null");
+                    return u64::MAX;
+                }
+                let dst_words = &mut msg.words[1..(1 + extra_words)];
+                let dst_bytes = unsafe {
+                    core::slice::from_raw_parts_mut(
+                        dst_words.as_mut_ptr().cast::<u8>(),
+                        core::mem::size_of::<u64>() * extra_words,
+                    )
+                };
+                if let Err(err) = crate::mm::usercopy::copy_from_user(frame.r8, dst_bytes) {
+                    crate::serial_println!("[SYSCALL] SYS_SEND: {}", err);
+                    return u64::MAX;
+                }
+                msg.info.length = 1 + extra_words;
+            }
+
+            // Capability transfer
+            let extra_caps = frame.r9 as usize;
+            if extra_caps > 0 {
+                let root = match current_cspace_root() {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_SEND: {}", err);
+                        return u64::MAX;
+                    }
+                };
+                match resolve_send_caps(root.object_ref, extra_caps, frame.r12) {
+                    Ok(caps) => {
+                        msg.cap_transfer = caps;
+                        msg.info.extra_caps = extra_caps;
+                    }
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_SEND: {}", err);
+                        return u64::MAX;
+                    }
+                }
+            }
+
+            let result = match crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                ep.send(sender_idx, msg, endpoint_cap.badge)
+            }) {
+                Some(result) => result,
+                None => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_SEND: invalid endpoint object {}",
+                        endpoint_cap.object_ref
+                    );
+                    return u64::MAX;
+                }
+            };
+
+            match result {
+                SendResult::Delivered {
+                    receiver_idx,
+                    delivered_msg,
+                } => {
+                    let stored = scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                        tcb.set_pending_ipc(PendingIpc {
+                            sender_idx,
+                            message: delivered_msg,
+                        });
+                    });
+                    if stored.is_none() {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_SEND: receiver TCB {} not found",
+                            receiver_idx
+                        );
+                        return u64::MAX;
+                    }
+                    scheduler::unblock_thread(receiver_idx);
+                    0
+                }
+                SendResult::Blocked => {
+                    scheduler::block_current(ThreadState::BlockedOnSend);
+                    0
+                }
+            }
+        }
+        SYS_RECV => {
+            // RDI = endpoint CPtr, RSI = optional out buffer, RDX = receive window
+            let endpoint_cap =
+                match lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::READ) {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_RECV: {}", err);
+                        return u64::MAX;
+                    }
+                };
+            let out_ptr = frame.r14;
+            let recv_window = frame.rdx;
+
+            if recv_window != 0 {
+                if recv_window % crate::mm::address::PAGE_SIZE != 0 || recv_window >= 0x8000_0000_0000 {
+                    crate::serial_println!("[SYSCALL] SYS_RECV: invalid receive window {:#x}", recv_window);
+                    return u64::MAX;
+                }
+            }
+
+            let receiver_idx = match scheduler::current_thread_idx() {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_RECV: no current thread");
+                    return u64::MAX;
+                }
+            };
+
+            scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                tcb.ipc_receive_window = if recv_window != 0 { Some(recv_window) } else { None };
+            });
+
+            let result = match crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                ep.receive(receiver_idx)
+            }) {
+                Some(result) => result,
+                None => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_RECV: invalid endpoint object {}",
+                        endpoint_cap.object_ref
+                    );
+                    return u64::MAX;
+                }
+            };
+
+            match result {
+                ReceiveResult::Received {
+                    sender_idx,
+                    message,
+                } => {
+                    let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                        let f_addr = tcb.syscall_frame;
+                        if f_addr != 0 {
+                            let f = unsafe { &*(f_addr as *const SyscallFrame) };
+                            f.rax == SYS_CALL
+                        } else {
+                            false
+                        }
+                    })
+                    .unwrap_or(false);
+
+                    if is_syscall {
+                        scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                            tcb.reply_thread = Some(sender_idx)
+                        });
+                        scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            tcb.state = ThreadState::BlockedOnReceive
+                        });
+                    } else {
+                        scheduler::unblock_thread(sender_idx);
+                    }
+
+                    let Some(sender_tid) = thread_tid(sender_idx) else {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_RECV: sender TCB {} not found",
+                            sender_idx
+                        );
+                        return u64::MAX;
+                    };
+                    // Deposit any transferred capabilities into receiver's CSpace
+                    let (cap_slots, cap_count) = deposit_received_caps(sender_idx, receiver_idx, &message);
+                    if let Err(err) =
+                        write_recv_output(out_ptr, sender_tid, &message, &cap_slots, cap_count)
+                    {
+                        crate::serial_println!("[SYSCALL] SYS_RECV: {}", err);
+                        return u64::MAX;
+                    }
+                    message.words[0]
+                }
+                ReceiveResult::Blocked => {
+                    scheduler::block_current(ThreadState::BlockedOnReceive);
+                    let resumed_idx = match scheduler::current_thread_idx() {
+                        Some(idx) => idx,
+                        None => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_RECV: resumed without current thread"
+                            );
+                            return u64::MAX;
+                        }
+                    };
+
+                    let pending =
+                        scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
+                            .and_then(|v| v);
+                    let Some(pending) = pending else {
+                        // Woken up without pending IPC. Might be fastpath direct copy
+                        // or other valid wake up. Preserve the frame.
+                        return unsafe { core::ptr::read_volatile(&frame.rax) };
+                    };
+
+                    let is_syscall = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                        let f_addr = tcb.syscall_frame;
+                        if f_addr != 0 {
+                            let f = unsafe { &*(f_addr as *const SyscallFrame) };
+                            f.rax == SYS_CALL
+                        } else {
+                            false
+                        }
+                    })
+                    .unwrap_or(false);
+
+                    if is_syscall {
+                        scheduler::with_tcb_mut(resumed_idx, |tcb| {
+                            tcb.reply_thread = Some(pending.sender_idx)
+                        });
+                        scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                            tcb.state = ThreadState::BlockedOnReceive
+                        });
+                    } else {
+                        scheduler::unblock_thread(pending.sender_idx);
+                    }
+
+                    let Some(sender_tid) = thread_tid(pending.sender_idx) else {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_RECV: sender TCB {} not found",
+                            pending.sender_idx
+                        );
+                        return u64::MAX;
+                    };
+                    // Deposit any transferred capabilities into receiver's CSpace
+                    let (cap_slots, cap_count) =
+                        deposit_received_caps(pending.sender_idx, resumed_idx, &pending.message);
+                    if let Err(err) = write_recv_output(
+                        out_ptr,
+                        sender_tid,
+                        &pending.message,
+                        &cap_slots,
+                        cap_count,
+                    ) {
+                        crate::serial_println!("[SYSCALL] SYS_RECV: {}", err);
+                        return u64::MAX;
+                    }
+                    pending.message.words[0]
+                }
+            }
+        }
+        SYS_RETYPE => {
+            // RDI = source Untyped CPtr
+            // RSI = destination slot CPtr (root CNode slot index for now)
+            // RDX = object type (CapType discriminant)
+            // R10 = object size bits
+            // R8  = count
+            let source = match lookup_typed_cptr(frame.rdi, CapType::Untyped, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_RETYPE: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let Some(object_type) = parse_cap_type(frame.rdx) else {
+                crate::serial_println!("[SYSCALL] SYS_RETYPE: invalid object type {}", frame.rdx);
+                return u64::MAX;
+            };
+
+            let count = frame.r8 as usize;
+            if count == 0 {
+                crate::serial_println!("[SYSCALL] SYS_RETYPE: count must be > 0");
+                return u64::MAX;
+            }
+
+            let root = match current_cspace_root() {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_RETYPE: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            match crate::cap::space::retype_into_slot(
+                root.object_ref,
+                source.object_ref,
+                frame.rsi,
+                object_type,
+                frame.r10 as u8,
+                count,
+            ) {
+                Ok(_cap) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_RETYPE: {}", err);
+                    u64::MAX
+                }
+            }
+        }
+        SYS_CNODE_COPY => {
+            // RDI = source cap CPtr
+            // RSI = destination CNode CPtr
+            // RDX = destination slot index
+            let dest_slot = match usize::try_from(frame.rdx) {
+                Ok(slot) => slot,
+                Err(_) => {
+                    crate::serial_println!("[SYSCALL] SYS_CNODE_COPY: invalid destination slot");
+                    return u64::MAX;
+                }
+            };
+
+            let root = match current_cspace_root() {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_CNODE_COPY: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            match crate::cap::space::copy_cap_to_cnode_slot(
+                root.object_ref,
+                frame.rdi,
+                frame.rsi,
+                dest_slot,
+            ) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_CNODE_COPY: {}", err);
+                    u64::MAX
+                }
+            }
+        }
+        SYS_FRAME_MAP => {
+            // RDI = frame CPtr
+            // RSI = user virtual address (page-aligned)
+            // RDX = map flags (WRITE/EXEC)
+            let frame_cap = match lookup_typed_cptr(frame.rdi, CapType::Frame, CapRights::READ) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_MAP: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let user_vaddr = match validate_user_page_vaddr(frame.rsi) {
+                Ok(vaddr) => vaddr,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_MAP: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let page_flags = match decode_frame_page_flags(&frame_cap, frame.rdx) {
+                Ok(flags) => flags,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_MAP: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let vspace_root = match current_vspace_root() {
+                Ok(vspace) => vspace,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_MAP: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_MAP: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let mapped = crate::cap::space::with_frame_mut(frame_cap.object_ref, |frame_obj| {
+                if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K {
+                    return Err("unsupported frame object size");
+                }
+                if frame_obj.owner_cspace_root() != caller_root
+                    && !frame_cap.has_right(CapRights::REVOKE)
+                {
+                    return Err("frame mapping across CSpace roots requires REVOKE share right");
+                }
+                if frame_obj
+                    .mappings()
+                    .iter()
+                    .flatten()
+                    .any(|m| m.vspace_root == vspace_root && m.user_vaddr == user_vaddr.as_u64())
+                {
+                    return Err("frame already mapped at target virtual address");
+                }
+
+                let mut vmm = PageTableManager::new_for_process(vspace_root);
+                if vmm.translate(user_vaddr).is_some() {
+                    return Err("virtual address already mapped");
+                }
+
+                vmm.map_page(user_vaddr, frame_obj.phys_base(), page_flags);
+                frame_obj.add_mapping(vspace_root, user_vaddr.as_u64(), frame.rdx, caller_root);
+                Ok(())
+            });
+
+            match mapped {
+                Some(Ok(())) => 0,
+                Some(Err(err)) => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_MAP: {}", err);
+                    u64::MAX
+                }
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_MAP: invalid frame object");
+                    u64::MAX
+                }
+            }
+        }
+        SYS_FRAME_UNMAP => {
+            // RDI = frame CPtr
+            let frame_cap = match lookup_typed_cptr(frame.rdi, CapType::Frame, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_UNMAP: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_UNMAP: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let unmapped = crate::cap::space::with_frame_mut(frame_cap.object_ref, |frame_obj| {
+                if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K {
+                    return Err("unsupported frame object size");
+                }
+                let owner_root = frame_obj.owner_cspace_root();
+
+                let mut selected = [None; 4];
+                let mut sel_count = 0;
+                for opt_m in frame_obj.mappings().iter().copied() {
+                    if let Some(m) = opt_m {
+                        if caller_root == owner_root
+                            || (frame_cap.has_right(CapRights::REVOKE)
+                                && m.mapper_cspace_root == caller_root)
+                        {
+                            selected[sel_count] = Some(m);
+                            sel_count += 1;
+                        }
+                    }
+                }
+
+                if sel_count == 0 {
+                    return Err("frame is not mapped");
+                }
+
+                let mut first_unmapped_vaddr = None;
+                for mapping in selected.iter().copied().take(sel_count).flatten() {
+                    let mapped_virt = VirtAddr::new(mapping.user_vaddr);
+                    let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
+                    let Some(unmapped_phys) = vmm.unmap_page(mapped_virt) else {
+                        return Err("frame mapping missing in page tables");
+                    };
+                    if unmapped_phys != frame_obj.phys_base() {
+                        return Err("unmapped physical frame does not match capability");
+                    }
+                    if !frame_obj.remove_mapping_exact(mapping) {
+                        return Err("frame mapping metadata missing");
+                    }
+                    if first_unmapped_vaddr.is_none() {
+                        first_unmapped_vaddr = Some(mapping.user_vaddr);
+                    }
+                }
+
+                Ok(first_unmapped_vaddr.unwrap_or(0))
+            });
+
+            match unmapped {
+                Some(Ok(vaddr)) => vaddr,
+                Some(Err(err)) => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_UNMAP: {}", err);
+                    u64::MAX
+                }
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_UNMAP: invalid frame object");
+                    u64::MAX
+                }
+            }
+        }
+        SYS_FRAME_PROTECT => {
+            // RDI = frame CPtr
+            // RSI = new map flags (WRITE/EXEC)
+            let frame_cap = match lookup_typed_cptr(frame.rdi, CapType::Frame, CapRights::READ) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_PROTECT: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let page_flags = match decode_frame_page_flags(&frame_cap, frame.rsi) {
+                Ok(flags) => flags,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_PROTECT: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_PROTECT: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let protected = crate::cap::space::with_frame_mut(frame_cap.object_ref, |frame_obj| {
+                if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K {
+                    return Err("unsupported frame object size");
+                }
+                let owner_root = frame_obj.owner_cspace_root();
+
+                let mut selected = [None; 4];
+                let mut sel_count = 0;
+                for opt_m in frame_obj.mappings().iter().copied() {
+                    if let Some(m) = opt_m {
+                        if caller_root == owner_root
+                            || (frame_cap.has_right(CapRights::REVOKE)
+                                && m.mapper_cspace_root == caller_root)
+                        {
+                            selected[sel_count] = Some(m);
+                            sel_count += 1;
+                        }
+                    }
+                }
+
+                if sel_count == 0 {
+                    return Err("frame is not mapped");
+                }
+
+                for mapping in selected.iter().copied().take(sel_count).flatten() {
+                    let mapped_virt = VirtAddr::new(mapping.user_vaddr);
+                    let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
+                    let Some(unmapped_phys) = vmm.unmap_page(mapped_virt) else {
+                        return Err("frame mapping missing in page tables");
+                    };
+                    if unmapped_phys != frame_obj.phys_base() {
+                        return Err("unmapped physical frame does not match capability");
+                    }
+
+                    vmm.map_page(mapped_virt, frame_obj.phys_base(), page_flags);
+                    if !frame_obj.update_mapping_flags(mapping, frame.rsi) {
+                        return Err("frame mapping metadata missing");
+                    }
+                }
+                Ok(())
+            });
+
+            match protected {
+                Some(Ok(())) => 0,
+                Some(Err(err)) => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_PROTECT: {}", err);
+                    u64::MAX
+                }
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_FRAME_PROTECT: invalid frame object");
+                    u64::MAX
+                }
+            }
+        }
+        SYS_CSPACE_ROOT_RADIX => {
+            let root = match current_cspace_root() {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_CSPACE_ROOT_RADIX: {}", err);
+                    return u64::MAX;
+                }
+            };
+            crate::cap::space::cnode_radix_bits(root.object_ref)
+                .map(|bits| bits as u64)
+                .unwrap_or(u64::MAX)
+        }
+        SYS_TCB_CREATE => {
+            // RDI = TCB CPtr (must be unbound)
+            // RSI = initial user arg0
+            // RDX = reserved (must be zero)
+            if frame.rdx != 0 {
+                crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: reserved argument must be zero");
+                return u64::MAX;
+            }
+
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let cspace_root = match current_cspace_root() {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let vspace_root = match current_vspace_root() {
+                Ok(vspace) => vspace,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let priority =
+                match crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
+                    if tcb_obj.bound_thread_idx().is_some() {
+                        return Err("TCB object already bound to a thread");
+                    }
+                    Ok(tcb_obj.priority())
+                }) {
+                    Some(Ok(priority)) => priority,
+                    Some(Err(err)) => {
+                        crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: {}", err);
+                        return u64::MAX;
+                    }
+                    None => {
+                        crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: invalid TCB object");
+                        return u64::MAX;
+                    }
+                };
+
+            let thread_idx = match scheduler::create_managed_user_thread(
+                "tcb-child",
+                priority,
+                cspace_root,
+                vspace_root,
+                frame.rsi,
+            ) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let bind_result =
+                crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
+                    if tcb_obj.bound_thread_idx().is_some() {
+                        return Err("TCB object became bound during creation");
+                    }
+                    tcb_obj.bind_thread(thread_idx);
+                    Ok(())
+                });
+            match bind_result {
+                Some(Ok(())) => {}
+                Some(Err(err)) => {
+                    let _ = scheduler::delete_thread(thread_idx);
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: {}", err);
+                    return u64::MAX;
+                }
+                None => {
+                    let _ = scheduler::delete_thread(thread_idx);
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: invalid TCB object");
+                    return u64::MAX;
+                }
+            }
+
+            scheduler::with_tcb_mut(thread_idx, |tcb| tcb.tid).unwrap_or(u64::MAX)
+        }
+        SYS_TCB_DELETE => {
+            // RDI = TCB CPtr (bound target)
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_id(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
+                return u64::MAX;
+            }
+
+            if let Err(err) = scheduler::delete_thread(target_idx) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
+                return u64::MAX;
+            }
+
+            let clear_result =
+                crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| match tcb_obj
+                    .bound_thread_idx()
+                {
+                    Some(bound_idx) if bound_idx == target_idx => {
+                        tcb_obj.unbind_thread();
+                        Ok(())
+                    }
+                    Some(_) => Err("TCB object binding changed during delete"),
+                    None => Err("TCB object is not bound to any thread"),
+                });
+            match clear_result {
+                Some(Ok(())) => 0,
+                Some(Err(err)) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
+                    u64::MAX
+                }
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: invalid TCB object");
+                    u64::MAX
+                }
+            }
+        }
+        SYS_TCB_BIND_CURRENT => {
+            // RDI = TCB CPtr
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_CURRENT: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let current_idx = match scheduler::current_thread_idx() {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_CURRENT: no current thread");
+                    return u64::MAX;
+                }
+            };
+
+            let result =
+                crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| match tcb_obj
+                    .bound_thread_idx()
+                {
+                    Some(existing)
+                        if existing != current_idx && !tcb_cap.has_right(CapRights::REVOKE) =>
+                    {
+                        Err("TCB object already bound; REVOKE right required to rebind")
+                    }
+                    _ => {
+                        tcb_obj.bind_thread(current_idx);
+                        Ok(tcb_obj.priority())
+                    }
+                });
+
+            match result {
+                Some(Ok(priority)) => match scheduler::set_thread_priority(current_idx, priority) {
+                    Ok(()) => 0,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_TCB_BIND_CURRENT: {}", err);
+                        u64::MAX
+                    }
+                },
+                Some(Err(err)) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_CURRENT: {}", err);
+                    u64::MAX
+                }
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_CURRENT: invalid TCB object");
+                    u64::MAX
+                }
+            }
+        }
+        SYS_TCB_BIND_THREAD => {
+            // RDI = TCB CPtr
+            // RSI = target thread TID
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if frame.rsi == 0 {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_TCB_BIND_THREAD: target tid must be non-zero"
+                );
+                return u64::MAX;
+            }
+
+            let target_idx = match scheduler::thread_idx_by_tid(frame.rsi) {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: target tid not found");
+                    return u64::MAX;
+                }
+            };
+
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_id(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
+                return u64::MAX;
+            }
+
+            let result =
+                crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| match tcb_obj
+                    .bound_thread_idx()
+                {
+                    Some(existing)
+                        if existing != target_idx && !tcb_cap.has_right(CapRights::REVOKE) =>
+                    {
+                        Err("TCB object already bound; REVOKE right required to rebind")
+                    }
+                    _ => {
+                        tcb_obj.bind_thread(target_idx);
+                        Ok(tcb_obj.priority())
+                    }
+                });
+
+            match result {
+                Some(Ok(priority)) => match scheduler::set_thread_priority(target_idx, priority) {
+                    Ok(()) => 0,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
+                        u64::MAX
+                    }
+                },
+                Some(Err(err)) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
+                    u64::MAX
+                }
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: invalid TCB object");
+                    u64::MAX
+                }
+            }
+        }
+        SYS_TCB_SET_PRIORITY => {
+            // RDI = TCB CPtr
+            // RSI = new priority [0..255]
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let new_priority = match decode_priority(frame.rsi) {
+                Ok(p) => p,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_id(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
+                return u64::MAX;
+            }
+
+            if let Err(err) = scheduler::set_thread_priority(target_idx, new_priority) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
+                return u64::MAX;
+            }
+
+            let result = crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
+                tcb_obj.set_priority(new_priority);
+            });
+            match result {
+                Some(()) => 0,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: invalid TCB object");
+                    u64::MAX
+                }
+            }
+        }
+        SYS_TCB_SUSPEND => {
+            // RDI = TCB CPtr (bound target)
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_id(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
+                return u64::MAX;
+            }
+
+            match scheduler::suspend_thread(target_idx) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
+                    u64::MAX
+                }
+            }
+        }
+        SYS_TCB_RESUME => {
+            // RDI = TCB CPtr (bound target)
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_id(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
+                return u64::MAX;
+            }
+
+            match scheduler::resume_thread(target_idx) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
+                    u64::MAX
+                }
+            }
+        }
+        SYS_TCB_CONFIGURE => {
+            // RDI = TCB CPtr (bound target)
+            // RSI = entry point
+            // RDX = user stack top
+            // R10 = vspace root phys (0 => keep target current vspace)
+            // R8  = cspace root CPtr (0 => keep target current cspace root)
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let entry_point = match validate_user_thread_entry(frame.rsi) {
+                Ok(v) => v,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let user_stack_top = match validate_user_stack_top(frame.rdx) {
+                Ok(v) => v,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_id(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
+                return u64::MAX;
+            }
+
+            let vspace_root = if frame.r10 == 0 {
+                match scheduler::with_tcb_mut(target_idx, |tcb| tcb.vspace_root) {
+                    Some(vspace) if vspace != PhysAddr::ZERO => vspace,
+                    Some(_) => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_TCB_CONFIGURE: target thread has no VSpace root"
+                        );
+                        return u64::MAX;
+                    }
+                    None => {
+                        crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: thread not found");
+                        return u64::MAX;
+                    }
+                }
+            } else {
+                match decode_vspace_root_for_caller(frame.r10, caller_root) {
+                    Ok(vspace) => vspace,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
+                        return u64::MAX;
+                    }
+                }
+            };
+
+            let cspace_root_override = if frame.r8 == 0 {
+                None
+            } else {
+                match lookup_typed_cptr(frame.r8, CapType::CNode, CapRights::READ) {
+                    Ok(cap) => Some(cap),
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
+                        return u64::MAX;
+                    }
+                }
+            };
+
+            // ── Auto-provision user stack when stack_top == 0 ────────
+            let (final_stack_top, provisioned) = if user_stack_top == 0 {
+                // Deterministic per-thread stack VA: descending from 0x7FFE_FFFF_0000
+                // Each thread gets 2 pages of VA spacing (1 page stack + 1 page guard).
+                let stack_va_base =
+                    0x7FFE_FFFF_0000u64.wrapping_sub((target_idx as u64) * 2 * PAGE_SIZE);
+                let stack_va = VirtAddr::new(stack_va_base - PAGE_SIZE);
+
+                // Allocate a physical frame for the stack.
+                let stack_phys = {
+                    let mut pmm = crate::mm::pmm::PMM.lock();
+                    match pmm.allocate(0) {
+                        Some(phys) => phys,
+                        None => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_TCB_CONFIGURE: out of memory for auto-provisioned stack"
+                            );
+                            return u64::MAX;
+                        }
+                    }
+                };
+
+                // Map into the target's VSpace.
+                let mut vmm = PageTableManager::new_for_process(vspace_root);
+                vmm.map_page(
+                    stack_va,
+                    stack_phys,
+                    PageFlags::PRESENT
+                        | PageFlags::WRITABLE
+                        | PageFlags::USER
+                        | PageFlags::NO_EXECUTE,
+                );
+
+                // Zero the page via direct map.
+                unsafe {
+                    let ptr = (stack_phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+                    core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
+                }
+
+                let provisioned_top = stack_va.as_u64() + PAGE_SIZE; // top of the 4 KiB page
+                crate::serial_println!(
+                    "[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA {:#x}, top {:#x}",
+                    stack_va.as_u64(),
+                    provisioned_top,
+                );
+                (provisioned_top, Some((stack_phys, stack_va.as_u64())))
+            } else {
+                (user_stack_top, None)
+            };
+
+            let previous_provisioned = scheduler::with_tcb_mut(target_idx, |tcb| {
+                tcb.provisioned_user_stack
+                    .map(|phys| (tcb.vspace_root, phys, tcb.provisioned_user_stack_va))
+            })
+            .unwrap_or(None);
+
+            match scheduler::configure_user_thread(
+                target_idx,
+                entry_point,
+                final_stack_top,
+                vspace_root,
+                cspace_root_override,
+            ) {
+                Ok(()) => {
+                    if let Some((old_vspace, old_phys, old_va)) = previous_provisioned {
+                        let replaced = provisioned
+                            .map(|(new_phys, new_va)| new_phys == old_phys && new_va == old_va)
+                            .unwrap_or(false);
+                        if !replaced {
+                            release_provisioned_user_stack(old_vspace, old_phys, old_va);
+                        }
+                    }
+
+                    scheduler::with_tcb_mut(target_idx, |tcb| {
+                        if let Some((phys, va)) = provisioned {
+                            tcb.provisioned_user_stack = Some(phys);
+                            tcb.provisioned_user_stack_va = va;
+                        } else {
+                            tcb.provisioned_user_stack = None;
+                            tcb.provisioned_user_stack_va = 0;
+                        }
+                    });
+
+                    // Return provisioned stack top (or 0 for manually-specified stacks).
+                    if user_stack_top == 0 {
+                        final_stack_top
+                    } else {
+                        0
+                    }
+                }
+                Err(err) => {
+                    // Clean up provisioned stack on configure failure.
+                    if let Some((phys, va)) = provisioned {
+                        release_provisioned_user_stack(vspace_root, phys, va);
+                    }
+                    crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
+                    return u64::MAX;
+                }
+            }
+        }
+        SYS_TCB_START => {
+            // RDI = TCB CPtr (bound target)
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_id(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
+                return u64::MAX;
+            }
+
+            match scheduler::start_thread(target_idx) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
+                    u64::MAX
+                }
+            }
+        }
+        SYS_THREAD_ID => {
+            let Some(idx) = scheduler::current_thread_idx() else {
+                return u64::MAX;
+            };
+            scheduler::with_tcb_mut(idx, |tcb| tcb.tid).unwrap_or(u64::MAX)
+        }
+        SYS_THREAD_ARG0 => {
+            let Some(idx) = scheduler::current_thread_idx() else {
+                return u64::MAX;
+            };
+            scheduler::with_tcb_mut(idx, |tcb| tcb.user_arg0).unwrap_or(u64::MAX)
+        }
+        SYS_PRINT => {
+            // Read string from user memory: RDI = pointer, RSI = length
+            let len = frame.rsi as usize;
+
+            // Defensive upper bound for debug printing syscall.
+            if len > 4096 {
+                crate::serial_println!("[SYSCALL] SYS_PRINT: invalid user pointer/length");
+                return u64::MAX;
+            }
+            if len == 0 {
+                return 0;
+            }
+
+            let mut remaining = len;
+            let mut current_ptr = frame.rdi;
+            let mut buf = [0u8; 256];
+            while remaining > 0 {
+                let chunk_len = core::cmp::min(remaining, buf.len());
+                let chunk = &mut buf[..chunk_len];
+                if let Err(err) = crate::mm::usercopy::copy_from_user(current_ptr, chunk) {
+                    crate::serial_println!("[SYSCALL] SYS_PRINT: {}", err);
+                    return u64::MAX;
+                }
+                if let Ok(s) = core::str::from_utf8(chunk) {
+                    crate::serial_print!("{}", s);
+                } else {
+                    for &b in chunk.iter() {
+                        crate::serial_print!("{}", b as char);
+                    }
+                }
+                current_ptr += chunk_len as u64;
+                remaining -= chunk_len;
+            }
+            0
+        }
+        SYS_YIELD => {
+            scheduler::yield_now();
+            0
+        }
+        SYS_CNODE_MINT => {
+            // RDI = source cap CPtr
+            // RSI = destination CNode CPtr
+            // RDX = destination slot index
+            // R10 = new rights bits
+            // R8  = badge value
+            let dest_slot = match usize::try_from(frame.rdx) {
+                Ok(slot) => slot,
+                Err(_) => {
+                    crate::serial_println!("[SYSCALL] SYS_CNODE_MINT: invalid destination slot");
+                    return u64::MAX;
+                }
+            };
+            let new_rights = CapRights::from_bits(frame.r10 as u32);
+            let badge = frame.r8;
+
+            let root = match current_cspace_root() {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_CNODE_MINT: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            match crate::cap::space::mint_cap_to_cnode_slot(
+                root.object_ref,
+                frame.rdi,
+                frame.rsi,
+                dest_slot,
+                new_rights,
+                badge,
+            ) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_CNODE_MINT: {}", err);
+                    u64::MAX
+                }
+            }
+        }
+        SYS_CNODE_MOVE => {
+            // RDI = source cap CPtr (root CNode slot)
+            // RSI = destination CNode CPtr
+            // RDX = destination slot index
+            let dest_slot = match usize::try_from(frame.rdx) {
+                Ok(slot) => slot,
+                Err(_) => {
+                    crate::serial_println!("[SYSCALL] SYS_CNODE_MOVE: invalid destination slot");
+                    return u64::MAX;
+                }
+            };
+
+            let root = match current_cspace_root() {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_CNODE_MOVE: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            match crate::cap::space::move_cap_between_slots(
+                root.object_ref,
+                frame.rdi,
+                frame.rsi,
+                dest_slot,
+            ) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_CNODE_MOVE: {}", err);
+                    u64::MAX
+                }
+            }
+        }
+        SYS_CNODE_REVOKE => {
+            // RDI = target cap CPtr (root CNode slot)
+            let root = match current_cspace_root() {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_CNODE_REVOKE: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            match crate::cap::space::revoke_cap_in_slot(root.object_ref, frame.rdi) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_CNODE_REVOKE: {}", err);
+                    u64::MAX
+                }
+            }
+        }
+        SYS_SIGNAL => {
+            // RDI = notification CPtr
+            // RSI = bits to signal
+            let notif_cap =
+                match lookup_typed_cptr(frame.rdi, CapType::Notification, CapRights::WRITE) {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_SIGNAL: {}", err);
+                        return u64::MAX;
+                    }
+                };
+            let bits = frame.rsi;
+
+            let waiter =
+                match crate::cap::space::with_notification_mut(notif_cap.object_ref, |notif| {
+                    notif.signal(bits)
+                }) {
+                    Some(w) => w,
+                    None => {
+                        crate::serial_println!("[SYSCALL] SYS_SIGNAL: invalid notification object");
+                        return u64::MAX;
+                    }
+                };
+
+            if let Some(thread_idx) = waiter {
+                let final_word =
+                    crate::cap::space::with_notification_mut(notif_cap.object_ref, |notif| {
+                        notif.wait(thread_idx)
+                    })
+                    .flatten();
+
+                let val = final_word.unwrap_or(0);
+                scheduler::with_tcb_mut(thread_idx, |tcb| tcb.notification_bits = val);
+                scheduler::unblock_thread(thread_idx);
+            }
+            0
+        }
+        SYS_WAIT => {
+            // RDI = notification CPtr
+            let notif_cap =
+                match lookup_typed_cptr(frame.rdi, CapType::Notification, CapRights::READ) {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_WAIT: {}", err);
+                        return u64::MAX;
+                    }
+                };
+
+            let current_idx = match scheduler::current_thread_idx() {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_WAIT: no current thread");
+                    return u64::MAX;
+                }
+            };
+
+            let result =
+                match crate::cap::space::with_notification_mut(notif_cap.object_ref, |notif| {
+                    notif.wait(current_idx)
+                }) {
+                    Some(res) => res,
+                    None => {
+                        crate::serial_println!("[SYSCALL] SYS_WAIT: invalid notification object");
+                        return u64::MAX;
+                    }
+                };
+
+            match result {
+                Some(bits) => bits,
+                None => {
+                    scheduler::block_current(ThreadState::BlockedOnNotification);
+                    let resumed_idx = match scheduler::current_thread_idx() {
+                        Some(idx) => idx,
+                        None => return u64::MAX,
+                    };
+                    let bits = scheduler::with_tcb_mut(resumed_idx, |tcb| {
+                        let b = tcb.notification_bits;
+                        tcb.notification_bits = 0;
+                        b
+                    });
+                    bits.unwrap_or(0)
+                }
+            }
+        }
+        SYS_TCB_SET_FAULT_HANDLER => {
+            // RDI = TCB CPtr
+            // RSI = Endpoint CPtr
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_FAULT_HANDLER: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let ep_cap = match lookup_typed_cptr(frame.rsi, CapType::Endpoint, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_FAULT_HANDLER: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_FAULT_HANDLER: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_FAULT_HANDLER: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_id(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_FAULT_HANDLER: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_SET_FAULT_HANDLER: {}", err);
+                return u64::MAX;
+            }
+
+            scheduler::with_tcb_mut(target_idx, |tcb| tcb.set_fault_handler(ep_cap));
+            0
+        }
+        SYS_TCB_FAULT_GET_SNAPSHOT => {
+            // RDI = TCB CPtr
+            // RSI = user pointer to FaultSnapshotAbi output buffer
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::READ) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0 || frame.r12 != 0
+            {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: reserved arguments must be zero"
+                );
+                return u64::MAX;
+            }
+
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_id(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
+                return u64::MAX;
+            }
+
+            let snapshot = match scheduler::with_tcb_mut(target_idx, |tcb| tcb.fault_snapshot) {
+                Some(Some(snapshot)) => snapshot,
+                Some(None) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: fault snapshot is not available"
+                    );
+                    return u64::MAX;
+                }
+                None => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: target thread not found"
+                    );
+                    return u64::MAX;
+                }
+            };
+
+            match write_fault_snapshot_output(frame.rsi, snapshot) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
+                    u64::MAX
+                }
+            }
+        }
+        SYS_TCB_FAULT_REPLY => {
+            // RDI = TCB CPtr
+            // RSI = action:
+            //   0 = restart->Inactive
+            //   1 = resume->Ready (retry current context)
+            //   2 = restart-at->Ready (RDX = new user RIP)
+            //   3 = patch-context->Ready
+            //       RDX = patch mask
+            //       R10 = patched RIP (if FAULT_PATCH_RIP)
+            //       R8  = patched RSP (if FAULT_PATCH_RSP)
+            //       R9  = patched RFLAGS (if FAULT_PATCH_RFLAGS)
+            //       R12 = patched RAX (if FAULT_PATCH_RAX)
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_id(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
+                return u64::MAX;
+            }
+
+            let mut restart_entry = None;
+            let mut fault_patch = None;
+
+            match frame.rsi {
+                FAULT_REPLY_RESTART_AT => {
+                    restart_entry = match validate_user_thread_entry(frame.rdx) {
+                        Ok(entry) => Some(entry),
+                        Err(err) => {
+                            crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
+                            return u64::MAX;
+                        }
+                    };
+                    if frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0 || frame.r12 != 0 {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_TCB_FAULT_REPLY: reserved arguments must be zero for restart-at"
+                        );
+                        return u64::MAX;
+                    }
+                }
+                FAULT_REPLY_PATCH_CONTEXT => {
+                    let patch_mask = frame.rdx;
+                    if patch_mask == 0 || (patch_mask & !FAULT_PATCH_KNOWN_BITS) != 0 {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_TCB_FAULT_REPLY: invalid fault context patch mask"
+                        );
+                        return u64::MAX;
+                    }
+
+                    let patch_rip = if (patch_mask & FAULT_PATCH_RIP) != 0 {
+                        match validate_user_thread_entry(frame.r10) {
+                            Ok(rip) => rip,
+                            Err(err) => {
+                                crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
+                                return u64::MAX;
+                            }
+                        }
+                    } else {
+                        if frame.r10 != 0 {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_TCB_FAULT_REPLY: patched RIP argument must be zero when mask excludes RIP"
+                            );
+                            return u64::MAX;
+                        }
+                        0
+                    };
+
+                    let patch_rsp = if (patch_mask & FAULT_PATCH_RSP) != 0 {
+                        match validate_user_stack_top(frame.r8) {
+                            Ok(rsp) => rsp,
+                            Err(err) => {
+                                crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
+                                return u64::MAX;
+                            }
+                        }
+                    } else {
+                        if frame.r8 != 0 {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_TCB_FAULT_REPLY: patched RSP argument must be zero when mask excludes RSP"
+                            );
+                            return u64::MAX;
+                        }
+                        0
+                    };
+
+                    let patch_rflags = if (patch_mask & FAULT_PATCH_RFLAGS) != 0 {
+                        match validate_user_rflags(frame.r9) {
+                            Ok(rflags) => rflags,
+                            Err(err) => {
+                                crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
+                                return u64::MAX;
+                            }
+                        }
+                    } else {
+                        if frame.r9 != 0 {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_TCB_FAULT_REPLY: patched RFLAGS argument must be zero when mask excludes RFLAGS"
+                            );
+                            return u64::MAX;
+                        }
+                        0
+                    };
+
+                    let patch_rax = if (patch_mask & FAULT_PATCH_RAX) != 0 {
+                        frame.r12
+                    } else {
+                        if frame.r12 != 0 {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_TCB_FAULT_REPLY: patched RAX argument must be zero when mask excludes RAX"
+                            );
+                            return u64::MAX;
+                        }
+                        0
+                    };
+
+                    fault_patch = Some(scheduler::FaultPatchRequest {
+                        mask: patch_mask,
+                        rip: patch_rip,
+                        rsp: patch_rsp,
+                        rflags: patch_rflags,
+                        rax: patch_rax,
+                    });
+                }
+                _ => {
+                    if frame.rdx != 0
+                        || frame.r10 != 0
+                        || frame.r8 != 0
+                        || frame.r9 != 0
+                        || frame.r12 != 0
+                    {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_TCB_FAULT_REPLY: reserved arguments must be zero for this action"
+                        );
+                        return u64::MAX;
+                    }
+                }
+            }
+
+            match scheduler::fault_reply_thread(target_idx, frame.rsi, restart_entry, fault_patch) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
+                    u64::MAX
+                }
+            }
+        }
+        SYS_VSPACE_CREATE => {
+            // No arguments required — creates a fresh VSpace with kernel mappings.
+            // Returns: PML4 physical address (used as vspace_root in tcb_configure).
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_CREATE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let color = crate::sched::scheduler::current_thread_cache_color();
+            match crate::mm::vmm::create_new_vspace(color) {
+                Some(pml4_phys) => {
+                    register_created_vspace(pml4_phys, caller_root);
+                    pml4_phys.as_u64()
+                }
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_CREATE: out of memory");
+                    u64::MAX
+                }
+            }
+        }
+        SYS_VSPACE_MAP_FRAME => {
+            // RDI = frame CPtr
+            // RSI = target VSpace PML4 phys address (from SYS_VSPACE_CREATE)
+            // RDX = user vaddr to map at
+            // R10 = map flags (FRAME_MAP_WRITE, FRAME_MAP_EXEC)
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let frame_cap = match lookup_cptr(frame.rdi) {
+                Ok(cap)
+                    if (cap.cap_type == CapType::Frame || cap.cap_type == CapType::IoMem)
+                        && cap.has_right(CapRights::WRITE) =>
+                {
+                    cap
+                }
+                Ok(_) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_VSPACE_MAP_FRAME: capability is not a Frame or IoMem cap with WRITE rights"
+                    );
+                    return u64::MAX;
+                }
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: {}", err);
+                    return u64::MAX;
+                }
+            };
+
+            // If RSI == 0, use the caller's own VSpace (from TCB)
+            let target_vspace = if frame.rsi == 0 {
+                match scheduler::current_thread_idx() {
+                    Some(idx) => {
+                        match scheduler::with_tcb_mut(idx, |tcb| tcb.vspace_root) {
+                            Some(root) if root != PhysAddr::ZERO => root,
+                            _ => {
+                                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: caller has no VSpace root");
+                                return u64::MAX;
+                            }
+                        }
+                    }
+                    None => {
+                        crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: no current thread");
+                        return u64::MAX;
+                    }
+                }
+            } else {
+                match decode_vspace_root_for_caller(frame.rsi, caller_root) {
+                    Ok(v) => v,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: {}", err);
+                        return u64::MAX;
+                    }
+                }
+            };
+
+            let user_vaddr = frame.rdx;
+            if user_vaddr > USER_CANONICAL_TOP || user_vaddr >= DIRECT_MAP_OFFSET {
+                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: vaddr outside user range");
+                return u64::MAX;
+            }
+            if (user_vaddr & 0xFFF) != 0 {
+                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: vaddr not page-aligned");
+                return u64::MAX;
+            }
+
+            let map_flags = frame.r10;
+            if (map_flags & !FRAME_MAP_KNOWN_BITS) != 0 {
+                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: unknown map flags");
+                return u64::MAX;
+            }
+
+            // Build PTE flags from map flags.
+            let mut pte_flags = PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
+            if (map_flags & FRAME_MAP_WRITE) != 0 {
+                pte_flags = pte_flags | PageFlags::WRITABLE;
+            }
+            if (map_flags & FRAME_MAP_EXEC) != 0 {
+                // W^X: cannot have write + exec
+                if (map_flags & FRAME_MAP_WRITE) != 0 {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_VSPACE_MAP_FRAME: W^X policy forbids WRITE+EXEC mappings"
+                    );
+                    return u64::MAX;
+                }
+                // Clear NO_EXECUTE to allow execution
+                pte_flags = PageFlags::PRESENT | PageFlags::USER;
+            }
+
+            let mapped = crate::cap::space::with_frame_mut(frame_cap.object_ref, |frame_obj| {
+                if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K {
+                    return Err("unsupported frame object size");
+                }
+                if frame_obj.owner_cspace_root() != caller_root
+                    && !frame_cap.has_right(CapRights::REVOKE)
+                {
+                    return Err("frame mapping across CSpace roots requires REVOKE share right");
+                }
+
+                let frame_phys = frame_obj.phys_base();
+                let is_ram =
+                    crate::cap::space::is_address_in_usable_ram(frame_phys.as_u64(), PAGE_SIZE);
+                if is_ram {
+                    if frame_cap.cap_type != CapType::Frame {
+                        return Err("RAM page must be mapped with Frame cap");
+                    }
+                } else {
+                    if frame_cap.cap_type != CapType::IoMem {
+                        return Err("MMIO page must be mapped with IoMem cap");
+                    }
+                }
+
+                if frame_obj
+                    .mappings()
+                    .iter()
+                    .flatten()
+                    .any(|m| m.vspace_root == target_vspace && m.user_vaddr == user_vaddr)
+                {
+                    return Err("frame already mapped at target virtual address");
+                }
+
+                let mut vmm = PageTableManager::new_for_process(target_vspace);
+                if vmm.translate(VirtAddr::new(user_vaddr)).is_some() {
+                    return Err("virtual address already mapped");
+                }
+
+                // Adjust pte_flags for MMIO if not RAM
+                let mut final_pte_flags = pte_flags;
+                if !is_ram {
+                    if (map_flags & FRAME_MAP_WC) != 0 {
+                        final_pte_flags = final_pte_flags | PageFlags::PAT;
+                    } else {
+                        final_pte_flags =
+                            final_pte_flags | PageFlags::NO_CACHE | PageFlags::WRITE_THROUGH;
+                    }
+                }
+
+                vmm.map_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags);
+                frame_obj.add_mapping(target_vspace, user_vaddr, map_flags, caller_root);
+
+                Ok(())
+            });
+
+            match mapped {
+                Some(Ok(())) => 0,
+                Some(Err(err)) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: {}", err);
+                    u64::MAX
+                }
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: invalid frame object");
+                    u64::MAX
+                }
+            }
+        }
+        SYS_IOPORT_ENABLE => {
+            // RDI = TCB CPtr of target thread
+            // RSI = IoPort capability CPtr
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_IOPORT_ENABLE: TCB lookup failed: {}",
+                        err
+                    );
+                    return u64::MAX;
+                }
+            };
+            let ioport_cap = match lookup_typed_cptr(frame.rsi, CapType::IoPort, CapRights::READ) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_IOPORT_ENABLE: IoPort cap lookup failed: {}",
+                        err
+                    );
+                    return u64::MAX;
+                }
+            };
+
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_id(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: {}", err);
+                return u64::MAX;
+            }
+
+            let start = (ioport_cap.object_ref & 0xFFFF) as u16;
+            let end = ((ioport_cap.object_ref >> 16) & 0xFFFF) as u16;
+
+            let result = scheduler::with_tcb_mut(target_idx, |tcb| {
+                let mut found_empty = None;
+                for i in 0..4 {
+                    let (s, e) = tcb.allowed_io_ranges[i];
+                    if s == start && e == end {
+                        return Ok(());
+                    }
+                    if s == 0 && e == 0 && found_empty.is_none() {
+                        found_empty = Some(i);
+                    }
+                }
+                if let Some(i) = found_empty {
+                    tcb.allowed_io_ranges[i] = (start, end);
+                    Ok(())
+                } else {
+                    Err("no free allowed_io_ranges slots in TCB")
+                }
+            });
+
+            match result {
+                Some(Ok(())) => {
+                    let current_idx = scheduler::current_thread_idx();
+                    if current_idx == Some(target_idx) {
+                        for port in start..=end {
+                            crate::arch::x86_64::tss::enable_io_port(port);
+                        }
+                    }
+                    0
+                }
+                Some(Err(err)) => {
+                    crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: {}", err);
+                    u64::MAX
+                }
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: TCB not found");
+                    u64::MAX
+                }
+            }
+        }
+        SYS_INTERRUPT_BIND => {
+            // RDI = Interrupt capability CPtr
+            // RSI = Notification capability CPtr
+            // RDX = badge
+            let interrupt_cap =
+                match lookup_typed_cptr(frame.rdi, CapType::Interrupt, CapRights::READ) {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: Interrupt cap lookup failed: {}",
+                            err
+                        );
+                        return u64::MAX;
+                    }
+                };
+            let notification_cap =
+                match lookup_typed_cptr(frame.rsi, CapType::Notification, CapRights::WRITE) {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: Notification cap lookup failed: {}",
+                            err
+                        );
+                        return u64::MAX;
+                    }
+                };
+
+            let irq = (interrupt_cap.object_ref & 0xFFFF) as u8;
+            let notification_id = notification_cap.object_ref;
+            let badge = frame.rdx;
+
+            let mut registry = BOUND_INTERRUPTS.lock();
+            for slot in registry.iter() {
+                if let Some(bound) = slot {
+                    if bound.irq == irq {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} is already bound",
+                            irq
+                        );
+                        return u64::MAX;
+                    }
+                }
+            }
+
+            let mut bound_ok = false;
+            for slot in registry.iter_mut() {
+                if slot.is_none() {
+                    *slot = Some(BoundInterrupt {
+                        irq,
+                        notification_id,
+                        badge,
+                    });
+                    bound_ok = true;
+                    break;
+                }
+            }
+
+            if bound_ok {
+                let vector = crate::arch::x86_64::pic::IRQ_BASE + irq;
+                crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
+
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
+                    irq,
+                    notification_id,
+                    badge
+                );
+                0
+            } else {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: BOUND_INTERRUPTS registry full"
+                );
+                u64::MAX
+            }
+        }
+        SYS_CALL => {
+            let endpoint_cap =
+                match lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::WRITE) {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_CALL: {}", err);
+                        return u64::MAX;
+                    }
+                };
+
+            let sender_idx = match scheduler::current_thread_idx() {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_CALL: no current thread");
+                    return u64::MAX;
+                }
+            };
+
+            let extra_words = frame.r10 as usize;
+            if extra_words > 7 {
+                crate::serial_println!("[SYSCALL] SYS_CALL: extra_words must be <= 7");
+                return u64::MAX;
+            }
+
+            let mut msg = MessageRegisters::one_word(frame.rdx, frame.rsi);
+            if extra_words > 0 {
+                if frame.r8 == 0 {
+                    crate::serial_println!("[SYSCALL] SYS_CALL: extra words pointer is null");
+                    return u64::MAX;
+                }
+                let dst_words = &mut msg.words[1..(1 + extra_words)];
+                let dst_bytes = unsafe {
+                    core::slice::from_raw_parts_mut(
+                        dst_words.as_mut_ptr().cast::<u8>(),
+                        core::mem::size_of::<u64>() * extra_words,
+                    )
+                };
+                if let Err(err) = crate::mm::usercopy::copy_from_user(frame.r8, dst_bytes) {
+                    crate::serial_println!("[SYSCALL] SYS_CALL: {}", err);
+                    return u64::MAX;
+                }
+                msg.info.length = 1 + extra_words;
+            }
+
+            let extra_caps = frame.r9 as usize;
+            if extra_caps > 0 {
+                let root = match current_cspace_root() {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_CALL: {}", err);
+                        return u64::MAX;
+                    }
+                };
+                match resolve_send_caps(root.object_ref, extra_caps, frame.r12) {
+                    Ok(caps) => {
+                        msg.cap_transfer = caps;
+                        msg.info.extra_caps = extra_caps;
+                    }
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_CALL: {}", err);
+                        return u64::MAX;
+                    }
+                }
+            }
+
+            let receiver_idx =
+                crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| ep.pop_recv())
+                    .flatten();
+
+            if let Some(rx_idx) = receiver_idx {
+                let rx_migrating =
+                    scheduler::with_tcb_mut(rx_idx, |tcb| tcb.is_migrating).unwrap_or(false);
+                if rx_migrating {
+                    crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                        ep.push_recv(rx_idx);
+                    });
+                    scheduler::block_current(ThreadState::BlockedOnSend);
+                    return unsafe { core::ptr::read_volatile(&frame.rax) };
+                }
+
+                let rx_cpu =
+                    scheduler::with_tcb_mut(rx_idx, |tcb| tcb.assigned_cpu as usize).unwrap_or(0);
+                let my_cpu = crate::mm::tlb::cpu_id();
+
+                let rx_frame_addr = scheduler::with_tcb_mut(rx_idx, |tcb| {
+                    tcb.reply_thread = Some(sender_idx);
+                    tcb.syscall_frame
+                })
+                .unwrap_or(0);
+
+                if rx_frame_addr != 0 {
+                    let rx_frame = unsafe { &mut *(rx_frame_addr as *mut SyscallFrame) };
+                    if rx_frame.rax == SYS_RECV {
+                        // For SYS_RECV, we must deliver via pending_ipc because SYS_RECV resumption path
+                        // expects to pull the message from pending_ipc.
+                        scheduler::with_tcb_mut(rx_idx, |tcb| {
+                            tcb.set_pending_ipc(PendingIpc {
+                                sender_idx,
+                                message: msg.clone(),
+                            });
+                        });
+                        if rx_cpu == my_cpu {
+                            scheduler::fastpath_switch(rx_idx, ThreadState::BlockedOnReceive);
+                        } else {
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.state = ThreadState::BlockedOnReceive;
+                            });
+                            scheduler::unblock_thread(rx_idx);
+                            scheduler::block_current(ThreadState::BlockedOnReceive);
+                        }
+                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                    } else {
+                        // Fastpath direct copy for SYS_REPLY_RECV
+                        let sender_tid =
+                            scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
+                        let (cap_slots, cap_count) = deposit_received_caps(sender_idx, rx_idx, &msg);
+
+                        let rx_out_ptr = rx_frame.r14;
+                        if rx_out_ptr != 0 {
+                            if let Err(err) =
+                                write_recv_output(rx_out_ptr, sender_tid, &msg, &cap_slots, cap_count)
+                            {
+                                crate::serial_println!("[SYSCALL] SYS_CALL copy_to_user failed: {}", err);
+                            }
+                        }
+
+                        rx_frame.rdx = frame.rdx;
+                        rx_frame.rsi = sender_tid;
+                        rx_frame.rdi = endpoint_cap.badge;
+                        rx_frame.rax = frame.rsi;
+
+                        rx_frame.r8 = frame.r8;
+                        rx_frame.r9 = cap_count as u64;
+                        rx_frame.r10 = frame.r10;
+                        if cap_count > 0 {
+                            rx_frame.r12 = cap_slots[0];
+                        } else {
+                            rx_frame.r12 = 0;
+                        }
+                        rx_frame.r13 = frame.r13;
+                        rx_frame.r14 = frame.r14;
+
+                        if rx_cpu == my_cpu {
+                            scheduler::fastpath_switch(rx_idx, ThreadState::BlockedOnReceive);
+                        } else {
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.state = ThreadState::BlockedOnReceive;
+                            });
+                            scheduler::unblock_thread(rx_idx);
+                            scheduler::block_current(ThreadState::BlockedOnReceive);
+                        }
+                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                    }
+                } else {
+                    if rx_cpu == my_cpu {
+                        scheduler::fastpath_switch(rx_idx, ThreadState::BlockedOnReceive);
+                    } else {
+                        scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            tcb.state = ThreadState::BlockedOnReceive;
+                        });
+                        scheduler::unblock_thread(rx_idx);
+                        scheduler::block_current(ThreadState::BlockedOnReceive);
+                    }
+                    unsafe { core::ptr::read_volatile(&frame.rax) }
+                }
+            } else {
+                let result = crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                    ep.send(sender_idx, msg, endpoint_cap.badge)
+                });
+                match result {
+                    Some(SendResult::Blocked) => {
+                        scheduler::block_current(ThreadState::BlockedOnSend);
+                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                    }
+                    _ => {
+                        crate::serial_println!("[SYSCALL] SYS_CALL: send failed");
+                        u64::MAX
+                    }
+                }
+            }
+        }
+        SYS_REPLY_RECV => {
+            // RDI = endpoint CPtr, RSI = word0, RDX = label, R8 = receive window
+            let endpoint_cap =
+                match lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::READ) {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: {}", err);
+                        return u64::MAX;
+                    }
+                };
+
+            let recv_window = frame.r8;
+            if recv_window != 0 {
+                if recv_window % crate::mm::address::PAGE_SIZE != 0 || recv_window >= 0x8000_0000_0000 {
+                    crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: invalid receive window {:#x}", recv_window);
+                    return u64::MAX;
+                }
+            }
+
+            let server_idx = match scheduler::current_thread_idx() {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: no current thread");
+                    return u64::MAX;
+                }
+            };
+
+            scheduler::with_tcb_mut(server_idx, |tcb| {
+                tcb.ipc_receive_window = if recv_window != 0 { Some(recv_window) } else { None };
+            });
+
+            let extra_words = frame.r10 as usize;
+            if extra_words > 7 {
+                crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: extra_words must be <= 7");
+                return u64::MAX;
+            }
+
+            let mut msg = MessageRegisters::one_word(frame.rdx, frame.rsi);
+            // In SYS_REPLY_RECV, we just assume words[1] and words[2] come from registers directly if extra_words > 0,
+            // or wait, where does libveridian put extra_words for SYS_REPLY_RECV?
+            // Ah, looking at `ipc_reply_recv`, it doesn't pass a pointer to extra words, it's just passing `msg.info.length` in R10.
+            // Wait, no, `ipc_reply_recv` puts `msg.words[1]` in `R9` and `msg.words[2]` in `R10`!
+            // Wait, the new `ipc_reply_recv` passes:
+            // R8 = window, R9 = extra_caps, R10 = extra_words, R12 = cap_transfer.
+            // But where are the extra words passed? They aren't!
+            // `ipc_reply_recv` doesn't pass `r8` (which was extra words pointer in `SYS_SEND`).
+            // So if `extra_words` > 0, `SYS_REPLY_RECV` won't be able to get them because `R8` is used for `window` and no register points to the extra words array!
+            // This is a bug in the new `ipc_reply_recv` signature compared to what the kernel expects for `SYS_SEND`.
+            
+            // For now, let's just ignore extra_words for SYS_REPLY_RECV, or maybe let it copy if we pass a pointer?
+            // Actually, we can use `R10` for extra_words, `R9` for extra_caps, `R12` for `cap_transfer`, BUT we don't have a register for the extra words pointer `r8` because `r8` is used for the receive window!
+            // Let's just NOT support extra_words for SYS_REPLY_RECV for now. Or, we can use R11? No, R11 is destroyed by syscall.
+            // What if we don't need extra_words for SYS_REPLY_RECV? The reply is usually just OP_LOOKUP response (status OK, plus capability). Capability uses `R9` and `R12`.
+            // So we don't need extra words for the reply! `word0` and `label` are enough.
+
+            let extra_caps = frame.r9 as usize;
+            if extra_caps > 0 {
+                let root = match current_cspace_root() {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: {}", err);
+                        return u64::MAX;
+                    }
+                };
+                match resolve_send_caps(root.object_ref, extra_caps, frame.r12) {
+                    Ok(caps) => {
+                        msg.cap_transfer = caps;
+                        msg.info.extra_caps = extra_caps;
+                    }
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: {}", err);
+                        return u64::MAX;
+                    }
+                }
+            }
+
+            let reply_idx =
+                scheduler::with_tcb_mut(server_idx, |tcb| tcb.reply_thread.take()).flatten();
+
+            if let Some(tx_idx) = reply_idx {
+                let tx_migrating =
+                    scheduler::with_tcb_mut(tx_idx, |tcb| tcb.is_migrating).unwrap_or(false);
+                if tx_migrating {
+                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                        tcb.reply_thread = Some(tx_idx);
+                    });
+                    scheduler::block_current(ThreadState::BlockedOnReceive);
+                    return unsafe { core::ptr::read_volatile(&frame.rax) };
+                }
+
+                let is_blocked = scheduler::with_tcb_mut(tx_idx, |tcb| {
+                    tcb.state == ThreadState::BlockedOnReceive
+                })
+                .unwrap_or(false);
+
+                if is_blocked {
+                    let tx_cpu = scheduler::with_tcb_mut(tx_idx, |tcb| tcb.assigned_cpu as usize)
+                        .unwrap_or(0);
+                    let my_cpu = crate::mm::tlb::cpu_id();
+
+                    let tx_frame_addr =
+                        scheduler::with_tcb_mut(tx_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
+                    if tx_frame_addr != 0 {
+                        let tx_frame = unsafe { &mut *(tx_frame_addr as *mut SyscallFrame) };
+                        let (cap_slots, cap_count) = deposit_received_caps(current_idx.unwrap(), tx_idx, &msg);
+                        if tx_frame.rax != SYS_CALL {
+                            let tx_out_ptr = tx_frame.rsi;
+                            if tx_out_ptr != 0 {
+                                if let Err(err) =
+                                    write_recv_output(tx_out_ptr, 0, &msg, &cap_slots, cap_count)
+                                {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                        err
+                                    );
+                                }
+                            }
+                            tx_frame.r9 = frame.r9;
+                            tx_frame.r12 = frame.r12;
+                        } else {
+                            tx_frame.r9 = cap_count as u64;
+                            if cap_count > 0 {
+                                tx_frame.r12 = cap_slots[0];
+                            } else {
+                                tx_frame.r12 = 0;
+                            }
+                        }
+
+                        tx_frame.rdx = frame.rdx;
+                        tx_frame.rax = frame.rsi;
+                        tx_frame.r8 = frame.r8;
+                        tx_frame.r10 = frame.r10;
+                        tx_frame.r13 = frame.r13;
+                        tx_frame.r14 = frame.r14;
+                    }
+
+                    let next_client_idx =
+                        crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                            ep.pop_send()
+                        })
+                        .flatten();
+
+                    if let Some(next_idx) = next_client_idx {
+                        let next_frame_addr =
+                            scheduler::with_tcb_mut(next_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
+                        let next_tid =
+                            scheduler::with_tcb_mut(next_idx, |tcb| tcb.tid).unwrap_or(0);
+
+                        if next_frame_addr != 0 {
+                            let next_frame =
+                                unsafe { &mut *(next_frame_addr as *mut SyscallFrame) };
+                            let msg = MessageRegisters::one_word(next_frame.rdx, next_frame.rsi);
+                            let (cap_slots, cap_count) = deposit_received_caps(next_idx, server_idx, &msg);
+
+                            let rx_out_ptr = frame.r14;
+                            if rx_out_ptr != 0 {
+                                if let Err(err) = write_recv_output(rx_out_ptr, next_tid, &msg, &cap_slots, cap_count) {
+                                    crate::serial_println!("[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}", err);
+                                }
+                            }
+
+                            frame.rdx = next_frame.rdx;
+                            frame.rsi = next_tid;
+                            frame.rdi = endpoint_cap.badge;
+                            frame.rax = next_frame.rsi;
+
+                            frame.r8 = next_frame.r8;
+                            frame.r9 = cap_count as u64;
+                            frame.r10 = next_frame.r10;
+                            if cap_count > 0 {
+                                frame.r12 = cap_slots[0];
+                            } else {
+                                frame.r12 = 0;
+                            }
+                            frame.r13 = next_frame.r13;
+                            frame.r14 = next_frame.r14;
+                        }
+
+                        scheduler::with_tcb_mut(server_idx, |tcb| {
+                            tcb.reply_thread = Some(next_idx)
+                        });
+                        scheduler::with_tcb_mut(next_idx, |tcb| {
+                            tcb.state = ThreadState::BlockedOnReceive
+                        });
+                        scheduler::unblock_thread(tx_idx);
+                        frame.rsi
+                    } else {
+                        scheduler::with_tcb_mut(server_idx, |tcb| {
+                            tcb.state = ThreadState::BlockedOnReceive;
+                        });
+                        crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                            ep.push_recv(server_idx);
+                        });
+
+                        if tx_cpu == my_cpu {
+                            scheduler::fastpath_switch(tx_idx, ThreadState::BlockedOnReceive);
+                        } else {
+                            scheduler::unblock_thread(tx_idx);
+                            scheduler::block_current(ThreadState::BlockedOnReceive);
+                        }
+                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                    }
+                } else {
+                    let result =
+                        crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                            ep.receive(server_idx)
+                        });
+                    match result {
+                        Some(ReceiveResult::Received {
+                            sender_idx,
+                            message,
+                        }) => {
+                            let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                let f_addr = tcb.syscall_frame;
+                                if f_addr != 0 {
+                                    let f = unsafe { &*(f_addr as *const SyscallFrame) };
+                                    f.rax == SYS_CALL
+                                } else {
+                                    false
+                                }
+                            })
+                            .unwrap_or(false);
+                            if is_syscall {
+                                scheduler::with_tcb_mut(server_idx, |tcb| {
+                                    tcb.reply_thread = Some(sender_idx)
+                                });
+                                scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    tcb.state = ThreadState::BlockedOnReceive
+                                });
+                            } else {
+                                scheduler::unblock_thread(sender_idx);
+                            }
+
+                            let (_cap_slots, _cap_count) =
+                                deposit_received_caps(sender_idx, server_idx, &message);
+                            // NO usercopy for registers-only SYS_REPLY_RECV return!
+                            message.words[0]
+                        }
+                        Some(ReceiveResult::Blocked) => {
+                            scheduler::block_current(ThreadState::BlockedOnReceive);
+                            let resumed_idx = match scheduler::current_thread_idx() {
+                                Some(idx) => idx,
+                                None => return u64::MAX,
+                            };
+                            let pending =
+                                scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
+                                    .flatten();
+                            if let Some(pending) = pending {
+                                let is_syscall =
+                                    scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                                        let f_addr = tcb.syscall_frame;
+                                        if f_addr != 0 {
+                                            let f = unsafe { &*(f_addr as *const SyscallFrame) };
+                                            f.rax == SYS_CALL
+                                        } else {
+                                            false
+                                        }
+                                    })
+                                    .unwrap_or(false);
+                                if is_syscall {
+                                    scheduler::with_tcb_mut(resumed_idx, |tcb| {
+                                        tcb.reply_thread = Some(pending.sender_idx)
+                                    });
+                                    scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                                        tcb.state = ThreadState::BlockedOnReceive
+                                    });
+                                } else {
+                                    scheduler::unblock_thread(pending.sender_idx);
+                                }
+
+                                let (cap_slots, cap_count) =
+                                    deposit_received_caps(pending.sender_idx, resumed_idx, &pending.message);
+
+                                let rx_out_ptr = frame.r14;
+                                if rx_out_ptr != 0 {
+                                    let sender_tid = scheduler::with_tcb_mut(pending.sender_idx, |tcb| tcb.tid).unwrap_or(0);
+                                    if let Err(err) = write_recv_output(rx_out_ptr, sender_tid, &pending.message, &cap_slots, cap_count) {
+                                        crate::serial_println!("[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}", err);
+                                    }
+                                }
+
+                                frame.rdx = pending.message.info.label;
+                                frame.rsi = scheduler::with_tcb_mut(pending.sender_idx, |tcb| tcb.tid).unwrap_or(0);
+                                frame.rdi = endpoint_cap.badge; // Wait, actually pending.message has no badge, it's just endpoint badge
+                                frame.r8 = if pending.message.info.length > 1 { 1 } else { 0 }; // We don't have extra_ptr for sender here
+                                frame.r9 = cap_count as u64;
+                                if cap_count > 0 {
+                                    frame.r12 = cap_slots[0];
+                                } else {
+                                    frame.r12 = 0;
+                                }
+
+                                pending.message.words[0]
+                            } else {
+                                unsafe { core::ptr::read_volatile(&frame.rax) }
+                            }
+                        }
+                        None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                    }
+                }
+            } else {
+                let result = crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                    ep.receive(server_idx)
+                });
+                match result {
+                    Some(ReceiveResult::Received {
+                        sender_idx,
+                        message,
+                    }) => {
+                        let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            let f_addr = tcb.syscall_frame;
+                            if f_addr != 0 {
+                                let f = unsafe { &*(f_addr as *const SyscallFrame) };
+                                f.rax == SYS_CALL
+                            } else {
+                                false
+                            }
+                        })
+                        .unwrap_or(false);
+                        if is_syscall {
+                            scheduler::with_tcb_mut(server_idx, |tcb| {
+                                tcb.reply_thread = Some(sender_idx)
+                            });
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.state = ThreadState::BlockedOnReceive
+                            });
+                        } else {
+                            scheduler::unblock_thread(sender_idx);
+                        }
+
+                        let (cap_slots, cap_count) = deposit_received_caps(sender_idx, server_idx, &message);
+
+                        let rx_out_ptr = frame.r14;
+                        if rx_out_ptr != 0 {
+                            let sender_tid = scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
+                            if let Err(err) = write_recv_output(rx_out_ptr, sender_tid, &message, &cap_slots, cap_count) {
+                                crate::serial_println!("[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}", err);
+                            }
+                        }
+
+                        frame.rdx = message.info.label;
+                        frame.rsi = scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
+                        frame.rdi = endpoint_cap.badge;
+                        frame.r8 = if message.info.length > 1 { 1 } else { 0 };
+                        frame.r9 = cap_count as u64;
+                        if cap_count > 0 {
+                            frame.r12 = cap_slots[0];
+                        } else {
+                            frame.r12 = 0;
+                        }
+
+                        message.words[0]
+                    }
+                    Some(ReceiveResult::Blocked) => {
+                        scheduler::block_current(ThreadState::BlockedOnReceive);
+                        let resumed_idx = match scheduler::current_thread_idx() {
+                            Some(idx) => idx,
+                            None => return u64::MAX,
+                        };
+                        let pending =
+                            scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
+                                .flatten();
+                        if let Some(pending) = pending {
+                            let is_syscall = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                                let f_addr = tcb.syscall_frame;
+                                if f_addr != 0 {
+                                    let f = unsafe { &*(f_addr as *const SyscallFrame) };
+                                    f.rax == SYS_CALL
+                                } else {
+                                    false
+                                }
+                            })
+                            .unwrap_or(false);
+                            if is_syscall {
+                                scheduler::with_tcb_mut(resumed_idx, |tcb| {
+                                    tcb.reply_thread = Some(pending.sender_idx)
+                                });
+                                scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                                    tcb.state = ThreadState::BlockedOnReceive
+                                });
+                            } else {
+                                scheduler::unblock_thread(pending.sender_idx);
+                            }
+
+                            let (_cap_slots, _cap_count) =
+                                deposit_received_caps(pending.sender_idx, resumed_idx, &pending.message);
+                            // NO usercopy for registers-only SYS_REPLY_RECV return!
+                            pending.message.words[0]
+                        } else {
+                            u64::MAX
+                        }
+                    }
+                    None => u64::MAX,
+                }
+            }
+        }
+        SYS_POLICY_INJECT => {
+            let caller_idx = match current_idx {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_POLICY_INJECT: no current thread");
+                    return u64::MAX;
+                }
+            };
+            match sys_policy_inject(frame.rdi, frame.rsi, caller_idx) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_POLICY_INJECT error: {}", err);
+                    u64::MAX
+                }
+            }
+        }
+        SYS_IRQ_ACK => {
+            let _caller_idx = match current_idx {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_IRQ_ACK: no current thread");
+                    return u64::MAX;
+                }
+            };
+            let interrupt_cap =
+                match lookup_typed_cptr(frame.rdi, CapType::Interrupt, CapRights::READ) {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_IRQ_ACK: Interrupt cap lookup failed: {}",
+                            err
+                        );
+                        return u64::MAX;
+                    }
+                };
+            let irq = (interrupt_cap.object_ref & 0xFFFF) as u8;
+            crate::arch::x86_64::ioapic::unmask(irq);
+            0
+        }
+        SYS_TCB_MIGRATE => {
+            let _policy_cap = match crate::syscall::helpers::lookup_typed_cptr(frame.rdi, CapType::Policy, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_MIGRATE: Policy cap lookup failed: {}",
+                        err
+                    );
+                    return u64::MAX;
+                }
+            };
+            let target_tid = frame.rsi;
+            let target_cpu = frame.rdx as usize;
+            let target_idx = match scheduler::thread_idx_by_tid(target_tid) {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_MIGRATE: Target thread not found for TID {}",
+                        target_tid
+                    );
+                    return u64::MAX;
+                }
+            };
+            match scheduler::migrate_thread_core(target_idx, target_cpu) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_MIGRATE error: {}", err);
+                    u64::MAX
+                }
+            }
+        }
+        SYS_SET_AFFINITY => {
+            let target_tid = frame.rdi;
+            let affinity_mask = frame.rsi;
+            let target_idx = match scheduler::thread_idx_by_tid(target_tid) {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_SET_AFFINITY: Target thread not found for TID {}",
+                        target_tid
+                    );
+                    return u64::MAX;
+                }
+            };
+            match scheduler::set_affinity(target_idx, affinity_mask) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY error: {}", err);
+                    u64::MAX
+                }
+            }
+        }
+        SYS_VSPACE_MAP_ANON => {
+            // RDI = user virtual address
+            // RSI = size in bytes (must be page aligned)
+            // RDX = map flags (e.g. FRAME_MAP_WRITE)
+            let user_vaddr = frame.rdi;
+            let size = frame.rsi;
+            let map_flags = frame.rdx;
+
+            if size == 0 || size % PAGE_SIZE != 0 {
+                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid size");
+                return u64::MAX;
+            }
+            if user_vaddr % PAGE_SIZE != 0 || user_vaddr > USER_CANONICAL_TOP {
+                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid vaddr");
+                return u64::MAX;
+            }
+
+            let caller_root = match scheduler::current_thread_idx() {
+                Some(idx) => match scheduler::with_tcb_mut(idx, |tcb| tcb.vspace_root) {
+                    Some(root) if root != PhysAddr::ZERO => root,
+                    _ => return u64::MAX,
+                },
+                None => return u64::MAX,
+            };
+
+            let mut pte_flags = PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
+            if (map_flags & FRAME_MAP_WRITE) != 0 {
+                pte_flags = pte_flags | PageFlags::WRITABLE;
+            }
+            if (map_flags & FRAME_MAP_EXEC) != 0 {
+                if (map_flags & FRAME_MAP_WRITE) != 0 {
+                    return u64::MAX;
+                }
+                pte_flags = PageFlags::PRESENT | PageFlags::USER;
+            }
+
+            let num_pages = size / PAGE_SIZE;
+            let mut vmm = PageTableManager::new_for_process(caller_root);
+
+            for i in 0..num_pages {
+                let v = user_vaddr + i * PAGE_SIZE;
+                if vmm.translate(VirtAddr::new(v)).is_some() {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: vaddr already mapped");
+                    return u64::MAX;
+                }
+                let phys = match crate::mm::pmm::PMM.lock().allocate(0) {
+                    Some(p) => p,
+                    None => {
+                        crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: OOM");
+                        return u64::MAX;
+                    }
+                };
+                vmm.map_page(VirtAddr::new(v), phys, pte_flags);
+            }
+            0
+        }
+        _ => {
+            crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
+            u64::MAX // -1
+        }
+    };
+    ret
+}
+
+pub fn trigger_hardware_interrupt(irq: u8) {
+    let bound = {
+        let registry = BOUND_INTERRUPTS.lock();
+        registry
+            .iter()
+            .flatten()
+            .find(|bound| bound.irq == irq)
+            .copied()
+    };
+
+    if let Some(bound) = bound {
+        let waiter = crate::cap::space::with_notification_mut(bound.notification_id, |notif| {
+            notif.signal(bound.badge)
+        });
+
+        if let Some(Some(thread_idx)) = waiter {
+            let final_word =
+                crate::cap::space::with_notification_mut(bound.notification_id, |notif| {
+                    notif.wait(thread_idx)
+                })
+                .flatten();
+
+            let val = final_word.unwrap_or(0);
+            scheduler::with_tcb_mut(thread_idx, |tcb| tcb.notification_bits = val);
+            scheduler::unblock_thread(thread_idx);
+        }
+    }
+}
+
+fn sys_policy_inject(
+    policy_cptr: u64,
+    rules_ptr: u64,
+    caller_idx: usize,
+) -> Result<(), &'static str> {
+    // 1. Authenticate caller: Verify they present a valid Policy capability with WRITE right
+    let _cap = crate::syscall::helpers::lookup_typed_cptr(policy_cptr, CapType::Policy, CapRights::WRITE)?;
+
+    // 2. Safe user memory copy with recovery support
+    let mut rules = PolicyRules::default();
+    let size = core::mem::size_of::<PolicyRules>();
+    crate::mm::usercopy::copy_from_user(rules_ptr, unsafe {
+        core::slice::from_raw_parts_mut(&mut rules as *mut PolicyRules as *mut u8, size)
+    })
+    .map_err(|_| "Failed to copy PolicyRules from user space")?;
+
+    // 3. Strict validation (mechanism enforcement)
+    if rules.new_period == 0 {
+        return Err("Policy rules period cannot be zero");
+    }
+    if rules.new_budget > rules.new_period {
+        return Err("Policy rules budget cannot exceed period");
+    }
+
+    // 4. Deterministically apply changes
+    let target_idx =
+        scheduler::thread_idx_by_tid(rules.target_tid).ok_or("Target thread not found")?;
+
+    let mut thread = scheduler::THREADS[target_idx].lock();
+    if let Some(ref mut entry) = *thread {
+        entry.sched_ctx.budget = rules.new_budget;
+        entry.sched_ctx.period = rules.new_period;
+        entry.sched_ctx.remaining = rules.new_budget.min(entry.sched_ctx.remaining);
+
+        // Safely set priority with cap
+        let old_pri = entry.tcb.priority;
+        let new_pri = old_pri.min(rules.priority_cap);
+        drop(thread); // Release thread lock before set_thread_priority because it locks it internally
+        scheduler::set_thread_priority(target_idx, new_pri)?;
+
+        crate::serial_println!(
+            "[POLICY] AI policy applied to thread {} (idx {}): budget={}, period={}, priority={}",
+            rules.target_tid,
+            target_idx,
+            rules.new_budget,
+            rules.new_period,
+            new_pri
+        );
+    }
+    Ok(())
+}

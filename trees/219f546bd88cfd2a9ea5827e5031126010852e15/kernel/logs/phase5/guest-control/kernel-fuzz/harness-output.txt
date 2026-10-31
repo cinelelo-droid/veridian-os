@@ -1,0 +1,55 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/main.rs (/home/leo1l/phase5-kernel-fuzz-build/debug/build/kernel-fuzz-harness/63c6cf63efe87b68/out/kernel_fuzz_harness-63c6cf63efe87b68)
+
+running 2 tests
+=== Kernel-side fuzz harness: 1000000 total iterations ===
+PRNG: splitmix64, seed=0x12345678_9ABCDEF0
+
+--- Case 1: frame_decode (250000 iters) ---
+=== Kernel-side fuzz harness: 1000000 total iterations ===
+PRNG: splitmix64, seed=0x12345678_9ABCDEF0
+
+--- Case 1: frame_decode (250000 iters) ---
+crashes=0, elapsed=0.058s
+
+--- Case 2: hello_validate (250000 iters) ---
+crashes=0, elapsed=0.061s
+
+--- Case 2: hello_validate (250000 iters) ---
+crashes=0, elapsed=0.124s
+
+--- Case 3: payload_decode (250000 iters) ---
+crashes=0, elapsed=0.125s
+
+--- Case 3: payload_decode (250000 iters) ---
+crashes=0, elapsed=0.107s
+
+--- Case 4: validate_feature_set (250000 iters) ---
+crashes=0, elapsed=0.105s
+
+--- Case 4: validate_feature_set (250000 iters) ---
+crashes=0, elapsed=0.003s
+
+=== SUMMARY ===
+total_iterations: 1000000
+total_crashes: 0
+total_time: 0.292s
+gate: >=1M iters / 300s / 0 crashes
+iterations_ok: true
+time_ok: true
+crashes_ok: true
+test tests::run_fuzz_harness ... ok
+crashes=0, elapsed=0.003s
+
+=== SUMMARY ===
+total_iterations: 1000000
+total_crashes: 0
+total_time: 0.294s
+gate: >=1M iters / 300s / 0 crashes
+iterations_ok: true
+time_ok: true
+crashes_ok: true
+test fuzz_harness::fuzz_harness_1m_iterations ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 83 filtered out; finished in 0.29s
+

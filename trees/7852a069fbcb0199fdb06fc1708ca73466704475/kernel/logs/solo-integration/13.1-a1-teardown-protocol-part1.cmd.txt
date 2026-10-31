@@ -1,0 +1,107 @@
+timestamp=2026-09-08T09:30:58Z
+runner=implementer session (hoplite/parion-f1e092d0 line, Phase 13)
+step=phase13 13.1 (A1) — teardown protocol part 1: in-CSpace lifecycle mechanics (doc-only)
+base=7c8b355 (phase13 13.0 plan)
+qemu=not-invoked (doc-only step; no boot artifact required)
+
+== FIRST ACTION (workorder §0) ==
+git push origin hoplite/parion-f1e092d0 — published the 3 local-only
+commits (b342be9 R0.5 verdict, d6c3e0d ADR-0010 verdict, 7c8b355 plan).
+Remote head verified: origin/hoplite/parion-f1e092d0 = 7c8b355.
+
+== deliverable ==
+New §9 "Teardown protocol" in docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md
+(lines ~636-971) + §1.5 expressibility amendment (lines ~124-138).
+Design-only: zero code, zero new cap types/syscalls/feature gates.
+
+== anchors verified against source ==
+- destroy_cspace cap/space.rs:1492 — phases confirmed: tree collect
+  (1498-1520), CDT revoke + slot clear + candidates (1522-1543),
+  TCB preflight (1550-1555), unreferenced-only free untypeds-first
+  (1570-1657), root cnode last (1660-1666).
+- revoke_cap_in_slot space.rs:989-1040 / SYS_CNODE_REVOKE
+  syscall/mod.rs:1831-1853 — revokes CDT subtree + sweeps invalid slots,
+  NEVER frees the object: the only object-free path is destroy_cspace's
+  phase-3 pass. This is what makes §9.1's "one choke point" claim true.
+- SYS_PROCESS_EXIT syscall/mod.rs:1044-1114 — sibling-Running refusal
+  (1062-1090, fail-closed, zero mutation), record_pending_exit BEFORE
+  destruction (1094), destroy_cspace (1103), dying+Inactive block.
+- delete_thread scheduler.rs:2926+ — AUD-055 switch-slot gate +
+  refuse-and-undo (2981-2986); T2 dying-mark precedent (2940-2947).
+- reaper scheduler.rs:3205 (PENDING_EXIT_VSPACES), 3238-3315
+  (reap_exited_thread: active-CR3 retry, non-active error = drop record,
+  leak visibly), sweep in clear_last_switched_out (3343-3373).
+- VMX: vmclear_instruction at setup vmx.rs:2456; vmxoff_bsp
+  3470-3494 (BSP-global, restores GS/CR4/CR0); VPID not enabled —
+  only the IA32_VMX_EPT_VPID_CAP probe exists (vmx.rs:71,2354-2368).
+- SVM: EFER_SVME svm.rs:48, enable_svme 3551 (set-once, readback
+  checked, never restored — F-12-1 confirmed); SvmPage Drop 409-414
+  frees pages only; Npt Drop 672-679 frees table pages via tracker;
+  MSR_VM_HSAVE_PA write_vm_hsave_pa 3568; ensure_hsave 386 (per-BSP
+  session state); VMCB_CONTROL_TLB_CONTROL 73 / set_tlb_control 1043;
+  SVM_FEATURE_FLUSH_BY_ASID 59/285; svm_vmrun_stub 3588 takes
+  host_save_pa as a parameter (hsave is per-CPU, not per-Vcpu).
+
+== gap resolutions committed ==
+- G-B3-1 → §9.3: typed teardown rank — ordered multi-pass over the
+  existing candidates vector (rank chosen over a second CSpace
+  traversal): Untyped(0) → Vcpu(1) → Vm(2) → GuestMemory(3) →
+  residual(4) → root CNode last. Failure rule: ordering is static,
+  CAP_SPACE held across the pass freezes the reference set, so a pass
+  that starts always completes in one sweep; dynamic conditions are
+  preflighted, never re-checked mid-pass.
+- G-B3-2 → §9.4: the vCPU park gate — vcpu run_state Parked|Entered{cpu}
+  + dying latch (delete_thread T2-mark analogue, refuse-and-undo per
+  scheduler.rs:2982). Why cap-reachability can't see a live vCPU:
+  run() holds a resolved cap + live CPU state, not a slot.
+  run()-entry contract: CDT-node revalidation → drop CAP_SPACE →
+  vcpu lock → !dying && Parked → Entered. Stop is initiated by the
+  cap holder via Vcpu::pause (WRITE = run/pause right, §1.4); the
+  kernel never force-stops. Fail-closed refusal, NO bounded wait —
+  waiting under CAP_SPACE can deadlock the runner's own exit path.
+  Skipped candidates release their latches (a surviving Vm's vCPUs
+  stay runnable). Named bound: no forced exit for a never-exiting
+  guest — a per-VM doorbell is deferred post-ratification machinery.
+- G-B3-3 → §9.5: guest-root liveness = sole-carrier rule (a guest
+  root lives only inside vCPU control blocks of the owning Vm) +
+  the park gate; evaluated at preflight (NOT the reaper — a parked
+  vCPU's root is memory, not load state; design claim + reopen
+  trigger recorded). Second-level TLB rule: INVEPT single-context
+  on the retired EPTP (belt-and-braces while VPID is off, required
+  for a VPID future); SVM narrowest ASID-scoped flush.
+- G-B3-4 → §9.6: per-vCPU vmclear iff the VMCS was ever made current
+  (never-run → none needed, and none would be legal off-VMX-operation);
+  on the recorded last_cpu, remote via the TLB-shootdown doorbell
+  discipline (bounded: parked vCPU ⇒ remote CPU not in its guest).
+  No per-Vm vmxoff (session-scoped). SVME DECISION: set-for-lifetime
+  ratified at design level — 4-point justification (symmetry with
+  VMX, no exposure, cost asymmetry, F-12-1 continuity) + written
+  consequence + named future extension (per-CPU live-Vm count).
+  §1.2 clarified: hsave is per-CPU session state, not per-Vcpu.
+  Failure rule: backend-op failure = [TEARDOWN] log + quarantine
+  (visible bounded leak) + continue — never panic on a
+  syscall-reachable path.
+- §9.7: failure-surface/retry table + lock-order rule
+  (CAP_SPACE → vcpu-object-lock, never reverse; remote-vmclear
+  handler takes neither).
+- G-B3-5 → §9.8 marked stub — part 2 (step 13.2) supplies it.
+
+== self-review findings fixed before commit ==
+- The dying latch originally had no release-on-skip: a still-referenced
+  (skipped) Vm would have left its vCPUs permanently non-runnable.
+  Fixed: skipped candidates release latches; only freed objects die.
+- vmclear on a never-run VMCS would VMfailInvalid off-VMX-operation —
+  corrected to "iff ever made current (vmptrld'd)".
+- A PowerShell Add-Content write mangled UTF-8 mid-append; the file was
+  restored from HEAD and re-applied via the edit tool — final file
+  verified clean (no U+FFFD, all §/→/— intact).
+
+== gates ==
+doc-only: git diff = R0_5 doc +353 lines (§9 + §1.5 amendment). No code,
+no cap types, no syscalls, no mint paths, no feature gates touched.
+Toolchain pin and sha2 force-soft untouched. No build/boot impact
+claimed or observed (doc diff only).
+
+verdict=PASS — §9 part 1 committed; each G-B3-1..4 cross-referenced to
+its resolution; G-B3-5 deferred to 13.2 per the plan's ordering; the doc
+stays UNRATIFIED.

@@ -1,0 +1,114 @@
+PHASE 22.1 — R0_E1_RING3_ABI_CONTRACT.md: normative Ring-3 contract
++ ABI_POLICY refresh + twin/source drift fixes (PLAN-PHASE22 R-22-1:
+contract before freeze, explicitly non-final)
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ ab9f3f11 (post-22.0 tip; Phase 21 closed
+CONFORMANT d75a669f, accepted range 707fd3f4..78abe4a4).
+
+TASK (per PLAN-PHASE22 step table, 22.1)
+========================================
+Write the normative Ring-3-facing ABI contract in docs/ring0/:
+  1. Complete syscall table 0-66 + reserved 67-69: per-syscall register
+     map from the REAL dispatcher (kernel/src/syscall/mod.rs), not the
+     shared header comments.
+  2. Error taxonomy u64::MAX + MAX-1..MAX-10, gaps noted free.
+  3. Per-syscall required rights + object types (lookup_*_cap arms).
+  4. Boot capability environment (root cnode, bootinfo-derived grants,
+     guaranteed vs optional).
+  5. Fault model (SET_FAULT_HANDLER / GET_SNAPSHOT / REPLY).
+  6. Notification model (SIGNAL/WAIT/INTERRUPT_BIND/IRQ_ACK).
+  7. Cap lifecycle Ring-3 view (retype/mint/copy/move/revoke, rights
+     masking, generation-exact identity).
+  8. Versioning per ABI_POLICY + stability classification per R-22-1.
+  9. ABI_POLICY.md refresh ("no VM/DMA objects" false since Phase 14/18).
+
+METHOD (source-of-truth hierarchy: dispatcher > twins > docs)
+=============================================================
+- Full dispatcher read: every arm's frame.r* consumption mapped,
+  including helpers.rs lookup/validation funnel and the inline
+  REPLY_RECV mismatch comments.
+- arch/x86_64/syscall.rs fastpath read (CALL/REPLY_RECV register-only
+  delivery; copyout-free constraint gates; server-wake regs
+  rax=word0/rdi=badge/rsi=tid/rdx=label).
+- cap/space.rs lifecycle (retype_into_slot, copy/mint/move, revoke,
+  created_cap_rights, mint badge vs range-subdivision).
+- cap/space.rs create_root_cspace + RootCspaceProfile (Minimal vs
+  SystemManager slot tables; BOOTSTRAP_UNTYPED_ORDER=10 = 4 MiB).
+- shared/src/slot_layout.rs (spawned-child contract).
+- interrupts.rs handle_user_fault + trigger_hardware_interrupt.
+- capability.rs CapType discriminants (0..17 incl. DmaDomain).
+- notification.rs signal/wait semantics.
+- abi_gates.rs pins respected (name-set parity, dense numbering,
+  typed-error equality, DMA arg order in BOTH twins).
+
+DRIFT FIXED THIS STEP (trivial doc/comment, not ABI)
+====================================================
+- shared/src/syscall_abi.rs: SYS_RECV table row said RSI=out_buf_ptr;
+  dispatcher reads frame.r14 — row corrected to recv_window=RDX and the
+  register-convention table now documents R14 (RecvOutput out-ptr) and
+  R15 (IPC deadline us).
+- shared/src/syscall_abi.rs: bootstrap untyped comment "64 KiB" stale;
+  kernel allocates order-10 = 4 MiB — corrected.
+- shared/src/syscall_abi.rs: CAP_TYPE_DMA_DOMAIN = 17 added — the
+  kernel CapType enum already carries DmaDomain=17; this completes the
+  twin, allocates nothing new (flagged in ledger for architect
+  visibility per A-20-1 discipline).
+- kernel/src/syscall/mod.rs:331 stale comment "RSI = optional out
+  buffer" corrected to R14.
+
+FINDINGS FILED FOR 22.2/22.4 (not silently fixed)
+=================================================
+- F-22-1: SYS_REPLY_RECV cannot carry reply extra-words — R8 is the
+  receive window while SEND/CALL use R8 as extra_ptr; dispatcher
+  rejects R10>0. Contract documents R10=0 (ADR-0010 shape). Any real
+  fix is an ABI amendment.
+- F-22-2: IPC "receive window" (RECV RDX / REPLY_RECV R8) is validated
+  and stored on the TCB but never consumed by the delivery path —
+  documented as provisional reserved semantics.
+- F-22-3: libveridian::types::CapType drift (CNode/Tcb discriminants
+  swapped; phantom Pml4/Pdpt/Pd/Pt variants; missing 13-17) — userland
+  hazard; disposition in 22.2.
+- F-22-4: vmm_smoke local CAP_TYPE_FRAME + flat-root CPtr idiom —
+  disposition in 22.2.
+
+STOP-AND-REPORT: not triggered. No register-convention change required;
+the R14 out-ptr convention is what the dispatcher, fastpath, wrappers,
+and init asm ALL implement — only stale comments disagreed.
+
+DELIVERABLE
+===========
+docs/ring0/R0_E1_RING3_ABI_CONTRACT.md (normative, ~450 lines)
+  §1 invocation convention (x86_64 syscall, R14/R15 extended regs)
+  §2 error taxonomy (MAX generic + MAX-1..MAX-10, MAX-11+ free)
+  §3 syscall table 0-69 in five blocks + explicit register-deviation list
+  §4 cap object types 0-17, rights bits, retype gate
+  §5 boot capability environment (Minimal/SystemManager/child layouts)
+  §6 fault model (bind/deliver/snapshot/reply incl. patch-mask rules)
+  §7 notification model (signal/wait/bind/ack, badge bits, mask-ack)
+  §8 cap lifecycle (generation-exact, created rights, mint subdivision)
+  §9 versioning + stable/provisional/deferred per R-22-1
+docs/ring0/ABI_POLICY.md — stale claims corrected, defers to contract
+shared/src/syscall_abi.rs + kernel/src/syscall/mod.rs — drift fixes above
+
+VERIFICATION
+============
+  python3 abi-gates replica (all 4 r01a-host abi_gates replicated):
+    name-set parity OK: 80 names
+    dense numbering OK: 0..69
+    typed errors OK: 10 codes, unique, twins equal
+    SYS_DMA_MAP order pin OK (dispatcher + both twins)
+    INV-POSIX OK
+  cargo check -p veridian-shared — clean.
+  NOTE: cargo test on r01a-host fails on THIS Windows host with
+  E0152 duplicate-lang-item (repo-root .cargo/config.toml build-std
+  applies to the host test crate); environment-bound, pre-existing,
+  not caused by this step. Gates replicated by exact source-text
+  equivalence instead.
+
+NEXT
+====
+22.2: libveridian/src/syscalls.rs + vmm_smoke wrapper-fidelity audit vs
+this contract — fix trivial mismatches, ledger the rest.

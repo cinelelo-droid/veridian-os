@@ -1,0 +1,17 @@
+run9 (commit a880162, L13-11 stack-scan + kinds 4/5/6 ring): rip=0 RECURRED, 17/26 markers.
+Faulting thread idx=6 (registry tcb-child) again — rsp=0xffffffff809c5f90 = kstack_top(0x809c6010)-0x80.
+Same signature modulo +0x1000 link shift vs run8.
+Pushed frame: vec=14 err=0x10 rip=0 cs=8 rfl=0x10086 rsp=5f90 ss=0x10.
+[L13-11] stack scan (top 4KiB): region [5f90,6010) ALL ZERO — no SyscallFrame,
+no init frame ever landed at canonical stack_top-0x80, yet
+tcb.syscall_frame=0x809c5f90 and faulting context rdi=0x809c5f90.
+Below: CURRENT fault's own machinery only (interrupt_dispatch ret 0x8003a4e7,
+stub pushes, page_fault_handler fmt temporaries). Older println residue below.
+Faulting-context regs: rdi=0x809c5f90(frame ptr=self), rsi=8, rdx=0x3333333333333333,
+rcx=7, r9=5, r10=0x35, r11=0x809d2f88 (points INSIDE idx7's kernel stack!),
+r14=0x7ffffffef828(user).
+Ring: all kind=0/5 consumes + kind=6 configures; NO kind=4 publishes in window.
+Last: seq52 consume 7->6 (deep save 0x809b21a8), seq53 kind=5 park old=6->new=4 —
+yet current=6 at fault. Pairing gap suggests the fault hit mid-handoff or via a
+non-execute_switch path.
+Next: kind=7 (xstack-frame divergence) record added in commit 906d42c.

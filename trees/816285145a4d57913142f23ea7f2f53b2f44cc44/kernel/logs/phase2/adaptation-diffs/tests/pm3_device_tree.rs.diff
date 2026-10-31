@@ -1,0 +1,12 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/pm3_device_tree.rs	2026-08-03 12:29:45.212536600 +0100
++++ kernel/tests/r01a-host/src/pm_tests/pm3_device_tree.rs	2026-08-15 16:50:36.246155700 +0100
+@@ -1,7 +1,7 @@
+ //! PM-3 static device-tree and IOMMU-scope contract tests.
+ 
+-use veridian_platform_model::attributes::DeviceCapabilities;
+-use veridian_platform_model::{
++use crate::platform::attributes::DeviceCapabilities;
++use crate::platform::{
+     DeviceId, DeviceScope, DeviceTree, DeviceType, InterruptSource, IommuUnit, IommuUnitId, PciBdf,
+     PlatformDevice, PlatformError,
+ };

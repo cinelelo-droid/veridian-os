@@ -1,0 +1,28 @@
+timestamp=2026-09-03T14:05:00Z
+runner=architect-solo-phase
+kernel_features=bringup-self-tests,r01s-alloc-storm,r02b-i3ar2-linearizable
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=4 ovmf=4M timeout=240s
+exit_status=124 (expected kill; kernel alive, userspace active)
+verdict=T1 STORM HARNESS LANDED — multi-AP verdict NOT producible on this host
+markers=
+  [R01S] alloc storm armed: BSP claimed (total=8)  [line 176]
+  no verdict line: R2 profile self-degraded to BSP-only
+root_cause=
+  "[R02BI3AR2] bootstrap clock unavailable error=MissingInvariantTsc; BSP-only before INIT" [line 140]
+  TCG does not expose CPUID.80000007H:EDX.invtsc (qemu warns: "TCG doesn't support requested
+  feature ... invtsc"); no /dev/kvm in this sandbox. The R2 linearizable profile correctly
+  fails safe to BSP-only, so no AP ever reaches ap_idle_loop. Not a defect of the storm or
+  of alloc_slot.
+harness=
+  scheduler.rs alloc_storm module (self-arming; every CPU claims once — BSP from self_test,
+  APs from ap_idle_loop; last claimant verifies distinctness, releases, prints PASS/FAIL)
+  feature: r01s-alloc-storm (kernel/Cargo.toml)
+  FAIL branch observed working in the accidental smp=1 run (proofs1.log: "FAIL (claims=8 of 32)")
+pending_one_command_on_kvm_host=
+  tools/run-r02bi3ar2-kvm.sh --features r02b-i3ar2-linearizable,bringup-self-tests,r01s-alloc-storm --smp 4
+  expected marker: "[R01S] alloc storm: PASS cpus=4 claims=32 all distinct"
+residual_evidence_in_sandbox=
+  sequential distinctness proof ([SCHED] alloc_slot 8 sequential claims), by-construction
+  atomicity (placeholder claim under the slot lock is a single critical section), storm
+  armed + BSP claims verified.

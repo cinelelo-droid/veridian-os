@@ -1,0 +1,99 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/src/builder.rs	2026-07-15 13:35:59.441223700 +0100
++++ kernel/src/platform/builder.rs	2026-08-15 16:49:24.433025300 +0100
+@@ -6,15 +6,15 @@
+ //! - No partial state visible on error.
+ //! - Handles from one builder are not accepted by another.
+ 
+-use crate::error::{PlatformError, Result};
+-use crate::graph::PlatformGraph;
+-use crate::id::NodeId;
+-use crate::node::PlatformNode;
+-use crate::relation::{is_relation_compatible, Relation};
+-use crate::validation;
++use crate::platform::error::{PlatformError, Result};
++use crate::platform::graph::PlatformGraph;
++use crate::platform::id::NodeId;
++use crate::platform::node::PlatformNode;
++use crate::platform::relation::{Relation, is_relation_compatible};
++use crate::platform::validation;
+ 
+-const DEFAULT_N: usize = crate::DEFAULT_MAX_NODES;
+-const DEFAULT_R: usize = crate::DEFAULT_MAX_RELATIONS;
++const DEFAULT_N: usize = crate::platform::DEFAULT_MAX_NODES;
++const DEFAULT_R: usize = crate::platform::DEFAULT_MAX_RELATIONS;
+ 
+ /// A builder for a platform graph with fixed capacities.
+ ///
+@@ -33,7 +33,7 @@
+     ///
+     /// Fails with [`PlatformError::UnsupportedNodeCapacity`] when `MAX_NODES`
+     /// is not fully representable by the `u16` slot field of [`NodeId`].
+-    pub fn try_new(graph_id: crate::GraphId) -> Result<Self> {
++    pub fn try_new(graph_id: crate::platform::GraphId) -> Result<Self> {
+         Ok(PlatformGraphBuilder {
+             graph: PlatformGraph::try_new(graph_id)?,
+             building: true,
+@@ -41,7 +41,7 @@
+     }
+ 
+     /// Returns the GraphId this builder (and resulting graph) is bound to.
+-    pub fn graph_id(&self) -> crate::GraphId {
++    pub fn graph_id(&self) -> crate::platform::GraphId {
+         self.graph.graph_id()
+     }
+ 
+@@ -81,8 +81,8 @@
+         // Memory-specific overlap policy check (after semantic identity, before insert).
+         // This enforces P1-R2C rules: only None or Allowed are accepted.
+         // Transactional: error here means insert never happens.
+-        if let crate::node::PlatformNode::MemoryRegion(m) = &node {
+-            crate::memory::validate_candidate_memory_region(&self.graph, m)?;
++        if let crate::platform::node::PlatformNode::MemoryRegion(m) = &node {
++            crate::platform::memory::validate_candidate_memory_region(&self.graph, m)?;
+         }
+ 
+         let id = self.graph.insert_node(node)?;
+@@ -138,11 +138,11 @@
+         }
+ 
+         // Local flags validation (authority). After matrix so earlier errors win.
+-        crate::validation::validate_relation_local(&relation)?;
++        crate::platform::validation::validate_relation_local(&relation)?;
+ 
+         // Cardinality / singular parent policy + semantic duplicate detection
+         // (centralized; catches cross-syntax equivalents and MultipleParentsForbidden).
+-        crate::validation::validate_candidate_cardinality(
++        crate::platform::validation::validate_candidate_cardinality(
+             &self.graph,
+             &relation,
+             src_node.kind(),
+@@ -188,16 +188,16 @@
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use crate::attributes::{
++    use crate::platform::attributes::{
+         ArchitectureClass, DeviceCapabilities, DeviceClass, DeviceLocator, EnabledState,
+     };
+-    use crate::node::{CpuNode, DeviceNode};
+-    use crate::provenance::Provenance;
++    use crate::platform::node::{CpuNode, DeviceNode};
++    use crate::platform::provenance::Provenance;
+ 
+     #[test]
+     fn builder_basic_flow() {
+         let mut b: PlatformGraphBuilder<16, 32> =
+-            PlatformGraphBuilder::try_new(crate::GraphId::new(50)).unwrap();
++            PlatformGraphBuilder::try_new(crate::platform::GraphId::new(50)).unwrap();
+         let p = Provenance::synthetic(0, 0);
+ 
+         let cpu = PlatformNode::Cpu(CpuNode::new(
+@@ -229,7 +229,7 @@
+     #[test]
+     fn duplicate_semantic_key_policy() {
+         let mut b: PlatformGraphBuilder<8, 8> =
+-            PlatformGraphBuilder::try_new(crate::GraphId::new(51)).unwrap();
++            PlatformGraphBuilder::try_new(crate::platform::GraphId::new(51)).unwrap();
+         let p = Provenance::synthetic(0, 0);
+         let cpu1 = PlatformNode::Cpu(CpuNode::new(
+             0,

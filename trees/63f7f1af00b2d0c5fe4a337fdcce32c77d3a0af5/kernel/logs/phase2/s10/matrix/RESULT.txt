@@ -1,0 +1,24 @@
+GREEN smp1 run01
+GREEN smp1 run02
+GREEN smp1 run03
+GREEN smp2 run01
+GREEN smp2 run02
+GREEN smp2 run03
+GREEN smp2 run04
+GREEN smp2 run05
+GREEN smp2 run06
+GREEN smp2 run07
+GREEN smp2 run08
+GREEN smp2 run09
+GREEN smp2 run10
+GREEN smp4 run01
+GREEN smp4 run02
+GREEN smp4 run03
+GREEN smp4 run04
+GREEN smp4 run05
+GREEN smp4 run06
+GREEN smp4 run07
+GREEN smp4 run08
+GREEN smp4 run09
+GREEN smp4 run10
+matrix-total-green=23/23 rc=0

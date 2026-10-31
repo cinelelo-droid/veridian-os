@@ -1,0 +1,169 @@
+# Lane-09 — Spawn OOM/Exhaustion Audit & Rollback
+
+**Scope.** What happens when an untyped pool (or any other resource) runs
+out *mid-spawn*? Audited paths: `init/src/loader.rs` `spawn_agent` /
+`spawn_virtio_driver` (the user-mode dynamic-spawn pipeline, called
+`spawn_component` in earlier docs), `kernel/src/component/consumer.rs`
+`spawn_component` (kernel manifest path), and
+`kernel/src/cap/space.rs` `retype_into_slot` (the carve every typed
+allocation funnels through).
+
+**Branch note.** The task named `spawn_component`, `DYN_SPAWN_MAX`, and
+`DYN_HEAP_PAGES`. This branch has no `DYN_SPAWN_MAX`/`DYN_HEAP_PAGES`
+symbols; the live dynamic-spawn code is the loader pipeline above plus
+the kernel manifest path, and the capacity bound is derived per-resource
+below rather than from a single constant.
+
+## Leak paths found and fixed
+
+### 1. `spawn_agent` / `spawn_virtio_driver` (init/src/loader.rs)
+
+Every error return after `vspace_create` succeeded used to leak the
+entire allocation prefix. The stages, in order:
+
+| # | Stage | Object charged on failure (pre-fix) |
+|---|-------|--------------------------------------|
+| 1 | `vspace_create` | VSpace record (registry) |
+| 2 | `retype_tcb` | TCB cap + object |
+| 3 | `retype_cnode_into` | child CNode cap + object |
+| 4 | `virtio_bind` (driver only) | handoff latch (mint-once) |
+| 5 | `cnode_mint` TCB/registry/endpoint | CDT children under parents |
+| 6 | `retype_endpoint`/`retype_tcb` provider/self | endpoint/TCB caps+objects |
+| 7 | `retype_agent_image_frame` scratch | frame cap+object |
+| 8 | LLM worker `retype_tcb`/`retype_notification` | per-worker caps+objects |
+| 9 | `map_elf_image` per page: retype→scratch map→fill→unmap→vspace map | frame caps+objects+PTEs |
+| 10 | safetensors frame loop (same per-page sequence) | frame caps+objects+PTEs |
+| 11 | stack frame loop | frame caps+objects+PTEs |
+| 12 | `provision_zeroed_region` heap + LLM worker stacks | banked tank caps, consumed pool pages |
+| 13 | `tcb_create` (bind) | scheduler thread |
+| 14 | `tcb_configure`/`tcb_set_priority`/`tcb_start` | started thread |
+
+**Fix — `SpawnGuard`.** A journal struct records every root-CNode slot
+the spawn populates (`tcb_slot`, `cnode_slot`, an `extra[]` table for
+endpoints/scratch/provider objects, worker TCB/notification windows,
+and a contiguous frame window `[frame_base, frame_hi)` advanced by
+`frame_retyped` the instant each retype succeeds — *before* the map
+calls that may still fail). `Drop` before `commit()` runs:
+
+1. `tcb_suspend` + `tcb_delete` if bound/started — a bound thread pins
+   the child CNode as `cspace_root` (`reclaim_pins`), so the CNode object
+   cannot be freed until the thread is gone.
+2. `SYS_CNODE_REVOKE` on the child CNode *first* — while it lives, the
+   mints staged inside it keep the TCB/endpoint/frame objects referenced
+   and their revokes would return `SYS_ERR_RECLAIM_RETAINED`.
+3. Revoke `extra[]` object slots, the TCB cap, LLM worker windows, then
+   the frame window — revoke invalidates the cap's CDT subtree (mints
+   die with their parents) and reclaims the object unmap-then-free,
+   including scratch-window mappings a failed `frame_unmap` left behind
+   and child-VSpace PTEs.
+4. Emits `[loader] spawn rollback: revoked=N retained=N failed=N
+   vspace-leaked=1` so a rollback is greppably distinct from silence.
+
+On success `guard.commit()` disarms the guard. **Every allocation stage
+listed above now fails without leaking the prefix it consumed** —
+subject to the documented residuals below.
+
+### 2. `retype_into_slot` orphan carve (kernel/src/cap/space.rs)
+
+The untyped watermark advanced *before* the registry object existed.
+An `alloc_*` failure (registry table full — e.g. 256 endpoints) left a
+carved range charged to the untyped with no object ever owning it.
+Untyped memory returns only on whole-untyped revoke, so a registry-full
+retry loop converted a recoverable condition into permanent pool
+exhaustion (count × object_size lost per failed call).
+
+**Fix:** capture `prior_watermark` before the carve; restore it when the
+registry alloc fails. On `insert_cap_slot` failure (CDT exhaustion,
+slot-taken), drop the object through `free_orphan` and restore the
+watermark **only when the drop happened** — a scheduler-pinned TCB
+(`free_orphan` → `false`) keeps its carve consumed, because restoring
+the watermark while a live object still names the range would let the
+untyped re-issue it to a second owner (capability aliasing). That
+residual is bounded and consistent with monotonic-untyped semantics.
+
+Host evidence: `registry_full_retype_restores_untyped_watermark`,
+`insert_failure_frees_frame_and_restores_watermark`,
+`insert_failure_retains_pinned_tcb_and_keeps_watermark` in
+`kernel/tests/r01a-host/src/mm_spawn_rollback.rs` run the production
+`CapabilitySpace` (mounted by `#[path]`).
+
+### 3. `spawn_component` (kernel/src/component/consumer.rs)
+
+The collection-level rollback (`consume_collection_and_spawn`) tore down
+only *already-booted* components. A failure inside `spawn_component`
+itself leaked the registered VSpace, the minimal CSpace, and the stack
+frames — at three points: stack-alloc (PMM OOM), stack map, and
+`load_elf`.
+
+**Fix:** a `fail()` helper frees the allocated-but-*unmapped* stack
+prefix to the PMM (VSpace teardown cannot reach unmapped leaves — they
+have no PTE to walk), then runs the L13-T1 ordering used by
+`SYS_PROCESS_EXIT`: `destroy_vspace` (which reclaims mapped non-cap-owned
+leaves + page tables + the registry record) then `destroy_cspace_handle`.
+
+## Documented residuals (bounded, by design)
+
+* **Doomed VSpace (loader path).** `SYS_VSPACE_CREATE` registers under
+  the caller's CSpace and there is no destroy syscall for user mode;
+  bounded by `MAX_VSPACES_PER_OWNER` (= 16), after which create fails
+  closed. Reported as `vspace-leaked=1` in the rollback marker.
+* **TCB registry object.** `PinReason::SchedulerManaged`; the cap and
+  thread are reclaimed, the registry slot is retained (256-slot bound;
+  the orphan sweep does not free pinned objects).
+* **Agent-memory pages already banked into the grant tanks** (slots
+  491/492). Tank caps are unreachable by root-slot revoke and the pool
+  watermark is monotonic; `AGENT_MEM_FAILED` already refuses retry.
+* **Image-pool pages consumed by a failed spawn** stay consumed
+  (monotonic `AGENT_IMG_ALLOCATED_PAGES`); the up-front budget probe
+  (`check_agent_image_budget`) fails short spawns fast instead.
+* **Untyped watermarks** generally: carved memory returns only on a
+  whole-untyped revoke (the pools are never revoked).
+* **`virtio_bind` handoff latch** (`mark_handed_off`, mint-once): a
+  driver spawn failing after bind cannot rebind the device.
+* **`create_user_thread` slot exhaustion** in the kernel manifest path
+  panics (`expect`) rather than returning an error — fail-closed halt,
+  not a leak; changing panic-on-exhaustion policy is out of scope.
+
+## Theoretical maximum concurrent dynamic spawns
+
+Budgets (production constants pinned by `spawn_ceiling_constants_match_production`):
+
+| Resource | Total | Per live spawn |
+|---|---|---|
+| Agent-memory untypeds | 5 × 4 MiB = 5120 × 4 KiB pages | LLM: 4096 heap + 3×4 worker stacks = 4108; Vision: 512; Registry/VFS: 0 (heap-exempt) |
+| Agent-image untypeds | 2 × 4 MiB = 2048 pages | PT_LOAD pages + 1 scratch + safetensors + 4 stack |
+| VSpace records / owner | 16 (`MAX_VSPACES_PER_OWNER`, init is the registrar) | 1 |
+| Scheduler threads | 256 (`MAX_THREADS`) | 1 (+3 per LLM worker cap… workers are scheduler threads of the child, not init-spawned) |
+| TCB registry objects | 256 | 1 (+ 3 worker TCBs per LLM) |
+| CNode registry objects | 256 | 1 (+ 2 tanks total, shared) |
+| CDT nodes | 12288 (per-principal quota 3072) | ~6–16 edges + 1 per banked heap cap |
+| Init root-CNode slots | 4096 | ~10 + frame window (per-agent windows sized ~1000) |
+
+Concurrent-live ceiling per kind — **simultaneous** spawns, which is
+what `DYN_SPAWN_MAX`-style limits mean elsewhere:
+
+- **LLM agent:** `floor(5120 / 4108) = 1` — agent-memory bound.
+- **Vision agent:** `floor(5120 / 512) = 10` — agent-memory bound
+  (assuming a ~50-page image: image pool allows `floor(2048/55)=37`).
+- **Heap-free agent** (registry/vfs shape, heap=0): bound is
+  `MAX_VSPACES_PER_OWNER = 16`, provided the image fits
+  (`image+5 ≤ 2048/N`; at N=16 an image may be at most ~123 pages).
+- **Absolute ceiling** for a minimal heap-free spawn is therefore
+  **16 concurrent live children** — the VSpace record cap, not any
+  untyped pool. Raising it requires VSpace-record attribution to the
+  child's own CSpace or a larger registry.
+
+Sequential (non-concurrent) spawns are further bounded by monotonic
+watermarks: revoking caps frees *objects*, not the carved ranges — total
+sequential spawns are limited by cumulative page consumption regardless
+of concurrency.
+
+## Runtime exhaustion proof
+
+**Not demonstrated on this branch.** The interactive shell's command set
+(`init/src/main.rs`) supports `help`, `echo`, `mem`, `ps`, `cap` — there
+is no `run`/spawn verb, so no scripted `ExtraShellSteps` sequence can
+provoke a spawn failure. `tools/ci-boot-smoke.ps1 -ScriptedShell`
+remains a telemetry regression gate only. Evidence is therefore
+host-side (real `CapabilitySpace` + source pins) — see
+`kernel/tests/r01a-host/src/mm_spawn_rollback.rs`.

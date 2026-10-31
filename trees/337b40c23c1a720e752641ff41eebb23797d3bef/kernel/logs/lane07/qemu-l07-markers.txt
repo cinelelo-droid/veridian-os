@@ -1,0 +1,27 @@
+[l07-svc] online
+[l07-svc] registered svc-dead
+[l07-svc] entering reply loop
+[l07-svc] first recv w0=1033516817258236433
+[L07] live lookup+call OK
+[L07] service killed
+[L07] registry survives service death (unrelated lookup -> not-found)
+[L07] unprivileged deregister denied
+[L07] dead-name lookup -> not-found (lazy tombstone, no deregister)
+[L07] tombstone persists (repeat lookup -> not-found)
+[L07] dependent call -> SYS_ERR_IPC_PEER_DEAD
+[l07-svc] online
+[l07-svc] registered svc-dead
+[l07-svc] entering reply loop
+[l07-svc] first recv w0=1033516817258236433
+[L07] respawn re-register + call OK
+[L07] supervisor deregister OK; dead-name lookup -> not-found
+[L07] lifecycle PASS
+[L07-EMB] unprivileged deregister denied
+[L07-EMB] service killed
+[L07-EMB] registry survives service death (unrelated lookup -> not-found)
+[L07-EMB] dead-name lookup -> not-found (lazy tombstone, no deregister)
+[L07-EMB] tombstone persists (repeat lookup -> not-found)
+[L07-EMB] dependent send -> SYS_ERR_IPC_PEER_DEAD
+[L07-EMB] respawn re-register + echo roundtrip OK
+[L07-EMB] supervisor deregister OK; dead-name lookup -> not-found
+[L07-EMB] lifecycle PASS

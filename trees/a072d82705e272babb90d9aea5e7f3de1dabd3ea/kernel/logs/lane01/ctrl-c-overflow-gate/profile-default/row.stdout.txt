@@ -1,0 +1,96 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  VeridianOS headless boot-smoke gate
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane01
+[CI-BOOT-SMOKE]  logs:     kernel\logs\lane01\ctrl-c-overflow-gate\profile-default
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] markers: literal +1 '[BOOT] VeridianOS Bootloader'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] VeridianOS boot'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] BootInfo validated'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Memory management initialized'
+[CI-BOOT-SMOKE] markers: literal +1 'VeridianOS Phase V: Userland Transition'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Found initramfs'
+[CI-BOOT-SMOKE] markers: literal +1 '[LOADER] Process spawned and scheduled'
+[CI-BOOT-SMOKE] markers: literal +1 '[SCHED] Scheduler started'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Initramfs loaded successfully at ring 3!'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'registry.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'llm_agent.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[llm_agent] Heap initialized'
+[CI-BOOT-SMOKE] markers: literal +1 '[vision_agent] Booting'
+[CI-BOOT-SMOKE] markers: gating on 13 ordered marker(s) via -Markers
+[CI-BOOT-SMOKE] QEMU: C:\Program Files\qemu\qemu-system-x86_64.exe
+[CI-BOOT-SMOKE] OVMF: present
+[CI-BOOT-SMOKE] build: create-disk.ps1 -BuildMode debug (cap 120s)
+[CI-BOOT-SMOKE] build: OK in 5,1s
+[CI-BOOT-SMOKE] waiting for .lck-qemu (held by another lane)...
+[CI-BOOT-SMOKE] acquired .lck-qemu after wait
+[CI-BOOT-SMOKE] qemu: launching (cap 120s, serial -> kernel\logs\lane01\ctrl-c-overflow-gate\profile-default\boot-smoke.serial.log)
+[CI-BOOT-SMOKE] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe -m 256M -monitor none -no-reboot -no-shutdown -chardev "socket,id=ci_serial,host=127.0.0.1,port=59797,server=on,wait=on,logfile=kernel/logs/lane01/ctrl-c-overflow-gate/profile-default/boot-smoke.serial.log" -serial chardev:ci_serial -bios C:\Users\leo1l\Haze\repos\veridian-wt\lane01\target\ovmf\OVMF.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\lane01\target\esp -display none -cpu qemu64,+nx -smp 4
+System.Threading.Tasks.VoidTaskResult
+[CI-BOOT-SMOKE] marker 1/13 @2,2s: [BOOT] VeridianOS Bootloader
+[CI-BOOT-SMOKE] marker 2/13 @5,1s: [KERN] VeridianOS boot
+[CI-BOOT-SMOKE] marker 3/13 @5,1s: [KERN] BootInfo validated
+[CI-BOOT-SMOKE] marker 4/13 @5,9s: [KERN] Memory management initialized
+[CI-BOOT-SMOKE] marker 5/13 @6,0s: VeridianOS Phase V: Userland Transition
+[CI-BOOT-SMOKE] marker 6/13 @6,0s: [KERN] Found initramfs
+[CI-BOOT-SMOKE] marker 7/13 @6,6s: [LOADER] Process spawned and scheduled
+[CI-BOOT-SMOKE] marker 8/13 @6,6s: [SCHED] Scheduler started
+[CI-BOOT-SMOKE] marker 9/13 @6,6s: [init] Initramfs loaded successfully at ring 3!
+[CI-BOOT-SMOKE] marker 10/13 @6,6s: [init] Found and spawning 'registry.elf'
+[CI-BOOT-SMOKE] marker 11/13 @7,6s: [init] Found and spawning 'llm_agent.elf'
+[CI-BOOT-SMOKE] marker 12/13 @12,9s: [llm_agent] Heap initialized
+[CI-BOOT-SMOKE] marker 13/13 @15,4s: [vision_agent] Booting
+[CI-BOOT-SMOKE] shell 1/33 @18,8s:  + new prompt
+[CI-BOOT-SMOKE] shell 2/33 @21,5s: help + new prompt
+[CI-BOOT-SMOKE] shell 3/33 @21,8s: echo hi + new prompt
+[CI-BOOT-SMOKE] shell 4/33 @21,9s: mem + new prompt
+[CI-BOOT-SMOKE] shell 5/33 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 5/33 @30,1s: ps + new prompt
+[CI-BOOT-SMOKE] shell 6/33 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 6/33 @38,3s: cap + new prompt
+[CI-BOOT-SMOKE] shell 7/33 @38,7s: ver + new prompt
+[CI-BOOT-SMOKE] shell 8/33 @39,0s: uname + new prompt
+[CI-BOOT-SMOKE] shell 9/33 @39,4s: uptime + new prompt
+[CI-BOOT-SMOKE] shell 10/33 @39,8s: ticks + new prompt
+[CI-BOOT-SMOKE] shell 11/33 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 11/33 @48,0s: ls + new prompt
+[CI-BOOT-SMOKE] shell 12/33 @48,5s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 13/33 @48,7s: kill 0 + new prompt
+[CI-BOOT-SMOKE] shell 14/33 @49,0s: kill + new prompt
+[CI-BOOT-SMOKE] shell 15/33 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 15/33 @57,3s: run dummy.safetensors + new prompt
+[CI-BOOT-SMOKE] shell 16/33 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 16/33 @65,5s: run no_such_component + new prompt
+[CI-BOOT-SMOKE] shell 17/33 @65,8s: bogus_command + new prompt
+[CI-BOOT-SMOKE] shell 18/33 @66,3s: echo ZHIST
+[A + new prompt
+[CI-BOOT-SMOKE] shell 19/33 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 19/33 @74,6s: [A[Bver + new prompt
+[CI-BOOT-SMOKE] shell 20/33 @75,1s: cat he	 + new prompt
+[CI-BOOT-SMOKE] shell 21/33 @75,4s: echo ABCD[D[Dzz + new prompt
+[CI-BOOT-SMOKE] shell 22/33 @75,7s: echo ABCD[D[D + new prompt
+[CI-BOOT-SMOKE] shell 23/33 @76,1s: echo ABCD[D[D + new prompt
+[CI-BOOT-SMOKE] shell 24/33 @76,4s: echo ABCD[D[D[D[Cz + new prompt
+[CI-BOOT-SMOKE] shell 25/33 @76,7s: echo XY[D[Czz + new prompt
+[CI-BOOT-SMOKE] shell 26/33 @77,0s: echo WXYZODOD[3~ + new prompt
+[CI-BOOT-SMOKE] shell 27/33 @77,2s: [A[D[Dq + new prompt
+[CI-BOOT-SMOKE] shell 28/33 @77,8s: echo DROPMEver + new prompt
+[CI-BOOT-SMOKE] shell 29/33 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 29/33 @86,1s: echo MIDX[D[Duname + new prompt
+[CI-BOOT-SMOKE] shell 30/33 @86,7s: echo CSIX[ver + new prompt
+[CI-BOOT-SMOKE] shell 31/33 @87,3s: [Aver + new prompt
+[CI-BOOT-SMOKE] shell 32/33 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 32/33 @95,6s: echo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA + new prompt
+[CI-BOOT-SMOKE] shell 33/33 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 33/33 @103,9s: echo BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB[DZ + new prompt
+[CI-BOOT-SMOKE] qemu: stopping pid 10128
+
+[CI-BOOT-SMOKE] ------------------------------------------------------------
+[CI-BOOT-SMOKE] RESULT: PASS
+[CI-BOOT-SMOKE] detail: all 13 ordered markers observed; all 33 shell responses and fresh prompts observed
+[CI-BOOT-SMOKE] exit code: 0
+[CI-BOOT-SMOKE] markers: 13/13 ordered
+[CI-BOOT-SMOKE] serial log: kernel\logs\lane01\ctrl-c-overflow-gate\profile-default\boot-smoke.serial.log
+[CI-BOOT-SMOKE] injected commands: kernel\logs\lane01\ctrl-c-overflow-gate\profile-default\boot-smoke.commands.txt
+[CI-BOOT-SMOKE] timing: build 5,1s + boot 103,9s = gate 109,0s; total incl. lock waits 342,7s
+[CI-BOOT-SMOKE]         lock waits: 233,4s (shared-machine contention, not gate work)
+[CI-BOOT-SMOKE] ------------------------------------------------------------

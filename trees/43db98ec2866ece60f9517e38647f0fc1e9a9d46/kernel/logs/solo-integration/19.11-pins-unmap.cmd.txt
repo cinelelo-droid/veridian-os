@@ -1,0 +1,67 @@
+timestamp=2026-09-11
+runner=phase19-19.11
+base=hoplite/parion-f1e092d0 @ 875ebe7
+scope=REV-02 + REV-05 corrective slice.
+      REV-05 (ruling 8, amended): the `pin_check` asymmetry is gone —
+      EVERY candidate passes slot_matches_handle → object_referenced_valid
+      → reclaim_pins at free time on EVERY trigger. Pins RETAIN on all
+      triggers (never refuse); the destroy trigger's existing refuse-
+      preflights (TCB-present, DmaDomain A-16-5, vCPU park gate) are
+      unchanged. Co-candidate pins need no exclusion logic — pins are
+      re-checked at free time and the ranked order resolves them
+      (Vm r2 → GuestMemory r4 → residual r5 → Untyped r6).
+      `untypeds_pinned` is bumped on the UntypedChildren pin so the
+      destroy report keeps its meaning.
+      REV-02 (ruling 9): unmap-then-free in free_frame_object, before
+      the slot clears —
+        (a) every recorded user-VSpace mapping: CREATED_VSPACES decides
+            owner liveness (dead → drop stale record); live →
+            PageTableManager::new_for_process(root).unmap_page(vaddr)
+            removes the PTE + acknowledged invalidation (local invlpg
+            via the existing shootdown path; cross-CPU deferred to the
+            SMP gate, G-19-2). NotMapped → stale record, dropped.
+            ShootdownFailed or phys-mismatch → RETAIN (fail-closed:
+            never free under a live/unproven translation).
+        (b) GuestMemory scan: any live gmem whose mappings name
+            frame_ref == handle.id → gmem.unmap_4k(gpa); failure →
+            RETAIN. A free gmem (rank 4) dies with its mappings — no
+            reverse scan needed.
+        (c) then the existing dma_ref_count==0 check → clear → PMM.
+      reclaim_pins(Frame) still checks dma_ref_count only — mappings
+      are TORN DOWN, not pinned (pin-and-refuse on a foreign mapping
+      would be a liveness trap).
+
+cmd: cargo check -p veridian-kernel
+out: Finished dev profile; warnings only (pre-existing)
+exit=0
+
+cmd: cargo check -p veridian-kernel --features bringup-self-tests
+out: Finished dev profile; warnings only
+exit=0
+
+cmd: RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml r19_ --no-fail-fast -- --test-threads=1
+out: running 68 tests — all ok
+     new: r19_untyped_a3::vspace_mapped_frame_is_unmapped_before_free
+          r19_untyped_a3::gmem_mapped_frame_is_unmapped_before_free
+          r19_b4::destroy_of_foreign_gmem_cap_retains_live_vm_gmem
+exit=0
+
+cmd: RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+out: test result: ok. 1125 passed; 0 failed; 19 ignored; 0 measured
+     doctests: 19 passed, 1 ignored
+exit=0
+
+notes:
+- facade seam: crate::mm::vmm model page tables (TRANSLATIONS keyed by
+  (vspace_root, vaddr) → phys; PageTableManager map/unmap/translate;
+  CREATED_VSPACES liveness registry; VirtAddr; TlbShootdownError) so the
+  production unmap path is exercised end-to-end on host.
+- regression repair: r05_vm_a4::destroy_cspace_quarantines_cross_cpu_vcpu
+  asserted the OLD REV-05 behavior (gmem freed under a live quarantined
+  Vm). Corrected to ruling 8: gmem retained via GmemOwnedByLiveVm.
+- mutation criteria verified: without unmap-before-free the model
+  translation (or gmem mapping record) survives the PMM free; without
+  the uniform pin the foreign-destroyed gmem is freed under its live Vm.
+- out of scope per the step contract: use-side resolvers (19.12),
+  orphan progress/queue slot-keying (19.13), drain claim/release (19.14).
+- evidence scope: host/software capability model only — no hardware claim.

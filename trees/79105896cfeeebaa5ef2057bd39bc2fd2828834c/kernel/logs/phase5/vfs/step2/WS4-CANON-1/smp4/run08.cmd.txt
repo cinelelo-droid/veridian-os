@@ -1,0 +1,16 @@
+timestamp_start=2026-08-30T19:59:19+01:00
+features=r02b-i3ar2-linearizable
+smp=4
+timeout_s=90
+repeat=1
+backend=WSL2-KVM
+host=Linux Computador 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+cpu_model=AMD Ryzen 5 7500F 6-Core Processor
+load_avg= 19:59:19 up 32 min,  1 user,  load average: 1.11, 1.11, 1.16
+command=qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35 -m 256M -smp 4 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/mnt/c/Users/leo1l/veridian-c2-vfs-wt/target-phase5/ws4-runroot-vfs/esp-smp4 -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-r02bi3ar2.SaGF3Q.fd -display none
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_log_sha256=cd7d60d1bd8919ee5e51eb7c3cd27c4eb3dc2182b886779cc7940365c1548e6a
+timestamp_end=2026-08-30T20:00:49+01:00
+exit_status=124
+timeout_status=timed_out

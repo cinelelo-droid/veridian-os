@@ -1,0 +1,57 @@
+[CI-BOOT-DET-STORAGE] scratch blk img: build_d1_disk.py -> C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\storage-d1.scratch.img
+  path=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\storage-d1.scratch.img
+  bytes=8388608
+  sha256=5863086a5931ea45c28cb3155e9f49ad1f79e78de33594880e87f928d6e91dde
+  file=hello.txt bytes=49 content_sha256=d9a868d7d4e9e6354db0d0865ddffcf6825c3e50ac50a320d6d60fee1cdfa3a4
+  file=about.txt bytes=57 content_sha256=c2454181fc212281eb41be75888ed23ea018a995c3b2d84b9dcc3eadbf53b186
+  file=multisector.bin bytes=795 content_sha256=38c3087f4ed11f5971e739a9847d0f2909c8ec771bf87721033f3cc1af861c28
+  file=scratch.bin bytes=513 content_sha256=f8548a2539774722fc46459c583831cbd9565bf1158850923d834b3f3cbc0b32
+[CI-BOOT-DET-STORAGE] ====================================================
+[CI-BOOT-DET-STORAGE]  storage-row determinism batch (lane06 'storage' = d1; d2 absent on this branch)
+[CI-BOOT-DET-STORAGE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane06  (git 01238b7)
+[CI-BOOT-DET-STORAGE]  runs: 10  smp: 1 (row-forced)  scripted: True  markers: 16 (storage chain)
+[CI-BOOT-DET-STORAGE]  evidence: C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10
+[CI-BOOT-DET-STORAGE] ====================================================
+[CI-BOOT-DET-STORAGE] ----------------------------------------------------
+[CI-BOOT-DET-STORAGE] RUN 1/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run01  build=yes
+[CI-BOOT-DET-STORAGE] RUN 1 verdict: FAIL exit=3  wall=17,8s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE] ----------------------------------------------------
+[CI-BOOT-DET-STORAGE] RUN 2/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run02  build=skip
+[CI-BOOT-DET-STORAGE] RUN 2 verdict: FAIL exit=3  wall=10,2s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE] ----------------------------------------------------
+[CI-BOOT-DET-STORAGE] RUN 3/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run03  build=skip
+[CI-BOOT-DET-STORAGE] RUN 3 verdict: FAIL exit=3  wall=10,3s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE] ----------------------------------------------------
+[CI-BOOT-DET-STORAGE] RUN 4/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run04  build=skip
+[CI-BOOT-DET-STORAGE] RUN 4 verdict: FAIL exit=1  wall=120,6s  BOOT_TIMEOUT: shell step 2/11 'echo hi' response/new prompt missing in 120s
+[CI-BOOT-DET-STORAGE] ----------------------------------------------------
+[CI-BOOT-DET-STORAGE] RUN 5/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run05  build=skip
+[CI-BOOT-DET-STORAGE] RUN 5 verdict: FAIL exit=3  wall=311,7s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE] ----------------------------------------------------
+[CI-BOOT-DET-STORAGE] RUN 6/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run06  build=skip
+[CI-BOOT-DET-STORAGE] RUN 6 verdict: FAIL exit=3  wall=93,7s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE] ----------------------------------------------------
+[CI-BOOT-DET-STORAGE] RUN 7/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run07  build=skip
+[CI-BOOT-DET-STORAGE] RUN 7 verdict: FAIL exit=3  wall=10,9s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE] ----------------------------------------------------
+[CI-BOOT-DET-STORAGE] RUN 8/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run08  build=skip
+[CI-BOOT-DET-STORAGE] RUN 8 verdict: FAIL exit=3  wall=11,4s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE] ----------------------------------------------------
+[CI-BOOT-DET-STORAGE] RUN 9/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run09  build=skip
+[CI-BOOT-DET-STORAGE] RUN 9 verdict: FAIL exit=3  wall=12,0s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE] ----------------------------------------------------
+[CI-BOOT-DET-STORAGE] RUN 10/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-storage-N10\run10  build=skip
+[CI-BOOT-DET-STORAGE] RUN 10 verdict: FAIL exit=3  wall=10,7s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE] ====================================================
+[CI-BOOT-DET-STORAGE] RESULT: FLAKY  (pass 0/10)
+[CI-BOOT-DET-STORAGE]   run1: FAIL exit=3 wall=17,8s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE]   run2: FAIL exit=3 wall=10,2s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE]   run3: FAIL exit=3 wall=10,3s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE]   run4: FAIL exit=1 wall=120,6s  BOOT_TIMEOUT: shell step 2/11 'echo hi' response/new prompt missing in 120s
+[CI-BOOT-DET-STORAGE]   run5: FAIL exit=3 wall=311,7s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE]   run6: FAIL exit=3 wall=93,7s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE]   run7: FAIL exit=3 wall=10,9s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE]   run8: FAIL exit=3 wall=11,4s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE]   run9: FAIL exit=3 wall=12,0s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE]   run10: FAIL exit=3 wall=10,7s  BOOT_FAIL: reject marker '[FATAL]' in serial log
+[CI-BOOT-DET-STORAGE] ====================================================

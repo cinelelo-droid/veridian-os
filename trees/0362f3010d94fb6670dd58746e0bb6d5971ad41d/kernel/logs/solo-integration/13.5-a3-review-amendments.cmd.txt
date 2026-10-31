@@ -1,0 +1,124 @@
+timestamp=2026-09-08T13:48:02Z
+runner=implementer session (hoplite/parion-f1e092d0 line, Phase 13)
+step=phase13 13.5 (A3) — review amendments R-13-1..3 into R0_5 §9 (doc-only)
+base=dac9278 (phase13 13.5 plan+workorder)
+qemu=not-invoked (doc-only step; no boot artifact required)
+
+== FIRST ACTION ==
+git pull — "Already up to date"; head verified dac9278 on
+hoplite/parion-f1e092d0; the remote already carries the architect's
+re-verdict (37a5f85) and the 13.5 workorder (dac9278).
+
+== binding inputs read ==
+- WORKORDER-PHASE13 §4 — the three required clauses at edit depth +
+  the 13.5 exit gate.
+- R0_5_COMMON_VIRTUALIZATION_ABI.md §7.3 — the re-verdict (R-13-1..3
+  findings verbatim); §9 — the design under amendment; §7.1 row; §1.5
+  amendment.
+
+== clause landings ==
+
+R-13-1 (§9.4 + §9.7 + §9.8.4; consistency touches §9.8.6):
+- run_state -> Parked | Entered { cpu: u8, runner: usize }; `runner` is
+  the entering thread's index — object-level identity, never a CPtr
+  (ADR-0001).
+- New TCB field `active_vcpu: Option<vcpu-object-ref>` on the runner —
+  set at run() entry BEFORE the latch attempt (covers the whole
+  in-flight span including a refused entry; a conservative refusal
+  window is harmless), cleared on every run() return path (success,
+  refusal, or error). Self-write by the on-CPU runner about itself, so
+  no lock and no window where a thread holds or is about to hold
+  `Entered` with the field unset.
+- `delete_thread` refuses while `entry.tcb.active_vcpu.is_some()` with
+  the same refuse-and-undo-the-dying-mark discipline as the AUD-055
+  gate (scheduler.rs:2981-2986). Mid-run thread undeletable by
+  construction: on-CPU -> `q.current` (existing gate); preempted ->
+  `Ready` trips the new gate. Orphaned-`Entered` unreachable; the
+  §9.8.4 drain claim is guaranteed, not assumed.
+- Rejected alternative recorded in §9.4: gate death-test + force-park
+  loses because it leaves the CPU-side state question to teardown time
+  instead of making the orphan state unreachable, and weakens the
+  §9.8.4 drain guarantee.
+- §9.7 failure-table row added (runner `delete_thread` while `Entered`
+  -> refuse-and-undo, thread alive; caller retries after run()
+  returns). Lock-order paragraph notes `active_vcpu` adds no edge.
+- Consistency fixes the clause implies: the "Same-VSpace in-flight
+  coverage" paragraph no longer assumes in-flight => `Running` (the
+  exact wrong assumption R-13-1 corrects — a preempted sibling is
+  `Ready`); §9.8.4 reworded from "the run() returns" to the guaranteed
+  form; §9.8.6 ADR-0001 field list extended to `runner`/`active_vcpu`;
+  the gate reads "run_state is Entered" (the variant now carries
+  fields, `==` was stale shorthand).
+
+R-13-2 (§9.3 rank-2 row + §9.6 scope sentence):
+- Rank-2 `Vm` row: the wholesale `vcpu_table` drop is not a blind page
+  free — it iterates the table and runs the §9.6 per-vCPU hardware
+  detach for every occupied entry, identically to a rank-1 candidate
+  free. A vCPU whose caps were all foreign-revoked is never a candidate
+  but still dies inside the table drop; its VMCS/VMCB page must not be
+  freed while still current on its `last_cpu` (a stale current-VMCS
+  pointer into a reused page is a UAF shape, not a leak).
+- §9.6 opening amended: "a `Vcpu` free" now explicitly covers a rank-1
+  candidate free OR the per-entry detach inside the table drop.
+
+R-13-3 (§9.5 second-level TLB rule):
+- Flush set NAMED: the `Vm`'s accumulated run-CPU history — a per-`Vm`
+  CPU mask set at each successful `run()` entry, unioned across all of
+  its vCPUs' whole history. Broadcast to every virtualization-active
+  CPU recorded as the equivalent, simpler legal form; the accumulated
+  mask is the named, narrowest set.
+- Union of current `last_cpu` values rejected in-text: it names only
+  each vCPU's most recent CPU, while ASID-tagged translations (SVM,
+  today) and future VPID-tagged translations (VMX) persist on every CPU
+  the vCPU ever entered on — a migrated vCPU leaves stale tags that can
+  alias a later guest after ASID/EPTP-page reuse.
+- `last_cpu` stays correct for the §9.6 `vmclear` target — currency,
+  not history — stated explicitly; the SVM bullet re-anchored to "each
+  CPU of the named flush set".
+
+== ledger/verdict bookkeeping ==
+- §7.1 teardown row -> "RESOLUTION DESIGNED — amendments R-13-1..3
+  landed, re-verdict pending" (honest wording: the verdict is the
+  architect's; the merge remains post-ratification implementation).
+- §7.3 gains an implementer-recorded post-verdict note: the three
+  clauses landed; explicitly NOT a re-verdict; doc still UNRATIFIED.
+  The verdict text itself (§7.2/§7.3) is left verbatim — it is the
+  architect's record.
+- shared/src/r05_vm_policy.rs "In-flight drain" bullet synced to the
+  now-guaranteed return (doc-level only — R-13-1 touches the
+  lifecycle-rules section's subject; allowed bound "at most the policy
+  note"). UNRATIFIED status line preserved.
+- PLAN-PHASE13 sequencing: row 13.5 OPEN -> DONE.
+
+== gates ==
+doc-only step: git diff = R0_5 doc +125/-37 + r05_vm_policy.rs +8/-5.
+Zero code, zero new cap types/syscalls/feature gates; the clauses add
+two named fields (`runner`, `active_vcpu`) and one named set (the
+per-`Vm` run-history mask) — inside the verdict's own bound
+("clarifying text plus two named fields and one named set").
+cmd: cargo check --manifest-path shared/Cargo.toml   exit=0
+cmd: cargo test  --manifest-path shared/Cargo.toml   exit=0, 2/0
+     (both from a NEUTRAL CWD, C:\Users\leo1l)
+NOTE (environment, not a regression): running the same `cargo test`
+from INSIDE the repo root fails E0152 "duplicate lang item in crate
+core: sized" — the workspace .cargo/config.toml's
+`build-std = [core, alloc, compiler_builtins]` is picked up and
+double-defines core. The carried landmine "host tests from a NEUTRAL
+CWD" applies verbatim. Recorded for the trail.
+No build/boot impact beyond doc comments (shared compiled clean);
+toolchain pin and sha2 force-soft untouched.
+
+== self-review ==
+- Every surviving `Entered` reference is consistent with the new
+  { cpu, runner } variant; no text still assumes the in-flight run
+  returns unconditionally (§9.4 coverage paragraph + §9.8.4 both
+  corrected).
+- `last_cpu` now has exactly one semantic — §9.6 currency — and the
+  §9.5 flush set is a separate, named set.
+- No mechanism was substituted: all three clauses landed exactly as
+  specified in WORKORDER-PHASE13 §4; no STOP-and-report condition hit.
+- R0.5 not marked ratified; the §7.3 note is marked
+  implementer-recorded, not a re-verdict.
+
+verdict=PASS — R-13-1..3 landed per workorder §4; the document stays
+UNRATIFIED; the re-verdict on the twice-amended §9 is the architect's.

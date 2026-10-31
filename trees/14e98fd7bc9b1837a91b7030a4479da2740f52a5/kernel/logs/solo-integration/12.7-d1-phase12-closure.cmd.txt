@@ -1,0 +1,74 @@
+timestamp=2026-09-08T13:20:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line, Phase 12)
+step=phase12 12.7 (D1) — phase closure + R0.5 checklist disposition
+base=66c380b (phase12 12.6)
+toolchain=nightly-2026-09-02 (pinned), QEMU 10.2.1 TCG (WSL2; NOTE:
+  earlier sidecars recorded qemu 8.2.2 — different host image; OVMF 4M)
+
+== landed steps ==
+12.0  b7b4fed  plan + workorder (pre-existing, pushed at phase start)
+12.1  8b8dcf1  A1 retype free=0 flood root-cause — classification (a):
+        expected exhaustion + over-chatty retry; monotonic
+        AGENT_MEM_NEXT_SRC cursor in init/src/loader.rs; kernel
+        untouched; TCG flood 8,241 -> ~5 lines.
+12.2  99ba228  B1 R0.5 backend mapping audit — all ?-rows resolved vs
+        vmx.rs/svm.rs + SDM/APM/KVM; corrections in place; audit
+        appendix §8 + findings F-12-1..F-12-5.
+12.3  efd699e  B2 VmExit coverage (R0_5 §8.3) + decode skeleton
+        r05_vmexit_decode.rs (pure decode-model, honest form); 6 tests.
+12.4  3ea05c3  B3 capability-rights policy note
+        (shared/src/r05_vm_policy.rs, doc-only) + teardown composition
+        audit (R0_5 §8.4, gaps G-B3-1..G-B3-5).
+12.5  4dd08c9  C1 ADR-0010 word-parity — UNRATIFIED decision artifact.
+12.6  66c380b  C2 D3 multi-client/zero-copy — Adenda C2 on ADR-0009,
+        explicit deferral with named entry criteria.
+12.7  (this)   D1 closure — R0_5 §7.1 checklist disposition table;
+        THREAT_MODEL Phase-12 boundaries + gap updates.
+
+== R0.5 §7 checklist disposition (R0_5 §7.1) ==
+  1. architect review+approval          -> UNMET (architect's action)
+  2. maintainers confirm mappings       -> EVIDENCE SUPPLIED (§8.1; SVM
+     host-gated, F-12-5)
+  3. creation-rights policy note        -> MET (r05_vm_policy.rs)
+  4. teardown law merged                -> UNMET (implementation is
+     post-ratification; §8.4 names the merge points + gaps)
+  5. VmExit decode skeleton             -> MET (r05_vmexit_decode.rs)
+  6. taxonomy covers smoke exits        -> MET w/ named note
+     (SVM_EXIT_INVALID out-of-taxonomy; 7 never-emitted variants)
+  7. no new syscalls/caps/gates/impl    -> MET (only code change:
+     init/src/loader.rs 12.1 — userland retry cursor)
+  The implementer supplies evidence; the ARCHITECT renders the verdict.
+  R0.5 remains UNRATIFIED — no §7 box checked by this phase.
+
+== threat-model refresh ==
+THREAT_MODEL.md: new "Phase 12 verified boundaries" table (six rows);
+known-open gaps updated — D3 concurrency/bulk marked DISPOSTO (Adenda
+C2), new R0.5-remains-UNRATIFIED row, new ADR-0010-word-parity row.
+
+== deviations ==
+- QEMU 10.2.1 (WSL2 image) vs earlier-sidecar 8.2.2 — recorded, not
+  hidden; all host-gated opens re-recorded verbatim in THREAT_MODEL.
+- 12.1's userland fix is the phase's only code change; all R0.5 work is
+  documentation + one host test-harness module.
+- Exit-gate TCG smoke: exit=124 expected timeout (harness ends by
+  timeout, not a failure); log healthy to termination: free=0 lines=4,
+  [REG] reply-failure tolerated: PASS present (x2), spawn markers
+  present (7), forbidden markers 0.
+
+== final check set ==
+r01a-host:            944 passed / 0 failed / 19 ignored (+19 doctests)
+phase5-platform-adapters: 1109 passed / 0 failed
+phase5-component-manifest: 272 + 453 passed / 0 failed
+shared:               2 passed / 0 failed
+veridian-vfs-core:    1186 passed / 0 failed (+1 doctest)
+default TCG smoke:    exit=124 expected; markers healthy (above).
+
+== host-gated opens re-recorded ==
+KVM/VT-x/VT-d runtime, native multi-AP, AMD SVM behavioural evidence,
+storage-profile runtime markers, I.3B multi-AP HOLD — unchanged; see
+THREAT_MODEL "Known-open gaps".
+
+verdict=PHASE 12 CLOSED (implementer side) — all seven steps landed,
+each with commit + sidecar + ledger entry + push. R0.5 remains
+UNRATIFIED pending the architect's verdict on the §7.1 disposition
+table.

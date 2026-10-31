@@ -1,0 +1,63 @@
+# a-g1-corr — the audit-assist-1 corrective: architect's dispositions
+# on AUDIT-REPORT-ASSIST-TRACK-1.md (merged 218abd9b)
+# lane: corr/a-g1 off hoplite/parion-f1e092d0 (head 681237db)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-3efd341415804b549a7f118f14131c05)
+BASE: hoplite/parion-f1e092d0 @ 681237db
+BRANCH: corr/a-g1
+COMMITS: corr a-g1: ×2
+SCOPE: A-G1-1 (FIX, client-side, zero amendment) — shared bounded-pull
+       machinery in userland_rt/src/lib.rs (PullWord/PullDrain +
+       d3_pull_word/spawn_pull_word classifiers + pull_bounded +
+       d3_pull_bounded byte-sink wrapper) applied at every audit-pinned
+       pull site: assistant/src/main.rs stage_weights (want = the
+       manifest's declared weight len via STAT) + load_transcript
+       (want = the XSCR header's declared file len via STAT) +
+       fs_stat_len (want = the [len,type] pair); userland_rt
+       vfs_read_bulk (cap-pull bound, ambiguity recorded); toolcall.rs
+       ls_rows (can't-know bound — `+? more` marker) + exec_cat
+       (SEEK_END-bounded; can't-know fallback keeps the `+N more`
+       self-heal) + exec_ps (want = count×6) + exec_status (want = 6).
+       A-G1-2 (FIX one-liner): assistant/src/main.rs both bare
+       `== D3_OP_ERR` compares swapped for `d3_vfs_is_err`/`d3_pull_word`
+       — `WGT_SKIP reason=vfs-open` reachable again. A-G1-3 (RECORD):
+       sid-liveness oracle sanctioned, disposition in ledger + this
+       report — audit doc untouched. A-G1-4: recorded residual, no work.
+       Carried row (owner: direction-1.x amendment lane, NOT
+       implemented): `D3_OP_CHUNK | armed_len<<32`.
+       conformance/fuzz d3-wire: FUZZ_STAGE=0xFE pseudo-op + PullModel
+       mirroring pull_bounded/d3_pull_word + 4 corpus cases
+       (022..025 armed-sentinel-{done,err,short} + armed-clean-close).
+
+VERDICT: DISPOSITIONED — A-G1-1/A-G1-2 FIXED client-side (typed
+       `wire-ambiguity` refusal, never a silent hole); A-G1-3 recorded
+       sanctioned; A-G1-4 carried residual. Wire untouched: ABI freeze
+       PASS (manifest byte-identical — shared/ and kernel syscall
+       surface unchanged).
+
+THE REFUSAL (verbatim): `refused wire-ambiguity` — `ExecOut::
+       RefusedCode(0, ..)` carries code=0, out of the providers' 1..=12
+       band, meaning wire-level. Markers: `WGT_FAIL reason=wire-
+       ambiguity`, `XSCR_RESUME_REFUSED cause=wire-ambiguity`, `+? more`
+       (ls can't-know bound), `pull:ambiguity` (fuzz corpus).
+
+PINS: kernel/tests/r01a-host/src/r_g1_corr.rs ×8 + r_g_audit1.rs ×4
+  re-aimed to fixed shapes (pull anchors, dead-arm→typed, sentinel-hole
+  reproducer now asserting the fix, ledger row) + r39_3.rs d3-wire
+  corpus count 21→25.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → test result: ok. 2999 passed; 0 failed; 19 ignored
+      (floor ≥2980 + 9 r_g1_corr pins + re-aimed r_g_audit1/
+      r_g_rev3/u12_bulkread/g4_staging shapes)
+  cd /tmp && cargo run --manifest-path \
+    ~/repos/veridian-os/conformance/fuzz/Cargo.toml --bin fuzz-run \
+    -- --no-sweep
+    → [FUZZ-d3-wire] cases=25 mismatches=0 unexpected=0
+  tools/check-abi-freeze.sh → PASS: frozen surface identical to
+      committed manifest (exit 0)
+  cargo check -p userland_rt -p assistant -p shell -p bulkread +
+    user/* bins → clean

@@ -1,0 +1,70 @@
+18,318s: <blank LF>
+21,924s: help
+52,080s: echo hi
+52,145s: mem
+52,207s: ps
+52,331s: cap
+52,394s: mem
+60,453s: <nudge LF #1>
+60,643s: mem
+68,694s: <nudge LF #1>
+68,812s: run hello
+69,503s: tasks
+77,519s: <nudge LF #1>
+77,713s: kill 0
+78,133s: run hello
+78,725s: kill 0
+79,097s: run ..
+79,487s: run nosuch
+87,523s: <nudge LF #1>
+87,686s: ver
+88,005s: uname
+88,394s: uptime
+88,734s: ticks
+89,078s: ls
+97,078s: <nudge LF #1>
+97,269s: tasks
+105,299s: <nudge LF #1>
+105,489s: kill 0
+105,800s: kill
+106,113s: run dummy.safetensors
+114,115s: <nudge LF #1>
+114,312s: run no_such_component
+122,315s: <nudge LF #1>
+122,527s: bogus_command
+122,790s: echo ZHIST
+[A
+123,249s: [A[Bver
+131,250s: <nudge LF #1>
+131,393s: cat hello.t	
+131,771s: run hello
+132,352s: run spawn_exit
+136,662s: tasks
+144,705s: <nudge LF #1>
+152,763s: <nudge LF #2>
+160,770s: <nudge LF #3>
+168,789s: <nudge LF #4>
+176,838s: <nudge LF #5>
+184,849s: <nudge LF #6>
+211,862s: tasks
+219,928s: <nudge LF #1>
+219,990s: run hello
+220,326s: run hello
+220,731s: run hello
+221,086s: tasks
+229,142s: <nudge LF #1>
+229,222s: run hello
+229,450s: tasks
+237,472s: <nudge LF #1>
+237,538s: kill 0
+237,962s: tasks
+245,982s: <nudge LF #1>
+246,055s: run hello
+246,510s: tasks
+254,517s: <nudge LF #1>
+254,657s: kill 0
+255,045s: kill 1
+255,432s: kill 2
+255,793s: kill 3
+256,165s: tasks
+264,190s: <nudge LF #1>

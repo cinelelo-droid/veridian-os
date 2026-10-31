@@ -1,0 +1,11 @@
+[package]
+name = "phase4-fuzz"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+heapless = { version = "0.8", default-features = false }
+spin = "0.9.8"

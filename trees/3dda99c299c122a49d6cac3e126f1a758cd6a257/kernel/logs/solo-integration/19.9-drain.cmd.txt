@@ -1,0 +1,53 @@
+timestamp=2026-09-11
+runner=phase19-19.9
+base=hoplite/parion-f1e092d0 @ 3e951827
+scope=R-19-3 tail: static PENDING_RECLAIM (heapless, MAX_DMA_DOMAINS,
+      dedup by ObjectHandle, stale-generation drop on drain); reclaim_pass
+      + orphan_sweep enqueue DomainNotEligible pins (VcpuInFlight et al.
+      stay retained-only — different pin nature, documented); kernel-
+      initiated quiesce extracted as kernel_quiesce_dma_domain (shared by
+      the cap path and the drain; hardware re-point/flush/poll stays
+      iommu-program gated); drain_pending_reclaim opportunistic at the top
+      of SYS_CNODE_REVOKE + SYS_PROCESS_EXIT before CAP_SPACE (ruling 5
+      option 3) with DRAINING re-entrance guard (3.11/5); revoke returns
+      (removed_ioport, retained); SYS_ERR_RECLAIM_RETAINED = u64::MAX - 9
+      in BOTH ABI twins (drift gate covers); SYS_CNODE_REVOKE maps
+      retained>0 to the code (success-with-information).
+
+cmd: cargo check -p veridian-kernel
+out: Finished dev profile; warnings only (pre-existing)
+exit=0
+
+cmd: cargo check -p veridian-kernel --features bringup-self-tests
+out: Finished dev profile; warnings only
+exit=0
+
+cmd: RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml r19_reclaim --no-fail-fast -- --test-threads=1
+out: running 20 tests — all ok
+     (b1: retained_domain_is_enqueued_exactly_once,
+      stale_generation_entry_is_dropped_on_drain,
+      pending_reclaim_queue_is_bounded_and_dedups [16=MAX_DMA_DOMAINS],
+      drain_converts_retained_into_freed,
+      revoke_reports_retained_as_reclaim_retained [const + dispatch gate],
+      drain_is_idempotent_under_the_guard [3.11/5],
+      retained_chain_unwinds_across_drain_and_sweep_passes [3.11/4:
+      drain frees domain -> frame unpins pass 1 -> untyped unpins pass 2])
+exit=0
+
+cmd: RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+out: test result: ok. 1118 passed; 0 failed; 19 ignored; 0 measured
+     doctests: 19 passed, 1 ignored
+exit=0
+
+notes:
+- host run executed from outside the repo tree (repo .cargo/config.toml
+  carries unstable build-std; running under the repo dir produces a
+  duplicate-lang-item error unrelated to this change).
+- ruling 2 preserved: destroy_cspace keeps refuse-with-zero-mutation —
+  only the revoke trigger (and swept corpses) feed the deferred queue.
+- dedicated reclaim thread NOT landed (gate future); drain latency is
+  tied to SYS_CNODE_REVOKE/SYS_PROCESS_EXIT traffic per ruling 5.
+- drain structure: pop -> quiesce (brief CAP_SPACE hold for the lifecycle
+  transition; no hardware poll inside — feature-gated) -> re-enter
+  CAP_SPACE -> free. Never invoked from an interrupt handler.
+- evidence scope: host/software capability model only — no hardware claim.

@@ -1,0 +1,20 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  PROFILE MATRIX: 1 row(s) -> [linux-guest-96m]
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane17
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] ----------------------------------------------------
+[CI-BOOT-SMOKE] ROW 'linux-guest-96m'  features='linux-guest-96m' markers=[linux-guest-96m] smp=4
+[CI-BOOT-SMOKE]   accel: SVM-capable accelerator (WSL2 /dev/kvm); Windows TCG fails closed at the SVM marker
+[CI-BOOT-SMOKE] markers: profile 'linux-guest-96m' -> 15 expected markers
+[CI-BOOT-SMOKE]   child bound: 2080s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   cmd: & 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\tools\ci-boot-smoke.ps1' -BuildMode 'debug' -BuildTimeoutSec 600 -QemuTimeoutSec 100 -LockTimeoutSec 600 -LockStaleSec 600 -LogDir 'target\ci\l17-advisory-only\profile-linux-guest-96m' -Smp 4 -KernelFeatures 'linux-guest-96m' -Markers '[BOOT] VeridianOS Bootloader','[KERN] VeridianOS boot','[KERN] BootInfo validated','[KERN] Memory management initialized','[HYP] selected backend=SVM','[HYP-LINUX] prepared guest RAM: 96 MiB','[HYP-LINUX] payload validated before VM-entry','[HYP-LINUX] smoke complete: result=InitReached','VeridianOS Phase V: Userland Transition','[KERN] Found initramfs','[LOADER] Process spawned and scheduled','[SCHED] Scheduler started','[init] Initramfs loaded successfully at ring 3!','[init] Found and spawning ''registry.elf''','[init] Found and spawning ''llm_agent.elf''' -QemuExtraArgs '-cpu','max'; Set-Content -LiteralPath 'target\ci\l17-advisory-only\profile-linux-guest-96m\row.exitcode' -Value $LASTEXITCODE
+[CI-BOOT-SMOKE] ROW 'linux-guest-96m' verdict: FAIL exit=1  BOOT_TIMEOUT: 5/15 markers in 100s; next expected: '[HYP-LINUX] prepared guest RAM: 96 MiB'
+[CI-BOOT-SMOKE] PROFILE linux-guest-96m FAIL markers=5/15 advisory=1
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] PROFILE MATRIX SUMMARY
+[CI-BOOT-SMOKE]   linux-guest-96m  FAIL exit=1 (advisory)  markers=5/15  BOOT_TIMEOUT: 5/15 markers in 100s; next expected: '[HYP-LINUX] prepared guest RAM: 96 MiB'
+[CI-BOOT-SMOKE]                    logs: target\ci\l17-advisory-only\profile-linux-guest-96m
+[CI-BOOT-SMOKE] worst row exit: 0
+[CI-BOOT-SMOKE] worst row exit incl. advisory: 1
+[CI-BOOT-SMOKE] GATE-RESULT json=target\ci\l17-advisory-only\profile-matrix.result.json
+[CI-BOOT-SMOKE] ====================================================

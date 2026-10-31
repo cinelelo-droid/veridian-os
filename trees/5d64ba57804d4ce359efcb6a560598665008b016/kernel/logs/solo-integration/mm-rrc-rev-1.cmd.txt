@@ -1,0 +1,24 @@
+mm-rrc-rev-1 — adversarial REVIEW lane of corrective a-mm-rev-corr (67c6aa59 on corr/mm-rev-1, NOT merged to base).
+TIMESTAMP: 2026-09-26 (UTC)
+BRANCH: rev/mm-rrc
+SCOPE: docs/mm-rrc-rev-1.md + kernel/tests/r01a-host/src/r_mm_rrc_rev1.rs + lib.rs END mod + TRACK-U-NATIVE-USERLAND.md END row + this sidecar + equal-or-greater re-aims marked /* Re-aim (mm-rrc-rev-1) */ or // Re-aim (mm-rrc-rev-1). Zero kernel/src bytes touched (REVIEW lane).
+METHOD: mechanism-level re-derivation of the a-mm-rev-corr claims at review HEAD 67c6aa59; 14-class new-defect scan per docs/audit-class-1.md on the corrective diff.
+PINS: 8 tests in r_mm_rrc_rev1 (report shape + verdict needle; F1 A/D-gate vacuity; F2 ambient-serialization + double VMM lock; F3 EcamOverflow absent/present conflation; F4 chunk-granular rollback; closures hold at HEAD — leaf_differs gate + install + batched shootdown + rollback chain + map_mmio_region Result + both virtio callers + census=8; ABI freeze row; own-mod-LAST + ledger-END + sidecar + prior-lane re-aim admissions).
+VERDICT: findings-filed — 0c/0M/1m/3n (R-MM-RRC-1-1 minor: leaf_differs raw-compare vs A/D bits makes the no-shootdown steady-state unreachable; R-MM-RRC-1-2 nit: map_ecam_page atomicity rests on ambient serialization, double VMM.lock; R-MM-RRC-1-3 nit: EcamOverflow conflates OOM/timeout with overflow, absent-vs-error conflation in read_config_dump/door_msix_cap_offset; R-MM-RRC-1-4 nit: map_mmio_region rollback is chunk-granular, earlier chunks stay installed on Err).
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+running 5006 tests
+test result: ok. 4987 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 3.83s
+
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 536 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.69s
+
+$ cargo check -p veridian-kernel --features virtio
+warning: `veridian-kernel` (bin "veridian-kernel") generated 744 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.37s

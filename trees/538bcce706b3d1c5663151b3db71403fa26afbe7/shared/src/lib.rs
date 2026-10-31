@@ -1,0 +1,17 @@
+//! # VeridianOS Shared Types
+//!
+//! Common data structures shared between the UEFI bootloader and the microkernel.
+//! This crate is `no_std` to be usable in both environments.
+
+#![no_std]
+
+pub mod boot_info;
+pub mod component_abi;
+pub mod d3_contract;
+pub mod g3_contract;
+pub mod r05_vm_policy;
+pub mod r06_iommu_policy;
+pub mod slot_layout;
+pub mod syscall_abi;
+
+pub use boot_info::BootInfo;

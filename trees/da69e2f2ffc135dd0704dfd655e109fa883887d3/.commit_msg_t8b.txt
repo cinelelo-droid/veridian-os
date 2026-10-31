@@ -1,0 +1,16 @@
+swe17(T8b): IoPort revocation recompute (three-phase sweep)
+
+- cap::space::revoke_cap_in_slot now reports whether any removed cap was
+  an IoPort, without holding any thread or queue locks.
+- Add CapabilitySpace::ioport_ranges_for_root to read the remaining
+  IoPort ranges from a CSpace under CAP_SPACE.
+- SYS_CNODE_REVOKE triggers recompute_ioport_ranges() whenever an
+  IoPort cap is removed.
+- recompute_ioport_ranges runs the accepted three-phase sweep:
+  phase 1 (THREADS only) collects cspace roots, phase 2 (CAP_SPACE only)
+  computes ranges per distinct root, phase 3 (THREADS only) rewrites
+  tcb.allowed_io_ranges for affected threads.
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

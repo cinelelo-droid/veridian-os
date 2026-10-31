@@ -1,0 +1,11 @@
+manifest_version = "3.0"
+component_id = "org.example.cm5c.case-11-all-resources"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+memory_limit_bytes = 4096
+cpu_limit_millicores = 500
+storage_limit_bytes = 16384
+[entrypoint]
+kind = "native_symbol"
+target = "main"

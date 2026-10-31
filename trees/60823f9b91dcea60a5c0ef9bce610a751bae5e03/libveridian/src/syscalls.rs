@@ -1,0 +1,279 @@
+//! Syscall ABI and Wrappers for VeridianOS Userland
+
+use veridian_shared::syscall_abi::*;
+use crate::types::*;
+
+/// Raw syscall invocation.
+#[inline(always)]
+pub unsafe fn syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5: u64) -> u64 {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") num => ret,
+            inout("rdi") arg1 => _,
+            inout("rsi") arg2 => _,
+            inout("rdx") arg3 => _,
+            inout("r10") arg4 => _,
+            inout("r8") arg5 => _,
+            inout("r9") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+/// Extended syscall with 7-argument ABI (R9 + R12 carry extended args).
+#[inline(always)]
+pub unsafe fn syscall7(
+    num: u64,
+    arg1: u64,
+    arg2: u64,
+    arg3: u64,
+    arg4: u64,
+    arg5: u64,
+    arg6: u64,
+    arg7: u64,
+) -> u64 {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") num => ret,
+            inout("rdi") arg1 => _,
+            inout("rsi") arg2 => _,
+            inout("rdx") arg3 => _,
+            inout("r10") arg4 => _,
+            inout("r8") arg5 => _,
+            inout("r9") arg6 => _,
+            inout("r12") arg7 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+/// Send an IPC message to an endpoint.
+#[inline(always)]
+pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
+    let extra_count = msg.info.length.saturating_sub(1) as u64;
+    let extra_ptr = if extra_count > 0 { msg.words[1..].as_ptr() as u64 } else { 0 };
+    let extra_caps = msg.info.extra_caps as u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_SEND => _,
+            inout("rdi") endpoint => _,
+            inout("rsi") msg.words[0] => _,
+            inout("rdx") msg.info.label => _,
+            inout("r10") extra_count => _,
+            inout("r8") extra_ptr => _,
+            inout("r9") extra_caps => _,
+            inout("r12") msg.cap_transfer.as_ptr() as u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+}
+
+/// Receive an IPC message from an endpoint.
+#[inline(always)]
+pub fn ipc_receive(endpoint: u64, out: &mut RecvOutput) -> u64 {
+    let mut word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") endpoint => out.badge,
+            inout("rsi") 0u64 => out.sender_tid,
+            inout("rdx") 0u64 => out.label,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
+/// Send a message and immediately wait for a reply (Call).
+#[inline(always)]
+pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, window: u64) {
+    let extra_count = msg.info.length.saturating_sub(1) as u64;
+    let extra_ptr = if extra_count > 0 { msg.words[1..].as_ptr() as u64 } else { 0 };
+    let mut word0: u64;
+    let mut out_cap_slots_ptr: u64;
+    let extra_caps = msg.info.extra_caps as u64;
+
+    // Extract CPtr slot indices from cap_transfer into a flat u64 array.
+    // The kernel's resolve_send_caps expects a pointer to [u64; N] of CPtrs,
+    // not the full Option<Capability> structs.
+    let mut cptrs = [0u64; 3];
+    for i in 0..msg.info.extra_caps.min(3) {
+        if let Some(ref cap) = msg.cap_transfer[i] {
+            cptrs[i] = cap.object_ref;
+        }
+    }
+    let cptrs_ptr = if extra_caps > 0 { cptrs.as_ptr() as u64 } else { 0 };
+
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => word0,
+            inout("rdi") endpoint => out.badge,
+            inout("rsi") msg.words[0] => out.sender_tid,
+            inout("rdx") msg.info.label => out.label,
+            inout("r10") extra_count => _,
+            inout("r8") extra_ptr => _,
+            inout("r9") extra_caps => out.extra_caps_count,
+            inout("r12") cptrs_ptr => out_cap_slots_ptr,
+            inout("r13") window => _,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0; // Return value of SYS_CALL is word0
+    if out.extra_caps_count > 0 {
+        out.cap_slots[0] = out_cap_slots_ptr;
+    }
+}
+
+/// Receive an IPC message utilizing the Zero-Copy IPC Window.
+#[inline(always)]
+pub fn ipc_receive_zero_copy(endpoint: u64, out: &mut RecvOutput, window: *mut u8) -> u64 {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => ret,
+            inout("rdi") endpoint => _,
+            inout("rsi") out as *mut RecvOutput as u64 => _,
+            inout("rdx") window as u64 => _, // RDX holds the receive window!
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+/// Reply to the last sender and immediately wait for the next message on an endpoint.
+#[inline(always)]
+pub fn ipc_reply_recv(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, window: u64) -> u64 {
+    let mut badge: u64;
+    let mut msg_word0: u64;
+    let mut label: u64;
+    let mut sender_tid: u64;
+    let extra_count = msg.info.length.saturating_sub(1) as u64;
+    let extra_ptr = if extra_count > 0 { msg.words[1..].as_ptr() as u64 } else { 0 };
+    let mut out_cap_slots_ptr: u64;
+    let extra_caps = msg.info.extra_caps as u64;
+
+    // Extract CPtr slot indices from cap_transfer into a flat u64 array.
+    let mut cptrs = [0u64; 3];
+    for i in 0..msg.info.extra_caps.min(3) {
+        if let Some(ref cap) = msg.cap_transfer[i] {
+            cptrs[i] = cap.object_ref;
+        }
+    }
+    let cptrs_ptr = if extra_caps > 0 { cptrs.as_ptr() as u64 } else { 0 };
+    
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_REPLY_RECV => msg_word0,
+            inout("rdi") endpoint => badge,
+            inout("rsi") msg.words[0] => sender_tid,
+            inout("rdx") msg.info.label => label,
+            inout("r10") extra_count => _,
+            inout("r8") extra_ptr => _, 
+            inout("r9") extra_caps => out.extra_caps_count,
+            inout("r12") cptrs_ptr => out_cap_slots_ptr,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    
+    out.badge = badge;
+    out.label = label;
+    out.sender_tid = sender_tid;
+    out.words[0] = msg_word0;
+    if out.extra_caps_count > 0 {
+        out.cap_slots[0] = out_cap_slots_ptr;
+    }
+    
+    msg_word0
+}
+
+/// Set thread affinity mask.
+#[inline(always)]
+pub fn set_affinity(mask: u64) {
+    unsafe {
+        syscall(SYS_SET_AFFINITY, mask, 0, 0, 0, 0);
+    }
+}
+
+/// Map a Frame capability into the current VSpace.
+#[inline(always)]
+pub fn vspace_map_frame(
+    frame_cptr: u64,
+    vaddr: u64,
+    map_flags: u64,
+) -> u64 {
+    // Kernel ABI: RDI=frame_cptr, RSI=vspace_phys (0=self), RDX=vaddr, R10=flags
+    unsafe {
+        syscall(
+            SYS_VSPACE_MAP_FRAME,
+            frame_cptr,
+            0,         // RSI = 0 means "map into my own VSpace"
+            vaddr,     // RDX = target virtual address
+            map_flags, // R10 = FRAME_MAP_WRITE / FRAME_MAP_EXEC
+            0,
+        )
+    }
+}
+
+/// Request anonymous physical frames mapped contiguously into the caller's VSpace.
+#[inline(always)]
+pub fn request_heap(vaddr: u64, size: u64, map_flags: u64) -> u64 {
+    unsafe {
+        syscall(
+            SYS_VSPACE_MAP_ANON,
+            vaddr,
+            size,
+            map_flags,
+            0,
+            0,
+        )
+    }
+}
+
+
+/// Yield the current timeslice.
+#[inline(always)]
+pub fn yield_now() {
+    unsafe {
+        syscall(SYS_YIELD, 0, 0, 0, 0, 0);
+    }
+}
+
+/// Print a string to the kernel serial output.
+#[inline(always)]
+pub fn print(s: &str) {
+    unsafe {
+        syscall(SYS_PRINT, s.as_ptr() as u64, s.len() as u64, 0, 0, 0);
+    }
+}

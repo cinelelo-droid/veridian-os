@@ -1,0 +1,45 @@
+[CI-BOOT-SMOKE]  VeridianOS headless boot-smoke gate  (lane03 r2 timed-reap run)
+[CI-BOOT-SMOKE]  qemu args: -m 256M -serial socket:58333(logfile) -Smp 1 -ScriptedShell
+[CI-BOOT-SMOKE] marker 1/13 @4,2s: [BOOT] VeridianOS Bootloader
+[CI-BOOT-SMOKE] marker 2/13 @7,0s: [KERN] VeridianOS boot
+[CI-BOOT-SMOKE] marker 3/13 @7,0s: [KERN] BootInfo validated
+[CI-BOOT-SMOKE] marker 4/13 @7,8s: [KERN] Memory management initialized
+[CI-BOOT-SMOKE] marker 5/13 @7,9s: VeridianOS Phase V: Userland Transition
+[CI-BOOT-SMOKE] marker 6/13 @7,9s: [KERN] Found initramfs
+[CI-BOOT-SMOKE] marker 7/13 @8,4s: [LOADER] Process spawned and scheduled
+[CI-BOOT-SMOKE] marker 8/13 @8,4s: [SCHED] Scheduler started
+[CI-BOOT-SMOKE] marker 9/13 @8,5s: [init] Initramfs loaded successfully at ring 3!
+[CI-BOOT-SMOKE] marker 10/13 @8,5s: [init] Found and spawning 'registry.elf'
+[CI-BOOT-SMOKE] marker 11/13 @8,9s: [init] Found and spawning 'llm_agent.elf'
+[CI-BOOT-SMOKE] marker 12/13 @14,2s: [llm_agent] Heap initialized
+[CI-BOOT-SMOKE] marker 13/13 @17,5s: [vision_agent] Booting
+[CI-BOOT-SMOKE] shell 1/21 @23,1s:  + new prompt
+[CI-BOOT-SMOKE] shell 2/21 @23,2s: help + new prompt
+[CI-BOOT-SMOKE] shell 3/21 @23,3s: echo hi + new prompt
+[CI-BOOT-SMOKE] shell 4/21 @23,3s: mem + new prompt
+[CI-BOOT-SMOKE] shell 5/21 @23,4s: ps + new prompt
+[CI-BOOT-SMOKE] shell 6/21 @23,5s: cap + new prompt
+[CI-BOOT-SMOKE] shell 7/21 @23,5s: mem + new prompt
+[CI-BOOT-SMOKE] shell 8/21 @24,3s: mem + new prompt
+[CI-BOOT-SMOKE] shell 9/21 @25,0s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 10/21 @25,8s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 11/21 @26,3s: kill 0 + new prompt
+[CI-BOOT-SMOKE] shell 12/21 @27,0s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 13/21 @27,5s: run .. + new prompt
+[CI-BOOT-SMOKE] shell 14/21 @28,3s: run nosuch + new prompt
+[CI-BOOT-SMOKE] shell 15/21 @33,1s: run spawn_exit + new prompt
+[CI-BOOT-SMOKE] shell 16/21 @33,5s: echo settle-a + new prompt
+[CI-BOOT-SMOKE] shell 17/21 @112,0s: echo settle-b + new prompt
+[CI-BOOT-SMOKE] shell 18/21 @112,3s: echo settle-c + new prompt
+[CI-BOOT-SMOKE] shell 19/21 @113,4s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 20/21 @114,6s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 21/21 @115,5s: run hello + new prompt
+[CI-BOOT-SMOKE] RESULT: PASS
+[CI-BOOT-SMOKE] detail: all 13 ordered markers observed; all 20 shell responses and fresh prompts observed
+[CI-BOOT-SMOKE] exit code: 0
+[CI-BOOT-SMOKE] markers: 13/13 ordered
+[CI-BOOT-SMOKE] timing: build 5,4s + boot 115,5s = gate 120,8s; lock waits 413,6s (shared-machine contention)
+NOTE: the ~78s gap on the settle-b step is host-side TCG contention from
+other lanes' QEMU/cargo (the gate's own lock-wait accounting shows 413s of
+shared-machine waits). That contention bought a LONGER endpoint-quiet
+window — which is what made the timed drain observable mid-echo.

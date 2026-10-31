@@ -1,0 +1,35 @@
+timestamp=2026-09-09T03:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=15.3 A3 - UNRATIFIED IOMMU policy skeleton + DMA threat-model section
+backend=Hoplite-sandbox-TCG (no hardware IOMMU available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A3 scope landed (PLAN-PHASE15 15.3 / A3):
+
+  - shared/src/r06_iommu_policy.rs: doc-only UNRATIFIED policy skeleton for a
+    future DmaDomain/DmaBuffer object family.  Uses the existing CapRights
+    vocabulary (READ|WRITE|GRANT|REVOKE); proposes no new rights bits, no new
+    capability types, no syscall numbers, no runtime paths.  Explicitly
+    references r05_vm_policy.rs for shape and records that a DmaDomain is not
+    a Vm.
+  - shared/src/lib.rs: added `pub mod r06_iommu_policy;`.
+  - docs/ring0/THREAT_MODEL.md: added "Superfície de ataque DMA (R0.6 audit)"
+    section covering malicious/buggy device DMA, IOMMU fault storms,
+    interrupt-remapping confusion, and device ownership/quarantine risks;
+    updated the Driver→MMIO/DMA trust-boundary row to reference the new audit
+    and F-15-x.
+  - No feature enablement, no map/unmap, no passthrough, no new
+    syscalls/caps/rights, no R0.5 changes.
+
+Verification commands (repository root):
+
+  $ cargo check -p veridian-shared
+  $ cargo check -p veridian-kernel --features iommu
+
+Results:
+
+  - cargo check -p veridian-shared: rc=0, 0 errors.
+  - cargo check -p veridian-kernel --features iommu: rc=0, 0 errors (warnings only).
+  - Feature chain remains OFF the default profile.
+
+No runtime behavior changed.

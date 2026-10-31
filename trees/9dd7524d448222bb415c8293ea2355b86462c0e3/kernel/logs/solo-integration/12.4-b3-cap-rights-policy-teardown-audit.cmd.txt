@@ -1,0 +1,53 @@
+timestamp=2026-09-08T11:10:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line, Phase 12)
+step=phase12 12.4 (B3) — capability-rights policy note + teardown audit (doc-only)
+base=efd699e (phase12 12.3)
+
+== (a) capability-rights policy note ==
+New doc-only module: shared/src/r05_vm_policy.rs (registered in
+shared/src/lib.rs). Per the phase-12 boundary it contains NO constants,
+no capability types, no syscalls, no mint paths — pure documentation.
+Content: the intended Vm/Vcpu/GuestMemory rights model over the existing
+CapRights vocabulary (READ/WRITE/EXECUTE/GRANT/REVOKE, mint is
+rights-masking only — kernel cap/capability.rs:18-47); per-object rights
+intent table (EXECUTE meaningless for these objects, legal set =
+R|W|G|Revoke); creation-rights rules (Vm::create requires a
+DmaDomain/Device-family grant naming the virtualization feature —
+ADR-0005 least-privilege; Vcpu::create requires WRITE on the parent Vm;
+GuestMemory::map requires WRITE on the Vm plus WRITE on every backing
+Frame; injection requires WRITE on the Vm); composition law (CDT
+revocation, delegated children die with the parent's subtree).
+Explicitly marked UNRATIFIED policy note.
+
+== (b) teardown-ordering composition audit ==
+R0_5 §1.5 law (vCPUs -> VM -> memory) audited against:
+  - SYS_PROCESS_EXIT=49 path (kernel/src/syscall/mod.rs:1044-1114):
+    siblings-first delete with Running-sibling fail-closed refusal;
+    record_pending_exit BEFORE any destruction; destroy_cspace; then
+    dying+block_current(Inactive) — never returns.
+  - destroy_cspace (kernel/src/cap/space.rs:1492-1611): CNode tree
+    collection, CDT revoke + slot clear, TCB-still-inside preflight
+    refusal, unreferenced-only free with untypeds ordered first.
+  - PENDING_EXIT_VSPACES reaper (kernel/src/sched/scheduler.rs:3205,
+    3238-3315): post-switch VSpace destroy with active-CR3 retry, then
+    delete_thread; bringup conservation check.
+Composition verdict committed as R0_5 §8.4: revocation + untyped-first
+free + fail-closed refusal compose cleanly; named gaps G-B3-1..G-B3-5
+recorded for the implementation phase (no per-type free-order hook; no
+running-vCPU analogue of the TCB preflight; EPT/NPT roots are not CR3-
+tracked VSpaces so no activity gate exists for GuestMemory; per-Vm
+hardware teardown unavailable — vmclear/vmxoff are BSP-global and SVM
+has no disable/SVME-restore path; cross-CSpace ordering follows mint
+scope, not the exit path).
+
+== gates ==
+doc-only + doc-only module: git diff = shared/src/r05_vm_policy.rs (new),
+shared/src/lib.rs (+1 mod line), R0_5 doc §8.4. No cap types, syscalls,
+or mint code added.
+cmd: cargo check --manifest-path shared/Cargo.toml  exit=0
+cmd: cargo test --manifest-path shared/Cargo.toml   exit=0  2/0
+No build/boot impact claimed or observed.
+
+verdict=PASS — policy note + §8.4 composition audit committed; R0.5
+remains UNRATIFIED (evidence for the architect's verdict, not the
+verdict itself).

@@ -1,0 +1,6 @@
+
+import capstone
+md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+bytes = bytes.fromhex('55 48 c7 c2 00 60 a4 82 b9 ff 01 00 00 48 b8 67 bc a6 19 48 db 82 f4 48 89 d7 48 89 e5 53 48 8b 1d 5b 52 b8 ff c7 05 d5 44 11 00 00 00 00 00 48 31 eb 48 31 c3 31 c0 f3 48 ab')
+for i in md.disasm(bytes, 0xffffffff82973b00):
+    print(f'0x{i.address:x}:\t{i.mnemonic}\t{i.op_str}')

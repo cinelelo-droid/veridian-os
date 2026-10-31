@@ -1,0 +1,20 @@
+[1792141555.764] connected /tmp/lane04-com2.sock
+[1792141555.764] sent probe newline
+lane04 guest shell: ttyS1 attached (emulated COM2 -> host socket)
+[1792141561.832] >>> send b'echo hello-from-guest\n'
+
+
+BusyBox v1.37.0 (Ubuntu 1:1.37.0-7ubuntu1) built-in shell (ash)
+Enter 'help' for a list of built-in commands.
+
+~ # [6necho hello-from-guest
+hello-from-guest
+~ # [6n[1792141561.983] >>> send b'uname -a\n'
+uname -a
+Linux (none) 6.6.14-0-virt #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000 x86_64 GNU/Lin[1792141562.084] >>> send b'exit\n'
+ux
+~ # [6nexit
+[1792141566.096] drained after exit — done
+[1792141566.096] phase=3 bytes=373
+
+[client] end of transcript

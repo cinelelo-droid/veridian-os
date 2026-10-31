@@ -1,0 +1,54 @@
+timestamp=2026-09-07T19:55:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line)
+step=phase11 11.5 (C2) — documentation close-outs (doc-only; no code,
+  no gates change)
+base=45be6bf (phase11 11.4 execution)
+
+scope (PLAN-PHASE11 C2):
+  (a) F-E3-3/4/5 dispositions written into docs/ring0/HYPERVISOR_STATE.md
+      (E3 section) and annotated in docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md
+      (the document stays UNRATIFIED).
+  (b) R0.2B-I.3A-R2 formal close-out review — the handoff read against
+      the accepted evidence, verdict written into docs/ring0/RING0_ROADMAP.md.
+
+changes:
+  HYPERVISOR_STATE.md (E3 section): new "Disposições F-E3-3/4/5"
+    subsection —
+      F-E3-3 DISPOSTO: guest entry-state GDTR/IDTR limits are
+        backend-private in the common ABI (the Linux guest loads its own
+        tables at entry); not harmonized.
+      F-E3-4 DISPOSTO: real-mode LDTR/TR attribute sets are
+        backend-private; the common entry contract covers only the
+        architectural invariants (PE/PG, flat segments, CPL, RIP/RSP).
+      F-E3-5 DISPOSTO: launch-time host-state revalidation contract —
+        Vcpu::run() must not rely on configure-time host state when
+        configure→run is not atomic (backend re-captures CR3, GDTR/IDTR
+        base+limit, host interruptibility at run time).
+  R0_5_COMMON_VIRTUALIZATION_ABI.md (§4, stays UNRATIFIED): three new
+    backend-private table rows (entry GDTR/IDTR limits, real-mode
+    LDTR/TR sets, host-state capture timing) + the harmonization note
+    and the launch-time host-state revalidation contract text.
+  RING0_ROADMAP.md (R0.2B-I.3A-R2 section): section header and Formal
+    status updated to CLOSED — formal close-out review 2026-09-07; review
+    notes recorded: all 13 closure criteria mapped in
+    kernel/logs/r02bi3ar2/FINAL_AUDIT.txt (host invariants 217/217,
+    synthetic verifier 16/16, normative boot matrix smp=2/4 ×3 Success
+    with exact AP counts/masks, fault matrix 8/8 terminal/helping/
+    late-AP/calibration, production regressions r01d-runtime/r01d-
+    timeout/r01e PASS, forbidden-surface audit clean). Two residual
+    openings are NAMED, not silently pending: (i) smp=1 ×3 is clean
+    BspOnly — external classification (pre-existing I.LC/I.1
+    selected_count()==1 compatibility gate, byte-faithful replica); (ii)
+    r01c2 remains documented-blocked under its external classification
+    (fixture-registered contract) — accepted as part of the evidence set.
+  R0_2B_I3AR2_LINEARIZABLE_POST_INIT_ADMISSION_HANDOFF.md: Status line
+    and the R2 formal-state line updated to CLOSED for consistency with
+    the roadmap verdict.
+
+verification: doc-only — no build, no boot, no code. git diff contains
+  only the three doc files + this sidecar + PLAN-PHASE11.md.
+  No "pending review" status remains for R0.2B-I.3A-R2 without a named
+  reason.
+
+verdict = PASS (11.5 exit gate met): doc diffs committed; no build/boot
+  impact claimed.

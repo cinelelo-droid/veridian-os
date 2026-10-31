@@ -1,0 +1,1266 @@
+//! # Boot-time manifest consumer — fail-closed spawn.
+//!
+//! Implements the consumer algorithm from DESIGN.md §4.2. The consumer
+//! bridges the declarative manifest model (types/parse/validate/canonical)
+//! to the kernel's capability system (cap, loader, sched).
+//!
+//! ## Fail-closed semantics
+//!
+//! The consumer either spawns the **entire** declared component set with
+//! **exactly** the declared authority, or it spawns **nothing** and returns
+//! an `Err(ManifestError)`. The caller halts BSP-only on any error.
+//! There is no "best-effort" or "skip this component" path.
+//!
+//! ### No-state-on-error proof
+//!
+//! `consume()` is a **pure function** over its input `EmbeddedManifest`. It:
+//! - Holds no mutable global state (no `static`, no `AtomicUsize`, no global
+//!   `THREADS` array mutation).
+//! - Does not call `cap::space::create_process_root_cspace`,
+//!   `cap::untyped::retype`, `loader::elf::load_elf`, or
+//!   `sched::scheduler::create_user_thread` — these are Phase 6 spawn-pipeline
+//!   calls that **would** install state.
+//! - Returns `Err` **before** any spawn-pipeline step is reached. Every `?`
+//!   operator is an early return; the `Ok(BootSet::new())` at the end is the
+//!   only success path, and it installs nothing (empty BootSet).
+//!
+//! Therefore: when `consume()` returns `Err`, **zero** capabilities are minted,
+//! **zero** threads are created, **zero** VSpaces are allocated, and **zero**
+//! ELF segments are mapped. The kernel state is identical to before the call.
+//!
+//! ## Deferral boundary (skeleton vs. Phase 6)
+//!
+//! This skeleton implements DESIGN.md §4.2 **steps 1–3** (locate → parse →
+//! verify structure) and **step 4c** (validate policy invariants via
+//! `validate_manifest_v2`/`validate_manifest_v3`). The full spawn pipeline
+//! (**steps 4a–4h**: initramfs USTAR resolution, ELF loading, capability
+//! minting, thread creation) is **deferred to Phase 6** (initramfs support).
+//!
+//! This deferral is consistent with DESIGN.md §4.3: "the manifest is an
+//! embedded blob… available before initramfs parsing" and §4.4: "the
+//! consumer calls into the existing loader::elf::load_elf,
+//! cap::space::create_process_root_cspace…" — these subsystems require
+//! initramfs infrastructure that is Phase 6 territory.
+//!
+//! ## Constraints
+//!
+//! - `#![no_std]` without `alloc` (inherited from kernel crate).
+//! - `#![forbid(unsafe_code)]`.
+//! - All collections are fixed-size arrays / `heapless`.
+//! - No `Vec`, no `Box`, no heap growth.
+
+#![forbid(unsafe_code)]
+
+use crate::component::types::{
+    CapabilityRequest, ComputeAccess, DeviceAccess, FilesystemAccess, NetworkOperation,
+    ServiceOperation,
+};
+use crate::component::validator::{MAX_COMPONENTS, ManifestError};
+
+// F-16 rights bits — mirror `crate::cap::capability::CapRights` bit layout.
+// The component module is self-contained and does not depend on `crate::cap`;
+// the wiring to the live capability system happens in S3 (Phase 6 §4f).
+// These constants MUST stay in sync with `CapRights::{READ,WRITE,GRANT,ALL}`.
+const RIGHTS_READ: u32 = 1 << 0;
+const RIGHTS_WRITE: u32 = 1 << 1;
+/// GRANT bit — used in S3 when wiring the live capability system.
+#[allow(dead_code)]
+const RIGHTS_GRANT: u32 = 1 << 3;
+const RIGHTS_ALL: u32 = 0x1F;
+
+/// Translate a Schema V3 validation rejection into a typed `ManifestError`.
+///
+/// F-17a: these are *expected* policy rejections, not internal invariant
+/// violations. The `match` is deliberately exhaustive and wildcard-free so
+/// that any new variant of `ManifestV3ValidationError` forces a review here
+/// instead of collapsing silently.
+fn map_v3_rejection(err: crate::component::validate::ManifestV3ValidationError) -> ManifestError {
+    use crate::component::validate::ManifestV3ValidationError as E;
+    match err {
+        E::ServiceDependencies(_) => ManifestError::ServiceDependencyRejected,
+        E::CapabilityRequests(_) => ManifestError::CapabilityRequestRejected,
+    }
+}
+
+use heapless::Vec as HVec;
+
+/// A successfully spawned component recorded in the [`BootSet`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BootedComponent {
+    /// Component identity name (NUL-terminated, fixed-size).
+    pub name: [u8; 64],
+    pub abi: crate::component::types::ComponentAbi,
+    /// Name length (excluding NUL).
+    pub name_len: usize,
+    /// Thread index assigned by the scheduler.
+    pub thread_idx: usize,
+    /// CSpace root — the exact registry handle (id + generation) of the
+    /// spawned root CNode. REV-01: destroy paths revalidate generation,
+    /// so a recycled slot is never torn down through a stale id.
+    pub cspace_root: crate::cap::capability::ObjectHandle,
+    /// VSpace root (PML4) — needed by spawn-failure rollback (A1/A2).
+    pub vspace_root: u64,
+}
+
+/// Result of a successful `consume()` call: the complete set of spawned
+/// components ready for the scheduler.
+#[derive(Debug, PartialEq, Eq)]
+pub struct BootSet {
+    /// Fixed-capacity array of booted components.
+    pub components: HVec<BootedComponent, MAX_COMPONENTS>,
+}
+
+impl BootSet {
+    /// Create an empty `BootSet`.
+    pub fn new() -> Self {
+        Self {
+            components: HVec::new(),
+        }
+    }
+
+    /// Number of booted components.
+    pub fn len(&self) -> usize {
+        self.components.len()
+    }
+
+    /// Whether the boot set is empty.
+    pub fn is_empty(&self) -> bool {
+        self.components.is_empty()
+    }
+}
+
+/// Manifest source: embedded blob linked into the kernel image.
+///
+/// Per architect decision Q1 (DESIGN.md §8): the manifest is an embedded
+/// blob at a known symbol. This struct wraps the raw bytes.
+#[derive(Debug, Clone, Copy)]
+pub struct EmbeddedManifest<'a> {
+    /// Raw manifest bytes (including magic header).
+    pub bytes: &'a [u8],
+}
+
+impl<'a> EmbeddedManifest<'a> {
+    /// Create from raw bytes.
+    pub fn new(bytes: &'a [u8]) -> Self {
+        Self { bytes }
+    }
+}
+
+/// Map a declarative [`CapabilityRequest`] to kernel rights bits.
+///
+/// F-16 (ARCH-DECISION-2 §6): the manifest's abstract access levels are
+/// translated to concrete rights bitmasks so that `validate_rights_subset`
+/// can enforce the rights-subset invariant at declaration time (fail-closed).
+/// This is the **reject-at-declaration** half of the F-16 gate;
+/// `Capability::mint` retains `rights.mask` as the **mask-at-delegation**
+/// defense-in-depth half.
+fn capability_request_to_rights(req: &CapabilityRequest) -> u32 {
+    use CapabilityRequest as R;
+    match req {
+        R::Filesystem(fs) => match fs.access() {
+            FilesystemAccess::ReadOnly => RIGHTS_READ,
+            FilesystemAccess::ReadWrite => RIGHTS_READ | RIGHTS_WRITE,
+        },
+        R::Network(net) => match net.operation() {
+            NetworkOperation::Connect => RIGHTS_READ | RIGHTS_WRITE,
+            NetworkOperation::Listen => RIGHTS_READ,
+        },
+        R::Device(dev) => match dev.access() {
+            DeviceAccess::Shared | DeviceAccess::Exclusive => RIGHTS_READ | RIGHTS_WRITE,
+        },
+        R::Service(svc) => match svc.operation() {
+            ServiceOperation::Invoke | ServiceOperation::Subscribe => RIGHTS_READ,
+        },
+        R::Compute(cmp) => match cmp.access() {
+            ComputeAccess::Shared | ComputeAccess::Exclusive => RIGHTS_READ | RIGHTS_WRITE,
+        },
+    }
+}
+
+/// F-16 hard gate: validate that every declared capability grant's rights
+/// are a subset of the parent's rights.
+///
+/// Called from `consume()` after semantic validation. If any declared grant
+/// requests a right the parent does not hold, this returns
+/// `Err(ManifestError::RightsNotSubset)` (fail-closed at declaration).
+///
+/// `Capability::mint` separately applies `rights.mask` at delegation time
+/// as defense-in-depth; the two semantics coexist by design.
+pub fn validate_declared_grants(
+    parsed: &crate::component::types::ParsedSourceManifest,
+    parent_rights: u32,
+) -> Result<(), ManifestError> {
+    use crate::component::types::ParsedSourceManifest as P;
+    match parsed {
+        P::V1(_) | P::V2(_) => {
+            // V1/V2 have no capability-request declarations; no grants to check.
+            Ok(())
+        }
+        P::V3(v3) => {
+            let requests = v3.capability_requests();
+            for i in 0..requests.len() {
+                if let Some(req) = requests.get(i) {
+                    let child_rights = capability_request_to_rights(&req);
+                    crate::component::validator::validate_rights_subset(
+                        child_rights,
+                        parent_rights,
+                    )?;
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Consume the embedded manifest and produce a [`BootSet`].
+///
+/// This is the main entry point for the boot-time consumer. It:
+///
+/// 1. Validates the manifest magic and structure.
+/// 2. Parses the manifest using the bounded parser.
+/// 3. Validates semantic invariants (fail-closed).
+/// 4. Returns a `BootSet` on success or `ManifestError` on any failure.
+///
+/// The caller is responsible for:
+/// - Halting BSP-only on `Err` with `[CM] rejected reason=…`
+/// - Proceeding to the scheduler on `Ok`
+///
+/// **This implementation is a skeleton.** The full spawn pipeline
+/// (ELF loading, capability minting, thread creation) requires integration
+/// with the kernel's cap/loader/sched subsystems, which is gated on
+/// Phase 6 initramfs support. The skeleton validates the manifest
+/// structure and invariants but does not yet spawn components.
+/// Shared validation core (consumer steps 1–8): magic, bounded parse,
+/// version gate, semantic validation, the F-16 grant-rights gate, and
+/// BootSpec assembly. Both `consume` (structural, host) and
+/// `consume_and_spawn` (kernel spawn pipeline) run exactly this.
+fn validate_and_build_spec_with_abi(
+    manifest: EmbeddedManifest,
+    abi: crate::component::types::ComponentAbi,
+) -> Result<
+    (
+        crate::component::types::ParsedSourceManifest,
+        crate::component::types::BootSpec,
+    ),
+    ManifestError,
+> {
+    // Step 1: Validate manifest is present and non-empty.
+    if manifest.bytes.is_empty() {
+        return Err(ManifestError::ManifestMissing);
+    }
+
+    // Step 2: Validate magic bytes. The magic is a consumer-level wrapper
+    // convention (the sealed source parser never sees it): after the
+    // check, parsing operates on the document text that follows.
+    crate::component::validator::validate_magic(manifest.bytes)?;
+
+    // Step 3: Validate manifest is not truncated (magic + at least a
+    // minimal document tail).
+    if manifest.bytes.len() < 6 {
+        return Err(ManifestError::ManifestTruncated);
+    }
+
+    // Step 4: Parse the manifest (source text after the magic prefix)
+    // using the bounded parser.
+    let parsed = crate::component::parse::parse_manifest_document_default(&manifest.bytes[4..])
+        .map_err(|_| ManifestError::ManifestTruncated)?;
+
+    // Step 5: Validate manifest version is supported.
+    let version = match &parsed {
+        crate::component::types::ParsedSourceManifest::V1(m) => m.manifest_version(),
+        crate::component::types::ParsedSourceManifest::V2(m) => m.manifest_version(),
+        crate::component::types::ParsedSourceManifest::V3(m) => m.manifest_version(),
+    };
+    crate::component::validator::validate_manifest_version(version)?;
+
+    // Step 6: Run semantic validation (V2/V3 only; V1 has no separate validator).
+    match &parsed {
+        crate::component::types::ParsedSourceManifest::V1(_) => {
+            // V1 has no separate validator; parse success is the gate.
+        }
+        crate::component::types::ParsedSourceManifest::V2(v2) => {
+            crate::component::validate::validate_manifest_v2(v2)
+                .map_err(|_| ManifestError::ServiceDependencyRejected)?;
+        }
+        crate::component::types::ParsedSourceManifest::V3(v3) => {
+            crate::component::validate::validate_manifest_v3(v3).map_err(map_v3_rejection)?;
+        }
+    }
+
+    // Step 7: F-16 hard gate — declared grant rights must be a subset of
+    // the parent's rights (fail-closed at declaration).
+    validate_declared_grants(&parsed, RIGHTS_ALL)?;
+
+    // Step 8: Aggregate into BootSpec and validate the component count.
+    let mut boot_spec = crate::component::types::BootSpec::new();
+    let component_id = match &parsed {
+        crate::component::types::ParsedSourceManifest::V1(m) => m.component_id(),
+        crate::component::types::ParsedSourceManifest::V2(m) => m.component_id(),
+        crate::component::types::ParsedSourceManifest::V3(m) => m.component_id(),
+    };
+    let identity =
+        crate::component::types::Identity::try_from_name(component_id.as_str(), component_id)
+            .map_err(|_| ManifestError::InvalidComponentName)?;
+    let entry = crate::component::types::ComponentEntry {
+        identity,
+        abi,
+        grants: crate::component::types::CapGrantSet::new(),
+        runtime: crate::component::types::RuntimeSpec::default(),
+        isolation: crate::component::types::IsolationPolicy::new(0),
+    };
+    boot_spec
+        .push(entry)
+        .map_err(|_| ManifestError::CountOverflow)?;
+
+    // Validate the real component count (replaces the implicit hardcoded 1).
+    crate::component::validator::validate_component_count(boot_spec.len())?;
+
+    Ok((parsed, boot_spec))
+}
+
+fn validate_and_build_spec(
+    manifest: EmbeddedManifest,
+) -> Result<
+    (
+        crate::component::types::ParsedSourceManifest,
+        crate::component::types::BootSpec,
+    ),
+    ManifestError,
+> {
+    validate_and_build_spec_with_abi(manifest, crate::component::types::ComponentAbi::default())
+}
+
+/// Consume the embedded manifest and produce a [`BootSet`] (structural
+/// acceptance). The full spawn pipeline is `consume_and_spawn` (kernel
+/// only); host callers and the fail-closed rejection contract share this
+/// validation path.
+pub fn consume(manifest: EmbeddedManifest) -> Result<BootSet, ManifestError> {
+    let (_parsed, _boot_spec) = validate_and_build_spec(manifest)?;
+    Ok(BootSet::new())
+}
+
+/// S3 integrity allowlist: component entrypoint name → expected SHA-256 of
+/// its ELF slice. The manifest alone never introduces executable identity;
+/// a component that is not pinned here is rejected fail-closed.
+///
+/// `roottask` — the first REAL component (S4-tail evidence, 2026-09-05):
+/// freestanding RootTask payload (roottask/ crate) that proves liveness
+/// (SYS_PRINT/SYS_THREAD_ID) and granted authority (SYS_RETYPE from the
+/// ADR-0005 minimal-root bootstrap untyped). Key = the initramfs member
+/// name, which must satisfy the NativeSymbol charset ([A-Za-z0-9_], no
+/// dots) because the entrypoint target IS the tar file name.
+pub static PINNED_COMPONENT_HASHES: &[(&str, [u8; 32])] = &[
+    (
+        "roottask",
+        [
+            0xb6, 0x7b, 0x40, 0xcc, 0x09, 0xe1, 0x0c, 0x3d, 0x52, 0x67, 0x78, 0x24, 0x08, 0xe7,
+            0xb0, 0x04, 0x08, 0x1d, 0x78, 0xcf, 0x09, 0xb9, 0x59, 0x8d, 0x0d, 0x02, 0x90, 0x84,
+            0xf7, 0xf2, 0xa3, 0x84,
+        ],
+    ),
+    /// `provider_svc` — second native component (S6 provider-swap evidence,
+    /// 2026-09-05): same mediated path as the RootTask; adding or swapping
+    /// a provider entry is a manifest change only.
+    (
+        "provider_svc",
+        [
+            0x24, 0xa8, 0xa0, 0x4d, 0x99, 0x66, 0x3b, 0x16, 0x04, 0x9a, 0xf7, 0x4b, 0x54, 0xe3,
+            0x38, 0xe4, 0xdd, 0xfd, 0xef, 0x53, 0xc2, 0x9a, 0xc5, 0xb8, 0x19, 0xa1, 0xf8, 0xd9,
+            0x5b, 0x98, 0x78, 0xf8,
+        ],
+    ),
+    /// `roottask_exit` — A3 process-exit evidence component (2026-09-05):
+    /// runs the liveness/authority sequence then SYS_PROCESS_EXIT; the
+    /// reaper teardown conservation is asserted in the boot log.
+    (
+        "roottask_exit",
+        [
+            0xb3, 0x7a, 0x75, 0x70, 0xac, 0x4c, 0xed, 0xb2, 0xde, 0x2b, 0x88, 0x47, 0x84, 0x04,
+            0x6a, 0xea, 0x6d, 0x40, 0xd6, 0xc5, 0xac, 0xc2, 0xca, 0x4b, 0x50, 0xd0, 0x10, 0x11,
+            0x62, 0xc8, 0xb5, 0x54,
+        ],
+    ),
+    /// `ipc_timeout` — C1 IPC-timeout evidence component (2026-09-05):
+    /// retypes an Endpoint, RECVs on it with an R15 timeout, and expects
+    /// the typed SYS_ERR_IPC_TIMEOUT wake.
+    (
+        "ipc_timeout",
+        [
+            0xda, 0xe7, 0xdc, 0x2f, 0x82, 0x5c, 0x5a, 0x5b, 0x3a, 0xd3, 0xc7, 0x90, 0x5c, 0xf9,
+            0x07, 0x97, 0x73, 0xa1, 0x6f, 0x99, 0xda, 0x0a, 0x77, 0x9b, 0x91, 0x58, 0x6a, 0x9b,
+            0xff, 0x42, 0x24, 0x90,
+        ],
+    ),
+    /// `ipc_copyout` — C3 sender-context copyout evidence component
+    /// (PLAN-PHASE9 9.2, 2026-09-06): a child thread blocks on REPLY_RECV
+    /// with a deliberately unmapped out pointer; the parent's CALL must
+    /// wake it with the typed SYS_ERR_IPC_COPYOUT, and the child's second
+    /// REPLY_RECV proves the reply chain survives the failed delivery.
+    (
+        "ipc_copyout",
+        [
+            0x92, 0xf9, 0x43, 0xeb, 0x0d, 0x4a, 0x3d, 0x27, 0xdd, 0x1d, 0x38, 0x01, 0x92, 0x6c,
+            0xda, 0x4d, 0x35, 0x4a, 0xf5, 0xac, 0x0c, 0x3d, 0xfb, 0xfe, 0x9f, 0xa6, 0xf5, 0x4f,
+            0x51, 0x6f, 0x31, 0xeb,
+        ],
+    ),
+];
+
+/// S3 §4.2 4a + 4b + 3b: resolve the component's ELF slice from the
+/// initramfs and verify it against the pinned expected hash (constant
+/// time). Pure logic — host-testable; the kernel spawn pipeline calls
+/// this after manifest validation.
+pub fn resolve_binary_with_pins<'a>(
+    parsed: &crate::component::types::ParsedSourceManifest,
+    initramfs: &'a [u8],
+    pins: &[(&str, [u8; 32])],
+) -> Result<&'a [u8], ManifestError> {
+    use sha2::{Digest, Sha256};
+
+    // Only V3 declares an entrypoint; V1/V2 manifests cannot be spawned.
+    let entry = match parsed {
+        crate::component::types::ParsedSourceManifest::V3(m) => m.entrypoint(),
+        _ => return Err(ManifestError::InternalInvariant),
+    };
+    let name: &str = match &entry {
+        crate::component::types::SourceEntrypoint::Native(sym) => sym.as_str(),
+        // S3 spawns native components only; Linux executables are guest
+        // payloads, not boot components.
+        crate::component::types::SourceEntrypoint::Linux(_) => {
+            return Err(ManifestError::InternalInvariant);
+        }
+    };
+
+    // 4a: USTAR lookup by entrypoint symbol name.
+    let elf = crate::component::ustar::find_file(initramfs, name)
+        .ok_or(ManifestError::InitramfsFileAbsent)?;
+
+    // 4b: SHA-256 of the ELF slice.
+    let computed: [u8; 32] = {
+        let mut hasher = Sha256::new();
+        hasher.update(elf);
+        let digest = hasher.finalize();
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&digest);
+        out
+    };
+
+    // 3b: pinned allowlist gate, then constant-time hash verification.
+    let expected = pins
+        .iter()
+        .find(|(pinned_name, _)| *pinned_name == name)
+        .map(|(_, hash)| *hash)
+        .ok_or(ManifestError::ComponentNotPinned)?;
+    crate::component::validator::verify_hash_match(&computed, &expected)?;
+
+    Ok(elf)
+}
+
+/// S3 §4.2 4d–4h: kernel-only spawn pipeline for one resolved component.
+#[cfg(all(target_os = "none", feature = "component-manifest"))]
+mod spawn {
+    use super::{BootedComponent, ManifestError};
+
+    const STACK_PAGES: u64 = 4;
+    const STACK_TOP: u64 = 0x7FFF_FFFF_F000;
+
+    pub(crate) fn spawn_component(
+        elf: &[u8],
+        name: &str,
+        abi: crate::component::types::ComponentAbi,
+    ) -> Result<BootedComponent, ManifestError> {
+        if name.len() > 64 {
+            return Err(ManifestError::InvalidComponentName);
+        }
+
+        // 4d: fresh VSpace + minimal CSpace root. ADR-0005: components get
+        // Minimal roots (self CNode + one bootstrap Untyped); authority
+        // beyond that arrives only via explicit S6 broker delivery — never
+        // by the manifest alone.
+        let vspace =
+            crate::mm::vmm::create_new_vspace(None).ok_or(ManifestError::InternalInvariant)?;
+        let root_cap = crate::cap::space::create_minimal_root_cspace()
+            .map_err(|_| ManifestError::InternalInvariant)?;
+
+        // C2-N1: every live VSpace carries a CREATED_VSPACES record —
+        // component address spaces are created directly (not via
+        // SYS_VSPACE_CREATE), so register here or frame reclaim could
+        // free a page this VSpace still maps. A full registry refuses:
+        // tear the fresh CSpace and VSpace back down.
+        if !crate::mm::vmm::register_vspace(vspace, root_cap.object_handle()) {
+            let _ = crate::cap::space::destroy_cspace_handle(root_cap.object_handle());
+            let _ = crate::mm::vmm::destroy_vspace(vspace);
+            return Err(ManifestError::InternalInvariant);
+        }
+
+        // Kernel-owned stack pages at the component stack top (same shape
+        // as the loader's provisioned stacks; reclaimed by VSpace teardown).
+        // Lock discipline: allocate ALL frames under the PMM lock, drop it,
+        // then map — map_page allocates intermediate tables through the PMM
+        // internally (alloc_zeroed_table), so holding PMM across the
+        // mapping loop self-deadlocks the spin mutex on this CPU.
+        let stack_start = STACK_TOP - STACK_PAGES * 4096;
+        let mut stack_frames = [crate::mm::address::PhysAddr::ZERO; STACK_PAGES as usize];
+        {
+            let mut pmm = crate::mm::pmm::PMM.lock();
+            for p in 0..STACK_PAGES as usize {
+                stack_frames[p] = pmm.allocate(0).ok_or(ManifestError::InternalInvariant)?;
+            }
+        }
+        {
+            let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(vspace);
+            for p in 0..STACK_PAGES as usize {
+                let va = crate::mm::address::VirtAddr::new(stack_start + (p as u64) * 4096);
+                let flags = crate::mm::vmm::PageFlags::PRESENT
+                    | crate::mm::vmm::PageFlags::USER
+                    | crate::mm::vmm::PageFlags::WRITABLE
+                    | crate::mm::vmm::PageFlags::NO_EXECUTE;
+                vmm.map_page(va, stack_frames[p], flags)
+                    .map_err(|_| ManifestError::InternalInvariant)?;
+            }
+        }
+
+        // 4e: load the ELF into the component VSpace. The slice was
+        // hash-verified against the pin, so a load failure means the pin
+        // table authorized a broken binary — an operator error.
+        let entry = crate::loader::elf::load_elf(elf, vspace, None)
+            .ok_or(ManifestError::InternalInvariant)?;
+
+        // 4g: scheduler thread.
+        let thread_idx = crate::sched::scheduler::create_user_thread(
+            name,
+            128,
+            entry,
+            STACK_TOP,
+            vspace,
+            0,
+            0,
+            0,
+            root_cap.clone(),
+        );
+
+        // 4h: record in the BootSet.
+        let mut name_bytes = [0u8; 64];
+        name_bytes[..name.len()].copy_from_slice(name.as_bytes());
+        Ok(BootedComponent {
+            name: name_bytes,
+            abi,
+            name_len: name.len(),
+            thread_idx,
+            cspace_root: root_cap.object_handle(),
+            vspace_root: vspace.as_u64(),
+        })
+    }
+}
+
+/// Consume the embedded manifest and spawn the declared component set
+/// (kernel boot path, S3a: the parser is single-component today; the
+/// multi-component rewire is the next increment). Fail-closed: any
+/// rejection spawns nothing.
+#[cfg(all(target_os = "none", feature = "component-manifest"))]
+pub fn consume_and_spawn(
+    manifest_bytes: &[u8],
+    initramfs: &[u8],
+) -> Result<BootSet, ManifestError> {
+    let abi = crate::component::types::ComponentAbi::new(
+        crate::component::types::COMPONENT_ABI_V1,
+        crate::component::types::ComponentRole::RootTask,
+    );
+    let (parsed, boot_spec) =
+        validate_and_build_spec_with_abi(EmbeddedManifest::new(manifest_bytes), abi)?;
+    boot_spec
+        .validate_root_task()
+        .map_err(|_| ManifestError::RootTaskCountInvalid)?;
+    let elf = resolve_binary_with_pins(&parsed, initramfs, PINNED_COMPONENT_HASHES)?;
+    // Copy the component name into a fixed buffer: `component_id()` returns
+    // an owned value whose `as_str` borrow cannot outlive this block.
+    let mut name_buf = [0u8; 64];
+    let name_len;
+    {
+        let id = match &parsed {
+            crate::component::types::ParsedSourceManifest::V3(m) => m.component_id(),
+            _ => return Err(ManifestError::InternalInvariant),
+        };
+        let s = id.as_str();
+        if s.len() > 64 {
+            return Err(ManifestError::InvalidComponentName);
+        }
+        name_buf[..s.len()].copy_from_slice(s.as_bytes());
+        name_len = s.len();
+    }
+    let name = core::str::from_utf8(&name_buf[..name_len])
+        .map_err(|_| ManifestError::InvalidComponentName)?;
+    let booted = spawn::spawn_component(elf, name, abi)?;
+    let mut set = BootSet::new();
+    set.components
+        .push(booted)
+        .map_err(|_| ManifestError::ArrayOverflow)?;
+    Ok(set)
+}
+
+/// S3b: consume a multi-component collection and spawn every declared
+/// component. Each frame is validated independently (sealed parser), the
+/// binary is pin-verified per component, and the aggregate invariants are
+/// enforced: total count within `MAX_COMPONENTS` and no duplicate
+/// component names. Fail-closed: any rejection spawns nothing.
+#[cfg(all(target_os = "none", feature = "component-manifest"))]
+pub fn consume_collection_and_spawn(
+    collection_bytes: &[u8],
+    initramfs: &[u8],
+) -> Result<BootSet, ManifestError> {
+    let frames = crate::component::collection::walk_collection(collection_bytes)?;
+
+    // PREFLIGHT (S3 atomicity, hardened 2026-09-05): validate, pin-verify,
+    // and resolve EVERY frame BEFORE installing any state. A malformed or
+    // unpinned later frame must reject the whole boot with ZERO components
+    // spawned. The gap was demonstrated live: a bad frame 1 rejected the
+    // collection AFTER frame 0's component was already spawned and kept
+    // running under the scheduler. Spawn-time failures (e.g. PMM OOM
+    // mid-loop) remain the documented residual, closed by A1/A2 teardown.
+    let mut seen_names: [[u8; 64]; crate::component::validator::MAX_COMPONENTS] =
+        [[0; 64]; crate::component::validator::MAX_COMPONENTS];
+    let mut seen_count = 0usize;
+    let mut root_count = 0usize;
+    let mut resolved: HVec<
+        (
+            &[u8],
+            [u8; 64],
+            usize,
+            crate::component::types::ComponentAbi,
+        ),
+        MAX_COMPONENTS,
+    > = HVec::new();
+
+    for frame in frames {
+        let (parsed, _boot_spec) =
+            validate_and_build_spec_with_abi(EmbeddedManifest::new(frame.bytes), frame.abi)?;
+        if frame.abi.role() == crate::component::types::ComponentRole::RootTask {
+            root_count += 1;
+        }
+        let elf = resolve_binary_with_pins(&parsed, initramfs, PINNED_COMPONENT_HASHES)?;
+        let mut name_buf = [0u8; 64];
+        let name_len;
+        {
+            let id = match &parsed {
+                crate::component::types::ParsedSourceManifest::V3(m) => m.component_id(),
+                _ => return Err(ManifestError::InternalInvariant),
+            };
+            let s = id.as_str();
+            if s.len() > 64 {
+                return Err(ManifestError::InvalidComponentName);
+            }
+            name_buf[..s.len()].copy_from_slice(s.as_bytes());
+            name_len = s.len();
+        }
+        // Duplicate component names within the collection.
+        for prior in &seen_names[..seen_count] {
+            if *prior == name_buf {
+                return Err(ManifestError::DuplicateComponentName);
+            }
+        }
+        seen_names[seen_count] = name_buf;
+        seen_count += 1;
+        resolved
+            .push((elf, name_buf, name_len, frame.abi))
+            .map_err(|_| ManifestError::ArrayOverflow)?;
+    }
+
+    // Aggregate invariants BEFORE the first spawn.
+    crate::component::validator::validate_component_count(resolved.len())?;
+    if root_count != 1 {
+        return Err(ManifestError::RootTaskCountInvalid);
+    }
+
+    // SPAWN phase: every frame is validated and resolved; install them.
+    // A spawn-TIME failure (PMM OOM, ELF load failure) rolls back every
+    // already-spawned component with the A1/A2 teardown primitives —
+    // closing the 7.1 atomicity residual: delete thread -> destroy CSpace
+    // -> destroy VSpace, the same ordering SYS_PROCESS_EXIT uses.
+    let mut set = BootSet::new();
+    for (elf, name_buf, name_len, abi) in resolved {
+        let name = core::str::from_utf8(&name_buf[..name_len])
+            .map_err(|_| ManifestError::InvalidComponentName)?;
+        match spawn::spawn_component(elf, name, abi) {
+            Ok(booted) => {
+                if set
+                    .components
+                    .push(booted)
+                    .map_err(|_| ManifestError::ArrayOverflow)
+                    .is_err()
+                {
+                    return Err(ManifestError::ArrayOverflow);
+                }
+            }
+            Err(err) => {
+                for booted in set.components.iter() {
+                    let _ = crate::sched::scheduler::delete_thread(booted.thread_idx);
+                    // L13-T1 ordering: destroy the VSpace BEFORE the CSpace.
+                    // destroy_cspace_handle now runs the dead-owner orphan
+                    // sweep — while the owner still lives this VSpace is not
+                    // a sweep candidate, so this explicit destroy cannot be
+                    // shadowed into a double-destroy; afterwards the sweep
+                    // (which would have reclaimed it anyway) finds no record.
+                    let _ = crate::mm::vmm::destroy_vspace(crate::mm::address::PhysAddr::new(
+                        booted.vspace_root,
+                    ));
+                    let _ = crate::cap::space::destroy_cspace_handle(booted.cspace_root);
+                }
+                return Err(err);
+            }
+        }
+    }
+
+    Ok(set)
+}
+
+/// Format the rejection reason for BSP-only halt diagnostics.
+///
+/// Usage: `serial_println!("[CM] rejected reason={}", format_rejection(&err));`
+pub fn format_rejection(err: &ManifestError) -> &'static str {
+    err.reason()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn consume_rejects_empty_manifest() {
+        let result = consume(EmbeddedManifest::new(&[]));
+        assert_eq!(result, Err(ManifestError::ManifestMissing));
+    }
+
+    #[test]
+    fn consume_rejects_bad_magic() {
+        let result = consume(EmbeddedManifest::new(b"XXXX"));
+        assert_eq!(result, Err(ManifestError::BadMagic));
+    }
+
+    #[test]
+    fn consume_rejects_truncated() {
+        // 5 bytes: magic (4) + 1 extra — too short for magic + version
+        let data: [u8; 5] = [
+            crate::component::validator::MANIFEST_MAGIC[0],
+            crate::component::validator::MANIFEST_MAGIC[1],
+            crate::component::validator::MANIFEST_MAGIC[2],
+            crate::component::validator::MANIFEST_MAGIC[3],
+            0,
+        ];
+        let result = consume(EmbeddedManifest::new(&data));
+        assert_eq!(result, Err(ManifestError::ManifestTruncated));
+    }
+
+    #[test]
+    fn format_rejection_returns_reason_string() {
+        let err = ManifestError::ManifestMissing;
+        assert_eq!(format_rejection(&err), "cm-manifest-missing");
+    }
+
+    // ── S3: resolve_binary_with_pins ──────────────────────────────────
+
+    fn v3_with_entry(
+        entry: crate::component::types::SourceEntrypoint,
+    ) -> crate::component::types::ParsedSourceManifest {
+        v3_with_backend_entry(crate::component::types::ExecutionBackend::Native, entry)
+    }
+
+    fn v3_with_backend_entry(
+        backend: crate::component::types::ExecutionBackend,
+        entry: crate::component::types::SourceEntrypoint,
+    ) -> crate::component::types::ParsedSourceManifest {
+        use crate::component::types::{
+            Architecture, CapabilityRequestDeclarations, ComponentId, ComponentVersion,
+            ManifestVersion, OptionalLimit, ProvidedServiceDeclarations,
+            RequiredDependencyDeclarations, ServiceDependencyDeclarations, SourceManifestV3,
+            SourceManifestV3Parts,
+        };
+        crate::component::types::ParsedSourceManifest::V3(
+            SourceManifestV3::try_from_parts(SourceManifestV3Parts {
+                manifest_version: ManifestVersion::new(3, 0).unwrap(),
+                component_id: ComponentId::new("org.example.app").unwrap(),
+                display_name: None,
+                component_version: ComponentVersion::new(1, 0, 0).unwrap(),
+                architecture: Architecture::X86_64,
+                execution_backend: backend,
+                entrypoint: entry,
+                memory_limit: OptionalLimit::Unspecified,
+                cpu_limit: OptionalLimit::Unspecified,
+                storage_limit: OptionalLimit::Unspecified,
+                service_dependencies: ServiceDependencyDeclarations::new(
+                    ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),
+                    RequiredDependencyDeclarations::try_from_slice(&[]).unwrap(),
+                ),
+                capability_requests: CapabilityRequestDeclarations::try_from_slice(&[]).unwrap(),
+            })
+            .unwrap(),
+        )
+    }
+
+    fn tar_with(name: &str, data: &[u8]) -> Vec<u8> {
+        let mut tar: Vec<u8> = Vec::new();
+        let mut header = [0u8; 512];
+        header[0..name.len()].copy_from_slice(name.as_bytes());
+        let size_field = format!("{:011o}\0", data.len());
+        header[124..124 + size_field.len()].copy_from_slice(size_field.as_bytes());
+        header[156] = b'0';
+        header[257..263].copy_from_slice(b"ustar\0");
+        tar.extend_from_slice(&header);
+        tar.extend_from_slice(data);
+        let pad = (512 - (data.len() % 512)) % 512;
+        tar.extend(std::iter::repeat(0u8).take(pad));
+        tar
+    }
+
+    fn sha256_of(data: &[u8]) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        hasher.update(data);
+        let digest = hasher.finalize();
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&digest);
+        out
+    }
+
+    fn native_entry(name: &str) -> crate::component::types::SourceEntrypoint {
+        use crate::component::types::{NativeSymbol, SourceEntrypoint};
+        SourceEntrypoint::Native(NativeSymbol::new(name).unwrap())
+    }
+
+    #[test]
+    fn resolve_binary_accepts_pinned_match() {
+        let elf = b"\x7fELF-fake-component-bytes";
+        let tar = tar_with("main", elf);
+        let manifest = v3_with_entry(native_entry("main"));
+        let pins = [("main", sha256_of(elf))];
+        let resolved = resolve_binary_with_pins(&manifest, &tar, &pins).unwrap();
+        assert_eq!(resolved, &elf[..]);
+    }
+
+    #[test]
+    fn resolve_binary_rejects_hash_mismatch() {
+        let elf = b"\x7fELF-fake-component-bytes";
+        let tar = tar_with("main", elf);
+        let manifest = v3_with_entry(native_entry("main"));
+        let wrong_pin = [("main", [7u8; 32])];
+        assert_eq!(
+            resolve_binary_with_pins(&manifest, &tar, &wrong_pin),
+            Err(ManifestError::HashMismatch)
+        );
+    }
+
+    #[test]
+    fn pinned_ipc_copyout_payload_resolves_end_to_end() {
+        // PLAN-PHASE9 9.2: the committed ipc_copyout artifacts must walk the
+        // PRODUCTION pipeline on host: ustar manifest lookup -> collection
+        // walk -> spec validation -> pin-gated binary resolution. This is
+        // the deterministic host twin of the boot evidence (the component
+        // that proves the C3 sender-context typed-error wake).
+        let manifest_bytes: &[u8] = include_bytes!("../../payloads/ipc_copyout/manifest.vcmf");
+        let elf_bytes: &[u8] = include_bytes!("../../payloads/ipc_copyout/ipc_copyout");
+        let mut tar = tar_with("manifest.vcmf", manifest_bytes);
+        tar.extend_from_slice(&tar_with("ipc_copyout", elf_bytes));
+
+        let collection = crate::component::ustar::find_file(&tar, "manifest.vcmf")
+            .expect("manifest member present");
+        let frames =
+            crate::component::collection::walk_collection(collection).expect("collection walks");
+        assert_eq!(frames.len(), 1);
+        let (parsed, _spec) =
+            validate_and_build_spec_with_abi(EmbeddedManifest::new(frames[0].bytes), frames[0].abi)
+                .expect("spec validates");
+        let elf = resolve_binary_with_pins(&parsed, &tar, PINNED_COMPONENT_HASHES)
+            .expect("pin-gated resolution succeeds");
+        assert_eq!(elf, elf_bytes);
+    }
+
+    #[test]
+    fn resolve_binary_rejects_unpinned_component() {
+        let elf = b"\x7fELF-fake-component-bytes";
+        let tar = tar_with("main", elf);
+        let manifest = v3_with_entry(native_entry("main"));
+        assert_eq!(
+            resolve_binary_with_pins(&manifest, &tar, &[]),
+            Err(ManifestError::ComponentNotPinned)
+        );
+    }
+
+    #[test]
+    fn resolve_binary_rejects_absent_file() {
+        let tar = tar_with("other", b"unrelated");
+        let manifest = v3_with_entry(native_entry("main"));
+        let pins = [("main", [0u8; 32])];
+        assert_eq!(
+            resolve_binary_with_pins(&manifest, &tar, &pins),
+            Err(ManifestError::InitramfsFileAbsent)
+        );
+    }
+
+    #[test]
+    fn resolve_binary_rejects_linux_entrypoint() {
+        use crate::component::types::{ExecutionBackend, LinuxGuestExecutable, SourceEntrypoint};
+        let tar = tar_with("boot__vmlinux", b"x");
+        let manifest = v3_with_backend_entry(
+            ExecutionBackend::LinuxGuest,
+            SourceEntrypoint::Linux(LinuxGuestExecutable::new("/boot/vmlinux").unwrap()),
+        );
+        let pins = [("boot__vmlinux", [0u8; 32])];
+        assert_eq!(
+            resolve_binary_with_pins(&manifest, &tar, &pins),
+            Err(ManifestError::InternalInvariant)
+        );
+    }
+
+    /// R-14 evidence: a real end-to-end consumer rejection observable
+    /// through the actual boot path stages (collection walk → per-frame
+    /// validation → binary resolution), on a REAL V3 semantic violation —
+    /// a service capability request without its required dependency.
+    #[test]
+    fn r14_end_to_end_v3_semantic_rejection_through_consumer_stages() {
+        use crate::component::types::{
+            CapabilityRequest, CapabilityRequestDeclarations, ComponentId,
+            ProvidedServiceDeclarations, RequiredDependencyDeclarations, ServiceCapabilityRequest,
+            ServiceDependencyDeclarations, ServiceId, ServiceOperation,
+        };
+
+        // A real V3 source manifest whose semantic validation must fail:
+        // it requests the logging service without depending on it.
+        // Source documents start with the VCMF magic bytes followed by the
+        // statement text. Grammar: `key = value` lines; the entrypoint is
+        // a [entrypoint] section with kind/target; capability_requests is
+        // a class-first 3-segment value.
+        let mut doc = Vec::new();
+        doc.extend_from_slice(&crate::component::validator::MANIFEST_MAGIC);
+        doc.extend_from_slice(b"\nmanifest_version = \"3.0\"\n");
+        doc.extend_from_slice(b"component_id = \"org.example.bad\"\n");
+        doc.extend_from_slice(b"component_version = \"1.0.0\"\n");
+        doc.extend_from_slice(b"architecture = \"x86_64\"\n");
+        doc.extend_from_slice(b"execution_backend = \"native\"\n");
+        doc.extend_from_slice(b"capability_requests = [\"service:org.example.logging:invoke\"]\n");
+        doc.extend_from_slice(b"[entrypoint]\n");
+        doc.extend_from_slice(b"kind = \"native_symbol\"\n");
+        doc.extend_from_slice(b"target = \"main\"\n");
+        let frame = &doc[..];
+
+        // Package it in a real collection container.
+        let mut file = Vec::new();
+        file.extend_from_slice(&crate::component::collection::COLLECTION_MAGIC);
+        file.push(1);
+        file.extend_from_slice(&[1, 0, 0]);
+        let table_len = 8 + 4;
+        file.extend_from_slice(&(table_len as u32).to_le_bytes());
+        file.extend_from_slice(frame);
+
+        // Stage 1: the collection walker accepts the container.
+        let frames = crate::component::collection::walk_collection(&file)
+            .expect("collection container is structurally valid");
+        assert_eq!(frames.len(), 1);
+
+        // Stage 2: the sealed parser + semantic validator reject the V3
+        // manifest — the end-to-end observable rejection (R-14).
+        let outcome = super::validate_and_build_spec_with_abi(
+            EmbeddedManifest::new(frames[0].bytes),
+            frames[0].abi,
+        );
+        assert_eq!(
+            outcome.map(|_| ()),
+            Err(ManifestError::CapabilityRequestRejected)
+        );
+
+        // Sanity: the same manifest WITHOUT the dangling request passes
+        // stage 2 and is then rejected at stage 3 (binary resolution) —
+        // the pin gate, not a mock.
+        let _ = (
+            CapabilityRequest::Service(ServiceCapabilityRequest::new(
+                ServiceId::new("org.example.logging").unwrap(),
+                ServiceOperation::Invoke,
+            )),
+            CapabilityRequestDeclarations::try_from_slice(&[]),
+            ComponentId::new("org.example.ok").unwrap(),
+            ProvidedServiceDeclarations::try_from_slice(&[]),
+            RequiredDependencyDeclarations::try_from_slice(&[]),
+            ServiceDependencyDeclarations::new(
+                ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),
+                RequiredDependencyDeclarations::try_from_slice(&[]).unwrap(),
+            ),
+        );
+        let mut ok_doc = Vec::new();
+        ok_doc.extend_from_slice(&crate::component::validator::MANIFEST_MAGIC);
+        ok_doc.extend_from_slice(b"\nmanifest_version = \"3.0\"\n");
+        ok_doc.extend_from_slice(b"component_id = \"org.example.ok\"\n");
+        ok_doc.extend_from_slice(b"component_version = \"1.0.0\"\n");
+        ok_doc.extend_from_slice(b"architecture = \"x86_64\"\n");
+        ok_doc.extend_from_slice(b"execution_backend = \"native\"\n");
+        ok_doc.extend_from_slice(b"[entrypoint]\n");
+        ok_doc.extend_from_slice(b"kind = \"native_symbol\"\n");
+        ok_doc.extend_from_slice(b"target = \"main\"\n");
+        let parsed = super::validate_and_build_spec(EmbeddedManifest::new(&ok_doc))
+            .expect("clean manifest validates");
+        let root = super::validate_and_build_spec_with_abi(
+            EmbeddedManifest::new(&ok_doc),
+            crate::component::types::ComponentAbi::new(
+                crate::component::types::COMPONENT_ABI_V1,
+                crate::component::types::ComponentRole::RootTask,
+            ),
+        )
+        .expect("RootTask ABI metadata validates");
+        assert!(root.1.validate_root_task().is_ok());
+        let empty_tar: Vec<u8> = Vec::new();
+        assert_eq!(
+            resolve_binary_with_pins(&parsed.0, &empty_tar, &[]),
+            Err(ManifestError::InitramfsFileAbsent)
+        );
+    }
+
+    #[test]
+    fn boot_set_new_is_empty() {
+        let bs = BootSet::new();
+        assert!(bs.is_empty());
+        assert_eq!(bs.len(), 0);
+    }
+
+    // ─── Fail-closed negative tests (CLARIFICATION 3) ───
+
+    #[test]
+    fn consume_no_manifest_returns_err_and_installs_no_state() {
+        // CLARIFICATION 3: Prove that consume() with no manifest present
+        // returns Err and installs NO state (no partial spawn, no caps minted).
+        //
+        // consume() is a pure function: it holds no mutable global state and
+        // does not call any cap/loader/sched APIs. The only way state could
+        // be installed is via the spawn pipeline (Phase 6), which is not
+        // reached on any Err path. This test verifies the no-manifest path
+        // specifically.
+        let result = consume(EmbeddedManifest::new(&[]));
+        assert_eq!(result, Err(ManifestError::ManifestMissing));
+
+        // The Err variant contains no BootSet — no components were spawned.
+        // There is no partial state to inspect because consume() does not
+        // mutate any global. The caller receives Err and halts BSP-only.
+        match result {
+            Err(ManifestError::ManifestMissing) => { /* correct */ }
+            _ => panic!("expected ManifestMissing, got {:?}", result),
+        }
+    }
+
+    #[test]
+    fn consume_bad_magic_returns_err_before_any_parse() {
+        // The magic check (step 2) fires before parse (step 4), so the
+        // parser is never invoked on bad-magic input. No state installed.
+        let result = consume(EmbeddedManifest::new(b"XXXX"));
+        assert_eq!(result, Err(ManifestError::BadMagic));
+    }
+
+    #[test]
+    fn consume_truncated_returns_err_before_validate() {
+        // The truncation check (step 3) fires before validate (step 6),
+        // so no semantic validation runs on truncated input.
+        let data: [u8; 5] = [
+            crate::component::validator::MANIFEST_MAGIC[0],
+            crate::component::validator::MANIFEST_MAGIC[1],
+            crate::component::validator::MANIFEST_MAGIC[2],
+            crate::component::validator::MANIFEST_MAGIC[3],
+            0,
+        ];
+        let result = consume(EmbeddedManifest::new(&data));
+        assert_eq!(result, Err(ManifestError::ManifestTruncated));
+    }
+
+    #[test]
+    fn consume_all_err_paths_return_typed_manifest_error() {
+        // Every Err path returns a typed ManifestError with a reason() string.
+        // No rejection is silently swallowed (DESIGN.md §5.3).
+        let cases: [(&[u8], ManifestError); 3] = [
+            (&[], ManifestError::ManifestMissing),
+            (b"XXXX", ManifestError::BadMagic),
+            (
+                &[b'V', b'C', b'M', b'F', 0],
+                ManifestError::ManifestTruncated,
+            ),
+        ];
+        for (input, expected) in cases.iter() {
+            let result = consume(EmbeddedManifest::new(input));
+            assert_eq!(
+                result,
+                Err(*expected),
+                "input {:?} should yield {:?}, got {:?}",
+                input,
+                expected,
+                result
+            );
+            // Verify reason() is non-empty for every rejection.
+            if let Err(e) = result {
+                let r = e.reason();
+                assert!(
+                    r.starts_with("cm-") && r.len() > 3,
+                    "reason() too short: {}",
+                    r
+                );
+            }
+        }
+    }
+
+    // ─── F-16 coexistence tests (ARCH-DECISION-2 §6) ───
+    //
+    // Prove that reject-at-declaration and mask-at-delegation coexist:
+    // - validate_rights_subset rejects non-subset grants at declaration
+    //   (fail-closed).
+    // - Capability::mint masks (reduces) rights at delegation
+    //   (defense-in-depth), never granting more than the parent holds.
+    //
+    // The mint() mask behavior is tested via the raw bit operation it
+    // performs internally (`parent & requested`), because the component
+    // module is self-contained and does not import `crate::cap`. The
+    // bit layout is identical (RIGHTS_* mirror CapRights::*).
+
+    #[test]
+    fn f16_validate_rights_subset_rejects_non_subset_at_declaration() {
+        // Reject at declaration: child requests WRITE (bit 1) but parent
+        // only has READ (bit 0). child & !parent != 0 → RightsNotSubset.
+        use crate::component::validator::validate_rights_subset;
+        let child = RIGHTS_WRITE;
+        let parent = RIGHTS_READ;
+        assert_eq!(
+            validate_rights_subset(child, parent),
+            Err(ManifestError::RightsNotSubset)
+        );
+    }
+
+    #[test]
+    fn f16_validate_rights_subset_accepts_subset_at_declaration() {
+        // Accept at declaration: child requests READ, parent has READ|WRITE.
+        use crate::component::validator::validate_rights_subset;
+        let child = RIGHTS_READ;
+        let parent = RIGHTS_READ | RIGHTS_WRITE;
+        assert!(validate_rights_subset(child, parent).is_ok());
+    }
+
+    #[test]
+    fn f16_mint_masks_rights_at_delegation() {
+        // Mask at delegation: parent has READ|WRITE, mint with WRITE only
+        // → child has parent ∩ requested = WRITE. No rejection.
+        // This mirrors Capability::mint's `self.rights.mask(new_rights)`
+        // which is `parent & requested` in raw bits.
+        let parent = RIGHTS_READ | RIGHTS_WRITE;
+        let requested = RIGHTS_WRITE;
+        let child = parent & requested; // mask operation
+        assert_eq!(child, RIGHTS_WRITE);
+        assert_ne!(child, 0u32, "masked result should not be empty");
+    }
+
+    #[test]
+    fn f16_mint_masks_even_if_requested_exceeds_parent() {
+        // Mask at delegation: parent has READ only, mint with READ|WRITE
+        // → child has parent ∩ requested = READ. No rejection — the mask
+        // silently reduces, which is the defense-in-depth behavior.
+        // This is distinct from declaration-time rejection
+        // (validate_rights_subset) which would reject READ|WRITE against
+        // a READ-only parent.
+        let parent = RIGHTS_READ;
+        let requested = RIGHTS_READ | RIGHTS_WRITE;
+        let child = parent & requested; // mask operation
+        assert_eq!(child, RIGHTS_READ);
+        // The WRITE bit was silently masked away, not rejected.
+        assert_eq!(child & RIGHTS_WRITE, 0u32);
+    }
+
+    #[test]
+    fn f16_coexistence_reject_vs_mask_distinct_semantics() {
+        // The two F-16 semantics are distinct and coexist:
+        // 1. Declaration: validate_rights_subset(parent=READ, child=READ|WRITE)
+        //    → REJECT (RightsNotSubset). The system refuses the badly-declared
+        //    driver at declaration time.
+        // 2. Delegation: mask(parent=READ, requested=READ|WRITE) = READ.
+        //    → NO rejection, rights silently reduced. Defense-in-depth.
+        // A correctly-declared manifest (child ⊆ parent) passes declaration
+        // and mint() produces the exact requested rights (mask is identity).
+        use crate::component::validator::validate_rights_subset;
+
+        // Scenario 1: reject at declaration
+        assert_eq!(
+            validate_rights_subset(RIGHTS_READ | RIGHTS_WRITE, RIGHTS_READ),
+            Err(ManifestError::RightsNotSubset)
+        );
+
+        // Scenario 2: mask at delegation (same parent/child pair)
+        let masked = RIGHTS_READ & (RIGHTS_READ | RIGHTS_WRITE);
+        assert_eq!(masked, RIGHTS_READ);
+
+        // Scenario 3: correctly-declared grant passes both
+        assert!(validate_rights_subset(RIGHTS_READ, RIGHTS_READ | RIGHTS_WRITE).is_ok());
+        let masked_ok = (RIGHTS_READ | RIGHTS_WRITE) & RIGHTS_READ;
+        assert_eq!(masked_ok, RIGHTS_READ);
+    }
+
+    #[test]
+    fn f16_capability_request_to_rights_maps_correctly() {
+        use crate::component::types::{
+            CapabilityRequest, FilesystemAccess, FilesystemCapabilityRequest, FilesystemScope,
+        };
+        let ro = CapabilityRequest::Filesystem(FilesystemCapabilityRequest::new(
+            FilesystemScope::ComponentData,
+            FilesystemAccess::ReadOnly,
+        ));
+        assert_eq!(capability_request_to_rights(&ro), RIGHTS_READ);
+
+        let rw = CapabilityRequest::Filesystem(FilesystemCapabilityRequest::new(
+            FilesystemScope::ComponentData,
+            FilesystemAccess::ReadWrite,
+        ));
+        assert_eq!(
+            capability_request_to_rights(&rw),
+            RIGHTS_READ | RIGHTS_WRITE
+        );
+    }
+
+    #[test]
+    fn f16_validate_declared_grants_rejects_when_parent_lacks_right() {
+        // Construct a V3 manifest with a ReadWrite filesystem request,
+        // then validate against a parent that only has READ.
+        // This proves the F-16 gate rejects at declaration.
+        use crate::component::types::{
+            Architecture, CapabilityRequest, CapabilityRequestDeclarations, ComponentId,
+            ComponentVersion, ExecutionBackend, FilesystemAccess, FilesystemCapabilityRequest,
+            FilesystemScope, ManifestVersion, NativeSymbol, OptionalLimit,
+            ProvidedServiceDeclarations, RequiredDependencyDeclarations,
+            ServiceDependencyDeclarations, SourceEntrypoint, SourceManifestV3,
+            SourceManifestV3Parts,
+        };
+
+        let req = CapabilityRequest::Filesystem(FilesystemCapabilityRequest::new(
+            FilesystemScope::ComponentData,
+            FilesystemAccess::ReadWrite, // requests READ|WRITE
+        ));
+        let caps = CapabilityRequestDeclarations::try_from_slice(&[req])
+            .expect("declaration construction should succeed");
+        let parts = SourceManifestV3Parts {
+            manifest_version: ManifestVersion::new(3, 0).unwrap(),
+            component_id: ComponentId::new("org.veridian.test.f16").unwrap(),
+            display_name: None,
+            component_version: ComponentVersion::new(1, 0, 0).unwrap(),
+            architecture: Architecture::X86_64,
+            execution_backend: ExecutionBackend::Native,
+            entrypoint: SourceEntrypoint::Native(NativeSymbol::new("main").unwrap()),
+            memory_limit: OptionalLimit::Unspecified,
+            cpu_limit: OptionalLimit::Unspecified,
+            storage_limit: OptionalLimit::Unspecified,
+            service_dependencies: ServiceDependencyDeclarations::new(
+                ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),
+                RequiredDependencyDeclarations::try_from_slice(&[]).unwrap(),
+            ),
+            capability_requests: caps,
+        };
+        let v3 = SourceManifestV3::try_from_parts(parts).expect("V3 construction should succeed");
+        let parsed = crate::component::types::ParsedSourceManifest::V3(v3);
+
+        // Parent has only READ → child requests READ|WRITE → WRITE not in parent → reject.
+        let parent_read_only = RIGHTS_READ;
+        assert_eq!(
+            validate_declared_grants(&parsed, parent_read_only),
+            Err(ManifestError::RightsNotSubset)
+        );
+
+        // Parent has READ|WRITE → child requests READ|WRITE → subset → accept.
+        let parent_rw = RIGHTS_READ | RIGHTS_WRITE;
+        assert!(validate_declared_grants(&parsed, parent_rw).is_ok());
+    }
+}

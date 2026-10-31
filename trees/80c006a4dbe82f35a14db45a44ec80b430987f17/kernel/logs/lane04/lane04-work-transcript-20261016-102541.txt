@@ -1,0 +1,128 @@
+[1792142747.557] connected /tmp/lane04-com2.sock
+[1792142747.557] sent probe newline
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 25315296 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 5008608 bytes at phys 0xbf4c000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15677440 bytes at phys 0xa0d6000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfb7e000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0x9fd6000-0xa0d6000
+[ INFO]: bootloader\src\main.rs@[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0xe15c000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+lane04 guest shell: ttyS1 attached (emulated COM2 -> host socket)
+[1792142767.823] >>> send b'uname -a ; echo ==D1==\n'
+
+
+BusyBox v1.37.0 (Ubuntu 1:1.37.0-7ubuntu1) built-in shell (ash)
+Enter 'help' for a list of built-in commands.
+
+~ # [6nuname -a ; echo ==D1==
+Linux (none) 6.6.14-0-virt #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000 x86_64 GNU/Linux
+==D1==
+~ # [6n[1792142768.024] >>> send b'cat /proc/version ; echo ==D2==\n'
+cat /proc/version ; echo ==D2==
+cat: can't open '/proc/version': No such file or directory
+==D2==
+~ # [6n[1792142768.175] >>> send b'cat /proc/meminfo | head -3 ; echo ==D3==\n'
+cat /proc/meminfo | head -3 ; echo ==D3==
+cat: can't open '/proc/meminfo': No such file or directory
+==D3==
+~ # [6n[1792142768.376] >>> send b'df ; echo ==D4==\n'
+df ; echo ==D4==
+Filesystem           1K-blocks      Used Available Use% Mounted on
+df: /proc/mounts: No such file or directory
+==D4==
+~ # [6n[1792142768.526] >>> send b'free ; echo ==D5==\n'
+free ; echo ==D5==
+              total        used        free      shared  buff/cache   available
+Mem:   free: can't open '/proc/meminfo': No such file or directory
+==D5==
+~ # [6n[1792142768.677] >>> send b'ls -la / ; echo ==D6==\n'
+ls -la / ; echo ==D6==
+total 824
+drwxrwxrwt    9 0        0              200 Jul  1 00:00 .
+drwxrwxrwt    9 0        0              200 Jul  1 00:00 ..
+drwxr-xr-x    2 0        0              720 Jan  1  1970 bin
+drwxr-xr-x    2 0        0             1780 Jul  1 00:00 dev
+-rwxr-xr-x    1 0        0           842088 Jan  1  1970 init
+drwxr-xr-x    2 0        0               40 Jan  1  1970 proc
+drwx------    2 0        0               40 Jan 26  2024 root
+drwxr-xr-x    2 0        0               60 Jan  1  1970 sbin
+dr-xr-xr-x   13 0        0                0 Jul  1 00:00 sys
+drwxrwxrwt    2 0        0               40 Jul  1 00:00 tmp
+==D6==
+~ # [6n[1792142769.079] >>> send b'/bin/lane04-workload; echo WL_RC=$? ; echo ==D7==\n'
+/bin/lane04-workload; echo WL_RC=$? ; echo ==D7==
+[WL] lane04 guest workload start pid=358
+[WL] step 1: procfs reads
+[WL] FAIL 1: procfs read/sanity failed ok=0
+[WL] step 2: filesystem I/O (128 KiB write/read/verify on rootfs)
+[WL] PASS 2: /tmp/lane04-wl.bin 131072 B written+read+verified (st_size=131072)
+[WL] step 3: computation (sieve of Eratosthenes to 2,000,000)
+[WL] PASS 3: primes<2e6 = 148933 checksum=0xc73d65759311195d wall=4ms
+[WL] step 4: fork/execve/waitpid — exec /bin/busybox ls -la /
+total 824
+drwxrwxrwt    9 0        0              200 Jul  1 00:00 .
+drwxrwxrwt    9 0        0              200 Jul  1 00:00 ..
+drwxr-xr-x    2 0        0              720 Jan  1  1970 bin
+drwxr-xr-x    2 0        0             1780 Jul  1 00:00 dev
+-rwxr-xr-x    1 0        0           842088 Jan  1  1970 init
+drwxr-xr-x    2 0        0               40 Jan  1  1970 proc
+drwx------    2 0        0               40 Jan 26  2024 root
+drwxr-xr-x    2 0        0               60 Jan  1  1970 sbin
+dr-xr-xr-x   13 0        0                0 Jul  1 00:00 sys
+drwxrwxrwt    2 0        0               60 Jul  1 00:00 tmp
+[WL] PASS 4: child ls -la / exited 0 (raw status=0)
+[WL] step 5: signal handling (SIGUSR1 self + SIGTERM child)
+[WL] PASS 5: SIGUSR1 handler ran; child died on SIGTERM (status=0xf)
+[WL] step 6: timing (nanosleep 250ms vs CLOCK_MONOTONIC)
+[WL] PASS 6: nanosleep(250ms) measured 344ms
+[WL] step 7: memory (4 MiB malloc pattern verify)
+[WL] PASS 7: 4 MiB alloc+touch+verify sum=168960
+[WL] step 8: sequential programs (8x fork+execve+waitpid busybox true)
+[WL] PASS 8: 8/8 sequential exec children exited 0
+[WL] LANE04-WORKLOAD: FAIL 7/8
+WL_RC=1
+==D7==
+~ # [6n[1792142770.234] >>> send b'date +%s ; echo ==D8==\n'
+date +%s ; echo ==D8==
+1593561604
+==D8==
+~ # [6n[1792142770.335] >>> send b'time sleep 1 ; echo ==D9==\n'
+time sleep 1 ; echo ==D9==
+sh: time: not found
+==D9==
+~ # [6n[1792142770.485] >>> send b'date +%s ; echo ==D10==\n'
+date +%s ; echo ==D10==
+1593561605
+==D10==
+~ #[1792142770.586] >>> send b'/bin/spinsleep alt 300 4 ; echo ==D11==\n'
+ [6n/bin/spinsleep alt 300 4 ; echo ==D11==
+[SS] alt 1/4 spin=300ms sleep=313ms
+[SS] alt 2/4 spin=300ms sleep=316ms
+[SS] alt 3/4 spin=300ms sleep=313ms
+[SS] alt 4/4 spin=300ms sleep=318ms
+==D11==
+~ # [6n[1792142773.244] >>> send b'/bin/spinsleep hog 3000 & time sleep 2 ; echo ==D12==\n'
+/bin/spinsleep hog 3000 & time sleep 2 ; echo ==D12==
+sh: time: not found
+==D12==
+~ # [6n[1792142773.445] >>> send b'wait; echo HOG_DONE ; echo ==D13==\n'
+wait; echo HOG_DONE ; echo ==D13==
+[SS] hog start 3000ms target
+[SS] hog done actual=3000ms
+HOG_DONE
+==D13==
+[1]+  Done                       /bin/spinsleep hog 3000
+~ # [6n[1792142776.656] >>> send b'date +%s ; echo ==D14==\n'
+date +%s ; echo ==D14==
+1593561611
+==D14==
+~ # [6n[1792142776.757] >>> send b'exit\n'
+[1792142781.772] drained after final command — done
+[1792142781.772] done: commands_sent=15/15 bytes=4930
+
+[client] end of transcript

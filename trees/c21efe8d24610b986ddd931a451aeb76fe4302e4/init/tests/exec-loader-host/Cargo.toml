@@ -1,0 +1,22 @@
+[package]
+name = "init-exec-loader-host-tests"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone harness (same discipline as kernel/tests/r01a-host): keeps the
+# freestanding workspace layout out of this crate and hosts the production
+# init/src/elfplan.rs module by #[path] — no copied or rewritten logic.
+#
+# INVOCATION NOTE (lane-03 r2): cargo resolves .cargo/config.toml by
+# walking up from the CWD, and both lane03/ (unstable build-std) and
+# init/ (build.target = x86_64-unknown-none) poison a plain in-tree
+# cargo test invocation — the first links a second core (E0152), the second
+# compiles this std host crate for the bare-metal target. The merge
+# cannot be overridden crate-locally (build-std arrays concatenate).
+# Run from a directory OUTSIDE the worktree chain instead:
+#   cargo test --manifest-path <this file>     # e.g. from /c/Users/leo1l
+[workspace]
+
+[dependencies]
+veridian-shared = { path = "../../../shared" }

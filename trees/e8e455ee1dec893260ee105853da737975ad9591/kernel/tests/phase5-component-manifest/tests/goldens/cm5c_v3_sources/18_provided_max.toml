@@ -1,0 +1,26 @@
+manifest_version = "3.0"
+component_id = "org.example.cm5c.case-18-provided-max"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+provided_services = [
+    "org.example.service.p00",
+    "org.example.service.p01",
+    "org.example.service.p02",
+    "org.example.service.p03",
+    "org.example.service.p04",
+    "org.example.service.p05",
+    "org.example.service.p06",
+    "org.example.service.p07",
+    "org.example.service.p08",
+    "org.example.service.p09",
+    "org.example.service.p10",
+    "org.example.service.p11",
+    "org.example.service.p12",
+    "org.example.service.p13",
+    "org.example.service.p14",
+    "org.example.service.p15",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

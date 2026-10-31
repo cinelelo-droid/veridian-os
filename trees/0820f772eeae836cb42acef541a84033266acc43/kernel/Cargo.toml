@@ -1,0 +1,233 @@
+[package]
+name = "veridian-kernel"
+version.workspace = true
+edition.workspace = true
+
+[features]
+default = []
+# development-only concession pending the untyped-debit design; not a production capability
+vspace-map-anon = []
+boot-trace = []
+bringup-self-tests = []
+r01s-alloc-storm = []
+r01b-runtime-ipc = []
+r01c1-diagnose = []
+r01c1-runtime-mpmc = []
+r01c2-smp-migration = []
+r01d-tlb-ack = []
+r01d-tlb-ack-runtime = ["r01d-tlb-ack"]
+r01d-tlb-ack-timeout = ["r01d-tlb-ack"]
+r01e-tcb-pf-diagnostic = []
+r02a-madt-shadow = ["acpi"]
+r02a1-topology-reconcile = ["r02a-madt-shadow"]
+# R0.2B-I.LC: optional instrumentation for A.1 selected-target validation.
+# Selection itself is always applied on the A.1-only boot path.
+r02b-ilc-a1-selected-targets = ["r02a1-topology-reconcile"]
+r02b-ilc-mask-missing-bsp = ["r02b-ilc-a1-selected-targets"]
+r02b-ilc-selected-apic-sentinel = ["r02b-ilc-a1-selected-targets"]
+r02b-ilc-duplicate-apic = ["r02b-ilc-a1-selected-targets"]
+r02b-ilc-sparse-targets = ["r02b-ilc-a1-selected-targets"]
+r02b-ilc-mask-out-of-range = ["r02b-ilc-a1-selected-targets"]
+r02b-i1-logical-topology = ["r02a1-topology-reconcile"]
+r02b-i2-bootstrap-slot = ["r02b-i1-logical-topology"]
+r02b-i2-fi-stale-epoch = ["r02b-i2-bootstrap-slot"]
+r02b-i2-fi-apic-mismatch = ["r02b-i2-bootstrap-slot"]
+r02b-i2-fi-timeout = ["r02b-i2-bootstrap-slot"]
+r02b-i2-fi-invalid-version = ["r02b-i2-bootstrap-slot"]
+r02b-i3a-bootstrap-deadline = ["r02b-i2-bootstrap-slot"]
+r02b-i3a-fi-clock-unavailable = ["r02b-i3a-bootstrap-deadline"]
+r02b-i3a-fi-invalid-frequency = ["r02b-i3a-bootstrap-deadline"]
+r02b-i3a-fi-timeout-after-sipi = ["r02b-i3a-bootstrap-deadline"]
+r02b-i3a-fi-timeout-before-rust = ["r02b-i3a-bootstrap-deadline"]
+r02b-i3a-fi-timeout-before-online = ["r02b-i3a-bootstrap-deadline"]
+# R0.2B-I.3A-F.0: HPET discovery/ownership/MMIO prerequisite (no TSC calibration).
+r02b-i3af0-hpet = ["acpi"]
+r02b-i3af0-hpet-absent = ["r02b-i3af0-hpet"]
+r02b-i3af0-hpet-table-invalid = ["r02b-i3af0-hpet"]
+r02b-i3af0-hpet-mmio-map-failed = ["r02b-i3af0-hpet"]
+r02b-i3af0-hpet-disabled = ["r02b-i3af0-hpet"]
+r02b-i3af0-hpet-counter-stalled = ["r02b-i3af0-hpet"]
+r02b-i3af0-hpet-period-zero = ["r02b-i3af0-hpet"]
+# R0.2B-I.3A-F.0W: ACPI PM Timer pre-IF watchdog (no HPET enable).
+r02b-i3af0w-pm-timer = ["acpi"]
+r02b-i3af0w-fadt-absent = ["r02b-i3af0w-pm-timer"]
+r02b-i3af0w-fadt-invalid = ["r02b-i3af0w-pm-timer"]
+r02b-i3af0w-pm-address-invalid = ["r02b-i3af0w-pm-timer"]
+r02b-i3af0w-pm-unsupported-space = ["r02b-i3af0w-pm-timer"]
+r02b-i3af0w-pm-map-failed = ["r02b-i3af0w-pm-timer"]
+r02b-i3af0w-pm-stalled = ["r02b-i3af0w-pm-timer"]
+r02b-i3af0w-pm-width-invalid = ["r02b-i3af0w-pm-timer"]
+r02b-i3af0w-pm-conflict = ["r02b-i3af0w-pm-timer"]
+# R0.2B-I.3A-F.0E: transactional temporary HPET enable (no TSC calibration).
+r02b-i3af0e-hpet-temp-enable = ["r02b-i3af0-hpet", "r02b-i3af0w-pm-timer"]
+r02b-i3af0e-watchdog-unavailable = ["r02b-i3af0e-hpet-temp-enable"]
+r02b-i3af0e-legacy-replacement-active = ["r02b-i3af0e-hpet-temp-enable"]
+r02b-i3af0e-comparator-enabled = ["r02b-i3af0e-hpet-temp-enable"]
+r02b-i3af0e-enable-write-ignored = ["r02b-i3af0e-hpet-temp-enable"]
+r02b-i3af0e-enable-readback-mismatch = ["r02b-i3af0e-hpet-temp-enable"]
+r02b-i3af0e-hpet-counter-stalled = ["r02b-i3af0e-hpet-temp-enable"]
+r02b-i3af0e-restore-write-ignored = ["r02b-i3af0e-hpet-temp-enable"]
+r02b-i3af0e-restore-readback-mismatch = ["r02b-i3af0e-hpet-temp-enable"]
+# R0.2B-I.3A-F: calibrate invariant TSC against temporary HPET enable.
+r02b-i3af-hpet-tsc-calibration = [
+    "r02b-i3a-bootstrap-deadline",
+    "r02b-i3af0e-hpet-temp-enable",
+]
+r02b-i3af-hpet-period-zero = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-hpet-target-overflow = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-tsc-nonmonotonic = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-hpet-backwards = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-calculation-overflow = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-frequency-zero = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-calibration-unstable = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-watchdog-expired = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-restore-unproven = ["r02b-i3af-hpet-tsc-calibration"]
+acpi = []
+pci = ["acpi"]
+gpu-discovery = ["pci"]
+iommu = ["acpi", "pci"]
+iommu-smoke = ["iommu", "gpu-discovery"]
+iommu-program = ["iommu-smoke"]
+iommu-program-confirm = ["iommu-program"]
+# Phase 4: transport-neutral VirtIO core/queue/device-model port (S1).
+# Dependency-free; concrete PCI/DMA binding is gated separately (pci-program, S2).
+virtio = ["pci", "iommu"]
+pci-program = ["pci", "virtio", "iommu-program"]
+storage-d1 = ["pci-program"]
+# Lane-08 virtio-net MVP: kernel-side virtio-net bring-up (probe, broker
+# grant, VT-d domain + context for the net BDF, split rx/tx queues, MAC
+# readout, ARP tx -> bounded rx poll). Default off — only the `virtio-net`
+# QEMU profile supplies the device.
+virtio-net = ["pci-program"]
+hypervisor-common = []
+# Phase 5: Guest Control Protocol no_std port (wire + state). Dependency-free;
+# transport + inprocess remain userland. Sealed source: b82993ae.
+guest-control = []
+# Lane 05 (linux-bridge) / phase 11.5 draft: GCP-EXEC exec extension frames
+# (EXEC_COMMAND/EXEC_OUTPUT payload schemas + adapter glue + ENOSYS stub
+# dispatch). PROPOSAL ONLY — default off; no execution path exists.
+gcp-exec = ["guest-control", "veridian-shared/gcp-exec"]
+# Lane 05 QEMU-reachable GCP transport: binds a GuestChannel to the
+# machine's physical COM2 (0x2F8, polled) so a host-side tool behind a
+# QEMU second `-serial` chardev can run the HELLO/exec session end-to-end
+# without a nested guest. BSP-idle-loop pump; fail-closed SKIP when the
+# port is absent. Combine with `gcp-exec` for the exec surface; without it
+# extension frames stay refused per the draft contract.
+gcp-serial = ["guest-control"]
+hypervisor-vmx = ["hypervisor-common"]
+hypervisor-svm = ["hypervisor-common"]
+hypervisor = ["hypervisor-vmx", "hypervisor-svm"]
+hypervisor-smoke = ["hypervisor"]
+hypervisor-linux-smoke = ["hypervisor"]
+linux-guest-debug = ["hypervisor-linux-smoke"]
+linux-guest-embedded-payload = ["hypervisor-linux-smoke"]
+# Lane04 / constrained-host profile: the audited default keeps the 128 MiB
+# Phase-11.5 guest window; this opt-in selects 96 MiB so the guest fits the
+# 256 MiB QEMU envelope mandated for shared-machine lane runs (the PMM then
+# only exposes ~114 MiB of order-10-capable frames). Still above the ~66 MiB
+# floor implied by the fixed initramfs GPA (0x0400_0000 + payload size).
+linux-guest-96m = ["hypervisor-linux-smoke"]
+# Lane04 scheduling-latency validation: during the SVM Linux-guest run,
+# arm a host LAPIC periodic timer (10 ms, vector 32) + the SVM physical-
+# INTR intercept + host IF so every LAPIC tick pulls a #VMEXIT out of a
+# CPU-spinning guest. The exit loop's PIT accumulator then injects accrued
+# IRQ0 at real cadence instead of accumulating debt until the guest's next
+# HLT (baseline evidence: 'hog start/done 3000ms' on adjacent serial lines
+# followed by pending=255 burst). Default off — opt-in audit surface.
+linux-guest-preempt = ["hypervisor-linux-smoke"]
+
+# Phase 5 / C4: component manifest subsystem (declarative, fail-closed).
+# Adds sha2 (no_std, default-features=false) as the sole authorized Cargo.lock
+# addition per architect decision Q2 (PHASE5_C4_DESIGN_APPROVED).
+component-manifest = ["dep:sha2"]
+
+# R0.2B-I.3A-R2: linearizable post-INIT admission and terminalization.
+# The normative R2 profile IS the I.3A-F profile, so it depends on
+# r02b-i3af-hpet-tsc-calibration (transitively r02b-i3a-bootstrap-deadline ->
+# r02b-i2-bootstrap-slot -> r02b-i1-logical-topology -> r02a1-topology-reconcile
+# -> r02a-madt-shadow -> acpi).
+r02b-i3ar2-linearizable = ["r02b-i3af-hpet-tsc-calibration"]
+# R2 fault-injection sub-features (post-authorization helping pauses, late AP).
+r02b-i3ar2-fi-ap-pause-after-authorization = ["r02b-i3ar2-linearizable"]
+r02b-i3ar2-fi-ap-pause-after-a1-effects    = ["r02b-i3ar2-linearizable"]
+r02b-i3ar2-fi-ap-pause-after-tlb-effects   = ["r02b-i3ar2-linearizable"]
+r02b-i3ar2-fi-late-ap-after-terminal       = ["r02b-i3ar2-linearizable"]
+
+# Phase 11 / C2 (RATIFIED-AMENDED 2026-09-07): priority-inheritance donation
+# core. Entirely feature-gated — the default profile carries no PI code and
+# must stay bit-identical to the pre-gate binary. Enablement of the feature
+# in the default profile is a separate, architect-ratified step.
+pi-inheritance = []
+# Phase 11 / C2-D5: highest-effective-first delivery order for endpoint
+# queues (FIFO retained among equal effective priorities). Lands on top of
+# the donation core and is never enabled without it.
+pi-inheritance-order = ["pi-inheritance"]
+
+# LANE-09 live spawn-rollback evidence: records-live serial prints on
+# VSpace register/destroy so a scripted init-side failed-spawn run
+# (init feature of the same name, forwarded by create-disk.ps1) can be
+# asserted against CREATED_VSPACES state on the serial log. Default off;
+# production builds print nothing extra.
+lane09-spawn-rollback-probe = []
+
+# LANE-09 live frame-exhaustion evidence (the audit's remaining OOM gap):
+# a kernel-side probe (mm/exhaustion_probe.rs) runs right after mm::init
+# and drains the PMM through the real order-0 alloc path to a clean
+# refusal - drained-state bookkeeping check, still-drained re-refusal,
+# alive marker, bounded free+realloc recovery, free-all - printing an
+# ordered [LANE09] frame-exhaustion marker chain for the
+# Lane-04 residual-wedge watchdog: on ~15 s of COM1 silence, dump every
+# TCB + core-queue snapshot straight to the UART via raw OUTB bytes (no
+# SERIAL lock, try_lock everywhere) so a mid-print stall names its thread.
+l04-stall-dump = []
+# lane09-frame-exhaust QEMU profile. Default off; production boots carry
+# no probe code. Kernel-only feature: create-disk.ps1 forwards
+# -KernelFeatures verbatim to the kernel build, no init side exists.
+lane09-frame-exhaustion-probe = []
+
+# Lane-06 stack-guard live probe (NON-terminal): after the mm::init
+# guard install, arms the production usercopy-recovery window around a
+# one-instruction store into the deepest byte of KERNEL_STACKS[255]'s
+# guard band and cpu1's DF-IST band. A working guard turns each store
+# into a kernel #PF at exactly the armed VA, redirected to a recovery
+# label ([STACK-GUARD-PROBE] armed → [#PF DEBUG] ×2 → fault-caught ×2 →
+# verdict=PASS); a missing guard lets the store land → verdict=FAIL,
+# which is a gate reject token. Boot then continues normally.
+# Default off; production builds carry no probe code.
+lane06-stack-guard-probe = []
+# Lane-06 AP-side guard evidence (NON-terminal): each AP translate()s
+# its own DF-IST band + its idle KERNEL_STACKS band and prints
+# [STACK-GUARD-AP] mapped=no — proves per-core bands are unmapped on the
+# core that faults on them. Boot continues; default markers unaffected.
+lane06-stack-guard-apcheck = []
+
+# Lane-06 wedge forensics (OPT-IN diagnostic): a timer-tick driven serial
+# heartbeat — '[HB] c<cpu> t=<local_ticks> cur=<thread-idx|-> rq=<ready>'
+# per core every ~2 s of that core's tick domain. Purpose: after a shell/
+# console mid-print stall, continuing [HB] lines prove the per-core
+# scheduler+timer+SYS_PRINT path is alive (wedge is in the shell/console
+# threads or their notification pairing), while missing beats on a core
+# (or everywhere) pin a dead core/serial path instead. try_lock on SERIAL
+# — never spins in IRQ context; a contended beat is skipped. Default
+# builds are bit-identical (all code cfg'd out).
+lane06-hb = []
+
+# LANE-09 guest-reachable bug-fix evidence (the map_page shootdown
+# panic): enables the AP3 ACK-withhold arm and runs
+# mm::tlb::run_lane09_map_shootdown_probe once after SMP bring-up —
+# a real post-map shootdown timeout through map_page on the kernel
+# VSpace must now return typed MapError.ShootdownFailed with the leaf
+# rolled back (pre-fix this panicked the kernel). Ordered [LANE09]
+# map-shootdown markers -> verdict=PASS, then the boot continues as the
+# liveness proof. Pair with -Markers lane09-map-shootdown -Smp 4
+# (needs AP3 online). Default off; production boots carry no probe code.
+lane09-map-shootdown-probe = []
+
+[dependencies]
+veridian-shared = { path = "../shared" }
+spin = "0.9"
+log = "0.4"
+heapless = { version = "0.8", default-features = false }
+# Phase 5 / C4: SHA-256 for component manifest fingerprints (architect-authorized
+# sole Cargo.lock addition per Q2). no_std, no-alloc.
+sha2 = { version = "0.10.9", default-features = false, features = ["force-soft"], optional = true }

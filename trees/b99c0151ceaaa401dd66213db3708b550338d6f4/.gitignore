@@ -1,0 +1,63 @@
+target/
+target_check/
+target-kernel-check/
+target-host-tests/
+target-clippy/
+__pycache__/
+disk.img
+*.img
+*.raw
+!kernel/src/font8x16.raw
+*.log
+# Hardening gate evidence logs are tracked (gate proof).
+!kernel/docs/hardening/logs/**/*.log
+# Lane06/milestone gate evidence serial logs are tracked (regression cadence).
+!kernel/logs/milestone/*.serial.log
+!kernel/logs/lane06/*.serial.log
+# Lane02 storage gate evidence serial logs are tracked (same cadence).
+!kernel/logs/lane02/*.serial.log
+scratch/qemu-*.txt
+qemu_out.txt
+run_temp.ps1
+target-r2/
+target-r2-fuzz/
+# R2 evidence serial logs are tracked (they are the classification evidence).
+!kernel/logs/r02bi3ar2/**/*.log
+# R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
+kernel/logs/r02bi3ar2/**/build-stage/
+kernel/logs/r02bi3ar2/**/esp/
+kernel/logs/r02bi3ar2/**/ovmf/
+
+# Build artifacts under the R2 matrix (serial logs are the evidence).
+kernel/logs/r02bi3ar2/matrix/**/build_boot*.log
+target-faults/
+target-faults*
+target-prod*/
+target-static-*/
+
+# WS4 integration evidence logs are tracked (classification evidence).
+!kernel/logs/ws4/**/*.log
+# Phase 3 evidence serial logs are tracked (boot matrix + IOMMU evidence).
+!kernel/logs/phase3/**/*.log
+target-phase3/
+target-phase3-*/
+target-phase4/
+target-phase4-*/
+target-phase3-*.nm
+target-phase4-*.nm
+# Phase 4 evidence serial logs are tracked (boot matrix + IOMMU/virtio evidence).
+!kernel/logs/phase4/**/*.log
+# Phase 4 matrix run staging (build outputs, not evidence).
+kernel/logs/phase4/matrix/**/build-stage/
+kernel/logs/phase4/matrix/**/esp/
+kernel/logs/phase4/matrix/**/ovmf/
+kernel/logs/phase4/matrix/**/disks/
+target-phase5/
+kernel/tests/phase4-fuzz/fuzz/corpus/
+
+# Apex e2e evidence logs are tracked (boot/test classification evidence).
+!kernel/logs/apex/**
+!kernel/logs/apex/**/*.log
+
+# Lane 12 syscall-e2e evidence serial logs are tracked (BOOTED rung proof).
+!kernel/logs/lane12/**/*.log

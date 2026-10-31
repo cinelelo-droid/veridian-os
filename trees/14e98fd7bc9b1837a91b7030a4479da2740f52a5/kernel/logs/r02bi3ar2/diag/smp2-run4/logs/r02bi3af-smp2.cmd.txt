@@ -1,0 +1,9 @@
+timestamp_start=2026-08-07T15:53:02+01:00
+features=r02b-i3af-hpet-tsc-calibration
+smp=2
+timeout_s=90
+command=qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35 -m 256M -smp 2 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt/kernel/logs/r02bi3ar2/diag/smp2-run1/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt/kernel/logs/r02bi3ar2/diag/smp2-run4/ovmf/OVMF_VARS-r02bi3af.fd -display none
+timestamp_end=2026-08-07T15:54:32+01:00
+exit_status=124
+timeout_status=timed_out
+log_sha256=32b9849e6acd012f92982e23a409f5398625a9fcf4a3d9c174de3f332a574741

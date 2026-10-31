@@ -1,0 +1,98 @@
+# l18 sysroot/cargo-home remap measurement - lane18 (ci-repro) round r2
+# Tree under test: lane/18-ci-repro @ post-FF-merge of integration/native-alpha
+#   06f75be. Toolchain nightly-2026-09-02, rustc 1.100.0-nightly (5db7f4be8),
+#   cargo 1.100.0-nightly (e8cb624d5), GNU tar 1.35, PowerShell 5.1.
+# Scanner: tools/repro-pathscan.py (drive-letter absolute-path buckets).
+#
+# QUESTION: does -RemapPathPrefix veridian give bit-identity across DIFFERENT
+#   MACHINES (different user/toolchain/install roots), not just different
+#   checkout paths? rustc does NOT auto-remap the sysroot for -Zbuild-std
+#   (no /rustc/<hash> virtual paths observed in any artifact - verified).
+#
+# ---------------- baseline leaks (workspace remap only) -------------------
+# Artifacts built with create-disk.ps1 -RemapPathPrefix veridian BEFORE the
+# sysroot extension. Checkout path already clean (0 'veridian-wt' strings);
+# machine-local prefixes leak raw:
+#
+#   artifact                 cargo-home  rustup-sysroot  total-abs-strings
+#   veridian-bootloader.efi         33            62           95
+#   veridian-kernel                 44           199          243
+#   veridian-kernel.bin              3            37           40   <- flat bin!
+#   init                             7           262          269
+#   registry                         7           246          253
+#   llm_agent                        7           393          400
+#   vision_agent                     7           286          293
+#   ---------------------------------------------------------------
+#   TOTAL                          108          1485         1593
+#
+# kernel.bin carries path strings because panic Location file!() strings live
+# in .rodata, not debug sections - objcopy -O binary cannot strip them.
+# Example strings (kernel ELF):
+#   C:\Users\leo1l\.rustup\toolchains\nightly-2026-09-02-x86_64-pc-windows-msvc
+#       \lib\rustlib\src\rust\library\core\src\slice\mod.rs        (129x core)
+#   C:\Users\leo1l\.cargo\registry\src\index.crates.io-<hash>
+#       \heapless-0.8.0\src\lib.rs
+#
+# ------------------------- the fix ----------------------------------------
+# create-disk.ps1 -RemapPathPrefix now appends, per cargo invocation:
+#   --remap-path-prefix=<rustc --print sysroot>=sysroot
+#   --remap-path-prefix=<$env:CARGO_HOME or ~\.cargo>=cargo
+# each in \ and / spellings AND in junction-target-resolved spelling
+# (rustc embeds canonicalized paths: verified - RUSTUP_HOME junction and even
+# rustc.exe invoked THROUGH a junction still report/embed the resolved real
+# path; junctions alone cannot simulate a second machine).
+#
+# ----------------------- after-scan (same machine) -------------------------
+# Rebuilt lane18 with the extended remap; repro-pathscan over all 7 binaries:
+#   machine-local absolute strings: 0 in every artifact
+#   residual 'other' strings: 3 total - "s://github.com/rust-lang/llvm-project
+#     .git <sha>" lld version banner (machine-independent content, not a path)
+#   canonical roots now embedded instead (kernel ELF):
+#     sysroot\lib\rustlib\src\rust\library\core\src\...   (199 'sysroot' hits)
+#     cargo\registry\src\index.crates.io-<hash>\heapless-0.8.0\...
+#     veridian\...  (workspace comp_dir + sources, unchanged behavior)
+#
+# ------------- cross-prefix bit-identity proof (real dirs) -----------------
+# Simulated machine B with REAL DIRECTORY COPIES at different prefixes
+# (junctions resolve away - canonicalization defeats them, see above):
+#   B sysroot   : C:\Users\leo1l\Haze\repos\veridian-wt\l18-machB\toolchain\
+#                 nightly-2026-09-02-x86_64-pc-windows-msvc   (1.2 GB copy)
+#   B cargo home: ...\l18-machB\cargo-home   (75 MB registry copy)
+# B build env   : PATH=<machB toolchain>\bin;...  CARGO_HOME=<machB cargo-home>
+#   (cargo/rustc resolved to the copied toolchain; create-disk's own
+#   `rustc --print sysroot` then returns the machB prefix, so the remap list
+#   adapts per machine - that is the design working, not a constant.)
+# A = lane18 real homes (.rustup + .cargo); both: -RemapPathPrefix veridian.
+#
+#   artifact                 A sha256 == B sha256 ?
+#   veridian-bootloader.efi  eadbd2d9f9d4e6e0c4dbc58ea1f6d259270e1f9633d656b53375457cded7bbbb  MATCH
+#   veridian-kernel          0b16aaca41c63e60ef7e04dd192e93b8afdd622b11e05583546aff4f397d90cd  MATCH
+#   veridian-kernel.bin      052d88bd18da1464ab72d0eb41d805fdf579b7b6a128b9fa620cb0f1147b3439  MATCH
+#   init                     6cc06c38acd354e2435917b2a76feb3c54b13b8c910bf8563f332ab9ff3a7b70  MATCH
+#   registry                 612c4c6f388adf355ba2d279114cb05f97000b42f9eb668ff855f7840261bae1  MATCH
+#   llm_agent                7036974d45cb68e43c834c4684cd0909c31944f8db0b846f9ff30f41c8668a37  MATCH
+#   vision_agent             dc70ef759388364da31d40c9c2b37db1e714284e19d4c7a3c6d4ec521b75fc14  MATCH
+#   initramfs.tar            d18e1a481143e2cecf0997632f640e39d50d5c32c08ffa680e22900739e95f92  MATCH
+#   disk.img                 3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351  MATCH
+#   (identical to target/hash-A-normal.txt vs target/hash-B-machB.txt diff: 0 lines)
+#   string scan of B artifacts: 'l18-machB'=0 'veridian-wt'=0 'C:\Users\leo1l'=0
+#
+# => with -RemapPathPrefix, identical source + pinned toolchain produce
+#    byte-identical release artifacts regardless of checkout path AND
+#    machine-local sysroot/cargo-home prefix. Remaining cross-machine deltas
+#    would only come from different rustc/tar/python VERSIONS (pinned by
+#    rust-toolchain.toml; tar dialect pinned by create-disk detection).
+#
+# ------------------------------ caveats -----------------------------------
+# 1. Guarantee class: same source commit + same pinned toolchain => identical
+#    bytes across machine path prefixes. NOT claimed across toolchain
+#    versions or host OSes.
+# 2. 'other' residual: lld/git URL banner strings are machine-independent.
+# 3. Bootloader .efi now also remapped (was already path-independent via PE
+#    normalization; remap additionally canonicalizes its CodeView/DWARF-ish
+#    embedded source paths - baseline showed 95 absolute strings inside).
+# 4. Remapped builds are NOT byte-identical to non-remapped builds (kernel
+#    ELF 14,007,584 B vs 14,023,208 B unremapped - different string table).
+#    Pick one mode per release channel; ci-merge-gate.ps1 uses canonical mode.
+# 5. Junction/reparse coverage: remap list includes each prefix's resolved
+#    target spelling so paths spelled either way canonicalize identically.

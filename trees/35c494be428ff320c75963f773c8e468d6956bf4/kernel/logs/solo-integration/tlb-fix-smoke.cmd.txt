@@ -1,0 +1,22 @@
+timestamp=2026-09-03T15:05:00Z
+runner=architect-solo-phase
+change=TLB shootdown audit fixes: TLB-1 (unmap_page panics on shootdown timeout -> Result<PhysAddr, UnmapError> propagation, no-reclaim honored), TLB-2 (AB-BA THREADS<->TLB_COORDINATOR: coordinator dropped before mark_inactive_threads_stale; delete_thread releases THREADS/CORE_QUEUES before the stack unmap), TLB-3 (ACK_FOR_ID tags acknowledgements with the request identity; completion requires the current id, stale acks time out fail-closed)
+kernel_features=default
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=1 ovmf=4M timeout=180s
+exit_status=124 (expected kill; kernel alive, userspace active)
+verdict=PASS — behaviour identical to baseline
+evidence=
+  registry IPC served: 42463 calls (baseline 42215 / adr5 42497)
+  full boot chain; zero [FATAL]/KERNEL PANIC/panicked
+  SYS_FRAME_UNMAP negative path exercised through the new NotMapped branch
+gates=
+  build default/selftests/storm/r01d-tlb-ack+r01c2 profiles EXIT:0
+  clippy default + iommu-program,pci-program EXIT:0
+  r01a-host (neutral CWD, canonical 4 skips): 920/0/19/4
+audit_findings=
+  TLB-1 high: unmap_page panic on shootdown timeout (vmm.rs) — syscall-reachable kernel death; violated the R0.1D no-reclaim contract -> FIXED (Result + no-reclaim free policy in delete_thread/release_provisioned_user_stack/FRAME_UNMAP/FRAME_PROTECT)
+  TLB-2 critical: AB-BA deadlock — delete_thread held THREADS across unmap (THREADS->TLB_COORDINATOR) while shootdown completion took THREADS under the coordinator -> FIXED both directions
+  TLB-3 medium: check-then-ack race in acknowledge_local — a handler delayed past a request's timeout could satisfy a NEW request's mask -> FIXED (ACK_FOR_ID)
+  TLB-4 info: AP TLB registration happens during AP online transition before idle/user execution (smp.rs 1715/1893/2227) — verified by design, no unregistered-running window found
+  TLB-5 info: TLB_ACK_SPIN_LIMIT=2M fixed spin may spuriously time out on slow virt; with TLB-1 the outcome is a fail-closed syscall error — acceptable, noted

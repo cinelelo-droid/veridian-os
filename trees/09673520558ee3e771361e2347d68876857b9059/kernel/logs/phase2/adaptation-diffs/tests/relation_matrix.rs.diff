@@ -1,0 +1,125 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/relation_matrix.rs	2026-07-15 13:35:59.513404400 +0100
++++ kernel/tests/r01a-host/src/pm_tests/relation_matrix.rs	2026-08-15 16:50:36.303256700 +0100
+@@ -9,16 +9,16 @@
+ //! - Contains and ChildOf are exact inverses.
+ //! - Self-edges are rejected by the builder (even when same-kind would allow AliasOf).
+ 
+-use veridian_platform_model::attributes::{
++use crate::platform::attributes::{
+     ArchitectureClass, BusClass, DeviceCapabilities, DeviceClass, DeviceLocator, EnabledState,
+     InterruptDomainClass, MemoryAttributes, MemoryKind,
+ };
+-use veridian_platform_model::builder::PlatformGraphBuilder;
+-use veridian_platform_model::error::PlatformError;
+-use veridian_platform_model::node::NodeKind;
+-use veridian_platform_model::provenance::Provenance;
+-use veridian_platform_model::relation::{Relation, RelationKind};
+-use veridian_platform_model::{GraphId, PlatformNode};
++use crate::platform::builder::PlatformGraphBuilder;
++use crate::platform::error::PlatformError;
++use crate::platform::node::NodeKind;
++use crate::platform::provenance::Provenance;
++use crate::platform::relation::{Relation, RelationKind};
++use crate::platform::{GraphId, PlatformNode};
+ 
+ const ALL_NODE_KINDS: [NodeKind; 9] = [
+     NodeKind::Cpu,
+@@ -190,7 +190,7 @@
+ /// The variant mutates only the identity key field for that kind.
+ fn make_node_variant(kind: NodeKind, variant: u32) -> PlatformNode {
+     match kind {
+-        NodeKind::Cpu => PlatformNode::Cpu(veridian_platform_model::node::CpuNode::new(
++        NodeKind::Cpu => PlatformNode::Cpu(crate::platform::node::CpuNode::new(
+             0,
+             0x1000 + variant as u64,
+             EnabledState::Enabled,
+@@ -199,7 +199,7 @@
+             p(),
+         )),
+         NodeKind::MemoryRegion => {
+-            PlatformNode::MemoryRegion(veridian_platform_model::node::MemoryRegionNode::new(
++            PlatformNode::MemoryRegion(crate::platform::node::MemoryRegionNode::new(
+                 0x1000 + (variant as u64) * 0x1000,
+                 0x1000,
+                 MemoryKind::Usable,
+@@ -207,13 +207,13 @@
+                 p(),
+             ))
+         }
+-        NodeKind::Numa => PlatformNode::Numa(veridian_platform_model::node::NumaNode {
++        NodeKind::Numa => PlatformNode::Numa(crate::platform::node::NumaNode {
+             domain_id: variant,
+             enabled: EnabledState::Enabled,
+             provenance: p(),
+         }),
+         NodeKind::InterruptDomain => {
+-            PlatformNode::InterruptDomain(veridian_platform_model::node::InterruptDomainNode {
++            PlatformNode::InterruptDomain(crate::platform::node::InterruptDomainNode {
+                 domain_id: variant,
+                 class: InterruptDomainClass::Global,
+                 supports_edge: true,
+@@ -224,7 +224,7 @@
+                 provenance: p(),
+             })
+         }
+-        NodeKind::Timer => PlatformNode::Timer(veridian_platform_model::node::TimerSourceNode {
++        NodeKind::Timer => PlatformNode::Timer(crate::platform::node::TimerSourceNode {
+             timer_id: variant,
+             scope: 0,
+             frequency_hz: Some(1_000_000),
+@@ -233,7 +233,7 @@
+             per_cpu: false,
+             provenance: p(),
+         }),
+-        NodeKind::Bus => PlatformNode::Bus(veridian_platform_model::node::BusNode {
++        NodeKind::Bus => PlatformNode::Bus(crate::platform::node::BusNode {
+             bus_id: variant,
+             class: BusClass::Platform,
+             addressing_domain: 0,
+@@ -241,7 +241,7 @@
+             dma_capable: false,
+             provenance: p(),
+         }),
+-        NodeKind::Device => PlatformNode::Device(veridian_platform_model::node::DeviceNode::new(
++        NodeKind::Device => PlatformNode::Device(crate::platform::node::DeviceNode::new(
+             DeviceClass::Virtual,
+             DeviceLocator::Virtual {
+                 transport: 0,
+@@ -250,7 +250,7 @@
+             DeviceCapabilities::from_bits(0),
+             p(),
+         )),
+-        NodeKind::Iommu => PlatformNode::Iommu(veridian_platform_model::node::IommuUnitNode {
++        NodeKind::Iommu => PlatformNode::Iommu(crate::platform::node::IommuUnitNode {
+             unit_id: variant,
+             input_address_width: 48,
+             output_address_width: 48,
+@@ -259,8 +259,8 @@
+             page_size_mask: 1u32 << 12,
+             provenance: p(),
+         }),
+-        NodeKind::Firmware => PlatformNode::Firmware(veridian_platform_model::node::FirmwareNode {
+-            source: veridian_platform_model::provenance::FirmwareSource::Acpi,
++        NodeKind::Firmware => PlatformNode::Firmware(crate::platform::node::FirmwareNode {
++            source: crate::platform::provenance::FirmwareSource::Acpi,
+             source_instance: 0,
+             source_object: variant as u64,
+             object_tag: 0x41435049, // 'ACPI'
+@@ -365,7 +365,7 @@
+     let numa = b.add_node(make_node(NodeKind::Numa)).unwrap();
+     let numa2 = b
+         .add_node(PlatformNode::Numa(
+-            veridian_platform_model::node::NumaNode {
++            crate::platform::node::NumaNode {
+                 domain_id: 99,
+                 enabled: EnabledState::Enabled,
+                 provenance: p(),
+@@ -374,7 +374,7 @@
+         .unwrap();
+     let fw = b.add_node(make_node(NodeKind::Firmware)).unwrap();
+     let dev = b.add_node(make_node(NodeKind::Device)).unwrap();
+-    let dev2_node = veridian_platform_model::node::DeviceNode::new(
++    let dev2_node = crate::platform::node::DeviceNode::new(
+         DeviceClass::Platform,
+         DeviceLocator::Virtual {
+             transport: 3,

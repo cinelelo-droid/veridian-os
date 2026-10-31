@@ -1,0 +1,34 @@
+timestamp=2026-09-03T16:35:00Z
+runner=architect-solo-phase
+change=service-layer ABI audit fixes: REG-3 set_affinity (kernel reads RDI as TCB cap cptr, wrapper passed a TID — every userspace affinity call failed at lookup) + latent ipc_send R12 struct-pointer bug
+kernel_features=bringup-self-tests (kernel unchanged this round)
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=1 ovmf=4M timeout=300s
+exit_status=124 (expected kill; kernel alive, userspace active)
+verdict=PASS
+fixes=
+  REG-3 (high, live): libveridian set_affinity(target_tid, mask) passed a
+    TID in RDI; the T7-hardened kernel resolves RDI as a TCB capability
+    cptr. All three llm worker pins failed with "invalid capability
+    pointer" (fail-closed by luck of slot layouts, not design). FIXED:
+    wrapper takes tcb_cptr; llm pins workers via their TCB caps. The
+    r01c2 fixture (feature-gated) is now semantically correct as-is: the
+    receiver is a loader-born thread with no TCB object, so rejection at
+    lookup is exactly the capability statement the fixture intends.
+  ipc_send (latent, same class as REG-2): R12 pointed at
+    [Option<Capability>; 3] structs; the kernel expects [u64; N] cptrs.
+    No current callers (ipc_call extracts correctly), fixed anyway.
+  audit-clean: ipc_call, ipc_receive(+zero-copy), tcb_create/configure/
+    start, signal, wait, vspace_map_frame, print, virtio_* wrappers all
+    match the kernel ABI.
+boot_evidence=
+  3 x "[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU"
+  — the cap now RESOLVES (lookup + isolation pass) and the scheduler
+  correctly rejects AP_CPU_MASK=0b1110 at smp=1 (only CPU 0 online); at
+  smp=4 the pins succeed. Previously: "invalid capability pointer".
+  [llm_agent] Heap initialized (pre-provisioned)!; SMP workers online: 3;
+  KV-cache + microtensor smokes PASS; vision heap + Vision Matrix Ready;
+  registry 10428 IPC; zero fatals.
+gates=
+  userspace builds: init, registry, llm_agent, vision_agent EXIT:0
+  r01a-host (neutral CWD, canonical 4 skips, RUST_MIN_STACK=16M): 920/0/19/4

@@ -1,0 +1,47 @@
+TIMESTAMP: 2026-09-28T02:10Z
+BASE: hoplite/parion-f1e092d0 @ de5264f2
+BRANCH: corr/cnode-gates-d1
+VERDICT: d-CG-1 FIXED — SYS_POLICY_INJECT (35) gains a Tcb+WRITE cptr in RDX and SYS_TCB_MIGRATE (37) in R10 (both previously spare, proven unread pre-amendment); both doors resolve the target (idx, gen) via bound_tcb_thread_idx and gate on ensure_tcb_target_isolation like every sibling TCB door; the raw thread_idx_by_tid target lookup is gone and the wire TID fields survive only as fail-closed consistency checks equal to the cap-bound tid. §13 amendment `cnode-gates-d1` baked into the manifest. Callers: libveridian policy_inject/tcb_migrate take the cptr; init + bootcheck wrappers pass it; gauntlet self-migration legs name the twins' own bound caps (BOOTCHECK_RX_TWIN_TCB_SLOT 44 / BOOTCHECK_WORKER_TWIN_TCB_SLOT 45, same shared CSpace root — no new ABI needed; escape clause not exercised). Census re-derivations at merged truth: kernel/src LoC 149,582 -> 149,631 (+49), syscall/ cluster 9,371 -> 9,420, init/src total 6,129 -> 6,130 (runtime.rs 520 -> 521), u64::MAX census 1257 -> 1263 (+6 fail-closed exits), door-probe census 11 -> 12 — all `Re-aim (cnode-gates-d1)` marked.
+GATES: all run from this worktree; verbatim tails below.
+
+=== GATE 1: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... ok
+test r_wave4_r2_rev1::tests::writer_census_kernel_wide ... ok
+test r_wave4_corr::tests::kernel_recount_measured ... ok
+
+test result: ok. 6362 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.37s
+
+=== GATE 2: bash tools/check-abi-freeze.sh
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== GATE 3: cargo check -p veridian-kernel --target x86_64-unknown-none (default)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.08s
+=== cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+=== cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+=== cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+=== cargo check -p veridian-shared
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+=== cargo check -p shell
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+=== cargo check -p userland_rt
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+=== cargo check -p assistant
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+=== cargo check -p init
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+=== cargo check -p registry
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+=== cargo check -p bootcheck
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+
+=== GATE 4: cd /tmp && cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+=== GATE 4: cargo test --manifest-path crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+=== GATE 4: cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

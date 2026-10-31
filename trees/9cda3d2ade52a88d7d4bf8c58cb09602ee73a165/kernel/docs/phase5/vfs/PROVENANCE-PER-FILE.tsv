@@ -1,0 +1,16 @@
+file	#[test]_seal	#[test]_drift	delta	classification
+src/client.rs	57	128	+71	added-tests
+src/error.rs	6	6	+0	unchanged
+src/fd_table.rs	11	38	+27	added-tests
+src/fs_mock.rs	78	78	+0	unchanged
+src/inprocess_transport.rs	74	87	+13	added-tests
+src/ipc.rs	115	146	+31	added-tests
+src/lib.rs	0	0	+0	unchanged
+src/memory.rs	22	22	+0	unchanged
+src/mock_transport.rs	24	41	+17	added-tests
+src/mount.rs	19	19	+0	unchanged
+src/namespace.rs	29	29	+0	unchanged
+src/path.rs	34	34	+0	unchanged
+src/security.rs	142	146	+4	added-tests
+src/server.rs	186	367	+181	added-tests
+src/types.rs	28	28	+0	unchanged

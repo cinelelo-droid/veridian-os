@@ -1,0 +1,23 @@
+{
+    "gate":  "ci-boot-smoke",
+    "mode":  "profile-matrix",
+    "worktree":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane05",
+    "tip":  "5101e1b7fbd6d5ead56ee294c5616e93a3af66e9",
+    "scripted_shell":  false,
+    "timestamp":  "2026-10-20T10:44:51.5274409+01:00",
+    "verdict":  "PASS",
+    "exit":  0,
+    "worst_exit_incl_advisory":  0,
+    "rows":  [
+                 {
+                     "name":  "gcp-exec",
+                     "verdict":  "PASS",
+                     "exit":  0,
+                     "advisory":  true,
+                     "markers_found":  12,
+                     "markers_total":  12,
+                     "reason":  "all 12 ordered markers observed; GCP wire driver verdict=PASS (HELLO + EXEC_COMMAND over COM2 chardev)",
+                     "log_dir":  "kernel\\logs\\lane05\\gcp-wire-r02\\profile-gcp-exec"
+                 }
+             ]
+}

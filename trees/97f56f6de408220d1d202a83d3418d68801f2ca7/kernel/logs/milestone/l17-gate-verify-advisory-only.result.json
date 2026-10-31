@@ -1,0 +1,23 @@
+{
+    "gate":  "ci-boot-smoke",
+    "mode":  "profile-matrix",
+    "worktree":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane17",
+    "tip":  "6a7d42c10928be06a72942babd50b1abd8ef2492",
+    "scripted_shell":  false,
+    "timestamp":  "2026-10-16T11:04:24.4393853+01:00",
+    "verdict":  "PASS",
+    "exit":  0,
+    "worst_exit_incl_advisory":  1,
+    "rows":  [
+                 {
+                     "name":  "linux-guest-96m",
+                     "verdict":  "FAIL",
+                     "exit":  1,
+                     "advisory":  true,
+                     "markers_found":  5,
+                     "markers_total":  15,
+                     "reason":  "BOOT_TIMEOUT: 5/15 markers in 100s; next expected: \u0027[HYP-LINUX] prepared guest RAM: 96 MiB\u0027",
+                     "log_dir":  "target\\ci\\l17-advisory-only\\profile-linux-guest-96m"
+                 }
+             ]
+}

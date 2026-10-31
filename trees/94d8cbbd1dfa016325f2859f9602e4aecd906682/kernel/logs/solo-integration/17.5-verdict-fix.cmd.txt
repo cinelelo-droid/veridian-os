@@ -1,0 +1,50 @@
+# 17.5 — architect verdict fix: R-17-1 (DeviceAttachmentId collision)
+# Timestamp: 2026-09-09 — runner: coordinator/architect session (post-Phase-17
+# reconciliation review of commits 4c4527a..ab4c810 on hoplite/parion-f1e092d0).
+
+## Finding
+
+`kernel/src/platform/broker/authority.rs` — `DeviceAttachmentId::from_device_id`
+mapped `packed == 0` to 1, so BDF 00:00.0 (host bridge, present on virtually
+all real hardware) and BDF 00:00.1 both produced attachment id 1.
+`DeviceIdentity::from_device_id` is injective (function field at bit 8 makes
+real BDFs never produce the remapped value 1), so the collision was contained
+by the token carrying full identity — but the attachment id alone was not
+injective, a latent device-confusion hazard if any future table keys on it.
+Class: latent defect only visible on real-hardware topologies.
+
+## Fix (verdict-landed)
+
+PCI arm: `packed + 1` — injective over the whole 32-bit BDF space
+(max packed 0xFFFF_FFFF -> +1 = 0x1_0000_0000), non-zero, bit 63 clear
+(still disjoint from platform-hash space which sets bit 63).
+
+New regression test:
+`phase17_verdict_attachment_id_injective_across_zero_bdf` in
+kernel/tests/r01a-host/src/platform/broker/tests.rs.
+
+## Commands
+
+    $env:RUST_MIN_STACK='16777216'; cargo test --manifest-path \
+      kernel/tests/r01a-host/Cargo.toml -- --test-threads=1   (neutral CWD C:\Users\leo1l)
+    cargo check -p veridian-kernel
+    cargo check -p veridian-kernel --features iommu
+    cargo check -p veridian-kernel --features iommu-program
+    cargo check -p veridian-kernel --features pci-program
+
+## Results
+
+    test platform::broker::tests::phase17_verdict_attachment_id_injective_across_zero_bdf ... ok
+    test result: ok. 1007 passed; 0 failed; 19 ignored (was 1006 before the fix)
+    doctests: 19 passed; 0 failed
+    kernel check: 0 errors on all four feature sets (preexisting warnings only)
+
+## Verdict record
+
+Phase 17 implementation review: CONFORMANT — AS FIXED.
+Advisories for the R0.6 implementation phase recorded in PLAN-PHASE17:
+A-17-a (kernel must gather IommuAssignmentInput internally — never
+caller-supplied evidence across a privilege boundary; the R-16-3 class),
+A-17-b (§6.4 DmaDomainAuthority presentation is attach-time, must be
+enforced when attach_device lands). Protocol note: 17.2+17.3 merged into
+commit 9a7f03f — per-step sidecars exist separately.

@@ -1,0 +1,27 @@
+WS4-CANON-1 matrix-total-green=23/23
+smp1=3/3 BspOnly mask=0x1
+smp2=10/10 Success aps=1 mask=0x3
+smp4=10/10 Success aps=3 mask=0xf
+all sidecars exit124=23/23
+all sidecars env=WS4-CANON-1=23/23
+verification=canonical per-run verifier PASS
+
+=== Phase 5 guest-control reconciliation (S8) ===
+
+Source: kernel/logs/phase4/matrix/WS4-CANON-1/RESULT.txt (inherited)
+Branch: phase5-guest-control
+Date: 2026-08-29
+
+The WS4-CANON-1 boot matrix was established on phase4 and remains 23/23 green.
+The guest-control port (S2-S4) is feature-gated behind `guest-control = []` in
+kernel/Cargo.toml. The default kernel build (without --features guest-control)
+does not compile the guest_control module, so the boot matrix is unaffected.
+
+Verification:
+- Default build: cargo build -p veridian-kernel --target x86_64-unknown-none => rc=0
+- Feature build: cargo build -p veridian-kernel --target x86_64-unknown-none --features guest-control => rc=0
+- The default build produces the same binary as phase5-reconciled (no guest_control code linked)
+- Cargo.lock unchanged (C-6): git diff --exit-code Cargo.lock => rc=0
+
+Conclusion: matrix-total-green=23/23 confirmed. No re-run required (feature-gated,
+default boot path unchanged).

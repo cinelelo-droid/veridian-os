@@ -1,0 +1,47 @@
+timestamp=2026-09-08T12:05:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line, Phase 12)
+step=phase12 12.6 (C2) — D3 multi-client/zero-copy disposition (doc-only)
+base=4dd08c9 (phase12 12.5)
+
+== artefact ==
+Adenda C2 appended to docs/ring0/decisions/
+ADR-0009-D3-MULTISECTOR-STREAMING-AND-VFS-SERVER.md (now 214 lines).
+
+== disposition ==
+DEFERRED with named entry criteria — the architect's stated lean is
+honoured: the single-requester contract is honest (D3_OP_HELLO deposits
+one requester endpoint; single-writer per range inherited from D2), and
+the whole storage runtime remains host-gated (TCG evidence proves path
+correctness, not concurrency).
+
+Entry criteria that reopen the question (each -> a new ADR, never a
+silent deviation):
+  1. a real second VFS client needing concurrent provider access;
+  2. a measured throughput requirement where the 8-word chunk stream is
+     the bottleneck (dated evidence, not projection);
+  3. storage runtime leaving host-gate (host/KVM D3 evidence).
+
+Bounded future-shape sketch recorded for the reopening ADR:
+  - multi-requester: bounded requester table keyed by sender_tid, one
+    range per requester at a time (single-writer-per-requester or typed
+    wait queue — the reopening ADR chooses);
+  - zero-copy bulk: the vision/llm granted-frame pattern already exists
+    (CHILD_CSPACE_SCRATCH_FRAME_SLOT, shared/src/slot_layout.rs;
+    vspace_map_frame -> SHARED_VADDR, vision_agent/src/main.rs:12,64-78):
+    requester grants a data frame to the provider, IPC carries only
+    [op, range, status]; bounds: CDT-revocable grant, fixed bounded
+    size, never shared across simultaneous requesters;
+  - explicit non-objective: no new syscall is pre-authorized.
+
+== anchors audited ==
+ADR-0009 "Questões abertas" (multi-sector >4, provider concurrency,
+zero-copy granted-frames) + the 10.6 addendum (chunk discipline,
+RecvOutput fixed 128 B); d3_contract.rs op table; vision_agent
+scratch-frame grant pattern; loader spawn path.
+
+== gates ==
+doc-only: one doc file appended; zero code change; checks unchanged.
+The open question is no longer "recorded undecided".
+
+verdict=PASS — C2 disposition committed; deferral is explicit with
+named entry criteria and a bounded sketch for the reopening ADR.

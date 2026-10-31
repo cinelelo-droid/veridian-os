@@ -1,0 +1,27 @@
+17,012s: <blank LF>
+21,470s: help
+21,607s: echo hi
+21,684s: mem
+21,760s: ps
+21,910s: cap
+21,975s: mem
+22,034s: mem
+22,636s: run hello
+23,345s: tasks
+24,040s: kill 0
+24,503s: run hello
+25,193s: run ..
+25,591s: run nosuch
+26,197s: run spawn_exit
+31,002s: echo settle-a
+31,272s: echo settle-b
+31,560s: echo settle-c
+31,860s: tasks
+114,378s: tasks
+115,000s: run hello
+115,618s: kill 1
+116,114s: tasks
+116,919s: run spawn_exit
+121,679s: echo settle-d
+122,037s: tasks
+203,264s: tasks

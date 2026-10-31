@@ -1,0 +1,33 @@
+{
+  "name": "19_required_service_add",
+  "before": {
+      "component_id": "org.example.cm6c.golden",
+      "component_version": [1, 0, 0, null],
+      "display_name": null,
+      "architecture": "x86_64",
+      "execution_backend": "native",
+      "entrypoint_kind": "native_symbol",
+      "entrypoint_target": "cm6c_entry",
+      "memory": null,
+      "cpu": null,
+      "storage": null,
+      "provided": [],
+      "required": [],
+      "capabilities": []
+    },
+  "after": {
+      "component_id": "org.example.cm6c.golden",
+      "component_version": [1, 0, 0, null],
+      "display_name": null,
+      "architecture": "x86_64",
+      "execution_backend": "native",
+      "entrypoint_kind": "native_symbol",
+      "entrypoint_target": "cm6c_entry",
+      "memory": null,
+      "cpu": null,
+      "storage": null,
+      "provided": [],
+      "required": [["service", "org.example.cm6c.dep.svc"]],
+      "capabilities": []
+    }
+}

@@ -1,0 +1,52 @@
+    Finished `release` profile [optimized] target(s) in 0.01s
+     Running unittests src\lib.rs (Haze\repos\veridian-wt\lane03\init\tests\exec-loader-host\target\release\deps\init_exec_loader_host_tests-dff9453843d909ac.exe)
+
+running 39 tests
+test dynrows_tests::all_dead_table_is_permanently_exhausted ... ok
+test dynrows_tests::all_rows_draining_spawn_exhausted_then_progress ... ok
+test dynrows_tests::alloc_prefers_lowest_free_after_kill ... ok
+test dynrows_tests::alloc_row_claims_only_free_in_mixed_table ... ok
+test dynrows_tests::dead_row_never_reallocates ... ok
+test dynrows_tests::begin_drain_rejects_non_live_rows ... ok
+test dynrows_tests::drain_retry_bound_transitions_to_dead ... ok
+test dynrows_tests::draining_row_invisible_to_alloc_until_reap_converges ... ok
+test dynrows_tests::draining_row_keeps_identity_for_tasks_display ... ok
+test dynrows_tests::draining_row_never_aliases_live_neighbour_generation ... ok
+test dynrows_tests::kill_during_drain_runs_no_second_teardown ... ok
+test dynrows_tests::name_cleared_on_finish_drain ... ok
+test dynrows_tests::name_truncates_at_wire_limit ... ok
+test dynrows_tests::first_alloc_is_row_zero ... ok
+test dynrows_tests::natural_exit_reclaimed_row_is_lowest_free_for_respawn ... ok
+test dynrows_tests::natural_exit_drain_keeps_tcb_warm_for_rebind ... ok
+test dynrows_tests::reap_failure_count_resets_on_drain_edges ... ok
+test dynrows_tests::reap_failure_ignores_non_draining_rows ... ok
+test dynrows_tests::spawn_failure_row_reclaimable_and_cold ... ok
+test dynrows_tests::stale_kill_cannot_reclaim_new_occupant ... ok
+test dynrows_tests::table_full_when_all_rows_live ... ok
+test dynrows_tests::tcb_warm_survives_drain_for_rebind ... ok
+test tests::bss_tail_yields_no_file_range ... ok
+test tests::file_range_intersects_pages_correctly ... ok
+test tests::noload_segment_maps_zero_pages ... ok
+test tests::parses_agent_layout ... ok
+test tests::rejects_bad_entry_point ... ok
+test tests::rejects_bad_headers ... ok
+test tests::rejects_file_range_wraparound ... ok
+test tests::rejects_filesz_greater_than_memsz ... ok
+test tests::rejects_memsz_wraparound ... ok
+test tests::rejects_null_segment_vaddr ... ok
+test tests::rejects_phdr_table_out_of_bounds ... ok
+test tests::rejects_segment_file_range_past_end ... ok
+test tests::rejects_segment_in_kernel_space ... ok
+test tests::segment_boundaries_around_canonical_top ... ok
+test tests::skips_non_load_and_zero_memsz ... ok
+test tests::unaligned_vaddr_offsets_copy_into_page ... ok
+test tests::wide_phentsize_strides_correctly ... ok
+
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests init_exec_loader_host_tests
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

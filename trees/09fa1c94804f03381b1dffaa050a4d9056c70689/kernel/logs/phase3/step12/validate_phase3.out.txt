@@ -1,0 +1,16 @@
+VERIDIANOS PHASE 3 VALIDATOR
+CHECK-1 lineage phase3-iommu-realization + closure 017977a ancestor: PASS
+CHECK-2 sealed refs resolve MAIN+WT (r02b-i3b-head, r02b-i3ar2-evidence): PASS
+CHECK-3 frozen/phase4-inflight single non-merge not-ancestor-of-master: PASS
+CHECK-4 no_std builds default + iommu-program + confirm rc=0: PASS
+CHECK-5 worktree porcelain clean: PASS
+CHECK-6 AP_ONLINE_TIMEOUT=250_000 unchanged: PASS
+CHECK-7 C-10.1 cfg-split audit PASS (default has no iommu-program): PASS
+CHECK-8 forbidden-token MMIO only in iommu-program gate + platform forbid(unsafe_code): PASS
+CHECK-9 IOMMU boots AMD+Intel roundtrip PASS te_enabled_units=1 zero #PF: PASS
+CHECK-10 C-10.2 default-profile markers identical to Phase 2 closure: PASS
+CHECK-11 WS4-CANON-1 boot matrix 23/23 green: PASS
+CHECK-12 host suite accounting 598/0/1: PASS
+CHECK-13 fuzz 0 crashes + manifest verified: PASS
+VERDICT: PHASE 3 VALIDATION PASS
+EXIT: 0

@@ -1,0 +1,14 @@
+storage-d2 verify run11 — commit 906d42c (L13-11 + kind=7 divergence records)
+Verdict: BOOT_TIMEOUT — REGISTRY LOOKUP TIMEOUT (lane02 issue), NOT the lane13 crash.
+
+Evidence:
+- No '#PF' / 'RIP=0x0' / '[L13-7]' / ring drain in serial — no fatal fault.
+- Same signature as run10: both storage-chain agents starved by registry timeouts:
+    [INIT] agent virtio_blk_driver skipped: registry lookup timed out
+    [INIT] agent vfs_server skipped: registry lookup timed out
+- '[SYSCALL] SYS_CALL: dropped stale receiver slot 6 (pop #1)' recurred —
+  now deterministic across runs: the registry (idx6) keeps a stale receiver
+  linkage on an endpoint the CALL slowpath has to drop — the fastpath/slowpath
+  double-state window is exercising every boot.
+- '[reg-doomed] call timed out in reply-wait' also present (expected test agent).
+- Console + shell came online; only the storage pipeline starved.

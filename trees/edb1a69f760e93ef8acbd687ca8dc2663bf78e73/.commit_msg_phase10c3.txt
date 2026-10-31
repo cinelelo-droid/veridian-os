@@ -1,0 +1,3 @@
+phase10 10.6 (C3) exec: D3b separate VFS server per ADR-0009-as-amended — vfs_server agent mounting through the blk provider (chunk protocol over pure SEND+RECV, HELLO back-channel), driver provider thread + evidence client chain; host-gated runtime markers pre-declared
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

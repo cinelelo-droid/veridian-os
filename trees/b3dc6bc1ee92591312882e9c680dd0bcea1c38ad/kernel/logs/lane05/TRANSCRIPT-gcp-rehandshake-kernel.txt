@@ -1,0 +1,443 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\lane05\crates\microtensor-core\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\lane05\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\lane05\hello\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\lane05\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\lane05\roottask\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\lane05\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\lane05\provider_svc\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\lane05\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\lane05\roottask_exit\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\lane05\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\lane05\ipc_timeout\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\lane05\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\lane05\ipc_copyout\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\lane05\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\lane05\vmm_smoke\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\lane05\Cargo.toml
+   Compiling scopeguard v1.2.0
+   Compiling byteorder v1.5.0
+   Compiling stable_deref_trait v1.2.1
+   Compiling log v0.4.29
+   Compiling veridian-shared v0.1.0 (C:\Users\leo1l\Haze\repos\veridian-wt\lane05\shared)
+   Compiling lock_api v0.4.14
+   Compiling hash32 v0.3.1
+   Compiling heapless v0.8.0
+   Compiling spin v0.9.8
+   Compiling veridian-kernel v0.1.0 (C:\Users\leo1l\Haze\repos\veridian-wt\lane05\kernel)
+error[E0433]: failed to resolve: could not find `pci` in the crate root
+  --> kernel\src\cap\space.rs:27:12
+   |
+27 | use crate::pci::device::Bdf;
+   |            ^^^ could not find `pci` in the crate root
+   |
+note: found an item that was configured out
+  --> kernel\src\main.rs:28:5
+   |
+27 | #[cfg(feature = "pci")]
+   |       --------------- the item is gated behind the `pci` feature
+28 | mod pci;
+   |     ^^^
+
+error[E0432]: unresolved import `crate::platform::wiring`
+  --> kernel\src\cap\space.rs:46:22
+   |
+46 | use crate::platform::wiring::PHASE2_BROKER;
+   |                      ^^^^^^ could not find `wiring` in `platform`
+   |
+note: found an item that was configured out
+  --> kernel\src\platform\mod.rs:97:9
+   |
+96 | #[cfg(feature = "r02b-i1-logical-topology")]
+   |       ------------------------------------ the item is gated behind the `r02b-i1-logical-topology` feature
+97 | pub mod wiring;
+   |         ^^^^^^
+
+error[E0432]: unresolved import `crate::platform::wiring`
+  --> kernel\src\cap\space.rs:48:22
+   |
+48 | use crate::platform::wiring::PHASE2_STATE;
+   |                      ^^^^^^ could not find `wiring` in `platform`
+   |
+note: found an item that was configured out
+  --> kernel\src\platform\mod.rs:97:9
+   |
+96 | #[cfg(feature = "r02b-i1-logical-topology")]
+   |       ------------------------------------ the item is gated behind the `r02b-i1-logical-topology` feature
+97 | pub mod wiring;
+   |         ^^^^^^
+
+error[E0433]: failed to resolve: could not find `virtio` in the crate root
+   --> kernel\src\cap\space.rs:759:20
+    |
+759 |     let _ = crate::virtio::handoff::sweep_dead_virtio_devices();
+    |                    ^^^^^^ could not find `virtio` in the crate root
+    |
+note: found an item that was configured out
+   --> kernel\src\main.rs:40:5
+    |
+ 39 | #[cfg(feature = "virtio")]
+    |       ------------------ the item is gated behind the `virtio` feature
+ 40 | mod virtio;
+    |     ^^^^^^
+
+error[E0433]: failed to resolve: could not find `virtio` in the crate root
+    --> kernel\src\cap\space.rs:1854:26
+     |
+1854 |         let cap = crate::virtio::handoff::mint_device_capability(device_handle, rights)
+     |                          ^^^^^^ could not find `virtio` in the crate root
+     |
+note: found an item that was configured out
+    --> kernel\src\main.rs:40:5
+     |
+  39 | #[cfg(feature = "virtio")]
+     |       ------------------ the item is gated behind the `virtio` feature
+  40 | mod virtio;
+     |     ^^^^^^
+
+error[E0433]: failed to resolve: could not find `virtio` in the crate root
+    --> kernel\src\cap\space.rs:1862:16
+     |
+1862 |         crate::virtio::handoff::mark_handed_off(
+     |                ^^^^^^ could not find `virtio` in the crate root
+     |
+note: found an item that was configured out
+    --> kernel\src\main.rs:40:5
+     |
+  39 | #[cfg(feature = "virtio")]
+     |       ------------------ the item is gated behind the `virtio` feature
+  40 | mod virtio;
+     |     ^^^^^^
+
+error[E0433]: failed to resolve: could not find `virtio` in the crate root
+    --> kernel\src\cap\space.rs:3043:28
+     |
+3043 |                     crate::virtio::handoff::with_entry(device_cap.object_ref, |entry| {
+     |                            ^^^^^^ could not find `virtio` in the crate root
+     |
+note: found an item that was configured out
+    --> kernel\src\main.rs:40:5
+     |
+  39 | #[cfg(feature = "virtio")]
+     |       ------------------ the item is gated behind the `virtio` feature
+  40 | mod virtio;
+     |     ^^^^^^
+
+error[E0433]: failed to resolve: could not find `virtio` in the crate root
+    --> kernel\src\cap\space.rs:3219:28
+     |
+3219 |                     crate::virtio::handoff::with_entry(device_cap.object_ref, |entry| {
+     |                            ^^^^^^ could not find `virtio` in the crate root
+     |
+note: found an item that was configured out
+    --> kernel\src\main.rs:40:5
+     |
+  39 | #[cfg(feature = "virtio")]
+     |       ------------------ the item is gated behind the `virtio` feature
+  40 | mod virtio;
+     |     ^^^^^^
+
+error[E0433]: failed to resolve: could not find `virtio` in the crate root
+    --> kernel\src\cap\space.rs:3447:28
+     |
+3447 |                     crate::virtio::handoff::with_entry(device_cap.object_ref, |entry| {
+     |                            ^^^^^^ could not find `virtio` in the crate root
+     |
+note: found an item that was configured out
+    --> kernel\src\main.rs:40:5
+     |
+  39 | #[cfg(feature = "virtio")]
+     |       ------------------ the item is gated behind the `virtio` feature
+  40 | mod virtio;
+     |     ^^^^^^
+
+error[E0433]: failed to resolve: could not find `virtio` in the crate root
+    --> kernel\src\cap\space.rs:3496:20
+     |
+3496 |             crate::virtio::handoff::quiesce_device(handle).map_err(|err| match err {
+     |                    ^^^^^^ could not find `virtio` in the crate root
+     |
+note: found an item that was configured out
+    --> kernel\src\main.rs:40:5
+     |
+  39 | #[cfg(feature = "virtio")]
+     |       ------------------ the item is gated behind the `virtio` feature
+  40 | mod virtio;
+     |     ^^^^^^
+
+error[E0433]: failed to resolve: could not find `virtio` in the crate root
+    --> kernel\src\cap\space.rs:3497:24
+     |
+3497 |                 crate::virtio::handoff::HandoffError::DeviceNotFound => {
+     |                        ^^^^^^ could not find `virtio` in the crate root
+     |
+note: found an item that was configured out
+    --> kernel\src\main.rs:40:5
+     |
+  39 | #[cfg(feature = "virtio")]
+     |       ------------------ the item is gated behind the `virtio` feature
+  40 | mod virtio;
+     |     ^^^^^^
+
+error[E0433]: failed to resolve: could not find `virtio` in the crate root
+    --> kernel\src\cap\space.rs:3500:24
+     |
+3500 |                 crate::virtio::handoff::HandoffError::DeviceInactive => {
+     |                        ^^^^^^ could not find `virtio` in the crate root
+     |
+note: found an item that was configured out
+    --> kernel\src\main.rs:40:5
+     |
+  39 | #[cfg(feature = "virtio")]
+     |       ------------------ the item is gated behind the `virtio` feature
+  40 | mod virtio;
+     |     ^^^^^^
+
+error[E0433]: failed to resolve: could not find `virtio` in the crate root
+    --> kernel\src\cap\space.rs:3503:24
+     |
+3503 |                 crate::virtio::handoff::HandoffError::OrderingViolation => {
+     |                        ^^^^^^ could not find `virtio` in the crate root
+     |
+note: found an item that was configured out
+    --> kernel\src\main.rs:40:5
+     |
+  39 | #[cfg(feature = "virtio")]
+     |       ------------------ the item is gated behind the `virtio` feature
+  40 | mod virtio;
+     |     ^^^^^^
+
+error[E0433]: failed to resolve: could not find `virtio` in the crate root
+    --> kernel\src\cap\space.rs:3506:24
+     |
+3506 |                 crate::virtio::handoff::HandoffError::Transport(_) => {
+     |                        ^^^^^^ could not find `virtio` in the crate root
+     |
+note: found an item that was configured out
+    --> kernel\src\main.rs:40:5
+     |
+  39 | #[cfg(feature = "virtio")]
+     |       ------------------ the item is gated behind the `virtio` feature
+  40 | mod virtio;
+     |     ^^^^^^
+
+error[E0433]: failed to resolve: could not find `virtio` in the crate root
+    --> kernel\src\cap\space.rs:6362:20
+     |
+6362 |     let _ = crate::virtio::handoff::sweep_dead_virtio_devices();
+     |                    ^^^^^^ could not find `virtio` in the crate root
+     |
+note: found an item that was configured out
+    --> kernel\src\main.rs:40:5
+     |
+  39 | #[cfg(feature = "virtio")]
+     |       ------------------ the item is gated behind the `virtio` feature
+  40 | mod virtio;
+     |     ^^^^^^
+
+error[E0433]: failed to resolve: could not find `virtio` in the crate root
+    --> kernel\src\cap\space.rs:6386:20
+     |
+6386 |     let _ = crate::virtio::handoff::sweep_dead_virtio_devices();
+     |                    ^^^^^^ could not find `virtio` in the crate root
+     |
+note: found an item that was configured out
+    --> kernel\src\main.rs:40:5
+     |
+  39 | #[cfg(feature = "virtio")]
+     |       ------------------ the item is gated behind the `virtio` feature
+  40 | mod virtio;
+     |     ^^^^^^
+
+warning: this labeled break expression is easy to confuse with an unlabeled break with a labeled value expression
+    --> kernel\src\syscall\mod.rs:3694:25
+     |
+3694 | / ...   break 'rendezvous {
+3695 | | ...       arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IP...
+3696 | | ...       unsafe { core::ptr::read_volatile(&frame.rax) }
+3697 | | ...   };
+     | |_______^
+     |
+     = note: `#[warn(break_with_label_and_loop)]` on by default
+help: wrap this expression in parentheses
+     |
+3694 ~                         break 'rendezvous ({
+3695 |                             arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+3696 |                             unsafe { core::ptr::read_volatile(&frame.rax) }
+3697 ~                         });
+     |
+
+warning: unused import: `builder::PlatformGraphBuilder`
+  --> kernel\src\platform\mod.rs:59:9
+   |
+59 | pub use builder::PlatformGraphBuilder;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `CanonicalNode`, `CanonicalRelationKind`, and `CanonicalRelation`
+  --> kernel\src\platform\mod.rs:60:21
+   |
+60 | pub use canonical::{CanonicalNode, CanonicalRelation, CanonicalRelationKind, CanonicalSnapshot};
+   |                     ^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `DeviceId`, `DeviceScope`, `DeviceTree`, `DeviceType`, `IommuUnitId`, `IommuUnit`, and `PlatformDevice`
+  --> kernel\src\platform\mod.rs:62:5
+   |
+62 |     DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, PlatformDevice,
+   |     ^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^^^  ^^^^^^^^^^  ^^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^^^^^^^
+
+warning: unused imports: `PlatformError` and `Result`
+  --> kernel\src\platform\mod.rs:64:17
+   |
+64 | pub use error::{PlatformError, Result};
+   |                 ^^^^^^^^^^^^^  ^^^^^^
+
+warning: unused imports: `NodeIter`, `PlatformGraph`, and `RelationIter`
+  --> kernel\src\platform\mod.rs:65:17
+   |
+65 | pub use graph::{NodeIter, PlatformGraph, RelationIter};
+   |                 ^^^^^^^^  ^^^^^^^^^^^^^  ^^^^^^^^^^^^
+
+warning: unused imports: `MAX_REPRESENTABLE_NODE_SLOTS`, `NodeId`, and `node_capacity_is_representable`
+  --> kernel\src\platform\mod.rs:66:23
+   |
+66 | pub use id::{GraphId, MAX_REPRESENTABLE_NODE_SLOTS, NodeId, node_capacity_is_representable};
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `InterruptRouter`, `InterruptSource`, `PciBdf`, `Route`, and `Vector`
+  --> kernel\src\platform\mod.rs:67:21
+   |
+67 | pub use interrupt::{InterruptRouter, InterruptSource, PciBdf, Route, Vector};
+   |                     ^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^  ^^^^^^  ^^^^^  ^^^^^^
+
+warning: unused import: `node::NodeKind`
+  --> kernel\src\platform\mod.rs:68:9
+   |
+68 | pub use node::NodeKind;
+   |         ^^^^^^^^^^^^^^
+
+warning: unused import: `node::PlatformNode`
+  --> kernel\src\platform\mod.rs:69:9
+   |
+69 | pub use node::PlatformNode;
+   |         ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `node::SemanticKey`
+  --> kernel\src\platform\mod.rs:70:9
+   |
+70 | pub use node::SemanticKey;
+   |         ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `node::SemanticNode`
+  --> kernel\src\platform\mod.rs:71:9
+   |
+71 | pub use node::SemanticNode;
+   |         ^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `FirmwareSource` and `Provenance`
+  --> kernel\src\platform\mod.rs:72:22
+   |
+72 | pub use provenance::{FirmwareSource, Provenance};
+   |                      ^^^^^^^^^^^^^^  ^^^^^^^^^^
+
+warning: unused import: `query::FinalizedGraphView`
+  --> kernel\src\platform\mod.rs:73:9
+   |
+73 | pub use query::FinalizedGraphView;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `RelationKind` and `Relation`
+  --> kernel\src\platform\mod.rs:74:20
+   |
+74 | pub use relation::{Relation, RelationKind};
+   |                    ^^^^^^^^  ^^^^^^^^^^^^
+
+warning: unused imports: `CpuTopology` and `LogicalProcessor`
+  --> kernel\src\platform\mod.rs:75:20
+   |
+75 | pub use topology::{CpuTopology, LogicalProcessor};
+   |                    ^^^^^^^^^^^  ^^^^^^^^^^^^^^^^
+
+warning: unused imports: `AuthorityRange`, `DeviceAttachmentGeneration`, `DeviceAttachmentId`, `DeviceAttachmentToken`, `DeviceIdentity`, `DmaBufferKind`, `DmaDomainAuthority`, `DmaDomainGeneration`, `DmaDomainId`, `DmaDomainToken`, `DmaPermissions`, `IntegrationError`, and `MemoryDomainId`
+  --> kernel\src\platform\broker\mod.rs:58:5
+   |
+58 |     AuthorityRange, DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken,
+   |     ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^
+59 |     DeviceIdentity, DmaBufferKind, DmaDomainAuthority, DmaDomainGeneration, DmaDomainId,
+   |     ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^
+60 |     DmaDomainToken, DmaPermissions, IntegrationError, MemoryDomainId,
+   |     ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^
+
+warning: unused import: `broker::DeviceBroker`
+  --> kernel\src\platform\broker\mod.rs:62:9
+   |
+62 | pub use broker::DeviceBroker;
+   |         ^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `error::BrokerError`
+  --> kernel\src\platform\broker\mod.rs:63:9
+   |
+63 | pub use error::BrokerError;
+   |         ^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `ActiveState`, `BoundState`, `DeviceLifecycle`, `FailedState`, `ProvisionedState`, `RevokedState`, and `UnprovisionedState`
+  --> kernel\src\platform\broker\mod.rs:65:5
+   |
+65 |     ActiveState, BoundState, DeviceLifecycle, FailedState, ProvisionedState, RevokedState,
+   |     ^^^^^^^^^^^  ^^^^^^^^^^  ^^^^^^^^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^
+66 |     UnprovisionedState,
+   |     ^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `IommuAcsEvidence`, `IommuAssignmentInput`, `IommuAssignmentPolicy`, `IommuAssignmentReason`, `IommuAssignmentResult`, and `IommuUnsafeCapabilities`
+  --> kernel\src\platform\broker\mod.rs:69:5
+   |
+69 |     IommuAcsEvidence, IommuAssignmentInput, IommuAssignmentPolicy, IommuAssignmentReason,
+   |     ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^
+70 |     IommuAssignmentResult, IommuUnsafeCapabilities,
+   |     ^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `DriverFactory`, `DriverRegistry`, and `HardwareSignature`
+  --> kernel\src\platform\broker\mod.rs:72:20
+   |
+72 | pub use registry::{DriverFactory, DriverRegistry, HardwareSignature};
+   |                    ^^^^^^^^^^^^^  ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `IRQGrant`, `MMIOGrant`, and `ResourceBundle`
+  --> kernel\src\platform\broker\mod.rs:73:20
+   |
+73 | pub use resource::{IRQGrant, MMIOGrant, ResourceBundle};
+   |                    ^^^^^^^^  ^^^^^^^^^  ^^^^^^^^^^^^^^
+
+warning: unused imports: `DriverInstance` and `DriverSession`
+  --> kernel\src\platform\broker\mod.rs:74:19
+   |
+74 | pub use session::{DriverInstance, DriverSession};
+   |                   ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^
+
+error[E0152]: found duplicate lang item `panic_impl`
+  --> kernel\src\panic.rs:12:1
+   |
+12 | / fn panic(info: &PanicInfo) -> ! {
+13 | |     // Disable interrupts immediately to prevent further damage
+14 | |     unsafe {
+15 | |         core::arch::asm!("cli", options(nomem, nostack));
+...  |
+48 | | }
+   | |_^
+   |
+   = note: the lang item is first defined in crate `std` (which `veridian_kernel` depends on)
+   = note: first definition in `std` loaded from C:\Users\leo1l\.rustup\toolchains\stable-x86_64-pc-windows-msvc\lib\rustlib\x86_64-pc-windows-msvc\lib\std-fd6defcad76eabd8.dll, C:\Users\leo1l\.rustup\toolchains\stable-x86_64-pc-windows-msvc\lib\rustlib\x86_64-pc-windows-msvc\lib\libstd-fd6defcad76eabd8.rlib
+   = note: second definition in the local crate (`veridian_kernel`)
+
+Some errors have detailed explanations: E0152, E0432, E0433.
+For more information about an error, try `rustc --explain E0152`.
+warning: `veridian-kernel` (bin "veridian-kernel" test) generated 24 warnings
+error: could not compile `veridian-kernel` (bin "veridian-kernel" test) due to 17 previous errors; 24 warnings emitted

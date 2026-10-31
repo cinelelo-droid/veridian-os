@@ -1,0 +1,40 @@
+[package]
+name = "veridian-kernel"
+version.workspace = true
+edition.workspace = true
+
+[features]
+default = []
+boot-trace = []
+bringup-self-tests = []
+r01b-runtime-ipc = []
+r01c1-diagnose = []
+r01c1-runtime-mpmc = []
+r01c2-smp-migration = []
+r01d-tlb-ack = []
+r01d-tlb-ack-runtime = ["r01d-tlb-ack"]
+r01d-tlb-ack-timeout = ["r01d-tlb-ack"]
+r01e-tcb-pf-diagnostic = []
+r02a-madt-shadow = ["acpi"]
+r02a1-topology-reconcile = ["r02a-madt-shadow"]
+acpi = []
+pci = ["acpi"]
+gpu-discovery = ["pci"]
+iommu = ["acpi", "pci"]
+iommu-smoke = ["iommu", "gpu-discovery"]
+iommu-program = ["iommu-smoke"]
+iommu-program-confirm = ["iommu-program"]
+hypervisor-common = []
+hypervisor-vmx = ["hypervisor-common"]
+hypervisor-svm = ["hypervisor-common"]
+hypervisor = ["hypervisor-vmx", "hypervisor-svm"]
+hypervisor-smoke = ["hypervisor"]
+hypervisor-linux-smoke = ["hypervisor"]
+linux-guest-debug = ["hypervisor-linux-smoke"]
+linux-guest-embedded-payload = ["hypervisor-linux-smoke"]
+
+[dependencies]
+veridian-shared = { path = "../shared" }
+spin = "0.9"
+log = "0.4"
+heapless = { version = "0.8", default-features = false }

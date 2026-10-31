@@ -1,0 +1,28 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/src/memory.rs	2026-07-14 18:28:28.503375700 +0100
++++ kernel/src/platform/memory.rs	2026-08-15 16:48:12.194039000 +0100
+@@ -4,10 +4,10 @@
+ //! MemoryKind-specific containment/overlap policy is centralized here.
+ //! Not re-exported publicly in this phase.
+ 
+-use crate::attributes::{MemoryKind, OverlapPolicy};
+-use crate::error::{PlatformError, Result};
+-use crate::graph::PlatformGraph;
+-use crate::node::{MemoryRegionNode, PlatformNode};
++use crate::platform::attributes::{MemoryKind, OverlapPolicy};
++use crate::platform::error::{PlatformError, Result};
++use crate::platform::graph::PlatformGraph;
++use crate::platform::node::{MemoryRegionNode, PlatformNode};
+ 
+ /// A half-open physical address interval [start, end_exclusive).
+ ///
+@@ -286,8 +286,8 @@
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use crate::attributes::MemoryAttributes;
+-    use crate::provenance::Provenance;
++    use crate::platform::attributes::MemoryAttributes;
++    use crate::platform::provenance::Provenance;
+ 
+     fn p() -> Provenance {
+         Provenance::synthetic(0, 0)

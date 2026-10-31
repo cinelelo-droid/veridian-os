@@ -1,0 +1,16 @@
+[package]
+name = "init"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default = ["experimental-multiprocess"]
+experimental-multiprocess = []
+# Destructive bootstrap diagnostics (including an unrouted UD2 fault) are
+# exercised explicitly, independently of the normal interactive boot.
+boot-self-tests = []
+r01c2-runtime = []
+
+[dependencies]
+veridian-shared = { path = "../shared" }
+libveridian = { path = "../libveridian" }

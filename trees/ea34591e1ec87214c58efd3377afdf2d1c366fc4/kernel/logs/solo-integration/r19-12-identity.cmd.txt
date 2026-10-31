@@ -1,0 +1,117 @@
+FASE 19.12 — REV-01 + REV-10: generation-exact identity at every use point.
+Base: hoplite/parion-f1e092d0 @ 628089af (19.11 tip).
+
+WHAT CHANGED
+============
+kernel/src/cap/capability.rs
+  - ObjectHandle: + Debug (BootedComponent stores it).
+  - Capability::object_handle() — exact (id, generation) projection.
+
+kernel/src/cap/space.rs
+  - cap_usable (space.rs:644): the single use-side contract — cap_type maps
+    to a registry table, slot_matches_handle requires the exact live
+    (id, generation), cap_edge_valid requires a live CDT edge (edge-less
+    legacy caps stay valid).
+  - with_endpoint_mut / with_notification_mut / with_frame_mut /
+    with_tcb_object_mut / cnode_radix_bits / lookup_cap / cap_still_live
+    (space.rs:3454-3607): now take &Capability and run cap_usable inside
+    the same CAP_SPACE hold that performs the borrow — stale or revoked
+    caps resolve None, never the recycled slot occupant.
+  - Boundary ops revalidate the walk root inside the op's own hold:
+    retype_into_slot / copy_cap_to_cnode_slot / mint_cap_to_cnode_slot /
+    move_cap_between_slots / revoke_cap_in_slot / destroy_cspace take
+    &Capability; destroy_cspace_handle takes an ObjectHandle for the
+    kernel-owned spawn path (space.rs:3512+; 4750-4773).
+  - resolve_ipc_send_caps(root: &Capability) + cap_usable gate
+    (space.rs:818); deposit_ipc_caps_transactional(receiver_root:
+    ObjectHandle) + slot_matches_handle gate (space.rs:2863) — a
+    recycled receiver root never receives transferred caps.
+  - bind_virtio_to_cnode_slot (space.rs:1300): mint via handoff, then
+    install through insert_cap_slot — the funnel stamps a live CDT root
+    edge (REV-10). Availability widened to cfg(any(virtio, test)) so the
+    host suite exercises the production path.
+
+kernel/src/syscall/helpers.rs
+  - current_cspace_root (helpers.rs:13): revalidates the TCB's stored
+    root cap via cap_still_live — dead/recycled roots are rejected
+    before any walk.
+  - thread_cspace_root_handle + ensure_tcb_target_isolation
+    (helpers.rs:233/245): root identity is a full-handle compare.
+  - resolve_send_caps takes &Capability; try_deposit_received_caps
+    carries the receiver's ObjectHandle (helpers.rs:396/429).
+
+kernel/src/syscall/abi.rs
+  - BoundInterrupt retains the full Notification Capability (abi.rs:252);
+    BOUND_INTERRUPTS init via [const { None }; 16] (non-Copy payload).
+
+kernel/src/syscall/mod.rs
+  - ~50 call sites migrated to the &Capability surface (endpoint IPC,
+    frame map/unmap/protect, TCB create/configure/delete/..., CNode
+    copy/mint/move/revoke, SYS_PROCESS_EXIT destroy, recompute_ioport_
+    ranges now retains caps + keys distinct-roots by ObjectHandle).
+  - SYS_INTERRUPT_BIND clones the resolved Notification cap into the
+    binding; trigger_hardware_interrupt resolves through
+    with_notification_mut(&bound.notification) — a recycled slot never
+    receives the IRQ.
+  - r01b3_trace::event takes &Capability (event's endpoint resolution is
+    generation-exact).
+
+kernel/src/arch/x86_64/interrupts.rs
+  - Fault path passes the stored fault_handler Capability to
+    with_endpoint_mut (interrupts.rs:519-558) — a recycled endpoint slot
+    never receives the fault message.
+
+kernel/src/component/consumer.rs
+  - BootedComponent.cspace_root: ObjectHandle (consumer.rs:100,541);
+    spawn-failure rollback calls destroy_cspace_handle (consumer.rs:687).
+
+kernel/src/virtio/handoff.rs
+  - mint_device_capability (handoff.rs:198) returns the constructed
+    Capability; mark_handed_off (handoff.rs:225) flips mint-once only
+    after a successful install; reset_devices test hook.
+
+TESTS (all new, exact review names)
+===================================
+kernel/tests/r01a-host/src/r19_identity_a4.rs
+  fault_handler_cap_is_inert_after_endpoint_slot_reuse   PASS
+  resolved_frame_snapshot_cannot_map_recycled_slot       PASS
+  current_cspace_root_rejects_recycled_cnode             PASS
+kernel/tests/r01a-host/src/r19_identity_a3.rs
+  virtio_handoff_cap_has_live_cdt_edge_and_is_revocable  PASS
+  (bind_virtio_to_cnode_slot is the production funnel; the test
+   exercises it under cfg(test))
+
+Mutation criterion: degenerating cap_usable to object-presence-only makes
+fault_handler_cap_is_inert_after_endpoint_slot_reuse deliver to the
+recycled endpoint and resolved_frame_snapshot_cannot_map_recycled_slot
+observe the replacement frame — both tests fail, as required.
+
+VERIFICATION (this machine)
+===========================
+cargo check -p veridian-kernel                              PASS
+cargo check -p veridian-kernel --features virtio            PASS
+cargo check -p veridian-kernel --features bringup-self-tests PASS
+cargo check -p veridian-kernel --target x86_64-unknown-none PASS
+cargo check -p veridian-kernel --target x86_64-unknown-none
+  --features component-manifest                             PASS
+host suite (r01a-host): 1129 passed; 0 failed; 19 ignored   PASS
+  (1125 prior + 4 new: 3 x r19_identity_a4 + 1 x r19_identity_a3)
+doctests: 19 passed                                        PASS
+no cargo fmt --all                                          (per instruction)
+
+DOCUMENTED RESIDUALS (consciously left, none resolve objects)
+============================================================
+- FrameObject.owner_cspace_root / FrameMapping.mapper_cspace_root remain
+  u64 bookkeeping fields (ownership attribution, not resolution); the
+  caller side of those compares now comes from a validated handle.
+- process_exit_shared_sibling_gate compares roots by object_ref — a
+  recycled id can only over-refuse (safe direction).
+- lookup_slot_cap and the ~40 root_cnode_id space methods keep u64
+  signatures — they are reached only behind the &Capability boundary
+  wrappers above, which revalidate inside the same hold (host tests call
+  the methods directly with ids they own).
+- SYS_TCB_CONFIGURE's vspace-owner decode uses caller_root.id — the
+  VSpaceRecord owner key is a root id, not an object resolver.
+
+EVIDENCE CLASS: host-model + cross-target builds only. No QEMU/TCG run,
+no VMX/SVM/IOMMU hardware claim.

@@ -1,0 +1,199 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 19357388 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 4917408 bytes at phys 0xc521000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15667200 bytes at phys 0xa0db000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfb7e000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0xc421000-0xc521000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0xe162000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 138 entries
+[KERN] Total usable RAM: 150 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d61
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xe162000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x34b9000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x814000
+[PMM init] region: 0x1780000 - 0xa0db000
+[PMM init] region: 0xbede000 - 0xc421000
+[PMM init] region: 0xe133000 - 0xe156000
+[PMM init] region: 0xfe00000 - 0xfe3c000
+[PMM init] region: 0xfe95000 - 0xfe96000
+[PMM] reservation self-test passed (17 ranges)
+[KERN] PMM: 29380 frames available (114 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 29380 frames (114 MiB)
+[PMM]   Free:  29372 frames (114 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 1: 2 blocks × 8 KiB = 16 KiB
+[PMM]   Color 0 Order 2: 4 blocks × 16 KiB = 64 KiB
+[PMM]   Color 0 Order 3: 3 blocks × 32 KiB = 96 KiB
+[PMM]   Color 0 Order 4: 3 blocks × 64 KiB = 192 KiB
+[PMM]   Color 0 Order 5: 3 blocks × 128 KiB = 384 KiB
+[PMM]   Color 0 Order 6: 2 blocks × 256 KiB = 512 KiB
+[PMM]   Color 0 Order 7: 1 blocks × 512 KiB = 512 KiB
+[PMM]   Color 0 Order 8: 3 blocks × 1024 KiB = 3072 KiB
+[PMM]   Color 0 Order 9: 1 blocks × 2048 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 27 blocks × 4096 KiB = 110592 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0xa0c0000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0x34ba000
+[HYP] CPU vendor=AuthenticAMD
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10001479
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=true decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=true
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=true
+[SVM] feature vmcb_clean=true
+[HYP] selected backend=SVM
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10001479
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=true decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=true
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=true
+[SVM] feature vmcb_clean=true
+[SVM][LINUX] CPUID 0x8000000A gate: np=true nrips=true decode_assist=false asid_count=16
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10001479
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=true decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=true
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=true
+[SVM] feature vmcb_clean=true
+[SVM] VM_CR=0x0
+[SVM] VM_CR lock=false
+[SVM] VM_CR svmdis=false
+[SVM] EFER before=0xd00
+[SVM] enabling EFER.SVME
+[SVM] EFER.SVME enabled
+[SVM] HSAVE allocated pa=0x34bc000
+[SVM] VM_HSAVE_PA written
+[SVM] VMCB allocated pa=0x34bd000
+[SVM] VMCB zeroed
+[SVM] VMCB zeroed
+[SVM] VMCB allocated pa=0x34bd000
+[SVM] VMCB accessors ready
+[SVM] VMCB dry-run prepared: asid=1 rip=0x1000 rsp=0x8000 npt=false
+[SVM] NPT supported but disabled until 11.6E
+[SVM DEBUG] iopm allocated
+[SVM DEBUG] msrpm allocated
+[SVM DEBUG] build_prepared_linux_guest entry
+[SIZE] GuestMemory: 784
+[SIZE] Ept: 1304
+[SIZE] PreparedLinuxGuest: 2192
+[SVM DEBUG] allocating chunk 0
+[SVM DEBUG] chunk 0 hpa = 0xc000000
+[SVM DEBUG] allocating chunk 1
+[SVM DEBUG] chunk 1 hpa = 0x9c00000
+[SVM DEBUG] allocating chunk 2
+[SVM DEBUG] chunk 2 hpa = 0x9800000
+[SVM DEBUG] allocating chunk 3
+[SVM DEBUG] chunk 3 hpa = 0x9400000
+[SVM DEBUG] allocating chunk 4
+[SVM DEBUG] chunk 4 hpa = 0x9000000
+[SVM DEBUG] allocating chunk 5
+[SVM DEBUG] chunk 5 hpa = 0x8c00000
+[SVM DEBUG] allocating chunk 6
+[SVM DEBUG] chunk 6 hpa = 0x8800000
+[SVM DEBUG] allocating chunk 7
+[SVM DEBUG] chunk 7 hpa = 0x8400000
+[SVM DEBUG] allocating chunk 8
+[SVM DEBUG] chunk 8 hpa = 0x8000000
+[SVM DEBUG] allocating chunk 9
+[SVM DEBUG] chunk 9 hpa = 0x7c00000
+[SVM DEBUG] allocating chunk 10
+[SVM DEBUG] chunk 10 hpa = 0x7800000
+[SVM DEBUG] allocating chunk 11
+[SVM DEBUG] chunk 11 hpa = 0x7400000
+[SVM DEBUG] allocating chunk 12
+[SVM DEBUG] chunk 12 hpa = 0x7000000
+[SVM DEBUG] allocating chunk 13
+[SVM DEBUG] chunk 13 hpa = 0x6c00000
+[SVM DEBUG] allocating chunk 14
+[SVM DEBUG] chunk 14 hpa = 0x6800000
+[SVM DEBUG] allocating chunk 15
+[SVM DEBUG] chunk 15 hpa = 0x6400000
+[SVM DEBUG] allocating chunk 16
+[SVM DEBUG] chunk 16 hpa = 0x6000000
+[SVM DEBUG] allocating chunk 17
+[SVM DEBUG] chunk 17 hpa = 0x5c00000
+[SVM DEBUG] allocating chunk 18
+[SVM DEBUG] chunk 18 hpa = 0x5800000
+[SVM DEBUG] allocating chunk 19
+[SVM DEBUG] chunk 19 hpa = 0x5400000
+[SVM DEBUG] allocating chunk 20
+[SVM DEBUG] chunk 20 hpa = 0x5000000
+[SVM DEBUG] allocating chunk 21
+[SVM DEBUG] chunk 21 hpa = 0x4c00000
+[SVM DEBUG] allocating chunk 22
+[SVM DEBUG] chunk 22 hpa = 0x4800000
+[SVM DEBUG] allocating chunk 23
+[SVM DEBUG] chunk 23 hpa = 0x4400000
+[SVM DEBUG] allocating chunk 24
+[SVM DEBUG] chunk 24 hpa = 0x4000000
+[SVM DEBUG] allocating chunk 25
+[SVM DEBUG] chunk 25 hpa = 0x3c00000
+[SVM DEBUG] allocating chunk 26
+[SVM DEBUG] chunk 26 hpa = 0x3800000
+[SVM DEBUG] allocating chunk 27
+[HYP-LINUX] smoke failed: SvmError(LinuxPrep(OutOfMemory("linux-guest-ram")))
+
+╔══════════════════════════════════════════════════╗
+║            KERNEL PANIC                          ║
+╠══════════════════════════════════════════════════╣
+║ Location: kernel\src\main.rs:914: 17
+║ Message:  [HYP-LINUX] Explicit Linux guest smoke failed
+╚══════════════════════════════════════════════════╝
+
+[FATAL] System halted. Reset required.
+qemu-system-x86_64: terminating on signal 15 from pid 451 (timeout)

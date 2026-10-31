@@ -1,0 +1,199 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/memory_overlap.rs	2026-07-15 13:35:59.497290200 +0100
++++ kernel/tests/r01a-host/src/pm_tests/memory_overlap.rs	2026-08-15 16:50:36.224946400 +0100
+@@ -4,11 +4,11 @@
+ //! forbidden overlaps, overflow, atomicity, and structural autonomy
+ //! (direct injection bypassing builder).
+ 
+-use veridian_platform_model::attributes::{MemoryAttributes, MemoryKind};
+-use veridian_platform_model::builder::PlatformGraphBuilder;
+-use veridian_platform_model::error::PlatformError;
+-use veridian_platform_model::node::{MemoryRegionNode, PlatformNode};
+-use veridian_platform_model::provenance::Provenance;
++use crate::platform::attributes::{MemoryAttributes, MemoryKind};
++use crate::platform::builder::PlatformGraphBuilder;
++use crate::platform::error::PlatformError;
++use crate::platform::node::{MemoryRegionNode, PlatformNode};
++use crate::platform::provenance::Provenance;
+ 
+ const SMALL_N: usize = 32;
+ const SMALL_R: usize = 8;
+@@ -35,7 +35,7 @@
+ fn disjoint_regions_accepted_both_orders() {
+     // A then B
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0xD1)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0xD1)).unwrap();
+     let a = make_mem(0x1000, 0x1000, MemoryKind::Usable);
+     let bnode = make_mem(0x3000, 0x1000, MemoryKind::Reserved);
+     let _ = b.add_node(a).unwrap();
+@@ -45,7 +45,7 @@
+ 
+     // B then A
+     let mut b2: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0xD2)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0xD2)).unwrap();
+     let _ = b2.add_node(bnode).unwrap();
+     let _ = b2.add_node(a).unwrap();
+     let g2 = b2.finalize().unwrap();
+@@ -56,7 +56,7 @@
+ fn adjacent_regions_accepted_both_orders() {
+     // [0x1000, 0x2000) + [0x2000, 0x3000)
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0xA1)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0xA1)).unwrap();
+     let a = make_mem(0x1000, 0x1000, MemoryKind::Usable);
+     let bnode = make_mem(0x2000, 0x1000, MemoryKind::Firmware);
+     let _ = b.add_node(a).unwrap();
+@@ -64,7 +64,7 @@
+     b.finalize().unwrap();
+ 
+     let mut b2: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0xA2)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0xA2)).unwrap();
+     let _ = b2.add_node(bnode).unwrap();
+     let _ = b2.add_node(a).unwrap();
+     b2.finalize().unwrap();
+@@ -73,7 +73,7 @@
+ #[test]
+ fn high_addresses_above_4gib_accepted() {
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0x00D1)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0x00D1)).unwrap();
+     // > 4 GiB
+     let r1 = make_mem(0x2_0000_0000, 0x1000, MemoryKind::Usable);
+     let r2 = make_mem(0x2_0000_1000, 0x1000, MemoryKind::Reserved); // adjacent
+@@ -104,7 +104,7 @@
+     for (i, &(outer_k, inner_k)) in pairs.iter().enumerate() {
+         // outer first
+         let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-            PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0xC000 + i as u32))
++            PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0xC000 + i as u32))
+                 .unwrap();
+         let outer = make_mem(0x1000, 0x8000, outer_k);
+         let inner = make_mem(0x2000, 0x1000, inner_k); // strict containment
+@@ -119,7 +119,7 @@
+ 
+         // inner first
+         let mut b2: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-            PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0xC100 + i as u32))
++            PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0xC100 + i as u32))
+                 .unwrap();
+         let _ = b2.add_node(inner).unwrap();
+         let _ = b2.add_node(outer).unwrap();
+@@ -139,7 +139,7 @@
+ #[test]
+ fn two_usable_partial_overlap_rejected() {
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0xF1)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0xF1)).unwrap();
+     let a = make_mem(0x1000, 0x2000, MemoryKind::Usable);
+     let bnode = make_mem(0x1800, 0x2000, MemoryKind::Usable);
+     let _ = b.add_node(a).unwrap();
+@@ -150,7 +150,7 @@
+ #[test]
+ fn mmio_partial_on_usable_rejected() {
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0xF2)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0xF2)).unwrap();
+     let a = make_mem(0x1000, 0x3000, MemoryKind::Usable);
+     let m = make_mem(0x2000, 0x3000, MemoryKind::Mmio);
+     let _ = b.add_node(a).unwrap();
+@@ -163,7 +163,7 @@
+ #[test]
+ fn mmio_fully_inside_usable_rejected() {
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0xF3)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0xF3)).unwrap();
+     let a = make_mem(0x0000, 0x8000, MemoryKind::Usable);
+     let m = make_mem(0x1000, 0x1000, MemoryKind::Mmio);
+     let _ = b.add_node(a).unwrap();
+@@ -176,7 +176,7 @@
+ #[test]
+ fn equal_spans_different_kinds_rejected() {
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0xF4)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0xF4)).unwrap();
+     let a = make_mem(0x1000, 0x1000, MemoryKind::Usable);
+     let bnode = make_mem(0x1000, 0x1000, MemoryKind::Reserved);
+     let _ = b.add_node(a).unwrap();
+@@ -190,7 +190,7 @@
+ fn allowed_overlay_outside_parent_is_partial_and_rejected() {
+     // Usable [0x1000,0x5000)  KernelImage [0x4000,0x6000) -> partial, not pure containment
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0xF5)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0xF5)).unwrap();
+     let u = make_mem(0x1000, 0x4000, MemoryKind::Usable);
+     let k = make_mem(0x4000, 0x2000, MemoryKind::KernelImage);
+     let _ = b.add_node(u).unwrap();
+@@ -204,7 +204,7 @@
+ fn two_specialized_overlapping_rejected() {
+     // KernelImage and BootServices overlapping (even if both could live in Usable)
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0xF6)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0xF6)).unwrap();
+     let k = make_mem(0x1000, 0x2000, MemoryKind::KernelImage);
+     let bs = make_mem(0x1800, 0x1000, MemoryKind::BootServices);
+     let _ = b.add_node(k).unwrap();
+@@ -259,7 +259,7 @@
+ 
+             // outer first, then inner
+             let mut b1: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-                PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(gid)).unwrap();
++                PlatformGraphBuilder::try_new(crate::platform::GraphId::new(gid)).unwrap();
+             gid = gid.wrapping_add(1);
+             let outer1 = make_mem(0x0000, 0x10000, outer_k);
+             let inner1 = make_mem(0x1000, 0x1000, inner_k);
+@@ -276,7 +276,7 @@
+ 
+             // inner first, then outer (containment direction inverted but policy symmetric)
+             let mut b2: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-                PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(gid)).unwrap();
++                PlatformGraphBuilder::try_new(crate::platform::GraphId::new(gid)).unwrap();
+             gid = gid.wrapping_add(1);
+             let inner2 = make_mem(0x1000, 0x1000, inner_k);
+             let outer2 = make_mem(0x0000, 0x10000, outer_k);
+@@ -304,7 +304,7 @@
+ #[test]
+ fn overflow_base_max_length_one() {
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0x00E1)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0x00E1)).unwrap();
+     let bad = make_mem(u64::MAX, 1, MemoryKind::Usable);
+     // Local validation catches first
+     assert_eq!(b.add_node(bad).unwrap_err(), PlatformError::AddressOverflow);
+@@ -313,7 +313,7 @@
+ #[test]
+ fn valid_near_u64_max() {
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0x00E2)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0x00E2)).unwrap();
+     let r = make_mem(u64::MAX - 1, 1, MemoryKind::Usable); // [u64::MAX-1, u64::MAX)
+     let _ = b.add_node(r).unwrap();
+     b.finalize().unwrap();
+@@ -322,7 +322,7 @@
+ #[test]
+ fn large_base_valid_length_accepted() {
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0x00E3)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0x00E3)).unwrap();
+     let r = make_mem(0x1_0000_0000_0000, 0x1000, MemoryKind::Reserved);
+     let _ = b.add_node(r).unwrap();
+     b.finalize().unwrap();
+@@ -335,7 +335,7 @@
+ #[test]
+ fn overlap_error_is_atomic_forbidden() {
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0x00F1)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0x00F1)).unwrap();
+     let good = make_mem(0x1000, 0x1000, MemoryKind::Usable);
+     let bad = make_mem(0x0800, 0x2000, MemoryKind::Mmio); // partial overlap
+ 
+@@ -377,7 +377,7 @@
+ #[test]
+ fn overlap_error_is_atomic_requires_priority() {
+     let mut b: PlatformGraphBuilder<SMALL_N, SMALL_R> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(0x00F2)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(0x00F2)).unwrap();
+     let outer = make_mem(0x0000, 0x8000, MemoryKind::Usable);
+     let inner_bad = make_mem(0x1000, 0x1000, MemoryKind::Mmio); // containment but not allowed
+ 

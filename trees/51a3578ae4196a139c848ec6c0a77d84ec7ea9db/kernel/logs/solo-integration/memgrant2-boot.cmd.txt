@@ -1,0 +1,39 @@
+timestamp=2026-09-03T15:55:00Z
+runner=architect-solo-phase
+change=ADR-0005 follow-up: child memory-grant channel — loader pre-provisions
+  agent heaps and worker stacks from five dedicated SystemManager 4 MiB
+  untypeds (slots 24-28); per page retype -> scratch-zero -> child map ->
+  cnode revoke recycles the grant slot; children hold mapped memory, not
+  caps. SYS_VSPACE_MAP_ANON is no longer used by any canonical payload.
+kernel_features=bringup-self-tests (NO vspace-map-anon)
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=1 ovmf=4M timeout=300s
+exit_status=124 (expected kill; kernel alive, userspace active)
+verdict=PASS — full canonical payload function WITHOUT the anon concession
+boot_evidence=
+  [loader] LLM Agent spawned successfully! (12542)
+  [llm_agent] Heap initialized (pre-provisioned)! (12547)
+  [llm_agent] SMP workers online: 3 (12557)
+  [LLM][KV] static kv cache smoke passed (12559)
+  [LLM][MT] microtensor core smoke passed (12561)
+  [vision_agent] Heap initialized (pre-provisioned)! (16702)
+  Vision Matrix Ready (16706)
+  ZERO SYS_VSPACE_MAP_ANON lines; zero untyped-exhaustion; zero table-full;
+  zero [FATAL]/KERNEL PANIC; registry served 10311 IPC calls
+fixes_during_bringup=
+  MAX_REGISTRY_FRAMES 4096 -> 12288: the frames registry was the binding
+    wall ("capability space table full" at ~4K objects with 4.6K grant
+    pages + ~2.5K image pages); +~1.9 MiB kernel BSS
+  provision_zeroed_region failure is now fatal to the spawn (an agent must
+    never run on a partial heap — the first attempt exposed exactly that)
+  host harness: syscall_abi facade added (host crate aliases itself as
+    veridian_shared); fresh_cap_space materializes from a const
+gate_amendment=
+  Gate B (r01a-host pinned) now runs with RUST_MIN_STACK=16777216: the
+  3x-grown frames registry makes CapabilitySpace ~1.9 MiB and the debug
+  Box::new construction overflows default test-thread stacks
+  (same class as #15). Deterministic on Windows and Linux.
+gates=
+  kernel builds: default, bringup-self-tests EXIT:0; clippy iommu EXIT:0
+  userspace builds: init, registry, llm_agent, vision_agent EXIT:0
+  r01a-host (neutral CWD, canonical 4 skips, RUST_MIN_STACK=16M): 920/0/19/4

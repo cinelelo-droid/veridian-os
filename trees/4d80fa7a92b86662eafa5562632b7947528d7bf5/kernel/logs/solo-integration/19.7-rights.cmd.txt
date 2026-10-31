@@ -1,0 +1,39 @@
+timestamp=2026-09-10
+runner=phase19-19.7
+base=hoplite/parion-f1e092d0 @ 7b7e84986cbef5c1e2a96eb99c3f07e2532bc4b5
+scope=A-19-4 rights masking (F-5): created_cap_rights + CapType::family_mask
+      in capability.rs; masked first-cap rights at the five creation sites
+      (dma_domain_create, vm_create, vcpu_create, vm_derive_gmem,
+      retype_into_slot); retype signature now carries the resolved source
+      Untyped cap's rights (callers: SYS_RETYPE dispatch, syscall
+      self-test, public wrapper, A2 self-test, host tests).
+
+cmd: cargo check -p veridian-kernel
+out: Finished dev profile; warnings only (pre-existing)
+exit=0
+
+cmd: cargo check -p veridian-kernel --features bringup-self-tests
+out: Finished dev profile; warnings only (A2 self-test path covered)
+exit=0
+
+cmd: RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml r19_rights --no-fail-fast -- --test-threads=1
+out: running 8 tests — all ok (dma_domain_created_from_a_write_only_authority_lacks_grant,
+     vm_creation_masks_against_the_authority_cap, vcpu_creation_masks_against_the_vm_cap,
+     gmem_derivation_masks_against_the_vm_cap, retype_masks_against_the_untyped_cap_rights,
+     created_cap_always_carries_revoke,
+     execute_is_not_intersected_and_stays_illegal_on_vm_family,
+     bootstrap_profile_rights_are_unchanged)
+exit=0
+
+cmd: RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+out: test result: ok. 1098 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+     doctests: 19 passed, 1 ignored
+exit=0
+
+notes:
+- host run executed from outside the repo tree (repo .cargo/config.toml
+  carries unstable build-std; running cargo under the repo dir produces a
+  duplicate-lang-item error unrelated to this change).
+- no existing test broke: every existing authority carries ALL or
+  VM/DMA family rights, so family ∩ authority = family on those paths.
+- evidence scope: host/software capability model only — no hardware claim.

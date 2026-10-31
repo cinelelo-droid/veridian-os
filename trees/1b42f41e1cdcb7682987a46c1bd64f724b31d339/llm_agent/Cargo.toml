@@ -1,0 +1,11 @@
+[package]
+name = "llm_agent"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+libm = "0.2.8"
+libveridian = { path = '../libveridian' }
+microtensor-kv-cache = { path = "../crates/microtensor-kv-cache", default-features = false }

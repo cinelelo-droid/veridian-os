@@ -1,0 +1,35 @@
+Lane-08 IRQ stage-1 — storage-d3 profile run (this commit's tree)
+================================================================
+Command: powershell -File tools/ci-boot-smoke.ps1 -Profile storage-d3
+Result : PASS 33/33 ordered markers (churn complete: PASS cycles=12)
+Serial : kernel/logs/lane08/irq-stage1-d3.serial.log
+
+Key serial lines:
+  [PHASE4] virtio msix SKIP reason=TableBarNotGranted table_bir=1
+           table_off=0x0 pba_bir=1 pba_off=0x800 grant_bar=Ok(4)
+       -> QEMU virtio-blk-pci places its MSI-X table in a dedicated
+          BAR1; the broker grant only covers BAR4 (the virtio register
+          BAR). Fail-closed refusal is correct; MSI-X unreachable
+          until the broker can grant a second BAR — documented seam.
+  [SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 11 (IoApic) to Notification 5
+            with badge 0xb1
+       -> token 11 was unclaimed (MSI-X skipped), so the bind took the
+          IOAPIC path; Q35 routes 00:03.0 INTA -> GSI 11, so real INTx
+          interrupts deliver on this token.
+  [BLK] irq wake path live
+       -> a driver request parked on the notification and was woken by
+          the IRQ — the interrupt->notification->wake path is exercised
+          end-to-end at runtime (IOAPIC/INTx delivery).
+  No '[BLK] irq path disabled, polling' line: IRQ mode never fell back.
+  [D3] churn complete: PASS cycles=12 — queue-lifecycle soak still green.
+
+Prior runs this session:
+  run A (pre-diag build): PASS 33/33 — msix SKIP TableBarNotGranted.
+  runs B/C (diagnostic build, vfs retry bound still 512): FAIL 20/33 —
+       vfs_server's 512-round 'blk' lookup expired before the driver's
+       evidence sequence registered the endpoint (a latent rendezvous
+       race; IRQ waits widened the driver init window past the bound).
+       Fixed by raising both lookup bounds to 65536 rounds
+       (vfs_server 'blk' lookup; driver 'vfs' lookup) — the comment at
+       the site always stated the rendezvous must outlast the partner's
+       evidence sequence.

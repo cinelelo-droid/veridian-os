@@ -1,0 +1,178 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/src/graph.rs	2026-07-15 13:35:59.447224700 +0100
++++ kernel/src/platform/graph.rs	2026-08-15 16:49:24.443102200 +0100
+@@ -2,10 +2,10 @@
+ //!
+ //! Uses arrays of `Option<T>`. Fully safe, deterministic, no heap, no unsafe.
+ 
+-use crate::error::{PlatformError, Result};
+-use crate::id::{node_capacity_is_representable, NodeId};
+-use crate::node::PlatformNode;
+-use crate::relation::Relation;
++use crate::platform::error::{PlatformError, Result};
++use crate::platform::id::{NodeId, node_capacity_is_representable};
++use crate::platform::node::PlatformNode;
++use crate::platform::relation::Relation;
+ use core::fmt;
+ 
+ /// Convert a storage index to a `NodeId` slot after capacity has been validated.
+@@ -35,7 +35,7 @@
+ /// capacity choices produce different types (prevents accidental mixing).
+ #[derive(Clone)]
+ pub struct PlatformGraph<const MAX_NODES: usize, const MAX_RELATIONS: usize> {
+-    graph_id: crate::GraphId,
++    graph_id: crate::platform::GraphId,
+     nodes: [NodeSlot; MAX_NODES],
+     relations: [Option<Relation>; MAX_RELATIONS],
+     node_count: usize,
+@@ -50,7 +50,7 @@
+     /// Fails with [`PlatformError::UnsupportedNodeCapacity`] when `MAX_NODES`
+     /// is not fully representable by the `u16` slot field of [`NodeId`].
+     /// The caller is responsible for assigning unique GraphIds to live graphs.
+-    pub fn try_new(graph_id: crate::GraphId) -> Result<Self> {
++    pub fn try_new(graph_id: crate::platform::GraphId) -> Result<Self> {
+         if !node_capacity_is_representable(MAX_NODES) {
+             return Err(PlatformError::UnsupportedNodeCapacity);
+         }
+@@ -67,7 +67,7 @@
+     }
+ 
+     /// Returns the GraphId this graph was created with.
+-    pub const fn graph_id(&self) -> crate::GraphId {
++    pub const fn graph_id(&self) -> crate::platform::GraphId {
+         self.graph_id
+     }
+ 
+@@ -101,12 +101,12 @@
+ 
+     /// Internal: allocate a fresh generation for a slot.
+     fn allocate_generation(&mut self) -> u16 {
+-        let gen = self.next_generation;
++        let generation = self.next_generation;
+         self.next_generation = self.next_generation.wrapping_add(1);
+         if self.next_generation == 0 {
+             self.next_generation = 1; // never reuse 0
+         }
+-        gen
++        generation
+     }
+ 
+     /// Insert a node. Returns its `NodeId`.
+@@ -124,17 +124,17 @@
+             .find_free_node_slot()
+             .ok_or(PlatformError::NodeCapacityExceeded)?;
+ 
+-        let gen = self.allocate_generation();
++        let generation = self.allocate_generation();
+         self.nodes[slot_idx] = NodeSlot {
+             node: Some(node),
+-            generation: gen,
++            generation: generation,
+         };
+         self.node_count += 1;
+ 
+         Ok(NodeId::new(
+             self.graph_id,
+             representable_slot(slot_idx),
+-            gen,
++            generation,
+         ))
+     }
+ 
+@@ -236,18 +236,20 @@
+     /// For discovery-order-independent comparison, use `CanonicalSnapshot`.
+     pub fn query_view(
+         &self,
+-    ) -> Result<crate::query::FinalizedGraphView<'_, MAX_NODES, MAX_RELATIONS>> {
++    ) -> Result<crate::platform::query::FinalizedGraphView<'_, MAX_NODES, MAX_RELATIONS>> {
+         if !self.is_finalized() {
+             return Err(PlatformError::NotFinalized);
+         }
+-        crate::validation::validate_structural(self)?;
++        crate::platform::validation::validate_structural(self)?;
+         if self.iter_nodes().count() != self.node_count() {
+             return Err(PlatformError::InconsistentModel);
+         }
+         if self.iter_relations().count() != self.relation_count() {
+             return Err(PlatformError::InconsistentModel);
+         }
+-        Ok(crate::query::FinalizedGraphView::from_validated(self))
++        Ok(crate::platform::query::FinalizedGraphView::from_validated(
++            self,
++        ))
+     }
+ 
+     /// Mark the graph as finalized (after validation passes).
+@@ -370,9 +372,9 @@
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use crate::attributes::EnabledState;
+-    use crate::node::CpuNode;
+-    use crate::provenance::Provenance;
++    use crate::platform::attributes::EnabledState;
++    use crate::platform::node::CpuNode;
++    use crate::platform::provenance::Provenance;
+ 
+     const SMALL: usize = 8;
+     const RELS: usize = 16;
+@@ -380,14 +382,14 @@
+     #[test]
+     fn basic_insert_and_lookup() {
+         let mut g: PlatformGraph<SMALL, RELS> =
+-            PlatformGraph::try_new(crate::GraphId::new(99)).unwrap();
++            PlatformGraph::try_new(crate::platform::GraphId::new(99)).unwrap();
+         let p = Provenance::synthetic(0, 0);
+         let cpu = PlatformNode::Cpu(CpuNode::new(
+             0,
+             0x10,
+             EnabledState::Enabled,
+             true,
+-            crate::attributes::ArchitectureClass::Synthetic,
++            crate::platform::attributes::ArchitectureClass::Synthetic,
+             p,
+         ));
+         let id = g.insert_node(cpu).unwrap();
+@@ -399,14 +401,14 @@
+     #[test]
+     fn stale_handle_is_detected() {
+         let mut g: PlatformGraph<SMALL, RELS> =
+-            PlatformGraph::try_new(crate::GraphId::new(99)).unwrap();
++            PlatformGraph::try_new(crate::platform::GraphId::new(99)).unwrap();
+         let p = Provenance::synthetic(0, 0);
+         let cpu = PlatformNode::Cpu(CpuNode::new(
+             0,
+             1,
+             EnabledState::Enabled,
+             false,
+-            crate::attributes::ArchitectureClass::Synthetic,
++            crate::platform::attributes::ArchitectureClass::Synthetic,
+             p,
+         ));
+         let id = g.insert_node(cpu).unwrap();
+@@ -419,7 +421,7 @@
+                 2,
+                 EnabledState::Enabled,
+                 false,
+-                crate::attributes::ArchitectureClass::Synthetic,
++                crate::platform::attributes::ArchitectureClass::Synthetic,
+                 p,
+             )))
+             .unwrap();
+@@ -435,7 +437,7 @@
+     #[test]
+     fn cannot_mutate_after_finalize() {
+         let mut g: PlatformGraph<SMALL, RELS> =
+-            PlatformGraph::try_new(crate::GraphId::new(99)).unwrap();
++            PlatformGraph::try_new(crate::platform::GraphId::new(99)).unwrap();
+         g.finalize_internal().unwrap();
+         let p = Provenance::synthetic(0, 0);
+         let cpu = PlatformNode::Cpu(CpuNode::new(
+@@ -443,7 +445,7 @@
+             1,
+             EnabledState::Enabled,
+             true,
+-            crate::attributes::ArchitectureClass::Synthetic,
++            crate::platform::attributes::ArchitectureClass::Synthetic,
+             p,
+         ));
+         assert_eq!(

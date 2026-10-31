@@ -1,0 +1,14 @@
+manifest_version = "3.0"
+component_id = "org.example.cm5c.case-23-filesystem-scopes"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+capability_requests = [
+    "filesystem:component-data:read-only",
+    "filesystem:component-cache:read-only",
+    "filesystem:temporary:read-only",
+    "filesystem:shared-data:read-only",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

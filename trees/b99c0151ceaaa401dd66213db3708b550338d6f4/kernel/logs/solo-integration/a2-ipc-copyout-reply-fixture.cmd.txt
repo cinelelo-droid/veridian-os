@@ -1,0 +1,118 @@
+timestamp=2026-09-07T11:20:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase10 10.2 (A2) — ipc_copyout reply-side fixture (+1 kernel fix)
+base=039d5d6 (phase10 10.1)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+fixture (the ipc_copyout component, extended from 2 to 3 threads — the 9.2
+arm unchanged, two new arms; release build, ELF sha256
+92f943eb0d4a3d27dd1d3801926cda4d354af5ac0c3dfbfe9fa6f54f516f31eb
+(17744 bytes; _start@0x4000a0; RECV_OUT in the RW LOAD at 0x403000);
+manifest.vcmf unchanged (same component/target); pin entry updated in
+PINNED_COMPONENT_HASHES; committed at kernel/payloads/ipc_copyout/).
+
+  9.2 arm (unchanged, keeps passing): child blocks on REPLY_RECV with the
+  unmapped out pointer; the parent's CALL wakes it with the TYPED
+  SYS_ERR_IPC_COPYOUT; the child's second REPLY_RECV returns REPLY_WORD.
+
+  10.2 arm (a) — reply-context typed error (gate (b) evidence): C2 (a plain
+  SYS_SEND child, slot 4) sends word0 = the unmapped address during the
+  child's 64-yield processing window (parent calls at 8 yields, C2 sends at
+  24 — deterministic single-CPU round-robin); the child's next REPLY_RECV
+  (register-only receive, r14=0 — chained fastpath eligible) pops C2 via
+  the ARCH CHAINED ARM, making it reply-blocked with frame RSI = the
+  unmapped word; the child's following REPLY_RECV (reply to C2, with a
+  REAL receive out-ptr — gate (a) routes the whole syscall to the
+  slowpath) finds C2 a non-CALL client with an out-ptr — the slowpath reply
+  copyout fails and C2 must wake with the TYPED error.
+
+  10.2 arm (b) — server receive out-struct written (gate (a) evidence):
+  the child's reply-to-C2 REPLY_RECV parks it on receive with
+  R14 = &RECV_OUT (a .data static, 0xDEAD-initialized so a stale buffer
+  cannot pass); the parent's final CALL is delivered through the
+  9.2-gated slowpath, which writes the full kernel RecvOutput into that
+  buffer; the child verifies length==1, words[0]==PHASE3_CALL_WORD,
+  extra_caps_count==0 — the buffer, not just the registers (the pre-fix
+  chained arm delivered registers-only).
+
+review-by-boot yield (one further real kernel defect, fixed in-step):
+  The first fixture boot printed
+  `[IC] reply-context copyout: FAIL rc=0x0` — the kernel HAD performed the
+  failing reply copyout (the `SYS_REPLY_RECV copy_to_user failed` log was
+  present and gate (b) routed correctly), but C2 woke with 0 instead of
+  the typed error. Root cause: the SYS_SEND dispatcher's
+  `SendResult::Blocked` wake returned
+  `pending_send_error.take().unwrap_or(0)` — DISCARDING any frame-completed
+  result written by a later reply delivery to the queued sender (the arch
+  chained arm makes a popped sender reply-blocked; the reply arm writes
+  its wake result into the frame). This is exactly the 9.2 #3 defect
+  class (a wake arm discarding the frame result), on the send arm.
+  FIX (the sibling-arm pattern): pre-write the default wake result
+  (0 = delivered) into the frame BEFORE blocking; on wake, return
+  pending_send_error if set, else read_volatile(&frame.rax). Behavior for
+  plain deliveries and rejections is unchanged (the default is the same 0;
+  the one-shot error keeps priority); only a reply-delivered sender now
+  observes the reply result instead of a silent 0. Verified by the
+  fixture re-boot: arm (a) PASS.
+
+boot evidence (TCG, features component-manifest,bringup-self-tests,
+  custom initramfs = manifest.vcmf + ipc_copyout, run-root
+  /tmp/veridian-p10-ic2, ESP built by the runner then initramfs swapped,
+  --skip-build re-run):
+  [CM] booted 1 component(s)                                    [line 135]
+  [IC] alive / endpoint retype ok                               [140-141]
+  [IC] child tcb created tid=0x19 / configured / started        [143-146]
+  [SYSCALL] SYS_CALL copy_to_user failed (the 9.2 site)          [147]
+  [IC] sender-context copyout: PASS typed error observed         [148]
+  [IC] parent reply observed ok                                 [149]
+  [IC] c2 started; yielding before phase-2 CALL                 [152]
+  [IC] child phase2 call received ok                           [153]
+  [IC] child chained next-client word observed                   [154]
+  [IC] parent phase2 reply observed ok                          [155]
+  [SYSCALL] SYS_REPLY_RECV copy_to_user failed (the 10.2 site)  [156]
+  [IC] reply-context copyout: PASS typed error observed         [157]
+  [IC] server recv out-struct written: PASS                     [158]
+  [IC] parent final reply observed ok                            [159]
+  FAIL markers=0; forbidden_markers=0; exit 124 = external timeout
+  kill (parked). serial_log_sha256=b79ff73b5f5df845536e8ea278cd25ed
+  543ad025a40a48570fe4564dbdb5e527.
+
+gates:
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none (default)
+  exit=0 (0 errors)
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+       --features component-manifest,bringup-self-tests
+  exit=0 (0 errors)
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored (unchanged)
+  cmd: same for phase5-platform-adapters
+  exit=0  1109 passed / 0 failed (unchanged)
+  cmd: same for phase5-component-manifest
+  exit=0  272 + 453 passed / 0 failed (272 includes the permanent
+         pinned_ipc_copyout_payload_resolves_end_to_end regression over
+         the NEW committed artifacts — the pin transcription is verified
+         deterministically on host)
+  boot_smoke TCG default profile (the SEND wake fix is default-reachable —
+  every queued send walks it):
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none --virtio-blk 0 --smp 1 --timeout 180 --run-root /tmp/veridian-p10-smoke5
+  exit_status=124 expected; serial_log_sha256=65a33e29086f5b7d339d0660b
+  2e978d2a07b497c5b02fcbffc0e06348254d278
+  markers: BootInfo validated [20]; SCHED Initialized [83]; llm f32 + SMP
+  f32 OK [12541/12556]; vision Booting [16672]; registry IPC alive at kill
+  (3544 OP_LOOKUP iterations, zero reply-target failures, server loop
+  intact). forbidden_markers=0. verdict=PASS.
+  default_identity (fresh-vs-fresh):
+  prior=/tmp/p10-102base (git worktree at 039d5d6, fresh dir)
+  candidate=/tmp/veridian-p10-smoke5/target (the smoke run-root build)
+  symbols_prior=2786  symbols_candidate=2786  name_diff=0 lines
+  elf_size_prior=11641048  elf_size_candidate=11641376 (+328; in-place
+  branch change, zero new symbols)
+  verdict=PASS.
+
+follow-up (this phase): 10.3 renders the C2 verdict (doc-only); 10.4 the
+ADR-0009 design.
+
+host_gated_open (unchanged, no waiver): I.3B multi-AP KVM matrix, PS1 twin
+  native run, multi-AMD-unit flush runtime, multi-AP AUD-055 gate exercise,
+  VT-x launch runtime, D1/D2 storage runtime.

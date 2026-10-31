@@ -1,0 +1,75 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/src/canonical.rs	2026-07-15 13:35:59.445223900 +0100
++++ kernel/src/platform/canonical.rs	2026-08-15 16:49:24.439021700 +0100
+@@ -13,14 +13,14 @@
+ //!
+ //! Complexity of the snapshot phase: `O(N log N) + O(R log N) + O(R log R)`.
+ 
+-use crate::error::{PlatformError, Result};
+-use crate::graph::PlatformGraph;
+-use crate::relation::{singular_binding, Relation, RelationKind, SingularRelationFamily};
++use crate::platform::error::{PlatformError, Result};
++use crate::platform::graph::PlatformGraph;
++use crate::platform::relation::{Relation, RelationKind, SingularRelationFamily, singular_binding};
+ use core::cmp::Ordering;
+ use core::fmt;
+ 
+ /// Single physical definition of a complete canonical node (no provenance).
+-pub use crate::node::SemanticNode as CanonicalNode;
++pub use crate::platform::node::SemanticNode as CanonicalNode;
+ 
+ /// Normalized relation kind used inside a canonical snapshot.
+ ///
+@@ -97,7 +97,7 @@
+         }
+ 
+         // Revalidate autonomously; preserve original structural error kinds.
+-        crate::validation::validate_structural(graph)?;
++        crate::platform::validation::validate_structural(graph)?;
+ 
+         let mut nodes: [Option<CanonicalNode>; N] = [None; N];
+         let mut node_count = 0usize;
+@@ -345,19 +345,19 @@
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use crate::attributes::{
++    use crate::platform::attributes::{
+         ArchitectureClass, DeviceCapabilities, DeviceClass, DeviceLocator, EnabledState,
+         InterruptDomainClass, MemoryAttributes, MemoryKind,
+     };
+-    use crate::builder::PlatformGraphBuilder;
+-    use crate::graph::PlatformGraph;
+-    use crate::id::GraphId;
+-    use crate::node::{
++    use crate::platform::builder::PlatformGraphBuilder;
++    use crate::platform::graph::PlatformGraph;
++    use crate::platform::id::GraphId;
++    use crate::platform::node::{
+         BusNode, CpuNode, DeviceNode, FirmwareNode, InterruptDomainNode, IommuUnitNode,
+         MemoryRegionNode, NumaNode, PlatformNode, TimerSourceNode,
+     };
+-    use crate::provenance::{FirmwareSource, Provenance};
+-    use crate::relation::{Relation, RelationKind};
++    use crate::platform::provenance::{FirmwareSource, Provenance};
++    use crate::platform::relation::{Relation, RelationKind};
+ 
+     #[test]
+     fn snapshot_from_empty_finalized_graph() {
+@@ -596,7 +596,7 @@
+             (
+                 PlatformNode::Bus(BusNode {
+                     bus_id: 0,
+-                    class: crate::attributes::BusClass::Pci,
++                    class: crate::platform::attributes::BusClass::Pci,
+                     addressing_domain: 0,
+                     hotplug_capable: false,
+                     dma_capable: true,
+@@ -604,7 +604,7 @@
+                 }),
+                 PlatformNode::Bus(BusNode {
+                     bus_id: 0,
+-                    class: crate::attributes::BusClass::Pci,
++                    class: crate::platform::attributes::BusClass::Pci,
+                     addressing_domain: 0,
+                     hotplug_capable: false,
+                     dma_capable: true,

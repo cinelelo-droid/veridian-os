@@ -1,0 +1,33 @@
+storage-d2 verify run12 — commit 906d42c (L13-11 + kind=7 divergence records)
+Verdict: CRASH — RIP=0 kernel page fault RECURRED (3rd post-fix recurrence).
+
+[#PF DEBUG] addr=0x0 RIP=0x0 CS=0x8 err=0x10 RSP=0xffffffff809c5f90
+           CR3=0xa077000 (registry's own vspace), faulting thread idx6=registry (Running).
+
+Same deterministic reproduction point as run9: immediately after idx8 creation
+(vision_agent spawn), while idx6 serves OP_LOOKUP traffic.
+
+KEY INSTRUMENTED FACTS (new this run):
+- kind=7 xstack-frame divergence: ZERO records fired. The check is armed on BOTH
+  paths (dispatch in mod.rs:52-62 and try_fastpath_lookup in syscall.rs:357-370) —
+  every syscall pushed its frame at exactly kernel_stack_top-0x80. kernel_rsp
+  divergence is therefore RULED OUT on all syscall paths. (Note: ripgrep treats
+  mod.rs as binary due to UTF-8 em-dashes — greps of this file can silently miss
+  content; use `sed -n` to read it.)
+- Ring (last records): idx6 ping-pongs at deep save 0x809b21a8 with idx4;
+  seq56 kind=0 consumes idx6@0x809b21a8 ret_slot=0xffffffff8006f3d3 (deferred-save
+  resume site); seq57 kind=5 records idx6's save; then idx6 runs and faults.
+  => The fatal transfer to rip=0 was NOT a switch_to consume — no kind=0 precedes
+  it — it is a plain ret/iretq inside idx6's own running context.
+- Stack window [0x809c5010,0x809c6010): the whole [0x809c5f90,0x809c6008]
+  SyscallFrame region is all-zero AND the wider top 4KB contains ZERO user-space
+  values (no user_rip 0x40…, no user_rsp 0x7fff…, no rflags 0x2…) — no pushed
+  SyscallFrame residue exists anywhere in the top 4KB, although kind=7 proves
+  pushes landed at 0x809c5f90. => the frame region was written then re-zeroed;
+  the zeroing writer is still unidentified (publish cannot reach >= frame base;
+  no memset of kernel stacks exists; deferred saves write real register values).
+- Fault frame pushed at 0x809c5f68..0x809c5f88 = {rip=0,cs=8,rfl=0x10086,
+  rsp=0x809c5f90,ss=0x10}; pushed regs give rdi=rsp=0x809c5f90 (syscall_entry's
+  mov rdi,rsp / lea rdi,[rsp+0x40] fingerprint), r14=0x7ffffffef828 (user out_ptr),
+  r11=0xffffffff809d2f88 (a pointer INTO idx7's kernel stack — idx7 = reg-doomed
+  slot reused by llm_agent).

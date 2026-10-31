@@ -1,0 +1,215 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 9075316 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 5090352 bytes at phys 0xcc05000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15677440 bytes at phys 0xa154000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfe53000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0xcb05000-0xcc05000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0xe00c000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 93 entries
+[KERN] Total usable RAM: 157 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d61
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xe00c000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x2aea000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x812000
+[PMM init] region: 0x813000 - 0x814000
+[PMM init] region: 0x1780000 - 0xa154000
+[PMM init] region: 0xbf5c000 - 0xcb05000
+[PMM init] region: 0xde9d000 - 0xdec3000
+[PMM] reservation self-test passed (17 ranges)
+[KERN] PMM: 33592 frames available (131 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 33592 frames (131 MiB)
+[PMM]   Free:  33584 frames (131 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 2: 4 blocks × 16 KiB = 64 KiB
+[PMM]   Color 0 Order 4: 2 blocks × 64 KiB = 128 KiB
+[PMM]   Color 0 Order 5: 2 blocks × 128 KiB = 256 KiB
+[PMM]   Color 0 Order 6: 1 blocks × 256 KiB = 256 KiB
+[PMM]   Color 0 Order 7: 1 blocks × 512 KiB = 512 KiB
+[PMM]   Color 0 Order 8: 4 blocks × 1024 KiB = 4096 KiB
+[PMM]   Color 0 Order 9: 1 blocks × 2048 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 31 blocks × 4096 KiB = 126976 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0x2af0000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0x2aec000
+[HYP] CPU vendor=AuthenticAMD
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10010001
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=false decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=false
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=false
+[SVM] feature vmcb_clean=false
+[HYP] selected backend=SVM
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10010001
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=false decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=false
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=false
+[SVM] feature vmcb_clean=false
+[SVM][LINUX] CPUID 0x8000000A gate: np=true nrips=false decode_assist=false asid_count=16
+[SVM][LINUX] payload missing: no real bzImage/initramfs linked; VMRUN Linux is not attempted
+[HYP-LINUX] smoke complete: result=PayloadMissing payload=false attempted=false entry_failed=false uart=false linux_version=false init=false userspace=false payload_done=false panic=false exits=0 cpuid=0 io=0 msr=0 ept=0 hlt=0 unknown=0 uart_bytes=0 uart_lines=0 failure=0x0 first_port=0x0 first_msr=0x0 first_exit=0x0
+[CAP] Initializing capability system...
+[CAP] CDT initialized (12288 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 625118 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3B] no topology source in build profile; BSP-only (fixed AP list removed)
+[KERN] Interrupts enabled (STI)
+[KERN] System call interface (syscall/sysret) configured
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[KERN] Found initrd at phys 0xcc05000 (5090352 bytes)
+[KERN] Found initramfs at phys 0xa154000 (15677440 bytes)
+[LOADER] Spawning new user process...
+[ELF] Loading segment: VAddr 0x400000 - 0x512396 (275 pages) flags: P|U
+[ELF] Loading segment: VAddr 0x513000 - 0x53de10 (43 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x53de10 - 0x53e0b0 (2 pages) flags: P|W|U|NX
+[LOADER] Telemetry page mapped at virtual 0x7fffff000000
+[LOADER] User stack allocated at 0x700000000000
+[LOADER] User stack allocated at 0x700000010000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (15677440 bytes)
+[LOADER] User entry point: 0x4122a0
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff80949110
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff80969110
+[LOADER] Process spawned and scheduled
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[TIMER DEBUG] cpu=0 tick=2
+[init-rx] receiver online
+[init-tx] bootstrap IPC endpoint ready
+[init] Initramfs loaded successfully at ring 3!
+[TIMER DEBUG] cpu=0 tick=3
+[init-rx] bootstrap IPC endpoint ready
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[VMM] Created new VSpace: PML4 at 0xca32000, kernel entries copied from 0xa150000
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff80989110
+[INIT] agent registry spawned
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[INIT] registry up
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff809a9110
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[reg-doomed] call timed out in reply-wait
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SYSCALL] SYS_REPLY_RECV: reply target 7 not waiting for server
+[registry] reply-failure tolerated: re-arming receive
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[REG] reply-failure tolerated: PASS
+[init] Found and spawning 'llm_agent.elf'...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[VMM] Created new VSpace: PML4 at 0xca3a000, kernel entries copied from 0xa150000
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff809a9110
+[INIT] agent llm_agent spawned
+[init] Found and spawning 'vision_agent.elf'...
+[llm_agent] Booting...
+[llm_agent] Heap initialized (pre-provisioned)!
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff809c9110
+[#PF DEBUG] addr=0x200 RIP=0x200 CS=0x8 err=0x10 RSP=0xffffffff80989090
+╔══════════════════════════════════════════╗
+║            PAGE FAULT                    ║
+╠══════════════════════════════════════════╣
+║ Address: 0x0000000000000200             ║
+║ RIP:     0x0000000000000200             ║
+║ CR3:     0x000000000ca32000             ║
+║ Error:   not-present read supervisor [I-FETCH]         
+║ RSP:     0xffffffff80989090             ║
+╚══════════════════════════════════════════╝
+[DEBUG] Stack dump from RSP:
+   0xffffffff80989050: 0x0000000000000000
+   0xffffffff80989058: 0x000000000000000e
+   0xffffffff80989060: 0x0000000000000010
+   0xffffffff80989068: 0x0000000000000200
+   0xffffffff80989070: 0x0000000000000008
+   0xffffffff80989078: 0x0000000000010086
+   0xffffffff80989080: 0xffffffff80989090
+   0xffffffff80989088: 0x0000000000000000
+=> 0xffffffff80989090: 0x0000000000000000
+   0xffffffff80989098: 0xffffffff801448b5
+   0xffffffff809890a0: 0xffffffff8098a700
+   0xffffffff809890a8: 0x0000000000000200
+   0xffffffff809890b0: 0x0000000000000000
+   0xffffffff809890b8: 0xffffffff8098a700
+   0xffffffff809890c0: 0xffffffff80989540
+   0xffffffff809890c8: 0x0000000000001000
+   0xffffffff809890d0: 0xffffffff8098b700
+   0xffffffff809890d8: 0xffffffff8098a540
+   0xffffffff809890e0: 0x0000000000000000
+   0xffffffff809890e8: 0x0000000000000200
+   0xffffffff809890f0: 0x0000000000000000
+   0xffffffff809890f8: 0x0000000000001000
+   0xffffffff80989100: 0x0000000000000000
+   0xffffffff80989108: 0x0000000000000200
+   0xffffffff80989110: 0x0000000000000000
+   0xffffffff80989118: 0xffffffff80145467
+   0xffffffff80989120: 0xffffffff8098a700
+   0xffffffff80989128: 0xffffffff80989540
+   0xffffffff80989130: 0x0000000000001000
+   0xffffffff80989138: 0xffffffff8003d465
+   0xffffffff80989140: 0x0000000000000000
+   0xffffffff80989148: 0x0000000000000000
+[FATAL] unhandled page fault origin=kernel — halting CPU

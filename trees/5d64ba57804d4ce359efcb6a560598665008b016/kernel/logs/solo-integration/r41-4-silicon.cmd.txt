@@ -1,0 +1,84 @@
+r41-4-silicon — phase 41.4 lane (p41/4-silicon)
+
+timestamp=2026-09-22T21:05Z
+runner=devin (lane 41.4 — the silicon column (doc — the run-ready
+  record): the two-vendor K/HW record the matrix reads its silicon
+  columns from)
+base=hoplite/parion-f1e092d0 @ 6a7c5f79 (41.1 census + 41.2 decode
+  merged; 41.3 TCG grid in flight — this lane touches none of its sets)
+branch=p41/4-silicon
+commits=phase41 41.4: (≤2 — see git log)
+
+scope_walked =
+  PLAN-PHASE41.md row 41.4 verbatim :333 + P41-R1..R8 :306–313
+    (P41-R1 park doctrine — every leg recorded run-ready, never
+    evidence, the phase never holds open waiting on a box; P41-R5
+    re-point doctrine — every parked leg assigned to its named
+    vendor column, `no vendor twin — <reason>` named never invented,
+    closed-as-moot never re-parked; P41-R6 suite floor; P41-R7 lane
+    discipline — this lane owns kernel/logs/r41-k/ only) +
+    DQ-41-4 :419–426 ((a) one file, two named vendor columns —
+    ratified) + Ledger tail :507–513 (one row appended at END).
+  kernel/logs/r39-k/NOTES.md — the AMD column's verbatim source
+    (3150 lines: the DQ-39-9(a) disposition table, the DQ-29-1 AMD
+    gate, the runner shape, K-1..K-5 + §9.5 + A-29-1 + F-22-9, the
+    parked 31/32/33/34/35/36/37/38/39 leg sets, conventions, open
+    items, carries — spliced verbatim).
+  kernel/logs/r38-hw/NOTES.md — the HW-AMD column's verbatim source
+    (the provisioning flag P38-R6, the named RX-7600 target, the
+    honesty boundary, legs 38-HW-1..4, K-file cross-refs, carries).
+  docs/audits/AUDIT-BRIEF-PHASE41-41.1.md §5 — the PG rows the
+    Intel twins cite (PG-41-1-2 the run-gate refusal; PG-41-1-8/9
+    the absent RO encodings; PG-41-1-10 no ext-int exiting;
+    PG-41-1-14 VPID never captured; PG-41-1-15 no VMX kick
+    producer; PG-41-1-16 detach divergence).
+  docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md §9.6 — the
+    vmclear/last_cpu doctrine (direct when last_cpu==current;
+    synchronous remote call via the TLB-shootdown doorbell
+    otherwise; quarantine never panic; no per-Vm vmxoff) + the
+    §7.4 named deferral (cross-CPU path quarantines today).
+  docs/ring0/RING0_ROADMAP.md :382–410 + docs/ring0/IOMMU_STATE.md
+    :105–107 + docs/ring0/R0_10_CONCURRENCY_CONTRACT.md §6 — the
+    I.3B HOLD surface verbatim ("I.3B multi-AP KVM matrix
+    (WS4-CANON-1 + T1 storm)"; XCPU-7/L-IRQ-1 the (d) rows).
+  kernel/tests/r01a-host/src/r41_2.rs — the pin-file template
+    (anchors, count(), leg-body slicing, the ledger+sidecar pin).
+
+artifacts =
+  kernel/logs/r41-k/NOTES.md — the two-column record: authored head
+    (class preamble + the two-column shape + the column roster +
+    the Intel provisioning gate verbatim) + the r39-k inventory
+    spliced verbatim under the AMD column banner (verified
+    byte-identical by diff) + the authored I.3B-AMD leg + the
+    authored K-Intel set KI-1..KI-7 + the r38-hw campaign spliced
+    verbatim under the HW-AMD banner + the authored HWI-1/HWI-2 +
+    the 41.4 carries.
+  kernel/tests/r01a-host/src/r41_4.rs — 37 structural pins over the
+    record (registered `pub mod r41_4;` in lib.rs).
+  kernel/logs/solo-integration/r41-4-silicon.cmd.txt — this file.
+  PLAN-PHASE41.md — one row appended at the Ledger's END.
+
+suite = cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+  (from /tmp; RUST_MIN_STACK=16777216) — 2760/0/19 + 19 doctests
+  (+37 r41_4 pins; floor 2723 → 2760), 0 failures.
+  tools/check-abi-freeze.sh → PASS exit 0.
+  cargo check -p veridian-kernel --target x86_64-unknown-none → clean.
+commands =
+  git pull (hoplite/parion-f1e092d0 → 6a7c5f79 already at tip)
+  git checkout -b p41/4-silicon
+  sed/cat assembly of r41-k/NOTES.md (verbatim splices diff-verified)
+  RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml (cd /tmp)
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+
+flags_for_41.5 =
+  This file is the silicon-columns artifact the matrix reads —
+  {KVM-AMD, KVM-Intel, HW-AMD, HW-Intel} leg lists are in the
+  roster table at the head. Every Tier row is written from this
+  roster only; no Tier 1 claim without both vendors on HW (today
+  zero HW evidence exists — every silicon cell is "not run — gated
+  on X" verbatim). The Intel column's H placeholder never claims
+  the column (P41-R3). KI-5's floor records "typed refusal
+  observed" pending silicon; KI-1/2/3/6 park behind the VMX run
+  arm (PG-41-1-2). 31-K1..6 stay closed-as-moot — never re-park.

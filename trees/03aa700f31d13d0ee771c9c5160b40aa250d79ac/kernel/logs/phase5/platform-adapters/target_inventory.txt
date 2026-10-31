@@ -1,0 +1,34 @@
+# Target inventory: kernel/src/platform on phase4-user-space-sandboxing
+# Generated 2026-08-29T11:55:29Z
+# repo: veridian-validation-rb0-r2-sequential
+# format: <git_blob_sha> <path>
+
+50d461998a9c767f63604ad6524fa14a5210a618 kernel/src/platform/attributes.rs
+88d8531745fea4405f6b043e264c603e70650e37 kernel/src/platform/broker/authority.rs
+11c46839c1536dd680b5ff62acdb97a9940a609b kernel/src/platform/broker/broker.rs
+9877f71db15a399d75094b5b529252e0b765a702 kernel/src/platform/broker/error.rs
+90008ed8469f402edfd7e8d3d92caa984c26d5e7 kernel/src/platform/broker/lifecycle.rs
+1c2acd16a6833a2fbfa9c7c5f967c2fd3ba646dc kernel/src/platform/broker/mod.rs
+63cdf2cb60a7405b9870250302657113453849fb kernel/src/platform/broker/registry.rs
+dcd1b46b5806ced000d1c0107fc50d2b1119d9ee kernel/src/platform/broker/resource.rs
+d8d0e3565aeeb8f0ce77c44dd29c1e242c3845a9 kernel/src/platform/broker/session.rs
+8b4774c65be6f77014b6380fb9511286aecb4d12 kernel/src/platform/builder.rs
+0b7d8dc66f07e088c0bda295a74ab5518633b29f kernel/src/platform/canonical.rs
+f65dd6f90f517d6d4be45035b1d508b016fb81e9 kernel/src/platform/device_tree.rs
+53f1d01128e4e4483d69d6d7d3cdf5103c3b318a kernel/src/platform/error.rs
+8c826834a3a366b23aef1ac936985fabbaeff8ab kernel/src/platform/graph.rs
+50c38e4169acae35047f70d0e0c68a93807b9b15 kernel/src/platform/id.rs
+ed14e33198614a2c8750b37ac20c471372a26214 kernel/src/platform/interrupt.rs
+8f53ae8f2cd123b3ad01c8714c2d6c6be00b836c kernel/src/platform/iommu_wiring.rs
+c1489d4b079b7eca93967d6c21f836a682131393 kernel/src/platform/memory.rs
+35673333dd00acf71124aa97ae3e319fa695b187 kernel/src/platform/mod.rs
+4f6a2b138880e1cfe2b98336624718dd9fcf9cfe kernel/src/platform/node.rs
+727c7bd90dbd08ccd2b449554c2afcc1ef9150d3 kernel/src/platform/provenance.rs
+f4984189d2cc00cb4fc96bf5285f1d824c63ad49 kernel/src/platform/query.rs
+7e8abf1d6704723d33b23153b29953d92ae0cfd2 kernel/src/platform/relation.rs
+4e54ae89cc15e434d902e832ffdf4aca1aab551b kernel/src/platform/topology.rs
+48b34773f7fe26e3271681fdca9beb20b9bce8cf kernel/src/platform/validation.rs
+cb063a89b73ec8b2c4e88494f13c075f96b9087b kernel/src/platform/wiring.rs
+
+# NOTE: kernel/src/platform/adapters/ does NOT exist yet (to be created by this campaign)
+# NOTE: no phase5-reconciled branch exists in any inspected repo (WAIT RULE active)

@@ -1,0 +1,13 @@
+[package]
+name = "veridian-shared"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "veridian_shared"
+
+# Lane 05 (linux-bridge): draft GCP-EXEC exec extension payload schemas.
+# DEFAULT OFF — proposal only; no exec protocol is enabled by default.
+[features]
+default = []
+gcp-exec = []

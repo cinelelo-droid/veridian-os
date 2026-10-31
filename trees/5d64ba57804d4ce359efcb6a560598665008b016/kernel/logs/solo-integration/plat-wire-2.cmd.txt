@@ -1,0 +1,107 @@
+TIMESTAMP: 2026-09-24T07:05Z
+RUNNER: devin session devin-685731b7c84f4c0594f1db886ce0bcc6
+  (corrective/wiring lane — child of
+  devin-39dfe67c83d44792932507a17506b3d0)
+BASE: hoplite/parion-f1e092d0 @ 9a1363cc (merged tip — the
+  corr plat-wire-r1-corr merge)
+BRANCH: corr/plat-wire-2
+COMMITS:
+  corr plat-wire-2: ×N — pins r_plat_wire2.rs at lib.rs END,
+  report docs/corr/PLAT-WIRE-2.md, `| plat-wire-2 |` row at
+  ## U-ledger END, this sidecar.
+SCOPE: close the documented plat-wire-1 boundary — MSI evidence
+  coverage beyond DMAR scope (docs/corr/PLAT-WIRE-1.md's named
+  boundary: only type-1 DMAR scope endpoints were probed; every
+  other enumerated PCI device kept the synthetic marker forever,
+  and enumerate_pci_semantics stayed a zero-caller surface).
+  Edits: kernel/src/main.rs (collect_endpoint_msi_probes wholesale
+  leg — DMAR-scope probes first verbatim, then every
+  topology.devices device, PciBdf::new-gated, BDF-deduped,
+  MAX_MSI_PROBES-bounded, scope=dmar/scope=wholesale provenance
+  tags + invalid-bdf skip + probe-budget-exhausted degrade +
+  probes=N graduated=M degraded=K summary), kernel/src/platform/
+  wiring.rs (msi_author_bdfs — the DMAR ∪ wholesale evaluated-set
+  union consumed by author_endpoint_msi verbatim call shape),
+  kernel/src/platform/iommu_wiring.rs (MAX_MSI_VERDICTS =
+  MAX_MSI_PROBES + MAX_IRQ_PROBES union bound + probe/author
+  docs), r_plat_wire2 pin pack at lib.rs END, prior-lane re-aims
+  ([P-WIRE-MSI] census 3→7 ×2, END pin, 8 SUCCESSORS, 27 recount
+  cells), doc recount surfaces (3 inventory docs + R0_14
+  headline/hop-(xxxvi)/cluster cells), TRACK-U row, this sidecar.
+METHOD: wholesale probe leg rides the raw topology.devices path —
+  the honest minimum (enumerate_pci_semantics stays zero-caller;
+  the adapter leg needs live PciConfigAccess + PlatformGraph
+  composition — a different mechanism than evidence carrying,
+  named verbatim in the report). DMAR-first ordering kept even
+  though the wholesale pass subsumes scope coverage — the scope
+  walk documents provenance, never removed silently. All
+  plat-wire-1 + r1-corr invariants verbatim: list_malformed never
+  graduates, msi_evidence_covers + record-bdf binding on every
+  author path, push_evidence_irq_source sole non-synthetic path,
+  merge-before-mutate, every degrade keeps the marker. Honest
+  bounds: recordless evidence verdicts RecordAbsent (records
+  still join only through DMAR scope); the budget arm is
+  forward-honest (MAX_PCI_DEVICES 64 < MAX_MSI_PROBES 128 —
+  unreachable today, pinned at the shape + bound relationship).
+
+PINS: kernel/tests/r01a-host/src/r_plat_wire2.rs — 12 tests at
+  lib.rs END (`pub mod r_plat_wire2;`). wholesale census +
+  DMAR-first ordering + dedupe (live over the real ECAM shadow
+  enumeration — 5-device topology, malformed + dual-cap +
+  cap-absent cells); budget-boundary cells (source shape +
+  union-bound fill + MAX_PCI_DEVICES < MAX_MSI_PROBES);
+  degrade-class coverage live (Authored / CapabilityAbsent /
+  Unprobed / RecordAbsent / MalformedList / AlreadyReal idempotent
+  re-pass); r1 invariants verbatim (malformed arm precedes
+  absent arm + author_msi_capability stamp, record-bdf binding,
+  sole-path + unmark censuses, merge-before-mutate ordering);
+  union source shape (msi_author_bdfs DMAR-first + dedupe +
+  MAX_MSI_VERDICTS bound, install call verbatim); journal
+  surface census =7; report + ledger-row-END + sidecar +
+  last-mod; re-aim census (8 SUCCESSORS + END pin + [P-WIRE-MSI]
+  counts + chains); merged recount cells.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  cargo check -p veridian-kernel --features pci-program
+VERDICT: LANDED (boundary closed — evidence coverage wholesale;
+  RecordAbsent is the honest degrade class for non-scope
+  devices; re-aims at equal-or-greater strength)
+
+GATE RESULTS (verbatim tails):
+---
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+---
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.93s
+  (532 warnings — baseline match)
+---
+$ cargo check -p veridian-kernel --features pci-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.40s
+  (1014 warnings — baseline match)
+---
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4181 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out — all 12 r_plat_wire2 pins PASS; the re-aimed
+  SUCCESSORS whitelists (8 files), END-pin admit, [P-WIRE-MSI]
+  census 3->7 x2, recount cells 147,471 -> 147,624 (+153), R0_14
+  hop (xxxvi) + cluster cells (platform/ 42,652, top-level 5,604)
+  all hold; three first-pass re-aim fallout cells (chain repair +
+  r42_2 top-level 5,603->5,604 + r_pci_rev1_corr 42,597->42,652)
+  discharged. Zero residual failures.
+---
+
+RECOUNT (mechanical, kernel/src): 246 files / 147,624 LoC / 570
+  unsafe (`unsafe {` + `unsafe fn` + `unsafe impl`) / 135 `asm!` —
+  re-derived on the lane tree; +153 over the plat-wire-r1-corr
+  merged figure (kernel/src/main +98, platform/wiring +41,
+  platform/iommu_wiring +14).
+
+TCG-only evidence, never hardware. TCG leg n/a per the
+  convention (QEMU 6.2 intel-iommu lacks dma-translation; the
+  coverage leg is a host-side property of the ecam probe feed)
+  — compile-verified + pin-anchored.

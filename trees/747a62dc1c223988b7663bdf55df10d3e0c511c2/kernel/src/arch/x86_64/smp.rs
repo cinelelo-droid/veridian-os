@@ -1,0 +1,1041 @@
+//! # SMP Bootstrapping and Local APIC Timer Module
+//!
+//! Boots secondary cores (APs) sequentially. R0.2B-I.2 uses a single
+//! epoch-tagged bootstrap slot; the atomic ready flag remains legacy-only.
+//! Calibrates the Local APIC Timer on each core using the PIT.
+
+#[cfg(feature = "r02b-i2-bootstrap-slot")]
+use crate::arch::x86_64::bootstrap_slot::{AP_BOOTSTRAP_CONTROL, ApBootstrapState};
+#[cfg(feature = "r02b-i1-logical-topology")]
+use crate::arch::x86_64::smp_bootstrap_model::{FrozenCpuTopology, ModelError};
+#[cfg(feature = "r02b-i1-logical-topology")]
+use crate::arch::x86_64::smp_bootstrap_model::{
+    LegacyBootstrapCompatibility, legacy_bootstrap_compatibility,
+};
+use crate::mm::address::DIRECT_MAP_OFFSET;
+#[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
+use core::sync::atomic::AtomicBool;
+#[cfg(feature = "r02a1-topology-reconcile")]
+use core::sync::atomic::{AtomicU8, AtomicU64};
+use core::sync::atomic::{AtomicU32, Ordering};
+
+unsafe extern "C" {
+    fn ap_trampoline_start();
+    fn ap_trampoline_end();
+    static ap_bootstrap_payload: crate::arch::x86_64::bootstrap_slot::ApBootstrapPayload;
+}
+
+core::arch::global_asm!(
+    r#"
+.global ap_trampoline_start
+.global ap_trampoline_end
+
+.code16
+.set ap_gdt_ptr_offset, ap_gdt_ptr - ap_trampoline_start
+.set ap_entry_32_ptr_offset, ap_entry_32_ptr - ap_trampoline_start
+.set ap_gdt_offset, ap_gdt - ap_trampoline_start
+.set ap_entry_32_offset, ap_entry_32 - ap_trampoline_start
+.set ap_entry_64_offset, ap_entry_64 - ap_trampoline_start
+.set ap_payload_cr3_offset, ap_bootstrap_payload + 40 - ap_trampoline_start
+.set ap_payload_stack_offset, ap_bootstrap_payload + 48 - ap_trampoline_start
+.set ap_entry_64_ptr_offset, ap_entry_64_ptr - ap_trampoline_start
+
+ap_trampoline_start:
+    cli
+    xor ax, ax
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+
+    // Diagnostic step 1: reached real mode trampoline
+    mov byte ptr [0x7000], 1
+
+    // Load the temporary 16-bit GDT
+    lgdt [ap_gdt_ptr_offset + 0x8000]
+
+    // Set Protection Enable (PE) in CR0
+    mov eax, cr0
+    or eax, 1
+    mov cr0, eax
+
+    // Far jump to 32-bit protected mode
+    mov bx, offset ap_entry_32_ptr_offset + 0x8000
+    ljmp [bx]
+
+.align 4
+ap_gdt:
+    .quad 0x0000000000000000 // Null descriptor
+    .quad 0x00cf9a000000ffff // 32-bit Code descriptor (0x08)
+    .quad 0x00cf92000000ffff // 32-bit Data descriptor (0x10)
+    .quad 0x00af9a000000ffff // 64-bit Code descriptor (0x18)
+ap_gdt_end:
+
+ap_gdt_ptr:
+    .word ap_gdt_end - ap_gdt - 1
+    .long ap_gdt_offset + 0x8000
+
+ap_entry_32_ptr:
+    .word ap_entry_32_offset + 0x8000
+    .word 0x08
+
+ap_entry_64_ptr:
+    .long ap_entry_64_offset + 0x8000
+    .word 0x18
+
+.code32
+ap_entry_32:
+    // Set segment selectors
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+
+    // Diagnostic step 2: entered 32-bit protected mode
+    mov byte ptr [0x7000], 2
+
+    // Enable PAE, OSFXSR, and OSXMMEXCPT in CR4
+    mov eax, cr4
+    or eax, (1 << 5) | (1 << 8) | (1 << 9)
+    mov cr4, eax
+
+    // The transition root must be low-addressable in 32-bit PAE mode.  The
+    // integral u64 CR3 is reloaded below once long mode is active.
+    mov eax, [ap_payload_cr3_offset + 0x8000]
+    mov cr3, eax
+
+    // Enable Long Mode and NXE in EFER MSR
+    mov ecx, 0xc0000080
+    rdmsr
+    or eax, (1 << 8) | (1 << 11) // LME + NXE bits
+    wrmsr
+
+    // Enable paging and WP, clear CD and NW in CR0
+    mov eax, cr0
+    and eax, 0x9fffffff
+    or eax, 0x80010001
+    mov cr0, eax
+
+    // Diagnostic step 3: paging enabled, transitioning to long mode
+    mov byte ptr [0x7000], 3
+
+    // Far jump to 64-bit long mode (Code segment 0x18)
+    mov ebx, offset ap_entry_64_ptr_offset + 0x8000
+    ljmp [ebx]
+
+.code64
+ap_entry_64:
+    // Diagnostic step 4: entered 64-bit long mode
+    mov rdi, 0x7000
+    mov byte ptr [rdi], 4
+
+    // Setup segment registers
+    xor ax, ax
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    mov fs, ax
+    mov gs, ax
+
+    // Eliminate the former 32-bit CR3 transport: reload the complete payload
+    // value now that `mov cr3, r64` is available in long mode.
+    mov rax, [rip + ap_bootstrap_payload + 40]
+    mov cr3, rax
+
+    // Load rsp from the stack pointer prepared by the BSP
+    mov rsp, [rip + ap_bootstrap_payload + 48]
+
+    // Jump to our Rust entry point
+    mov rax, [rip + ap_bootstrap_payload + 56]
+    jmp rax
+
+.align 8
+.global ap_bootstrap_payload
+ap_bootstrap_payload:
+    .quad 0 // magic
+    .long 0 // version
+    .long 0 // size
+    .quad 0 // topology epoch
+    .quad 0 // attempt epoch
+    .long 0 // logical ID
+    .long 0 // expected APIC ID
+    .quad 0 // CR3
+    .quad 0 // stack top
+    .quad 0 // Rust entry
+    .quad 0 // per-CPU pointer
+    .quad 0 // checksum
+
+ap_trampoline_end:
+"#
+);
+
+/// Legacy synchronization flag, excluded from the I.2 slot protocol.
+#[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
+pub static AP_BOOT_READY: AtomicBool = AtomicBool::new(false);
+
+/// Bounded polling facade for the historical fixed-loop timeout.
+///
+/// I.3 may replace this implementation with an architectural deadline
+/// without changing the serial bootstrap protocol's call site.
+struct LegacyBootstrapDeadline {
+    remaining_polls: u64,
+}
+
+impl LegacyBootstrapDeadline {
+    const fn new(remaining_polls: u64) -> Self {
+        Self { remaining_polls }
+    }
+
+    fn pending(&self) -> bool {
+        self.remaining_polls != 0
+    }
+
+    fn wait_once(&mut self) {
+        core::hint::spin_loop();
+        self.remaining_polls = self.remaining_polls.saturating_sub(1);
+    }
+}
+
+#[cfg(feature = "r02b-i1-logical-topology")]
+static R02BI1_FROZEN_TOPOLOGY: spin::Mutex<Option<FrozenCpuTopology>> = spin::Mutex::new(None);
+
+#[cfg(feature = "r02b-i1-logical-topology")]
+pub fn r02bi1_publish_topology(topology: FrozenCpuTopology) -> Result<(), ModelError> {
+    let mut published = R02BI1_FROZEN_TOPOLOGY.lock();
+    match *published {
+        None => {
+            *published = Some(topology);
+            Ok(())
+        }
+        Some(existing) if existing == topology => Ok(()),
+        Some(_) => Err(ModelError::InvalidFrozenTopology),
+    }
+}
+
+#[cfg(feature = "r02b-i1-logical-topology")]
+pub fn r02bi1_topology() -> Result<FrozenCpuTopology, ModelError> {
+    R02BI1_FROZEN_TOPOLOGY
+        .lock()
+        .as_ref()
+        .copied()
+        .ok_or(ModelError::EmptyTopology)
+}
+
+#[cfg(feature = "r02b-i1-logical-topology")]
+pub fn r02bi1_legacy_compatibility() -> Result<LegacyBootstrapCompatibility, ModelError> {
+    Ok(legacy_bootstrap_compatibility(r02bi1_topology()?))
+}
+
+/// Feature-gated AP progress trace for R0.2A.1. All masks use logical CPU
+/// indices; APIC IDs are retained separately for diagnostics only.
+#[cfg(feature = "r02a1-topology-reconcile")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum R02a1Stage {
+    Discovered = 1,
+    Selected = 2,
+    InitSent = 3,
+    SipiSent = 4,
+    TrampolineEntered = 5,
+    LongModeEntered = 6,
+    RustEntry = 7,
+    PerCpuInitialized = 8,
+    LapicInitialized = 9,
+    SchedulerReady = 10,
+    OnlinePublished = 11,
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+impl R02a1Stage {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Discovered => "Discovered",
+            Self::Selected => "Selected",
+            Self::InitSent => "InitSent",
+            Self::SipiSent => "SipiSent",
+            Self::TrampolineEntered => "TrampolineEntered",
+            Self::LongModeEntered => "LongModeEntered",
+            Self::RustEntry => "RustEntry",
+            Self::PerCpuInitialized => "PerCpuInitialized",
+            Self::LapicInitialized => "LapicInitialized",
+            Self::SchedulerReady => "SchedulerReady",
+            Self::OnlinePublished => "OnlinePublished",
+        }
+    }
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+pub const R02A1_MAX_CPUS: usize = 4;
+#[cfg(feature = "r02a1-topology-reconcile")]
+const R02A1_BARRIER_SPIN_LIMIT: usize = 2_000_000;
+#[cfg(feature = "r02a1-topology-reconcile")]
+static R02A1_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r02a1-topology-reconcile")]
+static R02A1_SELECTED_MASK: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r02a1-topology-reconcile")]
+static R02A1_STARTED_MASK: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r02a1-topology-reconcile")]
+static R02A1_READY_MASK: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r02a1-topology-reconcile")]
+static R02A1_ONLINE_MASK: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r02a1-topology-reconcile")]
+static R02A1_APIC_IDS: [AtomicU32; R02A1_MAX_CPUS] = [
+    AtomicU32::new(u32::MAX),
+    AtomicU32::new(u32::MAX),
+    AtomicU32::new(u32::MAX),
+    AtomicU32::new(u32::MAX),
+];
+#[cfg(feature = "r02a1-topology-reconcile")]
+static R02A1_STAGES: [AtomicU8; R02A1_MAX_CPUS] = [
+    AtomicU8::new(0),
+    AtomicU8::new(0),
+    AtomicU8::new(0),
+    AtomicU8::new(0),
+];
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct R02a1Masks {
+    pub selected: u64,
+    pub started: u64,
+    pub ready: u64,
+    pub online: u64,
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum R02a1Barrier {
+    Complete(R02a1Masks),
+    TimedOut(R02a1Masks),
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+pub fn r02a1_configure(selected_cpus: &[(u8, u32)]) {
+    R02A1_SELECTED_MASK.store(0, Ordering::Release);
+    R02A1_STARTED_MASK.store(0, Ordering::Release);
+    R02A1_READY_MASK.store(0, Ordering::Release);
+    R02A1_ONLINE_MASK.store(0, Ordering::Release);
+    for logical in 0..R02A1_MAX_CPUS {
+        R02A1_APIC_IDS[logical].store(u32::MAX, Ordering::Release);
+        R02A1_STAGES[logical].store(0, Ordering::Release);
+    }
+    for &(logical, apic_id) in selected_cpus {
+        if (logical as usize) >= R02A1_MAX_CPUS {
+            continue;
+        }
+        let bit = 1u64 << logical;
+        R02A1_APIC_IDS[logical as usize].store(apic_id, Ordering::Release);
+        R02A1_SELECTED_MASK.fetch_or(bit, Ordering::Release);
+        r02a1_note(logical, apic_id, R02a1Stage::Discovered);
+        r02a1_note(logical, apic_id, R02a1Stage::Selected);
+    }
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+pub fn r02a1_mark_bsp_ready(apic_id: u32) {
+    if let Some(logical) = r02a1_logical_for_apic(apic_id) {
+        let bit = 1u64 << logical;
+        R02A1_STARTED_MASK.fetch_or(bit, Ordering::Release);
+        r02a1_note(logical, apic_id, R02a1Stage::SchedulerReady);
+        R02A1_READY_MASK.fetch_or(bit, Ordering::Release);
+        R02A1_ONLINE_MASK.fetch_or(bit, Ordering::Release);
+        r02a1_note(logical, apic_id, R02a1Stage::OnlinePublished);
+    }
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+pub fn r02a1_note_init_sent(apic_id: u32) {
+    if let Some(logical) = r02a1_logical_for_apic(apic_id) {
+        R02A1_STARTED_MASK.fetch_or(1u64 << logical, Ordering::Release);
+        r02a1_note(logical, apic_id, R02a1Stage::InitSent);
+    }
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+pub fn r02a1_note_sipi_sent(apic_id: u32) {
+    if let Some(logical) = r02a1_logical_for_apic(apic_id) {
+        r02a1_note(logical, apic_id, R02a1Stage::SipiSent);
+    }
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+pub fn r02a1_note_ap_rust_entry(apic_id: u32) {
+    if let Some(logical) = r02a1_logical_for_apic(apic_id) {
+        // These transitions are emitted only once Rust entry makes their
+        // preceding assembly path observable; assembly itself never logs.
+        r02a1_note(logical, apic_id, R02a1Stage::TrampolineEntered);
+        r02a1_note(logical, apic_id, R02a1Stage::LongModeEntered);
+        r02a1_note(logical, apic_id, R02a1Stage::RustEntry);
+    }
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+pub fn r02a1_note_per_cpu_initialized(apic_id: u32) {
+    if let Some(logical) = r02a1_logical_for_apic(apic_id) {
+        r02a1_note(logical, apic_id, R02a1Stage::PerCpuInitialized);
+    }
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+pub fn r02a1_note_lapic_initialized(apic_id: u32) {
+    if let Some(logical) = r02a1_logical_for_apic(apic_id) {
+        r02a1_note(logical, apic_id, R02a1Stage::LapicInitialized);
+    }
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+pub fn r02a1_publish_scheduler_ready(apic_id: u32) {
+    if let Some(logical) = r02a1_logical_for_apic(apic_id) {
+        let bit = 1u64 << logical;
+        r02a1_note(logical, apic_id, R02a1Stage::SchedulerReady);
+        // Required temporal contract: required AP setup happens-before this
+        // Release; the BSP barrier uses Acquire reads below.
+        R02A1_READY_MASK.fetch_or(bit, Ordering::Release);
+        R02A1_ONLINE_MASK.fetch_or(bit, Ordering::Release);
+        r02a1_note(logical, apic_id, R02a1Stage::OnlinePublished);
+    }
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+pub fn r02a1_masks() -> R02a1Masks {
+    R02a1Masks {
+        selected: R02A1_SELECTED_MASK.load(Ordering::Acquire),
+        started: R02A1_STARTED_MASK.load(Ordering::Acquire),
+        ready: R02A1_READY_MASK.load(Ordering::Acquire),
+        online: R02A1_ONLINE_MASK.load(Ordering::Acquire),
+    }
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+pub fn r02a1_wait_for_barrier() -> R02a1Barrier {
+    for _ in 0..R02A1_BARRIER_SPIN_LIMIT {
+        let masks = r02a1_masks();
+        if masks.selected != 0 && masks.online == masks.selected && masks.ready == masks.selected {
+            return R02a1Barrier::Complete(masks);
+        }
+        core::hint::spin_loop();
+    }
+    R02a1Barrier::TimedOut(r02a1_masks())
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+fn r02a1_logical_for_apic(apic_id: u32) -> Option<u8> {
+    (0..R02A1_MAX_CPUS).find_map(|logical| {
+        (R02A1_APIC_IDS[logical].load(Ordering::Acquire) == apic_id).then_some(logical as u8)
+    })
+}
+
+#[cfg(feature = "r02a1-topology-reconcile")]
+fn r02a1_note(logical: u8, apic_id: u32, stage: R02a1Stage) {
+    R02A1_STAGES[logical as usize].store(stage as u8, Ordering::Release);
+    let sequence = R02A1_SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1;
+    let masks = r02a1_masks();
+    crate::serial_println!(
+        "[R02A1] stage sequence={} logical_cpu_id={} apic_id={} stage={} online_mask={:#x} started_mask={:#x} ready_mask={:#x}",
+        sequence,
+        logical,
+        apic_id,
+        stage.name(),
+        masks.online,
+        masks.started,
+        masks.ready
+    );
+}
+
+/// Calibrated Local APIC ticks in 10ms.
+static LAPIC_TICKS_10MS: AtomicU32 = AtomicU32::new(0);
+
+#[inline]
+unsafe fn outb(port: u16, val: u8) {
+    unsafe {
+        core::arch::asm!("out dx, al", in("dx") port, in("al") val, options(nomem, nostack));
+    }
+}
+
+#[inline]
+unsafe fn inb(port: u16) -> u8 {
+    let val: u8;
+    unsafe {
+        core::arch::asm!("in al, dx", out("al") val, in("dx") port, options(nomem, nostack));
+    }
+    val
+}
+
+/// Calibrate the Local APIC Timer using PIT Channel 2.
+pub fn calibrate_lapic_timer() {
+    unsafe {
+        // Disable speaker audio, keep Gate 2 enabled
+        let port_61 = inb(0x61);
+        outb(0x61, (port_61 & 0xFC) | 0x01);
+
+        // PIT Channel 2, LSB/MSB, Mode 0 (interrupt on terminal count)
+        outb(0x43, 0xB0);
+        let count = 11931u16; // 10ms interval
+        outb(0x42, (count & 0xFF) as u8);
+        outb(0x42, (count >> 8) as u8);
+
+        // Start LAPIC timer counting down from 0xFFFFFFFF
+        lapic_write(0x3E0, 0x03); // Divide by 16
+        lapic_write(0x380, 0xFFFFFFFF); // Initial count
+
+        // Poll PIT Channel 2 until OUT2 status (bit 5) goes high
+        while (inb(0x61) & 0x20) == 0 {
+            core::hint::spin_loop();
+        }
+
+        let current = lapic_read(0x390);
+        let elapsed = 0xFFFFFFFF - current;
+
+        LAPIC_TICKS_10MS.store(elapsed, Ordering::SeqCst);
+        crate::serial_println!("[SMP] LAPIC Timer calibrated: {} ticks per 10ms", elapsed);
+    }
+}
+
+/// Setup the Local APIC Timer on the current core.
+pub fn setup_local_timer() {
+    let ticks = LAPIC_TICKS_10MS.load(Ordering::SeqCst);
+    if ticks == 0 {
+        panic!("LAPIC timer not calibrated before setup!");
+    }
+
+    unsafe {
+        lapic_write(0x3E0, 0x03); // Divide by 16
+        // For Tickless Scheduler, we start the LAPIC Timer in One-Shot mode (bit 17 = 0)
+        // with the LVT Masked initially (bit 16 = 1) or just wait for `set_oneshot`.
+        // Vector = 32. One-Shot = 0. Masked = 1 << 16.
+        lapic_write(0x320, 32 | (1 << 16));
+        lapic_write(0x380, 0); // Initial count = 0 (timer stopped)
+    }
+}
+
+/// Set the LAPIC Timer to fire a one-shot interrupt after `micros` microseconds.
+/// If `micros` is 0, the timer is disabled (masked).
+pub fn lapic_set_oneshot(micros: u64) {
+    let ticks_per_10ms = LAPIC_TICKS_10MS.load(Ordering::SeqCst) as u64;
+
+    if micros == 0 || ticks_per_10ms == 0 {
+        unsafe {
+            lapic_write(0x320, 32 | (1 << 16)); // Mask the timer
+            lapic_write(0x380, 0); // Stop it
+        }
+        return;
+    }
+
+    // Ticks per microsecond = ticks_per_10ms / 10000
+    // To avoid precision loss: initial_count = (micros * ticks_per_10ms) / 10000
+    // Prevent overflow by doing it carefully if micros is huge, but typical timeouts are small.
+    let initial_count = (micros * ticks_per_10ms) / 10000;
+
+    unsafe {
+        lapic_write(0x3E0, 0x03); // Divide by 16
+        lapic_write(0x320, 32); // Unmasked, One-Shot mode (bit 17 = 0), Vector = 32
+
+        // Ensure count doesn't exceed 32-bit APIC register limit
+        let safe_count = if initial_count > 0xFFFFFFFF {
+            0xFFFFFFFF
+        } else {
+            initial_count as u32
+        };
+
+        lapic_write(0x380, safe_count);
+    }
+}
+
+/// Send Init and Startup IPIs to boot secondary cores sequentially.
+pub fn boot_aps() {
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    let legacy_boot_cpu_count = match r02bi1_legacy_compatibility() {
+        Ok(LegacyBootstrapCompatibility::Compatible) => {
+            let topology =
+                r02bi1_topology().expect("compatible legacy bootstrap requires a frozen topology");
+            crate::serial_println!(
+                "[R02BI1] legacy bootstrap compatibility checked compatibility=Compatible selected_mask={:#x}",
+                topology.selected_mask().bits()
+            );
+            crate::serial_println!(
+                "[R02BI1] scheduler logical indexing validated selected_count={}",
+                topology.selected_count()
+            );
+            crate::serial_println!("[R02BI1] runtime IPI boundary validated");
+            topology.selected_count() as usize
+        }
+        Ok(compatibility) => {
+            crate::serial_println!(
+                "[R02BI1] legacy bootstrap compatibility checked compatibility={:?}; BSP-only",
+                compatibility
+            );
+            return;
+        }
+        Err(error) => {
+            crate::serial_println!(
+                "[R02BI1] frozen topology unavailable error={:?}; BSP-only",
+                error
+            );
+            return;
+        }
+    };
+
+    #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    let legacy_boot_cpu_count = 4;
+
+    // 1. Copy the 16-bit trampoline to physical 0x8000
+    let trampoline_start = ap_trampoline_start as *const ();
+    let trampoline_end = ap_trampoline_end as *const ();
+    let trampoline_src = unsafe {
+        core::slice::from_raw_parts(
+            trampoline_start.cast::<u8>(),
+            trampoline_end as usize - trampoline_start as usize,
+        )
+    };
+
+    let trampoline_dest = (0x8000 + DIRECT_MAP_OFFSET) as *mut u8;
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            trampoline_src.as_ptr(),
+            trampoline_dest,
+            trampoline_src.len(),
+        );
+    }
+
+    // Resolve the sole assembly-visible payload relative to 0x8000. Its
+    // `repr(C)` offsets are asserted by the R0.2B-I.2 host contract.
+    let payload_offset = (&raw const ap_bootstrap_payload) as usize - trampoline_start as usize;
+
+    // Get current PML4 (CR3)
+    let pml4: u64;
+    unsafe {
+        core::arch::asm!("mov {}, cr3", out(reg) pml4, options(nomem, nostack));
+    }
+
+    // The compatibility gate retains the legacy numeric destinations, but limits
+    // them to the frozen dense logical topology (APs 1..selected_count).
+    for cpu_id in 1..legacy_boot_cpu_count {
+        crate::serial_println!("[SMP] Booting AP Core {}...", cpu_id);
+        #[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
+        AP_BOOT_READY.store(false, Ordering::SeqCst);
+
+        let stack_base = unsafe { crate::sched::scheduler::get_kernel_stack_ptr(cpu_id) };
+        let stack_top = stack_base + crate::sched::scheduler::STACK_SIZE as u64;
+        let logical = crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu_id as u8)
+            .expect("legacy AP slot must fit the four-CPU logical topology");
+        #[cfg(feature = "r02b-i1-logical-topology")]
+        let (expected_apic_id, topology_epoch) = {
+            let topology = r02bi1_topology().expect("legacy AP boot requires frozen topology");
+            (
+                topology
+                    .logical_to_apic(logical)
+                    .expect("compatible logical AP must resolve to APIC"),
+                topology.epoch(),
+            )
+        };
+        #[cfg(not(feature = "r02b-i1-logical-topology"))]
+        let (expected_apic_id, topology_epoch) = (cpu_id as u32, 1u64);
+
+        #[cfg(feature = "r02b-i2-bootstrap-slot")]
+        let attempt_epoch = AP_BOOTSTRAP_CONTROL
+            .next_attempt_epoch()
+            .expect("attempt epoch overflow is terminal");
+        #[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
+        let attempt_epoch = 1u64;
+
+        let payload = crate::arch::x86_64::bootstrap_slot::make_payload(
+            topology_epoch,
+            attempt_epoch,
+            logical,
+            expected_apic_id,
+            pml4,
+            stack_top,
+            ap_start_64_rust as *const () as u64,
+            stack_base,
+        );
+        let payload_ptr = (0x8000 + payload_offset + DIRECT_MAP_OFFSET as usize)
+            as *mut crate::arch::x86_64::bootstrap_slot::ApBootstrapPayload;
+
+        #[cfg(feature = "r02b-i2-bootstrap-slot")]
+        unsafe {
+            // SAFETY: this is the sole serial BSP writer, prior to INIT, and
+            // `prepare_and_publish` Release-publishes the immutable payload.
+            AP_BOOTSTRAP_CONTROL
+                .prepare_and_publish(payload_ptr, payload)
+                .expect("AP bootstrap payload preflight must succeed");
+        }
+        #[cfg(feature = "r02b-i2-bootstrap-slot")]
+        crate::serial_println!(
+            "[R02BI2] bootstrap payload validated logical_id={} apic_id={} topology_epoch={} attempt_epoch={} stack_top={:#x} state={:?}",
+            logical.index(),
+            expected_apic_id,
+            topology_epoch,
+            attempt_epoch,
+            stack_top,
+            AP_BOOTSTRAP_CONTROL.state()
+        );
+        #[cfg(feature = "r02b-i2-bootstrap-slot")]
+        crate::serial_println!(
+            "[R02BI2] AP attempt published logical_id={} apic_id={} topology_epoch={} attempt_epoch={} state={:?}",
+            logical.index(),
+            expected_apic_id,
+            topology_epoch,
+            attempt_epoch,
+            AP_BOOTSTRAP_CONTROL.state()
+        );
+
+        #[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
+        unsafe {
+            // SAFETY: non-I.2 legacy boot consumes only the assembly payload
+            // address fields; it is still written before INIT.
+            payload_ptr.write_volatile(payload);
+        }
+
+        #[cfg(feature = "r02a1-topology-reconcile")]
+        r02a1_note_init_sent(cpu_id as u32);
+
+        #[cfg(feature = "r02b-i2-bootstrap-slot")]
+        AP_BOOTSTRAP_CONTROL
+            .advance_bsp(ApBootstrapState::Published, ApBootstrapState::InitSent)
+            .expect("published slot must advance to INIT");
+
+        unsafe {
+            // Initialize diagnostic flag to 0
+            ((0x7000 + DIRECT_MAP_OFFSET) as *mut u8).write_volatile(0);
+
+            // Send INIT IPI
+            lapic_write(0x310, (cpu_id as u32) << 24); // ICR High: Destination CPU
+            lapic_write(0x300, 0x00004500); // ICR Low: INIT, Level Assert
+
+            delay_us(10000); // Wait 10ms
+
+            // Send first Startup IPI (SIPI)
+            lapic_write(0x310, (cpu_id as u32) << 24);
+            lapic_write(0x300, 0x00004600 | 0x08); // ICR Low: STARTUP, Vector 0x08 (0x8000)
+
+            #[cfg(feature = "r02b-i2-bootstrap-slot")]
+            AP_BOOTSTRAP_CONTROL
+                .advance_bsp(ApBootstrapState::InitSent, ApBootstrapState::SipiSent)
+                .expect("INIT slot must advance to SIPI");
+
+            #[cfg(feature = "r02a1-topology-reconcile")]
+            r02a1_note_sipi_sent(cpu_id as u32);
+
+            delay_us(200); // Wait 200us
+
+            // Send second Startup IPI (SIPI)
+            lapic_write(0x310, (cpu_id as u32) << 24);
+            lapic_write(0x300, 0x00004600 | 0x08);
+
+            delay_us(1000); // Wait 1ms
+        }
+
+        // `LegacyBootstrapDeadline` keeps the historical bounded polling
+        // mechanism isolated; R0.2B-I.3 selects the architectural deadline.
+        let mut deadline = LegacyBootstrapDeadline::new(100_000);
+        #[cfg(feature = "r02b-i2-bootstrap-slot")]
+        while AP_BOOTSTRAP_CONTROL.state() != ApBootstrapState::Online && deadline.pending() {
+            deadline.wait_once();
+        }
+        #[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
+        while !AP_BOOT_READY.load(Ordering::SeqCst) && deadline.pending() {
+            deadline.wait_once();
+        }
+
+        #[cfg(feature = "r02b-i2-bootstrap-slot")]
+        let timed_out =
+            AP_BOOTSTRAP_CONTROL.state() != ApBootstrapState::Online && !deadline.pending();
+        #[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
+        let timed_out = !AP_BOOT_READY.load(Ordering::SeqCst) && !deadline.pending();
+
+        if timed_out {
+            #[cfg(feature = "r02b-i2-bootstrap-slot")]
+            AP_BOOTSTRAP_CONTROL.fail_terminal(1);
+            let diag = unsafe { ((0x7000 + DIRECT_MAP_OFFSET) as *const u8).read_volatile() };
+            crate::serial_println!(
+                "[SMP] ERROR: Timeout booting AP Core {}! Diagnostic flag: {}",
+                cpu_id,
+                diag
+            );
+            #[cfg(feature = "r02b-i2-bootstrap-slot")]
+            panic!("[R02BI2] post-INIT AP timeout is terminal; slot quarantined");
+        } else {
+            #[cfg(feature = "r02b-i2-bootstrap-slot")]
+            if AP_BOOTSTRAP_CONTROL.observed_epoch() != attempt_epoch {
+                AP_BOOTSTRAP_CONTROL.fail_terminal(2);
+                panic!("[R02BI2] AP online acknowledgment used stale attempt epoch");
+            }
+            #[cfg(feature = "r02b-i2-bootstrap-slot")]
+            crate::serial_println!(
+                "[R02BI2] AP online acknowledged logical_id={} apic_id={} topology_epoch={} attempt_epoch={} state={:?}",
+                logical.index(),
+                expected_apic_id,
+                topology_epoch,
+                attempt_epoch,
+                AP_BOOTSTRAP_CONTROL.state()
+            );
+            crate::serial_println!("[SMP] AP Core {} booted successfully.", cpu_id);
+        }
+    }
+}
+
+#[cfg(feature = "r02b-i2-bootstrap-slot")]
+fn trampoline_payload_ptr() -> *const crate::arch::x86_64::bootstrap_slot::ApBootstrapPayload {
+    let start = ap_trampoline_start as *const () as usize;
+    let payload = (&raw const ap_bootstrap_payload) as usize;
+    (0x8000 + (payload - start) + DIRECT_MAP_OFFSET as usize)
+        as *const crate::arch::x86_64::bootstrap_slot::ApBootstrapPayload
+}
+
+/// Assembly-called Rust entry point for APs.
+#[unsafe(no_mangle)]
+pub extern "C" fn ap_start_64_rust() -> ! {
+    // Set diagnostic flag to 5 (reached Rust entry point)
+    unsafe {
+        ((0x7000 + DIRECT_MAP_OFFSET) as *mut u8).write_volatile(5);
+    }
+
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    let logical_cpu = crate::mm::tlb::current_logical_cpu_id()
+        .expect("AP APIC identity must be present in the frozen logical topology");
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    crate::serial_println!(
+        "[R02BI1] APIC to logical identity validated logical_id={} apic_id={}",
+        logical_cpu.index(),
+        crate::mm::tlb::current_apic_id()
+    );
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    let cpu_id = logical_cpu.index();
+
+    #[cfg(feature = "r02b-i2-bootstrap-slot")]
+    let attempt_epoch = {
+        // SAFETY: the BSP copied the trampoline then Release-published this
+        // immutable payload before INIT; AP consumption occurs only after SIPI.
+        #[allow(unused_mut)]
+        let mut payload = unsafe { trampoline_payload_ptr().read_volatile() };
+        #[cfg(feature = "r02b-i2-fi-invalid-version")]
+        {
+            payload.version = payload.version.wrapping_add(1);
+            payload.payload_checksum = 0;
+        }
+        #[cfg(feature = "r02b-i2-fi-stale-epoch")]
+        {
+            payload.attempt_epoch = payload.attempt_epoch.saturating_sub(1);
+            payload.payload_checksum = 0;
+        }
+        #[cfg(feature = "r02b-i2-fi-timeout")]
+        loop {
+            core::hint::spin_loop();
+        }
+        let mut observed_cr3: u64;
+        unsafe {
+            core::arch::asm!("mov {}, cr3", out(reg) observed_cr3, options(nomem, nostack));
+        }
+        let expected_per_cpu = unsafe { crate::sched::scheduler::get_kernel_stack_ptr(cpu_id) };
+        let observed_apic = crate::mm::tlb::current_apic_id();
+        #[cfg(feature = "r02b-i2-fi-apic-mismatch")]
+        let observed_apic = observed_apic.wrapping_add(1);
+        AP_BOOTSTRAP_CONTROL
+            .observe_ap(
+                &payload,
+                logical_cpu,
+                observed_apic,
+                observed_cr3,
+                expected_per_cpu,
+            )
+            .unwrap_or_else(|error| {
+                AP_BOOTSTRAP_CONTROL.fail_terminal(3);
+                panic!(
+                    "[R02BI2] AP bootstrap payload validation failed: {:?}",
+                    error
+                );
+            });
+        crate::serial_println!(
+            "[R02BI2] trampoline epoch observed logical_id={} apic_id={} attempt_epoch={} state={:?}",
+            logical_cpu.index(),
+            observed_apic,
+            payload.attempt_epoch,
+            AP_BOOTSTRAP_CONTROL.state()
+        );
+        crate::serial_println!(
+            "[R02BI2] integral CR3 validated logical_id={} cr3={:#x}",
+            logical_cpu.index(),
+            observed_cr3
+        );
+        crate::serial_println!(
+            "[R02BI2] AP identity and epoch validated logical_id={} apic_id={} topology_epoch={} attempt_epoch={}",
+            logical_cpu.index(),
+            observed_apic,
+            payload.topology_epoch,
+            payload.attempt_epoch
+        );
+        payload.attempt_epoch
+    };
+
+    #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    let cpu_id = crate::mm::tlb::current_cpu_index();
+    #[cfg(feature = "r02a1-topology-reconcile")]
+    r02a1_note_ap_rust_entry(cpu_id as u32);
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    crate::mm::tlb::register_online_cpu(logical_cpu, crate::mm::vmm::active_pml4())
+        .expect("AP logical ID exceeds the fixed four-CPU TLB topology");
+    #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    crate::mm::tlb::register_online_cpu(cpu_id, crate::mm::vmm::active_pml4())
+        .expect("AP ID exceeds the fixed four-CPU TLB topology");
+
+    // Initialize PAT (Page Attribute Table) for this core
+    crate::arch::x86_64::init_pat();
+
+    // Initialize FPU for this core
+    unsafe {
+        crate::arch::x86_64::context::init_fpu();
+    }
+
+    // Initialize system call MSRs (EFER, STAR, LSTAR, FMASK) and GS bases for this core
+    crate::arch::x86_64::syscall::init_core(cpu_id);
+
+    // Initialize TSS for this core
+    crate::arch::x86_64::tss::init_core(cpu_id);
+
+    // Initialize GDT for this core
+    crate::arch::x86_64::gdt::init_core(cpu_id);
+
+    // Load IDT for this core (reloads already populated IDT)
+    crate::arch::x86_64::idt::load();
+
+    #[cfg(feature = "r02a1-topology-reconcile")]
+    r02a1_note_per_cpu_initialized(cpu_id as u32);
+    #[cfg(feature = "r02b-i2-bootstrap-slot")]
+    AP_BOOTSTRAP_CONTROL
+        .advance_ap(
+            ApBootstrapState::RustEntered,
+            ApBootstrapState::PerCpuInitialized,
+        )
+        .expect("validated AP must publish per-CPU initialization once");
+
+    // Enable Local APIC
+    unsafe {
+        // Set Spurious Interrupt Vector Register (0xF0) to enable LAPIC (bit 8)
+        let spurious = lapic_read(0xF0);
+        lapic_write(0xF0, spurious | (1 << 8) | 0xFF);
+    }
+
+    // Configure core local APIC Timer using calibrated count
+    setup_local_timer();
+
+    #[cfg(feature = "r02a1-topology-reconcile")]
+    r02a1_note_lapic_initialized(cpu_id as u32);
+
+    // Initialize the core-local idle thread structure before enabling interrupts
+    crate::sched::scheduler::init_ap_idle(cpu_id);
+
+    #[cfg(feature = "r02a1-topology-reconcile")]
+    r02a1_publish_scheduler_ready(cpu_id as u32);
+    #[cfg(feature = "r02b-i2-bootstrap-slot")]
+    {
+        AP_BOOTSTRAP_CONTROL
+            .advance_ap(
+                ApBootstrapState::PerCpuInitialized,
+                ApBootstrapState::SchedulerReady,
+            )
+            .expect("per-CPU AP must publish scheduler readiness once");
+        crate::serial_println!(
+            "[R02BI2] scheduler-ready published logical_id={} attempt_epoch={} state={:?}",
+            cpu_id,
+            attempt_epoch,
+            AP_BOOTSTRAP_CONTROL.state()
+        );
+    }
+
+    // Enable hardware interrupts locally
+    unsafe {
+        core::arch::asm!("sti", options(nomem, nostack));
+    }
+
+    // Signal the legacy BSP path only when the I.2 slot is disabled.
+    #[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
+    AP_BOOT_READY.store(true, Ordering::SeqCst);
+    #[cfg(feature = "r02b-i2-bootstrap-slot")]
+    AP_BOOTSTRAP_CONTROL
+        .advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::Online)
+        .expect("scheduler-ready AP must be the only publisher of Online");
+
+    // Enter core scheduler loop
+    crate::sched::scheduler::ap_idle_loop(cpu_id);
+}
+
+#[inline]
+pub unsafe fn send_preemption_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    {
+        unsafe { send_ipi_to_logical(logical, 250) }
+            .expect("scheduler IPI target must resolve in the frozen topology");
+        return;
+    }
+    #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    unsafe {
+        let cpu_id = logical.index();
+        while (lapic_read(0x300) & (1 << 12)) != 0 {
+            core::hint::spin_loop();
+        }
+        lapic_write(0x310, (cpu_id as u32) << 24);
+        lapic_write(0x300, 0x000040FA); // Fixed, Assert, Vector 250 (0xFA)
+    }
+}
+
+#[inline]
+pub unsafe fn send_pull_task_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    {
+        unsafe { send_ipi_to_logical(logical, 252) }
+            .expect("scheduler pull-IPI target must resolve in the frozen topology");
+        return;
+    }
+    #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    unsafe {
+        let cpu_id = logical.index();
+        while (lapic_read(0x300) & (1 << 12)) != 0 {
+            core::hint::spin_loop();
+        }
+        lapic_write(0x310, (cpu_id as u32) << 24);
+        lapic_write(0x300, 0x000040FC); // Fixed, Assert, Vector 252 (0xFC)
+    }
+}
+
+/// Runtime IPI boundary: logical identity is resolved to the xAPIC destination
+/// immediately before the existing ICR write. INIT/SIPI deliberately do not use
+/// this function in R0.2B-I.1.
+#[cfg(feature = "r02b-i1-logical-topology")]
+pub unsafe fn send_ipi_to_logical(
+    logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
+    vector: u8,
+) -> Result<(), crate::arch::x86_64::smp_bootstrap_model::ModelError> {
+    let topology = r02bi1_topology()?;
+    let apic_id = topology.logical_to_apic(logical)?;
+    let apic_id = u8::try_from(apic_id)
+        .map_err(|_| crate::arch::x86_64::smp_bootstrap_model::ModelError::UnsupportedIcrTarget)?;
+    unsafe {
+        while (lapic_read(0x300) & (1 << 12)) != 0 {
+            core::hint::spin_loop();
+        }
+        lapic_write(0x310, (apic_id as u32) << 24);
+        lapic_write(0x300, 0x0000_4000 | vector as u32);
+    }
+    Ok(())
+}
+
+#[inline]
+pub unsafe fn lapic_write(reg: u32, value: u32) {
+    let lapic = (0xFEE00000 + DIRECT_MAP_OFFSET) as *mut u32;
+    unsafe {
+        lapic.add(reg as usize / 4).write_volatile(value);
+    }
+}
+
+#[inline]
+pub unsafe fn lapic_read(reg: u32) -> u32 {
+    let lapic = (0xFEE00000 + DIRECT_MAP_OFFSET) as *const u32;
+    unsafe { lapic.add(reg as usize / 4).read_volatile() }
+}
+
+fn delay_us(us: u64) {
+    for _ in 0..us {
+        unsafe {
+            core::arch::asm!("out 0x80, al", in("al") 0u8, options(nomem, nostack, preserves_flags));
+        }
+    }
+}

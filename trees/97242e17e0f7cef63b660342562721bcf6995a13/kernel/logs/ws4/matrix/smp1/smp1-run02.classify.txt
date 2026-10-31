@@ -1,0 +1,4 @@
+smp1-run02 classification
+BSP-only marker count: 1
+iter1_exit_status=124
+CLASSIFICATION=BspOnly

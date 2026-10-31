@@ -1,0 +1,26 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/malformed_inputs.rs	2026-07-15 13:35:59.494292400 +0100
++++ kernel/tests/r01a-host/src/pm_tests/malformed_inputs.rs	2026-08-15 16:50:36.213856500 +0100
+@@ -1,16 +1,16 @@
+ //! Tests for clearly invalid inputs.
+ 
+-use veridian_platform_model::attributes::{MemoryAttributes, MemoryKind};
+-use veridian_platform_model::error::PlatformError;
+-use veridian_platform_model::node::MemoryRegionNode;
+-use veridian_platform_model::provenance::Provenance;
+-use veridian_platform_model::PlatformGraphBuilder;
+-use veridian_platform_model::PlatformNode;
++use crate::platform::attributes::{MemoryAttributes, MemoryKind};
++use crate::platform::error::PlatformError;
++use crate::platform::node::MemoryRegionNode;
++use crate::platform::provenance::Provenance;
++use crate::platform::PlatformGraphBuilder;
++use crate::platform::PlatformNode;
+ 
+ #[test]
+ fn zero_length_memory_is_invalid() {
+     let mut b: PlatformGraphBuilder<4, 4> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(40)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(40)).unwrap();
+     let p = Provenance::synthetic(0, 0);
+     let m = PlatformNode::MemoryRegion(MemoryRegionNode::new(
+         0x1000,

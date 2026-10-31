@@ -1,0 +1,31 @@
+
+running 26 tests
+test block_transport::tests::accepts_writable_mask_and_rejects_malformed_names ... ok
+test block_transport::tests::aligned_full_sector_write_takes_the_direct_path ... ok
+test block_transport::tests::create_and_delete_survive_a_remount ... ok
+test block_transport::tests::create_mints_a_writable_tail_entry_and_persists_it ... ok
+test block_transport::tests::create_at_the_bound_zero_fills_the_whole_extent_in_batches ... ok
+test block_transport::tests::delete_compacts_the_table_and_re_indexes_survivor_handles ... ok
+test block_transport::tests::create_write_read_round_trip_on_the_minted_extent ... ok
+test block_transport::tests::failed_superblock_write_leaves_mount_and_image_untouched ... ok
+test block_transport::tests::create_rejects_bad_names_duplicates_bounds_and_a_full_table ... ok
+test block_transport::tests::delete_rejects_a_miss_and_an_empty_name ... ok
+test block_transport::tests::eof_and_file_offsets_are_observed ... ok
+test block_transport::tests::delete_abandons_the_extent_and_create_stays_at_the_tail ... ok
+test block_transport::tests::handles_are_bounded_and_mutations_are_typed ... ok
+test block_transport::tests::missing_file_is_not_found_and_write_open_is_read_only ... ok
+test block_transport::tests::opens_with_optional_slash_and_reads_exact_content ... ok
+test block_transport::tests::read_never_exceeds_the_stream_bound ... ok
+test block_transport::tests::read_streams_a_two_sector_file_in_one_call ... ok
+test block_transport::tests::reads_across_sector_boundaries ... ok
+test block_transport::tests::rejects_missing_and_malformed_superblocks ... ok
+test block_transport::tests::stat_seek_close_and_bad_handle_work ... ok
+test block_transport::tests::write_beyond_fixed_length_rejects_no_space ... ok
+test block_transport::tests::write_persists_and_reads_back ... ok
+test block_transport::tests::write_rejects_unmasked_entry ... ok
+test block_transport::tests::write_rejects_unmasked_entry_even_via_read_handle ... ok
+test block_transport::tests::write_spans_sector_boundaries_without_clobbering_neighbors ... ok
+test block_transport::tests::write_streams_interior_and_rmws_only_boundaries ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 1169 filtered out; finished in 0.00s
+

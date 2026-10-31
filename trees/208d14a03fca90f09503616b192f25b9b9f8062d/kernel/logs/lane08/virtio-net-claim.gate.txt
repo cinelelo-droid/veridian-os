@@ -1,0 +1,85 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  VeridianOS headless boot-smoke gate
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane08
+[CI-BOOT-SMOKE]  logs:     C:\Users\leo1l\Haze\repos\veridian-wt\lane08\target\ci\profile-virtio-net-claim
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] markers: literal +1 '[BOOT] VeridianOS Bootloader'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] VeridianOS boot'
+[CI-BOOT-SMOKE] markers: literal +1 '[PCI] device bdf='
+[CI-BOOT-SMOKE] markers: literal +1 '[D1] blk device found'
+[CI-BOOT-SMOKE] markers: literal +1 '[PHASE4] virtio-pci transport initialized'
+[CI-BOOT-SMOKE] markers: literal +1 '[PHASE4] broker provisioned virtio-blk'
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] device found bdf='
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] virtio-pci transport initialized'
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] broker MMIO grant issued'
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] broker MMIO grant issued (msix)'
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] handoff registered handle='
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] dma window hpa='
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] virtio-net found mac='
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] virtio msix armed'
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] device status DRIVER_OK'
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] rx buffers posted n=4'
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] tx ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] irq wake path live'
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] dhcp offer ip='
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] icmp echo-reply from='
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] dns response rcode='
+[CI-BOOT-SMOKE] markers: literal +1 '[NET] rx n='
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'virtio_net_claimer.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[INIT] agent virtio_net_claimer spawned'
+[CI-BOOT-SMOKE] markers: literal +1 '[NETC] claim ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[NETC] queues armed n=2 size=8'
+[CI-BOOT-SMOKE] markers: literal +1 '[NETC] mac='
+[CI-BOOT-SMOKE] markers: literal +1 '[NETC] tx posted desc=0 len=54'
+[CI-BOOT-SMOKE] markers: literal +1 '[NETC] tx consumed used='
+[CI-BOOT-SMOKE] markers: literal +1 '[NETC] released'
+[CI-BOOT-SMOKE] markers: gating on 30 ordered marker(s) via -Markers
+[CI-BOOT-SMOKE] note: -ExtraShellSteps requires -ScriptedShell; ignored
+[CI-BOOT-SMOKE] kernel features: virtio-net (forwarded to kernel build)
+[CI-BOOT-SMOKE] create-disk extra args: -StorageD1
+[CI-BOOT-SMOKE] QEMU: C:\Program Files\qemu\qemu-system-x86_64.exe
+[CI-BOOT-SMOKE] OVMF: present
+[CI-BOOT-SMOKE] build: create-disk.ps1 -BuildMode debug -KernelFeatures 'virtio-net' (cap 120s)
+[CI-BOOT-SMOKE] build: OK in 10,2s
+[CI-BOOT-SMOKE] qemu: launching (cap 600s, serial -> C:\Users\leo1l\Haze\repos\veridian-wt\lane08\target\ci\profile-virtio-net-claim\boot-smoke.serial.log)
+[CI-BOOT-SMOKE] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe -m 256M -monitor none -no-reboot -no-shutdown -serial file:C:/Users/leo1l/Haze/repos/veridian-wt/lane08/target/ci/profile-virtio-net-claim/boot-smoke.serial.log -bios C:\Users\leo1l\Haze\repos\veridian-wt\lane08\target\ovmf\OVMF.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\lane08\target\esp -display none -cpu qemu64,+nx -smp 1 -machine q35 -cpu max -device intel-iommu,dma-translation=on -drive file=C:/Users/leo1l/Haze/repos/veridian-wt/lane08/target/ci/profile-virtio-net-claim/storage-d1.scratch.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -netdev user,id=n0 -device virtio-net-pci,netdev=n0,disable-legacy=on,iommu_platform=on
+[CI-BOOT-SMOKE] marker 1/30 @1,6s: [BOOT] VeridianOS Bootloader
+[CI-BOOT-SMOKE] marker 2/30 @2,1s: [KERN] VeridianOS boot
+[CI-BOOT-SMOKE] marker 3/30 @2,6s: [PCI] device bdf=
+[CI-BOOT-SMOKE] marker 4/30 @2,6s: [D1] blk device found
+[CI-BOOT-SMOKE] marker 5/30 @2,6s: [PHASE4] virtio-pci transport initialized
+[CI-BOOT-SMOKE] marker 6/30 @2,6s: [PHASE4] broker provisioned virtio-blk
+[CI-BOOT-SMOKE] marker 7/30 @2,6s: [NET] device found bdf=
+[CI-BOOT-SMOKE] marker 8/30 @2,6s: [NET] virtio-pci transport initialized
+[CI-BOOT-SMOKE] marker 9/30 @2,6s: [NET] broker MMIO grant issued
+[CI-BOOT-SMOKE] marker 10/30 @2,6s: [NET] broker MMIO grant issued (msix)
+[CI-BOOT-SMOKE] marker 11/30 @2,6s: [NET] handoff registered handle=
+[CI-BOOT-SMOKE] marker 12/30 @2,6s: [NET] dma window hpa=
+[CI-BOOT-SMOKE] marker 13/30 @2,6s: [NET] virtio-net found mac=
+[CI-BOOT-SMOKE] marker 14/30 @2,6s: [NET] virtio msix armed
+[CI-BOOT-SMOKE] marker 15/30 @2,6s: [NET] device status DRIVER_OK
+[CI-BOOT-SMOKE] marker 16/30 @2,6s: [NET] rx buffers posted n=4
+[CI-BOOT-SMOKE] marker 17/30 @2,6s: [NET] tx ok
+[CI-BOOT-SMOKE] marker 18/30 @2,6s: [NET] irq wake path live
+[CI-BOOT-SMOKE] marker 19/30 @2,6s: [NET] dhcp offer ip=
+[CI-BOOT-SMOKE] marker 20/30 @2,6s: [NET] icmp echo-reply from=
+[CI-BOOT-SMOKE] marker 21/30 @32,1s: [NET] dns response rcode=
+[CI-BOOT-SMOKE] marker 22/30 @32,1s: [NET] rx n=
+[CI-BOOT-SMOKE] marker 23/30 @153,9s: [init] Found and spawning 'virtio_net_claimer.elf'
+[CI-BOOT-SMOKE] marker 24/30 @154,4s: [INIT] agent virtio_net_claimer spawned
+[CI-BOOT-SMOKE] marker 25/30 @154,4s: [NETC] claim ok
+[CI-BOOT-SMOKE] marker 26/30 @154,4s: [NETC] queues armed n=2 size=8
+[CI-BOOT-SMOKE] marker 27/30 @154,4s: [NETC] mac=
+[CI-BOOT-SMOKE] marker 28/30 @154,4s: [NETC] tx posted desc=0 len=54
+[CI-BOOT-SMOKE] marker 29/30 @154,5s: [NETC] tx consumed used=
+[CI-BOOT-SMOKE] marker 30/30 @154,5s: [NETC] released
+[CI-BOOT-SMOKE] qemu: stopping pid 32992
+
+[CI-BOOT-SMOKE] ------------------------------------------------------------
+[CI-BOOT-SMOKE] RESULT: PASS
+[CI-BOOT-SMOKE] detail: all 30 ordered markers observed
+[CI-BOOT-SMOKE] exit code: 0
+[CI-BOOT-SMOKE] markers: 30/30 ordered
+[CI-BOOT-SMOKE] serial log: C:\Users\leo1l\Haze\repos\veridian-wt\lane08\target\ci\profile-virtio-net-claim\boot-smoke.serial.log
+[CI-BOOT-SMOKE] timing: build 10,2s + boot 154,5s = gate 164,7s; total incl. lock waits 165,0s
+[CI-BOOT-SMOKE] ------------------------------------------------------------

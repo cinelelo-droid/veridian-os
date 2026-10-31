@@ -1,0 +1,77 @@
+PHASE 19.18b — F-16: dma_domain_detach_device cfg polarity inversion
+===================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 8bb601e4 (19.18a tip).
+
+FINDING (AUDIT-EXTERNAL-2026-09-10.md F-16, LOW today / MEDIUM latent)
+=====================================================================
+The cfg polarity was inverted: under `#[cfg(not(feature =
+"iommu-program"))]` — the DEFAULT profile — detach removed the
+`attached_devices` record and cleared the broker claim with NO
+DTE/context re-point and NO IOTLB-flush proof, while the
+`iommu-program` arm correctly refused to fake that evidence. The
+weaker branch was the one that shipped.
+
+Unreachable today (body is cfg(test); `attached_devices` has no
+production writer — A-18-c), but the failure sketch was: un-gate
+detach for a real profile without `iommu-program` -> `Ok(0)` ->
+attachment record + broker claim dropped while the hardware DTE still
+points at the old domain's tables (and, pre-19.17, with a token
+identical to the retired one).
+
+FIX
+===
+`space.rs::dma_domain_detach_device` cfg(test) body, after the
+(device, domain, generation)-scoped `position()` check:
+
+- `#[cfg(not(feature = "iommu-program"))]` — now the REFUSAL arm:
+  returns `UnsupportedBackend`, mutates nothing. The record and the
+  broker claim are the only authoritative evidence when no backend can
+  re-point/flush.
+- `#[cfg(feature = "iommu-program")]` — the bookkeeping mutation lives
+  ONLY here, after `dma_detach_repoint_proven(device_id, domain_id)?`.
+  The helper (new, feature-gated, `#[allow(dead_code)]` until its
+  caller leaves cfg(test)) is the re-point/flush proof site; it is not
+  implemented in this phase and fails closed with
+  `UnsupportedBackend`, so the mutation stays unreachable until real
+  hardware evidence lands. The Phase-19.17 scope is preserved: the
+  mutation removes the matching (device, domain-token) record and the
+  broker clear stays `clear_dma_attachment(device_id, domain_token)`.
+
+The `#[cfg(not(test))]` arm is unchanged (`UnsupportedBackend`).
+
+TEST
+====
+New `r06_iommu_b1::detach_without_programmable_backend_refuses_and_
+mutates_nothing`: seeds a LIVE-scoped attachment record (passes the
+position() scope check), detaches, asserts `Err(UnsupportedBackend)`
+AND `attached_devices.len() == 1` — refuses AND preserves. Green only
+on the corrected polarity.
+
+HONEST GAPS
+===========
+- The `iommu-program` arm inside the cfg(test) body is compiled by no
+  host build (the r01a-host crate never sets the feature, and the
+  freestanding kernel `--tests` build does not compile for unrelated
+  pre-existing lang-item/unresolved-import reasons). The arm is
+  syntactically reviewed; the stub itself IS compiled under
+  `cargo check --features iommu-program` (non-test). The polarity —
+  the finding's substance — is host-verified on the default profile.
+- detach remains host-test-reachable only; no production caller
+  exists (A-18-c stands).
+
+VERIFICATION
+============
+Host suite run with the documented `.cargo/config.toml` build-std
+workaround (emptied for the run, restored after — tree clean).
+- `cargo test detach`: 5/5 pass (4 + 1 new)
+- `cargo check -p veridian-kernel` (default): clean
+- `cargo check -p veridian-kernel --features iommu-program`: clean
+  (fixed a cfg-gated `DeviceId` import — the stub signature uses the
+  stable `crate::platform::DeviceId` re-export)
+- no cargo fmt --all (per instruction)
+
+EVIDENCE CLASS: host-model only — cfg polarity + zero-mutation on
+refusal; no hardware detach path exists (A-18-c).

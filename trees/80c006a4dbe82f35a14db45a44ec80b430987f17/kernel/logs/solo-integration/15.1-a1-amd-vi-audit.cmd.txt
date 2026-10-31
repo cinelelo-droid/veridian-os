@@ -1,0 +1,33 @@
+timestamp=2026-09-09T01:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=15.1 A1 - R0.6 AMD-Vi / common IOMMU inventory + nine-gate audit
+backend=Hoplite-sandbox-TCG (no hardware IOMMU available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A1 scope landed (PLAN-PHASE15 15.1 / A1):
+
+  Created docs/ring0/R0_6_AMDV_I_AUDIT.md with:
+    - Method and feature-gate boundary.
+    - Inventory table of source anchors (file:line) for the nine gates.
+    - Per-gate disposition (Implemented / Partially implemented / Missing).
+    - Named F-15-x gap list with evidence mapping.
+    - Runtime feature status and no-hardware-evidence statement.
+
+  No implementation of IOMMU, map/unmap, passthrough, device assignment,
+  new syscalls/caps/rights, or R0.5 changes.
+
+Verification commands (repository root; NOT from neutral CWD, because these
+are compile-only checks, not host tests):
+
+  $ cargo check -p veridian-kernel --features iommu
+  $ cargo check -p veridian-kernel --features iommu-program
+
+Results:
+
+  - cargo check --features iommu: rc=0, 0 errors, warnings only.
+  - cargo check --features iommu-program: rc=0, 0 errors, warnings only.
+  - Feature chain remains OFF the default profile.
+  - iommu-program-confirm is the one-bit TE gate in IommuProgramOptions::confirm_te
+    (kernel/src/iommu/mod.rs:166-168); it was NOT enabled for this compile.
+
+No host tests were added or changed. No runtime behavior changed.

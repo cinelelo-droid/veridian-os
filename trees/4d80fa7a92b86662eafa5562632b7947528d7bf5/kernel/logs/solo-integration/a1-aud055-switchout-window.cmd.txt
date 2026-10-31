@@ -1,0 +1,108 @@
+timestamp=2026-09-06T13:05:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase8 8.3 (A1) — AUD-055 old-side switch-out window closed
+base=0072c73775653caa94c931007637939b85e5c61c (phase8 8.2)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+defect (AUD-055, verified against the base before the fix):
+  Every path that publishes a new state for the CURRENTLY-RUNNING thread
+  (reschedule_current_inner Running->Ready, block_current, fastpath_switch,
+  suspend_thread's Running arm) leaves the thread visible as Ready/blocked
+  (and possibly enqueued, or in a migration mailbox) while its register
+  context is still ONLY on the CPU — the save is deferred to switch_to in
+  execute_switch. A cap'd TCB_DELETE on another CPU inside that window
+  observed a deletable state, freed the slot, and the deferred save wrote
+  into freed/reused memory (use-after-free of switch_ctx). The new side was
+  already protected (Running published under lock in do_switch_inner).
+
+fix (shape recorded as ADR-0007):
+  - Tcb::switch_out_pending: Option<u8> — Some(cpu) while the register save
+    is deferred to that cpu's switch_to. Set at the single choke point
+    (do_switch_inner), under both THREADS locks + the caller's CORE_QUEUES
+    lock — the same critical section that moves q.current, so delete_thread
+    (CORE_QUEUES before THREADS) can never observe q.current moved with the
+    flag unset. The flag carries the owning cpu id: the post-switch clear
+    (clear_last_switched_out, strictly after the owning switch_to) only
+    clears a flag it owns, so a stale clear racing a migrated thread's later
+    switch-out on the destination cpu cannot reopen the window (a plain bool
+    would). The old==new re-pick clears it (no switch happens).
+  - delete_thread fails closed: preflight refuses switch_out_pending BEFORE
+    the T2 dying mark; the authoritative gate (both scheduler locks) refuses
+    `switch_out_pending.is_some() || q.current == Some(thread_idx)` — the
+    q.current test covers the state-published-but-not-yet-switching span in
+    which the flag does not exist yet.
+  - A refused delete undoes the T2 dying mark before returning Err: a
+    refused delete must leave a live thread fully functional. This also
+    fixes the pre-existing poison where the Running-refusal left dying=true
+    forever on a thread that kept executing.
+  - A3 reaper compatibility: the exiting thread's flag is cleared at the top
+    of the same clear_last_switched_out that runs the reaper sweep, and the
+    sweep retries PENDING_EXIT_VSPACES, so transient refusals are benign.
+
+design alternatives rejected (ADR-0007): deferring the Ready-enqueue until
+  after the save (requires re-taking the queue lock post-switch — breaks the
+  lock discipline); a cpu-less bool flag (migration stale-clear race reopens
+  the window on the destination).
+
+deviation from the plan text (recorded, not silent): the A1 exit gate asked
+  for a r01a-host regression "covering the window". The host suites use
+  scheduler FACADES (lib.rs: "the small scheduler ... facades"), not the
+  production scheduler.rs, so no host seam exists without inventing a
+  facade. The regression is instead a deterministic kernel self-test under
+  bringup-self-tests (below), plus two full boot smokes. r01a-host still ran
+  green to prove no collateral effect.
+
+regression (bringup-self-tests profile, sched::self_test):
+  test_delete_switchout_refusal — (1) mid-flag delete refuses, thread
+  survives, no dying poison; (2) flag cleared -> same thread deletes cleanly
+  and frees the slot; (3) q.current branch: deleting the BSP idle (current)
+  thread refuses and undoes the dying mark, idle survives Running.
+
+gates:
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+  exit=0 (default profile)
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+  exit=0
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored (unchanged; scheduler uses facades there)
+
+boot_smoke TCG bringup-self-tests profile:
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features bringup-self-tests --iommu none --virtio-blk 0 --smp 1 --timeout 240 --run-root /tmp/veridian-p8-smoke3
+  exit_status=124 expected (external timeout kill; kernel parks in steady state)
+  serial_log_sha256=78cbe562ee2467cdd028327281400fef8b0053540b2412a5aba509431d6f5686
+  markers: [KERN] BootInfo validated [line 20];
+    [A055] delete switch-out refusal: PASS refused unpoisoned cleaned [line 103];
+    [SCHED] All self-tests passed ✓ [line 104];
+    [A1] vspace destroy: PASS leaves=8 tables=7 free_before==free_after [line 123];
+    [A2] cspace destroy: PASS ... pmm conserved [line 124];
+    [llm_agent] f32 validation OK [line 12573]; SMP f32 validation OK [line 12588];
+    [vision_agent] Booting... [line 16704]; registry IPC alive at kill.
+  forbidden_markers=0 ([FATAL]/panic/double fault/#PF/#UD)
+  verdict=PASS
+
+boot_smoke TCG default profile (scheduler is default-reachable):
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none --virtio-blk 0 --smp 1 --timeout 180 --run-root /tmp/veridian-p8-smoke4
+  exit_status=124 expected (external timeout kill)
+  serial_log_sha256=7e90cb88ce5c3bd12d2388348e23eb92aa3ff5326066045b4ce99555938b9826
+  markers: [KERN] BootInfo validated [line 20]; [KERN] PMM: 35659 frames [line 48];
+    [SCHED] Initialized heapless scheduler on BSP [line 83];
+    [llm_agent] f32 validation OK [line 12541]; SMP f32 validation OK [line 12556];
+    [vision_agent] Booting... [line 16672]; registry IPC alive at kill.
+  forbidden_markers=0
+  verdict=PASS — the scheduler change is exercised by every context switch in
+  the full default payload boot (agents spawn, IPC, registry traffic).
+
+default_identity (fresh-vs-fresh):
+  prior_head_build=/tmp/p8-83base-target (git worktree at 0072c73, fresh dir)
+  candidate_build=/tmp/veridian-p8-smoke4/target (dedicated default-profile
+    smoke run-root; no feature build touched it)
+  cmd: llvm-nm both ELFs; sort; diff of the defined-symbol name/type sets
+  symbols_prior=2782  symbols_candidate=2782  name_diff=0 lines (rc=0)
+  raw-address delta: symbol addresses shifted (Tcb struct grew + new gate
+  code; expected); elf_size_prior=11632768 elf_size_candidate=11633880 (+1112)
+  verdict=PASS — zero new/removed default symbols; no core-ABI surface added.
+
+host_gated_open (unchanged, no waiver): I.3B multi-AP KVM matrix (WS4-CANON-1
+  23/23 + [R01S] alloc storm), PS1 twin native run, multi-AMD-unit flush
+  runtime. Multi-AP runtime exercise of the new gate (a delete racing a real
+  switch on 4 CPUs) is likewise KVM-only.

@@ -1,0 +1,34 @@
+[workspace]
+resolver = "2"
+members = [
+    "shared",
+    "kernel",
+    "bootloader", "init", "read_elf", "libveridian", "registry", "llm_agent", "vision_agent", "hello",
+    "vfs_server",
+    "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",
+    "spawn_exit",
+    "fault_probe",
+    "memhog",
+    "memhog2",
+    "vmm_smoke",
+    "crates/microtensor-kv-cache",
+    "crates/microtensor-core",
+    "crates/virtio-blk-driver",
+    "crates/virtio-net-claimer",
+    "crates/veridian-vfs-core",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+authors = ["VeridianOS Contributors"]
+license = "MIT OR Apache-2.0"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
+opt-level = 2

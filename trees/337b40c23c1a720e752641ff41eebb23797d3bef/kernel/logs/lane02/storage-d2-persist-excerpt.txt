@@ -1,0 +1,22 @@
+OP_LOOKUP
+[D3] vfs server: delete ok
+[VFS] delete err=0xffffffffffffffff
+[D3] vfs server: list entries=0x0000000000000004
+[VFS] stat miss
+[D3] client delete via server: PASS files=4
+[D3] vfs server: create ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] vfs server: list entries=0x0000000000000005
+[D3] client persisted create: PASS files=5 bytes=512
+[D3] vfs server: delete ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] vfs server: list entries=0x0000000000000004
+[VFS] stat miss
+[D3] client persisted tombstone: PASS files=4 miss=err
+[D3] vfs server: create ok
+[D3] vfs server: delete ok
+[D3] vfs server: list entries=0x0000000000000004
+[VFS] stat miss
+[D3] client persisted recreate: PASS bytes=256 files=4

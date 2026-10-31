@@ -1,0 +1,175 @@
+[ACPI] HPET descriptor frozen phys=NxH vendor=NxH rev=N
+[ACPI] PM timer descriptor frozen space=SystemIo addr=NxH width=N
+[ACPI] RSDP found phys=NxH revision=N rsdt=NxH xsdt=NxH
+[ACPI] RSDT found phys=NxH tables=N
+[ACPI] probe complete root=RSDT tables=N mcfg=false madt=true dmar=false ivrs=false hpet=true pm_timer=true
+[ACPI] table APIC found phys=NxH length=N
+[ACPI] table BGRT found phys=NxH length=N
+[ACPI] table DMAR missing
+[ACPI] table FACP found phys=NxH length=N
+[ACPI] table HPET found phys=NxH length=N
+[ACPI] table IVRS missing
+[ACPI] table MCFG found phys=NxH
+[ACPI] table MCFG found phys=NxH length=N
+[ACPI] table WAET found phys=NxH length=N
+[BOOT] ACPI RSDP found at NxH
+[BOOT] Exiting boot services...
+[BOOT] Framebuffer: NxH @ NxH
+[BOOT] Initramfs loaded: N bytes at phys NxH
+[BOOT] Initrd loaded: N bytes at phys NxH
+[BOOT] Kernel loaded: N bytes
+[BOOT] Kernel placed at phys NxH
+[BOOT] Kernel stack: NxH-NxH
+[BOOT] Loading initramfs...
+[BOOT] Loading initrd...
+[BOOT] Loading kernel...
+[BOOT] PMLN at NxH
+[BOOT] Reserved ranges recorded: N
+[BOOT] Setting up page tables...
+[BOOT] VeridianOS Bootloader vN.N.N
+[CAP] CDT initialized (N slots)
+[CAP] Created Framebuffer Untyped at slot N for phys NxH (size_bits=N)
+[CAP] Created MMIO/Reserved Untyped at slot N for phys NxH
+[CAP] Initializing capability system...
+[ELF] Loading segment: VAddr NxH - NxH (N pages) flags: P|U
+[ELF] Loading segment: VAddr NxH - NxH (N pages) flags: P|U|NX
+[ELF] Loading segment: VAddr NxH - NxH (N pages) flags: P|W|U|NX
+[EXCEPTION] #BP Breakpoint at RIP=NxH
+[KERN]   GDT: N entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   IDT: N vectors installed
+[KERN]   TSS: IST[N] configured for Double Fault isolation
+[KERN] BootInfo validated (magic=NxH)
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Found initramfs at phys NxH (N bytes)
+[KERN] Found initrd at phys NxH (N bytes)
+[KERN] Framebuffer console initialized
+[KERN] Framebuffer: NxH @ NxH (stride=N, bpp=N)
+[KERN] I/O APIC IRQ routing configured
+[KERN] Initializing architecture layer...
+[KERN] Initializing memory management...
+[KERN] Interrupts enabled (STI)
+[KERN] Legacy N PIC disabled
+[KERN] Local APIC Timer configured on BSP
+[KERN] Memory management initialized ✓
+[KERN] Memory map: N entries
+[KERN] PMM: N frames available (N MiB usable)
+[KERN] System call interface (syscall/sysret) configured
+[KERN] Testing breakpoint exception (intN)...
+[KERN] Total usable RAM: N MiB
+[KERN] Validating BootInfo...
+[KERN] VeridianOS boot
+[KERN] xN_N architecture initialized
+[LLM][KV] static kv cache smoke passed
+[LLM][KV] static kv cache smoke start
+[LLM][MT] microtensor core smoke passed
+[LLM][MT] microtensor core smoke start
+[LOADER] Initramfs mapped at virtual NxH (N bytes)
+[LOADER] Process spawned and scheduled
+[LOADER] Spawning new user process...
+[LOADER] Telemetry page mapped at virtual NxH
+[LOADER] User entry point: NxH
+[LOADER] User stack allocated at NxH
+[MM] Total physical address space: N MiB
+[PHASEN] device broker initialized devices=N ownership-before-userland=true
+[PHASEN] platform manifest frozen ioapics=N mask=NxH installed=true
+[PMM]   Color N Order N: N blocks × N KiB = N KiB
+[PMM]   Free:  N frames (N MiB)
+[PMM]   Total: N frames (N MiB)
+[PMM]   Used:  N frames (N KiB)
+[PMM]   ✓ Allocated N unique, aligned frames
+[PMM]   ✓ Buddy coalescing verified
+[PMM]   ✓ Freed N frames, count restored
+[PMM]   ✓ Order-N (N KiB) block allocated at NxH
+[PMM] All self-tests passed ✓
+[PMM] Buddy Allocator Statistics:
+[PMM] Running self-tests...
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] reservation self-test passed (N ranges)
+[RNAN] AP startup barrier completed
+[RNAN] AP startup stages captured
+[RNAN] OBSERVE_AFTER_AP_BARRIER AP startup barrier completed selected_mask=NxH online_mask=NxH ready_mask=NxH
+[RNAN] OBSERVE_AFTER_INIT_SIPI AP startup stages captured selected_mask=NxH started_mask=NxH ready_mask=NxH online_mask=NxH tlb_online_mask=NxH
+[RNAN] OBSERVE_BEFORE_SMP pre-SMP topology observed selected_mask=NxH tlb_online_mask=NxH reconcile_online_mask=NxH
+[RNAN] OBSERVE_BEFORE_USERLAND selected_mask=NxH online_mask=NxH ready_mask=NxH
+[RNAN] logical/APIC mapping validated=true selected_mask=NxH
+[RNAN] stable online topology compared classification=CompatibleDifference selected_mask=NxH online_mask=NxH ready_mask=NxH tlb_online_mask=NxH
+[RNAN] stage sequence=N logical_cpu_id=N apic_id=N stage=Discovered online_mask=NxH started_mask=NxH ready_mask=NxH
+[RNAN] stage sequence=N logical_cpu_id=N apic_id=N stage=OnlinePublished online_mask=NxH started_mask=NxH ready_mask=NxH
+[RNAN] stage sequence=N logical_cpu_id=N apic_id=N stage=SchedulerReady online_mask=NxH started_mask=NxH ready_mask=NxH
+[RNAN] stage sequence=N logical_cpu_id=N apic_id=N stage=Selected online_mask=NxH started_mask=NxH ready_mask=NxH
+[RNAN] topology reconciliation passed
+[RNBINAFNE] HPET original configuration restored
+[RNBINAFNE] HPET restore readback passed
+[RNBINAFNE] HPET temporary enable readback passed
+[RNBINAFNE] HPET temporary enable written
+[RNBINAFNE] disabled HPET candidate mapped counter_bits=N timers=N
+[RNBINAFNW] FADT validated
+[RNBINAFNW] PM timer access prepared
+[RNBINAFNW] PM timer address=NxH
+[RNBINAFNW] PM timer descriptor validated address_space=SystemIO width=N frequency_hz=N state=TimerDescriptorFrozen
+[RNBINAFNW] PM timer progress observed
+[RNBINAFNW] PM timer watchdog ready address_space=SystemIO width=N frequency_hz=N state=WatchdogReady
+[RNBINAFNW] PM timer width validated
+[RNBINAFNW] prerequisite protocol passed
+[RNBINAFN] BSP-only before INIT
+[RNBINAFN] HPET MMIO mapped
+[RNBINAFN] HPET descriptor validated
+[RNBINAFN] HPET prerequisite rejected reason=hpet-disabled
+[RNBINAFN] HPET regcaps period_fs=N bits=N vendor=NxH rev=N config=NxH enable=N
+[RNBINAFN] HPET table discovered
+[RNBINAF] HPET calibration required
+[RNBINAF] HPET configuration restore verified
+[RNBINAF] calibration protocol passed
+[RNBINAF] calibration sample index=N frequency_hz=N
+[RNBINAF] calibration samples stable samples=N median_hz=N max_deviation_ppm=N
+[RNBINAF] frequency source selected source=hpet-calibrated frequency_hz=N
+[RNBINAF] temporary HPET calibration transaction entered
+[RNBINARN] AP Online arbitration won clock=invariant-tsc logical_id=N apic_id=N attempt_epoch=N
+[RNBINARN] AP deadline honored clock=invariant-tsc logical_id=N apic_id=N attempt_epoch=N target=OnlineAuthorized
+[RNBINARN] Online commit completed clock=invariant-tsc logical_id=N apic_id=N attempt_epoch=N
+[RNBINARN] bootstrap clock selected clock=invariant-tsc frequency_hz=N
+[RNBINARN] final online mask mask=NxH expected_aps=N
+[RNBINARN] online mask updated clock=invariant-tsc logical_id=N apic_id=N attempt_epoch=N
+[RNBINA] architectural deadline protocol passed
+[RNBINB] AP targets materialized from frozen topology mask=NxH target_count=N epoch=N
+[RNBINB] topology freeze boot_candidate_count=N selected_mask=NxH topology_epoch=N
+[RNBIN] TLB logical targeting validated logical_id=N
+[RNBIN] bootstrap slot protocol passed
+[RNBIN] logical topology integration passed
+[RNBIN] topology frozen logical_id=N apic_id=N selected_mask=NxH topology_epoch=N compatibility=Compatible
+[RNBIN] topology plan validated selected_mask=NxH topology_epoch=N
+[SCHED] AP Core N scheduler idle loop started
+[SCHED] Created managed user thread 
+[SCHED] Created user thread 
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Initializing scheduler...
+[SCHED] Scheduler initialized with boot/idle thread
+[SCHED] Scheduler started — preemptive multitasking active
+[SMP] AP Core N booted successfully.
+[SMP] Booting AP Core N...
+[SMP] LAPIC Timer calibrated: N ticks per Nms
+[SYSCALL] SYS_CALL: capability has unexpected type
+[SYSCALL] SYS_FRAME_MAP: frame mapping across CSpace roots requires REVOKE share right
+[SYSCALL] SYS_FRAME_PROTECT: W^X policy forbids WRITE+EXEC mappings
+[SYSCALL] SYS_FRAME_UNMAP: frame is not mapped
+[SYSCALL] SYS_SET_AFFINITY error: cannot migrate a blocked thread through affinity
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA NxH, top NxH
+[SYSCALL] SYS_TCB_CONFIGURE: cannot configure running thread
+[SYSCALL] SYS_TCB_CREATE: TCB object already bound to a thread
+[SYSCALL] SYS_TCB_DELETE: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_RESUME: thread is not suspended
+[SYSCALL] SYS_TCB_START: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_START: thread has not been configured
+[SYSCALL] SYS_TCB_START: thread is already started/active
+[SYSCALL] SYS_TCB_SUSPEND: TCB object is not bound to any thread
+[TELEMETRY] Shared telemetry page initialized at phys NxH
+[TIMER] PIT initialized at ~N Hz (divisor=N, IRQ N → vector N)
+[VMM]   ✓ Direct map NxH → phys NxH
+[VMM]   ✓ Kernel base NxH → phys NxH
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[VMM] Created new VSpace: PMLN at NxH, kernel entries copied from NxH
+[VMM] Direct Physical Map: N MiB mapped (N PDPT entries)
+[VMM] PMLN at NxH
+[VMM] Running self-tests...
+[VMM] Setting up Direct Physical Map: N GiB at NxH

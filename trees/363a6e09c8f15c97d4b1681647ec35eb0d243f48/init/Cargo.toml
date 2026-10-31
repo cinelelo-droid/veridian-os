@@ -1,0 +1,12 @@
+[package]
+name = "init"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default = ["experimental-multiprocess"]
+experimental-multiprocess = []
+
+[dependencies]
+veridian-shared = { path = "../shared" }
+libveridian = { path = "../libveridian" }

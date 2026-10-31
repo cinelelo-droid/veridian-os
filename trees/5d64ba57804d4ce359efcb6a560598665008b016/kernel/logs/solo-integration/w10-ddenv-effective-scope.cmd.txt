@@ -1,0 +1,103 @@
+TIMESTAMP: 2026-09-30T12:40:00Z (lane-head gate run; verbatim tails below)
+BASE: wave1/integration @ 7da66885f
+BRANCH: impl/w10-ddenv-effective-scope
+LANE: lane=w10-ddenv-effective-scope
+VERDICT= gates green modulo the grammar's expected-red class at lane
+  head — host r01a suite: 7422 pass / 322 frozen-literal fails (all
+  census/bookkeeping-class, ZERO behavioral; own pin 11/11 green after
+  the platform-declared-ISA fixture re-aim), abi-freeze PASS
+  (amendment-backed drift: the §13 w10-ddenv-effective-scope record
+  row names the A-M38-2 decisions-doc sha256 rebake; zero wire-surface
+  rows moved), cargo check x86_64-unknown-none PASS (default and
+  --features iommu-program,virtio,r02b-i1-logical-topology).
+SCOPE: §8 record class — contract-internal semantics narrowing on
+  the frozen `InvDevice.has_dma_scope` bit (`INVENTORY_VERSION=2`):
+  the A-M38-2 named row-13 residual consumed at the amendment's
+  cheapest-path arm. `inventory_fill` now publishes the EFFECTIVE
+  verdict — declared ∧ covered — through the new single-sourced
+  `dma_scope_installable` predicate in
+  `kernel/src/platform/iommu_wiring.rs` (PCI iff `resolve_protection`
+  → `DeviceProtection::Covered`; `DeviceId::Platform` gates on its
+  declaration alone). The mint's `dma_covered` consults the same
+  predicate (identical verdict lifted verbatim), so the DDENV slot
+  program now counts and names exactly the minted run: an
+  uncovered-scope PCI record reads `has_dma_scope=0`,
+  `window_len=2`, `dma_authority_slot=DDENV_SLOT_NONE`,
+  `handle_slot` at the handle's real slot — no mislabeled alias pair.
+  Zero wire-shape/version drift: every field, sentinel, and layout
+  byte-identical (`DDENV_VERSION=3`). The `INVENTORY_VERSION` v3
+  alternative stays named and untaken.
+EXPECTED-RED: sibling pins freezing census literals flip red at lane
+  head — TRACK-U row census (532 -> 533), kernel/src LoC census
+  (158,670 -> 158,698: iommu_wiring +19,
+  space.rs +1, inventory_fill +8), R0_14 cluster cells, lib.rs
+  `recount:kernel_loc` arm consumers, `r_m38_2` frozen-slot-program
+  pins re-aimed to the truthful shape (uncovered-scope record now
+  pins `has_dma_scope=0`/`dma_authority_slot=DDENV_SLOT_NONE`/
+  `handle_slot=5`, accumulating `Re-aim (m38-2) Re-aim
+  (w10-ddenv-effective-scope)` markers per the lane grammar), the
+  byte-window/recount families, and the one NON-census casualty
+  `r_wave4_corr_rev1::m38_2_ddenv_dispositions_hold` — the semantic
+  disposition pin freezing the deferred cell's old verbatim fill
+  line (`entry.has_dma_scope = ...is_some() as u8`) this consumption
+  rewrites; its re-aim at merge is integrator-owned. All are
+  integrator-owned re-aims at merge; no behavioral pin references
+  this lane's surface beyond the re-aimed A-M38-2 set.
+MERGE-ORDER DISCLOSURE: this lane merges independently of sibling
+  w10-* lanes (none on this base); if a sibling lane's END row or
+  census cells land first, re-run the recorder to re-aim this lane's
+  TRACK-U row / pin literals at the merged tip.
+
+GATES:
+  [1] host r01a suite
+      cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+        cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  [2] abi-freeze
+      cd /home/ubuntu/repos/veridian-os && bash tools/check-abi-freeze.sh
+  [3] cargo check (default)
+      cargo check -p veridian-kernel --target x86_64-unknown-none
+  [4] cargo check (production iommu legs)
+      cargo check -p veridian-kernel --target x86_64-unknown-none \
+        --features iommu-program,virtio,r02b-i1-logical-topology
+
+VERBATIM TAILS
+==============
+
+[1] host r01a suite tail (lane-head run — expected-red class:
+    322 frozen-literal fails, ZERO behavioral; own pin 11/11):
+
+    test r_w10_ddenv_effective_scope::tests::tracker_census ... ok
+    test r_w10_ddenv_effective_scope::tests::dma_scope_installable_battery ... ok
+    test r_w10_ddenv_effective_scope::tests::effective_scope_publication_pinned ... ok
+    test r_w10_ddenv_effective_scope::tests::covered_scope_ddenv_mint_agreement ... ok
+    test r_w10_ddenv_effective_scope::tests::uncovered_scope_ddenv_mint_agreement ... ok
+    test r_w10_ddenv_effective_scope::tests::platform_scope_ddenv_mint_agreement ... ok
+    test r_w10_ddenv_effective_scope::tests::single_source_census ... ok
+    test r_w10_ddenv_effective_scope::tests::amendment_consumption_recorded ... ok
+    test r_w10_ddenv_effective_scope::tests::frozen_wire_verbatim ... ok
+    test r_w10_ddenv_effective_scope::tests::bookkeeping ... ok
+    test r_w10_ddenv_effective_scope::tests::anchored_reads ... ok
+
+    test result: FAILED. 7422 passed; 322 failed; 19 ignored; 0 measured;
+    0 filtered out; finished in 14.20s
+    (FAIL = expected-red census class only — r01a checks freeze
+    literals; sibling-lane cells re-aim at merge per the grammar)
+
+[2] abi-freeze tail:
+
+    PASS (bound proof @ 42b1ae87348b) (amendment-backed drift): 26
+    drifted row(s) covered by 3 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest
+    commit 42b1ae87348b — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
+
+[3] cargo check (default) tail:
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+[4] cargo check (iommu-program,virtio,r02b-i1-logical-topology) tail:
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s)

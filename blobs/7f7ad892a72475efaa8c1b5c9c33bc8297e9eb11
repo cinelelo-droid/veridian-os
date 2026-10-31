@@ -1,0 +1,128 @@
+ffffffff81190010 <__ring_buffer_alloc>:
+ffffffff81190010:	f3 0f 1e fa          	endbr64
+ffffffff81190014:	48 63 05 c1 32 b1 01 	movslq 0x1b132c1(%rip),%rax        # ffffffff82ca32dc <boot_cpu_data+0xdc>
+ffffffff8119001b:	41 55                	push   %r13
+ffffffff8119001d:	41 89 f5             	mov    %esi,%r13d
+ffffffff81190020:	be c0 0d 00 00       	mov    $0xdc0,%esi
+ffffffff81190025:	41 54                	push   %r12
+ffffffff81190027:	49 89 d4             	mov    %rdx,%r12
+ffffffff8119002a:	55                   	push   %rbp
+ffffffff8119002b:	48 89 fd             	mov    %rdi,%rbp
+ffffffff8119002e:	48 8d b8 bf 00 00 00 	lea    0xbf(%rax),%rdi
+ffffffff81190035:	48 f7 d8             	neg    %rax
+ffffffff81190038:	53                   	push   %rbx
+ffffffff81190039:	48 21 c7             	and    %rax,%rdi
+ffffffff8119003c:	e8 ef 9a 08 00       	call   ffffffff81219b30 <__kmalloc>
+ffffffff81190041:	48 85 c0             	test   %rax,%rax
+ffffffff81190044:	0f 84 3c 01 00 00    	je     ffffffff81190186 <__ring_buffer_alloc+0x176>
+ffffffff8119004a:	4c 89 60 18          	mov    %r12,0x18(%rax)
+ffffffff8119004e:	48 8d b8 80 00 00 00 	lea    0x80(%rax),%rdi
+ffffffff81190055:	48 c7 c2 94 33 4e 83 	mov    $0xffffffff834e3394,%rdx
+ffffffff8119005c:	48 c7 c6 1b 00 6b 82 	mov    $0xffffffff826b001b,%rsi
+ffffffff81190063:	44 89 28             	mov    %r13d,(%rax)
+ffffffff81190066:	48 81 c5 ef 0f 00 00 	add    $0xfef,%rbp
+ffffffff8119006d:	48 89 c3             	mov    %rax,%rbx
+ffffffff81190070:	41 bc 02 00 00 00    	mov    $0x2,%r12d
+ffffffff81190076:	48 c7 40 10 00 00 00 	movq   $0x0,0x10(%rax)
+ffffffff8119007d:	00 
+ffffffff8119007e:	48 c7 40 58 60 d8 18 	movq   $0xffffffff8118d860,0x58(%rax)
+ffffffff81190085:	81 
+ffffffff81190086:	48 c7 40 60 00 00 00 	movq   $0x0,0x60(%rax)
+ffffffff8119008d:	00 
+ffffffff8119008e:	48 c7 40 68 00 00 00 	movq   $0x0,0x68(%rax)
+ffffffff81190095:	00 
+ffffffff81190096:	48 c7 40 78 00 00 00 	movq   $0x0,0x78(%rax)
+ffffffff8119009d:	00 
+ffffffff8119009e:	48 c7 40 70 10 e4 18 	movq   $0xffffffff8118e410,0x70(%rax)
+ffffffff811900a5:	81 
+ffffffff811900a6:	e8 95 30 f5 ff       	call   ffffffff810e3140 <__init_waitqueue_head>
+ffffffff811900ab:	48 81 fd df 1f 00 00 	cmp    $0x1fdf,%rbp
+ffffffff811900b2:	76 14                	jbe    ffffffff811900c8 <__ring_buffer_alloc+0xb8>
+ffffffff811900b4:	48 b8 81 80 80 80 80 	movabs $0x8080808080808081,%rax
+ffffffff811900bb:	80 80 80 
+ffffffff811900be:	48 f7 e5             	mul    %rbp
+ffffffff811900c1:	48 c1 ea 0b          	shr    $0xb,%rdx
+ffffffff811900c5:	49 89 d4             	mov    %rdx,%r12
+ffffffff811900c8:	8b 15 72 3b b1 01    	mov    0x1b13b72(%rip),%edx        # ffffffff82ca3c40 <nr_cpu_ids>
+ffffffff811900ce:	8b 05 08 32 b1 01    	mov    0x1b13208(%rip),%eax        # ffffffff82ca32dc <boot_cpu_data+0xdc>
+ffffffff811900d4:	be c0 0d 00 00       	mov    $0xdc0,%esi
+ffffffff811900d9:	8d 7c d0 ff          	lea    -0x1(%rax,%rdx,8),%edi
+ffffffff811900dd:	89 53 04             	mov    %edx,0x4(%rbx)
+ffffffff811900e0:	f7 d8                	neg    %eax
+ffffffff811900e2:	21 c7                	and    %eax,%edi
+ffffffff811900e4:	48 63 ff             	movslq %edi,%rdi
+ffffffff811900e7:	e8 44 9a 08 00       	call   ffffffff81219b30 <__kmalloc>
+ffffffff811900ec:	48 89 43 40          	mov    %rax,0x40(%rbx)
+ffffffff811900f0:	48 85 c0             	test   %rax,%rax
+ffffffff811900f3:	0f 84 85 00 00 00    	je     ffffffff8119017e <__ring_buffer_alloc+0x16e>
+ffffffff811900f9:	65 8b 15 8c ab e9 7e 	mov    %gs:0x7ee9ab8c(%rip),%edx        # 2ac8c <pcpu_hot+0xc>
+ffffffff81190100:	89 d1                	mov    %edx,%ecx
+ffffffff81190102:	f0 48 0f ab 4b 10    	lock bts %rcx,0x10(%rbx)
+ffffffff81190108:	48 8b 43 40          	mov    0x40(%rbx),%rax
+ffffffff8119010c:	48 63 ea             	movslq %edx,%rbp
+ffffffff8119010f:	4c 89 e6             	mov    %r12,%rsi
+ffffffff81190112:	48 89 df             	mov    %rbx,%rdi
+ffffffff81190115:	4c 8d 2c e8          	lea    (%rax,%rbp,8),%r13
+ffffffff81190119:	e8 d2 f6 ff ff       	call   ffffffff8118f7f0 <rb_allocate_cpu_buffer>
+ffffffff8119011e:	49 89 45 00          	mov    %rax,0x0(%r13)
+ffffffff81190122:	48 8b 53 40          	mov    0x40(%rbx),%rdx
+ffffffff81190126:	48 83 3c ea 00       	cmpq   $0x0,(%rdx,%rbp,8)
+ffffffff8119012b:	74 40                	je     ffffffff8119016d <__ring_buffer_alloc+0x15d>
+ffffffff8119012d:	48 8d 73 48          	lea    0x48(%rbx),%rsi
+ffffffff81190131:	ba 01 00 00 00       	mov    $0x1,%edx
+ffffffff81190136:	bf 3f 00 00 00       	mov    $0x3f,%edi
+ffffffff8119013b:	e8 60 ba ef ff       	call   ffffffff8108bba0 <__cpuhp_state_add_instance>
+ffffffff81190140:	85 c0                	test   %eax,%eax
+ffffffff81190142:	78 25                	js     ffffffff81190169 <__ring_buffer_alloc+0x159>
+ffffffff81190144:	48 8d 7b 20          	lea    0x20(%rbx),%rdi
+ffffffff81190148:	48 c7 c2 94 33 4e 83 	mov    $0xffffffff834e3394,%rdx
+ffffffff8119014f:	48 c7 c6 35 00 6b 82 	mov    $0xffffffff826b0035,%rsi
+ffffffff81190156:	e8 95 b0 f5 ff       	call   ffffffff810eb1f0 <__mutex_init>
+ffffffff8119015b:	48 89 d8             	mov    %rbx,%rax
+ffffffff8119015e:	5b                   	pop    %rbx
+ffffffff8119015f:	5d                   	pop    %rbp
+ffffffff81190160:	41 5c                	pop    %r12
+ffffffff81190162:	41 5d                	pop    %r13
+ffffffff81190164:	e9 37 54 d2 00       	jmp    ffffffff81eb55a0 <__x86_return_thunk>
+ffffffff81190169:	48 8b 53 40          	mov    0x40(%rbx),%rdx
+ffffffff8119016d:	48 8b 43 10          	mov    0x10(%rbx),%rax
+ffffffff81190171:	48 85 c0             	test   %rax,%rax
+ffffffff81190174:	75 20                	jne    ffffffff81190196 <__ring_buffer_alloc+0x186>
+ffffffff81190176:	48 89 d7             	mov    %rdx,%rdi
+ffffffff81190179:	e8 12 9c 08 00       	call   ffffffff81219d90 <kfree>
+ffffffff8119017e:	48 89 df             	mov    %rbx,%rdi
+ffffffff81190181:	e8 0a 9c 08 00       	call   ffffffff81219d90 <kfree>
+ffffffff81190186:	31 db                	xor    %ebx,%ebx
+ffffffff81190188:	48 89 d8             	mov    %rbx,%rax
+ffffffff8119018b:	5b                   	pop    %rbx
+ffffffff8119018c:	5d                   	pop    %rbp
+ffffffff8119018d:	41 5c                	pop    %r12
+ffffffff8119018f:	41 5d                	pop    %r13
+ffffffff81190191:	e9 0a 54 d2 00       	jmp    ffffffff81eb55a0 <__x86_return_thunk>
+ffffffff81190196:	f3 48 0f bc c0       	tzcnt  %rax,%rax
+ffffffff8119019b:	bd 01 00 00 00       	mov    $0x1,%ebp
+ffffffff811901a0:	41 89 c4             	mov    %eax,%r12d
+ffffffff811901a3:	83 f8 3f             	cmp    $0x3f,%eax
+ffffffff811901a6:	77 ce                	ja     ffffffff81190176 <__ring_buffer_alloc+0x166>
+ffffffff811901a8:	49 63 c4             	movslq %r12d,%rax
+ffffffff811901ab:	48 8b 3c c2          	mov    (%rdx,%rax,8),%rdi
+ffffffff811901af:	48 85 ff             	test   %rdi,%rdi
+ffffffff811901b2:	74 09                	je     ffffffff811901bd <__ring_buffer_alloc+0x1ad>
+ffffffff811901b4:	e8 07 f4 ff ff       	call   ffffffff8118f5c0 <rb_free_cpu_buffer>
+ffffffff811901b9:	48 8b 53 40          	mov    0x40(%rbx),%rdx
+ffffffff811901bd:	41 8d 4c 24 01       	lea    0x1(%r12),%ecx
+ffffffff811901c2:	48 63 c1             	movslq %ecx,%rax
+ffffffff811901c5:	48 83 f8 3f          	cmp    $0x3f,%rax
+ffffffff811901c9:	77 ab                	ja     ffffffff81190176 <__ring_buffer_alloc+0x166>
+ffffffff811901cb:	48 89 e8             	mov    %rbp,%rax
+ffffffff811901ce:	48 d3 e0             	shl    %cl,%rax
+ffffffff811901d1:	48 f7 d8             	neg    %rax
+ffffffff811901d4:	48 23 43 10          	and    0x10(%rbx),%rax
+ffffffff811901d8:	74 9c                	je     ffffffff81190176 <__ring_buffer_alloc+0x166>
+ffffffff811901da:	f3 48 0f bc c0       	tzcnt  %rax,%rax
+ffffffff811901df:	41 89 c4             	mov    %eax,%r12d
+ffffffff811901e2:	83 f8 3f             	cmp    $0x3f,%eax
+ffffffff811901e5:	76 c1                	jbe    ffffffff811901a8 <__ring_buffer_alloc+0x198>
+ffffffff811901e7:	eb 8d                	jmp    ffffffff81190176 <__ring_buffer_alloc+0x166>
+ffffffff811901e9:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+

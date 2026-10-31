@@ -1,0 +1,156 @@
+[1792526274.133] launch: wsl -d Ubuntu -- bash -c 'timeout --foreground 240s qemu-system-x86_64 -m 256M -serial stdio -no-reboot -no-shutdown -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/veridian-gcons/OVMF_VARS.fd -drive format=raw,file=fat:rw:/tmp/veridian-gcons/esp -display none -accel kvm -cpu host,migratable=off,+nx,+xsave,+svm,+npt,+nrip-save -smp 4 -D /tmp/veridian-gcons/qemu-debug.log -d int,cpu_reset'
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 22959288 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 5323568 bytes at phys 0xc0e8000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15697920 bytes at phys 0xa0cc000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfb7e000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0xbfe8000-0xc0e8000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0xe160000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 138 entries
+[KERN] Total usable RAM: 146 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001347
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xe160000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x594b000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x814000
+[PMM init] region: 0x1780000 - 0xa0cc000
+[PMM init] region: 0xbede000 - 0xbfe8000
+[PMM init] region: 0xe130000 - 0xe154000
+[PMM init] region: 0xfe00000 - 0xfe3c000
+[PMM init] region: 0xfe95000 - 0xfe96000
+[PMM] reservation self-test passed (18 ranges)
+[KERN] PMM: 18922 frames available (73 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[STACK-GUARD] KERNEL_STACKS: 256 guard pages unmapped (stride 260KiB)
+[STACK-GUARD] CORE_IST_STACKS: 12 guard pages unmapped (stride 20KiB)
+[STACK-GUARD] CORE_KERNEL_STACKS: 4 guard pages unmapped (stride 20KiB)
+[STACK-GUARD] boot-stack: phys guard 0xbfe7000 unmapped from direct map
+[STACK-GUARD] verify=PASS pages=273 (256 kstack + 12 ist + 4 rsp0 + <=1 boot)
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 18922 frames (73 MiB)
+[PMM]   Free:  18879 frames (73 MiB)
+[PMM]   Used:  43 frames (172 KiB)
+[MM] frag largest-free-order=10 largest-contiguous=4096KiB free-frames=18879
+[PMM]   Color 0 Order 0: 1 blocks × 4 KiB = 4 KiB
+[PMM]   Color 0 Order 1: 1 blocks × 8 KiB = 8 KiB
+[PMM]   Color 0 Order 2: 1 blocks × 16 KiB = 16 KiB
+[PMM]   Color 0 Order 3: 1 blocks × 32 KiB = 32 KiB
+[PMM]   Color 0 Order 4: 3 blocks × 64 KiB = 192 KiB
+[PMM]   Color 0 Order 5: 4 blocks × 128 KiB = 512 KiB
+[PMM]   Color 0 Order 6: 2 blocks × 256 KiB = 512 KiB
+[PMM]   Color 0 Order 7: 3 blocks × 512 KiB = 1536 KiB
+[PMM]   Color 0 Order 8: 1 blocks × 1024 KiB = 1024 KiB
+[PMM]   Color 0 Order 9: 1 blocks × 2048 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 17 blocks × 4096 KiB = 69632 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0x5950000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0xfe21000
+[HYP] CPU vendor=AuthenticAMD
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10001479
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=true decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=true
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=true
+[SVM] feature vmcb_clean=true
+[HYP] selected backend=SVM
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10001479
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=true decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=true
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=true
+[SVM] feature vmcb_clean=true
+[SVM][LINUX] CPUID 0x8000000A gate: np=true nrips=true decode_assist=false asid_count=16
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10001479
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=true decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=true
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=true
+[SVM] feature vmcb_clean=true
+[SVM] VM_CR=0x0
+[SVM] VM_CR lock=false
+[SVM] VM_CR svmdis=false
+[SVM] EFER before=0xd00
+[SVM] enabling EFER.SVME
+[SVM] EFER.SVME enabled
+[SVM] HSAVE allocated pa=0xfe25000
+[SVM] VM_HSAVE_PA written
+[SVM] VMCB allocated pa=0xfe26000
+[SVM] VMCB zeroed
+[SVM] VMCB zeroed
+[SVM] VMCB allocated pa=0xfe26000
+[SVM] VMCB accessors ready
+[SVM] VMCB dry-run prepared: asid=1 rip=0x1000 rsp=0x8000 npt=false
+[SVM] NPT supported but disabled until 11.6E
+[SVM DEBUG] iopm allocated
+[SVM DEBUG] msrpm allocated
+[SVM DEBUG] build_prepared_linux_guest entry
+[SIZE] GuestMemory: 592
+[SIZE] Ept: 1312
+[SIZE] PreparedLinuxGuest: 2008
+[VM][LINUX] guest RAM refused at preflight: need 24 order-10 chunks, 17 allocatable (fragmented pool)
+[HYP-LINUX] smoke failed: SvmError(LinuxPrep(OutOfMemory("linux-guest-ram-fragmented")))
+
+╔══════════════════════════════════════════════════╗
+║            KERNEL PANIC                          ║
+╠══════════════════════════════════════════════════╣
+║ Location: kernel\src\main.rs:995: 17
+║ Message:  [HYP-LINUX] Explicit Linux guest smoke failed
+╚══════════════════════════════════════════════════╝
+
+[FATAL] System halted. Reset required.
+qemu-system-x86_64: terminating on signal 15 from pid 551 (timeout)
+[1792526545.218] phase=0 bytes=7765 done=False
+
+[client] end of transcript

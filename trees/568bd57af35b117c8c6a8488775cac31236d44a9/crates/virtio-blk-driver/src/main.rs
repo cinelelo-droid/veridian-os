@@ -1,0 +1,1362 @@
+#![no_std]
+#![no_main]
+
+use core::panic::PanicInfo;
+use core::sync::atomic::{compiler_fence, Ordering};
+use libveridian::syscalls::{
+    print, virtio_dma_map, virtio_dma_unmap, virtio_get_status, virtio_notify, virtio_read_isr,
+    virtio_set_status, virtio_setup_queue, yield_now,
+};
+#[cfg(not(feature = "storage-d1"))]
+use libveridian::syscalls::virtio_roundtrip_result;
+use libveridian::types::CHILD_CSPACE_VIRTIO_DEVICE_SLOT;
+use veridian_shared::g3_contract as g3;
+
+/// VirtIO Split Descriptor (spec §2.6.5).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SplitDesc {
+    pub addr: u64,
+    pub len: u32,
+    pub flags: u16,
+    pub next: u16,
+}
+
+pub const VRING_DESC_F_NEXT: u16 = 1;
+pub const VRING_DESC_F_WRITE: u16 = 2;
+
+/// Fixed-layout DMA window matching `shared::g3_contract` byte-for-byte.
+/// Placed by `agent.ld` at `.g3_dma` == G3_DMA_VADDR_BASE (NOLOAD, zeroed).
+#[repr(C, align(4096))]
+struct DmaWindow {
+    descs: [SplitDesc; 8], // OFF_DESC .. OFF_DESC+128
+    _pad_a: [u8; (g3::OFF_AVAIL - g3::OFF_DESC) as usize - 128],
+    avail_flags: u16,
+    avail_idx: u16,
+    avail_ring: [u16; 8],
+    used_event: u16,
+    // avail section = flags(2)+idx(2)+ring(16)+used_event(2) = 22 bytes.
+    _pad_b: [u8; (g3::OFF_USED - g3::OFF_AVAIL - 22) as usize],
+    used_flags: u16,
+    used_idx: u16,
+    used_ring: [UsedElem; 8],
+    _pad_c: [u8; (g3::OFF_REQ_HDR - g3::OFF_USED - 68) as usize],
+    req_type: u32,
+    reserved: u32,
+    sector: u64,
+    _pad_d: [u8; (g3::OFF_DATA - g3::OFF_REQ_HDR - 16) as usize],
+    data: [u8; g3::DATA_LEN_MAX as usize],
+    status: [u8; 1],
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+#[repr(C)]
+struct UsedElem {
+    id: u32,
+    len: u32,
+}
+
+const fn window_size_ok() -> bool {
+    core::mem::size_of::<DmaWindow>() <= g3::G3_DMA_WINDOW_LEN as usize
+}
+const _: () = assert!(window_size_ok());
+
+// The window layout IS the wire contract with the device: every field must
+// land exactly on its contract offset, or the device and the driver disagree
+// about where the rings live.
+const _: () = assert!(core::mem::offset_of!(DmaWindow, avail_flags) as u64 == g3::OFF_AVAIL);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, avail_idx) as u64 == g3::OFF_AVAIL + 2);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, avail_ring) as u64 == g3::OFF_AVAIL + 4);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, used_flags) as u64 == g3::OFF_USED);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, used_idx) as u64 == g3::OFF_USED + 2);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, used_ring) as u64 == g3::OFF_USED + 4);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, req_type) as u64 == g3::OFF_REQ_HDR);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, sector) as u64 == g3::OFF_REQ_HDR + 8);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, data) as u64 == g3::OFF_DATA);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, status) as u64 == g3::OFF_STATUS);
+
+#[used]
+#[unsafe(link_section = ".g3_dma")]
+static mut WINDOW: DmaWindow = DmaWindow {
+    descs: [SplitDesc {
+        addr: 0,
+        len: 0,
+        flags: 0,
+        next: 0,
+    }; 8],
+    _pad_a: [0; (g3::OFF_AVAIL - g3::OFF_DESC) as usize - 128],
+    avail_flags: 0,
+    avail_idx: 0,
+    avail_ring: [0; 8],
+    used_event: 0,
+    _pad_b: [0; (g3::OFF_USED - g3::OFF_AVAIL - 22) as usize],
+    used_flags: 0,
+    used_idx: 0,
+    used_ring: [UsedElem { id: 0, len: 0 }; 8],
+    _pad_c: [0; (g3::OFF_REQ_HDR - g3::OFF_USED - 68) as usize],
+    req_type: 0,
+    reserved: 0,
+    sector: 0,
+    _pad_d: [0; (g3::OFF_DATA - g3::OFF_REQ_HDR - 16) as usize],
+    data: [0; g3::DATA_LEN_MAX as usize],
+    status: [0xFF],
+};
+
+fn fail_and_park(msg: &str) -> ! {
+    print(msg);
+    loop {
+        yield_now();
+    }
+}
+
+fn drv_ptr() -> *mut u8 {
+    // The section is placed at the contract base by agent.ld; assert at runtime.
+    let p = core::ptr::addr_of_mut!(WINDOW).cast::<u8>();
+    if p as u64 != g3::G3_DMA_VADDR_BASE {
+        return core::ptr::null_mut();
+    }
+    p
+}
+
+#[derive(Clone, Copy)]
+enum DriverError {
+    DmaMap,
+    UnexpectedIova,
+    SetStatus,
+    StatusRejected,
+    SetupQueue,
+    Notify,
+    PollTimeout,
+    BadUsedGeometry,
+    BlockStatus,
+    /// ADR-0009: a streaming request outside `1..=g3::D3_MAX_SECTORS`
+    /// sectors, or a buffer whose length disagrees with the count.
+    InvalidRange,
+}
+
+/// Single-threaded queue-0 driver. The raw window pointer is never promoted to
+/// a Rust reference because the device concurrently reads and writes it.
+struct VirtioBlkDriver {
+    cap_cptr: u64,
+    window: *mut u8,
+    dma_iova: u64,
+    avail_idx: u16,
+    used_idx: u16,
+    /// Completed streaming reads (the D3 evidence counts the transport's
+    /// device requests per operation).
+    read_ops: u64,
+}
+
+impl VirtioBlkDriver {
+    fn new(cap_cptr: u64, window: *mut u8) -> Result<Self, DriverError> {
+        // Status chain: ACKNOWLEDGE | DRIVER | DRIVER_OK. The kernel syscall
+        // mirrors device features and adds FEATURES_OK before DRIVER_OK.
+        virtio_set_status(cap_cptr, 1).map_err(|_| DriverError::SetStatus)?;
+        if virtio_get_status(cap_cptr).map_err(|_| DriverError::StatusRejected)? & 1 != 1 {
+            return Err(DriverError::StatusRejected);
+        }
+        virtio_set_status(cap_cptr, 3).map_err(|_| DriverError::SetStatus)?;
+        if virtio_get_status(cap_cptr).map_err(|_| DriverError::StatusRejected)? & 3 != 3 {
+            return Err(DriverError::StatusRejected);
+        }
+        virtio_set_status(cap_cptr, 7).map_err(|_| DriverError::SetStatus)?;
+        if virtio_get_status(cap_cptr).map_err(|_| DriverError::StatusRejected)? & 0x0f != 0x0f {
+            return Err(DriverError::StatusRejected);
+        }
+
+        // Map the whole DMA window through the broker-authorized domain once.
+        let dma_iova = virtio_dma_map(
+            cap_cptr,
+            g3::G3_DMA_VADDR_BASE,
+            g3::G3_DMA_WINDOW_LEN,
+            3,
+        )
+        .map_err(|_| DriverError::DmaMap)?;
+        if dma_iova != g3::G3_DMA_VADDR_BASE {
+            // Spawn rollback: the grant succeeded, so this failure path must
+            // return the device-visible window before erroring out — a DMA
+            // window left mapped on a dead provisioning is stale DMA
+            // authority. The kernel unmap retires the recorded window too.
+            let _ = virtio_dma_unmap(cap_cptr, dma_iova, g3::G3_DMA_WINDOW_LEN);
+            return Err(DriverError::UnexpectedIova);
+        }
+
+        let driver = Self {
+            cap_cptr,
+            window,
+            dma_iova,
+            avail_idx: 0,
+            used_idx: 0,
+            read_ops: 0,
+        };
+        unsafe {
+            // Descriptor chain: header(dev-reads) -> data(dev-writes) -> status.
+            driver.write(
+                g3::OFF_DESC,
+                SplitDesc {
+                    addr: dma_iova + g3::OFF_REQ_HDR,
+                    len: 16,
+                    flags: VRING_DESC_F_NEXT,
+                    next: g3::DESC_DATA_IDX,
+                },
+            );
+            driver.write(
+                g3::OFF_DESC + core::mem::size_of::<SplitDesc>() as u64,
+                SplitDesc {
+                    addr: dma_iova + g3::OFF_DATA,
+                    len: g3::DATA_LEN as u32,
+                    flags: VRING_DESC_F_NEXT | VRING_DESC_F_WRITE,
+                    next: g3::DESC_STATUS_IDX,
+                },
+            );
+            driver.write(
+                g3::OFF_DESC + 2 * core::mem::size_of::<SplitDesc>() as u64,
+                SplitDesc {
+                    addr: dma_iova + g3::OFF_STATUS,
+                    len: 1,
+                    flags: VRING_DESC_F_WRITE,
+                    next: 0,
+                },
+            );
+            driver.write::<u16>(g3::OFF_AVAIL, 0);
+            driver.write::<u16>(g3::OFF_AVAIL + 2, 0);
+            for slot in 0..g3::G3_QUEUE_SIZE as u64 {
+                driver.write::<u16>(g3::OFF_AVAIL + 4 + slot * 2, 0);
+            }
+            driver.write::<u16>(g3::OFF_USED, 0);
+            driver.write::<u16>(g3::OFF_USED + 2, 0);
+            for slot in 0..g3::G3_QUEUE_SIZE as u64 {
+                driver.write::<UsedElem>(g3::OFF_USED + 4 + slot * 8, UsedElem { id: 0, len: 0 });
+            }
+        }
+
+        // Program queue 0 in hardware exactly once.
+        if virtio_setup_queue(
+            cap_cptr,
+            0,
+            g3::G3_QUEUE_SIZE,
+            dma_iova + g3::OFF_DESC,
+            dma_iova + g3::OFF_AVAIL,
+            dma_iova + g3::OFF_USED,
+        )
+        .is_err()
+        {
+            // Spawn rollback: queue setup failed after the DMA window was
+            // granted — revoke the window so no stale device-visible
+            // translation survives the failed provisioning.
+            let _ = virtio_dma_unmap(cap_cptr, dma_iova, g3::G3_DMA_WINDOW_LEN);
+            return Err(DriverError::SetupQueue);
+        }
+        Ok(driver)
+    }
+
+    #[inline(always)]
+    unsafe fn write<T>(&self, offset: u64, value: T) {
+        unsafe { core::ptr::write_volatile(self.window.add(offset as usize).cast::<T>(), value) };
+    }
+
+    #[inline(always)]
+    unsafe fn read<T: Copy>(&self, offset: u64) -> T {
+        unsafe { core::ptr::read_volatile(self.window.add(offset as usize).cast::<T>()) }
+    }
+
+    /// ADR-0009 §1/§3: a streaming request must cover 1..=D3_MAX_SECTORS
+    /// sectors with a buffer of exactly `count * 512` bytes — fail-closed.
+    fn check_range(count: u64, buf_len: usize) -> Result<(), DriverError> {
+        if count == 0
+            || count > g3::D3_MAX_SECTORS
+            || buf_len != count as usize * g3::DATA_LEN as usize
+        {
+            return Err(DriverError::InvalidRange);
+        }
+        Ok(())
+    }
+
+    /// Submit one real virtio-blk READ covering `count` sectors (one request;
+    /// the data descriptor's length carries the byte count, per spec §2.4).
+    fn read_sectors(&mut self, sector: u64, count: u64, output: &mut [u8]) -> Result<(), DriverError> {
+        Self::check_range(count, output.len())?;
+        let data_desc = g3::OFF_DESC + core::mem::size_of::<SplitDesc>() as u64;
+        unsafe {
+            // Request header: type=0 READ, reserved=0, followed by the sector.
+            self.write::<u32>(g3::OFF_REQ_HDR, g3::VIRTIO_BLK_T_IN);
+            self.write::<u32>(g3::OFF_REQ_HDR + 4, 0);
+            self.write::<u64>(g3::OFF_REQ_HDR + 8, sector);
+            self.write::<u8>(g3::OFF_STATUS, 0xff);
+            // Per-request data length: count * 512 (device-written).
+            let mut desc = self.read::<SplitDesc>(data_desc);
+            desc.len = (count * g3::DATA_LEN) as u32;
+            self.write(data_desc, desc);
+
+            // Publish the chain at a monotonically increasing avail index.
+            let avail_slot = u64::from(self.avail_idx % g3::G3_QUEUE_SIZE);
+            self.write::<u16>(g3::OFF_AVAIL + 4 + avail_slot * 2, g3::CHAIN_HEAD);
+            compiler_fence(Ordering::Release);
+            self.avail_idx = self.avail_idx.wrapping_add(1);
+            self.write::<u16>(g3::OFF_AVAIL + 2, self.avail_idx);
+        }
+
+        virtio_notify(self.cap_cptr, 0).map_err(|_| DriverError::Notify)?;
+
+        // Bounded completion polling: ISR reads plus volatile memory observation.
+        let expected_used = self.used_idx.wrapping_add(1);
+        let mut spins = 0u64;
+        while unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used
+            && spins < 10_000_000
+        {
+            spins += 1;
+            if spins & 0x3ff == 0 {
+                let _ = virtio_read_isr(self.cap_cptr);
+            }
+            core::hint::spin_loop();
+        }
+        if unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used {
+            return Err(DriverError::PollTimeout);
+        }
+        compiler_fence(Ordering::Acquire);
+
+        unsafe {
+            let used_slot = u64::from(self.used_idx % g3::G3_QUEUE_SIZE);
+            let elem = self.read::<UsedElem>(g3::OFF_USED + 4 + used_slot * 8);
+            if elem.id != u32::from(g3::CHAIN_HEAD)
+                || elem.len != (count * g3::DATA_LEN + g3::STATUS_LEN) as u32
+            {
+                return Err(DriverError::BadUsedGeometry);
+            }
+            if self.read::<u8>(g3::OFF_STATUS) != g3::VIRTIO_BLK_S_OK {
+                return Err(DriverError::BlockStatus);
+            }
+            for (index, byte) in output.iter_mut().enumerate() {
+                *byte = self.read::<u8>(g3::OFF_DATA + index as u64);
+            }
+        }
+        self.used_idx = expected_used;
+        // The completion is observed — restore the data descriptor to the
+        // single-sector READ (device-writable) shape, the chain's resting state.
+        unsafe { self.restore_data_desc_write(data_desc) };
+        self.read_ops += 1;
+        Ok(())
+    }
+
+    /// Single-sector read (the G3-CANON roundtrip and the D1 superblock path).
+    fn read_sector(&mut self, sector: u64, output: &mut [u8; 512]) -> Result<(), DriverError> {
+        self.read_sectors(sector, 1, output)
+    }
+
+    /// ADR-0008 (PLAN-PHASE9 9.4): submit one real virtio-blk WRITE. The
+    /// data descriptor's F_WRITE bit is cleared for the request (the
+    /// device READS the payload) and restored after completion, so the
+    /// shared three-descriptor chain serves both directions. The payload
+    /// is copied into the DMA window before submission; per-request device
+    /// status is verified. Used-element geometry on a WRITE is
+    /// device-model-specific (the spec counts device-written bytes: status
+    /// only = 1; QEMU reports the full 513) — exactly one of the two is
+    /// accepted, anything else rejects.
+    /// ADR-0009 §3: submit one real virtio-blk WRITE covering `count` whole
+    /// sectors (`input.len() == count * 512`). The data descriptor's
+    /// F_WRITE bit is cleared for the request (the device READS the
+    /// payload) with its length set to the range's byte count, and both are
+    /// restored after completion, so the shared three-descriptor chain
+    /// serves both directions and every range size. The payload is copied
+    /// into the DMA window before submission; per-request device status is
+    /// verified. Used-element geometry on a WRITE is device-model-specific
+    /// (the spec counts device-written bytes: status only = 1; QEMU reports
+    /// the full `count * 512 + 1`) — exactly one of the two is accepted.
+    fn write_sectors(&mut self, sector: u64, input: &[u8]) -> Result<(), DriverError> {
+        Self::check_range(
+            input.len() as u64 / g3::DATA_LEN,
+            input.len(),
+        )?;
+        let data_desc = g3::OFF_DESC + core::mem::size_of::<SplitDesc>() as u64;
+        unsafe {
+            let mut desc = self.read::<SplitDesc>(data_desc);
+            desc.flags = VRING_DESC_F_NEXT; // no F_WRITE: device reads
+            desc.len = input.len() as u32;
+            self.write(data_desc, desc);
+
+            // Request header: type=1 WRITE, reserved=0, followed by the sector.
+            self.write::<u32>(g3::OFF_REQ_HDR, g3::VIRTIO_BLK_T_OUT);
+            self.write::<u32>(g3::OFF_REQ_HDR + 4, 0);
+            self.write::<u64>(g3::OFF_REQ_HDR + 8, sector);
+            self.write::<u8>(g3::OFF_STATUS, 0xff);
+            for (index, byte) in input.iter().enumerate() {
+                self.write::<u8>(g3::OFF_DATA + index as u64, *byte);
+            }
+
+            let avail_slot = u64::from(self.avail_idx % g3::G3_QUEUE_SIZE);
+            self.write::<u16>(g3::OFF_AVAIL + 4 + avail_slot * 2, g3::CHAIN_HEAD);
+            compiler_fence(Ordering::Release);
+            self.avail_idx = self.avail_idx.wrapping_add(1);
+            self.write::<u16>(g3::OFF_AVAIL + 2, self.avail_idx);
+        }
+
+        virtio_notify(self.cap_cptr, 0).map_err(|_| DriverError::Notify)?;
+
+        let expected_used = self.used_idx.wrapping_add(1);
+        let mut spins = 0u64;
+        while unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used
+            && spins < 10_000_000
+        {
+            spins += 1;
+            if spins & 0x3ff == 0 {
+                let _ = virtio_read_isr(self.cap_cptr);
+            }
+            core::hint::spin_loop();
+        }
+        if unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used {
+            return Err(DriverError::PollTimeout);
+        }
+        compiler_fence(Ordering::Acquire);
+        // The completion is observed — the device is done with the chain;
+        // restore the data descriptor to the READ (device-writable) shape,
+        // the chain's resting state.
+        unsafe { self.restore_data_desc_write(data_desc) };
+
+        unsafe {
+            let used_slot = u64::from(self.used_idx % g3::G3_QUEUE_SIZE);
+            let elem = self.read::<UsedElem>(g3::OFF_USED + 4 + used_slot * 8);
+            let payload = input.len() as u32;
+            if elem.id != u32::from(g3::CHAIN_HEAD)
+                || (elem.len != g3::STATUS_LEN as u32
+                    && elem.len != (payload + g3::STATUS_LEN as u32))
+            {
+                return Err(DriverError::BadUsedGeometry);
+            }
+            if self.read::<u8>(g3::OFF_STATUS) != g3::VIRTIO_BLK_S_OK {
+                return Err(DriverError::BlockStatus);
+            }
+        }
+        self.used_idx = expected_used;
+        Ok(())
+    }
+
+    /// Restore the data descriptor to device-writable (the READ shape) —
+    /// the chain's resting state.
+    unsafe fn restore_data_desc_write(&self, data_desc: u64) {
+        unsafe {
+            self.write(
+                data_desc,
+                SplitDesc {
+                    addr: self.dma_iova + g3::OFF_DATA,
+                    len: g3::DATA_LEN as u32,
+                    flags: VRING_DESC_F_NEXT | VRING_DESC_F_WRITE,
+                    next: g3::DESC_STATUS_IDX,
+                },
+            );
+        }
+    }
+
+    fn observed_used_idx(&self) -> u16 {
+        unsafe { self.read::<u16>(g3::OFF_USED + 2) }
+    }
+
+    fn snapshot_data(&self, output: &mut [u8; 512]) {
+        for (index, byte) in output.iter_mut().enumerate() {
+            *byte = unsafe { self.read::<u8>(g3::OFF_DATA + index as u64) };
+        }
+    }
+}
+
+#[cfg(not(feature = "storage-d1"))]
+fn default_driver_error(error: DriverError) -> ! {
+    match error {
+        DriverError::DmaMap => fail_and_park("[PHASE4] virtio_dma_map FAILED\n"),
+        DriverError::UnexpectedIova => {
+            fail_and_park("[PHASE4] virtio_dma_map FAILED reason=unexpected-iova\n")
+        }
+        DriverError::SetStatus | DriverError::StatusRejected => {
+            fail_and_park("[PHASE4] virtio_set_status FAILED\n")
+        }
+        DriverError::SetupQueue => fail_and_park("[PHASE4] virtio_setup_queue FAILED\n"),
+        DriverError::Notify => fail_and_park("[PHASE4] virtio_notify FAILED\n"),
+        DriverError::PollTimeout | DriverError::BadUsedGeometry | DriverError::BlockStatus => {
+            fail_and_park("[PHASE4] ring-3 roundtrip local verification FAILED\n")
+        }
+        DriverError::InvalidRange => {
+            fail_and_park("[PHASE4] streaming range rejected\n")
+        }
+    }
+}
+
+#[cfg(feature = "storage-d1")]
+fn d1_fail(error: DriverError) -> ! {
+    match error {
+        DriverError::DmaMap => fail_and_park("[D1] FAIL reason=dma-map\n"),
+        DriverError::UnexpectedIova => fail_and_park("[D1] FAIL reason=unexpected-iova\n"),
+        DriverError::SetStatus | DriverError::StatusRejected => {
+            fail_and_park("[D1] FAIL reason=status-negotiation\n")
+        }
+        DriverError::SetupQueue => fail_and_park("[D1] FAIL reason=queue-setup\n"),
+        DriverError::Notify => fail_and_park("[D1] FAIL reason=queue-notify\n"),
+        DriverError::PollTimeout => fail_and_park("[D1] FAIL reason=completion-timeout\n"),
+        DriverError::BadUsedGeometry => fail_and_park("[D1] FAIL reason=used-geometry\n"),
+        DriverError::BlockStatus => fail_and_park("[D1] FAIL reason=block-status\n"),
+        DriverError::InvalidRange => fail_and_park("[D3] FAIL reason=invalid-stream-range\n"),
+    }
+}
+
+#[cfg(not(feature = "storage-d1"))]
+fn run(mut driver: VirtioBlkDriver) -> ! {
+    let mut data = [0u8; 512];
+    let read_result = driver.read_sector(g3::G3_SECTOR, &mut data);
+    let used_idx = driver.observed_used_idx();
+    if read_result.is_err() {
+        // Preserve the G3 failure verdict path, including the device-written
+        // data hash and observed used index, before parking locally.
+        compiler_fence(Ordering::Acquire);
+        driver.snapshot_data(&mut data);
+    }
+
+    // Local verification retains the PHASE4-G3 first-16, hash, status, and
+    // used-ring geometry checks. read_sector accepts used index 1/id 0/len 513.
+    let mut ok = read_result.is_ok() && used_idx == 1;
+    for i in 0..16 {
+        ok &= data[i] == g3::EXPECTED_SECTOR_FIRST_16[i];
+    }
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in data {
+        hash ^= byte as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+
+    // Do not unmap here: the broker-mediated revoke path owns unmap + IOTLB
+    // flush and must complete it before making revocation observable. The
+    // capability remains live until the kernel accepts/rejects this result.
+    if !ok {
+        let r = virtio_roundtrip_result(
+            driver.cap_cptr,
+            g3::G3_VERDICT_FAIL,
+            used_idx as u64,
+            hash,
+        );
+        let _ = r;
+        fail_and_park("[PHASE4] ring-3 roundtrip local verification FAILED\n");
+    }
+    match virtio_roundtrip_result(
+        driver.cap_cptr,
+        g3::G3_VERDICT_OK,
+        used_idx as u64,
+        hash,
+    ) {
+        Ok(()) => {}
+        Err(_) => {
+            // Kernel-side cross-check refused to bless the result; no PASS
+            // text may be printed here or anywhere else in this process.
+            fail_and_park("[PHASE4] ring-3 driver done reason=kernel-rejected-verdict\n");
+        }
+    }
+
+    loop {
+        yield_now();
+    }
+}
+
+#[cfg(feature = "storage-d1")]
+fn run(mut driver: VirtioBlkDriver) -> ! {
+    use veridian_vfs_proto::{
+        BlockVfsTransport, BufferRef, FileMode, OpenFlags, PathRef, ProcessId, VfsClient,
+        VfsError,
+    };
+
+    let mut superblock = [0u8; 512];
+    if let Err(error) = driver.read_sector(0, &mut superblock) {
+        d1_fail(error);
+    }
+    print("[D1] blk status ok\n");
+    if superblock[0..8] != *b"VRD1FS\0\0" {
+        fail_and_park("[D1] FAIL reason=bad-superblock-magic\n");
+    }
+    print("[D1] superblock magic VRD1FS\n");
+
+    // ADR-0009 §7 (D3a evidence): locate `multisector.bin` by name in the
+    // fixed directory (ADR-0006 layout: entries of 80 bytes from offset 16 —
+    // name[64], lba_start u64, byte_len u64; the deterministic image places
+    // the 1.5-sector file there).
+    let entry_count = u32::from_le_bytes(superblock[8..12].try_into().unwrap()) as usize;
+    let mut multi_lba = 0u64;
+    let mut multi_len = 0u64;
+    for index in 0..entry_count {
+        let base = 16 + index * 80;
+        let name = &superblock[base..base + 64];
+        let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(64);
+        if &name[..name_len] == b"multisector.bin" {
+            multi_lba = u64::from_le_bytes(superblock[base + 64..base + 72].try_into().unwrap());
+            multi_len = u64::from_le_bytes(superblock[base + 72..base + 80].try_into().unwrap());
+        }
+    }
+    if multi_lba == 0 || multi_len < 768 {
+        fail_and_park("[D3] FAIL reason=multisector-entry-unexpected\n");
+    }
+
+    // ADR-0009 §2 (PLAN-PHASE10 10.5): both accessors are sector-RANGE
+    // closures over the single driver instance — the reader submits one
+    // type-0 READ per range, the writer one type-1 WRITE through the same
+    // T6-validated R|W window.
+    let driver = core::cell::RefCell::new(driver);
+    let transport = match BlockVfsTransport::new(
+        |lba, count, buf| {
+            driver
+                .borrow_mut()
+                .read_sectors(lba, count, buf)
+                .map_err(|_| VfsError::IoError)
+        },
+        |lba, data| {
+            driver
+                .borrow_mut()
+                .write_sectors(lba, data)
+                .map_err(|_| VfsError::IoError)
+        },
+    ) {
+        Ok(transport) => transport,
+        Err(_) => fail_and_park("[D1] FAIL reason=vfs-mount\n"),
+    };
+    print("[D1] VFS mount ok\n");
+
+    let mut client = VfsClient::new(ProcessId::new(1), transport);
+    let path = b"hello.txt";
+    let fd = match client.open(
+        PathRef::new(path.as_ptr() as u64, path.len() as u32),
+        OpenFlags::READ,
+        FileMode::empty(),
+    ) {
+        Ok(fd) => fd,
+        Err(_) => fail_and_park("[D1] FAIL reason=vfs-open\n"),
+    };
+    let mut content = [0u8; 128];
+    let bytes_read = match client.read(
+        fd,
+        BufferRef::new(content.as_mut_ptr() as u64, content.len() as u32),
+    ) {
+        Ok(bytes) => bytes as usize,
+        Err(_) => fail_and_park("[D1] FAIL reason=vfs-read\n"),
+    };
+    if client.close(fd).is_err() {
+        fail_and_park("[D1] FAIL reason=vfs-close\n");
+    }
+    let actual = &content[..bytes_read];
+    if actual != b"VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n" {
+        fail_and_park("[D1] FAIL reason=unexpected-file-content\n");
+    }
+    print(
+        "[D1] VFS read \"hello.txt\" = VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n",
+    );
+
+    // ── ADR-0008 (PLAN-PHASE9 9.4): bounded write-in-place on the masked
+    // entry, then read the same bytes back through the READ path.
+    const PATTERN: &[u8; 44] = b"VERIDIAN-D2-WRITE-PATTERN-0 0123456789ABCDEF";
+    let scratch_path = b"scratch.bin";
+    let write_fd = match client.open(
+        PathRef::new(scratch_path.as_ptr() as u64, scratch_path.len() as u32),
+        OpenFlags::WRITE,
+        FileMode::empty(),
+    ) {
+        Ok(fd) => fd,
+        Err(_) => fail_and_park("[D2] FAIL reason=vfs-open-write\n"),
+    };
+    let written = match client.write(
+        write_fd,
+        BufferRef::new(PATTERN.as_ptr() as u64, PATTERN.len() as u32),
+    ) {
+        Ok(bytes) => bytes,
+        Err(_) => fail_and_park("[D2] FAIL reason=vfs-write\n"),
+    };
+    if written != PATTERN.len() as u32 {
+        fail_and_park("[D2] FAIL reason=short-write\n");
+    }
+    if client.close(write_fd).is_err() {
+        fail_and_park("[D2] FAIL reason=vfs-close-write\n");
+    }
+    print("[D2] write submitted bytes=44\n");
+
+    let read_fd = match client.open(
+        PathRef::new(scratch_path.as_ptr() as u64, scratch_path.len() as u32),
+        OpenFlags::READ,
+        FileMode::empty(),
+    ) {
+        Ok(fd) => fd,
+        Err(_) => fail_and_park("[D2] FAIL reason=vfs-open-readback\n"),
+    };
+    let mut echo = [0u8; 44];
+    let read_back = match client.read(
+        read_fd,
+        BufferRef::new(echo.as_mut_ptr() as u64, echo.len() as u32),
+    ) {
+        Ok(bytes) => bytes as usize,
+        Err(_) => fail_and_park("[D2] FAIL reason=vfs-readback\n"),
+    };
+    let _ = client.close(read_fd);
+
+    if read_back != PATTERN.len() {
+        fail_and_park("[D2] FAIL reason=short-readback\n");
+    }
+    if echo[..] != PATTERN[..] {
+        let first = echo
+            .iter()
+            .zip(PATTERN.iter())
+            .position(|(a, b)| a != b)
+            .unwrap_or(echo.len());
+        print("[D2] FAIL reason=byte-mismatch at=0x");
+        let mut nibbles = [0u8; 4];
+        for (index, nibble) in nibbles.iter_mut().enumerate() {
+            *nibble = b"0123456789abcdef"[((first >> (12 - 4 * index)) & 0xF) as usize];
+        }
+        print(core::str::from_utf8(&nibbles[..]).unwrap_or("????"));
+        print("\n");
+        fail_and_park("");
+    }
+    print("[D2] write+readback: PASS bytes equal\n");
+
+    // ── ADR-0009 (PLAN-PHASE10 10.5): multi-sector streaming — the 768-byte
+    // (1.5-sector) file reads through the transport as ONE device request;
+    // the per-sector path provides the byte truth.
+    let pre_ops = driver.borrow().read_ops;
+    let multi_path = b"multisector.bin";
+    let multi_fd = match client.open(
+        PathRef::new(multi_path.as_ptr() as u64, multi_path.len() as u32),
+        OpenFlags::READ,
+        FileMode::empty(),
+    ) {
+        Ok(fd) => fd,
+        Err(_) => fail_and_park("[D3] FAIL reason=vfs-open-multisector\n"),
+    };
+    let mut streamed = [0u8; 768];
+    let streamed_len = match client.read(
+        multi_fd,
+        BufferRef::new(streamed.as_mut_ptr() as u64, streamed.len() as u32),
+    ) {
+        Ok(bytes) => bytes as usize,
+        Err(_) => fail_and_park("[D3] FAIL reason=vfs-read-multisector\n"),
+    };
+    if client.close(multi_fd).is_err() {
+        fail_and_park("[D3] FAIL reason=vfs-close-multisector\n");
+    }
+    let stream_ops = driver.borrow().read_ops - pre_ops;
+
+    let mut truth_a = [0u8; 512];
+    let mut truth_b = [0u8; 512];
+    if let Err(error) = driver.borrow_mut().read_sector(multi_lba, &mut truth_a) {
+        d1_fail(error);
+    }
+    if let Err(error) = driver.borrow_mut().read_sector(multi_lba + 1, &mut truth_b) {
+        d1_fail(error);
+    }
+
+    if streamed_len == 768
+        && streamed[..512] == truth_a
+        && streamed[512..] == truth_b[..256]
+        && stream_ops == 1
+    {
+        print("[D3] multisector stream: PASS bytes=768 ops=1\n");
+    } else {
+        print("[D3] multisector stream: FAIL len!=768-or-bytes-or-ops\n");
+        fail_and_park("");
+    }
+
+    // ── ADR-0009 §4 (PLAN-PHASE10 10.6): the D3b server split — the driver
+    // becomes the `blk` provider (a server thread on the self endpoint)
+    // and the evidence client reads through the separate `vfs` server.
+    unsafe {
+        let truth = &mut *(&raw mut d3b::CLIENT_TRUTH);
+        truth.copy_from_slice(&streamed);
+    }
+    d3b::start_provider_and_client(driver)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn _start(_arg0: u64, _arg1: u64) -> ! {
+    let cap_cptr = CHILD_CSPACE_VIRTIO_DEVICE_SLOT;
+    let window = drv_ptr();
+    if window.is_null() {
+        #[cfg(not(feature = "storage-d1"))]
+        fail_and_park("[PHASE4] ring-3 driver FAIL reason=dma-window-linker-mismatch\n");
+        #[cfg(feature = "storage-d1")]
+        fail_and_park("[D1] FAIL reason=dma-window-linker-mismatch\n");
+    }
+
+    // Probe: device must already be broker-provisioned; a silent exit keeps
+    // non-G3 profiles marker-free even if the ELF were ever staged.
+    if virtio_get_status(cap_cptr).is_err() {
+        #[cfg(feature = "storage-d1")]
+        fail_and_park("[D1] FAIL reason=device-not-provisioned\n");
+        #[cfg(not(feature = "storage-d1"))]
+        loop {
+            yield_now();
+        }
+    }
+    #[cfg(not(feature = "storage-d1"))]
+    print("[PHASE4] ring-3 driver active\n");
+    #[cfg(feature = "storage-d1")]
+    print("[D1] driver alive\n");
+
+    let driver = match VirtioBlkDriver::new(cap_cptr, window) {
+        Ok(driver) => driver,
+        Err(error) => {
+            #[cfg(not(feature = "storage-d1"))]
+            default_driver_error(error);
+            #[cfg(feature = "storage-d1")]
+            d1_fail(error);
+        }
+    };
+    #[cfg(feature = "storage-d1")]
+    print("[D1] queue ready\n");
+    run(driver)
+}
+
+/// ADR-0009 §4 + the 10.6 addendum (PLAN-PHASE10 10.6): the D3b server
+/// split. The driver's provider thread serves `blk` on the self endpoint
+/// (SEND+RECV chunk protocol, one device request per range); the main
+/// thread registers `blk`, spawns the provider, then acts as the evidence
+/// client: it looks `vfs` up and reads `multisector.bin` THROUGH the
+/// separate vfs_server, verifying byte equality against its own device
+/// read, then writes `scratch.bin` (the writable-masked entry) through a
+/// D3_VFS_WCHUNK stream + D3_VFS_WRITE commit and reads it back through a
+/// fresh handle. The two roles are separate threads and use separate
+/// receive endpoints (the loader provisions both).
+#[cfg(feature = "storage-d1")]
+mod d3b {
+    use super::*;
+    use libveridian::ipc::{OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
+    use libveridian::syscalls::{ipc_call, ipc_send, print, tcb_configure, tcb_create, tcb_start, yield_now};
+    use libveridian::types::{
+        CapRights, CapType, Capability, CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+        CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT,
+        MessageRegisters, RecvOutput,
+    };
+    use veridian_shared::d3_contract as d3;
+
+    /// The D3a streamed bytes — the D3b client verifies its server-read
+    /// against this device-level truth.
+    pub static mut CLIENT_TRUTH: [u8; 768] = [0; 768];
+    /// Handed to the provider thread before it starts; the main thread
+    /// never touches the driver again.
+    static mut PROVIDER_DRIVER: Option<VirtioBlkDriver> = None;
+    /// The provider's staging buffer (the whole range moves over the
+    /// device in ONE request, then the IPC carries it in chunks).
+    static mut PROVIDER_STAGE: [u8; 2048] = [0; 2048];
+    /// The requester's receive endpoint (deposited by the HELLO cap
+    /// transfer) — the provider SENDs chunks/DONE/ERR here.
+    static mut REQUESTER_EP: u64 = 0;
+
+    const OP_TIMEOUT_US: u64 = 5_000_000;
+    const VFS_LOOKUP_RETRIES: u32 = 512;
+
+    pub fn start_provider_and_client(driver: core::cell::RefCell<VirtioBlkDriver>) -> ! {
+        unsafe {
+            PROVIDER_DRIVER = Some(driver.into_inner());
+        }
+
+        // Register `blk` — a copy of the self endpoint travels with the
+        // message; the registry hands copies to lookers-up.
+        let mut reg_msg = MessageRegisters::new();
+        reg_msg.words[0] = OP_REGISTER;
+        let req = RegisterRequest {
+            name: ServiceName::from_str("blk"),
+        };
+        let req_words = req.name.into_words();
+        reg_msg.words[1] = req_words[0];
+        reg_msg.words[2] = req_words[1];
+        reg_msg.words[3] = req_words[2];
+        reg_msg.words[4] = req_words[3];
+        reg_msg.info.length = 5;
+        reg_msg.cap_transfer[0] = Some(Capability {
+            cap_type: CapType::Endpoint,
+            object_ref: CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+            rights: CapRights::ALL,
+            badge: 0,
+        });
+        reg_msg.info.extra_caps = 1;
+        let mut out = RecvOutput::new();
+        ipc_call(CHILD_CSPACE_REGISTRY_SLOT, &reg_msg, &mut out, 0);
+        if out.words[0] != 0 {
+            print("[D3] FAIL reason=blk-register\n");
+            park();
+        }
+        print("[D3] blk provider registered\n");
+
+        // Spawn the provider server thread (the loader pre-provisioned
+        // its TCB; it inherits the driver's VSpace and CSpace, and its
+        // stack is auto-provisioned).
+        if tcb_create(CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT, 0) == u64::MAX
+            || tcb_configure(
+                CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT,
+                provider_server as *const () as u64,
+                0,
+                0,
+                0,
+            ) == u64::MAX
+            || tcb_start(CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT) != 0
+        {
+            print("[D3] FAIL reason=provider-thread\n");
+            park();
+        }
+        print("[D3] provider thread started\n");
+
+        // Look `vfs` up (bounded retry — the vfs_server must mount first).
+        let mut vfs_ep = u64::MAX;
+        for _ in 0..VFS_LOOKUP_RETRIES {
+            let mut msg = MessageRegisters::new();
+            msg.words[0] = OP_LOOKUP;
+            let name_words = ServiceName::from_str("vfs").into_words();
+            msg.words[1] = name_words[0];
+            msg.words[2] = name_words[1];
+            msg.words[3] = name_words[2];
+            msg.words[4] = name_words[3];
+            msg.info.length = 5;
+            let mut out = RecvOutput::new();
+            ipc_call(CHILD_CSPACE_REGISTRY_SLOT, &msg, &mut out, 0);
+            if out.words[0] == 0 && out.extra_caps_count > 0 {
+                vfs_ep = out.cap_slots[0];
+                break;
+            }
+            yield_now();
+        }
+        if vfs_ep == u64::MAX {
+            print("[D3] FAIL reason=vfs-lookup\n");
+            park();
+        }
+
+        // HELLO: hand the vfs server the client receive endpoint (a copy
+        // of the loader-provisioned client endpoint travels with the SEND).
+        let mut hello = MessageRegisters::new();
+        hello.words[0] = d3::D3_VFS_HELLO;
+        hello.info.length = 1;
+        hello.cap_transfer[0] = Some(Capability {
+            cap_type: CapType::Endpoint,
+            object_ref: CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT,
+            rights: CapRights::ALL,
+            badge: 0,
+        });
+        hello.info.extra_caps = 1;
+        ipc_send(vfs_ep, &hello);
+
+        // OPEN multisector.bin through the server.
+        let mut open_msg = MessageRegisters::new();
+        open_msg.words[0] = d3::D3_VFS_OPEN;
+        let name_words = ServiceName::from_str("multisector.bin").into_words();
+        open_msg.words[1] = name_words[0];
+        open_msg.words[2] = name_words[1];
+        open_msg.words[3] = name_words[2];
+        open_msg.words[4] = name_words[3];
+        open_msg.info.length = 5;
+        ipc_send(vfs_ep, &open_msg);
+        let mut rx = [0u64; 16];
+        let handle = recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US);
+        // IPC errors ride the top of the u64 range (MAX generic, MAX-1
+        // timeout, MAX-2 copyout) — the recv_words timeout is *not* MAX.
+        if handle == d3::D3_OP_ERR || handle >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-open\n");
+            park();
+        }
+
+        // READ 768 bytes through the server (the chunk stream).
+        let mut read_msg = MessageRegisters::new();
+        read_msg.words[0] = d3::D3_VFS_READ;
+        read_msg.words[1] = handle;
+        read_msg.words[2] = 768;
+        read_msg.info.length = 3;
+        ipc_send(vfs_ep, &read_msg);
+        let mut client_read = [0u8; 768];
+        let mut received = 0usize;
+        loop {
+            let w0 = recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US);
+            if w0 == d3::D3_OP_DONE {
+                break;
+            }
+            if w0 != d3::D3_OP_CHUNK || w0 >= u64::MAX - 2 {
+                // Fail-visible: dump the unexpected word0 (ERR/timeout/
+                // stray) so a dropped reply is distinguishable from a
+                // server-side reject.
+                print("[D3] read-chunk w0=");
+                print_hex(w0);
+                print("\n");
+                print("[D3] FAIL reason=vfs-read-chunk\n");
+                park();
+            }
+            let off = rx[5] as usize;
+            if off + d3::D3_CHUNK_BYTES > client_read.len() {
+                print("[D3] FAIL reason=vfs-read-range\n");
+                park();
+            }
+            for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                let word = rx[6 + i];
+                client_read[off + i * 8..off + i * 8 + 8]
+                    .copy_from_slice(&word.to_le_bytes());
+            }
+            received += d3::D3_CHUNK_BYTES;
+        }
+
+        // CLOSE (fire-and-forget; the boot parks after the verdict).
+        let mut close_msg = MessageRegisters::new();
+        close_msg.words[0] = d3::D3_VFS_CLOSE;
+        close_msg.words[1] = handle;
+        close_msg.info.length = 2;
+        ipc_send(vfs_ep, &close_msg);
+
+        let truth = unsafe { &*(&raw const CLIENT_TRUTH) };
+        if received >= 768 && client_read == *truth {
+            print("[D3] client read via server: PASS bytes=768\n");
+        } else {
+            print("[D3] client read via server: FAIL bytes-or-mismatch\n");
+            park();
+        }
+
+        // The close reply (one 0 word) still sits in the client endpoint's
+        // queue — consume it before any further request stream.
+        if recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US) != 0 {
+            print("[D3] FAIL reason=vfs-close-ack\n");
+            park();
+        }
+
+        // ── Write through the server (the writable-masked scratch.bin
+        // entry): WCHUNK stream + D3_VFS_WRITE commit + read-back.
+        write_via_server(vfs_ep);
+        park();
+    }
+
+    /// Client-side OPEN through the server: name + raw OpenFlags word
+    /// (message word5, the wire extension). Returns the reply word — the
+    /// handle, `D3_OP_ERR`, or `u64::MAX` on timeout.
+    fn vfs_open(vfs_ep: u64, name: &str, flags_raw: u64, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_OPEN;
+        let name_words = ServiceName::from_str(name).into_words();
+        msg.words[1..5].copy_from_slice(&name_words);
+        msg.words[5] = flags_raw;
+        msg.info.length = 6;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// Client-side READ through the server: collects the chunk stream into
+    /// `buf` until DONE (the requester's chunk reassembly — same bound and
+    /// terminator discipline as the D3a read above).
+    fn vfs_read(vfs_ep: u64, handle: u64, buf: &mut [u8], rx: &mut [u64; 16]) -> Result<usize, ()> {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_READ;
+        msg.words[1] = handle;
+        msg.words[2] = buf.len() as u64;
+        msg.info.length = 3;
+        ipc_send(vfs_ep, &msg);
+        let mut received = 0usize;
+        loop {
+            let w0 = recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US);
+            if w0 == d3::D3_OP_DONE {
+                return Ok(received);
+            }
+            if w0 != d3::D3_OP_CHUNK || w0 >= u64::MAX - 2 {
+                return Err(());
+            }
+            let off = rx[5] as usize;
+            if off + d3::D3_CHUNK_BYTES > buf.len() {
+                return Err(());
+            }
+            for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                let word = rx[6 + i];
+                buf[off + i * 8..off + i * 8 + 8].copy_from_slice(&word.to_le_bytes());
+            }
+            received += d3::D3_CHUNK_BYTES;
+        }
+    }
+
+    /// Client-side CLOSE through the server: returns the reply word
+    /// (`0` on success).
+    fn vfs_close(vfs_ep: u64, handle: u64, rx: &mut [u64; 16]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = d3::D3_VFS_CLOSE;
+        msg.words[1] = handle;
+        msg.info.length = 2;
+        ipc_send(vfs_ep, &msg);
+        recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, rx, OP_TIMEOUT_US)
+    }
+
+    /// Stream `data` as D3_VFS_WCHUNK messages (op + byte_off + 6 data
+    /// words) — the requester-side mirror of the provider's STORE_CHUNK
+    /// stream; the D3_VFS_WRITE commit lands separately.
+    fn send_wchunks(ep: u64, data: &[u8]) -> bool {
+        let mut off = 0usize;
+        while off < data.len() {
+            let mut msg = [0u64; 8];
+            msg[0] = d3::D3_VFS_WCHUNK;
+            msg[1] = off as u64;
+            // Partial tail words carry their real bytes (zero-padded) —
+            // a whole-words-only copy would silently zero the last
+            // len%8 bytes of the write stream.
+            let end = core::cmp::min(off + d3::D3_CHUNK_BYTES, data.len());
+            msg[2..8].copy_from_slice(&d3::pack_chunk_words(&data[off..end]));
+            if send_words(ep, &msg) != 0 {
+                return false;
+            }
+            off += d3::D3_CHUNK_BYTES;
+        }
+        true
+    }
+
+    /// Write-through-server evidence: opens the writable-masked
+    /// `scratch.bin` (the ADR-0008 entry), streams a pattern through
+    /// WCHUNK + the D3_VFS_WRITE commit, then reads it back through a
+    /// fresh READ handle so the byte check crosses the open path again.
+    /// The pattern differs from the D2 in-process one — a stale-content
+    /// readback cannot masquerade as a landed write.
+    fn write_via_server(vfs_ep: u64) {
+        const D3B_PATTERN: &[u8; 48] = b"VERIDIAN-D3B-SERVER-WRITE-0 fedcba98765432101234";
+        let mut rx = [0u64; 16];
+        let whandle = vfs_open(
+            vfs_ep,
+            "scratch.bin",
+            u64::from(veridian_vfs_proto::OpenFlags::WRITE.raw()),
+            &mut rx,
+        );
+        if whandle == d3::D3_OP_ERR || whandle >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-open-write\n");
+            park();
+        }
+        if !send_wchunks(vfs_ep, D3B_PATTERN) {
+            print("[D3] FAIL reason=vfs-write-chunk\n");
+            park();
+        }
+        let mut commit = MessageRegisters::new();
+        commit.words[0] = d3::D3_VFS_WRITE;
+        commit.words[1] = whandle;
+        commit.words[2] = D3B_PATTERN.len() as u64;
+        commit.info.length = 3;
+        ipc_send(vfs_ep, &commit);
+        if recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US)
+            != d3::D3_OP_DONE
+        {
+            print("[D3] FAIL reason=vfs-write-commit\n");
+            park();
+        }
+        if vfs_close(vfs_ep, whandle, &mut rx) != 0 {
+            print("[D3] FAIL reason=vfs-close-write\n");
+            park();
+        }
+
+        let rhandle = vfs_open(
+            vfs_ep,
+            "scratch.bin",
+            u64::from(veridian_vfs_proto::OpenFlags::READ.raw()),
+            &mut rx,
+        );
+        if rhandle == d3::D3_OP_ERR || rhandle >= u64::MAX - 2 {
+            print("[D3] FAIL reason=vfs-open-readback\n");
+            park();
+        }
+        let mut echo = [0u8; 48];
+        if vfs_read(vfs_ep, rhandle, &mut echo, &mut rx).is_err() {
+            print("[D3] FAIL reason=vfs-readback\n");
+            park();
+        }
+        let _ = vfs_close(vfs_ep, rhandle, &mut rx);
+        if echo == *D3B_PATTERN {
+            print("[D3] client write via server: PASS bytes=48\n");
+        } else {
+            print("[D3] client write via server: FAIL bytes-or-mismatch\n");
+        }
+    }
+
+    /// The `blk` provider server thread: a pure RECV+SEND loop (no
+    /// reply-chain machinery — a gone or mid-send requester can never
+    /// wedge it). One device request per range (the D3a streaming), the
+    /// IPC carries the range in 8-word chunks.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn provider_server() -> ! {
+        let mut out = [0u64; 16];
+        loop {
+            let w0 = recv_words(CHILD_CSPACE_SELF_ENDPOINT_SLOT, &mut out, 0);
+            let target = unsafe { REQUESTER_EP };
+            match w0 {
+                d3::D3_OP_HELLO => {
+                    // cap_slots[0] lands at out[13].
+                    unsafe {
+                        REQUESTER_EP = out[13];
+                    }
+                    print("[D3] provider hello ok\n");
+                }
+                d3::D3_OP_LOAD_RANGE => {
+                    let lba = out[5];
+                    let count = out[6];
+                    let byte_len = count as usize * 512;
+                    let has_driver = unsafe { (*(&raw const PROVIDER_DRIVER)).is_some() };
+                    let ok = byte_len <= 2048
+                        && unsafe {
+                            let driver = &mut *(&raw mut PROVIDER_DRIVER);
+                            driver
+                                .as_mut()
+                                .map(|driver| {
+                                    driver
+                                        .read_sectors(
+                                            lba,
+                                            count,
+                                            &mut PROVIDER_STAGE[..byte_len],
+                                        )
+                                        .is_ok()
+                                })
+                                .unwrap_or(false)
+                        };
+                    if ok {
+                        let stage = unsafe { &*(&raw const PROVIDER_STAGE) };
+                        send_chunked(target, &stage[..byte_len]);
+                        send_one(target, d3::D3_OP_DONE);
+                    } else {
+                        if byte_len > 2048 {
+                            print("[D3] provider range over-large\n");
+                        } else if !has_driver {
+                            print("[D3] provider no driver\n");
+                        } else {
+                            print("[D3] provider read err\n");
+                        }
+                        send_one(target, d3::D3_OP_ERR);
+                    }
+                }
+                d3::D3_OP_STORE_CHUNK => {
+                    let off = out[5] as usize;
+                    if off + d3::D3_CHUNK_BYTES <= 2048 {
+                        let stage = unsafe { &mut *(&raw mut PROVIDER_STAGE) };
+                        for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                            let word = out[6 + i];
+                            stage[off + i * 8..off + i * 8 + 8]
+                                .copy_from_slice(&word.to_le_bytes());
+                        }
+                    }
+                }
+                d3::D3_OP_STORE_RANGE => {
+                    let lba = out[5];
+                    let count = out[6];
+                    let byte_len = count as usize * 512;
+                    let ok = byte_len <= 2048
+                        && unsafe {
+                            let driver = &mut *(&raw mut PROVIDER_DRIVER);
+                            driver
+                                .as_mut()
+                                .map(|driver| {
+                                    driver
+                                        .write_sectors(lba, &PROVIDER_STAGE[..byte_len])
+                                        .is_ok()
+                                })
+                                .unwrap_or(false)
+                        };
+                    send_one(target, if ok { d3::D3_OP_DONE } else { d3::D3_OP_ERR });
+                }
+                _ => {
+                    print("[D3] provider unknown op\n");
+                    send_one(target, d3::D3_OP_ERR);
+                }
+            }
+        }
+    }
+
+    /// Stream `data` as chunk messages (op + byte_off + 6 data words).
+    fn send_chunked(ep: u64, data: &[u8]) {
+        let mut off = 0usize;
+        while off < data.len() {
+            let mut msg = [0u64; 8];
+            msg[0] = d3::D3_OP_CHUNK;
+            msg[1] = off as u64;
+            // Provider ranges are 512-multiples, but the zero-pad tail
+            // still goes through pack_chunk_words — same partial-word
+            // discipline as every other sender on this wire.
+            let end = core::cmp::min(off + d3::D3_CHUNK_BYTES, data.len());
+            msg[2..8].copy_from_slice(&d3::pack_chunk_words(&data[off..end]));
+            if send_words(ep, &msg) != 0 {
+                return;
+            }
+            off += d3::D3_CHUNK_BYTES;
+        }
+    }
+
+    /// SYS_SEND of a full 8-word message (word0 in RSI, words[1..8] via
+    /// the extra-words channel). Returns the syscall result (0 = delivered).
+    fn send_words(ep: u64, words: &[u64; 8]) -> u64 {
+        let ret: u64;
+        unsafe {
+            core::arch::asm!(
+                "syscall",
+                inlateout("rax") 1u64 => ret, // SYS_SEND
+                in("rdi") ep,
+                in("rsi") words[0],
+                in("rdx") 0u64,
+                in("r10") 7u64,
+                in("r8") words.as_ptr().add(1) as u64,
+                in("r9") 0u64,
+                in("r12") 0u64,
+                in("r15") OP_TIMEOUT_US,
+                out("rcx") _,
+                out("r11") _,
+                options(nostack)
+            );
+        }
+        ret
+    }
+
+    /// Single-word SEND (terminators/acks/errors).
+    fn send_one(ep: u64, word: u64) -> u64 {
+        let ret: u64;
+        unsafe {
+            core::arch::asm!(
+                "syscall",
+                inlateout("rax") 1u64 => ret, // SYS_SEND
+                in("rdi") ep,
+                in("rsi") word,
+                in("rdx") 0u64,
+                in("r10") 0u64,
+                in("r8") 0u64,
+                in("r9") 0u64,
+                in("r12") 0u64,
+                in("r15") OP_TIMEOUT_US,
+                out("rcx") _,
+                out("r11") _,
+                options(nostack)
+            );
+        }
+        ret
+    }
+
+    /// SYS_RECV with the 128-byte RecvOutput landing in `out` (16 u64
+    /// words). Returns the received word0 (rax); IPC errors ride the top
+    /// of the u64 range — MAX (generic), MAX-1 (SYS_ERR_IPC_TIMEOUT),
+    /// MAX-2 (SYS_ERR_IPC_COPYOUT).
+    fn recv_words(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
+        let ret: u64;
+        unsafe {
+            core::arch::asm!(
+                "syscall",
+                inlateout("rax") 2u64 => ret, // SYS_RECV
+                in("rdi") ep,
+                in("rsi") 0u64,
+                in("rdx") 0u64,
+                in("r14") out.as_mut_ptr() as u64,
+                in("r15") timeout_us,
+                out("rcx") _,
+                out("r11") _,
+                options(nostack)
+            );
+        }
+        ret
+    }
+
+    /// Hex dump of one u64 (serial-only diagnostic aid, failure paths).
+    fn print_hex(v: u64) {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut buf = [0u8; 18];
+        buf[0] = b'0';
+        buf[1] = b'x';
+        for i in 0..16 {
+            buf[2 + i] = HEX[((v >> (60 - i * 4)) & 0xf) as usize];
+        }
+        print(unsafe { core::str::from_utf8_unchecked(&buf) });
+    }
+
+    fn park() -> ! {
+        loop {
+            yield_now();
+        }
+    }
+}
+
+#[panic_handler]
+fn panic(_info: &PanicInfo) -> ! {
+    #[cfg(feature = "storage-d1")]
+    fail_and_park("[D1] FAIL reason=driver-panic\n");
+    #[cfg(not(feature = "storage-d1"))]
+    fail_and_park("[PHASE4] driver panic\n")
+}

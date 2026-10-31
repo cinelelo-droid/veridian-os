@@ -1,0 +1,15 @@
+manifest_version = "3.0"
+component_id = "org.example.cm7.mixed2"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+capability_requests = [
+    "filesystem:component-cache:read-only",
+    "filesystem:temporary:read-write",
+    "network:loopback:udp:listen",
+    "compute:npu:shared",
+    "device:audio-output:shared",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "cm7_entry"

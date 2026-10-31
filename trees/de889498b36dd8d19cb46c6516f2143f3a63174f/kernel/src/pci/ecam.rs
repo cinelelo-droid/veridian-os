@@ -1,0 +1,207 @@
+use crate::acpi::mcfg::{McfgEntry, McfgTable};
+use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
+use crate::mm::vmm::{PageFlags, VMM};
+
+use super::PciError;
+use super::device::{BarKind, Bdf, PciBar, PciClass, PciDevice};
+use super::topology::PciTopology;
+
+const VENDOR_DEVICE_OFFSET: u16 = 0x00;
+const COMMAND_STATUS_OFFSET: u16 = 0x04;
+const CLASS_REVISION_OFFSET: u16 = 0x08;
+const HEADER_TYPE_OFFSET: u16 = 0x0c;
+const BAR0_OFFSET: u16 = 0x10;
+const INVALID_VENDOR_ID: u16 = 0xffff;
+
+pub fn enumerate(mcfg: &McfgTable) -> Result<PciTopology, PciError> {
+    let mut topology = PciTopology::new();
+    enumerate_into(mcfg, &mut topology)?;
+    Ok(topology)
+}
+
+pub fn enumerate_into(mcfg: &McfgTable, topology: &mut PciTopology) -> Result<(), PciError> {
+    for entry in mcfg.entries.iter() {
+        crate::serial_println!(
+            "[PCI] ECAM segment={} base={:#x} buses={:#04x}-{:#04x}",
+            entry.segment_group,
+            entry.base_address,
+            entry.start_bus,
+            entry.end_bus
+        );
+        enumerate_segment(entry, &mut *topology)?;
+    }
+
+    #[cfg(feature = "gpu-discovery")]
+    topology.discover_gpu_candidates();
+
+    Ok(())
+}
+
+fn enumerate_segment(entry: &McfgEntry, topology: &mut PciTopology) -> Result<(), PciError> {
+    let mut bus = entry.start_bus;
+    loop {
+        for device in 0..32u8 {
+            let bdf0 = Bdf {
+                segment: entry.segment_group,
+                bus,
+                device,
+                function: 0,
+            };
+            let Some(function0) = read_device(entry, bdf0)? else {
+                continue;
+            };
+            let multifunction = function0.is_multifunction();
+            log_device(&function0);
+            topology.push_device(function0);
+
+            if multifunction {
+                for function in 1..8u8 {
+                    let bdf = Bdf {
+                        segment: entry.segment_group,
+                        bus,
+                        device,
+                        function,
+                    };
+                    if let Some(pci_device) = read_device(entry, bdf)? {
+                        log_device(&pci_device);
+                        topology.push_device(pci_device);
+                    }
+                }
+            }
+        }
+
+        if bus == entry.end_bus {
+            break;
+        }
+        bus = bus.wrapping_add(1);
+    }
+
+    Ok(())
+}
+
+fn read_device(entry: &McfgEntry, bdf: Bdf) -> Result<Option<PciDevice>, PciError> {
+    let vendor_device = read_config_u32(entry, bdf, VENDOR_DEVICE_OFFSET)?;
+    let vendor_id = vendor_device as u16;
+    if vendor_id == INVALID_VENDOR_ID {
+        return Ok(None);
+    }
+    let device_id = (vendor_device >> 16) as u16;
+
+    let command_status = read_config_u32(entry, bdf, COMMAND_STATUS_OFFSET)?;
+    let class_revision = read_config_u32(entry, bdf, CLASS_REVISION_OFFSET)?;
+    let header = read_config_u32(entry, bdf, HEADER_TYPE_OFFSET)?;
+
+    let revision_id = class_revision as u8;
+    let prog_if = (class_revision >> 8) as u8;
+    let subclass = (class_revision >> 16) as u8;
+    let class_code = (class_revision >> 24) as u8;
+    let header_type = ((header >> 16) & 0xff) as u8;
+
+    let bars = read_bars(entry, bdf, header_type)?;
+
+    Ok(Some(PciDevice {
+        bdf,
+        vendor_id,
+        device_id,
+        command: command_status as u16,
+        status: (command_status >> 16) as u16,
+        class: PciClass {
+            class_code,
+            subclass,
+            prog_if,
+        },
+        revision_id,
+        header_type,
+        bars,
+    }))
+}
+
+fn read_bars(
+    entry: &McfgEntry,
+    bdf: Bdf,
+    header_type: u8,
+) -> Result<[Option<PciBar>; 6], PciError> {
+    let mut bars = [None; 6];
+    let bar_count = match header_type & 0x7f {
+        0x00 => 6,
+        0x01 => 2,
+        _ => 0,
+    };
+
+    for index in 0..bar_count {
+        let offset = BAR0_OFFSET + index as u16 * 4;
+        let raw = read_config_u32(entry, bdf, offset)?;
+        bars[index] = Some(PciBar {
+            index: index as u8,
+            raw,
+            kind: classify_bar(raw),
+        });
+    }
+
+    Ok(bars)
+}
+
+fn classify_bar(raw: u32) -> BarKind {
+    if raw == 0 {
+        return BarKind::Empty;
+    }
+    if raw & 1 != 0 {
+        return BarKind::Io;
+    }
+    match (raw >> 1) & 0b11 {
+        0b00 => BarKind::Memory32,
+        0b10 => BarKind::Memory64,
+        _ => BarKind::Reserved,
+    }
+}
+
+fn read_config_u32(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u32, PciError> {
+    let phys = config_phys(entry, bdf, offset)?;
+    map_ecam_page(phys);
+    let virt = phys
+        .checked_add(DIRECT_MAP_OFFSET)
+        .ok_or(PciError::EcamOverflow)?;
+    Ok(unsafe { core::ptr::read_volatile(virt as *const u32) })
+}
+
+fn config_phys(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u64, PciError> {
+    if offset > 0x0ffc || offset & 0x3 != 0 {
+        return Err(PciError::EcamOverflow);
+    }
+    let bus_base = entry
+        .config_base_for_bus(bdf.bus)
+        .map_err(|_| PciError::EcamOverflow)?;
+    bus_base
+        .checked_add((bdf.device as u64) << 15)
+        .and_then(|addr| addr.checked_add((bdf.function as u64) << 12))
+        .and_then(|addr| addr.checked_add(offset as u64))
+        .ok_or(PciError::EcamOverflow)
+}
+
+fn map_ecam_page(phys: u64) {
+    let page_phys = phys & !(PAGE_SIZE - 1);
+    let virt = page_phys + DIRECT_MAP_OFFSET;
+    let flags = PageFlags::PRESENT
+        | PageFlags::WRITABLE
+        | PageFlags::NO_CACHE
+        | PageFlags::WRITE_THROUGH
+        | PageFlags::NO_EXECUTE;
+    VMM.lock()
+        .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(page_phys), flags);
+}
+
+fn log_device(device: &PciDevice) {
+    crate::serial_println!(
+        "[PCI] device bdf={} vendor={:04x} device={:04x} class={:02x} subclass={:02x} prog_if={:02x} rev={:02x} header={:02x} command={:04x} status={:04x}",
+        device.bdf,
+        device.vendor_id,
+        device.device_id,
+        device.class.class_code,
+        device.class.subclass,
+        device.class.prog_if,
+        device.revision_id,
+        device.header_type,
+        device.command,
+        device.status
+    );
+}

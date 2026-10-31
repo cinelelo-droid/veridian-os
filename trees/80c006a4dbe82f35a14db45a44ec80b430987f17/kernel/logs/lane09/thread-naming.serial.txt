@@ -1,0 +1,32 @@
+[SCHED] Created managed user thread "gcp-agent" idx=6, stack_top=0xffffffff80a95000, cpu=0
+[SCHED] Created managed user thread "registry" idx=7, stack_top=0xffffffff80ad6000, cpu=1
+[SCHED] Created managed user thread "l07-svc" idx=8, stack_top=0xffffffff80b17000, cpu=2
+[SCHED] Created managed user thread "l07-svc" idx=8, stack_top=0xffffffff80b17000, cpu=3
+[SCHED] Created managed user thread "llm" idx=9, stack_top=0xffffffff80b58000, cpu=0
+[SCHED] Created managed user thread "llm-worker" idx=10, stack_top=0xffffffff80b99000, cpu=1
+[SCHED] Created managed user thread "llm-worker" idx=11, stack_top=0xffffffff80bda000, cpu=2
+[SCHED] Created managed user thread "llm-worker" idx=12, stack_top=0xffffffff80c1b000, cpu=3
+[SCHED] Created managed user thread "vision" idx=13, stack_top=0xffffffff80c5c000, cpu=0
+[SCHED] Created managed user thread "console" idx=14, stack_top=0xffffffff80c9d000, cpu=1
+[SCHED] Created managed user thread "shell" idx=15, stack_top=0xffffffff80cde000, cpu=2
+veridian> [SCHED] Created managed user thread "spawn-srv" idx=16, stack_top=0xffffffff80d1f000, cpu=3
+[MM] untyped pool=4194304 used=0 free=[SCHED] Created managed user thread "serial-in" idx=17, stack_top=0xffffffff80d60000, cpu=0
+[SCHED] Created managed user thread "fault_probe" idx=18, stack_top=0xffffffff80da1000, cpu=1
+[FAULT] unhandled ring-3 #PF rip=0x400137 fault_addr=0x400000000000 rsp=0x7ffffffefff8 err=0x6 reason=write to unmapped VA — thread "fault_probe" tid=36 (idx=18) parked (Faulted)
+run-spawned tasks (1/4 rows in use):
+  [0]  fault_probe  tcb_slot=251  faulted vec=14 rip=0x400137
+  [1]  (free)
+  [2]  (free)
+  [3]  (free)
+[SCHED] Created managed user thread "fault_probe" idx=19, stack_top=0xffffffff80de2000, cpu=2
+[FAULT] unhandled ring-3 #PF rip=0x400069 fault_addr=0x400000 rsp=0x7ffffffefff8 err=0x7 reason=write to read-only page — thread "fault_probe" tid=38 (idx=19) parked (Faulted)
+[SCHED] Created managed user thread "fault_probe" idx=20, stack_top=0xffffffff80e23000, cpu=3
+[FAULT] unhandled ring-3 #PF rip=0x7ffffffeffff fault_addr=0x7ffffffeffff rsp=0x7ffffffefff0 err=0x15 reason=exec-NX violation (fetch from non-exec page) — thread "fault_probe" tid=40 (idx=20) parked (Faulted)
+[SCHED] Created managed user thread "fault_probe" idx=21, stack_top=0xffffffff80e64000, cpu=0
+[FAULT] unhandled ring-3 #PF rip=0x400137 fault_addr=0x7ffffffebfff rsp=0x7ffffffefff8 err=0x6 reason=guard-page hit (unmapped access directly below a live mapping) — thread "fault_probe" tid=42 (idx=21) parked (Faulted)
+run-spawned tasks (4/4 rows in use):
+  [0]  fault_probe  tcb_slot=251  faulted vec=14 rip=0x400137
+  [1]  fault_probe  tcb_slot=261  faulted vec=14 rip=0x400069  argv="ro"
+  [2]  fault_probe  tcb_slot=271  faulted vec=14 rip=0x7ffffffeffff  argv="nx"
+  [3]  fault_probe  tcb_slot=281  faulted vec=14 rip=0x400137  argv="guard"
+[FAULT] unhandled ring-3 #PF rip=0x400000 fault_addr=0x7ffffffebff8 rsp=0x7ffffffec000 err=0x6 reason=stack underflow (unmapped access within 8KiB of live rsp) — thread "deeprec" tid=36 (idx=18) parked (Faulted)

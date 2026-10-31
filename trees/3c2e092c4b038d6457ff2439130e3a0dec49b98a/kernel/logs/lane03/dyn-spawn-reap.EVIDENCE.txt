@@ -1,0 +1,134 @@
+LANE-03 DYNAMIC-SPAWN REAP — EVIDENCE SUMMARY
+============================================
+Branch: lane/03-proc-ipc   Worktree: lane03   Date: 2026-10-17
+
+TASK
+----
+Real reclamation for killed/exited dynamic (`run <name>`) spawns:
+kill/exit revokes TCB-binding + child CNode subtree + endpoint/scratch
+mint roots + doomed VSpace, and the spawn row becomes REUSABLE
+(lowest-free freelist in init/src/dynrows.rs — not a monotonic counter).
+
+KERNEL-SIDE CONTRACT (kernel/src/{cap/space,sched/scheduler,syscall/mod}.rs)
+--------------------------------------------------------------------------
+- SYS_TCB_DELETE -> delete_thread() captures the dead thread's
+  (vspace, generation) BEFORE freeing the scheduler slot, then:
+    * unbind_tcb_objects_for_thread(): sweeps every TCB-object binding
+      naming the dead index, generation-exact via bound_thread_live_idx()
+      — a recycled slot's new-generation binding survives
+      (cap/space.rs:4479-4503, scheduler.rs:3245-3258).
+    * records (idx, gen, vspace) in PENDING_EXIT_VSPACES when the deleted
+      thread was the last tenant of a registered VSpace
+      (scheduler.rs:3320-3336) — the post-switch reaper
+      (clear_last_switched_out -> reap_exited_thread) destroys it exactly
+      like SYS_PROCESS_EXIT. Generation stamping: an empty/mismatched
+      slot is "ready" (kill path deleted it already); the trailing
+      delete_thread is gated on occupant_gen == recorded gen so a
+      recycled live thread can never be killed by a stale record.
+- PENDING_EXIT_VSPACES is now (idx, generation, vspace) triples;
+  record/release/reap are all generation-exact (scheduler.rs:3467+).
+- SYS_PROCESS_EXIT stamps its own generation into the record
+  (syscall/mod.rs:1542-1547); SYS_TCB_DELETE's post-delete binding probe
+  treats dead-only bindings as clean and scrubs stale tombstones
+  (syscall/mod.rs:1621-1645).
+
+INIT-SIDE LIFECYCLE (init/src/{main.rs,loader.rs,dynrows.rs})
+-----------------------------------------------------------
+- exec.rs/execproto.rs deleted; the spawn service is an init-managed
+  thread on CPTR_SPAWN_ENDPOINT (shell holds a WRITE mint at slot 12).
+- Rows: FREE -(alloc_row, lowest-free)-> LIVE -(kill/dead-probe)->
+  DRAINING -(revoke pass clean)-> FREE.
+- kill <idx>: SYS_TCB_DELETE on tcb cap (251+row*10), then
+  spawn_reap_row revokes the child CNode (250+row*10 — CDT subtree takes
+  every minted cap + every banked frame cap) plus the init-side
+  endpoint/scratch mint roots (144+row*4, 145+row*4). The TCB cap is
+  KEPT: TCB objects are scheduler-managed and never freed by cap
+  reclaim — the unbound object is REBOUND via SYS_TCB_CREATE on the
+  next spawn (tcb_warm), no registry slot leaks per cycle.
+- Natural exit: lazy detection — sweep_spawn_rows() probes each LIVE
+  row's TCB binding (SYS_TCB_SET_PRIORITY); a dead generation fails the
+  probe once the kernel reaper unbound it, and the row drains
+  identically.
+- Mid-spawn failure: DynSpawnGuard (loader.rs:826-919) mirrors
+  lane09 SpawnGuard's canonical revoke order — tcb_delete first (bound
+  thread pins the child CNode), child CNode before the object slots
+  (staged mints would retain them), endpoint/scratch next, TCB cap last.
+- Frame banking: every component page's frame cap is cnode_move'd into
+  the child's own CNode (CHILD_FRAME_BANK_BASE=512+), so one revoke of
+  the row's CNode cap kills all of them (R-19-3 unmap+free per cap).
+
+REVOCATION VERBS CHECKED
+------------------------
+- SYS_CNODE_REVOKE: 0 = removed+freed, SYS_ERR_RECLAIM_RETAINED =
+  authority gone, object free deferred (orphan sweep/drain owns it),
+  u64::MAX = empty slot / real refusal (spawn_reap_row retries via
+  DRAINING).
+- R-19-3 unmap+free: a dying frame cap unmaps its PTE from every VSpace
+  and frees the frame — confirmed for banked component pages.
+
+HOST EVIDENCE (neutral dir, RUST_MIN_STACK=16777216)
+--------------------------------------------------
+- kernel/tests/r01a-host: 1601 passed, 0 failed
+  (r01a-host.summary.txt)
+- New suite lane03_dyn_spawn_reap: 8/8 — dead-generation unbind,
+  generation-exact sweep on recycled slot, TCB-object rebind for the
+  next generation, last-tenant pending-exit record, shared-VSpace skip,
+  unregistered-VSpace skip, generation-exact release, bounded table.
+  (r01a-host.lane03_dyn_spawn_reap.txt)
+- init/tests/exec-loader-host: 25 passed, 0 failed — dynrows state
+  machine incl. alloc_prefers_lowest_free_after_kill.
+  (exec-loader-host.dynrows.txt)
+
+SCRIPTED-GATE EVIDENCE (tools/ci-boot-smoke.ps1 -ScriptedShell)
+-------------------------------------------------------------
+RESULT: PASS — 13/13 ordered boot markers, 13/13 shell steps.
+Full capture: dyn-spawn-reap.gate.serial.txt / .commands.txt
+
+Kill -> revoke -> row reuse, verbatim from the serial log:
+
+  run hello
+  [spawn-srv] request w0=1
+  [loader] Spawning component (dynamic, run-mediated)...
+  [VMM] Created new VSpace: PML4 at 0x4b1d000
+  [SCHED] Created managed user thread "tcb-child" idx=16
+  [loader] Component spawned successfully!
+  [spawn-srv] spawned row 0 component via `run`
+  [hello] exec-loader child alive, tid=29
+  run: component spawned 'hello' (detached; child output on serial)
+
+  tasks
+  run-spawned tasks (1/4 rows in use):
+    [0]  hello  tcb_slot=251  spawned
+    [1..3] (free)
+
+  kill 0
+  [spawn-srv] request w0=4
+  [spawn-srv] row 0 reclaimed — free for reuse     <- all three revokes
+  [spawn-srv] killed run-component row 0               accepted
+  kill: task 0 terminated
+
+  run hello                                        <- SECOND spawn
+  [spawn-srv] request w0=1
+  [VMM] Created new VSpace: PML4 at 0x4b1d000      <- SAME PML4 phys:
+                                                     doomed VSpace was
+                                                     reaped (pending-exit
+                                                     -> destroy_vspace)
+                                                     and reallocated
+  [SCHED] Created managed user thread "tcb-child" idx=16  <- scheduler
+                                                     slot recycled too
+  [spawn-srv] spawned row 0 component via `run`    <- ROW 0 REUSED
+  [hello] exec-loader child alive, tid=31          <- new generation
+  run: component spawned 'hello' (detached; child output on serial)
+
+Fail-closed checks still gate: `run ..` -> invalid component name,
+`run nosuch` -> not found.
+
+INFRA NOTE (environmental, not a code issue)
+--------------------------------------------
+The QEMU-bundled split OVMF (OVMF_CODE/OVMF_VARS) persists NVRAM in
+target/esp/NvVars; a stale BootOrder there made BdsDxe boot the "EFI
+Internal Shell" instead of \EFI\BOOT\BOOTX64.EFI (0/13 markers, both
+14:45 and the first 15:2x run). Deleting target/esp/NvVars let OVMF
+rediscover the default boot path; the gate then passed clean. The file
+is under gitignored target/ — a per-worktree environmental fix, no repo
+change needed.

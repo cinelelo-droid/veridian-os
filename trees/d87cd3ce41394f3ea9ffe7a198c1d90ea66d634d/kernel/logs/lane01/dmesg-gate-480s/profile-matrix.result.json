@@ -1,0 +1,23 @@
+{
+    "gate":  "ci-boot-smoke",
+    "mode":  "profile-matrix",
+    "worktree":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane01",
+    "tip":  "3064594ffa7ed8af3418af2288f1bd5c047e303a",
+    "scripted_shell":  true,
+    "timestamp":  "2026-10-20T11:18:37.0158094+01:00",
+    "verdict":  "PASS",
+    "exit":  0,
+    "worst_exit_incl_advisory":  0,
+    "rows":  [
+                 {
+                     "name":  "default",
+                     "verdict":  "PASS",
+                     "exit":  0,
+                     "advisory":  false,
+                     "markers_found":  13,
+                     "markers_total":  13,
+                     "reason":  "all 13 ordered markers observed; all 76 shell responses and fresh prompts observed",
+                     "log_dir":  "kernel\\logs\\lane01\\dmesg-gate-480s\\profile-default"
+                 }
+             ]
+}

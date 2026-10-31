@@ -1,0 +1,76 @@
+timestamp=2026-09-06T10:35:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase8 8.1 (B1) — AUD-050 zero-permission DMA authorization fails closed
+base=e34950b1f9e46e9cc9881a60f7e3b4d07d63d423 (phase7 7.6 follow-up)
+toolchain=nightly-2026-09-02 (1.100.0-nightly 5db7f4be8 2026-09-01), pinned
+environment=Hoplite-Modal sandbox, provisioned this session (rustup pinned toolchain
+  + rust-src/llvm-tools-preview, x86_64-unknown-uefi target, qemu-system-x86 8.2.2,
+  OVMF 4M, mtools); provisioning recorded in .hoplite/settings.json setup script.
+
+defect (AUD-050, verified against e34950b before the fix):
+  kernel/src/platform/broker/authority.rs DmaDomainAuthority::authorize accepted an
+  empty requested permission set (DmaPermissions::PROHIBITED): the empty set is a
+  subset of every allowed range, so a zero-permission request authorized against any
+  grant. Reachable from ring 3: the DMA-map syscall surface builds DmaPermissions
+  from raw user bits (syscall/mod.rs perms_raw & 1 / & 2), so perms_raw=0 passed the
+  authority gate today. add_range already rejected PROHIBITED (symmetry broken).
+
+fix:
+  authorize rejects a zero-permission request with IntegrationError::PermissionDenied
+  before the range walk (fail-closed, TLB-1 rule; no panic, typed error only).
+  Caller audit: virtio/handoff.rs authorize paths construct R|W; iommu/domain.rs
+  authorize_mapping passes descriptor perms through (a zero-perm descriptor now
+  rejects fail-closed, which is the correct polarity); the syscall surface is the
+  zero-perm source and now rejects. No canonical caller regression.
+
+regression (r01a-host, production module included by #[path]):
+  phase3_tests::authority::authorize_prohibited_request_rejected — PROHIBITED request
+  rejected with PermissionDenied against both Pinned and Bounce backing classes.
+
+gates:
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+  exit=0 (default profile, 403 pre-existing warnings, unchanged character)
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+  exit=0
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored  (base was 931; +1 = new regression)
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/phase5-platform-adapters/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  1109 passed / 0 failed (unchanged)
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/phase5-component-manifest/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  271 passed + 453 passed / 0 failed (unchanged)
+
+boot_smoke (TCG, default profile, full payload):
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none --virtio-blk 0 --smp 1 --timeout 180 --run-root /tmp/veridian-p8-smoke
+  qemu=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio
+    -no-reboot -no-shutdown -display none
+    -drive format=raw,file=fat:rw:/tmp/veridian-p8-smoke/esp
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd
+    -drive if=pflash,format=raw,file=/tmp/veridian-p8-smoke/ovmf/OVMF_VARS-phase4.fd
+  exit_status=124 expected: kernel parks in steady state; QEMU terminated by the
+    external timeout (signal 15), same semantics as the solo-smoke precedent.
+  serial_log_sha256=d583fab8dceeac6fdac0c6ee4089ac45721b1d1f80528fb3e23e08d0863ea02b
+  markers (serial log line numbers):
+    [KERN] BootInfo validated (magic=0x564552494449414e)   [line 20]
+    [KERN] PMM: 35656 frames available (139 MiB usable)    [line 47]
+    [PMM] reservation self-test passed (17 ranges)         [line 46]
+    [SCHED] Initialized heapless scheduler on BSP          [line 81]
+    [init] Found and spawning 'llm_agent.elf'...           [line 126]
+    [llm_agent] f32 validation OK                          [line 12539]
+    [init] Found and spawning 'vision_agent.elf'...        [line 12516]
+    [vision_agent] Booting...                              [line 16670]
+    [registry] Received IPC! op=OP_LOOKUP (steady state at kill) [line 26333]
+  forbidden_markers=none ([FATAL] / panic / double fault / #PF / #UD count = 0)
+  verdict=PASS (default boot smoke unchanged; registry IPC serving at kill)
+
+default_identity (fresh-vs-fresh; no feature build touched either dir):
+  prior_head_build=/tmp/p8-base-target (git worktree at e34950b, freshly created)
+  candidate_build=/tmp/veridian-p8-smoke/target (dedicated smoke run-root; only the
+    default-profile kernel, uefi bootloader, init, and agent binaries were built)
+  cmd: llvm-nm (toolchain llvm-tools) both ELFs, sort, diff
+  symbols_prior=2782  symbols_candidate=2782  symbol_diff=0 lines (rc=0)
+  elf_size_prior=11632768  elf_size_candidate=11632768 (debug ELF; .bin=6778376)
+  verdict=PASS — zero new/removed symbols; the fix is an added early-return branch
+  inside an existing function and adds no core-ABI surface.
+
+host_gated_open (unchanged, no waiver): I.3B multi-AP KVM matrix (WS4-CANON-1 23/23 +
+[R01S] alloc storm T1 verdict), PS1 twin native PowerShell run.

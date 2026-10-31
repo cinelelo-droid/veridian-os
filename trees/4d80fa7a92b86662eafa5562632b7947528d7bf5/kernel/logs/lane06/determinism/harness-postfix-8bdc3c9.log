@@ -1,0 +1,37 @@
+[CI-BOOT-DETERMINISM] ====================================================
+[CI-BOOT-DETERMINISM]  VeridianOS boot-determinism harness
+[CI-BOOT-DETERMINISM]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane06  (git 8bdc3c9)
+[CI-BOOT-DETERMINISM]  runs: 5  smp: 4  scripted: True  expected markers: 13
+[CI-BOOT-DETERMINISM]  evidence: C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix-8bdc3c9
+[CI-BOOT-DETERMINISM] ====================================================
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 1/5  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix-8bdc3c9\run01  build=yes
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 1 verdict: PASS exit=0  wall=152,4s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 2/5  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix-8bdc3c9\run02  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 2 verdict: PASS exit=0  wall=363,2s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 3/5  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix-8bdc3c9\run03  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 3 verdict: PASS exit=0  wall=27,8s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 4/5  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix-8bdc3c9\run04  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 4 verdict: PASS exit=0  wall=29,1s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 5/5  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix-8bdc3c9\run05  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 5 verdict: FAIL exit=1  wall=120,6s  BOOT_TIMEOUT: shell step 6/11 'mem' response/new prompt missing in 120s
+[CI-BOOT-DETERMINISM] ====================================================
+[CI-BOOT-DETERMINISM] RESULT: FLAKY  (pass 4/5, flaky markers 1, inversions 0)
+[CI-BOOT-DETERMINISM]   run1: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=152,4s
+[CI-BOOT-DETERMINISM]   run2: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=363,2s
+[CI-BOOT-DETERMINISM]   run3: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=27,8s
+[CI-BOOT-DETERMINISM]   run4: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=29,1s
+[CI-BOOT-DETERMINISM]   run5: FAIL exit=1 markers=13/13 shell=6 UNKNOWN-storm=5 wall=120,6s
+[CI-BOOT-DETERMINISM]   FLAKY: [vision_agent] Booting  present 5/5  CONTEXT-VARIANT x2
+[CI-BOOT-DETERMINISM] report: C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix-8bdc3c9\determinism-report.md
+[CI-BOOT-DETERMINISM] json:   C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix-8bdc3c9\determinism-summary.json
+[CI-BOOT-DETERMINISM] ====================================================

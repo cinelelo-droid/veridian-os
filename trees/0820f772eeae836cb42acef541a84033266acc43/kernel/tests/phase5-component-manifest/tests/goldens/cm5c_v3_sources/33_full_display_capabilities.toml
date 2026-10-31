@@ -1,0 +1,25 @@
+manifest_version = "3.0"
+component_id = "org.example.cm5c.case-33-full-display-capabilities"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+display_name = "Full semantic display"
+provided_services = [
+    "org.example.service.alpha",
+]
+required_dependencies = [
+    "service:org.example.service.alpha",
+]
+capability_requests = [
+    "filesystem:component-data:read-only",
+    "filesystem:component-cache:read-only",
+    "network:loopback:tcp:connect",
+    "network:loopback:tcp:listen",
+    "network:loopback:udp:connect",
+    "network:loopback:udp:listen",
+    "service:org.example.service.alpha:subscribe",
+    "compute:dsp:shared",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

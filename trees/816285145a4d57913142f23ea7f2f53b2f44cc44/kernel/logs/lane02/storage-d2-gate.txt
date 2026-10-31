@@ -1,0 +1,25 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  PROFILE MATRIX: 1 row(s) -> [storage-d2]
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane02
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] ----------------------------------------------------
+[CI-BOOT-SMOKE] ROW 'storage-d2'  features='storage-d1' markers=[storage-d2] smp=1
+[CI-BOOT-SMOKE]   notes: virtio-blk + VT-d (lane08 recipe); scratch D1 image auto-created
+[CI-BOOT-SMOKE]   scratch blk img: build_d1_disk.py -> C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci\profile-storage-d2\storage-d1.scratch.img
+[CI-BOOT-SMOKE]     path=C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci\profile-storage-d2\storage-d1.scratch.img
+[CI-BOOT-SMOKE]     bytes=8388608
+[CI-BOOT-SMOKE]     sha256=448eef405153d96acf9de69985bd96974f7c2d0d9fc5474ca35cee72c0e637d6
+[CI-BOOT-SMOKE]     file=hello.txt bytes=49 content_sha256=d9a868d7d4e9e6354db0d0865ddffcf6825c3e50ac50a320d6d60fee1cdfa3a4
+[CI-BOOT-SMOKE]     file=about.txt bytes=57 content_sha256=c2454181fc212281eb41be75888ed23ea018a995c3b2d84b9dcc3eadbf53b186
+[CI-BOOT-SMOKE]     file=multisector.bin bytes=768 content_sha256=6fa0f59083b24038540f1894b000b615249aa64cec6acffda2cfffdd691700e8
+[CI-BOOT-SMOKE]     file=scratch.bin bytes=512 content_sha256=77661ddbc2df8e07e5e39f03452c282a872f20ab0947e2c4b600a2344b68301d
+[CI-BOOT-SMOKE] markers: profile 'storage-d2' -> 32 expected markers
+[CI-BOOT-SMOKE]   child bound: 1620s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   cmd: & 'C:\Users\leo1l\Haze\repos\veridian-wt\lane02\tools\ci-boot-smoke.ps1' -BuildMode 'debug' -BuildTimeoutSec 120 -QemuTimeoutSec 120 -LockTimeoutSec 600 -LockStaleSec 600 -LogDir 'C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci\profile-storage-d2' -Smp 1 -KernelFeatures 'storage-d1' -Markers '[BOOT] VeridianOS Bootloader','[KERN] VeridianOS boot','[KERN] BootInfo validated','[KERN] Memory management initialized','[PCI] device bdf=','[D1] blk device found','[PHASE4] virtio-pci transport initialized','[PHASE4] broker provisioned virtio-blk','[D1] broker grant complete','VeridianOS Phase V: Userland Transition','[KERN] Found initramfs','[LOADER] Process spawned and scheduled','[SCHED] Scheduler started','[init] Initramfs loaded successfully at ring 3!','[init] Found and spawning ''registry.elf''','[init] Found and spawning ''llm_agent.elf''','[init] Found and spawning ''vision_agent.elf''','[init] Found and spawning ''virtio_blk_driver.elf''','[init] Found and spawning ''vfs_server.elf''','[VFS] alive','[VFS] blk provider endpoint ok','[D3] provider hello ok','[D3] vfs server: mount ok','[VFS] registered as vfs','[D3] client read via server: PASS bytes=768','[D3] client write via server: PASS bytes=48','[D3] client sync via server: PASS','[D3] vfs server: unmount ok','[D3] vfs server: remount ok','[D3] client persistence readback: PASS bytes=48','[D3] client list via server: PASS files=4','[D3] client stat via server: PASS size=512 miss=err' -QemuExtraArgs '-machine','q35','-cpu','max','-device','intel-iommu,dma-translation=on','-drive','file=C:/Users/leo1l/Haze/repos/veridian-wt/lane02/target/ci/profile-storage-d2/storage-d1.scratch.img,if=none,id=testdrv,format=raw','-device','virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on' -StorageD1; Set-Content -LiteralPath 'C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci\profile-storage-d2\row.exitcode' -Value $LASTEXITCODE
+[CI-BOOT-SMOKE] ROW 'storage-d2' verdict: PASS exit=0  all 32 ordered markers observed
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] PROFILE MATRIX SUMMARY
+[CI-BOOT-SMOKE]   storage-d2       PASS exit=0  all 32 ordered markers observed
+[CI-BOOT-SMOKE]                    logs: C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci\profile-storage-d2
+[CI-BOOT-SMOKE] worst row exit: 0
+[CI-BOOT-SMOKE] ====================================================

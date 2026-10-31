@@ -1,0 +1,3 @@
+16,890s: <blank LF>
+20,294s: help
+21,785s: echo hi

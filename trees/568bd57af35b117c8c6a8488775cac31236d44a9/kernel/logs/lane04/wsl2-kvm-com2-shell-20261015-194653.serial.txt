@@ -1,0 +1,3074 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 22526616 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 5088752 bytes at phys 0xc1c2000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15677440 bytes at phys 0xa0d6000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfb7e000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0xc0c2000-0xc1c2000
+[ INFO]: bootloader\src\main.rs@[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0xe168000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 139 entries
+[KERN] Total usable RAM: 147 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d61
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xe168000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x37be000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x814000
+[PMM init] region: 0x1780000 - 0xa0d6000
+[PMM init] region: 0xbede000 - 0xc0c2000
+[PMM init] region: 0xe139000 - 0xe15c000
+[PMM init] region: 0xfe00000 - 0xfe3c000
+[PMM init] region: 0xfe95000 - 0xfe96000
+[PMM] reservation self-test passed (17 ranges)
+[KERN] PMM: 27739 frames available (108 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 27739 frames (108 MiB)
+[PMM]   Free:  27731 frames (108 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 0: 1 blocks × 4 KiB = 4 KiB
+[PMM]   Color 0 Order 1: 3 blocks × 8 KiB = 24 KiB
+[PMM]   Color 0 Order 2: 3 blocks × 16 KiB = 48 KiB
+[PMM]   Color 0 Order 3: 2 blocks × 32 KiB = 64 KiB
+[PMM]   Color 0 Order 4: 3 blocks × 64 KiB = 192 KiB
+[PMM]   Color 0 Order 5: 2 blocks × 128 KiB = 256 KiB
+[PMM]   Color 0 Order 6: 3 blocks × 256 KiB = 768 KiB
+[PMM]   Color 0 Order 7: 2 blocks × 512 KiB = 1024 KiB
+[PMM]   Color 0 Order 8: 2 blocks × 1024 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 26 blocks × 4096 KiB = 106496 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0xa0c0000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0xc0c1000
+[HYP] CPU vendor=AuthenticAMD
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10001479
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=true decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=true
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=true
+[SVM] feature vmcb_clean=true
+[HYP] selected backend=SVM
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10001479
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=true decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=true
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=true
+[SVM] feature vmcb_clean=true
+[SVM][LINUX] CPUID 0x8000000A gate: np=true nrips=true decode_assist=false asid_count=16
+[SVM] CPUID SVM: supported
+[SVM] CPUID 0x8000000A: eax=0x1 ebx=0x10 ecx=0x0 edx=0x10001479
+[SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=true decode_assist=false
+[SVM] revision=0x1
+[SVM] asids=16
+[SVM] feature np=true
+[SVM] feature nrips=true
+[SVM] feature decode_assist=false
+[SVM] feature flush_by_asid=true
+[SVM] feature vmcb_clean=true
+[SVM] VM_CR=0x0
+[SVM] VM_CR lock=false
+[SVM] VM_CR svmdis=false
+[SVM] EFER before=0xd00
+[SVM] enabling EFER.SVME
+[SVM] EFER.SVME enabled
+[SVM] HSAVE allocated pa=0xa0d5000
+[SVM] VM_HSAVE_PA written
+[SVM] VMCB allocated pa=0xbede000
+[SVM] VMCB zeroed
+[SVM] VMCB zeroed
+[SVM] VMCB allocated pa=0xbede000
+[SVM] VMCB accessors ready
+[SVM] VMCB dry-run prepared: asid=1 rip=0x1000 rsp=0x8000 npt=false
+[SVM] NPT supported but disabled until 11.6E
+[SVM DEBUG] iopm allocated
+[SVM DEBUG] msrpm allocated
+[SVM DEBUG] build_prepared_linux_guest entry
+[SIZE] GuestMemory: 592
+[SIZE] Ept: 1304
+[SIZE] PreparedLinuxGuest: 2000
+[SVM DEBUG] allocating chunk 0
+[SVM DEBUG] chunk 0 hpa = 0x9c00000
+[SVM DEBUG] allocating chunk 1
+[SVM DEBUG] chunk 1 hpa = 0x9800000
+[SVM DEBUG] allocating chunk 2
+[SVM DEBUG] chunk 2 hpa = 0x9400000
+[SVM DEBUG] allocating chunk 3
+[SVM DEBUG] chunk 3 hpa = 0x9000000
+[SVM DEBUG] allocating chunk 4
+[SVM DEBUG] chunk 4 hpa = 0x8c00000
+[SVM DEBUG] allocating chunk 5
+[SVM DEBUG] chunk 5 hpa = 0x8800000
+[SVM DEBUG] allocating chunk 6
+[SVM DEBUG] chunk 6 hpa = 0x8400000
+[SVM DEBUG] allocating chunk 7
+[SVM DEBUG] chunk 7 hpa = 0x8000000
+[SVM DEBUG] allocating chunk 8
+[SVM DEBUG] chunk 8 hpa = 0x7c00000
+[SVM DEBUG] allocating chunk 9
+[SVM DEBUG] chunk 9 hpa = 0x7800000
+[SVM DEBUG] allocating chunk 10
+[SVM DEBUG] chunk 10 hpa = 0x7400000
+[SVM DEBUG] allocating chunk 11
+[SVM DEBUG] chunk 11 hpa = 0x7000000
+[SVM DEBUG] allocating chunk 12
+[SVM DEBUG] chunk 12 hpa = 0x6c00000
+[SVM DEBUG] allocating chunk 13
+[SVM DEBUG] chunk 13 hpa = 0x6800000
+[SVM DEBUG] allocating chunk 14
+[SVM DEBUG] chunk 14 hpa = 0x6400000
+[SVM DEBUG] allocating chunk 15
+[SVM DEBUG] chunk 15 hpa = 0x6000000
+[SVM DEBUG] allocating chunk 16
+[SVM DEBUG] chunk 16 hpa = 0x5c00000
+[SVM DEBUG] allocating chunk 17
+[SVM DEBUG] chunk 17 hpa = 0x5800000
+[SVM DEBUG] allocating chunk 18
+[SVM DEBUG] chunk 18 hpa = 0x5400000
+[SVM DEBUG] allocating chunk 19
+[SVM DEBUG] chunk 19 hpa = 0x5000000
+[SVM DEBUG] allocating chunk 20
+[SVM DEBUG] chunk 20 hpa = 0x4c00000
+[SVM DEBUG] allocating chunk 21
+[SVM DEBUG] chunk 21 hpa = 0x4800000
+[SVM DEBUG] allocating chunk 22
+[SVM DEBUG] chunk 22 hpa = 0x4400000
+[SVM DEBUG] allocating chunk 23
+[SVM DEBUG] chunk 23 hpa = 0x4000000
+[SVM DEBUG] GuestMemory::new_linux_128m done
+[SVM DEBUG] Ept::new done
+[SVM DEBUG] memory.map_all_ept done
+[HYP-LINUX] prepared guest RAM: 96 MiB, regions=24, chunk=4 MiB
+[HYP-LINUX] EPT validated: GPA [0,0x6000000) mapped, GPA 0x6000000 denied, EPTP=0xbedf01e
+[HYP-LINUX] bzImage source=Embedded protocol=0x20f setup_sects=29 loadflags=0x1 protected_size=10326848 entry=0x1000000
+[HYP-LINUX] payload validated before VM-entry: cmdline="console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp"
+[HYP-LINUX] layout boot_params=0x90000 cmdline=0x98000+86 kernel=0x1000000+10326848 initramfs=Some(67108864)+3037184
+[SVM DEBUG] prepared guest
+[SVM] NPT root allocated pa=0xe14c000
+[SVM DEBUG] Npt::new() ok
+[SVM] NPT map range gpa=0x0 hpa=0x9c00000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x400000 hpa=0x9800000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x800000 hpa=0x9400000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0xc00000 hpa=0x9000000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x1000000 hpa=0x8c00000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x1400000 hpa=0x8800000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x1800000 hpa=0x8400000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x1c00000 hpa=0x8000000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x2000000 hpa=0x7c00000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x2400000 hpa=0x7800000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x2800000 hpa=0x7400000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x2c00000 hpa=0x7000000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x3000000 hpa=0x6c00000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x3400000 hpa=0x6800000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x3800000 hpa=0x6400000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x3c00000 hpa=0x6000000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x4000000 hpa=0x5c00000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x4400000 hpa=0x5800000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x4800000 hpa=0x5400000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x4c00000 hpa=0x5000000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x5000000 hpa=0x4c00000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x5400000 hpa=0x4800000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x5800000 hpa=0x4400000 len=0x400000 perms=0x7
+[SVM] NPT map range gpa=0x5c00000 hpa=0x4000000 len=0x400000 perms=0x7
+[SVM DEBUG] map_all_svm_npt ok
+[SVM][LINUX] NPT validated: GPA [0,0x6000000) mapped, GPA 0x6000000 denied, nCR3=0xe14c000
+[SVM][LINUX] payload ready: boot_params=0x90000 cmdline=0x98000+86 kernel=0x1000000+10326848 initramfs=Some(67108864)+3037184
+[SVM][UART2] host COM2 transport present=true
+[SVM][LINUX] VMCB zeroed for Linux guest
+[SVM][LINUX] VMCB prepared: asid=2 rip=0x1000000 rsp=0x80000 boot_params=0x90000 mode=protected32 npt=true ncr3=0xe14c000
+[SVM] VMCB entry state: asid=2 tlb_ctl=0x0 int_ctl=0x0 nested_ctl=0x1 ncr3=0xe14c000 clean=0x0 iopm=0xa0d0000 msrpm=0xe13c000
+[SVM] VMCB guest state: rip=0x1000000 rsp=0x80000 rflags=0x2 cr0=0x31 cr3=0x0 cr4=0x40 efer=0x1000 cpl=0 pat=0x7040600070406
+[SVM] VMCB segments: cs=0x8/0xc9b ds=0x10/0xc93 ss=0x10/0xc93 tr=0x18/0x8b ldtr=0x0/0x0
+[SVM][LINUX] VMRUN enter index=0 vmcb=0xbede000 host_save=0xa0d5000 boot_params=0x90000
+[SVM] #VMEXIT exitcode=0x72 exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbf29 nrip=0x19cbf2b
+[SVM] #VMEXIT exitcode=0x72 exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbf72 nrip=0x19cbf74
+[SVM] #VMEXIT exitcode=0x7c exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbf98 nrip=0x19cbf9a
+[SVM] #VMEXIT exitcode=0x72 exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbfa7 nrip=0x19cbfa9
+[SVM] #VMEXIT exitcode=0x72 exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbfbc nrip=0x19cbfbe
+[SVM] #VMEXIT exitcode=0x72 exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbfca nrip=0x19cbfcc
+[SVM] #VMEXIT exitcode=0x72 exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x19cbfdf nrip=0x19cbfe1
+[SVM] #VMEXIT exitcode=0x7c exitinfo1=0x0 exitinfo2=0x0 exitintinfo=0x0 rip=0x10000eb nrip=0x10000ed
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001000
+[PCI] cfg_data read bus=0 dev=2 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f800
+[PCI] cfg_data read bus=0 dev=31 func=0 offset=0x0 size=4 value=0xffffffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000000a
+[PCI] cfg_data read bus=0 dev=0 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000080a
+[PCI] cfg_data read bus=0 dev=1 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000100a
+[PCI] cfg_data read bus=0 dev=2 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000180a
+[PCI] cfg_data read bus=0 dev=3 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000200a
+[PCI] cfg_data read bus=0 dev=4 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000280a
+[PCI] cfg_data read bus=0 dev=5 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000300a
+[PCI] cfg_data read bus=0 dev=6 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000380a
+[PCI] cfg_data read bus=0 dev=7 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000400a
+[PCI] cfg_data read bus=0 dev=8 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000480a
+[PCI] cfg_data read bus=0 dev=9 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000500a
+[PCI] cfg_data read bus=0 dev=10 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000580a
+[PCI] cfg_data read bus=0 dev=11 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000600a
+[PCI] cfg_data read bus=0 dev=12 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000680a
+[PCI] cfg_data read bus=0 dev=13 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000700a
+[PCI] cfg_data read bus=0 dev=14 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000780a
+[PCI] cfg_data read bus=0 dev=15 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000800a
+[PCI] cfg_data read bus=0 dev=16 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000880a
+[PCI] cfg_data read bus=0 dev=17 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000900a
+[PCI] cfg_data read bus=0 dev=18 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000980a
+[PCI] cfg_data read bus=0 dev=19 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a00a
+[PCI] cfg_data read bus=0 dev=20 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a80a
+[PCI] cfg_data read bus=0 dev=21 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b00a
+[PCI] cfg_data read bus=0 dev=22 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b80a
+[PCI] cfg_data read bus=0 dev=23 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c00a
+[PCI] cfg_data read bus=0 dev=24 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c80a
+[PCI] cfg_data read bus=0 dev=25 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d00a
+[PCI] cfg_data read bus=0 dev=26 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d80a
+[PCI] cfg_data read bus=0 dev=27 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e00a
+[PCI] cfg_data read bus=0 dev=28 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e80a
+[PCI] cfg_data read bus=0 dev=29 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f00a
+[PCI] cfg_data read bus=0 dev=30 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f80a
+[PCI] cfg_data read bus=0 dev=31 func=0 offset=0xa size=2 value=0xffff
+[PIC] mask=0xfb
+[PIC] mask=0xff
+[PIC] remap base=0x30
+[PIC] mask=0x4
+[PIC] mask=0x1
+[PIC] mask=0xff
+[PIC] mask=0xfb
+[SVM][UART] configured divisor 1 baud 115200
+[SVM][UART] configured divisor 1 baud 115200
+[SVM][UART][first-byte] 0x5b
+[SVM][UART] [    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine
+[SVM][UART]  SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+[SVM][UART] [    0.000000] Command line: console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp
+[SVM][UART] [    0.000000] Disabled fast string operations
+[SVM][UART] [    0.000000] BIOS-provided physical RAM map:
+[SVM][UART] [    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000008ffff] usable
+[SVM][UART] [    0.000000] BIOS-e820: [mem 0x0000000000090000-0x00000000000fffff] reserved
+[SVM][UART] [    0.000000] BIOS-e820: [mem 0x0000000000100000-0x0000000005ffffff] usable
+[SVM][UART] [    0.000000] NX (Execute Disable) protection: active
+[SVM][UART] [    0.000000] APIC: Static calls initialized
+[SVM][UART] [    0.000000] DMI not present or invalid.
+[SVM][UART] [    0.000000] tsc: Fast TSC calibration failed
+[SVM][UART] [    0.000000] tsc: Detected 1000.000 MHz processor
+[SVM][UART] [    0.000921] last_pfn = 0x6000 max_arch_pfn = 0x400000000
+[SVM][UART] [    0.000925] MTRRs disabled (not available)
+[SVM][UART] [    0.001687] x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+[SVM][UART] [    0.003986] RAMDISK: [mem 0x04000000-0x042e5fff]
+[SVM][UART] [    0.004094] ACPI: Early table checksum verification disabled
+[SVM][UART] [    0.004208] ACPI BIOS Error (bug): A valid RSDP was not found (20230628/tbxfroot-222)
+[SVM][UART] [    0.019482] Zone ranges:
+[SVM][UART] [    0.019518]   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+[SVM][UART] [    0.019524]   DMA32    [mem 0x0000000001000000-0x0000000005ffffff]
+[SVM][UART] [    0.019527]   Normal   empty
+[SVM][UART] [    0.019529] Movable zone start for each node
+[SVM][UART] [    0.019530] Early memory node ranges
+[SVM][UART] [    0.019532]   node   0: [mem 0x0000000000001000-0x000000000008ffff]
+[SVM][UART] [    0.019537]   node   0: [mem 0x0000000000100000-0x0000000005ffffff]
+[SVM][UART] [    0.019539] Initmem setup node 0 [mem 0x0000000000001000-0x0000000005ffffff]
+[SVM][UART] [    0.019625] On node 0, zone DMA: 1 pages in unavailable ranges
+[SVM][UART] [    0.020793] On node 0, zone DMA: 112 pages in unavailable ranges
+[SVM][UART] [    0.029676] On node 0, zone DMA32: 8192 pages in unavailable ranges
+[SVM][UART] [    0.643485] No local APIC present
+[SVM][UART] [    0.643494] APIC: disable apic facility
+[SVM][UART] [    0.643739] APIC: Switched APIC routing to: noop
+[SVM][UART] [    0.643743] smpboot: Allowing 1 CPUs, 0 hotplug CPUs
+[SVM][UART] [    0.643847] [mem 0x06000000-0xffffffff] available for PCI devices
+[SVM][UART] [    0.643852] Booting paravirtualized kernel on bare hardware
+[SVM][UART] [    0.643856] clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+[SVM][UART] [    0.651142] setup_percpu: NR_CPUS:256 nr_cpumask_bits:1 nr_cpu_ids:1 nr_node_ids:1
+[SVM][UART] [    0.665837] percpu: Embedded 57 pages/cpu s195048 r8192 d30232 u2097152
+[SVM][UART] [    0.666878] Kernel command line: console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp
+[SVM][UART] [    0.667174] Unknown kernel command line parameters "earlyprintk=serial,ttyS0,115200", will be passed to user space.
+[SVM][UART] [    0.668028] Dentry cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[SVM][UART] [    0.668425] Inode-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[SVM][UART] [    0.674824] Built 1 zonelists, mobility grouping on.  Total pages: 23936
+[SVM][UART] [    0.686854] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[SVM][UART] [    0.687384] Memory: 58432K/97852K available (12288K kernel code, 1744K rwdata, 8008K rodata, 2636K init, 2300K bss, 39164K reserved, 0K cma-reserved)
+[SVM][UART] [    0.697894] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[SVM][UART] [    0.698055] Kernel/User page tables isolation: enabled
+[SVM][UART] [    0.700903] Dynamic Preempt: none
+[SVM][UART] [    0.701114] rcu: Preemptible hierarchical RCU implementation.
+[SVM][UART] [    0.701116] rcu: 	RCU restricting CPUs from NR_CPUS=256 to nr_cpu_ids=1.
+[SVM][UART] [    0.701119] 	Trampoline variant of Tasks RCU enabled.
+[SVM][UART] [    0.701120] 	Tracing variant of Tasks RCU enabled.
+[SVM][UART] [    0.701123] rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+[SVM][UART] [    0.701125] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+[SVM][UART] [    0.712177] NR_IRQS: 16640, nr_irqs: 32, preallocated irqs: 16
+[SVM][UART] [    0.737160] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[SVM][UART] [    0.751288] kfence: initialized - using 2097152 bytes for 255 objects at 0x(____ptrval____)-0x(____ptrval____)
+[SVM][UART] [    0.751456] Console: colour dummy device 80x25
+[SVM][UART] [    0.768935] printk: console [ttyS0] enabled
+[SVM][UART] [    7.593256] APIC disabled by BIOS
+[PIT] ch0 programmed reload=0x2e9c
+[PIC] mask=0xfa
+[SVM][UART] [    7.671156] APIC: Keep in PIC mode(8259)
+[SVM][UART] [    7.752038] clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[SVM][UART] [    7.942313] Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=10000000)
+[SVM][UART] [    7.952209] Disabled fast string operations
+[SVM][UART] [    7.952209] Last level iTLB entries: 4KB 0, 2MB 0, 4MB 0
+[SVM][UART] [    7.952209] Last level dTLB entries: 4KB 0, 2MB 0, 4MB 0, 1GB 0
+[SVM][UART] [    7.952209] Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+[SVM][UART] [    7.952209] Spectre V2 : Mitigation: Retpolines
+[SVM][UART] [    7.952209] Spectre V2 : Spectre v2 / SpectreRSB mitigation: Filling RSB on context switch
+[SVM][UART] [    7.952209] Spectre V2 : Spectre v2 / SpectreRSB : Filling RSB on VMEXIT
+[SVM][UART] [    7.952209] Speculative Store Bypass: Vulnerable
+[SVM][UART] [    7.952209] MDS: Vulnerable: Clear CPU buffers attempted, no microcode
+[SVM][UART] [    7.952209] MMIO Stale Data: Unknown: No mitigations
+[SVM][UART] [    7.952209] x86/fpu: x87 FPU will use FXSAVE
+[SVM][UART] [    7.952209] Freeing SMP alternatives memory: 32K
+[SVM][UART] [    7.952209] pid_max: default: 32768 minimum: 301
+[SVM][UART] [    7.952209] LSM: initializing lsm=capability,landlock,lockdown,integrity
+[SVM][UART] [    7.952209] landlock: Up and running.
+[SVM][UART] [    7.952209] Mount-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+[SVM][UART] [    7.952209] Mountpoint-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+[SVM][UART] [    7.952209] smpboot: SMP disabled
+[SVM][UART] [    7.952209] RCU Tasks: Setting shift to 0 and lim to 1 rcu_task_cb_adjust=1.
+[SVM][UART] [    7.952209] RCU Tasks Trace: Setting shift to 0 and lim to 1 rcu_task_cb_adjust=1.
+[SVM][UART] [    7.952209] Performance Events: no PMU driver, software events only.
+[SVM][UART] [    7.952209] signal: max sigframe size: 1440
+[SVM][UART] [    7.952209] rcu: Hierarchical SRCU implementation.
+[SVM][UART] [    7.952209] rcu: 	Max phase no-delay instances is 1000.
+[SVM][UART] [    7.952209] NMI watchdog: Perf NMI watchdog permanently disabled
+[SVM][UART] [    7.952209] smp: Bringing up secondary CPUs ...
+[SVM][UART] [    7.952209] smp: Brought up 1 node, 1 CPU
+[SVM][UART] [    7.952209] smpboot: Max logical packages: 1
+[SVM][UART] [    7.952209] ----------------
+[SVM][UART] [    7.952209] | NMI testsuite:
+[SVM][UART] [    7.952209] --------------------
+[SVM][UART] [    7.952209]   remote IPI:  ok  |
+[SVM][UART] [    7.952209]    local IPI:TIMEOUT|
+[SVM][UART] [    7.952209] CPU: 0 PID: 1 Comm: swapper/0 Not tainted 6.6.14-0-virt #1-Alpine
+[SVM][UART] [    7.952209] Call Trace:
+[SVM][UART] [    7.952209]  <TASK>
+[SVM][UART] [    7.952209]  dump_stack_lvl+0x47/0x70
+[SVM][UART] [    7.952209]  nmi_selftest+0x223/0x4a0
+[SVM][UART] [    7.952209]  native_smp_cpus_done+0x1f8/0x370
+[SVM][UART] [    7.952209]  kernel_init_freeable+0x1c2/0x5d0
+[SVM][UART] [    7.952209]  ? finish_task_switch.isra.0+0x8f/0x2f0
+[SVM][UART] [    7.952209]  ? __pfx_kernel_init+0x10/0x10
+[SVM][UART] [    7.952209]  kernel_init+0x15/0x1c0
+[SVM][UART] [    7.952209]  ret_from_fork+0x2f/0x50
+[SVM][UART] [    7.952209]  ? __pfx_kernel_init+0x10/0x10
+[SVM][UART] [    7.952209]  ret_from_fork_asm+0x1b/0x30
+[SVM][UART] [    7.952209]  </TASK>
+[SVM][UART] [    7.952209] 
+[SVM][UART] [    7.952209] --------------------
+[SVM][UART] [    7.952209] BUG:   1 unexpected failures (out of   2) - debugging disabled! |
+[SVM][UART] [    7.952209] -----------------------------------------------------------------
+[SVM][UART] [    7.952209] smpboot: Total of 1 processors activated (2000.00 BogoMIPS)
+[SVM][UART] [    7.952209] devtmpfs: initialized
+[SVM][UART] [    7.952209] x86/mm: Memory block size: 128MB
+[SVM][UART] [    7.952209] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+[SVM][UART] [    7.952209] futex hash table entries: 256 (order: 2, 16384 bytes, linear)
+[SVM][UART] [    7.952209] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[SVM][UART] [    7.952209] audit: initializing netlink subsys (disabled)
+[SVM][UART] [    7.952209] thermal_sys: Registered thermal governor 'step_wise'
+[SVM][UART] [    7.952209] audit: type=2000 audit(1593561600.000:1): state=initialized audit_enabled=0 res=1
+[SVM][UART] [    7.952209] cpuidle: using governor ladder
+[SVM][UART] [    7.952209] cpuidle: using governor menu
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000000
+[PCI] cfg_data read bus=0 dev=0 func=0 offset=0x0 size=4 value=0xffffffff
+[PCI] cfg_addr write port=0xcfb size=1 value=0x1
+[PCI] cfg_addr read port=0xcf8 size=4 value=0x1000000
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000000
+[PCI] cfg_addr read port=0xcf8 size=4 value=0x80000000
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000008
+[PCI] cfg_data read bus=0 dev=0 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000000
+[PCI] cfg_data read bus=0 dev=0 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000108
+[PCI] cfg_data read bus=0 dev=0 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000100
+[PCI] cfg_data read bus=0 dev=0 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000208
+[PCI] cfg_data read bus=0 dev=0 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000200
+[PCI] cfg_data read bus=0 dev=0 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000308
+[PCI] cfg_data read bus=0 dev=0 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000300
+[PCI] cfg_data read bus=0 dev=0 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000408
+[PCI] cfg_data read bus=0 dev=0 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000400
+[PCI] cfg_data read bus=0 dev=0 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000508
+[PCI] cfg_data read bus=0 dev=0 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000500
+[PCI] cfg_data read bus=0 dev=0 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000608
+[PCI] cfg_data read bus=0 dev=0 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000600
+[PCI] cfg_data read bus=0 dev=0 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000708
+[PCI] cfg_data read bus=0 dev=0 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000700
+[PCI] cfg_data read bus=0 dev=0 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000808
+[PCI] cfg_data read bus=0 dev=1 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000800
+[PCI] cfg_data read bus=0 dev=1 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000908
+[PCI] cfg_data read bus=0 dev=1 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000900
+[PCI] cfg_data read bus=0 dev=1 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000a08
+[PCI] cfg_data read bus=0 dev=1 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000a00
+[PCI] cfg_data read bus=0 dev=1 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000b08
+[PCI] cfg_data read bus=0 dev=1 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000b00
+[PCI] cfg_data read bus=0 dev=1 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000c08
+[PCI] cfg_data read bus=0 dev=1 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000c00
+[PCI] cfg_data read bus=0 dev=1 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000d08
+[PCI] cfg_data read bus=0 dev=1 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000d00
+[PCI] cfg_data read bus=0 dev=1 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000e08
+[PCI] cfg_data read bus=0 dev=1 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000e00
+[PCI] cfg_data read bus=0 dev=1 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000f08
+[PCI] cfg_data read bus=0 dev=1 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80000f00
+[PCI] cfg_data read bus=0 dev=1 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001008
+[PCI] cfg_data read bus=0 dev=2 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001000
+[PCI] cfg_data read bus=0 dev=2 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001108
+[PCI] cfg_data read bus=0 dev=2 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001100
+[PCI] cfg_data read bus=0 dev=2 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001208
+[PCI] cfg_data read bus=0 dev=2 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001200
+[PCI] cfg_data read bus=0 dev=2 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001308
+[PCI] cfg_data read bus=0 dev=2 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001300
+[PCI] cfg_data read bus=0 dev=2 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001408
+[PCI] cfg_data read bus=0 dev=2 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001400
+[PCI] cfg_data read bus=0 dev=2 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001508
+[PCI] cfg_data read bus=0 dev=2 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001500
+[PCI] cfg_data read bus=0 dev=2 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001608
+[PCI] cfg_data read bus=0 dev=2 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001600
+[PCI] cfg_data read bus=0 dev=2 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001708
+[PCI] cfg_data read bus=0 dev=2 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001700
+[PCI] cfg_data read bus=0 dev=2 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001808
+[PCI] cfg_data read bus=0 dev=3 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001800
+[PCI] cfg_data read bus=0 dev=3 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001908
+[PCI] cfg_data read bus=0 dev=3 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001900
+[PCI] cfg_data read bus=0 dev=3 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001a08
+[PCI] cfg_data read bus=0 dev=3 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001a00
+[PCI] cfg_data read bus=0 dev=3 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001b08
+[PCI] cfg_data read bus=0 dev=3 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001b00
+[PCI] cfg_data read bus=0 dev=3 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001c08
+[PCI] cfg_data read bus=0 dev=3 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001c00
+[PCI] cfg_data read bus=0 dev=3 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001d08
+[PCI] cfg_data read bus=0 dev=3 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001d00
+[PCI] cfg_data read bus=0 dev=3 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001e08
+[PCI] cfg_data read bus=0 dev=3 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001e00
+[PCI] cfg_data read bus=0 dev=3 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001f08
+[PCI] cfg_data read bus=0 dev=3 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80001f00
+[PCI] cfg_data read bus=0 dev=3 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002008
+[PCI] cfg_data read bus=0 dev=4 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002000
+[PCI] cfg_data read bus=0 dev=4 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002108
+[PCI] cfg_data read bus=0 dev=4 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002100
+[PCI] cfg_data read bus=0 dev=4 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002208
+[PCI] cfg_data read bus=0 dev=4 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002200
+[PCI] cfg_data read bus=0 dev=4 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002308
+[PCI] cfg_data read bus=0 dev=4 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002300
+[PCI] cfg_data read bus=0 dev=4 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002408
+[PCI] cfg_data read bus=0 dev=4 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002400
+[PCI] cfg_data read bus=0 dev=4 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002508
+[PCI] cfg_data read bus=0 dev=4 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002500
+[PCI] cfg_data read bus=0 dev=4 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002608
+[PCI] cfg_data read bus=0 dev=4 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002600
+[PCI] cfg_data read bus=0 dev=4 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002708
+[PCI] cfg_data read bus=0 dev=4 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002700
+[PCI] cfg_data read bus=0 dev=4 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002808
+[PCI] cfg_data read bus=0 dev=5 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002800
+[PCI] cfg_data read bus=0 dev=5 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002908
+[PCI] cfg_data read bus=0 dev=5 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002900
+[PCI] cfg_data read bus=0 dev=5 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002a08
+[PCI] cfg_data read bus=0 dev=5 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002a00
+[PCI] cfg_data read bus=0 dev=5 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002b08
+[PCI] cfg_data read bus=0 dev=5 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002b00
+[PCI] cfg_data read bus=0 dev=5 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002c08
+[PCI] cfg_data read bus=0 dev=5 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002c00
+[PCI] cfg_data read bus=0 dev=5 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002d08
+[PCI] cfg_data read bus=0 dev=5 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002d00
+[PCI] cfg_data read bus=0 dev=5 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002e08
+[PCI] cfg_data read bus=0 dev=5 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002e00
+[PCI] cfg_data read bus=0 dev=5 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002f08
+[PCI] cfg_data read bus=0 dev=5 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80002f00
+[PCI] cfg_data read bus=0 dev=5 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003008
+[PCI] cfg_data read bus=0 dev=6 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003000
+[PCI] cfg_data read bus=0 dev=6 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003108
+[PCI] cfg_data read bus=0 dev=6 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003100
+[PCI] cfg_data read bus=0 dev=6 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003208
+[PCI] cfg_data read bus=0 dev=6 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003200
+[PCI] cfg_data read bus=0 dev=6 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003308
+[PCI] cfg_data read bus=0 dev=6 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003300
+[PCI] cfg_data read bus=0 dev=6 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003408
+[PCI] cfg_data read bus=0 dev=6 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003400
+[PCI] cfg_data read bus=0 dev=6 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003508
+[PCI] cfg_data read bus=0 dev=6 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003500
+[PCI] cfg_data read bus=0 dev=6 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003608
+[PCI] cfg_data read bus=0 dev=6 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003600
+[PCI] cfg_data read bus=0 dev=6 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003708
+[PCI] cfg_data read bus=0 dev=6 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003700
+[PCI] cfg_data read bus=0 dev=6 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003808
+[PCI] cfg_data read bus=0 dev=7 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003800
+[PCI] cfg_data read bus=0 dev=7 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003908
+[PCI] cfg_data read bus=0 dev=7 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003900
+[PCI] cfg_data read bus=0 dev=7 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003a08
+[PCI] cfg_data read bus=0 dev=7 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003a00
+[PCI] cfg_data read bus=0 dev=7 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003b08
+[PCI] cfg_data read bus=0 dev=7 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003b00
+[PCI] cfg_data read bus=0 dev=7 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003c08
+[PCI] cfg_data read bus=0 dev=7 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003c00
+[PCI] cfg_data read bus=0 dev=7 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003d08
+[PCI] cfg_data read bus=0 dev=7 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003d00
+[PCI] cfg_data read bus=0 dev=7 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003e08
+[PCI] cfg_data read bus=0 dev=7 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003e00
+[PCI] cfg_data read bus=0 dev=7 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003f08
+[PCI] cfg_data read bus=0 dev=7 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80003f00
+[PCI] cfg_data read bus=0 dev=7 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004008
+[PCI] cfg_data read bus=0 dev=8 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004000
+[PCI] cfg_data read bus=0 dev=8 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004108
+[PCI] cfg_data read bus=0 dev=8 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004100
+[PCI] cfg_data read bus=0 dev=8 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004208
+[PCI] cfg_data read bus=0 dev=8 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004200
+[PCI] cfg_data read bus=0 dev=8 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004308
+[PCI] cfg_data read bus=0 dev=8 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004300
+[PCI] cfg_data read bus=0 dev=8 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004408
+[PCI] cfg_data read bus=0 dev=8 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004400
+[PCI] cfg_data read bus=0 dev=8 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004508
+[PCI] cfg_data read bus=0 dev=8 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004500
+[PCI] cfg_data read bus=0 dev=8 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004608
+[PCI] cfg_data read bus=0 dev=8 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004600
+[PCI] cfg_data read bus=0 dev=8 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004708
+[PCI] cfg_data read bus=0 dev=8 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004700
+[PCI] cfg_data read bus=0 dev=8 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004808
+[PCI] cfg_data read bus=0 dev=9 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004800
+[PCI] cfg_data read bus=0 dev=9 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004908
+[PCI] cfg_data read bus=0 dev=9 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004900
+[PCI] cfg_data read bus=0 dev=9 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004a08
+[PCI] cfg_data read bus=0 dev=9 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004a00
+[PCI] cfg_data read bus=0 dev=9 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004b08
+[PCI] cfg_data read bus=0 dev=9 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004b00
+[PCI] cfg_data read bus=0 dev=9 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004c08
+[PCI] cfg_data read bus=0 dev=9 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004c00
+[PCI] cfg_data read bus=0 dev=9 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004d08
+[PCI] cfg_data read bus=0 dev=9 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004d00
+[PCI] cfg_data read bus=0 dev=9 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004e08
+[PCI] cfg_data read bus=0 dev=9 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004e00
+[PCI] cfg_data read bus=0 dev=9 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004f08
+[PCI] cfg_data read bus=0 dev=9 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80004f00
+[PCI] cfg_data read bus=0 dev=9 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005008
+[PCI] cfg_data read bus=0 dev=10 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005000
+[PCI] cfg_data read bus=0 dev=10 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005108
+[PCI] cfg_data read bus=0 dev=10 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005100
+[PCI] cfg_data read bus=0 dev=10 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005208
+[PCI] cfg_data read bus=0 dev=10 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005200
+[PCI] cfg_data read bus=0 dev=10 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005308
+[PCI] cfg_data read bus=0 dev=10 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005300
+[PCI] cfg_data read bus=0 dev=10 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005408
+[PCI] cfg_data read bus=0 dev=10 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005400
+[PCI] cfg_data read bus=0 dev=10 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005508
+[PCI] cfg_data read bus=0 dev=10 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005500
+[PCI] cfg_data read bus=0 dev=10 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005608
+[PCI] cfg_data read bus=0 dev=10 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005600
+[PCI] cfg_data read bus=0 dev=10 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005708
+[PCI] cfg_data read bus=0 dev=10 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005700
+[PCI] cfg_data read bus=0 dev=10 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005808
+[PCI] cfg_data read bus=0 dev=11 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005800
+[PCI] cfg_data read bus=0 dev=11 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005908
+[PCI] cfg_data read bus=0 dev=11 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005900
+[PCI] cfg_data read bus=0 dev=11 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005a08
+[PCI] cfg_data read bus=0 dev=11 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005a00
+[PCI] cfg_data read bus=0 dev=11 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005b08
+[PCI] cfg_data read bus=0 dev=11 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005b00
+[PCI] cfg_data read bus=0 dev=11 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005c08
+[PCI] cfg_data read bus=0 dev=11 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005c00
+[PCI] cfg_data read bus=0 dev=11 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005d08
+[PCI] cfg_data read bus=0 dev=11 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005d00
+[PCI] cfg_data read bus=0 dev=11 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005e08
+[PCI] cfg_data read bus=0 dev=11 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005e00
+[PCI] cfg_data read bus=0 dev=11 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005f08
+[PCI] cfg_data read bus=0 dev=11 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80005f00
+[PCI] cfg_data read bus=0 dev=11 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006008
+[PCI] cfg_data read bus=0 dev=12 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006000
+[PCI] cfg_data read bus=0 dev=12 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006108
+[PCI] cfg_data read bus=0 dev=12 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006100
+[PCI] cfg_data read bus=0 dev=12 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006208
+[PCI] cfg_data read bus=0 dev=12 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006200
+[PCI] cfg_data read bus=0 dev=12 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006308
+[PCI] cfg_data read bus=0 dev=12 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006300
+[PCI] cfg_data read bus=0 dev=12 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006408
+[PCI] cfg_data read bus=0 dev=12 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006400
+[PCI] cfg_data read bus=0 dev=12 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006508
+[PCI] cfg_data read bus=0 dev=12 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006500
+[PCI] cfg_data read bus=0 dev=12 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006608
+[PCI] cfg_data read bus=0 dev=12 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006600
+[PCI] cfg_data read bus=0 dev=12 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006708
+[PCI] cfg_data read bus=0 dev=12 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006700
+[PCI] cfg_data read bus=0 dev=12 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006808
+[PCI] cfg_data read bus=0 dev=13 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006800
+[PCI] cfg_data read bus=0 dev=13 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006908
+[PCI] cfg_data read bus=0 dev=13 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006900
+[PCI] cfg_data read bus=0 dev=13 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006a08
+[PCI] cfg_data read bus=0 dev=13 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006a00
+[PCI] cfg_data read bus=0 dev=13 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006b08
+[PCI] cfg_data read bus=0 dev=13 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006b00
+[PCI] cfg_data read bus=0 dev=13 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006c08
+[PCI] cfg_data read bus=0 dev=13 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006c00
+[PCI] cfg_data read bus=0 dev=13 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006d08
+[PCI] cfg_data read bus=0 dev=13 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006d00
+[PCI] cfg_data read bus=0 dev=13 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006e08
+[PCI] cfg_data read bus=0 dev=13 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006e00
+[PCI] cfg_data read bus=0 dev=13 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006f08
+[PCI] cfg_data read bus=0 dev=13 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80006f00
+[PCI] cfg_data read bus=0 dev=13 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007008
+[PCI] cfg_data read bus=0 dev=14 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007000
+[PCI] cfg_data read bus=0 dev=14 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007108
+[PCI] cfg_data read bus=0 dev=14 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007100
+[PCI] cfg_data read bus=0 dev=14 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007208
+[PCI] cfg_data read bus=0 dev=14 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007200
+[PCI] cfg_data read bus=0 dev=14 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007308
+[PCI] cfg_data read bus=0 dev=14 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007300
+[PCI] cfg_data read bus=0 dev=14 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007408
+[PCI] cfg_data read bus=0 dev=14 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007400
+[PCI] cfg_data read bus=0 dev=14 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007508
+[PCI] cfg_data read bus=0 dev=14 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007500
+[PCI] cfg_data read bus=0 dev=14 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007608
+[PCI] cfg_data read bus=0 dev=14 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007600
+[PCI] cfg_data read bus=0 dev=14 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007708
+[PCI] cfg_data read bus=0 dev=14 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007700
+[PCI] cfg_data read bus=0 dev=14 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007808
+[PCI] cfg_data read bus=0 dev=15 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007800
+[PCI] cfg_data read bus=0 dev=15 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007908
+[PCI] cfg_data read bus=0 dev=15 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007900
+[PCI] cfg_data read bus=0 dev=15 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007a08
+[PCI] cfg_data read bus=0 dev=15 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007a00
+[PCI] cfg_data read bus=0 dev=15 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007b08
+[PCI] cfg_data read bus=0 dev=15 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007b00
+[PCI] cfg_data read bus=0 dev=15 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007c08
+[PCI] cfg_data read bus=0 dev=15 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007c00
+[PCI] cfg_data read bus=0 dev=15 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007d08
+[PCI] cfg_data read bus=0 dev=15 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007d00
+[PCI] cfg_data read bus=0 dev=15 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007e08
+[PCI] cfg_data read bus=0 dev=15 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007e00
+[PCI] cfg_data read bus=0 dev=15 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007f08
+[PCI] cfg_data read bus=0 dev=15 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80007f00
+[PCI] cfg_data read bus=0 dev=15 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008008
+[PCI] cfg_data read bus=0 dev=16 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008000
+[PCI] cfg_data read bus=0 dev=16 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008108
+[PCI] cfg_data read bus=0 dev=16 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008100
+[PCI] cfg_data read bus=0 dev=16 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008208
+[PCI] cfg_data read bus=0 dev=16 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008200
+[PCI] cfg_data read bus=0 dev=16 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008308
+[PCI] cfg_data read bus=0 dev=16 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008300
+[PCI] cfg_data read bus=0 dev=16 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008408
+[PCI] cfg_data read bus=0 dev=16 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008400
+[PCI] cfg_data read bus=0 dev=16 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008508
+[PCI] cfg_data read bus=0 dev=16 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008500
+[PCI] cfg_data read bus=0 dev=16 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008608
+[PCI] cfg_data read bus=0 dev=16 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008600
+[PCI] cfg_data read bus=0 dev=16 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008708
+[PCI] cfg_data read bus=0 dev=16 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008700
+[PCI] cfg_data read bus=0 dev=16 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008808
+[PCI] cfg_data read bus=0 dev=17 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008800
+[PCI] cfg_data read bus=0 dev=17 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008908
+[PCI] cfg_data read bus=0 dev=17 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008900
+[PCI] cfg_data read bus=0 dev=17 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008a08
+[PCI] cfg_data read bus=0 dev=17 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008a00
+[PCI] cfg_data read bus=0 dev=17 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008b08
+[PCI] cfg_data read bus=0 dev=17 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008b00
+[PCI] cfg_data read bus=0 dev=17 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008c08
+[PCI] cfg_data read bus=0 dev=17 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008c00
+[PCI] cfg_data read bus=0 dev=17 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008d08
+[PCI] cfg_data read bus=0 dev=17 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008d00
+[PCI] cfg_data read bus=0 dev=17 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008e08
+[PCI] cfg_data read bus=0 dev=17 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008e00
+[PCI] cfg_data read bus=0 dev=17 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008f08
+[PCI] cfg_data read bus=0 dev=17 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80008f00
+[PCI] cfg_data read bus=0 dev=17 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009008
+[PCI] cfg_data read bus=0 dev=18 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009000
+[PCI] cfg_data read bus=0 dev=18 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009108
+[PCI] cfg_data read bus=0 dev=18 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009100
+[PCI] cfg_data read bus=0 dev=18 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009208
+[PCI] cfg_data read bus=0 dev=18 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009200
+[PCI] cfg_data read bus=0 dev=18 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009308
+[PCI] cfg_data read bus=0 dev=18 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009300
+[PCI] cfg_data read bus=0 dev=18 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009408
+[PCI] cfg_data read bus=0 dev=18 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009400
+[PCI] cfg_data read bus=0 dev=18 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009508
+[PCI] cfg_data read bus=0 dev=18 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009500
+[PCI] cfg_data read bus=0 dev=18 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009608
+[PCI] cfg_data read bus=0 dev=18 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009600
+[PCI] cfg_data read bus=0 dev=18 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009708
+[PCI] cfg_data read bus=0 dev=18 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009700
+[PCI] cfg_data read bus=0 dev=18 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009808
+[PCI] cfg_data read bus=0 dev=19 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009800
+[PCI] cfg_data read bus=0 dev=19 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009908
+[PCI] cfg_data read bus=0 dev=19 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009900
+[PCI] cfg_data read bus=0 dev=19 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009a08
+[PCI] cfg_data read bus=0 dev=19 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009a00
+[PCI] cfg_data read bus=0 dev=19 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009b08
+[PCI] cfg_data read bus=0 dev=19 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009b00
+[PCI] cfg_data read bus=0 dev=19 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009c08
+[PCI] cfg_data read bus=0 dev=19 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009c00
+[PCI] cfg_data read bus=0 dev=19 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009d08
+[PCI] cfg_data read bus=0 dev=19 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009d00
+[PCI] cfg_data read bus=0 dev=19 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009e08
+[PCI] cfg_data read bus=0 dev=19 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009e00
+[PCI] cfg_data read bus=0 dev=19 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009f08
+[PCI] cfg_data read bus=0 dev=19 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x80009f00
+[PCI] cfg_data read bus=0 dev=19 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a008
+[PCI] cfg_data read bus=0 dev=20 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a000
+[PCI] cfg_data read bus=0 dev=20 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a108
+[PCI] cfg_data read bus=0 dev=20 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a100
+[PCI] cfg_data read bus=0 dev=20 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a208
+[PCI] cfg_data read bus=0 dev=20 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a200
+[PCI] cfg_data read bus=0 dev=20 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a308
+[PCI] cfg_data read bus=0 dev=20 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a300
+[PCI] cfg_data read bus=0 dev=20 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a408
+[PCI] cfg_data read bus=0 dev=20 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a400
+[PCI] cfg_data read bus=0 dev=20 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a508
+[PCI] cfg_data read bus=0 dev=20 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a500
+[PCI] cfg_data read bus=0 dev=20 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a608
+[PCI] cfg_data read bus=0 dev=20 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a600
+[PCI] cfg_data read bus=0 dev=20 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a708
+[PCI] cfg_data read bus=0 dev=20 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a700
+[PCI] cfg_data read bus=0 dev=20 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a808
+[PCI] cfg_data read bus=0 dev=21 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a800
+[PCI] cfg_data read bus=0 dev=21 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a908
+[PCI] cfg_data read bus=0 dev=21 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000a900
+[PCI] cfg_data read bus=0 dev=21 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000aa08
+[PCI] cfg_data read bus=0 dev=21 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000aa00
+[PCI] cfg_data read bus=0 dev=21 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ab08
+[PCI] cfg_data read bus=0 dev=21 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ab00
+[PCI] cfg_data read bus=0 dev=21 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ac08
+[PCI] cfg_data read bus=0 dev=21 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ac00
+[PCI] cfg_data read bus=0 dev=21 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ad08
+[PCI] cfg_data read bus=0 dev=21 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ad00
+[PCI] cfg_data read bus=0 dev=21 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ae08
+[PCI] cfg_data read bus=0 dev=21 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ae00
+[PCI] cfg_data read bus=0 dev=21 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000af08
+[PCI] cfg_data read bus=0 dev=21 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000af00
+[PCI] cfg_data read bus=0 dev=21 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b008
+[PCI] cfg_data read bus=0 dev=22 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b000
+[PCI] cfg_data read bus=0 dev=22 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b108
+[PCI] cfg_data read bus=0 dev=22 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b100
+[PCI] cfg_data read bus=0 dev=22 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b208
+[PCI] cfg_data read bus=0 dev=22 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b200
+[PCI] cfg_data read bus=0 dev=22 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b308
+[PCI] cfg_data read bus=0 dev=22 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b300
+[PCI] cfg_data read bus=0 dev=22 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b408
+[PCI] cfg_data read bus=0 dev=22 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b400
+[PCI] cfg_data read bus=0 dev=22 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b508
+[PCI] cfg_data read bus=0 dev=22 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b500
+[PCI] cfg_data read bus=0 dev=22 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b608
+[PCI] cfg_data read bus=0 dev=22 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b600
+[PCI] cfg_data read bus=0 dev=22 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b708
+[PCI] cfg_data read bus=0 dev=22 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b700
+[PCI] cfg_data read bus=0 dev=22 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b808
+[PCI] cfg_data read bus=0 dev=23 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b800
+[PCI] cfg_data read bus=0 dev=23 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b908
+[PCI] cfg_data read bus=0 dev=23 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000b900
+[PCI] cfg_data read bus=0 dev=23 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ba08
+[PCI] cfg_data read bus=0 dev=23 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ba00
+[PCI] cfg_data read bus=0 dev=23 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000bb08
+[PCI] cfg_data read bus=0 dev=23 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000bb00
+[PCI] cfg_data read bus=0 dev=23 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000bc08
+[PCI] cfg_data read bus=0 dev=23 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000bc00
+[PCI] cfg_data read bus=0 dev=23 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000bd08
+[PCI] cfg_data read bus=0 dev=23 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000bd00
+[PCI] cfg_data read bus=0 dev=23 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000be08
+[PCI] cfg_data read bus=0 dev=23 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000be00
+[PCI] cfg_data read bus=0 dev=23 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000bf08
+[PCI] cfg_data read bus=0 dev=23 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000bf00
+[PCI] cfg_data read bus=0 dev=23 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c008
+[PCI] cfg_data read bus=0 dev=24 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c000
+[PCI] cfg_data read bus=0 dev=24 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c108
+[PCI] cfg_data read bus=0 dev=24 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c100
+[PCI] cfg_data read bus=0 dev=24 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c208
+[PCI] cfg_data read bus=0 dev=24 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c200
+[PCI] cfg_data read bus=0 dev=24 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c308
+[PCI] cfg_data read bus=0 dev=24 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c300
+[PCI] cfg_data read bus=0 dev=24 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c408
+[PCI] cfg_data read bus=0 dev=24 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c400
+[PCI] cfg_data read bus=0 dev=24 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c508
+[PCI] cfg_data read bus=0 dev=24 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c500
+[PCI] cfg_data read bus=0 dev=24 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c608
+[PCI] cfg_data read bus=0 dev=24 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c600
+[PCI] cfg_data read bus=0 dev=24 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c708
+[PCI] cfg_data read bus=0 dev=24 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c700
+[PCI] cfg_data read bus=0 dev=24 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c808
+[PCI] cfg_data read bus=0 dev=25 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c800
+[PCI] cfg_data read bus=0 dev=25 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c908
+[PCI] cfg_data read bus=0 dev=25 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000c900
+[PCI] cfg_data read bus=0 dev=25 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ca08
+[PCI] cfg_data read bus=0 dev=25 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ca00
+[PCI] cfg_data read bus=0 dev=25 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000cb08
+[PCI] cfg_data read bus=0 dev=25 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000cb00
+[PCI] cfg_data read bus=0 dev=25 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000cc08
+[PCI] cfg_data read bus=0 dev=25 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000cc00
+[PCI] cfg_data read bus=0 dev=25 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000cd08
+[PCI] cfg_data read bus=0 dev=25 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000cd00
+[PCI] cfg_data read bus=0 dev=25 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ce08
+[PCI] cfg_data read bus=0 dev=25 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ce00
+[PCI] cfg_data read bus=0 dev=25 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000cf08
+[PCI] cfg_data read bus=0 dev=25 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000cf00
+[PCI] cfg_data read bus=0 dev=25 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d008
+[PCI] cfg_data read bus=0 dev=26 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d000
+[PCI] cfg_data read bus=0 dev=26 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d108
+[PCI] cfg_data read bus=0 dev=26 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d100
+[PCI] cfg_data read bus=0 dev=26 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d208
+[PCI] cfg_data read bus=0 dev=26 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d200
+[PCI] cfg_data read bus=0 dev=26 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d308
+[PCI] cfg_data read bus=0 dev=26 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d300
+[PCI] cfg_data read bus=0 dev=26 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d408
+[PCI] cfg_data read bus=0 dev=26 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d400
+[PCI] cfg_data read bus=0 dev=26 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d508
+[PCI] cfg_data read bus=0 dev=26 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d500
+[PCI] cfg_data read bus=0 dev=26 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d608
+[PCI] cfg_data read bus=0 dev=26 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d600
+[PCI] cfg_data read bus=0 dev=26 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d708
+[PCI] cfg_data read bus=0 dev=26 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d700
+[PCI] cfg_data read bus=0 dev=26 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d808
+[PCI] cfg_data read bus=0 dev=27 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d800
+[PCI] cfg_data read bus=0 dev=27 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d908
+[PCI] cfg_data read bus=0 dev=27 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000d900
+[PCI] cfg_data read bus=0 dev=27 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000da08
+[PCI] cfg_data read bus=0 dev=27 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000da00
+[PCI] cfg_data read bus=0 dev=27 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000db08
+[PCI] cfg_data read bus=0 dev=27 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000db00
+[PCI] cfg_data read bus=0 dev=27 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000dc08
+[PCI] cfg_data read bus=0 dev=27 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000dc00
+[PCI] cfg_data read bus=0 dev=27 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000dd08
+[PCI] cfg_data read bus=0 dev=27 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000dd00
+[PCI] cfg_data read bus=0 dev=27 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000de08
+[PCI] cfg_data read bus=0 dev=27 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000de00
+[PCI] cfg_data read bus=0 dev=27 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000df08
+[PCI] cfg_data read bus=0 dev=27 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000df00
+[PCI] cfg_data read bus=0 dev=27 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e008
+[PCI] cfg_data read bus=0 dev=28 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e000
+[PCI] cfg_data read bus=0 dev=28 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e108
+[PCI] cfg_data read bus=0 dev=28 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e100
+[PCI] cfg_data read bus=0 dev=28 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e208
+[PCI] cfg_data read bus=0 dev=28 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e200
+[PCI] cfg_data read bus=0 dev=28 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e308
+[PCI] cfg_data read bus=0 dev=28 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e300
+[PCI] cfg_data read bus=0 dev=28 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e408
+[PCI] cfg_data read bus=0 dev=28 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e400
+[PCI] cfg_data read bus=0 dev=28 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e508
+[PCI] cfg_data read bus=0 dev=28 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e500
+[PCI] cfg_data read bus=0 dev=28 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e608
+[PCI] cfg_data read bus=0 dev=28 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e600
+[PCI] cfg_data read bus=0 dev=28 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e708
+[PCI] cfg_data read bus=0 dev=28 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e700
+[PCI] cfg_data read bus=0 dev=28 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e808
+[PCI] cfg_data read bus=0 dev=29 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e800
+[PCI] cfg_data read bus=0 dev=29 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e908
+[PCI] cfg_data read bus=0 dev=29 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000e900
+[PCI] cfg_data read bus=0 dev=29 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ea08
+[PCI] cfg_data read bus=0 dev=29 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ea00
+[PCI] cfg_data read bus=0 dev=29 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000eb08
+[PCI] cfg_data read bus=0 dev=29 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000eb00
+[PCI] cfg_data read bus=0 dev=29 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ec08
+[PCI] cfg_data read bus=0 dev=29 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ec00
+[PCI] cfg_data read bus=0 dev=29 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ed08
+[PCI] cfg_data read bus=0 dev=29 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ed00
+[PCI] cfg_data read bus=0 dev=29 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ee08
+[PCI] cfg_data read bus=0 dev=29 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ee00
+[PCI] cfg_data read bus=0 dev=29 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ef08
+[PCI] cfg_data read bus=0 dev=29 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ef00
+[PCI] cfg_data read bus=0 dev=29 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f008
+[PCI] cfg_data read bus=0 dev=30 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f000
+[PCI] cfg_data read bus=0 dev=30 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f108
+[PCI] cfg_data read bus=0 dev=30 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f100
+[PCI] cfg_data read bus=0 dev=30 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f208
+[PCI] cfg_data read bus=0 dev=30 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f200
+[PCI] cfg_data read bus=0 dev=30 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f308
+[PCI] cfg_data read bus=0 dev=30 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f300
+[PCI] cfg_data read bus=0 dev=30 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f408
+[PCI] cfg_data read bus=0 dev=30 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f400
+[PCI] cfg_data read bus=0 dev=30 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f508
+[PCI] cfg_data read bus=0 dev=30 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f500
+[PCI] cfg_data read bus=0 dev=30 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f608
+[PCI] cfg_data read bus=0 dev=30 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f600
+[PCI] cfg_data read bus=0 dev=30 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f708
+[PCI] cfg_data read bus=0 dev=30 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f700
+[PCI] cfg_data read bus=0 dev=30 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f808
+[PCI] cfg_data read bus=0 dev=31 func=0 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f800
+[PCI] cfg_data read bus=0 dev=31 func=0 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f908
+[PCI] cfg_data read bus=0 dev=31 func=1 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000f900
+[PCI] cfg_data read bus=0 dev=31 func=1 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000fa08
+[PCI] cfg_data read bus=0 dev=31 func=2 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000fa00
+[PCI] cfg_data read bus=0 dev=31 func=2 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000fb08
+[PCI] cfg_data read bus=0 dev=31 func=3 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000fb00
+[PCI] cfg_data read bus=0 dev=31 func=3 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000fc08
+[PCI] cfg_data read bus=0 dev=31 func=4 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000fc00
+[PCI] cfg_data read bus=0 dev=31 func=4 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000fd08
+[PCI] cfg_data read bus=0 dev=31 func=5 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000fd00
+[PCI] cfg_data read bus=0 dev=31 func=5 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000fe08
+[PCI] cfg_data read bus=0 dev=31 func=6 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000fe00
+[PCI] cfg_data read bus=0 dev=31 func=6 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ff08
+[PCI] cfg_data read bus=0 dev=31 func=7 offset=0xa size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x8000ff00
+[PCI] cfg_data read bus=0 dev=31 func=7 offset=0x0 size=2 value=0xffff
+[PCI] cfg_addr write port=0xcf8 size=4 value=0x1000000
+[PCI] cfg_addr write port=0xcfb size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[PCI] cfg_addr read port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr read port=0xcfa size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 timer read port=0xc00a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 status read port=0xc000 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 timer read port=0xc00a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 status read port=0xc000 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 timer read port=0xc00a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 status read port=0xc000 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 timer read port=0xc00a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 status read port=0xc000 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 timer read port=0xc00a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 status read port=0xc000 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 timer read port=0xc00a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 status read port=0xc000 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 timer read port=0xc00a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 status read port=0xc000 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 timer read port=0xc00a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc000 status read port=0xc000 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 timer read port=0xc10a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 status read port=0xc100 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 timer read port=0xc10a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 status read port=0xc100 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 timer read port=0xc10a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 status read port=0xc100 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 timer read port=0xc10a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 status read port=0xc100 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 timer read port=0xc10a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 status read port=0xc100 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 timer read port=0xc10a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 status read port=0xc100 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 timer read port=0xc10a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 status read port=0xc100 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 timer read port=0xc10a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc100 status read port=0xc100 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 timer read port=0xc20a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 status read port=0xc200 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 timer read port=0xc20a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 status read port=0xc200 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 timer read port=0xc20a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 status read port=0xc200 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 timer read port=0xc20a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 status read port=0xc200 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 timer read port=0xc20a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 status read port=0xc200 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 timer read port=0xc20a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 status read port=0xc200 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 timer read port=0xc20a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 status read port=0xc200 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 timer read port=0xc20a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc200 status read port=0xc200 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 timer read port=0xc30a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 status read port=0xc300 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 timer read port=0xc30a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 status read port=0xc300 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 timer read port=0xc30a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 status read port=0xc300 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 timer read port=0xc30a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 status read port=0xc300 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 timer read port=0xc30a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 status read port=0xc300 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 timer read port=0xc30a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 status read port=0xc300 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 timer read port=0xc30a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 status read port=0xc300 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 timer read port=0xc30a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc300 status read port=0xc300 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 timer read port=0xc40a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 status read port=0xc400 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 timer read port=0xc40a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 status read port=0xc400 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 timer read port=0xc40a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 status read port=0xc400 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 timer read port=0xc40a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 status read port=0xc400 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 timer read port=0xc40a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 status read port=0xc400 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 timer read port=0xc40a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 status read port=0xc400 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 timer read port=0xc40a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 status read port=0xc400 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 timer read port=0xc40a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc400 status read port=0xc400 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 timer read port=0xc50a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 status read port=0xc500 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 timer read port=0xc50a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 status read port=0xc500 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 timer read port=0xc50a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 status read port=0xc500 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 timer read port=0xc50a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 status read port=0xc500 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 timer read port=0xc50a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 status read port=0xc500 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 timer read port=0xc50a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 status read port=0xc500 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 timer read port=0xc50a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 status read port=0xc500 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 timer read port=0xc50a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc500 status read port=0xc500 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 timer read port=0xc60a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 status read port=0xc600 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 timer read port=0xc60a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 status read port=0xc600 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 timer read port=0xc60a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 status read port=0xc600 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 timer read port=0xc60a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 status read port=0xc600 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 timer read port=0xc60a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 status read port=0xc600 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 timer read port=0xc60a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 status read port=0xc600 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 timer read port=0xc60a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 status read port=0xc600 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 timer read port=0xc60a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc600 status read port=0xc600 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 timer read port=0xc70a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 status read port=0xc700 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 timer read port=0xc70a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 status read port=0xc700 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 timer read port=0xc70a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 status read port=0xc700 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 timer read port=0xc70a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 status read port=0xc700 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 timer read port=0xc70a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 status read port=0xc700 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 timer read port=0xc70a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 status read port=0xc700 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 timer read port=0xc70a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 status read port=0xc700 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 timer read port=0xc70a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc700 status read port=0xc700 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 timer read port=0xc80a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 status read port=0xc800 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 timer read port=0xc80a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 status read port=0xc800 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 timer read port=0xc80a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 status read port=0xc800 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 timer read port=0xc80a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 status read port=0xc800 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 timer read port=0xc80a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 status read port=0xc800 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 timer read port=0xc80a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 status read port=0xc800 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 timer read port=0xc80a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 status read port=0xc800 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 timer read port=0xc80a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc800 status read port=0xc800 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 timer read port=0xc90a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 status read port=0xc900 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 timer read port=0xc90a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 status read port=0xc900 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 timer read port=0xc90a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 status read port=0xc900 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 timer read port=0xc90a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 status read port=0xc900 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 timer read port=0xc90a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 status read port=0xc900 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 timer read port=0xc90a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 status read port=0xc900 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 timer read port=0xc90a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 status read port=0xc900 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 timer read port=0xc90a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xc900 status read port=0xc900 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 timer read port=0xca0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 status read port=0xca00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 timer read port=0xca0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 status read port=0xca00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 timer read port=0xca0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 status read port=0xca00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 timer read port=0xca0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 status read port=0xca00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 timer read port=0xca0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 status read port=0xca00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 timer read port=0xca0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 status read port=0xca00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 timer read port=0xca0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 status read port=0xca00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 timer read port=0xca0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xca00 status read port=0xca00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 timer read port=0xcb0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 status read port=0xcb00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 timer read port=0xcb0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 status read port=0xcb00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 timer read port=0xcb0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 status read port=0xcb00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 timer read port=0xcb0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 status read port=0xcb00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 timer read port=0xcb0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 status read port=0xcb00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 timer read port=0xcb0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 status read port=0xcb00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 timer read port=0xcb0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 status read port=0xcb00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 timer read port=0xcb0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcb00 status read port=0xcb00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 timer read port=0xcc0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 status read port=0xcc00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 timer read port=0xcc0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 status read port=0xcc00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 timer read port=0xcc0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 status read port=0xcc00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 timer read port=0xcc0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 status read port=0xcc00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 timer read port=0xcc0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 status read port=0xcc00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 timer read port=0xcc0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 status read port=0xcc00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 timer read port=0xcc0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 status read port=0xcc00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 timer read port=0xcc0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcc00 status read port=0xcc00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 timer read port=0xcd0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 status read port=0xcd00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 timer read port=0xcd0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 status read port=0xcd00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 timer read port=0xcd0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 status read port=0xcd00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 timer read port=0xcd0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 status read port=0xcd00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 timer read port=0xcd0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 status read port=0xcd00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 timer read port=0xcd0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 status read port=0xcd00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 timer read port=0xcd0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 status read port=0xcd00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 timer read port=0xcd0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcd00 status read port=0xcd00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 timer read port=0xce0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 status read port=0xce00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 timer read port=0xce0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 status read port=0xce00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 timer read port=0xce0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 status read port=0xce00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 timer read port=0xce0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 status read port=0xce00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 timer read port=0xce0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 status read port=0xce00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 timer read port=0xce0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 status read port=0xce00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 timer read port=0xce0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 status read port=0xce00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 timer read port=0xce0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xce00 status read port=0xce00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 timer read port=0xcf0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf0
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 status read port=0xcf00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 timer read port=0xcf0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf2
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 status read port=0xcf00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 timer read port=0xcf0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf4
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 status read port=0xcf00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 timer read port=0xcf0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf6
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 status read port=0xcf00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 timer read port=0xcf0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xf8
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 status read port=0xcf00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 timer read port=0xcf0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfa
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 status read port=0xcf00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 timer read port=0xcf0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfc
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 status read port=0xcf00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 timer read port=0xcf0a size=2 offset=0xa value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0xfe
+[PCI] cfg_addr write port=0xcfa size=1 value=0x0
+[ACPI-PM] base=0xcf00 status read port=0xcf00 size=2 offset=0x0 value=0
+[PCI] cfg_addr write port=0xcf8 size=1 value=0x0
+[SVM][UART] [    7.952209] PCI: Fatal: No config space access function found
+[SVM][UART] [    7.952209] kprobes: kprobe jump-optimization is enabled. All kprobes are optimized if possible.
+[SVM][UART] [    7.952209] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[SVM][UART] [    7.952209] HugeTLB: 28 KiB vmemmap can be freed for a 2.00 MiB page
+[SVM][UART] [    7.952209] ACPI: Interpreter disabled.
+[SVM][UART] [    7.952209] iommu: Default domain type: Translated
+[SVM][UART] [    7.952209] iommu: DMA domain TLB invalidation policy: lazy mode
+[SVM][UART] [    7.952209] SCSI subsystem initialized
+[SVM][UART] [    7.952209] pps_core: LinuxPPS API ver. 1 registered
+[SVM][UART] [    7.952209] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[SVM][UART] [    7.952209] PTP clock support registered
+[SVM][UART] [    7.952209] PCI: System does not support PCI
+[SVM][UART] [    7.952209] clocksource: Switched to clocksource tsc-early
+[SVM][UART] [    7.952209] VFS: Disk quotas dquot_6.6.0
+[SVM][UART] [    7.952209] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[SVM][UART] [    7.952209] pnp: PnP ACPI: disabled
+[SVM][UART] [    7.952209] NET: Registered PF_INET protocol family
+[SVM][UART] [    7.952209] IP idents hash table entries: 2048 (order: 2, 16384 bytes, linear)
+[SVM][UART] [    7.952209] tcp_listen_portaddr_hash hash table entries: 256 (order: 0, 4096 bytes, linear)
+[SVM][UART] [    7.952209] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[SVM][UART] [    7.952209] TCP established hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[SVM][UART] [    7.952209] TCP bind hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[SVM][UART] [    7.952209] TCP: Hash tables configured (established 1024 bind 1024)
+[SVM][UART] [    7.952209] UDP hash table entries: 256 (order: 1, 8192 bytes, linear)
+[SVM][UART] [    7.952209] UDP-Lite hash table entries: 256 (order: 1, 8192 bytes, linear)
+[SVM][UART] [    7.952209] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[SVM][UART] [    7.952209] NET: Registered PF_XDP protocol family
+[SVM][UART] [    7.952209] PCI: CLS 0 bytes, default 64
+[SVM][UART] [    7.952209] clocksource: tsc: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[SVM][UART] [    7.952209] Unpacking initramfs...
+[SVM][UART] [    7.952209] Freeing initrd memory: 2968K
+[SVM][UART] [    7.952209] clocksource: Switched to clocksource tsc
+[SVM][UART] [    7.952209] platform rtc_cmos: registered platform RTC device (no PNP device found)
+[SVM][UART] [    7.952209] Initialise system trusted keyrings
+[SVM][UART] [    7.952209] workingset: timestamp_bits=46 max_order=14 bucket_order=0
+[SVM][UART] [    7.952209] zbud: loaded
+[SVM][UART] [    7.952209] Key type asymmetric registered
+[SVM][UART] [    7.952209] Asymmetric key parser 'x509' registered
+[SVM][UART] [    7.952209] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 247)
+[SVM][UART] [    7.952209] io scheduler mq-deadline registered
+[SVM][UART] [    7.952209] io scheduler kyber registered
+[SVM][UART] [    7.952209] io scheduler bfq registered
+[SVM][UART] [    7.952209] ERST DBG: ERST support is disabled.
+[SVM][UART] [    7.952209] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[SVM][UART] [    7.952209] serial8250: ttyS0 at I/O 0x3f8 (irq = 4, base_baud = 115200) is a 16450
+[SVM][UART] [    7.952209] serial8250: ttyS1 at I/O 0x2f8 (irq = 3, base_baud = 115200) is a 16550A
+[UART] dummy read base=0x3e8 port=0x3e9 offset=0x1 size=1 value=0x0
+[UART] dummy ignored write base=0x3e8 port=0x3e9 offset=0x1 size=1 value=0x0
+[UART] dummy read base=0x3e8 port=0x3e9 offset=0x1 size=1 value=0x0
+[UART] dummy ignored write base=0x3e8 port=0x3e9 offset=0x1 size=1 value=0xf
+[UART] dummy read base=0x3e8 port=0x3e9 offset=0x1 size=1 value=0x0
+[UART] dummy ignored write base=0x3e8 port=0x3e9 offset=0x1 size=1 value=0x0
+[UART] dummy read base=0x2e8 port=0x2e9 offset=0x1 size=1 value=0x0
+[UART] dummy ignored write base=0x2e8 port=0x2e9 offset=0x1 size=1 value=0x0
+[UART] dummy read base=0x2e8 port=0x2e9 offset=0x1 size=1 value=0x0
+[UART] dummy ignored write base=0x2e8 port=0x2e9 offset=0x1 size=1 value=0xf
+[UART] dummy read base=0x2e8 port=0x2e9 offset=0x1 size=1 value=0x0
+[UART] dummy ignored write base=0x2e8 port=0x2e9 offset=0x1 size=1 value=0x0
+[SVM][UART] [    7.952209] VMware PVSCSI driver - version 1.0.7.0-k
+[SVM][UART] [    7.952209] i8042: PNP: No PS/2 controller found.
+[SVM][UART] [    7.952209] i8042: Probing ports directly.
+[SVM][UART] [    7.952209] i8042: Can't read CTR while initializing i8042
+[SVM][UART] [    7.952209] i8042: probe of i8042 failed with error -5
+[SVM][UART] [    7.952209] rtc_cmos rtc_cmos: registered as rtc0
+[SVM][UART] [    7.952209] rtc_cmos rtc_cmos: setting system clock to 2020-07-01T00:00:00 UTC (1593561600)
+[SVM][UART] [    7.952209] rtc_cmos rtc_cmos: alarms up to one day, 114 bytes nvram
+[SVM][UART] [    7.952209] intel_pstate: CPU model not supported
+[SVM][UART] [    7.952209] gre: GRE over IPv4 demultiplexor driver
+[SVM][UART] [    7.952209] Key type dns_resolver registered
+[MSR] K8_SYSCFG read value=0x0
+[SVM][UART] [    7.952209] IPI shorthand broadcast: enabled
+[SVM][UART] [    7.952209] sched_clock: Marking stable (750228983, 7191980968)->(7942209951, 0)
+[SVM][UART] [   55.731529] registered taskstats version 1
+[SVM][UART] [   55.787820] Loading compiled-in X.509 certificates
+[SVM][UART] [   55.858707] Loaded X.509 cert 'alpinelinux.org: Alpine Linux kernel key: d76a695f66ad9cd28f5c22a8508f36e91f521f7a'
+[SVM][UART] [   56.004036] Key type .fscrypt registered
+[SVM][UART] [   56.061955] Key type fscrypt-provisioning registered
+[PIC] mask=0xea
+[PIC] mask=0xfa
+[PIC] mask=0xea
+[SVM][UART] configured divisor 1 baud 115200
+[SVM][UART] configured divisor 1 baud 115200
+[SVM][UART] [   56.243224] Freeing unused kernel image (initmem) memory: 2636K
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0xf
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x24c3
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x1c71
+[PIC] mask=0xea
+[SVM][UART] [   56.471133] Write protecting the kernel read-only data: 20480k
+[SVM][UART] [   56.608256] Freeing unused kernel image (rodata/data gap) memory: 184K
+[SVM][UART] [   56.732581] rodata_test: all tests were successful
+[SVM][UART] [   56.826637] Run /init as init process
+[SVM][LINUX] /init marker reached via UART
+[SVM][GCP] armed at init: HELLO 120B queued for guest RX
+[SVM][LINUX] post-init UART in port=0x3fd val=0x40 rip=0xffffffff816bc553 (#1)
+[SVM][LINUX] post-init UART out port=0x3f9 val=0x5 rip=0xffffffff816bc595 (#2)
+[SVM][LINUX] init cr3 pinned: 0x3b13000
+[SVM][LINUX] post-init CPL3 exit: exitcode=0x72 rip=0x403300 rsp=0x7ffcf9352b90 (#1)
+[SVM][UART] inject COM1 irq4 vector=0x34
+[PIC] mask=0xfa
+[SVM][LINUX] post-init UART in port=0x3fa val=0x40 rip=0xffffffff816bc553 (#3)
+[SVM][LINUX] post-init UART in port=0x3fd val=0x40 rip=0xffffffff816bc553 (#4)
+[SVM][LINUX] post-init UART in port=0x3f8 val=0x40 rip=0xffffffff816bc553 (#5)
+[SVM][LINUX] post-init UART in port=0x3fd val=0x40 rip=0xffffffff816bc553 (#6)
+[SVM][LINUX] post-init UART in port=0x3f8 val=0x40 rip=0xffffffff816bc553 (#7)
+[SVM][LINUX] post-init UART in port=0x3fd val=0x40 rip=0xffffffff816bc553 (#8)
+[SVM][LINUX] post-init UART in port=0x3f8 val=0x40 rip=0xffffffff816bc553 (#9)
+[SVM][LINUX] post-init UART in port=0x3fd val=0x40 rip=0xffffffff816bc553 (#10)
+[SVM][LINUX] post-init UART in port=0x3f8 val=0x40 rip=0xffffffff816bc553 (#11)
+[SVM][LINUX] post-init UART in port=0x3fd val=0x40 rip=0xffffffff816bc553 (#12)
+[SVM][LINUX] post-init UART in port=0x3f8 val=0x40 rip=0xffffffff816bc553 (#13)
+[SVM][LINUX] post-init UART in port=0x3fd val=0x40 rip=0xffffffff816bc553 (#14)
+[SVM][LINUX] post-init UART in port=0x3f8 val=0x40 rip=0xffffffff816bc553 (#15)
+[SVM][LINUX] post-init UART in port=0x3fd val=0x40 rip=0xffffffff816bc553 (#16)
+[PIC] mask=0xea
+[SVM][LINUX] post-init CPL3 exit: exitcode=0x72 rip=0x402385 rsp=0x7ffcf9352b78 (#2)
+[SVM][UART] inject COM1 irq4 vector=0x34
+[PIC] mask=0xfa
+[SVM][UART] VGCP^A^@^@^@@^@^B^@x^@^@^@^A^@^@^@^@^@^@^@^@^@^@^@^A^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@^@@^@^@^@8^@^@^@^@^@^@^@^@^@^@^@^A^@^A^@^@^@^A^@^A^@^A^@^@^@^@^@^A^@^@^@
+[PIC] mask=0xea
+[SVM][LINUX] post-init CPL3 exit: exitcode=0x72 rip=0x4023e6 rsp=0x7ffcf9352b78 (#3)
+[SVM][LINUX] post-init CPL3 exit: exitcode=0x72 rip=0x40240a rsp=0x7ffcf9352b78 (#4)
+[SVM][LINUX] post-init CPL3 exit: exitcode=0x72 rip=0x402437 rsp=0x7ffcf9352b78 (#5)
+[SVM][LINUX] post-init CPL3 exit: exitcode=0x72 rip=0x402461 rsp=0x7ffcf9352b78 (#6)
+[SVM][LINUX] post-init CPL3 exit: exitcode=0x72 rip=0x403e49 rsp=0x7ffcf9352b90 (#7)
+[SVM][LINUX] post-init CPL3 exit: exitcode=0x72 rip=0x403e59 rsp=0x7ffcf9352b90 (#8)
+[SVM][LINUX] post-init WRMSR msr=0xc0000100 rip=0xffffffff8107db78 (#1)
+[SVM][LINUX] post-init forensics: rsp=0xffffc9000000bee8 cr3=0x3b12000 dr6=0xffff0ff0 dr7=0x400 rflags=0x256 idtr=0xfffffe0000000000+0xfff exitint=0x0
+[SVM][LINUX] forensics msr-state: gs.base=0xffff888005a00000 kgs=0x0 star=0x23001000000000 lstar=0xffffffff81a00040 cstar=0x0 sfmask=0x257fd5 sysenter_cs=0x10
+[SVM][LINUX]   idt[0] = 0xffffffff81a010a0 (lo=0x81a08e00001010a0 hi=0xffffffff)
+[SVM][LINUX]   idt[1] = 0xffffffff81a01380 (lo=0x81a08e0300101380 hi=0xffffffff)
+[SVM][LINUX]   idt[2] = 0xffffffff81a01d10 (lo=0x81a08e0200101d10 hi=0xffffffff)
+[SVM][LINUX]   idt[3] = 0xffffffff81a012b0 (lo=0x81a0ee00001012b0 hi=0xffffffff)
+[SVM][LINUX]   idt[4] = 0xffffffff81a010c0 (lo=0x81a0ee00001010c0 hi=0xffffffff)
+[SVM][LINUX]   idt[5] = 0xffffffff81a010e0 (lo=0x81a08e00001010e0 hi=0xffffffff)
+[SVM][LINUX]   idt[6] = 0xffffffff81a01290 (lo=0x81a08e0000101290 hi=0xffffffff)
+[SVM][LINUX]   idt[7] = 0xffffffff81a01100 (lo=0x81a08e0000101100 hi=0xffffffff)
+[SVM][LINUX]   idt[8] = 0xffffffff81a013e0 (lo=0x81a08e01001013e0 hi=0xffffffff)
+[SVM][LINUX]   idt[9] = 0xffffffff81a01120 (lo=0x81a08e0000101120 hi=0xffffffff)
+[SVM][LINUX]   idt[10] = 0xffffffff81a011a0 (lo=0x81a08e00001011a0 hi=0xffffffff)
+[SVM][LINUX]   idt[11] = 0xffffffff81a011d0 (lo=0x81a08e00001011d0 hi=0xffffffff)
+[SVM][LINUX]   idt[12] = 0xffffffff81a01200 (lo=0x81a08e0000101200 hi=0xffffffff)
+[SVM][LINUX]   idt[13] = 0xffffffff81a01230 (lo=0x81a08e0000101230 hi=0xffffffff)
+[SVM][LINUX]   idt[14] = 0xffffffff81a012f0 (lo=0x81a08e00001012f0 hi=0xffffffff)
+[SVM][LINUX]   idt[15] = 0xffffffff81a01140 (lo=0x81a08e0000101140 hi=0xffffffff)
+[SVM][LINUX]   idt[16] = 0xffffffff81a01160 (lo=0x81a08e0000101160 hi=0xffffffff)
+[SVM][LINUX]   idt[17] = 0xffffffff81a01260 (lo=0x81a08e0000101260 hi=0xffffffff)
+[SVM][LINUX]   idt[18] = 0xffffffff829739da (lo=0x82978e00001039da hi=0xffffffff)
+[SVM][LINUX]   idt[19] = 0xffffffff81a01180 (lo=0x81a08e0000101180 hi=0xffffffff)
+[SVM][LINUX]   idt[20] = 0xffffffff829739f4 (lo=0x82978e00001039f4 hi=0xffffffff)
+[SVM][LINUX]   idt[21] = 0xffffffff81a01440 (lo=0x81a08e0000101440 hi=0xffffffff)
+[SVM][LINUX]   idt[22] = 0xffffffff82973a0e (lo=0x82978e0000103a0e hi=0xffffffff)
+[SVM][LINUX]   idt[23] = 0xffffffff82973a1b (lo=0x82978e0000103a1b hi=0xffffffff)
+[SVM][LINUX]   idt[24] = 0xffffffff82973a28 (lo=0x82978e0000103a28 hi=0xffffffff)
+[SVM][LINUX]   idt[25] = 0xffffffff82973a35 (lo=0x82978e0000103a35 hi=0xffffffff)
+[SVM][LINUX]   idt[26] = 0xffffffff82973a42 (lo=0x82978e0000103a42 hi=0xffffffff)
+[SVM][LINUX]   idt[27] = 0xffffffff82973a4f (lo=0x82978e0000103a4f hi=0xffffffff)
+[SVM][LINUX]   idt[28] = 0xffffffff82973a5c (lo=0x82978e0000103a5c hi=0xffffffff)
+[SVM][LINUX]   idt[29] = 0xffffffff82973a69 (lo=0x82978e0000103a69 hi=0xffffffff)
+[SVM][LINUX]   idt[30] = 0xffffffff82973a76 (lo=0x82978e0000103a76 hi=0xffffffff)
+[SVM][LINUX]   idt[31] = 0xffffffff82973a83 (lo=0x82978e0000103a83 hi=0xffffffff)
+[SVM][LINUX]   [rsp+0x0] = 0xffffffff8103f004
+[SVM][LINUX]   [rsp+0x8] = 0x1002
+[SVM][LINUX]   [rsp+0x10] = 0x5c33c0
+[SVM][LINUX]   [rsp+0x18] = 0xffffffff8103f040
+[SVM][LINUX]   [rsp+0x20] = 0xffffc9000000bf58
+[SVM][LINUX]   [rsp+0x28] = 0xffffc9000000bf48
+[SVM][LINUX]   [rsp+0x30] = 0xffffffff819ce1a0
+[SVM][LINUX]   [rsp+0x38] = 0xffffffffffff4111
+[SVM][LINUX]   [rsp+0x40] = 0xffffffffffff4111
+[SVM][LINUX]   [rsp+0x48] = 0xffffffffffff4111
+[SVM][LINUX]   [rsp+0x50] = 0xffffffffffff4111
+[SVM][LINUX]   [rsp+0x58] = 0x0
+[SVM][LINUX]   [rsp+0x60] = 0x0
+[SVM][LINUX]   [rsp+0x68] = 0xffffffff81a000ea
+[SVM][LINUX]   [rsp+0x70] = 0x4004e0
+[SVM][LINUX]   [rsp+0x78] = 0x4b5000
+[SVM][LINUX]   [rsp+0x80] = 0x4004e0
+[SVM][LINUX]   [rsp+0x88] = 0x7ffcf9352ce8
+[SVM][LINUX]   [rsp+0x90] = 0x7ffcf9352c70
+[SVM][LINUX]   [rsp+0x98] = 0x5c33c0
+[SVM][LINUX]   [rsp+0xa0] = 0x216
+[SVM][LINUX]   [rsp+0xa8] = 0x0
+[SVM][LINUX]   [rsp+0xb0] = 0x7ffcf9352c2c
+[SVM][LINUX]   [rsp+0xb8] = 0x5c3000
+[SVM][LINUX]   [rbx+0x0] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x8] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x10] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x18] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x20] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x28] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x30] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x38] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x40] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x48] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x50] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x58] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x60] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x68] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x70] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x78] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x80] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x88] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x90] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0x98] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0xa0] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0xa8] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0xb0] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0xb8] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0xc0] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0xc8] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0xd0] = 0xffffffffffffffff
+[SVM][LINUX]   [rbx+0xd8] = 0xffffffffffffffff
+[SVM][LINUX] post-init WRMSR msr=0xc0000100 rip=0xffffffff8107db78 (#2)
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[SVM][UART] inject COM1 irq4 vector=0x34
+[PIC] mask=0xfa
+[SVM][UART] ^@^@^@^@^AAIDIREV^A^@^@^@^@^@^@^@^@ ^@^@^P^@^@^@CNON_MVGVeridianOS Linux guest init reached
+[SVM][LINUX] userspace marker reached via UART
+[SVM][UART] lane04 shell-init: mount /proc failed errno=19 (No such device)
+[SVM][UART] lane04 shell-init: /dev up, announcing COM2 session
+[SVM][UART] lane04 interactive shell up
+[SVM][LINUX] interactive session marker — COM2 session budget armed (max+2000000 quiet=150000)
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x15dd
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x2e53
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x1486
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x1595
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x2759
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0xec3
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x290f
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x114
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x212f
+[PIC] mask=0xea
+[PIC] mask=0xe2
+[PIC] mask=0xea
+[PIC] mask=0xe2
+[SVM][UART2] configured divisor 12 baud 9600
+[SVM][UART2] configured divisor 12 baud 9600
+[SVM][UART2] inject COM2 irq3 vector=0x33
+[PIC] mask=0xea
+[SVM][UART2] lane04 guest shell: ttyS1 attached (emulated COM2 -> host socket)
+[PIC] mask=0xe2
+[SVM][UART2] configured divisor 12 baud 9600
+[SVM][UART2] configured divisor 12 baud 9600
+[SVM][LINUX][HLT] wake by COM2 irq3 vector=0x33
+[PIC] mask=0xea
+[SVM][UART2] BusyBox v1.37.0 (Ubuntu 1:1.37.0-7ubuntu1) built-in shell (ash)
+[SVM][UART2] Enter 'help' for a list of built-in commands.
+[SVM][UART2] ~ # 
+[SVM][UART2][byte] 0x1b
+[PIC] mask=0xe2
+[SVM][LINUX][HLT] wake by COM2 irq3 vector=0x33
+[PIC] mask=0xea
+[SVM][UART2] [6necho hello-from-guest
+[PIC] mask=0xe2
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xe3
+[PIT] ch0 programmed reload=0x1800
+[PIC] mask=0xe2
+[SVM][LINUX][HLT] wake by COM2 irq3 vector=0x33
+[PIC] mask=0xea
+[SVM][UART2] hello-from-guest
+[SVM][UART2] ~ # 
+[SVM][UART2][byte] 0x1b
+[PIC] mask=0xe2
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xe3
+[PIT] ch0 programmed reload=0x2769
+[PIC] mask=0xe2
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xe3
+[PIT] ch0 programmed reload=0x401
+[PIC] mask=0xe2
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[SVM][UART2] inject COM2 irq3 vector=0x33
+[PIC] mask=0xea
+[PIC] mask=0xe2
+[SVM][LINUX][HLT] wake by COM2 irq3 vector=0x33
+[PIC] mask=0xea
+[SVM][UART2] [6nuname -a
+[PIC] mask=0xe2
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xe3
+[PIT] ch0 programmed reload=0xe48
+[PIC] mask=0xe2
+[SVM][LINUX][HLT] wake by COM2 irq3 vector=0x33
+[PIC] mask=0xea
+[SVM][UART2] Linux (none) 6.6.14-0-virt #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000 x86_64 GNU/Linux
+[SVM][UART2] ~ # 
+[SVM][UART2][byte] 0x1b
+[PIC] mask=0xe2
+[SVM][LINUX][HLT] wake by COM2 irq3 vector=0x33
+[PIC] mask=0xea
+[SVM][UART2] [6nexit
+[PIC] mask=0xe2
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xe3
+[PIT] ch0 programmed reload=0xd7e
+[PIC] mask=0xe2
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[SVM][UART] inject COM1 irq4 vector=0x34
+[PIC] mask=0xfa
+[SVM][UART] lane04 shell-init: ttyS1 shell exited status=0
+[SVM][UART] lane04 deep-init sequence complete
+[SVM][LINUX] payload sequence marker reached via UART
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x1c3e
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x51c
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0xb3
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x492
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x1201
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x254b
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x783
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x1cd6
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[SVM][UART] inject COM1 irq4 vector=0x34
+[PIC] mask=0xfa
+[SVM][UART] lane04 shell-init: requesting poweroff
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x1114
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0xa4a
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x24bc
+[PIC] mask=0xea
+[PIT] ch0 programmed reload=0x4f89
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x7fff
+[PIC] mask=0xea
+[PIT] ch0 programmed reload=0xf
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x7fff
+[PIC] mask=0xea
+[PIT] ch0 programmed reload=0x983
+[PIT] ch0 programmed reload=0x7fff
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x7fff
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x2ce6
+[PIC] mask=0xea
+[IRQ] inject irq=0 vector=0x30
+[HLT] wake by timer irq
+[PIC] mask=0xeb
+[PIT] ch0 programmed reload=0x7079
+[PIC] mask=0xea
+[PIT] ch0 programmed reload=0x7fff
+[PIT] ch0 programmed reload=0xf
+[PIC] mask=0xff
+[SVM][UART] [   62.202399] reboot: System halted
+[SVM][LINUX] HLT exit rip=0xffffffff81051301
+[SVM][GCP] channel: state=HelloSent negotiated=0x0 frames=0 hello_rx=0 commits=0 neg_err=0 last_neg_err=None stream_rej=0 registry(req/rsp/ev)=0/0/0 unsup=0 refused(silent=0 invalid_state=0) exec(disp=0 obs=0 err=0) tx(q=120 pop=120 drop=0) rx_bytes=13207
+[SVM][LINUX] stopped: result=UserspaceReached exits=42682 cpuid=712 io=41872 msr=54 npf=0 hlt=44 unknown=0 cpl3=32 payload_done=true uart_bytes=13207 uart_lines=205 session=true com2(tx=373 rx=36 drop=0 host=true) failure=0x0 last_exit=0x78
+[HYP-LINUX] smoke complete: result=UserspaceReached payload=true attempted=true entry_failed=false uart=true linux_version=true init=true userspace=true payload_done=true panic=false exits=42682 cpuid=712 io=41872 msr=54 ept=0 hlt=44 unknown=0 uart_bytes=13207 uart_lines=205 failure=0x0 first_port=0x0 first_msr=0x0 first_exit=0x0
+[CAP] Initializing capability system...
+[CAP] CDT initialized (12288 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 627358 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3B] no topology source in build profile; BSP-only (fixed AP list removed)
+[KERN] Interrupts enabled (STI)
+[KERN] System call interface (syscall/sysret) configured
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[KERN] Found initrd at phys 0xc1c2000 (5088752 bytes)
+[KERN] Found initramfs at phys 0xa0d6000 (15677440 bytes)
+[LOADER] Spawning new user process...
+[ELF] Loading segment: VAddr 0x400000 - 0x512396 (275 pages) flags: P|U
+[ELF] Loading segment: VAddr 0x513000 - 0x53de08 (43 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x53de08 - 0x53e0a0 (2 pages) flags: P|W|U|NX
+[LOADER] Telemetry page mapped at virtual 0x7fffff000000
+[LOADER] User stack allocated at 0x700000000000
+[LOADER] User stack allocated at 0x700000010000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (15677440 bytes)
+[LOADER] User entry point: 0x412280
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff8165d180
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff8167d180
+[LOADER] Process spawned and scheduled
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[TIMER DEBUG] cpu=0 tick=2
+[TIMER DEBUG] cpu=0 tick=3
+[init-tx] bootstrap IPC endpoint ready
+[init-rx] receiver online
+[init] Initramfs loaded successfully at ring 3!
+[init-rx] bootstrap IPC endpoint ready
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[VMM] Created new VSpace: PML4 at 0xc011000, kernel entries copied from 0xbedf000
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff8169d180
+[INIT] agent registry spawned
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[INIT] registry up
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff816bd180
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[reg-doomed] call timed out in reply-wait
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SYSCALL] SYS_REPLY_RECV: reply target 7 not waiting for server
+[registry] reply-failure tolerated: re-arming receive
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[REG] reply-failure tolerated: PASS
+[init] Found and spawning 'llm_agent.elf'...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[VMM] Created new VSpace: PML4 at 0xc019000, kernel entries copied from 0xbedf000
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff816bd180
+[INIT] agent llm_agent spawned
+[llm_agent] Booting...
+[init] Found and spawning 'vision_agent.elf'...
+[llm_agent] Heap initialized (pre-provisioned)!
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff816dd180
+[#PF DEBUG] addr=0x0 RIP=0xffffffff8169e780 CS=0x8 err=0x2 RSP=0xffffffff8169d100
+╔══════════════════════════════════════════╗
+║            PAGE FAULT                    ║
+╠══════════════════════════════════════════╣
+║ Address: 0x0000000000000000             ║
+║ RIP:     0xffffffff8169e780             ║
+║ CR3:     0x000000000c011000             ║
+║ Error:   not-present write supervisor         
+║ RSP:     0xffffffff8169d100             ║
+╚══════════════════════════════════════════╝
+[DEBUG] Stack dump from RSP:
+   0xffffffff8169d0c0: 0x0000000000000000
+   0xffffffff8169d0c8: 0x000000000000000e
+   0xffffffff8169d0d0: 0x0000000000000002
+   0xffffffff8169d0d8: 0xffffffff8169e780
+   0xffffffff8169d0e0: 0x0000000000000008
+   0xffffffff8169d0e8: 0x0000000000010082
+   0xffffffff8169d0f0: 0xffffffff8169d100
+   0xffffffff8169d0f8: 0x0000000000000000
+=> 0xffffffff8169d100: 0x0000000000000000
+   0xffffffff8169d108: 0x0000000000000200
+   0xffffffff8169d110: 0x0000000000000000
+   0xffffffff8169d118: 0xffffffff80155005
+   0xffffffff8169d120: 0xffffffff8169e780
+   0xffffffff8169d128: 0x0000000000000200
+   0xffffffff8169d130: 0x0000000000000000
+   0xffffffff8169d138: 0xffffffff8169e780
+   0xffffffff8169d140: 0xffffffff8169d5c0
+   0xffffffff8169d148: 0x0000000000001000
+   0xffffffff8169d150: 0xffffffff8169f780
+   0xffffffff8169d158: 0xffffffff8169e5c0
+   0xffffffff8169d160: 0x0000000000000000
+   0xffffffff8169d168: 0x0000000000000200
+   0xffffffff8169d170: 0x0000000000000000
+   0xffffffff8169d178: 0x0000000000001000
+   0xffffffff8169d180: 0x0000000000000000
+   0xffffffff8169d188: 0x0000000000000200
+   0xffffffff8169d190: 0x0000000000000000
+   0xffffffff8169d198: 0xffffffff80155bb7
+   0xffffffff8169d1a0: 0xffffffff8169e780
+   0xffffffff8169d1a8: 0xffffffff8169d5c0
+   0xffffffff8169d1b0: 0x0000000000001000
+   0xffffffff8169d1b8: 0xffffffff800687c5
+[FATAL] unhandled page fault origin=kernel — halting CPU
+qemu-system-x86_64: terminating on signal 15 from pid 462 (timeout)

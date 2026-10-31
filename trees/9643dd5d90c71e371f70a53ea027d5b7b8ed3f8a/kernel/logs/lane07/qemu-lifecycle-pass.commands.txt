@@ -1,0 +1,7 @@
+27,621s: <blank LF>
+27,774s: help
+27,916s: echo hi
+28,121s: mem
+28,245s: ps
+28,371s: cap
+28,496s: echo l07-shell-alive

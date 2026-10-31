@@ -1,0 +1,4626 @@
+//! LANE-05 (linux-bridge) r3 — guest-channel host tests.
+//!
+//! Exercises `kernel/src/guest_control/channel.rs` — the transport-bound
+//! feed point that binds `StreamDecoder` + `Negotiation` + a TX queue for
+//! a hypervisor exit handler (the SVM COM1 UART). The channel is fed
+//! *scripted byte streams* here exactly as the UART's THR-write path
+//! produces them: console text interleaved with `VGCP` frames.
+//!
+//! Covered, in both `gcp-exec` feature states where applicable:
+//!
+//! - scripted HELLO exchange driving `Init → HelloSent → CapsExchanged →
+//!   Ready` purely from transport bytes (send side queued on TX, receive
+//!   side from `feed_rx`);
+//! - the on-wire refusal shape for unadmitted `EXEC_COMMAND` requests —
+//!   `StatusCode::INVALID_STATE` `EXTENSION|RESPONSE|ACK` frame, echoing
+//!   the request id, empty payload (decision recorded in
+//!   `docs/phase-11_5-gcp-exec-proposal.md`);
+//! - post-`Ready` admission: negotiated `guest_exec` admits
+//!   `EXEC_COMMAND` and queues the ENOSYS stub result;
+//! - honest degradation without `gcp-exec`: the same frame is an unknown
+//!   kind, refused silently (`unsupported_kinds`), no bytes fabricated;
+//! - noise resync, duplicate/early HELLO handling, deadline timeout,
+//!   `fail()` retroactive closure, TX pop ordering, and TX overflow/
+//!   FIFO-reset accounting;
+//! - negotiation edges a live agent cannot produce on demand: HELLO
+//!   retransmission (retry), peer identity/epoch contradictions that fail
+//!   closed on the wire, logical-clock regression, a malformed-flag HELLO
+//!   rejected by the stream layer, and the layering boundary that leaves
+//!   version selection to the GCP-2 `Handshake`/`select_version` seam;
+//! - the post-`Ready` **admission seam**: ratified request/response/
+//!   event frames driven through `feed_rx` are decoded, classified,
+//!   counted (the audit trail), and then *admitted or refused* by the
+//!   bound `InboundRequestLedger`/`OutboundRequestTracker`/
+//!   telemetry-monitor machines riding a GCP-2 `Handshake` the channel
+//!   derives to `Operational` from the same two HELLOs. Duplicate ids,
+//!   orphan responses, unnegotiated features, wrong direction, wrong
+//!   epoch, and telemetry sequence violations are refused with the state
+//!   machines' own verdicts retained in `last_admission_error`;
+//!   ledger-produced answers (cancel results, retained-response replays)
+//!   and `send_request`'s emitted request frames are the only new bytes
+//!   on TX. Stream-level fail-closed on corrupted
+//!   or oversized declared lengths, `fail()`/`tick`/wire-kind teardown
+//!   semantics, and pre-`Ready`/unbound-session refusals are pinned the
+//!   same way.
+
+#[cfg(test)]
+mod tests {
+    use crate::guest_control::adapter::{
+        classify_inbound, encode_event_frame, encode_hello, encode_request_frame,
+        encode_response_frame, AdapterError, InboundClass, StreamDecoder, StreamPoll,
+    };
+    use crate::guest_control::channel::{
+        AdmissionError, ChannelError, GuestChannel, CHANNEL_RX_CAPACITY, CHANNEL_TX_CAPACITY,
+    };
+    use crate::guest_control::state::{
+        select_version, AdmittedRequestToken, ComponentRegistryState, GuestControlPlane,
+        Handshake, HandshakeState, HelloDisposition, InboundRequestState, InboundResponse,
+        NegotiationError, NegotiationState, OutboundRequestState, RequestDisposition,
+        RequestError, TelemetryError, VersionSelectionError, MAX_INBOUND_RECORDS,
+        MAX_OUTBOUND_RECORDS,
+    };
+    use crate::guest_control::wire::{
+        request_fingerprint, CancelRequestPayload, CancelResponsePayload, CancelResult,
+        ComponentInstanceId, ComponentState, ComponentTypeId, Flags, Frame, HeartbeatPayload,
+        HelloPayload, LaunchProfileId, MessageType, PayloadError, ResetEpochPayload, Role,
+        ServiceId, ServiceRegistrationKey, ShutdownGuestPayload, ShutdownGuestResponsePayload,
+        ShutdownMode, StartComponentPayload, StartComponentResponsePayload, StatusCode,
+        StopComponentPayload, StopComponentResponsePayload, UnregisterServicePayload, Version,
+        VersionRange, VersionSelectionPayload, FEATURE_BIDIRECTIONAL_REQUESTS,
+        FEATURE_GUEST_EXEC, FEATURE_SERVICE_REGISTRY, MAX_GCP_PAYLOAD_LEN, MAX_MESSAGE_LEN,
+        MAX_TELEMETRY_SEQUENCE, SUPPORTED_FEATURES,
+    };
+    #[cfg(feature = "gcp-exec")]
+    use crate::guest_control::wire::{encode_frame, Header};
+
+    const EPOCH: u64 = 7;
+    const TIMEOUT: u64 = 100;
+    const V10: Version = Version { major: 1, minor: 0 };
+
+    /// Local supervisor HELLO for channel tests — advertises
+    /// `bidirectional_requests` plus the caller's exec-bit choice.
+    fn local_hello(features: u64) -> HelloPayload {
+        HelloPayload {
+            role: Role::Supervisor,
+            versions: VersionRange::new(V10, Version { major: 1, minor: 1 }),
+            minimum_acceptable: V10,
+            epoch: EPOCH,
+            instance_id: 0xAA,
+            features,
+            max_message_len: MAX_MESSAGE_LEN,
+            max_pending_requests: 16,
+            session_nonce: 0xAAAA_0001,
+        }
+    }
+
+    /// Scripted peer (guest-agent) HELLO.
+    fn peer_hello(features: u64) -> HelloPayload {
+        HelloPayload {
+            role: Role::GuestAgent,
+            versions: VersionRange::new(V10, Version { major: 1, minor: 1 }),
+            minimum_acceptable: V10,
+            epoch: EPOCH,
+            instance_id: 0xBB,
+            features,
+            max_message_len: MAX_MESSAGE_LEN,
+            max_pending_requests: 16,
+            session_nonce: 0xBBBB_0002,
+        }
+    }
+
+    /// Wire bytes of a peer HELLO event frame — what a guest agent would
+    /// put on the wire.
+    fn peer_hello_bytes(features: u64) -> ([u8; 256], usize) {
+        let mut out = [0u8; 256];
+        let n = encode_hello(&peer_hello(features), &mut out).unwrap();
+        (out, n)
+    }
+
+    /// Wire bytes of a peer HELLO whose feature word was *patched after
+    /// encoding* — the encoder validates features, so advertising an
+    /// unnegotiable bit is exactly what a malformed or hostile peer
+    /// emits on the wire (base header 64 B, `features` at payload+32).
+    fn tampered_feature_hello_bytes(features: u64) -> ([u8; 256], usize) {
+        let (mut out, n) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        out[96..104].copy_from_slice(&features.to_le_bytes());
+        (out, n)
+    }
+
+    /// Drains the channel TX queue into `buf`; returns the drained length.
+    fn drain_tx(channel: &mut GuestChannel, buf: &mut [u8]) -> usize {
+        let mut len = 0;
+        while let Some(b) = channel.pop_tx() {
+            buf[len] = b;
+            len += 1;
+        }
+        len
+    }
+
+    // ─── Negotiation driven by real transport bytes ────────────────────
+
+    #[test]
+    fn channel_hello_exchange_over_byte_stream() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        assert_eq!(channel.negotiation().state(), NegotiationState::Init);
+        assert_eq!(channel.tx_pending(), 0);
+
+        // Arm: local HELLO is serialized into TX and the deadline commits.
+        let framed = channel.arm(10).unwrap();
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        assert_eq!(channel.negotiation().deadline(), 10 + TIMEOUT);
+        assert_eq!(channel.tx_pending(), framed);
+
+        // The queued bytes are exactly one Hello event frame.
+        let mut tx = [0u8; 256];
+        let n = drain_tx(&mut channel, &mut tx);
+        assert_eq!(n, framed);
+        let hello_frame = Frame::decode(&tx[..n]).unwrap();
+        assert_eq!(
+            crate::guest_control::wire::MessageType::from_raw(hello_frame.header.message_type),
+            Some(crate::guest_control::wire::MessageType::Hello)
+        );
+        assert!(hello_frame.header.flags.contains(Flags::EVENT));
+        let sent = HelloPayload::decode(hello_frame.payload).unwrap();
+        assert_eq!(sent.role, Role::Supervisor);
+        assert_eq!(sent.epoch, EPOCH);
+
+        // Feed the peer HELLO as transport bytes — console noise first,
+        // like printk text sharing the wire.
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(b"[    0.1234] guest boot noise\r\n");
+        channel.feed_rx(&hello[..hn]);
+        // The seam committed Ready inside feed_rx — no second caller step.
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(
+            channel.negotiation().negotiated_features(),
+            FEATURE_BIDIRECTIONAL_REQUESTS
+        );
+        let stats = channel.stats();
+        assert_eq!(stats.hello_accepted, 1);
+        assert_eq!(stats.ready_commits, 1);
+        assert_eq!(stats.frames, 1);
+        assert!(channel.stream_stats().dropped > 0); // console text dropped
+
+        // The same commit bound the admission layer: the carried GCP-2
+        // handshake selected 1.1 (the common version of the two HELLOs)
+        // and reached `Operational`; all three machines started.
+        assert!(channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::Operational);
+        assert_eq!(channel.handshake().selected_version(), Some(V11));
+    }
+
+    #[test]
+    fn channel_peer_hello_before_arm_is_sequencing_error() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Init);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert_eq!(channel.stats().hello_accepted, 0);
+    }
+
+    #[test]
+    fn channel_deadline_timeout_fails_closed() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(10).unwrap();
+        channel.tick(10 + TIMEOUT - 1);
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        channel.tick(10 + TIMEOUT);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        // The refusal reason is retained for the transport log.
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(crate::guest_control::adapter::AdapterError::Negotiation(
+                NegotiationError::Timeout
+            ))
+        );
+        // A late peer HELLO cannot resurrect the session.
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.stats().hello_accepted, 0);
+    }
+
+    #[test]
+    fn channel_duplicate_peer_hello_is_harmless() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        channel.feed_rx(&hello[..hn]); // byte-identical repeat
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.stats().negotiation_errors, 1); // DuplicateHello counted
+        assert_eq!(channel.stats().hello_accepted, 1);
+    }
+
+    #[test]
+    fn channel_conflicting_second_hello_fails_closed() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        let mut out = [0u8; 256];
+        let mut other = peer_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        other.instance_id = 0xCC;
+        let n = encode_hello(&other, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(crate::guest_control::adapter::AdapterError::Negotiation(
+                NegotiationError::ConflictingHello
+            ))
+        );
+        // The semantic failure tears the admission binding down exactly
+        // like `fail()` — a channel that died mid-semantics cannot keep
+        // admitting frames on the retained `Operational` state.
+        assert!(!channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::Reconnecting);
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0xE1, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().registry_requests, 1);
+        assert_eq!(channel.stats().admitted_requests, 0);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Inactive)
+        );
+    }
+
+    #[test]
+    fn channel_hello_with_unknown_feature_bit_is_rejected() {
+        // Feature-bit tampering on the wire: patch an unnegotiable bit
+        // (1<<40 — inside the extension space but unassigned in every
+        // build) into a peer HELLO. The bit fails bounded payload
+        // validation, so the frame is a malformed-wire rejection: the
+        // session is NOT failed by garbage (a noise byte must not be
+        // able to kill a negotiation — the deadline still bounds it),
+        // but it cannot advance either, and the reason is retained.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (tampered, tn) =
+            tampered_feature_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS | (1 << 40));
+        channel.feed_rx(&tampered[..tn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert_eq!(channel.stats().hello_accepted, 0);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(crate::guest_control::adapter::AdapterError::Payload(
+                crate::guest_control::wire::PayloadError::UnsupportedFeatures
+            ))
+        );
+        // The session is still bounded and honest: a subsequent *valid*
+        // peer HELLO negotiates normally — the rejected frame neither
+        // advanced nor killed the exchange.
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(
+            channel.negotiation().negotiated_features(),
+            FEATURE_BIDIRECTIONAL_REQUESTS
+        );
+    }
+
+    #[test]
+    fn channel_fail_closes_ready_session_retroactively() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        channel.fail(); // transport loss
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.negotiation().negotiated_features(), 0);
+        // The admission binding drops with it: the handshake is
+        // `Reconnecting` and nothing is admitted again.
+        assert!(!channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::Reconnecting);
+    }
+
+    #[test]
+    fn channel_tx_overflow_truncates_and_counts() {
+        // A HELLO frame is 120 B — a 64 B TX queue can only hold part of it.
+        let mut channel =
+            GuestChannel::<256, 64>::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT)
+                .unwrap();
+        channel.arm(0).unwrap();
+        assert_eq!(channel.tx_pending(), 64);
+        assert_eq!(channel.stats().tx_queued, 64);
+        assert_eq!(channel.stats().tx_dropped, 56);
+    }
+
+    #[test]
+    fn channel_clear_tx_models_fifo_reset() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        let len = channel.arm(0).unwrap();
+        assert_eq!(channel.tx_pending(), len);
+        channel.clear_tx();
+        assert_eq!(channel.tx_pending(), 0);
+        assert_eq!(channel.stats().tx_dropped, len as u64);
+        assert_eq!(channel.pop_tx(), None);
+    }
+
+    #[test]
+    fn channel_arm_after_ready_is_invalid_transition() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(
+            channel.arm(1),
+            Err(ChannelError::Adapter(
+                crate::guest_control::adapter::AdapterError::Negotiation(
+                    NegotiationError::InvalidTransition
+                )
+            ))
+        );
+    }
+
+    #[test]
+    fn channel_heartbeat_is_admitted_by_the_monitor() {
+        // A ratified event that is not HELLO flows past the negotiation
+        // seam (it is not claimed) into event admission — the telemetry
+        // monitor now owns the verdict. A heartbeat stamped at the
+        // wrong protocol version is refused `InvalidVersion`; the same
+        // shape stamped at the selected version is admitted.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+
+        let payload = HeartbeatPayload {
+            sequence: 1,
+            guest_logical_tick: 1001,
+            last_health_sequence: 0,
+        }
+        .encode()
+        .unwrap();
+        let mut buf = [0u8; 128];
+        let vn = encode_event_frame(MessageType::Heartbeat, EPOCH, &payload, V10, &mut buf).unwrap();
+        channel.feed_rx(&buf[..vn]);
+        assert_eq!(channel.stats().registry_events, 1);
+        assert_eq!(channel.stats().admitted_events, 0);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Telemetry(TelemetryError::InvalidVersion))
+        );
+
+        let n = guest_heartbeat_bytes(1, &mut buf);
+        channel.feed_rx(&buf[..n]);
+        assert_eq!(channel.stats().registry_events, 2);
+        assert_eq!(channel.stats().admitted_events, 1);
+        assert_eq!(channel.stats().hello_accepted, 1);
+    }
+
+    // ─── Negotiation edges over transport bytes ──────────────────────
+    //
+    // The checked-in agent fixture speaks exactly one correct HELLO;
+    // these are the edges a hostile, buggy, or merely late peer can put
+    // on the same wire — driven through `feed_rx`/`tick`/`arm` exactly
+    // as the SVM COM1 binding calls them. Where a machine-level twin
+    // exists in gcp_exec_tests, these pin that the transport-bound feed
+    // point delivers the same verdicts *and* retains the reason for the
+    // `[SVM][GCP] channel:` marker line (`last_negotiation_error`).
+
+    #[test]
+    fn channel_rearm_requeues_identical_hello_for_retry() {
+        // Retry semantics: the transport may re-arm while `HelloSent`
+        // (e.g. the guest missed the first emit — the 16550 only makes
+        // queued bytes visible on the next RBR read). The channel must
+        // re-queue a byte-identical frame and must NOT move the peer
+        // deadline — it bounds the negotiation window, not one emit.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        let framed = channel.arm(10).unwrap();
+        let mut first = [0u8; 256];
+        let first_len = drain_tx(&mut channel, &mut first);
+        assert_eq!(first_len, framed);
+        assert_eq!(channel.tx_pending(), 0);
+
+        let reframed = channel.arm(20).unwrap();
+        assert_eq!(reframed, framed);
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        assert_eq!(channel.negotiation().deadline(), 10 + TIMEOUT);
+        let mut second = [0u8; 256];
+        let second_len = drain_tx(&mut channel, &mut second);
+        assert_eq!(second[..second_len], first[..first_len]);
+        assert_eq!(channel.stats().tx_queued, (first_len + second_len) as u64);
+        assert_eq!(channel.stats().tx_popped, (first_len + second_len) as u64);
+        assert_eq!(channel.stats().tx_dropped, 0);
+
+        // The retransmitted emit changed nothing about the exchange:
+        // the peer HELLO still commits Ready on the original deadline.
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.stats().ready_commits, 1);
+        assert_eq!(channel.stats().negotiation_errors, 0);
+    }
+
+    #[test]
+    fn channel_peer_claiming_supervisor_role_fails_closed() {
+        // A peer HELLO claiming our own role is contradictory: the seam
+        // fails closed on the wire and retains InvalidRole as the reason.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut usurper = peer_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        usurper.role = Role::Supervisor;
+        let mut out = [0u8; 256];
+        let n = encode_hello(&usurper, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.stats().hello_accepted, 0);
+        assert_eq!(channel.stats().ready_commits, 0);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(NegotiationError::InvalidRole))
+        );
+        // Terminal: a well-formed peer HELLO cannot resurrect the session.
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.stats().hello_accepted, 0);
+        assert_eq!(channel.stats().negotiation_errors, 2);
+        // The usurper HELLO never reached the admission layer either —
+        // the handshake still sits at `LocalHelloReady`, unbound.
+        assert!(!channel.admission_bound());
+    }
+
+    #[test]
+    fn channel_stale_epoch_peer_hello_fails_closed() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut stale = peer_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        stale.epoch = EPOCH - 1;
+        let mut out = [0u8; 256];
+        let n = encode_hello(&stale, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(NegotiationError::StaleEpoch))
+        );
+    }
+
+    #[test]
+    fn channel_future_epoch_peer_hello_fails_closed() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut future = peer_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        future.epoch = EPOCH + 1;
+        let mut out = [0u8; 256];
+        let n = encode_hello(&future, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(NegotiationError::FutureEpoch))
+        );
+    }
+
+    #[test]
+    fn channel_tick_regression_is_counted_and_survivable() {
+        // The SVM binding feeds exit counts as logical ticks; a counter
+        // glitch must be visible (counted, reason retained) without
+        // killing or perturbing the session — the committed deadline
+        // still bounds the exchange from the arm tick.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(10).unwrap();
+        channel.tick(9); // logical clock moved backwards
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(
+                NegotiationError::TickWentBackwards
+            ))
+        );
+        // In-window ticks still behave; the session completes normally.
+        channel.tick(10 + TIMEOUT - 1);
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.stats().ready_commits, 1);
+    }
+
+    #[test]
+    fn channel_disjoint_version_offers_still_commit_features() {
+        // Layering boundary: this seam negotiates *capability bits*, not
+        // versions — HELLOs only advertise ranges. A peer whose range
+        // cannot produce a common version still reaches Ready here; the
+        // GCP-2 `Handshake::begin_negotiation` rejects the pairing via
+        // `select_version` (state.rs), so no operational session can ever
+        // bind to a negotiated set the two sides cannot speak. These
+        // assertions pin that split so a future change cannot silently
+        // move version binding into the capability seam (or vice versa).
+
+        // Same major, disjoint minor ranges: commits the shared feature,
+        // yet `select_version` finds no common version.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut peer = peer_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        peer.versions = VersionRange::new(Version { major: 1, minor: 5 }, Version {
+            major: 1,
+            minor: 9,
+        });
+        peer.minimum_acceptable = Version { major: 1, minor: 5 };
+        let mut out = [0u8; 256];
+        let n = encode_hello(&peer, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(
+            channel.negotiation().negotiated_features(),
+            FEATURE_BIDIRECTIONAL_REQUESTS
+        );
+        assert_eq!(channel.stats().negotiation_errors, 0);
+        let local = channel.negotiation().local_hello();
+        let accepted = channel.negotiation().peer_hello().unwrap();
+        assert_eq!(
+            select_version(
+                local.versions,
+                local.minimum_acceptable,
+                accepted.versions,
+                accepted.minimum_acceptable,
+            ),
+            Err(VersionSelectionError::NoCommonVersion)
+        );
+        // And because no version can be selected, the admission layer
+        // stays unbound — the handshake never left `HelloExchanged` —
+        // so every later frame is refused `Inactive` even though the
+        // capability seam committed `Ready`. Fail-closed.
+        assert!(!channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::HelloExchanged);
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0x6001, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().registry_requests, 1);
+        assert_eq!(channel.stats().admitted_requests, 0);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Inactive)
+        );
+
+        // Overlapping range but peer floor above our ceiling: features
+        // still commit; the handshake refuses with MinimumNotMet.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut peer = peer_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        peer.versions = VersionRange::new(Version { major: 1, minor: 0 }, Version {
+            major: 1,
+            minor: 9,
+        });
+        peer.minimum_acceptable = Version { major: 1, minor: 7 };
+        let n = encode_hello(&peer, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        let local = channel.negotiation().local_hello();
+        let accepted = channel.negotiation().peer_hello().unwrap();
+        assert_eq!(
+            select_version(
+                local.versions,
+                local.minimum_acceptable,
+                accepted.versions,
+                accepted.minimum_acceptable,
+            ),
+            Err(VersionSelectionError::MinimumNotMet)
+        );
+        assert!(!channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::HelloExchanged);
+
+        // Disjoint major: a 2.0-only peer must advertise zero features
+        // (max.minor == 0 forbids a feature word), so nothing commits —
+        // and again `select_version` is where the pairing dies.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut peer = peer_hello(0);
+        peer.versions = VersionRange::new(Version { major: 2, minor: 0 }, Version {
+            major: 2,
+            minor: 0,
+        });
+        peer.minimum_acceptable = Version { major: 2, minor: 0 };
+        let n = encode_hello(&peer, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.negotiation().negotiated_features(), 0);
+        let local = channel.negotiation().local_hello();
+        let accepted = channel.negotiation().peer_hello().unwrap();
+        assert_eq!(
+            select_version(
+                local.versions,
+                local.minimum_acceptable,
+                accepted.versions,
+                accepted.minimum_acceptable,
+            ),
+            Err(VersionSelectionError::NoCommonVersion)
+        );
+        assert!(!channel.admission_bound());
+    }
+
+    #[test]
+    fn channel_hello_with_wrong_flags_is_stream_noise() {
+        // A HELLO carrying any flag combination but exactly EVENT fails
+        // the kind's flag rule at `Frame::decode` — it never reaches the
+        // negotiation seam (no frame counted, no negotiation error) and
+        // cannot poison the exchange: a clean HELLO still negotiates.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (mut malformed, mn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        malformed[10] = 0; // flags u16 LE at wire offset 10 — strip EVENT
+        malformed[11] = 0;
+        channel.feed_rx(&malformed[..mn]);
+        assert_eq!(channel.stats().stream_rejected, 1);
+        assert_eq!(channel.stats().frames, 0);
+        assert_eq!(channel.stats().negotiation_errors, 0);
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.stats().hello_accepted, 1);
+    }
+
+    #[test]
+    fn channel_two_frames_in_one_feed_are_both_consumed() {
+        // The feed loop must drain every complete frame per call: HELLO
+        // followed immediately by a ratified event in the same transport
+        // burst — exactly what a guest flushing its THR back-to-back
+        // produces.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let mut buf = [0u8; 128];
+        let hb = guest_heartbeat_bytes(1, &mut buf);
+        let mut burst = [0u8; 512];
+        burst[..hn].copy_from_slice(&hello[..hn]);
+        burst[hn..hn + hb].copy_from_slice(&buf[..hb]);
+        channel.feed_rx(&burst[..hn + hb]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.stats().frames, 2);
+        assert_eq!(channel.stats().hello_accepted, 1);
+        assert_eq!(channel.stats().registry_events, 1);
+        // The Ready commit bound admission mid-burst, so the heartbeat
+        // that shared the feed was admitted by the monitor, not merely
+        // counted.
+        assert_eq!(channel.stats().admitted_events, 1);
+        assert_eq!(channel.stats().admission_refused, 0);
+    }
+
+    // ─── Admission seam post-Ready ────────────────────────────────────
+    //
+    // `route_frame` still classifies every non-HELLO ratified frame into
+    // the Request/Response/Event audit counters — that is the audit
+    // trail — but the classified frame then meets the bound admission
+    // layer: `InboundRequestLedger` for requests,
+    // `OutboundRequestTracker` for responses, `TelemetryMonitor` for
+    // events, all keyed on a GCP-2 `Handshake` the channel derives to
+    // `Operational` (`begin_negotiation` + `confirm_negotiation` over
+    // the two HELLOs — the selection is computable without a wire
+    // `NEGOTIATE_VERSION` round trip). What that buys post-`Ready`:
+    //
+    // - every verdict the state machines own is real here:
+    //   `DuplicateIdentical`/`RequestConflict`, `OrphanResponse`,
+    //   `FeatureNotNegotiated`, `WrongDirection`, `InvalidEpoch`,
+    //   `InvalidHeader`/`InvalidVersion`, `InvalidPayload`, and the
+    //   monitor's `Stale`/`ConflictingDuplicate`;
+    // - sessions that cannot produce a common version (or a
+    //   guest-local role) never bind — every frame is refused
+    //   `Inactive`, fail-closed;
+    // - ledger-produced responses (cancel results, retained replays)
+    //   are emitted on TX — the first registry request→response round
+    //   trip on this seam;
+    // - `send_request` is the host→guest emit half: it prepares a
+    //   retained outbound record through the tracker, serializes it
+    //   with the production encoder at the selected version, and
+    //   queues the frame on TX — a peer response carrying the
+    //   allocated request id is `Accepted`/`DuplicateIdentical`/
+    //   `LateResponse`, never `OrphanResponse`;
+    // - still absent: the operation dispatcher that would complete
+    //   admitted requests — admission is not execution.
+    //
+    // Frames that intend to *pass* admission are encoded at the selected
+    // version the machines require (1.1 for these HELLOs) — `meta.
+    // version != selected` is itself a refusal verdict.
+
+    const V11: Version = Version { major: 1, minor: 1 };
+
+    /// Arms and completes negotiation, returning the channel in `Ready`
+    /// with the local HELLO still queued on TX. The supervisor-local
+    /// HELLO pair always yields a common version, so `Ready` here means
+    /// the admission layer is bound too — asserted once, centrally.
+    fn ready_channel(features: u64) -> GuestChannel {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(features), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(features);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.handshake().state(), HandshakeState::Operational);
+        assert!(channel.admission_bound());
+        channel
+    }
+
+    /// Wire bytes of a guest-originated `UNREGISTER_SERVICE` request —
+    /// a direction-correct (guest → supervisor) request kind carrying a
+    /// real schema-encoded payload at protocol 1.1 (its minimum_minor).
+    fn guest_request_bytes(request_id: u64, epoch: u64, out: &mut [u8]) -> usize {
+        let payload = UnregisterServicePayload {
+            service_id: ServiceId::new(0x515).unwrap(),
+            registration_key: ServiceRegistrationKey::new(0xCAFE_0001).unwrap(),
+            reason_code: 7,
+        }
+        .encode()
+        .unwrap();
+        encode_request_frame(
+            MessageType::UnregisterService,
+            request_id,
+            epoch,
+            &payload,
+            V11,
+            out,
+        )
+        .unwrap()
+    }
+
+    /// Wire bytes of a `SHUTDOWN_GUEST` response — the direction-correct
+    /// (guest → supervisor) answer shape to a supervisor-originated
+    /// request kind, stamped at the session's selected version (1.1) so
+    /// admission verdicts reach the correlation layer rather than
+    /// stopping at `InvalidHeader` on version.
+    fn guest_response_bytes(request_id: u64, out: &mut [u8]) -> usize {
+        let payload = ShutdownGuestResponsePayload {
+            mode: ShutdownMode::Graceful,
+            reason_code: 0xD0,
+        }
+        .encode()
+        .unwrap();
+        let mut stored = [0u8; MAX_GCP_PAYLOAD_LEN];
+        stored[..payload.len()].copy_from_slice(&payload);
+        let response = InboundResponse {
+            request_id,
+            message_type: MessageType::ShutdownGuest,
+            status: crate::guest_control::wire::StatusCode::OK,
+            payload_len: payload.len() as u8,
+            payload: stored,
+        };
+        encode_response_frame(&response, EPOCH, V11, out).unwrap()
+    }
+
+    /// Wire bytes of a guest `HEARTBEAT` telemetry event at the
+    /// session's selected version.
+    fn guest_heartbeat_bytes(sequence: u64, out: &mut [u8]) -> usize {
+        let payload = HeartbeatPayload {
+            sequence,
+            guest_logical_tick: 1000 + sequence,
+            last_health_sequence: 0,
+        }
+        .encode()
+        .unwrap();
+        encode_event_frame(MessageType::Heartbeat, EPOCH, &payload, V11, out).unwrap()
+    }
+
+    #[test]
+    fn channel_post_ready_frames_are_classified_and_accounted() {
+        // The post-Ready data surface at this seam: every ratified frame
+        // is decoded, classified, counted — and now admitted or refused
+        // by the bound ledger/tracker/monitor underneath the counters.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_SERVICE_REGISTRY);
+        let hello_len = channel.tx_pending();
+        assert_eq!(channel.stats().frames, 1);
+
+        // Direction-correct, feature-negotiated, correctly-stamped
+        // request: classified, then *admitted* — the ledger retains a
+        // record for it.
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0x1001, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().registry_requests, 1);
+        assert_eq!(channel.stats().admitted_requests, 1);
+        assert!(channel.inbound().get(0x1001).is_some());
+
+        // Direction-correct, correctly-stamped response: classified,
+        // then refused `OrphanResponse` — no outbound record exists for
+        // the id (`send_request` never ran in this test).
+        let mut resp = [0u8; 256];
+        let pn = guest_response_bytes(0x1001, &mut resp);
+        channel.feed_rx(&resp[..pn]);
+        assert_eq!(channel.stats().registry_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 0);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::OrphanResponse))
+        );
+
+        // A telemetry event: classified, then admitted by the monitor.
+        let mut hb = [0u8; 256];
+        let en = guest_heartbeat_bytes(1, &mut hb);
+        channel.feed_rx(&hb[..en]);
+        assert_eq!(channel.stats().registry_events, 1);
+        assert_eq!(channel.stats().admitted_events, 1);
+
+        // The classification verdict is structural — cross-checked
+        // against `classify_inbound` on the same wire bytes.
+        let decoded = Frame::decode(&req[..rn]).unwrap();
+        assert!(matches!(
+            crate::guest_control::adapter::classify_inbound(&decoded),
+            Ok(crate::guest_control::adapter::InboundClass::Request(_))
+        ));
+
+        // Nothing dispatched: admission is not execution, and the
+        // admitted request produced no ledger response — TX still holds
+        // only the HELLO and the session stays Ready.
+        let stats = channel.stats();
+        assert_eq!(stats.frames, 4);
+        assert_eq!(stats.negotiation_errors, 0);
+        assert_eq!(stats.exec_dispatched, 0);
+        assert_eq!(stats.admission_responses_sent, 0);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.tx_pending(), hello_len);
+    }
+
+    #[test]
+    fn channel_classification_is_structural_but_admission_is_semantic() {
+        // The classify counter still records every structurally-valid
+        // request — audit — while the bound ledger now owns the
+        // semantic verdicts the registry rows declare:
+        // `feature_dependencies` gating (`RequestError::
+        // FeatureNotNegotiated`) and session-epoch binding
+        // (`InvalidEpoch`). A `UNREGISTER_SERVICE` request, whose
+        // registry row declares a `service_registry` dependency, is
+        // refused on a session that never negotiated it; a frame
+        // stamped on a foreign epoch is refused. Same shapes, same
+        // classify count — the verdict changed owners.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        assert!(!channel
+            .negotiation()
+            .feature_negotiated(FEATURE_SERVICE_REGISTRY));
+        let hello_len = channel.tx_pending();
+
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0x2001, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().registry_requests, 1);
+        assert_eq!(channel.stats().admitted_requests, 0);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::FeatureNotNegotiated))
+        );
+
+        // Same kind, stamped on a different epoch (guest claims epoch 9
+        // against session epoch 7): the meta-epoch check precedes the
+        // direction/feature checks — refused `InvalidEpoch`.
+        let rn2 = guest_request_bytes(0x2002, EPOCH + 2, &mut req);
+        channel.feed_rx(&req[..rn2]);
+        assert_eq!(channel.stats().registry_requests, 2);
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::InvalidEpoch))
+        );
+
+        // Same kind admitted where the feature IS negotiated — the
+        // verdict rides the committed intersection, not the kind.
+        let mut registered =
+            ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_SERVICE_REGISTRY);
+        let mut req2 = [0u8; 256];
+        let rn3 = guest_request_bytes(0x2001, EPOCH, &mut req2);
+        registered.feed_rx(&req2[..rn3]);
+        assert_eq!(registered.stats().admitted_requests, 1);
+        assert!(registered.inbound().get(0x2001).is_some());
+
+        // Wrong direction: SHUTDOWN_GUEST is supervisor → guest only; a
+        // guest-originated request of that kind is refused even with
+        // BIDIRECTIONAL_REQUESTS committed (direction precedes the
+        // feature check, which the kind would fail anyway).
+        let payload = ShutdownGuestPayload {
+            mode: ShutdownMode::Graceful,
+            reason_code: 0xEE,
+        }
+        .encode()
+        .unwrap();
+        let mut dir = [0u8; 256];
+        let dn = encode_request_frame(
+            MessageType::ShutdownGuest,
+            0x2002,
+            EPOCH,
+            &payload,
+            V11,
+            &mut dir,
+        )
+        .unwrap();
+        channel.feed_rx(&dir[..dn]);
+        assert_eq!(channel.stats().registry_requests, 3);
+        assert_eq!(channel.stats().admission_refused, 3);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::WrongDirection))
+        );
+
+        assert_eq!(channel.stats().negotiation_errors, 0);
+        // Refusals are silent on the wire: the verdict lives in
+        // `last_admission_error`, not in fabricated TX bytes.
+        assert_eq!(channel.tx_pending(), hello_len);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+    }
+
+    #[test]
+    fn channel_corrupt_frame_is_stream_rejected_and_session_survives() {
+        // Header-field tampering fails `Frame::decode` inside the stream
+        // poll — `Rejected` is counted, the marker skipped, and the
+        // channel keeps its session.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0x3001, EPOCH, &mut req);
+
+        // Reserved header field (wire offset 18) flipped nonzero.
+        let mut bad = req;
+        bad[18] = 0x01;
+        channel.feed_rx(&bad[..rn]);
+        assert_eq!(channel.stats().stream_rejected, 1);
+        assert_eq!(channel.stats().frames, 1); // the HELLO only
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+
+        // Declared total_len shrunk by one byte: the header/payload
+        // length agreement fails inside `Frame::decode` (a *grown*
+        // declaration only makes the decoder wait for bytes that never
+        // come — length-prefixed streams cannot call that corrupt).
+        let mut bad2 = req;
+        let total = u32::from_le_bytes(bad2[12..16].try_into().unwrap()) - 1;
+        bad2[12..16].copy_from_slice(&total.to_le_bytes());
+        channel.feed_rx(&bad2[..rn]);
+        assert_eq!(channel.stats().stream_rejected, 2);
+        assert_eq!(channel.stats().frames, 1);
+
+        // The stream resynced past both corruptions: a clean frame
+        // still classifies (and is refused for the unnegotiated
+        // registry feature — the audit counter is the point here).
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().registry_requests, 1);
+        assert_eq!(channel.stats().frames, 2);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::FeatureNotNegotiated))
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+    }
+
+    #[test]
+    fn channel_oversized_and_giant_declared_lengths_are_skipped() {
+        // Declared lengths above the channel buffer are skipped as
+        // `oversized`; declarations above `MAX_MESSAGE_LEN` are insane
+        // and resync past the marker — neither reaches `Frame::decode`.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0x4001, EPOCH, &mut req);
+        let resyncs_before = channel.stream_stats().resyncs;
+
+        // total_len = 9000: legal per registry (< MAX_MESSAGE_LEN) but
+        // above CHANNEL_RX_CAPACITY — skipped, counted oversized.
+        let mut big = req;
+        big[12..16].copy_from_slice(&9000u32.to_le_bytes());
+        channel.feed_rx(&big[..rn]);
+        assert_eq!(channel.stream_stats().oversized, 1);
+        assert_eq!(channel.stats().stream_rejected, 0);
+        // +2: the marker skip counts one resync, and dropping the
+        // leftover garbage bytes counts another.
+        assert_eq!(channel.stream_stats().resyncs, resyncs_before + 2);
+
+        // total_len = 200_000 > MAX_MESSAGE_LEN: insane — resync only,
+        // not an oversized count.
+        let mut giant = req;
+        giant[12..16].copy_from_slice(&200_000u32.to_le_bytes());
+        channel.feed_rx(&giant[..rn]);
+        assert_eq!(channel.stream_stats().oversized, 1);
+        assert_eq!(channel.stream_stats().resyncs, resyncs_before + 4);
+        assert_eq!(channel.stats().stream_rejected, 0);
+
+        // The channel survived; a clean frame still classifies.
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().registry_requests, 1);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+    }
+
+    #[test]
+    fn channel_duplicate_orphan_and_stale_frames_meet_their_verdicts() {
+        // The classify counters still audit every frame the wire
+        // carried — but dedup, orphan-correlation, and sequence
+        // ordering are now real verdicts: the ledger recognizes the
+        // byte-identical retransmission, the tracker refuses the
+        // uncorrelated response, the monitor floors the reordered
+        // heartbeat.
+        let mut channel = ready_channel(
+            FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_SERVICE_REGISTRY,
+        );
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0x5001, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        channel.feed_rx(&req[..rn]); // byte-identical retransmission
+        assert_eq!(channel.stats().registry_requests, 2);
+        assert_eq!(channel.stats().admitted_requests, 1);
+        assert_eq!(channel.stats().duplicate_requests, 1);
+        // The duplicate replayed nothing: the parked request has no
+        // retained response yet.
+        assert_eq!(channel.stats().admission_responses_sent, 0);
+        // Still one ledger record — the retransmission was recognized,
+        // not recounted.
+        assert!(channel.inbound().get(0x5001).is_some());
+
+        // Same id, different payload → `RequestConflict`, refused.
+        let mut conflict = [0u8; 256];
+        let cn = {
+            let payload = UnregisterServicePayload {
+                service_id: ServiceId::new(0x515).unwrap(),
+                registration_key: ServiceRegistrationKey::new(0xCAFE_0002).unwrap(),
+                reason_code: 8,
+            }
+            .encode()
+            .unwrap();
+            encode_request_frame(
+                MessageType::UnregisterService,
+                0x5001,
+                EPOCH,
+                &payload,
+                V11,
+                &mut conflict,
+            )
+            .unwrap()
+        };
+        channel.feed_rx(&conflict[..cn]);
+        assert_eq!(channel.stats().registry_requests, 3);
+        assert_eq!(channel.stats().admitted_requests, 1);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::RequestConflict))
+        );
+
+        // A response correlated to a request this channel never sent —
+        // the outbound tracker is bound now, and there is no record:
+        // `OrphanResponse`, refused, counted.
+        let mut resp = [0u8; 256];
+        let pn = guest_response_bytes(0xBEEF, &mut resp);
+        channel.feed_rx(&resp[..pn]);
+        assert_eq!(channel.stats().registry_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 0);
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::OrphanResponse))
+        );
+        assert!(channel.outbound().get(0xBEEF).is_none());
+
+        // Heartbeat sequence 9 then 4 — the monitor keeps the floor:
+        // 9 is admitted with new content, 4 is `Stale` (safely ignored,
+        // not a refusal, not a recount).
+        let mut hb = [0u8; 256];
+        let h9 = guest_heartbeat_bytes(9, &mut hb);
+        channel.feed_rx(&hb[..h9]);
+        let h4 = guest_heartbeat_bytes(4, &mut hb);
+        channel.feed_rx(&hb[..h4]);
+        assert_eq!(channel.stats().registry_events, 2);
+        assert_eq!(channel.stats().admitted_events, 1);
+        assert_eq!(channel.stats().stale_events, 1);
+        assert_eq!(channel.stats().admission_refused, 2);
+
+        // Byte-identical heartbeat retransmission → `DuplicateIdentical`.
+        let h9b = guest_heartbeat_bytes(9, &mut hb);
+        channel.feed_rx(&hb[..h9b]);
+        assert_eq!(channel.stats().registry_events, 3);
+        assert_eq!(channel.stats().duplicate_events, 1);
+        assert_eq!(channel.stats().admitted_events, 1);
+
+        assert_eq!(channel.stats().negotiation_errors, 0);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+    }
+
+    #[test]
+    fn channel_registry_payload_schema_is_an_admission_verdict() {
+        // VGCP v1 frames carry no CRC: `Frame::decode` stays structural
+        // — header lengths, flags, reserved-zero fields — but the
+        // *payload* now meets a consumer: `admit_request` runs the
+        // kind's schema decoder and a corruption is the ledger's
+        // `InvalidPayload` verdict, refused with the reason retained.
+        // The frame is still counted at classify — audit — the verdict
+        // is new. (Extension classification under `gcp-exec` decodes
+        // payloads at its own seam — see
+        // `channel_exec_payload_corruption_is_an_exec_error`.)
+        let mut channel = ready_channel(
+            FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_SERVICE_REGISTRY,
+        );
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0xA001, EPOCH, &mut req);
+
+        // Corrupt inside the payload (base header is 64 B): zeroing the
+        // registration key makes the payload schema-invalid — the frame
+        // itself stays structurally valid.
+        req[64 + 8..64 + 16].copy_from_slice(&[0u8; 8]);
+        assert!(Frame::decode(&req[..rn]).is_ok());
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().registry_requests, 1);
+        assert_eq!(channel.stats().admitted_requests, 0);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(channel.stats().stream_rejected, 0);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::InvalidPayload(
+                crate::guest_control::wire::PayloadError::InvalidRegistrationKey
+            )))
+        );
+
+        // Proof the corruption is real: the schema decoder rejects the
+        // same bytes — the verdict the ledger now reports.
+        assert_eq!(
+            UnregisterServicePayload::decode(&req[64..rn]),
+            Err(crate::guest_control::wire::PayloadError::InvalidRegistrationKey)
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+    }
+
+    #[test]
+    fn channel_ready_session_ignores_negotiation_deadline() {
+        // The armed deadline bounds the HELLO exchange only — a `Ready`
+        // session's lifetime is the transport's, so ticks far past the
+        // deadline are inert.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.tick(TIMEOUT + 5000);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.stats().negotiation_errors, 0);
+        channel.tick(u64::MAX - 1);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.stats().negotiation_errors, 0);
+    }
+
+    #[test]
+    fn channel_shutdown_request_is_refused_and_never_closes_the_channel() {
+        // A `SHUTDOWN_GUEST` *request* arriving guest→host is the wrong
+        // direction for the kind (registry: supervisor→guest) — the
+        // ledger now owns that `WrongDirection` refusal. And the point
+        // is stronger than direction: no inbound wire kind can close
+        // this channel — refusal is a verdict, not a teardown. Only
+        // the transport owner's `fail()` ends the session.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let tx_before = channel.tx_pending();
+        let payload = ShutdownGuestPayload {
+            mode: ShutdownMode::Graceful,
+            reason_code: 0x5D01,
+        }
+        .encode()
+        .unwrap();
+        let mut out = [0u8; 256];
+        let n = encode_request_frame(
+            MessageType::ShutdownGuest,
+            0x7001,
+            EPOCH,
+            &payload,
+            V10,
+            &mut out,
+        )
+        .unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.stats().registry_requests, 1);
+        assert_eq!(channel.stats().admitted_requests, 0);
+        assert_eq!(channel.stats().admission_refused, 1);
+        // The direction check precedes the version check inside the
+        // ledger — the V10 stamp never gets to matter.
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::WrongDirection))
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel
+            .negotiation()
+            .feature_negotiated(FEATURE_BIDIRECTIONAL_REQUESTS));
+        // Refusals fabricate no bytes: the verdict lives in
+        // `last_admission_error`, TX is untouched.
+        assert_eq!(channel.tx_pending(), tx_before);
+    }
+
+    #[test]
+    fn channel_frames_after_fail_are_counted_and_refused_inactive() {
+        // `fail()` closes the negotiation terminally AND drops the
+        // admission binding — the handshake falls to `Reconnecting`,
+        // in-flight records terminalize. Inbound ratified frames are
+        // still decoded and counted (the audit trail records what the
+        // wire did), but the admission layer refuses each one
+        // `Inactive`: fail-closed, nothing reaches a dead machine.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.fail();
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert_eq!(channel.negotiation().negotiated_features(), 0);
+        assert!(!channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::Reconnecting);
+
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0x8001, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().registry_requests, 1);
+        assert_eq!(channel.stats().admitted_requests, 0);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Inactive)
+        );
+
+        // A HELLO to the dead machine is a negotiation error, not a
+        // resurrection (hello_accepted stays at the setup HELLO's one);
+        // `arm` refuses outright.
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert_eq!(channel.stats().hello_accepted, 1);
+        assert_eq!(
+            channel.arm(0),
+            Err(ChannelError::Adapter(AdapterError::Negotiation(
+                NegotiationError::InvalidTransition
+            )))
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+    }
+
+    #[test]
+    fn channel_pre_ready_request_is_classified_and_refused_inactive() {
+        // A data frame before `Ready` is decoded and counted like any
+        // other structurally-valid frame — audit — then refused
+        // `Inactive`: with no operational binding there is nothing to
+        // admit it into. The refusal poisons nothing: the negotiation
+        // commits normally when the peer HELLO finally arrives. For
+        // extension kinds the pre-Ready verdict is louder — the
+        // on-wire INVALID_STATE refusal covered below.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        assert!(!channel.admission_bound());
+
+        // Even in `Init` — before the local HELLO exists — the frame
+        // is counted and refused; the negotiation is untouched.
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0x9001, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().registry_requests, 1);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Inactive)
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Init);
+        assert_eq!(channel.stats().negotiation_errors, 0);
+        assert_eq!(channel.tx_pending(), 0);
+
+        // During `HelloSent` the same holds; the exchange then commits
+        // normally — the early bytes neither helped nor hurt it — and
+        // the `Ready` commit binds admission.
+        channel.arm(0).unwrap();
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().registry_requests, 2);
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(channel.stats().ready_commits, 1);
+        assert_eq!(channel.stats().negotiation_errors, 0);
+        assert!(channel.admission_bound());
+    }
+
+    #[test]
+    fn channel_cancel_request_gets_a_ledger_response_on_the_wire() {
+        // The first ratified request/response round trip on this seam:
+        // a `CANCEL_REQUEST` against a parked ledger record produces a
+        // real `CancelResponsePayload` — encoded by the ledger, queued
+        // on TX at the session's selected version. Refusals stay
+        // silent; ledger-produced answers are bytes.
+        let mut channel =
+            ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_SERVICE_REGISTRY);
+        let hello_len = channel.tx_pending();
+
+        // Park a request in the ledger.
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0xA1, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().admitted_requests, 1);
+        assert_eq!(channel.tx_pending(), hello_len);
+
+        // Cancel it — the payload pins the target's fingerprint, so the
+        // ledger can prove the cancellation names the exact request.
+        let target_payload = UnregisterServicePayload {
+            service_id: ServiceId::new(0x515).unwrap(),
+            registration_key: ServiceRegistrationKey::new(0xCAFE_0001).unwrap(),
+            reason_code: 7,
+        }
+        .encode()
+        .unwrap();
+        let cancel = CancelRequestPayload {
+            target_request_id: 0xA1,
+            target_message_type: MessageType::UnregisterService,
+            reason_code: 0xC1,
+            target_fingerprint: request_fingerprint(
+                MessageType::UnregisterService,
+                &target_payload,
+            ),
+        }
+        .encode()
+        .unwrap();
+        let mut cbuf = [0u8; 256];
+        let cn = encode_request_frame(
+            MessageType::CancelRequest,
+            0xC1,
+            EPOCH,
+            &cancel,
+            V11,
+            &mut cbuf,
+        )
+        .unwrap();
+        channel.feed_rx(&cbuf[..cn]);
+        assert_eq!(channel.stats().admitted_requests, 2);
+        assert_eq!(channel.stats().admission_refused, 0);
+        assert_eq!(channel.stats().admission_responses_sent, 1);
+        assert!(channel.tx_pending() > hello_len);
+
+        // The queued frame is a RESPONSE-flagged CancelRequest answer
+        // for correlation id 0xC1 reporting `Accepted` on target 0xA1 —
+        // and it is stamped at the session's selected version.
+        let mut tx = [0u8; 512];
+        let tn = drain_tx(&mut channel, &mut tx);
+        let response = Frame::decode(&tx[hello_len..tn]).unwrap();
+        assert!(response.header.flags.contains(Flags::RESPONSE));
+        assert_eq!(response.header.request_id, 0xC1);
+        assert_eq!(
+            response.header.message_type,
+            MessageType::CancelRequest as u16
+        );
+        assert_eq!(
+            response.header.status,
+            crate::guest_control::wire::StatusCode::OK
+        );
+        let result = CancelResponsePayload::decode(response.payload).unwrap();
+        assert_eq!(result.target_request_id, 0xA1);
+        assert_eq!(result.result, CancelResult::Accepted);
+
+        // Byte-identical retransmission of the cancel: the ledger
+        // recognizes the duplicate and *replays* the retained response —
+        // idempotent delivery, the counter stays at one record.
+        channel.feed_rx(&cbuf[..cn]);
+        assert_eq!(channel.stats().duplicate_requests, 1);
+        assert_eq!(channel.stats().admitted_requests, 2);
+        assert_eq!(channel.stats().admission_responses_sent, 2);
+        let tn2 = drain_tx(&mut channel, &mut tx);
+        assert_eq!(tn2, tn - hello_len);
+        assert_eq!(
+            Frame::decode(&tx[..tn2]).unwrap().header.request_id,
+            0xC1
+        );
+    }
+
+    // ─── Host → guest emit seam (send_request) ──────────────────────
+    //
+    // `send_request` is the emit half the admission seam lacked: the
+    // channel prepares a retained `OutboundRequest` through the
+    // tracker (its own direction/feature/kind/schema verdicts),
+    // serializes it with `encode_request` at the selected version,
+    // queues the frame on TX, and drives the record to `Pending`.
+    // From there a peer response carrying the allocated request id is
+    // the tracker's own verdict — `Accepted`, `DuplicateIdentical`,
+    // `LateResponse` — while an id that was never sent stays
+    // `OrphanResponse`. Sends are refused `Inactive` until the binding
+    // exists and after it dies.
+
+    /// Schema-encoded `SHUTDOWN_GUEST` body matching the response the
+    /// `guest_response_bytes` helper fabricates (the response must
+    /// echo the request's mode + reason_code to correlate).
+    fn shutdown_request_payload() -> [u8; 16] {
+        ShutdownGuestPayload {
+            mode: ShutdownMode::Graceful,
+            reason_code: 0xD0,
+        }
+        .encode()
+        .unwrap()
+    }
+
+    #[test]
+    fn channel_send_request_emits_wire_frame_and_response_admits() {
+        // send → response round trip, host-originated for the first
+        // time on this seam: the emitted bytes are a real request
+        // frame on TX, the record is live, and the correlated guest
+        // response ADMITS — `Accepted`, record completed.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let hello_len = channel.tx_pending();
+
+        let payload = shutdown_request_payload();
+        let id = channel
+            .send_request(MessageType::ShutdownGuest, &payload, 1_000)
+            .unwrap();
+        assert_eq!(channel.stats().sent_requests, 1);
+        assert_eq!(channel.stats().send_refused, 0);
+
+        // The queued bytes are exactly one request frame after the
+        // HELLO: right kind, the allocated id, session epoch, no
+        // flags, the selected version, byte-identical payload.
+        let mut tx = [0u8; 512];
+        let total = drain_tx(&mut channel, &mut tx);
+        let frame = Frame::decode(&tx[hello_len..total]).unwrap();
+        assert_eq!(frame.header.message_type, MessageType::ShutdownGuest as u16);
+        assert_eq!(frame.header.request_id, id);
+        assert_eq!(frame.header.epoch, EPOCH);
+        assert_eq!(frame.header.flags, Flags::empty());
+        assert_eq!((frame.header.major, frame.header.minor), (1, 1));
+        assert_eq!(frame.payload, &payload[..]);
+
+        // The retained record is live and awaiting the response.
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::Pending);
+        assert_eq!(record.kind, MessageType::ShutdownGuest);
+        assert_eq!(record.epoch, EPOCH);
+
+        // The peer's response — echoing the request fields as the
+        // shutdown schema requires — is admitted `Accepted`.
+        let mut resp = [0u8; 256];
+        let rn = guest_response_bytes(id, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().registry_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 1);
+        assert_eq!(channel.stats().admission_refused, 0);
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(
+            record.state,
+            OutboundRequestState::Completed(crate::guest_control::wire::StatusCode::OK)
+        );
+    }
+
+    #[test]
+    fn channel_response_for_never_sent_id_is_still_orphan() {
+        // Registered outbound records do not weaken correlation: a
+        // response naming an id that was never sent is `OrphanResponse`
+        // even while a real record is outstanding.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let id = channel
+            .send_request(
+                MessageType::ShutdownGuest,
+                &shutdown_request_payload(),
+                1_000,
+            )
+            .unwrap();
+
+        // Adjacent to the allocated id but never emitted.
+        let mut resp = [0u8; 256];
+        let rn = guest_response_bytes(id + 1, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().registry_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 0);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::OrphanResponse))
+        );
+        // The sent record is untouched — still pending.
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Pending
+        );
+    }
+
+    #[test]
+    fn channel_send_request_before_ready_is_refused_inactive() {
+        // Send is fail-closed on the binding, not just on the machine
+        // state: no record is allocated, no bytes are queued, and the
+        // refusal is retained exactly like an inbound verdict.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        let payload = shutdown_request_payload();
+        assert_eq!(
+            channel.send_request(MessageType::ShutdownGuest, &payload, 1_000),
+            Err(ChannelError::Admission(AdmissionError::Inactive))
+        );
+        assert_eq!(channel.stats().send_refused, 1);
+        assert_eq!(channel.stats().sent_requests, 0);
+        assert_eq!(channel.tx_pending(), 0);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Inactive)
+        );
+        assert!(channel.outbound().get(1).is_none());
+
+        // Still refused while the HELLO exchange is in flight.
+        channel.arm(0).unwrap();
+        let tx_len = channel.tx_pending();
+        assert_eq!(
+            channel.send_request(MessageType::ShutdownGuest, &payload, 1_000),
+            Err(ChannelError::Admission(AdmissionError::Inactive))
+        );
+        assert_eq!(channel.stats().send_refused, 2);
+        assert_eq!(channel.tx_pending(), tx_len); // nothing added
+
+        // And refused again once the session dies post-Ready.
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert!(channel.admission_bound());
+        channel.fail();
+        assert_eq!(
+            channel.send_request(MessageType::ShutdownGuest, &payload, 1_000),
+            Err(ChannelError::Admission(AdmissionError::Inactive))
+        );
+        assert_eq!(channel.stats().send_refused, 3);
+    }
+
+    #[test]
+    fn channel_send_request_passes_through_the_trackers_verdicts() {
+        // No parallel admission logic on the emit side either: a kind
+        // the supervisor may not originate is the tracker's
+        // `WrongDirection` — refused before a record is allocated —
+        // and a schema-invalid body for a sendable kind is its
+        // `InvalidPayload`. Nothing reaches TX.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_SERVICE_REGISTRY);
+        let tx_len = channel.tx_pending();
+        let payload = UnregisterServicePayload {
+            service_id: ServiceId::new(0x515).unwrap(),
+            registration_key: ServiceRegistrationKey::new(0xCAFE_0001).unwrap(),
+            reason_code: 7,
+        }
+        .encode()
+        .unwrap();
+        assert_eq!(
+            channel.send_request(MessageType::UnregisterService, &payload, 1_000),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::WrongDirection
+            )))
+        );
+        assert_eq!(channel.stats().send_refused, 1);
+        assert_eq!(channel.stats().sent_requests, 0);
+        assert_eq!(channel.tx_pending(), tx_len);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::WrongDirection))
+        );
+
+        // Wrong byte count for the shutdown schema → InvalidPayload.
+        assert!(matches!(
+            channel.send_request(MessageType::ShutdownGuest, &[0xFF; 4], 1_000),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::InvalidPayload(_)
+            )))
+        ));
+        assert_eq!(channel.stats().send_refused, 2);
+        assert_eq!(channel.tx_pending(), tx_len);
+    }
+
+    #[test]
+    fn channel_send_duplicate_payloads_allocate_distinct_outstanding() {
+        // Duplicate outstanding: two sends carrying byte-identical
+        // schema bytes allocate distinct live records — correlation is
+        // by request id, never by content. Each response binds to its
+        // own record, and replays meet the tracker's own verdicts.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let payload = shutdown_request_payload();
+        let a = channel
+            .send_request(MessageType::ShutdownGuest, &payload, 1_000)
+            .unwrap();
+        let b = channel
+            .send_request(MessageType::ShutdownGuest, &payload, 1_000)
+            .unwrap();
+        assert_ne!(a, b);
+        assert_eq!(channel.stats().sent_requests, 2);
+        assert_eq!(
+            channel.outbound().get(a).unwrap().state,
+            OutboundRequestState::Pending
+        );
+        assert_eq!(
+            channel.outbound().get(b).unwrap().state,
+            OutboundRequestState::Pending
+        );
+
+        // Responses may arrive out of order — each admits on its own id.
+        let mut resp = [0u8; 256];
+        let rb = guest_response_bytes(b, &mut resp);
+        channel.feed_rx(&resp[..rb]);
+        let ra = guest_response_bytes(a, &mut resp);
+        channel.feed_rx(&resp[..ra]);
+        assert_eq!(channel.stats().admitted_responses, 2);
+        assert_eq!(channel.stats().admission_refused, 0);
+        assert_eq!(
+            channel.outbound().get(b).unwrap().state,
+            OutboundRequestState::Completed(crate::guest_control::wire::StatusCode::OK)
+        );
+
+        // A byte-identical replay of A's response is the tracker's
+        // `DuplicateIdentical` — idempotent, not a re-admission.
+        channel.feed_rx(&resp[..ra]);
+        assert_eq!(channel.stats().duplicate_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 2);
+
+        // A *conflicting* replay against completed B (same id and kind,
+        // different status) is refused `ConflictingResponse`.
+        let sp = ShutdownGuestResponsePayload {
+            mode: ShutdownMode::Graceful,
+            reason_code: 0xD0,
+        }
+        .encode()
+        .unwrap();
+        let mut stored = [0u8; MAX_GCP_PAYLOAD_LEN];
+        stored[..sp.len()].copy_from_slice(&sp);
+        let conflicting = InboundResponse {
+            request_id: b,
+            message_type: MessageType::ShutdownGuest,
+            status: crate::guest_control::wire::StatusCode::CANCELLED,
+            payload_len: sp.len() as u8,
+            payload: stored,
+        };
+        let mut conf = [0u8; 256];
+        let cn = encode_response_frame(&conflicting, EPOCH, V11, &mut conf).unwrap();
+        channel.feed_rx(&conf[..cn]);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::ConflictingResponse))
+        );
+    }
+
+    #[test]
+    fn channel_send_request_deadline_expires_on_tick() {
+        // The response deadline rides the same logical clock as the
+        // negotiation deadline: `tick` at the boundary expires the
+        // live record (`Pending → OutcomeUnknown`), and a response
+        // arriving afterwards is the tracker's `LateResponse` —
+        // recorded on the record, never re-admitted.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let id = channel
+            .send_request(MessageType::ShutdownGuest, &shutdown_request_payload(), 60)
+            .unwrap();
+
+        channel.tick(59);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Pending
+        );
+        channel.tick(60);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::OutcomeUnknown
+        );
+
+        // The late response is recorded (status lands on the record)
+        // but it is not a fresh completion.
+        let mut resp = [0u8; 256];
+        let rn = guest_response_bytes(id, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().registry_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 0);
+        assert_eq!(channel.stats().late_responses, 1);
+        assert_eq!(channel.stats().admission_refused, 0);
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::OutcomeUnknown);
+        assert_eq!(
+            record.response_status,
+            Some(crate::guest_control::wire::StatusCode::OK)
+        );
+
+        // A send whose deadline already elapsed on the caller clock is
+        // refused `InvalidDeadline` at send time — the tracker's own
+        // verdict, fail-closed before a record is retained.
+        assert_eq!(
+            channel.send_request(MessageType::ShutdownGuest, &shutdown_request_payload(), 60),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::InvalidDeadline
+            )))
+        );
+    }
+
+    #[test]
+    fn channel_send_request_truncated_by_tx_queue_is_not_sent() {
+        // A send the TX queue cannot hold is a fragment on the wire —
+        // never a valid frame to the peer. The channel terminalizes
+        // the record `NotSent` and refuses `TransportLost`: no live
+        // record may correlate a response to bytes never delivered.
+        let mut channel =
+            GuestChannel::<256, 100>::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT)
+                .unwrap();
+        channel.arm(0).unwrap(); // 120 B HELLO into a 100 B queue — full
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert!(channel.admission_bound());
+        assert_eq!(channel.tx_pending(), 100);
+
+        let send = channel.send_request(
+            MessageType::ShutdownGuest,
+            &shutdown_request_payload(),
+            1_000,
+        );
+        assert_eq!(
+            send,
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::TransportLost
+            )))
+        );
+        assert_eq!(channel.stats().sent_requests, 0);
+        assert_eq!(channel.stats().send_refused, 1);
+        // The whole frame dropped; the record exists but is terminal —
+        // a response to it is refused `InvalidTransition`, not admitted.
+        assert_eq!(channel.stats().tx_dropped, 20 + 80);
+        assert_eq!(
+            channel.outbound().get(1).unwrap().state,
+            OutboundRequestState::NotSent
+        );
+        let mut resp = [0u8; 256];
+        let rn = guest_response_bytes(1, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admitted_responses, 0);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::InvalidTransition))
+        );
+    }
+
+    #[test]
+    fn channel_telemetry_conflicting_duplicate_is_refused() {
+        // The monitor owns sequence-integrity verdicts: the same
+        // sequence number carrying different content is not a duplicate
+        // and not progress — `ConflictingDuplicate`, refused.
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let mut hb = [0u8; 128];
+        let h1 = guest_heartbeat_bytes(7, &mut hb);
+        channel.feed_rx(&hb[..h1]);
+        assert_eq!(channel.stats().admitted_events, 1);
+
+        // Same sequence, different guest logical tick → conflict.
+        let payload = HeartbeatPayload {
+            sequence: 7,
+            guest_logical_tick: 9999,
+            last_health_sequence: 0,
+        }
+        .encode()
+        .unwrap();
+        let n = encode_event_frame(MessageType::Heartbeat, EPOCH, &payload, V11, &mut hb).unwrap();
+        channel.feed_rx(&hb[..n]);
+        assert_eq!(channel.stats().registry_events, 2);
+        assert_eq!(channel.stats().admitted_events, 1);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Telemetry(
+                TelemetryError::ConflictingDuplicate
+            ))
+        );
+    }
+
+    #[test]
+    fn channel_guest_side_role_stays_unbound_and_refuses() {
+        // A channel armed with a guest-local HELLO can still complete
+        // the capability exchange (`Ready` commits shared bits), but
+        // the admission layer cannot self-select a version — the
+        // guest-side `NEGOTIATE_VERSION` receive path is not wired at
+        // this seam — so `bind` fails closed and every ratified frame
+        // is refused `Inactive`.
+        let mut local = local_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        local.role = Role::GuestAgent;
+        let mut peer = peer_hello(FEATURE_BIDIRECTIONAL_REQUESTS);
+        peer.role = Role::Supervisor;
+        let mut channel: GuestChannel = GuestChannel::new(local, TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut out = [0u8; 256];
+        let n = encode_hello(&peer, &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(!channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::HelloExchanged);
+
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0xB1, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().registry_requests, 1);
+        assert_eq!(channel.stats().admitted_requests, 0);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Inactive)
+        );
+    }
+
+    /// Under `gcp-exec` the exec seam performs the channel's only real
+    /// request/response round trip: every admitted `EXEC_COMMAND` queues
+    /// exactly one ENOSYS result on TX, in request order.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_exec_round_trips_answer_in_request_order() {
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        let mut cmd = [0u8; 256];
+        let a = exec_command_bytes(0xAA01, &mut cmd);
+        channel.feed_rx(&cmd[..a]);
+        let b = exec_command_bytes(0xBB02, &mut cmd);
+        channel.feed_rx(&cmd[..b]);
+        assert_eq!(channel.stats().exec_dispatched, 2);
+
+        // TX = HELLO, then result 0xAA01, then result 0xBB02 — each
+        // sliced by its own header total_len (LE at offset 12).
+        let mut tx = [0u8; 1024];
+        let total = drain_tx(&mut channel, &mut tx);
+        let hello_len = u32::from_le_bytes(tx[12..16].try_into().unwrap()) as usize;
+        let first_len =
+            u32::from_le_bytes(tx[hello_len + 12..hello_len + 16].try_into().unwrap()) as usize;
+        let first = Frame::decode(&tx[hello_len..hello_len + first_len]).unwrap();
+        assert_eq!(first.header.request_id, 0xAA01);
+        assert_eq!(first.header.status, StatusCode::OK);
+        let second = Frame::decode(&tx[hello_len + first_len..total]).unwrap();
+        assert_eq!(second.header.request_id, 0xBB02);
+        assert_eq!(second.header.status, StatusCode::OK);
+    }
+
+    /// The stub answers every well-formed admitted command — request-id
+    /// dedup is the ledger's `DuplicateRequest` verdict, unbound here.
+    /// A byte-identical retransmission produces a second on-wire result.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_exec_duplicate_request_id_is_answered_again() {
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0xD00D, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        channel.feed_rx(&cmd[..cn]); // byte-identical retransmission
+        assert_eq!(channel.stats().exec_dispatched, 2);
+
+        let mut tx = [0u8; 1024];
+        let total = drain_tx(&mut channel, &mut tx);
+        let hello_len = u32::from_le_bytes(tx[12..16].try_into().unwrap()) as usize;
+        let first_len =
+            u32::from_le_bytes(tx[hello_len + 12..hello_len + 16].try_into().unwrap()) as usize;
+        let first = Frame::decode(&tx[hello_len..hello_len + first_len]).unwrap();
+        let second = Frame::decode(&tx[hello_len + first_len..total]).unwrap();
+        assert_eq!(first.header.request_id, 0xD00D);
+        assert_eq!(second.header.request_id, 0xD00D);
+    }
+
+    /// Contrast with ratified kinds: extension classification decodes
+    /// the payload (`ExecCommand::decode`) at this seam — a corrupted
+    /// command head is an exec error, not a counted admission.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_exec_payload_corruption_is_an_exec_error() {
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0xB001, &mut cmd);
+        // Zero the exec_token (payload starts at offset 64): the
+        // command-head validator refuses a zero token.
+        cmd[64..72].copy_from_slice(&[0u8; 8]);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.stats().exec_errors, 1);
+        assert_eq!(channel.stats().exec_dispatched, 0);
+        assert_eq!(channel.stats().registry_requests, 0);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+    }
+
+    /// Negotiating `guest_exec` adds the extension surface; ratified
+    /// kinds still classify through the registry counters — the two
+    /// surfaces coexist on one wire.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_registry_frame_on_exec_session_still_classifies() {
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0xE001, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().registry_requests, 1);
+        assert_eq!(channel.stats().exec_observed, 0);
+        assert_eq!(channel.stats().exec_errors, 0);
+        assert_eq!(channel.stats().exec_dispatched, 0);
+    }
+
+    // ─── Extension-frame refusal/admission on the wire ─────────────────
+
+    /// Builds a raw `EXEC_COMMAND` request frame via the shipped header
+    /// API (independent of `gcp-exec`: the kind is just a number here).
+    #[cfg(feature = "gcp-exec")]
+    fn exec_command_bytes(request_id: u64, out: &mut [u8]) -> usize {
+        // Minimal well-formed argv payload: exec_token + flags + one arg.
+        let args: [&[u8]; 1] = [b"/bin/true"];
+        let spec = crate::gcp_exec::ExecCommandSpec {
+            exec_token: 0xE0E0_0001,
+            flags: crate::gcp_exec::EXEC_FLAG_STDOUT,
+            timeout_ms: 1000,
+            args: &args,
+        };
+        crate::guest_control::exec::encode_exec_command_frame(&spec, request_id, EPOCH, V10, out)
+            .unwrap()
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_pre_ready_exec_request_gets_invalid_state_on_wire() {
+        // Decision (proposal §6): a well-formed EXEC_COMMAND request
+        // arriving before the feature is committed gets an on-wire
+        // INVALID_STATE refusal, not silence.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0x1234, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        // Refused: nothing dispatched, one INVALID_STATE queued.
+        assert_eq!(channel.stats().exec_dispatched, 0);
+        assert_eq!(channel.stats().refusal_frames_sent, 1);
+        assert_eq!(channel.stats().refused_silent, 0);
+        let mut tx = [0u8; 256];
+        let total = drain_tx(&mut channel, &mut tx);
+        // TX holds two frames back-to-back; the first frame's length is
+        // the header's total_len field (LE at offset 12 — same wire
+        // offset the StreamDecoder reads).
+        let hello_len = u32::from_le_bytes(tx[12..16].try_into().unwrap()) as usize;
+        let hello = Frame::decode(&tx[..hello_len]).unwrap();
+        assert_eq!(hello.header.total_len as usize, hello_len);
+        let refusal = Frame::decode(&tx[hello_len..total]).unwrap();
+        assert_eq!(
+            refusal.header.message_type,
+            crate::gcp_exec::EXEC_COMMAND_TYPE
+        );
+        assert_eq!(
+            refusal.header.flags.bits(),
+            Flags::EXTENSION | Flags::RESPONSE | Flags::ACK
+        );
+        assert_eq!(refusal.header.request_id, 0x1234);
+        assert_eq!(refusal.header.status, StatusCode::INVALID_STATE);
+        assert!(refusal.payload.is_empty());
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_exec_output_pre_ready_is_silent_refusal() {
+        // EXEC_OUTPUT is an event — no response shape exists to carry a
+        // refusal, so it is refused adapter-side and counted.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let mut out = [0u8; 256];
+        let flags = Flags::from_bits(Flags::EXTENSION | Flags::EVENT).unwrap();
+        let header = Header::new_with_extension_for_version(
+            V10,
+            crate::gcp_exec::EXEC_OUTPUT_TYPE,
+            flags,
+            0,
+            EPOCH,
+            0,
+            StatusCode::OK,
+            0,
+            16,
+        )
+        .unwrap();
+        let n = encode_frame(header, &[], &[0u8; 16], &mut out).unwrap();
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.stats().refused_silent, 1);
+        assert_eq!(channel.stats().refusal_frames_sent, 0);
+        assert_eq!(channel.stats().frames, 1);
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_post_ready_exec_admitted_and_stub_answers() {
+        // Both sides advertise guest_exec → committed → EXEC_COMMAND is
+        // admitted and the ENOSYS stub result goes on the wire.
+        let mut channel: GuestChannel = GuestChannel::new(
+            local_hello(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC),
+            TIMEOUT,
+        )
+        .unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.negotiation().feature_negotiated(FEATURE_GUEST_EXEC));
+
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0x7777, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.stats().exec_dispatched, 1);
+        assert_eq!(channel.stats().refusal_frames_sent, 0);
+
+        // TX = HELLO frame then EXEC_COMMAND result frame; slice the
+        // HELLO by its header total_len (LE at offset 12 on the wire).
+        let mut tx = [0u8; 512];
+        let total = drain_tx(&mut channel, &mut tx);
+        let consumed = u32::from_le_bytes(tx[12..16].try_into().unwrap()) as usize;
+        let hello = Frame::decode(&tx[..consumed]).unwrap();
+        assert_eq!(hello.header.total_len as usize, consumed);
+        let result = Frame::decode(&tx[consumed..total]).unwrap();
+        assert_eq!(
+            result.header.message_type,
+            crate::gcp_exec::EXEC_COMMAND_TYPE
+        );
+        assert_eq!(result.header.status, StatusCode::OK);
+        assert_eq!(result.header.request_id, 0x7777);
+        let payload = crate::gcp_exec::ExecResultPayload::decode(result.payload).unwrap();
+        assert_eq!(
+            payload.term_reason,
+            crate::gcp_exec::ExecTermReason::NotImplemented
+        );
+        assert_eq!(payload.errno, crate::gcp_exec::ERRNO_ENOSYS);
+        assert_eq!(payload.exec_token, 0xE0E0_0001);
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_exec_refused_when_peer_did_not_offer_bit() {
+        // Session reaches Ready with only bidirectional_requests — the
+        // exec bit was never committed, so a later EXEC_COMMAND still
+        // gets INVALID_STATE.
+        let mut channel: GuestChannel = GuestChannel::new(
+            local_hello(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC),
+            TIMEOUT,
+        )
+        .unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(!channel.negotiation().feature_negotiated(FEATURE_GUEST_EXEC));
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0x99, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.stats().refusal_frames_sent, 1);
+        assert_eq!(channel.stats().exec_dispatched, 0);
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_exec_after_failed_session_is_refused() {
+        // A contradictory HELLO fails the session; exec frames arriving
+        // afterwards are refused (never admitted by a dead machine).
+        let mut channel: GuestChannel = GuestChannel::new(
+            local_hello(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC),
+            TIMEOUT,
+        )
+        .unwrap();
+        channel.arm(0).unwrap();
+        channel.tick(0);
+        // Peer HELLO with a stale epoch fails the machine closed.
+        let mut bad_peer = peer_hello(FEATURE_GUEST_EXEC);
+        bad_peer.epoch = EPOCH + 1; // future epoch → FutureEpoch, fail closed
+        let mut buf = [0u8; 256];
+        let n = encode_hello(&bad_peer, &mut buf).unwrap();
+        channel.feed_rx(&buf[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0x42, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.stats().exec_dispatched, 0);
+        assert_eq!(channel.stats().refusal_frames_sent, 1);
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_peer_cannot_force_unoffered_exec_bit() {
+        // Feature-bit tampering at negotiation: the peer HELLO *does*
+        // advertise guest_exec, but the local offer never included it —
+        // the committed intersection must not contain the bit, and a
+        // later EXEC_COMMAND still gets INVALID_STATE.
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) =
+            peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(
+            channel.negotiation().negotiated_features(),
+            FEATURE_BIDIRECTIONAL_REQUESTS
+        );
+        assert!(!channel
+            .negotiation()
+            .feature_negotiated(FEATURE_GUEST_EXEC));
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0x55, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.stats().refusal_frames_sent, 1);
+        assert_eq!(channel.stats().exec_dispatched, 0);
+    }
+
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_exec_before_any_hello_is_refused() {
+        // No half-open state: an EXEC_COMMAND arriving while the machine
+        // is still `Init` (not even the local HELLO emitted) gets the
+        // same deterministic INVALID_STATE refusal — nothing bypasses
+        // the seam, and no HELLO is fabricated in response.
+        let mut channel: GuestChannel = GuestChannel::new(
+            local_hello(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC),
+            TIMEOUT,
+        )
+        .unwrap();
+        let mut cmd = [0u8; 256];
+        let cn = exec_command_bytes(0x77, &mut cmd);
+        channel.feed_rx(&cmd[..cn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Init);
+        assert_eq!(channel.stats().exec_dispatched, 0);
+        assert_eq!(channel.stats().refusal_frames_sent, 1);
+        assert_eq!(channel.stats().ready_commits, 0);
+        // And the refusal is a well-formed INVALID_STATE response.
+        let mut tx = [0u8; 256];
+        let total = drain_tx(&mut channel, &mut tx);
+        let refusal = Frame::decode(&tx[..total]).unwrap();
+        assert_eq!(refusal.header.status, StatusCode::INVALID_STATE);
+        assert_eq!(refusal.header.request_id, 0x77);
+        assert!(refusal.payload.is_empty());
+    }
+
+    /// With `gcp-exec` off the bit itself is unknown: a peer HELLO
+    /// advertising `FEATURE_GUEST_EXEC` fails bounded validation — the
+    /// session can never commit a capability the build does not have.
+    #[cfg(not(feature = "gcp-exec"))]
+    #[test]
+    fn channel_guest_exec_bit_is_unknown_without_feature() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (tampered, tn) =
+            tampered_feature_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC);
+        channel.feed_rx(&tampered[..tn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(crate::guest_control::adapter::AdapterError::Payload(
+                crate::guest_control::wire::PayloadError::UnsupportedFeatures
+            ))
+        );
+    }
+
+    /// Same wire bytes, no `gcp-exec`: the exec kind is unknown — refused
+    /// silently via `UnsupportedMessageType`, no response fabricated.
+    #[cfg(not(feature = "gcp-exec"))]
+    #[test]
+    fn channel_exec_frame_is_unknown_kind_without_feature() {
+        use crate::guest_control::wire::{encode_frame, Header, StatusCode};
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(0).unwrap();
+        let (hello, hn) = peer_hello_bytes(FEATURE_BIDIRECTIONAL_REQUESTS);
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        let mut out = [0u8; 256];
+        let flags = Flags::from_bits(Flags::EXTENSION).unwrap();
+        let header = Header::new_with_extension_for_version(
+            V10,
+            0x8000,
+            flags,
+            0x1234,
+            EPOCH,
+            0,
+            StatusCode::OK,
+            0,
+            16,
+        )
+        .unwrap();
+        let n = encode_frame(header, &[], &[0u8; 16], &mut out).unwrap();
+        let tx_before = channel.stats().tx_queued;
+        channel.feed_rx(&out[..n]);
+        assert_eq!(channel.stats().unsupported_kinds, 1);
+        assert_eq!(channel.stats().refusal_frames_sent, 0);
+        assert_eq!(channel.stats().refused_silent, 0);
+        // Nothing was put on the wire.
+        assert_eq!(channel.stats().tx_queued, tx_before);
+    }
+
+    // ─── End-to-end guest-peer loopback (guest-side mirror) ──────────
+    //
+    // Every test above scripts the peer's half of the wire by hand —
+    // fabricated bytes, well-formed by construction. This section
+    // closes the loop: `GuestPeer` mirrors the channel's own anatomy
+    // on the guest side out of the same production machines — one
+    // `StreamDecoder` (host → guest reassembly), one GCP-2 `Handshake`
+    // on a `GuestAgent`-local HELLO, one `GuestControlPlane` (the
+    // guest's inbound ledger, component/grant registries, and outbound
+    // tracker), and one bounded guest → host TX FIFO. There is no Rust
+    // crate for the guest side to reuse — the shipped counterpart is
+    // the freestanding C agent (`kernel/payloads/linux/agent/
+    // vgcp_agent.c`), which answers HELLO and probes EXEC_COMMAND
+    // only — so the guest half of an end-to-end proof lives here.
+    //
+    // Binding mirrors `Admission::bind`'s contract exactly: the wire
+    // negotiation at this seam is HELLO-only and no NEGOTIATE_VERSION
+    // frame is ever emitted — the peer derives the same selection from
+    // the same HELLOs. The guest-side machine path for that derivation
+    // is `receive_negotiation` → `confirm_negotiation`
+    // (`begin_negotiation` is supervisor-only); the selection names the
+    // *recipient's* instance id + session nonce, so it is
+    // field-identical to the one the host derived. The execution
+    // policy is the cooperative guest: every admitted request runs its
+    // canonical `prepare` → `commit` → `complete(OK)` lifecycle
+    // (`SHUTDOWN_GUEST` uses its own path — its commit crosses the
+    // session boundary), and whatever response the ledger retained —
+    // success or canonical rejection — is what goes on the wire.
+
+    /// Synthetic correlation id for the peer's locally-derived version
+    /// selection — the same convention the channel uses host-side
+    /// (`VERSION_SELECT_ID`); the value never reaches the wire.
+    const PEER_SELECT_ID: u64 = 1;
+
+    /// The ratified feature set the cooperative peer offers and
+    /// requires: `GuestControlPlane::start_initial_epoch` brings up the
+    /// component registry and grant registry alongside the ledgers, and
+    /// each registry fails closed (`FeatureNotNegotiated`) unless its
+    /// feature bit was negotiated — a real guest-agent constraint, not
+    /// a test nicety. Callers pass only *additional* bits (extension
+    /// space) to `bound_pair`.
+    const PEER_BASE_FEATURES: u64 = SUPPORTED_FEATURES;
+
+    /// Guest-side accounting — `ChannelStats` conventions at mirror
+    /// fidelity: every decoded frame, every admission verdict, every
+    /// emitted byte is counted, and the last refusal reason is
+    /// retained the way `last_admission_error` retains it host-side.
+    #[allow(dead_code)]
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+    struct GuestPeerStats {
+        /// Complete frames decoded from host → guest bytes.
+        frames: u64,
+        /// Host HELLOs accepted by the session machine.
+        hellos: u64,
+        /// Session-machine rejections (contradictory/late HELLOs).
+        negotiation_errors: u64,
+        /// Frames rejected by the stream layer.
+        stream_rejected: u64,
+        /// Request frames classified.
+        requests: u64,
+        /// Requests the inbound ledger retained (`Accepted` or a
+        /// pre-cancel tombstone hit).
+        admitted: u64,
+        /// Byte-identical request retransmissions — the ledger's
+        /// `DuplicateIdentical`; each replays its retained response.
+        duplicates: u64,
+        /// Requests refused by admission verdicts (or refused
+        /// fail-closed before binding), plus lifecycle failures inside
+        /// `execute` — a mapped refusal still answers on the wire via
+        /// the retained rejection response.
+        refused: u64,
+        /// Response frames queued on guest → host TX.
+        responses_sent: u64,
+        /// Response frames observed (host → guest responses — the
+        /// direction this mirror never originates requests on).
+        responses_seen: u64,
+        /// Non-HELLO event frames observed.
+        events: u64,
+        /// Frames whose kind is unknown to this build.
+        unsupported: u64,
+        /// Classification failures on decoded frames.
+        classify_errors: u64,
+        /// Emit-path failures (encode failure or missing selection —
+        /// unreachable on a bound session; counted, never silent).
+        emit_errors: u64,
+        /// Guest → host bytes dropped at the TX bound.
+        tx_dropped: u64,
+        /// The most recent admission/lifecycle refusal.
+        last_error: Option<RequestError>,
+    }
+
+    /// Bounded guest → host FIFO — the peer's half of the channel's
+    /// `TxQueue`, same discipline (bounded, drop-counted, a partial
+    /// enqueue never corrupts what already fit).
+    struct PeerTx {
+        buf: [u8; CHANNEL_TX_CAPACITY],
+        head: usize,
+        len: usize,
+    }
+
+    impl PeerTx {
+        const fn new() -> Self {
+            Self {
+                buf: [0; CHANNEL_TX_CAPACITY],
+                head: 0,
+                len: 0,
+            }
+        }
+
+        const fn len(&self) -> usize {
+            self.len
+        }
+
+        fn pop(&mut self) -> Option<u8> {
+            if self.len == 0 {
+                return None;
+            }
+            let byte = self.buf[self.head];
+            self.head = (self.head + 1) % CHANNEL_TX_CAPACITY;
+            self.len -= 1;
+            Some(byte)
+        }
+
+        /// Queues `bytes` in order; returns how many tail bytes did not
+        /// fit (counted by the caller as `tx_dropped`).
+        fn enqueue(&mut self, bytes: &[u8]) -> usize {
+            let mut dropped = 0;
+            for &byte in bytes {
+                if self.len == CHANNEL_TX_CAPACITY {
+                    dropped += 1;
+                } else {
+                    let tail = (self.head + self.len) % CHANNEL_TX_CAPACITY;
+                    self.buf[tail] = byte;
+                    self.len += 1;
+                }
+            }
+            dropped
+        }
+    }
+
+    /// The guest-side mirror endpoint: real decoder, real GCP-2
+    /// session machine, real guest control plane, bounded TX — the
+    /// tests wire it TX-to-RX against a `GuestChannel`.
+    struct GuestPeer {
+        rx: StreamDecoder<CHANNEL_RX_CAPACITY>,
+        session: Handshake,
+        plane: GuestControlPlane,
+        bound: bool,
+        tx: PeerTx,
+        stats: GuestPeerStats,
+    }
+
+    impl GuestPeer {
+        /// Binds an endpoint to a guest-local HELLO; the session is
+        /// transport-ready awaiting the supervisor HELLO — the C
+        /// agent's own ordering: read first, reply after.
+        fn new(local: HelloPayload) -> Self {
+            let mut session = Handshake::new(local).unwrap();
+            session.transport_ready().unwrap();
+            Self {
+                rx: StreamDecoder::new(),
+                session,
+                plane: GuestControlPlane::new(),
+                bound: false,
+                tx: PeerTx::new(),
+                stats: GuestPeerStats::default(),
+            }
+        }
+
+        /// Whether the peer bound — mirrors `admission_bound`.
+        const fn bound(&self) -> bool {
+            self.bound
+        }
+
+        /// The guest's GCP-2 session machine (read-only audit view).
+        const fn session(&self) -> &Handshake {
+            &self.session
+        }
+
+        /// The guest control plane — inbound ledger and component
+        /// registry (read-only audit view).
+        const fn plane(&self) -> &GuestControlPlane {
+            &self.plane
+        }
+
+        /// Cumulative peer accounting.
+        const fn stats(&self) -> GuestPeerStats {
+            self.stats
+        }
+
+        /// Guest → host bytes still queued for the test to move.
+        const fn tx_pending(&self) -> usize {
+            self.tx.len()
+        }
+
+        /// Pops the next guest → host byte — the mirror of `pop_tx`.
+        fn pop_tx(&mut self) -> Option<u8> {
+            self.tx.pop()
+        }
+
+        /// Closes the session after a committed shutdown —
+        /// `ShuttingDown` → `Closed` on the guest's own machine.
+        fn close(&mut self) {
+            let _ = self.session.close();
+        }
+
+        /// Feeds host → guest transport bytes — the mirror of
+        /// `feed_rx`: decode, route, answer. Never fails; every outcome
+        /// lands in `stats`.
+        fn feed_rx(&mut self, bytes: &[u8]) {
+            self.rx.push(bytes);
+            loop {
+                match self.rx.poll() {
+                    StreamPoll::NeedMore => break,
+                    StreamPoll::Rejected(_) => {
+                        self.stats.stream_rejected += 1;
+                    }
+                    StreamPoll::Ready => {
+                        {
+                            // `frame` borrows only `self.rx`; every
+                            // consumer touches disjoint fields.
+                            let Some(frame) = self.rx.frame() else {
+                                break;
+                            };
+                            self.stats.frames += 1;
+                            Self::route_frame(
+                                &mut self.session,
+                                &mut self.plane,
+                                &mut self.bound,
+                                &mut self.tx,
+                                &mut self.stats,
+                                &frame,
+                            );
+                        }
+                        self.rx.consume();
+                    }
+                }
+            }
+        }
+
+        /// Routes one decoded host → guest frame: a HELLO through the
+        /// session machine (then answer ours and bind), a request
+        /// through the guest control plane, anything else observed and
+        /// counted — the mirror of `GuestChannel::route_frame`.
+        fn route_frame(
+            session: &mut Handshake,
+            plane: &mut GuestControlPlane,
+            bound: &mut bool,
+            tx: &mut PeerTx,
+            stats: &mut GuestPeerStats,
+            frame: &Frame<'_>,
+        ) {
+            match classify_inbound(frame) {
+                Ok(InboundClass::Event(meta))
+                    if meta.message_type == MessageType::Hello =>
+                {
+                    let Ok(hello) = HelloPayload::decode(frame.payload) else {
+                        stats.classify_errors += 1;
+                        return;
+                    };
+                    match session.receive_hello(hello) {
+                        Ok(HelloDisposition::Accepted) => {
+                            stats.hellos += 1;
+                            // Answer with the local HELLO — legal
+                            // exactly once (RemoteHelloReceived →
+                            // HelloExchanged) — then bind.
+                            if let Ok(local) = session.local_hello_to_send() {
+                                let mut out = [0u8; 256];
+                                match encode_hello(&local, &mut out) {
+                                    Ok(len) => {
+                                        stats.tx_dropped +=
+                                            tx.enqueue(&out[..len]) as u64;
+                                    }
+                                    Err(_) => stats.emit_errors += 1,
+                                }
+                            }
+                            Self::bind(session, plane, bound);
+                        }
+                        Ok(HelloDisposition::DuplicateIdentical) => {}
+                        Err(_) => stats.negotiation_errors += 1,
+                    }
+                }
+                Ok(InboundClass::Request(meta)) => {
+                    stats.requests += 1;
+                    if !*bound {
+                        // The host admission layer's own rule, mirrored:
+                        // nothing is admitted before the binding exists.
+                        stats.refused += 1;
+                        stats.last_error = Some(RequestError::InvalidState);
+                        return;
+                    }
+                    match plane.admit_request(session, meta, frame.payload) {
+                        Ok(admission) => {
+                            match admission.disposition {
+                                RequestDisposition::DuplicateIdentical => {
+                                    stats.duplicates += 1;
+                                }
+                                _ => stats.admitted += 1,
+                            }
+                            // Admission-produced answers (cancel
+                            // results, tombstone hits) and duplicate
+                            // replays emit the retained response.
+                            if let Some(response) = admission.response {
+                                Self::emit_response(session, tx, &response, stats);
+                            }
+                            if let Some(token) = admission.token() {
+                                Self::execute(session, plane, tx, token, stats);
+                            }
+                        }
+                        Err(error) => {
+                            stats.refused += 1;
+                            stats.last_error = Some(error);
+                        }
+                    }
+                }
+                Ok(InboundClass::Response(_)) => stats.responses_seen += 1,
+                Ok(InboundClass::Event(_)) => stats.events += 1,
+                Err(AdapterError::UnsupportedMessageType(_)) => {
+                    stats.unsupported += 1;
+                }
+                Err(_) => stats.classify_errors += 1,
+            }
+        }
+
+        /// Mirrors `Admission::bind`: `HelloExchanged` → `Operational`
+        /// via the locally-derived selection, committed through the
+        /// guest-side machine path (`receive_negotiation` →
+        /// `confirm_negotiation` — `begin_negotiation` refuses a
+        /// non-supervisor local role). Any gap leaves `bound` false —
+        /// fail-closed, like the host layer.
+        fn bind(session: &mut Handshake, plane: &mut GuestControlPlane, bound: &mut bool) {
+            if *bound || session.state() != HandshakeState::HelloExchanged {
+                return;
+            }
+            let local = session.local_hello();
+            let Some(peer) = session.peer_hello() else {
+                return;
+            };
+            let Ok(version) = select_version(
+                local.versions,
+                local.minimum_acceptable,
+                peer.versions,
+                peer.minimum_acceptable,
+            ) else {
+                return;
+            };
+            // Field-identical to the supervisor's `begin_negotiation`
+            // product: the highest common version, the feature
+            // intersection at 1.1+, bound to the endpoint whose HELLO
+            // is being selected — the guest's instance id + nonce.
+            let selection = VersionSelectionPayload {
+                version,
+                features: if version.minor >= 1 {
+                    local.features & peer.features & SUPPORTED_FEATURES
+                } else {
+                    0
+                },
+                peer_instance_id: local.instance_id,
+                session_nonce: local.session_nonce,
+            };
+            if session
+                .receive_negotiation(PEER_SELECT_ID, selection)
+                .is_err()
+            {
+                return;
+            }
+            if session
+                .confirm_negotiation(PEER_SELECT_ID, selection)
+                .is_err()
+            {
+                return;
+            }
+            *bound = plane.start_initial_epoch(session).is_ok();
+        }
+
+        /// The mirror's execution policy — the cooperative guest: an
+        /// admitted request runs its canonical lifecycle (prepare →
+        /// commit → complete OK) and the retained response is emitted.
+        /// `SHUTDOWN_GUEST` uses its own path — its commit crosses the
+        /// session boundary (`Operational` → `ShuttingDown`). A
+        /// lifecycle failure emits whatever rejection the ledger
+        /// retained; a record with no retained response stays silent.
+        fn execute(
+            session: &mut Handshake,
+            plane: &mut GuestControlPlane,
+            tx: &mut PeerTx,
+            token: AdmittedRequestToken,
+            stats: &mut GuestPeerStats,
+        ) {
+            let id = token.key().request_id();
+            let response = execute_admitted(session, plane, token);
+            match response {
+                Ok(response) => Self::emit_response(session, tx, &response, stats),
+                Err(error) => {
+                    stats.refused += 1;
+                    stats.last_error = Some(error);
+                    if let Some(retained) = plane
+                        .inbound()
+                        .get(id)
+                        .and_then(|record| record.response())
+                    {
+                        Self::emit_response(session, tx, &retained, stats);
+                    }
+                }
+            }
+        }
+
+        /// Encodes a ledger-produced response onto guest → host TX at
+        /// the session's epoch and selected version — exactly what the
+        /// host's `apply_response` correlation requires (RESPONSE|ACK,
+        /// matching kind, request id, epoch, version).
+        fn emit_response(
+            session: &Handshake,
+            tx: &mut PeerTx,
+            response: &InboundResponse,
+            stats: &mut GuestPeerStats,
+        ) {
+            let Some(version) = session.selected_version() else {
+                // `bound` implies `Operational` implies a selection —
+                // unreachable; counted, never silently dropped.
+                stats.emit_errors += 1;
+                return;
+            };
+            let mut out = [0u8; 256];
+            match encode_response_frame(response, session.epoch(), version, &mut out) {
+                Ok(len) => {
+                    stats.tx_dropped += tx.enqueue(&out[..len]) as u64;
+                    stats.responses_sent += 1;
+                }
+                Err(_) => stats.emit_errors += 1,
+            }
+        }
+    }
+
+    /// The cooperative lifecycle, factored out of `GuestPeer::execute`
+    /// so the borrow stays linear: `SHUTDOWN_GUEST` commits through
+    /// the session boundary (`Operational` → `ShuttingDown`); every
+    /// other admitted kind runs prepare → commit → complete(OK).
+    fn execute_admitted(
+        session: &mut Handshake,
+        plane: &mut GuestControlPlane,
+        token: AdmittedRequestToken,
+    ) -> Result<InboundResponse, RequestError> {
+        if token.message_type() == MessageType::ShutdownGuest {
+            plane.prepare_shutdown(token)?;
+            plane.commit_shutdown(session, token)?;
+            plane.complete_shutdown(token, StatusCode::OK)
+        } else {
+            plane.prepare(token)?;
+            plane.commit(token)?;
+            plane.complete(token, StatusCode::OK)
+        }
+    }
+
+    /// Drains the peer's guest → host TX into `buf`; returns the
+    /// drained length — the mirror of `drain_tx`.
+    fn drain_peer_tx(peer: &mut GuestPeer, buf: &mut [u8]) -> usize {
+        let mut len = 0;
+        while let Some(b) = peer.pop_tx() {
+            buf[len] = b;
+            len += 1;
+        }
+        len
+    }
+
+    /// Runs the HELLO exchange between a fresh channel and a fresh
+    /// peer over real wire bytes — host `arm` → guest decode → guest
+    /// HELLO → host `Ready` — and asserts both sides committed the
+    /// same operational binding. `extra_features` are offered on top of
+    /// [`PEER_BASE_FEATURES`] by both ends (the guest control plane
+    /// refuses to start without them). Returns the bound pair; the
+    /// channel TX is empty afterwards (the HELLO moved), so later
+    /// sends are the only bytes queued.
+    fn bound_pair(extra_features: u64) -> (GuestChannel, GuestPeer) {
+        let offered = PEER_BASE_FEATURES | extra_features;
+        let mut channel: GuestChannel =
+            GuestChannel::new(local_hello(offered), TIMEOUT).unwrap();
+        let mut peer = GuestPeer::new(peer_hello(offered));
+        channel.arm(0).unwrap();
+
+        let mut wire = [0u8; 1024];
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        // The guest decoded the supervisor HELLO, answered with its
+        // own, and committed the derived session — before the host saw
+        // a single byte back.
+        assert_eq!(peer.stats().hellos, 1);
+        assert!(peer.bound());
+        assert_eq!(peer.session().state(), HandshakeState::Operational);
+
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        assert_eq!(peer.tx_pending(), 0);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::Operational);
+        assert_eq!(channel.tx_pending(), 0);
+
+        // The same operational session, seen from both ends: identical
+        // epoch/version/features and mirrored instance + nonce binding
+        // — the identity a response's request id correlates against.
+        let host = channel.handshake().operational_binding().unwrap();
+        let guest = peer.session().operational_binding().unwrap();
+        assert_eq!(host.epoch(), guest.epoch());
+        assert_eq!(host.selected_version(), guest.selected_version());
+        assert_eq!(host.selected_features(), guest.selected_features());
+        assert_eq!(host.local_instance_id(), guest.peer_instance_id());
+        assert_eq!(host.peer_instance_id(), guest.local_instance_id());
+        assert_eq!(host.local_session_nonce(), guest.peer_session_nonce());
+        assert_eq!(host.peer_session_nonce(), guest.local_session_nonce());
+        (channel, peer)
+    }
+
+    /// A `START_COMPONENT` request schema-encoded for `send_request`.
+    fn start_component_bytes(component: u64, out: &mut [u8]) -> usize {
+        let payload = StartComponentPayload {
+            component_instance_id: ComponentInstanceId::new(component).unwrap(),
+            component_type_id: ComponentTypeId::new([4; 16]).unwrap(),
+            launch_profile_id: LaunchProfileId::new(11).unwrap(),
+            start_flags: 0,
+        }
+        .encode()
+        .unwrap();
+        out[..payload.len()].copy_from_slice(&payload);
+        payload.len()
+    }
+
+    /// The first complete request → response round trip through both
+    /// trackers on real wire bytes: `send_request` emits through the
+    /// host's outbound tracker, the guest's inbound ledger admits and
+    /// executes it through its canonical commit points, and the
+    /// retained response flows back through the host's inbound path —
+    /// completing both ledgers on one correlation id.
+    #[test]
+    fn channel_guest_peer_round_trip_completes_both_ledgers() {
+        let (mut channel, mut peer) =
+            bound_pair(0);
+
+        let mut payload = [0u8; 64];
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        assert_eq!(channel.stats().sent_requests, 1);
+        assert_eq!(channel.stats().send_refused, 0);
+
+        // Hop 1 — host outbound tracker: a live `Pending` record keyed
+        // on (epoch, supervisor, id); the guest side has never seen it.
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::Pending);
+        assert_eq!(record.kind, MessageType::StartComponent);
+        assert_eq!(record.epoch, EPOCH);
+        assert_eq!(record.request_payload_bytes(), &payload[..plen]);
+        assert!(peer.plane().inbound().get(id).is_none());
+
+        // Hop 2 — host → guest on the wire, byte-at-a-time behind
+        // console noise: the shape the COM1-shared UART delivers.
+        let mut wire = [0u8; 512];
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(b"[    9.1203] guest console noise\r\n");
+        for &byte in &wire[..n] {
+            peer.feed_rx(&[byte]);
+        }
+        assert_eq!(peer.stats().requests, 1);
+        assert_eq!(peer.stats().admitted, 1);
+        assert_eq!(peer.stats().refused, 0);
+        assert_eq!(peer.stats().responses_sent, 1);
+        assert!(peer.rx.stats().resyncs >= 1); // console text was resynced past
+
+        // Hop 3 — guest inbound ledger: the record ran
+        // Validated → Prepared → Committed → Completed(OK), its
+        // canonical response is retained, and the component registry
+        // crossed its commit points.
+        let inbound = peer.plane().inbound().get(id).unwrap();
+        assert_eq!(inbound.kind, MessageType::StartComponent);
+        assert_eq!(inbound.state, InboundRequestState::Completed(StatusCode::OK));
+        let retained = inbound.response().unwrap();
+        assert_eq!(retained.request_id, id);
+        assert_eq!(retained.status, StatusCode::OK);
+        let component = peer
+            .plane()
+            .components()
+            .get(ComponentInstanceId::new(9).unwrap())
+            .unwrap();
+        assert_eq!(component.state, ComponentRegistryState::Running);
+
+        // Hop 4 — guest → host: the retained response, nothing else.
+        assert!(peer.tx_pending() > 0);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(channel.stats().registry_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 1);
+        assert_eq!(channel.stats().admission_refused, 0);
+
+        // The host record completed with the exact payload the guest
+        // ledger retained — the byte-level proof the response crossed.
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::Completed(StatusCode::OK));
+        assert_eq!(record.response_status, Some(StatusCode::OK));
+        assert_eq!(record.response_payload_bytes(), retained.payload_bytes());
+        let decoded =
+            crate::guest_control::wire::StartComponentResponsePayload::decode(
+                record.response_payload_bytes(),
+            )
+            .unwrap();
+        assert_eq!(
+            decoded.component_instance_id,
+            ComponentInstanceId::new(9).unwrap()
+        );
+        assert_eq!(decoded.state, crate::guest_control::wire::ComponentState::Running);
+    }
+
+    /// Two outstanding requests on one session: both emit, both cross,
+    /// and the responses may arrive out of order — correlation is by
+    /// request id inside the epoch+identity binding, never by wire
+    /// order or content.
+    #[test]
+    fn channel_guest_peer_requests_correlate_out_of_order() {
+        let (mut channel, mut peer) =
+            bound_pair(0);
+
+        let mut payload_a = [0u8; 64];
+        let alen = start_component_bytes(9, &mut payload_a);
+        let mut payload_b = [0u8; 64];
+        let blen = start_component_bytes(10, &mut payload_b);
+        let a = channel
+            .send_request(MessageType::StartComponent, &payload_a[..alen], 1_000)
+            .unwrap();
+        let b = channel
+            .send_request(MessageType::StartComponent, &payload_b[..blen], 1_000)
+            .unwrap();
+        assert_ne!(a, b);
+        assert_eq!(channel.stats().sent_requests, 2);
+        assert_eq!(
+            channel.outbound().get(a).unwrap().state,
+            OutboundRequestState::Pending
+        );
+        assert_eq!(
+            channel.outbound().get(b).unwrap().state,
+            OutboundRequestState::Pending
+        );
+
+        // Both requests cross in one byte stream — the decoder emits
+        // both, each admitted on its own id.
+        let mut wire = [0u8; 512];
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        assert_eq!(peer.stats().requests, 2);
+        assert_eq!(peer.stats().admitted, 2);
+        assert_eq!(peer.stats().responses_sent, 2);
+        assert_eq!(
+            peer.plane().inbound().get(a).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+        assert_eq!(
+            peer.plane().inbound().get(b).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+        assert_eq!(
+            peer.plane()
+                .components()
+                .get(ComponentInstanceId::new(9).unwrap())
+                .unwrap()
+                .state,
+            ComponentRegistryState::Running
+        );
+        assert_eq!(
+            peer.plane()
+                .components()
+                .get(ComponentInstanceId::new(10).unwrap())
+                .unwrap()
+                .state,
+            ComponentRegistryState::Running
+        );
+
+        // The responses cross in reverse wire order: B's answer first
+        // — each lands on its own retained record anyway.
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        let first_len = u32::from_le_bytes(wire[12..16].try_into().unwrap()) as usize;
+        let first = Frame::decode(&wire[..first_len]).unwrap();
+        assert_eq!(first.header.request_id, a);
+        channel.feed_rx(&wire[first_len..n]);
+        assert_eq!(channel.stats().admitted_responses, 1);
+        channel.feed_rx(&wire[..first_len]);
+        assert_eq!(channel.stats().admitted_responses, 2);
+        assert_eq!(channel.stats().admission_refused, 0);
+        assert_eq!(
+            channel.outbound().get(a).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+        assert_eq!(
+            channel.outbound().get(b).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+    }
+
+    /// Duplicate handling end-to-end: a byte-identical retransmission
+    /// of the request is the guest ledger's `DuplicateIdentical` and
+    /// replays the retained response on the wire — and that replay is
+    /// the host tracker's `DuplicateIdentical`, never a re-completion.
+    /// Both ledgers' dedup verdicts, exercised by one resent frame.
+    #[test]
+    fn channel_guest_peer_duplicate_request_replays_response() {
+        let (mut channel, mut peer) =
+            bound_pair(0);
+
+        let mut payload = [0u8; 64];
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+
+        // First crossing: keep the exact request bytes for the resend.
+        let mut wire = [0u8; 512];
+        let mut request = [0u8; 512];
+        let n = drain_tx(&mut channel, &mut wire);
+        request[..n].copy_from_slice(&wire[..n]);
+        peer.feed_rx(&wire[..n]);
+        let rn = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..rn]);
+        assert_eq!(channel.stats().admitted_responses, 1);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // Adapter retry: the identical request bytes arrive again
+        // (e.g. a THR-write ambiguity on the UART model). The guest
+        // ledger recognizes the resend and replays the retained
+        // response — byte-identical on the wire.
+        peer.feed_rx(&request[..n]);
+        assert_eq!(peer.stats().requests, 2);
+        assert_eq!(peer.stats().admitted, 1);
+        assert_eq!(peer.stats().duplicates, 1);
+        assert_eq!(peer.stats().responses_sent, 2);
+        let rn2 = drain_peer_tx(&mut peer, &mut wire);
+        assert_eq!(rn2, rn);
+
+        // The replay meets the host tracker's terminal-record verdict:
+        // counted a duplicate, never a second completion.
+        channel.feed_rx(&wire[..rn2]);
+        assert_eq!(channel.stats().registry_responses, 2);
+        assert_eq!(channel.stats().duplicate_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 1);
+        assert_eq!(channel.stats().admission_refused, 0);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+        // And the guest ledger still holds exactly the one record —
+        // the retransmission was recognized, not recounted.
+        assert_eq!(
+            peer.plane().inbound().get(id).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+    }
+
+    /// Out-of-window rejection end-to-end: the guest's answer is
+    /// perfectly formed — the host's response window has simply
+    /// closed. `tick` past the deadline moves the record to its
+    /// terminal `OutcomeUnknown`; the response that then crosses is
+    /// the tracker's `LateResponse` — recorded on the record, never
+    /// reopening it.
+    #[test]
+    fn channel_guest_peer_response_past_deadline_is_late() {
+        let (mut channel, mut peer) =
+            bound_pair(0);
+
+        let mut payload = [0u8; 64];
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 60)
+            .unwrap();
+
+        let mut wire = [0u8; 512];
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        // The guest admitted and answered — the deadline is a
+        // host-local bound the guest never sees.
+        assert_eq!(peer.stats().responses_sent, 1);
+        assert_eq!(
+            peer.plane().inbound().get(id).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // The window closes before the answer crosses.
+        channel.tick(60);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::OutcomeUnknown
+        );
+
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(channel.stats().registry_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 0);
+        assert_eq!(channel.stats().late_responses, 1);
+        assert_eq!(channel.stats().admission_refused, 0);
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::OutcomeUnknown);
+        assert_eq!(record.response_status, Some(StatusCode::OK));
+    }
+
+    /// A refused request still round-trips: the guest's `prepare`
+    /// fails semantically (stop a component that was never started),
+    /// the ledger retains the canonical `UNKNOWN_HANDLE` rejection,
+    /// and that rejection is the response on the wire — the host
+    /// record completes with the refusal status rather than hanging.
+    #[test]
+    fn channel_guest_peer_refusal_response_crosses() {
+        let (mut channel, mut peer) =
+            bound_pair(0);
+
+        let payload = StopComponentPayload {
+            component_instance_id: ComponentInstanceId::new(9).unwrap(),
+            mode: ShutdownMode::Graceful,
+            reason_code: 3,
+        }
+        .encode()
+        .unwrap();
+        let id = channel
+            .send_request(MessageType::StopComponent, &payload, 1_000)
+            .unwrap();
+
+        let mut wire = [0u8; 512];
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        // Admitted (schema + direction + feature all pass), then
+        // refused at the operation boundary: the component record
+        // does not exist to stop.
+        assert_eq!(peer.stats().admitted, 1);
+        assert_eq!(peer.stats().refused, 1);
+        assert_eq!(peer.stats().responses_sent, 1);
+        let inbound = peer.plane().inbound().get(id).unwrap();
+        assert_eq!(
+            inbound.state,
+            InboundRequestState::Rejected(StatusCode::UNKNOWN_HANDLE)
+        );
+
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(channel.stats().admitted_responses, 1);
+        assert_eq!(channel.stats().admission_refused, 0);
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(
+            record.state,
+            OutboundRequestState::Completed(StatusCode::UNKNOWN_HANDLE)
+        );
+        assert_eq!(record.response_status, Some(StatusCode::UNKNOWN_HANDLE));
+    }
+
+    /// The terminal lifecycle round trip: `SHUTDOWN_GUEST` is
+    /// admitted, its commit crosses the guest session boundary
+    /// (`Operational` → `ShuttingDown`), the canonical echo response
+    /// completes the host record, and the guest closes cleanly.
+    #[test]
+    fn channel_guest_peer_shutdown_round_trip_closes() {
+        let (mut channel, mut peer) = bound_pair(0);
+
+        let payload = shutdown_request_payload();
+        let id = channel
+            .send_request(MessageType::ShutdownGuest, &payload, 1_000)
+            .unwrap();
+
+        let mut wire = [0u8; 512];
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        // The guest committed the shutdown before answering.
+        assert_eq!(peer.session().state(), HandshakeState::ShuttingDown);
+        assert_eq!(peer.stats().admitted, 1);
+        assert_eq!(peer.stats().responses_sent, 1);
+        assert_eq!(
+            peer.plane().inbound().get(id).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(channel.stats().admitted_responses, 1);
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::Completed(StatusCode::OK));
+        // The shutdown response echoes the request's mode + reason —
+        // the correlation rule `response_payload_matches_request`
+        // enforces — so the echoed bytes are the proof.
+        let decoded =
+            crate::guest_control::wire::ShutdownGuestResponsePayload::decode(
+                record.response_payload_bytes(),
+            )
+            .unwrap();
+        assert_eq!(decoded.mode, ShutdownMode::Graceful);
+        assert_eq!(decoded.reason_code, 0xD0);
+
+        // And the guest side closes its session cleanly — the full
+        // lifecycle landed on the real machines.
+        peer.close();
+        assert_eq!(peer.session().state(), HandshakeState::Closed);
+    }
+
+    // ─── Real guest-agent bytes (lane05 linux-bridge /init) ────────────
+    //
+    // `fixtures/vgcp-hello-*.bin` are emitted by the agent's own C
+    // encoder (`kernel/payloads/linux/agent/vgcp_agent.c` under
+    // `-DVGCP_FIXTURE_MAIN`, regenerated by tools/build-linux-initramfs.sh
+    // `--fixture-dir`), so these tests pin byte-exact agreement between
+    // the guest-side speaker and the Rust decoder — not a Rust re-encode
+    // of the same intent. The fixture HELLO carries the agent's real
+    // constants: role=GuestAgent, versions 1.0..=1.1, epoch=1 (the SVM
+    // GCP_SESSION_EPOCH), instance 0x4755455354414701, nonce
+    // 0x4e4f4e4345000002, max_msg=8192, max_pending=16.
+
+    /// Byte-exact HELLO from the checked-in (noexec) initramfs agent.
+    const AGENT_HELLO_NOEXEC: &[u8] =
+        include_bytes!("../fixtures/vgcp-hello-noexec.bin");
+    /// Byte-exact HELLO the agent emits in `exec` mode (advertises the
+    /// `guest_exec` draft bit 32).
+    #[cfg(feature = "gcp-exec")]
+    const AGENT_HELLO_EXEC: &[u8] =
+        include_bytes!("../fixtures/vgcp-hello-exec.bin");
+    /// Byte-exact `EXEC_COMMAND` the agent emits in exec/noexec modes
+    /// (request id 0x1eafc001, token 0xa1e70001, argv "/sbin/vgcp-nop").
+    const AGENT_EXEC_COMMAND: &[u8] =
+        include_bytes!("../fixtures/vgcp-exec-command.bin");
+
+    /// Local HELLO mirroring `svm_linux_supervisor_hello` — epoch 1 and
+    /// the real supervisor identity fields, so the fixture's epoch echo
+    /// lands on the exact session the SVM channel runs.
+    fn svm_local_hello(features: u64) -> HelloPayload {
+        HelloPayload {
+            role: Role::Supervisor,
+            versions: VersionRange::new(V10, Version { major: 1, minor: 1 }),
+            minimum_acceptable: V10,
+            epoch: 1, // GCP_SESSION_EPOCH in arch::x86_64::svm
+            instance_id: 0x5645_5249_4449_4101, // GCP_SUPERVISOR_INSTANCE
+            features,
+            max_message_len: 8192, // CHANNEL_RX_CAPACITY
+            max_pending_requests: 16,
+            session_nonce: 0x4756_4d5f_4e4f_4e43, // GCP_SUPERVISOR_NONCE
+        }
+    }
+
+    /// Feeds one byte at a time — the shape `SvmLinuxUart::write_thr`
+    /// actually delivers to the channel (one `feed_rx` per THR exit).
+    fn feed_bytes_bytewise(channel: &mut GuestChannel, bytes: &[u8]) {
+        for &byte in bytes {
+            channel.feed_rx(&[byte]);
+        }
+    }
+
+    /// The real guest agent's HELLO, delivered byte-by-byte amid console
+    /// noise exactly as the COM1 UART presents it, drives the channel to
+    /// Ready with `bidirectional_requests` negotiated.
+    #[test]
+    fn channel_linux_guest_agent_hello_drives_ready() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(svm_local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        let framed = channel.arm(10).unwrap();
+        assert_eq!(channel.negotiation().state(), NegotiationState::HelloSent);
+        assert_eq!(channel.tx_pending(), framed);
+
+        // The supervisor HELLO the agent reads from ttyS0 is valid.
+        let mut tx = [0u8; 256];
+        let n = drain_tx(&mut channel, &mut tx);
+        let host_hello = Frame::decode(&tx[..n]).unwrap();
+        assert_eq!(
+            host_hello.header.message_type,
+            crate::guest_control::wire::MessageType::Hello as u16
+        );
+        let sent = HelloPayload::decode(host_hello.payload).unwrap();
+        assert_eq!(sent.role, Role::Supervisor);
+        assert_eq!(sent.epoch, 1);
+
+        // Agent boot noise, then its exact HELLO bytes one at a time.
+        feed_bytes_bytewise(
+            &mut channel,
+            b"[    0.0000] Run /init as init process\r\n\
+              VeridianOS Linux guest init reached\r\n\
+              [GCP] agent up mode=noexec\r\n",
+        );
+        feed_bytes_bytewise(&mut channel, AGENT_HELLO_NOEXEC);
+
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert_eq!(
+            channel.negotiation().negotiated_features(),
+            FEATURE_BIDIRECTIONAL_REQUESTS
+        );
+        let stats = channel.stats();
+        assert_eq!(stats.hello_accepted, 1);
+        assert_eq!(stats.ready_commits, 1);
+        assert_eq!(stats.negotiation_errors, 0);
+        assert_eq!(stats.frames, 1);
+        // The accepted peer is really the agent: check identity fields
+        // the negotiation committed.
+        let peer = channel.negotiation().peer_hello().unwrap();
+        assert_eq!(peer.role, Role::GuestAgent);
+        assert_eq!(peer.epoch, 1);
+        assert_eq!(peer.instance_id, 0x4755_4553_5441_4701);
+        assert_eq!(peer.session_nonce, 0x4e4f_4e43_4500_0002);
+    }
+
+    /// Full noexec-mode agent session on a plain `guest-control` host:
+    /// HELLO drives Ready; the agent's EXEC_COMMAND probe is then an
+    /// unknown kind refused silently — no response bytes fabricated.
+    #[cfg(not(feature = "gcp-exec"))]
+    #[test]
+    fn channel_linux_guest_agent_full_noexec_round_trip() {
+        let mut channel: GuestChannel =
+            GuestChannel::new(svm_local_hello(FEATURE_BIDIRECTIONAL_REQUESTS), TIMEOUT).unwrap();
+        channel.arm(10).unwrap();
+        feed_bytes_bytewise(&mut channel, AGENT_HELLO_NOEXEC);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+
+        // The agent's exec probe is a well-formed extension frame whose
+        // kind this build does not know: counted, silently refused.
+        feed_bytes_bytewise(&mut channel, AGENT_EXEC_COMMAND);
+        let stats = channel.stats();
+        assert_eq!(stats.unsupported_kinds, 1);
+        assert_eq!(stats.refusal_frames_sent, 0);
+        assert_eq!(stats.refused_silent, 0);
+        assert_eq!(stats.frames, 2);
+        // TX still holds only the supervisor HELLO (nothing answered).
+        assert_eq!(channel.tx_pending(), 120);
+    }
+
+    /// On a `gcp-exec` host the same noexec agent session negotiates only
+    /// `bidirectional_requests`, so its EXEC_COMMAND probe earns the
+    /// documented on-wire INVALID_STATE refusal (EXTENSION|RESPONSE|ACK,
+    /// echoed request id, empty payload).
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_linux_guest_agent_noexec_probe_refused() {
+        use crate::guest_control::wire::StatusCode;
+        let mut channel: GuestChannel = GuestChannel::new(
+            svm_local_hello(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC),
+            TIMEOUT,
+        )
+        .unwrap();
+        channel.arm(10).unwrap();
+        feed_bytes_bytewise(&mut channel, AGENT_HELLO_NOEXEC);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(!channel
+            .negotiation()
+            .feature_negotiated(FEATURE_GUEST_EXEC));
+
+        feed_bytes_bytewise(&mut channel, AGENT_EXEC_COMMAND);
+        assert_eq!(channel.stats().refusal_frames_sent, 1);
+        assert_eq!(channel.stats().exec_dispatched, 0);
+
+        // TX = supervisor HELLO then the INVALID_STATE refusal.
+        let mut tx = [0u8; 512];
+        let total = drain_tx(&mut channel, &mut tx);
+        let hello_len = u32::from_le_bytes(tx[12..16].try_into().unwrap()) as usize;
+        let refusal = Frame::decode(&tx[hello_len..total]).unwrap();
+        assert_eq!(refusal.header.message_type, 0x8000);
+        assert_eq!(
+            refusal.header.flags.bits(),
+            Flags::EXTENSION | Flags::RESPONSE | Flags::ACK
+        );
+        assert_eq!(refusal.header.request_id, 0x1eaf_c001);
+        assert_eq!(refusal.header.status, StatusCode::INVALID_STATE);
+        assert!(refusal.payload.is_empty());
+    }
+
+    /// On a `gcp-exec` host the exec-mode agent negotiates `guest_exec`;
+    /// its EXEC_COMMAND is admitted and the ENOSYS stub result answers.
+    #[cfg(feature = "gcp-exec")]
+    #[test]
+    fn channel_linux_guest_agent_exec_mode_dispatches() {
+        let mut channel: GuestChannel = GuestChannel::new(
+            svm_local_hello(FEATURE_BIDIRECTIONAL_REQUESTS | FEATURE_GUEST_EXEC),
+            TIMEOUT,
+        )
+        .unwrap();
+        channel.arm(10).unwrap();
+        feed_bytes_bytewise(&mut channel, AGENT_HELLO_EXEC);
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel
+            .negotiation()
+            .feature_negotiated(FEATURE_GUEST_EXEC));
+
+        feed_bytes_bytewise(&mut channel, AGENT_EXEC_COMMAND);
+        assert_eq!(channel.stats().exec_dispatched, 1);
+        assert_eq!(channel.stats().exec_errors, 0);
+    }
+
+    // ─── Adversarial frames & ledger edge states ─────────────────────
+    //
+    // The round-trip tests above prove the happy path over real wire
+    // bytes. This section attacks the same live path: the outbound
+    // window filled to its bound, replays and contradictions injected
+    // at *both* ledger hops, torn and patched frames mid-stream,
+    // teardown with traffic still in flight, and the edges of the id /
+    // sequence / deadline spaces. Every assertion is on the machines'
+    // own counters and retained records — a refusal that never reached
+    // a ledger cannot corrupt one, and a re-admission that did cannot
+    // hide.
+
+    /// Wire bytes of a `START_COMPONENT` response for `component` at a
+    /// caller-chosen epoch — the direction-correct guest answer
+    /// carrying the canonical post-commit state the tracker requires
+    /// (`Running` on OK).
+    fn component_response_bytes_at(
+        request_id: u64,
+        component: u64,
+        epoch: u64,
+        out: &mut [u8],
+    ) -> usize {
+        let payload = StartComponentResponsePayload {
+            component_instance_id: ComponentInstanceId::new(component).unwrap(),
+            state: ComponentState::Running,
+            reason_code: 0,
+        }
+        .encode()
+        .unwrap();
+        let mut stored = [0u8; MAX_GCP_PAYLOAD_LEN];
+        stored[..payload.len()].copy_from_slice(&payload);
+        let response = InboundResponse {
+            request_id,
+            message_type: MessageType::StartComponent,
+            status: StatusCode::OK,
+            payload_len: payload.len() as u8,
+            payload: stored,
+        };
+        encode_response_frame(&response, epoch, V11, out).unwrap()
+    }
+
+    /// Same at the session epoch — the common case.
+    fn component_response_bytes(request_id: u64, component: u64, out: &mut [u8]) -> usize {
+        component_response_bytes_at(request_id, component, EPOCH, out)
+    }
+
+    /// Wire bytes of a `HEARTBEAT` with an explicit guest logical tick —
+    /// `guest_heartbeat_bytes` derives `tick = 1000 + sequence`, which
+    /// overflows at the top of the sequence space this section probes.
+    fn heartbeat_at(sequence: u64, guest_logical_tick: u64, out: &mut [u8]) -> usize {
+        let payload = HeartbeatPayload {
+            sequence,
+            guest_logical_tick,
+            last_health_sequence: 0,
+        }
+        .encode()
+        .unwrap();
+        encode_event_frame(MessageType::Heartbeat, EPOCH, &payload, V11, out).unwrap()
+    }
+
+    #[test]
+    fn channel_outbound_window_full_refuses_bounded_not_wrap() {
+        // The credit window is the tracker's fixed record table:
+        // `MAX_OUTBOUND_RECORDS` live+terminal records, never evicted
+        // inside an epoch. Fill every slot over real sends, then the
+        // next send must meet the tracker's own bounded refusal — no
+        // id reuse, no wrap to 0 or `u64::MAX`, no silent overwrite.
+        let mut channel = ready_channel(SUPPORTED_FEATURES);
+        let mut scratch = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        let mut ids = [0u64; MAX_OUTBOUND_RECORDS];
+        for (index, slot) in ids.iter_mut().enumerate() {
+            let plen = start_component_bytes(index as u64 + 1, &mut payload);
+            *slot = channel
+                .send_request(MessageType::StartComponent, &payload[..plen], 1_000_000)
+                .unwrap();
+            // Keep the 2 KiB TX queue out of the equation — the
+            // tracker bound, not the transport bound, is under test.
+            drain_tx(&mut channel, &mut scratch);
+        }
+        assert_eq!(
+            channel.stats().sent_requests,
+            MAX_OUTBOUND_RECORDS as u64
+        );
+        // Sequential, never wrapping: ids are exactly 1..=64 — 0 and
+        // `u64::MAX` are structurally unreachable for the allocator.
+        for (index, &id) in ids.iter().enumerate() {
+            assert_eq!(id, index as u64 + 1);
+            assert_eq!(
+                channel.outbound().get(id).unwrap().state,
+                OutboundRequestState::Pending
+            );
+        }
+        assert!(channel
+            .outbound()
+            .get(MAX_OUTBOUND_RECORDS as u64 + 1)
+            .is_none());
+
+        // The 65th send is refused by the tracker itself — no record,
+        // no id burned, no bytes queued. (`max_pending_requests` in
+        // HELLO is an advertised hint; this table is the enforced
+        // bound.)
+        let plen = start_component_bytes(65, &mut payload);
+        assert_eq!(
+            channel.send_request(MessageType::StartComponent, &payload[..plen], 1_000_000),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::ResourceExhausted
+            )))
+        );
+        assert_eq!(channel.stats().send_refused, 1);
+        assert_eq!(
+            channel.stats().sent_requests,
+            MAX_OUTBOUND_RECORDS as u64
+        );
+        assert_eq!(channel.tx_pending(), 0);
+        assert!(channel
+            .outbound()
+            .get(MAX_OUTBOUND_RECORDS as u64 + 1)
+            .is_none());
+
+        // Completion does not free the slot: terminal records are
+        // retained for duplicate/conflict classification, so the
+        // window stays full and id 1 is never re-issued this epoch.
+        let mut resp = [0u8; 256];
+        let rn = component_response_bytes(ids[0], 1, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admitted_responses, 1);
+        assert_eq!(
+            channel.outbound().get(ids[0]).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+        assert_eq!(
+            channel.send_request(MessageType::StartComponent, &payload[..plen], 1_000_000),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::ResourceExhausted
+            )))
+        );
+        assert_eq!(channel.stats().send_refused, 2);
+
+        // The full window does not weaken correlation either: a
+        // response for a still-live record admits normally.
+        let rn = component_response_bytes(ids[1], 2, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admitted_responses, 2);
+        assert_eq!(
+            channel.outbound().get(ids[1]).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+    }
+
+    /// Sixty-four complete round trips fill the host tracker *and*
+    /// the guest inbound ledger on the same wire bytes — then both
+    /// machines refuse the next request at their own bound while
+    /// byte-identical replays still classify on the saturated tables.
+    #[test]
+    fn channel_guest_peer_both_ledgers_fill_and_refuse_at_bounds() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+        let mut first_request = [0u8; 256];
+        let mut first_len = 0usize;
+
+        for component in 1..=(MAX_OUTBOUND_RECORDS as u64) {
+            let plen = start_component_bytes(component, &mut payload);
+            let id = channel
+                .send_request(MessageType::StartComponent, &payload[..plen], 1_000_000)
+                .unwrap();
+            // The allocator hands out dense ids — its only order.
+            assert_eq!(id, component);
+            let n = drain_tx(&mut channel, &mut wire);
+            if component == 1 {
+                first_request[..n].copy_from_slice(&wire[..n]);
+                first_len = n;
+            }
+            peer.feed_rx(&wire[..n]);
+            let n = drain_peer_tx(&mut peer, &mut wire);
+            channel.feed_rx(&wire[..n]);
+        }
+
+        // Both bounds landed on real traffic: 64 host records all
+        // `Completed(OK)`, 64 guest records all `Completed(OK)`, 64
+        // components `Running`.
+        assert_eq!(
+            channel.stats().sent_requests,
+            MAX_OUTBOUND_RECORDS as u64
+        );
+        assert_eq!(
+            channel.stats().admitted_responses,
+            MAX_OUTBOUND_RECORDS as u64
+        );
+        assert_eq!(peer.stats().admitted, MAX_INBOUND_RECORDS as u64);
+        assert_eq!(peer.stats().refused, 0);
+        for component in 1..=(MAX_INBOUND_RECORDS as u64) {
+            assert_eq!(
+                channel.outbound().get(component).unwrap().state,
+                OutboundRequestState::Completed(StatusCode::OK)
+            );
+            assert_eq!(
+                peer.plane().inbound().get(component).unwrap().state,
+                InboundRequestState::Completed(StatusCode::OK)
+            );
+            assert_eq!(
+                peer
+                    .plane()
+                    .components()
+                    .get(ComponentInstanceId::new(component).unwrap())
+                    .unwrap()
+                    .state,
+                ComponentRegistryState::Running
+            );
+        }
+
+        // Host bound: the 65th send is refused before a record or an
+        // id exists — terminal slots are never evicted inside an epoch.
+        let plen = start_component_bytes(65, &mut payload);
+        assert_eq!(
+            channel.send_request(MessageType::StartComponent, &payload[..plen], 1_000_000),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::ResourceExhausted
+            )))
+        );
+        assert_eq!(channel.stats().send_refused, 1);
+        assert_eq!(channel.tx_pending(), 0);
+
+        // Guest bound: a fabricated 65th request (the host allocator
+        // can no longer issue one) is refused by the ledger's own
+        // `first_free` — `ResourceExhausted`, no record retained.
+        let mut req = [0u8; 256];
+        let rn = encode_request_frame(
+            MessageType::StartComponent,
+            0xF00D,
+            EPOCH,
+            &payload[..plen],
+            V11,
+            &mut req,
+        )
+        .unwrap();
+        peer.feed_rx(&req[..rn]);
+        assert_eq!(peer.stats().refused, 1);
+        assert_eq!(
+            peer.stats().last_error,
+            Some(RequestError::ResourceExhausted)
+        );
+        assert!(peer.plane().inbound().get(0xF00D).is_none());
+        assert_eq!(peer.stats().admitted, MAX_INBOUND_RECORDS as u64);
+
+        // Saturation does not weaken dedup: a byte-identical replay of
+        // request 1 on the *full* ledger still hits `find_index` →
+        // `DuplicateIdentical` → replays the retained response.
+        peer.feed_rx(&first_request[..first_len]);
+        assert_eq!(peer.stats().duplicates, 1);
+        assert_eq!(peer.stats().admitted, MAX_INBOUND_RECORDS as u64);
+        assert_eq!(
+            peer.stats().responses_sent,
+            MAX_OUTBOUND_RECORDS as u64 + 1
+        );
+
+        // The replayed response is the tracker's own
+        // `DuplicateIdentical` — counted, never a re-completion.
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(
+            channel.stats().admitted_responses,
+            MAX_OUTBOUND_RECORDS as u64
+        );
+        assert_eq!(channel.stats().duplicate_responses, 1);
+        assert_eq!(
+            channel.outbound().get(1).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+    }
+
+    /// Replay and contradiction injected at BOTH hops: the guest
+    /// ledger refuses a same-id/different-payload re-admission and
+    /// replays the byte-identical one; the host tracker refuses a
+    /// conflicting terminal response and a kind-confused one, and
+    /// counts byte-identical re-delivery `DuplicateIdentical` forever —
+    /// terminal records are the audit anchor and never reopen.
+    #[test]
+    fn channel_guest_peer_replay_and_conflict_at_both_hops() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        let mut request = [0u8; 256];
+        request[..n].copy_from_slice(&wire[..n]);
+        let request_len = n;
+        peer.feed_rx(&request[..request_len]);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        let mut response = [0u8; 256];
+        response[..n].copy_from_slice(&wire[..n]);
+        let response_len = n;
+        channel.feed_rx(&response[..response_len]);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // ── Guest hop: same id, different payload → `RequestConflict`;
+        // nothing is retained, nothing is answered.
+        let conflict_len = start_component_bytes(99, &mut payload);
+        let mut conflict = [0u8; 256];
+        let cn = encode_request_frame(
+            MessageType::StartComponent,
+            id,
+            EPOCH,
+            &payload[..conflict_len],
+            V11,
+            &mut conflict,
+        )
+        .unwrap();
+        let fingerprint_before = peer.plane().inbound().get(id).unwrap().fingerprint;
+        peer.feed_rx(&conflict[..cn]);
+        assert_eq!(peer.stats().refused, 1);
+        assert_eq!(
+            peer.stats().last_error,
+            Some(RequestError::RequestConflict)
+        );
+        assert_eq!(peer.stats().admitted, 1); // unchanged
+        assert_eq!(peer.stats().responses_sent, 1); // refused silently
+        let record = peer.plane().inbound().get(id).unwrap();
+        assert_eq!(record.fingerprint, fingerprint_before);
+        assert_eq!(
+            record.state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+        assert!(peer
+            .plane()
+            .components()
+            .get(ComponentInstanceId::new(99).unwrap())
+            .is_none()); // the conflicting component was never observed
+
+        // ── Guest hop: byte-identical re-delivery →
+        // `DuplicateIdentical`, the retained response is replayed —
+        // not re-executed.
+        peer.feed_rx(&request[..request_len]);
+        assert_eq!(peer.stats().duplicates, 1);
+        assert_eq!(peer.stats().admitted, 1);
+        assert_eq!(peer.stats().responses_sent, 2);
+        // The replayed frame is byte-identical to the first answer —
+        // the ledger emits what it retained.
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        assert_eq!(&wire[..n], &response[..response_len]);
+
+        // ── Host hop: the replayed response is `DuplicateIdentical`;
+        // re-delivering again classifies the same way — terminal
+        // records never reopen.
+        channel.feed_rx(&response[..response_len]);
+        channel.feed_rx(&response[..response_len]);
+        assert_eq!(channel.stats().admitted_responses, 1);
+        assert_eq!(channel.stats().duplicate_responses, 2);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // ── Host hop: a *conflicting* terminal response — same id,
+        // coherent failure shape, different outcome — is refused
+        // `ConflictingResponse`; the retained answer is untouched.
+        let failed = StartComponentResponsePayload {
+            component_instance_id: ComponentInstanceId::new(9).unwrap(),
+            state: ComponentState::StartFailed,
+            reason_code: 7,
+        }
+        .encode()
+        .unwrap();
+        let mut stored = [0u8; MAX_GCP_PAYLOAD_LEN];
+        stored[..failed.len()].copy_from_slice(&failed);
+        let contradiction = InboundResponse {
+            request_id: id,
+            message_type: MessageType::StartComponent,
+            status: StatusCode::INVALID_STATE,
+            payload_len: failed.len() as u8,
+            payload: stored,
+        };
+        let mut bad = [0u8; 256];
+        let bn = encode_response_frame(&contradiction, EPOCH, V11, &mut bad).unwrap();
+        channel.feed_rx(&bad[..bn]);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(
+                RequestError::ConflictingResponse
+            ))
+        );
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::Completed(StatusCode::OK));
+        assert_eq!(record.response_status, Some(StatusCode::OK));
+
+        // ── Host hop: a response of the *wrong kind* for the record —
+        // a syntactically valid STOP_COMPONENT answer to a START —
+        // is `WrongMessageKind`, refused before state is consulted.
+        let stopped = StopComponentResponsePayload {
+            component_instance_id: ComponentInstanceId::new(9).unwrap(),
+            state: ComponentState::Stopped,
+            reason_code: 0,
+        }
+        .encode()
+        .unwrap();
+        let mut stored = [0u8; MAX_GCP_PAYLOAD_LEN];
+        stored[..stopped.len()].copy_from_slice(&stopped);
+        let wrong_kind = InboundResponse {
+            request_id: id,
+            message_type: MessageType::StopComponent,
+            status: StatusCode::OK,
+            payload_len: stopped.len() as u8,
+            payload: stored,
+        };
+        let wn = encode_response_frame(&wrong_kind, EPOCH, V11, &mut bad).unwrap();
+        channel.feed_rx(&bad[..wn]);
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::WrongMessageKind))
+        );
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::Completed(StatusCode::OK));
+        assert_eq!(record.response_status, Some(StatusCode::OK));
+        assert!(channel.admission_bound());
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+    }
+
+    /// Malformed mid-stream frames never reach a ledger: a shrunken
+    /// declared `total_len`, a physically torn frame reassembled
+    /// against the next frame's head, a zero request id, a nonzero id
+    /// on an EVENT — each is the stream layer's own rejection, the
+    /// decoder resynchronizes onto the next real frame, and the
+    /// session, ledgers, and retained records are exactly as before.
+    #[test]
+    fn channel_guest_peer_malformed_frames_resync_without_corruption() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        // A real record on each side first — corruption would show.
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        let mut request = [0u8; 256];
+        request[..n].copy_from_slice(&wire[..n]);
+        let request_len = n;
+        peer.feed_rx(&request[..request_len]);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+        let ledger_fingerprint = peer.plane().inbound().get(id).unwrap().fingerprint;
+
+        // (a) Declared `total_len` shrunk by one inside a buffered
+        // stream: decode never runs, one byte is dropped, the next
+        // frame's magic resynchronizes — and the heartbeat after the
+        // garbage still admits.
+        let mut bad = [0u8; 256];
+        let rn = guest_response_bytes(0x7777, &mut bad);
+        bad[12..16].copy_from_slice(&(rn as u32 - 1).to_le_bytes());
+        let mut hb = [0u8; 256];
+        let hn = guest_heartbeat_bytes(1, &mut hb);
+        let mut stream = [0u8; 512];
+        stream[..rn].copy_from_slice(&bad[..rn]);
+        stream[rn..rn + hn].copy_from_slice(&hb[..hn]);
+        channel.feed_rx(&stream[..rn + hn]);
+        assert_eq!(channel.stats().stream_rejected, 1);
+        assert_eq!(channel.stats().admitted_events, 1);
+        assert!(channel.outbound().get(0x7777).is_none());
+        assert_eq!(channel.stats().admission_refused, 0);
+
+        // Same construction at the guest hop: a shrunken declared
+        // length on a request, then a real request — resync, admit.
+        let plen2 = start_component_bytes(10, &mut payload);
+        let mut req2 = [0u8; 256];
+        let rn2 = encode_request_frame(
+            MessageType::StartComponent,
+            0xABCD,
+            EPOCH,
+            &payload[..plen2],
+            V11,
+            &mut req2,
+        )
+        .unwrap();
+        req2[12..16].copy_from_slice(&(rn2 as u32 - 1).to_le_bytes());
+        let plen3 = start_component_bytes(11, &mut payload);
+        let mut req3 = [0u8; 256];
+        let rn3 = encode_request_frame(
+            MessageType::StartComponent,
+            0xABCE,
+            EPOCH,
+            &payload[..plen3],
+            V11,
+            &mut req3,
+        )
+        .unwrap();
+        let mut gstream = [0u8; 512];
+        gstream[..rn2].copy_from_slice(&req2[..rn2]);
+        gstream[rn2..rn2 + rn3].copy_from_slice(&req3[..rn3]);
+        peer.feed_rx(&gstream[..rn2 + rn3]);
+        assert_eq!(peer.stats().stream_rejected, 1);
+        assert_eq!(peer.stats().admitted, 2);
+        assert!(peer.plane().inbound().get(0xABCD).is_none());
+        assert_eq!(
+            peer.plane().inbound().get(0xABCE).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // (b) A physically torn delivery: half a request frame, then a
+        // different whole frame — the reassembled garbage fails decode,
+        // the decoder drains to the next magic, and the second frame
+        // still admits. The torn prefix never became a record.
+        let mut torn = [0u8; 512];
+        torn[..40].copy_from_slice(&request[..40]);
+        let plen4 = start_component_bytes(12, &mut payload);
+        let mut req4 = [0u8; 256];
+        let rn4 = encode_request_frame(
+            MessageType::StartComponent,
+            0xABCF,
+            EPOCH,
+            &payload[..plen4],
+            V11,
+            &mut req4,
+        )
+        .unwrap();
+        torn[40..40 + rn4].copy_from_slice(&req4[..rn4]);
+        peer.feed_rx(&torn[..40 + rn4]);
+        assert_eq!(peer.stats().stream_rejected, 2);
+        assert_eq!(peer.stats().admitted, 3);
+        assert!(peer.plane().inbound().get(0xABCF).is_some());
+        assert_eq!(
+            peer.plane().inbound().get(id).unwrap().fingerprint,
+            ledger_fingerprint
+        );
+
+        // The host decoder tears the same way: half a response then a
+        // heartbeat — the heartbeat admits, the fragment never did.
+        let mut torn2 = [0u8; 512];
+        let mut resp2 = [0u8; 256];
+        let _prn = guest_response_bytes(0x8888, &mut resp2);
+        torn2[..40].copy_from_slice(&resp2[..40]);
+        let h2 = guest_heartbeat_bytes(2, &mut hb);
+        torn2[40..40 + h2].copy_from_slice(&hb[..h2]);
+        channel.feed_rx(&torn2[..40 + h2]);
+        assert_eq!(channel.stats().stream_rejected, 2);
+        assert_eq!(channel.stats().admitted_events, 2);
+        assert!(channel.outbound().get(0x8888).is_none());
+
+        // (c) Header-invariant violations die at decode — before any
+        // ledger could see them: a zero request id on a request…
+        let mut zero = request;
+        zero[20..28].copy_from_slice(&0u64.to_le_bytes());
+        peer.feed_rx(&zero[..request_len]);
+        assert_eq!(peer.stats().stream_rejected, 3);
+        channel.feed_rx(&zero[..request_len]);
+        assert_eq!(channel.stats().stream_rejected, 3);
+
+        // …and a nonzero correlation id on an EVENT frame.
+        let mut event = hb;
+        event[20..28].copy_from_slice(&7u64.to_le_bytes());
+        channel.feed_rx(&event[..h2]);
+        assert_eq!(channel.stats().stream_rejected, 4);
+        assert_eq!(channel.stats().admitted_events, 2);
+
+        // The session is untouched by all of it.
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+        assert_eq!(channel.stats().negotiation_errors, 0);
+        assert!(peer.bound());
+        assert_eq!(peer.session().state(), HandshakeState::Operational);
+    }
+
+    /// A frame stamped for any epoch but the session's is refused at
+    /// the machine that owns the verdict — `InvalidEpoch` on requests,
+    /// `StaleResponse`/`InvalidEpoch` split on responses,
+    /// `TelemetryError::InvalidEpoch` on heartbeats — and nothing
+    /// moves: record states and the session are exactly as before
+    /// each injection.
+    #[test]
+    fn channel_guest_peer_wrong_epoch_frames_refused_at_both_hops() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+
+        // A pending record too — epoch-refused responses must leave it
+        // live.
+        let plen = start_component_bytes(10, &mut payload);
+        let live = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+
+        // A request stamped one epoch ahead — refused `InvalidEpoch`
+        // at the host inbound ledger…
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0xE001, EPOCH + 1, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::InvalidEpoch))
+        );
+        assert!(channel.inbound().get(0xE001).is_none());
+
+        // …and the same epoch-shifted host→guest request refused at
+        // the guest ledger.
+        let plen = start_component_bytes(11, &mut payload);
+        let rn = encode_request_frame(
+            MessageType::StartComponent,
+            0xE002,
+            EPOCH + 1,
+            &payload[..plen],
+            V11,
+            &mut req,
+        )
+        .unwrap();
+        peer.feed_rx(&req[..rn]);
+        assert_eq!(peer.stats().refused, 1);
+        assert_eq!(peer.stats().last_error, Some(RequestError::InvalidEpoch));
+        assert!(peer.plane().inbound().get(0xE002).is_none());
+
+        // Responses stamped with the wrong epoch split the verdicts
+        // the tracker owns: older than the epoch → `StaleResponse`,
+        // newer → `InvalidEpoch` — refused before any record is
+        // consulted.
+        let mut resp = [0u8; 256];
+        let rn = component_response_bytes_at(live, 10, EPOCH - 1, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::StaleResponse))
+        );
+        let rn = component_response_bytes_at(live, 10, EPOCH + 1, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admission_refused, 3);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::InvalidEpoch))
+        );
+
+        // A heartbeat stamped for another epoch is the monitor's own
+        // `InvalidEpoch` — the floor is not touched.
+        let mut hb = [0u8; 256];
+        let hn = {
+            let payload = HeartbeatPayload {
+                sequence: 5,
+                guest_logical_tick: 1005,
+                last_health_sequence: 0,
+            }
+            .encode()
+            .unwrap();
+            encode_event_frame(MessageType::Heartbeat, EPOCH + 9, &payload, V11, &mut hb)
+                .unwrap()
+        };
+        channel.feed_rx(&hb[..hn]);
+        assert_eq!(channel.stats().admission_refused, 4);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Telemetry(TelemetryError::InvalidEpoch))
+        );
+
+        // Nothing moved — and the live record still completes on a
+        // correctly-stamped answer: the refusals poisoned nothing.
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+        assert_eq!(
+            channel.outbound().get(live).unwrap().state,
+            OutboundRequestState::Pending
+        );
+        assert!(peer.bound());
+        assert_eq!(peer.session().state(), HandshakeState::Operational);
+        let rn = component_response_bytes(live, 10, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admitted_responses, 2);
+        assert_eq!(
+            channel.outbound().get(live).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+    }
+
+    /// The session nonce lives in HELLO — a "corrupted nonce" on this
+    /// wire is a HELLO whose session identity no longer matches the
+    /// established peer. The two machines answer that differently by
+    /// design: the host's negotiation seam is fail-closed (a
+    /// contradiction tears the session down through
+    /// `drop_admission_if_failed`, in-flight records terminalize), the
+    /// guest's GCP-2 handshake counts `ConflictingHello` and keeps the
+    /// operational session. Both are pinned.
+    #[test]
+    fn channel_guest_peer_conflicting_nonce_hello_teardown_semantics() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+        let mut payload = [0u8; 64];
+
+        let plen = start_component_bytes(9, &mut payload);
+        let id = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 1_000)
+            .unwrap();
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Pending
+        );
+
+        // A HELLO whose nonce field is ZEROED fails payload decode
+        // (`InvalidInstance`) — counted at the seam, the machine never
+        // sees it: `Ready` and the binding stay.
+        let (mut zero_nonce, zn) = peer_hello_bytes(SUPPORTED_FEATURES);
+        // `session_nonce` sits at payload offset 48 → wire byte 112.
+        zero_nonce[112..120].copy_from_slice(&0u64.to_le_bytes());
+        channel.feed_rx(&zero_nonce[..zn]);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Payload(PayloadError::InvalidInstance))
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+
+        // A byte-identical HELLO is the seam's `DuplicateHello` —
+        // counted, harmless.
+        let (dup, dn) = peer_hello_bytes(SUPPORTED_FEATURES);
+        channel.feed_rx(&dup[..dn]);
+        assert_eq!(channel.stats().negotiation_errors, 2);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(NegotiationError::DuplicateHello))
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+
+        // A *valid* HELLO with a different session nonce — the peer
+        // identity the session is bound to changed underneath it —
+        // is `ConflictingHello`: the seam fails closed, the binding
+        // drops, the in-flight record terminalizes `TransportLost`,
+        // and the channel never admits again.
+        let conflicting = HelloPayload {
+            session_nonce: 0xDEAD_BEEF,
+            ..peer_hello(SUPPORTED_FEATURES)
+        };
+        let mut hello = [0u8; 256];
+        let hn = encode_hello(&conflicting, &mut hello).unwrap();
+        channel.feed_rx(&hello[..hn]);
+        assert_eq!(channel.stats().negotiation_errors, 3);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(
+                NegotiationError::ConflictingHello
+            ))
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert!(!channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::Reconnecting);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::TransportLost
+        );
+
+        // Everything afterwards is `Inactive` — send and inbound alike.
+        assert_eq!(
+            channel.send_request(MessageType::StartComponent, &payload[..plen], 1_000),
+            Err(ChannelError::Admission(AdmissionError::Inactive))
+        );
+        let mut req = [0u8; 256];
+        let rn = guest_request_bytes(0xAAAA, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Inactive)
+        );
+
+        // The guest's GCP-2 machine answers the same frames with its
+        // own rule — a zeroed nonce never decodes, a contradictory
+        // HELLO is `ConflictingHello` counted while `Operational` is
+        // kept: the established binding outlives a hostile re-HELLO
+        // on the guest endpoint.
+        peer.feed_rx(&zero_nonce[..zn]);
+        assert_eq!(peer.stats().classify_errors, 1);
+        peer.feed_rx(&hello[..hn]);
+        assert_eq!(peer.stats().negotiation_errors, 1);
+        assert!(peer.bound());
+        assert_eq!(peer.session().state(), HandshakeState::Operational);
+
+        // …and still admits real work on the established session.
+        let plen = start_component_bytes(20, &mut payload);
+        let mut req = [0u8; 256];
+        let rn = encode_request_frame(
+            MessageType::StartComponent,
+            0xB0,
+            EPOCH,
+            &payload[..plen],
+            V11,
+            &mut req,
+        )
+        .unwrap();
+        peer.feed_rx(&req[..rn]);
+        assert_eq!(peer.stats().admitted, 1);
+        assert_eq!(
+            peer.plane().inbound().get(0xB0).unwrap().state,
+            InboundRequestState::Completed(StatusCode::OK)
+        );
+        let _ = drain_peer_tx(&mut peer, &mut wire);
+    }
+
+    /// Teardown mid-flight, host side: `fail()` while a request is
+    /// outstanding — the binding drops, the record terminalizes
+    /// `TransportLost`, and the guest's real response arriving after
+    /// the fact is refused `Inactive` at the admission gate — never
+    /// correlated, never reopening the record.
+    #[test]
+    fn channel_guest_peer_response_after_teardown_never_reopens() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+
+        let payload = shutdown_request_payload();
+        let id = channel
+            .send_request(MessageType::ShutdownGuest, &payload, 1_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        // The guest committed the shutdown and queued its answer; the
+        // host has not seen it yet.
+        assert_eq!(peer.session().state(), HandshakeState::ShuttingDown);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Pending
+        );
+
+        // Transport dies mid-flight.
+        channel.fail();
+        assert_eq!(channel.negotiation().state(), NegotiationState::Failed);
+        assert!(!channel.admission_bound());
+        assert_eq!(channel.handshake().state(), HandshakeState::Reconnecting);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::TransportLost
+        );
+
+        // The in-flight response arrives — classified on the wire,
+        // refused `Inactive` at the gate: `bound` is false, so the
+        // tracker is never consulted. The record stays
+        // `TransportLost`, no response is retained.
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(channel.stats().registry_responses, 1);
+        assert_eq!(channel.stats().admitted_responses, 0);
+        assert_eq!(channel.stats().late_responses, 0);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Inactive)
+        );
+        let record = channel.outbound().get(id).unwrap();
+        assert_eq!(record.state, OutboundRequestState::TransportLost);
+        assert_eq!(record.response_status, None);
+
+        // Nothing sends again either.
+        assert_eq!(
+            channel.send_request(MessageType::ShutdownGuest, &payload, 1_000),
+            Err(ChannelError::Admission(AdmissionError::Inactive))
+        );
+
+        // The guest side was never told — its session is still
+        // `ShuttingDown` and closes on its own machine.
+        assert_eq!(peer.session().state(), HandshakeState::ShuttingDown);
+        peer.close();
+        assert_eq!(peer.session().state(), HandshakeState::Closed);
+    }
+
+    /// Teardown mid-flight, guest side: after a committed
+    /// `SHUTDOWN_GUEST` the guest session is `ShuttingDown` — new
+    /// requests are refused `InvalidState` (only cancels remain
+    /// admissible), while a re-delivery of the shutdown itself still
+    /// classifies `DuplicateIdentical` and replays the retained
+    /// response — dedup precedes the session-state check, so an
+    /// idempotent shutdown stays idempotent across the boundary. The
+    /// host records the silent refusal honestly: the unanswered
+    /// request goes `OutcomeUnknown` on its deadline.
+    #[test]
+    fn channel_guest_peer_request_after_guest_shutdown_refused() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut wire = [0u8; 512];
+
+        // Shut the guest down for real — the round trip completes.
+        let payload = shutdown_request_payload();
+        let id = channel
+            .send_request(MessageType::ShutdownGuest, &payload, 1_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        let mut shutdown_request = [0u8; 256];
+        shutdown_request[..n].copy_from_slice(&wire[..n]);
+        let shutdown_len = n;
+        peer.feed_rx(&shutdown_request[..shutdown_len]);
+        assert_eq!(peer.session().state(), HandshakeState::ShuttingDown);
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+
+        // A new request against the dead session: the host sends it
+        // (its own session is still `Operational`), the guest ledger
+        // refuses `InvalidState` — a `ShuttingDown` session admits
+        // only cancels — retaining no record and answering nothing.
+        let mut payload = [0u8; 64];
+        let plen = start_component_bytes(9, &mut payload);
+        let live = channel
+            .send_request(MessageType::StartComponent, &payload[..plen], 5_000)
+            .unwrap();
+        let n = drain_tx(&mut channel, &mut wire);
+        peer.feed_rx(&wire[..n]);
+        assert_eq!(peer.stats().refused, 1);
+        assert_eq!(peer.stats().last_error, Some(RequestError::InvalidState));
+        assert!(peer.plane().inbound().get(live).is_none());
+        assert_eq!(peer.tx_pending(), 0); // refusals are silent
+
+        // The host's unanswered request meets its honest terminal
+        // verdict on the deadline — `OutcomeUnknown`, not a fabricated
+        // response.
+        channel.tick(5_000);
+        assert_eq!(
+            channel.outbound().get(live).unwrap().state,
+            OutboundRequestState::OutcomeUnknown
+        );
+
+        // But a re-delivery of the shutdown request still classifies:
+        // `DuplicateIdentical`, replaying the retained response — the
+        // dedup lookup precedes the session-state check.
+        peer.feed_rx(&shutdown_request[..shutdown_len]);
+        assert_eq!(peer.stats().duplicates, 1);
+        assert_eq!(peer.stats().refused, 1); // still just the one refusal
+        let n = drain_peer_tx(&mut peer, &mut wire);
+        channel.feed_rx(&wire[..n]);
+        assert_eq!(channel.stats().duplicate_responses, 1);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Completed(StatusCode::OK)
+        );
+
+        peer.close();
+        assert_eq!(peer.session().state(), HandshakeState::Closed);
+    }
+
+    /// The id space's own edges: `u64::MAX` is a ledger verdict
+    /// (`InvalidEpoch` on requests — the sentinel check shares that
+    /// arm — `OrphanResponse` on responses), `0` never decodes (the
+    /// stream layer rejects the frame before a machine can see it),
+    /// and the allocator's dense 1..=64 sequence can never reach
+    /// either value.
+    #[test]
+    fn channel_guest_peer_id_sentinels_refuse_at_every_layer() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut req = [0u8; 256];
+        let mut resp = [0u8; 256];
+
+        // `u64::MAX` on a guest→host request — decodes fine (the wire
+        // bars only zero), then the ledger's sentinel check refuses it
+        // `InvalidEpoch` — no record, no answer.
+        let rn = guest_request_bytes(u64::MAX, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::InvalidEpoch))
+        );
+        assert!(channel.inbound().get(u64::MAX).is_none());
+
+        // `u64::MAX` on a host→guest request — same verdict at the
+        // guest ledger.
+        let mut payload = [0u8; 64];
+        let plen = start_component_bytes(9, &mut payload);
+        let rn = encode_request_frame(
+            MessageType::StartComponent,
+            u64::MAX,
+            EPOCH,
+            &payload[..plen],
+            V11,
+            &mut req,
+        )
+        .unwrap();
+        peer.feed_rx(&req[..rn]);
+        assert_eq!(peer.stats().refused, 1);
+        assert_eq!(peer.stats().last_error, Some(RequestError::InvalidEpoch));
+        assert!(peer.plane().inbound().get(u64::MAX).is_none());
+
+        // `u64::MAX` on a response — correlation never finds a record:
+        // `OrphanResponse`.
+        let rn = guest_response_bytes(u64::MAX, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::OrphanResponse))
+        );
+
+        // Zero is below the wire's own floor: `Frame::decode` refuses
+        // it — the frame is stream noise, never a ledger input. (The
+        // encoder agrees — `Header::new` rejects id 0 — so the bytes
+        // are patched after encoding: exactly what a hostile peer
+        // emits.)
+        let rn = guest_request_bytes(0x5EED, EPOCH, &mut req);
+        req[20..28].copy_from_slice(&0u64.to_le_bytes());
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().stream_rejected, 1);
+        assert_eq!(channel.stats().registry_requests, 1); // only the MAX one classified
+        assert!(channel.inbound().get(0x5EED).is_none());
+
+        // Same for a zero response id — `RESPONSE` with no correlation
+        // id is structurally invalid.
+        let rn = guest_response_bytes(0x5EED, &mut resp);
+        resp[20..28].copy_from_slice(&0u64.to_le_bytes());
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().stream_rejected, 2);
+
+        // The session is untouched.
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+        assert!(peer.bound());
+    }
+
+    /// The telemetry sequence floor at the top of its space: a
+    /// heartbeat at `MAX_TELEMETRY_SEQUENCE` admits and raises the
+    /// floor to the largest legal sequence — `u64::MAX` itself is a
+    /// payload verdict (`InvalidSequence`), a re-sent floor is
+    /// `DuplicateIdentical`, a changed floor is `ConflictingDuplicate`,
+    /// and any smaller sequence is `Stale` — a "wrapped" heartbeat
+    /// cannot reopen the window.
+    #[test]
+    fn channel_telemetry_floor_at_top_of_sequence_space() {
+        let mut channel = ready_channel(SUPPORTED_FEATURES);
+        let mut hb = [0u8; 256];
+
+        let top = heartbeat_at(MAX_TELEMETRY_SEQUENCE, 9_000, &mut hb);
+        channel.feed_rx(&hb[..top]);
+        assert_eq!(channel.stats().admitted_events, 1);
+
+        // `u64::MAX` is outside the legal sequence space — the payload
+        // validator refuses before the floor is consulted.
+        let mut raw = [0u8; 32];
+        raw[0..8].copy_from_slice(&u64::MAX.to_le_bytes());
+        raw[8..16].copy_from_slice(&9_001u64.to_le_bytes());
+        let n = encode_event_frame(MessageType::Heartbeat, EPOCH, &raw, V11, &mut hb).unwrap();
+        channel.feed_rx(&hb[..n]);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Telemetry(TelemetryError::InvalidPayload(
+                PayloadError::InvalidSequence
+            )))
+        );
+
+        // The floor at the top: byte-identical re-send → duplicate;
+        // same sequence, different tick → `ConflictingDuplicate`;
+        // anything smaller → `Stale` — the floor never walks back.
+        let dup = heartbeat_at(MAX_TELEMETRY_SEQUENCE, 9_000, &mut hb);
+        channel.feed_rx(&hb[..dup]);
+        assert_eq!(channel.stats().duplicate_events, 1);
+
+        let conflict = heartbeat_at(MAX_TELEMETRY_SEQUENCE, 9_002, &mut hb);
+        channel.feed_rx(&hb[..conflict]);
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Telemetry(
+                TelemetryError::ConflictingDuplicate
+            ))
+        );
+
+        let wrapped = heartbeat_at(1, 10, &mut hb);
+        channel.feed_rx(&hb[..wrapped]);
+        assert_eq!(channel.stats().stale_events, 1);
+
+        // And the session is fine.
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+    }
+
+    /// The deadline space's own edge: a request sent with
+    /// `deadline = u64::MAX` is live until the clock reaches it —
+    /// `tick(u64::MAX)` expires it `OutcomeUnknown`, its late response
+    /// is recorded `LateResponse`, and after the clock has saturated
+    /// no deadline can ever be fresh — `InvalidDeadline` closes the
+    /// send surface for the rest of the epoch.
+    #[test]
+    fn channel_send_deadline_at_top_of_tick_space() {
+        let mut channel = ready_channel(FEATURE_BIDIRECTIONAL_REQUESTS);
+        let payload = shutdown_request_payload();
+        let id = channel
+            .send_request(MessageType::ShutdownGuest, &payload, u64::MAX)
+            .unwrap();
+
+        channel.tick(u64::MAX - 1);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::Pending
+        );
+        channel.tick(u64::MAX);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().state,
+            OutboundRequestState::OutcomeUnknown
+        );
+
+        // The response crossing at the top of the clock is recorded —
+        // `LateResponse`, never a reopen.
+        let mut resp = [0u8; 256];
+        let rn = guest_response_bytes(id, &mut resp);
+        channel.feed_rx(&resp[..rn]);
+        assert_eq!(channel.stats().late_responses, 1);
+        assert_eq!(
+            channel.outbound().get(id).unwrap().response_status,
+            Some(StatusCode::OK)
+        );
+
+        // The clock cannot regress…
+        channel.tick(7);
+        assert_eq!(channel.stats().negotiation_errors, 1);
+        assert_eq!(
+            channel.stats().last_negotiation_error,
+            Some(AdapterError::Negotiation(
+                NegotiationError::TickWentBackwards
+            ))
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+
+        // …and once it has saturated, no deadline is ever in the
+        // future — every send is `InvalidDeadline`. The epoch's send
+        // surface is terminally closed; the session itself stays up.
+        assert_eq!(
+            channel.send_request(MessageType::ShutdownGuest, &payload, u64::MAX),
+            Err(ChannelError::Admission(AdmissionError::Request(
+                RequestError::InvalidDeadline
+            )))
+        );
+        assert!(channel.admission_bound());
+    }
+
+    /// `NEGOTIATE_VERSION` and `RESET_EPOCH` are legal request shapes
+    /// on the wire but handshake-owned: on this seam the ledger never
+    /// routes them to the session machine — `WrongDirection` at both
+    /// hops, epoch and state untouched. There is no wire path from a
+    /// decoded frame to `start_new_epoch` here.
+    #[test]
+    fn channel_guest_peer_handshake_kinds_never_move_the_session() {
+        let (mut channel, mut peer) = bound_pair(0);
+        let mut req = [0u8; 256];
+
+        // A NEGOTIATE_VERSION request carrying a well-formed selection
+        // — refused `WrongDirection`, not negotiated.
+        let selection = VersionSelectionPayload {
+            version: V11,
+            features: SUPPORTED_FEATURES,
+            peer_instance_id: 0xBB,
+            session_nonce: 0xBBBB_0002,
+        }
+        .encode()
+        .unwrap();
+        let rn = encode_request_frame(
+            MessageType::NegotiateVersion,
+            0xC001,
+            EPOCH,
+            &selection,
+            V11,
+            &mut req,
+        )
+        .unwrap();
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::WrongDirection))
+        );
+        peer.feed_rx(&req[..rn]);
+        assert_eq!(peer.stats().last_error, Some(RequestError::WrongDirection));
+
+        // A RESET_EPOCH request proposing the next epoch — refused
+        // `WrongDirection`; the epoch is a handshake commitment, not a
+        // wire frame away.
+        let reset = ResetEpochPayload {
+            new_epoch: EPOCH + 1,
+            peer_instance_id: 0xBB,
+            session_nonce: 0xBBBB_0002,
+        }
+        .encode()
+        .unwrap();
+        let rn = encode_request_frame(
+            MessageType::ResetEpoch,
+            0xC002,
+            EPOCH,
+            &reset,
+            V11,
+            &mut req,
+        )
+        .unwrap();
+        channel.feed_rx(&req[..rn]);
+        peer.feed_rx(&req[..rn]);
+        assert_eq!(peer.stats().last_error, Some(RequestError::WrongDirection));
+
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(peer.stats().refused, 2);
+        assert_eq!(channel.handshake().epoch(), EPOCH);
+        assert_eq!(peer.session().epoch(), EPOCH);
+        assert_eq!(channel.handshake().state(), HandshakeState::Operational);
+        assert_eq!(peer.session().state(), HandshakeState::Operational);
+        assert!(channel.inbound().get(0xC001).is_none());
+        assert!(peer.plane().inbound().get(0xC002).is_none());
+    }
+
+    /// The host inbound ledger's own bound: `MAX_INBOUND_RECORDS`
+    /// parked guest→host requests fill the table, the 65th is refused
+    /// `ResourceExhausted` — and a byte-identical retransmission on
+    /// the saturated table still classifies `DuplicateIdentical`
+    /// instead of taking the free-slot path.
+    #[test]
+    fn channel_inbound_window_full_refuses_bounded() {
+        let mut channel = ready_channel(SUPPORTED_FEATURES);
+        let mut req = [0u8; 256];
+        // `arm` left the local HELLO queued — the refusal pins below
+        // check no *new* bytes ever reach TX.
+        let hello_len = channel.tx_pending();
+
+        // Sixty-four distinct guest→host requests park in the
+        // inbound ledger — each admitted, none executed (this seam
+        // retains; dispatch is not wired at it).
+        let mut first = [0u8; 256];
+        let mut first_len = 0usize;
+        for index in 0..MAX_INBOUND_RECORDS {
+            let request_id = 0xD000 + index as u64;
+            let rn = guest_request_bytes(request_id, EPOCH, &mut req);
+            if index == 0 {
+                first[..rn].copy_from_slice(&req[..rn]);
+                first_len = rn;
+            }
+            channel.feed_rx(&req[..rn]);
+        }
+        assert_eq!(
+            channel.stats().admitted_requests,
+            MAX_INBOUND_RECORDS as u64
+        );
+        assert_eq!(channel.stats().admission_refused, 0);
+        for index in 0..MAX_INBOUND_RECORDS {
+            assert!(channel.inbound().get(0xD000 + index as u64).is_some());
+        }
+
+        // The 65th meets the ledger's own `first_free` bound —
+        // `ResourceExhausted`, no record retained.
+        let rn = guest_request_bytes(0xDEAD, EPOCH, &mut req);
+        channel.feed_rx(&req[..rn]);
+        assert_eq!(channel.stats().admission_refused, 1);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(
+                RequestError::ResourceExhausted
+            ))
+        );
+        assert!(channel.inbound().get(0xDEAD).is_none());
+        assert_eq!(
+            channel.stats().admitted_requests,
+            MAX_INBOUND_RECORDS as u64
+        );
+
+        // Saturation does not weaken dedup either: a byte-identical
+        // retransmission of the first request still hits `find_index`
+        // → `DuplicateIdentical`, and since the parked request has no
+        // retained response yet, nothing is fabricated onto TX.
+        channel.feed_rx(&first[..first_len]);
+        assert_eq!(channel.stats().duplicate_requests, 1);
+        assert_eq!(
+            channel.stats().admitted_requests,
+            MAX_INBOUND_RECORDS as u64
+        );
+        assert_eq!(channel.stats().admission_responses_sent, 0);
+        assert_eq!(channel.tx_pending(), hello_len);
+
+        // A conflicting re-admission — same id, different payload —
+        // is still `RequestConflict` on the full table: the
+        // fingerprint check precedes the free-slot hunt.
+        let mut conflict = [0u8; 256];
+        let cn = {
+            let payload = UnregisterServicePayload {
+                service_id: ServiceId::new(0x515).unwrap(),
+                registration_key: ServiceRegistrationKey::new(0xCAFE_00FF).unwrap(),
+                reason_code: 9,
+            }
+            .encode()
+            .unwrap();
+            encode_request_frame(
+                MessageType::UnregisterService,
+                0xD000,
+                EPOCH,
+                &payload,
+                V11,
+                &mut conflict,
+            )
+            .unwrap()
+        };
+        channel.feed_rx(&conflict[..cn]);
+        assert_eq!(channel.stats().admission_refused, 2);
+        assert_eq!(
+            channel.stats().last_admission_error,
+            Some(AdmissionError::Request(RequestError::RequestConflict))
+        );
+        assert_eq!(channel.negotiation().state(), NegotiationState::Ready);
+        assert!(channel.admission_bound());
+    }
+}

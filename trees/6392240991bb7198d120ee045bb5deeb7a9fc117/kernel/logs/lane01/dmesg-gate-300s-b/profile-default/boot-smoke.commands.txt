@@ -1,0 +1,89 @@
+24,990s: <blank LF>
+30,987s: help
+61,155s: echo hi
+61,235s: mem
+61,314s: ps
+61,391s: cap
+61,626s: mem
+62,564s: mem
+63,720s: run hello
+65,044s: tasks
+66,386s: kill 0
+67,028s: run hello
+67,969s: kill 0
+68,593s: run ..
+69,136s: run nosuch
+69,889s: ver
+70,463s: uname
+70,997s: uptime
+71,570s: ticks
+72,195s: ls
+74,500s: tasks
+76,102s: kill 0
+76,574s: kill
+77,053s: run dummy.safetensors
+77,674s: run no_such_component
+78,591s: bogus_command
+79,059s: echo ZHIST
+[A
+79,934s: [A[Bver
+80,587s: cat hello.t	
+81,277s: echo ABCD[D[Dzz
+81,724s: echo ABCD[D[D
+82,178s: echo ABCD[D[D
+82,649s: echo ABCD[D[D[D[Cz
+83,113s: echo XY[D[Czz
+83,583s: echo WXYZODOD[3~
+83,971s: [A[D[Dq
+84,438s: echo DROPMEver
+85,294s: echo MIDX[D[Duname
+86,167s: echo CSIX[ver
+87,125s: [Aver
+88,334s: echo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+89,525s: echo BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB[DZ
+90,617s: dmesg
+95,045s: dmesg -c
+95,738s: dmesg
+97,303s: dmesg 2
+98,670s: run hello
+100,359s: run spawn_exit
+108,395s: <nudge LF #1>
+110,497s: echo settle-a
+118,526s: <nudge LF #1>
+126,890s: <nudge LF #2>
+135,811s: <nudge LF #3>
+143,865s: <nudge LF #4>
+151,952s: <nudge LF #5>
+159,956s: <nudge LF #6>
+217,637s: echo settle-b
+218,512s: echo settle-c
+218,791s: tasks
+219,479s: tasks
+220,291s: run hello
+221,034s: run hello
+221,892s: run hello
+222,649s: tasks
+223,461s: run hello
+223,926s: tasks
+224,715s: kill 0
+225,232s: tasks
+226,094s: run hello
+226,963s: tasks
+227,853s: kill 0
+228,410s: kill 1
+228,903s: kill 2
+229,353s: kill 3
+229,788s: tasks
+230,660s: run hello
+231,361s: run hello
+233,422s: kill 1
+234,932s: tasks
+236,048s: run spawn_exit
+241,035s: echo settle-d
+241,345s: tasks
+249,392s: <nudge LF #1>
+257,454s: <nudge LF #2>
+265,509s: <nudge LF #3>
+273,550s: <nudge LF #4>
+281,555s: <nudge LF #5>
+289,579s: <nudge LF #6>

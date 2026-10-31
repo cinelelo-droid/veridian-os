@@ -1,0 +1,18 @@
+manifest_version = "3.0"
+component_id = "org.example.cm5c.case-29-mixed-capabilities"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+required_dependencies = [
+    "service:org.example.logging",
+]
+capability_requests = [
+    "filesystem:component-data:read-write",
+    "network:internet:tcp:connect",
+    "device:camera:exclusive",
+    "service:org.example.logging:invoke",
+    "compute:gpu:exclusive",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

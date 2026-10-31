@@ -1,0 +1,19 @@
+# VeridianOS Cargo Build Configuration
+
+[build]
+# Default target for the kernel crate
+# The bootloader overrides this in its own build command
+# target = "x86_64-unknown-none"
+
+[target.x86_64-unknown-none]
+rustflags = [
+    "-C", "link-arg=-Tkernel/linker.ld",
+    "-C", "code-model=kernel",
+    "-C", "relocation-model=static",
+]
+
+# Disable red zone for kernel code — interrupt handlers would corrupt
+# the red zone area below the stack pointer
+[unstable]
+build-std = ["core", "alloc", "compiler_builtins"]
+build-std-features = ["compiler-builtins-mem"]

@@ -1,0 +1,113 @@
+timestamp=2026-09-07T18:45:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line)
+step=phase11 11.3 (B1) — pi-inheritance-order delivery-order + ordering fixture
+base=5e7adc0 (phase11 11.2 execution)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+scope (PLAN-PHASE11 B1; C2_PRIORITY_INHERITANCE_DESIGN.md D5): under
+  `pi-inheritance-order` (implies `pi-inheritance`), the endpoint
+  DELIVERY choice selects by `effective_priority` — highest first, FIFO
+  tie-break among equals. Wait queues stay FIFO-linked; only the
+  selection changes. The donation edge keeps its FIFO-head semantics
+  (D3 head-waiter-only is the core contract — `send_head()` is
+  untouched; the new ordered selectors are used only at delivery
+  selection sites).
+
+implementation:
+  - endpoint.rs: `select_max_effective(head)` walks the FIFO-linked
+    queue (bounded by MAX_THREADS), skips dying entries (the delete path
+    purges them; they are never unlinked mid-scan), returns the live
+    waiter with the highest effective_priority — first among equals.
+    `select_recv_ordered`/`select_send_ordered` are the public selectors.
+    `unlink_ordered_already_locked` unlinks a caller-selected mid-queue
+    waiter with try_lock neighbor fix-ups (contention fails the pop →
+    slowpath fallback, same contract as the head path).
+    `pop_send`/`pop_recv` gain an order arm: select → capture generation
+    → take the donor edge → `remove_from_queue` unlink → release the
+    edge + `pi_reassess_send_head` (pop_send) / set `pi_counterpart`
+    (pop_recv) — identical donation bookkeeping to the FIFO path.
+    `pop_recv_already_locked`/`pop_send_already_locked` gain an order
+    arm: when the caller-selected idx is not the head, unlink by
+    recorded position (dying → unlink + None, same as the head path).
+  - arch/x86_64/syscall.rs: the two fastpath selection sites now consult
+    the ordered selector under the feature — the CALL delivery picks the
+    receiver via `select_recv_ordered`, the chained delivery picks the
+    next client via `select_send_ordered` (the default arm keeps
+    `recv_head()`/`send_head()` verbatim).
+  - Slowpath delivery is unchanged at the call sites — `ep.pop_recv()` /
+    `ep.pop_send()` / `send()` / `receive()` pick up ordering inside the
+    endpoint (no dispatch edits).
+  - Ordering fixture (pi_selftest.rs, gated on pi-inheritance-order):
+    `test_pio_highest_effective_first` — three send waiters at distinct
+    EFFECTIVE priorities, the winner boosted by a live donation (base 60
+    + donated 250 beats base-200 and base-130 FIFO predecessors) →
+    [PIO] highest-effective-first: PASS. `test_pio_fifo_tie_break` —
+    two equal-effective waiters deliver in insertion order →
+    [PIO] fifo tie-break: PASS.
+
+gate results (this step, all fresh runs):
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+  exit=0 (0 errors; warning count unchanged 383/404-baseline class)
+  cmd: same --features pi-inheritance,bringup-self-tests
+  exit=0 (0 errors)
+  cmd: same --features pi-inheritance-order,bringup-self-tests
+  exit=0 (0 errors)
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  938 passed / 0 failed / 19 ignored — the host suite mounts
+       kernel/src/ipc/endpoint.rs by #[path] under DEFAULT features, so
+       the pre-existing FIFO fixtures (incl.
+       `ipc_endpoint_preserves_fifo_queue_links_and_message_badge`,
+       mid-queue remove + badge preservation) exercise the unchanged
+       FIFO code — the binding regression is proven green.
+
+TCG boot smoke (tools/run-phase4-virtio.sh --accel tcg --iommu none
+  --virtio-blk 0 --smp 1):
+  order profile pi-inheritance-order,bringup-self-tests, run-root
+  veridian-p11-b1-pio, timeout 150s:
+    exit_status=124 (expected — external timeout kill; kernel alive)
+    log_sha256=44bca279d7d2f9c79d2a5e5c0012ae02dc77fd9513219a609a92a94ef62ca5bd
+    marker output (line numbers):
+      L103-108  all six [PI] donation-core markers PASS
+      L109      [PI] donation-core bringup self-tests complete
+      L110      [PIO] highest-effective-first: PASS
+      L111      [PIO] fifo tie-break: PASS
+      L112      [PIO] delivery-order bringup self-tests complete
+    forbidden_markers=0; boot proceeds to userspace spawns; the
+      pre-existing llm_agent RETYPE flood tail stands (environmental —
+      recorded in the 11.1 sidecar).
+  donation-only control pi-inheritance,bringup-self-tests, run-root
+  veridian-p11-b1-pionly2, timeout 150s:
+    exit_status=124 (expected)
+    log_sha256=0d15f7ab51ec4cf16c4cedb91356ed1ae1b51e81de5c6ace6e2b856ddb59e107
+    [PI] markers 6/6 PASS; [PIO] markers ZERO (compiled out) — the
+      FIFO delivery path is unchanged under the donation-only gate.
+  default profile: no fresh boot needed — the default build is
+    byte-identical in .text (identity below), so the 11.1/11.2 default
+    boot evidence stands verbatim.
+
+default-identity fresh-vs-fresh (same setup as 11.1/11.2):
+  stripped sha256: base=2ed64db1…342e30  curr=4519af38…da163ec
+  symbols=IDENTICAL (name set AND addresses)
+  .text IDENTICAL   .data IDENTICAL   .got IDENTICAL
+  .rodata: 435 differing bytes — the same panic::Location line-metadata
+    class recorded at 11.1, +20 bytes vs 11.1's 415 (five u32 line
+    fields shifted by this step's insertions in endpoint.rs and
+    arch/x86_64/syscall.rs). No code, data, or symbol delta.
+
+root-cause narratives (diagnosed during this step):
+  1. run-root drvfs flake again on the first donation-only control boot
+     (`failed to remove …/syn/….rcgu.o: Permission denied`) — transient
+     Windows lock; retried with a fresh run-root, clean build + boot.
+
+files changed:
+  kernel/src/ipc/endpoint.rs (+~230: ordered selection + ordered
+    already-locked unlink + order arms on all four pop sites)
+  kernel/src/arch/x86_64/syscall.rs (+~25: ordered selection at the two
+    fastpath delivery sites; default arms verbatim)
+  kernel/src/sched/pi_selftest.rs (+81: the two [PIO] fixture tests)
+
+verdict = PASS (11.3 exit gate met): ordering-fixture markers under the
+  feature, the full pre-existing IPC host-fixture set green without it,
+  checks ×3 clean, donation-only and default profiles unchanged
+  (zero-delta .text), TCG boots clean.

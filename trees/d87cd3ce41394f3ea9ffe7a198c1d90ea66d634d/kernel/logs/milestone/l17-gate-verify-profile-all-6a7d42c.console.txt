@@ -1,0 +1,86 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  PROFILE MATRIX: 6 row(s) -> [default, default-shell, storage, storage-d2, linux-guest-96m, r01b]
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane17
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] ----------------------------------------------------
+[CI-BOOT-SMOKE] ROW 'default'  features='' markers=[default] smp=4
+[CI-BOOT-SMOKE]   notes: plain gate; identical to a no-flag invocation
+[CI-BOOT-SMOKE] markers: profile 'default' -> 11 expected markers
+[CI-BOOT-SMOKE]   child bound: 2080s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   cmd: & 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\tools\ci-boot-smoke.ps1' -BuildMode 'debug' -BuildTimeoutSec 600 -QemuTimeoutSec 100 -LockTimeoutSec 600 -LockStaleSec 600 -LogDir 'target\ci\l17-gate-verify\profile-default' -Smp 4 -KernelFeatures '' -Markers '[BOOT] VeridianOS Bootloader','[KERN] VeridianOS boot','[KERN] BootInfo validated','[KERN] Memory management initialized','VeridianOS Phase V: Userland Transition','[KERN] Found initramfs','[LOADER] Process spawned and scheduled','[SCHED] Scheduler started','[init] Initramfs loaded successfully at ring 3!','[init] Found and spawning ''registry.elf''','[init] Found and spawning ''llm_agent.elf'''; Set-Content -LiteralPath 'target\ci\l17-gate-verify\profile-default\row.exitcode' -Value $LASTEXITCODE
+[CI-BOOT-SMOKE] ROW 'default' verdict: PASS exit=0  all 11 ordered markers observed
+[CI-BOOT-SMOKE] PROFILE default PASS markers=11/11 advisory=0
+[CI-BOOT-SMOKE] ----------------------------------------------------
+[CI-BOOT-SMOKE] ROW 'default-shell'  features='' markers=[default] smp=4
+[CI-BOOT-SMOKE]   notes: scripted-shell variant of default: same boot chain, then the 5-step interactive shell probe (help/echo/mem/ps/cap) over socket serial
+[CI-BOOT-SMOKE] markers: profile 'default' -> 11 expected markers
+[CI-BOOT-SMOKE]   child bound: 2080s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   cmd: & 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\tools\ci-boot-smoke.ps1' -BuildMode 'debug' -BuildTimeoutSec 600 -QemuTimeoutSec 100 -LockTimeoutSec 600 -LockStaleSec 600 -LogDir 'target\ci\l17-gate-verify\profile-default-shell' -Smp 4 -KernelFeatures '' -Markers '[BOOT] VeridianOS Bootloader','[KERN] VeridianOS boot','[KERN] BootInfo validated','[KERN] Memory management initialized','VeridianOS Phase V: Userland Transition','[KERN] Found initramfs','[LOADER] Process spawned and scheduled','[SCHED] Scheduler started','[init] Initramfs loaded successfully at ring 3!','[init] Found and spawning ''registry.elf''','[init] Found and spawning ''llm_agent.elf''' -ScriptedShell; Set-Content -LiteralPath 'target\ci\l17-gate-verify\profile-default-shell\row.exitcode' -Value $LASTEXITCODE
+[CI-BOOT-SMOKE] ROW 'default-shell' verdict: FAIL exit=3  BOOT_FAIL: reject marker '[FATAL] unhandled page fault' in serial log
+[CI-BOOT-SMOKE] PROFILE default-shell FAIL markers=11/11 advisory=0
+[CI-BOOT-SMOKE] ----------------------------------------------------
+[CI-BOOT-SMOKE] ROW 'storage'  features='storage-d1' markers=[storage] smp=1
+[CI-BOOT-SMOKE]   notes: virtio-blk + VT-d + vfs_server E2E (lane08/lane02 recipe); scratch D1 image auto-created
+[CI-BOOT-SMOKE] markers: profile 'storage' -> 16 expected markers
+[CI-BOOT-SMOKE]   scratch blk img: build_d1_disk.py -> target\ci\l17-gate-verify\profile-storage\storage-d1.scratch.img
+[CI-BOOT-SMOKE]     path=target\ci\l17-gate-verify\profile-storage\storage-d1.scratch.img
+[CI-BOOT-SMOKE]     bytes=8388608
+[CI-BOOT-SMOKE]     sha256=448eef405153d96acf9de69985bd96974f7c2d0d9fc5474ca35cee72c0e637d6
+[CI-BOOT-SMOKE]     file=hello.txt bytes=49 content_sha256=d9a868d7d4e9e6354db0d0865ddffcf6825c3e50ac50a320d6d60fee1cdfa3a4
+[CI-BOOT-SMOKE]     file=about.txt bytes=57 content_sha256=c2454181fc212281eb41be75888ed23ea018a995c3b2d84b9dcc3eadbf53b186
+[CI-BOOT-SMOKE]     file=multisector.bin bytes=768 content_sha256=6fa0f59083b24038540f1894b000b615249aa64cec6acffda2cfffdd691700e8
+[CI-BOOT-SMOKE]     file=scratch.bin bytes=512 content_sha256=77661ddbc2df8e07e5e39f03452c282a872f20ab0947e2c4b600a2344b68301d
+[CI-BOOT-SMOKE]   child bound: 2080s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   cmd: & 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\tools\ci-boot-smoke.ps1' -BuildMode 'debug' -BuildTimeoutSec 600 -QemuTimeoutSec 100 -LockTimeoutSec 600 -LockStaleSec 600 -LogDir 'target\ci\l17-gate-verify\profile-storage' -Smp 1 -KernelFeatures 'storage-d1' -Markers '[BOOT] VeridianOS Bootloader','[KERN] VeridianOS boot','[KERN] BootInfo validated','[KERN] Memory management initialized','[PCI] device bdf=','[D1] blk device found','[PHASE4] virtio-pci transport initialized','[PHASE4] broker provisioned virtio-blk','[D1] broker grant complete','VeridianOS Phase V: Userland Transition','[KERN] Found initramfs','[LOADER] Process spawned and scheduled','[SCHED] Scheduler started','[init] Initramfs loaded successfully at ring 3!','[init] Found and spawning ''registry.elf''','[init] Found and spawning ''llm_agent.elf''' -QemuExtraArgs '-machine','q35','-cpu','max','-device','intel-iommu,dma-translation=on','-drive','file=target/ci/l17-gate-verify/profile-storage/storage-d1.scratch.img,if=none,id=testdrv,format=raw','-device','virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on' -StorageD1; Set-Content -LiteralPath 'target\ci\l17-gate-verify\profile-storage\row.exitcode' -Value $LASTEXITCODE
+[CI-BOOT-SMOKE] ROW 'storage' verdict: PASS exit=0  all 16 ordered markers observed
+[CI-BOOT-SMOKE] PROFILE storage PASS markers=16/16 advisory=1
+[CI-BOOT-SMOKE] ----------------------------------------------------
+[CI-BOOT-SMOKE] ROW 'storage-d2'  features='storage-d1' markers=[storage-d2] smp=1
+[CI-BOOT-SMOKE]   notes: D3b server split: vfs mounts via blk provider, driver client passes read+write through vfs
+[CI-BOOT-SMOKE] markers: profile 'storage-d2' -> 26 expected markers
+[CI-BOOT-SMOKE]   scratch blk img: build_d1_disk.py -> target\ci\l17-gate-verify\profile-storage-d2\storage-d1.scratch.img
+[CI-BOOT-SMOKE]     path=target\ci\l17-gate-verify\profile-storage-d2\storage-d1.scratch.img
+[CI-BOOT-SMOKE]     bytes=8388608
+[CI-BOOT-SMOKE]     sha256=448eef405153d96acf9de69985bd96974f7c2d0d9fc5474ca35cee72c0e637d6
+[CI-BOOT-SMOKE]     file=hello.txt bytes=49 content_sha256=d9a868d7d4e9e6354db0d0865ddffcf6825c3e50ac50a320d6d60fee1cdfa3a4
+[CI-BOOT-SMOKE]     file=about.txt bytes=57 content_sha256=c2454181fc212281eb41be75888ed23ea018a995c3b2d84b9dcc3eadbf53b186
+[CI-BOOT-SMOKE]     file=multisector.bin bytes=768 content_sha256=6fa0f59083b24038540f1894b000b615249aa64cec6acffda2cfffdd691700e8
+[CI-BOOT-SMOKE]     file=scratch.bin bytes=512 content_sha256=77661ddbc2df8e07e5e39f03452c282a872f20ab0947e2c4b600a2344b68301d
+[CI-BOOT-SMOKE]   child bound: 2080s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   cmd: & 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\tools\ci-boot-smoke.ps1' -BuildMode 'debug' -BuildTimeoutSec 600 -QemuTimeoutSec 100 -LockTimeoutSec 600 -LockStaleSec 600 -LogDir 'target\ci\l17-gate-verify\profile-storage-d2' -Smp 1 -KernelFeatures 'storage-d1' -Markers '[BOOT] VeridianOS Bootloader','[KERN] VeridianOS boot','[KERN] BootInfo validated','[KERN] Memory management initialized','[PCI] device bdf=','[D1] blk device found','[PHASE4] virtio-pci transport initialized','[PHASE4] broker provisioned virtio-blk','[D1] broker grant complete','VeridianOS Phase V: Userland Transition','[KERN] Found initramfs','[LOADER] Process spawned and scheduled','[SCHED] Scheduler started','[init] Initramfs loaded successfully at ring 3!','[init] Found and spawning ''registry.elf''','[init] Found and spawning ''llm_agent.elf''','[init] Found and spawning ''vision_agent.elf''','[init] Found and spawning ''virtio_blk_driver.elf''','[init] Found and spawning ''vfs_server.elf''','[VFS] alive','[VFS] blk provider endpoint ok','[D3] provider hello ok','[D3] vfs server: mount ok','[VFS] registered as vfs','[D3] client read via server: PASS bytes=768','[D3] client write via server: PASS bytes=48' -QemuExtraArgs '-machine','q35','-cpu','max','-device','intel-iommu,dma-translation=on','-drive','file=target/ci/l17-gate-verify/profile-storage-d2/storage-d1.scratch.img,if=none,id=testdrv,format=raw','-device','virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on' -StorageD1; Set-Content -LiteralPath 'target\ci\l17-gate-verify\profile-storage-d2\row.exitcode' -Value $LASTEXITCODE
+[CI-BOOT-SMOKE] ROW 'storage-d2' verdict: FAIL exit=3  BOOT_FAIL: reject marker '[FATAL] unhandled page fault' in serial log
+[CI-BOOT-SMOKE] PROFILE storage-d2 FAIL markers=17/26 advisory=1
+[CI-BOOT-SMOKE] ----------------------------------------------------
+[CI-BOOT-SMOKE] ROW 'linux-guest-96m'  features='linux-guest-96m' markers=[linux-guest-96m] smp=4
+[CI-BOOT-SMOKE]   accel: SVM-capable accelerator (WSL2 /dev/kvm); Windows TCG fails closed at the SVM marker
+[CI-BOOT-SMOKE] markers: profile 'linux-guest-96m' -> 15 expected markers
+[CI-BOOT-SMOKE]   child bound: 2080s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   cmd: & 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\tools\ci-boot-smoke.ps1' -BuildMode 'debug' -BuildTimeoutSec 600 -QemuTimeoutSec 100 -LockTimeoutSec 600 -LockStaleSec 600 -LogDir 'target\ci\l17-gate-verify\profile-linux-guest-96m' -Smp 4 -KernelFeatures 'linux-guest-96m' -Markers '[BOOT] VeridianOS Bootloader','[KERN] VeridianOS boot','[KERN] BootInfo validated','[KERN] Memory management initialized','[HYP] selected backend=SVM','[HYP-LINUX] prepared guest RAM: 96 MiB','[HYP-LINUX] payload validated before VM-entry','[HYP-LINUX] smoke complete: result=InitReached','VeridianOS Phase V: Userland Transition','[KERN] Found initramfs','[LOADER] Process spawned and scheduled','[SCHED] Scheduler started','[init] Initramfs loaded successfully at ring 3!','[init] Found and spawning ''registry.elf''','[init] Found and spawning ''llm_agent.elf''' -QemuExtraArgs '-cpu','max'; Set-Content -LiteralPath 'target\ci\l17-gate-verify\profile-linux-guest-96m\row.exitcode' -Value $LASTEXITCODE
+[CI-BOOT-SMOKE] ROW 'linux-guest-96m' verdict: FAIL exit=1  BOOT_TIMEOUT: 5/15 markers in 100s; next expected: '[HYP-LINUX] prepared guest RAM: 96 MiB'
+[CI-BOOT-SMOKE] PROFILE linux-guest-96m FAIL markers=5/15 advisory=1
+[CI-BOOT-SMOKE] ----------------------------------------------------
+[CI-BOOT-SMOKE] ROW 'r01b'  features='r01b-runtime-ipc' markers=[r01b] smp=4
+[CI-BOOT-SMOKE]   notes: lane12 runtime-IPC trace (EVIDENCE-r01b-runtime-ipc.md): 9 boot markers -> [R01B3A] stream -> rendezvous + all-tests verdicts; PASS verified @16.8s TCG on lane12 base
+[CI-BOOT-SMOKE] markers: profile 'r01b' -> 12 expected markers
+[CI-BOOT-SMOKE]   child bound: 2080s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   cmd: & 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\tools\ci-boot-smoke.ps1' -BuildMode 'debug' -BuildTimeoutSec 600 -QemuTimeoutSec 100 -LockTimeoutSec 600 -LockStaleSec 600 -LogDir 'target\ci\l17-gate-verify\profile-r01b' -Smp 4 -KernelFeatures 'r01b-runtime-ipc' -Markers '[BOOT] VeridianOS Bootloader','[KERN] VeridianOS boot','[KERN] BootInfo validated','[KERN] Memory management initialized','VeridianOS Phase V: Userland Transition','[KERN] Found initramfs','[LOADER] Process spawned and scheduled','[SCHED] Scheduler started','[init] Initramfs loaded successfully at ring 3!','[R01B3A]','[R01B3A] minimal rendezvous passed','[R01B3] all runtime tests passed'; Set-Content -LiteralPath 'target\ci\l17-gate-verify\profile-r01b\row.exitcode' -Value $LASTEXITCODE
+[CI-BOOT-SMOKE] ROW 'r01b' verdict: FAIL exit=1  BOOT_TIMEOUT: 10/12 markers in 100s; next expected: '[R01B3A] minimal rendezvous passed'
+[CI-BOOT-SMOKE] PROFILE r01b FAIL markers=10/12 advisory=1
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] PROFILE MATRIX SUMMARY
+[CI-BOOT-SMOKE]   default          PASS exit=0  markers=11/11  all 11 ordered markers observed
+[CI-BOOT-SMOKE]                    logs: target\ci\l17-gate-verify\profile-default
+[CI-BOOT-SMOKE]   default-shell    FAIL exit=3  markers=11/11  BOOT_FAIL: reject marker '[FATAL] unhandled page fault' in serial log
+[CI-BOOT-SMOKE]                    logs: target\ci\l17-gate-verify\profile-default-shell
+[CI-BOOT-SMOKE]   storage          PASS exit=0 (advisory)  markers=16/16  all 16 ordered markers observed
+[CI-BOOT-SMOKE]                    logs: target\ci\l17-gate-verify\profile-storage
+[CI-BOOT-SMOKE]   storage-d2       FAIL exit=3 (advisory)  markers=17/26  BOOT_FAIL: reject marker '[FATAL] unhandled page fault' in serial log
+[CI-BOOT-SMOKE]                    logs: target\ci\l17-gate-verify\profile-storage-d2
+[CI-BOOT-SMOKE]   linux-guest-96m  FAIL exit=1 (advisory)  markers=5/15  BOOT_TIMEOUT: 5/15 markers in 100s; next expected: '[HYP-LINUX] prepared guest RAM: 96 MiB'
+[CI-BOOT-SMOKE]                    logs: target\ci\l17-gate-verify\profile-linux-guest-96m
+[CI-BOOT-SMOKE]   r01b             FAIL exit=1 (advisory)  markers=10/12  BOOT_TIMEOUT: 10/12 markers in 100s; next expected: '[R01B3A] minimal rendezvous passed'
+[CI-BOOT-SMOKE]                    logs: target\ci\l17-gate-verify\profile-r01b
+[CI-BOOT-SMOKE] worst row exit: 3
+[CI-BOOT-SMOKE] worst row exit incl. advisory: 3
+[CI-BOOT-SMOKE] GATE-RESULT json=target\ci\l17-gate-verify\profile-matrix.result.json
+[CI-BOOT-SMOKE] ====================================================

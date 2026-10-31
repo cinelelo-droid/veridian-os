@@ -1,0 +1,30 @@
+[CI-BOOT-SMOKE] markers: profile 'linux-guest-96m' -> 15 expected markers
+[CI-BOOT-SMOKE]   child bound: 2220s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   cmd: & 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\tools\ci-boot-smoke.ps1' -BuildMode 'debug' -BuildTimeoutSec 120 -QemuTimeoutSec 120 -LockTimeoutSec 900 -LockStaleSec 600 -LogDir 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-linux-guest-96m' -Smp 4 -KernelFeatures 'linux-guest-96m' -Markers '[BOOT] VeridianOS Bootloader','[KERN] VeridianOS boot','[KERN] BootInfo validated','[KERN] Memory management initialized','[HYP] selected backend=SVM','[HYP-LINUX] prepared guest RAM: 96 MiB','[HYP-LINUX] payload validated before VM-entry','[HYP-LINUX] smoke complete: result=InitReached','VeridianOS Phase V: Userland Transition','[KERN] Found initramfs','[LOADER] Process spawned and scheduled','[SCHED] Scheduler started','[init] Initramfs loaded successfully at ring 3!','[init] Found and spawning ''registry.elf''','[init] Found and spawning ''llm_agent.elf''' -QemuExtraArgs '-cpu','max'; Set-Content -LiteralPath 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-linux-guest-96m\row.exitcode' -Value $LASTEXITCODE
+[CI-BOOT-SMOKE] ROW 'linux-guest-96m' verdict: FAIL exit=1  BOOT_TIMEOUT: 5/15 markers in 120s; next expected: '[HYP-LINUX] prepared guest RAM: 96 MiB'
+[CI-BOOT-SMOKE] PROFILE linux-guest-96m FAIL markers=5/15 advisory=1
+[CI-BOOT-SMOKE] ----------------------------------------------------
+[CI-BOOT-SMOKE] ROW 'r01b'  features='r01b-runtime-ipc' markers=[r01b] smp=4
+[CI-BOOT-SMOKE]   notes: lane12 runtime-IPC trace (EVIDENCE-r01b-runtime-ipc.md): 9 boot markers -> [R01B3A] stream -> rendezvous + all-tests verdicts; PASS verified @16.8s TCG on lane12 base
+[CI-BOOT-SMOKE] markers: profile 'r01b' -> 12 expected markers
+[CI-BOOT-SMOKE]   child bound: 2220s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   cmd: & 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\tools\ci-boot-smoke.ps1' -BuildMode 'debug' -BuildTimeoutSec 120 -QemuTimeoutSec 120 -LockTimeoutSec 900 -LockStaleSec 600 -LogDir 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-r01b' -Smp 4 -KernelFeatures 'r01b-runtime-ipc' -Markers '[BOOT] VeridianOS Bootloader','[KERN] VeridianOS boot','[KERN] BootInfo validated','[KERN] Memory management initialized','VeridianOS Phase V: Userland Transition','[KERN] Found initramfs','[LOADER] Process spawned and scheduled','[SCHED] Scheduler started','[init] Initramfs loaded successfully at ring 3!','[R01B3A]','[R01B3A] minimal rendezvous passed','[R01B3] all runtime tests passed'; Set-Content -LiteralPath 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-r01b\row.exitcode' -Value $LASTEXITCODE
+[CI-BOOT-SMOKE] ROW 'r01b' verdict: FAIL exit=3  BOOT_FAIL: reject marker '[FATAL] unhandled page fault' in serial log
+[CI-BOOT-SMOKE] PROFILE r01b FAIL markers=10/12 advisory=1
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] PROFILE MATRIX SUMMARY
+[CI-BOOT-SMOKE]   default          PASS exit=0  markers=11/11  all 11 ordered markers observed
+[CI-BOOT-SMOKE]                    logs: C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-default
+[CI-BOOT-SMOKE]   default-shell    FAIL exit=3  markers=11/11  BOOT_FAIL: reject marker '[FATAL] unhandled page fault' in serial log
+[CI-BOOT-SMOKE]                    logs: C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-default-shell
+[CI-BOOT-SMOKE]   storage          FAIL exit=3 (advisory)  markers=17/26  BOOT_FAIL: reject marker '[FATAL] unhandled page fault' in serial log
+[CI-BOOT-SMOKE]                    logs: C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-storage
+[CI-BOOT-SMOKE]   storage-d2       FAIL exit=1 (advisory)  markers=19/26  BOOT_TIMEOUT: 19/26 markers in 120s; next expected: '[VFS] alive'
+[CI-BOOT-SMOKE]                    logs: C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-storage-d2
+[CI-BOOT-SMOKE]   linux-guest-96m  FAIL exit=1 (advisory)  markers=5/15  BOOT_TIMEOUT: 5/15 markers in 120s; next expected: '[HYP-LINUX] prepared guest RAM: 96 MiB'
+[CI-BOOT-SMOKE]                    logs: C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-linux-guest-96m
+[CI-BOOT-SMOKE]   r01b             FAIL exit=3 (advisory)  markers=10/12  BOOT_FAIL: reject marker '[FATAL] unhandled page fault' in serial log
+[CI-BOOT-SMOKE]                    logs: C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-r01b
+[CI-BOOT-SMOKE] worst row exit: 3
+[CI-BOOT-SMOKE] GATE-RESULT json=C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-matrix.result.json
+[CI-BOOT-SMOKE] ====================================================

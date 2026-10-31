@@ -1,0 +1,10 @@
+timestamp=2026-09-05T20:47:54+01:00
+runner=reverify
+head=90ad61463314043b847f15fe584f2b556ae66933
+cmd: RUST_MIN_STACK=16777216 cargo test --manifest-path /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+running 950 tests
+test result: ok. 931 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 19 tests
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.51s
+exit=0

@@ -1,0 +1,256 @@
+//! # Capability Derivation Tree (CDT)
+//!
+//! Tracks parent-child relationships between capabilities for delegation
+//! and cascade revocation. When a capability is revoked, all of its
+//! descendants in the CDT are also invalidated.
+//!
+//! Uses a static pre-allocated array to achieve zero-dynamic-allocation.
+
+use spin::Mutex;
+
+/// Global CDT instance.
+pub static CDT: Mutex<CapDerivationTree> = Mutex::new(CapDerivationTree::new());
+
+/// Node identifier in the CDT.
+pub type CdtNodeId = u32;
+
+/// Sentinel value for "no node".
+pub const CDT_NONE: CdtNodeId = u32::MAX;
+
+/// Maximum number of CDT nodes.
+pub const MAX_CDT_NODES: usize = 2048;
+
+/// An entry in the CDT.
+#[derive(Clone, Copy)]
+struct CdtEntry {
+    /// Parent node (or CDT_NONE if root).
+    parent: CdtNodeId,
+    /// First child node (or CDT_NONE if leaf).
+    first_child: CdtNodeId,
+    /// Next sibling (or CDT_NONE if last).
+    next_sibling: CdtNodeId,
+    /// Whether this node is still valid (not revoked).
+    valid: bool,
+    /// Whether this slot is allocated.
+    allocated: bool,
+}
+
+impl CdtEntry {
+    const fn empty() -> Self {
+        Self {
+            parent: CDT_NONE,
+            first_child: CDT_NONE,
+            next_sibling: CDT_NONE,
+            valid: false,
+            allocated: false,
+        }
+    }
+}
+
+/// Capability Derivation Tree — tracks capability delegation chains.
+pub struct CapDerivationTree {
+    nodes: [CdtEntry; MAX_CDT_NODES],
+    free_head: CdtNodeId,
+    count: usize,
+}
+
+impl CapDerivationTree {
+    /// Create an empty CDT.
+    pub const fn new() -> Self {
+        Self {
+            nodes: [CdtEntry::empty(); MAX_CDT_NODES],
+            free_head: CDT_NONE,
+            count: 0,
+        }
+    }
+
+    /// Initialize the CDT with pre-allocated capacity.
+    pub fn init(&mut self, capacity: usize) {
+        let actual_cap = capacity.min(MAX_CDT_NODES);
+        for i in 0..actual_cap {
+            self.nodes[i] = CdtEntry::empty();
+        }
+        // Build free list
+        for i in 0..(actual_cap - 1) {
+            self.nodes[i].next_sibling = (i + 1) as CdtNodeId;
+        }
+        self.nodes[actual_cap - 1].next_sibling = CDT_NONE;
+        self.free_head = 0;
+        self.count = 0;
+    }
+
+    /// Allocate a new root node (no parent).
+    pub fn create_root(&mut self) -> Option<CdtNodeId> {
+        let id = self.alloc_node()?;
+        self.nodes[id as usize].valid = true;
+        self.nodes[id as usize].parent = CDT_NONE;
+        Some(id)
+    }
+
+    /// Derive a child node from a parent.
+    /// Returns the new child's node ID.
+    pub fn derive(&mut self, parent: CdtNodeId) -> Option<CdtNodeId> {
+        if parent == CDT_NONE || !self.is_valid(parent) {
+            return None;
+        }
+
+        let child = self.alloc_node()?;
+        let parent_idx = parent as usize;
+        let child_idx = child as usize;
+
+        // Set up child
+        self.nodes[child_idx].valid = true;
+        self.nodes[child_idx].parent = parent;
+
+        // Insert as first child of parent
+        self.nodes[child_idx].next_sibling = self.nodes[parent_idx].first_child;
+        self.nodes[parent_idx].first_child = child;
+
+        Some(child)
+    }
+
+    /// Revoke a node and all its descendants.
+    pub fn revoke(&mut self, node: CdtNodeId) {
+        if node == CDT_NONE {
+            return;
+        }
+        let idx = node as usize;
+        if idx >= MAX_CDT_NODES || !self.nodes[idx].allocated {
+            return;
+        }
+
+        // Collect all descendants in post-order (children before parents)
+        // using an iterative traversal with an explicit stack.
+        // We use a fixed-size worklist to avoid dynamic allocation.
+        let mut to_visit = [0u32; MAX_CDT_NODES];
+        to_visit[0] = node;
+        let mut to_visit_count = 1;
+
+        let mut post_order = [0u32; MAX_CDT_NODES];
+        let mut post_order_count = 0;
+
+        while to_visit_count > 0 {
+            to_visit_count -= 1;
+            let current = to_visit[to_visit_count];
+            let cur_idx = current as usize;
+            if cur_idx >= MAX_CDT_NODES || !self.nodes[cur_idx].allocated {
+                continue;
+            }
+            if post_order_count < MAX_CDT_NODES {
+                post_order[post_order_count] = current;
+                post_order_count += 1;
+            }
+
+            // Push all children onto the visit stack
+            let mut child = self.nodes[cur_idx].first_child;
+            while child != CDT_NONE {
+                let child_idx = child as usize;
+                if child_idx < MAX_CDT_NODES && self.nodes[child_idx].allocated {
+                    if to_visit_count < MAX_CDT_NODES {
+                        to_visit[to_visit_count] = child;
+                        to_visit_count += 1;
+                    }
+                }
+                child = self.nodes[child_idx].next_sibling;
+            }
+        }
+
+        // Process in reverse order (post-order: children freed before parents)
+        for i in (0..post_order_count).rev() {
+            let revoked = post_order[i];
+            let rev_idx = revoked as usize;
+            if rev_idx >= MAX_CDT_NODES || !self.nodes[rev_idx].allocated {
+                continue;
+            }
+
+            self.nodes[rev_idx].valid = false;
+
+            let parent = self.nodes[rev_idx].parent;
+            if parent != CDT_NONE {
+                self.remove_from_parent(parent, revoked);
+            }
+
+            self.free_node(revoked);
+        }
+    }
+
+    /// Check if a node is valid (not revoked).
+    pub fn is_valid(&self, node: CdtNodeId) -> bool {
+        if node == CDT_NONE {
+            return false;
+        }
+        let idx = node as usize;
+        idx < MAX_CDT_NODES && self.nodes[idx].allocated && self.nodes[idx].valid
+    }
+
+    /// Get the number of active nodes.
+    pub fn count(&self) -> usize {
+        self.count
+    }
+
+    /// Get the depth of a node (distance from root).
+    pub fn depth(&self, node: CdtNodeId) -> usize {
+        let mut d: usize = 0;
+        let mut current = node;
+        while current != CDT_NONE {
+            let idx = current as usize;
+            if idx >= MAX_CDT_NODES {
+                break;
+            }
+            current = self.nodes[idx].parent;
+            d += 1;
+        }
+        d.saturating_sub(1)
+    }
+
+    // ── Private helpers ─────────────────────────────────────────────
+
+    fn alloc_node(&mut self) -> Option<CdtNodeId> {
+        if self.free_head == CDT_NONE {
+            // Out of static slots!
+            return None;
+        }
+
+        let id = self.free_head;
+        let idx = id as usize;
+        self.free_head = self.nodes[idx].next_sibling;
+
+        self.nodes[idx] = CdtEntry {
+            parent: CDT_NONE,
+            first_child: CDT_NONE,
+            next_sibling: CDT_NONE,
+            valid: false,
+            allocated: true,
+        };
+        self.count += 1;
+        Some(id)
+    }
+
+    fn free_node(&mut self, node: CdtNodeId) {
+        let idx = node as usize;
+        self.nodes[idx].allocated = false;
+        self.nodes[idx].valid = false;
+        self.nodes[idx].next_sibling = self.free_head;
+        self.free_head = node;
+        self.count -= 1;
+    }
+
+    fn remove_from_parent(&mut self, parent: CdtNodeId, child: CdtNodeId) {
+        let parent_idx = parent as usize;
+
+        if self.nodes[parent_idx].first_child == child {
+            self.nodes[parent_idx].first_child = self.nodes[child as usize].next_sibling;
+            return;
+        }
+
+        let mut prev = self.nodes[parent_idx].first_child;
+        while prev != CDT_NONE {
+            let prev_idx = prev as usize;
+            if self.nodes[prev_idx].next_sibling == child {
+                self.nodes[prev_idx].next_sibling = self.nodes[child as usize].next_sibling;
+                return;
+            }
+            prev = self.nodes[prev_idx].next_sibling;
+        }
+    }
+}

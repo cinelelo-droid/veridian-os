@@ -1,0 +1,83 @@
+40,107s: <blank LF>
+47,327s: help
+77,621s: echo hi
+77,753s: mem
+77,911s: ps
+78,111s: cap
+78,566s: mem
+86,586s: <nudge LF #1>
+86,912s: mem
+94,962s: <nudge LF #1>
+95,094s: run hello
+95,865s: tasks
+103,879s: <nudge LF #1>
+104,061s: kill 0
+105,177s: run hello
+106,079s: kill 0
+107,494s: run ..
+107,899s: run nosuch
+116,005s: <nudge LF #1>
+116,287s: run hello a;b
+116,815s: run hello xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+117,119s: run hello a b c d e f g h i
+117,573s: ver
+117,964s: uname
+118,359s: uptime
+119,087s: ticks
+119,498s: ls
+127,564s: <nudge LF #1>
+127,803s: tasks
+135,875s: <nudge LF #1>
+137,376s: kill 0
+138,037s: kill
+138,821s: run dummy.safetensors
+139,556s: run no_such_component
+147,568s: <nudge LF #1>
+148,323s: bogus_command
+149,208s: echo ZHIST
+[A
+149,659s: [A[Bver
+150,038s: cat hello.t	
+150,389s: echo ABCD[D[Dzz
+150,663s: echo ABCD[D[D
+150,959s: echo ABCD[D[D
+151,227s: echo ABCD[D[D[D[Cz
+151,497s: echo XY[D[Czz
+151,809s: echo WXYZODOD[3~
+152,093s: [A[D[Dq
+152,488s: echo DROPMEver
+153,048s: echo MIDX[D[Duname
+153,514s: echo CSIX[ver
+153,910s: [Aver
+154,380s: echo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+162,496s: <nudge LF #1>
+163,184s: echo BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB[DZ
+171,310s: <nudge LF #1>
+171,946s: run hello
+172,987s: run spawn_exit
+181,041s: <nudge LF #1>
+184,150s: echo settle-a
+184,392s: echo settle-b
+184,917s: echo settle-c
+193,029s: <nudge LF #1>
+201,084s: <nudge LF #2>
+209,236s: <nudge LF #3>
+217,672s: <nudge LF #4>
+225,958s: <nudge LF #5>
+234,125s: <nudge LF #6>
+423,512s: tasks
+431,568s: <nudge LF #1>
+431,698s: tasks
+439,741s: <nudge LF #1>
+439,936s: run hello
+440,677s: run hello foo bar
+441,587s: tasks
+449,629s: <nudge LF #1>
+449,864s: kill 2
+450,939s: run hello
+459,044s: <nudge LF #1>
+467,468s: <nudge LF #2>
+475,641s: <nudge LF #3>
+485,014s: <nudge LF #4>
+494,343s: <nudge LF #5>
+503,400s: <nudge LF #6>

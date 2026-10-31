@@ -1,0 +1,10 @@
+manifest_version = "2.0"
+component_id = "org.example.app"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+provided_services = []
+required_dependencies = ["service:"]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

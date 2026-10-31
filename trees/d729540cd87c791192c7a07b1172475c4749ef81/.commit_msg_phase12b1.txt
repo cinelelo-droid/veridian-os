@@ -1,0 +1,3 @@
+phase12 12.2 (B1): R0.5 backend mapping audit — every ?-row resolved against vmx.rs/svm.rs + SDM/APM/KVM references; corrections applied in place (§3.1 HLT/exception/shutdown/UD/extint/pause/unknown, §5.2 decimal-as-hex VMX reasons + wrong SVM exitcodes, §2.4 VMCB int_ctl bit claims, §4 bitmap sizes, §5 DR6); audit appendix §8 with per-row VERIFIED/CORRECTED/RECORDED verdicts + findings F-12-1..F-12-5 (no EFER.SVME restore on SVM teardown; intercept bits verified correct; anchor drift; unmap/intercept design-level; SVM host-gated). No audit-blocking rows; doc-only, zero code diff; R0.5 remains UNRATIFIED
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

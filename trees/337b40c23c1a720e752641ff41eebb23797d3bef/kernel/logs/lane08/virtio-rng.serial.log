@@ -1,0 +1,514 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: failed to load Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x3,0x0): Not Found
+BdsDxe: loading Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 9293992 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 5330928 bytes at phys 0xca90000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 16138240 bytes at phys 0xa0a3000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfe6b000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0xc990000-0xca90000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0xdf43000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 107 entries
+[KERN] Total usable RAM: 154 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff8000132e
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xdf43000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x4c45000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x812000
+[PMM init] region: 0x813000 - 0x814000
+[PMM init] region: 0x1780000 - 0xa0a3000
+[PMM init] region: 0xbf8c000 - 0xc990000
+[PMM init] region: 0xddd4000 - 0xddfa000
+[PMM] reservation self-test passed (18 ranges)
+[KERN] PMM: 24454 frames available (95 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[STACK-GUARD] KERNEL_STACKS: 256 guard pages unmapped (stride 260KiB)
+[STACK-GUARD] CORE_IST_STACKS: 12 guard pages unmapped (stride 20KiB)
+[STACK-GUARD] CORE_KERNEL_STACKS: 4 guard pages unmapped (stride 20KiB)
+[STACK-GUARD] boot-stack: phys guard 0xc98f000 unmapped from direct map
+[STACK-GUARD] verify=PASS pages=273 (256 kstack + 12 ist + 4 rsp0 + <=1 boot)
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 24454 frames (95 MiB)
+[PMM]   Free:  24412 frames (95 MiB)
+[PMM]   Used:  42 frames (168 KiB)
+[MM] frag largest-free-order=10 largest-contiguous=4096KiB free-frames=24412
+[PMM]   Color 0 Order 2: 1 blocks × 16 KiB = 16 KiB
+[PMM]   Color 0 Order 3: 1 blocks × 32 KiB = 32 KiB
+[PMM]   Color 0 Order 4: 3 blocks × 64 KiB = 192 KiB
+[PMM]   Color 0 Order 5: 3 blocks × 128 KiB = 384 KiB
+[PMM]   Color 0 Order 6: 1 blocks × 256 KiB = 256 KiB
+[PMM]   Color 0 Order 7: 3 blocks × 512 KiB = 1536 KiB
+[PMM]   Color 0 Order 8: 3 blocks × 1024 KiB = 3072 KiB
+[PMM]   Color 0 Order 9: 1 blocks × 2048 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 22 blocks × 4096 KiB = 90112 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0x4c50000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0xc984000
+[ACPI] RSDP found phys=0xfe6b000 revision=0 rsdt=0xfe6a000 xsdt=0x0
+[ACPI] table FACP found phys=0xfe66000 length=244
+[ACPI] table APIC found phys=0xfe65000 length=120
+[ACPI] table HPET found phys=0xfe64000 length=56
+[ACPI] table MCFG found phys=0xfe63000 length=60
+[ACPI] table DMAR found phys=0xfe62000 length=136
+[ACPI] table WAET found phys=0xfe61000 length=40
+[ACPI] table BGRT found phys=0xfe60000 length=56
+[ACPI] RSDT found phys=0xfe6a000 tables=7
+[ACPI] table MCFG found phys=0xfe63000
+[ACPI] MCFG entry segment=0 base=0xe0000000 buses=0x00-0xff end=0xefffffff
+[ACPI] table DMAR found phys=0xfe62000 length=136
+[ACPI] table IVRS missing
+[ACPI] table APIC found phys=0xfe65000 length=120
+[ACPI] table HPET found phys=0xfe64000 length=56
+[ACPI] table FACP found phys=0xfe66000 length=244
+[ACPI] HPET descriptor frozen phys=0xfed00000 vendor=0x8086 rev=1
+[ACPI] PM timer descriptor frozen space=SystemIo addr=0x608 width=24
+[ACPI] probe complete root=RSDT tables=7 mcfg=true madt=true dmar=true ivrs=false hpet=true pm_timer=true
+[PCI] ECAM segment=0 base=0xe0000000 buses=0x00-0xff
+[PCI] device bdf=0000:00:00.0 vendor=8086 device=29c0 class=06 subclass=00 prog_if=00 rev=00 header=00 command=0007 status=0000
+[PCI] device bdf=0000:00:01.0 vendor=1234 device=1111 class=03 subclass=00 prog_if=00 rev=02 header=00 command=0007 status=0000
+[PCI] device bdf=0000:00:02.0 vendor=8086 device=10d3 class=02 subclass=00 prog_if=00 rev=00 header=00 command=0007 status=0010
+[PCI] device bdf=0000:00:03.0 vendor=1af4 device=1042 class=01 subclass=00 prog_if=00 rev=01 header=00 command=0007 status=0010
+[PCI] device bdf=0000:00:04.0 vendor=1af4 device=1044 class=00 subclass=ff prog_if=00 rev=01 header=00 command=0007 status=0010
+[PCI] device bdf=0000:00:1f.0 vendor=8086 device=2918 class=06 subclass=01 prog_if=00 rev=02 header=80 command=0007 status=0000
+[PCI] device bdf=0000:00:1f.2 vendor=8086 device=2922 class=01 subclass=06 prog_if=01 rev=02 header=80 command=0007 status=0010
+[PCI] device bdf=0000:00:1f.3 vendor=8086 device=2930 class=0c subclass=05 prog_if=00 rev=02 header=80 command=0007 status=0000
+[IOMMU] program start confirm_te=false
+[IOMMU] DMAR found phys=0xfe62000
+[IOMMU][VT-d] haw=48 flags=0x01
+[IOMMU][VT-d] device scope type=3 bus=0xff dev=0x00 fn=0 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x00 fn=0 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x01 fn=0 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x02 fn=0 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x03 fn=0 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x04 fn=0 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=0 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=2 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=3 enum_id=0
+[IOMMU][VT-d] DRHD segment=0 base=0xfed90000 include_all=false scopes=9
+[IOMMU][VT-d] prepared Root/Context tables segment=0 root=0x4c68000 context=0x4c69000 programmed=false
+[IOMMU] IVRS missing
+[IOMMU] backend=IntelVtd units=1
+[IOMMU] backend=AmdVi units=0
+[IOMMU] program blocked domains start confirm_te=false
+[IOMMU] domain id=0 state=Blocked root=0x4c6a000
+[IOMMU] device bdf=0000:00:00.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:01.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:02.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:03.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:04.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:1f.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:1f.2 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:1f.3 domain=0 state=Blocked programmed=false
+[IOMMU][VT-d] program start unit=0 segment=0 base=0xfed90000 confirm_te=false
+[IOMMU][VT-d] root table=0x4c68000 context table=0x4c69000 default_context_present=false
+[IOMMU][VT-d] cap=0x80d2008c222f0606 ecap=0x0000000000f00f4a gsts=0x00000000
+[IOMMU][VT-d] unit=0 fault status clear
+[IOMMU][VT-d] dry-run complete, TE not enabled
+[IOMMU] program summary dry_run=true devices=8 blocked=8 gpu_blocked=0 intel_units=1 amd_units=0 te_enabled_units=0
+[IOMMU] summary units=1 domains=1 assignments=8 table_pages=3
+[IOMMU] default policy=blocked
+[IOMMU] prepared table kind=IntelRootTable phys=0x4c68000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelContextTable phys=0x4c69000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelSecondLevelRoot phys=0x4c6a000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] program complete dry_run=true te_enabled_units=0
+[D1] blk device found bdf=0000:00:03.0 vendor=1af4 device=1042
+[PHASE4] virtio-pci transport initialized
+[PHASE4] broker MMIO grant issued base=0x8000000000 len=0x10000
+[PHASE4] broker MMIO grant issued (msix) bar=1 base=0x81085000 len=0x1000
+[IOMMU] authorized guest-candidate domain id=1 root=0x4c6f000
+[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 slpt=0x4c6f000 ce@0x4c69180
+[IOMMU][VT-d] translation enabled unit=0 (device attach)
+[PHASE4] virtio msix armed entry=0 vector=43 irq_token=11 table_bar=1
+[PHASE4] broker provisioned virtio-blk
+[D1] broker grant complete handle=0
+[RNG] device found bdf=0000:00:04.0 vendor=1af4 device=1044
+[RNG] virtio-pci transport initialized
+[RNG] broker MMIO grant issued base=0x8000004000 len=0x10000
+[IOMMU] authorized guest-candidate domain id=2 root=0x4c70000
+[IOMMU][VT-d] context programmed bdf=0000:00:04.0 did=2 slpt=0x4c70000 ce@0x4c69200
+[D1] VT-d leaf iova=0x70000000 hpa=0x4c71000 pte=0x4c71003
+[RNG] dma window hpa=0x4c71000 iova=0x70000000 len=0x1000
+[RNG] virtio-rng negotiated features=0x300000000
+[RNG] device status DRIVER_OK queues=1 size=8
+[RNG] n=256 h=c767e8a6838a825e85ac2ac70c43b1b8d0cc7ff6fe96f1c13c3cf6b7da566481
+[RNG] pool filled bytes=256
+[PHASE3] iommu self-test start
+[PHASE3] iommu roundtrip window iova=0xf000000000 len=0x4000 pages=4 hpa=0x4c75000
+[IOMMU] authorized guest-candidate domain id=3 root=0x4c76000
+[D1] VT-d leaf iova=0xf000000000 hpa=0x4c75000 pte=0x4c75003
+[D1] VT-d leaf iova=0xf000001000 hpa=0x4c76000 pte=0x4c76003
+[D1] VT-d leaf iova=0xf000002000 hpa=0x4c77000 pte=0x4c77003
+[D1] VT-d leaf iova=0xf000003000 hpa=0x4c78000 pte=0x4c78003
+[PHASE3] iommu roundtrip map ok domain=3
+[PHASE3] iommu roundtrip readback ok
+[IOMMU] flush_iotlb: issuing hardware invalidation
+[PHASE3] iommu roundtrip unmap+flush ok
+[PHASE3] iommu roundtrip post-unmap fail-closed ok
+[PHASE3] iommu roundtrip PASS
+[IOMMU][VT-d] unit=0 fault status clear
+[PHASE3] iommu fault-path substitution=unit-level (deterministic hardware fault deferred to G2 QEMU boot test)
+[PHASE3] iommu fault-path method=unit-level
+[PHASE3] iommu fault-path PASS
+[PHASE3] iommu self-test complete
+[CAP] Initializing capability system...
+[CAP] CDT initialized (12288 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 626218 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3B] no topology source in build profile; legacy APIC probe (fail-closed)
+[SMP] Booting AP Core 1...
+[SMP] AP probe absent apic=1 diag=0 polls=100
+[SMP] Booting AP Core 2...
+[SMP] AP probe absent apic=2 diag=0 polls=100
+[SMP] Booting AP Core 3...
+[SMP] AP probe absent apic=3 diag=0 polls=100
+[SMP] AP probe complete online_mask=0x1 (0x1 = BSP-only)
+[KERN] Interrupts enabled (STI)
+[KERN] System call interface (syscall/sysret) configured
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[KERN] Found initrd at phys 0xca90000 (5330928 bytes)
+[KERN] Found initramfs at phys 0xa0a3000 (16138240 bytes)
+[LOADER] Spawning new user process...
+[ELF] Loading segment: VAddr 0x400000 - 0x5216f6 (290 pages) flags: P|U
+[ELF] Loading segment: VAddr 0x522000 - 0x54f228 (46 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x54f228 - 0x54ff60 (1 pages) flags: P|W|U|NX
+[LOADER] Telemetry page mapped at virtual 0x7fffff000000
+[LOADER] User stack allocated at 0x700000000000
+[LOADER] User stack allocated at 0x700000010000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (16138240 bytes)
+[LOADER] User entry point: 0x41ebe0
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff80a76000, cpu=0
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff80ab7000, cpu=0
+[LOADER] Process spawned and scheduled
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[TIMER DEBUG] cpu=0 tick=2
+[TIMER DEBUG] cpu=0 tick=3
+[init-rx] receiver online
+[init-tx] bootstrap IPC endpoint ready
+[init] Initramfs loaded successfully at ring 3!
+[init-rx] bootstrap IPC endpoint ready
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff80af8000, cpu=0
+[gcp-agent] online: GCP exec agent (mailbox consumer)
+[init] GCP exec agent spawned (mailbox consumer)
+[gcp-agent] no exec mailbox page (gcp-serial off) — parking
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[VMM] Created new VSpace: PML4 at 0x4caa000, kernel entries copied from 0x4c75000
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80b39000, cpu=0
+[INIT] agent registry spawned
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[INIT] registry up
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff80b7a000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdf000, top 0x7ffefffe0000
+[reg-doomed] call timed out in reply-wait
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[REG] reply-failure tolerated: PASS
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff80b7a000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdf000, top 0x7ffefffe0000
+[l07-svc] online
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_REGISTER
+[l07-svc] registered svc-dead
+[registry] Received IPC! op=[l07-svc] entering reply loop
+OP_LOOKUP
+[registry] Received IPC! op=OP_LOOKUP
+[l07-svc] first recv w0=1033516817258236433
+[L07] live lookup+call OK
+[L07] service killed
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[L07] registry survives service death (unrelated lookup -> not-found)
+[registry] Received IPC! op=OP_DEREGISTER
+[registry] Returning error status! Words: DENIED
+[L07] unprivileged deregister denied
+[registry] Received IPC! op=OP_LOOKUP
+[registry] lazy tombstone: dead owner
+[registry] Returning error status! Words: NOT_FOUND
+[L07] dead-name lookup -> not-found (lazy tombstone, no deregister)
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[L07] tombstone persists (repeat lookup -> not-found)
+[L07] dependent call -> SYS_ERR_IPC_PEER_DEAD
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff80b7a000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdf000, top 0x7ffefffe0000
+[l07-svc] online
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_REGISTER
+[l07-svc] registered svc-dead
+[l07-svc] entering reply loop
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Received IPC! op=OP_LOOKUP
+[l07-svc] first recv w0=1033516817258236433
+[L07] respawn re-register + call OK
+[registry] Received IPC! op=OP_DEREGISTER
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[L07] supervisor deregister OK; dead-name lookup -> not-found
+[L07] lifecycle PASS
+[init] Found and spawning 'llm_agent.elf'...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[VMM] Created new VSpace: PML4 at 0x4cb5000, kernel entries copied from 0x4c75000
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff80bbb000, cpu=0
+[INIT] agent llm_agent spawned
+[init] Found and spawning 'vision_agent.elf'...
+[llm_agent] Booting...
+[llm_agent] Heap initialized (pre-provisioned)!
+[registry] Received IPC! op=OP_LOOKUP
+[SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff80bfc000, cpu=0
+[registry] Returning error status! Words: NOT_FOUND
+[llm_worker] started
+[VMM] Created new VSpace: PML4 at 0x4ccd000, kernel entries copied from 0x4c75000
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[SCHED] Created managed user thread "tcb-child" idx=11, stack_top=0xffffffff80c3d000, cpu=0
+[llm_worker] started
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff80c7e000, cpu=0
+[llm_worker] started
+[SYSCALL] SYS_SET_AFFINITY error: affinity mask has no online CPU
+[llm_agent] SMP workers online: 3
+[registry] Received IPC! op=OP_REGISTER
+[llm_agent] Registered with Naming Server successfully.
+[LLM][KV] static kv cache smoke start
+[LLM][KV] static kv cache smoke passed
+[LLM][MT] microtensor core smoke start
+[LLM][MT] microtensor core smoke passed
+[llm_agent] Initializing MicroTensor validation...
+[llm_agent] Extracting Zero-Copy Weights from 0x6000_0000_0000...
+[llm_agent] f32 matmul start
+[llm_agent] f32 matmul done
+[llm_agent] f32 backend=avx2_f32 cycles=783475850 checksum_x1000=2048000
+[llm_agent] f32 validation OK
+[llm_agent] int4 matmul start
+[llm_agent] int4 matmul done
+[llm_agent] int4 backend=int4_avx2 cycles=1035593392 checksum_x1000=2048000
+[llm_agent] INT4 validation OK
+[llm_agent] SMP INT4 scalar start
+[llm_agent] SMP INT4 scalar done
+[llm_worker] job
+[llm_worker] job
+[llm_worker] job
+[llm_worker] done
+[llm_worker] done
+[llm_worker] done
+[llm_agent] worker done bits=7
+[llm_agent] smp_f32 backend=smp_avx2 cycles=168253151 checksum_x1000=256000
+[llm_agent] SMP f32 validation OK
+[llm_agent] SMP INT4 run start
+[llm_worker] job
+[llm_worker] job
+[llm_worker] job
+[llm_worker] done
+[llm_worker] done
+[llm_worker] done
+[llm_agent] worker done bits=7
+[llm_agent] smp_int4 backend=smp_avx2 cycles=166370557 checksum_x1000=512000
+[llm_agent] SMP INT4 validation OK
+[llm_agent] bench_32 matmul start
+[llm_agent] bench_32 matmul done
+[llm_agent] bench_32 backend=avx2_f32 cycles=7623374937 checksum_x1000=6144000
+[llm_agent] bench_64 matmul start
+[SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff80cbf000, cpu=0
+[INIT] agent vision_agent spawned
+[init] Found and spawning 'virtio_blk_driver.elf' (ring-3 virtio-blk)...
+[vision_agent] Booting...
+[vision_agent] Heap initialized (pre-provisioned)!
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+Vision Matrix Ready
+[loader] Spawning virtio-blk driver agent...
+[VMM] Created new VSpace: PML4 at 0x4cd8000, kernel entries copied from 0x4c75000
+[registry] Received IPC! op=[PHASE4] capability handoff complete
+OP_LOOKUP
+[vision_agent] Found llm_agent at Naming Server!
+[SCHED] Created managed user thread "tcb-child" idx=14, stack_top=0xffffffff80d00000, cpu=0
+[loader] virtio-blk driver spawned successfully!
+[INIT] agent virtio_blk_driver spawned
+[D1] driver alive
+[init] Found and spawning 'vfs_server.elf' (VFS server)...
+[registry] Received IPC! op=[D1] VT-d leaf iova=0x40020000 hpa=0x87d0000 pte=0x87d0003
+OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[PHASE4] dma translation verified (IOVA != HPA)
+[VMM] Created new VSpace: PML4 at 0x4ce8000, kernel entries copied from 0x4c75000
+[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 11 (Msix) to Notification 5 with badge 0xb1
+[D1] queue ready
+[D1] blk status ok
+[D1] superblock magic VRD1FS
+[BLK] irq wake path live[D1] VFS mount ok
+[D1] VFS read "hello.txt" = VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk
+[D2] write submitted bytes=44
+[D2] write+readback: PASS bytes equal
+[D3] multisector stream: PASS bytes=768 ops=1
+[registry] Received IPC! op=OP_REGISTER
+[D3] blk provider registered
+[SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80d41000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffd1000, top 0x7ffefffd2000
+[D3] provider thread started
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80d82000, cpu=0
+[INIT] agent vfs_server spawned
+[VFS] alive
+[init] --- Phase 6: Console Server & Interactive Shell ---
+[registry] Received IPC! op=OP_LOOKUP
+[VMM] Created new VSpace: PML4 at 0x4cf3000, kernel entries copied from 0x4c75000
+[registry] Returning error status! Words: NOT_FOUND
+[VMM] Created new VSpace: PML4 at 0x4cf7000, kernel entries copied from 0x4c75000
+[registry] Received IPC! op=OP_LOOKUP
+[VFS] blk provider endpoint ok
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: [D3] provider hello ok
+NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[D3] vfs server: mount ok
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[registry] Received IPC! op=OP_REGISTER
+[VFS] registered as vfs
+[registry] Received IPC! op=OP_LOOKUP
+[D3] client read via server: PASS bytes=768
+[D3] client write via server: PASS bytes=48
+[D3] client sync via server: PASS
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] client persistence readback: PASS bytes=48
+[D3] vfs server: list entries=0x0000000000000004
+[D3] client list via server: PASS files=4
+[VFS] stat miss
+[D3] client stat via server: PASS size=512 miss=err
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 01/12 ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 02/12 ok
+[D3] vfs server: unmount ok
+[SCHED] Created managed user thread "tcb-child" idx=17, stack_top=0xffffffff80dc3000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcd000, top 0x7ffefffce000
+[SCHED] Created managed user thread "tcb-child" idx=18, stack_top=0xffffffff80e04000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffcb000, top 0x7ffefffcc000
+[D3] vfs server: remount ok
+[console-srv] TTY online
+[shell] online
+
+==================================================
+  VeridianOS Interactive Shell - Ring 3 (no_std)  
+==================================================
+Type 'help' for a list of available commands.
+
+veridian> [SCHED] Created managed user thread "tcb-child" idx=19, stack_top=0xffffffff80e45000, cpu=0
+[init] Spawn service online ('run <name>' via init-mediated IPC)
+[SCHED] Created managed user thread "tcb-child" idx=20, stack_top=0xffffffff80e86000, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffc7000, top 0x7ffefffc8000
+[spawn-srv] online: `run <name>` component spawn service
+[init] Serial input driver spawned (COM1 -> console queue)
+[init] Interactive shell is live on COM1
+[INIT] interactive services ready
+[SERIAL] COM1 input driver online (polled 0x3F8-0x3FF)
+[D3] churn cycle 03/12 ok
+rand
+rand: n=32 h=c767e8a6838a825e85ac2ac70c43b1b8d0cc7ff6fe96f1c13c3cf6b7da566481
+veridian> [D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 04/12 ok
+rand
+rand: n=32 h=d5572b199f1c8c2a4bdb881848e50888531619a5f4e96a1ce86901e3856f3310
+veridian> [D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 05/12 ok
+[D3] vfs server: unmount ok
+rand
+rand: n=32 h=9e1fdf2257a48485482b758b8f05d1cb11e32db91004ce77b21062d5e33b4db5
+veridian> [D3] vfs server: remount ok
+[D3] churn cycle 06/12 ok
+[D3] vfs server: unmount ok
+[D3] vfs server: remount ok
+[D3] churn cycle 07/12 ok

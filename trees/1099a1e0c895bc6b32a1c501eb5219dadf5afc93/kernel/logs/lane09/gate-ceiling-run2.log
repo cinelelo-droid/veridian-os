@@ -1,0 +1,39 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  VeridianOS headless boot-smoke gate
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane09
+[CI-BOOT-SMOKE]  logs:     kernel/logs/lane09/gate-ceiling
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] QEMU: C:\Program Files\qemu\qemu-system-x86_64.exe
+[CI-BOOT-SMOKE] OVMF: present
+[CI-BOOT-SMOKE] build: SKIPPED (-SkipBuild)
+[CI-BOOT-SMOKE] waiting for .lck-qemu (held by another lane)...
+[CI-BOOT-SMOKE] acquired .lck-qemu after wait
+[CI-BOOT-SMOKE] qemu: launching (cap 300s, serial -> kernel\logs\lane09\gate-ceiling\boot-smoke.serial.log)
+[CI-BOOT-SMOKE] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe -m 256M -monitor none -no-reboot -no-shutdown -chardev "socket,id=ci_serial,host=127.0.0.1,port=58960,server=on,wait=on,logfile=kernel/logs/lane09/gate-ceiling/boot-smoke.serial.log" -serial chardev:ci_serial -drive if=pflash,format=raw,readonly=on,file=C:\Users\leo1l\Haze\repos\veridian-wt\lane09\target\ovmf\OVMF_CODE.fd -drive if=pflash,format=raw,file=C:\Users\leo1l\Haze\repos\veridian-wt\lane09\target\ovmf\OVMF_VARS.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\lane09\target\esp -display none -cpu qemu64,+nx -smp 1
+System.Threading.Tasks.VoidTaskResult
+[CI-BOOT-SMOKE] marker 1/13 @2,9s: [BOOT] VeridianOS Bootloader
+[CI-BOOT-SMOKE] marker 2/13 @5,9s: [KERN] VeridianOS boot
+[CI-BOOT-SMOKE] marker 3/13 @5,9s: [KERN] BootInfo validated
+[CI-BOOT-SMOKE] marker 4/13 @6,6s: [KERN] Memory management initialized
+[CI-BOOT-SMOKE] marker 5/13 @6,7s: VeridianOS Phase V: Userland Transition
+[CI-BOOT-SMOKE] marker 6/13 @6,7s: [KERN] Found initramfs
+[CI-BOOT-SMOKE] marker 7/13 @7,2s: [LOADER] Process spawned and scheduled
+[CI-BOOT-SMOKE] marker 8/13 @7,2s: [SCHED] Scheduler started
+[CI-BOOT-SMOKE] marker 9/13 @7,3s: [init] Initramfs loaded successfully at ring 3!
+[CI-BOOT-SMOKE] marker 10/13 @7,3s: [init] Found and spawning 'registry.elf'
+[CI-BOOT-SMOKE] marker 11/13 @8,7s: [init] Found and spawning 'llm_agent.elf'
+[CI-BOOT-SMOKE] marker 12/13 @14,3s: [llm_agent] Heap initialized
+[CI-BOOT-SMOKE] marker 13/13 @18,0s: [vision_agent] Booting
+[CI-BOOT-SMOKE] shell 1/48 @22,5s:  + new prompt
+[CI-BOOT-SMOKE] shell 2/48 @22,7s: help + new prompt
+
+[CI-BOOT-SMOKE] ------------------------------------------------------------
+[CI-BOOT-SMOKE] RESULT: FAIL
+[CI-BOOT-SMOKE] detail: BOOT_FAIL: QEMU exited early (code=unknown); see kernel\logs\lane09\gate-ceiling\boot-smoke.qemu-err.log
+[CI-BOOT-SMOKE] exit code: 1
+[CI-BOOT-SMOKE] markers: 13/13 ordered
+[CI-BOOT-SMOKE] serial log: kernel\logs\lane09\gate-ceiling\boot-smoke.serial.log
+[CI-BOOT-SMOKE] injected commands: kernel\logs\lane09\gate-ceiling\boot-smoke.commands.txt
+[CI-BOOT-SMOKE] timing: build 0,0s + boot 51,9s = gate 51,9s; total incl. lock waits 166,2s
+[CI-BOOT-SMOKE]         lock waits: 114,1s (shared-machine contention, not gate work)
+[CI-BOOT-SMOKE] ------------------------------------------------------------

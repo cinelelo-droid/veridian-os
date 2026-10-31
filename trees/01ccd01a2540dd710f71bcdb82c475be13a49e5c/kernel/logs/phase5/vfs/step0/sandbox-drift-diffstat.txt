@@ -1,0 +1,12 @@
+ PORT_MANIFEST.md           |   128 +-
+ README.md                  |   149 +-
+ VFS_PROTO.md               |   350 +
+ src/client.rs              |  2044 +++-
+ src/fd_table.rs            |   945 +-
+ src/inprocess_transport.rs |   920 ++
+ src/ipc.rs                 |   930 +-
+ src/lib.rs                 |    17 +-
+ src/mock_transport.rs      |  1153 +++
+ src/security.rs            |   119 +
+ src/server.rs              | 21534 ++++++++++++++++++++++++++++++++-----------
+ 11 files changed, 22758 insertions(+), 5531 deletions(-)

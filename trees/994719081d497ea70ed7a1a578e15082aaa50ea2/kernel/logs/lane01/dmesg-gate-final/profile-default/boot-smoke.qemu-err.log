@@ -1,0 +1,1 @@
+C:\Program Files\qemu\qemu-system-x86_64.exe: -chardev socket,id=ci_serial,host=127.0.0.1,port=51344,server=on,wait=on,logfile=kernel/logs/lane01/dmesg-gate-final/profile-default/boot-smoke.serial.log: info: QEMU waiting for connection on: disconnected:tcp:127.0.0.1:51344,server=on

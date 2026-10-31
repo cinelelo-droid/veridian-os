@@ -1,0 +1,135 @@
+//! # User Process Loader
+//!
+//! Handles loading user binaries into memory and configuring their TCBs.
+
+pub mod elf;
+
+use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, VirtAddr};
+use crate::mm::vmm::{PageFlags, PageTableManager};
+use crate::serial_println;
+
+fn map_user_stack(vspace: &mut PageTableManager, stack_top: VirtAddr, stack_pages: usize, cache_color: Option<usize>) {
+    let stack_flags = PageFlags::PRESENT
+        | PageFlags::USER
+        | PageFlags::WRITABLE
+        | PageFlags::ACCESSED
+        | PageFlags::NO_EXECUTE;
+
+    for page_idx in 0..stack_pages {
+        // Stack grows downward: if top is X, first mapped page is X - PAGE_SIZE.
+        let page_vaddr = stack_top - ((page_idx as u64 + 1) * PAGE_SIZE);
+        let frame = crate::mm::pmm::PMM
+            .lock()
+            .allocate_with_color(0, cache_color)
+            .expect("Failed to allocate user stack frame");
+
+        let frame_ptr = (frame.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+        unsafe {
+            core::ptr::write_bytes(frame_ptr, 0, PAGE_SIZE as usize);
+        }
+
+        vspace.map_page(page_vaddr, frame, stack_flags);
+    }
+}
+
+/// Spawn a new user process from an ELF binary in memory.
+pub fn spawn_user_process(elf_data: &[u8], cache_color: Option<usize>, initramfs_info: Option<(u64, u64)>) {
+    serial_println!("[LOADER] Spawning new user process...");
+
+    // Create a new PML4 for the VSpace
+    let pml4_frame = crate::mm::pmm::PMM
+        .lock()
+        .allocate_with_color(0, cache_color)
+        .expect("Failed to allocate PML4 for new process");
+
+    // Zero the PML4
+    let direct_pml4 = (pml4_frame.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u8;
+    unsafe {
+        core::ptr::write_bytes(direct_pml4, 0, PAGE_SIZE as usize);
+    }
+
+    // Initialize VSpace by mapping the kernel half (upper 256 entries) from the kernel's PML4
+    let current_pml4 = crate::mm::vmm::active_pml4();
+    let current_pml4_direct =
+        (current_pml4.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u8;
+
+    // Copy the top half of the PML4 (entries 256-511)
+    unsafe {
+        let src = current_pml4_direct.add(256 * 8) as *const u64;
+        let dst = direct_pml4.add(256 * 8) as *mut u64;
+        core::ptr::copy_nonoverlapping(src, dst, 256);
+    }
+
+    // Load the ELF binary into the new VSpace
+    let entry_point = elf::load_elf(elf_data, pml4_frame, cache_color).expect("Failed to load ELF binary");
+
+    let mut vspace = PageTableManager::new_for_process(pml4_frame);
+
+    // Map telemetry page read-only for user-space at 0x7FFF_FF00_0000
+    let telemetry_phys = unsafe { crate::syscall::TELEMETRY_PHYS_FRAME };
+    let telemetry_user_va = 0x7FFF_FF00_0000u64;
+    let pte_flags = PageFlags::PRESENT | PageFlags::USER;
+    vspace.map_page(
+        VirtAddr(telemetry_user_va),
+        crate::mm::address::PhysAddr::new(telemetry_phys),
+        pte_flags,
+    );
+    serial_println!(
+        "[LOADER] Telemetry page mapped at virtual {:#x}",
+        telemetry_user_va
+    );
+
+    let stack_tops = [VirtAddr(0x7000_0000_0000), VirtAddr(0x7000_0001_0000)];
+    for &stack_top in &stack_tops {
+        map_user_stack(&mut vspace, stack_top, 4, cache_color);
+        serial_println!("[LOADER] User stack allocated at {:#x}", stack_top.0);
+    }
+
+    // Map the initramfs if present
+    let mut initramfs_user_va = 0;
+    let mut initramfs_size = 0;
+    if let Some((phys_start, size)) = initramfs_info {
+        initramfs_user_va = 0x6000_0000_0000;
+        initramfs_size = size;
+        let pages = (size as usize + PAGE_SIZE as usize - 1) / PAGE_SIZE as usize;
+        let mut current_phys = phys_start;
+        let mut current_va = initramfs_user_va;
+        
+        // Map as Read-Only for user
+        let tar_flags = PageFlags::PRESENT | PageFlags::USER;
+        
+        for _ in 0..pages {
+            vspace.map_page(VirtAddr(current_va), crate::mm::address::PhysAddr::new(current_phys), tar_flags);
+            current_phys += PAGE_SIZE;
+            current_va += PAGE_SIZE;
+        }
+        serial_println!("[LOADER] Initramfs mapped at virtual {:#x} ({} bytes)", initramfs_user_va, size);
+    }
+
+    serial_println!("[LOADER] User entry point: {:#x}", entry_point);
+
+    let cspace_root = crate::cap::space::create_process_root_cspace()
+        .expect("Failed to create process CSpace root");
+
+    // Add threads to scheduler.
+    for (i, &stack_top) in stack_tops.iter().enumerate() {
+        let (thread_name, thread_role) = if i == 0 {
+            ("init-tx", 1u64)
+        } else {
+            ("init-rx", 0u64)
+        };
+        let thread_idx = crate::sched::scheduler::create_user_thread(
+            thread_name,
+            128,
+            entry_point,
+            stack_top.0 - 8, // ABI expects RSP % 16 == 8 on function entry (simulating a pushed return address)
+            pml4_frame,
+            initramfs_user_va, // RDI
+            initramfs_size,    // RSI
+            thread_role,
+            cspace_root.clone(),
+        );
+    }
+
+    serial_println!("[LOADER] Process spawned and scheduled");
+}

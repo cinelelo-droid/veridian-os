@@ -1,0 +1,97 @@
+FASE 19.13 — REV-03 + REV-07 + REV-09: generic orphan progress +
+slot-keyed queue + complete A-19-5 retained accounting.
+Base: hoplite/parion-f1e092d0 @ a46d8191 (19.12 tip).
+
+WHAT CHANGED (kernel/src/cap/space.rs)
+======================================
+REV-07 — queue keyed by slot id (ruling 11):
+  - `EnqueueOutcome { Queued, AlreadyQueued, ReplacedStale,
+    CapacityRefused }` — enqueue_pending_reclaim returns it, never
+    swallows the push.
+  - PENDING_RECLAIM occupancy keyed by handle.id: one entry per registry
+    slot; a different generation at the same slot replaces in place.
+  - purge_pending_reclaim(slot_id) — free_dma_domain drops the slot's
+    entry on every free path (ownership cleanup).
+  - drain_quiesce_entry re-enqueues a still-non-eligible domain after a
+    failed quiesce instead of silently dropping the popped entry.
+  - drain_pending_reclaim_for pop guard: `let`-scoped so the queue lock
+    is never held across quiesce/free bodies (re-enqueue/purge re-enter
+    the queue — a while-let guard would deadlock).
+
+REV-03 — generic orphan progress:
+  - ORPHAN_WORK_PENDING: AtomicBool — set on (a) candidate/worklist push
+    truncation (revoke sweep, destroy sweep, worklist fill), (b) any
+    non-domain pin retention in reclaim_pass and orphan_sweep
+    (VcpuInFlight, UntypedChildren, DmaRefCount, CspaceRoot,
+    GmemOwnedByLiveVm — SchedulerManaged excluded: scheduler-owned,
+    never cap-reclaim work), (c) CapacityRefused, (d) a drained entry
+    whose free found a live pin, (e) a deferred whole-pass park refusal
+    in revoke mode, (f) a free_orphan/helper refusal, (g) a folded
+    reclaim-pass Err.
+  - drain_pending_reclaim + drain_pending_reclaim_for: after the queue
+    drains, bounded orphan_sweep iterations under a fresh CAP_SPACE hold
+    per pass until the cursor completes a clean revolution (flag clears)
+    or REGISTRY_SLOTS_TOTAL slots are visited per invocation. Retention
+    inside a sweep re-raises the flag (work survives to the next drain).
+  - OrphanReport gains `visited` (budget consumption) and `retained`
+    (exactly the set that re-raised the flag).
+  - destroy_cspace tail sweep unchanged (still the destroy-side progress).
+
+REV-09 — A-19-5 completeness (ruling 10):
+  - revoke sweep: omitted candidates counted; `retained` seeds from
+    `omitted`.
+  - revoke-mode reclaim_pass is infallible at the interface: internal
+    Err folds into `retained += candidates.len()` + flag — never a
+    silent zero. The `if let Ok(report)` swallow is gone.
+  - vm-arm `vcpu table overflow during skip`: destroy mode still errs;
+    revoke mode counts retained and continues.
+  - Every `let _ = space.free_*` in the ranked pass is now
+    `if !free { retained += 1; flag }`.
+  - free_drained_entry: re-authorized domain is dropped quietly; a
+    retained-after-quiesce domain flags orphan work.
+
+TEST SEAMS (cfg(test) only):
+  TEST_RECLAIM_PASS_ERR / TEST_FREE_HELPER_FAIL injection;
+  test_orphan_work_pending / test_set_orphan_work_pending;
+  pending_reclaim_entry_gen (queue content probe).
+
+TESTS
+=====
+r19_reclaim_a1::overflow_omits_distinct_domain_but_drain_recovers_it PASS
+  (distinct Created domain AFTER the 256-entry bound — omitted, counted,
+  flagged; drain 1 sweep-enqueues it, drain 2 quiesces+frees)
+r19_reclaim_b1::parked_vcpu_retained_by_revoke_is_retried_by_drain   PASS
+r19_reclaim_b1::stale_and_recycled_generations_cannot_consume_two_queue_slots PASS
+  (also proves free_dma_domain purges the slot entry on recycle)
+r19_reclaim_b1::omitted_distinct_candidate_returns_reclaim_retained  PASS
+r19_reclaim_b1::phase_b_backend_refusal_returns_reclaim_retained     PASS
+r19_reclaim_b1::reclaim_pass_err_after_phase_a_never_maps_to_clean_success PASS
+regression: r19_reclaim_a1::revoke_succeeds_when_the_candidate_list_overflows
+  extended — now asserts retained > 0 (was: overflow truncated silently)
+fresh_space hygiene: ORPHAN_WORK_PENDING reset in a1/a3/b1 (global flag).
+
+VERIFICATION (this machine)
+===========================
+cargo check -p veridian-kernel                              PASS
+cargo check -p veridian-kernel --features virtio            PASS
+cargo check -p veridian-kernel --features bringup-self-tests PASS
+cargo check -p veridian-kernel --target x86_64-unknown-none PASS
+cargo check -p veridian-kernel --target x86_64-unknown-none
+  --features component-manifest                             PASS
+host suite (r01a-host): 1135 passed; 0 failed; 19 ignored   PASS
+  (1129 prior + 6 new: 1 x a1 + 5 x b1)
+doctests: 19 passed                                        PASS
+no cargo fmt --all                                         (per instruction)
+host suite must run with --manifest-path from OUTSIDE the repo tree —
+the repo-root .cargo/config.toml's build-std leaks into descendants and
+breaks the host-target compile (pre-existing setup quirk).
+
+FIXED DURING THE STEP
+=====================
+drain_pending_reclaim_for held PENDING_RECLAIM's guard across the quiesce
++ free bodies (while-let scrutinee lifetime) — the new re-enqueue/purge
+paths re-enter the queue and deadlocked the harness. Pop is now
+let-scoped, matching the kernel wrapper.
+
+EVIDENCE CLASS: host-model + cross-target builds only. No QEMU/TCG run,
+no VMX/SVM/IOMMU hardware claim.

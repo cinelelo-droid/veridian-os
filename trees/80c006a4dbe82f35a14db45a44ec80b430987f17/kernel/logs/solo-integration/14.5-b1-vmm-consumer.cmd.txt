@@ -1,0 +1,54 @@
+Phase 14.5 / B1 — minimal Ring-3 VMM consumer skeleton
+Runner: Devin CLI, Windows host, nightly-2026-09-02
+Date: 2026-09-09
+
+Commands and results:
+
+1. cargo check -p libveridian
+   Result: finished, clean.
+   Note: verifies the new R0.5 syscall wrappers
+         (vm_create, vcpu_create, vcpu_run, vcpu_pause, gmem_map,
+         gmem_unmap, vm_inject_interrupt, vm_set_msr_intercept,
+         vm_set_io_intercept, vm_derive_gmem, process_exit) compile.
+
+2. cargo check -p vmm_smoke
+   Result: finished, clean.
+   Note: the new workspace component `vmm_smoke` compiles as a `no_std`
+         userland binary and uses the libveridian wrappers.
+
+3. cargo check -p veridian-kernel
+   Result: finished with warnings only (no errors).
+   Note: verifies the libveridian and vmm_smoke additions did not
+         regress the kernel build.
+
+Key implementation markers:
+- libveridian/src/syscalls.rs: userland wrappers for SYS_VM_CREATE (50),
+  SYS_VCPU_CREATE (51), SYS_VCPU_RUN (52), SYS_VCPU_PAUSE (53),
+  SYS_GMEM_MAP (54), SYS_GMEM_UNMAP (55), SYS_VM_INJECT_INTERRUPT (56),
+  SYS_VM_SET_MSR_INTERCEPT (57), SYS_VM_SET_IO_INTERCEPT (58),
+  SYS_VM_DERIVE_GMEM (59), and SYS_PROCESS_EXIT (49).
+
+- vmm_smoke/src/main.rs: minimal Ring-3 VMM consumer exercising the
+  full lifecycle:
+    1. Retype a 4 KiB Frame from the bootstrap Untyped.
+    2. Create a Vm from a broker-granted authority (slot 3).
+    3. Derive the one-per-Vm GuestMemory cap.
+    4. Map the backing Frame at GPA 0x0.
+    5. Create a Vcpu.
+    6. Set MSR/I/O intercepts and inject an interrupt.
+    7. Run the Vcpu (real vmlaunch/vmrun is host-gated).
+    8. Pause the Vcpu and unmap the guest page.
+    9. Exit via SYS_PROCESS_EXIT, triggering §9 teardown.
+
+- Cargo.toml: `vmm_smoke` added to the workspace member list.
+
+Evidence notes:
+- The consumer compiles but is not executed in the sandbox because
+  real VMX/SVM is host-gated.  The source code explicitly handles
+  `SYS_ERR_VM_UNSUPPORTED` / `SYS_ERR_VM_DENIED` / `SYS_ERR_VM_INVALID`
+  and logs whether `vm_create` selected `VM_BACKEND_VMX` or
+  `VM_BACKEND_SVM`.
+- ModelOnly is the host-test backend used by r01a-host-invariants and
+  is not reachable from ring-3 user components.  The consumer therefore
+  distinguishes host-gated real virtualization evidence from
+  ModelOnly/QEMU/TCG-only evidence by the typed return path.

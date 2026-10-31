@@ -1,0 +1,22 @@
+timestamp_start=2026-08-28T16:24:21+01:00
+features=r02b-i3ar2-linearizable
+smp=2
+timeout_s=90
+repeat=1
+backend=WSL2-KVM
+host=Linux Computador 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+cpu_model=AMD Ryzen 5 7500F 6-Core Processor
+load_avg= 16:24:21 up  5:30,  1 user,  load average: 1.65, 1.20, 1.08
+command=qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35 -m 256M -smp 2 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-phase4-wt/kernel/logs/phase4/matrix/WS4-CANON-1/smp2/run07/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-phase4-wt/kernel/logs/phase4/matrix/WS4-CANON-1/smp2/run07/ovmf/OVMF_VARS-r02bi3ar2.fd -display none
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_log_sha256=5e66b9ebb0a9f746a0dffa3625b92a072e542d26e9988fd2ad1e8d1a1c380a9d
+timestamp_end=2026-08-28T16:25:51+01:00
+exit_status=124
+timeout_status=timed_out
+ws4_run_id=smp2-run07
+ws4_runner_exit=124
+ws4_wall_time_ns=173976752015
+ws4_wall_time_ms=173976
+ws4_env_string=WS4-CANON-1|qemu=10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.1)|accel=kvm|cpu=host,migratable=off|machine=q35|mem=256M|smp=2|features=r02b-i3ar2-linearizable|timeout=90s|ovmf=4M|backend=WSL2-KVM|host=6.18.33.2-microsoft-standard-WSL2
+ws4_recorded_at=2026-08-28T15:25:52Z

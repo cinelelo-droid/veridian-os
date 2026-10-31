@@ -1,0 +1,10 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/pm2_interrupt_routing.rs	2026-08-03 12:14:23.516800500 +0100
++++ kernel/tests/r01a-host/src/pm_tests/pm2_interrupt_routing.rs	2026-08-15 16:50:36.235063400 +0100
+@@ -1,6 +1,6 @@
+ //! PM-2 interrupt-routing contract tests.
+ 
+-use veridian_platform_model::{
++use crate::platform::{
+     CpuTopology, InterruptRouter, InterruptSource, LogicalProcessor, PciBdf, PlatformError, Route,
+     Vector,
+ };

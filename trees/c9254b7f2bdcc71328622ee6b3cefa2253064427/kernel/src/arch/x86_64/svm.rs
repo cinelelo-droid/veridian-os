@@ -1,0 +1,1240 @@
+//! AMD SVM bring-up for explicit hypervisor paths.
+//!
+//! The default boot path never probes SVM, writes SVM MSRs, allocates VMCBs, or
+//! executes VMRUN. The public probe remains CPUID-only. The explicit SVM smoke
+//! path enables SVM, builds a tiny nested-paging guest, executes VMRUN once or
+//! more, and stops cleanly on the bounded synthetic exit sequence.
+
+#![allow(dead_code)]
+
+use core::arch::asm;
+
+use heapless::Vec;
+use spin::Mutex;
+
+use crate::arch::x86_64::hypervisor::cpu::{
+    detect_cpu_vendor, detect_svm_support_probe_only, max_extended_leaf, CpuVendor,
+};
+use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
+use crate::mm::pmm::PMM;
+
+const IA32_EFER: u32 = 0xc000_0080;
+const EFER_SVME: u64 = 1 << 12;
+const MSR_VM_CR: u32 = 0xc001_0114;
+const MSR_VM_HSAVE_PA: u32 = 0xc001_0117;
+
+const VM_CR_SVM_LOCK: u64 = 1 << 3;
+const VM_CR_SVMDIS: u64 = 1 << 4;
+
+// AMD APM Vol. 2, SVM CPUID Fn8000_000A feature bits.
+const SVM_FEATURE_NP: u32 = 1 << 0;
+const SVM_FEATURE_NRIP: u32 = 1 << 3;
+const SVM_FEATURE_VMCB_CLEAN: u32 = 1 << 5;
+const SVM_FEATURE_FLUSH_BY_ASID: u32 = 1 << 6;
+const SVM_FEATURE_DECODE_ASSIST: u32 = 1 << 7;
+
+// AMD APM Vol. 2, VMCB control area offsets.
+const VMCB_CONTROL_INTERCEPT_CR_READ: usize = 0x000;
+const VMCB_CONTROL_INTERCEPT_CR_WRITE: usize = 0x002;
+const VMCB_CONTROL_INTERCEPT_DR_READ: usize = 0x004;
+const VMCB_CONTROL_INTERCEPT_DR_WRITE: usize = 0x006;
+const VMCB_CONTROL_INTERCEPT_EXCEPTIONS: usize = 0x008;
+const VMCB_CONTROL_INTERCEPT_MISC1: usize = 0x00c;
+const VMCB_CONTROL_IOPM_BASE_PA: usize = 0x040;
+const VMCB_CONTROL_MSRPM_BASE_PA: usize = 0x048;
+const VMCB_CONTROL_TSC_OFFSET: usize = 0x050;
+const VMCB_CONTROL_ASID: usize = 0x058;
+const VMCB_CONTROL_TLB_CONTROL: usize = 0x05c;
+const VMCB_CONTROL_EXITCODE: usize = 0x070;
+const VMCB_CONTROL_EXITINFO1: usize = 0x078;
+const VMCB_CONTROL_EXITINFO2: usize = 0x080;
+const VMCB_CONTROL_EXITINTINFO: usize = 0x088;
+const VMCB_CONTROL_NP_ENABLE: usize = 0x090;
+const VMCB_CONTROL_N_CR3: usize = 0x0b0;
+const VMCB_CONTROL_CLEAN_BITS: usize = 0x0c0;
+const VMCB_CONTROL_NRIP: usize = 0x0c8;
+
+// AMD APM Vol. 2, VMCB state-save area offsets.
+const VMCB_SAVE_ES: usize = 0x400;
+const VMCB_SAVE_CS: usize = 0x410;
+const VMCB_SAVE_SS: usize = 0x420;
+const VMCB_SAVE_DS: usize = 0x430;
+const VMCB_SAVE_FS: usize = 0x440;
+const VMCB_SAVE_GS: usize = 0x450;
+const VMCB_SAVE_GDTR: usize = 0x460;
+const VMCB_SAVE_LDTR: usize = 0x470;
+const VMCB_SAVE_IDTR: usize = 0x480;
+const VMCB_SAVE_TR: usize = 0x490;
+const VMCB_SAVE_EFER: usize = 0x4d0;
+const VMCB_SAVE_CR4: usize = 0x548;
+const VMCB_SAVE_CR3: usize = 0x550;
+const VMCB_SAVE_CR0: usize = 0x558;
+const VMCB_SAVE_RFLAGS: usize = 0x570;
+const VMCB_SAVE_RIP: usize = 0x578;
+const VMCB_SAVE_RSP: usize = 0x5d8;
+const VMCB_SAVE_RAX: usize = 0x5f8;
+
+const SVM_INTERCEPT_CPUID: u64 = 1 << 18;
+const SVM_INTERCEPT_HLT: u64 = 1 << 24;
+const SVM_INTERCEPT_IOIO: u64 = 1 << 27;
+const SVM_INTERCEPT_MSR: u64 = 1 << 28;
+const SVM_INTERCEPT_SHUTDOWN: u64 = 1 << 31;
+
+const DRY_RUN_ASID: u32 = 1;
+const DRY_RUN_GUEST_RIP: u64 = 0x1000;
+const DRY_RUN_GUEST_RSP: u64 = 0x8000;
+const DRY_RUN_GUEST_RFLAGS: u64 = 0x2;
+
+const SMOKE_ASID: u32 = 1;
+const SMOKE_MAX_EXITS: usize = 100;
+const SMOKE_GPA_CODE: u64 = 0x1000;
+const SMOKE_GPA_UNMAPPED_READ: u64 = 0x2000;
+const SMOKE_GPA_STACK: u64 = 0x7000;
+const SMOKE_GUEST_RSP: u64 = SMOKE_GPA_STACK + PAGE_SIZE;
+const SMOKE_IO_PORT: u16 = 0x00e9;
+
+const SVM_EXIT_CPUID: u64 = 0x072;
+const SVM_EXIT_HLT: u64 = 0x078;
+const SVM_EXIT_IOIO: u64 = 0x07b;
+const SVM_EXIT_SHUTDOWN: u64 = 0x07f;
+const SVM_EXIT_NPF: u64 = 0x400;
+
+const CR0_PE: u64 = 1 << 0;
+const CR0_ET: u64 = 1 << 4;
+const CR0_NE: u64 = 1 << 5;
+const GUEST_RFLAGS_RESERVED: u64 = 1 << 1;
+
+const NPT_PRESENT: u64 = 1 << 0;
+const NPT_WRITE: u64 = 1 << 1;
+const NPT_USER: u64 = 1 << 2;
+const NPT_NX: u64 = 1 << 63;
+const NPT_ADDR_MASK: u64 = 0x000f_ffff_ffff_f000;
+const NPT_PERM_READ: u64 = 1 << 0;
+const NPT_PERM_WRITE: u64 = 1 << 1;
+const NPT_PERM_EXEC: u64 = 1 << 2;
+const MAX_NPT_TABLE_PAGES: usize = 16;
+
+const IOPM_ORDER: usize = 2; // 16 KiB covers the 12 KiB SVM I/O permission map.
+const MSRPM_ORDER: usize = 1; // 8 KiB SVM MSR permission map.
+
+static BSP_SVM: Mutex<SvmHost> = Mutex::new(SvmHost::new());
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SvmError {
+    UnsupportedCpu,
+    MissingCapability(&'static str),
+    SvmDisabledByBios,
+    NonBootstrapCpu(usize),
+    OutOfMemory(&'static str),
+    BadAlignment(&'static str),
+    BadBitmap(&'static str),
+    GuestCodeTooLarge,
+    MsrReadbackFailed(&'static str),
+    VmcbOffsetOutOfRange(usize),
+    Npt(NptError),
+    UnexpectedNptTranslation,
+    ExitLimitExceeded,
+    UnknownExit(u64),
+    ShutdownExit,
+    VmrunNotImplemented,
+    NotImplemented(&'static str),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NptError {
+    OutOfMemory(&'static str),
+    BadAlignment,
+    BadMapping,
+    AddressOverflow,
+    TableTrackerFull,
+}
+
+impl From<NptError> for SvmError {
+    fn from(value: NptError) -> Self {
+        Self::Npt(value)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SvmRevision {
+    pub raw: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SvmFeatureFlags {
+    pub nested_paging: bool,
+    pub nrips: bool,
+    pub decode_assists: bool,
+    pub flush_by_asid: bool,
+    pub vmcb_clean: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SvmCapabilities {
+    pub svm: bool,
+    pub revision: SvmRevision,
+    pub asid_count: u32,
+    pub features: SvmFeatureFlags,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SvmInitState {
+    ProbeOnly,
+    Enabled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VmCr {
+    pub raw: u64,
+    pub locked: bool,
+    pub svmdis: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SvmInitReport {
+    pub capabilities: SvmCapabilities,
+    pub vm_cr: VmCr,
+    pub efer_before: u64,
+    pub efer_after: u64,
+    pub hsave_pa: u64,
+    pub vm_hsave_readback: u64,
+    pub vmcb_pa: u64,
+    pub dry_run_asid: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct VmcbSegment {
+    pub selector: u16,
+    pub attrib: u16,
+    pub limit: u32,
+    pub base: u64,
+}
+
+#[repr(C)]
+pub struct SvmExitFrame {
+    pub rax: u64,
+    pub rbx: u64,
+    pub rcx: u64,
+    pub rdx: u64,
+    pub rsi: u64,
+    pub rdi: u64,
+    pub rbp: u64,
+    pub r8: u64,
+    pub r9: u64,
+    pub r10: u64,
+    pub r11: u64,
+    pub r12: u64,
+    pub r13: u64,
+    pub r14: u64,
+    pub r15: u64,
+}
+
+impl SvmExitFrame {
+    const fn zeroed() -> Self {
+        Self {
+            rax: 0,
+            rbx: 0,
+            rcx: 0,
+            rdx: 0,
+            rsi: 0,
+            rdi: 0,
+            rbp: 0,
+            r8: 0,
+            r9: 0,
+            r10: 0,
+            r11: 0,
+            r12: 0,
+            r13: 0,
+            r14: 0,
+            r15: 0,
+        }
+    }
+}
+
+struct SvmHost {
+    state: SvmInitState,
+    hsave: Option<SvmPage>,
+    vmcb: Option<VmcbPage>,
+}
+
+impl SvmHost {
+    const fn new() -> Self {
+        Self {
+            state: SvmInitState::ProbeOnly,
+            hsave: None,
+            vmcb: None,
+        }
+    }
+
+    fn ensure_hsave(&mut self) -> Result<SvmPage, SvmError> {
+        if self.hsave.is_none() {
+            self.hsave = Some(SvmPage::new_zeroed("svm-hsave")?);
+        }
+        Ok(self.hsave.expect("HSAVE was allocated"))
+    }
+
+    fn ensure_vmcb(&mut self) -> Result<VmcbPage, SvmError> {
+        if self.vmcb.is_none() {
+            self.vmcb = Some(VmcbPage::new_zeroed()?);
+        }
+        Ok(self.vmcb.expect("VMCB was allocated"))
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SvmPage {
+    phys: PhysAddr,
+    virt: u64,
+    bytes: usize,
+    order: usize,
+}
+
+impl SvmPage {
+    fn new_zeroed(kind: &'static str) -> Result<Self, SvmError> {
+        Self::new_zeroed_order(kind, 0)
+    }
+
+    fn new_zeroed_order(kind: &'static str, order: usize) -> Result<Self, SvmError> {
+        let phys = {
+            let mut pmm = PMM.lock();
+            pmm.allocate(order).ok_or(SvmError::OutOfMemory(kind))?
+        };
+        if !phys.is_aligned() {
+            return Err(SvmError::BadAlignment(kind));
+        }
+
+        let virt = phys.as_u64() + DIRECT_MAP_OFFSET;
+        let bytes = (PAGE_SIZE as usize)
+            .checked_shl(order as u32)
+            .ok_or(SvmError::OutOfMemory(kind))?;
+        unsafe {
+            core::ptr::write_bytes(virt as *mut u8, 0, bytes);
+        }
+        Ok(Self {
+            phys,
+            virt,
+            bytes,
+            order,
+        })
+    }
+
+    fn fill(&self, value: u8) {
+        unsafe {
+            core::ptr::write_bytes(self.virt as *mut u8, value, self.bytes);
+        }
+    }
+
+    fn copy_from(&self, bytes: &[u8]) -> Result<(), SvmError> {
+        if bytes.len() > self.bytes {
+            return Err(SvmError::GuestCodeTooLarge);
+        }
+        unsafe {
+            core::ptr::copy_nonoverlapping(bytes.as_ptr(), self.virt as *mut u8, bytes.len());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct NptPerms(u64);
+
+impl NptPerms {
+    const READ: Self = Self(NPT_PERM_READ);
+    const WRITE: Self = Self(NPT_PERM_WRITE);
+    const EXEC: Self = Self(NPT_PERM_EXEC);
+
+    const fn bits(self) -> u64 {
+        self.0
+    }
+
+    const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub const fn rx() -> Self {
+        Self::READ.union(Self::EXEC)
+    }
+
+    pub const fn rw() -> Self {
+        Self::READ.union(Self::WRITE)
+    }
+
+    pub const fn rwx() -> Self {
+        Self::READ.union(Self::WRITE).union(Self::EXEC)
+    }
+
+    const fn pte_bits(self) -> u64 {
+        let mut bits = NPT_USER;
+        if (self.bits() & NPT_PERM_READ) == 0 {
+            bits = 0;
+        }
+        if bits != 0 {
+            bits |= NPT_PRESENT;
+        }
+        if (self.bits() & NPT_PERM_WRITE) != 0 {
+            bits |= NPT_WRITE;
+        }
+        if (self.bits() & NPT_PERM_EXEC) == 0 {
+            bits |= NPT_NX;
+        }
+        bits
+    }
+}
+
+#[derive(Debug)]
+pub struct Npt {
+    pml4: PhysAddr,
+    table_pages: Vec<PhysAddr, MAX_NPT_TABLE_PAGES>,
+}
+
+impl Npt {
+    pub fn new() -> Result<Self, NptError> {
+        let pml4 = npt_alloc_zeroed_page("npt-pml4")?;
+        let mut table_pages = Vec::new();
+        if table_pages.push(pml4).is_err() {
+            PMM.lock().free(pml4, 0);
+            return Err(NptError::TableTrackerFull);
+        }
+        crate::serial_println!("[SVM] NPT root allocated pa={:#x}", pml4.as_u64());
+        Ok(Self { pml4, table_pages })
+    }
+
+    pub fn map_4k(&mut self, gpa: u64, hpa: PhysAddr, perms: NptPerms) -> Result<(), NptError> {
+        if (gpa & (PAGE_SIZE - 1)) != 0 || !hpa.is_aligned() {
+            return Err(NptError::BadAlignment);
+        }
+        let bits = perms.pte_bits();
+        if bits & NPT_PRESENT == 0 {
+            return Err(NptError::BadMapping);
+        }
+        if hpa.as_u64() & !NPT_ADDR_MASK != 0 {
+            return Err(NptError::AddressOverflow);
+        }
+
+        let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+        let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+        let pd_i = ((gpa >> 21) & 0x1ff) as usize;
+        let pt_i = ((gpa >> 12) & 0x1ff) as usize;
+
+        let pdpt = self.ensure_table(self.pml4, pml4_i, "npt-pdpt")?;
+        let pd = self.ensure_table(pdpt, pdpt_i, "npt-pd")?;
+        let pt = self.ensure_table(pd, pd_i, "npt-pt")?;
+        unsafe {
+            npt_table_mut(pt)[pt_i] = hpa.as_u64() | bits;
+        }
+        crate::serial_println!(
+            "[SVM] NPT map gpa={:#x} hpa={:#x} perms={:#x}",
+            gpa,
+            hpa.as_u64(),
+            bits
+        );
+        Ok(())
+    }
+
+    pub fn translate(&self, gpa: u64) -> Option<PhysAddr> {
+        let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+        let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+        let pd_i = ((gpa >> 21) & 0x1ff) as usize;
+        let pt_i = ((gpa >> 12) & 0x1ff) as usize;
+
+        unsafe {
+            let pml4e = npt_table_mut(self.pml4)[pml4_i];
+            if pml4e & NPT_PRESENT == 0 {
+                return None;
+            }
+            let pdpte = npt_table_mut(PhysAddr::new(pml4e & NPT_ADDR_MASK))[pdpt_i];
+            if pdpte & NPT_PRESENT == 0 {
+                return None;
+            }
+            let pde = npt_table_mut(PhysAddr::new(pdpte & NPT_ADDR_MASK))[pd_i];
+            if pde & NPT_PRESENT == 0 {
+                return None;
+            }
+            let pte = npt_table_mut(PhysAddr::new(pde & NPT_ADDR_MASK))[pt_i];
+            if pte & NPT_PRESENT == 0 {
+                return None;
+            }
+            Some(PhysAddr::new((pte & NPT_ADDR_MASK) + (gpa & 0xfff)))
+        }
+    }
+
+    pub fn ncr3(&self) -> u64 {
+        self.pml4.as_u64()
+    }
+
+    fn ensure_table(
+        &mut self,
+        parent: PhysAddr,
+        index: usize,
+        kind: &'static str,
+    ) -> Result<PhysAddr, NptError> {
+        unsafe {
+            let parent_table = npt_table_mut(parent);
+            let entry = parent_table[index];
+            if entry & NPT_PRESENT != 0 {
+                return Ok(PhysAddr::new(entry & NPT_ADDR_MASK));
+            }
+            let child = npt_alloc_zeroed_page(kind)?;
+            if self.table_pages.push(child).is_err() {
+                PMM.lock().free(child, 0);
+                return Err(NptError::TableTrackerFull);
+            }
+            parent_table[index] = child.as_u64() | NPT_PRESENT | NPT_WRITE | NPT_USER;
+            Ok(child)
+        }
+    }
+}
+
+impl Drop for Npt {
+    fn drop(&mut self) {
+        let mut pmm = PMM.lock();
+        for page in self.table_pages.iter().rev() {
+            pmm.free(*page, 0);
+        }
+    }
+}
+
+fn npt_alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, NptError> {
+    let phys = {
+        let mut pmm = PMM.lock();
+        pmm.allocate(0).ok_or(NptError::OutOfMemory(kind))?
+    };
+    if !phys.is_aligned() {
+        PMM.lock().free(phys, 0);
+        return Err(NptError::BadAlignment);
+    }
+    unsafe {
+        core::ptr::write_bytes(
+            (phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8,
+            0,
+            PAGE_SIZE as usize,
+        );
+    }
+    Ok(phys)
+}
+
+unsafe fn npt_table_mut(phys: PhysAddr) -> &'static mut [u64; 512] {
+    unsafe { &mut *((phys.as_u64() + DIRECT_MAP_OFFSET) as *mut [u64; 512]) }
+}
+
+struct SvmSmokeGuest {
+    code: SvmPage,
+    stack: SvmPage,
+    iopm: SvmPage,
+    msrpm: SvmPage,
+    npt: Npt,
+}
+
+impl SvmSmokeGuest {
+    fn new(caps: SvmCapabilities) -> Result<Self, SvmError> {
+        if !caps.features.nested_paging {
+            return Err(SvmError::MissingCapability("nested-paging"));
+        }
+
+        let code = SvmPage::new_zeroed("svm-smoke-code")?;
+        let stack = SvmPage::new_zeroed("svm-smoke-stack")?;
+        let iopm = SvmPage::new_zeroed_order("svm-iopm", IOPM_ORDER)?;
+        let msrpm = SvmPage::new_zeroed_order("svm-msrpm", MSRPM_ORDER)?;
+
+        // Intercept all port and MSR accesses. The synthetic guest only uses
+        // OUT 0xe9, and the handler validates that exact exit.
+        iopm.fill(0xff);
+        msrpm.fill(0xff);
+
+        let guest_code = [
+            0x0f,
+            0xa2, // cpuid
+            0xb0,
+            b'H', // mov al, 'H'
+            0xe6,
+            SMOKE_IO_PORT as u8, // out 0xe9, al
+            0xa0,
+            0x00,
+            0x20,
+            0x00,
+            0x00, // mov al, byte ptr [0x2000]
+            0xf4, // hlt
+        ];
+        code.copy_from(&guest_code)?;
+
+        let mut npt = Npt::new()?;
+        npt.map_4k(SMOKE_GPA_CODE, code.phys, NptPerms::rx())?;
+        npt.map_4k(SMOKE_GPA_STACK, stack.phys, NptPerms::rw())?;
+
+        if npt.translate(SMOKE_GPA_CODE) != Some(code.phys) {
+            return Err(SvmError::UnexpectedNptTranslation);
+        }
+        if npt.translate(SMOKE_GPA_UNMAPPED_READ).is_some() {
+            return Err(SvmError::UnexpectedNptTranslation);
+        }
+
+        crate::serial_println!(
+            "[SVM] smoke guest code gpa={:#x} hpa={:#x}",
+            SMOKE_GPA_CODE,
+            code.phys.as_u64()
+        );
+        crate::serial_println!(
+            "[SVM] smoke guest stack gpa={:#x} hpa={:#x}",
+            SMOKE_GPA_STACK,
+            stack.phys.as_u64()
+        );
+        crate::serial_println!(
+            "[SVM] smoke guest NPF target gpa={:#x} unmapped",
+            SMOKE_GPA_UNMAPPED_READ
+        );
+        crate::serial_println!(
+            "[SVM] IOPM pa={:#x} bytes={} MSRPM pa={:#x} bytes={}",
+            iopm.phys.as_u64(),
+            iopm.bytes,
+            msrpm.phys.as_u64(),
+            msrpm.bytes
+        );
+
+        Ok(Self {
+            code,
+            stack,
+            iopm,
+            msrpm,
+            npt,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SvmExitSnapshot {
+    exitcode: u64,
+    exitinfo1: u64,
+    exitinfo2: u64,
+    exitintinfo: u64,
+    rip: u64,
+    nrip: u64,
+}
+
+impl SvmExitSnapshot {
+    fn read(vmcb: &VmcbPage) -> Result<Self, SvmError> {
+        Ok(Self {
+            exitcode: vmcb.read_exitcode()?,
+            exitinfo1: vmcb.read_exitinfo1()?,
+            exitinfo2: vmcb.read_exitinfo2()?,
+            exitintinfo: vmcb.read_exitintinfo()?,
+            rip: vmcb.read_rip()?,
+            nrip: vmcb.read_nrip()?,
+        })
+    }
+
+    fn log(self) {
+        crate::serial_println!(
+            "[SVM] #VMEXIT exitcode={:#x} exitinfo1={:#x} exitinfo2={:#x} exitintinfo={:#x} rip={:#x} nrip={:#x}",
+            self.exitcode,
+            self.exitinfo1,
+            self.exitinfo2,
+            self.exitintinfo,
+            self.rip,
+            self.nrip
+        );
+    }
+}
+
+#[derive(Default)]
+struct SvmSmokeObserved {
+    cpuid: bool,
+    ioio: bool,
+    npf: bool,
+    hlt: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SvmIoioExit {
+    port: u16,
+    is_input: bool,
+    size: u8,
+    is_string: bool,
+    is_rep: bool,
+}
+
+impl SvmIoioExit {
+    fn decode(exitinfo1: u64) -> Result<Self, SvmError> {
+        let size_code = ((exitinfo1 >> 4) & 0x7) as u8;
+        let size = match size_code {
+            1 => 1,
+            2 => 2,
+            4 => 4,
+            _ => return Err(SvmError::BadBitmap("svm-ioio-size")),
+        };
+        Ok(Self {
+            port: ((exitinfo1 >> 16) & 0xffff) as u16,
+            is_input: (exitinfo1 & 1) != 0,
+            is_string: (exitinfo1 & (1 << 2)) != 0,
+            is_rep: (exitinfo1 & (1 << 3)) != 0,
+            size,
+        })
+    }
+
+    fn value_from_rax(self, rax: u64) -> u32 {
+        match self.size {
+            1 => (rax & 0xff) as u32,
+            2 => (rax & 0xffff) as u32,
+            4 => (rax & 0xffff_ffff) as u32,
+            _ => 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct VmcbPage {
+    page: SvmPage,
+}
+
+impl VmcbPage {
+    fn new_zeroed() -> Result<Self, SvmError> {
+        let vmcb = Self {
+            page: SvmPage::new_zeroed("svm-vmcb")?,
+        };
+        crate::serial_println!("[SVM] VMCB allocated pa={:#x}", vmcb.phys());
+        crate::serial_println!("[SVM] VMCB zeroed");
+        Ok(vmcb)
+    }
+
+    pub const fn phys(self) -> u64 {
+        self.page.phys.as_u64()
+    }
+
+    pub const fn virt(self) -> u64 {
+        self.page.virt
+    }
+
+    pub fn zero(&mut self) {
+        unsafe {
+            core::ptr::write_bytes(self.virt() as *mut u8, 0, PAGE_SIZE as usize);
+        }
+    }
+
+    pub fn write_u8(&mut self, offset: usize, value: u8) -> Result<(), SvmError> {
+        self.check_offset(offset, core::mem::size_of::<u8>())?;
+        unsafe { core::ptr::write_unaligned((self.virt() + offset as u64) as *mut u8, value) };
+        Ok(())
+    }
+
+    pub fn write_u16(&mut self, offset: usize, value: u16) -> Result<(), SvmError> {
+        self.check_offset(offset, core::mem::size_of::<u16>())?;
+        unsafe { core::ptr::write_unaligned((self.virt() + offset as u64) as *mut u16, value) };
+        Ok(())
+    }
+
+    pub fn write_u32(&mut self, offset: usize, value: u32) -> Result<(), SvmError> {
+        self.check_offset(offset, core::mem::size_of::<u32>())?;
+        unsafe { core::ptr::write_unaligned((self.virt() + offset as u64) as *mut u32, value) };
+        Ok(())
+    }
+
+    pub fn write_u64(&mut self, offset: usize, value: u64) -> Result<(), SvmError> {
+        self.check_offset(offset, core::mem::size_of::<u64>())?;
+        unsafe { core::ptr::write_unaligned((self.virt() + offset as u64) as *mut u64, value) };
+        Ok(())
+    }
+
+    pub fn read_u8(&self, offset: usize) -> Result<u8, SvmError> {
+        self.check_offset(offset, core::mem::size_of::<u8>())?;
+        Ok(unsafe { core::ptr::read_unaligned((self.virt() + offset as u64) as *const u8) })
+    }
+
+    pub fn read_u16(&self, offset: usize) -> Result<u16, SvmError> {
+        self.check_offset(offset, core::mem::size_of::<u16>())?;
+        Ok(unsafe { core::ptr::read_unaligned((self.virt() + offset as u64) as *const u16) })
+    }
+
+    pub fn read_u32(&self, offset: usize) -> Result<u32, SvmError> {
+        self.check_offset(offset, core::mem::size_of::<u32>())?;
+        Ok(unsafe { core::ptr::read_unaligned((self.virt() + offset as u64) as *const u32) })
+    }
+
+    pub fn read_u64(&self, offset: usize) -> Result<u64, SvmError> {
+        self.check_offset(offset, core::mem::size_of::<u64>())?;
+        Ok(unsafe { core::ptr::read_unaligned((self.virt() + offset as u64) as *const u64) })
+    }
+
+    pub fn set_intercepts_basic(&mut self) -> Result<(), SvmError> {
+        self.write_u16(VMCB_CONTROL_INTERCEPT_CR_READ, 0)?;
+        self.write_u16(VMCB_CONTROL_INTERCEPT_CR_WRITE, 0)?;
+        self.write_u16(VMCB_CONTROL_INTERCEPT_DR_READ, 0)?;
+        self.write_u16(VMCB_CONTROL_INTERCEPT_DR_WRITE, 0)?;
+        self.write_u32(VMCB_CONTROL_INTERCEPT_EXCEPTIONS, 0)?;
+        self.write_u64(
+            VMCB_CONTROL_INTERCEPT_MISC1,
+            SVM_INTERCEPT_CPUID
+                | SVM_INTERCEPT_HLT
+                | SVM_INTERCEPT_IOIO
+                | SVM_INTERCEPT_MSR
+                | SVM_INTERCEPT_SHUTDOWN,
+        )
+    }
+
+    pub fn set_asid(&mut self, asid: u32) -> Result<(), SvmError> {
+        self.write_u32(VMCB_CONTROL_ASID, asid)
+    }
+
+    pub fn set_iopm_base(&mut self, phys: u64) -> Result<(), SvmError> {
+        self.write_u64(VMCB_CONTROL_IOPM_BASE_PA, phys)
+    }
+
+    pub fn set_msrpm_base(&mut self, phys: u64) -> Result<(), SvmError> {
+        self.write_u64(VMCB_CONTROL_MSRPM_BASE_PA, phys)
+    }
+
+    pub fn set_tlb_control(&mut self, value: u8) -> Result<(), SvmError> {
+        self.write_u8(VMCB_CONTROL_TLB_CONTROL, value)
+    }
+
+    pub fn set_nested_paging(&mut self, enabled: bool, ncr3: u64) -> Result<(), SvmError> {
+        self.write_u64(VMCB_CONTROL_NP_ENABLE, enabled as u64)?;
+        self.write_u64(VMCB_CONTROL_N_CR3, ncr3)
+    }
+
+    pub fn set_guest_cr0(&mut self, value: u64) -> Result<(), SvmError> {
+        self.write_u64(VMCB_SAVE_CR0, value)
+    }
+
+    pub fn set_guest_cr3(&mut self, value: u64) -> Result<(), SvmError> {
+        self.write_u64(VMCB_SAVE_CR3, value)
+    }
+
+    pub fn set_guest_cr4(&mut self, value: u64) -> Result<(), SvmError> {
+        self.write_u64(VMCB_SAVE_CR4, value)
+    }
+
+    pub fn set_guest_efer(&mut self, value: u64) -> Result<(), SvmError> {
+        self.write_u64(VMCB_SAVE_EFER, value)
+    }
+
+    pub fn set_guest_rip(&mut self, value: u64) -> Result<(), SvmError> {
+        self.write_u64(VMCB_SAVE_RIP, value)
+    }
+
+    pub fn set_guest_rsp(&mut self, value: u64) -> Result<(), SvmError> {
+        self.write_u64(VMCB_SAVE_RSP, value)
+    }
+
+    pub fn set_guest_rflags(&mut self, value: u64) -> Result<(), SvmError> {
+        self.write_u64(VMCB_SAVE_RFLAGS, value)
+    }
+
+    pub fn set_guest_rax(&mut self, value: u64) -> Result<(), SvmError> {
+        self.write_u64(VMCB_SAVE_RAX, value)
+    }
+
+    pub fn set_guest_segments_minimal_flat(&mut self) -> Result<(), SvmError> {
+        let code = VmcbSegment {
+            selector: 0x08,
+            attrib: 0xa09b,
+            limit: 0xffff_ffff,
+            base: 0,
+        };
+        let data = VmcbSegment {
+            selector: 0x10,
+            attrib: 0xc093,
+            limit: 0xffff_ffff,
+            base: 0,
+        };
+        let null = VmcbSegment {
+            selector: 0,
+            attrib: 0,
+            limit: 0,
+            base: 0,
+        };
+        let tss = VmcbSegment {
+            selector: 0x18,
+            attrib: 0x008b,
+            limit: 0x67,
+            base: 0,
+        };
+
+        self.write_segment(VMCB_SAVE_ES, data)?;
+        self.write_segment(VMCB_SAVE_CS, code)?;
+        self.write_segment(VMCB_SAVE_SS, data)?;
+        self.write_segment(VMCB_SAVE_DS, data)?;
+        self.write_segment(VMCB_SAVE_FS, null)?;
+        self.write_segment(VMCB_SAVE_GS, null)?;
+        self.write_segment(VMCB_SAVE_GDTR, null)?;
+        self.write_segment(VMCB_SAVE_LDTR, null)?;
+        self.write_segment(VMCB_SAVE_IDTR, null)?;
+        self.write_segment(VMCB_SAVE_TR, tss)
+    }
+
+    pub fn set_guest_segments_protected_flat32(&mut self) -> Result<(), SvmError> {
+        let code = VmcbSegment {
+            selector: 0x08,
+            attrib: 0xc09b,
+            limit: 0xffff_ffff,
+            base: 0,
+        };
+        let data = VmcbSegment {
+            selector: 0x10,
+            attrib: 0xc093,
+            limit: 0xffff_ffff,
+            base: 0,
+        };
+        let system_null = VmcbSegment {
+            selector: 0,
+            attrib: 0,
+            limit: 0,
+            base: 0,
+        };
+        let idtr = VmcbSegment {
+            selector: 0,
+            attrib: 0,
+            limit: 0x03ff,
+            base: 0,
+        };
+        let tss = VmcbSegment {
+            selector: 0x18,
+            attrib: 0x008b,
+            limit: 0x67,
+            base: 0,
+        };
+
+        self.write_segment(VMCB_SAVE_ES, data)?;
+        self.write_segment(VMCB_SAVE_CS, code)?;
+        self.write_segment(VMCB_SAVE_SS, data)?;
+        self.write_segment(VMCB_SAVE_DS, data)?;
+        self.write_segment(VMCB_SAVE_FS, data)?;
+        self.write_segment(VMCB_SAVE_GS, data)?;
+        self.write_segment(VMCB_SAVE_GDTR, system_null)?;
+        self.write_segment(VMCB_SAVE_LDTR, system_null)?;
+        self.write_segment(VMCB_SAVE_IDTR, idtr)?;
+        self.write_segment(VMCB_SAVE_TR, tss)
+    }
+
+    pub fn read_exitcode(&self) -> Result<u64, SvmError> {
+        self.read_u64(VMCB_CONTROL_EXITCODE)
+    }
+
+    pub fn read_exitinfo1(&self) -> Result<u64, SvmError> {
+        self.read_u64(VMCB_CONTROL_EXITINFO1)
+    }
+
+    pub fn read_exitinfo2(&self) -> Result<u64, SvmError> {
+        self.read_u64(VMCB_CONTROL_EXITINFO2)
+    }
+
+    pub fn read_exitintinfo(&self) -> Result<u64, SvmError> {
+        self.read_u64(VMCB_CONTROL_EXITINTINFO)
+    }
+
+    pub fn read_rip(&self) -> Result<u64, SvmError> {
+        self.read_u64(VMCB_SAVE_RIP)
+    }
+
+    pub fn read_nrip(&self) -> Result<u64, SvmError> {
+        self.read_u64(VMCB_CONTROL_NRIP)
+    }
+
+    fn write_segment(&mut self, offset: usize, segment: VmcbSegment) -> Result<(), SvmError> {
+        self.write_u16(offset, segment.selector)?;
+        self.write_u16(offset + 0x2, segment.attrib)?;
+        self.write_u32(offset + 0x4, segment.limit)?;
+        self.write_u64(offset + 0x8, segment.base)
+    }
+
+    fn check_offset(&self, offset: usize, len: usize) -> Result<(), SvmError> {
+        if offset
+            .checked_add(len)
+            .filter(|end| *end <= PAGE_SIZE as usize)
+            .is_none()
+        {
+            return Err(SvmError::VmcbOffsetOutOfRange(offset));
+        }
+        Ok(())
+    }
+}
+
+pub fn init_bsp_probe() -> Result<SvmCapabilities, SvmError> {
+    if detect_cpu_vendor() != CpuVendor::Amd {
+        crate::serial_println!("[SVM] CPU vendor is not AuthenticAMD");
+        return Err(SvmError::UnsupportedCpu);
+    }
+
+    let svm = detect_svm_support_probe_only();
+    crate::serial_println!(
+        "[SVM] CPUID SVM: {}",
+        if svm { "supported" } else { "unsupported" }
+    );
+    if !svm {
+        return Err(SvmError::MissingCapability("svm"));
+    }
+    if max_extended_leaf() < 0x8000_000a {
+        return Err(SvmError::MissingCapability("svm capability leaf"));
+    }
+
+    let svm_leaf = core::arch::x86_64::__cpuid(0x8000_000a);
+    let revision = SvmRevision {
+        raw: svm_leaf.eax & 0xff,
+    };
+    let asid_count = svm_leaf.ebx;
+    let features_raw = svm_leaf.edx;
+    let features = SvmFeatureFlags {
+        nested_paging: (features_raw & SVM_FEATURE_NP) != 0,
+        nrips: (features_raw & SVM_FEATURE_NRIP) != 0,
+        decode_assists: (features_raw & SVM_FEATURE_DECODE_ASSIST) != 0,
+        flush_by_asid: (features_raw & SVM_FEATURE_FLUSH_BY_ASID) != 0,
+        vmcb_clean: (features_raw & SVM_FEATURE_VMCB_CLEAN) != 0,
+    };
+
+    if revision.raw == 0 {
+        return Err(SvmError::MissingCapability("svm revision"));
+    }
+    if asid_count == 0 {
+        return Err(SvmError::MissingCapability("svm asid"));
+    }
+
+    crate::serial_println!("[SVM] revision={:#x}", revision.raw);
+    crate::serial_println!("[SVM] asids={}", asid_count);
+    crate::serial_println!("[SVM] feature np={}", features.nested_paging);
+    crate::serial_println!("[SVM] feature nrips={}", features.nrips);
+    crate::serial_println!(
+        "[SVM] feature decode_assist={}",
+        features.decode_assists
+    );
+    crate::serial_println!("[SVM] feature flush_by_asid={}", features.flush_by_asid);
+    crate::serial_println!("[SVM] feature vmcb_clean={}", features.vmcb_clean);
+
+    Ok(SvmCapabilities {
+        svm,
+        revision,
+        asid_count,
+        features,
+    })
+}
+
+pub fn validate_vm_cr() -> Result<VmCr, SvmError> {
+    let raw = unsafe { read_msr(MSR_VM_CR) };
+    let vm_cr = VmCr {
+        raw,
+        locked: (raw & VM_CR_SVM_LOCK) != 0,
+        svmdis: (raw & VM_CR_SVMDIS) != 0,
+    };
+
+    crate::serial_println!("[SVM] VM_CR={:#x}", vm_cr.raw);
+    crate::serial_println!("[SVM] VM_CR lock={}", vm_cr.locked);
+    crate::serial_println!("[SVM] VM_CR svmdis={}", vm_cr.svmdis);
+
+    if vm_cr.svmdis {
+        crate::serial_println!("[SVM] disabled by firmware");
+        return Err(SvmError::SvmDisabledByBios);
+    }
+
+    Ok(vm_cr)
+}
+
+pub fn init_bsp_svm() -> Result<SvmInitReport, SvmError> {
+    let caps = init_bsp_probe()?;
+    let cpu_id = crate::mm::tlb::cpu_id();
+    if cpu_id != 0 {
+        return Err(SvmError::NonBootstrapCpu(cpu_id));
+    }
+
+    let vm_cr = validate_vm_cr()?;
+    let (efer_before, efer_after) = enable_svme()?;
+
+    let mut host = BSP_SVM.lock();
+    let hsave = host.ensure_hsave()?;
+    crate::serial_println!("[SVM] HSAVE allocated pa={:#x}", hsave.phys.as_u64());
+    let vm_hsave_readback = write_vm_hsave_pa(hsave.phys.as_u64())?;
+
+    let mut vmcb = host.ensure_vmcb()?;
+    prepare_vmcb_minimal_smoke(&mut vmcb, caps)?;
+    host.vmcb = Some(vmcb);
+    host.state = SvmInitState::Enabled;
+
+    Ok(SvmInitReport {
+        capabilities: caps,
+        vm_cr,
+        efer_before,
+        efer_after,
+        hsave_pa: hsave.phys.as_u64(),
+        vm_hsave_readback,
+        vmcb_pa: vmcb.phys(),
+        dry_run_asid: DRY_RUN_ASID,
+    })
+}
+
+pub fn prepare_vmcb_minimal_smoke(
+    vmcb: &mut VmcbPage,
+    caps: SvmCapabilities,
+) -> Result<(), SvmError> {
+    vmcb.zero();
+    crate::serial_println!("[SVM] VMCB zeroed");
+
+    vmcb.set_intercepts_basic()?;
+    vmcb.set_asid(DRY_RUN_ASID)?;
+    vmcb.write_u64(VMCB_CONTROL_IOPM_BASE_PA, 0)?;
+    vmcb.write_u64(VMCB_CONTROL_MSRPM_BASE_PA, 0)?;
+    vmcb.write_u64(VMCB_CONTROL_TSC_OFFSET, 0)?;
+    vmcb.write_u8(VMCB_CONTROL_TLB_CONTROL, 0)?;
+    vmcb.write_u64(VMCB_CONTROL_NP_ENABLE, 0)?;
+    vmcb.write_u64(VMCB_CONTROL_N_CR3, 0)?;
+    if caps.features.vmcb_clean {
+        vmcb.write_u32(VMCB_CONTROL_CLEAN_BITS, 0)?;
+    }
+
+    let guest_efer = unsafe { read_msr(IA32_EFER) };
+    vmcb.set_guest_cr0(unsafe { read_cr0() })?;
+    vmcb.set_guest_cr3(unsafe { read_cr3() })?;
+    vmcb.set_guest_cr4(unsafe { read_cr4() })?;
+    vmcb.set_guest_efer(guest_efer)?;
+    vmcb.set_guest_rip(DRY_RUN_GUEST_RIP)?;
+    vmcb.set_guest_rsp(DRY_RUN_GUEST_RSP)?;
+    vmcb.set_guest_rflags(DRY_RUN_GUEST_RFLAGS)?;
+    vmcb.set_guest_rax(0)?;
+    vmcb.set_guest_segments_minimal_flat()?;
+
+    crate::serial_println!("[SVM] VMCB allocated pa={:#x}", vmcb.phys());
+    crate::serial_println!("[SVM] VMCB accessors ready");
+    crate::serial_println!(
+        "[SVM] VMCB dry-run prepared: asid={} rip={:#x} rsp={:#x} npt=false",
+        DRY_RUN_ASID,
+        DRY_RUN_GUEST_RIP,
+        DRY_RUN_GUEST_RSP
+    );
+    if caps.features.nested_paging {
+        crate::serial_println!("[SVM] NPT supported but disabled until 11.6E");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "hypervisor-smoke")]
+pub fn launch_smoke_guest() -> Result<(), SvmError> {
+    let report = init_bsp_svm()?;
+    crate::serial_println!(
+        "[SVM] explicit init complete: efer_before={:#x} efer_after={:#x} hsave={:#x} vmcb={:#x}",
+        report.efer_before,
+        report.efer_after,
+        report.hsave_pa,
+        report.vmcb_pa
+    );
+    crate::serial_println!("[SVM] VMRUN is not called in 11.6C-D");
+    Err(SvmError::VmrunNotImplemented)
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+pub fn launch_linux_guest_smoke(
+) -> Result<crate::arch::x86_64::vmx::LinuxGuestSmokeReport, SvmError> {
+    let _caps = init_bsp_probe()?;
+    crate::serial_println!("[SVM] Linux guest via SVM is not implemented before 11.6E-G");
+    crate::serial_println!("[SVM] VMRUN is not called in LinuxGuestSmoke");
+    Err(SvmError::NotImplemented("svm linux guest"))
+}
+
+unsafe fn read_msr(msr: u32) -> u64 {
+    let low: u32;
+    let high: u32;
+    unsafe {
+        asm!(
+            "rdmsr",
+            in("ecx") msr,
+            out("eax") low,
+            out("edx") high,
+            options(nostack, preserves_flags)
+        );
+    }
+    ((high as u64) << 32) | low as u64
+}
+
+unsafe fn write_msr(msr: u32, value: u64) {
+    unsafe {
+        asm!(
+            "wrmsr",
+            in("ecx") msr,
+            in("eax") value as u32,
+            in("edx") (value >> 32) as u32,
+            options(nostack, preserves_flags)
+        );
+    }
+}
+
+unsafe fn read_cr0() -> u64 {
+    let value: u64;
+    unsafe {
+        asm!("mov {}, cr0", out(reg) value, options(nostack, preserves_flags));
+    }
+    value
+}
+
+unsafe fn read_cr3() -> u64 {
+    let value: u64;
+    unsafe {
+        asm!("mov {}, cr3", out(reg) value, options(nostack, preserves_flags));
+    }
+    value
+}
+
+unsafe fn read_cr4() -> u64 {
+    let value: u64;
+    unsafe {
+        asm!("mov {}, cr4", out(reg) value, options(nostack, preserves_flags));
+    }
+    value
+}
+
+fn enable_svme() -> Result<(u64, u64), SvmError> {
+    let before = unsafe { read_msr(IA32_EFER) };
+    crate::serial_println!("[SVM] EFER before={:#x}", before);
+    if (before & EFER_SVME) == 0 {
+        crate::serial_println!("[SVM] enabling EFER.SVME");
+        unsafe { write_msr(IA32_EFER, before | EFER_SVME) };
+    } else {
+        crate::serial_println!("[SVM] EFER.SVME already enabled");
+    }
+    let after = unsafe { read_msr(IA32_EFER) };
+    if (after & EFER_SVME) == 0 {
+        return Err(SvmError::MsrReadbackFailed("EFER.SVME"));
+    }
+    crate::serial_println!("[SVM] EFER.SVME enabled");
+    Ok((before, after))
+}
+
+fn write_vm_hsave_pa(phys: u64) -> Result<u64, SvmError> {
+    if (phys & (PAGE_SIZE - 1)) != 0 {
+        return Err(SvmError::BadAlignment("svm-hsave"));
+    }
+    unsafe { write_msr(MSR_VM_HSAVE_PA, phys) };
+    let readback = unsafe { read_msr(MSR_VM_HSAVE_PA) };
+    if readback != phys {
+        return Err(SvmError::MsrReadbackFailed("VM_HSAVE_PA"));
+    }
+    crate::serial_println!("[SVM] VM_HSAVE_PA written");
+    Ok(readback)
+}
+
+/// Compile-only VMRUN skeleton for 11.6C-D.
+///
+/// AMD SVM uses RAX as the physical VMCB address operand. The instruction
+/// returns to the next instruction on #VMEXIT, after which callers must inspect
+/// EXITCODE/EXITINFO fields in the VMCB. This stub is intentionally private and
+/// unused until 11.6E wires a real SVM smoke guest.
+unsafe fn svm_vmrun_stub(vmcb_pa: u64, frame: *mut SvmExitFrame) -> u64 {
+    let mut rax = vmcb_pa;
+    unsafe {
+        asm!(
+            "push rbx",
+            "push rbp",
+            "push r12",
+            "push r13",
+            "push r14",
+            "push r15",
+            ".byte 0x0f, 0x01, 0xd8",
+            "pop r15",
+            "pop r14",
+            "pop r13",
+            "pop r12",
+            "pop rbp",
+            "pop rbx",
+            inout("rax") rax,
+        );
+    }
+    if !frame.is_null() {
+        unsafe {
+            (*frame).rax = rax;
+        }
+    }
+    rax
+}

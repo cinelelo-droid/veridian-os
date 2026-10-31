@@ -1,0 +1,94 @@
+# Ring 0 threat model
+> Escopo: baseline documental R0.0 do checkout auditado. Evidencia: codigo, feature gates, testes, scripts, logs e commits atuais. Limitacoes e decisoes pendentes sao explicitas neste documento. Atualizar quando a responsabilidade privilegiada, a evidencia ou o contrato referido mudar.
+
+## Objetivo
+
+Definir assets, adversários e fronteiras que o Ring 0 deve proteger.
+
+## Estado e âmbito
+
+**Scaffold documental.** Não há verificação formal nem equivalência a seL4. Abrange kernel, processos Ring 3, guests e devices; não afirma que propriedades já estão comprovadas.
+
+## Assets e adversários
+
+Assets: memória kernel, page tables, capability graph, scheduler/IPC, memória de processos e guests, EPT/NPT, tabelas IOMMU, estado device e registos privilegiados.
+
+Adversários potenciais: processo/driver/VMM Ring 3, Linux guest e aplicações guest, device DMA, ACPI/PCIe malformado, syscall/mensagem IPC malformada, interrupção adversarial, guest state inválido e CPU com errata.
+
+## Trust boundaries
+
+| Fronteira | Mecanismo atual | Evidência | Lacuna |
+| --- | --- | --- | --- |
+| Ring 3 → syscall | CPtr/usercopy | `kernel/src/syscall/mod.rs:24-3052` | auditoria adversarial |
+| Processo → IPC | endpoint/capability | `ipc/endpoint.rs:248-302` | timeouts e PI |
+| Capability → object | CSpace/CDT | `cap/space.rs:758-885` | destruction/lifecycle |
+| Driver → MMIO/DMA | sem cap DMA | `iommu/mod.rs:251-289` | ownership/map-unmap |
+| Guest → VM-exit | handlers VMX/SVM | `vmx.rs:2881`, `svm.rs:2649` | ABI Ring 3 |
+| Firmware → ACPI | checksum/parse | `acpi/mod.rs:45-140` | MADT/FADT/HPET |
+| AP → estado partilhado | atomics/mutex/IPI | `smp.rs:250-347` | topologia/stress |
+
+## Propriedades pretendidas
+
+Integridade, isolamento, não escalada de autoridade, revogação, cleanup, deny-by-default e contenção de falhas. DMA não pode atingir memória fora do domínio; guest não pode atingir memória host.
+
+## R0.1B capability and IPC evidence
+
+The CSpace/CDT host harness exercises production `space.rs`, `cnode.rs`, and
+`cdt.rs` operations for CPtr resolution, copy/mint/move authorization, slot
+reuse, revoke, and transactional IPC deposits. It proves finite module
+behaviour only: the host replaces the freestanding registry and mutex boundary.
+The CNode dispatcher path (`current_cspace_root` and frame decoding) and the
+registry-backed endpoint/notification cleanup have also run in temporary-
+artifact QEMU. Usercopy-backed cap transfer and live SMP races remain separate
+runtime-integration work.
+
+CPtr is a caller-Cspace slot address, not object identity. Authorized slot
+replacement does not itself create authority; pending IPC snapshots the
+resolved capability and rejects a revoked source before commit. See
+`KERNEL_INVARIANTS.md` and `decisions/ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md`.
+
+## R0.1B.3 runtime boundary update
+
+Temporary-artifact QEMU now covers the Ring 3 syscall boundary for a bounded
+IPC matrix: usercopy rejection, CSpace-local capability resolution, transactional
+deposit rollback, and the rule that a receiver is runnable only after a complete
+`pending_ipc` result is installed. The trace is feature-gated and records the
+matched TCB, endpoint queues, pending state, and copyout phases. It does not
+cover adversarial SMP wakeup races, timeout/priority inheritance, or a general
+copyout-after-commit recovery policy.
+
+A failed queued-send transfer is fail-closed: receiver-side rejection sets a
+one-shot sender error completion and wakes that sender, rather than requeueing
+it for an ambiguous later success.
+
+## R0.1C.2 SMP ownership update (2026-07-13)
+
+The live fixture uses only loader-registered Ring 3 TCBs. Deferred
+self-migration prevents a running source context from acquiring a second
+placement. Destination acceptance and timeout rollback serialize on the TCB
+lock, so delayed delivery cannot race into a second runnable placement. The
+missing-acceptance fault point is feature-only and exposes neither production
+control nor new authority. Coverage remains finite: arbitrary saturation,
+priority inheritance, and topology beyond the four fixed queues are not
+security claims.
+
+## R0.1C SMP handoff boundary (in progress)
+
+An AP receiving a runnable-thread handoff is an authority and availability
+boundary: a failed bounded-mailbox enqueue or TCB contention must not erase the
+only runnable placement or create one on two CPUs. Scheduler handoff now treats
+mailbox refusal as a source-retention result and drains mailbox entries with the
+normal TCB lock. The current evidence is a finite host regression plus a
+temporary `-smp 4` boot that reached all AP scheduler loops. It does not cover
+adversarial mailbox saturation, simultaneous wakeup and migration, or priority
+inheritance; those remain R0.1C exit work.
+
+The first raw saturation attempt is explicitly unsafe as a test mechanism: it
+caused a temporary-QEMU `#UD` in a debug copy precondition before any R0.1C
+marker. No production feature remains enabled for it. Treat the bounded MPMC
+mailbox's duplicate-token and contention contract as unverified until a safe
+harness establishes it; do not infer that queue failure is harmless.
+
+## Limitações, decisões pendentes e atualização
+
+Faltam ownership de device, interrupt remapping, lifecycle vCPU e fault injection. Atualizar antes de cada capability privilegiada, device model ou alteração ABI.

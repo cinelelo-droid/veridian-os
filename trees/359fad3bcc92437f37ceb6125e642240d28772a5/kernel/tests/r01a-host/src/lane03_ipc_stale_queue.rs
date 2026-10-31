@@ -1,0 +1,658 @@
+//! Lane-03 (proc-ipc) — stale wait-queue entry handling.
+//!
+//! The P0 `SYS_SEND: receiver slot N reused before delivery` class: a
+//! thread that dies, times out, is suspended, or whose slot is recycled
+//! while it is still linked on an endpoint/notification wait-queue must
+//! never be delivered into — and must never halt a later send. The fix
+//! has two halves, and these host tests pin both against the REAL
+//! `ipc::endpoint` / `ipc::notification` code mounted by `#[path]`:
+//!
+//!   1. Guaranteed unlink — `delete_thread` / `SYS_TCB_SUSPEND` /
+//!      `SYS_PROCESS_EXIT` purge every IPC wait-queue via
+//!      `cap::space::remove_thread_from_ipc_queues` (driven here against
+//!      the global `CAP_SPACE` registry with a real retype'd endpoint).
+//!   2. Defensive drop-stale-on-dequeue — every pop path verifies
+//!      liveness (`dying` OR wrong wait-state => stale => unlink + drop),
+//!      so a waiter lost between the dying mark and the purge, or a
+//!      timeout wake that flipped it Ready before the C1 purge ran, is
+//!      skipped rather than delivered to.
+//!
+//! On the host facade there is no serial output: "must not warn" is
+//! pinned by "must not Deliver to the dead/stale slot" — the sender
+//! falls back to `Blocked` (queued), which is exactly what the kernel
+//! path needs to reach the bounded stale-pop retry instead of the old
+//! warn-and-fail arm.
+//!
+//! DELIBERATE EXCEPTION pinned by `faulted_queued_sender_still_delivers`:
+//! a fault-report send parks the sender `Faulted` while its send stays
+//! queued, so `Faulted` remains a legitimate *send*-queue waiter state.
+
+#[cfg(test)]
+mod tests {
+    use crate::cap::capability::{CapRights, CapType, Capability};
+    use crate::cap::cdt::CDT;
+    use crate::cap::space::{CapabilitySpace, CAP_SPACE};
+    use crate::cap::untyped::UntypedMemory;
+    use crate::ipc::endpoint::{IpcEndpoint, PoppedPeer, ReceiveResult, SendResult};
+    use crate::ipc::message::MessageRegisters;
+    use crate::ipc::notification::Notification;
+    use crate::mm::address::PhysAddr;
+    use crate::mm::pmm::PMM;
+    use crate::sched::scheduler::{self, TestTcb, ThreadEntry, MAX_THREADS, THREADS};
+    use crate::sched::tcb::ThreadState;
+
+    use crate::test_sync::SHARED_STATE as TEST_LOCK;
+
+    fn setup_usable_ram() {
+        unsafe {
+            crate::BOOT_INFO = None;
+        }
+        let info = Box::new(crate::BootInfo {
+            memory_map: crate::MemoryMap::empty(),
+            framebuffer: None,
+        });
+        let info: &'static mut crate::BootInfo = Box::leak(info);
+        info.memory_map.add_region(crate::MemoryRegion {
+            start: 0xA0_0000,
+            size: 0x20_0000,
+            kind: crate::boot_info::MemoryRegionKind::Usable,
+        });
+        unsafe {
+            crate::BOOT_INFO = Some(info);
+        }
+    }
+
+    /// Fresh thread table — every slot a live `TestTcb` (Ready, not dying,
+    /// generation 0). The endpoint code only ever consults the fields the
+    /// production TCB exposes on the facade: state/dying/generation/links.
+    fn install_threads() {
+        for idx in 0..MAX_THREADS {
+            *THREADS[idx].lock() = Some(ThreadEntry {
+                tcb: TestTcb::new(),
+            });
+        }
+    }
+
+    fn tcb<R>(idx: usize, f: impl FnOnce(&mut TestTcb) -> R) -> R {
+        let mut g = THREADS[idx].lock();
+        f(&mut g.as_mut().expect("installed thread").tcb)
+    }
+
+    fn set_state(idx: usize, state: ThreadState) {
+        tcb(idx, |t| t.state = state);
+    }
+
+    fn links(idx: usize) -> (Option<usize>, Option<usize>) {
+        tcb(idx, |t| (t.prev_blocked, t.next_blocked))
+    }
+
+    /// Register a real endpoint object in the global CAP_SPACE (untyped
+    /// retype, same as production SYS_RETYPE) and return its object id.
+    /// The global space is reset so the registry walk sees only this test's
+    /// object.
+    fn install_global_endpoint() -> u64 {
+        setup_usable_ram();
+        CDT.lock().init(2048);
+        PMM.lock().reset();
+        let mut space = CAP_SPACE.lock();
+        const EMPTY: CapabilitySpace = CapabilitySpace::new();
+        *space = EMPTY;
+        let root = space.test_create_cnode(6).expect("root CNode");
+        space
+            .test_insert_cap(
+                root,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, root),
+            )
+            .expect("root self cap");
+        let ut = UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 20, 5);
+        let ut_handle = space.alloc_untyped(ut).expect("alloc untyped");
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle),
+            )
+            .expect("untyped cap");
+        let ep_cap = space
+            .retype_into_slot(
+                root,
+                ut_handle.id,
+                CapRights::ALL,
+                2,
+                CapType::Endpoint,
+                6,
+                1,
+            )
+            .expect("endpoint retype");
+        ep_cap.object_ref
+    }
+
+    // ── Defensive drop-stale-on-dequeue ────────────────────────────────────
+
+    /// THE reported bug: a receiver that died while still linked on the
+    /// endpoint recv queue must be dropped at pop time — the send blocks
+    /// (queues the sender) instead of delivering to a dead slot.
+    #[test]
+    fn send_drops_dying_recv_waiter_no_delivery() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        // Thread 1 parks as a receive waiter (receive() sets
+        // BlockedOnReceive and links it).
+        assert!(matches!(ep.receive(1), ReceiveResult::Blocked));
+        assert_eq!(ep.recv_head(), Some(1));
+
+        // delete_thread's first step: the dying mark is visible before the
+        // CAP_SPACE purge runs — the race window the P0 hit.
+        tcb(1, |t| t.dying = true);
+
+        // A later send must NOT deliver to the dead waiter: the stale head
+        // is unlinked and dropped, the sender queues instead.
+        match ep.send(0, MessageRegisters::one_word(9, 42), 0xAB) {
+            SendResult::Blocked => {}
+            SendResult::Delivered { receiver_idx, .. } => {
+                panic!("delivered to dying slot {receiver_idx}");
+            }
+        }
+        assert_eq!(ep.recv_head(), None, "stale head must be unlinked");
+        assert_eq!(links(1), (None, None), "dropped waiter's links cleared");
+        assert_eq!(
+            ep.send_head(),
+            Some(0),
+            "sender must be queued, not lost"
+        );
+        assert_eq!(tcb(0, |t| t.state), ThreadState::BlockedOnSend);
+    }
+
+    /// The subtler stale case: NOT dying — a timeout wake flipped the
+    /// waiter to Ready (or a recycled slot got a new generation) while
+    /// the intrusive link still names it. Wrong-state entries drop the
+    /// same way.
+    #[test]
+    fn send_drops_woken_recv_waiter() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        assert!(matches!(ep.receive(1), ReceiveResult::Blocked));
+
+        // timer_tick marks the wait timed-out and flips the thread to
+        // Ready BEFORE the post-lock IPC purge unlinks it.
+        tcb(1, |t| {
+            t.state = ThreadState::Ready;
+            t.generation = 7;
+        });
+
+        match ep.send(0, MessageRegisters::one_word(9, 42), 0xAB) {
+            SendResult::Blocked => {}
+            SendResult::Delivered { receiver_idx, .. } => {
+                panic!("delivered to woken slot {receiver_idx}");
+            }
+        }
+        assert_eq!(ep.recv_head(), None);
+        assert_eq!(links(1), (None, None));
+        assert_eq!(ep.send_head(), Some(0));
+    }
+
+    /// Mirror image on the send queue: a sender that died queued must be
+    /// dropped by receive(), which then blocks the receiver.
+    #[test]
+    fn recv_drops_dying_send_waiter() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        assert!(matches!(
+            ep.send(0, MessageRegisters::one_word(1, 77), 0),
+            SendResult::Blocked
+        ));
+        assert_eq!(ep.send_head(), Some(0));
+        tcb(0, |t| t.dying = true);
+
+        match ep.receive(1) {
+            ReceiveResult::Blocked => {}
+            ReceiveResult::Received { sender_idx, .. } => {
+                panic!("received from dying slot {sender_idx}");
+            }
+        }
+        assert_eq!(ep.send_head(), None);
+        assert_eq!(links(0), (None, None));
+        assert_eq!(ep.recv_head(), Some(1), "receiver must queue, not return");
+        assert_eq!(tcb(1, |t| t.state), ThreadState::BlockedOnReceive);
+    }
+
+    /// Recycled-slot variant on the send queue: the queued sender's TCB
+    /// was freed and re-bound (generation bump + Ready state) — the link
+    /// still names idx but the waiter is gone.
+    #[test]
+    fn recv_drops_recycled_send_waiter() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        assert!(matches!(
+            ep.send(0, MessageRegisters::one_word(1, 77), 0),
+            SendResult::Blocked
+        ));
+        tcb(0, |t| {
+            t.state = ThreadState::Ready;
+            t.generation = 3;
+        });
+
+        assert!(matches!(ep.receive(1), ReceiveResult::Blocked));
+        assert_eq!(ep.send_head(), None);
+        assert_eq!(links(0), (None, None));
+    }
+
+    /// Deliberate exception: the fault-report arm parks a queued sender
+    /// as `Faulted` — its send stays legitimately queued and must still
+    /// be delivered (the supervisor's receive collects the report).
+    #[test]
+    fn faulted_queued_sender_still_delivers() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        assert!(matches!(
+            ep.send(0, MessageRegisters::one_word(2, 0xDEAD), 0),
+            SendResult::Blocked
+        ));
+        // handle_user_fault's Blocked arm parks the thread mid-queue.
+        set_state(0, ThreadState::Faulted);
+
+        match ep.receive(1) {
+            ReceiveResult::Received { sender_idx, message } => {
+                assert_eq!(sender_idx, 0);
+                assert_eq!(message.words[0], 0xDEAD);
+            }
+            ReceiveResult::Blocked => panic!("faulted queued sender must deliver"),
+        }
+        let peer = ep.take_last_received().expect("popped peer receipt");
+        assert_eq!(peer.idx, 0);
+        assert_eq!(peer.generation, 0);
+    }
+
+    /// Mid-queue staleness: a stale entry NOT at the head must also be
+    /// dropped when it reaches the head — link order survives the drop.
+    #[test]
+    fn stale_midqueue_entry_dropped_in_order() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        // Three senders queue FIFO: 0, 1, 2.
+        for (i, w) in [(0usize, 10u64), (1, 11), (2, 12)] {
+            assert!(matches!(
+                ep.send(i, MessageRegisters::one_word(3, w), 0),
+                SendResult::Blocked
+            ));
+        }
+        // Middle waiter wakes (timeout) but its purge has not run yet.
+        set_state(1, ThreadState::Ready);
+
+        // First receive pops live head 0.
+        match ep.receive(5) {
+            ReceiveResult::Received { sender_idx, message } => {
+                assert_eq!(sender_idx, 0);
+                assert_eq!(message.words[0], 10);
+            }
+            ReceiveResult::Blocked => panic!("head sender must deliver"),
+        }
+        // Second receive: stale middle entry reached the head — dropped,
+        // delivery continues to 2.
+        match ep.receive(6) {
+            ReceiveResult::Received { sender_idx, message } => {
+                assert_eq!(sender_idx, 2, "stale mid-queue entry must be skipped");
+                assert_eq!(message.words[0], 12);
+            }
+            ReceiveResult::Blocked => panic!("live tail sender must deliver"),
+        }
+        assert_eq!(ep.send_head(), None);
+        assert_eq!(links(1), (None, None));
+    }
+
+    // ── Enqueue-side guards ─────────────────────────────────────────────
+
+    /// The intrusive wait links are shared across every IPC queue — a
+    /// thread already linked must never be pushed a second time (a second
+    /// link would splice two queues into one corrupted list).
+    #[test]
+    fn push_refuses_already_linked_thread() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        assert!(matches!(ep.receive(1), ReceiveResult::Blocked));
+        // Thread 1 is the recv-queue singleton head: both links None.
+        // Pushing it onto the send queue must be refused — the recv link
+        // survives intact and the send queue stays empty.
+        ep.push_send(1);
+        assert_eq!(ep.send_head(), None, "linked thread must not double-queue");
+        assert_eq!(ep.recv_head(), Some(1), "original queue intact");
+
+        // A live queued waiter still delivers normally afterwards.
+        match ep.send(0, MessageRegisters::one_word(4, 55), 0) {
+            SendResult::Delivered { receiver_idx, .. } => assert_eq!(receiver_idx, 1),
+            SendResult::Blocked => panic!("live waiter must deliver"),
+        }
+    }
+
+    /// A dying thread must never be (re-)enqueued.
+    #[test]
+    fn push_refuses_dying_thread() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        tcb(1, |t| t.dying = true);
+        ep.push_recv(1);
+        assert_eq!(ep.recv_head(), None);
+        assert_eq!(links(1), (None, None));
+    }
+
+    /// `push_recv_if_waiter`: a popped peer requeues only while the slot
+    /// still names the same live waiter — a generation bump (slot
+    /// recycle) or state change between pop and requeue refuses.
+    #[test]
+    fn requeue_if_waiter_gates_on_generation_and_state() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        assert!(matches!(ep.receive(1), ReceiveResult::Blocked));
+        let peer = ep.pop_recv().expect("live waiter pops");
+        assert_eq!(peer.idx, 1);
+
+        // Still the same live waiter: requeue succeeds.
+        assert!(ep.push_recv_if_waiter(peer));
+        assert_eq!(ep.recv_head(), Some(1));
+
+        // Pop again, then simulate slot turnover (generation bump).
+        let peer = ep.pop_recv().expect("live waiter pops again");
+        tcb(1, |t| t.generation = 9);
+        assert!(
+            !ep.push_recv_if_waiter(peer),
+            "turned-over slot must not be re-linked"
+        );
+        assert_eq!(ep.recv_head(), None);
+
+        // Same generation but no longer a waiter (woke elsewhere).
+        let peer2 = PoppedPeer { idx: 2, generation: 0 };
+        tcb(2, |t| t.state = ThreadState::Ready);
+        assert!(!ep.push_recv_if_waiter(peer2));
+        assert_eq!(ep.recv_head(), None);
+
+        // Send-side twin: queued Faulted fault-report senders requeue.
+        assert!(matches!(
+            ep.send(3, MessageRegisters::one_word(5, 6), 0),
+            SendResult::Blocked
+        ));
+        let speer = ep.pop_send().expect("live sender pops");
+        set_state(3, ThreadState::Faulted);
+        assert!(ep.push_send_if_waiter(speer), "Faulted sender requeues");
+        let speer = ep.pop_send().expect("sender pops again");
+        tcb(3, |t| t.dying = true);
+        assert!(!ep.push_send_if_waiter(speer), "dying sender refused");
+    }
+
+    // ── Notification wait-queue ──────────────────────────────────────────
+
+    /// A notification waiter that died linked is dropped by signal(); the
+    /// word is retained for the next live waiter (never a dead wake).
+    #[test]
+    fn notification_signal_skips_dying_waiter() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut n = Notification::new();
+
+        assert_eq!(n.wait(2), None, "empty word blocks the waiter");
+        assert_eq!(tcb(2, |t| t.state), ThreadState::BlockedOnNotification);
+        tcb(2, |t| t.dying = true);
+
+        assert_eq!(
+            n.signal(0x10),
+            None,
+            "stale head must be dropped, not woken"
+        );
+        assert_eq!(links(2), (None, None));
+
+        // The word survived the drop — a later live waiter collects it.
+        assert_eq!(n.wait(3), Some(0x10));
+    }
+
+    /// A dying thread is never enqueued on a notification wait-queue —
+    /// and, post-apex-parity, `wait()` refuses BEFORE the park: the
+    /// eligibility gate reports an empty word rather than stranding a
+    /// thread in BlockedOnNotification with no link behind it.
+    #[test]
+    fn notification_wait_refuses_dying_thread() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut n = Notification::new();
+
+        tcb(4, |t| t.dying = true);
+        assert_eq!(n.wait(4), Some(0), "refused wait reports empty word");
+        assert_ne!(
+            tcb(4, |t| t.state),
+            ThreadState::BlockedOnNotification,
+            "refused wait must not park the thread"
+        );
+        assert_eq!(links(4), (None, None));
+        // Nothing queued: a signal must not return the dying thread.
+        assert_eq!(n.signal(0x1), None);
+    }
+
+    // ── Guaranteed unlink: the CAP_SPACE purge walk ─────────────────────
+
+    /// `remove_thread_from_ipc_queues` — the exact walk delete_thread,
+    /// SYS_TCB_SUSPEND, SYS_PROCESS_EXIT and the IPC-timeout purge all
+    /// funnel through — must unlink a waiter from a REGISTERED endpoint
+    /// so a later send blocks rather than delivering into the dead slot.
+    #[test]
+    fn capspace_purge_unlinks_registered_endpoint_waiter() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let ep_id = install_global_endpoint();
+
+        // Thread 1 waits on the registered endpoint.
+        {
+            let mut space = CAP_SPACE.lock();
+            let ep = space.endpoint_mut(ep_id).expect("endpoint object");
+            assert!(matches!(ep.receive(1), ReceiveResult::Blocked));
+            assert_eq!(ep.recv_head(), Some(1));
+        }
+
+        // The delete/park/reap purge path — no scheduler locks held.
+        crate::cap::space::remove_thread_from_ipc_queues(1);
+
+        {
+            let mut space = CAP_SPACE.lock();
+            let ep = space.endpoint_mut(ep_id).expect("endpoint object");
+            assert_eq!(ep.recv_head(), None, "purge must unlink the waiter");
+            assert_eq!(links(1), (None, None));
+            // And a later send finds no stale slot to trip on.
+            assert!(matches!(
+                ep.send(0, MessageRegisters::one_word(8, 99), 0),
+                SendResult::Blocked
+            ));
+        }
+    }
+
+    /// The purge walks notification wait-queues too — a waiter on a
+    /// registered notification object is unlinked.
+    #[test]
+    fn capspace_purge_unlinks_notification_waiter() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        setup_usable_ram();
+        CDT.lock().init(2048);
+        PMM.lock().reset();
+        let mut space = CAP_SPACE.lock();
+        const EMPTY: CapabilitySpace = CapabilitySpace::new();
+        *space = EMPTY;
+        let root = space.test_create_cnode(6).expect("root CNode");
+        space
+            .test_insert_cap(
+                root,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, root),
+            )
+            .expect("root self cap");
+        let ut = UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 20, 5);
+        let ut_handle = space.alloc_untyped(ut).expect("alloc untyped");
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle),
+            )
+            .expect("untyped cap");
+        let n_cap = space
+            .retype_into_slot(
+                root,
+                ut_handle.id,
+                CapRights::ALL,
+                2,
+                CapType::Notification,
+                6,
+                1,
+            )
+            .expect("notification retype");
+        let n_id = n_cap.object_ref;
+
+        {
+            let n = space.notification_mut(n_id).expect("notification object");
+            assert_eq!(n.wait(2), None);
+        }
+        drop(space);
+        crate::cap::space::remove_thread_from_ipc_queues(2);
+
+        let mut space = CAP_SPACE.lock();
+        let n = space.notification_mut(n_id).expect("notification object");
+        // The waiter is gone: signal retains the word for the next waiter.
+        assert_eq!(n.signal(0x40), None);
+        assert_eq!(n.wait(3), Some(0x40));
+        assert_eq!(links(2), (None, None));
+    }
+
+    /// Sanity pin for `scheduler::delete_thread`'s facade contract: the
+    /// production version unconditionally runs the same purge the tests
+    /// above drive directly (kernel/src/sched/scheduler.rs — the
+    /// `remove_thread_from_ipc_queues` call precedes slot teardown).
+    #[test]
+    fn purge_then_send_blocks_cleanly() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let ep_id = install_global_endpoint();
+
+        {
+            let mut space = CAP_SPACE.lock();
+            let ep = space.endpoint_mut(ep_id).expect("endpoint object");
+            assert!(matches!(ep.receive(1), ReceiveResult::Blocked));
+        }
+        // delete-thread ordering, verbatim: dying mark THEN purge.
+        tcb(1, |t| t.dying = true);
+        crate::cap::space::remove_thread_from_ipc_queues(1);
+        {
+            let mut space = CAP_SPACE.lock();
+            let ep = space.endpoint_mut(ep_id).expect("endpoint object");
+            assert_eq!(ep.recv_head(), None);
+        }
+        let _ = scheduler::delete_thread(1);
+    }
+
+    // ── Apex-merge residuals ─────────────────────────────────────────
+
+    /// `ipc_timed_out` is set by timer_tick BEFORE the CAP_SPACE purge
+    /// runs — inside that window the waiter is stale even though its
+    /// state is still BlockedOn*. The apex fix added the flag to
+    /// `is_live_waiter`: pops drop such entries and the gated pushes /
+    /// requeues refuse them.
+    #[test]
+    fn timed_out_waiter_dropped_and_refused() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut ep = IpcEndpoint::new();
+
+        // Recv side: a waiter flagged timed-out mid-wait is dropped at
+        // pop and its send queues instead.
+        assert!(matches!(ep.receive(1), ReceiveResult::Blocked));
+        tcb(1, |t| t.ipc_timed_out = true);
+        match ep.send(0, MessageRegisters::one_word(6, 7), 0) {
+            SendResult::Blocked => {}
+            SendResult::Delivered { receiver_idx, .. } => {
+                panic!("delivered to timed-out slot {receiver_idx}");
+            }
+        }
+        assert_eq!(ep.recv_head(), None);
+        assert_eq!(links(1), (None, None));
+
+        // Send side mirror: timed-out sender is dropped by receive().
+        // Sender 0 is still legitimately queued from the first half, so
+        // it delivers first; only then does the stale head surface.
+        assert!(matches!(
+            ep.send(2, MessageRegisters::one_word(6, 8), 0),
+            SendResult::Blocked
+        ));
+        tcb(2, |t| t.ipc_timed_out = true);
+        match ep.receive(4) {
+            ReceiveResult::Received { sender_idx, .. } => assert_eq!(sender_idx, 0),
+            ReceiveResult::Blocked => panic!("live queued sender must deliver"),
+        }
+        assert!(matches!(ep.receive(5), ReceiveResult::Blocked));
+        assert_eq!(ep.send_head(), None);
+        assert_eq!(links(2), (None, None));
+
+        // Enqueue side: a flagged thread can never be pushed, and the
+        // generation-gated requeue refuses it even at matching gen.
+        let mut ep2 = IpcEndpoint::new();
+        tcb(3, |t| {
+            t.state = ThreadState::BlockedOnReceive;
+            t.ipc_timed_out = true;
+        });
+        ep2.push_recv(3);
+        assert_eq!(ep2.recv_head(), None, "timed-out waiter refused at push");
+        assert!(!ep2.push_recv_if_waiter(PoppedPeer { idx: 3, generation: 0 }));
+        assert_eq!(links(3), (None, None));
+    }
+
+    /// Notification `wait()` on a thread carrying stale intrusive links
+    /// (linked elsewhere or leftover) must never strand it in
+    /// BlockedOnNotification unlinked — notification waits arm no IPC
+    /// timeout, so that shape would hang forever. The eligibility gate
+    /// runs before the state write and reports an empty word instead.
+    #[test]
+    fn notification_wait_with_stale_links_returns_empty() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_threads();
+        let mut n = Notification::new();
+
+        // Simulate a stale mid-list link on some other queue: thread 5's
+        // links name neighbours without this notification owning them.
+        tcb(5, |t| {
+            t.prev_blocked = Some(0);
+            t.next_blocked = Some(1);
+        });
+        // Eligibility refuses before any state write — bounded wake, no
+        // state corruption, links untouched for the owning queue.
+        assert_eq!(n.wait(5), Some(0));
+        assert_ne!(
+            tcb(5, |t| t.state),
+            ThreadState::BlockedOnNotification,
+            "refused wait must not park the thread"
+        );
+        assert_eq!(
+            links(5),
+            (Some(0), Some(1)),
+            "foreign queue's links left intact"
+        );
+
+        // A clean thread still waits and is delivered normally.
+        assert_eq!(n.wait(6), None);
+        assert_eq!(n.signal(0x80), Some(6));
+        assert_eq!(links(6), (None, None));
+    }
+
+}

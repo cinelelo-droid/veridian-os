@@ -1,0 +1,62 @@
+[CI-BOOT-DETERMINISM] ====================================================
+[CI-BOOT-DETERMINISM]  VeridianOS boot-determinism harness
+[CI-BOOT-DETERMINISM]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane06  (git 01238b7)
+[CI-BOOT-DETERMINISM]  runs: 10  smp: 4  scripted: True  expected markers: 13
+[CI-BOOT-DETERMINISM]  evidence: C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-premerge-N10
+[CI-BOOT-DETERMINISM] ====================================================
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 1/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-premerge-N10\run01  build=yes
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 1 verdict: PASS exit=0  wall=32,5s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 2/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-premerge-N10\run02  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 2 verdict: PASS exit=0  wall=24,9s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 3/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-premerge-N10\run03  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 3 verdict: FAIL exit=1  wall=120,5s  BOOT_TIMEOUT: shell step 1/11 'help' response/new prompt missing in 120s
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 4/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-premerge-N10\run04  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 4 verdict: PASS exit=0  wall=26,2s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 5/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-premerge-N10\run05  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 5 verdict: PASS exit=0  wall=26,3s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 6/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-premerge-N10\run06  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 6 verdict: PASS exit=0  wall=27,0s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 7/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-premerge-N10\run07  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 7 verdict: PASS exit=0  wall=28,3s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 8/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-premerge-N10\run08  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 8 verdict: PASS exit=0  wall=24,7s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 9/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-premerge-N10\run09  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 9 verdict: PASS exit=0  wall=24,2s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 10/10  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-premerge-N10\run10  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 10 verdict: PASS exit=0  wall=25,3s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ====================================================
+[CI-BOOT-DETERMINISM] RESULT: FLAKY  (pass 9/10, flaky markers 1, inversions 0)
+[CI-BOOT-DETERMINISM]   run1: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=32,5s
+[CI-BOOT-DETERMINISM]   run2: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=24,9s
+[CI-BOOT-DETERMINISM]   run3: FAIL exit=1 markers=13/13 shell=1 UNKNOWN-storm=5 wall=120,5s
+[CI-BOOT-DETERMINISM]   run4: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=26,2s
+[CI-BOOT-DETERMINISM]   run5: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=26,3s
+[CI-BOOT-DETERMINISM]   run6: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=27,0s
+[CI-BOOT-DETERMINISM]   run7: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=28,3s
+[CI-BOOT-DETERMINISM]   run8: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=24,7s
+[CI-BOOT-DETERMINISM]   run9: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=24,2s
+[CI-BOOT-DETERMINISM]   run10: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=25,3s
+[CI-BOOT-DETERMINISM]   FLAKY: [vision_agent] Booting  present 10/10  CONTEXT-VARIANT x2
+[CI-BOOT-DETERMINISM] report: C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-premerge-N10\determinism-report.md
+[CI-BOOT-DETERMINISM] json:   C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\residual-premerge-N10\determinism-summary.json
+[CI-BOOT-DETERMINISM] ====================================================

@@ -1,0 +1,33 @@
+==================================================
+=       VeridianOS Disk Image Builder            =
+==================================================
+
+[BUILD] Building bootloader (target: x86_64-unknown-uefi, mode: debug)...
+[BUILD] Bootloader: C:\Users\leo1l\Haze\repos\veridian-wt\lane01\target\x86_64-unknown-uefi\debug\veridian-bootloader.efi
+[REPRO] Normalized PE build metadata (TimeDateStamp, RSDS GUID) in BOOTX64.EFI
+[BUILD] Building kernel (target: x86_64-unknown-none, mode: debug)...
+[BUILD] Kernel ELF: C:\Users\leo1l\Haze\repos\veridian-wt\lane01\target\x86_64-unknown-none\debug\veridian-kernel
+[BUILD] Building init process (target: x86_64-unknown-none, mode: debug)...
+[BUILD] Init multiprocess feature: enabled (default)
+[BUILD] Init ELF: C:\Users\leo1l\Haze\repos\veridian-wt\lane01\target\x86_64-unknown-none\debug\init
+[BUILD] Building registry process (target: x86_64-unknown-none, mode: debug)...
+[BUILD] Registry ELF: C:\Users\leo1l\Haze\repos\veridian-wt\lane01\target\x86_64-unknown-none\debug\registry
+[BUILD] Building llm_agent process (target: x86_64-unknown-none, mode: debug)...
+[BUILD] LLM Agent ELF: target\x86_64-unknown-none\debug\llm_agent
+[BUILD] Building vision_agent process (target: x86_64-unknown-none, mode: debug)...
+[BUILD] Vision Agent ELF: target\x86_64-unknown-none\debug\vision_agent
+[BUILD] Generating aligned dummy.safetensors...
+[BUILD] Initramfs created: target\initramfs.tar
+[BUILD] Converting kernel ELF to flat binary...
+[BUILD] Kernel: ELF=14023912 bytes -> flat binary=8156096 bytes
+[IMAGE] Creating FAT32 disk image...
+[IMAGE] Staged files:
+        \EFI\BOOT\BOOTX64.EFI (219ÿ136 bytes)
+        \EFI\veridian\init.elf (5ÿ070ÿ176 bytes)
+        \EFI\veridian\initramfs.tar (15ÿ667ÿ200 bytes)
+        \EFI\veridian\kernel.bin (8ÿ156ÿ096 bytes)
+[IMAGE] Created 64 MiB raw image
+[IMAGE] Note: Using QEMU fat directory mode for ESP
+
+[DONE] Build complete!
+       Run '.\tools\run-qemu.ps1' to boot in QEMU

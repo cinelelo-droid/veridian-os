@@ -1,0 +1,94 @@
+# l18 merge-gate end-to-end verification - lane/18-ci-repro @ afee26f
+# (merge of integration/native-alpha tip 7f59026 + lane18 ci-repro work)
+#
+# Host: Windows, PowerShell 5.1.26100.9444, rustc 1.100.0-nightly
+# (5db7f4be8 2026-09-01, pinned nightly-2026-09-02), GNU tar 1.35,
+# QEMU C:\Program Files\qemu\qemu-system-x86_64.exe.
+# Invocation: powershell -NoProfile -ExecutionPolicy Bypass -File
+#   tools\ci-merge-gate.ps1 -CargoCheck
+# Sibling: veridian-wt\l18x-verify (detached worktree, same HEAD afee26f).
+#
+# ======================== VERDICT (verbatim) ==========================
+#
+# MERGE-GATE-ROW leg=repro row=build-crosspath verdict=pass exit=0
+#   detail="status=REPRODUCIBLE artifacts=18 diffs=0 missing=0 fail_on_diff=1"
+# MERGE-GATE-ROW leg=boot row=default  verdict=pass exit=0
+#   detail="all 11 ordered markers observed"
+# MERGE-GATE-ROW leg=boot row=storage  verdict=pass exit=0
+#   detail="all 16 ordered markers observed"
+# MERGE-GATE-ROW leg=check row=default    verdict=pass exit=0
+# MERGE-GATE-ROW leg=check row=storage-d1 verdict=pass exit=0
+# MERGE-GATE PASS repro=REPRODUCIBLE boot=pass check=pass repro_mode=crosspath
+#
+# ==================== leg 1: cross-path reproducibility ===============
+#
+# repro-check.ps1 -FailOnDiff -RemapPathPrefix veridian
+#   -CrossPathRoot C:\Users\leo1l\Haze\repos\veridian-wt\l18x-verify
+# run1 = lane18 build (96s), run2 = l18x-verify build (92s); both clean
+# (Invoke-Clean wipes target\ except repro/ovmf; disk.img removed).
+# REPRO-VERDICT status=REPRODUCIBLE artifacts=18 diffs=0 missing=0
+#
+#   artifact (rel)                                   sha256
+#   disk.img                                         3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351
+#   target\dummy.safetensors                         155b2f7b4f186beeb552c793d4006a14e58ed5c2ff479895c65898074fdd2526
+#   target\esp\EFI\BOOT\BOOTX64.EFI                  eadbd2d9f9d4e6e0c4dbc58ea1f6d259270e1f9633d656b53375457cded7bbbb
+#   target\esp\EFI\veridian\init.elf                 32ce495e614b5a68f052ebbfc373456f005d3c36b5a94e4e688f7992f7a67b94
+#   target\esp\EFI\veridian\initramfs.tar            92e6041fbab93f3fc0c6583a1e53890ea68c0bda9a49f26162ddd6521a62d26b
+#   target\esp\EFI\veridian\kernel.bin               8514f2d506480b52d24d9582ff6b028093c6adba0cc0097518189d54a2c8f58e
+#   target\hello.elf                                 6c1c6f7bb652328a290560e2b74a7d1461dadf478e8c2bb23453c84a33bc32b5
+#   target\initramfs.tar                             92e6041fbab93f3fc0c6583a1e53890ea68c0bda9a49f26162ddd6521a62d26b
+#   target\llm_agent.elf                             7036974d45cb68e43c834c4684cd0909c31944f8db0b846f9ff30f41c8668a37
+#   target\registry.elf                              612c4c6f388adf355ba2d279114cb05f97000b42f9eb668ff855f7840261bae1
+#   target\vision_agent.elf                          dc70ef759388364da31d40c9c2b37db1e714284e19d4c7a3c6d4ec521b75fc14
+#   target\x86_64-unknown-none\debug\init            32ce495e614b5a68f052ebbfc373456f005d3c36b5a94e4e688f7992f7a67b94
+#   target\x86_64-unknown-none\debug\llm_agent       7036974d45cb68e43c834c4684cd0909c31944f8db0b846f9ff30f41c8668a37
+#   target\x86_64-unknown-none\debug\registry        612c4c6f388adf355ba2d279114cb05f97000b42f9eb668ff855f7840261bae1
+#   target\x86_64-unknown-none\debug\veridian-kernel c044e92154b931eac5f706fafc2573a74272bfe83ae2bb7189c9ecb484b597e6
+#   target\x86_64-unknown-none\debug\veridian-kernel.bin
+#                                                    8514f2d506480b52d24d9582ff6b028093c6adba0cc0097518189d54a2c8f58e
+#   target\x86_64-unknown-none\debug\vision_agent    dc70ef759388364da31d40c9c2b37db1e714284e19d4c7a3c6d4ec521b75fc14
+#   target\x86_64-unknown-uefi\debug\veridian-bootloader.efi
+#                                                    eadbd2d9f9d4e6e0c4dbc58ea1f6d259270e1f9633d656b53375457cded7bbbb
+#
+# Cross-evidence consistency: BOOTX64.EFI / llm_agent / vision_agent /
+# registry / disk.img hashes are identical to l18-sysroot-remap-06f75be.txt
+# (which included a real different-prefix toolchain+cargo-home build,
+# l18-machB) - unchanged sources still produce the same bytes across the
+# merge, i.e. the sysroot/cargo-home remap keeps working post-merge.
+#
+# ==================== leg 2: QEMU boot matrix =========================
+# Row 'default' : PASS 11/11 ordered markers (build 83.7s + boot 6.7s;
+#                 395.8s of the total was shared-lane .lck-* contention,
+#                 absorbed by the gate's bounded waits - not gate work).
+# Row 'storage' : PASS 16/16 ordered markers (D1 scope: q35 + VT-d +
+#                 virtio-blk + -StorageD1 staging; kernel provisioning
+#                 through '[D1] broker grant complete').
+# storage-d2    : NOT in the bar - see "known-bug exclusion" below.
+# linux-guest-96m: needs SVM accelerator; Windows TCG fails closed.
+#
+# ==================== leg 3: cargo check matrix =======================
+# cargo check -p veridian-kernel --target x86_64-unknown-none          pass
+# cargo check -p veridian-kernel --target x86_64-unknown-none
+#           --features storage-d1                                      pass
+#
+# ==================== known-bug exclusion =============================
+# storage-d2 row was run once (first gate execution, when the upstream
+# merge had spliced its 26-marker D3b chain onto 'storage' as well):
+#   FAIL exit=1  BOOT_TIMEOUT: 19/26 markers; next expected '[VFS] alive'
+#   serial: '[INIT] agent virtio_blk_driver skipped: registry lookup
+#           timed out' + '[INIT] agent vfs_server skipped: registry lookup
+#           timed out'  (drivers never start -> vfs chain dead)
+#   deeper still, apex E2E-REPORT.md: '[D3] FAIL reason=vfs-read-chunk'
+#   (crates/virtio-blk-driver/src/main.rs:950).
+# Repair: 'storage' profile restored to its lane08 D1 scope (16 markers);
+# the D3b chain stays only in 'storage-d2', runnable tolerated via
+#   -BootProfile default,storage,storage-d2 -ExpectedFailRows storage-d2
+#   -> reported xfail, does not fail the gate (unexpected pass = xpass).
+#
+# ==================== merge-damage repairs (also broken AT 7f59026) ===
+# tools/create-disk.ps1: duplicate [switch]$StorageD1 param (PS parse
+#   error on integration tip), duplicated initramfs-append and D1-image
+#   blocks - resolved keeping -StorageD1 + hello.elf + lane18 remap set.
+# tools/ci-boot-smoke.ps1: duplicate 'StorageD1' key in 'storage' profile
+#   hashtable (PS parse error on integration tip); 'storage'/'storage-d2'
+#   marker splice above. Both files parse clean post-resolution.

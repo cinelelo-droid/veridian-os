@@ -1,0 +1,1016 @@
+//! # Capability Space Manager
+//!
+//! Owns CNodes and capability-addressable kernel objects used by syscalls.
+//!
+//! Uses static pre-allocated arrays to achieve zero-dynamic-allocation.
+
+use spin::Mutex;
+
+use crate::ipc::endpoint::IpcEndpoint;
+use crate::ipc::notification::Notification;
+use crate::mm::address::PhysAddr;
+
+use super::capability::{CDT_NODE_NONE, CapRights, CapType, Capability};
+use super::cdt::CDT;
+use super::cnode::CNode;
+use super::untyped::UntypedMemory;
+
+const ROOT_CNODE_RADIX_BITS: u8 = 12;
+const ROOT_SELF_SLOT: usize = 0;
+const ROOT_UNTYPED_SLOT: usize = 1;
+const ROOT_IOPORT_SLOT: usize = 2;
+const ROOT_INTERRUPT_SLOT: usize = 3;
+const ROOT_POLICY_SLOT: usize = 30;
+const BOOTSTRAP_UNTYPED_ORDER: usize = 10; // 4 MiB
+const ENDPOINT_OBJECT_SIZE_BITS: u8 = 6; // 64 bytes logical object size
+const NOTIFICATION_OBJECT_SIZE_BITS: u8 = 6; // 64 bytes logical object size
+const TCB_OBJECT_SIZE_BITS: u8 = 11; // 2 KiB logical TCB object size
+const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
+const MIN_CNODE_RADIX_BITS: u8 = 4;
+const MAX_CNODE_RADIX_BITS: u8 = 12;
+const MAX_CSPACE_WALK_DEPTH: usize = 8;
+const MAX_MAPPINGS: usize = 4;
+
+const MAX_REGISTRY_CNODES: usize = 256;
+const MAX_REGISTRY_UNTYPEDS: usize = 256;
+const MAX_REGISTRY_ENDPOINTS: usize = 256;
+const MAX_REGISTRY_NOTIFICATIONS: usize = 256;
+const MAX_REGISTRY_TCBS: usize = 256;
+const MAX_REGISTRY_FRAMES: usize = 4096;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FrameMapping {
+    pub vspace_root: PhysAddr,
+    pub user_vaddr: u64,
+    pub map_flags: u64,
+    pub mapper_cspace_root: u64,
+}
+
+#[derive(Clone)]
+pub struct FrameObject {
+    phys_base: PhysAddr,
+    size_bits: u8,
+    owner_cspace_root: u64,
+    mappings: [Option<FrameMapping>; MAX_MAPPINGS],
+}
+
+impl FrameObject {
+    pub(crate) fn phys_base(&self) -> PhysAddr {
+        self.phys_base
+    }
+
+    pub(crate) fn size_bits(&self) -> u8 {
+        self.size_bits
+    }
+
+    pub(crate) fn owner_cspace_root(&self) -> u64 {
+        self.owner_cspace_root
+    }
+
+    pub(crate) fn mappings(&self) -> &[Option<FrameMapping>; MAX_MAPPINGS] {
+        &self.mappings
+    }
+
+    pub(crate) fn add_mapping(
+        &mut self,
+        vspace_root: PhysAddr,
+        user_vaddr: u64,
+        map_flags: u64,
+        mapper_cspace_root: u64,
+    ) {
+        let mapping = FrameMapping {
+            vspace_root,
+            user_vaddr,
+            map_flags,
+            mapper_cspace_root,
+        };
+        for slot in self.mappings.iter_mut() {
+            if slot.is_none() {
+                *slot = Some(mapping);
+                break;
+            }
+        }
+    }
+
+    pub(crate) fn remove_mapping_exact(&mut self, mapping: FrameMapping) -> bool {
+        for slot in self.mappings.iter_mut() {
+            if let Some(m) = slot {
+                if *m == mapping {
+                    *slot = None;
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    pub(crate) fn update_mapping_flags(&mut self, mapping: FrameMapping, new_flags: u64) -> bool {
+        for slot in self.mappings.iter_mut() {
+            if let Some(m) = slot {
+                if *m == mapping {
+                    m.map_flags = new_flags;
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct TcbObject {
+    _phys_base: PhysAddr,
+    _size_bits: u8,
+    priority: u8,
+    bound_thread_idx: Option<usize>,
+}
+
+impl TcbObject {
+    pub(crate) fn priority(&self) -> u8 {
+        self.priority
+    }
+
+    pub(crate) fn set_priority(&mut self, priority: u8) {
+        self.priority = priority;
+    }
+
+    pub(crate) fn bound_thread_idx(&self) -> Option<usize> {
+        self.bound_thread_idx
+    }
+
+    pub(crate) fn bind_thread(&mut self, idx: usize) {
+        self.bound_thread_idx = Some(idx);
+    }
+
+    pub(crate) fn unbind_thread(&mut self) {
+        self.bound_thread_idx = None;
+    }
+}
+
+/// Global capability-space/object registry.
+pub static CAP_SPACE: Mutex<CapabilitySpace> = Mutex::new(CapabilitySpace::new());
+
+pub struct CapabilitySpace {
+    cnodes: [Option<CNode>; MAX_REGISTRY_CNODES],
+    untypeds: [Option<UntypedMemory>; MAX_REGISTRY_UNTYPEDS],
+    endpoints: [Option<IpcEndpoint>; MAX_REGISTRY_ENDPOINTS],
+    notifications: [Option<Notification>; MAX_REGISTRY_NOTIFICATIONS],
+    tcbs: [Option<TcbObject>; MAX_REGISTRY_TCBS],
+    frames: [Option<FrameObject>; MAX_REGISTRY_FRAMES],
+}
+
+impl CapabilitySpace {
+    pub const fn new() -> Self {
+        Self {
+            cnodes: [const { None }; MAX_REGISTRY_CNODES],
+            untypeds: [const { None }; MAX_REGISTRY_UNTYPEDS],
+            endpoints: [const { None }; MAX_REGISTRY_ENDPOINTS],
+            notifications: [const { None }; MAX_REGISTRY_NOTIFICATIONS],
+            tcbs: [const { None }; MAX_REGISTRY_TCBS],
+            frames: [const { None }; MAX_REGISTRY_FRAMES],
+        }
+    }
+
+    fn alloc_object<T>(table: &mut [Option<T>], value: T) -> Result<u64, &'static str> {
+        for (i, slot) in table.iter_mut().enumerate() {
+            if slot.is_none() {
+                *slot = Some(value);
+                return Ok((i + 1) as u64); // 1-based object IDs
+            }
+        }
+        Err("capability space table full")
+    }
+
+    fn get_object<T>(table: &[Option<T>], id: u64) -> Option<&T> {
+        if id == 0 {
+            return None;
+        }
+        table.get((id - 1) as usize)?.as_ref()
+    }
+
+    fn get_object_mut<T>(table: &mut [Option<T>], id: u64) -> Option<&mut T> {
+        if id == 0 {
+            return None;
+        }
+        table.get_mut((id - 1) as usize)?.as_mut()
+    }
+
+    fn alloc_cnode(&mut self, cnode: CNode) -> Result<u64, &'static str> {
+        Self::alloc_object(&mut self.cnodes, cnode)
+    }
+
+    fn alloc_untyped(&mut self, ut: UntypedMemory) -> Result<u64, &'static str> {
+        Self::alloc_object(&mut self.untypeds, ut)
+    }
+
+    fn alloc_endpoint(&mut self, ep: IpcEndpoint) -> Result<u64, &'static str> {
+        Self::alloc_object(&mut self.endpoints, ep)
+    }
+
+    fn alloc_notification(&mut self, notif: Notification) -> Result<u64, &'static str> {
+        Self::alloc_object(&mut self.notifications, notif)
+    }
+
+    fn alloc_tcb(&mut self, tcb: TcbObject) -> Result<u64, &'static str> {
+        Self::alloc_object(&mut self.tcbs, tcb)
+    }
+
+    fn alloc_frame(&mut self, frame: FrameObject) -> Result<u64, &'static str> {
+        Self::alloc_object(&mut self.frames, frame)
+    }
+
+    pub(crate) fn cnode(&self, id: u64) -> Option<&CNode> {
+        Self::get_object(&self.cnodes, id)
+    }
+
+    pub(crate) fn frame_owner_cspace_root(&self, id: u64) -> Option<u64> {
+        Self::get_object(&self.frames, id).map(|frame| frame.owner_cspace_root())
+    }
+
+    pub(crate) fn cnode_mut(&mut self, id: u64) -> Option<&mut CNode> {
+        Self::get_object_mut(&mut self.cnodes, id)
+    }
+
+    fn untyped(&self, id: u64) -> Option<&UntypedMemory> {
+        Self::get_object(&self.untypeds, id)
+    }
+
+    fn untyped_mut(&mut self, id: u64) -> Option<&mut UntypedMemory> {
+        Self::get_object_mut(&mut self.untypeds, id)
+    }
+
+    pub(crate) fn notification_mut(&mut self, id: u64) -> Option<&mut Notification> {
+        Self::get_object_mut(&mut self.notifications, id)
+    }
+
+    pub(crate) fn endpoint_mut(&mut self, id: u64) -> Option<&mut IpcEndpoint> {
+        Self::get_object_mut(&mut self.endpoints, id)
+    }
+
+    fn tcb_mut(&mut self, id: u64) -> Option<&mut TcbObject> {
+        Self::get_object_mut(&mut self.tcbs, id)
+    }
+
+    fn frame_mut(&mut self, id: u64) -> Option<&mut FrameObject> {
+        Self::get_object_mut(&mut self.frames, id)
+    }
+
+    fn ensure_root_cdt_node(cap: &mut Capability) -> Result<(), &'static str> {
+        if cap.cdt_node != CDT_NODE_NONE {
+            return Ok(());
+        }
+        let Some(root) = CDT.lock().create_root() else {
+            return Err("failed to allocate CDT root node");
+        };
+        cap.cdt_node = root;
+        Ok(())
+    }
+
+    fn derive_cdt_node(parent: u32) -> Result<u32, &'static str> {
+        let mut cdt = CDT.lock();
+        if !cdt.is_valid(parent) {
+            return Err("source capability has invalid CDT node");
+        }
+        cdt.derive(parent).ok_or("failed to derive CDT node")
+    }
+
+    pub fn lookup_cap_in_cnode(
+        &self,
+        cnode_id: u64,
+        cptr: u64,
+    ) -> Result<Capability, &'static str> {
+        let slot_index = cptr as usize;
+
+        let cnode = self.cnode(cnode_id).ok_or("CNode object does not exist")?;
+
+        if slot_index >= cnode.num_slots() {
+            return Err("CPtr index out of bounds");
+        }
+
+        match cnode.get(slot_index) {
+            Some(cap) => Ok(cap.clone()),
+            None => {
+                crate::serial_println!("[DEBUG] lookup_cap_in_cnode: cnode_id={}, slot_index={} is None", cnode_id, slot_index);
+                Err("invalid capability pointer")
+            }
+        }
+    }
+
+    fn insert_cap_slot(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+        mut cap: Capability,
+    ) -> Result<(), &'static str> {
+        let Some(cnode) = self.cnode_mut(cnode_id) else {
+            return Err("invalid CNode object");
+        };
+
+        if slot >= cnode.num_slots() {
+            return Err("destination slot out of range");
+        }
+
+        if cnode.get(slot).is_some() {
+            return Err("destination slot already occupied");
+        }
+
+        Self::ensure_root_cdt_node(&mut cap)?;
+        let replaced = cnode.insert(slot, cap);
+        debug_assert!(replaced.is_none());
+        Ok(())
+    }
+
+    fn cptr_extract(cptr: u64, bit_offset: u8, bit_count: u8) -> Option<u64> {
+        if bit_count == 0 {
+            return Some(0);
+        }
+        if bit_count > 64 {
+            return None;
+        }
+        let end = bit_offset.checked_add(bit_count)?;
+        if end > 64 {
+            return None;
+        }
+
+        if bit_count == 64 {
+            return (bit_offset == 0).then_some(cptr);
+        }
+
+        let mask = (1u64 << bit_count) - 1;
+        Some((cptr >> bit_offset) & mask)
+    }
+
+    fn cptr_has_remaining_bits(cptr: u64, bit_offset: u8) -> bool {
+        if bit_offset >= 64 {
+            return false;
+        }
+        (cptr >> bit_offset) != 0
+    }
+
+    pub(crate) fn lookup_slot_cap(&self, root_cnode_id: u64, cptr: u64) -> Option<Capability> {
+        let mut cnode_id = root_cnode_id;
+        let mut bit_offset = 0u8;
+
+        for _ in 0..MAX_CSPACE_WALK_DEPTH {
+            let cnode = match self.cnode(cnode_id) {
+                Some(c) => c,
+                None => {
+                    crate::serial_println!("[DEBUG] lookup_slot_cap: cnode_id={} does not exist", cnode_id);
+                    return None;
+                }
+            };
+
+            let guard = match Self::cptr_extract(cptr, bit_offset, cnode.guard_bits()) {
+                Some(g) => g,
+                None => {
+                    crate::serial_println!("[DEBUG] lookup_slot_cap: cptr_extract for guard failed. bit_offset={}, cnode.guard_bits()={}", bit_offset, cnode.guard_bits());
+                    return None;
+                }
+            };
+            if guard != cnode.guard() {
+                crate::serial_println!("[DEBUG] lookup_slot_cap: guard mismatch. Expected {}, got {}", cnode.guard(), guard);
+                return None;
+            }
+            bit_offset = bit_offset.checked_add(cnode.guard_bits())?;
+
+            let slot_val = match Self::cptr_extract(cptr, bit_offset, cnode.radix_bits()) {
+                Some(v) => v,
+                None => {
+                    crate::serial_println!("[DEBUG] lookup_slot_cap: cptr_extract for slot failed");
+                    return None;
+                }
+            };
+            let slot = match usize::try_from(slot_val) {
+                Ok(s) => s,
+                Err(_) => {
+                    crate::serial_println!("[DEBUG] lookup_slot_cap: slot value {} is not valid usize", slot_val);
+                    return None;
+                }
+            };
+            bit_offset = bit_offset.checked_add(cnode.radix_bits())?;
+
+            let cap = match cnode.get(slot) {
+                Some(c) => c.clone(),
+                None => {
+                    crate::serial_println!("[DEBUG] lookup_slot_cap: cnode_id={}, slot={} is None", cnode_id, slot);
+                    return None;
+                }
+            };
+            if cap.cap_type != CapType::CNode || !Self::cptr_has_remaining_bits(cptr, bit_offset) {
+                return Some(cap);
+            }
+
+            cnode_id = cap.object_ref;
+        }
+        crate::serial_println!("[DEBUG] lookup_slot_cap: MAX_CSPACE_WALK_DEPTH exceeded");
+        None
+    }
+
+    fn validate_retype_request(
+        object_type: CapType,
+        object_size_bits: u8,
+        count: usize,
+    ) -> Result<(), &'static str> {
+        match object_type {
+            CapType::Endpoint => {
+                if count != 1 {
+                    return Err("endpoint retype supports count=1 only");
+                }
+                if object_size_bits != ENDPOINT_OBJECT_SIZE_BITS {
+                    return Err("endpoint retype expects size_bits=6");
+                }
+                Ok(())
+            }
+            CapType::Notification => {
+                if count != 1 {
+                    return Err("notification retype supports count=1 only");
+                }
+                if object_size_bits != NOTIFICATION_OBJECT_SIZE_BITS {
+                    return Err("notification retype expects size_bits=6");
+                }
+                Ok(())
+            }
+            CapType::CNode => {
+                if count != 1 {
+                    return Err("CNode retype supports count=1 only");
+                }
+                if !(MIN_CNODE_RADIX_BITS..=MAX_CNODE_RADIX_BITS).contains(&object_size_bits) {
+                    return Err("CNode retype expects size_bits in [4..12]");
+                }
+                Ok(())
+            }
+            CapType::Tcb => {
+                if count != 1 {
+                    return Err("TCB retype supports count=1 only");
+                }
+                if object_size_bits != TCB_OBJECT_SIZE_BITS {
+                    return Err("TCB retype expects size_bits=11");
+                }
+                Ok(())
+            }
+            CapType::Frame => {
+                if count != 1 {
+                    return Err("Frame retype supports count=1 only");
+                }
+                if object_size_bits != FRAME_OBJECT_SIZE_BITS_4K {
+                    return Err("Frame retype expects size_bits=12");
+                }
+                Ok(())
+            }
+            CapType::IoMem => {
+                if count != 1 {
+                    return Err("IoMem retype supports count=1 only");
+                }
+                if object_size_bits != FRAME_OBJECT_SIZE_BITS_4K {
+                    return Err("IoMem retype expects size_bits=12");
+                }
+                Ok(())
+            }
+            _ => Err("object type not supported by SYS_RETYPE"),
+        }
+    }
+
+    fn create_process_root_cspace(&mut self) -> Result<Capability, &'static str> {
+        let root_cnode = CNode::new(ROOT_CNODE_RADIX_BITS, 0, 0)
+            .ok_or("failed to create root CNode (slots pool full)")?;
+        let root_cnode_id = self.alloc_cnode(root_cnode)?;
+        let root_cap = Capability::new(CapType::CNode, CapRights::ALL, root_cnode_id);
+
+        self.insert_cap_slot(root_cnode_id, ROOT_SELF_SLOT, root_cap.clone())?;
+
+        let ut_base = crate::mm::pmm::PMM
+            .lock()
+            .allocate(BOOTSTRAP_UNTYPED_ORDER)
+            .ok_or("failed to allocate bootstrap untyped memory")?;
+        let ut_size_bits = (12 + BOOTSTRAP_UNTYPED_ORDER) as u8;
+        let ut_id = self.alloc_untyped(UntypedMemory::new(ut_base, ut_size_bits))?;
+        let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
+        self.insert_cap_slot(root_cnode_id, ROOT_UNTYPED_SLOT, ut_cap)?;
+
+        // Insert global IoPort capability (allows ports 0..65535)
+        let ioport_cap = Capability::new(CapType::IoPort, CapRights::ALL, 0xFFFF0000u64);
+        self.insert_cap_slot(root_cnode_id, ROOT_IOPORT_SLOT, ioport_cap)?;
+
+        // Insert global Interrupt capability (allows IRQs 0..255)
+        let interrupt_cap = Capability::new(CapType::Interrupt, CapRights::ALL, 0xFF0000u64);
+        self.insert_cap_slot(root_cnode_id, ROOT_INTERRUPT_SLOT, interrupt_cap)?;
+
+        // Insert global Policy manager capability
+        let policy_cap = Capability::new(CapType::Policy, CapRights::ALL, 0);
+        self.insert_cap_slot(root_cnode_id, ROOT_POLICY_SLOT, policy_cap)?;
+
+        // Expose a Reserved/MMIO physical region as Untyped at slot 20
+        let mut found_reserved = false;
+        let boot_info = unsafe { crate::BOOT_INFO };
+        if let Some(info) = boot_info {
+            let regions = info.memory_map.regions();
+            for region in regions {
+                if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
+                    let base = region.start;
+                    let size_bits = 12; // 4 KiB
+                    if let Ok(ut_id) = self.alloc_untyped(UntypedMemory::new(
+                        crate::mm::address::PhysAddr::new(base),
+                        size_bits,
+                    )) {
+                        let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
+                        if self.insert_cap_slot(root_cnode_id, 20, ut_cap).is_ok() {
+                            crate::serial_println!(
+                                "[CAP] Created MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
+                                base
+                            );
+                            found_reserved = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if !found_reserved {
+            let base = 0xFEC00000u64;
+            let size_bits = 12;
+            let ut_id = self.alloc_untyped(UntypedMemory::new(
+                crate::mm::address::PhysAddr::new(base),
+                size_bits,
+            ))?;
+            let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
+            self.insert_cap_slot(root_cnode_id, 20, ut_cap)?;
+            crate::serial_println!(
+                "[CAP] Created fallback MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
+                base
+            );
+        }
+
+        // Expose the UEFI Framebuffer as Untyped at slot 21
+        if let Some(info) = boot_info {
+            if let Some(fb_info) = info.framebuffer {
+                let base = fb_info.address;
+                let size = fb_info.size;
+                let size_bits = (size.next_power_of_two().trailing_zeros()) as u8;
+                if let Ok(ut_id) = self.alloc_untyped(UntypedMemory::new(
+                    crate::mm::address::PhysAddr::new(base),
+                    size_bits,
+                )) {
+                    let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
+                    if self.insert_cap_slot(root_cnode_id, 21, ut_cap).is_ok() {
+                        crate::serial_println!(
+                            "[CAP] Created Framebuffer Untyped at slot 21 for phys {0:#x} (size_bits={1})",
+                            base,
+                            size_bits
+                        );
+                    }
+                }
+            }
+        }
+
+        Ok(root_cap)
+    }
+
+    fn retype_into_slot(
+        &mut self,
+        root_cnode_id: u64,
+        source_untyped_id: u64,
+        dest_cptr: u64,
+        object_type: CapType,
+        object_size_bits: u8,
+        count: usize,
+    ) -> Result<Capability, &'static str> {
+        let dest_slot = usize::try_from(dest_cptr).map_err(|_| "invalid destination cptr")?;
+        {
+            let Some(cnode) = self.cnode(root_cnode_id) else {
+                return Err("invalid CNode object");
+            };
+            if dest_slot >= cnode.num_slots() {
+                return Err("destination slot out of range");
+            }
+            if cnode.get(dest_slot).is_some() {
+                return Err("destination slot already occupied");
+            }
+        }
+
+        Self::validate_retype_request(object_type, object_size_bits, count)?;
+
+        let target_phys = {
+            let Some(untyped) = self.untyped(source_untyped_id) else {
+                return Err("invalid Untyped object");
+            };
+            let object_size = 1u64 << object_size_bits;
+            let aligned_watermark = (untyped.watermark + object_size - 1) & !(object_size - 1);
+            untyped.base.as_u64() + aligned_watermark
+        };
+        let total_size = (1u64 << object_size_bits) * count as u64;
+
+        let in_usable = is_address_in_usable_ram(target_phys, total_size);
+        if object_type == CapType::IoMem {
+            if in_usable {
+                return Err("Usable RAM cannot be retyped to IoMem");
+            }
+        } else {
+            if !in_usable {
+                return Err("Non-RAM/Reserved memory can only be retyped to normal kernel objects");
+            }
+        }
+
+        let retyped = {
+            let Some(untyped) = self.untyped_mut(source_untyped_id) else {
+                crate::serial_println!("[CAP] retype_into_slot: invalid Untyped object");
+                return Err("invalid Untyped object");
+            };
+            untyped
+                .retype(object_type, object_size_bits, count)
+                .map_err(|_| "untyped retype failed")?
+        };
+
+        let new_cap = match object_type {
+            CapType::Endpoint => {
+                let endpoint_id = self.alloc_endpoint(IpcEndpoint::new())?;
+                Capability::new(CapType::Endpoint, CapRights::ALL, endpoint_id)
+            }
+            CapType::Notification => {
+                let id = self.alloc_notification(Notification::new())?;
+                Capability::new(CapType::Notification, CapRights::ALL, id)
+            }
+            CapType::CNode => {
+                let cnode = CNode::new(object_size_bits, 0, 0)
+                    .ok_or("failed to create CNode (slots pool full)")?;
+                let cnode_id = self.alloc_cnode(cnode)?;
+                Capability::new(CapType::CNode, CapRights::ALL, cnode_id)
+            }
+            CapType::Tcb => {
+                let tcb_id = self.alloc_tcb(TcbObject {
+                    _phys_base: retyped.phys_base,
+                    _size_bits: object_size_bits,
+                    priority: 128,
+                    bound_thread_idx: None,
+                })?;
+                Capability::new(CapType::Tcb, CapRights::ALL, tcb_id)
+            }
+            CapType::Frame => {
+                let frame_id = self.alloc_frame(FrameObject {
+                    phys_base: retyped.phys_base,
+                    size_bits: object_size_bits,
+                    owner_cspace_root: root_cnode_id,
+                    mappings: [None; MAX_MAPPINGS],
+                })?;
+                Capability::new(CapType::Frame, CapRights::ALL, frame_id)
+            }
+            CapType::IoMem => {
+                let frame_id = self.alloc_frame(FrameObject {
+                    phys_base: retyped.phys_base,
+                    size_bits: object_size_bits,
+                    owner_cspace_root: root_cnode_id,
+                    mappings: [None; MAX_MAPPINGS],
+                })?;
+                Capability::new(CapType::IoMem, CapRights::ALL, frame_id)
+            }
+            _ => unreachable!("validated by validate_retype_request"),
+        };
+
+        self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())?;
+        Ok(new_cap)
+    }
+
+    fn resolve_dest_cnode(
+        &self,
+        root_cnode_id: u64,
+        dest_cnode_cptr: u64,
+    ) -> Result<Capability, &'static str> {
+        let dest_cnode_cap = self
+            .lookup_slot_cap(root_cnode_id, dest_cnode_cptr)
+            .ok_or("invalid destination CNode capability pointer")?;
+        if dest_cnode_cap.cap_type != CapType::CNode {
+            return Err("destination capability is not a CNode");
+        }
+        if !dest_cnode_cap.has_right(CapRights::WRITE) {
+            return Err("destination CNode capability missing WRITE right");
+        }
+        Ok(dest_cnode_cap)
+    }
+
+    fn resolve_source_grantable(
+        &self,
+        root_cnode_id: u64,
+        source_cptr: u64,
+    ) -> Result<Capability, &'static str> {
+        let source_cap = self
+            .lookup_slot_cap(root_cnode_id, source_cptr)
+            .ok_or("invalid source capability pointer")?;
+        if source_cap.cap_type == CapType::Null {
+            return Err("source capability is null");
+        }
+        if !source_cap.has_right(CapRights::GRANT) {
+            return Err("source capability missing GRANT right");
+        }
+        if source_cap.cdt_node == CDT_NODE_NONE {
+            return Err("source capability missing CDT node");
+        }
+        Ok(source_cap)
+    }
+
+    fn copy_cap_to_cnode_slot(
+        &mut self,
+        root_cnode_id: u64,
+        source_cptr: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+    ) -> Result<(), &'static str> {
+        let source_cap = self.resolve_source_grantable(root_cnode_id, source_cptr)?;
+        let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
+
+        let mut child = source_cap
+            .mint(source_cap.rights, source_cap.badge)
+            .ok_or("failed to mint derived capability")?;
+        child.cdt_node = Self::derive_cdt_node(source_cap.cdt_node)?;
+
+        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child)
+    }
+
+    fn mint_cap_to_cnode_slot(
+        &mut self,
+        root_cnode_id: u64,
+        source_cptr: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+        new_rights: CapRights,
+        badge: u64,
+    ) -> Result<(), &'static str> {
+        let source_cap = self.resolve_source_grantable(root_cnode_id, source_cptr)?;
+        let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
+
+        let mut child = source_cap
+            .mint(new_rights, badge)
+            .ok_or("failed to mint derived capability")?;
+        child.cdt_node = Self::derive_cdt_node(source_cap.cdt_node)?;
+
+        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child)
+    }
+
+    fn move_cap_between_slots(
+        &mut self,
+        root_cnode_id: u64,
+        source_cptr: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+    ) -> Result<(), &'static str> {
+        let source_slot = usize::try_from(source_cptr).map_err(|_| "invalid source cptr")?;
+        {
+            let Some(root_cnode) = self.cnode(root_cnode_id) else {
+                return Err("invalid root CNode object");
+            };
+            if source_slot >= root_cnode.num_slots() {
+                return Err("source slot out of range");
+            }
+            let Some(cap) = root_cnode.get(source_slot) else {
+                return Err("source slot is empty");
+            };
+            if cap.cap_type == CapType::Null {
+                return Err("source capability is null");
+            }
+        }
+
+        let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
+        let dest_cnode_id = dest_cnode_cap.object_ref;
+
+        {
+            let Some(dest_cnode) = self.cnode(dest_cnode_id) else {
+                return Err("invalid destination CNode object");
+            };
+            if dest_slot >= dest_cnode.num_slots() {
+                return Err("destination slot out of range");
+            }
+            if dest_cnode.get(dest_slot).is_some() {
+                return Err("destination slot already occupied");
+            }
+        }
+
+        let cap = self
+            .cnode_mut(root_cnode_id)
+            .and_then(|cn| cn.remove(source_slot))
+            .ok_or("failed to remove source capability")?;
+
+        let dest_cnode = self
+            .cnode_mut(dest_cnode_id)
+            .ok_or("invalid destination CNode object")?;
+        dest_cnode.insert(dest_slot, cap);
+        Ok(())
+    }
+
+    fn revoke_cap_in_slot(
+        &mut self,
+        root_cnode_id: u64,
+        target_cptr: u64,
+    ) -> Result<(), &'static str> {
+        let target_slot = usize::try_from(target_cptr).map_err(|_| "invalid target cptr")?;
+        let cdt_node = {
+            let Some(root_cnode) = self.cnode(root_cnode_id) else {
+                return Err("invalid root CNode object");
+            };
+            if target_slot >= root_cnode.num_slots() {
+                return Err("target slot out of range");
+            }
+            let Some(cap) = root_cnode.get(target_slot) else {
+                return Err("target slot is empty");
+            };
+            if cap.cdt_node == CDT_NODE_NONE {
+                return Err("target capability has no CDT node");
+            }
+            cap.cdt_node
+        };
+
+        CDT.lock().revoke(cdt_node);
+
+        let cdt = CDT.lock();
+        for cnode_opt in self.cnodes.iter_mut() {
+            let Some(cnode) = cnode_opt.as_mut() else {
+                continue;
+            };
+            for slot_idx in 0..cnode.num_slots() {
+                if let Some(slot_cap) = cnode.get(slot_idx) {
+                    if slot_cap.cdt_node != CDT_NODE_NONE && !cdt.is_valid(slot_cap.cdt_node) {
+                        cnode.remove(slot_idx);
+                    }
+                }
+            }
+        }
+        drop(cdt);
+
+        Ok(())
+    }
+
+    pub(crate) fn tcb(&self, id: u64) -> Option<&TcbObject> {
+        Self::get_object(&self.tcbs, id)
+    }
+
+    pub fn caller_has_tcb_write_cap_for_vspace(
+        &self,
+        caller_root_id: u64,
+        target_vspace: PhysAddr,
+    ) -> bool {
+        let Some(root_cnode) = self.cnode(caller_root_id) else {
+            return false;
+        };
+        for slot_idx in 0..root_cnode.num_slots() {
+            if let Some(cap) = root_cnode.get(slot_idx) {
+                if cap.cap_type == CapType::Tcb && cap.has_right(CapRights::WRITE) {
+                    if let Some(tcb_obj) = self.tcb(cap.object_ref) {
+                        if let Some(thread_idx) = tcb_obj.bound_thread_idx() {
+                            let has_matching_vspace =
+                                crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
+                                    tcb.vspace_root == target_vspace
+                                })
+                                .unwrap_or(false);
+                            if has_matching_vspace {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    fn remove_thread_from_ipc_queues(&mut self, thread_idx: usize) {
+        for endpoint in self.endpoints.iter_mut().flatten() {
+            endpoint.remove_thread(thread_idx);
+        }
+        for notification in self.notifications.iter_mut().flatten() {
+            notification.remove_thread(thread_idx);
+        }
+    }
+}
+
+pub fn create_process_root_cspace() -> Result<Capability, &'static str> {
+    CAP_SPACE.lock().create_process_root_cspace()
+}
+
+pub fn lookup_cap(root_cnode_id: u64, cptr: u64) -> Option<Capability> {
+    CAP_SPACE.lock().lookup_slot_cap(root_cnode_id, cptr)
+}
+
+pub fn cnode_radix_bits(cnode_id: u64) -> Option<u8> {
+    CAP_SPACE.lock().cnode(cnode_id).map(|c| c.radix_bits())
+}
+
+pub fn with_endpoint_mut<F, R>(endpoint_id: u64, f: F) -> Option<R>
+where
+    F: FnOnce(&mut IpcEndpoint) -> R,
+{
+    let mut space = CAP_SPACE.lock();
+    let endpoint = space.endpoint_mut(endpoint_id)?;
+    Some(f(endpoint))
+}
+
+pub fn with_notification_mut<F, R>(notification_id: u64, f: F) -> Option<R>
+where
+    F: FnOnce(&mut Notification) -> R,
+{
+    let mut space = CAP_SPACE.lock();
+    let notification = space.notification_mut(notification_id)?;
+    Some(f(notification))
+}
+
+pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
+    CAP_SPACE.lock().remove_thread_from_ipc_queues(thread_idx);
+}
+
+pub fn retype_into_slot(
+    root_cnode_id: u64,
+    source_untyped_id: u64,
+    dest_cptr: u64,
+    object_type: CapType,
+    object_size_bits: u8,
+    count: usize,
+) -> Result<Capability, &'static str> {
+    CAP_SPACE.lock().retype_into_slot(
+        root_cnode_id,
+        source_untyped_id,
+        dest_cptr,
+        object_type,
+        object_size_bits,
+        count,
+    )
+}
+
+pub fn copy_cap_to_cnode_slot(
+    root_cnode_id: u64,
+    source_cptr: u64,
+    dest_cnode_cptr: u64,
+    dest_slot: usize,
+) -> Result<(), &'static str> {
+    CAP_SPACE
+        .lock()
+        .copy_cap_to_cnode_slot(root_cnode_id, source_cptr, dest_cnode_cptr, dest_slot)
+}
+
+pub fn mint_cap_to_cnode_slot(
+    root_cnode_id: u64,
+    source_cptr: u64,
+    dest_cnode_cptr: u64,
+    dest_slot: usize,
+    new_rights: CapRights,
+    badge: u64,
+) -> Result<(), &'static str> {
+    CAP_SPACE.lock().mint_cap_to_cnode_slot(
+        root_cnode_id,
+        source_cptr,
+        dest_cnode_cptr,
+        dest_slot,
+        new_rights,
+        badge,
+    )
+}
+
+pub fn move_cap_between_slots(
+    root_cnode_id: u64,
+    source_cptr: u64,
+    dest_cnode_cptr: u64,
+    dest_slot: usize,
+) -> Result<(), &'static str> {
+    CAP_SPACE
+        .lock()
+        .move_cap_between_slots(root_cnode_id, source_cptr, dest_cnode_cptr, dest_slot)
+}
+
+pub fn revoke_cap_in_slot(root_cnode_id: u64, target_cptr: u64) -> Result<(), &'static str> {
+    CAP_SPACE
+        .lock()
+        .revoke_cap_in_slot(root_cnode_id, target_cptr)
+}
+
+pub fn with_frame_mut<F, R>(frame_id: u64, f: F) -> Option<R>
+where
+    F: FnOnce(&mut FrameObject) -> R,
+{
+    let mut space = CAP_SPACE.lock();
+    let frame = space.frame_mut(frame_id)?;
+    Some(f(frame))
+}
+
+pub(crate) fn with_tcb_object_mut<F, R>(tcb_id: u64, f: F) -> Option<R>
+where
+    F: FnOnce(&mut TcbObject) -> R,
+{
+    let mut space = CAP_SPACE.lock();
+    let tcb = space.tcb_mut(tcb_id)?;
+    Some(f(tcb))
+}
+
+#[allow(dead_code)]
+pub fn bootstrap_untyped_slot() -> u64 {
+    ROOT_UNTYPED_SLOT as u64
+}
+
+pub fn is_address_in_usable_ram(phys_addr: u64, size: u64) -> bool {
+    let boot_info = unsafe { crate::BOOT_INFO };
+    if let Some(info) = boot_info {
+        let regions = info.memory_map.regions();
+        for region in regions {
+            if region.kind == veridian_shared::boot_info::MemoryRegionKind::Usable {
+                if phys_addr >= region.start && phys_addr + size <= region.start + region.size {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}

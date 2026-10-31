@@ -1,0 +1,80 @@
+timestamp=2026-09-12T00:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=18.3 A3 — SYS_DMA_DOMAIN_QUIESCE + §9-composed teardown
+backend=Hoplite-sandbox-TCG (no hardware virtualization available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A3 scope landed (PLAN-PHASE18 "Track A — A3"):
+
+  Quiescence (kernel/src/cap/space.rs and kernel/src/syscall/mod.rs):
+  - CapabilitySpace::dma_domain_quiesce: validates DmaDomain cap WRITE right,
+    accepts Created or Active, transitions through Quiescing, and for the
+    no-attachment/no-iommu-program profile completes to Quiesced with
+    containment_confirmed.  Any attached device fails closed to Quarantined
+    (containment_confirmed=false) (lines 1397-1455).
+  - SYS_DMA_DOMAIN_QUIESCE (61) dispatch resolves the caller CSpace and
+    forwards to dma_domain_quiesce (kernel/src/syscall/mod.rs lines 4491-4506).
+
+  Lifecycle gating for map/unmap (kernel/src/cap/space.rs):
+  - dma_domain_map now requires Created or Active; mapping transitions to Active
+    (lines 1312-1327).
+  - dma_domain_unmap allows Created, Active, or Quiesced; Quiescing, Faulted,
+    and Quarantined are rejected (lines 1387-1407).
+
+  §9 teardown rank and preflight (kernel/src/cap/space.rs):
+  - teardown_rank extended to Vcpu(1) -> Vm(2) -> DmaDomain(3) -> GuestMemory(4)
+    -> residual(5) (lines 2760-2772).
+  - Ranked free loop now iterates 1..=5 and handles CapType::DmaDomain
+    (lines 2547-2618).
+  - CapabilitySpace::dma_domain_teardown_preflight: zero-mutation check that a
+    DmaDomain about to be freed is Quiesced or Quarantined with
+    containment_confirmed; skips domains still referenced outside the destroyed
+    tree (lines 3038-3079).
+  - CapabilitySpace::object_referenced_valid_outside_tree supports the preflight
+    by scanning valid CDT references in cnodes not being destroyed
+    (lines 3081-3113).
+  - object_referenced_valid now treats DmaDomain as a CDT-scoped type
+    (lines 2748-2776 rename + predicate).
+
+  DmaDomain free (kernel/src/cap/space.rs):
+  - CapabilitySpace::free_dma_domain: re-checks teardown eligibility, moves out
+    all mappings, decrements the backing Frame dma_ref_count, removes the
+    object from the registry, and counts the free in
+    DestroyCspaceReport::dma_domains_freed (lines 3021-3036).
+
+  Reporting (kernel/src/cap/space.rs):
+  - DestroyCspaceReport gains dma_domains_freed field and is initialized in
+    destroy_cspace (lines 2388-2395, 2470-2484).
+
+  Host tests (kernel/tests/r01a-host/src/r06_iommu_a3.rs):
+  - dma_domain_quiesce_created_empty_succeeds
+  - dma_domain_quiesce_active_with_mapping_succeeds
+  - dma_domain_quiesce_requires_write
+  - dma_domain_quiesce_idempotent_when_quiesced
+  - dma_domain_quiesce_fails_closed_with_attached_device
+  - dma_domain_destroy_preflight_refuses_unquiesced
+  - dma_domain_destroy_frees_quiesced_and_releases_frame
+  - dma_domain_destroy_preflight_accepts_quarantined_with_containment
+  - dma_domain_destroy_preflight_refuses_quarantined_without_containment
+  - dma_domain_map_rejects_quiesced_domain
+  - dma_domain_unmap_rejects_quarantined_domain
+
+  Updated A2 test (kernel/tests/r01a-host/src/r06_iommu_a2.rs):
+  - dma_domain_map_retains_frame_during_destroy now verifies that an unquiesced
+    mapped domain refuses CSpace destruction (zero mutation) and the frame is
+    retained.
+
+Verification results (this run):
+  cargo check -p veridian-kernel              : ok
+  cargo check -p veridian-kernel --features iommu : ok
+  cargo check -p veridian-kernel --features iommu,iommu-program : ok
+  cargo check -p veridian-shared              : ok
+  cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1
+    with RUST_MIN_STACK=16777216              : 1038 passed; 0 failed; 19 ignored
+  merged doctests                             : 19 passed; 0 failed
+
+Known limitations (as-designed for this phase):
+  - Hardware re-point, IOTLB invalidation, and bounded polling are behind the
+    iommu-program feature gate and are not implemented in the TCG-only profile.
+  - A domain with any attached device therefore fails closed to Quarantined.
+  - Real IOMMU passthrough evidence remains gated for future phases.

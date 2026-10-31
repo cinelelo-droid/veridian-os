@@ -1,0 +1,16 @@
+manifest_version = "3.0"
+component_id = "org.example.cm5c.case-25-device-classes"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+capability_requests = [
+    "device:display:shared",
+    "device:human-input:shared",
+    "device:audio-input:shared",
+    "device:audio-output:shared",
+    "device:camera:shared",
+    "device:removable-storage:shared",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

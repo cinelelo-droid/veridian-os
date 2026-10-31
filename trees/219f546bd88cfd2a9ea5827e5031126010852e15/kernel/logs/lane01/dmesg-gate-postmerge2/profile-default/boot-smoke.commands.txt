@@ -1,0 +1,49 @@
+32,158s: <blank LF>
+37,344s: help
+67,529s: echo hi
+67,607s: mem
+67,686s: ps
+67,780s: cap
+68,012s: mem
+68,940s: mem
+69,709s: run hello
+70,540s: tasks
+71,471s: kill 0
+72,040s: run hello
+72,826s: kill 0
+73,346s: run ..
+73,755s: run nosuch
+74,379s: ver
+74,855s: uname
+75,353s: uptime
+75,802s: ticks
+76,325s: ls
+78,332s: tasks
+79,855s: kill 0
+80,394s: kill
+80,782s: run dummy.safetensors
+81,432s: run no_such_component
+82,148s: bogus_command
+82,691s: echo ZHIST
+[A
+83,385s: [A[Bver
+83,946s: cat hello.t	
+84,460s: echo ABCD[D[Dzz
+84,944s: echo ABCD[D[D
+85,374s: echo ABCD[D[D
+85,931s: echo ABCD[D[D[D[Cz
+86,559s: echo XY[D[Czz
+87,147s: echo WXYZODOD[3~
+87,818s: [A[D[Dq
+88,204s: echo DROPMEver
+88,864s: echo MIDX[D[Duname
+89,539s: echo CSIX[ver
+90,342s: [Aver
+91,003s: echo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+91,530s: echo BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB[DZ
+92,056s: run hello
+92,999s: run spawn_exit
+99,701s: echo settle-a
+100,087s: echo settle-b
+108,160s: <nudge LF #1>
+116,220s: <nudge LF #2>

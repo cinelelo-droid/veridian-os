@@ -1,0 +1,22 @@
+phase5(c4-step5): boot-time consumer + fail-closed validator (skeleton)
+
+New modules at kernel/src/component/:
+- validator.rs: ManifestError enum with reason() pattern (mirrors
+  HpetPrereqError/PmTimerError), fail-closed negative checks for all
+  policy invariants from DESIGN.md §5.2/§5.3:
+  * magic/version/count validation
+  * name uniqueness, root task uniqueness + lowest order
+  * acyclic dependency check (DFS, no alloc)
+  * rights subset (mint masking), memory quota over-commit
+  * constant-time SHA-256 hash comparison
+- consumer.rs: EmbeddedManifest + consume() entry point (§4.2 skeleton):
+  * validates magic → parse → validate → BootSet
+  * full spawn pipeline (ELF load, cap mint, thread create) gated on
+    Phase 6 initramfs; returns empty BootSet for accepted manifests
+  * 28 new unit tests (all pass)
+
+Total: 677 tests pass (224 lib + 453 integration), 0 failures.
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

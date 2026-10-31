@@ -1,0 +1,31 @@
+15,759s: <blank LF>
+19,250s: help
+20,618s: echo hi
+21,131s: mem
+21,446s: ps
+29,479s: <nudge LF #1>
+29,667s: cap
+37,670s: <nudge LF #1>
+37,889s: ver
+38,327s: uname
+38,774s: uptime
+39,110s: ticks
+39,478s: ls
+47,530s: <nudge LF #1>
+47,765s: tasks
+48,234s: kill 0
+48,480s: kill
+48,778s: run dummy.safetensors
+56,813s: <nudge LF #1>
+57,048s: run no_such_component
+65,135s: <nudge LF #1>
+65,363s: bogus_command
+65,664s: cat hello.txt
+66,052s: cat nosuch
+66,432s: cat registry.elf
+66,671s: cat dummy.safetensors
+74,697s: <nudge LF #1>
+74,854s: hexdump dummy.safetensors
+82,886s: <nudge LF #1>
+83,077s: hexdump hello.txt
+91,129s: <nudge LF #1>

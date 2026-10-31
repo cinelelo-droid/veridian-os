@@ -1,0 +1,40 @@
+timestamp=2026-09-03T15:25:00Z
+runner=architect-solo-phase
+change=ABI-compat fixes for the hardened syscall layer + REV-4 closure
+kernel_features=bringup-self-tests,vspace-map-anon
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=1 ovmf=4M timeout=240s
+exit_status=124 (expected kill; kernel alive, userspace active)
+verdict=PASS — full canonical payload function restored
+findings_and_fixes=
+  REG-1 (T8a fallout, high): llm_agent/vision_agent depend on
+    SYS_VSPACE_MAP_ANON for heap+worker stacks; the default-off gate left
+    the canonical payload degraded ("Failed to allocate heap", graceful).
+    Resolution: canonical boots that need full agent function pass
+    --features ...,vspace-map-anon (runner argument exists; no sealed-script
+    edits). Design gap recorded: children are mint-limited with NO
+    memory-grant channel — broker-issued frame/untyped grants are the
+    follow-up. Smoke acceptance criteria upgraded: agent-health markers are
+    now part of the red list.
+  REG-2 (pre-existing ABI bug, exposed by T9, high): libveridian
+    ipc_reply_recv bound R8=extra_words_ptr (kernel reads R8 as the RECEIVE
+    WINDOW; the wrapper's window param was ignored) and R10=extra_count
+    (kernel post-T9 rejects >0). Multi-word replies silently misrouted
+    pre-T9, hard-rejected post-T9. FIXED: R8=window, R10=0, fail-closed
+    early return for length>1 (reply direction carries word0+label+caps
+    only). registry now surfaces reply_recv failure and idles instead of
+    looping blind.
+  REV-4 (self-correction, closed): T8b re-proven through the REAL
+    revocation path (revoke_cap_in_slot: CDT root revoke + global sweep on
+    the bootstrap IoPort cap); bringup-only remove_cap_for_test deleted.
+boot_evidence=
+  [B011] PASS (line 104); [T6] PASS (106); [T8b] PASS via real revoke (110); [SOLO] PASS (111)
+  [llm_agent] Heap initialized dynamically! (165); SMP workers online: 3 (175)
+  [LLM][KV] kv cache smoke passed (177); [LLM][MT] microtensor core smoke passed (179)
+  [vision_agent] Heap initialized dynamically! (220)
+  zero ipc_reply_recv failures; zero [FATAL]/KERNEL PANIC/panicked
+  registry served 17008 IPC calls in the window
+gates=
+  kernel build (bringup-self-tests,vspace-map-anon) EXIT:0
+  userspace builds: init, registry, llm_agent, vision_agent EXIT:0
+  r01a-host (neutral CWD, canonical 4 skips): 920/0/19/4

@@ -1,0 +1,157 @@
+//! Minimal ACPI table discovery for read-only hardware probing.
+
+#[cfg(feature = "iommu")]
+pub mod dmar;
+#[cfg(feature = "iommu")]
+pub mod ivrs;
+pub mod mcfg;
+pub mod rsdp;
+pub mod sdt;
+
+use heapless::Vec;
+use veridian_shared::BootInfo;
+
+use self::mcfg::McfgTable;
+use self::rsdp::RsdpInfo;
+use self::sdt::{SdtDescriptor, Signature};
+
+pub const MAX_SDT_TABLES: usize = 48;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AcpiError {
+    MissingRsdp,
+    InvalidRsdp,
+    InvalidChecksum,
+    InvalidSdt,
+    InvalidMcfg,
+    InvalidDmar,
+    InvalidIvrs,
+    MissingMcfg,
+    Unsupported,
+    AddressOverflow,
+    TableListFull,
+}
+
+#[derive(Debug)]
+pub struct AcpiTables {
+    pub rsdp: RsdpInfo,
+    pub root: SdtDescriptor,
+    pub tables: Vec<SdtDescriptor, MAX_SDT_TABLES>,
+    pub mcfg: Option<McfgTable>,
+    pub dmar: Option<SdtDescriptor>,
+    pub ivrs: Option<SdtDescriptor>,
+}
+
+pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
+    let rsdp = rsdp::find(boot_info)?;
+    crate::serial_println!(
+        "[ACPI] RSDP found phys={:#x} revision={} rsdt={:#x} xsdt={:#x}",
+        rsdp.phys,
+        rsdp.revision,
+        rsdp.rsdt_address,
+        rsdp.xsdt_address.unwrap_or(0)
+    );
+
+    let (root, entries) = sdt::discover_tables(&rsdp)?;
+    crate::serial_println!(
+        "[ACPI] {} found phys={:#x} tables={}",
+        root.signature,
+        root.phys,
+        entries.len()
+    );
+
+    let mcfg_desc = find_table(&entries, Signature::MCFG);
+    let dmar = find_table(&entries, Signature::DMAR);
+    let ivrs = find_table(&entries, Signature::IVRS);
+
+    let mcfg = match mcfg_desc {
+        Some(desc) => {
+            crate::serial_println!("[ACPI] table MCFG found phys={:#x}", desc.phys);
+            parse_mcfg_for_probe(desc)?
+        }
+        None => {
+            crate::serial_println!("[ACPI] table MCFG missing");
+            None
+        }
+    };
+
+    log_table_presence("DMAR", dmar);
+    log_table_presence("IVRS", ivrs);
+
+    Ok(AcpiTables {
+        rsdp,
+        root,
+        tables: entries,
+        mcfg,
+        dmar,
+        ivrs,
+    })
+}
+
+#[cfg(feature = "pci")]
+fn parse_mcfg_for_probe(desc: SdtDescriptor) -> Result<Option<McfgTable>, AcpiError> {
+    Ok(Some(mcfg::parse(desc)?))
+}
+
+#[cfg(not(feature = "pci"))]
+fn parse_mcfg_for_probe(_desc: SdtDescriptor) -> Result<Option<McfgTable>, AcpiError> {
+    Ok(None)
+}
+
+pub fn require_mcfg(tables: &AcpiTables) -> Result<&McfgTable, AcpiError> {
+    tables.mcfg.as_ref().ok_or(AcpiError::MissingMcfg)
+}
+
+fn find_table(
+    entries: &Vec<SdtDescriptor, MAX_SDT_TABLES>,
+    signature: Signature,
+) -> Option<SdtDescriptor> {
+    entries
+        .iter()
+        .copied()
+        .find(|entry| entry.signature == signature)
+}
+
+fn log_table_presence(name: &str, table: Option<SdtDescriptor>) {
+    match table {
+        Some(desc) => crate::serial_println!(
+            "[ACPI] table {} found phys={:#x} length={}",
+            name,
+            desc.phys,
+            desc.length
+        ),
+        None => crate::serial_println!("[ACPI] table {} missing", name),
+    }
+}
+
+pub(crate) fn phys_to_virt(phys: u64) -> Result<usize, AcpiError> {
+    phys.checked_add(crate::mm::address::DIRECT_MAP_OFFSET)
+        .map(|addr| addr as usize)
+        .ok_or(AcpiError::AddressOverflow)
+}
+
+pub(crate) unsafe fn phys_slice<'a>(phys: u64, len: usize) -> Result<&'a [u8], AcpiError> {
+    let virt = phys_to_virt(phys)?;
+    Ok(unsafe { core::slice::from_raw_parts(virt as *const u8, len) })
+}
+
+pub(crate) fn checksum_ok(bytes: &[u8]) -> bool {
+    bytes.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte)) == 0
+}
+
+pub(crate) fn read_u16(bytes: &[u8], offset: usize) -> Option<u16> {
+    let raw = bytes.get(offset..offset + 2)?;
+    Some(u16::from_le_bytes([raw[0], raw[1]]))
+}
+
+pub(crate) fn read_u32(bytes: &[u8], offset: usize) -> Option<u32> {
+    let raw = bytes.get(offset..offset + 4)?;
+    Some(u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]))
+}
+
+pub(crate) fn read_u64(bytes: &[u8], offset: usize) -> Option<u64> {
+    let raw = bytes.get(offset..offset + 8)?;
+    Some(u64::from_le_bytes([
+        raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7],
+    ]))
+}

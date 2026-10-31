@@ -1,0 +1,896 @@
+#![forbid(unsafe_code)]
+#![allow(clippy::missing_errors_doc)]
+#![allow(clippy::must_use_candidate)]
+
+//! # GCP-EXEC draft payload schemas (lane 05 — linux-bridge proposal)
+//!
+//! These are the payload-level wire types for the **draft** guest exec
+//! extension described in `docs/phase-11_5-gcp-exec-proposal.md`. They are
+//! deliberately *not* part of the ratified GCP-1 registry
+//! (`kernel/src/guest_control/wire-registry.toml`): both message numbers live
+//! in the `0x8000..` experimental extension space, so every frame of this
+//! family must carry the `EXTENSION` flag and is rejected before dispatch by
+//! the shipping classifier whenever this feature is off.
+//!
+//! Three wire items exist:
+//!
+//! - **`EXEC_COMMAND`** (`EXEC_COMMAND_TYPE`, `0x8000`) — a request/response
+//!   kind. The request carries a bounded argv (`ExecCommandSpec` /
+//!   `ExecCommand`); the `RESPONSE|ACK` form carries the fixed terminal
+//!   `ExecResultPayload` (exit code, termination reason, errno, capture
+//!   accounting).
+//! - **`EXEC_OUTPUT`** (`EXEC_OUTPUT_TYPE`, `0x8001`) — a unilateral event
+//!   kind carrying one bounded stdout/stderr chunk (`ExecOutputSpec` /
+//!   `ExecOutput`), correlated to a command by `exec_token` and ordered by a
+//!   per-stream sequence.
+//!
+//! All schemas are fixed-capacity and allocation-free: `decode` borrows the
+//! argv/chunk region from the caller's frame buffer, `encode` writes into
+//! caller-provided storage, and every variable-length element is walked and
+//! bounds-checked before any field is exposed. No execution semantics are
+//! defined here — this file is wire shape only; dispatch policy is an open
+//! ratification question (see the design note).
+//!
+//! The schemas are `no_std` so the same encode/decode code can serve the
+//! supervisor-side kernel adapter (`kernel/src/guest_control/exec.rs`), a
+//! userland bridge service, and a guest-side agent.
+
+// ─── Extension message numbers ──────────────────────────────────────────
+
+/// Experimental message number for `EXEC_COMMAND` (request + response pair).
+/// Extension space (`0x8000..`) — requires `Flags::EXTENSION`.
+pub const EXEC_COMMAND_TYPE: u16 = 0x8000;
+/// Experimental message number for `EXEC_OUTPUT` (streamed capture event).
+/// Extension space (`0x8000..`) — requires `Flags::EXTENSION | Flags::EVENT`.
+pub const EXEC_OUTPUT_TYPE: u16 = 0x8001;
+
+// ─── Bounds ─────────────────────────────────────────────────────────────
+
+/// Fixed `EXEC_COMMAND` request payload prefix before the argv blob.
+pub const EXEC_COMMAND_PREFIX_LEN: usize = 24;
+/// Fixed `EXEC_COMMAND` response payload size.
+pub const EXEC_RESULT_PAYLOAD_LEN: usize = 32;
+/// Fixed `EXEC_OUTPUT` event payload prefix before the borrowed chunk.
+pub const EXEC_OUTPUT_PREFIX_LEN: usize = 16;
+
+/// Maximum arguments in one `EXEC_COMMAND` (argv[0] is the program).
+pub const MAX_EXEC_ARGS: usize = 16;
+/// Maximum byte length of a single argument (NUL-free).
+pub const MAX_EXEC_ARG_LEN: usize = 256;
+/// Maximum total argv blob length (length-prefixed entries included).
+pub const MAX_EXEC_ARGV_LEN: usize = 4 * 1024;
+/// Largest legal `EXEC_COMMAND` request payload.
+pub const MAX_EXEC_COMMAND_PAYLOAD_LEN: usize = EXEC_COMMAND_PREFIX_LEN + MAX_EXEC_ARGV_LEN;
+/// Maximum payload chunk carried by one `EXEC_OUTPUT` event.
+pub const MAX_EXEC_OUTPUT_CHUNK: usize = 4 * 1024;
+/// Largest legal `EXEC_OUTPUT` event payload.
+pub const MAX_EXEC_OUTPUT_PAYLOAD_LEN: usize = EXEC_OUTPUT_PREFIX_LEN + MAX_EXEC_OUTPUT_CHUNK;
+/// Maximum `timeout_ms`; larger values are rejected rather than clamped.
+pub const MAX_EXEC_TIMEOUT_MS: u32 = 3_600_000;
+
+// ─── Command flags ──────────────────────────────────────────────────────
+
+/// Request stdout capture for the command.
+pub const EXEC_FLAG_STDOUT: u32 = 1 << 0;
+/// Request stderr capture for the command.
+pub const EXEC_FLAG_STDERR: u32 = 1 << 1;
+/// All `exec_flags` bits implemented by this draft.
+pub const EXEC_FLAGS_KNOWN: u32 = EXEC_FLAG_STDOUT | EXEC_FLAG_STDERR;
+
+// ─── Output chunk flags ─────────────────────────────────────────────────
+
+/// Final chunk on this stream; may carry an empty chunk.
+pub const EXEC_OUT_FLAG_FINAL: u8 = 1 << 0;
+/// Output was truncated before this chunk (capture limit hit).
+pub const EXEC_OUT_FLAG_TRUNCATED: u8 = 1 << 1;
+/// All `EXEC_OUTPUT` chunk flag bits implemented by this draft.
+pub const EXEC_OUT_FLAGS_KNOWN: u8 = EXEC_OUT_FLAG_FINAL | EXEC_OUT_FLAG_TRUNCATED;
+
+// ─── Result termination flags ───────────────────────────────────────────
+
+/// `stdout_total` counts bytes the executor dropped after a capture limit.
+pub const EXEC_TERM_FLAG_STDOUT_TRUNCATED: u32 = 1 << 0;
+/// `stderr_total` counts bytes the executor dropped after a capture limit.
+pub const EXEC_TERM_FLAG_STDERR_TRUNCATED: u32 = 1 << 1;
+/// All `ExecResultPayload::term_flags` bits implemented by this draft.
+pub const EXEC_TERM_FLAGS_KNOWN: u32 =
+    EXEC_TERM_FLAG_STDOUT_TRUNCATED | EXEC_TERM_FLAG_STDERR_TRUNCATED;
+
+/// `exit_code` value when no process exit occurred (not an exit status).
+pub const EXEC_NO_EXIT_CODE: i32 = -1;
+/// Largest exit code accepted on the wire (POSIX byte).
+pub const MAX_EXIT_CODE: i32 = 255;
+/// Largest signal number accepted on the wire.
+pub const MAX_SIGNAL: u16 = 64;
+
+/// Linux `ENOSYS` — the errno the stub dispatch reports while no executor
+/// is ratified. Kept as a wire-visible constant so both endpoints agree on
+/// the not-implemented result byte-for-byte.
+pub const ERRNO_ENOSYS: u32 = 38;
+/// Linux `EACCES` — policy refusal for an argv0 the executor whitelist
+/// does not name (term_reason `LaunchDenied`).
+pub const ERRNO_EACCES: u32 = 13;
+/// Linux `EAGAIN` — a second `EXEC_COMMAND` arrived while the executor
+/// still had one in flight (single-slot concurrency bound).
+pub const ERRNO_EAGAIN: u32 = 11;
+/// Linux `ENOENT` — the whitelisted name resolved to no initramfs member.
+pub const ERRNO_ENOENT: u32 = 2;
+/// Linux `ENOEXEC` — the resolved member is not an ELF image.
+pub const ERRNO_ENOEXEC: u32 = 8;
+/// Linux `EIO` — the spawn itself failed inside the loader.
+pub const ERRNO_EIO: u32 = 5;
+/// Linux `ETIMEDOUT` — the child outlived its bounded wait and was killed.
+pub const ERRNO_ETIMEDOUT: u32 = 110;
+/// Linux `E2BIG` — the re-joined argument tail exceeds the executor's
+/// staging bound (lane-05 round-3: `LaunchDenied` for an oversize argv).
+pub const ERRNO_E2BIG: u32 = 7;
+
+/// Exec payload schema failures. Stable, allocation-free.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ExecError {
+    /// Payload length is inconsistent with the schema prefix.
+    InvalidLength,
+    /// A reserved field is non-zero.
+    ReservedNotZero,
+    /// `exec_token` is zero or the `u64::MAX` sentinel.
+    InvalidToken,
+    /// Unknown `exec_flags` bits were set.
+    InvalidFlags,
+    /// `timeout_ms` exceeds `MAX_EXEC_TIMEOUT_MS`.
+    InvalidTimeout,
+    /// `arg_count` is zero or exceeds `MAX_EXEC_ARGS`.
+    TooManyArgs,
+    /// An argv entry is empty.
+    ArgEmpty,
+    /// An argv entry exceeds `MAX_EXEC_ARG_LEN`.
+    ArgTooLong,
+    /// An argv entry contains an interior NUL byte.
+    ArgInteriorNul,
+    /// The argv blob is cut short or has trailing bytes after `arg_count`
+    /// entries, or exceeds `MAX_EXEC_ARGV_LEN`.
+    ArgvLengthMismatch,
+    /// `stream` is not a known `ExecStream` value.
+    InvalidStream,
+    /// Unknown `chunk_flags` bits were set.
+    InvalidChunkFlags,
+    /// A zero-length chunk was sent without `FINAL`.
+    EmptyChunkNotFinal,
+    /// `chunk_len` exceeds `MAX_EXEC_OUTPUT_CHUNK`.
+    ChunkTooLarge,
+    /// `term_reason` is not a known `ExecTermReason` value.
+    InvalidTermReason,
+    /// `exit_code` is out of range for the declared termination reason.
+    InvalidExitCode,
+    /// `signal` is non-zero for a non-signalled result or out of range.
+    InvalidSignal,
+    /// Caller output storage is too small.
+    BufferTooSmall,
+}
+
+/// Output stream carried by an `EXEC_OUTPUT` chunk.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum ExecStream {
+    /// Standard output.
+    Stdout = 1,
+    /// Standard error.
+    Stderr = 2,
+}
+
+impl ExecStream {
+    /// Converts a wire value to a known stream.
+    pub const fn from_raw(raw: u8) -> Option<Self> {
+        match raw {
+            1 => Some(Self::Stdout),
+            2 => Some(Self::Stderr),
+            _ => None,
+        }
+    }
+
+    /// Returns the stable wire value.
+    pub const fn raw(self) -> u8 {
+        self as u8
+    }
+}
+
+/// Terminal disposition reported by `ExecResultPayload`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u16)]
+pub enum ExecTermReason {
+    /// The command ran and exited; `exit_code` is its status.
+    Exited = 1,
+    /// The command was terminated by a signal; `signal` is set.
+    Signalled = 2,
+    /// The executor refused to launch the command (policy).
+    LaunchDenied = 3,
+    /// The command exceeded `timeout_ms`.
+    TimedOut = 4,
+    /// The executor lacked bounded resources to run the command.
+    ResourceExhausted = 5,
+    /// No executor exists for this extension (the lane-05 stub; `errno`
+    /// carries `ERRNO_ENOSYS`).
+    NotImplemented = 6,
+}
+
+impl ExecTermReason {
+    /// Converts a wire value to a known termination reason.
+    pub const fn from_raw(raw: u16) -> Option<Self> {
+        match raw {
+            1 => Some(Self::Exited),
+            2 => Some(Self::Signalled),
+            3 => Some(Self::LaunchDenied),
+            4 => Some(Self::TimedOut),
+            5 => Some(Self::ResourceExhausted),
+            6 => Some(Self::NotImplemented),
+            _ => None,
+        }
+    }
+
+    /// Returns the stable wire value.
+    pub const fn raw(self) -> u16 {
+        self as u16
+    }
+}
+
+const fn token_valid(token: u64) -> bool {
+    token != 0 && token != u64::MAX
+}
+
+// ─── EXEC_COMMAND request payload ───────────────────────────────────────
+
+/// Encode-side description of one `EXEC_COMMAND` request.
+///
+/// `args` is a caller-built table of argument byte strings: `args[0]` is the
+/// program token, the rest are arguments. Nothing is allocated; the encoded
+/// form is a packed sequence of `u16`-prefixed entries.
+#[derive(Clone, Copy, Debug)]
+pub struct ExecCommandSpec<'a> {
+    /// Correlation token binding output events and the terminal result.
+    /// Non-zero, never `u64::MAX`.
+    pub exec_token: u64,
+    /// Capture request bits (`EXEC_FLAG_*`).
+    pub flags: u32,
+    /// Execution bound in milliseconds; `0` defers to executor policy.
+    pub timeout_ms: u32,
+    /// Argument vector; `args[0]` is the program token.
+    pub args: &'a [&'a [u8]],
+}
+
+/// Decoded `EXEC_COMMAND` request. Borrows the argv blob from the frame
+/// payload; [`Self::args`] iterates validated argument slices.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExecCommand<'a> {
+    /// Correlation token.
+    pub exec_token: u64,
+    /// Capture request bits (`EXEC_FLAG_*`).
+    pub flags: u32,
+    /// Execution bound in milliseconds (`0` = executor default).
+    pub timeout_ms: u32,
+    /// Declared argument count (validated against the blob).
+    pub arg_count: u16,
+    /// Validated packed argv blob — `u16` length prefix + bytes per entry.
+    argv: &'a [u8],
+}
+
+/// Iterator over a validated argv blob. Construction is only possible via
+/// [`ExecCommand::args`], so every yielded slice is already in bounds.
+pub struct ExecArgs<'a> {
+    blob: &'a [u8],
+    cursor: usize,
+    remaining: u16,
+}
+
+impl<'a> Iterator for ExecArgs<'a> {
+    type Item = &'a [u8];
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.remaining == 0 {
+            return None;
+        }
+        let len = u16::from_le_bytes([self.blob[self.cursor], self.blob[self.cursor + 1]]) as usize;
+        let arg = &self.blob[self.cursor + 2..self.cursor + 2 + len];
+        self.cursor += 2 + len;
+        self.remaining -= 1;
+        Some(arg)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (usize::from(self.remaining), Some(usize::from(self.remaining)))
+    }
+}
+
+impl ExactSizeIterator for ExecArgs<'_> {}
+
+fn validate_arg_bytes(arg: &[u8]) -> Result<(), ExecError> {
+    if arg.is_empty() {
+        return Err(ExecError::ArgEmpty);
+    }
+    if arg.len() > MAX_EXEC_ARG_LEN {
+        return Err(ExecError::ArgTooLong);
+    }
+    if arg.contains(&0) {
+        return Err(ExecError::ArgInteriorNul);
+    }
+    Ok(())
+}
+
+/// Walks `blob` exactly `arg_count` entries, validating bounds and bytes.
+/// Returns `Err` unless the walk consumes the blob exactly.
+fn validate_argv_blob(blob: &[u8], arg_count: u16) -> Result<(), ExecError> {
+    let mut cursor = 0usize;
+    let mut walked = 0u16;
+    while walked < arg_count {
+        let len_end = cursor.checked_add(2).ok_or(ExecError::ArgvLengthMismatch)?;
+        if len_end > blob.len() {
+            return Err(ExecError::ArgvLengthMismatch);
+        }
+        let arg_len = u16::from_le_bytes([blob[cursor], blob[cursor + 1]]) as usize;
+        let arg_end = len_end
+            .checked_add(arg_len)
+            .ok_or(ExecError::ArgvLengthMismatch)?;
+        if arg_end > blob.len() {
+            return Err(ExecError::ArgvLengthMismatch);
+        }
+        validate_arg_bytes(&blob[len_end..arg_end])?;
+        cursor = arg_end;
+        walked += 1;
+    }
+    if cursor != blob.len() {
+        return Err(ExecError::ArgvLengthMismatch);
+    }
+    Ok(())
+}
+
+fn validate_command_head(
+    exec_token: u64,
+    flags: u32,
+    timeout_ms: u32,
+    arg_count: usize,
+) -> Result<(), ExecError> {
+    if !token_valid(exec_token) {
+        return Err(ExecError::InvalidToken);
+    }
+    if flags & !EXEC_FLAGS_KNOWN != 0 {
+        return Err(ExecError::InvalidFlags);
+    }
+    if timeout_ms > MAX_EXEC_TIMEOUT_MS {
+        return Err(ExecError::InvalidTimeout);
+    }
+    if arg_count == 0 || arg_count > MAX_EXEC_ARGS {
+        return Err(ExecError::TooManyArgs);
+    }
+    Ok(())
+}
+
+impl ExecCommandSpec<'_> {
+    /// Validates and encodes the request payload into `out`; returns the
+    /// payload length written (`EXEC_COMMAND_PREFIX_LEN` + argv blob).
+    pub fn encode(&self, out: &mut [u8]) -> Result<usize, ExecError> {
+        validate_command_head(self.exec_token, self.flags, self.timeout_ms, self.args.len())?;
+        let mut blob_len = 0usize;
+        for arg in self.args {
+            validate_arg_bytes(arg)?;
+            blob_len = blob_len
+                .checked_add(2)
+                .and_then(|value| value.checked_add(arg.len()))
+                .ok_or(ExecError::ArgvLengthMismatch)?;
+        }
+        if blob_len > MAX_EXEC_ARGV_LEN {
+            return Err(ExecError::ArgvLengthMismatch);
+        }
+        let total = EXEC_COMMAND_PREFIX_LEN + blob_len;
+        if out.len() < total {
+            return Err(ExecError::BufferTooSmall);
+        }
+        out[..total].fill(0);
+        put_u64(out, 0, self.exec_token);
+        put_u32(out, 8, self.flags);
+        put_u32(out, 12, self.timeout_ms);
+        put_u16(out, 16, self.args.len() as u16);
+        put_u32(out, 20, blob_len as u32);
+        let mut cursor = EXEC_COMMAND_PREFIX_LEN;
+        for arg in self.args {
+            put_u16(out, cursor, arg.len() as u16);
+            out[cursor + 2..cursor + 2 + arg.len()].copy_from_slice(arg);
+            cursor += 2 + arg.len();
+        }
+        Ok(total)
+    }
+}
+
+impl<'a> ExecCommand<'a> {
+    /// Iterates the validated arguments (argv[0] first).
+    pub fn args(&self) -> ExecArgs<'a> {
+        ExecArgs {
+            blob: self.argv,
+            cursor: 0,
+            remaining: self.arg_count,
+        }
+    }
+
+    /// Decodes and fully validates one `EXEC_COMMAND` request payload.
+    ///
+    /// The argv blob is walked completely before a value is returned:
+    /// [`Self::args`] can never yield an out-of-bounds or invalid slice.
+    pub fn decode(bytes: &'a [u8]) -> Result<Self, ExecError> {
+        if bytes.len() < EXEC_COMMAND_PREFIX_LEN {
+            return Err(ExecError::InvalidLength);
+        }
+        if get_u16(bytes, 18)? != 0 {
+            return Err(ExecError::ReservedNotZero);
+        }
+        let argv_len = get_u32(bytes, 20)? as usize;
+        if argv_len > MAX_EXEC_ARGV_LEN {
+            return Err(ExecError::ArgvLengthMismatch);
+        }
+        let total = EXEC_COMMAND_PREFIX_LEN
+            .checked_add(argv_len)
+            .ok_or(ExecError::ArgvLengthMismatch)?;
+        if total != bytes.len() {
+            return Err(ExecError::InvalidLength);
+        }
+        let arg_count = get_u16(bytes, 16)?;
+        let exec_token = get_u64(bytes, 0)?;
+        let flags = get_u32(bytes, 8)?;
+        let timeout_ms = get_u32(bytes, 12)?;
+        validate_command_head(
+            exec_token,
+            flags,
+            timeout_ms,
+            usize::from(arg_count),
+        )?;
+        let argv = &bytes[EXEC_COMMAND_PREFIX_LEN..];
+        validate_argv_blob(argv, arg_count)?;
+        Ok(Self {
+            exec_token,
+            flags,
+            timeout_ms,
+            arg_count,
+            argv,
+        })
+    }
+}
+
+// ─── EXEC_COMMAND response payload (terminal result) ────────────────────
+
+/// Fixed terminal result of one `EXEC_COMMAND`.
+///
+/// `exit_code` is meaningful only when `term_reason` is `Exited` (range
+/// `0..=MAX_EXIT_CODE`); every other reason carries `EXEC_NO_EXIT_CODE`.
+/// `errno` carries the executor's Linux-style error for `LaunchDenied`,
+/// `ResourceExhausted` and `NotImplemented`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExecResultPayload {
+    /// Correlation token echoed from the command.
+    pub exec_token: u64,
+    /// Process exit status, or `EXEC_NO_EXIT_CODE` when none exists.
+    pub exit_code: i32,
+    /// Terminal disposition.
+    pub term_reason: ExecTermReason,
+    /// Terminating signal (only `Signalled`).
+    pub signal: u16,
+    /// Executor errno (`0` when not applicable; `ERRNO_ENOSYS` for the stub).
+    pub errno: u32,
+    /// Capture accounting flags (`EXEC_TERM_FLAG_*`).
+    pub term_flags: u32,
+    /// Total stdout bytes produced before truncation.
+    pub stdout_total: u32,
+    /// Total stderr bytes produced before truncation.
+    pub stderr_total: u32,
+}
+
+impl ExecResultPayload {
+    /// The lane-05 stub result: a well-formed "not implemented" outcome for
+    /// `exec_token` (`term_reason = NotImplemented`, `errno = ENOSYS`).
+    /// Produced for every valid `EXEC_COMMAND` until a real executor is
+    /// ratified — this is the only `ExecResultPayload` the dispatch stub
+    /// can create.
+    pub const fn not_implemented(exec_token: u64) -> Self {
+        Self {
+            exec_token,
+            exit_code: EXEC_NO_EXIT_CODE,
+            term_reason: ExecTermReason::NotImplemented,
+            signal: 0,
+            errno: ERRNO_ENOSYS,
+            term_flags: 0,
+            stdout_total: 0,
+            stderr_total: 0,
+        }
+    }
+
+    /// A typed launch refusal (`LaunchDenied` + `errno`) — the answer a
+    /// real executor gives when policy denies the argv0 (`EACCES`), the
+    /// executor is at its concurrency bound (`EAGAIN`), or the member
+    /// could not be launched (`ENOENT`/`ENOEXEC`/`EIO`).
+    pub const fn launch_denied(exec_token: u64, errno: u32) -> Self {
+        Self {
+            exec_token,
+            exit_code: EXEC_NO_EXIT_CODE,
+            term_reason: ExecTermReason::LaunchDenied,
+            signal: 0,
+            errno,
+            term_flags: 0,
+            stdout_total: 0,
+            stderr_total: 0,
+        }
+    }
+
+    /// The child outlived its bounded wait (`TimedOut` + `ETIMEDOUT`).
+    pub const fn timed_out(exec_token: u64) -> Self {
+        Self {
+            exec_token,
+            exit_code: EXEC_NO_EXIT_CODE,
+            term_reason: ExecTermReason::TimedOut,
+            signal: 0,
+            errno: ERRNO_ETIMEDOUT,
+            term_flags: 0,
+            stdout_total: 0,
+            stderr_total: 0,
+        }
+    }
+
+    /// The child ran and exited — `exit_code` carries its real status.
+    pub const fn exited(exec_token: u64, exit_code: i32) -> Self {
+        Self {
+            exec_token,
+            exit_code,
+            term_reason: ExecTermReason::Exited,
+            signal: 0,
+            errno: 0,
+            term_flags: 0,
+            stdout_total: 0,
+            stderr_total: 0,
+        }
+    }
+
+    /// Validates the result identity and field interlocks.
+    pub const fn validate(&self) -> Result<(), ExecError> {
+        if !token_valid(self.exec_token) {
+            return Err(ExecError::InvalidToken);
+        }
+        if self.term_flags & !EXEC_TERM_FLAGS_KNOWN != 0 {
+            return Err(ExecError::InvalidFlags);
+        }
+        match self.term_reason {
+            ExecTermReason::Exited => {
+                if self.exit_code < 0 || self.exit_code > MAX_EXIT_CODE {
+                    return Err(ExecError::InvalidExitCode);
+                }
+                if self.signal != 0 {
+                    return Err(ExecError::InvalidSignal);
+                }
+            }
+            ExecTermReason::Signalled => {
+                if self.exit_code != EXEC_NO_EXIT_CODE {
+                    return Err(ExecError::InvalidExitCode);
+                }
+                if self.signal == 0 || self.signal > MAX_SIGNAL {
+                    return Err(ExecError::InvalidSignal);
+                }
+            }
+            _ => {
+                if self.exit_code != EXEC_NO_EXIT_CODE {
+                    return Err(ExecError::InvalidExitCode);
+                }
+                if self.signal != 0 {
+                    return Err(ExecError::InvalidSignal);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Encodes the fixed 32-byte result payload.
+    pub fn encode(&self) -> Result<[u8; EXEC_RESULT_PAYLOAD_LEN], ExecError> {
+        self.validate()?;
+        let mut out = [0u8; EXEC_RESULT_PAYLOAD_LEN];
+        put_u64(&mut out, 0, self.exec_token);
+        put_i32(&mut out, 8, self.exit_code);
+        put_u16(&mut out, 12, self.term_reason.raw());
+        put_u16(&mut out, 14, self.signal);
+        put_u32(&mut out, 16, self.errno);
+        put_u32(&mut out, 20, self.term_flags);
+        put_u32(&mut out, 24, self.stdout_total);
+        put_u32(&mut out, 28, self.stderr_total);
+        Ok(out)
+    }
+
+    /// Decodes and validates exactly one fixed-size result payload.
+    pub fn decode(bytes: &[u8]) -> Result<Self, ExecError> {
+        if bytes.len() != EXEC_RESULT_PAYLOAD_LEN {
+            return Err(ExecError::InvalidLength);
+        }
+        let value = Self {
+            exec_token: get_u64(bytes, 0)?,
+            exit_code: get_i32(bytes, 8)?,
+            term_reason: ExecTermReason::from_raw(get_u16(bytes, 12)?)
+                .ok_or(ExecError::InvalidTermReason)?,
+            signal: get_u16(bytes, 14)?,
+            errno: get_u32(bytes, 16)?,
+            term_flags: get_u32(bytes, 20)?,
+            stdout_total: get_u32(bytes, 24)?,
+            stderr_total: get_u32(bytes, 28)?,
+        };
+        value.validate()?;
+        Ok(value)
+    }
+}
+
+// ─── EXEC_OUTPUT event payload (streamed capture) ───────────────────────
+
+/// Encode-side description of one `EXEC_OUTPUT` chunk event.
+#[derive(Clone, Copy, Debug)]
+pub struct ExecOutputSpec<'a> {
+    /// Correlation token of the originating command.
+    pub exec_token: u64,
+    /// Stream this chunk belongs to.
+    pub stream: ExecStream,
+    /// Per-stream chunk sequence; ordering only, gaps are detectable.
+    pub seq: u16,
+    /// Chunk flags (`EXEC_OUT_FLAG_*`).
+    pub flags: u8,
+    /// Borrowed chunk bytes; may be empty only on a `FINAL` chunk.
+    pub chunk: &'a [u8],
+}
+
+/// Decoded `EXEC_OUTPUT` event. `chunk` borrows the frame payload.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExecOutput<'a> {
+    /// Correlation token of the originating command.
+    pub exec_token: u64,
+    /// Stream this chunk belongs to.
+    pub stream: ExecStream,
+    /// Per-stream chunk sequence.
+    pub seq: u16,
+    /// Chunk flags (`EXEC_OUT_FLAG_*`).
+    pub flags: u8,
+    /// Borrowed chunk bytes.
+    pub chunk: &'a [u8],
+}
+
+fn validate_output_head(
+    exec_token: u64,
+    flags: u8,
+    chunk_len: usize,
+) -> Result<(), ExecError> {
+    if !token_valid(exec_token) {
+        return Err(ExecError::InvalidToken);
+    }
+    if flags & !EXEC_OUT_FLAGS_KNOWN != 0 {
+        return Err(ExecError::InvalidChunkFlags);
+    }
+    if chunk_len > MAX_EXEC_OUTPUT_CHUNK {
+        return Err(ExecError::ChunkTooLarge);
+    }
+    if chunk_len == 0 && flags & EXEC_OUT_FLAG_FINAL == 0 {
+        return Err(ExecError::EmptyChunkNotFinal);
+    }
+    Ok(())
+}
+
+impl ExecOutputSpec<'_> {
+    /// Validates and encodes the event payload into `out`; returns the
+    /// payload length written (`EXEC_OUTPUT_PREFIX_LEN` + chunk).
+    pub fn encode(&self, out: &mut [u8]) -> Result<usize, ExecError> {
+        validate_output_head(self.exec_token, self.flags, self.chunk.len())?;
+        let total = EXEC_OUTPUT_PREFIX_LEN + self.chunk.len();
+        if out.len() < total {
+            return Err(ExecError::BufferTooSmall);
+        }
+        out[..total].fill(0);
+        put_u64(out, 0, self.exec_token);
+        out[8] = self.stream.raw();
+        out[9] = self.flags;
+        put_u16(out, 10, self.seq);
+        put_u32(out, 12, self.chunk.len() as u32);
+        out[EXEC_OUTPUT_PREFIX_LEN..total].copy_from_slice(self.chunk);
+        Ok(total)
+    }
+}
+
+impl<'a> ExecOutput<'a> {
+    /// Decodes and validates exactly one `EXEC_OUTPUT` event payload.
+    pub fn decode(bytes: &'a [u8]) -> Result<Self, ExecError> {
+        if bytes.len() < EXEC_OUTPUT_PREFIX_LEN {
+            return Err(ExecError::InvalidLength);
+        }
+        let chunk_len = get_u32(bytes, 12)? as usize;
+        let total = EXEC_OUTPUT_PREFIX_LEN
+            .checked_add(chunk_len)
+            .ok_or(ExecError::ChunkTooLarge)?;
+        if total != bytes.len() {
+            return Err(ExecError::InvalidLength);
+        }
+        let stream = ExecStream::from_raw(bytes[8]).ok_or(ExecError::InvalidStream)?;
+        let flags = bytes[9];
+        validate_output_head(get_u64(bytes, 0)?, flags, chunk_len)?;
+        Ok(Self {
+            exec_token: get_u64(bytes, 0)?,
+            stream,
+            seq: get_u16(bytes, 10)?,
+            flags,
+            chunk: &bytes[EXEC_OUTPUT_PREFIX_LEN..],
+        })
+    }
+}
+
+// ─── Kernel ↔ ring-3 exec mailbox (lane-05 round-2) ─────────────────────
+//
+// The COM2 `gcp-serial` bridge runs the GCP channel in kernel context and
+// cannot IPC-spawn a component itself. Execution is therefore delegated
+// to a managed agent thread inside init over one shared physical page —
+// the same fixed-vaddr pattern the telemetry page uses
+// (`kernel/src/syscall/telemetry.rs`), but RW since both sides write:
+// the kernel maps the page into every user VSpace at
+// `GCP_EXEC_USER_VA` when the `gcp-serial` build allocated the frame at
+// boot. The kernel side is the single producer of `requests` and the
+// single consumer of `results`; the init agent is the mirror. Each ring
+// is SPSC — `*_write`/`*_read` indices with Release stores publishing
+// the slot before the index bump and Acquire loads observing it.
+//
+// Fail-closed: a `magic` value other than `GCP_EXEC_MAGIC` (fresh page,
+// feature-off build) is "no mailbox" for both ends — the agent parks and
+// the bridge falls back to the not-implemented stub on its own timeout.
+
+/// Fixed user-space vaddr of the exec mailbox page — one page above the
+/// read-only telemetry page (`0x7FFF_FF00_0000`).
+pub const GCP_EXEC_USER_VA: u64 = 0x7FFF_FF01_0000;
+/// `GcpExecMailbox.magic` once the kernel initialized the page
+/// ("VGXMBX1\0").
+pub const GCP_EXEC_MAGIC: u64 = 0x5647_585F_4D42_5831;
+/// Request/result ring depths. One outstanding exec per session is the
+/// policy bound, so 4 slots can never fill under honest flow.
+pub const GCP_EXEC_REQ_SLOTS: usize = 4;
+pub const GCP_EXEC_RES_SLOTS: usize = 4;
+/// Longest initramfs member name a request may carry (`spawn_exit` fits
+/// comfortably; bounded like `spawn-srv`'s 48-byte names).
+pub const GCP_EXEC_NAME_MAX: usize = 48;
+/// Longest argument tail one request may carry, in bytes (lane-05
+/// round-3). The wire `EXEC_COMMAND` argv blob is re-joined with single
+/// ASCII spaces into the same opaque tail shape `run <name> <args...>`
+/// stages for `spawn-srv` — the child receives it verbatim through the
+/// loader's `CHILD_ARGV_VADDR` page.
+///
+/// The bound is pinned by the one-page mailbox budget, not the child's
+/// 4 KiB argv page: 4 request slots at `name + 512B args` plus the two
+/// rings and indices total ~2.5 KiB of the shared page, leaving real
+/// headroom. It sits strictly under `spawn-srv`'s `SPAWN_ARGS_MAX`
+/// (4096), so the agent's refusal path applies the tighter bound first
+/// — same fail-closed shape (`ArgsOversize` → `LaunchDenied`/`E2BIG`),
+/// smaller surface. A peer needing more than 512 B of argv has no
+/// business on a whitelisted exec surface.
+pub const GCP_EXEC_ARGS_MAX: usize = 512;
+
+/// Agent → kernel result status codes (`GcpExecResult.status`).
+/// The child ran to a natural exit — `exit_code` carries its status.
+pub const GCP_EXEC_ST_EXITED: u32 = 0;
+/// The launch was refused or failed — `errno` says why
+/// (`ENOENT`/`ENOEXEC`/`EIO`).
+pub const GCP_EXEC_ST_DENIED: u32 = 1;
+/// The child outlived `timeout_ms` and was torn down — `errno` is
+/// `ETIMEDOUT`.
+pub const GCP_EXEC_ST_TIMEOUT: u32 = 2;
+
+/// One kernel → agent spawn request. `name` is the initramfs member the
+/// kernel whitelist resolved the wire argv0 to (no path — the agent
+/// resolves `<name>` / `<name>.elf` exactly like `spawn-srv` `run`).
+/// `args` is the wire argv tail (argv[1..]) re-joined with single
+/// spaces — the same opaque `run`-tail shape `spawn-srv` stages, handed
+/// to `spawn_component` verbatim.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct GcpExecRequest {
+    /// Wire `request_id` the terminal response must echo.
+    pub request_id: u64,
+    /// Wire `exec_token` the result payload must echo.
+    pub exec_token: u64,
+    /// Execution bound in ms (`0` = executor default); the agent clamps
+    /// it to its own policy cap.
+    pub timeout_ms: u32,
+    /// Valid bytes in `name` (<= `GCP_EXEC_NAME_MAX`).
+    pub name_len: u32,
+    /// Valid bytes in `args` (<= `GCP_EXEC_ARGS_MAX`); `0` = no tail.
+    pub args_len: u32,
+    /// Whitelisted initramfs member name, NUL-padded.
+    pub name: [u8; GCP_EXEC_NAME_MAX],
+    /// Re-joined argument tail (`argv[1..]` space-separated); zero past
+    /// `args_len`. The agent re-bounds `args_len` against
+    /// `GCP_EXEC_ARGS_MAX` before touching the bytes — a mailbox write
+    /// claiming more is incoherent and refused `E2BIG`, never clamped.
+    pub args: [u8; GCP_EXEC_ARGS_MAX],
+}
+
+/// One agent → kernel completion. The kernel re-validates the fields
+/// against `ExecResultPayload::validate` before encoding — mailbox data
+/// is untrusted input at the wire boundary.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct GcpExecResult {
+    /// Echoed `request_id` from the request.
+    pub request_id: u64,
+    /// Echoed `exec_token` from the request.
+    pub exec_token: u64,
+    /// `GCP_EXEC_ST_*` disposition.
+    pub status: u32,
+    /// Exit status when `status == GCP_EXEC_ST_EXITED` (`0` = natural
+    /// exit — `SYS_PROCESS_EXIT` carries no numeric code in this ABI).
+    pub exit_code: i32,
+    /// Executor errno for `DENIED`/`TIMEOUT`, `0` for `EXITED`.
+    pub errno: u32,
+    /// Reserved — must be zero.
+    pub _pad: u32,
+}
+
+/// The shared page. Layout is fixed `repr(C)`; both sides cast the page
+/// base. Writers bump `*_write` after filling a slot (Release); readers
+/// bump `*_read` after consuming it (Release). A full ring drops on the
+/// producer side — bounded by construction under the one-exec policy.
+#[repr(C)]
+pub struct GcpExecMailbox {
+    /// `GCP_EXEC_MAGIC` once initialized.
+    pub magic: core::sync::atomic::AtomicU64,
+    /// Kernel-side producer index (next slot to fill).
+    pub req_write: core::sync::atomic::AtomicU32,
+    /// Agent-side consumer index.
+    pub req_read: core::sync::atomic::AtomicU32,
+    /// Agent-side producer index.
+    pub res_write: core::sync::atomic::AtomicU32,
+    /// Kernel-side consumer index.
+    pub res_read: core::sync::atomic::AtomicU32,
+    /// Kernel → agent request ring.
+    pub requests: [GcpExecRequest; GCP_EXEC_REQ_SLOTS],
+    /// Agent → kernel result ring.
+    pub results: [GcpExecResult; GCP_EXEC_RES_SLOTS],
+    /// Agent liveness: `1` once the agent entered its service loop.
+    /// The bridge uses this to pick the in-flight bound — a request
+    /// enqueued before the agent boots gets the long absent-grace
+    /// timeout; a ready agent answers inside the short bound.
+    pub agent_ready: core::sync::atomic::AtomicU32,
+}
+
+const _: () = assert!(core::mem::size_of::<GcpExecMailbox>() <= 4096);
+
+// ─── Little-endian helpers (payload-local, mirror wire.rs style) ────────
+
+fn get_u16(bytes: &[u8], offset: usize) -> Result<u16, ExecError> {
+    let part = bytes
+        .get(offset..offset + 2)
+        .ok_or(ExecError::InvalidLength)?;
+    Ok(u16::from_le_bytes([part[0], part[1]]))
+}
+
+fn get_u32(bytes: &[u8], offset: usize) -> Result<u32, ExecError> {
+    let part = bytes
+        .get(offset..offset + 4)
+        .ok_or(ExecError::InvalidLength)?;
+    Ok(u32::from_le_bytes([part[0], part[1], part[2], part[3]]))
+}
+
+fn get_u64(bytes: &[u8], offset: usize) -> Result<u64, ExecError> {
+    let part = bytes
+        .get(offset..offset + 8)
+        .ok_or(ExecError::InvalidLength)?;
+    Ok(u64::from_le_bytes([
+        part[0], part[1], part[2], part[3], part[4], part[5], part[6], part[7],
+    ]))
+}
+
+fn get_i32(bytes: &[u8], offset: usize) -> Result<i32, ExecError> {
+    Ok(get_u32(bytes, offset)? as i32)
+}
+
+fn put_u16(bytes: &mut [u8], offset: usize, value: u16) {
+    bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+}
+
+fn put_u32(bytes: &mut [u8], offset: usize, value: u32) {
+    bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+fn put_i32(bytes: &mut [u8], offset: usize, value: i32) {
+    put_u32(bytes, offset, value as u32);
+}
+
+fn put_u64(bytes: &mut [u8], offset: usize, value: u64) {
+    bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
+}

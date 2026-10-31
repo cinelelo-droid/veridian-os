@@ -1,0 +1,79 @@
+timestamp=2026-09-06T22:00:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase9 9.5 (D1) — Phase 9 CLOSURE (final validation + report)
+base=cb7d55cbd1dd6abf86c4ee53168a4367e33d0374 (phase9 9.4 execution)
+
+phase9 commits (one per step, solo-integration line):
+  a20a3d5  9.0 plan: PLAN-PHASE9 ratified (C2 PI stays out)
+  40142bc  9.1 A1: C3 residual — sender-context copyout typed error
+  ff1a0c7  9.2 A2: ipc_copyout pinned fixture + two review-by-boot kernel
+           fixes (arch CALL fastpath out-struct skip; REPLY_RECV
+           no-pending wake discarding the frame result) + the pin
+           transcription repair (host reproduction = permanent regression)
+  805eaeb  9.3 B1: VMX launch-state hardening (F-E3-1 + F-E3-2)
+  b7b04ca  9.4 C1 design: ADR-0008 (write-in-place over the fixed layout)
+  cb7d55c  9.4 C1 exec: D2 write path implemented per ADR (runtime marker
+           host-gated-open — control-proven pre-existing sandbox blocker)
+
+final gate set (this closure, at cb7d55c):
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none (default)
+  exit=0 (0 errors; the only default-reachable delta this phase is the
+  shared g3 const VIRTIO_BLK_T_OUT)
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored
+  cmd: same for phase5-platform-adapters
+  exit=0  1109 passed / 0 failed
+  cmd: same for phase5-component-manifest
+  exit=0  272 + 453 passed / 0 failed (272 includes the permanent
+  pinned_ipc_copyout_payload_resolves_end_to_end regression)
+  cmd: cd / && ... crates/veridian-vfs-core (the D2 semantic gate)
+  exit=0  1182 passed / 0 failed (1177 + 5 new write tests)
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none --virtio-blk 0 --smp 1 --timeout 180 --run-root /tmp/veridian-p9-smoke-final
+  exit_status=124 expected (external timeout kill)
+  serial_log_sha256=b29463bed1d3e154fe5c5d4f1665d5abbceb75f722218d0e51784f5f1db34fb1
+  markers: BootInfo validated [line 20]; SCHED Initialized [line 83];
+  llm f32 + SMP f32 OK [12541/12556]; vision Booting [16672]; registry
+  IPC alive at kill. forbidden_markers=0. verdict=PASS.
+
+per-step evidence (all committed):
+  a1-c3-sender-copyout.cmd.txt | a2-ipc-copyout-fixture.cmd.txt |
+  b1-vmx-launch-hardening.cmd.txt | (9.4: ADR-0008 doc) |
+  c1-d2-write-path.cmd.txt
+
+review-by-boot yield (the phase's headline):
+  1. Arch CALL fastpath never wrote the REPLY_RECV receiver's out-struct
+     (no r14 gate — silent buffer loss) — fixed fail-closed to slowpath.
+  2. The REPLY_RECV no-reply-target wake returned u64::MAX, discarding
+     the frame-completed typed error — fixed to return frame.rax.
+  3. Process defect fixed honestly: two mis-transcribed pin byte pairs;
+     diagnosed by control boot + gdb-stub memory dump + deterministic
+     host reproduction; the reproduction is now a permanent test.
+
+deviations from the ratified plan (both recorded in-step, not silent):
+  1. The 9.4 runtime boot marker could not be produced in-sandbox: the
+     storage-d1 profile's VT-d level-4 context programming crashes QEMU
+     8.2.2 (machine reset after broker grant). CONTROL-PROVEN PRE-EXISTING:
+     with ALL D2 changes git-stashed, the base fails identically. All
+     three backends attempted (intel/none/amd). Disposition: the
+     WS4-CANON-1 precedent — host-gated-open, owner-side command recorded
+     in c1-d2-write-path.cmd.txt. No waiver, no sandbox substitute.
+  2. ADR-0008 contract updates to two existing tests (mask replaces the
+     reserved-zero rejection; write validates handle-first) — under the
+     ratified ADR, documented in the evidence.
+
+host_gated_open (owner-side, no waiver — the standing list):
+  1. I.3B multi-AP KVM matrix (WS4-CANON-1 23/23 + [R01S] alloc storm).
+  2. PS1 twin native PowerShell 5.1 execution + cmp vs bash.
+  3. Multi-AMD-unit flush runtime (needs real multi-unit hardware).
+  4. Multi-AP runtime exercise of the AUD-055 gate.
+  5. VMX launch runtime on real VT-x hardware (9.3's fixes are
+     compile-gated + structurally verified in-sandbox).
+  6. D1/D2 storage-profile boot (sandbox QEMU 8.2.2 lacks VT-d level-4);
+     expect the D1 marker set PLUS [D2] write submitted bytes=44 and
+     [D2] write+readback: PASS bytes equal.
+
+decision points left to the architect (recorded, not decided):
+  - C2 PI ratification checklist (docs/ring0/C2_PRIORITY_INHERITANCE_DESIGN.md).
+  - The reply-fastpath copyout error-swallow (9.2 finding) needs its own
+    typed-error design step (direct register-switch delivery semantics).
+  - R0.5 ABI doc items: F-E3-3/4/5 harmonization.

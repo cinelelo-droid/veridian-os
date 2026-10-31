@@ -1,0 +1,14 @@
+[package]
+name = "phase5-gcp-adapter-tests"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone workspace: host cargo tests do not inherit the kernel's
+# freestanding build-std configuration.
+[workspace]
+
+[dependencies]
+
+[lib]
+path = "src/lib.rs"

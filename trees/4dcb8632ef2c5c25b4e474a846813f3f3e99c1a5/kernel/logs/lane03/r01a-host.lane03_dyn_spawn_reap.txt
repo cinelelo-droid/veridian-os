@@ -1,0 +1,15 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running unittests src\lib.rs (C:\Users\leo1l\Haze\repos\veridian-wt\lane03\kernel\tests\r01a-host\target\debug\deps\r01a_host_invariants-df5ad39584ad624f.exe)
+
+running 8 tests
+test lane03_dyn_spawn_reap::tests::delete_records_pending_exit_for_last_tenant_vspace ... ok
+test lane03_dyn_spawn_reap::tests::delete_skips_pending_exit_for_unregistered_vspace ... ok
+test lane03_dyn_spawn_reap::tests::delete_skips_pending_exit_when_vspace_shared ... ok
+test lane03_dyn_spawn_reap::tests::delete_thread_unbinds_dead_generation_tcb_object ... ok
+test lane03_dyn_spawn_reap::tests::pending_exit_release_is_generation_exact ... ok
+test lane03_dyn_spawn_reap::tests::pending_exit_table_full_refuses ... ok
+test lane03_dyn_spawn_reap::tests::unbind_sweep_is_generation_exact_on_recycled_slot ... ok
+test lane03_dyn_spawn_reap::tests::unbound_tcb_object_rebinds_for_next_generation ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1612 filtered out; finished in 0.00s
+

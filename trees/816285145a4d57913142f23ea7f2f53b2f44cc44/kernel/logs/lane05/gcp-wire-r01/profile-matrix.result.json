@@ -1,0 +1,23 @@
+{
+    "gate":  "ci-boot-smoke",
+    "mode":  "profile-matrix",
+    "worktree":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane05",
+    "tip":  "5101e1b7fbd6d5ead56ee294c5616e93a3af66e9",
+    "scripted_shell":  false,
+    "timestamp":  "2026-10-20T10:41:37.9728570+01:00",
+    "verdict":  "PASS",
+    "exit":  0,
+    "worst_exit_incl_advisory":  1,
+    "rows":  [
+                 {
+                     "name":  "gcp-exec",
+                     "verdict":  "FAIL",
+                     "exit":  1,
+                     "advisory":  true,
+                     "markers_found":  12,
+                     "markers_total":  15,
+                     "reason":  "BOOT_TIMEOUT: 12/15 markers in 120s; next expected: \u0027[init] Initramfs loaded successfully at ring 3!\u0027",
+                     "log_dir":  "kernel\\logs\\lane05\\gcp-wire-r01\\profile-gcp-exec"
+                 }
+             ]
+}

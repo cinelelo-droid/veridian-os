@@ -1,0 +1,14 @@
+[package]
+name = "microtensor-kv-cache"
+version = "0.1.0"
+edition = "2021"
+authors = ["VeridianOS Contributors"]
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "microtensor_kv_cache"
+path = "src/lib.rs"
+
+[features]
+default = []
+std = []

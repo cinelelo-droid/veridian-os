@@ -1,0 +1,203 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\apex\crates\microtensor-core\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\apex\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\apex\roottask\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\apex\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\apex\provider_svc\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\apex\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\apex\roottask_exit\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\apex\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\apex\ipc_timeout\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\apex\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\apex\ipc_copyout\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\apex\Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   C:\Users\leo1l\Haze\repos\veridian-wt\apex\vmm_smoke\Cargo.toml
+workspace: C:\Users\leo1l\Haze\repos\veridian-wt\apex\Cargo.toml
+    Checking init v0.1.0 (C:\Users\leo1l\Haze\repos\veridian-wt\apex\init)
+warning: unused variable: `shell_c2p`
+    --> init\src\main.rs:5273:9
+     |
+5273 |     let shell_c2p = unsafe { &raw mut (*shell_shmem).c2p as *mut ShmemQueue };
+     |         ^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_shell_c2p`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `cleanup_multi_process_resources` is never used
+    --> init\src\main.rs:1275:4
+     |
+1275 | fn cleanup_multi_process_resources(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `report_agent_spawn` is never used
+    --> init\src\main.rs:2447:4
+     |
+2447 | fn report_agent_spawn(name: &str, result: Result<(), &'static str>) -> bool {
+     |    ^^^^^^^^^^^^^^^^^^
+
+warning: function `require_registry` is never used
+    --> init\src\main.rs:2464:4
+     |
+2464 | fn require_registry(registry_spawned: bool, registry_up: &mut bool) -> Result<(), &'static str> {
+     |    ^^^^^^^^^^^^^^^^
+
+warning: method `load` is never used
+    --> init\src\main.rs:3605:8
+     |
+3603 | impl AtomicVolatileU64 {
+     | ---------------------- method in this implementation
+3604 |     #[inline(always)]
+3605 |     fn load(&self, _order: core::sync::atomic::Ordering) -> u64 {
+     |        ^^^^
+
+warning: static `CONSOLE_FONT_DATA_RAW` is never used
+    --> init\src\main.rs:4485:8
+     |
+4485 | static CONSOLE_FONT_DATA_RAW: &[u8] = include_bytes!("../../kernel/src/font8x16.raw");
+     |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `CPTR_REGISTRY_TCB` is never used
+  --> init\src\runtime.rs:50:18
+   |
+50 | pub(crate) const CPTR_REGISTRY_TCB: u64 = 52;
+   |                  ^^^^^^^^^^^^^^^^^
+
+warning: constant `CPTR_REGISTRY_CSPACE_ROOT` is never used
+  --> init\src\runtime.rs:51:18
+   |
+51 | pub(crate) const CPTR_REGISTRY_CSPACE_ROOT: u64 = 53;
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `CPTR_REGISTRY_CODE_FRAME_BASE` is never used
+  --> init\src\runtime.rs:52:18
+   |
+52 | pub(crate) const CPTR_REGISTRY_CODE_FRAME_BASE: u64 = 54;
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `CPTR_REGISTRY_REPLY_ENDPOINT` is never used
+  --> init\src\runtime.rs:53:18
+   |
+53 | pub(crate) const CPTR_REGISTRY_REPLY_ENDPOINT: u64 = 70;
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tcb_migrate` is never used
+   --> init\src\runtime.rs:347:15
+    |
+347 | pub(crate) fn tcb_migrate(target_tid: u64, target_cpu: u64) -> u64 {
+    |               ^^^^^^^^^^^
+
+warning: suspicious definition of the runtime `memset` symbol used by the standard library
+   --> init\src\main.rs:792:1
+    |
+792 | pub unsafe extern "C" fn memset(s: *mut u8, c: i32, n: usize) -> *mut u8 {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected `unsafe extern "C" fn(*mut c_void, i32, usize) -> *mut c_void` (for the current target)
+            found    `unsafe extern "C" fn(*mut u8, i32, usize) -> *mut u8`
+    = help: either fix the signature or remove any attributes like `#[unsafe(no_mangle)]`, `#[unsafe(export_name = "memset")]`, or `#[link_name = "memset"]`
+    = help: allow this lint if the signature is compatible
+    = note: `#[warn(suspicious_runtime_symbol_definitions)]` on by default
+
+warning: suspicious definition of the runtime `memcpy` symbol used by the standard library
+   --> init\src\main.rs:817:1
+    |
+817 | pub unsafe extern "C" fn memcpy(dest: *mut u8, src: *const u8, n: usize) -> *mut u8 {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected `unsafe extern "C" fn(*mut c_void, *const c_void, usize) -> *mut c_void` (for the current target)
+            found    `unsafe extern "C" fn(*mut u8, *const u8, usize) -> *mut u8`
+    = help: either fix the signature or remove any attributes like `#[unsafe(no_mangle)]`, `#[unsafe(export_name = "memcpy")]`, or `#[link_name = "memcpy"]`
+    = help: allow this lint if the signature is compatible
+
+warning: unused `Result` that must be used
+    --> init\src\main.rs:2568:21
+     |
+2568 | /                     crate::loader::spawn_agent(
+2569 | |                         registry_data,
+2570 | |                         crate::loader::AgentKind::Registry,
+2571 | |                         None,
+2572 | |                         0,
+2573 | |                     );
+     | |_____________________^
+     |
+     = note: this `Result` may be an `Err` variant, which should be handled
+     = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+     |
+2568 |                     let _ = crate::loader::spawn_agent(
+     |                     +++++++
+
+warning: unused `Result` that must be used
+    --> init\src\main.rs:2663:21
+     |
+2663 | /                     crate::loader::spawn_agent(
+2664 | |                         agent_data,
+2665 | |                         crate::loader::AgentKind::Llm,
+2666 | |                         safetensors_data,
+2667 | |                         1,
+2668 | |                     );
+     | |_____________________^
+     |
+     = note: this `Result` may be an `Err` variant, which should be handled
+help: use `let _ = ...` to ignore the resulting value
+     |
+2663 |                     let _ = crate::loader::spawn_agent(
+     |                     +++++++
+
+warning: unused `Result` that must be used
+    --> init\src\main.rs:2685:21
+     |
+2685 | /                     crate::loader::spawn_agent(
+2686 | |                         agent_data,
+2687 | |                         crate::loader::AgentKind::Vision,
+2688 | |                         None,
+2689 | |                         2,
+2690 | |                     );
+     | |_____________________^
+     |
+     = note: this `Result` may be an `Err` variant, which should be handled
+help: use `let _ = ...` to ignore the resulting value
+     |
+2685 |                     let _ = crate::loader::spawn_agent(
+     |                     +++++++
+
+warning: unused `Result` that must be used
+    --> init\src\main.rs:2711:21
+     |
+2711 |                     crate::loader::spawn_virtio_driver(driver_data);
+     |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: this `Result` may be an `Err` variant, which should be handled
+help: use `let _ = ...` to ignore the resulting value
+     |
+2711 |                     let _ = crate::loader::spawn_virtio_driver(driver_data);
+     |                     +++++++
+
+warning: unused `Result` that must be used
+    --> init\src\main.rs:2727:21
+     |
+2727 | /                     crate::loader::spawn_agent(
+2728 | |                         vfs_data,
+2729 | |                         crate::loader::AgentKind::VfsServer,
+2730 | |                         None,
+2731 | |                         crate::loader::VFS_SERVER_AGENT_IDX,
+2732 | |                     );
+     | |_____________________^
+     |
+     = note: this `Result` may be an `Err` variant, which should be handled
+help: use `let _ = ...` to ignore the resulting value
+     |
+2727 |                     let _ = crate::loader::spawn_agent(
+     |                     +++++++
+
+warning: `init` (bin "init") generated 18 warnings (run `cargo fix --bin "init" -p init` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.67s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (C:\Users\leo1l\.rustup\toolchains\nightly-2026-09-02-x86_64-pc-windows-msvc\lib\rustlib\src\rust\library\core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

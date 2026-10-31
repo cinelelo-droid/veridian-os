@@ -1,0 +1,78 @@
+45,873s: <blank LF>
+53,622s: help
+83,965s: echo hi
+84,077s: mem
+84,190s: ps
+84,374s: cap
+84,891s: mem
+86,523s: mem
+87,543s: run hello
+90,086s: tasks
+91,356s: kill 0
+92,307s: run hello
+93,940s: kill 0
+94,907s: run ..
+95,513s: run nosuch
+96,279s: run hello a;b
+96,691s: run hello xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+97,008s: run hello a b c d e f g h i
+97,323s: ver
+97,754s: uname
+98,171s: uptime
+98,569s: ticks
+99,036s: ls
+100,129s: tasks
+100,995s: kill 0
+101,243s: kill
+101,489s: run dummy.safetensors
+101,878s: run no_such_component
+102,366s: bogus_command
+102,635s: echo ZHIST
+[A
+103,120s: [A[Bver
+103,436s: cat hello.t	
+103,747s: echo ABCD[D[Dzz
+103,980s: echo ABCD[D[D
+104,213s: echo ABCD[D[D
+104,450s: echo ABCD[D[D[D[Cz
+104,604s: echo XY[D[Czz
+104,841s: echo WXYZODOD[3~
+105,076s: [A[D[Dq
+105,308s: echo DROPMEver
+105,701s: echo MIDX[D[Duname
+106,079s: echo CSIX[ver
+106,502s: [Aver
+107,000s: echo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+107,311s: echo BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB[DZ
+107,611s: run hello
+108,640s: run spawn_exit
+116,715s: <nudge LF #1>
+119,151s: echo settle-a
+119,419s: echo settle-b
+119,651s: echo settle-c
+127,734s: <nudge LF #1>
+135,783s: <nudge LF #2>
+143,843s: <nudge LF #3>
+151,893s: <nudge LF #4>
+159,959s: <nudge LF #5>
+167,990s: <nudge LF #6>
+326,273s: tasks
+327,710s: tasks
+328,379s: run hello
+329,733s: run hello foo bar
+331,126s: tasks
+331,840s: kill 2
+332,860s: run hello
+334,288s: run hello
+335,873s: tasks
+336,610s: run hello
+337,002s: tasks
+337,802s: kill 0
+338,888s: tasks
+339,601s: run hello
+347,656s: <nudge LF #1>
+355,737s: <nudge LF #2>
+363,827s: <nudge LF #3>
+371,867s: <nudge LF #4>
+379,925s: <nudge LF #5>
+387,939s: <nudge LF #6>

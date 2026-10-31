@@ -1,0 +1,26 @@
+manifest_version = "3.0"
+component_id = "org.example.cm7.counts.prov"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+provided_services = [
+    "org.example.cm7.prov.s00",
+    "org.example.cm7.prov.s01",
+    "org.example.cm7.prov.s02",
+    "org.example.cm7.prov.s03",
+    "org.example.cm7.prov.s04",
+    "org.example.cm7.prov.s05",
+    "org.example.cm7.prov.s06",
+    "org.example.cm7.prov.s07",
+    "org.example.cm7.prov.s08",
+    "org.example.cm7.prov.s09",
+    "org.example.cm7.prov.s10",
+    "org.example.cm7.prov.s11",
+    "org.example.cm7.prov.s12",
+    "org.example.cm7.prov.s13",
+    "org.example.cm7.prov.s14",
+    "org.example.cm7.prov.s15",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "cm7_entry"

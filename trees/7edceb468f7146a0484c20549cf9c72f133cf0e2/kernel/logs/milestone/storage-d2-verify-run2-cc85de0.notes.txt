@@ -1,0 +1,10 @@
+storage-d2 verify run 2 — lane13 @ cc85de0 (tree == integration tip 7f59026 + gate-script dup fixes)
+command: powershell -ExecutionPolicy Bypass -File tools/ci-boot-smoke.ps1 -Profile storage-d2 -SkipBuild
+verdict: BOOT_TIMEOUT exit=1 — 19/26 markers in 120s; next expected '[VFS] alive'
+L13 CHECKS (grep count over full serial):
+  rip=0 kernel #PF:        ABSENT
+  [L13-7] validator panic: ABSENT
+  [SWX-BAD] watchdog:      ABSENT
+  KERNEL PANIC / DOUBLE FAULT / [FATAL]: ABSENT
+known-issue: registry-lookup timeout skipped virtio_blk_driver + vfs_server (lane02-owned).
+boot reached interactive shell.

@@ -1,0 +1,105 @@
+LANE-03 — ALLOC-VS-DRAIN ROW SEMANTICS
+=======================================
+
+GOAL (user brief, lane03 round 3)
+---------------------------------
+After the timed-reap merge (a76186e: 250ms R15 deadline sweep +
+DRAIN_RETRY_MAX DEAD bound) the open gap was the alloc-vs-drain race:
+
+  1. `lowest_free_row` picks rows for `run` — if a row sits
+     LIVE->DRAINING mid-reap, does the allocator skip it? A spawn that
+     claims a row whose teardown is mid-flight could alias the dying
+     component's TCB/VSpace/frames.
+  2. `kill` on a DRAINING row (kill during reap) — refused, deferred,
+     or double-reap?
+  3. All 4 rows DRAINING + a `run` — must answer bounded exhaustion,
+     never wedge the endpoint loop.
+  4. Extend host tests to pin whichever contract holds.
+
+WHAT ALREADY EXISTED (audit of a76186e)
+----------------------------------------
+init/src/dynrows.rs `DynRows::alloc_row()`:
+    .position(|r| r.state == DYN_ROW_FREE)
+  -> DRAINING and DEAD rows were ALREADY invisible to allocation.
+     The whole spawn-srv is single-threaded (every request serializes
+     on CPTR_SPAWN_ENDPOINT; the sweep runs at the top of
+     handle_spawn_request), so no true mid-reap interleave exists —
+     the remaining work is honest verdicts + pinned contracts.
+
+init/src/main.rs `spawn_op_kill` gated `state != DYN_ROW_LIVE ->
+SPAWN_REPLY_NOT_RUNNING`. Safe (SYS_TCB_DELETE never issued on a
+DRAINING row; `begin_drain` would no-op anyway — no double teardown),
+but the verdict conflated "mid-teardown" with "not running".
+
+`spawn_op_run` exhaustion path already returns SPAWN_REPLY_TABLE_FULL
+(3) — a bounded answer, not a wait.
+
+WHAT CHANGED THIS ROUND
+------------------------
+init/src/main.rs:
+- New wire code `SPAWN_REPLY_DRAINING = 10` (code space is
+  init-private: 0..9 taken, DATA = 1<<63). kill-during-drain is now an
+  honest, distinct refusal — "the task is on its way out", not absent.
+- `spawn_op_kill` checks DRAINING before the not-LIVE gate:
+      state == DRAINING -> SPAWN_REPLY_DRAINING
+      state != LIVE     -> SPAWN_REPLY_NOT_RUNNING (FREE/DEAD)
+  No second teardown can run: the refusal fires before SYS_TCB_DELETE.
+- `SPAWN_REPLY_NOT_RUNNING` doc updated (no longer covers mid-drain).
+- Shell decode in `shell_kill_command`: reply 10 prints
+      kill: task N is draining - teardown in flight
+  matching the existing "kill: task N is not running" style.
+
+init/src/dynrows.rs (docs only — the machine was already right):
+- `alloc_row` doc now carries the ALLOC CONTRACT: only FREE is
+  claimable; DRAINING (mid-teardown) and DEAD (retired, possible stale
+  caps) stay invisible so `run` can never alias a dying generation's
+  TCB/VSpace/frames; all-non-FREE answers None -> TABLE_FULL, bounded.
+- Module lifecycle doc notes DRAINING rows refuse a second kill —
+  the in-flight drain owns the teardown.
+
+HOST TESTS (init/tests/exec-loader-host, run from NEUTRAL cwd —
+in-tree .cargo config poisons; see crate Cargo.toml):
+  +8 dynrows tests, 22 total in module, 39 total in crate, all pass:
+    alloc_row_claims_only_free_in_mixed_table
+      — one row per state (DRAINING/LIVE/FREE/DEAD): only FREE claimed.
+    draining_row_invisible_to_alloc_until_reap_converges
+      — repeated alloc probes across a multi-sweep drain never see
+        the row; after finish_drain it is the lowest claim again.
+    kill_during_drain_runs_no_second_teardown
+      — begin_drain no-ops on DRAINING (the model backstop under
+        spawn_op_kill's LIVE gate); drain keeps one owner, completes,
+        frees, reallocates.
+    all_rows_draining_spawn_exhausted_then_progress
+      — 4 DRAINING rows -> alloc_row() == None (bounded TABLE_FULL);
+        first converged drain frees row 0 -> claimable next request.
+        Progress rides the 250ms deadline, never a blocked request.
+    all_dead_table_is_permanently_exhausted
+      — 4 DEAD rows -> alloc_row() == None forever; no transition
+        resurrects a DEAD row for allocation.
+    draining_row_never_aliases_live_neighbour_generation
+      — row 0 driven to DEAD while row 1 lives: row 1's name, warm
+        flag, and counters untouched.
+    spawn_failure_row_reclaimable_and_cold
+      — failed-spawn path: claimed row stays FREE, clear_tcb_warm
+        marks it cold so the next spawn retypes rather than rebinds.
+    draining_row_keeps_identity_for_tasks_display
+      — name + warm flag survive the drain so `tasks` renders the
+        honest 'draining f=N/8' verdict, cleared only on finish_drain.
+
+VERIFY
+------
+  cargo test --manifest-path init/tests/exec-loader-host/Cargo.toml
+      --release        (from C:\Users\leo1l — neutral cwd)
+      -> 39 passed, 0 failed   [alloc-vs-drain.exec-loader-host.txt]
+  cargo check -p init --target x86_64-unknown-none
+      -> clean; warnings are the pre-existing runtime-symbol lints,
+         none reference the change.
+
+SEMANTICS SUMMARY
+-----------------
+  alloc  : FREE only — DRAINING/DEAD invisible (was already correct).
+  kill   : LIVE -> teardown; DRAINING -> SPAWN_REPLY_DRAINING (new,
+           honest refusal — never a second teardown); FREE/DEAD ->
+           NOT_RUNNING; BAD_INDEX / KILL_FAILED unchanged.
+  saturate: all-non-FREE -> TABLE_FULL, bounded; 250ms sweep drives
+           drains to FREE/DEAD — progress guaranteed by the deadline.

@@ -1,0 +1,483 @@
+//! Acknowledged, serialized x86_64 TLB shootdowns.
+//!
+//! The coordinator is intentionally single-request.  It never exposes a
+//! mutable request to an IPI handler: request fields are atomics, publication
+//! is Release, the handler observes it with Acquire, and acknowledgments use
+//! AcqRel.  This is a conservative broadcast policy over online scheduler
+//! CPUs.  `ACTIVE_VSPACES` remains an observed-CR3 diagnostic, but cannot be
+//! the sole target source while the legacy fast syscall switch publishes CR3
+//! from assembly.  Broadcasting the fixed online set makes that transition
+//! safe without changing scheduler topology.
+
+use crate::mm::address::{PhysAddr, VirtAddr};
+use crate::mm::tlb_protocol::{ShootdownOperation, ShootdownState};
+use crate::mm::tlb_targets::{MAX_TRACKED_CPUS, TRACKED_CPU_MASK};
+use crate::sched::tcb::ThreadState;
+use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use spin::Mutex;
+
+/// There are four scheduler queues.  Do not widen this through the TLB path.
+pub const MAX_ONLINE_TLB_CPUS: usize = 4;
+pub const ONLINE_TLB_CPU_MASK: u64 = (1u64 << MAX_ONLINE_TLB_CPUS) - 1;
+const TLB_IPI_VECTOR: u32 = 251;
+const TLB_ACK_SPIN_LIMIT: usize = 2_000_000;
+
+/// Mask of active CPUs (represented as bits).
+#[derive(Debug)]
+pub struct CpuMask(pub AtomicU64);
+
+impl CpuMask {
+    pub const fn new(val: u64) -> Self {
+        Self(AtomicU64::new(val))
+    }
+    pub fn set(&self, cpu: usize) {
+        self.0.fetch_or(1 << cpu, Ordering::SeqCst);
+    }
+    pub fn clear(&self, cpu: usize) {
+        self.0.fetch_and(!(1 << cpu), Ordering::SeqCst);
+    }
+    pub fn load(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+/// Last CR3 published by each CPU.  It is useful for diagnostics only; target
+/// selection is the documented conservative online-CPU broadcast below.
+pub static ACTIVE_VSPACES: [AtomicU64; MAX_TRACKED_CPUS] = [
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+    AtomicU64::new(0),
+];
+
+/// CPUs which completed AP initialization and can receive the TLB IPI.
+pub static ONLINE_TLB_CPUS: AtomicU64 = AtomicU64::new(0);
+
+/// Local APIC Base Address.
+pub const LAPIC_BASE: u64 = 0xFEE00000;
+
+/// Result used by the VMM to keep reclaim strictly after completion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TlbShootdownError {
+    UnsupportedCpu,
+    TimedOut {
+        id: u64,
+        target_mask: u64,
+        acknowledged_mask: u64,
+    },
+}
+
+/// Serializes initiators only.  IPI handlers never take this lock.
+static TLB_COORDINATOR: Mutex<()> = Mutex::new(());
+static NEXT_SHOOTDOWN_ID: AtomicU64 = AtomicU64::new(0);
+static REQUEST_ID: AtomicU64 = AtomicU64::new(0);
+static REQUEST_VSPACE: AtomicU64 = AtomicU64::new(0);
+static REQUEST_GENERATION: AtomicU64 = AtomicU64::new(0);
+static REQUEST_VIRTUAL_ADDRESS: AtomicU64 = AtomicU64::new(0);
+static REQUEST_PAGE_COUNT: AtomicU64 = AtomicU64::new(0);
+static REQUEST_INITIATOR: AtomicU64 = AtomicU64::new(0);
+static REQUEST_TARGET_MASK: AtomicU64 = AtomicU64::new(0);
+static REQUEST_OPERATION: AtomicU8 = AtomicU8::new(0);
+static ACKNOWLEDGED_MASK: AtomicU64 = AtomicU64::new(0);
+static REQUEST_STATE: AtomicU8 = AtomicU8::new(ShootdownState::Idle as u8);
+
+#[cfg(feature = "r01d-tlb-ack")]
+const R01D_TEST_VA: u64 = 0xFFFF_FF00_4000_0000;
+#[cfg(feature = "r01d-tlb-ack")]
+const R01D_FILL: u64 = 1;
+#[cfg(feature = "r01d-tlb-ack")]
+const R01D_VERIFY: u64 = 2;
+#[cfg(feature = "r01d-tlb-ack")]
+const R01D_DUPLICATE: u64 = 3;
+#[cfg(feature = "r01d-tlb-ack")]
+static R01D_TEST_PHASE: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01d-tlb-ack")]
+static R01D_TEST_EXPECTED: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01d-tlb-ack")]
+static R01D_TEST_READ_MASK: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01d-tlb-ack")]
+static R01D_TEST_BAD_READ_MASK: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01d-tlb-ack")]
+static R01D_TEST_DUPLICATE_MASK: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01d-tlb-ack")]
+static R01D_TEST_STALE_IPIS: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01d-tlb-ack-timeout")]
+static R01D_TEST_WITHHOLD_CPU: AtomicU64 = AtomicU64::new(u64::MAX);
+
+/// Get the current CPU ID by reading the Local APIC ID register.
+pub fn cpu_id() -> usize {
+    unsafe {
+        let lapic = (LAPIC_BASE + crate::mm::address::DIRECT_MAP_OFFSET) as *const u32;
+        let id_reg = lapic.add(0x20 / 4).read_volatile();
+        (id_reg >> 24) as usize
+    }
+}
+
+/// Register an initialized scheduler CPU and publish the CR3 it currently
+/// executes.  AP boot calls this before enabling interrupts.
+pub fn register_online_cpu(cpu: usize, pml4: PhysAddr) -> Result<(), TlbShootdownError> {
+    let bit = cpu_bit(cpu).ok_or(TlbShootdownError::UnsupportedCpu)?;
+    ACTIVE_VSPACES[cpu].store(pml4.as_u64(), Ordering::Release);
+    ONLINE_TLB_CPUS.fetch_or(bit, Ordering::Release);
+    Ok(())
+}
+
+/// Update the diagnostic active-CR3 record after a Rust-managed CR3 switch.
+pub fn publish_active_vspace(cpu: usize, pml4: PhysAddr) {
+    if cpu < MAX_TRACKED_CPUS {
+        ACTIVE_VSPACES[cpu].store(pml4.as_u64(), Ordering::Release);
+    }
+}
+
+/// Send a TLB shootdown IPI to a target CPU.
+pub unsafe fn send_tlb_shootdown_ipi(apic_id: u8) {
+    let lapic = (LAPIC_BASE + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+    unsafe {
+        while lapic.add(0x300 / 4).read_volatile() & (1 << 12) != 0 {}
+        lapic.add(0x310 / 4).write_volatile((apic_id as u32) << 24);
+        lapic.add(0x300 / 4).write_volatile(TLB_IPI_VECTOR);
+    }
+}
+
+/// The acknowledged replacement for the previous fire-and-forget shootdown.
+/// A successful return authorizes callers to reclaim a removed leaf frame.
+pub fn flush_vspace_invalidations_batched(
+    pml4: PhysAddr,
+    pages: &[VirtAddr],
+    operation: ShootdownOperation,
+) -> Result<(), TlbShootdownError> {
+    if pages.is_empty() {
+        return Ok(());
+    }
+    let initiator = cpu_id();
+    let local_bit = cpu_bit(initiator).ok_or(TlbShootdownError::UnsupportedCpu)?;
+    let _serial = TLB_COORDINATOR.lock();
+
+    // Online CPUs are fixed to the current four scheduler queues and filtered
+    // again against the active-VSpace registry width.  A CPU that changes CR3
+    // during this operation is still a target, which is conservative and safe.
+    let mut target_mask =
+        ONLINE_TLB_CPUS.load(Ordering::Acquire) & ONLINE_TLB_CPU_MASK & TRACKED_CPU_MASK;
+    target_mask |= local_bit;
+
+    let id = next_nonzero_id();
+    REQUEST_ID.store(id, Ordering::Relaxed);
+    REQUEST_VSPACE.store(pml4.as_u64(), Ordering::Relaxed);
+    REQUEST_GENERATION.store(id, Ordering::Relaxed);
+    REQUEST_VIRTUAL_ADDRESS.store(pages[0].as_u64(), Ordering::Relaxed);
+    REQUEST_PAGE_COUNT.store(pages.len() as u64, Ordering::Relaxed);
+    REQUEST_INITIATOR.store(initiator as u64, Ordering::Relaxed);
+    REQUEST_TARGET_MASK.store(target_mask, Ordering::Relaxed);
+    REQUEST_OPERATION.store(operation as u8, Ordering::Relaxed);
+    ACKNOWLEDGED_MASK.store(0, Ordering::Relaxed);
+    REQUEST_STATE.store(ShootdownState::Preparing as u8, Ordering::Relaxed);
+
+    local_invalidate(pages);
+    // All request fields above happen-before a handler that observes Published.
+    REQUEST_STATE.store(ShootdownState::Published as u8, Ordering::Release);
+    r01d_trace("TLB_PUBLISH", id, pml4, initiator, target_mask);
+
+    for cpu in 0..MAX_ONLINE_TLB_CPUS {
+        let bit = 1u64 << cpu;
+        if cpu != initiator && target_mask & bit != 0 {
+            r01d_trace("TLB_IPI_SEND", id, pml4, cpu, target_mask);
+            unsafe { send_tlb_shootdown_ipi(cpu as u8) };
+        }
+    }
+
+    REQUEST_STATE.store(ShootdownState::IpisSent as u8, Ordering::Release);
+    acknowledge_local(id, initiator, target_mask);
+    r01d_trace(
+        "TLB_LOCAL_INVALIDATE",
+        id,
+        pml4,
+        initiator,
+        ACKNOWLEDGED_MASK.load(Ordering::Acquire),
+    );
+    REQUEST_STATE.store(ShootdownState::WaitingForAcks as u8, Ordering::Release);
+
+    for _ in 0..TLB_ACK_SPIN_LIMIT {
+        let acknowledged = ACKNOWLEDGED_MASK.load(Ordering::Acquire);
+        if acknowledged == target_mask {
+            REQUEST_STATE.store(ShootdownState::Completed as u8, Ordering::Release);
+            r01d_trace("TLB_COMPLETE", id, pml4, initiator, acknowledged);
+            mark_inactive_threads_stale(pml4);
+            return Ok(());
+        }
+        core::hint::spin_loop();
+    }
+
+    let acknowledged = ACKNOWLEDGED_MASK.load(Ordering::Acquire);
+    REQUEST_STATE.store(ShootdownState::TimedOut as u8, Ordering::Release);
+    r01d_trace("TLB_TIMEOUT", id, pml4, initiator, acknowledged);
+    Err(TlbShootdownError::TimedOut {
+        id,
+        target_mask,
+        acknowledged_mask: acknowledged,
+    })
+}
+
+/// IPI context: acquire the published request, invalidate locally, then emit
+/// at most one bit for the request ID.  No lock or serial logging is used here.
+pub fn handle_tlb_shootdown_ipi() {
+    let state = REQUEST_STATE.load(Ordering::Acquire);
+    if state != ShootdownState::Published as u8
+        && state != ShootdownState::IpisSent as u8
+        && state != ShootdownState::WaitingForAcks as u8
+    {
+        #[cfg(feature = "r01d-tlb-ack")]
+        R01D_TEST_STALE_IPIS.fetch_add(1, Ordering::Relaxed);
+        return;
+    }
+    let id = REQUEST_ID.load(Ordering::Acquire);
+    let cpu = cpu_id();
+    let Some(bit) = cpu_bit(cpu) else { return };
+    let target_mask = REQUEST_TARGET_MASK.load(Ordering::Acquire);
+    if target_mask & bit == 0 {
+        return;
+    }
+    #[cfg(feature = "r01d-tlb-ack-timeout")]
+    if R01D_TEST_WITHHOLD_CPU.load(Ordering::Acquire) == cpu as u64 {
+        return;
+    }
+
+    unsafe {
+        let cr3: u64;
+        core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+        core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack));
+    }
+    r01d_remote_fixture_read(cpu, bit);
+    acknowledge_local(id, cpu, target_mask);
+    #[cfg(feature = "r01d-tlb-ack")]
+    if R01D_TEST_PHASE.load(Ordering::Acquire) == R01D_DUPLICATE {
+        acknowledge_local(id, cpu, target_mask);
+    }
+}
+
+fn local_invalidate(pages: &[VirtAddr]) {
+    for &page in pages {
+        unsafe {
+            core::arch::asm!("invlpg [{}]", in(reg) page.as_u64(), options(nostack, preserves_flags));
+        }
+    }
+}
+
+fn acknowledge_local(id: u64, cpu: usize, target_mask: u64) {
+    let Some(bit) = cpu_bit(cpu) else { return };
+    if REQUEST_ID.load(Ordering::Acquire) != id || target_mask & bit == 0 {
+        return;
+    }
+    let previous = ACKNOWLEDGED_MASK.fetch_or(bit, Ordering::AcqRel);
+    #[cfg(feature = "r01d-tlb-ack")]
+    if previous & bit != 0 {
+        R01D_TEST_DUPLICATE_MASK.fetch_or(bit, Ordering::Release);
+    }
+}
+
+fn mark_inactive_threads_stale(pml4: PhysAddr) {
+    for idx in 0..crate::sched::scheduler::MAX_THREADS {
+        let mut thread = crate::sched::scheduler::THREADS[idx].lock();
+        if let Some(ref mut entry) = *thread {
+            if entry.tcb.vspace_root == pml4 && entry.tcb.state != ThreadState::Running {
+                entry.tcb.tlb_stale.store(true, Ordering::Release);
+            }
+        }
+    }
+}
+
+fn cpu_bit(cpu: usize) -> Option<u64> {
+    (cpu < MAX_ONLINE_TLB_CPUS).then(|| 1u64 << cpu)
+}
+
+fn next_nonzero_id() -> u64 {
+    loop {
+        let id = NEXT_SHOOTDOWN_ID
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_add(1);
+        if id != 0 {
+            return id;
+        }
+    }
+}
+
+#[cfg(feature = "r01d-tlb-ack")]
+fn r01d_remote_fixture_read(cpu: usize, bit: u64) {
+    let phase = R01D_TEST_PHASE.load(Ordering::Acquire);
+    if phase == 0 {
+        return;
+    }
+    let observed = unsafe { (R01D_TEST_VA as *const u64).read_volatile() };
+    if observed != R01D_TEST_EXPECTED.load(Ordering::Acquire) {
+        R01D_TEST_BAD_READ_MASK.fetch_or(bit, Ordering::Release);
+    }
+    R01D_TEST_READ_MASK.fetch_or(bit, Ordering::Release);
+    let _ = cpu;
+}
+
+#[cfg(not(feature = "r01d-tlb-ack"))]
+#[inline]
+fn r01d_remote_fixture_read(_cpu: usize, _bit: u64) {}
+
+/// Disposable runtime fixture.  It uses two test-owned frames and a previously
+/// unmapped kernel VA.  Each remote CPU first fills a TLB entry for frame A;
+/// after the PTE changes to frame B, the IPI handler reloads CR3 and must read
+/// B.  Frames are freed only after the acknowledged final unmap.
+#[cfg(feature = "r01d-tlb-ack")]
+pub fn run_r01d_runtime_smoke() {
+    use crate::mm::address::DIRECT_MAP_OFFSET;
+    use crate::mm::vmm::{PageFlags, VMM};
+
+    let remote_mask = ONLINE_TLB_CPUS.load(Ordering::Acquire) & ONLINE_TLB_CPU_MASK & !1;
+    assert!(
+        remote_mask & (1 << 3) != 0,
+        "[R01D] AP3 is required for the two-CPU fixture"
+    );
+    let frame_a = crate::mm::pmm::PMM
+        .lock()
+        .allocate(0)
+        .expect("[R01D] frame A allocation");
+    let frame_b = crate::mm::pmm::PMM
+        .lock()
+        .allocate(0)
+        .expect("[R01D] frame B allocation");
+    unsafe {
+        ((frame_a.as_u64() + DIRECT_MAP_OFFSET) as *mut u64).write_volatile(0xA11C_E001_A11C_E001);
+        ((frame_b.as_u64() + DIRECT_MAP_OFFSET) as *mut u64).write_volatile(0xB22D_E002_B22D_E002);
+    }
+
+    let test_va = VirtAddr::new(R01D_TEST_VA);
+    let flags = PageFlags::KERNEL_DATA;
+    let root = crate::mm::vmm::active_pml4();
+    let mut vmm = VMM.lock();
+    assert!(
+        vmm.translate(test_va).is_none(),
+        "[R01D] fixture VA already mapped"
+    );
+
+    R01D_TEST_BAD_READ_MASK.store(0, Ordering::Release);
+    R01D_TEST_READ_MASK.store(0, Ordering::Release);
+    R01D_TEST_EXPECTED.store(0xA11C_E001_A11C_E001, Ordering::Release);
+    R01D_TEST_PHASE.store(R01D_FILL, Ordering::Release);
+    vmm.map_page(test_va, frame_a, flags);
+    assert_eq!(
+        R01D_TEST_BAD_READ_MASK.load(Ordering::Acquire),
+        0,
+        "[R01D] remote CPU observed wrong frame A pattern"
+    );
+    assert_eq!(
+        R01D_TEST_READ_MASK.load(Ordering::Acquire) & remote_mask,
+        remote_mask,
+        "[R01D] not every online remote CPU filled the fixture TLB"
+    );
+    crate::serial_println!("[R01D] local shootdown passed");
+    crate::serial_println!("[R01D] two-cpu acknowledged shootdown passed");
+
+    R01D_TEST_BAD_READ_MASK.store(0, Ordering::Release);
+    R01D_TEST_READ_MASK.store(0, Ordering::Release);
+    R01D_TEST_EXPECTED.store(0xB22D_E002_B22D_E002, Ordering::Release);
+    R01D_TEST_PHASE.store(R01D_VERIFY, Ordering::Release);
+    vmm.map_page(test_va, frame_b, flags);
+    assert_eq!(
+        unsafe { (R01D_TEST_VA as *const u64).read_volatile() },
+        0xB22D_E002_B22D_E002
+    );
+    assert_eq!(
+        R01D_TEST_BAD_READ_MASK.load(Ordering::Acquire),
+        0,
+        "[R01D] stale translation survived remote invalidation"
+    );
+    assert_eq!(
+        R01D_TEST_READ_MASK.load(Ordering::Acquire) & remote_mask,
+        remote_mask,
+        "[R01D] a remote CPU missed the new translation"
+    );
+    crate::serial_println!("[R01D] stale translation eliminated");
+
+    R01D_TEST_DUPLICATE_MASK.store(0, Ordering::Release);
+    R01D_TEST_PHASE.store(R01D_DUPLICATE, Ordering::Release);
+    vmm.map_page(test_va, frame_b, flags);
+    assert_eq!(
+        R01D_TEST_DUPLICATE_MASK.load(Ordering::Acquire) & remote_mask,
+        remote_mask,
+        "[R01D] duplicate ACK was not contained on every remote CPU"
+    );
+    unsafe { send_tlb_shootdown_ipi(3) };
+    for _ in 0..100_000 {
+        core::hint::spin_loop();
+    }
+    assert!(
+        R01D_TEST_STALE_IPIS.load(Ordering::Acquire) != 0,
+        "[R01D] stale completed-request IPI was not contained"
+    );
+    crate::serial_println!("[R01D] duplicate and stale acknowledgments contained");
+
+    R01D_TEST_PHASE.store(0, Ordering::Release);
+    let unmapped = vmm.unmap_page(test_va).expect("[R01D] fixture final unmap");
+    assert_eq!(unmapped, frame_b);
+    drop(vmm);
+    crate::mm::pmm::PMM.lock().free(frame_a, 0);
+    crate::mm::pmm::PMM.lock().free(frame_b, 0);
+    crate::serial_println!(
+        "[R01D] fixture reclaim occurred after acknowledged completion root={:#x}",
+        root.as_u64()
+    );
+}
+
+/// A separate, intentionally terminal fault-injection boot.  It changes no
+/// mapping and frees no frame: AP3 withholds its ACK, the coordinator enters
+/// TimedOut, the marker is emitted, and the kernel halts rather than resuming
+/// with an unproven global revocation.
+#[cfg(feature = "r01d-tlb-ack-timeout")]
+pub fn run_r01d_timeout_smoke() -> ! {
+    let ap3 = 3usize;
+    assert!(
+        ONLINE_TLB_CPUS.load(Ordering::Acquire) & (1 << ap3) != 0,
+        "[R01D] timeout fixture requires AP3"
+    );
+    R01D_TEST_WITHHOLD_CPU.store(ap3 as u64, Ordering::Release);
+    let result = flush_vspace_invalidations_batched(
+        crate::mm::vmm::active_pml4(),
+        &[VirtAddr::new(R01D_TEST_VA)],
+        ShootdownOperation::Unmap,
+    );
+    R01D_TEST_WITHHOLD_CPU.store(u64::MAX, Ordering::Release);
+    match result {
+        Err(TlbShootdownError::TimedOut {
+            target_mask,
+            acknowledged_mask,
+            ..
+        }) if target_mask & (1 << ap3) != 0 && acknowledged_mask & (1 << ap3) == 0 => {
+            crate::serial_println!("[R01D] timeout prevented unsafe reclamation");
+            panic!("[R01D] controlled timeout leaves reclamation forbidden; halting by contract");
+        }
+        other => panic!("[R01D] timeout fixture produced unsafe result: {:?}", other),
+    }
+}
+
+#[cfg(feature = "r01d-tlb-ack")]
+fn r01d_trace(event: &str, id: u64, vspace: PhysAddr, cpu: usize, mask: u64) {
+    if R01D_TEST_PHASE.load(Ordering::Acquire) == 0 {
+        return;
+    }
+    crate::serial_println!(
+        "[R01D] {} sequence={} shootdown_id={} vspace_id={:#x} generation={} initiator_or_target_cpu={} target_mask={:#x} ack_mask={:#x} va={:#x} op={}",
+        event,
+        id,
+        id,
+        vspace.as_u64(),
+        id,
+        cpu,
+        REQUEST_TARGET_MASK.load(Ordering::Acquire),
+        mask,
+        REQUEST_VIRTUAL_ADDRESS.load(Ordering::Acquire),
+        REQUEST_OPERATION.load(Ordering::Acquire)
+    );
+}
+
+#[cfg(not(feature = "r01d-tlb-ack"))]
+#[inline]
+fn r01d_trace(_event: &str, _id: u64, _vspace: PhysAddr, _cpu: usize, _mask: u64) {}

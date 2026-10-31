@@ -1,0 +1,10 @@
+=== (5) verification ===
+MAIN porcelain count: 0
+MAIN HEAD: c63927e9c89fafd6459b513454129693ce4eff02
+frozen branch ahead of master (commits): 1
+frozen commit: 0956f7229b19813e8000e05fa6ece3698e1814a3 wip: preserve pre-closure Phase 4 in-flight work (unreviewed, frozen)
+=== manifest vs committed content ===
+manifest-match ok=22 bad=0
+=== git status full (MAIN) ===
+=== git status full (worktree phase1-integration) ===
+3

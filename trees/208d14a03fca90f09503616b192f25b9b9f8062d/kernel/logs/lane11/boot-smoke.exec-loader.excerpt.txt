@@ -1,0 +1,21 @@
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15667200 bytes at phys 0xac4b000
+[SCHED] Scheduler initialized with boot/idle thread
+[ELF] Loading segment: VAddr 0x400000 - 0x50c516 (269 pages) flags: P|U
+[ELF] Loading segment: VAddr 0x50d000 - 0x536e88 (42 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x536e88 - 0x537100 (2 pages) flags: P|W|U|NX
+[LOADER] Process spawned and scheduled
+[SCHED] Scheduler started — preemptive multitasking active
+[init] Initramfs loaded successfully at ring 3!
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[INIT] agent registry spawned
+[INIT] registry up
+[registry] reply-failure tolerated: re-arming receive
+[REG] reply-failure tolerated: PASS
+[init] Found and spawning 'llm_agent.elf'...
+[INIT] agent llm_agent spawned
+[init] Found and spawning 'vision_agent.elf'...
+[llm_agent] Booting...
+[llm_agent] Heap initialized (pre-provisioned)!
+[INIT] agent vision_agent spawned
+[vision_agent] Booting...
+[vision_agent] Heap initialized (pre-provisioned)!

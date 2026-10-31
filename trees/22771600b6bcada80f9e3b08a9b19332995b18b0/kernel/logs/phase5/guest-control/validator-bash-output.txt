@@ -1,0 +1,17 @@
+VERIDIANOS PHASE 5 GUEST-CONTROL VALIDATOR
+CHECK-1 lineage phase5-guest-control from phase5-reconciled bfe2b2f ancestor: PASS
+CHECK-2 provenance sealed sandbox HEAD b82993ae in STEP-0-REPORT: PASS
+CHECK-3 builds default + guest-control rc=0: PASS
+CHECK-4 worktree porcelain clean: PASS
+CHECK-5 forbid(unsafe_code) in wire.rs and state.rs: PASS
+CHECK-6 no std/alloc in non-test code (wire.rs + state.rs): PASS
+CHECK-7 no guest_control_wire residual refs in state.rs: PASS
+CHECK-8 no proptest refs in state.rs: PASS
+CHECK-9 fuzz replay 10 harnesses 0 crashes MANIFEST verified: PASS
+CHECK-10 negative fail-closed tests pass: PASS
+CHECK-11 kernel fuzz harness >=1M iters / 0 crashes MANIFEST verified: PASS
+CHECK-12 WS4-CANON-1 23/23 green: PASS
+CHECK-13 host suite accounting 122 passed / 0 failed / 0 ignored: PASS
+CHECK-14 C-6 Cargo.lock unchanged (git diff --exit-code rc=0): PASS
+VERDICT: PHASE 5 GUEST-CONTROL VALIDATION PASS
+EXIT: 0

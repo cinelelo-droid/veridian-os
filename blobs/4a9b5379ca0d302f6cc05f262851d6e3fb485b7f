@@ -1,0 +1,16 @@
+set -e
+cd third_party/linux
+make CC=gcc-12 HOSTCC=gcc-12 defconfig
+make CC=gcc-12 HOSTCC=gcc-12 kvm_guest.config
+scripts/config --disable FORTIFY_SOURCE
+scripts/config --set-str SYSTEM_TRUSTED_KEYS ''
+scripts/config --set-str SYSTEM_REVOCATION_KEYS ''
+scripts/config --disable DEBUG_INFO_BTF
+scripts/config --disable NETFILTER_XT_TARGET_TCPMSS
+scripts/config --disable NETFILTER_XT_MATCH_TCPMSS
+scripts/config --disable NETFILTER_XT_TARGET_HL
+scripts/config --disable NETFILTER_XT_MATCH_HL
+scripts/config --disable NETFILTER_XT_TARGET_DSCP
+scripts/config --disable NETFILTER_XT_MATCH_DSCP
+make CC=gcc-12 HOSTCC=gcc-12 olddefconfig
+make CC=gcc-12 HOSTCC=gcc-12 -j$(nproc) bzImage vmlinux

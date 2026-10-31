@@ -1,0 +1,10 @@
+set -e
+cd third_party/linux
+make defconfig
+make kvm_guest.config
+scripts/config --disable FORTIFY_SOURCE
+scripts/config --set-str SYSTEM_TRUSTED_KEYS ''
+scripts/config --set-str SYSTEM_REVOCATION_KEYS ''
+scripts/config --disable DEBUG_INFO_BTF
+make olddefconfig
+make -j12 bzImage vmlinux

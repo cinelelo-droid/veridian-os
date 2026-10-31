@@ -1,0 +1,5 @@
+# Corpus fixtures are byte-exact: parser tests assert exact error offsets,
+# so checkout must never line-ending-convert them (autocrlf on Windows
+# would silently shift every byte offset after the first line).
+corpus/** -text
+corpus/** eol=lf

@@ -1,0 +1,48 @@
+# Ring 0 component inventory
+> Escopo: baseline documental R0.0 do checkout auditado. Evidencia: codigo, feature gates, testes, scripts, logs e commits atuais. Limitacoes e decisoes pendentes sao explicitas neste documento. Atualizar quando a responsabilidade privilegiada, a evidencia ou o contrato referido mudar.
+
+## Objetivo
+
+Manter inventário permanente do Ring 0 com classes A–F e gates de evidência.
+
+## Estado e âmbito
+
+Baseline inicial: nenhum componente recebeu A. Classes: A consolidado e usado; B funcional mas incompleto; C experimental; D scaffolding; E obsoleto/aparentemente não usado; F indeterminado.
+
+| Componente | Classe | Ficheiros | Boot normal | Feature gate | Testes | Unsafe | Próximo gate |
+| --- | ---: | --- | --- | --- | ---: | --- |
+| Boot/loader | B | main.rs, loader/* | Sim | nenhum | build | 20 | run reproduzível |
+| CPU/GDT/TSS/IDT | B | arch/x86_64/* | Sim | nenhum | build | alto | fault tests |
+| APIC/timer | B | smp.rs, timer.rs | Sim | nenhum | nenhum | 33 | topologia ACPI |
+| PMM/VMM | B | mm/pmm.rs, vmm.rs | Sim | nenhum | build | 23 | stress MM |
+| TLB | C | mm/tlb.rs | Sim | nenhum | nenhum | 5 | acks/PCID |
+| Scheduler/TCB | B | sched/* | Sim | nenhum | gated | 20 | stress SMP |
+| Capabilities | B | cap/* | Sim | nenhum | gated | 2 | lifecycle tests |
+| IPC/notifications | B | ipc/*, syscall | Sim | nenhum | gated | 0 | timeout/PI |
+| ELF/initramfs | B | loader/* | Sim | nenhum | build | 9 | Ring 3 loader |
+| FPU/context | B | context.rs | Sim | nenhum | nenhum | 19 | SIMD switching |
+| ACPI/PCI | B | acpi/*, pci/* | Não | acpi,pci | build | 10 | MADT/caps |
+| IOMMU | C | iommu/* | Não | iommu* | build | 8 | DMA maps |
+| VMX/EPT | C | vmx.rs | Não | hypervisor-vmx | build | 108 | Intel run |
+| SVM/NPT | C | svm.rs | Não | hypervisor-svm | histórico | 47 | current run/init |
+| Common VMM API | D | hypervisor/backend.rs | Não | hypervisor-common | nenhum | 0 | vCPU objects |
+| Device ownership | D | ausente | Não | n/a | nenhum | 0 | design/ABI |
+| Serial/framebuffer | B | serial.rs, framebuffer.rs | Sim | nenhum | histórico | 20 | Ring 3 services |
+| Panic/hardening | C | panic.rs, handlers | Sim | nenhum | nenhum | 2+ | threat tests |
+
+## Especificidade e limitações
+
+Intel: VMX/EPT. AMD: SVM/NPT e AMD-Vi. Genérico: ACPI, PCI, cap, IPC, MM e scheduler. Há conflito de limites: quatro scheduler queues contra oito ACTIVE_VSPACES em mm/tlb.rs:27-37; AP IDs e policy Navi33 são específicos da máquina.
+
+## Decisões pendentes e atualização
+
+Marcar E/F só após reachability audit. Atualizar por módulo, feature, teste, unsafe ou migração Ring 3; não promover para A sem runtime e cobertura fortes.
+
+## R0.1A validation update
+
+Fourteen host-deterministic tests now exercise production-linked capability
+derivation/revocation, IPC and notification queue transitions, scheduler
+placement state transitions, and TLB remote-target selection. This does not
+change component classes: CSpace syscall authorization, live SMP migration,
+APIC IPI acknowledgement, and hardware runtime behavior remain outside the
+finite model evidence.

@@ -1,0 +1,1390 @@
+//! Intel VMX bring-up for the explicit hypervisor smoke path.
+//!
+//! This module is compiled only behind the `hypervisor` feature. The default
+//! boot path never probes VMX, toggles CR4.VMXE, writes VMX MSRs, or executes
+//! VMX instructions.
+
+#![allow(dead_code)]
+
+use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
+use crate::mm::pmm::PMM;
+use core::arch::asm;
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use spin::Mutex;
+
+const IA32_FEATURE_CONTROL: u32 = 0x0000_003a;
+const IA32_FS_BASE: u32 = 0xc000_0100;
+const IA32_GS_BASE: u32 = 0xc000_0101;
+
+const IA32_VMX_BASIC: u32 = 0x0000_0480;
+const IA32_VMX_PINBASED_CTLS: u32 = 0x0000_0481;
+const IA32_VMX_PROCBASED_CTLS: u32 = 0x0000_0482;
+const IA32_VMX_EXIT_CTLS: u32 = 0x0000_0483;
+const IA32_VMX_ENTRY_CTLS: u32 = 0x0000_0484;
+const IA32_VMX_CR0_FIXED0: u32 = 0x0000_0486;
+const IA32_VMX_CR0_FIXED1: u32 = 0x0000_0487;
+const IA32_VMX_CR4_FIXED0: u32 = 0x0000_0488;
+const IA32_VMX_CR4_FIXED1: u32 = 0x0000_0489;
+const IA32_VMX_PROCBASED_CTLS2: u32 = 0x0000_048b;
+const IA32_VMX_EPT_VPID_CAP: u32 = 0x0000_048c;
+const IA32_VMX_TRUE_PINBASED_CTLS: u32 = 0x0000_048d;
+const IA32_VMX_TRUE_PROCBASED_CTLS: u32 = 0x0000_048e;
+const IA32_VMX_TRUE_EXIT_CTLS: u32 = 0x0000_048f;
+const IA32_VMX_TRUE_ENTRY_CTLS: u32 = 0x0000_0490;
+
+const CR0_PE: u64 = 1 << 0;
+const CR0_NE: u64 = 1 << 5;
+const CR0_PG: u64 = 1 << 31;
+const CR4_VMXE: u64 = 1 << 13;
+
+const FEATURE_CONTROL_LOCK: u64 = 1 << 0;
+const FEATURE_CONTROL_VMXON_OUTSIDE_SMX: u64 = 1 << 2;
+const VMX_BASIC_TRUE_CTLS: u64 = 1 << 55;
+
+const CPU_BASED_HLT_EXITING: u32 = 1 << 7;
+const CPU_BASED_CPUID_EXITING: u32 = 1 << 21;
+const CPU_BASED_UNCOND_IO_EXITING: u32 = 1 << 24;
+const CPU_BASED_ACTIVATE_SECONDARY_CONTROLS: u32 = 1 << 31;
+const SECONDARY_ENABLE_EPT: u32 = 1 << 1;
+const SECONDARY_UNRESTRICTED_GUEST: u32 = 1 << 7;
+const VM_EXIT_HOST_ADDRESS_SPACE_SIZE: u32 = 1 << 9;
+
+const EPT_CAP_4_LEVEL_WALK: u64 = 1 << 6;
+const EPT_CAP_MEMORY_TYPE_WB: u64 = 1 << 14;
+const EPT_CAP_AD_BITS: u64 = 1 << 21;
+const EPT_READ: u64 = 1 << 0;
+const EPT_WRITE: u64 = 1 << 1;
+const EPT_EXEC: u64 = 1 << 2;
+const EPT_MEMORY_TYPE_WB: u64 = 6 << 3;
+const EPT_ADDR_MASK: u64 = 0x000f_ffff_ffff_f000;
+const EPTP_WB: u64 = 6;
+const EPTP_4_LEVEL: u64 = 3 << 3;
+const EPTP_ENABLE_AD: u64 = 1 << 6;
+
+const VMCS_CTRL_PIN_BASED: u64 = 0x4000;
+const VMCS_CTRL_CPU_BASED: u64 = 0x4002;
+const VMCS_CTRL_EXCEPTION_BITMAP: u64 = 0x4004;
+const VMCS_CTRL_PAGE_FAULT_ERROR_CODE_MASK: u64 = 0x4006;
+const VMCS_CTRL_PAGE_FAULT_ERROR_CODE_MATCH: u64 = 0x4008;
+const VMCS_CTRL_CR3_TARGET_COUNT: u64 = 0x400a;
+const VMCS_CTRL_VM_EXIT_CONTROLS: u64 = 0x400c;
+const VMCS_CTRL_VM_EXIT_MSR_STORE_COUNT: u64 = 0x400e;
+const VMCS_CTRL_VM_EXIT_MSR_LOAD_COUNT: u64 = 0x4010;
+const VMCS_CTRL_VM_ENTRY_CONTROLS: u64 = 0x4012;
+const VMCS_CTRL_VM_ENTRY_MSR_LOAD_COUNT: u64 = 0x4014;
+const VMCS_CTRL_VM_ENTRY_INTR_INFO: u64 = 0x4016;
+const VMCS_CTRL_VM_ENTRY_EXCEPTION_ERROR_CODE: u64 = 0x4018;
+const VMCS_CTRL_VM_ENTRY_INSTRUCTION_LEN: u64 = 0x401a;
+const VMCS_CTRL_TPR_THRESHOLD: u64 = 0x401c;
+const VMCS_CTRL_SECONDARY_CPU_BASED: u64 = 0x401e;
+const VMCS_CTRL_EPT_POINTER: u64 = 0x201a;
+const VMCS_CTRL_CR0_GUEST_HOST_MASK: u64 = 0x6000;
+const VMCS_CTRL_CR4_GUEST_HOST_MASK: u64 = 0x6002;
+const VMCS_CTRL_CR0_READ_SHADOW: u64 = 0x6004;
+const VMCS_CTRL_CR4_READ_SHADOW: u64 = 0x6006;
+
+const VMCS_RO_GUEST_PHYSICAL_ADDRESS: u64 = 0x2400;
+const VMCS_RO_VM_INSTRUCTION_ERROR: u64 = 0x4400;
+const VMCS_RO_VM_EXIT_REASON: u64 = 0x4402;
+const VMCS_RO_VM_EXIT_INSTRUCTION_LEN: u64 = 0x440c;
+const VMCS_RO_EXIT_QUALIFICATION: u64 = 0x6400;
+
+const VMCS_GUEST_ES_SELECTOR: u64 = 0x0800;
+const VMCS_GUEST_CS_SELECTOR: u64 = 0x0802;
+const VMCS_GUEST_SS_SELECTOR: u64 = 0x0804;
+const VMCS_GUEST_DS_SELECTOR: u64 = 0x0806;
+const VMCS_GUEST_FS_SELECTOR: u64 = 0x0808;
+const VMCS_GUEST_GS_SELECTOR: u64 = 0x080a;
+const VMCS_GUEST_LDTR_SELECTOR: u64 = 0x080c;
+const VMCS_GUEST_TR_SELECTOR: u64 = 0x080e;
+const VMCS_GUEST_ES_LIMIT: u64 = 0x4800;
+const VMCS_GUEST_CS_LIMIT: u64 = 0x4802;
+const VMCS_GUEST_SS_LIMIT: u64 = 0x4804;
+const VMCS_GUEST_DS_LIMIT: u64 = 0x4806;
+const VMCS_GUEST_FS_LIMIT: u64 = 0x4808;
+const VMCS_GUEST_GS_LIMIT: u64 = 0x480a;
+const VMCS_GUEST_LDTR_LIMIT: u64 = 0x480c;
+const VMCS_GUEST_TR_LIMIT: u64 = 0x480e;
+const VMCS_GUEST_GDTR_LIMIT: u64 = 0x4810;
+const VMCS_GUEST_IDTR_LIMIT: u64 = 0x4812;
+const VMCS_GUEST_ES_AR: u64 = 0x4814;
+const VMCS_GUEST_CS_AR: u64 = 0x4816;
+const VMCS_GUEST_SS_AR: u64 = 0x4818;
+const VMCS_GUEST_DS_AR: u64 = 0x481a;
+const VMCS_GUEST_FS_AR: u64 = 0x481c;
+const VMCS_GUEST_GS_AR: u64 = 0x481e;
+const VMCS_GUEST_LDTR_AR: u64 = 0x4820;
+const VMCS_GUEST_TR_AR: u64 = 0x4822;
+const VMCS_GUEST_INTERRUPTIBILITY: u64 = 0x4824;
+const VMCS_GUEST_ACTIVITY_STATE: u64 = 0x4826;
+const VMCS_GUEST_SMBASE: u64 = 0x4828;
+const VMCS_GUEST_SYSENTER_CS: u64 = 0x482a;
+const VMCS_GUEST_VMCS_LINK_POINTER: u64 = 0x2800;
+const VMCS_GUEST_DEBUGCTL: u64 = 0x2802;
+const VMCS_GUEST_PAT: u64 = 0x2804;
+const VMCS_GUEST_EFER: u64 = 0x2806;
+const VMCS_GUEST_CR0: u64 = 0x6800;
+const VMCS_GUEST_CR3: u64 = 0x6802;
+const VMCS_GUEST_CR4: u64 = 0x6804;
+const VMCS_GUEST_ES_BASE: u64 = 0x6806;
+const VMCS_GUEST_CS_BASE: u64 = 0x6808;
+const VMCS_GUEST_SS_BASE: u64 = 0x680a;
+const VMCS_GUEST_DS_BASE: u64 = 0x680c;
+const VMCS_GUEST_FS_BASE: u64 = 0x680e;
+const VMCS_GUEST_GS_BASE: u64 = 0x6810;
+const VMCS_GUEST_LDTR_BASE: u64 = 0x6812;
+const VMCS_GUEST_TR_BASE: u64 = 0x6814;
+const VMCS_GUEST_GDTR_BASE: u64 = 0x6816;
+const VMCS_GUEST_IDTR_BASE: u64 = 0x6818;
+const VMCS_GUEST_DR7: u64 = 0x681a;
+const VMCS_GUEST_RSP: u64 = 0x681c;
+const VMCS_GUEST_RIP: u64 = 0x681e;
+const VMCS_GUEST_RFLAGS: u64 = 0x6820;
+const VMCS_GUEST_PENDING_DEBUG_EXCEPTIONS: u64 = 0x6822;
+const VMCS_GUEST_SYSENTER_ESP: u64 = 0x6824;
+const VMCS_GUEST_SYSENTER_EIP: u64 = 0x6826;
+
+const VMCS_HOST_ES_SELECTOR: u64 = 0x0c00;
+const VMCS_HOST_CS_SELECTOR: u64 = 0x0c02;
+const VMCS_HOST_SS_SELECTOR: u64 = 0x0c04;
+const VMCS_HOST_DS_SELECTOR: u64 = 0x0c06;
+const VMCS_HOST_FS_SELECTOR: u64 = 0x0c08;
+const VMCS_HOST_GS_SELECTOR: u64 = 0x0c0a;
+const VMCS_HOST_TR_SELECTOR: u64 = 0x0c0c;
+const VMCS_HOST_SYSENTER_CS: u64 = 0x4c00;
+const VMCS_HOST_CR0: u64 = 0x6c00;
+const VMCS_HOST_CR3: u64 = 0x6c02;
+const VMCS_HOST_CR4: u64 = 0x6c04;
+const VMCS_HOST_FS_BASE: u64 = 0x6c06;
+const VMCS_HOST_GS_BASE: u64 = 0x6c08;
+const VMCS_HOST_TR_BASE: u64 = 0x6c0a;
+const VMCS_HOST_GDTR_BASE: u64 = 0x6c0c;
+const VMCS_HOST_IDTR_BASE: u64 = 0x6c0e;
+const VMCS_HOST_SYSENTER_ESP: u64 = 0x6c10;
+const VMCS_HOST_SYSENTER_EIP: u64 = 0x6c12;
+const VMCS_HOST_RSP: u64 = 0x6c14;
+const VMCS_HOST_RIP: u64 = 0x6c16;
+
+const EXIT_REASON_CPUID: u64 = 10;
+const EXIT_REASON_HLT: u64 = 12;
+const EXIT_REASON_IO_INSTRUCTION: u64 = 30;
+const EXIT_REASON_EPT_VIOLATION: u64 = 48;
+const SMOKE_GPA_CODE: u64 = 0x1000;
+const SMOKE_GPA_UNMAPPED_READ: u64 = 0x2000;
+const SMOKE_GUEST_RSP: u64 = 0x8000;
+const SMOKE_IO_PORT: u16 = 0x00e9;
+const SMOKE_FAIL_UNKNOWN_EXIT: u64 = 1;
+const SMOKE_FAIL_BAD_EPT_LEN: u64 = 2;
+const SMOKE_FAIL_BAD_IO: u64 = 3;
+const SMOKE_FAIL_NOT_BSP: u64 = 4;
+
+static BSP_HOST: Mutex<VmxHost> = Mutex::new(VmxHost::new());
+static SMOKE_CPUID_SEEN: AtomicBool = AtomicBool::new(false);
+static SMOKE_IO_SEEN: AtomicBool = AtomicBool::new(false);
+static SMOKE_EPT_VIOLATION_SEEN: AtomicBool = AtomicBool::new(false);
+static SMOKE_HLT_SEEN: AtomicBool = AtomicBool::new(false);
+static SMOKE_FAILURE_REASON: AtomicU64 = AtomicU64::new(0);
+static mut VMX_RETURN_RSP: u64 = 0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VmxError {
+    UnsupportedCpu,
+    FeatureControlLockedOff,
+    FeatureControlWriteFailed,
+    CrFixedBitsRejected(&'static str),
+    OutOfMemory(&'static str),
+    BadRevisionReadback,
+    VmxInstructionFailed {
+        instruction: &'static str,
+        error: u64,
+    },
+    VmcsReadbackMismatch {
+        field: &'static str,
+        expected: u64,
+        actual: u64,
+    },
+    UnsupportedControl {
+        control: &'static str,
+        desired: u32,
+        allowed_one: u32,
+    },
+    MissingEptCapability(&'static str),
+    NonBootstrapCpu(usize),
+    BadEptMapping,
+    EptWalkFailed,
+    EptUnexpectedMapping,
+    SmokeFailed(u64),
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct VmxCapabilities {
+    pub vmx: bool,
+    pub revision_id: u32,
+    pub true_controls: bool,
+    pub ept: bool,
+    pub unrestricted_guest: bool,
+    pub ept_4_level: bool,
+    pub ept_write_back: bool,
+    pub ept_ad_bits: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct VmxRegion {
+    phys: PhysAddr,
+    virt: u64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Vmcs {
+    region: VmxRegion,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct GuestPage {
+    phys: PhysAddr,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Ept {
+    pml4: PhysAddr,
+    pdpt: PhysAddr,
+    pd: PhysAddr,
+    pt: PhysAddr,
+    eptp: u64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct EptPerms(u64);
+
+impl EptPerms {
+    const READ: Self = Self(EPT_READ);
+    const WRITE: Self = Self(EPT_WRITE);
+    const EXEC: Self = Self(EPT_EXEC);
+
+    const fn bits(self) -> u64 {
+        self.0
+    }
+
+    const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    const fn rx() -> Self {
+        Self::READ.union(Self::EXEC)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct VmExitContext {
+    reason: u64,
+    basic_reason: u64,
+    qualification: u64,
+    instruction_len: u64,
+    guest_rip: u64,
+    guest_physical_address: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u64)]
+pub enum VmExitAction {
+    Resume = 0,
+    Stop = 1,
+}
+
+/// Register frame built by `vmexit_stub`.
+///
+/// The stub pushes `rax, rbx, rcx, rdx, rsi, rdi, rbp, r8-r15`, so the last
+/// pushed register (`r15`) is the first field at the lowest stack address.
+#[repr(C)]
+pub struct VmExitFrame {
+    pub r15: u64,
+    pub r14: u64,
+    pub r13: u64,
+    pub r12: u64,
+    pub r11: u64,
+    pub r10: u64,
+    pub r9: u64,
+    pub r8: u64,
+    pub rbp: u64,
+    pub rdi: u64,
+    pub rsi: u64,
+    pub rdx: u64,
+    pub rcx: u64,
+    pub rbx: u64,
+    pub rax: u64,
+}
+
+struct VmxHost {
+    vmxon_active: bool,
+    current_vmcs: bool,
+    original_cr0: u64,
+    original_cr4: u64,
+    saved_controls: bool,
+    vmxon: Option<VmxRegion>,
+    vmcs: Option<Vmcs>,
+    ept: Option<Ept>,
+    guest_code: Option<GuestPage>,
+    vmx_stack: Option<VmxRegion>,
+}
+
+impl VmxHost {
+    const fn new() -> Self {
+        Self {
+            vmxon_active: false,
+            current_vmcs: false,
+            original_cr0: 0,
+            original_cr4: 0,
+            saved_controls: false,
+            vmxon: None,
+            vmcs: None,
+            ept: None,
+            guest_code: None,
+            vmx_stack: None,
+        }
+    }
+}
+
+impl VmxRegion {
+    fn new(kind: &'static str, revision_id: u32) -> Result<Self, VmxError> {
+        let region = Self::new_zeroed(kind)?;
+        unsafe {
+            (region.virt as *mut u32).write_volatile(revision_id);
+        }
+        let readback = unsafe { (region.virt as *const u32).read_volatile() };
+        if readback != revision_id {
+            return Err(VmxError::BadRevisionReadback);
+        }
+        Ok(region)
+    }
+
+    fn new_zeroed(kind: &'static str) -> Result<Self, VmxError> {
+        let phys = {
+            let mut pmm = PMM.lock();
+            pmm.allocate(0).ok_or(VmxError::OutOfMemory(kind))?
+        };
+        if !phys.is_aligned() {
+            return Err(VmxError::OutOfMemory(kind));
+        }
+        let virt = phys.as_u64() + DIRECT_MAP_OFFSET;
+        unsafe {
+            core::ptr::write_bytes(virt as *mut u8, 0, PAGE_SIZE as usize);
+        }
+        Ok(Self { phys, virt })
+    }
+}
+
+impl Vmcs {
+    fn new(revision_id: u32) -> Result<Self, VmxError> {
+        Ok(Self {
+            region: VmxRegion::new("vmcs", revision_id)?,
+        })
+    }
+}
+
+impl GuestPage {
+    fn new_smoke_code() -> Result<Self, VmxError> {
+        let region = VmxRegion::new_zeroed("guest-code")?;
+        let code = [
+            0x0f, 0xa2, // cpuid
+            0xb0, 0x48, // mov al, 'H'
+            0xe6, SMOKE_IO_PORT as u8, // out 0xe9, al
+            0xa0, 0x00, 0x20, // mov al, byte ptr [0x2000]
+            0xf4, // hlt
+        ];
+        unsafe {
+            core::ptr::copy_nonoverlapping(code.as_ptr(), region.virt as *mut u8, code.len());
+        }
+        Ok(Self { phys: region.phys })
+    }
+}
+
+impl Ept {
+    fn new(caps: VmxCapabilities) -> Result<Self, VmxError> {
+        if !caps.ept {
+            return Err(VmxError::MissingEptCapability("secondary EPT control"));
+        }
+        if !caps.ept_4_level {
+            return Err(VmxError::MissingEptCapability("4-level EPT walk"));
+        }
+        if !caps.ept_write_back {
+            return Err(VmxError::MissingEptCapability("write-back EPT memory type"));
+        }
+
+        let pml4 = alloc_zeroed_page("ept-pml4")?;
+        let pdpt = alloc_zeroed_page("ept-pdpt")?;
+        let pd = alloc_zeroed_page("ept-pd")?;
+        let pt = alloc_zeroed_page("ept-pt")?;
+
+        unsafe {
+            table_mut(pml4)[0] = pdpt.as_u64() | EPT_READ | EPT_WRITE | EPT_EXEC;
+            table_mut(pdpt)[0] = pd.as_u64() | EPT_READ | EPT_WRITE | EPT_EXEC;
+            table_mut(pd)[0] = pt.as_u64() | EPT_READ | EPT_WRITE | EPT_EXEC;
+        }
+
+        let mut eptp = pml4.as_u64() | EPTP_WB | EPTP_4_LEVEL;
+        if caps.ept_ad_bits {
+            eptp |= EPTP_ENABLE_AD;
+        }
+        Ok(Self {
+            pml4,
+            pdpt,
+            pd,
+            pt,
+            eptp,
+        })
+    }
+
+    fn map_4k(&mut self, gpa: u64, hpa: PhysAddr, perms: EptPerms) -> Result<(), VmxError> {
+        if (gpa & 0xfff) != 0 || !hpa.is_aligned() {
+            return Err(VmxError::BadEptMapping);
+        }
+
+        let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+        let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+        let pd_i = ((gpa >> 21) & 0x1ff) as usize;
+        let pt_i = ((gpa >> 12) & 0x1ff) as usize;
+        if pml4_i != 0 || pdpt_i != 0 || pd_i != 0 {
+            return Err(VmxError::BadEptMapping);
+        }
+
+        let bits = perms.bits();
+        if bits == 0 {
+            return Err(VmxError::BadEptMapping);
+        }
+
+        unsafe {
+            table_mut(self.pt)[pt_i] = hpa.as_u64() | bits | EPT_MEMORY_TYPE_WB;
+        }
+        Ok(())
+    }
+
+    fn translate(&self, gpa: u64) -> Option<PhysAddr> {
+        let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+        let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+        let pd_i = ((gpa >> 21) & 0x1ff) as usize;
+        let pt_i = ((gpa >> 12) & 0x1ff) as usize;
+
+        unsafe {
+            let pml4e = table_mut(self.pml4)[pml4_i];
+            if pml4e & EPT_READ == 0 {
+                return None;
+            }
+            let pdpte = table_mut(PhysAddr::new(pml4e & EPT_ADDR_MASK))[pdpt_i];
+            if pdpte & EPT_READ == 0 {
+                return None;
+            }
+            let pde = table_mut(PhysAddr::new(pdpte & EPT_ADDR_MASK))[pd_i];
+            if pde & EPT_READ == 0 {
+                return None;
+            }
+            let pte = table_mut(PhysAddr::new(pde & EPT_ADDR_MASK))[pt_i];
+            if pte & EPT_READ == 0 {
+                return None;
+            }
+            Some(PhysAddr::new((pte & EPT_ADDR_MASK) + (gpa & 0xfff)))
+        }
+    }
+
+    fn eptp(&self) -> u64 {
+        self.eptp
+    }
+}
+
+impl VmExitContext {
+    fn read() -> Self {
+        let reason = unsafe { vmread(VMCS_RO_VM_EXIT_REASON).unwrap_or(0xffff_ffff) };
+        Self {
+            reason,
+            basic_reason: reason & 0xffff,
+            qualification: unsafe { vmread(VMCS_RO_EXIT_QUALIFICATION).unwrap_or(0) },
+            instruction_len: unsafe { vmread(VMCS_RO_VM_EXIT_INSTRUCTION_LEN).unwrap_or(0) },
+            guest_rip: unsafe { vmread(VMCS_GUEST_RIP).unwrap_or(0) },
+            guest_physical_address: unsafe {
+                vmread(VMCS_RO_GUEST_PHYSICAL_ADDRESS).unwrap_or(0)
+            },
+        }
+    }
+
+    fn io_port(&self) -> u16 {
+        ((self.qualification >> 16) & 0xffff) as u16
+    }
+
+    fn io_is_input(&self) -> bool {
+        (self.qualification & (1 << 3)) != 0
+    }
+
+    fn io_width(&self) -> u8 {
+        match self.qualification & 0x7 {
+            0 => 1,
+            1 => 2,
+            3 => 4,
+            _ => 0,
+        }
+    }
+}
+
+pub fn init_bsp_probe() -> Result<VmxCapabilities, VmxError> {
+    let cpuid = core::arch::x86_64::__cpuid(1);
+    let vmx = (cpuid.ecx & (1 << 5)) != 0;
+    if !vmx {
+        crate::serial_println!("[HYP] CPUID VMX: unsupported");
+        return Err(VmxError::UnsupportedCpu);
+    }
+
+    let basic = unsafe { read_msr(IA32_VMX_BASIC) };
+    let revision_id = (basic as u32) & 0x7fff_ffff;
+    let true_controls = (basic & VMX_BASIC_TRUE_CTLS) != 0;
+    let proc2 = unsafe { read_msr(IA32_VMX_PROCBASED_CTLS2) };
+    let proc2_allowed_one = (proc2 >> 32) as u32;
+    let ept_vpid = unsafe { read_msr(IA32_VMX_EPT_VPID_CAP) };
+
+    let caps = VmxCapabilities {
+        vmx,
+        revision_id,
+        true_controls,
+        ept: (proc2_allowed_one & SECONDARY_ENABLE_EPT) != 0,
+        unrestricted_guest: (proc2_allowed_one & SECONDARY_UNRESTRICTED_GUEST) != 0,
+        ept_4_level: (ept_vpid & EPT_CAP_4_LEVEL_WALK) != 0,
+        ept_write_back: (ept_vpid & EPT_CAP_MEMORY_TYPE_WB) != 0,
+        ept_ad_bits: (ept_vpid & EPT_CAP_AD_BITS) != 0,
+    };
+    crate::serial_println!(
+        "[HYP] CPUID VMX: supported, revision={:#x}, true_ctls={}, ept={}, unrestricted_guest={}",
+        caps.revision_id,
+        caps.true_controls,
+        caps.ept,
+        caps.unrestricted_guest
+    );
+    Ok(caps)
+}
+
+pub fn init_bsp_vmxon() -> Result<(), VmxError> {
+    let caps = init_bsp_probe()?;
+    let cpu_id = crate::mm::tlb::cpu_id();
+    if cpu_id != 0 {
+        return Err(VmxError::NonBootstrapCpu(cpu_id));
+    }
+    prepare_bsp_for_vmxon()?;
+
+    let mut state = BSP_HOST.lock();
+    if state.vmxon_active {
+        return Ok(());
+    }
+    if state.vmxon.is_none() {
+        state.vmxon = Some(VmxRegion::new("vmxon", caps.revision_id)?);
+    }
+    let vmxon = state.vmxon.expect("vmxon region was allocated");
+    let result = crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
+        vmxon_instruction(vmxon.phys.as_u64())
+    });
+    result?;
+    state.vmxon_active = true;
+    crate::serial_println!("[HYP] VMXON ok at phys {:#x}", vmxon.phys.as_u64());
+    Ok(())
+}
+
+pub fn launch_smoke_guest() -> Result<(), VmxError> {
+    let caps = init_bsp_probe()?;
+    if !caps.ept {
+        return Err(VmxError::MissingEptCapability("EPT"));
+    }
+    if !caps.unrestricted_guest {
+        return Err(VmxError::MissingEptCapability("unrestricted guest"));
+    }
+
+    init_bsp_vmxon()?;
+    SMOKE_CPUID_SEEN.store(false, Ordering::Release);
+    SMOKE_IO_SEEN.store(false, Ordering::Release);
+    SMOKE_EPT_VIOLATION_SEEN.store(false, Ordering::Release);
+    SMOKE_HLT_SEEN.store(false, Ordering::Release);
+    SMOKE_FAILURE_REASON.store(0, Ordering::Release);
+
+    {
+        let mut state = BSP_HOST.lock();
+        let vmcs = Vmcs::new(caps.revision_id)?;
+        unsafe {
+            vmclear_instruction(vmcs.region.phys.as_u64())?;
+            vmptrld_instruction(vmcs.region.phys.as_u64())?;
+        }
+        state.vmcs = Some(vmcs);
+        state.current_vmcs = true;
+
+        let guest_code = GuestPage::new_smoke_code()?;
+        let mut ept = Ept::new(caps)?;
+        ept.map_4k(SMOKE_GPA_CODE, guest_code.phys, EptPerms::rx())?;
+        if ept.translate(SMOKE_GPA_CODE) != Some(guest_code.phys) {
+            return Err(VmxError::EptWalkFailed);
+        }
+        if ept.translate(SMOKE_GPA_UNMAPPED_READ).is_some() {
+            return Err(VmxError::EptUnexpectedMapping);
+        }
+        let stack = VmxRegion::new_zeroed("vmx-stack")?;
+        state.guest_code = Some(guest_code);
+        state.ept = Some(ept);
+        state.vmx_stack = Some(stack);
+
+        configure_vmcs_host_state(stack)?;
+        configure_vmcs_guest_state()?;
+        configure_vmcs_execution_controls(caps, ept)?;
+        crate::serial_println!("[HYP] VMCS current on BSP, EPTP={:#x}", ept.eptp());
+    }
+
+    let launch_failed = unsafe { vmlaunch_entry() };
+    if launch_failed != 0 {
+        let error = unsafe { vm_instruction_error() };
+        let _ = vmxoff_bsp();
+        return Err(VmxError::VmxInstructionFailed {
+            instruction: "vmlaunch",
+            error,
+        });
+    }
+
+    let failure = SMOKE_FAILURE_REASON.load(Ordering::Acquire);
+    let cpuid = SMOKE_CPUID_SEEN.load(Ordering::Acquire);
+    let io = SMOKE_IO_SEEN.load(Ordering::Acquire);
+    let ept = SMOKE_EPT_VIOLATION_SEEN.load(Ordering::Acquire);
+    let hlt = SMOKE_HLT_SEEN.load(Ordering::Acquire);
+    vmxoff_bsp()?;
+
+    if failure != 0 {
+        return Err(VmxError::SmokeFailed(failure));
+    }
+    if !cpuid {
+        return Err(VmxError::SmokeFailed(EXIT_REASON_CPUID));
+    }
+    if !io {
+        return Err(VmxError::SmokeFailed(EXIT_REASON_IO_INSTRUCTION));
+    }
+    if !ept {
+        return Err(VmxError::SmokeFailed(EXIT_REASON_EPT_VIOLATION));
+    }
+    if !hlt {
+        return Err(VmxError::SmokeFailed(EXIT_REASON_HLT));
+    }
+    crate::serial_println!("[HYP] Smoke guest exits observed: CPUID, IO, EPT violation, HLT");
+    Ok(())
+}
+
+fn prepare_bsp_for_vmxon() -> Result<(), VmxError> {
+    let feature_control = unsafe { read_msr(IA32_FEATURE_CONTROL) };
+    if (feature_control & FEATURE_CONTROL_LOCK) != 0
+        && (feature_control & FEATURE_CONTROL_VMXON_OUTSIDE_SMX) == 0
+    {
+        return Err(VmxError::FeatureControlLockedOff);
+    }
+    if (feature_control & FEATURE_CONTROL_LOCK) == 0 {
+        let new_value =
+            feature_control | FEATURE_CONTROL_LOCK | FEATURE_CONTROL_VMXON_OUTSIDE_SMX;
+        unsafe { write_msr(IA32_FEATURE_CONTROL, new_value) };
+        let readback = unsafe { read_msr(IA32_FEATURE_CONTROL) };
+        if (readback & (FEATURE_CONTROL_LOCK | FEATURE_CONTROL_VMXON_OUTSIDE_SMX))
+            != (FEATURE_CONTROL_LOCK | FEATURE_CONTROL_VMXON_OUTSIDE_SMX)
+        {
+            return Err(VmxError::FeatureControlWriteFailed);
+        }
+        crate::serial_println!("[HYP] IA32_FEATURE_CONTROL locked for VMX");
+    } else {
+        crate::serial_println!("[HYP] IA32_FEATURE_CONTROL already locked for VMX");
+    }
+
+    let cr0_fixed0 = unsafe { read_msr(IA32_VMX_CR0_FIXED0) };
+    let cr0_fixed1 = unsafe { read_msr(IA32_VMX_CR0_FIXED1) };
+    let cr4_fixed0 = unsafe { read_msr(IA32_VMX_CR4_FIXED0) };
+    let cr4_fixed1 = unsafe { read_msr(IA32_VMX_CR4_FIXED1) };
+    let cr0 = unsafe { read_cr0() };
+    let cr4 = unsafe { read_cr4() };
+
+    {
+        let mut state = BSP_HOST.lock();
+        if !state.saved_controls {
+            state.original_cr0 = cr0;
+            state.original_cr4 = cr4;
+            state.saved_controls = true;
+        }
+    }
+
+    let new_cr0 = (cr0 | cr0_fixed0) & cr0_fixed1;
+    if (new_cr0 & cr0_fixed0) != cr0_fixed0 {
+        return Err(VmxError::CrFixedBitsRejected("cr0"));
+    }
+    unsafe { write_cr0(new_cr0) };
+
+    let new_cr4 = (cr4 | cr4_fixed0 | CR4_VMXE) & cr4_fixed1;
+    if (new_cr4 & CR4_VMXE) == 0 || (new_cr4 & cr4_fixed0) != cr4_fixed0 {
+        return Err(VmxError::CrFixedBitsRejected("cr4"));
+    }
+    unsafe { write_cr4(new_cr4) };
+
+    crate::serial_println!(
+        "[HYP] VMX controls prepared: CR0 {:#x}->{:#x}, CR4 {:#x}->{:#x}",
+        cr0,
+        new_cr0,
+        cr4,
+        new_cr4
+    );
+    Ok(())
+}
+
+fn configure_vmcs_host_state(stack: VmxRegion) -> Result<(), VmxError> {
+    let gdtr = unsafe { sgdt() };
+    let idtr = unsafe { sidt() };
+    let host_rsp = (stack.virt + PAGE_SIZE) & !0xf;
+    let host_rip = vmexit_stub as *const () as u64;
+    let tr_base = crate::arch::x86_64::tss::tss_ptr_core(0) as u64;
+
+    unsafe {
+        vmwrite_checked(VMCS_HOST_ES_SELECTOR, crate::arch::x86_64::gdt::KERNEL_DS as u64, "host_es")?;
+        vmwrite_checked(VMCS_HOST_CS_SELECTOR, crate::arch::x86_64::gdt::KERNEL_CS as u64, "host_cs")?;
+        vmwrite_checked(VMCS_HOST_SS_SELECTOR, crate::arch::x86_64::gdt::KERNEL_DS as u64, "host_ss")?;
+        vmwrite_checked(VMCS_HOST_DS_SELECTOR, crate::arch::x86_64::gdt::KERNEL_DS as u64, "host_ds")?;
+        vmwrite_checked(VMCS_HOST_FS_SELECTOR, 0, "host_fs")?;
+        vmwrite_checked(VMCS_HOST_GS_SELECTOR, 0, "host_gs")?;
+        vmwrite_checked(VMCS_HOST_TR_SELECTOR, crate::arch::x86_64::gdt::TSS_SEL as u64, "host_tr")?;
+        vmwrite_checked(VMCS_HOST_CR0, read_cr0(), "host_cr0")?;
+        vmwrite_checked(VMCS_HOST_CR3, read_cr3(), "host_cr3")?;
+        vmwrite_checked(VMCS_HOST_CR4, read_cr4(), "host_cr4")?;
+        vmwrite_checked(VMCS_HOST_FS_BASE, read_msr(IA32_FS_BASE), "host_fs_base")?;
+        vmwrite_checked(VMCS_HOST_GS_BASE, read_msr(IA32_GS_BASE), "host_gs_base")?;
+        vmwrite_checked(VMCS_HOST_TR_BASE, tr_base, "host_tr_base")?;
+        vmwrite_checked(VMCS_HOST_GDTR_BASE, gdtr.base, "host_gdtr_base")?;
+        vmwrite_checked(VMCS_HOST_IDTR_BASE, idtr.base, "host_idtr_base")?;
+        vmwrite_checked(VMCS_HOST_SYSENTER_CS, 0, "host_sysenter_cs")?;
+        vmwrite_checked(VMCS_HOST_SYSENTER_ESP, 0, "host_sysenter_esp")?;
+        vmwrite_checked(VMCS_HOST_SYSENTER_EIP, 0, "host_sysenter_eip")?;
+        vmwrite_checked(VMCS_HOST_RSP, host_rsp, "host_rsp")?;
+        vmwrite_checked(VMCS_HOST_RIP, host_rip, "host_rip")?;
+    }
+    crate::serial_println!(
+        "[HYP] VMCS host state ok: rip={:#x}, rsp={:#x}",
+        host_rip,
+        host_rsp
+    );
+    Ok(())
+}
+
+fn configure_vmcs_guest_state() -> Result<(), VmxError> {
+    let cr0_fixed0 = unsafe { read_msr(IA32_VMX_CR0_FIXED0) };
+    let cr0_fixed1 = unsafe { read_msr(IA32_VMX_CR0_FIXED1) };
+    let cr4_fixed0 = unsafe { read_msr(IA32_VMX_CR4_FIXED0) };
+    let cr4_fixed1 = unsafe { read_msr(IA32_VMX_CR4_FIXED1) };
+    let guest_cr0 = ((cr0_fixed0 | CR0_NE) & cr0_fixed1) & !(CR0_PE | CR0_PG);
+    let guest_cr4 = (cr4_fixed0 & cr4_fixed1) & !CR4_VMXE;
+
+    unsafe {
+        vmwrite_checked(VMCS_GUEST_ES_SELECTOR, 0, "guest_es_sel")?;
+        vmwrite_checked(VMCS_GUEST_CS_SELECTOR, 0, "guest_cs_sel")?;
+        vmwrite_checked(VMCS_GUEST_SS_SELECTOR, 0, "guest_ss_sel")?;
+        vmwrite_checked(VMCS_GUEST_DS_SELECTOR, 0, "guest_ds_sel")?;
+        vmwrite_checked(VMCS_GUEST_FS_SELECTOR, 0, "guest_fs_sel")?;
+        vmwrite_checked(VMCS_GUEST_GS_SELECTOR, 0, "guest_gs_sel")?;
+        vmwrite_checked(VMCS_GUEST_LDTR_SELECTOR, 0, "guest_ldtr_sel")?;
+        vmwrite_checked(VMCS_GUEST_TR_SELECTOR, 0, "guest_tr_sel")?;
+        vmwrite_checked(VMCS_GUEST_ES_LIMIT, 0xffff, "guest_es_limit")?;
+        vmwrite_checked(VMCS_GUEST_CS_LIMIT, 0xffff, "guest_cs_limit")?;
+        vmwrite_checked(VMCS_GUEST_SS_LIMIT, 0xffff, "guest_ss_limit")?;
+        vmwrite_checked(VMCS_GUEST_DS_LIMIT, 0xffff, "guest_ds_limit")?;
+        vmwrite_checked(VMCS_GUEST_FS_LIMIT, 0xffff, "guest_fs_limit")?;
+        vmwrite_checked(VMCS_GUEST_GS_LIMIT, 0xffff, "guest_gs_limit")?;
+        vmwrite_checked(VMCS_GUEST_LDTR_LIMIT, 0, "guest_ldtr_limit")?;
+        vmwrite_checked(VMCS_GUEST_TR_LIMIT, 0x67, "guest_tr_limit")?;
+        vmwrite_checked(VMCS_GUEST_GDTR_LIMIT, 0xffff, "guest_gdtr_limit")?;
+        vmwrite_checked(VMCS_GUEST_IDTR_LIMIT, 0xffff, "guest_idtr_limit")?;
+        vmwrite_checked(VMCS_GUEST_ES_AR, 0x93, "guest_es_ar")?;
+        vmwrite_checked(VMCS_GUEST_CS_AR, 0x9b, "guest_cs_ar")?;
+        vmwrite_checked(VMCS_GUEST_SS_AR, 0x93, "guest_ss_ar")?;
+        vmwrite_checked(VMCS_GUEST_DS_AR, 0x93, "guest_ds_ar")?;
+        vmwrite_checked(VMCS_GUEST_FS_AR, 0x93, "guest_fs_ar")?;
+        vmwrite_checked(VMCS_GUEST_GS_AR, 0x93, "guest_gs_ar")?;
+        vmwrite_checked(VMCS_GUEST_LDTR_AR, 1 << 16, "guest_ldtr_ar")?;
+        vmwrite_checked(VMCS_GUEST_TR_AR, 0x8b, "guest_tr_ar")?;
+        vmwrite_checked(VMCS_GUEST_INTERRUPTIBILITY, 0, "guest_interruptibility")?;
+        vmwrite_checked(VMCS_GUEST_ACTIVITY_STATE, 0, "guest_activity")?;
+        vmwrite_checked(VMCS_GUEST_SMBASE, 0, "guest_smbase")?;
+        vmwrite_checked(VMCS_GUEST_SYSENTER_CS, 0, "guest_sysenter_cs")?;
+        vmwrite_checked(VMCS_GUEST_VMCS_LINK_POINTER, !0u64, "guest_vmcs_link")?;
+        vmwrite_checked(VMCS_GUEST_DEBUGCTL, 0, "guest_debugctl")?;
+        vmwrite_checked(VMCS_GUEST_PAT, 0x0007_0406_0007_0406, "guest_pat")?;
+        vmwrite_checked(VMCS_GUEST_EFER, 0, "guest_efer")?;
+        vmwrite_checked(VMCS_GUEST_CR0, guest_cr0, "guest_cr0")?;
+        vmwrite_checked(VMCS_GUEST_CR3, 0, "guest_cr3")?;
+        vmwrite_checked(VMCS_GUEST_CR4, guest_cr4, "guest_cr4")?;
+        vmwrite_checked(VMCS_GUEST_ES_BASE, 0, "guest_es_base")?;
+        vmwrite_checked(VMCS_GUEST_CS_BASE, 0, "guest_cs_base")?;
+        vmwrite_checked(VMCS_GUEST_SS_BASE, 0, "guest_ss_base")?;
+        vmwrite_checked(VMCS_GUEST_DS_BASE, 0, "guest_ds_base")?;
+        vmwrite_checked(VMCS_GUEST_FS_BASE, 0, "guest_fs_base")?;
+        vmwrite_checked(VMCS_GUEST_GS_BASE, 0, "guest_gs_base")?;
+        vmwrite_checked(VMCS_GUEST_LDTR_BASE, 0, "guest_ldtr_base")?;
+        vmwrite_checked(VMCS_GUEST_TR_BASE, 0, "guest_tr_base")?;
+        vmwrite_checked(VMCS_GUEST_GDTR_BASE, 0, "guest_gdtr_base")?;
+        vmwrite_checked(VMCS_GUEST_IDTR_BASE, 0, "guest_idtr_base")?;
+        vmwrite_checked(VMCS_GUEST_DR7, 0x400, "guest_dr7")?;
+        vmwrite_checked(VMCS_GUEST_RSP, SMOKE_GUEST_RSP, "guest_rsp")?;
+        vmwrite_checked(VMCS_GUEST_RIP, SMOKE_GPA_CODE, "guest_rip")?;
+        vmwrite_checked(VMCS_GUEST_RFLAGS, 0x2, "guest_rflags")?;
+        vmwrite_checked(VMCS_GUEST_PENDING_DEBUG_EXCEPTIONS, 0, "guest_pending_dbg")?;
+        vmwrite_checked(VMCS_GUEST_SYSENTER_ESP, 0, "guest_sysenter_esp")?;
+        vmwrite_checked(VMCS_GUEST_SYSENTER_EIP, 0, "guest_sysenter_eip")?;
+    }
+    crate::serial_println!(
+        "[HYP] VMCS guest state ok: real-mode rip={:#x}, cr0={:#x}, cr4={:#x}",
+        SMOKE_GPA_CODE,
+        guest_cr0,
+        guest_cr4
+    );
+    Ok(())
+}
+
+fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: Ept) -> Result<(), VmxError> {
+    let pin = adjust_control(
+        "pinbased",
+        control_msr(caps, IA32_VMX_TRUE_PINBASED_CTLS, IA32_VMX_PINBASED_CTLS),
+        0,
+    )?;
+    let proc = adjust_control(
+        "primary processor-based",
+        control_msr(caps, IA32_VMX_TRUE_PROCBASED_CTLS, IA32_VMX_PROCBASED_CTLS),
+        CPU_BASED_HLT_EXITING
+            | CPU_BASED_CPUID_EXITING
+            | CPU_BASED_UNCOND_IO_EXITING
+            | CPU_BASED_ACTIVATE_SECONDARY_CONTROLS,
+    )?;
+    let secondary = adjust_control(
+        "secondary processor-based",
+        IA32_VMX_PROCBASED_CTLS2,
+        SECONDARY_ENABLE_EPT | SECONDARY_UNRESTRICTED_GUEST,
+    )?;
+    let exit = adjust_control(
+        "vm-exit",
+        control_msr(caps, IA32_VMX_TRUE_EXIT_CTLS, IA32_VMX_EXIT_CTLS),
+        VM_EXIT_HOST_ADDRESS_SPACE_SIZE,
+    )?;
+    let entry = adjust_control(
+        "vm-entry",
+        control_msr(caps, IA32_VMX_TRUE_ENTRY_CTLS, IA32_VMX_ENTRY_CTLS),
+        0,
+    )?;
+
+    unsafe {
+        vmwrite_checked(VMCS_CTRL_PIN_BASED, pin as u64, "pinbased")?;
+        vmwrite_checked(VMCS_CTRL_CPU_BASED, proc as u64, "procbased")?;
+        vmwrite_checked(VMCS_CTRL_SECONDARY_CPU_BASED, secondary as u64, "secondary")?;
+        vmwrite_checked(VMCS_CTRL_VM_EXIT_CONTROLS, exit as u64, "exit_ctls")?;
+        vmwrite_checked(VMCS_CTRL_VM_ENTRY_CONTROLS, entry as u64, "entry_ctls")?;
+        vmwrite_checked(VMCS_CTRL_EXCEPTION_BITMAP, 0, "exception_bitmap")?;
+        vmwrite_checked(VMCS_CTRL_PAGE_FAULT_ERROR_CODE_MASK, 0, "pf_mask")?;
+        vmwrite_checked(VMCS_CTRL_PAGE_FAULT_ERROR_CODE_MATCH, 0, "pf_match")?;
+        vmwrite_checked(VMCS_CTRL_CR3_TARGET_COUNT, 0, "cr3_target_count")?;
+        vmwrite_checked(VMCS_CTRL_VM_EXIT_MSR_STORE_COUNT, 0, "exit_msr_store_count")?;
+        vmwrite_checked(VMCS_CTRL_VM_EXIT_MSR_LOAD_COUNT, 0, "exit_msr_load_count")?;
+        vmwrite_checked(VMCS_CTRL_VM_ENTRY_MSR_LOAD_COUNT, 0, "entry_msr_load_count")?;
+        vmwrite_checked(VMCS_CTRL_VM_ENTRY_INTR_INFO, 0, "entry_intr_info")?;
+        vmwrite_checked(VMCS_CTRL_VM_ENTRY_EXCEPTION_ERROR_CODE, 0, "entry_exception_error")?;
+        vmwrite_checked(VMCS_CTRL_VM_ENTRY_INSTRUCTION_LEN, 0, "entry_instr_len")?;
+        vmwrite_checked(VMCS_CTRL_TPR_THRESHOLD, 0, "tpr_threshold")?;
+        vmwrite_checked(VMCS_CTRL_CR0_GUEST_HOST_MASK, 0, "cr0_mask")?;
+        vmwrite_checked(VMCS_CTRL_CR4_GUEST_HOST_MASK, 0, "cr4_mask")?;
+        vmwrite_checked(VMCS_CTRL_CR0_READ_SHADOW, 0, "cr0_shadow")?;
+        vmwrite_checked(VMCS_CTRL_CR4_READ_SHADOW, 0, "cr4_shadow")?;
+        vmwrite_checked(VMCS_CTRL_EPT_POINTER, ept.eptp(), "eptp")?;
+    }
+    crate::serial_println!(
+        "[HYP] VMCS controls ok: pin={:#x}, proc={:#x}, secondary={:#x}, exit={:#x}, entry={:#x}",
+        pin,
+        proc,
+        secondary,
+        exit,
+        entry
+    );
+    Ok(())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
+    let ctx = VmExitContext::read();
+
+    match ctx.basic_reason {
+        EXIT_REASON_CPUID => {
+            let leaf = frame.rax as u32;
+            let subleaf = frame.rcx as u32;
+            let result = core::arch::x86_64::__cpuid_count(leaf, subleaf);
+            frame.rax = result.eax as u64;
+            frame.rbx = result.ebx as u64;
+            frame.rcx = result.ecx as u64;
+            frame.rdx = result.edx as u64;
+            SMOKE_CPUID_SEEN.store(true, Ordering::Release);
+            if advance_guest_rip_by(ctx.guest_rip, ctx.instruction_len).is_err() {
+                SMOKE_FAILURE_REASON.store(SMOKE_FAIL_UNKNOWN_EXIT, Ordering::Release);
+                return VmExitAction::Stop;
+            }
+            crate::serial_println!(
+                "[HYP] VM-exit CPUID rip={:#x} leaf={:#x} subleaf={:#x}",
+                ctx.guest_rip,
+                leaf,
+                subleaf
+            );
+            VmExitAction::Resume
+        }
+        EXIT_REASON_IO_INSTRUCTION => {
+            let port = ctx.io_port();
+            let width = ctx.io_width();
+            let value = frame.rax & 0xff;
+            if ctx.io_is_input()
+                || width != 1
+                || port != SMOKE_IO_PORT
+                || ctx.instruction_len == 0
+            {
+                crate::serial_println!(
+                    "[HYP] VM-exit unexpected IO rip={:#x} port={:#x} width={} qual={:#x}",
+                    ctx.guest_rip,
+                    port,
+                    width,
+                    ctx.qualification
+                );
+                SMOKE_FAILURE_REASON.store(SMOKE_FAIL_BAD_IO, Ordering::Release);
+                return VmExitAction::Stop;
+            }
+            SMOKE_IO_SEEN.store(true, Ordering::Release);
+            if advance_guest_rip_by(ctx.guest_rip, ctx.instruction_len).is_err() {
+                SMOKE_FAILURE_REASON.store(SMOKE_FAIL_UNKNOWN_EXIT, Ordering::Release);
+                return VmExitAction::Stop;
+            }
+            crate::serial_println!(
+                "[HYP] VM-exit IO out port={:#x} value={:#x}",
+                port,
+                value
+            );
+            VmExitAction::Resume
+        }
+        EXIT_REASON_EPT_VIOLATION => {
+            crate::serial_println!(
+                "[HYP] VM-exit EPT violation rip={:#x} gpa={:#x} qual={:#x} len={}",
+                ctx.guest_rip,
+                ctx.guest_physical_address,
+                ctx.qualification,
+                ctx.instruction_len
+            );
+            SMOKE_EPT_VIOLATION_SEEN.store(true, Ordering::Release);
+            if ctx.instruction_len == 0 || ctx.guest_physical_address != SMOKE_GPA_UNMAPPED_READ {
+                SMOKE_FAILURE_REASON.store(SMOKE_FAIL_BAD_EPT_LEN, Ordering::Release);
+                return VmExitAction::Stop;
+            }
+            frame.rax &= !0xff;
+            if advance_guest_rip_by(ctx.guest_rip, ctx.instruction_len).is_err() {
+                SMOKE_FAILURE_REASON.store(SMOKE_FAIL_UNKNOWN_EXIT, Ordering::Release);
+                return VmExitAction::Stop;
+            }
+            VmExitAction::Resume
+        }
+        EXIT_REASON_HLT => {
+            SMOKE_HLT_SEEN.store(true, Ordering::Release);
+            crate::serial_println!("[HYP] VM-exit HLT rip={:#x}", ctx.guest_rip);
+            VmExitAction::Stop
+        }
+        _ => {
+            crate::serial_println!(
+                "[HYP] VM-exit unknown reason={:#x} qual={:#x}",
+                ctx.reason,
+                ctx.qualification
+            );
+            SMOKE_FAILURE_REASON.store(SMOKE_FAIL_UNKNOWN_EXIT, Ordering::Release);
+            VmExitAction::Stop
+        }
+    }
+}
+
+#[unsafe(naked)]
+pub unsafe extern "C" fn vmexit_stub() {
+    core::arch::naked_asm!(
+        "push rax",
+        "push rbx",
+        "push rcx",
+        "push rdx",
+        "push rsi",
+        "push rdi",
+        "push rbp",
+        "push r8",
+        "push r9",
+        "push r10",
+        "push r11",
+        "push r12",
+        "push r13",
+        "push r14",
+        "push r15",
+        "mov rdi, rsp",
+        "call {handler}",
+        "cmp rax, 0",
+        "je 2f",
+        "cmp rax, 1",
+        "je 3f",
+        "mov rdi, 0xff",
+        "call {resume_failed}",
+        "2:",
+        "pop r15",
+        "pop r14",
+        "pop r13",
+        "pop r12",
+        "pop r11",
+        "pop r10",
+        "pop r9",
+        "pop r8",
+        "pop rbp",
+        "pop rdi",
+        "pop rsi",
+        "pop rdx",
+        "pop rcx",
+        "pop rbx",
+        "pop rax",
+        "vmresume",
+        "setna dil",
+        "movzx rdi, dil",
+        "call {resume_failed}",
+        "3:",
+        "mov rsp, qword ptr [rip + {return_rsp}]",
+        "xor eax, eax",
+        "pop r15",
+        "pop r14",
+        "pop r13",
+        "pop r12",
+        "pop rbp",
+        "pop rbx",
+        "ret",
+        handler = sym handle_vmexit,
+        resume_failed = sym vmresume_failed,
+        return_rsp = sym VMX_RETURN_RSP,
+    );
+}
+
+#[unsafe(naked)]
+unsafe extern "C" fn vmlaunch_entry() -> u64 {
+    core::arch::naked_asm!(
+        "push rbx",
+        "push rbp",
+        "push r12",
+        "push r13",
+        "push r14",
+        "push r15",
+        "mov qword ptr [rip + {return_rsp}], rsp",
+        "xor eax, eax",
+        "xor ebx, ebx",
+        "xor ecx, ecx",
+        "xor edx, edx",
+        "xor esi, esi",
+        "xor edi, edi",
+        "xor ebp, ebp",
+        "xor r8d, r8d",
+        "xor r9d, r9d",
+        "xor r10d, r10d",
+        "xor r11d, r11d",
+        "xor r12d, r12d",
+        "xor r13d, r13d",
+        "xor r14d, r14d",
+        "xor r15d, r15d",
+        "vmlaunch",
+        "setna al",
+        "movzx rax, al",
+        "pop r15",
+        "pop r14",
+        "pop r13",
+        "pop r12",
+        "pop rbp",
+        "pop rbx",
+        "ret",
+        return_rsp = sym VMX_RETURN_RSP,
+    );
+}
+
+extern "C" fn vmresume_failed(failed: u64) -> ! {
+    let error = unsafe { vm_instruction_error() };
+    panic!(
+        "[HYP] vmresume failed flag={} vm_instruction_error={:#x}",
+        failed, error
+    );
+}
+
+fn vmxoff_bsp() -> Result<(), VmxError> {
+    let mut state = BSP_HOST.lock();
+    if !state.vmxon_active {
+        return Ok(());
+    }
+    unsafe { vmxoff_instruction()? };
+    state.vmxon_active = false;
+    state.current_vmcs = false;
+    if state.saved_controls {
+        unsafe {
+            write_cr4(state.original_cr4);
+            write_cr0(state.original_cr0);
+        }
+        state.saved_controls = false;
+    }
+    crate::serial_println!("[HYP] VMXOFF ok");
+    Ok(())
+}
+
+fn advance_guest_rip() -> Result<(), VmxError> {
+    unsafe {
+        let rip = vmread(VMCS_GUEST_RIP)?;
+        let len = vmread(VMCS_RO_VM_EXIT_INSTRUCTION_LEN)?;
+        vmwrite_checked(VMCS_GUEST_RIP, rip + len, "guest_rip_advance")
+    }
+}
+
+fn control_msr(caps: VmxCapabilities, true_msr: u32, legacy_msr: u32) -> u32 {
+    if caps.true_controls {
+        true_msr
+    } else {
+        legacy_msr
+    }
+}
+
+fn adjust_control(name: &'static str, msr: u32, desired: u32) -> Result<u32, VmxError> {
+    let raw = unsafe { read_msr(msr) };
+    let must_be_one = raw as u32;
+    let allowed_one = (raw >> 32) as u32;
+    let adjusted = (desired | must_be_one) & allowed_one;
+    if (adjusted & desired) != desired {
+        return Err(VmxError::UnsupportedControl {
+            control: name,
+            desired,
+            allowed_one,
+        });
+    }
+    Ok(adjusted)
+}
+
+fn alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, VmxError> {
+    Ok(VmxRegion::new_zeroed(kind)?.phys)
+}
+
+unsafe fn table_mut(phys: PhysAddr) -> &'static mut [u64; 512] {
+    unsafe { &mut *((phys.as_u64() + DIRECT_MAP_OFFSET) as *mut [u64; 512]) }
+}
+
+#[repr(C, packed)]
+struct DescriptorTablePointer {
+    _limit: u16,
+    base: u64,
+}
+
+unsafe fn sgdt() -> DescriptorTablePointer {
+    let mut ptr = DescriptorTablePointer { _limit: 0, base: 0 };
+    unsafe {
+        asm!("sgdt [{}]", in(reg) &mut ptr, options(nostack, preserves_flags));
+    }
+    ptr
+}
+
+unsafe fn sidt() -> DescriptorTablePointer {
+    let mut ptr = DescriptorTablePointer { _limit: 0, base: 0 };
+    unsafe {
+        asm!("sidt [{}]", in(reg) &mut ptr, options(nostack, preserves_flags));
+    }
+    ptr
+}
+
+unsafe fn read_msr(msr: u32) -> u64 {
+    let low: u32;
+    let high: u32;
+    unsafe {
+        asm!(
+            "rdmsr",
+            in("ecx") msr,
+            out("eax") low,
+            out("edx") high,
+            options(nostack, preserves_flags)
+        );
+    }
+    ((high as u64) << 32) | low as u64
+}
+
+unsafe fn write_msr(msr: u32, value: u64) {
+    unsafe {
+        asm!(
+            "wrmsr",
+            in("ecx") msr,
+            in("eax") value as u32,
+            in("edx") (value >> 32) as u32,
+            options(nostack, preserves_flags)
+        );
+    }
+}
+
+unsafe fn read_cr0() -> u64 {
+    let value: u64;
+    unsafe {
+        asm!("mov {}, cr0", out(reg) value, options(nomem, nostack));
+    }
+    value
+}
+
+unsafe fn write_cr0(value: u64) {
+    unsafe {
+        asm!("mov cr0, {}", in(reg) value, options(nostack));
+    }
+}
+
+unsafe fn read_cr3() -> u64 {
+    let value: u64;
+    unsafe {
+        asm!("mov {}, cr3", out(reg) value, options(nomem, nostack));
+    }
+    value
+}
+
+unsafe fn read_cr4() -> u64 {
+    let value: u64;
+    unsafe {
+        asm!("mov {}, cr4", out(reg) value, options(nomem, nostack));
+    }
+    value
+}
+
+unsafe fn write_cr4(value: u64) {
+    unsafe {
+        asm!("mov cr4, {}", in(reg) value, options(nostack));
+    }
+}
+
+unsafe fn vmxon_instruction(phys: u64) -> Result<(), VmxError> {
+    let failed: u8;
+    let operand = phys;
+    unsafe {
+        asm!(
+            "vmxon [{operand}]",
+            "setna {failed}",
+            operand = in(reg) &operand,
+            failed = lateout(reg_byte) failed,
+            options(nostack)
+        );
+    }
+    if failed != 0 {
+        return Err(VmxError::VmxInstructionFailed {
+            instruction: "vmxon",
+            error: 0,
+        });
+    }
+    Ok(())
+}
+
+unsafe fn vmxoff_instruction() -> Result<(), VmxError> {
+    let failed: u8;
+    unsafe {
+        asm!(
+            "vmxoff",
+            "setna {failed}",
+            failed = lateout(reg_byte) failed,
+            options(nostack)
+        );
+    }
+    if failed != 0 {
+        return Err(VmxError::VmxInstructionFailed {
+            instruction: "vmxoff",
+            error: unsafe { vm_instruction_error() },
+        });
+    }
+    Ok(())
+}
+
+unsafe fn vmclear_instruction(phys: u64) -> Result<(), VmxError> {
+    let failed: u8;
+    let operand = phys;
+    unsafe {
+        asm!(
+            "vmclear [{operand}]",
+            "setna {failed}",
+            operand = in(reg) &operand,
+            failed = lateout(reg_byte) failed,
+            options(nostack)
+        );
+    }
+    if failed != 0 {
+        return Err(VmxError::VmxInstructionFailed {
+            instruction: "vmclear",
+            error: 0,
+        });
+    }
+    Ok(())
+}
+
+unsafe fn vmptrld_instruction(phys: u64) -> Result<(), VmxError> {
+    let failed: u8;
+    let operand = phys;
+    unsafe {
+        asm!(
+            "vmptrld [{operand}]",
+            "setna {failed}",
+            operand = in(reg) &operand,
+            failed = lateout(reg_byte) failed,
+            options(nostack)
+        );
+    }
+    if failed != 0 {
+        return Err(VmxError::VmxInstructionFailed {
+            instruction: "vmptrld",
+            error: 0,
+        });
+    }
+    Ok(())
+}
+
+unsafe fn vmwrite(field: u64, value: u64) -> Result<(), VmxError> {
+    let failed: u8;
+    unsafe {
+        asm!(
+            "vmwrite {value}, {field}",
+            "setna {failed}",
+            value = in(reg) value,
+            field = in(reg) field,
+            failed = lateout(reg_byte) failed,
+            options(nostack)
+        );
+    }
+    if failed != 0 {
+        return Err(VmxError::VmxInstructionFailed {
+            instruction: "vmwrite",
+            error: unsafe { vm_instruction_error() },
+        });
+    }
+    Ok(())
+}
+
+unsafe fn vmread(field: u64) -> Result<u64, VmxError> {
+    let value: u64;
+    let failed: u8;
+    unsafe {
+        asm!(
+            "vmread {field}, {value}",
+            "setna {failed}",
+            field = in(reg) field,
+            value = lateout(reg) value,
+            failed = lateout(reg_byte) failed,
+            options(nostack)
+        );
+    }
+    if failed != 0 {
+        return Err(VmxError::VmxInstructionFailed {
+            instruction: "vmread",
+            error: 0,
+        });
+    }
+    Ok(value)
+}
+
+unsafe fn vmwrite_checked(field: u64, value: u64, name: &'static str) -> Result<(), VmxError> {
+    unsafe {
+        vmwrite(field, value)?;
+        let actual = vmread(field)?;
+        if actual != value {
+            return Err(VmxError::VmcsReadbackMismatch {
+                field: name,
+                expected: value,
+                actual,
+            });
+        }
+    }
+    Ok(())
+}
+
+unsafe fn vm_instruction_error() -> u64 {
+    unsafe { vmread(VMCS_RO_VM_INSTRUCTION_ERROR).unwrap_or(0xffff_ffff) }
+}

@@ -1,0 +1,23 @@
+{
+    "gate":  "ci-boot-smoke",
+    "mode":  "profile-matrix",
+    "worktree":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane01",
+    "tip":  "146a5d782512007a0e2f802ec6253b976e9ed2d4",
+    "scripted_shell":  true,
+    "timestamp":  "2026-10-18T09:17:10.2656990+01:00",
+    "verdict":  "FAIL",
+    "exit":  2,
+    "worst_exit_incl_advisory":  2,
+    "rows":  [
+                 {
+                     "name":  "default",
+                     "verdict":  "FAIL",
+                     "exit":  2,
+                     "advisory":  false,
+                     "markers_found":  0,
+                     "markers_total":  13,
+                     "reason":  "LOCK_TIMEOUT: Timed out (600s) waiting for lane mutex .lck-qemu at C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\.lck-qemu",
+                     "log_dir":  "kernel\\logs\\lane01\\dmesg-gate-r5\\profile-default"
+                 }
+             ]
+}

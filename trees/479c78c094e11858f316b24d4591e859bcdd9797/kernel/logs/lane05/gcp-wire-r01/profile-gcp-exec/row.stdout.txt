@@ -1,0 +1,59 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  VeridianOS headless boot-smoke gate
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane05
+[CI-BOOT-SMOKE]  logs:     kernel\logs\lane05\gcp-wire-r01\profile-gcp-exec
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] markers: literal +1 '[BOOT] VeridianOS Bootloader'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] VeridianOS boot'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] BootInfo validated'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Memory management initialized'
+[CI-BOOT-SMOKE] markers: literal +1 'VeridianOS Phase V: Userland Transition'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Found initramfs'
+[CI-BOOT-SMOKE] markers: literal +1 '[LOADER] Process spawned and scheduled'
+[CI-BOOT-SMOKE] markers: literal +1 '[GCP-BRIDGE] COM2 probed; channel armed'
+[CI-BOOT-SMOKE] markers: literal +1 '[SCHED] Scheduler started'
+[CI-BOOT-SMOKE] markers: literal +1 '[GCP-BRIDGE] peer HELLO accepted; session Ready'
+[CI-BOOT-SMOKE] markers: literal +1 '[GCP-BRIDGE] EXEC_COMMAND dispatched: ENOSYS ExecResult queued'
+[CI-BOOT-SMOKE] markers: literal +1 '[GCP-BRIDGE] exec result frame on wire'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Initramfs loaded successfully at ring 3!'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'registry.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'llm_agent.elf''
+[CI-BOOT-SMOKE] markers: gating on 15 ordered marker(s) via -Markers
+[CI-BOOT-SMOKE] kernel features: gcp-serial,gcp-exec (forwarded to kernel build)
+[CI-BOOT-SMOKE] gcp drive: host driver C:\Users\leo1l\Haze\repos\veridian-wt\lane05\tools\gcp-bridge-drive.ps1 (COM2 -> TCP chardev)
+[CI-BOOT-SMOKE] QEMU: C:\Program Files\qemu\qemu-system-x86_64.exe
+[CI-BOOT-SMOKE] OVMF: present
+[CI-BOOT-SMOKE] build: create-disk.ps1 -BuildMode debug -KernelFeatures 'gcp-serial,gcp-exec' (cap 600s)
+[CI-BOOT-SMOKE] build: OK in 7,1s
+[CI-BOOT-SMOKE] gcp drive: COM2 -> tcp:127.0.0.1:63733 (server,nowait)
+[CI-BOOT-SMOKE] qemu: launching (cap 120s, serial -> kernel\logs\lane05\gcp-wire-r01\profile-gcp-exec\boot-smoke.serial.log)
+[CI-BOOT-SMOKE] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe -m 256M -monitor none -no-reboot -no-shutdown -serial file:kernel/logs/lane05/gcp-wire-r01/profile-gcp-exec/boot-smoke.serial.log -chardev socket,id=gcp1,host=127.0.0.1,port=63733,server=on,wait=off -serial chardev:gcp1 -bios C:\Users\leo1l\Haze\repos\veridian-wt\lane05\target\ovmf\OVMF.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\lane05\target\esp -display none -cpu qemu64,+nx -smp 4
+[CI-BOOT-SMOKE] gcp drive: host driver pid 31296 -> kernel\logs\lane05\gcp-wire-r01\profile-gcp-exec\gcp-drive.log
+[GCP-DRIVE] connecting 127.0.0.1:63733 (deadline 120s)
+[GCP-DRIVE] connected to COM2 socket
+[CI-BOOT-SMOKE] marker 1/15 @2,1s: [BOOT] VeridianOS Bootloader
+[CI-BOOT-SMOKE] marker 2/15 @5,2s: [KERN] VeridianOS boot
+[CI-BOOT-SMOKE] marker 3/15 @5,2s: [KERN] BootInfo validated
+[CI-BOOT-SMOKE] marker 4/15 @6,2s: [KERN] Memory management initialized
+[CI-BOOT-SMOKE] marker 5/15 @6,2s: VeridianOS Phase V: Userland Transition
+[CI-BOOT-SMOKE] marker 6/15 @6,2s: [KERN] Found initramfs
+[CI-BOOT-SMOKE] marker 7/15 @7,2s: [LOADER] Process spawned and scheduled
+[CI-BOOT-SMOKE] marker 8/15 @7,2s: [GCP-BRIDGE] COM2 probed; channel armed
+[CI-BOOT-SMOKE] marker 9/15 @7,2s: [SCHED] Scheduler started
+[GCP-DRIVE] supervisor HELLO: role=1 epoch=1 features=0x100000001 max_msg=8192
+[GCP-DRIVE] guest HELLO sent: features=0x100000001 epoch=1 bytes=120
+[GCP-DRIVE] EXEC_COMMAND sent: req=0x1ebc0001 token=0xa1e21001 argv0='/sbin/vgcp-nop' bytes=104
+[CI-BOOT-SMOKE] marker 10/15 @9,2s: [GCP-BRIDGE] peer HELLO accepted; session Ready
+[GCP-DRIVE] response: type=0x8000 flags=0x15 req=0x1ebc0001 status=0 plen=32
+[CI-BOOT-SMOKE] marker 11/15 @10,7s: [GCP-BRIDGE] EXEC_COMMAND dispatched: ENOSYS ExecResult queued
+[CI-BOOT-SMOKE] marker 12/15 @10,7s: [GCP-BRIDGE] exec result frame on wire
+[CI-BOOT-SMOKE] qemu: stopping pid 14520
+
+[CI-BOOT-SMOKE] ------------------------------------------------------------
+[CI-BOOT-SMOKE] RESULT: FAIL
+[CI-BOOT-SMOKE] detail: BOOT_TIMEOUT: 12/15 markers in 120s; next expected: '[init] Initramfs loaded successfully at ring 3!'
+[CI-BOOT-SMOKE] exit code: 1
+[CI-BOOT-SMOKE] markers: 12/15 ordered
+[CI-BOOT-SMOKE] serial log: kernel\logs\lane05\gcp-wire-r01\profile-gcp-exec\boot-smoke.serial.log
+[CI-BOOT-SMOKE] timing: build 7,1s + boot 120,5s = gate 127,6s; total incl. lock waits 127,9s
+[CI-BOOT-SMOKE] ------------------------------------------------------------

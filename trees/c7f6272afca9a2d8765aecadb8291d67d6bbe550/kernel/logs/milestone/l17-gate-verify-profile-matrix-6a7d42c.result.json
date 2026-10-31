@@ -1,0 +1,73 @@
+{
+    "gate":  "ci-boot-smoke",
+    "mode":  "profile-matrix",
+    "worktree":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane17",
+    "tip":  "6a7d42c10928be06a72942babd50b1abd8ef2492",
+    "scripted_shell":  false,
+    "timestamp":  "2026-10-16T10:23:34.2291083+01:00",
+    "verdict":  "FAIL",
+    "exit":  3,
+    "worst_exit_incl_advisory":  3,
+    "rows":  [
+                 {
+                     "name":  "default",
+                     "verdict":  "PASS",
+                     "exit":  0,
+                     "advisory":  false,
+                     "markers_found":  11,
+                     "markers_total":  11,
+                     "reason":  "all 11 ordered markers observed",
+                     "log_dir":  "target\\ci\\l17-gate-verify\\profile-default"
+                 },
+                 {
+                     "name":  "default-shell",
+                     "verdict":  "FAIL",
+                     "exit":  3,
+                     "advisory":  false,
+                     "markers_found":  11,
+                     "markers_total":  11,
+                     "reason":  "BOOT_FAIL: reject marker \u0027[FATAL] unhandled page fault\u0027 in serial log",
+                     "log_dir":  "target\\ci\\l17-gate-verify\\profile-default-shell"
+                 },
+                 {
+                     "name":  "storage",
+                     "verdict":  "PASS",
+                     "exit":  0,
+                     "advisory":  true,
+                     "markers_found":  16,
+                     "markers_total":  16,
+                     "reason":  "all 16 ordered markers observed",
+                     "log_dir":  "target\\ci\\l17-gate-verify\\profile-storage"
+                 },
+                 {
+                     "name":  "storage-d2",
+                     "verdict":  "FAIL",
+                     "exit":  3,
+                     "advisory":  true,
+                     "markers_found":  17,
+                     "markers_total":  26,
+                     "reason":  "BOOT_FAIL: reject marker \u0027[FATAL] unhandled page fault\u0027 in serial log",
+                     "log_dir":  "target\\ci\\l17-gate-verify\\profile-storage-d2"
+                 },
+                 {
+                     "name":  "linux-guest-96m",
+                     "verdict":  "FAIL",
+                     "exit":  1,
+                     "advisory":  true,
+                     "markers_found":  5,
+                     "markers_total":  15,
+                     "reason":  "BOOT_TIMEOUT: 5/15 markers in 100s; next expected: \u0027[HYP-LINUX] prepared guest RAM: 96 MiB\u0027",
+                     "log_dir":  "target\\ci\\l17-gate-verify\\profile-linux-guest-96m"
+                 },
+                 {
+                     "name":  "r01b",
+                     "verdict":  "FAIL",
+                     "exit":  1,
+                     "advisory":  true,
+                     "markers_found":  10,
+                     "markers_total":  12,
+                     "reason":  "BOOT_TIMEOUT: 10/12 markers in 100s; next expected: \u0027[R01B3A] minimal rendezvous passed\u0027",
+                     "log_dir":  "target\\ci\\l17-gate-verify\\profile-r01b"
+                 }
+             ]
+}

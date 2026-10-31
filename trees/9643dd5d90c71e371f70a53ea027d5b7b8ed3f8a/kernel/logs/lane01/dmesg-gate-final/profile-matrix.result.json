@@ -1,0 +1,23 @@
+{
+    "gate":  "ci-boot-smoke",
+    "mode":  "profile-matrix",
+    "worktree":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane01",
+    "tip":  "3064594ffa7ed8af3418af2288f1bd5c047e303a",
+    "scripted_shell":  true,
+    "timestamp":  "2026-10-20T10:48:53.0271657+01:00",
+    "verdict":  "FAIL",
+    "exit":  1,
+    "worst_exit_incl_advisory":  1,
+    "rows":  [
+                 {
+                     "name":  "default",
+                     "verdict":  "FAIL",
+                     "exit":  1,
+                     "advisory":  false,
+                     "markers_found":  13,
+                     "markers_total":  13,
+                     "reason":  "BOOT_TIMEOUT: shell step 43/76 \u0027dmesg\u0027 response/new prompt missing in 120s",
+                     "log_dir":  "kernel\\logs\\lane01\\dmesg-gate-final\\profile-default"
+                 }
+             ]
+}

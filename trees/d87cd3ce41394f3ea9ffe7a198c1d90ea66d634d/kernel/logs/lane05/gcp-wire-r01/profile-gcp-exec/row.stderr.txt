@@ -1,0 +1,5 @@
+C:\Users\leo1l\Haze\repos\veridian-wt\lane05\tools\gcp-bridge-drive.ps1 : Cannot convert value "4294967295" to type 
+"System.Int32". Error: "Valor demasiado grande ou demasiado pequeno para Int32."
+    + CategoryInfo          : InvalidArgument: (:) [gcp-bridge-drive.ps1], RuntimeException
+    + FullyQualifiedErrorId : InvalidCastIConvertible,gcp-bridge-drive.ps1
+ 

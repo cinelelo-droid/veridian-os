@@ -1,0 +1,136 @@
+timestamp_start=2026-09-23T20:30:16+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u18.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u18.com1.in, guest TX drained from kernel/logs/solo-integration/u18.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help (true false : basename dirname sed listed), mounts, ls — the assistant's T20 namespace legs fail closed on foreign tmpfs files, so every tmpfs write below gates on '[ASSIST] serving door=97'; fixtures all tmpfs-built (4 echo legs build s18a = apple/banana/apple 19 B, 1 echo leg s18b = papaya 7 B; lines.txt still D1-carried for stat/sort/wc), chain legs (true && echo chained-ok, false && echo skipped-a -> 'chain skip echo skipped-a', false || echo or-ran, true || echo skipped-b -> skip, echo step-one ; echo step-two, nosuchverb && echo skipped-c -> skip, nosuchverb || echo after-fail, stat tmp:nope || echo recovered — the typed refusal fails the command so || runs, stat lines.txt && echo stat-ok — success runs &&), comment legs (# line / '  # indented' / 'echo seen ; # tail' -> [SHELL] comment x3), basename/dirname legs (a/b/result-bn -> result-bn, alpha/beta/gamma -> alpha/beta, //edge// -> edge, rel/sub/stem -> rel/sub — count-pinned, the inputs echo the same text), : mid-chain + false || echo colon-ok, sed legs (s/apple/plum/ tmp:s18a && echo sed-ran -> plum/banana/plum 'sed: wrote 17 bytes', quoted 's/a/A/g' tmp:s18b -> pApAyA 'sed: wrote 7 bytes', cat proofs, refusals verbatim: x/a/b/ malformed expr, s//b/ empty pattern, no-path usage, tmp:nope err not-found, bare-name, blk:model.gguf -> sed: too-large), the 9-segment chain -> chain: err malformed wholesale (zero dispatches), non-regression 'sort lines.txt ; wc lines.txt', cleanup 'rm tmp:s18a ; rm tmp:s18b' -> du tmp: own-ring only, 'quit ; echo never' — quit parks before the tail segment (cmd=echo stays 14, never 15)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 20:30:16 up  2:25,  0 users,  load average: 0.41, 1.04, 1.20
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u18.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u18-esp3 -drive file=/tmp/u18-run3/disks/u18_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u18-run3/ovmf/OVMF_VARS-u18.fd -display none
+note=TCG emulated-evidence for Track U.18 — command chaining + scripting verbs (; && || <=8 segs, # comments, true/false/:, basename/dirname pure string, sed literal s/OLD/NEW/[g] on tmpfs <=256 lines) run client-side on the ops the shell already carries: every refusal class marks the command failed, &&/|| gate on the last executed command's recorded result, skipped segments are COM1-named, sed's write-back is the existing tmpfs create+write path — zero wire changes'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@545 -> [CONSOLE] irq4 fired@792
+iter1_order_pair_ok=[CONSOLE] close ack@812 -> [SHELL] console hello ack ver=1@817
+iter1_order_pair_ok=[SHELL] prompt up@831 -> [SHELL] cmd=help@854
+iter1_order_pair_ok=[D3] blk provider registered@452 -> [VFS] blk provider endpoint ok@550
+iter1_order_pair_ok=[D3] vfs registered@783 -> [ASSIST] WGT_OPEN name=model.gguf@800
+iter1_order_pair_ok=[SPAWN] door thread armed@563 -> [SPAWN] registered as pm@588
+iter1_order_pair_ok=[TMPFS] serving door=97@556 -> [SHELL] cmd=help@854
+iter1_order_pair_ok=[TMPFS] tmpfs registered@555 -> [SHELL] cmd=echo@3038
+iter1_order_pair_ok=appended 6 bytes to tmp:s18a@3133 -> chained-ok@3231
+iter1_order_pair_ok=wrote 7 bytes to tmp:s18b@3179 -> pApAyA@4156
+iter1_order_pair_ok=chain skip echo skipped-a@3270 -> or-ran@3307
+iter1_order_pair_ok=or-ran@3307 -> chain skip echo skipped-b@3355
+iter1_order_pair_ok=chain skip echo skipped-b@3355 -> step-one@3400
+iter1_order_pair_ok=unknown command: nosuchverb@3456 -> chain skip echo skipped-c@3457
+iter1_order_pair_ok=chain skip echo skipped-c@3457 -> after-fail@3504
+iter1_order_pair_ok=stat: err not-found@3563 -> recovered@3566
+iter1_order_pair_ok=lines.txt - 39 bytes type=file@3613 -> stat-ok@3621
+iter1_order_pair_ok=chained-ok@3231 -> or-ran@3307
+iter1_order_pair_ok=sed: wrote 17 bytes to tmp:s18a@4027 -> sed: wrote 7 bytes to tmp:s18b@4125
+iter1_order_pair_ok=sed: wrote 7 bytes to tmp:s18b@4125 -> pApAyA@4156
+iter1_order_pair_ok=sed: expression must match s/OLD/NEW/[g]@4205 -> sed: empty pattern@4239
+iter1_order_pair_ok=sed: empty pattern@4239 -> usage: sed@4275
+iter1_order_pair_ok=usage: sed@4275 -> sed: err not-found@4314
+iter1_order_pair_ok=sed: err not-found@4314 -> sed: bare names are read-path@4361
+iter1_order_pair_ok=sed: bare names are read-path@4361 -> sed: too-large@4404
+iter1_order_pair_ok=chain: err malformed@4491 -> deleted tmp:s18a@4598
+iter1_order_pair_ok=deleted tmp:s18a@4598 -> deleted tmp:s18b@4602
+iter1_order_pair_ok=deleted tmp:s18b@4602 -> du tag=tmp:@4639
+iter1_order_pair_ok=[SHELL] cmd=quit@4671 -> [SHELL] parked@4673
+iter1_order_pairs=all_honored
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=true false : basename dirname sed
+iter1_detail_found=wrote 6 bytes to tmp:s18a
+iter1_detail_found=appended 7 bytes to tmp:s18a
+iter1_detail_found=appended 6 bytes to tmp:s18a
+iter1_detail_found=wrote 7 bytes to tmp:s18b
+iter1_detail_found=chained-ok
+iter1_detail_found=or-ran
+iter1_detail_found=after-fail
+iter1_detail_found=recovered
+iter1_detail_found=stat-ok
+iter1_detail_found=colon-ok
+iter1_detail_found=sed-ran
+iter1_detail_found=step-one
+iter1_detail_found=step-two
+iter1_detail_found=seen
+iter1_detail_found=chain skip echo skipped-a
+iter1_detail_found=chain skip echo skipped-b
+iter1_detail_found=chain skip echo skipped-c
+iter1_detail_found=unknown command: nosuchverb
+iter1_detail_found=stat: err not-found
+iter1_detail_found=lines.txt - 39 bytes type=file
+iter1_detail_found=result-bn
+iter1_detail_found=alpha/beta
+iter1_detail_found=edge
+iter1_detail_found=rel/sub
+iter1_detail_found=sed: wrote 17 bytes to tmp:s18a
+iter1_detail_found=sed: wrote 7 bytes to tmp:s18b
+iter1_detail_found=pApAyA
+iter1_detail_found=plum
+iter1_detail_found=banana
+iter1_detail_found=apple
+iter1_detail_found=sed: expression must match s/OLD/NEW/[g]
+iter1_detail_found=sed: empty pattern
+iter1_detail_found=usage: sed
+iter1_detail_found=sed: err not-found
+iter1_detail_found=sed: bare names are read-path
+iter1_detail_found=sed: too-large
+iter1_detail_found=chain: err malformed
+iter1_detail_found=wc: 6 6 39 lines.txt
+iter1_detail_found=sort name=lines.txt
+iter1_detail_found=deleted tmp:s18a
+iter1_detail_found=deleted tmp:s18b
+iter1_detail_found=du tag=tmp:
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_echo_invoke_count=14
+iter1_basename_invoke_count=2
+iter1_dirname_invoke_count=2
+iter1_sed_invoke_count=8
+iter1_stat_invoke_count=2
+iter1_true_invoke_count=3
+iter1_false_invoke_count=3
+iter1_comment_marker_count=3
+iter1_chain_skip_count=3
+iter1_chain_err_count=1
+iter1_too_large_count=1
+iter1_not_found_count=2
+iter1_refused_count=8
+iter1_epoch_released_count=14
+iter1_shell_cmd_count=48
+iter1_prompt_count=39
+iter1_rx_byte_count=893
+iter1_busy_err_count=44
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=03e37d13cefcb65570bb26f7408afca024fdb306cf73305578799da19a3c848c
+timestamp_end=2026-09-23T20:55:17+00:00
+exit_status=0

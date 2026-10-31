@@ -1,0 +1,52 @@
+== fuzz madt_normalize (max 600s) ==
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 1098146899
+INFO: Loaded 1 modules   (31781 inline 8-bit counters): 31781 [0x5a6a919759e0, 0x5a6a9197d605), 
+INFO: Loaded 1 PC tables (31781 PCs): 31781 [0x5a6a9197d608,0x5a6a919f9858), 
+INFO:       69 files found in /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-phase1-integration/kernel/tests/r02bi3ar2-fuzz/fuzz/corpus/madt_normalize
+INFO: -max_len is not provided; libFuzzer will not generate inputs larger than 4096 bytes
+INFO: seed corpus: files: 69 min: 1b max: 333b total: 8965b rss: 34Mb
+#70	INITED cov: 209 ft: 306 corp: 54/7123b exec/s: 0 rss: 37Mb
+#122784	REDUCE cov: 209 ft: 306 corp: 54/7121b lim: 1550 exec/s: 0 rss: 75Mb L: 124/333 MS: 4 EraseBytes-ChangeBinInt-ChangeASCIIInt-ChangeBit-
+#278596	NEW    cov: 209 ft: 307 corp: 55/7282b lim: 3095 exec/s: 278596 rss: 121Mb L: 161/333 MS: 2 CopyPart-ShuffleBytes-
+#1048576	pulse  cov: 209 ft: 307 corp: 55/7282b lim: 4096 exec/s: 349525 rss: 349Mb
+#1276747	NEW    cov: 210 ft: 308 corp: 56/7443b lim: 4096 exec/s: 425582 rss: 416Mb L: 161/333 MS: 1 CrossOver-
+#2097152	pulse  cov: 210 ft: 308 corp: 56/7443b lim: 4096 exec/s: 349525 rss: 454Mb
+#2400389	NEW    cov: 211 ft: 311 corp: 57/7604b lim: 4096 exec/s: 400064 rss: 463Mb L: 161/333 MS: 2 ChangeBit-CMP- DE: "\000\000\000\000\000\000\000\000"-
+#2809795	NEW    cov: 213 ft: 315 corp: 58/7765b lim: 4096 exec/s: 351224 rss: 470Mb L: 161/333 MS: 1 ShuffleBytes-
+#3087627	NEW    cov: 213 ft: 317 corp: 59/7926b lim: 4096 exec/s: 385953 rss: 473Mb L: 161/333 MS: 2 ChangeBit-ChangeBinInt-
+#3663316	NEW    cov: 213 ft: 331 corp: 60/8087b lim: 4096 exec/s: 366331 rss: 480Mb L: 161/333 MS: 4 ChangeByte-ChangeByte-ChangeByte-ChangeByte-
+#4194304	pulse  cov: 213 ft: 331 corp: 60/8087b lim: 4096 exec/s: 381300 rss: 480Mb
+#7996433	NEW    cov: 217 ft: 335 corp: 61/8248b lim: 4096 exec/s: 399821 rss: 480Mb L: 161/333 MS: 2 ShuffleBytes-CMP- DE: "\000\000\000\000"-
+#8388608	pulse  cov: 217 ft: 335 corp: 61/8248b lim: 4096 exec/s: 399457 rss: 480Mb
+#8681302	NEW    cov: 222 ft: 342 corp: 62/8409b lim: 4096 exec/s: 394604 rss: 480Mb L: 161/333 MS: 4 CopyPart-ChangeBinInt-CopyPart-CrossOver-
+#8942848	NEW    cov: 225 ft: 345 corp: 63/8570b lim: 4096 exec/s: 388819 rss: 480Mb L: 161/333 MS: 1 ShuffleBytes-
+#9143040	NEW    cov: 226 ft: 346 corp: 64/8731b lim: 4096 exec/s: 380960 rss: 480Mb L: 161/333 MS: 2 ChangeBit-ChangeBit-
+#11493817	NEW    cov: 227 ft: 349 corp: 65/8892b lim: 4096 exec/s: 383127 rss: 480Mb L: 161/333 MS: 2 PersAutoDict-ChangeBit- DE: "\000\000\000\000\000\000\000\000"-
+#12217328	NEW    cov: 227 ft: 356 corp: 66/9053b lim: 4096 exec/s: 381791 rss: 480Mb L: 161/333 MS: 1 ShuffleBytes-
+#13294184	NEW    cov: 227 ft: 357 corp: 67/9214b lim: 4096 exec/s: 379833 rss: 480Mb L: 161/333 MS: 1 ShuffleBytes-
+#13330875	NEW    cov: 227 ft: 358 corp: 68/9375b lim: 4096 exec/s: 380882 rss: 480Mb L: 161/333 MS: 1 ShuffleBytes-
+#13589832	NEW    cov: 227 ft: 359 corp: 69/9536b lim: 4096 exec/s: 377495 rss: 480Mb L: 161/333 MS: 2 ShuffleBytes-ShuffleBytes-
+#16636220	NEW    cov: 227 ft: 365 corp: 70/9697b lim: 4096 exec/s: 378095 rss: 480Mb L: 161/333 MS: 3 ChangeBit-ChangeBit-ChangeBinInt-
+#16777216	pulse  cov: 227 ft: 365 corp: 70/9697b lim: 4096 exec/s: 381300 rss: 480Mb
+#25922865	NEW    cov: 227 ft: 366 corp: 71/9858b lim: 4096 exec/s: 392770 rss: 480Mb L: 161/333 MS: 5 CopyPart-ShuffleBytes-ChangeByte-ShuffleBytes-PersAutoDict- DE: "\000\000\000\000\000\000\000\000"-
+#30043382	NEW    cov: 227 ft: 367 corp: 72/10019b lim: 4096 exec/s: 395307 rss: 480Mb L: 161/333 MS: 2 ChangeBit-ChangeBit-
+#33554432	pulse  cov: 227 ft: 367 corp: 72/10019b lim: 4096 exec/s: 394758 rss: 480Mb
+#67108864	pulse  cov: 227 ft: 367 corp: 72/10019b lim: 4096 exec/s: 406720 rss: 480Mb
+#67640167	REDUCE cov: 227 ft: 367 corp: 72/10015b lim: 4096 exec/s: 405030 rss: 480Mb L: 50/333 MS: 5 ChangeByte-ChangeByte-ChangeByte-ChangeBinInt-EraseBytes-
+#134217728	pulse  cov: 227 ft: 367 corp: 72/10015b lim: 4096 exec/s: 406720 rss: 480Mb
+#156832086	NEW    cov: 229 ft: 369 corp: 73/10176b lim: 4096 exec/s: 406300 rss: 480Mb L: 161/333 MS: 4 ChangeBinInt-PersAutoDict-CopyPart-ChangeByte- DE: "\000\000\000\000"-
+#161827774	NEW    cov: 229 ft: 376 corp: 74/10337b lim: 4096 exec/s: 405583 rss: 480Mb L: 161/333 MS: 3 ChangeBinInt-ChangeBinInt-ChangeBit-
+#179433671	NEW    cov: 229 ft: 386 corp: 75/10498b lim: 4096 exec/s: 405042 rss: 480Mb L: 161/333 MS: 2 CopyPart-CopyPart-
+#241973699	NEW    cov: 229 ft: 391 corp: 76/10659b lim: 4096 exec/s: 403289 rss: 480Mb L: 161/333 MS: 3 EraseBytes-InsertRepeatedBytes-InsertByte-
+#242089684	DONE   cov: 229 ft: 391 corp: 76/10659b lim: 4096 exec/s: 402811 rss: 480Mb
+###### Recommended dictionary. ######
+"\000\000\000\000\000\000\000\000" # Uses: 11548335
+"\000\000\000\000" # Uses: 11022900
+###### End of recommended dictionary. ######
+Done 242089684 runs in 601 second(s)
+stat::number_of_executed_units: 242089684
+stat::average_exec_per_sec:     402811
+stat::new_units_added:          24
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              480

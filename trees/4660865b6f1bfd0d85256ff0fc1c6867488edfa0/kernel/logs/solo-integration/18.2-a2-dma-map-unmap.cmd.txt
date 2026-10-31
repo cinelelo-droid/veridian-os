@@ -1,0 +1,83 @@
+timestamp=2026-09-11T02:35:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=18.2 A2 — SYS_DMA_MAP / SYS_DMA_UNMAP
+backend=Hoplite-sandbox-TCG (no hardware virtualization available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A2 scope landed (PLAN-PHASE18 "Track A — A2"):
+
+  Frame rule + DMA ref accounting (kernel/src/cap/space.rs):
+  - FrameObject gains dma_ref_count: u32 (line 91) with constructor zeroed.
+  - pub(crate) dma_ref_count(), inc_dma_ref_count(), dec_dma_ref_count()
+    accessors (lines 96-106).
+  - destroy_cspace / free path refuses to free frames whose dma_ref_count > 0
+    (lines 2255-2267) so a live mapping retains the backing frame.
+
+  Map/unmap surface (kernel/src/cap/space.rs):
+  - lookup_dma_domain_cap: requires CapType::DmaDomain, WRITE right, valid
+    lifecycle, valid CDT node (lines 1129-1151).
+  - lookup_dma_frame_cap: requires CapType::Frame, matching rights for the
+    requested DMA permission (READ for DMA_PERM_READ, WRITE for DMA_PERM_WRITE)
+    (lines 1153-1185).
+  - dma_domain_map: validates cap rights, iova/len 4 KiB alignment, len > 0,
+    permission mask known bits, iova+len overflow, len <= frame size, overlap
+    against existing mappings, registry capacity, then records the DmaMapping,
+    transitions lifecycle Created -> Active, and increments frame dma_ref_count
+    (lines 1187-1277).
+  - dma_domain_unmap: validates domain cap, finds exact {iova,len} mapping,
+    removes it, and decrements frame dma_ref_count; returns InvalidArgument if
+    no exact match (lines 1279-1347).
+
+  Syscall dispatch (kernel/src/syscall/mod.rs):
+  - SYS_DMA_MAP (62) resolves caller cspace and invokes
+    CapabilitySpace::dma_domain_map (lines 4456-4482).
+  - SYS_DMA_UNMAP (63) invokes dma_domain_unmap (lines 4483-4501).
+  - Remaining DMA syscalls (QUIESCE, ATTACH, DETACH, GETFAULT, reserved 67-69)
+    still return SYS_ERR_DMA_UNSUPPORTED (lines 4502-4517).
+
+  Host tests (kernel/tests/r01a-host/src/r06_iommu_a2.rs):
+  - dma_domain_map_and_unmap_round_trip
+  - dma_domain_map_rejects_unaligned
+  - dma_domain_map_rejects_zero_and_unknown_perms
+  - dma_domain_map_rejects_overflow
+  - dma_domain_map_rejects_exceeds_frame
+  - dma_domain_map_rejects_overlap
+  - dma_domain_map_rejects_domain_without_write
+  - dma_domain_map_rejects_frame_without_required_rights
+  - dma_domain_unmap_rejects_nonexistent
+  - dma_domain_map_retains_frame_during_destroy
+
+  Test harness wiring:
+  - kernel/tests/r01a-host/src/lib.rs: pub mod r06_iommu_a2;
+
+Verification commands and results:
+
+  1. cargo check -p veridian-kernel
+     Result: 0 errors, 419 warnings (pre-existing unused / unexpected-cfg).
+
+  2. cargo check -p veridian-kernel --features iommu
+     Result: 0 errors, 582 warnings (pre-existing).
+
+  3. cargo check -p veridian-kernel --features iommu,iommu-program
+     Result: 0 errors, 496 warnings (pre-existing; no iommu-program
+     enablement in default source).
+
+  4. cargo check -p veridian-shared
+     Result: 0 errors.
+
+  5. $env:RUST_MIN_STACK='16777216'; cargo test --manifest-path
+     C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\kernel\tests\r01a-host\Cargo.toml -- --test-threads=1
+     Result: 1027 passed; 0 failed; 19 ignored; 0 measured.
+     Merged doctests: 19 passed; 0 failed; 1 ignored.
+
+Notes:
+- Map/unmap are mediated exclusively through DmaDomain and Frame capabilities;
+  the perms-aware Frame rule prevents amplifying DMA WRITE through a READ-only
+  Frame cap and rejects GRANT-only as insufficient.
+- Overlap detection is range-based on the recorded IOVA mapping set; it is
+  host-testable and does not yet program any real IOMMU hardware.
+- Frame DMA reference counting is explicit: map increments, unmap decrements,
+  and destroy_cspace leaves the frame allocated while any mapping is live.
+- No hardware IOTLB / context programming is performed in 18.2; real IOMMU
+  interaction remains gated behind iommu/iommu-program features and later
+  phases.

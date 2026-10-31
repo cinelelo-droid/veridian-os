@@ -1,0 +1,3860 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-c1-adapters-wt/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-c1-adapters-wt/Cargo.toml
+warning: unused import: `builder::PlatformGraphBuilder`
+  --> kernel/src/platform/mod.rs:59:9
+   |
+59 | pub use builder::PlatformGraphBuilder;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `CanonicalNode`, `CanonicalRelationKind`, and `CanonicalRelation`
+  --> kernel/src/platform/mod.rs:60:21
+   |
+60 | pub use canonical::{CanonicalNode, CanonicalRelation, CanonicalRelationKind, CanonicalSnapshot};
+   |                     ^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `DeviceId`, `DeviceScope`, `DeviceTree`, `DeviceType`, `IommuUnitId`, `IommuUnit`, and `PlatformDevice`
+  --> kernel/src/platform/mod.rs:62:5
+   |
+62 |     DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, PlatformDevice,
+   |     ^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^^^  ^^^^^^^^^^  ^^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^^^^^^^
+
+warning: unused imports: `PlatformError` and `Result`
+  --> kernel/src/platform/mod.rs:64:17
+   |
+64 | pub use error::{PlatformError, Result};
+   |                 ^^^^^^^^^^^^^  ^^^^^^
+
+warning: unused imports: `NodeIter`, `PlatformGraph`, and `RelationIter`
+  --> kernel/src/platform/mod.rs:65:17
+   |
+65 | pub use graph::{NodeIter, PlatformGraph, RelationIter};
+   |                 ^^^^^^^^  ^^^^^^^^^^^^^  ^^^^^^^^^^^^
+
+warning: unused imports: `MAX_REPRESENTABLE_NODE_SLOTS`, `NodeId`, and `node_capacity_is_representable`
+  --> kernel/src/platform/mod.rs:66:23
+   |
+66 | pub use id::{GraphId, MAX_REPRESENTABLE_NODE_SLOTS, NodeId, node_capacity_is_representable};
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `InterruptRouter`, `InterruptSource`, `PciBdf`, `Route`, and `Vector`
+  --> kernel/src/platform/mod.rs:67:21
+   |
+67 | pub use interrupt::{InterruptRouter, InterruptSource, PciBdf, Route, Vector};
+   |                     ^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^  ^^^^^^  ^^^^^  ^^^^^^
+
+warning: unused import: `node::NodeKind`
+  --> kernel/src/platform/mod.rs:68:9
+   |
+68 | pub use node::NodeKind;
+   |         ^^^^^^^^^^^^^^
+
+warning: unused import: `node::PlatformNode`
+  --> kernel/src/platform/mod.rs:69:9
+   |
+69 | pub use node::PlatformNode;
+   |         ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `node::SemanticKey`
+  --> kernel/src/platform/mod.rs:70:9
+   |
+70 | pub use node::SemanticKey;
+   |         ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `node::SemanticNode`
+  --> kernel/src/platform/mod.rs:71:9
+   |
+71 | pub use node::SemanticNode;
+   |         ^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `FirmwareSource` and `Provenance`
+  --> kernel/src/platform/mod.rs:72:22
+   |
+72 | pub use provenance::{FirmwareSource, Provenance};
+   |                      ^^^^^^^^^^^^^^  ^^^^^^^^^^
+
+warning: unused import: `query::FinalizedGraphView`
+  --> kernel/src/platform/mod.rs:73:9
+   |
+73 | pub use query::FinalizedGraphView;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `RelationKind` and `Relation`
+  --> kernel/src/platform/mod.rs:74:20
+   |
+74 | pub use relation::{Relation, RelationKind};
+   |                    ^^^^^^^^  ^^^^^^^^^^^^
+
+warning: unused imports: `CpuTopology` and `LogicalProcessor`
+  --> kernel/src/platform/mod.rs:75:20
+   |
+75 | pub use topology::{CpuTopology, LogicalProcessor};
+   |                    ^^^^^^^^^^^  ^^^^^^^^^^^^^^^^
+
+warning: unused imports: `AuthorityRange`, `DeviceAttachmentGeneration`, `DeviceAttachmentId`, `DeviceAttachmentToken`, `DeviceIdentity`, `DmaBufferKind`, `DmaDomainAuthority`, `DmaDomainGeneration`, `DmaDomainId`, `DmaDomainToken`, `DmaPermissions`, `IntegrationError`, and `MemoryDomainId`
+  --> kernel/src/platform/broker/mod.rs:26:5
+   |
+26 |     AuthorityRange, DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken,
+   |     ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^
+27 |     DeviceIdentity, DmaBufferKind, DmaDomainAuthority, DmaDomainGeneration, DmaDomainId,
+   |     ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^
+28 |     DmaDomainToken, DmaPermissions, IntegrationError, MemoryDomainId,
+   |     ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^
+
+warning: unused import: `broker::DeviceBroker`
+  --> kernel/src/platform/broker/mod.rs:30:9
+   |
+30 | pub use broker::DeviceBroker;
+   |         ^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `error::BrokerError`
+  --> kernel/src/platform/broker/mod.rs:31:9
+   |
+31 | pub use error::BrokerError;
+   |         ^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `ActiveState`, `BoundState`, `DeviceLifecycle`, `FailedState`, `ProvisionedState`, `RevokedState`, and `UnprovisionedState`
+  --> kernel/src/platform/broker/mod.rs:33:5
+   |
+33 |     ActiveState, BoundState, DeviceLifecycle, FailedState, ProvisionedState, RevokedState,
+   |     ^^^^^^^^^^^  ^^^^^^^^^^  ^^^^^^^^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^
+34 |     UnprovisionedState,
+   |     ^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `DriverFactory`, `DriverRegistry`, and `HardwareSignature`
+  --> kernel/src/platform/broker/mod.rs:36:20
+   |
+36 | pub use registry::{DriverFactory, DriverRegistry, HardwareSignature};
+   |                    ^^^^^^^^^^^^^  ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `resource::ResourceBundle`
+  --> kernel/src/platform/broker/mod.rs:37:9
+   |
+37 | pub use resource::ResourceBundle;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `DriverInstance` and `DriverSession`
+  --> kernel/src/platform/broker/mod.rs:38:19
+   |
+38 | pub use session::{DriverInstance, DriverSession};
+   |                   ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^
+
+warning: unreachable statement
+   --> kernel/src/arch/x86_64/smp.rs:908:5
+    |
+904 |         return;
+    |         ------ any code following this expression is unreachable
+...
+908 |     let trampoline_start = ap_trampoline_start as *const ();
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unreachable statement
+    |
+    = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:160:9
+    |
+160 |         unsafe {
+    |         ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/arch/x86_64/smp.rs:714:5
+    |
+714 |     unsafe {
+    |     ------ because it's nested under this `unsafe` block
+...
+738 |         crate::serial_println!("[SMP] LAPIC Timer calibrated: {} ticks per 10ms", elapsed);
+    |         ---------------------------------------------------------------------------------- in this macro invocation
+    |
+    = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:165:13
+    |
+165 |             unsafe {
+    |             ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/arch/x86_64/smp.rs:714:5
+    |
+714 |     unsafe {
+    |     ------ because it's nested under this `unsafe` block
+...
+738 |         crate::serial_println!("[SMP] LAPIC Timer calibrated: {} ticks per 10ms", elapsed);
+    |         ---------------------------------------------------------------------------------- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:171:13
+    |
+171 |             unsafe {
+    |             ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/arch/x86_64/smp.rs:714:5
+    |
+714 |     unsafe {
+    |     ------ because it's nested under this `unsafe` block
+...
+738 |         crate::serial_println!("[SMP] LAPIC Timer calibrated: {} ticks per 10ms", elapsed);
+    |         ---------------------------------------------------------------------------------- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: value assigned to `seen_count` is never read
+    --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:1107:26
+     |
+1107 |     let mut seen_count = 0usize;
+     |                          ^^^^^^ this value is reassigned later and never used
+1108 |     seen_apics[0] = bsp_apic;
+1109 |     seen_count = 1;
+     |     -------------- `seen_count` is overwritten here before the previous value is read
+     |
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/mm/pmm.rs:149:27
+    |
+149 |                 let res = unsafe { core::arch::x86_64::__cpuid_count(4, i) };
+    |                           ^^^^^^ unnecessary `unsafe` block
+
+warning: unused variable: `previous`
+   --> kernel/src/mm/tlb.rs:454:9
+    |
+454 |     let previous = ACKNOWLEDGED_MASK.fetch_or(bit, Ordering::AcqRel);
+    |         ^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_previous`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:160:9
+    |
+160 |           unsafe {
+    |           ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/mm/vmm.rs:274:9
+    |
+274 |           unsafe {
+    |           ------ because it's nested under this `unsafe` block
+...
+343 | /             crate::serial_println!(
+344 | |                 "[VMM] Direct Physical Map: {} MiB mapped ({} PDPT entries)",
+345 | |                 phys_mapped / (1024 * 1024),
+346 | |                 pdpt_count
+347 | |             );
+    | |_____________- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:165:13
+    |
+165 |               unsafe {
+    |               ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/mm/vmm.rs:274:9
+    |
+274 |           unsafe {
+    |           ------ because it's nested under this `unsafe` block
+...
+343 | /             crate::serial_println!(
+344 | |                 "[VMM] Direct Physical Map: {} MiB mapped ({} PDPT entries)",
+345 | |                 phys_mapped / (1024 * 1024),
+346 | |                 pdpt_count
+347 | |             );
+    | |_____________- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:171:13
+    |
+171 |               unsafe {
+    |               ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/mm/vmm.rs:274:9
+    |
+274 |           unsafe {
+    |           ------ because it's nested under this `unsafe` block
+...
+343 | /             crate::serial_println!(
+344 | |                 "[VMM] Direct Physical Map: {} MiB mapped ({} PDPT entries)",
+345 | |                 phys_mapped / (1024 * 1024),
+346 | |                 pdpt_count
+347 | |             );
+    | |_____________- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+    --> kernel/src/sched/scheduler.rs:2756:9
+     |
+2707 |     unsafe {
+     |     ------ because it's nested under this `unsafe` block
+...
+2756 |         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
+     |         ^^^^^^ unnecessary `unsafe` block
+
+warning: variable does not need to be mutable
+    --> kernel/src/syscall/mod.rs:1515:17
+     |
+1515 |             let mut r01e_llm_booted = false;
+     |                 ----^^^^^^^^^^^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> kernel/src/syscall/mod.rs:1516:17
+     |
+1516 |             let mut r01e_vision_booted = false;
+     |                 ----^^^^^^^^^^^^^^^^^^
+     |                 |
+     |                 help: remove this `mut`
+
+warning: unused variable: `caller_idx`
+    --> kernel/src/syscall/mod.rs:3909:5
+     |
+3909 |     caller_idx: usize,
+     |     ^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_caller_idx`
+
+warning: function `ipc_self_test` is never used
+    --> kernel/src/main.rs:1040:4
+     |
+1040 | fn ipc_self_test() {
+     |    ^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `timer_verification` is never used
+    --> kernel/src/main.rs:1170:4
+     |
+1170 | fn timer_verification() {}
+     |    ^^^^^^^^^^^^^^^^^^
+
+warning: type alias `IntCtrl` is never used
+  --> kernel/src/arch/mod.rs:14:10
+   |
+14 | pub type IntCtrl = <CurrentArch as ArchLayer>::IntCtrl;
+   |          ^^^^^^^
+
+warning: multiple associated functions are never used
+  --> kernel/src/arch/mod.rs:19:8
+   |
+16 | pub trait CpuContext {
+   |           ---------- associated functions in this trait
+...
+19 |     fn zero() -> Self;
+   |        ^^^^
+20 |     fn new_kernel_thread(stack_top: u64, entry: u64) -> Self;
+   |        ^^^^^^^^^^^^^^^^^
+21 |     fn new_user_thread(stack_top: u64, entry: u64, user_stack_top: u64, rdi: u64, rsi: u64)
+   |        ^^^^^^^^^^^^^^^
+22 |     -> Self;
+23 |     fn new_user_thread_with_state(
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+39 |     fn init_fpu();
+   |        ^^^^^^^^
+40 |     fn fpu_save(state: &mut Self::FpuState);
+   |        ^^^^^^^^
+41 |     fn fpu_restore(state: &Self::FpuState);
+   |        ^^^^^^^^^^^
+42 |     fn clear_ts();
+   |        ^^^^^^^^
+
+warning: associated functions `init` and `ack` are never used
+  --> kernel/src/arch/mod.rs:46:8
+   |
+45 | pub trait Timer {
+   |           ----- associated functions in this trait
+46 |     fn init(frequency: u32);
+   |        ^^^^
+47 |     fn ack();
+   |        ^^^
+
+warning: associated functions `enable`, `disable`, and `send_ipi` are never used
+  --> kernel/src/arch/mod.rs:53:8
+   |
+51 | pub trait InterruptController {
+   |           ------------------- associated functions in this trait
+52 |     fn init();
+53 |     fn enable();
+   |        ^^^^^^
+54 |     fn disable();
+   |        ^^^^^^^
+55 |     fn send_ipi(target_cpu: usize, vector: u8);
+   |        ^^^^^^^^
+
+warning: associated functions `init_ap` and `halt` are never used
+  --> kernel/src/arch/mod.rs:64:8
+   |
+58 | pub trait ArchLayer {
+   |           --------- associated functions in this trait
+...
+64 |     fn init_ap(cpu_id: usize);
+   |        ^^^^^^^
+65 |     fn halt() -> !;
+   |        ^^^^
+
+warning: constant `MICROS_PER_SECOND` is never used
+ --> kernel/src/arch/x86_64/bootstrap_deadline.rs:6:11
+  |
+6 | pub const MICROS_PER_SECOND: u64 = 1_000_000;
+  |           ^^^^^^^^^^^^^^^^^
+
+warning: struct `CpuidLeaf` is never constructed
+ --> kernel/src/arch/x86_64/bootstrap_deadline.rs:9:12
+  |
+9 | pub struct CpuidLeaf {
+  |            ^^^^^^^^^
+
+warning: trait `CpuidSource` is never used
+  --> kernel/src/arch/x86_64/bootstrap_deadline.rs:16:11
+   |
+16 | pub trait CpuidSource {
+   |           ^^^^^^^^^^^
+
+warning: struct `HardwareCpuid` is never constructed
+  --> kernel/src/arch/x86_64/bootstrap_deadline.rs:20:12
+   |
+20 | pub struct HardwareCpuid;
+   |            ^^^^^^^^^^^^^
+
+warning: struct `BootstrapInstant` is never constructed
+  --> kernel/src/arch/x86_64/bootstrap_deadline.rs:49:12
+   |
+49 | pub struct BootstrapInstant(pub u64);
+   |            ^^^^^^^^^^^^^^^^
+
+warning: struct `BootstrapDuration` is never constructed
+  --> kernel/src/arch/x86_64/bootstrap_deadline.rs:52:12
+   |
+52 | pub struct BootstrapDuration {
+   |            ^^^^^^^^^^^^^^^^^
+
+warning: associated items `from_micros` and `micros` are never used
+  --> kernel/src/arch/x86_64/bootstrap_deadline.rs:57:18
+   |
+56 | impl BootstrapDuration {
+   | ---------------------- associated items in this implementation
+57 |     pub const fn from_micros(micros: u64) -> Self {
+   |                  ^^^^^^^^^^^
+...
+61 |     pub const fn micros(self) -> u64 {
+   |                  ^^^^^^
+
+warning: struct `BootstrapDeadline` is never constructed
+  --> kernel/src/arch/x86_64/bootstrap_deadline.rs:67:12
+   |
+67 | pub struct BootstrapDeadline {
+   |            ^^^^^^^^^^^^^^^^^
+
+warning: enum `TscFrequencyOrigin` is never used
+  --> kernel/src/arch/x86_64/bootstrap_deadline.rs:74:10
+   |
+74 | pub enum TscFrequencyOrigin {
+   |          ^^^^^^^^^^^^^^^^^^
+
+warning: method `as_str` is never used
+  --> kernel/src/arch/x86_64/bootstrap_deadline.rs:81:18
+   |
+80 | impl TscFrequencyOrigin {
+   | ----------------------- method in this implementation
+81 |     pub const fn as_str(self) -> &'static str {
+   |                  ^^^^^^
+
+warning: struct `SelectedTscFrequency` is never constructed
+  --> kernel/src/arch/x86_64/bootstrap_deadline.rs:92:12
+   |
+92 | pub struct SelectedTscFrequency {
+   |            ^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `TscClock` is never constructed
+  --> kernel/src/arch/x86_64/bootstrap_deadline.rs:98:12
+   |
+98 | pub struct TscClock {
+   |            ^^^^^^^^
+
+warning: associated items `from_selected`, `frequency_hz`, `origin`, and `ticks_for` are never used
+   --> kernel/src/arch/x86_64/bootstrap_deadline.rs:104:18
+    |
+103 | impl TscClock {
+    | ------------- associated items in this implementation
+104 |     pub const fn from_selected(selected: SelectedTscFrequency) -> Self {
+    |                  ^^^^^^^^^^^^^
+...
+111 |     pub const fn frequency_hz(self) -> u64 {
+    |                  ^^^^^^^^^^^^
+...
+115 |     pub const fn origin(self) -> TscFrequencyOrigin {
+    |                  ^^^^^^
+...
+119 |     fn ticks_for(self, duration: BootstrapDuration) -> Result<u64, ClockError> {
+    |        ^^^^^^^^^
+
+warning: enum `BootstrapClock` is never used
+   --> kernel/src/arch/x86_64/bootstrap_deadline.rs:136:10
+    |
+136 | pub enum BootstrapClock {
+    |          ^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/arch/x86_64/bootstrap_deadline.rs:141:12
+    |
+140 | impl BootstrapClock {
+    | ------------------- associated items in this implementation
+141 |     pub fn detect_hardware() -> Result<Self, ClockError> {
+    |            ^^^^^^^^^^^^^^^
+...
+147 |     pub fn detect(source: &impl CpuidSource) -> Result<Self, ClockError> {
+    |            ^^^^^^
+...
+152 |     pub const fn from_selected(selected: SelectedTscFrequency) -> Self {
+    |                  ^^^^^^^^^^^^^
+...
+156 |     pub fn kind(self) -> &'static str {
+    |            ^^^^
+...
+162 |     pub fn frequency_hz(self) -> u64 {
+    |            ^^^^^^^^^^^^
+...
+168 |     pub fn origin(self) -> TscFrequencyOrigin {
+    |            ^^^^^^
+...
+174 |     pub fn now(self) -> BootstrapInstant {
+    |            ^^^
+...
+178 |     pub fn deadline_after(
+    |            ^^^^^^^^^^^^^^
+...
+185 |     pub fn deadline_from(
+    |            ^^^^^^^^^^^^^
+...
+203 |     pub fn expired(self, deadline: BootstrapDeadline) -> bool {
+    |            ^^^^^^^
+...
+207 |     pub const fn expired_at(deadline: BootstrapDeadline, now: BootstrapInstant) -> bool {
+    |                  ^^^^^^^^^^
+
+warning: function `select_cpuid_frequency` is never used
+   --> kernel/src/arch/x86_64/bootstrap_deadline.rs:219:8
+    |
+219 | pub fn select_cpuid_frequency(
+    |        ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `frequency_from_leaf15` is never used
+   --> kernel/src/arch/x86_64/bootstrap_deadline.rs:269:4
+    |
+269 | fn frequency_from_leaf15(leaf: CpuidLeaf) -> Result<u64, ClockError> {
+    |    ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `frequency_from_leaf16` is never used
+   --> kernel/src/arch/x86_64/bootstrap_deadline.rs:286:4
+    |
+286 | fn frequency_from_leaf16(leaf: CpuidLeaf) -> Result<u64, ClockError> {
+    |    ^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `ClockError` is never used
+   --> kernel/src/arch/x86_64/bootstrap_deadline.rs:296:10
+    |
+296 | pub enum ClockError {
+    |          ^^^^^^^^^^
+
+warning: function `read_ordered_tsc` is never used
+   --> kernel/src/arch/x86_64/bootstrap_deadline.rs:312:8
+    |
+312 | pub fn read_ordered_tsc() -> u64 {
+    |        ^^^^^^^^^^^^^^^^
+
+warning: constant `X86_PHYS_ADDR_LIMIT` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:16:11
+   |
+16 | pub const X86_PHYS_ADDR_LIMIT: u64 = 1u64 << 52;
+   |           ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `OFFSET_MAGIC` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:39:11
+   |
+39 | pub const OFFSET_MAGIC: usize = 0;
+   |           ^^^^^^^^^^^^
+
+warning: constant `OFFSET_VERSION` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:40:11
+   |
+40 | pub const OFFSET_VERSION: usize = 8;
+   |           ^^^^^^^^^^^^^^
+
+warning: constant `OFFSET_SIZE` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:41:11
+   |
+41 | pub const OFFSET_SIZE: usize = 12;
+   |           ^^^^^^^^^^^
+
+warning: constant `OFFSET_TOPOLOGY_EPOCH` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:42:11
+   |
+42 | pub const OFFSET_TOPOLOGY_EPOCH: usize = 16;
+   |           ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `OFFSET_ATTEMPT_EPOCH` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:43:11
+   |
+43 | pub const OFFSET_ATTEMPT_EPOCH: usize = 24;
+   |           ^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `OFFSET_LOGICAL_ID` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:44:11
+   |
+44 | pub const OFFSET_LOGICAL_ID: usize = 32;
+   |           ^^^^^^^^^^^^^^^^^
+
+warning: constant `OFFSET_EXPECTED_APIC_ID` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:45:11
+   |
+45 | pub const OFFSET_EXPECTED_APIC_ID: usize = 36;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `OFFSET_CR3` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:46:11
+   |
+46 | pub const OFFSET_CR3: usize = 40;
+   |           ^^^^^^^^^^
+
+warning: constant `OFFSET_STACK_TOP` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:47:11
+   |
+47 | pub const OFFSET_STACK_TOP: usize = 48;
+   |           ^^^^^^^^^^^^^^^^
+
+warning: constant `OFFSET_RUST_ENTRY` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:48:11
+   |
+48 | pub const OFFSET_RUST_ENTRY: usize = 56;
+   |           ^^^^^^^^^^^^^^^^^
+
+warning: constant `OFFSET_PER_CPU_PTR` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:49:11
+   |
+49 | pub const OFFSET_PER_CPU_PTR: usize = 64;
+   |           ^^^^^^^^^^^^^^^^^^
+
+warning: constant `OFFSET_CHECKSUM` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:50:11
+   |
+50 | pub const OFFSET_CHECKSUM: usize = 72;
+   |           ^^^^^^^^^^^^^^^
+
+warning: enum `ApBootstrapState` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:54:10
+   |
+54 | pub enum ApBootstrapState {
+   |          ^^^^^^^^^^^^^^^^
+
+warning: associated function `from_raw` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:70:18
+   |
+69 | impl ApBootstrapState {
+   | --------------------- associated function in this implementation
+70 |     pub const fn from_raw(value: u32) -> Option<Self> {
+   |                  ^^^^^^^^
+
+warning: enum `SlotError` is never used
+  --> kernel/src/arch/x86_64/bootstrap_slot.rs:90:10
+   |
+90 | pub enum SlotError {
+   |          ^^^^^^^^^
+
+warning: struct `ApBootstrapControl` is never constructed
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:104:12
+    |
+104 | pub struct ApBootstrapControl {
+    |            ^^^^^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:112:18
+    |
+111 | impl ApBootstrapControl {
+    | ----------------------- associated items in this implementation
+112 |     pub const fn new() -> Self {
+    |                  ^^^
+...
+121 |     pub fn state(&self) -> ApBootstrapState {
+    |            ^^^^^
+...
+126 |     pub fn published_epoch(&self) -> u64 {
+    |            ^^^^^^^^^^^^^^^
+...
+130 |     pub fn observed_epoch(&self) -> u64 {
+    |            ^^^^^^^^^^^^^^
+...
+134 |     pub fn next_attempt_epoch(&self) -> Result<u64, SlotError> {
+    |            ^^^^^^^^^^^^^^^^^^
+...
+144 |     pub unsafe fn prepare_and_publish(
+    |                   ^^^^^^^^^^^^^^^^^^^
+...
+178 |     pub fn advance_bsp(
+    |            ^^^^^^^^^^^
+...
+201 |     pub fn advance_ap(
+    |            ^^^^^^^^^^
+...
+235 |     pub fn observe_ap(
+    |            ^^^^^^^^^^
+...
+266 |     pub fn fail_terminal(&self, code: u32) {
+    |            ^^^^^^^^^^^^^
+
+warning: static `AP_BOOTSTRAP_CONTROL` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:275:12
+    |
+275 | pub static AP_BOOTSTRAP_CONTROL: ApBootstrapControl = ApBootstrapControl::new();
+    |            ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `validate_payload` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:303:8
+    |
+303 | pub fn validate_payload(value: &ApBootstrapPayload) -> Result<(), SlotError> {
+    |        ^^^^^^^^^^^^^^^^
+
+warning: function `payload_checksum` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:336:8
+    |
+336 | pub fn payload_checksum(value: &ApBootstrapPayload) -> u64 {
+    |        ^^^^^^^^^^^^^^^^
+
+warning: function `is_canonical` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:356:10
+    |
+356 | const fn is_canonical(value: u64) -> bool {
+    |          ^^^^^^^^^^^^
+
+warning: struct `AttemptEpoch` is never constructed
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:372:12
+    |
+372 | pub struct AttemptEpoch(pub u64);
+    |            ^^^^^^^^^^^^
+
+warning: constant `ATTEMPT_EPOCH_MAX` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:374:11
+    |
+374 | pub const ATTEMPT_EPOCH_MAX: u64 = (1u64 << 56) - 1;
+    |           ^^^^^^^^^^^^^^^^^
+
+warning: associated items `new`, `get`, and `checked_next` are never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:377:18
+    |
+376 | impl AttemptEpoch {
+    | ----------------- associated items in this implementation
+377 |     pub const fn new(value: u64) -> Option<Self> {
+    |                  ^^^
+...
+384 |     pub const fn get(self) -> u64 {
+    |                  ^^^
+...
+388 |     pub const fn checked_next(self) -> Option<Self> {
+    |                  ^^^^^^^^^^^^
+
+warning: enum `ApBootState` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:399:10
+    |
+399 | pub enum ApBootState {
+    |          ^^^^^^^^^^^
+
+warning: associated items `from_raw`, `is_terminal`, and `is_at_or_past` are never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:418:18
+    |
+417 | impl ApBootState {
+    | ---------------- associated items in this implementation
+418 |     pub const fn from_raw(value: u32) -> Option<Self> {
+    |                  ^^^^^^^^
+...
+438 |     pub const fn is_terminal(self) -> bool {
+    |                  ^^^^^^^^^^^
+...
+443 |     pub const fn is_at_or_past(self, target: Self) -> bool {
+    |                  ^^^^^^^^^^^^^
+
+warning: enum `TerminalCause` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:451:10
+    |
+451 | pub enum TerminalCause {
+    |          ^^^^^^^^^^^^^
+
+warning: associated function `from_raw` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:459:18
+    |
+458 | impl TerminalCause {
+    | ------------------ associated function in this implementation
+459 |     pub const fn from_raw(value: u64) -> Option<Self> {
+    |                  ^^^^^^^^
+
+warning: struct `EpochStateWord` is never constructed
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:478:12
+    |
+478 | pub struct EpochStateWord(pub u64);
+    |            ^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:481:18
+    |
+480 | impl EpochStateWord {
+    | ------------------- associated items in this implementation
+481 |     pub const fn empty() -> Self {
+    |                  ^^^^^
+...
+485 |     pub const fn pack(epoch: AttemptEpoch, state: ApBootState, cause: TerminalCause) -> Self {
+    |                  ^^^^
+...
+493 |     pub const fn epoch(self) -> AttemptEpoch {
+    |                  ^^^^^
+...
+502 |     pub const fn state(self) -> ApBootState {
+    |                  ^^^^^
+...
+509 |     pub const fn cause(self) -> TerminalCause {
+    |                  ^^^^^
+...
+516 |     pub const fn is_terminal(self) -> bool {
+    |                  ^^^^^^^^^^^
+...
+520 |     pub const fn get(self) -> u64 {
+    |                  ^^^
+
+warning: enum `OwnerRole` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:527:10
+    |
+527 | pub enum OwnerRole {
+    |          ^^^^^^^^^
+
+warning: enum `AdvanceRejected` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:535:10
+    |
+535 | pub enum AdvanceRejected {
+    |          ^^^^^^^^^^^^^^^
+
+warning: enum `DeadlineArbitration` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:551:10
+    |
+551 | pub enum DeadlineArbitration {
+    |          ^^^^^^^^^^^^^^^^^^^
+
+warning: struct `AdvanceAccepted` is never constructed
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:561:12
+    |
+561 | pub struct AdvanceAccepted;
+    |            ^^^^^^^^^^^^^^^
+
+warning: function `transition_legal` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:564:14
+    |
+564 | pub const fn transition_legal(
+    |              ^^^^^^^^^^^^^^^^
+
+warning: function `classify_advance` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:601:8
+    |
+601 | pub fn classify_advance(
+    |        ^^^^^^^^^^^^^^^^
+
+warning: function `arbitration_reclassification_bound` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:632:14
+    |
+632 | pub const fn arbitration_reclassification_bound(from: ApBootState, target: ApBootState) -> usize {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `DeadlineStep` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:642:10
+    |
+642 | pub enum DeadlineStep {
+    |          ^^^^^^^^^^^^
+
+warning: function `classify_deadline_step` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:650:8
+    |
+650 | pub fn classify_deadline_step(
+    |        ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `classify_quarantine` is never used
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:673:8
+    |
+673 | pub fn classify_quarantine(
+    |        ^^^^^^^^^^^^^^^^^^^
+
+warning: struct `ApBootstrapControlR2` is never constructed
+   --> kernel/src/arch/x86_64/bootstrap_slot.rs:715:12
+    |
+715 | pub struct ApBootstrapControlR2 {
+    |            ^^^^^^^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+    --> kernel/src/arch/x86_64/bootstrap_slot.rs:721:18
+     |
+ 720 | impl ApBootstrapControlR2 {
+     | ------------------------- associated items in this implementation
+ 721 |     pub const fn new() -> Self {
+     |                  ^^^
+...
+ 728 |     pub fn state_word(&self) -> EpochStateWord {
+     |            ^^^^^^^^^^
+...
+ 732 |     pub fn state(&self) -> ApBootState {
+     |            ^^^^^
+...
+ 736 |     pub fn published_epoch(&self) -> AttemptEpoch {
+     |            ^^^^^^^^^^^^^^^
+...
+ 740 |     pub fn terminal_cause(&self) -> TerminalCause {
+     |            ^^^^^^^^^^^^^^
+...
+ 744 |     pub fn observed_epoch(&self) -> u64 {
+     |            ^^^^^^^^^^^^^^
+...
+ 753 |     pub unsafe fn prepare_and_publish(
+     |                   ^^^^^^^^^^^^^^^^^^^
+...
+ 820 |     pub fn advance_bsp(
+     |            ^^^^^^^^^^^
+...
+ 830 |     pub fn advance_ap(
+     |            ^^^^^^^^^^
+...
+ 840 |     pub fn advance_helper(
+     |            ^^^^^^^^^^^^^^
+...
+ 849 |     fn advance(
+     |        ^^^^^^^
+...
+ 881 |     pub fn observe_ap(
+     |            ^^^^^^^^^^
+...
+ 919 |     pub fn quarantine_active(
+     |            ^^^^^^^^^^^^^^^^^
+...
+ 950 |     pub fn arbitrate_deadline_expiry(
+     |            ^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1004 |     pub fn help_commit_chain(
+     |            ^^^^^^^^^^^^^^^^^
+
+warning: enum `OnlineCommitOutcome` is never used
+    --> kernel/src/arch/x86_64/bootstrap_slot.rs:1063:10
+     |
+1063 | pub enum OnlineCommitOutcome {
+     |          ^^^^^^^^^^^^^^^^^^^
+
+warning: static `AP_BOOTSTRAP_CONTROL_R2` is never used
+    --> kernel/src/arch/x86_64/bootstrap_slot.rs:1068:12
+     |
+1068 | pub static AP_BOOTSTRAP_CONTROL_R2: ApBootstrapControlR2 = ApBootstrapControlR2::new();
+     |            ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `cas_or_classify_progress` is never used
+    --> kernel/src/arch/x86_64/bootstrap_slot.rs:1073:8
+     |
+1070 | impl ApBootstrapControlR2 {
+     | ------------------------- method in this implementation
+...
+1073 |     fn cas_or_classify_progress(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `MAX_DISCOVERED_CPUS` is never used
+ --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:7:11
+  |
+7 | pub const MAX_DISCOVERED_CPUS: usize = 64;
+  |           ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `RESOURCE_COUNT` is never used
+ --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:8:11
+  |
+8 | pub const RESOURCE_COUNT: usize = 11;
+  |           ^^^^^^^^^^^^^^
+
+warning: constant `X86_PHYS_ADDR_LIMIT` is never used
+ --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:9:11
+  |
+9 | pub const X86_PHYS_ADDR_LIMIT: u64 = 1u64 << 52;
+  |           ^^^^^^^^^^^^^^^^^^^
+
+warning: associated items `BSP` and `bit` are never used
+  --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:15:15
+   |
+14 | impl LogicalCpuId {
+   | ----------------- associated items in this implementation
+15 |     pub const BSP: Self = Self(0);
+   |               ^^^
+...
+29 |     pub const fn bit(self) -> u8 {
+   |                  ^^^
+
+warning: struct `LogicalCpuMask` is never constructed
+  --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:35:12
+   |
+35 | pub struct LogicalCpuMask(u8);
+   |            ^^^^^^^^^^^^^^
+
+warning: associated items `EMPTY`, `from_logical`, `bits`, `contains`, `insert`, and `intersect` are never used
+  --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:38:15
+   |
+37 | impl LogicalCpuMask {
+   | ------------------- associated items in this implementation
+38 |     pub const EMPTY: Self = Self(0);
+   |               ^^^^^
+39 |
+40 |     pub const fn from_logical(cpu: LogicalCpuId) -> Self {
+   |                  ^^^^^^^^^^^^
+...
+44 |     pub const fn bits(self) -> u8 {
+   |                  ^^^^
+...
+48 |     pub const fn contains(self, cpu: LogicalCpuId) -> bool {
+   |                  ^^^^^^^^
+...
+52 |     pub const fn insert(self, cpu: LogicalCpuId) -> Self {
+   |                  ^^^^^^
+...
+56 |     pub const fn intersect(self, other: Self) -> Self {
+   |                  ^^^^^^^^^
+
+warning: enum `MadtCpuKind` is never used
+  --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:62:10
+   |
+62 | pub enum MadtCpuKind {
+   |          ^^^^^^^^^^^
+
+warning: enum `MadtCpuAvailability` is never used
+  --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:68:10
+   |
+68 | pub enum MadtCpuAvailability {
+   |          ^^^^^^^^^^^^^^^^^^^
+
+warning: struct `NormalizedMadtCpu` is never constructed
+  --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:76:12
+   |
+76 | pub struct NormalizedMadtCpu {
+   |            ^^^^^^^^^^^^^^^^^
+
+warning: struct `NormalizedMadtTopology` is never constructed
+  --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:84:12
+   |
+84 | pub struct NormalizedMadtTopology {
+   |            ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated items `valid`, `invalid`, `push`, `cpus`, `count`, and `is_valid` are never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:91:18
+    |
+ 90 | impl NormalizedMadtTopology {
+    | --------------------------- associated items in this implementation
+ 91 |     pub const fn valid() -> Self {
+    |                  ^^^^^
+...
+ 99 |     pub const fn invalid() -> Self {
+    |                  ^^^^^^^
+...
+107 |     pub fn push(&mut self, cpu: NormalizedMadtCpu) -> Result<(), ModelError> {
+    |            ^^^^
+...
+116 |     pub const fn cpus(&self) -> &[Option<NormalizedMadtCpu>; MAX_DISCOVERED_CPUS] {
+    |                  ^^^^
+...
+120 |     pub const fn count(&self) -> usize {
+    |                  ^^^^^
+...
+124 |     pub const fn is_valid(&self) -> bool {
+    |                  ^^^^^^^^
+
+warning: enum `CurrentApicMode` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:130:10
+    |
+130 | pub enum CurrentApicMode {
+    |          ^^^^^^^^^^^^^^^
+
+warning: enum `CpuEligibility` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:136:10
+    |
+136 | pub enum CpuEligibility {
+    |          ^^^^^^^^^^^^^^
+
+warning: struct `CpuIdentity` is never constructed
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:148:12
+    |
+148 | pub struct CpuIdentity {
+    |            ^^^^^^^^^^^
+
+warning: struct `UnselectedCpu` is never constructed
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:158:12
+    |
+158 | pub struct UnselectedCpu {
+    |            ^^^^^^^^^^^^^
+
+warning: enum `FallbackReason` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:164:10
+    |
+164 | pub enum FallbackReason {
+    |          ^^^^^^^^^^^^^^
+
+warning: enum `BootstrapDisposition` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:176:10
+    |
+176 | pub enum BootstrapDisposition {
+    |          ^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `BootstrapTopologyPlan` is never constructed
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:182:12
+    |
+182 | pub struct BootstrapTopologyPlan {
+    |            ^^^^^^^^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:192:14
+    |
+191 | impl BootstrapTopologyPlan {
+    | -------------------------- associated items in this implementation
+192 |     const fn fallback(reason: FallbackReason) -> Self {
+    |              ^^^^^^^^
+...
+203 |     pub const fn selected_count(&self) -> usize {
+    |                  ^^^^^^^^^^^^^^
+...
+207 |     pub const fn selected_mask(&self) -> LogicalCpuMask {
+    |                  ^^^^^^^^^^^^^
+...
+211 |     pub const fn unselected_count(&self) -> usize {
+    |                  ^^^^^^^^^^^^^^^^
+...
+215 |     pub const fn identity(&self, logical: LogicalCpuId) -> Option<CpuIdentity> {
+    |                  ^^^^^^^^
+...
+219 |     pub fn logical_to_apic(&self, logical: LogicalCpuId) -> Result<u32, ModelError> {
+    |            ^^^^^^^^^^^^^^^
+...
+225 |     pub fn apic_to_logical(&self, apic_id: u32) -> Result<LogicalCpuId, ModelError> {
+    |            ^^^^^^^^^^^^^^^
+...
+234 |     pub const fn contains_logical(&self, logical: LogicalCpuId) -> bool {
+    |                  ^^^^^^^^^^^^^^^^
+...
+239 |     pub const fn is_bsp_only(&self) -> bool {
+    |                  ^^^^^^^^^^^
+...
+243 |     pub const fn unselected(&self, index: usize) -> Option<UnselectedCpu> {
+    |                  ^^^^^^^^^^
+...
+251 |     fn push_unselected(&mut self, cpu: NormalizedMadtCpu, eligibility: CpuEligibility) {
+    |        ^^^^^^^^^^^^^^^
+...
+258 |     fn select(
+    |        ^^^^^^
+
+warning: struct `FrozenCpuTopology` is never constructed
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:281:12
+    |
+281 | pub struct FrozenCpuTopology {
+    |            ^^^^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:289:12
+    |
+288 | impl FrozenCpuTopology {
+    | ---------------------- associated items in this implementation
+289 |     pub fn freeze(plan: &BootstrapTopologyPlan) -> Result<Self, ModelError> {
+    |            ^^^^^^
+...
+321 |     pub fn freeze_with_cardinality(
+    |            ^^^^^^^^^^^^^^^^^^^^^^^
+...
+337 |     pub const fn is_bsp_only(self) -> bool {
+    |                  ^^^^^^^^^^^
+...
+341 |     pub const fn epoch(self) -> u64 {
+    |                  ^^^^^
+...
+344 |     pub const fn selected_count(self) -> u8 {
+    |                  ^^^^^^^^^^^^^^
+...
+347 |     pub const fn selected_mask(self) -> LogicalCpuMask {
+    |                  ^^^^^^^^^^^^^
+...
+350 |     pub const fn is_selected(self, logical: LogicalCpuId) -> bool {
+    |                  ^^^^^^^^^^^
+...
+353 |     pub const fn identity(self, logical: LogicalCpuId) -> Option<CpuIdentity> {
+    |                  ^^^^^^^^
+...
+357 |     pub fn logical_to_apic(self, logical: LogicalCpuId) -> Result<u32, ModelError> {
+    |            ^^^^^^^^^^^^^^^
+...
+363 |     pub fn apic_to_logical(self, apic_id: u32) -> Result<LogicalCpuId, ModelError> {
+    |            ^^^^^^^^^^^^^^^
+
+warning: enum `LegacyBootstrapCompatibility` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:374:10
+    |
+374 | pub enum LegacyBootstrapCompatibility {
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `legacy_bootstrap_compatibility` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:382:8
+    |
+382 | pub fn legacy_bootstrap_compatibility(topology: FrozenCpuTopology) -> LegacyBootstrapCompatibility {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `select_bootstrap_topology` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:401:8
+    |
+401 | pub fn select_bootstrap_topology(
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `classify_non_bsp` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:493:4
+    |
+493 | fn classify_non_bsp(cpu: NormalizedMadtCpu) -> Option<CpuEligibility> {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `has_duplicate_apic_ids` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:508:4
+    |
+508 | fn has_duplicate_apic_ids(topology: &NormalizedMadtTopology) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `has_inconsistent_entries` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:525:4
+    |
+525 | fn has_inconsistent_entries(topology: &NormalizedMadtTopology) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `ApBootState` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:534:10
+    |
+534 | pub enum ApBootState {
+    |          ^^^^^^^^^^^
+
+warning: method `can_transition_to` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:550:18
+    |
+549 | impl ApBootState {
+    | ---------------- method in this implementation
+550 |     pub const fn can_transition_to(self, next: Self) -> bool {
+    |                  ^^^^^^^^^^^^^^^^^
+
+warning: struct `BootstrapAck` is never constructed
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:577:12
+    |
+577 | pub struct BootstrapAck {
+    |            ^^^^^^^^^^^^
+
+warning: struct `LogicalClaimSet` is never constructed
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:586:12
+    |
+586 | pub struct LogicalClaimSet {
+    |            ^^^^^^^^^^^^^^^
+
+warning: associated items `new` and `claim` are never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:591:18
+    |
+590 | impl LogicalClaimSet {
+    | -------------------- associated items in this implementation
+591 |     pub const fn new() -> Self {
+    |                  ^^^
+...
+597 |     pub fn claim(&mut self, logical: LogicalCpuId, apic_id: u32) -> Result<(), ModelError> {
+    |            ^^^^^
+
+warning: enum `FailureDisposition` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:608:10
+    |
+608 | pub enum FailureDisposition {
+    |          ^^^^^^^^^^^^^^^^^^
+
+warning: struct `BootstrapAttempt` is never constructed
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:614:12
+    |
+614 | pub struct BootstrapAttempt {
+    |            ^^^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:625:18
+    |
+624 | impl BootstrapAttempt {
+    | --------------------- associated items in this implementation
+625 |     pub const fn new(
+    |                  ^^^
+...
+644 |     pub fn advance(&mut self, ack: BootstrapAck, next: ApBootState) -> Result<(), ModelError> {
+    |            ^^^^^^^
+...
+660 |     pub fn send_second_sipi(&mut self, ack: BootstrapAck) -> Result<(), ModelError> {
+    |            ^^^^^^^^^^^^^^^^
+...
+669 |     pub fn timeout(&mut self, ack: BootstrapAck) -> Result<FailureDisposition, ModelError> {
+    |            ^^^^^^^
+...
+684 |     pub const fn slot_reusable(&self) -> bool {
+    |                  ^^^^^^^^^^^^^
+...
+688 |     pub fn next_epoch(epoch: u64) -> Result<u64, ModelError> {
+    |            ^^^^^^^^^^
+...
+692 |     fn validate_ack(&self, ack: BootstrapAck) -> Result<(), ModelError> {
+    |        ^^^^^^^^^^^^
+
+warning: enum `PerCpuResource` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:707:10
+    |
+707 | pub enum PerCpuResource {
+    |          ^^^^^^^^^^^^^^
+
+warning: associated items `ALL`, `index`, and `exclusive` are never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:722:11
+    |
+721 | impl PerCpuResource {
+    | ------------------- associated items in this implementation
+722 |     const ALL: [Self; RESOURCE_COUNT] = [
+    |           ^^^
+...
+736 |     const fn index(self) -> usize {
+    |              ^^^^^
+...
+752 |     const fn exclusive(self) -> bool {
+    |              ^^^^^^^^^
+
+warning: struct `PerCpuResourceSet` is never constructed
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:758:12
+    |
+758 | pub struct PerCpuResourceSet {
+    |            ^^^^^^^^^^^^^^^^^
+
+warning: struct `PerCpuResourcePlan` is never constructed
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:763:12
+    |
+763 | pub struct PerCpuResourcePlan {
+    |            ^^^^^^^^^^^^^^^^^^
+
+warning: associated items `new`, `prepare`, `mark_init_sent`, `cancel_pre_init`, and `owner` are never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:769:18
+    |
+768 | impl PerCpuResourcePlan {
+    | ----------------------- associated items in this implementation
+769 |     pub const fn new() -> Self {
+    |                  ^^^
+...
+776 |     pub fn prepare(
+    |            ^^^^^^^
+...
+814 |     pub fn mark_init_sent(&mut self) {
+    |            ^^^^^^^^^^^^^^
+...
+818 |     pub fn cancel_pre_init(self) -> Result<(), ModelError> {
+    |            ^^^^^^^^^^^^^^^
+...
+826 |     pub const fn owner(&self, logical: LogicalCpuId, resource: PerCpuResource) -> Option<u64> {
+    |                  ^^^^^
+
+warning: struct `AddressContract` is never constructed
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:832:12
+    |
+832 | pub struct AddressContract {
+    |            ^^^^^^^^^^^^^^^
+
+warning: function `validate_address_contract` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:840:8
+    |
+840 | pub fn validate_address_contract(contract: AddressContract) -> Result<(), ModelError> {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `is_canonical` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:865:10
+    |
+865 | const fn is_canonical(value: u64) -> bool {
+    |          ^^^^^^^^^^^^
+
+warning: struct `SchedulerEligibility` is never constructed
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:871:12
+    |
+871 | pub struct SchedulerEligibility {
+    |            ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scheduler_target_allowed` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:876:8
+    |
+876 | pub fn scheduler_target_allowed(
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `mailbox_index` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:886:8
+    |
+886 | pub fn mailbox_index(
+    |        ^^^^^^^^^^^^^
+
+warning: function `tlb_targets` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:898:8
+    |
+898 | pub fn tlb_targets(
+    |        ^^^^^^^^^^^
+
+warning: function `xapic_icr_destination` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:909:8
+    |
+909 | pub fn xapic_icr_destination(
+    |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: trait `PreInterruptDeadlineSource` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:926:11
+    |
+926 | pub trait PreInterruptDeadlineSource {
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `DeadlineSourceAssessment` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:935:10
+    |
+935 | pub enum DeadlineSourceAssessment {
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `PRE_INTERRUPT_DEADLINE_RECOMMENDATION` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:942:11
+    |
+942 | pub const PRE_INTERRUPT_DEADLINE_RECOMMENDATION: DeadlineSourceAssessment =
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: multiple variants are never constructed
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:947:5
+    |
+946 | pub enum ModelError {
+    |          ---------- variants in this enum
+947 |     EmptyTopology,
+    |     ^^^^^^^^^^^^^
+948 |     MissingBsp,
+    |     ^^^^^^^^^^
+949 |     InvalidFrozenTopology,
+    |     ^^^^^^^^^^^^^^^^^^^^^
+950 |     CardinalityMismatch,
+    |     ^^^^^^^^^^^^^^^^^^^
+951 |     InvalidLogicalId,
+952 |     UnknownLogicalId,
+    |     ^^^^^^^^^^^^^^^^
+953 |     UnknownApicId,
+    |     ^^^^^^^^^^^^^
+954 |     TopologyCapacity,
+    |     ^^^^^^^^^^^^^^^^
+955 |     ZeroEpoch,
+    |     ^^^^^^^^^
+956 |     EpochOverflow,
+    |     ^^^^^^^^^^^^^
+957 |     StaleEpoch,
+    |     ^^^^^^^^^^
+958 |     WrongLogicalId,
+    |     ^^^^^^^^^^^^^^
+959 |     WrongApicId,
+    |     ^^^^^^^^^^^
+960 |     IllegalTransition,
+    |     ^^^^^^^^^^^^^^^^^
+961 |     DuplicateAcknowledgment,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+962 |     ResourceForUnselectedCpu,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^
+963 |     ResourcesPreparedTwice,
+    |     ^^^^^^^^^^^^^^^^^^^^^^
+964 |     ResourcesLockedPostInit,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+965 |     InvalidResourceHandle,
+    |     ^^^^^^^^^^^^^^^^^^^^^
+966 |     SharedExclusiveResource,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+967 |     InvalidCr3,
+    |     ^^^^^^^^^^
+968 |     InvalidTrampolineAddress,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^
+969 |     NonCanonicalEntrypoint,
+    |     ^^^^^^^^^^^^^^^^^^^^^^
+970 |     InvalidStackAddress,
+    |     ^^^^^^^^^^^^^^^^^^^
+971 |     AddressRangeOverflow,
+    |     ^^^^^^^^^^^^^^^^^^^^
+972 |     OfflineSchedulerTarget,
+    |     ^^^^^^^^^^^^^^^^^^^^^^
+973 |     OfflineIcrTarget,
+    |     ^^^^^^^^^^^^^^^^
+974 |     UnsupportedIcrTarget,
+    |     ^^^^^^^^^^^^^^^^^^^^
+975 |     LogicalIdAlreadyClaimed,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `ModelError` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: constant `A1_APIC_SENTINEL` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:983:11
+    |
+983 | pub const A1_APIC_SENTINEL: u32 = u32::MAX;
+    |           ^^^^^^^^^^^^^^^^
+
+warning: constant `XAPIC_ID_MAX` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:986:11
+    |
+986 | pub const XAPIC_ID_MAX: u32 = 0xff;
+    |           ^^^^^^^^^^^^
+
+warning: enum `SelectedTargetError` is never used
+   --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:990:10
+    |
+990 | pub enum SelectedTargetError {
+    |          ^^^^^^^^^^^^^^^^^^^
+
+warning: struct `SelectedApTarget` is never constructed
+    --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:1003:12
+     |
+1003 | pub struct SelectedApTarget {
+     |            ^^^^^^^^^^^^^^^^
+
+warning: struct `SelectedApTargets` is never constructed
+    --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:1010:12
+     |
+1010 | pub struct SelectedApTargets {
+     |            ^^^^^^^^^^^^^^^^^
+
+warning: methods `selected_mask`, `count`, `is_empty`, `get`, `iter`, and `logical_ids` are never used
+    --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:1018:18
+     |
+1017 | impl SelectedApTargets {
+     | ---------------------- methods in this implementation
+1018 |     pub const fn selected_mask(self) -> u8 {
+     |                  ^^^^^^^^^^^^^
+...
+1022 |     pub const fn count(self) -> usize {
+     |                  ^^^^^
+...
+1026 |     pub const fn is_empty(self) -> bool {
+     |                  ^^^^^^^^
+...
+1030 |     pub fn get(self, index: usize) -> Option<SelectedApTarget> {
+     |            ^^^
+...
+1038 |     pub fn iter(self) -> SelectedApTargetIter {
+     |            ^^^^
+...
+1046 |     pub fn logical_ids(self) -> [Option<u8>; MAX_CPUS] {
+     |            ^^^^^^^^^^^
+
+warning: struct `SelectedApTargetIter` is never constructed
+    --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:1058:12
+     |
+1058 | pub struct SelectedApTargetIter {
+     |            ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `selected_ap_targets` is never used
+    --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:1078:8
+     |
+1078 | pub fn selected_ap_targets(
+     |        ^^^^^^^^^^^^^^^^^^^
+
+warning: function `frozen_ap_targets` is never used
+    --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:1157:8
+     |
+1157 | pub fn frozen_ap_targets(
+     |        ^^^^^^^^^^^^^^^^^
+
+warning: function `ap_cas_topology_epoch_valid` is never used
+    --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:1173:14
+     |
+1173 | pub const fn ap_cas_topology_epoch_valid(
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `self_test` is never used
+  --> kernel/src/cap/mod.rs:40:8
+   |
+40 | pub fn self_test() {
+   |        ^^^^^^^^^
+
+warning: function `test_cnode` is never used
+  --> kernel/src/cap/mod.rs:52:4
+   |
+52 | fn test_cnode() {
+   |    ^^^^^^^^^^
+
+warning: function `test_rights` is never used
+  --> kernel/src/cap/mod.rs:82:4
+   |
+82 | fn test_rights() {
+   |    ^^^^^^^^^^^
+
+warning: function `test_cdt` is never used
+   --> kernel/src/cap/mod.rs:109:4
+    |
+109 | fn test_cdt() {
+    |    ^^^^^^^^
+
+warning: function `test_untyped` is never used
+   --> kernel/src/cap/mod.rs:144:4
+    |
+144 | fn test_untyped() {
+    |    ^^^^^^^^^^^^
+
+warning: associated constant `RW` is never used
+  --> kernel/src/cap/capability.rs:33:15
+   |
+20 | impl CapRights {
+   | -------------- associated constant in this implementation
+...
+33 |     pub const RW: Self = Self(Self::READ.0 | Self::WRITE.0);
+   |               ^^
+
+warning: methods `count` and `depth` are never used
+   --> kernel/src/cap/cdt.rs:187:12
+    |
+ 57 | impl CapDerivationTree {
+    | ---------------------- methods in this implementation
+...
+187 |     pub fn count(&self) -> usize {
+    |            ^^^^^
+...
+197 |     pub fn depth(&self, node: CdtNodeId) -> usize {
+    |            ^^^^^
+
+warning: method `lookup_cap_in_cnode` is never used
+   --> kernel/src/cap/space.rs:282:12
+    |
+167 | impl CapabilitySpace {
+    | -------------------- method in this implementation
+...
+282 |     pub fn lookup_cap_in_cnode(
+    |            ^^^^^^^^^^^^^^^^^^^
+
+warning: fields `object_size` and `count` are never read
+  --> kernel/src/cap/untyped.rs:35:9
+   |
+28 | pub struct RetypeResult {
+   |            ------------ fields in this struct
+...
+35 |     pub object_size: u64,
+   |         ^^^^^^^^^^^
+36 |     /// Number of objects created.
+37 |     pub count: usize,
+   |         ^^^^^
+   |
+   = note: `RetypeResult` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: method `reset` is never used
+   --> kernel/src/cap/untyped.rs:147:12
+    |
+ 65 | impl UntypedMemory {
+    | ------------------ method in this implementation
+...
+147 |     pub fn reset(&mut self) {
+    |            ^^^^^
+
+warning: method `queue_lengths` is never used
+   --> kernel/src/ipc/endpoint.rs:249:12
+    |
+ 21 | impl IpcEndpoint {
+    | ---------------- method in this implementation
+...
+249 |     pub fn queue_lengths(&self) -> (usize, usize) {
+    |            ^^^^^^^^^^^^^
+
+warning: method `init` is never used
+   --> kernel/src/mm/pmm.rs:127:12
+    |
+ 77 | impl BuddyAllocator {
+    | ------------------- method in this implementation
+...
+127 |     pub fn init(&mut self, memory_map: &veridian_shared::boot_info::MemoryMap) {
+    |            ^^^^
+
+warning: method `load` is never used
+  --> kernel/src/mm/tlb.rs:40:12
+   |
+30 | impl CpuMask {
+   | ------------ method in this implementation
+...
+40 |     pub fn load(&self) -> u64 {
+   |            ^^^^
+
+warning: constant `MAX_PROTOCOL_CPUS` is never used
+ --> kernel/src/mm/tlb_protocol.rs:7:11
+  |
+7 | pub const MAX_PROTOCOL_CPUS: usize = 8;
+  |           ^^^^^^^^^^^^^^^^^
+
+warning: constant `VALID_CPU_MASK` is never used
+ --> kernel/src/mm/tlb_protocol.rs:8:11
+  |
+8 | pub const VALID_CPU_MASK: u64 = (1u64 << MAX_PROTOCOL_CPUS) - 1;
+  |           ^^^^^^^^^^^^^^
+
+warning: variant `Faulted` is never constructed
+  --> kernel/src/mm/tlb_protocol.rs:20:5
+   |
+12 | pub enum ShootdownState {
+   |          -------------- variant in this enum
+...
+20 |     Faulted = 7,
+   |     ^^^^^^^
+   |
+   = note: `ShootdownState` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: variant `Protect` is never constructed
+  --> kernel/src/mm/tlb_protocol.rs:27:5
+   |
+24 | pub enum ShootdownOperation {
+   |          ------------------ variant in this enum
+...
+27 |     Protect = 3,
+   |     ^^^^^^^
+   |
+   = note: `ShootdownOperation` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: struct `ShootdownRequest` is never constructed
+  --> kernel/src/mm/tlb_protocol.rs:31:12
+   |
+31 | pub struct ShootdownRequest {
+   |            ^^^^^^^^^^^^^^^^
+
+warning: enum `ProtocolError` is never used
+  --> kernel/src/mm/tlb_protocol.rs:43:10
+   |
+43 | pub enum ProtocolError {
+   |          ^^^^^^^^^^^^^
+
+warning: struct `ShootdownModel` is never constructed
+  --> kernel/src/mm/tlb_protocol.rs:56:12
+   |
+56 | pub struct ShootdownModel {
+   |            ^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/mm/tlb_protocol.rs:64:18
+    |
+ 63 | impl ShootdownModel {
+    | ------------------- associated items in this implementation
+ 64 |     pub const fn new() -> Self {
+    |                  ^^^
+...
+ 73 |     pub fn prepare(
+    |            ^^^^^^^
+...
+115 |     pub fn publish(&mut self, id: u64) -> Result<(), ProtocolError> {
+    |            ^^^^^^^
+...
+124 |     pub fn ipis_sent(&mut self, id: u64) -> Result<(), ProtocolError> {
+    |            ^^^^^^^^^
+...
+134 |     pub fn acknowledge(&mut self, id: u64, cpu: usize) -> Result<(), ProtocolError> {
+    |            ^^^^^^^^^^^
+...
+153 |     pub fn complete(&mut self, id: u64) -> Result<(), ProtocolError> {
+    |            ^^^^^^^^
+...
+163 |     pub fn timeout(&mut self, id: u64) -> Result<(), ProtocolError> {
+    |            ^^^^^^^
+...
+172 |     pub const fn state(&self) -> ShootdownState {
+    |                  ^^^^^
+...
+175 |     pub const fn acknowledged_mask(&self) -> u64 {
+    |                  ^^^^^^^^^^^^^^^^^
+...
+178 |     pub const fn request(&self) -> Option<ShootdownRequest> {
+    |                  ^^^^^^^
+...
+182 |     fn require_current(&self, id: u64) -> Result<(), ProtocolError> {
+    |        ^^^^^^^^^^^^^^^
+
+warning: function `remote_shootdown_targets` is never used
+  --> kernel/src/mm/tlb_targets.rs:15:14
+   |
+15 | pub const fn remote_shootdown_targets(active_mask: u64, local_cpu: usize) -> u64 {
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `PageTableInspection` is never constructed
+   --> kernel/src/mm/vmm.rs:133:12
+    |
+133 | pub struct PageTableInspection {
+    |            ^^^^^^^^^^^^^^^^^^^
+
+warning: function `map_mmio_region` is never used
+   --> kernel/src/mm/vmm.rs:171:8
+    |
+171 | pub fn map_mmio_region(phys: u64, len: u64) {
+    |        ^^^^^^^^^^^^^^^
+
+warning: method `inspect_page` is never used
+   --> kernel/src/mm/vmm.rs:545:12
+    |
+203 | impl PageTableManager {
+    | --------------------- method in this implementation
+...
+545 |     pub fn inspect_page(&self, virt: VirtAddr) -> PageTableInspection {
+    |            ^^^^^^^^^^^^
+
+warning: type alias `PlatformManifest` is never used
+  --> kernel/src/platform/mod.rs:79:10
+   |
+79 | pub type PlatformManifest<const MAX_NODES: usize, const MAX_RELATIONS: usize> =
+   |          ^^^^^^^^^^^^^^^^
+
+warning: constant `SANDBOX_PROVENANCE` is never used
+  --> kernel/src/platform/mod.rs:83:11
+   |
+83 | pub const SANDBOX_PROVENANCE: &str =
+   |           ^^^^^^^^^^^^^^^^^^
+
+warning: variants `Enabled`, `Disabled`, `PresentButUnavailable`, and `Unknown` are never constructed
+  --> kernel/src/platform/attributes.rs:12:5
+   |
+10 | pub enum EnabledState {
+   |          ------------ variants in this enum
+11 |     /// Resource is discovered and currently enabled for use.
+12 |     Enabled,
+   |     ^^^^^^^
+13 |     /// Resource is discovered but explicitly disabled.
+14 |     Disabled,
+   |     ^^^^^^^^
+15 |     /// Present in discovery but not currently usable (e.g. hot-standby).
+16 |     PresentButUnavailable,
+   |     ^^^^^^^^^^^^^^^^^^^^^
+17 |     /// Enablement is not known from the source description.
+18 |     Unknown,
+   |     ^^^^^^^
+   |
+   = note: `EnabledState` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: multiple variants are never constructed
+  --> kernel/src/platform/attributes.rs:28:5
+   |
+26 | pub enum MemoryKind {
+   |          ---------- variants in this enum
+27 |     /// Ordinary usable system RAM.
+28 |     Usable,
+   |     ^^^^^^
+29 |     /// Reserved by firmware or hardware; not general-purpose RAM.
+30 |     Reserved,
+   |     ^^^^^^^^
+31 |     /// Firmware-owned image or tables region.
+32 |     Firmware,
+   |     ^^^^^^^^
+33 |     /// Memory-mapped I/O window.
+34 |     Mmio,
+   |     ^^^^
+35 |     /// Persistent memory (survives power loss under platform policy).
+36 |     Persistent,
+   |     ^^^^^^^^^^
+37 |     /// Non-volatile storage presented as memory.
+38 |     NonVolatile,
+   |     ^^^^^^^^^^^
+39 |     /// ACPI reclaimable memory (usable after tables are consumed).
+40 |     AcpiReclaimable,
+   |     ^^^^^^^^^^^^^^^
+41 |     /// ACPI non-volatile storage region.
+42 |     AcpiNvs,
+   |     ^^^^^^^
+43 |     /// Kernel image or loader-occupied region.
+44 |     KernelImage,
+   |     ^^^^^^^^^^^
+45 |     /// UEFI boot-services memory.
+46 |     BootServices,
+   |     ^^^^^^^^^^^^
+47 |     /// UEFI runtime-services memory.
+48 |     RuntimeServices,
+   |     ^^^^^^^^^^^^^^^
+49 |     /// Device-private memory not available as general RAM.
+50 |     DevicePrivate,
+   |     ^^^^^^^^^^^^^
+51 |     /// Kind not classified by the source.
+52 |     Unknown,
+   |     ^^^^^^^
+   |
+   = note: `MemoryKind` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: variants `X86_64`, `Aarch64`, `RiscV64`, `Synthetic`, and `Unknown` are never constructed
+  --> kernel/src/platform/attributes.rs:59:5
+   |
+57 | pub enum ArchitectureClass {
+   |          ----------------- variants in this enum
+58 |     /// 64-bit x86 family.
+59 |     X86_64,
+   |     ^^^^^^
+60 |     /// 64-bit Arm architecture.
+61 |     Aarch64,
+   |     ^^^^^^^
+62 |     /// 64-bit RISC-V.
+63 |     RiscV64,
+   |     ^^^^^^^
+64 |     /// Synthetic/test architecture (fixtures only).
+65 |     Synthetic,
+   |     ^^^^^^^^^
+66 |     /// Unrecognized architecture; payload is a diagnostic tag only.
+67 |     Unknown(u16),
+   |     ^^^^^^^
+   |
+   = note: `ArchitectureClass` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: variants `Local`, `Global`, `Msi`, `Virtual`, `Platform`, and `Unknown` are never constructed
+  --> kernel/src/platform/attributes.rs:74:5
+   |
+72 | pub enum InterruptDomainClass {
+   |          -------------------- variants in this enum
+73 |     /// Local / per-CPU interrupt domain.
+74 |     Local,
+   |     ^^^^^
+75 |     /// Global system interrupt domain.
+76 |     Global,
+   |     ^^^^^^
+77 |     /// Message-signaled interrupt domain.
+78 |     Msi,
+   |     ^^^
+79 |     /// Virtualized interrupt domain.
+80 |     Virtual,
+   |     ^^^^^^^
+81 |     /// Platform-defined interrupt domain.
+82 |     Platform,
+   |     ^^^^^^^^
+83 |     /// Class not classified by the source.
+84 |     Unknown,
+   |     ^^^^^^^
+   |
+   = note: `InterruptDomainClass` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: variants `Pci`, `Platform`, `Mmio`, `Virtual`, `Usb`, and `Unknown` are never constructed
+   --> kernel/src/platform/attributes.rs:91:5
+    |
+ 89 | pub enum BusClass {
+    |          -------- variants in this enum
+ 90 |     /// PCI / PCIe hierarchy (architecture-independent bus model).
+ 91 |     Pci,
+    |     ^^^
+ 92 |     /// Platform / system bus.
+ 93 |     Platform,
+    |     ^^^^^^^^
+ 94 |     /// Memory-mapped bus segment.
+ 95 |     Mmio,
+    |     ^^^^
+ 96 |     /// Virtual bus (hypervisor or synthetic).
+ 97 |     Virtual,
+    |     ^^^^^^^
+ 98 |     /// USB host controller bus.
+ 99 |     Usb,
+    |     ^^^
+100 |     /// Class not classified by the source.
+101 |     Unknown,
+    |     ^^^^^^^
+    |
+    = note: `BusClass` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: multiple variants are never constructed
+   --> kernel/src/platform/attributes.rs:108:5
+    |
+106 | pub enum DeviceClass {
+    |          ----------- variants in this enum
+107 |     /// Network interface or adapter.
+108 |     Network,
+    |     ^^^^^^^
+109 |     /// Storage controller or device.
+110 |     Storage,
+    |     ^^^^^^^
+111 |     /// Graphics / display device.
+112 |     Graphics,
+    |     ^^^^^^^^
+113 |     /// Human-input device.
+114 |     Input,
+    |     ^^^^^
+115 |     /// Timer hardware presented as a device node.
+116 |     Timer,
+    |     ^^^^^
+117 |     /// Interrupt controller presented as a device node.
+118 |     InterruptController,
+    |     ^^^^^^^^^^^^^^^^^^^
+119 |     /// DMA engine or controller.
+120 |     Dma,
+    |     ^^^
+121 |     /// Generic platform device.
+122 |     Platform,
+    |     ^^^^^^^^
+123 |     /// Virtual / paravirtual device.
+124 |     Virtual,
+    |     ^^^^^^^
+125 |     /// Class not classified by the source.
+126 |     Unknown,
+    |     ^^^^^^^
+    |
+    = note: `DeviceClass` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: variants `Pci`, `Mmio`, `Platform`, `Virtual`, and `Unknown` are never constructed
+   --> kernel/src/platform/attributes.rs:136:5
+    |
+134 | pub enum DeviceLocator {
+    |          ------------- variants in this enum
+135 |     /// PCI segment/bus/device/function address (BDF).
+136 |     Pci {
+    |     ^^^
+...
+147 |     Mmio {
+    |     ^^^^
+...
+154 |     Platform {
+    |     ^^^^^^^^
+...
+161 |     Virtual {
+    |     ^^^^^^^
+...
+168 |     Unknown,
+    |     ^^^^^^^
+    |
+    = note: `DeviceLocator` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: associated function `validate_pci` is never used
+   --> kernel/src/platform/attributes.rs:176:12
+    |
+171 | impl DeviceLocator {
+    | ------------------ associated function in this implementation
+...
+176 |     pub fn validate_pci(_segment: u16, _bus: u8, device: u8, function: u8) -> bool {
+    |            ^^^^^^^^^^^^
+
+warning: enum `OverlapPolicy` is never used
+   --> kernel/src/platform/attributes.rs:183:10
+    |
+183 | pub enum OverlapPolicy {
+    |          ^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/platform/attributes.rs:202:15
+    |
+200 | impl MemoryAttributes {
+    | --------------------- associated items in this implementation
+201 |     /// Region may be read.
+202 |     pub const READABLE: u32 = 1 << 0;
+    |               ^^^^^^^^
+203 |     /// Region may be written.
+204 |     pub const WRITABLE: u32 = 1 << 1;
+    |               ^^^^^^^^
+205 |     /// Region may be executed.
+206 |     pub const EXECUTABLE: u32 = 1 << 2;
+    |               ^^^^^^^^^^
+207 |     /// Region is cacheable under platform policy.
+208 |     pub const CACHEABLE: u32 = 1 << 3;
+    |               ^^^^^^^^^
+209 |     /// Region is prefetchable.
+210 |     pub const PREFETCHABLE: u32 = 1 << 4;
+    |               ^^^^^^^^^^^^
+211 |     /// Region is volatile (not persistent).
+212 |     pub const VOLATILE: u32 = 1 << 5;
+    |               ^^^^^^^^
+...
+215 |     pub const fn empty() -> Self {
+    |                  ^^^^^
+...
+220 |     pub const fn from_bits(bits: u32) -> Self {
+    |                  ^^^^^^^^^
+...
+225 |     pub const fn bits(self) -> u32 {
+    |                  ^^^^
+...
+230 |     pub const fn contains(self, flag: u32) -> bool {
+    |                  ^^^^^^^^
+...
+235 |     pub const fn intersects(self, mask: u32) -> bool {
+    |                  ^^^^^^^^^^
+...
+240 |     pub const fn insert(&mut self, flag: u32) {
+    |                  ^^^^^^
+...
+245 |     pub const fn remove(&mut self, flag: u32) {
+    |                  ^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/platform/attributes.rs:265:15
+    |
+263 | impl DeviceCapabilities {
+    | ----------------------- associated items in this implementation
+264 |     /// Device can perform DMA.
+265 |     pub const DMA: u32 = 1 << 0;
+    |               ^^^
+266 |     /// Device can raise interrupts.
+267 |     pub const INTERRUPT: u32 = 1 << 1;
+    |               ^^^^^^^^^
+268 |     /// Device supports hotplug.
+269 |     pub const HOTPLUG: u32 = 1 << 2;
+    |               ^^^^^^^
+270 |     /// Device supports MSI.
+271 |     pub const MSI: u32 = 1 << 3;
+    |               ^^^
+272 |     /// Device supports MSI-X.
+273 |     pub const MSIX: u32 = 1 << 4;
+    |               ^^^^
+...
+276 |     pub const fn from_bits(bits: u32) -> Self {
+    |                  ^^^^^^^^^
+...
+281 |     pub const fn bits(self) -> u32 {
+    |                  ^^^^
+...
+286 |     pub const fn contains(self, flag: u32) -> bool {
+    |                  ^^^^^^^^
+
+warning: struct `InterruptCapabilities` is never constructed
+   --> kernel/src/platform/attributes.rs:299:12
+    |
+299 | pub struct InterruptCapabilities(u32);
+    |            ^^^^^^^^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/platform/attributes.rs:303:15
+    |
+301 | impl InterruptCapabilities {
+    | -------------------------- associated items in this implementation
+302 |     /// Edge-triggered interrupts are supported.
+303 |     pub const EDGE_TRIGGERED: u32 = 1 << 0;
+    |               ^^^^^^^^^^^^^^
+304 |     /// Level-triggered interrupts are supported.
+305 |     pub const LEVEL_TRIGGERED: u32 = 1 << 1;
+    |               ^^^^^^^^^^^^^^^
+306 |     /// Active-high polarity is supported.
+307 |     pub const ACTIVE_HIGH: u32 = 1 << 2;
+    |               ^^^^^^^^^^^
+308 |     /// Active-low polarity is supported.
+309 |     pub const ACTIVE_LOW: u32 = 1 << 3;
+    |               ^^^^^^^^^^
+310 |     /// MSI-style message interrupts are supported.
+311 |     pub const MSI: u32 = 1 << 4;
+    |               ^^^
+...
+314 |     pub const fn from_bits(bits: u32) -> Self {
+    |                  ^^^^^^^^^
+...
+319 |     pub const fn bits(self) -> u32 {
+    |                  ^^^^
+
+warning: field `building` is never read
+  --> kernel/src/platform/builder.rs:28:5
+   |
+22 | pub struct PlatformGraphBuilder<
+   |            -------------------- field in this struct
+...
+28 |     building: bool,
+   |     ^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/platform/builder.rs:36:12
+    |
+ 31 | impl<const N: usize, const R: usize> PlatformGraphBuilder<N, R> {
+    | --------------------------------------------------------------- associated items in this implementation
+...
+ 36 |     pub fn try_new(graph_id: crate::platform::GraphId) -> Result<Self> {
+    |            ^^^^^^^
+...
+ 44 |     pub fn graph_id(&self) -> crate::platform::GraphId {
+    |            ^^^^^^^^
+...
+ 49 |     pub fn node_count(&self) -> usize {
+    |            ^^^^^^^^^^
+...
+ 54 |     pub fn relation_count(&self) -> usize {
+    |            ^^^^^^^^^^^^^^
+...
+ 61 |     pub fn add_node(&mut self, node: PlatformNode) -> Result<NodeId> {
+    |            ^^^^^^^^
+...
+ 92 |     fn find_by_semantic_key_internal(&self, node: &PlatformNode) -> Option<NodeId> {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+121 |     pub fn add_relation(&mut self, relation: Relation) -> Result<()> {
+    |            ^^^^^^^^^^^^
+...
+157 |     pub fn validate_structural(&self) -> Result<()> {
+    |            ^^^^^^^^^^^^^^^^^^^
+...
+168 |     pub fn finalize(mut self) -> Result<PlatformGraph<N, R>> {
+    |            ^^^^^^^^
+
+warning: enum `CanonicalRelationKind` is never used
+  --> kernel/src/platform/canonical.rs:35:10
+   |
+35 | pub enum CanonicalRelationKind {
+   |          ^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `CanonicalRelation` is never constructed
+  --> kernel/src/platform/canonical.rs:63:12
+   |
+63 | pub struct CanonicalRelation {
+   |            ^^^^^^^^^^^^^^^^^
+
+warning: struct `CanonicalSnapshot` is never constructed
+  --> kernel/src/platform/canonical.rs:82:12
+   |
+82 | pub struct CanonicalSnapshot<const MAX_NODES: usize, const MAX_RELATIONS: usize> {
+   |            ^^^^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/platform/canonical.rs:94:12
+    |
+ 89 | impl<const N: usize, const R: usize> CanonicalSnapshot<N, R> {
+    | ------------------------------------------------------------ associated items in this implementation
+...
+ 94 |     pub fn from_graph(graph: &PlatformGraph<N, R>) -> Result<Self> {
+    |            ^^^^^^^^^^
+...
+164 |     pub const fn node_count(&self) -> usize {
+    |                  ^^^^^^^^^^
+...
+169 |     pub const fn relation_count(&self) -> usize {
+    |                  ^^^^^^^^^^^^^^
+...
+174 |     pub fn iter_nodes(&self) -> impl Iterator<Item = &CanonicalNode> {
+    |            ^^^^^^^^^^
+...
+181 |     pub fn iter_relations(&self) -> impl Iterator<Item = &CanonicalRelation> {
+    |            ^^^^^^^^^^^^^^
+...
+188 |     pub fn node_at(&self, index: usize) -> Option<&CanonicalNode> {
+    |            ^^^^^^^
+...
+197 |     pub fn relation_at(&self, index: usize) -> Option<&CanonicalRelation> {
+    |            ^^^^^^^^^^^
+...
+209 |     pub fn semantically_eq<const OTHER_N: usize, const OTHER_R: usize>(
+    |            ^^^^^^^^^^^^^^^
+
+warning: function `canonical_node_index` is never used
+   --> kernel/src/platform/canonical.rs:269:4
+    |
+269 | fn canonical_node_index<const N: usize>(
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `family_to_kind` is never used
+   --> kernel/src/platform/canonical.rs:280:4
+    |
+280 | fn family_to_kind(family: SingularRelationFamily) -> CanonicalRelationKind {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `map_relation` is never used
+   --> kernel/src/platform/canonical.rs:293:4
+    |
+293 | fn map_relation<const N: usize, const R: usize>(
+    |    ^^^^^^^^^^^^
+
+warning: enum `DeviceId` is never used
+  --> kernel/src/platform/device_tree.rs:13:10
+   |
+13 | pub enum DeviceId {
+   |          ^^^^^^^^
+
+warning: associated items `pci`, `platform`, and `as_pci` are never used
+  --> kernel/src/platform/device_tree.rs:28:18
+   |
+25 | impl DeviceId {
+   | ------------- associated items in this implementation
+...
+28 |     pub const fn pci(bdf: PciBdf) -> Self {
+   |                  ^^^
+...
+34 |     pub const fn platform(namespace: u32, identifier: u64) -> Self {
+   |                  ^^^^^^^^
+...
+43 |     pub const fn as_pci(self) -> Option<PciBdf> {
+   |                  ^^^^^^
+
+warning: enum `DeviceType` is never used
+  --> kernel/src/platform/device_tree.rs:53:10
+   |
+53 | pub enum DeviceType {
+   |          ^^^^^^^^^^
+
+warning: struct `PlatformDevice` is never constructed
+  --> kernel/src/platform/device_tree.rs:70:12
+   |
+70 | pub struct PlatformDevice {
+   |            ^^^^^^^^^^^^^^
+
+warning: associated items `new`, `id`, `device_type`, `capabilities`, and `interrupt_source` are never used
+   --> kernel/src/platform/device_tree.rs:81:18
+    |
+ 77 | impl PlatformDevice {
+    | ------------------- associated items in this implementation
+...
+ 81 |     pub const fn new(
+    |                  ^^^
+...
+ 97 |     pub const fn id(self) -> DeviceId {
+    |                  ^^
+...
+103 |     pub const fn device_type(self) -> DeviceType {
+    |                  ^^^^^^^^^^^
+...
+109 |     pub const fn capabilities(self) -> DeviceCapabilities {
+    |                  ^^^^^^^^^^^^
+...
+115 |     pub const fn interrupt_source(self) -> InterruptSource {
+    |                  ^^^^^^^^^^^^^^^^
+
+warning: enum `DeviceScope` is never used
+   --> kernel/src/platform/device_tree.rs:126:10
+    |
+126 | pub enum DeviceScope {
+    |          ^^^^^^^^^^^
+
+warning: associated items `exact`, `pci_segment`, `pci_bus`, `platform_namespace`, `contains`, and `overlaps` are never used
+   --> kernel/src/platform/device_tree.rs:151:18
+    |
+148 | impl DeviceScope {
+    | ---------------- associated items in this implementation
+...
+151 |     pub const fn exact(device: DeviceId) -> Self {
+    |                  ^^^^^
+...
+157 |     pub const fn pci_segment(segment: u16) -> Self {
+    |                  ^^^^^^^^^^^
+...
+163 |     pub const fn pci_bus(segment: u16, bus: u8) -> Self {
+    |                  ^^^^^^^
+...
+169 |     pub const fn platform_namespace(namespace: u32) -> Self {
+    |                  ^^^^^^^^^^^^^^^^^^
+...
+175 |     pub fn contains(self, device: DeviceId) -> bool {
+    |            ^^^^^^^^
+...
+196 |     pub fn overlaps(self, other: Self) -> bool {
+    |            ^^^^^^^^
+
+warning: struct `IommuUnit` is never constructed
+   --> kernel/src/platform/device_tree.rs:241:12
+    |
+241 | pub struct IommuUnit {
+    |            ^^^^^^^^^
+
+warning: associated items `new`, `id`, and `scope` are never used
+   --> kernel/src/platform/device_tree.rs:249:18
+    |
+246 | impl IommuUnit {
+    | -------------- associated items in this implementation
+...
+249 |     pub const fn new(id: IommuUnitId, scope: DeviceScope) -> Self {
+    |                  ^^^
+...
+255 |     pub const fn id(self) -> IommuUnitId {
+    |                  ^^
+...
+261 |     pub const fn scope(self) -> DeviceScope {
+    |                  ^^^^^
+
+warning: struct `IommuUnitId` is never constructed
+   --> kernel/src/platform/device_tree.rs:268:12
+    |
+268 | pub struct IommuUnitId(u32);
+    |            ^^^^^^^^^^^
+
+warning: associated items `new` and `value` are never used
+   --> kernel/src/platform/device_tree.rs:273:18
+    |
+270 | impl IommuUnitId {
+    | ---------------- associated items in this implementation
+...
+273 |     pub const fn new(value: u32) -> Self {
+    |                  ^^^
+...
+279 |     pub const fn value(self) -> u32 {
+    |                  ^^^^^
+
+warning: struct `DeviceTree` is never constructed
+   --> kernel/src/platform/device_tree.rs:290:12
+    |
+290 | pub struct DeviceTree<const MAX_DEVICES: usize> {
+    |            ^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/platform/device_tree.rs:300:18
+    |
+297 | impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
+    | ------------------------------------------------------ associated items in this implementation
+...
+300 |     pub const fn new() -> Self {
+    |                  ^^^
+...
+311 |     pub const fn device_count(self) -> usize {
+    |                  ^^^^^^^^^^^^
+...
+317 |     pub const fn iommu_count(self) -> usize {
+    |                  ^^^^^^^^^^^
+...
+322 |     pub fn register_device(&mut self, device: PlatformDevice) -> Result<()> {
+    |            ^^^^^^^^^^^^^^^
+...
+343 |     pub fn register_iommu(&mut self, unit: IommuUnit) -> Result<()> {
+    |            ^^^^^^^^^^^^^^
+...
+372 |     pub fn device(&self, id: &DeviceId) -> Option<PlatformDevice> {
+    |            ^^^^^^
+...
+382 |     pub fn resolve_device_iommu(&self, id: &DeviceId) -> Option<IommuUnitId> {
+    |            ^^^^^^^^^^^^^^^^^^^^
+...
+393 |     pub fn resolve_iommu(&self, id: &DeviceId) -> Option<IommuUnitId> {
+    |            ^^^^^^^^^^^^^
+...
+399 |     pub fn resolve_interrupt_source(&self, id: &DeviceId) -> Option<InterruptSource> {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^
+...
+404 |     pub fn devices(&self) -> impl Iterator<Item = &PlatformDevice> + '_ {
+    |            ^^^^^^^
+...
+409 |     pub fn iommu_units(&self) -> impl Iterator<Item = &IommuUnit> + '_ {
+    |            ^^^^^^^^^^^
+
+warning: type alias `Result` is never used
+ --> kernel/src/platform/error.rs:9:10
+  |
+9 | pub type Result<T> = core::result::Result<T, PlatformError>;
+  |          ^^^^^^
+
+warning: enum `PlatformError` is never used
+  --> kernel/src/platform/error.rs:17:10
+   |
+17 | pub enum PlatformError {
+   |          ^^^^^^^^^^^^^
+
+warning: function `representable_slot` is never used
+  --> kernel/src/platform/graph.rs:20:4
+   |
+20 | fn representable_slot(index: usize) -> u16 {
+   |    ^^^^^^^^^^^^^^^^^^
+
+warning: fields `node` and `generation` are never read
+  --> kernel/src/platform/graph.rs:28:5
+   |
+27 | pub(crate) struct NodeSlot {
+   |                   -------- fields in this struct
+28 |     node: Option<PlatformNode>,
+   |     ^^^^
+29 |     generation: u16,
+   |     ^^^^^^^^^^
+   |
+   = note: `NodeSlot` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: fields `graph_id` and `next_generation` are never read
+  --> kernel/src/platform/graph.rs:38:5
+   |
+37 | pub struct PlatformGraph<const MAX_NODES: usize, const MAX_RELATIONS: usize> {
+   |            ------------- fields in this struct
+38 |     graph_id: crate::platform::GraphId,
+   |     ^^^^^^^^
+...
+43 |     next_generation: u16,
+   |     ^^^^^^^^^^^^^^^
+   |
+   = note: `PlatformGraph` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: multiple associated items are never used
+   --> kernel/src/platform/graph.rs:53:12
+    |
+ 47 | impl<const MAX_NODES: usize, const MAX_RELATIONS: usize> PlatformGraph<MAX_NODES, MAX_RELATIONS> {
+    | ------------------------------------------------------------------------------------------------ associated items in this implementation
+...
+ 53 |     pub fn try_new(graph_id: crate::platform::GraphId) -> Result<Self> {
+    |            ^^^^^^^
+...
+ 70 |     pub const fn graph_id(&self) -> crate::platform::GraphId {
+    |                  ^^^^^^^^
+...
+ 76 |     pub const fn node_count(&self) -> usize {
+    |                  ^^^^^^^^^^
+...
+ 82 |     pub const fn relation_count(&self) -> usize {
+    |                  ^^^^^^^^^^^^^^
+...
+ 88 |     pub const fn is_finalized(&self) -> bool {
+    |                  ^^^^^^^^^^^^
+...
+ 93 |     fn find_free_node_slot(&self) -> Option<usize> {
+    |        ^^^^^^^^^^^^^^^^^^^
+...
+103 |     fn allocate_generation(&mut self) -> u16 {
+    |        ^^^^^^^^^^^^^^^^^^^
+...
+115 |     pub(crate) fn insert_node(&mut self, node: PlatformNode) -> Result<NodeId> {
+    |                   ^^^^^^^^^^^
+...
+142 |     pub fn get_node(&self, id: NodeId) -> Result<&PlatformNode> {
+    |            ^^^^^^^^
+...
+171 |     pub(crate) fn insert_relation(&mut self, rel: Relation) -> Result<()> {
+    |                   ^^^^^^^^^^^^^^^
+...
+210 |     pub fn iter_nodes(&self) -> NodeIter<'_, MAX_NODES, MAX_RELATIONS> {
+    |            ^^^^^^^^^^
+...
+221 |     pub fn iter_relations(&self) -> RelationIter<'_, MAX_NODES, MAX_RELATIONS> {
+    |            ^^^^^^^^^^^^^^
+...
+237 |     pub fn query_view(
+    |            ^^^^^^^^^^
+...
+258 |     pub(crate) fn finalize_internal(&mut self) -> Result<()> {
+    |                   ^^^^^^^^^^^^^^^^^
+
+warning: struct `NodeIter` is never constructed
+   --> kernel/src/platform/graph.rs:302:12
+    |
+302 | pub struct NodeIter<'a, const MAX_NODES: usize, const MAX_RELATIONS: usize> {
+    |            ^^^^^^^^
+
+warning: struct `RelationIter` is never constructed
+   --> kernel/src/platform/graph.rs:341:12
+    |
+341 | pub struct RelationIter<'a, const MAX_NODES: usize, const MAX_RELATIONS: usize> {
+    |            ^^^^^^^^^^^^
+
+warning: associated function `new` is never used
+  --> kernel/src/platform/id.rs:23:18
+   |
+18 | impl GraphId {
+   | ------------ associated function in this implementation
+...
+23 |     pub const fn new(id: u32) -> Self {
+   |                  ^^^
+
+warning: constant `MAX_REPRESENTABLE_NODE_SLOTS` is never used
+  --> kernel/src/platform/id.rs:43:11
+   |
+43 | pub const MAX_REPRESENTABLE_NODE_SLOTS: usize = (u16::MAX as usize) + 1;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `node_capacity_is_representable` is never used
+  --> kernel/src/platform/id.rs:50:14
+   |
+50 | pub const fn node_capacity_is_representable(capacity: usize) -> bool {
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated items `new`, `graph_id`, `slot`, and `generation` are never used
+   --> kernel/src/platform/id.rs:82:25
+    |
+ 69 | impl NodeId {
+    | ----------- associated items in this implementation
+...
+ 82 |     pub(crate) const fn new(graph_id: GraphId, slot: u16, generation: u16) -> Self {
+    |                         ^^^
+...
+ 93 |     pub const fn graph_id(self) -> GraphId {
+    |                  ^^^^^^^^
+...
+106 |     pub(crate) const fn slot(self) -> u16 {
+    |                         ^^^^
+...
+113 |     pub(crate) const fn generation(self) -> u16 {
+    |                         ^^^^^^^^^^
+
+warning: struct `PciBdf` is never constructed
+  --> kernel/src/platform/interrupt.rs:12:12
+   |
+12 | pub struct PciBdf {
+   |            ^^^^^^
+
+warning: associated items `new`, `segment`, `bus`, `device`, and `function` are never used
+  --> kernel/src/platform/interrupt.rs:22:18
+   |
+19 | impl PciBdf {
+   | ----------- associated items in this implementation
+...
+22 |     pub const fn new(segment: u16, bus: u8, device: u8, function: u8) -> Result<Self> {
+   |                  ^^^
+...
+36 |     pub const fn segment(self) -> u16 {
+   |                  ^^^^^^^
+...
+42 |     pub const fn bus(self) -> u8 {
+   |                  ^^^
+...
+48 |     pub const fn device(self) -> u8 {
+   |                  ^^^^^^
+...
+54 |     pub const fn function(self) -> u8 {
+   |                  ^^^^^^^^
+
+warning: struct `Vector` is never constructed
+  --> kernel/src/platform/interrupt.rs:61:12
+   |
+61 | pub struct Vector(u8);
+   |            ^^^^^^
+
+warning: associated items `new` and `value` are never used
+  --> kernel/src/platform/interrupt.rs:66:18
+   |
+63 | impl Vector {
+   | ----------- associated items in this implementation
+...
+66 |     pub const fn new(value: u8) -> Self {
+   |                  ^^^
+...
+72 |     pub const fn value(self) -> u8 {
+   |                  ^^^^^
+
+warning: enum `InterruptSource` is never used
+  --> kernel/src/platform/interrupt.rs:82:10
+   |
+82 | pub enum InterruptSource {
+   |          ^^^^^^^^^^^^^^^
+
+warning: struct `Route` is never constructed
+   --> kernel/src/platform/interrupt.rs:106:12
+    |
+106 | pub struct Route {
+    |            ^^^^^
+
+warning: associated items `new`, `source`, `processor`, and `vector` are never used
+   --> kernel/src/platform/interrupt.rs:115:18
+    |
+112 | impl Route {
+    | ---------- associated items in this implementation
+...
+115 |     pub const fn new(source: InterruptSource, processor: LogicalProcessor, vector: Vector) -> Self {
+    |                  ^^^
+...
+125 |     pub const fn source(self) -> InterruptSource {
+    |                  ^^^^^^
+...
+131 |     pub const fn processor(self) -> LogicalProcessor {
+    |                  ^^^^^^^^^
+...
+137 |     pub const fn vector(self) -> Vector {
+    |                  ^^^^^^
+
+warning: struct `InterruptRouter` is never constructed
+   --> kernel/src/platform/interrupt.rs:148:12
+    |
+148 | pub struct InterruptRouter<const MAX_ROUTES: usize> {
+    |            ^^^^^^^^^^^^^^^
+
+warning: associated items `new`, `route_count`, `add_route`, `remove_route`, `resolve_route`, and `iter_routes` are never used
+   --> kernel/src/platform/interrupt.rs:156:18
+    |
+153 | impl<const MAX_ROUTES: usize> InterruptRouter<MAX_ROUTES> {
+    | --------------------------------------------------------- associated items in this implementation
+...
+156 |     pub const fn new() -> Self {
+    |                  ^^^
+...
+165 |     pub const fn route_count(self) -> usize {
+    |                  ^^^^^^^^^^^
+...
+170 |     pub fn add_route<const MAX_PROCESSORS: usize>(
+    |            ^^^^^^^^^
+...
+202 |     pub fn remove_route(&mut self, source: InterruptSource) -> Result<Route> {
+    |            ^^^^^^^^^^^^
+...
+215 |     pub fn resolve_route(&self, source: InterruptSource) -> Option<Route> {
+    |            ^^^^^^^^^^^^^
+...
+224 |     pub fn iter_routes(&self) -> impl Iterator<Item = &Route> + '_ {
+    |            ^^^^^^^^^^^
+
+warning: constant `MAX_PLATFORM_IOMMU_UNITS` is never used
+  --> kernel/src/platform/iommu_wiring.rs:30:11
+   |
+30 | pub const MAX_PLATFORM_IOMMU_UNITS: usize = 8;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `FirmwareIommuScope` is never constructed
+  --> kernel/src/platform/iommu_wiring.rs:34:12
+   |
+34 | pub struct FirmwareIommuScope {
+   |            ^^^^^^^^^^^^^^^^^^
+
+warning: struct `FirmwareIommuUnit` is never constructed
+  --> kernel/src/platform/iommu_wiring.rs:48:12
+   |
+48 | pub struct FirmwareIommuUnit<'a> {
+   |            ^^^^^^^^^^^^^^^^^
+
+warning: function `scope_to_platform` is never used
+  --> kernel/src/platform/iommu_wiring.rs:58:4
+   |
+58 | fn scope_to_platform(segment: u16, scope: FirmwareIommuScope) -> Result<DeviceScope> {
+   |    ^^^^^^^^^^^^^^^^^
+
+warning: function `unit_scope` is never used
+  --> kernel/src/platform/iommu_wiring.rs:71:4
+   |
+71 | fn unit_scope(unit: &FirmwareIommuUnit<'_>) -> Result<DeviceScope> {
+   |    ^^^^^^^^^^
+
+warning: function `materialize_iommu_units` is never used
+  --> kernel/src/platform/iommu_wiring.rs:93:8
+   |
+93 | pub fn materialize_iommu_units<const N: usize>(
+   |        ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `DeviceProtection` is never used
+   --> kernel/src/platform/iommu_wiring.rs:108:10
+    |
+108 | pub enum DeviceProtection {
+    |          ^^^^^^^^^^^^^^^^
+
+warning: function `resolve_protection` is never used
+   --> kernel/src/platform/iommu_wiring.rs:121:8
+    |
+121 | pub fn resolve_protection<const N: usize>(
+    |        ^^^^^^^^^^^^^^^^^^
+
+warning: struct `PhysicalInterval` is never constructed
+  --> kernel/src/platform/memory.rs:18:19
+   |
+18 | pub(crate) struct PhysicalInterval {
+   |                   ^^^^^^^^^^^^^^^^
+
+warning: associated items `try_new`, `start`, and `end_exclusive` are never used
+  --> kernel/src/platform/memory.rs:25:19
+   |
+23 | impl PhysicalInterval {
+   | --------------------- associated items in this implementation
+24 |     /// Construct a valid interval. Rejects length==0 and arithmetic overflow.
+25 |     pub(crate) fn try_new(base: u64, length: u64) -> Result<Self> {
+   |                   ^^^^^^^
+...
+38 |     pub(crate) fn start(&self) -> u64 {
+   |                   ^^^^^
+...
+42 |     pub(crate) fn end_exclusive(&self) -> u64 {
+   |                   ^^^^^^^^^^^^^
+
+warning: enum `IntervalRelation` is never used
+  --> kernel/src/platform/memory.rs:54:17
+   |
+54 | pub(crate) enum IntervalRelation {
+   |                 ^^^^^^^^^^^^^^^^
+
+warning: function `classify` is never used
+  --> kernel/src/platform/memory.rs:77:15
+   |
+77 | pub(crate) fn classify(a: &PhysicalInterval, b: &PhysicalInterval) -> IntervalRelation {
+   |               ^^^^^^^^
+
+warning: function `memory_overlap_policy` is never used
+   --> kernel/src/platform/memory.rs:103:15
+    |
+103 | pub(crate) fn memory_overlap_policy(
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `containment_policy` is never used
+   --> kernel/src/platform/memory.rs:136:21
+    |
+136 | pub(crate) const fn containment_policy(outer: MemoryKind, inner: MemoryKind) -> OverlapPolicy {
+    |                     ^^^^^^^^^^^^^^^^^^
+
+warning: function `validate_candidate_memory_region` is never used
+   --> kernel/src/platform/memory.rs:156:15
+    |
+156 | pub(crate) fn validate_candidate_memory_region<const N: usize, const R: usize>(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `validate_all_memory_regions` is never used
+   --> kernel/src/platform/memory.rs:190:15
+    |
+190 | pub(crate) fn validate_all_memory_regions<const N: usize, const R: usize>(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `NodeKind` is never used
+  --> kernel/src/platform/node.rs:19:10
+   |
+19 | pub enum NodeKind {
+   |          ^^^^^^^^
+
+warning: multiple variants are never constructed
+   --> kernel/src/platform/node.rs:204:5
+    |
+202 | pub enum PlatformNode {
+    |          ------------ variants in this enum
+203 |     /// CPU entity.
+204 |     Cpu(CpuNode),
+    |     ^^^
+205 |     /// Physical memory region entity.
+206 |     MemoryRegion(MemoryRegionNode),
+    |     ^^^^^^^^^^^^
+207 |     /// NUMA domain entity.
+208 |     Numa(NumaNode),
+    |     ^^^^
+209 |     /// Interrupt domain entity.
+210 |     InterruptDomain(InterruptDomainNode),
+    |     ^^^^^^^^^^^^^^^
+211 |     /// Timer source entity.
+212 |     Timer(TimerSourceNode),
+    |     ^^^^^
+213 |     /// Bus entity.
+214 |     Bus(BusNode),
+    |     ^^^
+215 |     /// Device entity.
+216 |     Device(DeviceNode),
+    |     ^^^^^^
+217 |     /// IOMMU unit entity.
+218 |     Iommu(IommuUnitNode),
+    |     ^^^^^
+219 |     /// Firmware description object.
+220 |     Firmware(FirmwareNode),
+    |     ^^^^^^^^
+    |
+    = note: `PlatformNode` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: enum `SemanticNode` is never used
+   --> kernel/src/platform/node.rs:235:10
+    |
+235 | pub enum SemanticNode {
+    |          ^^^^^^^^^^^^
+
+warning: method `semantic_key` is never used
+   --> kernel/src/platform/node.rs:365:12
+    |
+361 | impl SemanticNode {
+    | ----------------- method in this implementation
+...
+365 |     pub fn semantic_key(&self) -> SemanticKey {
+    |            ^^^^^^^^^^^^
+
+warning: methods `provenance`, `kind`, `semantic_form`, `semantic_key`, and `semantic_eq_ignoring_provenance` are never used
+   --> kernel/src/platform/node.rs:413:12
+    |
+411 | impl PlatformNode {
+    | ----------------- methods in this implementation
+412 |     /// Returns the provenance for any node kind.
+413 |     pub fn provenance(&self) -> Provenance {
+    |            ^^^^^^^^^^
+...
+431 |     pub const fn kind(&self) -> NodeKind {
+    |                  ^^^^
+...
+449 |     pub fn semantic_form(&self) -> SemanticNode {
+    |            ^^^^^^^^^^^^^
+...
+522 |     pub fn semantic_key(&self) -> SemanticKey {
+    |            ^^^^^^^^^^^^
+...
+531 |     pub fn semantic_eq_ignoring_provenance(&self, other: &Self) -> bool {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `SemanticKey` is never used
+   --> kernel/src/platform/node.rs:539:10
+    |
+539 | pub enum SemanticKey {
+    |          ^^^^^^^^^^^
+
+warning: associated function `new` is never used
+   --> kernel/src/platform/node.rs:637:12
+    |
+632 | impl CpuNode {
+    | ------------ associated function in this implementation
+...
+637 |     pub fn new(
+    |            ^^^
+
+warning: associated function `new` is never used
+   --> kernel/src/platform/node.rs:662:12
+    |
+659 | impl MemoryRegionNode {
+    | --------------------- associated function in this implementation
+...
+662 |     pub fn new(
+    |            ^^^
+
+warning: associated function `new` is never used
+   --> kernel/src/platform/node.rs:684:12
+    |
+679 | impl DeviceNode {
+    | --------------- associated function in this implementation
+...
+684 |     pub fn new(
+    |            ^^^
+
+warning: multiple variants are never constructed
+  --> kernel/src/platform/provenance.rs:13:5
+   |
+11 | pub enum FirmwareSource {
+   |          -------------- variants in this enum
+12 |     /// ACPI tables (synthetic or real in future adapters).
+13 |     Acpi,
+   |     ^^^^
+14 |     /// Device Tree (synthetic or real in future adapters).
+15 |     DeviceTree,
+   |     ^^^^^^^^^^
+16 |     /// UEFI firmware services / memory map.
+17 |     Uefi,
+   |     ^^^^
+18 |     /// RISC-V Supervisor Binary Interface.
+19 |     Sbi,
+   |     ^^^
+20 |     /// Direct CPU enumeration / discovery.
+21 |     CpuDiscovery,
+   |     ^^^^^^^^^^^^
+22 |     /// PCI / PCIe enumeration.
+23 |     PciEnumeration,
+   |     ^^^^^^^^^^^^^^
+24 |     /// A hypervisor providing synthetic devices (VirtIO, etc.).
+25 |     Hypervisor,
+   |     ^^^^^^^^^^
+26 |     /// Explicitly constructed for tests or tools.
+27 |     Synthetic,
+   |     ^^^^^^^^^
+28 |     /// Unknown / unspecified source. Carries a numeric tag for diagnostics.
+29 |     Unknown(u16),
+   |     ^^^^^^^
+   |
+   = note: `FirmwareSource` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: associated functions `synthetic`, `acpi_like`, `device_tree_like`, and `unknown` are never used
+  --> kernel/src/platform/provenance.rs:67:18
+   |
+65 | impl Provenance {
+   | --------------- associated functions in this implementation
+66 |     /// Construct provenance for a synthetic test fixture.
+67 |     pub const fn synthetic(instance: u32, object: u64) -> Self {
+   |                  ^^^^^^^^^
+...
+76 |     pub const fn acpi_like(instance: u32, object: u64) -> Self {
+   |                  ^^^^^^^^^
+...
+85 |     pub const fn device_tree_like(instance: u32, object: u64) -> Self {
+   |                  ^^^^^^^^^^^^^^^^
+...
+94 |     pub const fn unknown() -> Self {
+   |                  ^^^^^^^
+
+warning: struct `FinalizedGraphView` is never constructed
+  --> kernel/src/platform/query.rs:39:12
+   |
+39 | pub struct FinalizedGraphView<'a, const MAX_NODES: usize, const MAX_RELATIONS: usize> {
+   |            ^^^^^^^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/platform/query.rs:49:25
+    |
+ 43 | / impl<'a, const MAX_NODES: usize, const MAX_RELATIONS: usize>
+ 44 | |     FinalizedGraphView<'a, MAX_NODES, MAX_RELATIONS>
+    | |____________________________________________________- associated items in this implementation
+...
+ 49 |       pub(crate) const fn from_validated(graph: &'a PlatformGraph<MAX_NODES, MAX_RELATIONS>) -> Self {
+    |                           ^^^^^^^^^^^^^^
+...
+ 55 |       pub const fn graph_id(&self) -> GraphId {
+    |                    ^^^^^^^^
+...
+ 61 |       pub const fn node_count(&self) -> usize {
+    |                    ^^^^^^^^^^
+...
+ 67 |       pub const fn relation_count(&self) -> usize {
+    |                    ^^^^^^^^^^^^^^
+...
+ 73 |       pub fn get_node(&self, id: NodeId) -> Result<&'a PlatformNode> {
+    |              ^^^^^^^^
+...
+ 78 |       pub fn iter_nodes(&self) -> impl Clone + FusedIterator<Item = (NodeId, &'a PlatformNode)> + 'a {
+    |              ^^^^^^^^^^
+...
+ 83 |       pub fn iter_relations(&self) -> impl Clone + FusedIterator<Item = &'a Relation> + 'a {
+    |              ^^^^^^^^^^^^^^
+...
+ 88 |       pub fn nodes_of_kind(
+    |              ^^^^^^^^^^^^^
+...
+107 |       pub fn find_by_semantic_key(
+    |              ^^^^^^^^^^^^^^^^^^^^
+...
+127 |       pub fn nodes_from_provenance_source(
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+140 |       pub fn relations_of_kind(
+    |              ^^^^^^^^^^^^^^^^^
+...
+154 |       pub fn relations_from(
+    |              ^^^^^^^^^^^^^^
+...
+169 |       pub fn relations_to(
+    |              ^^^^^^^^^^^^
+...
+193 |       pub fn devices_on_bus(
+    |              ^^^^^^^^^^^^^^
+...
+217 |       pub fn cpus_in_numa(
+    |              ^^^^^^^^^^^^
+...
+236 |       pub fn devices_managed_by_iommu(
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `match_singular_subject` is never used
+   --> kernel/src/platform/query.rs:262:4
+    |
+262 | fn match_singular_subject<'a, const N: usize, const R: usize>(
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `as_device_node` is never used
+   --> kernel/src/platform/query.rs:292:4
+    |
+292 | fn as_device_node(node: &PlatformNode) -> Result<&DeviceNode> {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `as_cpu_node` is never used
+   --> kernel/src/platform/query.rs:299:4
+    |
+299 | fn as_cpu_node(node: &PlatformNode) -> Result<&CpuNode> {
+    |    ^^^^^^^^^^^
+
+warning: struct `NodesOfKindIter` is never constructed
+   --> kernel/src/platform/query.rs:311:8
+    |
+311 | struct NodesOfKindIter<'a, const N: usize, const R: usize> {
+    |        ^^^^^^^^^^^^^^^
+
+warning: struct `NodesFromSourceIter` is never constructed
+   --> kernel/src/platform/query.rs:333:8
+    |
+333 | struct NodesFromSourceIter<'a, const N: usize, const R: usize> {
+    |        ^^^^^^^^^^^^^^^^^^^
+
+warning: struct `RelationsOfKindIter` is never constructed
+   --> kernel/src/platform/query.rs:357:8
+    |
+357 | struct RelationsOfKindIter<'a, const N: usize, const R: usize> {
+    |        ^^^^^^^^^^^^^^^^^^^
+
+warning: struct `RelationsFromIter` is never constructed
+   --> kernel/src/platform/query.rs:379:8
+    |
+379 | struct RelationsFromIter<'a, const N: usize, const R: usize> {
+    |        ^^^^^^^^^^^^^^^^^
+
+warning: struct `RelationsToIter` is never constructed
+   --> kernel/src/platform/query.rs:401:8
+    |
+401 | struct RelationsToIter<'a, const N: usize, const R: usize> {
+    |        ^^^^^^^^^^^^^^^
+
+warning: struct `DevicesOnBusIter` is never constructed
+   --> kernel/src/platform/query.rs:427:8
+    |
+427 | struct DevicesOnBusIter<'a, const N: usize, const R: usize> {
+    |        ^^^^^^^^^^^^^^^^
+
+warning: struct `CpusInNumaIter` is never constructed
+   --> kernel/src/platform/query.rs:478:8
+    |
+478 | struct CpusInNumaIter<'a, const N: usize, const R: usize> {
+    |        ^^^^^^^^^^^^^^
+
+warning: struct `DevicesManagedByIommuIter` is never constructed
+   --> kernel/src/platform/query.rs:529:8
+    |
+529 | struct DevicesManagedByIommuIter<'a, const N: usize, const R: usize> {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: multiple variants are never constructed
+  --> kernel/src/platform/relation.rs:16:5
+   |
+13 | pub enum RelationKind {
+   |          ------------ variants in this enum
+...
+16 |     Contains,
+   |     ^^^^^^^^
+...
+20 |     ChildOf,
+   |     ^^^^^^^
+21 |     /// Device or subordinate bus is attached to a bus.
+22 |     AttachedToBus,
+   |     ^^^^^^^^^^^^^
+23 |     /// CPU, memory region, device, or IOMMU belongs to a NUMA domain.
+24 |     BelongsToNuma,
+   |     ^^^^^^^^^^^^^
+25 |     /// CPU, device, timer, bus, or IOMMU is served by an interrupt domain.
+26 |     ServedByInterruptDomain,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+27 |     /// DMA traffic associated with a device or bus is managed by an IOMMU.
+28 |     ManagedByIommu,
+   |     ^^^^^^^^^^^^^^
+29 |     /// A device or firmware object is backed by a memory region.
+30 |     BackedByMemory,
+   |     ^^^^^^^^^^^^^^
+...
+33 |     DescribedByFirmware,
+   |     ^^^^^^^^^^^^^^^^^^^
+...
+36 |     AliasOf,
+   |     ^^^^^^^
+   |
+   = note: `RelationKind` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: associated items `new` and `is_self_edge` are never used
+  --> kernel/src/platform/relation.rs:57:12
+   |
+52 | impl Relation {
+   | ------------- associated items in this implementation
+...
+57 |     pub fn new(kind: RelationKind, source: NodeId, target: NodeId) -> Self {
+   |            ^^^
+...
+67 |     pub fn is_self_edge(&self) -> bool {
+   |            ^^^^^^^^^^^^
+
+warning: function `is_relation_compatible` is never used
+  --> kernel/src/platform/relation.rs:81:8
+   |
+81 | pub fn is_relation_compatible(kind: RelationKind, source: NodeKind, target: NodeKind) -> bool {
+   |        ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated items `contains_accepts` and `accepts` are never used
+   --> kernel/src/platform/relation.rs:88:14
+    |
+ 85 | impl RelationKind {
+    | ----------------- associated items in this implementation
+...
+ 88 |     const fn contains_accepts(parent: NodeKind, child: NodeKind) -> bool {
+    |              ^^^^^^^^^^^^^^^^
+...
+108 |     pub const fn accepts(self, source: NodeKind, target: NodeKind) -> bool {
+    |                  ^^^^^^^
+
+warning: function `is_hierarchical` is never used
+   --> kernel/src/platform/relation.rs:168:8
+    |
+168 | pub fn is_hierarchical(kind: RelationKind) -> bool {
+    |        ^^^^^^^^^^^^^^^
+
+warning: method `is_hierarchical` is never used
+   --> kernel/src/platform/relation.rs:175:18
+    |
+172 | impl RelationKind {
+    | ----------------- method in this implementation
+...
+175 |     pub const fn is_hierarchical(self) -> bool {
+    |                  ^^^^^^^^^^^^^^^
+
+warning: function `hierarchical_edge` is never used
+   --> kernel/src/platform/relation.rs:192:8
+    |
+192 | pub fn hierarchical_edge(relation: &Relation) -> Option<(NodeId, NodeId)> {
+    |        ^^^^^^^^^^^^^^^^^
+
+warning: enum `SingularRelationFamily` is never used
+   --> kernel/src/platform/relation.rs:212:17
+    |
+212 | pub(crate) enum SingularRelationFamily {
+    |                 ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `SingularBinding` is never constructed
+   --> kernel/src/platform/relation.rs:229:19
+    |
+229 | pub(crate) struct SingularBinding {
+    |                   ^^^^^^^^^^^^^^^
+
+warning: function `singular_binding` is never used
+   --> kernel/src/platform/relation.rs:243:15
+    |
+243 | pub(crate) fn singular_binding(
+    |               ^^^^^^^^^^^^^^^^
+
+warning: function `is_numa_subject` is never used
+   --> kernel/src/platform/relation.rs:333:10
+    |
+333 | const fn is_numa_subject(k: NodeKind) -> bool {
+    |          ^^^^^^^^^^^^^^^
+
+warning: function `is_bus_subject` is never used
+   --> kernel/src/platform/relation.rs:341:10
+    |
+341 | const fn is_bus_subject(k: NodeKind) -> bool {
+    |          ^^^^^^^^^^^^^^
+
+warning: function `is_iommu_managed_subject` is never used
+   --> kernel/src/platform/relation.rs:346:10
+    |
+346 | const fn is_iommu_managed_subject(k: NodeKind) -> bool {
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `LogicalProcessor` is never constructed
+  --> kernel/src/platform/topology.rs:15:12
+   |
+15 | pub struct LogicalProcessor(u32);
+   |            ^^^^^^^^^^^^^^^^
+
+warning: associated items `new` and `index` are never used
+  --> kernel/src/platform/topology.rs:20:18
+   |
+17 | impl LogicalProcessor {
+   | --------------------- associated items in this implementation
+...
+20 |     pub const fn new(index: u32) -> Self {
+   |                  ^^^
+...
+26 |     pub const fn index(self) -> u32 {
+   |                  ^^^^^
+
+warning: struct `CpuTopology` is never constructed
+  --> kernel/src/platform/topology.rs:36:12
+   |
+36 | pub struct CpuTopology<const MAX_PROCESSORS: usize> {
+   |            ^^^^^^^^^^^
+
+warning: associated items `new`, `processor_count`, `add_processor`, `contains`, and `iter` are never used
+  --> kernel/src/platform/topology.rs:44:18
+   |
+41 | impl<const MAX_PROCESSORS: usize> CpuTopology<MAX_PROCESSORS> {
+   | ------------------------------------------------------------- associated items in this implementation
+...
+44 |     pub const fn new() -> Self {
+   |                  ^^^
+...
+53 |     pub const fn processor_count(self) -> usize {
+   |                  ^^^^^^^^^^^^^^^
+...
+58 |     pub fn add_processor(&mut self, processor: LogicalProcessor) -> Result<()> {
+   |            ^^^^^^^^^^^^^
+...
+74 |     pub fn contains(&self, processor: LogicalProcessor) -> bool {
+   |            ^^^^^^^^
+...
+82 |     pub fn iter(&self) -> impl Iterator<Item = LogicalProcessor> + '_ {
+   |            ^^^^
+
+warning: function `validate_local` is never used
+  --> kernel/src/platform/validation.rs:17:8
+   |
+17 | pub fn validate_local(node: &PlatformNode) -> Result<()> {
+   |        ^^^^^^^^^^^^^^
+
+warning: function `validate_device_locator` is never used
+  --> kernel/src/platform/validation.rs:28:4
+   |
+28 | fn validate_device_locator(locator: crate::platform::attributes::DeviceLocator) -> Result<()> {
+   |    ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `validate_memory_region` is never used
+  --> kernel/src/platform/validation.rs:55:4
+   |
+55 | fn validate_memory_region(m: &crate::platform::node::MemoryRegionNode) -> Result<()> {
+   |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `validate_device` is never used
+  --> kernel/src/platform/validation.rs:60:4
+   |
+60 | fn validate_device(d: &crate::platform::node::DeviceNode) -> Result<()> {
+   |    ^^^^^^^^^^^^^^^
+
+warning: function `validate_timer` is never used
+  --> kernel/src/platform/validation.rs:64:4
+   |
+64 | fn validate_timer(timer: &crate::platform::node::TimerSourceNode) -> Result<()> {
+   |    ^^^^^^^^^^^^^^
+
+warning: function `validate_iommu` is never used
+  --> kernel/src/platform/validation.rs:72:4
+   |
+72 | fn validate_iommu(iommu: &crate::platform::node::IommuUnitNode) -> Result<()> {
+   |    ^^^^^^^^^^^^^^
+
+warning: function `validate_relation_local` is never used
+  --> kernel/src/platform/validation.rs:88:15
+   |
+88 | pub(crate) fn validate_relation_local(relation: &Relation) -> Result<()> {
+   |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `validate_structural` is never used
+   --> kernel/src/platform/validation.rs:107:8
+    |
+107 | pub fn validate_structural<const N: usize, const R: usize>(
+    |        ^^^^^^^^^^^^^^^^^^^
+
+warning: function `check_exact_duplicates` is never used
+   --> kernel/src/platform/validation.rs:170:4
+    |
+170 | fn check_exact_duplicates<const N: usize, const R: usize>(
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `check_hierarchical_cycles` is never used
+   --> kernel/src/platform/validation.rs:190:4
+    |
+190 | fn check_hierarchical_cycles<const N: usize, const R: usize>(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `validate_all_nodes_locally` is never used
+   --> kernel/src/platform/validation.rs:272:15
+    |
+272 | pub(crate) fn validate_all_nodes_locally<const N: usize, const R: usize>(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `validate_candidate_cardinality` is never used
+   --> kernel/src/platform/validation.rs:290:15
+    |
+290 | pub(crate) fn validate_candidate_cardinality<const N: usize, const R: usize>(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `validate_all_relation_cardinalities` is never used
+   --> kernel/src/platform/validation.rs:330:15
+    |
+330 | pub(crate) fn validate_all_relation_cardinalities<const N: usize, const R: usize>(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `validate_final` is never used
+   --> kernel/src/platform/validation.rs:388:8
+    |
+388 | pub fn validate_final<const N: usize, const R: usize>(graph: &PlatformGraph<N, R>) -> Result<()> {
+    |        ^^^^^^^^^^^^^^
+
+warning: type alias `PlatformManifest` is never used
+  --> kernel/src/platform/broker/mod.rs:44:10
+   |
+44 | pub type PlatformManifest = DeviceTree<512>;
+   |          ^^^^^^^^^^^^^^^^
+
+warning: enum `TypeError` is never used
+  --> kernel/src/platform/broker/authority.rs:27:10
+   |
+27 | pub enum TypeError {
+   |          ^^^^^^^^^
+
+warning: struct `DmaDomainId` is never constructed
+  --> kernel/src/platform/broker/authority.rs:34:12
+   |
+34 | pub struct DmaDomainId(u64);
+   |            ^^^^^^^^^^^
+
+warning: associated items `new` and `get` are never used
+  --> kernel/src/platform/broker/authority.rs:38:18
+   |
+36 | impl DmaDomainId {
+   | ---------------- associated items in this implementation
+37 |     /// Construct; zero is rejected.
+38 |     pub const fn new(value: u64) -> Result<Self, TypeError> {
+   |                  ^^^
+...
+46 |     pub const fn get(self) -> u64 {
+   |                  ^^^
+
+warning: struct `DmaDomainGeneration` is never constructed
+  --> kernel/src/platform/broker/authority.rs:53:12
+   |
+53 | pub struct DmaDomainGeneration(u64);
+   |            ^^^^^^^^^^^^^^^^^^^
+
+warning: associated items `initial`, `new`, and `get` are never used
+  --> kernel/src/platform/broker/authority.rs:57:18
+   |
+55 | impl DmaDomainGeneration {
+   | ------------------------ associated items in this implementation
+56 |     /// Initial generation (1).
+57 |     pub const fn initial() -> Self {
+   |                  ^^^^^^^
+...
+61 |     pub const fn new(value: u64) -> Result<Self, TypeError> {
+   |                  ^^^
+...
+69 |     pub const fn get(self) -> u64 {
+   |                  ^^^
+
+warning: struct `DmaDomainToken` is never constructed
+  --> kernel/src/platform/broker/authority.rs:76:12
+   |
+76 | pub struct DmaDomainToken {
+   |            ^^^^^^^^^^^^^^
+
+warning: associated items `new`, `id`, and `generation` are never used
+  --> kernel/src/platform/broker/authority.rs:83:18
+   |
+81 | impl DmaDomainToken {
+   | ------------------- associated items in this implementation
+82 |     /// Bind id + generation.
+83 |     pub const fn new(id: DmaDomainId, generation: DmaDomainGeneration) -> Self {
+   |                  ^^^
+...
+87 |     pub const fn id(self) -> DmaDomainId {
+   |                  ^^
+...
+91 |     pub const fn generation(self) -> DmaDomainGeneration {
+   |                  ^^^^^^^^^^
+
+warning: struct `DeviceAttachmentId` is never constructed
+  --> kernel/src/platform/broker/authority.rs:98:12
+   |
+98 | pub struct DeviceAttachmentId(u64);
+   |            ^^^^^^^^^^^^^^^^^^
+
+warning: associated items `new` and `get` are never used
+   --> kernel/src/platform/broker/authority.rs:102:18
+    |
+100 | impl DeviceAttachmentId {
+    | ----------------------- associated items in this implementation
+101 |     /// Construct; zero is rejected.
+102 |     pub const fn new(value: u64) -> Result<Self, TypeError> {
+    |                  ^^^
+...
+110 |     pub const fn get(self) -> u64 {
+    |                  ^^^
+
+warning: struct `DeviceAttachmentGeneration` is never constructed
+   --> kernel/src/platform/broker/authority.rs:117:12
+    |
+117 | pub struct DeviceAttachmentGeneration(u64);
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated items `initial`, `new`, and `get` are never used
+   --> kernel/src/platform/broker/authority.rs:121:18
+    |
+119 | impl DeviceAttachmentGeneration {
+    | ------------------------------- associated items in this implementation
+120 |     /// Initial generation (1).
+121 |     pub const fn initial() -> Self {
+    |                  ^^^^^^^
+...
+125 |     pub const fn new(value: u64) -> Result<Self, TypeError> {
+    |                  ^^^
+...
+133 |     pub const fn get(self) -> u64 {
+    |                  ^^^
+
+warning: struct `DeviceIdentity` is never constructed
+   --> kernel/src/platform/broker/authority.rs:140:12
+    |
+140 | pub struct DeviceIdentity {
+    |            ^^^^^^^^^^^^^^
+
+warning: associated function `new` is never used
+   --> kernel/src/platform/broker/authority.rs:147:18
+    |
+145 | impl DeviceIdentity {
+    | ------------------- associated function in this implementation
+146 |     /// Construct; a zero value is rejected.
+147 |     pub const fn new(namespace: u64, value: u64) -> Result<Self, TypeError> {
+    |                  ^^^
+
+warning: struct `DeviceAttachmentToken` is never constructed
+   --> kernel/src/platform/broker/authority.rs:158:12
+    |
+158 | pub struct DeviceAttachmentToken {
+    |            ^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated items `new` and `domain` are never used
+   --> kernel/src/platform/broker/authority.rs:167:18
+    |
+165 | impl DeviceAttachmentToken {
+    | -------------------------- associated items in this implementation
+166 |     /// Bind attachment id + generation + domain token + device identity.
+167 |     pub const fn new(
+    |                  ^^^
+...
+181 |     pub const fn domain(self) -> DmaDomainToken {
+    |                  ^^^^^^
+
+warning: struct `MemoryDomainId` is never constructed
+   --> kernel/src/platform/broker/authority.rs:188:12
+    |
+188 | pub struct MemoryDomainId(u64);
+    |            ^^^^^^^^^^^^^^
+
+warning: struct `MemoryDomainExhausted` is never constructed
+   --> kernel/src/platform/broker/authority.rs:192:12
+    |
+192 | pub struct MemoryDomainExhausted;
+    |            ^^^^^^^^^^^^^^^^^^^^^
+
+warning: static `NEXT_MEMORY_DOMAIN_ID` is never used
+   --> kernel/src/platform/broker/authority.rs:195:8
+    |
+195 | static NEXT_MEMORY_DOMAIN_ID: AtomicU64 = AtomicU64::new(1);
+    |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated items `allocate` and `get` are never used
+   --> kernel/src/platform/broker/authority.rs:199:12
+    |
+197 | impl MemoryDomainId {
+    | ------------------- associated items in this implementation
+198 |     /// Allocate a fresh non-wrapping domain id.
+199 |     pub fn allocate() -> Result<Self, MemoryDomainExhausted> {
+    |            ^^^^^^^^
+...
+218 |     pub const fn get(self) -> u64 {
+    |                  ^^^
+
+warning: enum `IntegrationError` is never used
+   --> kernel/src/platform/broker/authority.rs:226:10
+    |
+226 | pub enum IntegrationError {
+    |          ^^^^^^^^^^^^^^^^
+
+warning: enum `DmaBufferKind` is never used
+   --> kernel/src/platform/broker/authority.rs:245:10
+    |
+245 | pub enum DmaBufferKind {
+    |          ^^^^^^^^^^^^^
+
+warning: struct `DmaPermissions` is never constructed
+   --> kernel/src/platform/broker/authority.rs:254:12
+    |
+254 | pub struct DmaPermissions {
+    |            ^^^^^^^^^^^^^^
+
+warning: associated items `PROHIBITED`, `DEVICE_READ`, `DEVICE_WRITE`, and `contains` are never used
+   --> kernel/src/platform/broker/authority.rs:263:15
+    |
+261 | impl DmaPermissions {
+    | ------------------- associated items in this implementation
+262 |     /// No access.
+263 |     pub const PROHIBITED: Self = Self {
+    |               ^^^^^^^^^^
+...
+268 |     pub const DEVICE_READ: Self = Self {
+    |               ^^^^^^^^^^^
+...
+273 |     pub const DEVICE_WRITE: Self = Self {
+    |               ^^^^^^^^^^^^
+...
+279 |     pub const fn contains(self, other: Self) -> bool {
+    |                  ^^^^^^^^
+
+warning: struct `AuthorityRange` is never constructed
+   --> kernel/src/platform/broker/authority.rs:286:12
+    |
+286 | pub struct AuthorityRange {
+    |            ^^^^^^^^^^^^^^
+
+warning: methods `end`, `contains`, and `overlaps` are never used
+   --> kernel/src/platform/broker/authority.rs:299:12
+    |
+297 | impl AuthorityRange {
+    | ------------------- methods in this implementation
+298 |     /// Exclusive end address; overflow is a typed error, never a wrap.
+299 |     pub fn end(self) -> Result<u64, IntegrationError> {
+    |            ^^^
+...
+306 |     pub fn contains(self, iova: u64, len: u64) -> Result<bool, IntegrationError> {
+    |            ^^^^^^^^
+...
+315 |     pub fn overlaps(self, iova: u64, len: u64) -> Result<bool, IntegrationError> {
+    |            ^^^^^^^^
+
+warning: struct `DmaDomainAuthority` is never constructed
+   --> kernel/src/platform/broker/authority.rs:330:12
+    |
+330 | pub struct DmaDomainAuthority<const MAX_RANGES: usize> {
+    |            ^^^^^^^^^^^^^^^^^^
+
+warning: associated items `new`, `add_range`, and `authorize` are never used
+   --> kernel/src/platform/broker/authority.rs:354:12
+    |
+349 | impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
+    | ------------------------------------------------------------ associated items in this implementation
+...
+354 |     pub fn new(
+    |            ^^^
+...
+374 |     pub fn add_range(
+    |            ^^^^^^^^^
+...
+414 |     pub fn authorize(
+    |            ^^^^^^^^^
+
+warning: struct `DeviceBroker` is never constructed
+  --> kernel/src/platform/broker/broker.rs:16:12
+   |
+16 | pub struct DeviceBroker<'a> {
+   |            ^^^^^^^^^^^^
+
+warning: multiple associated items are never used
+   --> kernel/src/platform/broker/broker.rs:22:12
+    |
+ 21 | impl<'a> DeviceBroker<'a> {
+    | ------------------------- associated items in this implementation
+ 22 |     pub fn new(manifest: &'a PlatformManifest) -> Self {
+    |            ^^^
+...
+ 32 |     pub fn lifecycle_of(&self, id: DeviceId) -> Option<DeviceLifecycle> {
+    |            ^^^^^^^^^^^^
+...
+ 37 |     pub(super) fn find_index(&self, id: DeviceId) -> Result<usize, BrokerError> {
+    |                   ^^^^^^^^^^
+...
+ 46 |     pub fn provision_device<const MAX_RANGES: usize>(
+    |            ^^^^^^^^^^^^^^^^
+...
+ 97 |     pub fn bind_driver<const MAX_RANGES: usize, D>(
+    |            ^^^^^^^^^^^
+...
+119 |     pub fn activate_device<const MAX_RANGES: usize, D: DriverInstance<MAX_RANGES>>(
+    |            ^^^^^^^^^^^^^^^
+...
+154 |     pub fn activate_factory_device<'f, const MAX_RANGES: usize>(
+    |            ^^^^^^^^^^^^^^^^^^^^^^^
+...
+191 |     pub fn revoke_device<const MAX_RANGES: usize, S, D>(
+    |            ^^^^^^^^^^^^^
+...
+207 |     pub fn bootstrap_devices<'f, const MAX_RANGES: usize, const MAX_DRIVERS: usize>(
+    |            ^^^^^^^^^^^^^^^^^
+
+warning: enum `BrokerError` is never used
+ --> kernel/src/platform/broker/error.rs:4:10
+  |
+4 | pub enum BrokerError {
+  |          ^^^^^^^^^^^
+
+warning: enum `DeviceLifecycle` is never used
+ --> kernel/src/platform/broker/lifecycle.rs:5:10
+  |
+5 | pub enum DeviceLifecycle {
+  |          ^^^^^^^^^^^^^^^
+
+warning: struct `UnprovisionedState` is never constructed
+  --> kernel/src/platform/broker/lifecycle.rs:17:12
+   |
+17 | pub struct UnprovisionedState;
+   |            ^^^^^^^^^^^^^^^^^^
+
+warning: struct `ProvisionedState` is never constructed
+  --> kernel/src/platform/broker/lifecycle.rs:19:12
+   |
+19 | pub struct ProvisionedState;
+   |            ^^^^^^^^^^^^^^^^
+
+warning: struct `BoundState` is never constructed
+  --> kernel/src/platform/broker/lifecycle.rs:21:12
+   |
+21 | pub struct BoundState;
+   |            ^^^^^^^^^^
+
+warning: struct `ActiveState` is never constructed
+  --> kernel/src/platform/broker/lifecycle.rs:23:12
+   |
+23 | pub struct ActiveState;
+   |            ^^^^^^^^^^^
+
+warning: struct `FailedState` is never constructed
+  --> kernel/src/platform/broker/lifecycle.rs:25:12
+   |
+25 | pub struct FailedState;
+   |            ^^^^^^^^^^^
+
+warning: struct `RevokedState` is never constructed
+  --> kernel/src/platform/broker/lifecycle.rs:27:12
+   |
+27 | pub struct RevokedState;
+   |            ^^^^^^^^^^^^
+
+warning: enum `HardwareSignature` is never used
+ --> kernel/src/platform/broker/registry.rs:9:10
+  |
+9 | pub enum HardwareSignature {
+  |          ^^^^^^^^^^^^^^^^^
+
+warning: trait `DriverFactory` is never used
+  --> kernel/src/platform/broker/registry.rs:14:11
+   |
+14 | pub trait DriverFactory<const MAX_RANGES: usize> {
+   |           ^^^^^^^^^^^^^
+
+warning: struct `DriverRegistry` is never constructed
+  --> kernel/src/platform/broker/registry.rs:20:12
+   |
+20 | pub struct DriverRegistry<'a, const MAX_RANGES: usize, const MAX_DRIVERS: usize> {
+   |            ^^^^^^^^^^^^^^
+
+warning: associated function `new` is never used
+  --> kernel/src/platform/broker/registry.rs:28:12
+   |
+25 | / impl<'a, const MAX_RANGES: usize, const MAX_DRIVERS: usize>
+26 | |     DriverRegistry<'a, MAX_RANGES, MAX_DRIVERS>
+   | |_______________________________________________- associated function in this implementation
+27 |   {
+28 |       pub fn new() -> Self {
+   |              ^^^
+
+warning: methods `register` and `find_match` are never used
+  --> kernel/src/platform/broker/registry.rs:47:12
+   |
+44 | / impl<'a, const MAX_RANGES: usize, const MAX_DRIVERS: usize>
+45 | |     DriverRegistry<'a, MAX_RANGES, MAX_DRIVERS>
+   | |_______________________________________________- methods in this implementation
+46 |   {
+47 |       pub fn register(
+   |              ^^^^^^^^
+...
+59 |       pub fn find_match(&self, device: &PlatformDevice) -> Option<&'a dyn DriverFactory<MAX_RANGES>> {
+   |              ^^^^^^^^^^
+
+warning: struct `ResourceBundle` is never constructed
+ --> kernel/src/platform/broker/resource.rs:8:12
+  |
+8 | pub struct ResourceBundle<const MAX_RANGES: usize> {
+  |            ^^^^^^^^^^^^^^
+
+warning: methods `dma_authority` and `interrupt_route` are never used
+  --> kernel/src/platform/broker/resource.rs:14:12
+   |
+13 | impl<const MAX_RANGES: usize> ResourceBundle<MAX_RANGES> {
+   | -------------------------------------------------------- methods in this implementation
+14 |     pub fn dma_authority(&self) -> &DmaDomainAuthority<MAX_RANGES> {
+   |            ^^^^^^^^^^^^^
+...
+18 |     pub fn interrupt_route(&self) -> Option<Route> {
+   |            ^^^^^^^^^^^^^^^
+
+warning: trait `DriverInstance` is never used
+ --> kernel/src/platform/broker/session.rs:9:11
+  |
+9 | pub trait DriverInstance<const MAX_RANGES: usize> {
+  |           ^^^^^^^^^^^^^^
+
+warning: struct `DropBomb` is never constructed
+  --> kernel/src/platform/broker/session.rs:24:19
+   |
+24 | pub(super) struct DropBomb {
+   |                   ^^^^^^^^
+
+warning: associated items `armed` and `defuse` are never used
+  --> kernel/src/platform/broker/session.rs:29:19
+   |
+28 | impl DropBomb {
+   | ------------- associated items in this implementation
+29 |     pub(super) fn armed() -> Self {
+   |                   ^^^^^
+...
+33 |     pub(super) fn defuse(&mut self) {
+   |                   ^^^^^^
+
+warning: struct `DriverSession` is never constructed
+  --> kernel/src/platform/broker/session.rs:48:12
+   |
+48 | pub struct DriverSession<const MAX_RANGES: usize, S, D = ()> {
+   |            ^^^^^^^^^^^^^
+
+warning: methods `id`, `bundle`, `driver`, and `transition` are never used
+  --> kernel/src/platform/broker/session.rs:57:12
+   |
+56 | impl<const MAX_RANGES: usize, S, D> DriverSession<MAX_RANGES, S, D> {
+   | ------------------------------------------------------------------- methods in this implementation
+57 |     pub fn id(&self) -> DeviceId {
+   |            ^^
+...
+60 |     pub fn bundle(&self) -> &ResourceBundle<MAX_RANGES> {
+   |            ^^^^^^
+...
+63 |     pub fn driver(&self) -> &D {
+   |            ^^^^^^
+...
+67 |     pub(super) fn transition<NewS, NewD>(
+   |                   ^^^^^^^^^^
+
+warning: function `self_test` is never used
+  --> kernel/src/sched/mod.rs:29:8
+   |
+29 | pub fn self_test() {
+   |        ^^^^^^^^^
+
+warning: function `test_tcb_creation` is never used
+  --> kernel/src/sched/mod.rs:39:4
+   |
+39 | fn test_tcb_creation() {
+   |    ^^^^^^^^^^^^^^^^^
+
+warning: function `test_sched_context` is never used
+  --> kernel/src/sched/mod.rs:59:4
+   |
+59 | fn test_sched_context() {
+   |    ^^^^^^^^^^^^^^^^^^
+
+warning: methods `tick` and `has_budget` are never used
+  --> kernel/src/sched/sc.rs:48:12
+   |
+19 | impl SchedContext {
+   | ----------------- methods in this implementation
+...
+48 |     pub fn tick(&mut self) -> bool {
+   |            ^^^^
+...
+73 |     pub fn has_budget(&self) -> bool {
+   |            ^^^^^^^^^^
+
+warning: function `r01e_note_page_fault` is never used
+   --> kernel/src/sched/scheduler.rs:391:8
+    |
+391 | pub fn r01e_note_page_fault(_frame: &crate::arch::x86_64::interrupts::InterruptFrame, _cr2: u64) {}
+    |        ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `r01e_first_user_entry` is never used
+   --> kernel/src/sched/scheduler.rs:399:4
+    |
+399 | fn r01e_first_user_entry(_thread_idx: usize) -> bool {
+    |    ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `fastpath_switch` is never used
+    --> kernel/src/sched/scheduler.rs:2502:8
+     |
+2502 | pub fn fastpath_switch(new_idx: usize, old_state: ThreadState) {
+     |        ^^^^^^^^^^^^^^^
+
+warning: associated function `new_kernel` is never used
+   --> kernel/src/sched/tcb.rs:162:12
+    |
+134 | impl CpuContext {
+    | --------------- associated function in this implementation
+...
+162 |     pub fn new_kernel(entry: u64, stack_top: u64) -> Self {
+    |            ^^^^^^^^^^
+
+warning: method `configure_kernel` is never used
+   --> kernel/src/sched/tcb.rs:358:12
+    |
+296 | impl Tcb {
+    | -------- method in this implementation
+...
+358 |     pub fn configure_kernel(&mut self, entry: u64, stack_top: u64, vspace: PhysAddr) {
+    |            ^^^^^^^^^^^^^^^^
+
+warning: constant `SYS_VIRTIO_SETUP_QUEUE` is never used
+  --> kernel/src/syscall/abi.rs:44:11
+   |
+44 | pub const SYS_VIRTIO_SETUP_QUEUE: u64 = 40;
+   |           ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `SYS_VIRTIO_NOTIFY` is never used
+  --> kernel/src/syscall/abi.rs:45:11
+   |
+45 | pub const SYS_VIRTIO_NOTIFY: u64 = 41;
+   |           ^^^^^^^^^^^^^^^^^
+
+warning: constant `SYS_VIRTIO_READ_ISR` is never used
+  --> kernel/src/syscall/abi.rs:46:11
+   |
+46 | pub const SYS_VIRTIO_READ_ISR: u64 = 42;
+   |           ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `SYS_VIRTIO_GET_STATUS` is never used
+  --> kernel/src/syscall/abi.rs:47:11
+   |
+47 | pub const SYS_VIRTIO_GET_STATUS: u64 = 43;
+   |           ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `SYS_VIRTIO_SET_STATUS` is never used
+  --> kernel/src/syscall/abi.rs:48:11
+   |
+48 | pub const SYS_VIRTIO_SET_STATUS: u64 = 44;
+   |           ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `SYS_VIRTIO_DMA_MAP` is never used
+  --> kernel/src/syscall/abi.rs:49:11
+   |
+49 | pub const SYS_VIRTIO_DMA_MAP: u64 = 45;
+   |           ^^^^^^^^^^^^^^^^^^
+
+warning: constant `SYS_VIRTIO_DMA_UNMAP` is never used
+  --> kernel/src/syscall/abi.rs:50:11
+   |
+50 | pub const SYS_VIRTIO_DMA_UNMAP: u64 = 46;
+   |           ^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `SYS_VIRTIO_BIND` is never used
+  --> kernel/src/syscall/abi.rs:51:11
+   |
+51 | pub const SYS_VIRTIO_BIND: u64 = 47;
+   |           ^^^^^^^^^^^^^^^
+
+warning: constant `SYS_VIRTIO_ROUNDTRIP_RESULT` is never used
+  --> kernel/src/syscall/abi.rs:52:11
+   |
+52 | pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `veridian-kernel` (bin "veridian-kernel") generated 393 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 26 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.12s

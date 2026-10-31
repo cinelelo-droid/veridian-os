@@ -1,0 +1,251 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 8164288 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 4963064 bytes at phys 0xcac5000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15667200 bytes at phys 0xac4b000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfe53000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0xab4b000-0xac4b000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0xdc71000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 89 entries
+[KERN] Total usable RAM: 156 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d57
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xdc71000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x2a0c000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x812000
+[PMM init] region: 0x813000 - 0x814000
+[PMM init] region: 0x1780000 - 0xab4b000
+[PMM init] region: 0xbb5c000 - 0xbbd3000
+[PMM init] region: 0xdc41000 - 0xdc65000
+[PMM] reservation self-test passed (17 ranges)
+[KERN] PMM: 33497 frames available (130 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 33497 frames (130 MiB)
+[PMM]   Free:  33489 frames (130 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 0: 1 blocks × 4 KiB = 4 KiB
+[PMM]   Color 0 Order 2: 4 blocks × 16 KiB = 64 KiB
+[PMM]   Color 0 Order 3: 2 blocks × 32 KiB = 64 KiB
+[PMM]   Color 0 Order 4: 3 blocks × 64 KiB = 192 KiB
+[PMM]   Color 0 Order 5: 2 blocks × 128 KiB = 256 KiB
+[PMM]   Color 0 Order 6: 3 blocks × 256 KiB = 768 KiB
+[PMM]   Color 0 Order 7: 1 blocks × 512 KiB = 512 KiB
+[PMM]   Color 0 Order 8: 3 blocks × 1024 KiB = 3072 KiB
+[PMM]   Color 0 Order 9: 1 blocks × 2048 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 31 blocks × 4096 KiB = 126976 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0x2a10000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0xab49000
+[CAP] Initializing capability system...
+[CAP] CDT initialized (12288 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 625487 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3B] no topology source in build profile; BSP-only (fixed AP list removed)
+[KERN] Interrupts enabled (STI)
+[KERN] System call interface (syscall/sysret) configured
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[KERN] Found initrd at phys 0xcac5000 (4963064 bytes)
+[KERN] Found initramfs at phys 0xac4b000 (15667200 bytes)
+[LOADER] Spawning new user process...
+[ELF] Loading segment: VAddr 0x400000 - 0x50c516 (269 pages) flags: P|U
+[ELF] Loading segment: VAddr 0x50d000 - 0x536fd0 (42 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x536fd0 - 0x537248 (2 pages) flags: P|W|U|NX
+[LOADER] Telemetry page mapped at virtual 0x7fffff000000
+[LOADER] User stack allocated at 0x700000000000
+[LOADER] User stack allocated at 0x700000010000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (15667200 bytes)
+[LOADER] User entry point: 0x4120c0
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff808aa1c0
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff808ca1c0
+[LOADER] Process spawned and scheduled
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[TIMER DEBUG] cpu=0 tick=2
+[init-rx] receiver online
+[TIMER DEBUG] cpu=0 tick=3
+[init-tx] bootstrap IPC endpoint ready
+[init] Initramfs loaded successfully at ring 3!
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[VMM] Created new VSpace: PML4 at 0x2a8a000, kernel entries copied from 0x2a0f000
+[init-rx] bootstrap IPC endpoint ready
+[SYSCALL] SYS_CNODE_MINT: rights value has unknown bits 0xffffffff
+[INIT] agent registry skipped: failed to inject scratch frame
+[REG] reply-failure tolerated: SKIP (registry not spawned)
+[init] Found and spawning 'llm_agent.elf'...
+[INIT] agent llm_agent skipped: registry not spawned
+[init] Found and spawning 'vision_agent.elf'...
+[INIT] agent vision_agent skipped: registry not spawned
+[init] File 'vfs_server.elf' not found in initramfs.
+[init] --- Phase 6: Console Server & Interactive Shell ---
+[VMM] Created new VSpace: PML4 at 0x2a8e000, kernel entries copied from 0x2a0f000
+[VMM] Created new VSpace: PML4 at 0x2a92000, kernel entries copied from 0x2a0f000
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff808ea1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe3000, top 0x7ffefffe4000
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff8090a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff8092a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdf000, top 0x7ffefffe0000
+[init] Serial input driver spawned (COM1 -> console queue)
+[console-srv] TTY online
+[shell] online
+[SERIAL] COM1 input driver online (polled 0x3F8-0x3FF)
+[init] Sending simulated command: 'help\n'...
+[init] Yielding to process...
+
+==================================================
+  VeridianOS Interactive Shell - Ring 3 (no_std)  
+==================================================
+Type 'help' for a list of available commands.
+
+veridian> help
+Available commands:
+  help          Show this help message
+  echo <msg>    Echo the message back
+  mem           Show memory and system telemetry
+  ps            List active system threads
+  cap           Show capability slots layout
+veridian> [init] TTY Output from Shell:
+[init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)
+[init] ✓ Help command verified!
+[init] Sending simulated command: 'mem\n'...
+mem
+System Telemetry Statistics:
+  Context Switches: 173
+  System Calls:     3528
+  Page Faults:      0
+  CPU Ticks:        56
+veridian> [init] TTY Output from Shell:
+[init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)
+[init] ✓ Telemetry command verified!
+[init] Console Server & Shell validation successful!
+[init] Interactive shell is live: veridian> prompt on console
+[init]   input: PS/2 keyboard + COM1 serial (polled)
+[init]   output: framebuffer console + COM1 serial mirror
+[SYSCALL] SYS_TCB_SUSPEND: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_START: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_CONFIGURE: cannot configure running thread
+[SYSCALL] SYS_TCB_START: thread is already started/active
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff8094a1c0
+[SYSCALL] SYS_TCB_CREATE: TCB object already bound to a thread
+[SYSCALL] SYS_TCB_START: thread has not been configured
+[SYSCALL] SYS_TCB_DELETE: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_RESUME: thread is not suspended
+[SYSCALL] SYS_FRAME_PROTECT: W^X policy forbids WRITE+EXEC mappings
+[init-tx] frame multi-map test OK
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff8094a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdd000, top 0x7ffefffde000
+[SYSCALL] SYS_FRAME_MAP: frame mapping across CSpace roots requires REVOKE share right
+[SYSCALL] SYS_FRAME_UNMAP: frame is not mapped
+[init-tx] frame cross-root share test OK
+[init-tx] cnode mint OK
+[SYSCALL] SYS_CNODE_MINT: source capability missing GRANT right
+[init-tx] cnode mint negative test OK
+[init-tx] cnode move OK
+[SYSCALL] SYS_CNODE_MOVE: source slot is empty
+[init-tx] cnode move negative test OK
+[init-tx] ipc cap transfer send OK
+[init-rx] received cap transfer OK
+[init-tx] cnode revoke OK
+
+veridian> help
+Available commands:
+  help          Show this help message
+  echo <msg>    Echo the message back
+  mem           Show memory and system telemetry
+  ps            List active system threads
+  cap           Show capability slots layout
+veridian> echo hi
+hi
+veridian> mem
+System Telemetry Statistics:
+  Context Switches: 300
+  System Calls:     4614
+  Page Faults:      0
+  CPU Ticks:        76
+veridian> ps
+Active system threads:
+  TID  PRIO  NAME
+    0   128  idle
+    1   128  idle
+    2   128  idle
+    3   128  idle
+    8   140  init-tx
+    9   128  init-rx
+   10     7  keyboard_driver
+   11     8  console_server
+   12     9  interactive_shell
+veridian> cap
+Shell Process Capability Slots Layout:
+  Slot 0:  CSpace Root (radix 6)
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[init-tx] cspace stress test OK
+[init-tx] notification test OK
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff8094a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdd000, top 0x7ffefffde000
+[init-tx] auto-provisioned stack OK
+ [SYSCALL] SYS_TCB_FAULT_REPLY: invalid fault reply action
+ Slot 10: Shell Wait Notification
+  Slot 11: Console Signal Endpoint
+[SYSCALL] SYS_TCB_FAULT_REPLY: thread is not faulted or blocked on exception
+[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: fault snapshot is not available
+[init-tx] fault handling test OK
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff8094a1c0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdd000, top 0x7ffefffde000
+[FAULT] unhandled ring-3 fault vector=6 rip=0x41a3a1 fault_addr=0x0 — thread 9 parked (Faulted)
+[init-tx] unhandled fault park OK
+[init-tx] --- Spawning Registry Service ---
+[VMM] Created new VSpace: PML4 at 0x2ab2000, kernel entries copied from 0x2a0f000
+veridian> 

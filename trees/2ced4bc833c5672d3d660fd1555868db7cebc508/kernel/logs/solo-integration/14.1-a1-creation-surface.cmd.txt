@@ -1,0 +1,179 @@
+timestamp=2026-09-09T00:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=14.1 A1 - R0.5 Vm-family capability object model + creation surface
+backend=Hoplite-sandbox-TCG (no hardware virtualization available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A1 scope landed (PLAN-PHASE14 "Track A — A1"):
+
+  CapType discriminants: Vm=14, Vcpu=15, GuestMemory=16 in
+  kernel/src/cap/capability.rs (+ Display, + CapType::is_vm_family) and
+  the shared twin shared/src/syscall_abi.rs (CAP_TYPE_VM/VCPU/
+  GUEST_MEMORY). parse_cap_type extended (kernel/src/syscall/helpers.rs).
+  SYS_RETYPE stays closed to them: validate_retype_request rejects via
+  its `_` arm (§9.2 — Vm-family objects are never retypeable from
+  Untyped).
+
+  kernel/src/vm.rs (new, unconditional module): VmLifecycle, VcpuRunState
+  (Parked|Entered{cpu,runner} per the §9.4 R-13-1 amended shape),
+  VcpuLatch (dying + run_state), IrqInjectionState, the three
+  feature-gated backend payload enums (VmBackendState{Vmx{}/Svm{}/
+  ModelOnly}, VcpuBackendState{Vmx{vmcs}/Svm{vmcb,asid}/ModelOnly},
+  GmemBackendState{Vmx{ept}/Svm{npt}/ModelOnly}), VmObject/VcpuObject/
+  GuestMemoryObject (object_ref registry identity, ADR-0001 — never
+  CPtr), the VmAuthority table + tagged-ref scheme, and the probe/
+  provisioning surface (probe_backend, provision_{vm,gmem,vcpu}_state).
+
+  Named decision A1-D1 (architect decision point #1 resolved): the
+  §1.4 "virtualization authority" is a VirtioDevice-family cap whose
+  object_ref carries VM_AUTHORITY_TAG (bit 63) naming a kernel-registered
+  VmAuthority entry — never a device-table index. Rationale recorded:
+  §1.4 requires a device-family cap "with the virtualization authority"
+  and forbids inventing an unratified cap type or right bit; tagging the
+  existing grant family is the only expressible shape. Every
+  SYS_VIRTIO_* dispatch bound-checks object_ref < MAX_VIRTIO_DEVICES, so
+  tagged refs are rejected by the device paths — verified at
+  kernel/src/syscall/mod.rs (all eight arms + roundtrip + bind).
+  Predicate at entry (lookup_vm_authority): type=VirtioDevice AND
+  tagged ref AND entry active AND cap carries WRITE AND the cap's CDT
+  node is valid (§9.4/§9.8.5 revalidation discipline lands at entry).
+
+  Mint-once + consume-once: claim_vm_authority_for_mint marks
+  handed_off (bind_vm_authority_to_cnode_slot = the
+  bind_virtio_to_cnode_slot analogue, minting through insert_cap_slot so
+  the grant carries a CDT root); claim_vm_authority_for_create marks
+  vm_created (§1.1: one Vm per grant) and releases on any create
+  failure (release_vm_authority_claim) — failure is not consumption.
+  vm_authority_is_live checks `active` only so a consumed grant reports
+  the typed AuthorityConsumed, not NoAuthority (review fix below).
+
+  cap/space.rs: Vm-family registries (vms[16], vcpus[64], gmems[16]);
+  alloc/get accessors; vm_create (authority gate → dest checks →
+  consume claim → atomic provision+derive+insert with full rollback —
+  no half-created object); vcpu_create (WRITE on Vm cap + CDT
+  revalidation + vcpu_table free-slot first, CDT derivation before
+  registry install — no partially-installed vcpu); vm_derive_gmem
+  (GRANT on Vm cap + CDT revalidation → GuestMemory cap lands as a CDT
+  child of the Vm cap's node — the §9.8 ancestry invariant by
+  construction). insert_cap_slot gains the legal-rights guard: EXECUTE
+  is rejected on any Vm-family cap (defense in depth — the mask cannot
+  carry it anyway, the funnel refuses it being SET). RegistryCounts and
+  DestroyCspaceReport carry Vm-family counters; destroy_cspace's
+  unreferenced-object pass gains the interim free arms (Vcpu/Vm/
+  GuestMemory drop registry entries → backend Drop returns the
+  kernel-provisioned EPT/NPT/VMCS/VMCB pages) — safe because no runner
+  can exist before 14.3; the ordered §9 teardown-rank pass replaces
+  this in 14.4 (marked in-code).
+
+  probe_backend (feature-gated): under hypervisor-common it dispatches
+  on CPUID vendor like hypervisor::probe_auto; under hypervisor-vmx it
+  runs vmx::init_bsp_probe (CPUID + VMX MSRs) + the new read-only
+  check_vmx_feature_control (§2.1 "fail if locked/disabled" — the
+  enable write stays in the §9.6 session path); under hypervisor-svm it
+  runs svm::init_bsp_probe + svm::validate_vm_cr (§2.1 MSR_VM_CR check).
+  A backend hint that disagrees with the probed backend fails typed.
+  No hypervisor feature compiled → BackendNotCompiled/UnsupportedCpu,
+  nothing created. probe_backend is authority-independent: the syscall
+  probes first (backend payloads are provisioned before CAP_SPACE is
+  taken — PMM allocations run outside the lock), then vm_create gates
+  on the grant. Probe order vs authority order recorded: authority is
+  checked inside vm_create; a create with a bad grant after a good
+  probe frees the provisioned payloads via Drop — no leak.
+
+  vmx.rs: Vmcs::new / Ept::new widened to pub(crate) for the
+  provisioning path; check_vmx_feature_control added (read-only MSR
+  check split out of the write path prepare_bsp_for_vmxon).
+  svm.rs: VmcbPage::new_zeroed widened to pub(crate).
+
+  ABI twins updated in the same commit (the drift gate is binding):
+  kernel/src/syscall/abi.rs + shared/src/syscall_abi.rs — syscalls
+  50–59 dense and append-only: SYS_VM_CREATE=50, SYS_VCPU_CREATE=51,
+  SYS_VCPU_RUN=52, SYS_VCPU_PAUSE=53, SYS_GMEM_MAP=54,
+  SYS_GMEM_UNMAP=55, SYS_VM_INJECT_INTERRUPT=56,
+  SYS_VM_SET_MSR_INTERCEPT=57, SYS_VM_SET_IO_INTERCEPT=58,
+  SYS_VM_DERIVE_GMEM=59 (the full R0.5 numbering pinned by the plan;
+  only 50/51/59 dispatch in A1 — 52–58 land in 14.2/14.3 and fall
+  through to the unknown-syscall error until then). VM_BACKEND_AUTO/
+  VMX/SVM hint constants added to the shared file. Register-map table
+  rows added.
+
+  syscall dispatch (kernel/src/syscall/mod.rs): SYS_VM_CREATE resolves
+  the caller CSpace root, probes+provisions outside CAP_SPACE, then
+  space.vm_create under the lock; SYS_VCPU_CREATE and SYS_VM_DERIVE_GMEM
+  take CAP_SPACE and call the space methods. All three log the typed
+  VmmError::as_str on failure and return u64::MAX.
+
+  Host tests (kernel/tests/r01a-host/src/r05_vm_a1.rs, 9 new tests,
+  production code by #[path] mount):
+    - cap_type_discriminants_and_vm_family_mask
+    - vm_family_caps_never_carry_execute (insert funnel + mint masking)
+    - vm_create_rejects_every_non_authority_shape (missing cap, Untyped,
+      untagged device ref, phantom tagged ref, tagged cap w/o WRITE)
+    - vm_create_success_consumes_grant_and_derives_cdt_child (+ §1.1
+      AuthorityConsumed + no-half-created registry conservation)
+    - authority_handoff_is_mint_once
+    - vcpu_create_requires_vm_write_and_links_table
+    - derive_gmem_requires_grant_and_hangs_under_vm_node
+    - revoking_the_grant_kills_the_whole_vm_subtree (§9.8.1: revoke the
+      grant's CDT node → Vm cap, Vcpu cap, GuestMemory cap, and the
+      authority cap itself all become dead — every Vm-family op
+      returns CdtInvalid)
+    - create_rejects_occupied_and_bad_dest
+
+commands + results:
+
+  cmd: cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none
+  result: Finished (0 errors)
+
+  cmd: cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none --features=hypervisor
+  result: Finished (0 errors) — both backend payload paths compile
+
+  cmd: cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none --features=hypervisor-vmx
+  result: Finished (0 errors)
+
+  cmd: cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none --features=hypervisor-svm
+  result: Finished (0 errors)
+
+  cmd: cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none --features=hypervisor-common
+  result: Finished (0 errors) — no-backend fail-closed path compiles
+
+  cmd: cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none --features=hypervisor-smoke
+  result: Finished (0 errors)
+
+  cmd: cargo +nightly-2026-09-02 check -p veridian-shared
+  result: Finished (0 errors)
+
+  cmd: cargo +nightly-2026-09-02 test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1
+       (neutral CWD, RUST_MIN_STACK=16777216)
+  result: 953 passed, 0 failed, 19 ignored + 19 doctests ok
+       (was 951 before this step; +9 A1 tests, -0 regressions;
+        abi_gates drift/dense/no-POSIX gates included and green)
+
+review_catches (fixed pre-commit):
+  1. probe_backend discarded the full capability records that the
+     feature-gated provisioning needs — the vendor dispatch now calls
+     init_bsp_probe directly and BackendProbe carries vmx_caps/svm_caps.
+  2. A MODEL_BACKEND_STATES seam let host-test provisioning pretend to
+     probe; removed — host tests construct *BackendState::ModelOnly
+     directly and the in-kernel provision fns stay honest (a
+     BackendProbe only exists when the feature is compiled).
+  3. vm_authority_is_live conflated active with !vm_created, so a
+     consumed grant reported NoAuthority instead of the typed
+     AuthorityConsumed — split: liveness is `active`, consumption is
+     checked at claim time (typed error preserved).
+  4. hypervisor-common-without-a-backend compiled the vendor match tail
+     unreachable (unreachable_code warnings) — restructured so the
+     no-backend profile classifies by vendor without probing.
+  5. The authority mint path must attach a CDT root via insert_cap_slot
+     (the earlier direct-cnode-insert precedent in virtio/handoff.rs
+     does not attach one — carried as the named fix).
+  6. destroy_cspace's unreferenced-object pass would have leaked
+     Vm-family registry entries forever; interim free arms added —
+     safe pre-14.3 (no runner can exist), explicitly marked as the
+     arm the ordered §9 pass replaces in 14.4.
+
+host-gated (recorded honestly): probe_backend + the feature-gated
+provisioning paths are compile-verified under the hypervisor profiles
+only; no hardware VMX/SVM is available in this sandbox (TCG cannot
+expose them to the guest kernel), so real-CPU Vm::create remains
+host-gated evidence for D1 — nothing here claims otherwise.

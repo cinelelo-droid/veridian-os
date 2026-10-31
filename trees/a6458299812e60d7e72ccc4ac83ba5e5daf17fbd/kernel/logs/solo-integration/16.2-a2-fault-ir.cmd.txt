@@ -1,0 +1,40 @@
+timestamp=2026-09-09T06:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=16.2 A2 - R0.6 IOMMU fault/recovery + IR boundary (DQ-3, DQ-4, F-15-7)
+backend=Hoplite-sandbox-TCG (no hardware IOMMU available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A2 scope landed (PLAN-PHASE16 16.2 / A2):
+
+  Appended to docs/ring0/R0_6_IOMMU_DESIGN.md:
+    - §4 DQ-3 resolution: fail-closed default (domain quarantine on first fault),
+      domain/device state machine, fault observation (poll FSTS/FRCD / AMD event
+      log), fault-storm budget = 1, ack/clear ordering, owner notification
+      constrained to word0+label and no authority (ADR-0010), Quarantined as
+      terminal for active use with recreate as recovery path. Names A16-D-8,
+      A16-D-9. Closes F-15-8, F-15-11, quarantine half of F-15-10.
+    - §5 DQ-4 resolution + F-15-7: interrupt remapping is a precondition for
+      device assignment (default-deny), documented exception for the broker
+      G3 fixed window as a host-gated bypass, IR enablement sequence,
+      per-domain/IOVA IOTLB invalidation as the contract with global flush as a
+      fallback. Names A16-D-10, A16-D-11. Closes F-15-9, F-15-7.
+
+  Updated PLAN-PHASE16.md execution ledger (16.2 done).
+
+  No code, no new syscalls/caps/rights, no iommu-program enablement, no R0.5
+  changes.
+
+Verification commands (repository root):
+
+  $ cargo check -p veridian-kernel
+  $ cargo check -p veridian-kernel --features iommu-program
+  $ cargo check -p veridian-shared
+
+Results:
+
+  - all three checks: rc=0, 0 errors (warnings only).
+  - A note "For more information about this error, try `rustc --explain E0133`"
+    appears during the iommu-program build but does not fail; it is a compiler
+    diagnostic note, not an error (exit code 0). Feature chain remains OFF.
+
+No runtime behavior changed.

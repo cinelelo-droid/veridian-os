@@ -1,0 +1,109 @@
+# Kernel invariants
+> Escopo: baseline documental R0.0 do checkout auditado. Evidencia: codigo, feature gates, testes, scripts, logs e commits atuais. Limitacoes e decisoes pendentes sao explicitas neste documento. Atualizar quando a responsabilidade privilegiada, a evidencia ou o contrato referido mudar.
+
+## Objetivo
+
+Transformar pressupostos do kernel em contratos testáveis com IDs estáveis.
+
+## Estado e âmbito
+
+**Scaffold.** Referências atuais: `cap/space.rs:758-885`, `ipc/endpoint.rs:248-302`, `sched/scheduler.rs:1038-1172` e `mm/tlb.rs:75-112`. A presença de código não prova todos os invariantes.
+
+| ID | Invariante | Código relacionado | Teste atual | Lacuna |
+| --- | --- | --- | --- | --- |
+| CAP-001 | Rights nunca aumentam por derivação | `capability.rs:220-257` | self-test gated | teste concorrente |
+| CAP-002 | Revoke invalida descendentes e slots | `cdt.rs:112-174`, `space.rs:846-885` | self-test gated | object destruction |
+| CAP-003 | Handle stale não resolve autoridade | CSpace lookup | parcial | generation/lifetime |
+| IPC-001 | Endpoint exige capability autorizada | `syscall/mod.rs:47-123` | bringup gated | adversarial |
+| IPC-002 | Sender/receiver não ficam inconsistentes | `endpoint.rs:248-302` | bringup gated | SMP/timeout |
+| IPC-003 | Cap transfer valida rights/tamanho | `syscall/mod.rs:64-110` | parcial | fuzzing |
+| SCHED-001 | Thread executa numa CPU | `scheduler.rs:973-1172` | nenhum | stress SMP |
+| SCHED-002 | Thread não ocupa duas run queues | `scheduler.rs:1382-1447` | nenhum | migração concorrente |
+| MM-001 | User não mapeia kernel; W^X | `loader/elf.rs:54-222` | build | negative tests |
+| MM-002 | Unmap notifica TLB ativo | `mm/tlb.rs:75-112` | nenhum | acknowledgments |
+| VIRT-001 | VMCS/VMCB pertence a vCPU | `vmx.rs:2458-2532`, `svm.rs:1523-1555` | histórico | modelo vCPU |
+| VIRT-002 | Unknown exit termina seguro | handlers VMX/SVM | parcial | hardware atual |
+| DMA-001 | DMA requer domínio válido | `iommu/mod.rs:221-289` | static | map/unmap real |
+| DMA-002 | Ownership precede passthrough | ausente | nenhum | design/implementação |
+
+## Decisões pendentes, limitações e atualização
+
+Formalizar handles generation-safe, lock ordering, cleanup idempotente e shootdowns com ack. Atualizar cada ID quando código, teste ou garantia mudar.
+
+## R0.1A host evidence (2026-07-11)
+
+The deterministic host harness is `kernel/tests/r01a-host`. It imports the
+production capability, CDT, IPC endpoint, scheduler placement, and TLB target
+modules by path; its mutex and TCB facades only replace freestanding runtime
+dependencies. Run it outside the workspace configuration directory:
+
+`cargo test --manifest-path C:\\Users\\leo1l\\.gemini\\antigravity\\scratch\\veridian-os\\kernel\\tests\\r01a-host\\Cargo.toml -- --test-threads=1`
+
+The command above runs all 14 host tests. Individual test names are listed
+below; `Proved by model test` means a finite deterministic test, never a formal
+proof. The harness is a standalone Cargo workspace, so it does not inherit the
+root `build-std` configuration or alter the normal kernel build.
+
+| ID | Host test(s) | Status | Limitation / blocker |
+| --- | --- | --- | --- |
+| CAP-001 | `cap_rights_*`, `capability_destination_requires_a_writable_cnode` | Proved by model test | Full CSpace copy/mint slot transaction is compiled only. |
+| CAP-002 | `cdt_revoke_*` | Proved by model test | CSpace object destruction and slot cleanup are compiled only. |
+| CAP-003 | `cdt_revoke_invalidates_descendants_and_stale_nodes` | Blocked | No generation-safe external-handle model or CSpace lifecycle harness exists. |
+| IPC-001 | `ipc_endpoint_*`, `ipc_rendezvous_interleavings_*`, `ipc_receiver_queue_*` | Proved by model test | Syscall capability authorization and cap-transfer validation are compiled only. |
+| IPC-002 | `ipc_rendezvous_interleavings_*`, `ipc_and_notification_cleanup_*` | Proved by model test | Live SMP races and wakeup ownership remain unexecuted. |
+| IPC-003 | `ipc_and_notification_cleanup_*` | Proved by model test | Endpoint/notification queue cleanup only; no full TCB reuse lifecycle. |
+| SCHED-001 | `scheduler_model_*`, `scheduler_placement_*` | Proved by model test | The live run queues and context switches are compiled only. |
+| SCHED-002 | `scheduler_placement_state_machine_*` | Proved by model test | Live migration timeout and wakeup races remain blocked on SMP integration. |
+| MM-002 | `tlb_target_selection_*` | Proved by model test | No IPI acknowledgement or page-table reclamation guarantee. |
+
+## R0.1B integration evidence (2026-07-12)
+
+`kernel/tests/r01a-host` now executes real-module CSpace/CNode/CDT tests in
+addition to the earlier endpoint model tests. Platform interrupt, PMM, and
+thread-registry facades are present only to compile the freestanding module;
+the tested CSpace tables, CNode pool, CDT, transfer, copy, mint, and revoke
+implementations are production source. Run from outside the workspace config:
+
+`cargo test --manifest-path C:\\Users\\leo1l\\.gemini\\antigravity\\scratch\\veridian-os\\kernel\\tests\\r01a-host\\Cargo.toml -- --test-threads=1`
+
+The harness currently runs 25 finite host tests. It does not substitute the
+syscall dispatcher, usercopy, scheduler registry, or mutex implementation as
+evidence that those runtime components have been integrated.
+
+The runtime integration command was run only in a disposable copy of the
+checkout: `powershell -ExecutionPolicy Bypass -File .\tools\create-disk.ps1
+-KernelFeatures bringup-self-tests`, followed by QEMU using that copy's
+`target/esp` and `target/ovmf`. The serial log contained the markers recorded
+below; no boot artefact in this checkout was used or modified.
+
+| ID | R0.1B evidence | Status | Limitation |
+| --- | --- | --- | --- |
+| CAP-003 | `cspace_copy_mint_revoke_and_slot_reuse_*` uses real CSpace/CNode/CDT slots. | Superseded by R0.1B.1 | The earlier interpretation treated slot reuse alone as stale authority; ADR-0001 adjudicates it as expected slot semantics. |
+| CAP-001 | `cspace_authorization_failures_and_rights_reduction_use_real_operations` and `cspace_move_checks_destination_before_removing_source` exercise production CSpace copy/mint/move validation. | Finite real-module host test | `current_cspace_root`, dispatcher framing, and usercopy are not host-executed. |
+| CAP-001 | `syscall::cspace_dispatch_self_test` invokes production `dispatch` for copy/mint/move/revoke with the real CSpace and BSP TCB. | Temporary-artifact QEMU runtime integration test | Serial marker: `[SYSCALL] CSpace dispatcher self-test passed`; usercopy is not exercised by these CNode operations. |
+| IPC-001 | `cspace_ipc_sender_resolution_*` exercises the production CSpace CPtr/GRANT resolver used by `resolve_send_caps`. | Finite real-module host test | Usercopy and current-thread dispatcher state are not host-executed. |
+| IPC-003 | `ipc_cap_deposit_is_all_or_nothing_*` and `ipc_cap_deposit_handles_zero_repeated_sources_and_sparse_destinations` test zero/one/three caps, failures at each input position, repeated sources, sparse destinations, and a three-cap commit through the production CSpace/CDT transaction. | Finite real-module host test | SharedFrame side effects are explicitly rejected pending a separate map/unmap transaction. |
+| IPC-002 | `bringup-self-tests` runs actual `THREADS`, endpoint, and notification index-reuse cleanup checks. | Temporary-artifact QEMU runtime integration test | Serial marker: `[IPC] All self-tests passed`; it does not establish SMP race coverage. |
+
+The transaction takes CAP_SPACE before CDT; it validates all inputs, slots,
+and CDT capacity before receiver slots become visible. `delete_thread` samples
+and releases the thread lock before calling CSpace queue cleanup, then reacquires
+the scheduler queue and thread lock. This is an observed local order, not a
+global lock-order proof.
+
+## R0.1B.1 CPtr adjudication (2026-07-12)
+
+The previous R0.1B `CAP-003 Violated` result is preserved above as historical
+evidence, but its interpretation is corrected. A CPtr is a caller's CSpace
+guarded radix/slot address, not capability-object identity. Reuse by an actor
+authorized to write that namespace is expected and does not alone create new
+authority. See `decisions/ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md`.
+
+| ID | Property | Evidence | Status |
+| --- | --- | --- | --- |
+| CAP-003-A | CPtr resolves only under the selected authorized CSpace. | `equal_cptr_values_are_resolved_within_the_selected_cspace_only` | Finite real-module host test. |
+| CAP-003-B | Pending IPC uses resolved capability snapshots, not a later source slot value. | `pending_ipc_uses_a_capability_snapshot_not_a_later_source_slot_value` | Finite real-module host test. |
+| CAP-003-C | Destination conflict is detected without overwrite. | `ipc_transaction_detects_a_destination_conflict_without_overwrite` | Finite real-module host test. |
+| CAP-003-D | Revoked snapshot cannot commit as a derived receiver cap. | `pending_ipc_rejects_a_snapshot_revoked_before_commit` | Finite real-module host test. |
+| CAP-003-E | Future internal stable identities must not use a re-resolved CPtr. | Inventory in ADR-0001 found no current persisted CPtr. | Contract adopted; future-audit gate. |
+| CAP-003-F | Persistent userland identity is above slot semantics. | ADR-0001 decision. | Provisional API contract. |

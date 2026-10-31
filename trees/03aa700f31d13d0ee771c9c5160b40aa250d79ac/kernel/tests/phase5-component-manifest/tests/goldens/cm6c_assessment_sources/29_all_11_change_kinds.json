@@ -1,0 +1,33 @@
+{
+  "name": "29_all_11_change_kinds",
+  "before": {
+      "component_id": "org.example.cm6c.golden",
+      "component_version": [1, 0, 0, null],
+      "display_name": null,
+      "architecture": "x86_64",
+      "execution_backend": "native",
+      "entrypoint_kind": "native_symbol",
+      "entrypoint_target": "cm6c_entry",
+      "memory": 1000,
+      "cpu": 2000,
+      "storage": 4096,
+      "provided": ["org.example.cm6c.allk.p0"],
+      "required": [["service", "org.example.cm6c.allk.r0"]],
+      "capabilities": [["filesystem", "temporary", "read-only"]]
+    },
+  "after": {
+      "component_id": "org.example.cm6c.golden",
+      "component_version": [2, 0, 0, null],
+      "display_name": "All Kinds",
+      "architecture": "aarch64",
+      "execution_backend": "linux_guest",
+      "entrypoint_kind": "linux_executable",
+      "entrypoint_target": "/opt/all/kinds",
+      "memory": 2000,
+      "cpu": 1000,
+      "storage": 8192,
+      "provided": ["org.example.cm6c.allk.p1"],
+      "required": [["service", "org.example.cm6c.allk.r1"]],
+      "capabilities": [["filesystem", "shared-data", "read-only"]]
+    }
+}

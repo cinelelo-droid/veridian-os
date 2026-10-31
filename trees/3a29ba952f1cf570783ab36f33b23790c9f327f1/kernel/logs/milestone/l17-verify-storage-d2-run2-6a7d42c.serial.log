@@ -1,0 +1,799 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: failed to load Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x3,0x0): Not Found
+BdsDxe: loading Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 9341000 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 5008608 bytes at phys 0xcb26000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 16066560 bytes at phys 0xa0c6000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0xfe6b000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0xca26000-0xcb26000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0xdf4d000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 109 entries
+[KERN] Total usable RAM: 155 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d57
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xdf4d000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x2b2e000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x812000
+[PMM init] region: 0x813000 - 0x814000
+[PMM init] region: 0x1780000 - 0xa0c6000
+[PMM init] region: 0xbf8c000 - 0xca26000
+[PMM init] region: 0xddd7000 - 0xddfe000
+[PMM] reservation self-test passed (17 ranges)
+[KERN] PMM: 33112 frames available (129 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 33112 frames (129 MiB)
+[PMM]   Free:  33104 frames (129 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 2: 4 blocks × 16 KiB = 64 KiB
+[PMM]   Color 0 Order 3: 2 blocks × 32 KiB = 64 KiB
+[PMM]   Color 0 Order 4: 3 blocks × 64 KiB = 192 KiB
+[PMM]   Color 0 Order 5: 2 blocks × 128 KiB = 256 KiB
+[PMM]   Color 0 Order 6: 3 blocks × 256 KiB = 768 KiB
+[PMM]   Color 0 Order 7: 2 blocks × 512 KiB = 1024 KiB
+[PMM]   Color 0 Order 8: 1 blocks × 1024 KiB = 1024 KiB
+[PMM]   Color 0 Order 9: 1 blocks × 2048 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 31 blocks × 4096 KiB = 126976 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0x2b30000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0xa0c0000
+[ACPI] RSDP found phys=0xfe6b000 revision=0 rsdt=0xfe6a000 xsdt=0x0
+[ACPI] table FACP found phys=0xfe66000 length=244
+[ACPI] table APIC found phys=0xfe65000 length=120
+[ACPI] table HPET found phys=0xfe64000 length=56
+[ACPI] table MCFG found phys=0xfe63000 length=60
+[ACPI] table DMAR found phys=0xfe62000 length=128
+[ACPI] table WAET found phys=0xfe61000 length=40
+[ACPI] table BGRT found phys=0xfe60000 length=56
+[ACPI] RSDT found phys=0xfe6a000 tables=7
+[ACPI] table MCFG found phys=0xfe63000
+[ACPI] MCFG entry segment=0 base=0xe0000000 buses=0x00-0xff end=0xefffffff
+[ACPI] table DMAR found phys=0xfe62000 length=128
+[ACPI] table IVRS missing
+[ACPI] table APIC found phys=0xfe65000 length=120
+[ACPI] table HPET found phys=0xfe64000 length=56
+[ACPI] table FACP found phys=0xfe66000 length=244
+[ACPI] HPET descriptor frozen phys=0xfed00000 vendor=0x8086 rev=1
+[ACPI] PM timer descriptor frozen space=SystemIo addr=0x608 width=24
+[ACPI] probe complete root=RSDT tables=7 mcfg=true madt=true dmar=true ivrs=false hpet=true pm_timer=true
+[PCI] ECAM segment=0 base=0xe0000000 buses=0x00-0xff
+[PCI] device bdf=0000:00:00.0 vendor=8086 device=29c0 class=06 subclass=00 prog_if=00 rev=00 header=00 command=0007 status=0000
+[PCI] device bdf=0000:00:01.0 vendor=1234 device=1111 class=03 subclass=00 prog_if=00 rev=02 header=00 command=0007 status=0000
+[PCI] device bdf=0000:00:02.0 vendor=8086 device=10d3 class=02 subclass=00 prog_if=00 rev=00 header=00 command=0007 status=0010
+[PCI] device bdf=0000:00:03.0 vendor=1af4 device=1042 class=01 subclass=00 prog_if=00 rev=01 header=00 command=0007 status=0010
+[PCI] device bdf=0000:00:1f.0 vendor=8086 device=2918 class=06 subclass=01 prog_if=00 rev=02 header=80 command=0007 status=0000
+[PCI] device bdf=0000:00:1f.2 vendor=8086 device=2922 class=01 subclass=06 prog_if=01 rev=02 header=80 command=0007 status=0010
+[PCI] device bdf=0000:00:1f.3 vendor=8086 device=2930 class=0c subclass=05 prog_if=00 rev=02 header=80 command=0007 status=0000
+[IOMMU] program start confirm_te=false
+[IOMMU] DMAR found phys=0xfe62000
+[IOMMU][VT-d] haw=48 flags=0x01
+[IOMMU][VT-d] device scope type=3 bus=0xff dev=0x00 fn=0 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x00 fn=0 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x01 fn=0 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x02 fn=0 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x03 fn=0 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=0 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=2 enum_id=0
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=3 enum_id=0
+[IOMMU][VT-d] DRHD segment=0 base=0xfed90000 include_all=false scopes=8
+[IOMMU][VT-d] prepared Root/Context tables segment=0 root=0xbfb4000 context=0xbfb5000 programmed=false
+[IOMMU] IVRS missing
+[IOMMU] backend=IntelVtd units=1
+[IOMMU] backend=AmdVi units=0
+[IOMMU] program blocked domains start confirm_te=false
+[IOMMU] domain id=0 state=Blocked root=0xbfb6000
+[IOMMU] device bdf=0000:00:00.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:01.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:02.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:03.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:1f.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:1f.2 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:1f.3 domain=0 state=Blocked programmed=false
+[IOMMU][VT-d] program start unit=0 segment=0 base=0xfed90000 confirm_te=false
+[IOMMU][VT-d] root table=0xbfb4000 context table=0xbfb5000 default_context_present=false
+[IOMMU][VT-d] cap=0x80d2008c222f0606 ecap=0x0000000000f00f4a gsts=0x00000000
+[IOMMU][VT-d] unit=0 fault status clear
+[IOMMU][VT-d] dry-run complete, TE not enabled
+[IOMMU] program summary dry_run=true devices=7 blocked=7 gpu_blocked=0 intel_units=1 amd_units=0 te_enabled_units=0
+[IOMMU] summary units=1 domains=1 assignments=7 table_pages=3
+[IOMMU] default policy=blocked
+[IOMMU] prepared table kind=IntelRootTable phys=0xbfb4000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelContextTable phys=0xbfb5000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelSecondLevelRoot phys=0xbfb6000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] program complete dry_run=true te_enabled_units=0
+[PHASE3] iommu self-test start
+[PHASE3] iommu roundtrip SKIP reason=translation-not-enabled
+[PHASE3] iommu fault-path SKIP reason=translation-not-enabled
+[PHASE3] iommu self-test complete
+[D1] blk device found bdf=0000:00:03.0 vendor=1af4 device=1042
+[PHASE4] virtio-pci transport initialized
+[PHASE4] broker MMIO grant issued base=0x8000000000 len=0x10000
+[IOMMU] authorized guest-candidate domain id=1 root=0xbfba000
+[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 slpt=0xbfba000 ce@0xbfb5180
+[PHASE4] broker provisioned virtio-blk
+[D1] broker grant complete handle=0
+[CAP] Initializing capability system...
+[CAP] CDT initialized (12288 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 624375 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3B] no topology source in build profile; BSP-only (fixed AP list removed)
+[KERN] Interrupts enabled (STI)
+[KERN] System call interface (syscall/sysret) configured
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[KERN] Found initrd at phys 0xcb26000 (5008608 bytes)
+[KERN] Found initramfs at phys 0xa0c6000 (16066560 bytes)
+[LOADER] Spawning new user process...
+[ELF] Loading segment: VAddr 0x400000 - 0x508396 (265 pages) flags: P|U
+[ELF] Loading segment: VAddr 0x509000 - 0x52f720 (39 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x52f720 - 0x52fa38 (1 pages) flags: P|W|U|NX
+[LOADER] Telemetry page mapped at virtual 0x7fffff000000
+[LOADER] User stack allocated at 0x700000000000
+[LOADER] User stack allocated at 0x700000010000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (16066560 bytes)
+[LOADER] User entry point: 0x407de0
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff80989010
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff809a9010
+[LOADER] Process spawned and scheduled
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[TIMER DEBUG] cpu=0 tick=2
+[TIMER DEBUG] cpu=0 tick=3
+[init-rx] receiver online
+[init-tx] bootstrap IPC endpoint ready
+[init] Initramfs loaded successfully at ring 3!
+[init-rx] bootstrap IPC endpoint ready
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[VMM] Created new VSpace: PML4 at 0x2b8a000, kernel entries copied from 0xbfbb000
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff809c9010
+[INIT] agent registry spawned
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[INIT] registry up
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff809e9010
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[reg-doomed] call timed out in reply-wait
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SYSCALL] SYS_REPLY_RECV: reply target 7 not waiting for server
+[registry] reply-failure tolerated: re-arming receive
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[REG] reply-failure tolerated: PASS
+[init] Found and spawning 'llm_agent.elf'...
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[VMM] Created new VSpace: PML4 at 0x2b92000, kernel entries copied from 0xbfbb000
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff809e9010
+[INIT] agent llm_agent spawned
+[init] Found and spawning 'vision_agent.elf'...
+[llm_agent] Booting...
+[llm_agent] Heap initialized (pre-provisioned)!
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff80a09010
+[#PF DEBUG] addr=0x0 RIP=0x0 CS=0x8 err=0x10 RSP=0xffffffff809c8f90
+╔══════════════════════════════════════════╗
+║            PAGE FAULT                    ║
+╠══════════════════════════════════════════╣
+║ Address: 0x0000000000000000             ║
+║ RIP:     0x0000000000000000             ║
+║ CR3:     0x0000000002b8a000             ║
+║ Error:   not-present read supervisor [I-FETCH]         
+║ RSP:     0xffffffff809c8f90             ║
+╚══════════════════════════════════════════╝
+[DEBUG] Stack dump from RSP:
+   0xffffffff809c8f50: 0x0000000000000000
+   0xffffffff809c8f58: 0x000000000000000e
+   0xffffffff809c8f60: 0x0000000000000010
+   0xffffffff809c8f68: 0x0000000000000000
+   0xffffffff809c8f70: 0x0000000000000008
+   0xffffffff809c8f78: 0x0000000000010086
+   0xffffffff809c8f80: 0xffffffff809c8f90
+   0xffffffff809c8f88: 0x0000000000000000
+=> 0xffffffff809c8f90: 0x0000000000000000
+   0xffffffff809c8f98: 0x0000000000000000
+   0xffffffff809c8fa0: 0x0000000000000000
+   0xffffffff809c8fa8: 0x0000000000000000
+   0xffffffff809c8fb0: 0x0000000000000000
+   0xffffffff809c8fb8: 0x0000000000000000
+   0xffffffff809c8fc0: 0x0000000000000000
+   0xffffffff809c8fc8: 0x0000000000000000
+   0xffffffff809c8fd0: 0x0000000000000000
+   0xffffffff809c8fd8: 0x0000000000000000
+   0xffffffff809c8fe0: 0x0000000000000000
+   0xffffffff809c8fe8: 0x0000000000000000
+   0xffffffff809c8ff0: 0x0000000000000000
+   0xffffffff809c8ff8: 0x0000000000000000
+   0xffffffff809c9000: 0x0000000000000000
+   0xffffffff809c9008: 0x0000000000000000
+   0xffffffff809c9010: 0x0000000000000000
+   0xffffffff809c9018: 0x0000000000000000
+   0xffffffff809c9020: 0x0000000000000000
+   0xffffffff809c9028: 0x0000000000000000
+   0xffffffff809c9030: 0x0000000000000000
+   0xffffffff809c9038: 0x0000000000000000
+   0xffffffff809c9040: 0x0000000000000000
+   0xffffffff809c9048: 0x0000000000000000
+[L13-9] consume provenance (kind 0=switch_to 1=fp-call 2=fp-reply 3=fp-requeue 4=publish 5=defer-save 6=configure 7=xstack-frame):
+[L13-9]   seq=38 kind=5 cpu=0 old=7 new=4 new_rsp=0xffffffff809d4ab8 ret_slot=0x0
+[L13-9]   seq=39 kind=0 cpu=0 old=7 new=4 new_rsp=0xffffffff80986b78 ret_slot=0xffffffff800708e3
+[L13-9]   seq=40 kind=5 cpu=0 old=4 new=7 new_rsp=0xffffffff80986b78 ret_slot=0x0
+[L13-9]   seq=41 kind=0 cpu=0 old=4 new=6 new_rsp=0xffffffff809b4ab8 ret_slot=0xffffffff800708e3
+[L13-9]   seq=42 kind=5 cpu=0 old=6 new=4 new_rsp=0xffffffff809b4ab8 ret_slot=0x0
+[L13-9]   seq=43 kind=0 cpu=0 old=6 new=4 new_rsp=0xffffffff80974ab8 ret_slot=0xffffffff800708e3
+[L13-9]   seq=44 kind=5 cpu=0 old=4 new=6 new_rsp=0xffffffff80974ab8 ret_slot=0x0
+[L13-9]   seq=45 kind=0 cpu=0 old=4 new=6 new_rsp=0xffffffff809b4ab8 ret_slot=0xffffffff800708e3
+[L13-9]   seq=46 kind=5 cpu=0 old=6 new=4 new_rsp=0xffffffff809b4ab8 ret_slot=0x0
+[L13-9]   seq=47 kind=0 cpu=0 old=6 new=4 new_rsp=0xffffffff80974ab8 ret_slot=0xffffffff800708e3
+[L13-9]   seq=48 kind=5 cpu=0 old=4 new=6 new_rsp=0xffffffff80974ab8 ret_slot=0x0
+[L13-9]   seq=49 kind=6 cpu=0 old=-1 new=7 new_rsp=0xffffffff809e8f98 ret_slot=0xffffffff809e9010
+[L13-9]   seq=50 kind=0 cpu=0 old=4 new=7 new_rsp=0xffffffff809e8f98 ret_slot=0xffffffff8006fadc
+[L13-9]   seq=51 kind=6 cpu=0 old=-1 new=8 new_rsp=0xffffffff80a08f98 ret_slot=0xffffffff80a09010
+[L13-9]   seq=52 kind=0 cpu=0 old=7 new=6 new_rsp=0xffffffff809b4ab8 ret_slot=0xffffffff800708e3
+[L13-9]   seq=53 kind=5 cpu=0 old=6 new=4 new_rsp=0xffffffff809b4ab8 ret_slot=0x0
+[L13-9] cpu=0 last_switched_out=None
+[L13-9] current idx=6 (state,tid,kstack_top,sw_rsp,sysframe,cpu,reply_thread)=Some((Running, 7, 18446744071572328464, 18446744071572245176, 18446744071572328336, 0, Some(4)))
+[L13-11] stack window [0xffffffff809c8010,0xffffffff809c9010) — all words:
+[L13-11]   0xffffffff809c8010: 0x0000000000000001
+[L13-11]   0xffffffff809c8018: 0x00ffffff801523df
+[L13-11]   0xffffffff809c8020: 0xffffffff809c8020
+[L13-11]   0xffffffff809c8028: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8030: 0x00ffffff8017ae31
+[L13-11]   0xffffffff809c8038: 0xffffffff8019f640
+[L13-11]   0xffffffff809c8040: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8048: 0x00ffffff809c8090
+[L13-11]   0xffffffff809c8050: 0xffffffff8019f640
+[L13-11]   0xffffffff809c8058: 0xffffffff8017ae32
+[L13-11]   0xffffffff809c8060: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8068: 0x0000000000000001
+[L13-11]   0xffffffff809c8070: 0x0000000000000003
+[L13-11]   0xffffffff809c8078: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8080: 0x0000000000000001
+[L13-11]   0xffffffff809c8088: 0x0000000000000000
+[L13-11]   0xffffffff809c8090: 0x0000000000000086
+[L13-11]   0xffffffff809c8098: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c80a0: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c80a8: 0x0000000000000004
+[L13-11]   0xffffffff809c80b0: 0x0000000000000004
+[L13-11]   0xffffffff809c80b8: 0x0000000000000000
+[L13-11]   0xffffffff809c80c0: 0x000000000000000f
+[L13-11]   0xffffffff809c80c8: 0x0000000000000000
+[L13-11]   0xffffffff809c80d0: 0x0000000000000000
+[L13-11]   0xffffffff809c80d8: 0x0000000000000000
+[L13-11]   0xffffffff809c80e0: 0x0000000000000000
+[L13-11]   0xffffffff809c80e8: 0x0000000000000000
+[L13-11]   0xffffffff809c80f0: 0x0000000000000000
+[L13-11]   0xffffffff809c80f8: 0x0000000000000000
+[L13-11]   0xffffffff809c8100: 0x0000000000000000
+[L13-11]   0xffffffff809c8108: 0x0000000000000000
+[L13-11]   0xffffffff809c8110: 0x0000000000000000
+[L13-11]   0xffffffff809c8118: 0x0000000000000000
+[L13-11]   0xffffffff809c8120: 0x0000000000000000
+[L13-11]   0xffffffff809c8128: 0x0000000000000000
+[L13-11]   0xffffffff809c8130: 0x0000000000000000
+[L13-11]   0xffffffff809c8138: 0x0000000000000000
+[L13-11]   0xffffffff809c8140: 0x0000000000000000
+[L13-11]   0xffffffff809c8148: 0x0000000000000000
+[L13-11]   0xffffffff809c8150: 0x0000000000000010
+[L13-11]   0xffffffff809c8158: 0x0000000000000010
+[L13-11]   0xffffffff809c8160: 0x0000000000000000
+[L13-11]   0xffffffff809c8168: 0x000000000000000f
+[L13-11]   0xffffffff809c8170: 0x0000000000000000
+[L13-11]   0xffffffff809c8178: 0xffffffffffffffff
+[L13-11]   0xffffffff809c8180: 0xffffffffffffffff
+[L13-11]   0xffffffff809c8188: 0x0000000000000000
+[L13-11]   0xffffffff809c8190: 0x0000000000000000
+[L13-11]   0xffffffff809c8198: 0x0000000000000000
+[L13-11]   0xffffffff809c81a0: 0x0000000000000001
+[L13-11]   0xffffffff809c81a8: 0x0000000000000000
+[L13-11]   0xffffffff809c81b0: 0x0000000000000000
+[L13-11]   0xffffffff809c81b8: 0x000000000000000f
+[L13-11]   0xffffffff809c81c0: 0x0000000000000009
+[L13-11]   0xffffffff809c81c8: 0x0000000000000000
+[L13-11]   0xffffffff809c81d0: 0x0000000000000000
+[L13-11]   0xffffffff809c81d8: 0x0000000000000000
+[L13-11]   0xffffffff809c81e0: 0x000000000000000f
+[L13-11]   0xffffffff809c81e8: 0x0000000000000035
+[L13-11]   0xffffffff809c81f0: 0x0000000000000006
+[L13-11]   0xffffffff809c81f8: 0x0000000000000004
+[L13-11]   0xffffffff809c8200: 0xffffffff809b4ab8
+[L13-11]   0xffffffff809c8208: 0x0000000000000000
+[L13-11]   0xffffffff809c8210: 0xffffffff800b0005
+[L13-11]   0xffffffff809c8218: 0x0000000000000046
+[L13-11]   0xffffffff809c8220: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8228: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8230: 0xffffffff809c81e8
+[L13-11]   0xffffffff809c8238: 0xffffffff809c8210
+[L13-11]   0xffffffff809c8240: 0xffffffff809c8211
+[L13-11]   0xffffffff809c8248: 0xffffffff809c81f0
+[L13-11]   0xffffffff809c8250: 0xffffffff809c81f8
+[L13-11]   0xffffffff809c8258: 0xffffffff809c8200
+[L13-11]   0xffffffff809c8260: 0xffffffff809c8208
+[L13-11]   0xffffffff809c8268: 0xffffffff809c81e8
+[L13-11]   0xffffffff809c8270: 0xffffffff8015fa60
+[L13-11]   0xffffffff809c8278: 0xffffffff809c8210
+[L13-11]   0xffffffff809c8280: 0xffffffff8015f8a0
+[L13-11]   0xffffffff809c8288: 0xffffffff809c8211
+[L13-11]   0xffffffff809c8290: 0xffffffff8015f8a0
+[L13-11]   0xffffffff809c8298: 0xffffffff809c81f0
+[L13-11]   0xffffffff809c82a0: 0xffffffff8015fab0
+[L13-11]   0xffffffff809c82a8: 0xffffffff809c81f8
+[L13-11]   0xffffffff809c82b0: 0xffffffff8015fab0
+[L13-11]   0xffffffff809c82b8: 0xffffffff809c8200
+[L13-11]   0xffffffff809c82c0: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c82c8: 0xffffffff809c8208
+[L13-11]   0xffffffff809c82d0: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c82d8: 0xffffffff809c81e8
+[L13-11]   0xffffffff809c82e0: 0xffffffff8015fa60
+[L13-11]   0xffffffff809c82e8: 0xffffffff809c8210
+[L13-11]   0xffffffff809c82f0: 0xffffffff8015f8a0
+[L13-11]   0xffffffff809c82f8: 0xffffffff809c8211
+[L13-11]   0xffffffff809c8300: 0xffffffff8015f8a0
+[L13-11]   0xffffffff809c8308: 0xffffffff809c81f0
+[L13-11]   0xffffffff809c8310: 0xffffffff8015fab0
+[L13-11]   0xffffffff809c8318: 0xffffffff809c81f8
+[L13-11]   0xffffffff809c8320: 0xffffffff8015fab0
+[L13-11]   0xffffffff809c8328: 0xffffffff809c8200
+[L13-11]   0xffffffff809c8330: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8338: 0xffffffff809c8208
+[L13-11]   0xffffffff809c8340: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8348: 0x0000000000000000
+[L13-11]   0xffffffff809c8350: 0x0000000000000006
+[L13-11]   0xffffffff809c8358: 0x0000000000000046
+[L13-11]   0xffffffff809c8360: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8368: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8370: 0xffffffff809c8088
+[L13-11]   0xffffffff809c8378: 0xffffffff8015fbe0
+[L13-11]   0xffffffff809c8380: 0xffffffff809c8348
+[L13-11]   0xffffffff809c8388: 0xffffffff80157c80
+[L13-11]   0xffffffff809c8390: 0xffffffff809c8088
+[L13-11]   0xffffffff809c8398: 0xffffffff8015fbe0
+[L13-11]   0xffffffff809c83a0: 0xffffffff809c8348
+[L13-11]   0xffffffff809c83a8: 0xffffffff80157c80
+[L13-11]   0xffffffff809c83b0: 0x0000000000000001
+[L13-11]   0xffffffff809c83b8: 0x0000000000000006
+[L13-11]   0xffffffff809c83c0: 0x0000000000000006
+[L13-11]   0xffffffff809c83c8: 0x0000000000000007
+[L13-11]   0xffffffff809c83d0: 0xffffffff809c9010
+[L13-11]   0xffffffff809c83d8: 0xffffffff809b4ab8
+[L13-11]   0xffffffff809c83e0: 0xffffffff809c8f90
+[L13-11]   0xffffffff809c83e8: 0xffffffff809c0002
+[L13-11]   0xffffffff809c83f0: 0x0000000000000001
+[L13-11]   0xffffffff809c83f8: 0x0000000000000004
+[L13-11]   0xffffffff809c8400: 0x0000000000000086
+[L13-11]   0xffffffff809c8408: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8410: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8418: 0xffffffff809c83c0
+[L13-11]   0xffffffff809c8420: 0xffffffff8015fbe0
+[L13-11]   0xffffffff809c8428: 0xffffffff809c83c8
+[L13-11]   0xffffffff809c8430: 0xffffffff800bf7e0
+[L13-11]   0xffffffff809c8438: 0xffffffff809c83c0
+[L13-11]   0xffffffff809c8440: 0xffffffff8015fbe0
+[L13-11]   0xffffffff809c8448: 0xffffffff809c83c8
+[L13-11]   0xffffffff809c8450: 0xffffffff800bf7e0
+[L13-11]   0xffffffff809c8458: 0xffffffff8019f640
+[L13-11]   0xffffffff809c8460: 0xffffffff8019f680
+[L13-11]   0xffffffff809c8468: 0xffffffff8019f640
+[L13-11]   0xffffffff809c8470: 0xffffffff8019f680
+[L13-11]   0xffffffff809c8478: 0xffffffff8019f680
+[L13-11]   0xffffffff809c8480: 0xffffffff809c9010
+[L13-11]   0xffffffff809c8488: 0xffffffff809c8010
+[L13-11]   0xffffffff809c8490: 0x0000000000000082
+[L13-11]   0xffffffff809c8498: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c84a0: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c84a8: 0xffffffff809c8488
+[L13-11]   0xffffffff809c84b0: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c84b8: 0xffffffff809c8480
+[L13-11]   0xffffffff809c84c0: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c84c8: 0xffffffff809c8488
+[L13-11]   0xffffffff809c84d0: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c84d8: 0xffffffff809c8480
+[L13-11]   0xffffffff809c84e0: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c84e8: 0xffffffff809c84e8
+[L13-11]   0xffffffff809c84f0: 0xffffffff809c84e8
+[L13-11]   0xffffffff809c84f8: 0x0000000000000002
+[L13-11]   0xffffffff809c8500: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8508: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8510: 0xffffffff809c84e8
+[L13-11]   0xffffffff809c8518: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8520: 0xffffffff809c84f0
+[L13-11]   0xffffffff809c8528: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8530: 0xffffffff809c84e8
+[L13-11]   0xffffffff809c8538: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8540: 0xffffffff809c84f0
+[L13-11]   0xffffffff809c8548: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8550: 0x0000000000000020
+[L13-11]   0xffffffff809c8558: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8560: 0x0000000000000000
+[L13-11]   0xffffffff809c8568: 0x0000ffff809c9048
+[L13-11]   0xffffffff809c8570: 0xffffffff809c8088
+[L13-11]   0xffffffff809c8578: 0xffffffff809c8348
+[L13-11]   0xffffffff809c8580: 0x00000000000000b8
+[L13-11]   0xffffffff809c8588: 0xffffffff809c83c0
+[L13-11]   0xffffffff809c8590: 0xffffffff809c83c8
+[L13-11]   0xffffffff809c8598: 0xffffffff8019f680
+[L13-11]   0xffffffff809c85a0: 0x00ffffff809c8f90
+[L13-11]   0xffffffff809c85a8: 0xffffffff809c8488
+[L13-11]   0xffffffff809c85b0: 0xffffffff809c8480
+[L13-11]   0xffffffff809c85b8: 0x00ffffff8056e6da
+[L13-11]   0xffffffff809c85c0: 0xffffffff809c84e8
+[L13-11]   0xffffffff809c85c8: 0xffffffff809c84f0
+[L13-11]   0xffffffff809c85d0: 0x0000000000000018
+[L13-11]   0xffffffff809c85d8: 0x0000000000000003
+[L13-11]   0xffffffff809c85e0: 0x000000000000000f
+[L13-11]   0xffffffff809c85e8: 0x00ffffff809c9048
+[L13-11]   0xffffffff809c85f0: 0x000000000000000f
+[L13-11]   0xffffffff809c85f8: 0x000000000000000f
+[L13-11]   0xffffffff809c8600: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8608: 0x0000000000000006
+[L13-11]   0xffffffff809c8610: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8618: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8620: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8628: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8630: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8638: 0xffffffff8019f640
+[L13-11]   0xffffffff809c8640: 0xffffffff8019f640
+[L13-11]   0xffffffff809c8648: 0x0000ffff809c85e8
+[L13-11]   0xffffffff809c8650: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8658: 0x0000ffff809c85f0
+[L13-11]   0xffffffff809c8660: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8668: 0x0000ffff809c85f8
+[L13-11]   0xffffffff809c8670: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8678: 0x0000ffff809c85e8
+[L13-11]   0xffffffff809c8680: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8688: 0x0000ffff809c85f0
+[L13-11]   0xffffffff809c8690: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8698: 0xffffffff8017a745
+[L13-11]   0xffffffff809c86a0: 0x0000000000000085
+[L13-11]   0xffffffff809c86a8: 0x0000ffff800c053b
+[L13-11]   0xffffffff809c86b0: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c86b8: 0xffffffff8019f640
+[L13-11]   0xffffffff809c86c0: 0xffffffff8019f680
+[L13-11]   0xffffffff809c86c8: 0x0000000000000085
+[L13-11]   0xffffffff809c86d0: 0xffffffff8019f640
+[L13-11]   0xffffffff809c86d8: 0xffffffff8019f640
+[L13-11]   0xffffffff809c86e0: 0xffffffff8019f680
+[L13-11]   0xffffffff809c86e8: 0x0000ffff800c04c2
+[L13-11]   0xffffffff809c86f0: 0xffffffff8019f640
+[L13-11]   0xffffffff809c86f8: 0x00ffffff8017a733
+[L13-11]   0xffffffff809c8700: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8708: 0x0000000000000085
+[L13-11]   0xffffffff809c8710: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8718: 0x0000ffff8056e6d8
+[L13-11]   0xffffffff809c8720: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8728: 0xffffffff8005af73
+[L13-11]   0xffffffff809c8730: 0xffffffff809c9010
+[L13-11]   0xffffffff809c8738: 0x0000000000001000
+[L13-11]   0xffffffff809c8740: 0xffffffff8019f680
+[L13-11]   0xffffffff809c8748: 0xffffffff8019f680
+[L13-11]   0xffffffff809c8750: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8758: 0xffffffff800c1ab6
+[L13-11]   0xffffffff809c8760: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8768: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8770: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8778: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8780: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8788: 0xffffffff800a76c3
+[L13-11]   0xffffffff809c8790: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8798: 0x0000000000000000
+[L13-11]   0xffffffff809c87a0: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c87a8: 0x0000000000000000
+[L13-11]   0xffffffff809c87b0: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c87b8: 0x0000000000000000
+[L13-11]   0xffffffff809c87c0: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c87c8: 0x0000000000000000
+[L13-11]   0xffffffff809c87d0: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c87d8: 0x00000000000000ff
+[L13-11]   0xffffffff809c87e0: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c87e8: 0x0000000000000000
+[L13-11]   0xffffffff809c87f0: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c87f8: 0x0000000000000000
+[L13-11]   0xffffffff809c8800: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8808: 0x0000000000000000
+[L13-11]   0xffffffff809c8810: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8818: 0x0000000000000000
+[L13-11]   0xffffffff809c8820: 0x0000000000000010
+[L13-11]   0xffffffff809c8828: 0x0000000000000000
+[L13-11]   0xffffffff809c8830: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8838: 0xffffffff809c8ee0
+[L13-11]   0xffffffff809c8840: 0x0000000000000000
+[L13-11]   0xffffffff809c8848: 0x0000000000000000
+[L13-11]   0xffffffff809c8850: 0x0000000000000086
+[L13-11]   0xffffffff809c8858: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8860: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8868: 0xffffffff809c8848
+[L13-11]   0xffffffff809c8870: 0xffffffff809c8f68
+[L13-11]   0xffffffff809c8878: 0xffffffff809c8f70
+[L13-11]   0xffffffff809c8880: 0xffffffff809c8f60
+[L13-11]   0xffffffff809c8888: 0xffffffff809c8f80
+[L13-11]   0xffffffff809c8890: 0xffffffff809c8848
+[L13-11]   0xffffffff809c8898: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c88a0: 0xffffffff809c8f68
+[L13-11]   0xffffffff809c88a8: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c88b0: 0xffffffff809c8f70
+[L13-11]   0xffffffff809c88b8: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c88c0: 0xffffffff809c8f60
+[L13-11]   0xffffffff809c88c8: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c88d0: 0xffffffff809c8f80
+[L13-11]   0xffffffff809c88d8: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c88e0: 0xffffffff809c8848
+[L13-11]   0xffffffff809c88e8: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c88f0: 0xffffffff809c8f68
+[L13-11]   0xffffffff809c88f8: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8900: 0xffffffff809c8f70
+[L13-11]   0xffffffff809c8908: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8910: 0xffffffff809c8f60
+[L13-11]   0xffffffff809c8918: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8920: 0xffffffff809c8f80
+[L13-11]   0xffffffff809c8928: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8930: 0x0000000000000000
+[L13-11]   0xffffffff809c8938: 0xffff8000fee00000
+[L13-11]   0xffffffff809c8940: 0xffffffff8017a538
+[L13-11]   0xffffffff809c8948: 0x000000000000000b
+[L13-11]   0xffffffff809c8950: 0xffffffff8016a8f4
+[L13-11]   0xffffffff809c8958: 0x0000000000000004
+[L13-11]   0xffffffff809c8960: 0xffffffff8017a54f
+[L13-11]   0xffffffff809c8968: 0x000000000000000a
+[L13-11]   0xffffffff809c8970: 0x0000000000000001
+[L13-11]   0xffffffff809c8978: 0x0000000000000000
+[L13-11]   0xffffffff809c8980: 0xffffffff8017a560
+[L13-11]   0xffffffff809c8988: 0x000000000000000a
+[L13-11]   0xffffffff809c8990: 0x0000000002b8a000
+[L13-11]   0xffffffff809c8998: 0x0000000000000002
+[L13-11]   0xffffffff809c89a0: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c89a8: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c89b0: 0x0000000000000046
+[L13-11]   0xffffffff809c89b8: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c89c0: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c89c8: 0x0000000000000046
+[L13-11]   0xffffffff809c89d0: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c89d8: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c89e0: 0x0000000000000046
+[L13-11]   0xffffffff809c89e8: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c89f0: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c89f8: 0xffffffff809c8848
+[L13-11]   0xffffffff809c8a00: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8a08: 0xffffffff809c8848
+[L13-11]   0xffffffff809c8a10: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8a18: 0x0000000000000046
+[L13-11]   0xffffffff809c8a20: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8a28: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8a30: 0xffffffff809c8f68
+[L13-11]   0xffffffff809c8a38: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8a40: 0xffffffff809c8f68
+[L13-11]   0xffffffff809c8a48: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8a50: 0x0000000000000046
+[L13-11]   0xffffffff809c8a58: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8a60: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8a68: 0xffffffff809c8990
+[L13-11]   0xffffffff809c8a70: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8a78: 0xffffffff809c8990
+[L13-11]   0xffffffff809c8a80: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8a88: 0x0000000000000046
+[L13-11]   0xffffffff809c8a90: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8a98: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8aa0: 0xffffffff809c8940
+[L13-11]   0xffffffff809c8aa8: 0xffffffff809c8950
+[L13-11]   0xffffffff809c8ab0: 0xffffffff809c8960
+[L13-11]   0xffffffff809c8ab8: 0xffffffff809c8970
+[L13-11]   0xffffffff809c8ac0: 0xffffffff809c8980
+[L13-11]   0xffffffff809c8ac8: 0xffffffff809c8940
+[L13-11]   0xffffffff809c8ad0: 0xffffffff8014f1a0
+[L13-11]   0xffffffff809c8ad8: 0xffffffff809c8950
+[L13-11]   0xffffffff809c8ae0: 0xffffffff8014f1a0
+[L13-11]   0xffffffff809c8ae8: 0xffffffff809c8960
+[L13-11]   0xffffffff809c8af0: 0xffffffff8014f1a0
+[L13-11]   0xffffffff809c8af8: 0xffffffff809c8970
+[L13-11]   0xffffffff809c8b00: 0xffffffff8014f1a0
+[L13-11]   0xffffffff809c8b08: 0xffffffff809c8980
+[L13-11]   0xffffffff809c8b10: 0xffffffff8014f1a0
+[L13-11]   0xffffffff809c8b18: 0xffffffff809c8940
+[L13-11]   0xffffffff809c8b20: 0xffffffff8014f1a0
+[L13-11]   0xffffffff809c8b28: 0xffffffff809c8950
+[L13-11]   0xffffffff809c8b30: 0xffffffff8014f1a0
+[L13-11]   0xffffffff809c8b38: 0xffffffff809c8960
+[L13-11]   0xffffffff809c8b40: 0xffffffff8014f1a0
+[L13-11]   0xffffffff809c8b48: 0xffffffff809c8970
+[L13-11]   0xffffffff809c8b50: 0xffffffff8014f1a0
+[L13-11]   0xffffffff809c8b58: 0xffffffff809c8980
+[L13-11]   0xffffffff809c8b60: 0xffffffff8014f1a0
+[L13-11]   0xffffffff809c8b68: 0x0000000000000046
+[L13-11]   0xffffffff809c8b70: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8b78: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8b80: 0xffffffff809c8f80
+[L13-11]   0xffffffff809c8b88: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8b90: 0xffffffff809c8f80
+[L13-11]   0xffffffff809c8b98: 0xffffffff80150ae0
+[L13-11]   0xffffffff809c8ba0: 0x0000000000000046
+[L13-11]   0xffffffff809c8ba8: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8bb0: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8bb8: 0xffffffff809c8ee0
+[L13-11]   0xffffffff809c8bc0: 0x0000000000000000
+[L13-11]   0xffffffff809c8bc8: 0x0000000000000000
+[L13-11]   0xffffffff809c8bd0: 0x0000000000000000
+[L13-11]   0xffffffff809c8bd8: 0x0000000000000010
+[L13-11]   0xffffffff809c8be0: 0x0000000000000000
+[L13-11]   0xffffffff809c8be8: 0xffffffff809c8848
+[L13-11]   0xffffffff809c8bf0: 0x0000000000000000
+[L13-11]   0xffffffff809c8bf8: 0xffffffff809c8f68
+[L13-11]   0xffffffff809c8c00: 0x0000000000000000
+[L13-11]   0xffffffff809c8c08: 0xffffffff809c8990
+[L13-11]   0xffffffff809c8c10: 0x0000000000000000
+[L13-11]   0xffffffff809c8c18: 0xffffffff809c8f80
+[L13-11]   0xffffffff809c8c20: 0x0000000000000000
+[L13-11]   0xffffffff809c8c28: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8c30: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8c38: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8c40: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8c48: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8c50: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8c58: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8c60: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8c68: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8c70: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8c78: 0x0000000000000000
+[L13-11]   0xffffffff809c8c80: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8c88: 0x0000000000000000
+[L13-11]   0xffffffff809c8c90: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8c98: 0x0000000000000000
+[L13-11]   0xffffffff809c8ca0: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8ca8: 0x0000000000000000
+[L13-11]   0xffffffff809c8cb0: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8cb8: 0x0000000000000000
+[L13-11]   0xffffffff809c8cc0: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8cc8: 0x0000000000000000
+[L13-11]   0xffffffff809c8cd0: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8cd8: 0x0000000000000000
+[L13-11]   0xffffffff809c8ce0: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8ce8: 0x0000000000000000
+[L13-11]   0xffffffff809c8cf0: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8cf8: 0x0000000000000000
+[L13-11]   0xffffffff809c8d00: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8d08: 0x0000000000000000
+[L13-11]   0xffffffff809c8d10: 0xffffffff8056e6d8
+[L13-11]   0xffffffff809c8d18: 0x0000000000000000
+[L13-11]   0xffffffff809c8d20: 0x0000000000000000
+[L13-11]   0xffffffff809c8d28: 0x0000000000000000
+[L13-11]   0xffffffff809c8d30: 0x0000000000000000
+[L13-11]   0xffffffff809c8d38: 0x0000000000000000
+[L13-11]   0xffffffff809c8d40: 0x0000000000000000
+[L13-11]   0xffffffff809c8d48: 0x0000000000000000
+[L13-11]   0xffffffff809c8d50: 0x0000000000000000
+[L13-11]   0xffffffff809c8d58: 0x0000000000000000
+[L13-11]   0xffffffff809c8d60: 0x0000000000000000
+[L13-11]   0xffffffff809c8d68: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8d70: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8d78: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8d80: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8d88: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8d90: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8d98: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8da0: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8da8: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8db0: 0xffffffff8056e6da
+[L13-11]   0xffffffff809c8db8: 0xffffffff8003b117
+[L13-11]   0xffffffff809c8dc0: 0x0000000000000000
+[L13-11]   0xffffffff809c8dc8: 0x0000000000000000
+[L13-11]   0xffffffff809c8dd0: 0x0000000000000000
+[L13-11]   0xffffffff809c8dd8: 0xffffffff809c8ee0
+[L13-11]   0xffffffff809c8de0: 0x000000000000000e
+[L13-11]   0xffffffff809c8de8: 0xffffffff809c8ee0
+[L13-11]   0xffffffff809c8df0: 0x0000000000000000
+[L13-11]   0xffffffff809c8df8: 0x0000000000000000
+[L13-11]   0xffffffff809c8e00: 0x0000000000000000
+[L13-11]   0xffffffff809c8e08: 0x0000000000000000
+[L13-11]   0xffffffff809c8e10: 0x0000000000000000
+[L13-11]   0xffffffff809c8e18: 0x0000000000000000
+[L13-11]   0xffffffff809c8e20: 0x0000000000000000
+[L13-11]   0xffffffff809c8e28: 0x0000000000000000
+[L13-11]   0xffffffff809c8e30: 0x0000000000000000
+[L13-11]   0xffffffff809c8e38: 0x0000000000000000
+[L13-11]   0xffffffff809c8e40: 0x0000000000000000
+[L13-11]   0xffffffff809c8e48: 0x0000000000000000
+[L13-11]   0xffffffff809c8e50: 0x0000000000000000
+[L13-11]   0xffffffff809c8e58: 0x0000000000000000
+[L13-11]   0xffffffff809c8e60: 0x0000000000000000
+[L13-11]   0xffffffff809c8e68: 0x0000000000000000
+[L13-11]   0xffffffff809c8e70: 0x0000000000000000
+[L13-11]   0xffffffff809c8e78: 0x0000000000000000
+[L13-11]   0xffffffff809c8e80: 0x0000000000000000
+[L13-11]   0xffffffff809c8e88: 0x0000000000000000
+[L13-11]   0xffffffff809c8e90: 0x0000000000000000
+[L13-11]   0xffffffff809c8e98: 0x0000000000000000
+[L13-11]   0xffffffff809c8ea0: 0x0000000000000000
+[L13-11]   0xffffffff809c8ea8: 0x0000000000000000
+[L13-11]   0xffffffff809c8eb0: 0x0000000000000000
+[L13-11]   0xffffffff809c8eb8: 0x0000000000000000
+[L13-11]   0xffffffff809c8ec0: 0x0000000000000000
+[L13-11]   0xffffffff809c8ec8: 0x0000000000000000
+[L13-11]   0xffffffff809c8ed0: 0x0000000000000000
+[L13-11]   0xffffffff809c8ed8: 0xffffffff8003aba9
+[L13-11]   0xffffffff809c8ee0: 0x0000000000000000
+[L13-11]   0xffffffff809c8ee8: 0x00007ffffffef828
+[L13-11]   0xffffffff809c8ef0: 0x0000000000000000
+[L13-11]   0xffffffff809c8ef8: 0x0000000000000000
+[L13-11]   0xffffffff809c8f00: 0x0000000000000246
+[L13-11]   0xffffffff809c8f08: 0x0000000000000035
+[L13-11]   0xffffffff809c8f10: 0x0000000000000005
+[L13-11]   0xffffffff809c8f18: 0x0000000000000000
+[L13-11]   0xffffffff809c8f20: 0x0000000000000000
+[L13-11]   0xffffffff809c8f28: 0xffffffff809c8f90
+[L13-11]   0xffffffff809c8f30: 0x0000000000000008
+[L13-11]   0xffffffff809c8f38: 0x3333333333333333
+[L13-11]   0xffffffff809c8f40: 0x0000000000000007
+[L13-11]   0xffffffff809c8f48: 0x0000000000000000
+[L13-11]   0xffffffff809c8f50: 0x0000000000000000
+[L13-11]   0xffffffff809c8f58: 0x000000000000000e
+[L13-11]   0xffffffff809c8f60: 0x0000000000000010
+[L13-11]   0xffffffff809c8f68: 0x0000000000000000
+[L13-11]   0xffffffff809c8f70: 0x0000000000000008
+[L13-11]   0xffffffff809c8f78: 0x0000000000010086
+[L13-11]   0xffffffff809c8f80: 0xffffffff809c8f90
+[L13-11]   0xffffffff809c8f88: 0x0000000000000000
+[L13-11]   0xffffffff809c8f90: 0x0000000000000000
+[L13-11]   0xffffffff809c8f98: 0x0000000000000000
+[L13-11]   0xffffffff809c8fa0: 0x0000000000000000
+[L13-11]   0xffffffff809c8fa8: 0x0000000000000000
+[L13-11]   0xffffffff809c8fb0: 0x0000000000000000
+[L13-11]   0xffffffff809c8fb8: 0x0000000000000000
+[L13-11]   0xffffffff809c8fc0: 0x0000000000000000
+[L13-11]   0xffffffff809c8fc8: 0x0000000000000000
+[L13-11]   0xffffffff809c8fd0: 0x0000000000000000
+[L13-11]   0xffffffff809c8fd8: 0x0000000000000000
+[L13-11]   0xffffffff809c8fe0: 0x0000000000000000
+[L13-11]   0xffffffff809c8fe8: 0x0000000000000000
+[L13-11]   0xffffffff809c8ff0: 0x0000000000000000
+[L13-11]   0xffffffff809c8ff8: 0x0000000000000000
+[L13-11]   0xffffffff809c9000: 0x0000000000000000
+[L13-11]   0xffffffff809c9008: 0x0000000000000000
+[FATAL] unhandled page fault origin=kernel — halting CPU

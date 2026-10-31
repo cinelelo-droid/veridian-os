@@ -1,0 +1,107 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  VeridianOS headless boot-smoke gate
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane02
+[CI-BOOT-SMOKE]  logs:     C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci\profile-storage-d2
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] markers: literal +1 '[BOOT] VeridianOS Bootloader'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] VeridianOS boot'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] BootInfo validated'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Memory management initialized'
+[CI-BOOT-SMOKE] markers: literal +1 '[PCI] device bdf='
+[CI-BOOT-SMOKE] markers: literal +1 '[D1] blk device found'
+[CI-BOOT-SMOKE] markers: literal +1 '[PHASE4] virtio-pci transport initialized'
+[CI-BOOT-SMOKE] markers: literal +1 '[PHASE4] broker provisioned virtio-blk'
+[CI-BOOT-SMOKE] markers: literal +1 '[D1] broker grant complete'
+[CI-BOOT-SMOKE] markers: literal +1 'VeridianOS Phase V: Userland Transition'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] Found initramfs'
+[CI-BOOT-SMOKE] markers: literal +1 '[LOADER] Process spawned and scheduled'
+[CI-BOOT-SMOKE] markers: literal +1 '[SCHED] Scheduler started'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Initramfs loaded successfully at ring 3!'
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'registry.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'llm_agent.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'vision_agent.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'virtio_blk_driver.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[init] Found and spawning 'vfs_server.elf''
+[CI-BOOT-SMOKE] markers: literal +1 '[VFS] alive'
+[CI-BOOT-SMOKE] markers: literal +1 '[VFS] blk provider endpoint ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] provider hello ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] vfs server: mount ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[VFS] registered as vfs'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client read via server: PASS bytes=768'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client write via server: PASS bytes=48'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client sync via server: PASS'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] vfs server: unmount ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] vfs server: remount ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client persistence readback: PASS bytes=48'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client list via server: PASS files=4'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client stat via server: PASS size=512 miss=err'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client create via server: PASS files=5'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client delete via server: PASS files=4'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client persisted create: PASS files=5 bytes=512'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client persisted tombstone: PASS files=4 miss=err'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client persisted recreate: PASS bytes=256 files=4'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client write-boundary: PASS len512=done len513=err'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client reopen-write: PASS bytes=512 tail=kept'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client handle-bound: PASS max=16 refill=ok'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client stream-isolation: PASS files=2 gate=err'
+[CI-BOOT-SMOKE] markers: literal +1 '[D3] client delete-busy: PASS open=err closed=ok'
+[CI-BOOT-SMOKE] markers: gating on 42 ordered marker(s) via -Markers
+[CI-BOOT-SMOKE] kernel features: storage-d1 (forwarded to kernel build)
+[CI-BOOT-SMOKE] QEMU: C:\Program Files\qemu\qemu-system-x86_64.exe
+[CI-BOOT-SMOKE] OVMF: present
+[CI-BOOT-SMOKE] build: create-disk.ps1 -BuildMode debug -KernelFeatures 'storage-d1' (cap 120s)
+[CI-BOOT-SMOKE] build: OK in 9,2s
+[CI-BOOT-SMOKE] qemu: launching (cap 120s, serial -> C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci\profile-storage-d2\boot-smoke.serial.log)
+[CI-BOOT-SMOKE] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe -m 256M -monitor none -no-reboot -no-shutdown -serial file:C:/Users/leo1l/Haze/repos/veridian-wt/lane02/target/ci/profile-storage-d2/boot-smoke.serial.log -drive if=pflash,format=raw,readonly=on,file=C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ovmf\OVMF_CODE.fd -drive if=pflash,format=raw,file=C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ovmf\OVMF_VARS.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\esp -display none -cpu qemu64,+nx -smp 1 -machine q35 -cpu max -device intel-iommu,dma-translation=on -drive file=C:/Users/leo1l/Haze/repos/veridian-wt/lane02/target/ci/profile-storage-d2/storage-d1.scratch.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on
+[CI-BOOT-SMOKE] marker 1/42 @3,1s: [BOOT] VeridianOS Bootloader
+[CI-BOOT-SMOKE] marker 2/42 @3,6s: [KERN] VeridianOS boot
+[CI-BOOT-SMOKE] marker 3/42 @3,6s: [KERN] BootInfo validated
+[CI-BOOT-SMOKE] marker 4/42 @4,2s: [KERN] Memory management initialized
+[CI-BOOT-SMOKE] marker 5/42 @4,2s: [PCI] device bdf=
+[CI-BOOT-SMOKE] marker 6/42 @4,7s: [D1] blk device found
+[CI-BOOT-SMOKE] marker 7/42 @4,7s: [PHASE4] virtio-pci transport initialized
+[CI-BOOT-SMOKE] marker 8/42 @4,7s: [PHASE4] broker provisioned virtio-blk
+[CI-BOOT-SMOKE] marker 9/42 @4,7s: [D1] broker grant complete
+[CI-BOOT-SMOKE] marker 10/42 @4,7s: VeridianOS Phase V: Userland Transition
+[CI-BOOT-SMOKE] marker 11/42 @4,7s: [KERN] Found initramfs
+[CI-BOOT-SMOKE] marker 12/42 @5,2s: [LOADER] Process spawned and scheduled
+[CI-BOOT-SMOKE] marker 13/42 @5,2s: [SCHED] Scheduler started
+[CI-BOOT-SMOKE] marker 14/42 @5,2s: [init] Initramfs loaded successfully at ring 3!
+[CI-BOOT-SMOKE] marker 15/42 @5,2s: [init] Found and spawning 'registry.elf'
+[CI-BOOT-SMOKE] marker 16/42 @6,2s: [init] Found and spawning 'llm_agent.elf'
+[CI-BOOT-SMOKE] marker 17/42 @12,3s: [init] Found and spawning 'vision_agent.elf'
+[CI-BOOT-SMOKE] marker 18/42 @15,4s: [init] Found and spawning 'virtio_blk_driver.elf'
+[CI-BOOT-SMOKE] marker 19/42 @15,4s: [init] Found and spawning 'vfs_server.elf'
+[CI-BOOT-SMOKE] marker 20/42 @15,9s: [VFS] alive
+[CI-BOOT-SMOKE] marker 21/42 @15,9s: [VFS] blk provider endpoint ok
+[CI-BOOT-SMOKE] marker 22/42 @15,9s: [D3] provider hello ok
+[CI-BOOT-SMOKE] marker 23/42 @16,4s: [D3] vfs server: mount ok
+[CI-BOOT-SMOKE] marker 24/42 @16,4s: [VFS] registered as vfs
+[CI-BOOT-SMOKE] marker 25/42 @17,9s: [D3] client read via server: PASS bytes=768
+[CI-BOOT-SMOKE] marker 26/42 @19,5s: [D3] client write via server: PASS bytes=48
+[CI-BOOT-SMOKE] marker 27/42 @19,5s: [D3] client sync via server: PASS
+[CI-BOOT-SMOKE] marker 28/42 @19,5s: [D3] vfs server: unmount ok
+[CI-BOOT-SMOKE] marker 29/42 @20,0s: [D3] vfs server: remount ok
+[CI-BOOT-SMOKE] marker 30/42 @20,5s: [D3] client persistence readback: PASS bytes=48
+[CI-BOOT-SMOKE] marker 31/42 @20,5s: [D3] client list via server: PASS files=4
+[CI-BOOT-SMOKE] marker 32/42 @20,5s: [D3] client stat via server: PASS size=512 miss=err
+[CI-BOOT-SMOKE] marker 33/42 @22,1s: [D3] client create via server: PASS files=5
+[CI-BOOT-SMOKE] marker 34/42 @22,6s: [D3] client delete via server: PASS files=4
+[CI-BOOT-SMOKE] marker 35/42 @24,6s: [D3] client persisted create: PASS files=5 bytes=512
+[CI-BOOT-SMOKE] marker 36/42 @25,1s: [D3] client persisted tombstone: PASS files=4 miss=err
+[CI-BOOT-SMOKE] marker 37/42 @26,6s: [D3] client persisted recreate: PASS bytes=256 files=4
+[CI-BOOT-SMOKE] marker 38/42 @28,7s: [D3] client write-boundary: PASS len512=done len513=err
+[CI-BOOT-SMOKE] marker 39/42 @29,7s: [D3] client reopen-write: PASS bytes=512 tail=kept
+[CI-BOOT-SMOKE] marker 40/42 @30,7s: [D3] client handle-bound: PASS max=16 refill=ok
+[CI-BOOT-SMOKE] marker 41/42 @33,8s: [D3] client stream-isolation: PASS files=2 gate=err
+[CI-BOOT-SMOKE] marker 42/42 @34,8s: [D3] client delete-busy: PASS open=err closed=ok
+[CI-BOOT-SMOKE] qemu: stopping pid 26008
+
+[CI-BOOT-SMOKE] ------------------------------------------------------------
+[CI-BOOT-SMOKE] RESULT: PASS
+[CI-BOOT-SMOKE] detail: all 42 ordered markers observed
+[CI-BOOT-SMOKE] exit code: 0
+[CI-BOOT-SMOKE] markers: 42/42 ordered
+[CI-BOOT-SMOKE] serial log: C:\Users\leo1l\Haze\repos\veridian-wt\lane02\target\ci\profile-storage-d2\boot-smoke.serial.log
+[CI-BOOT-SMOKE] timing: build 9,2s + boot 34,8s = gate 43,9s; total incl. lock waits 44,2s
+[CI-BOOT-SMOKE] ------------------------------------------------------------

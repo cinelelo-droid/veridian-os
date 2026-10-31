@@ -1,0 +1,51 @@
+timestamp=2026-09-08T11:40:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line, Phase 12)
+step=phase12 12.5 (C1) — ADR-0010 SYS_CALL/SYS_REPLY_RECV word-parity (design-only, UNRATIFIED)
+base=3ea05c3 (phase12 12.4)
+
+== artefact ==
+docs/ring0/decisions/ADR-0010-CALL-REPLYRECV-WORD-PARITY.md — lands
+UNRATIFIED per the workorder; the verdict is the architect's.
+
+== source anchors audited ==
+shared/src/syscall_abi.rs:13-84 register convention + per-syscall map;
+  SYS_CALL=33 / SYS_REPLY_RECV=34 (120-121).
+kernel/src/syscall/mod.rs: SYS_SEND arm (ep,word0,label,extra_count,
+  extra_ptr,num_caps,caps_ptr = RDI,RSI,RDX,R10,R8,R9,R12); SYS_RECV arm
+  (out_ptr via R14, window via RDX); SYS_CALL arm (full SEND parity +
+  window in R13 + out_ptr R14 + R15 timeout); SYS_REPLY_RECV arm
+  (R8=recv_window — the divergence point; extra_words>0 rejected
+  "reply extra words unsupported"; in-arm dev-note documents the
+  register exhaustion).
+libveridian/src/syscalls.rs:62-266: ipc_send (full 7-arg), ipc_receive /
+  ipc_receive_zero_copy (R14 out_ptr / RDX window), ipc_call (R13 window,
+  R8 extra_ptr — SEND parity), ipc_reply_recv (R8 window, extra words
+  refused fail-closed at 215-217, all wrappers in("r15") 0).
+
+== asymmetry as recorded ==
+CALL: R13=window leaves R8 for extra_ptr -> replies-carrying caller gets
+full SEND parity. REPLY_RECV: R8=window consumes the extra_ptr register;
+RCX/R11 are syscall-clobbered; R14/R15 are out_ptr/timeout; RBX/RBP are
+outside the contract -> no register remains for the reply extra-words
+pointer. Replies carry word0+label+<=3 caps only. Enforced fail-closed
+on BOTH sides today (kernel rejects; wrapper refuses) — a known, safe
+asymmetry, not a latent defect.
+
+== candidate shapes covered ==
+A1 move window to R13 (parity with CALL; flag-day wire change, no
+   version field — total-change hazard), A2 spend a new callee-saved
+   register (permanent ABI cost), A3 multiplex R12 (ambiguous, rejected
+   on auditability grounds). B: freeze — replies stay
+   word0+label+caps; bulk reply data uses the service chunk stream
+   (ADR-0009 precedent) or a granted shared window. Evidence leans B
+   (no current protocol needs multi-word replies; both sides already
+   fail closed) — recorded as implementer analysis only.
+Ratification checklist included (verdict, transition discipline if A,
+final-contract doc line if B, fail-closed continuity, threat-model row).
+
+== gates ==
+doc-only: new ADR file; zero code change; checks unchanged (no source
+diff). R0.5 checklist untouched.
+
+verdict=PASS — ADR-0010 committed UNRATIFIED; the R0.1B.3 asymmetry is
+no longer "recorded without an ADR".

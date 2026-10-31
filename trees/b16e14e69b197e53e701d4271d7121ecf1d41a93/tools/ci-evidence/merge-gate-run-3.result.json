@@ -1,0 +1,73 @@
+{
+    "gate":  "ci-boot-smoke",
+    "mode":  "profile-matrix",
+    "worktree":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane17",
+    "tip":  "481f09846f80d9b5792d44f2d6f1982498dad0f7",
+    "scripted_shell":  false,
+    "timestamp":  "2026-10-16T09:00:50.7637356+01:00",
+    "verdict":  "FAIL",
+    "exit":  3,
+    "worst_exit_incl_advisory":  3,
+    "rows":  [
+                 {
+                     "name":  "default",
+                     "verdict":  "PASS",
+                     "exit":  0,
+                     "advisory":  false,
+                     "markers_found":  11,
+                     "markers_total":  11,
+                     "reason":  "all 11 ordered markers observed",
+                     "log_dir":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane17\\target\\ci\\profile-default"
+                 },
+                 {
+                     "name":  "default-shell",
+                     "verdict":  "FAIL",
+                     "exit":  3,
+                     "advisory":  false,
+                     "markers_found":  11,
+                     "markers_total":  11,
+                     "reason":  "BOOT_FAIL: reject marker \u0027[FATAL] unhandled page fault\u0027 in serial log",
+                     "log_dir":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane17\\target\\ci\\profile-default-shell"
+                 },
+                 {
+                     "name":  "storage",
+                     "verdict":  "FAIL",
+                     "exit":  3,
+                     "advisory":  true,
+                     "markers_found":  17,
+                     "markers_total":  26,
+                     "reason":  "BOOT_FAIL: reject marker \u0027[FATAL] unhandled page fault\u0027 in serial log",
+                     "log_dir":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane17\\target\\ci\\profile-storage"
+                 },
+                 {
+                     "name":  "storage-d2",
+                     "verdict":  "FAIL",
+                     "exit":  1,
+                     "advisory":  true,
+                     "markers_found":  19,
+                     "markers_total":  26,
+                     "reason":  "BOOT_TIMEOUT: 19/26 markers in 120s; next expected: \u0027[VFS] alive\u0027",
+                     "log_dir":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane17\\target\\ci\\profile-storage-d2"
+                 },
+                 {
+                     "name":  "linux-guest-96m",
+                     "verdict":  "FAIL",
+                     "exit":  1,
+                     "advisory":  true,
+                     "markers_found":  5,
+                     "markers_total":  15,
+                     "reason":  "BOOT_TIMEOUT: 5/15 markers in 120s; next expected: \u0027[HYP-LINUX] prepared guest RAM: 96 MiB\u0027",
+                     "log_dir":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane17\\target\\ci\\profile-linux-guest-96m"
+                 },
+                 {
+                     "name":  "r01b",
+                     "verdict":  "FAIL",
+                     "exit":  3,
+                     "advisory":  true,
+                     "markers_found":  10,
+                     "markers_total":  12,
+                     "reason":  "BOOT_FAIL: reject marker \u0027[FATAL] unhandled page fault\u0027 in serial log",
+                     "log_dir":  "C:\\Users\\leo1l\\Haze\\repos\\veridian-wt\\lane17\\target\\ci\\profile-r01b"
+                 }
+             ]
+}

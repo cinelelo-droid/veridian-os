@@ -1,0 +1,6 @@
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/matrix/smp4/logs/r02bi3ar2-smp4.r3.log --mode Success --expect-aps 3 --expect-mask 0xf
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 Success aps=3 mask=0xf
+
+exit_code: 0

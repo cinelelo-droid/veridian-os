@@ -1,0 +1,148 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  VeridianOS headless boot-smoke gate
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane08
+[CI-BOOT-SMOKE]  logs:     C:\Users\leo1l\Haze\repos\veridian-wt\lane08\target\ci\profile-virtio-rng
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] markers: literal +1 '[BOOT] VeridianOS Bootloader'
+[CI-BOOT-SMOKE] markers: literal +1 '[KERN] VeridianOS boot'
+[CI-BOOT-SMOKE] markers: literal +1 '[PCI] device bdf='
+[CI-BOOT-SMOKE] markers: literal +1 '[D1] blk device found'
+[CI-BOOT-SMOKE] markers: literal +1 '[PHASE4] virtio-pci transport initialized'
+[CI-BOOT-SMOKE] markers: literal +1 '[PHASE4] broker provisioned virtio-blk'
+[CI-BOOT-SMOKE] markers: literal +1 '[RNG] device found bdf='
+[CI-BOOT-SMOKE] markers: literal +1 '[RNG] virtio-pci transport initialized'
+[CI-BOOT-SMOKE] markers: literal +1 '[RNG] broker MMIO grant issued'
+[CI-BOOT-SMOKE] markers: literal +1 '[RNG] dma window hpa='
+[CI-BOOT-SMOKE] markers: literal +1 '[RNG] virtio-rng negotiated features='
+[CI-BOOT-SMOKE] markers: literal +1 '[RNG] device status DRIVER_OK'
+[CI-BOOT-SMOKE] markers: literal +1 '[RNG] n='
+[CI-BOOT-SMOKE] markers: literal +1 '[RNG] pool filled bytes='
+[CI-BOOT-SMOKE] markers: gating on 14 ordered marker(s) via -Markers
+[CI-BOOT-SMOKE] kernel features: virtio-rng (forwarded to kernel build)
+[CI-BOOT-SMOKE] create-disk extra args: -StorageD1
+[CI-BOOT-SMOKE] QEMU: C:\Program Files\qemu\qemu-system-x86_64.exe
+[CI-BOOT-SMOKE] OVMF: present
+[CI-BOOT-SMOKE] build: create-disk.ps1 -BuildMode debug -KernelFeatures 'virtio-rng' (cap 900s)
+[CI-BOOT-SMOKE] build: OK in 32,2s
+[CI-BOOT-SMOKE] qemu: launching (cap 1200s, serial -> C:\Users\leo1l\Haze\repos\veridian-wt\lane08\target\ci\profile-virtio-rng\boot-smoke.serial.log)
+[CI-BOOT-SMOKE] qemu: C:\Program Files\qemu\qemu-system-x86_64.exe -m 256M -monitor none -no-reboot -no-shutdown -chardev "socket,id=ci_serial,host=127.0.0.1,port=50721,server=on,wait=on,logfile=C:/Users/leo1l/Haze/repos/veridian-wt/lane08/target/ci/profile-virtio-rng/boot-smoke.serial.log" -serial chardev:ci_serial -bios C:\Users\leo1l\Haze\repos\veridian-wt\lane08\target\ovmf\OVMF.fd -drive format=raw,file=fat:rw:C:\Users\leo1l\Haze\repos\veridian-wt\lane08\target\esp -display none -cpu qemu64,+nx -smp 1 -machine q35 -cpu max -device intel-iommu,dma-translation=on -drive file=C:/Users/leo1l/Haze/repos/veridian-wt/lane08/target/ci/profile-virtio-rng/storage-d1.scratch.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -device virtio-rng-pci,disable-legacy=on,iommu_platform=on
+System.Threading.Tasks.VoidTaskResult
+[CI-BOOT-SMOKE] marker 1/14 @2,8s: [BOOT] VeridianOS Bootloader
+[CI-BOOT-SMOKE] marker 2/14 @3,3s: [KERN] VeridianOS boot
+[CI-BOOT-SMOKE] marker 3/14 @4,8s: [PCI] device bdf=
+[CI-BOOT-SMOKE] marker 4/14 @5,0s: [D1] blk device found
+[CI-BOOT-SMOKE] marker 5/14 @5,0s: [PHASE4] virtio-pci transport initialized
+[CI-BOOT-SMOKE] marker 6/14 @5,1s: [PHASE4] broker provisioned virtio-blk
+[CI-BOOT-SMOKE] marker 7/14 @5,1s: [RNG] device found bdf=
+[CI-BOOT-SMOKE] marker 8/14 @5,1s: [RNG] virtio-pci transport initialized
+[CI-BOOT-SMOKE] marker 9/14 @5,1s: [RNG] broker MMIO grant issued
+[CI-BOOT-SMOKE] marker 10/14 @5,1s: [RNG] dma window hpa=
+[CI-BOOT-SMOKE] marker 11/14 @5,1s: [RNG] virtio-rng negotiated features=
+[CI-BOOT-SMOKE] marker 12/14 @5,1s: [RNG] device status DRIVER_OK
+[CI-BOOT-SMOKE] marker 13/14 @5,1s: [RNG] n=
+[CI-BOOT-SMOKE] marker 14/14 @5,1s: [RNG] pool filled bytes=
+[CI-BOOT-SMOKE] shell 1/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 1/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 1/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 1/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 1/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 1/81 @46,2s:  + new prompt
+[CI-BOOT-SMOKE] shell 2/81 @46,6s: help + new prompt
+[CI-BOOT-SMOKE] shell 3/81 @76,7s: echo hi + new prompt
+[CI-BOOT-SMOKE] shell 4/81 @76,8s: mem + new prompt
+[CI-BOOT-SMOKE] shell 5/81 @77,5s: ps + new prompt
+[CI-BOOT-SMOKE] shell 6/81 @78,1s: cap + new prompt
+[CI-BOOT-SMOKE] shell 7/81 @78,8s: mem + new prompt
+[CI-BOOT-SMOKE] shell 8/81 @79,5s: mem + new prompt
+[CI-BOOT-SMOKE] shell 9/81 @80,9s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 10/81 @81,6s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 11/81 @82,5s: kill 0 + new prompt
+[CI-BOOT-SMOKE] shell 12/81 @83,9s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 13/81 @84,8s: kill 0 + new prompt
+[CI-BOOT-SMOKE] shell 14/81 @85,1s: run .. + new prompt
+[CI-BOOT-SMOKE] shell 15/81 @85,7s: run nosuch + new prompt
+[CI-BOOT-SMOKE] shell 16/81 @86,1s: ver + new prompt
+[CI-BOOT-SMOKE] shell 17/81 @86,5s: uname + new prompt
+[CI-BOOT-SMOKE] shell 18/81 @86,9s: uptime + new prompt
+[CI-BOOT-SMOKE] shell 19/81 @87,3s: ticks + new prompt
+[CI-BOOT-SMOKE] shell 20/81 @88,4s: ls + new prompt
+[CI-BOOT-SMOKE] shell 21/81 @89,3s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 22/81 @89,6s: kill 0 + new prompt
+[CI-BOOT-SMOKE] shell 23/81 @90,0s: kill + new prompt
+[CI-BOOT-SMOKE] shell 24/81 @90,4s: run dummy.safetensors + new prompt
+[CI-BOOT-SMOKE] shell 25/81 @90,9s: run no_such_component + new prompt
+[CI-BOOT-SMOKE] shell 26/81 @91,2s: bogus_command + new prompt
+[CI-BOOT-SMOKE] shell 27/81 @91,6s: echo ZHIST
+[A + new prompt
+[CI-BOOT-SMOKE] shell 28/81 @92,0s: [A[Bver + new prompt
+[CI-BOOT-SMOKE] shell 29/81 @92,4s: cat hello.t	 + new prompt
+[CI-BOOT-SMOKE] shell 30/81 @92,6s: echo ABCD[D[Dzz + new prompt
+[CI-BOOT-SMOKE] shell 31/81 @92,9s: echo ABCD[D[D + new prompt
+[CI-BOOT-SMOKE] shell 32/81 @93,2s: echo ABCD[D[D + new prompt
+[CI-BOOT-SMOKE] shell 33/81 @93,5s: echo ABCD[D[D[D[Cz + new prompt
+[CI-BOOT-SMOKE] shell 34/81 @93,7s: echo XY[D[Czz + new prompt
+[CI-BOOT-SMOKE] shell 35/81 @94,0s: echo WXYZODOD[3~ + new prompt
+[CI-BOOT-SMOKE] shell 36/81 @94,3s: [A[D[Dq + new prompt
+[CI-BOOT-SMOKE] shell 37/81 @94,8s: echo DROPMEver + new prompt
+[CI-BOOT-SMOKE] shell 38/81 @95,3s: echo MIDX[D[Duname + new prompt
+[CI-BOOT-SMOKE] shell 39/81 @95,8s: echo CSIX[ver + new prompt
+[CI-BOOT-SMOKE] shell 40/81 @96,2s: [Aver + new prompt
+[CI-BOOT-SMOKE] shell 41/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 41/81 @104,8s: echo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA + new prompt
+[CI-BOOT-SMOKE] shell 42/81 @105,2s: echo BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB[DZ + new prompt
+[CI-BOOT-SMOKE] shell 43/81 @106,7s: dmesg + new prompt
+[CI-BOOT-SMOKE] shell 44/81 @106,9s: dmesg -c + new prompt
+[CI-BOOT-SMOKE] shell 45/81 @107,5s: dmesg + new prompt
+[CI-BOOT-SMOKE] shell 46/81 @108,0s: dmesg 2 + new prompt
+[CI-BOOT-SMOKE] shell 47/81 @109,3s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 48/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 48/81 @120,1s: run spawn_exit + new prompt
+[CI-BOOT-SMOKE] shell 49/81 @120,3s: echo settle-a + new prompt
+[CI-BOOT-SMOKE] shell 50/81 @120,6s: echo settle-b + new prompt
+[CI-BOOT-SMOKE] shell 51/81 @120,9s: echo settle-c + new prompt
+[CI-BOOT-SMOKE] shell 52/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 52/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 52/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 52/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 52/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 52/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 52/81 @297,5s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 53/81 @298,4s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 54/81 @299,7s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 55/81 @300,8s: run hello foo bar + new prompt
+[CI-BOOT-SMOKE] shell 56/81 @301,5s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 57/81 @302,2s: kill 2 + new prompt
+[CI-BOOT-SMOKE] shell 58/81 @303,3s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 59/81 @304,4s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 60/81 @305,1s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 61/81 @305,4s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 62/81 @306,0s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 63/81 @306,8s: kill 0 + new prompt
+[CI-BOOT-SMOKE] shell 64/81 @307,4s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 65/81 @308,5s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 66/81 @309,1s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 67/81 @309,9s: kill 0 + new prompt
+[CI-BOOT-SMOKE] shell 68/81 @310,7s: kill 1 + new prompt
+[CI-BOOT-SMOKE] shell 69/81 @311,4s: kill 2 + new prompt
+[CI-BOOT-SMOKE] shell 70/81 @312,1s: kill 3 + new prompt
+[CI-BOOT-SMOKE] shell 71/81 @312,8s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 72/81 @313,8s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 73/81 @314,9s: run hello + new prompt
+[CI-BOOT-SMOKE] shell 74/81 @315,6s: kill 1 + new prompt
+[CI-BOOT-SMOKE] shell 75/81 @316,3s: tasks + new prompt
+[CI-BOOT-SMOKE] shell 76/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 76/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 76/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 76/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 76/81 pending >=8s - nudging console with blank LF
+[CI-BOOT-SMOKE] shell 76/81 pending >=8s - nudging console with blank LF
+
+[CI-BOOT-SMOKE] ------------------------------------------------------------
+[CI-BOOT-SMOKE] RESULT: FAIL
+[CI-BOOT-SMOKE] detail: BOOT_FAIL: QEMU exited early (code=unknown); see C:\Users\leo1l\Haze\repos\veridian-wt\lane08\target\ci\profile-virtio-rng\boot-smoke.qemu-err.log
+[CI-BOOT-SMOKE] exit code: 1
+[CI-BOOT-SMOKE] markers: 14/14 ordered
+[CI-BOOT-SMOKE] serial log: C:\Users\leo1l\Haze\repos\veridian-wt\lane08\target\ci\profile-virtio-rng\boot-smoke.serial.log
+[CI-BOOT-SMOKE] injected commands: C:\Users\leo1l\Haze\repos\veridian-wt\lane08\target\ci\profile-virtio-rng\boot-smoke.commands.txt
+[CI-BOOT-SMOKE] timing: build 32,2s + boot 407,1s = gate 439,3s; total incl. lock waits 440,1s
+[CI-BOOT-SMOKE] ------------------------------------------------------------

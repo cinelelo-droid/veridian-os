@@ -1,0 +1,5 @@
+.gitignore
+kernel/logs/font-asset/MANIFEST.sha256
+kernel/src/font8x16.PROVENANCE.md
+kernel/src/font8x16.raw
+tools/gen-font8x16.py

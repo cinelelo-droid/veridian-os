@@ -1,0 +1,26 @@
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE]  PROFILE MATRIX: 2 row(s) -> [default, storage]
+[CI-BOOT-SMOKE]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane17
+[CI-BOOT-SMOKE] ====================================================
+[CI-BOOT-SMOKE] ----------------------------------------------------
+[CI-BOOT-SMOKE] ROW 'default'  features='' markers=[default] smp=4
+[CI-BOOT-SMOKE]   notes: plain gate; identical to a no-flag invocation
+[CI-BOOT-SMOKE] markers: profile 'default' -> 13 expected markers
+[CI-BOOT-SMOKE]   child bound: 4530s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   cmd: & 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\tools\ci-boot-smoke.ps1' -BuildMode 'debug' -BuildTimeoutSec 600 -QemuTimeoutSec 150 -LockTimeoutSec 1800 -LockStaleSec 600 -LogDir 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-default' -Smp 4 -KernelFeatures '' -Markers '[BOOT] VeridianOS Bootloader','[KERN] VeridianOS boot','[KERN] BootInfo validated','[KERN] Memory management initialized','VeridianOS Phase V: Userland Transition','[KERN] Found initramfs','[LOADER] Process spawned and scheduled','[SCHED] Scheduler started','[init] Initramfs loaded successfully at ring 3!','[init] Found and spawning ''registry.elf''','[init] Found and spawning ''llm_agent.elf''','[llm_agent] Heap initialized','[vision_agent] Booting' -ScriptedShell; Set-Content -LiteralPath 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-default\row.exitcode' -Value $LASTEXITCODE
+[CI-BOOT-SMOKE] ROW 'default' verdict: FAIL exit=1  BOOT_TIMEOUT: shell step 2/5 'echo hi' response/new prompt missing in 150s
+[CI-BOOT-SMOKE] PROFILE default FAIL markers=13/13
+[CI-BOOT-SMOKE] ----------------------------------------------------
+[CI-BOOT-SMOKE] ROW 'storage'  features='storage-d1' markers=[storage] smp=1
+[CI-BOOT-SMOKE]   notes: virtio-blk + VT-d (lane08 recipe); scratch D1 image auto-created
+[CI-BOOT-SMOKE] markers: profile 'storage' -> 16 expected markers
+[CI-BOOT-SMOKE]   scratch blk img: build_d1_disk.py -> C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-storage\storage-d1.scratch.img
+[CI-BOOT-SMOKE]     path=C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-storage\storage-d1.scratch.img
+[CI-BOOT-SMOKE]     bytes=8388608
+[CI-BOOT-SMOKE]     sha256=5863086a5931ea45c28cb3155e9f49ad1f79e78de33594880e87f928d6e91dde
+[CI-BOOT-SMOKE]     file=hello.txt bytes=49 content_sha256=d9a868d7d4e9e6354db0d0865ddffcf6825c3e50ac50a320d6d60fee1cdfa3a4
+[CI-BOOT-SMOKE]     file=about.txt bytes=57 content_sha256=c2454181fc212281eb41be75888ed23ea018a995c3b2d84b9dcc3eadbf53b186
+[CI-BOOT-SMOKE]     file=multisector.bin bytes=795 content_sha256=38c3087f4ed11f5971e739a9847d0f2909c8ec771bf87721033f3cc1af861c28
+[CI-BOOT-SMOKE]     file=scratch.bin bytes=513 content_sha256=f8548a2539774722fc46459c583831cbd9565bf1158850923d834b3f3cbc0b32
+[CI-BOOT-SMOKE]   child bound: 4530s (build+queue+2xlock+slack)
+[CI-BOOT-SMOKE]   cmd: & 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\tools\ci-boot-smoke.ps1' -BuildMode 'debug' -BuildTimeoutSec 600 -QemuTimeoutSec 150 -LockTimeoutSec 1800 -LockStaleSec 600 -LogDir 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-storage' -Smp 1 -KernelFeatures 'storage-d1' -Markers '[BOOT] VeridianOS Bootloader','[KERN] VeridianOS boot','[KERN] BootInfo validated','[KERN] Memory management initialized','[PCI] device bdf=','[D1] blk device found','[PHASE4] virtio-pci transport initialized','[PHASE4] broker provisioned virtio-blk','[D1] broker grant complete','VeridianOS Phase V: Userland Transition','[KERN] Found initramfs','[LOADER] Process spawned and scheduled','[SCHED] Scheduler started','[init] Initramfs loaded successfully at ring 3!','[init] Found and spawning ''registry.elf''','[init] Found and spawning ''llm_agent.elf''' -QemuExtraArgs '-machine','q35','-cpu','max','-device','intel-iommu,dma-translation=on','-drive','file=C:/Users/leo1l/Haze/repos/veridian-wt/lane17/target/ci/profile-storage/storage-d1.scratch.img,if=none,id=testdrv,format=raw','-device','virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on' -ScriptedShell; Set-Content -LiteralPath 'C:\Users\leo1l\Haze\repos\veridian-wt\lane17\target\ci\profile-storage\row.exitcode' -Value $LASTEXITCODE

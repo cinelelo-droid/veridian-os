@@ -1,0 +1,27 @@
+# ci-boot-smoke PASS excerpt (auto-trimmed)
+# full serial log: kernel\logs\lane05\gcp-skip-r02\boot-smoke.serial.log
+[LOADER] Initramfs mapped at virtual 0x600000000000 (15697920 bytes)
+[LOADER] User entry point: 0x40d350
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff80a33010, cpu=0
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff80a73010, cpu=0
+[LOADER] Process spawned and scheduled
+[GCP-BRIDGE] SKIP: COM2 absent — gcp-serial bridge inactive
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[TIMER DEBUG] cpu=0 tick=2
+[TIMER DEBUG] cpu=0 tick=3
+[init-rx] receiver online
+[init-tx] bootstrap IPC endpoint ready
+[init] Initramfs loaded successfully at ring 3!
+[init-rx] bootstrap IPC endpoint ready
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[VMM] Created new VSpace: PML4 at 0xbbbd000, kernel entries copied from 0xdc44000
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff80ab3010, cpu=0
+[INIT] agent registry spawned
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: NOT_FOUND
+[INIT] registry up
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80af3010, cpu=0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000

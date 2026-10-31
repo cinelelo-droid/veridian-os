@@ -1,0 +1,1 @@
+C:\Program Files\qemu\qemu-system-x86_64.exe: -chardev socket,id=ci_serial,host=127.0.0.1,port=49806,server=on,wait=on,logfile=C:/Users/leo1l/Haze/repos/veridian-wt/lane06/kernel/logs/lane06/determinism/postfix2-promptfix/run07/boot-smoke.serial.log: info: QEMU waiting for connection on: disconnected:tcp:127.0.0.1:49806,server=on

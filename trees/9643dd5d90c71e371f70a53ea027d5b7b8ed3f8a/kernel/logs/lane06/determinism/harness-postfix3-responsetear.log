@@ -1,0 +1,26 @@
+[CI-BOOT-DETERMINISM] ====================================================
+[CI-BOOT-DETERMINISM]  VeridianOS boot-determinism harness
+[CI-BOOT-DETERMINISM]  worktree: C:\Users\leo1l\Haze\repos\veridian-wt\lane06  (git 3faed03)
+[CI-BOOT-DETERMINISM]  runs: 3  smp: 4  scripted: True  expected markers: 13
+[CI-BOOT-DETERMINISM]  evidence: C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix3-responsetear
+[CI-BOOT-DETERMINISM] ====================================================
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 1/3  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix3-responsetear\run01  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 1 verdict: PASS exit=0  wall=88,0s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 2/3  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix3-responsetear\run02  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 2 verdict: PASS exit=0  wall=446,8s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ----------------------------------------------------
+[CI-BOOT-DETERMINISM] RUN 3/3  logdir=C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix3-responsetear\run03  build=skip
+[CI-BOOT-DETERMINISM]   child bound: 2100s
+[CI-BOOT-DETERMINISM] RUN 3 verdict: PASS exit=0  wall=26,2s  all 13 ordered markers observed; all 11 shell responses and fresh prompts observed
+[CI-BOOT-DETERMINISM] ====================================================
+[CI-BOOT-DETERMINISM] RESULT: DETERMINISTIC  (pass 3/3, flaky markers 0, inversions 0)
+[CI-BOOT-DETERMINISM]   run1: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=88,0s
+[CI-BOOT-DETERMINISM]   run2: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=446,8s
+[CI-BOOT-DETERMINISM]   run3: PASS exit=0 markers=13/13 shell=12 UNKNOWN-storm=5 wall=26,2s
+[CI-BOOT-DETERMINISM] report: C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix3-responsetear\determinism-report.md
+[CI-BOOT-DETERMINISM] json:   C:\Users\leo1l\Haze\repos\veridian-wt\lane06\kernel\logs\lane06\determinism\postfix3-responsetear\determinism-summary.json
+[CI-BOOT-DETERMINISM] ====================================================

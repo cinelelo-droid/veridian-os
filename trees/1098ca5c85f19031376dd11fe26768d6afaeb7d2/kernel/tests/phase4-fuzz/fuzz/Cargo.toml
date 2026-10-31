@@ -1,0 +1,27 @@
+[package]
+name = "phase4-fuzz-harness"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+arbitrary = "=1.4.2"
+phase4-fuzz = { path = ".." }
+
+[workspace]
+
+[[bin]]
+name = "virtio_queue_fuzz"
+path = "fuzz_targets/virtio_queue_fuzz.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "virtio_transport_fuzz"
+path = "fuzz_targets/virtio_transport_fuzz.rs"
+test = false
+doc = false

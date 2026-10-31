@@ -1,0 +1,55 @@
+class2-corr-rev-1 — adversarial REVIEW of a-class2-corr (01e18398 on corr/class-2)
+Date: 2026-09-27. Lane: rev/class-2-corr (branched from origin/corr/class-2).
+Verdict: REVISE 0c/0M/2m/2n — docs/reviews/REVIEW-CLASS2-CORR.md.
+
+== gate: host invariants suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+test result: FAILED. 5500 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.85s
+(first run — deliverables_pinned failed on `review report missing
+`class2-corr-rev-1`` before the commit label was added to the report)
+
+Final run after the label fix:
+
+test result: ok. 5501 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+== gate: frozen-surface provenance ==
+$ bash tools/check-abi-freeze.sh
+
+PASS (regen provenance @ 01e1839865e1) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate: kernel compile ==
+$ cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 537 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 44 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.01s
+
+$ cargo check -p veridian-kernel --features virtio
+warning: `veridian-kernel` (bin "veridian-kernel") generated 745 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 60 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.32s
+
+$ cargo check -p veridian-kernel --features bringup-self-tests
+warning: `veridian-kernel` (bin "veridian-kernel") generated 511 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 45 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.43s
+
+$ cargo check -p veridian-kernel --features iommu-program
+warning: `veridian-kernel` (bin "veridian-kernel") generated 691 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 46 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.07s
+
+== gate: multi-crate check ==
+$ cargo check -p veridian-kernel -p veridian-shared -p shell -p userland_rt -p assistant
+    Checking libveridian v0.1.0 (/home/ubuntu/repos/veridian-os/libveridian)
+    Checking userland_rt v0.1.0 (/home/ubuntu/repos/veridian-os/userland_rt)
+    Checking shell v0.1.0 (/home/ubuntu/repos/veridian-os/shell)
+    Checking assistant-decode v0.1.0 (/home/ubuntu/repos/veridian-os/assist_engine/decode)
+    Checking assistant v0.1.0 (/home/ubuntu/repos/veridian-os/assistant)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.89s
+
+== gate: init check ==
+$ cd init && cargo check
+warning: `init` (bin "init") generated 14 warnings (run `cargo fix --bin "init" -p init` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.67s
+
+Notes: review lane — no production bytes moved; TCG-only evidence
+convention (no hardware claims). All warnings above are pre-existing
+lint noise present on the base.

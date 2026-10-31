@@ -1,0 +1,115 @@
+timestamp_start=2026-09-24T05:46:22+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=4200
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=/tmp/g17-run3/logs/track-g17-tcg.com1 (-serial chardev:com1); guest RX scripted via /tmp/g17-run3/logs/track-g17-tcg.com1.in, guest TX drained from /tmp/g17-run3/logs/track-g17-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (twenty-two legs — t1..t18 the G.11/G.15 set; the G.17 NoConfirm legs: t19 run write tmp:askrun -> verdict=no-path + refused confirm-required, t20 forged confirm:rm -> refused confirm-required, t21 run kill -> refused tool-unsupported, t22 toolrep run touch tmp:askpad -> two no-path refusals then refused run-bound + TOOL_RUN exhausted; SAVE transcript), tool run write tmp:t1 hello -> proposed= -> injected 'y' -> wrote 5 bytes to tmp:t1 inside the tool window, cat tmp:t1 -> hello, tool run rm tmp:t1 -> injected 'n' -> refused confirm-denied, cat tmp:t1 -> hello still, tool confirm:rm tmp:t1 (forged tag) -> refused confirm-required, toolrep run touch tmp:pad -> 'y','y' (touch: made x2) then refused run-bound + TOOL_RUN exhausted, ls tmp: names t1+pad, tool run kill 3 -> refused tool-unsupported, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 05:46:22 up  2:51,  0 users,  load average: 0.35, 0.94, 1.09
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=/tmp/g17-run3/logs/track-g17-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/g17-run/esp -drive file=/tmp/g17-run3/disks/g17_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/g17-run3/ovmf/OVMF_VARS-g17.fd -display none
+note=TCG emulated-evidence for Track G.17 — the assistant's sanctioned mutation side: [[tool:run <verb> <args>]] proposes, the client's confirm gate presents the line on the console, the user's literal y/n keystroke on the bounded readline decides, an Approve re-parses the gate's own confirm: tag and dispatches through the shell's own dispatch_line (u14_write_gate + u14_parent_check + the routed D3_VFS_* arms — the same doors a typed command takes); the console-less user/ask client refuses confirm-required on the always-closed NoConfirm gate. Zero new wire ops; TOOL_RUN_MAX=2 per turn; tool-unsupported/confirm-required/confirm-denied/run-bound/dispatch are typed — not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_chainG17=present_in_order
+iter1_order_pair_ok=1x [CONSOLE] irq4 armed@563 -> 1x [CONSOLE] irq4 fired@846
+iter1_order_pair_ok=1x [CONSOLE] close ack@852 -> 1x [SHELL] console hello ack ver=1@854
+iter1_order_pair_ok=1x [SHELL] prompt up@858 -> 1x [SHELL] cmd=help@5314
+iter1_order_pair_ok=1x [D3] blk provider registered@472 -> 1x [VFS] blk provider endpoint ok@568
+iter1_order_pair_ok=1x [D3] vfs registered@802 -> 1x [ASSIST] WGT_OPEN name=model.gguf@823
+iter1_order_pair_ok=1x [SPAWN] door thread armed@584 -> 1x [SPAWN] registered as pm@607
+iter1_order_pair_ok=1x [TMPFS] serving door=97@574 -> 1x [SHELL] cmd=help@5314
+iter1_order_pair_ok=1x [SHELL] cmd=run@5358 -> 1x [ASK] alive@5365
+iter1_order_pair_ok=1x [ASK] TOOL_CONFIRM verdict=no-path@11379 -> 1x [SHELL] TOOL_CONFIRM verdict=approve@13360
+iter1_order_pair_ok=1x [ASK] t22 emitted=@13272 -> 1x [SHELL] cmd=tool@13332
+iter1_order_pair_ok=1x [SHELL] TOOL_CONFIRM proposed=@13340 -> 1x [SHELL] TOOL_CONFIRM verdict=approve@13360
+iter1_order_pair_ok=1x [SHELL] TOOL_CONFIRM verdict=approve@13360 -> 1x [SHELL] TOOL_EXEC bytes=@13366
+iter1_order_pair_ok=2x [SHELL] TOOL_CONFIRM proposed=@13637 -> 1x [SHELL] TOOL_CONFIRM verdict=deny@13657
+iter1_order_pair_ok=1x [SHELL] TOOL_RUN used=@14709 -> 1x [SHELL] TOOL_RUN exhausted@14958
+iter1_order_pair_ok=1x [ASK] exit@13280 -> 1x [SHELL] cmd=cat@13624
+iter1_order_pair_ok=1x [SHELL] cmd=quit@15302 -> 1x [SHELL] parked@15304
+iter1_order_pairs=all_honored
+iter1_g17_crosscheck=matched
+iter1_detail_found=[ASK] sid=
+iter1_detail_found=[ASK] t1 emitted=
+iter1_detail_found=[ASK] t19 emitted=
+iter1_detail_found=[ASK] t20 emitted=
+iter1_detail_found=[ASK] t21 emitted=
+iter1_detail_found=[ASK] t22 emitted=
+iter1_detail_found=[ASK] TOOL_CONFIRM proposed=
+iter1_detail_found=[ASK] TOOL_CONFIRM verdict=no-path
+iter1_detail_found=[ASK] TOOL_REFUSED confirm-required
+iter1_detail_found=[ASK] TOOL_REFUSED tool-unsupported
+iter1_detail_found=[ASK] TOOL_REFUSED run-bound
+iter1_detail_found=[ASK] TOOL_RUN exhausted
+iter1_detail_found=[ASK] save bytes=
+iter1_detail_found=[ASK] emitted=
+iter1_detail_found=[SHELL] TOOL_EMIT scripted tag=
+iter1_detail_found=[SHELL] TOOL_CONFIRM proposed=
+iter1_detail_found=[SHELL] TOOL_CONFIRM verdict=approve
+iter1_detail_found=[SHELL] TOOL_CONFIRM verdict=deny
+iter1_detail_found=[SHELL] TOOL_CONFIRM reparse=call
+iter1_detail_found=[SHELL] TOOL_REFUSED confirm-denied
+iter1_detail_found=[SHELL] TOOL_REFUSED confirm-required
+iter1_detail_found=[SHELL] TOOL_REFUSED run-bound
+iter1_detail_found=[SHELL] TOOL_REFUSED tool-unsupported
+iter1_detail_found=[SHELL] TOOL_RUN exhausted
+iter1_detail_found=[SHELL] tool done calls=
+iter1_detail_found=XSCR_RESUME none
+iter1_detail_found=XSCR_SAVE sid=
+iter1_detail_found=XSCR_AUTO_SAVE sid=
+iter1_detail_found=[TMPFS] serving door=97
+iter1_ask_tool_call_count=24
+iter1_ask_tool_exec_count=17
+iter1_ask_tool_refused_code_count=1
+iter1_ask_tool_spliced_count=24
+iter1_ask_tool_budget_count=1
+iter1_ask_tool_live_count=3
+iter1_shell_tool_call_count=7
+iter1_shell_tool_exec_count=3
+iter1_shell_tool_spliced_count=7
+iter1_shell_tool_budget_count=0
+iter1_shell_tool_live_count=0
+iter1_shell_tool_done_count=5
+iter1_g17_confirm_shown=7
+iter1_g17_confirm_approve=3
+iter1_g17_confirm_deny=1
+iter1_g17_confirm_nopath=3
+iter1_g17_confirm_reparse=3
+iter1_g17_applied=3
+iter1_g17_refused_required=5
+iter1_g17_refused_denied=1
+iter1_g17_refused_bound=2
+iter1_g17_refused_unsupported=2
+iter1_g17_run_used_marks=2
+iter1_g17_run_exhausted=2
+iter1_g17_run_call_count=11
+iter1_g17_confirm_call_count=2
+iter1_ask_exit_count=1
+iter1_ask_save_count=1
+iter1_xscr_resume_none_count=2
+iter1_xscr_save_count=13
+iter1_shell_ask_save_count=5
+iter1_shell_cmd_count=14
+iter1_manifest_member_count=18
+iter1_tar_member_count=0
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=3d315959bd8bcfa4361447d7dbb7f3e0027b81b8d410dbf43b38a073d453ce1a
+timestamp_end=2026-09-24T06:56:24+00:00
+exit_status=0
