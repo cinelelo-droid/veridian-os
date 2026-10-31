@@ -1,0 +1,118 @@
+# r25-6-dmar-join — Phase 25.6 (GAP-25-9/12, P25-R6, DQ-25-5)
+# Base: hoplite/parion-f1e092d0 @ a7b6c1a (phase25 25.1 audit landed).
+# Branch: p25/b-dmarjoin.
+# Output: multi-scope IommuUnit (MULTISCOPE-REDUCTION-1 lifted),
+#   join_iommu_inventory (DMAR->DeviceScope authoring + PCI endpoint
+#   records with populated dma_scope), claim-path mint gated on
+#   scope-exact coverage; r01a-host pins in r25_6.rs.
+
+## Steps performed
+
+# 1. Branch
+git checkout -b p25/b-dmarjoin origin/hoplite/parion-f1e092d0
+# -> HEAD a7b6c1a.
+
+# 2. Normative inputs: PLAN-PHASE25.md (P25-R6 ruling, step 25.6 row),
+#    R0_7_VTD_SURFACE_AUDIT.md §GAP-25-9/:375, DQ-25-5/:354, GAP-25-12
+#    (first-scope reduction, design-deferred), §c join carrier analysis
+#    ("lifting the reduction is data-model work, not contract work");
+#    R0_8_DRIVER_DOMAINS.md §6 (claim mint contract — read only).
+
+# 3. Constraint map (decides the join-point shape):
+#    - kernel/src/platform forbids unsafe_code: wiring.rs cannot read
+#      physical ACPI tables itself.
+#    - install_from_madt(topology, hints) signature + the
+#      BootResourceHints struct literal are fixed in main.rs
+#      (unowned). No channel carries DMAR into the r02b-i1 install.
+#    - acpi::dmar/ivrs parse behind feature="iommu"; platform::wiring
+#      behind "r02b-i1-logical-topology" — no verified profile compiles
+#      both. The last-mile feed (DMAR bytes -> FirmwareIommuUnit ->
+#      install input) is boot-plumbing owned by a later step.
+
+# 4. Join-point decision — LIFT (P25-R6 "lift OR express all scopes"):
+#    platform::device_tree::IommuUnit now stores the first declared
+#    scope plus up to MAX_IOMMU_SCOPES-1 (16, mirrors the per-DRHD
+#    bound in acpi/dmar.rs) additional scopes; covers()/scopes() answer
+#    over the full set; register_iommu overlap is all-pairs;
+#    resolve_device_iommu uses covers(). The per-scope-unit alternative
+#    was rejected: one record per scope would break the ownership-set
+#    == unit-set invariant (5.1) and split a hardware unit's identity.
+#    include_all units express {PciSegment} only — coverage-complete;
+#    their explicit entries still author endpoint records (below).
+
+# 5. Authoring path (kernel/src/platform/iommu_wiring.rs):
+#    - unit_scopes(): include_all -> {PciSegment}; else every entry
+#      (endpoint -> Exact(PciBdf), bus_scope -> PciBus); empty
+#      non-include-all rejected (InvalidProperty pin preserved);
+#      >MAX_IOMMU_SCOPES rejected (IommuCapacityExceeded).
+#    - materialize_iommu_units: all declared scopes pushed via
+#      IommuUnit::push_scope; unit id unchanged (segment<<8|index).
+#    - NEW join_iommu_inventory(tree, units) -> Result<usize>:
+#      register_iommu each materialized record (dup ids + overlapping
+#      scopes fail closed), then author a PlatformDevice
+#      DeviceId::Pci record per endpoint-scope entry with
+#      dma_scope = Exact(id) (register_device's
+#      "scope contains device" rule satisfied by construction).
+#      Endpoint authoring is idempotent per device id (pre-existing or
+#      repeated DMAR entries skip). Bus-scope entries author no record:
+#      devices on a scoped bus are covered without being claimable —
+#      enumeration-driven records are a later lane's input.
+
+# 6. Claim path (kernel/src/cap/space.rs — the owned claim-path read):
+#    resolve_protection/DeviceProtection ungated (was cfg(test)) and
+#    consulted in device_claim: PCI targets mint
+#    Authority(DeviceDma) iff record.dma_scope.is_some() AND
+#    resolve_protection == Covered. Platform ids keep declare-gating —
+#    no DMAR unit can scope a Platform id, so requiring coverage there
+#    would be a category error. This makes resolve_protection
+#    production-reachable under r02b-i1 (not(test)) and enforces
+#    P25-R6 scope-exactness (not segment-or-include-all, not
+#    declaration alone).
+
+# 7. Host pins (kernel/tests/r01a-host):
+#    - phase3_tests/ownership_iommu.rs: C-9 pin rewritten for lifted
+#      semantics — both declared scopes Covered, no-scope device still
+#      Blocked; stale "dropped-scope" test renamed.
+#    - NEW r25_6.rs (10 tests): all-scopes materialization, include-all
+#      coverage form, scope-overflow rejection, join endpoint authoring
+#      + dma_scope population + idempotency + overlap rejection,
+#      scope-exact negatives, and three end-to-end claim pins (covered
+#      PCI endpoint mints Authority(DeviceDma); declared-but-uncovered
+#      PCI endpoint mints nothing; platform declare-gated mint kept).
+#    - lib.rs: `pub mod r25_6;` after r24_6a.
+
+## Verification (all four from the workorder)
+
+# cargo check -p veridian-kernel --target x86_64-unknown-none
+#   -> Finished dev profile; 438 preexisting dead-code warnings.
+# cargo check -p veridian-kernel --target x86_64-unknown-none \
+#     --features r02b-i1-logical-topology
+#   -> Finished dev profile; 367 warnings (preexisting class).
+# cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+#     --target x86_64-unknown-none
+#   -> Finished dev profile.
+# (host suite must run from OUTSIDE the repo — the root
+#  .cargo/config.toml build-std collides with host core):
+# cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+#     --manifest-path .../kernel/tests/r01a-host/Cargo.toml
+#   -> 1324 passed / 0 failed / 19 ignored (baseline 1314 + 10 new).
+#   All r25_6 pins green; zero regressions.
+
+## Deferral (not a STOP — no invariant weakened)
+
+# The production caller chain for the join is only half inside this
+# lane's ownership: resolve_protection now runs in production via
+# device_claim (r02b-i1), but feeding DMAR into the r02b-i1 install
+# (run_phase11a_probe has `tables.dmar`; install_from_madt's signature
+# and BootResourceHints are owned by main.rs; acpi::dmar is
+# iommu-gated) requires the boot-lane wiring step. join_iommu_inventory
+# is the call that step lands — host-verified here, one call site.
+
+## Commits
+
+# 7f1b050  phase25 25.6: lift MULTISCOPE-REDUCTION-1 — multi-scope
+#          IommuUnit, all-scope materialize, join_iommu_inventory
+#          authoring
+# a84be09+ phase25 25.6: claim path gates DeviceDma mint on
+#          scope-exact coverage
+# + r01a-host pins + this sidecar + ledger row.

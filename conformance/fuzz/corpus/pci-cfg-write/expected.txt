@@ -1,0 +1,19 @@
+# Phase 39.3 pinned verdicts — one "<case-stem> = <verdict>" per
+# committed case. Audit note lives in conformance/fuzz/FINDINGS.md;
+# a replay that differs lands as a finding (P39-R8: never edit
+# this file to silence real drift).
+001-mem32-bars = build:ok:caps0:trunc0:auth[]:msixNone:bars[Mem32,Absent,Absent,Absent,Absent,Absent,Absent];w0x0010/4:bar-program:0:0x2000;drops:0[0/0/0/0/0/0/0/0];post:cmd:0x0:cw0:mw0
+002-capchain-msi-msix = build:ok:caps2:trunc0:auth[(64, 5), (80, 17)]:msixSome(80):bars[Mem32,Mem32,Absent,Absent,Absent,Absent,Absent];w0x0040/2:drop:ReadOnly;w0x0044/4:msi:64;w0x0048/2:msi:64;w0x0052/2:msix-mc:80:0x80000000;w0x0054/4:drop:ReadOnly;drops:2[0/0/0/0/0/2/0/0];post:cmd:0x0:cw0:mw1
+003-bad-sizes = build:ok:caps0:trunc0:auth[]:msixNone:bars[Mem32,Absent,Absent,Absent,Absent,Absent,Absent];w0x0004/3:err:bad-size:3;w0x0010/1:drop:BarPartial;w0x0010/8:err:bad-size:8;w0x0010/0:err:bad-size:0;drops:4[3/0/0/1/0/0/0/0];post:cmd:0x0:cw0:mw0
+004-misaligned = build:ok:caps0:trunc0:auth[]:msixNone:bars[Mem32,Absent,Absent,Absent,Absent,Absent,Absent];w0x0013/4:err:misaligned:0x13:4;w0x0005/2:err:misaligned:0x5:2;w0x0011/1:drop:ReadOnly;drops:3[0/2/0/0/0/1/0/0];post:cmd:0x0:cw0:mw0
+005-bar-io = build:ok:caps0:trunc0:auth[]:msixNone:bars[Io,Absent,Absent,Absent,Absent,Absent,Absent];w0x0010/4:drop:ReadOnly;drops:1[0/0/0/0/0/1/0/0];post:cmd:0x0:cw0:mw0
+006-bar64 = build:ok:caps0:trunc0:auth[]:msixNone:bars[Mem64,Mem64High,Absent,Absent,Absent,Absent,Absent];w0x0010/4:bar-program:0:0x200000004000;w0x0014/4:bar-program:0:0x100004000;drops:0[0/0/0/0/0/0/0/0];post:cmd:0x0:cw0:mw0
+007-rom-row = build:ok:caps0:trunc0:auth[]:msixNone:bars[Mem32,Mem32,Absent,Absent,Absent,Absent,Rom];w0x0030/4:bar-program:6:0x9000;w0x0030/4:bar-probe:6;w0x0030/1:drop:BarPartial;drops:1[0/0/0/1/0/0/0/0];post:cmd:0x0:cw0:mw0
+008-cap-loop = build:ok:caps1:trunc1:auth[(64, 5)]:msixNone:bars[Mem32,Absent,Absent,Absent,Absent,Absent,Absent];w0x0040/2:drop:ReadOnly;drops:1[0/0/0/0/0/1/0/0];post:cmd:0x0:cw0:mw0
+009-cap-runaway = build:ok:caps16:trunc1:auth[(64, 5), (68, 5), (72, 5), (76, 5), (80, 5), (84, 5), (88, 5), (92, 5), (96, 5), (100, 5), (104, 5), (108, 5), (112, 5), (116, 5), (120, 5), (124, 5)]:msixNone:bars[Mem32,Absent,Absent,Absent,Absent,Absent,Absent];w0x003c/4:drop:ReadOnly;drops:1[0/0/0/0/0/1/0/0];post:cmd:0x0:cw0:mw0
+010-cap-below-40 = build:ok:caps0:trunc1:auth[]:msixNone:bars[Mem32,Absent,Absent,Absent,Absent,Absent,Absent];w0x0004/2:cmd-fwd:0x0;drops:0[0/0/0/0/0/0/0/0];post:cmd:0x0:cw1:mw0
+011-command-door-refused = build:ok:caps0:trunc0:auth[]:msixNone:bars[Mem32,Absent,Absent,Absent,Absent,Absent,Absent];w0x0004/2:err:door-write;w0x0004/2:err:door-write;drops:2[0/0/0/0/0/0/2/0];post:cmd:0x0:cw0:mw0
+012-msix-door-refused = build:ok:caps1:trunc0:auth[(80, 17)]:msixSome(80):bars[Mem32,Mem32,Absent,Absent,Absent,Absent,Absent];w0x0052/2:err:door-write;w0x0052/2:err:door-write;drops:2[0/0/0/0/0/0/2/0];post:cmd:0x0:cw0:mw0
+013-excised-bar = build:ok:caps0:trunc0:auth[]:msixNone:bars[Mem32,Mem32,Absent,Absent,Absent,Absent,Absent];w0x0010/4:drop:Excised;w0x0014/4:drop:Excised;drops:2[0/0/0/0/0/0/0/2];post:cmd:0x0:cw0:mw0
+014-oob-writes = build:ok:caps0:trunc0:auth[]:msixNone:bars[Mem32,Absent,Absent,Absent,Absent,Absent,Absent];w0x00ff/4:err:oor:0xff:4;w0x00fe/4:err:oor:0xfe:4;w0x0100/1:err:oor:0x100:1;w0x0004/2:cmd-fwd:0x3;drops:3[0/0/3/0/0/0/0/0];post:cmd:0x3:cw1:mw0
+015-vendor-readonly = build:ok:caps0:trunc0:auth[]:msixNone:bars[Mem32,Absent,Absent,Absent,Absent,Absent,Absent];w0x0000/4:drop:ReadOnly;w0x000c/1:drop:ReadOnly;w0x003c/1:drop:ReadOnly;drops:3[0/0/0/0/0/3/0/0];post:cmd:0x0:cw0:mw0

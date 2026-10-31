@@ -1,0 +1,214 @@
+# p35-plan — PLAN-PHASE35 draft (planning lane, no implementation)
+#
+# Tasking: draft PLAN-PHASE35.md for architect ratification — Phase 35
+# of the adopted roadmap (PLAN-ROADMAP-PHASES-28-42.md on
+# devin/1789847903-roadmap-phases-28-42), the Phase-34 follow-on toward
+# "Linux drives the device in a guest". Reconcile the honest next kernel
+# milestone reachable WITHOUT class-K hardware: candidates weighed were
+# the live-binding handoff (roadmap 35.3-analog), MSI/MSI-X authoring on
+# the pt profile, INVENTORY/door surface extension, and the corrective/
+# sweep carries. One commit 'phase35 plan:'; branch p35/plan; no PR;
+# never cargo fmt --all; never ledger rows in closed plans.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 5dbf6ff (Merge phase34/34.6:
+# corrective — GateIrteLease provenance M-34-1 + minors; host baseline
+# 2167/0/19 + 19 doctests; TCG ptvblk attach=Ok/detach=Ok 3/3 IR-on).
+# Deliverable: PLAN-PHASE35.md only + this sidecar. No PR/merge.
+
+## Steps performed
+
+git fetch origin hoplite/parion-f1e092d0 devin/1789847903-roadmap-phases-28-42
+git pull --ff-only   # 5dbf6ff — Phase-34 closure head (clean)
+git show 487ce77:PLAN-ROADMAP-PHASES-28-42.md > /tmp/roadmap-28-42.md
+#   (the roadmap doc lives on the roadmap branch, not the integration
+#   branch — same reach path the p30 sidecar used)
+git show 093e3dd:PLAN-PHASE34.md   # the draft-shape precedent:
+#   single-file plan commit; ledger = 34-plan row only (Status done,
+#   Commit 'phase34 plan:') with the read-order narrative + merged-tree
+#   findings; sign-off rows PLANNING/ARCHITECT/RE-REVIEWER.
+git checkout -b p35/plan
+
+## Normative inputs read (all of it)
+
+- PLAN-PHASE34.md in full (format + ruling style + ledger convention;
+  P34-R2's liveness gate — "refuse rather than approximate" — and its
+  carries entry naming the live-binding handoff Phase 35 / roadmap 35.3)
+- REVIEW-INTERNAL-PHASE34-2026-09-21.md (REVISE -> corrective landed:
+  M-34-1 GateIrteLease, m-34-1 park unstamp, m-34-2 orphan
+  GuestCandidate reclaim, n-34-1..4 — incl. n-34-2, the in-flight-DMA
+  residual this phase inherits: VT-d invalidation does not fence
+  already-posted writes)
+- kernel/logs/r34-k/NOTES.md in full (carried K legs 30-K*/31-K*/32-K*/
+  33-K*/34-K* + 34-K1 = the roadmap N1/net milestone verbatim; the
+  discharged attach-under-K prerequisite record — the re-point model
+  for the 35-K set; conventions: n-32-1 IOAPIC gaps, doorbell-not-
+  status-gated, flat-file IOAPIC open item settled at first K boot)
+- docs/ring0/RING0_ROADMAP.md :718-763 (Phase-33 close-out; the
+  Phase-35 direction named there: the live-boot-binding drain +
+  fault-probe handoff (35.3 — P34-R2 refuses rather than approximates)
+  + the G-19-1 reclaim thread (35.4); the AMD box gates every
+  guest-observing leg — DQ-29-1)
+- /tmp/roadmap-28-42.md Phase-35..38 rows verbatim: 35 = "Lifecycle
+  under live services: LDD death, quiesce, revoke, re-provision"
+  (35.1 fault matrix H+T+K; 35.2 service withdrawal T+K; 35.3
+  quiesce->detach->IoMem-unmap->revoke->reclaim->re-claim T+K; 35.4
+  G-19-1 reclaim thread H+T; 35.5 teardown storms >=50 cycles T; 35.6
+  deferred R0_5 §9 items K; exit: 35.1 rows pinned on T and K, 35.5
+  leak-free, G-19-1 closed). Phase 36 = interrupt-door completion
+  (A-36-1 VCPU_KICK row 76, A-36-2 SYS_INTERRUPT_* + MSI/MSI-X,
+  A-36-3 trigger/polarity); 37 = AMD hardware campaign; 38 =
+  GPU/display/input; 39 = hardening + ring-0 removal (39.6 fault
+  injection reuses the Phase-35 matrix — the matrix's kernel half is
+  this phase's deliverable).
+- kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md (RATIFIED —
+  R-LDD-8: one LDD until Phase 35 proves re-provision across LDD
+  death — this phase is that proof's kernel half; R-LDD-9 H/T/K/HW
+  honesty + K-pending convention; §3 gains: VCPU_KICK + MSI/MSI-X +
+  trigger/polarity are P36)
+- kernel/src/iommu/mod.rs — release_held_binding :1052 (lattice:
+  absent->DomainNotFound, blocked->no-op Ok, DID->PermissionDenied,
+  live mappings/queue_armed->UnsafeToEnable :1066, then
+  detach_and_deprogram + [P34-RELEASE]); detach_and_deprogram :1117
+  (the shared tail; two cfg arms :1148); quarantine_domain :1170 (the
+  per-device CE blocked re-point + flush_domain — §3.2's existing
+  shape, invoked today only by the fault path); attach_and_program_
+  device :1423; GateIrteLease :1474 + attach_gate_program_irte :1523 +
+  unprogram_irte_for_attach :1558 (M-34-1 provenance the drain's
+  refusals inherit); held_binding_queue_armed :1616;
+  revoke_domain_mappings :1690; drain_faults :1759 (CAP_SPACE ->
+  SMOKE_MANAGER, real MMIO at the DMA door boundary — the
+  execution-context precedent); nonzero_fault_snapshot :1804;
+  create_authorized_domain :562 (orphan reclaim + MAX_DMA_DOMAINS=8)
+- kernel/src/cap/space.rs — the quiesce chain :3602 -> :3668 ->
+  :629; THE SEAM: kernel_quiesce_dma_domain_unlocked's
+  has_attached_devices arm :651 -> post=Quarantined +
+  containment_confirmed=false + Err(UnsupportedBackend) — the door
+  ALWAYS refuses an attached domain; the same body serves
+  claim_drain_entry :3697 inside drain_pending_reclaim :736 at the
+  ratified points syscall/mod.rs:1192 (PROCESS_EXIT) + :2011
+  (CNODE_REVOKE) — a claim-revoked domain still carrying a device
+  re-enqueues forever (wedge, not just refusal); PENDING_RECLAIM
+  :472, complete_drain_entry :3740, dma_domain_attempt_quarantine
+  :4089 (the fault path's existing real-hardware quiesce — honest
+  containment_confirmed), the release arm :4490-4500 (assignment_
+  domain Some + by_iommu_did None -> release_held_binding; refusal ->
+  unprogram_irte_for_attach + unwind_issuance :4406 + Err), claim_
+  binding :3342 (the revoke cascade's containment link)
+- kernel/src/dma_domain.rs — lifecycle Created/Active/Quiescing/
+  Quiesced/Faulted/Quarantined; DmaDomainObject (iommu_domain never
+  cleared, claim_binding, attached_devices, fault_log,
+  containment_confirmed); MAX_DMA_DOMAINS=16
+- kernel/src/virtio/handoff.rs — revoke_device :360 (the drain shape:
+  revoke_domain_mappings -> notify_queue doorbell ->
+  nonzero_fault_snapshot poll -> drain_faults -> reset+inactive LAST);
+  mark_queue_armed :324 (sole queue_armed writer); record_window
+  :310; entry.iommu_domain — the consumer's live surface
+- kernel/src/syscall/mod.rs — dma_map_and_record :5560 (the
+  SYS_VIRTIO_DMA_MAP consumer path into entry.iommu_domain);
+  setup_queue_epilogue :5604; drain_faults at the DMA boundary :141
+- shared/src/syscall_abi.rs — the DMA block verified: 60 CREATE,
+  61 QUIESCE, 62 MAP, 63 UNMAP, 64 ATTACH_DEVICE, 65 DETACH_DEVICE,
+  66 GETFAULT, 67-69 RESERVED; the quiesce arm lands INSIDE row 61's
+  existing contract — no new ABI row
+- vmm_smoke/src/pt/{mod,teardown,bookkeep,cfgshadow,barmirror}.rs +
+  pt_leg.rs — PtDoor.dma_quiesce already a leg (:201); teardown order
+  QUIESCE->DETACH->DMA_UNMAP->GMEM_UNMAP(IoMem first)->FrameFree->
+  AnchorRevoke; the ptvblk attach/detach verbatim pair :855-871 (the
+  quiesce leg slots between); choreo_phase :1032 (GCP-6:
+  revoke->death probes->gen-2 re-claim — the re-provision arc's
+  existing skeleton); dma_phase :771 maps 2 pages iova=gpa onto the
+  claim domain BEFORE attach (so at attach, the claim domain is
+  already live-mapped — quiesce-on-attached exercises BOTH arms);
+  cfgshadow excises MSI 0x05/MSI-X 0x11 (DropClass::Excised),
+  COMMAND_DOOR_MASK 0x0407; IOAPIC flat register file 0xFEC0_0000
+- init/src/loader.rs — pt spec (e1000 0x1000 @ base 40) + ptvblk's
+  third request (vblk 0x1800 @ base 120, exclusive); virtio_blk_driver
+  spawn-denied under ptvblk (DEVICE_CLAIMED denial carried by the
+  driver); the DQ-34-5 source-1 ledger
+- tools/run-r34-pt-tcg.sh — the runner shape the r35 runner copies
+  (grid N=3 x intremap{0,1} x {pt,ptvblk}, marker-chain checker,
+  serial-interleave retry)
+
+## TCG-reachability judgment (the milestone decision)
+
+- SYS_DMA_DOMAIN_QUIESCE is callable under TCG today and its attached
+  arm refuses unconditionally — landing the hardware quiesce arm (the
+  quarantine_domain-shaped CE-clear + flush on QEMU's emulated VT-d)
+  is real T evidence: `pt vblk quiesce=Ok` with the device attached +
+  the claim domain mapped is producible under ptvblk intremap=1 now.
+- The deferred-drain wedge is TCG-reachable: an anchor-revoke while a
+  domain still holds an attached device routes through drain_pending_
+  reclaim at PROCESS_EXIT/CNODE_REVOKE — the GCP-6 choreo skeleton is
+  already in the pt leg.
+- The held-binding drain's T leg is the hard cell: pt's domain-2 is
+  genuinely live (blk driver consumer) but the exclusive claim denies
+  a second claimant, and ptvblk's held binding is idle (spawn-denied
+  driver). The honest fixture postures are framed as DQ-35-4
+  (revoke-and-re-claim choreography recommended — the cascade's own
+  drain is the live teardown).
+- Every guest-observing leg (the roadmap 35.1/35.2/35.3-guest/35.5/
+  35.6 rows) stays K-parked run-ready — recorded as 35-K1 verbatim at
+  35.5, self-labeled not-evidence.
+- MSI/MSI-X authoring is Phase-36 ratified territory (A-36-2/AD-3 §3);
+  pulling it forward is an architect ruling, not a step — DQ-35-6.
+
+## Findings driving the proposed step list
+
+- The roadmap's 35.3 sequence wedges at its first verb TODAY: row 61
+  refuses attached domains unconditionally (space.rs:651); a revoke
+  with a device still attached wedges the deferred-reclaim queue
+  forever (snapshot body serves the drain). Both faces share one
+  missing leg — the hardware quiesce on an attached domain — and the
+  device-side machinery already exists (quarantine_domain +
+  dma_domain_attempt_quarantine run it on the fault path). The phase
+  is plumbing an existing sequence into two new contexts, not
+  authoring a new one.
+- The drain contexts are already MMIO-legal: drain_faults does real
+  VT-d MMIO at the door boundary (syscall/mod.rs:141). The G-19-1
+  IF=1 constraint binds the SNAPSHOT body's contract (no CAP_SPACE
+  re-entry, no polls) — which the hardware arm never enters. The
+  dedicated reclaim thread's adjudication is DQ-35-2 (recommended:
+  door-boundary contexts carry the arm; the thread stays deferred).
+- release_held_binding's liveness gate (mod.rs:1066) is the seam
+  where the held drain generalizes held->live: disarm (queue_armed
+  cleared + dma_map reader cut) -> revoke_domain_mappings -> the
+  doorbell->FSTS fault-probe (revoke_device's shape) -> the shared
+  detach tail. Refusal posture per P34-R2 stands wherever the
+  handshake can't be proven (n-34-2's posted-write window stays
+  documented-unfenceable).
+- Milestone recommended (DQ-35-1): the live-binding lifecycle phase —
+  live quiesce (door + deferred drain) + the held-binding drain +
+  the TCG ptvblk claim->attach->quiesce->detach->revoke->reclaim->
+  re-claim arc. Step count: 5 implementation/verification rows +
+  35-rev exit gate (34's exact shape).
+- DQs flagged: DQ-35-1 milestone scope; DQ-35-2 G-19-1 execution
+  context; DQ-35-3 disarm-handshake proof shape (a: kernel-side
+  disarm+probe recommended, no ABI row); DQ-35-4 TCG live-binding
+  fixture; DQ-35-5 containment_confirmed under emulation vs the
+  standing Phase-37 carry; DQ-35-6 pt INTx/MSI surface stays P36;
+  DQ-35-7 the DQ-34-2(b) deferral now due (boot provision stays
+  §5.2-special vs claim-aware); DQ-35-8 nothing else gates on K.
+
+## Artifacts
+
+- PLAN-PHASE35.md (draft; rulings P35-R1..R5 PROPOSED pending
+  architect sign-off; DQ-35-1..8 provisional with recommendations;
+  ledger = the 35-plan row only; 35-rev row gates phase close)
+- kernel/logs/solo-integration/p35-plan.cmd.txt (this file)
+
+## Verification
+
+Planning artifact only — no implementation code touched. Every
+line-number citation in the plan re-verified against the merged tree
+at 5dbf6ff this session (release_held_binding :1052/:1066,
+detach_and_deprogram :1117, quarantine_domain :1170, attach_and_
+program_device :1423, GateIrteLease :1474/:1523/:1558,
+revoke_domain_mappings :1690, drain_faults :1759, nonzero_fault_
+snapshot :1804, create_authorized_domain :562; space.rs :629/:651/
+:472/:736/:3602/:3668/:3697/:3740/:4089/:4490/:4406/:3342;
+handoff.rs :310/:324/:360; syscall/mod.rs :141/:1192/:2011/:5560/
+:5604; syscall_abi.rs rows 60-69; pt_leg.rs :201/:771/:855/:1032;
+loader.rs spec rows :1085-1198). ABI row table re-verified against
+PLAN-PHASE34's allocation. Roadmap rows read verbatim from the
+roadmap branch (487ce77) — the file is absent from the integration
+branch by construction.

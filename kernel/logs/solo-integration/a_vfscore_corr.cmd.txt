@@ -1,0 +1,44 @@
+# a-vfscore-corr — sidecar (corrective wave for audit-vfscore-1; veridian-vfs-core)
+
+TIMESTAMP: 2026-09-26T18:05:00Z
+RUNNER: devin corrective lane (host-pins only; no TCG leg on a host-source surface)
+BASE: origin/hoplite/parion-f1e092d0
+BRANCH: a/vfscore-corr
+COMMITS: a-vfscore-corr: ×20
+SCOPE: crates/veridian-vfs-core — 16 files: lib.rs error.rs memory.rs path.rs namespace.rs mount.rs fd_table.rs types.rs ipc.rs security.rs block_transport.rs mock_transport.rs fs_mock.rs inprocess_transport.rs client.rs server.rs
+VERDICT: findings-closed — 20/20 applied (4 majors + 13 minors + 3 notes), dispositions in docs/a-vfscore-corr.md
+
+APPLIED:
+  F-VFSCORE-1-1   MountResolution.flags plumbed + is_read_only() gates every mutating dispatch + OpenFileEntry.mount_read_only seals write/set_len (inprocess twin too)
+  F-VFSCORE-1-2   remove_namespace frees every visible_mounts MountId; ownership rule on MountRegistry::free
+  F-VFSCORE-1-3   MockFsDriver::create calls fs.open_node — real handles only
+  F-VFSCORE-1-4   Region::contains checked_add both bounds — refuse, never panic
+  F-5..F-17       minors applied (open ordering, PartialEq live-region, component strip_prefix, unregister Busy,
+                  duplicate AlreadyExists, fd_table surface, fail-closed DAC Option, ipc census, is_ok()==0,
+                  inprocess validate, readdir/seek bounds, mock honesty battery, block can_write)
+  F-18..F-20      notes applied (client wire hygiene, 0x07FF mask/repr(u8)/pad checks, checked mints, unlink root, doc table)
+
+DISPOSITIONS: unlink-root IsDirectory (not Busy); delivery_id==0 refused in client, wire-valid; dirent name_len==0
+  legal on shared validate (EOF arm = validate_eof); inprocess read/write stay inline with the validate floor;
+  PathRef meta InvalidFlags after flags InvalidReservedField; seeds insert at move_deliveries tail;
+  `let _ = driver.close` kept (best-effort teardown, documented).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  git push origin a/vfscore-corr
+
+GATE TAILS: (verbatim tails appended post-run)
+
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  test result: ok. 5141 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 4.43s
+
+  $ bash tools/check-abi-freeze.sh
+  PASS: frozen surface identical to committed manifest
+
+  $ cargo check -p veridian-kernel
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.80s
+
+  re-aims: r_vfscore_audit1.rs 20 finding pins rewritten to fixed shapes (// Re-aim (a-vfscore-corr):);
+  END placements: `pub mod r_vfscore_corr;` at lib.rs END; `| a-vfscore-corr |` row at U-ledger END.

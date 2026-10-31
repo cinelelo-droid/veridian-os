@@ -1,0 +1,9 @@
+manifest_version = "3.0"
+component_id = "org.example.cm7.invalid"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+capability_requests = ["service:org.example.cm7.c00:invoke", "service:org.example.cm7.c01:invoke", "service:org.example.cm7.c02:invoke", "service:org.example.cm7.c03:invoke", "service:org.example.cm7.c04:invoke", "service:org.example.cm7.c05:invoke", "service:org.example.cm7.c06:invoke", "service:org.example.cm7.c07:invoke", "service:org.example.cm7.c08:invoke", "service:org.example.cm7.c09:invoke", "service:org.example.cm7.c10:invoke", "service:org.example.cm7.c11:invoke", "service:org.example.cm7.c12:invoke", "service:org.example.cm7.c13:invoke", "service:org.example.cm7.c14:invoke", "service:org.example.cm7.c15:invoke", "service:org.example.cm7.c16:invoke", "service:org.example.cm7.c17:invoke", "service:org.example.cm7.c18:invoke", "service:org.example.cm7.c19:invoke", "service:org.example.cm7.c20:invoke", "service:org.example.cm7.c21:invoke", "service:org.example.cm7.c22:invoke", "service:org.example.cm7.c23:invoke", "service:org.example.cm7.c24:invoke", "service:org.example.cm7.c25:invoke", "service:org.example.cm7.c26:invoke", "service:org.example.cm7.c27:invoke", "service:org.example.cm7.c28:invoke", "service:org.example.cm7.c29:invoke", "service:org.example.cm7.c30:invoke", "service:org.example.cm7.c31:invoke", "service:org.example.cm7.c32:invoke"]
+[entrypoint]
+kind = "native_symbol"
+target = "cm7_entry"
