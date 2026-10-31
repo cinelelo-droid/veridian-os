@@ -56,6 +56,7 @@ EXPECTED = {
     "fsprobe": "program",
     "pmprobe": "program",
     "echo": "program",
+    "d2demo": "program",
 }
 
 

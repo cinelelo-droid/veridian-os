@@ -172,6 +172,10 @@ pub const D3_OP_LOAD_TAGGED: u64 = 0x3C;
 /// tagged twin of `D3_OP_NEXT`; see `shared::d2_contract` for the
 /// encoding helpers).
 pub const D3_OP_NEXT_TAGGED: u64 = 0x3D;
+/// vfs_server → `blk` provider: words `[op]` — the device capacity in
+/// 512-byte blocks. Reply `D3_OP_ACK | capacity << 32` (images ≥ 2 TiB
+/// are outside the D2 v1 envelope); `D3_OP_ERR` before negotiation.
+pub const D3_OP_CAPACITY: u64 = 0x3E;
 
 // ── A-U6-VFS — the v2 amendment (status: PROPOSED — Track U.6 lane) ─
 //

@@ -190,6 +190,14 @@ run = "pmprobe"
 note = "u-corr2 — badged pm gate (forbidden RUN/KILL/BUDGET) + dead-epoch reclaim"
 
 [[member]]
+name = "d2demo"
+kind = "program"
+elf = "user-d2demo.elf"
+package = "d2demo"
+run = "d2demo"
+note = "ADR-0014 — the D2 persistent-storage demo client: boot1 creates/writes/compares/renames/truncates/deletes over the journaled mount; boot2 verifies persistence on the same image"
+
+[[member]]
 name = "echo"
 kind = "program"
 elf = "user-echo.elf"

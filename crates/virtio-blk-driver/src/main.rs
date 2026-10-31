@@ -2384,6 +2384,7 @@ mod d3b {
                 | d3::D3_OP_NEXT_TAGGED
                 | d3::D3_OP_FLUSH_DEV
                 | d3::D3_OP_MODE
+                | d3::D3_OP_CAPACITY
                     if out[0] != session_tid && out[0] != blk_probe_tid() =>
                 {
                     err_marker(w0, "busy");
@@ -2517,6 +2518,19 @@ mod d3b {
                 // ── ADR-0014: the D2 provider arms (domain arm only —
                 // the phase-A mailbox loop answers these `unknown-op`;
                 // a D2 mount requires the reply-bound door) ──
+                d3::D3_OP_CAPACITY => {
+                    let cap = unsafe {
+                        let driver = &*(&raw const PROVIDER_DRIVER);
+                        driver.as_ref().map(|driver| driver.capacity)
+                    };
+                    match cap {
+                        Some(capacity) => d3::d3_vfs_val(d3::D3_OP_ACK, capacity),
+                        None => {
+                            err_marker(w0, "no-driver");
+                            d3::D3_OP_ERR
+                        }
+                    }
+                }
                 d3::D3_OP_FLUSH_DEV => {
                     let verdict = unsafe {
                         let driver = &mut *(&raw mut PROVIDER_DRIVER);

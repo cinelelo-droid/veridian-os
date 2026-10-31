@@ -10,3 +10,10 @@ libveridian = { path = '../libveridian' }
 veridian-vfs-proto = { path = '../crates/veridian-vfs-core' }
 veridian-shared = { path = '../shared' }
 userland_rt = { path = '../userland_rt' }
+# ADR-0014: the persistent D2 backend. Feature-gated so the D1-lane
+# ELF stays byte-identical; the D2 runner builds with `d2-persist`.
+veridian-d2fs = { path = '../crates/veridian-d2fs', optional = true }
+
+[features]
+default = []
+d2-persist = ["dep:veridian-d2fs"]

@@ -10,6 +10,7 @@ members = [
     "user/hello",
     "user/bye", "user/filereader", "user/fetch", "user/ask", "user/bench",
     "user/bulkread", "user/fsbind", "user/fsprobe", "user/pmprobe", "user/echo",
+    "user/d2demo",
     "console",
     "shell",
     "tmpfs",
@@ -25,6 +26,7 @@ members = [
     "assist_engine/model",
     "assist_engine/decode",
     "crates/virtio-blk-driver",
+    "crates/veridian-net",
     "crates/veridian-vfs-core",
     "crates/veridian-d2fs",
 ]

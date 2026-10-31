@@ -36,6 +36,11 @@
 #![no_std]
 #![no_main]
 
+// ADR-0014: the persistent D2 mount — feature-gated so the D1-lane
+// ELF stays byte-identical (the D2 runner builds with `d2-persist`).
+#[cfg(feature = "d2-persist")]
+mod d2;
+
 use core::panic::PanicInfo;
 
 use libveridian::ddenv::{DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION, Ddenv};
@@ -251,7 +256,7 @@ fn agent_boot() -> ! {
         // IPC-FASE4: the ready mint carries badge 1.
         signal(CHILD_CSPACE_READY_NOTIF_SLOT);
     };
-    mount_and_serve(rd, wr, 8, ready, SLOTS_LEGACY.service_ep)
+    mount_and_serve(rd, wr, 8, ready, SLOTS_LEGACY.service_ep, 0)
 }
 
 /// The domain arm (28.2, the 27.4 ServiceSlots pattern + DQ-28-2a):
@@ -312,7 +317,7 @@ fn domain_boot(s: ServiceSlots) -> ! {
     //    copies to lookers-up). Same wire shape as the vblk domain's `blk`
     //    registration in 27.4/27.5.
     let reg: &mut dyn FnMut() = &mut || register_vfs(s);
-    mount_and_serve(rd, wr, 8, reg, s.service_ep)
+    mount_and_serve(rd, wr, 8, reg, s.service_ep, blk_ep)
 }
 
 /// Bounded mount retry + handoff into `serve`. A-U6-VFS erased both
@@ -331,7 +336,33 @@ fn mount_and_serve(
     tries_left: u32,
     on_mounted: &mut dyn FnMut(),
     door: u64,
+    provider_ep: u64,
 ) -> ! {
+    // ADR-0014: a VRD2FS volume (LBA 0 magic) takes the persistent D2
+    // mount — filesystem, cache and policy stay in this Ring 3 server;
+    // the driver stays the blk provider alone. The sniff reads through
+    // the SAME provider closures the D1 path uses; the d2 store then
+    // speaks to the provider door itself (flush/capacity/tagged ops).
+    #[cfg(feature = "d2-persist")]
+    {
+        if provider_ep != 0 {
+            let mut sniff = [0u8; 512];
+            if rd(0, 1, &mut sniff).is_ok() && sniff[0..8] == *veridian_shared::d2_contract::D2_MAGIC
+            {
+                match crate::d2::mount(provider_ep) {
+                    Some(()) => {
+                        on_mounted();
+                        crate::d2::serve(door)
+                    }
+                    None => {
+                        print("[VFS] FAIL reason=d2-mount
+");
+                        park()
+                    }
+                }
+            }
+        }
+    }
     match BlockVfsTransport::new(&mut *rd, &mut *wr) {
         Ok(transport) => {
             print("[D3] vfs server: mount ok\n");
@@ -342,7 +373,7 @@ fn mount_and_serve(
         Err(_) if tries_left > 1 => {
             print("[VFS] mount retry\n");
             yield_now();
-            mount_and_serve(rd, wr, tries_left - 1, on_mounted, door)
+            mount_and_serve(rd, wr, tries_left - 1, on_mounted, door, provider_ep)
         }
         Err(_) => {
             print("[VFS] FAIL reason=mount\n");

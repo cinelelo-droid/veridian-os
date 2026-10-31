@@ -145,6 +145,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "d2demo"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -633,6 +642,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "veridian-net"
+version = "0.1.0"
+
+[[package]]
 name = "veridian-shared"
 version = "0.1.0"
 
@@ -652,6 +665,7 @@ version = "0.1.0"
 dependencies = [
  "libveridian",
  "userland_rt",
+ "veridian-d2fs",
  "veridian-shared",
  "veridian-vfs-proto",
 ]

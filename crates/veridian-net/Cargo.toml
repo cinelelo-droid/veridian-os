@@ -1,0 +1,10 @@
+[package]
+name = "veridian-net"
+version = "0.1.0"
+edition = "2024"
+description = "no_std IPv4 network stack for the VeridianOS net service (Ethernet/ARP/IPv4/ICMP/UDP/TCP/DHCPv4/DNS) — pure state machines, host-testable, clock-injectable"
+
+[features]
+default = []
+
+[dependencies]
