@@ -1,0 +1,7 @@
+phase15 15.0 plan+workorder: R0.6 readiness phase — AMD-Vi audit + design questions. With R0.5 closed (RATIFIED-AMENDED §7.4, implementation CONFORMANT-AS-FIXED §7.5), the Track-B runtime gates are host-gated; Track D opens in parallel at audit/design level. PLAN-PHASE15 mirrors the Phase-12 role for R0.5: 15.1 inventory + gate-mapping audit against the nine IOMMU_STATE.md gates producing R0_6_AMDV_I_AUDIT.md and a named F-15-x gap list; 15.2 design-question extraction (DQ-1 DMA capability mediation, DQ-2 domain lifecycle vs the §9 teardown protocol, DQ-3 fault/recovery contract, DQ-4 interrupt-remapping boundary, DQ-5 Track-A prerequisites for the A+D-before-passthrough convergence); 15.3 UNRATIFIED policy-note skeleton (shared/src/r06_iommu_policy.rs) + threat-model DMA surface; 15.4 closure (IOMMU_STATE dispositions refreshed, roadmap R0.6 row updated, gap list to the architect). WORKORDER-PHASE15 carries the base state (head 8664c45), the corrected neutral-CWD landmine account, the forbidden list (no iommu-program enablement, no map/unmap, no passthrough, no new syscalls/caps/rights, no R0.5 contract changes), and the host-gated opens. RING0_ROADMAP next-phase paragraph updated: Track B waits on hardware evidence; Track D Phase 15 opens in parallel. Doc-only, zero code.
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

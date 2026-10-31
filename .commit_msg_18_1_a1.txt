@@ -1,0 +1,16 @@
+phase18 18.1 (A1): DmaDomain object model + creation surface
+
+- CapType::DmaDomain = 17; CapRights::DMA_DOMAIN_FAMILY = R|W|G|V.
+- Pin SYS_DMA_* 60-66 and SYS_ERR_DMA_* in both ABI twins.
+- Add unconditional kernel/src/dma_domain.rs: DmaDomainObject, lifecycle,
+  mapping/fault records, typed DmaDomainError.
+- Extend CapabilitySpace with bounded dma_domains registry and
+  dma_domain_create; authority-gated from tagged VirtioDevice grant or
+  Vm cap with WRITE and a valid CDT node; EXECUTE rejected at insert.
+- Add SYS_DMA_DOMAIN_CREATE dispatch; other DMA syscalls return
+  SYS_ERR_DMA_UNSUPPORTED in this step.
+- Add r06_iommu_a1 host tests covering discriminant, rights, creation
+  authority, capacity exhaustion, CDT invalidation, and object state.
+- Update PLAN-PHASE18.md ledger and sidecar.
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

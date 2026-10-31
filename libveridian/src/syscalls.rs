@@ -1,0 +1,1224 @@
+//! Syscall ABI and Wrappers for VeridianOS Userland
+
+use crate::types::*;
+use veridian_shared::syscall_abi::*;
+
+/// Raw syscall invocation.
+#[inline(always)]
+pub unsafe fn syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5: u64) -> u64 {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") num => ret,
+            inout("rdi") arg1 => _,
+            inout("rsi") arg2 => _,
+            inout("rdx") arg3 => _,
+            inout("r10") arg4 => _,
+            inout("r8") arg5 => _,
+            inout("r9") 0u64 => _,
+            // F-22-10 (22.4d): zero the extended/reserved inputs so a
+            // caller can never leak stale register values across the
+            // boundary; drop `preserves_flags` (the kernel does not
+            // guarantee flag preservation — conservative hygiene).
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    ret
+}
+
+/// Extended syscall with 7-argument ABI (R9 + R12 carry extended args).
+#[inline(always)]
+pub unsafe fn syscall7(
+    num: u64,
+    arg1: u64,
+    arg2: u64,
+    arg3: u64,
+    arg4: u64,
+    arg5: u64,
+    arg6: u64,
+    arg7: u64,
+) -> u64 {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") num => ret,
+            inout("rdi") arg1 => _,
+            inout("rsi") arg2 => _,
+            inout("rdx") arg3 => _,
+            inout("r10") arg4 => _,
+            inout("r8") arg5 => _,
+            inout("r9") arg6 => _,
+            inout("r12") arg7 => _,
+            // F-22-10 (22.4d): zero the remaining extended/reserved
+            // inputs; drop `preserves_flags` (conservative hygiene).
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    ret
+}
+
+/// Send an IPC message to an endpoint.
+#[inline(always)]
+pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
+    let extra_count = msg.info.length.saturating_sub(1) as u64;
+    let extra_ptr = if extra_count > 0 {
+        msg.words[1..].as_ptr() as u64
+    } else {
+        0
+    };
+    let extra_caps = msg.info.extra_caps as u64;
+    // Kernel ABI: R12 points at [u64; N] CPtrs, not Option<Capability>
+    // structs (same extraction as ipc_call).
+    let mut cptrs = [0u64; 3];
+    for i in 0..msg.info.extra_caps.min(3) {
+        if let Some(ref cap) = msg.cap_transfer[i] {
+            cptrs[i] = cap.object_ref;
+        }
+    }
+    let cptrs_ptr = if extra_caps > 0 {
+        cptrs.as_ptr() as u64
+    } else {
+        0
+    };
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_SEND => _,
+            inout("rdi") endpoint => _,
+            inout("rsi") msg.words[0] => _,
+            inout("rdx") msg.info.label => _,
+            inout("r10") extra_count => _,
+            inout("r8") extra_ptr => _,
+            inout("r9") extra_caps => _,
+            inout("r12") cptrs_ptr => _,
+            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+}
+
+/// Receive an IPC message from an endpoint.
+#[inline(always)]
+pub fn ipc_receive(endpoint: u64, out: &mut RecvOutput) -> u64 {
+    let mut word0: u64;
+    let mut _badge: u64;
+    let mut _sender_tid: u64;
+    let mut _label: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") endpoint => _badge,
+            inout("rsi") 0u64 => _sender_tid,
+            inout("rdx") 0u64 => _label,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
+/// Send a message and immediately wait for a reply (Call).
+#[inline(always)]
+// F-22-2 (22.4e): `window` is vestigial — the receive-window ABI input
+// (CALL R13 / REPLY_RECV R8 / RECV RDX) is reserved and ignored by the
+// kernel (pass 0). The parameter is kept for API compatibility.
+pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, _window: u64) {
+    let extra_count = msg.info.length.saturating_sub(1) as u64;
+    let extra_ptr = if extra_count > 0 {
+        msg.words[1..].as_ptr() as u64
+    } else {
+        0
+    };
+    let mut word0: u64;
+    let mut out_cap_slots_ptr: u64;
+    let extra_caps = msg.info.extra_caps as u64;
+
+    // Extract CPtr slot indices from cap_transfer into a flat u64 array.
+    // The kernel's resolve_send_caps expects a pointer to [u64; N] of CPtrs,
+    // not the full Option<Capability> structs.
+    let mut cptrs = [0u64; 3];
+    for i in 0..msg.info.extra_caps.min(3) {
+        if let Some(ref cap) = msg.cap_transfer[i] {
+            cptrs[i] = cap.object_ref;
+        }
+    }
+    let cptrs_ptr = if extra_caps > 0 {
+        cptrs.as_ptr() as u64
+    } else {
+        0
+    };
+
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => word0,
+            // RDI/RSI are NOT defined outputs of SYS_CALL — the reply
+            // delivers word0/label/caps in RAX/RDX/R9/R12 only, so badge
+            // and sender_tid have no reply meaning. Mapping the stale
+            // registers into out.badge/out.sender_tid produced garbage
+            // (slowpath echoed inputs, fastpath zeros). Zero them below.
+            in("rdi") endpoint,
+            in("rsi") msg.words[0],
+            inout("rdx") msg.info.label => out.label,
+            inout("r10") extra_count => _,
+            inout("r8") extra_ptr => _,
+            inout("r9") extra_caps => out.extra_caps_count,
+            inout("r12") cptrs_ptr => out_cap_slots_ptr,
+            inout("r13") 0u64 => _, // F-22-2: reserved — pass 0
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.badge = 0;
+    out.sender_tid = 0;
+    out.words[0] = word0; // Return value of SYS_CALL is word0
+    if out.extra_caps_count > 0 {
+        out.cap_slots[0] = out_cap_slots_ptr;
+    }
+}
+
+/// Receive an IPC message. F-22-2 (22.4e): the `window` argument is
+/// vestigial — the kernel receive-window input (RECV RDX) is reserved
+/// and ignored; this wrapper passes 0. Kept for API compatibility.
+#[inline(always)]
+pub fn ipc_receive_zero_copy(endpoint: u64, out: &mut RecvOutput, _window: *mut u8) -> u64 {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => ret,
+            inout("rdi") endpoint => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _, // F-22-2: reserved — pass 0
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            // R14 is the RecvOutput pointer per the kernel dispatcher —
+            // the stale RSI convention never delivered the out struct.
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+/// Reply to the last sender and immediately wait for the next message on an endpoint.
+#[inline(always)]
+pub fn ipc_reply_recv(
+    endpoint: u64,
+    msg: &MessageRegisters,
+    out: &mut RecvOutput,
+    _window: u64,
+) -> u64 {
+    // Kernel ABI (post-T9): the reply direction carries word0 + label +
+    // caps only — there is no extra-words channel, and R8 is reserved
+    // (was the receive window; F-22-2 removed it). Multi-word replies
+    // fail closed here instead of being silently dropped at the kernel
+    // boundary.
+    if msg.info.length > 1 {
+        return u64::MAX;
+    }
+    let mut badge: u64;
+    let mut msg_word0: u64;
+    let mut label: u64;
+    let mut sender_tid: u64;
+    let mut out_cap_slots_ptr: u64;
+    let extra_caps = msg.info.extra_caps as u64;
+
+    // Extract CPtr slot indices from cap_transfer into a flat u64 array.
+    let mut cptrs = [0u64; 3];
+    for i in 0..msg.info.extra_caps.min(3) {
+        if let Some(ref cap) = msg.cap_transfer[i] {
+            cptrs[i] = cap.object_ref;
+        }
+    }
+    let cptrs_ptr = if extra_caps > 0 {
+        cptrs.as_ptr() as u64
+    } else {
+        0
+    };
+
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_REPLY_RECV => msg_word0,
+            inout("rdi") endpoint => badge,
+            inout("rsi") msg.words[0] => sender_tid,
+            inout("rdx") msg.info.label => label,
+            in("r10") 0u64,
+            in("r8") 0u64, // F-22-2: reserved — pass 0
+            inout("r9") extra_caps => out.extra_caps_count,
+            inout("r12") cptrs_ptr => out_cap_slots_ptr,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+
+    out.badge = badge;
+    out.label = label;
+    out.sender_tid = sender_tid;
+    out.words[0] = msg_word0;
+    if out.extra_caps_count > 0 {
+        out.cap_slots[0] = out_cap_slots_ptr;
+    }
+
+    msg_word0
+}
+
+/// Current thread identifier.
+#[inline(always)]
+pub fn thread_id() -> u64 {
+    unsafe { syscall(SYS_THREAD_ID, 0, 0, 0, 0, 0) }
+}
+
+/// Initial user argument supplied when the current thread was created.
+#[inline(always)]
+pub fn thread_arg0() -> u64 {
+    unsafe { syscall(SYS_THREAD_ARG0, 0, 0, 0, 0, 0) }
+}
+
+/// Create a managed user thread bound to a TCB capability.
+#[inline(always)]
+pub fn tcb_create(tcb_cptr: u64, user_arg0: u64) -> u64 {
+    unsafe { syscall(SYS_TCB_CREATE, tcb_cptr, user_arg0, 0, 0, 0) }
+}
+
+/// Configure a managed user thread.
+#[inline(always)]
+pub fn tcb_configure(
+    tcb_cptr: u64,
+    entry: u64,
+    user_stack_top: u64,
+    vspace_root: u64,
+    cspace_root_cptr: u64,
+) -> u64 {
+    unsafe {
+        syscall(
+            SYS_TCB_CONFIGURE,
+            tcb_cptr,
+            entry,
+            user_stack_top,
+            vspace_root,
+            cspace_root_cptr,
+        )
+    }
+}
+
+/// Start a configured managed user thread.
+#[inline(always)]
+pub fn tcb_start(tcb_cptr: u64) -> u64 {
+    unsafe { syscall(SYS_TCB_START, tcb_cptr, 0, 0, 0, 0) }
+}
+
+/// Signal a notification object.
+#[inline(always)]
+pub fn signal(notification_cptr: u64, bits: u64) -> u64 {
+    unsafe { syscall(SYS_SIGNAL, notification_cptr, bits, 0, 0, 0) }
+}
+
+/// Wait for a notification object.
+#[inline(always)]
+pub fn wait(notification_cptr: u64) -> u64 {
+    unsafe { syscall(SYS_WAIT, notification_cptr, 0, 0, 0, 0) }
+}
+
+/// Set thread affinity mask. Kernel ABI (T7): RDI is the target's TCB
+/// capability CPtr (Write right required), NOT a thread id.
+#[inline(always)]
+pub fn set_affinity(tcb_cptr: u64, mask: u64) -> u64 {
+    unsafe { syscall(SYS_SET_AFFINITY, tcb_cptr, mask, 0, 0, 0) }
+}
+
+/// Map a Frame capability into the current VSpace.
+#[inline(always)]
+pub fn vspace_map_frame(frame_cptr: u64, vaddr: u64, map_flags: u64) -> u64 {
+    // Kernel ABI: RDI=frame_cptr, RSI=vspace_phys (0=self), RDX=vaddr, R10=flags
+    unsafe {
+        syscall(
+            SYS_VSPACE_MAP_FRAME,
+            frame_cptr,
+            0,         // RSI = 0 means "map into my own VSpace"
+            vaddr,     // RDX = target virtual address
+            map_flags, // R10 = FRAME_MAP_WRITE / FRAME_MAP_EXEC
+            0,
+        )
+    }
+}
+
+/// Request anonymous physical frames mapped contiguously into the caller's VSpace.
+#[inline(always)]
+pub fn request_heap(vaddr: u64, size: u64, map_flags: u64) -> u64 {
+    unsafe { syscall(SYS_VSPACE_MAP_ANON, vaddr, size, map_flags, 0, 0) }
+}
+
+/// Revoke the capability at `cptr` (root CNode slot) — removes it and every
+/// derivation from all CSpaces. Used by the loader to recycle grant slots
+/// after mappings are installed.
+#[inline(always)]
+pub fn cnode_revoke(cptr: u64) -> u64 {
+    unsafe { syscall(SYS_CNODE_REVOKE, cptr, 0, 0, 0, 0) }
+}
+
+/// Request anonymous physical frames mapped contiguously into the caller's VSpace.
+#[inline(always)]
+pub fn vspace_map_anon(vaddr: u64, size: u64, map_flags: u64) -> u64 {
+    request_heap(vaddr, size, map_flags)
+}
+
+/// Yield the current timeslice.
+#[inline(always)]
+pub fn yield_now() {
+    unsafe {
+        syscall(SYS_YIELD, 0, 0, 0, 0, 0);
+    }
+}
+
+/// Print a string to the kernel serial output.
+#[inline(always)]
+pub fn print(s: &str) {
+    unsafe {
+        syscall(SYS_PRINT, s.as_ptr() as u64, s.len() as u64, 0, 0, 0);
+    }
+}
+
+/// Setup VirtIO queue parameters via VirtioDevice capability.
+#[inline(always)]
+pub fn virtio_setup_queue(
+    cap_cptr: u64,
+    queue_idx: u16,
+    queue_size: u16,
+    desc_iova: u64,
+    avail_iova: u64,
+    used_iova: u64,
+) -> Result<u16, ()> {
+    let ret = unsafe {
+        syscall7(
+            SYS_VIRTIO_SETUP_QUEUE,
+            cap_cptr,
+            queue_idx as u64,
+            queue_size as u64,
+            desc_iova,
+            avail_iova,
+            used_iova,
+            0,
+        )
+    };
+    if ret == u64::MAX {
+        Err(())
+    } else {
+        Ok(ret as u16)
+    }
+}
+
+/// Notify VirtIO device queue.
+#[inline(always)]
+pub fn virtio_notify(cap_cptr: u64, queue_idx: u16) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_NOTIFY, cap_cptr, queue_idx as u64, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}
+
+/// Read ISR status byte.
+#[inline(always)]
+pub fn virtio_read_isr(cap_cptr: u64) -> Result<u8, ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_READ_ISR, cap_cptr, 0, 0, 0, 0) };
+    if ret == u64::MAX {
+        Err(())
+    } else {
+        Ok(ret as u8)
+    }
+}
+
+/// Get VirtIO device status.
+#[inline(always)]
+pub fn virtio_get_status(cap_cptr: u64) -> Result<u8, ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_GET_STATUS, cap_cptr, 0, 0, 0, 0) };
+    if ret == u64::MAX {
+        Err(())
+    } else {
+        Ok(ret as u8)
+    }
+}
+
+/// Set VirtIO device status.
+#[inline(always)]
+pub fn virtio_set_status(cap_cptr: u64, status: u8) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_SET_STATUS, cap_cptr, status as u64, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}
+
+/// Map an authorized DMA buffer range via VirtioDevice capability.
+#[inline(always)]
+pub fn virtio_dma_map(cap_cptr: u64, vaddr: u64, len: u64, perms: u64) -> Result<u64, ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_DMA_MAP, cap_cptr, vaddr, len, perms, 0) };
+    if ret == u64::MAX { Err(()) } else { Ok(ret) }
+}
+
+/// Unmap an authorized DMA buffer range via VirtioDevice capability.
+#[inline(always)]
+pub fn virtio_dma_unmap(cap_cptr: u64, iova: u64, len: u64) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_DMA_UNMAP, cap_cptr, iova, len, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}
+
+/// Ask the broker handoff table to mint the VirtioDevice capability for
+/// `device_handle` into `slot` of the CNode addressed by `cnode_cptr`.
+#[inline(always)]
+pub fn virtio_bind(cnode_cptr: u64, slot: u64, device_handle: u64) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_BIND, cnode_cptr, slot, 0, device_handle, 0) };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}
+
+/// Report the driver's local round-trip verdict to the kernel. `checksum`
+/// must be FNV-1a over the full 512-byte data buffer; the kernel re-computes
+/// it before accepting any PASS.
+#[inline(always)]
+pub fn virtio_roundtrip_result(
+    cap_cptr: u64,
+    verdict: u64,
+    used_idx: u64,
+    checksum: u64,
+) -> Result<(), ()> {
+    let ret = unsafe {
+        syscall(
+            SYS_VIRTIO_ROUNDTRIP_RESULT,
+            cap_cptr,
+            verdict,
+            used_idx,
+            checksum,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}
+
+// ── R0.5 common virtualization ABI (Phase 14) ──────────────────────────
+
+/// Create a `Vm` under a `VM_HOSTING` `Authority` capability (cap type
+/// 18, grant class 1 — kernel-issued via `SYS_DEVICE_CLAIM`, R0.8 §6 /
+/// R0_E1 row 50; must carry `WRITE`).  On success, returns the selected
+/// backend (`VM_BACKEND_VMX`/`VM_BACKEND_SVM`) and installs the `Vm`
+/// cap at `dest_slot` of the root CNode.
+#[inline(always)]
+pub fn vm_create(authority_cptr: u64, dest_slot: u64, backend_hint: u64) -> Result<u64, u64> {
+    let ret = unsafe { syscall(SYS_VM_CREATE, authority_cptr, 0, dest_slot, backend_hint, 0) };
+    // The VM error band runs SYS_ERR_VM_INVALID (u64::MAX-5) upward —
+    // SYS_ERR_VM_DENIED/INVALID are numerically BELOW UNSUPPORTED, so a
+    // `>= SYS_ERR_VM_UNSUPPORTED` check would leak them into Ok().
+    if ret >= SYS_ERR_VM_INVALID {
+        Err(ret)
+    } else {
+        Ok(ret)
+    }
+}
+
+/// Create a `Vcpu` from a `Vm` capability (must hold `WRITE`).
+/// Installs the `Vcpu` cap at `dest_slot` of the root CNode.
+#[inline(always)]
+pub fn vcpu_create(vm_cptr: u64, dest_slot: u64) -> Result<u64, u64> {
+    let ret = unsafe { syscall(SYS_VCPU_CREATE, vm_cptr, 0, dest_slot, 0, 0) };
+    // Same band fix as vm_create: typed SYS_ERR_VM_* failures must not
+    // be mistaken for a vcpu index.
+    if ret >= SYS_ERR_VM_INVALID {
+        Err(ret)
+    } else {
+        Ok(ret)
+    }
+}
+
+/// Run a `Vcpu` until the next `VmExit`.  On success, returns the exit
+/// kind in `exit_out` and the raw register-delivered payload in
+/// `payload0`/`payload1`.
+#[inline(always)]
+pub fn vcpu_run(
+    vcpu_cptr: u64,
+    exit_out: &mut u64,
+    payload0: &mut u64,
+    payload1: &mut u64,
+) -> Result<(), u64> {
+    let mut ret: u64;
+    let mut rdx: u64 = 0;
+    let mut r8: u64 = 0;
+    let mut r9: u64 = 0;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_VCPU_RUN => ret,
+            in("rdi") vcpu_cptr,
+            lateout("rdx") rdx,
+            lateout("r8") r8,
+            lateout("r9") r9,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags),
+        );
+    }
+    *exit_out = rdx;
+    *payload0 = r8;
+    *payload1 = r9;
+    if ret == 0 {
+        Ok(())
+    } else {
+        Err(ret)
+    }
+}
+
+/// Cooperatively pause a `Vcpu`.  The pause is consumed at the next
+/// `vcpu_run` entry.
+#[inline(always)]
+pub fn vcpu_pause(vcpu_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_VCPU_PAUSE, vcpu_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Map a 4 KiB backing `Frame` into a `GuestMemory` at `gpa`.
+/// `perms` is a bitmask of `GMAP_PERM_*`.
+#[inline(always)]
+pub fn gmem_map(gmem_cptr: u64, frame_cptr: u64, gpa: u64, perms: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_GMEM_MAP, gmem_cptr, frame_cptr, gpa, perms, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Unmap a 4 KiB guest-physical page from a `GuestMemory`.
+#[inline(always)]
+pub fn gmem_unmap(gmem_cptr: u64, gpa: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_GMEM_UNMAP, gmem_cptr, gpa, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Inject a pending interrupt vector into a `Vm`.
+#[inline(always)]
+pub fn vm_inject_interrupt(vm_cptr: u64, vector: u8) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_VM_INJECT_INTERRUPT, vm_cptr, vector as u64, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Set an MSR intercept on a `Vm`.  `flags` are `MSR_INTERCEPT_*`.
+#[inline(always)]
+pub fn vm_set_msr_intercept(vm_cptr: u64, msr: u32, flags: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_VM_SET_MSR_INTERCEPT, vm_cptr, msr as u64, flags, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Set an I/O intercept on a `Vm`.  `flags` are `IO_INTERCEPT_*`.
+#[inline(always)]
+pub fn vm_set_io_intercept(vm_cptr: u64, port: u16, flags: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_VM_SET_IO_INTERCEPT, vm_cptr, port as u64, flags, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Derive the one-per-`Vm` `GuestMemory` capability and install it at
+/// `dest_slot` of the root CNode.
+#[inline(always)]
+pub fn vm_derive_gmem(vm_cptr: u64, dest_slot: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_VM_DERIVE_GMEM, vm_cptr, 0, dest_slot, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Retype a 4 KiB frame from an `Untyped` cap.
+#[inline(always)]
+pub fn retype(
+    untyped_cptr: u64,
+    dest_slot: u64,
+    obj_type: u64,
+    size_bits: u64,
+    count: u64,
+) -> u64 {
+    unsafe { syscall(SYS_RETYPE, untyped_cptr, dest_slot, obj_type, size_bits, count) }
+}
+
+// ── R0.8 device/broker block (Phase 24.3) ────────────────────────────
+
+/// Pack a `SYS_DEVICE_CLAIM` target for `device_claim` (R0_E1 §3.7 row
+/// 70): `ns<<56 | id` — ns is `DEVICE_NS_*`, id is the record id
+/// (PCI-BDF `bus<<16|dev<<11|fn<<8`; platform/authority record id).
+/// Bits 55:48 must stay zero here — the kernel rejects them.
+#[inline(always)]
+pub const fn device_claim_target(namespace: u64, id: u64) -> u64 {
+    (namespace << 56) | (id & 0xFFFF_FFFF_FFFF)
+}
+
+/// `SYS_DEVICE_CLAIM` — claim a device's whole declared resource set
+/// into `target_cnode_cptr`'s window at `base_slot`, depositing the
+/// `BROKER_FACING` claim-anchor `Authority` cap at `anchor_slot` of the
+/// caller's root CNode. `access` is `CLAIM_ACCESS_*` (Shared resolves
+/// like Exclusive, R0.8 §1.5).
+///
+/// On success returns `Ok(claim_generation)` — the generation stamps
+/// every installed cap's binding and the ownership record. On failure
+/// returns the raw syscall result: a typed `SYS_ERR_DEVICE_*` /
+/// `SYS_ERR_CLAIM_INVALID` value, or `u64::MAX` for cap/rights
+/// plumbing failures.
+#[inline(always)]
+pub fn device_claim(
+    packed_target: u64,
+    target_cnode_cptr: u64,
+    base_slot: u64,
+    access: u64,
+    anchor_slot: u64,
+) -> Result<u32, u64> {
+    let mut ret: u64;
+    let mut generation: u64 = 0;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_DEVICE_CLAIM => ret,
+            inout("rdi") packed_target => _,
+            inout("rsi") target_cnode_cptr => _,
+            inout("rdx") base_slot => generation,
+            inout("r10") access => _,
+            inout("r8") anchor_slot => _,
+            // Reserved-zero registers (F-22-10 hygiene + the row-70
+            // contract): R9 and R12–R15 must read zero at dispatch.
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    if ret == 0 {
+        Ok(generation as u32)
+    } else {
+        Err(ret)
+    }
+}
+
+// ── R0.8 driver-domain / VMM consuming surface (Phase 24.5e — F-22-9) ──
+//
+// The F-22-9 deferral (contract §9): every verb a driver domain or VMM
+// calls gets a typed wrapper here. Conventions match the rest of the
+// file — `syscall`/`syscall7` zero the unused extended/reserved inputs
+// (F-22-10), `Ok` on the contract's success return, `Err(raw)` carrying
+// the typed error band (`SYS_ERR_DMA_*`/`SYS_ERR_VM_*`/`u64::MAX`).
+
+// ── CSpace derivation (rows 7/21/22) ─────────────────────────────────
+//
+// Device-resource caps stay inside their OwningRoot's CSpace
+// (R0.8 §1.4): these verbs are the legal intra-domain delegation path.
+// `cnode_mint` is also the IRQ range-subdivision door — a multi-line
+// Interrupt cap must be mint-split into singletons before
+// `interrupt_bind` (R0.8 §5 singleton row).
+
+/// Copy `src_cptr` into `dest_slot` of the CNode addressed by
+/// `dest_cnode_cptr` (root-CNode CPtr 0 = own root). Source needs GRANT;
+/// the clone keeps rights + badge and lands as a CDT child.
+#[inline(always)]
+pub fn cnode_copy(src_cptr: u64, dest_cnode_cptr: u64, dest_slot: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_CNODE_COPY, src_cptr, dest_cnode_cptr, dest_slot, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Mint a derived cap at `dest_slot` of `dest_cnode_cptr`: rights are
+/// `src.rights ∩ new_rights`, plus `badge`. For `IoPort`/`Interrupt`
+/// caps a non-zero badge is **range subdivision** encoding
+/// `child_start | child_end << 16` — the mechanism R0.8 §5 requires to
+/// turn a multi-line Interrupt range into bindable singletons.
+#[inline(always)]
+pub fn cnode_mint(
+    src_cptr: u64,
+    dest_cnode_cptr: u64,
+    dest_slot: u64,
+    new_rights: u64,
+    badge: u64,
+) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall(
+            SYS_CNODE_MINT,
+            src_cptr,
+            dest_cnode_cptr,
+            dest_slot,
+            new_rights,
+            badge,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Move `src_cptr` into `dest_slot` of `dest_cnode_cptr`; the source
+/// slot is cleared. Same ownership gate as copy/mint.
+#[inline(always)]
+pub fn cnode_move(src_cptr: u64, dest_cnode_cptr: u64, dest_slot: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_CNODE_MOVE, src_cptr, dest_cnode_cptr, dest_slot, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Root CNode radix bits (12 — the 4096-slot boot CSpace contract).
+#[inline(always)]
+pub fn cspace_root_radix() -> u64 {
+    unsafe { syscall(SYS_CSPACE_ROOT_RADIX, 0, 0, 0, 0, 0) }
+}
+
+// ── Frame mappings (rows 8–10) ────────────────────────────────────────
+//
+// Distinct from row 30 `VSPACE_MAP_FRAME`: row 8 maps a `Frame` into the
+// caller's own VSpace and can express read-only mappings (it gates READ
+// up front); row 30 takes a target VSpace and accepts `Frame`/`IoMem`
+// with WRITE (the driver-domain MMIO path).
+
+/// Map a `Frame` cap into the caller's VSpace at `vaddr` with `flags`
+/// (`FRAME_MAP_WRITE`/`FRAME_MAP_EXEC`/`FRAME_MAP_WC`; W^X enforced).
+#[inline(always)]
+pub fn frame_map(frame_cptr: u64, vaddr: u64, flags: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_FRAME_MAP, frame_cptr, vaddr, flags, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Unmap a `Frame` cap's mappings; returns the unmapped vaddr.
+#[inline(always)]
+pub fn frame_unmap(frame_cptr: u64) -> Result<u64, u64> {
+    let ret = unsafe { syscall(SYS_FRAME_UNMAP, frame_cptr, 0, 0, 0, 0) };
+    if ret == u64::MAX { Err(ret) } else { Ok(ret) }
+}
+
+/// Re-protect a `Frame` mapping to `new_flags` (same rights gating as
+/// `frame_map`; REVOKE needed for non-owner mappings).
+#[inline(always)]
+pub fn frame_protect(frame_cptr: u64, new_flags: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_FRAME_PROTECT, frame_cptr, new_flags, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+// ── VSpace (rows 29–30) ───────────────────────────────────────────────
+
+/// Create a new VSpace registered to the caller's root; returns the new
+/// PML4 physical address used as `vspace_phys`/`vspace_root` elsewhere.
+#[inline(always)]
+pub fn vspace_create() -> Result<u64, u64> {
+    let ret = unsafe { syscall(SYS_VSPACE_CREATE, 0, 0, 0, 0, 0) };
+    if ret == u64::MAX { Err(ret) } else { Ok(ret) }
+}
+
+/// Full form of `vspace_map_frame`: map `frame_cptr` (Frame or IoMem,
+/// WRITE required) into the VSpace whose PML4 root is `vspace_phys`
+/// (`0` = caller's own VSpace; a foreign vspace must be owned or
+/// TCB-authorized). This is the driver-domain MMIO door — claimed IoMem
+/// caps map through here.
+#[inline(always)]
+pub fn vspace_map_frame_into(
+    frame_cptr: u64,
+    vspace_phys: u64,
+    vaddr: u64,
+    map_flags: u64,
+) -> Result<(), u64> {
+    // Kernel ABI: RDI=frame_cptr, RSI=vspace_phys (0=self), RDX=vaddr, R10=flags
+    let ret = unsafe {
+        syscall(
+            SYS_VSPACE_MAP_FRAME,
+            frame_cptr,
+            vspace_phys,
+            vaddr,
+            map_flags,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+// ── TCB lifecycle (rows 12–16, 20) ────────────────────────────────────
+//
+// The recovery-loop surface beside the fault model below: a supervisor
+// domain binds, suspends/resumes, and deletes managed threads.
+
+/// Bind a `Tcb` cap to the calling thread.
+#[inline(always)]
+pub fn tcb_bind_current(tcb_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_BIND_CURRENT, tcb_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Bind a `Tcb` cap to an existing live thread id.
+#[inline(always)]
+pub fn tcb_bind_thread(tcb_cptr: u64, target_tid: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_BIND_THREAD, tcb_cptr, target_tid, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Set a bound `Tcb`'s scheduling priority (0..=255).
+#[inline(always)]
+pub fn tcb_set_priority(tcb_cptr: u64, priority: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_SET_PRIORITY, tcb_cptr, priority, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Suspend a bound `Tcb`; cancels in-flight blocking IPC first.
+#[inline(always)]
+pub fn tcb_suspend(tcb_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_SUSPEND, tcb_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Resume a suspended bound `Tcb`.
+#[inline(always)]
+pub fn tcb_resume(tcb_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_RESUME, tcb_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Delete the thread bound to a `Tcb` cap and unbind the TCB object.
+#[inline(always)]
+pub fn tcb_delete(tcb_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_DELETE, tcb_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+// ── Fault model (rows 26–28) — the recovery loop ─────────────────────
+//
+// Install the per-TCB handler endpoint once; on a fault the kernel
+// delivers `label=vector`, `words[0..4]=[rip, fault_addr, error_code,
+// rflags]` there (`RecvOutput.sender_tid` = faulted tid) and parks the
+// thread in `Faulted`. The loop reads the snapshot and replies with one
+// of the `FAULT_REPLY_*` actions.
+
+/// Install `ep_cptr` (Endpoint+WRITE) as the fault-handler endpoint for
+/// the thread bound to `tcb_cptr`.
+#[inline(always)]
+pub fn tcb_set_fault_handler(tcb_cptr: u64, ep_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_SET_FAULT_HANDLER, tcb_cptr, ep_cptr, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Copy the pending `FaultSnapshotAbi` of the thread bound to
+/// `tcb_cptr` into `out`. Fails when no fault is pending. All
+/// non-pointer argument registers must be zero at dispatch — the
+/// `syscall` path passes only RDI/RSI and zeroes the rest.
+#[inline(always)]
+pub fn tcb_fault_get_snapshot(tcb_cptr: u64, out: &mut FaultSnapshotAbi) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall(
+            SYS_TCB_FAULT_GET_SNAPSHOT,
+            tcb_cptr,
+            out as *mut FaultSnapshotAbi as u64,
+            0,
+            0,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// `SYS_TCB_FAULT_REPLY` — raw action form (contract §6). `action` is
+/// `FAULT_REPLY_*`; the remaining arguments map to RDX/R10/R8/R9/R12 in
+/// order and must be zero when the action does not consume them (the
+/// kernel fail-closes on non-zero reserved arguments).
+#[inline(always)]
+pub fn tcb_fault_reply(
+    tcb_cptr: u64,
+    action: u64,
+    rdx_arg: u64,
+    r10_arg: u64,
+    r8_arg: u64,
+    r9_arg: u64,
+    r12_arg: u64,
+) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall7(
+            SYS_TCB_FAULT_REPLY,
+            tcb_cptr,
+            action,
+            rdx_arg,
+            r10_arg,
+            r8_arg,
+            r9_arg,
+            r12_arg,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// `FAULT_REPLY_RESTART` — faulted → `Inactive`; the thread needs an
+/// explicit reconfigure/start before it runs again.
+#[inline(always)]
+pub fn tcb_fault_reply_restart(tcb_cptr: u64) -> Result<(), u64> {
+    tcb_fault_reply(tcb_cptr, FAULT_REPLY_RESTART, 0, 0, 0, 0, 0)
+}
+
+/// `FAULT_REPLY_RESUME` — faulted → `Ready`, retrying the faulted
+/// context unchanged.
+#[inline(always)]
+pub fn tcb_fault_reply_resume(tcb_cptr: u64) -> Result<(), u64> {
+    tcb_fault_reply(tcb_cptr, FAULT_REPLY_RESUME, 0, 0, 0, 0, 0)
+}
+
+/// `FAULT_REPLY_RESTART_AT` — rebuild the user context at `new_rip`
+/// (user-canonical, non-zero) and transition to `Ready`.
+#[inline(always)]
+pub fn tcb_fault_reply_restart_at(tcb_cptr: u64, new_rip: u64) -> Result<(), u64> {
+    tcb_fault_reply(tcb_cptr, FAULT_REPLY_RESTART_AT, new_rip, 0, 0, 0, 0)
+}
+
+/// `FAULT_REPLY_PATCH_CONTEXT` — patch selected snapshot fields per
+/// `mask` (`FAULT_PATCH_*`) and transition to `Ready`. An argument for
+/// an unselected field must be `0`.
+#[inline(always)]
+pub fn tcb_fault_reply_patch_context(
+    tcb_cptr: u64,
+    mask: u64,
+    rip: u64,
+    rsp: u64,
+    rflags: u64,
+    rax: u64,
+) -> Result<(), u64> {
+    tcb_fault_reply(
+        tcb_cptr,
+        FAULT_REPLY_PATCH_CONTEXT,
+        mask,
+        rip,
+        rsp,
+        rflags,
+        rax,
+    )
+}
+
+// ── IRQ + I/O port (rows 31–32, 36) ───────────────────────────────────
+//
+// The driver-domain IRQ protocol (contract §7): `interrupt_bind` a
+// singleton Interrupt cap to a Notification, drain deliveries with
+// `wait`, re-arm the line with `irq_ack` (mask-on-arrival → ack).
+
+/// Install `ioport_cptr`'s port range on the TCB bound to `tcb_cptr`
+/// (max 4 ranges, idempotent). Tcb+WRITE + isolation; IoPort+READ.
+#[inline(always)]
+pub fn ioport_enable(tcb_cptr: u64, ioport_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_IOPORT_ENABLE, tcb_cptr, ioport_cptr, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Bind the singleton IRQ named by `interrupt_cptr` to
+/// `notification_cptr`; deliveries signal the notification with
+/// `badge` as the bits word. Interrupt+READ; Notification+WRITE.
+/// The cap's range must be exactly one line — subdivide multi-line
+/// ranges with `cnode_mint` first (R0.8 §5).
+#[inline(always)]
+pub fn interrupt_bind(
+    interrupt_cptr: u64,
+    notification_cptr: u64,
+    badge: u64,
+) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall(
+            SYS_INTERRUPT_BIND,
+            interrupt_cptr,
+            notification_cptr,
+            badge,
+            0,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Acknowledge (unmask) the bound line of singleton `interrupt_cptr`
+/// after the handler drained the notification.
+#[inline(always)]
+pub fn irq_ack(interrupt_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_IRQ_ACK, interrupt_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+// ── DMA domains (rows 60–66) ──────────────────────────────────────────
+//
+// Typed `SYS_ERR_DMA_*` band (`u64::MAX-6 ..= u64::MAX-8`) plus generic
+// `u64::MAX` for cap-plumbing failures; `Err` carries the raw code.
+
+/// Create a `DmaDomain` from an `Authority` cap with grant class
+/// `AUTHORITY_GRANT_DEVICE_DMA` or `AUTHORITY_GRANT_VM_HOSTING` (or a
+/// `Vm` cap, WRITE), installed at `dest_slot` of the CNode addressed by
+/// `dest_cnode_cptr` (`0` = own root). Returns the 1-based domain id.
+#[inline(always)]
+pub fn dma_domain_create(
+    authority_cptr: u64,
+    dest_cnode_cptr: u64,
+    dest_slot: u64,
+) -> Result<u64, u64> {
+    let ret = unsafe {
+        syscall(
+            SYS_DMA_DOMAIN_CREATE,
+            authority_cptr,
+            dest_cnode_cptr,
+            dest_slot,
+            0,
+            0,
+        )
+    };
+    // Error band check mirrors vm_create: a valid domain id is a small
+    // 1-based index; every reachable failure is `SYS_ERR_DMA_*` or
+    // `u64::MAX`, all `>= SYS_ERR_DMA_INVALID`.
+    if ret >= SYS_ERR_DMA_INVALID {
+        Err(ret)
+    } else {
+        Ok(ret)
+    }
+}
+
+/// Cooperative pre-revocation quiesce — the DMA teardown ordering rule
+/// (R0.8 §4.2: quiesce + containment precede `Revoked`).
+#[inline(always)]
+pub fn dma_domain_quiesce(domain_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_DMA_DOMAIN_QUIESCE, domain_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Map `frame_cptr` into `domain_cptr` at `iova` for `len` bytes with
+/// `perms` (DMA read/write bits). **Argument order is the ratified
+/// non-obvious one (R0.6 §2.6, F-6): RSI=iova precedes RDX=frame_cptr —
+/// do not transpose** (pinned by `abi_gates`). iova+len page-aligned,
+/// nonzero, non-overlapping, `len <= frame size`.
+#[inline(always)]
+pub fn dma_map(
+    domain_cptr: u64,
+    iova: u64,
+    frame_cptr: u64,
+    len: u64,
+    perms: u64,
+) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall(
+            SYS_DMA_MAP,
+            domain_cptr,
+            iova, // RSI — iova (ratified order; not the frame)
+            frame_cptr, // RDX — frame_cptr
+            len,
+            perms,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Remove the mapping at `iova` for `len` bytes from `domain_cptr`.
+#[inline(always)]
+pub fn dma_unmap(domain_cptr: u64, iova: u64, len: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_DMA_UNMAP, domain_cptr, iova, len, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Attach `device_cptr` (a `VirtioDevice`+READ device handle) to
+/// `domain_cptr`. The device argument travels in **R8** (contract §3.6
+/// item 10). Host/virtio+broker profile only — other builds return
+/// `SYS_ERR_DMA_UNSUPPORTED`.
+#[inline(always)]
+pub fn dma_attach_device(domain_cptr: u64, device_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_DMA_ATTACH_DEVICE, domain_cptr, 0, 0, 0, device_cptr) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Detach `device_cptr` from `domain_cptr` (device cptr in R8 as in
+/// `dma_attach_device`).
+#[inline(always)]
+pub fn dma_detach_device(domain_cptr: u64, device_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_DMA_DETACH_DEVICE, domain_cptr, 0, 0, 0, device_cptr) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Fetch the recorded DMA fault of `domain_cptr`, if any. On success
+/// returns `(reason, iova, device_attachment_id)` — the register
+/// outputs RSI/RDX/R10 (contract §3.6 item 8). `Err(u64::MAX)` means no
+/// fault is recorded; a typed `SYS_ERR_DMA_*` is a real failure.
+#[inline(always)]
+pub fn dma_domain_getfault(domain_cptr: u64) -> Result<(u64, u64, u64), u64> {
+    let mut ret: u64;
+    let mut reason: u64 = 0;
+    let mut iova: u64 = 0;
+    let mut device_attachment_id: u64 = 0;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_DMA_DOMAIN_GETFAULT => ret,
+            in("rdi") domain_cptr,
+            lateout("rsi") reason,
+            lateout("rdx") iova,
+            lateout("r10") device_attachment_id,
+            // F-22-10 (22.4d): zero the extended/reserved inputs the
+            // outputs don't claim so no caller state leaks across.
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    if ret == 0 {
+        Ok((reason, iova, device_attachment_id))
+    } else {
+        Err(ret)
+    }
+}
+
+// ── Scheduling policy (rows 35, 37) — SystemManager surface ──────────
+//
+// Not part of the driver-domain/VMM consuming set; wrapped for surface
+// completeness (F-22-9 closure).
+
+/// Inject a dynamic scheduling `PolicyRules` update through a
+/// `Policy`+WRITE cap (`policy_cptr`). `rules` is read through a user
+/// pointer (RSI).
+#[inline(always)]
+pub fn policy_inject(policy_cptr: u64, rules: &PolicyRules) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall(
+            SYS_POLICY_INJECT,
+            policy_cptr,
+            rules as *const PolicyRules as u64,
+            0,
+            0,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Migrate thread `target_tid` to `target_cpu` under a `Policy`+WRITE
+/// cap.
+#[inline(always)]
+pub fn tcb_migrate(policy_cptr: u64, target_tid: u64, target_cpu: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_MIGRATE, policy_cptr, target_tid, target_cpu, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Exit the current process.  This syscall does not return on success.
+#[inline(always)]
+pub fn process_exit() -> ! {
+    unsafe {
+        syscall(SYS_PROCESS_EXIT, 0, 0, 0, 0, 0);
+    }
+    // If the kernel unexpectedly returns, hang rather than running off
+    // the end of a diverging function.
+    loop {
+        unsafe { core::arch::asm!("hlt", options(nomem, nostack)) };
+    }
+}

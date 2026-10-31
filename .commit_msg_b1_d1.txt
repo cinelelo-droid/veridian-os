@@ -1,0 +1,20 @@
+phase17 17.4 (Track D): Phase-17 closure — state docs, roadmap, §6.7 addendum.
+
+- Update docs/ring0/IOMMU_STATE.md with a Phase-17 Track-A delivery section
+  documenting the three prerequisites (stable BDF identity, pure
+  IommuAssignmentPolicy, and broker may_be_assigned) and reaffirming that
+  per-device DTE, map/unmap, fault handling, IR, and passthrough remain
+  closed and host-gated.
+
+- Update docs/ring0/RING0_ROADMAP.md: refresh "Próxima fase recomendada",
+  add status rows for Phase 15, 16, and 17, and state that the next phase
+  is the R0.6 implementation of the DmaDomain surface.
+
+- Add a marked §6.7.1 implementation addendum to
+  docs/ring0/R0_6_IOMMU_DESIGN.md with per-item delivery status. The
+  ratified §6.1-§6.9 body remains unchanged.
+
+- Update PLAN-PHASE17.md ledger (17.2, 17.3, 17.4 done) and add the
+  17.4-d1-closure sidecar.
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

@@ -1,0 +1,71 @@
+# PLAN-PHASE25 — R0.7 (Intel VT-d) implementation track
+
+**Base:** `hoplite/parion-f1e092d0` @ `1d464b2b`
+(phase24 24.4 — ownership gates). **Track:** R0.7 — Intel VT-d —
+"mesmos gates + hardware → Passthrough" (RING0_ROADMAP row).
+
+**Why now:** Phase 24.5b has closed (recovery probe → authorized DMA
+activation); the R0.6 contract is RATIFIED-AMENDED and every
+backend-agnostic software surface (CapType::DmaDomain=17, syscalls
+60–66, quiesce/fault surfaces, ownership gates) already exists. R0.7's
+gate needs an Intel backend design + implementation + evidence —
+starting from the Phase-25.1 audit (`docs/ring0/R0_7_VTD_SURFACE_AUDIT.md`).
+
+**What Phase 25 produces:** the rulings below, then a VT-d backend
+that satisfies the same R0.6 gate set on Intel hardware/emulation:
+DMAR-driven unit discovery joined to the Phase-24 inventory,
+root/context programming, per-domain/IOVA invalidation, interrupt
+remapping, hardware-fault drain into `DmaDomainObject`, and the
+attach/detach path — each host-doable piece landed before its
+hardware-gated evidence.
+
+Rulings marked *(provisional — architect owns)* are this plan's best
+read of the audit; they need architect confirmation before
+implementation steps start.
+
+| ID | Ruling (provisional unless ratified) |
+|---|---|
+| P25-R1 | Contract: no R0.6 re-ratification. VT-d implements the existing contract; the bilingual wording ("DTE (AMD) or context entry (Intel)") already covers it. |
+| P25-R2 | Legacy-mode root/context first; scalable mode + extended context deferred behind `ECAP.ECS` probe (DQ-25-1). |
+| P25-R3 | Per-bus context tables (spec topology); the shared-single-context-page model is a defect to fix, not a design (GAP-25-2). |
+| P25-R4 | Invalidation scope = domain-scoped (DID) with page-selective (PSI) where `CAP.PSI`/`ECAP` allows; global is §5.5 fallback only (GAP-25-1). DID source = cap's `iommu_domain`. |
+| P25-R5 | Interrupt remapping implemented before any attach succeeds — `ECAP.IR` → IRTE table → `GCMD.IRE`; the §5.1 gate already exists at the syscall layer (GAP-25-3). |
+| P25-R6 | DMAR→inventory join authors `DeviceResources.dma_scope` per PCI endpoint; scope-exactness enforced via `covers()`/`resolve_protection`, not segment-or-include-all (GAP-25-6/9). |
+| P25-R7 | RMRR → deny-list policy in the assignment gate + documented preserve; identity-mapping deferred unless a target device requires it (DQ-25-6). |
+| P25-R8 | Fault drain = polled pass (no IRQ route in this phase — GAP-23-5 precedent): FSTS/FRCD → `DmaFault` → `fault_log` → quarantine coupling (DQ-25-7). |
+| P25-R9 | `intel_encoding.rs` pure module mirrors `amd_encoding.rs` before any gated MMIO path touches the formats (GAP-25-8). |
+| P25-R10 | Single-vendor invariants: `allocate_domain_root`, `attach_and_program_device`, `verify_domain_translation` resolve per-device unit→backend, never "any-Intel" (GAP-25-7). Both-tables posture matches the adapter's fail-closed rule unless the architect overrides (DQ-25-4). |
+
+## Ledger
+
+| Step | Description | Status | Commit |
+|---|---|---|---|
+| 25.1 | VT-d surface/design-prep audit memo | ✅ done | this commit |
+
+## Steps
+
+| Step | Description | Doability | Depends on |
+|---|---|---|---|
+| 25.2 | `intel_encoding.rs` pure encoders: root/context entries (legacy + extended shape), SLPT PTE, CCMD/IOTLB descriptors (domain + PSI), IRTE, FRCD decode, CAP/ECAP field extraction. Golden-vector host tests. | host | — |
+| 25.3 | CAP/ECAP capability probing: decode SAGAW/ND/PSI/NFR/FRIO/IR/ECS at discover; cache per unit (`IommuUnit`/`IommuUnitTables` extension per DQ-25-9); AW selection + DID width consumed by P25-R4/R2. | host (decode+policy); probe itself gated | 25.2 |
+| 25.4 | Per-bus context-table model + scope-exact unit selection (`covers()`); per-device-unit backend resolution replacing the three "any-Intel" picks. | host | 25.2 |
+| 25.5 | Invalidation-scope implementation: domain-scoped (DID) + PSI descriptors via the new encoders; `flush_domain`/context-program/`map_unmap` call sites; global retained as fallback. | encoders+logic host; completion gated | 25.3, 25.4 |
+| 25.6 | DMAR→inventory join: DMAR scopes → `DeviceScope` authoring path (lift MULTISCOPE-REDUCTION-1 or express all scopes), PCI endpoint entry into `device_tree`, `resolve_protection` per-device coverage; claim path mints `Authority(DeviceDma)` from populated scopes. | host | — (parallel) |
+| 25.7 | RMRR policy: deny-list in `IommuAssignmentInput`/policy evaluation; fail-closed verdict for RMRR-covered devices unless identity-map policy exists. | host | 25.6 |
+| 25.8 | Interrupt-remapping data model + gate: IRTE table type in `IommuUnitTables`, source-id→IRTE indexing, IR-table alloc/enable sequence (`GCMD.IRE`), attach gate re-pointed from refuse to check IR state. | host model; enable gated | 25.2 |
+| 25.9 | Hardware-fault drain: polled FSTS/FRCD → `DmaFault` translation → `DmaDomainObject.fault_log` + storm budget + clear/ack per §4.5. | mapping host; delivery gated | 25.3 |
+| 25.10 | Attach/detach Intel path: coverage → broker policy → IR check → `program_device_context` → bookkeeping; detach = quiesce + context-clear + domain-scoped invalidate. | plumbing host; behavior gated | 25.5, 25.8 |
+| 25.11 | QEMU `intel-iommu` emulated evidence: `iommu-smoke`/`iommu-program` run, register readback, translation roundtrip, fault-path selftest. | emulated (TCG) | 25.4–25.10 |
+| 25.12 | R0.7 gate evidence: real-hardware VT-d run (CAP/ECAP, enable, per-domain invalidate, IR, fault injection, attach/detach, passthrough probe) → `IOMMU_STATE.md` R0.7 section + roadmap flip. | **hardware** | 25.11 |
+
+Step numbering is provisional — the architect may re-scope. The
+design questions this plan must resolve are `DQ-25-1..10` and the gap
+register is `GAP-25-1..14`, both in the audit memo.
+
+## Sign-off
+
+| Role | Sign-off |
+|---|---|
+| IMPLEMENTER-D (25.1 audit) | this commit — `phase25 25.1` |
+| ARCHITECT (plan rulings + step acceptance) | — |
+| RE-REVIEWER (R0.7 gate close-out) | — |

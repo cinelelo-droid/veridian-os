@@ -1,0 +1,15 @@
+[package]
+name = "init"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default = ["experimental-multiprocess"]
+experimental-multiprocess = []
+r01c2-runtime = []
+r22-df-gate = []
+r24-6b-tcg = []
+
+[dependencies]
+veridian-shared = { path = "../shared" }
+libveridian = { path = "../libveridian" }

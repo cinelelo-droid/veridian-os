@@ -1,0 +1,34 @@
+Phase 18.5/B1: DmaDomain attach/detach contract per amendment A-18-1.
+
+Implements the capability-mediated `SYS_DMA_ATTACH_DEVICE` /
+`SYS_DMA_DETACH_DEVICE` surface:
+
+- `DmaDomainObject` now carries `broker_token` (minted from the allocated
+  `MemoryDomainId` at creation) and `iommu_domain: Option<DmaDomainId>`
+  (lazily materialized on first attach under the `iommu-program` gate).
+- `DeviceBroker` gains `issue_dma_attachment` and `clear_dma_attachment`,
+  tracking a single-issuance `DeviceAttachmentId` bound to the target
+  `DmaDomainToken` across `Provisioned`/`Bound`/`Active` lifecycle states.
+- `CapabilitySpace::dma_domain_attach_device` requires `WRITE` on the
+  `DmaDomain` cap and a non-tagged `VirtioDevice` cap as the §6.4
+  authority presentation.  The kernel gathers `IommuAssignmentInput`
+  internally (A-17-a), enforces the `IommuAssignmentPolicy` gate, and
+  then fails closed with `UnsupportedBackend` because interrupt remapping
+  is not implemented in this phase.
+- `dma_domain_detach_device` performs the bookkeeping path and clears
+  broker issuance state; real DTE/context teardown remains host-gated.
+- Syscall dispatch for numbers 64 and 65 now reaches the new methods.
+- Host tests (`r06_iommu_b1`) cover missing/wrong caps, VM-authority
+  reference rejection, dead VirtIO entries, absent broker custody, policy
+  refusal, IR-precondition fail-closed, reassignment refusal, detach of a
+  never-attached device, and broker token binding.
+
+Host evidence: `cargo test --manifest-path
+kernel/tests/r01a-host/Cargo.toml -- --test-threads=1` → 1057 passed,
+0 failed, 19 ignored; 19 merged doctests passed.  Production builds
+(`veridian-kernel`, `veridian-shared`, `iommu`, `iommu-program`) check
+clean.  Real-hardware attach/passthrough remains forbidden and unimplemented.
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

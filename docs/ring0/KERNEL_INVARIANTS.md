@@ -1,0 +1,390 @@
+# Kernel invariants
+> Escopo: baseline documental R0.0 do checkout auditado. Evidencia: codigo, feature gates, testes, scripts, logs e commits atuais. Limitacoes e decisoes pendentes sao explicitas neste documento. Atualizar quando a responsabilidade privilegiada, a evidencia ou o contrato referido mudar.
+
+## Objetivo
+
+Transformar pressupostos do kernel em contratos testáveis com IDs estáveis.
+
+## Estado e âmbito
+
+**Scaffold (Phase-20 refresh, 2026-09-12 — tabela re-avaliada linha a
+linha contra o código pós-Phase-19, `707ba97`).** Âncoras atuais:
+`cap/space.rs` (`cap_usable`:918, `resolve_ipc_send_caps`:1092,
+`revoke_cap_in_slot`:3260, `deposit_ipc_caps_transactional`:3388,
+`reclaim_pass`:4455, `unmap_frame_translations`:4980,
+`orphan_sweep`:5267), `cap/capability.rs` (`created_cap_rights`:282,
+`mint`:410), `cap/cdt.rs` (`revoke`:135, `is_valid_at`:204),
+`mm/vmm.rs` (`unmap_page`:549, `CREATED_VSPACES`:930,
+`destroy_vspace`:993), `mm/tlb.rs`
+(`flush_vspace_invalidations_batched`:280, `handle_tlb_shootdown_ipi`:407),
+`sched/scheduler.rs` (`delete_thread` stack reclaim ~:3080, placement e
+run queues), `ipc/endpoint.rs`, `loader/elf.rs:54-84`, e a superfície
+`iommu`/`dma_domain`/`broker`. A presença de código não prova todos os
+invariantes — a última coluna regista a lacuna REAL restante, que alimenta
+a lista "R0.9 audit scope" no fim deste documento.
+
+| ID | Invariante | Âncoras | Evidência atual | Estado R0.9 / lacuna real |
+| --- | --- | --- | --- | --- |
+| CAP-001 | Rights nunca aumentam por derivação | `capability.rs:282` `created_cap_rights` (A-19-4: first-cap = family mask ∩ authority; `REVOKE` quando legal; `EXECUTE` só da family mask), `capability.rs:410` `mint` (rights = self ∩ pedido, gate `GRANT`, contenção de sub-range IoPort/Interrupt), `space.rs` mint/copy/move + `insert_cap_slot` EXECUTE ban p/ vm-family/dma-domain | `r19_rights_a1` (matriz de masking na criação), `cap_rights_*`, `cspace_authorization_failures_and_rights_reduction_use_real_operations`, `cspace_move_checks_destination_before_removing_source`, unit `mint_rejects_inverted_ioport_subrange`/`mint_without_grant_is_rejected`; runtime `cspace_dispatch_self_test` (R0.1B) | **discharged-with-evidence** (modelo software; 19.7/A-19-4 + REV-01). Lacuna real: varredura de completude — provar que TODO creation site passa por `created_cap_rights` (item da sweep 20.5) |
+| CAP-002 | Revoke invalida descendentes e slots | `cdt.rs:135` `revoke` + `is_valid_at`:204 (node,generation), `space.rs:3260` `revoke_cap_in_slot` (sweep + trigger R-19-3), `reclaim_pass`:4455 (Phase A removal incondicional, Phase B best-effort), `orphan_sweep`:5267, `destroy_cspace`:4356 total sweep; REV-06 generation-authoritative em cada passo | `cdt_revoke_*`, `r19_identity_a2` (node-id reciclado recusado, derive contra parent reciclado, sweep total foreign), `r19_reclaim_a1/a2/a3/b1` (trigger, orphan sweep, no-op generation-exact), `r19_b4`; commits 19.3/19.4, 19.8/19.9, 19.10, 19.13 | **discharged-with-evidence**. A antiga lacuna "object destruction" fechou com o reclaim pass + orphan sweep. Lacuna real: reclaim de objectos com corpo hardware (DmaDomain quiesce: DTE re-point / IOTLB flush / bounded poll) é DEFERRED — G-19-1, ruled R-20-1 |
+| CAP-003 | Handle stale não resolve autoridade | `ObjectHandle`(id,generation) em todos os lados use-side; `cap_usable`:918 (slot generation match + CDT edge válido); resolvers recebem `Capability` completo e revalidam dentro do `CAP_SPACE` hold (:3981-4143): TCB `fault_handler`/`cspace_root`, IRQ bindings, snapshots IPC, raiz de depósito; tripwire de inserção `insert_cap_slot`:948 | `r19_identity_a1..a4` + série CAP-003-A..F (ADR-0001); commits 19.3/19.4 (R-19-1) + 19.12 (REV-01 — generation-exact em todo use point) | **discharged-with-evidence**. Lacuna real: completude da migração — sweep barata por resolvers use-side que possam ter ficado bare-id (item 20.5); hoje não há resolver conhecido fora do modelo |
+| IPC-001 | Endpoint exige capability autorizada | dispatcher `lookup_typed_cptr`/`lookup_cptr` + gates de rights; `resolve_send_caps` `helpers.rs:396` → `resolve_ipc_send_caps` `space.rs:1092` (revalida (id,gen)+edge dentro do hold); `deposit_ipc_caps_transactional`:3388 (raiz do receiver generation-exact, all-or-nothing) | `ipc_endpoint_*`, `ipc_cap_deposit_*`, CAP-003-B/D snapshot tests; bringup self-tests; runtime R0.1B.3 (SEND/RECV apenas) | **nunca auditado adversarialmente.** Phase 19 migrou os resolvers por interação (REV-01) mas os data paths IPC não tiveram pass adversarial próprio — send/recv/call/reply cap resolution, cap deposit, endpoint/notification lifecycle (escopo 20.5). CALL/REPLY_RECV ABI parity continua em aberto (documentado R0.1B.3) |
+| IPC-002 | Sender/receiver não ficam inconsistentes | `endpoint.rs` rendezvous + queues; deferred completion (`pending_ipc`, `pending_send_error`); `select_max_effective`/`unlink_ordered_already_locked` (pi-inheritance-order, off por omissão) | `ipc_rendezvous_interleavings_*`, `ipc_and_notification_cleanup_*`; runtime R0.1B.3 single-CPU; R0.1C mailbox contract host | **lacuna SMP/timeout REAL:** live SMP races nunca executados; wakeup-ownership, timeout paths e interacções com reclaim de endpoints/notifications com waiters bloqueados — escopo 20.5. PI paths = compile+review apenas |
+| IPC-003 | Cap transfer valida rights/tamanho | `deposit_ipc_caps_transactional` (valida tudo antes dos slots do receiver ficarem visíveis); `SYS_FRAME_MAP/UNMAP/PROTECT` rights gates; `MAX_EXTRA_CAPS`=3 | host deposit tests (zero/1/3 caps, falhas por posição, destinos sparse, commit de 3); runtime R0.1B.3 fault matrix | **fuzzing nunca feito.** Validação coberta por testes determinísticos, não por adversarial — escopo 20.5 |
+| SCHED-001 | Thread executa numa CPU | `scheduler.rs` placement/`do_switch_inner`, `active_on_cpu`, RemoteDispatch mailboxes (R0.1C), `mark_inactive_threads_stale` | `scheduler_model_*`/`scheduler_placement_*` (29 host); fixture finito R0.1C.2 `-smp 4` (3 TCBs) | **nunca auditado adversarialmente.** Placement sob migração live, wakeup races, saturação de mailbox, interleavings fastpath/slowpath — escopo 20.5. Sem prova de fairness/topologia arbitrária |
+| SCHED-002 | Thread não ocupa duas run queues | `scheduler.rs` queue membership + delivery/migration rollback | idem | idem — a prova existente é fixture-bounded |
+| MM-001 | User não mapeia kernel; W^X | `elf.rs:54-84` (`segment_page_flags` USER\|PRESENT sempre, `merge_page_flags` recusa W+X); metade inferior zerada / superior kernel copiada em `create_new_vspace`:749; `decode_frame_page_flags` no map path | build-level + revisão | **negative tests ausentes:** ELF malicioso (vaddr na metade kernel, overlap W+X, overflow vaddr+filesz) sem cobertura dedicada; loader fora do harness host — escopo 20.5 (non-DMA MM surface) |
+| MM-002 | Revogação de mapping exige ACK de todos os CPUs online antes de reclaim | `tlb.rs` protocolo completo (request serializado, Release-publish, ACK bits AcqRel por CPU, exact-mask + `ACK_FOR_ID`, timeout terminal); `vmm.rs:549` `unmap_page` → `flush_vspace_invalidations_batched`; `PAGE_TABLE_EDIT_LOCK` abrange edit+shootdown; consumidores: `unmap_frame_translations`, `SYS_FRAME_UNMAP/PROTECT`, `delete_thread`, `release_provisioned_user_stack`, guard de `destroy_vspace` | host `tlb_target_selection_*` + modelo `tlb_protocol`; runtime QEMU r01d (two-CPU ACK, stale eliminado, no-reclaim em timeout, serialização concorrente); 20.2 adiciona a perna frame-unmap→shootdown (ou registo de limitação) | **bounded 4-CPU** (`MAX_ONLINE_TLB_CPUS`=4); hotplug e reclaim de frames de page-table adiados. Edge da análise 20.1 (re-drive via translate→None) **fechada em 20.6d** — `shootdown_pending` + `retry_vspace_shootdown`. Metade guest (EPT/NPT) = **G-19-2b**, hardware-gated |
+| VIRT-001 | VMCS/VMCB pertence a vCPU | `vmx.rs`/`svm.rs` estado por-vCPU; latch `VcpuRunState` + `active_vcpu` (§9.4); `reclaim_pins` `VcpuInFlight` | histórico + pins R-19-3 | **modelo vCPU nunca auditado adversarialmente;** run paths (vmlaunch/vmrun) host-gated — host-gated opens do plano carregam |
+| VIRT-002 | Unknown exit termina seguro | handlers VMX/SVM + guest_control policy | parcial | **hardware atual** — a exit surface só foi exercida em modelo/fixture |
+| DMA-001 | DMA requer domínio válido | `dma_domain_map`/`unmap` `space.rs:1912/2019` (exact-range, revoked-domain recusado via token generation-exact); dispatch `SYS_DMA_MAP/UNMAP` `mod.rs:4439+` (arg order pinned F-6); lifecycle Quiesced/Quarantined | `r06_iommu_b1` 19/19 (map/unmap, exact-range, revoked-domain); F-12 honesty tests | **parcial:** a validação é software-model sobre o registo de IOVA — nenhum backend IOMMU programado (`iommu-program` gated; A-18-a/c sem writer de produção). "DMA requer domínio" contra um DTE vivo nunca foi provado em hardware |
+| DMA-002 | Ownership precede passthrough | broker token machinery (`issue_dma_attachment`, `attachment_epoch`, `broker_token`, detach (device,domain,generation)-scoped) — implementado+testado (19.17) | `r06_iommu_b1` broker surface | **unproven como propriedade de sistema:** o mecanismo existe mas o caminho de attach que o exercitaria não existe (`issue_dma_attachment` sem call site, `attached_devices` sem writer) — design-gated até `iommu-program`/post-IR attach |
+
+## Decisões pendentes, limitações e atualização
+
+Audit adversarial da superfície R0.9 restante (passo 20.5 — ver lista no
+fim); contexto de reclaim thread para o corpo quiesce hardware (G-19-1 —
+**ruled R-20-1**: dedicated kernel reclaim thread, implementação DEFERRED
+à fase `iommu-program`); metade guest do shootdown de frame-unmap
+(G-19-2b — INVEPT/ASID, hardware-gated); reclaim de frames de page-table
+e CPU hotplug (adiados); deferral never-registered-vs-destroyed (C2-N1 —
+tri-state lands em 20.3). Atualizar cada ID quando código, teste ou
+garantia mudar.
+
+## R0.1A host evidence (2026-07-11)
+
+The deterministic host harness is `kernel/tests/r01a-host`. It imports the
+production capability, CDT, IPC endpoint, scheduler placement, and TLB target
+modules by path; its mutex and TCB facades only replace freestanding runtime
+dependencies. Run it outside the workspace configuration directory:
+
+`cargo test --manifest-path C:\\Users\\leo1l\\.gemini\\antigravity\\scratch\\veridian-os\\kernel\\tests\\r01a-host\\Cargo.toml -- --test-threads=1`
+
+The command above runs all 14 host tests. Individual test names are listed
+below; `Proved by model test` means a finite deterministic test, never a formal
+proof. The harness is a standalone Cargo workspace, so it does not inherit the
+root `build-std` configuration or alter the normal kernel build.
+
+| ID | Host test(s) | Status | Limitation / blocker |
+| --- | --- | --- | --- |
+| CAP-001 | `cap_rights_*`, `capability_destination_requires_a_writable_cnode` | Proved by model test | Full CSpace copy/mint slot transaction is compiled only. |
+| CAP-002 | `cdt_revoke_*` | Proved by model test | CSpace object destruction and slot cleanup are compiled only. |
+| CAP-003 | `cdt_revoke_invalidates_descendants_and_stale_nodes` | Blocked | No generation-safe external-handle model or CSpace lifecycle harness exists. |
+| IPC-001 | `ipc_endpoint_*`, `ipc_rendezvous_interleavings_*`, `ipc_receiver_queue_*` | Proved by model test | Syscall capability authorization and cap-transfer validation are compiled only. |
+| IPC-002 | `ipc_rendezvous_interleavings_*`, `ipc_and_notification_cleanup_*` | Proved by model test | Live SMP races and wakeup ownership remain unexecuted. |
+| IPC-003 | `ipc_and_notification_cleanup_*` | Proved by model test | Endpoint/notification queue cleanup only; no full TCB reuse lifecycle. |
+| SCHED-001 | `scheduler_model_*`, `scheduler_placement_*` | Proved by model test | The live run queues and context switches are compiled only. |
+| SCHED-002 | `scheduler_placement_state_machine_*` | Proved by model test | Live migration timeout and wakeup races remain blocked on SMP integration. |
+| MM-002 | `tlb_target_selection_*` | Proved by model test | No IPI acknowledgement or page-table reclamation guarantee. |
+
+## R0.1B integration evidence (2026-07-12)
+
+`kernel/tests/r01a-host` now executes real-module CSpace/CNode/CDT tests in
+addition to the earlier endpoint model tests. Platform interrupt, PMM, and
+thread-registry facades are present only to compile the freestanding module;
+the tested CSpace tables, CNode pool, CDT, transfer, copy, mint, and revoke
+implementations are production source. Run from outside the workspace config:
+
+`cargo test --manifest-path C:\\Users\\leo1l\\.gemini\\antigravity\\scratch\\veridian-os\\kernel\\tests\\r01a-host\\Cargo.toml -- --test-threads=1`
+
+The harness currently runs 28 finite host tests. It does not substitute the
+syscall dispatcher, usercopy, scheduler registry, or mutex implementation as
+evidence that those runtime components have been integrated.
+
+The runtime integration command was run only in a disposable copy of the
+checkout: `powershell -ExecutionPolicy Bypass -File .\tools\create-disk.ps1
+-KernelFeatures bringup-self-tests`, followed by QEMU using that copy's
+`target/esp` and `target/ovmf`. The serial log contained the markers recorded
+below; no boot artefact in this checkout was used or modified.
+
+| ID | R0.1B evidence | Status | Limitation |
+| --- | --- | --- | --- |
+| CAP-003 | `cspace_copy_mint_revoke_and_slot_reuse_*` uses real CSpace/CNode/CDT slots. | Superseded by R0.1B.1 | The earlier interpretation treated slot reuse alone as stale authority; ADR-0001 adjudicates it as expected slot semantics. |
+| CAP-001 | `cspace_authorization_failures_and_rights_reduction_use_real_operations` and `cspace_move_checks_destination_before_removing_source` exercise production CSpace copy/mint/move validation. | Finite real-module host test | `current_cspace_root`, dispatcher framing, and usercopy are not host-executed. |
+| CAP-001 | `syscall::cspace_dispatch_self_test` invokes production `dispatch` for copy/mint/move/revoke with the real CSpace and BSP TCB. | Temporary-artifact QEMU runtime integration test | Serial marker: `[SYSCALL] CSpace dispatcher self-test passed`; usercopy is not exercised by these CNode operations. |
+| IPC-001 | `cspace_ipc_sender_resolution_*` exercises the production CSpace CPtr/GRANT resolver used by `resolve_send_caps`. | Finite real-module host test | Usercopy and current-thread dispatcher state are not host-executed. |
+| IPC-003 | `ipc_cap_deposit_is_all_or_nothing_*` and `ipc_cap_deposit_handles_zero_repeated_sources_and_sparse_destinations` test zero/one/three caps, failures at each input position, repeated sources, sparse destinations, and a three-cap commit through the production CSpace/CDT transaction. | Finite real-module host test | SharedFrame side effects are explicitly rejected pending a separate map/unmap transaction. |
+| IPC-002 | `bringup-self-tests` runs actual `THREADS`, endpoint, and notification index-reuse cleanup checks. | Temporary-artifact QEMU runtime integration test | Serial marker: `[IPC] All self-tests passed`; it does not establish SMP race coverage. |
+
+The transaction takes CAP_SPACE before CDT; it validates all inputs, slots,
+and CDT capacity before receiver slots become visible. `delete_thread` samples
+and releases the thread lock before calling CSpace queue cleanup, then reacquires
+the scheduler queue and thread lock. This is an observed local order, not a
+global lock-order proof.
+
+## R0.1B.1 CPtr adjudication (2026-07-12)
+
+The previous R0.1B `CAP-003 Violated` result is preserved above as historical
+evidence, but its interpretation is corrected. A CPtr is a caller's CSpace
+guarded radix/slot address, not capability-object identity. Reuse by an actor
+authorized to write that namespace is expected and does not alone create new
+authority. See `decisions/ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md`.
+
+| ID | Property | Evidence | Status |
+| --- | --- | --- | --- |
+| CAP-003-A | CPtr resolves only under the selected authorized CSpace. | `equal_cptr_values_are_resolved_within_the_selected_cspace_only` | Finite real-module host test. |
+| CAP-003-B | Pending IPC uses resolved capability snapshots, not a later source slot value. | `pending_ipc_uses_a_capability_snapshot_not_a_later_source_slot_value` | Finite real-module host test. |
+| CAP-003-C | Destination conflict is detected without overwrite. | `ipc_transaction_detects_a_destination_conflict_without_overwrite` | Finite real-module host test. |
+| CAP-003-D | Revoked snapshot cannot commit as a derived receiver cap. | `pending_ipc_rejects_a_snapshot_revoked_before_commit` | Finite real-module host test. |
+| CAP-003-E | Future internal stable identities must not use a re-resolved CPtr. | Inventory in ADR-0001 found no current persisted CPtr. | Contract adopted; future-audit gate. |
+
+## R0.1B.3 Ring 3 IPC runtime evidence (2026-07-12)
+
+The `r01b-runtime-ipc` temporary-artifact QEMU image exercised Ring 3
+`SYS_SEND`/`SYS_RECV`, real usercopy, separate sender/receiver CSpaces,
+zero/one/three capability transfer, invalid user buffers, and seven
+deterministic pre-commit transfer failures. Its serial markers were
+`[R01B3A] minimal rendezvous passed`, `[R01B3] ring3 send-recv words passed`,
+`[R01B3] ring3 capability transfer passed`, `[R01B3] usercopy rejection
+passed`, `[R01B3] transactional rollback passed`, `[R01B3] no partial wakeup
+passed`, and `[R01B3] all runtime tests passed`.
+
+The blocking-syscall contract is deferred completion: commit the transfer,
+install `pending_ipc` in the matched receiver TCB, then make it runnable; the
+resumed `SYS_RECV` takes it once and copies `RecvOutput` to user memory. The
+feature-gated monotonic trace observed that order. A prior page fault was in
+the echo fixture: a `for` loop emitted a call outside the mapped
+`.echo_srv.text` payload. Replacing it with a local `while` loop fixed the
+fixture; it was not a lost-pending IPC transition. This is runtime evidence,
+not a formal proof or SMP-race guarantee.
+
+When a sender is already queued and receiver-side transactional deposit fails,
+the sender receives one deferred `u64::MAX` completion (`pending_send_error`)
+instead of being requeued to later return success. The receiver receives the
+failure without becoming runnable from a partial result. The feature-gated
+runtime fault matrix exercised this path; the host harness has a finite order
+regression for the error completion.
+
+`SYS_SEND` has no ABI field for requested transfer rights; it transfers the
+resolved source capability subject to its existing `GRANT` right. Therefore a
+"requested rights above source" runtime case is not representable by this ABI;
+rights monotonicity is covered by the production-linked host mint tests. The
+runtime fixture rejects too many capabilities, null CPtr arrays, empty slots,
+and invalid CPtrs. Destination occupancy, revoked snapshots, and source-slot
+replacement are exercised by the production CSpace/CDT host transaction tests.
+
+`SYS_CALL` and `SYS_REPLY_RECV` are not claimed by this SEND/RECV result. Their
+current extra-word register contract differs from `SYS_SEND`; broad parity
+requires a separate ABI-design subphase rather than silently treating this
+coverage as equivalent.
+| CAP-003-F | Persistent userland identity is above slot semantics. | ADR-0001 decision. | Provisional API contract. |
+
+## R0.1C.2 runtime ownership evidence (2026-07-13)
+
+`SCHED-001` and `SCHED-002` now have finite runtime evidence for the
+feature-gated three-TCB fixture: a TCB remains source-owned while running,
+delivery clears migration state under the TCB lock, and deadline rollback
+restores one source placement. Three temporary QEMU `-smp 4` boots passed all
+mandatory markers. This does not prove generic scheduler fairness, arbitrary
+topology, endpoint priority inheritance, or TLB acknowledgments.
+
+## R0.1C mailbox and migration hardening (R0.1C.1, 2026-07-12)
+
+`RemoteDispatch` defines the bounded remote-mailbox outcome used by scheduler
+handoff paths: accepted delivery grants the target the next runnable placement;
+rejection retains or restores the source placement. The scheduler does not
+ignore a full `PUSH_MAILBOXES` enqueue, and mailbox draining takes the normal
+TCB lock instead of discarding an entry solely because `try_lock` observed
+contention. Affinity migration and work stealing restore source assignment and
+queue membership when the target mailbox refuses the transfer. FPU ownership is
+retained when its TCB is busy, so a migration is not completed with unsaved
+state.
+
+The isolated host harness passes 29 tests, including
+`remote_smp_handoff_never_drops_or_duplicates_a_runnable_thread`. Kernel debug
+and release builds compile. A disposable QEMU `-smp 4` run booted APs 1, 2, and
+3 and reached the loader. This is integration evidence for AP startup after the
+change, not a mailbox-saturation, contended-TCB, wakeup-race, or migration
+stress proof. R0.1C remains in progress; TLB acknowledgements remain R0.1D.
+
+R0.1C.1 documents the production MPMC contract, every producer and consumer,
+and the aliasing boundary in `R0_1C_1_MPMC_MAILBOX_CONTRACT.md`. Its public-API
+host regression covers exact capacity, wraparound and true 2P/2C delivery
+without loss or duplication. The feature-gated QEMU smoke reaches bounded
+saturation before interrupts, then proves a unique AP3-to-BSP queue delivery
+and the existing AP3 PULL_TASK wakeup after `STI`, with no `#UD`. It does not
+claim a legitimate TCB migration. The prior duplicate live-TCB injection hook
+remains removed.
+
+## R0.1D TLB acknowledgment update (complete bounded contract)
+
+`MM-002` now has a serialized request, Release publication before vector 251,
+per-CPU AcqRel ACK bits, exact-mask completion, and terminal timeout. The
+provisioned-stack destroy path no longer frees after `unmap_page_no_flush`.
+The temporary `r01d-tlb-ack` fixture observed remote frame A then frame B after
+a remap, two concurrent BSP/AP3 unmaps serialized by the page-table edit lock,
+and post-ACK reclamation. Three isolated QEMU runs passed every normal marker;
+the paired terminal feature withheld AP3 and halted after the no-reclaim marker.
+`tools/verify-r01d-log.ps1` checks the paired serial evidence.
+
+## R0.1E base-boot and CR3-target invariant (2026-07-15)
+
+`RIP=0x7005` was a truncated kernel return address, not a Ring 3 mapping or
+TLB fault: `0xffff_ffff_8000_7000+5` is the return after a call in
+`CapabilitySpace::alloc_object<TcbObject>`. CR2 `0x8056ac01` was likewise a
+truncated kernel-stack address. Debug frames of `dispatch` (0xb798) plus
+`create_managed_user_thread` (0x53c0) exceeded the old fixed stack. The new
+128 KiB stack has a compile-time lower bound including an 8 KiB interrupt
+reserve; the target config also uses `no-redzone`.
+
+For a PML4 edit, the initiating CPU invalidates locally and a remote CPU is
+targeted iff its active CR3 or pending pre-switch CR3 equals the edited root.
+Pending precedes the CR3 write and is cleared only after active publication.
+ACK equality and no-reclaim-on-timeout remain the R0.1D invariant.
+
+## R0.2A MADT shadow invariant
+
+MADT is untrusted bounded firmware input. R0.2A validates it before record
+iteration and normalizes it without changing AP startup, LAPIC/IOAPIC access,
+interrupt routing, timers, x2APIC state, scheduler queues, or TLB limits. BSP
+is selected by the current CPUID APIC ID, logical CPU 0 is always that BSP, and
+at most four enabled CPUs are selected deterministically. Any unsafe or
+unsupported shadow classification blocks R0.2B consumption.
+
+R0.2A.1 adds a separate logical selected/ready/online barrier. AP completion
+Release-publishes ready and online only after local scheduler setup; the BSP
+uses Acquire reads. The pre-existing TLB online mask is not widened or given a
+new meaning by this diagnostic contract.
+
+## R0.2B-T host-model invariant
+
+`smp_bootstrap_model` is a pure, bounded no_std contract and is not called by
+the live bootstrap. It permits only `LogicalCpuId` values 0--3 for masks and
+resource ownership, retains APIC IDs as `u32` identity, and selects an xAPIC
+type-0 enabled BSP plus bounded APs deterministically. A stale/duplicate ACK,
+illegal state transition or epoch overflow is rejected. Before INIT the model
+permits BSP-only fallback; after INIT it makes the slot non-reusable and yields
+terminal failure. Scheduler, mailbox, TLB and ICR helpers consume logical IDs
+only. Host evidence is finite and does not change live AP/TLB/scheduler state.
+
+## R0.2B-I.1 frozen logical-topology invariant
+
+With `r02b-i1-logical-topology`, the selected MADT plan is frozen once before
+SMP startup. `LogicalCpuId`, not raw APIC ID, is the runtime array and mask
+key; APIC is resolved only at the xAPIC ICR boundary. AP Rust entry must resolve
+its observed APIC ID before publishing TLB or scheduler state. The unchanged
+fixed INIT/SIPI sequence is gated to its dense compatible subset; otherwise the
+system remains BSP-only. See `R0_2B_I1_LOGICAL_CPU_INTEGRATION.md`.
+
+## R0.2B-I.2 serial slot invariant
+
+The AP bootstrap slot has a stable `repr(C)` payload and separate Release/
+Acquire control state. Full-width CR3, stack, entry and per-CPU values are
+immutable after publication. A matching logical ID, APIC ID, topology epoch and
+attempt epoch are required before TLB/scheduler online publication; `Online`
+requires `SchedulerReady`. Post-INIT failure quarantines the slot.
+
+## R0.2B-I.3A pre-IF deadline invariant
+
+Before INIT, SMP is admitted only when CPUID exposes an invariant TSC and a
+non-zero, checked frequency from leaves 0x15/0x16. The BSP alone reads the
+ordered TSC and converts named INIT/SIPI and AP-progress windows to checked
+absolute deadlines. Missing clock capability is BSP-only before INIT; after
+INIT, expiry is terminal and quarantines the I.2 slot. No cross-core TSC
+synchronization, MADT selection, or online/TLB ownership is implied.
+
+## R0.2B-I.LC A.1 selected-target invariant
+
+When `r02a1-topology-reconcile` is enabled and `r02b-i1-logical-topology` is
+not, AP boot targets are exactly the non-BSP logical IDs whose bits are set in
+the A.1 selected mask after `r02a1_configure`, each resolved to its published
+APIC ID. Iteration is by bit test over logical indices, never by
+`1..count_ones()`. Unselected logical CPUs must receive zero payload, INIT,
+SIPI, and attempt markers. An invalid snapshot is BSP-only before any AP
+attempt.
+
+## R0.9 audit scope (Phase 20.1 output — alimenta o passo 20.5)
+
+Resultado da re-avaliação linha a linha da tabela acima contra o código
+pós-Phase-19 (`707ba97`). Âmbito ratificado por Ruling R-20-2
+(`PLAN-PHASE20.md`): a superfície coberta pelos três reviews da Phase 19
+(cap lifecycle, reclaim pass, DMA domain, broker) fica FORA do escopo,
+excepto como contexto de interacção.
+
+**Dentro do escopo (nunca tiveram pass adversarial próprio):**
+
+1. **IPC data paths sob o modelo generation-exact** — `SYS_SEND`/`SYS_RECV`/
+   `SYS_CALL`/`SYS_REPLY_RECV` cap resolution (`resolve_send_caps` →
+   `resolve_ipc_send_caps`), `deposit_ipc_caps_transactional`
+   (all-or-nothing, generation-exact receiver root), endpoint/notification
+   lifecycle sob reclaim com waiters bloqueados, badge handling,
+   `pending_ipc`/`pending_send_error` deferred-completion transitions,
+   e a paridade ABI CALL/REPLY_RECV vs SEND/RECV (lacuna documentada em
+   R0.1B.3). Cobre IPC-001/002/003.
+2. **Scheduler placement invariants** — SCHED-001/002 sob migração live,
+   wakeup races, saturação de `RemoteDispatch` mailboxes, interleavings
+   fastpath/slowpath, ordenação `do_switch_inner`, e a interacção de
+   `mark_inactive_threads_stale` com o lifecycle de TCBs.
+3. **Superfície MM não-DMA fora do caminho `destroy_vspace`** —
+   `loader/elf.rs` (negative cases: vaddr na metade kernel, overlap W+X,
+   overflow vaddr+filesz), `map_page`/`unmap_page` flag validation,
+   `create_new_vspace`, `SYS_VSPACE_MAP_FRAME`/frame map/unmap/protect
+   argument e rights validation, `usercopy` bounds, PMM (`pmm.rs`) fora do
+   caminho já revisto. Cobre MM-001 e a parte não-DMA de MM-002.
+4. **Completeness sweeps (baratas)** — (a) todo resolver use-side passa por
+   `cap_usable` (nenhum bare-id restante); (b) todo creation site passa por
+   `created_cap_rights`; (c) todo caminho que remove translations passa por
+   `flush_vspace_invalidations_batched` ou está documentado como excepção.
+
+**Edges concretas já observadas durante a análise 20.1 (input ao audit):**
+
+- **MM-002 re-drive (RESOLVIDO em 20.6d / F-20-4):** a janela
+  translate→None num frame retido foi fechada — o record ganha
+  `shootdown_pending` e o re-drive re-executa o shootdown ACKed
+  (`retry_vspace_shootdown`); ACK ⇒ drop, timeout ⇒ retain (bounded
+  leak, fail-closed), owner destruído ⇒ drop via tombstone. Detalhe no
+  R0.1D contract, F-20-4 update section.
+- **C2-N1 (resolvido em 20.3):** conflação never-registered/destroyed em
+  `vspace_is_registered` — listada aqui só para rastreabilidade.
+- **G-19-2 (disposto em 20.2):** a metade VSpace do shootdown cross-CPU
+  já existe (disposição + evidência em 20.2); a metade guest EPT/NPT é
+  hardware-gated (G-19-2b).
+- **G-19-1 (ruled R-20-1):** modelo de contexto ratificado; implementação
+  deferida à fase `iommu-program` — o audit não deve reabrir o ruling,
+  mas o drain software actual permanece revistável como contexto.
+
+## Phase 20.6 corrective cycle — F-20-1..F-20-10 dispositions
+
+Ciclo correctivo sobre `AUDIT-EXTERNAL-PHASE20-2026-09-12.md` (sete
+commits, `7ff785e`→`c64b6ae`; sidecars `r20-6a..g` em
+`kernel/logs/solo-integration/`).
+
+| Finding | Disposition | Evidence |
+|---|---|---|
+| F-20-1 timer ghost-enqueue | CLOSED — push gated on `is_ipc_timeout`; steal scan requires Ready+!migrating | `[F201]` TCG -smp 2; `54d1073` |
+| F-20-2 bare root-CNode ids | CLOSED — `ObjectHandle` + `slot_matches_handle` gate inside the hold at every capability-bearing entry (~20 arms + retained-cap IPC fastpaths via `lookup_slot_cap_gated`); stamps store handles | `r20_f20_2` host; `7ff785e` |
+| F-20-3 vspace-destroy lock-free | CLOSED — `destroy_vspace` under `CAP_SPACE → PAGE_TABLE_EDIT_LOCK` (+ tombstone re-check in-hold); order documented in vmm.rs | `[A1]` TCG; `31abd46` |
+| F-20-4 shootdown re-drive drop | CLOSED — `shootdown_pending` records re-drive the acknowledged shootdown; ACK drops, timeout retains, destroyed owner drops | `r20_f20_4` host; `ac5b8db` |
+| F-20-5 add_mapping silent drop | CLOSED — `add_mapping → Result`; both map arms pre-check `has_mapping_capacity` before `map_page` + defensive PTE rollback | `r20_f20_5` host; `2494b61` |
+| F-20-6 destroy lost wakeup | CLOSED — drain-and-fail in `free_residual_object` (single funnel); waiters wake with `SYS_ERR_OBJECT_DESTROYED` (`u64::MAX-10`, user-approved ABI) | `r20_f20_6` host; `740b8f1` |
+| F-20-7 signal two-hold race | CLOSED — `signal_and_consume` pops+consumes in one hold; T2 dying filters ported to notification queues; DMA-fault notify now unblocks its waiter | `r20_f20_7` host; `740b8f1` |
+| F-20-8 commit-window expiry | CLOSED — `commit_pending_ipc`/`commit_reply_link` recheck gen+state+!timed_out in the commit hold; timeout/destroy resumes consume-and-clear `pending_ipc`/`reply_thread`/`pending_send_error` | `[F208]` TCG; `740b8f1` |
+| F-20-9 map_page panic | CLOSED — shootdown timeout rolls back the just-installed PTE and returns Err | `[F209]` TCG; `ac5b8db` |
+| F-20-10 PMM double-free blind | CLOSED — ownership bitmap over managed ranges, live after direct-map finalize; `NotOwned`/`DoubleFree` typed errors without accounting inflation | `pmm_reservation` host; `31abd46` |
+| Parallel-run flake (§5 hygiene) | CLOSED — single `HARNESS_TEST_LOCK` + phys-keyed `TABLE_POOL`; parallel `cargo test` green ×3 | `r20-6g`; `c64b6ae` |
+
+**Residual honesty notes.** The notification-drain wake and the
+commit-window rechecks are source-verified + host-model tested; the
+two-CPU interleavings they close are not forceable in the harness.
+`SYS_ERR_OBJECT_DESTROYED` is new public ABI (approved). The
+`RUST_MIN_STACK=8MiB` host requirement and the external
+`--manifest-path` invocation are documented in the harness header.
+
+## Phase 20.8 — NF-C1-1 disposition (external C1 re-review)
+
+Finding `NF-C1-1` (REVIEW-EXTERNAL-PHASE20-C1-2026-09-12 §4, unclosed
+slice of F-20-8): `try_deposit_received_caps` installed derived caps
+into the receiver's CSpace **before** `commit_pending_ipc` /
+`commit_reply_link`; a peer expiring in the deposit→commit window made
+the commit refuse while the caps stayed — orphaned authority.
+
+| Finding | Disposition | Evidence |
+|---|---|---|
+| NF-C1-1 cap-deposit orphan | CLOSED — structural atomicity: `CapabilitySpace::ipc_deposit_and_commit` runs recheck → `plan` → `deposit_ipc_caps_transactional` → `commit` inside ONE combined hold (ratified `CAP_SPACE → THREADS[peer]`); the timeout path takes the same peer lock, so the window is closed by construction. Deposit hardened to true all-or-nothing (mid-loop CDT alloc failure revokes the prepared prefix). All 8 sites converted (SYS_SEND, SYS_CALL both arms, SYS_RECV, SYS_REPLY_RECV tx-frame + chained + both Received arms); `try_deposit_received_caps` removed | `r20_nf_c1_1` host (6 tests, mutation-verified: recheck-disabled mutant → 2 FAIL); `[C1-1]` TCG -smp 2 (real cap deposit + refused/failed-deposit paths) |
+
+**Honesty note.** The seam models expiry as a peer state the combined
+hold refuses; a timeout interleaving *inside* the hold cannot exist —
+timeout mutates the peer under the same `THREADS[peer]` lock. The
+direct-copy arms keep their saved-frame write inside the hold (it is
+their commit); `copy_to_user_in_vspace` is lock-free, so no order
+violation is introduced.

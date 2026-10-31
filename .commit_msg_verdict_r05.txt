@@ -1,0 +1,27 @@
+architect re-verdict: R0.5 UNRATIFIED — HOLD continues, narrowed (R0_5 §7.3)
+
+The §9 teardown protocol resolves all five named gaps G-B3-1..5 at
+design level — each mechanism verified against the machinery it cites —
+but re-review found three residual specification defects inside §9:
+
+- R-13-1 (blocking): the Entered latch has no runner-death transition.
+  A runner preempted inside run() is Ready and deletable (delete_thread
+  refuses only q.current/switch_out_pending), orphaning the latch and
+  wedging the Vm teardown permanently — self-inflictible via
+  SYS_PROCESS_EXIT's sibling sweep. Required amendment: Entered{cpu,
+  runner} + tcb.active_vcpu set before the latch + delete-refusal while
+  active_vcpu.is_some().
+- R-13-2 (clarification): the wholesale vcpu_table drop must run the
+  §9.6 detach per occupied entry, not only rank-1 candidate frees — a
+  stale current-VMCS into a reused page is a UAF shape.
+- R-13-3 (blocking): the §9.5 flush set (union of last_cpu) misses CPUs
+  a migrated vCPU previously entered on; ASID-tagged translations
+  persist there today on SVM. The set must be the Vm's accumulated
+  run-CPU history (or a broadcast to every virtualization-active CPU).
+
+Named path: a Phase-13.5 amendment step lands the clauses (fully
+specified in §7.3); the re-verdict follows. §7.1 teardown row reads
+RESOLUTION DESIGNED — REVIEW AMENDMENTS PENDING; THREAT_MODEL and
+roadmap status tail updated. No other row reopens.
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

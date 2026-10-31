@@ -1,0 +1,17 @@
+phase14 14.0 plan+workorder: R0.5 implementation phase — the
+RATIFIED-AMENDED contract (R0_5 §7.4, commit c71e16a) becomes kernel
+code. PLAN-PHASE14 pins the ABI surface (CapType Vm=14/Vcpu=15/
+GuestMemory=16; syscalls 50–59 incl. SYS_VM_CREATE authority-grant
+gated, SYS_VCPU_RUN implementing the §9.4 entry contract verbatim,
+SYS_VM_DERIVE_GMEM producing the GuestMemory cap as a CDT child of the
+Vm cap; no destroy verbs — destruction is §9 lifecycle only), the
+A1-A4/B1/D1 step structure, and the architect decision points.
+WORKORDER-PHASE14 carries the base state, environment landmines (incl.
+the newly recorded neutral-CWD rule: in-repo cargo test hits the
+build-std E0152 artifact), per-step anchors, the forbidden list, and a
+new host-gated open for real-CPU vmrun/vmlaunch of the §9.4 contract.
+RING0_ROADMAP R0.5 row updated: RATIFIED-AMENDED → implementation =
+Phase 14. The §7.4 rule binds: §9 is implemented exactly as written;
+impossibility is STOP-and-report.
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

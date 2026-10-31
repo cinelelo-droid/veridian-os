@@ -1,0 +1,19 @@
+phase18 18.2 (A2): SYS_DMA_MAP / SYS_DMA_UNMAP + perms-aware Frame rule
+
+- Add dma_domain_map/dma_domain_unmap to CapabilitySpace with full
+  authority, alignment, range, overlap, and lifecycle validation.
+- Add FrameObject.dma_ref_count and retain frames while DMA-mapped.
+- Enforce permission-aware Frame rights: READ for DMA_PERM_READ,
+  WRITE for DMA_PERM_WRITE; GRANT/REVOKE alone are insufficient.
+- Wire SYS_DMA_MAP (62) and SYS_DMA_UNMAP (63) in syscall dispatch.
+- Add r06_iommu_a2.rs host tests covering round-trip, refusal paths,
+  overlap, range, and frame retention during cspace destroy.
+- Add 18.2 verification sidecar and update PLAN-PHASE18.md ledger.
+
+Verified: 10/10 A2 tests, full host suite 1027 passed / 0 failed;
+          cargo check veridian-kernel (no iommu/iommu/iommu-program)
+          and veridian-shared all clean (warnings pre-existing).
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

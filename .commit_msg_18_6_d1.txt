@@ -1,0 +1,32 @@
+Phase 18.6/D1: closure + conformance hand-off.
+
+Records the Phase-18 implementation evidence and closes the ledger:
+
+- `PLAN-PHASE18.md`: execution ledger updated; 18.5 and 18.6 marked done
+  with artifacts, sidecars, and verification results.
+- `kernel/logs/solo-integration/18.5-b1-attach-detach.cmd.txt` and
+  `18.6-d1-closure.cmd.txt`: new sidecars.
+- `docs/ring0/IOMMU_STATE.md`: Phase-18 update section; gate table and
+  host-gated opens updated to reflect the contract path in software.
+- `docs/ring0/RING0_ROADMAP.md`: R0.6 row updated; Phase-18 row added to
+  the phase history; next recommended phase is hardware evidence or R0.7.
+- `docs/ring0/R0_6_IOMMU_DESIGN.md`: marked implementation-status addendum
+  maps each ratified clause to its code anchor; the ratified body is
+  unchanged.  Verdict record gains the Phase-18 implementation row.
+
+No code changes in this step.  All hardware transitions (per-device
+DTE/context, IOTLB per-domain, interrupt remapping, real faults,
+passthrough) remain host-gated behind the `iommu-program` feature chain;
+the default profile still refuses them fail-closed.
+
+Host verification (same as 18.5):
+  cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1
+    : 1057 passed, 0 failed, 19 ignored; 19 merged doctests passed
+  cargo check -p veridian-kernel              : ok
+  cargo check -p veridian-kernel --features iommu : ok
+  cargo check -p veridian-kernel --features iommu,iommu-program : ok
+  cargo check -p veridian-shared              : ok
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

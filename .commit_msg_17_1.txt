@@ -1,0 +1,16 @@
+phase17 17.1 (A1): stable DeviceId→BDF identity, rebind broker tokens, host tests
+
+Replace manifest-index-derived DeviceAttachmentId and DeviceIdentity in
+DeviceBroker::deliver_dma_domain with BDF-derived, order-independent
+identities from DeviceId.
+
+- authority.rs: add DeviceAttachmentId::from_device_id and
+  DeviceIdentity::from_device_id; add token/identity accessors.
+- broker.rs: call from_device_id in deliver_dma_domain; preserve
+  generation and single-issuance semantics.
+- r01a-host broker tests: stable identity under manifest reorder,
+  duplicate-BDF rejection, mismatch rejection.
+
+Sidecar: kernel/logs/solo-integration/17.1-a1-identity.cmd.txt
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

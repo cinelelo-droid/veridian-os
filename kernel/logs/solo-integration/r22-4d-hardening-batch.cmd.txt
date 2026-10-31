@@ -1,0 +1,37 @@
+# Phase 22.4d — hardening batch (ONE commit)
+#
+# F-22-15 (LOW) — SYS_TCB_FAULT_REPLY dispatch range check
+#   kernel/src/syscall/mod.rs ~:2290: the former `_` arm let any action
+#   outside {RESTART_AT=2, PATCH_CONTEXT=3} fall through to
+#   fault_reply_thread after a reserved-args check. Now the match has
+#   an explicit `FAULT_REPLY_RESTART | FAULT_REPLY_RESUME` arm (new
+#   kernel-abi consts mirroring the shared twin) and rejects every
+#   other action with u64::MAX at dispatch — no longer relying on the
+#   scheduler's downstream rejection.
+#   kernel/src/syscall/abi.rs: added FAULT_REPLY_RESTART=0 /
+#   FAULT_REPLY_RESUME=1 (twin-parity with shared/src/syscall_abi.rs).
+#
+# F-22-16 (LOW) — SYS_TCB_MIGRATE dispatch bounds check
+#   kernel/src/syscall/mod.rs ~:3943: `target_cpu` is now checked with
+#   `crate::sched::placement::valid_cpu` (cpu < CORE_QUEUE_COUNT=4)
+#   before any scheduler call — explicit dispatch rejection, not the
+#   downstream `enqueue` error.
+#
+# F-22-4 (INFO) — vmm_smoke vestigial shift removed
+#   vmm_smoke/src/main.rs: `SELF_CNODE << 6 | slot` ×4 → bare root-slot
+#   index (SELF_CNODE==0 made the shift a no-op); the now-unused
+#   SELF_CNODE const deleted. Smoke-scope only.
+#
+# F-22-10 (INFO) — generic helper register hygiene
+#   libveridian/src/syscalls.rs: `syscall()` now zeroes r12–r15 inputs
+#   (callers can no longer leak stale extended regs across the
+#   boundary); `syscall7()` keeps r12=arg7 and zeroes r13–r15.
+#   `preserves_flags` dropped from both — the kernel does not guarantee
+#   flag preservation, so the option was unsound-optimistic. Dedicated
+#   wrappers that legitimately use r12–r15 inputs (ipc_call,
+#   ipc_receive*, ipc_reply_recv) are unchanged.
+#
+# Commands:
+#   cargo check -p veridian-kernel -> clean (warnings only, pre-existing)
+#   cargo check -p libveridian     -> clean
+#   cargo check (vmm_smoke)        -> clean, zero crate warnings

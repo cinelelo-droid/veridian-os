@@ -1,0 +1,11 @@
+phase13 13.5 (A3) plan+workorder: review-amendment step opened by the
+architect's re-verdict (R0_5 §7.3, commit 37a5f85) — WORKORDER-PHASE13
+§4 specifies the three required clauses at edit depth (R-13-1 Entered
+runner-death transition via Entered{cpu,runner} + tcb.active_vcpu +
+delete-refusal; R-13-2 per-entry §9.6 detach in the wholesale
+vcpu_table drop; R-13-3 flush set = accumulated run-CPU history, not
+last_cpu union) with the doc-only bounds and the exit gate;
+PLAN-PHASE13 sequencing ledger gains the OPEN 13.5 row and records the
+re-verdict outcome. Design-only; the re-verdict stays the architect's.
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>
