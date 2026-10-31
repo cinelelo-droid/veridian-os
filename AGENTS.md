@@ -87,6 +87,14 @@ atualizar essa referência remota. Manter o contexto ao trocar de worktree.
 **Fecho:** baseline identificada por SHA, âmbito explícito e resultados
 reproduzíveis dos gates exigidos para esse âmbito.
 
+**Execução iniciada em 31/10/2026:** a frente local
+`feat/base-01-verified-baseline` parte de
+`cb528d97a1648ce30521f2f763d418d82de4fc8b` e valida o recorte de kernel e
+componentes de `solo-integration`. A comparação das três linhas e o comando
+reproduzível constam de [BASE-01](docs/baselines/BASE-01.md). Os critérios acima
+continuam por fechar até existirem os resultados e a integração efetiva;
+esta execução não declara resolvidos RUN-01, SEC-01 nem a integração Native Alpha.
+
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
 **Estado:** aberto na fonte. No ledger Wave 1 consultado, tratar:
