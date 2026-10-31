@@ -2,6 +2,8 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import re
+import subprocess
 
 spec = importlib.util.spec_from_file_location(
     "baseline", Path(__file__).resolve().parents[1] / "check-integration-baseline.py")
@@ -47,6 +49,20 @@ class SerialEvidence(unittest.TestCase):
                               ("stale_completions=0", "stale_completions=1")]:
             with self.assertRaises(ValueError):
                 baseline.validate_serial(GOOD.replace(before, after))
+
+    def test_concatenated_marker_is_not_a_new_line(self):
+        bad = GOOD.replace("[RX] retype ok: granted untyped authority live\n[RX] exiting",
+                           "[RX] retype ok:[RX] exiting")
+        with self.assertRaises(ValueError):
+            baseline.validate_serial(bad)
+
+    def test_ilc_launch_error_is_not_a_negative_pass(self):
+        source = (Path(__file__).resolve().parents[1] / "test-verify-r02b-ilc-log.sh").read_text()
+        body = re.search(r"expect_fail\(\) \{.*?^}", source, re.MULTILINE | re.DOTALL)[0]
+        script = ("tmpdir=$(mktemp -d)\ntrap 'rm -rf \"$tmpdir\"' EXIT\npass=0; fail=0\n"
+                  + body + '\nexpect_fail launch bash -c "exit 126"\n[[ "$pass" -eq 0 && "$fail" -eq 1 ]]\n')
+        result = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_quoted_markers_are_not_execution(self):
         with self.assertRaises(ValueError):

@@ -115,10 +115,10 @@ def validate_serial(text):
         raise ValueError("fault/rejection in serial output")
     cursor = 0
     for marker in MARKERS:
-        match = re.search("^" + re.escape(marker), text[cursor:], re.MULTILINE)
+        match = re.compile("^" + re.escape(marker), re.MULTILINE).search(text, cursor)
         if match is None:
             raise ValueError("missing/out-of-order marker: " + marker)
-        cursor += match.end()
+        cursor = match.end()
     a1 = re.search(r"^\[A1\] vspace destroy: PASS leaves=\d+ tables=\d+ free_before=(\d+) free_after=(\d+)\s*$", text, re.MULTILINE)
     a2 = re.search(r"^\[A2\] cspace destroy: PASS cnodes=\d+ untypeds=\d+ frames=\d+ phys_freed=\d+ pmm_before=(\d+) pmm_after=(\d+)\s*$", text, re.MULTILINE)
     lifetime = re.search(r"^\[AUD055\] lifetime: switches=(\d+) deferred_wakes=(\d+) delete_busy=(\d+) stale_events=(\d+) stale_completions=(\d+)\s*$", text, re.MULTILINE)
@@ -187,6 +187,8 @@ class Campaign:
     def host(self):
         self.step("baseline-verifier", [sys.executable, "-B", ROOT / "tools/tests/test_integration_baseline.py"])
         extra = dict(RUST_MIN_STACK="16777216", CARGO_PROFILE_TEST_DEBUG="0",
+                     CARGO_PROFILE_TEST_OPT_LEVEL="1", CARGO_PROFILE_TEST_DEBUG_ASSERTIONS="true",
+                     CARGO_PROFILE_TEST_OVERFLOW_CHECKS="true",
                      R01A_HOST_REPO_ROOT=str(ROOT))
         for name, path in [("host", "r01a-host"), ("component-host", "phase5-component-manifest")]:
             log = self.step(name, ["cargo", "test", "--locked", "--manifest-path",

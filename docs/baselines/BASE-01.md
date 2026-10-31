@@ -12,7 +12,9 @@ de logs, seis builds release e tres ciclos TCG do processo selado A3.
 O comando exige checkout limpo, conserva falhas/timeouts e regista SHA das
 fontes, comandos, ambiente relevante, binarios, firmware e logs. Cada perfil
 conserva o seu ELF antes de compilar o seguinte. Os testes host correm fora
-da configuracao freestanding do workspace.
+da configuracao freestanding do workspace, com opt-level=1, overflow checks e
+debug assertions explicitamente ativos. A primeira passagem sem otimizacao
+tambem ficou conservada.
 
 ## Comparacao antes de integrar
 
@@ -68,3 +70,12 @@ mas o perfil manifest executa o componente A3. KVM, SMP real, rede, VFS E2E,
 LLM/OCR e os tres bloqueios Wave 1 exigem campanhas separadas.
 
 Resultados e disposicoes serao associados a esta campanha depois da execucao.
+
+O primeiro comando completo parou no verificador I.LC: cinco fixtures positivas
+falharam porque o script 100644 era executado diretamente. Dez negativas
+contavam esse erro de arranque como recusa. A correcao chama Bash explicitamente
+e exige exit 1 com diagnostico do proprio verificador; as 15 fixtures passaram.
+O teste Python inclui a recusa de um exit 126, alem de frames perdidos,
+marcadores truncados/fora de ordem/concatenados, citacoes e faults tardios.
+O diretorio original da campanha foi conservado e a campanha corrigida usa
+`/workspace/scratch/base01-campaign-corrected`.
