@@ -1,0 +1,112 @@
+# cnode-r1-corr — the REV-CNODE-1 corrective: the single finding of
+# docs/reviews/REV-CNODE-1.md (verdict REVISE 0c/0M/0m/1n — the
+# review verified 13/14 a-cnode-corr claims at claimed shape or
+# stronger, all 5 notes dispositioned, all 7 adversarial axes
+# closed) discharged on corr/cnode-r1. Corrective lane: comment-only
+# zero code delta — edits confined to the finding's surfaces:
+# kernel/src/cap/space.rs (the F-CNODE-1-5 documented-dead comment
+# landed at all three registry twins: alloc_object :1286-1290,
+# alloc_dma_domain :1399-1403 — dead-by-construction, the cdt.rs
+# proof verbatim (each loop's own guard skips
+# `object.is_some() || generation == GEN_RETIRED` before the arm,
+# generations only ever climb); test_materialize_object::place
+# :7639-7647 — dead-by-state, a DIFFERENT proof honestly named:
+# place() has no retired-slot filter, an already-retired empty
+# slot can't exist in place()'s endpoint/notification/frame tables
+# — GEN_RETIRED is minted only inside the overflow arms themselves
+# (a fixpoint that can't start), by the dma_domains-scoped
+# cfg(test) seeder :7943, or by a legit u32::MAX climb which lands
+# the slot occupied → place()'s `object.is_some()` early-return;
+# only a ~4-billion-alloc climb-then-free leaves the empty retired
+# slot the arm retires), docs/corr/CNODE-REV-1-CORRECTIVE.md
+# (this lane's report — CNODE-1-CORRECTIVE shape), the pin
+# re-aims to content (r_cnode_audit1::f_cnode_1_5_dead_checked_add_arm
+# kept ordering + gained the comment needles — ×1 cdt at 12-space +
+# ×3 space at 16-space; r_cnode_rev1::nits_verified_and_f5_residual_frozen
+# residual cell flipped frozen → closed truth: flat needle
+# `checked_add(1)else{//F-CNODE-1-5:documented-deadarm` ×1 + ×3,
+# `slot.generation=GEN_RETIRED;` still ×3 — `// Re-aim
+# (cnode-r1-corr):` markers), the space-LoC cells 10,721 → 10,740
+# (r_cnode_audit1 + r_cnode_rev1), the recount waterfall (R0_14
+# hop (xxviii) + §2/§3 + UNSAFE_INVENTORY /
+# RING0_COMPONENT_INVENTORY / KERNEL_INVARIANTS doc tails +
+# r42_2/r42_6/r_comp_rev1/r_boot_rev1/r_iommu_audit1/r_mem_rev1
+# constants + r_sys_rev1 cross-pin needle — 145,828 → 145,847),
+# the r_iommu_audit1 ledger-END whitelist gained `| cnode-` (the
+# cnode-rev-1 family propagation missed this one site — 40
+# siblings carried it; zero expected fallout since `| cnode-`
+# whitelisted since that merge), this sidecar, and one
+# `| cnode-r1-corr |` row at the END of `## U-ledger`.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-77a90c6a65934aaca8ce3a7712fc82d1)
+BASE: hoplite/parion-f1e092d0 @ ca15fa87
+BRANCH: corr/cnode-r1
+COMMITS: corr cnode-r1-corr: ×1
+SCOPE: F-CNODE-REV-1-1 (nit → FIXED) — F-CNODE-1-5's documented-dead
+       comment landed only at cdt.rs :334-337 while the space.rs
+       registry twins (alloc_object :1285, alloc_dma_domain :1393,
+       test_materialize_object::place :7628) kept the same dead
+       checked_add arm undocumented; the re-aimed f_cnode_1_5 pin
+       asserted arm ordering only, so the gap was suite-invisible.
+       Discharged: all four dead arms now carry the marker (each
+       twin's deadness verified before documenting — sites 1-2 by
+       the cdt.rs filter proof verbatim, site 3 by the state proof:
+       no retired-slot filter on place(), and GEN_RETIRED can
+       never pre-exist in its tables); both pins re-aimed to
+       content so a twin losing its marker — or a fourth
+       undocumented twin appearing — trips the suite. Disposition
+       per the instruction's own carve-out verified: each arm IS
+       actually dead (no disposition change — the place() twin's
+       proof differs from the twins' and the comment says so).
+METHOD: corr/cnode-r1 branched at hoplite/parion-f1e092d0 HEAD
+        ca15fa87 (the audit-iommu-1 merge-fix); cdt.rs :334-337's
+        comment mirrored at each twin (marker first line inside
+        the else); defect/residual pins re-aimed at equal-or-greater
+        strength (ordering kept + content added); mechanical
+        recount (per r42_6 convention: .rs files, newline bytes,
+        unsafe-fn/block/impl lines, asm! lines) re-derived
+        post-edit — 248/145,828/564/133 → 248/145,847/564/133
+        (+19 LoC: cap/space +19 comment lines, zero code delta;
+        cap/ cluster 12,530 → 12,549, space.rs 10,721 → 10,740;
+        CDT.lock() 27, debug_assert! 3 unchanged; +0 unsafe
+        +0 asm!); recount waterfall carried; host suite run from
+        neutral cwd; tools/check-abi-freeze.sh; cargo check -p
+        veridian-kernel.
+PINS: re-aimed in-lane (equal-or-greater, markers carried) —
+      r_cnode_audit1::f_cnode_1_5_dead_checked_add_arm (kept
+      tomb<add ordering + added content needles: marker present
+      ×1 in alloc_node (12-space) + ×3 in space.rs (16-space,
+      first line inside each else)); r_cnode_rev1::
+      nits_verified_and_f5_residual_frozen (residual cell flipped
+      to closed truth — flat needle ×1 cdt + ×3 space, retirement
+      bodies ×3 preserved); space-LoC cells 10721 → 10740;
+      recount constants 145,828 → 145,847 across
+      r42_2/r42_6/r_comp_rev1/r_boot_rev1/r_iommu_audit1/
+      r_mem_rev1 + r_sys_rev1 cross-pin needle; r_iommu_audit1
+      ledger-END successor-whitelist + `| cnode-` (propagation
+      gap closed — 40 sibling sites already carried it). No new
+      pin file — the instruction is re-aim only. The REV-CNODE-1.md
+      report needles (145,828/12,530/10,721) assert the
+      historical doc — immutable, unchanged.
+GATES:
+──── verbatim gate output ────
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 3867 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.05s
+(3867 = 3731 recorded at ipc-r1-corr + the intervening
+audit-iommu-1 union's new audit/review pin modules + merge-fix
+additions; 0 new #[test] on this lane — re-aim only; 0 failed)
+
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.27s
+    (524 warnings — pre-existing baseline, unchanged class)
+
+VERDICT: FIXED — 0c/0M/0m/1n's single nit discharged; no wire change.
+HOLD DISCHARGE: TCG-only evidence, never hardware; TCG not re-run
+on this lane — the change is comment-only (zero observable return
+word, zero code delta; the freeze was checked first —
+check-abi-freeze PASS byte-identical) and the pins now assert the
+marker presence in source.

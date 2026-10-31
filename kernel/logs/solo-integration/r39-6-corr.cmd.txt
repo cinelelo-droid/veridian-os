@@ -1,0 +1,162 @@
+# r39-6-corr — the corrective for FINDING-39-6-1 + FINDING-39-6-2
+# (the 39.6 fault campaign's two containment-relevant findings).
+# Branch p39/6-corr off hoplite/parion-f1e092d0 (base head c8caddb8 —
+# the merge tip carrying the campaign row). Both dispositions landed in
+# kernel/src/cap/space.rs; the campaign cells that pinned the buggy
+# shapes are re-aimed; the corrective's own pins live in r39_6c.
+
+## FINDING-39-6-1 — the attach door resurrects a Quarantined domain
+
+The bug: `dma_domain_attach_device` never read `domain.lifecycle` —
+the production arm's `recorded` closure unconditionally committed
+`domain.lifecycle = DmaDomainLifecycle::Active` (~:5198 pre-fix). TCG
+verbatim: `pt fault2 attach=Ok` on the still-Quarantined domain →
+`detach=Ok` → `settle quiesce=Ok` — the containment verdict moot.
+
+The fix (the map door's gate, verbatim, on BOTH the production and
+`#[cfg(test)]` arms — inserted right after the domain cap resolves,
+before any state read or write; the middle no-feature arm is left
+byte-identical — its `UnsupportedBackend` posture can't write Active):
+
+    let domain = self
+        .dma_domain_object(domain_id)
+        .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+    if !matches!(
+        domain.lifecycle,
+        crate::dma_domain::DmaDomainLifecycle::Created
+            | crate::dma_domain::DmaDomainLifecycle::Active
+    ) {
+        return Err(DmaDomainError::InvalidState(
+            "DmaDomain not in an active lifecycle",
+        ));
+    }
+
+The honest lattice: `Created`/`Active` attachable;
+`Quiescing`/`Quiesced`/`Faulted`/`Quarantined` refuse typed —
+`InvalidState` → `SYS_ERR_DMA_DENIED` = `0xfffffffffffffff8` — the map
+door's refusal alphabet verbatim. A Quarantined domain is
+containment-terminal for attach: the only honest exits are
+quiesce→teardown; re-activation is the reclaim path's verdict.
+
+## FINDING-39-6-2 — refused quiesce strips the monotonic flag
+
+The bug: `kernel_quiesce_dma_domain`'s claim seeded
+`post_containment_confirmed: false` and the commit fired whenever
+`domain.lifecycle == claim.pre_lifecycle` — true on every refusal —
+so a refused quiesce on Quarantined+confirmed cleared the flag and
+left the domain teardown-ineligible forever (a wedge by a *refused*
+op; `process_fault`'s `|=` made set-side monotonic in 37.2 — this was
+the clear-side hole).
+
+The fix (the drain-side idiom — the claim seeds the live value, so a
+refusal's commit is byte-identical; only the body's transition arms
+rewrite the post flag):
+
+    let (lifecycle, has_devices, containment_confirmed) = { ... };
+    let mut claim = DmaDomainClaim {
+        ...
+        post_containment_confirmed: containment_confirmed,
+        ...
+    };
+
+## Host cells
+
+- `r39_6.rs` re-aimed (the cells that recorded the buggy shapes —
+  same seam, verdict flipped):
+  - `refused_quiesce_on_confirmed_quarantine_records_the_flag` →
+    `refused_quiesce_on_confirmed_quarantine_preserves_the_flag` —
+    the refused quiesce now leaves `containment_confirmed == true`
+    (byte-identical state; teardown-eligible verbatim).
+  - `attach_door_carries_no_lifecycle_gate_on_source` →
+    `attach_door_lifecycle_gate_on_source` — the span
+    [fn attach .. `lifecycle = Active` commit] now contains the
+    `domain.lifecycle` read + the `Created|Active` lattice + the
+    `"DmaDomain not in an active lifecycle"` refusal, in order.
+  - File header's pinned-posture paragraph updated to the landed
+    shape.
+- `r39_6c.rs` — the corrective's pins + cells (registered in lib.rs
+  after `r39_6`):
+  - `attach_refuses_each_non_attachable_lifecycle_verbatim` —
+    Quiescing/Quiesced/Faulted/Quarantined each refuse with the
+    verbatim `InvalidState("DmaDomain not in an active lifecycle")`
+    on a VALID VirtioDevice cap (the refusal is lifecycle-only);
+    state byte-identical, confirmed flag untouched on Quarantined.
+  - `attach_admits_created_and_active_lattice` — Created→`Ok(())`,
+    Active→`Ok(())` under a programmed IR record; Created+IR-absent
+    still lands `UnsupportedBackend` — the §5.1 refusal alphabet
+    survives the gate in order.
+  - `attach_refusal_maps_to_dma_denied_rc` — the refusal's
+    `as_return_code() == SYS_ERR_DMA_DENIED` verbatim.
+  - `refused_quiesce_preserves_flag_and_teardown_eligibility` —
+    the refused quiesce leaves flag+lifecycle byte-identical; the
+    same committed posture on an unreferenced domain enqueues +
+    drains to free (the preserved flag IS the A-16-5 predicate).
+  - `attach_lifecycle_gate_on_source` — the gate's presence pinned:
+    `matches!(domain.lifecycle, Created|Active)` stands on both
+    arms ahead of the `Active` write; the refusal text verbatim.
+  - `quiesce_claim_seeds_flag_from_live_on_source` — the
+    snapshot→seed→commit chain pinned: live read before the claim
+    seed, no `post_containment_confirmed: false` in the initializer,
+    the commit guarded by the unchanged-pre-lifecycle check.
+
+## Gates
+
+- `cargo check -p veridian-kernel --target x86_64-unknown-none` clean.
+- `cargo check -p veridian-kernel -p veridian-shared -p init -p
+  libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt
+  -p console -p shell -p tmpfs --features
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+  hypervisor-svm,hypervisor-vmx` clean.
+- Host suite `/tmp`-cwd: **2612/0/19 + 19 doctests** (2606 floor +
+  6 r39_6c cells; the two re-aimed r39_6 cells count honestly).
+
+## TCG — `tools/run-r39-6-tcg.sh` (cells `kernel/logs/r39-6-corr/`)
+
+`--features r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+hypervisor-svm --intremap {0,1} --repeat 3 --timeout 300`; ephemeral
+run roots `/tmp/r39-6-corr-tcg/<leg>/`, logs side-pointed into
+`kernel/logs/r39-6-corr/<leg>/r39-6-pttcg.{cmd.txt,r*.log}`.
+
+- **ptvblk-ir1 ×3** (`marker_chains=present_in_order` every iter,
+  exit_status=0): `pt fault2 map refused rc=0xfffffffffffffff8` →
+  **`pt fault2 attach refused rc=0xfffffffffffffff8` — FINDING-39-6-1
+  closed live: the Quarantined domain refuses attach with the map
+  door's `SYS_ERR_DMA_DENIED` verbatim (was `attach=Ok` →
+  `detach=Ok`/`settle quiesce=Ok` on the resurrected domain — the
+  pair is gone, `reattached=false` skips it)** → `domain cptr=128` →
+  `dma_map ok` ×2 → `reattach=Ok` (the Created second domain passes
+  the gate — the admit side live) → `armed bogus=0x8400000` →
+  `recorded reason=262 iova=0x8400000 id=25` / `refault` →
+  `quiesce refused` / `re-detach=Ok` / `settle quiesce refused
+  rc=0xfffffffffffffff8`. The verbatim `[DMA] SYS_DMA_ATTACH_DEVICE:
+  DmaDomain not in an active lifecycle` is captured in the cmd
+  sidecar. `p39_verdict=cells … attach_refused_at reattach_ok_at
+  delivered2_at recorded_at` — the ordering chain intact.
+- **ptvblk-ir0 ×3** (`present_in_order` ×3, exit_status=0): `map
+  refused rc=0xfffffffffffffff8`; **`attach refused` flips
+  `rc=0xfffffffffffffff9` → `rc=0xfffffffffffffff8`** — domain 1 sits
+  `Quiesced` (non-attachable), so the lifecycle gate fires BEFORE
+  the backend legs — proof the gate precedes the IR verdict;
+  `reattach refused rc=0xfffffffffffffff9` on the Created second
+  domain unchanged (it passes the gate, the §5.1 IR verdict
+  decides). `p39_verdict=refused_posture` every iter.
+- **Non-regression** — the normal-flow attaches all still land:
+  ptvblk legs' own `pt vblk attach=Ok` + `pt fault attach=Ok`;
+  `pt-ir1` (`marker_chains=present_in_order`, the e1000's designed
+  `VirtioDevice entry not found rc=...f8` posture unchanged);
+  `ptgpu-ir1` (`pt gpu attach=Ok` / `pt inp kbd attach=Ok` /
+  `pt inp tab attach=Ok`, `gen2 live gen=7/8/9`) — landed on the
+  DQ-34-6(i) serial-interleave retry (`iter1r_marker_chains=
+  present_in_order`; the first attempt's `e1000_claim_stub` marker
+  line was split by an interleaved `[vmm_smoke] alive` print —
+  retriable infrastructure artifact per convention, the broken
+  attempt kept verbatim at `iter1_*`).
+
+## Constraints honoured
+
+Parallel lanes: touched only `kernel/src/cap/space.rs`,
+`kernel/tests/r01a-host/src/{r39_6.rs,r39_6c.rs,lib.rs}`,
+`kernel/logs/r39-6-corr/`, this sidecar, `PLAN-PHASE39.md` ledger.
+Never `cargo fmt --all`. No `docs/ring0/` normative text. Mechanism
+tests only — TCG emulation, no KVM on this box, exit 124 is the
+designed timeout; no silicon claim.

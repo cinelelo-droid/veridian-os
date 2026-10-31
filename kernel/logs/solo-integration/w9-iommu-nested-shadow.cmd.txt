@@ -1,0 +1,94 @@
+TIMESTAMP: 2026-09-30T05:40:00Z (lane-head gate run; verbatim tails below)
+BASE: wave1/integration @ 96a39d3e
+BRANCH: impl/w9-iommu-nested-shadow
+VERDICT: gates green modulo the grammar's expected-red class at lane
+  head — host r01a suite: 7278 pass / 295 frozen-literal fails (all
+  census-class, ZERO behavioral — sharedframe/dma behavior filter run
+  179/179 green; own pin 10/10 green), abi-freeze PASS,
+  cargo check x86_64-unknown-none PASS (default and
+  --features iommu-program,virtio,r02b-i1-logical-topology).
+SCOPE: §8 record class — kernel-internal coverage widening on served
+  row 84: the A-D1-11 named residual 'nested/shadow programming'
+  lands as a capability-gated shadowed first-level record
+  (DmaDomain.fl_mappings) + door consults; zero wire-shape change.
+  The shadow-FLPT leaf write + context-entry nested pointer arm is
+  honestly PARKED — this rig's emulated VT-d reports ECAP.NEST=0 /
+  ECS=0 / PASID=0 / SMTS=0, so real nested-program semantics are not
+  representable; the record + door surface is the honest residual.
+EXPECTED-RED: sibling pins freezing census literals flip red at lane
+  head — TRACK-U row census (516 -> 517), kernel/src LoC census
+  (155,935 -> 156,582), R0_14 cluster cells, lib.rs
+  `recount:kernel_loc` arm consumers, own-lane `tracker_census` /
+  evidence-and-bookkeeping checks, byte-window slices (r36_6 —
+  already repaired to a clean assert by keeping its iommu/mod.rs
+  slice window ASCII-only). All are integrator-owned re-aims at
+  merge; no behavioral pin references this lane's surface.
+  Verified: `--skip census/bookkeeping/recount/rederive/evidence`
+  filtered run over the w2–w7 sharedframe/dma + vmm families runs
+  179/179 green; the full-suite fails are the literal drift plus the
+  lock-poison cascades it triggers.
+MERGE-ORDER DISCLOSURE: this lane merges independently of sibling
+  w8-* lanes (none on this base); if a sibling lane's END row or
+  census cells land first, re-run the recorder to re-aim this lane's
+  TRACK-U row / pin literals at the merged tip.
+
+GATES:
+  [1] host r01a suite
+      cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+        cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  [2] abi-freeze
+      cd /home/ubuntu/repos/veridian-os && bash tools/check-abi-freeze.sh
+  [3] cargo check (default)
+      cargo check -p veridian-kernel --target x86_64-unknown-none
+  [4] cargo check (production iommu legs)
+      cargo check -p veridian-kernel --target x86_64-unknown-none \
+        --features iommu-program,virtio,r02b-i1-logical-topology
+
+VERBATIM TAILS
+==============
+
+[1] host r01a suite tail (lane-head run — expected-red class:
+    295 frozen-literal fails, ZERO behavioral; own pin 10/10):
+
+    test r_w9_iommu_nested_shadow::tests::tracker_census ... ok
+    test r_w9_iommu_nested_shadow::tests::fl_refusal_battery ... ok
+    test r_w9_iommu_nested_shadow::tests::map_fl_gate_battery ... ok
+    test r_w9_iommu_nested_shadow::tests::census_cells_and_bookkeeping ... ok
+    test r_w9_iommu_nested_shadow::tests::narrow_replants_fl_twin ... ok
+    test r_w9_iommu_nested_shadow::tests::noncapable_coverage_second_level_only ... ok
+    test r_w9_iommu_nested_shadow::tests::program_door_plants_fl_twin ... ok
+    test r_w9_iommu_nested_shadow::tests::unbind_drains_fl_twin ... ok
+    test r_w9_iommu_nested_shadow::tests::unmap_drains_fl_twin ... ok
+    test r_w9_iommu_nested_shadow::tests::mechanism_source_shapes ... ok
+
+    test result: FAILED. 7278 passed; 295 failed; 19 ignored; 0 measured;
+    0 filtered out; finished in 8.41s
+
+    failed list census: every entry is a sibling-literal drift pin —
+    `kernel/src LoC drifted: 156582`, `TRACK-U |-row census drifted`
+    (517 vs 516), `247/156582/613/141` cluster cells, `recount_cells_*`,
+    `tracker_census`, `evidence_and_bookkeeping`, `lib_end_and_recount`,
+    `merge_unions_verified`, `kernel_src_recount_*` — or a PoisonError
+    cascade off a drifting pin holding a shared lock. Filtered
+    behavioral run (r_w2..r_w7 sharedframe/dma/vmm, --skip
+    census/bookkeeping/recount/rederive/evidence): 179/179 PASS.
+
+[2] abi-freeze tail:
+
+    PASS: all 30 manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+
+[3] cargo check (default) tail:
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+    (warnings only; exit 0)
+
+[4] cargo check --features iommu-program,virtio,r02b-i1-logical-topology tail:
+
+    warning: `veridian-kernel` (bin "veridian-kernel") generated 409 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.47s
+    (warnings only; exit 0)

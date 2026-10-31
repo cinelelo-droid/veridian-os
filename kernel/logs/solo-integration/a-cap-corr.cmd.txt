@@ -1,0 +1,127 @@
+# a-cap-corr — the audit-cap-1 corrective lane
+# lane: corr/cap-1 off hoplite/parion-f1e092d0 (base 994a8467 —
+#        implements the architect's dispositions on
+#        docs/audits/AUDIT-REPORT-CAP-1.md; parallel lanes
+#        U14/U15 (shell/ — disjoint), audit-d3-1 (report-only —
+#        disjoint))
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-ae3175a2250e4d1aaad7fe1cdcdafab1)
+BASE: hoplite/parion-f1e092d0 @ 994a8467
+BRANCH: corr/cap-1
+COMMITS: corr a-cap: ×2
+SCOPE: kernel/src/cap/space.rs (owner-or-REVOKE share gate on
+       gmem_map + gmem_map_range — F-CAP-1-1; cfg(test) gate on
+       test_create_notification + test-hook block tidy — F-CAP-1-2;
+       typed stale-generation refusal in insert_cap_slot —
+       F-CAP-1-5; dead CDT-capacity disjunct deleted — F-CAP-1-4;
+       free_untyped_object frees before it clears — F-CAP-1-6;
+       recorded-bound docs on ioport_ranges_for_root +
+       cspace_reaches_cnode — F-CAP-1-7/1-8; claim-minted IoMem +
+       Interrupt carry R|W|G|V — F-CAP-1-10; funnel-parity comments
+       on the three non-funnel installs — F-CAP-1-12);
+       kernel/src/syscall/helpers.rs (narrow_reply_caps per-type
+       mask Endpoint|Notification -> ∩{WRITE} + drop-on-refusal —
+       m-REV-3-1 + F-CAP-1-3);
+       kernel/src/cap/untyped.rs (reset() doc corrected to
+       self-test-only — F-CAP-1-9);
+       kernel/tests/r01a-host/src/r_cap_corr.rs ×8 pins;
+       r42_2/r42_6 recount constants + the three inventory docs
+       refreshed per the recount-tail convention (+94 LoC:
+       space +60, helpers +31, untyped +3);
+       kernel/tests/r01a-host/src/r_cap_audit1.rs re-aimed
+       post-fix; r_i_rev3.rs + r_v1_corr.rs re-aimed (helper-shape
+       pins);
+       TRACK-U-NATIVE-USERLAND.md ledger row at END.
+VERDICT: dispositions-landed — F-CAP-1-1 fixed (typed CapSpace
+       refusal on both gmem doors, zero wire change); F-CAP-1-2
+       landed; m-REV-3-1 widened per the architect's per-type-mask
+       ruling with the verbatim-deposit reachability written into
+       the helper doc; notes sweep dispositions all landed or
+       recorded — F-CAP-1-11 stays verbatim (amendment-class).
+
+AXIS EVIDENCE (all anchors re-derived at 994a8467):
+1. F-CAP-1-1 — both gmem doors now carry the SYS_FRAME_MAP gate
+   verbatim: `frame.owner_cspace_root() != root_cnode &&
+   !cap.has_right(CapRights::REVOKE)` →
+   `Err(VmmError::CapSpace("frame mapping across CSpace roots
+   requires REVOKE share right"))` — typed SYS_ERR_VM_DENIED at
+   the ABI, never a silent map. The reproducer pins drive the
+   real functions: a foreign-owned Frame (owner = second root,
+   cap minted to R|W — REVOKE stripped) refused on gmem_map AND
+   on gmem_map_range's window walk; the REVOKE-bearing mint of
+   the same frame and an owner-matched R|W frame still map
+   (decision-table non-trigger rows preserved). Sibling gates
+   (SYS_FRAME_MAP mod.rs, IPC deposit, gmem_map_iomem) untouched.
+2. F-CAP-1-2 — test_create_notification carries #[cfg(test)];
+   the test-hook block's garbled stacked docs were tidied
+   (endpoint/frame/notification each keep their own doc + gate);
+   zero callers — the symbol cannot reach a production binary.
+3. m-REV-3-1 + F-CAP-1-3 — narrow_reply_caps matches per-type:
+   Endpoint|Notification → rights ∩ {WRITE} via
+   Capability::mint (a reply-path deposit is a send-back
+   channel; WRITE = signal/reply, READ is never the deposit's
+   purpose); cdt_node/cdt_gen carried back so the deposit
+   derives a proper CDT child; a mint refusal drops the cap
+   (None => *slot = None) — the deposit's own `.expect/
+   .ok_or("missing IPC capability")` faults loudly instead of
+   delivering verbatim. Other types deposit verbatim: the
+   upstream GRANT gate plus the deposit arms (Authority ban,
+   SharedFrame reject, bound-device OwningRoot confinement,
+   cross-root Frame REVOKE) refuse the dangerous ones, and the
+   remaining non-channel types have no READ-gated receive door
+   to satisfy — documented in the helper's doc comment.
+4. Notes sweep — F-CAP-1-4 dead `cdt.available() > MAX_CDT_NODES`
+   disjunct deleted; F-CAP-1-5 stale-generation stamp is a typed
+   refusal in release too; F-CAP-1-6 free-before-clear keeps a
+   failed PMM free a bounded visible pin (untypeds_pinned) with
+   the object retained; F-CAP-1-7/1-8 recorded as documented
+   bounds (fail-closed directions stand); F-CAP-1-9 reset() doc
+   names self-test-only; F-CAP-1-10 claim mints carry the
+   curated DeviceHandle mask; F-CAP-1-12 parity comments on
+   move_cap_between_slots / IPC deposit / sweep reinsert.
+
+RESIDUALS (verbatim records):
+  - F-CAP-1-11 (created_cap_rights unintersected EXECUTE):
+    NOT landed — amendment-class (ruling 3 contract shape);
+    the audit's conformant-surface pin still anchors it.
+  - TCG bound: `run-r29-4-tcg.sh` (hypervisor-svm, vmm_smoke)
+    exercises both gmem doors end-to-end — owner-match only
+    (vmm_smoke maps its own untyped's frames); no boot leg
+    exists for the cross-root REVOKE-stripped refusal — that
+    arm is pinned by the host function-level reproducer.
+  - test_insert_cap's gen-restamp makes the F-CAP-1-5 refusal
+    unreachable from host fixtures — reachable only from the
+    boot-install path it guards.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → test result: ok. 3222 passed; 0 failed; 19 ignored
+      (+19 doctests) — baseline 3214 + r_cap_corr ×8 pins
+  tools/check-abi-freeze.sh → PASS (exit 0): zero manifest drift
+      — the gate narrows behavior through an existing typed
+      refusal (VmmError::CapSpace → SYS_ERR_VM_DENIED); no new
+      wire word, op, or surface.
+  cargo check --target x86_64-unknown-none → clean (529
+      pre-existing warnings, no new).
+  tools/run-r29-4-tcg.sh --run-root /tmp/r29-4-tcg-run → PASS:
+      "r29-4 TCG refusal profile — vmm_smoke ran the full loader
+      leg and SYS_VCPU_RUN refused MissingCapability(\"nrips\") as
+      pinned"; CHAIN_A complete (12 markers in order); the log
+      carries both door commits under the new gate — SYS_GMEM_MAP
+      "gmem mapped at GPA 0x0 + 0x1000" and SYS_GMEM_MAP_RANGE
+      "r30-2 gmem_map_range mapped=952 intervals=2" — owner-match
+      rows, non-regression on the share gate.
+  Re-aims at equal strength: r_cap_audit1 (gate-presence,
+      decision-table trigger refuses, cfg(test) gate, drop-on-
+      refusal, dead-arm absence, typed stale-gen, free-before-
+      clear, END-row → position+family whitelist); r_i_rev3
+      (helper verbatim shape → per-type mask, m-REV-3-1 defect
+      anchor → fixed-shape, n-REV-3-1 fail-open → match+drop);
+      r_v1_corr (A-V1-1 helper-body needles → new shape).
+
+HOLD DISCHARGE: corrective lane — dispositions landed, records
+  written, the one amendment-class surface (F-CAP-1-11) recorded
+  verbatim. Zero fabricated capability claims: every rights claim
+  is pinned at source-anchor or function level.

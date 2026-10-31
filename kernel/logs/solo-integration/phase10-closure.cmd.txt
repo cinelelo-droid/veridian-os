@@ -1,0 +1,109 @@
+timestamp=2026-09-07T13:45:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase10 10.7 (D1) — Phase 10 CLOSURE (final validation + report)
+base=4f1261f (phase10 10.6 execution)
+
+phase10 commits (one per step, the solo-integration line):
+  9cb6cd9  10.0 plan: PLAN-PHASE10 ratified (reply-fastpath, C2 verdict, D3)
+  039d5d6  10.1 A1: reply fastpath copyout-free gates + slowpath reply-chain
+           pairing (7 sites) + libveridian r15=0 discipline
+  7fb2255  10.2 A2: ipc_copyout reply-side fixture (3 threads, new pin
+           92f943eb) + SYS_SEND wake honors the frame-completed result
+  21e3505  10.3 B1: C2 verdict — RATIFIED-AMENDED; phase-11 contract
+  0d0c961  10.4 C1 design: ADR-0009 (D3 streaming + separate vfs_server)
+  de70f01  10.5 C2 exec: D3a multi-sector streaming (VFS suite 1186/0)
+  e3281db  10.6 C3 design addendum: ADR-0009 in-step corrections (agent
+           boot vehicle; 8-word chunk data channel)
+  4f1261f  10.6 C3 exec: D3b separate VFS server (blk provider thread +
+           vfs_server agent + evidence client chain)
+
+final gate set (this closure, at 4f1261f):
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none (default)
+  exit=0 (0 errors; the default-reachable kernel deltas this phase: the
+  two 10.1 gates, the 10.1 pairing sites, the 10.2 SEND wake — all
+  fixture/boot-verified)
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+       --features component-manifest,bringup-self-tests
+  exit=0 (0 errors)
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored
+  cmd: same for phase5-platform-adapters
+  exit=0  1109 passed / 0 failed
+  cmd: same for phase5-component-manifest
+  exit=0  272 + 453 passed / 0 failed (272 includes the permanent
+         pinned_ipc_copyout_payload_resolves_end_to_end regression over
+         the NEW 10.2 artifacts)
+  cmd: cargo test --manifest-path <repo>/crates/veridian-vfs-core/Cargo.toml
+  exit=0  1186 passed / 0 failed (1182 pre-phase + the 4 D3a streaming
+         tests; the D2 write semantics held with ZERO existing-test
+         fallout)
+  cmd: cargo test --manifest-path <repo>/shared/Cargo.toml
+  exit=0  2 passed
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none --virtio-blk 0 --smp 1 --timeout 180 --run-root /tmp/veridian-p10-smoke-final
+  exit_status=124 expected (external timeout kill)
+  serial_log_sha256=56283d2f368fee716c91ac2aa8fcd13ddf4a8ba566af05703c8
+  1a59d997adf6a
+  markers: BootInfo validated [20]; SCHED Initialized [83]; llm f32 + SMP
+  f32 OK [12541/12556]; vision Booting [16673]; registry IPC alive at
+  kill (4487 OP_LOOKUP iterations, zero reply-target failures, the
+  naming server's loop intact — the 10.1 pairing fix holding under the
+  continuous round-trip load). forbidden_markers=0. verdict=PASS.
+
+per-step evidence (all committed):
+  a1-reply-fastpath.cmd.txt | a2-ipc-copyout-reply-fixture.cmd.txt |
+  (10.3: the design doc's Ratification Record) |
+  (10.4: ADR-0009) | c2-d3a-multisector-streaming.cmd.txt |
+  c3-d3b-vfs-server.cmd.txt (+ the addendum commit e3281db)
+
+threat model: new "Phase 10 verified boundaries (2026-09-07)" table (8
+  rows: the reply-fastpath totality, the reply-chain pairing, the r15
+  discipline, the SEND wake fix, the fixture, the C2 ratification record,
+  D3a, D3b); known-open refreshed — the reply-fastpath error-swallow
+  moved OUT (fixed + verified), two honest new records: the registry
+  payload's reply-failure fragility (pre-existing; exposed by 10.1's
+  latency change; the trigger is removed but the hardening is its own
+  userland step) and the D3 single-client/bulk-data discipline (with the
+  cap-transfer copy-semantics note for the owner-side run).
+
+review-by-boot yield (the phase's headline):
+  1. Slowpath reply-chain pairing asymmetry (7 sites) — the slowpath CALL
+     delivery and the collection branches set only the receiver-side
+     link; T4c.3 could never validate a slowpath-delivered CALL client.
+     Found because gate (a) routed the registry to the slowpath for the
+     first time (the naming server died mid-boot); fixed to fastpath
+     parity; diagnostic boot observed state=BlockedOnReceive reply=None.
+  2. libveridian's five IPC wrappers left R15 uncontrolled — every
+     blocking call armed a C1 deadline from stale user r15; fixed to
+     explicit 0 (block forever), the documented C1 contract.
+  3. SYS_SEND's wake discarded the frame-completed result (the 9.2 #3
+     class on the send arm) — a chained reply-blocked sender observed 0
+     where the reply (or its typed copyout error) had been written; fixed
+     by the sibling-arm pattern (pre-write the default, return the frame).
+  4. ADR-0009 corrected by its own addendum BEFORE code (the agent boot
+     vehicle; the fixed 128-byte RecvOutput vs the imagined 2048B
+     out-struct channel) — the STOP-and-report rule applied to the
+     document itself.
+
+deviations from the ratified plan (both recorded in-step, not silent):
+  1. The storage-profile runtime markers (D2 previously, D3a/D3b now)
+     cannot be produced in-sandbox — the VT-d level-4 incompatibility is
+     control-proven pre-existing (9.4's stash test); disposition: the
+     WS4-CANON-1 precedent — host-gated-open, owner-side commands
+     recorded in the sidecars, no waiver, no sandbox substitute.
+  2. A1's identity gate recorded a +4-symbol deviation from the letter
+     (anonymous with_tcb_mut closure monomorphizations at the pairing
+     sites; public_delta=0, no ABI surface) — recorded in
+     a1-reply-fastpath.cmd.txt.
+
+remaining open surface (exact):
+  - the phase-11 PI implementation contract (RATIFIED-AMENDED: the
+    `pi-inheritance` donation core, the `pi-inheritance-order` sub-gate,
+    then default-profile enablement as its own ratified step);
+  - the registry payload's reply-failure hardening (userland);
+  - the D3 multi-client/zero-copy bulk-data open question (ADR-0009);
+  - the standing host-gated matrix: I.3B multi-AP KVM, PS1 twin,
+    multi-AMD-unit flush runtime, multi-AP AUD-055 exercise, VT-x launch
+    runtime, D1/D2/D3a/D3b storage runtime.
+
+host_gated_open (unchanged, no waiver): the matrix above.

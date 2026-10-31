@@ -1,0 +1,267 @@
+# r42-plan.cmd.txt — Phase 42 planning-lane sidecar
+#
+# Tasking: lane "Phase 42 — draft PLAN-PHASE42.md". Doc-only: the
+# plan draft + this sidecar; NO ledger row in this commit (the lane
+# instruction — the architect ratifies; a deliberate deviation from
+# the p40-plan convention, where the draft carried its own plan row).
+# No PR — the architect ratifies at merge. Branch: p42/plan.
+# Base: hoplite/parion-f1e092d0 @ cf70cc10
+# ("merge p41/3-tcggrid: TCG SVM live column — 6 cells +
+# vmentry-gate verbatim, zero regressions").
+#
+# ## Steps performed
+#
+# 1. Pulled hoplite/parion-f1e092d0 → cf70cc10; created p42/plan.
+# 2. Read the roadmap verbatim: `git show
+#    487ce77:PLAN-ROADMAP-PHASES-28-42.md` (absent at HEAD by
+#    construction — the `git show` pin is the standing convention) —
+#    Phase-42 rows ~574–585 quoted verbatim into the plan's
+#    Milestone (42.1 gate audit doc+H; 42.2 TCB statement doc; 42.3
+#    release engineering reproducible build + signed artefacts +
+#    tools/release.sh; 42.4 the 1.0 boundary statement; 42.5 the
+#    post-1.0 direction note; exit "Kernel 1.0 tagged; all claims
+#    traceable to a log or a test") + the DQ-RM-1..6 table +
+#    "deliberately does not do" list + the Phase-41 tail read for
+#    the boundary (41.5's exit verbatim: "matrix published; every
+#    cell either evidenced or named 'not run — gated on X'. No
+#    Tier 1 claim without both vendors on HW").
+# 3. Read the format sources: PLAN-PHASE40.md + PLAN-PHASE41.md in
+#    full (the shape: title → Base/Track/Milestone/Why-now →
+#    produce list → Normative inputs → Rulings → Amendments → DQs
+#    → Steps → Carries → Out of scope → Exit criteria → Ledger →
+#    Sign-off). Draft mirrors it. The r40-plan sidecar supplied the
+#    sidecar convention this file follows.
+# 4. Read the normative set: docs/ring0/RING0_ROADMAP.md full
+#    (:26–28 R0.12/13/14 rows; the phase-close-out convention —
+#    Phase 18/19/20/21/22/23/28/29/30/31/32/33/34/36/37/38/39/40
+#    tails verbatim; the R0.2B-I.* CLOSE record; the R0.13 tail
+#    naming 41.5/41.6 + the DQ-41-8 verdict locus);
+#    docs/ring0/ABI-FREEZE-1.0.md full (74 implemented rows
+#    0–66/70/71/73–77; reserved-typed 67–69 →
+#    SYS_ERR_DMA_UNSUPPORTED; reserved-unknown 72/78/79 →
+#    u64::MAX; named-not-consumed A-37-1 @67 + A-30-1 @72;
+#    amendment gate §8 + §13 record; §10 F-40-1-5
+#    known-divergence → "a 41.x corrective row" verbatim);
+#    docs/ring0/HARDWARE_SUPPORT_POLICY.md (the Tier table —
+#    Tier 1 = real hardware tested; no Tier 1 claim without both
+#    vendors on HW); docs/ring0/KERNEL_INVARIANTS.md full
+#    (CAP-001..003, IPC-001..003, SCHED-001/002, MM-001/002,
+#    VIRT-001/002, DMA-001/002 + anchors + the R0.9 scope +
+#    F-20 dispositions); docs/ring0/RING0_SCOPE.md (the
+#    mechanism-vs-policy contract; "ACPI, PCI, IOMMU e hypervisor
+#    são condicionais"); docs/ring0/UNSAFE_INVENTORY.md +
+#    docs/ring0/RING0_COMPONENT_INVENTORY.md (the counting
+#    convention + the 39.4-removal refresh verbatim: VMX
+#    unsafe 108→82/asm 19→17; SVM 53→40/asm 7→6 — the 47
+#    baseline corrected in place; guest_control 16,576 lines +
+#    wire-registry.toml removed whole; svm.rs 4160→1604,
+#    vmx.rs 4096→1611; the 84 retired unit tests named;
+#    component classes verbatim).
+# 5. Read the end-state definition: TRACK-U-NATIVE-USERLAND.md §6
+#    ("Done before GitHub" checklist — the gap table: README
+#    exists-but-thin; Quickstart ABSENT at that doc's time — now
+#    landed as docs/QUICKSTART.md; CI absent — now .github/
+#    workflows/abi-freeze.yml incl. the abi_gates job; examples
+#    = conformance/+tools/; limitations consolidated doc = the
+#    gap 42.4 owns) + kernel/docs/ARCH-DECISION-5-NATIVE-USERLAND.md
+#    §1 verbatim (the "independent OS" paragraph — the exit
+#    criteria quote it) + §8 R-U-1..7 dispositions (binding).
+# 6. Read the project's shipping surface: docs/QUICKSTART.md full
+#    (the TCG-bootable set — tools/run-userland-tcg.sh; the
+#    member list = tools/manifest.py members output;
+#    nightly-2026-09-02 + x86_64-unknown-none + uefi; OVMF
+#    host-supplied; QEMU 6.2 verified TCG-only) +
+#    manifest/userland.toml full (the member set — init /
+#    registry / virtio_blk_driver / vfs_server / tmpfs / console /
+#    shell / assistant(optional) / the user-* programs) +
+#    tools/ listing (release.sh ABSENT — 42.3 authors it;
+#    build_d1_disk.py + manifest.py + the run-* runners +
+#    linux-guest/ present) + tools/linux-guest/README.md (the
+#    38.6 Buildroot recipe: linux 7.1.13, outputs bzImage +
+#    initramfs.cpio; the consuming runner mode retired post-39.4
+#    — recipe kept test-infrastructure, never re-run) +
+#    vmm_smoke/Cargo.toml + src/main.rs head (the roadmap's
+#    "vmm" leg — the Ring-3 VMM persona is the only
+#    reproducible vmm artefact; the production LDD vmm domain is
+#    a parked K deliverable) + Cargo.toml workspace members +
+#    rust-toolchain.toml + Cargo.lock + .cargo/config.toml (the
+#    release's input pins) + docs/PUBLICATION-1.md (the private-
+#    publication ledger + seals refs/seals/* — the "no GitHub
+#    yet" posture the end-state definition feeds).
+# 7. Read the carries state: PLAN-PHASE41.md full (the carries
+#    table + DQ-41-3 on m-38-2 — "carried verbatim with the
+#    boundary recorded" recommended; the 41.5 row — matrix
+#    artefact + Tier rows + m-38-2 disposition + carries sweep;
+#    P41-R7 lane-discipline + P41-R8 exit-gate shapes; the
+#    in-flight never-touch sets); PLAN-PHASE40.md carries +
+#    40-rev/40-rev-corr rows (F-40-1-5 `entry.window` → "a
+#    41.x corrective row" verbatim — `virtio/handoff.rs:327`
+#    `get_or_insert` inside `record_window` re-verified live;
+#    F-40-3-1/3 → amendment-or-fix lane = wfix-1's subject;
+#    m-40rev-1/2 discharged at rev-corr — manifest §7 watch
+#    extension + abi_gates CI; n-40rev-1 the directional-owner
+#    note — PLAN-PHASE41 names no numbered row, verified by
+#    grep); kernel/logs/r37-k/r38-k/r39-k/NOTES.md existence
+#    (the promoted K inventory — r41-k absent at HEAD, the
+#    lane's own "in-flight" reading confirmed by `ls`); the
+#    remote-branch census (p41/{1,2,3,plan} merged; no p41/4
+#    remote branch; ai/g-corr-2 merged; the wfix-1/G11 file
+#    sets named in the tasking).
+# 8. Read the Track-G state for 42.5: AI-PILLAR-ASSESSMENT.md
+#    ledger (G1..G10 + G-rev REVISE 4M/8m/9n — PROMPT_CHUNK
+#    wrap / strs_carve bound / provision_domain_grant fail-arms
+#    / spawn_unwind reclaim; G-rev-2 REVISE — M-G2-1 closed by
+#    construction at g-corr-2 via assist_history_<sid>
+#    namespace; G8 hugepage grant frames + SmolLM2 staging) +
+#    kernel/logs/g8/timeout-bound/iter1.cmd.txt verbatim
+#    (timeout_s=3600 mid-stage; WGT_STAGED/WGT_MODEL_OK missing
+#    for the 91,893,088-byte model — host-TCG-throughput bound;
+#    the command/ovmf/disk pins recorded verbatim).
+# 9. Machine-derived the audit input snapshot at cf70cc10:
+#    kernel/src = 248 .rs files / 140,384 LoC; lexical unsafe
+#    sites (`unsafe fn|unsafe {|unsafe impl`) = 556; raw
+#    `unsafe` mentions = 702; `asm!` = 132; per-dir unsafe —
+#    arch 278 / mm 61 / syscall 47 / iommu 41 / sched 20 /
+#    loader 10 / acpi 10 / cap 9 / virtio 7 / pci 2 / top-level
+#    vm.rs 34, main.rs 17, serial.rs 9, framebuffer.rs 9,
+#    panic.rs 2; platform/ + component/ + ipc/ + object/ = 0
+#    (forbid(unsafe_code) verified at platform/mod.rs header +
+#    virtio/mod.rs C-13 note). Per-dir LoC: platform 41,898;
+#    component 17,862; arch 15,897; virtio 15,022; cap 11,682;
+#    iommu 7,844; syscall 7,610; sched 6,487; mm 4,773; acpi
+#    2,869; vm.rs 2,711; main.rs 1,715; ipc 1,155; pci 1,124;
+#    loader 747; framebuffer.rs 338; dma_domain.rs 244;
+#    serial.rs 204; object/ 153; panic.rs 48; test.rs 1.
+#    Device-knowledge surface (raw-IO files via
+#    read_volatile/write_volatile/inb/outb): pci/ecam.rs,
+#    iommu/{mod,intel_vtd,amd_vi}.rs, arch/x86_64/{ioapic,pic,
+#    smp,idt,timer,pre_if_hpet,pre_if_pm_timer,bootstrap_slot,
+#    svm,vmx}.rs, serial.rs, framebuffer.rs, virtio/transport.rs
+#    (pci-program gated), mm/{vmm,tlb}.rs + syscall/mod.rs +
+#    sched/scheduler.rs + cap/space.rs (CPU/memory surfaces —
+#    INVLPG/CR3/frame writes, not devices) +
+#    component/types/capability_request.rs (no volatile — the
+#    match was a comment false-positive). The named deltas vs
+#    the roadmap's whitelist are recorded verbatim in the plan's
+#    42.2 step.
+# 10. Verified the gates at base from a neutral cwd:
+#     `cd /tmp && RUST_MIN_STACK=16777216 cargo test
+#     --manifest-path kernel/tests/r01a-host/Cargo.toml` →
+#     **2739 passed / 0 failed / 19 ignored + 19 doctests**
+#     (the recorded 2718 at 41.3 + merged pins — count never
+#     decreases convention holds);
+#     `cargo check -p veridian-kernel --target
+#     x86_64-unknown-none` → clean;
+#     `tools/check-abi-freeze.sh` → "PASS: frozen surface
+#     identical to committed manifest" (exit 0).
+# 11. Drafted PLAN-PHASE42.md: milestone verbatim; rows
+#     42.1–42.6 + 42-rev (roadmap steps 1:1 + the convention
+#     dispositions row + the exit gate); P42-R1..R8 PROPOSED;
+#     DQ-42-1..5 all proposing (a); the machine-derived gate-audit
+#     input table + TCB snapshot embedded in the step text; the
+#     carries table re-stating every open carry with its
+#     disposition; the exit criteria quoting the roadmap exit +
+#     serving the end-state definition element-by-element; the
+#     Ledger table left empty per the lane instruction ("NO
+#     ledger row yet — the architect ratifies"); Sign-off
+#     PROPOSED.
+# 12. git add PLAN-PHASE42.md + this sidecar; ONE commit
+#     `phase42 plan:`; push p42/plan (no PR).
+#
+# ## Normative inputs read (verbatim set)
+#
+# - 487ce77:PLAN-ROADMAP-PHASES-28-42.md — Phase-42 rows +
+#   DQ-RM-1..6 + the "deliberately does not do" list + Phase-41
+#   tail.
+# - docs/ring0/RING0_ROADMAP.md — full file (the R0.x status
+#   matrix + every phase close-out through Phase 40).
+# - docs/ring0/ABI-FREEZE-1.0.md — full file (the freeze state
+#   the boundary inherits).
+# - docs/ring0/HARDWARE_SUPPORT_POLICY.md — the Tier table.
+# - docs/ring0/KERNEL_INVARIANTS.md — the 13-invariant list.
+# - docs/ring0/RING0_SCOPE.md + UNSAFE_INVENTORY.md +
+#   RING0_COMPONENT_INVENTORY.md — the TCB conventions + the
+#   39.4-removal refresh records.
+# - docs/ring0/R0_5/HYPERVISOR_STATE/IOMMU_STATE tails (via the
+#   phase tails + plan reads — the kept-mechanism + deferral
+#   sets).
+# - PLAN-PHASE40.md + PLAN-PHASE41.md — full (format + rulings +
+#   carries + DQ-41-3 + the exit-gate shapes).
+# - docs/QUICKSTART.md + manifest/userland.toml + tools/
+#   manifest.py + tools/run-userland-tcg.sh + tools/linux-guest/
+#   README.md + vmm_smoke/ + Cargo.toml + rust-toolchain.toml +
+#   Cargo.lock — the release-set definition.
+# - TRACK-U-NATIVE-USERLAND.md §6 + kernel/docs/
+#   ARCH-DECISION-5-NATIVE-USERLAND.md §1/§8 — the end-state
+#   definition + the binding R-U dispositions.
+# - AI-PILLAR-ASSESSMENT.md + kernel/logs/g8/timeout-bound/
+#   iter1.cmd.txt — the Track-G state + the staging bound.
+# - kernel/logs/r37-k/NOTES.md + r38-k/NOTES.md + r39-k/NOTES.md
+#   existence (the K-inventory shape; r41-k absent — in-flight
+#   per the tasking, confirmed at HEAD).
+# - docs/PUBLICATION-1.md — the publication posture + seals.
+#
+# ## Judgment calls recorded in the draft
+#
+# - "Signed artefacts" (P42-R2): sha256 manifest + reproducible
+#   hash pinning is the honest floor; cryptographic signing is a
+#   named bound — the manifest is the artefact a future key
+#   signs; no signature is claimed that cannot be produced.
+# - Gate-audit disposition rule (P42-R1): exactly three verdicts
+#   — CLOSED-verbatim / CLOSED-with-named-carry /
+#   carried-into-1.x-with-reason; no silently-open row; the
+#   pre-R0.1 record cited-not-re-audited (DQ-42-1(a)).
+# - K-leg treatment (P42-R3): parked run-ready legs never block
+#   1.0 — the boundary's gated list carries them with class +
+#   park location; a K leg inside a CLOSED row never re-opens it.
+# - Entry preconditions (P42-R4): R0.13's DQ-41-8 disposition;
+#   F-40-1-5's still-unnumbered "41.x corrective" owner resolved
+#   or re-named (n-40rev-1 verified — PLAN-PHASE41 names no
+#   number); m-38-2's DQ-41-3 verdict at 41.5. Un-landed
+#   preconditions are reported, never worked around (DQ-42-5(a)
+#   — an honest "in-flight" cell beats a staged closure).
+# - The release set (P42-R5): the QUICKSTART TCG-bootable set +
+#   linux-guest recipe artefacts + vmm_smoke.elf as the "vmm"
+#   leg (the production LDD vmm is a parked K deliverable);
+#   OVMF/QEMU are inputs — pinned by hash/version, never
+#   shipped.
+# - Boundary authority (P42-R6): "supported" =
+#   supported-under-emulation only; the LDD sits gated with its
+#   matrix cells named; refused = the never-built list verbatim
+#   (R-RM-1 / R-31-2 / virtio-console claim / write-path
+#   VRD1FS-on-blk / SMP-beyond-profile).
+# - The tag (P42-R8/DQ-42-2): "Kernel 1.0 tagged" lands at the
+#   architect's 42-rev sign-off — the lane produces the
+#   taggable state, never the tag.
+# - Ledger: intentionally empty at draft (the lane instruction
+#   deviates from the p40 draft convention — recorded here).
+#
+# ## Artifacts
+#
+# - PLAN-PHASE42.md (new — the deliverable).
+# - kernel/logs/solo-integration/r42-plan.cmd.txt (this file).
+#
+# ## Verification
+#
+# - Host suite at base: 2739/0/19 + 19 doctests (neutral cwd) —
+#   the floor convention holds (recorded 2718 at 41.3; the
+#   count never decreases).
+# - `cargo check -p veridian-kernel --target x86_64-unknown-none`
+#   clean; `tools/check-abi-freeze.sh` PASS exit 0.
+# - `git status` clean apart from the two added files.
+# - Plan self-checks: milestone = roadmap verbatim; every
+#   roadmap row (42.1..42.5) mapped 1:1 with adaptations named
+#   (signed-artefacts honesty; the gated LDD; the vmm leg's real
+#   artefact); 42.6 + 42-rev per convention; P42-R1..R8 +
+#   DQ-42-1..5 all proposing (a); carries cover the full open
+#   set (F-40-1-5, m-38-2, vbridge, the K-leg inventories,
+#   IPC-timeout hygiene, G-19-1/2b, A-18-a/c+F-8, s5.1-ir,
+#   36-K2, F-15, 37/38-HW, reserved rows + cap type 12, the
+#   39.2 HOLD, F-40-3-x, the TCG -smp bound, the G8 bounds,
+#   MAX_CDT_NODES, the G/U-track carries, the in-flight lanes,
+#   the m-40rev/n-40rev set, the OwningRoot/DQ-27-8/F-13/28.6/
+#   F-30-05-3/N9/31.x/n-31-6 + forced-exit/I.3B/25.12/24.7 +
+#   n-32/n-34/claim-window sets, F-22-12, the 39.3 corpus, the
+#   dead tools, the LDD-bridge oracle, A-30-1/A-37-1).
+# - No docs/ring0/ edits; no touching of the G11/41.4/wfix-1
+#   sets; no cargo fmt; no PR; no ledger row (per instruction).

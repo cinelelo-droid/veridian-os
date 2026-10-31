@@ -1,0 +1,152 @@
+TIMESTAMP: 2026-10-01T22:20Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release --timeout 3600
+           --run-root /tmp/w15-sys/run2
+           --log kernel/logs/w15-syscall-delivery/carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; the fresh canonical log is
+           182,445 lines, sha256
+           87df45e2493dd13f104d553cd6bc79b6ab57df726b4a135e5021cdbe3c9d5156;
+           cmd.txt written alongside by the runner)
+BASE:      origin/wave1/integration 8ae09eb31 (branch cut clean from
+           the tip; no fuse needed -- tip moved between explore and
+           commit, so the lane base is the merge head itself)
+BRANCH:    feat/w15-syscall-delivery
+PR:        base wave1/integration, title `w15-syscall-delivery: xN`
+VERDICT:   BOUNDED-DONE -- guest syscall delivery (SYSCALL/MSR path)
+           implemented honest end-to-end under the owner ruling.
+           Mechanism: the guest's syscall MSRs are KERNEL-OWNED --
+           saved/restored by hardware on each VM exit/entry via a
+           per-VMCS MSR bitmap + VMCS MSR load/store areas (the
+           standard KVM approach), wired in
+           kernel/src/arch/x86_64/vmx.rs + vmxrun.rs inside
+           VMX_RUN_GATE. Zero new VCPU_SREG_* rows; EFER.SCE stays
+           door-managed (VCPU_SREG_EFER -> VMCS_GUEST_EFER), verified
+           by the `w15 efer sce armed exits=22` flag. rdmsr/wrmsr of
+           the 8 swap indexes now execute in-guest: ZERO `w8 msr`
+           exits for 0x174/0x175/0x176/0xc0000081..84/0xc0000102 in
+           the whole 33,951-exit run (door-managed EFER/GS/FS indexes
+           still exit), `unsupported_msrs` 3 -> 0. The consumer's
+           MsrWrite::Unsupported arm is now a fallback disposition
+           only (a platform whose capability fold drops bit 28).
+           Ring census: `w15 sys done: entries=1 returns=0
+           injected=0 efer_sce=1 esites=1 rsites=0` -- the one
+           landing (rip 0xffffffff812a051a at exits=19) is the early
+           long-mode text transition; userspace never ran.
+           Nested-KVM fix recorded: both load/store images carry
+           authored index fields -- an all-zero guest list failed
+           vmlaunch with reason 0x80000022 qual=0x1 (KVM
+           nested_vmx_load_msr refuses index 0, returns i+1).
+PARKED:    (verbatim, the NEXT bound) -- the guest boots through
+           initcalls to `Serial: 8250/16550 driver` (16,307 guest
+           bytes), then dead-parks: `w9 halt rip=0xffffffff822b56cf
+           if=1`, `pit2 ch0_armed=0`, `lvtt=0x0` (no tick source the
+           model generates). One wake `vec=0x20` committed; the
+           injected entry bounced once on reason 0x80000021 (invalid
+           guest state; entry-fail image efer=0xd01 intst=0x1
+           blocked-by-STI -- nested-compose edge on wake injection),
+           the retry entered to a re-halt; `w15 park bound: 2048
+           polls without a deliverable vector if=1`. Userspace
+           syscall dispatch is parked on interrupt-source depth
+           (LAPIC/HPET/oneshot tick delivery), not the MSR path.
+SCOPE:     kernel/src/arch/x86_64/{vmx.rs,vmxrun.rs} (kernel-side
+           ONLY because the owner ruled the MSR state kernel-owned),
+           vmm_smoke/src/{linux_leg.rs,boot/consumer.rs} (test
+           domain), kernel/tests/r01a-host/src/{lib.rs,
+           r_w15_syscall_delivery.rs}, docs/adr/
+           W15_SYSCALL_DELIVERY.md, docs/tracku/
+           W15_SYSCALL_DELIVERY.md, TRACK-U-NATIVE-USERLAND.md +1
+           END row (604->605), .gitignore +1 negation, this sidecar +
+           the committed carrier log. Zero shared/ + SYS_* surface
+           -> no section-8 amend (abi-freeze PASS below).
+PINS:      kernel/tests/r01a-host/src/r_w15_syscall_delivery.rs --
+           8 tests: kernel-owned swap surface + both-image index
+           authoring; arm wiring inside the run gate (order +
+           first-entry marker); no-new-door-rows sweep across
+           shared/kernel abi + consumer; ring-census surface + >=6
+           inject-debit sites; fresh-log census + swap-index exit
+           absence + ordered evidence chain; parked items verbatim;
+           docs hold mechanism; lane bookkeeping (END row, sorted
+           MODS/ROWS, END decl, sidecar, gitignore).
+GATES:
+           rustfmt: authored lines fmt-clean; the four touched files
+           are fmt-DIRTY at base (pre-existing churn) -- whole-file
+           rustfmt deliberately NOT run (prior-session lesson: ~600
+           lines of unrelated reflow risks frozen pins). Verified
+           via rustfmt --check diff list: every reported hunk in
+           vmx.rs/vmxrun.rs/linux_leg.rs/consumer.rs is pre-existing
+           dirt outside the authored regions; the pin file + lib.rs
+           admits are clean.
+           cargo check -p veridian-kernel --target
+           x86_64-unknown-none  PASS
+           cargo check -p vmm_smoke --target
+           x86_64-unknown-none  PASS
+           bash tools/check-abi-freeze.sh  PASS (frozen surface
+           identical to committed manifest; 18 drifted rows covered
+           by 2 markers; no manifest-touching commits)
+           cargo test --lib --no-run  clean (suite compiles)
+           own pins: `cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+           <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+           r_w15_syscall_delivery -- --test-threads=1` -> 8/8 green
+           (after sidecar write + ADR needle fix)
+           serial suite (full): base 8ae09eb31 = 433 failed / 8137
+           passed; this tree = 440 failed / 8138 passed -- exactly 7
+           new reds, all on this lane's footprint (below).
+EXPECTED-RED (lane-attributable -- sibling pins whose frozen
+           literals this lane's mechanism legitimately moves; not
+           chased, owner ruling covers the kernel-side bytes):
+           - r41_1::vmcb_vmcs_surface_counts_and_named_absences --
+             "VMCS ctrl encodings drifted left:22 right:21": vmx.rs
+             gained VMCS_CTRL_MSR_BITMAP + the 3 area-address
+             encodings (one named encoding moved the count).
+           - r41_1::vmexit_encode_covers_frozen_alphabet_and_decode_
+             symmetry -- "vmx.rs gained a VmExit producer": the swap
+             fn's vmwrite_checked error path.
+           - r41_2::handle_vmexit_stays_unwired_skeleton -- "vmx.rs
+             consumed the decode -- DQ-41-5(b) violated": same class.
+           - r41_2::intercept_surface_staged_vs_live_census --
+             "vmx.rs gained `VMCS_CTRL_MSR_BITMAP`": the staged vs
+             live intercept census counts the new field literal.
+           - r41_2::vmcb_vmcs_vcpu_state_field_coverage -- same
+             field-coverage class.
+           - r42_2::arch_subsplits_verbatim_and_rederived --
+             "vmx.rs unsafe drifted left:112 right:108": the swap
+             fn's unsafe pointer writes.
+           - r_rev_w15_halt_wake::zero_production_bytes -- red by
+             owner ruling: the rev pin froze "zero kernel/src bytes
+             in w15 work"; this lane legitimately lands kernel/src
+             bytes because the owner ruled guest MSR save/restore
+             kernel-owned. The ruling supersedes the pin premise.
+           All other 433 reds = the standing integration-tip red
+           field (integrator-owned, identical at base).
+CARRIER TAIL (verbatim from the fresh canonical log
+           kernel/logs/w15-syscall-delivery/
+           carrier-release.host-smp1-m768.log):
+
+           [HYP] VMCS msr swap ok: n=8 armed
+           [vmm_smoke] w15 sys entry rip=0xffffffff812a051a exits=19
+           [vmm_smoke] w8 msr w0xc0000080=0x901
+           [vmm_smoke] w15 efer sce armed exits=22
+           [guest] [  363.785497] Freeing initrd memory: 1840K
+           [guest] [  363.785497] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+           [vmm_smoke] w9 halt: rip=0xffffffff822b56cf
+                   rsp=0xffffffff82c03e80 rflags=0x206 if=1
+           [vmm_smoke] w10 pit2 ch0_armed=0 ch0_count=0 irq0=0
+                   ch2_armed=0 ch2_count=0 gate=0 out2=0
+           [vmm_smoke] w15 wake vec=0x20 src=4 entry=1 polls=1
+           [HYP] VM-exit reason=0x80000021 qual=0x0
+                   rip=0xffffffff822b56cf -> stop
+           [HYP] entry-fail image: efer=0xd01 entry=0x13fb intst=0x1
+                   act=0x0 dbgctl=0x0 sysenter=0x10/
+                   0xfffffe0000003000/0xffffffff81001db0 bnd=0x0
+           [HYP] VM-exit reason=0xc qual=0x0
+                   rip=0xffffffff822b56ce -> stop   (re-halt: guest
+                   re-entered and immediately hit HLT)
+           [vmm_smoke] w15 park bound: 2048 polls without a
+                   deliverable vector if=1
+           [vmm_smoke] w4 run done: exits=33951 guest_bytes=16307
+                   unsupported_msrs=0
+           [vmm_smoke] w15 done: halt_entries=2 wake_deliveries=1
+                   resumed_exits=1 park_polls=2049
+           [vmm_smoke] w15 sys done: entries=1 returns=0 injected=0
+                   efer_sce=1 esites=1 rsites=0
