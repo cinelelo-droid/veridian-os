@@ -1,0 +1,195 @@
+# r26-2-initspec-suppression — Phase 26.2 (init DRIVER_DOMAINS spec for
+# virtio_blk_driver + P26-R8 legacy spawn suppression)
+# Base: origin/hoplite/parion-f1e092d0 (head d705309 at lane start).
+# Branch: p26/f-initspec.
+# Inputs: PLAN-PHASE26.md (architect-ratified; rulings P26-R1..R8) + the
+#   lane work order.
+# Owned files: init/src/loader.rs (DRIVER_DOMAINS table + spec_claims_elf),
+#   init/src/main.rs (step-4 legacy spawn dispatch), new test module
+#   kernel/tests/r01a-host/src/r26_2.rs, kernel/tests/r01a-host/src/lib.rs
+#   (module registration), PLAN-PHASE26.md ledger, this sidecar.
+# Not touched: Phase-11.4 doomed-client region (main.rs ~2499-2561,
+#   reg_doomed_client_entry ~3065), cap/space.rs + virtio/handoff.rs
+#   (26.1 lane, merged), tcg_driver/, crates/virtio-blk-driver/
+#   (sibling lanes), docs/ring0/.
+
+## Steps performed
+
+# 1. Branch
+git checkout -b p26/f-initspec origin/hoplite/parion-f1e092d0
+
+# 2. Normative inputs: P26-R6 (milestone feature triple
+#    r02b-i1-logical-topology,pci-program,iommu-program-confirm), P26-R8
+#    (spec claims the ELF → legacy spawn suppressed, conditional on
+#    spec-collision only), DQ-26-6 (class_tag stays 0x30). The claim
+#    target resolves against the record join_iommu_inventory authors
+#    for the DRHD scope covering the emulated virtio-blk at
+#    0000:00:03.0: DeviceId ns=PCI_BDF id=bus<<16|dev<<11|fn<<8=0x1800,
+#    DeviceType::Generic(0x30=DMAR_ENDPOINT_TYPE_TAG), InterruptSource
+#    PciMsi{bdf,message:0} (a descriptor field — lands nowhere in
+#    resources(), so irq_sources is empty), dma_scope=exact(id).
+
+# 3. DRIVER_DOMAINS entry (init/src/loader.rs, third spec):
+#      elf_name   = "virtio_blk_driver.elf"
+#      cnode_slot = 270, tcb_slot = 271   (continues 250/251, 260/261)
+#      anchor_base = 416                  (band tail; headroom 416..419)
+#      stage_slot  = 342                  (staging band 342..399, 58 pages)
+#      grant_untyped = true
+#      requests = one DomainDeviceRequest:
+#        namespace = DEVICE_NS_PCI_BDF (0), record_id = 0x1800,
+#        class = DDENV_CLASS_GENERIC, class_tag = 0x30,
+#        access = CLAIM_ACCESS_EXCLUSIVE, base_slot = 64 (child cptr).
+#    Claim window in the child CSpace is exactly two slots — the record
+#    carries no MMIO/ISA-IRQ: Authority(DEVICE_DMA)@64 + working
+#    VirtioDevice handle@65 (26.1 join: VIRTIO_DEVICES has an active
+#    00:03.0 entry under pci-program, so claim_handoff_index returns
+#    Some(idx) and mints the real handle). Table doc comment updated:
+#    idx 7 pair 270/271, anchors 400..420, staging 342..399/420..444/
+#    465..489.
+
+# 4. P26-R8 suppression (init/src/main.rs step-4 dispatch): the legacy
+#    path is now
+#      if crate::loader::spec_claims_elf("virtio_blk_driver.elf") {
+#          print suppression marker "(P26-R8)";
+#      } else {
+#          print legacy marker; spawn_virtio_driver(driver_data);
+#      }
+#    Helper `spec_claims_elf` in loader.rs folds DRIVER_DOMAINS via
+#    .any(|spec| spec.elf_name == elf_name). The ELF stays staged and
+#    find_file-able — only the legacy *spawn* is suppressed, and only
+#    because a spec names the same ELF (dispatch conditional on
+#    spec-collision, per the work order; other profiles staging the ELF
+#    without a spec keep the legacy door). The step-6 domain loop is
+#    untouched — it picks the spec up by elf_name and calls
+#    spawn_driver_domain.
+#
+#    Semantics note: with the spec in the static table the suppression
+#    is unconditional across profiles. Under a profile without
+#    r02b-i1-logical-topology (e.g. r25-11's pci-program +
+#    iommu-program-confirm) no inventory page is published, so the
+#    domain spawn fails closed at "inventory page absent or unknown
+#    version; spawn denied" — the legacy door AND the claim door are
+#    both dead there. That is the ratified spec-wins semantics: the
+#    milestone profile (P26-R6 triple) is where the claim resolves.
+
+## Slot audit (init root CNode, radix 12 = 4096 slots)
+
+# Occupied ranges before this spec:
+#   141                REG_DOOMED_TCB_SLOT (main.rs:3069)
+#   200/201            AGENT_CNODE/AGENT_TCB (loader.rs:42-43; idx 0)
+#   210/211, 220/221   agent_idx 1,2 pairs (loader.rs:369-370 pattern)
+#   230/231/232        legacy virtio driver cnode/tcb + provider TCB
+#                      (loader.rs:60,134-135)
+#   250/251            vmm_smoke domain pair
+#   260/261            tcg_driver domain pair
+#   300..341           agent self-endpoint/scratch (300/301+idx*10)
+#   400..407           vmm_smoke anchors (anchor_base 400)
+#   408..415           tcg_driver anchors (anchor_base 408)
+#   420..444           vmm_smoke staging (stage_slot 420)
+#   450..453           24.6b choreo (TCG_I2D/D2I/CHOREO_TCB/UART_IOPORT,
+#                      loader.rs:1288-1291)
+#   460..464           validate-time claim windows
+#   465..489           tcg_driver staging (stage_slot 465)
+#   490                AGENT_MEM_GRANT_SLOT (loader.rs:45)
+#
+# This spec: 270/271 (domain pair), 416..419 headroom (1 request used),
+#   342..399 staging band. Disjoint from every occupied range above.
+
+# Slot-usage grep (the audit proof):
+$ grep -nE "cnode_slot|tcb_slot|anchor_base|stage_slot|base_slot|[A-Z_]+_SLOT\s*:.*=\s*[0-9]+" init/src/loader.rs init/src/main.rs init/src/runtime.rs
+anchor_base: 400 / 408 / 416      (400+8/408+8 occupied; 416..419 headroom)
+cnode_slot: 250 / 260 / 270       (270 free)
+tcb_slot:   251 / 261 / 271       (271 free)
+stage_slot: 342 / 420 / 465       (342..399 vs 420..444 vs 465..489 disjoint)
+base_slot:  32 / 64               (child-CSpace windows — different space)
+AGENT_CNODE_SLOT=200 AGENT_TCB_SLOT=201 AGENT_MEM_GRANT_SLOT=490
+TCG_I2D_SLOT=450 TCG_D2I_SLOT=451 TCG_CHOREO_TCB=452 TCG_UART_IOPORT=453
+REG_DOOMED_TCB_SLOT=141  REG_AGENT_TCB_SLOT=201
+# No overlap with 270/271/416..419/342..399. AGENT_MEM_GRANT_SLOT 490 is
+# 45 slots above the tcg staging ceiling; choreo 450..453 and validate
+# 460..464 sit between vmm staging and tcg staging — all clear.
+
+## Host pins (kernel/tests/r01a-host/src/r26_2.rs — 9 tests)
+
+#   dmar_joined_virtio_blk_record_resolves_to_two_slot_window — DMARD
+#   fixture → join → fill_inventory_page → the published record is
+#   ns=0/id=0x1800/GENERIC/0x30 with has_dma_scope=1, mmio=irq=non_isa=0;
+#   resolve → Device{window_len:2}; resolve_protection →
+#   Covered(IommuUnitId(0)); corroborate(base=64) → dma_authority 64 +
+#   handle 65 + claim_generation.
+#   resolve_fails_closed_on_neighbouring_identities — tag 0x10, id
+#   0x1000 (00:02.0), ns=1 all fail closed.
+#   pci_bdf_record_id_packing_pin — 0x1800 == (0<<16)|(3<<11)|(0<<8) +
+#   source pins on the fill encoder and the claim decoder.
+#   dmar_endpoint_type_tag_pin — DMAR_ENDPOINT_TYPE_TAG = 0x30 used for
+#   DeviceType::Generic at join time (iommu_wiring.rs).
+#   virtio_blk_spec_fields_source_pin — every spec field token pinned.
+#   spec_claims_elf_helper_source_pin — helper folds the table via
+#   .any(|spec| spec.elf_name == elf_name).
+#   legacy_spawn_suppression_source_pin — ordering pin: the
+#   spec_claims_elf gate precedes the (P26-R8) marker which precedes the
+#   spawn_virtio_driver(driver_data) call; the only legacy call site is
+#   behind the else branch; the domain loop (find_file(spec.elf_name) +
+#   spawn_driver_domain(domain_data, spec)) is intact.
+#   spec_slot_audit_no_collision — spec ranges (270..272, 416..420,
+#   342..400) asserted disjoint from the 14 occupied ranges above.
+#   driver_domains_table_pairs_disjoint_source_pin — all three specs'
+#   slot constants pinned in the table source.
+
+## Verification
+
+# cargo check --target x86_64-unknown-none — all green:
+#   -p veridian-kernel (default features)
+#   -p veridian-kernel --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+#   -p veridian-shared -p init -p libveridian -p vmm_smoke
+#   -p tcg_driver
+# Host suite (cwd /tmp, RUST_MIN_STACK=16777216):
+#   1541 passed / 0 failed / 19 ignored — baseline ≥1532 + 9 new r26_2 pins.
+
+## TCG smoke (kernel/logs/r26-2/) — BLOCKED upstream of init, not by this lane
+
+# Attempted boots on this head (all wedge before init runs — the init
+# image is never reached, so no marker can print):
+#   r26-2-tcg.log            milestone triple — dies inside
+#                            install_from_madt after "[R02BI1] topology
+#                            frozen"; QEMU -d cpu_reset (qemu-dbg.log)
+#                            shows repeated invalid reads at 0xFED40000
+#                            then a triple fault.
+#   r26-2-topology-only.log  r02b alone, intel-iommu present — same.
+#   r26-2-dispatch.log       r02b alone, NO iommu device — same stall.
+#   r24-6b-repro.log         canonical tools/run-r24-6b-tcg.sh,
+#                            unmodified (r02b, no DMAR) — same stall at
+#                            the same print. The committed r24-6b
+#                            evidence ran 07:22 today on this same box
+#                            and completed PHASE4 → regression window is
+#                            today's merges, specifically after the
+#                            24.8b ioapic rewrite (5e83dd6, 09:18;
+#                            merged 09:29).
+#   r26-2-r25-profile.log    r25-11 profile (pci-program +
+#                            iommu-program-confirm, no r02b) gets
+#                            FURTHER — reaches PHASE4 + timer init —
+#                            then #PF "not-present write supervisor" at
+#                            addr 0xFEC00000 inside init_interrupts:
+#                            the exact signature of the already-flagged
+#                            C-1 regression (REVIEW-INTERNAL-CORRECTIVE
+#                            -2026-09-19: 24.8b's ioapic rewrite dropped
+#                            DIRECT_MAP_OFFSET; every post-mm-init
+#                            IOAPIC touch faults).
+#
+# Neither wedge is attributable to this lane: the change is init/test
+# only (zero kernel/src edits) and init is never loaded in any run.
+# Consequence: TCG evidence for ANY init-side behavior — suppression
+# marker, domain spawn, claim — is unobtainable until the ioapic /
+# install_from_madt regressions are fixed. Flagged for the coordinator.
+
+## Files changed
+
+#   init/src/loader.rs        DRIVER_DOMAINS third spec + spec_claims_elf
+#                             + table doc comment
+#   init/src/main.rs          step-4 dispatch suppression gate (P26-R8)
+#   kernel/tests/r01a-host/src/r26_2.rs   new module (9 pins)
+#   kernel/tests/r01a-host/src/lib.rs     pub mod r26_2
+#   PLAN-PHASE26.md           ledger row 26.2
+#   kernel/logs/r26-2/*.{log,cmd.txt}     wedge evidence (unattributable,
+#                             recorded for the coordinator)
+#   kernel/logs/solo-integration/r26-2-initspec-suppression.cmd.txt

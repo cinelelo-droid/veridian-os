@@ -1,0 +1,33 @@
+TIMESTAMP: 2026-09-28T05:30:00Z
+BASE: c0acad37 (origin/hoplite/parion-f1e092d0 tip at branch)
+BRANCH: audit/merge-9
+VERDICT: 0c/0M/0m/0n — all 24 merges in df6ddcfa..c0acad37 clean on bytes; zero file drops, zero torn lane-only/base-only files, zero resolve-to-one-side contests, zero chain-internal merges; five pure lands (d86691d5, 06d74a97, ac044e69, 42014b1b, 9e69e6fc). The window's only superseded line-texts are f92041bf's two contested-census re-derivations fused inside the merge itself (r_audit_merge4 users 78+78→79, r_evid1 terminator files 51+51→52 — both verified live) and the stale duplicate cells the d975be2b union kept (deduped by 0a38d615). Contested surface bookkeeping-only except c95b5c18's bootcheck/gauntlet.rs — verified genuine fuse. Ten torn-union/re-aim repairs all landed canonical form; every re-derived value re-measured at its own commit (users 75/77/78/79, init/src 6129/6132/6141). expected_count cells live at tip (465/780/521/1332/4071); disjunct census held at 17; zero committed conflict markers in the window. Observation (not a finding): pre-window `|||||||`-style base-marker `ee1cbf3a` residual at docs/ring0/ABI-FREEZE-1.0.md:449 from merge 93d55d66. Report: docs/audits/AUDIT-MERGE-9.md
+GATES:
+--- gate 1: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 6515 passed; 5 failed; 19 ignored — 4 pre-existing/benign: r_rev_door_3_l1_1 defect pin L-D3L1-1 fails by design (asserts removal of parallel staging enumeration); r_audit_merge7 + r_audit_merge8 conflict-marker scans + this lane's own marker scan tripped ONLY on this lane's TRACK-U row which quoted the literal `|||||||` observation marker — scrubbed to non-matching form, re-run below after sidecar land.
+(final re-run, post-scrub + sidecar land)
+test result: FAILED. 6519 passed; 1 failed; 19 ignored — sole failure is r_rev_door_3_l1_1::tests::defect_budget_proof_unhooked_from_staging, the intentional L-D3L1-1 defect pin that fails at current truth by design.
+--- gate 2: bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+--- gate 3a: cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.01s
+--- gate 3b: cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.47s
+--- gate 3c: cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.48s
+--- gate 3d: cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.22s
+--- gate 3e: cargo check for veridian-shared, shell, userland_rt, assistant, init, registry, bootcheck
+veridian-shared: Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+shell:           Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.98s
+userland_rt:     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+assistant:       Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.05s
+init:            Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s
+registry:        Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+bootcheck:       Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s
+--- gate 4: crate tests (from /tmp, same env)
+veridian-vfs-core:   test result: ok. 1191 passed; 0 failed (+1 doctest ok)
+microtensor-core:    test result: ok. 63 passed; 0 failed
+microtensor-kv-cache: test result: ok. 15 passed; 0 failed

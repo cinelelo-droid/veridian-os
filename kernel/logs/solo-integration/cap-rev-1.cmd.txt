@@ -1,0 +1,169 @@
+# cap-rev-1 — adversarial + fidelity review of a-cap-corr
+# lane: review/cap-1 off hoplite/parion-f1e092d0 (head ddd111f8 —
+#        reviews merge 8189c4e3 + pin re-anchor 9f868439 against
+#        docs/audits/AUDIT-REPORT-CAP-1.md; review lanes report —
+#        source untouched; parallel lanes U15, a-d3-corr,
+#        a-llm-corr — disjoint)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-2e90134e7b0e417aaf0ce4268567b65b)
+BASE: hoplite/parion-f1e092d0 @ ddd111f8
+BRANCH: review/cap-1
+COMMITS: review cap-1: ×1
+SCOPE: docs/reviews/REV-CAP-1.md (verdict + findings, new);
+       kernel/tests/r01a-host/src/r_cap_rev1.rs (×14 pins, new —
+       mod appended at lib.rs END);
+       TRACK-U-NATIVE-USERLAND.md ledger row at END.
+       kernel/src/* untouched per review-lane convention.
+VERDICT: REVISE (1c/0M/1m/1n) — F-CAP-1-1, F-CAP-1-2, F-CAP-1-4,
+       F-CAP-1-5, F-CAP-1-6 all VERIFIED; F-CAP-1-3/m-REV-3-1 REVISE —
+       the edit is faithful to the per-type ruling but the mechanism
+       is dead (F-CAP-REV-1-1, critical).
+
+AXIS EVIDENCE (all anchors re-derived at ddd111f8):
+1. F-CAP-1-1 VERIFIED — identical gate semantics on both doors:
+   gmem_map space.rs:5992-5998 and gmem_map_range :6181-6187 carry
+   `frame.owner_cspace_root() != root_cnode && !cap.has_right(REVOKE)`
+   → typed `VmmError::CapSpace` refusal with the sibling string.
+   Range gate is per window slot inside the walk, before
+   `gmem.map_range` (:6200) — every committed run-slot passed it;
+   a failing slot Errs the op (fail-closed). gmem_map's gate :5992
+   precedes `gmem.map_4k` :6004 — no mutation precedes the check.
+   Bypass hunt: `gmem.map_4k`/`gmem.map_range` each exactly 1 call
+   site; the only other door (gmem_map_iomem :6069) is strictly
+   stronger (owner equality outright, no REVOKE escape). Owner
+   stamp is root-granular (retype :2117-2139 / claim :2647) — an
+   interior CNode can never be an owner. Siblings at mod.rs:871,
+   :2614, deposit :6970 (receiver-root polarity) all share the
+   rule; r_cap_corr's functional reproducer already covers
+   foreign-R|W refuse / REVOKE admit / owner-match admit on the
+   real doors.
+2. F-CAP-1-2 VERIFIED — `#[cfg(test)]` at :7395 directly above the
+   hook; the only kernel/src occurrence is the definition
+   (compile-time exclusion — release builds never compile it);
+   production Notification mints flow only through the retype
+   door (:1719).
+3. F-CAP-1-3/m-REV-3-1 REVISE — edit faithful: per-type
+   Endpoint|Notification → ∩{WRITE} via Capability::mint,
+   cdt_node/cdt_gen carried onto the child (generation-exact CDT
+   derive at deposit), `None => *slot = None` fail-closed — the
+   deposit's `ok_or("missing IPC capability during transfer")`
+   :6926 faults the whole reply loudly; `.expect` :7111 unreachable
+   post-validation. `_ => continue` correct: non-channel types
+   have no READ-gated receive door and keep GRANT for their own
+   deposit. BUT see finding 1 — the narrowed copy can never reach
+   a receiver.
+4. F-CAP-1-4 VERIFIED — sole bound `cdt.available() < count`
+   (:7010); `available() = MAX_CDT_NODES - self.count` (cdt.rs:260)
+   ∈ [0,2048] by construction (init clamps capacity.min(MAX),
+   arena-bounded alloc) — the removed `> MAX` arm was unreachable;
+   exhaustion refusal intact; g10_cdt pins full-arena shape.
+   Note: the audit's re-aimed pin asserts only absence — this
+   lane's `rev_cdt_bound_intact_at_exhaustion` pins presence too.
+5. F-CAP-1-5 VERIFIED — :1511 `if cap.object_gen != live_gen {
+   return Err(...) }` — production refusal, not cfg-gated, before
+   the CDT step inside insert_cap_slot; typed &'static str at the
+   funnel's layer. Host-fixture reachability nil by design
+   (test_insert_cap restamps) — boot-install path is the real
+   consumer; release builds refuse, which is the guarantee.
+6. F-CAP-1-6 VERIFIED — free_untyped_object :8782-8802: PMM.free
+   before `object = None`; failure → `untypeds_pinned += 1;
+   return false` retains the object (bounded, visible, sweepable);
+   Foreign provenance pins-then-clears (foreign memory was never
+   PMM's — "pinned" = not returned to PMM). The frame sibling was
+   NOT swept — F-CAP-REV-1-2.
+7. Pin hygiene VERIFIED w/ F-CAP-REV-1-3 — all six r_cap_audit1
+   re-aims assert post-fix truth at equal strength with
+   `Re-aim (a-cap-corr)` markers (:150/:197/:228/:251/:267/:279/
+   :296); r_d3_audit1 per-type re-aim :199; meta-pin needles all
+   present (r_cap_audit1 ×2, r_i_rev3 ×2, r_v1_corr ×1). Doc-drift:
+   six pin names/docs still describe the pre-fix defect —
+   filed, severity note.
+8. Evasion hunt — debug_assert sweep: only :1536/:7119 remain,
+   both `replaced.is_none()` double-guards behind production Err
+   checks (occupancy :1503 / fresh-slot invariant) — not the
+   F-CAP-1-5 class (sole debug-only enforcement). mint() callers
+   :2423/:2468 are explicit delegation verbs — verbatim is their
+   contract; narrow_reply_caps sole reply-leg call site :3524;
+   arch fastpath refuses cap-carrying frames for CALL+REPLY_RECV.
+   Other `object = None` sites precede no PMM free except
+   free_frame_object :8853 — F-CAP-REV-1-2. cfg(test) mid-file
+   blocks are the declared test-helper region or pre-existing
+   build-profile splits (:5352/:5367 — production/unsupported/
+   host-mirror arms).
+
+FINDINGS FILED (docs/reviews/REV-CAP-1.md):
+- F-CAP-REV-1-1 (critical): every cap-carrying reply is
+  undeliverable. narrow_reply_caps mints Endpoint|Notification →
+  ∩{WRITE} — GRANT dropped — and deposit_ipc_caps_transactional's
+  unconditional delivered-cap GRANT check (:6960) refuses it →
+  reply arm mod.rs:3678 catches, restores reply_owed, returns
+  u64::MAX; caller stays BlockedOnReceive to deadline. In-tree
+  consumer: registry OP_LOOKUP (registry/main.rs:159-180 — sole
+  cap-carrying reply) → vfs lookup_service needs
+  `extra_caps_count > 0` (vfs_server/main.rs:358-379) → retries →
+  `FAIL reason=blk-lookup` → park. The design conflated two GRANT
+  gates: resolve's resident-cap check (:1696) and the deposit's
+  delivered-cap check (:6960) — "refuses onward delivery" was
+  true of the first deposit too. Project's own record already
+  proved it (track-u-corr2: "a WRITE-only mint cannot be
+  delivered"; a-v1-corr sidecar: "a GRANT-less copy is
+  undeliverable over IPC"). FUNCTION-LEVEL PROOF:
+  rev_narrowed_reply_cap_cannot_deposit drives
+  resolve → narrow-verbatim → real deposit →
+  `Err("IPC capability missing GRANT right")`. No post-a-v1-corr
+  TCG leg exercises a cap-carrying reply (a-cap-corr's r29-4 was
+  vmm_smoke owner-match; u14 lanes branched pre-merge) — the
+  break is unobserved in evidence. Architect ruling + corrective
+  owner: the deliverable SEND-only shape is achievable — a
+  WRITE-only Endpoint satisfies SYS_SEND/SYS_CALL WRITE gates
+  while READ-gated recv doors still refuse; the ruling stands,
+  the delivery mechanism must change.
+- F-CAP-REV-1-2 (minor): free_frame_object :8853 clears
+  `object = None` BEFORE the PMM free :8866 and a failed free is
+  silently uncounted (no else arm, no pinned count, record
+  already gone) — worse than the pre-fix untyped shape which at
+  least counted it. Same internal-invariant trigger class.
+- F-CAP-REV-1-3 (note): named doc-drift — six re-aimed pin names
+  and docs describe pre-fix defects while asserting post-fix
+  truth (ungated/debug_only/reproduces_bypass/widen-on-error/
+  dead disjunct doc/free-order doc); plus f_cap_1_4's absence-only
+  pin under-pins the surviving bound (closed by this lane).
+
+HOST PINS (r_cap_rev1 ×14, mod at lib.rs END):
+share-gate parity both doors + before-mutation ordering + typed
+refusal + sibling integrity; no ungated map entry (map_4k/map_range
+single call sites); cfg(test) exclusion + zero callers; per-type
+mask + None-drop + sole call site + reply-arm ordering; None-drop
+loud-fault at deposit (ok_or + expect unreachable); CDT bound
+intact (presence + absence + available impl); stale-gen release
+refusal; PMM free order + pinned retention; FUNCTIONAL deposit
+refusal (F-CAP-REV-1-1 evidence); deposit GRANT gate
+unconditional + first-in-order; frame-free sibling shape
+(F-CAP-REV-1-2 evidence); re-aim marker needles ×2 files;
+debug_assert residual whitelist + helpers zero; mint callers are
+delegation verbs; ledger row END.
+
+GATES: host suite **3283/0/19** (+14 r_cap_rev1 pins over the
+       a-cap-corr-era 3222 baseline; the intervening contrib-4
+       lanes account for the rest) — green at ddd111f8+lane.
+       tools/check-abi-freeze.sh: PASS — frozen surface identical
+       to committed manifest (review lane touched no kernel source,
+       no ABI surface). No TCG leg claimed or needed — the lane's
+       two function-level probes run on the host crate.
+HOLD DISCHARGE: none — review lane reports; the critical finding
+       rides to the architect's disposition (a-v1-corr's A-V1-1
+       discharge is implicated, not just a-cap-corr's edit).
+
+run-record:
+- r_cap_rev1 module authored (14 tests); 3 anchor-needle fixes
+  during authoring (flat-vs-raw needle shapes — mechanical, not
+  review-relevant).
+- ledger row appended at END of ## U-ledger → 14 prior lanes'
+  `ledger_row_at_end` pins tripped on the `| cap-` family —
+  re-aimed in-lane per convention (successor-family whitelist
+  extended `| audit-`|`| a-`|`| i` → `+ | cap-`, marker comments
+  `Re-aimed post-cap-rev-1`). First scripted pass mangled the
+  whitelist blocks; files reverted via `git checkout` and re-aimed
+  atomically — second pass green.
+- full suite: 3283/0/19; freeze: PASS.

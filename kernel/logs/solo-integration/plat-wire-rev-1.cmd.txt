@@ -1,0 +1,172 @@
+TIMESTAMP: 2026-09-24T06:10Z
+RUNNER: devin session devin-4e0e63a7b2b641d98db8b62e2fbe072e
+  (review lane — child of devin-39dfe67c83d44792932507a17506b3d0)
+BASE: hoplite/parion-f1e092d0 @ f80b1a8b (merged tip — carries
+  plat-wire-1 at corrective 443dda6c)
+BRANCH: review/plat-wire-1
+COMMITS:
+  review plat-wire-rev-1: ×16 — pins r_plat_wire_rev1.rs at lib.rs
+  END, report docs/reviews/REV-PLAT-WIRE-1.md, `| plat-wire-rev-1 |`
+  row at ## U-ledger END, this sidecar.
+SCOPE: adversarial + fidelity review of `corr plat-wire-1`
+  (docs/corr/PLAT-WIRE-1.md; corrective 443dda6c, reviewed at merged
+  tip f80b1a8b) — the F-PLAT-1-2 leg (a) record-layer wire plus both
+  plat-rev-1 residuals. Read-only on kernel/src, user/, init/,
+  bootloader/, shared/ — reported, never fixed. Edits:
+  r_plat_wire_rev1.rs, lib.rs END mod, REV-PLAT-WIRE-1.md, TRACK-U
+  row, this sidecar.
+METHOD: mechanical re-derivation on merged truth — literal censuses
+  over kernel/src (synthetic-flag writers, construction sites vs
+  match arms, author-door call sites, irq_sources indexing bounds,
+  interrupt_source() readers), fn-body slices + position ordering
+  (validate-before-deref, hop-bound-before-advance, merge-before-
+  unmark vs mutation-before-merge), cfg-twin degrade parity
+  (pci/pci-less), gate ordering inside interrupt_msi_bind, recount
+  by byte census.
+
+AXIS EVIDENCE (abbreviated; full table in REV-PLAT-WIRE-1.md):
+  1 bounded walk: ecam::read_capability_evidence — Status Cap-List
+    gate precedes the 0x34 head read; standard_cap_link_valid
+    (0x40..=0xFC aligned) precedes EVERY dereference; hops >=
+    MAX_STANDARD_CAP_HOPS (48) precedes the next-pointer advance —
+    a hostile `next` chain cannot loop or OOB. PASS.
+  2 first-seen: is_none() guards on both offsets — a duplicated
+    MSI/MSI-X cap id cannot overwrite the first-observed offset.
+    PASS.
+  3 malformed -> partial stamp: the ecam stamp retains pre-break
+    offsets with list_malformed=true; author_msi_one honours
+    MalformedList ONLY under both-offsets-None — a malformed walk
+    with an observed offset graduates Authored/AlreadyReal, and
+    PciMsiCapabilityEvidence drops list_malformed. Fidelity gap,
+    mechanism defensible — filed F-PLAT-WIRE-REV-1-1. REVISE.
+  4 graduation scope: author_msi_interrupt_source covers-check
+    first; non-synthetic primary refuses InvalidProperty (no
+    arbitrary-source graduation); arm-1 merge-before-unmark atomic;
+    sole producers = the two author_msi_one call sites (×2 each
+    kernel-wide); try_with_msi_capability/try_with_evidence_irq_
+    source zero callers. MSI preferred over MSI-X; dual-cap arm
+    requires both offsets. PASS.
+  5 witness census closed: interrupt_source_synthetic = exactly 3
+    (setter + two unmarks); existing.synthetic = false exactly 1;
+    DeclaredInterruptSource::new(source,false) exactly 1
+    (push_evidence_irq_source — covers->capacity->dedup->merge->
+    push atomic); merge_msi_capability private, 6 call sites all
+    evidence paths; merge unions, conflicting Some(a)!=Some(b)
+    refuses InvalidProperty ×2. PASS with nit (F-2 ordering).
+  6 EMPTY bound: DeclaredInterruptSource::EMPTY non-synthetic
+    LegacyIsaLine{0}; every irq_sources read is [..irq_count]
+    bounded — no unbounded iter; consumers (isa_line_declared,
+    deliver_irq, non_isa_irq_count) all exclude or bound. PASS.
+  7 declares_msi both arms: !synthetic && matches!(PciMsi|PciMsiX)
+    && evidence.map(msi_evidence_covers).unwrap_or(false) — KindAbsent
+    precedes notification/alloc/route; kind-confusion dead
+    (per-kind arms); stamp is per-record kind+presence — no BDF/
+    index binding, no source-bdf gate on the doors — filed
+    F-PLAT-WIRE-REV-1-3. PASS with nit.
+  8 fabrication census: with_synthetic_interrupt_source() ×3 =
+    join placeholder + both selftest manifests — every fabricated
+    primary marked; the only other PciMsi/PciMsiX constructions are
+    the author doors' evidence-derived declarations (PciMsi
+    constructions 4, PciMsiX 2 beyond match arms); no attach_epoch
+    field exists; `|= INTERRUPT` sites all on real declarations or
+    the zero-caller adapter; PlatformDevice::new opt-in documented
+    verbatim. PASS.
+  9 boundary honesty: enumerate_pci_semantics definition-only
+    (×0 call sites kernel/src; the `enumerate_pci_semantics<`
+    generic def cannot match the `(` needle — pin non-vacuous);
+    corr doc names the boundary verbatim (PciConfigAccess +
+    PlatformGraph composition). PASS.
+ 10 fidelity: r_plat_wire1 needles re-derive at tip; recount
+    mechanically re-derived 246/147,380/570/135 — byte-exact;
+    as u16: pci/ = 21, platform/ = 12. PASS.
+
+FINDINGS (filed, never fixed — this lane is read-only on src):
+  F-PLAT-WIRE-REV-1-1 (minor): a list marked list_malformed with an
+    offset observed before the break still graduates — author_msi_one
+    (iommu_wiring.rs:1100) returns MalformedList/CapabilityAbsent only
+    under both-offsets-None, so the verdict journal cannot represent
+    a partial-walk graduation and the record stamp cannot carry
+    "absence unproven". Doc claim verbatim-true only for the
+    both-None arm; the variant doc "nothing is authored" is false on
+    the observed-offset arm. Mechanism defensible (pre-break offsets
+    are real config reads) — fidelity/observability gap.
+  F-PLAT-WIRE-REV-1-2 (nit, latent): mutation precedes the fallible
+    merge — author_msi_interrupt_source arm-2 (device_tree.rs:1652-
+    1654) swaps primary + clears synthetic BEFORE merge_msi_capability
+    ?; author_msi_irq_source synthetic-upgrade arm (:1693-1694)
+    clears existing.synthetic BEFORE its merge. Err leaves a
+    half-graduated record (non-synthetic real-looking source/entry,
+    no stamp, no INTERRUPT bit). Siblings merge first. Latent: no
+    in-tree conflicting pre-stamp; declares_msi still refuses the
+    half-state.
+  F-PLAT-WIRE-REV-1-3 (nit): msi_evidence_covers (device_tree.rs:218)
+    is kind+presence — no BDF/per-index binding; a record's stamp
+    satisfies any same-kind source; neither author door gates
+    source.bdf vs DeviceId::Pci. Production passes probe-matched
+    pairs — API-boundary residual.
+  F-PLAT-WIRE-REV-1-4 (nit, bookkeeping): r_plat_rev1's
+    F-PLAT-REV-1-1 frozen pin asserts !st.contains(
+    "interrupt_source_synthetic") — vacuous post-fix (marker is
+    with_synthetic_interrupt_source), neither re-aimed nor RESOLVED;
+    coverage exists in r_plat_wire1.
+
+PINS: kernel/tests/r01a-host/src/r_plat_wire_rev1.rs — 16 tests at
+  lib.rs END (`pub mod r_plat_wire_rev1;`). Bounded-walk invariants
+  + first-seen guards; declares_msi both arms + door ordering; sole-
+  author-door + evidence-builder census; witness-flag + fabrication
+  census (3+1 writers, 3 marks, 6 constructions); consumer exclusions
+  + EMPTY bound + reader census; merge refusal + push atomicity;
+  probe/verdict/journal wire + pci-less twin; enumerate_pci_semantics
+  non-vacuous zero-caller; all four findings frozen at current truth;
+  report + ledger-row-END + sidecar fields + lib-END + merged
+  recount cells.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  cargo check -p veridian-kernel --features pci-program
+VERDICT: REVISE (0c/0M/1m/3n)
+
+GATE RESULTS (verbatim tails):
+---
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+---
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.03s
+  (532 warnings — baseline-only)
+---
+$ cargo check -p veridian-kernel --features pci-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.33s
+  (1015 warnings — baseline, matches the corr's own gate record)
+---
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 4143 passed; 7 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 2.39s
+All 16 r_plat_wire_rev1 pins PASS. All 7 failures are prior-lane
+SUCCESSORS whitelist pins tripped by `pub mod r_plat_wire_rev1;` at
+lib.rs END — expected fallout (the architect's merge sweeps), none
+re-aimed. Failure classes verbatim —
+`unexpected mod after <lane>: pub mod r_plat_wire_rev1;`:
+failures:
+    r_iommu_r1_corr::tests::rev1_and_sibling_pins_re_aimed
+    r_lo_rev1::tests::lib_rs_last_mod
+    r_pci_rev1::tests::lib_rs_last_mod
+    r_pci_rev1_corr::tests::rev1_pins_re_aimed_and_lib_last_mod
+    r_plat_rev1::tests::lib_rs_last_mod
+    r_urt_r1_corr::tests::report_ledger_sidecar_and_last_mod
+    r_urt_rev1::tests::report_ledger_sidecar_and_last_mod
+The `| plat-wire-rev-1 |` ledger row lands clean — `| plat-` is
+whitelisted in every FAMILIES list (93 pins).
+---
+
+RECOUNT (mechanical, kernel/src): 246 files / 147,380 LoC / 570
+  unsafe (`unsafe {` + `unsafe fn` + `unsafe impl`) / 135 `asm!` —
+  byte-exact vs the corr's merged-truth claim.
+  sub-census: `as u16` — pci/ = 21, platform/ = 12.
+
+TCG-only evidence, never hardware. TCG leg n/a for a review lane —
+the mechanism's TCG-unreachability documented by the corrective is
+consistent with this lane's evidence.

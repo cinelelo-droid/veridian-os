@@ -1,0 +1,88 @@
+timestamp_start=2026-09-22T13:43:28+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/track-u-corr2/track-u-corr2.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/track-u-corr2/track-u-corr2.com1.in, guest TX drained from kernel/logs/track-u-corr2/track-u-corr2.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run pmprobe (forbidden x3 + dies epoch-held), ps (pm epoch reclaimed dead-tid), run filereader (parked-alive leases), run fsbind x3 (dead leases -> 4/4), run fsprobe (sweep -> d3 session reaped x3/provider, admitted), round-2 fsbind x3 + fsprobe (FR survives sweep 2), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 13:43:28 up  1:29,  0 users,  load average: 1.90, 1.25, 1.24
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/track-u-corr2/track-u-corr2.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/ucorr2-esp -drive file=/tmp/ucorr2-runroot/disks/u_corr2_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/ucorr2-runroot/ovmf/OVMF_VARS-ucorr2.fd -display none
+note=TCG emulated-evidence for Track U-corr2 — 'a dead pm epoch is reclaimed (never busy-forever); dead D3 sessions are swept (never sessions-full-forever); badged callers get forbidden on RUN/KILL/BUDGET; a parked-alive lease is never reaped' — not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainM=present_in_order
+iter1_chainF=present_in_order
+iter1_chainE=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@465 -> [CONSOLE] irq4 fired@1508
+iter1_order_pair_ok=[CONSOLE] close ack@1516 -> [SHELL] console hello ack ver=1@1519
+iter1_order_pair_ok=[SHELL] prompt up@1525 -> [SHELL] cmd=help@1556
+iter1_order_pair_ok=[D3] blk provider registered@679 -> [VFS] blk provider endpoint ok@688
+iter1_order_pair_ok=[SPAWN] door thread armed@472 -> [SPAWN] registered as pm@505
+iter1_order_pair_ok=[TMPFS] serving door=97@476 -> [SHELL] cmd=help@1556
+iter1_order_pair_ok=[SHELL] cmd=run@1642 -> [PMPROBE] alive@1652
+iter1_order_pair_ok=[PMPROBE] exiting epoch-held@1673 -> [SHELL] cmd=ps@1705
+iter1_order_pair_ok=[SHELL] cmd=ps@1705 -> [SPAWN] pm epoch reclaimed dead-tid@1710
+iter1_order_pair_ok=[SPAWN] pm epoch reclaimed dead-tid@1710 -> [FR] alive@1876
+iter1_order_pair_ok=[FR] parking epochs-held vfs+tmpfs@2964 -> [FSBIND] alive@3005
+iter1_order_pair_ok=[FSBIND] exiting epochs-held@3018 -> [FSPROBE] alive@3279
+iter1_order_pair_ok=[VFS] d3 session reaped@3289 -> [FSPROBE] bound vfs=1 tmpfs=1@3303
+iter1_order_pair_ok=[TMPFS] d3 session reaped@3298 -> [FSPROBE] bound vfs=1 tmpfs=1@3303
+iter1_order_pair_ok=[SHELL] cmd=quit@3707 -> [SHELL] parked@3714
+iter1_order_pairs=all_honored
+iter1_fail_pattern=reason=no-hello:512:[D3] ERR op=0x31 reason=no-hello
+iter1_detail_missing=registered (virtio-blk, D3 provider)
+iter1_detail_missing=registered - VRD1FS ro
+iter1_detail_missing=registered - RAM arena rw
+iter1_detail_missing=[SHELL] ls ns=vfs
+iter1_detail_missing=[SHELL] ls ns=tmpfs
+iter1_detail_found=[PMPROBE] run class=119 code=14
+iter1_detail_found=[PMPROBE] kill class=119 code=14
+iter1_detail_found=[PMPROBE] budget class=119 code=14
+iter1_detail_found=pm epoch reclaimed dead-tid
+iter1_detail_found=processes (pm door LIST):
+iter1_detail_found=[FR] bound vfs=1 tmpfs=1
+iter1_detail_found=epochs-held
+iter1_detail_found=[FSBIND] bound vfs=1 tmpfs=1
+iter1_detail_found=[FSBIND] exiting epochs-held
+iter1_detail_found=[FSPROBE] bound vfs=1 tmpfs=1
+iter1_detail_found=[VFS] d3 session reaped
+iter1_detail_found=[TMPFS] d3 session reaped
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_forbidden_count=3
+iter1_pm_reclaim_count=1
+iter1_vfs_reap_count=6
+iter1_tmpfs_reap_count=6
+iter1_fsbind_exit_count=6
+iter1_fsprobe_bound_count=2
+iter1_fsprobe_done_count=2
+iter1_fr_parked_count=1
+iter1_sessions_full_count=0
+iter1_spawned_run_count=10
+iter1_band_reap_count=8
+iter1_busy_err_count=270
+iter1_pm_list_count=1
+iter1_shell_cmd_count=13
+iter1_prompt_count=13
+iter1_rx_byte_count=131
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=47fb1db286df8e2ff631871692ad00a1112a1d551c9f0566cd92ea5a25b10159
+timestamp_end=2026-09-22T14:08:29+00:00
+exit_status=0

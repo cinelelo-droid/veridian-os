@@ -1,0 +1,77 @@
+# rev-uart-rx-1 — hostile review of merged corr/uart-rx (merge c95b5c18
+# + splice 4a81f5eb on hoplite/parion-f1e092d0). Review-only: zero
+# production bytes moved. Deliverables: docs/audits/REV-UART-RX-1.md,
+# kernel/tests/r01a-host/src/r_rev_uart_rx_1.rs (8 tests), lib.rs
+# MODS/ROWS/END + census:gauntlet_elevated_settle_yields, TRACK-U row,
+# this sidecar. r_audit_merge4 census re-aim 75 -> 76 (new
+# current_value reader).
+# lane: rev/uart-rx-1 off hoplite/parion-f1e092d0 (head 4a81f5eb)
+
+TIMESTAMP: 2026-09-28T04:50Z
+RUNNER: devin (session devin-a89600a1f300453fa4eb14ddee22da31)
+BASE: hoplite/parion-f1e092d0 @ 4a81f5eb (merge-base at branch time)
+BRANCH: rev/uart-rx-1
+COMMITS: rev-uart-rx-1: ×N
+
+VERDICT: REVISE — 0c/0M/1L/1m/2n. Mechanism verified at kernel level:
+       strict-priority pick (scheduler.rs pick_next_inner walks
+       (0..NUM_PRIORITIES).rev()) + same-level tail requeue on yield
+       (push_ready_back_inner) => an elevated Ready yielder re-wins
+       forever; IRQ drain was a starvation victim, not the defect.
+       All three fix arms hold: 42-site park_at_ambient census
+       verified by independent count, lookup retry is a true
+       BlockedOnReceive rendezvous (syscall.rs BlockedOnReceive),
+       Phase-9 demote is load-bearing for the soak's yield-continue
+       send-error arm. R-URX-1 (latent): con_simulate_type's
+       `while !shmem_push { yield_now(); }` (gauntlet.rs:3673) is an
+       unbounded elevated yield-wait on an ambient-drained queue —
+       same wedge class, escapes the corr pin's sender_loop-body
+       scan; defect pin FAILS on current tree by design. R-URX-2
+       (minor): 6 `for _ in 0..N yield` settles under elevation are
+       dead waiting; console/shell output checks vacuous at 140;
+       census-pinned. Nits: corr's Phase-9 rfind pin degrades
+       silently (needle shared with the helper's demote);
+       park_at_ambient's `let _ =` swallows a demote failure.
+
+GATES:
+  1. host suite r01a-host (cd /tmp, RUST_MIN_STACK=16777216,
+     R01A_HOST_REPO_ROOT=<wt>) — 6462 pass / 2 fail: the R-URX-1
+     defect pin (expected — fails on current tree) and, before the
+     sidecar existed, lane_bookkeeping; on rerun only the defect pin
+     fails. Tail below.
+  2. tools/check-abi-freeze.sh — PASS on tip (the corr lane's
+     preexisting FAIL on its 44d76cdb base is covered on this tip:
+     "8 drifted row(s) covered by 1 new marker(s)"). Tail below.
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     ×4 profiles + shared/shell/userland_rt/assistant/init/registry/
+     bootcheck — all Finished (init 1 warning, bootcheck 2 warnings,
+     both preexisting). Tails below.
+  4. crate tests: veridian-vfs-core, microtensor-core,
+     microtensor-kv-cache — tails below.
+  5. TCG evidence — NOT re-run; review lane, no production bytes.
+     The corr sidecar's claimed-mode PASS is cited, not re-derived.
+
+=== verbatim: r01a-host --lib tail (pre-sidecar run) ===
+failures:
+    r_rev_uart_rx_1::tests::defect_con_simulate_type_unbounded_elevated_wait
+    r_rev_uart_rx_1::tests::lane_bookkeeping   (sidecar not yet written)
+test result: FAILED. 6462 passed; 2 failed; 19 ignored
+
+=== verbatim: tools/check-abi-freeze.sh tail ===
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== verbatim: cargo check tails ===
+=== veridian-kernel default                Finished (core future-incompat note only)
+=== veridian-kernel --features virtio      Finished (same)
+=== veridian-kernel --features bringup-self-tests  Finished (same)
+=== veridian-kernel --features iommu-program       Finished (same)
+=== veridian-shared/shell/userland_rt/assistant/init/registry/bootcheck
+    all Finished `dev` profile; init 1 warning, bootcheck 2 warnings
+    (preexisting)
+
+=== verbatim: crate tests ===
+=== veridian-vfs-core      test result: ok. 1191 passed; 0 failed (+1 doctest ok)
+=== microtensor-core       test result: ok. 63 passed; 0 failed
+=== microtensor-kv-cache   test result: ok. 15 passed; 0 failed

@@ -1,0 +1,33 @@
+{
+  "name": "04_prerelease_progression",
+  "before": {
+      "component_id": "org.example.cm6c.golden",
+      "component_version": [1, 0, 0, "alpha.1"],
+      "display_name": null,
+      "architecture": "x86_64",
+      "execution_backend": "native",
+      "entrypoint_kind": "native_symbol",
+      "entrypoint_target": "cm6c_entry",
+      "memory": null,
+      "cpu": null,
+      "storage": null,
+      "provided": [],
+      "required": [],
+      "capabilities": []
+    },
+  "after": {
+      "component_id": "org.example.cm6c.golden",
+      "component_version": [1, 0, 0, "beta.1"],
+      "display_name": null,
+      "architecture": "x86_64",
+      "execution_backend": "native",
+      "entrypoint_kind": "native_symbol",
+      "entrypoint_target": "cm6c_entry",
+      "memory": null,
+      "cpu": null,
+      "storage": null,
+      "provided": [],
+      "required": [],
+      "capabilities": []
+    }
+}

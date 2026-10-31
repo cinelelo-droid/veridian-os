@@ -1,0 +1,95 @@
+timestamp=2026-09-21T09:51:00Z
+runner=phase33 doc/pin lane (p33/5-sweep) — step 33.5
+change=r33-k record + carries + doc-tails sweep (the 32.7 analog —
+  doc-only + structural H pins; all surfaces settled by lanes
+  33.1–33.4b):
+  (i) kernel/logs/r33-k/NOTES.md written — the phase's K-parked
+  record: `cp` of r32-k/NOTES.md carried verbatim (K-1..K-5 + the
+  A-29-1 traversal + the §9.5 pin + the F-22-9 table +
+  31-K1..31-K6 + 32-K1..32-K5 + both open items; every leg
+  K-pending-labeled), with per-leg **33.5 delta** notes where
+  Phase-33 landings touch context (grown claim window 40..110 +
+  pt spec band relocated 112..119; the ptvblk variant's third
+  request 0x1800 at base_slot 120 + staged virtio_blk_driver.elf;
+  the curated shadow `hidden=2 excised@0xd0 excised@0xa0`; the
+  32-leaf BAR0 mirror; re-claim gen=4 under ptvblk). Runner block
+  updated: `tools/run-r33-pt-tcg.sh`, target/r33-k-stage, the
+  virtio-blk-pci@3.0 drive+device lines, `--features pt|ptvblk`,
+  on the AMD box `-accel kvm`. **32-K1..K5 promoted** into this
+  phase's exit-criteria set verbatim (the section retitled; each
+  leg carries a promotion delta — §6.5 question answered by the
+  33.1 walk, vblk attach reaches the real gate). **33-K1..33-K3**
+  recorded run-ready: stock-Linux `e1000e` probe under the curated
+  model (modprobe → link up; INTx-only function, BAR0 full extent,
+  MSI/MSI-X absent — must not request them); the roadmap's
+  blk-provider chain verbatim (vblk pt-variant claim → attach →
+  DMA-identity → `virtio_blk` → /dev/vda → `vbridge` export → D3 →
+  `vfs` mount — K-gated); teardown/re-claim under the driver-grade
+  model. The **attach-under-K prerequisite** recorded verbatim as
+  its own binding section: `re-point 00:03.0 2→3 refused (not
+  quiesced)` → `VT-d unit failed its enable guards` → rc=0xfff…f8 —
+  PHASE4's boot-transport provision holds 00:03.0 in kernel DMA
+  domain 2; boot-attachment quiesce/detach is Phase-34 scope; an
+  `attach=Ok` before it is a finding, not a success. n-32-1
+  recorded as a K-leg convention (IOAPIC `eoi` current-vector
+  match; masked asserts dropped not pended). Carries section
+  re-affirmed at 33.5 (BAR0-full + I/O-BAR residuals closed at
+  33.3; the Phase-34 carry named).
+  (ii) Carries sweep — PLAN-PHASE33.md carries table: all 14
+  rows re-dispositioned at 33.5 (m-32-1/m-32-2 confirmed closed
+  at 33.2; n-32-1/n-32-2 conventions executed; n-32-3 absorbed
+  33.2; n-32-4 no-action; §6.5 decided 33.1; BAR coverage decided
+  33.3; s5.1-ir/containment_confirmed/row-72/A-36-1/MSI-MSI-X/
+  blk-provider/prior-carries/32-rev rows confirmed or left open
+  honestly). NEW ROW appended: the boot-attachment re-point
+  refusal → **Carry named — Phase 34** (r33-4b TCG evidence
+  verbatim). 15 rows total, all marked.
+  (iii) Doc tails (status-tail appends only, no normative text) —
+  docs/ring0/RING0_ROADMAP.md gained the Phase-32 close-out row
+  (CLOSED — 32-rev SOUND 0C/0M/2m/4n, suite 2037/0/19 at base
+  1db55ec) + the Phase-33 direction paragraph (the walk, the
+  curated surface, the claim→issuance bridge, the frontier, the
+  Phase-34 direction). docs/ring0/HYPERVISOR_STATE.md gained the
+  Phase-33 status note — pt paragraph updated with the landed
+  surfaces; all SVM runtime rows stay "host-gated (K)" verbatim;
+  VMX rows unchanged. kernel/docs/ARCH-DECISION-3-*.md gained a
+  Phase-33 bookkeeping tail on R-LDD-6 (the claim→broker bridge's
+  driver-grade step + the Phase-34 carry; normative text
+  untouched).
+  (iv) kernel/logs/r32-7/config-write-histogram.md amended —
+  appended sections record the n-32-2 straddling-write flag
+  convention (flag-not-miss: in-region bytes commit, the rest drop
+  uncounted — recorded verbatim on K legs, not hardened) and the
+  8th drop class `Excised` = id 7 / `DROP_CLASSES = 8` (33.3
+  curated excision). The 32.7 snapshot text — incl. the literal
+  `DROP_CLASSES = 7` the r32_7 pin asserts — preserved verbatim.
+  Convention note (recorded, not fixed): the lane brief said
+  "RING0_ROADMAP Phase-33 close-out + Phase-34 direction" while
+  ratified plan row 33.5 says "Phase-32 close-out + Phase-33
+  direction" — the ratified plan + the git-verified convention
+  govern (each sweep writes the PREVIOUS phase's close-out; Phase
+  33 is not closed — 33-rev is the exit gate). The Phase-34
+  direction is carried inside the Phase-33 paragraph.
+pins=kernel/tests/r01a-host/src/r33_5.rs — 8 structural pins
+  (r32_7 pattern; read files, assert shapes, no behavior):
+  r33_k_final_form_complete_and_conventions_landed,
+  carries_sweep_leaves_no_row_without_a_marked_disposition,
+  carries_sweep_records_the_33_5_dispositions,
+  status_tails_record_phase_32_closure_and_phase_33_direction,
+  ad3_rldd6_status_tail_appended_normative_untouched,
+  histogram_amendment_records_flag_convention_and_eighth_class,
+  claim_aware_issuance_admit_shape_preserved,
+  plan_ledger_row_33_5_landed_at_end.
+  lib.rs union-merged (own comment block after r33_4b).
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm: EXIT:0
+  cargo test (r01a-host, /tmp, RUST_MIN_STACK=16777216):
+    2109 passed / 0 failed / 19 ignored (+19 doctests) —
+    baseline 2101/0/19, +8, none removed.
+note=Doc-only + structural H sweep — no guest-visible behavior
+  changed. K legs stay K-pending (AMD nested-KVM box, user-owned);
+  TCG bound unchanged (DQ-29-1: no nrip-save under QEMU 6.2 TCG).
+  33-rev is the phase's exit gate.

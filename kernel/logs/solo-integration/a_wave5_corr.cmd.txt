@@ -1,0 +1,84 @@
+# a-wave5-corr — corrective lane for the rev/wave-5 review.
+# Subject: REVIEW-WAVE5-2026-09-26 (docs/reviews/, base
+# hoplite/parion-f1e092d0) — 5 findings, all CLOSED.
+# m-WAVE5-1 (VERIFIED-seed, major): userland_rt/src/toolcall.rs
+# `search_file` copied `name` into `pathb[4..4+name.len()]` on a
+# [u8;36] buffer while `tmp:<name>` is wire-unbounded (<=255B) —
+# a 33B+ name took an OOB slice. Fix: bound-guard
+# `name.len() > d3::D3_VFS_NAME_WORDS * 8 || name.is_empty()`
+# (bound derived from the 4-word dirent wire const, never a
+# literal) BEFORE `let mut pathb`, typed refusal
+# `Err(WinFail::Code(1))` in the same shape as read_window's
+# downstream malformed-name check. No silent truncate.
+# n-WAVE5-1: emit_more_rows/emit_more_bytes drop arms underflowed
+# `*rows`/`*n` — floor guards `if *rows > 0`/`if *n > 0` armed
+# verbatim from emit_more_unknowable; at the floor the `+N more`
+# marker still lands through the bounded `push_str` path.
+# n-WAVE5-2: `memsearch` excluded from run-line inner dispatch in
+# both lists (run_subst_verb_ok's `verb !=` chain + the depth-0
+# `verb ==` census) — `; memsearch p`/`$(memsearch p)` inners
+# refuse at the census instead of falling to `unknown command`.
+# n-WAVE5-3: u17_two_names (diff/cmp) gained comm's verbatim
+# `--` end-of-flags `done` arm — dash-led operand past `--`
+# parses; flag-scan before operand bind ordering kept.
+# n-WAVE5-4: kernel/src/loader/mod.rs telemetry page arms
+# `PRESENT | USER | NO_EXECUTE` — F-MM-1-4 parity with
+# create_new_vspace.
+# SWEEP (OOB-index class — review scoped toolcall/userland_rt/
+# shell; extended to ask + assistant): every other copy/
+# slice-index site is dirent- or wire-bounded (nameb [u8;32]
+# decode, fixed w[1..5] name-word copies, slot[..name.len()]
+# under the LS-wire <=32B bound; shell `w+4+nlen > LINE_CAP`
+# refuse; assistant `need > out.len() - w` preflight; ask
+# `pending[..tail.len()]` UTF-8 <=4B tail). m-WAVE5-1 was the
+# only unbounded copy — sweep verdict: class closed.
+# lane=a-wave5-corr
+
+TIMESTAMP: 2026-09-26
+RUNNER: devin (session devin-5e04d660d96e44ef9cc8923062410d2e)
+BASE: hoplite/parion-f1e092d0
+BRANCH=a/wave5-corr
+COMMITS: a-wave5-corr: x5
+SCOPE: userland_rt/src/toolcall.rs (m-WAVE5-1 bound guard +
+       n-WAVE5-1 floor guards; 3,641 -> 3,666);
+       shared/src/assist_toolcall.rs (n-WAVE5-2 memsearch in
+       both exclusion lists; 3,322 -> 3,331);
+       shell/src/main.rs (n-WAVE5-3 `--` arm; 15,505 -> 15,516);
+       kernel/src/loader/mod.rs (n-WAVE5-4 NX telemetry page;
+       262 -> 267; kernel/src recount 246/148,549/571/135);
+       kernel/tests/r01a-host/src/lib.rs (`pub mod r_wave5_corr;`
+       at END);
+       kernel/tests/r01a-host/src/r_wave5_corr.rs NEW (8 tests:
+       per-finding fix pins — bound-before-pathb ordering +
+       typed refusal + wire-const derivation; both floors +
+       bounded-marker arms; memsearch in both lists; done-arm
+       shape + scan-before-bind ordering; telemetry NX parity —
+       + OOB-class sweep witnesses + kernel/src recount +
+       ledger-END/sidecar/own-mod-last);
+       r_wave5_rev.rs (all 5 finding pins admit FIXED shapes as
+       `||` disjuncts);
+       ~110 prior pin files re-aimed equal-or-greater
+       (`/* Re-aim (a-wave5-corr) */` markers — recount cells,
+       census cells, last-mod/last-row disjuncts, SUCCESSORS/
+       FAMILIES members + sizes, size-table literals);
+       TRACK-U-NATIVE-USERLAND.md `| a-wave5-corr |` row at
+       `## U-ledger` END;
+       this sidecar.
+VERDICT=all 5 findings CLOSED (5/5 fixed, verdict
+       findings-closed); OOB-index class swept clean beyond the
+       confirmed item. Host pins only — no live-COM1 claims;
+       TCG posture honest. Single commit.
+
+# === gate tails (verbatim) ===
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+
+test result: ok. 5162 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 4.92s
+
+
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 535 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.78s

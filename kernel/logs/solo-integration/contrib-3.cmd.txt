@@ -1,0 +1,114 @@
+# contrib-3 — the 1.0 release-notes + security-policy half of the
+# contribution experience (doc/structure lane)
+# lane: contrib/c3 off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-3667893bc18f491f84deb9c9c5fedcc7)
+BASE: hoplite/parion-f1e092d0 @ 12849bf4 (fix: re-anchor r_v1_corr
+      END-row pin post-i2-corr)
+BRANCH: contrib/c3
+COMMITS: contrib-3: ×1
+SCOPE: CHANGELOG.md (new — the r0_14-kernel-1.0 release notes),
+       docs/SECURITY.md (new — the security policy), README.md
+       (one-line release-notes link under the Kernel-1.0 status block),
+       docs/README.md (index entries for both new files),
+       CONTRIBUTING.md (one contrib-3 ledger row at END),
+       kernel/tests/r01a-host/src/r_contrib3.rs (new pins) + lib.rs mod
+       registration, r_contrib2.rs END-row pin re-aimed post-contrib-3,
+       this sidecar.
+
+GATES re-derived at HEAD (each run verbatim, not prose):
+  host suite (neutral cwd /tmp,
+    RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml):
+    BASE 3162 passed / 0 failed / 19 ignored + 19 doctests
+    HEAD 3170 passed / 0 failed / 19 ignored + 19 doctests
+    — the ≥3162 floor plus this lane's 8 r_contrib3 pins
+  tools/check-abi-freeze.sh:
+    PASS — exit 0 (docs-only lane, untouched surface)
+  python3 tools/manifest.py members / check:
+    18 member rows; manifest check clean (untouched — no manifest
+    claims in the deliverables)
+  git tag -l r0_14-kernel-1.0:
+    present — resolves to 7360cd61 (the sign-off commit the notes cite)
+  tools/release.sh:
+    present + executable (-rwxr-xr-x); the MANIFEST.sha256 + --verify
+    anchors in the notes cite it verbatim
+
+ANCHORS verified for every claim in CHANGELOG.md / docs/SECURITY.md
+(doc-truth — each anchor greps to its source):
+  docs/ring0/R0_14_BOUNDARY_1.0.md — §3 six S-cells verbatim (S-1..S-6),
+    §4 fifteen gated cells (G-1..G-15) with classes + parks, §5 six
+    refused rows (R-1..R-6), §1 the P42-R6 supported-under-emulation
+    ruling, §4.3 the carried-set verification.
+  docs/ring0/ABI-FREEZE-1.0.md — 74 implemented rows (0–66, 70, 71,
+    73–77), reserved-typed 67–69, reserved-unknown 72/78/79, named-
+    not-consumed A-30-1 @72 + A-37-1 @67, the §8 amendment gate
+    (additive-only until ABI 2.0; decisions/ A-NN-N records; the
+    check-abi-freeze.sh + abi-freeze.yml CI guard).
+  docs/ring0/R0_14_TCB_STATEMENT.md — 248 .rs files / 140,766 LoC /
+    556 lexical unsafe / 132 asm! at lane HEAD; the device-knowledge
+    whitelist (PCI ECAM read + bounded-config-write, IOMMU,
+    APIC/IOAPIC, timers, serial debug) + the five named deltas.
+  docs/ring0/R0_14_GATE_AUDIT.md — §5 consolidated carry table:
+    31 rows — 14 open owner-named, 3 in flight, 3 named bounds, 11
+    record-only; §7 findings A-42-1-1/2.
+  docs/ring0/RELEASE-1.0.md + tools/release.sh — the shipped artefact
+    set, the input-pins header, MANIFEST.sha256, --verify rebuild+diff,
+    the P42-R2 no-key-infrastructure signing bound.
+  docs/QUICKSTART.md — the one boot command verbatim
+    (tools/run-userland-tcg.sh --log ... --esp ...), the honesty
+    boundary (scripted TCG evidence; timeout 124 designed exit).
+  docs/audits/ — five AUDIT-REPORT-* external-cycle reports
+    (PHASE39-39.2, ASSIST-TRACK-1, INIT-TRACK-1, SHELL-TRACK-1,
+    VFS-TRACK-1) + AUDIT-BRIEF-* briefs + REVIEW-INTERNAL-* series.
+  docs/PUBLICATION-1.md — private-visibility posture for SECURITY.md's
+    reporting path.
+
+DELIVERABLES:
+  CHANGELOG.md — `## [r0_14-kernel-1.0] - 2026-09-23`: Highlights
+    (capability microkernel + native userland + assistant +
+    reproducible release + frozen ABI + the one boot command); What
+    works = the six S-cells verbatim under the under-emulation ruling;
+    What is gated/experimental = the fifteen G-cells summarized with
+    class + park; What is refused = the six R-rows; Known limitations
+    (TCG-only evidence class, the §5 carry-table pointer — 31 rows /
+    14 open / 3 in flight / 3 named bounds / 11 record-only, the
+    honest bounds, the "experimental → 1.0 = the gated contract"
+    framing); Upgrading = the §8 amendment-gate pointer
+    (additive-only until ABI 2.0; decisions/ records;
+    check-abi-freeze.sh + CI).
+  docs/SECURITY.md — the policy: scope (security-research kernel;
+    capability-isolation threat model + the audited surfaces), what
+    counts (boundary violations, cap-authority escapes, wire totality
+    breaks, mediation failures, malformed-input crashes), out of scope
+    (the refused classes as documented non-goals, unrun gated legs,
+    TCG-emulation gaps vs silicon, documented TCG timing bounds), how
+    to report ([security]-tagged issue while private per
+    PUBLICATION-1; standard flow + coordinated disclosure when
+    public), audit lineage (five external AUDIT-REPORT cycles +
+    internal reviews under docs/audits/), the fixed-in-version honesty
+    (post-1.0 correctives land on hoplite/parion-f1e092d0 first; a tag
+    is the version claim).
+  README.md — one line under the Kernel-1.0 status block:
+    "Release notes: [CHANGELOG.md](CHANGELOG.md)." Status line
+    untouched (tag resolves, boundary path resolves, 3050+ floor holds
+    at 3170).
+  docs/README.md — two index entries appended to the user-facing list
+    (../CHANGELOG.md + SECURITY.md).
+  CONTRIBUTING.md — one `| contrib-3 |` row appended at END of
+    `## Contrib ledger` (still the file's last section).
+  kernel/tests/r01a-host/src/r_contrib3.rs — 8 structural pins;
+    `pub mod r_contrib3;` registered after `pub mod r_contrib2;`.
+  r_contrib2.rs — END-row pin re-aimed per the convention: the
+    contrib-2 row must still exist exactly once and every row
+    following it must belong to the `| contrib-` successor family —
+    positional, never weakened (same shape as the r_v1_corr re-aim
+    at 12849bf4).
+
+NEVER TOUCHED: manifest/userland.toml, conformance/, shared/ or any
+  wire, kernel/src/, docs/ring0/ normative text, PLAN-PHASE*.md /
+  TRACK-U / AI-PILLAR ledgers, .github/workflows/, `cargo fmt --all`,
+  any code. Doc-only lane — no PR; branch pushed for the architect
+  to merge. Parallel lanes disjoint: shell/ (U14), user/ask/ (G14),
+  kernel/ + shell/cmd_grep (i2-corr) untouched.
