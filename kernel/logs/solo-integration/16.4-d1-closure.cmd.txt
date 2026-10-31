@@ -1,0 +1,48 @@
+timestamp=2026-09-09T08:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=16.4 D1 - R0.6 IOMMU closure: IOMMU_STATE, RING0_ROADMAP, pointers, ledger
+backend=Hoplite-sandbox-TCG (no hardware IOMMU available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+D1 scope landed (PLAN-PHASE16 16.4 / D1):
+
+  Refreshed docs/ring0/IOMMU_STATE.md:
+    - Updated the gap list F-15-x descriptions to show design-closed,
+      implementation/hardware-gated, or partially design-closed status and
+      pointers to R0_6_IOMMU_DESIGN.md sections/A16-D-x.
+    - Added "Atualização da Phase 16 — design R0.6" section with pointer table
+      per gate, host-gated opens reproduced verbatim, and gap classification.
+    - Updated Limitações to note the design is UNRATIFIED and architect verdict
+      is pending.
+
+  Refreshed docs/ring0/RING0_ROADMAP.md:
+    - Updated R0.6 row to "design esboçado em R0_6_IOMMU_DESIGN.md
+      (A16-D-1..13, F-15-x disposto); veredito do arquiteto pendente".
+    - Updated Próxima fase recomendada: await architect verdict, then Track A
+      must deliver IommuAssignmentPolicy and DeviceBroker lifecycle before any
+      R0.6 implementation; passthrough remains forbidden.
+
+  Added pointers in docs/ring0/R0_6_AMDV_I_AUDIT.md:
+    - Updated §5 intro to state DQ-1..5 are resolved in R0_6_IOMMU_DESIGN.md.
+    - Appended Phase-16 resolution notes to each DQ section.
+    - Tagged each Finding F-15-x with its Phase-16 design pointer.
+    - Preserved original per-gate dispositions and evidence.
+
+  Completed PLAN-PHASE16.md ledger (16.4 done).
+
+  No code, no new syscalls/caps/rights, no iommu-program enablement, no
+  self-ratification, no R0.5 changes.
+
+Verification commands (repository root):
+
+  $ cargo check -p veridian-kernel
+  $ cargo check -p veridian-kernel --features iommu
+  $ cargo check -p veridian-kernel --features iommu-program
+  $ cargo check -p veridian-shared
+
+Results:
+
+  - all four checks: rc=0, 0 errors (warnings only).
+  - Feature chain remains OFF default profile.
+
+No runtime behavior changed.

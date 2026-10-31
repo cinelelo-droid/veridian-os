@@ -1,0 +1,133 @@
+PHASE 21.4a — F-21-2-1 corrective: publish-after-save for running-thread
+migration (HIGH defect from AUDIT-EXTERNAL-PHASE21-2026-09-13 §3)
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 44d87e4 (accepted external HOLD; corrective
+cycle base).
+
+DEFECT (F-21-2-1 / AUD-055 follow-on)
+=====================================
+`reschedule_current_inner` published the migration mailbox entry
+(`PUSH_MAILBOXES[dst]` + preemption IPI, pre-fix :1863) BEFORE the
+outgoing thread's deferred register save — the save runs inside
+`switch_to` in `execute_switch`. Destination acceptance had no
+save-completion gate (`switch_out_pending` only guards slot deletion),
+so a destination CPU could `switch_to` a context that was never
+written. Reproduced under TCG `-smp 4` by the r01c2 composed fixture:
+race-dependent supervisor #PF (run 1 `RIP=0x600000002` = a live
+message_id; run 2 executing inside `.data` in the `THREADS` region).
+
+FIX (ruling: publish-after-save)
+================================
+kernel/src/sched/scheduler.rs:
+  - `CoreQueue.staged_migration: Option<MigrationMessage>` — per-CPU
+    staged slot, guarded by the existing `CORE_QUEUES[cpu]` lock (no new
+    lock-order edge).
+  - `reschedule_current_inner`: the migration decision STAGES the
+    message (`q.staged_migration = Some(message)`) instead of calling
+    `enqueue_remote_ready`. A defensive do_switch-None revert cancels
+    the staged slot before `rollback_remote_migration`.
+  - `clear_last_switched_out`: publication (mailbox enqueue + IPI) runs
+    here, strictly after the deferred `switch_to` save is durable — the
+    hook is the post-save point on every path (execute_switch tail for
+    resumed threads, entry trampolines for fresh threads, syscall
+    fastpath). It fires only when the pending-save flag of the staged
+    owner was actually cleared by this cpu
+    (`switch_out_pending == Some(cpu)` -> `save_completed`), and the
+    staged take is keyed `m.tcb_id == idx`. The queue acquisition runs
+    under `without_interrupts` — this hook also executes on the syscall
+    fastpath where IF may be 1; an inbound preemption IPI would spin on
+    `CORE_QUEUES[cpu]` inside `yield_now` while its preempted holder
+    could never release it. Mailbox-full at publish time rolls back +
+    restores source placement exactly as before. Publication IS the
+    release edge; the destination needs no save-completion gate.
+  - `rollback_timed_out_migration`: cancels a still-staged message
+    (tcb_id + sequence scoped) before restoring source placement; an
+    already-published stale entry stays handled by destination-side
+    identity validation.
+  - `set_affinity`: rejects `is_migrating` threads before remove/begin —
+    the begin-failure restore would otherwise re-enqueue a staged
+    thread while its message still publishes (double placement).
+
+ALSO FIXED — F-21-4-1 (defect surfaced by instrumented verification)
+===================================================================
+While validating the fixture, the staged mechanism published a message
+with `tcb_id=0`: idle threads (idx < CORE_QUEUE_COUNT) were migratable.
+Every TCB defaults `affinity_mask = u64::MAX` (tcb.rs:455), so the
+PULL_TASK steal scan could admit a queued idle thread
+(`handle_pull_task_ipi` -> `begin_remote_migration`); the destination
+accepted + queued it. The home CPU's unconditional `idle_idx` fallback
+in `pick_next_inner` could then re-pick the same slot —
+`do_switch_inner`'s `migrated` check exempts `new_idx < 4` — so two
+CPUs could `switch_to` one saved `switch_ctx` and run on a single
+kernel stack (double execution -> race-dependent supervisor #PF, same
+signature class as F-21-2-1). Resolution: `begin_remote_migration`
+rejects `thread_idx < CORE_QUEUE_COUNT` — the single admission funnel
+for steal, affinity, direct, and staged self-migration — and the
+existing `assigned_cpu = cpu` reset + begin-failure restore heal any
+already-displaced idle back to its home queue.
+
+VERIFICATION
+============
+Host (r21_4 module — kernel/tests/r01a-host/src/r21_4.rs, 5 tests):
+  staged_message_cancelled_on_rollback_never_publishes
+  publish_requires_matching_save_completion
+  cancel_is_sequence_scoped
+  publish_after_save_source_pins   (stage site, post-flag-clear publish
+      site, every revert's cancel, affinity is_migrating rejection,
+      call-site census)
+  idle_threads_never_enter_remote_migration   (F-21-4-1 pin: the guard
+      lives in begin_remote_migration and precedes the TCB lock; the
+      steal path admits through the same funnel)
+
+  cd /tmp && RUST_MIN_STACK=33554432 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml
+  -> r21_4: 5/5 PASS; full suite 1205 passed / 0 failed / 19 ignored
+     (+19 doctests). Baseline 1200/0/19 at 21.2; delta = +5 r21_4.
+  (suite runs from a neutral cwd — the repo .cargo/config.toml
+   build-std leaks into the host target otherwise; tracked for 21.4c.)
+
+TCG (kernel/logs/r21-4a/r01c2-migration-smp4/):
+  tools/run-r21-2-tcg.sh --run-root kernel/logs/r21-4a/r01c2-migration-smp4 \
+    --features "r01c2-smp-migration,r02a1-topology-reconcile" \
+    --init-features "r01c2-runtime" --smp 4 --timeout 250
+  backend: QEMU-TCG (windows-wsl qemu-system-x86_64.exe, -accel tcg -cpu max)
+  log sha256: 17a9b583adfe393b9bd4f9ad229773d49d420341d6837323ce54e4dabcb4f1a4
+  ALL SEVEN mandatory markers present, including the two previously
+  missing:
+    [R01C2] legitimate wakeup passed
+    [R01C2] duplicate wakeup contained
+    [R01C2] BSP to AP3 migration passed
+    [R01C2] AP3 to BSP migration passed
+    [R01C2] bidirectional contention passed        <- was missing pre-fix
+    [R01C2] timeout rollback passed                <- was missing pre-fix
+    [R01C2] all SMP ownership tests passed
+  No #PF; no DBG- instrumentation remains in the committed build.
+  tools/verify-r01c2-log.ps1 -> "[R01C2] log verification passed"
+  (iter1 exit 124 = the QEMU window's own 250s cap; the fixture
+   completes all markers well before it — the image does not
+   self-halt.)
+
+INSTRUMENTATION NOTE (transient, removed before commit)
+=======================================================
+Diagnosis used temporary serial markers (DBG-STAGE at the stage site,
+DBG-PUB at the publish hook, DBG-PUB-SKIP on mismatched save
+completion, DBG-SW pre-switch_to, DBG-IPI250 in idt.rs). They proved:
+publish fires only post-save (DBG-PUB always follows the owning
+switch-out), and they surfaced F-21-4-1 (a staged tcb_id=0). With the
+idle guard in place the tcb=0 stage no longer occurs. All DBG- lines
+were removed for the final verified build; none appear in the
+committed log.
+
+SCOPE NOTES
+===========
+- Ratified profile unchanged: at most four logical CPUs. Real multi-AP
+  contention evidence stays KVM-gated under the I.3B HOLD (XCPU-7,
+  L-IRQ-1 remain class (d)); this run is TCG marker evidence only.
+- The staged slot is one message per CPU per switch — bounded by
+  construction (a new decision can only be staged after the previous
+  one published or was cancelled).
+- No destination-side wait is introduced; no unbounded-wait alternative
+  was needed.

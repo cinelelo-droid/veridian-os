@@ -1,0 +1,135 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: ca940f28 (feat/w3-sharedframe-dma-bind tip; PR #45 base
+      wave1/integration)
+BRANCH: rev/w3-sharedframe-dma-bind
+VERDICT: REVISE — 0c/0M/1m/3n. Every claimed semantic independently
+         re-derived at source and re-executed adversarially on this
+         head: door discipline, generation-exact binding under slot
+         recycling, pre-PTE refusal order, exactly-once release
+         accounting, census honesty — all hold. One real defect:
+         bound installs plant unconditional R|W claim rows regardless
+         of the install's map_flags or the sf cap's rights (the native
+         DMA door gates perms ⊆ cap rights — the bound path consults
+         neither), plus three consistency nits vs the sibling
+         dma_domain_map bookkeeping mirrors.
+SCOPE: docs/reviews/REVIEW_W3_SHAREDFRAME_DMA_BIND.md, pins
+       r_rev_w3_sharedframe_dma_bind.rs, lib.rs END decl + sorted
+       MODS/ROWS, TRACK-U END row (460->461), this sidecar.
+       Read-only on production files and the lane's own files.
+
+INDEPENDENT RE-VERIFICATION (host-model evidence only — door bodies
+run verbatim inside CapabilitySpace; no hardware claim):
+  1. ABI/dispatch: SYS_SHAREDFRAME_DMA_BIND: u64 = 79 on BOTH twins
+     (kernel/src/syscall/abi.rs, shared/src/syscall_abi.rs), armed off
+     the kept SYS_DEVICE_RESERVED_79: u64 = 79 alias; dispatch arm
+     sharedframe_dma_bind(caller_root, frame.rdi, frame.rsi) real; the
+     78|79 alternation is gone (SYS_DEVICE_RESERVED_78 alone); the
+     SYS_DMA_RESERVED_67|68|69 arm intact -> SYS_ERR_DMA_UNSUPPORTED;
+     libveridian wrapper via syscall7(sf_cptr, domain_cptr, 0..0).
+  2. Door: sharedframe_dma_bind enforces CNode-root liveness, sf cap
+     SharedFrame+WRITE+require_valid_cdt+cap_names_live_object, domain
+     cap DmaDomain+WRITE+CDT+live; same-domain idempotent consult
+     precedes the installs-live refusal; different-live refused
+     InvalidMapping; dead binding replaceable; Created|Active +
+     iommu_domain.is_none() gate before bind_dma_domain.
+  3. Plant order: all five bound-domain refusal arms (dead/recycled,
+     lifecycle, iommu-stamped, is_full, iova overlap) land strictly
+     before vmm.map_page; DmaMapping{iova: gpa, frame_ref, len: 4096,
+     perms} + dma_ref_count commit post-PTE in the same hold; the
+     add_install failure arm unwinds PTE + domain row + frame record.
+  4. Release chain: sweep_shared_installs -> drop_shared_install_records
+     -> drop_shared_dma_record — domain consulted generation-exactly,
+     row removed by exact tuple position(|m| *m == dma.mapping),
+     decrement only `if removed`. A domain-side pull makes the
+     install's release a no-op — exactly-once under either payer.
+     Pin invariant verified: free_frame refuses while
+     frame.dma_ref_count > 0, so a live domain row pins its frame and
+     the sweep's !frame_live bypass only ever drops provably-stale
+     bookkeeping.
+  5. Census: manifest arms = 82 / members = 84 (net-0); reserved rows
+     67/68/69 (SYS_DMA_RESERVED_*) + 78 (SYS_DEVICE_RESERVED_78) kept;
+     A-D1-3 amendment RECORDED + §13 + freeze-doc re-aims consistent;
+     ~140 Re-aim cells touch only census cells — no other lane's cells.
+  6. Baseline suite at the lane head (this box):
+       cd /tmp && RUST_MIN_STACK=16777216 \
+         R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os \
+         cargo test --manifest-path \
+         $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+     -> 7016 passed; 0 failed; 19 ignored (the lane's "suite 7016"
+        claim is honest — this head carries no census-class reds).
+
+ADVERSARIAL RUNTIME PINS (shapes the lane's own pins do not cover):
+  - recycled slot: free dom1, mint dom2 into the same registry slot
+    (id reused, generation bumped) — the stale binding refuses the
+    install and leaks NO row onto dom2; re-bind replaces the dead
+    generation and the next install lands on dom2.
+  - wrong-tuple pull: SYS_DMA_UNMAP with mismatched len/iova refuses
+    and leaves the planted row + dma_ref_count intact; the exact
+    (iova, len) tuple removes it once.
+  - two-domain parity: two windows over the same frame bound to two
+    different domains plant one row each (count = 2); a domain-side
+    pull on one plus a window sweep on the other walk 2->1->0 with no
+    double-release.
+  - dead domain under a live install: the install stays live (the PTE
+    is the window's), the sweep consults the dead slot
+    generation-exactly and skips the absent row.
+  - same-GPA second install on the same domain refuses on iova
+    overlap — documented bound: a bound window cannot multi-install
+    one page across vspaces (unbound windows can). Fail-closed.
+
+FINDINGS (full text in docs/reviews/REVIEW_W3_SHAREDFRAME_DMA_BIND.md):
+  F-W3SFDB-1 (m): bound plant mints perms = DMA_PERM_READ|DMA_PERM_WRITE
+    unconditionally — a map_flags=0 (non-writable) install gets a
+    device-writable claim row; dma_domain_map gates perms ⊆
+    frame_cap.rights, the bound path consults neither sf-cap rights
+    nor map_flags. Pin defect_m_w3sfdb1_readonly_install_plants_write
+    (asserts planted row has no DMA_PERM_WRITE on a read-only install).
+  F-W3SFDB-2 (n): bound installs never advance domain Created->Active
+    — a bound-only domain reports "no mapping or device attached yet"
+    forever with a non-empty ledger (dma_domain_map bumps on first
+    map). Pin defect_n_w3sfdb2_lifecycle_stuck_created.
+  F-W3SFDB-3 (n): bound installs skip claim_binding /
+    ownership::mark_claim_active — the R0.8 §4 Bound->Active edge
+    never fires for bound-only maps. Pin
+    defect_n_w3sfdb3_claim_edge_not_marked.
+  F-W3SFDB-4 (n): frame.dma_ref_count += 1 is a bare add — both
+    sibling bump sites use checked_add(1).unwrap_or(u32::MAX). Pin
+    defect_n_w3sfdb4_unchecked_refcount_add.
+
+GATES:
+  Host suite, this head (cd /tmp, RUST_MIN_STACK=16777216,
+  R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os):
+    cargo test --manifest-path
+      $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    -> lane-head baseline 7016 passed / 0 failed / 19 ignored.
+       After this review's admissions: +15 pins — 11 green, 4
+       expected-red defect pins (defect_m_w3sfdb1_*,
+       defect_n_w3sfdb2_*, defect_n_w3sfdb3_*, defect_n_w3sfdb4_*)
+       staying red until the corrective lane lands. Also re-aimed
+       TRACK-U census cells to 461 (+1 END row) across the 28 assert
+       sites in prior lanes' pin files plus the r_evid_corr
+       indent-aware slicer census (18->19 — this file's fn_body) —
+       convention: census cells only, Re-aim trail prepended
+       newest-first; no other lane's cells touched.
+       Verbatim tail:
+         test result: FAILED. 7027 passed; 4 failed; 19 ignored;
+           0 measured; 0 filtered out; finished in 6.84s
+         failures:
+           r_rev_w3_sharedframe_dma_bind::tests::defect_m_w3sfdb1_readonly_install_plants_write
+           r_rev_w3_sharedframe_dma_bind::tests::defect_n_w3sfdb2_lifecycle_stuck_created
+           r_rev_w3_sharedframe_dma_bind::tests::defect_n_w3sfdb3_claim_edge_not_marked
+           r_rev_w3_sharedframe_dma_bind::tests::defect_n_w3sfdb4_unchecked_refcount_add
+  bash tools/check-abi-freeze.sh ->
+    PASS (bound proof @ 319b9d94fb3c) (amendment-backed drift):
+      7 drifted row(s) covered by 1 new marker(s)
+    provenance walk: 1 manifest-touching commit(s) since latest
+      gated manifest commit 319b9d94fb3c
+    PASS (regen provenance @ ca940f2883c6) (amendment-backed drift):
+      13 drifted row(s) covered by 2 new marker(s)
+    PASS: all 1 manifest-touching transition(s) since latest gated
+      manifest commit 319b9d94fb3c are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen
+      provenance verified)
+  cargo check -p veridian-kernel --target x86_64-unknown-none ->
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in
+    13.71s (warnings only — 543 pre-existing; exit 0)

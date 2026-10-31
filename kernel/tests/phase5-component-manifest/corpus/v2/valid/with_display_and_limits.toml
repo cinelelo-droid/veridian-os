@@ -1,0 +1,14 @@
+manifest_version = "2.0"
+component_id = "org.example.app"
+display_name = "My App"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+memory_limit_bytes = 1024
+cpu_limit_millicores = 500
+storage_limit_bytes = 2048
+provided_services = ["org.example.a"]
+required_dependencies = []
+[entrypoint]
+kind = "native_symbol"
+target = "main"

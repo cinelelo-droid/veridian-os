@@ -1,0 +1,26 @@
+timestamp_start=2026-09-30T18:30:00+00:00
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=512
+timeout_s=300
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+command=bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release --run-root /tmp/w12-run --log kernel/logs/w12-virtio-net/carrier-release.host-smp1-m512.log
+iter1_terminal_marker=observed
+iter1_log_sha256_prefix=0c7863a45e13
+
+EVIDENCE (w12-virtio-net leg):
+- L12110 [vmm_smoke] w11 disk committed sectors=16384
+- L12111 [vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042
+- L12112 [vmm_smoke] w12 virtio-net present: pci 00:03.0 id 0x1041
+- L286460 [guest] [    0.000000] Calibrating delay loop...
+- L292894 [vmm_smoke] w9 timer park census rip=0xffffffff8126ffe7 (log tail)
+
+VERDICT: device presented to the guest bus (vmm-side log line
+verbatim) — both virtio functions enumerate on the shared CF8/CFC
+bridge. The guest-side virtio_net/ethN bind is PARKED verbatim:
+(a) no timer tick past delay calibration (the w10 lane's live
+scope); (b) linux-virt builds CONFIG_VIRTIO_NET=m — no initramfs
+means no bindable module. Device presence proven VMM-side only.

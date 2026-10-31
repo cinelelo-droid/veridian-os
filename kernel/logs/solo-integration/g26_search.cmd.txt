@@ -1,0 +1,649 @@
+timestamp_start=2026-09-26T10:40:06+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=4200
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=/home/ubuntu/g26_tcg_run/logs/track-g26-tcg.com1 (-serial chardev:com1); guest RX scripted via /home/ubuntu/g26_tcg_run/logs/track-g26-tcg.com1.in, guest TX drained from /home/ubuntu/g26_tcg_run/logs/track-g26-tcg.com1.out
+script=LF for console evidence client at the U3WIRE wire banner (post-U-4: the [CONSOLE]/[SHELL]/[ASK] SYS_PRINT marker channel is UART_HELD-ring-held once the console claims COM1 — every send gates on the console-wire 'veridian>' prompt count + the 'domains' 'live assistant' row instead); then prompt-gated: help, run ask (seventy-eight legs — t1..t67 the G.11..G.24 set unchanged; the G.26 search legs on NoConfirm: t68 [[tool:search|tmp:assist_mem_notes|pie]] -> REAL exec -> tmp:assist_mem_notes:1:beep likes pie, t69 [[tool:search|tmp:|pie]] -> bounded dirent walk, t70 [[tool:search|tmp:assist_mem_notes|likes pie]] -> the space needle verbatim, t71 [[tool:search|tmp:assist_mem_notes|xyzzy]] -> no match, t72 [[tool:search|blk:x|pie]] -> refused ns typed (scope census), t73 [[tool:search|tmp:assist_mem_notes|p*e]] -> refused bad-pattern typed (pattern census), t74 [[tool:seach|tmp:|pie]] repaired: seach->search -> same ungated exec, t75 [[tool:serach|tmp:|pie]] honest dist-2 bound -> NO repair no call, t76 seq [[tool:search|tmp:|pie]] [[tool:mem]] -> one spliced t\n turn, t77 [[tool:run touch tmp:askpad ; search tmp: pie]] -> refused run: verb not allowed (depth-0 exclusion), t78 [[tool:run touch tmp:askpad $(search tmp: pie)]] -> same (subst exclusion); SAVE transcript), echo beep likes pie > tmp:g26note, echo second pie line >> tmp:g26note (the fixture feeds through the ordinary REPL write path), toolseq '[[tool:search|tmp:g26note|pie]]' -> UNGATED (read verb, no TOOL_CONFIRM) -> two hit rows tmp:g26note:1/2, toolseq '[[tool:search|tmp:|pie]]' -> the bounded walk, toolseq '[[tool:search|tmp:g26note|likes pie]]' -> the space needle, toolseq '[[tool:search|tmp:g26note|xyzzy]]' -> no match (a miss, never a refusal), toolseq '[[tool:search|blk:x|pie]]' -> refused ns (gate never proposes), toolseq '[[tool:search|tmp:g26note|p*e]]' -> refused bad-pattern (glob bytes unsupported — the documented bound), toolseq '[[tool:seach|tmp:g26note|pie]]' -> repaired -> same ungated exec, toolseq '[[tool:serach|tmp:|pie]]' -> honest dist-2 no-repair no call, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 10:40:06 up  3:25,  0 users,  load average: 1.93, 1.41, 1.20
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=/home/ubuntu/g26_tcg_run/logs/track-g26-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/home/ubuntu/g26_tcg_run/esp -drive file=/home/ubuntu/g26_tcg_run/disks/g26_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/home/ubuntu/g26_tcg_run/ovmf/OVMF_VARS-g26.fd -display none
+note=TCG emulated-evidence for Track G.26 — [[tool:search|<scope>|<needle>]]: read-only literal-substring search over tmpfs FILE CONTENT — tmp:<name> scans one file's leading TOOL_WIN_MAX window, bare tmp: walks the provider's own dirent census bounded at SEARCH_MAX_FILES=8 (tmpfs's slot cap — derived not duplicated); rows print tmp:<name>:<line>:<leading <=SEARCH_LINE_MAX=48 bytes> whole inside SEARCH_RESULT_MAX=384 with SEARCH_MAX_MATCHES=TOOL_ROW_MAX=16, suppressed hits count +N more, unprobed tails are +? more can't-know, no match is the explicit empty row; exec rides exec()'s own fallthrough like grep/memsearch — a DOOR verb ungated on BOTH postures (never a proposal, never confirm-required) — ReadOnly in script_gate while the $(-inner and depth-0 censuses keep search in the tool-tag exclusion class (never a dispatchable builtin), an empty/over-cap/glob/non-printable needle refuses bad-pattern at the pattern census BEFORE any scan (regex/glob is the documented bound), and a scope outside tmp: refuses ns (the edit R-U-4 boundary verbatim); seach/serch/sarch/searc snap dist-1, serach/seacrh/saerch are honest dist-2 transpositions — never repaired. Zero new wire ops; R-U-4 intact; the recall executes real tmpfs reads even on the console-less ask path — not hardware, not a performance claim
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_RDI_MATCH
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[KRNL] alive
+iter1_chainA_marker_missing=[KRNL] kinit done
+iter1_chainA_marker_missing=[KRNL] init spawned
+iter1_chainA_marker_missing=[KRNL] park init
+iter1_chainA_marker_missing=[INIT] INIT_RDI_MATCH
+iter1_chainA_marker_missing=[INIT] INIT_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[INIT] alive
+iter1_chainA_marker_missing=[INIT] initfs staged
+iter1_chainA=broken
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV_marker_missing=[VFS] blk provider endpoint ok
+iter1_chainV_marker_missing=[D3] vfs server: mount ok
+iter1_chainV_marker_missing=[D3] vfs registered
+iter1_chainV_marker_missing=[VFS] serving
+iter1_chainV=broken
+iter1_chainG_marker_missing=[ASSIST] WGT_OPEN name=model.gguf
+iter1_chainG_marker_missing=[ASSIST] WGT_STAGED bytes=
+iter1_chainG_marker_missing=[ASSIST] T14 bounds hist_bytes=
+iter1_chainG_marker_missing=[ASSIST] T14a save-on-v1-epoch refused ok
+iter1_chainG_marker_missing=[ASSIST] T14b hello-flags-discipline ok
+iter1_chainG_marker_missing=[ASSIST] T14c op-band-extended ok
+iter1_chainG_marker_missing=[ASSIST] T15 hello-v2 sid=
+iter1_chainG_marker_missing=SPLICE turns=1
+iter1_chainG_marker_missing=SPLICE turns=2
+iter1_chainG_marker_missing=HIST_EVICT reason=ctx
+iter1_chainG_marker_missing=[ASSIST] T16 ctx-evict legs done
+iter1_chainG_marker_missing=XSCR_SAVE sid=
+iter1_chainG_marker_missing=[ASSIST] T17 save bytes=
+iter1_chainG_marker_missing=XSCR_AUTO_SAVE sid=
+iter1_chainG_marker_missing=XSCR_RESUME turns=
+iter1_chainG_marker_missing=[ASSIST] T18 resume ok
+iter1_chainG_marker_missing=XSCR_RESUME_REFUSED cause=malformed
+iter1_chainG_marker_missing=[ASSIST] T19 malformed-transcript refused ok
+iter1_chainG_marker_missing=XSCR_SAVE sid=1537
+iter1_chainG_marker_missing=XSCR_RECLAIM file=assist_history_769
+iter1_chainG_marker_missing=XSCR_SAVE sid=1793
+iter1_chainG_marker_missing=[ASSIST] T20c foreign-create ok
+iter1_chainG_marker_missing=XSCR_SAVE_REFUSED cause=lineage-gap
+iter1_chainG_marker_missing=XSCR_SAVE sid=2049
+iter1_chainG_marker_missing=[ASSIST] T20d lineage-gap refused+healed ok
+iter1_chainG_marker_missing=XSCR_RECLAIM file=assist_history_1281
+iter1_chainG_marker_missing=XSCR_SAVE sid=2305
+iter1_chainG_marker_missing=[ASSIST] T20e foreign-untouched ok
+iter1_chainG_marker_missing=[ASSIST] T20 namespace-bound ok
+iter1_chainG_marker_missing=XSCR_RESUME_REFUSED cause=forgery
+iter1_chainG_marker_missing=[ASSIST] T21 forged-transcript refused ok
+iter1_chainG_marker_missing=XSCR_RECLAIM file=assist_history_1537
+iter1_chainG_marker_missing=XSCR_SAVE sid=2561
+iter1_chainG_marker_missing=[ASSIST] ASSIST_EVIDENCE_PASS
+iter1_chainG_marker_missing=[ASSIST] ASSIST_REGISTERED name=assistant
+iter1_chainG_marker_missing=[ASSIST] serving door=97
+iter1_chainG=broken
+iter1_chainC_marker_missing=[CONSOLE] provider ready
+iter1_chainC_marker_missing=[CONSOLE] console registered
+iter1_chainC_marker_missing=[CONSOLE] hello ack ver=1
+iter1_chainC_marker_missing=[CONSOLE] write ack bytes=8
+iter1_chainC_marker_missing=[CONSOLE] flush ack
+iter1_chainC_marker_missing=[CONSOLE] read byte=0x000000000000000a
+iter1_chainC_marker_missing=[CONSOLE] close ack
+iter1_chainC_marker_missing=[CONSOLE] serving door=97
+iter1_chainC=broken
+iter1_chainP_marker_missing=[CONSOLE] uart ioport enabled
+iter1_chainP_marker_missing=[CONSOLE] uart init 8n1 115200 fifo ier=dr
+iter1_chainP_marker_missing=[CONSOLE] irq4 bound notif=102
+iter1_chainP_marker_missing=[CONSOLE] irq4 armed
+iter1_chainP=broken
+iter1_chainX_marker_missing=[CONSOLE] irq4 fired
+iter1_chainX_marker_missing=[CONSOLE] rx byte=0x000000000000000a
+iter1_chainX=broken
+iter1_chainT_marker_missing=[TMPFS] alive
+iter1_chainT_marker_missing=[TMPFS] TMPFS_DDENV_CORROBORATED devices=0
+iter1_chainT_marker_missing=[TMPFS] arena bytes=
+iter1_chainT_marker_missing=[TMPFS] tmpfs registered
+iter1_chainT_marker_missing=[TMPFS] serving door=97
+iter1_chainT=broken
+iter1_chainS_marker_missing=[SHELL] SHELL_RDI_MATCH rdi=
+iter1_chainS_marker_missing=[SHELL] SHELL_DDENV_CORROBORATED devices=0
+iter1_chainS_marker_missing=[SHELL] shell registered
+iter1_chainS_marker_missing=[SHELL] console door=
+iter1_chainS_marker_missing=[SHELL] console hello ack ver=1
+iter1_chainS_marker_missing=[SHELL] prompt up
+iter1_chainS_marker_missing=[SHELL] cmd=help
+iter1_chainS_marker_missing=[SHELL] cmd=run
+iter1_chainS_marker_missing=[SHELL] cmd=echo
+iter1_chainS_marker_missing=[SHELL] cmd=toolseq
+iter1_chainS_marker_missing=[SHELL] cmd=quit
+iter1_chainS_marker_missing=[SHELL] parked
+iter1_chainS=broken
+iter1_chainG26_marker_missing=1x [SHELL] cmd=run
+iter1_chainG26_marker_missing=1x [ASK] alive
+iter1_chainG26_marker_missing=1x [ASK] domain-arm corroborated
+iter1_chainG26_marker_missing=1x XSCR_RESUME none
+iter1_chainG26_marker_missing=1x [ASK] sid=
+iter1_chainG26_marker_missing=1x [ASK] t35 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t48 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t56 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t61 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t67 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t68 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="search|tmp:assist_mem_notes|pie"
+iter1_chainG26_marker_missing=1x [ASK] TOOL_EXEC bytes=
+iter1_chainG26_marker_missing=1x [ASK] t68 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t69 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="search|tmp:|pie"
+iter1_chainG26_marker_missing=1x [ASK] t69 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t70 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="search|tmp:assist_mem_notes|likes pie"
+iter1_chainG26_marker_missing=1x [ASK] t70 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t71 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="search|tmp:assist_mem_notes|xyzzy"
+iter1_chainG26_marker_missing=1x [ASK] t71 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t72 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="search|blk:x|pie"
+iter1_chainG26_marker_missing=1x [ASK] TOOL_REFUSED ns
+iter1_chainG26_marker_missing=1x [ASK] t72 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t73 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="search|tmp:assist_mem_notes|p*e"
+iter1_chainG26_marker_missing=1x [ASK] TOOL_REFUSED bad-pattern
+iter1_chainG26_marker_missing=1x [ASK] t73 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t74 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_REPAIR seach->search
+iter1_chainG26_marker_missing=2x [ASK] TOOL_CALL call="search|tmp:|pie"
+iter1_chainG26_marker_missing=1x [ASK] t74 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t75 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] t75 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t76 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_MULTI seq=2
+iter1_chainG26_marker_missing=1x [ASK] t76 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t77 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="run touch tmp:askpad ; search tmp: pie"
+iter1_chainG26_marker_missing=1x [ASK] TOOL_REFUSED run: verb not allowed
+iter1_chainG26_marker_missing=1x [ASK] t77 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t78 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="run touch tmp:askpad $(search tmp: pie)"
+iter1_chainG26_marker_missing=1x [ASK] TOOL_REFUSED run: verb not allowed
+iter1_chainG26_marker_missing=1x [ASK] t78 emitted=
+iter1_chainG26_marker_missing=1x [ASK] save bytes=
+iter1_chainG26_marker_missing=1x [ASK] closed
+iter1_chainG26_marker_missing=1x [ASK] emitted=
+iter1_chainG26_marker_missing=1x [ASK] exit
+iter1_chainG26_marker_missing=2x XSCR_RESUME none
+iter1_chainG26_marker_missing=1x [SHELL] ask sid=
+iter1_chainG26_marker_missing=1x [SHELL] cmd=echo
+iter1_chainG26_marker_missing=2x [SHELL] cmd=echo
+iter1_chainG26_marker_missing=1x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_CALL call="search|tmp:g26note|pie"
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_EXEC bytes=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=1x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=2x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=2x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_CALL call="search|tmp:|pie"
+iter1_chainG26_marker_missing=2x [SHELL] TOOL_EXEC bytes=
+iter1_chainG26_marker_missing=2x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=2x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=3x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=3x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_CALL call="search|tmp:g26note|likes pie"
+iter1_chainG26_marker_missing=3x [SHELL] TOOL_EXEC bytes=
+iter1_chainG26_marker_missing=3x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=3x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=4x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=4x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_CALL call="search|tmp:g26note|xyzzy"
+iter1_chainG26_marker_missing=4x [SHELL] TOOL_EXEC bytes=
+iter1_chainG26_marker_missing=4x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=4x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=5x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=5x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_CALL call="search|blk:x|pie"
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_REFUSED ns
+iter1_chainG26_marker_missing=5x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=5x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=6x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=6x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_CALL call="search|tmp:g26note|p*e"
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_REFUSED bad-pattern
+iter1_chainG26_marker_missing=6x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=6x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=7x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=7x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_REPAIR seach->search
+iter1_chainG26_marker_missing=2x [SHELL] TOOL_CALL call="search|tmp:g26note|pie"
+iter1_chainG26_marker_missing=5x [SHELL] TOOL_EXEC bytes=
+iter1_chainG26_marker_missing=7x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=7x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=8x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=8x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=8x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=1x [SHELL] cmd=quit
+iter1_chainG26_marker_missing=1x [SHELL] parked
+iter1_chainG26=broken
+iter1_order_pair_unresolved=1x [CONSOLE] irq4 armed -> 1x [CONSOLE] irq4 fired (a@missing b@missing)
+iter1_order_pair_unresolved=1x [CONSOLE] close ack -> 1x [SHELL] console hello ack ver=1 (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] prompt up -> 1x [SHELL] cmd=help (a@missing b@missing)
+iter1_order_pair_unresolved=1x [D3] blk provider registered -> 1x [VFS] blk provider endpoint ok (a@491 b@missing)
+iter1_order_pair_unresolved=1x [D3] vfs registered -> 1x [ASSIST] WGT_OPEN name=model.gguf (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SPAWN] door thread armed -> 1x [SPAWN] registered as pm (a@missing b@missing)
+iter1_order_pair_unresolved=1x [TMPFS] serving door=97 -> 1x [SHELL] cmd=help (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=run -> 1x [ASK] alive (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] t67 emitted= -> 1x [ASK] t68 TOOL_EMIT scripted tag= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] TOOL_REPAIR seach->search|2|[ASK] TOOL_CALL call="search -> tmp:x pie" (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] exit -> 1x [SHELL] cmd=echo (a@missing b@missing)
+iter1_order_pair_unresolved=2x [SHELL] cmd=echo -> 1x [SHELL] cmd=toolseq (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="search|tmp:g26note|pie" -> 1x [SHELL] TOOL_EXEC bytes= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_EXEC bytes= -> 1x [SHELL] TOOL_SPLICED sid= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="search|tmp:|pie" -> 2x [SHELL] TOOL_EXEC bytes= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="search|blk:x|pie" -> 1x [SHELL] TOOL_REFUSED ns (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="search|tmp:g26note|p*e" -> 1x [SHELL] TOOL_REFUSED bad-pattern (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_REPAIR seach->search|2|[SHELL] TOOL_CALL call="search -> tmp:g26notex pie" (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=quit -> 1x [SHELL] parked (a@missing b@missing)
+iter1_order_pairs=broken
+iter1_g26_crosscheck=missed:t36-fold-disclosure t37-snap-disclosure t38-snap-disclosure t49-script-call t49-confirm-required t51-nested-tool t52-interactive t53-lines-bound t54-snap-disclosure t56-confirm-required t57-history-call t57-confirm-required t59-bad-arg t60-snap-disclosure t62-vars-call t62-confirm-required t65-bad-arg t66-snap-disclosure t68-search-call t68-exec t68-hit-row t69-walk-call t69-exec t69-hit-row t70-space-call t70-hit-row t71-miss-call t71-no-match t72-ns-call t72-ns t73-glob-call t73-bad-pattern t74-snap-disclosure t74-search-call t74-exec t76-multi t76-search-call t76-mem-call t76-hit-row t77-run-call t77-verb-not-allowed t78-verb-not-allowed shell-file-exec shell-file-row1 shell-file-row2 shell-walk-exec shell-walk-row1 shell-space-exec shell-space-row1 shell-miss-exec shell-miss-no-match shell-ns-refused shell-glob-refused shell-snap-disclosure shell-snap-exec shell-snap-row1
+iter1_detail_missing=[ASK] sid=
+iter1_detail_missing=[ASK] t1 emitted=
+iter1_detail_missing=[ASK] t48 emitted=
+iter1_detail_missing=[ASK] t56 emitted=
+iter1_detail_missing=[ASK] t61 emitted=
+iter1_detail_missing=[ASK] t67 emitted=
+iter1_detail_missing=[ASK] t68 emitted=
+iter1_detail_missing=[ASK] t72 emitted=
+iter1_detail_missing=[ASK] t73 emitted=
+iter1_detail_missing=[ASK] t74 emitted=
+iter1_detail_missing=[ASK] t75 emitted=
+iter1_detail_missing=[ASK] t78 emitted=
+iter1_detail_missing=[ASK] TOOL_CALL call="search
+iter1_detail_missing=[ASK] TOOL_EXEC bytes=
+iter1_detail_missing=[ASK] TOOL_REFUSED ns
+iter1_detail_missing=[ASK] TOOL_REFUSED bad-pattern
+iter1_detail_missing=[ASK] TOOL_REFUSED run: verb not allowed
+iter1_detail_missing=[ASK] TOOL_REPAIR seach->search
+iter1_detail_missing=[ASK] TOOL_MULTI seq=
+iter1_detail_missing=[ASK] save bytes=
+iter1_detail_missing=[ASK] emitted=
+iter1_detail_missing=[SHELL] cmd=echo
+iter1_detail_missing=[SHELL] TOOL_EMIT scripted seq=
+iter1_detail_missing=[SHELL] TOOL_CALL call="search
+iter1_detail_missing=[SHELL] TOOL_EXEC bytes=
+iter1_detail_missing=[SHELL] TOOL_REPAIR seach->search
+iter1_detail_missing=[SHELL] TOOL_REFUSED ns
+iter1_detail_missing=[SHELL] TOOL_REFUSED bad-pattern
+iter1_detail_missing=tmp:g26note:1:beep likes pie
+iter1_detail_missing=tmp:g26note:2:second pie line
+iter1_detail_missing=[SHELL] TOOL_SPLICED sid=
+iter1_detail_missing=[SHELL] tool done calls=
+iter1_detail_missing=XSCR_RESUME none
+iter1_detail_missing=XSCR_SAVE sid=
+iter1_detail_missing=[TMPFS] serving door=97
+iter1_ask_tool_call_count=0
+iter1_ask_tool_exec_count=0
+iter1_ask_tool_refused_code_count=0
+iter1_ask_tool_spliced_count=0
+iter1_shell_tool_call_count=0
+iter1_shell_tool_exec_count=0
+iter1_shell_tool_spliced_count=0
+iter1_shell_tool_done_count=0
+iter1_g26_confirm_shown=0
+iter1_g26_confirm_approve=0
+iter1_g26_confirm_deny=0
+iter1_g26_confirm_nopath=0
+iter1_g26_refused_required=0
+iter1_g26_refused_denied=0
+iter1_g26_refused_bound=0
+iter1_g26_refused_unsupported=0
+iter1_g26_ask_history_calls=0
+iter1_g26_history_rows=0
+iter1_g26_refused_history_bad_arg=0
+iter1_g26_ask_vars_calls=0
+iter1_g26_vars_rows=0
+iter1_g26_refused_vars_bad_arg=0
+iter1_g26_ask_search_calls=0
+iter1_g26_shell_search_calls=0
+iter1_g26_search_file_calls=0
+iter1_g26_search_walk_calls=0
+iter1_g26_search_space_calls=0
+iter1_g26_search_miss_calls=0
+iter1_g26_search_ns_calls=0
+iter1_g26_search_glob_calls=0
+iter1_g26_hit_rows=0
+iter1_g26_no_match=0
+iter1_g26_refused_ns=0
+iter1_g26_refused_bad_pattern=0
+iter1_g26_refused_verb_not_allowed=0
+iter1_g26_repair_snap=1
+iter1_g26_repair_mark=0
+iter1_g26_multi_seq2=0
+iter1_g26_echo_feed=0
+iter1_g26_repair_marks=0
+iter1_g26_repair_fold=0
+iter1_g26_repair_snapall=0
+iter1_g26_ask_script_calls=0
+iter1_g26_refused_script_lines=0
+iter1_g26_ask_t61_count=0
+iter1_g26_ask_t67_count=0
+iter1_ask_exit_count=0
+iter1_ask_save_count=0
+iter1_xscr_resume_none_count=0
+iter1_shell_cmd_count=0
+iter1_manifest_member_count=18
+iter1_tar_member_count=17
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=05f5bdfb0670b9f4ec3cb4718c8f8df740d631868015110d1d0e28efc675cd28
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_RDI_MATCH
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[KRNL] alive
+iter1_chainA_marker_missing=[KRNL] kinit done
+iter1_chainA_marker_missing=[KRNL] init spawned
+iter1_chainA_marker_missing=[KRNL] park init
+iter1_chainA_marker_missing=[INIT] INIT_RDI_MATCH
+iter1_chainA_marker_missing=[INIT] INIT_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[INIT] alive
+iter1_chainA_marker_missing=[INIT] initfs staged
+iter1_chainA=broken
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV_marker_missing=[VFS] blk provider endpoint ok
+iter1_chainV_marker_missing=[D3] vfs server: mount ok
+iter1_chainV_marker_missing=[D3] vfs registered
+iter1_chainV_marker_missing=[VFS] serving
+iter1_chainV=broken
+iter1_chainG_marker_missing=[ASSIST] WGT_OPEN name=model.gguf
+iter1_chainG_marker_missing=[ASSIST] WGT_STAGED bytes=
+iter1_chainG_marker_missing=[ASSIST] T14 bounds hist_bytes=
+iter1_chainG_marker_missing=[ASSIST] T14a save-on-v1-epoch refused ok
+iter1_chainG_marker_missing=[ASSIST] T14b hello-flags-discipline ok
+iter1_chainG_marker_missing=[ASSIST] T14c op-band-extended ok
+iter1_chainG_marker_missing=[ASSIST] T15 hello-v2 sid=
+iter1_chainG_marker_missing=SPLICE turns=1
+iter1_chainG_marker_missing=SPLICE turns=2
+iter1_chainG_marker_missing=HIST_EVICT reason=ctx
+iter1_chainG_marker_missing=[ASSIST] T16 ctx-evict legs done
+iter1_chainG_marker_missing=XSCR_SAVE sid=
+iter1_chainG_marker_missing=[ASSIST] T17 save bytes=
+iter1_chainG_marker_missing=XSCR_AUTO_SAVE sid=
+iter1_chainG_marker_missing=XSCR_RESUME turns=
+iter1_chainG_marker_missing=[ASSIST] T18 resume ok
+iter1_chainG_marker_missing=XSCR_RESUME_REFUSED cause=malformed
+iter1_chainG_marker_missing=[ASSIST] T19 malformed-transcript refused ok
+iter1_chainG_marker_missing=XSCR_SAVE sid=1537
+iter1_chainG_marker_missing=XSCR_RECLAIM file=assist_history_769
+iter1_chainG_marker_missing=XSCR_SAVE sid=1793
+iter1_chainG_marker_missing=[ASSIST] T20c foreign-create ok
+iter1_chainG_marker_missing=XSCR_SAVE_REFUSED cause=lineage-gap
+iter1_chainG_marker_missing=XSCR_SAVE sid=2049
+iter1_chainG_marker_missing=[ASSIST] T20d lineage-gap refused+healed ok
+iter1_chainG_marker_missing=XSCR_RECLAIM file=assist_history_1281
+iter1_chainG_marker_missing=XSCR_SAVE sid=2305
+iter1_chainG_marker_missing=[ASSIST] T20e foreign-untouched ok
+iter1_chainG_marker_missing=[ASSIST] T20 namespace-bound ok
+iter1_chainG_marker_missing=XSCR_RESUME_REFUSED cause=forgery
+iter1_chainG_marker_missing=[ASSIST] T21 forged-transcript refused ok
+iter1_chainG_marker_missing=XSCR_RECLAIM file=assist_history_1537
+iter1_chainG_marker_missing=XSCR_SAVE sid=2561
+iter1_chainG_marker_missing=[ASSIST] ASSIST_EVIDENCE_PASS
+iter1_chainG_marker_missing=[ASSIST] ASSIST_REGISTERED name=assistant
+iter1_chainG_marker_missing=[ASSIST] serving door=97
+iter1_chainG=broken
+iter1_chainC_marker_missing=[CONSOLE] provider ready
+iter1_chainC_marker_missing=[CONSOLE] console registered
+iter1_chainC_marker_missing=[CONSOLE] hello ack ver=1
+iter1_chainC_marker_missing=[CONSOLE] write ack bytes=8
+iter1_chainC_marker_missing=[CONSOLE] flush ack
+iter1_chainC_marker_missing=[CONSOLE] read byte=0x000000000000000a
+iter1_chainC_marker_missing=[CONSOLE] close ack
+iter1_chainC_marker_missing=[CONSOLE] serving door=97
+iter1_chainC=broken
+iter1_chainP_marker_missing=[CONSOLE] uart ioport enabled
+iter1_chainP_marker_missing=[CONSOLE] uart init 8n1 115200 fifo ier=dr
+iter1_chainP_marker_missing=[CONSOLE] irq4 bound notif=102
+iter1_chainP_marker_missing=[CONSOLE] irq4 armed
+iter1_chainP=broken
+iter1_chainX_marker_missing=[CONSOLE] irq4 fired
+iter1_chainX_marker_missing=[CONSOLE] rx byte=0x000000000000000a
+iter1_chainX=broken
+iter1_chainT_marker_missing=[TMPFS] alive
+iter1_chainT_marker_missing=[TMPFS] TMPFS_DDENV_CORROBORATED devices=0
+iter1_chainT_marker_missing=[TMPFS] arena bytes=
+iter1_chainT_marker_missing=[TMPFS] tmpfs registered
+iter1_chainT_marker_missing=[TMPFS] serving door=97
+iter1_chainT=broken
+iter1_chainS_marker_missing=[SHELL] SHELL_RDI_MATCH rdi=
+iter1_chainS_marker_missing=[SHELL] SHELL_DDENV_CORROBORATED devices=0
+iter1_chainS_marker_missing=[SHELL] shell registered
+iter1_chainS_marker_missing=[SHELL] console door=
+iter1_chainS_marker_missing=[SHELL] console hello ack ver=1
+iter1_chainS_marker_missing=[SHELL] prompt up
+iter1_chainS_marker_missing=[SHELL] cmd=help
+iter1_chainS_marker_missing=[SHELL] cmd=run
+iter1_chainS_marker_missing=[SHELL] cmd=echo
+iter1_chainS_marker_missing=[SHELL] cmd=toolseq
+iter1_chainS_marker_missing=[SHELL] cmd=quit
+iter1_chainS_marker_missing=[SHELL] parked
+iter1_chainS=broken
+iter1_chainG26_marker_missing=1x [SHELL] cmd=run
+iter1_chainG26_marker_missing=1x [ASK] alive
+iter1_chainG26_marker_missing=1x [ASK] domain-arm corroborated
+iter1_chainG26_marker_missing=1x XSCR_RESUME none
+iter1_chainG26_marker_missing=1x [ASK] sid=
+iter1_chainG26_marker_missing=1x [ASK] t35 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t48 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t56 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t61 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t67 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t68 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="search|tmp:assist_mem_notes|pie"
+iter1_chainG26_marker_missing=1x [ASK] TOOL_EXEC bytes=
+iter1_chainG26_marker_missing=1x [ASK] t68 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t69 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="search|tmp:|pie"
+iter1_chainG26_marker_missing=1x [ASK] t69 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t70 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="search|tmp:assist_mem_notes|likes pie"
+iter1_chainG26_marker_missing=1x [ASK] t70 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t71 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="search|tmp:assist_mem_notes|xyzzy"
+iter1_chainG26_marker_missing=1x [ASK] t71 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t72 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="search|blk:x|pie"
+iter1_chainG26_marker_missing=1x [ASK] TOOL_REFUSED ns
+iter1_chainG26_marker_missing=1x [ASK] t72 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t73 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="search|tmp:assist_mem_notes|p*e"
+iter1_chainG26_marker_missing=1x [ASK] TOOL_REFUSED bad-pattern
+iter1_chainG26_marker_missing=1x [ASK] t73 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t74 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_REPAIR seach->search
+iter1_chainG26_marker_missing=2x [ASK] TOOL_CALL call="search|tmp:|pie"
+iter1_chainG26_marker_missing=1x [ASK] t74 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t75 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] t75 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t76 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_MULTI seq=2
+iter1_chainG26_marker_missing=1x [ASK] t76 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t77 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="run touch tmp:askpad ; search tmp: pie"
+iter1_chainG26_marker_missing=1x [ASK] TOOL_REFUSED run: verb not allowed
+iter1_chainG26_marker_missing=1x [ASK] t77 emitted=
+iter1_chainG26_marker_missing=1x [ASK] t78 TOOL_EMIT scripted tag=
+iter1_chainG26_marker_missing=1x [ASK] TOOL_CALL call="run touch tmp:askpad $(search tmp: pie)"
+iter1_chainG26_marker_missing=1x [ASK] TOOL_REFUSED run: verb not allowed
+iter1_chainG26_marker_missing=1x [ASK] t78 emitted=
+iter1_chainG26_marker_missing=1x [ASK] save bytes=
+iter1_chainG26_marker_missing=1x [ASK] closed
+iter1_chainG26_marker_missing=1x [ASK] emitted=
+iter1_chainG26_marker_missing=1x [ASK] exit
+iter1_chainG26_marker_missing=2x XSCR_RESUME none
+iter1_chainG26_marker_missing=1x [SHELL] ask sid=
+iter1_chainG26_marker_missing=1x [SHELL] cmd=echo
+iter1_chainG26_marker_missing=2x [SHELL] cmd=echo
+iter1_chainG26_marker_missing=1x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_CALL call="search|tmp:g26note|pie"
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_EXEC bytes=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=1x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=2x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=2x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_CALL call="search|tmp:|pie"
+iter1_chainG26_marker_missing=2x [SHELL] TOOL_EXEC bytes=
+iter1_chainG26_marker_missing=2x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=2x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=3x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=3x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_CALL call="search|tmp:g26note|likes pie"
+iter1_chainG26_marker_missing=3x [SHELL] TOOL_EXEC bytes=
+iter1_chainG26_marker_missing=3x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=3x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=4x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=4x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_CALL call="search|tmp:g26note|xyzzy"
+iter1_chainG26_marker_missing=4x [SHELL] TOOL_EXEC bytes=
+iter1_chainG26_marker_missing=4x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=4x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=5x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=5x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_CALL call="search|blk:x|pie"
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_REFUSED ns
+iter1_chainG26_marker_missing=5x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=5x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=6x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=6x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_CALL call="search|tmp:g26note|p*e"
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_REFUSED bad-pattern
+iter1_chainG26_marker_missing=6x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=6x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=7x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=7x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=1x [SHELL] TOOL_REPAIR seach->search
+iter1_chainG26_marker_missing=2x [SHELL] TOOL_CALL call="search|tmp:g26note|pie"
+iter1_chainG26_marker_missing=5x [SHELL] TOOL_EXEC bytes=
+iter1_chainG26_marker_missing=7x [SHELL] TOOL_SPLICED sid=
+iter1_chainG26_marker_missing=7x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=8x [SHELL] cmd=toolseq
+iter1_chainG26_marker_missing=8x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG26_marker_missing=8x [SHELL] tool done calls=
+iter1_chainG26_marker_missing=1x [SHELL] cmd=quit
+iter1_chainG26_marker_missing=1x [SHELL] parked
+iter1_chainG26=broken
+iter1_order_pair_unresolved=1x [CONSOLE] irq4 armed -> 1x [CONSOLE] irq4 fired (a@missing b@missing)
+iter1_order_pair_unresolved=1x [CONSOLE] close ack -> 1x [SHELL] console hello ack ver=1 (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] prompt up -> 1x [SHELL] cmd=help (a@missing b@missing)
+iter1_order_pair_unresolved=1x [D3] blk provider registered -> 1x [VFS] blk provider endpoint ok (a@491 b@missing)
+iter1_order_pair_unresolved=1x [D3] vfs registered -> 1x [ASSIST] WGT_OPEN name=model.gguf (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SPAWN] door thread armed -> 1x [SPAWN] registered as pm (a@missing b@missing)
+iter1_order_pair_unresolved=1x [TMPFS] serving door=97 -> 1x [SHELL] cmd=help (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=run -> 1x [ASK] alive (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] t67 emitted= -> 1x [ASK] t68 TOOL_EMIT scripted tag= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] TOOL_REPAIR seach->search|2|[ASK] TOOL_CALL call="search -> tmp:x pie" (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] exit -> 1x [SHELL] cmd=echo (a@missing b@missing)
+iter1_order_pair_unresolved=2x [SHELL] cmd=echo -> 1x [SHELL] cmd=toolseq (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="search|tmp:g26note|pie" -> 1x [SHELL] TOOL_EXEC bytes= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_EXEC bytes= -> 1x [SHELL] TOOL_SPLICED sid= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="search|tmp:|pie" -> 2x [SHELL] TOOL_EXEC bytes= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="search|blk:x|pie" -> 1x [SHELL] TOOL_REFUSED ns (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="search|tmp:g26note|p*e" -> 1x [SHELL] TOOL_REFUSED bad-pattern (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_REPAIR seach->search|2|[SHELL] TOOL_CALL call="search -> tmp:g26notex pie" (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=quit -> 1x [SHELL] parked (a@missing b@missing)
+iter1_order_pairs=broken
+iter1_g26_crosscheck=missed:t36-fold-disclosure t37-snap-disclosure t38-snap-disclosure t49-script-call t49-confirm-required t51-nested-tool t52-interactive t53-lines-bound t54-snap-disclosure t56-confirm-required t57-history-call t57-confirm-required t59-bad-arg t60-snap-disclosure t62-vars-call t62-confirm-required t65-bad-arg t66-snap-disclosure t68-search-call t68-exec t68-hit-row t69-walk-call t69-exec t69-hit-row t70-space-call t70-hit-row t71-miss-call t71-no-match t72-ns-call t72-ns t73-glob-call t73-bad-pattern t74-snap-disclosure t74-search-call t74-exec t76-multi t76-search-call t76-mem-call t76-hit-row t77-run-call t77-verb-not-allowed t78-verb-not-allowed shell-file-exec shell-file-row1 shell-file-row2 shell-walk-exec shell-walk-row1 shell-space-exec shell-space-row1 shell-miss-exec shell-miss-no-match shell-ns-refused shell-glob-refused shell-snap-disclosure shell-snap-exec shell-snap-row1
+iter1_detail_missing=[ASK] sid=
+iter1_detail_missing=[ASK] t1 emitted=
+iter1_detail_missing=[ASK] t48 emitted=
+iter1_detail_missing=[ASK] t56 emitted=
+iter1_detail_missing=[ASK] t61 emitted=
+iter1_detail_missing=[ASK] t67 emitted=
+iter1_detail_missing=[ASK] t68 emitted=
+iter1_detail_missing=[ASK] t72 emitted=
+iter1_detail_missing=[ASK] t73 emitted=
+iter1_detail_missing=[ASK] t74 emitted=
+iter1_detail_missing=[ASK] t75 emitted=
+iter1_detail_missing=[ASK] t78 emitted=
+iter1_detail_missing=[ASK] TOOL_CALL call="search
+iter1_detail_missing=[ASK] TOOL_EXEC bytes=
+iter1_detail_missing=[ASK] TOOL_REFUSED ns
+iter1_detail_missing=[ASK] TOOL_REFUSED bad-pattern
+iter1_detail_missing=[ASK] TOOL_REFUSED run: verb not allowed
+iter1_detail_missing=[ASK] TOOL_REPAIR seach->search
+iter1_detail_missing=[ASK] TOOL_MULTI seq=
+iter1_detail_missing=[ASK] save bytes=
+iter1_detail_missing=[ASK] emitted=
+iter1_detail_missing=[SHELL] cmd=echo
+iter1_detail_missing=[SHELL] TOOL_EMIT scripted seq=
+iter1_detail_missing=[SHELL] TOOL_CALL call="search
+iter1_detail_missing=[SHELL] TOOL_EXEC bytes=
+iter1_detail_missing=[SHELL] TOOL_REPAIR seach->search
+iter1_detail_missing=[SHELL] TOOL_REFUSED ns
+iter1_detail_missing=[SHELL] TOOL_REFUSED bad-pattern
+iter1_detail_missing=tmp:g26note:1:beep likes pie
+iter1_detail_missing=tmp:g26note:2:second pie line
+iter1_detail_missing=[SHELL] TOOL_SPLICED sid=
+iter1_detail_missing=[SHELL] tool done calls=
+iter1_detail_missing=XSCR_RESUME none
+iter1_detail_missing=XSCR_SAVE sid=
+iter1_detail_missing=[TMPFS] serving door=97
+iter1_ask_tool_call_count=0
+iter1_ask_tool_exec_count=0
+iter1_ask_tool_refused_code_count=0
+iter1_ask_tool_spliced_count=0
+iter1_shell_tool_call_count=0
+iter1_shell_tool_exec_count=0
+iter1_shell_tool_spliced_count=0
+iter1_shell_tool_done_count=0
+iter1_g26_confirm_shown=0
+iter1_g26_confirm_approve=0
+iter1_g26_confirm_deny=0
+iter1_g26_confirm_nopath=0
+iter1_g26_refused_required=0
+iter1_g26_refused_denied=0
+iter1_g26_refused_bound=0
+iter1_g26_refused_unsupported=0
+iter1_g26_ask_history_calls=0
+iter1_g26_history_rows=0
+iter1_g26_refused_history_bad_arg=0
+iter1_g26_ask_vars_calls=0
+iter1_g26_vars_rows=0
+iter1_g26_refused_vars_bad_arg=0
+iter1_g26_ask_search_calls=0
+iter1_g26_shell_search_calls=0
+iter1_g26_search_file_calls=0
+iter1_g26_search_walk_calls=0
+iter1_g26_search_space_calls=0
+iter1_g26_search_miss_calls=0
+iter1_g26_search_ns_calls=0
+iter1_g26_search_glob_calls=0
+iter1_g26_hit_rows=0
+iter1_g26_no_match=0
+iter1_g26_refused_ns=0
+iter1_g26_refused_bad_pattern=0
+iter1_g26_refused_verb_not_allowed=0
+iter1_g26_repair_snap=1
+iter1_g26_repair_mark=0
+iter1_g26_multi_seq2=0
+iter1_g26_echo_feed=0
+iter1_wire_ack_file=2
+iter1_wire_ack_walk=1
+iter1_wire_ack_space=1
+iter1_wire_ack_miss=1
+iter1_wire_ack_ns=1
+iter1_wire_ack_glob=1
+iter1_wire_ack_serach=0
+iter1_wire_repaired=1
+iter1_wire_echo_fixture=1
+iter1_wire_echo_append=1
+iter1_wire_ask_spawn=1
+iter1_wire_live_assistant=1
+iter1_wire_not_registered=10
+iter1_wire_prompts=25
+iter1_g26_repair_marks=0
+iter1_g26_repair_fold=0
+iter1_g26_repair_snapall=0
+iter1_g26_ask_script_calls=0
+iter1_g26_refused_script_lines=0
+iter1_g26_ask_t61_count=0
+iter1_g26_ask_t67_count=0
+iter1_ask_exit_count=0
+iter1_ask_save_count=0
+iter1_xscr_resume_none_count=0
+iter1_shell_cmd_count=0
+iter1_manifest_member_count=18
+iter1_tar_member_count=17
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=15a5d0662267703b90277831f823b778d89952d28795afc0acd490adec83c82a
+timestamp_end=2026-09-26T11:50:07+00:00
+exit_status=1

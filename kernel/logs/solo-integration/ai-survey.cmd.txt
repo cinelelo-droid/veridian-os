@@ -1,0 +1,58 @@
+timestamp=2026-09-21T12:09:00Z
+runner=ai/survey lane — AI pillar assessment (survey + planning, read-only)
+branch=ai/survey off hoplite/parion-f1e092d0 head efe58fc
+change=
+  AI-PILLAR-ASSESSMENT.md (repo root, additive; no lane-owned file touched):
+    §1 honest inventory — llm_agent = spawn_agent child (kind Llm, idx 1):
+      16 MiB ADR-0005 heap, 3-worker SMP band (affinity 0b1110, notif-fanned
+      row-sliced GEMM), two crate smokes + embedded microtensor.rs validation
+      (f32/INT4, scalar vs AVX2, 16x16 + 32/64/256 benches), one safetensors
+      tensor read at 0x6000_0000_0000, registry OP_REGISTER, one-shot
+      OP_PROCESS Frame-cap recv → print → idle. No tokenizer / model format /
+      transformer / sampler / decode / service loop — a matmul microbenchmark
+      + zero-copy IPC demo.
+      vision_agent = 109-line producer half of the frame-handoff demo
+      (OP_LOOKUP retry → scratch-frame payload → OP_PROCESS + Frame cap).
+      ai_daemon (init/src/main.rs:3199) = telemetry-threshold policy thread
+      (SYS_TCB_MIGRATE + SYS_POLICY_INJECT), rule-based; known 28.6(b)
+      -smp 1 panic deferral.
+      keepers: crates/microtensor-core (no_std zero-dep INT4 GEMM + dispatch
+      + integration contract demanding XSAVE/XCR0 + kernel feature proxy) and
+      crates/microtensor-kv-cache (deny(unsafe) KV planner/ring/paged/multi).
+    §2 fabric map — registry (32 slots, cap deposit), D3 reply-bound pull
+      wire (HELLO/LOAD/CHUNK/NEXT/DONE/CLOSE epochs), DOMAIN_SERVICE_* band
+      96..102, DRIVER_DOMAINS spec table (vfs_server = claims-free service
+      template), ADR-0005 grant pool 5x4 MiB, 4K-frame staging, lazy FPU
+      already in kernel (CR0.TS + #NM xsave64/fxsave64, XCR0 X87|SSE|AVX),
+      console+shell in init, SYS_DEVICE_CLAIM precedent for accelerator.
+    §3 gaps G1..G5 — GiB weight memory/staging; the engine (tokenizer +
+      model format + decode); ASSIST wire + client; feature proxy;
+      R-LDD-6 doctrine tension (pillar service vs apps-in-LDD) — architect
+      ruling requested, not asserted.
+    §4 engine options — A native Rust engine in a service domain
+      (recommended pillar path, H→T); B llama.cpp-class port rejected
+      (INV-POSIX, needs libc substrate → LDD only); C LDD/Ollama bridge =
+      K-parked conformance oracle, never the identity.
+    §5 Track G proposal — G1 charter doc; G2 engine crates (H); G3 ASSIST
+      wire + skeleton service (H→T); G4 declared memory + bulk weights
+      door (H+T); G5 real small instruct model on TCG, shell `ask` client
+      (T); G6 SMP/policy + feature proxy (H+T); G7 LDD bridge ASSIST-CONF
+      oracle (K-parked); G8 accelerator (HW, post-38). G1–G3 start now,
+      parallel to the 28–42 spine; no kernel dependency until G4.
+    §6 honesty boundary — no working-AI claims before a token loop on
+      evidence; CPU-only near-term; classes never promoted.
+gate=
+  doc-only — `cargo check -p veridian-kernel --target x86_64-unknown-none`
+verification=
+  read-only survey: llm_agent/src/{main,microtensor,kv_cache_smoke,
+  microtensor_core_smoke}.rs, vision_agent/src/main.rs, crates/microtensor-*
+  (README + VERIDIANOS_INTEGRATION_CONTRACT + lib.rs + layout/planner/multi),
+  init/src/{main.rs spawn orchestration 2500-2759, ai_daemon 3199-3379,
+  loader.rs spawn_agent/AgentKind/DRIVER_DOMAINS/DomainServiceSpec},
+  registry/src/main.rs, vfs_server/src/main.rs head, shared/src/{d3_contract,
+  slot_layout,syscall_abi AGENT_MEM}.rs, kernel FPU (context.rs/init_fpu,
+  interrupts.rs #NM, tcb.rs FpuState), docs/ring0 (ROADMAP tracks/classes,
+  R0_8 evidence §10), kernel/docs/ARCH-DECISION-{2,3},
+  PLAN-ROADMAP-PHASES-28-42.md @ devin/1789847903-roadmap-phases-28-42
+  (phases 34-42 incl. Phase-38 GPU leg and 2 MiB NPT note),
+  tools/generate_dummy.py + run-r21-2-tcg.sh initramfs staging.
