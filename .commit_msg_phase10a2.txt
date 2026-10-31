@@ -1,0 +1,3 @@
+phase10 10.2 (A2): ipc_copyout reply-side fixture (both 10.1 gates proven at boot; new pinned ELF 92f943eb) + review-by-boot fix — SYS_SEND wake no longer discards the frame-completed reply result (9.2 #3 class)
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

@@ -1,0 +1,113 @@
+# r25-2-intel-encoding — Phase 25.2 (pure VT-d encoders/decoders + golden vectors)
+# Base: hoplite/parion-f1e092d0 @ a7b6c1af (merge p24/d2-hostpins).
+# Branch: p25/a-encoders (created off origin/hoplite/parion-f1e092d0).
+# Scope honored: kernel/src/iommu/intel_encoding.rs (new), one-line
+#   `pub mod intel_encoding;` in kernel/src/iommu/mod.rs, r01a-host
+#   path-include in src/lib.rs + `pub mod intel_encoding;` in
+#   src/phase3_tests.rs + new src/phase3_tests/intel_encoding.rs,
+#   this sidecar, one PLAN-PHASE25.md ledger row. No intel_vtd.rs /
+#   wiring.rs / iommu_wiring.rs / cap/space.rs / docs/ring0 edits.
+#   Encoders are NOT wired into MMIO paths — call-site adoption is 25.3+.
+#
+# Normative inputs read first:
+#   PLAN-PHASE25.md (rulings P25-R1..R10; R4 = domain+PSI invalidation,
+#     R2 = scalable-mode deferred, R9 = this module's existence)
+#   docs/ring0/R0_7_VTD_SURFACE_AUDIT.md (GAP-25-8, DQ-25-1/2/3/9)
+#   kernel/src/iommu/amd_encoding.rs (pattern mirrored exactly)
+#   kernel/src/iommu/intel_vtd.rs (the inline literals being formalized:
+#     VT_D_*_REG, GCMD_*/GSTS_*, CCMD_ICC|CCMD_GLOBAL, IOTLB_IVT|
+#     IOTLB_GLOBAL, SLPT_*, ce=[slpt|1, did<<8|2], iotlb offset formula)
+#
+# Bit-layout provenance (all three sources cross-checked before encoding):
+#   qemu hw/i386/intel_iommu_internal.h + include/hw/i386/intel_iommu.h +
+#     intel_iommu.c (cap composition, reserved masks, IRTE/MSIAddr unions,
+#     fault-record writer, vtd_ce_get_agaw = 30+9*AW, intr_size = 1<<(S+1))
+#   linux drivers/iommu/intel/iommu.h (cap_*/ecap_* field macros,
+#     context_set_sm_* setters, context_pdts = (pds&7)<<9)
+#   awemorris/qemu-pc98 qtest (scalable root/context shapes: LP|LCTP in
+#     lo covering devfn 0-127, UP|UCTP in hi covering 128-255; SMCE =
+#     256-bit, val0 = PASIDDIRPTR|PDTS[11:9]|flags|P, val1 = RID_PASID
+#     [19:0], val2/val3 = 0; DID lives in the PASID entry under scalable)
+#
+# Coverage (P25 row): root entries legacy+scalable; context entries
+#   legacy+scalable; SLPT dir/leaf/large + level-index; CCMD global/
+#   domain/device; IOTLB global/domain/PSI + IVA (addr/AM/IH); IRTA +
+#   IRTE (full + fixed-delivery convenience) + remappable MSI address;
+#   FRCD 128-bit decode + FSTS.FRI; CAP/ECAP field extraction (SAGAW,
+#   ND->DID width, PSI, NFR, FRO->FRCD offset, MGAW/AW, IR/ECS/SMTS,
+#   IRO->IVA/IOTLB offsets) + VtdCaps per-unit snapshot (DQ-25-9).
+#
+# Deferral notes (for the record, not STOPs):
+#   * Existing intel_vtd.rs reads FRCD at 0x40/0x48 — collides with
+#     FEADDR/FEUADDR and disagrees with QEMU's advertised FRO=0x22
+#     (block at 0x220). This module encodes the capability-derived
+#     offset (cap_frcd_offset/frcd_reg_offset); the intel_vtd.rs
+#     switch-over is 25.3+ per the lane boundary.
+#   * Scalable-mode structures are encodable but nothing selects SMT/
+#     RTM at runtime (P25-R2). QI descriptors intentionally absent —
+#     register interface (CCMD/IOTLB) is the ruling path (P25-R4).
+#
+# Golden vectors hand-computed, cross-verified with python against the
+# QEMU-composed capability words:
+#   cap  = 0x80D2_008C_222F_0606  (ESRTPS|DRAIN|MAMV=18|PSI|SSLPS|
+#                                  FRO=0x22|MGAW=48|SAGAW 39+48|ND=6)
+#   ecap = 0xF42                  (QI|IRO=0xF0|PT)
+#   ecap_ir = 0xF00F4A            (+ IR|MHMV=0xF)
+#   ecap_sm = 0x0000480080000F42  (+ SMTS|SRS|SSTS)
+
+## Commands + output tails
+
+# 1. cargo check -p veridian-kernel --target x86_64-unknown-none
+#    (first invocation installed pinned toolchain nightly-2026-09-02)
+warning: `veridian-kernel` (bin "veridian-kernel") generated 438 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.44s
+
+# 2. cargo check -p veridian-kernel --target x86_64-unknown-none \
+#      --features r02b-i1-logical-topology
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.47s
+
+# 3. cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+#      --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.45s
+
+# 4a. Literal spec command (known environmental failure — see audits):
+#     cd kernel/tests/r01a-host && RUST_MIN_STACK=16777216 cargo test
+error[E0152]: duplicate lang item in crate `core` (which
+  `r01a_host_invariants` depends on): `sized`
+  = first definition in `core` loaded from rustlib sysroot
+  = second definition in `core` loaded from
+    target/debug/build/core/.../libcore-*.rlib
+# -> the documented build-std interaction: the repo-root
+#    .cargo/config.toml `[unstable] build-std = ["core","alloc",
+#    "compiler_builtins"]` is discovered by cwd, not workspace — so an
+#    in-tree `cargo test` builds a second `core` that collides with the
+#    sysroot `std`'s bundled `core`. R0_7/R0_8 audit notes call this
+#    "known environmental `build-std` interaction — noted, not a
+#    finding (consistent with Phase 22–24 sidecars)". Harness Cargo.toml
+#    header says it deliberately stays outside the workspace so tests
+#    "do not inherit its build-std configuration" — only honored when
+#    cargo is driven from a cwd outside the repo (config walks cwd).
+
+# 4b. Equivalent invocation (config-free cwd) — harness-built target:
+#     cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+#       --manifest-path $REPO/kernel/tests/r01a-host/Cargo.toml
+test result: ok. 1340 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+test result: ok. 19 passed; 0 failed; 0 ignored   (doctests)
+# -> baseline 1314 + 26 new intel_encoding golden-vector tests = 1340,
+#    0 regressions, ignore count unchanged (19), doctests 19/0.
+
+# Interim failure worth recording (fixed before the green run):
+#   encode_irte mixed u16/u64 in the hi-qword pack (E0308/E0277) —
+#   fixed as `((source_id as u64) & IRTE_SID_MASK)`; two test
+#   expectations then corrected to encoder-truthful values
+#   (no-perm SLPT leaf keeps masked HPA bits; FRCD.FI overlaps IR_IDX).
+
+## Result
+
+kernel/src/iommu/intel_encoding.rs — pure const-fn encoder/decoder
+module (no unsafe, no MMIO, no_std-compatible): register map, GCMD/GSTS,
+RTADDR, CAP/ECAP extractors + VtdCaps, root entries (legacy + scalable),
+context entries (legacy + scalable), SLPT PTEs + walk index, CCMD/IOTLB/
+IVA invalidation (global/domain/device + PSI), IRTA/IRTE/MSI-remap,
+FRCD decode + FSTS, VTD_FR_* fault reasons. 26 golden-vector tests pin
+every encoder/decoder bit-for-bit including edge values. Suite: 1340/0/19.

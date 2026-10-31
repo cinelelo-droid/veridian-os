@@ -1,0 +1,49 @@
+timestamp=2026-09-20T18:35:00Z
+runner=phase30 implementation lane (p30/f-sweep) — step 30.6 part (i)
+change=Vm-family door sweep: tools/run-r30-6-tcg.sh on the 30.1/30.2
+  runner shape; vmm_smoke legs SYS_VM_INJECT_INTERRUPT (accepted on the
+  vm cap, refused VM_DENIED on the vcpu cap — discharges the F-22-9
+  "not on this leg" gap; runtime effect K-parked), refused vcpu_pause
+  on the vm cap, ordered SYS_GMEM_UNMAP (0x0, 0x1000, re-unmap refused
+  VM_INVALID), SYS_CNODE_REVOKE of the 30.2 window CNode before exit;
+  kernel/cap/space.rs gained three additive [TEARDOWN] evidence prints
+  (vCPU freed ever_entered=, Vm freed run_cpu_mask=, GuestMemory
+  flush_cpu_mask= before the backend flush attempt) so §9 ordering and
+  §9.5 currency cleanliness are serial-visible on every backend.
+kernel_features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+backend=QEMU-TCG (qemu-system-x86_64 6.2.0, -accel tcg -cpu qemu64,+svm,+npt, q35, smp=1, mem=256M, ovmf 4M)
+exit_status=124 (designed timeout; guest idles post-evidence)
+verdict=PASS — 35-marker CHAIN_A in order, including the full 30.1/30.2
+  chains (window cnode, map_range mapped=, overlap refused, unmap
+  head+tail+interior, nrips refusal pair, six vcpu_regs door markers),
+  then the sweep legs: vm_inject_interrupt accepted vector=0x40 /
+  refused on non-vm VM_DENIED, vcpu paused (never-entered) / pause
+  refused on non-vcpu VM_DENIED, gmem_unmap 0x0+0x1000 ok / re-unmap
+  refused VM_INVALID, window cnode revoked, exiting marker, then §9
+  teardown in rank order: vCPU 1 freed ever_entered=false -> Vm 1 freed
+  run_cpu_mask=0x0 -> GuestMemory 1 flush_cpu_mask=0x0 -> the expected
+  host-gated SVM quarantine (VMCB TLB_CONTROL host-gated in A4) ->
+  [A3] process exit: thread 6. §9.5 pin extended: refused RUN +
+  refused lifecycle ops wrote NO records (masks 0x0 at teardown).
+evidence=kernel/logs/r30-6/{r30-6-tcg.log,r30-6-tcg.cmd.txt}
+gates=
+  cargo check veridian-kernel x86_64-unknown-none (hypervisor-svm +
+    milestone triple): EXIT:0
+  cargo check vmm_smoke x86_64-unknown-none: EXIT:0
+  (host suite + remaining gates run at commit time; counts in the
+  PLAN-PHASE30.md ledger row)
+note=TCG-class evidence only (P30-R3): no vmrun under TCG — inject's
+  runtime effect, live-entry teardown, and the exit matrix stay
+  K-pending (kernel/logs/r30-k/NOTES.md, AMD nested-KVM box, user-owned).
+finding=30.6 observation — the destroy pass's 256-candidate preflight
+  overflowed on the FIRST sweep run: SYS_PROCESS_EXIT -> "cspace
+  destroy: cspace object overflow" because the 30.2 window CNode keeps
+  ~1020 live frame caps inside the domain's root tree (DQ-30-6 TCG
+  ceiling is ~4 MiB => ~1 Ki frames). A domain that exits holding a
+  bulk-mapped window refuses teardown and leaks the family. 30.6
+  works it around in-band: SYS_CNODE_REVOKE on the window CNode leaves
+  the root tree (Phase A unconditional; orphan cnode + frames drained
+  by the R-19-3 sweeps — rc=0, full reclaim) and the Vm family then
+  tears down inside the bound. Recorded for the architect: candidate
+  bound vs bulk-map windows wants a Phase-31+ contract note or a
+  wider/drainable candidate table.

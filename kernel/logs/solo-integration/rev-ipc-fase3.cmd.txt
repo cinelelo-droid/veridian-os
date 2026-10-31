@@ -1,0 +1,86 @@
+# rev-ipc-fase3 — hostile review lane gate log (verbatim tails)
+# Lane: rev/ipc-fase3 at feat/ipc-fase3 tip 9df7a0b1a (PR #132)
+# off wave1/integration (merge-base 4a50e8145). Read-only review —
+# findings filed in docs/reviews/REVIEW_IPC_FASE3.md, no production
+# code touched.
+#
+# Verdict: REVISE — 0c/0M/2m/1n
+#   F-IPC3-REV-1 (m): model suspend arms flag_cancelled on a
+#     reply-bound wait (committed = w.committed && !w.reply);
+#     production's pre-existing gate refuses (pending_ipc.is_none()
+#     && reply_thread.is_none() @ scheduler.rs ~3459). Directed leg
+#     asserts WaitState::Cancelled; production resolves
+#     SYS_ERR_IPC_REPLY_LOST (WaitState::Erred).
+#   F-IPC3-REV-2 (m): discard arm stamps ipc_reply_lost state-blind —
+#     a suspended-then-resumed client exits on raw frame.rax, keeps
+#     the pairing, and a later reply arms a flag that fires on its
+#     next unrelated IPC wait. Fix: arm only when Suspended.
+#   F-IPC3-REV-3 (n): docs/tracku/IPC_FASE3.md says "13 testes" (17
+#     present); docs/adr/IPC-FASE3.md claims "loom twin do sweep"
+#     while loom_model.rs is untouched.
+#
+# Expected-red (BY DESIGN, this lane): the four defect_* pins in
+# r_rev_ipc_fase3 assert the FIXED shape and stay red until a corr
+# leg lands:
+#   defect_m_ipc3_rev1_suspend_must_not_cancel_reply_bound_waits
+#   defect_m_ipc3_rev1_directed_leg_must_resolve_reply_lost
+#   defect_m_ipc3_rev2_discard_must_not_arm_flag_on_exited_target
+#   defect_n_ipc3_rev3_doc_count_drift
+
+== gate 1: r01a-host suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+Baseline (pre-pin, feat head): test result: FAILED. 7410 passed;
+448 failed; 19 ignored; 0 measured; 0 filtered out — matches the
+lane's claimed evidence verbatim; r_ipc_fase3 absent from the failed
+list (17/17 green).
+
+Post-pin rerun: test result: FAILED. 7418 passed; 453 failed;
+19 ignored; 0 measured; 0 filtered out — delta fully accounted:
++9 passed (this lane's verified-sound legs) -1 (the lane's own
+`r_ipc_fase3::bookkeeping` asserts `ends_with("pub mod r_ipc_fase3;")`
+with no successor hatch — the conventional END-decl flip, same as
+`r_ipc_fase1`/`r_ipc_fase2` bookkeeping reddened when their
+successors landed) and +4 failed (this lane's expected-red
+defect_* pins).
+
+Census classification of the 448 (re-derived at the review head):
+kernel/src 160_142 LoC / 248 files / 638 unsafe / 141 asm (pinned
+160_265/639 — the unsafe delta is the retired promoted leg);
+cap/space.rs 16_324 (pinned 16_406); TRACK-U `| ` rows 545 -> 546
+with this lane's row; SYS_* names 101; dispatch members 92; every
+sampled non-census red names a Fase-3-revoked shape verbatim
+(reply_leg_delivered_cap, IpcDepositLeg, rights&WRITE narrowing,
+the old LAPSE_BAND_FLOOR=WOULD_BLOCK name, manifest body hashes,
+sibling END-row pins); the TEST_LOCK poison cascade verified
+standalone on r_exp_irq (7 poisoned tests pass alone; only
+floor+census reds remain). Zero semantic reds.
+
+== gate 1b: own module ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_ipc_fase3
+test result: FAILED. 9 passed; 4 failed; 0 ignored; 0 measured;
+7877 filtered out — the four failures are exactly the expected-red
+defect_* pins above; every verified-sound leg is green.
+
+== gate 2: abi-freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 83f7148a5386) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+provenance walk: 3 manifest-touching commit(s) since latest gated manifest commit 83f7148a5386
+PASS (regen provenance @ f6f2d72bf4bf) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 8ead62ab3f6e) (amendment-backed drift): 30 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ 4a50e814587b) (amendment-backed drift): 27 drifted row(s) covered by 4 new marker(s)
+PASS: all 3 manifest-touching transition(s) since latest gated manifest commit 83f7148a5386 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 3: cargo check ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+exit 0 — E0133 entries are warning-level future-incompat in core,
+not errors.
+
+== gate 4: ipc-model ==
+$ cd kernel/tests/ipc-model && cargo test
+test result: ok. 19 passed; 0 failed; 1 ignored
+$ RUSTFLAGS="--cfg loom" cargo test --features loom
+test result: ok. 22 passed; 0 failed; 1 ignored

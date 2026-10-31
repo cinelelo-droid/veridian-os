@@ -1,0 +1,35 @@
+LANE: rev/pm-failure-domain-1 — hostile review of feat/pm-failure-domain
+TIMESTAMP: 2026-09-27T22:55Z
+BASE: 8791f43a (hoplite/parion-f1e092d0 tip at branch)
+BRANCH: rev/pm-failure-domain-1
+VERDICT: REVISE — 0c/0M/2m/4n (docs/audits/REV-PM-FAILURE-DOMAIN.md)
+DELIVERABLES: docs/audits/REV-PM-FAILURE-DOMAIN.md; kernel/tests/r01a-host/src/r_rev_pm_failure_domain.rs (10 tests); lib.rs MODS+ROWS+END; TRACK-U row | pm-failure-domain-rev-1 |; this sidecar. Zero production bytes.
+
+GATES:
+
+1) cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+   tail:
+     test result: ok. 6253 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+   (re-aim: r_evid1 fn_body terminator census re-derived 47 -> 48,
+    marked Re-aim (pm-failure-domain-rev-1) — the new pin file carries
+    the `\n    fn ` terminator pattern)
+
+2) bash tools/check-abi-freeze.sh
+   tail:
+     PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+     PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+     PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3) cargo check -p veridian-kernel --target x86_64-unknown-none (×4 profiles)
+   + cargo check for veridian-shared, shell, userland_rt, assistant, init, registry, bootcheck
+   tail (each):
+     Finished `dev` profile [unoptimized + debuginfo] target(s) — kernel plain 2.99s, virtio 3.38s,
+     bringup-self-tests 2.53s, iommu-program 3.09s; veridian-shared 10.30s, shell 1.05s,
+     userland_rt 0.02s, assistant 0.83s, init 0.16s, registry 0.06s, bootcheck 0.19s
+
+4) crate tests from /tmp (same env):
+     veridian-vfs-core:    test result: ok. 1191 passed; 0 failed
+     microtensor-core:     test result: ok. 63 passed; 0 failed
+     microtensor-kv-cache: test result: ok. 15 passed; 0 failed
+
+NO base merge — branch only. TCG evidence not required by this task (hostile review is source-level; TCG fixture pins -smp 1 which would not exercise the SMP reach of R-PFD-1 anyway).

@@ -1,0 +1,121 @@
+# r26-5-pow2-iomem — Phase 26.5: pow2 multi-page IoMem residual
+# (24.8a carry + adversarial F-3), ratified RESTRICT disposition.
+# Base: origin/hoplite/parion-f1e092d0 (head 61906e3).
+# Branch: p26/h-pow2.
+# Inputs: PLAN-PHASE26.md (sign-off: 26.5 = restrict claims to
+#   size_bits==12 IoMem windows, fail-closed at plan time; no map-slice
+#   decomposition this phase) + REVIEW-EXTERNAL-PHASE24-ADVERSARIAL F-3
+#   + the lane work order.
+# Owned files: kernel/src/cap/space.rs (claim-plan IoMem region),
+#   kernel/tests/r01a-host/src/r26_5.rs, kernel/tests/r01a-host/src/
+#   lib.rs (module registration), PLAN-PHASE26.md Ledger.
+# Fixture trims (suite regression avoidance — same step's pin files):
+#   r24_3.rs / r24_5b.rs / r24_5c.rs / r24_6a.rs dev1 windows
+#   0x2000 -> 0x1000 (the caps they exercise were already unmappable —
+#   the exact dead-cap class this step removes; no assertion named the
+#   extent).
+# Not touched: init/src/, ioapic.rs, intel_*, iommu/mod.rs, crates/,
+#   tcg_driver/, docs/ring0/ (sibling lanes / normative text).
+
+## Steps performed
+
+# 1. Branch
+git checkout -b p26/h-pow2 origin/hoplite/parion-f1e092d0
+
+# 2. Audit — every declared MMIO window vs. the new bound:
+#    - DECLARED_TEST_DEVICE_ID (ns=1 id=0): 0xFE80_0000/0x1000 — OK.
+#    - DECLARED_RESERVED_PAGE_DEVICE_ID (ns=1 id=2): reserved_page/0x1000
+#      — OK.
+#    - DECLARED_FRAMEBUFFER_DEVICE_ID (ns=1 id=1): window =
+#      (fb.address, fb.size.next_power_of_two()) — VIOLATES. TCG
+#      evidence logs show 1024x768x32 @ 0xC000_0000 → declared len
+#      0x400000 (size_bits=22; r25-11/r24-6b serial logs carry the
+#      slot-21 untyped at size_bits=22). FLAGGED to the architect —
+#      see "Live-contract flag" below.
+#    - IOAPIC records (ns=0): no MMIO windows. DMAR-joined PCI endpoint
+#      records (iommu_wiring.rs): dma_scope only, no MMIO windows — OK.
+#    - tcg_driver claim (ns=1 id=0) and DRIVER_DOMAINS claim on the
+#      00:03.0 PCI record (ns=0): unaffected by the bound.
+
+# 3. space.rs claim plan (device_claim step 6): the F-24.8a-4 belt +
+#    pow2 gate collapse into the ratified bound — `window.phys() % 4096
+#    != 0 || len != 4096` → ClaimError::Failed. One IoMem cap per window
+#    is minted only when the window IS the one shape the
+#    size_bits==12-only map path can serve; every other declared length
+#    (pow2 multi-page, non-pow2 multiple — anything else the belt could
+#    hypothetically pass) refuses the WHOLE claim at plan time, before
+#    any mutation. Error class kept as DEVICE_FAILED: same
+#    terminally-unsatisfiable declare-time defect class the 24.8a gate
+#    already reported (recorded nowhere; not a lifecycle transition),
+#    never conflated with CLAIM_INVALID (caller-encoding errors).
+
+# 4. Host pins — kernel/tests/r01a-host/src/r26_5.rs (registered in
+#    lib.rs), TEST_LOCK + ClaimTablesCleanup conventions, 10 tests:
+#    - pow2 >4 KiB refused at plan (0x2000, 0x4000, 0x10_0000): Failed,
+#      no claim_state, no installed caps, no anchor;
+#    - framebuffer-shaped 4 MiB window refused (documents the flagged
+#      live contract);
+#    - mixed record (one claimable page + one 0x2000 window) refuses
+#      whole — §2.3 no-partial-install;
+#    - non-pow2 0x3000 refused (Failed);
+#    - unaligned base / sub-page / non-multiple stay undeclarable
+#      (MmioWindow::new InvalidProperty) + plan-belt source pin;
+#    - error class: as_return_code() == SYS_ERR_DEVICE_FAILED, !=;
+#      CLAIM_INVALID sanity leg on a bad-namespace target;
+#    - one-page window claims unchanged — IoMem cap with
+#      frame.size_bits()==12 and phys_base==declared base (the exact
+#      shape the MAP_FRAME arm accepts, source-pinned), §2.2 order
+#      IoMem/Interrupt/DeviceHandle, bound to (DeviceId, gen);
+#    - two-window one-page record installs one cap per window; a
+#      sibling record's refusal disturbs nothing;
+#    - IRQ-less one-page record keeps its pre-26.5 window shape.
+
+# 5. Fixture trims (forced by the bound — "existing valid claims
+#    unaffected" required the declared windows be claimable):
+#    r24_3.rs:91, r24_5b.rs:77, r24_5c.rs:105, r24_6a.rs:152 — dev1's
+#    declared window 0x2000 → 0x1000. Each fixture's assertions pin
+#    claim lifecycle/order/bindings — none name the extent; the trimmed
+#    claim now delivers a mappable cap instead of a dead one.
+
+## Live-contract flag (architect owns the disposition)
+
+#    The declared framebuffer record (ns=1, id=1, Display) carries
+#    `fb.size.next_power_of_two()` — MiB-scale on every TCG boot — so
+#    `SYS_DEVICE_CLAIM` on it now fails DEVICE_FAILED. init claims that
+#    record into the console's CSpace (init/src/main.rs ~5851, "R0.8
+#    §1.3 (24.6b wiring)") only to satisfy the retype-over-declared-
+#    window ownership gate; the claim-installed cap was ALWAYS the F-3
+#    dead cap (unmappable), so no mapping behavior is lost — but with
+#    no ownership the console's per-page slot-21 IoMem retypes are now
+#    denied and console-srv wedges in its CON_ERR_RETYPE yield loop
+#    (serial-visible: "[init] WARNING: framebuffer claim for console
+#    failed" then "[console-srv] ERROR: framebuffer retype failed";
+#    framebuffer text output is dead; serial output is unaffected).
+#    Options recorded for the architect: (a) trim the declaration to a
+#    page-sized header window — the retype gate keys on overlap, so
+#    pages outside the declaration stay retype-legal as undeclared
+#    ranges; (b) keep a per-window decomposition exception (the deferred
+#    26.5 alternative); (c) re-author the record as N one-page windows
+#    (infeasible at MiB scale under MAX_MMIO_WINDOWS). init/src/ is a
+#    sibling lane's file — no disposition chosen here.
+
+## Verification run
+
+cargo check -p veridian-kernel --target x86_64-unknown-none
+#   → clean (warnings pre-existing)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+#   → clean; the P26-R6 milestone triple composes
+cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+  --target x86_64-unknown-none
+#   → clean
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+#   → 1551 passed / 0 failed / 19 ignored (1541 baseline + 10 new pins),
+#     +19 doctests; zero regressions
+
+# Commits: `phase26 26.5:` (restriction + pins + fixture trims).
+# Evidence is host-pin only this step; no hardware claims made. The
+# flag's TCG-visible fallout (console framebuffer wedge) will surface in
+# the 26.7 milestone run and belongs to the architect's disposition, not
+# this lane.

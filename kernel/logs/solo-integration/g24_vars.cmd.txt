@@ -1,0 +1,176 @@
+timestamp_start=2026-09-25T16:58:16+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=4200
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=/home/ubuntu/g24-tcg-run/logs/track-g24-tcg.com1 (-serial chardev:com1); guest RX scripted via /home/ubuntu/g24-tcg-run/logs/track-g24-tcg.com1.in, guest TX drained from /home/ubuntu/g24-tcg-run/logs/track-g24-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (sixty-seven legs — t1..t61 the G.11..G.23 set unchanged; the G.24 vars legs on NoConfirm: t62 [[tool:vars]] bare -> console-less exec_vars -> refused confirm-required, t63 [[tool:vars|3]] -> exec_vars(Some(Count(3))) -> refused confirm-required, t64 [[tool:vars|X]] -> exec_vars(Some(Name(X))) -> refused confirm-required, t65 [[tool:vars|-z]] -> refused vars: bad arg typed at the arg census (no gate), t66 [[tool:var]] repaired: var->vars -> same verdict, t67 [[tool:vras]] honest dist-2 bound -> NO repair no call; SAVE transcript), export X=1 (the table feeds), toolseq [[tool:vars]] -> UNGATED (read verb, no TOOL_CONFIRM) -> staged NAME=VAL rows carry X=1 + vars_rows= census, toolseq [[tool:vars|X]] -> the single named row, toolseq [[tool:vars|zzz]] -> the empty read (vars_rows=0 — a miss, never a refusal), toolseq [[tool:vars|-z]] -> refused vars: bad arg (gate never proposes), toolseq [[tool:var]] -> repaired -> same ungated exec, toolseq [[tool:vras]] -> honest dist-2 no-repair no call, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 16:58:16 up  1:41,  0 users,  load average: 0.91, 0.37, 0.19
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=/home/ubuntu/g24-tcg-run/logs/track-g24-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/home/ubuntu/g24-tcg-run/esp -drive file=/home/ubuntu/g24-tcg-run/disks/g24_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/home/ubuntu/g24-tcg-run/ovmf/OVMF_VARS-g24.fd -display none
+note=TCG emulated-evidence for Track G.24 — [[tool:vars[|N|NAME]]]: the shell's U19 SHELL_VAR table exposed to the assistant — bare stages the whole live table, |N (N<=TOOL_VARS_MAX=16, the SHELL_VARS_MAX cap verbatim) the FIRST N live entries, |NAME the single var by name (a miss stages the empty read — zero rows, never a refusal); rows stage whole (NAME=VAL, insertion order, the dense prefix) with a +N more can't-know tail and the [SHELL] vars_rows= census; exec rides ConfirmGate::exec_vars like every observation verb — ReadOnly in script_gate while the $(-inner and depth-0 censuses keep vars in the tool-tag exclusion class (never a dispatchable builtin), and vars|-z plus every non-count/non-name arg refuse vars: bad arg at the arg census BEFORE any gate (the table's writes stay REPL-side); var/vrs/vas/ars snap dist-1, vras/vasr/avrs are honest dist-2 transpositions — never repaired. Zero new wire ops; R-U-4 intact; NoConfirm refuses confirm-required in the ask path — not hardware, not a performance claim
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_RDI_MATCH
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[KRNL] alive
+iter1_chainA_marker_missing=[KRNL] kinit done
+iter1_chainA_marker_missing=[KRNL] init spawned
+iter1_chainA_marker_missing=[KRNL] park init
+iter1_chainA_marker_missing=[INIT] INIT_RDI_MATCH
+iter1_chainA_marker_missing=[INIT] INIT_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[INIT] alive
+iter1_chainA_marker_missing=[INIT] initfs staged
+iter1_chainA=broken
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS_marker_missing=[SHELL] cmd=quit
+iter1_chainS_marker_missing=[SHELL] parked
+iter1_chainS=broken
+iter1_chainG24_marker_out_of_order=1x [SHELL] cmd=export@27739
+iter1_chainG24_marker_out_of_order=1x [SHELL] vars_rows=@27786
+iter1_chainG24_marker_missing=2x [SHELL] cmd=toolseq
+iter1_chainG24_marker_missing=2x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG24_marker_missing=1x [SHELL] TOOL_CALL call="vars|X"
+iter1_chainG24_marker_missing=2x [SHELL] TOOL_EXEC bytes=
+iter1_chainG24_marker_missing=2x [SHELL] vars_rows=
+iter1_chainG24_marker_missing=2x [SHELL] TOOL_SPLICED sid=
+iter1_chainG24_marker_missing=2x [SHELL] tool done calls=
+iter1_chainG24_marker_missing=3x [SHELL] cmd=toolseq
+iter1_chainG24_marker_missing=3x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG24_marker_missing=1x [SHELL] TOOL_CALL call="vars|zzz"
+iter1_chainG24_marker_missing=3x [SHELL] TOOL_EXEC bytes=
+iter1_chainG24_marker_missing=3x [SHELL] vars_rows=
+iter1_chainG24_marker_missing=3x [SHELL] TOOL_SPLICED sid=
+iter1_chainG24_marker_missing=3x [SHELL] tool done calls=
+iter1_chainG24_marker_missing=4x [SHELL] cmd=toolseq
+iter1_chainG24_marker_missing=4x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG24_marker_missing=1x [SHELL] TOOL_CALL call="vars|-z"
+iter1_chainG24_marker_missing=1x [SHELL] TOOL_REFUSED vars: bad arg
+iter1_chainG24_marker_missing=4x [SHELL] TOOL_SPLICED sid=
+iter1_chainG24_marker_missing=4x [SHELL] tool done calls=
+iter1_chainG24_marker_missing=5x [SHELL] cmd=toolseq
+iter1_chainG24_marker_missing=5x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG24_marker_missing=1x [SHELL] TOOL_REPAIR var->vars
+iter1_chainG24_marker_missing=2x [SHELL] TOOL_CALL call="vars"
+iter1_chainG24_marker_missing=4x [SHELL] TOOL_EXEC bytes=
+iter1_chainG24_marker_missing=4x [SHELL] vars_rows=
+iter1_chainG24_marker_missing=5x [SHELL] TOOL_SPLICED sid=
+iter1_chainG24_marker_missing=5x [SHELL] tool done calls=
+iter1_chainG24_marker_missing=6x [SHELL] cmd=toolseq
+iter1_chainG24_marker_missing=6x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG24_marker_missing=6x [SHELL] tool done calls=
+iter1_chainG24_marker_missing=1x [SHELL] cmd=quit
+iter1_chainG24_marker_missing=1x [SHELL] parked
+iter1_chainG24=broken
+iter1_order_pair_ok=1x [CONSOLE] irq4 armed@581 -> 1x [CONSOLE] irq4 fired@827
+iter1_order_pair_ok=1x [CONSOLE] close ack@844 -> 1x [SHELL] console hello ack ver=1@846
+iter1_order_pair_ok=1x [SHELL] prompt up@881 -> 1x [SHELL] cmd=help@5217
+iter1_order_pair_ok=1x [D3] blk provider registered@494 -> 1x [VFS] blk provider endpoint ok@586
+iter1_order_pair_ok=1x [D3] vfs registered@823 -> 1x [ASSIST] WGT_OPEN name=model.gguf@843
+iter1_order_pair_ok=1x [SPAWN] door thread armed@609 -> 1x [SPAWN] registered as pm@631
+iter1_order_pair_ok=1x [TMPFS] serving door=97@599 -> 1x [SHELL] cmd=help@5217
+iter1_order_pair_ok=1x [SHELL] cmd=run@5287 -> 1x [ASK] alive@5294
+iter1_order_pair_ok=1x [ASK] t61 emitted=@25644 -> 1x [ASK] t62 TOOL_EMIT scripted tag=@25645
+iter1_order_pair_ok=1x [ASK] TOOL_REPAIR var->vars@27162 -> 2x [ASK] TOOL_CALL call="vars"@27164
+iter1_order_pair_ok=1x [ASK] exit@27707 -> 1x [SHELL] cmd=export@27739
+iter1_order_pair_ok=1x [SHELL] cmd=export@27739 -> 1x [SHELL] cmd=toolseq@27778
+iter1_order_pair_ok=1x [SHELL] TOOL_CALL call="vars"@27785 -> 1x [SHELL] TOOL_EXEC bytes=@27787
+iter1_order_pair_violated=1x [SHELL] TOOL_EXEC bytes=@27787 -> 1x [SHELL] vars_rows=@27786
+iter1_order_pair_ok=1x [SHELL] vars_rows=@27786 -> 1x [SHELL] TOOL_SPLICED sid=@28004
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="vars|X" -> 2x [SHELL] vars_rows= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="vars|-z" -> 1x [SHELL] TOOL_REFUSED vars: bad arg (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_REPAIR var->vars -> 2x [SHELL] TOOL_CALL call="vars" (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=quit -> 1x [SHELL] parked (a@missing b@missing)
+iter1_order_pairs=broken
+iter1_g24_crosscheck=missed:t39-repaired-anyway t40-repaired-anyway t61-call-anyway t67-call-anyway shell-name-exec shell-name-x1 shell-name-census shell-miss-exec shell-miss-census shell-flag-refused shell-snap-disclosure shell-snap-exec shell-snap-census
+iter1_fail_pattern=verb not allowed:20814:refused run: verb not allowed
+iter1_detail_found=[ASK] sid=
+iter1_detail_found=[ASK] t1 emitted=
+iter1_detail_found=[ASK] t48 emitted=
+iter1_detail_found=[ASK] t56 emitted=
+iter1_detail_found=[ASK] t61 emitted=
+iter1_detail_found=[ASK] t62 emitted=
+iter1_detail_found=[ASK] t63 emitted=
+iter1_detail_found=[ASK] t64 emitted=
+iter1_detail_found=[ASK] t65 emitted=
+iter1_detail_found=[ASK] t66 emitted=
+iter1_detail_found=[ASK] t67 emitted=
+iter1_detail_found=[ASK] TOOL_CALL call="vars
+iter1_detail_found=[ASK] TOOL_REFUSED confirm-required
+iter1_detail_found=[ASK] TOOL_REFUSED vars: bad arg
+iter1_detail_found=[ASK] TOOL_REPAIR var->vars
+iter1_detail_found=[ASK] save bytes=
+iter1_detail_found=[ASK] emitted=
+iter1_detail_found=[SHELL] cmd=export
+iter1_detail_found=[SHELL] TOOL_EMIT scripted seq=
+iter1_detail_found=[SHELL] TOOL_CALL call="vars
+iter1_detail_found=[SHELL] TOOL_EXEC bytes=
+iter1_detail_missing=[SHELL] TOOL_REPAIR var->vars
+iter1_detail_missing=[SHELL] TOOL_REFUSED vars: bad arg
+iter1_detail_found=[SHELL] vars_rows=
+iter1_detail_found=[SHELL] TOOL_SPLICED sid=
+iter1_detail_found=[SHELL] tool done calls=
+iter1_detail_found=XSCR_RESUME none
+iter1_detail_found=XSCR_SAVE sid=
+iter1_detail_found=[TMPFS] serving door=97
+iter1_ask_tool_call_count=75
+iter1_ask_tool_exec_count=38
+iter1_ask_tool_refused_code_count=1
+iter1_ask_tool_spliced_count=65
+iter1_shell_tool_call_count=1
+iter1_shell_tool_exec_count=1
+iter1_shell_tool_spliced_count=1
+iter1_shell_tool_done_count=1
+iter1_g24_confirm_shown=12
+iter1_g24_confirm_approve=0
+iter1_g24_confirm_deny=0
+iter1_g24_confirm_nopath=12
+iter1_g24_refused_required=24
+iter1_g24_refused_denied=0
+iter1_g24_refused_bound=1
+iter1_g24_refused_unsupported=3
+iter1_g24_ask_history_calls=4
+iter1_g24_history_rows=0
+iter1_g24_refused_history_bad_arg=1
+iter1_g24_ask_vars_calls=5
+iter1_g24_shell_vars_calls=1
+iter1_g24_vars_bare_calls=3
+iter1_g24_vars_count_calls=1
+iter1_g24_vars_name_calls=1
+iter1_g24_vars_miss_calls=0
+iter1_g24_vars_flag_calls=1
+iter1_g24_vars_rows=1
+iter1_g24_refused_bad_arg=1
+iter1_g24_repair_snap=1
+iter1_g24_repair_mark=1
+iter1_g24_export_feed=1
+iter1_g24_repair_marks=9
+iter1_g24_repair_fold=1
+iter1_g24_repair_snapall=2
+iter1_g24_ask_script_calls=7
+iter1_g24_refused_script_lines=4
+iter1_g24_ask_t61_count=1
+iter1_g24_ask_t67_count=1
+iter1_ask_exit_count=1
+iter1_ask_save_count=1
+iter1_xscr_resume_none_count=2
+iter1_shell_cmd_count=4
+iter1_manifest_member_count=18
+iter1_tar_member_count=17
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=2607b75cded2c3b6c306b02cdca23f2b0355063af0f9b221d63ba724eb9dabc4
+timestamp_end=2026-09-25T18:08:18+00:00
+exit_status=1

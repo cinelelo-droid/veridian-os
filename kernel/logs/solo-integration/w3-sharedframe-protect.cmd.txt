@@ -1,0 +1,64 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 759ecd37 (wave1/integration tip — merge-w2-i3b-kvm-intel)
+BRANCH: feat/w3-sharedframe-protect
+VERDICT: A-D1-4 landed — the A-D1-1 named out-of-scope item armed on
+         reserved row 78: SYS_SHAREDFRAME_PROTECT, a demote-only
+         rights door for one window page's LIVE installs. WRITE-holder-
+         only; widening refused before any PTE/record mutation; EXEC
+         and unknown bits refused; consult legs are the A-D1-1 sweep
+         verbatim; both paired records rewrite in the pass; returns
+         the installs re-protected. Host-model evidence only.
+SCOPE: kernel/src/cap/space.rs (door + SharedInstall.gpa +
+       update_install_flags + update_shared_install_flags),
+       kernel/src/syscall/{abi,mod}.rs (twin const + arm + re-aimed
+       alternation 78|79→79), shared/src/syscall_abi.rs (twin const +
+       //! row + reserved note), libveridian/src/syscalls.rs
+       (wrapper), docs/ring0/decisions/A-D1-4-*.md,
+       docs/ring0/ABI-FREEZE-1.0.md (§2 rewrite of the merge-mangled
+       census + §4 row-78 removal + §7 verdict cell + §12 count +
+       §13 row), docs/ring0/R0_E1_RING3_ABI_CONTRACT.md (row 78 +
+       cap-type + Deferred re-scope — doc hygiene, non-watched),
+       conformance/abi-freeze-1.0.manifest.txt (rebaked via --amend),
+       host lib.rs (MODS/ROWS/END decl + model TRANSLATION_FLAGS +
+       ExpectReprotect mirror), pins r_w3_sharedframe_protect.rs
+       (8 tests), TRACK-U row 460.
+OUT OF SCOPE (named in A-D1-4): rights widening, per-VA/per-install
+       selection, cross-window reprotect.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  cargo check -p libveridian
+
+(verbatim tails appended below)
+
+--- verbatim tails ---
+
+$ cargo test --manifest-path .../r01a-host/Cargo.toml --lib
+    ...
+test result: ok. 7013 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.20s
+
+$ bash tools/check-abi-freeze.sh
+    ...
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+provenance walk: 6 manifest-touching commit(s) since latest gated manifest commit 3bb2feb4a4e3
+PASS (regen provenance @ 0e9384d5a66b) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ bc0e1faba279) (amendment-backed drift): 22 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ dd03847dcc58) (amendment-backed drift): 102 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 05a72fd5f710) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 67f6fb19ea5c) (amendment-backed drift): 19 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 319b9d94fb3c) (amendment-backed drift): 7 drifted row(s) covered by 1 new marker(s)
+PASS: all 6 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+warning: `veridian-kernel` (bin "veridian-kernel") generated 542 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 43 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+
+$ cargo check -p libveridian
+    Checking libveridian v0.1.0 (/home/ubuntu/repos/veridian-os/libveridian)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.04s

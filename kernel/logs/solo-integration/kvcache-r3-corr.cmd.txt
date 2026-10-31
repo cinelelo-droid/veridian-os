@@ -1,0 +1,56 @@
+TIMESTAMP: 2026-09-27T08:35Z
+RUNNER: devin (session devin-a295bbddef794b779b861c27f496ccf0)
+LANE: kvcache-r3-corr — corrective closing REVIEW-KVCACHE-R2 (verdict REVISE, 0c/0M/2m/1n)
+SCOPE: crates/microtensor-kv-cache (production edits inside the crate only)
+BASE: 7444fa10 (rev/kvcache-r2 tip — carries the review's pins; re-aimed where the fix flipped them)
+BRANCH: corr/kvcache-r3
+COMMITS: kvcache-r3-corr: ×3
+VERDICT: 3/3 findings CLOSED by construction (R-KVCACHE-R2-1 raw l2p entry bound;
+R-KVCACHE-R2-2 checked_add epoch mints, priced pre-mutation; R-KVCACHE-R2-3 compositional
+share-leg bound)
+
+FINDINGS DISPOSITIONS:
+- R-KVCACHE-R2-1 (minor) FIXED — l2p bounds the raw table entry
+  (`>= total_physical_blocks → InvariantViolation`) between the usize::MAX refusal and the
+  product; wrap-crafted entries refuse typed in both profiles, dry; every caller inherits.
+- R-KVCACHE-R2-2 (minor) FIXED — checked_add at all three mint/retire sites (chosen over
+  skip-0: skip-0 aliases epoch 1 forward; typed refusal kills the whole wrap class);
+  end_sequence checks the MAX horizon before clear_sequence; fork mint priced in the
+  validation pass; gen-0 sentinel + InvalidSequence/SequenceInactive split preserved.
+- R-KVCACHE-R2-3 (note) FIXED — share leg counts `incoming` per cell over the whole share
+  set and refuses RefCountOverflow via checked_add before any bump; duplicates at MAX-1
+  refuse dry; with headroom the same set shares correctly at ref 3.
+
+NOTES: re-aims `Re-aim (kvcache-r3-corr)` ×7 (r_kvcache_r2_rev1 ×3 flips on their own
+triggers, r_kvcache_r1_rev ×1 l2p tail, r_kvcache_audit1 ×1 census 13→14 files /
+3072→3586 LoC, successor_admits MODS+ROWS sorted inserts). Crate harness grew actions
+14–18. u16::try_from keeps the no-`as` hygiene.
+
+GATES:
+1. host suite — `cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+   ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib`
+2. kv-cache crate tests — `cd /tmp && cargo test -p microtensor-kv-cache
+   --manifest-path ~/repos/veridian-os/Cargo.toml` (+ --release)
+3. `bash tools/check-abi-freeze.sh`
+4. `cargo check -p veridian-kernel -p veridian-shared -p shell -p userland_rt -p assistant`
+   (from repo root — pinned nightly-2026-09-02 via rust-toolchain.toml)
+
+GATE TAILS (verbatim):
+$ cd /tmp && cargo test -p microtensor-kv-cache --manifest-path ~/repos/veridian-os/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+$ cd /tmp && cargo test --release -p microtensor-kv-cache --manifest-path ~/repos/veridian-os/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+$ bash tools/check-abi-freeze.sh
+PASS: no manifest-touching commits since latest gated manifest commit c09a3912b8d2 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cd ~/repos/veridian-os && cargo check -p veridian-kernel -p veridian-shared -p shell -p userland_rt -p assistant
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.94s
+(537 pre-existing warnings on veridian-kernel)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5534 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.32s

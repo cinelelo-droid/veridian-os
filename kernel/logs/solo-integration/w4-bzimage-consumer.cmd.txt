@@ -1,0 +1,102 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 255f702b (wave1/integration tip — merge-w3-sharedframe-protect)
+BRANCH: feat/w4-bzimage-consumer
+VERDICT: KI-2 literal leg landed — the vmm_smoke domain consumes the
+         linux-guest payload arm: init stages bzImage + initramfs tar
+         members behind grant-band frames (info page @0x6000_0000_0000,
+         file page0 @0x6000_0000_1000, members at child_base 208),
+         vmm_smoke's linux_leg parses the 64-bit boot-protocol header,
+         plans GPA layout (52 MiB RAM: kernel @0x100000, initrd
+         2MiB-leaf-aligned @0x3200000..0x3400000, zero runs bounded by
+         4×4096-frame windows), authors zeropage/cmdline/GDT+TSS/ACPI/
+         LAPIC-stub frames + segment and register state, and launches
+         the guest vcpu (flat-32 entry at gpa 0x100000, 40 sreg door
+         fields). The gmem window grew to 954 frames (~3.7 MiB) and
+         gmem committed kernel+initrd+zeros+authored — the consumer is
+         COMPLETE and the guest executes: 10 emulated exits to
+         rip=0x10020a. Honest bound parked there: under nested KVM
+         (-accel kvm -cpu host) the L0's VMCS02 composition does not
+         carry IA32e for the L2 — the guest enters long mode, `lret`
+         lands at 0x100200, executes ~10 bytes, triple-faults at
+         rip=0x10020a (hardware/carrier bound, not a consumer bound).
+         guest_bytes=0 — no decompressor serial emitted before the
+         wedge. Cost record: CDT arena raised 2048→4096→6144 nodes
+         (whole-run demand ~4.4K live nodes at consumer start; u16
+         revoke worklists price 6144 at 24 KiB ≤ ¼ of the 128 KiB
+         kernel stack; +40,960 B static arena vs 4096), initrd
+         2MiB-leaf alignment cut ~384 4K mints.
+SCOPE: init/src/loader.rs (+454 — PayloadSkip/PayloadStage staging),
+       init/src/pm_delegation.rs (+2 — payload arm),
+       init/src/main.rs (+1 — tar handoff),
+       kernel/src/arch/x86_64/{vmx,vmxrun}.rs (VMX regs door,
+       guest-PDPTR/CR0-write nested-KVM machinery),
+       kernel/src/cap/cdt.rs (u16 worklists + MAX_CDT_NODES=6144),
+       kernel/src/vm.rs (MAX_GMEM_MAPPINGS), libveridian/src/payload.rs
+       (contract consts), vmm_smoke/src/{main.rs,linux_leg.rs,
+       boot/{mod,bzimage,consumer}.rs} (consumer leg),
+       host lib.rs (MODS/ROWS/END decl + expected_count cells),
+       pins r_w4_bzimage_consumer.rs (11 tests) + census re-aims
+       (g10_cdt, r_g_rev3, r_cap_audit1, r_cap_rev1, r_cnode_audit1,
+       r_cnode_rev1, R0_14 direction/statement census cells),
+       TRACK-U row 471, docs/tracku/W4_BZIMAGE_CONSUMER.md.
+OUT OF SCOPE: 64-bit guest execution past long-mode entry (nested-KVM
+       L0 cannot compose an IA32e L2 on this carrier — parked at
+       rip=0x10020a with verbatim tail below), /init userspace,
+       >52 MiB guest RAM (zero-window budget), real-mode trampoline.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  cargo check -p libveridian
+  cargo build --release -p vmm_smoke --features linux-guest-carrier
+  tools/run-qemu-linux-kvm.sh --linux-guest-carrier --vendor intel --release
+
+(verbatim tails appended below)
+
+--- verbatim tails ---
+
+$ cargo test --manifest-path .../r01a-host/Cargo.toml --lib
+    ...
+test result: ok. 7129 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+$ bash tools/check-abi-freeze.sh
+    ...
+PASS (bound proof @ 674c456a8478) (amendment-backed drift): 13 drifted row(s) covered by 2 new marker(s)
+provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit 674c456a8478
+PASS (regen provenance @ 255f702b66f4) (amendment-backed drift): 13 drifted row(s) covered by 3 new marker(s)
+PASS: all 1 manifest-touching transition(s) since latest gated manifest commit 674c456a8478 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+warning: `veridian-kernel` (bin "veridian-kernel") generated 543 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 43 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+
+$ cargo check -p libveridian
+    Checking libveridian v0.1.0 (/home/ubuntu/repos/veridian-os/libveridian)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.51s
+
+$ tools/run-qemu-linux-kvm.sh --linux-guest-carrier --vendor intel --release
+    (log: target/phase11_7i-linux-guest-carrier-linux-kvm.log
+     sha256 47be0bd0624867c78d7253fe3af81296afbe5ac2b4fd5729a7daff28738f2682)
+    ...
+[vmm_smoke] w4 consumer: payload window live, members=2 window@200 grants=208..232
+[vmm_smoke] w4 bzImage: protocol=0x20f code32_start=0x100000 init_size=0x20d1000 pref=0x1000000
+[vmm_smoke] w4 plan: ram=0x3400000 kernel=[0x100000,0xada000) initrd=[0x3200000,0x3400000)
+[vmm_smoke] w4 map_range gpa=0x0 pages=7 intervals=1
+[vmm_smoke] w4 map_range gpa=0xa000 pages=230 intervals=1
+[vmm_smoke] w4 map_range gpa=0xf1000 pages=15 intervals=1
+[vmm_smoke] w4 map_range gpa=0xada000 pages=294 intervals=1
+[vmm_smoke] w4 guest zeros=546 (+19x2MiB) frames in 1 windows
+[vmm_smoke] w4 map_range gpa=0x100000 pages=2522 intervals=1
+[vmm_smoke] w4 map_range gpa=0x3200000 pages=200 intervals=1
+[vmm_smoke] w4 gmem committed: kernel+initrd+zeros+authored
+[vmm_smoke] w4 vcpu authored: flat-32 entry at gpa 0x100000
+[HYP] vmcs guest sregs: 40 door fields applied
+[HYP] VM-entry vmresume phys=0xc1d4000
+[vmm_smoke] w4 exit 15 p0=0x1c
+[vmm_smoke] w4 guest shutdown after exits=10 rip=0x10020a
+[vmm_smoke] w4 run done: exits=10 guest_bytes=0 unsupported_msrs=0

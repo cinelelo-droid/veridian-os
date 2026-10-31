@@ -1,0 +1,198 @@
+r38-8-dispositions — phase 38.8 lane (p38/8-dispositions)
+
+timestamp=2026-09-22T14:15Z
+runner=devin (lane 38.8 — the closing sweep before 38-rev:
+  dispositions + hygiene; structural only — zero functional change)
+base=hoplite/parion-f1e092d0@8c0ed11 (38.2b merged at 150a230c:
+  ptgpu attach=Ok/detach=Ok landed; g-corr + 39.1 merged after)
+branch=p38/8-dispositions
+commit=phase38 38.8: dispositions + hygiene — every 38 lane's
+  flags/minors dispositioned verbatim, carries-table terminal
+  marks, ledger completeness sweep, stray-marker removal
+
+scope_walked =
+  PLAN-PHASE38.md row 38.8 verbatim + the full ledger (every
+  38 row's flags/report) + the carries table (24 rows at base)
+  + the r38-k/r38-hw NOTES parked-item lists + the 10 lane
+  commits' added-line grep + the working tree + PLAN-PHASE39's
+  carries table (the carried-to-39.row destinations).
+
+flag_dispositions (each named item its own line) =
+
+  38.1 flag — `MAX_CLAIM_WINDOWS`=72 under-covers the 192 bound +
+    `pt_leg.rs` per-page expansion → LANDED-IN-38.2: `ClaimedWindow`
+    is the DECLARED window record (phys+len+cap_slot=first chunk+
+    `chunk_count`), consumers walk chunks via `for_each_chunk`;
+    `MAX_CLAIM_WINDOWS`=`INVENTORY_MAX_MMIO`=4 bounds window RECORDS,
+    not mints (the 192-mint budget lives in the kernel's claim plan).
+    Closed.
+
+  38.2 FLAG — `attach=Ok` unreachable (the virtio handoff table
+    registered only the selftest's vblk@03.0 → typed `VirtioDevice
+    entry not found` rc=…f8) → LANDED-IN-38.2b: `fe000f6e`, merged
+    `150a230c` — `register_claim_facing_virtio` registers per
+    claim-able virtio device; attach=Ok + detach=Ok ×3 on
+    gpu/kbd/tab under ptgpu×ir1. Closed.
+
+  38.2b flag — `MAX_VIRTIO_DEVICES`=4 now 4/4 occupied →
+    ACCEPTED-LIMITATION, recorded: capacity 4 covers exactly the
+    declared claim-facing set (selftest vblk + gpu + kbd + tab);
+    registration walks the PCI topology and mints one slot per
+    claim-able virtio device, and no declared profile names a
+    fifth — the table grows with the first lane that declares one
+    (the bound is honest at the current device inventory; growth
+    lands where the need lands, never silently re-hit). Closed.
+
+  38.2/38.2b — kbd/tab `BandExhausted` rc=…ee floor →
+    ACCEPTED-LIMITATION, recorded: registration consumes
+    virtio-table slots only — zero IRQ band; the gpu's
+    `vectors=3` spent the claim-time band, so the inputs'
+    `vectors=2` binds refuse typed `BandExhausted` rc=…ee — the
+    honest terminal, not a defect. Closed.
+
+  38.2 minor + 38.2b runner — `serial_interleave_suspect` →
+    ACCEPTED-LIMITATION, recorded: the teardown-order line emits
+    in ONE SYS_PRINT (landed 38.2); other long multi-print
+    markers retain the theoretical risk — the runner's widened
+    suspect pattern + the one-splice retry per DQ-34-6(i) is the
+    documented mitigation (caught one iter-2 splice — retried,
+    broken attempt kept verbatim). Closed.
+
+  38.2/38.2b — e1000 `attach refused Door rc=0xfffffffffffffff8`
+    → ACCEPTED VERBATIM: the e1000 is not a virtio-managed
+    device — it rides the claim/domain machinery and never
+    enters the virtio handoff table; the typed refusal is the
+    honest terminal, not a gap. Closed.
+
+  38.4/38.6 — `vbridge` absent → CARRIED to the first K-capable
+    phase (38-K-2's peer): the residual named verbatim — the
+    daemon source still does not exist; `VBRIDGE_ELF` staging is
+    supported in-tree, the absence recorded in the recipe's
+    README/post-build/output, never fabricated (authoring it
+    unexercised stays the DQ-30-3 shape). The Alpine-vs-Buildroot
+    half already closed — DQ-38-5(a) Buildroot, DQ-LDD-4 resolved.
+
+  m-36-2 — the MSI(`0x05`) dead letter → RE-DISPOSITIONED at
+    38.8 per the plan row: STILL SEALED — the exercised ptgpu set
+    authored MSI-X `0x11` only (`authored=0x0x98:0x0x11`; no
+    `0x05` cap exists on the emulated set to write the MSI pair
+    into); "re-open only when a device requires the MSI
+    message-write path" stands verbatim — a Navi33 GPU carries
+    both MSI and MSI-X on silicon, so the real cap set's reading
+    is the 38-HW leg's subject.
+
+  `IPC_TIMEOUT_ARMED` COM1 print throttle (TRACK-U disposition 4
+    / PLAN-PHASE36 carry / r38-k NOTES' hygiene carry) →
+    CARRIED-TO-39.8: a debug-output print, not a mechanism —
+    gate-or-drop is a functional change outside this lane's
+    structural-only charter (Pins r38_8 structural); the committed
+    workaround stands (shell-side RX_POLL self-throttle, U4); the
+    next dispositions sweep owns it.
+
+  `is_address_in_usable_ram`'s unchecked `phys+size` add (38.3's
+    relayed observation — a wrapping retype phys panics the debug
+    build before the 'invalid retype window' belt; release wraps →
+    the belt fires) → SURFACED-TO-38-REV verbatim: relayed as an
+    observation, not a contract violation; the review lane reads
+    it as a fidelity note — never fixed silently here.
+
+  `r30-2 window frames=946→952` watermark shift (38.2b) → NAMED
+    UNPINNED: the larger kernel image moved the page watermark;
+    never a pinned invariant — recorded, not chased.
+
+  Stale plan text (38.3's note — the step row's "72 mints covers
+    256 MiB as 1 chunk" predates landing) → RECORDED VERBATIM:
+    the pinned truth is 192 mints / 128 chunks; plan text is
+    historical, never retro-rewritten.
+
+  Phase-37-close items → CLOSED: 37-rev returned SOUND, merged
+    `d7f1e9fd`; nothing in flight.
+
+  38.2b's in-flight carry (the 38.7 row "In flight at 38.7") →
+    LANDED-IN-38.2b, closed (`fe000f6e`, merged `150a230c`).
+
+carries_table_terminal_marks =
+  All 24 base rows re-marked `(Re-dispositioned at 38.8 —
+  terminal: …)` verbatim, appended never rewritten (the 38.7
+  marks stay intact for the r38_7 pin). Terminal forms:
+    landed-in-38.1 — the `size_bits==12` restriction (A-38-1)
+    landed-in-38.6 — `tools/linux-guest` DISCHARGED
+    landed-in-38.2b — the ptgpu attach-completion
+    landed-in-37.6 — n-35-1
+    carried-to-39.5 — F-22-12/F-22-1 (the roadmap's named pair)
+      + G-19-2b rides the same venue
+    carried-to-39.7 — the Navi33 policy relocation (the DQ-38-7
+      carry's owner phase verbatim)
+    carried-to-39.8 — `IPC_TIMEOUT_ARMED` throttle (new row)
+    closed — rows 67–69/78–79 reserved held; DQ-LDD-4 Buildroot;
+      n-34-2 documented-unfenceable; claim-window/span held;
+      m-36-2 sealed; Phase-37 closed; the four accepted
+      bounds/notes (MAX_VIRTIO_DEVICES, BandExhausted,
+      serial_interleave, e1000-refusal)
+    carried — 38-HW verbatim; 38-K-1/2; A-30-1 row 72 parked;
+      s5.1-ir; G-19-1; MSI-on-silicon 38-K-3; F-15; the
+      SYS_VIRTIO_* bundle; doorbell/I.3B/25.12/24.7;
+      n-32-1/n-32-2; vbridge; fb+PS/2 fixture
+  6 rows appended (named bounds/notes) → table now 30 rows.
+
+ledger_completeness_sweep =
+  Every 38 row Status=done + commit recorded, append order
+  preserved:
+    38-plan done `phase38 plan:`        38.5 done `phase38 38.5:`
+    38.1   done `phase38 38.1:`         38.7 done `phase38 38.7:`
+    38.2   done `phase38 38.2:`         38.2b done `phase38 38.2b:`
+    38.4   done `phase38 38.4:`              (fe000f6e, merged
+    38.6   done `phase38 38.6:`               150a230c)
+    38.3   done `phase38 38.3:`         38.8  this row at END
+  38-rev pending — the exit gate, verbatim (P38-R8).
+
+hygiene_findings =
+  REMOVED — the stray `||||||| 9300ee3` ledger line: a diff3
+    conflict base-label fragment introduced by merge `150a230c`
+    (the base label names `9300ee32`, the p38/2-ptgpu merge);
+    never a ledger row.
+  FOLDED — the 38.2b row's dangling 5th cell `origin/p38/2b-attach`
+    into the Commit cell (`phase38 38.2b:` — `fe000f6e`, merged
+    `150a230c`); the table is 4 columns.
+  NONE — zero TODO/FIXME/XXX/HACK introduced by any 38 lane
+    (all 10 lane commits' added lines grep clean; the only
+    `mktemp` hits are the runner's /tmp staging convention).
+  KEPT NAMED — `kernel/docs/hardening/logs/exit1-repro.log` +
+    `gate-runs.log`: phase6(g1) evidence logs at `a4564b4a` —
+    runner artifacts outside kernel/logs/ but outside 38-lane
+    scope; never silently deleted a prior phase's evidence.
+  CLEAN — working tree clean, zero untracked files; `target/`
+    gitignored (38.6's `target/linux-guest/` outputs properly
+    excluded); all 38-lane cell logs inside kernel/logs/.
+
+pins = r38_8 ×3 (structural read_anchor):
+  named_flags_dispositioned_verbatim — the merge-report items'
+    disposition needles + m-36-2's re-open condition + the
+    Phase-37 close.
+  carries_table_every_row_terminal_at_38_8 — every row's 38.8
+    mark + the 30-row count + the terminal-form needles.
+  ledger_completeness_and_hygiene — every `| 38*` row done +
+    `phase38` commit cell + terminated; no `||||`-opening line;
+    38.2b records fe000f6e + 150a230c; 38.8 at END; the hygiene
+    record verbatim.
+  r38_7 refresh: `assert_eq!(rows, 24)` → `rows >= 24` and the
+    per-row mark accepts 38.7-or-38.8 (the sweep appended 6
+    rows — the 37.6 stale-pin-refresh convention).
+
+gates =
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    — clean (pre-existing warnings only)
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell -p tmpfs
+    --features r02b-i1-logical-topology,pci-program,
+    iommu-program-confirm,hypervisor-svm,hypervisor-vmx — clean
+  host suite (cd /tmp && RUST_MIN_STACK=16777216 cargo test
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/
+    Cargo.toml) — 2530 passed / 0 failed / 19 ignored +
+    19 doctests (≥2515 floor met; +3 r38_8)
+
+findings_for_38_rev =
+  - `is_address_in_usable_ram`'s unchecked `phys+size` add —
+    surfaced verbatim (see flag_dispositions).
+  - nothing else — the sweep found no functional defect.

@@ -1,0 +1,404 @@
+# ai-g17 — Track G.17: the assistant ACTS — the `[[tool:run]]`
+# mutation family, client-executed through the caller's own doors
+# behind an interactive confirm gate.
+# Lane ai/g17 off hoplite/parion-f1e092d0.
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-6403a43b706a4b6ba79a61d8458f9236)
+BASE: hoplite/parion-f1e092d0 @9b211cd9
+BRANCH: ai/g17
+COMMITS: ai g17: x1
+SCOPE: shared/src/assist_toolcall.rs (the alphabet grows two
+       MUTATION tags that are not verbs — `run <line>` (a whole
+       proposed shell line re-entered through the gate) and
+       `confirm:<line>` (the gate's own re-entry tag): ToolCall
+       +Run{line} +Confirm{line} parsed ahead of the `write|`
+       arm, `run_verb`/`run_verb_ok` classify the nine-verb
+       family (write, append, rm, cp, mv, mkdir, touch, rmdir,
+       sed — `edit` is OUT: REPL, not a one-shot), canonical
+       echoes `run <line>`/`confirm:<line>`; G.17 consts:
+       TOOL_RUN_VERBS [&str;9], TOOL_RUN_MAX=2, TOOL_RUN_PREFIX,
+       TOOL_CONFIRM_PREFIX, TOOL_RUN_LINE_MAX=TOOL_TAG_INNER_MAX
+       -TOOL_CONFIRM_PREFIX.len()=86, and the four typed
+       refusals TOOL_REFUSED_{UNSUPPORTED,CONFIRM_REQUIRED,
+       CONFIRM_DENIED,RUN_BOUND,DISPATCH}; a `confirm:` tag
+       parsed off a RAW emission refuses confirm-required — the
+       wire never authenticates a mutation),
+       userland_rt/src/toolcall.rs (GateVerdict{Approve,Deny,
+       NoPath} + ConfirmGate{propose,exec_line} + NoConfirm;
+       LoopOut +runs/+run_exhausted; tool_loop's last param
+       `gate: &mut dyn ConfirmGate`; dispatch order Confirm ->
+       Run -> exec: a Confirm's re-entered line must re-parse to
+       the identical Confirm{line} else confirm-required; a Run
+       refuses tool-unsupported BEFORE the bound/gate for a
+       non-family verb (zero runs cost), refuses run-bound when
+       runs>=TOOL_RUN_MAX BEFORE proposing, and splices
+       `refused run-bound` + TOOL_RUN exhausted + break; an
+       Approve re-enters via the gate-built
+       `[[tool:confirm:<line>]]` which must round-trip through
+       parse_emission; markers TOOL_CONFIRM proposed=/verdict=
+       approve|deny|no-path/reparse=call|failed, TOOL_RUN
+       used=/bound=/exhausted; exec() gains the defensive
+       Run|Confirm arm),
+       shell/src/main.rs (ShellConfirmGate{con} + CONFIRM_LINE_
+       MAX=8 — propose prints `\r\nassist-run: <line>\r\n
+       confirm? [y/n] ` via con_write+con_flush, con_read_line
+       into [u8;8], n==1 && ans[0]==b'y' -> Approve else Deny;
+       exec_line clears CMD_FAILED, runs `dispatch_line(con,
+       line)` — the SAME door every typed verb takes, so every
+       mutation rides u14_parent_check + is_tmp_path/tmp:
+       grammar + D3_OP_* plumbing, zero parallel impl — and
+       returns RefusedReason("dispatch") on !keep or the cleared
+       flag, else Ok("applied"); the gate is wired into cmd_ask
+       and cmd_tool's tool_loop calls; ` runs=` rides the
+       TOOL_LIVE and `tool done calls=` lines),
+       user/ask/src/main.rs (t19..t22 scripted legs on the
+       always-closed NoConfirm gate — t19 run write tmp:askrun ->
+       no-path + refused confirm-required, t20 forged
+       confirm:rm -> refused confirm-required, t21 run kill ->
+       refused tool-unsupported, t22 toolrep run touch x2 ->
+       run-bound + exhausted; emitted= sum over n1..n22=1544),
+       conformance/assist (grammar 19->24: run write/sed,
+       confirm:rm, run kill->Call, `pre [[tool:run touch]]`;
+       hostile [[tool:run]]/[[tool:run ]]/[[tool:confirm:]] +
+       the 86/87 boundary legs; c_tool_bounds re-derives the
+       alphabet + RUN_MAX in 1..=BUDGET + the LINE_MAX
+       derivation + the five refusal strings verbatim),
+       tools/run-ai-g17-tcg.sh (the evidence runner — real
+       keystroke injections into the com1 FIFO: `y`/`n` answer
+       the bounded readline; every injection gate uses a
+       garble-tolerant fragment needle — see run-2 note),
+       kernel/tests/r01a-host/src/r_g17.rs pins x11 + the
+       re-aimed successor whitelists (below), ledger row +
+       this.
+
+VERDICT: the closed `[[tool:..]]` alphabet grew the WRITE side
+       the spec asked for — nine mutation verbs (`write`,
+       `append`, `rm`, `cp`, `mv`, `mkdir`, `touch`, `rmdir`,
+       `sed`) ride `[[tool:run <line>]]` through the CALLER's own
+       doors — on the shell that is ShellConfirmGate ->
+       dispatch_line -> the shell's own cmd_* arms, the identical
+       u14_parent_check + is_tmp_path/tmp: grammar + D3_OP_*
+       plumbing a typed verb takes (the u14_parent_check census
+       stays 13 — this lane adds ZERO sites; delegation, not a
+       parallel impl). The confirm leg implemented is the REAL
+       interactive keystroke: the presenter prints the proposed
+       mutation and waits on a bounded con_read_line for a
+       literal `y`/`n`; on `y` the gate re-enters the toolcall
+       parser via a gate-built `[[tool:confirm:<line>]]` tag that
+       must round-trip to the identical line before dispatch —
+       there is never a silent mutation path. The honest
+       fallback leg also exists: on `NoConfirm` (ask's spawned
+       client — no keystroke channel) every mutation verb
+       refuses `refused confirm-required` typed and the proposed
+       line lands in the transcript for the user to run. Zero
+       new ASSIST wire ops; R-AI-4 unchanged (assistant/src
+       untouched — no `[[tool:`, no assist_toolcall link, no D3
+       surface); `cargo check -p shell -p userland_rt` clean;
+       abi-freeze PASS. Bounds verbatim: TOOL_RUN_MAX=2 verbs
+       per turn (run-bound typed), TOOL_RUN_LINE_MAX=86
+       (=TOOL_TAG_INNER_MAX-8, the gate's line cap inside the
+       tag), CONFIRM_LINE_MAX=8 (the bounded readline),
+       TOOL_BUDGET/ROW_MAX/RESULT_MAX/TAG_MAX/TAG_INNER_MAX all
+       unchanged. TOOL_LIVE stays prose-only — the 260k-class
+       model only chats; machinery legs are the evidence.
+
+REFUSALS (verbatim, all typed): `refused tool-unsupported`
+       (verb outside both families — checked BEFORE bound/gate,
+       zero runs cost), `refused confirm-required` (mutation
+       without a gate verdict — also every raw `confirm:` tag:
+       the wire never authenticates), `refused confirm-denied`
+       (`n` at the prompt), `refused run-bound` (runs >=
+       TOOL_RUN_MAX), `refused dispatch` (exec_line's shell
+       dispatch refused — keep-off or CMD_FAILED). Success text:
+       `applied`.
+
+## TCG evidence — run-ai-g17-tcg.sh iter1 --timeout 4200
+#  runner: tools/run-ai-g17-tcg.sh --run-root /tmp/g17-run{,2,3}
+#          --esp /tmp/g17-run/esp --skip-build  (runs 2/3)
+#  log:    /tmp/g17-runN/logs/track-g17-tcg.log (+ .cmd.txt)
+#  (committed copies: ai-g17-run/logs/ under this directory —
+#  run 3's serial + scan + machine verdict, run 1's runner
+#  stdout preserved as runner.out)
+#
+#  Process notes (recorded honestly):
+#  * Run 1's serial log is intact and every marker below is
+#    verbatim from it — but the runner's OWN chain needles were
+#    over-incremented: the four `[[tool:run ...]]`-echo EMIT tags
+#    are unique texts, so nth must be 1, not 2|/3|/4|/5|; and the
+#    g17_applied counter greps `applied` unanchored, absorbing
+#    `[POLICY] AI policy applied` lines. Both needle fixes are
+#    in-tree (run-3 verdict below); the serial evidence itself
+#    was always correct.
+#  * Run 2 died on a known TCG hazard, newly hit: the com1 UART
+#    interleaved domains mid-line and `[ASSIST] serving door=97`
+#    landed as `[ASSIST] servu!` under daemon telemetry — the
+#    exact-literal injection gate deadlocked, no commands were
+#    ever injected, and the designed 4200s timeout killed it.
+#    Fix in-tree: every injection gate now waits on a
+#    garble-tolerant fragment needle (`irq4 ar`, `[SHELL] prompt`,
+#    `registered as pm`, `[ASSIST] serv`, `TOOL_CONFIRM`,
+#    `tool done calls=`, `TOOL_RUN exhausted`, `ASK] exit`,
+#    `[SHELL] park`). The post-hoc chain scan stays literal.
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (twenty-two legs — t1..t18 the G.11/G.15 set; the G.17 NoConfirm legs: t19 run write tmp:askrun -> verdict=no-path + refused confirm-required, t20 forged confirm:rm -> refused confirm-required, t21 run kill -> refused tool-unsupported, t22 toolrep run touch tmp:askpad -> two no-path refusals then refused run-bound + TOOL_RUN exhausted; SAVE transcript), tool run write tmp:t1 hello -> proposed= -> injected 'y' -> wrote 5 bytes to tmp:t1 inside the tool window, cat tmp:t1 -> hello, tool run rm tmp:t1 -> injected 'n' -> refused confirm-denied, cat tmp:t1 -> hello still, tool confirm:rm tmp:t1 (forged tag) -> refused confirm-required, toolrep run touch tmp:pad -> 'y','y' (touch: made x2) then refused run-bound + TOOL_RUN exhausted, ls tmp: names t1+pad, tool run kill 3 -> refused tool-unsupported, quit
+
+The G.17 legs, verbatim from run 1's serial log (ask spawned
+sid=12 on NoConfirm; the shell's own persistent sid=13 on
+ShellConfirmGate):
+
+  # t19 — the propose leg on a path-less gate:
+  [ASK] TOOL_CONFIRM proposed="write tmp:askrun hello"
+  [ASK] TOOL_CONFIRM verdict=no-path
+  [ASK] TOOL_REFUSED confirm-required
+  tool run write tmp:askrun hello refused
+
+  # t20 — a forged confirm: tag off the wire refuses before the
+  # gate; the wire never authenticates a mutation:
+  [ASK] TOOL_REFUSED confirm-required
+  tool confirm:rm tmp:askrun refused
+
+  # t21 — a non-family verb refuses tool-unsupported BEFORE the
+  # bound and the gate (zero runs cost):
+  [ASK] TOOL_REFUSED tool-unsupported
+  tool run kill 3 refused
+
+  # t22 — two more no-path proposals, then the bound types:
+  [ASK] TOOL_CONFIRM proposed="touch tmp:askpad"
+  [ASK] TOOL_CONFIRM verdict=no-path
+  [ASK] TOOL_REFUSED confirm-required
+  tool run touch tmp:askpad refused
+  [ASK] TOOL_CONFIRM proposed="touch tmp:askpad"
+  [ASK] TOOL_CONFIRM verdict=no-path
+  [ASK] TOOL_REFUSED confirm-required
+  tool run touch tmp:askpad refused
+  [ASK] TOOL_RUN used=2
+  [ASK] TOOL_RUN bound=2
+  [ASK] TOOL_REFUSED run-bound
+  tool run touch tmp:askpad refused
+  [ASK] TOOL_RUN exhausted
+  [ASK] emitted=1544
+  [ASK] exit
+
+  # shell leg 1 — approve: the presenter prints the proposal and
+  # waits on the bounded readline; `y` (rx byte=0x79) approves;
+  # the gate-built confirm: tag re-enters the parser (reparse=
+  # call) and dispatch_line runs the shell's own `write` arm —
+  # `wrote 5 bytes to tmp:t1` inside the tool window; `applied`
+  # splices:
+  [SHELL] cmd=tool
+  [SHELL] TOOL_CONFIRM proposed="write tmp:t1 hello"
+  assist-run: write tmp:t1 hello
+  confirm? [y/n]
+  y[CONSOLE] rx byte=0x0000000000000079
+  [SHELL] TOOL_CONFIRM verdict=approve
+  [SHELL] TOOL_CONFIRM reparse=call
+  [SHELL] cmd=write
+  [SHELL] write name=tmp:t1wrote 5 bytes to tmp:t1
+   bytes=5
+  [SHELL] TOOL_EXEC bytes=7
+  [SHELL] TOOL_RESULT bytes=7
+  applied
+  tool run write tmp:t1 hello ok
+  [SHELL] tool done calls=1 runs=1 bytes=72
+
+  # the landing verify — the typed `cat` reads `hello`:
+  [SHELL] cmd=cat
+  hello  [SHELL] cat bulk_reads=1 chunked_equiv=1
+
+  # shell leg 2 — deny: `n` (rx byte=0x6e) -> verdict=deny ->
+  # refused confirm-denied; the dispatch never ran:
+  [SHELL] TOOL_CONFIRM proposed="rm tmp:t1"
+  assist-run: rm tmp:t1
+  confirm? [y/n]
+  n[CONSOLE] rx byte=0x000000000000006e
+  [SHELL] TOOL_CONFIRM verdict=deny
+  tool run rm tmp:t1 refused
+  [SHELL] tool done calls=1 runs=1 bytes=64
+  [SHELL] cmd=cat
+  hello  [SHELL] cat bulk_reads=1 chunked_equiv=1
+
+  # shell leg 3 — the forged confirm: tag refuses
+  # confirm-required BEFORE the gate (runs=0):
+  [SHELL] TOOL_REFUSED confirm-required
+  tool confirm:rm tmp:t1 refused
+  [SHELL] tool done calls=1 runs=0 bytes=56
+
+  # shell leg 4 — toolrep emits `run touch tmp:pad` three times:
+  # two real keystroke approvals (`touch: made` each), then the
+  # bound types and the turn closes:
+  [SHELL] TOOL_CONFIRM proposed="touch tmp:pad"
+  assist-run: touch tmp:pad
+  confirm? [y/n]
+  y[CONSOLE] rx byte=0x0000000000000079
+  [SHELL] TOOL_CONFIRM verdict=approve
+  [SHELL] TOOL_CONFIRM reparse=call
+  tool run touch tmp:pad ok
+  [SHELL] TOOL_CONFIRM proposed="touch tmp:pad"
+  assist-run: touch tmp:pad
+  confirm? [y/n]
+  y[CONSOLE] rx byte=0x0000000000000079
+  [SHELL] TOOL_CONFIRM verdict=approve
+  [SHELL] TOOL_CONFIRM reparse=call
+  tool run touch tmp:pad ok
+  [SHELL] TOOL_RUN used=2
+  [SHELL] TOOL_RUN bound=2
+  tool run touch tmp:pad refused
+  [SHELL] TOOL_RUN exhausted
+  [SHELL] tool done calls=3 runs=2 bytes=160
+
+  # the landing set — `t1` (5 bytes, still `hello`) and `pad`
+  # (0 bytes) named together:
+  [SHELL] cmd=ls
+  ...
+    t1                  5 bytes type=1
+    pad                 0 bytes type=1
+  [SHELL] ls ns=tmpfs entries=7
+
+  # shell leg 5 — a non-family verb refuses before bound/gate:
+  [SHELL] TOOL_CALL call="run kill 3"
+  [SHELL] TOOL_REFUSED tool-unsupported
+  [SHELL] TOOL_RESULT bytes=24
+  refused tool-unsupported
+  [SHELL] tool done calls=1 runs=0 bytes=56
+  [SHELL] cmd=quit
+
+ORDER_PAIRS: all honored — ask's verdict=no-path precedes the
+       shell's verdict=approve (NoConfirm's typed refusal precedes
+       the real gate's approval); ask's t22 emitted= precedes the
+       shell's first `tool` cmd (the spawned legs close before the
+       persistent client's); proposed= precedes verdict=approve
+       which precedes TOOL_EXEC on both clients (propose before
+       keystroke before dispatch); the second proposed= precedes
+       verdict=deny; TOOL_RUN used= precedes TOOL_RUN exhausted
+       (the bound types before the close marker); [ASK] exit
+       precedes the post-deny `cat`; cmd=quit precedes [SHELL]
+       parked.
+
+## Non-obvious leg notes
+- `n==1 && ans[0]==b'y'` is the only Approve shape — a bare
+  Enter, an `n`, a multi-byte line, an EOF: every non-`y` is Deny.
+  CONFIRM_LINE_MAX=8 bounds the readline; the prompt line itself
+  rides con_write+con_flush (no new op).
+- The gate's re-entry tag is GATE-BUILT, not model-built: on
+  Approve the gate emits `[[tool:confirm:<line>]]` which must
+  re-parse to the identical line (reparse=call) else
+  confirm-required — a `confirm:` the model writes itself is
+  refused outright (t20 + the shell leg: the wire never
+  authenticates).
+- tool-unsupported precedes bound+gate: `run kill 3` spends no
+  runs and shows no prompt — the family check is first.
+- run-bound precedes propose: the third `touch` proposal in the
+  toolrep leg never reaches the prompt — used=2 bound=2 refuse,
+  then TOOL_RUN exhausted closes the turn.
+- `runs=` counts only dispatch-attempted mutations (approve ->
+  exec_line): write=1 run, touch=2 runs; refused-at-gate legs
+  (deny, forged, unsupported) move calls, not runs.
+- `[SHELL] write name=tmp:t1wrote 5 bytes to tmp:t1` — the
+  shell's own write verb print and the cmd's completion text
+  share a serial line (the same interleave the typed path shows;
+  the bytes land under exec_line's dispatch, not a parallel arm).
+- TOOL_LIVE stays 0 — the 260k-class model emits prose (the G13
+  measured bound); the scripted emitters are the machinery legs.
+  Not hardware; TCG only.
+
+## Whitelist fallout (recorded verbatim for the architect)
+  The `| g17-assistant-mutate` row lands at `## U-ledger` END as
+  the FIRST lowercase `| g`-family row (the case-sensitive `| G`
+  family was already whitelisted; `| g` was not — the established
+  AI-pillar rows live under `## G-ledger` in
+  AI-PILLAR-ASSESSMENT.md). Fifty-two prior-lane pins assert
+  "only whitelisted families may follow my row" (or "my row is
+  last"): 50 now carry `|| <var>.starts_with("| g")` appended to
+  their successor chains; the FAMILIES-array pins (r_iommu_corr
+  19->20, r_iommu_rev1 21->22, r_lo_corr 22->23, r_urt_r1_corr
+  22->23) carry `"| g"`; the three lib.rs-mod whitelists
+  (r_iommu_r1_corr SUCCESSORS 6->7, r_urt_rev1 SUCCESSORS 2->3,
+  r_urt_r1_corr's last-mod assert -> positional+whitelist shape)
+  admit `pub mod r_g17;`. Every re-aim carries a `Re-aim
+  (ai-g17)` comment; no assert was weakened past whitelist
+  semantics.
+
+## Verbatim machine census (from track-g17-tcg.cmd.txt)
+  run 3 (the corrected-needle run — the machine verdict):
+  iter1_marker_chains=all_present_in_order (ARBVGCPXTSG17O)
+  iter1_order_pairs=all_honored
+  iter1_g17_crosscheck=matched (every leg's splice text verbatim
+       in its EMIT->TOOL_SPLICED window on BOTH clients)
+  iter1_g17_confirm_shown=7 iter1_g17_confirm_approve=3
+       iter1_g17_confirm_deny=1 iter1_g17_confirm_nopath=3
+       iter1_g17_confirm_reparse=3
+  iter1_g17_applied=3 (the anchored `^applied$` count — the
+       write + the two dispatched touches)
+  iter1_g17_refused_required=5 iter1_g17_refused_denied=1
+       iter1_g17_refused_bound=2 iter1_g17_refused_unsupported=2
+  iter1_g17_run_used_marks=2 iter1_g17_run_exhausted=2
+       iter1_g17_run_call_count=11 iter1_g17_confirm_call_count=2
+  iter1_ask_tool_call_count=24 iter1_ask_tool_exec_count=17
+       iter1_ask_tool_refused_code_count=1
+       iter1_ask_tool_spliced_count=24
+  iter1_shell_tool_call_count=7 iter1_shell_tool_exec_count=3
+       iter1_shell_tool_spliced_count=7
+       iter1_shell_tool_done_count=5
+  iter1_ask_exit_count=1 iter1_ask_save_count=1
+  iter1_exit_status=124 iter1_timeout_status=timed_out
+  iter1_log_sha256=3d315959bd8bcfa4361447d7dbb7f3e0027b81b
+       8d410dbf43b38a073d453ce1a
+  run 1 (serial evidence intact verbatim above; the runner's
+    OWN needles were wrong — four over-incremented EMIT-tag
+    chains + the unanchored `applied` counter; recorded):
+  iter1_marker_chains=BROKEN (G17 chain only — needles 2|/3|/
+       4|/5| on unique tag texts; all other chains
+       present_in_order)
+  iter1_order_pairs=all_honored
+  iter1_g17_crosscheck=matched (every leg's splice text verbatim
+       in its window on BOTH clients)
+  iter1_g17_confirm_shown=7 iter1_g17_confirm_approve=3
+       iter1_g17_confirm_deny=1 iter1_g17_confirm_nopath=3
+       iter1_g17_confirm_reparse=3
+  iter1_g17_refused_required=5 iter1_g17_refused_denied=1
+       iter1_g17_refused_bound=2 iter1_g17_refused_unsupported=2
+  iter1_g17_run_used_marks=2 iter1_g17_run_exhausted=2
+       iter1_g17_run_call_count=11 iter1_g17_confirm_call_count=2
+  iter1_g17_applied=12004 — POLLUTED by `[POLICY] AI policy
+       applied` lines (unanchored grep; the needle is now
+       `^applied$` — the true count is three: the write plus
+       the two dispatched touches; serial above shows them)
+  iter1_ask_tool_call_count=24 iter1_ask_tool_exec_count=17
+       iter1_ask_tool_refused_code_count=1
+       iter1_ask_tool_spliced_count=24
+  iter1_shell_tool_call_count=7 iter1_shell_tool_exec_count=3
+       iter1_shell_tool_spliced_count=7
+       iter1_shell_tool_done_count=5
+  iter1_exit_status=124 iter1_timeout_status=timed_out
+  iter1_log_sha256=4b28ba43e574a16a6ae66f7bbf93a054673f477
+       4018bfcec205a36bcee178733
+
+## Pins + suite
+- conformance/assist: grammar 19->24 + hostile-run legs +
+  c_tool_bounds re-derivations; `cargo check` clean standalone.
+- r01a-host baseline + r_g17 pins x11 (mutate-family dispatch
+  arms + run_verb_ok truth table, confirm-gate mechanism needles
+  incl. never-a-silent-mutation-path, parent_check census=13
+  uniform, bounds consts verbatim, typed refusals, R-AI-4
+  needles, ledger END + sidecar + runner shape, recount cells
+  246/146,500/570/135) + the 55 re-aimed prior-lane whitelists.
+- tools/check-abi-freeze.sh: PASS — manifest byte-identical
+  (client-side only, zero new ops).
+- kernel/src recount: byte-identical (git diff vs base = 0) —
+  the lane touched userland+shared only.
+- Honest bound: TOOL_LIVE may stay 0 — the 260k-class model
+  emits prose; machinery legs are the evidence (same posture as
+  G11/G13/G15).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+      kernel/tests/r01a-host/Cargo.toml --lib
+      -> test result: ok. 4051 passed; 0 failed; 19 ignored
+  cd ~/repos/veridian-os && RUST_MIN_STACK=16777216
+      cargo check -p shell -p userland_rt
+      -> Finished `dev` profile (clean)
+  cd /tmp && RUST_MIN_STACK=16777216 cargo check --manifest-path
+      conformance/assist/Cargo.toml
+      -> Finished `dev` profile (clean)
+  tools/check-abi-freeze.sh
+      -> PASS: frozen surface identical to committed manifest
