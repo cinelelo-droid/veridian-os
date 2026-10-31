@@ -1,0 +1,129 @@
+# a-v1-corr — the audit-vfs-1 corrective lane
+# lane: corr/a-v1 off hoplite/parion-f1e092d0 (base 333b4192 —
+#        implements the architect's dispositions on
+#        docs/audits/AUDIT-REPORT-VFS-TRACK-1.md; parallel lanes
+#        U14 (shell/ — disjoint), G14 (user/ask/ — disjoint),
+#        i2-corr (sched + syscall/mod.rs EXIT path — disjoint
+#        fn regions from this lane's reply-path edits))
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-a0875e4601124504911988acac9aa79c)
+BASE: hoplite/parion-f1e092d0 @ 333b4192
+BRANCH: corr/a-v1
+COMMITS: corr a-v1: ×1
+SCOPE: kernel/src/syscall/helpers.rs (narrow_reply_caps — the
+       reply-path SEND-only mint); kernel/src/syscall/mod.rs
+       (the SYS_REPLY_RECV arm runs it between resolve_send_caps
+       and the deposit); vfs_server/src/main.rs (fd >=
+       D3_VFS_MAX_FDS pre-bound on READ/READ_BULK/CLOSE/SEEK +
+       d3_wire_name_ok on OPEN/STAT);
+       crates/veridian-vfs-core/src/block_transport.rs (send_seek
+       clamps new_offset into 0..=byte_len);
+       tmpfs/src/main.rs (TFile/TFd generation u8→u32 +
+       saturating_add, CLOSE-arm SESS_STAGE fill, d3_wire_name_ok
+       on OPEN/CREATE/STAT/DELETE);
+       shared/src/d3_contract.rs (d3_wire_name_ok — the shared
+       wire-name bound); libveridian/src/ipc.rs
+       (ServiceName::is_wire_formed + info.length >= 5 on both
+       request decoders); registry/src/main.rs (dup-REGISTER →
+       status=6 NAME_TAKEN + the honest reply-mint comment);
+       kernel/tests/r01a-host/src/r_v1_corr.rs ×10 pins;
+       kernel/tests/r01a-host/src/r_v_audit1.rs re-aimed post-fix;
+       TRACK-U-NATIVE-USERLAND.md ledger row at END.
+VERDICT: dispositions-landed — A-V1-1 fixed kernel-internal
+       (zero wire change); A-V1-2/3/4/5/6/7 landed; the unregister
+       op is recorded verbatim as amendment-class; A-V1-8 stays
+       convention-only.
+
+AXIS EVIDENCE (all anchors re-derived at 333b4192):
+1. A-V1-1 — the LOOKUP mint was a dead declaration (the ABI
+   marshals only cap.object_ref; the kernel cloned the resolved
+   cap verbatim under a GRANT gate → every resolver held RW|GRANT
+   on the service door). The audit's suggested shape — the
+   registry pre-minting a WRITE-only child of the deposit — CANNOT
+   work: resolve_ipc_send_caps' transfer gate requires GRANT on
+   the resident cap, so a GRANT-less copy is undeliverable over
+   IPC. The mechanism landed: narrow_reply_caps
+   (kernel/src/syscall/helpers.rs) mints each resolved Endpoint
+   cap to rights ∩ {WRITE} via Capability::mint on the
+   SYS_REPLY_RECV arm (mod.rs ~:3511-3519), keeping the source's
+   cdt_node/cdt_gen so deposit_ipc_caps_transactional's derive
+   installs it as a proper CDT child. Delivered = SEND-only:
+   READ dropped → lookup_typed_cptr's Endpoint+READ recv gates
+   (SYS_RECV + SYS_REPLY_RECV) can never be satisfied — a
+   resolver can never sit on the service's receive side; GRANT
+   dropped → the IPC-transfer gate
+   ("capability missing GRANT right for IPC transfer") refuses
+   onward delivery AND mint()'s own GRANT precondition refuses
+   an in-domain remint — the door can never be re-deposited.
+   WRITE survives — the resolver's designed need (send/call on
+   the request door). The send-leg deposit stays verbatim:
+   a door deposited INTO a serving domain (REGISTER) must
+   arrive RW|GRANT so the domain can re-serve it — the transfer
+   gate is why. Zero wire words and zero reply-semantics
+   changed: kernel-internal mint, ABI-freeze PASS. The registry's
+   declared `rights: CapRights::WRITE` is now the truth the
+   kernel enforces — a re-aimed truth statement, not another
+   dead declaration.
+2. A-V1-2 — vfs's owns_fd arms (READ/READ_BULK/SEEK/CLOSE) now
+   bound `fd >= D3_VFS_MAX_FDS` before the +1 token arithmetic —
+   u64::MAX can no longer wrap to the fds[0;8] empty-slot
+   sentinel that contains(&0) would admit. tmpfs parity.
+3. A-V1-3 — send_seek clamps new_offset into 0..=byte_len
+   (positive overflow lands at flen, tmpfs's clamp parity);
+   the InvalidInput re-seek-0 serve arm stays as unreachable
+   defensive — same wire request, same landing spot.
+4. A-V1-4 — tmpfs generation is u32 + saturating_add: monotonic
+   per slot, so a stale fd's snapshot can never re-occur (the
+   u8 wrap at 256 claims that realigned stale bindings is gone).
+5. A-V1-5 — both registry request decoders bound
+   msg.info.length >= 5; the OP_REGISTER arm refuses a
+   duplicate name typed (status 6 = NAME_TAKEN — the status
+   alphabet is userspace-local, contract-internal). No
+   unregister op: a new registry op is amendment-class (the op
+   alphabet is contract-owned) — recorded verbatim, not landed.
+6. A-V1-6 — the wire-name bound (nonempty + NUL-padded + UTF-8
+   prefix) refuses interior-NUL `a\0x`/`a\0y` and non-UTF8 names
+   on every authority: shared d3_wire_name_ok (d3_contract.rs)
+   on tmpfs's OPEN/CREATE/STAT/DELETE + vfs's OPEN/STAT, and
+   ServiceName::is_wire_formed (ipc.rs) on both registry
+   decoders. to_str's first-NUL truncation stays as the key
+   form — raw-wire aliases can no longer reach it.
+7. A-V1-7 — tmpfs's D3_OP_CLOSE fills SESS_STAGE[idx] (the
+   m-U-6 vfs parity — staged read bytes die with the epoch).
+
+RESIDUALS (verbatim records):
+  - unregister op: NOT landed — amendment-class (a new op in the
+    registry alphabet is contract-owned). Carried.
+  - A-V1-8 assist namespace: stays convention-only per the
+    audit's own framing.
+  - narrow_reply_caps narrows only when the reply declares caps;
+    a reply with zero declared caps still delivers none (no
+    change).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → test result: ok. 3149 passed; 0 failed; 19 ignored
+      (+19 doctests) — baseline 3138 + r_v1_corr ×10 +
+      recount-drift tails (r42_2/r42_6 +39 LoC re-aimed per the
+      recount-row convention; r_i_rev2 END pin yielded to the
+      tolerated-followers shape; r_i1_corr's registry claim needle
+      kept verbatim)
+  tools/check-abi-freeze.sh → PASS (exit 0): "frozen surface
+      identical to committed manifest" — the kernel-internal mint
+      changed no wire word, op alphabet, or syscall surface
+      (zero manifest drift)
+  cargo check --target x86_64-unknown-none → clean:
+      veridian-kernel, veridian-shared, libveridian, registry,
+      tmpfs, vfs_server, veridian-vfs-proto
+  r_v_audit1 re-aim: the reproducer pins assert the post-fix
+      truth (delivered rights = deposited ∩ {WRITE}; fd bound
+      present on all four arms; send_seek clamp anchors;
+      generation u32 + saturating; length bounds + NAME_TAKEN;
+      wire-name sites; tmpfs stage-fill count 1→2)
+
+HOLD DISCHARGE: corrective lane — dispositions landed, records
+  written, the one amendment-class surface (unregister op)
+  recorded verbatim. Zero fabricated capability claims: every
+  rights claim is pinned at source-anchor level.

@@ -1,0 +1,219 @@
+# a-urt-corr — the audit-urt-1 corrective: every finding of
+# docs/audits/AUDIT-REPORT-URT-1.md discharged in userland only —
+# head/wc join the five already-bounded vfs_read_bulk consumers
+# (the folded short-Ok is the wire's io class, never a silent
+# hole), one '/'-name grammar gates all ten mutating+reading
+# verbs, exec_write's WRITE reply decodes through err_code_or_io,
+# assist_turn's capture bounds by TOKEN's declared byte len, both
+# STAT twins check the ty word, mem_collect's marker logs route
+# through the helper, and the fold doc names the Lapsed arm.
+# lane: corr/urt-1 off hoplite/parion-f1e092d0 (head 82db44f6 —
+#       post audit/urt-1 merge)
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-b837e9814a5c480cb158d7a1bddcda72)
+BASE: hoplite/parion-f1e092d0 @ 82db44f6
+BRANCH: corr/urt-1
+COMMITS: corr a-urt-corr: ×1
+SCOPE: shell/src/main.rs (cmd_head + cmd_wc `n < n_want` io-class
+       arm — the fs_copy/cmd_grep/scan_lines/u17_scan_lines shape
+       verbatim, `Ok(0) => break` gone; cmd_write/cmd_append/
+       cmd_rm `u14_parent_check` post-epoch-open pre-mutation +
+       fs_err_show refused arms; cmd_cp/cmd_mv dual-arg
+       `u14_parent_check` on both wire names before either side
+       resolves; fs_stat_typed + fs_stat_pair `fs_is_err(ty)`
+       arms — a lapse/sentinel type word takes the same typed
+       refusal the length word gets); userland_rt/src/toolcall.rs
+       (assist_turn `take = (bound - out.pulled).min(8)` — sink +
+       capture trim to TOKEN's declared len, pulled stays
+       8-granular; exec_write WRITE reply → err_code_or_io;
+       mem_collect's four MEM_SKIP/MEM_FAIL decodes →
+       err_code_or_io incl. the last inline guard — zero
+       unguarded d3_vfs_err_code / raw u64::MAX prints left);
+       userland_rt/src/lib.rs (vfs_read_bulk fold doc names the
+       Lapsed arm + the caller-recheck contract it stands on —
+       A-URT-1-1 FIXED-DOC); kernel/tests/r01a-host/src/
+       r_urt_corr.rs (new pins file) + lib.rs END +
+       r_urt_audit1.rs re-aims (all four finding tests assert
+       post-fix truth, A-3 note arm asserts fs_is_err(ty) both
+       twins, LoC cells TOOLCALL 2151 / SHELL 5740 / URT_LIB 682);
+       tools/run-u14-tcg.sh (sent.bin --extra-file sentinel-fold
+       fixture + '/'-name legs + markers); TRACK-U-NATIVE-
+       USERLAND.md (| a-urt-corr | row at U-ledger END);
+       docs/corr/URT-1-CORRECTIVE.md (report); init/src/loader.rs
+       (+spawn_pool.rs module-geometry comments — the lane's shell
+       surface grew shell.elf's real staging demand 58→63 slots,
+       over the declared 3700..3760 window which the relocated
+       spawn pool's base fences: the span re-declared at the
+       U11-freed old-pool band [1065,1128) — the demand's own edge,
+       zero headroom, per the vfs 600..643 precedent). kernel/src
+       byte-identical — the lane is userland+init-geometry only;
+       shared/ byte-identical (A-URT-1-6's stale "16 KiB" comment
+       stays under the freeze gate — DEFERRED, pin-visible).
+VERDICT: findings-fixed — all four dispositions landed.
+       F-URT-1-1 (minor → FIXED): cmd_head/cmd_wc carry
+       `if n < n_want { refused; u13_err(verb, D3_VFS_ERR_IO) }` —
+       the file's one convention the five sibling legs already
+       keep; the got==0 fold included. Census post-fix: 0 of 7
+       content-read vfs_read_bulk consumers delinquent (the 8th
+       call, cmd_tail's 1-byte probe, is A-4's documented-inert
+       marker leg).
+       F-URT-1-2 (nit → FIXED): u14_parent_check gates every
+       mutating+reading verb's wire name — write/append/rm
+       single-arg, cp/mv dual-arg = 12 call sites (was 5) —
+       same post-epoch-open pre-mutation order + `vfs epoch
+       released` cleanup the five already-gated verbs run;
+       refusal before any create/open of the '/'-carrying name,
+       so nothing half-lands. Success transcripts byte-identical;
+       blk image authors flat names only so gating cp/mv's src
+       arg can't refuse a legitimate read — refusing it is the
+       point.
+       F-URT-1-3 (nit → FIXED): exec_write's WRITE reply uses
+       err_code_or_io — typed ERR replies still report their
+       code; lapse/garbage answers report D3_VFS_ERR_IO like the
+       file's eight sibling sites. No `d3_vfs_err_code` under
+       `fs_is_err` remains in the file.
+       F-URT-1-4 (nit → FIXED): assist_turn captures
+       min(8, bound - pulled) bytes — `sink(&b[..take])` +
+       `for &byte in &b[..take]`; the tail word's ≤7 stage-pad
+       bytes stay pad, never emission content; pulled stays
+       word-granular (the pull moves words — the bound only
+       trims what lands). Same min-trim shape mem_collect's
+       `(got * 8).min(cap)` carries.
+       Notes (A-URT-1 ×9): A-1 FIXED-DOC (fold doc names Lapsed
+       + the recheck contract — typing the fold rejected, the
+       doc's own reasoning: honest bytes + recheck is the file's
+       one convention); A-2 DOCUMENTED-INERT (no-provenance
+       zeroing honest — word0+words wire, bounded to caller's
+       ep); A-3 FIXED (fs_is_err(ty) in BOTH STAT twins); A-4
+       DOCUMENTED-INERT (Ok(0) → probe[0]≠'\n' → skip_first=true
+       — the safe arm, `-? earlier` marker already bounds the
+       consequence); A-5 DOCUMENTED-LATENT (no second writer on
+       the flat fabric; wrapped window rides typed-refusal arms);
+       A-6 DEFERRED (shared/ freeze — comment-only fix is still
+       a shared byte; pin keeps the stale comment visible); A-7
+       DOCUMENTED-INERT (deadline-armed per NEXT, provider-
+       honesty-bound, `+? more`/wire-ambiguity markers record);
+       A-8 DOCUMENTED-ABSENT (no expansion machinery — `export`
+       appears nowhere; pin-asserted); A-9 FIXED (mem_collect
+       decodes ×4 → err_code_or_io + last inline guard
+       uniform).
+
+AXIS EVIDENCE (all anchors re-derived at 82db44f6):
+1. Host pins — kernel/tests/r01a-host/src/r_urt_corr.rs: the
+   bulk-consumer census (fs_copy/cmd_grep/scan_lines/
+   u17_scan_lines `n < want`, u17_read_bytes `got >= n`,
+   head/wc `n < n_want` — zero delinquent; tail probe's
+   documented-inert 1-B arm kept), the 10-verb/12-site
+   u14_parent_check census + unchanged gate shape
+   (contains('/') → err not-found), exec_write's
+   err_code_or_io conversion, assist_turn's len-bound capture
+   (no `sink(&b)` left), fs_is_err(ty) in both STAT twins,
+   mem_collect's gated decodes (no unguarded decode / raw
+   u64::MAX), the fold doc's Lapsed naming, the inert-shape
+   anchors (A-2 zeroing / A-4 probe / A-5 saturating arms /
+   A-7 usize::MAX legs), A-6 frozen + A-8 absent-surface,
+   report dispositions (all finding + note ids + verdicts),
+   `| a-urt-corr |` ledger row at END (successor-whitelist),
+   sidecar fields, kernel/src recount 248/145,933 unchanged,
+   the audit report immutable.
+2. Source shape — the fix reuses only the file's own arms:
+   `n < n_want → u13_err(..., D3_VFS_ERR_IO)` is fs_copy/
+   grep verbatim; `u14_parent_check` is the gated verbs' own
+   helper, called at the same point (post-fs_open, pre-wire)
+   with the same cleanup; `err_code_or_io` is a-d3-corr's
+   own helper; the `.min(8)` trim is mem_collect's own
+   `(got * 8).min(cap)` shape. Zero new wire code, zero new
+   refusal class — `shared/` byte-identical.
+3. TCG — see GATES. The u14 runner gains the sentinel-fold
+   leg (sent.bin: 24 B, second word 0x35 LE — the pull
+   classifies it Sentinel mid-window → Ambiguous{got=1} →
+   Ok(8) < want → `wc`/`head` surface `err code=12`/`err io`,
+   never a holed count) and the '/'-name legs (write/cp/mv/
+   rm/append on `tmp:a/b` → `err code=5`/`err not-found` at
+   the client gate — pre-fix they carried '/' verbatim).
+4. Mechanical recount — kernel/src 248 files / 145,933 LoC,
+   byte-identical to the audited cell; the lane moves only
+   shell/+userland_rt/ LoC (SHELL 5641→5740, TOOLCALL
+   2134→2151, URT_LIB 677→682 — all pin cells re-aimed).
+
+PINS: kernel/tests/r01a-host/src/r_urt_corr.rs — discharge
+  census + FIXED anchors + lane artifacts (above). Re-aims at
+  equal-or-greater strength per convention: r_urt_audit1
+  (f_urt_1_1 → `n < n_want` present + `Ok(0)=>break` absent;
+  f_urt_1_2 → 10-verb census uses==12; f_urt_1_3 →
+  err_code_or_io(r) + no unguarded decode; f_urt_1_4 →
+  `sink(&b[..take])` + `!sink(&b)`; A-3 note arm →
+  fs_is_err(ty) both twins; census LoC cells to post-fix).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    → test result: ok. 3916 passed; 0 failed; 19 ignored
+    (zero fallout — `| a-` family whitelisted)
+  tools/check-abi-freeze.sh → PASS: frozen surface identical
+    to committed manifest (verbatim — shared/ byte-identical)
+  cargo check -p veridian-kernel → Finished dev profile,
+    warnings pre-existing baseline (524 — unchanged class)
+  cargo check -p shell -p userland_rt → clean
+  bash -n tools/run-u14-tcg.sh → syntax clean
+  TCG (run-u14-tcg.sh):
+    run1 /tmp/u14-urt-tcg — iter1 exit=124 timed_out
+    marker_chains=BROKEN: [loader] staging demand 63 exceeds
+    declared span 3700..3760; denied — the shell domain never
+    spawned (chains A/R/T/S broken). REAL bound, not
+    environmental — the fix grew shell.elf (58 PT_LOAD + 4
+    stack + 1 DDENV = 63, measured off the built ELF) past its
+    declared 60-slot stage span, which the relocated spawn
+    pool fences at 3760. Per the vfs 600..643 convention the
+    span re-declared at the surveyed-vacant U11-freed band
+    [1065,1128); span pins re-aimed (r29_5 disjoint windows,
+    r36_2 span bounds, r28_1 occupied table, +r_urt_corr
+    relocation census).
+    run2 /tmp/u14-urt-tcg2 (re-aimed span) — iter1 exit=0
+    chains=A!RBVGCPXTSO!: shell spawned and parked; every
+    a-urt-corr leg produced its typed refusal on the wire —
+    write/cp/mv/rm/append `tmp:a/b` → `err code=5 tag=not-found`
+    @4433/4487/4517/4553 (+writes @4393), `wc sent.bin` →
+    `err code=12 tag=io` @4592, `head sent.bin` →
+    `err code=12 tag=io` @4626. A broken on the
+    `assistant.elf'` marker — serial interleave (`assistant.elf
+    [VBLK]` fused); the three `name=a/b` pairs unresolved on
+    stale needles (mid-run script edit; evidence verified
+    present at the line numbers above).
+    run3 /tmp/u14-urt-tcg3 (--skip-build, same image) —
+    iter1 exit=0 chains=ARBVG!CPXTSO!: chain A now present;
+    ALL 7 a-urt-corr order pairs present_in_order —
+    `write name=tmp:a/b`→`err code=5`@3776/3778,
+    `cp src=tmp:a/b`→`err code=5`@3821/3823,
+    `mv src=tmp:a/b`→`err code=5`@3861/3863,
+    `rm name=tmp:a/b`→`err code=5`@3891/3893,
+    `append name=tmp:a/b`→`err code=5`@3932/3934,
+    `wc name=sent.bin`→`err code=12`@3963/3966,
+    `head name=sent.bin`→`err code=12`@4007/4018 — quit→parked
+    in order. G broken — the assistant's ASSIST_REGISTERED/
+    serving markers absent (register leg didn't emit this
+    boot; the domain itself ran WGT_STAGED/MODEL_OK/T0-T5/
+    generation — the same TCG registry-timing flake class the
+    a-d3-corr sidecar names); 1/38 pair unresolved on a
+    serial-interleaved `mv: moved` full-text (the partial
+    marker found — cosmetic, not a leg the lane touched).
+    VERDICT: both findings exercised on the live TCG wire —
+    F-URT-1-2's gate refuses `err not-found` pre-wire at all
+    five newly-gated verbs; F-URT-1-1's `n < want` recheck
+    surfaces `err io` on the sentinel-folded file, never a
+    holed count.
+
+HOLD DISCHARGE: corr: every finding of the audit-urt-1 report
+  dispositioned — the sanctioned shapes landed (n<want arms,
+  uniform parent check, helper conversion, len-bound capture)
+  plus the two FIXED notes (A-3 ty check, A-9 gated decodes)
+  and the FIXED-DOC (A-1). A-6 stays DEFERRED under the
+  freeze gate, pin-visible. Reproducer pins cover refuses +
+  legit paths; the sentinel fold is TCG-exercised via the
+  staged sent.bin. The lane's own TCG gate surfaced one real
+  bound the audit didn't list — the grown shell ELF out-ran
+  its declared stage span — discharged by the surveyed-vacant-
+  band relocation (init/ only, kernel/src untouched). Sidecar
+  + ledger row at END; no PR —
+  pushed for the architect's merge.

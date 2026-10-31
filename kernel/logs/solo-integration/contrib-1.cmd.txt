@@ -1,0 +1,87 @@
+# contrib-1 — the contribution experience (doc lane)
+# lane: contrib/1 off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-44666b2f0c2a4591be9e3acb33c29b29)
+BASE: hoplite/parion-f1e092d0 @ 828acc3b (ai/g-corr-3 merged)
+BRANCH: contrib/1
+COMMITS: contrib-1: ×2
+SCOPE: CONTRIBUTING.md (new, repo root), docs/README.md (new —
+       two-level index), README.md (pointer block only, ≤15 lines),
+       kernel/tests/r01a-host/src/r_contrib.rs + lib.rs mod
+       registration, this sidecar.
+
+GATES re-derived at HEAD (each run verbatim, not prose):
+  cargo check -p veridian-kernel --target x86_64-unknown-none:
+    clean (528 warnings, future-incompat note on core — the pinned
+    toolchain's known posture)
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell -p tmpfs --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx:
+    clean
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm:
+    clean
+  python3 tools/manifest.py check:
+    PASS — "all 14 expected members declared"
+  python3 tools/manifest.py members: 18 rows
+    (init + 7 services incl. optional assistant + 10 programs)
+  tools/check-abi-freeze.sh:
+    PASS — "frozen surface identical to committed manifest" (exit 0)
+  tools/run-userland-tcg.sh --help: usage + flags print clean
+  qemu-system-x86_64 --version: 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+  host suite (neutral cwd /tmp,
+    RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml):
+    2934 passed / 0 failed / 19 ignored + 19 doctests
+    — exactly the ≥2934 floor; r_contrib pins stack on top
+  tools/run-userland-tcg.sh --log /tmp/contrib-1-boot.log
+    --esp /tmp/contrib-1-esp: REAL TCG boot run to scripted session —
+    iter1_marker_chains=all_present_in_order (chains
+    ARBVGCPXTSD1D2D3YFHKO), 18/18 order pairs honored, designed
+    exit_status=124 (timed_out — the session parks live, never
+    exits), runner exit_status=0, log
+    sha256=0af066611391b2403378eb1ddee418b160b45d80de23eb7f85b59ec6e2ac8f2a,
+    21 scripted shell commands answered, manifest 18 members / 17
+    staged ELFs.
+
+DOC-TRUTH found during verification (recorded verbatim, not fixed —
+lane 42.3 owns release tooling):
+  * tools/release.sh ABSENT at HEAD — CONTRIBUTING.md's tools/ entry
+    names "runners + manifest + release + navi33" per the architect's
+    map, but release.sh is 42.3's file and does not exist yet. The doc
+    lists only what exists; the absent path is recorded here.
+  * kernel/virtio-blk-driver/ does NOT exist — real path is
+    crates/virtio-blk-driver/ (the architect's map named the kernel/
+    path verbatim; r42-2's sidecar recorded the same). CONTRIBUTING.md
+    names crates/ and flags the older kernel/ spelling as stale.
+  * tools/manifest.py has no --help — verbs are exactly
+    members|check; the doc documents both, not --help.
+  * .github/workflows/ contains ONLY abi-freeze.yml — the doc's CI
+    claim is limited to that file (freeze-guard + abi-gates-pins
+    jobs), nothing else asserted.
+  * manifest.py "check" reports "14 expected members" while
+    "members" lists 18 rows — EXPECTED is the required minimum
+    roster; the extra members (bench, bulkread, fsbind, fsprobe,
+    pmprobe, +1 service) are declared on top. Doc says the declared
+    roster, not a count.
+
+DELIVERABLES:
+  CONTRIBUTING.md — what/build/run + the five-bullet honesty
+    doctrine + lane mechanics + repo map + "## Contrib ledger"
+    at END (one contrib-1 row).
+  docs/README.md — two-level index: user-facing vs
+    normative/internal; pinned surfaces (ABI-FREEZE-1.0, R0_14_*,
+    R0_13_PLATFORM_MATRIX) vs living state docs (HYPERVISOR_STATE,
+    IOMMU_STATE — "Atualizar quando" tails) explicitly marked.
+  README.md — Contributing + Docs map pointer block (≤15 lines)
+    inserted ahead of "## Boot it"; the rest of README untouched.
+  kernel/tests/r01a-host/src/r_contrib.rs — 8 structural pins;
+    `pub mod r_contrib;` registered at END of the lib.rs mod list.
+
+NEVER TOUCHED: userland_rt/, shell/, user/ask, conformance/assist/,
+  tmpfs/ docs (G12 lane), tools/release.sh (42.3 lane), any
+  docs/ring0/ normative text, PLAN-PHASE*.md ledgers, AI-PILLAR /
+  TRACK-U ledgers, manifest/userland.toml, conformance/*. No
+  `cargo fmt --all`; no PR — branch pushed for the architect to merge.

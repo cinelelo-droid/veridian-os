@@ -1,0 +1,166 @@
+TIMESTAMP: 2026-09-24T02:45Z
+RUNNER: devin session devin-b8387a43194240b4922056305fc3c426 (review lane)
+BASE: hoplite/parion-f1e092d0 @ df3a8f6b (merged tip)
+BRANCH: review/lo-1
+COMMITS:
+  review lo-rev-1: ×14 — pins r_lo_rev1.rs at lib.rs END, report
+  docs/reviews/REV-LO-1.md, `| lo-rev-1 |` row at ## U-ledger END,
+  this sidecar.
+SCOPE: adversarial + fidelity review of `corr a-lo-corr`
+  (docs/corr/LEFTOVER-1-CORRECTIVE.md; corrective ed75cd27, merge
+  0cfda761). Read-only on kernel/src, user/, init/, bootloader/,
+  shared/ — reported, never fixed. Edits: r_lo_rev1.rs, lib.rs END
+  mod, REV-LO-1.md, TRACK-U row, this sidecar.
+METHOD: mechanical re-derivation on merged truth — literal censuses
+  over kernel/src, gate-ordering positions inside load_elf, belt
+  ordering in both map fns, deletion ref census, registry/init/
+  vision/libveridian machinery verification, TCG sidecar markers vs
+  bound arms, band-budget preexistence by -S history, pin fidelity
+  by needle-vs-body re-verification.
+
+AXIS EVIDENCE (abbreviated; full table in REV-LO-1.md):
+  1 bound-is-one-constant: elf.rs:52 derives user_range.rs:4;
+    abi.rs:483 aliases; kernel-wide `0x8000_0000_0000_0000`=0,
+    `0x0000_7FFF_FFFF_FFFF`=1; `1 << 63` only in svm/vmx/
+    intel_encoding bitfields; helpers.rs:85/133/144 + mod.rs:2860/
+    5277/5286 all consume the alias. PASS.
+  2 whole-extent: gate order verified positionally inside load_elf
+    (filesz>memsz:238 < memsz==0:242 < seg_end_file:246 <
+    start>=LIMIT:256 < checked_add:261 < end>LIMIT:262 < flags:267 <
+    wrap:270 < reserved:284 < num_pages:290 < capacity:335 <
+    alloc:343); e_entry bound:401 + span:405. PASS.
+  3 every-consumer: belt `PageFlags::USER && pml4_index()>=256`
+    verbatim at vmm.rs:483-485 and :602-604, before the table walk
+    in both; map_page delegates :547; unmap/translate/inspect take
+    pre-bounded VAs; loader map sites all at consts <2^47; PML4
+    256-511 verbatim copy at loader/mod.rs:115-121 is why the belt
+    is load-bearing — and it is present. PASS.
+  4 object/ deletion: dir absent; `mod object` absent; kernel-wide
+    refs to kernel_object/ObjectHeader/next_object_id/crate::object
+    = 0. PASS.
+  5 minors + notes: F-LO-1-2..10 all at sanctioned shapes; 9 notes
+    honest (match audit owner suggestions); band-budget arm
+    (init/src/loader.rs:892-898) precedes probe mint (:1009-1031) —
+    caveat is genuine preexistence (phase29 d05e0190). PASS.
+  6 TCG honesty: sidecar a-lo-corr.cmd.txt carries both bound-arm
+    refusals verbatim (hole-start + extent-cross) + panic chain +
+    preexisting-PF disclosure + band-budget caveat. PASS.
+  7 fidelity: r_lo_corr needles verified in real fn bodies; recount
+    cell (246,146_500) matches mechanical recount at merged close.
+    PASS.
+
+PINS: kernel/tests/r01a-host/src/r_lo_rev1.rs — 14 tests; `pub mod
+  r_lo_rev1;` at lib.rs END.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+
+VERDICT: SOUND — 0c/0M/0m/0n; no findings filed.
+
+GATE RESULTS (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  … test result: FAILED. 3995 passed; 53 failed; 19 ignored;
+    0 measured; 0 filtered out — all 14 r_lo_rev1 pins pass; the 53
+    failures are ALL the expected successor-whitelist fallout: `| lo`
+    is a new ledger family + `pub mod r_lo_rev1;` lands at lib.rs
+    END, and every prior lane's frozen whitelist predates both
+    (recorded not re-aimed; the architect's merge admits the family).
+
+  Failed tests (verbatim enumeration):
+
+    r_arch_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_boot_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_cap_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_cap_rev1::tests::rev_ledger_row_at_end
+    r_cnode_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_iommu_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_iommu_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_iommu_r1_corr::tests::corr_report_ledger_row_and_sidecar_present
+    r_iommu_r1_corr::tests::rev1_and_sibling_pins_re_aimed
+    r_iommu_rev1::tests::report_shape_verdict_ledger_sidecar
+    r_ipc_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_rev1::tests::rev1_ledger_row_at_end_whitelist_propagation_and_sidecar
+    r_lo_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_lo_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_mem_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_mem_r1_corr::tests::position_ledger_and_sidecar
+    r_mem_rev1::tests::ledger_row_at_end_and_sidecar
+    r_plat_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_sys_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_corr1::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_tcb_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_tcb_corr::tests::corr_report_ledger_row_and_sidecar_present
+    r_tcb_r1_corr::tests::corr_report_ledger_row_and_sidecar_present
+    r_tcb_rev1::tests::report_ledger_row_and_sidecar
+    r_ulib_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_urt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_urt_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_urt_rev1::tests::report_ledger_sidecar_and_last_mod
+    r_virt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_r1_corr::tests::position_ledger_and_sidecar
+    r_virt_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_vmm_audit1::tests::ledger_row_at_end_and_sidecar_fields
+
+  Panic classes (verbatim representatives):
+
+  (a) ledger whitelist, ~49 pins —
+      e.g. r_lo_corr::tests::ledger_row_at_end_and_sidecar_fields
+      panicked at src/r_lo_corr.rs:582:17:
+      "ledger row after a-lo-corr not whitelisted: | lo-rev-1 | …"
+      (the frozen FAMILIES sets carry no `| lo` family)
+
+  (b) mod-successor whitelist —
+      r_iommu_r1_corr::tests::rev1_and_sibling_pins_re_aimed
+      panicked at src/r_iommu_r1_corr.rs:337:13:
+      "unexpected mod after r_iommu_r1_corr: pub mod r_lo_rev1;"
+      (same class as urt-1's recorded fallout)
+
+  (c) position/last-row phrasing — a few pins word it differently:
+      r_mem_corr.rs:546 "an unexpected U-ledger row follows
+      a-mem-corr: \"| lo-rev-1 | …\""; r_virt_rev1/r_virt_r1_corr/
+      r_ulib_rev1 same shape; r_urt_rev1.rs "row after urt-rev-1
+      not whitelisted" (4-family set ["| audit-","| a-","| u","| urt-"]).
+
+  All 14 r_lo_rev1 pins pass; baseline was 4033/0/19 GREEN before
+  this lane's row+mod (the prior documented stale-literal fallout
+  from audit-plat-1's merge is settled). The architect's next
+  corrective re-aims the tripped pins; per review-lane convention
+  this lane does NOT re-aim other lanes' pins — fallout is recorded,
+  not fixed.
+
+$ tools/check-abi-freeze.sh
+  PASS: frozen surface identical to committed manifest
+  (byte-identical; this lane touches no shared/ bytes by mandate)
+
+RECOUNT (merged truth, canonical commands):
+  find kernel/src -name '*.rs' | wc -l                → 246
+  find kernel/src -name '*.rs' -exec cat {} + | wc -l → 146500
+  grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src | wc -l
+    → 570
+  grep -rhc 'asm!' kernel/src --include='*.rs' | paste -sd+ | bc
+    → 135

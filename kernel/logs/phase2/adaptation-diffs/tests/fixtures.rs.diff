@@ -1,0 +1,37 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/fixtures.rs	2026-07-15 13:38:33.563210500 +0100
++++ kernel/tests/r01a-host/src/pm_tests/fixtures.rs	2026-08-15 16:50:36.142275700 +0100
+@@ -1,25 +1,25 @@
+ //! Positive and malformed synthetic fixture matrix (P1-R5).
+ 
+-use veridian_platform_model::attributes::{
++use crate::platform::attributes::{
+     ArchitectureClass, BusClass, DeviceCapabilities, DeviceClass, DeviceLocator, EnabledState,
+     MemoryAttributes, MemoryKind,
+ };
+-use veridian_platform_model::canonical::CanonicalSnapshot;
+-use veridian_platform_model::node::{
++use crate::platform::canonical::CanonicalSnapshot;
++use crate::platform::node::{
+     BusNode, CpuNode, DeviceNode, FirmwareNode, MemoryRegionNode, NodeKind, PlatformNode,
+ };
+-use veridian_platform_model::provenance::{FirmwareSource, Provenance};
+-use veridian_platform_model::relation::{Relation, RelationKind};
+-use veridian_platform_model::synthetic::acpi_like;
+-use veridian_platform_model::synthetic::device_tree_like;
+-use veridian_platform_model::synthetic::fixtures::{
++use crate::platform::provenance::{FirmwareSource, Provenance};
++use crate::platform::relation::{Relation, RelationKind};
++use crate::platform::synthetic::acpi_like;
++use crate::platform::synthetic::device_tree_like;
++use crate::platform::synthetic::fixtures::{
+     self, ACPI_LIKE_NODES, ACPI_LIKE_RELATIONS, COMPREHENSIVE_NODES, COMPREHENSIVE_RELATIONS,
+     DEEP_HIERARCHY_NODES, DEEP_HIERARCHY_RELATIONS, MINIMAL_NODES, MINIMAL_RELATIONS,
+     VIRTUAL_PLATFORM_NODES, VIRTUAL_PLATFORM_RELATIONS, WIDE_HIERARCHY_CHILDREN,
+     WIDE_HIERARCHY_NODES, WIDE_HIERARCHY_RELATIONS, WITHOUT_IOMMU_NODES, WITHOUT_IOMMU_RELATIONS,
+     WITHOUT_NUMA_NODES, WITHOUT_NUMA_RELATIONS,
+ };
+-use veridian_platform_model::{GraphId, PlatformError, PlatformGraphBuilder};
++use crate::platform::{GraphId, PlatformError, PlatformGraphBuilder};
+ 
+ fn p() -> Provenance {
+     Provenance::synthetic(0, 0)

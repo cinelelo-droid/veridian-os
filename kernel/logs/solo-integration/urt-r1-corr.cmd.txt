@@ -1,0 +1,125 @@
+# urt-r1-corr — the REV-URT-1 corrective: discharges
+# docs/reviews/REV-URT-1.md (verdict REVISE — 0c/0M/2m/1n — all six
+# a-urt-corr claims verified on merged source, three escapees filed)
+# on hoplite/parion-f1e092d0 tip a551a96d (the review merge — the
+# tree already carries U.20's 1340..1405 relocation, so F-1/F-2 land
+# as verify + disposition and F-3 gets the sanctioned source fix).
+# lane: corr/urt-r1 off hoplite/parion-f1e092d0 (head a551a96d)
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-a406a2cbb91b4924a817a935179c3f49)
+BASE: hoplite/parion-f1e092d0 @ a551a96d
+BRANCH: corr/urt-r1
+COMMITS: corr urt-r1-corr: ×1
+SCOPE: docs/corr/URT-REV-1-CORRECTIVE.md — small lane: assistant/ +
+       user/ + docs only (kernel/src untouched, shared/
+       byte-identical). F-URT-REV-1-3 FIXED — assistant::stream_fetch
+       (weights-stream gated) classifies the pull like the shell's
+       seven bounded sites: `Ok(got) if got < want => return Err(
+       D3_VFS_ERR_IO)` ahead of the fill arm — refuse TYPED, not
+       truncate (the fetch leg is strictly sized — Pulled::read_at
+       refuses `end > len` and clamps want to the file remainder
+       pre-fetch — and Result<(), u64> expresses no partial fill);
+       tree-wide pull-site census clean (assistant: 1 raw
+       vfs_read_bulk + 3 pull_bounded drains; user/: 1 raw
+       vfs_read_bulk = bulkread's deliberately over-want clamp leg
+       — served= marker + per-word PATTERN verify — documented-
+       benign; fetch/filereader pull_bounded only; bulkread's
+       pull legs bounded/hand-classified). F-URT-REV-1-2 VERIFIED
+       FIXED at merge — u5_spawn SHELL_STAGE_LIMIT=1405, prose
+       narrates 1340..1405, 3760 legitimately stays
+       SPAWN_POOL_BASE. F-URT-REV-1-1 DISCHARGED (doc-honesty
+       half) — span cell base:1340,limit:1405 exactly once; freed
+       3700..3759 band has no silent occupier (vm-pager transient
+       init-image window = freed-for-revalidation, not reclaim;
+       LLM floors cap 3696; pool owns 3760+); init/src docs narrate
+       the real chain 944 → 3700..3760 → 1065..1128 → 1340..1405
+       (spawn_pool's stale "re-occupies its first 63 slots" splice
+       removed — comment-only, inside F-1's discharge mandate);
+       vm-pager leg revival carried as a note (userland wiring
+       decision — out of scope). kernel/tests/r01a-host/src/
+       r_urt_r1_corr.rs ×7 pins; `pub mod r_urt_r1_corr;` at END of
+       lib.rs; r_urt_rev1 residuals re-aimed at equal-or-greater
+       strength (all `Re-aim (urt-r1-corr)` marked: F-3 pin →
+       classified-shape asserts + ordering — the old
+       `filled += got` needle was vacuous post-fix; F-2 pin
+       renamed for the discharged state; last-row/last-mod asserts
+       → whitelisted-successor shape; module doc honest);
+       r_iommu_r1_corr SUCCESSORS +1; one `| urt-r1-corr |` row at
+       END of ## U-ledger (the `| u` family is whitelisted in the
+       canonical sets).
+AXIS EVIDENCE: every discharge re-derived against HEAD code, not the
+       review's claim text.
+       Axis 1 (F-3 fix shape): assistant/src/main.rs stream_fetch —
+         `match userland_rt::vfs_read_bulk(ep, fd, want,
+         &mut dst[filled..])` arms `Ok(got) if got < want =>
+         return Err(D3_VFS_ERR_IO)` / `Ok(got) => filled += got as
+         usize` / `Err(code) => return Err(code)` — classify arm
+         precedes fill arm; doc names the strictly-sized premise +
+         no-truncate typing. assist_engine/decode/src/weights.rs
+         Pulled::read_at: `end > len` refuses pre-fetch, `want =
+         min(len - off, win.len())` clamps — every fetch strictly
+         inside the file.
+       Axis 2 (census): grep-verified tree-wide —
+         `vfs_read_bulk(` ×1 in assistant/ (stream_fetch), ×1 in
+         user/ (bulkread:426 clamp leg, `(D3_BULK_MAX * 2) as u64`
+         over-want + `served=` + PATTERN verify); `pull_bounded(`
+         ×3 assistant, ×1 bulkread(served legs)+fetch+filereader;
+         bulkread hand-classifies `PullWord::Sentinel |
+         PullWord::Lapsed => break` (:193). No other raw
+         read_bulk/pull consumers.
+       Axis 3 (F-2 cells): u5_spawn.rs :162 `SHELL_STAGE_LIMIT:
+         u64 = 1405` + prose :22/:137/:156 narrate the U.20 band;
+         `SHELL_STAGE_LIMIT = 3760` and "3700 stage base" absent;
+         spawn_pool.rs SPAWN_POOL_BASE=3760 stands.
+       Axis 4 (F-1 cells): loader.rs `stage_span: SlotSpan {
+         base:1340, limit:1405 }` exactly once; spec comment
+         narrates 944..999 → 3700..3760 → 1065..1128 → 1340..1405
+         verbatim; no base:3700..3759 cell anywhere in init/src;
+         main.rs VM_PAGER_INIT_IMAGE_FRAME_BASE=3700 minted +
+         revoke_init_image_frames revoked (transient); spawn_pool
+         prose post-fix narrates re-surveyed-and-stays-vacant.
+PINS: kernel/tests/r01a-host/src/r_urt_r1_corr.rs — 7 tests
+       (f_urt_rev_1_3_stream_fetch_classifies,
+       f_urt_rev_1_3_pull_site_census,
+       f_urt_rev_1_2_stage_limit_1405_and_prose,
+       f_urt_rev_1_1_span_cell_and_freed_band,
+       rev1_residual_pins_re_aimed,
+       report_ledger_sidecar_and_last_mod,
+       recount_cells_merged_truth); `pub mod r_urt_r1_corr;` LAST in
+       kernel/tests/r01a-host/src/lib.rs.
+
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+... test result: ok. 4022 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.81s
+
+$ tools/check-abi-freeze.sh
+... PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+... Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.80s
+    (warnings pre-existing baseline; no errors)
+
+$ cargo check -p assistant --features weights-stream
+... Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.77s
+    (the F-3 fix compiles under its feature gate)
+
+RECOUNT (mechanical, this tree — kernel/src untouched by this lane):
+$ find kernel/src -name '*.rs' | wc -l
+246
+$ find kernel/src -name '*.rs' -exec cat {} + | wc -l
+146500
+$ grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src | wc -l
+570
+$ grep -rhc 'asm!' kernel/src --include='*.rs' | paste -sd+ | bc
+135
+Merged truth 246/146,500/570/135 — carried verbatim (no kernel/src
+bytes changed, no waterfall).
+
+VERDICT: all three REV-URT-1 escapees discharged — F-3 FIXED (typed
+       classification + clean census), F-2 verified FIXED at merge,
+       F-1 doc-honesty half discharged + vm-pager revival carried as
+       a note. TCG leg not run: the weights-stream path is not
+       TCG-reachable (ai-g16: ~85s/token stories260k, ~110min/token
+       135M class under TCG — outside budget); proven by host pins +
+       feature-gated check. TCG-only evidence, never hardware.
