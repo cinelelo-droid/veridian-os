@@ -1,0 +1,184 @@
+# Hardening Findings — Agente B
+
+Data de início: 2026-09-01
+Worktree: C:/Users/leo1l/veridian-hardening-B-wt
+Branch: hardening-B
+Base: 09b9c914e08496c3efd773bd0519f7246d955074
+
+## Imprescindíveis acumulados para Phase 6
+- Finding #1 — `map_iova` IOVA/HPA overflow
+- Finding #2 — `unmap_iova` IOVA overflow
+- Finding #3 — `allocate_table_block` order/bytes overflow
+
+## Notas de ambiente (ENV-NOTE)
+- Testes `r01a-host` só compilam no Windows se `.cargo/config.toml` global do
+  worktree não ativar `build-std` (o crate usa `std`). Durante a sessão o
+  config é temporariamente esvaziado, depois restaurado. NUNCA terminar sessão
+  com `.cargo/config.toml` modificado.
+
+## Findings
+
+## Finding #1
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/iommu/mod.rs:316-323
+- **Escopo:** iommu
+- **Severidade:** CRÍTICO
+- **Categoria:** memory-safety
+- **Descrição:** `map_iova` (iommu-program) verifica `hpa.0.checked_add(len)` mas não `iova.0.checked_add(len)` antes de mapear.
+- **Evidência:** `let _end = hpa.0.checked_add(len).ok_or(IommuError::AddressOverflow)?;` seguido de `Iova(iova.0 + page * PAGE_SIZE)` em `map_domain_range`.
+- **Impacto:** IOVA + page*PAGE_SIZE pode overflow silencioso em release; o slpt_leaf apenas rejeita se o valor for > 48 bits. Um iova como `u64::MAX - PAGE_SIZE + 1` faz wrap para baixo e pode mapear uma IOVA abaixo da janela autorizada, bypassando a authority gate.
+- **Correção proposta:** Adicionar `iova.0.checked_add(len).ok_or(IommuError::AddressOverflow)?;` antes do loop de mapeamento (tanto Intel como AMD).
+- **Estado:** CORRIGIDO
+- **Commit de fix:** de66bbe
+- **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`map_range_iova_overflow_rejected`, `map_range_hpa_overflow_rejected`)
+- **Imprescindível para Phase 6:** sim
+
+## Finding #2
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/iommu/mod.rs:388-390
+- **Escopo:** iommu
+- **Severidade:** CRÍTICO
+- **Categoria:** memory-safety
+- **Descrição:** `unmap_iova` (iommu-program) não valida overflow de `iova.0 + len` antes de iterar, podendo desmapear uma janela errada.
+- **Evidência:** `if !is_page_aligned(iova.0) || len == 0 || !is_page_aligned(len)` sem `iova.0.checked_add(len)`.
+- **Impacto:** IOVA que estoure pode levar a remoção de um mapeamento autorizado numa IOVA baixa, interrompendo DMA legítimo ou causando estado inconsistente.
+- **Correção proposta:** Adicionar `iova.0.checked_add(len).ok_or(IommuError::AddressOverflow)?;` e no loop de `unmap_domain_range` usar `iova.0.checked_add(page * PAGE_SIZE)` ou passar pares (iova,hpa) verificados.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** de66bbe
+- **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`unmap_range_iova_overflow_rejected`)
+- **Imprescindível para Phase 6:** sim
+
+## Finding #3
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/iommu/mod.rs:590-602
+- **Escopo:** iommu
+- **Severidade:** CRÍTICO
+- **Categoria:** memory-safety
+- **Descrição:** `allocate_table_block` não valida `order`, permitindo `1usize << order` overflow e `pages * PAGE_SIZE` overflow antes de `core::ptr::write_bytes`.
+- **Evidência:** `let pages = 1usize << order;` e `core::ptr::write_bytes(ptr, 0, pages * PAGE_SIZE as usize);` sem limites em `order`.
+- **Impacto:** Se `order >= usize::BITS` o shift panic/wrap; se `order` for grande, o count de bytes pode truncar e o IOMMU preparar uma tabela parcial ou escrever fora do buffer. IOMMU tables são memória do kernel.
+- **Correção proposta:** Limitar `order` (e.g. `<= 9` ou `MAX_TABLE_PAGES` relacionado) e verificar `pages.checked_mul(PAGE_SIZE as usize).ok_or(AddressOverflow)?` antes de escrever.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** de66bbe
+- **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`table_byte_count_oversized_order_rejected`, `table_byte_count_small_orders_ok`)
+- **Imprescindível para Phase 6:** sim
+
+## Finding #4
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/iommu/intel_vtd.rs:541-553
+- **Escopo:** iommu
+- **Severidade:** ALTO
+- **Categoria:** memory-safety
+- **Descrição:** `VtdRegs::map` mapeia uma única página a partir de `page_phys = base & !0xFFF`, mas `VtdRegs::ptr` acede `(self.base + offset + DIRECT_MAP_OFFSET)`. Se `register_base` tiver offset dentro da página, offsets de registo como `0x48` podem ultrapassar a página mapeada.
+- **Evidência:** `let page_phys = base & !(PAGE_SIZE - 1);` ... `fn ptr<T>(&self, offset: u64) -> *mut T { (self.base + offset + DIRECT_MAP_OFFSET) as *mut T }`
+- **Impacto:** Acesso a memória fora do mapeamento direto do IOMMU, potencialmente a outro frame físico, causando corrupção ou leitura/escrita errada.
+- **Correção proposta:** Exigir `base` 4 KiB alinhado em `VtdRegs::map` (retornar `AddressOverflow` se não) e/ou usar `page_phys + offset` nos acessos.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 80b51e9
+- **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`page_address_ok`, `page_address_wrap_rejected`, `page_address_page_multiplication_overflow_rejected`)
+- **Imprescindível para Phase 6:** não
+
+## Finding #5
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/iommu/mod.rs:913-917
+- **Escopo:** iommu
+- **Severidade:** MÉDIO
+- **Categoria:** memory-safety
+- **Descrição:** `verify_domain_translation` calcula `iova_base + page * PAGE_SIZE` e `hpa_base + page * PAGE_SIZE` sem `checked_add`. Embora os mapeamentos tenham sido validados, a leitura de volta pode sofrer wrap se os limites forem relaxados no futuro.
+- **Evidência:** `let iova_page = iova_base + page * PAGE_SIZE;` e `let expect = hpa_base + page * PAGE_SIZE;` dentro do loop.
+- **Impacto:** Comparação contra endereço errado em caso de overflow; falso `ProgramGuardFailed` ou pior, aprovação de mapeamento corrompido.
+- **Correção proposta:** Usar `checked_add` e propagar `AddressGuardFailed`/`AddressOverflow`.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 80b51e9
+- **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`page_address_ok`, `page_address_wrap_rejected`)
+- **Imprescindível para Phase 6:** não
+
+## Finding #6
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/iommu/mod.rs:983-985
+- **Escopo:** iommu
+- **Severidade:** MÉDIO
+- **Categoria:** memory-safety
+- **Descrição:** `revoke_domain_mappings` invoca `walk(root, iova + page * PAGE_SIZE)` sem `checked_add`. O snapshot vem de mappings validados, mas a dependência implícita é frágil.
+- **Evidência:** `if walk(root, iova + page * PAGE_SIZE)? & 1 != 0`.
+- **Impacto:** Wrap do IOVA durante revogação pode não detetar entradas que ainda estão presentes, deixando mapeamentos activos após revoke.
+- **Correção proposta:** Usar `checked_add` ou reutilizar função helper segura para calcular endereços de página.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 80b51e9
+- **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`page_address_wrap_rejected`, `page_address_page_multiplication_overflow_rejected`)
+- **Imprescindível para Phase 6:** não
+
+## Finding #7
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/platform/broker/broker.rs:81
+- **Escopo:** platform/broker
+- **Severidade:** ALTO
+- **Categoria:** lógica
+- **Descrição:** `MemoryDomainId::allocate().unwrap()` em `provision_device` converte esgotamento do allocator de `MemoryDomainExhausted` em panic. Em teoria `u64` nunca esgota, mas a chamada é irrecuperável.
+- **Evidência:** `let memory_domain = MemoryDomainId::allocate().unwrap();`
+- **Impacto:** Se alguma vez o allocator falhar (overflow controlado ou corrupção), o kernel panic em vez de propagar `BrokerError`.
+- **Correção proposta:** Adicionar `BrokerError::MemoryDomainExhausted` e propagar o `Result`.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 2b6d779
+- **Teste adicionado:** kernel/tests/r01a-host/src/platform/broker/tests.rs (existente cobre `test_lifecycle_success` sem panic)
+- **Imprescindível para Phase 6:** não
+
+## Finding #8
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/platform/broker/broker.rs:210-223
+- **Escopo:** platform/broker
+- **Severidade:** ALTO
+- **Categoria:** memory-safety
+- **Descrição:** `bootstrap_devices` indexa `results[i]` com `i` vindo de `manifest.devices().enumerate()` sem verificar `i < results.len()`. O array `results` tem tamanho fixo 512.
+- **Evidência:** `let mut results = core::array::from_fn(|_| None);` e `results[i] = Some(active_session);`
+- **Impacto:** Um `PlatformManifest` com mais de 512 dispositivos causa panic por out-of-bounds num path de boot, negando disponibilidade.
+- **Correção proposta:** `bootstrap_devices` retorna `Result<[...; 512], BrokerError>`; quando `i >= results.len()` retorna `BrokerError::DeviceCapacityExceeded`.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 89394b3
+- **Teste adicionado:** kernel/tests/r01a-host/src/platform/broker/tests.rs (`test_bootstrap_devices`, `test_bootstrap_devices_rejects_capacity_exceeded`)
+- **Imprescindível para Phase 6:** não
+
+## Finding #9
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/virtio/transport.rs:218-333
+- **Escopo:** virtio
+- **Severidade:** ALTO
+- **Categoria:** memory-safety
+- **Descrição:** Os acessores `mmio` (`read_bar8/16/32/64`, `write_bar8/16/32/64`, `notify_queue`, etc.) calculam o endereço virtual com `bar_base_phys + offset + DIRECT_MAP_OFFSET` sem `checked_add`. Se `bar_base_phys` for alto ou `offset` for grande, a soma faz wrap-around e o acesso `read_volatile`/`write_volatile` atinge um endereço virtual errado.
+- **Evidência:** `let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *const u8;` e variações.
+- **Impacto:** Acesso a MMIO em endereço virtual incorreto, possivelmente corrompendo memória do kernel ou outro dispositivo. O dispositivo PCI/magic pode fornecer `bar_base` malicioso.
+- **Correção proposta:** Mudar funções `pub` para retornar `Result<T, TransportError>` com `checked_add`; propagar nos callers (`handoff.rs`, `syscall/mod.rs`); adicionar `TransportError::AddressOverflow` e teste de wrap.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** caae639
+- **Teste adicionado:** `kernel/src/virtio/transport.rs` (`checked_mmio_addr_detects_overflow`, `checked_mmio_addr_accepts_in_range`)
+- **Imprescindível para Phase 6:** não
+
+## Finding #10
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/object/kernel_object.rs:123
+- **Escopo:** object
+- **Severidade:** MÉDIO
+- **Categoria:** memory-safety
+- **Descrição:** `FrameObject::new` aceita `size_bits` arbitrário e calcula `frame_size = 1u64 << size_bits`. Se `size_bits >= 64`, o shift é indefinido/panica em debug e wrapa em release, produzindo um `frame_size` de 0.
+- **Evidência:** `frame_size: 1u64 << size_bits` sem validação.
+- **Impacto:** Uso de frame_size 0 pode levar a divisões por zero ou a alocações sem sentido nas paths de mapeamento de memória.
+- **Correção proposta:** Validar `size_bits < 64` e rejeitar (retornar `Option<Self>` ou `Result`).
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 5f2df5a
+- **Teste adicionado:** nenhum (módulo não tem harness host; validado por compilação)
+- **Imprescindível para Phase 6:** não
+
+## Finding #11
+- **Data:** 2026-09-03
+- **Ficheiro:** kernel/src/mm/usercopy.rs, kernel/src/mm/user_range.rs, kernel/src/arch/x86_64/interrupts.rs
+- **Escopo:** mm
+- **Severidade:** CRÍTICO
+- **Categoria:** memory-safety
+- **Descrição:** O recovery de #PF/#GP em modo kernel redirecionava qualquer fault para a label usercopy quando `gs:[16]` estava armado, sem verificar se o RIP do fault pertencia ao bloco `rep movsb`. Isto permitia que um #PF ocorrido num handler aninhado (ou outro código do kernel) fosse silenciosamente redirecionado para a label de recovery, abortando o handler. Adicionalmente, `copy_to_user_in_vspace` somava `phys.as_u64() + DIRECT_MAP_OFFSET` sem `checked_add`, e `validate_user_window` calculava `end` com adição não verificada.
+- **Evidência:** `interrupts.rs` usava `if recover_rip != 0` sem intervalo; `usercopy.rs:154` fazia `(phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8`; `validate_user_window` usava `user_ptr + len as u64 - 1`.
+- **Impacto:** Corrompimento de estado de handlers/EOI e perda de IRQ; acesso a endereço errado no direct map; overflow de janela de utilizador.
+- **Correção proposta:** (a) Adicionar `usercopy_start_rip`/`usercopy_end_rip` ao `CpuLocal` e armar janela [start,end) em `copy_from_user`/`copy_to_user`; redirect em `page_fault_handler`/`general_protection_handler` só quando `frame.rip` está dentro da janela. (b) Manter `validate_user_bounds` como lower-canonical-half enforcement; usar `checked_add` em `validate_user_window` e `copy_to_user_in_vspace`; adicionar `UserCopyError::DirectMapOverflow`.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 3444f41
+- **Teste adicionado:** teste existente `r01a-host-invariants::tests::user_range_rejects_noncanonical_crossing_and_overflow_windows` (valida user_range); gates de compilação e clippy passam.
+- **Imprescindível para Phase 6:** sim

@@ -1,0 +1,42 @@
+manifest_version = "3.0"
+component_id = "org.example.cm7.counts.req"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+required_dependencies = [
+    "service:org.example.cm7.req.s00",
+    "component:org.example.cm7.req.c01",
+    "service:org.example.cm7.req.s02",
+    "component:org.example.cm7.req.c03",
+    "service:org.example.cm7.req.s04",
+    "component:org.example.cm7.req.c05",
+    "service:org.example.cm7.req.s06",
+    "component:org.example.cm7.req.c07",
+    "service:org.example.cm7.req.s08",
+    "component:org.example.cm7.req.c09",
+    "service:org.example.cm7.req.s10",
+    "component:org.example.cm7.req.c11",
+    "service:org.example.cm7.req.s12",
+    "component:org.example.cm7.req.c13",
+    "service:org.example.cm7.req.s14",
+    "component:org.example.cm7.req.c15",
+    "service:org.example.cm7.req.s16",
+    "component:org.example.cm7.req.c17",
+    "service:org.example.cm7.req.s18",
+    "component:org.example.cm7.req.c19",
+    "service:org.example.cm7.req.s20",
+    "component:org.example.cm7.req.c21",
+    "service:org.example.cm7.req.s22",
+    "component:org.example.cm7.req.c23",
+    "service:org.example.cm7.req.s24",
+    "component:org.example.cm7.req.c25",
+    "service:org.example.cm7.req.s26",
+    "component:org.example.cm7.req.c27",
+    "service:org.example.cm7.req.s28",
+    "component:org.example.cm7.req.c29",
+    "service:org.example.cm7.req.s30",
+    "component:org.example.cm7.req.c31",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "cm7_entry"

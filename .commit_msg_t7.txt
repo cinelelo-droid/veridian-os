@@ -1,0 +1,10 @@
+swe17(T7): SYS_SET_AFFINITY capability gate
+
+Require the caller to present a Write-right TCB capability in RDI to
+change the target thread's affinity. The thread index is resolved via
+bound_tcb_thread_idx, replacing the previous TID-based lookup that did
+not check authority.
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

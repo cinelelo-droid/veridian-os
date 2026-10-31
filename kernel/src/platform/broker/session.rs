@@ -1,0 +1,79 @@
+//! Driver sessions: Drop bomb + typestate session type + driver trait
+//! (sandbox lib.rs:58-148, verbatim; imports re-rooted).
+
+use super::error::BrokerError;
+use super::resource::ResourceBundle;
+use crate::platform::device_tree::DeviceId;
+use core::marker::PhantomData;
+
+pub trait DriverInstance<const MAX_RANGES: usize> {
+    fn activate(&mut self, bundle: &mut ResourceBundle<MAX_RANGES>) -> Result<(), BrokerError>;
+}
+
+/// Drop bomb enforcing linear consumption of `DriverSession`.
+///
+/// A session is created armed and the bomb is *moved* (never re-armed)
+/// through every typestate transition. Because Rust forbids moving fields out
+/// of a type that itself implements `Drop` (E0509), the bomb lives on an inner
+/// field so the broker's zero-cost typestate transitions keep compiling. The
+/// only legal exit for a live session is being consumed by value in
+/// `DeviceBroker::revoke_device`, which defuses the bomb before dropping;
+/// any other drop of a live session is a programming error and aborts the
+/// process.
+#[derive(Debug)]
+pub(super) struct DropBomb {
+    armed: bool,
+}
+
+impl DropBomb {
+    pub(super) fn armed() -> Self {
+        Self { armed: true }
+    }
+
+    pub(super) fn defuse(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for DropBomb {
+    fn drop(&mut self) {
+        if self.armed {
+            panic!("DriverSession dropped without being revoked by the broker (lifecycle leak)");
+        }
+    }
+}
+
+#[must_use = "DriverSessions must be explicitly revoked via the broker"]
+#[derive(Debug)]
+pub struct DriverSession<const MAX_RANGES: usize, S, D = ()> {
+    pub(super) id: DeviceId,
+    pub(super) bundle: ResourceBundle<MAX_RANGES>,
+    pub(super) driver: D,
+    pub(super) _state: PhantomData<S>,
+    pub(super) bomb: DropBomb,
+}
+
+impl<const MAX_RANGES: usize, S, D> DriverSession<MAX_RANGES, S, D> {
+    pub fn id(&self) -> DeviceId {
+        self.id
+    }
+    pub fn bundle(&self) -> &ResourceBundle<MAX_RANGES> {
+        &self.bundle
+    }
+    pub fn driver(&self) -> &D {
+        &self.driver
+    }
+
+    pub(super) fn transition<NewS, NewD>(
+        self,
+        new_driver: NewD,
+    ) -> DriverSession<MAX_RANGES, NewS, NewD> {
+        DriverSession {
+            id: self.id,
+            bundle: self.bundle,
+            driver: new_driver,
+            _state: PhantomData,
+            bomb: self.bomb,
+        }
+    }
+}

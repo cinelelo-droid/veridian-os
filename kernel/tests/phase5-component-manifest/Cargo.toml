@@ -1,0 +1,16 @@
+[package]
+name = "phase5-component-manifest-host-tests"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Standalone workspace: host cargo tests do not inherit the kernel's
+# freestanding build-std configuration.
+[workspace]
+
+[dependencies]
+heapless = { version = "0.8", default-features = false }
+sha2 = { version = "0.10.9", default-features = false }
+
+[lib]
+path = "src/lib.rs"
