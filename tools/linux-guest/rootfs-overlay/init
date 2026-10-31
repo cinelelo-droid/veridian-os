@@ -1,0 +1,34 @@
+#!/bin/sh
+# /init — the LDD guest persona (tools/linux-guest recipe, r38-6).
+# The initramfs is the whole rootfs: mount the kernel filesystems,
+# banner on every console, then an interactive shell on the primary
+# console (the last `console=` wins /dev/console — hvc0 per the
+# recipe's built-in cmdline, overridable by the loader's cmdline).
+# `init=/sbin/init` on the cmdline instead boots the Buildroot
+# inittab/getty persona — the apps-layer login path.
+
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+mount -t proc proc /proc 2>/dev/null || true
+mount -t sysfs sysfs /sys 2>/dev/null || true
+mount -t tmpfs tmpfs /tmp 2>/dev/null || true
+
+echo "veridian-ldd guest: /init reached (tools/linux-guest r38-6)" > /dev/console
+
+# ext-vfs-e2e: the full VFS syscall surface (openat->write->close->
+# openat->read->verify) on an in-RAM file -- ramfs + tmpfs. Runs
+# before the shell so one boot is the evidence; verdicts are
+# [VFS-E2E]-tagged lines on the serial record.
+mkdir -p /ram 2>/dev/null || true
+mount -t ramfs ramfs /ram 2>/dev/null || true
+if [ -x /usr/bin/vfs-e2e ]; then
+    /usr/bin/vfs-e2e /ram/vfs-e2e.txt > /dev/console 2>&1
+    /usr/bin/vfs-e2e /tmp/vfs-e2e.txt > /dev/console 2>&1
+    echo "veridian-ldd guest: ext-vfs-e2e complete" > /dev/console
+else
+    echo "VFS-E2E fail step=probe-missing" > /dev/console
+fi
+
+exec /bin/sh < /dev/console > /dev/console 2>&1
+
+# unreachable while the shell lives; if it dies, park — never panic-loop
+poweroff -f 2>/dev/null || while true; do sleep 60; done

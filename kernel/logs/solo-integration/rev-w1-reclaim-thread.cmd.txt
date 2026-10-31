@@ -1,0 +1,62 @@
+TIMESTAMP: 2026-09-28T21:45:56Z
+BASE: 0e9384d5 (PR #24 feat/w1-reclaim-thread head — single lane commit atop wave1/integration 83cfef9f)
+BRANCH: rev/w1-reclaim-thread
+RUNNER: independent review lane — no QEMU TCG run this session (lane's evidence was host-model; TCG parked)
+COMPARE: 0e9384d5 (lane tip) vs base 83cfef9f — lane delta is exactly one commit; the red gate is lane-introduced (the amendment file does not exist on base)
+SCOPE: hostile independent review of G-19-1/R-20-1 — mechanism reality (door enqueue-not-execute, dedicated reclaim thread drains), lock-order closure (zero *->RECLAIM_WORK violations, no CAP_SPACE->RECLAIM_WORK edge), §8 amendment legitimacy, ~140-file census re-aim honesty, gate re-runs; read-only on production files and the lane's files — review lane adds pins/docs/ledger/sidecar only (plus the conventional measured-cell TRACK-U rows re-aim forced by appending the review row)
+VERDICT: REVISE — 0c/1M/1m/1n
+PINS: r_rev_w1_reclaim_thread::defect_m_wrt1_decision_surface_bound_unadmitted FAILED (expected-red: A-G19-1's surface sections are not admitted by r_evid_rev1's :354 naming bound — the suite is RED on the lane branch)
+PINS: r_rev_w1_reclaim_thread::defect_m_wrt2_push_fail_paths_roll_back FAILED (expected-red: both "defensive roll-back" arms inert — claim arm hits AlreadyQueued, hand path has no rollback, lane doc overclaims)
+PINS: r_rev_w1_reclaim_thread::defect_n_wrt3_round_comment_no_purge_scrub_claim FAILED (expected-red: round's scoped-pop comment cites a RECLAIM_WORK purge that deliberately does not exist)
+
+FINDINGS:
+F-W1-RECLAIM_THREAD-1 (major): lane-shipped red gate + falsified green-gate evidence — claimed "6871 passed; 0 failed", actual 6870/1: r_evid_rev1::tests::notes_pinned fails at kernel/tests/r01a-host/src/r_evid_rev1.rs:353 — the lane's own amendment docs/ring0/decisions/A-G19-1-RECLAIM-THREAD-DOOR-ENQUEUE.md carries "Surface touched"/"Referenced rows" sections never admitted by the naming bound (allowlist = A-U5-1 + A-M38-2 + ADR-0013). Lane-introduced (file absent on base). Trivial fix per convention: re-aim the allowlist with a Re-aim (w1-reclaim-thread) marker.
+F-W1-RECLAIM_THREAD-2 (minor): claim_reclaim_batch's claimed.push-fail rollback calls enqueue_pending_reclaim on a handle already inside CLAIMED_RECLAIM -> guaranteed AlreadyQueued (inert); hand_claims_to_thread's work.push-fail drops the claim with no rollback at all; docs/tracku/W1_RECLAIM_THREAD.md:114 claims a roll-back "re-enqueues regardless". Unreachable today (capacity == slots) but a latent CLAIMED-set strand.
+F-W1-RECLAIM_THREAD-3 (nit): reclaim_thread_round's scoped-pop comment says "the complete's free path purges RECLAIM_WORK and would deadlock" — purge deliberately skips RECLAIM_WORK (its doc says so); the real reason is the rank-70->10 hold pair the complete would mint (a lock-order violation, not a deadlock).
+
+VERIFIED-GOOD:
+- Mechanism real: drain_pending_reclaim_via_thread at both doors (SYS_PROCESS_EXIT :1335, SYS_CNODE_REVOKE :2403); claim->release->quiesce->revalidate->free preserved verbatim; reclaim_thread_round drains the queue in a loop; bounded REV-03/NEW-3 orphan tail; pre-spawn inline carve-out byte-identical.
+- Lock order: armed order monitor (CAP_SPACE=10, PENDING=60, CLAIMED=70, RECLAIM_WORK=70, CDT=70) — zero rank violations, zero *->RECLAIM_WORK edges over a real door+round; RECLAIM_WORK acquired only with an empty hold-stack; purge deliberately skips it.
+- §8 amendment legitimate: record-class body-only (SYS_PROCESS_EXIT cde72e1a->8f0d1b4b, SYS_CNODE_REVOKE a3ae8d31->ea0369db + decisions-file entry); manifest rebaked; check-abi-freeze PASS.
+- Census re-aim honest on sampled cells: live recount 246 files / 150,050 LoC / 575 unsafe / 139 asm — r42_2/r42_6 re-derive in-pin and pass; no weakened assertions found.
+- create_kernel_thread parity with sibling creators (generation 0 convention); kernel thread is kernel-internal — BlockedOnReclaim arms in unblock/suspend/set_affinity/delete are defense-in-depth.
+- Lost-wakeup-free park: flag stored before unblock; consult rides the same CORE_QUEUES+THREADS hold that publishes the block.
+
+GATES: host suite 6873 passed / 4 failed (expected-red defect pins F-1..F-3 + the lane's pre-existing r_evid_rev1::notes_pinned — the review evidence pin defect_m_wrt1 re-derives the same bound from source) / 19 ignored; check-abi-freeze PASS on branch; cargo check -p veridian-kernel --target x86_64-unknown-none x4 profiles PASS (+ milestone-arm cfg combo iommu-program,virtio,r02b-i1-logical-topology PASS); no QEMU TCG run (host-model lane; TCG parked); scoped suite --lib reclaim 79/79 green.
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_evid_rev1::tests::notes_pinned
+baseline at lane head 0e9384d5 (before this review's pins): test result: FAILED. 6870 passed; 1 failed; 19 ignored — the lane's sidecar claim "6871 passed; 0 failed" is falsified
+single-test repro on the lane branch: r_evid_rev1::tests::notes_pinned FAILED at src/r_evid_rev1.rs:353 — "a decision file other than A-U5-1 gained a surface section — re-derive the naming bound"
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+with this review's pins: test result: FAILED. 6873 passed; 4 failed; 19 ignored — the 4 failures are exactly the 3 expected-red defect pins + the lane's pre-existing notes_pinned; all non-defect pins pass
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib reclaim
+test result: ok. 79 passed; 0 failed; 0 ignored — the lane's own 8 r_w1_reclaim_thread pins are green; the red lives in the un-re-aimed r_evid_rev1 bound
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none                                        -> PASS (Finished dev profile; future-incompat warnings only)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio                      -> PASS (same)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests          -> PASS (same)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program               -> PASS (same)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program,virtio,r02b-i1-logical-topology -> PASS (milestone-arm cfg combo; same)
+
+CENSUS: TRACK-U `|` rows = 443 (review row appended at END); successor_admits
+MODS/ROWS own entries appended sorted per convention; 16 pin files'
+`rows, 442` measured cells re-aimed to 443 with
+`Re-aim (rev-w1-reclaim-thread)` markers (r_audit_merge10/11/12/13/14,
+r_corr_echo_gate_defaults, r_corr2_echo_gate_defaults, r_echo_bounds,
+r_echo_envp_argc0, r_echo_readback_r1, r_rev2_corr_echo_gate_defaults,
+r_rev_echo_gate_chain, r_rev_probe_death_siblings, r_rev_registry_2_r1,
+r_rev_ts2_r3, r_rev_tcg_echo_readback_1, r_rev_user_elf_args,
+r_rev_vfs_reap, r_w1_reclaim_thread). Zero production bytes.
+
+MERGE-ORDER DISCLOSURE: none — review artifacts only; the expected-red
+defect pins bind the findings' fixed shapes and go green when the
+corrective lane lands.

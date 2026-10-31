@@ -1,0 +1,62 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: a6ddd2b5 (wave1/integration tip — merge-w1-vmx-exec-kvm re-aim)
+BRANCH: feat/w2-sharedframe-d1
+VERDICT: A-D1-1 first slice landed — CapType::SharedFrame (12) activated
+         with the R0.8 §7.3 GPA-scoped delegated-window mechanics:
+         derive (GRANT-held GuestMemory parent, CDT child, coverage-
+         checked window, cap-only per ADR-0002), map (per-page install
+         into a registered VSpace, HPA resolved through the bound
+         gmem's CURRENT non-UC interval table against a live 4 KiB
+         FrameObject's phys_base, PTE + FrameMapping + SharedInstall
+         committed inside one CAP_SPACE hold), unmap (owner-WRITE full
+         sweep / foreign-REVOKE scoped sweep, idempotent). First 1.x
+         amendment candidate per R0.14 direction / DQ-42-4.
+SCOPE: kernel/src/cap/{capability,space}.rs, kernel/src/syscall/
+       {abi,mod}.rs, shared/src/syscall_abi.rs, libveridian/src/
+       syscalls.rs (3 wrappers), docs/ring0/decisions/A-D1-1-*.md,
+       docs/ring0/ABI-FREEZE-1.0.md (§2/§7/§10/§13), docs/ring0/
+       R0_E1_RING3_ABI_CONTRACT.md, conformance/abi-freeze-1.0.
+       manifest.txt (rebaked via --amend), host lib.rs (MODS/ROWS/
+       END decl + recount cells + PageFlags/3-arg map_page mirror),
+       pins r_w2_sharedframe_d1.rs + census re-aims in 123 pin files
+       (150_618->151_585), 24 files rows 451->452, space.rs/capability.rs
+       per-file cells, armed-door census 74->78, decision-surface bound
+       +A-D1-1.
+OUT OF SCOPE (named in A-D1-1): 2 MiB-backed windows, UC/IoMem-backed
+       pages, nested/shadow sharing, a protect/reprotect door,
+       DMA-domain binding of installs.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  cargo check -p libveridian
+
+(verbatim tails appended below)
+
+--- verbatim tails ---
+
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test r_w2_sharedframe_d1::tests::tracker_census ... ok
+  test r_w2_sharedframe_d1::tests::amendment_record_and_manifest ... ok
+  test r_w2_sharedframe_d1::tests::derive_mints_window_cap_and_refuses_bad_args ... ok
+  test r_w2_sharedframe_d1::tests::evidence_and_bookkeeping ... ok
+  test r_w2_sharedframe_d1::tests::map_commits_pte_and_dual_records_unmap_sweeps ... ok
+  test r_w2_sharedframe_d1::tests::foreign_revoke_sweep_is_scoped_to_own_installs ... ok
+  test r_w2_sharedframe_d1::tests::mechanism_source_shapes ... ok
+  test result: ok. 6943 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+  PASS (regen provenance @ 0e9384d5a66b) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+  PASS: all 1 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) (warnings only — 540 pre-existing)
+
+$ cargo check -p libveridian (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s

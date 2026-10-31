@@ -1,0 +1,59 @@
+# spawn-runv — verbatim gate tails
+#
+# TIMESTAMP: 2026-09-27T16:5xZ (gates run 2026-09-27 UTC)
+# BASE: hoplite/parion-f1e092d0 @ 5ae44535 (rebased mid-lane over wave-a-c4
+#   + class3-r3-rev-1 merges; conflicts in TRACK-U/§13/manifest/lib.rs
+#   resolved union-style, r_class_audit2 u64::MAX re-derived to 1227,
+#   loader census re-derived to 4_018, init-main expected_count to 1_044)
+# BRANCH: feat/spawn-runv
+# VERDICT: SPAWN_OP_RUNV (0x7B) + SPAWN_OP_ARG (0x7C) landed — bounded
+#   argv/envp transport via the door's staged-word discipline; DDENV v3
+#   carries DdenvArgs (offset 1104); `run` verb + user/fetch exercise the
+#   path; §13 amendment + manifest rebaked. All gates green.
+#
+# GATES:
+#
+# $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+# (bootstrap run — 30 failures, all stale census/assert cells re-derived in
+#  place at merged truth with Re-aim (spawn-runv) markers: r_urt_audit1
+#  SHELL/URT_LIB/SPAWN cells, r_audit_door1 line + ERR censuses,
+#  r_class_audit2 u64::MAX 1220, r_evid1 wire decls (19,4,17,25,0),
+#  r_mm_audit1 loader 4_548, r_shell_r3*/r_g18_r1_corr shell 16_658,
+#  central-table census:SHELL/_k + expected_count init-main 1_039,
+#  r38_1/r38_3 block.version -> DDENV_VERSION, r28_1 ifletSome gate
+#  re-derived + stamp pinned, r26_2 signature needle, r40_rev_corr post-
+#  rebake, r_shared_audit1 band 0x7C + V3 ops)
+test result: ok. 5992 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.85s
+#
+# $ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 63f5f09cd4fc) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 63f5f09cd4fc — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# $ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.65s
+# $ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.62s
+# $ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.82s
+# $ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.18s
+#
+# $ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+# $ cargo check --manifest-path user/fetch/Cargo.toml --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+#
+# $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+# $ ... crates/microtensor-core
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+# $ ... crates/microtensor-kv-cache
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+#
+# frozen-surface amendment:
+# $ python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+PASS (amendment-backed drift): 25 drifted row(s) covered by 1 new marker(s)
+Amendment path honored — bake the manifest through the gated regen:
+  python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+baked conformance/abi-freeze-1.0.manifest.txt

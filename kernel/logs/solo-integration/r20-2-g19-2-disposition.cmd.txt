@@ -1,0 +1,143 @@
+PHASE 20.2 — G-19-2 disposition (VSpace half implemented; guest half = G-19-2b)
+================================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 80c0078 (20.1 tip).
+
+TASK (PLAN-PHASE20.md step 20.2)
+===============================
+(a) Verify in source that unmap_frame_translations -> unmap_page ->
+    flush_vspace_invalidations_batched already delivers acknowledged
+    cross-CPU invalidation; correct the stale "local invlpg only"
+    comments; record the correction.
+(b) Attempt TCG -smp 4 runtime evidence for the frame-unmap shootdown
+    path via the r01d fixture harness + tools/verify-r01d-log.ps1; if
+    the harness cannot drive the caller path, classify
+    VALIDATION-ENVIRONMENT-LIMITATION with the exact reason.
+(c) Document the GuestMemory (EPT/NPT) half as hardware-gated sub-item
+    G-19-2b.
+
+(a) SOURCE VERIFICATION — CONFIRMED (no STOP condition)
+=========================================================
+Read at 80c0078:
+
+- cap/space.rs `unmap_frame_translations` (~:4980): collects the
+  FrameObject's mapping records; drops the record without touching page
+  tables when the recorded VSpace has no live CREATED_VSPACES entry
+  (dead owner); otherwise C2-N2 translate-before-unmap — only a PTE that
+  currently resolves to THIS frame's phys_base is ours to clear
+  (Some(p)==phys_base arm); `unmap_page` result mapped:
+  Ok|NotMapped -> drop record; ShootdownFailed -> `return false`
+  (retain; never freed under a live or unproven translation).
+- mm/vmm.rs `unmap_page` (:549): holds PAGE_TABLE_EDIT_LOCK across the
+  PTE clear (`unmap_page_no_flush`) AND the shootdown — a second unmap
+  cannot publish/reclaim around the first; on coordinator failure it
+  returns UnmapError::ShootdownFailed (fail-closed).
+- mm/tlb.rs `flush_vspace_invalidations_batched` (:280): serializes on
+  TLB_COORDINATOR; target mask = online CPUs whose active OR pending CR3
+  matches the vspace, plus the initiator's local bit; Release-publishes
+  the request (id, vspace, generation, op); sends the shootdown IPI to
+  every remote target; local invalidate on initiator; waits for
+  ACKNOWLEDGED_MASK == target_mask AND ACK_FOR_ID == request id; on
+  timeout returns TlbShootdownError::TimedOut with both masks.
+- mm/tlb.rs `handle_tlb_shootdown_ipi` (:407): remote handler rejects
+  stale/absent requests and non-target CPUs, reloads CR3 when the
+  pending/installed root matches, ACKs exactly once per request id;
+  duplicate/stale IPIs contained.
+
+VERDICT (a): the Phase-19 review text ("local invlpg only; cross-CPU
+deferred to the SMP gate") is STALE. The VSpace half of G-19-2 is
+implemented with the acknowledged cross-CPU protocol today. Stale
+comment in cap/space.rs corrected this commit (now states the
+acknowledged cross-CPU path + names G-19-2b for the guest half).
+PLAN-PHASE19 ruling-9 parenthetical left verbatim — it is the ratified
+historical record; this ledger row is the correction.
+
+(b) TCG -smp 4 RUNTIME EVIDENCE — PROTOCOL LEG PROVEN; CALLER LEG LIMITED
+==========================================================================
+Artifacts: kernel/logs/r20-2/r01d-tlb-ack-runtime/ and
+kernel/logs/r20-2/r01d-tlb-ack-timeout/ (esp/, logs/r20-2-tcg-smp4.log,
+logs/r20-2-tcg-smp4.cmd.txt). Backend: QEMU-TCG on Windows-native
+qemu-system-x86_64 (-accel tcg -cpu max -machine q35 -smp 4), combined
+OVMF.fd. Builds:
+  cargo build -p veridian-bootloader --target x86_64-unknown-uefi
+  cargo build -p veridian-kernel --target x86_64-unknown-none \
+      --features r01d-tlb-ack-runtime,r02a1-topology-reconcile   (normal)
+      --features r01d-tlb-ack-timeout,r02a1-topology-reconcile   (timeout)
+NOTE: `r02a1-topology-reconcile` is REQUIRED at this HEAD — a first
+run without it boots BSP-only ("[R02BI3B] no topology source in build
+profile") and the fixture panics on the AP3-required assert. This is
+the documented r01d+R0.2A.1 combination
+(docs/ring0/R0_2A_1_TOPOLOGY_RECONCILIATION.md).
+
+Normal run (log sha256 d1c0d6b4…18eecc): all 7 markers present —
+"local shootdown passed", "two-cpu acknowledged shootdown passed",
+"stale translation eliminated", "duplicate and stale acknowledgments
+contained", "fixture reclaim occurred after acknowledged completion
+root=0xdf16000", "concurrent requests serialized safely", "all TLB
+acknowledgment tests passed"; target_mask=0xf, ack_mask=0xf on every
+publish; clean halt, no PANIC/TimedOut/#PF/#UD.
+Timeout run (log sha256 dcd29912…130d9a): AP3 withheld its ACK ->
+"[R01D] timeout prevented unsafe reclamation" + "controlled timeout
+leaves reclamation forbidden; halting by contract" + KERNEL PANIC.
+tools/verify-r01d-log.ps1: PASS ("verifier passed: normal acknowledged
+lifecycle plus terminal no-reclaim timeout").
+
+PROVEN: the unmap_page -> flush_vspace_invalidations_batched leg — the
+exact shootdown machinery unmap_frame_translations invokes — delivers
+acknowledged cross-CPU invalidation on 4 vCPUs under pure TCG,
+including stale-translation elimination, duplicate/stale-ACK
+containment, edit-lock serialization of concurrent unmaps,
+reclaim-after-ACK ordering, and fail-closed terminal timeout.
+
+VALIDATION-ENVIRONMENT-LIMITATION (caller leg): the r01d fixture drives
+vmm.unmap_page directly on the BSP's ACTIVE KERNEL PML4 with
+test-owned PMM frames. It does NOT construct a FrameObject with
+recorded FrameMapping entries in a foreign user VSpace, so
+unmap_frame_translations' caller-specific arms — record iteration,
+vspace-liveness check vs CREATED_VSPACES, translate-before-unmap
+(C2-N2), and the ShootdownFailed retention branch — are NOT exercised
+at runtime. No existing runtime fixture creates the CSpace/FrameObject/
+user-VSpace topology needed to drive that path; building one inside the
+boot fixture would require production-capability fabrication that does
+not exist. The caller leg remains covered by host-model tests
+(r19_pins_unmap family) + this source verification only. Classified
+per the step contract — not hidden.
+
+(c) G-19-2b — GUEST HALF, HARDWARE-GATED
+========================================
+unmap_frame_translations (b) removes GuestMemory translations in
+software (gmem.unmap_4k), but EPT/NPT guest-translation invalidation is
+NOT implemented in software: no INVEPT/INVVPID (VMX) or ASID/TLB flush
+(SVM) machinery exists in the tree. A guest linear/caching-TLB entry
+can therefore outlive the software unmap in a way the host-TLB protocol
+cannot observe or flush. Classified hardware-gated sub-item **G-19-2b**:
+requires the real virtualization phase (vmlaunch/vmrun + INVEPT/ASID
+flush paths — already on the host-gated opens list). No QEMU/TCG or
+host evidence may claim this. Recorded in PLAN-PHASE20.md carry-over
+absorption + this ledger row; also named in the corrected space.rs
+comment and the KERNEL_INVARIANTS MM-002 row (20.1).
+
+RESIDUAL EDGE SURFACED (input to 20.5, not fixed here)
+======================================================
+A frame retained on ShootdownFailed keeps its record but the PTE is
+already clear; the next reclaim pass resolves translate->None -> drops
+the record -> frees, while the never-ACKing CPU may still hold a stale
+TLB entry. Retain protects only the first pass. Logged in the 20.1
+audit-scope list; needs a design decision (record marking / CPU
+quarantine), not a 20.2 fix.
+
+VERIFICATION
+============
+- cargo build -p veridian-kernel --target x86_64-unknown-none
+  --features r01d-tlb-ack-runtime,r02a1-topology-reconcile : clean
+  (warnings only, pre-existing dead-code class).
+- Same with r01d-tlb-ack-timeout : clean.
+- QEMU TCG -smp 4 runs x2 + tools/verify-r01d-log.ps1 : PASS.
+- No `cargo fmt --all`. Default-profile `cargo check` unaffected
+  (comment-only source change).
+
+EVIDENCE CLASS: source-gate + TCG runtime (protocol leg) +
+VALIDATION-ENVIRONMENT-LIMITATION (caller leg) + documentation
+(G-19-2b hardware-gated).
