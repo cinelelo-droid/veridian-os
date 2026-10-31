@@ -1,0 +1,118 @@
+TIMESTAMP: 2026-09-28T10:30Z
+RUNNER: host-only pins (no KVM claims; TCG wire evidence reviewed, not re-run)
+BASE: c0bd5d2f (origin/hoplite/parion-f1e092d0 tip at branch time)
+BRANCH: rev/tcg-smoke-2-r2
+REVIEWED: merge ed4625db (lane squash 578f9696 = corr/tcg-smoke-2-r2)
+          + re-aims f89ee7c2, c0bd5d2f. Read-only on production files.
+          Merge fidelity: `git diff 578f9696 ed4625db` lane files = empty.
+SCOPE: claims m-TS2R1-1 (sha-pinned r1 serial log + sidecar bind),
+       n-TS2R1-1 (census:state_live_b_literal == 1), n-TS2R1-2
+       (probe_ps_census_dup_pid live), defect-pin discrimination.
+
+METHOD:
+- sha attack: read sha256_of()/sidecar_declared_sha() in r_ts2_r2_corr;
+  independently recomputed `sha256sum tcg-smoke-2-r1.serial.log`
+  == R1_SHA literal (5df06716f0435f6fdc2af1a44a1a6e904697c1bcc271393d32af494421bdfc7d)
+  == sidecar row. sha256sum runs at test time over anchor_path bytes
+  (committed file), triple-bound literal+sidecar+recompute; an edited
+  log fails the literal regardless of sidecar.
+- census attack: state_live_literal_census reads std::fs::read bytes +
+  .windows() — kernel/src/test.rs is UTF-16LE (from_utf8 errors;
+  read_to_string would panic) and inside scope (.rs, outside
+  kernel/tests, not .git/target). Independent Python byte recount
+  tree-wide == 1 == central-table cell; sole producer
+  shell/src/main.rs:658 `let live = b" state=live\r\n";`.
+- dup-pid attack: pipeline grep -> sort -u (whole rows) -> awk -> sort
+  -> uniq -d verified live on synthetic rows through the script's own
+  pipeline shape: identical reprint legal; same-pid distinct rows flag
+  `ps_census_dup_pid=`; distinct-pid name-dup passes (n-TS2R2-3).
+- discrimination: tip-built pins with R01A_HOST_REPO_ROOT=/tmp/veridian-prefix
+  (worktree at 0ec1ac02, pre-merge) — expected pins FAIL on prefix.
+VERDICT: SOUND — 0c/0M/2m/4n (docs/audits/REV-TCG-SMOKE-2-R2.md).
+  m-TS2R2-1 re-aimed closed (corr END pins hatched, marked).
+  m-TS2R2-2 defect pin expected-red until a corr binds R2_SHA literal.
+
+PINS: kernel/tests/r01a-host/src/r_rev_ts2_r2.rs (8 tests, ~370 lines)
+  sound_sha_binds_committed_log
+  sound_census_bytewise_treewide
+  sound_dup_pid_distinct_rows
+  sound_defect_pins_discriminate_prefix
+  reaim_corr_end_pins_carry_successor_hatch
+  defect_r2_serial_sha_literal_bound   (expected-red: m-TS2R2-2)
+  nits_bound_at_current_truth
+  lane_bookkeeping
+RE-AIMS (marked `Re-aim (rev-tcg-smoke-2-r2)`):
+  lib.rs x3 (MODS/ROWS sorted inserts + END decl doc block)
+  r_ts2_r2_corr.rs x3 (last-mod assert + last-row assert gain
+    successor_admits hatch = m-TS2R2-1; merge10/merge11 cell needles
+    418 -> 419)
+  r_audit_merge10.rs / r_audit_merge11.rs (TRACK-U row census 418 -> 419)
+  zero production bytes (docs+tests only); zero || disjuncts (17 held);
+  zero central-table additions (users 92 held); terminator 58 held.
+
+GATES: host suite --lib + check-abi-freeze.sh + kernel check x4 profiles
+       + scoped crates + crate tests from /tmp. Tails below.
+
+== gate 1 == host suite from /tmp (tip tree) ==
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+running 6752 tests
+failures:
+
+---- r_rev_ts2_r2::tests::defect_r2_serial_sha_literal_bound stdout ----
+thread 'r_rev_ts2_r2::tests::defect_r2_serial_sha_literal_bound' panicked at src/r_rev_ts2_r2.rs:463:9:
+m-TS2R2-2: r2 serial log digest still not literal-bound — the sidecar↔log pair is self-consistent only
+
+failures:
+    r_rev_ts2_r2::tests::defect_r2_serial_sha_literal_bound
+
+test result: FAILED. 6732 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out
+
+(the single failure is the designed expected-red defect pin for m-TS2R2-2;
+ all 7 sound/re-aim/nit/bookkeeping pins pass — 6752 total incl. +8 this lane)
+
+== gate 2 == pre-merge discrimination ==
+$ git worktree add /tmp/veridian-prefix 0ec1ac02
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/veridian-prefix \
+    cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_rev_ts2_r1
+running 7 tests
+test r_rev_ts2_r1::tests::nits_bound_at_current_truth ... FAILED
+test r_rev_ts2_r1::tests::defect_r1_serial_evidence_unpinned ... FAILED
+test r_rev_ts2_r1::tests::sound_rederivation_nonvacuous ... ok
+test r_rev_ts2_r1::tests::sound_bogus_line_and_bounded_census ... ok
+test r_rev_ts2_r1::tests::sound_state_live_single_ack_producer ... ok
+test r_rev_ts2_r1::tests::sound_exit_verdict_pid_bound_one_line ... ok
+test r_rev_ts2_r1::tests::lane_bookkeeping ... ok
+
+---- r_rev_ts2_r1::tests::nits_bound_at_current_truth stdout ----
+panicked at src/r_rev_ts2_r1.rs:277:13:
+corr pins lost "census:state_live_b_literal"
+
+---- r_rev_ts2_r1::tests::defect_r1_serial_evidence_unpinned stdout ----
+panicked at src/r_rev_ts2_r1.rs:223:9:
+m-TS2R1-1: r1 serial log still pinned for existence only
+
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 6745 filtered out
+
+(defect + nit pins discriminate: both fail on the 0ec1ac02 pre-merge tree)
+
+== gate 3 == bash tools/check-abi-freeze.sh ==
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 4 == cargo check -p veridian-kernel --target x86_64-unknown-none x4 ==
+default:              Finished `dev` profile in 3.09s (clean)
+--features virtio:            Finished `dev` profile in 5.07s (clean)
+--features bringup-self-tests: Finished `dev` profile in 2.68s (clean)
+--features iommu-program:      Finished `dev` profile in 3.55s (clean)
+
+== gate 5 == scoped crates + crate tests ==
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck -p pm
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.05s
+
+crate tests from /tmp (RUST_MIN_STACK=16777216, nightly-2026-09-02):
+  veridian-vfs-core:     1191 + 1 passed, 0 failed
+  microtensor-core:        63 passed, 0 failed
+  microtensor-kv-cache:    15 passed, 0 failed

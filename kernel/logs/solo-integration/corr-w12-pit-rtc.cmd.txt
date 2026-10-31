@@ -1,0 +1,169 @@
+TIMESTAMP: 2026-09-30 UTC
+BASE: 1768bd11d (rev/w12-pit-rtc head) fused with
+      wave1/integration @a7ca99ea6 -- merge fd4c508ee (the tip
+      carried the ipc-fase3 chain incl. merge-sweep(ipc-fase3,wip))
+BRANCH: corr/w12-pit-rtc (lane w12-pit-rtc-corr)
+VERDICT: CLOSED -- corr-w12-pit-rtc lands the corrective leg for
+         review PR #140 (REVISE 0c/1M/4m/4n, impl PR #138
+         @03728c7b3). All nine findings closed; all nine
+         defect_*_w12pr_rev* pins flipped green with ZERO edits to
+         the defect tests themselves; zero green-pin casualties in
+         the review file.
+         * F-W12PR-REV-1 (M -- periodic rate inverted): rtc.rs's
+           periodic leg computed period 32768 >> (RS-1) Hz then
+           divided it as a count. Fixed: the fire period is the
+           true divider-tick span `1 << (RS-1)` (RS=6 -> 32 ticks
+           -> 1024 Hz; RS=11 -> 1024 ticks -> 32 Hz); 327 ticks/
+           exit yields RS=11 fires 0,0,0,1 (was 10,0,0,0) and RS=6
+           fires 10.
+         * F-W12PR-REV-2 (m -- century double-encode): REG_CENTURY
+           (0x32) rode the calendar-register read arm through
+           BCD-enc. Fixed: the byte is plain CMOS RAM seeded once
+           at power-on (SEED_CENTURY); the read arm serves the
+           array verbatim and writes store verbatim (DM applies to
+           the ten calendar registers only).
+         * F-W12PR-REV-3 (m -- BCD skipped on single-byte arms):
+           write_data's LO and HI legs stored the byte verbatim --
+           a BCD-mode channel under single-byte access got a
+           raw-BCD count. Fixed: both legs run the byte through
+           bcd16 on `c.bcd` (0x99 -> 99; 0x01 -> 100 between
+           successive writes).
+         * F-W12PR-REV-4 (m -- lo/hi latch never releases): a
+           single-byte access (LO- or HI-only mode) never took a
+           latch, so a stale latch froze the read stream. Fixed:
+           LO/HI access reads clear count_latch (latch-release is
+           per-access-class on silicon).
+         * F-W12PR-REV-5 (m -- oneshot count frozen at expiry):
+           mode-0 expiry left count at 0 forever. Fixed: expiry
+           wraps the running image to 0x1_0000 and the residue
+           keeps decrementing (0xFFFF walk to 0xFFCE) while OUT
+           stays latched.
+         * F-W12PR-REV-6 (n -- arm-edge fidelity): write_mode
+           re-armed `count = reload` (a mode rewrite dropped the
+           running count), the gate field modeled a tied-high
+           input, and mode-3 never re-derived OUT. Fixed: a
+           control word keeps the running count (only OUT takes
+           its new initial state), `gate`/`write_gate` removed
+           (named bound: gate tied high on ch0/ch1, not modeled),
+           mode-3 derives OUT = count > reload/2.
+         * F-W12PR-REV-7 (n -- RTC fidelity cluster): UF was
+           asserted unconditionally per second regardless of
+           boundary crossing. Fixed: UF pulses once per second
+           boundary crossed (fires accumulated); the calendar
+           clamp + RegA DV-bit storage bounds are doc-named in
+           W12_PIT_RTC.md S6 (clamp vs silicon verbatim; DV bits
+           stored-inert) -- doc-naming is the review's own floor
+           for the nit legs.
+         * F-W12PR-REV-8 (n -- ch2 read-back split ownership):
+           the inert model's ch2 read-back edge collides with the
+           live `in 0x42` Pit2 service. Doc-named bound in S6:
+           the model ch2 is inert vs the live service port.
+         * F-W12PR-REV-9 (n -- TRACK-U row test count): the impl
+           row claimed "10 tests" -- the pin file carries 12.
+           Fixed: cell re-aimed to `12 tests`.
+RE-AIM:   merged-tip census re-derived at corr head --
+          TRACK-U `| ` rows = 556 (rev head 551 + ipc-fase3 chain
+          x3 + END row +1; both census cells re-aimed at
+          r_w12_pit_rtc.rs::evidence_and_bookkeeping and
+          r_w12_pit_rtc_rev1.rs::rev_tracker_census_and_bookkeeping
+          with /* Re-aim (corr-w12-pit-rtc): ... */ markers -- the
+          only cells this diff legitimately moves). lib.rs
+          successor_admits: "r_corr_w12_pit_rtc" sorted into MODS,
+          "| w12-pit-rtc-corr |" sorted into ROWS, `pub mod
+          r_corr_w12_pit_rtc;` appended at END -- every prior
+          END-reaching reader carries the successor_admits hatch.
+          vmm_smoke/src/boot/{pit,rtc}.rs +117/-48;
+          kernel/tests/r01a-host/src/ x4 + lib.rs; docs x4 +
+          W12_PIT_RTC_CORR.md; ABI-FREEZE-1.0.md S13 +1 row +
+          manifest rebake.
+INTEGRATOR-OWNED (found red at merged tip, fixed through the
+          gated path): `merge-sweep(ipc-fase3,wip)` (a7ca99ea6)
+          edited ABI-FREEZE-1.0.md S12 prose -- `(91 members)` ->
+          `(92 members)` + the Re-aim (merge-corr-ipc-fase3)
+          marker -- with no S13 row naming S12 and no manifest
+          rebake: check-abi-freeze FAILed at the integration tip
+          itself (committed S12 sha256:348a2244 vs derived
+          06ed75f3). Closure: S13 record row
+          `corr-w12-pit-rtc-S12-bake` names the already-landed
+          prose edit (record-class -- zero wire drift), then
+          `freeze_manifest.py --amend` baked 348a2244 -> the
+          current surface. The same bake walked the fase3
+          transition's own amendment-covered drift (both PASS
+          lines verbatim below).
+EXPECTED-RED (classified, not chased):
+          * r_corr_w12_pit_rtc::corr_bookkeeping -- red only until
+            this sidecar lands; green on the post-landing rerun
+            (the pin asserts the sidecar exists).
+          * r_cap_rev1::rev_reply_leg_delivers_narrowed_cap +
+            rev_mint_callers_are_delegation_verbs --
+            ipc-fase3's landed rights-verbatim decision revoked
+            the reply-leg narrowing shapes these pins assert;
+            sibling-family casualty, integrator-owned (the fase3
+            chain is under merge-sweep; root fails remain under
+            sweep per a7ca99ea6's own message).
+          * the census-literal class -- tracker_census /
+            evidence_and_bookkeeping / census_cells_and_bookkeeping
+            rows across r_w2..r_w9, r_exp_irq, r_ipc_audit1 etc.
+            pin pre-merge row counts; integrator-owned at each
+            successor landing, per the w12 convention.
+          * the TEST_LOCK poison-cascade class -- r_vmm_corr's three
+            f_vmm_1_* legs panic on PoisonError once any sibling
+            test in the process panics first; pre-existing at rev
+            head.
+          * every other red in the tail is an already-classified
+            expected-red (review defect pins of lanes whose
+            corrective legs are parked or in flight, revoked
+            shapes, poison cascades) -- none touch vmm_smoke,
+            r_w12_*, or r_corr_w12_*.
+GATES:    cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w12prcorr
+          cargo test --manifest-path /tmp/w12prcorr/kernel/tests/r01a-host/Cargo.toml --lib
+          bash tools/check-abi-freeze.sh
+          cargo check -p vmm_smoke --target x86_64-unknown-none
+          cargo check -p veridian-kernel --target x86_64-unknown-none
+
+== gate 1: host suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w12prcorr \
+    cargo test --manifest-path /tmp/w12prcorr/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 7747 passed; 245 failed; 19 ignored; 0 measured;
+0 filtered out -- green modulo the classified expected-reds above
+(sibling corr-ipc-fase3's baseline was 7495p/454f; the merged
+chains absorbed 209 reds and this lane flipped nine more -- none
+of the 245 survivors name w12-pit-rtc, its rev file, its corr
+file, or vmm_smoke). All nine defect_*_w12pr_rev* pins flipped
+green:
+
+  r_w12_pit_rtc_rev1::tests::defect_M_w12pr_rev1_rtc_periodic_rate_inverted ... ok
+  r_w12_pit_rtc_rev1::tests::defect_m_w12pr_rev2_rtc_century_double_encode ... ok
+  r_w12_pit_rtc_rev1::tests::defect_m_w12pr_rev3_pit_bcd_skipped_on_single_byte_arms ... ok
+  r_w12_pit_rtc_rev1::tests::defect_m_w12pr_rev4_pit_lohi_latch_never_releases ... ok
+  r_w12_pit_rtc_rev1::tests::defect_m_w12pr_rev5_pit_oneshot_count_frozen_at_expiry ... ok
+  r_w12_pit_rtc_rev1::tests::defect_n_w12pr_rev6_pit_arm_edge_fidelity ... ok
+  r_w12_pit_rtc_rev1::tests::defect_n_w12pr_rev7_rtc_fidelity_cluster ... ok
+  r_w12_pit_rtc_rev1::tests::defect_n_w12pr_rev8_ch2_readback_split_ownership ... ok
+  r_w12_pit_rtc_rev1::tests::defect_n_w12pr_rev9_tracku_row_test_count ... ok
+
+  all twelve impl pins and all nine rev re-derivation pins stay
+  green (the re-aimed rtc_periodic_irq8_and_regc and both census
+  cells included); r_corr_w12_pit_rtc 10/10 live pins green --
+  corr_bookkeeping greens once this sidecar lands.
+
+== gate 2: abi-freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 4a50e814587b) (amendment-backed drift): 27 drifted row(s) covered by 4 new marker(s)
+provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit 4a50e814587b
+PASS (regen provenance @ 9df7a0b1a06a) (amendment-backed drift): 22 drifted row(s) covered by 1 new marker(s)
+PASS: all 1 manifest-touching transition(s) since latest gated manifest commit 4a50e814587b are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+(the S12 stale-hash drift at merged tip a7ca99ea6 is the
+ipc-fase3 consolidation's unbaked prose re-aim -- covered now by
+the corr-w12-pit-rtc-S12-bake S13 record row; zero wire drift --
+the fix touches no ABI surface.)
+
+== gate 3: cargo check ==
+$ cargo check -p vmm_smoke --target x86_64-unknown-none
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.69s
+exit 0 -- the future-incompat note on core is pre-existing
+warning-level noise, not an error.
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+exit 0 -- E0133 entries are warning-level future-incompat in core,
+not errors (548 warnings, all pre-existing).

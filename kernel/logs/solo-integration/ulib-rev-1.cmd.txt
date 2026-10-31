@@ -1,0 +1,98 @@
+# ulib-rev-1 — the audit-ulib-1 corrective review: adversarial +
+# fidelity review of a-ulib-corr (corrective ac1529a7, sidecar append
+# 8640fd70, merge 63eb70b1) against docs/audits/AUDIT-REPORT-ULIB-1.md.
+# lane: review/ulib-1 off hoplite/parion-f1e092d0 (head b5c7f24e)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-b9d6554c04b54c03a9e9490a4b17afa6)
+BASE: hoplite/parion-f1e092d0 @ b5c7f24e
+BRANCH: review/ulib-1
+COMMITS: review ulib-rev: ×10
+SCOPE: docs/reviews/REV-ULIB-1.md (verdict REVISE 0c/0M/1m/3n —
+       badge-provenance census + findings table + per-fix verdicts +
+       evidence record); kernel/tests/r01a-host/src/r_ulib_rev1.rs ×10
+       pins (verified-good fix shapes + finding anchors + report shape
+       and no-ghost + ledger row at END with `ulib-` admitted +
+       sidecar fields); `pub mod r_ulib_rev1;` at END of lib.rs; one
+       `| ulib-rev-1 |` row at END of ## U-ledger in
+       TRACK-U-NATIVE-USERLAND.md. Review lane: source untouched —
+       findings reported, never fixed. Prior lanes' pins untouched per
+       review-lane convention.
+METHOD: re-derived every a-ulib-corr claim against HEAD code (not the
+       ledger): badge-provenance census — enumerated every write to a
+       receiver-visible badge field (7 rdi writes :3497/:4079/:4187/
+       :4341/:4404/:4549/:4610, 2 struct stamps :3357/:3463, 4 requeue
+       stamps :3548/:3582/:3618/:3647, mint endpoint.rs:1133/:1143/
+       :1165 — all sender-sourced; zero ipc_message.badge /
+       receiver-cap / cptr sources); both grown copyout arms run the
+       full write_recv_output of the committed deposit; every live
+       chained/SEND-producer wake runs take_pending_ipc →
+       pair_pending_call → copyout → word0 (consume clears the slot —
+       no double-consume; raw-rax fallback reachable only via dead
+       arms); reply-leg deposit narrows to `deliverable` (r14==0 ⇒
+       min(1); r9 = deposited count; CALL leg writes the full
+       RecvOutput via the target's r14); every reply_owed setter
+       is_call/is_syscall-gated (:117/:611/:3348/:3444/:3780/:3958/
+       :4090/:4308/:4520) ⇒ non-CALL reply arm dead; is_migrating ⇒
+       Ready-only (scheduler.rs:1147) ⇒ tx_migrating arm dead.
+       Recount re-executed mechanically at 63eb70b1 in a detached
+       worktree: 248 / 143,970 / 560 / 133 — the mandated figure is
+       merge-boundary truth; HEAD adds comp-1 hop (xix) +126 →
+       144,096/560/133 (r42_2 EXPECT cells + r42_6 + r_mem_rev1 agree).
+       TCG equivalence verified from the corrective's sidecar verbatim
+       (run-r27-svc-tcg.sh on branch AND base 474e0180 detached
+       worktree): identical marker sets; the single FAIL vfs-read-
+       range (512-of-768) present on BOTH at the same stage —
+       pre-existing drift, zero new failure markers.
+PINS:  ×10 in kernel/tests/r01a-host/src/r_ulib_rev1.rs —
+       rev1_f_ulib_rev_1_1_copyout_failure_returns_success_word0;
+       rev1_f_ulib_rev_1_2_tx_migrating_arm_dead;
+       rev1_f_ulib_rev_1_3_non_call_reply_arm_stale;
+       rev1_f_ulib_rev_1_4_endpoint_gone_asymmetry;
+       rev1_verified_good_badge_census;
+       rev1_verified_good_grown_copyouts_and_wake_consume;
+       rev1_verified_good_narrowing_and_width_fixes;
+       rev1_re_aimed_audit_pins_strength;
+       rev1_report_shape_and_no_ghost;
+       rev1_ledger_row_at_end_and_sidecar_fields.
+FINDINGS:
+  F-ULIB-REV-1-1 (minor) — the six grown reply_recv copyout arms
+    (mod.rs:4065/:4165/:4323/:4381/:4531/:4588) log-and-continue on
+    write_recv_output Err then return message word0 — success shape
+    over an unwritten/stale RecvOutput (F-ULIB-1-2 class residual on
+    the failure edge); siblings propagate SYS_ERR_IPC_COPYOUT
+    (:633/:728/:3493/:3878/:3934) and SYS_RECV validates r14 (:465) —
+    this path never does.
+  F-ULIB-REV-1-2 (note) — dead tx_migrating arm (:3778-3784) carries
+    the pre-fix wake shape: bare block_current, raw-rax resume (34 as
+    word0), no pending consume.
+  F-ULIB-REV-1-3 (note) — dead non-CALL reply arm (:3848-3896) keeps
+    tx_out_ptr = tx_frame.rsi (data reg as out ptr) and
+    tx_frame.r12 = frame.r12 (server's cptrs_ptr echoed as slot0).
+  F-ULIB-REV-1-4 (note) — pre-existing endpoint-gone asymmetry:
+    Site-A None => read_volatile(&frame.rax) (:4422) vs Site-B
+    None => u64::MAX (:4634).
+GATES: host suite r01a-host (cargo test from /tmp, RUST_MIN_STACK=
+       16777216) — result recorded verbatim below; tools/
+       check-abi-freeze.sh — PASS (verbatim below). TCG not re-run on
+       this lane (read-only review; equivalence re-verified from the
+       corrective's sidecar per axis 8).
+VERDICT: REVISE — 0c/0M/1m/3n.
+
+=== verbatim: tools/check-abi-freeze.sh ===
+PASS: frozen surface identical to committed manifest
+
+=== verbatim: host suite tail (cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml, run from /tmp) ===
+test r_ulib_rev1::tests::rev1_f_ulib_rev_1_1_copyout_failure_returns_success_word0 ... ok
+test r_ulib_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields ... ok
+test r_ulib_rev1::tests::rev1_f_ulib_rev_1_2_tx_migrating_arm_dead ... ok
+test r_ulib_rev1::tests::rev1_report_shape_and_no_ghost ... ok
+test r_ulib_rev1::tests::rev1_f_ulib_rev_1_4_endpoint_gone_asymmetry ... ok
+test r_ulib_rev1::tests::rev1_f_ulib_rev_1_3_non_call_reply_arm_stale ... ok
+test r_ulib_rev1::tests::rev1_re_aimed_audit_pins_strength ... ok
+test r_ulib_rev1::tests::rev1_verified_good_badge_census ... ok
+test r_ulib_rev1::tests::rev1_verified_good_narrowing_and_width_fixes ... ok
+test r_ulib_rev1::tests::rev1_verified_good_grown_copyouts_and_wake_consume ... ok
+
+test result: ok. 3592 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 1.97s

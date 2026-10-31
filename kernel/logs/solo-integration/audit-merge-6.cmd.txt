@@ -1,0 +1,48 @@
+TIMESTAMP: 2026-09-27 (UTC) — audit-merge-6 lane run
+BASE: origin/hoplite/parion-f1e092d0 @ 851ab2b1 (window c4b2beb3..851ab2b1, 13 first-parent merges)
+BRANCH: audit-merge-6
+VERDICT: 0c/0M/1m/1n — all thirteen merges clean on bytes; F-AM6-1 (m) 20585e15 committed raw conflict markers healed by 153d6d3f; F-AM6-2 (n) glued doc line in r_rev_spawn_runv.rs.
+
+GATES:
+
+[GATE 1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+(note: two local pin-fix iterations before the green run — the
+r_audit_merge4 user census re-aimed 67->68 under `Re-aim
+(audit-merge-6)`, and the ledger census was scoped to the `## U-ledger`
+line header with a whole-doc ROWS reverse map for the R-U-* rows)
+TAIL:
+test result: ok. 6093 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.66s
+
+[GATE 2] bash tools/check-abi-freeze.sh
+TAIL:
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[GATE 3] cargo check -p veridian-kernel --target x86_64-unknown-none (×4 feature profiles) + cargo check -p {veridian-shared,shell,userland_rt,assistant,init,registry,bootcheck}
+TAIL:
+=== veridian-kernel (default)                    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.86s
+=== veridian-kernel --features virtio            Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.39s
+=== veridian-kernel --features bringup-self-tests Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.44s
+=== veridian-kernel --features iommu-program     Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.93s
+=== veridian-shared                              Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.00s
+=== shell                                        Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.01s
+=== userland_rt                                  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+=== assistant                                    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.80s
+=== init                                         Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s (1 warning)
+=== registry                                     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+=== bootcheck                                    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s (2 warnings)
+
+[GATE 4] crate tests from /tmp with RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+TAIL:
+=== veridian-vfs-core
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s (doctest)
+=== microtensor-core
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+=== microtensor-kv-cache
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+ALL GATES: PASS — branch only, NO base merge; orchestrator queues the merge.

@@ -1,0 +1,78 @@
+timestamp=2026-09-21T10:35:00Z
+runner=phase33 corrective lane (p33/6-corrective) — step 33.6
+change=the 33-rev corrective (SOUND verdict, 2m+4n — the 31.10/27.8
+  analog: close the minors that justify a lane, pin the rest):
+  (i) m-33-1 — `device_claim` plan tail fail-closed. The named
+  MAX_CLAIM_IOMEM_PAGES (72) budget is enforced on the WHOLE IoMem
+  set (`mmio_pages` accumulates across windows; over-bound →
+  `ClaimError::Failed` before a page lands in the plan), and every
+  tail push — per-page IoMem, Interrupt, DeviceDma authority,
+  DeviceHandle, plus the namespace-2 authority push — propagates
+  `?` instead of `let _ =`. A >72-page record refuses typed with
+  nothing minted and nothing journaled (no partial claim set);
+  at-72 mints the full 73-cap tail (72 IoMem + handle).
+  (ii) m-33-2 — devtype-7 (PCIe→PCI bridge) transit marks the
+  covered conventional bus: `walk_upstream` returns a third slot —
+  `conventional_bus: Option<u8>`, set when the FIRST-hop parent is
+  devtype-7 (the endpoint's own bus is the shared segment) — and
+  `probe_endpoint` authors it as the record's §6.5 `peer_group`
+  key `seg<<16 | bus<<8 | 0xFF` (the 0xFF device field cannot
+  collide with a multifunction key, device ≤ 31; the bus-wide
+  group is preferred over the multifunction one — the broader
+  shared-fate domain). `TranslatedPort` is still emitted only for
+  genuinely-PCIe terminating ports (root port / switch DSP); the
+  devtype-8 PCI→PCIe transit stays unmarked (its secondary IS
+  PCIe). A devtype-7 deeper upstream marks nothing — the endpoint
+  is not on that bus. §6.5 predicate then enforces co-assign or
+  `Blocked(PeerGroupNotCoAssigned)`. Unreachable on q35 — H pins
+  on ECAM_TEST_SHADOW fixtures only, per the architect ruling.
+  (iii) n-33-2 — `Revoked` bridge arm pinned: Revoked + stale-gen
+  claim binding → `InvalidStateTransition`; revoked-then-reclaimed
+  (anchor revoke → re-claim at fresh gen) admits only at the live
+  generation.
+  (iv) n-33-3 — `collect_endpoint_bar_probes` reordered: read the
+  COMMAND+STATUS dword (0x04) → mask MSE|BME (0x6) → arm all-ones
+  → read masks → restore BARs → restore the FULL original command
+  dword. A SeaBIOS-decoded BAR can no longer decode the all-ones
+  arm as a bus address; a failed command read/mask-write skips the
+  arm entirely (masks stay 0 → BarUnsized — the honest class).
+  `BarWindow.pages` u32 saturation documented as a journal label,
+  never a decision input; `ddenv::device_window_len` saturation
+  was already documented ("saturates rather than wraps").
+  (v) n-33-4 — `pt_leg` inventory lookup fail-closed: the
+  `unwrap_or(u32::MAX)` bound sentinel is gone — a DDENV-inventory
+  miss journals `[vmm_smoke] pt BAR … inventory miss base=0x…` and
+  skips the advertisement (typed absence).
+  (vi) n-33-1 — PLAN-PHASE33.md 33.5 ledger-row suite count
+  corrected 2101 → 2109, marked `(corrected)`.
+pins=kernel/tests/r01a-host/src/r33_6.rs — 12 tests:
+  r33_6_over_bound_iomem_decl_refuses_all_or_nothing,
+  r33_6_iomem_bound_covers_the_whole_set,
+  r33_6_at_bound_claim_installs_the_full_tail,
+  r33_6_claim_tail_source_pin,
+  r33_6_conventional_segment_clusters_as_one_peer_group,
+  r33_6_conventional_segment_blocks_claim_without_co_assignment,
+  r33_6_pcie_transit_does_not_mark_a_peer_group,
+  r33_6_upstream_devtype7_marks_only_the_covered_bus,
+  r33_6_revoked_arm_refuses_stale_gen_admits_live,
+  r33_6_revoked_then_reclaimed_admits_only_live_gen,
+  r33_6_mask_probe_masks_command_for_the_arm_window,
+  r33_6_pt_leg_inventory_lookup_is_typed_absence.
+  lib.rs union-merged (own comment block after r33_5).
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm: EXIT:0
+  cargo test (r01a-host, /tmp, RUST_MIN_STACK=16777216):
+    2121 passed / 0 failed / 19 ignored (+19 doctests) —
+    baseline 2109/0/19, +12, none removed.
+note=m-33-2 implemented the primary disposition (peer_group authored
+  directly — the flag-granular fallback was unnecessary, <50 lines).
+  ClaimError::Failed chosen per the existing taxonomy (over-bound is
+  terminally unsatisfiable — the same class the window-shape and
+  journal-capacity refusals already use). n-33-3/n-33-4 fixed rather
+  than justified-pinned (both under ~20 lines). Refused for scope:
+  none. Forbidden honored: no PR, no `cargo fmt --all`, no
+  `docs/ring0/` normative edits, one commit, one ledger row.

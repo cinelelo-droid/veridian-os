@@ -1,0 +1,116 @@
+TIMESTAMP  2026-09-30T20Z (UTC)
+RUNNER     devin session devin-841d2325fe3d4be8874a0aa0a7d1acf4
+BASE:      impl/w10-guest-tick @ fb9641045813c53b31e75df3b986d1eee42b9638
+           (carries wave1/integration @ a7ca99ea6 via merge a74a63a72;
+           `git merge-base --is-ancestor` re-derived, not trusted)
+BRANCH     rev/w10-guest-tick (branched at impl head fb9641045)
+COMMITS    this lane adds: docs/reviews/REVIEW_W10_GUEST_TICK.md,
+           kernel/tests/r01a-host/src/r_rev_w10_guest_tick.rs,
+           kernel/logs/solo-integration/rev-w10-guest-tick.cmd.txt;
+           lib.rs END decl + sorted MODS/ROWS admits;
+           TRACK-U END row | w10-guest-tick-rev | (rows 554->555)
+VERDICT    REVISE — 0c/0M/7m/4n (F-W10GT-REV-1..11)
+SCOPE      hostile, read-only on production + lane files; every PR-143
+           claim re-derived at the impl head — censuses (files/LoC/
+           unsafe/asm/rows/members/arm-counts), carrier-log verbatim
+           re-walk, host suite re-run, model source semantics.
+EVIDENCE   kernel/logs/w10-guest-tick/carrier-release.host-smp1-m512.log
+           (154,562 lines — ordered chain VMXON→vmlaunch→6.6.14-0-virt
+           →ttyS0→x2apic→Calibrating-skipped(161.39s)→remote IPI ok /
+           local IPI:TIMEOUT (161.41s, :86991/:87430)→kernel_init_
+           freeable+0x1c2 (:90757)→Freeing initmem 2636K (266.10s,
+           :154048)→w4 guest halt exits=29717→w9 halt rip=
+           0xffffffff819d2a1f if=1 (:154066)→halt bound 48→w4 run done
+           exits=29764 guest_bytes=13885 unsupported_msrs=3 (:154560);
+           SEVEN `w10 inject` lines total — all vec=0xec ok=1 at exits
+           15248/16332/16334/26225/27511/28597/29717; ZERO `w10 icr`,
+           ZERO `w10 lapic`/`w10 pit`/`w10 pic` lines — v18's build
+           predates the committed instrumentation);
+           vmm_smoke/src/linux_leg.rs (:1914 cadence comment, :2177
+           take_irq0 before rf&0x200 gate, :2115-2196 fused inject
+           order, :2700-2742 EXCEPTION arm truncates `p0 & 0xFF`);
+           vmm_smoke/src/boot/consumer.rs (:311 PIT2_TICKS_PER_EXIT=11,
+           :375-392 write_mode sel==1→idx1 / access==0 bare return /
+           mode 6,7 unaliased, :447-469 count_down count==0 phantom
+           hit, :722 LAPIC_TICKS_PER_EXIT=2.5M, :813-837 mmio_sync
+           ICRL edge-detect, :879 TSCD anchor `tsc_accum=max`, :916-950
+           tick incl. periodic `tmict-(elapse-tmcct)` underflow,
+           :952-980 note_icr shorthand/dest decode, :1009-1019 due()
+           SVR-bit8-only);
+           kernel/src/arch/x86_64/vmxrun.rs (:267-285 intr_info =
+           vec|ty<<8|1<<31 — no bit-11, 0x4018 never written);
+           kernel/src/vm.rs (:431/:478 exit error_code packed into p0,
+           :314/:562 staged_inject/pending_vector Option<u8>);
+           docs/tracku/W10_GUEST_TICK.md (:103 "136k+ lines" fabrication,
+           :68 "send is recorded"), docs/adr/W10_GUEST_TICK.md (§3
+           cadence "retired" vs live gate), init/src/loader.rs:2329
+           (stage_span limit=3960 — lane delta 3954→3956 documented in
+           comment block, fused w11 legs carried 3960);
+           kernel/tests/r01a-host/src/lib.rs (:11299/:12059 this lane's
+           sorted admits; impl's :11465/:12094 END-of-w-block admits
+           unsorted — F-7).
+GATES      1) cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test
+           --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+           --lib
+             impl head (pre-review): 7587 pass / 370 fail / 19 ignored —
+             byte-identical to the lane's claimed merged-tip totals
+             (all sibling-lane census literals + the prior-lane
+             U-ledger/whitelist class; zero w10 failures);
+             review head: 7594 pass / 382 fail / 19 ignored — +7 green
+             rev_* verified-leg pins, +11 expected-red
+             defect_*_w10gt_rev*, +1 impl frozen `rows, 554` census
+             literal (integrator-owned expected-red; classified,
+             not chased).
+           2) cargo test --lib r_w10_guest_tick — 8/8 green at impl head.
+           3) cargo test --lib r_rev_w10_guest_tick — 8 green / 11 red:
+             all 8 verified-leg/bookkeeping pins green; the 11
+             defect_* pins expected-red (assert the FIXED shape;
+             flip green on corr, zero downstream edits).
+           4) bash tools/check-abi-freeze.sh — PASS (all 58
+             manifest-touching transitions amendment-covered; frozen
+             surface identical — zero wire drift by either lane).
+           5) US-ASCII on wire/code surfaces — clean (doc comments
+             and the TRACK-U row follow the sibling em-dash
+             typography convention; review doc/sidecar match
+             REVIEW_W11_VIRTIO_BLK.md practice). TRACK-U row
+             verified zero non-ASCII bytes.
+           6) cargo check -p vmm_smoke --target x86_64-unknown-none —
+             clean (vmm_smoke is test-domain; review touched zero
+             production bytes).
+EXPECTED-RED defect_m_w10gt_rev1_fabricated_inject_census
+           (lane doc :103 "136k+ lines" vs 7 actual),
+           defect_m_w10gt_rev2_icr_send_recorded_overclaim
+           (doc :68 "send is recorded" + sidecar "Byte-identical lane
+           code" vs zero `w10 icr` lines + v18 predates commit),
+           defect_m_w10gt_rev3_reflection_drops_error_code
+           (vmxrun :267-285 no 0x4018/bit-11 + leg truncates p0&0xFF),
+           defect_m_w10gt_rev4_edge_consumed_before_if_gate
+           (linux_leg.rs :2177 take_irq0 before rf&0x200),
+           defect_m_w10gt_rev5_pit_debit_starves_ch0
+           (PIT2_TICKS_PER_EXIT=11 vs ~11,932 for 10ms/exit),
+           defect_m_w10gt_rev6_tmcct_periodic_wrap_underflow
+           (consumer.rs :943 `tmict-(elapse-tmcct)` u64 underflow —
+           host-reproduced: subtract-with-overflow panic),
+           defect_m_w10gt_rev7_sorted_mods_rows_admits (lib.rs),
+           defect_n_w10gt_rev8_ch1_misroutes_to_ch2 (write_mode idx),
+           defect_n_w10gt_rev9_armed_zero_phantom_hit (count_down),
+           defect_n_w10gt_rev10_mode67_alias (periodic decode),
+           defect_n_w10gt_rev11_due_ignores_apic_base (due() bit11).
+           Inherited census reds (sibling lanes' frozen literals):
+           classified, not chased.
+VERIFIED   ordered chain + park + run totals verbatim; kernel/src
+           census (248/160_170/638/141) re-derived live — the `160_170`
+           arm is true; CPUID 0x15/0x16 + RDTSCP-drop + EXCEPTION arm +
+           vmxrun ty-map + xAPIC fold (off/0x10+0x800) + TSCD anchor +
+           note_icr decode all present as described; TRACK-U 554 + END
+           row at impl head; abi-freeze PASS; 8/8 lane pins green;
+           `.gitignore` lane block present; remote-IPI footnote honest;
+           `local IPI:TIMEOUT` honestly quoted (only the "recorded"
+           sentence is false); park attribution is labeled inference;
+           v19-v22 spawn-wedge park named verbatim — legitimate.
+NOTES      PR #143 head shows a merge conflict against current
+           wave1/integration tip 543a394fd — integrator-owned, flagged
+           not chased. Repo-wide GitHub Actions CI is dead (billing) —
+           local gates above are the evidence, same as every sibling
+           lane this wave.

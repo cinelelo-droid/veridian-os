@@ -1,0 +1,49 @@
+audit-door-1 — gate tails (verbatim)
+
+Branch: audit/door-1 off origin/hoplite/parion-f1e092d0 @ 634a8ac4
+Scope: every userland IPC door/server message handler — init pm spawn
+door (SPAWN v1/v2 ops), proc_table, bootstrap registry_srv, registry
+crate, vfs_server, tmpfs, console.elf, assistant door dispatch,
+llm_agent/vision_agent loops, userland_rt IPC helpers + toolcall
+ConfirmGate, shared d3_session/d3_contract/spawn_contract/
+console_contract, shell's client-side door surface.
+Verdict: 0c/0M/0m/10 latent-or-note — every production door is
+reply-bound, bounds-checks before use, revokes deposits per-message,
+refuses unknown ops typed, and derives authority from sender_tid.
+Latents F-DOOR-1..10 filed (registry cap-type relay; registry_srv
+silent-drop + never-revoked deposits + no default arm; tmpfs gen
+horizon; llm_agent one-shot handshake; init harness quirks; choreo
+sender-blind bits; spawn HELLO reserved-word laxity; optimistic-live).
+Parity: merge 634a8ac4 preserves both parents' production hunks.
+
+── $ cargo test --no-run --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    (cwd /tmp, RUST_MIN_STACK=16777216) — before any edits:
+    clean compile, zero errors.
+
+── $ bash tools/check-abi-freeze.sh
+
+  PASS (bound proof @ 24e1a38b177c) (amendment-backed drift): 10
+  drifted row(s) covered by 2 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+  commit 24e1a38b177c — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+
+── $ cd ~/repos/veridian-os && cargo check -p veridian-kernel
+    -p init -p registry -p shell
+
+  warning: `init` (bin "init") generated 14 warnings
+      Finished `dev` profile [unoptimized + debuginfo] target(s)
+      in 0.28s
+  (537 pre-existing kernel warnings baseline unchanged; all four
+  crates clean)
+
+── $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+  test result: ok. 5727 passed; 0 failed; 19 ignored;
+  0 measured; 0 filtered out
+  (r_audit_door1: 7/7 — door_census_exact, latent_mechanism_pins,
+  err_alphabet_census, scope_line_census_exact, report_sections,
+  merge_parity_pins, lane_bookkeeping, reaim_census)

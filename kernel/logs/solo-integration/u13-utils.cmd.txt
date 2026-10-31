@@ -1,0 +1,115 @@
+timestamp_start=2026-09-23T03:12:20+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u13-utils.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u13-utils.com1.in, guest TX drained from kernel/logs/solo-integration/u13-utils.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help (cp/mv/grep listed), mounts, write tmp:a.txt, cp a->b + cat b (verbatim), mv a->c + cat c + cat a (not-found), grep ell (hit) + grep zzz (no-match), the refusal lattice (no-such-file, exists, bare-dst, blk: read-only, 65-B pattern, grep on missing), cp hello.txt->tmp + cat (VERIDIAN-D1-FILE-CONTENT-0), mv hello.txt->tmp (copied-but-not-moved read-only), cp multisector.bin->tmp + grep E (nutf8), cp model.gguf->tmp (file-too-large), tmpfs fill to 8/8 (write+cp+mv too-many-files), grep a model.gguf (+1808 more), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 03:12:20 up 43 min,  0 users,  load average: 1.09, 1.23, 0.88
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u13-utils.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u13-run/esp -drive file=/tmp/u13-run/disks/u13_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u13-run/ovmf/OVMF_VARS-u13.fd -display none
+note=TCG emulated-evidence for Track U.13 — 'cp/mv/grep run client-side on the D3 ops the shell already carries: verbatim content, honest end states, every bound + refusal typed on the wire'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@539 -> [CONSOLE] irq4 fired@845
+iter1_order_pair_ok=[CONSOLE] close ack@851 -> [SHELL] console hello ack ver=1@853
+iter1_order_pair_ok=[SHELL] prompt up@860 -> [SHELL] cmd=help@889
+iter1_order_pair_ok=[D3] blk provider registered@446 -> [VFS] blk provider endpoint ok@546
+iter1_order_pair_ok=[D3] vfs registered@790 -> [ASSIST] WGT_OPEN name=model.gguf@806
+iter1_order_pair_ok=[SPAWN] door thread armed@555 -> [SPAWN] registered as pm@579
+iter1_order_pair_ok=[TMPFS] serving door=97@561 -> [SHELL] cmd=help@889
+iter1_order_pair_ok=[TMPFS] tmpfs registered@560 -> [SHELL] cmd=write@965
+iter1_order_pair_ok=cp: copied tmp:a.txt -> tmp:b.txt bytes=5@1009 -> [SHELL] cat name=tmp:b.txt@1043
+iter1_order_pair_ok=mv: moved tmp:a.txt -> tmp:c.txt bytes=5@1085 -> tag=not-found@1153
+iter1_order_pair_ok=cp: copied hello.txt -> tmp:blkcopy.tmp bytes=49@1666 -> [SHELL] cat name=tmp:blkcopy.tmp approx-bytes=56@1712
+iter1_order_pair_ok=[SHELL] cat name=tmp:blkcopy.tmp approx-bytes=56@1712 -> mv: copied-but-not-moved read-only@1760
+iter1_order_pair_ok=[SHELL] cp src=model.gguf dst=tmp:big.tmp refused@1896 -> code=11@1898
+iter1_order_pair_ok=[SHELL] cp src=tmp:c.txt dst=tmp:over.tmp@2086 -> [SHELL] cp err code=9@2090
+iter1_order_pair_ok=[SHELL] mv src=tmp:c.txt dst=tmp:over.tmp@2133 -> [SHELL] mv err code=9@2137
+iter1_order_pair_ok=[SHELL] cmd=quit@3696 -> [SHELL] parked@3698
+iter1_order_pairs=all_honored
+iter1_fail_pattern=reason=fault:4147:[ASSIST] ERR op=000000000000005e reason=fault
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=cp mv grep
+iter1_detail_found=cp: copied tmp:a.txt -> tmp:b.txt bytes=5
+iter1_detail_found=cp: copied
+iter1_detail_found=mv: moved tmp:a.txt -> tmp:c.txt bytes=5
+iter1_detail_found=mv: moved
+iter1_detail_found=hello
+iter1_detail_found=cp: no-such-file
+iter1_detail_found=cp: exists
+iter1_detail_found=mv: no-such-file
+iter1_detail_found=mv: exists
+iter1_detail_found=bare names are read-path
+iter1_detail_found=cp: err read-only
+iter1_detail_found=copied-but-not-moved
+iter1_detail_found=tag=read-only
+iter1_detail_found=code=11
+iter1_detail_found=file-too-large
+iter1_detail_found=code=9
+iter1_detail_found=too-many-files
+iter1_detail_found=grep: no-match
+iter1_detail_found=grep: pattern exceeds the 64-byte bound
+iter1_detail_found=grep: err not-found
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=<nutf8>
+iter1_detail_missing=+1808 more
+iter1_detail_missing=matched=1824 shown=16
+iter1_detail_found=bulk_reads=
+iter1_detail_found=chunked_equiv=
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=verdict=no-such-file
+iter1_detail_found=verdict=exists
+iter1_detail_found=refused
+iter1_cp_invoke_count=8
+iter1_cp_copied_count=3
+iter1_cp_nosuch_count=1
+iter1_cp_exists_count=1
+iter1_mv_invoke_count=5
+iter1_mv_moved_count=1
+iter1_mv_partial_count=2
+iter1_mv_nosuch_count=1
+iter1_mv_exists_count=1
+iter1_grep_invoke_count=5
+iter1_grep_nomatch_count=1
+iter1_grep_patbound_count=1
+iter1_nutf8_count=18
+iter1_more_marker_count=0
+iter1_file_too_large_count=1
+iter1_too_many_files_count=4
+iter1_read_only_err_count=2
+iter1_not_found_count=2
+iter1_hello_verbatim_count=18
+iter1_bulk_reads1_count=3
+iter1_chunked_fallback_count=0
+iter1_session_err_count=0
+iter1_shell_cmd_count=32
+iter1_prompt_count=32
+iter1_rx_byte_count=689
+iter1_busy_err_count=70
+iter1_malformed_artifact_count=4
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=2f7da83bfe5bd169edd23599a53b86f74c9872518a8502b402edf556c13b74ae
+timestamp_end=2026-09-23T03:37:20+00:00
+exit_status=0

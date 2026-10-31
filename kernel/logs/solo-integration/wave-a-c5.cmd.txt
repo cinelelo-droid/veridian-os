@@ -1,0 +1,56 @@
+TIMESTAMP: 2026-09-27T18:10:00Z
+BASE: 5ae44535 (origin/hoplite/parion-f1e092d0 at lane start)
+BRANCH: feat/wave-a-c5
+VERDICT: PASS — Wave A step 5 (probe moves + flag fold). init/src/main.rs is
+448 LoC of pure production code; init/src/ carries zero
+experimental-multiprocess plumbing; the whole evidence spine
+(reg-doomed probe, ioport/irq/demand/pager/keyboard legs, the
+unconditional multi-process validate, and the verbatim registry_srv
+twin) lives in bootcheck/src/. The `experimental-multiprocess` feature
+flag is deleted, not gated — it was default-on everywhere it mattered,
+and gating would silently drop default-on evidence (see
+docs/tracku/WAVE-A-C5.md). Three new BOOTCHECK_* consts in
+shared/src/slot_layout.rs carry literal-equal aliases to the live
+kernel-layout truth; §13 row + manifest rebake done (amendment-backed
+drift PASS).
+
+GATES:
+(1) host pin suite — cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+    (RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>, cwd /tmp):
+    test result: ok. 6016 passed; 0 failed; 19 ignored; 0 measured; 0
+    filtered out; finished in 6.14s
+
+(2) bash tools/check-abi-freeze.sh:
+    PASS (bound proof @ e128ea2223cc) (amendment-backed drift): 18
+    drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest
+    commit e128ea2223cc — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
+
+(3) cargo check -p veridian-kernel --target x86_64-unknown-none
+    (default, --features virtio, --features bringup-self-tests,
+    --features iommu-program): each
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+    cargo check -p veridian-shared / shell / userland_rt / assistant /
+    init / registry / bootcheck (+ bootcheck --features
+    r01c2-runtime): Finished `dev` profile, warnings pre-existing
+    only.
+
+(4) crate tests (cwd /tmp, same env):
+    cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml:
+    test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0
+    filtered out; finished in 0.11s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0
+    filtered out; finished in 0.05s
+    cargo test --manifest-path crates/microtensor-core/Cargo.toml:
+    test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0
+    filtered out; finished in 0.26s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0
+    filtered out; finished in 0.00s
+    cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml:
+    test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0
+    filtered out; finished in 0.00s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0
+    filtered out; finished in 0.00s

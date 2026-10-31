@@ -1,0 +1,179 @@
+# tcb-rev-1 — the audit-tcb-1 corrective review: adversarial +
+# fidelity review of a-tcb-corr (merged `df039f7d`/`7611fef8`,
+# reviewed at merge tree `498f6ebd`) against
+# docs/audits/AUDIT-REPORT-TCB-1.md and docs/corr/TCB-1-CORRECTIVE.md.
+# lane: review/tcb-1 off hoplite/parion-f1e092d0 (head 498f6ebd)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-044e4b1ec16a40b491620436ff508977)
+BASE: hoplite/parion-f1e092d0 @ 498f6ebd
+BRANCH: review/tcb-1
+COMMITS: review tcb-rev-1: ×1
+SCOPE: docs/reviews/REV-TCB-1.md (verdict REVISE — 0c/1M/1m/2n;
+       adversarial axes 1-7 censuses + per-finding verdicts +
+       fidelity + whitelist-fallout note); kernel/tests/r01a-host/
+       src/r_tcb_rev1.rs x8 pins (demote-arm missing-dying shape +
+       SYS_PROCESS_EXIT mark→block window + wedge probes —
+       block_current blockable-set excludes Ready, reaper probe
+       dying&&Inactive, committed-exit ×2; split-hold gen checks at
+       set_affinity + migrate_thread_core/begin signature; ungated
+       unblock-arm needles + bare-idx teardown residual; corrective
+       gate census verified; reaping exemption sole caller; dying
+       write census 8/6/0; gen surface 12/11 + door probes 11 +
+       bind sites ×3; evasion cells; report + END-row + sidecar
+       fields); `pub mod r_tcb_rev1;` at END of lib.rs; one
+       `| tcb-rev-1 |` row at END of ## U-ledger in
+       TRACK-U-NATIVE-USERLAND.md. Review lane: source untouched —
+       findings reported, never fixed. Prior lanes' pins untouched
+       per review-lane convention (whitelist fallout recorded
+       verbatim below).
+PINS: kernel/tests/r01a-host/src/r_tcb_rev1.rs x10 —
+       f_tcb_rev_1_1_demote_arm_lacks_dying_consult,
+       f_tcb_rev_1_1_exit_window_and_wedge_probes,
+       f_tcb_rev_1_2_split_hold_gen_checks,
+       f_tcb_rev_1_3_ungated_unblock_arms_needles,
+       corrective_gate_census_verified,
+       reaping_exemption_sole_caller,
+       dying_write_census_8_6_0,
+       gen_surface_and_door_probe_census,
+       evasion_census_cells,
+       report_ledger_row_and_sidecar (10 tests);
+       `pub mod r_tcb_rev1;` at END of lib.rs.
+METHOD: re-derived every a-tcb-corr claim against HEAD code (not the
+       ledger). Axis 1 mailbox gen: producer census — begin_remote_
+       migration sole builder, stamps entry.tcb.generation inside the
+       THREADS hold :1146-1165; PUSH_MAILBOXES sole writer
+       enqueue_remote_ready :1094; staged publish :4612-4629 re-enqueues
+       the stamped message (not a producer); NEXT_GENERATION=1 (tcb.rs
+       :443) makes gen-0 unstamped producers fail closed. Axis 2
+       re-admission: 20-row census — every corrective-named gate stands
+       (start :3634, resume :3230, unblock break :2887, configure :3556,
+       fault_reply :3703, migrate :3436, begin :1151, rollback
+       still_dying :1241/:1254, pick_next :1877, drain :1550, steal
+       :4877, set_affinity :3320) — MISSED ARM: reschedule_current_
+       inner demote :1927-1956 reachable from timer_tick_inner :1906/
+       :1911 and yield_now :2425 — composed with the SYS_PROCESS_EXIT
+       mark→block window (mark :1388 → serial :1389 → disable at :2433)
+       produces a permanent dying&&Ready wedge (F-TCB-REV-1-1 major);
+       inert arms: IPC-timeout sweep :2382/:2408 + fastpath reply legs
+       syscall.rs:917/:948 + request pending_migration_target :3515
+       (unreachable — no writer leaves dying&&BlockedOn*). Axis 3
+       configure: single hold, gen :3540 → state!=Inactive :3552 →
+       dying :3556 → first write :3560 — gate before write verified.
+       Axis 4 (idx,gen): 12 signatures / 11 in-hold re-checks / 11 door
+       probes / ≥20 Some(target_gen) / 3 bind sites; bare-None callers
+       = CREATE rollback (safe by construction) + teardown_booted_
+       component consumer.rs:674 (residual, note); SPLIT-HOLD residual
+       at set_affinity :3281 (mutation holds :3317/:3375 skip gen) and
+       migrate_thread_core :3424 (mutation in begin's :1146 hold which
+       takes no expected_generation) — F-TCB-REV-1-2 minor. Axis 5
+       reaping: delete_thread_reaping private, sole caller
+       reap_exited_thread :4511, door wrapper always reaping=false —
+       exemption unreachable by non-reaper. Axis 6 fidelity:
+       r_tcb_corr pin needles all re-derived present; census 8/6/0
+       verified mechanically; recount 145,828/564/133/248 = merged
+       claim (lane's 145,580 was pre-cnode-merge, self-documented);
+       doc "14 held guards" overcounts the mechanical 11 (pin honest);
+       8/6/0 counts unpinned — F-TCB-REV-1-4 note. Axis 7 evasion:
+       SYS_TCB_* door census — every mutating door forwards
+       Some(target_gen)/Some(bound_gen); THREAD_ID/ARG0 read-only;
+       sibling gate gen-exact; wake_with_object_destroyed delegates to
+       gated unblock_thread; the only missing gate is not a door —
+       the preemption demote (F-TCB-REV-1-1).
+VERDICT: REVISE — 0 critical / 1 major / 1 minor / 2 notes
+       (F-TCB-REV-1-1 major demote-arm wedge; F-TCB-REV-1-2 minor
+       split-hold gen checks; F-TCB-REV-1-3/-1-4 notes).
+       Per-finding verdicts on the corrective: F-TCB-1-1 VERIFIED
+       FIXED; F-TCB-1-2 VERIFIED FIXED; F-TCB-1-3 PARTIAL — every
+       named gate stands, class reopened by the missed arm;
+       F-TCB-1-4 VERIFIED with residual; F-TCB-1-5 VERIFIED FIXED;
+       F-TCB-1-6 carried (feature OFF); F-TCB-1-7 VERIFIED FIXED.
+
+GATES:
+============================================================
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+all 10 r_tcb_rev1 pins PASS (verbatim):
+  test r_tcb_rev1::tests::corrective_gate_census_verified ... ok
+  test r_tcb_rev1::tests::f_tcb_rev_1_1_demote_arm_lacks_dying_consult ... ok
+  test r_tcb_rev1::tests::f_tcb_rev_1_1_exit_window_and_wedge_probes ... ok
+  test r_tcb_rev1::tests::f_tcb_rev_1_2_split_hold_gen_checks ... ok
+  test r_tcb_rev1::tests::f_tcb_rev_1_3_ungated_unblock_arms_needles ... ok
+  test r_tcb_rev1::tests::dying_write_census_8_6_0 ... ok
+  test r_tcb_rev1::tests::gen_surface_and_door_probe_census ... ok
+  test r_tcb_rev1::tests::evasion_census_cells ... ok
+  test r_tcb_rev1::tests::reaping_exemption_sole_caller ... ok
+  test r_tcb_rev1::tests::report_ledger_row_and_sidecar ... ok
+
+  test result: FAILED. 3797 passed; 41 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.56s
+
+The 41 failures are ALL the expected U-ledger whitelist fallout —
+every one panics `an unexpected U-ledger row follows <lane>:
+"| tcb-rev-1 | ..."` (the row this lane appended at END). Names,
+verbatim:
+  r_arch_audit1::tests::ledger_row_at_end_and_sidecar_fields
+  r_arch_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_arch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_arch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+  r_boot_audit1::tests::ledger_row_at_end_and_sidecar_fields
+  r_boot_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_boot_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_boot_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+  r_cap_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_cap_rev1::tests::rev_ledger_row_at_end
+  r_cnode_audit1::tests::ledger_row_at_end_and_sidecar_fields
+  r_cnode_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_comp_audit1::tests::ledger_row_at_end_and_sidecar_fields
+  r_comp_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_comp_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_comp_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+  r_ipc_audit1::tests::ledger_row_at_end_and_sidecar_fields
+  r_ipc_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_ipc_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_ipc_rev1::tests::rev1_ledger_row_at_end_whitelist_propagation_and_sidecar
+  r_mem_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_mem_r1_corr::tests::position_ledger_and_sidecar
+  r_mem_rev1::tests::ledger_row_at_end_and_sidecar
+  r_sch_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_sch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_sch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+  r_sys_audit1::tests::ledger_row_at_end_and_sidecar_fields
+  r_sys_corr1::tests::ledger_row_at_end_and_sidecar_fields
+  r_sys_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_sys_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+  r_tcb_audit1::tests::ledger_row_at_end_and_sidecar_fields
+  r_tcb_corr::tests::corr_report_ledger_row_and_sidecar_present
+  r_ulib_audit1::tests::ledger_row_at_end_and_sidecar_fields
+  r_ulib_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_ulib_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_ulib_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+  r_virt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+  r_virt_corr::tests::ledger_row_at_end_and_sidecar_fields
+  r_virt_r1_corr::tests::position_ledger_and_sidecar
+  r_virt_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+  r_vmm_audit1::tests::ledger_row_at_end_and_sidecar_fields
+============================================================
+$ cd ~/repos/veridian-os && tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+============================================================
+$ find kernel/src -name '*.rs' -exec cat {} + | wc -l
+145828
+$ grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src | wc -l
+564
+$ grep -rhc 'asm!' kernel/src --include='*.rs' | paste -sd+ | bc
+133
+$ find kernel/src -name '*.rs' | wc -l
+248
+(matches the merged-tree claim 145,828/564/133/248 exactly)
+============================================================
+WHITELIST FALLOUT (expected): appending `| tcb-rev-1 |` after
+`| a-cnode-corr |` breaks every prior lane's U-ledger END/whitelist
+pin — r_tcb_corr's successor whitelist (r_tcb_corr.rs:317-329) admits
+`| audit-` / `| a-` / `| vmm-` only; `| tcb-rev-1` matches none;
+r_cnode_corr's END-row pin fails identically; the earlier END pins
+were already failing on the rows that landed after them (the
+sanctioned chain). Names recorded verbatim after the host run.
+Prior lanes' pins untouched per review-lane convention — the next
+corrective re-aims them.
+
+TCG-only evidence; no hardware claims.

@@ -1,0 +1,173 @@
+# audit-d3-1 — sixth external audit: the D3 session/framing
+# backbone — client pull core (userland_rt pull_bounded/
+# d3_pull_word/spawn_pull_word/d3_pull_bounded/vfs_read_bulk), the
+# d3_contract wire alphabet + codecs, D3SessionTable, provider
+# session plumbing (vfs_server/tmpfs/registry), the v1 blk provider
+# door, cross-service pull consistency, TOCTOU/ordering.
+# lane: audit/d3-1 off hoplite/parion-f1e092d0 (head 38afa505 —
+#       post a-v1-corr + i2-corr + ai/g14 merges)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-f9fe659237a1417889a8e90217449705)
+BASE: hoplite/parion-f1e092d0 @ 38afa505
+BRANCH: audit/d3-1
+COMMITS: audit d3-1: ×1
+SCOPE: shared/src/d3_contract.rs (all 406 — op alphabet
+       0x30-0x3A + vfs band 0x40-0x4A no 0x4B, ERR codes 1-12,
+       d3_vfs_err/is_err/err_code/val/val_payload packing +
+       shifts, d3_wire_name_ok, SEEK whence 1-3, D3_BULK_MAX/
+       SESS_STAGE consts); shared/src/d3_session.rs (all 238 —
+       D3SessionTable bind/find/release/owns_fd/add_fd/drop_fd/
+       arm_pull/lapse_pull/pull_next); userland_rt/src/lib.rs
+       (pull core :508-593, call_deadline_us marshal :267-317,
+       lookup_service :601-618, next_word); userland_rt/src/
+       toolcall.rs (pull legs :441/:554/:590 + fs_is_err :403);
+       shell/src/main.rs (converted legs + fs_stat_typed/
+       exec_cat carried rows); assistant/src/main.rs (:1218/
+       :2032/:2270 bounded pulls); vfs_server/src/main.rs
+       (serve_op lapse-on-non-NEXT :603, pull serve :607-616,
+       READ/READ_BULK clamps :663/:697, CLOSE/sweep stage fills
+       :533/:572, domain_read_range raw blk drain :890-940);
+       tmpfs/src/main.rs (lapse :356, NEXT :360-365, clamps
+       :446/:481, LS wlen bound :564-567, stage fills :242/:275);
+       registry/src/main.rs (badge-gated REGISTER :86, LOOKUP
+       mint channel :110-117, BAD_OP :122, length-bound decoders,
+       deposit hygiene :150-153); crates/virtio-blk-driver/src/
+       main.rs (door loop :2063-2229 — HELLO/CLOSE tid gates,
+       stream arms ungated, STREAM_LEN/OFF + PROVIDER_STAGE
+       globals :1168-1172, non-NEXT lapse :2067, doctrine
+       comment :2040-2062); user/bulkread/src/main.rs (blk
+       resolve :284, busy-HELLO probe :441-453, raw pull fns
+       :163-205); user/fetch + user/filereader (raw read_all
+       legs); kernel/src/syscall/{mod,helpers,abi}.rs (extra_
+       words ≤7 bound, verbatim word delivery + one_word zero-
+       fill, narrow_reply_caps WRITE mint :451, WRITE/READ
+       Endpoint gates :169/:3031/:443, SYS_ERR_* alphabet
+       MAX-1..MAX-15); kernel/src/ipc/message.rs (one_word);
+       conformance/fuzz/src/harness/d3_wire.rs (the model vs
+       the real dispatch — drift filed). Read-only lane —
+       report + pins + ledger row + this sidecar only; zero
+       functional edits.
+VERDICT: findings-filed — 0c/1M/3m/3n.
+       F-D3-A-1 (major): blk door ride-along reachable by every
+       registry resolver, not just the designed door_probe —
+       stream arms (LOAD_RANGE :2113, NEXT :2159, STORE_CHUNK
+       :2174, STORE_RANGE :2192) carry no tid check while
+       session_open (vfs holds it — standing posture); the
+       lookup mint is a kernel WRITE Endpoint cap (helpers :451)
+       which is exactly what SYS_SEND/SYS_CALL gate on
+       (mod :169/:3031); bulkread resolves "blk" by design
+       (:284) and its calls land (busy-HELLO + wildcard-ERR
+       probe). Consequences: arbitrary sector read, arbitrary
+       sector write bypassing vfs's read-only posture, and a
+       pull-hijack on vfs's drain — ONE global STREAM cursor +
+       stage shared by all tids; a count-matched foreign
+       LOAD_RANGE mid-drain delivers foreign sectors as honest
+       DONE (domain_read_range :890-940), mis-aligned ones force
+       whole-range retry → IoError DoS. The doctrine's recorded
+       rider set ("door_probe is exactly such a ride-along",
+       :2048-2052) is narrower than the real one — premise-vs-
+       reach filed, corrective is contract-shaped (architect
+       disposes).
+       F-D3-A-2 (minor): pull classifiers' Lapsed set
+       {u64::MAX, u64::MAX-1} (d3_pull_word :457, spawn_pull_word
+       :470, every raw err() twin) is narrower than the kernel's
+       IPC error alphabet — SYS_ERR_IPC_COPYOUT=MAX-2
+       (abi :292) and SYS_ERR_OBJECT_DESTROYED=MAX-10 (:316)
+       classify as Data: bounded pulls fill the window with
+       pattern words and mis-verdict Overrun; can't-know arms
+       (want=usize::MAX — toolcall :441/:590, shell vfs_cat arm)
+       never terminate under a persistent error word; provider
+       raw leg (domain_read_range :906) counts them as data →
+       retry → IoError. Reach needs peer-death or copyout
+       failure — not adversary-steerable.
+       F-D3-A-3 (minor): d3_vfs_is_err (contract :341-343) is a
+       low-32 mask — ~2^32 words ≡0x37 mod 2^32 alias ERR on all
+       v2 pulls, wider than the recorded F-7 four-exact set; the
+       provider's own blk pull checks exact-match :906 → a file
+       carrying 0x…0000_0037 is serveable at the provider leg
+       but unrepresentable on every client pull — doc-vs-
+       mechanism + cross-leg divergence; typed/truncate only.
+       F-D3-A-4 (minor): unconverted raw pull legs — user/fetch
+       :98-133, user/filereader :99+, user/bulkread :163-205 —
+       hand-rolled ==DONE||err drains, no Ambiguous/Overrun —
+       the A-S1-1/m-G4-1 class on the surface the shell report
+       excluded (the pending sweep, anchored).
+       F-D3-A-5 (note): D3SessionTable::arm_pull takes len
+       unbounded; pull_next slices stage[off..off+8] trusting
+       pull_len ≤ 4096 — caller-side convention (all arms clamp);
+       + word-granular tail pad = same-session residue (possibly
+       a different fd's bytes), not zeros.
+       F-D3-A-6 (note): err_code decodes any reply word (MAX→
+       0xFFFFFFFF, DONE→0) at every !=CHUNK arm (vfs_read_bulk
+       :571, toolcall :432/:547/:586 — the recorded u13
+       `code=4294967295` shape); vfs_read_bulk's Done{tail}
+       unchecked (ERR terminator at the bound reads Ok); val/err
+       packers shift <<32 unmasked (latent).
+       F-D3-A-7 (note): fuzz harness d3_wire.rs binds the v1
+       0x30 HELLO that real v2 providers refuse (:111) and
+       models want from requested len not min(avail,len) (:185).
+
+AXIS EVIDENCE (all anchors re-derived at 38afa505):
+1. pull_bounded core — CORRECT: four-way verdict total (Sentinel
+   at bound→Done, inside→Ambiguous; Data past bound→Overrun;
+   MAX/MAX-1→Lapsed); can't-know arm (usize::MAX) types every
+   terminator Ambiguous — no silent hole exists inside the state
+   machine. Store bounded by out.get_mut; drains the armed window.
+2. wire semantics — dispatch totality verified (every provider's
+   `_` arm answers typed — blk untyped recorded); length paths all
+   bounded pre-arithmetic (F-39-2-B closed: count bound precedes
+   multiply, off+48 checked); kernel derives info.length (extra_
+   words ≤7, zero-fills undelivered words — no stale-args hole);
+   no wire sequence/epoch fields — rendezvous ordering + pull
+   cursor is the whole story.
+3. provider plumbing — fd→session per-session token sets +
+   tmpfs u32 generation (fail-closed); close/reuse aliasing
+   closed (non-NEXT lapses own pull :603/:356; stage cleared on
+   CLOSE+sweep ×2 each); stage windows per-session static —
+   cannot alias; registry per-message dispatch, badge-gated
+   REGISTER, BAD_OP total, deposit hygiene verified.
+4. pull-leg census — converted: shell ×6, assistant ×3, toolcall
+   ×7+, vfs_read_bulk; raw: domain_read_range (recorded F-7 leg),
+   fetch, filereader, bulkread ×3, fs_stat_typed + exec_cat
+   (carried i2-corr); provider pull serves all route
+   sess.pull_next (vfs :609, tmpfs :362 — count==1 each); blk
+   serves off its own globals (the F-D3-A-1 surface).
+5. TOCTOU — stage is an arm-time snapshot (min(avail,len) at
+   READ-time) → intra-window tear impossible by construction;
+   STAT→READ divergence types as Ambiguous on bounded legs,
+   silent on raw legs (folded into F-D3-A-4); no epoch binds the
+   two ops — sanctioned posture; the single-window blk cursor is
+   the exception (F-D3-A-1).
+
+PINS: kernel/tests/r01a-host/src/r_d3_audit1.rs ×10 — report
+  presence + sections + verdict + count; findings' field blocks
+  ×7; F-D3-A-1 reach chain (tid-check totality count==2, stream
+  arms, STREAM globals, doctrine comment, WRITE mint, WRITE/READ
+  gates, lookup deposit arm, bulkread anchors, drain math);
+  F-D3-A-2 two-value Lapsed sets + kernel band consts + host
+  classifier model (MAX-2/MAX-10 → Data); F-D3-A-3 mask vs exact
+  + three err() twins + host divergence model; F-D3-A-4 raw-leg
+  anchors + no-pull_bounded asserts; F-D3-A-5 unbounded arm_pull
+  + serve slice + all clamps; F-D3-A-6 codec anchors + decode
+  sites + >>32 arithmetic; F-D3-A-7 harness drift + real-provider
+  v1-absence asserts; conformant anchors (four-way verdict,
+  lapse-on-non-NEXT ×2, pull_next census count==1 ×2, extra_words
+  bound ×2, verbatim delivery, zero-fill, badge gate, BAD_OP,
+  blk bounds, stage clears ×2 each, no 0x4B); coverage-matrix
+  rows + bound classes; ledger-row-END + sidecar fields.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → 3182/0/19 clean
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed
+  (0c/1M/3m/3n). No fabricated severities; CONFORMANT only where
+  evidence stands at anchor; parallel-lane files read-only,
+  deltas excluded; in-flight work never cited as landed. TCG-only
+  evidence, never hardware — deterministic arms proved by host
+  arithmetic (pins); F-D3-A-1's reach is host-pinned end-to-end
+  with the on-wire collision named as a gap (same convention as
+  A-V1-1); no TCG leg exercises the foreign-op or mid-pull-death
+  arms today (named gaps).

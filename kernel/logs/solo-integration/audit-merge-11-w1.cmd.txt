@@ -1,0 +1,80 @@
+TIMESTAMP: 2026-10-01T02:40:00Z
+BASE: f643e7bab (origin/wave1/integration tip; audit/merge-11 branched here)
+BRANCH: audit/merge-11 (wave1 line; artifacts w1-suffixed vs parion audit-merge-11)
+VERDICT: 0c/1M/9m/1n
+GATES:
+
+# Gate 1 — serial suite (r01a-host --lib)
+#
+# AT TIP the suite cannot build: F-AM11-1 — f643e7bab committed the diff3
+# base-marker line `||||||| 00a3772a8` as a bare file-scope line at
+# kernel/tests/r01a-host/src/lib.rs:15678 -> `error: expected item, found
+# ||`. Merge defect, reported not fixed (corr-class owns the heal).
+# Verification therefore ran in a sibling worktree at branch HEAD with
+# exactly those two marker lines deleted (TRACK-U:947 + lib.rs):
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/tmp/am11-healed \
+#     cargo test --manifest-path \
+#     /tmp/am11-healed/kernel/tests/r01a-host/Cargo.toml --lib \
+#     r_audit_merge11_w1 -- --test-threads=1
+#
+# test result (healed-shape, own pins): 5 passed; 0 failed
+#
+#   test r_audit_merge11_w1::tests::defect_am11_1_conflict_marker_leak ... ok
+#   test r_audit_merge11_w1::tests::lane_bookkeeping ... ok
+#   test r_audit_merge11_w1::tests::merge_survival_table ... ok
+#   test r_audit_merge11_w1::tests::merge_unions_verified ... ok
+#   test r_audit_merge11_w1::tests::window_lanes_admitted ... ok
+#
+# The defect pin is expected-red semantics: it asserts the healed state
+# (zero line-start markers in TRACKER+LIB) and flips green when the corr
+# lane deletes the two lines.
+#
+# EXPECTED-RED LIST (sibling pins drifted at tip — integrator-owned
+# census literals, classified not chased; all un-runnable at tip anyway
+# since the crate cannot parse):
+#   - every r01a-host test: build-blocked by F-AM11-1 (lib.rs:15678)
+#   - users census literals asserting 104 (r_audit_merge4,
+#     r_audit_merge10/11/12/13/14): +1 drift from this pin file -> 105
+#   - TRACK-U row censuses asserting 565 (r_audit_merge10/11/12/13,
+#     r_corr2_echo_gate_defaults et al): live 571 at tip, 572 with this
+#     lane's END row — drift began at 2e1071e7b/f643e7bab, not this lane
+#   - r_wave_a_c6 init/src total asserting 6_841: live 6_961 at tip
+#     (ipc-fase4 +95 loader / +20 runtime, w13-self-ipi +5 — unre-aimed)
+#   - marker-absence pins scanning TRACKER/LIB (e.g.
+#     r_audit_merge10::merge_unions_verified): red until F-AM11-1 heal
+#   - END-decl/END-row asserts on successors: covered by
+#     successor_admits hatches (this lane admitted `"r_audit_merge11_w1"`
+#     + `"| audit-merge-11-w1 |"` sorted)
+#
+# Gate 2 — abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#   ...
+#   PASS: all 65 manifest-touching transition(s) since latest gated
+#   manifest commit 3bb2feb4a4e3 are amendment-covered
+#   PASS: frozen surface identical to committed manifest (regen
+#   provenance verified)
+#
+# Gate 3 — cargo check
+#
+#   cargo check -p veridian-kernel
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) in 21.18s
+#   (550 warnings: pre-existing dead-code/unused baseline; zero errors)
+#
+# Gate 4 — rustfmt on own pin file
+#
+#   rustfmt --check kernel/tests/r01a-host/src/r_audit_merge11_w1.rs
+#   (clean after `rustfmt` canonicalization pass)
+#
+# Method evidence: mechanical census over all 104 first-parent merges +
+# 82 non-merge commits of 74bd22af..f643e7bab (survival/drops/
+# uncontested-fidelity/resolve-to-one-side/union-completeness), committed
+# conflict-marker scan across every commit's result tree (line-start
+# `<<<<<<<`/`>>>>>>>`/`|||||||`/`=======`; false positives screened:
+# carrier-log memblock lines, binary fuzz corpus, ABI-FREEZE pinned
+# `||||||| ee1cbf3a`), and `git merge-file --diff3` re-derivation of every
+# contested file in the named batch (5 auto-identical: d99603af5 TRACK-U,
+# 2e1071e7b lib.rs, fc9d5cbb5/e45c0ca15 junctions, f643e7bab loader.rs;
+# 11 union-resolved files verified hunk-level).
