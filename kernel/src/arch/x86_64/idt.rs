@@ -10,7 +10,7 @@ const GATE_INTERRUPT: u8 = 0x8E;
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C, packed)]
-struct IdtEntry {
+pub(crate) struct IdtEntry {
     offset_lo: u16,
     selector: u16,
     ist: u8,
@@ -52,7 +52,7 @@ struct IdtPointer {
     base: u64,
 }
 
-static mut IDT: [IdtEntry; IDT_ENTRIES] = [IdtEntry::missing(); IDT_ENTRIES];
+pub(crate) static mut IDT: [IdtEntry; IDT_ENTRIES] = [IdtEntry::missing(); IDT_ENTRIES];
 
 macro_rules! isr_no_error {
     ($name:ident, $vector:expr) => {
@@ -144,6 +144,7 @@ extern "C" fn isr_common_stub() {
 
 extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
     use super::interrupts::*;
+    note_irq_enter(frame.vector);
     match frame.vector {
         0 => divide_error_handler(frame),
         1 => debug_handler(frame),
@@ -206,6 +207,26 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
         }
         _ => unhandled_interrupt(frame),
     }
+    // DBG(lane10-postmerge): an iretq that consumes a kernel frame with a
+    // zero/garbage rip faults as an in-kernel I-FETCH #PF at that address —
+    // reported RIP=0 with no provenance.  Validate the outgoing rip here,
+    // while the full interrupt frame (and the cpu identity) is still
+    // attributable.
+    if frame.cs & 3 == 0 && (frame.rip == 0 || (frame.rip >> 47) != 0x1ffff) {
+        crate::serial_println!(
+            "[IRET-BAD] vec={} rip={:#x} cs={:#x} rflags={:#x} rsp={:#x} ss={:#x}",
+            frame.vector, frame.rip, frame.cs, frame.rflags, frame.rsp, frame.ss
+        );
+        crate::serial_println!(
+            "[IRET-BAD] regs rax={:#x} rbx={:#x} rcx={:#x} rdx={:#x} rsi={:#x} rdi={:#x}",
+            frame.rax, frame.rbx, frame.rcx, frame.rdx, frame.rsi, frame.rdi
+        );
+        crate::serial_println!(
+            "[IRET-BAD]      r8={:#x} r9={:#x} r10={:#x} r11={:#x} r12={:#x} r13={:#x} r14={:#x} r15={:#x} rbp={:#x}",
+            frame.r8, frame.r9, frame.r10, frame.r11, frame.r12, frame.r13, frame.r14, frame.r15, frame.rbp
+        );
+    }
+    note_irq_exit(frame.vector);
 }
 
 isr_no_error!(isr_0, 0);

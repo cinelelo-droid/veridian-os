@@ -359,7 +359,10 @@ impl TcbObject {
 }
 
 /// Global capability-space/object registry.
-pub static CAP_SPACE: Mutex<CapabilitySpace> = Mutex::new(CapabilitySpace::new());
+/// IRQ-safe: the timer ISR's IPC-timeout purge takes this lock — a plain
+/// spin mutex could deadlock against a same-CPU holder interrupted mid-op.
+pub static CAP_SPACE: crate::sync::IrqMutex<CapabilitySpace> =
+    crate::sync::IrqMutex::new(CapabilitySpace::new());
 
 pub struct CapabilitySpace {
     cnodes: [RegistrySlot<CNode>; MAX_REGISTRY_CNODES],

@@ -78,6 +78,42 @@ pub fn timer_tick() {
         }
     }
 
+    // DBG(lane10-postmerge): every ~2s dump each CPU's last dispatched
+    // frame + queue depth so a wedge shows who stopped scheduling.
+    if cpu == 0 && tick % 1000 == 0 {
+        for i in 0..4usize {
+            let (ready, cur) = crate::sched::scheduler::CORE_QUEUES[i]
+                .try_lock()
+                .map(|q| (q.ready_count, q.current))
+                .unwrap_or((usize::MAX, None));
+            unsafe {
+                let s = &raw const crate::sched::scheduler::LAST_DISPATCH[i];
+                crate::serial_println!(
+                    "[WDT] cpu={} seq={} cur={:?} ready={} last old={} new={} rsp={:#x} ret={:#x}",
+                    i, (*s).seq, cur, ready, (*s).old_idx, (*s).new_idx, (*s).new_rsp, (*s).ret_slot
+                );
+            }
+        }
+        // DBG(lane10-postmerge): per-thread state sweep — a wedge names the
+        // stuck pair (which TCB is Running/blocked/migrating and where).
+        for i in 4usize..16 {
+            let held = crate::sched::scheduler::THREADS[i].try_lock();
+            match held {
+                Some(g) => match g.as_ref() {
+                    Some(e) => crate::serial_println!(
+                        "[WDT-T] idx={} state={:?} cpu={} active={:?} migr={} sxp={:?} sframe={:#x} kstop={:#x} scx={:#x} tid={}",
+                        i, e.tcb.state, e.tcb.assigned_cpu, e.tcb.active_on_cpu,
+                        e.tcb.is_migrating, e.tcb.switch_out_pending,
+                        e.tcb.syscall_frame, e.tcb.kernel_stack_top,
+                        e.switch_ctx.rsp, e.tcb.tid
+                    ),
+                    None => {}
+                },
+                None => crate::serial_println!("[WDT-T] idx={} LOCK-HELD", i),
+            }
+        }
+    }
+
     // Increment CPU ticks in telemetry page
     crate::syscall::record_cpu_tick();
 

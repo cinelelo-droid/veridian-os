@@ -271,11 +271,34 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
     },
 ];
 
+/// DBG(lane10-postmerge): every installed kernel_rsp must be a
+/// KERNEL_STACKS slot top (or the BSP boot stack) — a mid-stack value
+/// would push syscall frames into another CPU's live stack.
+#[inline]
+pub fn dbg_check_kstack(rsp: u64, tag: &str) {
+    use crate::sched::scheduler::{kernel_stacks_bounds, STACK_SIZE};
+    let (base, end) = kernel_stacks_bounds();
+    let is_slot_top =
+        rsp > base && rsp <= end && (rsp - base) % (STACK_SIZE as u64) == 0;
+    let is_boot = unsafe {
+        crate::BOOT_INFO
+            .map(|bi| rsp == bi.kernel_stack_top)
+            .unwrap_or(false)
+    };
+    if rsp != 0 && !is_slot_top && !is_boot {
+        crate::serial_println!(
+            "[KSTK-BAD] {} rsp={:#x} not a KERNEL_STACKS slot top (base={:#x} end={:#x})",
+            tag, rsp, base, end
+        );
+    }
+}
+
 pub fn set_kernel_stack(rsp: u64) {
     let cpu = crate::mm::tlb::current_cpu_index();
     if cpu >= 4 {
         return;
     }
+    dbg_check_kstack(rsp, "set_kernel_stack");
     unsafe {
         CPU_LOCAL[cpu].kernel_rsp = rsp;
     }
@@ -327,6 +350,7 @@ unsafe fn publish_fastpath_resume_frame(frame_addr: u64) {
 #[unsafe(no_mangle)]
 pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) -> u64 {
     crate::sched::scheduler::clear_last_switched_out();
+    crate::arch::x86_64::interrupts::note_evt(0x66_0000_0000 | (frame.rax & 0xff));
     let cpu = crate::mm::tlb::current_cpu_index();
     // Defensive: without r02b-i1-logical-topology, cpu may be a raw APIC
     // ID > 3. Fall back to slowpath instead of OOB-accessing CORE_QUEUES.
@@ -527,6 +551,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         unsafe {
             // Update CPU_LOCAL and TSS with receiver's kernel stack top!
             let rx_kstack = receiver_entry.tcb.kernel_stack_top;
+            dbg_check_kstack(rx_kstack, "fastpath-rx");
             CPU_LOCAL[cpu].kernel_rsp = rx_kstack;
             crate::arch::x86_64::tss::set_rsp0(rx_kstack);
 
@@ -744,6 +769,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 unsafe {
                     // Update CPU_LOCAL and TSS with client's kernel stack top!
                     let client_kstack = client_entry.tcb.kernel_stack_top;
+                    dbg_check_kstack(client_kstack, "fastpath-client");
                     CPU_LOCAL[cpu].kernel_rsp = client_kstack;
                     crate::arch::x86_64::tss::set_rsp0(client_kstack);
 

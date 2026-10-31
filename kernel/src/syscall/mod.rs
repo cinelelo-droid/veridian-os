@@ -28,6 +28,7 @@ use crate::sched::tcb::{PendingIpc, ThreadState};
 
 #[unsafe(no_mangle)]
 pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
+    crate::arch::x86_64::interrupts::note_evt(0x55_0000_0000 | (frame.rax & 0xff));
     record_syscall();
     crate::mm::tlb::synchronize_current_vspace(crate::mm::tlb::current_cpu_index());
 

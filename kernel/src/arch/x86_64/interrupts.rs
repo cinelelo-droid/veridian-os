@@ -14,6 +14,50 @@
 //! Our assembly stubs additionally push all general-purpose registers
 //! to create a complete `InterruptFrame`.
 
+/// DBG(lane10-postmerge): per-CPU event breadcrumb. Every interrupt entry
+/// tags the arriving vector; every exit clears back to a completed marker;
+/// execute_switch and the syscall path tag their own codes. The #PF
+/// handler prints all four slots so a wild control transfer on an idle
+/// core names the last region it was executing.
+pub static IRQ_BREADCRUMB: [core::sync::atomic::AtomicU64; 8] = [
+    core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0),
+    core::sync::atomic::AtomicU64::new(0),
+];
+
+#[inline]
+pub fn note_evt(tag: u64) {
+    // DBG-only: breadcrumbs exist to attribute the post-merge SMP fault;
+    // they must be a single atomic store and take NO lock (they run under
+    // held queue locks inside execute_switch, where a spin-lock lookup
+    // self-deadlocks). Indexed by raw APIC id (this bench: 0,2,4,6); the
+    // scheduler-live gate keeps early-boot interrupts silent.
+    if !crate::sched::scheduler::SCHEDULER_ACTIVE
+        .load(core::sync::atomic::Ordering::Relaxed)
+    {
+        return;
+    }
+    let apic = crate::mm::tlb::current_apic_id() as usize;
+    if apic < 8 {
+        IRQ_BREADCRUMB[apic].store(tag, core::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[inline]
+pub fn note_irq_enter(vector: u64) {
+    note_evt(0x11_0000_0000 | (vector & 0xff));
+}
+
+#[inline]
+pub fn note_irq_exit(vector: u64) {
+    note_evt(0x22_0000_0000 | (vector & 0xff));
+}
+
 /// Saved register state pushed by our interrupt stubs.
 ///
 /// This layout must match the push order in the IDT assembly stubs exactly.
@@ -200,6 +244,7 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
 
 /// Double Fault (#DF, vector 8) — ALWAYS uses IST to guarantee clean stack
 pub extern "C" fn double_fault_handler(frame: &InterruptFrame) {
+    unsafe { crate::serial::SERIAL.force_unlock(); }
     crate::serial_println!("╔══════════════════════════════════════════╗");
     crate::serial_println!("║         DOUBLE FAULT EXCEPTION           ║");
     crate::serial_println!("╠══════════════════════════════════════════╣");
@@ -324,6 +369,7 @@ pub fn usercopy_recovery_self_test() {
 
 /// General Protection Fault (#GP, vector 13)
 pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
+    unsafe { crate::serial::SERIAL.force_unlock(); }
     // DEBUG: Unconditional print to catch ALL #GP faults
     crate::serial_println!(
         "[#GP DEBUG] RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
@@ -383,6 +429,78 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     #[cfg(feature = "r01e-tcb-pf-diagnostic")]
     crate::sched::scheduler::r01e_note_page_fault(frame, faulting_address);
 
+    // DBG(lane10-postmerge): if the faulted CPU was mid-print, the serial
+    // lock stays held forever and every diagnostic below is silently
+    // swallowed — release it unconditionally first. Interleaved bytes on a
+    // crashing core are acceptable; silence is not.
+    unsafe { crate::serial::SERIAL.force_unlock(); }
+
+    // DBG(lane10-postmerge): dump the last frame each CPU handed to
+    // switch_to -- attributes consume-time faults before the print path
+    // can stall.
+    unsafe {
+        let cpu = crate::mm::tlb::current_cpu_index();
+        for i in 0..4usize {
+            let s = &raw const crate::sched::scheduler::LAST_DISPATCH[i];
+            let krsp = crate::arch::x86_64::syscall::CPU_LOCAL[i].kernel_rsp;
+            crate::serial_println!(
+                "[#PF-TRACE] cpu={} (of {}) seq={} old_idx={} new_idx={} rsp={:#x} ret={:#x} krsp={:#x}",
+                i, cpu, (*s).seq, (*s).old_idx, (*s).new_idx, (*s).new_rsp, (*s).ret_slot, krsp
+            );
+        }
+        // DBG(lane10-postmerge): dump the stack window around the fault
+        // RSP — a foreign SyscallFrame write shows the 16-word push
+        // signature (user_rip at the highest slot). Widen upward: the
+        // producer of a consumed garbage return word lives above the
+        // fault-time rsp.
+        if frame.rsp >= 0xffff_8000_0000_0000 && frame.rsp < 0xffff_ffff_ffff_f000 {
+            let base = (frame.rsp as usize).saturating_sub(0x58) & !7usize;
+            for off in (0usize..=0x300).step_by(8) {
+                let w = *((base + off) as *const u64);
+                crate::serial_println!(
+                    "[#PF STK] rsp-{:#03x} @{:#x} = {:#018x}",
+                    (frame.rsp as usize).wrapping_sub(base + off),
+                    (base + off) as u64,
+                    w
+                );
+            }
+        }
+        // DBG(lane10-postmerge): breadcrumbs + control registers — if an
+        // interrupt gate delivered the CPU to the wild RIP, IDTR/IDT entries
+        // show the corruption; the breadcrumb names the last entered region.
+        for i in 0..8usize {
+            let b = IRQ_BREADCRUMB[i].load(core::sync::atomic::Ordering::Relaxed);
+            crate::serial_println!("[#PF BC] apic={} evt={:#x}", i, b);
+        }
+        {
+            let mut idtr = [0u8; 10];
+            core::arch::asm!("sidt [{}]", in(reg) idtr.as_mut_ptr(), options(nostack));
+            let limit = u16::from_le_bytes([idtr[0], idtr[1]]);
+            let idt_base = u64::from_le_bytes(idtr[2..10].try_into().unwrap());
+            crate::serial_println!(
+                "[#PF IDTR] base={:#x} limit={:#x} (expect {:#x})",
+                idt_base, limit,
+                &raw const crate::arch::x86_64::idt::IDT as u64
+            );
+            for vec in [14u32, 250, 251, 252] {
+                let e = (&raw const crate::arch::x86_64::idt::IDT)
+                    .cast::<u8>()
+                    .add(vec as usize * 16)
+                    .cast::<u64>();
+                let lo = core::ptr::read_volatile(e);
+                let hi = core::ptr::read_volatile(e.add(1));
+                let off = (lo & 0xffff) | (((lo >> 48) & 0xffff) << 16) | ((hi & 0xffff_ffff) << 32);
+                crate::serial_println!(
+                    "[#PF IDT] vec={} lo={:#x} hi={:#x} -> offset={:#x}",
+                    vec, lo, hi, off
+                );
+            }
+            let cr3_now: u64;
+            core::arch::asm!("mov {}, cr3", out(reg) cr3_now, options(nomem, nostack));
+            crate::serial_println!("[#PF CR3] {:#x}", cr3_now);
+        }
+    }
+
     // DEBUG: Unconditional print to catch ALL page faults
     crate::serial_println!(
         "[#PF DEBUG] addr={:#x} RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
@@ -391,6 +509,15 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
         frame.cs,
         frame.error_code,
         frame.rsp
+    );
+    crate::serial_println!(
+        "[#PF REGS] rax={:#x} rbx={:#x} rcx={:#x} rdx={:#x} rsi={:#x} rdi={:#x}",
+        frame.rax, frame.rbx, frame.rcx, frame.rdx, frame.rsi, frame.rdi
+    );
+    crate::serial_println!(
+        "[#PF REGS] r8={:#x} r9={:#x} r10={:#x} r11={:#x} r12={:#x} r13={:#x} r14={:#x} r15={:#x} rbp={:#x} vec={:#x} rflags={:#x} ss={:#x}",
+        frame.r8, frame.r9, frame.r10, frame.r11, frame.r12, frame.r13,
+        frame.r14, frame.r15, frame.rbp, frame.vector, frame.rflags, frame.ss
     );
 
     // Intercept kernel #PF only when it occurs inside the armed usercopy

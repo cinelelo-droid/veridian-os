@@ -8,6 +8,7 @@
 use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
+use crate::sync::IrqMutex;
 
 use super::placement::{self, ThreadPlacement, CORE_QUEUE_COUNT};
 use super::sc::SchedContext;
@@ -77,6 +78,13 @@ fn get_kernel_stack_top(idx: usize) -> u64 {
 /// Retrieve the raw stack pointer base for a thread slot.
 pub unsafe fn get_kernel_stack_ptr(idx: usize) -> u64 {
     unsafe { KERNEL_STACKS[idx].bytes.as_ptr() as u64 }
+}
+
+/// DBG(lane10-postmerge): bounds of the contiguous KERNEL_STACKS array so
+/// the syscall layer can validate installed `kernel_rsp` values.
+pub fn kernel_stacks_bounds() -> (u64, u64) {
+    let base = unsafe { KERNEL_STACKS[0].bytes.as_ptr() as u64 };
+    (base, base + (MAX_THREADS as u64) * (STACK_SIZE as u64))
 }
 
 /// Thread entry in the scheduler — holds ownership of the TCB and its stack.
@@ -161,11 +169,11 @@ impl CoreQueue {
 }
 
 /// Decentralized core schedulers (cores 0 to 3).
-pub static CORE_QUEUES: [Mutex<CoreQueue>; CORE_QUEUE_COUNT] = [
-    Mutex::new(CoreQueue::new(0)),
-    Mutex::new(CoreQueue::new(1)),
-    Mutex::new(CoreQueue::new(2)),
-    Mutex::new(CoreQueue::new(3)),
+pub static CORE_QUEUES: [IrqMutex<CoreQueue>; CORE_QUEUE_COUNT] = [
+    IrqMutex::new(CoreQueue::new(0)),
+    IrqMutex::new(CoreQueue::new(1)),
+    IrqMutex::new(CoreQueue::new(2)),
+    IrqMutex::new(CoreQueue::new(3)),
 ];
 
 /// Lock-free mailboxes for SMP Work-Stealing (pushing tasks to another core).
@@ -185,11 +193,11 @@ pub static PULL_REQUESTS: [heapless::mpmc::Q8<usize>; CORE_QUEUE_COUNT] = [
 ];
 
 /// Global thread registry with slot-level mutexes.
-pub static THREADS: [Mutex<Option<ThreadEntry>>; MAX_THREADS] =
-    [const { Mutex::new(None) }; MAX_THREADS];
+pub static THREADS: [IrqMutex<Option<ThreadEntry>>; MAX_THREADS] =
+    [const { IrqMutex::new(None) }; MAX_THREADS];
 
 /// Whether the scheduler has been started.
-static SCHEDULER_ACTIVE: AtomicBool = AtomicBool::new(false);
+pub(crate) static SCHEDULER_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 /// Context switch counter (for diagnostics).
 static CONTEXT_SWITCHES: AtomicU64 = AtomicU64::new(0);
@@ -3519,6 +3527,24 @@ pub fn ensure_fpu_saved(thread_idx: usize, cpu_id: usize) -> bool {
 
 pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; CORE_QUEUE_COUNT];
 
+/// DBG(lane10-postmerge): per-CPU record of the last frame handed to
+/// `switch_to`. Written without locks inside execute_switch; read by the
+/// page-fault handler to attribute a consume-time fault.
+pub struct DispatchTrace {
+    pub old_idx: u64,
+    pub new_idx: u64,
+    pub new_rsp: u64,
+    pub ret_slot: u64,
+    pub seq: u64,
+}
+
+pub static mut LAST_DISPATCH: [DispatchTrace; CORE_QUEUE_COUNT] = [
+    DispatchTrace { old_idx: 0, new_idx: 0, new_rsp: 0, ret_slot: 0, seq: 0 },
+    DispatchTrace { old_idx: 0, new_idx: 0, new_rsp: 0, ret_slot: 0, seq: 0 },
+    DispatchTrace { old_idx: 0, new_idx: 0, new_rsp: 0, ret_slot: 0, seq: 0 },
+    DispatchTrace { old_idx: 0, new_idx: 0, new_rsp: 0, ret_slot: 0, seq: 0 },
+];
+
 // ─── A3 process-exit machinery (PLAN-PHASE7 7.3) ────────────────────────
 
 /// VSpaces whose owning process exited: the thread index (not yet reaped)
@@ -3761,6 +3787,13 @@ pub extern "C" fn clear_last_switched_out() {
 
 fn execute_switch(pending: PendingSwitch) {
     clear_last_switched_out();
+    // DBG(lane10-postmerge): breadcrumb so a wild control transfer names
+    // whether the faulting cpu was inside a switch when it went off rails.
+    crate::arch::x86_64::interrupts::note_evt(
+        0x33_0000_0000
+            | ((pending.old_idx.map(|i| i as u64).unwrap_or(0xff) & 0xff) << 8)
+            | (pending.new_idx as u64 & 0xff),
+    );
     let cpu = crate::mm::tlb::current_cpu_index();
     crate::mm::vmm::update_vspace_affinity(pending.old_vspace, pending.new_vspace, cpu);
 
@@ -3975,7 +4008,16 @@ fn execute_switch(pending: PendingSwitch) {
             let boot_ok = unsafe {
                 crate::BOOT_INFO
                     .map(|bi| {
-                        let top = bi.kernel_stack_top;
+                        // BootInfo carries the PHYSICAL boot-stack bounds;
+                        // the BSP idle continuation runs on its physmap
+                        // alias (DIRECT_MAP + phys), which is what the saved
+                        // rsp contains — translate before comparing or the
+                        // check can never match (observed false-positive:
+                        // rsp=0xffff80000afc6528 refused with the bounds at
+                        // raw phys 0x9fc7000..0xafc7000).
+                        let top = bi
+                            .kernel_stack_top
+                            .wrapping_add(crate::mm::address::DIRECT_MAP_OFFSET);
                         let base = top.saturating_sub(bi.kernel_stack_size);
                         new_rsp >= base && new_rsp <= top.saturating_sub(0x38)
                     })
@@ -4046,6 +4088,16 @@ fn execute_switch(pending: PendingSwitch) {
                     new_idx, new_rsp
                 );
             }
+        }
+        // DBG(lane10-postmerge): lock-free last-dispatch trace; the #PF
+        // handler dumps it so the fault names the consuming pair.
+        unsafe {
+            let s = &raw mut LAST_DISPATCH[cpu];
+            (*s).old_idx = pending.old_idx.map(|i| i as u64).unwrap_or(u64::MAX);
+            (*s).new_idx = new_idx as u64;
+            (*s).new_rsp = (*new_ctx).rsp;
+            (*s).ret_slot = *(((*new_ctx).rsp as usize).wrapping_add(48) as *const u64);
+            (*s).seq = (*s).seq.wrapping_add(1);
         }
         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
 

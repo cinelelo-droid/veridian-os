@@ -29,6 +29,7 @@ mod pci;
 mod platform;
 mod sched;
 mod serial;
+mod sync;
 mod syscall;
 // R0.5 (Phase 14): unconditional Vm-family object model — creation fails
 // closed without a compiled hypervisor-* backend feature.

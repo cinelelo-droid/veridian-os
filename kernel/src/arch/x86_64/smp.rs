@@ -395,27 +395,33 @@ fn wait_for_ap_stage(
     state_reached(AP_BOOTSTRAP_CONTROL.state(), expected)
 }
 
+// Lane-10 SMP fix: the frozen topology must be readable from INTERRUPT
+// context (`current_cpu_index` is called by the preemption/pull/timer IPI
+// handlers).  A `spin::Mutex` here deadlocks when an IPI interrupts a CPU
+// that holds the mutex — observed as an AP frozen mid-ISR with IF=0,
+// never dispatching (cpu3 ready=2 seq=0).  `spin::Once::get` is a
+// non-blocking atomic load: the one-shot publish happens on the BSP before
+// AP startup, every later read is lock-free.
 #[cfg(feature = "r02b-i1-logical-topology")]
-static R02BI1_FROZEN_TOPOLOGY: spin::Mutex<Option<FrozenCpuTopology>> = spin::Mutex::new(None);
+static R02BI1_FROZEN_TOPOLOGY: spin::Once<FrozenCpuTopology> = spin::Once::new();
 
 #[cfg(feature = "r02b-i1-logical-topology")]
 pub fn r02bi1_publish_topology(topology: FrozenCpuTopology) -> Result<(), ModelError> {
-    let mut published = R02BI1_FROZEN_TOPOLOGY.lock();
-    match *published {
-        None => {
-            *published = Some(topology);
-            Ok(())
-        }
-        Some(existing) if existing == topology => Ok(()),
-        Some(_) => Err(ModelError::InvalidFrozenTopology),
+    R02BI1_FROZEN_TOPOLOGY.call_once(|| topology);
+    let stored = R02BI1_FROZEN_TOPOLOGY
+        .get()
+        .expect("topology publish must leave the cell populated");
+    if *stored == topology {
+        Ok(())
+    } else {
+        Err(ModelError::InvalidFrozenTopology)
     }
 }
 
 #[cfg(feature = "r02b-i1-logical-topology")]
 pub fn r02bi1_topology() -> Result<FrozenCpuTopology, ModelError> {
     R02BI1_FROZEN_TOPOLOGY
-        .lock()
-        .as_ref()
+        .get()
         .copied()
         .ok_or(ModelError::EmptyTopology)
 }
