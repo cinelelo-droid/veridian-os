@@ -187,9 +187,9 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
             crate::sched::scheduler::yield_now();
         }
         251 => {
-            // Local TLB invalidation handler for shootdowns
+            // Acknowledge the published TLB request after local invalidation.
+            crate::mm::tlb::handle_tlb_shootdown_ipi();
             unsafe {
-                core::arch::asm!("mov rax, cr3", "mov cr3, rax", out("rax") _, options(nostack));
                 // Send EOI to APIC
                 let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
                 lapic.add(0xB0 / 4).write_volatile(0);

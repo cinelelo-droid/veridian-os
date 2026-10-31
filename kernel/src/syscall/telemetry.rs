@@ -44,7 +44,7 @@ pub fn record_context_switch() {
             let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
                 as *const TelemetryData;
             (*ptr).context_switches.fetch_add(1, Ordering::Relaxed);
-            let cpu = crate::mm::tlb::cpu_id();
+            let cpu = crate::mm::tlb::current_cpu_index();
             if cpu < 4 {
                 (*ptr).context_switches_cores[cpu].fetch_add(1, Ordering::Relaxed);
             }

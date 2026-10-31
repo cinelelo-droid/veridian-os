@@ -10,6 +10,7 @@ rustflags = [
     "-C", "link-arg=-Tkernel/linker.ld",
     "-C", "code-model=kernel",
     "-C", "relocation-model=static",
+    "-C", "no-redzone=yes",
 ]
 
 # Disable red zone for kernel code — interrupt handlers would corrupt

@@ -245,6 +245,25 @@ impl IpcEndpoint {
         self.send_head
     }
 
+    /// Bounded diagnostic snapshot for feature-gated IPC tracing.
+    pub fn queue_lengths(&self) -> (usize, usize) {
+        fn count_from(mut current: Option<usize>) -> usize {
+            let mut count = 0;
+            for _ in 0..MAX_THREADS {
+                let Some(idx) = current else {
+                    break;
+                };
+                count += 1;
+                current = THREADS[idx]
+                    .lock()
+                    .as_ref()
+                    .and_then(|entry| entry.tcb.next_blocked);
+            }
+            count
+        }
+        (count_from(self.send_head), count_from(self.recv_head))
+    }
+
     /// Send a message on this endpoint.
     ///
     /// If a receiver is already waiting, deliver immediately and unblock it.

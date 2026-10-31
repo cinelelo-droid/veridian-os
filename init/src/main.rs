@@ -3,12 +3,13 @@
 #![no_main]
 
 use core::panic::PanicInfo;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 static RX_TID: AtomicU64 = AtomicU64::new(0);
 static KB_SHMEM_PTR: AtomicU64 = AtomicU64::new(0);
 static KB_SIGNAL_NOTIF: AtomicU64 = AtomicU64::new(0);
 static IPC_BOOTSTRAP_READY: AtomicU64 = AtomicU64::new(0);
+static R01B3_RUNTIME_MODE: AtomicBool = AtomicBool::new(false);
 
 // -- Syscall ABI (from shared crate) --
 mod runtime;
@@ -33,6 +34,39 @@ const P8_INIT_IMAGE_FRAME_BASE: u64 = 3100;
 const VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700;
 const CROSS_REQ_LABEL: u64 = 0xC300;
 const CROSS_RESP_LABEL: u64 = 0xC301;
+const R01B3_REQ_LABEL: u64 = 0x5230_3142_335F_5251;
+const R01B3_RESP_LABEL_BASE: u64 = 0x5230_3142_335F_5300;
+const R01B3_ARM_LABEL: u64 = 0x5230_3142_335F_4152;
+#[cfg(feature = "r01c2-runtime")]
+const R01C2_AP3_BARRIER_LABEL: u64 = 0x5230_3143_325F_4133;
+#[cfg(feature = "r01c2-runtime")]
+const R01C2_BSP_BARRIER_LABEL: u64 = 0x5230_3143_325F_4230;
+#[cfg(feature = "r01c2-runtime")]
+const R01C2_TIMEOUT_BARRIER_LABEL: u64 = 0x5230_3143_325F_544F;
+#[cfg(feature = "r01c2-runtime")]
+const R01C2_RX_WAITING: u64 = 1;
+#[cfg(feature = "r01c2-runtime")]
+const R01C2_RX_WOKE: u64 = 2;
+#[cfg(feature = "r01c2-runtime")]
+const R01C2_COMMAND_AP3: u64 = 1;
+#[cfg(feature = "r01c2-runtime")]
+const R01C2_COMMAND_BSP: u64 = 2;
+#[cfg(feature = "r01c2-runtime")]
+const R01C2_COMMAND_TIMEOUT: u64 = 3;
+#[cfg(feature = "r01c2-runtime")]
+static R01C2_RX_TID: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01c2-runtime")]
+static R01C2_RX_PHASE: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01c2-runtime")]
+static R01C2_COMMAND: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01c2-runtime")]
+static R01C2_WORKER_TID: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01c2-runtime")]
+static R01C2_WORKER_PHASE: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01c2-runtime")]
+static R01C2_WORKER_COMMAND: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01c2-runtime")]
+static R01C2_CONTENTION_ARMED: AtomicBool = AtomicBool::new(false);
 
 fn cross_root_frame_worker() -> ! {
     loop {
@@ -872,6 +906,24 @@ fn echo_server_main() -> ! {
         let length = echo_srv_load_u64(out_ptr, 16);
         let word0 = echo_srv_load_u64(out_ptr, 32);
 
+        if label == R01B3_REQ_LABEL && length <= 8 {
+            let cap_count = echo_srv_load_u64(out_ptr, 96);
+            let mut checksum = 0u64;
+            let mut word_index = 0usize;
+            while word_index < length as usize {
+                checksum ^= echo_srv_load_u64(out_ptr, 32 + word_index * 8);
+                word_index += 1;
+            }
+            let _ = echo_srv_send_raw(
+                ECHO_SERVICE_ENDPOINT_SLOT,
+                R01B3_RESP_LABEL_BASE + length,
+                cap_count,
+                1,
+                (&checksum as *const u64) as u64,
+            );
+            continue;
+        }
+
         if label == ECHO_LABEL && length >= 1 {
             let _ = echo_srv_send_raw(
                 ECHO_SERVICE_ENDPOINT_SLOT,
@@ -1515,6 +1567,257 @@ fn validate_multi_process() -> bool {
     print("[init-tx] multi-process echo test OK\n");
     true
 }
+
+// This fixture is deliberately smaller than `validate_multi_process`: the
+// R0.1B.3 boot route needs one isolated peer, not the registry and agent
+// workloads that make the general bring-up suite nondeterministically long.
+fn setup_r01b3_echo_service() -> bool {
+    macro_rules! fail {
+        ($msg:expr) => {{
+            print($msg);
+            return false;
+        }};
+    }
+
+    let echo_vspace = vspace_create();
+    if echo_vspace == u64::MAX {
+        fail!("[R01B3] echo vspace create failed\n");
+    }
+
+    let echo_start = echo_payload_start_addr();
+    let echo_end = echo_payload_end_inclusive_addr();
+    let echo_start_page = echo_start & !0xFFF;
+    let echo_end_page = ((echo_end + 1) + 0xFFF) & !0xFFF;
+    let echo_pages = ((echo_end_page - echo_start_page) / 0x1000) as usize;
+    if echo_pages > ECHO_CODE_MAX_PAGES {
+        fail!("[R01B3] echo payload exceeds reserved slots\n");
+    }
+
+    if retype_endpoint(CPTR_ECHO_ENDPOINT) == u64::MAX
+        || retype_cnode_into(CPTR_ECHO_CSPACE_ROOT, 6) == u64::MAX
+        || cnode_copy(0, CPTR_ECHO_CSPACE_ROOT, CHILD_CSPACE_SELF_SLOT) == u64::MAX
+        || cnode_copy(
+            CPTR_ECHO_ENDPOINT,
+            CPTR_ECHO_CSPACE_ROOT,
+            ECHO_SERVICE_ENDPOINT_SLOT,
+        ) == u64::MAX
+    {
+        fail!("[R01B3] echo CSpace setup failed\n");
+    }
+
+    for page_idx in 0..echo_pages {
+        let frame_slot = CPTR_ECHO_CODE_FRAME_BASE + page_idx as u64;
+        let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
+        let target_vaddr = echo_start_page + (page_idx as u64 * 0x1000);
+        if retype_frame_4k_into(frame_slot) == u64::MAX
+            || frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX
+        {
+            fail!("[R01B3] echo code frame setup failed\n");
+        }
+        unsafe {
+            copy_page(
+                local_map as *mut u8,
+                (echo_start_page + page_idx as u64 * 0x1000) as *const u8,
+            );
+        }
+        if frame_unmap(frame_slot) == u64::MAX
+            || vspace_map_frame(frame_slot, echo_vspace, target_vaddr, FRAME_MAP_EXEC) == u64::MAX
+        {
+            fail!("[R01B3] echo code map failed\n");
+        }
+    }
+
+    let rodata_start = core::ptr::addr_of!(__rodata_start) as u64;
+    let rodata_end = core::ptr::addr_of!(__rodata_end) as u64;
+    let rodata_start_page = rodata_start & !0xFFF;
+    let rodata_end_page = (rodata_end + 0xFFF) & !0xFFF;
+    let rodata_pages = ((rodata_end_page - rodata_start_page) / 0x1000) as usize;
+    for page_idx in 0..rodata_pages {
+        let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
+        let local_map = TEST_FRAME_VADDR + (page_idx as u64 * 0x1000);
+        let target_vaddr = rodata_start_page + (page_idx as u64 * 0x1000);
+        if retype_frame_4k_into(frame_slot) == u64::MAX
+            || frame_map(frame_slot, local_map, FRAME_MAP_WRITE) == u64::MAX
+        {
+            fail!("[R01B3] echo rodata frame setup failed\n");
+        }
+        unsafe {
+            copy_page(
+                local_map as *mut u8,
+                (rodata_start_page + page_idx as u64 * 0x1000) as *const u8,
+            );
+        }
+        if frame_unmap(frame_slot) == u64::MAX
+            || vspace_map_frame(frame_slot, echo_vspace, target_vaddr, 0) == u64::MAX
+        {
+            fail!("[R01B3] echo rodata map failed\n");
+        }
+    }
+
+    if retype_tcb(CPTR_ECHO_TCB) == u64::MAX
+        || tcb_create(CPTR_ECHO_TCB, 0) == u64::MAX
+        || tcb_configure(
+            CPTR_ECHO_TCB,
+            echo_server_entry_addr(),
+            0,
+            echo_vspace,
+            CPTR_ECHO_CSPACE_ROOT,
+        ) == u64::MAX
+        || tcb_start(CPTR_ECHO_TCB) == u64::MAX
+    {
+        fail!("[R01B3] echo TCB setup failed\n");
+    }
+    for _ in 0..10 {
+        yield_now();
+    }
+    true
+}
+
+fn r01b3_recv_with_output(endpoint_cptr: u64, out_ptr: u64) -> u64 {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => ret,
+            inout("rdi") endpoint_cptr => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
+            in("r14") out_ptr,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+fn r01b3_send_with_extra_pointer(endpoint_cptr: u64, extra_ptr: u64) -> u64 {
+    unsafe {
+        syscall7(
+            SYS_SEND,
+            endpoint_cptr,
+            0,
+            R01B3_REQ_LABEL,
+            1,
+            extra_ptr,
+            0,
+            0,
+        )
+    }
+}
+
+fn r01b3_roundtrip(endpoint_cptr: u64, words: &[u64], caps: &[u64]) -> bool {
+    if words.is_empty() || words.len() > 8 || caps.len() > 3 {
+        return false;
+    }
+    let send = if caps.is_empty() {
+        send_words(endpoint_cptr, R01B3_REQ_LABEL, words)
+    } else {
+        send_words_with_caps(endpoint_cptr, R01B3_REQ_LABEL, words, caps)
+    };
+    if send == u64::MAX {
+        return false;
+    }
+
+    let mut out = RecvOutput::new();
+    if recv_word(endpoint_cptr, &mut out) == u64::MAX {
+        return false;
+    }
+    let checksum = words.iter().fold(0u64, |acc, word| acc ^ word);
+    out.label == R01B3_RESP_LABEL_BASE + words.len() as u64
+        && out.length == 2
+        && out.words[0] == caps.len() as u64
+        && out.words[1] == checksum
+}
+
+fn validate_r01b3_runtime_ipc() -> bool {
+    let endpoint = CPTR_ECHO_ENDPOINT;
+    // R0.1B.3A deliberately stops here: prove the blocking SYS_RECV
+    // continuation before enabling the wider capability/rollback matrix.
+    if !r01b3_roundtrip(endpoint, &[0xB3A], &[]) {
+        print("[R01B3A] minimal rendezvous failed\n");
+        return false;
+    }
+    print("[R01B3A] minimal rendezvous passed\n");
+
+    let max_words = [0x10u64, 0x21, 0x32, 0x43, 0x54, 0x65, 0x76, 0x87];
+    if !r01b3_roundtrip(endpoint, &max_words, &[]) {
+        print("[R01B3] ring3 send-recv words failed\n");
+        return false;
+    }
+    print("[R01B3] ring3 send-recv words passed\n");
+
+    let one_cap = [CPTR_ECHO_ENDPOINT];
+    let three_caps = [CPTR_ECHO_ENDPOINT, CPTR_ECHO_ENDPOINT, CPTR_ECHO_ENDPOINT];
+    if !r01b3_roundtrip(endpoint, &[0xC1], &one_cap)
+        || !r01b3_roundtrip(endpoint, &[0xC3], &three_caps)
+    {
+        print("[R01B3] ring3 capability transfer failed\n");
+        return false;
+    }
+    print("[R01B3] ring3 capability transfer passed\n");
+
+    // Non-canonical/user-kernel boundary, unmapped, and arithmetic-overflow
+    // source windows all use the real SYS_SEND usercopy path.
+    for ptr in [
+        0x0000_7FFF_FFFF_FFFFu64,
+        0x0000_5000_0000_0000u64,
+        u64::MAX - 3,
+    ] {
+        if r01b3_send_with_extra_pointer(endpoint, ptr) != u64::MAX {
+            print("[R01B3] usercopy source rejection failed\n");
+            return false;
+        }
+    }
+    // The same windows must reject before SYS_RECV consumes a queued sender.
+    for ptr in [
+        0x0000_7FFF_FFFF_FFFFu64,
+        0x0000_5000_0000_0000u64,
+        u64::MAX - 3,
+    ] {
+        if r01b3_recv_with_output(endpoint, ptr) != u64::MAX {
+            print("[R01B3] usercopy destination rejection failed\n");
+            return false;
+        }
+    }
+    // Exercise syscall-side cap descriptor rejection before resolution or a
+    // receiver match: count, null CPtr array, and an empty sender slot.
+    let empty_slot = [63u64];
+    if unsafe { syscall7(SYS_SEND, endpoint, 0, R01B3_REQ_LABEL, 0, 0, 4, 0) } != u64::MAX
+        || unsafe { syscall7(SYS_SEND, endpoint, 0, R01B3_REQ_LABEL, 0, 0, 1, 0) } != u64::MAX
+        || send_words_with_caps(endpoint, R01B3_REQ_LABEL, &[0xBAD], &empty_slot) != u64::MAX
+    {
+        print("[R01B3] capability descriptor rejection failed\n");
+        return false;
+    }
+    let invalid_cap = [0x0FFFu64];
+    if send_words_with_caps(endpoint, R01B3_REQ_LABEL, &[0xBAD], &invalid_cap) != u64::MAX
+        || !r01b3_roundtrip(endpoint, &[0xD0], &[])
+    {
+        print("[R01B3] usercopy rejection recovery failed\n");
+        return false;
+    }
+    print("[R01B3] usercopy rejection passed\n");
+
+    for point in 1u64..=7 {
+        if unsafe { syscall7(SYS_SEND, endpoint, point, R01B3_ARM_LABEL, 0, 0, 0, 0) } != 0 {
+            print("[R01B3] transactional fault arm failed\n");
+            return false;
+        }
+        if send_words_with_caps(endpoint, R01B3_REQ_LABEL, &[point], &three_caps) != u64::MAX {
+            print("[R01B3] transactional fault was not observed\n");
+            return false;
+        }
+        if !r01b3_roundtrip(endpoint, &[0xE0 + point], &[]) {
+            print("[R01B3] partial wakeup or rollback failure\n");
+            return false;
+        }
+    }
+    print("[R01B3] transactional rollback passed\n");
+    print("[R01B3] no partial wakeup passed\n");
+    print("[R01B3] all runtime tests passed\n");
+    true
+}
 // -- Main loops --
 
 fn setup_bootstrap_ipc_endpoint() -> bool {
@@ -1581,7 +1884,237 @@ fn receiver_loop(endpoint_cptr: u64) -> ! {
     }
 }
 
+/// R0.1C.2 receiver: a loader-created Ring 3 TCB that waits on the regular
+/// notification object, then acknowledges each requested placement through
+/// the regular endpoint. The shared atomics are barriers in this one VSpace,
+/// not scheduler identities or mailbox storage.
+#[cfg(feature = "r01c2-runtime")]
+fn r01c2_receiver_loop(endpoint_cptr: u64) -> ! {
+    print("[R01C2] receiver online\n");
+    R01C2_RX_TID.store(thread_id(), Ordering::Release);
+    while IPC_BOOTSTRAP_READY.load(Ordering::Acquire) == 0 {
+        yield_now();
+    }
+
+    R01C2_RX_PHASE.store(R01C2_RX_WAITING, Ordering::Release);
+    let bits = sys_wait(CPTR_NOTIFICATION);
+    if bits != 1 {
+        print("[R01C2] receiver notification bits invalid\n");
+        loop {
+            yield_now();
+        }
+    }
+    R01C2_RX_PHASE.store(R01C2_RX_WOKE, Ordering::Release);
+
+    loop {
+        match R01C2_COMMAND.swap(0, Ordering::AcqRel) {
+            R01C2_COMMAND_AP3 => {
+                if tcb_migrate(thread_id(), 3) == u64::MAX {
+                    print("[R01C2] receiver self-migration to AP3 failed\n");
+                    loop {
+                        yield_now();
+                    }
+                }
+                // The request is consumed only at the normal scheduler handoff.
+                yield_now();
+                if send_words(endpoint_cptr, R01C2_AP3_BARRIER_LABEL, &[R01C2_COMMAND_AP3])
+                    == u64::MAX
+                {
+                    print("[R01C2] AP3 barrier send failed\n");
+                }
+            }
+            R01C2_COMMAND_BSP => {
+                if tcb_migrate(thread_id(), 0) == u64::MAX {
+                    print("[R01C2] receiver self-migration to BSP failed\n");
+                    loop {
+                        yield_now();
+                    }
+                }
+                yield_now();
+                if send_words(endpoint_cptr, R01C2_BSP_BARRIER_LABEL, &[R01C2_COMMAND_BSP])
+                    == u64::MAX
+                {
+                    print("[R01C2] BSP barrier send failed\n");
+                }
+            }
+            R01C2_COMMAND_TIMEOUT => {
+                if tcb_migrate(thread_id(), 2) == u64::MAX {
+                    print("[R01C2] receiver timeout migration request failed\n");
+                    loop {
+                        yield_now();
+                    }
+                }
+                // CPU2 consumes the legitimate mailbox item but, under the
+                // feature-only fault point, never accepts it. The source
+                // timeout must requeue this same TCB before execution resumes.
+                yield_now();
+                if send_words(
+                    endpoint_cptr,
+                    R01C2_TIMEOUT_BARRIER_LABEL,
+                    &[R01C2_COMMAND_TIMEOUT],
+                ) == u64::MAX
+                {
+                    print("[R01C2] timeout rollback barrier send failed\n");
+                }
+            }
+            _ => yield_now(),
+        }
+    }
+}
+
+#[cfg(feature = "r01c2-runtime")]
+fn r01c2_worker_loop() -> ! {
+    print("[R01C2] worker online\n");
+    R01C2_WORKER_TID.store(thread_id(), Ordering::Release);
+    while IPC_BOOTSTRAP_READY.load(Ordering::Acquire) == 0 {
+        yield_now();
+    }
+    loop {
+        if R01C2_WORKER_COMMAND.swap(0, Ordering::AcqRel) == 1 {
+            if tcb_migrate(thread_id(), 3) == u64::MAX {
+                print("[R01C2] worker self-migration to AP3 failed\n");
+                loop {
+                    yield_now();
+                }
+            }
+            yield_now();
+            // The transmitter writes this only after its successful BSP→AP3
+            // request, so this store proves this legitimate TCB executed at
+            // the destination before participating in contention.
+            R01C2_WORKER_PHASE.store(1, Ordering::Release);
+        }
+        if R01C2_CONTENTION_ARMED.load(Ordering::Acquire)
+            && R01C2_WORKER_PHASE.load(Ordering::Acquire) == 1
+        {
+            if tcb_migrate(thread_id(), 0) == u64::MAX {
+                print("[R01C2] worker self-migration to BSP failed\n");
+                loop {
+                    yield_now();
+                }
+            }
+            yield_now();
+            R01C2_WORKER_PHASE.store(2, Ordering::Release);
+            loop {
+                yield_now();
+            }
+        }
+        yield_now();
+    }
+}
+
+#[cfg(feature = "r01c2-runtime")]
+fn r01c2_wait_for_receiver_phase(expected: u64) {
+    while R01C2_RX_PHASE.load(Ordering::Acquire) != expected {
+        yield_now();
+    }
+}
+
+#[cfg(feature = "r01c2-runtime")]
+fn r01c2_wait_for_barrier(endpoint_cptr: u64, label: u64, command: u64) -> bool {
+    let mut out = RecvOutput::new();
+    let value = recv_word(endpoint_cptr, &mut out);
+    value == command && out.label == label && out.length == 1 && out.words[0] == command
+}
+
+/// R0.1C.2 sender: all lifecycle requests go through existing Ring 3 syscalls.
+/// It first proves migration of a blocked TCB is rejected, then wakes exactly
+/// once, migrates the same legitimate TCB to AP3 and back, and waits for an
+/// endpoint acknowledgement produced only after each destination execution.
+#[cfg(feature = "r01c2-runtime")]
+fn r01c2_sender_loop(endpoint_cptr: u64) -> ! {
+    if retype_notification(CPTR_NOTIFICATION) == u64::MAX {
+        print("[R01C2] notification retype failed\n");
+        loop {
+            yield_now();
+        }
+    }
+    while R01C2_RX_TID.load(Ordering::Acquire) == 0 {
+        yield_now();
+    }
+    r01c2_wait_for_receiver_phase(R01C2_RX_WAITING);
+    let receiver_tid = R01C2_RX_TID.load(Ordering::Acquire);
+
+    if libveridian::syscalls::set_affinity(receiver_tid, 1 << 3) != u64::MAX {
+        print("[R01C2] blocked migration was accepted\n");
+        loop {
+            yield_now();
+        }
+    }
+
+    if sys_signal(CPTR_NOTIFICATION, 1) == u64::MAX || sys_signal(CPTR_NOTIFICATION, 1) == u64::MAX
+    {
+        print("[R01C2] notification signal failed\n");
+        loop {
+            yield_now();
+        }
+    }
+    r01c2_wait_for_receiver_phase(R01C2_RX_WOKE);
+
+    R01C2_COMMAND.store(R01C2_COMMAND_AP3, Ordering::Release);
+    if !r01c2_wait_for_barrier(endpoint_cptr, R01C2_AP3_BARRIER_LABEL, R01C2_COMMAND_AP3) {
+        print("[R01C2] AP3 endpoint barrier failed\n");
+        loop {
+            yield_now();
+        }
+    }
+
+    R01C2_COMMAND.store(R01C2_COMMAND_BSP, Ordering::Release);
+    if !r01c2_wait_for_barrier(endpoint_cptr, R01C2_BSP_BARRIER_LABEL, R01C2_COMMAND_BSP) {
+        print("[R01C2] BSP endpoint barrier failed\n");
+        loop {
+            yield_now();
+        }
+    }
+
+    // A third loader-created TCB is moved to AP3 first. It later acts as the
+    // independent AP3 producer; TX remains on BSP and asks for worker AP3→BSP.
+    while R01C2_WORKER_TID.load(Ordering::Acquire) == 0 {
+        yield_now();
+    }
+    R01C2_WORKER_COMMAND.store(1, Ordering::Release);
+    while R01C2_WORKER_PHASE.load(Ordering::Acquire) != 1 {
+        yield_now();
+    }
+    R01C2_COMMAND.store(R01C2_COMMAND_AP3, Ordering::Release);
+    R01C2_CONTENTION_ARMED.store(true, Ordering::Release);
+    if !r01c2_wait_for_barrier(endpoint_cptr, R01C2_AP3_BARRIER_LABEL, R01C2_COMMAND_AP3) {
+        print("[R01C2] contention AP3 endpoint barrier failed\n");
+        loop {
+            yield_now();
+        }
+    }
+    while R01C2_WORKER_PHASE.load(Ordering::Acquire) != 2 {
+        yield_now();
+    }
+    R01C2_COMMAND.store(R01C2_COMMAND_TIMEOUT, Ordering::Release);
+    if !r01c2_wait_for_barrier(
+        endpoint_cptr,
+        R01C2_TIMEOUT_BARRIER_LABEL,
+        R01C2_COMMAND_TIMEOUT,
+    ) {
+        print("[R01C2] timeout rollback endpoint barrier failed\n");
+        loop {
+            yield_now();
+        }
+    }
+    print("[R01C2] independent contention requests issued\n");
+    loop {
+        yield_now();
+    }
+}
+
 fn sender_loop(endpoint_cptr: u64) -> ! {
+    if R01B3_RUNTIME_MODE.load(Ordering::Acquire) {
+        if !setup_r01b3_echo_service() || !validate_r01b3_runtime_ipc() {
+            loop {
+                yield_now();
+            }
+        }
+        loop {
+            yield_now();
+        }
+    }
+
     // -- Phase 1: Setup (existing tests) --
     if retype_tcb(CPTR_AUX_TCB) == u64::MAX {
         print("[init-tx] tcb retype failed\n");
@@ -1772,7 +2305,6 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
             }
         }
     }
-
     if !validate_ioport_and_interrupts() {
         loop {
             yield_now();
@@ -1868,12 +2400,34 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
 
     // Kernel bootstrap role: 0 = rx, 1 = tx.
     if arg0 == 0 {
+        #[cfg(feature = "r01c2-runtime")]
+        {
+            return r01c2_receiver_loop(endpoint_cptr);
+        }
+        #[cfg(not(feature = "r01c2-runtime"))]
         receiver_loop(endpoint_cptr)
-    } else if arg0 == 1 {
+    } else if arg0 == 2 {
+        #[cfg(feature = "r01c2-runtime")]
+        {
+            return r01c2_worker_loop();
+        }
+        #[cfg(not(feature = "r01c2-runtime"))]
+        loop {
+            yield_now();
+        }
+    } else if arg0 == 1 || arg0 == 3 {
+        if arg0 == 3 {
+            R01B3_RUNTIME_MODE.store(true, Ordering::Release);
+        }
         if !setup_bootstrap_ipc_endpoint() {
             loop {
                 yield_now();
             }
+        }
+
+        #[cfg(feature = "r01c2-runtime")]
+        {
+            return r01c2_sender_loop(endpoint_cptr);
         }
 
         if initramfs_size > 0 {

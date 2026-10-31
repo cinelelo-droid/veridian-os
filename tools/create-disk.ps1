@@ -82,6 +82,10 @@ if ($DisableMultiProcess) {
 } else {
     Write-Host "[BUILD] Init multiprocess feature: enabled (default)" -ForegroundColor Cyan
 }
+if ($KernelFeatures -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq "r01c2-smp-migration" }) {
+    Write-Host "[BUILD] Init R0.1C.2 runtime: enabled" -ForegroundColor Cyan
+    $buildArgsInit += @("--features", "r01c2-runtime")
+}
 $oldRustflags = $env:RUSTFLAGS
 $env:RUSTFLAGS = "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
 & cargo $buildArgsInit

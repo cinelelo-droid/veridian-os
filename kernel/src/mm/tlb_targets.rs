@@ -20,3 +20,37 @@ pub const fn remote_shootdown_targets(active_mask: u64, local_cpu: usize) -> u64
         tracked
     }
 }
+
+/// Select every online CPU that is executing, or is about to execute, the
+/// edited CR3.  The initiating CPU always performs its own invalidation even
+/// when it edits a child VSpace that is not active anywhere yet.
+#[inline]
+pub const fn cr3_shootdown_targets(
+    online_mask: u64,
+    active_match_mask: u64,
+    pending_match_mask: u64,
+    local_cpu: usize,
+) -> u64 {
+    let mut targets = (active_match_mask | pending_match_mask) & online_mask & TRACKED_CPU_MASK;
+    if local_cpu < MAX_TRACKED_CPUS {
+        targets |= 1u64 << local_cpu;
+    }
+    targets
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cr3_shootdown_targets;
+
+    #[test]
+    fn targets_active_and_pending_cr3s_but_not_unrelated_online_cpus() {
+        // CPU 3 runs a different user VSpace. CPU 2 has announced the edited
+        // CR3 but has not committed its assembly switch yet.
+        assert_eq!(cr3_shootdown_targets(0b1111, 0b0010, 0b0100, 0), 0b0111);
+    }
+
+    #[test]
+    fn child_vspace_still_invalidates_locally_before_first_remote_execution() {
+        assert_eq!(cr3_shootdown_targets(0b1111, 0, 0, 0), 0b0001);
+    }
+}

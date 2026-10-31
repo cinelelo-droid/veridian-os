@@ -390,36 +390,20 @@ pub(super) fn resolve_send_caps(
     crate::mm::usercopy::copy_from_user(cptrs_user_ptr, bytes)
         .map_err(|_| "failed to copy cap CPtrs from user")?;
 
-    let mut caps: [Option<Capability>; 3] = [None, None, None];
-    for i in 0..num_caps {
-        let cap = crate::cap::space::lookup_cap(root_cnode_id, cptr_buf[i])
-            .ok_or("invalid cap CPtr in IPC send")?;
-        if cap.cap_type == CapType::Null {
-            return Err("null capability in IPC cap transfer");
-        }
-        if !cap.has_right(CapRights::GRANT) {
-            return Err("capability missing GRANT right for IPC transfer");
-        }
-        caps[i] = Some(cap);
-    }
-    Ok(caps)
+    crate::cap::space::CAP_SPACE
+        .lock()
+        .resolve_ipc_send_caps(root_cnode_id, &cptr_buf[..num_caps])
 }
 
 /// Deposit transferred caps into receiver's CSpace, returning the slot CPtrs.
-pub(super) fn deposit_received_caps(
-    sender_idx: usize,
+pub(super) fn try_deposit_received_caps(
+    _sender_idx: usize,
     receiver_idx: usize,
     message: &MessageRegisters,
-) -> ([u64; 3], usize) {
-    use crate::cap::capability::CDT_NODE_NONE;
-    use crate::cap::cdt::CDT;
-
+) -> Result<([u64; 3], usize), &'static str> {
     let extra_caps = message.info.extra_caps;
-    let mut slots = [0u64; 3];
-    let mut deposited = 0usize;
-
     if extra_caps == 0 {
-        return (slots, 0);
+        return Ok(([0; 3], 0));
     }
 
     // Get receiver's CSpace root
@@ -429,128 +413,9 @@ pub(super) fn deposit_received_caps(
     .and_then(|v| v)
     {
         Some(id) => id,
-        None => {
-            crate::serial_println!("[IPC] deposit_received_caps: receiver has no CSpace root");
-            return (slots, 0);
-        }
+        None => return Err("receiver has no CSpace root"),
     };
 
     let mut space = crate::cap::space::CAP_SPACE.lock();
-
-    for i in 0..extra_caps {
-        let Some(ref src_cap) = message.cap_transfer[i] else {
-            continue;
-        };
-
-        if src_cap.cap_type == CapType::Frame {
-            let Some(owner_root) = space.frame_owner_cspace_root(src_cap.object_ref) else {
-                crate::serial_println!(
-                    "[IPC] deposit_received_caps: invalid frame object in cap transfer"
-                );
-                continue;
-            };
-            // Cross-root Frame transfer is opt-in: sender must transfer a Frame cap
-            // that still carries REVOKE right, acting as an explicit share token.
-            if owner_root != receiver_root_id && !src_cap.has_right(CapRights::REVOKE) {
-                crate::serial_println!(
-                    "[IPC] deposit_received_caps: rejecting Frame cap transfer across CSpace roots without REVOKE share right"
-                );
-                continue;
-            }
-        } else if src_cap.cap_type == CapType::SharedFrame {
-            // Zero-Copy IPC: Unmap from sender, Map to receiver using receiver's window
-            let phys_addr = src_cap.object_ref;
-            let sender_virt = message.words[i];
-
-            let rx_info = crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
-                (tcb.vspace_root, tcb.ipc_receive_window)
-            });
-
-            if let Some((vspace_phys, Some(window_base))) = rx_info {
-                let receiver_virt = window_base + (i as u64 * crate::mm::address::PAGE_SIZE);
-                let mut rx_ptm = crate::mm::vmm::PageTableManager::new_for_process(vspace_phys);
-
-                // Safety check: verify the target virtual address is unmapped
-                if rx_ptm
-                    .translate(crate::mm::address::VirtAddr::new(receiver_virt))
-                    .is_none()
-                {
-                    // 1. Unmap from sender
-                    let sender_vspace =
-                        crate::sched::scheduler::with_tcb_mut(sender_idx, |tcb| tcb.vspace_root);
-                    if let Some(tx_vspace_phys) = sender_vspace {
-                        let mut tx_ptm =
-                            crate::mm::vmm::PageTableManager::new_for_process(tx_vspace_phys);
-                        tx_ptm.unmap_page(crate::mm::address::VirtAddr::new(sender_virt));
-                        // TLB shootdown is automatically triggered by unmap_page batched flush
-                    }
-
-                    // 2. Map to receiver
-                    let flags = crate::mm::vmm::PageFlags::PRESENT
-                        | crate::mm::vmm::PageFlags::WRITABLE
-                        | crate::mm::vmm::PageFlags::USER;
-                    rx_ptm.map_page(
-                        crate::mm::address::VirtAddr::new(receiver_virt),
-                        crate::mm::address::PhysAddr::new(phys_addr),
-                        flags,
-                    );
-                } else {
-                    crate::serial_println!(
-                        "[IPC] deposit_received_caps: receiver window at {:#x} is already mapped, skipping map",
-                        receiver_virt
-                    );
-                }
-            } else {
-                crate::serial_println!(
-                    "[IPC] deposit_received_caps: receiver has no receive window or vspace, skipping map"
-                );
-            }
-        }
-
-        // Find a free slot in the receiver's root CNode (scan from slot 16 onwards
-        // to avoid stomping bootstrap slots)
-        let Some(root_cnode) = space.cnode(receiver_root_id) else {
-            crate::serial_println!("[IPC] deposit_received_caps: invalid receiver root CNode");
-            break;
-        };
-
-        let mut free_slot = None;
-        for s in 16..root_cnode.num_slots() {
-            if root_cnode.is_empty(s) {
-                free_slot = Some(s);
-                break;
-            }
-        }
-
-        let Some(slot) = free_slot else {
-            crate::serial_println!("[IPC] deposit_received_caps: no free slot in receiver CSpace");
-            break;
-        };
-
-        // Derive a CDT child for the transferred cap
-        let mut new_cap = src_cap.clone();
-        if new_cap.cdt_node != CDT_NODE_NONE {
-            if let Some(child_node) = CDT.lock().derive(new_cap.cdt_node) {
-                new_cap.cdt_node = child_node;
-            } else {
-                let mut cdt = CDT.lock();
-                if let Some(root_node) = cdt.create_root() {
-                    new_cap.cdt_node = root_node;
-                }
-            }
-        } else {
-            let mut cdt = CDT.lock();
-            if let Some(root_node) = cdt.create_root() {
-                new_cap.cdt_node = root_node;
-            }
-        }
-
-        if let Some(root_cnode) = space.cnode_mut(receiver_root_id) {
-            root_cnode.insert(slot, new_cap);
-            slots[i] = slot as u64;
-            deposited += 1;
-        }
-    }
-
-    (slots, deposited)
+    space.deposit_ipc_caps_transactional(receiver_root_id, &message.cap_transfer, extra_caps)
 }

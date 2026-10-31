@@ -338,6 +338,21 @@ pub(crate) fn sys_wait(notif_cptr: u64) -> u64 {
     unsafe { syscall(SYS_WAIT, notif_cptr, 0, 0, 0, 0) }
 }
 
+/// Request a scheduler migration through the already-provisioned Policy
+/// capability. This does not add or change a syscall ABI.
+pub(crate) fn tcb_migrate(target_tid: u64, target_cpu: u64) -> u64 {
+    unsafe {
+        syscall(
+            SYS_TCB_MIGRATE,
+            CPTR_POLICY_CAP,
+            target_tid,
+            target_cpu,
+            0,
+            0,
+        )
+    }
+}
+
 pub(crate) fn tcb_set_fault_handler(tcb_cptr: u64, endpoint_cptr: u64) -> u64 {
     unsafe { syscall(SYS_TCB_SET_FAULT_HANDLER, tcb_cptr, endpoint_cptr, 0, 0, 0) }
 }

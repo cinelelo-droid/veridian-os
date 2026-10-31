@@ -6,6 +6,7 @@ edition = "2024"
 [features]
 default = ["experimental-multiprocess"]
 experimental-multiprocess = []
+r01c2-runtime = []
 
 [dependencies]
 veridian-shared = { path = "../shared" }

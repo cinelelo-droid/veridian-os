@@ -7,3 +7,9 @@ publish = false
 # Keep this harness outside VeridianOS' freestanding workspace so host cargo
 # tests do not inherit its build-std configuration.
 [workspace]
+
+[features]
+r01b-runtime-ipc = []
+
+[dependencies]
+heapless = { version = "0.8", default-features = false }

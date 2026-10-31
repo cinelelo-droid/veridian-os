@@ -53,7 +53,7 @@ pub fn init() {
 ///
 /// Increments tick counter and signals the scheduler for preemption.
 pub fn timer_tick() {
-    let cpu = crate::mm::tlb::cpu_id();
+    let cpu = crate::mm::tlb::current_cpu_index();
     // crate::serial_println!("T{}", cpu);
     let tick = if cpu == 0 {
         let t = TICKS.fetch_add(1, Ordering::Relaxed) + 1;

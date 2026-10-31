@@ -1365,7 +1365,7 @@ pub fn validate_vm_cr() -> Result<VmCr, SvmError> {
 
 pub fn init_bsp_svm() -> Result<SvmInitReport, SvmError> {
     let caps = init_bsp_probe()?;
-    let cpu_id = crate::mm::tlb::cpu_id();
+    let cpu_id = crate::mm::tlb::current_cpu_index();
     if cpu_id != 0 {
         return Err(SvmError::NonBootstrapCpu(cpu_id));
     }

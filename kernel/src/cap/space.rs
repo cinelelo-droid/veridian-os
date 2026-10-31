@@ -11,8 +11,9 @@ use crate::ipc::notification::Notification;
 use crate::mm::address::PhysAddr;
 
 use super::capability::{CDT_NODE_NONE, CapRights, CapType, Capability};
-use super::cdt::CDT;
+use super::cdt::{CDT, MAX_CDT_NODES};
 use super::cnode::CNode;
+use super::transfer_policy::destination_cnode_allows_insert;
 use super::untyped::UntypedMemory;
 
 const ROOT_CNODE_RADIX_BITS: u8 = 12;
@@ -326,6 +327,19 @@ impl CapabilitySpace {
         Ok(())
     }
 
+    fn destination_slot_is_empty(&self, cnode_id: u64, slot: usize) -> Result<(), &'static str> {
+        let cnode = self
+            .cnode(cnode_id)
+            .ok_or("invalid destination CNode object")?;
+        if slot >= cnode.num_slots() {
+            return Err("destination slot out of range");
+        }
+        if !cnode.is_empty(slot) {
+            return Err("destination slot already occupied");
+        }
+        Ok(())
+    }
+
     fn cptr_extract(cptr: u64, bit_offset: u8, bit_count: u8) -> Option<u64> {
         if bit_count == 0 {
             return Some(0);
@@ -423,6 +437,31 @@ impl CapabilitySpace {
         }
         crate::serial_println!("[DEBUG] lookup_slot_cap: MAX_CSPACE_WALK_DEPTH exceeded");
         None
+    }
+
+    /// Resolve sender CPtrs for IPC without mutating CSpace or CDT state.
+    pub(crate) fn resolve_ipc_send_caps(
+        &self,
+        root_cnode_id: u64,
+        cptrs: &[u64],
+    ) -> Result<[Option<Capability>; 3], &'static str> {
+        if cptrs.len() > 3 {
+            return Err("too many extra caps (max 3)");
+        }
+        let mut caps = [None, None, None];
+        for (index, cptr) in cptrs.iter().copied().enumerate() {
+            let cap = self
+                .lookup_slot_cap(root_cnode_id, cptr)
+                .ok_or("invalid cap CPtr in IPC send")?;
+            if cap.cap_type == CapType::Null {
+                return Err("null capability in IPC cap transfer");
+            }
+            if !cap.has_right(CapRights::GRANT) {
+                return Err("capability missing GRANT right for IPC transfer");
+            }
+            caps[index] = Some(cap);
+        }
+        Ok(caps)
     }
 
     fn validate_retype_request(
@@ -729,7 +768,7 @@ impl CapabilitySpace {
         if dest_cnode_cap.cap_type != CapType::CNode {
             return Err("destination capability is not a CNode");
         }
-        if !dest_cnode_cap.has_right(CapRights::WRITE) {
+        if !destination_cnode_allows_insert(&dest_cnode_cap) {
             return Err("destination CNode capability missing WRITE right");
         }
         Ok(dest_cnode_cap)
@@ -764,6 +803,7 @@ impl CapabilitySpace {
     ) -> Result<(), &'static str> {
         let source_cap = self.resolve_source_grantable(root_cnode_id, source_cptr)?;
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
+        self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)?;
 
         let mut child = source_cap
             .mint(source_cap.rights, source_cap.badge)
@@ -784,6 +824,7 @@ impl CapabilitySpace {
     ) -> Result<(), &'static str> {
         let source_cap = self.resolve_source_grantable(root_cnode_id, source_cptr)?;
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
+        self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)?;
 
         let mut child = source_cap
             .mint(new_rights, badge)
@@ -883,6 +924,214 @@ impl CapabilitySpace {
         drop(cdt);
 
         Ok(())
+    }
+
+    /// Atomically derive and deposit up to three IPC capabilities.
+    ///
+    /// All structural, authority, destination, and CDT-capacity checks happen
+    /// before any receiver slot becomes visible. SharedFrame is excluded here:
+    /// its map/unmap side effects require a separate transaction protocol.
+    pub(crate) fn deposit_ipc_caps_transactional(
+        &mut self,
+        receiver_root_id: u64,
+        caps: &[Option<Capability>; 3],
+        count: usize,
+    ) -> Result<([u64; 3], usize), &'static str> {
+        if count > caps.len() {
+            return Err("too many IPC capabilities");
+        }
+        if count == 0 {
+            return Ok(([0; 3], 0));
+        }
+
+        #[cfg(feature = "r01b-runtime-ipc")]
+        if super::ipc_test::take(super::ipc_test::BEFORE_VALIDATE) {
+            return Err("R0.1B.3 injected failure before IPC validation");
+        }
+
+        let receiver = self
+            .cnode(receiver_root_id)
+            .ok_or("invalid receiver root CNode")?;
+        let mut slots = [0u64; 3];
+        let mut next_slot = 16usize;
+        for index in 0..count {
+            let cap = caps[index]
+                .as_ref()
+                .ok_or("missing IPC capability during transfer")?;
+            if cap.cap_type == CapType::Null {
+                return Err("null IPC capability during transfer");
+            }
+            if !cap.has_right(CapRights::GRANT) {
+                return Err("IPC capability missing GRANT right");
+            }
+            if cap.cap_type == CapType::SharedFrame {
+                return Err("SharedFrame IPC transfer requires a separate transaction");
+            }
+            if cap.cap_type == CapType::Frame {
+                let owner_root = self
+                    .frame_owner_cspace_root(cap.object_ref)
+                    .ok_or("invalid frame object in IPC transfer")?;
+                if owner_root != receiver_root_id && !cap.has_right(CapRights::REVOKE) {
+                    return Err("Frame IPC transfer across CSpaces requires REVOKE");
+                }
+            }
+
+            while next_slot < receiver.num_slots() && !receiver.is_empty(next_slot) {
+                next_slot += 1;
+            }
+            if next_slot >= receiver.num_slots() {
+                return Err("receiver CSpace has no free IPC capability slot");
+            }
+            slots[index] = next_slot as u64;
+            next_slot += 1;
+
+            #[cfg(feature = "r01b-runtime-ipc")]
+            {
+                let point = match index {
+                    0 => super::ipc_test::AFTER_VALIDATE_FIRST,
+                    1 => super::ipc_test::AFTER_VALIDATE_SECOND,
+                    _ => super::ipc_test::AFTER_VALIDATE_THIRD,
+                };
+                if super::ipc_test::take(point) {
+                    return Err("R0.1B.3 injected failure after IPC validation");
+                }
+            }
+        }
+
+        let mut derived_nodes = [CDT_NODE_NONE; 3];
+        {
+            let mut cdt = CDT.lock();
+            #[cfg(feature = "r01b-runtime-ipc")]
+            if super::ipc_test::take(super::ipc_test::BEFORE_CDT_PREPARE) {
+                return Err("R0.1B.3 injected failure before CDT preparation");
+            }
+            if cdt.available() < count || cdt.available() > MAX_CDT_NODES {
+                return Err("CDT has insufficient capacity for IPC transfer");
+            }
+            for index in 0..count {
+                let cap = caps[index].as_ref().expect("validated IPC cap");
+                if cap.cdt_node != CDT_NODE_NONE && !cdt.is_valid(cap.cdt_node) {
+                    return Err("IPC source capability has invalid CDT node");
+                }
+            }
+            for index in 0..count {
+                let cap = caps[index].as_ref().expect("validated IPC cap");
+                derived_nodes[index] = if cap.cdt_node == CDT_NODE_NONE {
+                    cdt.create_root()
+                        .ok_or("failed to allocate IPC capability CDT root")?
+                } else {
+                    cdt.derive(cap.cdt_node)
+                        .ok_or("failed to derive IPC capability CDT node")?
+                };
+
+                #[cfg(feature = "r01b-runtime-ipc")]
+                if index == 0 && super::ipc_test::take(super::ipc_test::DURING_CDT_PREPARE) {
+                    for node in derived_nodes.iter().take(index + 1).copied() {
+                        if node != CDT_NODE_NONE {
+                            cdt.revoke(node);
+                        }
+                    }
+                    return Err("R0.1B.3 injected failure during CDT preparation");
+                }
+            }
+
+            #[cfg(feature = "r01b-runtime-ipc")]
+            if super::ipc_test::take(super::ipc_test::BEFORE_COMMIT) {
+                for node in derived_nodes.iter().take(count).copied() {
+                    if node != CDT_NODE_NONE {
+                        cdt.revoke(node);
+                    }
+                }
+                return Err("R0.1B.3 injected failure before IPC commit");
+            }
+        }
+
+        let receiver = self
+            .cnode_mut(receiver_root_id)
+            .ok_or("receiver root CNode disappeared during IPC transfer")?;
+        for index in 0..count {
+            let mut derived = caps[index].as_ref().expect("validated IPC cap").clone();
+            derived.cdt_node = derived_nodes[index];
+            let replaced = receiver.insert(slots[index] as usize, derived);
+            debug_assert!(replaced.is_none());
+        }
+        Ok((slots, count))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_create_cnode(&mut self, radix_bits: u8) -> Result<u64, &'static str> {
+        self.alloc_cnode(CNode::new(radix_bits, 0, 0).ok_or("test CNode allocation failed")?)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_insert_cap(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+        cap: Capability,
+    ) -> Result<(), &'static str> {
+        self.insert_cap_slot(cnode_id, slot, cap)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_slot_cap(&self, cnode_id: u64, slot: usize) -> Option<Capability> {
+        self.cnode(cnode_id)?.get(slot)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_remove_cap(&mut self, cnode_id: u64, slot: usize) -> Option<Capability> {
+        self.cnode_mut(cnode_id)?.remove(slot)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_copy_cap(
+        &mut self,
+        root_cnode_id: u64,
+        source_cptr: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+    ) -> Result<(), &'static str> {
+        self.copy_cap_to_cnode_slot(root_cnode_id, source_cptr, dest_cnode_cptr, dest_slot)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_mint_cap(
+        &mut self,
+        root_cnode_id: u64,
+        source_cptr: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+        rights: CapRights,
+        badge: u64,
+    ) -> Result<(), &'static str> {
+        self.mint_cap_to_cnode_slot(
+            root_cnode_id,
+            source_cptr,
+            dest_cnode_cptr,
+            dest_slot,
+            rights,
+            badge,
+        )
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_move_cap(
+        &mut self,
+        root_cnode_id: u64,
+        source_cptr: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+    ) -> Result<(), &'static str> {
+        self.move_cap_between_slots(root_cnode_id, source_cptr, dest_cnode_cptr, dest_slot)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_revoke_cap(
+        &mut self,
+        root_cnode_id: u64,
+        target_cptr: u64,
+    ) -> Result<(), &'static str> {
+        self.revoke_cap_in_slot(root_cnode_id, target_cptr)
     }
 
     pub(crate) fn tcb(&self, id: u64) -> Option<&TcbObject> {
