@@ -1,0 +1,62 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 9f4d61ee (origin/wave1/integration tip at branch point)
+BRANCH: feat/w6-sf-dma-program
+VERDICT: LANDED — A-D1-3's verbatim out-of-scope item ("a follow-on
+         slice wires the context-table programming door") is now a
+         real door. SYS_SHAREDFRAME_DMA_PROGRAM (row 84, additive out
+         of `_`-arm space — no reserved row consumed) requires the
+         window dma-bound, the bound domain live + DID-stamped
+         (attach is the only provenance — unstamped or
+         not(iommu-program/virtio/r02b-i1) => SYS_ERR_DMA_UNSUPPORTED;
+         unbound => SYS_ERR_DMA_DENIED), and the named VirtioDevice
+         carrying that DID's live assignment; it then extends the
+         domain's bound authority by the window span, plants every
+         live install's iova = gpa -> hpa SLPT row at the install's
+         effective perms, and re-programs the device's context-table
+         slot (idempotent — AlreadyMapped reads as planted; a
+         mid-door refusal's planted rows persist). The window records
+         the packed device — SYS_SHAREDFRAME_MAP's stamped refusal
+         narrows to stamped-AND-unprogrammed, later installs plant
+         their claim row's SLPT twin at commit, and
+         drop_shared_dma_record/dma_domain_unmap drain each twin
+         inside the same hold — claim ledger and hardware SLPT enter
+         and leave together.
+SCOPE: kernel/src/cap/space.rs (dma_programmed_device + accessors +
+       rebind-clear, the door's production/parked/test arms,
+       narrowed map consult + commit-leg SLPT twin, two twin
+       drains), kernel/src/iommu/mod.rs (authorize_domain_iova_span
+       + broker-authority import), kernel/src/syscall/{mod,abi}.rs
+       (arm + const/doc), shared/src/syscall_abi.rs (const/doc +
+       register-map row), libveridian/src/syscalls.rs (wrapper),
+       docs/ring0/{ABI-FREEZE-1.0.md (census + lineage + §13 row),
+       decisions/A-D1-8-SHAREDFRAME-DMA-PROGRAM.md,
+       R0_E1_RING3_ABI_CONTRACT.md (deferred-ledger re-scope),
+       R0_14_TCB_STATEMENT.md (§3 cluster recounts)},
+       conformance/abi-freeze-1.0.manifest.txt (gated --amend bake),
+       pins kernel/tests/r01a-host/src/r_w6_sf_dma_program.rs +
+       lib.rs sorted MODS/ROWS + END pub mod, sibling census re-aims
+       (rows 492->493, manifest arms/members 83/85, freeze-doc
+       94-over-85 + 85 members + 78–84, R0_E1 85+, space.rs/iommu
+       MODRS LoC, recount:kernel_loc 154_128, R0_14 cluster cells),
+       TRACK-U END row, docs/tracku/W6_SF_DMA_PROGRAM.md, this
+       sidecar.
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os-w6 \
+    cargo test --manifest-path $HOME/repos/veridian-os-w6/kernel/tests/r01a-host/Cargo.toml --lib
+  test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... ok
+  test r_wave4_r2_rev1::tests::writer_census_kernel_wide ... ok
+  test r_wave4_corr::tests::kernel_recount_measured ... ok
+
+  test result: ok. 7317 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 11.48s
+$ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ 3340e4aded46) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest commit 3340e4aded46 — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  warning: `veridian-kernel` (bin "veridian-kernel") generated 408 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 53 suggestions)
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+  warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+  note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features 'virtio,iommu-program,r02b-i1-logical-topology'
+  warning: `veridian-kernel` (bin "veridian-kernel") generated 408 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 53 suggestions)
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s

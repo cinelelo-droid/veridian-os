@@ -1,0 +1,18 @@
+==============================================================
+=  VeridianOS R36-3 MSI-bind TCG Evidence Builder               =
+==============================================================
+[BUILD] CARGO_TARGET_DIR=/home/ubuntu/repos/veridian-os/target
+[BUILD] mode=release features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm init_features=ptvblk intremap=0
+[IMAGE] Staged ESP + initramfs (vmm_smoke.elf + e1000_claim_stub.elf + virtio_blk_driver.elf)
+[QEMU] log=kernel/logs/r36-3/ptvblk/intremap-0/r36-3-msi-tcg.log timeout=240s intremap=0 smp=1 repeat=3
+(runner transcript reconstructed post-hoc — the lane ran the four cells back-to-back through one filtered stream; the verbatim evidence is cmd.txt + r{1,2,3}.log in this directory)
+[QEMU] iteration 1/3 exit=124 (designed) marker_chains=present_in_order log_sha256=4cbe2bf22f60c11ec62e841fda6e2178cf2f5292cae463752599b191e08b85ba
+       530:[vmm_smoke] pt msi e1000 refused rc=0xffffffffffffffef
+       532:[vmm_smoke] pt msi vblk refused rc=0xffffffffffffffef
+[QEMU] iteration 2/3 exit=124 (designed) marker_chains=present_in_order log_sha256=03cf9ef2088948984d17cfd79301646b8e48d32599a12583551276c192447948
+       528:[vmm_smoke] pt msi e1000 refused rc=0xffffffffffffffef
+       530:[vmm_smoke] pt msi vblk refused rc=0xffffffffffffffef
+[QEMU] iteration 3/3 exit=124 (designed) marker_chains=present_in_order log_sha256=74ace6e508fdda4975c2c7f542c7810f5f0ce4deffdd61c1aef2f8c063c436aa
+       530:[vmm_smoke] pt msi e1000 refused rc=0xffffffffffffffef
+       532:[vmm_smoke] pt msi vblk refused rc=0xffffffffffffffef
+[DONE] sidecar=kernel/logs/r36-3/ptvblk/intremap-0/cmd.txt

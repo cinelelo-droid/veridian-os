@@ -1,0 +1,139 @@
+# p30-plan — PLAN-PHASE30 draft (planning lane, no implementation)
+#
+# Tasking: draft PLAN-PHASE30.md for architect ratification — Phase 30
+# of the adopted roadmap (PLAN-ROADMAP-PHASES-28-42.md on
+# devin/1789847903-roadmap-phases-28-42), shaped to the honest maximum
+# reachable WITHOUT class-K hardware (TCG has no nrip-save — DQ-29-1;
+# the AMD nested-KVM box is user-owned, still provisioning). One commit
+# 'phase30: PLAN-PHASE30 draft'; no ledger rows in PLAN-PHASE29 (closed
+# pending 29.7); never cargo fmt --all; push ONLY p30/plan.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 478203d (Merge phase29/29-rev:
+# internal review — REVISE 0c/1M/2m/4n). Branch p30/plan.
+# Deliverable: PLAN-PHASE30.md only + this sidecar. No PR/merge.
+
+## Steps performed
+
+git fetch origin hoplite/parion-f1e092d0 devin/1789847903-roadmap-phases-28-42
+git checkout -b p30/plan origin/hoplite/parion-f1e092d0   # 478203d
+git branch -r | grep -iE 'corrective|29'   # 29.7 lane checked: NOT
+# merged at planning time (head is the 29-rev merge); p28/h-corrective
+# and p27/f-corrective are the only corrective branches on remote.
+
+## Normative inputs read
+
+- PLAN-PHASE29.md (format precedent + sign-off convention; milestone
+  evaluation block; rulings PROPOSED->RATIFIED shape; carries table;
+  DQ block; ledger + sign-off; P29-R8 evidence-honesty posture)
+- PLAN-PHASE28.md (the phase-structure pair for format)
+- PLAN-ROADMAP-PHASES-28-42.md @ roadmap branch (R-RM-1; evidence
+  classes H/T/K/HW; the Phase-29..42 gate sequence; the roadmap's own
+  Phase-30 = Linux->/init, all runtime legs class K)
+- roadmap-branch PLAN-PHASE30.md (its draft: K-front-loaded — P30-R1
+  requires "A-29-1 ratified and K-evidenced" at entry, unmeetable
+  pre-box; superseded — its R-30-1..R-30-5 carried forward)
+- roadmap-branch PLAN-PHASE32.md (the Provisional 71-79 row allocation
+  table: 71=SYS_VCPU_REGS/A-29-1, 72=SYS_VCPU_SREGS/A-30-1,
+  73=SYS_GMEM_MAP_RANGE/A-30-2, 74/75=A-32-x, 76=VCPU_KICK/A-36-1)
+- kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md (RATIFIED —
+  R-LDD-1..9; DQ-LDD-1 dispositioned "Frozen (versioned)" — the
+  vbridge wire IS a contract; §3 kernel gains no models/decoders/boot
+  protocol; R-LDD-9 evidence honesty + K-pending convention)
+- kernel/logs/r29-k/NOTES.md (the four parked legs K-1..K-4 verbatim;
+  AMD preflight; runner shape = r29-4 profile + KVM swap; the
+  F-22-9 wrapper table — SYS_VM_INJECT_INTERRUPT "not on this leg";
+  no-RIP-advance bound without A-29-1)
+- REVIEW-INTERNAL-PHASE29-2026-09-20.md (REVISE 0c/1M/2m/4n: F-29-01
+  EFER.SVME cold-boot defect [svm.rs:1226 vs :1606/1665/2537/2830],
+  F-29-02 wire-vacuous assertion subset, F-29-03 idx-3 in-band
+  residual, F-29-04..07 notes — all belong to the 29.7 corrective,
+  not duplicated here)
+- vmm_smoke/A-29-1-DRAFT.md (row-71 draft: ops 0-3, closed reg-id,
+  scalars-in/scalars-out — diverges from the roadmap allocation
+  sketch's user-ptr VcpuRegs; DQ-30-2)
+- kernel/src/vm.rs (svm_vcpu_run gate order: caps->np->nrips->ncr3->
+  cpu!=0->hsave->set_guest_boot_real_mode@first-entry->control fields;
+  GuestMemoryObject::map_4k; MAX_GMEM_MAPPINGS=16 heapless tracker —
+  the A-30-2 blocker found this lane; svm.rs is NOT host-mountable —
+  the F-29-01 dark corner named)
+- kernel/src/arch/x86_64/svm.rs (Npt::map_range_4k exists :596 —
+  the roadmap draft's claim verified on the merged tree)
+- init/src/loader.rs (DRIVER_DOMAINS 5 specs; vmm_smoke claims
+  VM_HOSTING ns=2/id=0 -> cptr 32, stage_slot 420; AGENT_MAX_IDX=3
+  guard; spawn_driver_domain zero-request path)
+- shared/src/syscall_abi.rs (Vm family rows 50-59; SYS_ERR_VM_*;
+  row 71 unallocated), shared/src/slot_layout.rs (DOMAIN_SERVICE_*
+  96..102; CHILD_CSPACE_VMM_AUTHORITY_SLOT=32), cap model
+  (cptr_has_remaining_bits — nested CNode addressing exists, so the
+  A-30-2 second-level frame CNode is supported)
+- vmm_smoke/src/main.rs (373 lines; MAX_EXITS=8; refusal marker pair;
+  "guest exit matrix observed (K-class)" prints for any nonempty
+  stream — the F-29-06 gate tightened at 30.6 if 29.7 doesn't)
+- conformance/blk/{cases,link,loopback,table,tests}.rs +
+  conformance/blk-tcg-client/src/main.rs + expected/ pinned tables
+  (the v1 oracle 30.5 extends additively — P30-R7)
+- tools/run-r29-4-tcg.sh (refusal runner shape the r30 runners re-base
+  on), tools/run-qemu-linux-kvm.sh (K-leg profile pattern),
+  tools/build_d1_disk.py (the 30.5 content-pinned-load byte source)
+- kernel/payloads/linux/bzImage header read this lane (python struct
+  parse): Alpine linux-virt 6.6.14-0-virt, boot protocol 0x20f,
+  code32_start=0x100000, xloadflags=0x3b, setup_sects=29 — the
+  roadmap draft's claims verified byte-true on the merged tree;
+  initramfs.cpio = SVR4, member set = {init} only.
+
+## TCG-reachability judgment (the milestone decision)
+
+- SYS_VCPU_RUN refuses under TCG (nrips gate) BEFORE guest state is
+  written — every guest-instruction leg is K, parked verbatim.
+- The register door is NOT runtime-bound: the VMCB is kernel memory;
+  create vm/vcpu works under TCG (vmm_smoke already reaches the
+  refusal); SYS_VCPU_REGS read/write/bounds/refusal-shape is fully
+  T-evidencable. Only "values observed by hardware at entry" is K.
+- GMEM map/unmap execute under TCG today (29-rev axis 3 confirms);
+  a bulk-map door's TCG leg is real evidence.
+- SYS_VM_INJECT_INTERRUPT is callable under TCG (writes V_IRQ control
+  fields) — acceptance/ordering leg discharges the F-22-9 gap.
+- Device models, Linux boot, exit traversal: all K — not claimable.
+- Result: Phase 30 = every pre-K contract+mechanism dependency landed
+  and pinned at H/T; the roadmap's Phase-30 boot milestone
+  re-sequences to the first K-capable phase (DQ-30-8).
+
+## Findings driving the proposed step list
+
+- MAX_GMEM_MAPPINGS=16 (vm.rs:58, heapless Vec over a static cap) is
+  the real A-30-2 blocker — 128 MiB = 32 768 tracked mappings; the
+  ruling (interval-compact vs backend-managed elision) precedes the
+  door. Static growth to 32 768 rejected (~768 KiB per GuestMemory).
+- set_guest_boot_real_mode writes guest state at FIRST ENTRY inside
+  svm_vcpu_run — a door write before first run is clobbered, and the
+  Linux code32 entry NEEDS pre-entry programming: DQ-30-1 (recommend
+  create-time defaults). Interacts with 29.7's EFER_SVME fix —
+  whichever order lands, the SVME write rides the moved call site.
+- A-29-1 implement-now beats defer: without the door the first K
+  session observes repeated CPUID exits up to MAX_EXITS (the r29-k
+  recorded expectation) and cannot traverse the blob; with it the same
+  K run produces the full matrix — the user-owned box is scarce, so
+  its sessions must carry maximum evidence per boot.
+- BLK-CONF v2 is ordered by R-LDD-7 step 1 (the suite precedes the
+  second provider) and stays strictly additive vs the pinned v1
+  tables (P30-R7); wire-vacuous-assertion repair is 29.7's scope.
+- vmm_smoke stays the vehicle (DQ-30-3 recommended): the domain spec +
+  VM_HOSTING claim + spawn-under-TCG path are already proven; an empty
+  vmm/ crate is dead code until the boot phase.
+
+## Artifacts
+
+- PLAN-PHASE30.md (draft; rulings P30-R1..R9 PROPOSED pending
+  architect sign-off; DQ-30-1..8 provisional with recommendations;
+  ledger intentionally empty; 30-rev row gates phase close)
+- kernel/logs/solo-integration/p30-plan.cmd.txt (this file)
+
+## Verification
+
+Planning artifact only — no implementation code touched. `cargo check
+-p veridian-kernel --target x86_64-unknown-none` green at base (below);
+the TCG/K reachability split verified by reading svm_vcpu_run's gate
+order (refusal precedes guest-state writes, so door legs never touch
+it); bzImage header parsed from the checked-in payload; roadmap claims
+(Npt::map_range_4k, row-allocation table, payload versions) re-verified
+against the merged tree rather than trusted.

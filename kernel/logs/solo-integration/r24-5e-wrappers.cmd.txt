@@ -1,0 +1,92 @@
+# Phase 24.5e — libveridian driver-domain/VMM wrapper coverage (F-22-9)
+#
+# Scope honored: libveridian/ + its consumers only. No kernel/, shared/,
+# init/, vmm_smoke/ changes. No contract edits, cargo fmt --all NOT run
+# (R-24-5). Branch p24/e-wrappers off 1d464b2b (hoplite/parion-f1e092d0).
+#
+# Read first (in order):
+#   docs/ring0/R0_E1_RING3_ABI_CONTRACT.md §3 rows 30/31/32/36, 50–59,
+#     60–66, 70, 1/2/33/34 + §3.6 register-deviation list + §9 F-22-9
+#   libveridian/src/syscalls.rs + types.rs (22.2 conventions: R14
+#     RecvOutput, R15 deadline, error bands, CapType parity)
+#   docs/ring0/R0_8_DRIVER_DOMAINS.md §3/§7 (the consuming set)
+#   vmm_smoke/src/main.rs (reference client)
+#
+# ── coverage audit (contract rows a driver domain / VMM needs) ──────
+#
+#   present at base:    0 YIELD, 1 SEND, 2 RECV, 3 RETYPE, 4 PRINT,
+#     5 THREAD_ID, 6 THREAD_ARG0 (DDENV read-back), 17/18/19 TCB
+#     CONFIGURE/START/CREATE, 23 CNODE_REVOKE, 24 SIGNAL, 25 WAIT,
+#     30 VSPACE_MAP_FRAME (self form), 33 CALL, 34 REPLY_RECV,
+#     38 SET_AFFINITY, 39 MAP_ANON (feature-gated), 40–48 VIRTIO_*,
+#     49 PROCESS_EXIT, 50–59 VM family (all ten), 70 DEVICE_CLAIM
+#     (**SystemManager profile only** — contract §3.7 auth column).
+#   added (24.5e):      7 CNODE_COPY, 8 FRAME_MAP, 9 FRAME_UNMAP,
+#     10 FRAME_PROTECT, 11 CSPACE_ROOT_RADIX, 12 TCB_BIND_CURRENT,
+#     13 TCB_SET_PRIORITY, 14 TCB_BIND_THREAD, 15 TCB_SUSPEND,
+#     16 TCB_RESUME, 20 TCB_DELETE, 21 CNODE_MINT (IRQ range
+#     subdivision + rights attenuation, R0.8 §5), 22 CNODE_MOVE,
+#     26 TCB_SET_FAULT_HANDLER, 27 TCB_FAULT_REPLY (+4 typed action
+#     helpers), 28 TCB_FAULT_GET_SNAPSHOT, 29 VSPACE_CREATE,
+#     30 VSPACE_MAP_FRAME full form (vspace_map_frame_into,
+#     vspace_phys≠0), 31 IOPORT_ENABLE, 32 INTERRUPT_BIND,
+#     35 POLICY_INJECT, 36 IRQ_ACK, 37 TCB_MIGRATE,
+#     60–66 DMA family (CREATE/QUIESCE/MAP/UNMAP/ATTACH/DETACH/GETFAULT).
+#   blocked (contract): 67–69 DMA reserved, 71–79 device/broker
+#     reserved — `SYS_ERR_DMA_UNSUPPORTED`/`u64::MAX` arms exist but
+#     the numbers are never allocated; no wrappers by design.
+#   not in consuming set but added anyway (surface completeness):
+#     35 POLICY_INJECT, 37 TCB_MIGRATE — SystemManager scheduling
+#     surface; thin wrappers, types already in the shared twin.
+#
+# ── libveridian/src/syscalls.rs ─────────────────────────────────────
+#   New section "R0.8 driver-domain / VMM consuming surface (24.5e)".
+#   Conventions preserved: `syscall`/`syscall7` zero unused extended
+#   inputs (F-22-10 / 22.4d); Ok on the contract success value,
+#   Err(raw band code) otherwise.
+#   Register-faithful rows:
+#     dma_map — RSI=iova / RDX=frame_cptr ratified order (R0.6 §2.6,
+#       F-6, abi_gates-pinned); perms in R8.
+#     dma_attach_device / dma_detach_device — device cptr in R8
+#       (§3.6 item 10).
+#     dma_domain_create — error-band decode `>= SYS_ERR_DMA_INVALID`
+#       mirrors vm_create's fix (typed band + u64::MAX caught, small
+#       1-based ids pass).
+#     dma_domain_getfault — bespoke asm: RSI=reason, RDX=iova,
+#       R10=device_attachment_id outputs via lateout; unused extended
+#       regs zeroed per F-22-10. Err(u64::MAX) = no fault recorded.
+#     tcb_fault_get_snapshot — out ptr in RSI; all other arg regs 0
+#       (dispatch fail-closes on non-zero reserved).
+#     tcb_fault_reply — raw 7-reg form + RESTART/RESUME/RESTART_AT/
+#       PATCH_CONTEXT helpers matching §6 arg layouts.
+#   IPC ownership gate (§1.4 note): kernel-enforced at deposit —
+#   device-resource caps only into OwningRoot, Authority never
+#   transfers; nothing wrapper-side to add (documented here).
+#
+# ── libveridian/src/types.rs ────────────────────────────────────────
+#   CapType parity (task d): added `Authority = 18` — the enum stopped
+#   at DmaDomain=17 while the twin carried CAP_TYPE_AUTHORITY=18 +
+#   AUTHORITY_GRANT_{VM_HOSTING,DEVICE_DMA,BROKER_FACING}. The consts
+#   re-export through lib.rs's `pub use veridian_shared::syscall_abi::*`
+#   glob unchanged; the enum now mirrors the full discriminant set.
+#
+# ── vmm_smoke/src/main.rs — task (c): NO-OP at this base ────────────
+#   `grep asm!/syscall(` → zero raw sites: every call already routes
+#   through libveridian wrappers (Phase-14 + 22.2 migrations landed
+#   them). The brief's "raw-asm sites" do not exist on 1d464b2b.
+#   vmm_smoke untouched — also the required collision-avoidance with
+#   stream B (its authority path owns the VM_CREATE side).
+#
+# ── F-22-9 status ───────────────────────────────────────────────────
+#   Closed for the Ring-3 driver-domain/VMM surface: every allocated
+#   contract row 0–70 now has a typed wrapper; only reserved numbers
+#   (67–69, 71–79) remain unwrapped — blocked by contract, not a gap.
+#   Open item carried forward: none on the wrapper axis. (The
+#   VM_CREATE/DMA_DOMAIN_CREATE Authority re-point is stream B's —
+#   the wrappers accept the Authority cptr the contract names.)
+#
+# Verification: `cargo check` veridian-kernel, init, virtio-blk-driver,
+# llm_agent, registry, vfs_server, vision_agent, libveridian, vmm_smoke,
+# veridian-shared (x86_64-unknown-none) — all green. Host suite
+# (neutral cwd, RUST_MIN_STACK=8MiB): 1260 passed / 0 failed /
+# 19 ignored — identical to the 24.4 baseline.

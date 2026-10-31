@@ -1,0 +1,47 @@
+LANE: corr/door-8-r1 — corrective for rev/door-8-1's 2m+2n (+ rev/slot-498-1 door-8-surface notes)
+TIMESTAMP: 2026-09-27T22:15Z
+BASE: origin/hoplite/parion-f1e092d0 @ aae15bb9
+BRANCH: corr/door-8-r1
+VERDICT: PASS — M-DOOR-8-1 closure verified + recorded; m-DOOR-8-1 census restated per profile class; m-DOOR-8-2 REAL FIX (step-7.5 sync mints ALL→RW — R|W provably sufficient, export doors gate GRANT on the source cap); n-DOOR-8-1 vgen2 dormant documented; n-DOOR-8-2 dormant 892..896 overlap documented + stale "free run" comment corrected; rev/slot-498-1 notes 1-4 folded in (doc 499, r_door_8 comments, loader comment, r_slot_498 census +417/-496).
+
+GATES:
+
+1) host pin suite
+   $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+       cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+   tail: see below (final full-run tail appended post-pass)
+
+2) abi-freeze
+   $ bash tools/check-abi-freeze.sh
+   PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+   PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3) cargo check matrix
+   $ cargo check -p veridian-kernel --target x86_64-unknown-none
+       Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.88s
+   $ ... --features virtio            → Finished in 3.28s
+   $ ... --features bringup-self-tests → Finished in 2.38s
+   $ ... --features iommu-program      → Finished in 2.98s
+   $ cargo check -p veridian-shared   → Finished in 0.08s
+   $ cargo check -p shell             → Finished in 0.95s
+   $ cargo check -p userland_rt       → Finished in 0.07s
+   $ cargo check -p assistant         → Finished in 0.98s
+   $ cargo check -p init              → Finished in 0.27s
+   $ cargo check -p registry          → Finished in 0.13s
+   $ cargo check -p bootcheck         → Finished in 0.23s
+   $ cargo check -p pm                → Finished in 0.16s
+
+4) crate tests (from /tmp, same env)
+   veridian-vfs-core:    1191 passed; 0 failed (+1 doctest)
+   microtensor-core:       63 passed; 0 failed
+   microtensor-kv-cache:   15 passed; 0 failed
+
+Host-suite final tail:
+   test r_wave4_r2_rev1::tests::writer_census_kernel_wide ... ok
+   test r_wave4_corr::tests::kernel_recount_measured ... ok
+
+   test result: ok. 6230 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.53s
+
+
+Exit code: 0

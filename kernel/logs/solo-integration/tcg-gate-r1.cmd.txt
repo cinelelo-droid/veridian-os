@@ -1,0 +1,133 @@
+# tcg-gate-r1 — corrective for rev/tcg-gate-1 (REV-TCG-GATE.md,
+# verdict REVISE 0c/1M/3m/7n) against the merged OPTIONAL TCG runtime
+# boot-smoke gate tools/check-boot-smoke.sh.
+# lane: corr/tcg-gate-r1 off hoplite/parion-f1e092d0 (head 8ed1398f)
+
+TIMESTAMP: 2026-09-28T02:30Z
+RUNNER: devin (session devin-b8f57de7677143dd8dd84ae378603afa)
+BASE: hoplite/parion-f1e092d0 @ 8ed1398fb5a2650178a67b4625dd8401cb85f36f
+BRANCH: corr/tcg-gate-r1
+COMMITS: tcg-gate-r1: ×N
+SCOPE: tools/check-boot-smoke.sh (M-TG-1 ls markers -> anchored
+       namespace-header lines via probe_ls_answered; m-TG-1 bounded
+       probe re-injection TCG_SMOKE_PROBE_RETRY=30 inside
+       TCG_SMOKE_PROBE_TIMEOUT=300; m-TG-2 rx_silent gated on zero
+       post-injection log growth vs probe_rx_bytes, else
+       probe_answers_unmatched=1; m-TG-3 scoped exception_hit — any
+       non-#BP [EXCEPTION] or a 2nd #BP — + "This is fatal" pattern;
+       n-TG-1 TERM->bounded-poll->SIGKILL kill_qemu; n-TG-2
+       dma-translation probed via -device intel-iommu,help (QEMU>=7
+       parity with run-userland-tcg.sh); n-TG-3 init features default
+       to the manifest row; n-TG-4 sidecar TREE/FLAGS provenance;
+       n-TG-6 non-numeric tunables -> HARNESS-FAIL(3);
+       live-run fixes: -vga none dropped (PCI slot shift denied the
+       blk claim for record 0x1800) + multi-print spawn markers
+       |-fragment encoded against serial interleave),
+       docs/tracku/TCG-GATE.md, kernel/tests/r01a-host/src/
+       r_tcg_gate_r1.rs (10 tests), r_rev_tcg_gate.rs defect pins
+       re-derived at fixed truth (Re-aim tcg-gate-r1 x5), r_tcg_gate.rs
+       markers pin re-derived per-fragment (Re-aim tcg-gate-r1),
+       lib.rs MODS/ROWS/END, TRACK-U-NATIVE-USERLAND.md row at END.
+       Zero production bytes changed.
+
+VERDICT: REV findings disposed — M-TG-1 + m-TG-1/2/3 closed and
+         verified live (refusal no longer satisfies ls; 9+29 bounded
+         retries fired and were answered; rx_silent correctly not
+         emitted; scoped exception rule + lowercase fatal variant in
+         place). Two NEW gate artifacts found live and fixed: -vga none
+         PCI slot shift (blk claim denied -> vfs/pm cascade) and
+         multi-print marker interleave ('vfs_server.elf[VBLK]...').
+         pm never registered inside 900s — TCG-depth vs post-claim
+         wedge inseparable on the wire (held-ring masked); flagged for
+         a follow-up lane in TCG-GATE.md. Live gate verdict on tip:
+         BOOT-FAIL probes-unanswered (probe_answers_unmatched=1) —
+         gate working as designed.
+
+GATES:
+  1. host suite r01a-host (cd /tmp, RUST_MIN_STACK=16777216,
+     R01A_HOST_REPO_ROOT=<wt>) — tail below
+  2. tools/check-abi-freeze.sh — PASS (verbatim below)
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     x4 profiles + veridian-shared/shell/userland_rt/assistant/init/
+     registry/bootcheck — all Finished, preexisting warnings only
+  4. crate tests veridian-vfs-core / microtensor-core /
+     microtensor-kv-cache — all ok
+  5. live TCG gate runs — verbatim tails below
+
+=== GATE 2: tools/check-abi-freeze.sh ===
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== GATE 3: cargo check (kernel x4 + crates) ===
+veridian-kernel default/virtio/bringup-self-tests/iommu-program: Finished (dev profile) — warnings only
+veridian-shared, shell, userland_rt, assistant, init, registry, bootcheck: Finished — warnings only
+
+=== GATE 4: crate tests ===
+veridian-vfs-core:  test result: ok. (lib+integration)
+microtensor-core:   test result: ok.
+microtensor-kv-cache: test result: ok.
+
+=== LIVE RUN 1 (pre -vga none fix; --keep) boot-smoke-20260928-013104 ===
+[check-boot-smoke] probes injected: ls, ps
+[check-boot-smoke] qemu stop reason: probes-unanswered (mode: claimed)
+[check-boot-smoke] MISSING marker: ls namespace header lines (vfs: tmpfs:)
+[check-boot-smoke] MISSING marker: processes (pm door LIST):
+[check-boot-smoke] probes unanswered for 300s — RX answered but expected probe markers absent
+[check-boot-smoke] BOOT-FAIL — expected markers vs last wire state:
+    |   blk        absent
+    |   vfs        absent
+    |   pm         absent
+    |   spawn      absent
+Serial truth: [loader] request does not resolve against inventory;
+spawn denied (virtio_blk_driver) — PCI enum showed e1000@00:01.0 /
+virtio-blk@00:02.0 (record 0x1800 = 00:03.0 unresolvable). Nine
+bounded retries fired and were answered — m-TG-1 machinery verified;
+classified probe_answers_unmatched=1, NOT rx_silent — m-TG-2 verified.
+
+=== LIVE RUN 2 (-vga none dropped; --skip-build --keep) boot-smoke-20260928-020502 ===
+PCI enum: VGA 1234:1111@00:01.0, e1000@00:02.0, virtio-blk 1af4:1042@00:03.0
+— DRIVER_DOMAINS record 0x1800 now resolves: blk spawned, D1 mounted,
+"VFS read hello.txt = VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk",
+blk/vfs/console/shell/tmpfs all `registered`.
+`ls` answer (verbatim):
+    veridian> ls
+    vfs:
+      hello.txt           49 bytes type=1
+      about.txt           57 bytes type=1
+      multisector.bin     768 bytes type=1
+      scratch.bin         513 bytes type=1
+      +? more
+    tmpfs:
+      +? more
+— namespace headers as sole lines = probe_ls_answered satisfied;
+refusal shape never appears (M-TG-1 verified live).
+pm absent at the 300s probe cutoff — boot smoke then stops at
+BOOT-FAIL probes-unanswered / probe_answers_unmatched=1 (pm spawns
+LAST, after the whole domain sweep + delegation-pack build; TCG pack
+frame ops are the residual — see run 3 and TCG-GATE.md).
+
+=== LIVE RUN 3 (extended window TCG_SMOKE_PROBE_TIMEOUT=900,
+    --skip-build --keep --timeout 1500) boot-smoke-20260928-021052 ===
+[check-boot-smoke] probes injected: ls, ps
+29 bounded probe_retry cycles fired; RX answered every cycle.
+`ls` answered with the real vfs listing (hello.txt/about.txt/
+multisector.bin/scratch.bin over virtio-blk D1) — sole-line headers.
+pm (+spawn) stayed absent for the full 900s window while blk/vfs/
+console/shell/tmpfs registered inside ~2min — either delegation-pack
+depth under TCG or a post-claim wedge masked by the held ring; the
+wire cannot separate them (TCG-GATE.md flags it for a follow-up lane:
+unclaimed-profile boot or gdb/held-ring read).
+[check-boot-smoke] qemu stop reason: probes-unanswered (mode: claimed)
+[check-boot-smoke] MISSING marker: processes (pm door LIST):
+[check-boot-smoke] probes unanswered for 900s — RX answered but expected probe markers absent
+[check-boot-smoke] BOOT-FAIL — expected markers vs last wire state:
+    |   pm         absent
+    |   spawn      absent
+    | veridian>
+sidecar: stop_reason=probes-unanswered marker_missing="processes (pm
+door LIST):" probe_answers_unmatched=1 VERDICT: BOOT-FAIL (mode=claimed)
+
+=== GATE 1: r01a-host suite ===
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 6348 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.81s

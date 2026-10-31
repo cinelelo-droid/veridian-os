@@ -1,0 +1,71 @@
+timestamp=2026-09-19T14:35–15:20 UTC
+runner=evidence lane p27/a-intake — PLAN-PHASE27 step 27.1 (26.10 intake:
+     milestone under IR; P27-R8 consume-not-presume)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86_64 6.2.0 TCG -cpu max
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm (P26-R6)
+base=07f8d8c (hoplite/parion-f1e092d0 — merge carrying 26.10a QI-invalid
+     + 26.10b session-release correctives)
+
+=====================================================================
+COMMANDS
+=====================================================================
+tools/run-r26-milestone-tcg.sh --intremap 1 --repeat 5 \
+    --run-root kernel/logs/r27-1/ir-on     # 5/5 all chains in order
+tools/run-r26-milestone-tcg.sh --intremap 0 --repeat 5 \
+    --run-root kernel/logs/r27-1/ir-off    # 5/5 all chains in order
+
+=====================================================================
+EVIDENCE — --intremap 1 (ir-on/, N=5; identical shape every run)
+=====================================================================
+r1 line cites (kernel/logs/r27-1/ir-on/logs/r26-milestone-tcg.r1.log):
+  L163  [IOMMU][VT-d] QI enabled unit=0 queue=0xbf1f000        (M-2 arm)
+  L164  [IOMMU][VT-d] interrupt remapping enabled unit=0        IR live
+  L180-184  invalidate(QI) ctx=Domain(1) iotlb=Page{did:1}/Domain{did:1}
+        -> [PHASE3] iommu roundtrip map ok .. roundtrip PASS .. fault-path PASS
+        (pre-arm boot-setup invalidate stays on the register path — legal;
+         QEMU's "should not use register-based invalidation" warning = 0×)
+  L193  [IOMMU] drain pass post-program
+  L198  IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24  (IEC via QI)
+  L201  invalidate(QI) ctx=Domain(2) iotlb=Domain{did:2}
+  L202  [PHASE4] broker provisioned virtio-blk     <- attach-context SUCCEEDS
+  L331  VBLK_DDENV_CORROBORATED gen=2 handle=65 dma_auth=64
+  L333  VBLK_DMA_DOMAIN_CREATED id=1 slot=66
+  L337  [VBLK] VBLK_ATTACH_GATED attach=never gate=s5.1-ir      <- the gate
+  L349  [PHASE4] single round-trip PASS (G3 device DMA via translated IOVA)
+  L352  [PHASE4] revoke unmap+flush complete
+  L358  [PHASE4] iommu fault verified reason=dma-to-unmapped-iova
+  L360-362  drain unresolved did=Some(2) sid=0x0018 -> drain pass post-revoke
+  L363  [PHASE4] clean shutdown / revocation PASS
+  tcg_driver regression chain C complete (gen1->revoke->re-claim gen2->PASS)
+
+per-run marker counts (all 5 runs identical):
+  invalidate(QI)=8  HardwareTimeout=0  [FATAL]=0  panic=0
+  drop-bomb("dropped without being revoked")=0  "Queued Invalidation
+  enabled" QEMU warn=0  broker provisioned=1  VBLK_ATTACH_GATED=1
+  exit_status=124 (designed idle-timeout)  marker_chains=all_present_in_order
+
+=====================================================================
+EVIDENCE — --intremap 0 (ir-off/, N=5 baseline, no regression)
+=====================================================================
+  ECAP.IR=0 unit=0 — IR absent; attach gate stays closed (QEMU unit
+  advertises no IR) -> intel_invq stays None -> register path:
+  invalidate ctx=.. iotlb=.. caig=.. iaig=.. (9/run incl. Global(BootSetup))
+  Same service/gate markers: broker provisioned, VBLK_ATTACH_GATED
+  gate=s5.1-ir, round-trip PASS, fault leg, clean-shutdown PASS.
+  Zero HardwareTimeout/FATAL/panic. 5/5 all_present_in_order.
+
+=====================================================================
+DISPOSITION (P27-R8) — see kernel/logs/r27-1/DISPOSITION.md
+=====================================================================
+(b) STILL GATED. Refusing gate: s5.1-ir — the §5.1 IR live-state
+boundary (QEMU IOAPIC type-3 scope bus=0xff -> sid 0xff00 >
+IR_TABLE_MAX_SID=2047; IOAPIC-sourced interrupts can never hold an IRTE
+under TCG). SYS_DMA_ATTACH_DEVICE never issued (attach=never — recorded
+boundary per DQ-26-4). 27.2 does NOT activate.
+In-syscall order note: dma_domain_attach_device consults §6.5
+may_be_assigned first — honest-unknown acs/unsafe/p2p inputs -> Blocked
+— ahead of the live §5.1 leg; the s5.1-ir marker names the milestone's
+recorded boundary.
+
+Suite: host 1586/0/19 (+19 doctests) — unchanged; cargo check green on
+the milestone triple and default features.

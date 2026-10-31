@@ -1,0 +1,24 @@
+# rev-class-1 gate sidecar — verbatim tails of the final gates.
+# Lane: adversarial review of a-class-corr (corr/class-1 @ a68203c5 on
+# hoplite/parion-f1e092d0 @ af8f300f) vs docs/audit-class-1.md findings
+# F-CLASS-1-1..6. Verdict findings-filed — 0c/0M/2m/0n:
+# R-CLASS-REV-1-1 (minor, same-incarnation root swap between Phase 1 and
+# Phase 3 of recompute_ioport_ranges), R-CLASS-REV-1-2 (nit, Phase-2
+# CAP_SPACE compute vs Phase-3 THREADS stamp non-atomic vs concurrent
+# same-root cap mutation). All six closures verified at mechanism level.
+
+## GATE 1 — cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4953 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 3.65s
+
+## GATE 2 — bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+## GATE 3 — cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.48s
+
+## VERDICT
+findings-filed — 0c/0M/2m/0n (R-CLASS-REV-1-1 minor, R-CLASS-REV-1-2 nit);
+all six corrective closures verified at mechanism level.
+
+## BLOCKERS
+none

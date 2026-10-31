@@ -1,0 +1,90 @@
+timestamp=2026-09-21T18:40:00Z
+runner=ai/g4-staging lane — Track-G step G4: declared weight memory + staged vfs pull
+branch=ai/g4-staging off hoplite/parion-f1e092d0 head ca15eda
+change=
+  Shape: variant (b) — paged staging through the EXISTING vfs D3 door
+    into a loader-provisioned, domain-mapped memory grant. NO new ABI
+    row: a bulk-map door (reserved band 67..69) stays a flagged
+    amendment for the architect; nothing was added there.
+  init/src/loader.rs:
+    + DriverDomainSpec.mem_grant: Option<DomainMemGrant> { base, bytes }
+      — the declared per-profile memory budget (R-AI-4), fail-closed.
+    + mem_grant_in_band validator — 6 guards before any object exists:
+      page-aligned base/bytes, base>=GRANT_WINDOW_BASE
+      (0x6000_0000_0000), bytes<=AGENT_MEM_POOL_BYTES (20MiB),
+      bytes/4096<=GRANT_MAX_PAGES (4096 — the store CNode's radix-12
+      capacity), end<=DDENV_MAP_VADDR. Refusal skips spawn.
+    + provision_domain_grant(): retypes a store CNode at init slot 498,
+      then per page: retype pool→AGENT_MEM_GRANT_SLOT(490), scratch-map
+      + zero + unmap, vspace_map_frame into the child, cnode_move the
+      frame cap into the store — the mapped PTEs live because the
+      OBJECT lives; every failure arm revokes the store and unwinds.
+      Does NOT share provision_zeroed_region's per-page revoke (see
+      flags).
+  assistant/src/main.rs: stage_weights() runs after DDENV corroborate,
+    before the provider thread — vfs LOOKUP (retry-bounded) → OPEN
+    model.gguf → windowed read pages into ASSISTANT_WEIGHT_BASE →
+    GgufFile::parse(&staged[..]) hands the engine its zero-copy range.
+  Band repairs forced by measured real demand:
+    * assistant band 642..651 → 643..652 (vfs's real stage span incl.
+      the DDENV page is 600..642 — three slots past its declared
+      600..639 window).
+    * blk sync pair 67/68 → 71/72, DOMAIN_DMA_EVIDENCE_SLOT 69 → 73:
+      P33-R4's per-page IoMem mint grew blk's claim window to 64..70,
+      swallowing the authored sync/evidence slots (spawn died at
+      `CNODE_MINT: destination slot already occupied` → 'failed to
+      install sync notifications'). Same drift class commit 21ff5f8
+      already flagged for the pt spec.
+  tools/build_d1_disk.py: fabricate + ship model.gguf (2560B) so vfs
+    can serve the weight blob.
+gate=
+  cargo check x86_64-unknown-none — clean (init, virtio-blk-driver,
+    veridian-shared, assistant).
+  milestone triple r02b-i1-logical-topology,pci-program,
+    iommu-program-confirm — built + booted under the TCG runner.
+  Host suite: 2176/0/19 (baseline 2167/0/19 — added pins only).
+    cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  TCG (tools/run-g4-staging-tcg.sh, QEMU 6.2.0 tcg/-cpu max/q35/
+    intel-iommu,intremap=on, virtio-blk-pci iommu_platform=on, smp 1,
+    init_features=blk-conf-profile, timeout-124 designed exit):
+    iter1 chains A!RBV!G!CP — G4 chain present_in_order:
+      [ASSIST] WGT_GRANT base=0000600000000000 bytes=4194304
+      [ASSIST] WGT_OPEN name=model.gguf fd=0
+      [ASSIST] WGT_STAGED bytes=2560
+      [ASSIST] WGT_MODEL_OK bytes=2560 tensors=0 meta=1 name=g4stub
+      then provider thread → ASSIST_MODEL → T0..T9 → session close →
+      door loop serving (door=97). vfs mounted + served the blob via
+      blk on the grown claim window; no page fault on the grant.
+    Log sha256=4661264e695b758cf7f2e9177ea306caae0985bd03c9eb6c4bbb77d5d87a55e7
+verification=
+  kernel/docs/ARCH-DECISION-4-NATIVE-AI-PILLAR.md — R-AI-4 (declared
+    per-profile budget, fail-closed at validate-time AND provision-time
+    AND the domain-side stream bound) + R-AI-5 (standard fabric: the
+    weight pull is the same vfs door every domain uses; the grant is
+    ordinary untyped retypes through the same pool).
+  init/src/loader.rs — mem_grant_in_band guards + provision_domain_grant.
+  kernel/tests/r01a-host/src/g4_staging.rs — the budget lattice pins
+    (4096*4096 ok / 4097*4096 + POOL_BYTES refused, boundary-exact).
+flags=
+  1. KNOWN DEFECT (spine flag, NOT touched by G4): provision_zeroed_region
+     revokes the per-page AGENT_MEM_GRANT_SLOT cap AFTER vspace_map_frame —
+     reclaim's unmap_frame_translations unmaps the just-mapped child page,
+     so a domain touching a zeroed region faults on first touch. The grant
+     path was deliberately built around it (caps parked in the slot-498
+     store CNode instead). Doc comment names the defect at the site.
+  2. Claim-window drift is a CLASS, not a one-off: any record whose
+     mmio pages/irqs grow past the authored slots will re-collide with
+     whatever children were slotted against the old span. blk repaired
+     here; pt spec flagged the same at commit 21ff5f8. A claim-span
+     contract (validate-time bound vs declared child slots) belongs to
+     the spine.
+  3. Post-evidence KERNEL PANIC (smp.rs:2328 UnknownLogicalId): the
+     init AI-DAEMON imbalance heuristic migrates a TID to Core 1 on an
+     -smp 1 guest — PREEXISTING, identical to r29-2/g3 evidence, fires
+     after the last chain marker; the runner gates panics windowed by
+     byte offset, not flat.
+  4. Over-budget refusal is H-pinned (mirror lattice over
+     mem_grant_in_band + provision refusal); the TCG leg proves the
+     under-budget path end-to-end. A T-side denial leg would need a
+     spec whose declared grant exceeds the band — left pinned, not run.

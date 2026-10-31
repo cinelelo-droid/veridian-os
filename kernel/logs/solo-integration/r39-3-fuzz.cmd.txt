@@ -1,0 +1,108 @@
+# r39-3 — conformance/fuzz sidecar (Phase 39.3 lane)
+# Branch p39/3-fuzz off hoplite/parion-f1e092d0. Host-only lane — no
+# guest executes (TCG bound, DQ-29-1; every surface below is a
+# host-compiled pure-parser driver).
+
+## Discovery + authoring (narrative)
+
+* `conformance/fuzz/` authored (absent at base) as crate `r39-fuzz`
+  with its own `[workspace]` (the repo-root `.cargo/config.toml`
+  sets `[unstable] build-std` — all host invocations run from a
+  neutral cwd: `(cd /tmp && cargo … --manifest-path …)`).
+* `vmm_smoke` virtio/vb1/pt parser modules mounted via `#[path]`
+  (3 levels up from `src/lib.rs`) — host-compiled, no kernel deps.
+* Harnesses + parsers exercised (file:line):
+    d3-wire       → shared/src/d3_session.rs:51 (D3SessionTable
+                    bind:67 release:96 pull_next:155 arm_pull:136
+                    lapse_pull:145 add_fd:110 owns_fd:101 drop_fd:124)
+                    + shared/src/d3_contract.rs:241,249 (reply codecs)
+    n1-vb-wire    → vmm_smoke/src/vb1/codec.rs:33 (try_decode),
+                    session.rs:515, connector.rs:494,
+                    shared/src/vbridge_contract.rs:251
+                    (decode_header/validate_frame/op_min_payload)
+    vsock-frames  → vmm_smoke/src/virtio/vsock.rs service_doorbell
+                    → on_tx_chain/on_tx_pkt (~:1180-1700)
+    virtq-desc    → vmm_smoke/src/virtio/queue.rs compute:283
+                    walk_chain:767 pop_avail:909 vring_need_event:1006
+    pci-cfg-write → vmm_smoke/src/pt/cfgshadow.rs write:752 (+new,
+                    MockDoor — MSI/MSI-X authored caps, BAR whitelist,
+                    excision, drop histogram)
+* N1 surface: `shared/src/n1_contract.rs` ABSENT at base (34-K1
+  carry — never landed). Deferral named honestly: the harness drives
+  the VB1 FUNC-class net export — the surviving net-provider wire an
+  N1 LDD would ride. Recorded in README + FINDINGS + ledger.
+
+## guest_control mining (dies in 39.4 — transfers recorded)
+
+`kernel/src/guest_control/fuzz_harness.rs` (~221 lines, #[cfg(test)])
+transferred case families: random-bytes decode totality (all sweeps);
+valid-then-corrupt field mutation (all five corpora); packed-field
+policy fuzz (VB1 class/op/tag, vsock op×flags, desc flag bits, PCI
+size/align); length/index/sequence attacks (VB1 len lies, vsock
+hdr.len vs gathered bytes, desc next indices, avail-ring jumps,
+cap-chain loops); SplitMix64 PRNG verbatim → src/prng.rs.
+
+## Corpus
+
+`conformance/fuzz/corpus/<harness>/NNN-name.hex` + `expected.txt`
+(pinned verdicts; `tools/gen_corpus.py` regenerates deterministically
+— no binary blobs; every input field-built):
+    d3-wire       17 cases   n1-vb-wire 16 cases
+    vsock-frames  23 cases   virtq-desc 33 cases   pci-cfg-write 15
+
+## Runs (gate evidence)
+
+$ tools/run-r39-3-fuzz.sh        # == fuzz-run from /tmp
+[FUZZ-d3-wire]       cases=17 mismatches=0 unexpected=0
+[FUZZ-n1-vb-wire]    cases=16 mismatches=0 unexpected=0
+[FUZZ-vsock-frames]  cases=23 mismatches=0 unexpected=0
+[FUZZ-virtq-desc]    cases=33 mismatches=0 unexpected=0
+[FUZZ-pci-cfg-write] cases=15 mismatches=0 unexpected=0
+[FUZZ-d3-wire]       sweep cases=20000 errs=5159   seed=0x123456789abcdef0
+[FUZZ-n1-vb-wire]    sweep cases=20000 frames=27471 closed=17578
+[FUZZ-vsock-frames]  sweep cases=5000  pkts=14235  errs=4629
+[FUZZ-virtq-desc]    sweep cases=20000 pops=405    errs=16590
+[FUZZ-pci-cfg-write] sweep cases=20000 writes=92656 refused=19938
+(exit 0 — every corpus case replays verbatim; sweeps deterministic
+under the SplitMix64 seed.)
+
+$ (cd /tmp && cargo test --manifest-path conformance/fuzz/Cargo.toml)
+13 passed; 0 failed.
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+clean (Finished; zero error lines).
+
+$ cargo check -p veridian-kernel -p veridian-shared -p init \
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant \
+    -p userland_rt -p console -p shell -p tmpfs \
+    --features r02b-i1-logical-topology,pci-program,\
+    iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+clean (Finished; zero error lines).
+
+$ (cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml)
+2536 passed; 0 failed; 19 ignored  + 19 doctests
+(+6 over the 2530 post-rebase baseline (2515 + 38.8's +15) = the r39_3 structural pins; fuzz seeds
+are not pin-counted per the lane row.)
+
+## Findings
+
+NONE. 104 corpus + 105 000 sweep inputs: no panic, hang, OOB, or
+unhandled refusal — every hostile input lands a typed error, a
+refused write, or an absorbed protocol RST. Six contract-consistent
+behaviors dispositioned in conformance/fuzz/FINDINGS.md (nothing
+fixed in-lane; nothing suppressed). Coverage bounds named honestly:
+VirtqError::TotalBytesOverflow (>2^32) unreachable via in-RAM desc
+tables; AreaOverflow lands as AreaOutOfRange at the check ordering;
+d3_session slot-index precondition mirrored (OOB idx is not a wire
+input).
+
+## Mid-lane corrections (honesty trail)
+
+* D3_OP_HELLO (0x30, core channel) added beside D3_VFS_HELLO (0x40)
+  after contract re-audit — two pinned verdicts updated (drift was
+  caught by the corpus gate, audited, repinned faithful).
+* credit-exceeded shrunk to cap+1 (8.2KiB binary exceeded the
+  few-KiB blob bound; now exact-boundary).
+* The 24KiB-textual pin initially rejected `-`/`/` in comment
+  headers — widened to printable-ASCII (still bans binary).

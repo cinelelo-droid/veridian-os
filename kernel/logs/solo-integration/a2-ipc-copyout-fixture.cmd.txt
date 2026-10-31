@@ -1,0 +1,109 @@
+timestamp=2026-09-06T18:40:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase9 9.2 (A2) — ipc_copyout pinned evidence component (+2 kernel fixes)
+base=40142bc0fcae2718ca50f8bdf28dfe06e76e95c2 (phase9 9.1)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+fixture (the ipc_timeout pattern, two threads):
+  `ipc_copyout` — a pinned ring-3 component: retype Endpoint (slot 2) + TCB
+  (slot 3); SYS_TCB_CREATE the child (inherits the parent's VSpace/CSpace);
+  TCB_CONFIGURE (entry = child_server, auto-provisioned stack, keep both
+  inherited roots); TCB_START; the parent yields 10x then SYS_CALLs. The
+  child blocks on REPLY_RECV with a DELIBERATELY UNMAPPED out pointer
+  (R14 = 0x0000_7000_0000_0000); the parent's CALL must wake it with the
+  TYPED SYS_ERR_IPC_COPYOUT (u64::MAX-2); the child's SECOND REPLY_RECV
+  carries the reply word back (the reply chain survives the typed-error
+  delivery). ELF sha256 ff43e5e08443f02cd9fbc59594bcfbe56279b59ae711f739bba339c57a534def
+  (9736 bytes); manifest.vcmf mirrors the ipc_timeout VCMC container
+  (count=1, abi 1.0, target "ipc_copyout"); committed at
+  kernel/payloads/ipc_copyout/ and pinned in PINNED_COMPONENT_HASHES.
+
+boot evidence (TCG, features component-manifest,bringup-self-tests,
+  custom initramfs = manifest.vcmf + ipc_copyout, run-root
+  /tmp/veridian-p9-ic5):
+  [CM] booted 1 component(s)                                        [line 135]
+  [IC] alive / endpoint retype ok                                   [lines 140-141]
+  [IC] child tcb created tid=0x19                                   [line 143]
+  [IC] child configured stack_top=0x7ffefffe6000                    [line 145]
+  [IC] child started; yielding for it to block on REPLY_RECV        [line 146]
+  [SYSCALL] SYS_CALL copy_to_user failed: user pointer range is
+    not fully mapped                                                [line 147]
+  [IC] sender-context copyout: PASS typed error observed            [line 148]
+  [IC] parent reply observed ok                                     [line 149]
+  forbidden_markers=0; exit 124 = external timeout kill (parked).
+  serial_log_sha256=(run-root log; markers above with line numbers)
+
+root_cause_narrative (three diagnosed failures — review-by-boot):
+  1. First boot: [CM] rejected reason=cm-hash-mismatch. Control test with
+     the known-good ipc_timeout tar on the SAME kernel/disk PASSED → the
+     pipeline worked; a gdb-stub memory dump of the loaded initramfs proved
+     MEMORY == HOST TAR byte-identical → not environmental. A host
+     reproduction (new deterministic test running the PRODUCTION
+     ustar→collection→spec→resolve pipeline over the committed artifacts)
+     reproduced the mismatch; instrumented computed-vs-expected output
+     revealed TWO mis-transcribed byte pairs in MY pin entry (c9 59 ↔ c5
+     95; 3c 95 ↔ 39 c5). Fix: correct pin bytes. The host test
+     (pinned_ipc_copyout_payload_resolves_end_to_end) is now a permanent
+     regression and the boot marker chain is the runtime twin.
+  2. Second boot: child rc=0x1c0 (the CALL word0 — success shape) and NO
+     kernel copyout log → the delivery never attempted the vspace copyout.
+     Root cause: the ARCH CALL FASTPATH (kernel/src/arch/x86_64/syscall.rs)
+     delivers register-only to a REPLY_RECV-blocked receiver and NEVER
+     writes the receiver's out-struct — its entry gates check the CALLER's
+     r9/r10 but not the RECEIVER's r14, so an out-ptr server takes the
+     fastpath and its buffer is silently never written (a pre-existing
+     data-loss defect of the same class C3 targets). Fix: fail-closed gate
+     — `rx_frame.r14 != 0 → return 0` (fall to the slowpath, which performs
+     the copyout and its typed-error contract). Note: out-ptr servers
+     (registry pattern) now always take the slowpath — the semantically
+     complete path; correctness over the same-CPU fastpath saving.
+  3. Third boot: child rc=u64::MAX (ambiguous generic error). Temporary
+     instrumentation (reverted) proved the 9.1 fix wrote
+     frame.rax=0xfffffffffffffffd at delivery, and that the child's wake
+     did not pass through any of the instrumented receive arms. Root cause:
+     the REPLY_RECV no-reply-target receive arm's no-pending wake returned
+     `u64::MAX` — DISCARDING the frame-completed result (including the
+     typed SYS_ERR_IPC_COPYOUT) that the sender-context deliverer had
+     written; its sibling arm (reply-target path) correctly returns
+     `read_volatile(&frame.rax)`. Fix: mirror the sibling — return
+     frame.rax; the typed error now reaches userspace.
+  Diagnostics honestly noted: QEMU monitor pmemsave did not produce a dump
+  (two crashed script runs also leaked QEMU processes that were killed);
+  the gdb-stub memory read (scratch script, DELETED before commit) is what
+  proved the memory image; temporary [DBG9.2] serial prints localized the
+  wake arm and were fully reverted (rg count 0) before the final gates.
+
+known_open (recorded, NOT fixed in this step): the arch REPLY_RECV
+  fastpath's reply-usercopy swallows copyout errors (`let _ =
+  write_recv_output(...)`, arch/x86_64/syscall.rs ~492) — the same C3
+  silent-loss class on the server→client reply fastpath. Its delivery
+  semantics (direct register switch to the client) need their own typed-
+  error design; deferred to a focused follow-up step.
+
+gates:
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+       (default) and --features component-manifest,bringup-self-tests
+  both: 0 errors
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored (unchanged)
+  cmd: same for phase5-platform-adapters
+  exit=0  1109 passed / 0 failed (unchanged)
+  cmd: same for phase5-component-manifest
+  exit=0  272 passed / 0 failed (271 + the new end-to-end resolution
+         regression) + 453 integration / 0 failed
+  boot_smoke TCG default profile (the fastpath gate and wake fix run on
+  every IPC round-trip — the registry serves OP_LOOKUP continuously):
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none --virtio-blk 0 --smp 1 --timeout 180 --run-root /tmp/veridian-p9-smoke2
+  exit_status=124 expected; markers: BootInfo validated [line 20], SCHED
+  Initialized [line 83], llm f32 + SMP f32 OK [12541/12556], vision
+  Booting [16672], registry IPC alive at kill; forbidden_markers=0.
+  verdict=PASS — no default-profile regression from the two kernel fixes.
+  default_identity (fresh-vs-fresh):
+  prior_head_build=/tmp/p9-92base-target (worktree at 40142bc)
+  candidate_build=/tmp/veridian-p9-smoke2/target (dedicated default run-root)
+  symbols 2782/2782, name diff 0 lines; elf 11634160→11634256 (+96).
+  verdict=PASS — zero new/removed symbols (the pin tuple is anonymous
+  rodata; the fixes are in-place branches).
+
+host_gated_open (unchanged, no waiver): I.3B multi-AP KVM matrix, PS1 twin
+  native run, multi-AMD-unit flush runtime, multi-AP AUD-055 gate exercise.

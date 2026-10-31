@@ -1,0 +1,139 @@
+# r39-7 — Navi33 relocation + doc tails + carries sweep sidecar
+# Branch p39/7-navi33 off hoplite/parion-f1e092d0 (base head
+# 720ca229 — 39.4 docs+sidecar tip; 38.2b fe000f6e/150a230c, 38.8
+# 0978ca22, 38-rev 256bbef8 SOUND all in base). Doc + structural H
+# pins only — no guest executes, no TCG leg runs in this lane
+# (the TCG evidence of 39.4's removal stands verbatim; nothing here
+# changes guest-observable mechanism — the prints that changed are
+# the policy's own).
+
+## The consumer hunt (DQ-39-5's gate — find the real consumer first)
+
+`gpu_candidates`'s in-kernel consumers, audited at base:
+
+* `pci/mod.rs::probe` / `main.rs` — the `gpu_candidates={}` count
+  token in the enumeration print (observability only).
+* `iommu/mod.rs` — `program_blocked_domains`' per-candidate
+  `set_blocked_domain` loop: redundant — the program already walks
+  every enumerated device; candidates ⊆ devices, so the loop
+  programmed nothing new. Plus the `gpu_blocked={}` summary token,
+  `IommuProgramReport.gpu_candidates_blocked`, and
+  `log_gpu_coverage`/`coverage_for_bdf` — all reporting surface for
+  the candidate set, no domain semantics.
+* `tools/run-qemu.ps1` — the `-GpuDiscovery` switch armed the
+  `gpu-discovery` feature for bench runs.
+
+No domain or door ever branched on a candidate verdict — the
+discovery's only live consumer is the **r38-hw bench campaign's
+GPU-selection step**: `kernel/logs/r38-hw/NOTES.md` records
+`discover_gpu_candidates`/`GpuConfidence` as the
+candidate-resolution surface 38-HW-1..4 consume when picking the
+sacrificial-dGPU set on the RX 7600 box. A live consumer exists →
+DQ-39-5(a) relocation is the verdict; deletion (b) is not the
+honest end.
+
+## Verdict — RELOCATED verbatim to `tools/navi33_candidates.py`
+
+Host-side tool reproducing the candidate verdict from the kernel's
+kept mechanism print (`[PCI] device bdf=… vendor=… device=…
+class=…`) over a captured boot log or harness dump — file arg or
+stdin. Carries verbatim: `NAVI33_DEVICE_IDS` =
+{0x7480,0x7481,0x7483,0x7487,0x7489,0x7490,0x7491,0x7493},
+`AMD_VENDOR_ID=0x1002`, `DISPLAY_CLASS=0x03`,
+`GpuConfidence::{ExactNavi33,AmdDisplayController,AssociatedFunction,
+UnknownAmdDevice}`, `MAX_GPU_CANDIDATES=16`, dedup-by-BDF, the
+storage-full truncation verdict, the `[GPU]` print lines verbatim.
+Behaviour verified on synthetic input: ExactNavi33 + non-Navi33
+AMD-display + AssociatedFunction (non-AMD co-function) + silent
+UnknownAmdDevice, matching the retired kernel ordering
+(display-class pass first, same-device functions second, has_bdf
+dedup, cap-truncation print).
+
+`platform-adapters` does not exist in-tree (the
+`kernel/tests/phase5-platform-adapters` dir is an old test surface,
+not a crate) — `tools/` is the honest edge.
+
+## Kernel keeps mechanism only
+
+* `kernel/src/pci/topology.rs` — shrunk to BDF enumeration
+  storage: `MAX_PCI_DEVICES=64`, `PciTopology{devices,
+  truncated_devices}`, `push_device` + the truncation print; the
+  doc-comment names the new home. All policy symbols gone.
+* `kernel/src/pci/ecam.rs` — the `#[cfg(feature="gpu-discovery")]`
+  `discover_gpu_candidates()` call out of `enumerate_into`.
+* `kernel/src/pci/mod.rs` / `main.rs` — `gpu_candidates={}` token
+  dropped from the enumeration/probe prints (`devices={}` stands).
+* `kernel/src/iommu/mod.rs` — `gpu_candidates_blocked` field, the
+  `gpu_blocked={}` summary token, the per-candidate block loop,
+  `log_gpu_coverage`/`coverage_for_bdf` removed.
+* `kernel/src/iommu/scope.rs` + `mod.rs` — `covers`/
+  `IommuCoverage`/`UnitScope::covers` moved under
+  `#[cfg(all(test, not(feature = "iommu-program")))]` — the
+  `quiesce_domain_devices` harness arm's own gate; the coverage
+  log was the last production caller, and the production resolver
+  (`resolve_covering`/`CoveringResolution`) is untouched.
+* `kernel/Cargo.toml` — `gpu-discovery` feature gone;
+  `iommu-smoke = ["iommu"]`.
+* `tools/run-qemu.ps1` — `-GpuDiscovery` re-pointed to the `pci`
+  feature; its comment records that the candidate verdict now comes
+  from `tools/navi33_candidates.py` over the captured `[PCI]` log.
+
+## Doc tails landed (status tails only — no normative rewrites)
+
+* `docs/ring0/IOMMU_STATE.md` — `## Atualização da Phase 39`
+  (removed surface; suite re-baselined 2536→2530 at fc2da91 →
+  2565→2559 post-rebase, movement named; the IOMMU-adjacent surface
+  that left; zero ABI rows; no gate disposition flips).
+* `docs/ring0/HYPERVISOR_STATE.md` — `## Phase-39 status note`
+  (the removal set + kept mechanism + re-baselined suite + the
+  39.7 policy tail; zero ABI rows; K/HW verbatim).
+* `docs/ring0/RING0_ROADMAP.md` — `## Phase-38 close-out and
+  Phase-39 direction` (38 CLOSED — 38.2b fe000f6e/150a230c, 38.8
+  0978ca22, 38-rev SOUND 256bbef8; 39 direction: the removal +
+  this relocation).
+* `docs/ring0/HARDWARE_SUPPORT_POLICY.md` — `## Phase 39`
+  (DQ-39-5(a) record: new home, named consumer, mechanism-only
+  kernel, no silicon-tier claim — the Phase-38 section's r38_7
+  needles stand verbatim).
+* `docs/ring0/RING0_SCOPE.md` — `## Phase-39 status note` — the
+  candidate-list line keeps the audited baseline verbatim; the
+  tail records the relocation (the doc's own clause: update when
+  privileged responsibility moves).
+
+## Carries sweep (28 rows)
+
+Every open row re-dispositioned at 39.7 verbatim: Navi33 →
+**discharged, relocated**; 38.2b + 38.8/38-rev → **landed,
+closed**; F-22-12 → discharged at 39.5 terminal; F-22-1 →
+landed-in-39.5 carried-to-40.2; hypervisor-smoke + dead scripts →
+discharged at 39.4; K inventory/orphaned legs → carried verbatim
+(their owners are 39.6/39.8); K/HW-parked rows confirmed
+unchanged. Phase's own items appended: the audit HOLD (cycle
+pending — never fabricated), `IPC_TIMEOUT_ARMED` throttle +
+`is_address_in_usable_ram` fidelity note carried-to-39.8 (38.8's
+ownership record).
+
+## Historical evidence honesty
+
+Committed TCG logs keep `gpu_blocked=0`/`gpu_candidates=` tokens
+verbatim — records of past runs, never rewritten. Future boots
+emit `[PCI] enumeration complete devices=N` only; the tool
+reproduces the candidate verdict from the `[PCI] device` lines.
+
+## Gates executed
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  -> clean (0 errors; warnings pre-existing classes only)
+$ cargo check -p veridian-kernel -p veridian-shared -p init \
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant \
+    -p userland_rt -p console -p shell -p tmpfs \
+    --features r02b-i1-logical-topology,pci-program,\
+    iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+  -> clean; the covers/IommuCoverage chain newly dead-coded by the
+     removal is cfg-gated to its remaining caller (the quiesce
+     harness arm) — 1019 warnings -> 1016, the delta zeroed.
+$ (cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/\
+    Cargo.toml)
+  -> 2564 passed / 0 failed / 19 ignored + 19 doctests
+     (2559 base + 5 r39_7 structural pins)

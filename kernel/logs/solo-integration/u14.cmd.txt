@@ -1,0 +1,178 @@
+timestamp_start=2026-09-23T07:41:53+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u14.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u14.com1.in, guest TX drained from kernel/logs/solo-integration/u14.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help (cp/mv/grep + mkdir/touch/rmdir/head/wc listed), mounts, write tmp:a.txt, cp a->b + cat b (verbatim), mv a->c + cat c + cat a (not-found), grep ell (hit) + grep zzz (no-match), the refusal lattice (no-such-file, exists, bare-dst, blk: read-only, 65-B pattern, grep on missing), cp hello.txt->tmp + cat (VERIDIAN-D1-FILE-CONTENT-0), mv hello.txt->tmp (copied-but-not-moved read-only), cp multisector.bin->tmp + grep E (nutf8), cp model.gguf->tmp (file-too-large), tmpfs fill to 8/8 (write+cp+mv too-many-files), grep a model.gguf (+1808 more), then the U14 wave: rm f3 (frees a slot), mkdir d1 -> ls (entries=8), mkdir d1 exists, mkdir a/b err not-found, 33-B name bound, rmdir d1 removed + again err not-found, touch t.txt made -> ls, touch t.txt ok, write w.txt keepme -> touch ok (no truncate) -> cat keepme, rmdir w.txt not-empty, head/wc w.txt (unterminated EOF row / 0 1 6), head hello.txt (whole file), head tmp:m.bin (4 rows, lines=4 more=0), head -n 2 tmp:m.bin (2 rows + REAL +? more), wc tmp:m.bin (exact counts), head -n 65 bound, wc hello.txt 1 4 49, head model.gguf (+? more, more=1), head -n 3, wc model.gguf (b=16384 +? more) — all on 512-B bulk arms, the deadline-fitting window, mkdir blk: read-only, mkdir d2 bare gate, touch blk: read-only, head/wc tmp:nope err not-found, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 07:41:53 up  2:34,  0 users,  load average: 0.11, 0.15, 0.54
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u14.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u14-root/esp -drive file=/tmp/u14-root/disks/u13_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u14-root/ovmf/OVMF_VARS-u13.fd -display none
+note=TCG emulated-evidence for Track U.14 — 'mkdir/touch/rmdir/head/wc run client-side on the D3 ops the shell already carries, mkdir DOWNGRADED to a flat zero-length entry create (no dir op on the wire), every bound + refusal typed on the wire'; head/wc window at VFS_READ_WINDOW=512-B bulk arms — a wider arm walks >1 blk pull inside the 400-ms reply deadline on the ro mount (the wall U13's grep a model.gguf +1808 leg recorded missing); the is-dir refusal class is TCG-unreachable on the flat providers (STAT never reports D3_VFS_TYPE_DIR) — pin-verified structurally; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@540 -> [CONSOLE] irq4 fired@837
+iter1_order_pair_ok=[CONSOLE] close ack@843 -> [SHELL] console hello ack ver=1@845
+iter1_order_pair_ok=[SHELL] prompt up@848 -> [SHELL] cmd=help@871
+iter1_order_pair_ok=[D3] blk provider registered@449 -> [VFS] blk provider endpoint ok@545
+iter1_order_pair_ok=[D3] vfs registered@795 -> [ASSIST] WGT_OPEN name=model.gguf@822
+iter1_order_pair_ok=[SPAWN] door thread armed@553 -> [SPAWN] registered as pm@578
+iter1_order_pair_ok=[TMPFS] serving door=97@559 -> [SHELL] cmd=help@871
+iter1_order_pair_ok=[TMPFS] tmpfs registered@558 -> [SHELL] cmd=write@959
+iter1_order_pair_ok=cp: copied tmp:a.txt -> tmp:b.txt bytes=5@1003 -> [SHELL] cat name=tmp:b.txt@1037
+iter1_order_pair_ok=mv: moved tmp:a.txt -> tmp:c.txt bytes=5@1079 -> tag=not-found@1147
+iter1_order_pair_ok=cp: copied hello.txt -> tmp:blkcopy.tmp bytes=49@1660 -> [SHELL] cat name=tmp:blkcopy.tmp@1706
+iter1_order_pair_ok=[SHELL] cat name=tmp:blkcopy.tmp@1706 -> mv: copied-but-not-moved read-only@1754
+iter1_order_pair_ok=[SHELL] cp src=model.gguf dst=tmp:big.tmp@1900 -> cp: err file-too-large@1901
+iter1_order_pair_ok=[SHELL] cp src=tmp:c.txt dst=tmp:over.tmp@2090 -> [SHELL] cp err code=9@2094
+iter1_order_pair_ok=[SHELL] mv src=tmp:c.txt dst=tmp:over.tmp@2137 -> [SHELL] mv err code=9@2141
+iter1_order_pair_ok=[SHELL] cmd=rm@3699 -> [SHELL] mkdir name=d1@3775
+iter1_order_pair_ok=mkdir: made@3777 -> mkdir: exists@3838
+iter1_order_pair_ok=mkdir: exists@3838 -> [SHELL] rmdir name=d1@3960
+iter1_order_pair_ok=rmdir: removed@3961 -> rmdir: err not-found@4012
+iter1_order_pair_ok=touch: made@4019 -> touch: ok@4086
+iter1_order_pair_ok=[SHELL] touch name=w.txt@4193 -> [SHELL] cat name=tmp:w.txt@4247
+iter1_order_pair_ok=rmdir: not-empty@4252 -> [SHELL] head name=w.txt@4284
+iter1_order_pair_ok=[SHELL] head name=m.bin n=10@4384 -> lines=4 more=0@4416
+iter1_order_pair_ok=[SHELL] head name=m.bin n=2@4420 -> lines=2 more=1@4439
+iter1_order_pair_ok=[SHELL] head name=model.gguf n=10@4535 -> [SHELL] head name=model.gguf n=3@4597
+iter1_order_pair_ok=head: n exceeds the 64-line bound@4472 -> wc: 1 4 49 hello.txt@4501
+iter1_order_pair_ok=[SHELL] wc name=model.gguf@4642 -> b=16384 more=1@4682
+iter1_order_pair_ok=[SHELL] wc name=m.bin@4443 -> l=3 w=8 b=768@4469
+iter1_order_pair_ok=[SHELL] mkdir name=d2@4686 -> mkdir err code=8@4690
+iter1_order_pair_ok=[SHELL] head name=nope n=10@4784 -> head err code=5@4787
+iter1_order_pair_ok=[SHELL] cmd=quit@4839 -> [SHELL] parked@4841
+iter1_order_pairs=all_honored
+iter1_fail_pattern=reason=fault:4862:[ASSIST] ERR op=000000000000005e reason=fault
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=cp mv grep
+iter1_detail_found=mkdir touch rmdir head wc
+iter1_detail_found=cp: copied tmp:a.txt -> tmp:b.txt bytes=5
+iter1_detail_found=cp: copied
+iter1_detail_found=mv: moved tmp:a.txt -> tmp:c.txt bytes=5
+iter1_detail_found=mv: moved
+iter1_detail_found=hello
+iter1_detail_found=cp: no-such-file
+iter1_detail_found=cp: exists
+iter1_detail_found=mv: no-such-file
+iter1_detail_found=mv: exists
+iter1_detail_found=bare names are read-path
+iter1_detail_found=cp: err read-only
+iter1_detail_found=copied-but-not-moved
+iter1_detail_found=tag=read-only
+iter1_detail_found=code=11
+iter1_detail_found=file-too-large
+iter1_detail_found=code=9
+iter1_detail_found=too-many-files
+iter1_detail_found=grep: no-match
+iter1_detail_found=grep: pattern exceeds the 64-byte bound
+iter1_detail_found=grep: err not-found
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=<nutf8>
+iter1_detail_missing=+1808 more
+iter1_detail_missing=matched=1824 shown=16
+iter1_detail_found=bulk_reads=
+iter1_detail_found=chunked_equiv=
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=verdict=no-such-file
+iter1_detail_found=verdict=exists
+iter1_detail_found=refused
+iter1_detail_found=mkdir: made
+iter1_detail_found=mkdir: exists
+iter1_detail_found=mkdir: err not-found
+iter1_detail_found=mkdir: bare names are read-path
+iter1_detail_found=mkdir: err read-only
+iter1_detail_found=mkdir: name exceeds the 32-byte wire bound
+iter1_detail_found=touch: made
+iter1_detail_found=touch: ok
+iter1_detail_found=rmdir: removed
+iter1_detail_found=rmdir: not-empty
+iter1_detail_found=rmdir: err not-found
+iter1_detail_found=entries=8
+iter1_detail_found=keepme
+iter1_detail_found=wc: 0 1 6 tmp:w.txt
+iter1_detail_found=wc: 1 4 49 hello.txt
+iter1_detail_found=model.gguf +? more
+iter1_detail_found=head: n exceeds the 64-line bound
+iter1_detail_found=+? more
+iter1_detail_found=head: err not-found
+iter1_detail_found=wc: err not-found
+iter1_detail_found=lines=1 more=0
+iter1_detail_found=lines=4 more=0
+iter1_detail_found=lines=2 more=1
+iter1_detail_found=lines=10 more=1
+iter1_detail_found=lines=3 more=1
+iter1_detail_found=more=1
+iter1_detail_found=b=16384 more=1
+iter1_detail_found=wc: 3 
+iter1_detail_found=l=0 w=1 b=6 more=0
+iter1_detail_found=l=1 w=4 b=49 more=0
+iter1_detail_found=verdict=made
+iter1_detail_found=verdict=ok
+iter1_detail_found=verdict=removed
+iter1_detail_found=verdict=not-empty
+iter1_cp_invoke_count=8
+iter1_cp_copied_count=3
+iter1_cp_nosuch_count=1
+iter1_cp_exists_count=1
+iter1_mv_invoke_count=5
+iter1_mv_moved_count=1
+iter1_mv_partial_count=2
+iter1_mv_nosuch_count=1
+iter1_mv_exists_count=1
+iter1_grep_invoke_count=5
+iter1_grep_nomatch_count=1
+iter1_grep_patbound_count=1
+iter1_nutf8_count=33
+iter1_more_marker_count=0
+iter1_file_too_large_count=1
+iter1_too_many_files_count=4
+iter1_read_only_err_count=4
+iter1_not_found_count=6
+iter1_hello_verbatim_count=20
+iter1_bulk_reads1_count=4
+iter1_chunked_fallback_count=0
+iter1_session_err_count=0
+iter1_mkdir_invoke_count=4
+iter1_mkdir_made_count=1
+iter1_mkdir_exists_count=1
+iter1_touch_invoke_count=4
+iter1_touch_made_count=1
+iter1_touch_ok_count=2
+iter1_rmdir_invoke_count=3
+iter1_rmdir_removed_count=1
+iter1_rmdir_notempty_count=1
+iter1_head_invoke_count=7
+iter1_wc_invoke_count=5
+iter1_qmore_count=5
+iter1_nbound_count=1
+iter1_shell_cmd_count=64
+iter1_prompt_count=64
+iter1_rx_byte_count=1182
+iter1_busy_err_count=59
+iter1_malformed_artifact_count=4
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=48872a2ee966a7f1e9cb89762025172606456c005cda36a53f2c8aa95687396e
+timestamp_end=2026-09-23T08:06:54+00:00
+exit_status=0
