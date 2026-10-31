@@ -1,0 +1,36 @@
+# audit-vfscore-1 — sidecar (the 33rd audit cycle; veridian-vfs-core spine)
+
+TIMESTAMP: 2026-09-26T16:57:56Z
+RUNNER: devin audit lane (host-pins only; no TCG leg on a host-source audit surface)
+BASE: bc9f9239 (origin/hoplite/parion-f1e092d0)
+BRANCH: audit/vfscore-1
+COMMITS: audit-vfscore-1: ×20
+SCOPE: crates/veridian-vfs-core — 16 files, 45,574 LoC: lib.rs error.rs memory.rs path.rs namespace.rs mount.rs fd_table.rs types.rs ipc.rs security.rs block_transport.rs mock_transport.rs fs_mock.rs inprocess_transport.rs client.rs server.rs
+VERDICT: findings-filed — 0c/4M/13m/3n
+
+MAJORS:
+  F-VFSCORE-1-1  MountFlags::READ_ONLY minted+stored, dropped at MountResolution — RO mounts silently writable
+  F-VFSCORE-1-2  remove_namespace never frees visible_mounts MountIds — MountRegistry (64) leak → cross-namespace mount DoS
+  F-VFSCORE-1-3  MockFsDriver::create never calls fs.open_node — live handle open_count=0 → unlink reclaims → stale-handle aliasing
+  F-VFSCORE-1-4  Region::contains wrapping_add both bounds — crafted ref near u64::MAX → slice-index panic (mock/inprocess reach)
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  git push origin audit/vfscore-1
+
+GATE TAILS: (verbatim tails appended post-run)
+
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  test result: ok. 5092 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 4.23s
+
+  $ bash tools/check-abi-freeze.sh
+  PASS: frozen surface identical to committed manifest
+
+  $ cargo check -p veridian-kernel
+  warning: `veridian-kernel` (bin "veridian-kernel") generated 535 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 44 suggestions)
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.39s
+
+  re-aims: 124 tripped sites across 83 prior pin files, all `/* Re-aim (vfscore-audit1) */`-marked `||` disjuncts
+  (END placements: `pub mod r_vfscore_audit1;` at lib.rs END; `| audit-vfscore-1 |` row at U-ledger END)

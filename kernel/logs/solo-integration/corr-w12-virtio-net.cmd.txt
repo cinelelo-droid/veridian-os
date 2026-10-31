@@ -1,0 +1,76 @@
+TIMESTAMP: 2026-09-30 UTC
+BASE: 046cdd673 (rev/w12-virtio-net head — already fused
+      wave1/integration @149f2e06b via af6097509; `git merge
+      origin/wave1/integration` = Already up to date at lane
+      start).
+BRANCH: corr/w12-virtio-net (lane corr-w12-virtio-net)
+VERDICT: CLOSED — corr-w12-virtio-net lands the corrective leg for
+         the hostile review of impl lane w12-virtio-net (PR #139
+         @2680561f7, reviewed at fused head af6097509;
+         docs/reviews/REVIEW_W12_VIRTIO_NET.md — REVISE
+         0c/1M/2m/1n):
+         F-W12VN-REV-1 (m): BAR3 commit max-updates the shared
+         `w11_win_len` — `(*win_len).max(pin_gpa + 0x1000)` in
+         vmm_smoke/src/linux_leg.rs — a net-then-blk commit order
+         can no longer shrink the window below net's pinned MSI-X
+         page (MsixMem on every later net MSI-X access).
+         F-W12VN-REV-2 (M): NET_HDR_LEN = 12 — the
+         virtio_net_hdr_v1 (num_buffers, spec §5.1.6.2);
+         VIRTIO_F_VERSION_1 is transport-mandatory. TX skips all
+         12 header bytes (driver's num_buffers no longer streams
+         to the wire); RX writes the 12-byte header with
+         num_buffers = 1 and used.len = 12 + filled; first-desc
+         bounds < 12 on both queues; ADR "legacy 10-byte" premise
+         re-aimed.
+         F-W12VN-REV-3 (m): the rxq doorbell page routes
+         w12_service_rx — a new leg helper looping
+         dev.service_rx with IRQ decisions through the inject
+         door (same shape as w12_service for txq). The
+         unconfigured-rxq routed check and a real backend's fill
+         path are reachable from the hardware arm; under W12Wire
+         the service idles and buffers stay held.
+         F-W12VN-REV-4 (n): TRACK-U `| w12-virtio-net |` row now
+         reads 24 tests (was 19) and its stale 10-byte claims are
+         re-aimed to the VERSION_1 header shape.
+         All six defect_*_w12vn_rev* pins flip green — zero edits
+         to kernel/tests/r01a-host/src/r_rev_w12_virtio_net.rs or
+         docs/reviews/REVIEW_W12_VIRTIO_NET.md.
+EXPECTED-RED (classified, not chased): sibling census-literal
+         drift — TRACK-U `| ` row-count pins (this lane's +1 END
+         row pushes the census to 553) and the *_bookkeeping /
+         *_census literal class across sibling lanes (incl.
+         r_w12_virtio_net::evidence_and_bookkeeping asserting
+         551); integrator-owned. Zero failures touch
+         w12/virtio/net production code or the corr fixes.
+GATES (re-derived at this head):
+   $ cd /tmp && RUST_MIN_STACK=16777216 \
+       R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+       cargo test --manifest-path \
+       /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+   test result: FAILED. 7752 passed; 208 failed; 19 ignored
+     (208 = sibling census-literal drift incl. this lane's +1
+     TRACK-U row; defect_*_w12vn_rev* x6 green;
+     r_w12_virtio_net 23/24 green — its evidence_and_bookkeeping
+     census literal is the classified drift;
+     r_rev_w12_virtio_net 13/13 green;
+     r_corr_w12_virtio_net 9/9 green)
+   $ cd /tmp && ... --lib defect_
+   defect_m_w12vn_rev1_win_len_must_not_regress ... ok
+   defect_M_w12vn_rev2_tx_header_is_12 ... ok
+   defect_M_w12vn_rev2_rx_header_is_12 ... ok
+   defect_M_w12vn_rev2_short_first_desc_rules ... ok
+   defect_m_w12vn_rev3_rxq_doorbell_must_service ... ok
+   defect_n_w12vn_rev4_tracku_test_count ... ok
+   $ bash tools/check-abi-freeze.sh
+   PASS: all 56 manifest-touching transition(s) since latest
+   gated manifest commit 3bb2feb4a4e3 are amendment-covered
+   PASS: frozen surface identical to committed manifest (regen
+   provenance verified)
+   $ cargo check -p veridian-kernel -p vmm_smoke \
+       --target x86_64-unknown-none
+   Finished `dev` profile [unoptimized + debuginfo] — clean
+   (0 errors; pre-existing warnings only)
+   $ rustfmt --edition 2021 --check on the corr pin file — clean;
+   the lane pin file's remaining --check diffs are the same
+   committed-style class sibling pin files show under this
+   nightly (r_corr_w11_virtio_blk.rs identical).

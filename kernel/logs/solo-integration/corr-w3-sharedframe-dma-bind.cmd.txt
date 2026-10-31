@@ -1,0 +1,90 @@
+TIMESTAMP: 2026-09-29T02:52:00Z
+BASE: 939cd1cc (rev/w3-sharedframe-dma-bind tip — review commit atop lane head ca940f28, PR #49)
+BRANCH: corr/w3-sharedframe-dma-bind
+VERDICT: closes rev/w3-sharedframe-dma-bind's REVISE 0c/0M/1m/3n — all four findings fixed; the four expected-red defect pins go green because the defects are actually fixed
+SCOPE: kernel/src/cap/space.rs only (bound-install perms translation, Created→Active lifecycle edge, claim_binding capture + mark_claim_active, checked_add refcount bump); corr pin file + END lib.rs decl + MODS/ROWS sorted inserts + TRACK-U END row + impl/rev Evidence-cell amendments + review-doc corrective addendum + lane doc + this sidecar. Drifted census/recount cells across the suite re-aimed in place with Re-aim (corr-w3-sharedframe-dma-bind) markers (host suite is fully green at this head).
+
+FIX F-W3SFDB-1 (medium — bound install plants unconditional R|W):
+the bound plant inside sharedframe_map minted every DmaMapping row with
+`perms = DMA_PERM_READ | DMA_PERM_WRITE` — a read-only install (map_flags
+= 0) received a device-writable claim row the sf-cap rights never
+authorized. The native dma_domain_map door gates `perms ⊆ cap rights`;
+the bound path now transposes that discipline: perms starts at
+DMA_PERM_READ and gains DMA_PERM_WRITE iff `map_flags & FRAME_MAP_WRITE`
+armed the PTE (space.rs:7313-7316) — and that flag is itself refused at
+the door without sf-cap WRITE, so the planted row never exceeds the
+install's effective rights. Defect pin
+`defect_m_w3sfdb1_bound_plant_ignores_install_rights` goes green; the
+impl pin's R|W needle was re-aimed to the translated READ-only truth for
+its map_flags=0 fixture.
+
+FIX F-W3SFDB-2 (nit — bound installs never bump Created→Active):
+a bound-only domain kept reporting `Created` forever because the plant
+skipped dma_domain_map's lifecycle edge. The plant now advances
+`domain.lifecycle` `Created → Active` on the first committed row
+(space.rs:7335-7337) — mirror of the native door's edge. Defect pin
+`defect_n_w3sfdb2_bound_plant_skips_lifecycle` goes green.
+
+FIX F-W3SFDB-3 (nit — Bound→Active claim edge never fires):
+the bound plant consulted neither `domain.claim_binding` nor
+`ownership::mark_claim_active`, so a bound-only map never discharged the
+R0.8 §4 delivered-use edge. The plant now captures
+`domain.claim_binding` while the row commits and calls
+`mark_claim_active(&device, claim_gen)` after the row + refcount commit
+(space.rs:7338, 7363-7365) — a failed plant is not delivered-cap use.
+Defect pin `defect_n_w3sfdb3_bound_plant_skips_claim_edge` goes green.
+
+FIX F-W3SFDB-4 (nit — bare dma_ref_count += 1):
+the bump now spells `frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX)`
+(space.rs:7359) — the siblings' overflow discipline. Defect pin
+`defect_n_w3sfdb4_refcount_bare_add` goes green.
+
+PINS: kernel/tests/r01a-host/src/r_corr_w3_sharedframe_dma_bind.rs —
+`f1_plant_translates_map_flags` (WRITE-gate precedes the plant, no
+unconditional R|W literal), `f1_bound_install_perms_follow_rights`
+(runtime both directions: map_flags=0 -> READ-only row, FRAME_MAP_WRITE
+-> R|W row), `f2_bound_install_advances_lifecycle` (runtime Created ->
+Active), `f3_claim_edge_fires_on_commit` (push -> capture -> mark order;
+native door edge intact), `f4_refcount_bump_is_checked` (checked_add
+spelling, no bare +=1), `review_addendum_records_closure` (review doc
+corrective addendum), `evidence_and_bookkeeping` (END ledger row,
+MODS/ROWS/END lib.rs admissions, own sidecar fields, lane doc, TRACK-U
+census 462 re-aimed with a Re-aim (corr-w3-sharedframe-dma-bind) marker).
+7 tests.
+
+GATES: full host suite `--lib` (cd /tmp, RUST_MIN_STACK=16777216,
+R01A_HOST_REPO_ROOT set): all green — every drifted census/recount cell
+re-aimed on this branch. All 4 defect pins + all 7 corr pins green.
+ABI freeze `bash tools/check-abi-freeze.sh` PASS (frozen surface
+identical; no syscall-surface change — A-D1-3 untouched). `cargo check
+-p veridian-kernel --target x86_64-unknown-none` PASS. No QEMU TCG run
+(host-model corrective lane; TCG parked).
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 7038 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out — all 4 defect pins + all 7 corr pins green
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ ca940f2883c6) (amendment-backed drift): 13 drifted row(s) covered by 2 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit ca940f2883c6 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none -> PASS (Finished dev profile; future-incompat warnings only)
+
+CENSUS: TRACK-U `|` rows = 462 (corr row appended at END; impl + rev
+rows' Evidence cells amended noting the correction). kernel/src recount
+(247, 152_589, 597, 140) -> (247, 152_619, 597, 140): +30 LoC in
+space.rs (perms translation +5, lifecycle/claim edges +9, checked_add
+spelling +0 net, doc/comment +16). cap/space.rs per-file cells
+12_369 -> 12_399. R0_14_TCB_STATEMENT §3 cap-cluster cell
+14,208 -> 14,238 and total row 152,589 -> 152,619. lib.rs
+recount:kernel_loc entries -> "152_619". r_evid_corr indent-aware
+slicer census 19 -> 20 (this pin file carries a fn_body slicer).
+All re-aims marked Re-aim (corr-w3-sharedframe-dma-bind).
+
+MERGE-ORDER DISCLOSURE: this lane adds +30 LoC to
+kernel/src/cap/space.rs and re-aims the drifted census cells in place —
+a successor lane landing on top re-aims on ITS truth, no batching
+needed. Otherwise none — no ABI drift, no reordered admits. PR base
+`wave1/integration`.

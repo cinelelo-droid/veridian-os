@@ -1,0 +1,159 @@
+# r39-rev — Phase 39 internal adversarial + fidelity review lane (the exit gate)
+#
+# Tasking: PLAN-PHASE39.md row 39-rev — the phase's last row. Verify the
+#   merged Phase-39 diff (all of 39.1–39.8 + 39.6-corr landed; head
+#   7f82d184 at review open — interleaved Phase-40/41/G/U lanes in range)
+#   across the eight axes: removal-boundary honesty vs the verdict rows,
+#   delta-table integrity (2565→2559 re-baseline, 0 silent), the
+#   pt/ptvblk/ptgpu non-regression grid, the 39.6 + 39.6-corr fixes
+#   (both-arms gate + monotonic seed + third-hole hunt), the Navi33
+#   relocation, the 39.8 dispositions (ARMED attribution, 29 K-legs,
+#   28+8 carries, the r28-svc chain break), the committed fuzz corpus,
+#   and ledger/doc honesty. Every claimed marker reproduced verbatim
+#   from raw artifacts — ledger rows trusted at zero.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 7f82d184. Branch p39/rev.
+# Read+pin only: report REVIEW-INTERNAL-PHASE39-2026-09-22.md at repo
+#   root + pins kernel/tests/r01a-host/src/r39_rev.rs (×6) + this
+#   sidecar + the 39-rev ledger row at END (the r39_7 END pin's tail
+#   whitelist is {39.6-corr, 39.8, 39-rev} — this row conforms). One
+#   commit `phase39 rev:`. No PR — the architect merges.
+#
+# No KVM on this box — TCG-only; nothing here is a hardware claim.
+# `*.log` is gitignored; log evidence below was read from the lanes'
+# force-added commits, not re-run.
+
+## Steps performed
+
+git fetch origin
+git checkout -b p39/rev origin/hoplite/parion-f1e092d0        # 7f82d184
+git log --oneline -40 HEAD                                  # phase range
+#   removal family: b0379add (removal) / d57be88d (pins+delta) /
+#   720ca229 (docs+sidecar); 39.6-corr 0fb6ee84; 39.8 1b09b7e1 +
+#   c9d1b42a; Navi33 2b3631bc; 39.3 fc2da910; rebase merge 4e21bcf9
+# per-file reads at this head:
+#   PLAN-PHASE39.md            (full — rows, rulings, DQ, carries, ledger)
+#   docs/audits/AUDIT-BRIEF-PHASE39-39.2.md (HOLD stands; "not a verdict")
+#   kernel/logs/r39-k/NOTES.md + r39-8/ + r39-4-tcg/ + r39-6{,-corr}/
+#   kernel/src/cap/space.rs    (:4826-4843 prod gate, :5235-5270 both
+#                               test/mid arms, :4229 live-flag seed,
+#                               :4279-4281 commit guard, :4673-4676 |=,
+#                               :4031-4040 map door gate, :5466+ detach)
+#   kernel/src/sched/scheduler.rs (:2462-2545 IPC_ARMED_DOORS[128] +
+#                               arm_ipc_timeout dedup (vspace,door))
+#   kernel/src/arch/x86_64/{svm,vmx}.rs + hypervisor/mod.rs + vm.rs
+#   tools/navi33_candidates.py (whole policy) vs b0379add~1 topology.rs
+#   conformance/fuzz/          (crate r39-fuzz, 5 harnesses, corpus/)
+#   kernel/tests/r01a-host/src/{r29_3,r39_3,r39_7,r39_8,r38_6}.rs
+
+## Axis evidence (raw reproduction)
+
+# boundary — removal verdicts true at head and at the removal commits:
+ls kernel/src/guest_control 2>&1           # No such file or directory
+grep -rn "guest_control" kernel/ shared/ init/ vmm_smoke/ | grep -v logs
+    #   only retirement comments + historical doc references
+wc -l kernel/src/arch/x86_64/{svm,vmx}.rs kernel/src/arch/x86_64/hypervisor/mod.rs
+    #   1604 / 1610 / 96 — svm+vmx exact vs ledger; mod.rs 96 vs 97
+    #   ledgered (n-39-4); main.rs 1715/Cargo.toml 135 (−1 each vs the
+    #   removal-commit 1716/136 — post-39.4 drift by later lanes)
+git show b0379add:kernel/src/main.rs | wc -l          # 1716 exact
+git show b0379add:kernel/Cargo.toml | wc -l          # 136 exact
+git show b0379add:kernel/src/arch/x86_64/hypervisor/mod.rs | wc -l  # 96
+grep -rn "guest-control\|linux-guest-debug\|linux-guest-embedded\|\
+hypervisor-linux-smoke\|hypervisor-smoke" kernel/Cargo.toml tools/ \
+.github/ --include="*.sh" --include="*.toml" --include="*.yml"
+    #   0 hits — absent from the manifest AND every --features site
+grep -rn "linux_guest\|guest_control\|launch_linux" kernel/ shared/ \
+init/ vmm_smoke/ conformance/ --include="*.rs" | grep -v logs
+    #   only ExecutionBackend::LinuxGuest manifest-enum hits — the
+    #   removed machinery has zero surviving dependents
+grep -n "MTRR" kernel/src/arch/x86_64/{svm,vmx}.rs
+    #   IA32_MTRR_CAP/IA32_MTRR_DEF_TYPE dead residue svm.rs:41-42,
+    #   vmx.rs:27-28 — unreferenced, outside the ledger's named list
+    #   (n-39-2)
+
+# delta table — the only deletion fc2da910..HEAD is the named one:
+git diff --diff-filter=D --name-only fc2da910..HEAD -- kernel/tests/r01a-host/
+    #   r05_vmexit_decode.rs only
+git diff fc2da910..HEAD -- kernel/tests/r01a-host/src/ | grep -c "^-.*fn "
+    #   12 = the 6 named retired tests + 6 helper fns in the same file;
+    #   zero silent loss
+grep -n "MissingCapability(\"nrips\")" kernel/src/vm.rs     # :2100 gate ✓
+
+# non-regression — the six-cell grid exists and every iter lands:
+ls kernel/logs/r39-4-tcg/                  # pt/ptvblk/ptgpu × ir{0,1}
+grep -l "marker_chains=present_in_order" kernel/logs/r39-4-tcg/*/*.cmd.txt
+    #   6/6 cells
+
+# 39.6-corr flips — verbatim in raw cmd.txt logs:
+grep -n "fault2 attach" kernel/logs/r39-6/ptvblk-ir1/*.cmd.txt
+    #   iter1:731 `pt fault2 attach=Ok` (the resurrection, pre-corr)
+grep -n "fault2 attach" kernel/logs/r39-6-corr/ptvblk-ir1/*.cmd.txt
+    #   iter1:730 `pt fault2 attach refused rc=0xfffffffffffffff8` ✓
+grep -n "fault2 attach" kernel/logs/r39-6{-corr,}/ptvblk-ir0/*.cmd.txt
+    #   pre `…f9` → post `…f8` ✓; `reattach refused …f9` unchanged ✓
+grep -n "DmaDomain not in an active lifecycle" kernel/logs/r39-6-corr/*/
+    #   gate fires verbatim in the corr legs' attach_verbatim blocks
+grep -n "marker_chains" kernel/logs/r39-6-corr/*/*.cmd.txt
+    #   ptvblk-ir{0,1} ×3 present_in_order; pt-ir1 present_in_order;
+    #   ptgpu-ir1 `broken` then `iter1r_…=present_in_order` — the
+    #   DQ-34-6(i) retry recorded openly
+grep -n "vblk attach" kernel/logs/r39-6-corr/pt-ir1/*.cmd.txt
+    #   0 hits — `pt vblk attach=Ok` lives in ptvblk-ir1 only (m-39-2)
+
+# Navi33 — tool is the whole policy; consumer resolves:
+python3 tools/navi33_candidates.py < kernel/logs/r38-2b/pt-ir1/*.log
+    #   reproduces the gpu_candidates verdict from `[PCI] device` lines
+grep -rn "NAVI33\|0x1002\|discover_gpu_candidates" kernel/src/
+    #   0 residual hits in kernel/src/
+
+# 39.8 — attribution + carries + the honest break:
+grep -n "IPC_TIMEOUT_ARMED" kernel/logs/r39-8/logs/r28-5-svc-tcg.log
+    #   :378/:461/:584 — `idx= deadline= door=SYS_CALL ep= domain=0x…`
+    #   verbatim; three distinct (domain,door,ep) triples, each once
+grep -n "chainA" kernel/logs/r39-8/logs/r28-5-svc-tcg.cmd.txt
+    #   iter1_chainA=broken / iter1_chainAr=present_in_order +
+    #   per-marker missing lines — the stale-expectation break recorded
+grep -c "Re-dispositioned at 39" PLAN-PHASE39.md           # 28 marks
+awk '/## Carries/,/## Design questions/' PLAN-PHASE39.md | grep -c "^|"  # 38 rows
+
+# fuzz — re-derived live:
+(cd /tmp && cargo run --manifest-path \
+    ~/repos/veridian-os/conformance/fuzz/Cargo.toml --bin fuzz-run)
+    #   104 corpus cases [ok], 0 mismatches/unexpected; sweeps
+    #   cases=20000+20000+5000+20000+20000 = 85,000 at seed
+    #   0x123456789abcdef0 — vs ledger "105 000" (m-39-1)
+ls conformance/fuzz/tools/gen_corpus.py    # exists; ledger says
+    #   `tools/gen_corpus.py` (n-39-1)
+
+# doc honesty — every 39.x doc delta is an END-appended status tail:
+git show eca33dd9 -- docs/ring0/ | grep "^+##"    # all 5 tails
+    #   self-labeled "status text only" / "sem nova norma"
+git show c9d1b42a -- docs/ring0/ | grep "^+##"    # 3 close-out tails
+grep -rn "<<<<<<<\|>>>>>>>" PLAN-PHASE39.md docs/ kernel/src/   # 0 hits
+
+## Host gates (re-run on this lane's tree)
+
+(cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml)
+    #   2687 passed / 0 failed / 19 ignored + 19 doctests — ≥2687 ✓
+cargo check -p veridian-kernel --target x86_64-unknown-none    # clean
+bash tools/check-abi-freeze.sh                               # PASS exit 0
+(cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml r39_rev)
+    #   6/6 after the ledger row lands — the END pin reads this row
+
+## Verdict
+
+SOUND — 0 critical / 0 major / 2 minor / 4 notes.
+m-39-1: sweep-input overstatement — ledger "105 000" vs 85,000
+  measured; the row's own "(20k×4 + 5k vsock)" computes to 85,000.
+m-39-2: 39.6-corr's non-regression sentence attributes
+  `pt vblk attach=Ok` to pt-ir1; the marker lives only in ptvblk-ir1.
+n-39-1: `tools/gen_corpus.py` → conformance/fuzz/tools/gen_corpus.py.
+n-39-2: dead IA32_MTRR_CAP/IA32_MTRR_DEF_TYPE consts survive svm.rs
+  :41-42 + vmx.rs :27-28 (unreferenced; outside the named-const list).
+n-39-3: r38-hw/NOTES.md:52 cites the pre-relocation topology.rs home;
+  the consumer still resolves (HARDWARE_SUPPORT_POLICY.md:167 is live).
+n-39-4: hypervisor/mod.rs TCB arithmetic claims 152→97; measured 96.
+Full findings + per-axis evidence: REVIEW-INTERNAL-PHASE39-2026-09-22.md.

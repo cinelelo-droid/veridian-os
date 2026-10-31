@@ -1,0 +1,53 @@
+TIMESTAMP: 2026-09-28T08:05:00Z
+BASE: 3829fbb8 (origin/hoplite/parion-f1e092d0)
+BRANCH: rev/tcg-smoke-2
+VERDICT: Hostile review of merged feat/tcg-smoke-2 (shell-probe phase;
+  squash eb06d217, merge b268b2ed) — SOUND 0c/0M/2m/4n. Verified at
+  mechanism level against tools/check-boot-smoke.sh + the committed
+  serial log (sha256 matches tcg-smoke-2.boot-smoke.cmd.txt):
+  ps live rows prove the LIST pull (pm_ps pull-callback provenance,
+  disjoint fallback shape); run bye 7 cannot false-positive on the D1
+  mount probe or stale bytes (log truncated pre-splice; bye's own
+  print is ring-diverted SYS_PRINT and lacks the `d`); marker_span is
+  fail-closed on mid-fragment splices; the typed alphabet covers all
+  five legs (run-exit elif-scoped under run-spawn); &8 closes before
+  any post-probe phase exists; TCG-slow pm registration rides the
+  door-absent transient + per-leg re-injection; r_tcg_smoke2 pins fail
+  on the pre-probe tree. Findings: m-TS2-1 spawn marker
+  `spawned |bye| pid=` borrowable from boot lines + command echo +
+  the wait verdict's own ` pid=` (fix: ` state=live` fragment);
+  m-TS2-2 serial evidence pinned is_file()-only; n-TS2-1 exit marker
+  splits an atomic write and never binds the pid; n-TS2-2 bogus
+  marker `: `/`no-such-program` fragments float; n-TS2-3 ps rows are
+  a >=7 lower bound; n-TS2-4 SPAWN_WAIT_POLLS TCG residual.
+  Report: docs/audits/REV-TCG-SMOKE-2-1.md. Pins:
+  kernel/tests/r01a-host/src/r_rev_tcg_smoke2_1.rs (7 tests; the two
+  defect pins assert fix shapes and FAIL on the unfixed tree by
+  design). Zero production bytes.
+
+GATES:
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+     cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+     tail: test result: FAILED. 6621 passed; 3 failed; 19 ignored
+     failures: r_audit_pmint::tests::defect_pins (pre-existing —
+       F-PMINT-* assert fix shapes on the unfixed tree)
+       r_rev_tcg_smoke2_1::tests::defect_spawn_marker_not_bound_to_ack (m-TS2-1)
+       r_rev_tcg_smoke2_1::tests::defect_serial_log_content_pinned (m-TS2-2)
+  2. bash tools/check-abi-freeze.sh
+     tail: PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift):
+       8 drifted row(s) covered by 1 new marker(s)
+       PASS: no manifest-touching commits since latest gated manifest
+       commit 3bb2feb4a4e3 — provenance walk empty
+       PASS: frozen surface identical to committed manifest (regen
+       provenance verified)
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     tail: Finished `dev` profile [unoptimized + debuginfo] target(s)
+     + features virtio / bringup-self-tests / iommu-program: all
+     Finished clean
+     + cargo check -p veridian-shared -p shell -p userland_rt
+       -p assistant -p init -p registry -p bootcheck --target
+       x86_64-unknown-none: Finished clean
+  4. crate tests (cd /tmp):
+     veridian-vfs-proto: 1191 passed; 0 failed (+1 doctest)
+     microtensor-core: 63 passed; 0 failed
+     microtensor-kv-cache: 15 passed; 0 failed

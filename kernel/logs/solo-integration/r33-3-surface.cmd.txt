@@ -1,0 +1,117 @@
+Phase 33.3 — the e1000 driver-coherence surface (lane 33.3)
+Branch: p33/3-surface off hoplite/parion-f1e092d0 (ece4ba2)
+
+Ratified dispositions implemented:
+
+DQ-33-3 (a) — multi-page MmioWindow sliced at mint.
+  * cap/space.rs: the 26.5 restrict `len != 4096 → Failed` lifted to
+    `len % 4096 == 0` (belt re-check under MmioWindow's own contract);
+    the claim plan now pushes `len/4096` per-page `size_bits == 12`
+    IoMem slots in declared order; the frame-registry preflight counts
+    PAGES not windows.
+  * Bounds (the ratified "36-class" guess did not fit the real
+    program — the probe-verified e1000 record is 68 pages):
+    MAX_CLAIM_IOMEM_PAGES = 72 (68 + slack);
+    MAX_CLAIM_WINDOW = 72 + MAX_IRQ_SOURCES + 2 = 76;
+    MAX_DEVICE_BINDINGS 64 → 128 (72-slot claims + headroom);
+    vmm pt::MAX_CLAIM_WINDOWS 4 → 72 (ClaimedWindow is now per-page).
+    INVENTORY_MAX_MMIO = 4 UNCHANGED — one window per BAR at its real
+    extent, no DDENV shape change, no amendment consumed.
+  * shared/ddenv.rs: `device_window_len` takes the mmio slice and sums
+    `len/4096` per window; `corroborate` steps cap slots by
+    `len/4096` (each DdenvMmio entry names the FIRST page's slot; the
+    run occupies len/4096 consecutive slots). inventory.rs resolve
+    call site updated to match.
+  * device_tree.rs: MmioWindow::new doc corrected (the pow2 claim gate
+    it cited died with the restrict).
+
+Real-extent authoring (the "stop fabricating ≤4 pages" half):
+  * main.rs collect leg arms every BAR dword with 0xFFFFFFFF, reads the
+    size masks back via read_bar_dwords, restores the originals; the
+    [P32-MMIO] probe marker now prints `masks=0x…` (six dwords).
+    EndpointBarProbe gains `masks: [u32; 6]`.
+  * iommu_wiring.rs: `bar_extent()` decodes the mask (mem32/mem64) —
+    mask == 0 → new `BarUnsized` verdict (never a fabricated extent).
+    `author_bar_window` is now atomic per BAR: one MmioWindow at the
+    REAL extent — AddressOverflow → BarRangeOverflow{bar, phys: base},
+    other construction error → BarUnaligned, declare conflict →
+    BarConflict{bar, phys: base}. `BarWindow.pages` widened u8 → u32
+    (BAR0's 32 pages exceed u8? no — 32 fits; the width is for the
+    claim-budget ceiling 72-class windows, kept u32 to match len/4096
+    arithmetic without a second bound).
+
+DQ-33-2 — BAR2 I/O deny-and-document.
+  * cfgshadow.rs: `BarKind::Io` writes drop `ReadOnly` — the real dword
+    is served, never shadowed, never forwarded; no IO_INTERCEPTS arm
+    exists (rejected: fictional device). Pin comment records that
+    Linux `e1000e` never enables the I/O BAR
+    (`pci_enable_device_mem` claims IORESOURCE_MEM windows only).
+  * barmirror unchanged for I/O — `IoBarUnmirrored` verdict kept.
+
+DQ-33-4 (a) — curated excision.
+  * cfgshadow.rs: the build walks the real cap chain, then SPLICES
+    MSI(0x05)/MSI-X(0x11) out — CAP_PTR and each kept cap's `next` are
+    rewritten in the image; excised offsets journal via
+    `hidden_caps()` (the CapHidden surface). Excised spans (MSI extent
+    from msg_ctrl bits 7/8/9; MSI-X fixed 12 B) mark `excised_dwords`;
+    writes there drop under the new DropClass::Excised (P33-R4),
+    reads still serve the real bytes at absolute offsets. PCI_EXP and
+    every other cap stay on the chain real-and-read-only. A chain
+    longer than CAP_RECORD_MAX truncates the guest chain to a strict
+    prefix (cap_walk_truncated journals).
+  * Curated BARs: an unadvertised memory BAR (declared_len == 0) has
+    its image dwords zeroed at build — reads 0 exactly like an
+    unimplemented BAR, never a fabricated extent — and its slots mark
+    excised so guest writes drop `Excised`. The decoded
+    bar_kind/bar_base keep the REAL shape (kernel evidence honest;
+    only guest-facing bytes lie).
+  * barmirror.rs: `derive_span` takes the BAR's declared extent
+    (`declared_len/PAGE`); a curated BAR binds nothing even though its
+    pages sit among the claim's windows. Mirror spans now cover the
+    real BAR0 (32 pages).
+  * pt_leg.rs: `PT_CURATED_BARS = (1<<1)|(1<<3)` (BAR1 + BAR3);
+    `declared_len[i]` = the claim's window-run length at the BAR's
+    decoded base for uncurated mem BARs, 0 otherwise; the DDENV leg
+    expands each published mmio entry into `len/4096` per-page
+    ClaimedWindows and leg_fails on bound overflow (never silent).
+    Marker line prints `hidden=` + `excised@0x..` per excised cap.
+
+33.4 flags (NOT fixed here — spec/init ownership):
+  * init/src/loader.rs pt spec requests `base_slot: 40` — the grown
+    e1000 claim window is now `40..110` (68 IoMem + irq + dma +
+    handle), which swallows the spec's doorbell slots (I2D@48,
+    D2I@49) and leg slots (50..55). The spec must relocate those
+    objects above the claim window before the TCG re-leg, else the
+    claim preflight refuses on occupied slots (or the mints collide —
+    order-dependent).
+  * stale "one page per window"/`wc*0x1000` comments at loader.rs
+    ~:1086/:1095/:2285 describe the pre-33.3 shape.
+
+Contradictions / bound arithmetic (as flagged):
+  * The plan's "36-class" / "≤40 slots" guess assumed BAR0-only. The
+    real e1000 program is 68 IoMem caps → MAX_CLAIM_IOMEM_PAGES = 72,
+    MAX_CLAIM_WINDOW = 76, MAX_DEVICE_BINDINGS 128. Frames registry
+    (12288) and CDT (2048) are fine.
+  * `BarWindow.pages` is u32 so the verdict can state extents past
+    the window bound; `pages:u32` verdict Debug shape changed
+    (`pages: 32` — TCG marker unchanged, `{:?}` formatting).
+
+Pins: r33_3 (7 tests — per-page mint incl. over-budget whole-claim
+refusal, declaration-time bound honesty, claim-set bound consistency,
+excision rewire + CapHidden journal + PCI_EXP real-RO, curated BAR
+program, I/O-BAR deny, 32-page mirror span + unmap-first reprogram).
+Union-merge lib.rs decl. Fixture updates: r24_3, r24_6a (binding-cap
+constant + dev1 record len now matches its tree window +
+device_window_len slice args), r24_8a (non-pow2 window now claims),
+r26_5 (restrict→budget semantics), r27_6, r32_2 (probe masks, atomic
+verdicts, real-extent extents), r32_3 (excision expectations),
+r33_2 (masks on probes, atomic BarRangeOverflow at the base).
+
+Gates:
+  cargo check -p veridian-kernel --target x86_64-unknown-none    OK
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+                                                                 OK
+  host suite: 2055 passed / 0 failed / 19 ignored
+    (baseline 2043/0/19 → +12)

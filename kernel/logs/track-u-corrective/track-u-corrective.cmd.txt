@@ -1,0 +1,82 @@
+timestamp_start=2026-09-22T05:43:30+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/track-u-corrective/track-u-corrective.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/track-u-corrective/track-u-corrective.com1.in, guest TX drained from kernel/logs/track-u-corrective/track-u-corrective.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run missing (NO_SUCH_PROGRAM), run registry (service-ELF typed refusal), run bye x2 (band 0 exit->reap->reuse wedge), ps (exit rows), run hello x2 (bands), ps, run hello x2 (POOL_EXHAUSTED), ps, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 05:43:30 up 35 min,  0 users,  load average: 0.89, 0.91, 0.50
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/track-u-corrective/track-u-corrective.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/uc-esp2 -drive file=/tmp/u5-disks/u5_d1.20725.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u5.wNcQTC.fd -display none
+note=TCG emulated-evidence for Track U.5 — 'run hello reaches the pm spawn door; a real claims-free domain runs; the pool refuses typed at exhaustion'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@489 -> [CONSOLE] irq4 fired@1084
+iter1_order_pair_ok=[CONSOLE] close ack@1093 -> [SHELL] console hello ack ver=1@1096
+iter1_order_pair_ok=[SHELL] prompt up@1102 -> [SHELL] cmd=help@1192
+iter1_order_pair_ok=[D3] blk provider registered@582 -> [VFS] blk provider endpoint ok@597
+iter1_order_pair_ok=[D3] vfs registered@956 -> [ASSIST] WGT_OPEN name=model.gguf@969
+iter1_order_pair_ok=[SPAWN] registered as pm@522 -> [SHELL] cmd=run@1276
+iter1_order_pair_ok=[SPAWN] door thread armed@484 -> [SPAWN] registered as pm@522
+iter1_order_pair_ok=[SHELL] cmd=quit@2342 -> [SHELL] parked@2349
+iter1_order_pairs=all_honored
+iter1_detail_found=commands: help echo ls cat ask run
+iter1_detail_found=no-such-program
+iter1_detail_found=state=live
+iter1_detail_found=pool-exhausted
+iter1_detail_found=processes (pm door LIST):
+iter1_detail_found=live 
+iter1_detail_found=exit 
+iter1_detail_found=[SPAWN] registered as pm
+iter1_detail_found=[SPAWN] run hello -> band
+iter1_detail_found=[SPAWN] run bye -> band 0
+iter1_detail_found=[SPAWN] reaped band
+iter1_detail_found=[BYE] alive
+iter1_detail_found=[BYE] exit
+iter1_detail_found=[HELLO] alive
+iter1_detail_found=[HELLO] domain-arm corroborated
+iter1_detail_found=[HELLO] registry blk=
+iter1_detail_found=[HELLO] done
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_spawn_run_hello_count=2
+iter1_spawn_run_bye_band0_count=2
+iter1_reaped_band_count=2
+iter1_bye_alive_count=2
+iter1_bye_exit_count=2
+iter1_exited_row_count=5
+iter1_hello_alive_count=2
+iter1_hello_corroborated_count=2
+iter1_hello_regblk_count=2
+iter1_hello_done_count=2
+iter1_pool_exhausted_count=2
+iter1_no_such_program_count=2
+iter1_pm_list_count=3
+iter1_live_row_state_count=23
+iter1_state_live_ack_count=4
+iter1_pid_row_count=27
+iter1_prompt_count=14
+iter1_rx_byte_count=101
+iter1_busy_err_count=85
+iter1_shell_cmd_count=13
+iter1_registered_probe_count=11
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=63ee0d769fc8ac36e4bd1f74a5078a2f30ebaf95b7feb7e343d5d17ad6e7c62e
+timestamp_end=2026-09-22T06:08:31+00:00
+exit_status=0

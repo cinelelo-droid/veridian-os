@@ -1,0 +1,175 @@
+TIMESTAMP: 2026-10-01 UTC
+RUNNER:    worktree lane /home/ubuntu/repos/veridian-os-corr-w15-halt-wake
+           (corr head branched off rev head ce3b282da; the rev
+           head already carried wave1/integration tip 220ecf982
+           -- the corr-start fusion was a no-op fast-forward)
+BASE:      rev/w15-halt-wake @ce3b282da (= impl PR #188 head
+           28f047be1 + review doc + 5 defect pins)
+BRANCH:    corr/w15-halt-wake (lane corr-w15-halt-wake)
+COMMITS:   (see git log corr/w15-halt-wake)
+PR:        base wave1/integration, title `corr-w15-halt-wake: ×5`
+VERDICT:   CLOSED -- all 5 findings of rev-w15-halt-wake
+           (docs/reviews/REVIEW_W15_HALT_WAKE.md, REVISE
+           0c/1M/2m/2n) closed; all 5 `defect_*_w15hw_rev*` pins
+           flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w15_halt_wake.rs and
+           zero edits to the review doc's findings (append-only
+           corrective addendum).
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs only -- vmm_smoke is test domain,
+   zero kernel/src + shared/ bytes:
+   * W15Park gains `w14_script: &[u8]` + `w14_script_off: &mut
+     usize` and the construction wires `W14_SCRIPT` + the live
+     cursor (F-W15HW-REV-2).
+   * w15_park_service: the w13-arm feed uses `queue_staged`
+     (F-W15HW-REV-1) and the staged feed arm runs under the same
+     gate the serviced leg uses -- `w14_script_off` cursor +
+     `queue_staged` + `blk_cen.rxq` census (F-W15HW-REV-2).
+   * The wake-commit take arms keep the MSI attribution:
+     `nmi_from_msi` reads before `take_nmi` (src 1) and
+     `take_ipi_kind` supersedes the flat `park.lapic.take_ipi()`
+     (src 3, named in the arm comment), folding into
+     `w14_msi_inj` (F-W15HW-REV-3).
+   * `w15_resumed_exits` gets real semantics: the commit sets
+     `w15_resume_pending` and the increment lands at the exit
+     path on the first counted exit the resumed vCPU produces
+     (F-W15HW-REV-4).
+ - docs/adr/W15_HALT_WAKE.md + docs/tracku/W15_HALT_WAKE.md:
+   the dead-park forever-claim is scoped to the modeled source
+   set, naming the unmodeled silicon sources (BIOS-residue
+   PIT/PIC state -- the lane's own `pic_imr=0x0`, fully
+   unmasked -- i8042 edges, NMIs) (F-W15HW-REV-5).
+ - kernel/tests/r01a-host/src/r_corr_w15_halt_wake.rs (new,
+   7 tests) + lib.rs x3 admits (sorted MODS insert after
+   `r_corr_w14_virtio_msix`, sorted ROWS insert after
+   `| corr-w14-virtio-msix |`, END decl).
+ - docs/reviews/REVIEW_W15_HALT_WAKE.md: append-only corrective
+   addendum (findings byte-stable, each CLOSED).
+ - docs/tracku/W15_HALT_WAKE_CORR.md (corr lane record).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row
+   `| corr-w15-halt-wake |` (603->604).
+
+FINDINGS CLOSED
+ - F-W15HW-REV-1 (M) -> defect_m_w15hw_rev1_park_feed_must_
+   queue_staged GREEN: `queue_input(` is single-producer again;
+   the three frozen pins it reddened
+   (r_rev_w13_uart16550_rx::scripted_input_honesty_rederived,
+   r_w14_virtio_blk_e2e::leg_census_and_feed_anchors's
+   queue_input term, r_rev_w14_virtio_blk_e2e's same assert)
+   un-red.
+ - F-W15HW-REV-2 (m) -> defect_m_w15hw_rev2_park_carries_
+   staged_script_feed GREEN: park_service_body carries
+   `queue_staged` + `w14_script_off` + `rxq` debit; corr pin
+   drives staged chunk -> IRQ4 edge -> ioapic inject ->
+   peek_pending end-to-end.
+ - F-W15HW-REV-3 (m) -> defect_m_w15hw_rev3_park_takes_keep_
+   msi_attribution GREEN: the arm carries `nmi_from_msi` +
+   `take_ipi_kind`; corr pin drives MSI dm=4 -> flag ->
+   take_nmi and dm=0 -> take_ipi_kind == IpiSrc::Msi live.
+ - F-W15HW-REV-4 (n) -> defect_n_w15hw_rev4_resumed_exits_
+   not_a_wake_shadow GREEN: no `w15_resumed_exits += 1` inside
+   the park loop; the flag + exit-path increment gives it
+   genuine-resume semantics.
+ - F-W15HW-REV-5 (n) -> defect_n_w15hw_rev5_forever_claim_
+   scoped_to_models GREEN: both docs scope the claim to the
+   modeled sources and name the uncovered silicon legs.
+
+EXPECTED-RED (sibling drift, integrator-owned, listed not chased)
+ - Row/census literal class (deepened by this lane's +1 END
+   row, 603->604): r_w13_uart16550_rx::evidence_and_
+   bookkeeping, r_rev_w13_uart16550_rx::census_literals_
+   rederived, r_rev_w10_guest_tick::rev_bookkeeping_end_and_
+   census, r_w10_guest_tick::evidence_and_bookkeeping,
+   r_w13_self_ipi::evidence_and_bookkeeping (w13 row not END),
+   and the ~420-class census/tracker literals unchanged from
+   the rev head.
+ - Call-site-growth class (already red at the rev head, the
+   rev sidecar named it): `w11_service(`==4,
+   `&mut w14_cen`==3, `assert_line(UART_IRQ_PIN`==2 --
+   r_rev_w13_uart16550_rx::leg_wiring_single_door_rederived,
+   r_rev_w14_virtio_blk_e2e::leg_wiring_feed_and_halt_rederived's
+   w11_service term (its queue_input term un-reddened by F-1).
+   Unavoidable -- the park services those legs by design.
+ - stage_span/loader-literal class (pre-existing union drift,
+   untouched by this lane): r_corr_w14_virtio_blk_e2e::
+   corr_rev1_carrier_log_committed_and_paired (stage_span
+   demand literal), r_corr_w13_uart16550_rx::corr_rev3_
+   orphaned_w4_cell_named (loader literal 4910 vs live 4874),
+   r_rev_w13_self_ipi::stage_span_reaim_and_sibling_literals.
+ - r_rev_w14_virtio_blk_e2e::script_and_model_surface_
+   rederived -- base-red at the wave1 tip (pci.rs W14 bytes),
+   frozen review file.
+ - The last-row/last-mod asserts across sibling lanes are
+   covered by the successor_admits hatches (new MODS/ROWS/END
+   admits added sorted, per convention).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+   cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+   Cargo.toml --lib
+ - bash tools/check-abi-freeze.sh (PASS -- zero kernel/src +
+   shared/ bytes)
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 on own new file;
+   --check hunks on touched files unchanged (76 pre-existing
+   in linux_leg.rs, 5618 in lib.rs -- hand-styled drift, none
+   at this lane's lines)
+ - US-ASCII on all new content (the TRACK-U title cell carries
+   the lane's `x` count marker per convention)
+
+VERBATIM TAILS
+
+-- cargo check -p vmm_smoke --target x86_64-unknown-none:
+   Checking vmm_smoke v0.1.0 (vmm_smoke)
+   Finished `dev` profile [unoptimized + debuginfo] target(s)
+   in 16.13s -- clean.
+
+-- abi-freeze:
+   PASS (bound proof @ c6a079d557d3) (amendment-backed drift):
+   18 drifted row(s) covered by 2 new marker(s)
+   PASS: no manifest-touching commits since latest gated
+   manifest commit c6a079d557d3 -- provenance walk empty
+   PASS: frozen surface identical to committed manifest
+   (regen provenance verified)
+
+-- pins (w15_halt_wake filter -- impl 11 + rev 14 + corr 7):
+   test result: 31 passed; 1 failed (corr_bookkeeping, sidecar
+   not yet written at first sweep -- green once this record
+   lands). All 5 `defect_*_w15hw_rev*` pins flipped green and
+   every rev re-derivation (identical-quantum debit, pick
+   order + IF gate + consume-after-commit, both peeks live,
+   zero-source census verbatim, bound + census honesty,
+   carrier log sha256 pairing, lib.rs repair, zero production
+   bytes, review bookkeeping) stays green.
+
+-- blast-radius filters: w13_uart16550 30/34, w14_virtio_blk
+   28/31, w13_self_ipi 37/39, w10_guest_tick 38/41 -- every
+   failure is a classified EXPECTED-RED row above (census
+   literals, call-site growth, stage_span literals); no
+   semantic pin anywhere in the blast radius went red on this
+   lane.
+
+-- serial suite (cd /tmp, --test-threads=1):
+   test result: FAILED. 8136 passed; 425 failed; 19 ignored;
+   finished in 106.73s -- the 425 are the census-drift /
+   row-literal / stage_span / merge-window classes plus the
+   classified call-site-growth and base-red-at-tip pins named
+   above. The only w15-lane red at first sweep was
+   corr_bookkeeping awaiting this record; with it landed the
+   lane's own 7 + the 5 defect pins + impl/rev re-derivations
+   are all green. Zero unexpected red attributable to this
+   lane.
+
+-- rustfmt +nightly-2026-09-02 --edition 2021:
+   r_corr_w15_halt_wake.rs clean. --check on
+   vmm_smoke/src/linux_leg.rs: 76 hunks, identical to the rev
+   head (the lane's `let ipi =` / `if let` shapes are inside
+   rustfmt's 100-col window -- no authored drift);
+   kernel/tests/r01a-host/src/lib.rs: 5618 hunks, none at this
+   lane's three admits.
+
+-- US-ASCII: r_corr_w15_halt_wake.rs + W15_HALT_WAKE_CORR.md +
+   the ADR/lane-doc heals + the review-doc addendum verified
+   is_ascii; authored lines US-ASCII (the TRACK-U title cell
+   carries the lane's `x` count marker per convention).

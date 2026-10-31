@@ -1,0 +1,77 @@
+BASE: impl/w8-sparse-init-null @ 9346a6487 (PR #103 -> wave1/integration; merge-base 96a39d3e5)
+BRANCH: rev/w8-sparse-init-null
+LANE: hostile review of w8-sparse-init-null (head 9346a6487, PR #103 -> wave1/integration); read-only on production + lane files; artifacts: docs/reviews/REVIEW_W8_SPARSE_INIT_NULL.md, kernel/tests/r01a-host/src/r_rev_w8_sparse_init_null.rs (+pub mod END decl, sorted MODS/ROWS), this TRACK-U END row (census 517->518), this sidecar.
+VERDICT: REVISE — 0c/1M/3m/0n
+FINDINGS:
+  F-W8SIN-REV-1 (M): the evidence log the commit message ("Evidence (kernel/logs/w8-sparse-init-null/carrier-release.host-smp1-m512.log)"), the sidecar ("kernel/logs/w8-sparse-init-null/: committed serial + runner sidecar"), and THREE of the lane's own pins (leg_serial_chain_ordered / defect_classes_absent / init_marker_honestly_absent, all read_anchor LOG) name is NOT committed — `git ls-files kernel/logs/w8-sparse-init-null/` is empty at 9346a6487. Those three pins panic `[R01A-HARNESS-ENV] ... is not readable` at the committed tip — 3 of the lane's 9 committed tests are un-runnable and the sidecar's "committed serial" claim is false. F-W7LGI-REV-1 class in miniature: the FIX code is committed and the bound re-executes verbatim first-hand (this is not a dirty-tree bound) — the defect is commit completeness + a false claim. Corrective: commit the log (or verbatim-tail convention) under kernel/logs/w8-sparse-init-null/. Pin: defect_n_w8sin_rev1_evidence_log_committed (expected-red).
+  F-W8SIN-REV-2 (m): Pit2::tick else arm `self.reload - (PIT2_TICKS_PER_EXIT - self.count)` (vmm_smoke/src/boot/consumer.rs:369) underflows u64 whenever reload + count < 11_932 — any guest-authored latch below ~11.9k (a legal 16-bit 8254 input) lands the else arm once count decays -> release build wraps count to a huge value (garbage in 0x42 replies) / debug build panics. Corner-reachable in committed carrier code; the observed guest latches 0xFFFF->0x10000 so it never bites this leg. Fix: wrap modulo reload. Pin: defect_n_w8sin_rev2_pit2_tick_wraps_at_reload (expected-red).
+  F-W8SIN-REV-3 (m): the EFER compose (kernel/src/arch/x86_64/vmx.rs:2137) is field-sticky — `(value & !EFER_LMA) | (vmread(VMCS_GUEST_EFER) & EFER_LMA)` OR-s the pre-write field bit rather than the architectural LMA = LME && CR0.PG. Diverges on admitted (unexercised) door inputs: (a) configure_vmcs_guest_state authoring a fresh long-mode image (LME=1 + CR0.PG=1) on a VMCS with field LMA=0 lands LMA=0 -> bit9 syncs clear -> the authored ia32e image cannot enter (the SVM twin honors authored EFER verbatim and enters); (b) full-image re-write to a non-ia32e profile after an ia32e run lands reserved LMA=1 && LME=0 -> L0 guest-state reject. The sibling corr-w7-linux-guest-init lane fixed the same defect by re-deriving (vmread(VMCS_GUEST_CR0); strictly more correct on this axis) while swallowing the door write entirely (carrier-local `efer = p1`, no vcpu_sreg_write — guest NXE/SCE never reach the VMCS; w8's forward is strictly more correct there). First-hand merge check (git merge --no-commit corr ae3e6c35b x 9346a6487): 215 conflicts — ~212 integrator-owned census literals PLUS kernel/src/arch/x86_64/vmx.rs (the EFER arm), vmm_smoke/src/linux_leg.rs (carrier arms), and the w4 zero_runs pin files; consumer.rs merges clean. Not double-apply — the same hunks collide; merge forces an arbitration the lane never documents. Corrective: union — keep the door forward AND re-derive LMA from authored LME && landed CR0.PG. Pin: defect_n_w8sin_rev3_efer_lma_rederived_from_lme_and_pg (expected-red).
+  F-W8SIN-REV-4 (m): bookkeeping miscount — sidecar FIX SECTIONS says "(new, 8 pins)" and the TRACK-U row says "8 tests" while the committed r_w8_sparse_init_null.rs carries 9 #[test] fns. Same class as F-W7LGI-REV-5.
+SCOPE (hunt items, all re-derived at source; the evidence leg re-executed first-hand — nested-VMX KVM, QEMU 6.2, --cpu host --smp 1 --memory 512 --release, the lane's own runner verbatim):
+  bound: REPRODUCED at the committed tip — terminal marker observed, misses=0; [HYP] VM-exit reason=0xc qual=0x0 rip=0xffffffff8107d59d -> stop; [vmm_smoke] w4 guest halt after exits=349; w4 run done: exits=349 guest_bytes=0 unsupported_msrs=0; [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT. `native_halt` verified at the byte level: objdump of the committed kernel/payloads/linux/bzImage shows 0xffffffff8107d59d: f4 hlt inside the halt thunk (jmp back-edge into it, jmp out to 0xffffffff819ef850).
+  defect classes: zero 0x80000021 exits; zero panic/BUG/Oops; the only EPT_VIOLATION prints are the fixture's own ds.base probes (vcpu_run[4] gpa=0x6000, post-kick gpa=0xc000) BEFORE the w4 plan line — zero violations inside the guest-run window; /init marker honestly absent (guest_bytes=0).
+  zero_runs resume math: EXACT — push(kernel_end_gpa, initrd_gpa) then push(initrd_gpa + initrd_pages*4096, ram_size): abutting half-open spans (no double-map), pad covered to ram_size (no hole); initrd staged span mapped by commit_window; log map_range gpa=0x3309000 = staged end (0x3200000 + 265*4096) -> 0x3400000 = ram_size.
+  EFER compose on the exercised path: correct — wrmsr 0x100 -> efer=0x500 (LME + composed LMA after the CR0.PG arm); wrmsr 0x901 -> efer=0xd01 (SCE|LME|LMA|NXE); entry_ctls=0x13fb at both images. sync_ia32e_entry_bit re-derives bit9 from the landed field at the apply arm AND the configure tail (a third re-glue at the controls tail); emulate_cr0_write is the sole LMA mutator; stash-fed sync gone (no `sync_ia32e_entry_bit(sregs.get(`).
+  EFER door-forward: vcpu_sreg_write(vcpu_cptr, VCPU_SREG_EFER, p1) in the MSR arm — guest-authored NXE/SCE reach the VMCS (corr swallows to a carrier-local var; w8 strictly more correct on this axis).
+  carried w7 legs: byte-identical to feat tip 5eeae5059 — `git diff 5eeae5059 9346a6487` = 0 lines on vmxrun.rs; vmx.rs only the w8 EFER arm + the 2 sync-site calls. merge-base(corr, w8) = 96a39d3e5; same-hunk conflict, not double-apply (F-3).
+  PIT2 model: gate (0x61 bit0), armed latch lo/hi with reload=0->0x10000, read flip-flop, 11_932 ticks/serviced-exit (~10ms x 1.19318MHz) all correct; tick per serviced exit; underflow = F-2.
+  misc: flap-skip dropped but moot (zero flaps -> exits=349 exact); `[vmm_smoke] w8 msr` per-exit census print disclosed; runner unchanged; committed Alpine payload (kernel/payloads/linux/) consumed via target/linux-guest/ staging.
+  census at tip 9346a6487 (all recounted first-hand): kernel/src 247 files / 156,107 LoC / 628 lexical unsafe (unsafe fn|unsafe {|unsafe impl); arch/ 17,805 LoC / 328 unsafe; vmx.rs 2,353; vmxrun.rs 451; cap/ 16,660; space.rs 14,788; TRACK-U `| ` rows 517 -> my row 518.
+GATES: re-run first-hand on rev head rev/w8-sparse-init-null @ this commit:
+  host suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib — verbatim counts below; failures = classified population (3 expected-red defect_n_w8sin_rev* + the lane's 3 absent-anchor pins (F-1) + lane's own +1 census cell + prior-lane integrator-owned literals).
+  bash tools/check-abi-freeze.sh: PASS (verbatim below).
+  cargo check -p veridian-kernel --target x86_64-unknown-none: Finished dev profile (warnings only).
+  evidence leg (first-hand re-run, committed lane tip, nested-VMX KVM): timeout bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release --run-root /home/ubuntu/rev-evidence/w8sin --log carrier-release.host-smp1-m512.log — bound reproduced verbatim; log not committed (735k lines; verbatim tails below).
+--- verbatim tails ---
+$ cargo test --lib r_rev_w8_sparse_init_null
+test result: FAILED. 7 passed; 3 failed; 0 ignored; 0 measured; 7591 filtered out
+  failures: r_rev_w8_sparse_init_null::tests::defect_n_w8sin_rev1_evidence_log_committed
+            r_rev_w8_sparse_init_null::tests::defect_n_w8sin_rev2_pit2_tick_wraps_at_reload
+            r_rev_w8_sparse_init_null::tests::defect_n_w8sin_rev3_efer_lma_rederived_from_lme_and_pg
+            (the three expected-red defect pins — red until a corr lane
+             lands the log commit / the modulo wrap / the LME&&PG compose;
+             every rev_* pin green)
+
+$ cargo test --lib r_w8_sparse_init_null   (the lane's own module, measured on this rev head)
+test result: FAILED. 5 passed; 4 failed; 0 ignored — the three
+  log-reading pins panic [R01A-HARNESS-ENV] on the absent
+  kernel/logs/w8-sparse-init-null/ anchor (F-1, un-runnable at tip):
+            leg_serial_chain_ordered, defect_classes_absent,
+            init_marker_honestly_absent
+  plus evidence_and_bookkeeping red on the expected +1 TRACK-U drift
+  (517 -> 518 by this review's END row — integrator-owned, not re-aimed)
+
+$ (full suite) cargo test --lib
+test result: FAILED. 7412 passed; 170 failed; 19 ignored; 0 measured; 0 filtered out
+  — every failure classifies: 3 expected-red defect_n_w8sin_rev* (mine),
+  4 r_w8_sparse_init_null pins (3 absent-anchor F-1 + 1 expected +1
+  TRACK-U drift), and the standing integrator-owned population
+  (prior lanes' evidence_and_bookkeeping / tracker_census /
+  merge_unions_verified / census literal cells + standing defect_*
+  pins from earlier reviews — same classes the w8-dma-bind-widen
+  review itemized). Zero r_rev_w8_sparse_init_null::rev_* failures.
+
+$ bash tools/check-abi-freeze.sh
+PASS: all 30 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.01s
+    (545 preexisting warnings — same count as the w7 review head)
+
+$ tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release (rev re-run, committed tip)
+    5170  [vmm_smoke] w8 msr w0xc0000080=0x100
+    5173  [HYP] vmcs guest sregs: 1 door fields applied
+    5177  [HYP] w7 entry image: efer=0x500 entry_ctls=0x13fb cr0=0x80050033 cr4=0x2020 cs.ar=0xc09b
+    5239  [vmm_smoke] w8 msr w0xc0000080=0x901
+    5242  [HYP] vmcs guest sregs: 1 door fields applied
+    5246  [HYP] w7 entry image: efer=0xd01 entry_ctls=0x13fb cr0=0x80050033 cr4=0x20a0 cs.ar=0xa09b
+    6898  [HYP] VM-exit reason=0xc qual=0x0 rip=0xffffffff8107d59d -> stop
+    6900  [vmm_smoke] w4 guest halt after exits=349
+    6901  [vmm_smoke] w4 run done: exits=349 guest_bytes=0 unsupported_msrs=0
+    6903  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+    runner tail: [QEMU] iteration 1 terminal_marker=observed; overall terminal-marker misses=0
+    census: reason=0x80000021 x0; guest-window EPT_VIOLATION x0; panic/BUG/Oops x0; [guest] bytes x0
+    bzImage byte check: objdump 0xffffffff8107d59d -> f4 hlt (native_halt thunk) — the bound's naming verified.
+RE-AIM NOTE: review lane = zero kernel/src bytes — the kernel_loc arm stays at the lane's 156_107; TRACK-U census cells asserting `rows, 517` (the lane's own + prior lanes' re-aimed pins) drift +1 expected-red by this review's END row — convention: not re-aimed on a review lane; integrator union re-derives at merge.
+DISCLOSURE: my first-hand evidence run sits at /home/ubuntu/rev-evidence/w8sin on the review machine (735k-line log not committed, size); the verbatim tails above and the review doc carry the load-bearing lines. The merge-conflict surface was measured in a scratch worktree (git merge --no-commit, aborted) — no production bytes touched.
