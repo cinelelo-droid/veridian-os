@@ -1,0 +1,87 @@
+# a-class-rrc-corr — CORRECTIVE for `docs/class-rev-corr-rev-1.md`'s
+# filed residuals (R-CLASS-REV-CORR-1-1..5 fixed; 1-6 recorded as a
+# bisectability note per the assignment).
+# lane: corr/class-rrc off rev/class-rev-corr (head ded8c56d)
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-db054f5f91f14de38ed67b316fc5c7b0)
+BASE: rev/class-rev-corr @ ded8c56d
+BRANCH: corr/class-rrc
+COMMITS: corr class-rrc: ×1
+SCOPE: docs/a-class-rrc-corr.md (closures-confirmed — 5/5 +1 note);
+       kernel/src edits:
+       R-CLASS-REV-CORR-1-1 — IOPORT_MUTATION_EPOCH (space.rs) sealed
+       only on IoPort install/evict/remove/retire; sweep Phase-2/Phase-3
+       gate on it; on exhaustion the last attempt fails closed — clears
+       captured threads' allowed_io_ranges under generation+root
+       revalidation rather than stamping the stale snapshot;
+       R-CLASS-REV-CORR-1-2 — SYS_CNODE_MOVE sweeps on an IoPort
+       leaving a root slot; report.removed_ioport consumed at all three
+       destroy sites (SYS_PROCESS_EXIT door + both component-manifest
+       teardown paths) driving the sweep; recompute_ioport_ranges is
+       pub(crate) for the consumer callers;
+       R-CLASS-REV-CORR-1-3 — cross-root SYS_IOPORT_ENABLE refuses a
+       (start,end) not covered by the TARGET root's grants
+       (ioport_ranges_for_root(target_root.id) under CAP_SPACE);
+       R-CLASS-REV-CORR-1-4 — free_slots seals both epochs
+       unconditionally (the CNode::drop funnel covered); insert/remove
+       add the IoPort bump only on IoPort writes/evictions;
+       R-CLASS-REV-CORR-1-5 — sched/mod.rs:497 + mod.rs:7477 gated
+       bypasses route through set_cspace (the restore's None arm clears
+       cspace_root + allowed_io_ranges together);
+       R-CLASS-REV-CORR-1-6 — merge 4914feb9 red-tree recorded, not
+       fixed (bisectability note).
+       docs/a-class-rev-corr.md superseded-claim wording corrected in
+       place; ABI §13 record row a-class-rrc-corr naming the three
+       dispatch body-sha drifts + the pub(crate) signature row;
+       manifest regenerated; r_class_rev_corr_rev1.rs finding pins
+       flipped to closure pins (Re-aim (a-class-rrc-corr)); re-aims
+       equal-or-greater across last-row/SUCCESSORS/FAMILIES/recount
+       pins; ledger `| a-class-rrc-corr |` row at END + closure note on
+       the review row.
+PINS:  report_shape; closures_stand; sweep_convergent_fail_closed;
+       removed_ioport_consumed; cross_root_enable_gated;
+       free_slots_seals_epoch; cspace_root_write_census;
+       corrective_doc_updated; re_aim_census; ledger_sidecar_lib_tail;
+       recount_cells_unchanged.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features "component-manifest,bringup-self-tests,pi-inheritance"
+VERDICT:
+  closures-confirmed — 5/5 fixed + 1 recorded note; verbatim gate
+  tails below.
+
+== host suite (r01a-host) ==
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+exit=0
+test result: ok. 4977 passed; 0 failed; 19 ignored; 0 measured;
+             0 filtered out; finished in 3.72s
+(pre-final runs at this head recorded 4975/2 then 4976/1 where the
+failures were this lane's own sidecar-presence pin resolving only once
+this file was written plus the per-file/cluster cell chase; all
+foreign pins green.)
+
+== abi freeze ==
+bash tools/check-abi-freeze.sh
+exit=0
+PASS: frozen surface identical to committed manifest
+
+== cargo check (default features, host) ==
+cargo check -p veridian-kernel
+exit=0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.54s
+
+== cargo check (kernel target, feature-gated paths touched) ==
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features "component-manifest,bringup-self-tests,pi-inheritance"
+exit=0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+(the same --features command without --target fails on host with a
+preexisting E0425 consume_collection_and_spawn cfg miss — reproduced
+unchanged on base ded8c56d; the target-none check is the operative
+gate for the gated paths)

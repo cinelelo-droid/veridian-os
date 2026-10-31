@@ -1,0 +1,163 @@
+# r25-1-vtd-audit — Phase 25.1 (audit-only memo)
+# Base: hoplite/parion-f1e092d0 @ 1d464b2b (phase24 24.4).
+# Branch: p25/vtd-audit (created from 1d464b2b; work only there).
+# Output: docs/ring0/R0_7_VTD_SURFACE_AUDIT.md — no code changes.
+# Constraint honored: cargo check NOT run; no source/contract/test edits.
+
+## Steps performed
+
+# 1. Branch
+git checkout -b p25/vtd-audit 1d464b2b
+# -> HEAD 1d464b2b, clean tree (pre-existing .commit_msg_* scratch
+#    files are untracked repo-wide; not part of this change).
+
+# 2. Read docs/ring0/R0_6_IOMMU_DESIGN.md — ratified-amended contract:
+#    §3.2 quiesce (DTE/context re-point -> domain-scoped IOTLB -> poll),
+#    §4 fault/recovery (log -> re-point -> invalidate -> poll -> clear,
+#    A-16-5 containment_confirmed), §5.1 IR precondition + §5.2 G3
+#    exception + §5.5 invalidation scope (per-domain/IOVA, global =
+#    fallback only), §6.6 re-assignment, §6.9/§8 gap dispositions.
+# 3. Read RING0_ROADMAP.md: R0.7 row = "Intel VT-d | mesmos gates +
+#    hardware | Passthrough"; passthrough + iommu-program-confirm stay
+#    prohibited until R0.6+R0.7 close the map/fault/recovery gates.
+# 4. Read docs/ring0/R0_8_SURFACE_AUDIT.md — memo format mirrored.
+# 5. Read docs/ring0/IOMMU_STATE.md — Phase-15 audited gate
+#    dispositions table (Implemented/Partially/Missing per surface).
+
+# 6. (a) IOMMU inventory — kernel/src/iommu/ (8 files):
+#    mod.rs:    IommuBackendKind{IntelVtd,AmdVi}:62; IommuUnit:92;
+#               IommuManager(units8/domains8/assign64/pages32):154;
+#               discover_into parses BOTH DMAR+IVRS, tolerates both
+#               (:230); map/unmap dry-run->UnsupportedMapping (:276);
+#               flush_iotlb calls BOTH backends (:454); program_blocked_
+#               domains per-unit dispatch (:515); allocate_domain_root
+#               Intel-if-any (:635); attach_and_program_device Intel-if-
+#               any, AMD arm -> Ok(()) (:867-888); verify_domain_
+#               translation Intel-if-any (:899); smoke/program fns
+#               (:744/:780); SMOKE_MANAGER static (:162).
+#    domain.rs: vendor-neutral DmaDomain{Blocked,ReadOnlyProbe,
+#               GuestCandidate} + authorize_mapping (:28-114).
+#    tables.rs: IommuUnitTables union (intel_root/intel_context/
+#               amd_device/amd_command/amd_event) — one slot each.
+#    bounds.rs: validate_map_range / allocate_table_byte_count.
+#    fault.rs:  log_intel_fault_status / log_amd_event_status — logging
+#               only, no drain.
+#    selftest.rs: #[cfg(iommu-program)] roundtrip + fault-path with the
+#               explicit unit-level substitution marker.
+#    amd_encoding.rs: pure encoders (DTE/PTE/cmd/control) — the host-
+#               testable pattern; encode_invalidate_iommu_pages takes a
+#               domain_id but flush passes 0 (amd_vi.rs:394);
+#               IntRemapEn absent from encode_control_enable (:202).
+#    amd_vi.rs:  discover_units (:47, IVHD dedupe), program_blocked_unit
+#               (:123, blocked DTEs + confirm_te sequence), SLPT
+#               (:288-343), read_event_status (:350), flush_domain
+#               command-buffer (:365); NO per-device DTE (F-15-2).
+#    intel_vtd.rs: register consts inline (:22-60); discover_units (:62,
+#               one root+one context page per unit, RMRR->deny-list log
+#               :95); program_blocked_unit (:108, all root entries ->
+#               same context page :213-228); program_device_context
+#               (:411, legacy CE: SLPTPTR|P + DID<<8|AW=2 :463-468; unit
+#               pick = segment-or-include_all, NOT scope-exact :417-430);
+#               SLPT 4-level (:275-403); read_fault_regs (:513);
+#               flush_domain GLOBAL-only (:525, comment defers per-
+#               domain ids); NO ECAP.IR check, no IRTE, no scalable
+#               mode, no CAP/ECAP decode (SAGAW/ND/PSI/NFR unread).
+#    VERDICT: dispatch + domain model vendor-neutral; backend bodies
+#               vendor-split; three "any-Intel" picks assume single-
+#               vendor (GAP-25-7); Intel lacks amd_encoding.rs parity
+#               (GAP-25-8).
+
+# 7. (b) Cap/syscall surface — unconditional, backend-agnostic:
+#    capability.rs: DmaDomain=17 (:230, R|W|G|V; EXECUTE rejected),
+#               Authority=18 (:244).
+#    abi.rs:107-127: SYS_DMA_* 60-66 (+reserved 67-69).
+#    syscall/mod.rs:4723-4854 dispatch arms.
+#    dma_domain.rs: DmaDomainObject (:77-109): lifecycle Created->Active
+#               ->Quiescing->Quiesced / Faulted->Quarantined (:39);
+#               containment_confirmed (A-16-5); broker_token;
+#               iommu_domain Option<u16>; mappings<=16; attached<=8 full
+#               tokens; fault_log<=4; budget=1; notification.
+#    space.rs:   dma_domain_create (:2704) authority = tagged
+#               VirtioDevice/Vm+WRITE via lookup_dma_creation_authority
+#               (:2673) — Authority(DeviceDma) NOT yet accepted (24.5);
+#               map/unmap (:2799/:2910) perms rule + dma_ref_count;
+#               quiesce (:2961) fail-closed Quarantined/unconfirmed;
+#               claim_drain_entry drain path (:3056);
+#               dma_domain_process_fault (:3325) / get_fault (:3445);
+#               attach (:3470) not(test)->UnsupportedBackend; test arm:
+#               VirtioDevice->Bdf/DeviceId -> dedup -> IommuAssignment-
+#               Input (resolve_protection :3564) -> may_be_assigned
+#               (:3607) -> STILL UnsupportedBackend via §5.1 IR (:3635);
+#               detach (:3650) same shape.
+#    handoff.rs: VirtioDeviceEntry (:42): DmaDomainAuthority<16> +
+#               MMIOGrant + bdf + iommu_domain + handed_off; table<=4.
+#    VERDICT: the R0.6 software contract is vendor-neutral and complete
+#               for any backend; attach/detach honestly fail closed.
+
+# 8. (c) ACPI/DMAR reality — TWO independent paths:
+#    (1) kernel/src/acpi/dmar.rs (272 lines, #[cfg(iommu)]): parses
+#        header/HAW/flags, DRHD (flags=INCLUDE_PCI_ALL only, segment,
+#        reg base, scope walk w/ path validation), RMRR (base<=limit),
+#        preserves ATSR/RHSA/unknown; caps MAX_DMAR_STRUCTURES=32/
+#        DRHD=8/RMRR=8/SCOPES=16. Reached only via
+#        IommuManager::discover_into (mod.rs:212) <- iommu::smoke/
+#        program boot hooks (main.rs:204/219) — never in default builds;
+#        the SdtDescriptor itself is recorded unconditionally
+#        (acpi/mod.rs:49,78). Host golden+negative tests exist
+#        (phase3_tests/dmar_ivrs.rs, production parser via #[path]).
+#    (2) platform/adapters/acpi_pci_dma.rs::process_dmar (:1435-1687) +
+#        acpi_pci_device_routing.rs::resolve_dmar (:983+): semantic
+#        graph layer — IommuSemanticAuthorityMap (unique IntelVtd
+#        {segment,register_base} locators, pci_dma.rs:222-250), emits
+#        PlatformNode::Iommu (node.rs:167: unit_id/iaw/oaw/coherency/
+#        interrupt_remapping/page_size_mask), preserves every scope as
+#        firmware provenance (dmar_device_scopes_deferred :1624), emits
+#        ManagedByIommu ONLY for the sole-include-all-DRHD whole-host
+#        proof (:1645-1684); rejects DMAR∧IVRS as ConflictingAcpiIommu-
+#        Authorities (:1999) — vs manager's both-tolerated (DQ-25-4).
+#        Consumers: kernel/tests/phase5-platform-adapters ONLY — no
+#        production caller (rg-verified over kernel/src).
+#    Join carrier exists: DeviceResources.dma_scope (device_tree.rs:150)
+#        + with_dma_scope (:357) + declare-time scope-contains-device +
+#        global non-overlap (:588) + claim mints Authority(DeviceDma)
+#        iff scope present (space.rs:2305). Missing: DMAR->DeviceScope
+#        authoring (author_declared_resources is static, all scopes
+#        None, wiring.rs:103-159); PCI endpoints never enter device_tree;
+#        materialize_iommu_units first-scope reduction (MULTISCOPE-
+#        REDUCTION-1, iommu_wiring.rs:70-104) has no production caller.
+
+# 9. (d) Host-doability — mirroring Phase-15/16 honesty:
+#    Host-doable: intel_encoding.rs pure module; DMAR corpus (ATSR/RHSA,
+#        multi-scope, multi-DRHD, path hops); per-bus context model;
+#        CAP/ECAP pure decode + AW/DID/PSI/IR policy; invalidation-scope
+#        policy fn; scope-exact unit selection; single-vendor-invariant
+#        fixes; DMAR->DeviceScope authoring + resolve_protection per-
+#        device; RMRR policy fn; IRTE/IR data model + §5.1 gate logic;
+#        FRCD->DmaFault mapping; IommuUnitTables extension.
+#    Hardware-gated: any DRHD MMIO (RTADDR/SRTP/GCMD.TE/CCMD/IOTLB),
+#        invalidation completion, IR enable+delivery, scalable mode,
+#        RMRR-window DMA, real attach/fault/quarantine, passthrough.
+#        QEMU intel-iommu under iommu-program* = emulated evidence only
+#        (same honesty tier the AMD-Vi path recorded).
+
+# 10. (e)+(f) DQ list + GAP-25-* written into the memo:
+#    DQ-25-1..10 (legacy-vs-scalable target; context-table topology;
+#      invalidation granularity+DID source; both-tables posture; DMAR->
+#      dma_scope join point; RMRR disposition; fault-drain architecture;
+#      IR scope/G3 exception; per-unit capability state; ATS/PRI/PASID
+#      posture) — each with required evidence.
+#    GAP-25-1..14 (global-only invalidation; shared context-table
+#      collision; no IR; no scalable mode; RMRR preserve-only; scope-
+#      inexact context programming; three single-vendor picks; no
+#      intel_encoding module; DMAR->inventory join absent; no fault
+#      drain; no CAP/ECAP probing; first-scope reduction; attach/detach
+#      UnsupportedBackend; creation authority still tagged-VirtioDevice
+#      [24.5 scope]) — each with file:line anchors.
+
+## Result
+
+Memo written: docs/ring0/R0_7_VTD_SURFACE_AUDIT.md (sections a-f +
+Phase-25 shape). PLAN-PHASE25.md skeleton written (audit makes the
+step shape legible; architect owns rulings).
+No source, contract, or test files modified. No build/test run needed
+(audit-only); cargo check untouched per constraint.

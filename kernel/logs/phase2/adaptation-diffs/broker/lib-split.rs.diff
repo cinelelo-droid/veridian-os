@@ -1,0 +1,386 @@
+--- /tmp/sbroker-headless.rs	2026-08-15 17:02:45.095562010 +0100
++++ /tmp/kbroker-concat.rs	2026-08-15 17:02:45.091562014 +0100
+@@ -1,5 +1,3 @@
+-#![no_std]
+-#![forbid(unsafe_code)]
+ #[derive(Debug, PartialEq, Eq)]
+ pub enum BrokerError {
+     UnknownDevice,
+@@ -19,10 +17,25 @@
+     Failed,
+     Revoked,
+ }
++// Typestates
++#[derive(Debug)]
++pub struct UnprovisionedState;
++#[derive(Debug)]
++pub struct ProvisionedState;
++#[derive(Debug)]
++pub struct BoundState;
++#[derive(Debug)]
++pub struct ActiveState;
++#[derive(Debug)]
++pub struct FailedState;
++#[derive(Debug)]
++pub struct RevokedState;
++use super::authority::DmaDomainAuthority;
++use crate::platform::interrupt::Route;
+ #[derive(Debug)]
+ pub struct ResourceBundle<const MAX_RANGES: usize> {
+-    dma_authority: DmaDomainAuthority<MAX_RANGES>,
+-    interrupt_route: Option<Route>,
++    pub(super) dma_authority: DmaDomainAuthority<MAX_RANGES>,
++    pub(super) interrupt_route: Option<Route>,
+ }
+ impl<const MAX_RANGES: usize> ResourceBundle<MAX_RANGES> {
+     pub fn dma_authority(&self) -> &DmaDomainAuthority<MAX_RANGES> {
+@@ -32,20 +45,13 @@
+         self.interrupt_route
+     }
+ }
+-pub type PlatformManifest = DeviceTree<512>;
++use super::error::BrokerError;
++use super::resource::ResourceBundle;
++use crate::platform::device_tree::DeviceId;
++use core::marker::PhantomData;
+ pub trait DriverInstance<const MAX_RANGES: usize> {
+     fn activate(&mut self, bundle: &mut ResourceBundle<MAX_RANGES>) -> Result<(), BrokerError>;
+ }
+-#[derive(Debug, Clone, PartialEq, Eq)]
+-pub enum HardwareSignature {
+-    Exact(DeviceId),
+-    DeviceType(DeviceType),
+-}
+-pub trait DriverFactory<const MAX_RANGES: usize> {
+-    fn signature(&self) -> HardwareSignature;
+-    fn instantiate(&self, device: &PlatformDevice) -> Result<(), BrokerError>;
+-    fn activate_matched(&self, bundle: &mut ResourceBundle<MAX_RANGES>) -> Result<(), BrokerError>;
+-}
+ /// Drop bomb enforcing linear consumption of `DriverSession`.
+ ///
+ /// A session is created armed and the bomb is *moved* (never re-armed)
+@@ -57,14 +63,14 @@
+ /// any other drop of a live session is a programming error and aborts the
+ /// process.
+ #[derive(Debug)]
+-struct DropBomb {
++pub(super) struct DropBomb {
+     armed: bool,
+ }
+ impl DropBomb {
+-    fn armed() -> Self {
++    pub(super) fn armed() -> Self {
+         Self { armed: true }
+     }
+-    fn defuse(&mut self) {
++    pub(super) fn defuse(&mut self) {
+         self.armed = false;
+     }
+ }
+@@ -75,27 +81,14 @@
+         }
+     }
+ }
+-// Typestates
+-#[derive(Debug)]
+-pub struct UnprovisionedState;
+-#[derive(Debug)]
+-pub struct ProvisionedState;
+-#[derive(Debug)]
+-pub struct BoundState;
+-#[derive(Debug)]
+-pub struct ActiveState;
+-#[derive(Debug)]
+-pub struct FailedState;
+-#[derive(Debug)]
+-pub struct RevokedState;
+ #[must_use = "DriverSessions must be explicitly revoked via the broker"]
+ #[derive(Debug)]
+ pub struct DriverSession<const MAX_RANGES: usize, S, D = ()> {
+-    id: DeviceId,
+-    bundle: ResourceBundle<MAX_RANGES>,
+-    driver: D,
+-    _state: PhantomData<S>,
+-    bomb: DropBomb,
++    pub(super) id: DeviceId,
++    pub(super) bundle: ResourceBundle<MAX_RANGES>,
++    pub(super) driver: D,
++    pub(super) _state: PhantomData<S>,
++    pub(super) bomb: DropBomb,
+ }
+ impl<const MAX_RANGES: usize, S, D> DriverSession<MAX_RANGES, S, D> {
+     pub fn id(&self) -> DeviceId {
+@@ -107,7 +100,10 @@
+     pub fn driver(&self) -> &D {
+         &self.driver
+     }
+-    fn transition<NewS, NewD>(self, new_driver: NewD) -> DriverSession<MAX_RANGES, NewS, NewD> {
++    pub(super) fn transition<NewS, NewD>(
++        self,
++        new_driver: NewD,
++    ) -> DriverSession<MAX_RANGES, NewS, NewD> {
+         DriverSession {
+             id: self.id,
+             bundle: self.bundle,
+@@ -117,6 +113,19 @@
+         }
+     }
+ }
++use super::error::BrokerError;
++use super::resource::ResourceBundle;
++use crate::platform::device_tree::{DeviceId, DeviceType, PlatformDevice};
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum HardwareSignature {
++    Exact(DeviceId),
++    DeviceType(DeviceType),
++}
++pub trait DriverFactory<const MAX_RANGES: usize> {
++    fn signature(&self) -> HardwareSignature;
++    fn instantiate(&self, device: &PlatformDevice) -> Result<(), BrokerError>;
++    fn activate_matched(&self, bundle: &mut ResourceBundle<MAX_RANGES>) -> Result<(), BrokerError>;
++}
+ pub struct DriverRegistry<'a, const MAX_RANGES: usize, const MAX_DRIVERS: usize> {
+     factories: [Option<&'a dyn DriverFactory<MAX_RANGES>>; MAX_DRIVERS],
+     count: usize,
+@@ -172,9 +181,20 @@
+         None
+     }
+ }
++use super::PlatformManifest;
++use super::authority::{
++    DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity,
++    DmaDomainAuthority, DmaDomainGeneration, DmaDomainId, DmaDomainToken, MemoryDomainId,
++};
++use super::error::BrokerError;
++use super::lifecycle::{ActiveState, BoundState, DeviceLifecycle, ProvisionedState};
++use super::registry::{DriverFactory, DriverRegistry};
++use super::resource::ResourceBundle;
++use super::session::{DriverInstance, DriverSession};
++use crate::platform::device_tree::DeviceId;
+ pub struct DeviceBroker<'a> {
+     manifest: &'a PlatformManifest,
+-    states: [DeviceLifecycle; 512],
++    pub(super) states: [DeviceLifecycle; 512],
+ }
+ impl<'a> DeviceBroker<'a> {
+     pub fn new(manifest: &'a PlatformManifest) -> Self {
+@@ -183,7 +203,7 @@
+             states: [DeviceLifecycle::Unprovisioned; 512],
+         }
+     }
+-    fn find_index(&self, id: DeviceId) -> Result<usize, BrokerError> {
++    pub(super) fn find_index(&self, id: DeviceId) -> Result<usize, BrokerError> {
+         for (i, dev) in self.manifest.devices().enumerate() {
+             if dev.id() == id {
+                 return Ok(i);
+@@ -205,11 +225,7 @@
+         self.states[index] = DeviceLifecycle::Provisioned;
+         let domain_id_val = iommu_id.map_or(1, |u| {
+             let v = u.value() as u64;
+-            if v == 0 {
+-                1
+-            } else {
+-                v
+-            }
++            if v == 0 { 1 } else { v }
+         });
+         let domain_id = DmaDomainId::new(domain_id_val).unwrap();
+         let domain_gen = DmaDomainGeneration::new(1).unwrap();
+@@ -233,8 +249,8 @@
+                 interrupt_route: None,
+             },
+             driver: (),
+-            _state: PhantomData,
+-            bomb: DropBomb::armed(),
++            _state: core::marker::PhantomData,
++            bomb: super::session::DropBomb::armed(),
+         })
+     }
+     pub fn bind_driver<const MAX_RANGES: usize, D>(
+@@ -276,7 +292,7 @@
+                     id: session.id,
+                     bundle: session.bundle,
+                     driver: session.driver,
+-                    _state: PhantomData,
++                    _state: core::marker::PhantomData,
+                     bomb: session.bomb,
+                 })
+             }
+@@ -311,7 +327,7 @@
+                     id: session.id,
+                     bundle: session.bundle,
+                     driver: session.driver,
+-                    _state: PhantomData,
++                    _state: core::marker::PhantomData,
+                     bomb: session.bomb,
+                 })
+             }
+@@ -371,168 +387,3 @@
+         results
+     }
+ }
+-    extern crate std;
+-    use super::*;
+-    use veridian_platform_model::attributes::DeviceCapabilities;
+-    use veridian_platform_model::device_tree::{DeviceType, PlatformDevice};
+-    use veridian_platform_model::interrupt::{InterruptSource, PciBdf};
+-    #[derive(Debug)]
+-    struct MockDriver;
+-    impl<const N: usize> DriverInstance<N> for MockDriver {
+-        fn activate(&mut self, _bundle: &mut ResourceBundle<N>) -> Result<(), BrokerError> {
+-            Ok(())
+-        }
+-    }
+-    #[allow(dead_code)]
+-    #[derive(Debug)]
+-    struct FailingDriver;
+-    impl<const N: usize> DriverInstance<N> for FailingDriver {
+-        fn activate(&mut self, _bundle: &mut ResourceBundle<N>) -> Result<(), BrokerError> {
+-            Err(BrokerError::DriverActivationFailed)
+-        }
+-    }
+-    #[test]
+-    fn test_lifecycle_success() {
+-        let mut manifest = PlatformManifest::new();
+-        let id = DeviceId::platform(0, 42);
+-        let bdf = PciBdf::new(0, 0, 0, 0).unwrap();
+-        manifest
+-            .register_device(PlatformDevice::new(
+-                id,
+-                DeviceType::Generic(0),
+-                DeviceCapabilities::from_bits(0),
+-                InterruptSource::PciMsi { bdf, message: 0 },
+-            ))
+-            .unwrap();
+-        let mut broker = DeviceBroker::new(&manifest);
+-        // 1. Provision
+-        let prov_session = broker.provision_device::<4>(id).expect("provision failed");
+-        assert_eq!(
+-            broker.states[broker.find_index(id).unwrap()],
+-            DeviceLifecycle::Provisioned
+-        );
+-        // 2. Bind
+-        let bound_session = broker
+-            .bind_driver(prov_session, MockDriver)
+-            .map_err(|(e, _)| e)
+-            .expect("bind failed");
+-        assert_eq!(
+-            broker.states[broker.find_index(id).unwrap()],
+-            DeviceLifecycle::Bound
+-        );
+-        // 3. Activate
+-        let active_session = broker
+-            .activate_device(bound_session)
+-            .map_err(|(e, _)| e)
+-            .expect("activate failed");
+-        assert_eq!(
+-            broker.states[broker.find_index(id).unwrap()],
+-            DeviceLifecycle::Active
+-        );
+-        // 4. Revoke
+-        broker.revoke_device(active_session).expect("revoke failed");
+-        assert_eq!(
+-            broker.states[broker.find_index(id).unwrap()],
+-            DeviceLifecycle::Revoked
+-        );
+-    }
+-    // Testing DB-3 DriverRegistry
+-    struct GoodFactory;
+-    impl<const N: usize> DriverFactory<N> for GoodFactory {
+-        fn signature(&self) -> HardwareSignature {
+-            HardwareSignature::DeviceType(DeviceType::Generic(0))
+-        }
+-        fn instantiate(&self, _device: &PlatformDevice) -> Result<(), BrokerError> {
+-            Ok(())
+-        }
+-        fn activate_matched(&self, _bundle: &mut ResourceBundle<N>) -> Result<(), BrokerError> {
+-            Ok(())
+-        }
+-    }
+-    struct FailingInstantiateFactory;
+-    impl<const N: usize> DriverFactory<N> for FailingInstantiateFactory {
+-        fn signature(&self) -> HardwareSignature {
+-            HardwareSignature::Exact(DeviceId::platform(0, 100))
+-        }
+-        fn instantiate(&self, _device: &PlatformDevice) -> Result<(), BrokerError> {
+-            Err(BrokerError::DriverInstantiationFailed)
+-        }
+-        fn activate_matched(&self, _bundle: &mut ResourceBundle<N>) -> Result<(), BrokerError> {
+-            Ok(())
+-        }
+-    }
+-    #[test]
+-    fn test_bootstrap_devices() {
+-        let mut manifest = PlatformManifest::new();
+-        manifest
+-            .register_device(PlatformDevice::new(
+-                DeviceId::platform(0, 42),
+-                DeviceType::Generic(0),
+-                DeviceCapabilities::from_bits(0),
+-                InterruptSource::PciMsi {
+-                    bdf: PciBdf::new(0, 0, 0, 0).unwrap(),
+-                    message: 0,
+-                },
+-            ))
+-            .unwrap();
+-        manifest
+-            .register_device(PlatformDevice::new(
+-                DeviceId::platform(0, 100),
+-                DeviceType::Generic(1),
+-                DeviceCapabilities::from_bits(0),
+-                InterruptSource::PciMsi {
+-                    bdf: PciBdf::new(0, 0, 0, 0).unwrap(),
+-                    message: 0,
+-                },
+-            ))
+-            .unwrap();
+-        let mut registry = DriverRegistry::<4, 2>::new();
+-        let good = GoodFactory;
+-        let fail = FailingInstantiateFactory;
+-        registry.register(&good).unwrap();
+-        registry.register(&fail).unwrap();
+-        let mut broker = DeviceBroker::new(&manifest);
+-        let sessions = broker.bootstrap_devices(&registry);
+-        assert!(
+-            sessions[0].is_some(),
+-            "Generic device should be bootstrapped"
+-        );
+-        assert!(
+-            sessions[1].is_none(),
+-            "Failing instantiation should rollback and return None"
+-        );
+-        assert_eq!(broker.states[0], DeviceLifecycle::Active);
+-        assert_eq!(broker.states[1], DeviceLifecycle::Revoked);
+-        // Roll back every bootstrapped session before the array goes out of
+-        // scope: dropping a live Active session would trip the Drop bomb.
+-        for session in sessions.into_iter().flatten() {
+-            let _ = broker.revoke_device(session);
+-        }
+-    }
+-    #[test]
+-    fn test_drop_bomb_panics_on_unrevoked_drop() {
+-        let mut manifest = PlatformManifest::new();
+-        let id = DeviceId::platform(0, 77);
+-        manifest
+-            .register_device(PlatformDevice::new(
+-                id,
+-                DeviceType::Generic(0),
+-                DeviceCapabilities::from_bits(0),
+-                InterruptSource::PciMsi {
+-                    bdf: PciBdf::new(0, 0, 0, 0).unwrap(),
+-                    message: 0,
+-                },
+-            ))
+-            .unwrap();
+-        let mut broker = DeviceBroker::new(&manifest);
+-        let session = broker.provision_device::<4>(id).expect("provision failed");
+-        // Dropping a live session must abort via the Drop bomb.
+-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+-            drop(session);
+-        }));
+-        assert!(
+-            result.is_err(),
+-            "dropping an unrevoked DriverSession must panic"
+-        );
+-    }
+-}

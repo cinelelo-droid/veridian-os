@@ -1,0 +1,73 @@
+# r30-rev — Phase 30 internal adversarial + fidelity review lane
+#
+# Tasking: PLAN-PHASE30.md row 30-rev — review the merged Phase-30 diff
+#   (cf7216e..HEAD @ f3de848) across the eight axes: door evidence vs
+#   claim class + A-29-1 door semantics vs A-29-1-DRAFT; DQ-30-1(b)
+#   relocation correctness (SVME rides the move); A-30-2 interval tracker
+#   + prefix-commit adversarial; BLK-CONF v2 additive-only vs
+#   d3_contract.rs (P30-R7); boot builders vs boot.rst/ACPI 6.5;
+#   VBRIDGE-CONTRACT vs shared/vbridge_contract.rs; 29.7 corrective
+#   re-verify in merge context; 30.6 honesty (r30-k executable-shaped,
+#   carries, ABI allocated-rows append, doc tails, named-exit gate).
+#
+# Base: origin/hoplite/parion-f1e092d0 @ f3de848. Branch p30/rev.
+# Read-only: no kernel/init/conformance code touched — the report is the
+# deliverable. One commit `phase30 30-rev:`.
+
+## Steps performed
+
+git fetch origin
+git checkout -b p30/rev origin/hoplite/parion-f1e092d0        # f3de848
+git diff cf7216e..HEAD --stat                               # 144 files, log-dominated
+git diff cf7216e..HEAD --stat -- kernel/src                 # P30-R2 gate:
+#   exactly the five in-scope files (vm.rs +915, svm.rs +258 incl. merged
+#   29.7 lane, space.rs +184, abi.rs +69, mod.rs +57)
+# per-file reads: vm.rs (GmemMapping/map_range/unmap_4k/unwind/provision/
+#   regs dispatch), svm.rs (set_guest_boot_real_mode incl. EFER_SVME),
+#   space.rs (gmem_map_range walk, vcpu_regs latch, unmap_frame_translations,
+#   [TEARDOWN] prints), mod.rs dispatch arms, abi.rs/syscall_abi.rs twins,
+#   libveridian wrappers, vmm_smoke/src/{main.rs,boot/*}, BOOT-SPEC.md,
+#   A-29-1-DRAFT.md, VBRIDGE-CONTRACT.md, vbridge_contract.rs, loader.rs
+#   (29.7c diff 478203d..fc4233f), conformance/blk expected/ + cases.rs,
+#   tools/run-r30-{1,2,6}-tcg.sh, run-blk-conf-tcg.sh, logs r30-{1,2,5,6}
+#   + r30-k/NOTES.md, docs/ring0 tails, pins r30_{1,2,3,4,6} + r29_2 delta
+xxd kernel/payloads/linux/bzImage                            # payload bytes
+#   re-derived vs BOOT-SPEC §1 — every field true (setup_sects=29,
+#   0x201=0x6A→hdr_end 0x26C, HdrS, version 0x020F, code32_start 0x100000,
+#   xloadflags 0x3B, cmdline_size 2047, len 10342208)
+md5sum kernel/logs/r30-5/*/blk-conf-table.r*.txt conformance/blk/expected/native-tcg.txt
+#   -> all 6 extracted tables byte-identical to the pinned expectation
+#      (run earlier this lane; PASS/FAIL rows incl. pinned FAIL verified)
+grep -n markers vs kernel/logs/r30-{1,2,6}/*-tcg.log        # all chains
+#   land verbatim: 18-marker (r30-1), 23-marker (r30-2 incl. frames=976
+#   mapped=976 intervals=2 + overlap ERR line on wire), 35-marker (r30-6
+#   incl. inject accepted/refused, teardown masks 0x0, quarantine expected)
+grep -rn "booted" kernel/src/{vm.rs,arch/x86_64/svm.rs,cap/space.rs}  # none
+
+## Host gates (re-run on this lane's tree)
+
+cargo check -p veridian-kernel --target x86_64-unknown-none   # green
+#   (from repo cwd — .cargo/config.toml supplies build-std)
+(cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib)
+#   1812/0/19 — matches the recorded 30.6 head count exactly
+#   (cd /tmp avoids the repo-root .cargo/config.toml build-std profile —
+#   the per-29.2-sidecar convention)
+
+## Verdict
+
+SOUND — 0 critical / 0 major / 0 minor / 10 notes.
+No code defects. Notes: N1 "14 frame-held GPRs" miscount (15 actual) ×4
+sites; N2 VBRIDGE doc attributes signature to PROPOSED merge 4daad66
+(ratification = e1887bf); N3 vbridge_contract.rs header still
+"PROPOSED"; N4 BLK-CONF banner still "v1" on the 21-case table; N5
+vcpu_regs wrapper doc "unchanged reg_id" vs kernel's RDX=0 on writes;
+N6 interior unmap under full tracker refuses → dying frame retained
+(fail-closed, pinned) — Phase-31+ carry candidate; N7 bzImage parser
+accepts ≥2.00 but accessors assume 2.15 layout; N8 r30_4 token-bijection
+pins don't bind numeric op values/min-payload column (manually verified);
+N9 AD3 DQ-LDD-4 still says Buildroot (payload is Alpine; correction
+recorded elsewhere — ratified doc awaits amendment); N10 cosmetic serial
+interleave mid-marker in r30-2 log.
+Full finding list + per-ledger-row audit:
+REVIEW-INTERNAL-PHASE30-2026-09-20.md.

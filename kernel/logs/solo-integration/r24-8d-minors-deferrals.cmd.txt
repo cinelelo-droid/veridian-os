@@ -1,0 +1,120 @@
+timestamp=2026-09-19T09:30:00Z
+runner=devin-corrective-lane (branch p24/l-minors-followups off hoplite/parion-f1e092d0 @ 19effdd)
+step=24.8d — minors + documented deferrals sweep (adv-F-5 + 25.10/25.5 deferrals)
+sources=REVIEW-EXTERNAL-PHASE24-ADVERSARIAL-2026-09-19.md (F-5 + notes), PLAN-PHASE25.md 25.5/25.10 sidecars
+
+Item 1 — adv-F-5 inventory::fill() silent truncation (decision: option (a)):
+  shared/src/inventory.rs: InvDevice._reserved -> `overflow` bitmask
+  (INV_DEV_MMIO_TRUNCATED=1<<0, INV_DEV_IRQ_TRUNCATED=1<<1);
+  InventoryPage header gains dropped_devices/dropped_authorities after
+  authority_count (24+16*88+8*16=1560B); resolve() fails closed —
+  dropped_authorities denies ns-2 claims, dropped_devices denies device
+  claims, rec.overflow denies that record (per-kind/per-record scoping,
+  declared-class claims still resolve when only the sibling counter is
+  set). INVENTORY_VERSION 1->2 (init's `version == INVENTORY_VERSION`
+  check tracks the shared const — no drift). (b) refuse-to-publish
+  rejected: a boot-time panic on authored firmware data is the wrong
+  polarity vs a typed resolution denial.
+  kernel/src/loader/inventory_fill.rs (NEW, #[path]-mountable):
+  fill_inventory_page filters the publishable set (ns-1 platform +
+  seg-0 PCI) BEFORE the 16-record capacity check, counts
+  saturating dropped_* and continues, marks entry.overflow on
+  per-record MMIO/IRQ overflow, const-asserts
+  MAX_MMIO_WINDOWS<=INVENTORY_MAX_MMIO (4==4),
+  MAX_IRQ_SOURCES<=INVENTORY_MAX_IRQ (2==2),
+  MAX_AUTHORITY_RECORDS<=INVENTORY_MAX_AUTHORITIES (8==8) — the per-
+  record/authority axis is structurally unreachable today; only the
+  512-slot tree vs 16-record page can drop. IRQ reconciliation: the
+  claim installs one ClaimSlot::Interrupt per declared LegacyIsaLine
+  (space.rs:2363-2394, other lane — text pin only), so the page bound
+  MUST cover the record's full declared set; the bound tie makes
+  under-publication unreachable and the overflow bit guards drift.
+  loader/inventory.rs fill() delegates under
+  r02b-i1-logical-topology; non-topology stub kept.
+  compile-time fixups: ddenv.rs:327 + r24_6a.rs literals migrated
+  `_reserved:0` -> `overflow:0` (CRLF preserved byte-exact).
+
+Item 2 — 25.10 deferral, post-program IommuIrState republish
+  (decision: authorized append/update seam — a bounded overlay):
+  The frozen tree's ir was always absent(): apply_dmar_inventory
+  (r02a1 freeze) precedes iommu::program. Seam: REPUBLISHED_UNIT_IR
+  (MAX_IR_REPUBLISH=8) Mutex overlay beside the frozen units array;
+  DeviceTree::republish_unit_ir(id, ir) validates id resolves in THIS
+  tree (NodeNotFound otherwise — no phantom records), updates in place
+  (re-republish replaces, not duplicates), capacity-fails closed.
+  iommu_unit() — the gate-facing read — copies the record then shadows
+  `ir` from the overlay. Nothing un-frozen.
+  wiring.rs: JOINED_DMAR_UNITS records (register_base, IommuUnitId) at
+  each successful join_iommu_inventory registration;
+  republish_dmar_unit_ir() walks it -> ir_state_for_unit(base) ->
+  republish onto PHASE2_STATE (returns 0 pre-install). iommu::program
+  calls it at the epilogue under r02b-i1-logical-topology with a
+  serial count line.
+  sid provision decision: program_blocked_domains notes each enabled
+  Intel unit's DECLARED-SCOPE source-ids into unit.ir once
+  program_blocked_unit succeeds — the direct-mapped IRTE table sized
+  itself from that scope set so every noted sid has a committable
+  slot; sids lacking a slot are skipped (unreachable), a full
+  provision set logs rather than over-claims. This is the provision
+  record per unprogram_device_irte's docs ("the provision record the
+  §5.1 attach gate reads"); attach-time note_sid stays idempotent.
+  Include_all-only devices not in declared scopes stay denied — fail
+  closed.
+
+Item 3 — 25.10 deferral, virtio::handoff entry.iommu_domain G3
+  coherence (decision: stamp on attach, never clear):
+  handoff::set_iommu_domain_for_bdf(bdf, domain) stamps every active
+  entry whose bdf matches; attach_and_program_device (iommu/mod.rs)
+  calls it after the hardware-program leg succeeds, cfg(virtio).
+  Attach-before-registration (G3 selftest ordering) is a no-op — the
+  explicit set_iommu_domain still stamps post-registration
+  (boot_selftest.rs:276). Re-attach re-stamps; detach never clears —
+  mirrors DmaDomainObject.iommu_domain so revoke_device can still
+  unmap via e.iommu_domain. syscall/mod.rs readers
+  (:4447/:5228/:5275) audited: all consume entry.iommu_domain and now
+  observe the real DID; behavior unchanged.
+
+Item 4 — 25.5 deferral, virtio-unmap epilogue flush (decision: DO —
+  small + disjoint):
+  New iommu::flush_iotlb_domain(domain) wrapper ->
+  SMOKE_MANAGER.flush_iotlb_domain (the P25-R4 domain-scoped
+  InvalidatePlan — Intel descriptors name the DID). SYS_VIRTIO_DMA_UNMAP
+  epilogue switched from domain-less global flush_domain_iotlb() to it.
+  CROSS-LANE TOUCH (flagged): kernel/src/syscall/mod.rs — one call site
+  + comment inside the SYS_VIRTIO_DMA_UNMAP #[cfg(iommu-program)] block;
+  outside the INTERRUPT arms. Global wrapper retained for callers
+  holding no DID.
+
+Commands + results:
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    [default]                                        => 0 errors
+    --features r02b-i1-logical-topology              => 0 errors
+    --features iommu                                 => 0 errors
+    --features iommu-program                         => 0 errors
+    --features pci-program                           => 0 errors
+    --features virtio                                => 0 errors
+    --features iommu-program,r02b-i1-logical-topology=> 0 errors
+    --features pci-program,r02b-i1-logical-topology  => 0 errors
+  cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke
+    --target x86_64-unknown-none                     => green
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test
+    --manifest-path kernel/tests/r01a-host/Cargo.toml
+    => 1463 lib pass / 0 fail / 19 ignored + 19 doctests pass
+       (1482 total incl. doctests; baseline >=1448; zero regressions)
+    15 r24_8d pins: >16-device drop + fail-closed resolve, exact-fit,
+    unclaimable-skip, per-record overflow, per-kind scoping,
+    published-IRQ==installed-IRQ, bound ties/version/size,
+    republish seam (absent default / shadow+update / unknown-id /
+    absent-republish), wiring+attach-stamp+unmap-flush source pins.
+
+Owned files touched: shared/src/inventory.rs,
+  kernel/src/loader/{inventory.rs,inventory_fill.rs(new),mod.rs},
+  kernel/src/platform/{device_tree.rs,wiring.rs},
+  kernel/src/iommu/mod.rs, kernel/src/virtio/handoff.rs,
+  kernel/tests/r01a-host/{lib.rs,r24_8d.rs(new)}.
+Cross-lane file touches: kernel/src/syscall/mod.rs (item 4, one call
+  site — flagged); shared/src/ddenv.rs:327 (field rename follow-through,
+  literal only); kernel/tests/r01a-host/r24_6a.rs (literal-only).
+Other-lane files NOT touched: cap/space.rs, syscall INTERRUPT arms,
+  abi.rs, ioapic.rs, device_tree push_irq_source, sched/.
+No STOP, no deferral remained open.

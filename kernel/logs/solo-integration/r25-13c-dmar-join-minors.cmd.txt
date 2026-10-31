@@ -1,0 +1,101 @@
+# r25-13c-dmar-join-minors — Phase 25.13c corrective lane (audit F-7/F-8/F-9)
+# Base: hoplite/parion-f1e092d0 @ da93d9b. Branch: p25/o-dmarjoin-minors.
+# Findings from REVIEW-INTERNAL-PHASE25-2026-09-19.md; architect rulings
+# binding. Owned regions: device_tree.rs register_iommu/DeviceScope,
+# intel_vtd.rs scope_to_bdf/VtdRegs::map.
+# Output: the canonical DMAR shape (INCLUDE_ALL + scoped DRHDs) joins;
+#   non-PCI scope kinds mint no Bdf; bridge scopes claim their covered
+#   bus; VtdRegs maps a capability-sized window with fail-closed
+#   coverage guards.
+
+## Steps performed
+
+# 1. F-7 — register_iommu over-deny (device_tree.rs):
+#    DeviceScope::specificity() ranks Exact(2) > PciBus(1) >
+#    PciSegment/PlatformNamespace(0). Registration rejects only
+#    same-specificity overlap between two units — same-rank overlaps
+#    are always identical coverage (genuine ambiguity, fail closed);
+#    cross-rank overlap is always containment — the canonical
+#    PciSegment + PciBus/Exact DMAR shape now JOINS.
+#    resolve_device_iommu picks the unit owning the MOST specific
+#    covering scope — the same scoped>wild precedence the manager's
+#    iommu/scope.rs resolve_covering applies, so inventory and
+#    manager agree on ownership. Same-rank coverage on two units is
+#    unreachable post-registration, so the max pick is tie-free.
+
+# 2. F-8 — scope_to_bdf phantom BDFs (intel_vtd.rs, iommu/mod.rs,
+#    iommu/scope.rs):
+#    scope_to_bdf minted a Bdf for EVERY scope kind — a type-3
+#    IOAPIC/HPET scope could Scoped-claim a real PCI device at its
+#    bdf, and a bridge scope minted the bridge's own devfn while real
+#    bridged devices fell to Uncovered.
+#    Replaced by dmar_scope_claim: ENDPOINT -> Device(Bdf) into
+#    scope_devices; BRIDGE -> Bus(scope.bus) into a new bounded
+#    scope_buses list (a bus's 256-devfn coverage cannot fit
+#    MAX_IOMMU_UNIT_SCOPES=32 device entries, so bus claims ride a
+#    dedicated u8 list); any other kind -> None — mirrors
+#    wiring::dmar_scope_to_firmware dropping non-endpoint scopes.
+#    UnitScope gains buses; ScopeClass::Bus at rank 1 (Scoped 2 >
+#    Bus 1 > Wild 0) mirrors the inventory lattice; resolve_covering
+#    ranks claims and ties at the best rank stay Conflicting.
+#    write_blocked_root_table's covered check and enable_unit_ir's
+#    max_sid honor bus claims (bus claim => dev31/fn7 sized).
+
+# 3. F-9 — VtdRegs::map single-page assumption (intel_vtd.rs,
+#    intel_caps.rs):
+#    intel_caps::register_block_len(cap, ecap) = max(FRO*16+NFR*16,
+#    IRO*16+16) — the required MMIO window; FRO/IRO are 10-bit so the
+#    block can need 5 pages (QEMU's unit: FRO=0x22 -> 0x220, IRO=0xf ->
+#    0xf0, fits page 0 — the single-page map was latent, not wrong).
+#    VtdRegs follows the spec bootstrap order: map page 0, read
+#    CAP/ECAP (both live on page 0), extend_window() to
+#    register_block_len bytes; `mapped` tracks the covered extent.
+#    covers(offset, len) gates every capability-derived access —
+#    iva_offset..+16 in run_invalidate_plan, frcd offsets in
+#    program_blocked_unit/read_fault_regs/drain_unit_faults — a caps
+#    snapshot disagreeing with the map refuses rather than touching
+#    out-of-window MMIO. ptr() debug_asserts the window.
+
+# 4. Cross-region touches (flagged for other lanes):
+#    - iommu/mod.rs: IommuUnit.scope_buses field + add_scope_bus +
+#      as_scope wiring (n-attachfix owns map_iova/attach — disjoint).
+#    - intel_caps.rs: additive register_block_len fn only — no
+#      extractor changes (encfix audits the file; cap_nfr's u8 range
+#      can't represent NFR=256 — noted, left to that lane).
+#    - intel_vtd.rs: write_blocked_root_table + enable_unit_ir hunks
+#      sit outside encfix's GCMD region and n-attachfix's detach legs.
+#    - device_tree.rs: resolve_device_iommu rewrite shares the file
+#      with n-attachfix's attach_verdict region (560–592) — disjoint.
+
+# 5. Host pins (r25_13c.rs, 14 tests): include-all+scoped join with
+#    precedence; bus+endpoint join; same-specificity rejections
+#    (segment/bus/exact); disjoint + cross-segment joins; specificity
+#    lattice; canonical 3-unit DMAR; bridge bus claims + Bus-rank
+#    resolution + same-bus conflict; source pins on the
+#    dmar_scope_claim shape and VtdRegs window; register_block_len
+#    QEMU-fitting vs out-of-page FRO/IRO sizing.
+#    3 stale over-deny pins re-pointed to the F-7 contract
+#    (pm3_device_tree overlapping/namespace tests, ownership_iommu
+#    negative_overlapping_scope_rejected) — cross-rank now joins,
+#    same-rank still rejects.
+
+## Verification (from the workorder)
+
+# cargo check -p veridian-kernel --target x86_64-unknown-none
+#   -> Finished (455 warnings, preexisting class).
+# cargo check -p veridian-kernel --target x86_64-unknown-none \
+#     --features {r02b-i1-logical-topology,iommu,iommu-program,pci-program}
+#   -> Finished, all four tiers.
+# cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+#     --target x86_64-unknown-none
+#   -> Finished.
+# cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+#     --manifest-path .../kernel/tests/r01a-host/Cargo.toml
+#   -> 1486 passed / 0 failed / 19 ignored (baseline 1471 + 14 r25_13c
+#      pins + 1 net from re-pointed stale pins). Zero regressions.
+
+## Commits
+
+# 525ec99  phase25 25.13c: F-7 register_iommu scoped>wild precedence
+# 7f4818f  phase25 25.13c: F-8 DMAR scope classification
+# a1c490d  phase25 25.13c: F-9 capability-sized VtdRegs MMIO window

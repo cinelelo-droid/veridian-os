@@ -1,0 +1,82 @@
+# uart-rx — corrective for the TCG smoke gate's first live catch
+# (BOOT-FAIL `probes-unanswered` on tip): guest UART RX starved by a
+# bootcheck elevated yield-park. Fix in bootcheck/src/gauntlet.rs.
+# lane: corr/uart-rx off hoplite/parion-f1e092d0 (head 44d76cdb)
+
+TIMESTAMP: 2026-09-28T04:07Z
+RUNNER: devin (session devin-81287a8183f94e5197e60d9beede5661)
+BASE: hoplite/parion-f1e092d0 @ 44d76cdb3cbb (merge-base at branch time)
+BRANCH: corr/uart-rx
+COMMITS: uart-rx: ×N
+SCOPE: bootcheck/src/gauntlet.rs (park_at_ambient demote-before-park +
+       42 terminal-park call sites, bounded registry-lookup retry
+       rendezvous, Phase-9 ambient demote),
+       kernel/tests/r01a-host/src/r_uart_rx.rs (5 tests),
+       lib.rs MODS/ROWS/END + census:gauntlet_park_at_ambient_sites,
+       docs/tracku/TCG-GATE.md status (regression caveat -> RESOLVED),
+       TRACK-U-NATIVE-USERLAND.md row at END.
+       Re-aims: r_u22 + r_u24 park-arm pins, r_tcg_gate END-decl hatch,
+       r_audit_merge4 central-table user census 71 -> 72.
+
+VERDICT: root cause guest-side, fixed at the mechanism. Bootcheck's
+       sender_loop elevates to pri 140; a `loop { yield_now() }` park
+       at 140 never releases the CPU under strict-priority pick, so
+       the `[init-tx] registry lookup returned failure` fail-path
+       parked elevated and starved every ambient-128 thread — the
+       console IRQ4/RX drain included — leaving injected UART bytes
+       undrained in the guest FIFO (probes-unanswered, rx_silent).
+       Proven live: gdb demote of the parked thread 140->128 un-wedges
+       the box instantly; an injected byte then completes
+       irq4 -> drain -> echo -> probe answer. Not QEMU-side.
+       The lookup itself raced the spawn settle (a yield-settle at 140
+       gives spawned 128-pri twins zero CPU); now a bounded retry
+       rendezvous whose recv hands the ambient band real CPU.
+
+GATES:
+  1. host suite r01a-host (cd /tmp, RUST_MIN_STACK=16777216,
+     R01A_HOST_REPO_ROOT=<wt>) — tail below
+  2. tools/check-abi-freeze.sh — FAIL, PREEXISTING on base
+     (identical on clean 44d76cdb worktree; merged-history drift,
+     zero lane bytes) — tail below
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     ×4 profiles (default, virtio, bringup-self-tests, iommu-program)
+     + shared/shell/userland_rt/assistant/init/registry/bootcheck —
+     tails below
+  4. crate tests: veridian-vfs-core, microtensor-core,
+     microtensor-kv-cache — tails below
+  5. tools/check-boot-smoke.sh — TCG gate PASS on tip (verbatim below)
+
+=== verbatim: r01a-host --lib tail ===
+test result: ok. 6279 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.79s
+
+=== verbatim: tools/check-abi-freeze.sh tail ===
+FAIL: 5 of 34 manifest-touching commit(s) carry uncovered drift
+(PREEXISTING on base — identical FAIL reproduced on a clean 44d76cdb
+worktree: the uncovered-drift commits are merged history
+(47580f02/cb87203c/8855d0f3/f4260c71/5034c8e9, none touched by this
+lane); the lane adds zero ABI-surface drift — gauntlet.rs, pins, doc,
+ledger, sidecar only.)
+
+=== verbatim: cargo check tails ===
+=== veridian-kernel default                Finished (core future-incompat note only)
+=== veridian-kernel --features virtio      Finished (same)
+=== veridian-kernel --features bringup-self-tests  Finished (same)
+=== veridian-kernel --features iommu-program       Finished (same)
+=== veridian-shared/shell/userland_rt/assistant/init/registry/bootcheck
+    all Finished `dev` profile; init 1 warning, bootcheck 2 warnings
+    (preexisting: payload_shell shell_c2p unused, payload_console
+    CONSOLE_FONT_DATA_RAW dead — neither file touched by this lane)
+
+=== verbatim: crate tests ===
+=== veridian-vfs-core      test result: ok. 1191 passed; 0 failed (+1 doctests ok)
+=== microtensor-core       test result: ok. 63 passed; 0 failed
+=== microtensor-kv-cache   test result: ok. 15 passed; 0 failed
+
+─── gate 5 tail (TCG boot smoke, ./tools/check-boot-smoke.sh) ───────
+[check-boot-smoke] booting under TCG (log: /home/ubuntu/repos/veridian-os/target/runs/boot-smoke-20260928-035805/serial.log)
+[check-boot-smoke] fed LF to console evidence client (closes the READ-poll epoch)
+[check-boot-smoke] UART claimed — switching to UART-direct evidence set
+[check-boot-smoke] probes injected: ls, ps
+qemu-system-x86_64: terminating on signal 15 from pid 93526 (bash)
+[check-boot-smoke] qemu stop reason: markers-complete (mode: claimed)
+[check-boot-smoke] PASS — boot smoke markers verified (mode=claimed), no forbidden lines

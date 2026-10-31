@@ -1,0 +1,60 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: b216909b (rev/w1-vmx-exec-kvm tip; lane base feat/w1-vmx-exec-kvm @ 1bffec48)
+BRANCH: corr/w1-vmx-exec-kvm
+VERDICT: REVISE findings closed — F-W1-vmx-exec-kvm-1 (M) fixed at source
+         (VMX_RUN_GATE BSP-wide serialization spans the whole per-BSP VMX
+         session window in vcpu_run) and re-evidenced under KVM nested-VMX
+         (corr-arm CHAIN_EXEC 43/43 in order); F-2 (m) payload disclosure
+         landed in the lane doc; all three nits closed (8-tests cell,
+         sidecar tail re-derived, d-W1KVM-1 panic serial committed). Both
+         review defect pins go green on this head. Expected-red census
+         cells only — END decl/END row await the integrator's batch.
+SCOPE: kernel/src/arch/x86_64/vmxrun.rs (+VMX_RUN_GATE, +module-doc
+       bullet), docs/tracku/W1_VMX_EXEC_KVM.md (payload disclosure +
+       panic-log citation), docs/reviews/REVIEW-W1-VMX_EXEC_KVM.md (corr
+       addendum), TRACK-U-NATIVE-USERLAND.md (8-tests cell + END row),
+       pins r_corr_w1_vmx_exec_kvm.rs, lib.rs END decl, lane sidecar
+       tail re-derived, kernel/logs/kvm-vmx-exec/{corr-arm,d-w1kvm1-panic}
+       evidence.
+
+ENV PROBE:
+  /dev/kvm present+rw; grep -c vmx /proc/cpuinfo = 16 (nested=Y);
+  QEMU 6.2.0 + OVMF + mtools; host INTEL XEON PLATINUM 8559C.
+
+LEGS (committed serial logs, both KVM-Intel):
+  corr-arm re-evidence (this head, VMX_RUN_GATE in the arm):
+  RUN_ROOT=kernel/logs/kvm-vmx-exec/corr-arm \
+    bash tools/run-w1-vmx-kvm.sh --expect exec --timeout 120
+    -> [OK] CHAIN_EXEC chain complete (43 markers in order)
+       [PASS] w1-vmx-kvm exec leg — KI-1 vmlaunch marker chain + KI-6
+       traversal Cpuid->Io->Msr->Msr->Npf->Halt decoded through the 41.2
+       contract, live-VMCS §9 teardown on KVM nested-VMX, serialized arm
+  d-W1KVM-1 panic reproduction (scratch worktree, deadline reverted to
+  LegacyBootstrapDeadline::new(100_000), same -smp 4 KVM shape):
+  RUN_ROOT=kernel/logs/kvm-vmx-exec/d-w1kvm1-panic \
+    bash tools/run-w1-vmx-kvm.sh --expect exec --timeout 120
+    -> KERNEL PANIC verbatim: [SMP] post-INIT AP timeout is terminal
+       (smp.rs:1239), "Timeout booting AP Core 1! Diagnostic flag: 5"
+       — backs the lane doc's twice-observed claim with a committed
+       failing serial
+
+GATES:
+  bash tools/check-abi-freeze.sh
+    -> PASS (bound proof @ 3bb2feb4a4e3) + PASS frozen surface identical — rc=0
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    --features ""        -> Finished dev profile — rc=0
+    --features virtio    -> rc=0
+    --features bringup-self-tests -> rc=0
+    --features iommu-program      -> rc=0
+  cargo check -p veridian-kernel --features hypervisor-vmx -> rc=0
+  Scoped host pins:
+    cargo test --manifest-path .../r01a-host/Cargo.toml --lib w1kvm
+    -> 4 passed; 0 failed (both defect pins green on this head)
+    --lib r_corr_w1_vmx_exec_kvm -> 8 passed; 0 failed
+  Host suite (cd /tmp, RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT set):
+    cargo test --manifest-path .../r01a-host/Cargo.toml --lib
+    -> 6356 passed; 530 failed; 19 ignored
+    EXPECTED-RED class only: every failure is an integrator-batched
+    census cell — END-decl/END-row admission for the corr decl/row,
+    TRACK-U rows 443->444 cells, kernel/src recount drift. No r41_1
+    pin red; no semantic assertion red.

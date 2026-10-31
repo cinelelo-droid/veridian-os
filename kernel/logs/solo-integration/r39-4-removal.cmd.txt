@@ -1,0 +1,262 @@
+# r39-4 — THE REMOVAL sidecar (Phase 39.4 lane, H+T)
+# Branch p39/4-removal off hoplite/parion-f1e092d0 (base head fc2da91).
+# The Phase-7-era in-kernel device-model set is removed from Ring 0;
+# mechanism survives per P39-R2. Host + TCG evidence only — no guest
+# executes (DQ-29-1's bound stands; TCG is emulation, never silicon).
+
+## The removal set — verdict rows per surface
+
+* `kernel/Cargo.toml` — REMOVED features: guest-control,
+  linux-guest-debug, linux-guest-embedded-payload,
+  hypervisor-linux-smoke, hypervisor-smoke (DQ-39-2(a)
+  removed-with-the-era). KEPT: hypervisor, hypervisor-common,
+  hypervisor-svm, hypervisor-vmx (+ every non-hypervisor feature).
+* `kernel/src/guest_control/` — REMOVED WHOLE (5 files: mod.rs,
+  state.rs, wire.rs, fuzz_harness.rs, wire-registry.toml; 16,823
+  lines measured at the removal checkout — the plan's 16,576 was the
+  earlier inventory snapshot). Retired-named: 84 #[cfg(test)] unit
+  tests (wire.rs 20, state.rs 63, fuzz_harness.rs 1, mod.rs 0).
+  The SplitMix64 + corpus-case mining landed domain-side in 39.3
+  (conformance/fuzz/) before this removal — the transfer record
+  survives; the module does not.
+* `kernel/build.rs` — REMOVED (159 lines; the whole file was the
+  embedded-payload generator). Cargo.toml carried no `build=` key —
+  deletion is the clean shape.
+* `kernel/src/main.rs` — REMOVED: `guest_control` module decl,
+  hypervisor-linux-smoke dispatch arm, hypervisor-smoke arm, all
+  linux-guest-* feature arms; the probe gate simplified to
+  `#[cfg(feature = "hypervisor")]` (1773 -> 1716).
+* `kernel/src/arch/x86_64/hypervisor/mod.rs` — REMOVED:
+  launch_smoke_guest + launch_linux_guest_smoke and all four
+  cfg-gated launch_*_smoke_guest arms (152 -> 97). KEPT-mechanism:
+  probe_auto / select_backend / probe_{svm,vmx}_backend.
+* `kernel/src/arch/x86_64/svm.rs` — REMOVED: the smoke island
+  (SvmSmokeGuest, SvmExitSnapshot, SvmSmokeObserved, SvmIoioExit),
+  SvmInitReport, SvmHost.vmcb + ensure_vmcb, SvmPage.fill +
+  copy_from (sole users were the removed guests), VmcbPage
+  minimal_flat/protected_flat32/log_smoke_entry_state, the
+  contiguous launch block (init_bsp_svm, prepare_vmcb_{minimal,
+  synthetic}_smoke, launch_smoke_guest, launch_linux_guest_smoke,
+  run_svm_smoke_guest, handle_svm_{cpuid,ioio,npf}_exit,
+  advance_svm_guest_rip_verified), read_tsc, dead SvmError variants,
+  and every SMOKE_/LINUX_/UART/PIC/PIT/CMOS/PS2/PC_SPEAKER/
+  PCI_CONFIG/ACPI_PM const (4160 -> 1604).
+* `kernel/src/arch/x86_64/vmx.rs` — REMOVED: SMOKE_/LINUX_*
+  consts+statics, MOCK_BZIMAGE, GuestPage, GuestKind,
+  LinuxGuestResult/LinuxGuestSmokeReport, UartWriteEvent,
+  VirtualUart16550, PortIoExit, LinuxMsrState, LinuxPioState,
+  GuestRamRegion, GuestMemory, LinuxPayload*/embedded_linux_payload/
+  linux_guest_payload_present, BzImageHeader, write_linux_boot_params,
+  LinuxPayloadRange + validators, linux_cmdline_text,
+  LinuxGuestLayout, PreparedLinuxGuest, prepare_*_linux_guest,
+  CpuidResult + emulate_linux_cpuid, handle_linux_msr_exit,
+  read/write_linux_msr, is_mtrr_msr, emulate_linux_pio, cmos_value,
+  pci_config_absent_value, launch_{smoke,linux_guest}_guest,
+  configure_vmcs_{guest,linux_guest}_state, handle_port_io_exit,
+  record_bad_io, record_exit_advance_failure, vmlaunch_linux_entry,
+  read/write_u{16,32,64}, read_tsc, the six VmxHost guest fields,
+  VmxError dead variants (EptWalkFailed, EptUnexpectedMapping,
+  InvalidBzImage, InvalidLinuxPayload, SmokeFailed) (4096 -> 1610).
+  handle_vmexit reduced to the vmexit_stub->handler contract:
+  read VmExitContext, serial-print, return VmExitAction::Stop — the
+  dispatch contract survives with zero guest-serving emulation.
+* KEPT-mechanism verdict rows (P39-R2 — never silently kept):
+  the vmentry contract (svm_vmrun_stub :1359, vmexit_stub :1163,
+  vmxoff_bsp, vmlaunch_entry, vmresume_failed), VMCB/VMCS setup
+  (VmcbPage + impl minus smoke methods, set_guest_boot_real_mode
+  chain, provision_vcpu_state incl. the DQ-30-1(b) vcpu-create boot
+  call, configure_vmcs_{host_state,execution_controls}), exit
+  dispatch (svm_exitcode_to_vmexit door-side translation +
+  handle_vmexit skeleton), probe machinery (init_bsp_probe,
+  check_vmx_feature_control, SVM_FEATURE_NRIP decode kept),
+  VMXON lifecycle (init_bsp_vmxon :890, prepare_bsp_for_vmxon,
+  vmxoff_bsp, restore_bsp_controls_locked — provisioned mechanism,
+  uncalled post-removal), NPT/EPT leaf machinery verbatim
+  (Npt/NptPerms map_4k/map_ps_leaf/unmap_leaf/translate incl.
+  UC-leaf emission NPT_PWT|NPT_PCD + NPT_PERM_MEM_UC; Ept +
+  EptPerms incl. restored #[derive(Debug)]), msr/cr wrappers,
+  SvmInterceptBitmaps + MSRPM_RANGE_*, svm_err_to_vmm catch-all,
+  DescriptorTablePointer/sgdt/sidt, BSP_HOST/SAVED_KERNEL_GS_BASE/
+  VMX_RETURN_RSP, validate_vm_cr, write_vm_hsave_pa,
+  lapic_exit_vector, ensure_bsp_host_svm.
+* KEPT-test-infrastructure (DQ-39-4(a) — domain-side survives):
+  kernel/payloads/linux/ (the domain-side vmm_smoke bzImage +
+  initramfs consumed by vmm_smoke/src/boot/bzimage.rs — wrongly
+  git-rm'd mid-lane, restored; r30_3's checked-in-bzImage pins prove
+  it is the domain-side surface), tools/linux-guest/ recipe +
+  README (records re-pointed: the --linux-guest-smoke consumer is
+  retired verbatim — dead mode never pinned alive).
+* RELOCATED — none (nothing moved inside Ring 0; the mining
+  transfer was 39.3's, pre-removal).
+
+## Dead-script dispositions (DQ-39-4(a))
+
+* tools/run-qemu-linux-kvm.sh — RE-POINTED (510 -> 383 lines):
+  the doomed hypervisor-smoke + linux-guest-smoke mode arms and the
+  kernel-payload plumbing removed; hypervisor-probe and
+  userland-kv-smoke survive (both exercise kept mechanism).
+* tools/run-qemu.ps1 — RE-POINTED (557 -> ~435): the six doomed
+  parameters + dependent logic removed; -HypervisorProbe kept.
+* tools/validate_phase5_guest_control.{sh,ps1} — RETIRED (both
+  deleted): they validated the guest-control feature + module —
+  subjects gone with the era; nothing survives to re-point at.
+* tools/linux-guest/build.sh + README.md — kept (domain-side);
+  consumer record updated verbatim ("retired by Phase 39.4 …
+  kept-test-infrastructure").
+
+## Gates executed
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  -> clean (0 errors; warnings pre-existing classes only)
+$ cargo check -p veridian-kernel -p veridian-shared -p init \
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant \
+    -p userland_rt -p console -p shell -p tmpfs \
+    --features r02b-i1-logical-topology,pci-program,\
+    iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+  -> clean (the surviving feature set; svm.rs/vmx.rs compile here —
+     both are feature-gated, so the bare check alone is not the
+     gate for them)
+$ (cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml)
+  -> 2530 passed / 0 failed / 19 ignored + 19 doctests
+     (floor re-baselined 2536 -> 2530: -6 = r05_vmexit_decode
+     retired-named; three re-anchors pass in place)
+
+## Pin delta table (P39-R3 / DQ-39-3(a))
+
+RETIRED-NAMED (subject died with the era — never pinned alive):
+  * r05_vmexit_decode (r01a-host module, 6 tests): the R0.5-B2
+    decode mirror — its subjects (in-kernel smoke dispatch arms,
+    SvmIoioExit/PortIoExit models, vmx PORT_IO arms) removed.
+  * guest_control kernel-side unit tests: 84 (mod.rs 0, state.rs 63,
+    wire.rs 20, fuzz_harness.rs 1) — retired with the module;
+    never part of the r01a-host floor.
+  svm/vmx in-file #[cfg(test)] tests removed: 0 (none existed —
+  verified by grep at the removal base).
+
+RE-ANCHORED (3 of the 13 svm/vmx source-path pins — subject
+survives at a new site):
+  * r29_3::nrips_refusal_sites_present — svm.rs (>=2 refusals,
+    all removed with the arms) -> kernel/src/vm.rs door-side run
+    gate (MissingCapability("nrips") >= 1; vm.rs:2100).
+  * r39_3::r39_3_guest_control_mining_recorded — guest_control/
+    fuzz_harness.rs SplitMix64 -> conformance/fuzz/src/prng.rs
+    (SplitMix64 verbatim — 39.3's mining survives domain-side) +
+    README's guest_control record.
+  * r38_6::build_sh_executable_and_pins_the_buildroot_version —
+    the run-qemu-linux-kvm.sh --linux-guest-smoke consumer needle
+    -> the retirement record ("retired by Phase 39.4" +
+    "kept-test-infrastructure") — dead mode never pinned alive.
+
+VERIFIED-UNCHANGED (remaining svm/vmx source-path pins — subject
+kept in place, pin passes unmodified): r29_3's NRIPS decode pin,
+r29_4's SVM_EXIT_* twin-const drift check (svm.rs :207-213 <->
+vm.rs VM_SVM_EXIT_*), r29_7's cold-boot SVME + set_guest_efer audit
+(svm.rs :1397-1420 region), r30_1's VMCB accessors +
+DQ-30-1(b) relocation pin, r32_1's UC-leaf emission,
+r38_1 + r38_3's NPT/EPT leaf machinery (map_4k/map_ps_leaf/
+unmap_leaf/translate arms + PS masks).
+
+FLOOR: r01a-host 2536 -> 2530 at the fc2da91 merge-base
+(-6 = r05_vmexit_decode; the three re-anchors pass in place).
+Post-rebase onto 4e21bcf9 (upstream +29 from other lanes):
+2565 -> 2559 — the -6 named delta holds verbatim. No silent
+decrease — every movement named above.
+
+## TCB line counts (before -> after, per file)
+
+  kernel/src/arch/x86_64/svm.rs    4160 -> 1604   (-2556)
+  kernel/src/arch/x86_64/vmx.rs    4096 -> 1610   (-2486)
+  kernel/src/arch/x86_64/hypervisor/mod.rs  152 -> 97 (-55)
+  kernel/src/main.rs               1773 -> 1716   (-57)
+  kernel/Cargo.toml                 143 -> 136    (-7)
+  kernel/build.rs                   159 -> 0      (-159, deleted)
+  kernel/src/guest_control/       16823 -> 0      (-16823, deleted)
+  tools/run-qemu-linux-kvm.sh       510 -> 383    (-127)
+  tools/run-qemu.ps1                557 -> ~435   (-122)
+  tools/validate_phase5_guest_control.{sh,ps1}  -> 0 (deleted)
+
+## Unsafe-inventory refresh (status tails)
+
+  UNSAFE_INVENTORY: VMX cluster 82 unsafe fn / 17 unsafe blocks ->
+  re-derived at vmx.rs:890/1163 anchors; SVM cluster 40/6 ->
+  svm.rs:1318/1359 anchors. (The 47 baseline in the inventory was
+  stale vs the lexical method `grep -cE 'unsafe fn|unsafe \\{'` —
+  the checkout measured 53 pre-removal; the record is refreshed
+  honestly at 40/6 post-removal.)
+  RING0_COMPONENT_INVENTORY: the VMX/EPT + SVM/NPT rows' unsafe
+  counts drop verbatim (82 / 40); both docs carry a
+  "39.4 removal refresh/status tail (2026-09-22)" section —
+  status tails only, zero normative rewrites.
+
+## T half — TCG grid re-run (kept-mechanism non-regression)
+
+Grid: {pt, ptvblk, ptgpu} x intremap {0,1}, repeat 3, 300s/iter,
+QEMU 6.2 TCG qemu64,+svm,+npt q35 — identical params to the
+r38-2b baseline (kernel/logs/r38-2b/*/r38-2-pttcg.cmd.txt).
+Features: r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+hypervisor-svm — all survivors; no removed feature appears in any
+surviving leg (verified run-r38-2-tcg.sh:76 + the cmd.txt set).
+cells parallelized by private CARGO_TARGET_DIR (the 34.3 hazard —
+per the runner's own rule).
+
+## TCG results
+
+Verdict basis: the baseline cmd.txt's own marker fields
+(`iterN_*_verbatim`, `iterN_*_count`, `iterN_marker_chains`) —
+the evidence contract the 38.2b row established — diffed against
+the re-run's; the `NNN:` serial-position prefixes normalized
+(serial interleave shifts positions, never content).
+
+Re-run provenance: first grid run at the pre-rebase tip; re-run
+verbatim at the merge tip 4e21bcf9 (upstream advanced mid-lane —
+the committed evidence is the post-rebase run).
+
+  cell        iterations  marker drift            verdict
+  pt-ir0      3 x OK      0 lines                 PASS
+  pt-ir1      3 x OK      0 lines                 PASS
+  ptvblk-ir0  3 x OK      poll-cardinality only    PASS-w/named-residual
+  ptvblk-ir1  3 x OK      poll-cardinality only    PASS-w/named-residual
+  ptgpu-ir0   3 x OK      0 lines                 PASS (pre-rebase
+                                                        attempt's flake
+                                                        absent this run)
+  ptgpu-ir1   3 x OK      0 lines                 PASS — attach=Ok/
+                                                  detach=Ok verbatim
+
+Dispositions:
+- ptvblk-ir0: iter3 `pt fault preattach none` cardinality 8 -> 7
+  — the same GETFAULT settle-poll class named below; every
+  mechanism marker verbatim.
+- ptvblk-ir1: every mechanism marker verbatim. Residual diff =
+  GETFAULT settle-poll cardinality only — `recorded none`
+  iter1: baseline 1 / new 0; iter2: baseline 1 / new 0;
+  iter3: baseline 4 / new 0 (baseline's own iterations already
+  span 1..4); `pt_fault_line_count` 20/20/23 -> 19/19/19; one
+  extra `[P37-FAULT] drain ... unresolved=1` periodic line
+  (journal count 6 -> 7). The fault ARC is byte-identical:
+  armed bogus=0x8400000 -> delivered Translation reason=0x0106
+  -> quarantine containment_confirmed=true -> lifecycle Active ->
+  Quarantined -> recorded reason=262 iova=0x8400000 id=25 ->
+  refault -> teardown. The settle-poll count rides fault-delivery
+  latency (QEMU emulation speed), not a mechanism change — the
+  same nondeterminism class as serial_interleave_suspect.
+- ptgpu-ir0 pre-rebase attempt: iter3 marker_chains=broken on
+  BOTH the run and the runner's DQ-34-6(i) retry — the
+  `[loader] Spawning driver domain 'e1000_claim_stub.elf'...`
+  line spliced with `[vmm_smoke] alive tid=7` (the marker text
+  present-but-split). serial_interleave_suspect — the accepted
+  38.8 residual. The post-rebase cell landed 3 x
+  marker_chains=present_in_order first attempt, zero drift.
+- kernel.bin 8081448 bytes, sha256 ab549c7a…22948797 across
+  every cell at the merge tip — identical to the baseline's:
+  the removed code was never compiled into the TCG feature set
+  (hypervisor-smoke/linux-guest-* were cfg'd out of
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+  hypervisor-svm all along) — the re-run byte-identity of the
+  marker set is the expected non-regression proof, and it lands.
+
+Evidence committed: kernel/logs/r39-4-tcg/<cell>/
+(r38-2-pttcg.cmd.txt + r{1,2,3}.log per cell — the r38-2b
+layout convention). Every cell exits 124 by design (300s
+timeout — the arc completes well before; the kill is the harness's
+own). No K legs, no silicon claims — TCG only.

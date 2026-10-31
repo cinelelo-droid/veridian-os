@@ -1,0 +1,140 @@
+# audit-ulib-1 — fourteenth external audit: the userland library +
+# agent-user boundary — libveridian/src/{syscalls,types,ipc}.rs (the
+# IPC marshal quartet, RecvOutput ABI, ServiceName/request codecs,
+# every `as uN` cast + `==u64::MAX` sentinel check), vision_agent/
+# src/main.rs (the pixel-data handoff — fixed-window, no peer dims),
+# registry/src/main.rs (name→door loop, caller-side deposit narrowing),
+# + the kernel delivery arms the wrappers decode:
+# kernel/src/syscall/mod.rs (SYS_RECV/SYS_SEND/SYS_CALL/SYS_REPLY_RECV
+# arms), kernel/src/syscall/{helpers,abi}.rs (resolve_send_caps,
+# write_recv_output, RecvOutput), kernel/src/ipc/{endpoint,message}.rs
+# (badge provenance), kernel/src/sched/scheduler.rs (block_current,
+# take_pending_ipc, commit_pending_ipc).
+# Read-only lane: report + pins + ledger row + sidecar fields.
+# lane: audit/ulib-1 off hoplite/parion-f1e092d0 (head 397cd8ac)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-d3ce65ec8dde4013ac7f40a66cc44763)
+BASE: hoplite/parion-f1e092d0 @ 397cd8ac
+BRANCH: audit/ulib-1
+COMMITS: audit ulib-1: ×1
+SCOPE: libveridian/src/syscalls.rs (1538 lines — ipc_send/ipc_receive/
+       ipc_call/ipc_reply_recv inline-asm register maps, cap CPtr
+       marshaling, every door's return alphabet vs its `==u64::MAX`/
+       threshold check, the cast sweep `as u16`/`as u32`/`<<56`),
+       libveridian/src/types.rs (Message/RecvOutput repr(C) field
+       order vs kernel abi.rs:798, one_word arg order),
+       libveridian/src/ipc.rs (ServiceName::from_str truncation,
+       is_wire_formed, from_message length>=5 bounds),
+       vision_agent/src/main.rs (registry LOOKUP reply decode,
+       virtio_dma_map sentinel, the fixed 22 B/32 B SHARED_VADDR
+       handoff, cap_transfer mint metadata),
+       registry/src/main.rs (loop-hoisted RecvOutput reuse, the
+       out.badge != 0 REGISTER_DENIED gate, dup NAME_TAKEN, m-U-1
+       revoke sweep, LOOKUP cap_transfer reply mint, reply-failure
+       re-arm),
+       kernel/src/syscall/mod.rs (the four SYS_REPLY_RECV delivery
+       arms :3658-4391 — CALL fastpath direct-copy :3392-3495,
+       chained :3899-3998, Site-A :4051-4157, Site-B :4227-4389 —
+       and what each writes to the server's frame + r14 struct),
+       kernel/src/syscall/helpers.rs (resolve_send_caps num_caps/
+       null-cptrs refusal :434-464, write_recv_output :337-365),
+       kernel/src/syscall/abi.rs (RecvOutput :798-807),
+       kernel/src/ipc/endpoint.rs (send/receive badge stamping
+       :1128-1179 — ipc_badge vs ipc_message.badge),
+       kernel/src/ipc/message.rs (MessageRegisters::one_word :72 —
+       the kernel arg order),
+       kernel/src/sched/scheduler.rs (block_current :2394-2432 —
+       no pending consumption; commit_pending_ipc :2742).
+METHOD: source-level re-derivation of every anchor at 397cd8ac —
+       read-only audit (kernel/src, user/, init/, bootloader/,
+       shared/, libveridian/, vision_agent/, registry/, llm_agent/
+       never modified); every libveridian asm inout→out channel
+       diffed against the register writes of the kernel arm that
+       delivers it (all four SYS_REPLY_RECV arms walked, register
+       by register); badge provenance traced through ep.send/
+       ep.receive/ipc_deposit_and_commit/commit_pending_ipc;
+       `block_current` verified to carry no pending_ipc consume;
+       prior-fix families (F-CAP-*/REV, F-SCH-*/REV, F-VIRT-*/REV,
+       A-V1-*, F-MEM-*/REV, F-39-2-*, F-LLM-*, i1/i2 saga,
+       F-ARCH-*, F-BOOT-*, F-D3-*, F-SHELL-*, A-G1-*) confirmed
+       not re-filed; arm-shape claims pinned by needle assertions
+       ("NO usercopy" ×2, read_volatile(&frame.rax), rdi write
+       sites, Ok((_, _, is_syscall)) discard).
+PINS: kernel/tests/r01a-host/src/r_ulib_audit1.rs ×15 — report
+      shape + verdict + tree hash; every finding carries all six
+      field blocks + the no-fix disclaimer; per-finding anchors
+      re-resolve at HEAD (badge arm-by-arm provenance + ipc_badge
+      provenance + the trampling wrapper line + the dead registry
+      gate; both "NO usercopy" needles + the discard + the reused
+      RecvOutput + stale-field decode + input-echo asm;
+      push_recv+read_volatile+set_pending_ipc+SYS_REPLY_RECV=34;
+      r9-count/r12-slot0 asymmetry + the wrapper's single-slot
+      claim; `Ok(ret as u16)`; `generation as u32` + `<< 56`
+      pack; `min(bytes.len(), 32)`; `cptrs[i]=cap.object_ref` ×3 +
+      one_word arg-order inversion + vision `rights: ALL`);
+      conformant anchors ×1 (RecvOutput layout, extra_words>7,
+      MAX_EXTRA_CAPS refuse, from_message length>=5 +
+      is_wire_formed, vision `==u64::MAX`, m-U-1 sweep);
+      ledger row at END + sidecar fields; README tally ≥14 +
+      the `| 14 |` row.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml → verbatim:
+      test result: ok. 3524 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 2.12s
+      (+ 19 doctests)
+      (all 15 r_ulib_audit1 pins pass; one prior pin re-aimed
+      in-lane — r_boot_audit1's exact-13 README tally → monotone
+      ≥13 (cycle 14 raised the tally), same convention as
+      r_arch_audit1's ≥12 re-aim; no other prior pin required
+      re-aim)
+  tools/check-abi-freeze.sh → verbatim:
+      PASS: frozen surface identical to committed manifest
+      (read-only lane: zero wire change by construction)
+
+VERDICT:
+  findings-filed — 0c/2M/2m/4n. F-ULIB-1-1 (major): ipc_reply_recv's
+    out.badge names the sender on exactly one of five delivery arms
+    — the CALL fastpath (rx_frame.rdi = endpoint_cap.badge :3478);
+    the chained arm delivers tcb.ipc_message.badge (:3939/:3991 —
+    always 0; tcb.ipc_badge :endpoint.rs:1143 never consulted), the
+    pending + Site-B arms deliver the receiver's own
+    endpoint_cap.badge (:4206/:4347 — trampling the struct's correct
+    value), and the no-copyout arms echo the server's input cptr —
+    registry's M-U-2a `out.badge != 0 → REGISTER_DENIED` is dead
+    off the fastpath. F-ULIB-1-2 (major): two SYS_REPLY_RECV arms
+    are rax-only "NO usercopy" exits (Site-A Received :4156 —
+    deposit committed + binding consumed + nothing written; Site-B
+    blocked→pending :4376 — pending consumed + paired + nothing
+    written) — the wrapper decodes its own inputs as the message
+    while out.length/words[1..]/cap_slots[1..] replay the previous
+    iteration under registry's loop-hoisted RecvOutput :50.
+    F-ULIB-1-3 (minor): the chained-block resume
+    read_volatile(&frame.rax) :4049 returns SYS_REPLY_RECV=34 as
+    word0 for SEND-producer wakes (frame write is CALL-only
+    :3434-3495) and the pending install is never consumed on that
+    path. F-ULIB-1-4 (minor): the CALL reply leg reports cap_count
+    (r9) but only cap_slots[0] (r12) — slots 1-2 deposit unreported
+    + the r14 struct never written for CALL targets.
+    F-ULIB-1-5..8 (note): virtio_setup_queue `as u16` dormant
+    doorbell truncation; device_claim `as u32` + `ns << 56`
+    unvalidated pack; ServiceName::from_str silent >32 B
+    truncation; cap_transfer dead-metadata fields + one_word
+    arg-order inversion vs kernel. The RecvOutput ABI, send-side
+    bounds (extra_words>7, num_caps>3, null cptrs), every
+    ==u64::MAX door alphabet, the codec length/is_wire_formed
+    gates, vision's fixed-window handoff, and registry's m-U-1
+    caller-side narrowing verified CONFORMANT at anchor.
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed
+  (0c/2M/2m/4n). No fabricated severities; CONFORMANT only
+  where evidence stands at anchor; prior-fix families
+  (F-MEM-1-*/REV, F-SCH-1-*/REV, F-39-2-*, F-LLM-1-*, i1/i2
+  dying/pending_exit saga, F-VIRT-1-*/REV, F-ARCH-1-*,
+  F-BOOT-1-*, F-CAP-1-*/REV, F-D3-1-*, F-SHELL-1-*, A-G1-*,
+  A-V1-*) verified intact or marked covered-if-seen, not
+  re-filed. TCG-only evidence, never hardware — the two majors
+  are arm-shape provable at source (register-write census per
+  delivery arm); no in-image leg exercises the badged-REGISTER
+  or SEND-wake paths today — named in Gaps, not fabricated.

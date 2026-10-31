@@ -1,0 +1,79 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: 83cfef9f
+BRANCH: feat/w1-reclaim-thread
+VERDICT: G-19-1 / R-20-1 implemented — a dedicated kernel reclaim thread
+owns the deferred-reclaim bodies outside the syscall/IF=1 door context
+SCOPE: kernel mechanism — sched substrate (BlockedOnReclaim=9,
+create_kernel_thread, block_current_unless), cap/space.rs door→thread
+split (claim_reclaim_batch / RECLAIM_WORK / reclaim_thread_round /
+drain_pending_reclaim_via_thread / spawn_reclaim_thread), two door
+call-sites, kmain spawn; every previously pinned reclaim surface
+byte-unchanged
+
+MECHANISM (the audit's context fix, verbatim R-20-1):
+- Doors (SYS_PROCESS_EXIT, SYS_CNODE_REVOKE) call
+  drain_pending_reclaim_via_thread: spawned → CAP_SPACE.claim
+  _reclaim_batch() (batch pop, claim_drain_entry, in-hold Retain
+  re-enqueue per E9 — the pinned claim-side hardware leg untouched)
+  then hand_claims_to_thread() bare → RECLAIM_WORK push + flag/kick.
+- reclaim_thread_main: create_kernel_thread TCB (kernel PML4 like the
+  idles, BSP queue, priority 128) → clear_last_switched_out + sti
+  (F-22-12: switch_to inherits IF=0) → loop { flag.clear →
+  reclaim_thread_round → block_current_unless(RECLAIM_WAKEUP,
+  BlockedOnReclaim) } — the flag consult rides the same queue+THREADS
+  hold as the block publish, so a racing signal is never lost.
+- reclaim_thread_round: RECLAIM_WORK pop (guard scoped — the free
+  path's purge would deadlock a scrutinee-held guard) → unlocked
+  verdict-or-software quiesce → complete_drain_entry revalidate+free
+  under CAP_SPACE → REV-03/NEW-3 bounded orphan tail.
+- Pre-spawn: drain_pending_reclaim runs inline (R-20-1 carve-out;
+  production doors can't fire before the kmain spawn anyway).
+- RECLAIM_WORK acquired only with an empty hold-stack — zero new
+  edges into the 61-edge verified order; purge_pending_reclaim
+  deliberately skips it (the purge runs under CAP_SPACE — scrubbing
+  would mint CAP_SPACE→RECLAIM_WORK; the complete's generation-exact
+  slot_matches_handle already drops stale entries safely).
+
+PINS: kernel/tests/r01a-host/src/r_w1_reclaim_thread.rs —
+door_enqueues_not_executes_thread_drains (the core: door returns with
+the domain live + RECLAIM_WORK=1 + flag/signal raised; the round then
+frees it), retained_entries_reenqueue_at_claim_and_skip_the_thread,
+failed_body_reenqueues_outside_the_thread_round (bounded poll: next
+door, no in-thread spin), stale_generation_drops_at_claim_not_on_the_
+thread, pre_spawn_doors_drain_inline (R-20-1 carve-out),
+no_new_lock_edge_and_no_rank_violation (armed order monitor over a
+real door+round: zero violations, zero * -> RECLAIM_WORK edges),
+door_and_thread_split_on_source (door order, claim-pass body-absence,
+round rhythm, thread entry duties, both doors, spawn<start,
+BlockedOnReclaim=9), evidence_and_bookkeeping. 8 tests.
+
+GATES:
+- Host suite: cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  TAIL: test result: ok. 6871 passed; 0 failed; 19 ignored
+- ABI freeze: bash tools/check-abi-freeze.sh
+  TAIL: PASS (amendment-backed drift): 8 drifted row(s) covered by
+  1 new marker(s) / PASS: frozen surface identical to committed
+  manifest (regen provenance verified) — exit 0
+  Amendment filed: docs/ring0/decisions/A-G19-1-RECLAIM-THREAD-
+  DOOR-ENQUEUE.md names kernel/src/syscall/mod.rs body
+  SYS_PROCESS_EXIT + body SYS_CNODE_REVOKE (the two door call-sites);
+  record-class body drift, zero wire change; manifest rebaked via
+  tools/freeze_manifest.py --amend.
+- Kernel check ×4: cargo check -p veridian-kernel --target
+  x86_64-unknown-none --features "" / virtio / bringup-self-tests /
+  iommu-program — all clean (only the standing core
+  future-incompat note).
+
+CENSUS: TRACK-U `|` rows = 442 (one row appended at END);
+successor_admits MODS/ROWS own entries appended sorted per
+convention; measured census cells re-aimed at merged truth across
+the pin web (kernel/src 149,637→150,050 / unsafe 574→575 /
+asm 138→139 / space.rs 10,883→11,194) with // Re-aim
+(w1-reclaim-thread) markers; ABI frozen at 1.0 (§8 amendment
+A-G19-1 covers the two body drifts).
+
+MERGE-ORDER DISCLOSURE: none — the thread mechanism extends the
+existing deferred-reclaim machinery; every previously pinned surface
+is byte-identical (r19_*/r21_2/r35_2/r35_5/r36_6/p37_rev stay green).

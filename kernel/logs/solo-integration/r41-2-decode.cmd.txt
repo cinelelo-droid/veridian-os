@@ -1,0 +1,151 @@
+r41-2-decode — phase 41.2 lane (p41/2-decode)
+
+timestamp=2026-09-22T20:10Z
+runner=devin (lane 41.2 — the host-side parity harness (H): the
+  VMX → VmExit decode model (twins + record + total fn — the r29_4
+  shape on the other vendor) + the host-side harness proving
+  decode-contract parity between the two vendors' alphabets)
+base=hoplite/parion-f1e092d0 (41.1's census merged; row 41.2 read
+  verbatim :331 + P41-R1..R8 :306–313 + DQ-41-2/41-5)
+branch=p41/2-decode
+commits=phase41 41.2: (≤2 — see git log)
+
+scope_walked =
+  PLAN-PHASE41.md row 41.2 verbatim + P41-R2 (zero ABI, consume the
+    frozen alphabet never extend) + P41-R4 (decode-contract parity
+    only — the bound verbatim below) + P41-R7 (svm.rs/vmx.rs bodies
+    are the subject under measurement — never edited, drift is a PG
+    row) + DQ-41-5 (expected map from the census, handle_vmexit stays
+    the unwired skeleton).
+  docs/audits/AUDIT-BRIEF-PHASE41-41.1.md — the 18-row PG census §5 +
+    the §4(h) expected map: 10→Cpuid, 12→Halt, 30→Io, 31/32→Msr,
+    48→EptViolation, 0→Exception/ExternalInterrupt split via
+    interruption-info, 1→ExternalInterrupt, 2→Shutdown,
+    unmapped/malformed→Unknown{raw}; expressible-but-un-named reasons
+    {0,1,2,28,33,34,41,49}.
+  kernel/src/vm.rs — the contract reference: 16-variant frozen VmExit
+    :381–400 + encode :412–455 + VM_SVM_EXIT_* twins :1900–1925 +
+    SvmExitRecord :1933 + svm_exitcode_to_vmexit :1962–2048 (total).
+  kernel/src/arch/x86_64/vmx.rs — EXIT_REASON_* :226–231 (6 consts —
+    CPUID=10, HLT=12, IO=30, RDMSR=31, WRMSR=32, EPT_VIOLATION=48;
+    prompt's ept_misconfig=49/external=1 are census-named, un-const'd),
+    VmExitContext :352–360 + ::read vmreads :807–818 (REASON 0x4402,
+    QUALIFICATION 0x6400, INSTR_LEN 0x440c, GUEST_RIP 0x681e,
+    GUEST_PHYSICAL_ADDRESS 0x2400) + io_* decode :820–835 (port[31:16],
+    bit3=IN, size[2:0] {0→1,1→2,3→4,else 0}) + handle_vmexit :1151
+    (print + Stop — the unwired skeleton) + VmExitFrame :374 (r15-first
+    15-GPR stack order = the push block rax..r15) + VMCS encodings
+    :122–224 (21 ctrl + 5 RO + 54 guest + 20 host).
+  kernel/src/arch/x86_64/svm.rs — SvmExitFrame :242 (rax-first 15-GPR,
+    stub-write order — the field-order twin, NOT the same layout) +
+    SvmInterceptBitmaps :1514+ (IOPM/MSRPM surfaces) + svm_vmrun_stub
+    :1359.
+
+decode_model (in vm.rs — dead-code twins, r29_4 precedent) =
+  14 VM_VMX_EXIT_REASON_* consts :2080+ — the 6 source literals as
+    twins + the 8 census-named expressible reasons {0 EXCEPTION_OR_NMI,
+    1 EXTERNAL_INTERRUPT, 2 TRIPLE_FAULT, 28 CR_ACCESS,
+    33 ENTRY_FAILURE_GUEST_STATE, 34 ENTRY_FAILURE_MSR_LOAD,
+    41 ENTRY_FAILURE_MACHINE_CHECK, 49 EPT_MISCONFIG} — all
+    #[allow(dead_code)]'d: placeholder alphabet, consumed by r41_2
+    pins + the future K-Intel carrier.
+  VmxExitRecord :2138+ — VmExitContext's six private fields verbatim
+    (reason, basic_reason, qualification, instruction_len, guest_rip,
+    guest_physical_address) + three Option<u64> "not decodable on VMX
+    yet" verdict fields (interruption_info 0x4404, interruption
+    error code 0x4406, guest linear address 0x640a — the PG-41-1-8/9
+    absent encodings; None = absent, never fabricate) + rax/rcx/rdx
+    + the resolved-interrupt vector byte.
+  vmx_exit_reason_to_vmexit :2188+ — total match on basic_reason:
+    CPUID→Cpuid{leaf:rax,subleaf:rcx}; HLT→Halt; IO→Io{port[31:16],
+    size{0→1,1→2,3→4}else→Unknown{raw:qual}, write=bit3-clear,
+    value=rax-masked}; RDMSR|WRMSR→Msr{index:rcx, write=WRMSR,
+    value=rdx<<32|rax&0xffffffff iff write}; EPT_VIOLATION→
+    EptViolation{gpa, gva=linear iff qual bit7, access exec>write>read
+    qual[2,1,0]}; EXCEPTION_OR_NMI→(no info→Unknown{raw:basic_reason};
+    bit31-clear→Unknown{raw:info}; type 0/2→ExternalInterrupt (NMI
+    fixed vector 2), type 3|4|5|6→Exception{vector, error_code gated
+    on info bit11 → record.interruption_error_code passthrough},
+    else Unknown{raw:info}); EXTERNAL_INTERRUPT→ExtInt{vector from
+    info low byte else record.vector}; TRIPLE_FAULT→Shutdown;
+    _→Unknown{raw:record.reason} (full word preserves bit-31
+    entry-failure flag).
+  Verdicts: EPT_MISCONFIG(49)→Unknown{raw} (EPT programming = kernel
+    bug — the VM_SVM_EXIT_INVALID twin); CR_ACCESS(28)+entry-failures
+    {33,34,41}→Unknown{raw} (named parity rows, not invented
+    variants). handle_vmexit NOT wired (DQ-41-5(b)).
+
+harness = kernel/tests/r01a-host/src/r41_2.rs — 17 pins:
+  twin-drift vs vmx.rs literals (read_anchor source pins); decode
+  totality over the expressible set (basic_reason 0..=0xffff swept —
+  Some(variant) or named verdict, never panic); io/qualification
+  layout vectors incl. malformed→Unknown{raw:qual}; cross-vendor
+  same-exit-same-variant legs (SVM IOIO↔VMX IO, MSR, HLT, CPUID,
+  SHUTDOWN↔TRIPLE_FAULT, INTR↔EXTERNAL_INTERRUPT, NPF↔EPT_VIOLATION,
+  EXCP↔reason-0 — same variant + identical field semantics + encode
+  round-trip parity); output-alphabet pin (VmExit only, never an
+  unpinned VCPU_RUN_EXIT_*); variant reachability census (VMX 9
+  variants, SVM 9, EptViolation/Npf the vendor-shaped split);
+  absent-field verdicts (PG-8/9 — None everywhere, never fabricated);
+  record-field sources match VmExitContext::read's vmread list;
+  perms-twin GMAP_PERM_*+uc() coverage over EptPerms; second-level
+  leaf parity (map/translate/unmap over Npt/Ept); staged-intercept↔
+  SvmInterceptBitmaps census; VMCB↔VMCS field-coverage census;
+  entry-contract pair (frame order + stub symbols + VmExitAction
+  alphabet); handle_vmexit unwired skeleton pinned; P41-R4 bound
+  pinned verbatim in vm.rs + this file's header; census §5 checklist
+  coverage; ledger-at-END + sidecar pins.
+
+P41-R4 bound (verbatim, also in the harness header) =
+  decode-contract parity only — the model never proves VMX executes,
+  never proves a vmlaunch, never substitutes for the K-Intel column.
+
+commands =
+  git checkout -b p41/2-decode (off hoplite/parion-f1e092d0,
+    pulled first)
+  RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml r41_2
+    → 17/17 pass (new pins)
+  cargo check -p veridian-kernel --target x86_64-unknown-none → clean
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell -p tmpfs --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm,hypervisor-vmx → clean
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  tools/check-abi-freeze.sh → exit 0
+
+suite = 2690 passed / 0 failed / 19 ignored + 19 doctests
+  (floor 2673 — +17 r41_2 pins; never decreases)
+
+artifacts =
+  kernel/src/vm.rs:2050+ — the decode model (P41-R4 bound header +
+    14 twins + VmxExitRecord + total vmx_exit_reason_to_vmexit)
+  kernel/tests/r01a-host/src/r41_2.rs + lib.rs mod block (17 pins)
+  PLAN-PHASE41.md ledger row 41.2 (appended at END of ## Ledger)
+  kernel/logs/solo-integration/r41-2-decode.cmd.txt (this file)
+
+flags_for_41.3/41.4 =
+  - The model is decode-dead-code by design (DQ-41-5(b)): the K-Intel
+    carrier wires vmx_exit_reason_to_vmexit → handle_vmexit's real
+    dispatch; the VmExitContext::read extension (0x4404 info, 0x640a
+    linear, 0x4406 err) is the carrier's vmread addition — the record
+    fields are already Option-carried, so the carrier lifts a None.
+  - reason-0 split needs the interruption-info word: absent →
+    Unknown{raw}; the Exception/ExternalInterrupt boundary is
+    info-bit31 + type[10:8] + vector[7:0] + bit11 err gate. On
+    today's vmread surface (no 0x4404) every reason-0 lands Unknown —
+    an honest named verdict, never a fabricated vector.
+  - Vendor-shaped taxonomy: EptViolation is VMX-reachable only, Npf
+    SVM-reachable only — the matrix's parity cells key on the shared
+    9-variant reachability set, not the full 16.
+  - Door-fold alphabet (Pause/InvalidInstruction/Timer/
+    NestedPagingFailure/Debug/Kick) unreachable from both exit
+    alphabets — producerless variants stay producerless; do not read
+    them as vendor coverage.
+  - 41.3's regression matrix: the harness pins the CONTRACT only;
+    K-Intel leg stays "not run — gated on Intel silicon" verbatim.
+  - No new PG rows filed — every expressible reason mapped to an
+    honest verdict (variant or named Unknown{raw}); the absent-
+    encoding rows stay PG-41-1-8/9 as filed by the census.
