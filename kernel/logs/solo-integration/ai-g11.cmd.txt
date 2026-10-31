@@ -1,0 +1,157 @@
+# ai/g11-tooluse — sidecar (Track G.11, client-executed tool-use v1)
+# Lane: assistant grounds answers in real system state via a
+# [[tool:..]] convention the CALLING CLIENT executes through its own
+# doors — the assistant domain stays claims-free (R-AI-4), the ASSIST
+# wire gains zero new ops.
+
+## wire choice (ruling-1 record)
+zero-op — no v3. The tool turn is an ordinary u-record: the client
+splices `t\n<canonical call>\n<tool result>` into the prompt stage via
+the unmodified v2 PROMPT/CHUNK+COMMIT path. Persistence rides the
+existing per-sid transcript (SAVE/CLOSE — G-corr-2 semantics) with no
+wire-visible distinction between user and tool turns. No honest gap
+appeared: history needed no new turn kind (the `t\n` splice is opaque
+bytes the engine already renders), and a v3 bump would have
+contradicted the abi-freeze "frozen at v2" row. Recorded in
+shared/src/assist_toolcall.rs (module doc) + shared/src/assist_contract.rs
+(G.11 doc section).
+
+## convention (ruling-2 record)
+- Tag: `[[tool:<verb>[ <arg>]]]` — `[[tool:` + inner ≤ TOOL_TAG_MAX(96)
+  + `]]`; first tag wins (a hostile/malformed leading tag poisons the
+  slot — whole emission is prose, never smuggled calls).
+- Closed verb alphabet (parse_inner match arms — write-ish/unknown
+  verbs cannot parse, malformed spans/args are prose not errors):
+    ls [tmp:|blk:]            vfs LS pull (6-word dirent rows)
+    cat <tmp:|blk:><name>     vfs OPEN + READ_BULK pull
+    lookup <name>             registry OP_LOOKUP probe
+    ps                        pm LIST row pull
+    status <pid>              pm STATUS (caller-class-gated door)
+- Bounds: TOOL_BUDGET=4 calls per ask (5th parsed call → typed
+  `TOOL_BUDGET exhausted`, loop ends — never wedges); TOOL_ROW_MAX=16
+  rows; TOOL_RESULT_MAX=896 B; tool-turn within-prompt bound proven
+  const (2+96+1+896 ≤ 1024B PROMPT stage).
+- Refusals are typed INTO the transcript: `refused code=N` (D3_VFS_ERR
+  / SPAWN_ERR verbatim) or `refused absent` (door unregistered) — the
+  model sees honest failure, never fabricated success.
+- The layer narrows caller authority only: every exec path is a door
+  the client already owns (shell/ask's own vfs/registry/pm binds); no
+  WRITE/CREATE/DELETE/KILL/RUN verb can exist in the alphabet.
+
+## machinery (files)
+- shared/src/assist_toolcall.rs — tag grammar + parse_emission +
+  canonical_call + build_tool_turn + refusal writers + bound consts.
+- userland_rt/src/toolcall.rs — assist_turn (prompt+armed pull,
+  captures AND streams) + tool_loop (per-round parse → canonical
+  TOOL_CALL echo → exec → TOOL_EXEC/TOOL_REFUSED + TOOL_RESULT →
+  sink'd status → t\n splice → TOOL_SPLICED → next pull) +
+  Emit::{Model,Once,Every} — Once/Every are the client-side scripted
+  emitter (test double for the machinery legs).
+- shell/src/main.rs — ask_bind/ask_save extracted; cmd_ask now
+  assist_turn + tool_loop(Model) + `[SHELL] TOOL_LIVE tag=parsed|prose
+  calls=N`; cmd_tool adds `tool <call>`/`toolrep <call>` verbs
+  (scripted Once/Every emitters) sharing the persistent ASK_SID.
+- user/ask/src/main.rs — six legs: t1,t2 conversation + t3 scripted
+  `[[tool:ls tmp:]]` machinery + t4 `[[tool:cat nosuch]]` refusal +
+  t5 repeat-emitter budget + t6 live-model leg; one SAVE+CLOSE,
+  `[ASK] emitted=` aggregate.
+
+## TCG evidence — run-g11-tcg.sh iter1 (tools/run-g11-tcg.sh,
+#  timeout_s=2400, TCG smp=1) — verbatim from the scan log:
+
+#  run ask — spawned-program legs, one sid:
+    [ASK] alive
+    [ASK] domain-arm corroborated
+    [ASSIST] XSCR_RESUME none            # fresh tid → honest no-history mint
+    [ASK] sid=7
+    [ASK] t1 emitted=88 bytes=88
+    [ASK] t1 TOOL_LIVE tag=prose calls=0
+    [ASK] t2 emitted=80 bytes=80
+    [ASK] t2 TOOL_LIVE tag=prose calls=0
+    [ASK] t3 TOOL_EMIT scripted tag="[[tool:ls tmp:]]"
+    [ASK] TOOL_CALL call="ls tmp:"
+    [ASK] TOOL_EXEC bytes=66
+    [ASK] TOOL_RESULT bytes=66           # assist_history_4 452 1 / _5 8 1 / _6 88 1
+    [ASK] TOOL_SPLICED sid=7 bytes=76
+    [ASK] t3 emitted=56
+    [ASK] t4 TOOL_EMIT scripted tag="[[tool:cat nosuch]]"
+    [ASK] TOOL_CALL call="cat nosuch"
+    [ASK] TOOL_REFUSED code=5            # vfs not-found — spliced AS the result
+    [ASK] TOOL_RESULT bytes=14           # "refused code=5"
+    [ASK] TOOL_SPLICED sid=7 bytes=27
+    [ASK] t4 emitted=88
+    [ASK] t5 TOOL_EMIT scripted tag="[[tool:ls tmp:]]"
+    (4× TOOL_CALL call="ls tmp:" → TOOL_EXEC bytes=66 → TOOL_RESULT
+     → TOOL_SPLICED sid=7 bytes=76 → grounded pull)
+    [ASK] TOOL_BUDGET used=4 bound=4
+    [ASK] TOOL_BUDGET exhausted
+    [ASK] t5 emitted=216
+    [ASK] t6 emitted=72 bytes=72
+    [ASK] t6 TOOL_LIVE tag=prose calls=0
+    [ASK] save bytes=735
+    [ASK] closed
+    [ASK] emitted=600
+    [ASK] exit
+
+#  the milestone verbatim — emit → exec → result spliced → grounded
+#  pull — executed by the CALLING client, domain claims-free:
+    [SHELL] cmd=tool                       # `tool ls tmp:`
+    [ASSIST] XSCR_RESUME none              # shell tid: no prior save
+    [ASSIST] session open sid=8 owner=..1b ver=2
+    [SHELL] ask sid=8
+    [SHELL] TOOL_EMIT scripted tag="ls tmp:"
+    [SHELL] TOOL_CALL call="ls tmp:"
+    [SHELL] TOOL_EXEC bytes=89
+    [SHELL] TOOL_RESULT bytes=89
+    assist_history_4 452 1
+    assist_history_5 8 1
+    assist_history_6 88 1
+    assist_history_7 735 1                 # ← run-ask's own save, real state
+    [ASSIST] SPLICE turns=0 ids=87 ctx=512 text="t\nls tmp:\nassist_history_4 ..."
+    [ASSIST] generated emitted=32 bytes=56  # grounded answer pull
+    [SHELL] TOOL_SPLICED sid=8 bytes=99
+    [SHELL] ask save bytes=167
+    [SHELL] tool done calls=1 bytes=56
+
+#  cross-check — the same run's `ls tmp:` printed the same real
+#  names immediately before (interleave noise elided):
+    [SHELL] cmd=ls → [SHELL] ls ns=tmpfs entries=4
+      assist_history_4 / assist_history_5 / assist_history_6 /
+      assist_history_7                       # the tool result's names
+    → iter1_tool_crosscheck=matched
+
+#  refusal leg on the shell sid — `tool cat tmp:nosuchfile`:
+    [SHELL] TOOL_CALL call="cat tmp:nosuchfile"
+    [SHELL] TOOL_REFUSED code=5
+    [SHELL] TOOL_RESULT bytes=14            # refused spliced, not faked
+    [SHELL] TOOL_SPLICED sid=8 bytes=35
+    [SHELL] tool done calls=1 bytes=88
+
+#  budget leg — `toolrep ls tmp:` (repeat emitter):
+    4× (TOOL_CALL "ls tmp:" → TOOL_EXEC bytes=112 → TOOL_RESULT →
+        TOOL_SPLICED sid=8 bytes=122)
+    [SHELL] TOOL_BUDGET used=4 bound=4
+    [SHELL] TOOL_BUDGET exhausted
+    [SHELL] tool done calls=4 bytes=224
+
+#  live-model leg — `ask which files exist in tmp`:
+    [SHELL] ask prompt-lapsed              # settled+drained, honest
+    [SHELL] TOOL_LIVE tag=prose calls=0    # 260k stories model: chat-only
+    [SHELL] ask save bytes=637
+    [SHELL] ask done bytes=72
+    [SHELL] cmd=quit → [SHELL] parked
+
+#  the milestone's honest bound: the staged model never emits a tag
+#  (TOOL_LIVE=prose on every live leg — recorded, never faked); all
+#  machinery legs green regardless.
+
+## non-reg — run-userland-tcg.sh iter1
+#   iter1_marker_chains=all_present_in_order — twice: the pre-marker-
+#   format build and the post-fix re-run (chains ARBVGCPXTSD1D2D3YFHKO;
+#   [ASK] alive→sid→emitted=600→exit incl. the G11 legs' TOOL_LIVE).
+
+## counts
+    r01a-host: 2663 lib + 19 doctests = 2682 passed, 0 failed (≥2655)
+    assist-conf: pass=40 fail=0 (34 → +6 tool legs)
+    check-abi-freeze.sh: PASS exit=0
+    cargo check x86_64-unknown-none + feature-matrix: clean

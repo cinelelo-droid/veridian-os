@@ -1,0 +1,64 @@
+# i-rev-3 — internal adversarial + fidelity review of a-v1-corr + i2-corr
+# lane: review/i3 off hoplite/parion-f1e092d0 (head 12849bf4 — both
+#        correctives merged: a-v1-corr via c56d8153; i2-corr via
+#        6df933e8 + pin fix; review-lane discipline: report + pins +
+#        ledger row + sidecar only, never fix)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-93cda735e907472e9e259f79af823cad)
+BASE: hoplite/parion-f1e092d0 @ 12849bf4
+BRANCH: review/i3
+COMMITS: i-rev-3: ×1
+SCOPE: docs/audits/REVIEW-INTERNAL-I3-2026-09-23.md (the report —
+       findings c/M/m/n with file:line + repro, per-axis verdicts,
+       dispositions, evidence reproduction, suite honesty, exit
+       recommendation); kernel/tests/r01a-host/src/r_i_rev3.rs ×14
+       pins + lib.rs registration; TRACK-U-NATIVE-USERLAND.md
+       `## U-ledger` row at END; this sidecar. Reviewed surfaces
+       (read-only): kernel/src/syscall/{mod,helpers}.rs,
+       kernel/src/cap/{capability,space}.rs,
+       kernel/src/arch/x86_64/syscall.rs,
+       kernel/src/sched/scheduler.rs, kernel/src/ipc/,
+       vfs_server/src/main.rs, tmpfs/src/main.rs,
+       registry/src/main.rs, shell/src/main.rs,
+       crates/veridian-vfs-core/src/block_transport.rs,
+       libveridian/src/ipc.rs, shared/src/d3_contract.rs,
+       kernel/tests/r01a-host/src/{lib.rs,r_i1_corr2.rs,r_i2_corr.rs}.
+
+VERDICT: SOUND — 0 critical / 0 major / 1 minor / 2 notes
+       (compact 0c/0M/1m/2n).
+
+AXIS VERDICTS:
+ 1. narrow_reply_caps fidelity — SOUND. mint intersects rights +
+    refuses non-GRANT sources; sole call site :3524 on the reply
+    leg; send legs stay verbatim RW|GRANT (10 deposit sites swept);
+    the arch fastpath refuses cap-bearing CALL/REPLY_RECV frames —
+    narrowing is total on the reply leg. FINDING m-REV-3-1: the
+    helper is Endpoint-scoped — a reply-delivered Notification cap
+    keeps READ|GRANT (SYS_WAIT drains the service's signal source;
+    GRANT re-deposits onward). Latent: every in-tree REGISTER is an
+    Endpoint door.
+ 2. Committed-flag totality — SOUND. mark+commit indivisible under
+    one THREADS hold; committed-only reader; ×3 committed restores;
+    no committed∧¬dying reachable (self-exit only caller) and no
+    uncommitted-forever wedge (release is idx-scoped, uncommitted
+    window bounded by destroy_cspace). PENDING innermost everywhere —
+    no lock-order inverse.
+ 3. Mock parity — SOUND. lib.rs triple + uncommitted record +
+    idx-scoped release + one-hold mark+commit + committed-only
+    reader all mirror; documented simplifications (pre-mark gate,
+    restore-instead-of-erase) don't touch the reviewed invariant.
+ 4. Bounds — SOUND. owns_fd ×4 before +1; send_seek clamps
+    0..=min(byte_len,i64::MAX); tmpfs fd_get bound+generation+used,
+    u32 saturating; d3_wire_name_ok on every decode site ×6 (embedded
+    NUL refused; vfs CREATE/WRITE/DELETE never decode — read-only
+    refuse); registry length≥5 + status=6 + wire-name ×3.
+ 5. Evasion — one residual filed (m-REV-3-1); no other skipped
+    sibling path. Stale comment at scheduler.rs:3430 cites the old
+    dying-write site — docstring rot only.
+
+SUITE: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml —
+       baseline entered 3151/0/19 post-i2-corr; this lane's final
+       tally recorded in the U-ledger row; `failures:` checked
+       explicitly — empty.

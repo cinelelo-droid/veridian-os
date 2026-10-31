@@ -1,0 +1,114 @@
+# audit-g-assist-1 — second external audit: ASSIST wire + toolcall surface
+# lane: audit/g-assist-1 off hoplite/parion-f1e092d0 (head 8486d4a8 —
+#        contrib/1 landed; lane G12's toolcall extension in flight =
+#        pre-G12 shape pinned, deltas flagged pending-G12)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-045571a6c9fa467aa7b4c91d12398711)
+BASE: hoplite/parion-f1e092d0 @ 8486d4a8
+BRANCH: audit/g-assist-1
+COMMITS: audit g-assist-1: ×1
+SCOPE: shared/src/assist_contract.rs (ops alphabet, bounds, DONE-tail
+       rule, ASCR witness model, ERR taxonomy); assistant/src/main.rs
+       (dispatch decode bounds per op, COMMIT/CHUNK staging discipline,
+       hist_reclaim authority + ring ordering, WGT_* fail arms, XSCR
+       parse, stage_weights/load_transcript pulls); userland_rt/src/
+       toolcall.rs pre-G12 (find_tag/parse bounds, closed verb alphabet,
+       budgets, splice arithmetic, refusal text, per-call door epochs);
+       tmpfs/src/main.rs (bounds the consumers claim, no-ACL posture);
+       callers shell/cmd_ask+cmd_tool + user/ask tool loop. Read-only
+       lane — report + pins + ledger row + this sidecar only; zero
+       functional edits to kernel/userland source.
+VERDICT: findings-filed — 0c/0M/1m/3n.
+       A-G1-1 (minor, fail-open/data-integrity): the D3 pull legs
+       sentinel-match D3_OP_DONE (and ERR) on the data alphabet inside
+       an armed window — D3_OP_CHUNK replies carry no armed length, so
+       sentinel is the only terminator the wire offers; a 0x35 word
+       mid-window silently holes the stream (window tail skipped; the
+       next window lands misaligned). Sites: assistant/src/main.rs
+       :1995-2017 (stage_weights — worst arm: a 0x35-aligned word in
+       model.gguf → silently corrupt-or-refused model; image-author
+       content, static-only), :1196-1218 (load_transcript — hole →
+       typed malformed/forgery refusal; wire-reachable as own-transcript
+       self-poison only); userland_rt/src/lib.rs:443-465 (vfs_read_bulk),
+       toolcall.rs:401-409/:473-484 (ls_rows/exec_cat — cat self-heals
+       via SEEK_END +N more), :632-652/:674-685 (exec_ps/exec_status
+       low32 sentinels). Same class m-G3-1 filed on the ASSIST drains;
+       there TOKEN carried the armed length — the D3 wire has no such
+       leg. Corrective: D3 amendment carrying the armed length on
+       CHUNK's reply (architect's seat) or a shared want-bounded pull
+       helper in userland_rt.
+       A-G1-2 (note): assistant/src/main.rs:1943/:2000 bare D3_OP_ERR
+       compares never match the typed 0x37|code<<32 replies — the
+       `WGT_SKIP reason=vfs-open` arm is dead; a refused OPEN lands
+       `WGT_FAIL reason=vfs-read` after 8 retries (fail-closed, marker
+       equivocation + a bogus fd= in evidence). `d3_vfs_is_err` is the
+       same file's own idiom (:1023/:1185/:1205/:2198) — one-line fix.
+       A-G1-3 (note): sid liveness oracle — `bad-sid` vs `busy` (dispatch
+       :1580-1591) distinguish a live foreign sid from a dead one; no
+       authority follows, sequential sids already leak occupancy.
+       A-G1-4 (note → context register): xscr_tag is an unkeyed public
+       mix; consequence at code level = a colliding forgery splices
+       attacker-shaped history into the resuming principal's own
+       context only (own-lineage name, ≤8184B parse-validated) — the
+       contract discloses the residual verbatim.
+AXIS EVIDENCE (all anchors re-derived at 8486d4a8):
+1. Wire decode — every op shape-gated before semantics: HELLO
+   vmin≤vmax + w[1] mid-u16 reserved + closed flags + w[4..8]=0
+   (idempotent re-HELLO returns the live sid); PROMPT byte_len 1..40 /
+   max_new 1..256; CHUNK `off > 984 → oversize` compare-before-add (no
+   wrap arm); COMMIT total 1..1024 + `total > s.staged → malformed`
+   (G-corr-1 bound stands; no sibling found); NEXT armed/cursor gates,
+   zero-padded tail; ABORT/RESET/CLOSE/SAVE typed arms incl.
+   v2-epoch gate; unknown-op closed alphabet.
+2. `t\n` ride — opaque end-to-end by construction: transcript records
+   are length-delimited [u16 ulen][u16 alen]; zero toolcall/`[[tool`
+   references under assistant/src; a malformed `t` payload cannot
+   desync any consumer (never content-scanned).
+3. DONE-tail rule — all three ASSIST NEXT drains bound by TOKEN's
+   staged len (m-G3-1's fix holds); sentinel survives only on the
+   bounded lapsed recovery leg (ASK_STALE_MAX=64).
+4. XSCR parse — every site typed-refuses: absent→none, io→fault,
+   over-bound→oversize, hdr/pair_len/record-walk/witness→malformed
+   (cause=forgery marker); refusal precedes the mint.
+5. hist_reclaim — own-namespace by construction: DELETE targets
+   xscr_name(ring[0].0) only; ring written only in persist's Ok arm
+   with the minted sid; lineage-gap heals typed; reclaim-before-write.
+6. WGT fail arms — every arm releases the epoch/fd it holds (SKIP on
+   absent/hello; FAIL closes fd + session on read-lapse/pull/over-
+   budget; gguf-parse lands post-release). The seventh arm is the
+   dead ERR classification, not a leak (→ A-G1-2).
+7. Tool surface — closed 5-verb alphabet by match-arm; single-token
+   arg; first-tag-wins; `|`/newline args are data not control; budget
+   4 + rows 16 + result 896 enforced; turn ≤ 995 ≤ 1024 const-proven;
+   refused text verbatim; every exec binds+releases its own door;
+   zero write/delete/kill verbs reachable (closed `exec` match).
+8. tmpfs — MAX_FILES=8/CAP=8KiB/arena 64KiB static; WRITE contiguous
+   and cursor+len≤CAP typed; DELETE frees slot, stale fds bad-handle
+   via generation; consumers' own-namespace promise proved on the
+   assistant side; no-ACL foreign delete/rewrite → typed
+   lineage-gap/forgery (recorded bound).
+9. Callers — buffers const-derived (OUT_MAX/RESULT/CALL/PROMPT_MAX);
+   ask_bind RESUME-first + ABORT liveness probe + re-mint; persistent
+   sid = 1 of 4 slots, evictable + re-mints (sanctioned residency).
+
+PINS: kernel/tests/r01a-host/src/r_g_audit1.rs ×13 — report presence +
+  sections + verdict token; findings' field blocks; A-G1-1/-2/-3
+  anchors re-derived; opaque-ride + SAVE-only alphabet; contract bounds
+  + ERR taxonomy; own-namespace mechanism + tmpfs bounds; pre-G12
+  toolcall anchors + pending-G12 flag; coverage matrix op rows;
+  host-side sentinel-hole shape reproducer; witness residual record;
+  ledger-row-at-END + sidecar fields.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → test result: ok. 2955 passed; 0 failed; 19 ignored
+      (2942 at-HEAD floor + 13 r_g_audit1 pins; 19 doctests pass
+      in the doctest target)
+  tools/check-abi-freeze.sh → PASS: frozen surface identical to
+      committed manifest (exit 0)
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed (0c/0M/1m/3n).
+  No fabricated severities; CONFORMANT only where evidence stands at
+  anchor; pending-G12 deltas excluded from findings.

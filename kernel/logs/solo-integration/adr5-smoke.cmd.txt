@@ -1,0 +1,21 @@
+timestamp=2026-09-03T14:45:00Z
+runner=architect-solo-phase
+change=ADR-0005 least-privilege bootstrap (RootCspaceProfile split + explicit loader SystemManager grant + legacy slot-31 pager path removed)
+kernel_features=default
+toolchain=nightly 1.100.0-nightly (2e2b193f8 2026-09-02)
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=1 ovmf=4M timeout=180s
+exit_status=124 (expected kill; kernel alive, userspace active)
+verdict=PASS — behaviour identical to pre-change baseline
+evidence=
+  registry IPC served: 42497 calls (baseline solo-smoke: 42215)
+  full boot chain ([KERN] VeridianOS boot, loader, scheduler, userland)
+  zero [FATAL]/KERNEL PANIC/panicked
+rationale=
+  loader->SystemManager is behaviour-identical for the only production caller
+  slot-31 pager path was dead code (nothing ever placed a cap at slot 31;
+  the live mechanism is the per-TCB fault_handler via SYS_TCB_SET_FAULT_HANDLER)
+gates=
+  build default/selftests/storm-profile EXIT:0
+  clippy default + iommu-program,pci-program EXIT:0
+  r01a-host (neutral CWD, canonical 4 skips): 920/0/19/4

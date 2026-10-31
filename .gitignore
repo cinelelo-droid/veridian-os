@@ -1,0 +1,271 @@
+target/
+target_check/
+target-kernel-check/
+target-host-tests/
+target-clippy/
+__pycache__/
+disk.img
+*.img
+*.raw
+!kernel/src/font8x16.raw
+*.log
+# Hardening gate evidence logs are tracked (gate proof).
+!kernel/docs/hardening/logs/**/*.log
+scratch/qemu-*.txt
+qemu_out.txt
+run_temp.ps1
+target-r2/
+target-r2-fuzz/
+# R2 evidence serial logs are tracked (they are the classification evidence).
+!kernel/logs/r02bi3ar2/**/*.log
+# W10 guest-tick canonical serial log is the lane evidence.
+!kernel/logs/w10-guest-tick/**/*.log
+# W13 guest-oom canonical carrier log is the lane evidence.
+!kernel/logs/w13-guest-oom/**/*.log
+# W13 pci-hostbridge canonical carrier log is the lane evidence.
+!kernel/logs/w13-pci-hostbridge/**/*.log
+# W14 userfault-thread7 canonical carrier log is the lane evidence.
+!kernel/logs/w14-userfault-thread7/**/*.log
+# W14 virtio-blk-e2e canonical carrier log is the lane evidence.
+!kernel/logs/w14-virtio-blk-e2e/**/*.log
+# W14 virtio-msix canonical carrier log is the lane evidence.
+!kernel/logs/w14-virtio-msix/**/*.log
+# W14 console-echo canonical carrier log is the lane evidence.
+!kernel/logs/w14-console-echo/**/*.log
+# W15 halt-wake canonical carrier log is the lane evidence.
+!kernel/logs/w15-halt-wake/**/*.log
+# W15 init-runs canonical carrier log is the lane evidence.
+!kernel/logs/w15-init-runs/**
+# W15 syscall-delivery canonical carrier log is the lane evidence.
+!kernel/logs/w15-syscall-delivery/**/*.log
+# W15 exception-delivery canonical carrier log is the lane evidence.
+!kernel/logs/w15-exception-delivery/**/*.log
+# ext-vfs-e2e canonical carrier log is the lane evidence.
+!kernel/logs/ext-vfs-e2e/**/*.log
+# R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
+kernel/logs/r02bi3ar2/**/build-stage/
+kernel/logs/r02bi3ar2/**/esp/
+kernel/logs/r02bi3ar2/**/ovmf/
+
+# Build artifacts under the R2 matrix (serial logs are the evidence).
+kernel/logs/r02bi3ar2/matrix/**/build_boot*.log
+target-faults/
+target-faults*
+target-prod*/
+target-static-*/
+
+# WS4 integration evidence logs are tracked (classification evidence).
+!kernel/logs/ws4/**/*.log
+# Phase 3 evidence serial logs are tracked (boot matrix + IOMMU evidence).
+!kernel/logs/phase3/**/*.log
+target-phase3/
+target-phase3-*/
+target-phase4/
+target-phase4-*/
+target-phase3-*.nm
+target-phase4-*.nm
+# Phase 4 evidence serial logs are tracked (boot matrix + IOMMU/virtio evidence).
+!kernel/logs/phase4/**/*.log
+# Phase 4 matrix run staging (build outputs, not evidence).
+kernel/logs/phase4/matrix/**/build-stage/
+kernel/logs/phase4/matrix/**/esp/
+kernel/logs/phase4/matrix/**/ovmf/
+kernel/logs/phase4/matrix/**/disks/
+target-phase5/
+kernel/tests/phase4-fuzz/fuzz/corpus/
+
+# TCG fixture build debris
+scratch/r22-4a-esp/
+
+# Phase 24.6b TCG evidence serial logs are tracked (claim-path proof).
+!kernel/logs/r24-6b/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/r24-6b/**/build-stage/
+kernel/logs/r24-6b/**/esp/
+kernel/logs/r24-6b/**/ovmf/
+
+# Phase 26 doomed-client evidence serial logs (wedge fix proof).
+!kernel/logs/r26-a1/**/*.log
+kernel/logs/r26-a1/**/esp/
+kernel/logs/r26-a1/**/ovmf/
+kernel/logs/r26-a1/**/target/
+
+# Phase 26.7 milestone TCG evidence serial logs (claim-model driver domain).
+!kernel/logs/r26-7/**/*.log
+kernel/logs/r26-7/**/build-stage/
+kernel/logs/r26-7/**/esp/
+kernel/logs/r26-7/**/ovmf/
+kernel/logs/r26-7/**/disks/
+kernel/logs/r26-7/**/target/
+
+# Phase 27.1 intake evidence serial logs (milestone under IR disposition).
+!kernel/logs/r27-1/**/*.log
+kernel/logs/r27-1/**/build-stage/
+kernel/logs/r27-1/**/esp/
+kernel/logs/r27-1/**/ovmf/
+kernel/logs/r27-1/**/disks/
+kernel/logs/r27-1/**/target/
+
+# Phase 28.6 evidence serial logs (endpoint-decay diagnosis + fix verify).
+!kernel/logs/r28-6/**/*.log
+kernel/logs/r28-6/**/build-stage/
+kernel/logs/r28-6/**/esp/
+kernel/logs/r28-6/**/ovmf/
+kernel/logs/r28-6/**/disks/
+kernel/logs/r28-6/**/target/
+
+# Phase 36.3 evidence serial logs are tracked (SYS_INTERRUPT_MSI_BIND TCG proof).
+!kernel/logs/r36-3/**/*.log
+kernel/logs/r36-3/**/build-stage/
+kernel/logs/r36-3/**/esp/
+kernel/logs/r36-3/**/ovmf/
+kernel/logs/r36-3/**/disks/
+
+# Phase 36.4 evidence serial logs are tracked (vmm MSI/MSI-X passthrough TCG proof).
+!kernel/logs/r36-4/**/*.log
+kernel/logs/r36-4/**/build-stage/
+kernel/logs/r36-4/**/esp/
+kernel/logs/r36-4/**/ovmf/
+kernel/logs/r36-4/**/disks/
+
+# Phase 39.4 removal T-half TCG evidence serial logs are tracked (kept-mechanism non-regression proof).
+!kernel/logs/r39-4-tcg/**/*.log
+kernel/logs/r39-4-tcg/**/build-stage/
+kernel/logs/r39-4-tcg/**/esp/
+kernel/logs/r39-4-tcg/**/ovmf/
+kernel/logs/r39-4-tcg/**/disks/
+
+# Phase 39.2-corr evidence serial logs are tracked (SLPT-retention TCG non-regression proof).
+!kernel/logs/p39-corr-2/**/*.log
+kernel/logs/p39-corr-2/**/build-stage/
+kernel/logs/p39-corr-2/**/esp/
+kernel/logs/p39-corr-2/**/ovmf/
+kernel/logs/p39-corr-2/**/disks/
+
+
+# Phase 42.3 release-engineering evidence logs are tracked (release + --verify reproducibility proof).
+!kernel/logs/r42-3/**/*.log
+
+# a-d3-corr u12 bulkread TCG evidence (arena-bound wedge — named bound; gate legs pass).
+!kernel/logs/solo-integration/u12-d3corr/**/*.log
+!kernel/logs/solo-integration/u12-d3corr/**/*.log.gz
+kernel/logs/solo-integration/u12-d3corr/**/build-stage/
+kernel/logs/solo-integration/u12-d3corr/**/esp/
+kernel/logs/solo-integration/u12-d3corr/**/ovmf/
+kernel/logs/solo-integration/u12-d3corr/**/disks/
+kernel/logs/solo-integration/u12-d3corr/**/target/
+kernel/logs/solo-integration/u12-d3corr/**/serial/
+
+# Track U user-elf-args evidence serial logs (argv readback proof over the console door).
+!kernel/logs/track-u-elf-args/**/*.log
+kernel/logs/track-u-elf-args/**/build-stage/
+kernel/logs/track-u-elf-args/**/esp/
+kernel/logs/track-u-elf-args/**/ovmf/
+kernel/logs/track-u-elf-args/**/disks/
+kernel/logs/track-u-elf-args/**/target/
+kernel/logs/track-u-elf-args/**/serial/
+
+# W1 VMX-exec KVM evidence serial logs (KI-1/KI-5/KI-6 legs on nested VMX — classification evidence).
+!kernel/logs/kvm-vmx-exec/**/*.log
+kernel/logs/kvm-vmx-exec/**/build-stage/
+kernel/logs/kvm-vmx-exec/**/esp/
+kernel/logs/kvm-vmx-exec/**/ovmf/
+kernel/logs/kvm-vmx-exec/**/target/
+
+# W2 I.3B KI-7 KVM-Intel evidence serial logs (multi-AP + T1-storm legs on nested VMX — classification evidence).
+!kernel/logs/w2-i3b-kvm-intel/**/*.log
+kernel/logs/w2-i3b-kvm-intel/**/build-stage/
+kernel/logs/w2-i3b-kvm-intel/**/esp/
+kernel/logs/w2-i3b-kvm-intel/**/esp-*/
+kernel/logs/w2-i3b-kvm-intel/**/ovmf/
+kernel/logs/w2-i3b-kvm-intel/**/target/
+
+# W8 sparse-init-null carrier evidence serial log (committed by the corr lane — F-W8SIN-REV-1).
+!kernel/logs/w8-sparse-init-null/**/*.log
+kernel/logs/w8-sparse-init-null/**/build-stage/
+kernel/logs/w8-sparse-init-null/**/esp/
+kernel/logs/w8-sparse-init-null/**/ovmf/
+kernel/logs/w8-sparse-init-null/**/disks/
+kernel/logs/w8-sparse-init-null/**/logs/
+kernel/logs/w8-sparse-init-null/**/target/
+
+# W9 native-halt-console carrier evidence serial log (committed by the corr lane — F-NHC-REV-1).
+!kernel/logs/w9-native-halt-console/**/*.log
+kernel/logs/w9-native-halt-console/**/build-stage/
+kernel/logs/w9-native-halt-console/**/esp/
+kernel/logs/w9-native-halt-console/**/ovmf/
+kernel/logs/w9-native-halt-console/**/disks/
+kernel/logs/w9-native-halt-console/**/logs/
+kernel/logs/w9-native-halt-console/**/target/
+
+# W11 hpet-ioapic carrier evidence serial log (the impl lane commits it — same class as corr-w9's F-NHC-REV-1).
+!kernel/logs/w11-hpet-ioapic/**/*.log
+kernel/logs/w11-hpet-ioapic/**/build-stage/
+kernel/logs/w11-hpet-ioapic/**/esp/
+kernel/logs/w11-hpet-ioapic/**/ovmf/
+kernel/logs/w11-hpet-ioapic/**/disks/
+kernel/logs/w11-hpet-ioapic/**/logs/
+kernel/logs/w11-hpet-ioapic/**/target/
+
+# W11 virtio-blk carrier evidence serial log (device-present / probe-bound leg).
+!kernel/logs/w11-virtio-blk/**/*.log
+kernel/logs/w11-virtio-blk/**/build-stage/
+kernel/logs/w11-virtio-blk/**/esp/
+kernel/logs/w11-virtio-blk/**/ovmf/
+kernel/logs/w11-virtio-blk/**/disks/
+kernel/logs/w11-virtio-blk/**/logs/
+kernel/logs/w11-virtio-blk/**/target/
+
+# W12 pit-rtc carrier evidence serial log (the impl lane commits it — same class as the w11 blocks).
+!kernel/logs/w12-pit-rtc/**/*.log
+kernel/logs/w12-pit-rtc/**/build-stage/
+kernel/logs/w12-pit-rtc/**/esp/
+kernel/logs/w12-pit-rtc/**/ovmf/
+kernel/logs/w12-pit-rtc/**/disks/
+kernel/logs/w12-pit-rtc/**/logs/
+kernel/logs/w12-pit-rtc/**/target/
+
+# W12 virtio-net carrier evidence serial log (device-present / probe-bound leg).
+!kernel/logs/w12-virtio-net/**/*.log
+kernel/logs/w12-virtio-net/**/build-stage/
+kernel/logs/w12-virtio-net/**/esp/
+kernel/logs/w12-virtio-net/**/ovmf/
+kernel/logs/w12-virtio-net/**/disks/
+kernel/logs/w12-virtio-net/**/logs/
+kernel/logs/w12-virtio-net/**/target/
+
+# W13 uart16550-rx carrier evidence serial log (the impl lane commits it — same class as the w11/w12 blocks).
+!kernel/logs/w13-uart16550-rx/**/*.log
+kernel/logs/w13-uart16550-rx/**/build-stage/
+kernel/logs/w13-uart16550-rx/**/esp/
+kernel/logs/w13-uart16550-rx/**/ovmf/
+kernel/logs/w13-uart16550-rx/**/disks/
+kernel/logs/w13-uart16550-rx/**/logs/
+kernel/logs/w13-uart16550-rx/**/target/
+
+# W13 self-IPI carrier evidence serial log (ICR-decode / local-IPI-ok leg).
+!kernel/logs/w13-self-ipi/**/*.log
+kernel/logs/w13-self-ipi/**/build-stage/
+kernel/logs/w13-self-ipi/**/esp/
+kernel/logs/w13-self-ipi/**/ovmf/
+kernel/logs/w13-self-ipi/**/disks/
+kernel/logs/w13-self-ipi/**/logs/
+kernel/logs/w13-self-ipi/**/target/
+
+# W13 pic-8259 carrier evidence serial log (the impl lane commits it — same class as the w11/w12 blocks).
+!kernel/logs/w13-pic-8259/**/*.log
+kernel/logs/w13-pic-8259/**/build-stage/
+kernel/logs/w13-pic-8259/**/esp/
+kernel/logs/w13-pic-8259/**/ovmf/
+kernel/logs/w13-pic-8259/**/disks/
+kernel/logs/w13-pic-8259/**/logs/
+kernel/logs/w13-pic-8259/**/target/
+
+# W13 virtio-rng carrier evidence serial log (the impl lane commits it -- same class as the w11/w12 blocks).
+!kernel/logs/w13-virtio-rng/**/*.log
+kernel/logs/w13-virtio-rng/**/build-stage/
+kernel/logs/w13-virtio-rng/**/esp/
+kernel/logs/w13-virtio-rng/**/ovmf/
+kernel/logs/w13-virtio-rng/**/disks/
+kernel/logs/w13-virtio-rng/**/logs/
+kernel/logs/w13-virtio-rng/**/target/

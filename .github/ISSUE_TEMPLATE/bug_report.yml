@@ -1,0 +1,63 @@
+name: Bug report
+description: Report a defect on the evidenced surface — a TCG run, a documented command, or a host pin failure.
+title: "[bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every claim in this repository is evidence-scoped: a bug report is a
+        log, a pin failure, or a verbatim command that fails on the documented
+        path — never prose. The only evidence posture today is scripted runs
+        under QEMU TCG (`-accel tcg -cpu max -smp 1`, QEMU 6.2 + OVMF verified);
+        there are no hardware claims and no KVM evidence. What's supported,
+        gated, or refused is in
+        [docs/ring0/R0_14_BOUNDARY_1.0.md](../docs/ring0/R0_14_BOUNDARY_1.0.md).
+
+        A command that fails on the documented path is a finding — report it
+        verbatim (CONTRIBUTING.md).
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Host OS, QEMU version (`qemu-system-x86_64 --version`), OVMF build, and the ref/tag you ran on.
+      placeholder: "Ubuntu 22.04 · QEMU 6.2.0 · OVMF · tag r0_14-kernel-1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What the documented path says should happen — quote the doc and section.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead — panic line, wrong marker, typed refusal, hang.
+    validations:
+      required: true
+  - type: textarea
+    id: tcg_leg
+    attributes:
+      label: Reproduction — the TCG leg verbatim
+      description: The runner command line and the log tail showing the failure (marker-chain state, exit status). Paste the leg verbatim.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: host_suite
+    attributes:
+      label: Host pin suite state (if relevant)
+      description: From a neutral cwd — `cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml`. Report the `test result:` line; RUST_MIN_STACK is required by the deep-recursion tests.
+      render: shell
+    validations:
+      required: false
+  - type: checkboxes
+    id: boundary
+    attributes:
+      label: Boundary check
+      options:
+        - label: I checked the 1.0 boundary contract — this report is not about a gated (§4) or refused (§5) item.
+          required: true

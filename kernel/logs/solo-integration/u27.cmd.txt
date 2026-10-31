@@ -1,0 +1,135 @@
+timestamp_start=2026-09-24T13:37:42+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u27.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u27.com1.in, guest TX drained from kernel/logs/solo-integration/u27.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help (the glob row listed), mounts, ls — the assistant's T20 namespace legs fail closed on foreign tmpfs files, so every tmpfs write below gates on '[ASSIST] serving door=97'; fixtures (six files tmp:aa/tmp:ab/tmp:ca/tmp:fa/tmp:fb/tmp:zz = 2 B 'g' each — the name classes); glob legs (ls tmp:* -> all six operands ASCII-sorted via the multi-operand ls; ls tmp:f? -> fa/fb; ls tmp:[a-c]* -> aa/ab/ca; ls tmp:[!a]* -> ca/fa/fb/zz; rm tmp:gone* -> 'glob: no match' zero dispatches; echo 'tmp:*' -> literal 'tmp:*' — quoting suppresses via the quote-arm sentinels; X=tmp:a* -> 'var set X' assign stays literal, echo $X -> 'tmp:aa tmp:ab' — expansion-produced metas DO glob; K=$(ls tmp:a*) — inner a* globs (cmd=ls), the capture splice carries the display rows' can't-know  tail — K binds the tail row and the leftover word dispatches 'unknown command: +?'; echo $K -> ; echo $(echo 'tmp:*') -> all six names — a substitution's captured '*' bytes glob at the OUTER pass); typed refusals (ls tmp:unterminated[ -> 'glob: unterminated class' before the door opens, zero dispatches); compose legs (ls tmp:* | wc — glob inside stage 0, wc counts the staged rows; for f in tmp:a*; do echo $f; done — 'ctrl=for words=2', two cmd=echo iterations); expansion-too-long leg (base set drains via six literal rm; eight 'lng'+13 fixtures build — joined names ~175 B > LINE_CAP=128 — ls tmp:lng* -> 'glob: expansion too long', zero dispatches; eight literal rm drain); du tmp:; quit -> parked. Glob-refused lines emit zero 'cmd=' — they gate via send_marker on the typed text; bare assigns gate on 'var set <name>'
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 13:37:42 up  2:13,  0 users,  load average: 0.05, 0.28, 1.04
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u27.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u27-esp -drive file=/tmp/u27-disks/u27_d1.102214.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u27.7mSzei.fd -display none
+note=TCG emulated-evidence for Track U.27 — glob expansion ('*'/'?'/'[...]' on 'tmp:' names) in the shell's expansion grammar (post u19_expand, pre pipe split + dispatch; quote suppression via 0x02/03/04 sentinels — con_read_line keeps 0x20..=0x7e; matches emit 'tmp:'-prefixed ASCII-sorted space-joined; 'glob: no match'/'expansion too long'/'unterminated class'/'tmpfs not registered' typed verbatim — all before any dispatch; no-match is POSIX-divergent by design — silent-literal would make 'rm tmp:stale*' a silent no-op; the LIST bound is tmpfs's file table GLOB_MATCHES_MAX=8 — a match can't exceed it by construction, and the drain's can't-know '+? more' tail is the wire's normal end (rows cap = table bound, >cap is 'entries-overflow'); '$' is not an escape — never was; multi-operand ls iterates the joined operands, other verbs keep single-operand grammar — 'for f in tmp:x*; do rm $f; done' is the wildcard-delete idiom; the assistant's own assist_history_* files drain via 16 literal rm legs post-serving — the table's 8 slots must be free before fixtures) run client-side on the same LS pull ls/find/du already run; zero wire changes, no new mints, R-U-4 intact; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@574 -> [CONSOLE] irq4 fired@852
+iter1_order_pair_ok=[CONSOLE] close ack@858 -> [SHELL] console hello ack ver=1@860
+iter1_order_pair_ok=[SHELL] prompt up@870 -> [SHELL] cmd=help@957
+iter1_order_pair_ok=[D3] blk provider registered@476 -> [VFS] blk provider endpoint ok@573
+iter1_order_pair_ok=[D3] vfs registered@808 -> [ASSIST] WGT_OPEN name=model.gguf@820
+iter1_order_pair_ok=[SPAWN] door thread armed@590 -> [SPAWN] registered as pm@607
+iter1_order_pair_ok=[TMPFS] serving door=97@579 -> [SHELL] cmd=help@957
+iter1_order_pair_ok=[TMPFS] tmpfs registered@578 -> [SHELL] cmd=echo@4270
+iter1_order_pair_ok=[ASSIST] serving door=97@3528 -> [SHELL] cmd=rm@3566
+iter1_order_pair_ok=wrote 2 bytes to tmp:zz@4447 -> tmp:aa - ~@4479
+iter1_order_pair_ok=tmp:aa - ~@4479 -> tmp:ab - ~@4485
+iter1_order_pair_ok=tmp:ab - ~@4485 -> tmp:ca - ~@4491
+iter1_order_pair_ok=tmp:ca - ~@4491 -> tmp:fa - ~@4497
+iter1_order_pair_ok=tmp:fa - ~@4497 -> tmp:fb - ~@4508
+iter1_order_pair_ok=tmp:fb - ~@4508 -> tmp:zz - ~@4514
+iter1_order_pair_ok=tmp:zz - ~@4514 -> glob: no match@4688
+iter1_order_pair_ok=glob: no match@4688 -> var set X@4746
+iter1_order_pair_ok=var set X@4746 -> tmp:aa tmp:ab@4771
+iter1_order_pair_ok=tmp:aa tmp:ab@4771 -> unknown command: +?@4810
+iter1_order_pair_ok=unknown command: +?@4810 -> tmp:aa tmp:ab tmp:ca tmp:fa tmp:fb tmp:zz@4877
+iter1_order_pair_ok=tmp:aa tmp:ab tmp:ca tmp:fa tmp:fb tmp:zz@4877 -> glob: unterminated class@4912
+iter1_order_pair_ok=glob: unterminated class@4912 -> [SHELL] pipe stages=2@4944
+iter1_order_pair_ok=[SHELL] pipe stages=2@4944 -> [SHELL] wc name=-@4965
+iter1_order_pair_ok=[SHELL] wc name=-@4965 -> [SHELL] ctrl=for words=2@5022
+iter1_order_pair_ok=[SHELL] ctrl=for words=2@5022 -> deleted tmp:zz@5194
+iter1_order_pair_ok=deleted tmp:zz@5194 -> wrote 2 bytes to tmp:lngxxxxxxxxxxxx8@5592
+iter1_order_pair_ok=wrote 2 bytes to tmp:lngxxxxxxxxxxxx8@5592 -> glob: expansion too long@5622
+iter1_order_pair_ok=glob: expansion too long@5622 -> deleted tmp:lngxxxxxxxxxxxx8@5966
+iter1_order_pair_ok=deleted tmp:lngxxxxxxxxxxxx8@5966 -> du tag=tmp:@5993
+iter1_order_pair_ok=du tag=tmp:@5993 -> [SHELL] cmd=quit@6012
+iter1_order_pair_ok=[SHELL] cmd=quit@6012 -> [SHELL] parked@6014
+iter1_order_pairs=all_honored
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=deleted tmp:assist_history_
+iter1_detail_found=rm: err not-found
+iter1_detail_found=wrote 2 bytes to tmp:aa
+iter1_detail_found=wrote 2 bytes to tmp:ab
+iter1_detail_found=wrote 2 bytes to tmp:ca
+iter1_detail_found=wrote 2 bytes to tmp:fa
+iter1_detail_found=wrote 2 bytes to tmp:fb
+iter1_detail_found=wrote 2 bytes to tmp:zz
+iter1_detail_found=tmp:aa - ~
+iter1_detail_found=tmp:ab - ~
+iter1_detail_found=tmp:ca - ~
+iter1_detail_found=tmp:fa - ~
+iter1_detail_found=tmp:fb - ~
+iter1_detail_found=tmp:zz - ~
+iter1_detail_found=glob: no match
+iter1_detail_found=tmp:*
+iter1_detail_found=var set X
+iter1_detail_found=tmp:aa tmp:ab
+iter1_detail_found=var set K
+iter1_detail_found=unknown command: +?
+iter1_detail_found=  +? more
+iter1_detail_found=tmp:aa tmp:ab tmp:ca tmp:fa tmp:fb tmp:zz
+iter1_detail_found=glob: unterminated class
+iter1_detail_found=[SHELL] pipe stages=2
+iter1_detail_found=wc name=-
+iter1_detail_found=wc:
+iter1_detail_found=[SHELL] ctrl=for words=2
+iter1_detail_found=glob: expansion too long
+iter1_detail_found=wrote 2 bytes to tmp:lngxxxxxxxxxxxx1
+iter1_detail_found=wrote 2 bytes to tmp:lngxxxxxxxxxxxx8
+iter1_detail_found=deleted tmp:aa
+iter1_detail_found=deleted tmp:zz
+iter1_detail_found=deleted tmp:lngxxxxxxxxxxxx1
+iter1_detail_found=deleted tmp:lngxxxxxxxxxxxx8
+iter1_detail_found=du tag=tmp:
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_glob_tag_count=3
+iter1_glob_no_match_count=1
+iter1_glob_unterminated_count=1
+iter1_glob_too_long_count=1
+iter1_ls_operand_aa_count=2
+iter1_ls_operand_zz_count=2
+iter1_literal_glob_row_count=2
+iter1_expanded_two_count=2
+iter1_expanded_six_count=1
+iter1_var_set_count=2
+iter1_stray_verb_count=1
+iter1_for_words2_count=1
+iter1_pipe_stages2_count=1
+iter1_wc_pipe_count=1
+iter1_echo_invoke_count=21
+iter1_ls_invoke_count=7
+iter1_rm_invoke_count=30
+iter1_refused_count=19
+iter1_epoch_released_count=15
+iter1_shell_cmd_count=64
+iter1_prompt_count=65
+iter1_rx_byte_count=1222
+iter1_busy_err_count=52
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=2a8c92beead21df9f66e4b094a6f76cb27fdaf7ea840083f2297daed8feadae2
+timestamp_end=2026-09-24T14:02:43+00:00
+exit_status=0

@@ -1,0 +1,94 @@
+# r29-5-agentband — phase 29, step 29.5: F-28-2 disposition + the
+# agent-band fail-closed guard (implementation lane)
+#
+# Tasking: PLAN-PHASE29.md step 29.5 row + ruling P29-R9 + the
+# architect's DQ-29-6 disposition → (a) fail-closed AGENT_MAX_IDX bound
+# + pin. Lane owns init/src/loader.rs + the pin module only.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ ae5678a (ratified plan).
+# Branch p29/d-agentband. One commit; no PR/merge.
+
+## Steps performed
+
+git checkout -b p29/d-agentband origin/hoplite/parion-f1e092d0  # ae5678a
+
+## Normative inputs read
+
+- PLAN-PHASE29.md — step 29.5 row, P29-R2 (one commit + sidecar +
+  ledger row, no fmt --all, no PR), P29-R9 (BLK-CONF client rides
+  spawn_driver_domain, never spawn_agent), DQ-29-6 → (a) fail-closed
+  AGENT_MAX_IDX bound + pin, ledger discipline (row at table end).
+- init/src/loader.rs — the full spawn_agent slot consumption:
+  cnode 200+idx*10, tcb 201+idx*10, self EP 300+idx*10, scratch frame
+  301+idx*10; Llm arm worker TCBs 3500+idx*32 + w (w<3) and notifs
+  3600+idx*32 + w plus done at +LLM_WORKER_COUNT (LLM_WORKER_COUNT=3,
+  libveridian/src/types.rs:31); VfsServer arm fixed slots
+  459/491..493; the frame band 500+idx*1000 bumping per staged page.
+  DRIVER_DOMAINS (5 specs) + spawn_driver_domain staging via
+  spec.stage_slot (no agent band).
+- kernel/src/cap/space.rs:144 — ROOT_CNODE_RADIX_BITS = 12 → the
+  4096-slot root bound.
+- kernel/tests/r01a-host/src/r28_1.rs — the complete init-root
+  occupied-band audit the domain windows were verified against.
+- Roadmap branch F-28-2 record (conformance/blk/README.md): the live
+  repro was vfs_server.elf as agent_idx=4 → frame band base 4500 →
+  SYS_RETYPE out-of-range mid-spawn.
+
+## The bound computation (DQ-29-6a)
+
+Per-idx init-root consumption vs the 4096-slot root:
+- cnode/tcb/EP/scratch strides: last slot 301+10*idx → in range
+  through idx 379 — never binding.
+- Llm worker bands: last notif 3600+idx*32+3 → in range through
+  idx 15 — never binding before the frame band.
+- Frame band base 500+idx*1000 → in range through idx 3; at idx 4 the
+  base itself (4500) is out of range → first staged-page retype dies.
+  THE BOUND THAT BITES FIRST.
+→ AGENT_MAX_IDX = 3. The idx-3 residual: its band floor (3500) is the
+worker-band floor; the declared set puts Llm at idx 1 (bands
+3532..3534/3632..3635), so idx-3 has a 32-page budget before the
+declared worker TCB band and 596 pages to the radix top. The in-tree
+idx-3 user (vfs agent-profile fallback) stages ~13 slots (9 PT_LOAD +
+4 stack; measured on this lane's release build) — inside the budget.
+
+## Changes
+
+- init/src/loader.rs — `const AGENT_MAX_IDX: u64 = 3` next to
+  FRAME_ALLOC_START + the guard at the top of spawn_agent:
+  `agent_idx > AGENT_MAX_IDX` → `[loader] agent spawn refused: idx
+  bound` and return, BEFORE the "Spawning agent..." banner and before
+  any retype/mint — no partial spawn, refusal by name.
+- kernel/tests/r01a-host/src/r29_5.rs (new, 6 pins):
+  * agent_max_idx_is_the_radix_bound — the arithmetic above;
+  * idx3_band_worker_headroom — the 32/132/596-page budgets;
+  * refusal_guard_shape_source_pin — const value, marker text, and
+    the marker's position before every retype/mint/banner in the body;
+  * declared_agent_set_within_bound_pin — parses every main.rs
+    spawn_agent call's literal index → {0,1,2,3} ⊆ bound;
+  * domain_path_never_uses_agent_band_pin — spawn_driver_domain names
+    no agent_idx/FRAME_ALLOC_START/*1000;
+  * driver_domains_windows_in_bounds_and_disjoint — every declared
+    table slot < 4096 + the five specs' 15 audited ranges pairwise
+    disjoint + the audited window bases present exactly once.
+- lib.rs — `pub mod r29_5;` registered.
+- PLAN-PHASE29.md — one ledger row appended at table end.
+
+## Optional TCG leg — NOT TAKEN (recorded)
+
+The step allows a profile staging a 5th agent name showing
+refusal-by-name "only if cheap — the host pin suffices". Staging a
+5th agent requires a runner/profile edit in tools/ (29.2's lane
+ownership) — not cheap within lane discipline. The host pins cover
+the bound arithmetic, the marker, and the declared set.
+
+## Verification
+
+- cargo check -p veridian-kernel --target x86_64-unknown-none → clean
+- same with the milestone triple
+  "r02b-i1-logical-topology,pci-program,iommu-program-confirm" → clean
+- cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke
+  --target x86_64-unknown-none → clean
+- cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+  ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  → 1720 passed / 0 failed / 19 ignored (+19 doctests) — the six
+  r29_5 pins all green; baseline was 1714.

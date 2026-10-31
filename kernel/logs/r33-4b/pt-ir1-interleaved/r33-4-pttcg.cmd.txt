@@ -1,0 +1,30 @@
+timestamp_start=2026-09-21T09:07:08+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+init_features=pt
+intremap=1
+iommu_device=intel-iommu,intremap=on
+smp=1
+timeout_s=300
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu qemu64,+svm,+npt, q35, intel-iommu intremap=1, e1000e@00:02.0, virtio-blk-pci@00:03.0 iommu_platform)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 09:07:08 up 41 min,  0 users,  load average: 0.41, 1.05, 1.02
+command=qemu-system-x86_64 -accel tcg -cpu qemu64,+svm,+npt -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -netdev user,id=n0 -device e1000e,netdev=n0,addr=2.0 -drive file=kernel/logs/r33-4b/pt-ir1/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on,addr=3.0 -drive format=raw,file=fat:rw:kernel/logs/r33-4b/pt-ir1/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r33-4b/pt-ir1/ovmf/OVMF_VARS-r33-4.fd -display none
+note=TCG serial-marker evidence for 33.4 (the pt re-leg on the grown claim window): the vmm domain claims e1000 00:02.0 (window 40..110 — 68 per-page IoMem caps + Interrupt + DEVICE_DMA + tagged-inert handle) and the staged vmm_smoke drives the pt model's verbs on the real claim caps — cfg reads (0x8086:0x10d3), the curated shadow build (MSI/MSI-X excised, PCI_EXP intact), the 32-leaf BAR mirror, DMA domain+map+attach verdicts verbatim (e1000 InvalidState; under ptvblk the vblk 00:03.0 attach reaches the real gates), IRQ bind, ordered teardown re-pinned to the grown set, GCP-6 re-claim. The stub is staged so the double-claim resolves DEVICE_CLAIMED verbatim; under ptvblk virtio_blk_driver.elf is staged and its 0x1800 claim resolves DEVICE_CLAIMED (blk evidence absent in that profile). Interrupt delivery and guest-observation stay K-parked.
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_VMM_ddenv_line_missing_tok=107@
+iter1_VMM_ddenv_line_missing_tok=irq=11@108
+iter1_VMM_ddenv_line_missing_tok=dma@109
+iter1_VMM_ddenv_line_missing_tok=handle@110
+iter1_VMM_ddenv_verbatim=[vmm_smoke] pt ddenv corroborated dev=0x1000 gen=2 mmio=68 40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000 44@0xc10a4000 [CAP] retype_into_slot: untyped failure source=1 dest_slot=5 requested_type=Tcb size_bits=11 count=1 base=0xcc00000 watermark=4194304 size=4194304 free=0 error=insufficient memory in Untyped region
+iter1_P33CHAIN_00:02.0_verdict=[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+iter1_P33CHAIN_00:03.0_verdict=[P33-CHAIN] probe 0000:00:03.0 verdict=RootComplexIntegrated
+iter1_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+iter1_attach_verbatim=[vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+iter1_marker_chains=broken
+iter1_log_sha256=d89f39ca3cde475ae196a0d04c52732ac42ab693930998884d2b556ab27577b0
+timestamp_end=2026-09-21T09:12:08+00:00
+exit_status=0

@@ -1,0 +1,101 @@
+[2J[01;01H[=3h[2J[01;01HBdsDxe: failed to load Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0): Not Found
+BdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+[ INFO]: bootloader/src/main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader/src/main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader/src/main.rs@070: [BOOT] Kernel loaded: 7765016 bytes
+[ INFO]: bootloader/src/main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader/src/main.rs@082: [BOOT] Framebuffer: 1024x768 @ 0xc0000000
+[ INFO]: bootloader/src/main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader/src/main.rs@103: [BOOT] Initrd loaded: 300536 bytes at phys 0xd841000
+[ INFO]: bootloader/src/main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader/src/main.rs@123: [BOOT] Initramfs loaded: 20480 bytes at phys 0xe04a000
+[ INFO]: bootloader/src/main.rs@138: [BOOT] ACPI RSDP found at 0xfb7d000
+[ INFO]: bootloader/src/main.rs@148: [BOOT] Kernel stack: 0xd73b000-0xd83b000
+[ INFO]: bootloader/src/main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader/src/main.rs@155: [BOOT] PML4 at 0xe931000
+[ INFO]: bootloader/src/main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader/src/main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1024x768 @ 0xc0000000 (stride=1024, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 125 entries
+[KERN] Total usable RAM: 202 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff800022b1
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xe931000
+[R02BI1] TLB logical targeting validated logical_id=0
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x29ed000
+[PMM init] region: 0x1000 - 0xa0000
+[PMM init] region: 0x100000 - 0x806000
+[PMM init] region: 0x808000 - 0x810000
+[PMM init] region: 0x1500000 - 0xbf36000
+[PMM init] region: 0xbf56000 - 0xd732000
+[PMM init] region: 0xfe00000 - 0xfe92000
+[PMM] reservation self-test passed (17 ranges)
+[KERN] PMM: 44726 frames available (174 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] F-20-10: double-free detector live (64914 frames, 8120 bytes bitmap)
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 44726 frames (174 MiB)
+[PMM]   Free:  44717 frames (174 MiB)
+[PMM]   Used:  9 frames (36 KiB)
+[PMM]   Color 0 Order 0: 1 blocks × 4 KiB = 4 KiB
+[PMM]   Color 0 Order 2: 1 blocks × 16 KiB = 16 KiB
+[PMM]   Color 0 Order 3: 1 blocks × 32 KiB = 32 KiB
+[PMM]   Color 0 Order 4: 4 blocks × 64 KiB = 256 KiB
+[PMM]   Color 0 Order 5: 3 blocks × 128 KiB = 384 KiB
+[PMM]   Color 0 Order 7: 2 blocks × 512 KiB = 1024 KiB
+[PMM]   Color 0 Order 8: 3 blocks × 1024 KiB = 3072 KiB
+[PMM]   Color 0 Order 9: 3 blocks × 2048 KiB = 6144 KiB
+[PMM]   Color 0 Order 10: 41 blocks × 4096 KiB = 167936 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0x29f0000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0xbf35000
+[ACPI] RSDP found phys=0xfb7d000 revision=0 rsdt=0xfb7c000 xsdt=0x0
+[ACPI] table FACP found phys=0xfb78000 length=244
+[ACPI] table APIC found phys=0xfb77000 length=120
+[ACPI] table HPET found phys=0xfb76000 length=56
+[ACPI] table MCFG found phys=0xfb75000 length=60
+[ACPI] table WAET found phys=0xfb74000 length=40
+[ACPI] table BGRT found phys=0xfb73000 length=56
+[ACPI] RSDT found phys=0xfb7c000 tables=6
+[ACPI] table MCFG found phys=0xfb75000
+[ACPI] table DMAR missing
+[ACPI] table IVRS missing
+[ACPI] table APIC found phys=0xfb77000 length=120
+[ACPI] table HPET found phys=0xfb76000 length=56
+[ACPI] table FACP found phys=0xfb78000 length=244
+[ACPI] HPET descriptor frozen phys=0xfed00000 vendor=0x8086 rev=1
+[ACPI] PM timer descriptor frozen space=SystemIo addr=0x608 width=24
+[ACPI] probe complete root=RSDT tables=6 mcfg=false madt=true dmar=false ivrs=false hpet=true pm_timer=true
+[R02A1] stage sequence=1 logical_cpu_id=0 apic_id=0 stage=Discovered online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=2 logical_cpu_id=0 apic_id=0 stage=Selected online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets
+[R02BI3B] topology freeze boot_candidate_count=1 selected_mask=0x1 topology_epoch=1
+[R02BI1] topology plan validated selected_mask=0x1 topology_epoch=1
+[R02BI1] topology frozen logical_id=0 apic_id=0 selected_mask=0x1 topology_epoch=1 compatibility=BspOnly
+qemu-system-x86_64: terminating on signal 15 from pid 5873 (timeout)
