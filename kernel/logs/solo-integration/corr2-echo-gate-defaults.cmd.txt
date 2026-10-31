@@ -1,0 +1,31 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: c83eefcd
+BRANCH: corr2/echo-gate-defaults-rev2
+VERDICT: closes rev2/corr-echo-gate-defaults's sole expected-red finding n-CEGD-1
+SCOPE: pin-surface re-aim only — two `.arg("--stage")`/`.arg("envp-recover")` pairs in r_echo_bounds.rs; zero production/tool bytes
+
+FIX n-CEGD-1 (mutable --stage default on the pin surface):
+r_echo_bounds.rs's two success-asserting verifier calls carried
+`--from-offset` only, binding the mutable `envp-recover` default —
+the m-EGC-1 hazard class surviving on the impl pin surface (the
+subject lane's audit swept `--from-offset`, not `--stage`). Both
+calls now name `--stage envp-recover` explicitly; the review's
+defect pin `defect_n_cegd1_impl_pins_bind_mutable_stage_default`
+goes green.
+
+PINS: kernel/tests/r01a-host/src/r_corr2_echo_gate_defaults.rs —
+`n_cegd1_closure_is_load_bearing` (two `--stage envp-recover` args
+present), `evidence_and_bookkeeping` (END ledger row, MODS/ROWS/END
+lib.rs admissions, own sidecar fields, TRACK-U census 441).
+
+GATES: host suite cargo test --lib (cd /tmp, RUST_MIN_STACK=16777216,
+R01A_HOST_REPO_ROOT set): 6863 passed, 0 failed, 19 ignored; verifier fixtures
+python3 tools/test-verify-echo-readback.py pass; ABI freeze
+bash tools/check-abi-freeze.sh PASS; no TCG re-run (pin-surface
+re-aim only — the bounds serial's wire and offset are unchanged).
+
+CENSUS: TRACK-U `|` rows = 441; SHELL/echo/libveridian unchanged;
+disjunct = 18.
+
+MERGE-ORDER DISCLOSURE: none — pin-surface re-aim only; the bounds
+serial's wire, offset and digest are unchanged.

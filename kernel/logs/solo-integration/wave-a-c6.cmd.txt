@@ -1,0 +1,51 @@
+TIMESTAMP: 2026-09-27T19:05:00Z
+BASE: fda76cf6 (origin/hoplite/parion-f1e092d0 at lane start)
+BRANCH: feat/wave-a-c6
+VERDICT: PASS — Wave A step 6 (final, pin sweep + docs). Zero code
+motion: the c1..c5 needle sweep found no stale host pins (suite green
+at base); the only re-derive was spawn_door.rs's stale `sender_loop`
+doc claim (init now parks in the post-provisioning yield loop) —
+1312 -> 1314, r_audit_door1 cell + r_audit_merge4 central-table census
+re-aimed. expected_count gains the remaining init/src per-file cells;
+plan doc closes with §8 (per-step 6,156 -> 4,514 -> 1,035 -> 1,040 ->
+452; init/src 7,154 vs 13,226). TRACK-U `| wave-a-c6 |` END row.
+
+GATES:
+(1) host pin suite — cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+    (RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>, cwd /tmp):
+    test result: ok. 6081 passed; 0 failed; 19 ignored; 0 measured; 0
+    filtered out; finished in ~6s
+
+(2) bash tools/check-abi-freeze.sh:
+    PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3
+    drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest
+    commit 7365f223f5b1 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
+
+(3) cargo check -p veridian-kernel --target x86_64-unknown-none
+    (default, --features virtio, --features bringup-self-tests,
+    --features iommu-program): each
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+    cargo check -p veridian-shared / shell / userland_rt / assistant /
+    init / registry / bootcheck --target x86_64-unknown-none:
+    Finished `dev` profile, warnings pre-existing only.
+
+(4) crate tests (cwd /tmp, same env):
+    cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml:
+    test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0
+    filtered out; finished in 0.12s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0
+    filtered out; finished in 0.05s
+    cargo test --manifest-path crates/microtensor-core/Cargo.toml:
+    test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0
+    filtered out; finished in 0.27s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0
+    filtered out; finished in 0.00s
+    cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml:
+    test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0
+    filtered out; finished in 0.00s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0
+    filtered out; finished in 0.00s

@@ -1,0 +1,119 @@
+r41-5-matrix — phase 41.5 lane (p41/5-matrix)
+
+timestamp=2026-09-22T21:40Z
+runner=devin (lane 41.5 — the published matrix + dispositions + doc
+  tails (doc+H))
+base=hoplite/parion-f1e092d0 @ 0131c321 (41.1 census + 41.2 decode +
+  41.3 TCG grid + 41.4 silicon record merged; wfix-1 d80b6d10 merged —
+  +8 r40_wfix pins re-baseline; p42-plan merged 536a7720 + ratified
+  0131c321; G11 in flight — this lane touches none of the never-touch
+  sets)
+branch=p41/5-matrix
+commits=phase41 41.5: (≤2 — see git log)
+
+scope_walked =
+  PLAN-PHASE41.md row 41.5 verbatim :335 + P41-R1..R8 :306–313
+    (P41-R1 park doctrine; P41-R2 zero ABI surface; P41-R3 no Tier
+    claim the matrix doesn't carry; P41-R4 the H placeholder never
+    claims the Intel column; P41-R7 lane discipline — this lane owns
+    docs/ring0/R0_13_PLATFORM_MATRIX.md + the three doc tails +
+    the carries sweep + r41_5.rs + sidecar + ledger row) +
+    DQ-41-3 :~400 (m-38-2's owner — (a) ratified) + DQ-41-6(a)
+    (the matrix venue) + DQ-41-7(a) (the TCG cell set) +
+    Ledger tail (one row appended at END).
+  docs/audits/AUDIT-BRIEF-PHASE41-41.1.md — the row set: §4 (a)–(m)
+    = 79 rows verbatim + §5 the 18-row PG census.
+  kernel/logs/r41-3/NOTES.md + kernel/logs/r41-3/{pt,ptvblk,ptgpu}-
+    ir{0,1}/ + vmentry-r30-{1,2,6}/ — the TCG evidence cells cite
+    (six grid cells, marker chains in order; the typed refusal
+    `[VM] SYS_VCPU_RUN: nrips` → SYS_ERR_VM_UNSUPPORTED; the inject
+    door's live V_IRQ write; the never-entered detach; the
+    gpu_blocked= named-drift; the ptvblk baseline = r39-6-corr —
+    the 41.3 flag).
+  kernel/logs/r41-k/NOTES.md — the silicon-column rosters verbatim
+    (AMD 42 = 36 active + 6 closed-as-moot; K-Intel KI-1..KI-7;
+    HW-AMD 4; HW-Intel 2; the per-column gate texts verbatim;
+    `no vendor twin — <reason>` ×3 → PG-41-1-10 + PG-41-1-15).
+  docs/ring0/{HARDWARE_SUPPORT_POLICY,HYPERVISOR_STATE,IOMMU_STATE,
+    ABI-FREEZE-1.0}.md — the Tier table + the tails' conventions +
+    the authored-artifact precedent.
+  kernel/src/vm.rs — the post-removal mechanism re-verified for the
+    TCG cells: bitmap alloc at provision_vm_state :1773 (T);
+    door-side arm intercept_io_range/intercept_msr :1289/:1233 (T —
+    vmentry-r30-1 'intercepts armed'); live V_IRQ door write :1199
+    (T — vmentry-r30-6); ASID alloc+set_asid at create :1839–1847
+    (T); the entry-side writes — set_intercepts_basic/set_intr_
+    intercepts/iopm_base/msrpm_base/tsc_offset/tlb_control/
+    nested_paging/set_asid/int_control — inside svm_vcpu_run
+    :2389–2410, past the nrips refusal → gated on nrip-save.
+  PLAN-PHASE42.md :69/:77/:192 (read-only — never-touch set;
+    P42-R4(b) resolved: F-40-1-5 → 41.6).
+
+artifacts =
+  docs/ring0/R0_13_PLATFORM_MATRIX.md — the published matrix:
+    header (PUBLISHED; the roadmap's exit text quoted verbatim) +
+    §1 bounds + §2 the column set with per-column gate verbatim +
+    §3 the cell grammar + §4 the 79-row × 5-column mechanism
+    matrix + §5 the 18-row PG register → column posture + §6 the
+    roadmap's 5×5 grid re-stated + §7 machine-verified counts +
+    §8 the Tier-row input verbatim + §9 the honesty register.
+    395 cells: T 38 / H 10 / H-verified 15 / gated 267 / named 63 /
+    nvt 2 → evidenced 63, TCG-SVM the only evidenced column.
+  docs/ring0/HARDWARE_SUPPORT_POLICY.md — Phase-41 section: the
+    Tier rows written from the matrix only — no Tier 1 row (SVM/
+    NPT mechanism 2-bounded; VMX/EPT 3; emulated VT-d 2-bounded;
+    AMD-Vi 3; MSI 2-bounded; SMP/multi-AP 3 — I.3B HOLD; x2APIC 3
+    unchanged); every silicon cell gated-named verbatim.
+  docs/ring0/HYPERVISOR_STATE.md — Phase-41 status note: the
+    pre-removal parity rows re-stated honestly per column
+    (the post-removal mechanism), the "VMX rows unchanged
+    (Phase-41 Intel matrix)" pointers resolved to the KVM-Intel
+    column.
+  docs/ring0/IOMMU_STATE.md — Atualização da Phase 41: the
+    :105–107 host-gated opens column-named verbatim; §5.1 posture
+    honored live in the r41-3 ir0 cells.
+  PLAN-PHASE41.md — the carries sweep: all 19 open rows
+    (Re-dispositioned at 41.5 — …) + 3 appended rows (F-40-1-5 →
+    carried-to-owner 41.6 per P42-R4(b); the 41.3 ptvblk flag →
+    landed; the 41.4 flags → landed) + DQ-41-3 discharged verbatim
+    (a) + one ledger row at END.
+  kernel/tests/r01a-host/src/r41_5.rs — 18 structural pins
+    (registered `pub mod r41_5;` in lib.rs).
+  kernel/logs/solo-integration/r41-5-matrix.cmd.txt — this file.
+
+suite = cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+  (from /tmp; RUST_MIN_STACK=16777216) — 2802/0/19 + 19 doctests
+  (+18 r41_5 pins; floor 2776 → 2802; base 2784), 0 failures.
+  tools/check-abi-freeze.sh → PASS exit 0.
+  cargo check -p veridian-kernel --target x86_64-unknown-none → clean.
+  workspace feature check → clean.
+commands =
+  git pull (hoplite/parion-f1e092d0 → 0131c321)
+  git checkout -b p41/5-matrix
+  doc authoring (matrix + policy tail + hypervisor tail + iommu tail)
+  PLAN-PHASE41.md carries sweep + DQ-41-3 + ledger row
+  RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml (cd /tmp)
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell -p tmpfs --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm,hypervisor-vmx
+
+flags_for_41.6 / 41-rev =
+  F-40-1-5's owner is 41.6 per P42-R4(b) (the fix surface —
+    virtio/handoff.rs + iommu/mod.rs lifecycle — was never this
+    lane's; the m-38-2 corroborate-vs-mint carry is re-offered to
+    the lane that touches either side: mint = space.rs (39.6-corr's
+    file), corroborate = ddenv.rs/inventory.rs has_dma_scope-only
+    reads, needs the coverage verdict on the frozen DDENV-v2
+    record — amendment-class).
+  The matrix is 42.1's input, never its substitute (DQ-42-5(a):
+    42.1 held for Phase 41's close).
+  Every silicon cell is gated on hardware the user owns: K-AMD box
+    (DQ-29-1 cpuinfo block), Intel silicon (DQ-RM-6 nested-VMX or
+    rented bare-metal), RX-7600 campaign (P38-R6), HW-Intel.
+  A Tier-1 promotion still requires both vendors evidenced on HW —
+    the matrix's cells are the only permitted basis.

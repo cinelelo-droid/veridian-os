@@ -1,0 +1,86 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: ce76f2a0 (feat/w2-choreo-pool-headroom tip; PR #41 base wave1/integration)
+BRANCH: rev/w2-choreo-pool-headroom
+VERDICT: REVISE — 0c/1M/1m/5n. The headroom fix is complete and the
+         evidence is honest: reserve-pool routing verified total at
+         source (zero residual bootstrap-pool retypes on the bootcheck
+         path), cap_present revokes on the only planted path, the
+         anchor move-leg is gone, "no ABI drift" holds under the
+         freeze (rc=0), and the post-fix serial carries the real
+         ordered choreo chain on the identical runner/fixture. One
+         latent major defect: choreo_rpc_thread is an unscoped
+         SystemManager oracle — OP_REVOKE forwards an unvalidated
+         init-root slot (cptr 1 = system teardown; a domain cnode_slot
+         = that domain dead) and OP_CLAIM forwards unvalidated args to
+         a §2.4-gated verb, granting the claims-free Minimal domain
+         arbitrary claim authority into ANY registered cspace root.
+SCOPE: docs/reviews/REVIEW-W2-CHOREO-POOL-HEADROOM.md, pins
+       r_rev_w2_choreo_pool_headroom.rs, lib.rs END decl + MODS/ROWS
+       sorted admits, TRACK-U END row (452->453 census re-aims),
+       this sidecar. Read-only on production files and the lane's own
+       files.
+
+AXIS DISPOSITIONS (verified, not findings):
+  Wedge record verbatim — kernel/logs/tcg-dma-unmap/r38-2-pttcg.cmd.txt
+    carries iter{1,2,3}_marker_chains=broken + INITPT_marker_missing,
+    each r{iter}.log carries '[init-choreo] FATAL: doorbell retype
+    failed'.
+  Same scenario honestly compared — post-fix kernel/logs/tcg-dma-unmap-w2/
+    runs the identical tools/run-r38-2-tcg.sh shape (backend=QEMU-TCG,
+    init_features=ptvblk, intremap=1, smp=1, repeat=3); iter chains
+    present_in_order 3/3, exit_status=0; iter-level 124s are the
+    harness's kill-on-timeout convention on both cells.
+  Post-fix chain real + ordered — r38-2-pttcg.r1.log carries
+    [init-pt] choreo thread started -> choreo up -> anchor revoked ->
+    re-claim gen= -> choreography complete, byte-offset-ordered;
+    FATAL/CLAIM_INVALID absent in all three iterations.
+  VBLK marker-bind repair honest — runner's merged needle
+    '[loader] device claim failed reason=DEVICE_CLAIMED; spawn denied'
+    matches the emitted log line verbatim (r1.log:500).
+  Pool routing total — every retype in spawn_driver_domain names
+    spec.untyped_source + the slot-1 grant mint; deliver_bootcheck_choreo
+    names the passed pool for doorbell/endpoint/door-TCB; FRAME decl
+    count=1 (bootcheck), shared decl count=9 (+PM); no other init-side
+    consumer draws slot 23 (kernel only inserts the cap, space.rs:2224).
+  cap_present revoke correct — SYS_CNODE_REVOKE -> cdt.revoke deletes
+    the slot cap + descendants; scratch copy has no children -> emptied
+    deterministically; the empty path plants nothing.
+  Custody model consistent — Authority anchors non-delegable (R0.8 §6),
+    move-leg correctly deleted; same-literal slots resolve in init's
+    root; drain band stays local (drain fires pre-slot-resolution).
+  Door ordering safe — endpoint/mint/TCB land before doorbell
+    copy+signal; server binds init's root via tcb_create(arg0=0);
+    mint is WRITE-only; dispatch closes on _ => u64::MAX.
+  Integration nit — PR #41 shows 'Merge conflict detected' vs
+    wave1/integration; this branch inherits it (for the integrator).
+
+GATES:
+  bash tools/check-abi-freeze.sh
+    -> PASS (bound proof @ 0e9384d5a66b): 4 drifted row(s) covered by
+       1 new marker(s); PASS: no manifest-touching commits since latest
+       gated manifest commit 0e9384d5a66b; PASS: frozen surface
+       identical to committed manifest — rc=0
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    -> Finished `dev` profile — rc=0 (warnings only; E0133 notes
+       pre-existing on the lane)
+  Host suite, baseline at impl head ce76f2a0 (cd /tmp,
+  RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=~/repos/veridian-os):
+    cargo test --manifest-path .../r01a-host/Cargo.toml --lib
+    -> 6942 passed; 0 failed; 19 ignored
+  Host suite, this review's head (pin + admits + census re-aims):
+    -> 6944 passed; 6 failed; 19 ignored — classified:
+       EXPECTED-RED (2): defect_m_w2cph1_unscoped_custody_oracle (F-1),
+         defect_m_w2cph2_rpc_length_unchecked (F-2) — assert the fixed
+         shape; stay red until the corrective scopes the door args.
+       bookkeeping red pre-sidecar (1): rev_lane_bookkeeping —
+         resolved by committing this sidecar.
+       pin-authoring reds (3): cap_present_scratch_revoke_verified,
+         custody_door_shape_verified, no_abi_drift_claim_verified —
+         needle-shape bugs fixed in this file's second draft; the
+         no_abi_drift pin re-aimed on discovery that
+         BOOTCHECK_CHOREO_DOORBELL_SLOT is legitimately frozen ABI
+         (wave-a-c4 §8 amendment) — the new door's literals dodged the
+         same record by staying per-root local (feeds F-6).
+       Final re-run after sidecar + fixes: 6948 passed / 2 failed —
+       the 2 expected-red defect pins only; all verified-good and
+       bookkeeping pins green.

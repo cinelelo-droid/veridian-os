@@ -1,0 +1,124 @@
+lane=track-g/g10 — the CDT-node ceiling: cost model + bounded raise (or honest bound)
+base=hoplite/parion-f1e092d0 @ c23e0bc4
+branch=ai/g10-cdt
+disposition=BOUND-RECORDED (MAX_CDT_NODES stays 2048) — the raise's value test fails on the evidence: no consumer is arena-bound
+gate_cargo_check_1=cargo check -p veridian-kernel --target x86_64-unknown-none: clean
+gate_cargo_check_2=cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx: clean
+gate_host_suite=2565 passed / 0 failed / 19 ignored (≥2558 gate met; +7 = g10_cdt module) + 19 doctests
+runs=two TCG legs on tools/run-u5-spawn-tcg.sh: (1) instrumented measure run — temporary `[CDT-G10] root=N used=M/2048` serial per create_root + exhaustion arm; (2) final-code non-regression run — `bands used=2/2`, `pool-exhausted` ×2 typed refusals (the unchanged bound's honest refusal), zero FAIL/PANIC/MISMATCH, `[CAP] CDT initialized (2048 slots)` via MAX_CDT_NODES
+evidence=kernel/logs/solo-integration/u5-g10-measure/logs/track-u5-spawn-tcg.log (instrumented) + kernel/logs/solo-integration/u5-g10-final/logs/track-u5-spawn-tcg.log (final code)
+note_on_measure_leg=the instrumented run's iter1 chainA reports BROKEN on the single marker `'vfs' plumbed` — serial interleave: init builds that marker from three separate print() calls (init/src/loader.rs:3129-3131) and a concurrent `[registry] Received IPC!` write landed between them (`vfs' plumbed` at log:803, leading quote lost). Evidence corruption, not regression — chain V (vfs) present_in_order, vfs spawned successfully, all other chains + all order pairs honored. The final-code leg: iter1_marker_chains=all_present_in_order, exit_status=0.
+
+#################################################################
+# QUESTION 1 — where the cap lives + its cost model              #
+#################################################################
+
+kernel/src/cap/cdt.rs:26 `pub const MAX_CDT_NODES: usize = 2048` —
+the live-cap arena is `nodes: [CdtEntry; MAX_CDT_NODES]` inside
+`static CDT: Mutex<CapDerivationTree>`. CdtEntry = {parent,
+first_child, next_sibling, generation: 4×u32, valid, allocated:
+2×bool} = 20 B/node + 16 B header — measured
+`size_of::<CapDerivationTree>() = 40_976` at N=2048 (host-mounted
+verbatim). Const-init is non-zero (CDT_NONE=0xFFFFFFFF) so the arena
+lands in `.data` (kernel/linker.ld): costs image bytes AND resident
+RAM 1:1. Allocation = intrusive free list, O(1); `init()` is O(N)
+boot writes; `depth()` O(depth); `is_valid_at` O(1).
+
+Cost table (the raise candidates):
+
+| term                        | per node | N=2048   | N=4096   | N=8192    | N=16384   |
+|-----------------------------|----------|----------|----------|-----------|-----------|
+| arena `.data` (image+RAM)   | 20 B +16 | 40,976 B | 81,936 B | 163,856 B | 327,696 B |
+| revoke() stack worklists    | 8 B      | 16 KiB   | 32 KiB   | 64 KiB    | 128 KiB   |
+| init() boot writes          | O(N)     | 2,048    | 4,096    | 8,192     | 16,384    |
+| revocation sweep            | O(subtree)| ≤2,048  | ≤4,096   | ≤8,192    | ≤16,384   |
+| depth()/is_valid_at/alloc   | O(1)/O(d)| —        | —        | —         | —         |
+
+The binding term is NOT the arena bytes (kernel.bin ≈ 7.9 MiB;
++40 KiB at N=4096 is noise) — it is `revoke()`'s two `[u32; N]`
+worklists (to_visit + post_order, cdt.rs:147-151), paid on EVERY
+revoke on the caller's kernel stack regardless of subtree size.
+Syscall revokes run on the calling thread's kernel stack
+(`syscall_entry` → `gs:[8]` = `CPU_LOCAL.kernel_rsp` =
+`kernel_stack_top`; `STACK_SIZE = 128*1024`, scheduler.rs:33 — no
+guard pages). N=16384 is impossible by construction (worklists alone
+= the entire 128 KiB stack); N=8192 spends half the stack in one
+frame — unsafe to claim; N=4096 (32 KiB) is the largest raise in
+today's margin class.
+
+#################################################################
+# QUESTION 2 — is a raise safe                                   #
+#################################################################
+
+Arena RAM at each level is honestly bounded (static .data — the
+image grows byte-for-byte, nothing is unbounded). Invariants on the
+literal 2048: `cap/mod.rs` `cdt.init(2048)` + boot log (now written
+against `cdt::MAX_CDT_NODES`); `space.rs:6820` sanity
+`cdt.available() > MAX_CDT_NODES` auto-scales; 71 test fixtures
+`init(2048)` provision capacity (independent of the array bound);
+`g8_hugepage.rs` `assert!(24576+6 > 2048)` now written against
+MAX_CDT_NODES (true at every feasible level — the 4 KiB grant can
+never fit). So a raise is mechanically safe at ≤4096 and
+structurally impossible at ≥8192.
+
+#################################################################
+# QUESTION 3 — what it buys (the measured answer)                #
+#################################################################
+
+The u5-g10-measure leg (instrumented kernel, full U4+U5+U6 fabric —
+registry agent, virtio-blk, assistant + the 96 MiB grant, vfs,
+console, shell, tmpfs, spawn door, user-hello/user-bye runs,
+demand-paging legs):
+
+  * fabric sustained ≈ 484 live nodes (post-transient floor);
+  * peak = 554/2048 (27%) incl. the transient demand-paging test
+    thread (~70 nodes, freed at TCB_DELETE);
+  * per spawned program ≈ +10-13 nodes (bye band0: 487→497; hello
+    band0: 487→497; hello band1: →510) — the pool comment's "~15-30
+    live edges" estimate confirmed conservative;
+  * the whole 96 MiB 2 MiB-frame grant: `grant_pages=24576 nodes=49
+    huge=48 small=0 stores=1` (printed in this run).
+
+Headroom: ~1,500 nodes ≈ ~115 spawned domains' worth — two orders
+past anything the spawn pool can place.
+
+WHY THE OLD EVIDENCE SAID "NEAR CEILING": the draft-era leg
+(kernel/logs/track-u5/track-u5-cdt-bound-draft.log) ran under the
+monolithic init-tx fabric whose dominant consumer was the
+assistant's 4 KiB-granularity grant — `memory grant provisioned
+bytes=5242880` = ~1,281 nodes (~62% of the arena) by itself. That
+pressure was discharged by the G8 hugepage ruling (49 nodes for the
+96 MiB grant), not by spawn geometry. Today's arena is ~24-27% used.
+
+Spawned-domain concurrency at each arena level: N=2048/4096/8192 all
+give exactly 2 — the operative bound is BAND TERRITORY, not nodes:
+`program_band(i) = 1065 + i*32` contiguous bands at 1065..1129 are
+fenced by the tmpfs domain band at 1130..1199 (loader.rs:2234); no
+surveyed init-root span exists for a 3rd contiguous band. Grant
+ceiling at 4 KiB frames: still impossible at every feasible arena
+level (needs 24,582 nodes ≫ 4,096); at 2 MiB frames: 49 nodes — the
+untyped store cap (GRANT_MAX_PAGES = 24,576) binds first.
+
+#################################################################
+# QUESTION 4 — disposition                                       #
+#################################################################
+
+BOUND-RECORDED at 2048. The architect's raise test ("the value
+justified by the cost table") fails on measurement: no consumer is
+arena-bound (spawn = band-territory, grants = untyped store cap,
+fabric = ~25% used). Raising would inflate a limit nothing can reach
+— the "never inflate" guard. The recorded bound's own arithmetic is
+now pinned (g10_cdt module): the 20 B/node arena term, the 8 B/node
+worklist ceiling (N ≤ 4096 structurally), the band-geometry fence
+(1129 ≤ 1130), the ≥3×-peak headroom claim.
+
+Changes: `cap::init` + boot log written against `MAX_CDT_NODES`
+(self-maintaining); permanent `[CDT] node arena exhausted used=N/N`
+line in `alloc_node`'s exhaustion arm (the ceiling is now
+observable at runtime, never silent); stale "CDT-arena-bound" claims
+corrected in spawn_pool.rs / u5_spawn.rs / run-u5-spawn-tcg.sh to
+name the real bound; g8 pin made constant-relative.
+
+Next-bound pointer for the architect: a spawn-concurrency lane is a
+band-geometry lane (pool territory at 945..999 / 3761..4095 or
+non-contiguous bands), not a kernel constant lane.

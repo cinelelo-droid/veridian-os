@@ -1,0 +1,83 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 46c5319a (wave1/integration merge-base of feat/w7-sf-dma-unbind)
+BRANCH: rev/w7-sf-dma-unbind
+VERDICT: REVISE — 0c/0M/0m/2n. Hostile re-derivation of PR #88
+         (SYS_SHAREDFRAME_DMA_UNBIND, row 85) first-hand at source;
+         every lane claim re-executed on the host model. Gate order
+         fail-closed (root -> reserved -> cap/WRITE -> CDT -> live ->
+         binding -> domain live+lifecycle -> DID stamp -> proof ->
+         drain -> clear LAST); drain-by-record keyed on the commit
+         tuple and total on bound windows (bind refuses windows with
+         live installs); unmap_iova drains unconditionally then
+         retires by (iova,len) — no assignment gate; Ok(Some) counts
+         / Ok(None) no-ops / Err -> map_iommu_error; proof clears
+         LAST (mid-door refusal re-runnable); stamped-domain map
+         refusal re-arms verbatim; claim ledger/ref count/authorized
+         span/attach pair survive; one cfg arm per build; census cells
+         recount live (95 SYS_* names / 86 rows, arms 84 / members 86,
+         TRACK-U 502, kernel/src 155,389, cap/ 16,231, syscall/ 9,923).
+         F-W7DU-REV-1 (n): the dispatch arm never consults frame.rdx —
+         RDX=0 reserved-in is documented (arm comment, A-D1-9, freeze
+         §13, lane doc) but unvalidated; sibling row-84 arm passes
+         frame.rdx to its door's !=0 refusal. F-W7DU-REV-2 (n): the
+         cfg(test) arm blind-counts install.dma.is_some() — a stale
+         claim tuple (domain-holder SYS_DMA_UNMAP retired the shared
+         ledger row + twin; the window-side install.dma stays Some)
+         counts under the model while production's Ok(None)-skip
+         excludes it — out-count divergence, same class as
+         F-W6DP-REV-4; the cap-side claim ledger is test-visible.
+SCOPE: docs/reviews/REVIEW_W7_SF_DMA_UNBIND.md, pins
+       kernel/tests/r01a-host/src/r_rev_w7_sf_dma_unbind.rs +
+       lib.rs sorted MODS/ROWS inserts + END pub mod, TRACK-U END row,
+       this sidecar. Zero production bytes.
+EXPECTED-RED (integrator-owned, not chased): defect_n_w7du_rev1_* and
+       defect_n_w7du_rev2_* fail at this head by design (they green on
+       corr/w7-sf-dma-unbind); every prior lane's `rows, 502` TRACK-U
+       census cell and sibling END-row asserts drift +1 with this
+       review's END row (left: 503 / right: 502 in pins) — review-lane
+       convention, documented not re-aimed; the failing census asserts
+       while TEST_LOCK is held poison the mutex, so a tail of
+       `.lock().unwrap()` behavioral tests report PoisonError —
+       collateral of the same expected-red drift, also integrator-owned.
+GATES:
+  (1) host suite — `cd /tmp && RUST_MIN_STACK=16777216
+      R01A_HOST_REPO_ROOT=/tmp/w7dur cargo test
+      --manifest-path /tmp/w7dur/kernel/tests/r01a-host/Cargo.toml --lib`
+      verbatim tail:
+      test result: FAILED. 7245 passed; 171 failed; 19 ignored; 0
+      measured; 0 filtered out; finished in 7.53s
+      (171 = defect_n_w7du_rev1 + defect_n_w7du_rev2 + 169
+       integrator-owned census/END-row expected-reds and their
+       TEST_LOCK-poison collateral; all 6 verified_* rev pins green —
+       bookkeeping greens once this sidecar lands)
+  (2) freeze gate — `cd /tmp/w7dur && bash tools/check-abi-freeze.sh`
+      verbatim tail:
+      PASS (regen provenance @ 0a2c90aacc8d) (amendment-backed drift):
+      12 drifted row(s) covered by 2 new marker(s)
+      PASS: all 18 manifest-touching transition(s) since latest gated
+      manifest commit 3bb2feb4a4e3 are amendment-covered
+      PASS: frozen surface identical to committed manifest (regen
+      provenance verified)
+  (3a) kernel check — `cd /tmp/w7dur && cargo check -p veridian-kernel
+      --target x86_64-unknown-none` verbatim tail:
+      warning: `veridian-kernel` (bin "veridian-kernel") generated 545
+      warnings
+          Finished `dev` profile [unoptimized + debuginfo] target(s)
+          in 13.72s
+  (3b) armed profile — `cd /tmp/w7dur && cargo check -p veridian-kernel
+      --target x86_64-unknown-none --features
+      iommu-program,virtio,r02b-i1-logical-topology` verbatim tail:
+      warning: `veridian-kernel` (bin "veridian-kernel") generated 408
+      warnings
+          Finished `dev` profile [unoptimized + debuginfo] target(s)
+          in 4.12s
+NOTES: GitHub Actions CI is unavailable on this repo (billing) — the
+       three local gates above are the evidence. The review brief
+       (/home/ubuntu/brief_rev_dma_unbind.txt) was unreachable from
+       this session's VM — reconstructed from the w6 review leg's
+       identical template + the lane spec (same path the impl leg and
+       the w6 review leg took); flagged honestly. The review was run
+       in a /tmp worktree off PR #88 head 0a2c90aa; the reviewed head
+       carries a merge-conflict flag against the moved
+       wave1/integration tip (gmem chain merged meanwhile) —
+       review is against the PR's own merge-base 46c5319a.

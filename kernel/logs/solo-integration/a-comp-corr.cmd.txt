@@ -1,0 +1,103 @@
+# a-comp-corr — corrective for the fifteenth external audit
+# (audit-comp-1, docs/audits/AUDIT-REPORT-COMP-1.md): fixes all four
+# findings in the ported component + platform model machinery.
+# F-COMP-1-1 (minor): spawn_component had no internal rollback —
+# vspace→cspace→vspace-record→frames→mappings committed before the
+# record armed, then load_elf/create_user_thread could still fail
+# with teardown reaching only already-spawned components → live
+# leak. F-COMP-1-2 (note): provision_device cleared
+# attachment_issued but not attachment_domain and rolled back
+# neither. F-COMP-1-3 (note): validate_declared_grants(&parsed,
+# RIGHTS_ALL) vacuous at its sole call site. F-COMP-1-4 (note):
+# undocumented CAP_SPACE→PHASE2_BROKER→CLAIM_TABLES lock edge.
+# lane: corr/comp-1 off hoplite/parion-f1e092d0 (head 667f74ec)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-57c1f930794b4a62bbfed4a46ca5ff7f)
+BASE: hoplite/parion-f1e092d0 @ 667f74ec
+BRANCH: corr/comp-1
+COMMITS: corr a-comp: ×1
+SCOPE: kernel/src/component/consumer.rs (mod spawn — new
+       unwind_spawn :487-500 frees unmapped stack frames via PMM,
+       retires the vspace record via destroy_vspace at the armed
+       generation, destroys the cspace handle — all arms `let _ =`
+       so the unwind never masks the in-flight Err; the five
+       failure legs rewired to it :523/:558/:587-592/:617-622/:632
+       so every post-first-commit failure unwinds in reverse
+       acquisition order; caller-side rollback :793-811 now
+       re-derives the live generation via vspace_generation_of —
+       the prior gen=0 call was silently refused by the
+       incarnation gate; F-16 vacuity documented in-place
+       :292-302), kernel/src/platform/broker/broker.rs
+       (:132-155 — provision_device saves both previous_issued
+       and previous_domain, clears attachment_issued=false +
+       attachment_domain=None symmetrically, and the :149-155
+       rollback restores the full pair), kernel/src/platform/
+       ownership.rs (:650-654 — the CAP_SPACE→PHASE2_BROKER→
+       CLAIM_TABLES edge documented at the leaf's lock contract).
+       No wire/ABI surface touched.
+METHOD: fix per the architect-sanctioned shapes: the unwind runs
+       INSIDE spawn_component — on any failure after the first
+       commit it drops in reverse order (unmapped frames → PMM
+       free, armed vspace record → tombstone-first destroy_vspace,
+       cspace → destroy_cspace_handle); the Err paths return ZERO
+       residue. attachment_epoch deliberately NOT bumped on
+       provision — the house invariant advances it only on
+       attachment-clearing doors (clear_dma_attachment :333,
+       revoke_device :575, release_provisioned :620); the
+       re-provision stamp is the generations[index] bump already
+       in place. F-COMP-1-3 resolved as documentation (the wider
+       RIGHTS_ALL mask stands for the DeriveFrom/delegation call
+       site where declaration rights are not definitionally
+       total). Cross-lane pin audit: no other pin's needles touch
+       the changed shapes; the recount cells (r42_2 EXPECT_LOC
+       + per-cluster sums, r42_6 totals, r_mem_rev1 tuple)
+       re-derived and updated +126 LoC / +0 unsafe / +0 asm! with
+       TCB hop (xvii) and the three inventory-doc recount rows.
+PINS: kernel/tests/r01a-host/src/r_comp_corr.rs ×6 at lib.rs END —
+      Err-path zero-residue grep-shape (unwind_spawn defined +
+      ≥6 arm sites + no half-roll return), attachment-pair
+      consistency (issued↔domain symmetric clear/restore, the
+      vetoed-token comment gone), F-16 vacuity documented at the
+      call site, CLAIM_TABLES lock edge documented, stale audit
+      pins re-aimed (≥4 `// Re-aim (a-comp-corr)` markers + dead
+      pre-fix needles absent), ledger row at END + sidecar
+      fields. r_comp_audit1.rs ×4 defect pins re-aimed to
+      post-fix anchors at equal-or-greater strength.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml → verbatim:
+      test result: ok. 3567 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 1.99s
+      test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+      test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+      (+6 r_comp_corr pins + 4 re-aimed r_comp_audit1 defect pins;
+       3 self-referential recount pins updated in-lane per the
+       house recount convention: r42_2/r42_6/r_mem_rev1 now carry
+       143,642 — the TCB statement gained hop (xvii) and the three
+       inventory docs gained an a-comp-corr recount row each)
+  tools/check-abi-freeze.sh → verbatim:
+      PASS: frozen surface identical to committed manifest
+
+VERDICT:
+  all-four-fixed — 0c/0M/1m/3n discharge. F-COMP-1-1: every
+    post-first-commit failure inside spawn_component now unwinds
+    in reverse acquisition order and returns Err with zero
+    residue — no orphaned vspace/cspace/frames/records; the
+    caller-side rollback also stopped passing generation 0
+    (silently refused by the incarnation gate) and re-derives the
+    live record generation. F-COMP-1-2: the attachment pair is
+    consistent — re-provision clears issued+domain together and
+    the rollback restores both; the stale-domain veto is gone.
+    F-COMP-1-3: the RIGHTS_ALL gate now documents in-place that
+    the mask stands for the DeriveFrom/delegation call site.
+    F-COMP-1-4: the CAP_SPACE→PHASE2_BROKER→CLAIM_TABLES edge is
+    named in the leaf's lock contract, terminating in the
+    leaf — ordering stays acyclic.
+
+HOLD DISCHARGE: corrective: cycle delivered — all findings fixed
+  at the sanctioned shapes, ABI-frozen, pins re-aimed equal-or-
+  greater. The mid-spawn fault leg has no TCG/in-image
+  exerciser today (the host pin asserts the unwind's source
+  shape: six arm sites + destroy-path primitives + no early
+  return); named honestly, not fabricated. `*.log` is
+  gitignored — this sidecar is force-added per lane convention.
