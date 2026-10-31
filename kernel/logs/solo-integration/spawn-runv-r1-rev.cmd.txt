@@ -1,0 +1,44 @@
+TIMESTAMP: 2026-09-27T18:45Z
+BASE: 8a63ead1 (origin/hoplite/parion-f1e092d0 tip at branch point — contains merged corr/spawn-runv-r1 at 66e50121 + census re-aim 901e0bdb + wave-a-c5 merges)
+BRANCH: rev/spawn-runv-r1
+VERDICT: REVISE — 1c/0M/1m/2n. Corrective semantics verified on tree text (stage lifecycle epoch/sender-bound, 7-site lapse census, foreign frames = typed refusal with zero state change and zero deposit leak, owner-ERR lapse preserved, decode_name dirty-tail refusal total across all 4 call sites). REV-RUNV-R1-1 (c): merged tree does not build init — program_preflight unclosed at init/src/spawn_door.rs:534 (splice from merge 807036ff, propagated by 66e50121; dead second fn op_run at :602 nests real op_run at :746). REV-RUNV-R1-2 (m): decode_name census re-aim at 901e0bdb carries false provenance ("+1 registry-lease notify leg" — the 4th occurrence is the dead dup at :606, notify span has no decoder call). Notes: lapse() residue unreachable/overwritten on re-arm (R1-3); STATUS no-such-pid ERR never lapses armed pull (R1-4, pre-existing). docs/audits/REV-SPAWN-RUNV-R1.md
+GATES:
+
+[1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+tail:
+    running 6081 tests
+    test result: ok. 6062 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.70s
+    (scoped: r_rev_spawn_runv_r1 — 7 passed; 0 failed; 6074 filtered out)
+
+[2] bash tools/check-abi-freeze.sh
+tail:
+    PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] cargo check -p veridian-kernel --target x86_64-unknown-none (also --features virtio / bringup-self-tests / iommu-program) + veridian-shared, shell, userland_rt, assistant, init, registry, bootcheck
+tail:
+    kernel ×4 profiles: Finished `dev` profile — clean (only pre-existing core future-incompat warning)
+    veridian-shared: Finished `dev` profile — clean
+    shell: Finished `dev` profile — clean
+    userland_rt: Finished `dev` profile — clean
+    assistant: Finished `dev` profile — clean
+    init: FAIL —
+        error: this file contains an unclosed delimiter
+            --> init/src/spawn_door.rs:1300:3
+             |
+         534 | fn program_preflight(name: &[u8], name_len: usize) -> Result<&'static [u8], u64> {
+             |                                                                                  - unclosed delimiter
+        ...
+        1300 | }
+             |  ^
+        error: could not compile `init` (bin "init") due to 1 previous error
+        ^^^^^^^^^^^^^^^^^^^^^ REV-RUNV-R1-1 verbatim evidence
+    registry: Finished `dev` profile — clean
+    bootcheck: Finished `dev` profile — clean (2 warnings)
+
+[4] crate tests from /tmp (same env): veridian-vfs-core, microtensor-core, microtensor-kv-cache
+tail:
+    veridian-vfs-core:   test result: ok. 1191 passed; 0 failed  (+1 doctest-path ok)
+    microtensor-core:    test result: ok. 63 passed; 0 failed
+    microtensor-kv-cache: test result: ok. 15 passed; 0 failed

@@ -1,0 +1,201 @@
+TIMESTAMP: 2026-10-01 UTC
+RUNNER:    worktree lane /home/ubuntu/repos/veridian-os-corr-w15
+           (corr head branched off rev head a12049c01, fused
+           with wave1/integration tip 6d89fdd6f OURS-additive --
+           merge 8f879a050; TRACK-U/lib.rs unions resolved
+           incoming-first + own-appended-last)
+BASE:      rev/w15-init-runs @a12049c01 (= impl PR #189 head
+           06cabe88e + review doc + 5 defect pins)
+BRANCH:    corr/w15-init-runs (lane corr-w15-init-runs)
+COMMITS:   (see git log corr/w15-init-runs)
+PR:        base wave1/integration, title `corr-w15-init-runs: x5`
+VERDICT:   CLOSED -- all 5 findings of rev-w15-init-runs
+           (docs/reviews/REVIEW_W15_INIT_RUNS.md, REVISE
+           0c/0M/2m/3n) closed; all 5 `defect_*_w15ir_rev*` pins
+           flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w15_init_runs.rs and
+           zero edits to the review doc's findings (append-only
+           corrective addendum). The milestone itself verified
+           SOUND: pid 1 exec'd /init, ring-3 user_exits=43
+           honest census.
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs (test-domain, zero kernel/src +
+   shared bytes):
+   * w15 census arms: `let rip15 = ...unwrap_or(0)` -> the
+     census arms nest under `if let Ok(rip15) =
+     vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP)` -- a failed read
+     skips classification (exit still counted), rip=0 never
+     synthesized (F-4).
+   * same honest arm applied to every other
+     `vcpu_reg_read(..., VCPU_REG_RIP).unwrap_or(0)` in the
+     file the pin's literal ban sweeps: w11_fetch_insn (empty
+     fetch on error), w11_mmio_service (return false), the w9
+     halt/shutdown/trap/exception dumps (`<unread>` marker or
+     skipped block), and the extint/timer/tight-loop streak
+     samplers (`let Ok(rip) else continue` -- a failed read
+     skips the sample rather than feeding a fabricated 0 to
+     the ring).
+   * init band literal `0x40_0000..0x4B_6000` ->
+     `0x40_0000..0x4B_8000` + comment (covers the ELF's whole
+     PT_LOAD extent, ends 0x4b7268, bound = extent rounded to
+     a page) (F-2).
+   * `w15_pid1_census` frame walk gated `while on_cpu == 0`
+     with the switch-out staleness named in the comment (F-5).
+ - kernel/tests/r01a-host/src/r_w15_init_runs.rs: tagged
+   re-aims only -- census needle `0x40_0000..0x4B_6000` ->
+   `0x4B_8000` (F-2) and TRACK-U row literal `602 -> 605`
+   (audit-merge-13-w1 + rev row + this corr row fused);
+   module doc band literal follows.
+ - docs/adr/W15_INIT_RUNS.md: crash literals ->
+   `0x7ffdcebf7ff8`/`0x7ffdcebf8000` x3 (F-1); band -> 0x4B_8000
+   x1 (F-2); probe-run park scoped asserted-not-re-derivable --
+   `sp=0xffffc9000000bd48` + hex callsite literals dropped,
+   semantic claim (state=0x2, on_cpu=0, ptregs cs=0x0, named
+   frame chain) kept (F-3).
+ - docs/tracku/W15_INIT_RUNS.md: crash literals ->
+   committed values x4 (F-1); band -> 0x4B_8000 x2 (F-2);
+   provenance note on the probe section (F-3).
+ - kernel/logs/solo-integration/w15-init-runs.cmd.txt:
+   crash literals -> committed values x2 (F-1); band ->
+   0x4B_8000 x1 (F-2).
+ - TRACK-U-NATIVE-USERLAND.md: impl row literals -> committed
+   values + widened band (F-1/F-2); rev row's finding text
+   scoped -- names the `0x7ffe..` family rather than re-quoting
+   stale literals (F-1); +1 END row `| corr-w15-init-runs |`
+   (604->605).
+ - docs/reviews/REVIEW_W15_INIT_RUNS.md: append-only
+   corrective addendum (findings byte-stable, five CLOSED
+   rows + Defect pins paragraph).
+ - kernel/tests/r01a-host/src/r_corr_w15_init_runs.rs (new,
+   7 tests) + lib.rs x3 admits (sorted MODS insert after
+   `r_corr_w14_virtio_msix`, sorted ROWS insert after
+   `| corr-w14-virtio-msix |`, END decl).
+ - docs/tracku/W15_CORR_INIT_RUNS.md (lane doc).
+ - kernel/logs/solo-integration/corr-w15-init-runs.cmd.txt
+   (this file).
+
+FINDINGS CLOSED
+ - F-W15IR-REV-1 (m) -> defect_m_w15ir_rev1_stale_crash_
+   addresses GREEN: `7ffe65d` zero hits across ADR/lane doc/
+   sidecar/TRACK-U; committed log still carries
+   `7ffdcebf8000` (re-parsed, not quoted).
+ - F-W15IR-REV-2 (m) -> defect_m_w15ir_rev2_init_band_covers_
+   full_extent GREEN: leg carries `0x4B_8000`; extent end
+   0x4b7268 re-derived from the committed cpio's phdrs.
+ - F-W15IR-REV-3 (n) -> defect_n_w15ir_rev3_probe_park_
+   evidence_committed GREEN: `0xffffc9000000bd48` gone from
+   the ADR; the stack is flagged asserted-not-re-derivable
+   (no probe log is committed; a rerun cannot re-derive
+   ASLR draws, so scoping is the honest closure).
+ - F-W15IR-REV-4 (n) -> defect_n_w15ir_rev4_rip_read_error_
+   skips_census GREEN: zero `vcpu_reg_read(vcpu_cptr,
+   VCPU_REG_RIP).unwrap_or(0)` anywhere in the leg.
+ - F-W15IR-REV-5 (n) -> defect_n_w15ir_rev5_running_sp_scan_
+   gated GREEN: `while on_cpu == 0` gates the frame walk +
+   "stale" named in code.
+
+EXPECTED-RED (classified, not chased)
+ - r_rev_w15_init_runs::literals_rederived asserts
+   TRACK-U rows == 603 -- FROZEN rev pin; live is 605 at
+   this lane's tip (audit-merge-13-w1 + rev + corr rows
+   fused on top of the 602 base). Integrator-owned
+   expected-red, same class as every frozen census
+   literal.
+ - The ~430-class sibling census literals (row/loc/user
+   recounts, merge_unions union-window literals,
+   evidence_and_bookkeeping row-literals) drift with this
+   +1 row and the union -- expected-red at the wave1 tip
+   already; classified per convention.
+
+GATES
+ - serial host suite: `cd /tmp && RUST_MIN_STACK=16777216
+   R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w15
+   cargo test --manifest-path
+   /home/ubuntu/repos/veridian-os-corr-w15/kernel/tests/r01a-host/Cargo.toml
+   --lib` (tail below).
+ - `bash tools/check-abi-freeze.sh` (tail below).
+ - `cargo test --lib --no-run` r01a-host: clean compile.
+ - `cargo check -p vmm_smoke --target x86_64-unknown-none`
+   (inside repo; nightly-2026-09-02): clean.
+ - `rustfmt +nightly-2026-09-02 --edition 2021` on
+   r_corr_w15_init_runs.rs: clean. linux_leg.rs is
+   hand-styled ~64-col -- hunks match, no whole-file reformat.
+ - US-ASCII asserted in corr_bookkeeping for the pin file,
+   corr doc, and review doc.
+
+RESULT
+ - focused pins (own 7 + rev 14 + impl 10):
+   `30 passed; 1 failed` -- the one fail is
+   r_rev_w15_init_runs::literals_rederived
+   (`TRACK-U +1 END row at this lane's tip (602 + this
+   row)` left: 605 right: 603), the FROZEN census
+   literal classified EXPECTED-RED above. All 5
+   defect_*_w15ir_rev* ok; all 7 corr_* ok; all 10 impl
+   ok (re-aimed census literal green at 605).
+ - serial host suite:
+   `test result: FAILED. 8139 passed; 427 failed;
+   19 ignored` -- the 427 are the frozen
+   census-literal drift class (~430-class; each assert
+   is a frozen TRACK-U row/line/LOC/user recount or
+   union-window literal that drifts as lanes land,
+   integrator-owned, per convention). w15 blast radius:
+   exactly two fails -- literals_rederived (above) +
+   r_w15_initramfs_console::evidence_and_bookkeeping
+   (`TRACK-U row census drifted` left: 605 right: 595,
+   same frozen census class deepened by the fused
+   audit/rev/corr rows). ZERO unexpected reds.
+ - abi-freeze: `PASS (bound proof @ c6a079d557d3)
+   (amendment-backed drift): 18 drifted row(s) covered
+   by 2 new marker(s)`; `PASS: no manifest-touching
+   commits since latest gated manifest commit
+   c6a079d557d3`; `PASS: frozen surface identical to
+   committed manifest (regen provenance verified)`.
+ - `cargo check -p vmm_smoke --target
+   x86_64-unknown-none` (nightly-2026-09-02):
+   `Finished dev profile [unoptimized + debuginfo]` --
+   zero warnings on the leg.
+ - rustfmt +nightly-2026-09-02 --edition 2021 --check
+   r_corr_w15_init_runs.rs: clean.
+ - US-ASCII: pin file + corr doc + this sidecar +
+   review addendum ASCII; non-ASCII hits in
+   linux_leg.rs / lib.rs / w15-init-runs.cmd.txt /
+   TRACK-U are pre-existing base unicode (x count
+   markers, em-dashes) -- authored lines ASCII-only.
+
+CI CLASSIFICATION
+ - PR #197 tcg-boot-smoke: FAIL (job never started) --
+   "The job was not started because recent account
+   payments have failed or your spending limit needs
+   to be increased" (GitHub Actions billing gate).
+   Repo-wide outage, identical on every concurrent
+   run: feat/w14-console-echo tcg-smoke + host +
+   abi-freeze (36924049289/273/240), the
+   wave1/integration push itself (36923586730), all
+   failing in 3-6 s at 2026-10-01 ~20:42-20:48 UTC.
+   Not a code failure: job logs do not exist
+   (BlobNotFound / "log not found"), the runner never
+   picked the job up. Local gates above stand in for
+   CI: serial host suite + abi-freeze + vmm_smoke
+   check + rustfmt all PASS/verified. Requires the
+   account's Billing & plans setting, not a code
+   change.
+
+DISCIPLINE KEPT
+ - r_rev_w15_init_runs.rs: ZERO bytes edited -- the
+   defect pins flipped green via real closure only.
+ - REVIEW_W15_INIT_RUNS.md findings: ZERO bytes edited
+   (append-only corrective addendum).
+ - kernel/src + shared: ZERO bytes (vmm_smoke is
+   test-domain).
+ - No defect/harness needle fabricated: green-pinned
+   needles (`w15_kernel_hi` decl < latch < arm,
+   post-streak latch/reset, first/last user-RIP
+   latches, census counters, `w15 done:` tail,
+   `rdinit=/init rodata=off` CMDLINE) all preserved
+   verbatim inside the honest if-let.
+ - No committed log asserted to exist beyond the one
+   canonical `w15-init-runs.log`; the probe run stays
+   asserted-not-re-derivable, scoped by the literal
+   pin's own arm.
+

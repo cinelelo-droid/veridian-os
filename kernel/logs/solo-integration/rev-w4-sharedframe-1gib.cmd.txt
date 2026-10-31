@@ -1,0 +1,73 @@
+BASE: feat/w4-sharedframe-1gib @fdb9a8c7 (PR #56, base wave1/integration)
+BRANCH: rev/w4-sharedframe-1gib
+LANE: hostile independent review of A-D1-5 SHAREDFRAME_MAP_1G (bit 4)
+huge-install leg — 1 GiB-aligned window/user_vaddr,
+FRAME_OBJECT_SIZE_BITS_1G frame class, contiguous non-UC extent, ONE
+PDPT-PS leaf via map_gigantic_page + paired records in one CAP_SPACE
+hold, leaf unwind on record failure. Read-only on production files and
+the lane's own files; every committed claim re-derived at source and
+re-executed on the host model.
+VERDICT: REVISE — 0c/0M/0m/5n
+  F-W4SF1G-REV-1 (n): bound-domain install plants DmaMapping{iova=gpa,
+    len=4096} + overlap-probe gpa+4096 — a leaf install records a 4 KiB
+    claim while the whole leaf span is DMA-translatable; non-overlap
+    invariant can't see interior SYS_DMA_MAP double-claims.
+  F-W4SF1G-REV-2 (n): sharedframe_derive's coverage-loop comment still
+    reads "Bounded: ≤1024 pages" after the bound lifted to 524288.
+  F-W4SF1G-REV-3 (n): lane's manifest row + freeze §13 row + sidecar
+    claim arms = 81 / 81/84 while the manifest header is arms = 82.
+  F-W4SF1G-REV-4 (n): gigantic leg's backing gate is unsatisfiable
+    through served doors (all gmem commit paths are 4 KiB-granular) —
+    production latency undisclosed in lane doc/amendment.
+  F-W4SF1G-REV-5 (n): lane sidecar's verbatim-tails section is empty.
+SCOPE: docs/reviews/REVIEW_W4_SHAREDFRAME_1GIB.md +
+kernel/tests/r01a-host/src/r_rev_w4_sharedframe_1gib.rs (+pub mod at
+lib.rs END, MODS/ROWS sorted inserts) + TRACK-U rev END row (472→473)
++ this sidecar. Zero production bytes.
+GATES:
+  host suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os \
+      cargo test --manifest-path \
+      $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    (own pin green except the 5 expected-red defect_* pins; batched
+     lane-head census drift on sibling pins is expected-red at every
+     lane head)
+  freeze: bash tools/check-abi-freeze.sh (from repo root)
+  kernel: cargo check -p veridian-kernel --target x86_64-unknown-none
+
+--- verbatim tails ---
+
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  (tail; expected-red: 5 defect_n_w4sf1g_rev* pins + ~50 batched
+   lane-head census/bookkeeping drift cells — TRACK-U 472→473, END
+   decl/row, indent-aware slicer census 23→24. Own pin: 11/16 green,
+   the 5 failures are the intentional expected-red defect asserts.)
+
+test result: FAILED. 7090 passed; 55 failed; 19 ignored; 0 measured; 0 filtered out; finished in 11.14s
+
+failures:
+    r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev1_dma_claim_undercovers_leaf
+    r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev2_derive_bound_doc_stale
+    r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev3_manifest_arms_cell
+    r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev4_production_latency_undisclosed
+    r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev5_sidecar_tails_empty
+    (+ 50 batched census/bookkeeping drift cells on sibling pins:
+     TRACK-U `| ` rows 472→473, lib.rs END decl/row moved to this
+     lane, indent-aware slicer census 23→24 — the expected-red
+     lane-head class; zero unexpected failures)
+
+$ bash tools/check-abi-freeze.sh
+
+PASS (bound proof @ 255f702b66f4) (amendment-backed drift): 13 drifted row(s) covered by 3 new marker(s)
+provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit 255f702b66f4
+PASS (regen provenance @ fdb9a8c7e35c) (amendment-backed drift): 4 drifted row(s) covered by 2 new marker(s)
+PASS: all 1 manifest-touching transition(s) since latest gated manifest commit 255f702b66f4 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  (tail)
+
+    Checking veridian-kernel v0.1.0 (/home/ubuntu/repos/veridian-os/kernel)
+warning: `veridian-kernel` (bin "veridian-kernel") generated 543 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.04s

@@ -1,0 +1,107 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 4b8aba3c (rev/w2-i3b-kvm-intel tip; atop feat tip c04b16e8;
+      base a6ddd2b5 = origin/wave1/integration)
+BRANCH: corr/w2-i3b-kvm-intel
+VERDICT: CLOSED — F-W2I3B-REV-1 fixed kernel-side per the review's
+         recommended shapes (Minimal-profile root for the dispatcher
+         self-test + explicit destroy_cspace teardown on BOTH
+         disposable test roots); F-2/F-3 nits closed (additive label
+         lines only). Re-executed under nested-VMX KVM on this host:
+         both selftest combos complete past member 5 where the panic
+         fired; zero panic markers.
+SCOPE: kernel/src/syscall/mod.rs (self-test code only — profile swap
+       + 2 teardowns); kernel/logs/w2-i3b-kvm-intel/ (verify.txt
+       provenance lines, cmd.txt reuse notes — additive only; new
+       corr-selftest/ serials); pins r_corr_w2_i3b_kvm_intel.rs;
+       lib.rs END decl + sorted MODS/ROWS; TRACK-U END row
+       (453->454); review-doc Corrective addendum; corr doc; this
+       sidecar. No dispatch/ABI surface touched.
+
+ENV PROBE:
+  /dev/kvm present+rw (chmod 666); grep -c vmx /proc/cpuinfo = 16;
+  QEMU 6.2.0 Debian + OVMF_CODE_4M.fd; host INTEL XEON PLATINUM 8559C;
+  uname 6.8.0-1061-aws. KVM-Intel throughout (nested-VMX).
+
+F-W2I3B-REV-1 ROOT CAUSE:
+  run_bringup_self_tests members share one drained 256 MiB fixture
+  pool with no free path between them. Member 4
+  (test_ioport_recompute) created a disposable SystemManager root
+  (~7 order-10 blocks ~= 28 MiB: self CNode + bootstrap untyped +
+  frame untyped + 5 agent-mem untypeds + IoPort/Interrupt/Policy +
+  foreign MMIO/FB) and never destroyed it. Member 5
+  (cspace_dispatch_self_test) then asked for a second full grant set;
+  the pool's order-10 blocks were gone -> panic at
+  kernel/src/syscall/mod.rs "self-test CSpace root allocation:
+  failed to allocate bootstrap untyped memory" on EVERY
+  bringup-self-tests leg (reproduced verbatim by the review at
+  :7519). Panic fires on member 5's FIRST order-10 alloc, so
+  Minimal-only was insufficient — the member-4 teardown is what
+  refills the pool.
+
+FIX (kernel/src/syscall/mod.rs only):
+  - test_ioport_recompute: keeps SystemManager (exercise needs the
+    bootstrap IoPort cap) but now destroys the root after
+    scheduler::delete_thread(idx, None):
+      crate::cap::space::destroy_cspace(&root_cap)
+    — the production exit teardown (destroy_cspace_on_exit):
+    PmmOwned untypeds freed to PMM, Foreign counted pinned.
+  - cspace_dispatch_self_test: Minimal profile —
+      crate::cap::space::create_minimal_root_cspace()
+        .expect("self-test CSpace root allocation")
+    (self CNode + one bootstrap Untyped = everything SYS_CNODE_*
+    dispatch needs; SystemManager only gates virtio_bind/
+    SYS_DEVICE_CLAIM) + teardown after the prior root is restored:
+      crate::cap::space::destroy_cspace(&root)
+
+VALIDATION — re-executed via tools/run-w2-i3b-kvm.sh on this host
+(nested-VMX KVM, -cpu Icelake-Server-v5,+invtsc, -m 256M -smp 4,
+timeout 90; iter exit 124 = harness's expected idle-boot terminal):
+  storm combo (features=r02b-i3ar2-linearizable,bringup-self-tests,
+    r01s-alloc-storm) — corr-selftest/selftest-storm/run01.log:
+    257:[R01S] alloc storm: PASS cpus=4 claims=32 all distinct
+    270:[T8b] IoPort revocation recompute: PASS (cap->range, revoke->empty)
+    271:[SOLO] deferred proofs (T6, T8b, usercopy hygiene): PASS
+    273:[SYSCALL] CSpace dispatcher self-test passed   <- panic site
+    278:[IPC] All self-tests passed
+    280:[A1] vspace destroy: FAIL reason=vspace incarnation unknown
+    281:[A2] cspace destroy: PASS cnodes=1 untypeds=1 frames=1
+         phys_freed=4194304 pmm_before=28948 pmm_after=28948
+    282:[B012] exit-status table: PASS (write/pop, first-wins, evict, bound)
+    285:  VeridianOS Phase V: Userland Transition
+  nostorm combo (features=r02b-i3ar2-linearizable,
+    bringup-self-tests) — corr-selftest/selftest-nostorm/run01.log:
+    same ordered shape (T8b:270 -> member-5:273 -> IPC:278 -> A2:281
+    pmm_before=28939 pmm_after=28939 -> B012:282 -> userland:285).
+  Zero KERNEL PANIC / panic at / "self-test CSpace root allocation"
+  markers in either serial; no "teardown refused" prints (each
+  destroy_cspace returned Ok).
+  SURFACED (disclosed, preexisting, out of scope): the A1 line is the
+  F-MEM-REV-1-1 fail-closed incarnation gate refusing the self-test's
+  unregistered create_new_vspace root — masked on every prior
+  bringup-self-tests leg by the member-5 panic; print-and-continue,
+  suite still completes.
+
+F-2 (n): env-gate/{smp2,smp4}-run01.verify.txt each gain a
+  "provenance: hand-authored" line naming the class/absent record
+  format. F-3 (n): 13 committed cmd.txt sidecars recording
+  leg-shared ESP dir names (smp4x5+env-gate2 -> esp-smp2, storm5 ->
+  esp-storm, isolation -> esp-nostorm) gain a
+  note=esp-dir-name-reuse line; command= stays verbatim.
+
+GATES:
+  Host suite, this head (cd /tmp, RUST_MIN_STACK=16777216,
+  R01A_HOST_REPO_ROOT=~/repos/veridian-os):
+    cargo test --manifest-path
+      ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    -> 6807 passed, 153 failed, 19 ignored. ALL reds in the lane-head
+       census class (recount_cells/kernel_src_recount/TRACK-U row
+       census/evidence_and_bookkeeping drift incl. the rev pin's own
+       453->454 row census + kernel/src cells re-drifted by this
+       lane's +14 LoC — integrator-batched re-aims, unchanged in
+       kind). defect_m_w2i3b_rev1_selftest_systemmanager_root GREEN;
+       r_corr_w2_i3b_kvm_intel 8/8 GREEN after this sidecar landed.
+  bash tools/check-abi-freeze.sh -> PASS rc=0 (frozen surface
+    identical; bound proof @ 0e9384d5a66b; zero production-byte
+    amendment needed — syscall/mod.rs self-test code is not ABI).
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    -> clean (2.59s, warnings only — 539 preexisting).

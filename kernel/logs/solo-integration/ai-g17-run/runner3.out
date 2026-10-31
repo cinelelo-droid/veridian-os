@@ -1,0 +1,30 @@
+[MANIFEST] manifest/userland.toml declares 18 members
+path=/tmp/g17-run3/disks/g17_d1.img
+bytes=8388608
+sha256=556012f2499e92a69cd3132e0f555932543fcbdac76d2a2e009498c06bd921ab
+file=hello.txt bytes=49 content_sha256=d9a868d7d4e9e6354db0d0865ddffcf6825c3e50ac50a320d6d60fee1cdfa3a4
+file=about.txt bytes=57 content_sha256=c2454181fc212281eb41be75888ed23ea018a995c3b2d84b9dcc3eadbf53b186
+file=multisector.bin bytes=768 content_sha256=6fa0f59083b24038540f1894b000b615249aa64cec6acffda2cfffdd691700e8
+file=scratch.bin bytes=513 content_sha256=f8548a2539774722fc46459c583831cbd9565bf1158850923d834b3f3cbc0b32
+file=model.gguf bytes=1185344 content_sha256=3c4a7c3a8313e00ae6a6b64df717828f4ba18391ea31ffb01abe9a2c4f7bb9a9
+[QEMU] Command: qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=/tmp/g17-run3/logs/track-g17-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/g17-run/esp -drive file=/tmp/g17-run3/disks/g17_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/g17-run3/ovmf/OVMF_VARS-g17.fd -display none
+[QEMU] log=/tmp/g17-run3/logs/track-g17-tcg.log serial_pipe=/tmp/g17-run3/logs/track-g17-tcg.com1 timeout=4200s features=r02b-i1-logical-topology,pci-program,iommu-program-confirm smp=1 repeat=1 manifest=manifest/userland.toml
+[QEMU] iteration 1/1 log=/tmp/g17-run3/logs/track-g17-tcg.log
+[inject] fed LF to console evidence client (its READ poll closes the epoch fast)
+[inject] sent: help
+[inject] sent: run ask (t1..t22 — the G.17 legs on NoConfirm)
+[inject] sent: tool run write tmp:t1 hello (approve leg)
+[inject] sent keystroke: y (approve write tmp:t1)
+[inject] sent: cat tmp:t1 (post-apply verify)
+[inject] sent: tool run rm tmp:t1 (deny leg)
+[inject] sent keystroke: n (deny rm tmp:t1)
+[inject] sent: cat tmp:t1 (post-deny verify)
+[inject] sent: tool confirm:rm tmp:t1 (forged-tag leg)
+[inject] sent: toolrep run touch tmp:pad (bound leg)
+[inject] sent keystroke: y (approve touch round 1)
+[inject] sent keystroke: y (approve touch round 2)
+[inject] sent: ls tmp: (t1 + pad named)
+[inject] sent: tool run kill 3 (unsupported verb)
+[inject] sent: quit
+[QEMU] iteration 1 exit=124 chains=ARBVGCPXTSG17O log_sha256=3d315959bd8bcfa4361447d7dbb7f3e0027b81b8d410dbf43b38a073d453ce1a
+[DONE] sidecar=/tmp/g17-run3/logs/track-g17-tcg.cmd.txt

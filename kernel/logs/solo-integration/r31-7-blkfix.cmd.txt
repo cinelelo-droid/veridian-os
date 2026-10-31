@@ -1,0 +1,152 @@
+# r31-7-blkfix — phase 31, step 31.7: the F-30-05-1 provider
+# corrective on crates/virtio-blk-driver, judged against the RATIFIED
+# A-31-BLK v1.1 amendment (host + T evidence: blk-conf re-run).
+#
+# Tasking: PLAN-PHASE31.md step 31.7 row + carries F-30-05-1..5.
+# Lane owns crates/virtio-blk-driver/, conformance/blk*, tools/
+# run-blk-conf-tcg.sh gates, kernel/tests/r01a-host pins.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 4cd1f56 (amendment RATIFIED).
+# Branch p31/7-blkfix. One commit `phase31 31.7:`; no PR — the
+# architect merges.
+
+## Steps performed
+
+git pull --ff-only origin hoplite/parion-f1e092d0   # 4cd1f56
+git checkout -b p31/7-blkfix
+
+## Normative inputs read
+
+- PLAN-PHASE31.md — step 31.7 row; carries table rows F-30-05-1..5;
+  sign-off rulings (P31-R1 additive-only, P31-R9 lane discipline).
+- shared/src/d3_contract.rs — in full including the RATIFIED A-31-BLK
+  v1.1 block: D3_OP_CLOSE (0x39) semantics (lapse pull, clear
+  session_tid, ACK; idempotent on dead epoch; foreign-tid → busy),
+  pull-cursor lifetime (arms on D3_OP_CHUNK; lapses on DONE / ERR /
+  CLOSE / any non-NEXT op / epoch end; lapsed cursor serves DONE
+  forever), device faults per-op never session-poisoning (provider
+  MUST consume every published used entry on every outcome and MUST
+  restore the descriptor chain on every exit).
+- conformance/blk/ — README (21-row order + v3 scope draft rows
+  22..28), src/cases.rs, src/link.rs, src/loopback.rs, src/tests.rs
+  (DoorWireSim + mutation doctrine), expected/{loopback-host,
+  native-tcg}.txt.
+- crates/virtio-blk-driver/src/main.rs — the F-30-05-1 site:
+  read_sectors/write_sectors early error returns ahead of
+  `self.used_idx = expected_used` (published-but-errored used entry
+  leaves the consumed-cursor permanently behind → wedge; the sticky
+  device-io mode is the same stale-cursor class) + the Phase-B door
+  loop (HELLO binding, busy refusal, !session_open gate, STREAM_LEN/
+  STREAM_OFF arm on successful LOAD_RANGE only).
+
+## Root cause (confirmed + refined)
+
+F-30-05-1 confirmed: on PollTimeout/BadUsedGeometry/BlockStatus the
+request functions returned early — `used_idx` stayed behind the
+device's published index AND the shared data descriptor kept its
+request shape (write path additionally skipped its restore). Next
+request's expected_used therefore named a stale entry → wedge; when
+the poll instead answered on the stale slot the status byte produced
+the sticky device-io mode. Refined: the Notify failure path had the
+same desync (request published, cursor behind, chain unrestored), and
+a late completion of a timed-out predecessor could alias the next
+request's baseline.
+
+## The fix
+
+- `reconcile_used()` snaps `used_idx` to the device's published used
+  index; it runs at the top of read_sectors/write_sectors (BEFORE the
+  request can complete — reconciling after notify raced a fast device
+  into consuming its own entry, observed as a first-boot D1
+  completion-timeout on an early run) AND inside every error exit.
+- `request_failed(data_desc, err)` = reconcile_used + restore the
+  data descriptor to its resting (device-writable) shape + the typed
+  error — all ten error exits in read_sectors/write_sectors funnel
+  through it; the success path keeps cursor advance + restore.
+- Door loop: lapse-on-arrival — `w0 != D3_OP_NEXT` zeroes
+  STREAM_LEN/STREAM_OFF before dispatch (the abandoned stream never
+  serves residual words; DONE/ERR/CLOSE/epoch-end all lapse).
+- `D3_OP_CLOSE` arm ahead of the `!session_open` gate: bound sender →
+  clear epoch + ACK; dead epoch → ACK (idempotent resend-safe
+  teardown); foreign tid on an open epoch → typed `busy` ERR. Prints
+  `[D3] CLOSE epoch-teardown`.
+
+## conformance/blk v3 (rows 22..28 appended — P30-R7 additive)
+
+- link.rs: `close()` + `foreign_close()` on D3Link.
+- loopback.rs: `close_reply` (bound clear+ACK / dead idempotent ACK /
+  foreign busy), provider-side pull cursor (`pull_off`/`pull_len`) +
+  lapse discipline at step top, `Mutation::{NoBusyOnForeignClose,
+  StrictClose, StickyPull}` (each proven by a host test failing its
+  leg), `LoopbackLink::close` consumes the teardown's own reply frame.
+- F-30-05-5 landed: `image_byte` folds `index>>8` — period 256 →
+  64 KiB (the stage-source bug class the first TCG run caught).
+- cases.rs: CASE_COUNT 21→28; the seven v3 legs (teardown /
+  idempotent / lapses-armed / clears-binding / foreign-busy /
+  non-next-lapse / err-lapse) — each re-opens and re-serves its epoch
+  so the device-fault pair still runs on a clean epoch.
+- tests.rs: DoorWireSim gains close/foreign_close; three mutation-proof
+  tests; pass-count 21→28.
+- blk-tcg-client: the 30.5 one-shot foreign-hello thread becomes a
+  persistent foreign-op sibling (FOREIGN_REQ dispatch on
+  RSP_NOTIF@101/REQ_NOTIF@100 — the domain spec mints ONE provider-TCB
+  slot); `close()` is a bounded reply-bound call returning the wire
+  word; `foreign_close()` rides the sibling.
+- expected/native-tcg.txt re-pinned to observed: 28 PASS rows —
+  `device-err-recovery` transitions FAIL→PASS (the r30-5 pinned-FAIL
+  record stands in log history); `verdict=PASS`; summary pass=28.
+  (Two observed-cell corrections vs draft pin: torn-store rows carry
+  the 4-bit n/a-wire cell, recovery carries term-payload,post-term —
+  the wire's own reports, pinned verbatim.)
+- tools/run-blk-conf-tcg.sh: typed-`busy` count gate 1→2 (30.5's
+  foreign HELLO + 31.7's foreign CLOSE); the vblk spawn marker is the
+  tear-proof tail `blk_driver.elf'...` (TCG interleaved the driver
+  boot-arg print mid-marker on a green iteration).
+
+## Pins
+
+- r31_7 (+9): cursor reconcile before every baseline (2 sites), the
+  request_failed funnel (10 exits), CLOSE arm before the deposit gate
+  + busy parity with HELLO, the non-NEXT lapse guard, the v3 row set,
+  the trait/impl close surface, the loopback model surface
+  (close_reply/cursor/mutations/64 KiB image_byte), the mutation-proof
+  tests, the client's persistent sibling + the runner's `-eq 2` gate.
+- r28_7 tid-gate count 1→2 — the amendment makes CLOSE a second
+  boundary op (pinned with the v1.1 note).
+- r29_2 case-count/pin 21→28.
+
+## Gates
+
+- cargo check -p veridian-kernel --target x86_64-unknown-none: green.
+- cargo check -p veridian-kernel -p veridian-shared -p init
+  -p libveridian -p vmm_smoke -p vfs_server --features
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm: green.
+- Host suite (cd /tmp, RUST_MIN_STACK=16777216): 1827/0/19
+  (baseline 1818 — +9 r31_7 pins; never decreased) + 19 doctests.
+- blk-conf host suite (cd /): 13/0 — incl. pinned 28-row table, the
+  wire sim at 28 PASS, and the three v3 mutation proofs.
+- TCG --intremap {0,1} --repeat 3 (final runs, post-fix binaries):
+  6/6 iterations chains=ARBVCP — all 28 rows PASS on every iteration,
+  blkconf_table=pinned_match, verdict=PASS, busy_gate=exactly_twice
+  (foreign HELLO + foreign CLOSE). device-err-recovery pinned
+  FAIL→PASS recorded in the ledger. Iteration history kept honest:
+  the first intremap-0 sweep's iter2 caught the reconcile-after-notify
+  race (D1 completion-timeout — reconcile moved to function top); a
+  later iter2 hit serial tearing on the vblk spawn marker (marker is
+  now the tear-proof tail `blk_driver.elf'...`, same doctrine as the
+  `'vfs` marker) — all substantive gates on that iteration were green;
+  both re-runs above are fully clean.
+
+## Evidence class
+
+Host + T (blk-conf re-run on both postures). Kernel/hardware evidence
+deferred per the phase's K-gate.
+
+## Noted for the architect
+
+- The recurring `KERNEL PANIC ... smp.rs:2328 UnknownLogicalId` tail
+  is the documented ai_daemon -smp 1 teardown artifact (carried
+  28.6(b)); QEMU exit=124 normal.
+- `close-clears-tid-binding` exercises the foreign thread's own-epoch
+  teardown (foreign HELLO → bound, foreign CLOSE → ACK) — the binding
+  is provably cleared, not just the open flag.

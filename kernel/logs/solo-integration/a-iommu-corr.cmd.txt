@@ -1,0 +1,169 @@
+# a-iommu-corr — the audit-iommu-1 corrective: all sixteen findings of
+# docs/audits/AUDIT-REPORT-IOMMU-1.md (0c/1M/7m/8n) discharged on
+# corr/iommu-1, cut from hoplite/parion-f1e092d0 tip ca15fa87 (the
+# merge that landed the audit). Corrective lane: edits confined to the
+# findings' surfaces — kernel/src/iommu/mod.rs (F-IOMMU-1-1 the
+# `!recorded` defensive unwind — total teardown, per-residue
+# `map_iova unwind residue:` serial logs, primary error verbatim;
+# F-IOMMU-1-3 drain-by-record unmap; F-IOMMU-1-9 single-hold armed
+# consult via armed_notify_for_bdf; F-IOMMU-1-10 dead stamp field
+# removed; F-IOMMU-1-8 unwind_attached_device — unprogram context,
+# drop IRTE, blocked re-point, all inside the function),
+# kernel/src/iommu/intel_vtd.rs (F-IOMMU-1-1 staged SLPT record +
+# total unwind with `map unwind residue`/`map unwind stranded` logs;
+# F-IOMMU-1-5 allocate_table_block staged all-or-nothing record push;
+# F-IOMMU-1-7 read-only unmap walk — no phantom table pages;
+# F-IOMMU-1-11 qi_submit_sync bound typed + IQH skew note),
+# kernel/src/iommu/amd_vi.rs (the AMD-Vi twins: F-IOMMU-1-1 staged
+# record + total unwind, F-IOMMU-1-2 did-parameterized flush_domain —
+# the caller's did through the encode, F-IOMMU-1-5 staged block
+# records, F-IOMMU-1-7 read-only unmap walk, F-IOMMU-1-16 bounded
+# quiesce_msi_route slots.add vs table.entries()),
+# kernel/src/iommu/intel_encoding.rs (F-IOMMU-1-6 cap_nfr computes in
+# usize — 0xFF -> 256 registers, no u8 wrap) + intel_caps.rs callers
+# widened, kernel/src/iommu/fault.rs (drain_order pending u16,
+# FAULT_DRAIN_PASS_BUDGET bound kept), kernel/src/iommu/selftest.rs
+# (F-IOMMU-1-15 map_page_no_flush MMIO arms carry the documented
+# exemption), kernel/src/acpi/ivrs.rs (F-IOMMU-1-12 IVHD
+# variable-length record types via ivhd_entry_len — unknown types
+# refuse InvalidIvrs), kernel/src/acpi/dmar.rs (F-IOMMU-1-14 DMAR
+# reserved-field asymmetry — read/check consistently),
+# kernel/src/cap/space.rs (F-IOMMU-1-3 SYS_DMA_MAP refuses typed
+# DmaDomainError::InvalidState once iommu_domain is bound — the
+# silent-success lie died; unmap stays a subtractive drain;
+# F-IOMMU-1-4 same-IOVA re-map refuses IommuError::AlreadyMapped —
+# new variant on the kernel-internal enum, outside the frozen
+# manifest, same class as prior lanes' enum extensions), the recount
+# waterfall (TCB hop (xxviii) + headline cells + three inventory doc
+# tails + r42_2/r42_6/r_boot_rev1/r_comp_rev1/r_mem_rev1/r_sys_rev1
+# constants), new pins r_iommu_corr.rs at lib.rs END, re-aimed defect
+# pins in r_iommu_audit1.rs (`/// F-X — FIXED by a-iommu-corr:` doc
+# headers, equal-or-greater strength), collateral re-aims
+# r27_7/r35_1/r_virt_rev1/r_cnode_audit1/r_cnode_rev1 (u16 drain
+# type, drain-arm end-needle trailing comma, single-hold consult,
+# space.rs 10,721 -> 10,740), docs/corr/IOMMU-1-CORRECTIVE.md, this
+# sidecar, and one `| a-iommu-corr |` row at the END of
+# `## U-ledger`.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-5794dc26109a487eaccfc8c0499414d9)
+BASE: hoplite/parion-f1e092d0 @ ca15fa87
+BRANCH: corr/iommu-1
+COMMITS: corr a-iommu-1: ×1
+SCOPE: F-IOMMU-1-1 (major -> FIXED) — staged SLPT record atomically
+       with install inside map_domain_range on both backends, plus
+       the manager's `!recorded` defensive arm now runs a total
+       reverse teardown (unmap_domain_range over the installed
+       prefix + flush_domain), every residue serial-logged
+       `map_iova unwind residue:`/`map unwind residue`, the
+       primary refusal propagates verbatim — no installed-but-
+       unrecorded third state. F-IOMMU-1-2 (minor -> FIXED) —
+       amd_vi::flush_domain takes Option<DmaDomainId>; the encode
+       names the caller's did (0xFFFF keeps the all-domains arm).
+       F-IOMMU-1-3 (minor -> FIXED, option b) — SYS_DMA_MAP refuses
+       typed InvalidState once the domain's iommu_domain is bound;
+       the unbound claim ledger still maps, unmap still drains —
+       option (a) would have touched wire semantics. F-IOMMU-1-4
+       (minor -> FIXED) — same-IOVA re-map refuses
+       IommuError::AlreadyMapped (kernel-internal enum; the tree
+       does not sanction replace). F-IOMMU-1-5 (minor -> FIXED) —
+       allocate_table_block stages records in a local list, pushes
+       all-or-nothing after the block commits. F-IOMMU-1-6 (minor ->
+       FIXED) — cap_nfr computes in usize: NFR 0xFF -> 256, no u8
+       wrap; drain_order widened u16. F-IOMMU-1-7 (minor -> FIXED) —
+       unmap walks read-only on both backends — no table-page
+       allocation on the unmap path. F-IOMMU-1-8 (minor -> FIXED) —
+       unwind_attached_device carries the IRTE/context teardown
+       inside the function; boot selftest calls bare — no
+       caller-must contract. F-IOMMU-1-9 (note -> FIXED) —
+       held_binding_queue_armed reads armed_notify_for_bdf in one
+       VIRTIO_DEVICES hold. F-IOMMU-1-10 (note -> FIXED) — the dead
+       write-false stamp field removed; assignment presence is the
+       truth. F-IOMMU-1-11 (note -> FIXED) — qi_submit_sync's bound
+       is typed CapacityFull against QI_QUEUE_ENTRIES + the IQH skew
+       note. F-IOMMU-1-12 (note -> FIXED) — IVHD walks
+       variable-length record types; unknown types refuse
+       InvalidIvrs. F-IOMMU-1-13 (note -> FIXED) — unmap_iova drains
+       by record, never by authority presence. F-IOMMU-1-14 (note ->
+       FIXED) — DMAR reserved fields read and checked consistently.
+       F-IOMMU-1-15 (note -> FIXED) — map_page_no_flush MMIO arms
+       carry the documented no-flush exemption. F-IOMMU-1-16 (note
+       -> FIXED) — quiesce_msi_route bounds slots.add against
+       table.entries(). Notes: A-1/A-8/A-9 VERIFIED, A-4/A-5 FIXED,
+       A-6 PARTIALLY FIXED, A-2/A-3/A-7 won't-fix (reasons in the
+       report).
+METHOD: corr/iommu-1 branched at hoplite/parion-f1e092d0 tip
+        ca15fa87; anchors re-derived at the tip before editing;
+        defect pins re-aimed at equal-or-greater strength with
+        `FIXED by a-iommu-corr:`/`Re-aim (a-iommu-corr)` markers
+        asserting the post-fix shape; recount-collateral pins whose
+        cells the +489/+6/+2 delta moved re-aimed with the same
+        markers (r42_2 EXPECT_*/published cells, r42_6 cells,
+        r_boot_rev1/r_comp_rev1/r_mem_rev1 recount cells, r_sys_rev1
+        collateral count-field check); mechanical recount (per
+        r42_6 convention: .rs files, newline bytes,
+        unsafe-fn/block/impl lines, asm! lines) re-derived
+        post-edit — 248/145,828/564/133 -> 248/146,317/570/135
+        (+489 LoC: iommu/mod +199 net, amd_vi +103, intel_vtd +97,
+        ivrs +33, cap/space +19, intel_encoding +12, selftest +10,
+        fault +8, dmar +8; +6 unsafe: amd_vi +4, intel_vtd +2;
+        +2 asm!: the two invlpg lines in the iommu cluster); host
+        suite run from neutral cwd; tools/check-abi-freeze.sh;
+        cargo check -p veridian-kernel. Zero shared/ edits — every
+        refusal reuses an existing IommuError/DmaDomainError/
+        AcpiError shape; the one new variant
+        IommuError::AlreadyMapped is kernel-internal, same class as
+        prior lanes' enum extensions; no new wire code.
+PINS: +23 r_iommu_corr — per-finding fixed-truth anchors: total-
+      unwind censuses (staged record, per-residue serial logs, no
+      discarded-result swallow) on both backends + the manager's
+      `!recorded` arm bounded at the method close; flush_domain's
+      Option<did> parameter + both call-site shapes; bound-domain
+      typed refusal (behavioral: stamp iommu_domain -> InvalidState
+      on map, unmap still drains); AlreadyMapped refusal census;
+      staged all-or-nothing block records; cap_nfr(0xFF)==256 +
+      drain_order under u16 nfr behaviorally; read-only unmap walk
+      (no alloc on the unmap path); IRTE/context ordering inside
+      unwind_attached_device + bare boot-selftest call site; single-
+      hold armed consult (zero table holds inside
+      held_binding_queue_armed, exactly one inside
+      armed_notify_for_bdf); dead-field census = 0; typed QI bound;
+      IVHD variable stride + unknown-type refusal; drain-by-record
+      unmap; DMAR reserved-field consistency; documented MMIO
+      exemption; bounded slots.add; slpt_index totality; audit-pin
+      re-aim census (stale needles gone, a-iommu-corr markers
+      present); report + ledger-row-END (successor-whitelist shape)
+      + sidecar field asserts. Re-aimed in-lane: r_iommu_audit1's
+      sixteen defect pins (defect asserts -> fix asserts,
+      equal-or-greater strength — the unwind tail now bounded at
+      map_iova's own close). Collateral recount/shape re-aims:
+      r42_2 (EXPECT_LOC 146_317/EXPECT_UNSAFE 570/EXPECT_ASM 135 +
+      published cells + arch sub-splits), r42_6 recount cells,
+      r_boot_rev1/r_comp_rev1/r_mem_rev1 recount cells, r_sys_rev1
+      collateral count-field check 145_828 -> 146_317, r27_7 u16
+      drain type, r35_1 drain-arm end needle, r_virt_rev1
+      single-hold consult needle, r_cnode_audit1/r_cnode_rev1
+      space.rs census 10,721 -> 10,740.
+GATES:
+---- verbatim gate output ----
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 3890 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in ~2s
+(3890 = 3867 merged base + 23 r_iommu_corr pins; 0 failed)
+
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in ~0.04s
+    (524 warnings — pre-existing baseline classes: E0133 unsafe-without-
+    block in forbid-free modules, unused imports — unchanged class)
+
+VERDICT: all sixteen F-IOMMU-1-* findings discharged — 16 FIXED,
+         zero carried; the 9 audit notes dispositioned verbatim in
+         docs/corr/IOMMU-1-CORRECTIVE.md (A-1/A-8/A-9 VERIFIED,
+         A-4/A-5 FIXED, A-6 PARTIALLY FIXED, A-2/A-3/A-7 won't-fix
+         with reasons). Ledger row `| a-iommu-corr |` at END of
+         `## U-ledger`; no PR — pushed corr/iommu-1 for the
+         architect's merge.
+EVIDENCE-CLASS: TCG-only, never hardware; every VT-d/AMD-Vi claim is
+         the compile-verified twin.

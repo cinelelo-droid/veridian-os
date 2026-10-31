@@ -1,0 +1,77 @@
+# g-rev-4 — Track G-rev-4: the fourth internal adversarial + fidelity
+# review — merged G12 (`ai/g12-mem`, the assist_mem_ write arm) +
+# a-g1-corr (`corr/a-g1`, bounded D3 pulls + d3_vfs_is_err) + the
+# audit-assist-1 findings' discharge. Conventions replicated from
+# REVIEW-INTERNAL-TRACKG3-2026-09-22.md (axes + findings + verdict).
+# Lane ai/g-rev-4 off hoplite/parion-f1e092d0 (head 12ecb5ae).
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-7631ea1cbda0417bac01bf61dd840232)
+BASE: hoplite/parion-f1e092d0 @ 12ecb5ae
+BRANCH: ai/g-rev-4
+COMMITS: ai g-rev-4: x1
+SCOPE: report docs/audits/REVIEW-INTERNAL-TRACK-G-4-2026-09-23.md —
+       axes 1-7 as commissioned: (1) write-arm grammar — pipe arm
+       before split_verb_arg, first-pipe split, space-form stays
+       Prose, mem_name_ok at exec (ruled layering); (2) the
+       census-before-create hold; (3) pull_bounded totality —
+       classifier total per alphabet, want arithmetic per site,
+       Ambiguous = typed refusal; (4) the wire-ambiguity refusal
+       surface (RefusedCode(0), verbatim at all four userland
+       sites); (5) A-G1-2 fix fidelity — WGT_SKIP reason=vfs-open
+       reachable again; (6) claims-free invariant (zero tool
+       surface under assistant/, SAVE-only v2, imports shrank);
+       (7) corpus + pins honesty (4 cases hand-reproduced,
+       pending-G12 re-anchor coherent). Review-lane discipline:
+       report + pins + ledger row + this sidecar — NEVER fix.
+VERDICT: REVISE — 0c/1M/1m/4n.
+
+FINDINGS: M-G4-1 (major) — userland_rt/src/toolcall.rs:849-851:
+       mem_census is the reviewed surface's ONE pull leg never
+       converted to pull_bounded; `w == D3_OP_DONE || fs_is_err(w)`
+       break folds (a) sentinel-shaped dirent data words — a 53B
+       file's byte_len word = 0x35, a 55B file's = 0x37, a file
+       named `5`/`7`'s name word0 — (b) u64::MAX/MAX-1 transport
+       lapses, and (c) mid-stream typed ERRs 0x37|code<<32 into a
+       single silently-truncated Ok((mem,exists)) →
+       MEM_FILES_MAX=2 bypassed deterministically (the arm's own
+       53-byte write arms it: `write|assist_mem_a|<53B>` → every
+       census reads mem=0) → unlimited mem files → tmpfs 8-slot
+       starvation — the M-G3-1 consequence class the bound claims
+       to prevent. Corrective (a-g4-corr): pull_bounded +
+       usize::MAX want (mid-row sentinel → Err(0)/refused
+       wire-ambiguity, boundary → honest can't-know, Lapsed → Err,
+       mid-stream ERR → surface code).
+       m-G4-1 (minor) — "count and create share one hold, so a
+       racing writer can't slip the bound" (toolcall.rs:832-835 +
+       G12 row + g12 sidecar): the epoch binds the session, LS
+       stages a point-in-time snapshot (tmpfs:553) — a foreign
+       session's CREATE between census and create slips the bound;
+       tmpfs's own `too-many-files` typed refusal is the real last
+       bound. Bounded consequence, false as stated.
+       n-G4-1 — RefusedCode(0) band reservation is conventional:
+       a v1 bare-0x37 (or d3_vfs_err(0)) provider collides with the
+       wire-ambiguity marker TOOL_REFUSED code=0 (result text
+       stays distinguishable).
+       n-G4-2 — no conformance case carries `|` inside write text
+       (first-pipe semantics pinned only by comment); no host-side
+       pin reproduces the census sentinel-dirent (static-only,
+       same class as pre-fix A-G1-1).
+       n-G4-3 — G12 serial's `beep likes pie_8`/`pie was goodry_1`
+       cat pads were the pre-corr shape; post-corr exec_cat emits
+       exactly `armed` bytes when SEEK serves.
+       n-G4-4 — sidecar-quote slip: g12-mem.cmd.txt's "verbatim
+       machine census" says write_call_count=5; the committed
+       machine verdict says 6 and the serial carries six
+       TOOL_CALL call="write| lines (:5350/:6469/:6718/:6955/
+       :7213/:7493) — transcription slip, not fabricated evidence.
+
+GATES: r01a-host baseline 3009 passed / 0 failed / 19 ignored
+       (floor ≥3009 met) + r_g_rev4 pins x10 (post-lane ≥3019);
+       tools/check-abi-freeze.sh PASS (exit 0 — review lane ships
+       zero shared/ deltas); no cargo fmt --all; diffs = this
+       report + r_g_rev4.rs + lib.rs registration + the ledger
+       row + the two last-row pin re-anchors (r_g1_corr,
+       r_g_audit1 — the merge-fix convention for an appended
+       successor row) + this sidecar. Parallel lanes untouched:
+       audit-init-1, 42-rev.

@@ -1,0 +1,63 @@
+Track U-rev — internal adversarial + fidelity review of U2..U5
+=============================================================
+
+Lane: track-u/review branched from hoplite/parion-f1e092d0 @269db94.
+Read-only on code; output is REVIEW-INTERNAL-TRACK-U-2026-09-22.md +
+pins where a structural assertion was missing.
+
+Run record
+----------
+
+1. Pulled hoplite/parion-f1e092d0 (head 269db94 — Track U merged
+   through U5); cut branch track-u/review. Working tree clean.
+2. Read TRACK-U-NATIVE-USERLAND.md U-ledger rows U1..U5 + ARCHITECT
+   dispositions (U4 D3_OP_CLOSE ratification; U5 CDT-bound accept);
+   kernel/docs/ARCH-DECISION-5-NATIVE-USERLAND.md R-U-1..7 verbatim.
+3. Evidence check — every claimed TCG verdict re-grepped verbatim:
+   - U3: track-u3/track-u3-console-tcg.log :411 (IRQ-4 bind),
+     :405/:569-572 (rx thread, ~K~ injected over COM1 pipe,
+     drained n=3).
+   - U4: track-u4/track-u4-shell-tcg.log :417 (D1 content verbatim),
+     :2454 (commands: alphabet + post-claim [SCHED] interleave),
+     :3717 (u4 shell live), :310591 (generated emitted=32 bytes=91),
+     :310812 (epoch released, parking).
+   - U5: track-u5/track-u5-spawn-tcg.log :485 (door thread armed),
+     :517 (registered as pm), :1296 (no-such-program),
+     :1360/:1577 (bands 0,1), :1365-1371/:1582-1588 (HELLO
+     alive/corroborated/done), :1661/:1729 (pool-exhausted x2),
+     :1376/:1593 (state=live), :1422/:1780 (pm door LIST — counted
+     7 then 8 pid rows, hello x2 at :1513/:1878/:1891).
+   - U5 CDT bound: track-u5-cdt-bound-draft.log :1121/:1648/:1692
+     (SYS_RETYPE CDT-root alloc failure) + :1669 (spawn-failed) —
+     typed death, door unwedged.
+   - U2: NO committed raw log — claims reproduce only from this
+     lane-family's sidecar (track-u2.cmd.txt:123-124,
+     iter1_blkconf_verdict=PASS all 28 legs). Recorded n-U-1.
+4. Ruling fidelity — R-U-3: spawn_driver_domain has exactly two
+   callsites (init/src/main.rs:2734 static table + spawn_door.rs:264
+   door arm); zero userland callers (pin-asserted). R-U-4: nothing
+   writes blk. R-U-6: no SYS_DEBUG symbol anywhere on the landed
+   surface (pin-asserted across 12 sources). Console + spawn wires
+   both D3-patterned (HELLO-bound epoch, NEXT pull, closed ERR
+   alphabets, class|payload<<32 codec — parity pin-asserted).
+5. Adversarial pass — userland_rt trampoline (ENTRY_RDI stored first
+   instruction; corroborate opt-in), UART claim exclusivity (kernel
+   SYS_PRINT writes COM1 post-claim — n-U-2), IRQ-4 drain->ack wedge
+   window (m-U-2), shell line discipline (safe), ask orphan-NEXT
+   (contained — sid-scoped cursor), RUN edge cases (typed everywhere),
+   vfs CLOSE owner-only+idempotent (verified; staging cursor not reset
+   — m-U-6), aux_tcb mint vs reserved_slot (unchecked — m-U-3),
+   registry authority to spawned programs (WRITE EP + full untyped —
+   M-U-2), RUN reaches whole initramfs incl. service ELFs and dead
+   spawns never release bands (M-U-1).
+6. Suite honesty — stash + re-run measures HEAD=2327 (prompt's 2318
+   stale by +9, pin-lane drift; n-U-8). Pins added: new file
+   kernel/tests/r01a-host/src/u_rev.rs (12 tests) + #[path] mount of
+   shared/src/console_contract.rs (its 5 in-file tests now run —
+   required fixing one dead line: array.dedup() is Vec-only and had
+   never compiled anywhere; n-U-7). Post: 2344/0/19 +19 doctests.
+   No test weakened.
+
+Verdict: REVISE — 0 critical / 2 major / 7 minor / 9 notes.
+Exit: corrective lane before U6/U7 merge (see report §Exit
+recommendation). Report committed at repo root.

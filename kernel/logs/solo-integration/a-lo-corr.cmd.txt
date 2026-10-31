@@ -1,0 +1,198 @@
+# a-lo-corr — corrective for audit-leftover-1 (the twenty-third
+# external audit: loader/object/tmpfs/vision/registry sweep,
+# findings-filed 0c/1M/3m/6n + notes A-LO-1-1..9). The architect's
+# sanctioned dispositions made real: F-LO-1-1's user-half bound
+# derives from the paging layer's ONE constant; every refusal
+# reuses existing Option/Err shapes; shared/ byte-identical.
+# lane: corr/leftover-1 off hoplite/parion-f1e092d0 (head ebf6a905)
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-8a60ed6feda049fa8220f99ad190fc15)
+BASE: hoplite/parion-f1e092d0 @ ebf6a905
+BRANCH: corr/leftover-1
+COMMITS: corr a-lo-corr: ×1
+SCOPE: kernel/src/loader/elf.rs (whole — bound derivation + Option
+       mint + reserved-window + strictness gates);
+       kernel/src/loader/mod.rs (hoisted window consts +
+       initramfs_size threading);
+       kernel/src/loader/inventory.rs (checked_add — A-9);
+       kernel/src/mm/vmm.rs (USER-kernel-half belt on both map
+       paths + telemetry const alias);
+       kernel/src/syscall/abi.rs (mechanical alias);
+       kernel/src/component/consumer.rs (module-root STACK_TOP/
+       STACK_PAGES + new load_elf signature);
+       kernel/src/main.rs (mod object; removed);
+       kernel/src/object/ (deleted — kernel_object.rs + mod.rs);
+       registry/src/main.rs (owner_tid rows + sweep + release);
+       init/src/loader.rs (registry probe TCB mint);
+       libveridian/src/types.rs (REGISTRY_PROBE_TCB_SLOT const);
+       vision_agent/src/main.rs (bounded lookup + refusal);
+       kernel/tests/r01a-host/src/r_lo_corr.rs (new pins),
+       r_lo_audit1.rs (re-aimed), r_comp_audit1.rs (signature
+       re-aim), lib.rs (mod wire + mm shim re-export).
+METHOD: mechanical fix per the sanctioned shapes — the major's
+        bound is a derivation of mm::user_range::USER_CANONICAL_TOP
+        (the same constant VSpace's user-half boundary stands on),
+        never a second literal; the whole phdr extent under
+        checked_add; kernel-wide sibling-literal census (abi.rs's
+        duplicate unified; the remaining big-shift literals are
+        NPT/EPT/IOMMU hardware bitfields); the belt lands at the
+        map paths themselves — USER leaf at pml4_index >= 256 →
+        Err (kernel-half maps carry no USER — inert on boot legs).
+        F-2's mint refuses W+X via Option (the merge path's own
+        discipline). F-3 discharges loader-side rather than the
+        pte_present occupancy check — the tree legitimately remaps
+        same-VA leaves (R01D fixture frame_b over frame_a; the ELF
+        dedup flag-merge) so occupancy would refuse real legs; the
+        reserved windows refuse inside load_elf BEFORE any map,
+        computed from hoisted consts (telemetry, initramfs extent
+        via the new initramfs_size param, USER_STACK_TOPS bands,
+        shared INVENTORY_MAP_VADDR, consumer STACK_TOP band under
+        cfg component-manifest). F-4's capacity arm moved before
+        the side effects. F-5..7 the strictness gates. F-8: rows
+        carry the kernel-written sender_tid (unforgeable delivery
+        field — no wire change); init mints the probe TCB at
+        REGISTRY_PROBE_TCB_SLOT=11 WRITE|REVOKE (registry holds no
+        untyped — can't self-retype); sweep on lookup-hit + before
+        REGISTRY_FULL; release = cnode_revoke + swap-remove;
+        unarmed probe → no sweep (conservative, tmpfs-discipline).
+        F-9 deleted. F-10 bounded LOOKUP_RETRIES + typed
+        exhaustion (print + park). Notes dispositioned verbatim —
+        A-4 removed, A-9 checked_add, rest won't-fix/verified.
+PINS: kernel/tests/r01a-host/src/r_lo_corr.rs at lib.rs END
+      (+13 tests): F-1's derived bound + checked extent + the ≤1
+      authoritative-literal kernel-wide census + USER-kernel-half
+      belt on both map paths + hole-VA refusal arithmetic; F-2's
+      Option mint + ? propagation + panic arm; F-3's hoisted
+      consts (one literal each) + cfg-split component band +
+      check-before-map ordering + caller param + vmm alias; F-4's
+      cap<alloc<map ordering; F-5..7's span/filesz/class gates;
+      F-8's 3-tuple + owner_tid + sweep/release/probe_armed/
+      admission sweep + init mint + slot const; F-9's directory/
+      mod/reference absence census; F-10's bound + exhaustion
+      arm; note anchors (A-4 removed + no-copy marker, A-9
+      checked_add, verbatim-kept anchors); audit-pins re-aimed
+      census; report fields; ledger-row-END successor-whitelist
+      (22 families) + sidecar fields; recount 246/146_434.
+      Re-aims at equal-or-greater strength in r_lo_audit1.rs
+      (census LoC cells, F-1 bound/belt/census, F-2 Option, F-3
+      call+check, F-4 ordering, F-5..7 gates, F-8 tuple/sweep,
+      F-9 absence, F-10 bound, note anchors A-4/A-8/A-9, recount
+      cell) — each marked `Re-aim (a-lo-corr)`; r_comp_audit1.rs's
+      load_elf signature needle re-aimed.
+      No host-testable seam for a crafted-ELF behavioral leg:
+      elf.rs is NOT #[path]-mounted into the host crate (unlike
+      inventory_fill/cap/acpi) — fn-body anchors + the documented
+      bound carry the pin; the behavioral twin is the TCG leg
+      below (both bound arms observed end-to-end).
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+       → recorded below.
+       tools/check-abi-freeze.sh → recorded below.
+       cargo check -p veridian-kernel → recorded below.
+VERDICT: all 10 findings FIXED (0 carried) + 9 notes dispositioned
+    (2 fixed, 7 won't-fix/verified with reasons). F-LO-1-1 (M):
+    USER_SPACE_LIMIT = USER_CANONICAL_TOP + 1 — the non-canonical
+    hole [2^47, 2^63) is refused at the bound AND belted at the
+    map paths (USER leaf at kernel-half PML4 index → Err); the
+    sibling literal census is unified to one authoritative site.
+    F-LO-1-2..4 (m): Option mint refuses W+X; reserved windows
+    refuse via vaddr_overlaps_reserved before any map (hoisted
+    single-truth consts + cfg-gated consumer band); cumulative
+    capacity arm precedes side effects. F-LO-1-5..7 (n): entry
+    must land in a loaded span; filesz>memsz refuses; header
+    class fields gated. F-LO-1-8 (m): owner_tid sweep + release +
+    init-minted probe + conservative unarmed fallback. F-LO-1-9/10
+    (n): dead shadow module deleted; bounded lookup + exhaustion
+    refusal. Notes: A-4 removed, A-9 checked_add; A-1/A-2/A-3/
+    A-5/A-6/A-7/A-8 won't-fix or verified with reasons.
+HOLD DISCHARGE: ONE commit `corr a-lo-corr: ×1` on
+    corr/leftover-1; report docs/corr/LEFTOVER-1-CORRECTIVE.md;
+    ONE row | a-lo-corr | at END of ## U-ledger (| a- whitelisted);
+    never cargo fmt --all; ZERO wire-shape changes — shared/
+    byte-identical (check-abi-freeze PASS); existing error types
+    only; TCG leg RUN — the spawn-a-custom-image convention is
+    ESP/initramfs staging (init.elf parses via elf::load_elf):
+    run-phase4-virtio.sh --accel tcg + --skip-build re-run against
+    an ESP-patched init.elf phdr, both bound arms observed
+    (verbatim markers below); TCG-only evidence.
+
+── GATE OUTPUT (verbatim) ──
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+... (test list elided; tail verbatim)
+test virtio_tests::transport::looping_capability_list_terminates_safely ... ok
+test vmm_vb1::contract::tests::negotiate_is_typed_never_silent ... ok
+test vmm_vb1::contract::tests::ops_table_is_self_consistent ... ok
+
+test result: ok. 3973 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.02s
+
+
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+... (warning list elided; tail verbatim — warnings preexisting, zero errors)
+
+For more information about this error, try `rustc --explain E0133`.
+warning: `veridian-kernel` (bin "veridian-kernel") generated 524 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 43 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+
+$ tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none \
+    --virtio-blk 0 --smp 1 --timeout 90 --run-root /tmp/lo-corr-tcg
+(build + baseline boot — stock image; iteration exit=124 = the
+designed external-timeout kill for a userspace-booted run)
+then per-craft: ESP init.elf phdr patched + re-run with
+  --skip-build --timeout 30 (identical QEMU cmdline recorded in
+  the run sidecar):
+  command=qemu-system-x86_64 -accel tcg -cpu max -machine q35
+    -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown
+    -drive format=raw,file=fat:rw:/tmp/lo-corr-tcg/esp
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd
+    -drive if=pflash,format=raw,file=/tmp/lo-corr-tcg/ovmf/OVMF_VARS-phase4.fd
+    -display none
+
+craft A — phdr[1].p_vaddr = 0x0000_8000_0000_0000 (hole start, >=
+USER_SPACE_LIMIT); init.elf @ ESP/EFI/veridian/init.elf:
+  [LOADER] Spawning new user process...
+  [ELF] Loading segment: VAddr 0x400000 - 0x527536 (296 pages) flags: P|U
+  [ELF] PT_LOAD vaddr in kernel space
+  ╔══════════════════════════════════════════════════╗
+  ║            KERNEL PANIC                          ║
+  ║ Location: kernel/src/loader/mod.rs:139: 10       ║
+  ║ Message:  Failed to load ELF binary              ║
+  ╚══════════════════════════════════════════════════╝
+  [FATAL] System halted. Reset required.
+  exit=124 (post-halt timeout kill); log craft-a.log
+  sha256=2ce7ab463988fc47856b87cc1853344413689485a691348782f1038fbc16e4a9
+
+craft B — phdr[1].p_vaddr = 0x0000_7FFF_FFFF_F000, p_filesz =
+0x1000, p_memsz = 0x3000 (start in user half, extent crosses
+2^47):
+  [LOADER] Spawning new user process...
+  [ELF] Loading segment: VAddr 0x400000 - 0x527536 (296 pages) flags: P|U
+  [ELF] PT_LOAD segment extends into kernel space
+  ╔══════════════════════════════════════════════════╗
+  ║            KERNEL PANIC                          ║
+  ║ Location: kernel/src/loader/mod.rs:139: 10       ║
+  ║ Message:  Failed to load ELF binary              ║
+  ╚══════════════════════════════════════════════════╝
+  [FATAL] System halted. Reset required.
+  exit=124 (post-halt timeout kill); log craft-b2.log
+  sha256=08ec0d6aaff8e2d037a8667306c44b39572cbe539bb8c60409cee1454bc55858
+
+(intermediate craft — phdr[1] vaddr=0x7fff_ffff_f000,
+memsz=0x3000, filesz left at 0x2f160: refused at the earlier
+F-LO-1-6 gate — `[ELF] PT_LOAD filesz exceeds memsz` — confirms
+the strictness-gate ordering under TCG too; log craft-b1.log)
+
+baseline-vs-base diff: lane tree log == ebf6a905 worktree log
+line-for-line modulo physical-address/timing noise — including a
+PREEXISTING tail #PF (I-FETCH at RIP=0, RSP in init-rx's kernel
+stack, 0xca000001 marker on the frame) at the cnode negative-test
+point, identical on both trees. Preexisting at ebf6a905 — not a
+lane regression; none of the lane's userland edits execute on
+this profile (registry spawn is refused by the preexisting
+debug-mode band-budget arm, so the F-LO-1-8 probe mint never
+runs; vision's bounded-lookup change sits behind registry
+presence).

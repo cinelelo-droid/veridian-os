@@ -1,0 +1,309 @@
+timestamp_start=2026-09-25T00:09:40+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=4200
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=/home/ubuntu/g21-tcg-run/logs/track-g21-tcg.com1 (-serial chardev:com1); guest RX scripted via /home/ubuntu/g21-tcg-run/logs/track-g21-tcg.com1.in, guest TX drained from /home/ubuntu/g21-tcg-run/logs/track-g21-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (forty-eight legs — t1..t42 the G.11/G.15/G.17/G.18/G.19/G.20 set unchanged; the G.21 edit legs on NoConfirm: t43 [[tool:edit|tmp:askpad|append|hello]] gated append -> proposed -> no-path -> refused confirm-required, t44 [[tool:edot|tmp:askpad|append|hi]] repaired: edot→edit -> same gate, t45 [[tool:run edit tmp:askpad]] edit as run head -> refused tool-unsupported, t46 [[tool:confirm:edit|tmp:askpad|append|hi]] forged re-entry -> refused confirm-required + no proposal, t47 [[tool:run touch tmp:assist_mem_notes | edit]] edit as run stage -> refused run: verb not allowed, t48 mem + edit + df seq-internal gated edit mid-walk; SAVE transcript), write tmp:assist_edit_s1 alpha -> wrote 5 bytes, toolseq [[tool:edit|tmp:assist_edit_s1|append|bravo]] -> TOOL_CONFIRM proposed= -> 'y' -> approve -> reparse=call -> applied, cat tmp:assist_edit_s1 -> alpha+bravo, toolseq [[tool:edit|tmp:assist_edit_s1|delete|1]] -> proposed -> 'n' -> deny -> refused confirm-denied, toolseq [[tool:edot|tmp:assist_edit_s1|append|charlie]] -> repaired: edot→edit precedes gate -> 'y' -> applied, toolseq [[tool:edit|blk:assist_edit_s1|append|x]] -> 'y' approves -> re-parse lands -> R-U-4 refused ns (never applied), cat tmp:assist_edit_s1 -> alpha+bravo+charlie, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 00:09:40 up 45 min,  0 users,  load average: 1.35, 0.79, 0.36
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=/home/ubuntu/g21-tcg-run/logs/track-g21-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/home/ubuntu/g21-tcg-run/esp -drive file=/home/ubuntu/g21-tcg-run/disks/g21_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/home/ubuntu/g21-tcg-run/ovmf/OVMF_VARS-g21.fd -display none
+note=TCG emulated-evidence for Track G.21 — [[tool:edit]]: bounded file editing for the assistant — edit|<path>|<op>|<args...> on the ed-subset alphabet (append/insert/replace/delete), tmp:-namespace only (R-U-4), riding the SAME ShellConfirmGate run rides (every mutation proposes, y/n decides, confirm: re-parse applies; NoConfirm refuses confirm-required in the ask path). The line# bounds against the file's real length at apply; the spec parses inside the [[tool:...]] span grammar; G.20's repair snaps edot->edit like any verb — repair mints zero authority. Staging is U20's edit machinery verbatim (ed_stage/ed_write). Zero new wire ops; the assistant domain stays claims-free — not hardware, not a performance claim
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_RDI_MATCH
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[KRNL] alive
+iter1_chainA_marker_missing=[KRNL] kinit done
+iter1_chainA_marker_missing=[KRNL] init spawned
+iter1_chainA_marker_missing=[KRNL] park init
+iter1_chainA_marker_missing=[INIT] INIT_RDI_MATCH
+iter1_chainA_marker_missing=[INIT] INIT_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[INIT] alive
+iter1_chainA_marker_missing=[INIT] initfs staged
+iter1_chainA=broken
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG_marker_out_of_order=[ASSIST] T17 save bytes=@847
+iter1_chainG_marker_missing=[ASSIST] T18 resume ok
+iter1_chainG_marker_missing=XSCR_RESUME_REFUSED cause=malformed
+iter1_chainG_marker_out_of_order=XSCR_SAVE sid=7@861
+iter1_chainG_marker_missing=XSCR_RECLAIM file=assist_history_4
+iter1_chainG_marker_missing=XSCR_SAVE sid=8
+iter1_chainG_marker_missing=XSCR_SAVE_REFUSED cause=lineage-gap
+iter1_chainG_marker_missing=[ASSIST] T20d lineage-gap refused+healed ok
+iter1_chainG_marker_missing=XSCR_RECLAIM file=assist_history_6
+iter1_chainG_marker_out_of_order=XSCR_RESUME_REFUSED cause=forgery@879
+iter1_chainG_marker_missing=[ASSIST] T21 forged-transcript refused ok
+iter1_chainG_marker_missing=XSCR_RECLAIM file=assist_history_7
+iter1_chainG_marker_missing=XSCR_SAVE sid=11
+iter1_chainG_marker_missing=[ASSIST] ASSIST_EVIDENCE_PASS
+iter1_chainG_marker_missing=[ASSIST] serving door=97
+iter1_chainG=broken
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS_marker_missing=[SHELL] SHELL_RDI_MATCH rdi=
+iter1_chainS_marker_missing=[SHELL] SHELL_DDENV_CORROBORATED devices=0
+iter1_chainS_marker_missing=[SHELL] shell registered
+iter1_chainS_marker_missing=[SHELL] console door=
+iter1_chainS_marker_missing=[SHELL] console hello ack ver=1
+iter1_chainS_marker_missing=[SHELL] prompt up
+iter1_chainS_marker_missing=[SHELL] cmd=help
+iter1_chainS_marker_missing=[SHELL] cmd=run
+iter1_chainS_marker_missing=[SHELL] cmd=write
+iter1_chainS_marker_missing=[SHELL] cmd=toolseq
+iter1_chainS_marker_missing=[SHELL] cmd=cat
+iter1_chainS_marker_missing=[SHELL] cmd=quit
+iter1_chainS_marker_missing=[SHELL] parked
+iter1_chainS=broken
+iter1_chainG21_marker_missing=1x [SHELL] cmd=run
+iter1_chainG21_marker_missing=1x [ASK] alive
+iter1_chainG21_marker_missing=1x [ASK] domain-arm corroborated
+iter1_chainG21_marker_missing=1x XSCR_RESUME none
+iter1_chainG21_marker_missing=1x [ASK] sid=
+iter1_chainG21_marker_missing=1x [ASK] t35 emitted=
+iter1_chainG21_marker_missing=1x [ASK] t36 TOOL_EMIT scripted tag=
+iter1_chainG21_marker_missing=1x [ASK] TOOL_REPAIR LS->ls
+iter1_chainG21_marker_missing=1x [ASK] TOOL_CALL call="ls tmp:"
+iter1_chainG21_marker_missing=1x [ASK] t36 emitted=
+iter1_chainG21_marker_missing=1x [ASK] t37 TOOL_EMIT scripted tag=
+iter1_chainG21_marker_missing=1x [ASK] TOOL_REPAIR memseach->memsearch
+iter1_chainG21_marker_missing=1x [ASK] TOOL_CALL call="memsearch|pie"
+iter1_chainG21_marker_missing=1x [ASK] t37 emitted=
+iter1_chainG21_marker_missing=1x [ASK] t38 TOOL_EMIT scripted tag=
+iter1_chainG21_marker_missing=1x [ASK] TOOL_REPAIR rum->run
+iter1_chainG21_marker_missing=1x [ASK] TOOL_CALL call="run touch tmp:askpad"
+iter1_chainG21_marker_missing=7x [ASK] TOOL_CONFIRM proposed=
+iter1_chainG21_marker_missing=7x [ASK] TOOL_CONFIRM verdict=no-path
+iter1_chainG21_marker_missing=8x [ASK] TOOL_REFUSED confirm-required
+iter1_chainG21_marker_missing=1x [ASK] t38 emitted=
+iter1_chainG21_marker_missing=1x [ASK] t39 TOOL_EMIT scripted tag=
+iter1_chainG21_marker_missing=1x [ASK] t39 emitted=
+iter1_chainG21_marker_missing=1x [ASK] t40 TOOL_EMIT scripted tag=
+iter1_chainG21_marker_missing=1x [ASK] t40 emitted=
+iter1_chainG21_marker_missing=1x [ASK] t41 TOOL_EMIT scripted tag=
+iter1_chainG21_marker_missing=1x [ASK] TOOL_REPAIR cat->cat]]
+iter1_chainG21_marker_missing=1x [ASK] TOOL_CALL call="cat tmp:assist_mem_notes"
+iter1_chainG21_marker_missing=1x [ASK] t41 emitted=
+iter1_chainG21_marker_missing=1x [ASK] t42 TOOL_EMIT scripted tag=
+iter1_chainG21_marker_missing=5x [ASK] TOOL_CALL call="mem"
+iter1_chainG21_marker_missing=5x [ASK] TOOL_MULTI seq=2
+iter1_chainG21_marker_missing=1x [ASK] TOOL_REPAIR memseach->memsearch
+iter1_chainG21_marker_missing=1x [ASK] TOOL_CALL call="memsearch|pie"
+iter1_chainG21_marker_missing=1x [ASK] t42 emitted=
+iter1_chainG21_marker_missing=1x [ASK] t43 TOOL_EMIT scripted tag=
+iter1_chainG21_marker_missing=1x [ASK] TOOL_CALL call="edit|tmp:askpad|append|hello"
+iter1_chainG21_marker_missing=8x [ASK] TOOL_CONFIRM proposed=
+iter1_chainG21_marker_missing=8x [ASK] TOOL_CONFIRM verdict=no-path
+iter1_chainG21_marker_missing=9x [ASK] TOOL_REFUSED confirm-required
+iter1_chainG21_marker_missing=1x [ASK] t43 emitted=
+iter1_chainG21_marker_missing=1x [ASK] t44 TOOL_EMIT scripted tag=
+iter1_chainG21_marker_missing=1x [ASK] TOOL_REPAIR edot->edit
+iter1_chainG21_marker_missing=1x [ASK] TOOL_CALL call="edit|tmp:askpad|append|hi"
+iter1_chainG21_marker_missing=9x [ASK] TOOL_CONFIRM proposed=
+iter1_chainG21_marker_missing=9x [ASK] TOOL_CONFIRM verdict=no-path
+iter1_chainG21_marker_missing=10x [ASK] TOOL_REFUSED confirm-required
+iter1_chainG21_marker_missing=1x [ASK] t44 emitted=
+iter1_chainG21_marker_missing=1x [ASK] t45 TOOL_EMIT scripted tag=
+iter1_chainG21_marker_missing=1x [ASK] TOOL_CALL call="run edit tmp:askpad"
+iter1_chainG21_marker_missing=3x [ASK] TOOL_REFUSED tool-unsupported
+iter1_chainG21_marker_missing=1x [ASK] t45 emitted=
+iter1_chainG21_marker_missing=1x [ASK] t46 TOOL_EMIT scripted tag=
+iter1_chainG21_marker_missing=1x [ASK] TOOL_CALL call="confirm:edit|tmp:askpad|append|hi"
+iter1_chainG21_marker_missing=11x [ASK] TOOL_REFUSED confirm-required
+iter1_chainG21_marker_missing=1x [ASK] t46 emitted=
+iter1_chainG21_marker_missing=1x [ASK] t47 TOOL_EMIT scripted tag=
+iter1_chainG21_marker_missing=1x [ASK] TOOL_CALL call="run touch tmp:assist_mem_notes | edit"
+iter1_chainG21_marker_missing=1x [ASK] TOOL_REFUSED run-verb
+iter1_chainG21_marker_missing=1x [ASK] t47 emitted=
+iter1_chainG21_marker_missing=1x [ASK] t48 TOOL_EMIT scripted tag=
+iter1_chainG21_marker_missing=6x [ASK] TOOL_CALL call="mem"
+iter1_chainG21_marker_missing=6x [ASK] TOOL_MULTI seq=2
+iter1_chainG21_marker_missing=2x [ASK] TOOL_CALL call="edit|tmp:askpad|append|hi"
+iter1_chainG21_marker_missing=10x [ASK] TOOL_CONFIRM proposed=
+iter1_chainG21_marker_missing=10x [ASK] TOOL_CONFIRM verdict=no-path
+iter1_chainG21_marker_missing=12x [ASK] TOOL_REFUSED confirm-required
+iter1_chainG21_marker_missing=4x [ASK] TOOL_CALL call="df"
+iter1_chainG21_marker_missing=1x [ASK] t48 emitted=
+iter1_chainG21_marker_missing=1x [ASK] save bytes=
+iter1_chainG21_marker_missing=1x [ASK] closed
+iter1_chainG21_marker_missing=1x [ASK] emitted=
+iter1_chainG21_marker_missing=1x [ASK] exit
+iter1_chainG21_marker_missing=2x XSCR_RESUME none
+iter1_chainG21_marker_missing=1x [SHELL] ask sid=
+iter1_chainG21_marker_missing=1x [SHELL] cmd=write
+iter1_chainG21_marker_missing=1x [SHELL] cmd=toolseq
+iter1_chainG21_marker_missing=1x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG21_marker_missing=1x [SHELL] TOOL_CALL call="edit|tmp:assist_edit_s1|append|bravo"
+iter1_chainG21_marker_missing=1x [SHELL] TOOL_CONFIRM proposed=
+iter1_chainG21_marker_missing=1x [SHELL] TOOL_CONFIRM verdict=approve
+iter1_chainG21_marker_missing=1x [SHELL] TOOL_CONFIRM reparse=call
+iter1_chainG21_marker_missing=1x [SHELL] TOOL_EXEC bytes=
+iter1_chainG21_marker_missing=1x [SHELL] TOOL_SPLICED sid=
+iter1_chainG21_marker_missing=1x [SHELL] tool done calls=
+iter1_chainG21_marker_missing=1x [SHELL] cmd=cat
+iter1_chainG21_marker_missing=2x [SHELL] cmd=toolseq
+iter1_chainG21_marker_missing=2x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG21_marker_missing=1x [SHELL] TOOL_CALL call="edit|tmp:assist_edit_s1|delete|1"
+iter1_chainG21_marker_missing=2x [SHELL] TOOL_CONFIRM proposed=
+iter1_chainG21_marker_missing=1x [SHELL] TOOL_CONFIRM verdict=deny
+iter1_chainG21_marker_missing=2x [SHELL] TOOL_SPLICED sid=
+iter1_chainG21_marker_missing=2x [SHELL] tool done calls=
+iter1_chainG21_marker_missing=3x [SHELL] cmd=toolseq
+iter1_chainG21_marker_missing=3x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG21_marker_missing=1x [SHELL] TOOL_REPAIR edot->edit
+iter1_chainG21_marker_missing=1x [SHELL] TOOL_CALL call="edit|tmp:assist_edit_s1|append|charlie"
+iter1_chainG21_marker_missing=3x [SHELL] TOOL_CONFIRM proposed=
+iter1_chainG21_marker_missing=2x [SHELL] TOOL_CONFIRM verdict=approve
+iter1_chainG21_marker_missing=2x [SHELL] TOOL_CONFIRM reparse=call
+iter1_chainG21_marker_missing=2x [SHELL] TOOL_EXEC bytes=
+iter1_chainG21_marker_missing=3x [SHELL] TOOL_SPLICED sid=
+iter1_chainG21_marker_missing=3x [SHELL] tool done calls=
+iter1_chainG21_marker_missing=4x [SHELL] cmd=toolseq
+iter1_chainG21_marker_missing=4x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG21_marker_missing=1x [SHELL] TOOL_CALL call="edit|blk:assist_edit_s1|append|x"
+iter1_chainG21_marker_missing=4x [SHELL] TOOL_CONFIRM proposed=
+iter1_chainG21_marker_missing=3x [SHELL] TOOL_CONFIRM verdict=approve
+iter1_chainG21_marker_missing=3x [SHELL] TOOL_CONFIRM reparse=call
+iter1_chainG21_marker_missing=3x [SHELL] TOOL_EXEC bytes=
+iter1_chainG21_marker_missing=4x [SHELL] TOOL_SPLICED sid=
+iter1_chainG21_marker_missing=4x [SHELL] tool done calls=
+iter1_chainG21_marker_missing=2x [SHELL] cmd=cat
+iter1_chainG21_marker_missing=1x [SHELL] cmd=quit
+iter1_chainG21_marker_missing=1x [SHELL] parked
+iter1_chainG21=broken
+iter1_order_pair_ok=1x [CONSOLE] irq4 armed@584 -> 1x [CONSOLE] irq4 fired@657
+iter1_order_pair_unresolved=1x [CONSOLE] close ack -> 1x [SHELL] console hello ack ver=1 (a@666 b@missing)
+iter1_order_pair_unresolved=1x [SHELL] prompt up -> 1x [SHELL] cmd=help (a@missing b@missing)
+iter1_order_pair_ok=1x [D3] blk provider registered@491 -> 1x [VFS] blk provider endpoint ok@598
+iter1_order_pair_ok=1x [D3] vfs registered@759 -> 1x [ASSIST] WGT_OPEN name=model.gguf@762
+iter1_order_pair_ok=1x [SPAWN] door thread armed@589 -> 1x [SPAWN] registered as pm@614
+iter1_order_pair_unresolved=1x [TMPFS] serving door=97 -> 1x [SHELL] cmd=help (a@607 b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=run -> 1x [ASK] alive (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] t35 emitted= -> 1x [ASK] t36 TOOL_EMIT scripted tag= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] TOOL_REPAIR rum->run -> 7x [ASK] TOOL_CONFIRM proposed= (a@missing b@missing)
+iter1_order_pair_unresolved=7x [ASK] TOOL_CONFIRM proposed= -> 8x [ASK] TOOL_REFUSED confirm-required (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] TOOL_REPAIR edot->edit -> 9x [ASK] TOOL_CONFIRM proposed= (a@missing b@missing)
+iter1_order_pair_unresolved=9x [ASK] TOOL_CONFIRM proposed= -> 10x [ASK] TOOL_REFUSED confirm-required (a@missing b@missing)
+iter1_order_pair_unresolved=10x [ASK] TOOL_CONFIRM proposed= -> 12x [ASK] TOOL_REFUSED confirm-required (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] exit -> 1x [SHELL] cmd=write (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_REPAIR edot->edit -> 3x [SHELL] TOOL_CONFIRM proposed= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CONFIRM proposed= -> 1x [SHELL] TOOL_CONFIRM verdict=approve (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CONFIRM verdict=approve -> 1x [SHELL] TOOL_EXEC bytes= (a@missing b@missing)
+iter1_order_pair_unresolved=2x [SHELL] TOOL_CONFIRM proposed= -> 1x [SHELL] TOOL_CONFIRM verdict=deny (a@missing b@missing)
+iter1_order_pair_unresolved=3x [SHELL] TOOL_CONFIRM verdict=approve -> 3x [SHELL] TOOL_EXEC bytes= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=quit -> 1x [SHELL] parked (a@missing b@missing)
+iter1_order_pairs=broken
+iter1_g21_crosscheck=missed:t36-fold-disclosure t36-fold-call t37-snap-disclosure t37-snap-hit t38-snap-disclosure t38-gate-reached t38-confirm-required t41-minted-disclosure t41-cat-call t41-cat-read t42-mem-call t42-snap-call t42-snap-hit t43-edit-call t43-gate-reached t43-gate-nopath t43-confirm-required t44-snap-disclosure t44-edit-call t44-confirm-required t45-run-call t45-unsupported t46-forge-call t46-confirm-required t47-chain-call t47-run-verb t48-mem-call t48-edit-call t48-confirm-required t48-df-call shell-append-proposed shell-append-applied shell-delete-proposed shell-delete-denied shell-delete-refused shell-edot-disclosure shell-edot-applied shell-blk-ns shell-write-planted cat-post-append-mismatch cat-final-mismatch
+iter1_detail_missing=[ASK] sid=
+iter1_detail_missing=[ASK] t1 emitted=
+iter1_detail_missing=[ASK] t19 emitted=
+iter1_detail_missing=[ASK] t22 emitted=
+iter1_detail_missing=[ASK] t24 emitted=
+iter1_detail_missing=[ASK] t36 emitted=
+iter1_detail_missing=[ASK] t38 emitted=
+iter1_detail_missing=[ASK] t42 emitted=
+iter1_detail_missing=[ASK] t43 emitted=
+iter1_detail_missing=[ASK] t48 emitted=
+iter1_detail_missing=[ASK] TOOL_MULTI seq=
+iter1_detail_missing=[ASK] TOOL_CONFIRM proposed=
+iter1_detail_missing=[ASK] TOOL_CONFIRM verdict=no-path
+iter1_detail_missing=[ASK] TOOL_REFUSED confirm-required
+iter1_detail_missing=[ASK] TOOL_REFUSED tool-unsupported
+iter1_detail_missing=[ASK] TOOL_REFUSED bad-pattern
+iter1_detail_missing=[ASK] TOOL_REFUSED run-bound
+iter1_detail_missing=[ASK] TOOL_RUN exhausted
+iter1_detail_missing=[ASK] save bytes=
+iter1_detail_missing=[ASK] emitted=
+iter1_detail_missing=[SHELL] TOOL_EMIT scripted seq=
+iter1_detail_missing=[SHELL] TOOL_REPAIR 
+iter1_detail_missing=[SHELL] TOOL_MULTI seq=
+iter1_detail_missing=[SHELL] TOOL_CONFIRM proposed=
+iter1_detail_missing=[SHELL] TOOL_CONFIRM verdict=approve
+iter1_detail_missing=[SHELL] TOOL_CONFIRM verdict=deny
+iter1_detail_missing=[SHELL] TOOL_CONFIRM reparse=call
+iter1_detail_missing=[SHELL] TOOL_REFUSED ns
+iter1_detail_missing=[SHELL] TOOL_REFUSED tool-unsupported
+iter1_detail_missing=[SHELL] tool done calls=
+iter1_detail_missing=XSCR_RESUME none
+iter1_detail_found=XSCR_SAVE sid=
+iter1_detail_found=XSCR_AUTO_SAVE sid=
+iter1_detail_found=[TMPFS] serving door=97
+iter1_ask_tool_call_count=0
+iter1_ask_tool_exec_count=0
+iter1_ask_tool_refused_code_count=0
+iter1_ask_tool_spliced_count=0
+iter1_ask_tool_budget_count=0
+iter1_ask_tool_live_count=0
+iter1_shell_tool_call_count=0
+iter1_shell_tool_exec_count=0
+iter1_shell_tool_spliced_count=0
+iter1_shell_tool_budget_count=0
+iter1_shell_tool_live_count=0
+iter1_shell_tool_done_count=0
+iter1_g21_confirm_shown=0
+iter1_g21_confirm_approve=0
+iter1_g21_confirm_deny=0
+iter1_g21_confirm_nopath=0
+iter1_g21_confirm_reparse=0
+iter1_g21_applied=0
+iter1_g21_refused_required=0
+iter1_g21_refused_denied=0
+iter1_g21_refused_bound=0
+iter1_g21_refused_unsupported=0
+iter1_g21_run_used_marks=0
+iter1_g21_run_exhausted=0
+iter1_g21_run_call_count=0
+iter1_g21_confirm_call_count=0
+iter1_g21_multi_seq_marks=0
+iter1_g21_multi_stop_denied=0
+iter1_g21_multi_stop_bad=0
+iter1_g21_multi_stop_toomany=0
+iter1_g21_multi_stop_ctx=0
+iter1_g21_refused_multi=0
+iter1_g21_seq_emit_count=0
+iter1_g21_ask_memsearch_calls=0
+iter1_g21_shell_memsearch_calls=0
+iter1_g21_bad_pattern=0
+iter1_g21_more_tail=0
+iter1_g21_no_match=0
+iter1_g21_hit_rows=0
+iter1_g21_repair_marks=0
+iter1_g21_repair_fold=0
+iter1_g21_repair_snap=0
+iter1_g21_repair_gate=0
+iter1_g21_repair_minted=0
+iter1_g21_repair_tie=0
+iter1_g21_ask_t36_count=0
+iter1_g21_ask_edit_calls=0
+iter1_g21_shell_edit_calls=0
+iter1_g21_repair_edit=0
+iter1_g21_refused_ns=0
+iter1_g21_refused_badop=0
+iter1_g21_refused_badline=0
+iter1_g21_refused_runverb=0
+iter1_g21_applied=0
+iter1_g21_ask_t43_count=0
+iter1_g21_ask_t48_count=0
+iter1_g21_ask_t42_count=0
+iter1_ask_exit_count=0
+iter1_ask_save_count=0
+iter1_xscr_resume_none_count=0
+iter1_xscr_save_count=5
+iter1_shell_ask_save_count=0
+iter1_shell_cmd_count=0
+iter1_manifest_member_count=18
+iter1_tar_member_count=17
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=e4e104a3b3f2562d9a8ac8b34e4bf27138d1fd8d17ccfb13bdbcd1cd2e4eeeb5
+timestamp_end=2026-09-25T01:19:40+00:00
+exit_status=1
