@@ -1,0 +1,33 @@
+exit-status-1 — gate tails (verbatim)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib --no-run
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.43s
+    Executable unittests src/lib.rs (.../r01a_host_invariants-47823aa8675cd1b7)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    test result: ok. 5768 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+    (bootstrap run pre-ledger/sidecar: 5763 passed; 5 failed —
+     own-mod-END + ledger-row + two needle mismatches; all fixed and green)
+
+$ bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 24e1a38b177c) (amendment-backed drift): 10 drifted row(s)
+    covered by 2 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit
+    24e1a38b177c — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance
+    verified)
+
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] (746 warnings, preexisting)
+$ cargo check -p veridian-kernel --features virtio
+    Finished `dev` profile
+$ cargo check -p veridian-kernel --features bringup-self-tests
+    Finished `dev` profile
+$ cargo check -p veridian-kernel --features iommu-program
+    Finished `dev` profile
+$ cargo check -p veridian-kernel -p veridian-shared -p shell -p userland_rt -p assistant
+    0 errors — Finished
+$ cargo check -p init
+    0 errors — Finished
+$ cargo check -p registry
+    0 errors — Finished

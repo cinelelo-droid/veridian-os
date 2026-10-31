@@ -1,0 +1,66 @@
+TIMESTAMP: 2026-09-27T16:55Z (UTC)
+BASE: origin/hoplite/parion-f1e092d0 @ 5ae44535 (dispatch tip — branched
+  off the fetched tip)
+BRANCH: feat/registry-lease
+VERDICT: PASS — Track U wave C: registry names die with their owner.
+  Lease owner = the row's kernel-written sender_tid (tid-granular bound
+  documented in docs/tracku/REGISTRY-LEASE.md; badge-0 class unchanged,
+  door2-r1 not widened). Mechanism (b): new OP_NOTIFY_EXIT=4 janitor
+  hint on words[1] — badge-gated and re-proven by the registry's own
+  scratch-TCB probe (live owner -> 7 LEASE_OWNER_LIVE; badged caller ->
+  9 NOTIFY_DENIED), so a non-owner can never clear another lease. pm
+  reports every reap (band sweep, KILL teardown, stale-binding leg) plus
+  a sweep_dead_domains pass over BOOT_DOMAIN_TIDS at RUN/KILL/STATUS;
+  agent tids recorded at spawn. Deadline-armed SYS_CALL (400ms). Dead
+  name = TOMBSTONE (owner u64::MAX, cap revoked + sentinel-keyed):
+  LOOKUP answers NOT_FOUND in place with the scope word preserved;
+  same-name REGISTER reclaims only equal-or-tighter scope (else 8
+  TOMBSTONE_SCOPE); capacity leg evicts tombstones first — bounded sweep
+  table. §13 amendment row + manifest rebake; the libveridian ipc.rs
+  op adjoin is the only surface touch.
+GATES:
+
+== gate 1: host pin suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test r_registry_lease::tests::agent_tids_join_the_map ... ok
+test r_registry_lease::tests::door_reports_death_in_order ... ok
+test r_registry_lease::tests::lane_bookkeeping ... ok
+test r_registry_lease::tests::lookup_never_serves_dead_or_tombstoned ... ok
+test r_registry_lease::tests::notify_arm_verifies_before_it_mutates ... ok
+test r_registry_lease::tests::reaim_marker_census ... ok
+test r_registry_lease::tests::tombstone_machinery ... ok
+test r_registry_lease::tests::wire_op_adjoined ... ok
+test result: ok. 6013 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.57s
+
+== gate 2: ABI freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS: no surface drift (1 new marker(s) recorded)
+Amendment path honored — bake the manifest through the gated regen:
+  python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+baked conformance/abi-freeze-1.0.manifest.txt
+PASS (bound proof @ e128ea2223cc) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit e128ea2223cc — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+(amendment: §13 row "registry-lease (Track U wave C — lease/death
+cleanup)" naming the OP_NOTIFY_EXIT wire adjoin + tombstone internals)
+
+== gate 3: cargo check ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.30s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) (exit 0)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) (exit 0)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) (exit 0)
+$ cargo check -p veridian-shared / shell / userland_rt / assistant / init / registry / bootcheck
+    Finished `dev` profile for all seven (init carries 1 preexisting
+    warning)
+
+== gate 4: crate tests ==
+$ cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+$ cargo test --manifest-path crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+$ cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out

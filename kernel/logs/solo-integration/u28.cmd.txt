@@ -1,0 +1,127 @@
+timestamp_start=2026-09-24T14:31:25+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=5400
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u28.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u28.com1.in, guest TX drained from kernel/logs/solo-integration/u28.com1.out
+script=LF for console evidence client at 'irq4 armed'; boot leg runs before any injection (tmpfs is empty every boot): '[SHELL] tmpfs epoch bound' -> 'rc name=rc' -> 'vfs epoch released' -> '[SHELL] rc: no file' -> 'rc_lines=0 rc_err=0' -> first prompt (rc boot lines never enter history — the record point is the REPL loop only); then: help -> 'history -c' clears -> 'echo one'/'echo two' record -> 'history' lists '1 echo one'/'2 echo two'/'3 history' absolute rows; bang legs ('!2' -> '[!] echo two' + re-dispatch; '!!' over stored '!2' -> 'history: nested bang' never recursion; 'echo three' -> '!!' -> '[!] echo three'; '!ec' prefix -> newest echo line; '!99'/'!zz' -> 'history: no such entry'); subst composition 'echo $(history | tail -n 1)' -> inner cmd=history/cmd=tail + the typed line itself echoes back ('11 echo $(history | tail -n 1)' — record-BEFORE-dispatch pinned); fixtures echo legs build tmp:r (tmpfs table holds 8, assistant ~4 — rm'd after use, footprint <=3); 'history -c' then 'source tmp:r' -> inner rows dispatch (cmd=echo inner1/inner2) but NEVER record -> 'history' shows '1 source tmp:r'+'2 history' and 'history | wc -l' -> 'wc: 3 -' (source+history+wc only — inner rows absent); 'history > tmp:h' -> the echo-> arm writes rows 1..4 (61 bytes) -> 'cat tmp:h' shows '4 history > tmp:h'; ring eviction 'history -c' + 32 'echo hNN' -> 'history' opens '2 echo h02'..'33 history', 'wc -l' -> 'wc: 32 -', '!1' -> 'history: no such entry' (entry 1 evicted); cleanup 'rm tmp:r'/'rm tmp:h' + 'exit' -> 'cmd=exit' + 'console epoch released' + '[SHELL] parked'
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 14:31:25 up  2:46,  0 users,  load average: 0.79, 0.55, 0.87
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u28.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u28-run/esp -drive file=/tmp/u28-run/disks/u28_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u28-run/ovmf/OVMF_VARS-u28.fd -display none
+note=TCG emulated-evidence for Track U.28 — command history: HISTORY_MAX=32 bounded static ring ([u8;LINE_CAP] slots, absolute row numbers, evict-oldest), recorded at the REPL read loop BEFORE dispatch (source inner rows + edit sub-REPL never enter history — pinned), token-0-only '!' expansion judged BEFORE record ('!!' = previous entry, '!n' = absolute row, '!prefix' = newest match), typed lines record AS TYPED (POSIX), substituted text echoes '[!] ' then dispatches verbatim, refusals 'history: no such entry'/'nested bang'/'expansion too long' — never recursion; 'history -c' clears; 'history > tmp:h' mirrors the echo '>' arm (no file persistence, ring stays process-local RAM); all client-side — zero wire changes, no 0x4B minted, R-U-4 intact; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@567 -> [CONSOLE] irq4 fired@640
+iter1_order_pair_ok=[CONSOLE] close ack@650 -> [SHELL] console hello ack ver=1@652
+iter1_order_pair_ok=[D3] blk provider registered@476 -> [VFS] blk provider endpoint ok@574
+iter1_order_pair_ok=[D3] vfs registered@788 -> [ASSIST] WGT_OPEN name=model.gguf@799
+iter1_order_pair_ok=[SPAWN] door thread armed@587 -> [SPAWN] registered as pm@611
+iter1_order_pair_ok=[SHELL] console hello ack ver=1@652 -> [SHELL] tmpfs epoch bound@660
+iter1_order_pair_ok=[SHELL] tmpfs epoch bound@660 -> [SHELL] rc name=rc@661
+iter1_order_pair_ok=[SHELL] rc name=rc@661 -> [SHELL] rc: no file@668
+iter1_order_pair_ok=[SHELL] rc: no file@668 -> rc_lines=0 rc_err=0@669
+iter1_order_pair_ok=rc_lines=0 rc_err=0@669 -> [SHELL] prompt up@672
+iter1_order_pair_ok=[TMPFS] serving door=97@580 -> [SHELL] cmd=help@905
+iter1_order_pair_ok=[SHELL] prompt up@672 -> [SHELL] cmd=help@905
+iter1_order_pair_ok=[SHELL] cmd=help@905 -> [SHELL] cmd=history@965
+iter1_order_pair_ok=[SHELL] cmd=history@965 -> [SHELL] cmd=echo@993
+iter1_order_pair_ok=[SHELL] cmd=echo@993 -> 1 echo one@1041
+iter1_order_pair_ok=1 echo one@1041 -> 2 echo two@1042
+iter1_order_pair_ok=2 echo two@1042 -> 3 history@1043
+iter1_order_pair_ok=3 history@1043 -> [!] echo two@5938
+iter1_order_pair_ok=[!] echo two@5938 -> history: nested bang@5957
+iter1_order_pair_ok=history: nested bang@5957 -> [!] echo three@6005
+iter1_order_pair_ok=[!] echo three@6005 -> history: no such entry@6045
+iter1_order_pair_ok=history: no such entry@6045 -> [SHELL] cmd=tail@6097
+iter1_order_pair_ok=[SHELL] cmd=tail@6097 -> 11 echo $(history@6101
+iter1_order_pair_ok=11 echo $(history@6101 -> wrote 12 bytes to tmp:r@6147
+iter1_order_pair_ok=wrote 12 bytes to tmp:r@6147 -> appended 12 bytes to tmp:r@6191
+iter1_order_pair_ok=appended 12 bytes to tmp:r@6191 -> [SHELL] cmd=source@6250
+iter1_order_pair_ok=[SHELL] cmd=source@6250 -> inner1@6254
+iter1_order_pair_ok=inner1@6254 -> inner2@6256
+iter1_order_pair_ok=inner2@6256 -> 1 source tmp:r@6281
+iter1_order_pair_ok=1 source tmp:r@6281 -> 2 history@6282
+iter1_order_pair_ok=2 history@6282 -> wc: 3 -@6316
+iter1_order_pair_ok=wc: 3 -@6316 -> [SHELL] history name=h op=write@6349
+iter1_order_pair_ok=wrote 61 bytes to tmp:h@6349 -> [SHELL] cmd=cat@6379
+iter1_order_pair_ok=[SHELL] cmd=cat@6379 -> 4 history > tmp:h@6385
+iter1_order_pair_ok=4 history > tmp:h@6385 -> 2 echo h02@7250
+iter1_order_pair_ok=2 echo h02@7250 -> 33 history@7281
+iter1_order_pair_ok=33 history@7281 -> wc: 32 -@7315
+iter1_order_pair_ok=wc: 32 -@7315 -> [SHELL] cmd=rm@7351
+iter1_order_pair_ok=[SHELL] cmd=rm@7351 -> [SHELL] cmd=exit@7399
+iter1_order_pair_ok=[SHELL] cmd=exit@7399 -> [SHELL] parked@7401
+iter1_order_pairs=all_honored
+iter1_detail_missing=registered (virtio-blk, D3 provider)
+iter1_detail_missing=registered - VRD1FS ro
+iter1_detail_missing=registered - RAM arena rw
+iter1_detail_found=wrote 12 bytes to tmp:r
+iter1_detail_found=appended 12 bytes to tmp:r
+iter1_detail_found=[SHELL] rc: no file
+iter1_detail_found=rc_lines=0 rc_err=0
+iter1_detail_found=1 echo one
+iter1_detail_found=2 echo two
+iter1_detail_found=3 history
+iter1_detail_found=[!] echo two
+iter1_detail_found=history: nested bang
+iter1_detail_found=three
+iter1_detail_found=[!] echo three
+iter1_detail_found=history: no such entry
+iter1_detail_found=11 echo $(history
+iter1_detail_found=inner1
+iter1_detail_found=inner2
+iter1_detail_found=1 source tmp:r
+iter1_detail_found=2 history
+iter1_detail_found=wc: 3 -
+iter1_detail_found=[SHELL] history name=h op=write
+iter1_detail_found=wrote 61 bytes to tmp:h
+iter1_detail_found=4 history > tmp:h
+iter1_detail_found=2 echo h02
+iter1_detail_found=33 history
+iter1_detail_found=wc: 32 -
+iter1_detail_found=[SHELL] cmd=exit
+iter1_detail_found=console epoch released
+iter1_detail_found=[SHELL] parked
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_history_cmd_count=10
+iter1_echo_invoke_count=43
+iter1_bang_expand_count=3
+iter1_no_such_entry_count=3
+iter1_nested_bang_count=1
+iter1_wc_pipe_count=2
+iter1_tail_pipe_count=1
+iter1_source_cmd_count=1
+iter1_two_marker_count=4
+iter1_three_marker_count=5
+iter1_epoch_released_count=6
+iter1_shell_cmd_count=62
+iter1_prompt_count=61
+iter1_rx_byte_count=577
+iter1_busy_err_count=5
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=32a18592efd25f3b3e1d9a3cc43dc1513409abe8d36865d98e9f3e9f572cc34c
+timestamp_end=2026-09-24T16:01:26+00:00
+exit_status=0

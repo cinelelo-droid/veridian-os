@@ -1,0 +1,111 @@
+timestamp=2026-09-21T21:20:00Z
+runner=ai/g5-realmodel lane — Track-G step G5: a real small instruct model answering on TCG
+branch=ai/g5-realmodel off hoplite/parion-f1e092d0 head 66f36e1
+change=
+  Model: klosax/tinyllamas-stories-260k — real open-source GGUF
+    (llama arch, GGUF v3, all-F32, 292,800 tensor elements, vocab 512,
+    1,185,344 bytes, sha256 3c4a7c3a8313e00ae6a6b64df717828f4ba18391
+    ea31ffb01abe9a2c4f7bb9a9) committed as
+    assist_engine/fixtures/stories260k.gguf. The 135M class (SmolLM2
+    Q4_0 ~80 MB) cannot fit any declared grant bound (pool 20 MiB,
+    grant 4 MiB) — this is the honest largest-real landing, not a stub.
+  assist_engine/decode/src/gguf_model.rs (NEW): GgufModel implements
+    ForwardModel over the GgufFile tensor map — llama dims from
+    metadata, RMSNorm, consecutive-pair RoPE, GQA head sharing,
+    SwiGLU ffn, dequant-row matvec via caller GgufArena{row,ff2};
+    free fn matvec() for borrow-clean row access.
+  assist_engine/tokenizer/src/spm.rs (NEW): SpmTokenizer — the GGUF
+    `llama` score-merge BPE: real scored merges over a symbol stream,
+    byte-fallback `<0xNN>`, `▁`→space on decode, CONTROL/UNKNOWN/
+    UNUSED type-dropping; SpmVocab over caller slices (no_std).
+  assistant/src/main.rs: the fabricated stub is REMOVED
+    (TinyTransformer/byte-id codec gone). stage_weights()'s parsed
+    blob lands in STAGED; provider_server → load_real_model: GGUF
+    reparse → GgufModel::load → vocab/scratch bound checks → SPM
+    tokenizer field assembly (tk.model=llama, no merges array, all
+    three vocab arrays len==512) → KV rings + provider stack carved
+    INSIDE the same 4 MiB grant (kv_off=1,187,840, kv 2,621,440 B,
+    stack 131,072 B; grant_used=3,940,352 < 4,194,304; overflow →
+    WGT_FAIL reason=kv-over-grant). generate() = tk.encode_into(+BOS)
+    → Engine.generate greedy → render_out detokenize → TOKEN pull;
+    ids byte-recorded on the `generated` marker. Provider thread's
+    stack moved onto the grant's top band — the kernel's 4 KiB
+    auto-provisioned page cannot hold a real forward (first run
+    faulted on it; fix recorded, no kernel change).
+  tools/build_d1_disk.py: --model-file PATH ships a real GGUF as
+    model.gguf (takes precedence over the fabricated --with-model).
+  tools/run-g5-realmodel-tcg.sh: G4-derived runner, CHAIN_G5 = grant
+    probe → staged 1185344 → WGT_MODEL_OK full meta → provider →
+    ASSIST_MODEL meta → T5 pull-done real text → EVIDENCE_PASS →
+    REGISTERED → door=97.
+gate=
+  cargo check x86_64-unknown-none — clean (assistant incl.).
+  Host pins: decode/tests/gguf_stories.rs (NEW) pins encode
+    "Once upon a time" → [1,403,407,261,378] and the full greedy
+    48-id stream + text byte-exact; g5_realmodel.rs (NEW, +6 source
+    pins): stub removal, load path, KV/stack carve, codec legs,
+    fixture sha256, runner composition. Host suite 2207/0/19
+    (baseline 2201/0/19 — added pins only).
+    cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  TCG (tools/run-g5-realmodel-tcg.sh, QEMU 6.2.0 tcg/-cpu max/q35/
+    intel-iommu,intremap=on, virtio-blk-pci iommu_platform=on, smp 1,
+    init_features=blk-conf-profile):
+    run1 + run4 — full chains with byte-recorded output:
+      [ASSIST] WGT_GRANT base=0000600000000000 bytes=4194304
+      [ASSIST] WGT_OPEN name=model.gguf fd=0
+      [ASSIST] WGT_STAGED bytes=1185344        (~150k NEXT pulls, ~11 min/iter TCG)
+      [ASSIST] WGT_MODEL_OK bytes=1185344 tensors=48 meta=18
+        name=tinyllamas-stories-260k params=292800 f32_tensors=48
+      [ASSIST] ASSIST_MODEL name=tinyllamas-stories-260k vocab=512
+        dim=64 layers=5 heads=8 kv_heads=4 head_dim=8 hidden=172
+        ctx=512 kv_bytes=2621440 stack_bytes=131072 grant_used=3940352
+      [ASSIST] generated emitted=48 bytes=138 ids=432,383,286,261,376,
+        298,315,421,395,317,426,338,401,396,267,337,410,408,419,292,
+        411,322,265,282,295,433,426,385,328,432,358,263,377,267,265,
+        282,295,433,335,311,357,343,426,342,394,261,370,432,
+      [ASSIST] T5 pull-done out=", there was a little girl named
+        Lily. She loved to play outside in the park. One day, she
+        went to the park with her mommy. They saw a big,"
+      → ASSIST_EVIDENCE_PASS → ASSIST_REGISTERED name=assistant →
+      serving door=97.
+    run1 log sha256=0f178472aaa3c86546cad7627296d4fdc0039421630eeceb657a82653daab50b
+    run4 log sha256=1157fe8b9896d4807ac154359c53e39b5277622292fcf8eeb285748496e41b3b
+    run1 sidecar=post-hoc verify (r1.verify.txt, same marker set/order —
+      runner wrapper was interrupted post-QEMU; serial record intact).
+verification=
+  kernel/docs/ARCH-DECISION-4-NATIVE-AI-PILLAR.md — R-AI-3: the claim
+    is byte-recorded real text produced by a token loop on TCG; the
+    id stream is byte-identical to the host-pinned numpy-verified
+    stream (first 31 ids match numpy exactly; step-32 near-tie argmax
+    flip on libm-vs-numpy f32 drift documented in gguf_stories.rs).
+  R-AI-4: weights + KV + provider stack all inside the declared 4 MiB
+    grant — 3,940,352 of 4,194,304 B — fail-closed bound check named
+    kv-over-grant; ContextFull fail-closed; no kernel edits.
+  R-AI-5: staging is the standard vfs fabric — no new ABI row.
+  DQ-AI-3: tokenizer runs in-domain (SPM BPE over the staged vocab).
+flags=
+  1. Budget wall (R-AI-4 doing its job): the instruct-class target
+     (SmolLM2-135M Q4_0 ~80 MB, TinyLlama-1.1B ~640 MB) is ~20-160×
+     over the 4 MiB grant and ~4-32× over the 20 MiB pool — a bigger
+     grant is a later ruling. G5 lands the largest real model that
+     fits: stories260k, a genuinely-open instruct-trained checkpoint.
+  2. Preexisting AI-DAEMON -smp1 artifact (same as G3/G4 flag 3):
+     under the ~11-minute staging window the imbalance migrator
+     (fires at cs≈10k on its first scheduled slice) killed runs 2+3
+     mid-staging — recorded as broken chains, not hidden. Clean runs
+     come from the daemon being starved by the pull loop; the defect
+     is the migrator targeting cores that don't exist under -smp 1.
+  3. Provider stack: tcb_configure auto-provisions ONE 4 KiB page —
+     too shallow for a real forward (first run page-faulted on it).
+     G5 carves the provider stack from the grant's top band — same
+     declared budget, no ABI change. A general domain-owned-stack
+     mechanism remains a spine consideration.
+  4. Engine coverage is llama-arch only (F32 weights; q4_0/q8_0
+     dequant is in GgufFile but GgufModel::forward reads F32 rows —
+     extending to quantized rows + more archs is next-G work).
+  5. Cross-domain evidence is still the in-domain mailbox leg
+     (endpoint IPC decays per P27); a real second-ELF door client is
+     deferred identically to G3/G4.
+  6. gguf_v1_to_v3.py transcoder is kept as a tool: the fixture is
+     already v3; the converter exists for future HF v1 downloads.

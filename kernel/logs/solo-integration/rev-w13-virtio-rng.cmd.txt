@@ -1,0 +1,195 @@
+TIMESTAMP: 2026-10-01T06Z (UTC)
+RUNNER:    devin session devin-7ba67b7e8f1c4ca1b8e4429b5d24ae0f
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ 02672b72b (impl PR #165 head
+           5bdada383 -- the lane head already contains the wave tip)
+BRANCH:    rev/w13-virtio-rng (no fuse merge needed: the lane head
+           5bdada383 sits directly on the wave tip; this lane adds
+           review files only)
+COMMITS:   this lane adds: docs/reviews/REVIEW_W13_VIRTIO_RNG.md,
+           kernel/tests/r01a-host/src/r_rev_w13_virtio_rng.rs,
+           kernel/logs/solo-integration/rev-w13-virtio-rng.cmd.txt;
+           lib.rs END decl + sorted MODS/ROWS admits;
+           TRACK-U END row | w13-virtio-rng-rev | (576 -> 577).
+           Zero kernel/src + shared/ bytes; read-only on production
+           + lane files (the lane's own commit verified clean of
+           frozen surface).
+VERDICT:   REVISE - 0c/1M/0m/2n (F-W13VR-REV-1..3)
+SCOPE:     hostile, read-only; every PR-165 claim re-derived from
+           this head: fresh host drives on the mounted
+           vmm_virtio::rng model (not the lane's vectors), a rebuilt
+           union ELF re-measure (the carrier recipe: agent.ld +
+           code-model=small + max-page-size=4096 release), a
+           line-level census of the committed 206,195-line carrier
+           log, kernel-source re-derivation of the PCI probe chain
+           (v6.6 arch/x86/pci/direct.c + init.c: pci_direct_probe ->
+           pci_check_type1 CF8 read-back -> pci_sanity_check devfn
+           scan -> pci_check_type2 byte probes -> raw_pci_ops NULL),
+           and the guest kernel identity read from the log itself
+           (Linux 6.6.14-0-virt #1-Alpine -> linux-virt config
+           re-derived from the published package's config-virt).
+
+EVIDENCE   vmm_smoke/src/virtio/rng.rs (471 LoC read whole -
+           VirtioRng over VirtioPciDevice<RNG_NQ=1>; VIRTIO_DEV_RNG=4,
+           RNG_PCI_ID=0x1040+4, RNG_CLASS=0xFF_00_00, RNG_FEATURES=0,
+           RNG_CFG_LEN=0; service() whole-chain writable gate ->
+           mem_gap check -> chunked fill got.min(n) with honest
+           short/empty completions -> complete_and_raise ->
+           raise_queue_irq; request_descs excludes the INDIRECT
+           shell via last-Direct rposition; doorbell bounds qid via
+           notify_decode; pop/chain_descs map engine errors to
+           Transport + fail() NEEDS_RESET);
+           vmm_smoke/src/virtio/pci.rs (cfg image: vendor 0x1AF4,
+           rev 1, subsys = pci_id - 0x1000 = 0x0044 = 0x40+devid -
+           the spec's ">= 0x40" non-transitional convention, IRQ
+           LINE 0xFF / PIN 0 = INTx unwired; msix_decide covers
+           Unmapped/Disabled/Masked+PBA/Inject; reset() rebuilds all
+           QueueSlots; notify_decode rejects qid >= NQ);
+           vmm_smoke/src/linux_leg.rs (:998 w11_cfg_decode - devs
+           2/3/4 -> slots 0/1/2, ALL other devfn incl. 00:00.0 ->
+           usize::MAX dead-bus: the F-1 shape; :1469 W13_RNG_SEED
+           verbatim; :1483-1497 W13Entropy xorshift64* 12/25/27 +
+           0x2545_F491_4F6C_DD1D + fills/bytes census; :1506
+           w13_service drain -> Inject{data} -> vm_inject_interrupt
+           SAME door as blk (:1287) / net (:1375/:1430); :2698
+           per-exit requestq poll gated on engine-present +
+           !needs_reset; :3685 notify-NPF-doorbell arm; :4114-4129
+           w13 done: rng_present=/fills=/bytes=/needs_reset=/notify=
+           census print at teardown);
+           kernel/tests/r01a-host/src/r_w13_virtio_rng.rs (17
+           #[test], all real drives - none vacuous);
+           kernel/logs/w13-virtio-rng/carrier-release.host-smp1-m512
+           .log (206,195 lines exact; :216 loader spawns
+           vmm_smoke.elf; :5148/:5149/:5150 the three [vmm_smoke]
+           present prints - VMM-side, not guest probes; :7800 guest
+           Linux version 6.6.14-0-virt #1-Alpine; :67923
+           "Calibrating delay loop (skipped)" lpj=24000000 @289.11 -
+           the timer tick WORKS in this carrier (w11/w12 guests
+           parked at t=0 on this line); :110792 "PCI: Fatal: No
+           config space access function found" @289.13; the probe
+           signature in the port quals: 557 qual=0xcf80003 (outl
+           CF8 - one address latch per cfg read) + 291 qual=
+           0xcfe0009 + 260 qual=0xcfc0009 (~551 word/byte data-port
+           reads = pci_sanity_check's 256-devfn x {class,vendor}
+           scan) + 2 qual=0xcf8000b (inl CF8 - the type-1 read-back
+           SUCCEEDED; the leg latches w11_cf8 and returns it) +
+           type-2 singleton byte probes (cfb/cf8/cfa); :121117
+           "PCI: Using host bridge windows from ACPI"; :126195
+           "PCI: Using ACPI for IRQ routing"; :126706 "PCI: System
+           does not support PCI"; :138583 "PCI: CLS 0 bytes";
+           :204321 OOM panic end @438.66 (last [guest] line);
+           :204877 w9 timer park census rip=0xffffffff819ca1c2 -
+           terminal cadence to EOF; ZERO "w13 done:" lines - the
+           census's absence is honest parked-on-bound);
+           Alpine linux-virt 6.6.x config-virt re-derived from the
+           published package (CONFIG_HW_RANDOM_VIRTIO=m verbatim -
+           blocker (b) stands; the initramfs/module-loader bound is
+           real but shadowed by F-1's enumeration death).
+
+FINDINGS   F-W13VR-REV-1 (M) the park narrative is stale and masks
+           a real platform defect: the doc's blocker (a) "the boot
+           parks at the OOM frontier before enumerating" is
+           contradicted by the lane's own carrier log - the guest
+           skipped calibration at t=289.11, ran pci_direct_probe,
+           and failed at pci_sanity_check because 00:00.0 (the host
+           bridge's own slot) decodes to the dead-bus default in
+           w11_cfg_decode; raw_pci_ops stays NULL and NO virtio
+           function (blk/net/rng) can ever enumerate - upstream of
+           the module bound. The sidecar's "answers cfg cycles
+           VMM-side only" diagnosis is wrong in kind: the bridge
+           answered ~1100 guest cfg cycles correctly; the missing
+           piece is the host-bridge FUNCTION. Correct state: model a
+           dev-0 host-bridge arm in w11_cfg_decode, or name the
+           unmodeled-host-bridge bound verbatim in doc + sidecar.
+           defect pin: defect_m_w13vr_rev1_host_bridge_bound_unnamed.
+           F-W13VR-REV-2 (n) TRACK-U's lane row claims "16 tests";
+           r_w13_virtio_rng.rs carries 17 #[test]s (this sidecar's
+           own EVIDENCE tail lists all 17). Correct state: the cell
+           says 17. defect pin: defect_n_w13vr_rev2_tracku_pin_count.
+           F-W13VR-REV-3 (n) the lane's expected_count re-aim
+           (4_860 -> 4_865) staled
+           r_corr_w13_uart16550_rx::corr_rev3_orphaned_w4_cell_named
+           (asserts the 4_860 loader literal - red at this tip)
+           while the lane sidecar's SIBLING DRIFT names only the
+           r_rev twin. Correct state: the sidecar names the orphan.
+           defect pin: defect_n_w13vr_rev3_orphaned_corr_loader_cell.
+
+SIBLING DRIFT (listed, not chased -- integrator-owned expected-red
+ at this review head):
+ - r_w13_virtio_rng::evidence_and_bookkeeping `rows == 576`
+   literal predates this lane's row append (577 at head); its
+   last-row/last-mod asserts stay green via the successor_admits
+   hatches (this lane's admits are sorted + END).
+ - The 565-class row literals (r_corr_w6_dma_bind_perms,
+   r_corr_w7_linux_guest_init, r_w11_hpet_ioapic,
+   r_corr_w3_sharedframe_dma_bind, r_w9_iommu_nested_shadow,
+   r_audit_merge10, r_corr_w8_sparse_init_null,
+   r_corr_w3_sharedframe_2mib) were already red at base; this row
+   deepens them only.
+ - r40_wfix last-row assert has no w13-family prefix - red since
+   the first w13-family END row, still red on this row.
+ - The lane's own SIBLING DRIFT list (w13 sidecar) is complete at
+   ITS tip except the corr-twin orphan named by F-3.
+ - All three defect_*_w13vr_rev* pins are expected-red here and
+   flip green only on a corr lane's fixes.
+
+GATES:
+=== serial suite (own pins) ===
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib r_rev_w13_virtio_rng -- --test-threads=1
+  running 14 tests
+  test ... census_literals_rederived ... ok
+  test ... empty_idle_and_reset_recovery_rederived ... ok
+  test ... entropy_source_verbatim_rederived ... ok
+  test ... indirect_chain_rederived ... ok
+  test ... inject_door_and_intx_rederived ... ok
+  test ... merge_surface_and_anchors ... ok
+  test ... pci_config_and_devcfg_rederived ... ok
+  test ... pci_tail_evidence_rederived ... ok
+  test ... requestq_fill_and_used_ring_rederived ... ok
+  test ... review_bookkeeping ... ok
+  test ... writable_gate_and_malformed_rederived ... ok
+  test ... defect_m_w13vr_rev1_host_bridge_bound_unnamed ... FAILED
+    ("the guest's pci_sanity_check fails on the unmodeled 00:00.0
+     host bridge - name the bound or model it" - expected-red)
+  test ... defect_n_w13vr_rev2_tracku_pin_count ... FAILED
+    ("the row's pin-count cell must match the file (17)" -
+     expected-red)
+  test ... defect_n_w13vr_rev3_orphaned_corr_loader_cell ... FAILED
+    ("SIBLING DRIFT must name the orphaned corr twin" - expected-red)
+  test result: FAILED. 11 passed; 3 failed -- the three
+    defect_*_w13vr_rev* expected-red pins, verbatim on their named
+    asserts; all 11 green re-derivations pass.
+=== serial suite (whole lib, 8307 tests) ===
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib -- --test-threads=1
+  test result: FAILED. 7854 passed; 434 failed; 19 ignored --
+    the standing integrator-owned expected-red class plus this
+    lane's delta (r_w13_virtio_rng::evidence_and_bookkeeping
+    rows==576 literal, staled by the +1 row; the three
+    defect_*_w13vr_rev* pins). No unclassified new reds: the
+    w13-family failures are exactly
+    r_w13_uart16550_rx::evidence_and_bookkeeping (rows==563),
+    r_rev_w13_uart16550_rx::census_literals_rederived (574-class),
+    r_corr_w13_uart16550_rx::corr_rev3_orphaned_w4_cell_named
+    (the F-3 orphan), r_w13_virtio_rng::evidence_and_bookkeeping
+    (rows==576 -> 577), and the three defect pins.
+=== abi-freeze ===
+  $ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ 6d4d83acc567) (amendment-backed drift):
+   6 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+   commit 6d4d83acc567 - provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+   provenance verified)
+=== cargo check ===
+  $ cargo check -p vmm_smoke --target x86_64-unknown-none
+  Checking vmm_smoke v0.1.0 (<repo>/vmm_smoke)
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in
+   14.89s -- clean.
+=== rustfmt ===
+  $ rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_rev_w13_virtio_rng.rs
+  clean after format (hand-wrapped 64-col drift only)

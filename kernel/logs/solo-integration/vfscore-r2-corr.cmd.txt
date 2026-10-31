@@ -1,0 +1,84 @@
+# vfscore-r2-corr.cmd.txt — lane sidecar
+#
+# lane=vfscore-r2-corr  BRANCH=corr/vfscore-r2  BASE=rev/vfscore-r1
+# under-fix: the three findings of vfscore-r1-rev-1
+#   (docs/reviews/REVIEW-VFSCORE-R1.md, REVISE 0c/0M/1m/2n) on
+#   crates/veridian-vfs-core + the r01a-host pin farm.
+# mode: CORRECTIVE — production edits allowed and made (server.rs +
+#   fs_mock.rs); zero kernel/src bytes (recount pinned
+#   246/148,753/574/138).
+#
+# TIMESTAMP: 2026-09-27 UTC
+# RUNNER: devin session (host pins only — no live-COM1 claims)
+# BASE: f364c6ce (vfscore-r1-rev-1 tip)
+# BRANCH: corr/vfscore-r2
+# SCOPE: crates/veridian-vfs-core (server.rs, fs_mock.rs),
+#   kernel/tests/r01a-host/src (r_vfscore_r1_corr census rewrite,
+#   r_vfscore_r1_rev1 closure conversion, r_u36 restrengthening,
+#   10 FAMILIES literal-member inserts, ordering re-aims in
+#   r_vfscore_rev1/r_vfscore_corr/r_vfscore_audit1, own pin module)
+# RESULT: 3/3 findings CLOSED
+#
+# FINDINGS -> DISPOSITIONS
+# R-VFSCORE-R1-1 (minor): CLOSED — r4_every_pin_file_declared_once is
+#   recursive: BFS from lib.rs resolves mod/pub(..) mod decls (both
+#   foo.rs<->foo/ and dir/mod.rs shapes) plus #[path] mounts
+#   (declaring-file-relative); every .rs under src/ at any depth must
+#   be reached exactly once (double-declare pass trips too); dead
+#   files route through an explicit empty ALLOWLIST; the is_dir skip
+#   is gone; floor raised to >400 (measured 492 files, 0 dead).
+# R-VFSCORE-R1-2 (note): CLOSED — refused open/create is
+#   side-effect-free by construction: every fallible pure-read
+#   (lookup/get_node/file_size — file_size skipped, not moved, on
+#   TRUNC|WRITE so APPEND+TRUNC still opens at offset 0) precedes
+#   fs.open_node (now the first mutation); truncate rolls back via
+#   close_node; failed open_node after create_file unwinds via
+#   remove_node; next_handle commits post-mutation; create() carries
+#   the same unwind; fs_mock create_file/create_dir unwind minted
+#   node + data slot on failed add_child. Three cfg(test) fault knobs
+#   + five host tests exercise the proof (fs byte-identical on
+#   refusal, open_count rolled back, freed cells reusable).
+# R-VFSCORE-R1-3 (note): CLOSED — r_u36 restrengthened past both
+#   weakened shapes: marker census is assert_eq!(marked, 126) over a
+#   recursive walk (exact count beats any floor) and FAMILIES requires
+#   the literal "| U36 |", member on all 16 listed files — the 10 that
+#   lacked it now carry it; umbrella admit removed.
+#
+# RE-AIMS: `Re-aim (vfscore-r2-corr)` markers, equal-or-stronger.
+#   r_vfscore_r1_rev1: f1->closed_r1f1 (recursive-census binds),
+#   f2->closed_r1f2 (construction shapes + fault knobs + 5 tests),
+#   f3->closed_r1f3 (exact census + literal member + no umbrella),
+#   closed_r1_* ordering re-aimed to open_node-as-first-mutation;
+#   r_vfscore_r1_corr ordering + census re-aimed; r_vfscore_rev1/
+#   r_vfscore_corr/r_vfscore_audit1 rollback-arm needles; r_u36
+#   census/member asserts; "| U36 |" literal added to 10 files;
+#   successor_admits MODS/ROWS sorted inserts; VfsServer footprint
+#   re-aimed 464,688 -> 464,752 (4 driver slots x cfg(test) Cells).
+#
+# GATE TAILS (verbatim) — appended below after the runs.
+#
+# ── GATE TAILS (verbatim) ────────────────────────────────────────────
+#
+# $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+# run 1 (compile check after edits): error — 11 errors (FAMILIES array
+#   size literals +1 member each; decl parser dropped decls with
+#   trailing markers) — fixed before this run
+# run 2 (bootstrap — the lane_bookkeeping sidecar pin awaited these
+#   tails): test result: FAILED. 5529 passed; 1 failed; 19 ignored
+# run 3 (final state, all pins):
+# test result: ok. 5530 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+#
+# $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/crates/veridian-vfs-core/Cargo.toml
+# test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+# test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out (doc-tests)
+#
+# $ bash tools/check-abi-freeze.sh
+# PASS: no manifest-touching commits since latest gated manifest commit c09a3912b8d2 — provenance walk empty
+# PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# $ cargo check -p veridian-kernel
+# warning: `veridian-kernel` (bin "veridian-kernel") generated 537 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 44 suggestions)
+#     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.25s
+#
+# $ cargo check -p veridian-kernel -p veridian-shared -p shell -p userland_rt -p assistant
+#     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.97s

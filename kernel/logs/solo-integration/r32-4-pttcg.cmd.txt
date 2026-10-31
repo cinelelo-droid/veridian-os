@@ -1,0 +1,180 @@
+# r32-4-pttcg — Phase 32.4: the TCG evidence leg, the pt profile.
+# Evidence class T. The vmm domain claims the e1000 PCI endpoint
+# (00:02.0, DMAR-joined record id 0x1000) like a driver domain —
+# init's `pt` feature arms the vmm spec's second request (DQ-32-9)
+# — and the staged vmm_smoke drives the 32.3 pt model's verbs
+# through the real claim caps, teardown→re-claim (GCP-6) included.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 396ffc7 (32.1+32.2+32.3
+# merged). Branch p32/4-pttcg. One commit `phase32 32.4:`; no PR —
+# the architect merges.
+
+## Steps performed
+
+git pull --ff-only origin hoplite/parion-f1e092d0   # 396ffc7
+git checkout -b p32/4-pttcg
+
+./tools/run-r32-pt-tcg.sh --intremap 1 --repeat 3 --timeout 120 \
+    --run-root kernel/logs/r32-4/intremap-1 \
+    > kernel/logs/r32-4/intremap-1.out.txt
+./tools/run-r32-pt-tcg.sh --intremap 0 --repeat 3 --timeout 120 \
+    --run-root kernel/logs/r32-4/intremap-0 \
+    > kernel/logs/r32-4/intremap-0.out.txt
+
+## Normative inputs read
+
+- PLAN-PHASE32.md row 32.4 + rulings P32-R2/R5/R7/R8/R9; sign-off
+  disposition DQ-32-9 (the `pt` init feature gates the vmm's PCI
+  request so non-pt profiles stay byte-identical).
+- tools/run-r30-6-tcg.sh + tools/run-r26-milestone-tcg.sh — the
+  runner shape: `-accel tcg -cpu qemu64,+svm,+npt -machine q35`
+  + `-device intel-iommu,intremap={on|off}` + e1000e @ addr=2.0.
+  QEMU 6.2's intel-iommu exposes `intremap` only (no
+  `dma-translation` property — probed, not passed).
+- init/src/loader.rs DRIVER_DOMAINS — the vmm spec claimed only
+  ns=2 VM_HOSTING; the `pt` feature adds the second request
+  {ns=0 PCI_BDF, record_id=0x1000, class GENERIC, class_tag=0x30,
+  EXCLUSIVE, base_slot=40} and the spec's DomainSyncNotifs.
+- vmm_smoke/src/pt/ — the model exercised; windows authored are
+  per-page IoMem slices (4 for e1000's BAR0 16KiB).
+- kernel/src/platform marker strings from the 32.2 leg
+  ([P32-MMIO] probe/author, [P27-IRQ] author Authored{11}).
+
+## File decomposition (declared)
+
+#   tools/run-r32-pt-tcg.sh   — the runner (owned): build → stage
+#     init.elf+kernel.bin+initramfs (vmm_smoke.elf +
+#     e1000_claim_stub.elf) into a FAT ESP → OVMF → QEMU TCG →
+#     serial capture; ordered check_chain over five marker chains
+#     (KERNEL/LOADER/VMM/INITPT/STUB), absence pins, per-iter
+#     sha256 + cmd.txt sidecar under the posture dir.
+#   init/Cargo.toml           — `pt = []` feature.
+#   init/src/loader.rs        — VMM_SYNC (Some under pt, None
+#     otherwise); the vmm spec's inline requests array with the
+#     cfg-gated second element + `sync: VMM_SYNC`; SYS_ERR_*
+#     claim-error name arm on the loader's claim-fail print
+#     (`reason=` only under pt — other profiles keep the bare line
+#     byte-for-byte); PT_* slot consts (494-497); pt_choreo_thread
+#     (LEGS_DONE → anchor revoke → REVOKED → DEATH_OK → bounded
+#     64× device_claim at anchor_base+len (drain-revoke per Err —
+#     the svc-drain precedent) → RECLAIMED|gen<<8 → GEN2_OK →
+#     complete); start_domain_choreo pt arm.
+#   vmm_smoke/src/main.rs     — `mod pt_leg;` + one call site
+#     `pt_leg::run(vm_cptr, gmem_cptr)` after the §8c WIN_CN
+#     revoke; dormant-compiled — returns silently when the DDENV
+#     has no pt entry (non-pt profiles unchanged).
+#   vmm_smoke/src/pt_leg.rs   — the leg driver + the DECLARED thin
+#     runtime shim: `RealDoor` impls PtDoor's 15 verbs 1:1 over the
+#     libveridian doors on the real claim caps. Phase-split into
+#     `#[inline(never)]` phases over bss statics — the domain stack
+#     is 16KiB and the model's fat structures (PtBook ~1.6KiB,
+#     TearPlan ~6.2KiB) live in .bss, not frames.
+#   kernel/logs/r32-4/intremap-{0,1}/ — raw serial logs .r1..r3
+#     + per-run machine cmd.txt sidecars; intremap-{0,1}.out.txt
+#     runner stdout.
+#   this sidecar; PLAN-PHASE32.md ledger row at END.
+# Not touched: kernel/src/**, shared/**, virtio/, vb1/, every
+#   other spec/elf.
+
+## Lane decisions (documented)
+
+#   stub staged               — e1000_claim_stub.elf ships in the
+#     initramfs; its second claim of record 0x1000 resolves
+#     `DEVICE_CLAIMED` verbatim and init denies the spawn
+#     (P32-R7 exclusivity, T-visible). The stub spec keeps its own
+#     base_slot=32 window; the vmm's earlier claim wins the device.
+#   foreign-window refusal    — structurally unreachable in-domain:
+#     the claim mints own-root caps only and §1.4 blocks cap
+#     transfer into a running domain, so no foreign IoMem cap
+#     exists to pass. The leg prints the gate's name verbatim:
+#     `pt gmem_map_iomem foreign-window UNREACHABLE (own-root caps
+#     only)` — recorded, never claimed.
+#   untyped exhaust           — the domain's 4MiB untyped is a
+#     bump-watermark arena (watermark==size after the §8c window
+#     mints; revoke cannot lower it — observed `free=0` on a
+#     retype probe). The leg therefore `cnode_copy`s the already-
+#     minted blob/scratch Frame caps into its own slots (copies
+#     are cap-space edits, not untyped draws) for the ioapic page,
+#     tmp refusal frame and the two DMA frames — and binds the IRQ
+#     to child slot 48 (the I2D sync Notification — the only
+#     notification cap the domain owns; the model's bind only
+#     wires the kernel IRQ→notif association, `notify` drives
+#     vm_inject, and choreo waits mask their own bits, so the leg
+#     badge can never alias a choreo word).
+#   stack bound               — run() phases are #[inline(never)]
+#     with the model's structures in statics; first draft's ~22KiB
+#     single frame overflowed the 16KiB domain stack (PF-EMERG at
+#     rip=0x400dce, stack probes in the prologue). Fixed; the
+#     current shape bounds each phase ≲7KiB.
+
+## Results — markers (both postures, verbatim from the logs)
+
+#  intremap=1, N=3 (r1..r3) — all three iterations
+#  `iterN_marker_chains=present_in_order`, zero unexpected markers.
+#  intremap=0, N=3 — identical stream; the pt tail is
+#  byte-for-byte equal across postures (authoring is
+#  posture-independent; intremap gates delivery, not authorship).
+#
+#  1  [P27-IRQ] author ... dev=0x02 fn=0 verdict=Authored{line:11}
+#     + [P32-MMIO] author verdicts for 00:02.0
+#     (BarWindow{0}@0xc10a0000×4p, WindowBound{1}, BarIo{2}=24672,
+#      WindowBound{3}, BarAbsent{4,5})        both postures ✓
+#  2  pt ddenv corroborated dev=0x1000 gen=2 mmio=4
+#     40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000
+#     irq=11@44 dma@45 handle@46              both ✓
+#  3  pt cfg dword0=0x10d38086 vendor=0x8086 device=0x10d3
+#     (e1000 real)                            both ✓
+#  4  pt iomem vspace map ok phys=0xc10a0000 +
+#     pt iomem STATUS=0x80283  (real e1000 STATUS, BAR0+0x08,
+#     volatile read under TCG)                both ✓
+#  5  gmem_map_iomem refused exec rc=0xfffffffffffffffa;
+#     refused non-iomem rc=0xfffffffffffffffb; refused exclusive
+#     rc=0xfffffffffffffffa; foreign-window UNREACHABLE verbatim
+#     (own-root caps only)                    both ✓ (3 refusals +
+#                                              1 verbatim gate)
+#  6  pt dma domain created cptr=51; dma_map iova=gpa ok
+#     gpa=0x8000000 + 0x8001000; getfault none both ✓
+#  7  DMA_ATTACH_DEVICE issued → typed refusal verbatim:
+#     `[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found`
+#     + `pt attach refused Door rc=0xfffffffffffffff8`
+#     (P32-R9 — the virtio-entry lookup miss is the refusal the
+#     code actually returns; recorded verbatim)  both ✓
+#  8  [SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 11 to Notification 1
+#     badge 0x32 + `pt irq bound line=11 pin=11`  both ✓
+#     (delivery itself is K-parked per P32-R8)
+#  9  pt teardown plan steps=12 → teardown run ok → legs done →
+#     [init-pt] anchor revoked → caps dead (cfg+irq+iomem refused)
+#     → [init-pt] re-claim gen=3 → gen2 caps live gen=3
+#     STATUS=0x80283 → leg complete → choreography complete
+#     (GCP-6; no RevokeIndeterminate)           both ✓
+# 10 stub staged: `device claim failed reason=DEVICE_CLAIMED;
+#     spawn denied`                             both ✓
+#
+#  Unreachable gate (recorded verbatim, not claimed): the
+#  foreign-window GMEM_MAP_IOMEM refusal — own-root caps only;
+#  see Lane decisions.
+
+## Gates
+
+#  cargo check -p veridian-kernel --target x86_64-unknown-none
+#                                    EXIT 0 (repo cwd — build-std)
+#  cargo check -p veridian-kernel -p veridian-shared -p init
+#          -p libveridian -p vmm_smoke -p vfs_server
+#          --target x86_64-unknown-none
+#          --features r02b-i1-logical-topology,pci-program,
+#                     iommu-program-confirm,hypervisor-svm
+#                                    EXIT 0
+#  host suite (cwd /tmp, RUST_MIN_STACK=16777216):
+#    2010/0/19 (+19 doctests) — baseline met, never decreased.
+#    (r28_1's spec-table pins + r27_3's flattened-slot pin both
+#    required the inline-requests shape — a VMM_REQUESTS const
+#    moves the second element's tokens out of the DRIVER_DOMAINS
+#    source slice and breaks the pin's flat-count scan.)
+
+## Evidence class
+
+#  T — TCG observation legs: every claimed marker is a literal
+#  serial line in kernel/logs/r32-4/intremap-{0,1}/*.rN.log.
+#  No KVM, no hardware claims (P32-R8); guest-run legs stay
+#  K-parked. The bound IRQ is never delivered under TCG (no vcpu
+#  runs) — delivery is K-class, parked per ruling.

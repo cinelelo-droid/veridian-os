@@ -1,0 +1,69 @@
+TIMESTAMP: 2026-09-28T08:20Z
+BASE: 4d0698b06be3226e04ccece27119695c21bd3857 (origin/hoplite/parion-f1e092d0 tip — post rev-tcg-smoke-2 merge)
+BRANCH: audit/userland-rt
+VERDICT: 0 critical / 0 Major / 4 minor / 10 nit — docs/audits/AUDIT-USERLAND-RT.md.
+  Suite expected red: r_audit_userlandrt::tests::defect_pins asserts FIX
+  shapes (scope words in register path, masked row decode + FAULTED arm in
+  pm row printers, DoorHello reap-distinguishing variant, call/sub-rsp-8
+  trampoline alignment, spawn_wait get_mut store) on the unfixed tree —
+  red by design. Pre-existing reds on base: r_audit_pmint defect pin +
+  r_rev_tcg_smoke2_1 defect pins ×2.
+
+GATES:
+
+1) Host pin suite (defect pins red by design):
+   cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+   verbatim tail:
+
+   ---- r_audit_pmint::tests::defect_pins stdout ----
+   thread 'r_audit_pmint::tests::defect_pins' (30907) panicked at src/r_audit_pmint.rs:125:9:
+   F-PMINT-1: pm_loader copy loop copies bytes below p_vaddr and underflows page_vaddr - p_vaddr
+
+   ---- r_audit_userlandrt::tests::defect_pins stdout ----
+   thread 'r_audit_userlandrt::tests::defect_pins' (30914) panicked at src/r_audit_userlandrt.rs:125:9:
+   F-AURT-1: register path still cannot express the scope extension word — length-5 unscoped claims only
+
+   ---- r_rev_tcg_smoke2_1::tests::defect_spawn_marker_not_bound_to_ack stdout ----
+   thread 'r_rev_tcg_smoke2_1::tests::defect_spawn_marker_not_bound_to_ack' (33290) panicked at src/r_rev_tcg_smoke2_1.rs:261:9:
+   m-TS2-1: spawn marker still borrowable from echo + wait verdict
+
+   ---- r_rev_tcg_smoke2_1::tests::defect_serial_log_content_pinned stdout ----
+   thread 'r_rev_tcg_smoke2_1::tests::defect_serial_log_content_pinned' (33289) panicked at src/r_rev_tcg_smoke2_1.rs:273:9:
+   m-TS2-2: serial log still pinned for existence only
+
+   failures:
+       r_audit_pmint::tests::defect_pins
+       r_audit_userlandrt::tests::defect_pins
+       r_rev_tcg_smoke2_1::tests::defect_serial_log_content_pinned
+       r_rev_tcg_smoke2_1::tests::defect_spawn_marker_not_bound_to_ack
+
+   test result: FAILED. 6633 passed; 4 failed; 19 ignored; 0 measured; 0 filtered out; finished in 9.29s
+
+   (All four failures are defect pins red by design — this lane's
+   F-AURT-1..4/A-AURT-5 fix-shape asserts plus the three pre-existing
+   defect pins (pmint, tcg-smoke-2 ×2). Every other test — censuses,
+   presence pins, bookkeeping, the re-derived central-table user
+   census 87->88 chain and TRACK-U row census 406->407 — is green.)
+
+2) ABI freeze:
+   bash tools/check-abi-freeze.sh
+   verbatim tail:
+   PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+   PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3) cargo check — veridian-kernel x86_64-unknown-none (default +
+   --features virtio + --features bringup-self-tests +
+   --features iommu-program) and veridian-shared, shell, userland_rt,
+   assistant, init, registry, bootcheck, pm, tmpfs, vfs_server, console:
+   verbatim tail (each): only the known core future-incompat note
+   ("the following packages contain code that will be rejected by a
+   future version of Rust: core") — all 15 checks green, zero errors.
+
+4) Crate tests (from /tmp, RUST_MIN_STACK=16777216):
+   cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+   verbatim tail: test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+     (+ doc-tests: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s)
+   microtensor-core: test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   microtensor-kv-cache: test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

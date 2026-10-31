@@ -1,0 +1,98 @@
+PHASE 20.6d — F-20-4 + F-20-9: shootdown-pending re-drive + map_page
+Err propagation (audit AUDIT-EXTERNAL-PHASE20-2026-09-12)
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 31abd46 (20.6c tip).
+
+DEFECT (F-20-4, HIGH)
+=====================
+`unmap_page` clears the PTE BEFORE the acknowledged shootdown. On a
+timed-out shootdown the reclaim pass retained the record — but the
+NEXT pass resolved `translate → None` and dropped it as "stale
+bookkeeping", freeing the frame while a non-ACKing CPU could still
+hold the stale TLB entry. No durable wedged-CPU quarantine exists
+(coordinator `TimedOut` state is overwritten by the next request), so
+this was a real conservation defect, not defended by R0.1D.
+
+DEFECT (F-20-9, MEDIUM)
+=======================
+`map_page` panicked on a timed-out install-ack — a wedged CPU could
+take the kernel down via a syscall-reachable path.
+
+WHAT CHANGED
+============
+`kernel/src/cap/space.rs`
+- `FrameMapping` gains `shootdown_pending: bool` (records are created
+  clear).
+- `FrameObject::mark_mapping_pending(root, va)` sets the flag by key.
+- `unmap_frame_translations`: a pending record RE-DRIVES
+  `PageTableManager::retry_vspace_shootdown(root, va)` — ACK ⇒ record
+  drops (stale entry proven gone); timeout ⇒ retain (bounded retry per
+  pass; permanently wedged CPU ⇒ bounded leak, fail-closed). The
+  registration classifier still runs first: Destroyed drops without a
+  flush, NeverRegistered retains.
+- The `ShootdownFailed` arm marks the record pending before retaining
+  (previously the record survived unmarked → translate→None drop next
+  pass — the defect).
+
+`kernel/src/mm/vmm.rs`
+- `PageTableManager::retry_vspace_shootdown(root, va)`: re-drives the
+  acknowledged unmap shootdown under `PAGE_TABLE_EDIT_LOCK` (same
+  ordering as unmap; the flush itself touches no PTE).
+- `map_page`: shootdown timeout no longer panics — the just-installed
+  PTE is rolled back (`unmap_page_no_flush` + local `invlpg`) and the
+  call returns `Err("map shootdown failed; mapping rolled back")`.
+  Safe because the page is new: no remote CPU can hold a prior
+  translation we must preserve.
+- vmm self-test (bringup-self-tests): `[F209]` — forced timeout ⇒
+  map Err + translate→None; recovery ⇒ map OK + unmap clean.
+
+`kernel/src/mm/tlb.rs`
+- `TLB_TEST_FORCE_TIMEOUT` seam (bringup-self-tests only): forces
+  `TimedOut` — models a wedged CPU deterministically.
+
+`kernel/src/syscall/mod.rs`
+- SYS_FRAME_UNMAP / SYS_FRAME_PROTECT `ShootdownFailed` arms now mark
+  the record shootdown-pending (the syscall path had the identical
+  retain-then-drop hazard).
+
+`docs/ring0/R0_1D_TLB_SHOOTDOWN_CONTRACT.md`
+- New "F-20-4 update" section: wedged-CPU semantics — re-drive on ACK
+  drops, timeout retains forever (bounded leak), destroyed owner drops
+  via tombstone (stale entry names a dead address space).
+
+`kernel/tests/r01a-host` (mirror + tests)
+- vmm mirror: `SHOOTDOWN_WEDGED` seam; `unmap_page` now removes the PTE
+  FIRST then reports `ShootdownFailed` while wedged (exact production
+  ordering); `PageTableManager::retry_vspace_shootdown` mirror.
+- NEW `r20_f20_4` (2 tests): wedged ⇒ pending record + retained frame +
+  no stale-bookkeeping drop on re-drive; recovered ⇒ re-drive ACKs,
+  record drops, frame freed. Destroyed-owner mid-pending ⇒ tombstone
+  arm drops the record.
+
+INVARIANT DISCHARGE
+===================
+MM-002/R0.1D carve-out re-closed: a stale remote TLB entry can no
+longer outlive the frame's reclamation — the record persists until the
+shootdown is proven (or the owning address space is proven dead).
+IPC-adjacent syscall panic surface reduced (F-20-9).
+
+VERIFICATION
+============
+- `cargo check -p veridian-kernel` clean: default, virtio,
+  bringup-self-tests.
+- Host suite serial: 1176/0/19 (+2 new) + 19 doctests.
+- TCG -smp 2 boot: `[F209] map shootdown rollback: PASS err +
+  PTE-clear + remap-ok`; `[F201]` still PASS; all self-tests green;
+  `[A1] vspace destroy PASS`; zero panics; user workload completed.
+  Log: kernel/logs/r20-6c/r20-6d-tcg-selftest.log
+  sha256=f5c3ace642532149e7118e17a6f48d8354e1a3425c074adbddc202312226d1c8
+  (same ESP as 20.6c — kernel.bin rebuilt).
+- No `cargo fmt --all`.
+
+EVIDENCE CLASS: host-model (real space.rs + mirror seams) + in-kernel
+self-test under injected timeout + TCG -smp 2 runtime. A real wedged
+AP is not forceable in the harness — the seam models the coordinator's
+TimedOut contract exactly; noted honestly.

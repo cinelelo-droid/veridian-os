@@ -1,0 +1,226 @@
+timestamp_start=2026-09-26T14:43:11+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=3000
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u39_textreshape.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u39_textreshape.com1.in, guest TX drained from kernel/logs/solo-integration/u39_textreshape.com1.out
+script=LF for console evidence client at 'irq4 armed'; boot leg before injection: 'tmpfs epoch bound' -> 'rc name=rc' -> 'rc: no file' -> 'rc_lines=0 rc_err=0' -> first prompt; then: help (the END-list 'nl tac rev fold comm join' census); fixtures: printf|tee writes tmp:u39a (sorted alpha/beta/gamma), tmp:u39n (alpha/blank/beta), tmp:u39b (beta/delta/gamma), tmp:u39j1/j2/j3 (key fields), tmp:u39t1/t2 (colon sep), tmp:u39z (unsorted b/a) + cat round-trip; legs: nl tmp:u39a / nl tmp:u39n / nl -b a tmp:u39n / cat|nl, tac + cat|tac, rev + cat|rev, fold -w 4 + cat|fold -w 4, comm / comm -3 / comm -12, join / join -1 2 -2 2 / join -t :; refusals: 'comm tmp:u39z ...' -> comm: unsorted, 'join tmp:u39z ...' -> join: unsorted, 'nl -b x' -> nl: bad style, '<verb> -x' -> <verb>: flag x6, 'fold -w 0' -> fold: bad width, 'join -t ab' -> join: separator must be one char, bare nl -> usage, one-operand comm -> usage; 'exit' -> cmd=exit + 'console epoch released' + '[SHELL] parked'
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 14:43:11 up 34 min,  0 users,  load average: 1.41, 0.42, 0.14
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u39_textreshape.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u39-esp -drive file=/tmp/u39-disks/u39_d1.12374.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u39.hJ0QbW.fd -display none
+note=TCG emulated-evidence for Track U.39 — the text-reshape verb set for the shell: nl [-b t|a] line numbering, tac line-order reversal, rev per-line byte reversal, fold [-w N] hard wrap (default 80, bound FOLD_W_MAX=DIFF_LINE_LEN), comm [-123] three-column sorted-file compare, join [-1 F] [-2 F] [-t C] field equijoin — all over the U17 staged arms (U39_MAX_LINES=DIFF_MAX_LINES=256 x DIFF_LINE_LEN=128, U39_MAX_BYTES=DIFF_MAX_BYTES); every over-bound and every unsupported form typed-refused (<verb>: flag per U37, nl: bad style, fold: bad width, join: bad field, join: separator must be one char, comm: unsorted, join: unsorted, <verb>: too-large); nl/tac/rev/fold consume the U21 pipe seat (file-arg-beats-stdin), comm/join sit produce-only; zero new statics (SORT_LINES/SORT_LENS re-sliced); class: ReadOnly — TOOL_RUN_VERBS stays 9; all client-side — zero wire changes, no 0x4B minted, R-U-4 intact; not hardware, not a performance claim
+iter1_chainA_marker_missing='tmpfs' plumbed
+iter1_chainA_marker_missing=shell.elf
+iter1_chainA_marker_missing=shell' plumbed
+iter1_chainA_marker_missing=[SPAWN] door thread armed
+iter1_chainA_marker_missing=[SPAWN] registered as pm
+iter1_chainA=broken
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV_marker_missing=[VFS] blk provider endpoint ok
+iter1_chainV_marker_missing=[D3] vfs server: mount ok
+iter1_chainV_marker_missing=[D3] vfs registered
+iter1_chainV_marker_missing=[VFS] serving
+iter1_chainV=broken
+iter1_chainG_marker_missing=[ASSIST] WGT_OPEN name=model.gguf
+iter1_chainG_marker_missing=[ASSIST] WGT_STAGED bytes=
+iter1_chainG_marker_missing=[ASSIST] ASSIST_REGISTERED name=assistant
+iter1_chainG_marker_missing=[ASSIST] serving door=97
+iter1_chainG=broken
+iter1_chainC_marker_missing=[CONSOLE] provider ready
+iter1_chainC_marker_missing=[CONSOLE] console registered
+iter1_chainC_marker_missing=[CONSOLE] hello ack ver=1
+iter1_chainC_marker_missing=[CONSOLE] write ack bytes=8
+iter1_chainC_marker_missing=[CONSOLE] flush ack
+iter1_chainC_marker_missing=[CONSOLE] read byte=0x000000000000000a
+iter1_chainC_marker_missing=[CONSOLE] close ack
+iter1_chainC_marker_missing=[CONSOLE] serving door=97
+iter1_chainC=broken
+iter1_chainP_marker_missing=[CONSOLE] uart ioport enabled
+iter1_chainP_marker_missing=[CONSOLE] uart init 8n1 115200 fifo ier=dr
+iter1_chainP_marker_missing=[CONSOLE] irq4 bound notif=102
+iter1_chainP_marker_missing=[CONSOLE] irq4 armed
+iter1_chainP=broken
+iter1_chainX_marker_missing=[CONSOLE] irq4 fired
+iter1_chainX_marker_missing=[CONSOLE] rx byte=0x000000000000000a
+iter1_chainX=broken
+iter1_chainT_marker_missing=[TMPFS] alive
+iter1_chainT_marker_missing=[TMPFS] TMPFS_DDENV_CORROBORATED devices=0
+iter1_chainT_marker_missing=[TMPFS] arena bytes=
+iter1_chainT_marker_missing=[TMPFS] tmpfs registered
+iter1_chainT_marker_missing=[TMPFS] serving door=97
+iter1_chainT=broken
+iter1_chainS_marker_missing=[SHELL] SHELL_RDI_MATCH rdi=
+iter1_chainS_marker_missing=[SHELL] SHELL_DDENV_CORROBORATED devices=0
+iter1_chainS_marker_missing=[SHELL] shell registered
+iter1_chainS_marker_missing=[SHELL] console door=
+iter1_chainS_marker_missing=[SHELL] console hello ack ver=1
+iter1_chainS_marker_missing=[SHELL] tmpfs epoch bound
+iter1_chainS_marker_missing=[SHELL] rc name=rc
+iter1_chainS_marker_missing=[SHELL] rc: no file
+iter1_chainS_marker_missing=rc_lines=0 rc_err=0
+iter1_chainS_marker_missing=[SHELL] prompt up
+iter1_chainS_marker_missing=[SHELL] cmd=help
+iter1_chainS_marker_missing=[SHELL] tee name=u39a
+iter1_chainS_marker_missing=[SHELL] tee name=u39n
+iter1_chainS_marker_missing=[SHELL] tee name=u39b
+iter1_chainS_marker_missing=[SHELL] tee name=u39j1
+iter1_chainS_marker_missing=[SHELL] tee name=u39j2
+iter1_chainS_marker_missing=[SHELL] tee name=u39j3
+iter1_chainS_marker_missing=[SHELL] tee name=u39t1
+iter1_chainS_marker_missing=[SHELL] tee name=u39t2
+iter1_chainS_marker_missing=[SHELL] tee name=u39z
+iter1_chainS_marker_missing=[SHELL] nl name=u39a
+iter1_chainS_marker_missing=[SHELL] nl name=u39n
+iter1_chainS_marker_missing=[SHELL] nl name=-
+iter1_chainS_marker_missing=[SHELL] tac name=u39a
+iter1_chainS_marker_missing=[SHELL] tac name=-
+iter1_chainS_marker_missing=[SHELL] rev name=u39a
+iter1_chainS_marker_missing=[SHELL] rev name=-
+iter1_chainS_marker_missing=[SHELL] fold name=u39a
+iter1_chainS_marker_missing=[SHELL] fold name=-
+iter1_chainS_marker_missing=[SHELL] comm name=u39a
+iter1_chainS_marker_missing=comm: unsorted
+iter1_chainS_marker_missing=[SHELL] join name=u39j1
+iter1_chainS_marker_missing=[SHELL] join name=u39j3
+iter1_chainS_marker_missing=[SHELL] join name=u39t1
+iter1_chainS_marker_missing=join: unsorted
+iter1_chainS_marker_missing=nl: bad style
+iter1_chainS_marker_missing=nl: flag
+iter1_chainS_marker_missing=tac: flag
+iter1_chainS_marker_missing=rev: flag
+iter1_chainS_marker_missing=fold: flag
+iter1_chainS_marker_missing=fold: bad width
+iter1_chainS_marker_missing=comm: flag
+iter1_chainS_marker_missing=join: flag
+iter1_chainS_marker_missing=join: separator must be one char
+iter1_chainS_marker_missing=usage: nl [-b t|a] [name]
+iter1_chainS_marker_missing=usage: comm [-123] <a> <b>
+iter1_chainS_marker_missing=[SHELL] cmd=exit
+iter1_chainS_marker_missing=[SHELL] parked
+iter1_chainS=broken
+iter1_order_pair_unresolved=[CONSOLE] irq4 armed -> [CONSOLE] irq4 fired (a@missing b@missing)
+iter1_order_pair_unresolved=[CONSOLE] close ack -> [SHELL] console hello ack ver=1 (a@missing b@missing)
+iter1_order_pair_unresolved=[D3] blk provider registered -> [VFS] blk provider endpoint ok (a@477 b@missing)
+iter1_order_pair_unresolved=[D3] vfs registered -> [ASSIST] WGT_OPEN name=model.gguf (a@missing b@missing)
+iter1_order_pair_unresolved=[SPAWN] door thread armed -> [SPAWN] registered as pm (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] console hello ack ver=1 -> [SHELL] tmpfs epoch bound (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] tmpfs epoch bound -> [SHELL] rc name=rc (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] rc name=rc -> [SHELL] rc: no file (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] rc: no file -> rc_lines=0 rc_err=0 (a@missing b@missing)
+iter1_order_pair_unresolved=rc_lines=0 rc_err=0 -> [SHELL] prompt up (a@missing b@missing)
+iter1_order_pair_unresolved=[TMPFS] serving door=97 -> [SHELL] cmd=help (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] prompt up -> [SHELL] cmd=help (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] cmd=help -> [SHELL] tee name=u39a (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] tee name=u39a -> [SHELL] nl name=u39a (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] fold name=- -> [SHELL] comm name=u39a (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] comm name=u39a -> comm: unsorted (a@missing b@missing)
+iter1_order_pair_unresolved=comm: unsorted -> [SHELL] join name=u39j1 (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] join name=u39t1 -> join: unsorted (a@missing b@missing)
+iter1_order_pair_unresolved=join: unsorted -> nl: bad style (a@missing b@missing)
+iter1_order_pair_unresolved=nl: bad style -> nl: flag (a@missing b@missing)
+iter1_order_pair_unresolved=nl: flag -> tac: flag (a@missing b@missing)
+iter1_order_pair_unresolved=tac: flag -> rev: flag (a@missing b@missing)
+iter1_order_pair_unresolved=rev: flag -> fold: flag (a@missing b@missing)
+iter1_order_pair_unresolved=fold: flag -> fold: bad width (a@missing b@missing)
+iter1_order_pair_unresolved=fold: bad width -> comm: flag (a@missing b@missing)
+iter1_order_pair_unresolved=comm: flag -> join: flag (a@missing b@missing)
+iter1_order_pair_unresolved=join: flag -> join: separator must be one char (a@missing b@missing)
+iter1_order_pair_unresolved=join: separator must be one char -> usage: nl [-b t|a] [name] (a@missing b@missing)
+iter1_order_pair_unresolved=usage: nl [-b t -> a] [name]|usage: comm [-123] <a> <b> (a@missing b@missing)
+iter1_order_pair_unresolved=usage: comm [-123] <a> <b> -> [SHELL] cmd=exit (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] cmd=exit -> [SHELL] parked (a@missing b@missing)
+iter1_detail_missing=registered (virtio-blk, D3 provider)
+iter1_detail_missing=registered - VRD1FS ro
+iter1_detail_missing=registered - RAM arena rw
+iter1_detail_missing=[SHELL] rc: no file
+iter1_detail_missing=rc_lines=0 rc_err=0
+iter1_detail_missing=[SHELL] prompt up
+iter1_detail_missing=trap getopts nl tac rev fold comm join
+iter1_detail_missing=[SHELL] tee name=u39a
+iter1_detail_missing=alpha
+iter1_detail_missing=beta
+iter1_detail_missing=gamma
+iter1_detail_missing=[SHELL] nl name=u39a
+iter1_detail_missing=[SHELL] nl name=-
+iter1_detail_missing=[SHELL] tac name=u39a
+iter1_detail_missing=[SHELL] tac name=-
+iter1_detail_missing=[SHELL] rev name=u39a
+iter1_detail_missing=[SHELL] rev name=-
+iter1_detail_missing=[SHELL] fold name=u39a
+iter1_detail_missing=[SHELL] fold name=-
+iter1_detail_missing=[SHELL] comm name=u39a
+iter1_detail_missing=comm: unsorted
+iter1_detail_missing=[SHELL] join name=u39j1
+iter1_detail_missing=join: unsorted
+iter1_detail_missing=nl: bad style
+iter1_detail_missing=nl: flag
+iter1_detail_missing=tac: flag
+iter1_detail_missing=rev: flag
+iter1_detail_missing=fold: flag
+iter1_detail_missing=fold: bad width
+iter1_detail_missing=comm: flag
+iter1_detail_missing=join: flag
+iter1_detail_missing=join: separator must be one char
+iter1_detail_missing=usage: nl [-b t|a] [name]
+iter1_detail_missing=usage: comm [-123] <a> <b>
+iter1_detail_missing=[SHELL] cmd=printf
+iter1_detail_missing=[SHELL] cmd=tee
+iter1_detail_missing=[SHELL] cmd=cat
+iter1_detail_missing=[SHELL] cmd=nl
+iter1_detail_missing=[SHELL] cmd=tac
+iter1_detail_missing=[SHELL] cmd=rev
+iter1_detail_missing=[SHELL] cmd=fold
+iter1_detail_missing=[SHELL] cmd=comm
+iter1_detail_missing=[SHELL] cmd=join
+iter1_detail_missing=[SHELL] cmd=help
+iter1_detail_missing=[SHELL] cmd=exit
+iter1_detail_missing=console epoch released
+iter1_detail_missing=[SHELL] parked
+iter1_detail_missing=epoch bound
+iter1_detail_missing=vfs epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_missing=irq4 fired
+iter1_detail_missing=rx drained n=
+iter1_detail_found=refused
+iter1_nl_cmd_count=0
+iter1_tac_cmd_count=0
+iter1_rev_cmd_count=0
+iter1_fold_cmd_count=0
+iter1_comm_cmd_count=0
+iter1_join_cmd_count=0
+iter1_printf_cmd_count=0
+iter1_tee_cmd_count=0
+iter1_cat_cmd_count=0
+iter1_help_cmd_count=0
+iter1_nl_pipe_leg_count=0
+iter1_tac_pipe_leg_count=0
+iter1_rev_pipe_leg_count=0
+iter1_fold_pipe_leg_count=0
+iter1_nl_badstyle_count=0
+iter1_flag_refusal_count=0
+iter1_fold_badwidth_count=0
+iter1_unsorted_count=0
+iter1_join_sep_count=0
+iter1_shell_cmd_count=0
+iter1_prompt_count=0
+iter1_rx_byte_count=0
+iter1_busy_err_count=0
+iter1_malformed_artifact_count=0
+iter1_tmpfs_serving_count=0
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+run_attempted=1 — the live COM1 leg reached the console's UART claim ([uart] claimed by 23) + the U3WIRE banner write-ack; kernel boot, DMAR/topology, IOMMU program+self-test, virtio-blk broker, initramfs, vblk/vfs/console domains all staged
+observed_markers=[ACPI] probe complete; [R02BI1] DMAR parsed; topology frozen; OBSERVE_BEFORE_SMP; iommu program + roundtrip PASS + fault-path PASS; broker provisioned virtio-blk; Initramfs loaded; 'blk' plumbed; 'vfs' plumbed; [VBLK] VBLK_RDI_MATCH + superblock VRD1FS + VFS mount ok; [VFS] alive + RDI_MATCH + blk endpoint ok; [CONSOLE] RDI_MATCH + DDENV_CORROBORATED + provider/rx threads started; [uart] claimed by 23; U3WIRE; [ASSIST] alive
+u4_gate_bound=post-claim COM1 invisibility — U4's claimed-UART print gate (kernel/src/serial.rs write_str diverts to the 8192-byte overwrite-oldest UART_HELD ring while a live TCB's allowed_io_ranges intersects COM1) takes effect the moment the console provider's ioport_enable mints its 0x3F8..0x3FF grant: every SYS_PRINT thereafter — including every [SHELL]/[CONSOLE]/[TMPFS]/[SHELL] cmd= marker and every nl/tac/rev/fold/comm/join output row — diverts off the wire, so the runner's marker scan can never observe the legs. Only direct in-domain UART writes (the U3WIRE banner, rx echo) bypass it. Every post-u4 lane is host-pin-only for the same reason. The injection choreography + send gating in tools/run-u39-tcg.sh is correct for an observable channel — the guest's boot itself reached the console client READ poll (the injected LF's 'irq4 armed' wait anchor is itself a diverted marker)
+iter1_marker_chains=BROKEN
+iter1_log_sha256=21e206f86368e0d01b63389a2a889ab3ea32ca8f01d7cf9854031d809d5b382f
+timestamp_end=2026-09-26T15:33:12+00:00
+host_gates=`cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib` re-aims equal-or-greater; `tools/check-abi-freeze.sh` PASS; `cargo check -p veridian-kernel` clean; `cargo build --release -p shell --target x86_64-unknown-none` clean
+exit_status=1 — run terminated at the read-poll bound under the post-claim marker blackout; no leg marker is reachable on COM1 by design
+VERDICT=UNOBSERVABLE-AT-HEAD — runner delivered verbatim per lane spec (30 sends covering all six verbs' legs + every refusal class + the parked quit); live COM1 evidence is structurally blocked by the U4 claimed-UART print gate (pre-existing base property, not a u39 regression): guest proof ends at [uart] claimed by 23 + U3WIRE with the boot sequence confirmed through console bring-up; the six verbs' behavior is pinned host-side by r_u39.rs (census/dispatch/refusal/bounds/ledger pins) — TCG-only evidence, never hardware

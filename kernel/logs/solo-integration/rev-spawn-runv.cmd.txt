@@ -1,0 +1,36 @@
+TIMESTAMP: 2026-09-27T17:45Z
+BASE: eaded5ce (origin/hoplite/parion-f1e092d0 tip at branch point)
+BRANCH: rev/spawn-runv-1
+VERDICT: REVISE — 0c/1M/2m/1n (R-RUNV-1 foreign-sender stage lapse M; R-RUNV-2 doc zero-arg commit claim m; R-RUNV-3 decode_name dirty tail m, pre-existing; R-RUNV-4 argv[0] uncorroborated n) — docs/audits/REV-SPAWN-RUNV.md
+GATES:
+
+[1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+tail:
+    test result: ok. 6029 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+    (r_rev_spawn_runv: 9/9 — 4 defect pins + 3 verified-sound pins + deliverables + successor_admits)
+
+[2] bash tools/check-abi-freeze.sh
+tail:
+    PASS (bound proof @ d1083f8f5f30) (amendment-backed drift): 25 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit d1083f8f5f30 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] cargo check -p veridian-kernel --target x86_64-unknown-none (×4 profiles) + crates
+tail:
+    === kernel                Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.21s
+    === kernel virtio         Finished `dev` profile ... in 3.62s
+    === kernel bringup-self-tests  Finished ... in 2.67s
+    === kernel iommu-program  Finished ... in 3.16s
+    === veridian-shared       Finished ... in 10.75s
+    === shell                 Finished ... in 4.85s
+    === userland_rt           Finished ... in 0.35s
+    === assistant             Finished ... in 0.81s
+    === init                  Finished ... in 0.49s
+    === registry              Finished ... in 0.05s
+    === bootcheck             Finished ... in 0.13s
+
+[4] crate tests from /tmp (same env)
+tail:
+    === crates/veridian-vfs-core       test result: ok. 1 passed; 0 failed (doctest) — lib tests ok
+    === crates/microtensor-core        test result: ok. 0 failed
+    === crates/microtensor-kv-cache    test result: ok. 0 failed

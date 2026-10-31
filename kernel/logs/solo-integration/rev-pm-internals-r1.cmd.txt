@@ -1,0 +1,104 @@
+# rev-pm-internals-r1 — hostile re-review of merged corr/pm-internals-r1
+# (lane commit 6573a93c, merge 980234a8 on hoplite/parion-f1e092d0).
+# Read-only on production files: pins + report + ledger + sidecar only.
+# Report: docs/audits/REV-PM-INTERNALS-R1.md
+
+TIMESTAMP: 2026-09-28
+RUNNER: devin (session devin-b9d3888d49db424992764861d59638ff)
+BASE: hoplite/parion-f1e092d0 @ 980234a8 (corr/pm-internals-r1 merge tip)
+BRANCH: rev/pm-internals-r1
+COMMITS: rev-pm-internals-r1: ×N
+SCOPE: kernel/tests/r01a-host/src/r_rev_pmint_r1.rs (new, at lib.rs END);
+       lib.rs ×3 Re-aim (MODS/ROWS sorted inserts + END decl block);
+       r_audit_merge10 TRACK-U |-row census 407→408; one
+       `| rev-pm-internals-r1 |` row at END of ## U-ledger;
+       docs/audits/REV-PM-INTERNALS-R1.md (SOUND 0c/0M/0m/2n);
+       zero production bytes, zero || disjuncts (census held at 17),
+       zero central-table additions (users held at 88).
+METHOD: all five assigned attack axes closed at mechanism level —
+       (a) spawned is a two-producer closed set (door commit true /
+       pack seed false, sole record() call sites, never mutated
+       post-mint), op_kill's single band_index_of call gated behind
+       !row.spawned, mark_* predicate on r.spawned; latent defect
+       REAL — PM_STAGE_SPAN 3760..3888 == SPAWN_POOL_BASE..LIMIT, pm's
+       own seed row anchors band 0. (b) restored PT_LOAD copy is the
+       parent init/src/loader.rs idiom line-for-line (same skip,
+       same checked_add offset, same double bound; pm's stricter
+       outer envelope gates pre-exist). (c) SPAWN_ERR_NOT_SPAWNED=11
+       pre-exists at SPAWN_ERR_CODES_V2[0] — zero ordinal drift;
+       door SPAWN_ERR_ census 33→34 counts textual arms. (d) checked
+       tcb_delete resolves before notify_registry_exit in BOTH
+       rollback arms; registry re-proves via REGISTRY_PROBE_TCB_SLOT
+       (LEASE_OWNER_LIVE) — notify advisory. (e) verified on parent
+       4d0698b0 worktree: r_pmint_r1_corr fails to COMPILE (record
+       arity 2, no spawned field) and r_audit_pmint::defect_pins
+       FAILS at F-PMINT-1; merge 6573a93c..980234a8 adds only
+       concurrent lanes' files — corr diff preserved byte-for-byte.
+       Nits bound at current truth: n-PMIR-1 (corr doc F-PMINT-1
+       block misquotes destination as stage_base + phdr.p_vaddr —
+       committed code is (SCRATCH + byte)), n-PMIR-2 (inner
+       copy_file_end else-arm unreachable under the outer gate).
+PINS:
+  kernel/tests/r01a-host/src/r_rev_pmint_r1.rs (new, at lib.rs END):
+    provenance_two_producer_closed
+    pm_seed_row_collides_pool_band_zero
+    op_kill_gates_provenance_before_geometry
+    loader_idiom_parity_with_parent
+    err_alphabet_closed_no_wire_drift
+    rollback_delete_then_notify
+    fix_shapes_hold_on_tip
+    nits_bound_at_current_truth
+    lane_bookkeeping
+  re-aimed: r_audit_merge10 (TRACK-U |-rows 407→408);
+    lib.rs MODS/ROWS sorted inserts + END decl — all marked
+    `// Re-aim (rev-pm-internals-r1):`.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none \
+    (+ features virtio, bringup-self-tests, iommu-program)
+  cargo check --target x86_64-unknown-none: veridian-shared, shell,
+    userland_rt, assistant, init, registry, bootcheck, pm
+  crate tests from /tmp: veridian-vfs-core, microtensor-core,
+    microtensor-kv-cache
+VERDICT:
+  SOUND — 0c/0M/0m/2n. The merged corrective closes every F-PMINT
+  finding by mechanism; defect pins re-verified fail on the pre-fix
+  parent. n-PMIR-1 (doc code-block misquote) + n-PMIR-2 (unreachable
+  else-arm) bound at current truth.
+
+== gate 1: host pin suite (r01a-host) ==
+test result: ok. 6644 passed; 2 failed (expected-red defect pins
+r_rev_tcg_smoke2_1::defect_serial_log_content_pinned [m-TS2-2] +
+r_rev_tcg_smoke2_1::defect_spawn_marker_not_bound_to_ack [m-TS2-1]
+— assert fix shapes on the unfixed tree by design);
+19 ignored; 0 measured; 0 filtered out
+
+== gate 2: abi-freeze ==
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted
+row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit
+3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen
+provenance verified)
+
+== gate 3: cargo check --target x86_64-unknown-none ==
+veridian-kernel (default): Finished
+veridian-kernel (virtio): Finished
+veridian-kernel (bringup-self-tests): Finished
+veridian-kernel (iommu-program): Finished
+veridian-shared: Finished
+shell: Finished
+userland_rt: Finished
+assistant: Finished
+init: Finished
+registry: Finished
+bootcheck: Finished
+pm: Finished
+
+== gate 4: crate tests ==
+veridian-vfs-core: test result: ok. 1191 passed; 0 failed
+veridian-vfs-core (doc/extra): test result: ok. 1 passed; 0 failed
+microtensor-core: test result: ok. 63 passed; 0 failed
+microtensor-kv-cache: test result: ok. 15 passed; 0 failed
