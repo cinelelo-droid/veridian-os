@@ -1,0 +1,340 @@
+//! # PCI-VirtIO Transport
+//!
+//! Modern VirtIO over PCI (VirtIO 1.0 / 1.1 Specification).
+//!
+//! Provides ECAM enumeration, vendor capability parsing (common config, notify,
+//! ISR, device config), feature negotiation, and queue configuration.
+//!
+//! Gated MMIO surface: all physical BAR/config accesses are compiled strictly
+//! behind `#[cfg(feature = "pci-program")]`. The pure model and parser are
+//! authority-parametric and transport-neutral, containing zero hardware writes.
+
+use crate::pci::device::Bdf;
+
+/// PCI Vendor ID for VirtIO devices (Red Hat / Qumranet).
+pub const VIRTIO_PCI_VENDOR_ID: u16 = 0x1af4;
+
+/// Modern non-transitional VirtIO Block device ID (0x1040 + 2).
+pub const VIRTIO_PCI_DEVICE_ID_BLOCK: u16 = 0x1042;
+
+/// Transitional VirtIO Block device ID (legacy/transitional).
+pub const VIRTIO_PCI_DEVICE_ID_BLOCK_TRANSITIONAL: u16 = 0x1001;
+
+/// PCI Capability ID for Vendor-Specific capability (VirtIO uses this).
+pub const PCI_CAP_ID_VNDR: u8 = 0x09;
+
+/// VirtIO PCI Capability types (VirtIO 1.0 spec §4.1.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum VirtioPciCapType {
+    CommonCfg = 1,
+    NotifyCfg = 2,
+    IsrCfg = 3,
+    DeviceCfg = 4,
+    PciCfg = 5,
+    Unknown(u8),
+}
+
+impl From<u8> for VirtioPciCapType {
+    fn from(val: u8) -> Self {
+        match val {
+            1 => Self::CommonCfg,
+            2 => Self::NotifyCfg,
+            3 => Self::IsrCfg,
+            4 => Self::DeviceCfg,
+            5 => Self::PciCfg,
+            other => Self::Unknown(other),
+        }
+    }
+}
+
+/// Parsed VirtIO PCI vendor-specific capability structure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VirtioPciCap {
+    pub cap_type: VirtioPciCapType,
+    pub bar: u8,
+    pub offset: u32,
+    pub length: u32,
+    pub notify_off_multiplier: Option<u32>,
+}
+
+/// Errors occurring during VirtIO PCI transport discovery and operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransportError {
+    NotVirtioDevice,
+    InvalidCapList,
+    MissingCommonCfg,
+    MissingNotifyCfg,
+    MissingIsrCfg,
+    InvalidBarIndex(u8),
+    BarNotMapped(u8),
+    QueueIndexOutOfBounds { index: u16, max: u16 },
+    QueueSizeInvalid(u16),
+    DeviceError,
+}
+
+/// Discovered capabilities and registers for a VirtIO PCI device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VirtioPciDevice {
+    pub bdf: Bdf,
+    pub vendor_id: u16,
+    pub device_id: u16,
+    pub common_cfg: Option<VirtioPciCap>,
+    pub notify_cfg: Option<VirtioPciCap>,
+    pub isr_cfg: Option<VirtioPciCap>,
+    pub device_cfg: Option<VirtioPciCap>,
+}
+
+impl VirtioPciDevice {
+    /// Create a new empty device container for given BDF and device IDs.
+    pub const fn new(bdf: Bdf, vendor_id: u16, device_id: u16) -> Self {
+        Self {
+            bdf,
+            vendor_id,
+            device_id,
+            common_cfg: None,
+            notify_cfg: None,
+            isr_cfg: None,
+            device_cfg: None,
+        }
+    }
+
+    /// Check if this is a supported VirtIO Block device.
+    pub const fn is_virtio_blk(&self) -> bool {
+        self.vendor_id == VIRTIO_PCI_VENDOR_ID
+            && (self.device_id == VIRTIO_PCI_DEVICE_ID_BLOCK
+                || self.device_id == VIRTIO_PCI_DEVICE_ID_BLOCK_TRANSITIONAL)
+    }
+
+    /// Parse VirtIO capabilities from a raw PCI configuration space buffer.
+    ///
+    /// `config_space` must be at least 256 bytes (standard PCI configuration space).
+    pub fn parse_capabilities(&mut self, config_space: &[u8]) -> Result<(), TransportError> {
+        if self.vendor_id != VIRTIO_PCI_VENDOR_ID {
+            return Err(TransportError::NotVirtioDevice);
+        }
+        if config_space.len() < 256 {
+            return Err(TransportError::InvalidCapList);
+        }
+
+        let status = u16::from_le_bytes([config_space[0x06], config_space[0x07]]);
+        if status & (1 << 4) == 0 {
+            // Capabilities list bit not set
+            return Err(TransportError::InvalidCapList);
+        }
+
+        let mut cap_ptr = config_space[0x34] as usize;
+        let mut hops = 0;
+
+        while cap_ptr != 0 && cap_ptr + 2 <= config_space.len() && hops < 48 {
+            hops += 1;
+            let cap_id = config_space[cap_ptr];
+            let next_ptr = config_space[cap_ptr + 1] as usize;
+
+            if cap_id == PCI_CAP_ID_VNDR && cap_ptr + 16 <= config_space.len() {
+                let _cap_len = config_space[cap_ptr + 2];
+                let cfg_type_raw = config_space[cap_ptr + 3];
+                let bar = config_space[cap_ptr + 4];
+                let offset = u32::from_le_bytes([
+                    config_space[cap_ptr + 8],
+                    config_space[cap_ptr + 9],
+                    config_space[cap_ptr + 10],
+                    config_space[cap_ptr + 11],
+                ]);
+                let length = u32::from_le_bytes([
+                    config_space[cap_ptr + 12],
+                    config_space[cap_ptr + 13],
+                    config_space[cap_ptr + 14],
+                    config_space[cap_ptr + 15],
+                ]);
+
+                let notify_off_multiplier =
+                    if cfg_type_raw == 2 && cap_ptr + 20 <= config_space.len() {
+                        Some(u32::from_le_bytes([
+                            config_space[cap_ptr + 16],
+                            config_space[cap_ptr + 17],
+                            config_space[cap_ptr + 18],
+                            config_space[cap_ptr + 19],
+                        ]))
+                    } else {
+                        None
+                    };
+
+                let cap = VirtioPciCap {
+                    cap_type: VirtioPciCapType::from(cfg_type_raw),
+                    bar,
+                    offset,
+                    length,
+                    notify_off_multiplier,
+                };
+
+                match cap.cap_type {
+                    VirtioPciCapType::CommonCfg => self.common_cfg = Some(cap),
+                    VirtioPciCapType::NotifyCfg => self.notify_cfg = Some(cap),
+                    VirtioPciCapType::IsrCfg => self.isr_cfg = Some(cap),
+                    VirtioPciCapType::DeviceCfg => self.device_cfg = Some(cap),
+                    _ => {}
+                }
+            }
+
+            if next_ptr == cap_ptr {
+                break;
+            }
+            cap_ptr = next_ptr;
+        }
+
+        Ok(())
+    }
+
+    /// Calculate the notify register address for a given queue index and notify offset.
+    pub fn compute_notify_offset(
+        &self,
+        queue_notify_off: u16,
+    ) -> Result<(u8, u64), TransportError> {
+        let notify = self.notify_cfg.ok_or(TransportError::MissingNotifyCfg)?;
+        let mult = notify.notify_off_multiplier.unwrap_or(0);
+        let offset = (notify.offset as u64)
+            .checked_add(
+                (queue_notify_off as u64)
+                    .checked_mul(mult as u64)
+                    .ok_or(TransportError::DeviceError)?,
+            )
+            .ok_or(TransportError::DeviceError)?;
+        Ok((notify.bar, offset))
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// C-11 Gated MMIO Surface: PCI Config Space & BAR Register Accessors
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[cfg(feature = "pci-program")]
+pub mod mmio {
+    use super::*;
+    use crate::mm::address::DIRECT_MAP_OFFSET;
+
+    /// Read an 8-bit value from a mapped BAR register.
+    #[inline]
+    pub fn read_bar8(bar_base_phys: u64, offset: u32) -> u8 {
+        let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *const u8;
+        unsafe { core::ptr::read_volatile(virt) }
+    }
+
+    /// Write an 8-bit value to a mapped BAR register.
+    #[inline]
+    pub fn write_bar8(bar_base_phys: u64, offset: u32, val: u8) {
+        let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *mut u8;
+        unsafe { core::ptr::write_volatile(virt, val) }
+    }
+
+    /// Read a 16-bit value from a mapped BAR register.
+    #[inline]
+    pub fn read_bar16(bar_base_phys: u64, offset: u32) -> u16 {
+        let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *const u16;
+        unsafe { core::ptr::read_volatile(virt) }
+    }
+
+    /// Write a 16-bit value to a mapped BAR register.
+    #[inline]
+    pub fn write_bar16(bar_base_phys: u64, offset: u32, val: u16) {
+        let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *mut u16;
+        unsafe { core::ptr::write_volatile(virt, val) }
+    }
+
+    /// Read a 32-bit value from a mapped BAR register.
+    #[inline]
+    pub fn read_bar32(bar_base_phys: u64, offset: u32) -> u32 {
+        let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *const u32;
+        unsafe { core::ptr::read_volatile(virt) }
+    }
+
+    /// Write a 32-bit value to a mapped BAR register.
+    #[inline]
+    pub fn write_bar32(bar_base_phys: u64, offset: u32, val: u32) {
+        let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *mut u32;
+        unsafe { core::ptr::write_volatile(virt, val) }
+    }
+
+    /// Read a 64-bit value from a mapped BAR register (two 32-bit reads).
+    #[inline]
+    pub fn read_bar64(bar_base_phys: u64, offset: u32) -> u64 {
+        let low = read_bar32(bar_base_phys, offset);
+        let high = read_bar32(bar_base_phys, offset + 4);
+        (low as u64) | ((high as u64) << 32)
+    }
+
+    /// Write a 64-bit value to a mapped BAR register (two 32-bit writes).
+    #[inline]
+    pub fn write_bar64(bar_base_phys: u64, offset: u32, val: u64) {
+        write_bar32(bar_base_phys, offset, val as u32);
+        write_bar32(bar_base_phys, offset + 4, (val >> 32) as u32);
+    }
+
+    /// Read device status register from common config.
+    pub fn get_device_status(bar_base: u64, common_offset: u32) -> u8 {
+        read_bar8(bar_base, common_offset + 20)
+    }
+
+    /// Write device status register to common config.
+    pub fn set_device_status(bar_base: u64, common_offset: u32, status: u8) {
+        write_bar8(bar_base, common_offset + 20, status);
+    }
+
+    /// Reset the VirtIO device (write status = 0).
+    pub fn reset_device(bar_base: u64, common_offset: u32) {
+        set_device_status(bar_base, common_offset, 0);
+    }
+
+    /// Read 64-bit device feature bits.
+    pub fn read_device_features(bar_base: u64, common_offset: u32) -> u64 {
+        write_bar32(bar_base, common_offset, 0); // select low 32 bits
+        let low = read_bar32(bar_base, common_offset + 4);
+        write_bar32(bar_base, common_offset, 1); // select high 32 bits
+        let high = read_bar32(bar_base, common_offset + 4);
+        (low as u64) | ((high as u64) << 32)
+    }
+
+    /// Write 64-bit driver feature bits.
+    pub fn write_driver_features(bar_base: u64, common_offset: u32, features: u64) {
+        write_bar32(bar_base, common_offset + 8, 0); // select low 32 bits
+        write_bar32(bar_base, common_offset + 12, features as u32);
+        write_bar32(bar_base, common_offset + 8, 1); // select high 32 bits
+        write_bar32(bar_base, common_offset + 12, (features >> 32) as u32);
+    }
+
+    /// Select queue index and read its maximum size.
+    pub fn select_queue(bar_base: u64, common_offset: u32, queue_idx: u16) -> u16 {
+        write_bar16(bar_base, common_offset + 22, queue_idx);
+        read_bar16(bar_base, common_offset + 24)
+    }
+
+    /// Program queue configuration: size, descriptors, avail, used addresses, and enable.
+    pub fn setup_queue(
+        bar_base: u64,
+        common_offset: u32,
+        queue_idx: u16,
+        queue_size: u16,
+        desc_iova: u64,
+        avail_iova: u64,
+        used_iova: u64,
+    ) -> u16 {
+        write_bar16(bar_base, common_offset + 22, queue_idx);
+        write_bar16(bar_base, common_offset + 24, queue_size);
+        write_bar64(bar_base, common_offset + 32, desc_iova);
+        write_bar64(bar_base, common_offset + 40, avail_iova);
+        write_bar64(bar_base, common_offset + 48, used_iova);
+        write_bar16(bar_base, common_offset + 28, 1); // enable queue
+        read_bar16(bar_base, common_offset + 30) // return queue_notify_off
+    }
+
+    /// Notify device that queue `queue_idx` has new available descriptors.
+    pub fn notify_queue(notify_bar_base: u64, notify_offset: u64, queue_idx: u16) {
+        let virt = (notify_bar_base + notify_offset + DIRECT_MAP_OFFSET) as *mut u16;
+        unsafe { core::ptr::write_volatile(virt, queue_idx) }
+    }
+
+    /// Read and acknowledge ISR status (INTx/polling).
+    pub fn read_isr_status(isr_bar_base: u64, isr_offset: u32) -> u8 {
+        read_bar8(isr_bar_base, isr_offset)
+    }
+}
