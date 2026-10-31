@@ -1,0 +1,9 @@
+{
+  "id": "F-U85-SOURCE-GUARD-1",
+  "severity": "n",
+  "head": "8a622a56d1fdab8f6ffccfa05493ce16455bd4b4",
+  "passed": 695,
+  "failed": 1,
+  "old_binary_sha256": "621a40a6d28ac02165be086027d627863997abb675a7810ccf80499fbb71cdc2",
+  "scope": "Final source control still expected value-pattern call spellings. Preview stack correction now borrows the provider-resident payload and explicitly copies the accepted variant into the same provider-owned Browser/Workspace methods. Existing single-renderer and no-I/O-in-paint assertions remain; no production or native-pinned file changes, no additional exclusion. Original failing receipt, output, guard and compiled binary retained."
+}

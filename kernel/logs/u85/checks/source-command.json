@@ -241,13 +241,13 @@
     "r_pmint_r1_corr::tests::f_pmint4_inverted_window_refused",
     "track_u8::tests::u8_version_vb1_max_of_intersection"
   ],
-  "head": "bf90bc35a2ed83ed8cfd7c7066e8c9014650b74d",
+  "head": "6f7d20c108136146d6ab3622ca71ff42b5f088d3",
   "dirty": false,
-  "started": "2026-10-25T09:38:36.308515+00:00",
+  "started": "2026-10-25T10:27:55.719919+00:00",
   "fresh_compilation": true,
   "registry_sha256": "7b21f960a5c76607cc14c8dc924d6b424ff9a92ab186de23d3566a4a2607c82f",
   "exit": 0,
-  "finished": "2026-10-25T09:40:47.409535+00:00",
-  "binary_sha256": "621a40a6d28ac02165be086027d627863997abb675a7810ccf80499fbb71cdc2",
+  "finished": "2026-10-25T10:30:01.924299+00:00",
+  "binary_sha256": "239960fc824d2254a50e059c5c1446859899330cdf3c6645de69d5cb396a2f11",
   "compiled_test_cases": 16217
 }
