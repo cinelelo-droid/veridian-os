@@ -1,0 +1,8 @@
+In file included from tools/linux-guest/src/w25-sig-uart.h:25,
+                 from tools/linux-guest/src/w25-sig-init.c:44:
+tools/linux-guest/src/w25-proc-uart.h:214:13: warning: ‘w25_nanosleep’ defined but not used [-Wunused-function]
+  214 | static long w25_nanosleep(long sec, long nsec)
+      |             ^~~~~~~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:191:13: warning: ‘w25_execve’ defined but not used [-Wunused-function]
+  191 | static long w25_execve(const char *path, char *const *argv,
+      |             ^~~~~~~~~~

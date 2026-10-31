@@ -1,0 +1,67 @@
+paired suite-failed diff -- rev/w25-memfd-seal vs base @f5e418750
+================================================================
+method (verbatim commands, run SEQUENTIALLY from /tmp, separate
+CARGO_TARGET_DIRs; FAILED-name sets extracted by
+`grep -E '^test .* FAILED$' | sed 's/^test //; s/ FAILED$//' | sort -u`,
+then `comm -23/-13`):
+
+  base leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/wt-rev-w25-memfd-seal-base \
+      CARGO_TARGET_DIR=/tmp/rev-w25-memfd-seal-base-target \
+      cargo test --manifest-path \
+      /home/ubuntu/wt-rev-w25-memfd-seal-base/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+    -> test result: FAILED. 10633 passed; 781 failed; 19 ignored
+       (finished in 74.41s)
+    base worktree: /home/ubuntu/wt-rev-w25-memfd-seal-base @f5e418750
+    detached (the merge tip; the lane's own worktree sits ON this
+    commit plus the review deliverables).
+
+  head leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-memfd-seal \
+      CARGO_TARGET_DIR=/tmp/rev-w25-memfd-seal-head-target \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-rev-w25-memfd-seal/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+    -> test result: FAILED. 10643 passed; 793 failed; 19 ignored
+       (finished in 73.74s)
+    head worktree: rev/w25-memfd-seal lane branch (committed head).
+
+HEALED (red at base, green at head): 0
+
+NEWLY-RED (green/absent at base, red at head): 12, classified:
+
+  - expected-red defect_* pins x5 (authored by this review; they
+    assert the FIXED states of F-W25MD-REV-1..5 against the merged
+    defect surface -- red until a corr lane heals):
+      r_rev_w25_memfd_seal::tests::defect_m_w25md_rev1_ini_emits_before_check ...
+      r_rev_w25_memfd_seal::tests::defect_m_w25md_rev2_seal_scope_misdescribed ...
+      r_rev_w25_memfd_seal::tests::defect_n_w25md_rev3_sidecar_init_size_wrong ...
+      r_rev_w25_memfd_seal::tests::defect_n_w25md_rev4_foreign_census_claim_overbroad ...
+      r_rev_w25_memfd_seal::tests::defect_n_w25md_rev5_unexercised_surface_unnamed ...
+
+  - tip-diff record-scope class x7 (these pins run
+    `git merge-base HEAD origin/wave1/integration` +
+    `git diff --name-only <base>` on whatever branch hosts the
+    suite and assert the lane delta is ONLY their own declared
+    files -- every later lane's own deliverables trip them
+    identically; they self-heal at tip once the lane merges.
+    The impl lane's own sidecar documents the same class x29
+    (its tools/vmm_smoke bytes also tripped the production-scope
+    variants; a rev lane authors zero production bytes so only
+    the record-surfaces variant trips here):
+      r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only ...
+      r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only ...
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only ...
+      r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only ...
+      r_corr_w25_splice::tests::corr_scope_record_surfaces_only ...
+      r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only ...
+      r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only ...
+
+CI: tcg-boot-smoke systemic billing red, identical on
+  merged siblings. The two already-red corr_scope variants
+  (posix_mq, pthread -- their `tools` assert_eq demands their
+  own persona delta which only exists on their own branch) are
+  base-carried, identical on both legs.

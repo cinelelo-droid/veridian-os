@@ -1,0 +1,155 @@
+TIMESTAMP
+  2026-10-05 (rev-w25-sysv-msq lane day)
+
+RUNNER
+  Devin session -- hostile review lane; authored deliverables
+  only (docs/reviews, pin file, evidence dir, TRACK-U row,
+  lib.rs admits, .gitignore negations, this sidecar).
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes.
+
+BASE
+  detached worktree at 728154184 -- the live integration
+  tip this lane branched from (feat/w25-sysv-msq merged
+  onto wave1/integration at e2a359498, parents 5ec3f3167 /
+  4e5ef6f64; post-merge integrator heal 01789650c
+  re-aimed stage_span live literals 4041/4042 -> 4043 for
+  the fused msq+syslog re-measure and re-committed one
+  stale-side defect on r_corr_w25_posix_mq -- F-W25MSQ-REV-2;
+  lane-scope merge window e2a359498^1..e2a359498 = 13
+  files, prod delta exactly: init/src/loader.rs (provenance
+  fold into an already-4042 limit line),
+  tools/linux-guest/pack-w25-sysvmsq-initramfs.sh,
+  tools/linux-guest/src/w25-sysvmsq-init.c,
+  tools/linux-guest/src/w25-sysvmsq-uart.h,
+  vmm_smoke/src/linux_leg.rs + the claims/bookkeeping
+  surfaces -- the remaining entries are the lane's own
+  carrier/sidecar/pin/doc/TRACK-U/.gitignore bytes).
+
+BRANCH
+  rev/w25-sysv-msq (off 728154184)
+
+PR
+  base wave1/integration -- opened at lane end; no merge.
+
+VERDICT
+  REVISE -- 0 critical / 0 major / 1 minor / 1 notes.
+  Full findings: docs/reviews/REVIEW-W25-SYSV-MSQ.md.
+
+HOSTILE METHOD
+  Every claim of the lane's deliverables re-derived from
+  the committed carrier bytes, not the prose: all
+  twenty-three w25sm/w25sn marks + the w25sm census
+  re-extracted verbatim at the carrier's own 1-based line
+  numbers (sha256
+  c0543c63d4fc20aed145af196dbf4d3e0bb6fbd32d3f8d383c952d147e83659c,
+  122,735 lines); each census field recounted against the
+  raw marks; every decode recomputed (qnum/cbytes at
+  +80/+72, lspid/lrpid at +96/+100, ctime at +64 of the
+  real 120-byte msqid64_ds, -7=-E2BIG, -42=-ENOMSG,
+  -43=-EIDRM, -22=-EINVAL x2, st=00000900->xst 9,
+  st=00000800->xst 8, nr=70=sys_msgrcv); syscall numbers
+  + IPC constants re-checked against the x86_64 uapi
+  table; the emit-then-check ordering of every counted
+  stage read line by line (emit-after-check holds
+  everywhere -- the F-W25SE-REV-2 class not repeated);
+  the go/ack serialization + the /proc/<pid>/syscall
+  blocked-wait proof re-proven at code level AND wire
+  level; the 23 census arms audited at both uart sites
+  (ZERO fail-exclusion guards -- none possible under the
+  `fail`-between-prefix-and-stage form); the gcc gate
+  claim re-run as a real -Os -Wall -Wextra compile
+  (exactly 2 -Wunused-function warnings); the FEATURED
+  union ELF rebuilt and PT_LOAD page-spans re-measured
+  (138 = 113+14+11, demand 155); merge window enumerated
+  file-by-file for production bytes (zero outside
+  declared surfaces) and the heal's 26-file diff read
+  line by line (F-2 found); the uncounted hush chain
+  enumerated against persona emit order (F-1 found);
+  negative space scanned (zero fail marks, vec=0xd
+  absent, vec census re-derived: exact `vec=0xe ` = 6
+  (5 x HYP w16-del + 1 x w15-excd :41842), `vec=0xec`
+  = 87 (w16-del 58 + w17 dup/demote 13 + w10-inject 16),
+  teardown last); doc, TRACK-U row, sidecar, and .gitignore
+  audited field-by-field.
+
+REVIEW INVOCATION
+  cat the lane's claims, then prove each or break it:
+  parse carrier verbatim -> census field recount ->
+  msgctl/decode + wait4 arithmetic -> emit-order + go/ack
+  + /proc-syscall-poll audit -> ABI + pack/gcc gate
+  re-run -> stage_span ELF re-measure + merge-scope audit
+  (incl. the integrator heal's 26 sibling pin diffs) ->
+  TRACK-U/.gitignore/sidecar consistency -> SOUND|REVISE
+  + defect_* pins.
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-SYSV-MSQ.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_sysv_msq.rs --
+    15 tests: 13 green re-derivation pins + 2 defect_*
+    pins asserting FIXED states (expected-red until corr).
+  * kernel/logs/rev-w25-sysv-msq/ --
+    evidence-slices.log (verbatim needle extractions),
+    source-audit.log (mechanism anchors),
+    suite-failed-diff.txt (paired FAILED-name comm diff).
+  * kernel/logs/solo-integration/rev-w25-sysv-msq.cmd.txt
+    -- this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the
+    `| w25-sysv-msq-rev |` END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS
+    insert + pair-adjacent ROWS insert + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-sysv-msq/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes
+    authored; ZERO impl-pin/doc/sidecar edits.
+
+GATES
+  * host pin suite: paired base-vs-head below.
+  * bash tools/check-abi-freeze.sh -- PASS.
+  * cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console -- clean (ELF rebuilt for the
+    PT_LOAD re-measure; sha256 env-dependent, the
+    page-span is the portable claim).
+  * rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_rev_w25_sysv_msq.rs --
+    clean (--check zero-diff).
+  * US-ASCII on all authored bytes.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  detached worktree @728154184:
+    test result: FAILED. 10470 passed; 724 failed; 19
+      ignored; 0 measured; 0 filtered out; 50.17s
+  head  detached worktree @<lane tip>:
+    test result: FAILED. 10483 passed; 726 failed; 19
+      ignored; 0 measured; 0 filtered out; 58.22s
+  head-only (new red): exactly the lane's two defect_*
+    pins -- defect_n_w25sm_rev1_hush_first_mark_misnamed,
+    defect_m_w25sm_rev2_heal_live_literal_recommitted --
+    expected-red by design until a corr lane.
+    (+13 passed = the 13 new green re-derivation pins.)
+    Carried-red (in the base fail set too, NOT new):
+    r_corr_w25_posix_mq::corr_rev2_stale_needle_not_live
+    + corr_scope_record_surfaces_only (the F-2 site),
+    r_rev_w25_posix_mq::defect_m_w25mq_rev2_am32_stale_needle_is_live,
+    r_audit_merge34::{defect_states_verbatim,
+    live_literal_provenance_documented, merge_unions_verified}.
+  healed (base-red -> head-green): none.
+  full diff: kernel/logs/rev-w25-sysv-msq/suite-failed-diff.txt
+
+RESIDUALS (named, out of scope)
+  * F-W25MSQ-REV-1 (n): the uncounted hush chain is
+    misordered + under-disclosed -- `w25nz printk-mute`
+    (:43187, mangled to `w25ncz prhintk-omute`) precedes
+    the :44359 `w25nz echo-off` that TRACK-U calls "the
+    first hush mark"; no surface names :43187.
+  * F-W25MSQ-REV-2 (m, integrator-owned): heal 01789650c
+    re-committed F-W25SE-REV-4(b) in
+    r_corr_w25_posix_mq::corr_rev2 -- `matches("limit:
+    4043")==0` on the live literal + a 4038 stale-side
+    needle left behind by the same heal's honest 4042
+    am32 re-aim. Already carried-red at tip.
+  * The `w25sm done` census and the leg machinery are the
+    lane's own declared test domain (vmm_smoke); the
+    production bytes of the merge are exactly the
+    persona trio + the pack script + the loader
+    provenance fold.

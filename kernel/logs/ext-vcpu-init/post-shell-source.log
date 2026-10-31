@@ -1,0 +1,123 @@
+ init/src/loader.rs                                 |  11 +-
+ .../linux-guest/pack-w25-guest-shell-initramfs.sh  | 134 ++++++++++++++
+ tools/linux-guest/src/w25-shell-init.c             | 178 +++++++++++++++++++
+ vmm_smoke/src/linux_leg.rs                         | 194 +++++++++++++++++++++
+ 4 files changed, 516 insertions(+), 1 deletion(-)
+diff --git a/vmm_smoke/src/linux_leg.rs b/vmm_smoke/src/linux_leg.rs
+index 3d683097c..f8133db4a 100644
+--- a/vmm_smoke/src/linux_leg.rs
++++ b/vmm_smoke/src/linux_leg.rs
+@@ -10654,6 +10654,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
+                 break;
+             }
+             smp.observe(vm_cptr, &lapic);
++            smp.solicit_warm(vm_cptr, &mut lapic);
+             smp.step(&gmap, &mut hpet, &mut ioapic, vcpu_cptr, &mut lapic);
+             if smp.complete() {
+                 break;
+[package]
+name = "vmm_smoke"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[features]
+ext-smp-ipi = []
+w22-virtio-console = []
+
+[dependencies]
+libveridian = { path = '../libveridian' }
+
+[profile.release]
+panic = "abort"
+lto = true
+opt-level = "s"
+    local features="$1"
+    local vmm_args=()
+    if [[ -n "${VMM_SMOKE_FEATURES:-}" ]]; then
+        vmm_args=(--features "$VMM_SMOKE_FEATURES")
+        log "[BUILD] VMM_SMOKE_FEATURES=$VMM_SMOKE_FEATURES"
+    fi
+    local cargo_target="${CARGO_TARGET_DIR:-$project_root/target}"
+    log "[BUILD] Building vmm_smoke (${build_mode})"
+    with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+        cargo build -p vmm_smoke --target x86_64-unknown-none "${release_args[@]}" "${vmm_args[@]}"
+
+    local target_dir="$cargo_target/x86_64-unknown-none/${build_mode}"
+    local uefi_dir="$cargo_target/x86_64-unknown-uefi/${build_mode}"
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/crates/microtensor-core/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/roottask/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/provider_svc/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/roottask_exit/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/ipc_timeout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/ipc_copyout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/vmm_smoke/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/tcg_driver/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+   Compiling scopeguard v1.2.0
+   Compiling veridian-shared v0.1.0 (/home/ubuntu/repos/veridian-os/shared)
+   Compiling lock_api v0.4.14
+   Compiling spinning_top v0.2.5
+   Compiling linked_list_allocator v0.10.6
+   Compiling libveridian v0.1.0 (/home/ubuntu/repos/veridian-os/libveridian)
+   Compiling vmm_smoke v0.1.0 (/home/ubuntu/repos/veridian-os/vmm_smoke)
+debug_assertions
+feature="ext-smp-ipi"
+fmt_debug="full"
+overflow_checks
+panic="abort"
+relocation_model="pic"
+target_abi=""
+target_arch="x86_64"
+target_endian="little"
+target_env=""
+target_feature="fxsr"
+target_feature="x87"
+target_has_atomic
+target_has_atomic="16"
+target_has_atomic="32"
+target_has_atomic="64"
+target_has_atomic="8"
+target_has_atomic="ptr"
+target_has_atomic_load_store
+target_has_atomic_load_store="16"
+target_has_atomic_load_store="32"
+target_has_atomic_load_store="64"
+target_has_atomic_load_store="8"
+target_has_atomic_load_store="ptr"
+target_has_atomic_primitive_alignment="16"
+target_has_atomic_primitive_alignment="32"
+target_has_atomic_primitive_alignment="64"
+target_has_atomic_primitive_alignment="8"
+target_has_atomic_primitive_alignment="ptr"
+target_has_reliable_f128
+target_has_reliable_f16
+target_has_reliable_f16_math
+target_has_threads
+target_object_format="elf"
+target_os="none"
+target_pointer_width="64"
+target_vendor="unknown"
+ub_checks
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.78s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

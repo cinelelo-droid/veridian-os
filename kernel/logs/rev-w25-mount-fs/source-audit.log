@@ -1,0 +1,147 @@
+=== rev-w25-mount-fs source audit -- mechanism anchors (line refs @ d2bac3491)
+
+--- pack-w25-mount-initramfs.sh: REAL ext2 writer (no mkfs/mtools) ---
+16:# type-0x83 entry at LBA 128..2047, and inside it a hand-built
+61:# 1 MiB = 2048 sectors. Sector 0: MBR (0x55AA + one type-0x83
+72:    b += bytes((0x40 + (i & 0x3f)) for i in range(8, n))
+80:NBLOCKS = 960
+82:ITABLE = 8                     # inode-table blocks (64 x 128B)
+83:B_BMAP, B_IMAP, B_ITAB = 3, 4, 5
+87:FREE_BLOCKS = NBLOCKS - USED_BLOCKS
+89:fs = bytearray(NBLOCKS * BLK)
+95:# reads the 0xEF53 magic at fs+1024+56 off the live backing.
+98:    (0x00, NINODES), (0x04, NBLOCKS), (0x08, 0),
+102:    (0x40, 0x66000000), (0x44, 0), (0x48, 0), (0x4C, 1),
+108:p16(sb + 0x38, 0xEF53)         # s_magic
+114:p16(sb + 0x58, 128)            # s_inode_size
+121:p32(gd + 0, B_BMAP); p32(gd + 4, B_IMAP); p32(gd + 8, B_ITAB)
+127:    fs[B_BMAP * BLK + i // 8] |= 1 << (i % 8)
+181:# Sector 0 MBR: 0x55AA + partition 1 (type 0x83 Linux, LBA 128,
+183:img[510] = 0x55; img[511] = 0xAA
+186:img[446 + 4] = 0x83            # type: Linux
+191:tag = b"VERIDIAN-W25-MNTFS"
+
+--- no external formatter invoked ---
+1
+158:# ino 11: lost+found -- the mkfs-conventional empty dir
+
+--- w25-mount-init.c: syscall door + mount path ---
+7: *   /dev/vda1 (the MBR type-0x83 partition at LBA 128 inside
+10: *   mount("/dev/vda1", "/mnt", "ext4", MS_RDONLY) ->
+11: *   /proc/mounts cross-check -> open("/mnt/hello.txt") ->
+17: *   re-open MUST fail ENOENT (the name now resolves on the
+44:#define W25_SYS_fstat      5
+45:#define W25_SYS_getdents64 217
+46:#define W25_SYS_umount2    166
+52:#define W25_MS_RDONLY 1
+90:    return w25_sc2(W25_SYS_fstat, (unsigned long)fd,
+96:    return w25_sc3(W25_SYS_getdents64, (unsigned long)fd,
+100:static long w25_umount2(const char *target, unsigned long flags)
+102:    return w25_sc2(W25_SYS_umount2, (unsigned long)target,
+135:    m_e |= (w25_mount("devtmpfs", "/dev", "devtmpfs", 0) != 0) * 1;
+136:    m_e |= (w25_mount("proc", "/proc", "proc", 0) != 0) * 2;
+137:    m_e |= (w25_mount("sysfs", "/sys", "sysfs", 0) != 0) * 4;
+286:    /* Partition-scan wait: /dev/vda1 appears only when the
+288:     * attempted before the scan lands earns a false ENOENT, so
+294:            dfd = w25_open("/dev/vda1", O_RDONLY | W25_O_NOFOLLOW,
+313:                "/sys/block/vda/vda1/dev",
+314:                "/sys/block/vda/vda1/start",
+315:                "/sys/block/vda/vda1/size",
+344:    mnt_rc = w25_mount("/dev/vda1", "/mnt", "ext4", W25_MS_RDONLY);
+349:        /* /proc/mounts cross-check: the kernel's own mount
+351:        long mrc = mf_slurp("/proc/mounts", mbuf, sizeof mbuf);
+353:            const char *want = "/dev/vda1 /mnt ext4 ro";
+509:        rc = w25_umount2("/mnt", 0);
+514:         * NOT resolve (ENOENT on the cpio rootfs). An open
+102:static inline long w25_sc5(long nr, unsigned long a1, unsigned long a2,
+130:#define W25_SYS_mount      165
+182:    return w25_sc5(W25_SYS_mount, (unsigned long)src,
+
+--- emit machinery: prefix + per-stage emit sites ---
+19: *   a fake mount could not produce) -> `w25mf done ok=1` ->
+171:static void mf_kv(struct w25_ln *ln, const char *kv)
+173:    w25_ln_str(ln, "veridian-ldd guest: w25mf ");
+178:static void mf_rc(struct w25_ln *ln, const char *stage, long rc)
+180:    mf_kv(ln, stage);
+282:    mf_kv(&ln, "init pid=");
+302:        mf_kv(&ln, "pwait tries=");
+331:            mf_kv(&ln, "p1 dev=");
+345:    mf_rc(&ln, "mnt", mnt_rc);
+365:        mf_kv(&ln, "mtab hit=");
+371:        mf_rc(&ln, "opn", fd);
+382:            mf_rc(&ln, "rd", rc);
+386:                w25_ln_str(&ln, " first=");
+400:            mf_rc(&ln, "stt", rc);
+452:                mf_rc(&ln, "den", drc);
+461:                mf_rc(&ln, "den", dfd);
+475:                mf_rc(&ln, "r2", rc);
+483:                mf_rc(&ln, "r2", f2);
+499:        mf_kv(&ln, "cmp ok=");
+510:        mf_rc(&ln, "umn", rc);
+520:            mf_rc(&ln, "post", 0);
+522:            mf_rc(&ln, "post", fd);
+529:    mf_kv(&ln, "done ok=");
+
+--- linux_leg.rs: census machinery ---
+241:    /// re-resolved for `VSPACE_MAP_FRAME`). `u64::MAX` = none. Reads
+268:            hole_gpa: u64::MAX,
+633:        .unwrap_or(u64::MAX),
+674:        let mut irq = u64::MAX;
+675:        let mut md = u64::MAX;
+676:        let mut act = u64::MAX;
+677:        let mut ks = u64::MAX;
+678:        let mut hirq = u64::MAX;
+679:        let mut hwirq = u64::MAX;
+680:        let mut st = u64::MAX;
+681:        let mut st2 = u64::MAX;
+682:        let mut kp = u64::MAX;
+683:        let mut ah = u64::MAX;
+684:        let mut did = u64::MAX;
+685:        let mut cb = u64::MAX;
+686:        let mut nx = u64::MAX;
+687:        let mut nm = u64::MAX;
+688:        let mut mpv = u64::MAX;
+689:        let mut nm2 = u64::MAX;
+690:        let mut nm3 = u64::MAX;
+691:        let mut nm4 = u64::MAX;
+692:        let mut mb = u64::MAX;
+693:        let mut mbg = u64::MAX;
+694:        let mut mi = u64::MAX;
+695:        let mut phw = u64::MAX;
+703:            let mut msi_val = u64::MAX;
+710:                        .unwrap_or(u64::MAX);
+714:                        .unwrap_or(u64::MAX);
+724:                    .unwrap_or(u64::MAX);
+745:                        .unwrap_or(u64::MAX);
+773:                    .unwrap_or(u64::MAX);
+776:                    .unwrap_or(u64::MAX);
+781:                        .unwrap_or(u64::MAX);
+785:                    .unwrap_or(u64::MAX);
+788:                    .unwrap_or(u64::MAX);
+792:                        .unwrap_or(u64::MAX);
+811:                    .unwrap_or(u64::MAX);
+823:                        .unwrap_or(u64::MAX);
+827:                            .unwrap_or(u64::MAX);
+831:                        .unwrap_or(u64::MAX);
+835:                            .unwrap_or(u64::MAX);
+843:                            .unwrap_or(u64::MAX);
+902:    let rt0 = gmap.read_u64(0x1000_2008).unwrap_or(u64::MAX);
+903:    let rt1 = gmap.read_u64(0x1000_2018).unwrap_or(u64::MAX);
+1357:        && *p.first_user_rip != u64::MAX
+
+--- line() fold call sites (must be exactly 2) ---
+2
+
+--- independent verification (this box, /tmp rebuild) ---
+file: Linux rev 1.0 ext2 filesystem data, UUID=00010203-0405-0607-0809-0a0b0c0d0e0f, volume name "veridian-w25mf"
+debugfs stats parsed: 960 blocks, 128 inodes, inode size 128, first block 1, first inode 11
+debugfs cat: hello.txt == 8B tag W25MFH01 + 0x40+(i&0x3f) fill, byte-exact
+debugfs cat: inner.bin == 8B tag W25MFI01 + fill, byte-exact
+e2fsck -fn: NOT clean (free-count off-by-one + bitmap tail padding unset) -- F-W25MF-REV-4
+mke2fs -t ext2 same-size reference: e2fsck-clean
+
+--- finding anchors ---
+F-W25MF-REV-2: sidecar line 42 cites :109897; carrier last line is :109894
+42:  :109897 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+F-W25MF-REV-3: literal emit at w25-mount-init.c:
+346:    w25_ln_str(&ln, "dev=vda1 fstype=ext4 ro=1");

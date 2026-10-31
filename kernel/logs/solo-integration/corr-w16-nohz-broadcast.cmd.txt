@@ -1,0 +1,194 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    repo checkout /home/ubuntu/repos/veridian-os
+           (corr head branched off origin/wave1/integration
+           tip 07dbf3ab8 -- the merge carrying
+           rev/w16-nohz-broadcast: review doc + 6 defect pins)
+BASE:      wave1/integration @07dbf3ab8 (= impl PR #214 merged
+           at 7a6d7aa29 + review PR #215 merge)
+BRANCH:    corr/w16-nohz-broadcast (lane corr-w16-nohz-broadcast)
+COMMITS:   (see git log corr/w16-nohz-broadcast)
+PR:        base wave1/integration, title
+           `corr-w16-nohz-broadcast: close all 6 findings of
+           rev-w16-nohz-broadcast`
+VERDICT:   CLOSED -- all 6 findings of rev-w16-nohz-broadcast
+           (docs/reviews/REVIEW_W16_NOHZ_BROADCAST.md, REVISE
+           0c/1M/1m/4n) closed; all 6 `defect_*_w16nb_rev*` pins
+           flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w16_nohz_broadcast.rs
+           and zero edits to the review doc's findings
+           (append-only corrective addendum, six CLOSED rows).
+
+SCOPE
+ - kernel/src/vm.rs (F-W16NB-REV-1):
+   * `VmmError::InjectOccupied` (maps SYS_ERR_VM_INVALID,
+     "interrupt inject slot occupied").
+   * `inject_interrupt` refuses on `pending_vector.is_some()`.
+   * `inject_interrupt_vcpu` refuses on the backend's occupied
+     slot in every arm (staged_inject on ModelOnly/VMX; a still
+     -armed V_IRQ read via the VMCB on SVM, fail closed).
+   * `inject_pending` + `inject_occupied` occupancy readers.
+ - kernel/src/cap/space.rs (F-W16NB-REV-1):
+   * `vm_inject_interrupt` runs a pure occupancy pre-pass under
+     the held latch set BEFORE any write: Vm pending_vector +
+     `inject_occupied` per latched vCPU; occupied -> Err, atomic,
+     no partial write. The door's pinned shape holds (one
+     `.lock()`, one `inject_interrupt_vcpu(`, latch < write).
+ - kernel/src/arch/x86_64/svm.rs (F-W16NB-REV-1):
+   * `VmcbPage::read_int_control` (VMCB_CONTROL_INT_CTL 0x060) --
+     the V_IRQ occupancy read.
+ - kernel/src/arch/x86_64/vmxrun.rs (F-W16NB-REV-2..5):
+   * `deferred_ext = ty == 0 && intst & 0b0100 == 0` set in the
+     defer arm before the latch write; the window RMW arms only
+     while it holds and clears the bit otherwise (deferred NMI /
+     exception / SMI-blocked ext-int stay latched unarmed).
+   * `vmread_field(0x4824)` defaults `u64::MAX` (fail closed ->
+     defer); `vmread_field(0x4002)` via `if let Ok(proc)` skips
+     the RMW on error.
+   * Comment cites the 26.3.1.5 checks section (26.6.1 for the
+     field semantics); `intst & 0b0111 == 0` named an
+     intentional superset of the checks table.
+ - vmm_smoke/src/linux_leg.rs (F-W16NB-REV-1, test-domain):
+   * both service drains converted pop-then-commit ->
+     peek/commit/`take_pending`; a visible refusal keeps the
+     source latched for the next pass. w11_injects /
+     w13_pic_injects now count commit attempts.
+ - docs/tracku/W16_NOHZ_BROADCAST.md + docs/adr/W16_NOHZ_BROADCAST.md:
+   26.3.1.5 cites (F-4), superset scope wording (F-5), the
+   UNRETIRED hlt vs unexecuted boundary-instruction split (F-6),
+   arm-conditioned-on-ext-int wording (F-2).
+ - kernel/tests/r01a-host/src/r_corr_w16_nohz_broadcast.rs
+   (new, 11 tests) + lib.rs x3 admits (sorted MODS insert after
+   `r_corr_w15_syscall_delivery`, sorted ROWS insert after
+   `| corr-w15-syscall-delivery |`, END decl).
+ - docs/reviews/REVIEW_W16_NOHZ_BROADCAST.md: append-only
+   corrective addendum (findings byte-stable, each CLOSED).
+ - docs/tracku/W16_NOHZ_BROADCAST_CORR.md (corr lane record).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row
+   `| corr-w16-nohz-broadcast |` (629->630).
+
+FINDINGS CLOSED
+ - F-W16NB-REV-1 (M) -> defect_m_w16nb_rev1_commit_clobbers_
+   deferred GREEN: `InjectOccupied`/`is_some()`/`Occupied`
+   present across the door + vm_inj + vcpu_inj regions; the
+   commit refuses visibly before any write instead of
+   overwriting a latched vector post-debit.
+ - F-W16NB-REV-2 (m) -> defect_m_w16nb_rev2_window_arm_ext_int_
+   only GREEN: the `if caps.int_window {`..`vmwrite_field(0x4016`
+   window carries `deferred_ext` -- the arm is conditioned on
+   the deferred event's type.
+ - F-W16NB-REV-3 (n) -> defect_n_w16nb_rev3_vmread_defaults_fail_
+   closed GREEN: `unwrap_or(0)` gone from both reads (u64::MAX
+   intst defer / Ok-gated RMW).
+ - F-W16NB-REV-4 (n) -> defect_n_w16nb_rev4_sdm_cite_checks_
+   section GREEN: `26.3.1.5` present in LANE_DOC + ADR +
+   VMXRUN.
+ - F-W16NB-REV-5 (n) -> defect_n_w16nb_rev5_mask_typed_or_scoped
+   GREEN: `reject every injected event` absent; the mask is
+   named an intentional superset.
+ - F-W16NB-REV-6 (n) -> defect_n_w16nb_rev6_boundary_instruction_
+   wording GREEN: `it retires the boundary instruction` absent;
+   the shadowed hlt (UNRETIRED) and the unexecuted boundary
+   instruction are named separately.
+
+EXPECTED-RED (sibling drift, integrator-owned, listed not chased)
+ - r_rev_w16_nohz_broadcast::zero_production_bytes -- flips red
+   BY DESIGN once this lane commits: a corr lane must edit
+   kernel/src to close M/m findings (the pin's own contract:
+   the review file is frozen, the production diff is the
+   mechanism).
+ - Frozen sibling pins asserting the PRE-FIX shape, red by
+   design at this lane's mechanism edits (verified against the
+   base run's sorted FAILED diff, lane-only flips):
+   * r_rev_w11_hpet_ioapic::rev_leg_wiring_if_gate_door_anchors --
+     pins the old pop-then-commit drain
+     `while let Some((pin, vec)) = ioapic.take_pending()`; the
+     F-1 fix is exactly the peek/commit/take conversion that
+     literal froze.
+   * r_vmm_audit1::f_vmm_1_2_inject_writes_fields_unlatched --
+     pins the old unconditioned inject body; the F-1 occupancy
+     arms replace it.
+   * r41_1::hypervisor_decision_point_count_is_55 -- counts
+     hypervisor decision points; the F-2/F-3 arms add the
+     deferred_ext/Ok-gated branches.
+ - Row/census literal class deepened by this lane's +1 END row
+   (629->630) + ~75 kernel/src lines (lane-only flips:
+   r_class_audit2::class_census_counts,
+   r_cnode_audit1::census_counts_and_constants,
+   r_cnode_rev1::recount_and_cluster_cells,
+   r_w5_sharedframe_rights_narrowing::
+   r0_14_cap_cluster_cell_tracks_space_rs; the ~450-class
+   evidence_and_bookkeeping/tracker_census/kernel_loc/
+   stage_span_* literals unchanged in class).
+ - mutex-PoisonError cascades (HARNESS_TEST_LOCK): a sibling
+   census panic poisons the lock for r_vmm_corr's behavioral
+   trio in the serial run -- all 11 r_vmm_corr tests pass in
+   isolation (verified); pre-existing cascade class.
+ - Frozen sibling defect pins red by design until their own
+   corr lanes land (r_rev_w15_*_defect_* et al).
+ - The last-row/last-mod asserts across sibling lanes are
+   covered by the successor_admits hatches (new MODS/ROWS/END
+   admits added sorted, per convention).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+   cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+   Cargo.toml --lib (--test-threads=1)
+ - bash tools/check-abi-freeze.sh -- PASS (the refusal maps the
+   existing SYS_ERR_VM_INVALID; zero shared/ bytes)
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - cargo check -p veridian-kernel --target x86_64-unknown-none
+   (default + hypervisor-svm + canonical
+   r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+   hypervisor-vmx) -- clean. NOTE: the bare `hypervisor-vmx`
+   feature combo fails at BASE too (pre-existing acpi coupling
+   in vmxrun's EPT arms; no shipped feature set builds it
+   alone).
+ - rustfmt +nightly-2026-09-02 --edition 2021 on the new pin
+   file -- clean.
+ - US-ASCII on all authored content.
+
+VERBATIM TAILS
+
+-- pins (w16_nohz filter -- impl 7 + rev 14 + corr 12): all 6
+   `defect_*_w16nb_rev*` pins GREEN
+   (defect_m_w16nb_rev1_commit_clobbers_deferred,
+   defect_m_w16nb_rev2_window_arm_ext_int_only,
+   defect_n_w16nb_rev3_vmread_defaults_fail_closed,
+   defect_n_w16nb_rev4_sdm_cite_checks_section,
+   defect_n_w16nb_rev5_mask_typed_or_scoped,
+   defect_n_w16nb_rev6_boundary_instruction_wording); all 12
+   corr tests green; every impl + rev re-derivation stays
+   green (incl. the frozen needles staged.or(pending), the
+   ty expression, the intst mask literals, relatch < arm <
+   info-write ordering, census needles).
+   r_vmm_corr --test-threads=1 in isolation: 11/11 ok (the
+   serial run's trio was lock-poison cascade, not content).
+   r20_f20_2 stale-handle is_err: green.
+
+-- serial suite (cd /tmp, --test-threads=1):
+   base 07dbf3ab8:   test result: FAILED. 8345 passed; 457
+                     failed; 19 ignored; finished in ~77s
+   this lane:        test result: FAILED. 8355 passed; 459
+                     failed; 19 ignored; finished in 76.02s
+   Sorted FAILED diff vs base: HEALS all 6 defect_*_w16nb_rev*
+   (zero healed/collateral losses); new reds = the seven
+   lane-caused sibling literals named in EXPECTED-RED
+   (w11 rev leg anchors, vmm_audit1 unlatched body, r41_1
+   decision count, 4 census-cell literals) + this file's own
+   bookkeeping pin while the sidecar was unwritten (green on
+   re-run). The ~450-class is the census-drift / row-literal /
+   stage_span / merge-window / open-defect-pin /
+   mutex-PoisonError norm.
+
+-- abi-freeze: PASS (frozen surface identical; zero shared/
+   bytes; the refusal maps the existing SYS_ERR_VM_INVALID).
+
+-- checks: cargo check -p vmm_smoke --target
+   x86_64-unknown-none -- clean; cargo check -p
+   veridian-kernel --target x86_64-unknown-none -- clean
+   (default, hypervisor-svm, and the canonical
+   r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+   hypervisor-vmx set).
+
+-- rustfmt +nightly-2026-09-02 --edition 2021 --check
+   r_corr_w16_nohz_broadcast.rs -- clean.

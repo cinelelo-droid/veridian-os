@@ -1,0 +1,44 @@
+=== rev-w25-dns-resolve evidence slices (cut at tip abdd9f93c, carrier kernel/logs/w25-dns-resolve/carrier-release.host-smp1-m768.log sha256 a947c38647c67733ed1679b0bc8b5cdd32bf9282619c9fee4ec2a06009781dfc, 176983 lines) ===
+
+--- boot-time census (pre-persona, all-zero) ---
+[vmm_smoke] w25dr done: drq=0 dra=0 dro=0
+
+--- persona mark chain at own lines ---
+45161:[guest] ?veriedian-ldd guest: w25dr init begin
+46181:[guest] veridian-ldd guest: w25dr mounts=0
+48198:[guest] veridian-ldd guest: w25dr netinit if=eth0 idx=2 mac=02:76:65:72:69:64
+49373:[guest] veridian-ldd guest: w25dr netinit ifup
+50814:[guest] veridian-ldd guest: w25dr resolv ns=10.0.2.2 ok=1
+
+--- wire-side marks ---
+50899:[vmm_smoke] w24 dns qry id=0x93c5 sport=51759 qtype=1 name=w25dr.test
+50900:[vmm_smoke] w25dr qry=0x930xc50x10x00x00x10x00x00x00x00x00x00x50x770x320x350x640x720x40x740x650x730x740x00x00x10x00x1
+50901:[vmm_smoke] w24 dns ans staged
+50902:[vmm_smoke] w25dr ans=0x930xc50x850x800x00x10x00x10x00x00x00x00x50x770x320x350x640x720x40x740x650x730x740x00x00x10x00x10xc00xc0x00x10x00x10x00x00x00x3c0x00x40xa0x00x20x2 rd=10.0.2.2
+
+--- resolution + live-use marks ---
+52575:[guest] veridian-ldd guest: w25dr gai name=w25dr.test svc=7 rc=0
+53755:[guest] veridian-ldd guest: w25dr ai0=10.0.2.2:7
+55383:[guest] veridian-ldd guest: w25dr resolved=10.0.2.2 port=7 nai=1
+56636:[guest] veridian-ldd guest: w25dr conn pr=1 err=0
+57902:[guest] veridian-ldd guest: w25dr send rc=18 errno=0
+59203:[guest] veridian-ldd guest: w25dr recv rc=23 errno=0
+61427:[guest] veridian-ldd guest: w25dr rxd=766572696469616e2077323320746370207265706c790a
+62469:[guest] veridian-ldd guest: w25dr echo ok=1
+63762:[guest] veridian-ldd guest: w25dr shutw rc=0 errno=0
+65021:[guest] veridian-ldd guest: w25dr eof rc=0 errno=0
+66084:[guest] veridian-ldd guest: w25dr close rc=0
+67245:[guest] veridian-ldd guest: w25dr tcpdump begin
+71568:[guest]   sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode                                                     
+75895:[guest]    0: 0F02000A:981A 0202000A:0007 06 00000000:00000000 03:00001754 00000000     0        0 0 3 00000000cac5787b                                      
+77533:[guest] veridian-ldd guest: w25dr done gai=1 conn=1 echo=1 ok=1
+
+--- rpl recap x24 (first/last) ---
+79796:[guest] veridian-ldd guest: w25dr rpl grc=0 gai=1 conn=1 echo=1 ok=1 rd=10.0.2.2 nai=1
+132355:[guest] veridian-ldd guest: w25dr rpl grc=0 gai=1 conn=1 echo=1 ok=1 rd=10.0.2.2 nai=1
+
+--- teardown censuses ---
+176819:[vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x402b12
+176938:[vmm_smoke] w15net done: cfg=211,28 io=31,50 dfeat=12 acc=4 st=14 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=7 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=2 atx=27713 arx=12 dsc=21 etx=0 erx=0 txk=1 rxk=1 rxp=5 txc=15 txb=1060 arm=1 rxf=6 rxb=371 used=21 irq=19 held=0 msd=19 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=1 arep=1 ies=0 ier=0 pdr=0 tsy=1 sya=1 tes=1 tdt=1 tka=1 trp=1 tfi=1 tfa=1 tcl=1 tux=0 trs=0 tcb=0 tdp=0 hcn=0 hsy=0 hya=0 hes=0 hrq=0 hbd=0 hsg=0 hak=0 hfa=0 hcl=0 hux=0 hrs=0 hcb=0 hdp=0 bsg=0 bby=0 bos=0 brt=0 bak=0 bfn=0 bsum=0x0 dnq=1 dna=1 dno=0 dnb=0 dnk=0
+176941:[vmm_smoke] w25dr done: drq=1 dra=1 dro=0
+176983:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

@@ -1,0 +1,38 @@
+# rev-w25-syslog-kmsg -- paired suite FAILED-set diff
+# base: detached worktree @5ec3f3167 (merge under review), /home/ubuntu/repos/veridian-os-rev-w25km-base
+# head: rev/w25-syslog-kmsg worktree (this branch)
+# invocation (both): cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+## base 5ec3f3167: test result: FAILED. 10429 passed; 747 failed; 19 ignored (64.66s)
+## head rev/w25-syslog-kmsg: test result: FAILED. 10441 passed; 751 failed; 19 ignored (66.81s)
+
+## new RED in head not in base (comm -13):
+r_rev_w25_syslog_kmsg::tests::defect_m_w25km_rev1_first_kmsg_claim_falsified
+r_rev_w25_syslog_kmsg::tests::defect_n_w25km_rev2_dbg_pos_scan_sentinel
+r_rev_w25_syslog_kmsg::tests::defect_n_w25km_rev3_opn_wrt_emit_before_check
+r_rev_w25_syslog_kmsg::tests::review_bookkeeping
+
+## newly green (comm -23): none
+
+## attribution
+# r_rev_w25_syslog_kmsg::tests::defect_m_w25km_rev1_first_kmsg_claim_falsified -- EXPECTED-RED defect pin (F-1)
+# r_rev_w25_syslog_kmsg::tests::defect_n_w25km_rev2_dbg_pos_scan_sentinel   -- EXPECTED-RED defect pin (F-2)
+# r_rev_w25_syslog_kmsg::tests::defect_n_w25km_rev3_opn_wrt_emit_before_check -- EXPECTED-RED defect pin (F-3)
+# r_rev_w25_syslog_kmsg::tests::review_bookkeeping -- red at paired run time only because this file and the
+#   rev sidecar it asserts did not exist yet; after authoring both, module re-run: 13 passed; 3 failed
+#   (exactly the three expected-red defect pins) -- review_bookkeeping GREEN.
+# all thirteen re-derivation pins (carrier_identity_verbatim .. sidecar_record_consistent) green;
+# zero inherited-base drift (no non-lane test changed state between base and head).
+#
+## addendum -- wave1/integration merge resolution (union; sanctioned supersession)
+# the rev/w25-sysv-msq lane landed on wave1/integration between the review cut and this PR; the PR
+# merge unioned TRACK-U END rows (w25-syslog-kmsg-rev pair-adjacent after its impl row :1267, then the
+# sysv-msq/audit-merge-34/ext-vcpu-init/sysv-msq-rev rows), lib.rs MODS/ROWS sorted unions and END
+# decl unions (chronological: this lane's decl block first, then the sysv-msq chain), and the
+# .gitignore negation union. The union's integrator re-aim superseded the live stage_span literal
+# `limit: 4042` -> `limit: 4043` (the w25km census arms unioned on top of the w25sm arms grew the
+# first LOAD 112 -> 113 pages: FEATURED union ELF re-measured on THIS merged tree, readelf per-segment
+# page-span 113+14+11 = 138 + 16 stack + DDENV = demand 155, band 3888..4043) -- the same sanctioned
+# union-supersession class the loader chain itself records for every prior lane; stage_span_reaimed_honestly
+# re-aimed onto the live literal with a Re-aim provenance block, lane-entry asserts kept verbatim.
+# post-merge module re-run: 13 passed; 3 failed (exactly the three expected-red defect pins).

@@ -1,0 +1,263 @@
+# a-shell-corr — the audit-shell-1 wave-2 corrective:
+# docs/audit-shell-1.md's eight findings (0c/2M/6m/8n) all FIXED on
+# corr/shell-1 at the sanctioned shapes. kernel/src read-only; the
+# edits live in shell/src/main.rs (+241) and userland_rt (+178 lib,
+# +10 toolcall) — zero wire-shape changes, zero new mints, R-U-3 /
+# R-U-4 intact (no new verbs, no new D3 ops, no persisted state).
+# One consistent posture per class, fail-closed where the audit
+# offered a choice.
+#
+# F-SHELL-1-1 + F-SHELL-1-7 (the two LINE_CAP majors/minor, fixed
+# together): con_read_line arms `over` at len==LINE_CAP and erases
+# the refused byte's provider echo (`\x08 \x08` — the console's rx
+# worker echoes before the caller sees the byte, so the refusal
+# must erase what the dispatcher never accepted); Enter+over prints
+# `line too long` and returns usize::MAX — all four callers (REPL,
+# confirm gate, ed cmd REPL, ed input) re-prompt/continue instead
+# of dispatching a silent prefix. u26_run_file's scan runs the
+# identical posture: a row past RC_LINE_MAX typed-refuses
+# `<verb>: line too long` (fail-marked — a real verdict), the
+# RC_MAX_LINES arm prints `<verb>: line cap` on the CONSOLE via
+# con_write+con_line WITHOUT fail() — row-count cap is run-level
+# bookkeeping, never a dispatched row's verdict (ST6-0 pins the
+# clean `$?`; the journal-only `rc: line cap` arm is dead), both
+# arms errs+=1. Invariant pinned:
+# every dispatched line is complete and <= LINE_CAP.
+#
+# F-SHELL-1-2 (session teardown, major): run-held provider sessions.
+# userland_rt gains d3_epoch_note/d3_epoch_forget (ep->provider note
+# table, 12 entries) fed at both HELLO ACK sites (shell fs_open +
+# rt vfs_bind, forgotten on release/failed-HELLO) plus counted
+# d3_hold_provider/d3_unhold_provider (D3_HELD_MAX=SOURCE_DEPTH_MAX,
+# counted so nested same-provider source runs stack). u26_run_file
+# holds the run's provider across the whole scan; BOTH D3_OP_CLOSE
+# sites (shell vfs_bye + rt vfs_release) consult
+# d3_ep_provider_held — a held close suppresses the wire op and
+# counts it; u26_dispatch_row drains the counter and typed-refuses
+# `<rowverb>: session busy` (the row's own verb text, not the
+# run's). Untracked ep under an armed hold fails CLOSED (held).
+# The run's own release (unhold, then u17_release) is unaffected —
+# the run still tears down its session on exit, only inner rows
+# refuse.
+#
+# F-SHELL-1-3 (sentinel bytes, minor): provider-boundary sanitize —
+# the rc/source byte scan refuses any row carrying a byte outside
+# 0x20..=0x7e (`<verb>: bad byte`, drained to terminator): a literal
+# 0x01 never reaches dispatch_line's pipe-split scan, 0x02-0x04
+# never mint glob suppression. u27_glob refuses `bad name` on a
+# provider-returned dir name carrying non-printables. The $(...)
+# output hole was already closed (u19_expand whitespace-folds every
+# c <= b' ' byte). Console path unchanged (con_read_line only ever
+# produced printable bytes).
+#
+# F-SHELL-1-4 (cut wrap, minor): u17_cut_fields -f parses via
+# checked_mul(10).and_then(checked_add) — a >20-digit index is
+# usage-refused typed (`usage: cut -d <c> -f <n[,m..]> <name>`),
+# never wraps to a wrong field.
+#
+# F-SHELL-1-5 (pm_budget composition, minor): the row compositions
+# ride push_str_lim/push_dec_lim — saturating checked writes, no
+# panic-bound path remains; the totals buffer [u8;160] and band
+# [u8;96] are worst-case-sized by construction AND clip-mark `+trunc`
+# if a provider field overruns. The buf[42] asymmetry resolves via
+# `  +N more` (dropped row count surfaced, never silent).
+#
+# F-SHELL-1-6 (partial writes, minor): fs_copy's posture unified —
+# every fs_write_all verb that minted/truncated the destination
+# deletes the partial on mid-write ERR: cmd_write, cmd_echo (`>`
+# arm + fresh-`>>` mint arm, `minted` flag), cmd_sed (both write
+# legs), ed_write (both legs — `w` included), u28_history_to_file
+# (minted arm); cmd_mv + rmdir already deleted. cmd_append is the
+# documented exception: a mid-append partial is genuinely appended
+# data (SEEK_END landed before the ERR, nothing was minted) — the
+# tail stays, named in the code comment.
+#
+# F-SHELL-1-8 (non-UTF8 arg, minor): one posture — `dispatch`
+# refuses `non-utf8 input dropped` on the ARG right after the name
+# check (before the cmd journal), identical to the name refusal:
+# every verb sees the same typed refusal (no silent blank operand,
+# no bare-verb wrong effect).
+#
+# Corrective lane: shell/src/main.rs + userland_rt/src/{lib,toolcall}.rs
+# only; kernel/src untouched (merged recount 246/147,624/570/135
+# unchanged); pins kernel/tests/r01a-host/src/r_shell_corr.rs at
+# lib.rs END (10 tests: per-finding code-verbatim anchors + host
+# reproducers + ledger-END/sidecar cells); re-aims at
+# equal-or-greater with `// Re-aim (a-shell-corr):` markers:
+# r_s_audit2 finding pins x8 -> post-fix truth; r_u26 bound-refusal
+# arms + quit-family ordering -> `ran` shape; r_u20 con_read_line
+# arm needle -> `if over` refuse; r_llm_rev1 dispatch needle ->
+# `letran=`; 15 SUCCESSORS/LAST_OK unions +1 admit
+# `pub mod r_shell_corr;` (r_u22 20->21, r_lo_rev1 31->32,
+# r_plat_rev1 25->26, r_urt_r1_corr 32->33, r_urt_rev1 34->35,
+# r_u23 15->16, r_g17 19->20, r_pci_rev1 29->30, r_plat_wire2 17->18,
+# r_plat_wire2_rev 16->17, r_plat_wire_r1_corr 21->22,
+# r_pci_rev1_corr 26->27, r_iommu_r1_corr 38->39,
+# r_plat_wire_rev1 22->23, r_llm_audit1 LAST_OK 15->16); last-mod
+# disjunctions admit `r_shell_corr` in r_u22/r_u24/r_u25/r_u27/
+# r_u28/r_u26/r_g18/r_g18_rev1/r_g18_r1_corr/r_g19/r_llm_corr1/
+# r_llm_rev1/r_llm_r1_corr/r_llm_r1_rev/r_llm_r2_corr; last-row
+# whitelists admit `| a-` in r_g18/r_g18_rev1/r_g19/r_llm_corr1/
+# r_llm_r1_corr/r_llm_r1_rev/r_llm_r2_corr/r_llm_rev1/r_u27;
+# r_plat_wire2_rev's nine-file SUCCESSORS size table +1 each
+# (39/32/30/27/26/23/33/35/22) + a-shell-corr membership assert;
+# mirror size tables in r_g18_r1_corr/r_g19/r_llm_corr1/
+# r_llm_r1_rev/r_llm_r2_corr re-derived; merged-truth LoC cells
+# r_urt_audit1 TOOLCALL 2665->2675 / URT_LIB 682->860 /
+# SHELL 9772->10013 (+241 corrective) + r_g18_r1_corr +
+# r_llm_audit1 cells re-derived to the same counts.
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-b9d2a48ac904439ebac0b4dbbda58569)
+BASE: hoplite/parion-f1e092d0
+BRANCH: corr/shell-1
+COMMITS: shell corr: x1
+SCOPE: shell/src/main.rs (F-SHELL-1-1 con_read_line over arm +
+       usize::MAX verdict at all four readers; F-2 vfs_bye
+       held-consult + u26_dispatch_row session-busy drain +
+       u26_run_file hold/unhold + badbyte/skip_lf scan +
+       `<verb>:`-prefixed typed refusals incl. `line cap`; F-3
+       badbyte scan + u27_glob BadName refusal; F-4 cut -f checked
+       fold; F-5 push_str_lim/push_dec_lim + +trunc + `+N more`;
+       F-6 delete-partial at cmd_write/cmd_echo minted/cmd_sed x2/
+       ed_write x2/u28_history minted + cmd_append documented
+       exception; F-8 dispatch arg-refuse twin of name-refuse) +
+       userland_rt/src/lib.rs (d3 ep-note table + counted provider
+       holds + held-close mark/take) + userland_rt/src/toolcall.rs
+       (vfs_bind HELLO note/forget, vfs_release held-consult) +
+       kernel/tests/r01a-host/src/r_shell_corr.rs (NEW, at lib.rs
+       END) + re-aimed pins across r_s_audit2/r_u26/r_u20/r_u27/
+       r_llm_rev1/r_llm_corr1/r_llm_r1_corr/r_llm_r1_rev/
+       r_llm_r2_corr/r_g18/r_g18_rev1/r_g18_r1_corr/r_g19/
+       r_llm_audit1/r_urt_audit1/r_lo_rev1/r_plat_rev1/
+       r_urt_r1_corr/r_urt_rev1/r_u23/r_g17/r_pci_rev1/
+       r_plat_wire2/r_plat_wire2_rev/r_plat_wire_r1_corr/
+       r_pci_rev1_corr/r_iommu_r1_corr/r_plat_wire_rev1/
+       r_u22/r_u24/r_u25/r_u28 (all `// Re-aim (a-shell-corr):`).
+METHOD: corr/shell-1 branched at hoplite/parion-f1e092d0 tip;
+        anchors re-derived at the current tree; each fix rides the
+        audit's sanctioned fail-closed arm verbatim; defect pins
+        re-aimed equal-or-greater; host suite run from neutral cwd.
+VERDICT: FIXED — 0c/2M/6m/8n -> all eight findings closed; no wire
+         change, no new mints, no kernel/src bytes.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    (verbatim tail appended below) — final:
+    test result: ok. 4443 passed; 0 failed; 19 ignored; 0
+    measured; 0 filtered out; finished in 3.11s
+  tools/check-abi-freeze.sh — verbatim:
+    PASS: frozen surface identical to committed manifest
+  cargo check -p veridian-kernel → Finished (dev)
+  cargo check -p veridian-kernel --features pci-program → Finished
+  cargo check -p shell → Finished
+  cargo check -p veridian-shared → Finished
+  cargo check -p userland_rt → Finished
+  TCG: tools/run-u26-tcg.sh --run-root /tmp/a-shell-corr-tcg6/u26
+    --timeout 9600 — the shell lane's script (assistant-included
+    run; a --no-assistant leg earlier proved the shell chain too
+    but left chain A/ASSIST pairs unresolved by construction).
+    NOTE: earlier runs exposed an adjacent fallout — the
+    corrective's refusal surface grew shell.elf's real staging
+    demand to 69 (64 PT_LOAD + 4 stack + DDENV) and the loader's
+    own preflight denied the spawn (`staging demand 69 exceeds
+    declared span 1340..1405`); per the spec's documented
+    relocation convention `stage_span` extended to 1340..1409
+    (init/src/loader.rs — surveyed-free band below the llm idx-1
+    floor, base unchanged; pins re-aimed 1405→1409). With the span
+    fixed the shell domain spawns and the full chain-S ran live;
+    verbatim legs from the run's iter_log:
+      [SHELL] shell registered
+      [CONSOLE] hello ack ver=1
+      [SHELL] console door=16
+      [SHELL] console hello ack ver=1
+      [SHELL] tmpfs epoch bound
+      [SHELL] rc name=rc ... [SHELL] rc: no file
+      [SHELL] rc_lines=0 rc_err=0
+      [SHELL] prompt up
+      [SHELL] cmd=help / mounts / ls / echo / source
+      [SHELL] source_lines=2 source_err=0   (source tmp:rc)
+      RCVVAL-ok / ST0-0
+      midran + [SHELL] source_lines=3 source_err=2 + ST1-1
+        (err-nonabort rcbad)
+      source: line cap + [SHELL] source_lines=64 source_err=1
+        + ST6-0   (F-SHELL-1-1/7: 65-line file — 64 dispatches then
+        `<verb>: line cap` on the console; row-count cap is
+        bookkeeping, no fail() — `$?` clean; the journal-only
+        `rc: line cap` arm is gone, same text same visibility)
+      source: too deep + source: session busy +
+        [SHELL] source_lines=1 source_err=1 ×2 + ST2-1
+        (rc2→rc3→rc4 — depth refusal; `session busy` is the
+        F-SHELL-1-2 deferred-close drain: a nested run's own
+        epoch close was refused-and-marked under the outer run's
+        hold, the typed marker surfacing at the enclosing run's
+        row boundary, run continuing)
+      dot-ok + ST3-0   (. alias)
+      source: no file + source_lines=0 source_err=1 + ST4-1
+      if: missing then + break: not in a loop +
+        source_lines=2 source_err=2 + ST5-1   (rcmal)
+      pipe: err unsupported + pipe refused verb=source/verb=.
+      du tag=tmp: + cmd=exit + source_lines=1 source_err=0 +
+        [SHELL] parked
+    Bounds pinned honestly: the script's inject set is console-
+    minted; the literal-sentinel (0x01-0x04) and >LINE_CAP-typed
+    refusal paths have no scripted leg — they ride the same
+    `u26_refuse` console path the exercised legs take and are
+    pinned host-side in r_shell_corr's reproducers. iter1 verdict
+    tail appended once QEMU exits at its --timeout (the script's
+    convention: guest parks, QEMU idles to timeout).
+
+
+## TCG run 6 (assistant-included, full chains) — verdict tail, verbatim
+#   $ bash tools/run-u26-tcg.sh --run-root /tmp/a-shell-corr-tcg6/u26 --timeout 9600
+#   (QEMU SIGTERM'd after [SHELL] parked — iter1_exit_status=0, not the
+#   124 idle-to-timeout record; the marker scan is unchanged)
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@570 -> [CONSOLE] irq4 fired@893
+iter1_order_pair_ok=[CONSOLE] close ack@900 -> [SHELL] console hello ack ver=1@902
+iter1_order_pair_ok=[D3] blk provider registered@475 -> [VFS] blk provider endpoint ok@579
+iter1_order_pair_ok=[D3] vfs registered@815 -> [ASSIST] WGT_OPEN name=model.gguf@833
+iter1_order_pair_ok=[SPAWN] door thread armed@583 -> [SPAWN] registered as pm@607
+iter1_order_pair_ok=[SHELL] console hello ack ver=1@902 -> [SHELL] tmpfs epoch bound@906
+iter1_order_pair_ok=[SHELL] tmpfs epoch bound@906 -> [SHELL] rc name=rc@907
+iter1_order_pair_ok=[SHELL] rc name=rc@907 -> [SHELL] rc: no file@910
+iter1_order_pair_ok=[SHELL] rc: no file@910 -> rc_lines=0 rc_err=0@911
+iter1_order_pair_ok=rc_lines=0 rc_err=0@911 -> [SHELL] prompt up@912
+iter1_order_pair_ok=[TMPFS] serving door=97@573 -> [SHELL] cmd=help@975
+iter1_order_pair_ok=[SHELL] prompt up@912 -> [SHELL] cmd=help@975
+iter1_order_pair_ok=[TMPFS] tmpfs registered@572 -> [SHELL] cmd=echo@3599
+iter1_order_pair_ok=[ASSIST] serving door=97@3562 -> wrote 14 bytes to tmp:rc@3601
+iter1_order_pair_ok=wrote 14 bytes to tmp:rc@3601 -> [SHELL] cmd=source@3681
+iter1_order_pair_ok=source_lines=2 source_err=0@3689 -> RCVVAL-ok@3721
+iter1_order_pair_ok=RCVVAL-ok@3721 -> ST0-0@3748
+iter1_order_pair_ok=ST0-0@3748 -> midran@3920
+iter1_order_pair_ok=midran@3920 -> source_lines=3 source_err=2@3923
+iter1_order_pair_ok=source_lines=3 source_err=2@3923 -> ST1-1@3955
+iter1_order_pair_ok=ST1-1@3955 -> [SHELL] ctrl=for words=32@4156
+iter1_order_pair_ok=[SHELL] ctrl=for words=32@4156 -> source: line cap@4830
+iter1_order_pair_ok=source: line cap@4830 -> source_lines=64 source_err=1@4832
+iter1_order_pair_ok=source_lines=64 source_err=1@4832 -> ST6-0@4864
+iter1_order_pair_ok=ST6-0@4864 -> source: too deep@5031
+iter1_order_pair_ok=source: too deep@5031 -> source_lines=1 source_err=1@5033
+iter1_order_pair_ok=source_lines=1 source_err=1@5033 -> ST2-1@5063
+iter1_order_pair_ok=ST2-1@5063 -> [SHELL] cmd=.@5197
+iter1_order_pair_ok=[SHELL] cmd=.@5197 -> dot-ok@5201
+iter1_order_pair_ok=dot-ok@5201 -> source_lines=1 source_err=0@5203
+  ...
+iter1_line_cap_count=1
+iter1_too_deep_count=1
+iter1_exit_status=0
+iter1_timeout_status=not_timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=e5d1e4a191325c4fa1d713a74319fe9442769642f16643b530e532b2a03936b9
+timestamp_end=2026-09-25T02:43:27+00:00
+exit_status=0

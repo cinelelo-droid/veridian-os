@@ -1,0 +1,32 @@
+rev-w25-tcp-listen paired suite FAILED-name diff.
+BASE: detached worktree at 03d6a56a6 (the impl merge tip incl.
+integrator heals this lane branched from).
+HEAD: rev/w25-tcp-listen lane tip (all deliverables committed).
+
+Invocation (both legs, verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  cargo test --manifest-path <wt>/kernel/tests/r01a-host/ \
+  Cargo.toml --lib
+
+Verbatim result tails:
+
+  BASE  test result: FAILED. 9798 passed; 653 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 53.90s
+  HEAD  test result: FAILED. 9810 passed; 658 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 46.33s
+
+Sorted FAILED-name comm (names extracted from the last
+`failures:` block of each leg):
+
+  HEAD-ONLY (new red at head):
+    r_rev_w25_tcp_listen::tests::defect_m_w25tl_rev1_synack_dport_mislabel
+    r_rev_w25_tcp_listen::tests::defect_n_w25tl_rev2_census_quote_drops_ldp
+    r_rev_w25_tcp_listen::tests::defect_n_w25tl_rev3_req_prefix_only
+    r_rev_w25_tcp_listen::tests::defect_n_w25tl_rev4_tracker_req_bytes_39
+    r_rev_w25_tcp_listen::tests::defect_n_w25tl_rev5_fin_seq_mislabel
+
+  HEALED (base-red -> head-green): none.
+
+Attribution: +12 green tests landed (9810 = 9798 + the 12
+green pins). The five defect_* pins are red-by-design,
+asserting the FIXED surfaces until corr-w25-tcp-listen.

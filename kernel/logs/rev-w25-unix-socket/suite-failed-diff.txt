@@ -1,0 +1,41 @@
+# rev-w25-unix-socket paired suite-diff -- sorted FAILED-name comm
+# base = detached worktree @f1f5cf8ad (the wave1/integration tip
+# = merge 1751b6438 + integrator heal, exactly the commit this
+# review was cut from); head = rev/w25-unix-socket tip.
+#
+# base: test result: FAILED. 10009 passed; 676 failed; 19 ignored; finished in 61.00s
+# head: test result: FAILED. 10021 passed; 684 failed; 19 ignored; finished in 63.62s
+#
+# head-only (new red), comm -13 -- 8 names, all this lane's own:
+r_rev_w25_unix_socket::tests::defect_m_w25ux_rev1_doc_names_proven_guest_kernel
+r_rev_w25_unix_socket::tests::defect_m_w25ux_rev2_gate_record_names_own_helper
+r_rev_w25_unix_socket::tests::defect_n_w25ux_rev3_socket_door_dead_helper
+r_rev_w25_unix_socket::tests::defect_n_w25ux_rev4_ab_record_bounds_sameness
+r_rev_w25_unix_socket::tests::defect_n_w25ux_rev5_mount_fs_page_growth_is_two
+r_rev_w25_unix_socket::tests::defect_n_w25ux_rev6_select_timeout_timeval
+r_rev_w25_unix_socket::tests::persona_reproduces_from_committed_source
+r_rev_w25_unix_socket::tests::review_bookkeeping
+#
+# The six defect_* names are red-by-design until a corr lane.
+# The last two are red only at authoring time: both assert the
+# sidecar and this file exist, and both land in this commit --
+# they read green the moment the commit's files are present
+# (verified in the own-module run that follows the sidecar
+# landing).
+#
+# healed (base-red -> head-green), comm -23:
+# (empty -- zero healed)
+#
+# sibling drift: ZERO -- the only head-only reds are this
+# lane's own pins; no pre-existing expected-red flipped either
+# way. Pass/fail totals reconcile: 20 tests authored (14 green
+# + 6 defect), of which 12 read green at authoring time (the
+# two auth-time reds join them in-commit): 10009+12=10021,
+# 676+8=684.
+#
+# Reviewer's own paired-base note: this review's base is the
+# merge tip f1f5cf8ad -- the exact reviewed bytes. The IMPL
+# lane's sidecar recorded its pairing against merge-base
+# 1fa3fa2b9 (the impl convention measuring own delta); that
+# record is internally consistent and waived in the review
+# (F-waived item), so both pairings live in the record.

@@ -1,0 +1,149 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w18-syscall-census
+           (rev lane branched off origin/wave1/integration @
+           4652a1706388d741396753fc28a5842d572a7db5 = the impl
+           merge -- the reviewed tip itself, per lane brief)
+BASE:      wave1/integration @4652a1706 (branch point = review tip)
+BRANCH:    rev/w18-syscall-census (lane rev-w18-syscall-census)
+COMMITS:   (see git log rev/w18-syscall-census)
+PR:        base wave1/integration, hostile review of PR #248
+           feat/w18-syscall-census (impl commit 6ab190799 over
+           adb70063d)
+VERDICT:   REVISE -- 0c/0M/1m/2n. Substantive claims all
+           re-derive SOUND (in-flight verdict byte-for-byte on
+           extracted vmlinux, honest empty census, admit gates
+           airtight against exception frames, task-walk honesty,
+           TSC-deadline boundary, zero production bytes, 7/7 impl
+           pins green); one (m) instrument defect + two (n)
+           un-named bounds -- see FINDINGS. Gates: host suite
+           own-pins 6 green + 3 expected-red defect pins + paired
+           base/HEAD FAILED-list diff = exactly the defect set;
+           tools/check-abi-freeze.sh PASS; cargo check vmm_smoke
+           (x86_64-unknown-none) clean; rustfmt own file clean.
+
+SCOPE (hostile review lane -- read-only on production/lane)
+  feat/w18-syscall-census (PR #248): the guest userspace syscall
+  census e2e -- a guest SYSCALL never VM-exits, so the leg reads
+  the running task's stack-top pt_regs at every kernel-mode exit
+  (cs==0x33 + nr<450 + ring-3 ip/usp admit) and walks init_task's
+  task list for parked user frames at census bounds.
+
+CLAIMS HUNTED (each re-derived independently)
+  1. pid1 parks IN FLIGHT in nr=230 clock_nanosleep; ax=-38 is the
+     entry stamp, not an error. VERIFIED byte-for-byte on the
+     extracted vmlinux (kernel/payloads/linux/bzImage):
+     entry_SYSCALL_64 @0x81a00040 `push $0xffffffffffffffda`
+     stamps pt_regs->ax, `push %rax` stores nr at orig_ax=120;
+     do_syscall_64 @0x819ce140 bounds the table at `cmp $0x1c6`
+     (index 453), ni arm writes -38, dispatched path stores
+     regs->ax at 0x819ce1a0 (`mov %rax,0x50(%rbx)`) only AFTER
+     the indirect call; sys_call_table[230]=0x8116f590 =
+     __x64_sys_clock_nanosleep reading di@0x70 / si@0x68 /
+     dx@0x60 / r10@0x38 -- exactly the frame's fields.
+     Park chain verified: 0x81a000ea post-`call do_syscall_64`,
+     0x819ce1a0 retval-store site, 0x8116f66e `cltq` after
+     `call posix_clock->nsleep`, middles include two data words
+     (a .rodata ptr + a fn entry, consistent with "stack words"),
+     leaf 0x819e4f9d in the __schedule region; state=0x2001 =
+     TASK_INTERRUPTIBLE|TASK_FREEZABLE. Log verbatim :67209.
+  2. Zero staged-error syscalls; samples=0 slots=0 honest.
+     VERIFIED: `w18 done: samples=0 slots=0 ovf=0` :67233,
+     `w18 first-ret` all-MAX sentinel :67234; pid1 blocked the
+     whole 8192-exit window (user_exits=68 all pre-bound,
+     first_rip=0x401780 @exit=3987), so the sampler -- which only
+     reads the RUNNING task's top -- saw idle/swapper stacks
+     failing the cs gate. Honest empty; the walk corroborates.
+     (Sensor defect charged separately as F-1.)
+  3. cs==0x33 + orig_ax<450 admit sound? False-positive class?
+     VERIFIED SOUND -- the hostile hypothesis (exception frame's
+     hw error code sitting in the orig_ax slot forging a syscall
+     nr) is REFUTED on this image: both idtentry classes land
+     orig_ax=-1 in the completed frame -- no-code stubs
+     `push $-1` before the common call; error-code stubs do
+     `mov 0x78(%rsp),%rsi` then `movq $-1,0x78(%rsp)`
+     (extract-then-clean, verified at 0x81a011a8 et al). An
+     in-kernel exception atop an in-flight syscall can only MASK
+     it (top frame reads -1) -- undercounts, never forges.
+     Remaining bound charged as F-2.
+  4. Task-walk honesty: <=24 tasks, user_frames=1. VERIFIED:
+     Alpine anchors (INIT_TASK=0xffffffff8240a900, TASKS=1256,
+     PID=1456, STACK=32, ON_CPU=52, COMM=2016, THREAD_SIZE=0x4000,
+     pt_regs=168) decode pid1's parked frame verbatim
+     (:67209-67210); the 23 non-user frames honestly skipped.
+     Cap ambiguity charged as F-3.
+  5. Park expiry bound to guest TSC-deadline clockevent
+     lvtt=0x400ec; "not a vmm-served syscall" correct. VERIFIED:
+     `w10 lapic lvtt=0x400ec svr=0x1ff tmict=0 tmcct=0 pending=0`
+     :26200 (mode-10 TSC-deadline, vector 0xec, unmasked); 53
+     `w8 msr w0x6e0` arms through ~exit 4015, last 0x3ad0a00c80
+     (:25948); 15 printed `w10 inject vec=0xec ok=1` deliveries
+     under the 16-print cap; zero arms post-NOHZ-idle; every
+     other interrupt source silent. consumer.rs model anchors
+     `tsc_accum` at the armed deadline and fires on the next
+     serviced tick -- expiry is guest-cadence territory reserved
+     to the tick/inject lanes. nr=230 is a real dispatched
+     syscall parked in the guest's own hrtimer wait -- the
+     boundary holds.
+  6. Zero kernel/src/shared bytes scope. VERIFIED: the subject
+     merge pair `4652a1706^1..4652a1706` touches only lane files
+     (.gitignore, TRACK-U, impl doc, sidecar, canonical log,
+     lib.rs, impl pin, vmm_smoke/src/linux_leg.rs instrumentation);
+     zero kernel/src, shared/, tools/ bytes; census machinery
+     tokens absent under kernel/src and shared.
+
+FINDINGS
+  F-W18SC-REV-1 (m): `w18_frame_sample`'s errno-band arm
+    (`ax >= 0xFFFF_FFFF_FFFF_F001` -> slots[s][8] flag, nr_err++,
+    first_ret stamp) treats the in-flight -ENOSYS entry stamp
+    (0xffffffffffffffda sits inside the band) as "the kernel's
+    staged return" -- the first in-flight frame the sensor ever
+    admits stamps a phantom staged error, contradicting the
+    lane's own verified ax=-38=in-flight analysis. Unfired only
+    because samples=0 on this run. Corrected state: the arm
+    excludes the entry stamp, and doc/sidecar name the residual
+    bound -- a genuine -ENOSYS completion is indistinguishable
+    from in-flight and unobservable by the live-frame method.
+  F-W18SC-REV-2 (n): `nr >= 450` rejects the real table top --
+    the doc's own verified bound is nr>453 (`cmp $0x1c6`), so
+    nrs 450-453 are silently unsampled by the live sampler (the
+    walk prints them honestly). Corrected state: admit to the
+    guest's table top or name the exclusion.
+  F-W18SC-REV-3 (n): `w18 walk done: tasks=24` is exactly the
+    `for _ in 0..24u8` cap -- an exactly-24-task guest and a
+    truncated walk print the identical line. Corrected state:
+    mark truncation (cap-vs-sentinel) or name the bound.
+
+EXPECTED-RED CLASSIFICATION
+  Lane-attributable (assert the corrected state, red until corr):
+    defect_m_w18sc_rev1_entry_stamp_is_not_a_staged_error
+    defect_n_w18sc_rev2_admit_bound_below_table_top
+    defect_n_w18sc_rev3_walk_cap_indistinguishable
+  Integrator-owned drift (not chased): sibling census-literal /
+  TRACK-U row-count re-aims carried by later merges -- the
+  paired-diff gate bounds this lane's red to exactly the three
+  defect pins (see below).
+
+GATES
+  1. serial host suite (run from /tmp):
+       cd /tmp && RUST_MIN_STACK=16777216 \
+         R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w18-syscall-census \
+         cargo test --manifest-path \
+         /home/ubuntu/repos/veridian-os-rev-w18-syscall-census/kernel/tests/r01a-host/Cargo.toml \
+         --lib
+     Paired attribution: baseline FAILED-name list captured on the
+     clean merge-tip tree (434 expected-reds); HEAD run 8663
+     passed / 437 failed and the sorted-name diff adds exactly:
+
+       > test r_rev_w18_syscall_census::tests::defect_m_w18sc_rev1_entry_stamp_is_not_a_staged_error ... FAILED
+       > test r_rev_w18_syscall_census::tests::defect_n_w18sc_rev2_admit_bound_below_table_top ... FAILED
+       > test r_rev_w18_syscall_census::tests::defect_n_w18sc_rev3_walk_cap_indistinguishable ... FAILED
+
+     Own-pins gate (module filter): 6 green PASS + the same 3
+     defect_* FAILED -- the expected-red shape.
+  2. tools/check-abi-freeze.sh -- PASS (frozen surface identical;
+     no manifest-touching commits; provenance walk empty).
+  3. cargo check -p vmm_smoke --target x86_64-unknown-none --
+     clean (nightly-2026-09-02; pre-existing core future-incompat
+     note only).
+  4. rustfmt own pin file only (nightly-2026-09-02, edition 2021);
+     workspace untouched.

@@ -1,0 +1,123 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1/integration
+           tip carrying the rev-w19-second-boot merge 3f32e35fa)
+BASE:      wave1/integration
+BRANCH:    corr/w19-second-boot (lane corr-w19-second-boot)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w19-second-boot: x5`
+VERDICT:   all five defect pins green via a vmm_smoke-only fix
+           (walk indexing + stage latch + linear-addressed
+           probe reads) plus doc/evidence honesty on the impl
+           lane's own report machinery. Zero edits to the
+           review pin file or the review doc's findings
+           (append-only corrective addendum); zero kernel/src +
+           shared + tools + init bytes.
+
+CARRIER:   kernel/logs/corr-w19-second-boot/carrier-release.host-smp1-m768.log
+           -- corrective re-run on the fixed tree, same flags
+           as the canonical run (--cpu host --smp 1 --memory 768
+           --release --timeout 900), ext-reset trigger
+           initramfs rebuilt from
+           tools/linux-guest/src/ext-reset-init.S
+           (SYSRQ_AVAILABLE=1) + Alpine 6.6.14-0-virt bzImage
+           staged under target/linux-guest/. The reviewed
+           canonical log stays byte-identical (frozen pins
+           verify it verbatim).
+
+SCOPE:     vmm_smoke/src/linux_leg.rs (F-W19SB-REV-1 walk
+           indexing; F-W19SB-REV-2 userspace-latch CPL3 gate;
+           F-W19SB-REV-5 tss@/stk@/ripb@ linear->physical
+           resolution) + docs/tracku/W19_SECOND_BOOT.md +
+           kernel/logs/solo-integration/w19-second-boot.cmd.txt
+           + the `| w19-second-boot |` TRACK-U row (F-W19SB-REV-3
+           bound named; F-W19SB-REV-4 provenance marks + the
+           scrub gate as selector + descriptor signature;
+           F-W19SB-REV-5 empty-by-construction fields + the
+           zero_runs complement).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w19_second_boot.rs,
+           lib.rs x3 admits, TRACK-U END row, .gitignore
+           negation, docs/tracku/CORR_W19_SECOND_BOOT.md,
+           review-doc corrective addendum, this sidecar.
+
+FINDINGS CLOSED:
+  F-W19SB-REV-1 (M): CLOSED -- `w19sb_walk` now shifts by
+    `12 + 9 * (lvl - 1)` (own-level index bits, the
+    `w19_dump_walk` form). The committed corr carrier log
+    carries real `w19sb va=` resolutions and non-identity
+    `gdt@LIN>PHYS=` lines; re-derived arithmetically +
+    log-counted in corr_rev1.
+  F-W19SB-REV-2 (m): CLOSED -- the `stage=userspace` latch
+    requires `cs & 3 == 3` on the sampled exit
+    (VCPU_SREG_CS_SEL) -- ring-3 evidence, not a bare <2GiB
+    rip. The doc scopes the field as a monotone post-commit
+    max; the corr log still reaches `stage=userspace` on
+    real cpl=3 exits.
+  F-W19SB-REV-3 (m): CLOSED -- impl doc + impl sidecar + the
+    impl TRACK-U row name `w19 bound: triple past reset
+    door` at `w17r_commit == W17R_MAX_RESETS` (2) for boot
+    3; the "panic -> triple -> reset commit" phrasing is
+    gone. The bound re-derived from the canonical log in
+    corr_rev3 (bound after the third triple; no commit n=3).
+  F-W19SB-REV-4 (n): CLOSED -- the doc marks the cited probe
+    lines (rip=0x100264, gdtr=0x15b20d0, rip=0x1422f8)
+    uncommitted dev-run output (0 hits each in the canonical
+    log, re-grepped live) and restates the scrub gate as the
+    selector + descriptor signature (no byte decode through
+    the member page-0 hole).
+  F-W19SB-REV-5 (n): CLOSED -- the doc names `staged head=`/
+    `ltrsite=`/`page0=` empty by construction (member page 0
+    refused by `w19sb_gread`) and the `zero_runs` list names
+    the wiped complement of the authored spans; tss@/stk@/
+    ripb@ resolve through the fixed walk before
+    dereferencing (resolved shapes in the corr log).
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Integrator-owned drift (census-literal/TRACK-U row-count
+  on the +1 END row and +1 MODS/ROWS/decl; users census
+  +1, rows +1, last-row/last-mod asserts covered by
+  successor_admits where the hatch reaches).
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  baseline: clean worktree of 3f32e35fa at
+    /tmp/wt-base-corr-w19sb -- 498 reds.
+  lane committed state (HEAD = this lane's committed
+    tip): 495 reds.
+  comm -13 (new reds): exactly TWO, the sanctioned
+    head-relative self-purity class --
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      asserts merge-base..HEAD carries zero
+      kernel/src/shared/tools/vmm_smoke/init bytes for ITS
+      lane's head; this lane's mandated vmm_smoke fix trips
+      it on any lane touching vmm_smoke -- integrator-owned,
+      classified not chased.
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      same class over docs/tracku (this lane's own doc
+      machinery trips it) -- integrator-owned.
+    Identical class to corr-w19-rng-bind's +1 pairing.
+    The +1 TRACK-U END row, +1 lib.rs END decl, sorted
+    MODS/ROWS admits, .gitignore negation and all new
+    files produced no other new FAILED names; every
+    census literal that could drift was already red at
+    base (inside the surviving 495).
+  comm -23 (healed): exactly the five defect pins --
+    defect_M_w19sb_rev1_walk_index_level
+    defect_m_w19sb_rev2_userspace_latch_semantics
+    defect_m_w19sb_rev3_boot3_bound_unnamed
+    defect_n_w19sb_rev4_evidence_provenance
+    defect_n_w19sb_rev5_dead_probe_fields
+  Own module: 7/7 corr_w19_second_boot pins green.
+
+GATES
+  * serial suite r01a-host -- this lane's pins green;
+    all five `defect_*_w19sb_rev*` flipped green; paired
+    FAILED-name diff = +2/-5 verbatim above.
+  * `bash tools/check-abi-freeze.sh` -- PASS (no gated
+    surface touched).
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    -- PASS.
+  * rustfmt -- own file only (r_corr_w19_second_boot.rs) +
+    linux_leg.rs hunks conform vs formatted-copy diff.
+  * US-ASCII -- all new/edited files clean.

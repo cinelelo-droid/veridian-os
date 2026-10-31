@@ -1,0 +1,5 @@
+elf=/home/leo1l/.cache/veridian-ext-smp-concurrency/review-span-build/x86_64-unknown-none/release/vmm_smoke
+sha256=18f2ccdca00afa446ff2d611e6d7d4fd0a1cbf6d171028b7df3e36b23f51dd02
+PT_LOAD=[(4194304, 462848, 113), (4657152, 55656, 14), (4714496, 43376, 11)]
+load-pages=138 stack-pages=16 DDENV-pages=1 demand=155
+live-span=3888..4047 required-edge=4043 capacity=159 fits=True

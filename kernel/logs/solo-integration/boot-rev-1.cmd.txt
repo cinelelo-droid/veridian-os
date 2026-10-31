@@ -1,0 +1,120 @@
+# boot-rev-1 — adversarial + fidelity review of merged a-boot-corr
+# (corrective eb00f5d0, merge 3a8535b0) vs AUDIT-REPORT-BOOT-1.md.
+# Review lane: read-only on kernel/src, user/, init/, bootloader/,
+# shared/ — added r_boot_rev1.rs pins at lib.rs END, the review doc
+# docs/reviews/REV-BOOT-1.md, this sidecar, and one `| boot-rev-1 |`
+# row at the END of `## U-ledger`. No source edits.
+# lane: review/boot-1 off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-1eac7d9c75d5438ba4bee0cbcf6d018a)
+BASE: hoplite/parion-f1e092d0 @ 3a8535b0
+BRANCH: review/boot-1
+COMMITS: review boot-rev: ×12
+SCOPE: all 12 a-boot-corr fix claims re-derived cell-by-cell at the
+       merged anchors; the 8 mandated axes — per-finding fidelity and
+       the 32 `Re-aim` markers' equal-or-greater strength;
+       finalize_identity_teardown call-site ordering (BOOT_INFO alias
+       published before mm::init; last identity `boot_info.` deref
+       main.rs:1512 < the call at :1553; zero `boot_info.` text after
+       it; `sched::scheduler::start()` after); HANDOFF_STUB integrity
+       (single caller, rcx/rdx/r8/r9 contract, terminal `jmp r9`,
+       `noreturn`, last alloc before exit_boot_services so the page
+       is unreachable by later arms + BOOT_SERVICES_CODE +
+       pending-reserved); the full allocate_pages census (7 sites,
+       zero AnyPages, all MaxAddress-bound or per-page Address
+       claim); the minus-one unsafe fold (mm mod 3→2, sole teardown
+       site, CR3 read→write pair order preserved); evasion greps on
+       the corrective diff (`let _ =`/unwrap/expect/as-truncations/
+       SAFETY-comment/cfg-arms — one real hit, F-BOOT-REV-1-1);
+       mechanical recount (248 / 143,725 / 559 / 133 exact) + the
+       hop (xvii) chain arithmetic (delta +209 and carry
+       143,516→143,725 exact; per-file narrative cells drift —
+       F-BOOT-REV-1-2); the TCG -m 4096 leg re-run live.
+METHOD: review/boot-1 branched at merge 3a8535b0; every claimed
+        anchor re-derived path:line; diff-numstat cross-check of the
+        hop narrative; host pins kernel/tests/r01a-host/src/
+        r_boot_rev1.rs at lib.rs END asserting post-review truth +
+        both findings' defect text; host suite run from neutral cwd;
+        check-abi-freeze; QEMU/TCG leg B (-m 4096) re-run on this
+        branch's debug build (leg A mechanism verified by inspection
+        — the pre-fix tree's unbounded AnyPages + inline mov cr3 make
+        the recorded #PF at RIP=0x140006A1B the documented class).
+PINS: +12 r_boot_rev1 — teardown single-site + CR3 pair, _start
+      ordering census (alias→init→rsp→last-deref→finalize→sched, no
+      `boot_info.` survives the call), zero-AnyPages census + stub
+      claim order, HANDOFF_STUB register contract, phys-gate pair +
+      phase-2 ordering (setup_direct_map < import_above < ready <
+      detector), minor verdict anchors (map panic, overlap refusal,
+      fail-closed verify, truncate(read), handle iteration, Bitmask/
+      BltOnly, is_valid, phys_slice extent, stride pixels),
+      F-BOOT-REV-1-1 anchors (unchecked stride*height multiply both
+      sides + `as u32` truncating stores), F-BOOT-REV-1-2 anchors
+      (hop prose cells + 29-vs-32), mechanical recount in-pin,
+      re-aim strength check, report shape, ledger-END + sidecar.
+GATES: host suite 3569/0/19 pre-commit on review/boot-1 (up from the
+       corr lane's 3509 via the arch-r1 merge's pins); post-commit
+       (row landed at END) the suite reads 3561/20/19 — the 20
+       failures are exactly the predecessor `ledger_row_at_end` pins
+       whose successor whitelists lack `| boot-`, verbatim:
+       r_arch_audit1, r_arch_corr, r_arch_r1_corr, r_arch_rev1,
+       r_boot_audit1, r_boot_corr, r_cap_r1_corr, r_cap_rev1,
+       r_comp_audit1, r_mem_corr, r_mem_r1_corr, r_mem_rev1,
+       r_sch_corr, r_sch_r1_corr, r_sch_rev1, r_ulib_audit1,
+       r_virt_audit1, r_virt_corr, r_virt_r1_corr, r_virt_rev1 —
+       the standard review-lane fallout: the architect's merge
+       admits `| boot-` to those whitelists; predecessor files
+       untouched here per convention. tools/check-abi-freeze.sh
+       PASS — no repr(C) change by this lane.
+VERDICT: REVISE — 0c/0M/0m/2n.
+         F-BOOT-REV-1-1 (n): the F-BOOT-1-7 contract bound is a bare
+         u64 multiply on both sides — bootloader/src/main.rs:479
+         `stride_px * height as u64 * 4 > fb_size` wraps for hostile
+         GOP stride/height (usize-space sources); kernel mirror
+         kernel/src/framebuffer.rs:126-129 `u64::from(stride) *
+         u64::from(height) * u64::from(bpp) <= size` reaches 2^66 on
+         u32-range inputs; `width/height/stride as u32` at
+         main.rs:488-490 truncate unchecked. Bounded consequence
+         (the kernel slice stays `size`-long; out-of-range writes
+         panic on bounds, not corrupt) — but the claimed bound is
+         unsound as written.
+         F-BOOT-REV-1-2 (n): published recount prose drifts —
+         R0_14_TCB_STATEMENT.md hop (xvii) claims `main.rs` +24
+         (actual kernel/src/main.rs +6 net; the `paging.rs` it names
+         is bootloader-side and uncounted; acpi +10/framebuffer +18
+         unattributed → 175+24+0=199 ≠ +209), and the ledger row's
+         "29 r_boot_audit1 defect pins re-aimed" matches no
+         mechanical count (32 Re-aim markers across the 12 touched
+         per-finding tests; 24 asserts removed / 62 added; 17 tests
+         both sides).
+HOLD DISCHARGE: TCG -m 4096 leg B re-run LIVE on this branch —
+    qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 4096
+    -smp 1 -serial stdio -no-reboot -no-shutdown -display none
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd
+    -drive if=pflash,format=raw,file=/tmp/bootleg-ovmf-vars.fd
+    -drive format=raw,file=fat:rw:/tmp/bootleg-esp
+    Verbatim serial evidence (this run):
+      [BOOT] 678/2228 kernel deposit pages pre-owned — coverage via
+             pending-reserved only
+      [BOOT] Reserved ranges recorded: 15
+      [BOOT] Exiting boot services...
+      [KERN] Memory map: 136 entries / Total usable RAM: 4008 MiB
+      [MM] Total physical address space: 6144 MiB
+      [PMM init] regions include 0x100000000-0x140000000 and
+               0x14003b000-0x180000000 (>4 GiB Usable)
+      [PMM] reservation self-test passed (19 ranges)
+      [VMM] Direct Physical Map: 6144 MiB mapped (1 PDPT entries)
+      [PMM] reservation self-test passed post->4GiB import (19 ranges)
+      [PMM] Switched to Direct Physical Map for metadata access
+      [PMM] All self-tests passed
+      [VMM] All self-tests passed
+      [MM] identity window above 1 GiB retired
+           (finalize_identity_teardown)
+      [SCHED] Scheduler started — preemptive multitasking active
+      (init-tx/init-rx syscall traffic follows — no post-teardown #PF)
+    The one-page difference vs the corr sidecar's 677/2227 is this
+    build's kernel.bin being one page larger — the mechanism
+    reproduces verbatim. Leg A (baseline #PF at RIP=0x140006A1B) not
+    re-run — requires a second full baseline build; its fault class
+    is mechanically certain from the pre-fix code shape. TCG-only
+    evidence, never hardware.

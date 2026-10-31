@@ -1,0 +1,130 @@
+=== rev-w22-blk-persist evidence slices (verbatim, line-numbered) ===
+committed artifact: kernel/logs/w22-blk-persist/carrier-release.host-smp1-m768.log
+sha256: 21bae954e3a299157c448f7898b43bf5934b7d62b39e348892e69fcac4d83b04
+lines: 132046
+
+--- staging + image commit (backing mechanism) ---
+12539:[vmm_smoke] w22 img staged bytes=1048576 sectors=2048 off=0xff1e4
+12540:[vmm_smoke] w11 disk committed sectors=2048
+
+--- boot-1 census frozen at the reset commit ---
+[vmm_smoke] w17r reset commit n=1 @exits=14728 gen=1
+[vmm_smoke] w22 b1 out=2 wsec=9 flush=1 in=4 rsec=25 dsc=27 chains=7
+[vmm_smoke] w17r re-authored: flat-32 entry
+[vmm_smoke] w19sb staged head= ltrsite=
+[vmm_smoke] w19sb ram wiped=61480p
+[vmm_smoke] w19sb member restored=3539p
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] vmcs guest sregs: 40 door fields applied
+
+--- boot-1 guest markers (ledger discriminates boot=1) ---
+72265:[guest] veridian-ldd guest: w22 blkinit att sec=24 rc=512 first=0000000000000000 att=0
+74613:[guest] veridian-ldd guest: w22 blkinit pre sec=16 n=4096 rc=4096 first=0000000000000000
+76485:[guest] veridian-ldd guest: w22 blkinit wr sec=16 n=4096 rc=4096 errno=0
+78216:[guest] veridian-ldd guest: w22 blkinit wratt sec=24 rc=512 errno=0
+79718:[guest] veridian-ldd guest: w22 blkinit fsync rc=0 errno=0
+82044:[guest] veridian-ldd guest: w22 blkinit rd sec=16 n=4096 rc=4096 first=5732325052535447
+83173:[guest] veridian-ldd guest: w22 blkinit match=1
+90107:[guest] veridian-ldd guest: w22 blkinit boot=1 crash=req
+91474:[guest] veridian-ldd guest: w22 blkinit cf9 ioperm rc=0
+
+--- boot-2 reachability: second Command line + stage=console + bound ---
+17057:[guest] [    0.000000] Command line: console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t
+95937:[guest] [    0.000000] Command line: console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t
+12534:[vmm_smoke] w19sb member snap=3540p
+91499:[vmm_smoke] w19sb ram wiped=61480p
+91500:[vmm_smoke] w19sb member restored=3539p
+132000:[vmm_smoke] w4 ept repeat bound gpa=0x1000000c
+132002:[vmm_smoke] w4 run done: exits=22505 guest_bytes=4316 unsupported_msrs=0
+132039:[vmm_smoke] w19sb done: resets=1 stage=console exits=22505 scrubs=0
+
+--- boot-2 census: the bound (in=0 -- persist=1 read never reached) ---
+91496:[vmm_smoke] w22 b1 out=2 wsec=9 flush=1 in=4 rsec=25 dsc=27 chains=7
+132013:[vmm_smoke] w22 b2 in=0 rsec=0 dsc=0 chains=0
+132023:[vmm_smoke] w22 img delta_sectors=9 dumped=9
+132024:[vmm_smoke] w22 done: img=1 sectors=2048 b1_out=2 b1_wsec=9 b1_flush=1 b2_in=0 b2_rsec=0
+wb dump line count: 9
+
+--- persist markers NEVER print in the committed log ---
+boot=2 count: 0
+persist= count: 0
+imgdelta count: 0
+
+--- 'No irq handler' storm split (commit line :91495) ---
+line 24428 BOOT-1 -> No irq handler for 0.64
+line 24829 BOOT-1 -> No irq handler for 0.32
+line 26294 BOOT-1 -> No irq handler for 0.48
+line 26724 BOOT-1 -> No irq handler for 0.48
+line 27154 BOOT-1 -> No irq handler for 0.48
+line 27584 BOOT-1 -> No irq handler for 0.48
+line 28014 BOOT-1 -> No irq handler for 0.48
+line 28444 BOOT-1 -> No irq handler for 0.48
+line 28874 BOOT-1 -> No irq handler for 0.48
+line 29304 BOOT-1 -> No irq handler for 0.48
+line 104260 BOOT-2 -> No irq handler for 0.48
+line 104689 BOOT-2 -> No irq handler for 0.48
+line 105118 BOOT-2 -> No irq handler for 0.48
+line 105547 BOOT-2 -> No irq handler for 0.48
+line 105975 BOOT-2 -> No irq handler for 0.48
+line 106403 BOOT-2 -> No irq handler for 0.48
+line 106831 BOOT-2 -> No irq handler for 0.48
+line 107259 BOOT-2 -> No irq handler for 0.48
+line 107687 BOOT-2 -> No irq handler for 0.48
+line 108115 BOOT-2 -> No irq handler for 0.48
+0.48 in boot 1: 8 (lines 26294,26724,27154,27584,28014,28444,28874,29304 -- all guest t=9.543757)
+
+--- teardown census tail ---
+38244:[vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 dsc=0 reset=0
+132009:[vmm_smoke] w13 pci done: cf8_wr=1710 cf8_rd=4 cfc_wr=188 cfc_rd=1516 hb=170 blk=460 net=459 rng=431 absent=184 dis=0 mal=0 ro=14
+132011:[vmm_smoke] w14 done: q_live=0 maps=1 bell=1 chains=7 empty=8898 in=4 out=2 flush=1 getid=0 other=0 rsec=25 wsec=9 ok=7 ioerr=0 irq=7 held=0 serr=1 rxq=232 dsc=27 reset=0
+132028:[vmm_smoke] w14 done: msi_delivered=11 msi_seen=2 latched=2 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+132038:[vmm_smoke] w17r done: reqs=1 kbd=0 cf9=1 triple=0 commit=1 defer=1 refused=0 gen=1 pending=0 script=0/90
+132046:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+--- write-back tool verification (host tool + authored image) ---
+tool: tools/linux-guest/blk-image-writeback.py
+usage: blk-image-writeback.py <carrier.log> <disk.img> [out]
+pristine image (packer-deterministic, regenerated on this box):
+sha256 8876963b7849486ebeef1f98e0715048f21454de01633971e4d7a0bd0ce2d2b7
+tool run on the committed log (verbatim):
+  [w22] write-back: 9 sectors patched -> /tmp/w22-img-out.img
+  [w22] sectors: ['0x10', '0x11', '0x12', '0x13', '0x14', '0x15', '0x16', '0x17', '0x18']
+  [w22] window first8=5732325052535447 (persist=1)
+applied image sha256 5b20a0c55696b981421bfc9bec28a9ec718759d89551e1cf3b56dc52663bf3ea
+applied window first8 (sector 16): 5732325052535447 == "W22PRST" + 0x47 (position byte)
+applied ledger first8 (sector 24): 57323247454e0100 == "W22GEN" + u32 gen=1
+--- ELF demand re-measure (merged tip stage_span honesty) ---
+build: RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+  -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static
+  -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo build -p vmm_smoke --target x86_64-unknown-none --release
+readelf -l LOAD segments on merged tip ac2f5f631:
+  LOAD vaddr=0x400000  memsz=0x51000 pages=81
+  LOAD vaddr=0x451000  memsz=0xa4a8  pages=11
+  LOAD vaddr=0x45c000  memsz=0x6f40  pages=7
+PT_LOAD pages total: 99
+demand = 99 + 16 stack + 1 DDENV = 116
+union band: stage_span 3888..4008 (120 slots) -> headroom 4
+verdict on the residual: merged comment "demand 120 summed over
+merge-base" is honest-conservative (the naive page-granule sum
+overestimates); lane's own 4003 measured demand 115 at its head.
+Both numbers honest.
+
+--- w11 svc / svc err lines (boot-1 chains + post-commit svc err) ---
+43137:[vmm_smoke] w11 svc type=0 sector=0x0 bytes=4096 status=0 descs=4
+69959:[vmm_smoke] w11 svc type=0 sector=0x18 bytes=512 status=0 descs=4
+72278:[vmm_smoke] w11 svc type=0 sector=0x10 bytes=4096 status=0 descs=4
+74626:[vmm_smoke] w11 svc type=1 sector=0x10 bytes=4096 status=0 descs=4
+76498:[vmm_smoke] w11 svc type=1 sector=0x18 bytes=512 status=0 descs=4
+78260:[vmm_smoke] w11 svc type=4 sector=0x0 bytes=0 status=0 descs=3
+79731:[vmm_smoke] w11 svc type=0 sector=0x10 bytes=4096 status=0 descs=4
+91509:[vmm_smoke] w11 svc err
+
+--- census honesty check: b1 = 4xIN(4+4+4+4) + 2xOUT(4+4) + FLUSH(3) = dsc 27 chains 7 ---
+69959:[vmm_smoke] w11 svc type=0 sector=0x18 bytes=512 status=0 descs=4
+72278:[vmm_smoke] w11 svc type=0 sector=0x10 bytes=4096 status=0 descs=4
+74626:[vmm_smoke] w11 svc type=1 sector=0x10 bytes=4096 status=0 descs=4
+76498:[vmm_smoke] w11 svc type=1 sector=0x18 bytes=512 status=0 descs=4
+78260:[vmm_smoke] w11 svc type=4 sector=0x0 bytes=0 status=0 descs=3
+79731:[vmm_smoke] w11 svc type=0 sector=0x10 bytes=4096 status=0 descs=4

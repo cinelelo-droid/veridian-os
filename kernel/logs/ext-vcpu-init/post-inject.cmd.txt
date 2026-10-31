@@ -1,0 +1,53 @@
+TIMESTAMP: 2026-10-04T15:31:48Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: 4743cfa20564382e84d18890abf45ebede62a222
+SOURCE_HEAD: c1ebd51a9f74c34479c7973bb642a06a8a1644a7
+PREVIOUS_HEAD: 62399e67b68ba11112a285c67086dd4e409749a2
+BRANCH: feat/ext-vcpu-init
+HOST_CWD: /tmp
+HOST_COMMAND: RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree>
+cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+BASE_WORKTREE: /home/ubuntu/repos/veridian-os-vcpu-init-shell-base
+HEAD_WORKTREE: /home/ubuntu/repos/veridian-os
+BASE_RESULT: FAILED. 9771 passed; 656 failed; 19 ignored
+HEAD_RESULT: FAILED. 9757 passed; 677 failed; 19 ignored
+PAIR: LC_ALL=C sort and comm; 22 added; 1 healed; 655 shared.
+Full per-name classification in post-inject-classification.txt.
+The previous 18 added predicates persist. Three new scope failures reject
+the authorized row-94 production files; a new ABI census expects 130 rows
+instead of 131. No pin edits. Twelve new shared failures: eleven unchanged
+incoming expected-red defect pins; guest-shell review scope rejects later
+incoming AP bridge on both sides. Audit-31 expects TRACK-U 797 vs 805/806.
+FOCUSED: same host invocation with -- --nocapture; INIT 7/0, SMP 10/1,
+VMCS 4/1. Warm-INIT assertion green, old END bookkeeping literals red.
+FORMAL: fixed witness 512, guards 24576, delivery 10268/726876,
+merged locks 513/1373, target locks 105/170, lifecycle 613/3404,
+VMCS state 2278/19532; prior products pass; zero VMCS violations.
+SOURCE_EQ: kernel/shared/libveridian, runner, INIT/VMCS engines and prior
+assertions unchanged from PREVIOUS_HEAD. Incoming sources, pins, reviews,
+sidecars and raw logs preserved. linux_leg delta retains solicit_warm and
+incoming teardown probe; AP helper retains INIT and reverse-IPI bridge.
+FORMAT: bash kernel/logs/ext-vcpu-init/check-format.sh; PASS.
+KERNEL: cargo check -p veridian-kernel --target x86_64-unknown-none; PASS.
+FEATURES: same --features acpi,hypervisor-vmx,hypervisor-svm; PASS.
+VMM: cargo check -p vmm_smoke --target x86_64-unknown-none
+--features ext-smp-ipi and --features ext-smp-ipi,w22-virtio-console; PASS.
+W25_BUILD: VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p vmm_smoke
+--target x86_64-unknown-none --release --features w22-virtio-console; PASS.
+CLIPPY: cargo clippy -p veridian-kernel --target x86_64-unknown-none;
+FAIL on both sides: shared/src/sched_gate.rs:21 redundant_comparisons.
+FREEZE: bash tools/check-abi-freeze.sh; FAIL on both sides:
+lost immutable marker ee1cbf3a. No guard/record repair or push performed.
+CARRIER_SOURCE: reverse IPI bridge and teardown probe active in ext-smp-ipi;
+fresh carrier required; no byte-equivalence to previous carrier claimed.
+CARRIER: post-inject-carrier.log; wrapper status 124 at TIMESTAMP. Phase0
+head=1/age=1/wait=1, BSP attempts=2901/AP exits=12; phase1 wait=0;
+AP re-entry cs-base=0x99000/rip=0; exits 13..32 and 128 after release.
+No terminal/final census/AP256/teardown probe. No completed-carrier,
+scheduled AP userspace, AMD-runtime or probe runtime claim. Exact command,
+artifact hashes and observation bound in post-inject-carrier.cmd.txt.
+NORMALIZATION: raw hashes retained; ASCII//TRANSLIT, CRLF, trailing blank
+and EOF blank removal for new receipts. Prior/incoming evidence unchanged.
+NEVER_TOUCHED: previous assertion bodies/receipts, row-93 contract,
+historical ledger rows and row 1-93 prose. ext-vcpu-init retains END.
+PUBLICATION: blocked; freeze PASS required before push.

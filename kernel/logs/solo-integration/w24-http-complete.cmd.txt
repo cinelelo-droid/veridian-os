@@ -1,0 +1,171 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w24-http-complete
+           (lane branched off origin/wave1/integration tip
+           9cda4952a; Buildroot 2026.08 + linux 7.1.13 payload via
+           tools/linux-guest/build.sh + pack-net-initramfs.sh --
+           the net-init persona)
+BASE:      wave1/integration
+BRANCH:    feat/w24-http-complete (lane w24-http-complete)
+COMMITS:   (see git log feat/w24-http-complete)
+PR:        base wave1/integration
+VERDICT:   PASS -- the exchange lands end-to-end on the merged
+           tip. The never-had-jiffies bound that PARTIALed the
+           impl lane (virtio probe frozen at `st=5`/`dok=0`) is
+           dead: `w24-guest-tick`'s faithful LAPIC TSC-deadline
+           comparator (merged f0dd1563e) gives the guest real
+           jiffies, the net function's negotiation completes
+           (`st=15 dok=1 fok=2 qen=2`), the :7 regression
+           session and the :80 HTTP fetch both walk end-to-end,
+           both per-service ledgers read the clean shapes, and
+           the run ends at the terminal marker on its own
+           teardown bound -- not on a park casualty. Committed
+           log: sha256
+           f5b50ba6687e0dc30dc21ba7e1b00b6a74efb40d65c22cb500cbefad52e23438,
+           334414 lines.
+
+CARRIER INVOCATION (verbatim):
+
+  build payload (buildroot 2026.08 + linux 7.1.13):
+    cd /home/ubuntu/repos/veridian-os-w24-http-complete && \
+      tools/linux-guest/build.sh \
+      2>&1 | tee /home/ubuntu/buildroot-w24.log
+    tools/linux-guest/pack-net-initramfs.sh \
+      target/linux-guest/initramfs.cpio
+
+  carrier run:
+    cd /home/ubuntu/repos/veridian-os-w24-http-complete && \
+      tools/run-w3-linux-guest-r2.sh \
+        --linux-guest-carrier --cpu host --smp 1 --memory 768 \
+        --release --timeout 3600 \
+        --run-root /tmp/run-w24-http-complete \
+        --log kernel/logs/w24-http-complete/carrier-release.host-smp1-m768.log
+
+  pin suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w24-http-complete \
+      cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os-w24-http-complete/kernel/tests/r01a-host/Cargo.toml \
+        --lib
+
+EVIDENCE (what the committed log carries verbatim)
+  * the http fetch point reached: `w24 connect pr=1 err=0` --
+    the SECOND tracked connection's handshake on the wire:
+    `w24 http syn seg=` -> `w24 http syn sport=33530
+    seq=0xa0bf6caf conn=1` -> `w24 http synack seq=0x77241000
+    ack=0xa0bf6cb0 staged` (session-1 ISN offset `hcn<<12`)
+    -> `w24 http estab seq=0xa0bf6cb0 ack=0x77241001`.
+  * the 37-byte GET served: `w24 send rc=37`, `w24 http req
+    n=37 seq=0xa0bf6cb0`, `w24 http req path=ok` -> the staged
+    HTTP/1.0 200: `w24 http seg seq=0x77241001 n=39` (headers)
+    + `seq=0x77241028 n=22` + `seq=0x7724103e n=22` (the
+    2-segment body) -> `w24 http finack staged`
+    (server-initiated close) -> `w24 http closed`.
+  * the guest's e2e parse: `w24 rx total=83 eof=1`
+    (recv()==0 on the wire's FIN), `w24 status=200 clen=44
+    body=44 eof=1 ok=1`, `w24 rxd=` decoding byte-identical to
+    W24_BODY ("veridian w24 http fetch body -- wire-served\n"),
+    `w24 close rc=0`, `w24 tcpdump begin`, `w24 done`.
+  * the :7 regression session intact in the same run: `w23 tcp
+    synack seq=0x77230000` -> `w23 tcp estab` -> `w23 tcp data
+    n=22` -> `w23 tcp fin` -> `w23 tcp finack staged` -> `w23
+    tcp closed`; guest `w23 send rc=22`, `w23 recv rc=23`,
+    `w23 close rc=0`, `w23 done`.
+  * the dead bound, verbatim: last `w15net done:` reads `st=15
+    dok=1 fok=2 qen=2` (the impl's `st=5 dok=0` freeze is
+    absent at park), `w19 netinit fail` absent; `w23 done:`
+    carries `due=25768 fires=25768 apolls=0 vec30=0 io=0
+    pic=0` -- every fire delivered through the due path, no
+    fabrication.
+  * park-time :80 ledger `hcn=1 hsy=1 hya=1 hes=1 hrq=1 hbd=0
+    hsg=3 hak=4 hfa=1 hcl=1 hux=0 hrs=0 hcb=0 hdp=0`; :7
+    ledger `tsy=1 sya=1 tes=1 tdt=1 tka=1 trp=1 tfi=1 tfa=1
+    tcl=1 tux=0 trs=0 tcb=0 tdp=0`.
+  * `w15 post-userspace bound: 8192 kernel exits` tripped
+    while pid1 sat parked in `pause()` -- the designed
+    end-state bound -- then `[vmm_smoke] exiting; teardown
+    via SYS_PROCESS_EXIT`.
+
+MECHANISM VERIFIED IN MERGED TRUTH (zero vmm_smoke bytes)
+  * the corr F-W24HF-REV-7 fix is present: the :80 syn_rcvd
+    arm is `if self.http_st == 1` followed by a STANDALONE
+    `if self.http_st == 2` (not `else if`) -- a FIN or payload
+    riding the completing ACK is consumed by the serving arms
+    same-pass (one ack edge covers data+FIN).
+  * Content-Length is computed from W24_BODY.len() in
+    w24_http_head -- the header cannot disagree with the wire.
+  * the :7 peer is byte-untouched: tsy..tdp ledger, SYN arm,
+    RST-before-endpoint ordering all as the w23 pins require.
+
+SCOPE (evidence + bookkeeping only; ZERO production bytes)
+  * kernel/logs/w24-http-complete/ -- the committed carrier
+    + .cmd.txt.
+  * kernel/logs/solo-integration/w24-http-complete.cmd.txt --
+    this sidecar.
+  * kernel/tests/r01a-host/src/r_w24_http_complete.rs -- 17
+    tests (:80 peer constants/state/dispatch + checksum gate +
+    SYN-ACK staging + state walk + F-7 fix shape + computed
+    Content-Length + census fields + :7 peer unchanged + tick
+    machinery + guest fetch block + canonical-log stage chain
+    ordered + body hex-decode + tick/probe census live + doc
+    needles + sorted admits + END decl last + bookkeeping +
+    lane-scope delta).
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert
+    (after r_w23_tcp_handshake) + sorted ROWS insert (after
+    `| w23-tcp-handshake-rev |`) + END decl append.
+  * TRACK-U-NATIVE-USERLAND.md -- the `| w24-http-complete |`
+    END row.
+  * .gitignore -- `!kernel/logs/w24-http-complete/**/*.log`.
+  * docs/tracku/W24_HTTP_COMPLETE.md -- the lane doc.
+  * ZERO kernel/src bytes. ZERO shared/init/tools/vmm_smoke
+    bytes.
+
+GATES
+  * cargo check -p vmm_smoke --target x86_64-unknown-none --
+    clean (no vmm_smoke bytes authored; gate confirms tip).
+  * rustfmt --edition 2021 --config skip_children=true on the
+    pin file -- clean.
+  * bash tools/check-abi-freeze.sh -- PASS.
+  * host pin suite post-commit: the lane's 17 pins green;
+    paired base-vs-head serial FAILED-name diff names only the
+    classified reds below.
+  * US-ASCII on all authored files.
+
+EXPECTED-RED (classified, not chased)
+  * r_w24_http_fetch::log_records_full_fetch and
+    log_body_is_verbatim -- pinned on the impl lane's OWN
+    committed stall log (kernel/logs/w24-http-fetch/), which
+    stays byte-frozen as the env-block evidence. Red by the
+    impl lane's declared design ("green once the carrier is
+    re-emitted" -- this lane IS that re-run, under
+    kernel/logs/w24-http-complete/ with fresh fixed-state
+    pins; the old pins stay red on the frozen stall).
+  * census literals / successor_admits sibling drift in prior
+    lanes' pins -- integrator-owned, per the audit-merge-26
+    row.
+  * r_rev_w16_unsafe_docs::bookkeeping -- the rev lane's
+    "reviewed-lane byte touched" guard is a repo-wide
+    docs/tracku/ glob: vacuous at detached base, trips on any
+    lane that lands its required lane doc (this lane adds
+    docs/tracku/W24_HTTP_COMPLETE.md per the evidence bar).
+    Same sanctioned drift class audit-merge-22/23 sidecars
+    name verbatim. Paired diff: head +1 (this pin), fixed 0,
+    carryover 565 -> head FAILED=566.
+
+BOUND (named, honest)
+  * The wire peer is SYNTHESIZED -- not loopback, not a real
+    NIC: every wire-emitted segment is built in-model from
+    constants + the learned guest endpoint.
+  * In-order delivery only: out-of-order beyond the live seq
+    edge -> `hux`, never answered (dup SYNs/FINs get the
+    honest re-answer, `hdp`).
+  * One served endpoint per service (:7, :80), one tracked
+    session each; foreign SYN mid-session -> `hux` silent.
+  * The guest's request-line parse is the wire's only HTTP
+    awareness: `GET /w24` -> staged 200; anything else -> 404
+    with Content-Length: 0, counted `hbd`.
+  * Observed residual (unexercised, out of scope): the :7
+    peer keeps its pre-existing `else if self.tcp_st == 2`
+    shape -- the same latent F-7-class corner the w24 review
+    named on :80. The w23 close's FIN arrives standalone
+    after estab, so this session never rides it; named in the
+    lane doc, zero bytes changed.

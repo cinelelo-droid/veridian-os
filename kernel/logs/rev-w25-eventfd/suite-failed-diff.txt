@@ -1,0 +1,32 @@
+# rev-w25-eventfd -- paired FAILED-name comm diff (verbatim)
+# base: detached worktree /home/ubuntu/repos/veridian-os-base-w25-eventfd @81185a94f
+# head: this worktree (lane tip) -- rev-w25-eventfd
+# extraction: awk /^failures:$/,/^test result:/ | sort -u | comm
+
+## tails
+base: test result: FAILED. 10349 passed; 732 failed; 19 ignored; 0 measured; 0 filtered out; finished in 54.73s
+head: test result: FAILED. 10366 passed; 735 failed; 19 ignored; 0 measured; 0 filtered out; finished in 83.85s
+
+## head-only (newly red):  3 tests
+r_rev_w25_eventfd::tests::defect_n_w25efd_rev1_abort_still_counts_stage
+r_rev_w25_eventfd::tests::defect_n_w25efd_rev2_sibling_censuses_not_all_zero
+r_rev_w25_eventfd::tests::defect_n_w25efd_rev3_one_interval_unverified
+
+## healed (base-red -> head-green):  0 tests
+
+## classification
+r_rev_w25_eventfd::tests::defect_n_w25efd_rev{1,2,3}_* x3 -- the
+  review defect pins, expected-red by design (assert FIXED
+  states).
+
+## run note
+An earlier paired attempt ran the two suites CONCURRENTLY; the
+base leg flaked on `r40_rev_corr::tests::s7_const_mutation_
+surfaces_in_derived_manifest` (shared /tmp/r40_rev_corr_scratch
+dir across both suites) and `r_deep_interrupt_audit::tests::
+defect_da1_older_tail_cannot_starve_behind_new_commits` (a cold
+parallel link artifact -- rust-lld missing .rcgu.o). Both were
+re-verified green individually on BOTH trees; the recorded
+numbers above are the sequential re-run (base) and the head run
+with the review deliverables present. base failed-name set is a
+strict subset of head's plus the three defect pins.

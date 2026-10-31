@@ -1,0 +1,36 @@
+# Invocation record for the committed carrier log --
+# AUTHORED by corr-w24-boot-gen3 (F-W24BG3-REV-2).
+#
+# No .cmd.txt was ever committed beside this log (the only one
+# of the lane's four carriers without a run header), so this
+# record is reconstructed: fields known verbatim (the recorded
+# sha256 of the committed artifact recomputed live, the
+# iteration shape, the script-default timeout, and the
+# environment facts of the impl box) are stated; fields that
+# cannot be re-derived (wall-clock timestamps, load average,
+# and the per-run OVMF VARS filename suffix the script
+# generates) are marked unrecorded. The run-root is inferred:
+# the lane doc calls this log attempt 1 and the sibling
+# records name w24g3-run2/run3/run4 for attempts 2/3 and the
+# canonical run, so attempt 1 = w24g3-run1 -- stated as
+# inferred, not verified off the log bytes. The terminal-marker
+# and exit facts are verified by the committed log itself
+# (clean teardown via SYS_PROCESS_EXIT on the last line).
+timestamp_start=unrecorded (no record was ever committed)
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=300
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg=unrecorded (no record was ever committed)
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/home/ubuntu/.devin-files/w24g3-run1/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/home/ubuntu/.devin-files/w24g3-run1/ovmf/OVMF_VARS-<per-run-suffix-unrecorded>.fd -display none
+iter1_terminal_marker=observed
+iter1_log_sha256=681c18becd234329b0bc837ff5e261a4c81ba75a1d3c0610aaa26a94abfde083
+timestamp_end=unrecorded (no record was ever committed)
+marker_misses=0
+exit_status=0

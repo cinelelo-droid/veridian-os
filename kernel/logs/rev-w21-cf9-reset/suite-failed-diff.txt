@@ -1,0 +1,47 @@
+rev-w21-cf9-reset paired base-vs-HEAD FAILED-name diff
+======================================================
+
+Invocation (both runs, from /tmp -- build-std duplicate-lang-item
+inside the tree):
+  RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<tree> \
+    cargo test --manifest-path <tree>/kernel/tests/r01a-host/Cargo.toml --lib
+
+BASE  = /home/ubuntu/repos/veridian-os-rev-base-b738 (detached @ b738f8dc5,
+        the wave1/integration tip = the reviewed impl merge)
+HEAD  = /home/ubuntu/repos/veridian-os-rev-w21-cf9 (this lane's tree)
+
+Totals: BASE 9231 passed / 562 failed / 19 ignored
+        HEAD 9237 passed / 568 failed / 19 ignored
+        (+12 tests admitted, 6 new reds)
+
+New reds at HEAD (comm -23 over sorted FAILED-name lists):
+
+  r_rev_w21_cf9_reset::tests::defect_m_w21cf9_rev1_carrier_identity_pairs
+      -- F-W21CF9-REV-1 (m), expected-red by design until corr
+         re-records the canonical-artifact identity
+         (recorded sha256 1ad080fd.../324,868 vs committed
+         bdf524da.../324,869: the record pairs the payload
+         minus the file's trailing QEMU stderr line).
+  r_rev_w21_cf9_reset::tests::defect_n_w21cf9_rev2_tbl_budget_rearmed
+      -- F-W21CF9-REV-2 (n): tr_tbl print budget not re-armed
+         at reset commit.
+  r_rev_w21_cf9_reset::tests::defect_n_w21cf9_rev3_run_tree_census_named
+      -- F-W21CF9-REV-3 (n): carrier predates w23-irq-storm's
+         census surface (zero w23 bytes in the log; vec30=66 /
+         34x No-irq-0.48 = pre-fix storm), unnamed in the doc.
+  r_rev_w21_cf9_reset::tests::defect_n_w21cf9_rev4_vecirq_dump_unexercised_named
+      -- F-W21CF9-REV-4 (n): ~390-line w21_vecirq_dump diag
+         block unexercised in the committed run.
+  r_rev_w21_cf9_reset::tests::defect_n_w21cf9_rev5_commit_cite_form
+      -- F-W21CF9-REV-5 (n): commit cites elide the printed
+         @exits= field verbatim-shaped.
+  r_rev_w21_cf9_reset::tests::review_bookkeeping
+      -- TRANSIENT, not a defect red: at the paired HEAD run
+         this evidence file did not exist yet, so the
+         bookkeeping pin's own existence check reported an env
+         error. Verified green once the evidence dir landed
+         (single-test rerun post-write).
+
+Reds gone at HEAD (comm -13): NONE -- zero impl-lane or sibling
+pins flipped; the lane carries no production-byte edits by
+construction, so no rederivation surfaces moved.

@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/tools/check-ext-smp-carrier.py", line 16, in <module>
+    assert idle, "no checked child-ready AP HLT"
+           ^^^^
+AssertionError: no checked child-ready AP HLT

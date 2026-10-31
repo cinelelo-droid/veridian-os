@@ -1,0 +1,110 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1/integration tip
+           a91e1b83e -- the merge under review itself, parents
+           d3b43f0d6 (prior tip) + 91a24b0e6 (impl lane tip))
+BASE:      a91e1b83e (wave1/integration tip at branch time)
+BRANCH:    rev/w25-rtc-wallclock (lane rev-w25-rtc-wallclock)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 1 minor / 3 notes.
+           Every substantive claim re-derives byte-exact; the
+           refutation pass finds one real claim-vs-impl gap
+           (the UIP spec window) plus three notes.
+
+           Re-derived claims (all VERIFIED):
+           (a) "model already present" -- literally true:
+               vmm_smoke/src/boot/rtc.rs sha256
+               8eea6fc8598e199ee372be80f1c6acd595fe172b906a156ab9543eeeb5608156
+               identical at merge-base d3b43f0d6 and tip
+               a91e1b83e (the w12-pit-rtc blob); the lane delta
+               adds decode + census + persona only -- zero
+               model/kernel/shared bytes.
+           (b) door hits -- raw qual census re-counted: 94
+               events = 47 idx wr + 45 data rd + 2 data wr;
+               kernel rtc_cmos rips faf6/faf8 x19 + fb26/fb2a
+               x2 = 42; persona 0x401xxx x10 + 0x402xxx x8
+               pairs x2 = 52. "dozens at boot" holds.
+           (c) census fields vs print sites -- tail :92085
+               `idx=47 ird=0 drd=45 dwr=2 uip=5 bcd=35 sts=5
+               ram=0`; transcript re-count 5+35+5+0=45=drd
+               exact; W25RTC_LOG_BUDGET=96, 94 lines untruncated.
+           (d) guest wall NOT fabricated -- `w25rtc wall
+               2026-01-01 00:00:52` = BCD decode of served
+               `sec v=0x52 @exit=5269`; every `regs` field
+               byte-matches a verbatim transcript line;
+               `wall2`/`date` agree 00:01:08 (same-source
+               hctosys, named honestly); `rtc_adv=1`.
+           (e) reg-C semantics -- served `0x50` = PF|UF at
+               exit 4783 with IRQF correctly absent (B=0x02
+               -> all enables off) then read-cleared; REG_D
+               serves VRT=0x80; fixed SEED 2026-01-01 never
+               host-seeded (baseline prints byte-identical
+               persona output = deterministic emulation).
+           (f) stage_span re-aim -- rebuilt union ELF
+               (-Tagent.ld + w22-virtio-console release): 3
+               PT_LOAD segs 93+12+11 = 116 pages; demand
+               116+16+1 = 133 == denial :217 == doc claim;
+               band 3888..4021 inside fence.
+           (g) baselines -- pre-census 92,031 lines identical
+               persona output, zero decode lines, exits=15989;
+               staging-denied 227 lines, loader denial :217.
+
+           Findings (all defect_*-pinned expected-red):
+           F-W25RTC-REV-1 (m) -- UIP claim overstates spec
+           coverage: impl asserts UIP warn-window-only (last 8
+           of 32768 ticks ~244 us) while doc :39 says "per spec
+           timing" and impl pin :144 calls it "the spec's 2 ms
+           update-in-progress window"; spec keeps UIP through
+           the ~1984 us update cycle too (~2228 us ~= 73 ticks,
+           QEMU's model value).
+           F-W25RTC-REV-2 (n) -- persona masks the 12h PM bit
+           (rtc_read(0x04) & 0x7f) but emit_wall never prints
+           the meridian (unexercised; 24h=1 in evidence).
+           F-W25RTC-REV-3 (n) -- persona decodes century per-DM
+           (dec(rtc_read(0x32), binary)) though 0x32 is
+           fixed-BCD outside DM's scope (unexercised; dm=0).
+           F-W25RTC-REV-4 (n) -- baseline-staging-denied lacks
+           a committed .cmd.txt run header (sha uncross-
+           verifiable; the F-W25PO-REV-4 class precedent).
+
+EXPECTED-RED (head working tree vs base a91e1b83e, comm of the
+  sorted FAILED lists: 5 head-only at first head run, of which
+  rev_lane_bookkeeping was red solely because this sidecar had
+  not been written yet -- it greens once this file exists; the
+  recorded final run's head-only set is exactly the 4 defect_*
+  pins. The standing 621 base reds are integrator-owned drift
+  classes -- census/literal drift, self-purity arms, stage_span
+  stale cells -- classified in the impl lane's own sidecar;
+  not chased.)
+  * defect_m_w25rtc_rev1_uip_spec_window_claim
+  * defect_n_w25rtc_rev2_persona_12h_meridian
+  * defect_n_w25rtc_rev3_century_dm_decode
+  * defect_n_w25rtc_rev4_denied_cmdtxt_missing
+
+GATES:
+  * paired serial suite -- BASE worktree /tmp/revrtc-base @
+    a91e1b83e:
+      test result: FAILED. 9660 passed; 621 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 47.04s
+    HEAD recorded final run (all deliverables incl. this
+    sidecar):
+      test result: FAILED. 9671 passed; 625 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 58.03s
+    FAILED-name comm diff = exactly the 4 defect_* pins (625 =
+    621 + 4); all 11 green re-derivation pins incl.
+    rev_lane_bookkeeping pass. Verbatim in
+    kernel/logs/rev-w25-rtc-wallclock/suite-failed-diff.txt
+  * `bash tools/check-abi-freeze.sh` ->
+    FAIL: `lost marker: ee1cbf3a` -- PRE-EXISTING on clean
+    base worktree a91e1b83e (reproduced identically with zero
+    lane changes; the impl lane's own sidecar disclosed the
+    same marker). Integrator-owned; classified not chased.
+    This lane authors zero production bytes and cannot move
+    the ABI surface.
+  * `git diff a91e1b83e..HEAD -- kernel/src shared vmm_smoke
+    init tools` -> empty (rev lanes author zero production
+    bytes: review doc + defect pins + TRACK-U row + lib.rs
+    admits + .gitignore + logs only).
+    US-ASCII authored files (review doc/pin/sidecar/evidence)
+    verified byte-exact; edits follow 80-col conventions.

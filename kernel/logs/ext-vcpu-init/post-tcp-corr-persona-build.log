@@ -1,0 +1,83 @@
+tools/linux-guest/src/net-init.c: In function 'main':
+tools/linux-guest/src/net-init.c:365:72: warning: '%s' directive output may be truncated writing up to 2047 bytes into a region of size 212 [-Wformat-truncation=]
+  365 |                          "veridian-ldd guest: w19 diag virtio%d status=%s",
+      |                                                                        ^~
+  366 |                          i, buf);
+      |                             ~~~
+In file included from /usr/include/stdio.h:894,
+                 from tools/linux-guest/src/net-init.c:87:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:71:10: note: '__builtin___snprintf_chk' output between 45 and 2092 bytes into a destination of size 256
+   71 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   72 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   73 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
+tools/linux-guest/src/net-init.c:378:72: warning: '%s' directive output may be truncated writing up to 2047 bytes into a region of size 215 [-Wformat-truncation=]
+  378 |                              "veridian-ldd guest: w19 diag pci3 enable=%s",
+      |                                                                        ^~
+  379 |                              buf);
+      |                              ~~~
+In file included from /usr/include/stdio.h:894,
+                 from tools/linux-guest/src/net-init.c:87:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:71:10: note: '__builtin___snprintf_chk' output between 42 and 2089 bytes into a destination of size 256
+   71 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   72 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   73 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
+tools/linux-guest/src/net-init.c:391:80: warning: '%s' directive output may be truncated writing up to 2047 bytes into a region of size 207 [-Wformat-truncation=]
+  391 |                              "veridian-ldd guest: w19 diag pci3->virtio status=%s",
+      |                                                                                ^~
+  392 |                              buf);
+      |                              ~~~
+In file included from /usr/include/stdio.h:894,
+                 from tools/linux-guest/src/net-init.c:87:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:71:10: note: '__builtin___snprintf_chk' output between 50 and 2097 bytes into a destination of size 256
+   71 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   72 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   73 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
+tools/linux-guest/src/net-init.c:429:73: warning: '%s' directive output may be truncated writing up to 2047 bytes into a region of size 219 [-Wformat-truncation=]
+  429 |                                  "veridian-ldd guest: w19 diag pci%d en=%s",
+      |                                                                         ^~
+  430 |                                  i, buf);
+      |                                     ~~~
+In file included from /usr/include/stdio.h:894,
+                 from tools/linux-guest/src/net-init.c:87:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:71:10: note: '__builtin___snprintf_chk' output between 38 and 2085 bytes into a destination of size 256
+   71 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   72 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   73 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
+tools/linux-guest/src/net-init.c:498:72: warning: '%s' directive output may be truncated writing up to 255 bytes into a region of size 215 [-Wformat-truncation=]
+  498 |                              "veridian-ldd guest: w19 diag pci3 driver=%s\n",
+      |                                                                        ^~
+  499 |                              link);
+      |                              ~~~~
+In file included from /usr/include/stdio.h:894,
+                 from tools/linux-guest/src/net-init.c:87:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:71:10: note: '__builtin___snprintf_chk' output between 43 and 298 bytes into a destination of size 256
+   71 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   72 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   73 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
+tools/linux-guest/src/net-init.c:545:64: warning: '%s' directive output may be truncated writing up to 255 bytes into a region of size 223 [-Wformat-truncation=]
+  545 |                              "veridian-ldd guest: w19 diag net=%s\n",
+      |                                                                ^~
+In file included from /usr/include/stdio.h:894,
+                 from tools/linux-guest/src/net-init.c:87:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:71:10: note: '__builtin___snprintf_chk' output between 35 and 290 bytes into a destination of size 256
+   71 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   72 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   73 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~

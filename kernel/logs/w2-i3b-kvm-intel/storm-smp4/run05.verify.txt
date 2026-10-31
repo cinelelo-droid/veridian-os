@@ -1,0 +1,6 @@
+verifier: FAIL: forbidden: KERNEL PANIC
+storm_verdict: [R01S] alloc storm: PASS cpus=4 claims=32 all distinct
+smp_markers: [R02BI3AR2] final online mask mask=0xf expected_aps=3
+deadline: [R02BI3A] architectural deadline protocol passed
+panic: kernel/src/syscall/mod.rs:7519: 57
+panic_msg: self-test CSpace root allocation: "failed to allocate bootstrap untyped memory"

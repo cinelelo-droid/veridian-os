@@ -1,0 +1,63 @@
+=== rev-w25-acct evidence slices (cut at tip 2b1b0155b, carrier kernel/logs/w25-acct/carrier-release.host-smp1-m768.log sha256 5861886bdf9e03c7f5c34f8a2b9023b76436553390bbd72325abf6c0bd898ca6, 90,256 lines) ===
+
+--- kernel banner (the doc's claimed "buildroot linux 7.1.13" vs the wire's real Alpine kernel) ---
+7242:[guest] [    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+
+--- hush chain (uncounted w25nz) ---
+27320:[guest] veridian-ldd guest: w25nz printk-mute rc=1
+28235:[guest] veridian-ldd guest: w25nz echo-off n/a
+29007:[guest] veridian-ldd guest: w25nz mounts=0
+
+--- 12 counted marks at own lines, wire order strictly ascending ---
+29977:[guest] veridian-ldd guest: w25ac init pid=1 ppid=0
+31189:[guest] veridian-ldd guest: w25ac fil fd=3 path=/acct.log ok=1
+32070:[guest] veridian-ldd guest: w25ac arm rc=0 ok=1
+33363:[guest] veridian-ldd guest: w25ax kid pid=361 comm=w25ackid ok=1
+34551:[guest] veridian-ldd guest: w25ac xit st=00000700 xst=7 ok=1
+35697:[guest] veridian-ldd guest: w25ac rec fd=3 n=64 nrec=1 ok=1
+38802:[guest] veridian-ldd guest: w25ac ver ri=0 nrec=1 ec=00000700 pid=361 ppid=1 uid=0 fl=03 vr=03 ut=303 st=0 io=0 rw=0 etx=43d68000 comm=w25ackid ok=1
+39684:[guest] veridian-ldd guest: w25ac dis rc=0 ok=1
+40587:[guest] veridian-ldd guest: w25ac eno rc=-2 ok=1
+41513:[guest] veridian-ldd guest: w25ac reg rc=-13 ok=1
+42848:[guest] veridian-ldd guest: w25ac epm rc=-1 st=00000500 xst=5 ok=1
+44808:[guest] veridian-ldd guest: w25ac all fil=1 arm=1 xit=1 rec=1 ver=1 dis=1 eno=1 reg=1 epm=1 ok=1
+
+--- census + teardown ---
+90245:[vmm_smoke] w25ac done: ini=1 fil=1 arm=1 xit=1 rec=1 ver=1 dis=1 eno=1 reg=1 epm=1 all=1 xkd=1
+90256:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+--- sibling persona censuses on this wire (all-zero, the cited :90236 is w25ss not w25sh) ---
+90231:[vmm_smoke] w25pt done: map=0 tl0=0 crt=0 jn=0 mtx=0 tls=0 det=0 shm=0 unm=0
+90233:[vmm_smoke] w25fp done: ini=0 pw=0 mnt=0 mkn=0 stt=0 frk=0 chk=0 opw=0 wrr=0 nbr=0 nbb=0 pol=0 b2a=0 rep=0 all=0 orw=0 ord=0 rdd=0 o2w=0 w2r=0
+90234:[vmm_smoke] w25lk done: ini=0 pw=0 mnt=0 opn=0 lk1=0 frk=0 chk=0 unl=0 spl=0 mrg=0 ofd=0 rep=0 all=0 cnf=0 own=0 lkw=0 wkw=0 spx=0 mgx=0
+90235:[vmm_smoke] w25in done: ini=0 pw=0 mnt=0 mkd=0 ino=0 adw=0 cre=0 mod=0 att=0 mov=0 del=0 ega=0 rmw=0 sup=0 all=0
+90236:[vmm_smoke] w25ss done: ini=0 get=0 at=0 frk=0 nt3=0 b2a=0 rp=0 nt1=0 dt=0 nt0=0 rm=0 rmv=0 all=0 cat=0 chk=0 wr=0 cdt=0
+90237:[vmm_smoke] w25mq done: ini=0 opn=0 att=0 ega=0 snd=0 ful=0 rcv=0 nfy=0 tmo=0 inh=0 unl=0 all=0
+90238:[vmm_smoke] w25sp done: ini=0 pw=0 mnt=0 mkf=0 pip=0 sp1=0 sp2=0 cmp=0 ein=0 eou=0 vms=0 tee=0 all=0
+90239:[vmm_smoke] w25sf done: ini=0 sbk=0 ins=0 sfd=0 ega=0 pl0=0 kil=0 pl1=0 srd=0 msk=0 ms2=0 unb=0 all=0
+90240:[vmm_smoke] w25ef done: ini=0 efd=0 acc=0 pol=0 sat=0 sem=0 sct=0 frk=0 shr=0 rp=0 tfd=0 one=0 per=0 all=0 wr=0
+90241:[vmm_smoke] w25km done: ini=0 opn=0 wrt=0 szb=0 szu=0 red=0 su2=0 d2q=0 ral=0 inv=0 enf=0 all=0
+90244:[vmm_smoke] w25pt done: ini=0 tme=0 pek=0 pok=0 grg=0 cnt=0 xit=0 obs=0 esx=0 att=0 stp=0 rat=0 dtc=0 esr=0 epm=0 all=0 xtm=0 xlp=0
+
+--- zero fail marks / fault records ---
+w25ac fail / w25ax fail / Kernel panic / BUG: / Oops / vec=0xd: 0 hits
+
+=== decode recomputation (record fields the ver mark printed) ===
+st=0x0700  -> (st&0x7f)==0 exited, xst=(st>>8)&0xff = 7
+st=0x0500  -> exited, xst=5 (the epm child's own exit code)
+ec=0x0700  -> ac_exitcode = the wait-status encoding verbatim
+fl=0x03    -> AFORK(0x01)|ASU(0x02) both set
+vr=0x03    -> ACCT_VERSION(3)|ACCT_BYTEORDER(0x00 little-endian)
+ut=303     -> comp_t-decoded ac_utime = 303 AHZ ticks = 3.03s
+              (raw 303 exp 0 -- 303 is odd so exp must be 0)
+etx=0x43d68000 -> IEEE-754 float 429.0 = ac_etime 429 AHZ ticks = 4.29s
+pid=361 ppid=1 uid=0 -> the forked child, its init parent, root
+nrec=1     -> exactly ONE 64-byte record in the armed window (zero strays)
+
+=== fabrication bound ===
+persona opens of "/acct.log": O_WRONLY|O_CREAT|O_TRUNC create+close
+(fil), w25_acct arm (kernel opens O_WRONLY|O_APPEND itself),
+O_RDONLY read-back (rec). w25_write call sites in init.c: 2 total
+(printk-mute "0" byte + epm child's 8-byte report pipe) -- nothing
+writes /acct.log. The record bytes could only be the kernel's
+do_exit -> acct_process append.

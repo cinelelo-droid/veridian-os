@@ -1,0 +1,6 @@
+base-suite exit=101
+head-suite exit=101
+r_ext_vcpu_init exit=0
+r_ext_smp_ipi exit=101
+r_ext_vmcs_state exit=101
+carrier exit=124

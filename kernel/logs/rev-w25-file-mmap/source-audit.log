@@ -1,0 +1,131 @@
+=== rev-w25-file-mmap source audit ===
+--- merge parents + lane base ---
+1e79969eb 278cb16ad0e6539171622758e77c495b24ab4f9f 1ba843add9ae07f996f61e6f8a1353f4097adc6b merge: w25-file-mmap onto wave1/integration (+ heals)
+lane commit 1ba843add branched off: 62bea4dad6606605fa10a872712d3d4fefa18b3a
+
+--- merge first-parent delta (278cb16ad..1e79969eb) ---
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_FILE_MMAP.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-file-mmap.cmd.txt
+kernel/logs/w25-file-mmap/carrier-release.host-smp1-m768.attempt1.log
+kernel/logs/w25-file-mmap/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-file-mmap/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_audit_merge32.rs
+kernel/tests/r01a-host/src/r_corr_w25_fd_notify.rs
+kernel/tests/r01a-host/src/r_rev_w25_fd_notify.rs
+kernel/tests/r01a-host/src/r_w25_fd_notify.rs
+kernel/tests/r01a-host/src/r_w25_file_mmap.rs
+tools/linux-guest/pack-w25-fmmap-initramfs.sh
+tools/linux-guest/src/w25-fmmap.c
+vmm_smoke/src/linux_leg.rs
+
+--- merge-delta check: kernel/src/shared/libveridian touches ---
+0
+
+--- gen-0/gen-1 scripts verbatim (linux_leg.rs) ---
+    const W25FM_GEN_SCRIPTS: [&[u8]; 4] = [
+        // Re-aim (corr-w25-file-mmap): the bare `sync` applet
+        // wedged in-wedge on this carrier (canon run: busybox
+        // sync pid=82 in D-state while every queue read drained
+        // -> w15 park bound tore the run at gen=0) -- the lane's
+        // sync point rides inside the helper instead (file
+        // fsync + dir fsync -> `w dsy rc=`).
+        b"echo w25fm-g0-start\nmkdir -p /mnt/fm\nmount -t ext2 /dev/vda1 /mnt/fm || mount -t ext4 /dev/vda1 /mnt/fm || mount /dev/vda1 /mnt/fm\nrc=$?\n/usr/bin/w25fmmap w /mnt/fm/fmap.bin /mnt/fm/fbus.bin\nbrc=$?\necho w25fm-mnt-rc=$rc w25fm-brc=$brc w25fm-w-fed > /dev/hvc0\n",
+        b"echo w25fm-g1-start\nmkdir -p /mnt/fm\nmount -t ext2 -o ro /dev/vda1 /mnt/fm || mount -t ext4 -o ro /dev/vda1 /mnt/fm || mount -o ro /dev/vda1 /mnt/fm\nrc=$?\n/usr/bin/w25fmmap v /mnt/fm/fmap.bin\nbrc=$?\necho w25fm-mnt-rc=$rc w25fm-vrc=$brc w25fm-v-fed > /dev/hvc0\n",
+
+--- fold fn + tag/fill construction (w25-fmmap.c) ---
+static const char FM_TAG[16] = "W25FM-SHARED-a51";
+static const char FM_PTAG[16] = "W25FM-PRIVAT-b62";
+
+static long fm_lseek(int fd, long off, int whence)
+{
+    return w25_sc3(W25_SYS_lseek, (unsigned long)fd,
+                   (unsigned long)off, (unsigned long)whence);
+    unsigned long f = 0, i;
+    for (i = 0; i < n; i++)
+        f = f * 33 + (unsigned long)p[i];
+    return f & 0xfffffffful;
+}
+--- private leg maps the same fd ---
+
+    /* MAP_PRIVATE negative leg: a private mapping of the same
+     * fd gets the priv tag by COW; those dirty pages belong to
+     * anon memory and must never reach the fs image. */
+    rc = w25_mmap(0, FM_LEN, W25_PROT_READ | W25_PROT_WRITE,
+                  W25_MAP_PRIVATE, (int)fd, 0);
+    vp = rc < 0 ? 0 : (unsigned long)rc;
+    w25_ln_str(l, "veridian-ldd guest: w25fm w pmap va=");
+--- dir fsync (the lane's sync point) ---
+    /* Directory fsync -- the lane's `sync` point. fsync(file)
+     * commits the data blocks + inode, but the name->inode
+     * dirent for fmap.bin lives in a DIRECTORY block fsync does
+     * not touch; the gen-1 ro-mount's open() resolves through
+     * that block, so the durability chain is only complete when
+     * the directory's own fsync lands. A bare `sync` applet
+     * proved wedge-prone on this carrier (a virtio-blk flush
+     * whose used-ring completion can strand un-interrupted),
+     * so the lane's sync point rides here instead: file fsync
+     * + dir fsync cover every block the file needs to persist.
+     * Derive the mount dir by stripping the basename. */
+    {
+        char dir[64];
+        unsigned long dl = 0, i = 0, last = 0;
+        while (path[i] && dl < 60) {
+            dir[dl++] = path[i];
+            if (path[i] == '/')
+                last = dl - 1;
+            i++;
+        }
+        if (last == 0)
+            last = 1;
+        dir[last] = 0;
+        {
+            long dfd = w25_open(dir, W25_O_RDONLY | W25_O_DIRECTORY, 0);
+            long drc = dfd < 0 ? dfd : fm_fsync((int)dfd);
+            fm_kv(l, "veridian-ldd guest: w25fm w dsy rc=", drc);
+            fm_emit(l);
+            if (dfd >= 0)
+                w25_close((int)dfd);
+        }
+--- census declaration + sink fold ---
+12078:    let mut w25fm_mnt = 0u64;
+12079:    let mut w25fm_map = 0u64;
+12080:    let mut w25fm_wrt = 0u64;
+12081:    let mut w25fm_syn = 0u64;
+12082:    let mut w25fm_fsy = 0u64;
+12083:    let mut w25fm_dsy = 0u64;
+12084:    let mut w25fm_prv = 0u64;
+12085:    let mut w25fm_bus = 0u64;
+12086:    let mut w25fm_vrd = 0u64;
+12087:    let mut w25fm_ok = 0u64;
+12088:    let mut w25fm_mk = 0u64;
+12089:    let mut w25fm_wf = 0u64;
+12090:    let mut w25fm_vf = 0u64;
+12091:    let mut w25fm_stq = 0u64;
+12185:    let mut w25fm_fed = false;
+12326:    let mut w25fm_script_off = 0usize;
+19365:    let mut w25fm_bkref = 0u64;
+19378:    let mut w25fm_bkp = 0u64;
+
+--- attempt1 wedge landmarks ---
+364028:[vmm_smoke] w15 park bound: 2048 polls without a deliverable vector if=1
+364030:[vmm_smoke] w15 park uart: ier=0x0x7 hold=60690 wire=0 dr=0 over=0 edges=1 claimed=1
+364031:[vmm_smoke] w21 blk ring ai=34 last=34 used=34 uev=27 af=0x0 eold=28 qv=0x1 md=0x25 mc=0x0 ma=0xfee00000 ab=0x465c800 ub=0x465c940 um=34 uf=0x0 ul=0x1001
+364122:[vmm_smoke] w16 task pid=82 comm=0x636e79730x0 st=0x2 oncpu=0 stack=0xffffc900001c4000
+364177:[vmm_smoke] w17r done: reqs=0 kbd=0 cf9=0 triple=0 commit=0 defer=0 refused=0 gen=0 pending=0 script=90/90
+
+--- defect surfaces verbatim ---
+kernel/logs/solo-integration/w25-file-mmap.cmd.txt:53:    directory fsync `w dsy rc=0` -> MAP_PRIVATE leg on
+kernel/logs/solo-integration/w25-file-mmap.cmd.txt:89:           the 8 KiB file -- the beyond-EOF read faulted as
+kernel/logs/solo-integration/w25-file-mmap.cmd.txt:107:  ordering wr < dsy < bus < reset < match < census asserted in
+TRACK-U-NATIVE-USERLAND.md:1228:| w25-file-mmap | `feat/w25-file-mmap` | `w25-file-mmap: x1` | `docs/tracku/W25_FILE_MMAP.md` -- the FIRST FILE-BACKED MAP_SHARED mmap persistence proven e2e across a boot-generation reset (branched off `origin/wave1-integration` tip `62bea4dad`; w25-fileio-persist proved the VFS `echo` write path and w25-mmap-fault proved fault delivery -- the write-through-mapping page-cache write-back path was never closed). Persona `tools/linux-guest/src/w25-fmmap.c` (-nostdlib, `fm_entry` off a `_start` asm stub, SA_SIGINFO+SA_RESTORER on SIGBUS+SIGSEGV with sigsetjmp capture, every mark duplexed COM1-raw + held-open `/dev/hvc0` byte-identical): gen-0 leg `w` open+ftruncate(8192) -> `mmap MAP_SHARED` -> 8,192 tagged stores (`W25FM-SHARED-a51` + patterned fill, fold `2867469361`) -> `msync(MS_SYNC)` rc=0 -> `fsync` rc=0 -> directory fsync `w dsy rc=0` (commits the `fmap.bin` dirent -- see the sync-wedge re-aim) -> MAP_PRIVATE leg on `fbus.bin` overwritten `W25FM-PRIVAT-b62` (`pchk=1`: the private view holds it) -> SIGBUS probe one page past EOF (`w bus sig=7 sno=7 code=2` BUS_ADRERR, `adlo=00007f89b405e000` = first byte past the 8 KiB file) -> munmap -> `w-done n=8192 bus=7 prv=1 ok=1`. Gen-1 leg `v` on the ro-remount: `v sz=8192` -> `mmap MAP_PRIVATE` read -> byte-compare emits `v rd n=8192 eq=1 match=1 privabs=1 tag=W25FM-SHARED-a51 fold=2867469361` (`privabs=1`: zero private-tag bytes in the read-back -- the COW writes never reached the fs). `W25FM_GEN_SCRIPTS[4]` indexed by `w17r_commit`: gen-0 mount chain (ext2||ext4||plain) + `w25fmmap w /mnt/fm/fmap.bin /mnt/fm/fbus.bin` + verdict `w25fm-mnt-rc=$rc w25fm-brc=$brc w25fm-w-fed` on hvc0; gen-1 ro-mount + `w25fmmap v` + `w25fm-v-fed`; gen-2/3 empty slices. CANON-RUN WEDGE + RE-AIM (committed evidence): the first carrier attempt's gen-0 script `sync` wedged the run -- busybox sync pid=82 parked in D-state on a virtio-blk flush completion that stranded un-interrupted (`w21 blk ring ai=34 used=34 uev=27`), the w15 park bound tore the run at gen=0 (`carrier-release.host-smp1-m768.attempt1.log`); durability moved inside the helper -- file fsync + directory fsync with each rc named on the wire (`w dsy rc=`), strictly stronger than the blind applet. Verbatim landmarks in canonical `kernel/logs/w25-file-mmap/carrier-release.host-smp1-m768.log` (1,193,842 lines, sha256 `a13f9250b7608e72aca9b6d8f83f0922aa79eedc6e9d825f09ad10e95e688880`): `w25fm fed gen=0 @exits=25269` :148842 -> `w opn fd=4` :344521 -> `w trc rc=0` :345552 -> `w map va=00007f89b405f000 ok=1` :347135 -> `w wr n=8192 eq=1 fold=2867469361` :348789 -> `w syn rc=0` :349849 -> `w fsy rc=0` :350889 -> `w dsy rc=0` :351961 -> `w pmap` :353559 -> `w prv wr=1 syn=0 unm=0 pchk=1` :355150 -> `w bus sig=7 sno=7 code=2 adlo=00007f89b405e000 esc=0` :362070 -> `w unm rc=0` :363102 -> `w-done n=8192 bus=7 prv=1 ok=1` :364704 -> `w25fm-mnt-rc=0 w25fm-brc=0 w25fm-w-fed` :364717 -> `w17r reset req cf9 v=14 @exits=64761` :365188 -> `SYS_VM_RESET gen=1` :365196 -> `w25fm fed gen=1 @exits=87283` :485527 -> `w25fm v sz=8192` :658955 -> `w25fm v map va=00007fe73c9e3000 ok=1` :660531 -> `w25fm v rd n=8192 eq=1 match=1 privabs=1 tag=W25FM-SHARED-a51 fold=2867469361` :663294 -> `w25fm v-done match=1 ok=1` :665608 -> `w25fm-mnt-rc=0 w25fm-vrc=0 w25fm-v-fed` :665621 -> `SYS_VM_RESET gen=2` :666116 -> `w25fm fed gen=3 @exits=168321` :928407 -> `w17r done: reqs=3 kbd=1 cf9=1 triple=1 commit=3 defer=2 refused=0 gen=3 pending=0 script=90/90` :1193816 -> `w25fm done: img=1 gen=3 stq=519 mnt=2 map=1 wrt=1 syn=1 fsy=1 dsy=1 prv=1 bus=1 vrd=1 ok=1 mk=1 wf=1 vf=1 bksec=174 bkref=0 bkp=0` :1193827 -> `exiting; teardown`. Backing evidence: `w22 img wb sec=0xae` :1193783 carries `573235464d2d5348415245442d613531` = `W25FM-SHARED-a51` + the patterned fill verbatim = the census's `bksec=174`; `bkref=0` (the packed pristine member never carried the tag -- the bytes reached the backing only through the guest's ext2 page-cache write-back); `bkp=0` (zero `W25FM-PRIVAT-b62` on the live backing -- MAP_PRIVATE never persisted); `sec=0x92` :1193781 is the dirent block carrying `666d61702e62696e` = `fmap.bin`. stage_span (sanctioned re-aim class): FEATURED union ELF re-measured (agent.ld-linked, `--features w22-virtio-console` per the recorded invocation, readelf per-PT_LOAD page-span) 125 pages (101+13+11) + 16 stack + DDENV = demand 142 -> `init/src/loader.rs` `limit: 4028 -> 4030` inside fence 4030..4096 + provenance block; loader-arm live recount 5_226. ZERO kernel/src/shared/libveridian bytes beyond the sanctioned stage_span line. | host pins `kernel/tests/r01a-host/src/r_w25_file_mmap.rs` (+`pub mod r_w25_file_mmap;` at lib.rs END, sorted MODS/ROWS admits) -- machinery needles (gen scripts, feed sites, marks duplex, 13-tally census x3 sites + sink fold + three backing scans incl. the private-tag scan), image pack contract (MBR + ext2 determinism + probe-drop set + payload window), committed-log landmarks (chain order wr<dsy<bus<reset<match<census, `v-done match=1`, `bkref=0`, `bkp=0`, `mnt-rc=0` carried), docs/bookkeeping; 7 tests | Re-aim (w25-file-mmap): TRACK-U +1 END row; lib.rs x3 (sorted MODS insert + sorted ROWS insert + END decl append); `.gitignore` +2 negations `!kernel/logs/w25-file-mmap/**/*.{log,txt}`; `vmm_smoke/src/linux_leg.rs` (W25FM_GEN_SCRIPTS incl. the sync-drop corr comment + feed latch + 13 needle tallies at three sites + sink fold + census + three backing scans); `init/src/loader.rs` `limit: 4028 -> 4030` + provenance; `tools/linux-guest/{src/w25-fmmap.c, pack-w25-fmmap-initramfs.sh}` new -- ZERO kernel/src/shared bytes | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib` (own pins green, paired FAILED comm -- classified EXPECTED-RED in `kernel/logs/solo-integration/w25-file-mmap.cmd.txt`) + `bash tools/check-abi-freeze.sh` PASS + `cargo check -p vmm_smoke --target x86_64-unknown-none --features w22-virtio-console` + gcc -fsyntax-only persona + rustfmt pin file + US-ASCII; PR base `wave1/integration` |
+docs/tracku/W25_FILE_MMAP.md:65:  `W25FM-SHARED-a51`, the rest `0x40+(i&0x3f)` (every tag byte
+docs/tracku/W25_FILE_MMAP.md:99:  eight commands (echo-start, mkdir, mount-chain, rc capture,
+docs/tracku/W25_FILE_MMAP.md:101:- Twelve wire tallies at all three doors (uart complete-line,
+docs/tracku/W25_FILE_MMAP.md:141:Loader stage_span: the lane's gen-script table + twelve tally
+tools/linux-guest/src/w25-fmmap.c:71: * occupies 0x40..0x7f; every tag byte sits below 0x40, so the
+12308:    // EXT4_USE_FOR_EXT2). `sync` is the durability point -- the
+12310:    // shutdown, so no umount rides the path. Eight commands on

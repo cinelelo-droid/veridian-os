@@ -1,0 +1,232 @@
+=== rev-w23-post-userspace source audit ===
+
+-- impl commit scope (git show --stat a9c96dcd3):
+    
+    Co-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
+
+ .gitignore                                         |      5 +
+ TRACK-U-NATIVE-USERLAND.md                         |      1 +
+ docs/tracku/W23_POST_USERSPACE.md                  |    153 +
+ .../solo-integration/w23-post-userspace.cmd.txt    |    113 +
+ .../carrier-release.host-smp1-m768.cmd.txt         |     18 +
+ .../carrier-release.host-smp1-m768.log             | 105258 ++++++++++++++++++
+ kernel/tests/r01a-host/src/lib.rs                  |     22 +
+ kernel/tests/r01a-host/src/r_w23_post_userspace.rs |    300 +
+ vmm_smoke/src/linux_leg.rs                         |     34 +
+ 9 files changed, 105904 insertions(+)
+
+-- impl diff zero kernel/src/shared/init/tools:
+0
+
+-- vmm_smoke linux_leg.rs commit-reset block (post-fix), 8045-8100:
+                        // The ended boot's bound-detector and census latches
+                        // must not fire on the fresh one.
+                        w15_kernel_seen = false;
+                        w15_prev_kernel = false;
+                        w15_kernel_hi = false;
+                        loop_rip = u64::MAX;
+                        loop_class = u64::MAX;
+                        loop_streak = 0;
+                        timer_last_rip = u64::MAX;
+                        timer_streak = 0;
+                        halt_streak = 0;
+                        extint_streak = 0;
+                        extint_ring_len = 0;
+                        w16_tick_credit = 0;
+                        w17_warn_exits = 0;
+                        w17r_starve_rip = u64::MAX;
+                        w17r_starve_n = 0;
+                        // W23 (post-userspace-bound): the frontier
+                        // census rides the same per-boot rule -- the
+                        // ended boot's ring-3 sighting must not count
+                        // the fresh boot's bring-up churn as
+                        // post-userspace work. Re-arm the boundary so
+                        // the bound measures THIS boot: kernel exits
+                        // start streaking only after THIS boot's own
+                        // ring-3 entry, and the `w15 userspace`
+                        // crossing print fires again for it. The
+                        // armed-exception forensics latch is the same
+                        // class of per-boot state (one deep dump +
+                        // 16 delivery lines per boot).
+                        w15_first_user_rip = u64::MAX;
+                        w15_first_user_exit = 0;
+                        w15_last_user_rip = 0;
+                        w15_post_streak = 0;
+                        w15_exc_dumped = false;
+                        w15_exc_lines = 0;
+                        // The W18 frame census is the same class: its
+                        // slots key off guest stack-top addresses that
+                        // name the ENDED boot's tasks -- carried over,
+                        // a bound-time `w18 live` prints the old boot's
+                        // parked frames as if they were the fresh
+                        // boot's (the nr=169 sys_reboot frame the
+                        // previous lane read as proof of boot-2
+                        // userspace was exactly this residue). Re-arm
+                        // the table so each boot's census is its own.
+                        w18.samples = 0;
+                        w18.slot_n = 0;
+                        w18.slot_ovf = 0;
+                        w18.nr_seen = [0; 512];
+                        w18.nr_done = [0; 512];
+                        w18.nr_err = [0; 512];
+                        w18.first_ret = [u64::MAX; 4];
+                        // Re-feed the W17 script on the rebooted guest so the
+                        // second boot issues its own `reboot -f` (latched,
+                        // then dropped past the commit bound) and sysrq doors.
+                        w17r_script_off = 0;
+                        // W20: re-feed the shell probe the same way --
+
+-- w15_kernel_hi lifecycle: decl / commit-clear / set:
+7571:    // `w15_kernel_hi` latches the first kernel-text exit and only
+7578:    let mut w15_kernel_hi = false;
+8049:                        w15_kernel_hi = false;
+8362:                            w15_kernel_hi = true;
+8397:                        } else if w15_kernel_hi {
+12391:    print_u64(w15_kernel_hi as u64);
+
+-- streak + crossing arms, 8360-8414:
+                    if let Ok(rip15) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) {
+                        if rip15 >= 0xFFFF_8000_0000_0000 {
+                            w15_kernel_hi = true;
+                            // W18 (syscall-census): the running
+                            // task's stack-top pt_regs at this
+                            // kernel-mode exit -- the only window
+                            // into a live guest syscall. A failed
+                            // RSP/CR3 read just skips the sample.
+                            if let Ok(rsp18) =
+                                vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP)
+                            {
+                                if let Ok(cr318) =
+                                    vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3)
+                                {
+                                    w18_frame_sample(
+                                        &gmap, cr318, rsp18, exits, &mut w18,
+                                    );
+                                }
+                            }
+                            if w15_first_user_rip != u64::MAX {
+                                w15_post_streak += 1;
+                                if w15_post_streak >= 8192 {
+                                    print("[vmm_smoke] w15 post-userspace bound: ");
+                                    print_u64(w15_post_streak);
+                                    print(" kernel exits, last user rip=");
+                                    print_hex(w15_last_user_rip);
+                                    print("\n");
+                                    w15_pid1_census(&gmap, vcpu_cptr);
+                                    w16_task_census(&gmap, vcpu_cptr);
+                                    // W18: every task's parked
+                                    // frame verbatim -- pid1's is
+                                    // the frontier syscall.
+                                    w18_frame_walk(&gmap, vcpu_cptr);
+                                    w18_slots_live(&w18.slots, w18.slot_n);
+                                    break;
+                                }
+                            }
+                        } else if w15_kernel_hi {
+                            w15_post_streak = 0;
+                            w15_user_exits += 1;
+                            if w15_first_user_rip == u64::MAX {
+                                w15_first_user_rip = rip15;
+                                w15_first_user_exit = exits;
+                                print("[vmm_smoke] w15 userspace: rip=");
+                                print_hex(rip15);
+                                print(" @exit=");
+                                print_u64(exits);
+                                print("\n");
+                            }
+                            w15_last_user_rip = rip15;
+                            if (0x40_0000..0x4B_8000).contains(&rip15) {
+                                w15_init_exits += 1;
+                            }
+                        }
+                    }
+
+-- stage arms (w19sb console/userspace), 8289-8322:
+                    if w17r_commit != 0 {
+                        if w15_rip >= 0xffff_8000_0000_0000 {
+                            if w19sb_stage < W19SB_KERNEL_HI {
+                                w19sb_stage = W19SB_KERNEL_HI;
+                            }
+                            w19sb_saw_hi = true;
+                        } else if w15_rip >= 0x100_0000 {
+                            if w19sb_stage < W19SB_DECOMP_HIGH {
+                                w19sb_stage = W19SB_DECOMP_HIGH;
+                            }
+                        } else if w15_rip >= 0x10_0000 {
+                            if w19sb_stage < W19SB_MEMBER_TEXT {
+                                w19sb_stage = W19SB_MEMBER_TEXT;
+                            }
+                        } else if w19sb_stage < W19SB_ENTERED {
+                            w19sb_stage = W19SB_ENTERED;
+                        }
+                        if w19sb_saw_hi && w15_rip < 0x8000_0000 {
+                            // corr-w19sb (F-W19SB-REV-2): the bare
+                            // <2GiB band was a tautology -- saw_hi
+                            // rides in from boot 1 and the first
+                            // post-commit exit at any low rip (the
+                            // re-entered entry stub itself) latched
+                            // `userspace` before a single ring-3
+                            // exit. Require real CPL3 evidence on
+                            // the sampled exit: cs RPL==3.
+                            let cs_sel = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_SEL).unwrap_or(0);
+                            if cs_sel & 3 == 3 && w19sb_stage < W19SB_USERSPACE {
+                                w19sb_stage = W19SB_USERSPACE;
+                            }
+                        }
+                        if guest_bytes > w19sb_gb0 && w19sb_stage < W19SB_CONSOLE {
+                            w19sb_stage = W19SB_CONSOLE;
+                        }
+
+-- w18 frame admission (cs/pt_regs gate):
+            c.nr_done[c.slots[s][1] as usize] += 1;
+        }
+        if c.nr_seen[nr as usize] == 0 {
+            print("[vmm_smoke] w18 new nr=");
+            print_u64(nr);
+            print(" ip=");
+            print_hex(ip);
+            print(" di=");
+            print_hex(di);
+            print(" si=");
+            print_hex(si);
+            print(" dx=");
+            print_hex(dx);
+            print(" r10=");
+            print_hex(r10);
+            print(" @exit=");
+            print_u64(exits);
+            print("\n");
+        }
+        c.nr_seen[nr as usize] += 1;
+        c.slots[s][1] = nr;
+        c.slots[s][2] = ip;
+        c.slots[s][3] = di;
+        c.slots[s][4] = si;
+        c.slots[s][5] = dx;
+        c.slots[s][7] = 0;
+        c.slots[s][8] = 0;
+    }
+    c.slots[s][6] = ax;
+    c.slots[s][7] += 1;
+    // An ax in the errno band on a live frame is the kernel's
+    // staged return -- the "what we returned" column the brief
+    // asks for, counted once per frame -- EXCEPT the exact
+    // -ENOSYS entry stamp 0xFFFF_FFFF_FFFF_FFDA: entry_SYSCALL_64
+    // parks -38 in regs->ax until the post-dispatch store, so on a
+    // live frame that value reads in-flight, not returned. The
+    // residual bound this leaves is named honestly: a genuine
+    // -ENOSYS completion stages the same ax, so it is unobservable
+    // by the live-frame method -- only a (nr, ip) transition
+    // closing the slot can carry it (nr_done), and a frame torn
+    // down between samples loses the errno entirely.
+    if ax >= 0xFFFF_FFFF_FFFF_F001
+        && ax != 0xFFFF_FFFF_FFFF_FFDA
+        && c.slots[s][8] & 1 == 0
+    {
+        c.slots[s][8] |= 1;
+        c.nr_err[nr as usize] += 1;
+        if c.first_ret[0] == u64::MAX {
+            c.first_ret = [nr, ip, ax, exits];
+        }
+    }
+}

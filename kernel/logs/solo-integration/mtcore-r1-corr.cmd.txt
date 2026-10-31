@@ -1,0 +1,142 @@
+# mtcore-r1-corr — solo-integration run record
+
+TIMESTAMP: 2026-09-27T06:45:00Z
+RUNNER: lane session devin-f5b6dc513eb041379df63cbd289015bc
+LANE: mtcore-r1-corr (corrective for mtcore-rev-1 findings, report merged at 5697bb55)
+SCOPE: crates/microtensor-core + assist_engine/decode/src/stub.rs + host pins + docs — zero kernel/src bytes
+BASE: 5697bb55
+BRANCH: corr/mtcore-r1
+COMMITS: mtcore-r1-corr: ×6
+VERDICT: findings-closed (6/6 applied; no silent skips)
+
+FINDINGS DISPOSITIONS
+  R-MTCORE-1-1 (minor): FIXED — real parity, the non-downgrade option.
+    `quant/vnni.rs`'s three reference arms ran ONE saturating i64
+    accumulator + `clamp` to i32, which the review falsified with a
+    mixed-sign lane stream (single-accumulator −20,400,000 vs
+    per-lane −1). The arms now run `dpbusds_lane_fold` — sixteen i32
+    lanes, each accumulating the exact four-product quad per 64-byte
+    chunk via `saturating_add`, then a saturating 16-lane fold and a
+    saturating element tail — bit-for-bit `_mm512_dpbusds_epi32`
+    semantics identical to `dot_u8_i8_vnni_unchecked`'s fold+tail.
+    The review's counterexample was written as a probe test FIRST
+    (`dot_u8_i8_reference_matches_per_lane_dpbusds_saturation` —
+    red at −20,400,000 against the old arms, green at −1 after);
+    `sum_i8_and_zp_reference_track_per_lane_saturation` pins the
+    sum==dot-with-ones identity and the zp-composition divergence.
+  R-MTCORE-1-2 (note): FIXED. `dispatch.rs`'s cache comment now
+    counts ten `bool`s packed into bits 0..=9 — matching
+    `pack_platform_features`'s writes through bit 9
+    (`x86_avx512_os_support`); bit 63 remains the valid flag.
+  R-MTCORE-1-3 (note): FIXED. `smoke.rs`'s production panic channels
+    are closed: `groups_per_row(k, group_size)?` propagates, the
+    `groups != 3` census returns typed
+    `SelfTest{name:"smoke:groups-per-row"}`, and the cfg(test) door
+    `smoke_test_passes` returns `Result`. Zero `unwrap`/`expect`/
+    `assert`/`panic` bytes anywhere in the file.
+  R-MTCORE-1-4 (note): FIXED — routed, the preferred option.
+    `features.rs`'s `detect_host_features()` (seven
+    `is_x86_feature_detected!` calls feeding the avx512-vnni runtime
+    gate outside the AtomicU64 detect-once cache) is DELETED;
+    `runtime_x86_avx512_vnni_available()` now reads
+    `dispatch::detect_runtime_platform_features().supports_x86_avx512_vnni()`
+    like every other gate. Crate-wide `is_x86_feature_detected!`
+    count is literally 0 — the contract §9.3 "never used" claim is
+    now true, and A-MTCORE-1-CORRECTIVE's F-4 cell says so.
+  R-MTCORE-1-5 (note): FIXED. A-MTCORE-1-CORRECTIVE.md's F-8 cell
+    carries the true census — eight bare `packed_len(k)` call sites
+    (`scalar.rs` ×4, `tiled.rs` ×2, `avx2.rs` ×2) — with the
+    five-site miscount named in-cell.
+  R-MTCORE-1-6 (note): FIXED — typed refusals end-to-end.
+    `WeightPlan::for_config` `checked_*`-verifies every inner
+    product and sum: `nq`/`nkv` (`n_heads*head_dim`/`kv_heads*head_dim`),
+    each `rows * packed_len(k)` term via `pk_or_refuse`, the
+    per-layer accumulators via `checked_add`, `dim * (2*n_layers+1)`
+    gamma elems, and the head terms — all refusing
+    `WeightArenaTooSmall`. `fabricate`'s `quant_rows` closure returns
+    `Result<(), DecodeError>` and indexes via `get_mut` + `checked_*`
+    (`row_start`/`row_end`/`slot`); the old :175
+    `packed[p_off + r*row_packed ..]` slice panic leg and the
+    `.expect("dst is packed_len(k)")` are both gone. `fabricate`'s own
+    `nq`/`nkv` row counts also run `checked_mul` (same refusal).
+
+RE-AIMS
+  r_mtcore_rev1.rs — all five defect pins + the crate recount flipped
+    onto post-fix truth (`Re-aim`/`Re-aimed (mtcore-r1-corr)` markers
+    ×9): per-lane `dpbusds_lane_fold` anchors + i64-regime absence +
+    probe-test presence + doc-amendment cell; ten-bools/bits-0..=9 +
+    features.rs detector count 0 + VNNI gate reads the cache; smoke
+    typed-refusal shapes + zero-panic file-wide absence; eight-site
+    F-8 census; checked-plan anchors + scoped absence (plan+fabricate
+    region only — `layer_offsets`/`head_w_packed` legitimately keep
+    unchecked offset arithmetic into already-plan-sized buffers);
+    recount (18, 3_460).
+  r_mtcore_audit1.rs — two re-aims: `crate_source_census` re-derived
+    at the corrected tree (features 138, dispatch 344, smoke 111,
+    vnni 347, avx512 217 — total 3,460); `f2_vnni_reference_wrapping_i32`
+    retargeted onto `dpbusds_lane_fold` + i64-regime absence.
+  r_mtcore_corr.rs — two re-aims: `f2_f3_saturating_vnni_paths` vnni
+    needles onto the per-lane machine; `caller_census_stub_shape_held`
+    stub cell 455→526 + typed-refusal anchors.
+  r_llm_audit1.rs — two re-aims: `cluster_census` stub cell 455→526
+    and decode cluster total 1,753→1,824.
+  lib.rs — `pub mod r_mtcore_r1_corr;` at END; "r_mtcore_r1_corr" in
+    successor_admits MODS (sorted between r_mtcore_corr and
+    r_mtcore_rev1); "| mtcore-r1-corr |" in ROWS (sorted between
+    | mem-rev-1 | and | mtcore-rev-1 |).
+
+CARRIES
+  - Parity claim strengthened honestly: reference arms are bit-for-bit
+    with the hardware regime, not just bound-identical — the review's
+    counterexample is a permanent crate test.
+  - Crate stays `#![no_std]` + `#![forbid(unsafe_code)]`; zero `as`
+    casts in the new machine (i32::from / i64::from /
+    i32::try_from().unwrap_or); no new panic channels; the smoke-test
+    door and quant_rows closure return typed errors.
+  - MicroTensorError/DecodeError alphabets unchanged — no new
+    variants; SelfTest and WeightArenaTooSmall cover the new refusals.
+  - The unreachable-door caveat stands: DispatchPolicy never selects
+    avx512-vnni; parity is now provable regardless.
+
+GATES:
+  1. host suite (neutral cwd): cd /tmp && RUST_MIN_STACK=16777216 \
+       cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  2. bash tools/check-abi-freeze.sh
+  3. cargo check -p veridian-kernel
+  4. standalone mtcore test: cp -r crates/microtensor-core /tmp/mtcore-test
+       && cd /tmp/mtcore-test && cargo test
+     (workspace -Zbuild-std E0152 is the known reason for the copy)
+
+GATE TAILS (verbatim)
+
+  [1] cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+        --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+      test result: ok. 5481 passed; 0 failed; 19 ignored; 0 measured;
+        0 filtered out
+      (+13 new r_mtcore_r1_corr pins over the mtcore-rev-1 baseline)
+
+  [2] bash tools/check-abi-freeze.sh
+      PASS (regen provenance @ c09a3912b8d2): no surface drift
+        (3 new marker(s) recorded)
+      PASS: frozen surface identical to committed manifest
+        (regen provenance verified)
+
+  [3] cargo check -p veridian-kernel
+      Finished `dev` profile — clean (pre-existing warnings only);
+      cargo check -p assistant-decode also Finished clean.
+
+  [4] cd /tmp/mtcore-test && cargo test
+      test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured;
+        0 filtered out
+      incl. quant::vnni::tests::dot_u8_i8_reference_matches_per_lane_dpbusds_saturation
+            quant::vnni::tests::sum_i8_and_zp_reference_track_per_lane_saturation
+            smoke::tests::smoke_test_passes
+
+NOTES
+  - TCG-only evidence, never hardware; host-side pin lane per
+    convention.
+  - Probe-first honored: the R-1 counterexample test ran RED
+    (−20,400,000) against the pre-fix arms before `dpbusds_lane_fold`
+    landed, GREEN (−1) after.
+  - The `| mtcore-r1-corr |` U-ledger row omits the literal `## `
+    heading prefix — the five rfind readers keep reaching END.

@@ -1,0 +1,1 @@
+manifest.py: manifest/userland.toml parses; all 21 expected members declared

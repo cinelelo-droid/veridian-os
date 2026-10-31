@@ -1,0 +1,36 @@
+# Paired base-vs-HEAD suite diff -- rev-w24-cpuhp-online
+# BASE: /tmp/w24ch-rev-base detached at 683cc1ec5 (wave1/integration merge tip)
+# HEAD: rev/w24-cpuhp-online worktree (this lane)
+# Invocation (identical both sides):
+#   cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+#     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+#     --lib -- --test-threads=1
+#
+# BASE result: FAILED. 9361 passed; 572 failed; 19 ignored (186.35s)
+# HEAD result: FAILED. 9368 passed; 576 failed; 19 ignored (190.55s)
+#   (HEAD run predates the sync_state_walk_ordered literal fix
+#    + the suite-failed-diff.txt commit; at committed HEAD the
+#    own-pin delta is 9 green + 2 defect red-by-design.)
+#
+# === comm -13 (FAILED names new at HEAD) ===
+r_rev_w24_cpuhp_online::tests::defect_n_w24ch_rev1_remote_ipi_single_slot
+r_rev_w24_cpuhp_online::tests::defect_n_w24ch_rev2_bound_names_kick
+r_rev_w24_cpuhp_online::tests::rev_lane_bookkeeping
+r_rev_w24_cpuhp_online::tests::sync_state_walk_ordered
+# === comm -23 (FAILED names healed at HEAD) ===
+#
+# Classification of the +4 new-at-HEAD:
+# - defect_n_w24ch_rev1_remote_ipi_single_slot: RED BY DESIGN
+#   (asserts FIXED state of consumer.rs latch -- expected-red
+#   until a corr lane heals the impl surface).
+# - defect_n_w24ch_rev2_bound_names_kick: RED BY DESIGN
+#   (asserts FIXED state of the bound's doc/sidecar text).
+# - rev_lane_bookkeeping: pre-commit self-purity -- its own
+#   evidence file (this file) did not exist yet at run time;
+#   green at committed HEAD.
+# - sync_state_walk_ordered: authored-pin literal drift, fixed
+#   post-run (0xffff_ffff_8378_bfe0 / W24_AP_SYNC_STATE_OFF
+#   needles); green at committed HEAD (verified in the
+#   single-filter re-run: 8 passed / 3 expected-red).
+# Zero healed, zero cross-lane flips: the 572 standing BASE
+# failures are byte-identical at HEAD.

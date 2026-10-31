@@ -1,0 +1,57 @@
+Final-source requirement audit (integration snapshot 744e8ff1414d41863633cc25f8073be3aad43a53)
+Implementation source: db86fd448 plus documentation/evidence changes only.
+
+PART A
+Two independent Linux instruction streams: actual kernel exit sources 0/1;
+48 alternating port-0x507 hardware exits, 24 checked writes each. HostCPU0
+serializes the backend entries; concurrency is explicitly exit-granular.
+AP cpuhp=5 -> child-ready futex park -> actual HLT at ffffffff822b56cf.
+BSP user RIP40154d continues, xAPIC physical dest1/shorthand0/fixed0xfd;
+other-parked0x2 at the send, AP acceptance later, no warm INIT/SIPI.
+Private VM APIC bus avoids legacy VM-wide pending/staged/tail transport.
+Shared reserved door06000000 and separate anonymous futex gate; WAKE=1
+checked before mark, 48 source/count/lock/identity/writes checks before marks.
+Actual backend census13932=BSP7962+AP5970; empty polls/failed entries excluded.
+Final strict carrier SHA25673278e88b362d86e9b03eeffb889113867f56c471abd2099c6d69d0f66e5a54d.
+Rejected same-source startup attempt retained; no success inferred from teardown.
+
+PART B
+Destination104448 cases; HLT20states/46edges including IF0 and failed entry;
+concurrent delivery2784states/30536edges including AP INIT with BSP head/tail;
+VMCS520states/1038edges, 194 displaced waits and 9 production evolved fields.
+Finite source-executed safety products: 0 isolation/lost-wake/image violations.
+Original five products and prior VMCS/INIT extensions pass with assertions intact.
+SVM prerequisite5126 cases pass; four REAL findings F-SMPC-1..4 have green
+fixed-state execution and c25745865 expected-red semantic assertions (exit101,
+compilation required). No invented fifth finding or Intel runtime evidence.
+
+DELIVERABLES
+Normative private APIC contract + EXT_SMP_CONCURRENCY.md + own TRACK-U row.
+r_ext_smp_concurrency at END + sorted MODS/ROWS; old declarations preserved.
+Solo command sidecar, raw logs, .gitignore negations; captured bytes preserved.
+ABI freeze PASS74 amendment-backed transitions, frozen surface identical.
+Authored ASCII and strict source/proof whitespace; captured diagnostics verbatim.
+Persona and pack rebuilt twice at final tip, byte-identical to carrier input.
+FEATURED union PT_LOAD138+stack16+DDENV1=demand155; live3888..4047 cap159;
+required edge4043 fits. ELF18f2ccdca00afa446ff2d611e6d7d4fd0a1cbf6d171028b7df3e36b23f51dd02.
+No authored loader span/old provenance pin/ABI row/scalar argument changes.
+Original user checkout edits retained. Complete paired final suites and PR
+publication are audited separately after their terminal results.
+
+Final paired audit: BASE10656/819/19, HEAD10644/839/19; inherited819, newly-red20, newly-green0, all8 added tests pass; no prior names removed. Every new assertion classified; original pins intact. Complete suites exit1; classification gate exit0.
+
+Late ce49b875d carry changes no concurrency production inputs. Six changed modules: same67/7 on both sides, zero new reds; final32 semantic tests pass. Whole counts remain pinned744e8ff14.
+
+Publication carry80d0f35ac merged394ae55fb: zero compiled/carrier input delta.
+Separate audit37 selected pair16/0 versus13/3; three exact historical censuses
+classified with actual assertions, no prior pin altered. Complete counts
+remain744e8ff14; this is not a new whole-suite claim. Fresh FEATURED rebuild
+byte-identical18f2ccdca00afa446ff2d611e6d7d4fd0a1cbf6d171028b7df3e36b23f51dd02,
+demand155 fits159 at publication tip. PR487 created and attached.
+Publication semantic32/0 PASS; strict carrier gate reconfirms raw73278e88...
+and13932 backend exits. Publication ABI freeze PASS, no manifest transitions
+after gated bound3553a7e24ba7; earlier74-transition proof retained separately.
+Temporary worktrees archived, main kept; original user's3 changed files intact.
+Publication authored ASCII/frozen gate PASS26 deltas, original committed raw
+carrier bytes identical. Every own new red from complete/selected pairs is
+classified. All evidence producers terminal before final SHA256 inventory.

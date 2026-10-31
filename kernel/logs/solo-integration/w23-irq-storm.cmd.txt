@@ -1,0 +1,172 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w23-irq-storm
+           (lane head branched off origin/wave1/integration tip
+           10e019d67)
+BASE:      wave1/integration
+BRANCH:    feat/w23-irq-storm (lane w23-irq-storm)
+COMMITS:   (see git log feat/w23-irq-storm)
+PR:        base wave1/integration
+VERDICT:   PASS -- the `No irq handler` storm is root-caused and
+           the model-defect vector is closed. 0x48 (guest vector
+           0x30): MODEL DEFECT -- the leg's w16intx fire asserted
+           PIT ch0 into IOAPIC pin 2; the guest never programs
+           RTE[2] (`w23 rte:` zero rows both runs -- the LAPIC
+           timer at 0xec is its clock, `due=5380`), so the edge is
+           a faithful `out=masked-drop`; the removed arm then
+           committed `vm_inject_interrupt(0x30)` anyway --
+           fabricated vectors (10 commits -> 10 `del vec=0x30` ->
+           8 ratelimited guest prints :20902..25818). FIX: the
+           commit is gated on the IOAPIC verdict at both fire
+           sites (serviced + park); `MaskedDrop`/`PendLatch` drop
+           on the wire like silicon, and the edge is still
+           consumed (`take_irq0` + credit retire + the PIC IR0
+           twin-raise hoisted unconditional -- `pic_raise=0` ->
+           `pic_raise=3`). AFTER: vec30=0 commits, 0x48 prints 8
+           -> 0, identical post-userspace bound (8192 kernel
+           exits, last user rip=0x402ae2, user_exits=899
+           init_exits=899). 0x64 (0x40): named residual -- the
+           section-7c contract probe `vm_inject_interrupt
+           (vm_cptr, 0x40)` (:6334 `accepted`), one commit -> one
+           guest line; not a device raise. 0x32 (0x20): named
+           residual, guest-internal -- no model producer exists
+           (all 8 leg sources stamped; kernel `w16 del` carries
+           0xec x5 + 0x40 x1 and never 0x20; vmxrun.rs:824 single
+           intr_info writer; guest vmlinux no `int` mnemonic);
+           in-guest IDT[0x20] delivery inside the
+           setup_IO_APIC/check_timer probe window. Faithful to
+           name, not fixed.
+CARRIER:   qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+           -serial stdio -no-reboot -no-shutdown
+           -drive format=raw,file=fat:rw:/tmp/w23/esp
+           -drive if=pflash,format=raw,readonly=on,
+           file=/usr/share/OVMF/OVMF_CODE_4M.fd
+           -drive if=pflash,format=raw,file=/tmp/w23/ovmf/
+           OVMF_VARS.fd -display none
+           (timeout 900; logs:
+           kernel/logs/w23-irq-storm/carrier-before.
+           host-smp1-m768.log  -- 93,122 lines, pre-fix
+           instrumented run;
+           kernel/logs/w23-irq-storm/carrier-after.
+           host-smp1-m768.log   -- 86,526 lines, post-fix run)
+
+SCOPE (root-cause + fix + census lane)
+
+  * vmm_smoke/src/linux_leg.rs -- the fix: both w16intx fire
+    arms (serviced ~:8607, park ~:10591) gate the inject commit
+    on `match fire_outcome` (Inject/DeliverNow only);
+    `MaskedDrop`/`PendLatch`/`_` class into w23_out and return
+    no vector; edge consumption (take_irq0 + credit + PIC IR0
+    twin-raise) hoisted unconditional at both sites. The
+    vec30 fabricators (vm_inject_interrupt(vm_cptr,
+    W9_IRQ_VECTOR), the park `_ => Some((W9_IRQ_VECTOR, 6))`
+    pick) are removed; W9_IRQ_VECTOR const removed;
+    w15_vec30_injects stays a printed literal zero; the park
+    wake-commit src-6 arm kept verbatim as a tripwire.
+    Instrumentation (w23): w23_inj_trace/w23_fire_trace
+    helpers; w23_src[8] per-source inject census (0=vec30,
+    1=ioapic, 2=pic, 3=nmi, 4=ipi, 5=due, 6=wake, 7=refl);
+    w23_out[4] assert-outcome census; teardown `w23 done` /
+    `w23 rte` (per-pin RTE dump + pend/irr hex) / `w23 pic`
+    (init/icw2/imr/spur/last-vec) prints.
+  * vmm_smoke/src/boot/ioapic_guest.rs -- pend_bits() +
+    irr_bits() census accessors (8 lines).
+  * vmm_smoke/src/boot/pic.rs -- icw2_pair() census accessor
+    (6 lines).
+  * kernel/logs/w23-irq-storm/ -- before + after carrier logs.
+  * docs/tracku/W23_IRQ_STORM.md -- lane doc (attribution
+    chains, fix shape, census tables).
+  * kernel/tests/r01a-host/src/r_w23_irq_storm.rs -- host pins
+    (5 tests); lib.rs x3 (sorted MODS/ROWS + END decl);
+    TRACK-U END row; .gitignore negation; this sidecar.
+  * ZERO kernel/src/shared/init/tools bytes. No guest-armed
+    interrupt suppressed -- the guest never unmasked RTE[2];
+    the fix stops fabricating vectors silicon would never
+    produce.
+
+CENSUS (verbatim, committed logs)
+
+  BEFORE (carrier-before.host-smp1-m768.log):
+    w23 fire pin=2 out=masked-drop v=0x0x0 m=1 l=0  x11 fires
+    w23 inj src=vec30 vec=0x0x30                    x10
+    [HYP] w16 del vec=0x30                          x10
+    __common_interrupt: 0.48 No irq handler          x8
+      (:20902..25818)
+    __common_interrupt: 0.64 No irq handler          x1 (:18492)
+    __common_interrupt: 0.32 No irq handler          x1 (:19163)
+    vm_inject_interrupt accepted vector=0x40         x1 (:6330)
+    w16intx done: io_raise=11 io_out=0 io_dlv=0 pic_raise=0
+      pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=10 defer=1
+      entered=863 lapic_eoi=0 iir_rd=3 deassert=0 noirq=10
+      wake=0 credit=3
+    w23 done: vec30=10 io=0 pic=0 nmi=1 ipi=0 due=5380 wake=0
+      refl=40 out acc=0 mdrop=11 pend=0 filt=0
+    w23 rte: pend=0x0x0 irr=0x0x0    (zero rows printed)
+    w23 pic: init=0 icw2=0x0x0/0x0x0 imr=0x0x0 spur=0
+      last irq=0 vec=0x0x0
+
+  AFTER (carrier-after.host-smp1-m768.log):
+    w23 fire pin=2 out=masked-drop v=0x0x0 m=1 l=0   x3 fires
+    w23 inj src=vec30                                 x0
+    [HYP] w16 del vec=0x30                            x0
+    __common_interrupt: 0.48 No irq handler           x0
+    __common_interrupt: 0.64 No irq handler           x1 (:18492)
+    __common_interrupt: 0.32 No irq handler           x1 (:19163)
+    vm_inject_interrupt accepted vector=0x40          x1 (:6334)
+    w16intx done: io_raise=3 io_out=0 io_dlv=0 pic_raise=3
+      pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=0 defer=0
+      entered=863 lapic_eoi=0 iir_rd=3 deassert=0 noirq=2
+      wake=0 credit=3
+    w23 done: vec30=0 io=0 pic=0 nmi=1 ipi=0 due=5285 wake=0
+      refl=41 out acc=0 mdrop=3 pend=0 filt=0
+    w23 rte: pend=0x0x0 irr=0x0x0     (zero rows printed)
+    w23 pic: init=0 icw2=0x0x0/0x0x0 imr=0x0x0 spur=0
+      last irq=0 vec=0x0x0
+    w15 post-userspace bound: 8192 kernel exits, last user
+      rip=0x402ae2  (identical in both runs)
+    w15 done: kernel_hi=1 user_exits=899 init_exits=899
+      first_rip=0x402960
+
+EXPECTED-RED (paired base-vs-head FAILED diff, verbatim)
+
+  Base (10e019d67 detached worktree): 525 failed / 9066 passed.
+  Head (feat/w23-irq-storm): 541 failed / 9055 passed.
+  comm -23 (healed): none material. comm -13 (new reds): 16, all
+  in the two documented sanctioned classes -- none chased.
+
+  CLASS A -- sibling pins freezing the removed vec30 fabricator
+  (integrator-owned re-aim; the pinned text is the defect the
+  lane was chartered to remove):
+    r_corr_w15_exception_delivery::corr_rev4_unhandled_48_named
+      (leg missing `w15_vec30_injects += 1;` -- the counter
+      increment arm is gone)
+    r_rev_w11_hpet_ioapic::rev_leg_wiring_if_gate_door_anchors
+      (`vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8)`)
+    r_rev_w15_halt_wake::wake_pick_order_if_gate_and_commit
+      (park pick order froze the vec30 fallback pick)
+    r_rev_w16_intx_isr::mechanisms_verbatim (fire arm missing
+      `vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8)`)
+    r_rev_w16_intx_isr::starvation_free_by_shape (same arm shape)
+    r_rev_w9_native_halt_console::rev_leg_w9_instrumentation_
+      present (`const W9_IRQ_VECTOR: u64 = 0x30;` removed)
+    r_w15_halt_wake::wake_gate_verbatim_and_pick_order
+      (`W9_IRQ_VECTOR as u8` pick)
+    r_w16_intx_isr::single_door_drain_verbatim
+      (`vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8)`)
+
+  CLASS B -- head-relative zero_production_bytes self-purity
+  pins (re-derive at review head; vmm_smoke/ is exactly the
+  lane's sanctioned scope):
+    r_rev_w18_starve_bound::review_bookkeeping
+    r_rev_w18_syscall_census::review_bookkeeping
+    r_rev_w19_net_traffic::review_bookkeeping
+    r_rev_w19_probe_wedge::review_bookkeeping
+    r_rev_w19_reset_trampoline::review_bookkeeping
+    r_rev_w19_rng_bind::review_bookkeeping
+    r_rev_w19_second_boot::review_bookkeeping
+    r_rev_w19_vm_reset_op::review_bookkeeping
+
+  * r_w22_blk_persist carries a bound-narration needle
+    `No irq handler for 0.48` asserted >=1 on ITS committed log
+    -- untouched; that log's storm lines are the historical
+    evidence, the 8->0 kill lives in this lane's after log.
+  * Own pins: 5/5 green (r_w23_irq_storm suite run).

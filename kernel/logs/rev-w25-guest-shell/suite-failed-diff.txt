@@ -1,0 +1,27 @@
+rev-w25-guest-shell paired suite FAILED-name diff.
+BASE: detached worktree at 848337d65 (wave1/integration tip at
+branch time -- the impl merge incl. integrator heals).
+HEAD: rev/w25-guest-shell lane tip (all deliverables
+committed).
+
+Invocation (both legs):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  cargo test --manifest-path <wt>/kernel/tests/r01a-host/ \
+  Cargo.toml --lib
+
+Result lines:
+  BASE: test result: FAILED. 9713 passed; 642 failed; 19 ignored; 0 measured; 0 filtered out; finished in 51.91s
+  HEAD: test result: FAILED. 9725 passed; 645 failed; 19 ignored; 0 measured; 0 filtered out; finished in 49.60s
+
+FAILED-name set diff (base 642 names -> head 645 names):
+the ONLY additions are this lane's three defect_* pins,
+expected-red by design until a corr lane. All 12 green
+re-derivation pins pass (incl. rev_lane_bookkeeping, green once
+this file + the sidecar are committed). No head-unique collateral;
+no base failure went green.
+
+--- diff ---
+382a383,385
+> r_rev_w25_guest_shell::tests::defect_n_w25gs_rev1_tracku_feed_transcript
+> r_rev_w25_guest_shell::tests::defect_n_w25gs_rev2_doorbell_trigger
+> r_rev_w25_guest_shell::tests::defect_n_w25gs_rev3_s5_commit_wording

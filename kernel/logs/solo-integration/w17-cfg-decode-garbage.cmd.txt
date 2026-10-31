@@ -1,0 +1,139 @@
+LANE:     w17-cfg-decode-garbage
+TIMESTAMP: 2026-10-02T16:50Z
+RUNNER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+        --cpu host --smp 1 --memory 768 --release
+        --run-root /tmp/w17-cfg-run
+        --log kernel/logs/w17-cfg-decode-garbage/carrier-release.host-smp1-m768.log
+BASE:     origin/wave1/integration f86b3ae70 (lane base;
+        rev/w17-inject-starvation merged -- the
+        demote/starvation/pending-preserve union rides this run)
+BRANCH:   feat/w17-cfg-decode-garbage
+PR-TITLE: w17-cfg-decode-garbage: garbage BAR was stale-RDX,
+        decode proven honest, boot reaches userspace
+COMMITS:  (see git log feat/w17-cfg-decode-garbage)
+VERDICT:  PREMISE-SETTLED + FRONTIER-MOVED -- the garbage the
+        brief blamed on cfg decode was never a BAR: `0x83828e19`
+        is the guest's own deterministic pre-exit RDX read back
+        as the high half of every unmodeled-MSR answer (the
+        RDMSR reply wrote RAX only). w17-producer-absence's
+        `VCPU_REG_RDX, 0` fix is already merged at this lane's
+        base; the brief's "theory disproven" came from
+        w17-inject-starvation's canonical log, whose branch
+        predates the fix (git merge-base proves 077a21112 is
+        not an ancestor of 794f28019). The decode audit pins
+        honesty behaviorally: PciCf8::route serves the four
+        mounted functions/Absent/Disabled and folds the
+        ext-reg field onto the 256-byte image exactly like a
+        real i440fx; PciHostBridge has no BARs (zero reads,
+        dropped writes counted); the virtio BAR surface reads
+        back written bases with type bits, drops+zeroes
+        unimplemented BAR4/5, owns the 64-bit high dword via
+        bar_owner, and swaps in the size mask only while a
+        probe arm holds. No decode path can emit 0x83828e19.
+        Fresh canonical run: zero `ioremap: invalid physical
+        address`, zero `83828e19`, and the frontier moved --
+        guest reaches USERSPACE (pfprobe payload completes),
+        closes at `w15 post-userspace bound: 8192 kernel
+        exits` instead of any WARN bound.
+        never_touched: kernel/src/, shared/, vmm_smoke/.
+
+SCOPE
+ - kernel/logs/w17-cfg-decode-garbage/carrier-release.host-smp1-m768.log:
+   canonical run (84,367 lines; sha256
+   b185e28ad50c3a7f29c6317dca1e7aa5151676ce0738ed4e29bfd8e8548e6861).
+ - .gitignore: `!kernel/logs/w17-cfg-decode-garbage/**/*.log`
+   negation (canonical carrier log is the lane evidence).
+ - docs/tracku/W17_CFG_DECODE_GARBAGE.md (new): root cause,
+   decode audit, re-probe frontier.
+ - kernel/tests/r01a-host/src/r_w17_cfg_decode_garbage.rs (new):
+   10 tests -- 5 behavioral model pins + 2 source anchors +
+   log + docs + bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert before
+   `r_w17_inject_starvation`, sorted ROWS insert before the
+   w17-inject-starvation row, `pub mod
+   r_w17_cfg_decode_garbage;` at END.
+ - TRACK-U-NATIVE-USERLAND.md: END row | w17-cfg-decode-garbage |
+   (row census 646 -> 647).
+
+BOUNDS (named verbatim, not chased)
+ - virtio driver bind stays unbound by the guest: the census
+   tails are enumeration-only (`w13 pci done: cf8_wr=87
+   cf8_rd=2 cfc_wr=0 cfc_rd=84 hb=9 blk=6 net=5 rng=5
+   absent=59`, `w15net done: cfg=5,0 io=0,0 dfeat=0 ...` and
+   the blk/rng twins at cfg=6/5,0 io=0,0). The guest reaches
+   userspace and idles; nothing in the boot flow probes the
+   devices past the bus scan -- the next frontier is
+   userspace-side driver probe (initramfs/init), not cfg
+   decode.
+ - ten `No irq handler` guest prints (vec 0.64 x1, 0.32 x1,
+   0.48 x8) -- stray deliveries with no registered handler;
+   bounded, run unaffected.
+ - `exc_lines=16` in the w15 done tail -- bounded exception
+   lines, none fatal.
+ - `w15 post-userspace bound: 8192 kernel exits` is the
+   run's natural close: the guest idles after pfprobe and no
+   deliverable vector remains armed.
+
+FINDINGS (verbatim tails, canonical log)
+ - garbage absence: `grep -c "ioremap: invalid physical
+   address"` = 0; `grep -c "83828e19"` = 0.
+ - userspace evidence chain, in order:
+   `veridian-ldd guest: w16 pfprobe begin` ->
+   `... touch va=0x7fc7735b9000` -> `... touched wr` ->
+   `... read va=0x7fc7735ba000` -> `... touch2
+   va=0x7fc7735bb000` -> `... touched wr2` -> `... sink=0` ->
+   `veridian-ldd guest: w16 pfprobe continued`.
+ - userspace census: `[vmm_smoke] w15 done: kernel_hi=1
+   user_exits=963 init_exits=963 first_rip=0x40216f
+   @exit=3887 last_rip=0x479363 exc_lines=16`.
+ - bound close + census tails:
+   `[vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x479363`
+   `[vmm_smoke] w15 done: halt_entries=8440 wake_deliveries=8191 resumed_exits=8440 park_polls=384955 slot_drains=0`
+   `[vmm_smoke] w16intx done: io_raise=8206 io_out=0 io_dlv=0 pic_raise=0 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=8205 defer=3 entered=752 lapic_eoi=0 iir_rd=88 deassert=0 noirq=10 wake=8191 credit=1`
+   `[vmm_smoke] w13 pci done: cf8_wr=87 cf8_rd=2 cfc_wr=0 cfc_rd=84 hb=9 blk=6 net=5 rng=5 absent=59 dis=0 mal=0 ro=0`
+   `[vmm_smoke] w4 run done: exits=14012 guest_bytes=1625 unsupported_msrs=0`
+   `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT`
+ - inject-starvation machinery live in this run: `w17 demote
+   vec=0x30 exc=0xe`, `w17 demote vec=0xec exc=0xe`, `w17 tail
+   dup vec=0xec`, `w10 inject vec=0xec` arms -- the union
+   rides the canonical evidence.
+
+EXPECTED-RED (integrator-owned drift; listed, not chased)
+ - Census literals that count ledger rows/mods/decls/users go
+   stale by this lane's own appends: TRACK-U row census 646 ->
+   647, one MODS entry, one ROWS entry, one END decl, one new
+   pin file joining the central census table (live `users`
+   recount +1). Every sibling `assert_eq!`/`contains` literal
+   naming those counts is integrator-owned expected-red --
+   the merge sweep re-aims them at fusion.
+ - Positional END pins (predecessor lane END-row / END-decl
+   asserts without the successor_admits hatch) drift by the
+   same appends -- same classification.
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_w17_cfg_decode_garbage
+   -> see log below (own pins).
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib
+   -> 8542 passed / 415 failed / 19 ignored at lane; at base
+   HEAD f86b3ae70 also 415 failed and the failed-name lists
+   diff EMPTY (zero new fails). Classes: sharedframe
+   defect/rev pins (~130), tracker_census / evidence-and-
+   bookkeeping census pins, exp_irq, wave recount pins --
+   all integration-owned drift, listed not chased.
+   r_w17_cfg_decode_garbage 10/10 green.
+ - bash tools/check-abi-freeze.sh -> PASS (18 drifted rows
+   covered by 2 markers; manifest provenance verified).
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+   -> Finished clean (warnings pre-existing).
+ - cargo check -p veridian-kernel --target x86_64-unknown-none
+   -> Finished clean (warnings pre-existing).
+ - rustfmt --edition 2021 on the lane pin file (the only
+   authored .rs); production sources untouched.

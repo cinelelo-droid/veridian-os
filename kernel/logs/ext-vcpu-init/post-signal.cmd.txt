@@ -1,0 +1,35 @@
+TIMESTAMP: 2026-10-04T17:15:07Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: f731bb0390177a3262486c40e87f7f1208da3a50
+SOURCE_HEAD: 5104452e182193546bb0307acb16dc602811b091
+BRANCH: feat/ext-vcpu-init
+SUITE: neutral /tmp; RUST_MIN_STACK=16777216; R01A_HOST_REPO_ROOT
+points at exact detached base or head; cargo test --manifest-path
+<root>/kernel/tests/r01a-host/Cargo.toml --lib.
+BASE: FAILED. 9826 passed; 660 failed; 19 ignored; 85.34s; exit101.
+HEAD: FAILED. 9811 passed; 682 failed; 19 ignored; 86.32s; exit101.
+PAIR: sorted comm -23/-13/-12 =23 added; 1 healed; 659 shared.
+DELTA: shared657 +1 audit24 loader census +1 frozen TCP-listen review
+scope now rejects signal loader/persona/tooling/VMM on base as well as
+that scope plus authorized row94 on head. Added24-1=23; healed unchanged.
+AUDIT24: current loader recount5157 vs audited5135; no own assertion edit.
+FOCUSED: INIT7/0, SMP10/1 old END, VMCS4/1 old END, incoming signal8/0.
+FORMAL: witness512, guards24576, delivery10268/726876, merged locks
+513/1373, target105/170, lifecycle613/3404, VMCS state2278/19532;
+zero violations; prior products re-pass from current extracted source.
+GATES: scoped format PASS; plain and acpi,hypervisor-vmx,hypervisor-svm
+kernel checks PASS; ext-smp-ipi and ext-smp-ipi,w22-virtio-console VMM
+checks PASS; VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p
+vmm_smoke --target x86_64-unknown-none --release
+--features w22-virtio-console PASS.
+CLIPPY: base/head exit101 at unchanged shared/src/sched_gate.rs:21.
+FREEZE: base/head exit0, frozen surface identical to committed manifest.
+Upstream historical marker restoration retained; no owned control repair.
+Base raw freeze receipt retains old nonfatal provenance diagnostic.
+SCOPE: incoming signal doc/pins/tooling/sidecar/raw evidence and loader
+comments preserved; both lanes admitted; own row/module remain END.
+Kernel/INIT/VMCS/engines/runner/delivery assertions equal ca09f4b23.
+linux_leg.rs diff to current integration only smp.solicit_warm.
+CARRIER: new run for active UART census union. Exact command, source and
+guest/staged hashes plus result bounds in post-signal-carrier.cmd.txt.
+No inherited completed-carrier, AP userspace, AMD or signal runtime claim.

@@ -1,0 +1,252 @@
+TIMESTAMP: 2026-10-04T04:55:00Z
+BASE: f968a81f9 (audit-merge-27 landing merge; the paired-diff
+  base is the window base itself)
+BRANCH: audit/merge-28 (wave1 line)
+VERDICT: 0c/0M/3m/1n
+WINDOW: f968a81f9..b297aeee9 first-parent -- 13 commits:
+  7 merge commits + 6 non-merge lane commits on the spine,
+  plus 2 merges absorbed via second-parent edges (1459e025a
+  via e67a271d5's P2, e67a271d5 via 92308cb37's P2) -- 9
+  merges audited in total.
+  First-parent in landing order:
+  c2da36f3f (feat-w24-cpuhp-online lane tip -- first-parent
+    spine threads through the lane),
+  683cc1ec5 (lane-side fusion: wave1/integration INTO
+    feat/w24-cpuhp-online, adopting feat-bpv's tip
+    162de50d6 -- a direct child of window base f968a81f9 --
+    on the second-parent edge; adopted as spine),
+  0f0b657bc (rev/w24-blk-persist-verify landing -- union
+    complete),
+  9a3ae2a8c/5161d98bf (corr-w24-blk-persist-verify
+    close+sidecar fast-forwards),
+  f6e609bcf (rev/w24-cpuhp-online landing -- UNION-INCOMPLETE,
+    m-AM28-1: r_corr_w24_blk_persist_verify END-decl tail
+    truncated),
+  208610375 (feat/w24-third-reset-bound landing, STALE-BASE
+    -- lane cut at b738f8dc5, unioned against f6e609bcf;
+    UNION-INCOMPLETE, m-AM28-2: 48 END-decl comment lines
+    dropped),
+  85aa0bcec (rev-w24-third-reset-bound lane commit),
+  92308cb37 (lane-side fusion: wave1/integration INTO
+    rev/w24-third-reset-bound, adopting corr-cpuhp's tip
+    53e573cef on the second-parent edge -- which carries
+    e67a271d5 -> 1459e025a, so the feat-init-progress
+    integration merge itself enters via that chain; the
+    audit-27 n-AM27-2 reversed-orientation pattern
+    repeated),
+  8d8fa8db1 (rev/w24-init-progress landing -- union
+    complete),
+  3c76418a3/2839767a4 (corr-w24-third-reset-bound
+    close+sidecar fast-forwards),
+  b297aeee9 (corr/w24-init-progress landing -- union
+    complete; admit-position artifact healed n-AM28-1).
+SCOPE: docs/audits/AUDIT-MERGE-28.md +
+  kernel/tests/r01a-host/src/r_audit_merge_28.rs + lib.rs
+  admits (MODS sorted insert after "r_audit_merge_27", ROWS
+  sorted insert after "| audit-merge-27 |", END decl block
+  appended, Re-aim (audit-merge-28) x3) +
+  TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-28 |,
+  768 -> 769) + this sidecar.
+  HEALS AUTHORED (integrator-owned, in-branch, narrated -- 3
+  heal marks):
+  1. r_corr_w24_init_progress MODS admit moved to sorted
+     position (sorted-insert union artifact at b297aeee9,
+     n-AM28-1);
+  2. | corr-w24-init-progress | ROWS admit moved to sorted
+     position (same artifact);
+  3. "init/src/loader.rs" => 5_032 -> 5_046 census arm
+     re-aimed to live recount (m-AM24-2 reopen / m-AM28-3:
+     +14 all in-window -- 208610375 +3 third-reset union,
+     1459e025a +11 init-progress union).
+  ZERO bytes to kernel/src, shared/, vmm_smoke, init/, tools/
+  production surfaces (pin/test-assertion surfaces only).
+
+FINDINGS:
+#   m-AM28-1 (m, defect_am28_1 pinned expected-red) -- merge
+#     f6e609bcf (rev/w24-cpuhp-online landing) truncated
+#     r_corr_w24_blk_persist_verify's END-decl comment-block
+#     tail: the `// Decl at END -- every prior END-reaching
+#     reader carries the` template line and the `// verify):
+#     this lane's END decl */` closer dropped, leaving
+#     `// successor_admits hatch. /* Re-aim
+#     (corr-w24-blk-persist-` dangling mid-word. Neither
+#     parent deleted them (P1 5161d98bf carries the intact
+#     block; P2 dc9ae743b is the review side) -- the merge
+#     resolution truncated them: integrator-owned union loss.
+#     Pin asserts the FIXED state and stays red until a corr
+#     lane restores the bytes verbatim.
+#   m-AM28-2 (m, defect_am28_2 pinned expected-red) -- merge
+#     208610375 (feat/w24-third-reset-bound landing, stale
+#     base b738f8dc5) truncated the contiguous END-decl
+#     comment region r_rev_w21_cf9_reset..r_rev_w24_cpuhp_online:
+#     48 committed lines dropped -- 12 `// Decl at END`
+#     template lines, 13 `this lane's END decl */` closers,
+#     13 inter-decl blank lines, 7 `// ===` separators, and
+#     3 content lines (corr-w24-ap-bringup-bound's sidecar
+#     path wrap; corr-w24-blk-persist-verify's scope line +
+#     sidecar path wrap). The lane side never carried these
+#     blocks -- the merge resolution truncated them:
+#     integrator-owned union loss. Pin asserts the FIXED
+#     state.
+#   m-AM28-3 (m, m-AM24-2 reopen, HEALED) -- the
+#     defect-fenced loader census arm still read => 5_032 at
+#     the audited tip while live was 5,046 (+14, all
+#     in-window: +3 at 208610375, +11 at 1459e025a; neither
+#     merge re-derived the cell). Re-aimed to 5_046 with
+#     narration; defect_am12_1_dup_loader_arm goes green on
+#     its arm==live clause; defect_am24_2_loader_arm_unreaimed
+#     stays red on its frozen live==5_016 clause --
+#     assertions never edited.
+#   n-AM28-1 (n, HEALED) -- corr-w24-init-progress's
+#     MODS/ROWS admits unioned into unsorted position at
+#     merge b297aeee9 (the lane's sorted insert followed the
+#     already-landed corr-w24-third-reset-bound members);
+#     position artifact only (successor_admits is a
+#     membership check); sorted in-branch.
+#
+#   Verified claims (re-derived this lane):
+#   * Union completeness proven at every contested junction
+#     except the two pinned truncations -- every other
+#     parent-added line vs merge base appears in the result.
+#   * 1459e025a's loader drops are the integrator's
+#     sanctioned union re-aim 4015/4017 -> 4018 with verbatim
+#     provenance (union w24-third-reset-bound +
+#     w24-init-progress, demand 130); band 3888..4018 =
+#     capacity 130 = measured demand exactly; fence
+#     4018..4096 untouched. feat ELF 112 PT_LOAD + 16 stack +
+#     DDENV = 129; union ELF 113 -> 130.
+#   * e67a271d5's linux_leg drops are the corr-authored
+#     park.* rewrite closing F-W24IP-REV-1's union-created
+#     borrow conflict (E0502/E0503): park.uart_rx
+#     .w24_park_state(), *park.w13_script_off,
+#     *park.w21_script_off -- the union compiles at tip
+#     (cargo check -p vmm_smoke --target x86_64-unknown-none
+#     PASS, both feature variants).
+#   * TRACK-U |-row walk: 756 base -> 768 tip (+12 lane
+#     rows, one END row each, chronological) -> 769 with
+#     this lane.
+#   * lib.rs pub-mod census 974 -> 986 -> 987 with this
+#     lane; zero duplicate decl lines (the iommu
+#     cfg-exclusive pair legit); END-decl chronology intact
+#     modulo the two pinned comment truncations (decl lines
+#     themselves all present).
+#   * Review-surface discipline: CLOSED addendum counts
+#     REVIEW-W24-BLK-PERSIST-VERIFY x1 / REVIEW-W24-CPUHP-
+#     ONLINE x2 / REVIEW-W24-THIRD-RESET-BOUND x5 /
+#     REVIEW-W24-INIT-PROGRESS x3; docs byte-identical
+#     except append-only corr addenda.
+#   * 11 in-window defect_* pins verbatim and green at tip
+#     (real corr fixes; zero assertion edits).
+#   * Live recounts at landing: TRACK-U rows 769; init/src
+#     7_157; loader arm singleton at live 5_046 post-heal;
+#     all 5 sibling census arms live-exact.
+#   * Heal censuses at tip: audit-17 x1, audit-18 x1,
+#     audit-19 x6, audit-20 x6, audit-21 x8, audit-22 x6,
+#     audit-23 x0, audit-24 x0, audit-25 x2, audit-26 x0,
+#     audit-merge-27 x4, audit-merge-28 x3.
+#   * Marker sweep: zero <<<<<<< / ======= / >>>>>>> /
+#     ||||||| line-start markers in .gitignore, TRACK-U,
+#     lib.rs, linux_leg.rs at every merge result and at tip.
+#
+#   Sidecar header-shape note: six window sidecars lead with
+#   their own banner instead of a bare TIMESTAMP line (the
+#   w24-cpuhp-online + w24-init-progress LANE banners, the
+#   three rev `#` headers, rev-w24-init-progress's `----`
+#   rule) -- observed-consistency, not a defect.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  defect_am28_1 + defect_am28_2 (this lane's own pins
+  asserting the FIXED state -- red until a corr lane
+  restores the dropped comment bytes) plus the sibling
+  census/TRACK-U literal drift on the +1 END row and +1
+  lib.rs decl and the in-window superseded literals named
+  below -- classified, not chased.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  Base: clean worktree @f968a81f9 -- 9,347 passed /
+    571 failed.
+  Tip: this worktree @audit/merge-28 tip -- 9,436 passed /
+    586 failed (paired-window measure on the audited
+    integration tip @b297aeee9: 9,436 passed / 586 failed).
+  comm -23 (base-red -> tip-green): 1 --
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      -- head-relative self-purity pin settled (the
+      origin/wave1/integration..HEAD prod diff is empty once
+      HEAD sits at the remote tip).
+  comm -13 (base-green -> tip-red): 16, all sanctioned or
+    census-literal --
+    census literal drift x2:
+      r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm
+        (arm vs live recount -- m-AM28-3, healed),
+      r_audit_merge_27::tests::defect_states_verbatim
+        (prior-audit frozen `=> 5_032` + arm==live clauses
+        superseded by the +14; red either way post-heal),
+    superseded-literal x4:
+      r_audit_merge_27::tests::sanctioned_supersessions_honest
+        (frozen `limit: 4014` superseded by sanctioned
+        re-aims to 4018),
+      r_rev_w24_blk_persist_verify::tests::machinery_present_at_tip
+        (same),
+      r_rev_w21_cf9_reset::tests::door_semantics_rederived +
+      r_w21_cf9_reset::tests::door_arm_semantics
+        (frozen W17R_MAX_RESETS = 2 superseded by
+        third-reset's sanctioned 2->3),
+    head-relative purity x5:
+      r_corr_w24_{cpuhp_online,init_progress,third_reset_bound}
+        ::tests::corr_scope_zero_production_bytes +
+      r_rev_w24_blk_persist_verify::tests::impl_and_rev_zero_production_bytes +
+      r_rev_w24_{cpuhp_online,init_progress}::tests::scope_zero_production_bytes +
+      r_rev_w24_third_reset_bound::tests::impl_scope_and_rev_purity
+        (red on the spine, green in lane context),
+    frozen-site supersessions x3:
+      r_rev_w17_userspace_bind::tests::arbitration_pick_consume_verified
+        (600B window undersized vs the cpuhp park-arm
+        restructure -- the sanctioned F-W24CH-REV-1 fix),
+      r_w17_producer_absence::tests::slot_drain_mechanism_verbatim
+        (4000B window undersized vs in-window linux_leg
+        growth),
+      r_w21_console_open::tests::staged_door_contract
+        (frozen `w14_script_off == W14_SCRIPT.len()` needle
+        retired by feat third-reset lane commit 74377cbfe).
+  Window defect_* pins: all 11 verbatim and green at tip --
+  absent from both comm arms.
+  This lane's own writes flip exactly four pins vs the
+  audited tip: defect_am28_1 + defect_am28_2 red by design;
+  r_audit_merge_27::heals_and_dedup_honest red (its frozen
+  `=> 5_032 /* heal (audit-merge-27)` arm literal superseded
+  by this lane's `=> 5_046` re-aim -- same class as
+  defect_am24_2's frozen clause); and
+  r_audit_merge12_w1::defect_am12_1_dup_loader_arm GREEN
+  (healed arm == live; m-AM28-3 discharged).
+
+GATES (verbatim tails):
+  abi-freeze:
+    $ bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 50da743d9d5f -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+  host suite (pinned invocation, filtered):
+    $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_audit_merge_28
+    test r_audit_merge_28::tests::merge_survival_table ... ok
+    test r_audit_merge_28::tests::window_lanes_admitted ... ok
+    test r_audit_merge_28::tests::merge_unions_verified ... ok
+    test r_audit_merge_28::tests::fusions_and_ff_landings_verified ... ok
+    test r_audit_merge_28::tests::sanctioned_supersessions_honest ... ok
+    test r_audit_merge_28::tests::heals_and_dedup_honest ... ok
+    test r_audit_merge_28::tests::defect_states_verbatim ... ok
+    test r_audit_merge_28::tests::lane_bookkeeping ... ok
+    test r_audit_merge_28::tests::defect_am28_1_rev_cpuhp_merge_truncated_corr_bpv_decl_tail ... FAILED
+    test r_audit_merge_28::tests::defect_am28_2_third_reset_merge_truncated_decl_region ... FAILED
+    failures:
+        r_audit_merge_28::tests::defect_am28_1_rev_cpuhp_merge_truncated_corr_bpv_decl_tail
+        r_audit_merge_28::tests::defect_am28_2_third_reset_merge_truncated_decl_region
+    test result: FAILED. 8 passed; 2 failed; 0 ignored; 0 measured; 10041 filtered out
+    (the two failures are this lane's own defect_* pins
+    asserting the FIXED state -- expected-red until a corr
+    lane restores the dropped comment bytes)
+  US-ASCII: this lane's authored files pass
+    (asserted by lane_bookkeeping).

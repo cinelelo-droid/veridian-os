@@ -1,0 +1,256 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1/integration tip
+           6eaf389cf -- the tip IS the rev-w25-file-mmap
+           merge, so no separate fuse step was needed)
+BASE:      wave1/integration @6eaf389cf (paired worktree
+           /tmp/veridian-base-w25fm, detached)
+BRANCH:    corr/w25-file-mmap (lane corr-w25-file-mmap)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-file-mmap: x8`
+VERDICT:   all eight defect pins green -- via real fixes on
+           the declared surfaces: (1) the impl sidecar + the
+           TRACK-U `| w25-file-mmap |` row now attribute the
+           MAP_PRIVATE leg to `fmap.bin` (the same fd), so
+           `bkp=0` is a real proof again (F-W25FM-REV-1);
+           (2) the impl row's `pchk=1` gloss names the
+           shared view still reading the shared tag
+           (F-W25FM-REV-2); (3) sidecar + row name `adlo`
+           the first byte past the 4 KiB file's EOF --
+           `fbus.bin` is `FM_BUSSZ 4096` mapped for 8192
+           (F-W25FM-REV-3); (4) the helper tag comment +
+           lane doc name the real reason -- the tag's
+           <0x40 bytes ('2' at 0x32, '-' at 0x2d) the fill
+           alphabet cannot produce at their positions --
+           keeping `never appear` (F-W25FM-REV-4); (5) the
+           doc counts thirteen wire tallies matching the 13
+           `w25fm_*` counters (F-W25FM-REV-5); (6) the doc +
+           fm leg comment name seven gen-0 commands and the
+           helper-internal sync point (file fsync +
+           directory fsync `w dsy rc=`) -- the w25fp block's
+           identical sentence stays, its script does run
+           `sync` (F-W25FM-REV-6); (7) the impl pin anchors
+           dsy/bus and asserts the full wr < dsy < bus <
+           reset < match < census chain -- the sanctioned
+           extend-the-pin option, so the sidecar's claim
+           stands verbatim (F-W25FM-REV-7); (8) the impl
+           pin's mount check is a per-line check over
+           carried verdicts -- a mixed mnt-rc=1+mnt-rc=0
+           carrier now fails it (F-W25FM-REV-8). Zero edits
+           to the review pin file
+           (kernel/tests/r01a-host/src/
+           r_rev_w25_file_mmap.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian bytes; the vmm_smoke delta is
+           exactly the fm block comment and the tools delta
+           is exactly the w25-fmmap.c tag comment -- both
+           comment text only, verified off the real -U0
+           diffs. No corrective carrier re-run is owed --
+           every fix is record-text, comment text, or a
+           sanctioned impl-pin check strengthening, so the
+           emitted wire bytes on every exercised path are
+           unchanged and the committed carrier (sha256
+           a13f9250b7608e72aca9b6d8f83f0922aa79eedc6e9d825
+           f09ad10e95e688880) stays the runtime evidence
+           under the frozen pins; each fix's obligation is
+           re-derived host-side by r_corr_w25_file_mmap.rs.
+
+SCOPE:     kernel/logs/solo-integration/
+           w25-file-mmap.cmd.txt (F-REV-1: MAP_PRIVATE leg
+           attributed to `fmap.bin` (the same fd); F-REV-3:
+           `adlo` names the 4 KiB file's EOF; F-REV-7: the
+           ordering claim stands verbatim -- the pin now
+           asserts it) +
+           TRACK-U-NATIVE-USERLAND.md (F-REV-1/2/3: the impl
+           row's private-leg file, pchk gloss, and 4 KiB EOF
+           corrected in place; +1 corr END row) +
+           docs/tracku/W25_FILE_MMAP.md (F-REV-4: the real
+           <0x40-byte reason; F-REV-5: thirteen tallies;
+           F-REV-6: seven commands) +
+           tools/linux-guest/src/w25-fmmap.c (F-REV-4: tag
+           comment names the real reason -- comment text
+           only) +
+           vmm_smoke/src/linux_leg.rs (F-REV-6: fm block
+           comment names the helper-internal sync point +
+           seven commands -- comment text only) +
+           kernel/tests/r01a-host/src/r_w25_file_mmap.rs
+           (F-REV-7: dsy/bus anchors + full chain asserts;
+           F-REV-8: per-line mnt-rc verdict check -- the
+           sanctioned impl-pin fixes) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w25_fd_notify`, sorted
+           ROWS after `| corr-w25-fd-notify |`, END decl
+           append) +
+           docs/reviews/REVIEW-W25-FILE-MMAP.md (append-only
+           corrective addendum) + .gitignore (+2 negations
+           `!kernel/logs/corr-w25-file-mmap/**/*.{log,txt}`).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/
+           r_corr_w25_file_mmap.rs,
+           docs/tracku/CORR_W25_FILE_MMAP.md, this sidecar,
+           kernel/logs/corr-w25-file-mmap/ gate logs.
+
+FINDINGS CLOSED:
+  F-W25FM-REV-1 (m) -- impl sidecar :53-55 + the TRACK-U
+    impl row narrated the MAP_PRIVATE leg on `fbus.bin`;
+    the helper maps MAP_PRIVATE on the SAME fd (fmap.bin,
+    w25-fmmap.c :318) -- under the misattribution the COW
+    non-persistence proof (`bkp=0`) was vacuous. CLOSED:
+    both surfaces read "MAP_PRIVATE leg on `fmap.bin` (the
+    same fd)". corr_rev1 re-reads the fd/bfd bind order,
+    asserts both surfaces, and re-reads the carrier (private
+    tag absent from the write-back stream, `pchk=1`).
+  F-W25FM-REV-2 (n) -- the impl row glossed `pchk=1` as
+    "the private view holds it"; pchk re-reads the SHARED
+    mapping (`p[0..16]` vs FM_TAG). CLOSED: the gloss names
+    the shared view. corr_rev2 re-reads the helper pchk
+    comment, the corrected gloss, and the carrier mark.
+  F-W25FM-REV-3 (n) -- sidecar :89 + the row called `adlo`
+    "the first byte past the 8 KiB file"; `fbus.bin` is
+    `FM_BUSSZ 4096` truncated to 4 KiB and mapped for
+    `FM_LEN` 8192. CLOSED: both name the 4 KiB file's EOF,
+    landmark `adlo=00007f89b405e000` kept. corr_rev3
+    re-reads the truncate/map anchors, both surfaces, and
+    the carrier bus mark.
+  F-W25FM-REV-4 (n) -- helper comment + doc claimed "every
+    tag byte sits below 0x40"; 10/16 tag bytes sit inside
+    the 0x40..0x7f fill alphabet (6 sit below: '2' x2,
+    '-' x2, '5' x2... -- recomputed off the committed tag:
+    6 below, 10 inside). The conclusion holds via the
+    <0x40 bytes; the stated reason was false. CLOSED: both
+    name the real reason and keep `never appear`. corr_rev4
+    recomputes the arithmetic and asserts both surfaces.
+  F-W25FM-REV-5 (n) -- doc said "Twelve wire tallies" /
+    "twelve tally arms" vs the declared 13 counters (its
+    own list enumerates 13). CLOSED: thirteen in both
+    places. corr_rev5 re-anchors the 13 counter decls, the
+    doc, and the carrier census verbatim.
+  F-W25FM-REV-6 (m) -- doc + fm leg comment narrated
+    "eight commands" incl. `sync` + "`sync` is the
+    durability point"; the committed gen-0 script is seven
+    commands with no `sync` (the applet wedged attempt-1;
+    durability moved inside the helper -- file fsync +
+    directory fsync `w dsy rc=`; the stale sentence was
+    inherited from the w25fp block where it is true).
+    CLOSED: the doc names the seven commands; the fm
+    comment names the helper-internal sync point; the
+    w25fp block's identical sentence stays. corr_rev6
+    re-anchors the script verbatim (no `\nsync\n`), asserts
+    the stale claims gone, re-reads the helper dir-fsync
+    anchors + the carrier dsy mark.
+  F-W25FM-REV-7 (n) -- sidecar :107-108 claimed ordering
+    wr < dsy < bus < reset < match < census "asserted in
+    the pin suite"; the pin asserted only
+    wr<reset<match<census. CLOSED by the extend-the-pin
+    option: `log_records_persistence` now anchors dsy + bus
+    and asserts wr<dsy, dsy<bus, bus<reset alongside
+    wr<reset, reset<ok, ok<done -- the sidecar stands
+    verbatim. corr_rev7 asserts the pin's anchors/links and
+    re-derives the full chain on the carrier.
+  F-W25FM-REV-8 (n) -- the impl pin's mount check
+    `!contains("mnt-rc=") || contains("mnt-rc=0")` passed
+    whenever ANY `=0` verdict existed. CLOSED: the pin now
+    checks every carried `[VMM][hvc0] w25fm-mnt-rc=` line
+    for `=0` -- a mixed carrier fails it. corr_rev8 asserts
+    the escape gone + the per-line shape and re-runs the
+    check on the carrier (two verdicts, both rc=0).
+
+EXPECTED-RED (integrator-owned or sanctioned, not chased) --
+  sibling scope/frozen-window pins reading this lane's
+  vmm_smoke + tools comment edits as authored bytes inside
+  their own frozen windows (prior corr lanes'
+  corr_scope_zero_production_bytes class + prior rev lanes'
+  zero_production_bytes[_rederived]/zero_unowned_production_bytes
+  class + this lane's own rev-scope pin
+  r_rev_w25_file_mmap::impl_scope_zero_production, head-only
+  red because F-REV-4/F-REV-6 force vmm_smoke/tools comment
+  edits the frozen window forbids -- sanctioned by the
+  dispatch: the charged surfaces are comment text); sibling
+  census/TRACK-U literal drift on the +1 END row and +1
+  lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod
+  pins); head-relative self-purity pins on prior lanes
+  reading this lane's docs/TRACK-U/lib.rs edits as a touch
+  inside their frozen scopes; and the rev lanes' own
+  base-carried drift reds already red at base. Named in the
+  paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25fm @6eaf389cf -> 10024
+    passed / 770 failed / 19 ignored (49.02s)
+  head  corr/w25-file-mmap tip -> 10021 passed / 784
+    failed / 19 ignored (49.41s); +11 corr tests, all green
+  REMOVED (base-red -> head-green) == exactly the eight
+    defect pins, nothing else:
+    r_rev_w25_file_mmap::tests::defect_m_w25fm_rev1_priv_leg_file
+    r_rev_w25_file_mmap::tests::defect_m_w25fm_rev6_stale_sync_eight
+    r_rev_w25_file_mmap::tests::defect_n_w25fm_rev2_pchk_gloss
+    r_rev_w25_file_mmap::tests::defect_n_w25fm_rev3_bus_file_size
+    r_rev_w25_file_mmap::tests::defect_n_w25fm_rev4_tag_byte_below_40
+    r_rev_w25_file_mmap::tests::defect_n_w25fm_rev5_twelve_tallies
+    r_rev_w25_file_mmap::tests::defect_n_w25fm_rev7_ordering_overclaim
+    r_rev_w25_file_mmap::tests::defect_n_w25fm_rev8_mnt_check_unsound
+  ADDED (base-green -> head-red) == 22, every one a
+    frozen-window scope pin on a sibling lane reading this
+    lane's sanctioned vmm_smoke/tools comment edits (and
+    the charged docs/tracku + impl-pin surfaces) as bytes
+    inside its own frozen window -- the EXPECTED-RED class
+    declared above, integrator-owned, not chased:
+    prior corr lanes' scope pins (10):
+      r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    prior rev lanes' scope pins (11):
+      r_rev_w15_blk_mount::tests::zero_production_bytes
+      r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+      r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+      r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      r_w24_http_complete::tests::lane_scope_is_evidence_only
+    this lane's own impl-scope pin (1):
+      r_rev_w25_file_mmap::tests::impl_scope_zero_production
+      -- head-only red because F-REV-4/F-REV-6 force
+      vmm_smoke/tools comment edits the frozen window
+      forbids; sanctioned, as declared in EXPECTED-RED.
+  No other deltas: every other red is carried identically
+  at base and head.
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-file-mmap/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS at
+    head: frozen surface identical to committed manifest
+  vmm_smoke   cargo build -p vmm_smoke --target
+              x86_64-unknown-none --release --features
+              w22-virtio-console -> builds clean at head in
+              19.62s (the leg delta is comment text only;
+              gate run for parity)
+  persona     gcc -fsyntax-only -static -nostdlib
+              -ffreestanding -fno-stack-protector -fno-pie
+              -no-pie -Os -Wall -Wextra on
+              tools/linux-guest/src/w25-fmmap.c -> clean,
+              zero warnings (comment-edited only; gate run
+              for parity)
+  rustfmt     own files only (file-scope) -> clean on
+              r_corr_w25_file_mmap.rs + r_w25_file_mmap.rs
+  US-ASCII    on authored + corrected files -> zero
+              non-ASCII added lines

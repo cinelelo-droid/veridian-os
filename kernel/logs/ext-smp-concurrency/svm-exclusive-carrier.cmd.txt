@@ -1,0 +1,18 @@
+timestamp_start=2026-10-05T13:41:39+01:00
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor,guest-apic-bus
+smp=1
+memory_mib=768
+timeout_s=180
+iteration=1 of 1
+backend=nested-SVM-KVM-AMD
+carrier_cpu=host
+host=Linux Computador 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+cpu_model=AMD Ryzen 5 7500F 6-Core Processor
+load_avg= 13:42:43 up 1 min,  1 user,  load average: 2.08, 0.60, 0.21
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/home/leo1l/.cache/veridian-ext-smp-concurrency/exclusive-carrier/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/home/leo1l/.cache/veridian-ext-smp-concurrency/exclusive-carrier/ovmf/OVMF_VARS-w3lgr2.fd -display none
+iter1_terminal_marker=observed
+iter1_log_sha256=b1de7b2da2ca693a23bac83e805faee54176132869a7ded116870bfe17e7c94d
+timestamp_end=2026-10-05T13:42:43+01:00
+marker_misses=0
+exit_status=0

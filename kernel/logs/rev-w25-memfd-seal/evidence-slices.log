@@ -1,0 +1,61 @@
+# rev-w25-memfd-seal evidence slices -- verbatim carrier
+# lines re-extracted from kernel/logs/w25-memfd-seal/carrier-release.host-smp1-m768.log
+# (sha256 71d7bbf80fb8c98edc4ad477b03bb560af53ee99d2885edbfe6e8f54fbd4eefd, 123914 lines).
+# Each slice: the mark at its own carrier line number.
+
+=== hush marks (uncounted w25nz prefix; :44374 carries the disclosed ver1idian garble) ===
+[guest] ver1idian-ldd guest: w25nz echo-off0 rc=0
+[guest] veridian-ldd guest: w25nz echo-off1 rc=0
+[guest] veridian-ldd guest: w25nz mounts=0
+
+=== w25md counted marks x17 ===
+[guest] veridian-ldd guest: w25md ini pid=1 ppid=0 ok=1
+[guest] veridian-ldd guest: w25md cre fd=3 fl=3 ino=2 ok=1
+[guest] veridian-ldd guest: w25md wrt rc=28 n=28 ok=1
+[guest] veridian-ldd guest: w25md lrd rc=28 cmp=1 ok=1
+[guest] veridian-ldd guest: w25md tr0 grc=0 src=0 cmp=1 ok=1
+[guest] veridian-ldd guest: w25md gs0 rc=0 ok=1
+[guest] veridian-ldd guest: w25md sl1 rc=0 mask=15 ok=1
+[guest] veridian-ldd guest: w25md wep rc=-1 ok=1
+[guest] veridian-ldd guest: w25md trg rc=-1 ok=1
+[guest] veridian-ldd guest: w25md trs rc=-1 ok=1
+[guest] veridian-ldd guest: w25md sl2 rc=-1 ok=1
+[guest] veridian-ldd guest: w25md gs1 rc=15 ok=1
+[guest] veridian-ldd guest: w25md map va=51ffa000 cmp=1 um=0 ok=1
+[guest] veridian-ldd guest: w25md reg rc=-22 ok=1
+[guest] veridian-ldd guest: w25md efl rc=-22 ok=1
+[guest] veridian-ldd guest: w25md cl rc=0 ok=1
+[guest] veridian-ldd guest: w25md all cre=1 wrt=1 lrd=1 tr0=1 gs0=1 sl1=1 wep=1 trg=1 trs=1 sl2=1 gs1=1 map=1 reg=1 efl=1 cl=1 ok=1
+
+=== w25me counted marks x6 (fresh-inode proof) ===
+[guest] veridian-ldd guest: w25me cre fd=3 ino=3 dif=1 ok=1
+[guest] veridian-ldd guest: w25me wrt rc=26 n=26 ok=1
+[guest] veridian-ldd guest: w25me lrd rc=26 cmp=1 ok=1
+[guest] veridian-ldd guest: w25me gs0 rc=0 ok=1
+[guest] veridian-ldd guest: w25me cl rc=0 ok=1
+[guest] veridian-ldd guest: w25me all cre=1 wrt=1 lrd=1 gs0=1 cl=1 ok=1
+
+=== foreign census tail + own censuses (:123886 sentinel w25mf, :123899-:123907 all-zero persona censuses) ===
+[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=18446744073709551615 rdn=18446744073709551615 stt=18446744073709551615 stz=18446744073709551615 den=18446744073709551615 dnn=18446744073709551615 dh=18446744073709551615 dw=18446744073709551615 r2=18446744073709551615 r2n=18446744073709551615 cmp=18446744073709551615 umn=18446744073709551615 post=18446744073709551615 fin=18446744073709551615 marks=0 pw=18446744073709551615 p1s=18446744073709551615 p1z=18446744073709551615 img=0 part=0 sbm=0 fsec=0
+[vmm_smoke] w25sp done: ini=0 pw=0 mnt=0 mkf=0 pip=0 sp1=0 sp2=0 cmp=0 ein=0 eou=0 vms=0 tee=0 all=0
+[vmm_smoke] w25sf done: ini=0 sbk=0 ins=0 sfd=0 ega=0 pl0=0 kil=0 pl1=0 srd=0 msk=0 ms2=0 unb=0 all=0
+[vmm_smoke] w25ef done: ini=0 efd=0 acc=0 pol=0 sat=0 sem=0 sct=0 frk=0 shr=0 rp=0 tfd=0 one=0 per=0 all=0 wr=0
+[vmm_smoke] w25km done: ini=0 opn=0 wrt=0 szb=0 szu=0 red=0 su2=0 d2q=0 ral=0 inv=0 enf=0 all=0
+[vmm_smoke] w25se done: ini=0 get=0 sal=0 ga0=0 stat=0 ega=0 mno=0 mop=0 frk=0 zcn=0 zwk=0 rp=0 und=0 fr2=0 ncn=0 rm2=0 rp2=0 rmv=0 all=0 zrm=0 zw0=0 udo=0 brm=0 drm=0
+[vmm_smoke] w25sm done: ini=0 get=0 snd=0 typ=0 stt=0 e2b=0 noe=0 nwt=0 frk=0 syc=0 snw=0 rp=0 lsp=0 fr2=0 sc2=0 rm2=0 rp2=0 rmv=0 all=0 arm=0 rcv=0 brm=0 drm=0
+[vmm_smoke] w25pt done: ini=0 tme=0 pek=0 pok=0 grg=0 cnt=0 xit=0 obs=0 esx=0 att=0 stp=0 rat=0 dtc=0 esr=0 epm=0 all=0 xtm=0 xlp=0
+[vmm_smoke] w25ac done: ini=0 fil=0 arm=0 xit=0 rec=0 ver=0 dis=0 eno=0 reg=0 epm=0 all=0 xkd=0
+[vmm_smoke] w25tm done: ini=0 ins=0 cre=0 arm=0 gta=0 dlv=0 hdl=0 gtz=0 blk=0 rm2=0 unb=0 odv=0 gto=0 del=0 dng=0 cr2=0 rp2=0 rep=0 dl2=0 neg=0 nvr=0 all=0
+[vmm_smoke] w25md done: ini=1 cre=1 wrt=1 lrd=1 tr0=1 gs0=1 sl1=1 wep=1 trg=1 trs=1 sl2=1 gs1=1 map=1 reg=1 efl=1 cl=1 all=1
+[vmm_smoke] w25me done: cre=1 wrt=1 lrd=1 gs0=1 cl=1 all=1
+[vmm_smoke] w18 done: samples=0 slots=0 ovf=0
+
+=== teardown tail ===
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== negative space: zero 'w25md fail'/'w25me fail'/'w25mx ' on wire; 'w25mf ' only inside the :123886 sentinel census ===
+0
+0
+0
+1
+123886:[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=18446744073709551615 rdn=18446744073709551615 stt=18446744073709551615 stz=18446744073709551615 den=18446744073709551615 dnn=18446744073709551615 dh=18446744073709551615 dw=18446744073709551615 r2=18446744073709551615 r2n=18446744073709551615 cmp=18446744073709551615 umn=18446744073709551615 post=18446744073709551615 fin=18446744073709551615 marks=0 pw=18446744073709551615 p1s=18446744073709551615 p1z=18446744073709551615 img=0 part=0 sbm=0 fsec=0

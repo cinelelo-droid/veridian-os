@@ -1,0 +1,174 @@
+# rev-w25-fork-exec source audit -- file:line extracts
+# audited 2026-10-04T18:25:59Z at b202c7d21
+
+=== persona init: tools/linux-guest/src/w25-fx-init.c ===
+10: *     `w25fx cwr` -> child execve("/bin/w25fxc") -> a SECOND
+13: *     byte-exact and _exit(90) only on a full match
+23: * ran fork+execve+waitpid for xst=42): the exec'd image verifies
+31: * the child exits), and the pid field reads identical on `frk`,
+42:/* Park /init forever -- pid 1 must not exit. */
+65:        long pw = w25_write((int)fd, "0", 1);
+107:#define W25_FD_GO 7
+115:static volatile unsigned long fx_canary;
+132:    int exited, xst, ok;
+138:    w25_ln_str(&ln, "veridian-ldd guest: w25fx init pid=");
+144:    fx_canary = 0x1111;
+151:    if (w25_pipe(go1) < 0) {
+152:        w25_mark("veridian-ldd guest: w25fx pipe fail\n");
+155:    c = w25_fork();
+157:        w25_mark("veridian-ldd guest: w25fx frk fail\n");
+161:        w25_dup2(go1[0], W25_FD_GO);
+162:        w25_read(W25_FD_GO, &byte, 1);
+169:        ov = fx_canary;
+170:        fx_canary = 0x2222;
+171:        cv = fx_canary;
+175:            w25_ln_str(&cl, "veridian-ldd guest: w25fx cwr pid=");
+185:        w25_execve("/bin/w25fxc", fx_argv, fx_envp);
+188:        w25_mark("veridian-ldd guest: w25fx xms\n");
+189:        w25_exit_group(127);
+191:    w25_ln_str(&ln, "veridian-ldd guest: w25fx frk rc=");
+194:    w25_ln_u32(&ln, fx_canary);
+200:    w25_write(go1[1], "g", 1);
+205:     * exit crossed the wire. WIFEXITED == low 7 bits zero;
+208:    w = w25_wait4(c, &st, 0);
+209:    exited = (w > 0 && (st & 0x7f) == 0);
+210:    xst = exited ? ((st >> 8) & 0xff) : 0;
+211:    w25_ln_str(&ln, "veridian-ldd guest: w25fx wat rc=");
+216:    w25_ln_u32(&ln, (unsigned long)xst);
+224:    e = w25_wait4(c, &st, WNOHANG);
+225:    w25_ln_str(&ln, "veridian-ldd guest: w25fx ech rc=");
+232:    w25_ln_str(&ln, "veridian-ldd guest: w25fx cow pv=");
+233:    w25_ln_u32(&ln, fx_canary);
+236:    ok = (w == c) && exited && xst == 90 && e == -10 &&
+237:         fx_canary == 0x1111;
+238:    w25_ln_str(&ln, "veridian-ldd guest: w25fx all frk=1 cwr=1");
+251:    w25_exit_group(0);
+
+=== persona child: tools/linux-guest/src/w25-fx-child.c ===
+3: * through the forked child's execve() -- its `w25fx exe` marker
+9: *   argc == 3
+10: *   argv = { "w25fxc", "ARGX", "TWO=2" }   (byte-exact strings,
+11: *                                           not just argc)
+12: *   envp = { "W25FX_TAG=fork-exec", "W25FX_IDX=7", NULL }
+13: * A wrong argv layout, a missing envp entry, or a garbled
+14: * string lands a non-90 exit code (91 argv-side, 92 envp-side)
+15: * that the parent's `w25fx wat` decode reads verbatim -- so the
+17: * not just "some child exited".
+35:/* Entry stack layout at _start (x86_64 SysV): sp[0] = argc,
+36: * sp[1..argc] = argv pointers, sp[argc+1] = NULL, envp begins
+37: * at sp[argc+2] and is itself NULL-terminated. */
+41:    long argc = (long)sp[0];
+42:    char **argv = (char **)&sp[1];
+43:    char **envp = (char **)&sp[argc + 2];
+44:    int aok, eok, code;
+48:    aok = argc == 3 &&
+49:          fx_streq(argv[0], "w25fxc") &&
+50:          fx_streq(argv[1], "ARGX") &&
+51:          fx_streq(argv[2], "TWO=2");
+52:    eok = envp[0] && envp[1] && !envp[2] &&
+53:          fx_streq(envp[0], "W25FX_TAG=fork-exec") &&
+54:          fx_streq(envp[1], "W25FX_IDX=7");
+56:    w25_ln_str(&ln, "veridian-ldd guest: w25fx exe pid=");
+60:    w25_ln_str(&ln, " argc=");
+61:    w25_ln_u32(&ln, argc < 0 ? 0 : (unsigned long)argc);
+62:    w25_ln_str(&ln, " aok=");
+63:    w25_ln_u32(&ln, (unsigned long)aok);
+64:    w25_ln_str(&ln, " eok=");
+65:    w25_ln_u32(&ln, (unsigned long)eok);
+68:    code = aok ? (eok ? 90 : 92) : 91;
+69:    w25_exit_group(code);
+77:    w25_exit_group(0);
+
+=== shared layer: tools/linux-guest/src/w25-proc-uart.h ===
+1:/* w25-proc-uart.h -- the shared raw-syscall + COM1 evidence door
+6: * x86_64 syscalls + ioperm-driven COM1 bytes, byte-identical
+32:#define WNOHANG      1
+60:    __asm__ volatile("syscall" : "=a"(r) : "a"(nr)
+68:    __asm__ volatile("syscall" : "=a"(r) : "a"(nr), "D"(a1)
+76:    __asm__ volatile("syscall" : "=a"(r) : "a"(nr), "D"(a1), "S"(a2)
+85:    __asm__ volatile("syscall" : "=a"(r) : "a"(nr), "D"(a1), "S"(a2),
+96:    __asm__ volatile("syscall" : "=a"(r) : "a"(nr), "D"(a1), "S"(a2),
+109:    __asm__ volatile("syscall" : "=a"(r) : "a"(nr), "D"(a1), "S"(a2),
+115:/* syscalls the persona uses (x86_64 table order) */
+116:#define W25_SYS_read       0
+117:#define W25_SYS_write      1
+118:#define W25_SYS_open       2
+119:#define W25_SYS_close      3
+120:#define W25_SYS_ioctl      16
+121:#define W25_SYS_pipe       22
+122:#define W25_SYS_dup2       33
+123:#define W25_SYS_pause      34
+124:#define W25_SYS_nanosleep  35
+125:#define W25_SYS_getpid     39
+126:#define W25_SYS_fork       57
+127:#define W25_SYS_execve     59
+128:#define W25_SYS_wait4      61
+129:#define W25_SYS_getppid    110
+130:#define W25_SYS_mount      165
+131:#define W25_SYS_ioperm     173
+132:#define W25_SYS_exit_group 231
+136:    return w25_sc3(W25_SYS_ioperm, from, num, (unsigned long)on);
+141:    return w25_sc3(W25_SYS_open, (unsigned long)path,
+145:static long w25_read(int fd, char *s, unsigned long n)
+147:    return w25_sc3(W25_SYS_read, (unsigned long)fd,
+153:    return w25_sc3(W25_SYS_write, (unsigned long)fd,
+157:static long w25_pipe(int *fds)
+159:    return w25_sc1(W25_SYS_pipe, (unsigned long)fds);
+162:static long w25_dup2(int oldfd, int newfd)
+164:    return w25_sc2(W25_SYS_dup2, (unsigned long)oldfd,
+170:    return w25_sc1(W25_SYS_close, (unsigned long)fd);
+175:    return w25_sc3(W25_SYS_ioctl, (unsigned long)fd, cmd,
+182:    return w25_sc5(W25_SYS_mount, (unsigned long)src,
+186:static long w25_fork(void)
+
+=== census arms: vmm_smoke/src/linux_leg.rs ===
+11427:    let mut w25fx_frk = 0u64;
+11428:    let mut w25fx_cwr = 0u64;
+11429:    let mut w25fx_exe = 0u64;
+11430:    let mut w25fx_wat = 0u64;
+11431:    let mut w25fx_ech = 0u64;
+11432:    let mut w25fx_cow = 0u64;
+13569:                                            w25fx_frk += 1;
+13572:                                            w25fx_cwr += 1;
+13575:                                            w25fx_exe += 1;
+13578:                                            w25fx_wat += 1;
+13581:                                            w25fx_ech += 1;
+13584:                                            w25fx_cow += 1;
+17091:            w25fx_frk += 1;
+17094:            w25fx_cwr += 1;
+17097:            w25fx_exe += 1;
+17100:            w25fx_wat += 1;
+17103:            w25fx_ech += 1;
+17106:            w25fx_cow += 1;
+17797:    print_u64(w25fx_frk);
+17799:    print_u64(w25fx_cwr);
+17801:    print_u64(w25fx_exe);
+17803:    print_u64(w25fx_wat);
+17805:    print_u64(w25fx_ech);
+17807:    print_u64(w25fx_cow);
+
+=== stage_span re-aim: init/src/loader.rs ===
+2623:        // exceeds declared span 3888..4018; denied"). Union ELF
+2665:        // 134 exceeds declared span 3888..4021; denied").
+2711:            limit: 4025, // Re-aim (w25-fork-exec): union ELF re-measure 120 PT_LOAD (97+12+11) + 16 stack + DDENV = demand 137 (the lane's census machinery adds +1 page over the 136 aim); inside fence 4025..4096
+3981:    if !claim_span::stage_demand_fits(spec.stage_span, stage_demand) {
+3984:        print(" exceeds declared span ");
+
+=== pack script: tools/linux-guest/pack-w25-forkexec-initramfs.sh ===
+3:# standalone initramfs.cpio -- the stock payload's /init is a
+5:# the fork -> COW-write -> execve("/bin/w25fxc") -> wait4 ->
+7:# src/w25-fx-init.c). The exec'd child is a SECOND binary
+8:# (src/w25-fx-child.c) landed at /bin/w25fxc -- its `w25fx exe`
+14:# The carrier consumes it via target/linux-guest/initramfs.cpio --
+23:work="$root/target/w25-fx-initramfs"
+26:# -nostdlib raw-syscall build: the payload window is one radix-12
+30:CFLAGS="-static -nostdlib -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra"
+31:gcc $CFLAGS -o "$work/init" "$root/tools/linux-guest/src/w25-fx-init.c"
+32:gcc $CFLAGS -o "$work/bin/w25fxc" "$root/tools/linux-guest/src/w25-fx-child.c"
+34:# newc (070701) cpio, emitted directly -- gen_init_cpio needs a
+36:# stock payload: /init + /bin/w25fxc + the console/null/ttyS0/
+63:child_data = slurp(os.path.join(work, "bin", "w25fxc"))
+72:           0, 0, 0, 0, "bin/w25fxc", child_data)
+73:out += ent(3, stat.S_IFCHR | 0o600, 1, 0, 0, 0, 0, 5, 1, "dev/console")
+75:out += ent(5, stat.S_IFCHR | 0o600, 1, 0, 0, 0, 0, 4, 64, "dev/ttyS0")
+86:sha256sum "$work/init" "$work/bin/w25fxc" "$output"

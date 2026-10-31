@@ -1,0 +1,197 @@
+w25-file-mmap -- FIRST FILE-BACKED MAP_SHARED mmap persistence
+e2e across a boot-generation reset (write-through-mapping ->
+msync(MS_SYNC) -> fsync + directory fsync -> cf9 reset ->
+gen-1 ro-remount MAP_PRIVATE byte-verify). Branch
+feat/w25-file-mmap off origin/wave1-integration tip 62bea4dad.
+
+CANONICAL LOG: kernel/logs/w25-file-mmap/carrier-release.host-smp1-m768.log
+  sha256 = a13f9250b7608e72aca9b6d8f83f0922aa79eedc6e9d825f09ad10e95e688880
+  lines  = 1,193,842
+  iter1_terminal_marker=observed
+  marker_misses=0
+  exit_status=0
+VERDICT: PASS -- cross-gen byte-identical MAP_SHARED persistence
+  (match=1), SIGBUS-beyond-EOF leg (sig=7 code=2 BUS_ADRERR),
+  MAP_PRIVATE non-persistence (privabs=1, bkp=0), backing tag
+  sector bksec=174 vs pristine member bkref=0.
+  companion: carrier-release.host-smp1-m768.attempt1.log -- the
+  gen-0 `sync` wedge that motivated the dir-fsync re-aim
+  (see below).
+
+RUNNER (carrier invocation, run from repo root):
+  sudo -n chmod 666 /dev/kvm   # one-time per boot
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /home/ubuntu/.devin-files/w25fm-canon2 \
+    --log kernel/logs/w25-file-mmap/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; the
+  packed persona cpio (target/initramfs.w25fm.cpio, sha256
+  1485efd7103555ff723dcae2d51b76640b29db0e26be2a4cea9d37d48936929a,
+  built by tools/linux-guest/pack-w25-fmmap-initramfs.sh from
+  the stock buildroot rootfs.cpio sha256
+  c5cba28ef706a049cbe1b79a811dd6253b1f2fd76779c5535c55ba74336466ec)
+  was copied over target/linux-guest/initramfs.cpio before the
+  run -- the carrier script consumes that path verbatim.
+
+IMAGE: disk.img = MBR one type-0x83 partition at LBA 128 (the
+128-sector gap keeps the w14 seek=9 scratch + sibling pattern
+windows clear), `VERIDIAN-W25FM-IMG` tag at sector 1, 128 KiB
+ext2 `mke2fs -b 1024 -N 16 -O none -L W25FM` +
+E2FSPROGS_FAKE_TIME=0, injected before TRAILER!!! alongside
+usr/bin/w25fmmap (0755); pf-probe + tick-probe members dropped
+(the two probe drops every fs lane carries; the virtio probes
+stay -- their queue traffic is the park's deliverable vector).
+
+PERSONA legs (tools/linux-guest/src/w25-fmmap.c; marks are
+duplexed COM1-raw + held-open /dev/hvc0 byte-identical --
+serial interleave shreds lines, hvc0 carries the verbatim
+copy):
+  gen-0 `w` = open+ftruncate(8192) -> mmap MAP_SHARED -> 8,192
+    tagged stores (tag `W25FM-SHARED-a51` + patterned fill,
+    fold 2867469361) -> msync(MS_SYNC) rc=0 -> fsync rc=0 ->
+    directory fsync `w dsy rc=0` -> MAP_PRIVATE leg on
+    fmap.bin (the same fd) overwritten `W25FM-PRIVAT-b62`
+    (pchk=1) -> SIGBUS
+    probe one page past EOF -> munmap -> `w-done`.
+  gen-1 `v` = ro remount -> open -> fstat (`v sz=8192`) ->
+    mmap MAP_PRIVATE read -> byte-compare vs the re-derived
+    pattern -> `v rd n= eq= match= privabs= tag= fold=` ->
+    `v-done match= ok=`.
+  `match=1` is only ever emitted when all n compared bytes are
+  identical; `privabs=1` only when zero `W25FM-PRIVAT-b62`
+  bytes appear in the read-back.
+
+CANON-RUN WEDGE + RE-AIM (committed evidence): the first
+carrier attempt's gen-0 script carried a bare `sync` -- the
+busybox applet (pid=82) parked in D-state on a virtio-blk
+flush completion that stranded un-interrupted (`w21 blk ring
+ai=34 used=34 uev=27`, `w21cf9 done: d60=0`, `w17r done:
+reqs=0 script=90/90` in attempt1); the w15 park bound
+(`2048 polls without a deliverable vector if=1`) tore the run
+at gen=0. Durability moved inside the helper: file fsync +
+DIRECTORY fsync (fsync(file) does not commit the dirent
+block; the `w dsy rc=` mark names the rc) -- strictly
+stronger than the blind applet, and the run completed end to
+end. The park bound itself is global machinery and was NOT
+touched.
+
+VERBATIM LANDMARKS (canonical log, line numbers):
+  :148842  [vmm_smoke] w25fm fed gen=0 @exits=25269
+  :341308  w25fm boot argc=4 pid=81
+  :344521  w opn fd=4   :345552 w trc rc=0
+  :347135  w map va=00007f89b405f000 ok=1
+  :348789  w wr n=8192 eq=1 fold=2867469361
+  :349849  w syn rc=0   :350889 w fsy rc=0   :351961 w dsy rc=0
+  :353559  w pmap va=00007f89b405d000 ok=1
+  :355150  w prv wr=1 syn=0 unm=0 pchk=1
+  :362070  w bus sig=7 sno=7 code=2 adlo=00007f89b405e000 esc=0
+           (SIGBUS si_code=2 = BUS_ADRERR, the first byte past
+           the 4 KiB file's EOF -- the beyond-EOF read faulted
+           as designed, not an escape)
+  :363102  w unm rc=0   :364704 w-done n=8192 bus=7 prv=1 ok=1
+  :364717  w25fm-mnt-rc=0 w25fm-brc=0 w25fm-w-fed
+  :365188  w17r reset req cf9 v=14 @exits=64761
+  :365196  [VM] SYS_VM_RESET gen=1
+  :485527  w25fm fed gen=1 @exits=87283
+  :658955  w25fm v sz=8192   :660531 v map va=00007fe73c9e3000 ok=1
+  :663294  v rd n=8192 eq=1 match=1 privabs=1
+           tag=W25FM-SHARED-a51 fold=2867469361
+  :665608  v-done match=1 ok=1
+  :665621  w25fm-mnt-rc=0 w25fm-vrc=0 w25fm-v-fed
+  :666116  SYS_VM_RESET gen=2   :928407 w25fm fed gen=3
+  :1193816 w17r done: reqs=3 kbd=1 cf9=1 triple=1 commit=3
+           defer=2 refused=0 gen=3 pending=0 script=90/90
+  :1193827 w25fm done: img=1 gen=3 stq=519 mnt=2 map=1 wrt=1
+           syn=1 fsy=1 dsy=1 prv=1 bus=1 vrd=1 ok=1 mk=1 wf=1
+           vf=1 bksec=174 bkref=0 bkp=0
+  ordering wr < dsy < bus < reset < match < census asserted in
+  the pin suite.
+
+BACKING EVIDENCE (live W11 write-back dump, :1193774-):
+  w22 img wb sec=0xae (:1193783) carries
+  573235464d2d5348415245442d613531 = "W25FM-SHARED-a51" + the
+  patterned fill verbatim -- decimal 174 = the census's
+  bksec=174: the tag reached the private backing sector
+  through the guest's ext2 page-cache write-back.
+  sec=0x92 (:1193781) is the directory block carrying
+  666d61702e62696e = "fmap.bin" (the dirent the dir fsync
+  committed).
+  bkref=0 -- the same tag scan over the staged pristine member
+  copy found zero hits: the packed ext2 never contained the
+  tag, so its presence on the backing is exclusively the
+  guest's write.
+  bkp=0 -- the W25FM-PRIVAT-b62 scan over the live backing
+  found zero hits: MAP_PRIVATE writes never persisted
+  (negative leg honored physically, not just by read-back).
+
+CENSUS machinery (vmm_smoke, test domain): W25FM needle
+tallies (mnt,map,wrt,syn,fsy,dsy,prv,bus,vrd,ok,mk,wf,vf) each
+incremented at THREE sites (uart complete-line, uart.pending
+tail flush, W22ConSink::flush self. fields folded at census);
+`w25fm done:` prints all 13 + img/gen/stq + bksec/bkref/bkp
+at teardown. Sibling census needles survive verbatim.
+
+stage_span re-aim (sanctioned class): FEATURED union ELF
+(agent.ld-linked, --features w22-virtio-console per the
+recorded invocation, readelf per-PT_LOAD page-span) measured
+125 pages (101+13+11) + 16 stack + DDENV = demand 142 ->
+init/src/loader.rs limit: 4028 -> 4030 inside fence
+4030..4096 + provenance block; loader-arm live recount 5_226.
+
+GATES (verbatim):
+  own pins: cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib r_w25_file_mmap::
+    -> 7/7 green.
+  abi-freeze: bash tools/check-abi-freeze.sh -> exit 0
+    verbatim.
+  vmm_smoke: cargo check -p vmm_smoke --target
+    x86_64-unknown-none --features w22-virtio-console -> PASS.
+  persona syntax: gcc -fsyntax-only -nostdlib
+    -fno-stack-protector -O2 w25-fmmap.c -> clean.
+  rustfmt: r_w25_file_mmap.rs clean.
+  US-ASCII: all authored files; "--" spelling, no em-dashes.
+  full paired suite tail recorded below.
+
+EXPECTED-RED classification (paired suite, measured):
+  base 62bea4dad: 9,986 pass / 679 fail / 19 ignored
+    tail: test result: FAILED. 9986 passed; 679 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 55.76s
+  head (lane, dirty): 9,980 pass / 692 fail / 19 ignored
+    tail: test result: FAILED. 9980 passed; 692 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 59.64s
+  own pins: 7/7 green. Paired comm diff: 0 healed; 13
+  newly-red, all classified expected-red classes (listed, not
+  fixed):
+  - stage_span literal drift x2: r_audit_merge32::
+    defect_m_am32_1_loader_marker_orphan + r_rev_w25_udp_
+    datagram::loader_arm_and_stage_span hunt frozen band
+    literals; the live band is 4030 after this lane's re-aim
+    (literals re-derive on next fuse).
+  - loader-arm stale x1: r_audit_merge24::defect_am24_2_
+    loader_arm_unreaimed asserts a stale recount; the arm is
+    5_226 after this lane's provenance block.
+  - worktree-relative scope pins x8: r_rev_w18_starve_bound,
+    r_rev_w18_syscall_census, r_rev_w19_net_traffic,
+    r_rev_w19_probe_wedge, r_rev_w19_reset_trampoline,
+    r_rev_w19_rng_bind, r_rev_w19_second_boot,
+    r_rev_w19_vm_reset_op ::review_bookkeeping run
+    `git diff --name-only HEAD` and forbid production bytes;
+    the dirty lane tree trips them by design -- heal at
+    commit.
+  - sibling door-gate literal drift x2: r_w25_fileio_persist::
+    per_gen_feed_machinery (4 vs 2) + r_rev_w25_fileio_
+    persist::feed_pacing_and_door_gate (5 vs 3). The w25fm
+    feed arms `w25fp_script_off == w25fp_script.len()` at both
+    sites (fm staged behind fp) and the w21 door now waits on
+    both lane feeds -- the same sanctioned sequencing the pins
+    codify; their occurrence-count literals re-derive on the
+    fileio lanes' next fuse.
+
+SCOPE: vmm_smoke/src/linux_leg.rs + tools/linux-guest/{src/
+w25-fmmap.c, pack-w25-fmmap-initramfs.sh} + init/src/loader.rs
+(stage_span re-aim only) + kernel/tests/r01a-host/{lib.rs,
+r_w25_file_mmap.rs} + docs/tracku/W25_FILE_MMAP.md +
+TRACK-U-NATIVE-USERLAND.md + .gitignore +
+kernel/logs/w25-file-mmap/*. kernel/src: ZERO bytes.
+shared/: ZERO bytes. libveridian: ZERO bytes.

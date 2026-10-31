@@ -1,0 +1,44 @@
+=== SESSION WALK (verbatim, in order): real SYN -> staged SYN-ACK -> estab -> data -> ACK+reply -> FIN -> FIN|ACK -> closed -> post-shutdown marks -> TIME_WAIT -> w23 done ===
+carrier-release.host-smp1-m768.log:257901: [vmm_smoke] w23 tcp syn seg=0x520x550xa0x00x20x20x20x760x650x720x690x640x80x00x450x00x00x3c0x2c0x630x400x00x400x60xf60x480xa0x00x20xf0xa0x00x20x20xe00x5a0x00x70x380x410xec0x350x00x00x00x00xa00x20xfa0xf00xa60xc0x00x00x20x40x50xb40x40x2
+carrier-release.host-smp1-m768.log:257902: [vmm_smoke] w23 tcp syn sport=57434 seq=0x3841ec35
+carrier-release.host-smp1-m768.log:257903: [vmm_smoke] w23 tcp synack seq=0x77230000 ack=0x3841ec36 staged
+carrier-release.host-smp1-m768.log:257911: [vmm_smoke] w23 tcp estab seq=0x3841ec36 ack=0x77230001
+carrier-release.host-smp1-m768.log:258940: [guest] veridian-ldd guest: w23 connect pr=1 err=0
+carrier-release.host-smp1-m768.log:258953: [vmm_smoke] w23 tcp data n=22 seq=0x3841ec36
+carrier-release.host-smp1-m768.log:258954: [vmm_smoke] w23 tcp ack staged
+carrier-release.host-smp1-m768.log:258955: [vmm_smoke] w23 tcp reply n=23 staged
+carrier-release.host-smp1-m768.log:259980: [guest] veridian-ldd guest: w23 send rc=22 errno=0
+carrier-release.host-smp1-m768.log:261037: [guest] veridian-ldd guest: w23 recv rc=23 errno=0
+carrier-release.host-smp1-m768.log:262870: [guest] veridian-ldd guest: w23 rxd=766572696469616e2077323320746370207265706c790a
+carrier-release.host-smp1-m768.log:262883: [vmm_smoke] w23 tcp fin seq=0x3841ec4c
+carrier-release.host-smp1-m768.log:262884: [vmm_smoke] w23 tcp finack staged
+carrier-release.host-smp1-m768.log:262892: [vmm_smoke] w23 tcp closed
+carrier-release.host-smp1-m768.log:263910: [guest] veridian-ldd guest: w23 shutw rc=0 errno=0
+carrier-release.host-smp1-m768.log:264912: [guest] veridian-ldd guest: w23 eof rc=0 errno=0
+carrier-release.host-smp1-m768.log:265771: [guest] veridian-ldd guest: w23 close rc=0
+carrier-release.host-smp1-m768.log:266696: [guest] veridian-ldd guest: w23 tcpdump begin
+carrier-release.host-smp1-m768.log:274035: [guest]    0: 0F02000A:E05A 0202000A:0007 06 00000000:00000000 03:00001755 00000000     0        0 0 3 0000000098802b1b
+carrier-release.host-smp1-m768.log:274740: [guest] veridian-ldd guest: w23 done
+carrier-release.host-smp1-m768.log:275654: [guest] veridian-ldd guest: w19 netinit park
+
+=== F-1 EVIDENCE: `w23 tcp closed` (:262892) lands BEFORE every post-shutdown guest mark -- the final ACK is the guest TCP stack's automatic ACK of the peer's FIN (TIME_WAIT), not close()'s own emission ===
+carrier-release.host-smp1-m768.log:262892: [vmm_smoke] w23 tcp closed
+carrier-release.host-smp1-m768.log:263910: [guest] veridian-ldd guest: w23 shutw rc=0 errno=0
+carrier-release.host-smp1-m768.log:264912: [guest] veridian-ldd guest: w23 eof rc=0 errno=0
+carrier-release.host-smp1-m768.log:265771: [guest] veridian-ldd guest: w23 close rc=0
+carrier-release.host-smp1-m768.log:274035: [guest]    0: 0F02000A:E05A 0202000A:0007 06 ...   (guest-side TIME_WAIT row, state 06)
+
+=== FIRST TCP SESSION: the only `w23 tcp` block in the run; w19 persona traffic before it is ARP+ICMP+UDP only ===
+carrier-release.host-smp1-m768.log:224766: [guest] veridian-ldd guest: w19 netinit arp begin
+carrier-release.host-smp1-m768.log:36719:  [vmm_smoke] w15net done: ... asol=0 arep=0 ies=0 ier=0 ... tsy=0 sya=0 ... (early pre-session baseline census, all TCP fields 0)
+carrier-release.host-smp1-m768.log:320824: [vmm_smoke] w15net done: ... asol=1 arep=1 ies=4 ier=4 ... tsy=1 sya=1 tes=1 tdt=1 tka=1 trp=1 tfi=1 tfa=1 tcl=1 tux=0 trs=0 tcb=0 tdp=0
+
+=== ZERO DEVIATIONS: grep counts in the canonical log ===
+w23 tcp unx   : 0 lines
+w23 tcp rst   : 0 lines
+w23 tcp ckbad : 0 lines
+w23 tcp dup   : 0 lines
+
+=== TEARDOWN: final census ledger verbatim ===
+carrier-release.host-smp1-m768.log:320824: [vmm_smoke] w15net done: cfg=211,28 io=32,50 dfeat=12 acc=4 st=15 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=7 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=2 atx=54562 arx=18 dsc=33 etx=0 erx=0 txk=1 rxk=1 rxp=8 txc=22 txb=1547 arm=1 rxf=9 rxb=613 used=31 irq=29 held=0 msd=29 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=1 arep=1 ies=4 ier=4 pdr=0 tsy=1 sya=1 tes=1 tdt=1 tka=1 trp=1 tfi=1 tfa=1 tcl=1 tux=0 trs=0 tcb=0 tdp=0
+carrier-release.host-smp1-m768.log:320839: (EOF -- log ends; teardown via SYS_PROCESS_EXIT)

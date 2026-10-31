@@ -1,0 +1,72 @@
+=== 73c0c1c27 corr/w25-acct  base=123dc87c0 P1=01f81be2d P2=eb32c9465
+    files touched=29 adopt-P1=11 adopt-P2=15 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: DIFF missing=1 extra=1
+      -[1x] | w25-acct | `feat/w25-acct` | `w25-acct: x1` | `docs/tracku/W25_ACCT.md` -- the FIRST BSD process-accounting end-to-end in the guest: every
+      +[1x] | w25-acct | `feat/w25-acct` | `w25-acct: x1` | `docs/tracku/W25_ACCT.md` -- the FIRST BSD process-accounting end-to-end in the guest: every
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+=== abdd9f93c rev/w25-posix-timer  base=c48301e43 P1=73c0c1c27 P2=37b9e49e1
+    files touched=48 adopt-P1=39 adopt-P2=6 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+=== f5e418750 feat/w25-memfd-seal  base=123dc87c0 P1=abdd9f93c P2=ca32911c3
+    files touched=44 adopt-P1=31 adopt-P2=9 reverted=0 true3way=4
+    3WAY .gitignore: DIFF missing=1 extra=0
+      -[1x] 
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY init/src/loader.rs: DIFF missing=2 extra=1
+      -[1x]             limit: 4045, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless 
+      -[1x]             limit: 4046, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless 
+      +[1x]             limit: 4046, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless 
+    3WAY kernel/tests/r01a-host/src/lib.rs: DIFF missing=2 extra=0
+      -[1x] // lane proved real filesystem paths (ext2 mount, fileio
+      -[1x] // persist, mmap faults); the anonymous-file door
+=== 09c0a491f feat/w25-rlimit-rusage  base=01f81be2d P1=f5e418750 P2=94758becd
+    files touched=42 adopt-P1=29 adopt-P2=8 reverted=0 true3way=5
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY init/src/loader.rs: DIFF missing=2 extra=1
+      -[1x]             limit: 4046, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless 
+      -[1x]             limit: 4046, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless 
+      +[1x]             limit: 4046, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless 
+    3WAY kernel/tests/r01a-host/src/lib.rs: DIFF missing=2 extra=2
+      -[1x]         "init/src/loader.rs" => 5_260 /* Re-aim (w25-memfd-seal): arm holds 5_260 -- live recount at lane tip (the stage_span provenance app
+      -[1x]         "init/src/loader.rs" => 5_260 /* Re-aim (w25-rlimit-rusage): arm holds 5_260 -- live recount at lane tip (the stage_span 4045 -> 404
+      +[1x]         "init/src/loader.rs" => 5_260 /* Re-aim (w25-rlimit-rusage): arm holds 5_260 -- live recount at lane tip (the stage_span 4045 -> 404
+      +[1x]         "init/src/pm_delegation.rs" => 784, /* Re-aim (sweep-w16-census): live recount 783 -> 784 at merged tip */ // Re-aim (w4-bzimage-con
+    3WAY vmm_smoke/src/linux_leg.rs: UNION-EXACT
+=== d6297e9ad rev/w25-dns-resolve  base=abdd9f93c P1=d6cb11ed9 P2=3bfc53e12
+    files touched=27 adopt-P1=18 adopt-P2=6 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+=== b0f332773 corr/w25-posix-timer  base=abdd9f93c P1=d6297e9ad P2=b0c3f2223
+    files touched=41 adopt-P1=22 adopt-P2=14 reverted=0 true3way=5
+    3WAY .gitignore: DIFF missing=0 extra=4
+      +[1x] <<<<<<< HEAD
+      +[1x] ||||||| abdd9f93c
+      +[1x] =======
+      +[1x] >>>>>>> origin/corr/w25-posix-timer
+    3WAY TRACK-U-NATIVE-USERLAND.md: DIFF missing=1 extra=1
+      -[1x] | w25-posix-timer | `feat/w25-posix-timer` | `w25-posix-timer: x1` | `docs/tracku/W25_POSIX_TIMER.md` -- the FIRST POSIX per-process timer e
+      +[1x] | w25-posix-timer | `feat/w25-posix-timer` | `w25-posix-timer: x1` | `docs/tracku/W25_POSIX_TIMER.md` -- the FIRST POSIX per-process timer e
+    3WAY init/src/loader.rs: DIFF missing=2 extra=1
+      -[1x]             limit: 4046, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless 
+      -[1x]             limit: 4045, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless 
+      +[1x]             limit: 4046, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless 
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+    3WAY vmm_smoke/src/linux_leg.rs: UNION-EXACT
+
+=== LANE NOTE: the TRACK-U `| audit-merge-37 |` row's first
+wording embedded the c-AM37-1 marker prefixes verbatim
+(`<<<<<<< HEAD` / `>>>>>>> ...`), which self-tripped the
+TRACKER substring-marker sweeps (r_audit_merge6::
+repair_merges_verified, r_rev_w22_virtio_console::
+union_merge_hygiene) at head; commit 673874b28 rewords the
+row to name the marker lines without the literals. The
+committed suite-head.log is the post-reword run; the
+pre-reword run showed exactly those two extra head-only
+reds (the pre-reword run's 31-name head-only
+list carried both sweeps; the committed post-reword list is
+the 29-name classified set).

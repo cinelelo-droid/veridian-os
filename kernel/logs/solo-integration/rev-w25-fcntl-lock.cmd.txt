@@ -1,0 +1,89 @@
+# rev-w25-fcntl-lock -- hostile review lane sidecar
+# Branch rev/w25-fcntl-lock off wave1/integration tip 4c43367c9
+# (the w25-inotify merge). Reviews PR #435 merged at 9c304e991
+# (parents f0fadda6c + 97a3ba52d).
+
+LANE:   rev-w25-fcntl-lock  (records-domain only -- ZERO
+        kernel/src, shared/, init/, vmm_smoke/, tools/ bytes;
+        review doc + pin + TRACK-U row + evidence files only)
+
+VERDICT: SOUND -- 0 critical / 0 major / 0 minor / 5 notes.
+        Every mechanism claim re-derived against the committed
+        carrier verbatim and held (fork isolation -EAGAIN +
+        owner report, F_SETLKW S-state wake ordering, split/
+        merge probes, OFD per-description conflict + l_pid=-1,
+        go/ack emission serializer, 19-arm census recount,
+        fcntl door constants, impl scope = five files).
+
+FINDINGS (all n-class record slips):
+  F-W25LK-REV-1  TRACK-U impl row + sidecar `cnf =` gloss say
+                 "the inherited fd"; child_run opens a fresh
+                 description (init.c :246, "The child's OWN
+                 open file description").
+  F-W25LK-REV-2  sidecar `opn =` gloss says O_WRONLY; code is
+                 O_RDWR | O_CREAT | O_TRUNC (init.c :417).
+  F-W25LK-REV-3  lane doc "Bound 40 polls"; the `++tries > 40`
+                 guard permits 41 R-samples (init.c :488).
+  F-W25LK-REV-4  pack script packs only 254-major vda/vda1
+                 static nodes; the committed kernel's virtio-blk
+                 major is 253 (mount-fs lane reads dev=253:1).
+  F-W25LK-REV-5  sidecar "`w25lc ` arms take a trailing space"
+                 is false for the bare `w25lc lkw` needle.
+
+EXPECTED-RED defect pins (assert the FIXED state; stay red
+until a corr/w25-fcntl-lock lane heals the impl surfaces):
+  defect_n_w25lk_rev1_cnf_fd_provenance
+  defect_n_w25lk_rev2_opn_gloss_flags
+  defect_n_w25lk_rev3_chk_poll_bound
+  defect_n_w25lk_rev4_pack_vda_major
+  defect_n_w25lk_rev5_sidecar_space_claim
+
+GATES
+=====
+
+own-module invocation (needle-iterate, from /tmp per
+blueprint):
+
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-fcntl \
+    cargo test --manifest-path /home/ubuntu/repos/veridian-os-rev-fcntl/kernel/tests/r01a-host/Cargo.toml --lib r_rev_w25_fcntl_lock::
+
+PASS 1 (own module, pre-commit):
+  test result: FAILED. 11 passed; 5 failed; 0 ignored; 0 measured;
+  10916 filtered out; finished in 1.30s
+  (5 failed = exactly the five defect_* pins, expected-red by
+   design; the two earlier needle misses -- a bogus `w25_poll`
+   persona needle and this sidecar's own `test result:` line --
+   were fixed in-pass)
+
+paired suite invocation (both legs, detached base at the
+branch-base tip vs committed lane head):
+
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+PASS 2 (full paired suite + abi-freeze + rustfmt + US-ASCII):
+  BASE (detached @4c43367c9):
+    test result: FAILED. 10127 passed; 770 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 50.28s
+  HEAD (rev/w25-fcntl-lock @b43ce034b):
+    test result: FAILED. 10136 passed; 777 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 60.64s
+  comm -23 (new at HEAD): the five defect_* pins (expected-red)
+    plus two classified collateral trips --
+    r_corr_w25_fifo_pipe + r_corr_w25_fileio_persist
+    corr_scope_record_surfaces_only on the new rev pin file
+    (documented class; healed on the fleet's own re-aim).
+  comm -13: empty -- no base failure went green.
+  `bash tools/check-abi-freeze.sh`: PASS at head (frozen
+    surface identical to committed manifest; the one inner
+    FAIL line on A-IPC5-1-ABSOLUTE-DEADLINE.md wording evidence
+    is pre-existing upstream provenance noise, not this lane's
+    drift; gate verdict PASS).
+  `cargo test --lib` compiled clean (suite above).
+  rustfmt --edition 2021 on r_rev_w25_fcntl_lock.rs + lib.rs:
+    applied.
+  US-ASCII on authored files: clean (LC_ALL=C grep -P '[^\x00-\x7F]'
+    returns nothing on the pin, review doc, evidence slices,
+    source audit, this sidecar, TRACK-U row).

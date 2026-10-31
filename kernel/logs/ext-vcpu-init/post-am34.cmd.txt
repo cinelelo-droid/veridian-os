@@ -1,0 +1,67 @@
+TIMESTAMP: 2026-10-05T09:59:10Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: 72815418418f9551a6d0feb73e1781c13e7484c3
+SOURCE_HEAD: 285c663701ec5e3b0505aa8c16969215752fe4df
+BRANCH: feat/ext-vcpu-init
+COMMITS: prior published db2ab1d4d; W25 union0549f9753; audit34 union285c66370.
+SCOPE: incoming SysV-message, syslog-kmsg, semaphore review and audit34
+byte-exact; only owned END admissions and warm solicitation differ.
+PAIR COMMAND: cd /tmp; CARGO_INCREMENTAL=0 RUST_MIN_STACK=16777216
+R01A_HOST_REPO_ROOT=<exact base/head root> cargo test --manifest-path
+<root>/kernel/tests/r01a-host/Cargo.toml --lib.
+Canonical order: base full; head full; focused namespaces, all serial.
+BASE: 10470 passed; 724 failed; 19 ignored; 50.17s; exit101.
+HEAD: 10447 passed; 754 failed; 19 ignored; 52.03s; exit101.
+31 added / 1 healed / 723 shared; each name attributed in classification.
+ADDED: prior23 classifications retained +8 incoming scope predicates.
+New eight scopes reject row94 kernel paths; other deltas include unchanged
+ABI/door census and bookkeeping predicates as classified.
+Sole healed pin is F-SMP-1,
+using the authorized live-operation extractor, original assertions intact.
+SHARED: 711 +13 -1=723, exactly the baseline failure-set delta.
+New/healed shared sets retained separately; assertions untouched.
+FOCUSED COMMAND: same cargo invocation, append the listed filter:
+r_ext_vcpu_init 7/0; r_ext_smp_ipi 10/1; r_ext_vmcs_state 4/1;
+r_w25_tcp_listen 15/3; r_rev_w25_tcp_listen 15/2;
+r_corr_w25_tcp_listen 7/1; r_w25_signal_delivery 15/2;
+r_corr_w25_signal_delivery 8/1; r_rev_w25_signal_delivery 14/2;
+r_w25_syslog_kmsg 8/0; r_w25_sysv_msq 8/0; r_audit_merge34 7/3.
+Cargo filters are substring filters; r_w25 also includes corr_w25.
+FORMAL: witness512; guards24576; delivery10268/726876; locks513/1373;
+target105/170; lifecycle613/3404; extended2278/19532; zero violations;
+all software/lock/decoder/reflection/capacity/VMCS regression products pass.
+GATES:
+bash kernel/logs/ext-vcpu-init/check-format.sh: exit0.
+cargo check -p veridian-kernel --target x86_64-unknown-none: exit0.
+Same check --features acpi,hypervisor-vmx,hypervisor-svm: exit0.
+cargo check -p vmm_smoke --target x86_64-unknown-none
+--features ext-smp-ipi: exit0; add w22-virtio-console: exit0.
+cargo build -p vmm_smoke --target x86_64-unknown-none --release
+--features w22-virtio-console: exit0.
+python3 tools/manifest.py check: exit0.
+bash tools/check-abi-freeze.sh, exact base and head: exit0.
+cargo clippy -p veridian-kernel --target x86_64-unknown-none:
+both exit101, unchanged shared/src/sched_gate.rs:21 redundant_comparisons.
+gcc -O2 -static -pthread -Wall -Wextra tools/linux-guest/src/w25-net-init.c
+-o <persistent scratch binary>: exit0.
+Initial host/carrier compilations ENOSPC before tests/QEMU; -disk-full
+logs noncanonical. Removed five stale untracked host-build caches,
+then repeated serial suites and carrier; source/evidence preserved.
+CARRIER: timeout --signal=TERM --kill-after=15s 420s env
+VMM_SMOKE_FEATURES=ext-smp-ipi bash tools/run-w3-linux-guest-r2.sh
+--linux-guest-carrier --cpu host --smp 1 --memory 768 --release
+--timeout 300 --run-root target/ext-vcpu-init-am34-carrier.
+STARTED: 2026-10-05T09:52:10Z; ended TIMESTAMP; outer124.
+OBSERVED: target1 phase0 head1/age1/wait1; BSP attempts2902/AP12;
+phase1 local fields0/wait0; cs-base0x99000/rip0; AP13..32,128,256.
+BOUND: outer420s includes build; inner300s read timeout configured.
+Last vmlaunch phys0x2bf6e000 is only an observation endpoint.
+No terminal, final census, runner sidecar, teardown probe, AP userspace,
+completed carrier, AMD, final AP failure count or new persona runtime claim.
+Guest input hashes unchanged; staged VMM byte-equal to built image.
+No virtio-stall signature establishing the conditional W20 control.
+SOURCE: INIT/VMCS/ABI/engines/runner/assertions equal db2ab1d4d;
+all incoming source/doc/pins/raw evidence preserved; only warm solicitation
+in VMM delta to integration. post-am34-source.log records comparisons.
+Original hashes in post-am34-raw-hashes.txt; normalized ASCII owned logs
+are transliterated and trailing whitespace stripped; incoming raws untouched.

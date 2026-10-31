@@ -1,0 +1,245 @@
+# w25-mmap-fault -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-04 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1-integration @ 493ad8ef1
+BRANCH:    feat/w25-mmap-fault
+LANE:      w25-mmap-fault
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-mmap-fault/carrier-release.host-smp1-m768.log
+  :30321  [guest] veridian-ldd guest: w25mz printk-mute rc=1
+  :31237  [guest] veridian-ldd guest: w25mz echo-off n/a
+  :32008  [guest] veridian-ldd guest: w25mz mounts=0
+  :32978  [guest] veridian-ldd guest: w25mm init pid=1 ppid=0
+  :33749  [guest] veridian-ldd guest: w25mm ins rc=0
+  :35182  [guest] veridian-ldd guest: w25mm map ptr=00007fb0c733c000 len=4096 ok=1
+  :36536  [guest] veridian-ldd guest: w25mm dmd w0=90 r0=90 w1=165 r1=165 ok=1
+  :37308  [guest] veridian-ldd guest: w25mm ptn rc=0
+  :38927  [guest] veridian-ldd guest: w25mm dlv sig=11 sno=11 code=2 addr=00007fb0c733c101
+  :40711  [guest] veridian-ldd guest: w25mm adr n=0 exp=00007fb0c733c101 got=00007fb0c733c101 ok=1
+  :42331  [guest] veridian-ldd guest: w25mm dlv sig=11 sno=11 code=2 addr=00007fb0c733c234
+  :44115  [guest] veridian-ldd guest: w25mm adr n=1 exp=00007fb0c733c234 got=00007fb0c733c234 ok=1
+  :45393  [guest] veridian-ldd guest: w25mm rw2 rc=0 wr=60 rd=60 pv=90 ok=1
+  :46164  [guest] veridian-ldd guest: w25mm unm rc=0
+  :47993  [guest] veridian-ldd guest: w25mm all ins=1 map=1 dmd=1 ptn=1 seg=2 adr=2 rw2=1 unm=1 ok=1
+  :93372  [vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x4010a2
+  :93434  [vmm_smoke] w25fx done: frk=0 cwr=0 exe=0 wat=0 ech=0 cow=0
+  :93435  [vmm_smoke] w25mm done: ins=1 map=1 dmd=1 ptn=1 dlv=2 adr=2 rw2=1 unm=1
+  :93443  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 724d561edbafd914578406399186a13821def7f01157d7c09ed23d714d08fa3c
+  lines: 93,443 -- zero kernel faults / unhandled faults / panics /
+  BUG lines anywhere in the run; the runner record reads
+  `terminal_marker=observed` sha256=724d561e... and
+  `overall terminal-marker misses=0`.
+
+  what each counted mark proves:
+    ins = rt_sigaction(SIGSEGV, SA_SIGINFO|SA_RESTORER handler)
+          returned 0 -- the handler is armed before any fault can
+          arrive.
+    map = mmap(NULL, 4096, PROT_READ|PROT_WRITE,
+          MAP_PRIVATE|MAP_ANONYMOUS) returned
+          0x7fb0c733c000 -- a real page-aligned 47-bit user
+          address picked by the guest kernel, not a canned value.
+    dmd = the demand fault leg: 0x5a and 0xa5 written to the
+          page's two edges and read back byte-exact -- the first
+          touch faulted the fresh anonymous page in and it holds
+          data.
+    ptn = mprotect(map, 4096, PROT_NONE) rc=0 -- the VMA stays
+          mapped, every access class denied.
+    dlv = the handler's own emit from inside delivery context:
+          sig=11 (SIGSEGV) sno=11 (si_signo) code=2
+          (si_code=SEGV_ACCERR -- a protection fault: the probed
+          addresses sit INSIDE the VMA) addr=<raw CR2>. Counts 2:
+          one per probe.
+    adr = the parent's si_addr verdict per probe: exp= the
+          probed pointer (map+0x101 / map+0x234), got= the
+          handler-recorded si_addr -- byte-exact equal. Counts 2.
+    rw2 = mprotect back RW rc=0, a new store 0x3c at 0x234
+          reads back (wr=60 rd=60), and the demand-phase byte at
+          offset 0 still reads 0x5a (pv=90) -- the same faulted
+          page, never remapped.
+    unm = munmap(map, 4096) rc=0.
+  wire order on the single COM1 wire IS the causal proof:
+  ins < map < dmd < ptn < dlv0 < adr0 < dlv1 < adr1 < rw2 <
+  unm < all < census. The `seg=2` field in `all` is the
+  handler's own delivery count read post-longjmp (guest state),
+  and `adr=2` is the two verified si_addr verdicts -- a
+  suppressed fault or a skipped probe changes a printed field,
+  so the census cannot pass with any leg stubbed.
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-mmap-init.c   -- /init persona: hush (w25mz marks,
+                            uncounted), rt_sigaction install,
+                            mmap/demand/mprotect/probe x2/re-arm/
+                            munmap chain, `w25mm all` aggregate,
+                            park.
+  src/w25-mmap-uart.h   -- the lane-local door: mm + rt_* syscall
+                            numbers, prot/map flags, the kernel
+                            sigaction ABI layout, siginfo_t field
+                            offsets (si_signo @0, si_code @8,
+                            si_addr @16 = raw CR2), SEGV_*
+                            codes, the six-arg syscall door, the
+                            register setjmp/longjmp (file-scope
+                            asm) + sigsetjmp/siglongjmp mask
+                            wrappers.
+  src/w25-proc-uart.h   -- the shared syscall+COM1 door, reused
+                            byte-identical (sibling pins on it
+                            hold; the 16-nibble hex printer the
+                            47-bit addresses need lives
+                            lane-local inside w25-mmap-init.c,
+                            not the shared header).
+  pack-w25-mmap-initramfs.sh -- -nostdlib -static gcc build +
+                            newc cpio packer (init, dev/console
+                            5:1, dev/null 1:3, dev/ttyS0 4:64).
+  persona binary: ~5KB (-Os freestanding no-pie) -- inside the
+  radix-12 4096-slot payload window shared with the bzImage.
+
+CARRIER invocation (run from repo root):
+  sudo -n chmod o+rw /dev/kvm   # one-time per boot
+  tools/linux-guest/pack-w25-mmap-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root target/w25-run \
+    --log kernel/logs/w25-mmap-fault/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the stock Alpine 6.6.14-0-virt kernel/payloads/linux/bzImage
+  (the carrier banner reads "Linux version 6.6.14-0-virt ..."),
+  initramfs overlaid with the packed persona via
+  tools/linux-guest/pack-w25-mmap-initramfs.sh before the run
+  (init sha256 f009a8cc617afd4d1d6f9ddbfe4c55c9a824803f4cf8f0603306baba0d3fa8e5,
+  initramfs sha256 9d34ec50de61e4587a00b242d3c6d23d13bbbf659c9af2f016b9ab692d341f44).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: eight w25mm-prefixed counters decl'd beside
+  w25fx_cow; counted in the THR-fed uart line arm AND the
+  tail-flush mirror (uart.line(uart.pending())); each rc-
+  carrying stage (ins/map/ptn/rw2/unm) excludes its `<stage>
+  fail` abort mark in both counting sites; teardown prints
+  "w25mm done: ins= map= dmd= ptn= dlv= adr= rw2= unm=" after
+  the w25fx done block. The served sibling census `w25fx done`
+  stayed on the wire byte-identical in shape (all-zero fields:
+  no w25fx marks exist in this persona).
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console`: PASS (25.47s;
+    the ELF the stage_span re-aim measured).
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    (VMM_SMOKE_FEATURES=w22-virtio-console): PASS.
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra -fsyntax-only
+    tools/linux-guest/src/w25-mmap-init.c`: clean -- zero
+    warnings on the touched .c (only the pre-existing
+    unused-helper warnings the byte-identical shared header
+    emits for every persona).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_mmap_fault.rs`: clean.
+  * stage_span re-aim: the merged tip already re-measured
+    demand 138 (121 PT_LOAD pages (97+13+11)+16 stack+DDENV,
+    feature w22-virtio-console on) -- one page of drift past
+    the 4025 band landed after the fork/udp union re-aim; this
+    lane's eight w25mm census arms + `w25mm done` print grew
+    the union ELF's first PT_LOAD one more page -- re-measured
+    on the built union ELF: 122 PT_LOAD pages (98+13+11),
+    demand 139. `init/src/loader.rs` limit 4025 -> 4027, band
+    3888..4027 inside the same fence headroom (4027..4096);
+    expected_count arm `"init/src/loader.rs"` 5_173 -> 5_185
+    (+12, live recount at lane tip -- the re-aim provenance
+    block).
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+    (the chronic `lost marker: ee1cbf3a` red did not appear in
+    this run -- the gate reads clean at this tip; the
+    EXPECTED-RED entry below stays as the standing class.)
+  * host pin suite (paired comm diff vs merge-base worktree
+    493ad8ef1): verbatim tails + classified reds in the
+    second-pass section below.
+
+SECOND PASS (post-commit clean tree @ 51b818aca):
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 9891 passed; 693 failed; 19 ignored; 0 measured; 0 filtered out; finished in 90.59s`
+  base (merge-base worktree 493ad8ef1): BASE verbatim tail:
+    `test result: FAILED. 9909 passed; 667 failed; 19 ignored; 0 measured; 0 filtered out; finished in 49.99s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 26 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope pins x21 (n-AM24-5 class: these
+      measure the whole base..HEAD byte delta; this lane's
+      landing trips them by design):
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes,
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain,
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes,
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes,
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes,
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain,
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes,
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes,
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes,
+      r_rev_w15_blk_mount::zero_production_bytes,
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived,
+      r_rev_w15_net_bind::zero_production_bytes_rederived,
+      r_rev_w16_nohz_broadcast::zero_production_bytes,
+      r_rev_w16_unsafe_docs::bookkeeping,
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes,
+      r_rev_w21_blk_write::zero_unowned_production_bytes,
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes,
+      r_rev_w21_console_open::zero_unowned_production_bytes,
+      r_rev_w22_blk_persist::zero_unowned_production_bytes,
+      r_w24_http_complete::lane_scope_is_evidence_only,
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - stage_span literal drift x3 (the 4024/4025 band
+      literals this lane's 4027 re-aim supersedes; their
+      lanes re-aim on next fuse):
+      r_rev_w25_fork_exec::stage_span_reaim_verified,
+      r_rev_w25_udp_datagram::loader_arm_and_stage_span,
+      r_w25_udp_datagram::stage_span_reaimed
+    - integrator-owned audit loader-arm x2 (the 5_173 cell
+      moved to 5_185 under this lane's loader growth;
+      m-AM24-2 class):
+      r_audit_merge24::defect_am24_2_loader_arm_unreaimed,
+      r_audit_merge32::defect_m_am32_1_loader_marker_orphan
+  own pins: 8/8 green at record time (none of
+    r_w25_mmap_fault::* appears in the head FAILED set).
+
+test result: FAILED. 9891 passed; 693 failed; 19 ignored; 0
+  measured; 0 filtered out; finished in 90.59s (head, verbatim)
+test result: FAILED. 9909 passed; 667 failed; 19 ignored; 0
+  measured; 0 filtered out; finished in 49.99s (base, verbatim)
+
+EXPECTED-RED (pre-existing, base==head, never re-baked):
+  * abi-freeze `lost marker: ee1cbf3a` -- chronic, classified.
+  * sibling stage_span literal pins hunting frozen `limit:
+    4024`/`4025` strings trip on this lane's 4027 re-aim
+    (the re-aim-supersession class; their lanes re-aim on
+    next fuse).
+  * committed-delta scope pins (n-AM24-5 class: every lane's
+    landing trips the whole base..HEAD byte-delta pins).
+  * audit loader-arm pins pinned to the 5_173 cell trip on the
+    5_185 recount (integrator-owned m-AM24-2 class).
+  * GitHub Actions billing: all CI jobs fail never-started
+    (~2-6s); local gates decide truth.
+
+BOUNDARIES NAMED HONESTLY:
+  * MAP_ANONYMOUS + mprotect + SIGSEGV delivery all bound
+    inside the real Alpine 6.6.14-0-virt guest kernel -- no
+    partial was needed.
+  * si_code proves ACCERR (protection), si_addr byte-exact;
+    MAPERR (unmapped-address class) is not claimed.
+  * rt_sigreturn resume is intentionally not re-exercised
+    (proven by w25-signal-delivery); the handler abandons its
+    frame via siglongjmp, which is POSIX-legal.

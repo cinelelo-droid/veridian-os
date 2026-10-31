@@ -1,0 +1,39 @@
+TIMESTAMP: 2026-10-04T16:55:52Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: 63ca659c1f131e62846c44f966cc7b4a1d93121b
+SOURCE_HEAD: 680a4cf89dd0fdd07aaccbb6f0913567e0fe2b4a
+BRANCH: feat/ext-vcpu-init
+SUITE: neutral /tmp; RUST_MIN_STACK=16777216; R01A_HOST_REPO_ROOT
+points at exact detached base or head; cargo test --manifest-path
+<root>/kernel/tests/r01a-host/Cargo.toml --lib.
+BASE: FAILED. 9820 passed; 658 failed; 19 ignored; 80.43s; exit 101.
+HEAD: FAILED. 9804 passed; 681 failed; 19 ignored; 81.22s; exit 101.
+PAIR: sorted comm -23/-13/-12 = 24 added; 1 healed; 657 shared.
+DELTA: shared 654 +5 new expected-red review pins -2 incoming audit heals
+=657; added +1 new review zero-production scope rejects row-94 on head.
+HEALS: audit11 conflict marker assertion and audit24 loader literal
+re-aimed upstream; preserve incoming bodies without own edits.
+FOCUSED: INIT 7/0; SMP 10/1 END; VMCS 4/1 END; corrective inject 3/2
+ABI/scope; TCP-listen 9/1 scope; review 11/6 (five defects plus scope).
+FORMAL: 512 witnesses, 24576 guards, delivery 10268/726876, merged locks
+513/1373, target 105/170, lifecycle 613/3404, VMCS state 2278/19532;
+zero violations, prior products re-pass via current extracted source.
+GATES: scoped format PASS; plain and acpi,hypervisor-vmx,hypervisor-svm
+kernel checks PASS; ext-smp-ipi and ext-smp-ipi,w22-virtio-console VMM
+checks PASS; VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p
+vmm_smoke --target x86_64-unknown-none --release
+--features w22-virtio-console PASS.
+CLIPPY: base/head exit 101; shared/src/sched_gate.rs:21 redundant RHS.
+FREEZE: base/head exit 0. PASS: frozen surface identical to committed
+manifest (regen provenance verified). Upstream restored | ee1cbf3a |;
+no owned record restoration or guard change. Base raw log retains its
+nonfatal historical 240cc1078e09 provenance diagnostic before final PASS.
+SCOPE: incoming review/doc/pins/raw logs/sidecar and audit11-24 re-aims
+preserved; own row/module remains END. Production/persona/runner/engines
+and original delivery defect assertions equal f88afb3a7. Row 93 unchanged.
+CARRIER: no new run for audit-only union. Prior bounded post-listen restart
+receipt is on byte-identical runtime source: outer124/420s, no final
+census/terminal/sidecar/AP256/probe/w25tl done. No completed-carrier, AP
+userspace, final AP failure count, AMD, probe or TCP-listen runtime claim.
+PUBLICATION: freeze blocker cleared upstream; publish verified branch.
+Remote CI verdict must come from current check results, not local tests.

@@ -1,0 +1,153 @@
+rev-w25-exit-freeze -- the hostile independent review of
+w25-exit-freeze (impl merged 273848669 onto wave1/integration,
+parents 5ed91b5c8/f61cfc954; doc docs/tracku/W25_EXIT_FREEZE.md;
+carriers kernel/logs/w25-exit-freeze/carrier-release.{prefix,
+postfix}.host-smp1-m768.log + wedge-init-s234.{log,txt} +
+freeze-diag{,2,3}.txt; residual source kernel/logs/
+w24-post-exec-io/carrier-release.host-smp1-m768.log).
+
+Branch: rev/w25-exit-freeze cut from origin/wave1/integration
+tip 79976ee71 (this review's worktree HEAD before lane
+deliverables). HEAD 393a17986. US-ASCII. Read-only: zero
+production bytes authored, zero impl-pin/doc edits.
+
+VERDICT: REVISE -- 0 critical / 1 major / 1 minor / 4 notes.
+
+Re-derived CLEAN (verified on committed bytes, never the doc's
+narration):
+
+  * w24 frozen tail verbatim: 607,133 lines exactly; gen-2
+    `w21 d | serial_8250` :607077; tail triple :607131 VM-exit
+    (reason=0x1e qual=0x3f80000 rip=0x401667 -> stop) :607132
+    `VM-entry returned status=0x0` :607133 `CPUID VMX` at EOF;
+    the last `VMCS controls ok` precedes the last CPUID probe --
+    the arm window died between the two prints.
+  * watchdog death byte-exact on BOTH pre-fix logs:
+    `IPC_TIMEOUT_FIRED idx=8` exactly 42x, last :24610 (w24) /
+    :24619 (prefix), then permanent silence through ~1.18M more
+    streamed lines.
+  * postfix carrier passes the freeze site: serial_8250 gen-2
+    :607728, `w21 conprobe done` x4 (:340050/:637083/:916183/
+    :1199560), `exiting; teardown` :1202558, 1,202,562 lines,
+    218,423 `VM-exit reason` lines, 854 `w25 enter` markers
+    (last = 218,368 :1202009), zero `w25 stall`, zero `w25 spin`.
+  * courtesy poll lapses per design: 53 `IPC_TIMEOUT_LAPSED
+    idx=8 deadline=1 door=SYS_RECV ep=237` :12628-:24495 (sched
+    now 6.317s -> 8.984s), never a FIRE post-fix; `w15 watchdog
+    armed` :12606 exactly once.
+  * fix wired as claimed in merged linux_leg.rs: W25FusedClock
+    fused monotonic advance, W25_YIELD_NAP_CAP (1<<22) bounded
+    yield nap, exactly one w15_timed_recv callsite (deadline=1
+    born-lapsed = non-blocking), W25_EXITS_SNAPSHOT relaxed
+    store, w25 enter immediately pre-vcpu_run, all eight
+    w25_spinbeat callsites (blkrq/nettx/netrx/rngrq/contx/
+    conrx/park/run).
+  * arm window loop-free: vmxrun.rs :214-846 holds zero
+    `loop`/`while`, only the scoped VMX_RUN_GATE.lock().
+  * wedge-init anatomy verbatim: SYS_TCB_CONFIGURE non-canonical
+    refusal :224, NMI lands :235 (RIP=0xffffffff8008b85e),
+    diag RIP histogram 11x schedule_next_timer+0x105 / 9x +0xe8
+    / 8x +0xee, stack execute_switch+0x264 / yield_now+0x86 /
+    dispatch+0x2194 (SYS_YIELD), lane-local mislink trigger
+    honestly scoped.
+  * impl merge first-parent diff carries ZERO kernel/src/shared/
+    init/tools/libveridian bytes; vmm_smoke delta is linux_leg.rs
+    only.
+
+FINDINGS (severity C/M/m/n):
+
+  * F-W25EF-REV-1 (M) -- the named mechanism contradicts merged
+    code: doc :127-136 + impl sidecar + TRACK-U impl row all
+    claim the contended try_lock bail leaves "the next tick ...
+    never armed -- the sched clock and the timer IRQ die
+    together". The merged bail branch re-arms:
+    TimerImpl::set_oneshot(10) under "otherwise the scheduler on
+    this core will permanently halt!" (sched/scheduler.rs
+    :2315-2336). One contended tick costs a skipped local_ticks
+    advance + a skipped deadline-driven re-arm but the tick
+    chain survives on the 10us retry; a frozen clock needs a
+    SUSTAINED contention streak (which fits the ~100% host
+    signature even better). FIXED: all three surfaces name the
+    re-arm and scope the freeze to sustained contention.
+  * F-W25EF-REV-2 (m) -- postfix does not demonstrate a
+    surviving sentinel: all watchdog-side trace ends :24495
+    (sched now=8.984s) while ~1.18M more lines stream; the
+    single `w25 alive` (:12635) is byte-interleaved and the
+    exits count never lands; zero `w25 stall` is dual-read
+    (healthy-silent vs absent sentinel). The fixed watchdog
+    still strands on the BLOCKING CORE_QUEUES[cpu].lock() in
+    yield_now (:2588) and arm_ipc_timeout (:2806) under a
+    queue-held wedge, and starves under dead ticks. FIXED: doc
+    names the :24495 bound; row drops "can no longer be killed".
+  * F-W25EF-REV-3 (n) -- "This lane reproduces it on the
+    verbatim release carrier" (:7-9): the verbatim carrier ran
+    1,202,637 lines to clean teardown; the only freeze instance
+    is the monitor-equipped mislink run. FIXED: drop the claim.
+  * F-W25EF-REV-4 (n) -- "~200,030 VM exits" prefix census
+    (:277, sidecar :74): actual 218,429 VM-exit lines / last
+    enter 218,368. FIXED: the true count.
+  * F-W25EF-REV-5 (n) -- "43 fires" (doc :122, :229; sidecar
+    :37): actual 42 on BOTH pre-fix carriers. FIXED: 42.
+  * F-W25EF-REV-6 (n) -- doc numbers the w24 tail :607133-:607135;
+    real triple :607131-:607133 (:607134+ do not exist). FIXED:
+    real line numbers.
+
+GATES (run from /tmp; repo .cargo build-std config is hostile
+to in-tree invocation):
+
+  * `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib`
+    -- paired base-vs-HEAD:
+      base 79976ee71: test result: FAILED. 9751 passed; 648
+        failed; 19 ignored; 0 measured; 0 filtered out;
+        finished in 40.75s
+      HEAD 393a17986: test result: FAILED. 9759 passed; 655
+        failed; 19 ignored; 0 measured; 0 filtered out;
+        finished in 43.71s
+      comm -13 (healed): none
+      comm -23 (new reds): 7, ALL classified --
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_M_w25ef_rev1_tick_bail_rearms
+          defect_m_w25ef_rev2_sentinel_silence
+          defect_n_w25ef_rev3_reproduce_wording
+          defect_n_w25ef_rev4_prefix_exit_census
+          defect_n_w25ef_rev5_fire_count
+          defect_n_w25ef_rev6_w24_tail_numbering
+        CLASS B (bookkeeping red this run only; the module
+          re-run on the committed tip below confirms green):
+          rev_lane_bookkeeping
+
+  * `bash tools/check-abi-freeze.sh` -- FAIL at base AND head
+    on the one pre-existing lost marker (`ee1cbf3a` manifest
+    debris): identical drift at both legs -- zero new surface
+    drift authored; integrator-owned, waived per rev-lane
+    convention.
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none` --
+    PASS (16.39s).
+  * `rustfmt +nightly-2026-09-02` on the pin file -- clean.
+  * US-ASCII on authored files -- clean (the verbatim
+    em-dash/micro sign bytes the two evidence logs carried from
+    carrier/comment slices were normalized to `--`; TRACK-U and
+    .gitignore carry pre-existing non-ASCII outside this lane's
+    appended lines).
+
+EXPECTED-RED classes, classified not chased:
+
+    - defect_{M,m,n}_w25ef_rev{1..6} -- assert FIXED states;
+      corr lane owns the heal.
+    - abi-freeze `lost marker: ee1cbf3a` -- standing tip defect
+      identical at base and head (integrator-owned).
+    - census-literal / positional / head-relative sibling pins
+      red at tip -- the 648-entry base FAILED set is
+      fleet-wide drift, unchanged by this lane.
+    - GitHub CI jobs fail ~2s never-started (billing-block
+      epoch); local gates are the verification.
+
+SCOPE: docs/reviews/REVIEW-W25-EXIT-FREEZE.md,
+kernel/tests/r01a-host/src/r_rev_w25_exit_freeze.rs,
+kernel/logs/rev-w25-exit-freeze/ (evidence-slices.log +
+source-audit.log + suite-failed-diff.txt), this sidecar, TRACK-U
+END row `| w25-exit-freeze-rev |`, lib.rs x3 admits,
+.gitignore +2 negations. ZERO kernel/src/shared/init/vmm_smoke/
+tools bytes authored + ZERO impl-pin/doc edits.

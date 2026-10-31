@@ -1,0 +1,47 @@
+# rev-w25-process-lifecycle evidence slices -- verbatim needle extractions
+# carrier: kernel/logs/w25-process-lifecycle/carrier-release.host-smp1-m768.log (102791 lines, sha256 9dcce1f95a4deba5d05a622eee1f882c283efda20bf32d37e729c156626bfaf2)
+
+## lifecycle chain markers (grep -n w25p)
+43137:[guest] ?veridian-ldd guest:e w25pcz prhintk-omute  rc=1w
+44308:[guest] ver1idian-ldd guest: w25pz echo-off rc=0
+45296:[guest] veridian-ldd guest: w25pz mounts=0
+46575:[guest] veridian-ldd guest: w25pl init pid=1 ppid=0
+47954:[guest] veridian-ldd guest: w25pl fork rc=46 child=46
+49374:[guest] veridian-ldd guest: w25pl wait0 rc=0 st=00000000
+50686:[guest] veridian-ldd guest: w25pc exec pid=46 ppid=1
+51683:[guest] veridian-ldd guest: w25pc exit 42
+53548:[guest] veridian-ldd guest: w25pl wait rc=46 st=00002a00 exited=1 xst=42
+54982:[guest] veridian-ldd guest: w25pl fork2 rc=47 child=47
+56291:[guest] veridian-ldd guest: w25ph hold pid=47 ppid=1
+58231:[guest] veridian-ldd guest: w25pl done fork=46 wait=46 hold=47 xst=42 ok=1
+102782:[vmm_smoke] w25p done: pl=6 pc=2 ph=1 cx=1
+
+## w16 task census (halt-bound task walk)
+102655:[vmm_smoke] w16 tasks head=0xffff888003dcb2e8
+102656:[vmm_smoke] w16 task pid=1 comm=0x74696e690x0 st=0x1 oncpu=0 stack=0xffffc9000000c000
+102657:[vmm_smoke] w16 pid1 ptregs cs=0x33 ip=0x4016a2 usp=0x7ffc7cd6d698
+102740:[vmm_smoke] w16 task pid=47 comm=0x646c6f683532770x0 st=0x1 oncpu=0 stack=0xffffc90000198000
+
+## pid 46 absent check (reaped child)
+ABSENT: no w16 task pid=46 line
+
+## teardown
+1:[vmm_smoke] w4 run done: exits=17286 guest_bytes=1622 unsupported_msrs=0
+39:[vmm_smoke] w25p done: pl=6 pc=2 ph=1 cx=1
+48:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+102744:[vmm_smoke] w4 run done: exits=17286 guest_bytes=1622 unsupported_msrs=0
+102782:[vmm_smoke] w25p done: pl=6 pc=2 ph=1 cx=1
+102791:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## payload-identity
+13:[ INFO]: bootloader/src/main.rs@196: [BOOT] Initramfs loaded: 15104000 bytes at phys 0x2b0ce000
+208:[init] Initramfs loaded successfully at ring 3!
+12444:[guest] [    0.000000] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026
+
+## baseline-denial log (kernel/logs/w25-process-lifecycle/baseline-denial-d133.host-smp1-m768.log)
+13:[ INFO]: bootloader/src/main.rs@196: [BOOT] Initramfs loaded: 17786880 bytes at phys 0x2ae3f000
+211:[init] Initramfs loaded successfully at ring 3!
+220:[loader] staging demand 133 exceeds declared span 3888..4018; denied
+
+## payload staging FAILED occurrences in ALL committed logs
+ABSENT: no committed log contains the marker

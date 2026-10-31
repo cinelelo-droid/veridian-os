@@ -1,0 +1,40 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/roottask/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/provider_svc/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/roottask_exit/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/ipc_timeout/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/ipc_copyout/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/vmm_smoke/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/tcg_driver/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/Cargo.toml
+   Compiling compiler_builtins v0.1.160 (/home/leo1l/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling alloc v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+    Checking scopeguard v1.2.0
+    Checking veridian-shared v0.1.0 (/mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/shared)
+    Checking lock_api v0.4.14
+    Checking spinning_top v0.2.5
+    Checking linked_list_allocator v0.10.6
+    Checking libveridian v0.1.0 (/mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/libveridian)
+    Checking vmm_smoke v0.1.0 (/mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/vmm_smoke)
+    Finished `release` profile [optimized] target(s) in 16.03s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

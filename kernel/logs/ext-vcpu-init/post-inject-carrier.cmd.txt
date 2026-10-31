@@ -1,0 +1,31 @@
+TIMESTAMP: 2026-10-04T15:31:48Z
+BASE: 4743cfa20564382e84d18890abf45ebede62a222
+SOURCE_HEAD: c1ebd51a9f74c34479c7973bb642a06a8a1644a7
+COMMAND: timeout --signal=TERM --kill-after=15s 420s env
+VMM_SMOKE_FEATURES=ext-smp-ipi bash tools/run-w3-linux-guest-r2.sh
+--linux-guest-carrier --cpu host --smp 1 --memory 768 --release
+--timeout 300 --run-root target/ext-vcpu-init-post-inject-carrier
+RESULT: outer status 124 at TIMESTAMP, build/run bounded to 420 seconds.
+The inner 300-second timeout is the runner's read-timeout branch; ongoing
+serial output continued until the outer wrapper expired. No orphan QEMU.
+OBSERVED: phase0 target=1/head=1/age=1/wait=1 after AP exit 12, with
+BSP attempts=2901; phase1 wait=0; AP entry cs-base=0x99000/rip=0.
+Post-release exits 13..32 and 128 observed. The last observed site is
+VM-entry vmlaunch phys=0x2c144000, not a proved VMCS-arm wedge.
+ABSENT: final census, terminal marker, runner sidecar, AP exit 256,
+w25inj teardown probe and its final census. No probe runtime claim.
+BOUND: target discard/park/release/restart witnessed. No completed-carrier,
+final AP failure count, scheduled AP userspace or AMD-runtime claim.
+W20_CONTROL: not required; no observed post-reboot virtio-stall signature.
+GUEST_ARTIFACTS: existing bzImage and initramfs.cpio unchanged; latest
+shell persona not rebuilt/exercised. Staged VMM equals target/vmm_smoke.elf
+by tar -xOf ... vmm_smoke.elf | sha256sum (37380ed3.. on both).
+NORMALIZATION: ASCII//TRANSLIT, CRLF, trailing blank/EOF blank removal;
+quoted census/markers retained. Raw hashes in post-inject-raw-hashes.txt.
+Staged artifact hashes follow.
+cb96e81b3501ee54e65c61517e7b11431d8d09e9a902f7a154e9a09ec1749515  target/linux-guest/bzImage
+9d96e150c876accfe56221108e3ef3acf6df08805a1fa9595c0643f804c93b6c  target/linux-guest/initramfs.cpio
+37380ed398406d9c28d28d1b015e5522c1d1b0e2db45bd38b9113c249d5dd6ac  target/vmm_smoke.elf
+7f9e186f6e84173ab2ad7352bc62340ff30d14cd3eed32ae5d1f812be913486f  target/ext-vcpu-init-post-inject-carrier/esp/EFI/veridian/kernel.bin
+82a6cdc223d9ea567f1c1e91e6b0e82f022cf8eafd4e0e81fbe103955250b27f  target/ext-vcpu-init-post-inject-carrier/esp/EFI/veridian/init.elf
+17e538bd6be5944f3775daf55ac1206143bbee51b1f2daaf9726c577d2e73cea  target/ext-vcpu-init-post-inject-carrier/esp/EFI/veridian/initramfs.tar

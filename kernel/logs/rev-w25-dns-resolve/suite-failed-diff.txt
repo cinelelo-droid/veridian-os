@@ -1,0 +1,14 @@
+paired suite FAILED-set diff (base @abdd9f93c vs HEAD rev/w25-dns-resolve)
+base:  10628 passed / 778 failed  (abdd9f93c, CARGO_TARGET_DIR=/tmp/w25dr-r01a-base)
+head:  10645 passed / 782 failed  (rev/w25-dns-resolve, CARGO_TARGET_DIR=/tmp/w25dr-r01a-target)
+
+added reds = the three defect_* pins + review_bookkeeping (the
+latter passed only once this file + the sidecar existed; the
+module-only rerun confirms 19 ok / 3 expected-red).
+
+--- diff (base -> head, sorted bare test names) ---
+420a421,424
+> r_rev_w25_dns_resolve::tests::defect_m_w25dr_rev1_query_wireform_falsified
+> r_rev_w25_dns_resolve::tests::defect_n_w25dr_rev2_tracker_pin_count
+> r_rev_w25_dns_resolve::tests::defect_n_w25dr_rev3_unexercised_surface_unnamed
+> r_rev_w25_dns_resolve::tests::review_bookkeeping

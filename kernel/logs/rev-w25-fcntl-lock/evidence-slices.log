@@ -1,0 +1,44 @@
+# rev-w25-fcntl-lock evidence slices -- verbatim needle extractions
+# carrier: kernel/logs/w25-fcntl-lock/carrier-release.host-smp1-m768.log (117840 lines, sha256 2574e7dde9ef82dbf5a17e698fe4469ecd50c4b9292d7aaec6fc8382b4a74178)
+
+## .cmd.txt record (carrier-release.host-smp1-m768.cmd.txt)
+iter1_terminal_marker=observed
+iter1_log_sha256=2574e7dde9ef82dbf5a17e698fe4469ecd50c4b9292d7aaec6fc8382b4a74178
+marker_misses=0
+exit_status=0
+
+## the nineteen stage marks + aggregate (verbatim, in wire order)
+46910:[guest] veridian-ldd guest: w25lk init pid=1 ppid=0
+47973:[guest] veridian-ldd guest: w25lk pw tries=0
+49655:[guest] veridian-ldd guest: w25lk mnt rc=0 dev=vda1 fstype=ext4
+50864:[guest] veridian-ldd guest: w25lk opn fd=3 wrt=32
+51883:[guest] veridian-ldd guest: w25lk lk1 rc=0
+53240:[guest] veridian-ldd guest: w25lk frk rc=49 child=49
+54445:[guest] veridian-ldd guest: w25lc cnf rc=-11 ok=1
+56104:[guest] veridian-ldd guest: w25lc own typ=1 ls=0 ll=8 pid=1 ok=1
+56952:[guest] veridian-ldd guest: w25lc lkw
+58135:[guest] veridian-ldd guest: w25lk chk st=S tr=1
+59154:[guest] veridian-ldd guest: w25lk unl rc=0
+60315:[guest] veridian-ldd guest: w25lc wkw rc=0 ok=1
+61476:[guest] veridian-ldd guest: w25lc spx rc=0 ok=1
+63842:[guest] veridian-ldd guest: w25lk spl mt=2 lt=1 ls=0 ll=3 lp=49 ht=1 hs=5 hl=3 hp=49 ok=1
+65003:[guest] veridian-ldd guest: w25lc mgx rc=0 ok=1
+66684:[guest] veridian-ldd guest: w25lk mrg typ=1 ls=0 ll=8 pid=49 ok=1
+68788:[guest] veridian-ldd guest: w25lk ofd s1=0 s2=-11 gt=1 gp=-1 gv=2 s3=0 ux=0 ok=1
+70351:[guest] veridian-ldd guest: w25lk rep rc=49 st=00000700 xst=7
+73236:[guest] veridian-ldd guest: w25lk all pw=1 mnt=1 opn=1 lk1=1 frk=1 chk=1 unl=1 spl=1 mrg=1 ofd=1 rep=1 ok=1
+
+## hush + garble marks (verbatim, uncensused)
+43469:[guest] ?veridian-ldd guest:e w25lcz prhintk-omute  rc=1w
+44641:[guest] ver1idian-ldd guest: w25lz echo-off rc=0
+45630:[guest] veridian-ldd guest: w25lz mounts=0
+
+## closing census + teardown
+200:[MM] identity window above 1 GiB retired (finalize_identity_teardown)
+117823:[vmm_smoke] w25fp done: img=1 gen=0 stq=250 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+117830:[vmm_smoke] w25fp done: ini=0 pw=0 mnt=0 mkn=0 stt=0 frk=0 chk=0 opw=0 wrr=0 nbr=0 nbb=0 pol=0 b2a=0 rep=0 all=0 orw=0 ord=0 rdd=0 o2w=0 w2r=0
+117831:[vmm_smoke] w25lk done: ini=1 pw=1 mnt=1 opn=1 lk1=1 frk=1 chk=1 unl=1 spl=1 mrg=1 ofd=1 rep=1 all=1 cnf=1 own=1 lkw=1 wkw=1 spx=1 mgx=1
+117840:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## absent needles (hunted, zero hits in 117840 lines)
+no w25lk/w25lc fail marks anywhere

@@ -1,0 +1,93 @@
+c3dc41cf559a9a99c0de47331212b2f9afcb57ed
+3615b1612aa22b6a9f18206ea7ef3b9b466679c3
+INIT_VMCS_ABI_delivery_engines_runner_assertions_EQUAL_2384b29cd=PASS
+incoming_corrective_artifacts_verbatim=PASS
+diff --git a/vmm_smoke/src/linux_leg.rs b/vmm_smoke/src/linux_leg.rs
+index 8c2639c21..b5617b20e 100644
+--- a/vmm_smoke/src/linux_leg.rs
++++ b/vmm_smoke/src/linux_leg.rs
+@@ -11567,6 +11567,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
+                 break;
+             }
+             smp.observe(vm_cptr, &lapic);
++            smp.solicit_warm(vm_cptr, &mut lapic);
+             smp.step(&gmap, &mut hpet, &mut ioapic, vcpu_cptr, &mut lapic);
+             if smp.complete() {
+                 break;
+diff --git a/tools/linux-guest/src/net-init.c b/tools/linux-guest/src/net-init.c
+index 2d2bbfab1..23bba028b 100644
+--- a/tools/linux-guest/src/net-init.c
++++ b/tools/linux-guest/src/net-init.c
+@@ -2052,11 +2052,18 @@ int main(void)
+                             if (rcv > 0) {
+                                 rb[rcv] = 0;
+                                 {
++                                    /* Byte-exact over the full
++                                     * 39-byte request -- the same
++                                     * strictness the wire's rok
++                                     * verdict holds on the
++                                     * response direction. */
+                                     int ok =
+-                                        rcv >= 10
++                                        rcv == 39
+                                         && memcmp(rb,
+-                                                  "GET /w25tl",
+-                                                  10) == 0;
++                                                  "GET /w25tl HTTP/1.0\r\n"
++                                                  "Host: veridian\r\n"
++                                                  "\r\n",
++                                                  39) == 0;
+                                     snprintf(line, sizeof line,
+                                              "veridian-ldd guest: "
+                                              "w25tl req ok=%d "
+diff --git a/vmm_smoke/src/linux_leg.rs b/vmm_smoke/src/linux_leg.rs
+index 05ed3c896..b5617b20e 100644
+--- a/vmm_smoke/src/linux_leg.rs
++++ b/vmm_smoke/src/linux_leg.rs
+@@ -7786,7 +7786,12 @@ impl W12Wire {
+                                 print_hex(u64::from(seq));
+                                 print(" ack=");
+                                 print_hex(u64::from(ackn));
+-                                print(" dport=");
++                                // sport -- the SYN|ACK's own
++                                // source port (the bound
++                                // listener); the observed
++                                // segment's dport is the
++                                // wire's ephemeral.
++                                print(" sport=");
+                                 print_u64(u64::from(self.lst_lport));
+                                 print("\n");
+                             }
+@@ -7925,8 +7930,17 @@ impl W12Wire {
+                                             // one FIN|ACK.
+                                             self.lst_fin += 1;
+                                             if self.lst_fin <= 4 {
++                                                // The FIN's own
++                                                // sequence edge --
++                                                // it rides AFTER
++                                                // this segment's
++                                                // plen data bytes
++                                                // (seq is the
++                                                // segment start).
+                                                 print("[vmm_smoke] w25tl fin seq=");
+-                                                print_hex(u64::from(seq));
++                                                print_hex(u64::from(
++                                                    seq.wrapping_add(plen as u32),
++                                                ));
+                                                 print("\n");
+                                             }
+                                             let mut p = [0u8; 256];
+4a477d03409673ef8a682375ffa8ffccdcd959edda3a392a776963caf95f8292  kernel/src/vm.rs
+a113e1d0bd0d80348857edb9b4a81ea8b60a05e2a3c62b424aeca3ab38b27b41  kernel/src/cap/space.rs
+80b16d311077905762ec790ea9ad6413be48e7ae5a44bf8d884d632b623c13b4  kernel/src/arch/x86_64/vmxrun.rs
+bae3217b0d4e07628e65b5a9c210acc993d193f78fde5f56d8a6d9930cc83e46  vmm_smoke/src/linux_leg.rs
+bd56340feddcdb4a22a823c1842d13e8d615ef51df5b6c9798ea75874cc137f7  vmm_smoke/src/linux_leg/smp_entry.rs
+8c3cae9a786a8dda00d10a9ac6614011f9eafd25af59b8556f2739a492449a62  vmm_smoke/src/boot/smp.rs
+3fd5335f08982011ffc6b121c8bfcb0f91cbd26dc6aa77850cd2f5753575b068  tools/linux-guest/src/net-init.c
+8105f79d988a8ac7485a310a4a525fe0ed3f9a137dc09331bebafdb87c27285a  tools/run-w3-linux-guest-r2.sh
+96eb33cdd6a5ba758c6911d9978e0262a33c66e2c5f7bfdfc61831b12eb8587e  kernel/logs/ext-vcpu-init/products.rs
+9e19341329f79b88b9c3d7d1857fc15ad9eb8d1e45aa2ef34c21233eb4989e2a  kernel/logs/ext-vcpu-init/adapters.rs
+f4a26692cc0f0a3a403b4c4ef339c316d5c0fbc0a6e3bd6ac78d2d55f9a91400  kernel/logs/ext-vcpu-init/init-roundtrip.rs
+864f384c47a5b1f16a8bb904250fe355c5b1ab9303cc69292c5db3c423630b5b  kernel/tests/r01a-host/src/r_ext_smp_ipi.rs
+ae93ddb862970fbd1f097e429cd9457aea0879c53067fd316c360ca7763ba197  kernel/tests/r01a-host/src/r_ext_vcpu_init.rs
+7792e9eef196ec7cacee7a250cfeb3daac24a5523aa6d14b93d0f4271e77b1c6  kernel/tests/r01a-host/src/r_ext_vmcs_state.rs

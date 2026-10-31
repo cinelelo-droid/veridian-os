@@ -1,0 +1,111 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os (lane worktree)
+BASE:      wave1/integration
+BRANCH:    rev/w19-probe-wedge (lane rev-w19-probe-wedge)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0c/1M/2m/2n. Hostile independent review of
+           w19-probe-wedge (PR #265, lane head c2c9096fc merged
+           4a02bf576 over rng-bind tip 8c47187e5 -- the union of
+           the wedge per-boot _MIN/_LEN patcher and rng's static
+           [0x40000000,0xEFFFFFFF] _CRS template).
+           Mechanism, fix, and union re-derive SOUND from
+           committed bytes; the defects are bookkeeping and one
+           byte-level inconsistency. Review docs
+           docs/review/REVIEW-W19-PROBE-WEDGE{,-EVIDENCE}.md;
+           verbatim evidence slices
+           kernel/logs/rev-w19-probe-wedge/*.log.
+
+FINDINGS:
+  * F-W19PW-REV-1 (M): the union makes `&dsdt[36..] ==
+    &acpi::DSDT_AML` unreachable at ANY floor (patcher writes
+    LEN=0x40000000-floor, never the template's 0xB0000000; _MAX
+    unpatched). Paired FAILED diff base 8c47187e5 vs union
+    4a02bf576: +2 newly-red (r_w19_probe_wedge::
+    emitted_window_tracks_the_floor, r30_3::
+    acpi_tables_signatures_checksums_structure), +0 newly-green --
+    against the impl sidecar's committed "Lane module
+    r_w19_probe_wedge::* -- 6/6 GREEN" (now 5/6) and the doc's
+    "floor=0x100000 round-trips byte-identical" clause. No
+    committed classification covers either red.
+  * F-W19PW-REV-2 (m): `w17r done: reqs=0` misattributed to the
+    wedged tip twice (W19_PROBE_WEDGE.md :62-63 + :99-101); the
+    wedged log carries zero `w17r` census lines (parked at w4
+    halt). The line exists only in the post-fix canonical
+    (:100573). Exoneration's substance survives on other evidence.
+  * F-W19PW-REV-3 (m): the headline `acpi PNP0A03:00: ignoring
+    host bridge window [mem 0x00100000-0x3fffffff window]
+    (conflicts with Reserved [mem 0x000f0000-0x00ed2fff])` guest
+    line is in NO committed .log artifact -- only lane prose and
+    the uncommitted w19p diag run (tool source committed at
+    tools/linux-guest/src/w19p-init.c; its output is not).
+    Corroborated: the quoted Reserved span matches the committed
+    e820 print byte-for-byte.
+  * F-W19PW-REV-4 (n): every emitted descriptor is internally
+    inconsistent at the union -- _MIN=floor, _LEN=0x40000000-floor
+    (decoded end 0x3FFFFFFF) while stored _MAX stays the rng
+    template's 0xEFFFFFFF. Linux decodes the end via _LEN so the
+    guest-visible window is verified right; the _MAX field still
+    lies, and the `matches the byte template's _MAX` comment is
+    stale (template _MAX is 0xEFFFFFFF).
+  * F-W19PW-REV-5 (n): doc cites `w16 inj v=0xe` x8 against the
+    wedged tip (W19_PROBE_WEDGE.md :60); the committed log carries
+    48 `w16 inj v=0xe` lines (56 `w16 inj` total incl. the 8
+    `w16 inject defer vec=0x40` lines the count was taken from);
+    `w16 ref` zero as claimed.
+
+RE-DERIVED GREEN (all verified verbatim -- see EVIDENCE doc):
+  * Wedge signature: wedged `cfg=172,18 io=0,0 ... b1=0x0 cmd=0x1`
+    x3 fns + `w4 guest halt after exits=4809` + zero bar3; post-fix
+    bar3 x3 @0x10003000/0x10004000/0x10006000, `w15net done:
+    cfg=228,40 io=57,113 ... b1=0x10000000 cmd=0x7`, `w17 blk done:
+    cfg=209,28 io=21,34 ... dok=1 ... bell=1`, `w17r done: reqs=0`,
+    `w4 run done: exits=16293`, SYS_PROCESS_EXIT teardown.
+  * Offsets: last DWordMemory desc @127 (0x87 len 23); _MIN u32
+    @137, _MAX @141, _LEN @149 -- CRS_MEM_WIN_MIN_OFF/LEN_OFF land
+    exactly. Union template stores rng's [0x40000000,0xEFFFFFFF]
+    self-consistently.
+  * Union coherence: emit_dsdt reachable only via emit_all;
+    exactly 2 emit_all sites both passing plan.ram_size; DSDT_AML
+    unread outside acpi.rs; no other DSDT emitter in the tree.
+  * Exoneration substance: wedged guest reached userspace
+    (`veridian-ldd guest: w16 pfprobe continued` :50941), probe
+    errored (io=0,0 with cf8 enumeration done), no reset door
+    fired on either run.
+
+GATES (verbatim tails):
+  * Host suite, paired run from /tmp (identical invocation,
+    RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> cargo test
+    --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib):
+    base @8c47187e5 worktree -> 8726 passed / 492 failed / 19
+    ignored; union tip @4a02bf576 -> 8730 passed / 494 failed / 19
+    ignored. Sorted FAILED-list comm diff: +2 newly-red (the two
+    template-equality pins above), -0 newly-green.
+  * `bash tools/check-abi-freeze.sh` -> PASS (bound proof @
+    50da743d9d5f; no manifest-touching commits; frozen surface
+    identical to committed manifest).
+
+EXPECTED-RED (classified, not chased):
+  * THIS LANE's five defect_* pins are red by design until a corr
+    leg lands (defect pins assert the fixed shape):
+    defect_M_w19pw_rev1_template_equality_unreachable,
+    defect_m_w19pw_rev2_w17r_misattributed,
+    defect_m_w19pw_rev3_guest_line_uncommitted,
+    defect_n_w19pw_rev4_emitted_max_inconsistent,
+    defect_n_w19pw_rev5_inj_count_miscited.
+  * UNION-OWNED (pre-existing at merge tip, covered by REV-1):
+    r_w19_probe_wedge::emitted_window_tracks_the_floor and
+    r30_3::acpi_tables_signatures_checksums_structure.
+  * INTEGRATOR-OWNED (pre-existing tip drift, red on base AND
+    head; untouched by this lane): the 492-line baseline red set
+    including r_rev_w17_userspace_bind::dsdt_pci0_hand_decoded +
+    named_bounds_verified (rng template swap -- classified by the
+    rng lane's own sidecar) and the TRACK-U census literal class.
+
+SCOPE: review-only lane. Bytes written: docs/review/
+REVIEW-W19-PROBE-WEDGE.md + -EVIDENCE.md,
+kernel/logs/rev-w19-probe-wedge/*.log slices,
+kernel/tests/r01a-host/src/r_rev_w19_probe_wedge.rs, TRACK-U END
+row, lib.rs x3 admits, this sidecar, .gitignore negation
+`!kernel/logs/rev-w19-probe-wedge/**/*.log`. ZERO
+kernel/src/shared/tools/vmm_smoke bytes (working-tree pin).
+All authored lines US-ASCII.

@@ -1,0 +1,110 @@
+# rev-w25-pthread source audit -- verification notes against the
+# merged tree @9a5f0d61d (rev/w25-pthread HEAD). Every line is
+# what was checked, where, and the verdict. Pins in
+# kernel/tests/r01a-host/src/r_rev_w25_pthread.rs carry the
+# executable form.
+
+## 1. impl pin suite state at merge tip
+`cargo test --lib r_w25_pthread` at 9a5f0d61d: 7/8 pass;
+`stage_span_reaimed` FAILS with "loader.rs missing
+`limit: 4029`". Root cause = F-W25PT-REV-1.
+
+## 2. loader.rs union-loss (F-W25PT-REV-1, M)
+- lane tip @fc6efa04f `init/src/loader.rs:2763`:
+  `limit: 4029, // Re-aim (union w25-mount-fs + w25-fileio-
+  persist + w25-mmap-fault, FEATURED re-measure): ... /*
+  Re-aim (union corr-w25-udp-datagram ...) */ /* Re-aim
+  (w25-pthread): this lane's nine w25pt census counters +
+  scans + `w25pt done` print grew the first PT_LOAD one more
+  page -- FEATURED union ELF re-measured on this tree
+  (agent.ld-linked): 124 PT_LOAD pages (100+13+11) + 16 stack
+  + DDENV = demand 141, band 3888..4029 inside fence headroom
+  4029..4096 */`
+- merge tip @9a5f0d61d same file: `limit: 4031` with the chain
+  ending at the w25-file-mmap union re-aim (126 PT_LOAD
+  102+13+11, demand 143); NO `Re-aim (w25-pthread)` block
+  anywhere in the file; standalone comment blocks above
+  stage_span added for unix-socket/fd-notify/file-mmap only.
+- merge message @9a5f0d61d declares: "Loader carries lane-tip
+  FEATURED measure verbatim (124 PT_LOAD 100+13+11, demand
+  141, band 4029) in a Re-aim (w25-pthread) provenance block"
+  and "r_w25_pthread pin needle re-aimed 4029 -> 4031" --
+  NEITHER landed in the tree.
+- `git diff fc6efa04f 9a5f0d61d -- init/src/loader.rs` shows
+  the pthread chain entry deleted; the w25-pthread lane's only
+  loader provenance was that inline entry (no standalone
+  block on the lane side).
+
+## 3. exclusion set (F-W25PT-REV-4, m)
+- vmm_smoke/src/linux_leg.rs THR arm ~:14582-14771 +
+  tail-flush mirror ~:18386-18541: exclusions are
+  `contains("map fail")`, `contains("crt fail")`,
+  `contains("unm fail")` at BOTH sites. No `jn fail` / `det
+  fail` strings anywhere in the file.
+- init.c: `map fail` (:476), `crt fail` (joinable site :545,
+  detached site :694), `unm fail` (:761) are the only fail
+  marks the persona can emit; jn/det have no abort paths.
+- Miscited surfaces: docs/tracku/W25_PTHREAD.md census
+  section ("crt/jn/det"), impl sidecar :101 ("crt fail/jn
+  fail/det fail"), TRACK-U row :1229 ("crt/jn/det fail-mark
+  exclusions x2"), lib.rs END decl comment ("each
+  rc-carrying stage's `fail` mark excluded").
+
+## 4. yield mechanism (F-W25PT-REV-2, m)
+- tools/linux-guest/src/w25-pt-uart.h:43 comment: "real
+  sleeps because each holder sched_yields inside the critical
+  section".
+- Actual mechanism (init.c): `w25_nanosleep(0,
+  W25PT_HOLD_NS)` (:354, 1ms) INSIDE lock/unlock; init.c:315
+  comment records the yield path was disproven (running leg
+  raced 300 iters, waits=0). Carrier confirms:
+  `w25pz legP i=0 c=72 slp=71 wt=0 wrd=1` (:41291) shows the
+  child running inside the parent's hold; mtx counters
+  waits=111 waitr=111 wakes=600 waker=111 ctr=600.
+- `w25_yield()` exists in the header and is used ONCE, in the
+  detached bound-poll (:710) -- outside any critical section.
+
+## 5. det quote (F-W25PT-REV-3, m)
+- doc line: "`det done=1 ctid=0 tid=375` -- the detached
+  child ran its own tid (distinct from child A)".
+- wire :61898: `w25pt det done=1 ctid=0 tries=0 tid=376 ok=1`.
+- 375 is child A's tid (crt tid=375, tls tid=375); the quote
+  defeats its own claim and drops tries/ok.
+
+## 6. ghost leg mark (F-W25PT-REV-5, n)
+- doc wire-order: "init < map < tl0 < crt < leg < jn < ...".
+- `w25pt leg ` occurs 0x in the carrier; `w25pt leg ` never
+  appears in init.c; the leg is census machinery.
+
+## 7. TLS child B (F-W25PT-REV-6, m)
+- init.c child B (:399-415): records t->tid, t->fs (GET_FS),
+  t->fs0 (inline), t->mgc (fs:8) -- reads ran.
+- ok_det (:705-708): `rc > 0 && tb->ptid == rc &&
+  w25pt_det_done == 1 && tb->ctid == 0 && tb->tid == tb->ptid
+  && tb->done == 0` -- no fs/fs0/mgc checks; det mark prints
+  no TLS fields. Overclaimed surfaces: impl pin docstring
+  ("verified three ways"), doc ("TLS parity in each child",
+  "on both kinds of thread").
+
+## 8. Verified-consistent spots (waived)
+- clone calls + split-ctid CAS-publish (init.c:520-548,
+  683-691); NPTL flags 0x3d0f00 verbatim (uart.h:88).
+- join: w25pt_join_in rendezvous + 200ms EXIT_TAIL_NS +
+  shared FUTEX_WAIT on ctid (init.c:578-615); mm-SHARED-keyed
+  comment verbatim.
+- gate: w25pt_gate armed/fired; legP renders dbg_a[0].
+- single-emitter: child bodies (:365-415) carry no
+  w25_mark/w25_ln_flush.
+- shm: MAP_SHARED|ANONYMOUS page, shm[0]=0xa5a5a5a5 (A),
+  shm[8]=0x5b5b5b5b (B), ok_shm conjuncts, unm rc=0.
+- census recount: 9 counters x2 sites + `w25pt done:` print;
+  raw mark recount 11/11.
+- lane scope: `git diff --name-only eb86f8ab9..fc6efa04f` =
+  .gitignore, TRACK-U-NATIVE-USERLAND.md,
+  docs/tracku/W25_PTHREAD.md, init/src/loader.rs,
+  sidecar+cmd, carrier log, lib.rs, r_w25_pthread.rs, pack
+  script, w25-pt-uart.h, w25-pthread-init.c,
+  vmm_smoke/src/linux_leg.rs -- ZERO kernel/src/libveridian.
+- loader arm cell `init/src/loader.rs => 5_246` (lib.rs
+  :13625) -- merge message "Loader arm stays 5_246" verified
+  (zero loader line growth this lane).

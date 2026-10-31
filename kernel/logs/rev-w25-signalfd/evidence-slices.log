@@ -1,0 +1,99 @@
+# rev-w25-signalfd -- evidence slices (verbatim greps)
+# carrier: kernel/logs/w25-signalfd/carrier-release.host-smp1-m768.log
+# sha256: 7905ff064ccdb925b88910880f1c1a66ba1e77caae84c2d238646c1a28145177
+# lines:  109337
+
+## A. the thirteen persona marks + census + teardown (own line numbers, wire order)
+46615:[guest] veridian-ldd guest: w25sf init pid=1 ppid=0
+47634:[guest] veridian-ldd guest: w25sf sbk rc=0
+48817:[guest] veridian-ldd guest: w25sf ins rc=0 rc2=0
+49978:[guest] veridian-ldd guest: w25sf sfd fd=3 rc=1
+51183:[guest] veridian-ldd guest: w25sf ega rc=-11 ok=1
+52485:[guest] veridian-ldd guest: w25sf pl0 rc=0 ev=0 ok=1
+53505:[guest] veridian-ldd guest: w25sf kil rc=0
+54807:[guest] veridian-ldd guest: w25sf pl1 rc=1 ev=1 ok=1
+57008:[guest] veridian-ldd guest: w25sf srd n=128 sig=10 cd=0 pid=1 uid=0 err=0 zt=1 ok=1
+58495:[guest] veridian-ldd guest: w25sf msk rc=3 r1=-11 p1=0 ok=1
+60176:[guest] veridian-ldd guest: w25sf ms2 p2=1 sig=12 cd=0 pid=1 ok=1
+61825:[guest] veridian-ldd guest: w25sf unb d0=0 d1=1 sg=10 cd=0 ok=1
+64733:[guest] veridian-ldd guest: w25sf all sbk=1 ins=1 sfd=1 ega=1 pl0=1 kil=1 pl1=1 srd=1 msk=1 ms2=1 unb=1 ok=1
+109330:[vmm_smoke] w25sf done: ini=1 sbk=1 ins=1 sfd=1 ega=1 pl0=1 kil=1 pl1=1 srd=1 msk=1 ms2=1 unb=1 all=1
+109337:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## B. hush marks -- printk-mute lost on the early wire; echo-off byte-mangled (disclosed); mounts clean
+44346:[guest] ver1idian-ldd guest: w25qz echo-off rc=0
+45335:[guest] veridian-ldd guest: w25qz mounts=0
+
+## C. foreign staged feeds + served sibling censuses (F-3 evidence: w25fp stq=250 + w25fm stq=14 nonzero)
+9509:[vmm_smoke] w24 m fed gen=0 @exits=1
+107316:[vmm_smoke] w25fp fed gen=0 @exits=18148
+109318:[vmm_smoke] w25fp done: img=0 gen=0 stq=250 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+109319:[vmm_smoke] w25fm done: img=0 gen=0 stq=14 mnt=0 map=0 wrt=0 syn=0 fsy=0 dsy=0 prv=0 bus=0 vrd=0 ok=0 mk=0 wf=0 vf=0 bksec=none bkref=0 bkp=0
+109325:[vmm_smoke] w25fp done: ini=0 pw=0 mnt=0 mkn=0 stt=0 frk=0 chk=0 opw=0 wrr=0 nbr=0 nbb=0 pol=0 b2a=0 rep=0 all=0 orw=0 ord=0 rdd=0 o2w=0 w2r=0
+109326:[vmm_smoke] w25lk done: ini=0 pw=0 mnt=0 opn=0 lk1=0 frk=0 chk=0 unl=0 spl=0 mrg=0 ofd=0 rep=0 all=0 cnf=0 own=0 lkw=0 wkw=0 spx=0 mgx=0
+109327:[vmm_smoke] w25in done: ini=0 pw=0 mnt=0 mkd=0 ino=0 adw=0 cre=0 mod=0 att=0 mov=0 del=0 ega=0 rmw=0 sup=0 all=0
+109328:[vmm_smoke] w25ss done: ini=0 get=0 at=0 frk=0 nt3=0 b2a=0 rp=0 nt1=0 dt=0 nt0=0 rm=0 rmv=0 all=0 cat=0 chk=0 wr=0 cdt=0
+109329:[vmm_smoke] w25mq done: ini=0 opn=0 att=0 ega=0 snd=0 ful=0 rcv=0 nfy=0 tmo=0 inh=0 unl=0 all=0
+
+## D. negative space -- zero persona fail marks, zero vec=0xd; BUG substring hits are TIMER DEBUG noise only
+persona fail marks (w25sf <stage> fail): 0
+vec=0xd: 0
+panic / Oops / BUG:: 0 each
+BUG substring hits (F-4): 3
+208:[TIMER DEBUG] cpu=0 tick=1
+210:[TIMER DEBUG] cpu=0 tick=2
+212:[TIMER DEBUG] cpu=0 tick=3
+
+## E. census arms + exclusions (vmm_smoke/src/linux_leg.rs, both scan sites)
+12337:    let mut w25sf_ini = 0u64;
+12338:    let mut w25sf_sbk = 0u64;
+12339:    let mut w25sf_ins = 0u64;
+12340:    let mut w25sf_sfd = 0u64;
+12341:    let mut w25sf_ega = 0u64;
+12342:    let mut w25sf_pl0 = 0u64;
+12343:    let mut w25sf_kil = 0u64;
+12344:    let mut w25sf_pl1 = 0u64;
+12345:    let mut w25sf_srd = 0u64;
+12346:    let mut w25sf_msk = 0u64;
+12347:    let mut w25sf_ms2 = 0u64;
+12348:    let mut w25sf_unb = 0u64;
+12349:    let mut w25sf_all = 0u64;
+15466:                                            w25sf_ini += 1;
+15471:                                            w25sf_sbk += 1;
+15476:                                            w25sf_ins += 1;
+15481:                                            w25sf_sfd += 1;
+15484:                                            w25sf_ega += 1;
+15487:                                            w25sf_pl0 += 1;
+15492:                                            w25sf_kil += 1;
+15495:                                            w25sf_pl1 += 1;
+15498:                                            w25sf_srd += 1;
+15501:                                            w25sf_msk += 1;
+15504:                                            w25sf_ms2 += 1;
+15507:                                            w25sf_unb += 1;
+15510:                                            w25sf_all += 1;
+19753:            w25sf_ini += 1;
+19758:            w25sf_sbk += 1;
+19763:            w25sf_ins += 1;
+19768:            w25sf_sfd += 1;
+19771:            w25sf_ega += 1;
+19774:            w25sf_pl0 += 1;
+19779:            w25sf_kil += 1;
+19782:            w25sf_pl1 += 1;
+19785:            w25sf_srd += 1;
+19788:            w25sf_msk += 1;
+19791:            w25sf_ms2 += 1;
+19794:            w25sf_unb += 1;
+19797:            w25sf_all += 1;
+21188:    print_u64(w25sf_ini);
+21190:    print_u64(w25sf_sbk);
+21192:    print_u64(w25sf_ins);
+21194:    print_u64(w25sf_sfd);
+21196:    print_u64(w25sf_ega);
+21198:    print_u64(w25sf_pl0);
+21200:    print_u64(w25sf_kil);
+21202:    print_u64(w25sf_pl1);
+21204:    print_u64(w25sf_srd);
+21206:    print_u64(w25sf_msk);
+21208:    print_u64(w25sf_ms2);
+21210:    print_u64(w25sf_unb);
+21212:    print_u64(w25sf_all);

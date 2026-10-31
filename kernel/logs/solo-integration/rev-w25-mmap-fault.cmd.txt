@@ -1,0 +1,150 @@
+TIMESTAMP
+  2026-10-04 (rev-w25-mmap-fault lane day)
+
+RUNNER
+  Devin session -- hostile review lane; authored deliverables
+  only (docs/reviews, pin file, evidence dir, TRACK-U row,
+  lib.rs admits, .gitignore negations, this sidecar).
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes.
+
+BASE
+  detached worktree at 35c5a61cc -- the review cut point:
+  feat/w25-mmap-fault merged onto wave1/integration at
+  f24404072 (parents 0145bbc33 / 2b52e1879) + integrator heal
+  35c5a61cc (union stage_span 4024->4025 demand 137, loader
+  arm 5_194->5_206, r_audit_merge24/r_audit_merge32 re-aims).
+  Lane-scope window 0145bbc33..f24404072 prod delta = exactly
+  5 files: init/src/loader.rs, pack-w25-mmap-initramfs.sh,
+  w25-mmap-init.c, w25-mmap-uart.h, vmm_smoke/src/linux_leg.rs.
+
+BRANCH
+  rev/w25-mmap-fault (off 35c5a61cc)
+
+PR
+  base wave1/integration -- opened at lane end; no merge.
+
+VERDICT
+  SOUND -- 0 critical / 0 major / 0 minor / 2 notes.
+  Full findings: docs/reviews/REVIEW-W25-MMAP-FAULT.md.
+
+HOSTILE METHOD
+  Every claim of the lane's deliverables re-derived from the
+  committed carrier bytes, not the prose: all sixteen w25mm
+  mark lines re-extracted verbatim (sha256
+  724d561edbafd914578406399186a13821def7f01157d7c09ed23d714d08fa3c,
+  93,443 lines -- recomputed, byte-identical to the impl
+  sidecar's `iter1_log_sha256`); si_addr re-derived against
+  the carrier's OWN map mark (map+0x101 / map+0x234 ==
+  exp == got == addr, twice) AND cross-checked against the
+  three `reason=0x0` exception-intercept exit quals, which
+  are hardware's CR2 captures -- the strongest possible
+  independent anchor; si_code audited at the ABI source
+  (code=2 == SEGV_ACCERR, and ACCERR is the only honest class
+  for probes inside the mapped VMA -- MAPERR is nowhere
+  claimed); the fault path verified by mechanism in
+  kernel/src/arch/x86_64/vmxrun.rs (`VmExit::Exception {
+  vector: 14 }` stashes `reported_pf_qual`, the
+  interrupts-off entry window restores guest CR2 via
+  `vmx::write_cr2`, `reported_exception` re-arms the vector
+  -- the guest's own do_page_fault resolved the VMA
+  semantics; vmm_smoke writes no signal bytes); the census
+  recounted field-by-field; the heal delta enumerated
+  file-by-file (4 files, re-aim only); the impl pin's
+  stage_span red classified as union supersession (lane
+  literal 4027 vs healed union 4025); merge scope diffed
+  file-by-file; TRACK-U row read field-by-field.
+
+REVIEW INVOCATION
+  cat the lane's claims, then prove each or break it:
+  parse carrier verbatim -> census field recount -> si_addr
+  byte-derivation vs exit quals -> ACCERR class at the ABI
+  source -> #PF path mechanism in vmxrun.rs -> boundary +
+  negative check -> heal/loader recount -> TRACK-U /
+  .gitignore / scope audit -> SOUND|REVISE + defect_* pins.
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-MMAP-FAULT.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_mmap_fault.rs --
+    15 tests: 13 green re-derivation pins + 2 defect_* pins
+    asserting FIXED states (expected-red until corr).
+  * kernel/logs/rev-w25-mmap-fault/ --
+    evidence-slices.log (verbatim needle extractions),
+    source-audit.log (mechanism anchors),
+    suite-failed-diff.txt (paired FAILED-name comm diff).
+  * kernel/logs/solo-integration/rev-w25-mmap-fault.cmd.txt
+    -- this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the
+    `| w25-mmap-fault-rev |` END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert +
+    pair-adjacent ROWS insert + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-mmap-fault/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes
+    authored; ZERO impl-pin/doc/sidecar edits.
+
+GATES
+  * own-module pin run (head worktree):
+    `cd /tmp && RUST_MIN_STACK=16777216
+     R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+     <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+     r_rev_w25_mmap_fault::` -- "test result: FAILED. 12
+    passed; 3 failed; 0 ignored; 0 measured; 10616 filtered
+    out" at authoring time: 2 defect pins red-by-design +
+    rev_lane_bookkeeping red (this sidecar landed in the
+    same commit); 13 substantive pins all green.
+  * host pin suite: paired base-vs-head below.
+  * bash tools/check-abi-freeze.sh -- PASS:
+    "PASS (bound proof @ 50da743d9d5f) (amendment-backed
+    drift): 2 drifted row(s) covered by 1 new marker(s)",
+    "PASS: no manifest-touching commits since latest gated
+    manifest commit 50da743d9d5f -- provenance walk empty",
+    "PASS: frozen surface identical to committed manifest
+    (regen provenance verified)".
+  * `rustfmt --edition 2021 --config skip_children=true
+    --check` on the pin file -- clean; lib.rs keeps its
+    hand-wrapped style (no rustfmt on mod-declaring files).
+  * US-ASCII on all authored bytes (verbatim non-ASCII in
+    the source audit transliterated -- em-dash -> ' -- ',
+    section sign -> 'sec.').
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  detached worktree @1fa3fa2b9 (the wave1/integration tip
+    this lane sits on post-rebase -- the review itself was cut
+    from merge tip 35c5a61cc; the first pairing ran there:
+    9924/673 -> 9937/675 with the identical comm result):
+    test result: FAILED. 9958 passed; 682 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 46.82s
+  head  this worktree (lane tip, rebased):
+    test result: FAILED. 9971 passed; 684 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 42.22s
+  head-only (new red), comm -13 -- exactly this lane's two:
+    r_rev_w25_mmap_fault::tests::defect_n_w25mm_rev1_aborted_leg_overclaim
+    r_rev_w25_mmap_fault::tests::defect_n_w25mm_rev2_unm_fail_dead_exclusion
+  healed (base-red -> head-green), comm -23: 0
+  sibling drift: ZERO -- the only head-only reds are this
+    lane's own defect pins, red-by-design until corr.
+  full diff: kernel/logs/rev-w25-mmap-fault/suite-failed-diff.txt
+
+RESIDUALS (named, out of scope)
+  * n-W25MM-REV-1/2 are record-semantics class: the two defect
+    pins assert doc/persona FIXED states only; no mechanism,
+    census value, or fault-delivery provenance was faulted.
+  * The impl pin `stage_span_reaimed` is expected-red by
+    sanctioned union supersession (the lane asserted its own
+    `limit: 4027` / 122 PT_LOAD (98+13+11) / demand 139; the
+    heal re-measured the fused union to 4025 / 120 / 137).
+  * The persona's `ins`/`ptn`/`rw2` rc fields print a clamped
+    0 on failure -- distinguishable only via the adjacent
+    `<stage> fail` mark; F-W25MM-REV-2 covers the unm case
+    where no such mark exists. The clamp itself is the same
+    emit-semantics class, folded into the two findings.
+  * `dmd`/`dlv`/`adr` count their marks outright (doc'd); a
+    suppressed fault shrinks `dlv`, a skipped probe prints
+    `adr ok=0` -- the census cannot pass with a leg stubbed.
+  * rt_sigreturn is defined-but-unexercised (siglongjmp over
+    the frame is POSIX-legal; the mask restore inside
+    siglongjmp is what keeps SIGSEGV deliverable for probe
+    2) -- disclosed by the impl doc and re-pinned.
+  * The ten non-lane `reason=0x0` exits are innocent guest
+    faults (boot demand faults on kernel/user addresses);
+    the map-page set is exactly three.

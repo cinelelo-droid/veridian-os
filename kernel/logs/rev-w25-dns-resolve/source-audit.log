@@ -1,0 +1,50 @@
+=== rev-w25-dns-resolve source audit (tip abdd9f93c) ===
+
+--- F-1 (m): the emitted query wireform falsified on two surfaces ---
+
+Committed wire bytes (the evidence is honest):
+[vmm_smoke] w25dr qry=0x930xc50x10x00x00x10x00x00x00x00x00x00x50x770x320x350x640x720x40x740x650x730x740x00x00x10x00x1
+  decode: id 0x93c5, flags 0x0100 (RD only -- AD=0, CD=0),
+  QD=1 AN=0 NS=0 AR=0, qname w25dr.test, A IN; the 28-byte
+  message ends at QCLASS (no additional section exists).
+
+docs/tracku/W25_DNS_RESOLVE.md :78-79 (the falsified enumeration):
+  and glibc's resolver composes and sends the wire query on a
+  SOCK_DGRAM socket (id, RD+AD flags, QD=1 `w25dr.test` A IN,
+  EDNS OPT RR). Since glibc 2.34 nss_dns lives inside libc.a,
+  the statically linked getaddrinfo emits the real query --
+
+TRACK-U-NATIVE-USERLAND.md `| w25-dns-resolve |` row (repeats it):
+1281:| w25-dns-resolve | `feat/w25-dns-resolve` | `w25-dns-resolve: x1` | `docs/tracku/W25_DNS_RESOLVE.md` -- the FIRST real DNS resolution e2e from the guest (branched off `origin/wave1/integration` tip `df6378989`; w24-dns-udp proved the composed-query path byte-for-byte, w21 ARP, w25-udp-datagram
+
+The packed resolv.conf predicts the honest shape (no options line):
+resolv_conf = b"nameserver 10.0.2.2\n"
+nsswitch_conf = b"hosts: files dns\n"
+hosts = b"127.0.0.1 localhost\n"
+
+out = b""
+out += ent(1, stat.S_IFDIR | 0o755, 2, 0, 0, 0, 0, 0, 0, "dev")
+out += ent(7, stat.S_IFDIR | 0o755, 2, 0, 0, 0, 0, 0, 0, "sys")
+out += ent(11, stat.S_IFREG | 0o644, 1, 0, len(resolv_conf),
+
+The sidecar is the honest surface (RD flags, QDCOUNT 1):
+102:    0x1` (50900) -- id 93c5, RD flags, QDCOUNT 1,
+
+--- F-2 (n): TRACK-U pin count miscounts the committed file ---
+
+1281:| w25-dns-resolve | `feat/w25-dns-resolve` | `w25-dns-resolve: x1` | `docs/tracku/W25_DNS_RESOLVE.md` -- the FIRST real DNS resolution e2e from the guest (branched off `origin/wave1/integration` 
+committed #[test] count in r_w25_dns_resolve.rs:
+11
+151:`kernel/tests/r01a-host/src/r_w25_dns_resolve.rs` (11 tests):
+
+--- F-3 (n): unexercised resolver surface unnamed ---
+
+no claims surface names AAAA / NXDOMAIN / AF_UNSPEC / CNAME /
+multi-nameserver / search-list / hints variants:
+  doc 'AAAA': 0
+  doc 'NXDOMAIN': 0
+  doc 'AF_UNSPEC': 0
+  doc 'EDNS': 1
+  doc 'search': 0
+  doc 'nameserver': 3
+  doc 'CNAME': 0

@@ -1,0 +1,10 @@
+Paired selected audit-merge-37 module; 32MiB stack; one thread; NOT a whole-suite claim.
+BASE 80d0f35ac1ca192befea919d3085fe706fff817f, clean detached worktree.
+CURRENT implementation working tree; original-base and final integration pairs retained separately.
+base=audit37-base-selected.log SHA256=e945773c0ec755d069b2ae65f93b691f0661846d2517d7be2efd1e9ffa8a78a9
+head=audit37-head-selected.log SHA256=310b7a0ba73f6836bae21d7f069c572a7868510b9d419e05e04449058f63911c
+BASE passed/failed/ignored=(16, 0, 0); CURRENT=(13, 3, 0)
+inherited-red=0 newly-red=3 newly-green=0 added-tests=0
+Every new failure is classified below, with its actual assertion output.
+Original pins are preserved; green semantic products do not imply the whole suite is green.
+PASS: selected-module census, every newly-red classified, no removed tests, every added test green

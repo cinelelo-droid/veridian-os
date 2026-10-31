@@ -1,0 +1,74 @@
+PHASE 20.6b — F-20-1: timer-expiry ghost-enqueue closed (audit
+AUDIT-EXTERNAL-PHASE20-2026-09-12)
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 7ff785e (20.6a tip).
+
+DEFECT (F-20-1, HIGH)
+=====================
+`timer_tick`'s expired-timer loop called `push_ready_back_inner`
+UNCONDITIONALLY for every drained TimerEvent. The only producer is
+`arm_ipc_timeout`; when the IPC completes before the deadline the event
+goes stale and fires against a thread that is Running / migrated /
+blocked-elsewhere — inserting a non-Ready ghost member into the ready
+queue (SCHED-002), `ready_count` inflated, and the ghost's prev/next
+links stealable/rewritable by `handle_pull_task_ipi`'s scan, which
+filtered on affinity only (never on state). Local containment existed
+(`pick_next_inner` prunes non-Ready entries) but the cross-CPU linkage
+desync window was real.
+
+WHAT CHANGED
+============
+`kernel/src/sched/scheduler.rs`
+- Expired-timer drain extracted into
+  `drain_expired_timer_events(q, ipc_timeouts, count)` (same semantics,
+  directly drivable by the self-test). The ready-queue push is now
+  gated on `is_ipc_timeout` — an event only re-arms when its own
+  match arm transitioned the thread BlockedOnSend|BlockedOnReceive →
+  Ready. Stale events are popped and ignored.
+- `handle_pull_task_ipi` steal-candidate scan now requires
+  `state == Ready && !is_migrating` in addition to the affinity check —
+  a ghost/non-live entry can never be claimed remotely.
+- `remove_from_ready_queues_inner` widened to `pub(crate)` (self-test
+  cleanup).
+
+`kernel/src/sched/mod.rs` (bringup self-test)
+- `test_ipc_timeout_stale_event`: scenario A — stale event for a
+  Running (delivered) thread: drain leaves `ready_count` unchanged,
+  collects no IPC timeout, empties the event. Scenario B — real
+  timeout (BlockedOnReceive): marked `ipc_timed_out`, Ready, enqueued
+  exactly once, collected for the post-lock purge. Probe cleaned up.
+
+`kernel/src/cap/space.rs` (20.6a follow-up)
+- `a2_cspace_destroy_self_test` (bringup-self-tests gated) updated to
+  the new `retype_into_slot(&root, &source_cap, ...)` signature — the
+  feature-gated caller was missed by the 20.6a profile sweep (default/
+  iommu/virtio checked, bringup-self-tests not); fixed here.
+
+INVARIANT DISCHARGE
+===================
+SCHED-002 carve-out re-closed: timer events can no longer create queue
+membership for a non-Ready thread, and the steal scan no longer trusts
+queue membership alone (state+migration re-validated per candidate).
+
+VERIFICATION
+============
+- `cargo check -p veridian-kernel` clean: default, `virtio`,
+  `bringup-self-tests` profiles (warnings only).
+- TCG -smp 2 boot with `bringup-self-tests`: `[F201] stale timer
+  event: PASS no-ghost + real-timeout-unchanged`; all prior self-tests
+  pass; zero panics; user workload (init/ipc_timeout components)
+  completed normally. Log: `kernel/logs/r20-6b/r20-6b-tcg-selftest.log`
+  sha256=9c4b3142c1829039adf039a6ce7b01a108fb2b0e6be6a55aacedb9d10f4ab336
+  (ESP under kernel/logs/r20-6b/esp/).
+- Host suite serial: 1170/0/19 + 19 doctests (unchanged — scheduler
+  internals are not host-compiled; evidence is the in-kernel self-test
+  + TCG boot).
+- No `cargo fmt --all`.
+
+EVIDENCE CLASS: in-kernel self-test at boot (deterministic drain) +
+TCG -smp 2 runtime. The concurrent steal of a ghost entry is
+source-verified closed by the candidate filter; no fixture forces that
+interleave — noted honestly.

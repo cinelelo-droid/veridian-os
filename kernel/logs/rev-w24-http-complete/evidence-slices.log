@@ -1,0 +1,58 @@
+=== rev-w24-http-complete evidence slices (carrier sha f5b50ba6687e0dc30dc21ba7e1b00b6a74efb40d65c22cb500cbefad52e23438, 334414 lines) ===
+
+--- [1] THE EXCHANGE: :80 session wire+guest marks ---
+202687:[guest] veridian-ldd guest: w19 netinit rawtx rc=30 errno=0
+270995:[vmm_smoke] w24 http syn seg=0x520x550xa0x00x20x20x20x760x650x720x690x640x80x00x450x00x00x3c0x1d0x370x400x00x400x60x50x750xa0x00x20xf0xa0x00x20x20x820xfa0x00x500xa00xbf0x6c0xaf0x00x00x00x00xa00x20xfa0xf00xa50x180x00x00x20x40x50xb40x40x2
+270996:[vmm_smoke] w24 http syn sport=33530 seq=0xa0bf6caf conn=1
+270997:[vmm_smoke] w24 http synack seq=0x77241000 ack=0xa0bf6cb0 staged
+271006:[vmm_smoke] w24 http estab seq=0xa0bf6cb0 ack=0x77241001
+272036:[guest] veridian-ldd guest: w24 connect pr=1 err=0
+272049:[vmm_smoke] w24 http req n=37 seq=0xa0bf6cb0
+272050:[vmm_smoke] w24 http req path=ok
+272051:[vmm_smoke] w24 http seg seq=0x77241001 n=39 staged
+272052:[vmm_smoke] w24 http seg seq=0x77241028 n=22 staged
+272053:[vmm_smoke] w24 http seg seq=0x7724103e n=22 staged
+272054:[vmm_smoke] w24 http finack staged
+273077:[guest] veridian-ldd guest: w24 send rc=37 errno=0
+274101:[guest] veridian-ldd guest: w24 rx total=83 eof=1
+275620:[guest] veridian-ldd guest: w24 status=200 clen=44 body=44 eof=1 ok=1
+278481:[guest] veridian-ldd guest: w24 rxd=766572696469616e20773234206874747020666574636820626f6479202d2d20776972652d7365727665640a
+278494:[vmm_smoke] w24 http closed
+279338:[guest] veridian-ldd guest: w24 close rc=0
+280263:[guest] veridian-ldd guest: w24 tcpdump begin
+288308:[guest] veridian-ldd guest: w24 done
+289222:[guest] veridian-ldd guest: w19 netinit park
+
+--- [2] /proc/net/tcp rows ---
+270266:[guest]    0: 0F02000A:E8D0 0202000A:0007 06 00000000:00000000 03:00001755 00000000     0        0 0 3 0000000033397ba4                                      
+287603:[guest]    0: 0F02000A:E8D0 0202000A:0007 06 00000000:00000000 03:000016B8 00000000     0        0 0 3 0000000033397ba4                                      
+
+--- [3] :7 REGRESSION chain ---
+254124:[vmm_smoke] w23 tcp syn seg=0x520x550xa0x00x20x20x20x760x650x720x690x640x80x00x450x00x00x3c0x100xbc0x400x00x400x60x110xf00xa0x00x20xf0xa0x00x20x20xe80xd00x00x70x990xdb0x3f0xa30x00x00x00x00xa00x20xfa0xf00xdf0x630x00x00x20x40x50xb40x40x2
+254125:[vmm_smoke] w23 tcp syn sport=59600 seq=0x99db3fa3
+254126:[vmm_smoke] w23 tcp synack seq=0x77230000 ack=0x99db3fa4 staged
+254135:[vmm_smoke] w23 tcp estab seq=0x99db3fa4 ack=0x77230001
+255178:[vmm_smoke] w23 tcp data n=22 seq=0x99db3fa4
+255179:[vmm_smoke] w23 tcp ack staged
+255180:[vmm_smoke] w23 tcp reply n=23 staged
+259111:[vmm_smoke] w23 tcp fin seq=0x99db3fba
+259112:[vmm_smoke] w23 tcp finack staged
+259121:[vmm_smoke] w23 tcp closed
+262927:[guest] veridian-ldd guest: w23 tcpdump begin
+
+--- [4] census + bounds + teardown ---
+33538:[vmm_smoke] w15net done: cfg=198,25 io=2,2 dfeat=0 acc=0 st=4 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0 tsy=0 sya=0 tes=0 tdt=0 tka=0 trp=0 tfi=0 tfa=0 tcl=0 tux=0 trs=0 tcb=0 tdp=0 hcn=0 hsy=0 hya=0 hes=0 hrq=0 hbd=0 hsg=0 hak=0 hfa=0 hcl=0 hux=0 hrs=0 hcb=0 hdp=0
+334282:[vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x403bb2
+334389:[vmm_smoke] w15 done: halt_entries=3939 wake_deliveries=0 resumed_exits=3939 park_polls=3939 slot_drains=3939
+334390:[vmm_smoke] w15 done: kernel_hi=1 user_exits=19137 init_exits=19127 first_rip=0x4039b0 @exit=5468 last_rip=0x403bb2 exc_lines=16
+334394:[vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=0 ipi=31 due=25768 wake=0 refl=46 out acc=0 mdrop=4 pend=0 filt=0 fires=25768 apolls=0
+334398:[vmm_smoke] w15net done: cfg=211,28 io=32,50 dfeat=12 acc=4 st=15 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=7 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=2 atx=57471 arx=27 dsc=47 etx=0 erx=0 txk=1 rxk=1 rxp=11 txc=30 txb=2036 arm=1 rxf=15 rxb=1024 used=45 irq=38 held=0 msd=38 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=1 arep=1 ies=4 ier=4 pdr=0 tsy=1 sya=1 tes=1 tdt=1 tka=1 trp=1 tfi=1 tfa=1 tcl=1 tux=0 trs=0 tcb=0 tdp=0 hcn=1 hsy=1 hya=1 hes=1 hrq=1 hbd=0 hsg=3 hak=4 hfa=1 hcl=1 hux=0 hrs=0 hcb=0 hdp=0
+334411:[vmm_smoke] w18 err bound: band excl -ENOSYS entry stamp; real -ENOSYS completion unobservable live
+334414:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+--- [5] frozen signatures ABSENT here / present in impl frozen log ---
+0
+7
+
+--- [6] anomaly sweep: zero hits expected ---
+0

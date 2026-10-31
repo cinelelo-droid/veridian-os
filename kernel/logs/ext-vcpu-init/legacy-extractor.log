@@ -1,0 +1,2 @@
+PASS: legacy file differs only by the four-line scenario adapter
+PASS: every prior test and assertion body is byte-identical

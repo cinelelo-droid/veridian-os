@@ -1,0 +1,42 @@
+rev-w25-rlimit-rusage paired suite diff
+========================================
+base: detached worktree at the merge tip d6297e9ad
+      (wave1/integration review cut)
+head: this worktree (rev/w25-rlimit-rusage), pre-commit
+
+commands (verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/tmp/rev-w25rl-base \
+    CARGO_TARGET_DIR=/tmp/rev-w25rl-base-target cargo test \
+    --manifest-path /tmp/rev-w25rl-base/kernel/tests/r01a-host/Cargo.toml --lib
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-rlimit-rusage \
+    CARGO_TARGET_DIR=/tmp/rev-w25rl-head-target cargo test \
+    --manifest-path /home/ubuntu/repos/veridian-os-rev-w25-rlimit-rusage/kernel/tests/r01a-host/Cargo.toml --lib
+
+result tails:
+  base: FAILED. 10658 passed; 786 failed; 19 ignored
+  head: FAILED. 10672 passed; 791 failed; 19 ignored
+
+newly-failed on head vs base (comm -23, complete list):
+  r_rev_w25_rlimit_rusage::tests::defect_C_w25rl_rev1_stage_span_band
+  r_rev_w25_rlimit_rusage::tests::defect_m_w25rl_rev2_spn_mark_unconditional
+  r_rev_w25_rlimit_rusage::tests::defect_n_w25rl_rev3_stray_prov_tail
+  r_rev_w25rl ... defect_n_w25rl_rev4_unexercised_surface
+  r_rev_w25rl ... defect_n_w25rl_rev5_sidecar_line_count
+
+newly-passed on head vs base: the fourteen green pins of
+r_rev_w25_rlimit_rusage (10672 - 10658 = 14, matching the
+green pin count exactly).
+
+The 786 reds at base are inherited tip state, not this
+lane's doing: stale band pins asserting pre-w25
+`stage_span` literals (`limit: 3989` etc.) red on every
+merge tip since the band re-aimed through the w25 unions,
+plus the sibling reviews' expected-red defect pins. Zero
+of them intersect this lane's surfaces.
+
+defect_C + defect_n_rev3 are expected-red until the
+integrator heal lands (`limit: 4047` + corrected prov +
+stray tail dropped); defect_m + defect_n_rev4 +
+defect_n_rev5 stay red until corr.

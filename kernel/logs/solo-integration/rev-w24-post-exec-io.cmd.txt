@@ -1,0 +1,115 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w24-post-exec-io
+           (lane head branched off origin/wave1-integration tip
+           ee44fefe5 -- the impl merge itself)
+BASE:      ee44fefe5 (wave1/integration tip at branch time)
+BRANCH:    rev/w24-post-exec-io (lane rev-w24-post-exec-io)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 4 minor / 2 notes.
+           Every mechanism claim re-derives SOUND end to end
+           and all three refutation targets survive; the six
+           findings are committed-evidence narration class.
+
+           Re-derived claims (all VERIFIED):
+           (a) strand diagnosis -- probe carrier verbatim:
+           injchk `v=0x78 r=ok` + `v=0xe r=ok` at the bound
+           (340069-70 -- both door injects commit, so
+           staged_inject/pending_vector are provably empty
+           both ways); `w16 def` printed 0 times all run;
+           `w16intx done` defer=0; `w21 vecirq v=0x25 ks=1`;
+           dead park: `w15 park bound: 2048 polls without a
+           deliverable vector if=1` (340037) + `w15 done:
+           halt_entries=266 wake_deliveries=0` + `w24 lapic
+           pend=0 dl=0 fires=25315 duela=59957` + `w23 done:
+           due=25315 fires=25315` + `w23 rte: pend=0x0x0
+           irr=0x0x0`; dd `st=0x102` behind pid1 `ax=0x3d`
+           wait4 -- every wire fact the doc quotes matches.
+           The kernel machinery it names is verbatim:
+           kernel/src/vm.rs inject carries the vector<32-over-
+           staged>=32 demote into staged_inject_tail with
+           tail-dup absorb + ordinal-preserved insert(0);
+           vmxrun.rs parks ext-int heads on intst/IF, ages
+           them (W17_STAGED_INJECT_MAX_PARK=32 demote), and
+           rotates `h>=32 && fresh` with tail-pop only on an
+           empty head -- 41/42 exception-class exits commit
+           while the parked head can never win.
+           (b) FIXED evidence -- release carrier verbatim:
+           32 `w24 reirq` prints (29 inside the bound park
+           340982..342333 + 3 in an early pre-conprobe park
+           47752..47754); every reposted vector committed
+           `w10 inject ... ok=1` (0x25 x10, 0x29 x12, 0x24
+           x16, 0x22 x9, 0x21 x2, 0xec x33); ZERO `w15 park
+           bound:` all run; cf9 door chain -- garbled exec
+           `can't access w21ctf9 cft9 prye` (344689) -> `p=
+           0xcf9 rd @60932` -> `wr v=0x2` -> `wr v=0xe` ->
+           `w17r reset req cf9` -> `SYS_VM_RESET gen=1`
+           (344734); gen feeds re-armed (door/s17 gen=1).
+           (c) PARTIAL honest -- no `w14 done` echo; gen-2's
+           exit-free mid-conprobe freeze named residual
+           (last guest line `w21 d | serial_8250`).
+           (d) probes reverted -- injchk/w16 def/w24 uart
+           print zero times on the release carrier and carry
+           no symbols in committed linux_leg.rs (`w15 park
+           bound:` is a permanent print kept at :13845).
+           Refutation pass (all SURVIVE): w24_reirq re-latches
+           only the last observed (addr,data) while the
+           device's ISR_QUEUE bit stands (stride 16, cap 8 --
+           honest model widening, not vector-faithful); the
+           refusal w15_inj_in_flight mark is sound -- a
+           refusal IS the door's occupancy report and the
+           drain arm is the only re-gate channel (the one
+           ok=0 observed is the serviced irq-window path,
+           consistent with "unexercised"); thr=13119
+           dllwr=3 lcr=0x13 + last IER arm 0x7 @59954 +
+           rx_delivered=583 + the task census are all
+           consistent with "the silence was the foreground
+           dd".
+           Findings (all committed-evidence narration):
+           F-W24PEI-REV-1 (m): "exactly 41 counted exits ...
+           advancing userspace rips" -- the commit->hlt window
+           carries 42 reason=0x0 exits (41 user-rip + 1 CPL0
+           #PF at 0xffffffff822ac270), and both the doc and
+           TRACK-U cite 41 as exact while naming none of the
+           storm's hardware traps.
+           F-W24PEI-REV-2 (m): "32 `w24 reirq` prints inside
+           the canonical bound's own exit window" + "con
+           `v=0x22` x8" -- 29 are inside the bound park, 3
+           sit in an early pre-conprobe park; con reposted
+           v=0x21 x1 + v=0x22 x7 (8 total).
+           F-W24PEI-REV-3 (m): "on the BROKEN probe/canonical
+           runs the `cf9rst` exec line arrived byte-garbled"
+           -- the probe carrier carries no cf9 exec line at
+           all (zero cf9rst/w21ctf9/can't-access hits); the
+           garbled remnant is release-only.
+           F-W24PEI-REV-4 (m): TRACK-U "`w21 conprobe done`
+           x2" -- the release carrier carries it exactly once
+           (339353, gen-1); gen-2 froze mid-dump.
+           F-W24PEI-REV-5 (n): the gen-2 `w11 svc err` at
+           344751 goes unnamed by the "kept retiring"
+           narration.
+           F-W24PEI-REV-6 (n): "Device enumeration intact on
+           both gens" cites `present:` lines that exist only
+           on gen-1 (all five at 12594-8); gen-2's evidence
+           is the activity line.
+GATES:     `cd /tmp && RUST_MIN_STACK=16777216 \
+           R01A_HOST_REPO_ROOT=/home/ubuntu/repos/\
+           veridian-os-rev-w24-post-exec-io \
+           cargo test --manifest-path \
+           /home/ubuntu/repos/veridian-os-rev-w24-post-exec-io\
+           /kernel/tests/r01a-host/Cargo.toml --lib`
+           -- paired base-vs-HEAD FAILED diff; this lane's own
+           pins: 12 green re-derivation + 6 defect red-by-design.
+           `bash tools/check-abi-freeze.sh` -- PASS
+           `rustfmt --check` on authored .rs files -- clean
+           US-ASCII on authored files -- clean
+EXPECTED-RED (integrator-owned, classified not chased):
+           defect_m_w24pei_rev1_exit_count_off_by_one
+           defect_m_w24pei_rev2_reirq_window_and_con_vector
+           defect_m_w24pei_rev3_probe_run_garble_never_arrived
+           defect_m_w24pei_rev4_conprobe_done_x1
+           defect_n_w24pei_rev5_gen2_svc_err_unnamed
+           defect_n_w24pei_rev6_present_lines_gen1_only
+           -- all six assert corrected doc/TRACK-U states and
+           are red until a corr lane; sibling census/literal
+           drift in older pin files is integrator-owned.

@@ -1,0 +1,35 @@
+TIMESTAMP: 2026-10-04T16:15:08Z
+BASE: 03d6a56a6b60ccf218c1f85aa074b053459f2446
+SOURCE_HEAD: 0e1a92ab448b2753bf6b483dfd3f72ee5bf20491
+BRANCH: feat/ext-vcpu-init
+RUNNER: neutral /tmp; RUST_MIN_STACK=16777216; R01A_HOST_REPO_ROOT=paired tree
+COMMAND: cargo test --manifest-path <tree>/kernel/tests/r01a-host/Cargo.toml --lib
+BASE_RESULT: FAILED. 9798 passed; 653 failed; 19 ignored; 82.92s; exit 101
+HEAD_RESULT: FAILED. 9783 passed; 675 failed; 19 ignored; 84.18s; exit 101
+PAIR: 23 added; 1 healed; 652 shared; sorted comm -23/-13/-12
+DELTA: previous added impl scopes x2 now shared (incoming TCP producer).
+New added predicates x2: corrective ABI census 130 vs approved 131;
+TCP-listener frozen scope rejects authorized row 94. Five new shared:
+two moved scopes, two old 4022 staging literals vs measured 4024, and
+corrective comment-delta predicate (empty delta on base; row 94 on head).
+Two previous shared review defects pass through incoming claim corrections.
+Every current failed name is attributed in post-listen-classification.txt.
+ASSERTIONS: no original defect assertion authored/edited in this merge;
+legacy warm-INIT fixed assertion still passes via the authorized extractor.
+FOCUSED: INIT 7/0; SMP 10/1 old END; VMCS 4/1 old END;
+corr-vcpu-inject 3/2 (census/scope); TCP-listen 9/1 (row-94 scope).
+FORMAL: all existing INIT-inclusive and VMCS products re-pass, same counts.
+CHECKS: plain/feature kernel, ext-SMP VMM, ext-SMP+console VMM, standalone
+W22-console release build, scoped format and scoped whitespace all PASS.
+CLIPPY: both base/head exit 101, shared/src/sched_gate.rs:21 unchanged error.
+FREEZE: both base/head exit 1, lost marker: ee1cbf3a. No repair or push.
+SCOPE: incoming TCP model/persona/loader stage-span and corrective docs,
+pins/addendum/sidecars/raw logs retained. Kernel/shared/libveridian, prior
+defect assertions, runner and INIT/VMCS engines unchanged from f8e38df2c.
+VMM: linux_leg delta to integration exactly smp.solicit_warm; smp_entry
+retains target INIT beside incoming corrected comment blocks and IPI bridge.
+NORMALIZATION: authored receipts ASCII//TRANSLIT, CRLF/trailing-blank cleanup;
+incoming raw carrier logs preserved byte-for-byte. Raw hashes recorded.
+CARRIER: post-listen-carrier.cmd.txt; refreshed because TCP model changes
+runtime source. Existing guest images unchanged; latest TCP-listen/shell
+persona was not rebuilt or exercised. No TCP-listen runtime claim.

@@ -1,0 +1,107 @@
+TIMESTAMP: 2026-10-04 (UTC)
+RUNNER: Devin session https://app.devin.ai/sessions/160b265689a747a8baf1c8e1f72d6b4e
+BASE: origin/wave1/integration tip f968a81f9 (carries w23-irq-storm + w24-guest-tick + w21-cf9-reset merges)
+BRANCH: feat/w24-blk-persist-verify
+LANE: w24-blk-persist-verify -- complete the w22-blk-persist e2e: boot-2 reads back the persisted sector
+
+VERDICT: FIXED -- the goal evidence is in the committed log.
+
+GOAL EVIDENCE (verbatim, kernel/logs/w24-blk-persist-verify/carrier-release.host-smp1-m768.log;
+198,710 lines; sha256 d25e335f85a0bdd70aa1a909af11beacaf582d27cb15ad68148da991d8a04e9e):
+
+    :142961 [guest] w22 blkinit att sec=24 rc=512 first=57323247454e0100 att=1
+    :145310 [guest] w22 blkinit pre sec=16 n=4096 rc=4096 first=5732325052535447
+    :146570 [guest] w22 blkinit boot=2 persist=1
+    :147616 [guest] w22 blkinit imgdelta=1
+    :153173 [guest] w22 blkinit done
+
+  att first8 `57323247454e0100` = `W22GEN`+u32(1): boot-1's ledger
+  sector read back off the disk by generation 2. pre first8
+  `5732325052535447` = `W22PRST` pattern head: the persisted data
+  window read back. `imgdelta=1` = guest-side delta vs the pristine
+  /disk.img member. `w19sb done: resets=1 stage=userspace` (w22's
+  run: stage=console). Terminal bound: `w15 post-userspace bound:
+  8192 kernel exits` :198571 -> teardown :198710.
+
+CARRIER invocation (from the worktree root; payload staged first):
+
+    tools/linux-guest/build.sh            # buildroot-2026.08, kernel 7.1.13
+    tools/linux-guest/pack-blkpersist-initramfs.sh target/linux-guest/initramfs.cpio
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host \
+      --smp 1 --memory 768 --release --run-root ~/.devin-files/w24bpv1 \
+      --log kernel/logs/w24-blk-persist-verify/carrier-release.host-smp1-m768.log
+
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+  -serial stdio -no-reboot -no-shutdown + OVMF pflash (vvfat ESP
+  run-root). /dev/kvm via `sudo -n chmod a+rw /dev/kvm`.
+
+CENSUS (per-generation, honest):
+
+    w22 b1 out=2 wsec=9 flush=1 in=4 rsec=25 dsc=27 chains=7   (:88498, frozen at commit)
+    w22 b2 in=3 rsec=17 dsc=12 chains=3                       (:198672)
+    w22 done: img=1 sectors=2048 b1_out=2 b1_wsec=9 b1_flush=1 b2_in=3 b2_rsec=17
+    w17r done: reqs=1 kbd=0 cf9=1 triple=0 commit=1 defer=1 refused=0 gen=1 pending=0 script=90/90
+    w19sb done: resets=1 stage=userspace exits=34429 scrubs=0
+    w16intx done: vec30=0 noirq=2 (the two w23 named residual keeps:
+        0.64 contract-probe :24626, 0.32 in-guest IDT :25027; both boot-1)
+    w23 done: vec30=0 due=11566 fires=7537 apolls=0 (real tick)
+
+  `w22 b2 in=3 rsec=17` is the MEASURED census -- the values w22's
+  impl row claimed unearned (rev-w22-blk-persist F-W22BP-REV-1) are
+  now log truth. `No irq handler for 0.48` = 0 hits; `w4 ept
+  repeat bound` = 0 hits. One `w11 svc err` (:88513, serr=1 in
+  w14 done) -- the known first-touch class, same as w22's run.
+
+SCOPE: evidence + pins + docs + bookkeeping only.
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes -- the merged
+  machinery (w22 img staging + census, w17r cf9 door + per-gen
+  re-arm, w23 outcome-gated commits, w24 real tick) already runs
+  the scenario end-to-end. No stage_span re-aim: measured ELF
+  demand 125 (108 PT_LOAD + 16 stack + 1 DDENV) <= union band
+  3888..4014's 126.
+
+  Delta: .gitignore +1 negation
+  `!kernel/logs/w24-blk-persist-verify/**/*.log`; doc
+  docs/tracku/W24_BLK_PERSIST_VERIFY.md; pin
+  kernel/tests/r01a-host/src/r_w24_blk_persist_verify.rs; lib.rs
+  x3 (sorted MODS insert after `r_w24_ap_bringup_bound` + sorted
+  ROWS insert after `| w24-ap-bringup-bound-rev |` + END decl
+  append); TRACK-U +1 END row; this sidecar; the committed log.
+
+EXPECTED-RED (classified, not chased):
+  - census literal drift on sibling pins that grep log-dir /
+    TRACK-U text (integrator-owned; our row/log add literals).
+  - self-purity `zero_production_bytes` / `review_bookkeeping` /
+    `lane_authored_names` on lanes whose frozen scope our delta
+    touches (vmm_smoke/tools/docs allowed surfaces -- our delta
+    adds only docs/pins/ledger bytes anyway).
+  - `r_ext_smp_ipi` / `r_w24_http_complete` last-row/last-decl
+    hard asserts -- no admits hatch; our END decl/row turn them.
+  - `review_bookkeeping`-class pins go red while lane bytes are
+    UNCOMMITTED -- the final paired suite runs post-commit.
+
+SIBLING-PIN RE-AIMS: none -- no stage_span, no stage_demand, no
+frozen-census literal needed an update (the lane's `w22 b2` census
+is a NEW line keyed to this lane's own log path).
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<repo> cargo test \
+    --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm -23/-13 on sorted FAILED lists;
+     base at f968a81f9 = 9348 pass / 570 fail)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS at tip
+  vmm_smoke   cargo check -p vmm_smoke --target x86_64-unknown-none
+  rustfmt     own files only (file-scope, nightly-2026-09-02)
+
+PAIRED ATTRIBUTION (post-commit head 863fbbb40 vs base f968a81f9):
+  head = 9355 pass / 571 fail. comm -13 (new-in-head):
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      -- `reviewed-lane byte touched: docs/tracku/W24_BLK_PERSIST_VERIFY.md`;
+      the frozen review lane's self-purity assert (its own merge-base..HEAD
+      diff must carry no docs/tracku bytes) trips on this lane's doc.
+      EXPECTED-RED review_bookkeeping class -- classified, not chased.
+  comm -23 (fixed-by-head): none.
+  My 8 lane pins: 8/8 green.
+
+PR: base wave1/integration

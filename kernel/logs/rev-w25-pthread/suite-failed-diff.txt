@@ -1,0 +1,34 @@
+PAIRED SUITE DIFF -- rev-w25-pthread
+invocation (both ends): cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+BASE = 9a5f0d61d (impl merge tip; worktree /tmp/wt-base-pthread)
+HEAD = rev/w25-pthread working tree (this lane's authored files)
+
+BASE result: 10071 ok / 687 FAILED (10758 tests total)
+HEAD result: 10084 ok / 693 FAILED (10777 tests total)
+delta: +19 tests (the lane module), +6 FAILED -- all six are the lane's own defect_* expected-red pins. ZERO reds healed, ZERO unexpected new reds.
+
+=== FAILED tests present at HEAD but not at BASE (comm -13) ===
+r_rev_w25_pthread::tests::defect_M_w25pt_rev1_loader_provenance_lost
+r_rev_w25_pthread::tests::defect_m_w25pt_rev2_yield_mechanism_stale
+r_rev_w25_pthread::tests::defect_m_w25pt_rev3_det_quote_wrong_tid
+r_rev_w25_pthread::tests::defect_m_w25pt_rev4_exclusion_set_miscite
+r_rev_w25_pthread::tests::defect_m_w25pt_rev6_tls_b_unverified
+r_rev_w25_pthread::tests::defect_n_w25pt_rev5_wire_order_leg_mark
+
+=== FAILED tests present at BASE but not at HEAD (comm -23) ===
+(none -- the lane heals nothing; defect pins stay expected-red until corr)
+
+=== base-carried reds of note (FAILED at BOTH ends) ===
+r_corr_w13_guest_oom::tests::corr_rev5_stage_span_comment_now_live FAILED
+r_corr_w19_net_traffic::tests::corr_rev6_stage_span_healed_upstream FAILED
+r_rev_w13_guest_oom::tests::defect_n_w13go_rev5_stage_span_comment_stale FAILED
+r_rev_w13_pic_8259::tests::stage_span_carries_forward FAILED
+r_rev_w13_self_ipi::tests::stage_span_reaim_and_sibling_literals FAILED
+  ... + the wider pre-existing expected-red corpus (687 total at base).
+
+NOTE: r_w25_pthread::stage_span_reaimed is red at BOTH ends --
+exactly the defect F-W25PT-REV-1 pins (the merge dropped the
+lane's loader.rs Re-aim (w25-pthread) provenance and never
+re-aimed the pin's 4029 literal). Its heals belong to a corr
+lane, not to this review lane.

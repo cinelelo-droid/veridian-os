@@ -1,0 +1,123 @@
+[loader] Spawning driver domain 'bootcheck.elf'...
+[D3] ERR op=0x7f reason=unknown-op
+[CONSOLE] hello ack ver=1
+[SHELL] SHELL_RDI_MATCH rdi=00007ffffd000000
+[SHELL] SHELL_DDENV_CORROBORATED devices=0
+[SCHED] IPC_TIMEOUT_ARMED idx=13 deadline=436001 door=SYS_CALL ep=96 domain=0xfe0b000
+[VMM] Created new VSpace: PML4 at 0xfe17000, kernel entries copied from 0xbf6f000
+[SCHED] Created managed user thread "tcb-child" idx=15, stack_top=0xffffffff80a90300
+[D3] ERR leg unknown-op: PASS
+U3WIRE
+[registry] Received IPC! op=OP_REGISTER
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[loader] driver domain spawned successfully!
+[init] Found and spawning 'pm.elf' (process manager)...
+[loader] Spawning driver domain 'pm.elf'...
+[VMM] Created new VSpace: PML4 at 0xfe20000, kernel entries copied from 0xbf6f000
+[SCHED] Created managed user thread "tcb-child" idx=16, stack_top=0xffffffff80ab0300
+[D3] ERR op=0x31 reason=oversized-range
+[CONSOLE] write ack bytes=8
+[SHELL] shell registered
+[bootcheck] up
+[SYSCALL] SYS_CNODE_COPY: invalid source capability pointer
+[loader] driver domain spawned successfully!
+[D3] ERR leg oversized-range: PASS
+[registry] Received IPC! op=OP_LOOKUP
+[SYSCALL] SYS_CNODE_COPY: invalid source capability pointer
+[SYSCALL] SYS_CNODE_COPY: invalid source capability pointer
+[CONSOLE] flush ack
+[SHELL] console door=16
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SYSCALL] SYS_CNODE_COPY: invalid source capability pointer
+[SYSCALL] SYS_CNODE_COPY: invalid source capability pointer
+[SPAWN] delegation pack delivered
+[SPAWN] pm delegated (pack + registry endpoint)
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[SYSCALL] SYS_CNODE_COPY: invalid source capability pointer
+[bootcheck] choreo: no doorbell cap - no program pending
+[SYSCALL] SYS_CNODE_COPY: invalid source capability pointer
+[SYSCALL] SYS_CNODE_COPY: source capability missing GRANT right
+[init-tx] cnode copy failed
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SPAWN] delegation pack mapped (frames+seeds)
+[SPAWN] door thread armed
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+----GRANT-REFUSAL-INTERLEAVE----
+[registry] Received IPC! op=OP_REGISTER
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[D3] blk provider registered
+[registry] Received IPC! op=OP_LOOKUP
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[VFS] blk door resolved slot=0000000000000010
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[D3] HELLO deposit slot=0
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[VFS] blk provider endpoint ok
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[CONSOLE] ERR op=0000000000000060 reason=busy
+[SYSCALL] SYS_CALL: capability missing GRANT right for IPC transfer
+[SPAWN] registry register failed; serving unregistered
+[SYSCALL] SYS_RETYPE: TCB retype expects size_bits=11
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed
+[SYSCALL] SYS_RECV: capability rights check failed

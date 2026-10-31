@@ -1,0 +1,42 @@
+5104452e182193546bb0307acb16dc602811b091
+f731bb0390177a3262486c40e87f7f1208da3a50
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_SIGNAL_DELIVERY.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-signal-delivery.cmd.txt
+kernel/logs/w25-signal-delivery/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-signal-delivery/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w25_signal_delivery.rs
+tools/linux-guest/pack-w25-sig-initramfs.sh
+tools/linux-guest/src/w25-sig-init.c
+tools/linux-guest/src/w25-sig-uart.h
+vmm_smoke/src/linux_leg.rs
+INIT_VMCS_doors_engines_delivery_assertions_runner_equal_ca09f4b23=PASS
+incoming_signal_artifacts_preserved=PASS
+diff --git a/vmm_smoke/src/linux_leg.rs b/vmm_smoke/src/linux_leg.rs
+index 57cce67d6..05ed3c896 100644
+--- a/vmm_smoke/src/linux_leg.rs
++++ b/vmm_smoke/src/linux_leg.rs
+@@ -11553,6 +11553,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
+                 break;
+             }
+             smp.observe(vm_cptr, &lapic);
++            smp.solicit_warm(vm_cptr, &mut lapic);
+             smp.step(&gmap, &mut hpet, &mut ioapic, vcpu_cptr, &mut lapic);
+             if smp.complete() {
+                 break;
+4a477d03409673ef8a682375ffa8ffccdcd959edda3a392a776963caf95f8292  kernel/src/vm.rs
+a113e1d0bd0d80348857edb9b4a81ea8b60a05e2a3c62b424aeca3ab38b27b41  kernel/src/cap/space.rs
+80b16d311077905762ec790ea9ad6413be48e7ae5a44bf8d884d632b623c13b4  kernel/src/arch/x86_64/vmxrun.rs
+acbb0e7e2df3d339f8da0b1603a7f843255bb206621362d762fab4f0220ac495  vmm_smoke/src/linux_leg.rs
+bd56340feddcdb4a22a823c1842d13e8d615ef51df5b6c9798ea75874cc137f7  vmm_smoke/src/linux_leg/smp_entry.rs
+8c3cae9a786a8dda00d10a9ac6614011f9eafd25af59b8556f2739a492449a62  vmm_smoke/src/boot/smp.rs
+8105f79d988a8ac7485a310a4a525fe0ed3f9a137dc09331bebafdb87c27285a  tools/run-w3-linux-guest-r2.sh
+96eb33cdd6a5ba758c6911d9978e0262a33c66e2c5f7bfdfc61831b12eb8587e  kernel/logs/ext-vcpu-init/products.rs
+9e19341329f79b88b9c3d7d1857fc15ad9eb8d1e45aa2ef34c21233eb4989e2a  kernel/logs/ext-vcpu-init/adapters.rs
+f4a26692cc0f0a3a403b4c4ef339c316d5c0fbc0a6e3bd6ac78d2d55f9a91400  kernel/logs/ext-vcpu-init/init-roundtrip.rs
+864f384c47a5b1f16a8bb904250fe355c5b1ab9303cc69292c5db3c423630b5b  kernel/tests/r01a-host/src/r_ext_smp_ipi.rs
+ae93ddb862970fbd1f097e429cd9457aea0879c53067fd316c360ca7763ba197  kernel/tests/r01a-host/src/r_ext_vcpu_init.rs
+7792e9eef196ec7cacee7a250cfeb3daac24a5523aa6d14b93d0f4271e77b1c6  kernel/tests/r01a-host/src/r_ext_vmcs_state.rs

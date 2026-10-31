@@ -1,0 +1,113 @@
+# rev-w25-vcpu-inject source audit -- hostile re-derivation
+# audited: kernel/src/cap/space.rs + kernel/src/vm.rs + shared/src/syscall_abi.rs
+#          + libveridian/src/syscalls.rs + vmm_smoke/src/boot/consumer.rs
+#          + vmm_smoke/src/linux_leg.rs + vmm_smoke/src/linux_leg/smp_entry.rs
+#          + kernel/tests/r01a-host/src/r_w25_vcpu_inject.rs + TRACK-U + .gitignore
+#          + docs/tracku/W25_VCPU_INJECT.md + impl sidecar
+
+## the commit-door surface (enumerated, not trusted)
+332:pub const SYS_INTERRUPT_BIND: u64 = 32;
+368:pub const SYS_VCPU_RUN: u64 = 52;
+370:pub const SYS_VCPU_PAUSE: u64 = 53;
+377:pub const SYS_VM_INJECT_INTERRUPT: u64 = 56;
+452:pub const SYS_VCPU_REGS: u64 = 71;
+473:pub const SYS_VCPU_SREGS: u64 = 72;
+585:pub const SYS_VCPU_KICK: u64 = 76;
+616:pub const SYS_INTERRUPT_MSI_BIND: u64 = 77;
+853:pub const SYS_IRQ_CONTROL: u64 = 88;
+   -- 130 distinct 'pub const SYS_*' rows total (recounted); no SYS_VCPU_INJECT* row exists.
+   -- vCPU-cptr doors: 52 RUN, 53 PAUSE, 71 REGS, 72 SREGS, 76 KICK -- five. Only row 56 stages a vector.
+808:pub fn vcpu_kick(vcpu_cptr: u64) -> Result<(), u64> {
+1020:pub fn vm_inject_interrupt(vm_cptr: u64, vector: u8) -> Result<(), u64> {
+   pub fn vcpu_kick(vcpu_cptr: u64) -> Result<(), u64> {
+       let ret = unsafe { syscall(SYS_VCPU_KICK, vcpu_cptr, 0, 0, 0, 0) };
+       if ret == 0 { Ok(()) } else { Err(ret) }
+   pub fn vm_inject_interrupt(vm_cptr: u64, vector: u8) -> Result<(), u64> {
+       let ret = unsafe { syscall(SYS_VM_INJECT_INTERRUPT, vm_cptr, vector as u64, 0, 0, 0) };
+       if ret == 0 {
+
+## kernel impl: broadcast-by-definition (kernel/src/cap/space.rs)
+11314:    pub(crate) fn vm_inject_interrupt(
+11425:        let reflection_targeted = vector < 32
+11434:            if reflection_targeted
+11442:            vm::VmObject::inject_interrupt_vcpu(vcpu, vector)?;
+   -- the latch loop walks every populated non-dying vCPU; the <32 carve-out
+      is keyed on reported_exception (a reflection rule, not a selector).
+1557:    pub fn inject_interrupt_vcpu(vcpu: &mut VcpuObject, vector: u8) -> Result<(), VmmError> {
+   -- sole callsite in the tree: space.rs:11442, inside the broadcast loop.
+   -- staged_inject writers (vm.rs:1666/:1802) live inside inject_interrupt_vcpu;
+      vmxrun.rs staged_inject writes are run-arm deferral (consume-side), not doors.
+
+## model side: the w24 outbound mailbox + IRR pending set (consumer.rs)
+855:    /// `IPI_Q_CAP`; a push past the bound counts `ipi_drop`.
+860:    ipi_drop: u32,
+936:    remote_ipi: Option<(u8, u8)>,
+937:    /// W24 corr (F-W24CH-REV-1): the FIFO behind `remote_ipi` --
+942:    /// `remote_ipi_drop`.
+943:    remote_ipi_q: [(u8, u8); REMOTE_IPI_Q_CAP],
+944:    remote_ipi_q_len: usize,
+947:    remote_ipi_drop: u32,
+1037:/// FIFO behind `remote_ipi` -- the lane's carrier drives three
+1074:            ipi_drop: 0,
+1099:            remote_ipi: None,
+1100:            remote_ipi_q: [(0, 0); REMOTE_IPI_Q_CAP],
+1101:            remote_ipi_q_len: 0,
+1102:            remote_ipi_drop: 0,
+1411:    fn icr_enabled(&self) -> bool {
+1546:            // drains `remote_ipi` onto the destination vCPU's lapic.
+1552:            // queues FIFO into `remote_ipi_q` (the serialized
+1554:            // `remote_ipi_drop` -- no send silently overwrites
+1559:                        if self.remote_ipi.is_none() {
+1560:                            self.remote_ipi = Some((dm as u8, vector));
+1562:                            self.remote_ipi_q_push(dm as u8, vector);
+1567:                    if self.remote_ipi.is_none() {
+1568:                        self.remote_ipi = Some((dm as u8, vector));
+1570:                        self.remote_ipi_q_push(dm as u8, vector);
+   -- pending_*/take_* are icr_enabled-gated (the delivery question);
+      ipi_latched/nmi_latched (lane-added, +20 lines) are raw peeks (the latch question).
+
+## leg side: the drain + probe + census (smp_entry.rs, +121 lines)
+65:    // bridge. `xipi_to_ap` counts Remote-resolved sends drained
+67:    // pending set; `probe_sends` counts the leg-issued teardown
+70:    xipi_to_ap: u64,
+71:    probe_sends: u64,
+72:    // W25 bound counters, zero by construction: `ap_delivered`
+74:    // `bsp_staged` counts vectors knowingly staged on the BSP
+80:    ap_delivered: u64,
+81:    bsp_staged: u64,
+112:            xipi_to_ap: 0,
+113:            probe_sends: 0,
+114:            ap_delivered: 0,
+115:            bsp_staged: 0,
+398:        self.xipi_to_ap(bsp_lapic);
+417:    fn xipi_to_ap(&mut self, bsp_lapic: &mut con::Lapic) {
+420:            self.xipi_to_ap += 1;
+421:            print("[vmm_smoke] w25inj xipi-to-ap dm=");
+436:    /// decode -- `Lapic::write(LAPIC_ICR)` resolves the
+439:    /// -> outbound mailbox) and `xipi_to_ap` drains it onto the
+449:    pub fn w25inj_probe(&mut self, bsp_lapic: &mut con::Lapic) {
+450:        const PROBE_VECTOR: u8 = 0x42;
+453:        print("[vmm_smoke] w25inj probe vec=0x");
+454:        print_hex(u64::from(PROBE_VECTOR));
+458:        bsp_lapic.write(con::LAPIC_ICR, icrh << 32 | u64::from(PROBE_VECTOR));
+459:        self.probe_sends += 1;
+   -- ap_delivered/bsp_staged: declared :80-81, init 0 :114-115, printed :689-691;
+      NO assignment site exists anywhere (grep-verified) -- the counters are
+      compile-time constants; they cannot observe a commit either way.
+   -- AP consume path: none. self.lapic sees take_remote_ipi (outbound),
+      latch_remote_ipi (inbound), *_latched peeks; never take_ipi/pending_ipi.
+
+## the defect surfaces (verbatim literal locations)
+docs/tracku/W25_VCPU_INJECT.md:89-90:
+    bound's counters: both are zero BY CONSTRUCTION -- the leg never
+    calls `SYS_VM_INJECT_INTERRUPT`, so no broadcast was committed
+vmm_smoke/src/linux_leg/smp_entry.rs:75:    // for AP-bound sends. The leg never calls
+vmm_smoke/src/linux_leg/smp_entry.rs:676:  // never commits it. `door=row56` names the ABI row the
+kernel/logs/solo-integration/w25-vcpu-inject.cmd.txt:36:      delivered=0: no broadcast path was exercised). `bound=`
+kernel/tests/r01a-host/src/r_w25_vcpu_inject.rs:28://! construction (no broadcast was ever committed). Latch yes,
+kernel/tests/r01a-host/src/r_w25_vcpu_inject.rs:219:    /// (no scoped commit), `bsp_staged=0` (no broadcast
+docs/tracku/W25_VCPU_INJECT.md:43:`SYS_VCPU_KICK` (row 76) is the only vCPU-addressed door on the
+kernel/tests/r01a-host/src/r_w25_vcpu_inject.rs:18://! `SYS_VCPU_KICK` (row 76) is the only vCPU-addressed door and
+kernel/tests/r01a-host/src/r_w25_vcpu_inject.rs:115:    /// The only vCPU-addressed door on the surface is `SYS_VCPU_KICK`
+   -- TRACK-U impl row carries both literals ("no broadcast ever committed",
+      "only vCPU-addressed door") in its narration cell.

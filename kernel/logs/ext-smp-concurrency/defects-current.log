@@ -1,0 +1,8 @@
+efer: exit=0 expected=green
+fixed-state witness efer: PASS
+intercepts: exit=0 expected=green
+fixed-state witness intercepts: PASS
+retirement: exit=0 expected=green
+fixed-state witness retirement: PASS
+sibling-virq: exit=0 expected=green
+fixed-state witness sibling-virq: PASS

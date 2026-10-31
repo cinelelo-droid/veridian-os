@@ -1,0 +1,82 @@
+== carrier identity ==
+1144990 kernel/logs/w25-fileio-persist/carrier-release.host-smp1-m768.log
+b33df9acc4c166d9d326452fae34aeef3d598d8942e023ffaf8625357d8bff12  kernel/logs/w25-fileio-persist/carrier-release.host-smp1-m768.log
+
+== landmarks at doc-cited lines ==
+12727: [vmm_smoke] w22 img staged bytes=196608 sectors=384 off=0x1ee594
+113739: [vmm_smoke] w25fp fed gen=0 @exits=18780
+276327: [guest] [rngprobe] dmesg: [   44.191562] virtio_blk virtio0: [vda] 384 512-byte logical blocks (197 kB/192 KiB)
+333159: [VMM][hvc0] w25fp-mnt-rc=0 w25fp-wr-done
+333657: [vmm_smoke] w17r reset req cf9 v=14 @exits=58906
+333665: [VM] SYS_VM_RESET gen=1 total=1 pend=0 head=0 code=0 tail=0 age=0 exc=0 pfq=1 hlt=0 backend=0 berr=0
+333666: [vmm_smoke] w17r reset commit n=1 @exits=58907 gen=1
+418891: [vmm_smoke] w25fp fed gen=1 @exits=74949
+616896: [VMM][hvc0] W25FP-FILE-MARKER-2e9d4c8f0157ab
+617156: [VMM][hvc0] w25fp-mnt-rc=0 w25fp-file-match=1 w25fp-rd-done
+617635: [vmm_smoke] w17r reset req kbd v=254 @exits=111100
+617644: [vmm_smoke] w17r reset commit n=2 @exits=111101 gen=2
+879721: [vmm_smoke] w17r reset req triple @exits=159290
+879723: [VM] SYS_VM_RESET gen=3 total=2 pend=0 head=0 code=0 tail=0 age=0 exc=1 pfq=1 hlt=0 backend=0 berr=0
+879724: [vmm_smoke] w17r reset commit n=3 @exits=159290 gen=3
+1144933: [vmm_smoke] w14 done: q_live=0 maps=4 bell=4 chains=32 empty=185145 in=21 out=9 flush=2 getid=0 other=0 rsec=66 wsec=18 ok=32 ioerr=0 irq=17 held=0 serr=2 rxq=232 dsc=126 reset=0
+1144935: [vmm_smoke] w22 b2 in=1 rsec=8 dsc=4 chains=1
+1144944: [vmm_smoke] w22 img delta_sectors=8 dumped=8
+1144945: [vmm_smoke] w22 done: img=1 sectors=384 b1_out=9 b1_wsec=18 b1_flush=2 b2_in=1 b2_rsec=8
+1144968: [vmm_smoke] w17r done: reqs=3 kbd=1 cf9=1 triple=1 commit=3 defer=2 refused=0 gen=3 pending=0 script=90/90
+1144975: [vmm_smoke] w25fp done: img=1 gen=3 stq=598 mnt=2 wr=1 rd=1 ok=1 mk=1 bksec=172 bkref=0
+
+== REQ_OUT/bio write path (gen-0 window) ==
+43578:[vmm_smoke] w11 svc type=0 sector=0x0 bytes=4096 status=0 descs=4
+332971:[vmm_smoke] w11 svc type=0 sector=0x82 bytes=1024 status=0 descs=4
+332994:[vmm_smoke] w11 svc type=0 sector=0x84 bytes=1024 status=0 descs=4
+333002:[vmm_smoke] w11 svc type=0 sector=0x8a bytes=1024 status=0 descs=4
+333003:[vmm_smoke] w11 svc type=0 sector=0x8c bytes=1024 status=0 descs=4
+333004:[vmm_smoke] w11 svc type=0 sector=0x8e bytes=1024 status=0 descs=4
+333005:[vmm_smoke] w11 svc type=0 sector=0x90 bytes=1024 status=0 descs=4
+333006:[vmm_smoke] w11 svc type=0 sector=0x92 bytes=1024 status=0 descs=4
+333014:[vmm_smoke] w11 svc type=1 sector=0x82 bytes=1024 status=0 descs=4
+333022:[vmm_smoke] w11 svc type=4 sector=0x0 bytes=0 status=0 descs=3
+333030:[vmm_smoke] w11 svc type=0 sector=0x88 bytes=1024 status=0 descs=4
+333038:[vmm_smoke] w11 svc type=0 sector=0x86 bytes=1024 status=0 descs=4
+333121:[vmm_smoke] w11 svc type=1 sector=0xac bytes=1024 status=0 descs=4
+333122:[vmm_smoke] w11 svc type=1 sector=0x82 bytes=1024 status=0 descs=4
+333123:[vmm_smoke] w11 svc type=1 sector=0x84 bytes=1024 status=0 descs=4
+333124:[vmm_smoke] w11 svc type=1 sector=0x86 bytes=1024 status=0 descs=4
+
+== sector 0xac needle bytes (delta dump) ==
+[vmm_smoke] w22 img wb sec=0xac 57323546502d46494c452d4d41524b45522d32653964346338663031353761620a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+1144944:[vmm_smoke] w22 img delta_sectors=8 dumped=8
+== companion logs: sha256 + byte size ==
+91c122e3aa3b57f0cbd5a74c6e6a3910e34d56c28e18269d1b80b9fe1f36e374  carrier-debug-packed-v2.log
+9336058113e180483d56196ec15ab6c902e8c402ab77b33db068d2d1be4e09c5  carrier-debug-probes-dropped.log
+dc2adfefcd7493185152e9a012b0612056fe618f9565dc6c6867dbd90859abe1  carrier-debug-stockcpio.log
+91c122e3aa3b57f0cbd5a74c6e6a3910e34d56c28e18269d1b80b9fe1f36e374  carrier-release.host-smp1-m768.bksec172-probe-dropped-variants.log
+2bea4b64feecd0071fc3d5e33c547fb2f07be69bae7dc48f2c9e48487cb43153  carrier-release.host-smp1-m768.denied-stage135.log
+b70abe58cfc15c07ab078dcf90f81ff16817351d222fec01073a673c9e04bc9d  carrier-release.host-smp1-m768.denied-stage136.log
+b33df9acc4c166d9d326452fae34aeef3d598d8942e023ffaf8625357d8bff12  carrier-release.host-smp1-m768.log
+07a9238c3a0fefa6bca73839b4d8eaae1db6d1f2da512e7d55f85135220483e2  carrier-release.host-smp1-m768.marker-hvc0-bound.log
+75815193 carrier-debug-packed-v2.log
+3906171 carrier-debug-probes-dropped.log
+80860017 carrier-debug-stockcpio.log
+75815193 carrier-release.host-smp1-m768.bksec172-probe-dropped-variants.log
+13392 carrier-release.host-smp1-m768.denied-stage135.log
+13555 carrier-release.host-smp1-m768.denied-stage136.log
+75655196 carrier-release.host-smp1-m768.log
+22771552 carrier-release.host-smp1-m768.marker-hvc0-bound.log
+
+== denial lines (companion logs verbatim) ==
+kernel/logs/w25-fileio-persist/carrier-release.host-smp1-m768.denied-stage135.log:216:[loader] staging demand 135 exceeds declared span 3888..4022; denied
+kernel/logs/w25-fileio-persist/carrier-release.host-smp1-m768.denied-stage136.log:219:[loader] staging demand 136 exceeds declared span 3888..4023; denied
+
+== dead-park (all-5-dropped control) ==
+48037:[vmm_smoke] w4 run done: exits=6693 guest_bytes=1067 unsupported_msrs=0
+48072:[vmm_smoke] w19sb done: resets=0 stage=none exits=6693 scrubs=0
+
+== stockcpio negative control census ==
+1221187:[vmm_smoke] w25fp done: img=0 gen=3 stq=664 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+
+== bksec172-variant census (earlier variant) ==
+1147331:[vmm_smoke] w25fp done: img=1 gen=3 stq=664 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=172 bkref=0
+
+== dup evidence: bksec172-variants == packed-v2 ==
+IDENTICAL

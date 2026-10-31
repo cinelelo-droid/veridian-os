@@ -1,0 +1,76 @@
+TIMESTAMP=2026-10-02
+LANE=revisao1
+KIND=review (read-only; report-never-fix per CONTRIBUTING "Contribution mechanics")
+REVIEWER=independent review pass — no implementer record trusted; every claim
+  re-derived by running the gate or the grep, each anchored to a numbered row
+  in the evidence file below.
+
+RUNNER=WSL2 host; rustc 1.100.0-nightly (5db7f4be8 2026-09-01) via the pinned
+  nightly-2026-09-02 toolchain; 12 vCPU / 7.8 GB RAM; repository on an NTFS
+  mount (C:); CARGO_TARGET_DIR redirected off the repo to
+  C:\Users\leo1l\tmp\rev\t-* (build output only, no repo pollution).
+  NOT RUN — gated on QEMU/OVMF availability: every TCG boot leg. Cells
+  S-1..S-5 and G-1..G-10 of docs/ring0/R0_14_BOUNDARY_1.0.md are therefore
+  NOT re-derived by this lane and no boot evidence is validated here.
+
+BASE=origin/wave1/integration @ 52d048e412002100238d1be09932cc95c771a99b
+  ("Merge rev/w15-exception-delivery into wave1 integration")
+BRANCH=revisao1 (cut from the above; dedicated worktree
+  .gemini/antigravity/scratch/veridian-os-revisao1-wt)
+
+COMMITS=one commit on revisao1: the review report, this sidecar, and the
+  evidence file. No production byte is modified by this lane.
+
+SCOPE=A whole-tree review at HEAD: gates re-run, static sweep of production
+  sources, and directed reading of the critical paths — scheduler migration
+  (F-21-2-1), usercopy, DMA-domain fault/quarantine, capability space,
+  syscall dispatch, and the ABI freeze boundary. Method is recorded in
+  REVIEW-REVISAO1.md "Limits of this review"; coverage outside those paths is
+  explicitly unmeasured, and that is stated in the report rather than implied.
+
+GATES_REDERIVED_AT_HEAD=
+  cargo check -p veridian-kernel --target x86_64-unknown-none            PASS (550 warnings)
+  GATE2 (CONTRIBUTING verbatim: kernel+shared+init+libveridian+vmm_smoke
+         +vfs_server+assistant+userland_rt+console+shell+tmpfs with
+         r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+         hypervisor-svm,hypervisor-vmx)                                PASS
+  boot-config check (pci-program,iommu-program-confirm)                 PASS (1026 warnings)
+  tools/check-abi-freeze.sh                                             PASS exit 0
+  tools/manifest.py check                                               PASS exit 0
+  cargo clippy -p veridian-kernel --target x86_64-unknown-none          FAIL (m-1)
+  host suite, the command CONTRIBUTING documents                        DOES NOT COMPILE (5 errors, M-2)
+  host suite, --lib as the lanes actually run it                       FAILED 8221 passed / 460 failed (C-1)
+
+DELIVERABLES=
+  REVIEW-REVISAO1.md — the review. 1 critical, 3 major, 4 minor, filed
+    report-only. Every finding cites numbered evidence rows.
+  kernel/logs/solo-integration/revisao1-review/EVIDENCE-REVISAO1.txt — 39
+    rows (E1..E38 plus E1b), each `command` → verbatim output. Regenerable
+    via the recorded commands; nothing in the report is asserted without a
+    row.
+  kernel/logs/solo-integration/revisao1-review.cmd.txt — this sidecar.
+
+FINDINGS_SUMMARY=
+  C-1 the integration tip does not pass its own pin suite (460/8700 fail)
+  M-1 the normative boundary contract understates the syscall surface by
+     15 rows (78/79 misclassified as reserved; 80-92 unclassified anywhere)
+  M-2 the documented gate command does not compile; the working invocation
+     (--lib) is undocumented
+  M-3 G-13 asserts a bound discharged by 28af08bde nine days before HEAD
+  m-1 cargo clippy does not compile (shared/src/sched_gate.rs:21)
+  m-2 reachability debt: ~203 functions unreferenced in the shipping config
+  m-3 1404 production unsafe blocks against 30 SAFETY comments
+  m-4 manifest.py expected-member count (16 vs 21 rows emitted)
+
+CARRIED_FOR_CORRECTIVE=C-1 (both root causes), M-1, M-2, M-3, m-1, m-2, m-3, m-4.
+
+NEVER_TOUCHED=kernel/src/**, shared/src/**, init/src/**, crates/**, docs/**,
+  PLAN-*.md, WORKORDER-*.md, REVIEW*.md (pre-existing), conformance/**,
+  manifest/**, tools/**, every ledger, .claude/APPROVED, every existing
+  sidecar, and the CI workflow. This lane adds three files and changes no
+  existing byte in the tree.
+
+SELF_CORRECTION=two figures in the reviewer's running commentary were wrong
+  and are corrected in the committed report: "461 failures" was the reviewer's
+  own grep matching cargo's summary line (correct: 460, E1b), and "6 compile
+  errors" counted the same summary line (correct: 5, E16).

@@ -1,0 +1,110 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree lane /home/ubuntu/repos/veridian-os-corr-w15-net-bind
+           (corr head branched off rev head 45ce35383; fused with
+           wave1/integration tip f252f4e15 -- fast-forward, the rev
+           head was already merged at the tip)
+BASE:      rev/w15-net-bind @45ce35383 (= impl PR #199 head fuse
+           904c2ec15 + review doc + 4 defect pins)
+BRANCH:    corr/w15-net-bind (lane corr-w15-net-bind)
+COMMITS:   (see git log corr/w15-net-bind)
+PR:        base wave1/integration, title `corr-w15-net-bind: x4`
+VERDICT:   CLOSED -- all 4 findings of rev-w15-net-bind
+           (docs/reviews/REVIEW_W15_NET_BIND.md, REVISE
+           0c/0M/2m/2n) closed; all 4 `defect_*_w15nb_rev*` pins
+           flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w15_net_bind.rs and
+           zero edits to the review doc's findings (append-only
+           corrective addendum).
+
+SCOPE
+ - Doc/sidecar/TRACK-U literal fixes only -- zero kernel/src,
+   shared/, tools/, and vmm_smoke bytes on this lane:
+   * docs/adr/W15_NET_BIND.md: the measured-run bullet quotes
+     the committed transcript's DECIMAL offsets verbatim
+     (`off=10 n=2 v=0x200` = cfg byte 0x0A class-code word,
+     net/eth; `off=14 n=1 v=0x0` = 0x0E header-type) and names
+     the probe ID-only (F-1); bound (i) re-scoped to windows
+     consumed + the pre-write-phase park, usability untested
+     (F-2).
+   * docs/tracku/W15_NET_BIND.md: `off=10`/`off=14`
+     annotations name 0x0A class-code / 0x0E header-type (F-1);
+     parked (i) re-scoped the same (F-2); "Nine tests" -> "Ten
+     tests" (F-3).
+   * kernel/logs/solo-integration/w15-net-bind.cmd.txt: bound
+     (i) re-scoped (F-2); "9 tests" -> "10 tests" (F-3);
+     EXPECTED-RED LOC figure re-derived to +422/-28 via live
+     numstat (F-4).
+   * TRACK-U-NATIVE-USERLAND.md: impl row pin cell "9 tests"
+     -> "10 tests" (F-3).
+ - kernel/tests/r01a-host/src/r_corr_w15_net_bind.rs (new,
+   6 tests) + lib.rs x3 admits (sorted MODS insert after
+   `r_corr_w15_init_runs`, sorted ROWS insert after
+   `| corr-w15-init-runs |`, END decl).
+ - docs/reviews/REVIEW_W15_NET_BIND.md: append-only corrective
+   addendum (findings byte-stable, each CLOSED).
+ - docs/tracku/W15_NET_BIND_CORR.md (corr lane record).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row
+   `| corr-w15-net-bind |` (621->622).
+ - kernel/logs/solo-integration/corr-w15-net-bind.cmd.txt
+   (this sidecar).
+
+FINDINGS CLOSED
+ - F-W15NB-REV-1 (m) -> defect_m_w15nb_rev1_cfg_offsets_verbatim
+   GREEN: `off=0x10`/`off=0x14`/`BAR0 u16` absent from the ADR,
+   lane doc, impl sidecar, impl pins, and the impl TRACK-U row;
+   the docs quote the decimal transcript verbatim and name 0x0A
+   class-code / 0x0E header-type + the ID-only probe (the
+   committed `print_u64` is base-10).
+ - F-W15NB-REV-2 (m) -> defect_m_w15nb_rev2_acpi_window_scoped
+   GREEN: `no usable MMIO window` / `publishes no usable` /
+   `no usable ACPI host-bridge` absent from the ADR, lane doc,
+   impl sidecar; all three scope the bound to windows consumed
+   + the mid-initcall park before ANY cfg write -- `cfc_wr=0`
+   explained by the park, window usability untested.
+ - F-W15NB-REV-3 (n) -> defect_n_w15nb_rev3_test_count_rederived
+   GREEN: `Nine tests`/`9 tests` absent from the lane doc, impl
+   sidecar, and impl TRACK-U row; the live `#[test]` recount is
+   ten and all three surfaces say so.
+ - F-W15NB-REV-4 (n) -> defect_n_w15nb_rev4_loc_figure_rederived
+   GREEN: `+~330` absent; the sidecar quotes the live
+   `git diff --numstat 892c9e006..904c2ec15` figure +422/-28
+   (the review's +423/-29 was off by one on each side; the
+   sidecar carries the honestly re-derived pair).
+
+EXPECTED-RED (sibling drift, integrator-owned, listed not chased)
+ - Row/census literal class (deepened by this lane's +1 END row,
+   621->622): the ~430-class census/tracker literals
+   (evidence_and_bookkeeping, tracker_census,
+   recount_cells_merged_truth, kernel_src_zero_drift,
+   stage_span_*) unchanged in class from the rev head.
+ - Frozen sibling pins red at this lane's tip, not this lane:
+   * r_rev_w15_net_bind::bookkeeping_rederived -- its frozen
+     `rows == 617` literal cannot hold past the fused +4 rows
+     (617->621 at the wave1 tip, ->622 with this lane's row);
+     integrator-owned drift, zero review-file edits by design.
+   * every open review's own defect_* pins stay red by design
+     until their own corr lanes land.
+ - This pin file deliberately carries no central-table census
+   strings, so the review file's frozen `users` count keeps
+   its green -- the only discipline compatible with zero
+   review-file edits.
+
+GATES (all run on the fused corr tree)
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+   R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w15-net-bind \
+   cargo test --manifest-path \
+   /home/ubuntu/repos/veridian-os-corr-w15-net-bind/kernel/tests/r01a-host/Cargo.toml \
+   --lib
+   (serial suite; this lane's 6 pins green + the 4 defect pins
+   flipped green; fails otherwise only the classified
+   expected-red class above)
+ - bash tools/check-abi-freeze.sh
+ - cargo +nightly-2026-09-02 check -p vmm_smoke --target
+   x86_64-unknown-none (no vmm_smoke edits on this lane)
+ - rustfmt +nightly-2026-09-02 --edition 2021 --check on
+   r_corr_w15_net_bind.rs (clean; US-ASCII on all authored
+   lines)
+
+CI CLASSIFICATION: repo CI is dead account-wide (GitHub Actions
+billing outage -- pre-existing across lanes); gates were run
+locally per house convention. Not attributable to this lane.

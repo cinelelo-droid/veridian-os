@@ -1,0 +1,164 @@
+# rev-w24-blk-persist-verify -- the hostile independent review
+# of w24-blk-persist-verify. Sidecar for
+# `rev/w24-blk-persist-verify` cut at wave1/integration tip
+# 162de50d6 (the impl landing; single parent f968a81f9 --
+# non-merge landing commit). Review doc
+# docs/reviews/REVIEW-W24-BLK-PERSIST-VERIFY.md -- VERDICT
+# SOUND, 0 critical / 0 major / 0 minor / 1 note.
+#
+# ## SUBJECT UNDER REVIEW
+# Canonical `kernel/logs/w24-blk-persist-verify/carrier-release.host-smp1-m768.log`
+#   sha256 d25e335f85a0bdd70aa1a909af11beacaf582d27cb15ad68148da991d8a04e9e
+#   198,710 lines -- matches the committed .cmd.txt
+#   `iter1_log_sha256` + impl sidecar record, verified live.
+# Companion baseline (frozen PARTIAL, consulted):
+#   kernel/logs/w22-blk-persist/carrier-release.host-smp1-m768.log
+#   (132,046 lines) -- the w22-blk-persist run that proved the
+#   backing-side writeback but died at `w19sb done stage=console`
+#   on the `No irq handler for 0.48` storm + `w4 ept repeat
+#   bound` with `w22 b2 in=0 rsec=0`; the honest dead-boot-2
+#   control this review contrasts absences against.
+#
+# ## VERDICT -- SOUND (0c / 0M / 0m / 1n)
+# Every load-bearing claim re-derives SOUND from the committed
+# bytes, never the lane doc:
+# - WRITE PATH byte-exact and ordered: `att sec=24 first=0 att=0`
+#   -> `pre sec=16 first=0` -> `wr sec=16 n=4096 errno=0` ->
+#   `wratt sec=24 errno=0` -> `fsync rc=0` -> `rd first=
+#   5732325052535447` -> `match=1` -> `boot=1 crash=req` ->
+#   `cf9 ioperm rc=0` -> `w17r reset req cf9 v=6 @exits=14086`
+#   -> `w17r reset commit n=1 @exits=14087 gen=1`; frozen
+#   `w22 b1 out=2 wsec=9 flush=1 in=4 rsec=25 dsc=27 chains=7`
+#   field-exact against the wire `w11 svc` ledger (reads 8+1+8+8
+#   = 25 sectors, writes 8+1 = 9, type=4 flush); run-total
+#   `w17r done: reqs=1 cf9=1 commit=1 refused=0 gen=1
+#   script=90/90`.
+# - BOOT-2 READ-BACK ordered verbatim: `w15 userspace
+#   @exit=19303` (w22's run died `stage=console`) -> `begin` ->
+#   `pci2 driver=virtio-pci` -> `blk=vda` -> `vda dev=253:0
+#   size=2048 ro=0` -> `img size=1048576` -> `open od=1` ->
+#   `cap bytes=1048576 blksz=512` -> `att sec=24 first=
+#   57323247454e0100 att=1` (= `W22GEN` + u32-LE gen 1,
+#   re-decoded byte-exact) -> `pre sec=16 first=
+#   5732325052535447` (= `W22PRST` + 0x40+(7&0x3f)=0x47) ->
+#   `boot=2 persist=1` -> `imgdelta=1` -> `blkinit done`.
+# - WRITEBACK byte-exact: `w22 img delta_sectors=9 dumped=9`,
+#   nine `w22 img wb sec=` dumps 0x10..0x18; sectors 0x10..0x17
+#   carry the `W22PRST` pattern slices (0x40-wrap at i=64
+#   visible), 0x18 carries `W22GEN`+1 then all-zero tail.
+# - CENSUS HONESTY: `w22 b2 in=3 rsec=17 dsc=12 chains=3` --
+#   the values rev-w22-blk-persist charged as fabricated
+#   projections (F-W22BP-REV-1) are now the measured truth AND
+#   independently corroborated by the guest's own
+#   `/sys/block/vda/stat` dumps: boot-1 4 reads/25 sectors,
+#   boot-2 3 reads/17 sectors, field-exact against the host
+#   census on a channel that shares none of its counters.
+#   `w22 done:` fields all match; post-commit `w14 done`
+#   `in=7 out=2 rsec=42 wsec=9 serr=1` = the summed slice.
+# - STORM ABSENT: `No irq handler for 0.48` = 0 hits,
+#   `w4 ept repeat bound` = 0 hits (frozen w22 baseline:
+#   both present verbatim + `w22 b2 in=0 rsec=0`); residuals
+#   are exactly the two w23 named keeps (0.64, 0.32), both
+#   boot-1; `w16intx done vec30=0 noirq=2`;
+#   `w19sb done: resets=1 stage=userspace exits=34429`; the
+#   run ends at the honest `w15 post-userspace bound: 8192
+#   kernel exits` -> `[vmm_smoke] exiting; teardown`.
+# - BOOKKEEPING: sha + line-count byte-exact; landing stat =
+#   8 evidence/bookkeeping files, zero production bytes;
+#   sorted MODS (:12285 between ap/http) + sorted ROWS
+#   (:13162) + END decl last; TRACK-U single-line END row;
+#   .gitignore negation; US-ASCII authored; impl pin 8/8
+#   green on HEAD; stage_span arithmetic checks (measured
+#   demand 125 <= union 126).
+#
+# ## FINDINGS (defect_* pins assert the FIXED state;
+# ## expected-red until a corr lane heals them; corr leaves
+# ## them untouched)
+# - F-W24BPV-REV-1 (n) `docs/tracku/W24_BLK_PERSIST_VERIFY.md`
+#   :114-116 `imgdelta=1` bullet ends "detected the delta (the
+#   9 written sectors)" while imgdelta's compare is
+#   window-scoped: `w22-blk-init.c` :464-470 reads PROBE_LEN
+#   (4096 = 8 sectors) at PROBE_SEC (16) from /disk.img and
+#   memcmps the vda window rbuf -- sectors 0x10..0x17 only.
+#   The ninth written sector is the 0x18 `W22GEN` ledger,
+#   proven by the `att` read-back + the host `w22 img wb
+#   sec=0x18` dump, not by the window compare. FIXED = the
+#   bullet scopes the detection to the window's eight sectors
+#   (or drops the sector-count attribution).
+#
+# Checked + waived (checked-and-waived section of the review
+# doc): guest stat writes=3 vs host out=2 (bio-vs-virtqueue
+# granularity; sectors agree 9=9); unquoted `w18 err bound:`
+# print (doc asserts no denial -- unlike the F-W24HC-REV-1
+# class); boot-2 stat wsec=0 (per-boot counters, gen-2 wrote
+# nothing); `w11 svc err` :88513 (named first-touch class);
+# `everirdian` UART garble mid-line; ESP payload run-root gone
+# (payload identity is carrier-internal anyway via the
+# Buildroot banner on both gens); the rsec=17 third chain
+# being the kernel partition re-scan (doc scopes "incl.").
+#
+# ## INVOCATIONS (verbatim, paired)
+# BASE worktree ~/repos/veridian-os-base-162de50d6 detached at
+# 162de50d6; HEAD = rev/w24-blk-persist-verify worktree
+# (committed head).
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=<worktree> cargo test \
+#     --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+# BASE result (162de50d6):   FAILED. 9356 passed; 570 failed;
+#   19 ignored
+# HEAD result (rev tip 3243ef588+): FAILED. 9366 passed;
+#   571 failed; 19 ignored
+# (BASE output /home/ubuntu/.devin-files/devin-remote-overflows-*/
+#  shell-basesuite-*/content.txt; HEAD output /tmp/head-suite.log;
+#  paired FAILED-name diff committed at
+#  kernel/logs/rev-w24-blk-persist-verify/suite-failed-diff.txt)
+#
+# ## EXPECTED-RED classes held (classified, not chased):
+# - defect_* x1 red by design --
+#   `defect_n_w24bpv_rev1_imgdelta_nine_sector_scope` asserts
+#   the FIXED state of the impl lane's doc surface this lane
+#   must not touch (the imgdelta bullet scoped to the
+#   window's eight sectors; the nine-sector attribution gone).
+#   A corr lane flips it by healing the doc; the pin stays
+#   byte-identical.
+# - 570 standing failed at BASE identical at HEAD: paired
+#   post-commit diff adds exactly the defect pin (comm -13 = 1,
+#   comm -23 = 0). See suite-failed-diff.txt; zero regressions,
+#   zero flips, zero review_bookkeeping-class side flips.
+# - `r_ext_smp_ipi` / `r_w24_http_complete` last-row/last-decl
+#   hard asserts + sibling census/TRACK-U literal drift --
+#   integrator-owned expected-red, already red at BASE.
+# - successor_admits drift: pins written after this commit may
+#   add later admits; sorted-list assertions use
+#   contains()-style probes, never whole-list equality.
+#
+# ## GOVERNANCE
+# - ZERO production bytes authored: `git log --first-parent
+#   --no-merges --name-only 162de50d6..HEAD -- kernel/src
+#   shared init libveridian tools vmm_smoke/src` empty
+#   (pinned at HEAD).
+# - No kernel/src edit anywhere in the lane -- the
+#   [DECISAO]-grade fork gate was never approached.
+# - Diffs authored: REVIEW doc + pin file + lib.rs x3 +
+#   TRACK-U +1 row + .gitignore +4 lines + this sidecar +
+#   evidence x3.
+# - US-ASCII: every authored line ASCII-clean (verified
+#   per-file); evidence .logs quote carrier bytes verbatim
+#   (exempt class).
+# - Paired runs under the same invocation (default thread
+#   count), /tmp-cd invocation + RUST_MIN_STACK=16777216 +
+#   R01A_HOST_REPO_ROOT=<worktree>.
+#
+# ## GATES
+#   host suite  paired base/head above -- comm -13 = the defect
+#     pin only; comm -23 = 0. Own pins 10 green + 1 defect
+#     red-by-design.
+#   abi-freeze  bash tools/check-abi-freeze.sh -> PASS (bound
+#     proof @ 50da743d9d5f; no manifest-touching commits;
+#     frozen surface identical)
+#   vmm_smoke   cargo check -p vmm_smoke --target
+#     x86_64-unknown-none -> PASS (Finished dev profile)
+#   rustfmt     rustfmt --edition 2021 on the pin file only
+#     (file-scope, nightly-2026-09-02)
+#
+# PR: base wave1/integration

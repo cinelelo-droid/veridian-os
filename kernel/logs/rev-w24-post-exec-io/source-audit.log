@@ -1,0 +1,270 @@
+=== rev-w24-post-exec-io source audit (impl scope + machinery re-derivation) ===
+
+--- impl merge diff (ee44fefe5^1..ee44fefe5): production-source names ---
+vmm_smoke/src/linux_leg.rs
+
+--- impl merge diff: all files ---
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W24_POST_EXEC_IO.md
+kernel/logs/solo-integration/w24-post-exec-io.cmd.txt
+kernel/logs/w24-post-exec-io/carrier-probe.host-smp1-m768.cmd.txt
+kernel/logs/w24-post-exec-io/carrier-probe.host-smp1-m768.log
+kernel/logs/w24-post-exec-io/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w24-post-exec-io/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w24_post_exec_io.rs
+vmm_smoke/src/linux_leg.rs
+
+--- rev lane diff (ee44fefe5..HEAD): production-source names (must be empty) ---
+(empty = zero rev-lane production bytes)
+
+--- w24_reirq: definition + call sites (vmm_smoke/src/linux_leg.rs) ---
+1528:        w24_reirq(
+1537:        w24_reirq(
+1546:        w24_reirq(
+1556:        w24_reirq(
+4936:fn w24_reirq(
+
+--- w24_reirq body: ISR gate + stride-16 + cap-8 + last (addr,data) latch ---
+fn w24_reirq(
+    isr: u8,
+    last_inject: Option<(u64, u32)>,
+    lapic: &mut con::Lapic,
+    c: &mut W14Msix,
+    name: &'static str,
+) {
+    c.reirq_tick += 1;
+    if c.reirq_tick % W24_REIRQ_STRIDE != 0 {
+        return;
+    }
+    if c.reirq >= W24_REIRQ_MAX
+        || isr & crate::virtio::pci::ISR_QUEUE == 0
+        || last_inject.is_none()
+    {
+        return;
+    }
+    let (addr, data) = last_inject.unwrap();
+    let _ = lapic.msi_write(addr, data);
+    c.reirq += 1;
+    print("[vmm_smoke] w24 reirq ");
+    print(name);
+    print(" n=");
+    print_u64(c.reirq);
+    print(" v=");
+    print_hex(u64::from(data & 0xFF));
+    print("\n");
+}
+
+/// W14: classify one CFC write's config-space offset for the census --
+/// BAR dwords split probe (the all-address-bits sizing write) from
+/// commit; writes starting inside the MSI-X cap span count `capwr`.
+/// Sub-dword-offset writes land in neither bucket (a coarse traffic
+/// gauge -- the honest BAR3 commits still carry their own prints).
+fn w14_cfg_field(c: &mut W14Msix, off: u16, size: u8, v: u32) {
+    if (0x10..0x28).contains(&off) && off % 4 == 0 {
+        if size == 4 && v == u32::MAX {
+            c.bar_probe += 1;
+        } else {
+            c.bar_commit += 1;
+        }
+    }
+    let cap = crate::virtio::pci::CAP_MSIX_OFF;
+    if (cap..cap + 12).contains(&usize::from(off)) {
+        c.capwr += 1;
+    }
+}
+
+/// W14: per-exit poll of one function's MSI-X surface -- diff the
+/// pinned BAR3 page's table + PBA against the shadow (guest table
+/// stores land in mapped RAM with no exit -- the diff is the only
+/// honest wr census), snapshot the common-cfg vector assignments and
+/// the model's own table-read/PBA counters. Gated on the BAR's
+/// commit -- before assignment the pin frame is not live.
+fn w14_poll<const NQ: usize>(
+    tp: &VirtioPciDevice<'_, NQ>,
+    win_len: u64,
+    c: &mut W14Msix,
+) {
+    c.en = tp.msix_enabled() as u64;
+    c.fm = tp.msix_function_masked() as u64;
+    // Vector-assignment census: transitions of a stored vector to a
+    // non-NONE value (the common-cfg fields are io-surface writes
+    // the model stores; the poll observes them).
+    let mut vecs = [crate::virtio::pci::MSIX_VECTOR_NONE; 5];
+    vecs[0] = tp.msix_config_vector();
+    for (q, slot) in vecs.iter_mut().skip(1).enumerate() {
+        if q < NQ.min(4) {
+            *slot = tp
+                .queue(q as u16)
+                .map(|s| s.msix_vector())
+                .unwrap_or(crate::virtio::pci::MSIX_VECTOR_NONE);
+        }
+    }
+    for (i, v) in vecs.iter().enumerate() {
+
+--- refusal in-flight mark: park wake-commit arm ---
+                                    // own refusal is the
+                                    // occupancy read -- an
+                                    // occupied staged_inject /
+                                    // pending_vector slot returns
+                                    // InjectOccupied; a refused
+                                    // commit keeps every latched
+                                    // source for the next poll.
+                                    if vm_inject_interrupt(vm_cptr, vec).is_ok() {
+                                        w15_inj_in_flight = true;
+                                        w23_src[6] += 1;
+                                        w23_inj_trace(
+                                            &mut w23_inj_log, "wake", vec, exits,
+                                        );
+                                        match src {
+                                            1 => {
+                                                if park.lapic.nmi_from_msi() {
+                                                    w14_msi_inj += 1;
+                                                }
+                                                let _ = park.lapic.take_nmi();
+                                            }
+                                            2 => {
+                                                let _ = park.lapic.take_due();
+                                                // A real tick
+                                                // delivered -- the
+                                                // synthetic cadence
+                                                // stands down.
+                                                *park.tick_credit = 0;
+                                            }
+                                            3 => {
+                                                // Supersedes
+                                                // `park.lapic.take_ipi()`
+
+--- drain arm: the only re-gate channel ---
+9423:    let mut w15_slot_drains = 0u64;
+9428:    let mut w15_resume_pending = false;
+10387:                if w15_resume_pending {
+10388:                    w15_resume_pending = false;
+13532:                                // double-resume (`w15_resume_pending`
+13541:                                    w15_slot_drains += 1;
+13542:                                    w15_resume_pending = true;
+13765:                                        w15_resume_pending = true;
+15101:    print_u64(w15_slot_drains);
+
+--- w15_inj_in_flight sites ---
+9444:    let mut w15_inj_in_flight = false;
+9900:        // -- `w15_inj_in_flight` is a leg-local flag cleared on
+9916:            if w15_inj_in_flight {
+10408:                            if w15_inj_in_flight {
+10502:                    w15_inj_in_flight = false;
+11235:                            w15_inj_in_flight = true;
+11327:                        if !w15_inj_in_flight {
+11362:                                w15_inj_in_flight = true;
+11375:                            if !w15_inj_in_flight && !ap_noisy {
+11398:                                    w15_inj_in_flight = true;
+13540:                                if w15_inj_in_flight {
+13693:                                        w15_inj_in_flight = true;
+13804:                                    w15_inj_in_flight = true;
+14517:                                w15_inj_in_flight = true;
+14535:                            w15_inj_in_flight = true;
+
+--- kernel machinery: inject demote-into-tail + tail tables ---
+358:    /// `staged_inject_tail` elements discarded (summed over vCPUs).
+638:    pub staged_inject_tail: heapless::Vec<(u8, Option<u32>), 4>,
+647:    /// that demotes a stuck vector to `staged_inject_tail` so it can
+1446:static W17_DEMOTE_DROP: AtomicU64 = AtomicU64::new(0);
+1447:static W17_TAIL_DUP: AtomicU64 = AtomicU64::new(0);
+1482:    /// `inject_demotable` applies to the staged head, one level up
+1490:    pub fn inject_pending_demotable(&self, vector: u8) -> bool {
+1522:    /// `staged_inject_tail` instead of starving behind it: real
+1529:    pub fn inject_demotable(vcpu: &VcpuObject, vector: u8) -> bool {
+1575:                // `inject_demotable` pre-pass already admits this
+1585:                            .staged_inject_tail
+1589:                            let n = W17_TAIL_DUP
+1609:                                    .staged_inject_tail
+1613:                                vcpu.staged_inject_tail.push(demoted).is_ok()
+1616:                                let n = W17_DEMOTE_DROP
+1653:                    .staged_inject_tail
+1657:                    let _ = vcpu.staged_inject_tail.remove(pos);
+1658:                    let n = W17_TAIL_DUP.fetch_add(1, Ordering::Relaxed);
+1711:                // `inject_demotable` pre-pass already admits this
+1721:                            .staged_inject_tail
+1725:                            let n = W17_TAIL_DUP
+1745:                                    .staged_inject_tail
+1749:                                vcpu.staged_inject_tail.push(demoted).is_ok()
+1752:                                let n = W17_DEMOTE_DROP
+1789:                    .staged_inject_tail
+1793:                    let _ = vcpu.staged_inject_tail.remove(pos);
+1794:                    let n = W17_TAIL_DUP.fetch_add(1, Ordering::Relaxed);
+1824:    /// `staged_inject`/`staged_inject_code`/`staged_inject_tail`/
+1861:            census.tail_elems += vcpu.staged_inject_tail.len() as u32;
+1862:            vcpu.staged_inject_tail.clear();
+
+--- vmxrun park/rotation tables ---
+143:const W17_STAGED_INJECT_MAX_PARK: u32 = 32;
+150:static W17_STARVE_DEMOTED: AtomicU64 = AtomicU64::new(0);
+405:                staged.map_or(true, |_| (*vcpu).staged_inject_age == 0);
+715:                (*vcpu).staged_inject_age.saturating_add(1)
+719:            if age <= W17_STAGED_INJECT_MAX_PARK {
+721:                (*vcpu).staged_inject_age = age;
+732:                (*vcpu).staged_inject_age = 0;
+759:                    (*vcpu).staged_inject_age = 0;
+761:                        W17_STARVE_DEMOTED.fetch_add(1, Ordering::Relaxed);
+770:                    (*vcpu).staged_inject_age = 0;
+1023:                (*vcpu).staged_inject_age = 0;
+1079:            (*vcpu).staged_inject_age = 0;
+
+--- fresh-rotation + tail-pop + priority swap ---
+        // oldest queued element takes this entry. A reparked head
+        // (age > 0) was already the selected oldest and does not
+        // rotate; a <32 head keeps class priority in the block below.
+        if let Some(h) = head {
+            let fresh =
+                staged.map_or(true, |_| (*vcpu).staged_inject_age == 0);
+            if h >= 32 && fresh {
+                if let Some(next) =
+                    (*vcpu).staged_inject_tail.first().copied()
+                {
+                    let _ = (*vcpu).staged_inject_tail.remove(0);
+                    if (*vcpu).staged_inject_tail.push((h, None)).is_err() {
+                        let n =
+                            W17_TAIL_DROP.fetch_add(1, Ordering::Relaxed);
+                        if n < 8 {
+                            crate::serial_println!(
+                                "[HYP] w17 tail drop vec={:#x}",
+                                h
+                            );
+                        } else if n % 8 == 0 {
+                            crate::serial_println!(
+                                "[HYP] w17 tail drop vec={:#x} n={}",
+                                h,
+                                n + 1
+                            );
+                        }
+                    }
+                    head = Some(next.0);
+                    head_code = next.1;
+                }
+            }
+        }
+        if head.is_none() {
+            if let Some(next) = (*vcpu).staged_inject_tail.first().copied() {
+                let _ = (*vcpu).staged_inject_tail.remove(0);
+                head = Some(next.0);
+                head_code = next.1;
+            }
+        }
+        if let Some(h) = head {
+            if h >= 32 {
+                if let Some(pos) = (*vcpu).staged_inject_tail.iter().position(|(v, _)| *v < 32) {
+                    let ahead = (*vcpu).staged_inject_tail.remove(pos);
+                    let _ = (*vcpu).staged_inject_tail.insert(0, (h, None));
+                    head = Some(ahead.0);
+                    head_code = ahead.1;
+                }
+            }
+        }
+        // The error-code pairing survives while its vector is still
+        // queued: `reported_exception` is only consumed when it will
+
+--- reverted probe instruments absent from committed linux_leg.rs
+--- (injchk / w16 def / w24 uart): zero hits ---
+--- `w15 park bound:` itself is a permanent bound-detector print,
+--- kept at linux_leg.rs:13845 (it exists in source; it simply never
+--- fires on the FIXED carrier).

@@ -1,0 +1,122 @@
+# rev-w25-tcp-bulk source audit -- hostile re-derivation
+# audited: vmm_smoke/src/linux_leg.rs + tools/linux-guest/src/net-init.c
+#          + init/src/loader.rs + kernel/tests/r01a-host/src/r_w25_tcp_bulk.rs
+#          + TRACK-U-NATIVE-USERLAND.md + .gitignore + lane doc + sidecars
+
+## wire constants (vmm_smoke/src/linux_leg.rs)
+5687:const W24_ISN: u32 = 0x7724_0000;      -- peer ISN base; per-conn ISN = W24_ISN + (http_conn<<12)
+5710:const W25_BULK_PATH: &[u8] = b"/w25";
+5714:const W25_BULK_LEN: usize = 10 * 1024; -- the 10240 B body
+5718:const W25_BULK_SEG: usize = 200;       -- fixed body-segment size
+5724:const W25_FNV_OFF:   u64 = 0xcbf29ce484222325;  -- FNV-1a-64 offset basis
+5725:const W25_FNV_PRIME: u64 = 0x00000100000001b3;  -- FNV-1a-64 prime
+5781:pend: [[u8; 256]; 8], / 5782: pend_len: [usize; 8]
+-- the wire's own constants: 8-deep x 256 B pending queue; a full
+  queue holds 2048 B max, so the 10 KiB body can never sit staged
+  whole -- the pump must produce live, as claimed.
+5885-5891: bulk_on/bulk_fin/bulk_off/bulk_edge/bulk_gmac/bulk_lport
+-- the serving ledger; endpoint learned from the request's own
+  source tuple (gmac/gip/sport).
+
+## request recognition (exact path, SP/CR delimiter)
+fn w25_bulk_request(req: &[u8]) -> bool {
+    req.starts_with(b"GET ")
+        && req.len() > 4 + W25_BULK_PATH.len()
+        && &req[4..4 + W25_BULK_PATH.len()] == W25_BULK_PATH
+        && (req[4 + W25_BULK_PATH.len()] == b' ' || req[4 + W25_BULK_PATH.len()] == b'\r')
+}
+-- `/w25x` cannot alias (x is not SP/CR); `/w2` cannot alias.
+  Verified against the doc's claim and F-W24HF-class concerns.
+
+## arm chain (st==2, ~6965-7262)
+6966: `plen > 0 && self.bulk_on` -- pipelined guest data mid-stream
+      is consumed at the live edge and counted hux (unexercised:
+      hux=0 on the wire).
+6986: `plen > 0 && w25_bulk_request(...)` -- the bulk request arm:
+      http_gnxt += plen (payload edge only; a riding FIN falls to
+      the fin-only arm at 7214, one consume site), ledger re-zeroed
+      (re-request re-serves), 42 B headers PSH|ACK staged at
+      http_wnxt, wnxt += hlen, bulk_edge = wnxt (7022-7069).
+7194-7213: pure ACK at the live edge while st==2 and bulk_on ->
+      bak += 1 (mid-stream sliding-edge acks; NOT into hak).
+7214-7262: guest FIN while st==2 -> bulk_on=false, gnxt+1, peer
+      FIN|ACK staged, st->3 -- the honest early-abort claim.
+7298-7312: st==3 pure ACK -> http_ack += 1; if bulk_fin also
+      bak += 1 -- post-FIN acks count into BOTH ledgers (this is
+      what makes the sidecar's "17 of the run's 25 hak counts"
+      containment unverifiable: the st==2 arm feeds bak alone).
+
+## w25_bulk_pump (7573-7645)
+while bulk_on && http_st==2 && pend_n < 8:
+  - bulk_off < LEN: stage chunk = min(200, LEN-off) PSH|ACK at
+    seq=http_wnxt; edge check seq != bulk_edge -> bos += 1 (and
+    brt += 1 if the edge is behind, i.e. re-serve); bsg/bby/bsum
+    update (bsum folds each staged byte, FNV-1a); wnxt += chunk;
+    bulk_edge = wnxt; print "w25 bulk seg seq=.. n=.. staged".
+  - bulk_off == LEN and !bulk_fin: stage FIN|ACK, bulk_fin=true,
+    bulk_on=false, wnxt += 1, http_fna += 1, http_st=3, print
+    "w25 bulk fin staged".
+-- call sites: exactly two (impl pin asserts the same): the
+   end_tx_frame tail (~7555) and rx_fill's head-packet pop
+   (~7714). The drain-side feed is what makes the stream
+   ungated w.r.t. acks -- the residual discloses it.
+
+## census print (~8266-8279)
+Appended after hdp=: `bsg= bby= bos= brt= bak= bfn= bsum=`;
+the field comments document bos=edge-slip / brt=re-serve /
+bak=sliding-edge acks / bfn=closing FIN|ACK flag / bsum=fold.
+Prior census literals untouched (hdp= block unchanged above).
+
+## guest persona (tools/linux-guest/src/net-init.c, w25b block)
+- socket + connect(10.0.2.2:80) nonblock -> w25b connect pr=1 err=0
+- send("GET /w25 HTTP/1.0\r\nHost: veridian\r\n\r\n") = 37 B ->
+  w25b send rc=37 errno=0
+- recv_wait loop into rb[16384] until recv()==0 -> eof=1;
+  w25b rx total=10282 (= 42 hdr + 10240 body)
+- minimal parse: "HTTP/1.0 " status, "\r\n\r\n" boundary,
+  "Content-Length:" -> w25b status=200 clen=10240 body=10240
+  eof=1 ok=1
+- per-byte re-derive via w25_bulk_byte(i) = (i*31 + (i>>4) + 0xa5)
+  & 0xff -> bad; FNV-1a-64 fold -> sum; w25b verify bad=0 sum=..
+- proc_col_val reads /proc/net/snmp Tcp:RetransSegs +
+  /proc/net/netstat TcpExt:TCPOFOQueue -> w25b snmp retrans=0 ofo=0
+  (the guest KERNEL'S counters, not the model's ledger)
+- close -> w25b close rc=0 -> w25b done; w19 netinit park after.
+
+## stage_span re-aim (init/src/loader.rs ~2638-2664)
+Re-aim chain ends: "Re-aim (merge w25-tcp-bulk onto
+wave1/integration 457603047): ... fused union ELF re-measured ...
+gives 117 PT_LOAD pages ... Demand = 117 + 16 + 1 = 134 ... band
+re-aims 4021 -> 4022 inside the same fence headroom (4022..4096)."
+Committed: `stage_span: SlotSpan { base: 3888, limit: 4022 }`.
+INDEPENDENT RE-MEASURE (this review): rebuilt vmm_smoke on the
+fused tree with the runner's exact flags
+(-Tagent.ld --entry=_start -z max-page-size=4096 -static
+--no-dynamic-linker, --release --features w22-virtio-console);
+`readelf -l` -> 3 LOAD segments spanning 94+12+11 = 117 distinct
+4KiB pages -> demand 117+16+1 = 134 -> band 4022. EXACT match.
+
+## stale record found (F-W25TB-REV-1)
+r_w25_tcp_bulk.rs :25-27 Scope prologue: "(113 PT_LOAD + 16 stack +
+DDENV = demand 130, band 3888..4018)" -- matches the superseded
+w25-acpi-poweroff-era merge re-aim, never this lane's committed
+state: at the pin's own commit (3b061ff0e) the tree ran 4021
+(demand 133, 116 PT_LOAD); at the merged tip it runs 4022
+(demand 134, 117 PT_LOAD). The pin's own stage_span_reaimed test
+asserts the correct literals -- the prologue contradicts its file.
+
+## sidecar containment claim (F-W25TB-REV-3)
+w25-tcp-bulk.cmd.txt MODEL DELTA: "the wire's ungated drain lands
+most guest acks post-FIN on this host (17 of the run's 25 hak
+counts)". bak=17/hak=25 verified on the census; the containment
+bak-inside-hak requires zero st==2-arm acks -- not establishable
+from the committed log (pure ACKs print nothing). n-class.
+
+## impl scope sweep (merge first-parent diff 457603047..f33dcba50)
+init/src/loader.rs, tools/linux-guest/src/net-init.c,
+vmm_smoke/src/linux_leg.rs -- ZERO kernel/src/shared bytes.
+Matches the declared [DECISAO]-grade STOP scope.
+
+## .gitignore
+!kernel/logs/w25-tcp-bulk/**/*.log + .txt committed (lines ~706-710)
+-- the carrier + cmd.txt land tracked.

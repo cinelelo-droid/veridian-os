@@ -1,0 +1,168 @@
+TIMESTAMP: 2026-10-02T23:20:00Z
+BASE: e1ea4a785 (origin/wave1/integration tip; audit/merge-20 branched here)
+BRANCH: audit/merge-20 (wave1 line)
+VERDICT: 0c/0M/3m/3n
+WINDOW: 013e2f52d..e1ea4a785 first-parent -- 8 merges + 3
+  non-merge commits. Merges in first-parent landing order:
+  4c61ded75 (rev/w18-syscall-census self-fusion landing;
+  re-chains e742c2b14+013e2f52d to 2nd-parent ancestry),
+  435b32a2d (audit/merge-19), 54bb5e0fd (feat/w19-vm-reset-op),
+  6298e8648 (corr/w18-syscall-census), 6d26ad891
+  (feat/w19-reset-trampoline), 0a0d381f1 (rev/w19-vm-reset-op),
+  26dd4ef91 (rev/w19-reset-trampoline), e1ea4a785
+  (corr/w19-vm-reset-op). Non-merge: e60751a5f (rev lane head,
+  review-surface only), 50da743d9 (gated merge-bake record,
+  ABI-FREEZE manifest regen via --amend), e40ae808f (integrator
+  heal, lib.rs-only pair).
+SCOPE: docs/audits/AUDIT-MERGE-20.md +
+  kernel/tests/r01a-host/src/r_audit_merge20.rs + lib.rs admits
+  (MODS/ROWS sorted inserts + END decl, Re-aim (audit-merge-20) x3)
+  + TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-20 |)
+  + this sidecar + six mechanical merge-artifact heals marked
+  `heal (audit-20)`: n-AM20-1 lib.rs END-decl comment-template
+  restorations (11 comment/blank lines across 6 decl blocks at 4
+  merges). Zero bytes to kernel/src, shared/, vmm_smoke, init/.
+
+FINDINGS:
+#   m-AM20-1 (m) -- union dup-emission at 435b32a2d: the audit-19
+#     merge re-emitted `pub mod r_w18_syscall_census;` alongside the
+#     surviving copy (P2's deletion silently un-honored; result sat
+#     at the multiset upper bound so bounds-check alone cannot flag
+#     it -- positional verification required). E0428 compile break
+#     on the integration line from 435b32a2d until the corr/w18 lane
+#     deduplicated it at 6298e8648. Healed, verified singleton.
+#   m-AM20-2 (m) -- ubind stray resurrection: `pub mod
+#     r_rev_w17_userspace_bind;` was dup-emitted at 54bb5e0fd (a
+#     decl the parent line did not carry at that position), then
+#     resurrected again at 6298e8648; integrator heal e40ae808f
+#     removed it (lib.rs-only pair diff verified). E0428 compile
+#     break windows 54bb5e0fd..e40ae808f at tip-of-day.
+#   m-AM20-3 (m) -- merge-bake prose false mechanism: the S13
+#     `merge-w19-vm-reset-op` record attributes the fused
+#     SYS_IRQ_CONTROL body drift to "the union's `VmmError`
+#     additions (`VmBusy`, `VmGenerationExhausted`) land inside the
+#     extracted IRQ_CONTROL arm-body region". The actual fused
+#     delta is the lane's `serial_println!` single-line reflow
+#     (`crate::serial_println!("[SYSCALL] SYS_IRQ_CONTROL: {:?}",
+#     err);`) -- the recorded body sha256:14ca72e3151ad241 re-derives
+#     honest against the fused text; only the prose mechanism is
+#     wrong. Manifest rows honest (body SYS_VM_RESET
+#     sha256:44fdbcfe1d58597f, arm row live, arms=92, members=94,
+#     match-sites=1). Record-class prose defect, not wire drift.
+#   n-AM20-1 (n) -- END-decl comment-template drop class recurred:
+#     11 comment/blank lines union-dropped across 4 merges on 6 decl
+#     blocks (4c61ded75 separator; 54bb5e0fd pair on
+#     r_corr_deep_audit + pair on r_audit_merge19 + separator;
+#     6d26ad891 opener on r_w19_reset_trampoline; e1ea4a785 sidecar
+#     + pair on r_corr_w19_vm_reset_op). All restored verbatim at
+#     parent positions; `heal (audit-20)` marks x6 ride the decls.
+#   n-AM20-2 (n) -- integrator-owned census drift, classify not
+#     chase: `heal (audit-19)` mark census 7 -> 6 at tip (one mark
+#     re-attributed by rev-w19-vmr's dedup mark on the w18 decl);
+#     TRACK-U `| ` rows 663 -> 671 (+8 window-lane rows), 672 with
+#     this lane's END row; users census 121 -> 122 with this pin;
+#     3 pre-existing ROWS dup member strings carried (corr-w2-choreo-
+#     pool-headroom, rev-w5-sharedframe-nested, w5-sharedframe-
+#     nested) -- all pre-window, not merge-caused.
+#   n-AM20-3 (n) -- re-chaining note: 4c61ded75 is a self-fusion
+#     landing (rev/w18-syscall-census fused wave1/integration into
+#     itself), which moved merges e742c2b14 and 013e2f52d into
+#     second-parent ancestry of the tip. Content-preserving: every
+#     merge still audited as a first-parent landing of its era; the
+#     audit table covers all 8 either way.
+
+GATES:
+
+# Gate 1 -- serial suite (r01a-host --lib, filtered to this lane's module)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+#     --lib r_audit_merge20::
+#
+#   Verbatim tail (post-sidecar run):
+#
+#   running 7 tests
+#   test r_audit_merge20::tests::heal_n_am20_1_decl_templates_restored ... ok
+#   test r_audit_merge20::tests::heals_and_dedup_honest ... ok
+#   test r_audit_merge20::tests::lane_bookkeeping ... ok
+#   test r_audit_merge20::tests::merge_bake_record_honest ... ok
+#   test r_audit_merge20::tests::merge_survival_table ... ok
+#   test r_audit_merge20::tests::merge_unions_verified ... ok
+#   test r_audit_merge20::tests::window_lanes_admitted ... ok
+#   test result: 7 passed; 0 failed; 9183 filtered out
+#
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#   PASS (bound proof @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+#   PASS: no manifest-touching commits since latest gated manifest commit 50da743d9d5f -- provenance walk empty
+#   PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# Gate 3 -- vmm_smoke compile check
+#
+#   cargo check -p vmm_smoke --target x86_64-unknown-none
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.51s
+#
+# Gate 4 -- rustfmt (own file only)
+#
+#   rustfmt +nightly-2026-09-02 --edition 2021 \
+#     kernel/tests/r01a-host/src/r_audit_merge20.rs
+#   exit 0, clean
+#
+# Whole-suite FAILED-diff (base e1ea4a785 -> lane):
+#   BASE  e1ea4a785: 8697 passed; 467 failed; 19 ignored
+#   LANE  audit/merge-20 (pre-sidecar snapshot): 8701 passed; 470 failed; 19 ignored
+#   Base-only FAILED lines closed by this lane: none.
+#   Lane-only FAILED lines:
+#       r_audit_merge20::tests::lane_bookkeeping -- fails only in the
+#       pre-sidecar snapshot of this lane (the pin asserts this very
+#       file exists); green once the sidecar lands.
+#       r_audit_merge20::tests::merge_unions_verified -- authored
+#       needle `let mut w17r_drain` drifted under the corr-w18
+#       rename (tip carries w17r_refused/w17r_pending); needle
+#       corrected to live spellings.
+#       r_audit_merge20::tests::merge_bake_record_honest -- authored
+#       needle missed the doc's backticks on `VmmError`/`VmBusy`/
+#       `VmGenerationExhausted`; corrected verbatim.
+#   Post-sidecar filtered re-run: 7/7 green (Gate 1).
+#
+# Live recounts bound by the pins:
+#   wc -l init/src/loader.rs == expected_count arm (live-honest)
+#   grep -c "^| " TRACK-U-NATIVE-USERLAND.md = 672 post-row
+#   (671 at tip + this lane's END row; 663 at window base 013e2f52d)
+#   loader census arm singleton; init/src census recount = 7_060;
+#   users census = 122 (121 + this pin); MODS members unique;
+#   pub mod decls = 889; disjunct 38; terminator 59;
+#   linux_leg union census green on vmm_smoke/src/linux_leg.rs
+#   (W18Census + w18_frame_sample + W17R_DRAIN_EXITS 8 +
+#   W17R_MAX_RESETS 2 + W17R_MAX_RESET_DEFERS 64 + w17r machinery +
+#   w19_walk/w19_walk3/W19Walk); vmxrun reset_entry_surface +
+#   insert(0, x4 / drop vec= x7 + rotate block; vm.rs
+#   reset_delivery_epoch/boot_generation/VmResetCensus +
+#   insert(0, demoted) x2.
+
+EXPECTED-RED (integrator-owned):
+#   None of this lane's own pins are expected-red --
+#   heal_n_am20_1_decl_templates_restored asserts this lane's own
+#   in-lane heals (green by design), heals_and_dedup_honest
+#   re-derives the integrator's recorded heal pair live
+#   (e40ae808f diff == lib.rs only), merge_bake_record_honest
+#   re-derives the gated manifest rows and cites the S13 prose
+#   defect as a finding rather than pinning red.
+#   Sibling-census drift classes owned by integrator convention
+#   (carried faithfully, not chase-healed): users 121->122 (this
+#   lane's pin joins the central users census; sibling
+#   assert_eq!(users, 1NN) literals left integrator-owned),
+#   TRACK-U rows 671->672 (sibling assert_eq!(rows, 6NN) literals
+#   stale on the same class), `heal (audit-19)` mark census 6
+#   (sibling literal frozen at 7 authored), unsafe-tuple + recount
+#   literals frozen at their lanes' bases (per-lane frozen basis).
+#   Mass reds carried from base (467 = integrator-owned expected
+#   drift): audit-mergeNN::merge_unions_verified cells frozen at
+#   per-lane window truths, w1/w2/w3 tracker/bookkeeping census
+#   literals at lane truth, r40x/r41x/r42x dispatch census literals,
+#   deep-audit reserved defect pins open by design, w15/w16
+#   zero-production-bytes review guards red on lanes carrying
+#   production bytes.

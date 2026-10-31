@@ -1,0 +1,27 @@
+PHASE 3 BASELINE EVIDENCE (Step 2)
+==================================
+Date: 2026-08-17
+Base:  017977a9f4bf851b96d36b3323e2471c6a7ec2a8 (PHASE2_CLOSURE_HEAD)
+Branch: phase3-iommu-realization (worktree veridian-os-phase3-wt)
+Toolchain: rustc 1.99.0-nightly (11177f223 2026-08-02), cargo 1.99.0-nightly (7c83d4cc0 2026-07-29)
+CARGO_TARGET_DIR: veridian-os-phase3-wt/target-phase3
+
+Build invocations (all rc=0):
+  1. cargo build -p veridian-kernel --target x86_64-unknown-none
+     -> Finished dev profile in 17.56s (371 warnings; dry-run default profile)
+  2. cargo build -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+     -> Finished dev profile in 10.45s (445 warnings; gated real-path compile)
+
+Host harness invocation (CWD outside worktree, sealed Phase 1/2 form):
+  cargo test --manifest-path <WT>/kernel/tests/r01a-host/Cargo.toml -- --test-threads=1
+  -> test result: ok. 523 passed; 0 failed; 1 ignored; 0 measured
+     (matches Phase 2 S9 closure accounting 523/0/1; the single ignored test is
+      the intentionally-aborting broker negative baseline, C-2 disposition)
+
+QEMU IOMMU capability (baseline check):
+  qemu-system-x86_64 -device help lists both:
+    - name "intel-iommu", desc "Intel IOMMU (VT-d) DMA Remapping device"
+    - name "amd-iommu",   desc "AMD IOMMU (AMD-Vi) DMA Remapping device"
+
+No source diff in this step. Dry-run IOMMU behavior (map_iova/unmap_iova/flush_iotlb
+stubs) preserved byte-identical under the default profile (G5 target).

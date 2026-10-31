@@ -1,0 +1,173 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w21-cf9-reset
+           (lane branched off origin/wave1/integration tip
+           949063eeb carrying the rev-w21-cf9-reset merge)
+BASE:      wave1/integration @949063eeb (paired worktree
+           /tmp/veridian-base-w21cf9, detached)
+BRANCH:    corr/w21-cf9-reset (lane corr-w21-cf9-reset)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w21-cf9-reset: x5`
+VERDICT:   all five defect pins green -- four via
+           doc/record corrections on the impl lane surfaces
+           (the lane doc + impl sidecar now record the
+           committed carrier's sha256 `bdf524da...` /
+           324,869 lines and name the excluded QEMU stderr
+           last line, F-W21CF9-REV-1; the lane doc names
+           the pre-w23-irq-storm run-tree census delta --
+           zero `w23` bytes in the committed log vs the
+           merged leg's unconditional `w23 done/rte/pic`
+           teardown prints, `vec30=66` + 34x `0.48` storm,
+           F-W21CF9-REV-3; the doc names the ~390-line
+           `w21_vecirq_dump` late-park arm
+           unexercised-in-run, F-W21CF9-REV-4; the commit
+           cites are verbatim `n=1 @exits=19851 gen=1` /
+           `n=2 @exits=37165 gen=2`, F-W21CF9-REV-5) and one
+           via a real diagnostic-budget fix in
+           `vmm_smoke/src/linux_leg.rs` (F-W21CF9-REV-2:
+           `w14_{blk,net,rng}.tr_tbl = 0` re-armed in the
+           reset-commit arm alongside `tr_irq` -- the
+           per-device `w14 tbl` print cap is per-generation
+           again; the review put the re-arm in scope). Zero
+           edits to the review pin file
+           (kernel/tests/r01a-host/src/
+           r_rev_w21_cf9_reset.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           tools bytes (the only code touch is
+           vmm_smoke/src/linux_leg.rs, the declared test
+           domain). No corrective carrier re-run is owed:
+           every finding is a record/narration slip or a
+           bounded diagnostic budget -- the committed
+           carrier (kernel/logs/w21-cf9-reset/
+           carrier-release.host-smp1-m768.log) stays the
+           runtime evidence under the frozen pins, and
+           every fix's obligation is re-derived host-side
+           live by the corr pins.
+
+SCOPE:     TRACK-U-NATIVE-USERLAND.md (+1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w21_blk_write`, sorted
+           ROWS after `| corr-w21-blk-write |`, END decl
+           append) + docs/tracku/W21_CF9_RESET.md (carrier
+           identity re-paired + verbatim commit cites +
+           evidence-hygiene disclosures naming the run-tree
+           delta + the unexercised dump) +
+           kernel/logs/solo-integration/w21-cf9-reset.cmd.txt
+           (CORRECTED header + CARRIER identity re-paired) +
+           vmm_smoke/src/linux_leg.rs (F-W21CF9-REV-2:
+           `tr_tbl` re-arms for blk/net/rng in the commit
+           arm) + docs/reviews/REVIEW-W21-CF9-RESET.md
+           (append-only corrective addendum). Lane files:
+           corr pin file kernel/tests/r01a-host/src/
+           r_corr_w21_cf9_reset.rs, TRACK-U +1 END row
+           `| corr-w21-cf9-reset |`,
+           docs/tracku/CORR_W21_CF9_RESET.md, this sidecar.
+
+FINDINGS CLOSED:
+  F-W21CF9-REV-1 (m) -- the recorded carrier identity
+    (sha256 `1ad080fd...` / 324,868 lines on doc + sidecar)
+    paired the payload minus the file's last line (QEMU's
+    own stderr `terminating on signal 15` on the
+    redirected fd). Both surfaces now record the committed
+    bytes (sha256 `bdf524da...`, 324,869 lines) and name
+    the exclusion; the sidecar carries a `# CORRECTED by
+    corr-w21-cf9-reset` header. corr_rev1 recomputes
+    sha256 + wc -l live and asserts both surfaces.
+  F-W21CF9-REV-2 (n) -- `tr_tbl` (the per-device `w14 tbl`
+    print cap `c.tr_tbl < 12` in w14_poll) was the one
+    diagnostic budget the commit arm never re-armed --
+    cumulative across generations, a longer run could
+    starve a later boot's table evidence. Real fix:
+    `w14_{blk,net,rng}.tr_tbl = 0` re-armed alongside
+    `tr_irq`; `w14_con` polls no table (cfg-only). corr_rev2
+    re-reads the arm window off the leg source.
+  F-W21CF9-REV-3 (n) -- the carrier ran on the `f474f9020`
+    branch-point lineage predating `7a96e1ac1`
+    (w23-irq-storm): the merged leg prints `w23 done:`/
+    `w23 rte:`/`w23 pic:` unconditionally at teardown, the
+    committed log carries zero `w23` bytes (teardown jumps
+    `w16intx done` :324837 -> `w15 sys done` :324838) and
+    shows the pre-fix `vec30=66` + 34x `No irq handler for
+    0.48` storm. The lane doc names the delta. corr_rev3
+    re-censuses the carrier + re-reads the leg prints.
+  F-W21CF9-REV-4 (n) -- `w21_vecirq_dump` (~390 lines, the
+    `w21 bars`/`vecirq`/`rngtbl`/`pdevres`/`msixva`
+    families) is reachable only from the post-commit
+    halt-wake arm (`w15_halt_probe_pending` +
+    >=12,000-exit gap) and produced zero bytes in the
+    committed run; the doc names it unexercised-in-run
+    machinery. corr_rev4 re-censuses all five families to
+    zero hits + asserts the singleton call site.
+  F-W21CF9-REV-5 (n) -- the doc's commit cites elided the
+    printed `@exits=` field; both now cite the verbatim
+    lines `w17r reset commit n=1 @exits=19851 gen=1`
+    (118799) / `n=2 @exits=37165 gen=2` (210915).
+    corr_rev5 re-greps carrier + doc verbatim and asserts
+    the elided forms absent.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  `r_rev_w21_cf9_reset::zero_unowned_production_bytes`
+  red by design -- the frozen pin asserts zero vmm_smoke
+  bytes in merge-base..HEAD and this lane's mandated F-2
+  fix touches `vmm_smoke/src/linux_leg.rs` (the review
+  put the re-arm in scope); head-relative self-purity
+  pins on prior lanes reading this lane's vmm_smoke +
+  docs/tracku edits as a production touch of their frozen
+  scope (the r_rev_w16_unsafe_docs bookkeeping +
+  zero_(unowned_)production_bytes set); sibling census/
+  TRACK-U literal drift on the +1 END row and +1 lib.rs
+  decl + MODS/ROWS admit; the hard-asserted last-row/
+  last-mod pins (`successor_admits`-less families, e.g.
+  r_ext_smp_ipi) that every successor END append turns
+  red. Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  Paired run post-commit-1: head @77e53407b (this lane)
+  vs detached base worktree /tmp/veridian-base-w21cf9
+  @949063eeb, identical cargo invocation. head:
+  9259 passed / 568 failed; base: 9252 passed / 567
+  failed.
+  comm -13 (red at base, green on head -- 6):
+    the five target defect pins flipped green by real
+    fixes -- defect_m_w21cf9_rev1_carrier_identity_pairs,
+    defect_n_w21cf9_rev2_tbl_budget_rearmed,
+    defect_n_w21cf9_rev3_run_tree_census_named,
+    defect_n_w21cf9_rev4_vecirq_dump_unexercised_named,
+    defect_n_w21cf9_rev5_commit_cite_form; plus one
+    incidental flip --
+    r_corr_w24_http_fetch::corr_scope_is_test_domain,
+    a sibling lane-scope pin asserting the vmm_smoke
+    delta between merge-base and HEAD is exactly
+    vmm_smoke/src/linux_leg.rs: green on any head
+    carrying such a delta, not a w24 defect repaired
+    (recorded, not claimed).
+  comm -23 (green at base, red on head -- 7, all
+  merge-base-scoped lane pins reading this lane's
+  sanctioned delta as foreign bytes; integrator-owned,
+  not chased):
+    r_rev_w16_nohz_broadcast::zero_production_bytes,
+    r_rev_w16_unsafe_docs::bookkeeping,
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes,
+    r_rev_w21_blk_write::zero_unowned_production_bytes,
+    r_rev_w21_cf9_reset::zero_unowned_production_bytes
+    (this lane's own review's self-purity pin, red by
+    design -- the review itself put the tr_tbl re-arm
+    in scope),
+    r_rev_w21_console_open::zero_unowned_production_bytes,
+    r_rev_w22_blk_persist::zero_unowned_production_bytes.
+  The remaining 561 reds are byte-identical at base --
+  census literal drift, prior-lane defect pins, hard
+  last-row/last-mod asserts, audit-bookkeeping classes.
+
+GATES:
+  host suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  abi-freeze: bash tools/check-abi-freeze.sh
+  vmm_smoke: cargo check -p vmm_smoke --target
+    x86_64-unknown-none + stage_span demand re-measure on
+    the built ELF
+  rustfmt +nightly-2026-09-02 --edition 2021 on
+    r_corr_w21_cf9_reset.rs + linux_leg.rs hunks
+  US-ASCII on authored + corrected files

@@ -1,0 +1,181 @@
+# rev-w24-multi-conn source audit -- mechanism orderings + scope audit
+# audited at review HEAD (merge tip 39e328f0a = origin/wave1/integration);
+# independent of the lane doc
+
+== linux_leg.rs :7 arm chain ordering (rx path) ==
+6078:                        } else if flags & W23_SYN != 0 && flags & W23_ACK == 0 && self.tcp_st <= 1 {
+6130:                        } else if flags & W23_SYN != 0 && flags & W23_ACK == 0 && self.tcp_st == 4 {
+6192:                        } else if flags & W23_RST != 0 {
+6200:                        } else if self.tcp_st >= 1 && sport == self.tcp_lport && gip == self.tcp_gip
+6520:                        } else if flags & W23_RST != 0 {
+
+== the lane's new arm (st==4 re-listen) verbatim ==
+                        } else if flags & W23_SYN != 0 && flags & W23_ACK == 0 && self.tcp_st == 4 {
+                            // W24-MC (multi-conn): the :7
+                            // listener re-opens after `closed`
+                            // -- a real peer's accept queue does
+                            // not die with a session. Mirrors
+                            // the :80 arm's re-listen (st==0||4
+                            // there): the next session gets its
+                            // own ISN offset (session index =
+                            // confirmed closes + 1) so seq
+                            // numbers never alias across
+                            // connections. One tracked session
+                            // per service stands -- concurrent
+                            // means :7 live WHILE :80 is live.
+                            self.tcp_syn += 1;
+                            self.tcp_lport = sport;
+                            self.tcp_gip = gip;
+                            self.tcp_gnxt = seq.wrapping_add(1);
+                            let isn =
+                                W23_ISN.wrapping_add((self.tcp_cls as u32).wrapping_add(1) << 12);
+                            self.tcp_wnxt = isn.wrapping_add(1);
+                            self.tcp_st = 1;
+                            if self.tcp_syn <= 4 {
+                                print("[vmm_smoke] w23 tcp syn seg=");
+                                for b in f[..f.len().min(60)].iter() {
+                                    print_hex(u64::from(*b));
+                                }
+                                print("\n");
+                                print("[vmm_smoke] w23 tcp syn sport=");
+                                print_u64(u64::from(sport));
+                                print(" seq=");
+                                print_hex(u64::from(seq));
+                                print(" conn=");
+                                print_u64(self.tcp_cls + 1);
+                                print("\n");
+                            }
+                            let mut p = [0u8; 256];
+
+== tcp_cls increment sites (only the st==3->4 close edge) ==
+5562:    tcp_cls: u64,
+6148:                                W23_ISN.wrapping_add((self.tcp_cls as u32).wrapping_add(1) << 12);
+6162:                                print_u64(self.tcp_cls + 1);
+6341:                                        self.tcp_cls += 1;
+6342:                                        if self.tcp_cls <= 4 {
+7556:    print_u64(wire.tcp_cls);
+
+== :80 re-listen reference shape (pre-existing) ==
+                        } else if flags & W23_SYN != 0 && flags & W23_ACK == 0
+                            && (self.http_st == 0 || self.http_st == 4
+                                || (self.http_st == 1 && sport == self.http_lport
+                                    && gip == self.http_gip))
+                        {
+                            // A SYN opens the next session from
+                            // listen or closed, or re-stages for
+                            // the in-flight handshake's own
+                            // endpoint (a retransmit). A foreign
+                            // SYN while a :80 session is live is
+                            // the named bound below -- one
+                            // tracked session per service.
+                            self.http_syn += 1;
+                            if self.http_st == 0 || self.http_st == 4 {
+                                self.http_conn += 1;
+                            }
+                            self.http_lport = sport;
+                            self.http_gip = gip;
+                            self.http_gnxt = seq.wrapping_add(1);
+                            let isn = W24_ISN
+                                .wrapping_add((self.http_conn as u32) << 12);
+                            self.http_wnxt = isn.wrapping_add(1);
+                            self.http_st = 1;
+
+== RST arm (no cls touch -> <=1 re-listen with base ISN) ==
+                        } else if flags & W23_RST != 0 {
+                            // The guest's reset -- the session
+                            // falls back to listen.
+                            self.tcp_rst += 1;
+                            self.tcp_st = 0;
+                            if self.tcp_rst <= 4 {
+                                print("[vmm_smoke] w23 tcp rst\n");
+
+== :7 serving arm shape (named F-7-class residual still real) ==
+                            if seq == self.tcp_gnxt {
+                                if self.tcp_st == 1 {
+                                    // The completing ACK of
+                                    // the 3-way handshake.
+                                    if flags & W23_ACK != 0 && ackn == self.tcp_wnxt {
+                                        self.tcp_st = 2;
+                                        self.tcp_est += 1;
+                                        if self.tcp_est <= 4 {
+                                            print("[vmm_smoke] w23 tcp estab seq=");
+                                            print_hex(u64::from(seq));
+                                            print(" ack=");
+                                            print_hex(u64::from(ackn));
+                                            print("\n");
+                                        }
+                                    } else {
+                                        self.tcp_unx += 1;
+                                    }
+
+== net-init.c: both connects before either wait ==
+  1298:      * /proc/net/tcp dumps frame the run -- one table row per
+  1307:         static const char amsg[] = "veridian w24mc tcp a-data\n";
+  1318:                      "veridian-ldd guest: w24mc sock a=%d b=%d\n",
+  1333:                 fcntl(as, F_SETFL, fl | O_NONBLOCK);
+  1336:                 fcntl(bs, F_SETFL, fl | O_NONBLOCK);
+  1340:             if (connect(as, (const struct sockaddr *)&da,
+  1344:             if (connect(bs, (const struct sockaddr *)&db,
+  1349:                      "veridian-ldd guest: w24mc syn a-err=%d "
+  1358:             pra = wait_fd(as, POLLOUT, 30000);
+  1362:             prb = wait_fd(bs, POLLOUT, 30000);
+  1367:                      "veridian-ldd guest: w24mc both-open "
+  1372:                 mark("veridian-ldd guest: w24mc both-open=1\n");
+  1373:                 /* /proc/net/tcp while BOTH sessions are live --
+  1377:                     int af = open("/proc/net/tcp", O_RDONLY);
+  1380:                         ssize_t r = read(af, buf, sizeof buf - 1);
+  1384:                             mark("veridian-ldd guest: w24mc "
+  1385:                                  "tcpdump-both-open begin\n");
+  1392:                 rc = send(as, amsg, sizeof amsg - 1, 0);
+  1394:                          "veridian-ldd guest: w24mc a send "
+  1398:                 rc = send(bs, breq, sizeof breq - 1, 0);
+  1400:                          "veridian-ldd guest: w24mc b send "
+  1408:                 rc = recv_wait(as, arb, sizeof arb, 10000);
+  1410:                          "veridian-ldd guest: w24mc a recv "
+  1423:                              "veridian-ldd guest: w24mc a "
+  1430:                              "veridian-ldd guest: w24mc a "
+  1437:                 rc = shutdown(as, SHUT_WR);
+  1439:                          "veridian-ldd guest: w24mc a shutw "
+  1451:                         rc = recv_wait(bs, brb + bn,
+  1459:                                      "veridian-ldd guest: w24mc "
+  1470:                              "veridian-ldd guest: w24mc b rx "
+  1507:                              "veridian-ldd guest: w24mc b "
+  1521:                                  "veridian-ldd guest: w24mc b "
+  1529:                 rc = recv_wait(as, arb, sizeof arb, 10000);
+  1531:                          "veridian-ldd guest: w24mc a eof "
+  1540:                     int crc = close(bs);
+  1543:                              "veridian-ldd guest: w24mc b close "
+  1548:                     int crc = close(as);
+  1551:                              "veridian-ldd guest: w24mc a close "
+  1558:                     int af = open("/proc/net/tcp", O_RDONLY);
+  1561:                         ssize_t r = read(af, buf, sizeof buf - 1);
+  1565:                             mark("veridian-ldd guest: w24mc "
+  1573:                     close(as);
+  1575:                     close(bs);
+  1578:         mark("veridian-ldd guest: w24mc done\n");
+
+== impl-lane production scope (merge-base daf08698e..impl tip, first-parent) ==
+
+a121a83eb
+tools/linux-guest/src/net-init.c
+vmm_smoke/src/linux_leg.rs
+
+== impl-lane authored files (all paths) ==
+
+.gitignore
+624f57cca
+73ba1530b
+TRACK-U-NATIVE-USERLAND.md
+a121a83eb
+b4dbac0fe
+docs/tracku/W24_MULTI_CONN.md
+kernel/logs/solo-integration/w24-multi-conn.cmd.txt
+kernel/logs/w24-multi-conn/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w24-multi-conn/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w24_multi_conn.rs
+tools/linux-guest/src/net-init.c
+vmm_smoke/src/linux_leg.rs
+
+== rev-lane production scope (39e328f0a..HEAD -- must be EMPTY) ==
+(empty = clean)

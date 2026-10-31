@@ -1,0 +1,179 @@
+TIMESTAMP: 2026-10-02T15Z (UTC)
+RUNNER:    devin session devin-4adea499e88342af9bff6105a66c5398
+           (child of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ db3121b0e (the wave tip this
+           branch bases on -- "merge: rev/w16-pf-delivery ->
+           wave1/integration (END-admit union)")
+BRANCH:    rev/w17-producer-absence (base = db3121b0e; this
+           lane adds review files only)
+COMMITS:   this lane adds:
+           kernel/logs/rev-w17-producer-absence/
+           REVIEW-W17-PRODUCER-ABSENCE.md + six verbatim
+           evidence slices under kernel/logs/
+           rev-w17-producer-absence/*.log,
+           kernel/tests/r01a-host/src/
+           r_rev_w17_producer_absence.rs, this sidecar; lib.rs
+           END decl + sorted MODS admit (after
+           r_rev_w16_pf_delivery) + ROWS admit after the impl
+           row | w17-producer-absence |; TRACK-U END row
+           | w17-producer-absence-rev | (640 -> 641);
+           .gitignore +1 negation
+           !kernel/logs/rev-w17-producer-absence/**/*.log.
+           Zero kernel/src + shared/ + vmm_smoke + docs/tracku
+           bytes; read-only on production + lane files.
+VERDICT:   REVISE - 0c/0M/2m/2n (F-W17PA-REV-1..4)
+SCOPE:     hostile, read-only; every PR-226 claim re-derived
+           from committed artifacts: canonical carrier log
+           kernel/logs/w17-producer-absence/carrier-release
+           .host-smp1-m768.log sha256-pinned verbatim
+           (10e9f44862a17fbd9d47331a7a1850ff119389a71481f749f6e
+           473cfb65b776f, 222,209 lines -- both verified), the
+           drive-past chain verbatim and in order (x86/mm:
+           Checking user space page tables :194816 -> w17
+           rodata bound: 2048 ptdump warns -- rodata=off storm
+           :221897 -> w4 run done: exits=40925 :222188 -> w15
+           done: halt_entries=249 wake_deliveries=0
+           resumed_exits=249 park_polls=249 slot_drains=249
+           :222202 -> exiting; teardown via SYS_PROCESS_EXIT
+           :222209), the pre-fix evidence verbatim (probe
+           :149332 "ioremap: invalid physical address
+           83828e1900000000" inside the rip=0xffffffff81205f43
+           ud2 retry storm; probe3 exactly 2,002 "interrupt
+           inject slot occupied" -> w15 park bound: 2048 polls
+           without a deliverable vector if=1 -> w15 done:
+           halt_entries=1 ... park_polls=2048), the drain
+           cadence verbatim (w10 inject vec=0xec exits=29696
+           ok=1 :160469 committed during the HALT exit's own
+           service pass -> w4 guest halt after exits=29696
+           :160470 -> first-halt lapic/ioapic/task probes ->
+           resumed commits every ~3 exits), census counters
+           re-grepped (w8 msr w0x6e0 =2551 arms; w4 exception
+           vector=0x6 =64 bounded prints at rip=
+           0xffffffff812f3695; defer=0; zero w15 park bound;
+           zero invalid physical address; w17 task walk
+           :160515-160618 pid1 comm=swapper/0 state=0x2 in
+           msleep -- the probe_irq_on block the doc names).
+
+MECHANISM  both root-cause surfaces verbatim at merged truth:
+           (1) the rdmsr reply is a single site
+           (linux_leg.rs :6159-6181) -- v = msr_read_kind(msr)
+           over Efer/FsBase/GsBase/Apic/else-0, then
+           VCPU_REG_RAX = v, then unconditionally
+           VCPU_REG_RDX = 0 on every read kind including
+           Swallow/Unsupported; no second RAX-writing rdmsr
+           path exists (IO-in/CPUID arms correctly excluded);
+           the kernel SVM leg carries no guest-reply
+           synthesis on this path -- nothing analogous to
+           fix. (2) the park loop (linux_leg.rs :6682-6898)
+           carries TWO in-flight checks at merged truth:
+           w16-pf-delivery's top-of-loop arm (:6691-6694,
+           resume+break, no census) ahead of w15_park_service,
+           and the lane's W17 arm (:6712-6717, resume +
+           w15_slot_drains + halt_streak = 0) after it. The
+           flag is set only at the six door-commit sites
+           (:5163/:5266/:5298/:5387/:6802/:7136 -- none inside
+           the park service) and cleared on the next counted
+           exit's successful RIP read (:4674); consume-after-
+           commit and the one-per-pass door are untouched;
+           the outer 48-consecutive-halt bound plus the
+           per-exit flag clear bound every livelock shape.
+
+FINDINGS   F-W17PA-REV-1 (m): the reply SHAPE is overbroad --
+           RDX = 0 truncates the door's own 64-bit answers:
+           Lapic::read (consumer.rs :1177-1191) returns
+           (icr_hi << 32) | low for LAPIC_ICR 0x830 (the
+           model keeps icr_hi expressly to restore the pair),
+           tsc_deadline u64 for LAPIC_TSCD 0x6e0, apic_base
+           u64 for 0x1b; fs_base/gs_base are u64 shadows
+           (0xC000_0100/0101). For APIC the truncation is
+           pre-existing (the old "x2APIC MSRs are 32-bit"
+           comment was already wrong for ICR/TSCD); the lane
+           extends the wrong shape to FS/GS and codifies it
+           as doctrine ("every reply must also clear RDX").
+           Latent in the canonical run -- MMIO APIC driven,
+           FSGSBASE advertised -- but the stated invariant is
+           wrong: correct state is RDX = v >> 32.
+           F-W17PA-REV-2 (m): the lane's drain arm is dead
+           code at merged truth -- the w16-pf top-of-loop
+           check (bb2c79db6, merged into wave1 before w17's
+           merge) intercepts every entry-committed occupant
+           before w15_park_service, and nothing inside the
+           service commits injects, so the W17 arm's flag can
+           never transition between the two checks within one
+           iteration. At lane base a3c05eddd the top check
+           was absent, so the arm WAS reachable and
+           slot_drains=249 recorded honestly; at tip the same
+           parks resume one statement earlier: slot_drains
+           would print 0, drained parks record 0 polls, and
+           the halt_streak = 0 progress reset is dropped
+           (reopening the 48-consecutive-halt bound class for
+           exit-free ISR loops). Semantics preserved -- the
+           sibling arm performs the identical resume -- but
+           the lane's own arm + census are dead at tip.
+           F-W17PA-REV-3 (n): w17 task pid= prints the packed
+           (tgid << 32) | pid pair as one u64 --
+           pid=4294967297 for pid1, 8589934594 for kthreadd;
+           decode consistent (low word = pid; pid1's comm
+           swapper/0 is correct pre-exec) but the field name
+           lies and the doc does not disclose the packing.
+           F-W17PA-REV-4 (n): starvation-lane overlap is the
+           F-2 class recurring -- w17-inject-starvation is not
+           in tree at this base; the shared w15_inj_in_flight
+           flag + idempotent w15_resume_pending mean a second
+           resume-arm shadows rather than double-resumes; the
+           refusal census moved off the park pick post-drain
+           (defer=0 while the door still refuses 2,048x in
+           the storm region); pending preservation is
+           orthogonal (the drain takes no latches).
+           Falsifications that did NOT hold: (a) census
+           inflation -- resumed_exits counts post-resume
+           counted exits, not arm hits; (b) livelock -- the
+           flag clears on the next counted exit at :4674 and
+           the 48-streak bounds the worst case; (c)
+           double-commit -- the drain arm adds no
+           vm_inject_interrupt call; (d) WARN visibility --
+           exactly one ioremap line escaped before printk
+           deferred the rest; (e) bound-site identity --
+           probe4's interleaved rip=0xffffffff812f3695 storm
+           confirms the rodata bound fires at the named site.
+
+GATES      serial --lib suite (RUST_MIN_STACK=16777216, run
+           from /tmp with R01A_HOST_REPO_ROOT pinned): head
+           run at this branch (11 new tests in
+           r_rev_w17_producer_absence -- 8 green re-derivation
+           pins pass; the 3 defect_*_w17pa_* pins fail with
+           their named correct-state messages -- expected-red
+           by construction) + sorted FAILED diff vs a clean
+           worktree at db3121b0e (zero new red beyond the 3
+           named defects + classified drift). abi-freeze:
+           PASS. cargo check -p vmm_smoke --target
+           x86_64-unknown-none: Finished clean. rustfmt
+           +nightly-2026-09-02 on the authored pin file.
+
+EXPECTED-RED (classified, not chased):
+           - the ~400-460-pin census-literal drift class
+             pre-existing at tip (row/loc/user recounts,
+             frozen TRACK-U literals, loader arms) --
+             integrator-owned; this lane's +1 TRACK-U row
+             keeps the already-red rows-count pins in the
+             same class.
+           - this file joins no census table (no
+             current_value / expected_count / expected_str_len
+             / SUCCESSORS_SIZES literal -- matching
+             r_rev_w16_intx_isr.rs's shape) -> zero sibling
+             re-aims.
+           - the 3 defect_*_w17pa_* pins assert the CORRECT
+             state: red now by construction, green only when
+             a corr lane lands the named fix -- zero
+             downstream edits to review files.
+
+TAIL:      test result: FAILED. 8489 passed; 425 failed; 19
+           ignored; 0 measured; 0 filtered out; finished in
+           18.42s
+           (r_rev_w17_producer_absence filtered run: 11 tests
+           -- 8 green pins pass; the 3 defect_*_w17pa_* pins
+           fail with their named correct-state messages --
+           expected-red)
+           baseline worktree @db3121b0e: 8481 passed; 422
+           failed -- sorted FAILED diff: exactly +3, all
+           defect_*_w17pa_* (zero healed, zero collateral)

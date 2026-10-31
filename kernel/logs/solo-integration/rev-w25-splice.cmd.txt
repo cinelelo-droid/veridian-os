@@ -1,0 +1,102 @@
+TIMESTAMP: 2026-10-05T04:35:00+00:00
+RUNNER:    local paired r01a-host suite (base vs lane HEAD)
+BASE:      a46027d44 (the w25-splice merge tip == this lane's
+           base; detached worktree /tmp/wt-base-splice,
+           CARGO_TARGET_DIR=/tmp/w25sprev-base-target)
+BRANCH:    rev/w25-splice (PR base: wave1/integration)
+VERDICT:   REVISE -- 0 critical / 0 major / 1 minor / 5 notes.
+           The committed carrier + source re-derive every
+           substantive claim verbatim; six findings filed as
+           defect_* pins asserting FIXED states (expected-red
+           until a corr lane heals the impl surfaces).
+
+HOSTILE METHOD: every claim re-derived from the committed
+bytes, never from the lane's own report or pins -- the
+thirteen `w25sp` marks + `w25sp done` census re-extracted
+at the carrier's own line numbers and traced to emitter
+literals in w25-splice-init.c; door nrs 275/276/278/293 +
+SPLICE_F_* + the r9 arg6 convention re-checked against the
+x86_64 table; the emit-then-check ordering of all four
+abort-capable stages read line by line; the O_NONBLOCK
+state of every probe fd traced to its pipe2 callsite; the
+thirteen census arms audited at both uart scan sites
+(guards + dead-guard absence); the persona rebuilt
+byte-identical (init sha 0470964b...); the image/cpio
+non-determinism re-run twice and read against the sidecar
+disclosure; the merge window a46027d44^1..a46027d44
+enumerated file-by-file; the carrier negative-scanned for
+fail marks / vec=0xd / vec=0xe / panic-ish marks; the two
+garbled hush marks byte-compared against their literals.
+
+REVIEW INVOCATION (this lane's own gates):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<worktree> \
+    cargo test --manifest-path \
+    <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+  plus: rustfmt on the authored pin file only,
+  `bash tools/check-abi-freeze.sh`, and US-ASCII on all
+  authored surfaces.
+
+EVIDENCE: docs/reviews/REVIEW-W25-SPLICE.md;
+  kernel/logs/rev-w25-splice/{evidence-slices.log,
+  source-audit.log, suite-failed-diff.txt}; the carrier
+  itself at kernel/logs/w25-splice/carrier-release.
+  host-smp1-m768.log (sha256 8ee20fa0e181eb73fb57e56917
+  f9f5682ef19384fb3ec4ac0fa86242b0069ce2, 111,400 lines).
+
+FINDINGS (defect_* pins assert the FIXED states):
+  F-W25SP-REV-1 (m) ein/eou -EAGAIN cannot attribute to
+    SPLICE_F_NONBLOCK -- pfd minted `w25_pipe2(pfd,
+    O_NONBLOCK | W25_O_CLOEXEC)` on both ends (:241), so
+    flags=0 answers identically; fl=00000002 records the
+    word passed, not its effect. Both -EAGAIN calls ride
+    the O_NONBLOCK pipe (:323/:346).
+  F-W25SP-REV-2 (n) all four guarded stages emit the
+    counted mark BEFORE the fail check (pw :180<:184,
+    mnt :194<:199, mkf :225<:235, pip :243<:251) -- an
+    abort still posts census=1; the arm excludes only the
+    fail line.
+  F-W25SP-REV-3 (n) sidecar records `init.c (470 lines)` /
+    `uart.h (102 lines)`; committed files measure 499/114.
+  F-W25SP-REV-4 (n) sidecar claims `w25sp`/`w25iz` prefixes
+    unused elsewhere -- w25iz is w25-inotify's own hush
+    prefix (six emits in w25-inotify-init.c).
+  F-W25SP-REV-5 (n) sidecar folds w25fp into the "all-zero
+    fields" sibling censuses; the feed it cites (:107731,
+    gen=0) pairs with the NONZERO fileio census :111381
+    (img=1 stq=250), not the all-zero fifo :111388.
+  F-W25SP-REV-6 (n) two of three w25iz hush marks
+    byte-mangled on the wire (:43457 prhintk-omute rc=1w,
+    :44629 ver1idian) -- undisclosed on every record
+    surface; the mute's success proof rests on garbled
+    bytes.
+
+EXPECTED-RED (the paired FAILED-name diff):
+  r_rev_w25_splice::tests::defect_{m,n}_w25sp_rev{1..6}_*
+    x6 -- this lane's defect pins, expected-red by design
+    (assert FIXED states).
+
+GATES (verbatim tails):
+
+  paired r01a-host suite (FAILED-name diff in
+  kernel/logs/rev-w25-splice/suite-failed-diff.txt):
+  base: test result: FAILED. 10294 passed; 706 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 47.32s
+  head: test result: FAILED. 10311 passed; 712 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 46.75s
+  head-only newly-red: 6 tests
+  healed (base-red -> head-green): 0 tests
+
+  check-abi-freeze: PASS -- bound proof @ 50da743d9d5f
+  (2 drifted rows covered by 1 new marker; frozen surface
+  identical to committed manifest)
+
+  US-ASCII: authored surfaces (pin, review doc, sidecar,
+  evidence, audit, diff) all ASCII-verified.
+
+PAIRED ATTRIBUTION: the six defect_* reds are this lane's
+authored expected-red pins; zero unrelated new reds; zero
+healed.
+
+RESIDUALS: repo-wide CI is systemically red (billing
+block); the local gates above are the verification record.

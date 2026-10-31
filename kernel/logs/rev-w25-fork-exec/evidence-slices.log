@@ -1,0 +1,45 @@
+# rev-w25-fork-exec evidence slices -- verbatim extracts
+# carrier: kernel/logs/w25-fork-exec/carrier-release.host-smp1-m768.log
+# sha256: d8f2447b01a1ecca6a4866604a3e5e4e9550efee8b2bf56c2926b17c13eed910
+# lines: 86705
+# extracted 2026-10-04T18:25:52Z -- all byte ranges verbatim
+
+=== banner ===
+[guest] [    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+
+=== the w25fz hush trio + eight w25fx marks + census (doc-claimed line numbers, verified) ===
+30330:[guest] veridian-ldd guest: w25fz printk-mute rc=1
+31246:[guest] veridian-ldd guest: w25fz echo-off n/a
+32017:[guest] veridian-ldd guest: w25fz mounts=0
+32987:[guest] veridian-ldd guest: w25fx init pid=1 ppid=0
+34009:[guest] veridian-ldd guest: w25fx frk rc=374 pv=4369
+35381:[guest] veridian-ldd guest: w25fx cwr pid=374 ppid=1 ov=4369 cv=8738
+36828:[guest] veridian-ldd guest: w25fx exe pid=374 ppid=1 argc=3 aok=1 eok=1
+38039:[guest] veridian-ldd guest: w25fx wat rc=374 st=00005a00 ex=90
+38855:[guest] veridian-ldd guest: w25fx ech rc=-10
+39693:[guest] veridian-ldd guest: w25fx cow pv=4369
+41257:[guest] veridian-ldd guest: w25fx all frk=1 cwr=1 exe=1 wat=1 ech=1 cow=1 ok=1
+86694:[vmm_smoke] w25fx done: frk=1 cwr=1 exe=1 wat=1 ech=1 cow=1
+
+=== sibling ledgers + parked legs (no collision; honest zeros) ===
+86663:[vmm_smoke] w25 done: img=0 out=0 wsec=0 flush=0 wb=0 pat=0 serr=0
+86690:[vmm_smoke] w25 done: evt_w=0 evt_r=0 cnt_w=0 cnt_r=0 xslp_w=0 xslp_r=0 slp_en=0 slp_typ=0 s5_exits=none
+86691:[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+86692:[vmm_smoke] w25p done: pl=0 pc=0 ph=0 cx=0
+86693:[vmm_smoke] w25sig done: ins=0 snd=0 dlv=0 hdl=0 ret=0 seg=0
+86694:[vmm_smoke] w25fx done: frk=1 cwr=1 exe=1 wat=1 ech=1 cow=1
+
+=== fail-loud marks (absent -- negative check) ===
+
+=== fault signatures (each zero) ===
+Kernel panic                 0
+BUG:                         0
+Oops                         0
+general protection fault     0
+WARNING:                     0
+segfault at                  0
+
+=== teardown tail ===
+[vmm_smoke] w18 live nr=59 ip=0x401439 di=0x402173 si=0x4022e0 dx=0x4022c0 ax=0xffffffffffffffda hits=1
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

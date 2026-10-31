@@ -1,0 +1,61 @@
+=== bisect-noreserve.log (e820 reserve DISABLED -- probe wedge still fires) ===
+--- accepted probe arm (:12147) ---
+[vmm_smoke] vcpu_regs nrip write refused
+[VM] SYS_VCPU_REGS: vcpu regs op
+[vmm_smoke] vcpu_regs unallocated op refused
+[vmm_smoke] vm_inject_interrupt accepted vector=0x40
+[VM] SYS_VM_INJECT_INTERRUPT: capability-space check failed
+[vmm_smoke] vm_inject_interrupt refused on non-vm VM_DENIED
+[vmm_smoke] vcpu paused (ever_entered=true)
+--- wedge onset: exits=22 armed, first universal #PF at physmap+0x7000, every reflect refused ---
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w8 msr w0xc0000080=0x901
+[vmm_smoke] w15 efer sce armed exits=22
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] vmcs guest sregs: 1 door fields applied
+[HYP] VM-entry vmresume phys=0x2bf66000
+[HYP] VM-exit reason=0x1c qual=0x0 rip=0xffffffff812a0555 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] w7 entry image: efer=0xd01 entry_ctls=0x13fb cr0=0x80050033 cr4=0x20b0 cs.ar=0xa09b
+[SCHED] IPC_TIMEOUT_FIRED idx=8
+[vmm_smoke] w4 exit 15 p0=0x1c
+[vmm_smoke] w7 state cr0-pg: rip=0xffffffff812a0558 efer=0xd01 cr0=0x80050033 cr3=0x355c000 cr4=0x20b0 cs=0x10 cs.ar=0xa09b ss=0x0 ss.ar=0x1c000 tr=0x20 tr.ar=0x808b gdtr=0xffffffff8377e000/0x7f idtr=0xffffffff82c04000/0x1ff rsp=0xffffffff82c03f58 rflags=0x46
+[vmm_smoke] w7 seg es: sel=0x0 base=0x0 lim=0xffffffff ar=0x1c000
+[vmm_smoke] w7 seg cs: sel=0x10 base=0x0 lim=0xffffffff ar=0xa09b
+[vmm_smoke] w7 seg ss: sel=0x0 base=0x0 lim=0xffffffff ar=0x1c000
+[vmm_smoke] w7 seg ds: sel=0x0 base=0x0 lim=0xffffffff ar=0x1c000
+[vmm_smoke] w7 seg fs: sel=0x0 base=0x0 lim=0xffffffff ar=0x1c000
+[vmm_smoke] w7 seg gs: sel=0x0 base=0x0 lim=0xffffffff ar=0x1c000
+[vmm_smoke] w7 seg ldtr: sel=0x0 base=0x0 lim=0xffffffff ar=0x1c000
+[vmm_smoke] w7 seg tr: sel=0x20 base=0x0 lim=0xfff ar=0x808b
+[vmm_smoke] w9 timer rip=0xffffffff812a0558 if=0 n=1
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2bf66000
+[HYP] VM-exit reason=0x0 qual=0xffff888000007000 rip=0xffffffff834e374f -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w4 exception vector=0xe rip=0xffffffff834e374f bytes=0xf30xa50xe80xba0xd80xd10xfd0x8b0x350xcc0x150x2d0x00x8b0x50x26
+[vmm_smoke] w16 pfd rip=0xffffffff834e374f rsp=0xffffffff82c03f38 cpl=0 err=0x0
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[vmm_smoke] w16 ref v=0xe
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2bf66000
+[HYP] VM-exit reason=0x0 qual=0xffff888000007000 rip=0xffffffff834e374f -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w4 exception vector=0xe rip=0xffffffff834e374f bytes=0xf30xa50xe80xba0xd80xd10xfd0x8b0x350xcc0x150x2d0x00x8b0x50x26
+[vmm_smoke] w16 pfd rip=0xffffffff834e374f rsp=0xffffffff82c03f38 cpl=0 err=0x0
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[vmm_smoke] w16 ref v=0xe
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2bf66000
+[HYP] VM-exit reason=0x0 qual=0xffff888000007000 rip=0xffffffff834e374f -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w4 exception vector=0xe rip=0xffffffff834e374f bytes=0xf30xa50xe80xba0xd80xd10xfd0x8b0x350xcc0x150x2d0x00x8b0x50x26
+[vmm_smoke] w16 pfd rip=0xffffffff834e374f rsp=0xffffffff82c03f38 cpl=0 err=0x0
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[SCHED] IPC_TIMEOUT_FIRED idx=8
+[vmm_smoke] w16 ref v=0xe
+[vmm_smoke] w9 timer rip=0xffffffff834e374f if=0 n=2

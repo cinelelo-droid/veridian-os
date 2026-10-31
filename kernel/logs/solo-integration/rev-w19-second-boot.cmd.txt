@@ -1,0 +1,109 @@
+LANE: rev-w19-second-boot
+RUNNER: hostile independent review lane (read-only on impl
+        lane files; writes only its own review artifacts)
+SUBJECT: impl PR #263 (feat/w19-second-boot), merged
+        f6dcccba187f63495f39f01022c77105aae0b051 into
+        wave1/integration -- guest re-boots AND reaches
+        userspace a second AND third time after SYS_VM_RESET
+        commits; carrier log kernel/logs/w19-second-boot/
+        carrier-release.host-smp1-m768.log (130,277 lines,
+        sha256 7a0b9432f665b39cf66b1f9f0d8e2523164797e9c5053de
+        13c20c36da27c7210).
+
+METHOD: every load-bearing claim re-derived independently from
+        committed artifacts -- verbatim log lines, payload
+        bytes decoded from kernel/payloads/linux/bzImage, the
+        vmm_smoke/init diff, and the merge pair. Probe angles
+        per the lane brief: stage=userspace census semantics,
+        resets=2 vs door latch, delivery-fault cascade x86
+        correctness, scrubs=0 honesty, re-POST vs resume,
+        per-boot stage transitions, domain_stack_pages=16
+        arithmetic/attribution, diff scope.
+
+VERDICT: REVISE -- 0c/1M/2m/2n
+
+RE-DERIVED SOUND:
+  resets=2 real door commits (req/commit @8326 @16668, gen
+    1->2, tail reqs=2 triple=2 commit=2).
+  Userspace in boot 2 AND boot 3 INDEPENDENT of the census:
+    cpl=3 at rip=0x401000 (72185/114056), PID: 1 init x3,
+    banner x3.
+  Root cause byte-exact in bzImage: ltr 0f 00 d8 @+0xfd,
+    add [rax+2],rax 48 01 40 02 @+0x253, retfq 48 cb @+0x264,
+    pseudo-desc lim 0x2f base 0x10 @+0x9d9060 (boot-2 recompute
+    0xAD9070+0xAD9060=0x15B20D0), TSS byte5=0x89 @+0x9d9090 --
+    all in member page 2521, inside restored pages 1..2521.
+  Cascade semantics sound (carry-set {8,10..=14,17}, SDM
+    26.2.1.3 pairing, 4/8/16B gate model, triple->door bound).
+  scrubs=0 honest (zero vec==13 exits in the whole run).
+  domain_stack_pages=16 union honest at tip (33,800 B = 0x8408
+    verified; arm already 16 at the impl merge -- underrun
+    lane's fix; impl adds only its bound comment + stage_span
+    re-aim 3998->4001 for union demand 113).
+  Diff scope clean: 9 files, zero kernel/src/shared/tools.
+
+FINDINGS (defect_* pins assert the CORRECTED state, expected-red
+until corr):
+  F-W19SB-REV-1 (M): w19sb_walk indexes every page-table level
+    with the PARENT level's bits (12 + lvl * 9; sibling
+    w19_dump_walk uses 12 + 9*(level-1)) -- 0 w19sb va=
+    resolutions in 130,277 lines; gdt@LIN>PHYS= always
+    identity; every walk-dependent forensic (gdt@, retcs@,
+    va=, code=) dead; the doc's resolved-linear->physical
+    claims never occur in the committed artifact.
+  F-W19SB-REV-2 (m): stage=userspace is a tautology -- latch =
+    saw_hi && rip < 0x8000_0000 (fires on the re-entered stub
+    itself); saw_hi global monotone from boot 1, stage never
+    resets per commit; no CPL/ring-3 discriminator.
+  F-W19SB-REV-3 (m): doc/TRACK-U/sidecar claim boot 3 ran
+    panic -> triple -> reset commit; the log shows w19 bound:
+    triple past reset door at W17R_MAX_RESETS=2 -- no
+    req/commit n=3; the bound is never named.
+  F-W19SB-REV-4 (n): doc's cited probe lines (rip=0x100264,
+    gdtr=0x15b20d0, rip=0x1422f8) are uncommitted dev-run
+    output (0 hits in the canonical log); the register-form-
+    ltr byte-decode phrasing contradicts the code's own
+    page-0-hole admission (the gate is a selector+descriptor
+    signature).
+  F-W19SB-REV-5 (n): staged head=/ltrsite= print empty by
+    construction (member page 0 refused); tss@/stk=/retcs@
+    read linear addresses as GPA; doc's zero-cover
+    parenthetical names the kept authored spans rather than
+    the wiped gaps ([0,ZPAGE), [GDT+4K,ACPI), [ACPI+4K,
+    ACPI_BAND_END), [kernel_end,initrd_gpa), [initrd end,
+    ram_size)).
+
+EXPECTED-RED CLASSIFICATION
+  Lane-attributable (assert the corrected state, red until corr):
+    defect_M_w19sb_rev1_walk_index_level
+    defect_m_w19sb_rev2_userspace_latch_semantics
+    defect_m_w19sb_rev3_boot3_bound_unnamed
+    defect_n_w19sb_rev4_evidence_provenance
+    defect_n_w19sb_rev5_dead_probe_fields
+  Integrator-owned drift (not chased): sibling census-literal /
+  TRACK-U row re-aims carried by later merges -- the paired-diff
+  gate bounds this lane's red to exactly the five defect pins.
+
+GATES
+  1. serial host suite (run from /tmp):
+       cd /tmp && RUST_MIN_STACK=16777216 \
+         R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path \
+         <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+     Paired attribution: baseline FAILED-name list on the clean
+     merge-tip tree; HEAD run's sorted-name diff must add
+     exactly the five defect_* pins above.
+     RESULT: PASS -- base (08ea6073a detached worktree)
+       8784p/499f; HEAD 8792p/504f; sorted FAILED-name diff
+       adds exactly the five defect_* pins and nothing else.
+  2. tools/check-abi-freeze.sh -- PASS.
+  3. cargo check -p vmm_smoke --target x86_64-unknown-none --
+     clean (read-only lane; no vmm_smoke bytes touched).
+  4. rustfmt own pin file -- clean; US-ASCII on all authored
+     files.
+
+ARTIFACTS
+  kernel/logs/rev-w19-second-boot/REVIEW-W19-SECOND-BOOT.md
+  kernel/logs/rev-w19-second-boot/evidence-slices.log
+  kernel/tests/r01a-host/src/r_rev_w19_second_boot.rs
+  docs/tracku/REV_W19_SECOND_BOOT.md
+  kernel/logs/solo-integration/rev-w19-second-boot.cmd.txt

@@ -1,0 +1,51 @@
+TIMESTAMP: 2026-10-04T14:18:40Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: 5ed91b5c89da8a58aecd119270cba794cdd2511d
+SOURCE_HEAD: 559c50f929e4d29c615e37538c6831d595f3e8c9
+PREVIOUS_HEAD: 65708ec8efef666e97941256db78fc5fbd9875de
+BRANCH: feat/ext-vcpu-init
+HOST_CWD: /tmp
+HOST_COMMAND: RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree>
+cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+FOCUSED: same invocation with r_ext_vcpu_init, r_ext_smp_ipi,
+r_ext_vmcs_state and -- --nocapture; sequential per-worktree extractors.
+BASE_WORKTREE: /home/ubuntu/repos/veridian-os-vcpu-init-shell-base
+HEAD_WORKTREE: /home/ubuntu/repos/veridian-os
+BASE_RESULT: FAILED. 9724 passed; 644 failed; 19 ignored
+HEAD_RESULT: FAILED. 9714 passed; 661 failed; 19 ignored
+PAIR: LC_ALL=C sort -u and comm; 18 added; 1 healed; 643 shared.
+Four old review scopes moved ADDED -> SHARED; healed set unchanged.
+NEW_SHARED: TCP review's three expected-red fixed-state note pins, plus its
+f33dcba50..HEAD zero-production scope (base incoming shell loader/persona/
+pack/VMM, head also row 94). Four older review scope pins now reject loader
+provenance on base too: W24 DNS/HVC0/multi-conn and W25 block-write.
+INCOMING: W25 shell 7/0; TCP review 9/4; audit-31 8/2 on both sides.
+Audit TRACK-U literal 797 now sees base 800/head 801; old 4021 needle still
+red; both fixed-state census/sort defect pins remain green.
+SOURCE_EQ: kernel/shared/libveridian, carrier runner, INIT/VMCS engines and
+prior assertions unchanged from 65708ec8e; VMM differs from integration only
+by smp.solicit_warm. Incoming loader/persona/pack/report/pins/logs untouched.
+FORMAT: bash kernel/logs/ext-vcpu-init/check-format.sh; PASS.
+KERNEL: cargo check -p veridian-kernel --target x86_64-unknown-none; PASS.
+FEATURES: same check --features acpi,hypervisor-vmx,hypervisor-svm; PASS.
+VMM: cargo check -p vmm_smoke --target x86_64-unknown-none
+--features ext-smp-ipi and --features ext-smp-ipi,w22-virtio-console; PASS.
+CLIPPY: cargo clippy -p veridian-kernel --target x86_64-unknown-none;
+FAIL on both sides, shared/src/sched_gate.rs:21 redundant_comparisons.
+FREEZE: bash tools/check-abi-freeze.sh; FAIL on both sides;
+lost immutable marker ee1cbf3a. No guard or frozen record repair performed.
+FOCUSED_RESULT: INIT 7/0; SMP 10/1; VMCS 4/1; unchanged bookkeeping reds.
+All INIT/VMCS graph products match the preceding extraction.
+CFG: cargo rustc -p vmm_smoke --target x86_64-unknown-none
+--features ext-smp-ipi -- --print cfg; PASS, feature="ext-smp-ipi" only.
+No default features; incoming feed w22-virtio-console excluded by carrier cfg.
+CARRIER: not rerun for this composition; prior warm-INIT source/budget
+bounds retained. No new shell-persona runtime or AP userspace/AMD claim.
+NEVER_TOUCHED: prior assertions, receipts, SYS_VM_RESET contract,
+historical ledger rows and row 1-93 prose. Incoming evidence retained verbatim.
+NORMALIZATION: raw hashes retained; UTF-8 -> ASCII//TRANSLIT plus CRLF,
+trailing blank/EOF blank removal. Prior logs unchanged.
+ENVIRONMENT: initial baseline worktree creation hit disk capacity; removed
+four clean detached baseline worktrees created earlier by this session and
+re-created the new baseline successfully. Reported results are completed runs.
+PUBLICATION: pending; freeze PASS required before push.

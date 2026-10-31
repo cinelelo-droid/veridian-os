@@ -1,0 +1,36 @@
+[vmm_smoke] w18 live nr=59 ip=0x482b9d di=0x3cf6cd60 si=0x3cf6cce8 dx=0x3cf6cd38 ax=0xffffffffffffffda hits=9
+[vmm_smoke] w18 live nr=59 ip=0x482b9d di=0x3cf6c080 si=0x3cf6c0a8 dx=0x3cf6cfe8 ax=0xffffffffffffffda hits=1
+[vmm_smoke] w4 run done: exits=16293 guest_bytes=1713 unsupported_msrs=0
+[vmm_smoke] w11 done: mmio_logs=48 hpet_fired=0 ioapic_delivered=0 undecoded=0
+[vmm_smoke] w12 done: pit_edges=0 rtc_fires=0 rtc_seconds=202 pit_claimed=0 present=1 tx_chunks=0 tx_bytes=0 needs_reset=0 notify_pages=0
+[vmm_smoke] w13 done: pic_raises=0 pic_injects=0 pic_out=0 pic_spurious=0 pic_imr=0x0
+[vmm_smoke] w13 done: rx_delivered=0 rbr_reads=4 oe=0 irq_edges=0 inj4=0 armed=0
+[vmm_smoke] w14 echo done: rx_in=0 irq4=0 inj4=0 rx_rd=4 tx_echo=0 rx_lines=0 init_seen=0
+[vmm_smoke] w13 pci done: cf8_wr=908 cf8_rd=2 cfc_wr=109 cfc_rd=796 hb=85 blk=237 net=268 rng=223 absent=92 dis=0 mal=0 ro=14
+[vmm_smoke] w13 done: rng_present=1 rng_fills=0 rng_bytes=0 rng_needs_reset=0 rng_notify=0
+[vmm_smoke] w14 done: q_live=1 maps=1 bell=1 chains=1 empty=14295 in=1 out=0 flush=0 getid=0 other=0 rsec=8 wsec=0 ok=1 ioerr=0 irq=1 held=0 serr=0 rxq=0 reset=0
+[vmm_smoke] w15 blk: st=0xf bits=0xf trans=4 resets=0 fok=1 facc=0x130000200 offered=0x130000200 vlines=0
+[vmm_smoke] w14 blk done: cfg=209,28 bar=6,10 capwr=2 en=1 fm=0 vec=0x0,0x1,0xffff vprog=2 tblwr=10 tblrd=1 pba=0 dec=1,0,0,0 msi=1,0,0,0,0,0
+[vmm_smoke] w14 net done: cfg=228,40 bar=6,10 capwr=9 en=0 fm=0 vec=0xffff,0xffff,0x1 vprog=8 tblwr=47 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+[vmm_smoke] w14 rng done: cfg=200,23 bar=6,10 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+[vmm_smoke] w14 done: msi_delivered=1 msi_seen=1 latched=1 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+[vmm_smoke] w15 done: halt_entries=3934 wake_deliveries=1 resumed_exits=3934 park_polls=3959 slot_drains=3933
+[vmm_smoke] w15 done: kernel_hi=1 user_exits=962 init_exits=962 first_rip=0x40216f @exit=6167 last_rip=0x479363 exc_lines=16
+[vmm_smoke] w16 done: pf_exits=236
+[vmm_smoke] w16 done: window_exits=5
+[vmm_smoke] w16intx done: io_raise=16 io_out=0 io_dlv=0 pic_raise=0 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=15 defer=4 entered=752 lapic_eoi=0 iir_rd=498 deassert=0 noirq=10 wake=1 credit=3
+[vmm_smoke] w15 sys done: entries=6 returns=757 injected=752 efer_sce=1 esites=2 rsites=8 site_ovf=0
+[vmm_smoke] w15net done: cfg=228,40 io=57,113 dfeat=12 acc=4 st=13 dok=0 fok=2 qpgm=48 qen=0 vecw=30 isr=0 dcfg=6 qsel=39 qsz=12 noff=6 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0
+[vmm_smoke] w17 blk done: cfg=209,28 io=21,34 dfeat=12 acc=4 st=14 dok=1 fok=2 qpgm=19 qen=1 vecw=4 isr=0 dcfg=2 bell=1
+[vmm_smoke] w17 rng done: cfg=200,23 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
+[vmm_smoke] w17r done: reqs=0 kbd=0 cf9=0 triple=0 commit=0 defer=0 refused=0 gen=0 pending=0 script=0/90
+[vmm_smoke] w19sb done: resets=0 stage=none exits=16293 scrubs=0
+[vmm_smoke] w18 done: samples=14 slots=2 ovf=0
+[vmm_smoke] w18 nr=1 seen=1 done=1 err=0
+[vmm_smoke] w18 nr=59 seen=2 done=0 err=0
+[vmm_smoke] w18 first-ret nr=18446744073709551615 ip=0xffffffffffffffff ax=0xffffffffffffffff @exit=18446744073709551615
+[vmm_smoke] w18 err bound: band excl -ENOSYS entry stamp; real -ENOSYS completion unobservable live
+[vmm_smoke] w18 live nr=59 ip=0x482b9d di=0x3cf6cd60 si=0x3cf6cce8 dx=0x3cf6cd38 ax=0xffffffffffffffda hits=9
+[vmm_smoke] w18 live nr=59 ip=0x482b9d di=0x3cf6c080 si=0x3cf6c0a8 dx=0x3cf6cfe8 ax=0xffffffffffffffda hits=1
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

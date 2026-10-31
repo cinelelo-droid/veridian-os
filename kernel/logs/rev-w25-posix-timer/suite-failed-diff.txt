@@ -1,0 +1,42 @@
+rev-w25-posix-timer paired suite FAILED-set diff
+================================================
+
+Gate (verbatim, run from /tmp with fresh target dirs, sequential):
+  base: RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-base-w25-posix-timer \
+        CARGO_TARGET_DIR=/tmp/w25tm-r01a-base \
+        cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os-base-w25-posix-timer/kernel/tests/r01a-host/Cargo.toml \
+        --lib
+  head: RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-posix-timer \
+        CARGO_TARGET_DIR=/tmp/w25tm-r01a-target \
+        cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os-rev-w25-posix-timer/kernel/tests/r01a-host/Cargo.toml \
+        --lib
+
+BASE  (detached @ c48301e43, the reviewed tip):
+  test result: FAILED. 10552 passed; 767 failed; 19 ignored;
+  0 measured; 0 filtered out; finished in 51.81s
+
+HEAD  (rev/w25-posix-timer lane):
+  test result: FAILED. 10571 passed; 772 failed; 19 ignored;
+  0 measured; 0 filtered out; finished in 51.36s
+
+FAILED-set diff (sorted `failures:` lists, comm -13 / -23):
+
+  NEW in HEAD (+5, all this lane's expected-red defect pins):
+    r_rev_w25_posix_timer::tests::defect_m_w25tm_rev1_emit_before_check_everywhere
+    r_rev_w25_posix_timer::tests::defect_n_w25tm_rev2_window_phrasing_underestimates
+    r_rev_w25_posix_timer::tests::defect_n_w25tm_rev3_route2_siginfo_unverified
+    r_rev_w25_posix_timer::tests::defect_n_w25tm_rev4_stale_comments
+    r_rev_w25_posix_timer::tests::defect_n_w25tm_rev5_unexercised_surface_unnamed
+
+  REMOVED vs base: (none)
+
+Attribution: the +19 green are this lane's own passing tests
+(18 re-derivation pins + defect_n_w25tm_rev6_merge_heal_integrity
+which pins the already-healed state). The +5 red are exactly the
+review's open findings asserting FIXED states; all 767 pre-existing
+base reds (prior lanes' expected-red defect pins and in-flight
+state) unchanged -- zero foreign breakage.

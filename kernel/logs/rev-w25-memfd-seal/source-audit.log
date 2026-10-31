@@ -1,0 +1,58 @@
+# rev-w25-memfd-seal source audit -- adversarial re-derivation notes
+# All paths under the reviewed merge f5e418750 (parents abdd9f93c/ca32911c3).
+
+== emit-after-check audit (F-1): counted-mark emit sites vs their gates ==
+init.c :239-244  ini emit (literal ok=1) BEFORE :245 'if (pid != 1) park()' -- VIOLATION
+init.c :255-267  cre: cre_ok = fd >= 0; if (cre_ok) emit
+all other md stages (wrt/lrd/tr0/gs0/sl1/wep/trg/trs/sl2/gs1/map/reg/efl/cl): *_ok flag then if-branch emit
+init.c :506-509  all: 'ok = cre_ok && ...' computed BEFORE emit -- aggregate is honest
+me chain e_cre/e_wrt/e_lrd/e_gs0/e_cl gated; e_ok conjunction at :612 before :613 emit
+claims surfaces asserting 'every counted mark emits only after its rc check':
+66: * Emit discipline ("census arms emit AFTER rc check"): a
+67: * counted `w25md <stage>`/`w25me <stage>` mark is emitted
+69: * emits `w25md fail <stage>`/`w25me fail <stage>` instead --
+111: * lesson). Hush marks emit under the uncounted `w25nz`
+234:     * the mark emits unconditionally -- its own check is the
+
+== seal-scope audit (F-2): claims surfaces carrying 'memfd-only'/'self-sealed'/FMODE_MEMFD ==
+tools/linux-guest/src/w25-memfd-uart.h:41: * Seals are memfd-only: F_ADD_SEALS on a regular file answers
+tools/linux-guest/src/w25-memfd-uart.h:42: * -EINVAL (the fd lacks FMODE_MEMFD -- only a memfd_create
+tools/linux-guest/src/w25-memfd-init.c:45: *         -EINVAL -- seals are memfd-only (the shmem backing
+tools/linux-guest/src/w25-memfd-init.c:52: *         self-sealed, answering -EPERM instead. procfs
+tools/linux-guest/src/w25-memfd-init.c:451:    /* --- reg leg: seals are memfd-only -----------------------
+tools/linux-guest/src/w25-memfd-init.c:457:     * self-sealed, answering -EPERM instead. procfs hands
+docs/tracku/W25_MEMFD_SEAL.md:93:               -EINVAL -- seals are memfd-only (the shmem
+docs/tracku/W25_MEMFD_SEAL.md:98:               seal-capable but self-sealed, answering -EPERM;
+kernel/logs/solo-integration/w25-memfd-seal.cmd.txt:138:  -EINVAL verbatim (memfd-only); efl unknown flag
+kernel/logs/solo-integration/w25-memfd-seal.cmd.txt:184:     shmem inode itself -- seal-capable but self-sealed,
+kernel/logs/solo-integration/w25-memfd-seal.cmd.txt:188:     takes the -EINVAL door -- seals are memfd-only.
+kernel/tests/r01a-host/src/r_w25_memfd_seal.rs:29://! memfd-only) -> memfd_create unknown flag bit -EINVAL ->
+TRACK-U-NATIVE-USERLAND.md:1286:| w25-memfd-seal | `feat/w25-memfd-seal` | `w25-memfd-seal: x1` | `docs/tracku/W25_MEMFD_SEAL.md` -- the FIRST memfd_create + file-sealing end-to-end in the guest (branched off `origin/wave1/integration` tip `123dc87c0`; every prior file lane proved real filesystem paths -- ext2 mount, fileio persist, mmap faults -- but the anonymous-file door `memfd_create` nr 319 + `F_ADD_SEALS`/`F_GET_SEALS` fcntl on a real shmem inode was never exercised). Lane verdict PASS -- a real kernel object (shmem inode) carries a real sealing contract enforced by the guest kernel. Persona (`tools/linux-guest/src/w25-memfd-init.c`, `-nostdlib` static init over the shared `w25-proc-uart.h` door + lane-local `w25-memfd-uart.h`; pack `tools/linux-guest/pack-w25-memfd-initramfs.sh`, standalone newc cpio, no busybox) walks: `memfd_create("w25mf", MFD_CLOEXEC|MFD_ALLOW_SEALING)` fd=3 -> write payload -> lseek/read byte-exact -> the pre-seal truncate bound (grow 8192 + shrink back rc=0, bytes intact) -> `F_GET_SEALS`==0 -> `F_ADD_SEALS` WRITE|SHRINK|GROW|SEAL (0x0f) -> write() -EPERM, ftruncate grow -EPERM, ftruncate shrink -EPERM, second `F_ADD_SEALS` -EPERM (F_SEAL_SEAL closed the door on itself) -> `F_GET_SEALS`==15 -> mmap PROT_READ|MAP_PRIVATE byte-exact -> `F_ADD_SEALS` on a non-shmem regular file (`/proc/sys/kernel/printk`, O_WRONLY) -EINVAL (seals are memfd-only -- the initramfs rootfs is tmpfs so a '/'-created file would itself be a self-sealed shmem inode answering -EPERM) -> `memfd_create` unknown flag -EINVAL -> close -> a second memfd `w25mx` proving a fresh inode (distinct content, st_ino differs, `F_GET_SEALS`==0 -- seals never leak). Two brief-verbatim deviations disclosed (namespace + flags literals contradict kernel truth): wire prefixes ride `w25md`/`w25me` -- the dispatch pair `w25mf`/`w25mx` is w25-mount-fs's counted marks + hush prefix (memfd NAME strings stay `w25mf`/`w25mx`, inode-internal); create flags = 0x3 -- `MFD_CLOEXEC` alone (0x1) births the file F_SEAL_SEAL'd and the mandated birth-0-then-add lifecycle cannot exist. Emit-after-check on every counted stage; aborts ride `w25md fail <stage>`/`w25me fail <stage>` (the `fail` token makes needle aliasing structurally impossible -- zero fail guards); the -ENOSYS honest bound is `fail cre` + park (never hit -- guest kernel carries `__x64_sys_memfd_create`). Census machinery `vmm_smoke/src/linux_leg.rs` (test domain): 17 `w25md` + 6 `w25me` counters x2 arm sites (THR-line + tail-flush) + `w25md done:`/`w25me done:` prints appended as the chronological tail after `w25tm done:` -- ZERO kernel/src/shared/libveridian bytes. | host pins `kernel/tests/r01a-host/src/r_w25_memfd_seal.rs` (+`pub mod r_w25_memfd_seal;` at lib.rs END, sorted MODS insert after `r_w25_inotify` + sorted ROWS insert after `\| w25-inotify-rev \|`) -- machinery needles + persona/uart/pack needles + verbatim carrier proof (marks + field decodes + zero aborts + wire order) + census field-exact + stage_span re-aim + docs/sidecar/bookkeeping + US-ASCII; 8 tests | Re-aim (w25-memfd-seal): TRACK-U +1 END row; lib.rs x3 (sorted MODS/ROWS + END decl append) + loader arm live recount; `.gitignore` +2 negations `!kernel/logs/w25-memfd-seal/**/*.{log,txt}`; `init/src/loader.rs` stage_span `limit:` re-aimed to the lane's FEATURED union ELF re-measure (agent.ld-linked, readelf per-segment page-span + 16 stack + DDENV) with `/* Re-aim (w25-memfd-seal, FEATURED re-measure): ... */` appended to the prov chain; persona .c + uart.h + pack script + pin + doc + sidecar + log authored -- ZERO kernel/src/shared bytes | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib` (paired base-vs-HEAD) + `bash tools/check-abi-freeze.sh` + `cargo build -p vmm_smoke` + gcc persona rebuild + rustfmt own files + US-ASCII -- verbatim tails in `kernel/logs/solo-integration/w25-memfd-seal.cmd.txt`; carrier `kernel/logs/w25-memfd-seal/carrier-release.host-smp1-m768.log`; CI billing-red: tcg-boot-smoke systemic billing red, identical on merged siblings; PR base wave1/integration |
+
+== upstream check order (mm/memfd.c, re-derived): memfd_add_seals ==
+  1. !(file->f_mode & FMODE_WRITE) -> -EPERM   (fires on ANY file, before seals are read)
+  2. seals & ~F_ALL_SEALS          -> -EINVAL
+  3. memfd_file_seals_ptr NULL     -> -EINVAL   (NULL iff inode is not shmem/hugetlbfs)
+  4. *file_seals & F_SEAL_SEAL     -> -EPERM
+consequences: a '/'-tmpfs regular file is born seals=0 and a WRITABLE fd ACCEPTS F_ADD_SEALS
+(rc=0); run-1's 'w25md fail reg rc=-1' is consistent only with the FMODE_WRITE door (a
+read-only fd) -- it does NOT prove self-sealing. procfs non-shmem inode -> genuine -EINVAL.
+
+== sidecar stale figure (F-3): recorded 11624 bytes vs measured ==
+rebuilt init size (sha256 ecdf2672...): 11608
+
+== foreign-census claim (F-4): 'every foreign w25 census printed all-zero fields' ==
+123882:[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+123886:[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=18446744073709551615 rdn=18446744073709551615 stt=18446744073709551615 stz=18446744073709551615 den=18446744073709551615 dnn=18446744073709551615 dh=18446744073709551615 dw=18446744073709551615 r2=18446744073709551615 r2n=18446744073709551615 cmp=18446744073709551615 umn=18446744073709551615 post=18446744073709551615 fin=18446744073709551615 marks=0 pw=18446744073709551615 p1s=18446744073709551615 p1z=18446744073709551615 img=0 part=0 sbm=0 fsec=0
+123887:[vmm_smoke] w25fp done: img=0 gen=0 stq=250 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+123888:[vmm_smoke] w25fm done: img=0 gen=0 stq=125 mnt=0 map=0 wrt=0 syn=0 fsy=0 dsy=0 prv=0 bus=0 vrd=0 ok=0 mk=0 wf=0 vf=0 bksec=none bkref=0 bkp=0
+123894:[vmm_smoke] w25fp done: ini=0 pw=0 mnt=0 mkn=0 stt=0 frk=0 chk=0 opw=0 wrr=0 nbr=0 nbb=0 pol=0 b2a=0 rep=0 all=0 orw=0 ord=0 rdd=0 o2w=0 w2r=0
+(w25mf = -1 sentinel fill; w25rtc/w25fp/w25fm = platform counters -- not all-zero)
+
+== unexercised surface (F-5): named nowhere in the doc ==
+none named
+
+== rebuild determinism ==
+init  sha256 ecdf26727f439bd0d24f7152c1fa63330b3ab36701075163dc53ad01b6a9823a (byte-identical)
+cpio  sha256 c46b94f6e537493e58e64bdf196cfec2d5419abd977beb643880baec6a9a439e (byte-identical)
+ELF   sha256 ae3e0409fa3870fb7a8097ae6483ef5ae85ec93cd3c9065fbbe8ad16ef50e79d (byte-identical; 0x74000->116 + 0xdd20->14 + 0xa970->11 = 141 PT_LOAD; demand 158; live limit 4046)

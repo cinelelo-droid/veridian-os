@@ -1,0 +1,31 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/crates/microtensor-core/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/roottask/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/provider_svc/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/roottask_exit/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/ipc_timeout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/ipc_copyout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/vmm_smoke/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/tcg_driver/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+    Checking vmm_smoke v0.1.0 (/home/ubuntu/repos/veridian-os/vmm_smoke)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.68s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

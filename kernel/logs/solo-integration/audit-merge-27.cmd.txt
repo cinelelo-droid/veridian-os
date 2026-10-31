@@ -1,0 +1,260 @@
+TIMESTAMP: 2026-10-04T01:25:00Z
+BASE: d0b247ba0 (audit-merge-26 landing tip; feat/audit-merge-27
+  branched at origin/wave1/integration tip 867556ad8; the
+  paired-diff base is the window base itself)
+BRANCH: feat/audit-merge-27 (wave1 line)
+VERDICT: 0c/0M/1m/3n
+WINDOW: d0b247ba0..867556ad8 first-parent -- 19 commits:
+  8 merge commits + 11 non-merge lane commits on the spine,
+  plus 3 adopted lane-side fusions visible via second-parent
+  edges (b41958028 via 2e7d60435, 99edf8e52 via 46237b725,
+  108a4b15d via 7907df269) -- 11 merges audited in total.
+  First-parent in landing order:
+  6cea376ba/6c08b0e05 (rev-w24-http-fetch + corr-w24-http-fetch
+    fast-forward landings of the post-window AM26 absorb),
+  2e7d60435 (feat/audit-merge-26 over P1 6c08b0e05 -- the
+    prior audit's landing; union-complete incl. the adopted
+    b41958028 fusion),
+  b738f8dc5 (feat/w21-cf9-reset impl c1b5b8560 -- union
+    complete; loader stage_span re-aim 4010->4014 carried +8
+    loader lines in-window),
+  f0dd1563e (feat/w24-guest-tick STALE-BASE -- lane cut at
+    1822e413f, unioned against b738f8dc5 five merges later;
+    semantic union verified complete, admit-position artifact
+    healed n-AM27-1),
+  949063eeb (rev/w21-cf9-reset landing -- union complete,
+    review surface byte-identical),
+  77e53407b/9cda4952a (corr-w21-cf9-reset close+sidecar
+    fast-forwards),
+  6e2183013 (rev/w24-guest-tick landing -- union complete),
+  855ecb1b0 (feat/w24-ap-bringup-bound landing -- union
+    complete),
+  806d92d62/50bc5a094 (rev-w24-ap-bringup-bound lane commits),
+  46237b725 (lane-side fusion: wave1/integration INTO
+    rev/w24-ap-bringup-bound, adopting 99edf8e52's
+    corr-w24-guest-tick union on the second-parent edge),
+  4e48d4cd3/6d46253f5 (corr-w24-ap-bringup-bound close+sidecar),
+  7907df269 (lane-side fusion: wave1/integration INTO
+    corr/w24-ap-bringup-bound, adopting 108a4b15d's
+    w24-http-complete union on the second-parent edge),
+  867556ad8 (post-pair fusion note -- tip).
+SCOPE: docs/audits/AUDIT-MERGE-27.md +
+  kernel/tests/r01a-host/src/r_audit_merge_27.rs + lib.rs
+  admits (MODS sorted insert after "r_audit_merge26", ROWS
+  sorted insert after the audit-merge-26 ledger member, END
+  decl block after the prior END, Re-aim (audit-merge-27) x3)
+  + TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-27 |,
+  753 -> 754) + this sidecar.
+  HEALS AUTHORED (integrator-owned, in-branch, narrated -- 4
+  heal marks):
+  1. r_w24_guest_tick MODS admit moved to sorted position
+     (stale-base union artifact, n-AM27-1);
+  2. | w24-guest-tick | + | w24-guest-tick-rev | ROWS pair
+     moved to sorted position (same artifact);
+  3. "init/src/loader.rs" => 5_009 -> 5_032 census arm re-aimed
+     to live recount (m-AM24-2 carry / m-AM27-1).
+  ZERO bytes to kernel/src, shared/, vmm_smoke, init/, tools/
+  production surfaces (pin/test-assertion surfaces only).
+
+FINDINGS:
+#   m-AM27-1 (m, m-AM24-2 carry-forward, HEALED) -- the
+#     defect-fenced loader census arm still read => 5_009 at
+#     the audited tip while live was 5,032 (+23: +15 pre-window
+#     drift + 8 in-window via c1b5b8560's stage_span re-aim).
+#     Re-aimed to 5_032 with narration; the honest side effect
+#     is defect_am12_1_dup_loader_arm going green (its arm==live
+#     clause now holds); defect_am24_2_loader_arm_unreaimed
+#     stays red on its frozen live==5_016 clause -- assertions
+#     never edited.
+#   n-AM27-1 (n, HEALED) -- w24-guest-tick's MODS/ROWS admits
+#     unioned into unsorted position at stale-base merge
+#     f0dd1563e; position artifact only (successor_admits is a
+#     membership check); sorted in-branch.
+#   n-AM27-2 (n) -- reversed-orientation adoption repeated:
+#     lane-side fusions 46237b725/7907df269 thread the
+#     first-parent spine while 99edf8e52/108a4b15d enter via
+#     second-parent edges; unions verified on the result's own
+#     terms, zero drops.
+#   n-AM27-3 (n) -- marker roster +1 (221 -> 222): a committed
+#     rev evidence file carries a ======= banner line --
+#     committed lane evidence, not residue; every contested
+#     file marker-free at every merge and at tip.
+#
+#   Verified claims (re-derived this lane):
+#   * Union completeness proven at every contested junction --
+#     every parent-added line vs merge base appears in the
+#     result, zero drops at all 11 merges.
+#   * Special-attention f0dd1563e deep dive: linux_leg.rs
+#     carries the tick comparator block (W24_DUE_GRACE_TSC /
+#     W24_ARMED_PARK_TSC / w24_apolls / deadline_armed call
+#     site) AND the http :80 peer AND W17R_CF9_PORT doors AND
+#     the w23 inj trace AND smp_entry GpaRec;256 -- no silent
+#     drop; post-build.sh stages BOTH usr/bin/cf9rst and
+#     usr/bin/tick-probe; the init overlay tickprobe gate
+#     intact; consumer.rs guest_tsc/tsc_deadline/deadline_armed
+#     live (lane-side only, no union needed).
+#   * TRACK-U |-row walk: 740 base -> 753 tip (+13 lane rows,
+#     one END row each, chronological) -> 754 with this lane.
+#   * lib.rs pub-mod census 958 -> 971 -> 972 with this lane;
+#     zero duplicate decl lines (the iommu cfg-exclusive pair
+#     legit); END-decl chronology intact.
+#   * Review-surface discipline: REVIEW-W24-HTTP-FETCH x8 /
+#     REVIEW-W21-CF9-RESET x5 / REVIEW-W24-GUEST-TICK x4 /
+#     REVIEW-W24-AP-BRINGUP-BOUND x4 CLOSED counts unchanged;
+#     docs byte-identical except append-only corr addenda; the
+#     one subtraction is corr-w24-http-fetch's lane-authored
+#     .gitignore comment re-narration (PARTIAL honesty).
+#   * 21 in-window defect_* pins verbatim and green at tip
+#     (real corr fixes; zero assertion edits).
+#   * .gitignore negations consistent: every in-window negation
+#     has committed logs under it.
+#   * Live recounts at landing: TRACK-U rows 754; init/src
+#     7_143; users 129; disjunct 38; terminator 59; loader arm
+#     singleton at live 5_032 post-heal.
+#   * Heal censuses at tip: audit-17..audit-26 pinned counts
+#     hold; this lane authored 4 heal marks.
+#
+#   Sidecar header-shape note: four window sidecars lead with
+#   their own banner instead of a bare TIMESTAMP line
+#   (w21-cf9-reset's corr-authored CORRECTED note,
+#   w24-guest-tick's verbatim carrier invocation,
+#   w24-ap-bringup-bound's LANE banner, rev-w24-ap-bringup-bound's
+#   review header) -- observed-consistency, not a defect.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl plus the in-window superseded literals named
+  in the paired attribution below -- classified, not chased.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  Base: clean worktree /tmp/am27-base @d0b247ba0 --
+    9,197 passed / 551 failed / 19 ignored.
+  Tip: worktree /tmp/am27-tip @867556ad8 --
+    9,325 passed / 569 failed / 19 ignored.
+  comm -23 (base-red -> tip-green):
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      -- head-relative self-purity pin settled (the
+      origin/wave1/integration..HEAD prod diff is empty once
+      HEAD sits at the remote tip).
+  comm -13 (base-green -> tip-red): 19, all sanctioned --
+    superseded-literal x4:
+      r_w24_virtio_rng::stage_span_reaimed_for_featured_demand
+        (limit:4010 ledger superseded by 4014),
+      r_rev_w24_virtio_rng::source_needles_audit
+        (limit:4010 needle superseded),
+      r_rev_w15_exception_delivery::gmap_overflow_rederived
+        (GpaRec;64 -> ;256 at c1b5b8560),
+      r_corr_w15_exception_delivery::corr_rev1_gmap_drop_counted
+        (same),
+    frozen site census x3:
+      r_rev_w14_console_echo::same_arm_zero_doors_and_pacing_rederived
+        (queue_staged sites 9 -> 11),
+      r_rev_w21_console_open::staged_door_gate_and_fifo_rederived
+        (==9 frozen),
+      r_corr_w21_console_open::corr_rev3_transient_rdai_window_closed
+        (feed gates 10 -> 12),
+    head-relative self-purity / authored-bytes x7:
+      r_corr_w21_cf9_reset::corr_scope_is_test_domain,
+      r_corr_w24_http_fetch::corr_scope_is_test_domain,
+      r_corr_w24_guest_tick::corr_scope_is_test_domain,
+      r_corr_w24_ap_bringup_bound::corr_scope_is_test_domain
+        (merge-base..HEAD diffs non-empty past lane truth),
+      r_corr_w24_guest_tick::corr_rev4_authored_bytes_ascii
+        (diff-count (1,1) collapses at tip),
+      r_rev_w24_http_fetch::zero_production_bytes,
+      r_rev_w24_guest_tick::impl_scope_and_zero_rev_production_bytes,
+      r_rev_w24_ap_bringup_bound::impl_scope_zero_production_bytes
+        (first-parent walks now carry later lanes' bytes),
+    hard END assert x1:
+      r_w24_http_complete::sorted_admit_positions
+        (r_corr_w24_ap_bringup_bound appended after it --
+        declared by its own row),
+    prior-audit frozen tip truth x3:
+      r_audit_merge26::merge_unions_verified (742/960/7_135
+        superseded),
+      r_audit_merge26::sanctioned_supersessions_honest
+        (limit:4010 superseded),
+      r_audit_merge26::defect_states_verbatim (=> 5_009 +
+        live 5_024 both superseded).
+    (Note: head-relative count folded to 7 above because the
+      three impl_scope_* pins and four corr_scope_* pins share
+      the class; the 19-name roster is verbatim.)
+  defect_am24_2_loader_arm_unreaimed remains red by design at
+    tip AND post-heal (frozen live==5_016 clause); the arm
+    itself was healed 5_009 -> 5_032 (m-AM27-1).
+
+GATES:
+# Gate 1 -- serial suite (r01a-host --lib, this lane's module)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+#     --lib r_audit_merge_27
+#
+#   Verbatim tail (post-sidecar run):
+#
+#   running 8 tests
+#   test r_audit_merge_27::tests::merge_survival_table ... ok
+#   test r_audit_merge_27::tests::sanctioned_supersessions_honest ... ok
+#   test r_audit_merge_27::tests::defect_states_verbatim ... ok
+#   test r_audit_merge_27::tests::lane_bookkeeping ... ok
+#   test r_audit_merge_27::tests::fusions_and_ff_landings_verified ... ok
+#   test r_audit_merge_27::tests::heals_and_dedup_honest ... ok
+#   test r_audit_merge_27::tests::window_lanes_admitted ... ok
+#   test r_audit_merge_27::tests::merge_unions_verified ... ok
+#
+#   test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured;
+#     9913 filtered out; finished in 0.39s
+#
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#
+#   Verbatim tail:
+#   PASS (bound proof @ 50da743d9d5f) (amendment-backed drift):
+#     2 drifted row(s) covered by 1 new marker(s)
+#   PASS: no manifest-touching commits since latest gated
+#     manifest commit 50da743d9d5f -- provenance walk empty
+#   PASS: frozen surface identical to committed manifest
+#     (regen provenance verified)
+#
+# Gate 3 -- vmm_smoke bare-metal check
+#
+#   VMM_SMOKE_FEATURES=w22-virtio-console cargo check -p
+#     vmm_smoke --target x86_64-unknown-none --release
+#     (in-tree, nightly-2026-09-02)
+#
+#   Verbatim tail:
+#   Finished `release` profile [optimized] target(s) in 16.19s
+#
+# Gate 4 -- rustfmt on authored rust (pin file only, nightly)
+#
+#   rustfmt +nightly-2026-09-02 --edition 2021 \
+#     kernel/tests/r01a-host/src/r_audit_merge_27.rs
+#
+# Gate 5 -- US-ASCII (own authored files + own regions)
+#
+#   LC_ALL=C grep -nP '[^\x00-\x7F]' over docs/audits/
+#   AUDIT-MERGE-27.md, r_audit_merge_27.rs, the TRACK-U
+#   addition, the lib.rs admit regions, and this sidecar --
+#   all empty. (Pre-existing non-ASCII rows earlier in
+#   TRACK-U are inherited, not authored here.)
+
+# Whole-suite FAILED-diff (base d0b247ba0 -> window tip
+#   867556ad8 -> this lane's tree, paired runs from /tmp):
+#   BASE  d0b247ba0: 9,197 passed; 551 failed; 19 ignored
+#   TIP   867556ad8: 9,325 passed; 569 failed; 19 ignored
+#   LANE  (post-deliverables): 9,333 passed; 569 failed;
+#     19 ignored (9,921 tests).
+#   Sorted-name paired diff base -> tip: +19 tip-only reds,
+#   all sanctioned classes (superseded-literal x4, frozen site
+#   census x3, head-relative x7, hard END assert x1, prior-
+#   audit frozen tip truth x3); 1 base-red green at tip
+#   (r_rev_w20_pdptr_shadow head-relative settle).
+#   Lane vs tip: +1 = own lane_bookkeeping (red only until
+#   this sidecar commits, then green) and -1 =
+#   r_audit_merge12_w1::defect_am12_1_dup_loader_arm honestly
+#   dissolved by the m-AM27-1 arm heal (its arm==live clause
+#   now holds; assertions untouched).
+#   defect_am24_2 stays red by design post-heal.

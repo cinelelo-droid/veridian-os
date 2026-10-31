@@ -1,0 +1,129 @@
+# rev-w25-splice -- source audit transcript
+# every check re-derived on this tree @a46027d44
+
+## A. emit-then-check ordering (tools/linux-guest/src/w25-splice-init.c)
+#    -- every guarded stage's counted mark emits BEFORE its fail check (F-2)
+-- pw: `w25sp pw tries=` emit precedes `if (!pw_ok)` -> `pw fail`
+180:    w25_ln_str(&ln, "veridian-ldd guest: w25sp pw tries=");
+183:    if (!pw_ok) {
+184:        w25_mark("veridian-ldd guest: w25sp pw fail\n");
+-- mnt: `w25sp mnt rc=` emit precedes `if (!mnt_ok)` -> `mnt fail`
+194:    w25_ln_str(&ln, "veridian-ldd guest: w25sp mnt rc=");
+198:    if (!mnt_ok) {
+199:        w25_mark("veridian-ldd guest: w25sp mnt fail\n");
+-- mkf: `w25sp mkf sfd=` emit precedes `if (!mkf_ok)` -> `mkf fail`
+225:    w25_ln_str(&ln, "veridian-ldd guest: w25sp mkf sfd=");
+234:    if (!mkf_ok) {
+235:        w25_mark("veridian-ldd guest: w25sp mkf fail\n");
+-- pip: `w25sp pip rc=` emit precedes `if (!pip_ok)` -> `pip fail`
+243:    w25_ln_str(&ln, "veridian-ldd guest: w25sp pip rc=");
+250:    if (!pip_ok) {
+251:        w25_mark("veridian-ldd guest: w25sp pip fail\n");
+
+## B. the O_NONBLOCK confound (F-1 evidence)
+#    -- the probe pipe's ends are nonblocking file descriptions;
+#       flags=0 would answer -EAGAIN identically.
+241:    prc = w25_pipe2(pfd, O_NONBLOCK | W25_O_CLOEXEC);
+243:    w25_ln_str(&ln, "veridian-ldd guest: w25sp pip rc=");
+# ein: pipe->fd on the drained O_NONBLOCK pfd[0]:
+323:    eirc = w25_splice(pfd[0], (long *)0, (int)dfd, (long *)0, 64,
+324:                      W25_SPLICE_F_NONBLOCK);
+325:    ein_ok = eirc == -W25_EAGAIN;
+# eou: fd->pipe on the write()-packed O_NONBLOCK pfd[1]:
+340:        last = w25_write(pfd[1], sp_pat, 4096);   /* fill loop relies on O_NONBLOCK */
+346:    eorc = w25_splice((int)sfd, &zero_off, pfd[1], (long *)0, 64,
+347:                      W25_SPLICE_F_NONBLOCK);
+355:    eou_ok = fill >= 4096 && eorc == -W25_EAGAIN && drn == fill;
+# fl= records the word passed (00000002), never its effect:
+329:    w25_ln_hex8(&ln, W25_SPLICE_F_NONBLOCK);
+361:    w25_ln_hex8(&ln, W25_SPLICE_F_NONBLOCK);
+# all three pipe2 callsites mint O_NONBLOCK pairs (no blocking probe pair exists):
+241,415,416:  w25_pipe2(pfd|tfa|tfb, O_NONBLOCK | W25_O_CLOEXEC)
+
+## C. doc claims under audit (docs/tracku/W25_SPLICE.md)
+7:the `SPLICE_F_NONBLOCK` pair answers `-EAGAIN` in both directions
+73:and the tail-flush mirror (`w25sp <stage> ` needles; exactly the four
+74:abort-capable stages -- pw/mnt/mkf/pip, the four real fail marks --
+75:carry `<stage> fail` exclusions so an abort mark can never count as
+76:its stage; no dead guards, the rev-w25-inotify (n) exclusion-drift
+
+## D. sidecar claims under audit (kernel/logs/solo-integration/w25-splice.cmd.txt)
+74:PERSONA:   tools/linux-guest/src/w25-splice-init.c (470 lines)
+78:  door:    tools/linux-guest/src/w25-splice-uart.h (102 lines)
+#    vs committed bytes: init.c = 499 lines, uart.h = 114 lines (F-3)
+128:  served sibling censuses stay byte-identical in shape (w25fp/w25in/
+129:  w25ss all-zero fields); the `w25sp`/`w25iz` prefixes are unused
+130:  elsewhere (collision-checked at authoring, repo-wide grep).
+#    F-4: w25iz IS used elsewhere -- w25-inotify-init.c emits it x6:
+tools/linux-guest/src/w25-inotify-init.c:27,51,65,78,82,87 -- w25iz emits
+#    F-5: the feed the sidecar cites (:107731 w25fp fed gen=0) pairs
+#    by gen=0 with the fileio census :111381 (img=1 stq=250 nonzero),
+#    not the all-zero fifo census :111388 -- "w25fp all-zero" fails.
+#    F-6: no garble annotation anywhere in doc or sidecar for the
+#    two mangled hush marks :43457/:44629 (carrier section B).
+16:           userspace copy), SPLICE_F_NONBLOCK -EAGAIN both
+#    (F-1 record: claims the flag's effect; mechanism unisolated)
+
+## E. merge window a46027d44^1..a46027d44 -- 27 files
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_SPLICE.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-splice.cmd.txt
+kernel/logs/w25-splice/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-splice/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_audit_merge32.rs
+kernel/tests/r01a-host/src/r_corr_w25_fd_notify.rs
+kernel/tests/r01a-host/src/r_corr_w25_fifo_pipe.rs
+kernel/tests/r01a-host/src/r_rev_w25_epoll.rs
+kernel/tests/r01a-host/src/r_rev_w25_fd_notify.rs
+kernel/tests/r01a-host/src/r_rev_w25_fifo_pipe.rs
+kernel/tests/r01a-host/src/r_rev_w25_sysv_shm.rs
+kernel/tests/r01a-host/src/r_w25_epoll.rs
+kernel/tests/r01a-host/src/r_w25_fcntl_lock.rs
+kernel/tests/r01a-host/src/r_w25_fd_notify.rs
+kernel/tests/r01a-host/src/r_w25_fifo_pipe.rs
+kernel/tests/r01a-host/src/r_w25_inotify.rs
+kernel/tests/r01a-host/src/r_w25_posix_mq.rs
+kernel/tests/r01a-host/src/r_w25_pthread.rs
+kernel/tests/r01a-host/src/r_w25_splice.rs
+kernel/tests/r01a-host/src/r_w25_sysv_shm.rs
+tools/linux-guest/pack-w25-splice-initramfs.sh
+tools/linux-guest/src/w25-splice-init.c
+tools/linux-guest/src/w25-splice-uart.h
+vmm_smoke/src/linux_leg.rs
+zero kernel/src/shared/libveridian bytes; init touched only at loader.rs band literal
+#    loader delta: - limit: 4038 / + limit: 4039 + the appended
+#    "Re-aim (integrator, w25-splice union)" provenance block.
+
+## F. loader band literal (init/src/loader.rs :2804)
+2804:            limit: 4039, // ... chain of Re-aim provenance blocks ...
+#    contains: "134 PT_LOAD pages (109+14+11)" + "demand 151" +
+#    "band 3888..4039" (integrator union) AND lane-verbatim
+#    "133 PT_LOAD pages (108+14+11) = demand 150" + "band 3888..4038".
+#    re-measured on this tree (agent.ld, --features w22-virtio-console):
+#    LOAD filesz 0x6d000/0xd3b0/0xa958 = 109+14+11 = 134 pages, demand 151.
+
+## G. artifact hashes re-verified (sidecar claims)
+97:  persona binary sha256
+98:           0470964b8e19d20d8e686e5304c67232fcdca640fc5583a3dde55c3e2ba99607
+#    -> init rebuilt from committed source: sha matches byte-identical.
+93:           sha256 recorded per run (reproducibly-generated, NOT
+94:           byte-deterministic: the s_hash_seed class charged in
+96:           449e3789e9fbe49c688fcad37f2a1356aca3a73d7d9300a6329c2473f6b2807f
+101:           d4003871f86cc2940cfc4a19e071fad62d83b0c2eacc738819d3ede314bcb5ce
+#    -> two repacks differ (A=8f84f378.../B=2ecd1da2.../sidecar=d4003871...);
+#       the "NOT byte-deterministic" disclosure is honest.
+
+## H. gcc persona build -- six -Wunused-function warnings, all shared header
+gcc -static -nostdlib -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra:
+6 warnings, all w25-proc-uart.h -Wunused-function (w25_pipe, w25_dup2,
+w25_fork, w25_execve, w25_wait4, w25_exit_group) -- the pre-existing
+shared-header class, not this lane's code.
+
+## I. single-process persona
+#    no w25_fork, no rendezvous pipes anywhere in w25-splice-init.c;
+#    park() is a w25_pause() loop (:42-45); _start is naked asm (:486).
+#    /dev/ttyS0 contact: open (:71) + TCGETS/TCSETS ioctls only --
+#    no w25_read on the console fd (inert staged feeds, verified).

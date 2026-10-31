@@ -1,0 +1,30 @@
+35875:[vmm_smoke] w15net done: cfg=198,25 io=2,2 dfeat=0 acc=0 st=4 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0 tsy=0 sya=0 tes=0 tdt=0 tka=0 trp=0 tfi=0 tfa=0 tcl=0 tux=0 trs=0 tcb=0 tdp=0 hcn=0 hsy=0 hya=0 hes=0 hrq=0 hbd=0 hsg=0 hak=0 hfa=0 hcl=0 hux=0 hrs=0 hcb=0 hdp=0 bsg=0 bby=0 bos=0 brt=0 bak=0 bfn=0 bsum=0x0 dnq=0 dna=0 dno=0 dnb=0 dnk=0
+35876:[vmm_smoke] w25tl done: lcn=0 knk=0 syn=0 sya=0 est=0 rqs=0 drx=0 rby=0 aks=0 pak=0 fin=0 fna=0 cls=0 rok=0 lux=0 lrs=0 lck=0 ldp=0
+35877:[vmm_smoke] w25ud done: udq=0 uda=0 udv=0 udb=0 udk=0 udf=0
+317566:[vmm_smoke] w24 dns qry id=0x2407 sport=45135 qtype=1 name=w24dns.test
+317567:[vmm_smoke] w24 dns ans staged
+319474:[guest] veridian-ldd guest: w24 dns tx name=w24dns.test id=0x2407 len=29 rc=29 errno=0
+321699:[guest] veridian-ldd guest: w24 dns qry=24070100000100000000000006773234646e7304746573740000010001
+323439:[guest] veridian-ldd guest: w24 dns rx len=45 id=0x2407 flags=0x8580 qd=1 an=1
+326445:[guest] veridian-ldd guest: w24 dns rrh=24078580000100010000000006773234646e7304746573740000010001c00c000100010000003c00040a000242
+327767:[guest] veridian-ldd guest: w24 dns resolved=10.0.2.66 ttl=60
+328704:[guest] veridian-ldd guest: w24 dns done ok=1
+418428:[guest] veridian-ldd guest: w25tl done
+418441:[vmm_smoke] w25ud req nonce=0x25da1e05 sport=45306
+418442:[vmm_smoke] w25ud ans staged
+420349:[guest] veridian-ldd guest: w25ud tx nonce=0x25da1e05 len=10 lport=45306 rc=10 errno=0
+421605:[guest] veridian-ldd guest: w25ud req=57323555445125da1e05
+422949:[guest] veridian-ldd guest: w25ud rx len=15 peer=10.0.2.2:9525
+424437:[guest] veridian-ldd guest: w25ud ans=57323555442d5245504c5925da1e05
+425517:[guest] veridian-ldd guest: w25ud ans ok=1 peerok=1
+426498:[guest] veridian-ldd guest: w25ud udpdump begin
+432763:[guest]   193: 00000000:B0FA 00000000:0000 07 00000000:00000000 00:00000000 00000000     0        0 444 2 000000005f732a7a 0           
+436805:[guest] veridian-ldd guest: w25ud close rc=0
+437830:[guest] veridian-ldd guest: w25ud snmp in=2 out=6
+438976:[guest] veridian-ldd guest: w25ud udp-delta in=1 out=1
+439736:[guest] veridian-ldd guest: w25ud done
+485783:[vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x406182
+485901:[vmm_smoke] w15net done: cfg=211,28 io=32,50 dfeat=12 acc=4 st=15 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=7 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=2 atx=84367 arx=114 dsc=162 etx=0 erx=0 txk=1 rxk=1 rxp=25 txc=74 txb=4630 arm=1 rxf=88 rxb=15445 used=162 irq=79 held=0 msd=79 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=1 arep=1 ies=4 ier=4 pdr=0 tsy=2 sya=2 tes=2 tdt=2 tka=2 trp=2 tfi=2 tfa=2 tcl=2 tux=0 trs=0 tcb=0 tdp=0 hcn=3 hsy=3 hya=3 hes=3 hrq=3 hbd=0 hsg=7 hak=25 hfa=3 hcl=3 hux=0 hrs=0 hcb=0 hdp=0 bsg=52 bby=10240 bos=0 brt=0 bak=17 bfn=1 bsum=0x4987125ebbc4d925 dnq=1 dna=1 dno=0 dnb=0 dnk=0
+485902:[vmm_smoke] w25tl done: lcn=1 knk=1 syn=1 sya=1 est=1 rqs=1 drx=1 rby=28 aks=1 pak=1 fin=1 fna=1 cls=1 rok=1 lux=0 lrs=0 lck=0 ldp=0
+485903:[vmm_smoke] w25ud done: udq=1 uda=1 udv=1 udb=0 udk=0 udf=0
+485927:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

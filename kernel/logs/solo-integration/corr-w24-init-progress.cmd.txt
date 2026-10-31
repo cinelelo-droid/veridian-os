@@ -1,0 +1,46 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER: devin (session f14321d8fac94241975b57bb3af0766e, spawn of devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE: origin/wave1/integration tip 8d8fa8db1 (carries the rev-w24-init-progress merge + every prior corr fusion)
+BRANCH: corr/w24-init-progress
+COMMITS: (see git log wave1/integration..HEAD)
+PR: base wave1/integration, title `corr-w24-init-progress: x3`
+VERDICT: CORRECTIVE -- three review findings closed by real fixes (0 critical / 1 major / 1 minor / 1 note of the rev doc; the review's REVISE row was 0c/1M/1m/1n)
+SCOPE: `docs/reviews/REVIEW-W24-INIT-PROGRESS.md` (append-only corrective addendum) + `kernel/logs/solo-integration/w24-init-progress.cmd.txt` (scope re-wording + staging-demand provenance) + `docs/tracku/W24_INIT_PROGRESS.md` (diagnostics section names loader.rs/stage_span) + `TRACK-U-NATIVE-USERLAND.md` (impl-row claims cell + this lane's END row) + `kernel/tests/r01a-host/src/r_corr_w24_init_progress.rs` (NEW pin file) + `kernel/tests/r01a-host/src/lib.rs` (x3 admits) + `docs/tracku/CORR_W24_INIT_PROGRESS.md` (NEW corr doc) + this sidecar. ZERO bytes in kernel/src + shared + init + libveridian + tools + vmm_smoke/src this lane -- the F-1 reborrow fix predates this lane on the base tip (landed via corr-w24-cpuhp-online fusion 5d2b29a73/e67a271d5, carried by 8d8fa8db1); this lane verifies, re-derives, and pins it.
+FINDINGS CLOSED: 3/3
+  F-W24IP-REV-1 (M): `vmm_smoke` union compile break -- inside `vmm_smoke/src/linux_leg.rs`'s `if park_bound` bound block (park construction at the `let mut park = W15Park {` site), the seven locals `park` borrows `&mut` were used bare: `uart_rx` (uart16550 handle), `w13_script_queued`, the six `w1x_script_off` cursors (w13/w14/w15/w17r/w20/w21), and `w20_scq`. Fixed state verified on this tip: every read in the bound region goes through `park.` verbatim (`park.uart_rx.w24_park_state()`, `*park.w1x_script_off`, `park.uart_rx.*` getters, `park.rx_claimed()` last); the defect predicate re-run over the region's tokens counts zero bare uses; `cargo check -p vmm_smoke --target x86_64-unknown-none` PASSES on the union (default + w22-virtio-console variants). Pin: `r_corr_w24_init_progress::corr_rev1_bound_block_reborrowed`.
+  F-W24IP-REV-2 (m): zero-init-bytes scope claims falsified the `init/src/loader.rs` `stage_span` re-aim (`limit` 4014->4017->4018). Fixed state: the impl sidecar header line now reads `(vmm_smoke + init/src/loader.rs stage_span re-aim; zero kernel/src/shared/tools bytes)`; the lane doc's diagnostics section names `init/src/loader.rs` + `stage_span`; TRACK-U's `| w24-init-progress |` impl row claims cell names the re-aim as the lane's sole init delta. `zero kernel/src/shared/init` occurs zero times on the sidecar / lane-doc / impl-row surfaces. Pin: `corr_rev2_scope_surfaces_name_loader`.
+  F-W24IP-REV-3 (n): `staging demand` provenance cited but never committed. Fixed state: the impl sidecar's loader bullet records the counted pages -- 112 PT_LOAD + 16 domain-stack + 1 DDENV = staging demand 129 (feat union), 113 PT_LOAD + 16 + 1 = demand 130 (patched union) -- plus a corr-w24-init-progress re-measure on this tree: `readelf -lW` on the w22-virtio-console release ELF built with the runner's exact rustflags (`-Tagent.ld --entry=_start -z max-page-size=4096 -C relocation-model=static -C code-model=small --static --no-dynamic-linker`) counts 113 PT_LOAD pages (90 + 12 + 11 segments) -> staging demand 130 == `limit: 4018` capacity. The loader machinery itself (`init/src/loader.rs` `[loader] staging demand ` / `exceeds declared span` / `stage_demand`) is unchanged; the needles `demand: 129` and `limit: 4018` remain the committed record. Pin: `corr_rev3_demand_provenance_committed`.
+EXPECTED-RED (classified, not chased):
+  - sibling census-literal drift: pins that hard-code the TRACK-U END row or the lib.rs last-`pub mod` set see +1 row (`| corr-w24-init-progress |`) / +1 decl (`pub mod r_corr_w24_init_progress;`) / +2 admit-table entries -- integrator-owned successor_admits resolution, same class as every prior corr lane.
+  - `r_ext_smp_ipi::lane_admissions_are_at_end_and_evidence_is_ascii` (hard-asserts at-END admissions): drift expected from this lane's END decl append -- integrator-owned.
+  - self-purity pins reading frozen scopes may see this lane's own doc/pin edits -- by design of the lane ledger.
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  base  /home/ubuntu/repos/veridian-os-base-w24ip @8d8fa8db1 detached:
+    9420 passed / 588 failed / 19 ignored.
+  head  this worktree @915889b04 (post-commit):
+    9427 passed / 587 failed / 19 ignored.
+  base-only (healed, base-red -> head-green), 2 pins -- the
+  record findings this lane closed for real:
+    r_rev_w24_init_progress::tests::
+      defect_m_w24ip_rev2_scope_claim_names_loader
+    r_rev_w24_init_progress::tests::
+      defect_n_w24ip_rev3_demand_provenance_committed
+  defect_m_w24ip_rev1_bound_block_borrow_conflict: green at
+  BOTH endpoints -- the reborrow predates this lane on the
+  base tip (corr-w24-cpuhp-online fusion 5d2b29a73, carried
+  by 8d8fa8db1); this lane re-derived and pinned it
+  (corr_rev1_bound_block_reborrowed, green).
+  head-only (new red), the EXPECTED-RED class above --
+  integrator-owned self-purity drift (this lane's docs/tracku
+  bytes inside a prior lane's frozen-scope diff guard;
+  identically red on the impl lane's head run):
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+  all 6 r_corr_w24_init_progress pins green; zero base-side
+  greens lost beyond the two healed defect flips.
+GATES:
+  - host pins: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree> cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib`
+  - abi-freeze: `bash tools/check-abi-freeze.sh` -> PASS (bound proof @ 50da743d9d5f, provenance walk empty)
+  - union compile: `cargo check -p vmm_smoke --target x86_64-unknown-none` (default + `--features w22-virtio-console`) -> PASS on tip (F-1 reborrow carried)
+  - rustfmt: `rustfmt +nightly-2026-09-02 --edition 2021` on the pin file only (never lib.rs / mod-declaring files)
+  - US-ASCII: zero non-ASCII bytes added on every authored surface
+NOTES: review pin file `r_rev_w24_init_progress.rs` + the review doc's findings sections are untouched (append-only corrective addendum at doc END); `defect_*` pins flip green ONLY by real fixes. CI check-runs are billing-epoch red (~2s, environment-wide) -- local gates above are the verification.

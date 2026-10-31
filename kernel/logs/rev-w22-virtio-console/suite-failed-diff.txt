@@ -1,0 +1,24 @@
+# paired host-suite FAILED-name diff (cargo test --lib)
+# base: b36072ba1 (= 5a0f1f77f^1, pre-merge)  -- 9010p/512f/19i
+# head: 5a0f1f77f (merge tip)                -- 9017p/515f/19i
+
+== NEW reds at merge tip (all sanctioned census-count drift; zero mechanism reds) ==
+r_corr_w14_virtio_msix::tests::corr_rev3_vec_last_seeds_none
+r_rev_w14_virtio_msix::tests::deliver_funnel_sole_door
+r_rev_w15_halt_wake::tests::park_service_debits_identical_quantum
+r_rev_w4_bzimage_consumer::tests::tracker_census_and_ledger_row
+r_w4_bzimage_consumer::tests::w4_lane_grammar
+
+== healed at merge tip ==
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+r_rev_w21_console_open::tests::zero_unowned_production_bytes
+
+== failure-message shape of the five new reds ==
+corr_rev3_vec_last_seeds_none: "one def + the blk/net/rng construction sites" left:5 right:4 -- +1 w14_msix() for con
+deliver_funnel_sole_door: "one def + exactly the four service-loop call sites" left:7 right:5 -- +2 w14_deliver (tx+rx drains)
+park_service_debits_identical_quantum: "one w14 census poll per virtio function" left:4 right:3 -- +1 w14_poll (con park drain)
+tracker_census_and_ledger_row: "TRACK-U | census drifted" left:715 right:714 -- +1 lane row
+w4_lane_grammar: "TRACK-U row census drifted" left:715 right:714 -- +1 lane row
+
+== r_w22_virtio_console own pins at merge tip ==
+10/10 green (zero r_w22_virtio_console names in the 515-failure list)

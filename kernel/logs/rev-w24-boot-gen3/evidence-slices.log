@@ -1,0 +1,225 @@
+=== rev-w24-boot-gen3 evidence slices (re-derived from committed carriers) ===
+=== CANONICAL carrier: sha256 52935f8d.. 1,126,144 lines ===
+
+--- four boot generations: kernel banner x4 ---
+15516:[guest] [    0.000000] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026
+318448:[guest] [    0.000000] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026
+591138:[guest] [    0.000000] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026
+858515:[guest] [    0.000000] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026
+
+--- per-generation ring-3 latch: w15 userspace x4 ---
+41469:[vmm_smoke] w15 userspace: rip=0x40216f @exit=5430
+342424:[vmm_smoke] w15 userspace: rip=0x40216f @exit=60827
+614972:[vmm_smoke] w15 userspace: rip=0x40216f @exit=110868
+882154:[vmm_smoke] w15 userspace: rip=0x40216f @exit=160011
+
+--- per-generation init probe pass: conprobe done x4 ---
+310283:[guest] w21 conprobe done
+587449:[guest] w21 conprobe done
+853163:[guest] w21 conprobe done
+1123157:[guest] w21 conprobe done
+
+--- staged feeds: w24 m/s17/door fed gen=0..3 (door latch vacuous gen-2/3) ---
+12611:[vmm_smoke] w24 m fed gen=0 @exits=1
+315615:[vmm_smoke] w24 m fed gen=1 @exits=55626
+631892:[vmm_smoke] w24 m fed gen=2 @exits=114007
+914087:[vmm_smoke] w24 m fed gen=3 @exits=165930
+78137:[vmm_smoke] w24 door fed gen=0 @exits=12204
+352160:[vmm_smoke] w24 door fed gen=1 @exits=62635
+588322:[vmm_smoke] w24 door fed gen=2 @exits=105682
+855716:[vmm_smoke] w24 door fed gen=3 @exits=154847
+90304:[vmm_smoke] w24 s17 fed gen=0 @exits=14455
+364344:[vmm_smoke] w24 s17 fed gen=1 @exits=64889
+644097:[vmm_smoke] w24 s17 fed gen=2 @exits=116265
+926250:[vmm_smoke] w24 s17 fed gen=3 @exits=168181
+
+--- commit 1 (gen-0->gen-1): cf9 door chain ---
+315529:[vmm_smoke] w21rst door p=0xcf9 rd @exit=55615
+315567:[vmm_smoke] w21rst door p=0xcf9 wr v=0x2 @exit=55622
+315579:[vmm_smoke] w21rst door p=0xcf9 wr v=0xe @exit=55624
+315580:[vmm_smoke] w17r reset req cf9 v=14 @exits=55624
+
+--- commit 2 (gen-1->gen-2): kbd door chain ---
+588274:[vmm_smoke] w21rst door p=0x64 rd @exit=105678
+588286:[vmm_smoke] w21rst door p=0x64 wr v=0xfe @exit=105680
+588287:[vmm_smoke] w17r reset req kbd v=254 @exits=105680
+
+--- commit 3 (gen-2->gen-3): triple door via reboot -f ---
+855687:[vmm_smoke] w17r reset req triple @exits=154846
+
+--- SYS_VM_RESET + w17r commit x3 ---
+315588:[VM] SYS_VM_RESET gen=1 total=1 pend=0 head=0 code=0 tail=0 age=0 exc=0 pfq=1 hlt=0 backend=0 berr=0
+588295:[VM] SYS_VM_RESET gen=2 total=1 pend=0 head=0 code=0 tail=0 age=0 exc=0 pfq=1 hlt=0 backend=0 berr=0
+855689:[VM] SYS_VM_RESET gen=3 total=2 pend=0 head=0 code=0 tail=0 age=0 exc=1 pfq=1 hlt=0 backend=0 berr=0
+315589:[vmm_smoke] w17r reset commit n=1 @exits=55625 gen=1
+588296:[vmm_smoke] w17r reset commit n=2 @exits=105681 gen=2
+855690:[vmm_smoke] w17r reset commit n=3 @exits=154846 gen=3
+
+--- reboot printk x2 (gen-2 and gen-3 each executed reboot -f) ---
+854221:[guest] /[  831.577199] reboot: Restarting system
+1124635:[guest] /[  801.952659] reboot: Restarting system
+
+--- fourth request composed + refused: dlvry triple -> w19 bound ---
+855686:[vmm_smoke] w19 dlvry v=0xd -> triple
+1126097:[vmm_smoke] w19 dlvry v=0xd -> triple
+1126098:[vmm_smoke] w19 bound: triple past reset door
+
+--- final census + teardown ---
+1126127:[vmm_smoke] w17r done: reqs=3 kbd=1 cf9=1 triple=1 commit=3 defer=2 refused=0 gen=3 pending=0 script=90/90
+1126099:[vmm_smoke] w4 run done: exits=204639 guest_bytes=44847 unsupported_msrs=0
+
+--- w24g3 state ledger: rampre/rampost at 0x50000 (gen-2 marker wiped at commit 3) ---
+315594:[vmm_smoke] w24g3 rampre g1 gpa=0x0x50000 nz=0 head=0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+315595:[vmm_smoke] w24g3 rampre g1 gpa=0x0x100000 nz=1718 head=0xfc:0xfa:0x8d:0xa6:0xe8:0x1:0x0:0x0:0xe8:0x0:0x0:0x0:0x0:0x5d:0x83:0xed
+315596:[vmm_smoke] w24g3 rampre g1 gpa=0x0x400000 nz=4084 head=0x51:0x65:0x17:0x14:0x8d:0x36:0x57:0x9c:0x3f:0x5f:0xc1:0x61:0xfd:0xb8:0x97:0x92
+315597:[vmm_smoke] w24g3 rampre g1 gpa=0x0xfc00000(initrd) nz=997 head=0x30:0x37:0x30:0x37:0x30:0x31:0x30:0x30:0x30:0x30:0x30:0x30:0x30:0x30:0x30:0x30
+588301:[vmm_smoke] w24g3 rampre g2 gpa=0x0x50000 nz=0 head=0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+588302:[vmm_smoke] w24g3 rampre g2 gpa=0x0x100000 nz=1718 head=0xfc:0xfa:0x8d:0xa6:0xe8:0x1:0x0:0x0:0xe8:0x0:0x0:0x0:0x0:0x5d:0x83:0xed
+588303:[vmm_smoke] w24g3 rampre g2 gpa=0x0x400000 nz=4084 head=0x51:0x65:0x17:0x14:0x8d:0x36:0x57:0x9c:0x3f:0x5f:0xc1:0x61:0xfd:0xb8:0x97:0x92
+588304:[vmm_smoke] w24g3 rampre g2 gpa=0x0xfc00000(initrd) nz=997 head=0x30:0x37:0x30:0x37:0x30:0x31:0x30:0x30:0x30:0x30:0x30:0x30:0x30:0x30:0x30:0x30
+855695:[vmm_smoke] w24g3 rampre g3 gpa=0x0x50000 nz=4 head=0x4d:0x32:0x47:0x57:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+855696:[vmm_smoke] w24g3 rampre g3 gpa=0x0x100000 nz=1718 head=0xfc:0xfa:0x8d:0xa6:0xe8:0x1:0x0:0x0:0xe8:0x0:0x0:0x0:0x0:0x5d:0x83:0xed
+855697:[vmm_smoke] w24g3 rampre g3 gpa=0x0x400000 nz=4084 head=0x51:0x65:0x17:0x14:0x8d:0x36:0x57:0x9c:0x3f:0x5f:0xc1:0x61:0xfd:0xb8:0x97:0x92
+855698:[vmm_smoke] w24g3 rampre g3 gpa=0x0xfc00000(initrd) nz=997 head=0x30:0x37:0x30:0x37:0x30:0x31:0x30:0x30:0x30:0x30:0x30:0x30:0x30:0x30:0x30:0x30
+315603:[vmm_smoke] w24g3 rampost g1 gpa=0x0x50000 nz=0
+315604:[vmm_smoke] w24g3 rampost g1 gpa=0x0x100000 nz=1718
+315605:[vmm_smoke] w24g3 rampost g1 gpa=0x0x400000 nz=4084
+315606:[vmm_smoke] w24g3 rampost g1 gpa=0x0xfc00000(initrd) nz=997
+588310:[vmm_smoke] w24g3 rampost g2 gpa=0x0x50000 nz=0
+588311:[vmm_smoke] w24g3 rampost g2 gpa=0x0x100000 nz=1718
+588312:[vmm_smoke] w24g3 rampost g2 gpa=0x0x400000 nz=4084
+588313:[vmm_smoke] w24g3 rampost g2 gpa=0x0xfc00000(initrd) nz=997
+855704:[vmm_smoke] w24g3 rampost g3 gpa=0x0x50000 nz=0
+855705:[vmm_smoke] w24g3 rampost g3 gpa=0x0x100000 nz=1718
+855706:[vmm_smoke] w24g3 rampost g3 gpa=0x0x400000 nz=4084
+855707:[vmm_smoke] w24g3 rampost g3 gpa=0x0xfc00000(initrd) nz=997
+
+--- w24g3 disksec/vstate census (s=8 never written; vstate 0xf->0x0) ---
+315598:[vmm_smoke] w24g3 disksec g1 s=8 nz=0 head=0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+588305:[vmm_smoke] w24g3 disksec g2 s=8 nz=0 head=0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+855699:[vmm_smoke] w24g3 disksec g3 s=8 nz=0 head=0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+315599:[vmm_smoke] w24g3 vstate g1 blk st=0x0xf feat=0x0x130000200 net st=0x0xf feat=0x0x130010020 rng st=0x0xf feat=0x0x130000000
+588306:[vmm_smoke] w24g3 vstate g2 blk st=0x0xf feat=0x0x130000200 net st=0x0xf feat=0x0x130010020 rng st=0x0xf feat=0x0x130000000
+855700:[vmm_smoke] w24g3 vstate g3 blk st=0x0x0 feat=0x0x0 net st=0x0x0 feat=0x0x0 rng st=0x0x0 feat=0x0x0
+=== WRITE-BOUND (gen-2 write starves; reqs=2/commit=2) ===
+--- w24 m fed ---
+12613:[vmm_smoke] w24 m fed gen=0 @exits=1
+315223:[vmm_smoke] w24 m fed gen=1 @exits=55554
+641378:[vmm_smoke] w24 m fed gen=2 @exits=115760
+--- w17r reset commit ---
+315197:[vmm_smoke] w17r reset commit n=1 @exits=55553 gen=1
+587850:[vmm_smoke] w17r reset commit n=2 @exits=105598 gen=2
+--- w24g3 disksec ---
+315206:[vmm_smoke] w24g3 disksec g1 s=8 nz=0 head=0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+587859:[vmm_smoke] w24g3 disksec g2 s=8 nz=0 head=0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+--- w15 userspace: ---
+41465:[vmm_smoke] w15 userspace: rip=0x40216f @exit=5430
+341954:[vmm_smoke] w15 userspace: rip=0x40216f @exit=60739
+614416:[vmm_smoke] w15 userspace: rip=0x40216f @exit=110763
+--- w21 conprobe done ---
+310265:[guest] w21 conprobe done
+587003:[guest] w21 conprobe done
+854505:[guest] w21 conprobe done
+--- w24 park: ---
+855588:[vmm_smoke] w24 park: ier=7 lsr=96 rbr=0 q=0 hold=45982 rd=284 oe=0 dlv=280 claim=1 line=0 s13=12 s14=232 s15=186 s20=52 door=0 s17=90
+--- w15 park bound: ---
+855587:[vmm_smoke] w15 park bound: 2048 polls without a deliverable vector if=1
+--- w17r done: ---
+855709:[vmm_smoke] w17r done: reqs=2 kbd=1 cf9=1 triple=0 commit=2 defer=2 refused=0 gen=2 pending=0 script=90/90
+--- w14 done: ---
+35112:[vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 dsc=0 reset=0
+855690:[vmm_smoke] w14 done: q_live=1 maps=3 bell=3 chains=4 empty=141937 in=4 out=0 flush=0 getid=0 other=0 rsec=32 wsec=0 ok=4 ioerr=0 irq=4 held=0 serr=2 rxq=232 dsc=16 reset=0
+855696:[vmm_smoke] w14 done: msi_delivered=21 msi_seen=6 latched=6 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+--- w4 run done: ---
+855681:[vmm_smoke] w4 run done: exits=154766 guest_bytes=33973 unsupported_msrs=0
+
+=== BLK-READ-BOUND (gen-3 dd read parks; s17 fed never exec) ===
+--- w24 m fed ---
+12611:[vmm_smoke] w24 m fed gen=0 @exits=1
+315977:[vmm_smoke] w24 m fed gen=1 @exits=55694
+632286:[vmm_smoke] w24 m fed gen=2 @exits=114081
+923014:[vmm_smoke] w24 m fed gen=3 @exits=167584
+--- w17r reset commit ---
+315951:[vmm_smoke] w17r reset commit n=1 @exits=55693 gen=1
+588679:[vmm_smoke] w17r reset commit n=2 @exits=105753 gen=2
+856093:[vmm_smoke] w17r reset commit n=3 @exits=154922 gen=3
+--- w24g3 disksec ---
+315960:[vmm_smoke] w24g3 disksec g1 s=8 nz=0 head=0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+588688:[vmm_smoke] w24g3 disksec g2 s=8 nz=0 head=0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+856102:[vmm_smoke] w24g3 disksec g3 s=8 nz=0 head=0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+--- w15 userspace: ---
+41460:[vmm_smoke] w15 userspace: rip=0x40216f @exit=5430
+342786:[vmm_smoke] w15 userspace: rip=0x40216f @exit=60895
+615355:[vmm_smoke] w15 userspace: rip=0x40216f @exit=110940
+882557:[vmm_smoke] w15 userspace: rip=0x40216f @exit=160087
+--- w21 conprobe done ---
+310276:[guest] w21 conprobe done
+587842:[guest] w21 conprobe done
+853562:[guest] w21 conprobe done
+1125156:[guest] w21 conprobe done
+--- reboot: Restarting system ---
+854624:[guest] /[  782.837188] reboot: Restarting system
+--- w24 park: ---
+1126648:[vmm_smoke] w24 park: ier=7 lsr=96 rbr=0 q=0 hold=46571 rd=384 oe=0 dlv=380 claim=1 line=0 s13=12 s14=232 s15=186 s20=52 door=0 s17=90
+--- w15 park bound: ---
+1126647:[vmm_smoke] w15 park bound: 2048 polls without a deliverable vector if=1
+--- w19 dlvry ---
+856089:[vmm_smoke] w19 dlvry v=0xd -> triple
+--- w17r done: ---
+1126770:[vmm_smoke] w17r done: reqs=3 kbd=1 cf9=1 triple=1 commit=3 defer=2 refused=0 gen=3 pending=0 script=90/90
+--- w14 done: ---
+35107:[vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 dsc=0 reset=0
+1126751:[vmm_smoke] w14 done: q_live=1 maps=4 bell=4 chains=5 empty=186558 in=5 out=0 flush=0 getid=0 other=0 rsec=40 wsec=0 ok=5 ioerr=0 irq=5 held=0 serr=2 rxq=232 dsc=20 reset=0
+1126757:[vmm_smoke] w14 done: msi_delivered=25 msi_seen=6 latched=6 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+--- w4 run done: ---
+1126742:[vmm_smoke] w4 run done: exits=204678 guest_bytes=44871 unsupported_msrs=0
+
+=== RX-BOUND (gen-3 console rx dead; park if=1) ===
+--- w24 m fed ---
+12613:[vmm_smoke] w24 m fed gen=0 @exits=1
+315746:[vmm_smoke] w24 m fed gen=1 @exits=55651
+631942:[vmm_smoke] w24 m fed gen=2 @exits=114016
+933076:[vmm_smoke] w24 m fed gen=3 @exits=169445
+--- w17r reset commit ---
+315720:[vmm_smoke] w17r reset commit n=1 @exits=55650 gen=1
+588461:[vmm_smoke] w17r reset commit n=2 @exits=105713 gen=2
+855754:[vmm_smoke] w17r reset commit n=3 @exits=154858 gen=3
+--- w24g3 disksec ---
+315729:[vmm_smoke] w24g3 disksec g1 s=8 nz=0 head=0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+588470:[vmm_smoke] w24g3 disksec g2 s=8 nz=0 head=0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+855763:[vmm_smoke] w24g3 disksec g3 s=8 nz=0 head=0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0:0x0
+--- w15 userspace: ---
+41465:[vmm_smoke] w15 userspace: rip=0x40216f @exit=5430
+342542:[vmm_smoke] w15 userspace: rip=0x40216f @exit=60851
+615032:[vmm_smoke] w15 userspace: rip=0x40216f @exit=110879
+882223:[vmm_smoke] w15 userspace: rip=0x40216f @exit=160024
+--- w21 conprobe done ---
+310291:[guest] w21 conprobe done
+587614:[guest] w21 conprobe done
+853218:[guest] w21 conprobe done
+1126801:[guest] w21 conprobe done
+--- reboot: Restarting system ---
+854285:[guest] /[  791.195210] reboot: Restarting system
+--- w24 park: ---
+1128302:[vmm_smoke] w24 park: ier=7 lsr=96 rbr=0 q=0 hold=46966 rd=461 oe=0 dlv=457 claim=1 line=0 s13=12 s14=232 s15=186 s20=52 door=0 s17=90
+--- w15 park bound: ---
+1128301:[vmm_smoke] w15 park bound: 2048 polls without a deliverable vector if=1
+--- w19 dlvry ---
+855750:[vmm_smoke] w19 dlvry v=0xd -> triple
+--- w17r done: ---
+1128424:[vmm_smoke] w17r done: reqs=3 kbd=1 cf9=1 triple=1 commit=3 defer=2 refused=0 gen=3 pending=0 script=90/90
+--- w14 done: ---
+35112:[vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 dsc=0 reset=0
+1128405:[vmm_smoke] w14 done: q_live=1 maps=4 bell=4 chains=5 empty=186895 in=5 out=0 flush=0 getid=0 other=0 rsec=40 wsec=0 ok=5 ioerr=0 irq=5 held=0 serr=2 rxq=232 dsc=20 reset=0
+1128411:[vmm_smoke] w14 done: msi_delivered=25 msi_seen=6 latched=6 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+--- w4 run done: ---
+1128396:[vmm_smoke] w4 run done: exits=205012 guest_bytes=44949 unsupported_msrs=0
+
+=== bound-carrier bookkeeping ===
+carrier-release.gen2-write-bound.log
+carrier-release.gen3-blk-read-bound.cmd.txt
+carrier-release.gen3-blk-read-bound.log
+carrier-release.gen3-rx-bound.cmd.txt
+carrier-release.gen3-rx-bound.log
+carrier-release.host-smp1-m768.cmd.txt
+carrier-release.host-smp1-m768.log

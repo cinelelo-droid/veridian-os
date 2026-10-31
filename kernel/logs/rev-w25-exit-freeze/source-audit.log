@@ -1,0 +1,340 @@
+=== rev-w25-exit-freeze source audit (verbatim merged code, 2026-10-04T15:01:49Z) ===
+
+--- kernel/src/sched/scheduler.rs :2255-2337 -- timer_tick try_lock branch + bail re-arm ---
+   +2282      1	    if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
+   +2282      2	        let elapsed = q.last_programmed_delay;
+   +2282      3	        q.local_ticks += elapsed;
+   +2282      4	        // IPC-FASE5: the BSP's `local_ticks` face is the published
+   +2282      5	        // scheduler clock -- every ABI deadline (R15) is an instant on
+   +2282      6	        // it. Single writer (logical cpu 0) at the single mutation
+   +2282      7	        // point, so the mirror is `local_ticks` verbatim between ticks
+   +2282      8	        // and monotonic by construction.
+   +2282      9	        if cpu == 0 {
+   +2282     10	            crate::syscall::publish_sched_now_us(q.local_ticks);
+   +2282     11	        }
+   +2282     12	
+   +2282     13	        // Awaken expired timers -- F-20-1: extracted so the drain is
+   +2282     14	        // directly drivable by the bringup self-test.
+   +2282     15	        drain_expired_timer_events(&mut q, &mut ipc_timeouts, &mut ipc_timeout_count);
+   +2282     16	
+   +2282     17	        let deferred = q.deferred_ipc_purge_len.min(purge_backlog.len());
+   +2282     18	        purge_backlog[..deferred].copy_from_slice(&q.deferred_ipc_purge[..deferred]);
+   +2282     19	        q.deferred_ipc_purge_len = 0;
+   +2282     20	        purge_backlog_len = deferred;
+   +2282     21	        for i in 0..ipc_timeout_count {
+   +2282     22	            if purge_backlog_len < purge_backlog.len() {
+   +2282     23	                purge_backlog[purge_backlog_len] = ipc_timeouts[i];
+   +2282     24	                purge_backlog_len += 1;
+   +2282     25	            }
+   +2282     26	        }
+   +2282     27	
+   +2282     28	        pending = timer_tick_inner(&mut q, cpu, elapsed);
+   +2282     29	
+   +2282     30	        if pending.is_none() {
+   +2282     31	            schedule_next_timer(&mut q);
+   +2282     32	        }
+   +2282     33	    } else {
+   +2282     34	        // CRITICAL FIX: If we couldn't acquire the lock, we MUST re-arm the oneshot timer,
+   +2282     35	        // otherwise the scheduler on this core will permanently halt!
+   +2282     36	        use crate::arch::Timer;
+   +2282     37	        crate::arch::TimerImpl::set_oneshot(10); // Try again very soon (10us)
+   +2282     38	
+   +2282     39	        // KV-U-1 (W4): the maintenance tail below must NOT run on a tick
+   +2282     40	        // that never held the queue. `rollback_expired_migrations` walks
+   +2282     41	        // MAX_THREADS slots taking BLOCKING THREADS locks (and a timed-out
+   +2282     42	        // entry then parks the IRQ on `CORE_QUEUES[source]`): in IRQ
+   +2282     43	        // context a contended acquisition deadlocks outright -- the preempted
+   +2282     44	        // holder can only release after this IRQ returns -- and even fully
+   +2282     45	        // uncontended the scan costs more than the 10us re-arm interval, so
+   +2282     46	        // the preempted holder of CORE_QUEUES starves before it can ever
+   +2282     47	        // release its lock (the debug boot wedge: BSP ~100% in timer_tick /
+   +2282     48	        // rollback_expired_migrations, local_ticks=0). A failed tick now
+   +2282     49	        // costs O(us): the holder always makes progress inside the re-arm
+   +2282     50	        // window, and the deferred sweep keeps its cadence on the next
+   +2282     51	        // successful tick. The per-tick collect/purge state is empty on
+   +2282     52	        // this path (ipc_timeout_count == purge_backlog_len == 0 and
+   +2282     53	        // pending == None), so nothing else is skipped.
+   +2282     54	        return;
+   +2282     55	    }
+
+--- scheduler.rs :2584-2595 -- yield_now takes blocking CORE_QUEUES lock ---
+pub fn yield_now() {
+    let irq_was_enabled = disable_interrupts();
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let pending = {
+        let mut q = CORE_QUEUES[cpu].lock();
+        reschedule_current_inner(&mut q, cpu)
+    };
+    if let Some(pending) = pending {
+        execute_switch(pending);
+    }
+    restore_interrupts(irq_was_enabled);
+}
+
+--- scheduler.rs :2796-2833 -- arm_ipc_timeout takes blocking lock + LAPSED on already-lapsed deadline ---
+pub fn arm_ipc_timeout(deadline_us: u64, door: &'static str, ep: u64) -> bool {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let Some(idx) = current_thread_idx() else { return true };
+    // KV-U-1 (W4): the push below can re-program the LAPIC oneshot
+    // (`push_timer_event` -> `set_oneshot`) while `q` is held -- the same
+    // arm-under-lock window `start()` carried. If this syscall runs at
+    // IF=1 an armed tick can preempt mid-hold and storm against the
+    // still-held queue, so the hold is IRQ-atomic like every other
+    // lock-held arm site.
+    let irq_was_enabled = disable_interrupts();
+    let mut q = CORE_QUEUES[cpu].lock();
+    let now_us = crate::syscall::sched_now_us();
+    let Some(remaining_us) = timer_rearm::deadline_remaining(deadline_us, now_us) else {
+        // IPC-FASE5: the ABI deadline already lapsed -- the wait would be
+        // born expired. Same refuse shape as a saturated queue: mark
+        // timed-out so the caller's consume clears IPC leftovers and
+        // returns the typed error. The door op already parked the caller
+        // and linked its wait -- the consume unlinks it and reverts the
+        // stamped state (F-IPC5-REV-2).
+        let vspace = if let Some(entry) = THREADS[idx].lock().as_mut() {
+            entry.tcb.ipc_timed_out = true;
+            entry.tcb.vspace_root
+        } else {
+            PhysAddr::ZERO
+        };
+        drop(q);
+        restore_interrupts(irq_was_enabled);
+        crate::serial_println!(
+            "[SCHED] IPC_TIMEOUT_LAPSED idx={} deadline={} now={} door={} ep={} domain={:#x}",
+            idx,
+            deadline_us,
+            now_us,
+            door,
+            ep,
+            vspace.as_u64()
+        );
+        return false;
+    };
+
+--- syscall/mod.rs :58-80 -- R15 arm gate (r15==0 skips the arm) ---
+    /// C1 (PLAN-PHASE7 7.4): arm the R15 deadline before a blocking IPC
+    /// wait; 0 (the pre-C1 contract) blocks forever.
+    ///
+    /// IPC-FASE5: R15 is an ABSOLUTE instant in us on the published
+    /// scheduler clock (`TelemetryData.sched_now_us`), not a relative
+    /// budget -- the arm converts `deadline - sched_now()` into this
+    /// core's `local_ticks` domain. A deadline already reached fails
+    /// the arm: `ipc_timed_out` is marked, `IPC_TIMEOUT_LAPSED` is
+    /// emitted, and the caller returns the typed error on this same
+    /// syscall without ever queueing.
+    ///
+    /// 28.8 (28-rev F-3): `false` means the arm was refused (the core's
+    /// timer queue is at MAX_TIMERS -- `IPC_TIMEOUT_REFUSED` was emitted)
+    /// or the deadline already lapsed (`IPC_TIMEOUT_LAPSED`)
+    /// and the caller must NOT block: the wait could never lapse, so it
+    /// would hang unobservably. The thread is already marked
+    /// `ipc_timed_out`; the caller consumes the flag and returns the
+    /// typed SYS_ERR_IPC_TIMEOUT -- the same failure shape as a lapsed
+    /// deadline.
+    fn arm_ipc_timeout_from_frame(frame: &SyscallFrame, door: u64) -> bool {
+        frame.r15 == 0
+            || scheduler::arm_ipc_timeout(frame.r15, ipc_door_name(door), frame.rdi)
+    }
+
+/// The watchdog twin's entry -- `thread_arg0` carries the vcpu cptr; the
+/// deadline receive sits on the fixed in-domain endpoint slot. The loop
+/// is silent: UART print is leg-owned, and a kick is the whole cadence.
+///
+/// W25 (exit-freeze): the watchdog twin is also the stall sentinel --
+/// it is the only strand that keeps running while the run thread sits
+/// inside a wedged `vcpu_run`. Each wake it re-reads the run loop's
+/// published exit census: an unchanged census past
+/// `W25_STALL_POLLS` of quiet means the carrier's exit stream died --
+/// the gen-2 residual's signature (ZERO exits at ~100% host CPU). The
+/// `w25 stall` line names the wedged exit count and poll depth; the
+/// `w25 alive` heartbeat keeps landing while the watchdog still runs,
+/// so a freeze where `alive` stops too is byte-exact evidence the
+/// wedge holds the CPU IRQ-masked (the cli'd serial-print THRE class),
+/// versus an in-flight `vcpu_run` arm/guest-site wedge where the
+/// sentinel stays live. All counters are evidence-only and
+/// spam-bounded (`W25_STALL_PRINTS_MAX` / `W25_ALIVE_STRIDE_US`).
+/// W25 (exit-freeze): the watchdog's nap was `w15_timed_recv` -- a
+/// deadline receive whose lapse requires the LAPIC one-shot re-arm.
+/// `timer_tick`'s contended `try_lock` bail skips `schedule_next_timer`,
+/// so one busy tick ends every later tick: `local_ticks` freezes, the
+/// armed deadline can never lapse, and the twin sits in
+/// BlockedOnReceive forever (w24 + w25 runs both show the FIREDs
+/// stopping verbatim at line ~24.6k under the exit-storm churn). The
+/// sentinel the freeze was named after died 30+ minutes before the
+/// wedge it was meant to see.
+///
+/// The pace is therefore yield-driven on a FUSED clock: `sched_now_us`
+/// while it advances, `_rdtsc` scaled by a rate calibrated against the
+/// sched clock while it was alive. A dead sched clock no longer mutes
+/// the twin -- it keeps yielding (yield needs no timer event), the
+/// kick cadence survives, and the stall verdict still lands on wall
+/// time. `W25_TSC_PER_US_FALLBACK` covers a watchdog spawned into an
+/// already-frozen clock.
+const W25_TSC_PER_US_FALLBACK: u64 = 2_000;
+const W25_YIELD_NAP_CAP: u64 = 1 << 22;
+
+#[inline(always)]
+fn w25_rdtsc() -> u64 {
+    unsafe { core::arch::x86_64::_rdtsc() }
+}
+
+/// Fused wall clock for the watchdog: the published sched clock when it
+/// advances, `_rdtsc` scaled by the rate measured while it was honest
+/// when it is frozen. A dead sched clock then keeps the twin pacing on
+/// real time instead of stranding it on a deadline that cannot lapse.
+struct W25FusedClock {
+    tsc0: u64,
+    sched0: u64,
+    tsc_per_us: u64,
+    last_sched_us: u64,
+    last_tsc: u64,
+    now_us: u64,
+}
+
+impl W25FusedClock {
+    fn new() -> Self {
+        let sched0 = sched_now_us();
+        Self {
+            tsc0: w25_rdtsc(),
+            sched0,
+            tsc_per_us: W25_TSC_PER_US_FALLBACK,
+            last_sched_us: sched0,
+            last_tsc: 0,
+            now_us: sched0,
+        }
+    }
+
+    /// Advance the fused estimate: whichever of the two clocks moved
+    /// further since the last sample carries the pace. A frozen sched
+    /// clock contributes zero; a live one stays authoritative.
+    fn advance(&mut self) -> u64 {
+        let s = sched_now_us();
+        let t = w25_rdtsc();
+        let s_adv = s.saturating_sub(self.last_sched_us);
+        let t_adv = t.saturating_sub(self.last_tsc) / self.tsc_per_us;
+        self.now_us = self.now_us.saturating_add(s_adv.max(t_adv));
+        // Calibrate while the sched clock is honestly advancing; under
+        // a dead clock this is a no-op and the last honest rate keeps.
+        if s_adv > 0 {
+            let window = s.saturating_sub(self.sched0);
+            if window >= W15_WATCHDOG_PERIOD_US {
+                let rate = t.saturating_sub(self.tsc0) / window;
+                if rate > 0 {
+                    self.tsc_per_us = rate;
+                }
+            }
+        }
+        self.last_sched_us = s;
+        self.last_tsc = t;
+        self.now_us
+    }
+}
+
+fn w15_watchdog_entry() -> ! {
+    let vcpu = thread_arg0();
+    let mut out = RecvOutput::new();
+    let mut last_exits: u64 = 0;
+    let mut last_advance_us: u64 = sched_now_us();
+    let mut last_stall_us: u64 = 0;
+    let mut stall_prints: u64 = 0;
+    let mut last_alive_us: u64 = 0;
+    let mut clock = W25FusedClock::new();
+    loop {
+        // Yield-pacing nap: bounded by the fused clock AND a hard yield
+        // cap -- the fused pace cannot strand on a dead sched clock,
+        // and the cap keeps a fused-clock fault from becoming the very
+        // wedge this twin exists to name. `yield_now` needs no timer
+        // event, so the twin stays schedulable after the LAPIC dies.
+        let nap_end = clock.advance().saturating_add(W15_WATCHDOG_PERIOD_US);
+        let mut yields: u64 = 0;
+        loop {
+            yield_now();
+            yields += 1;
+            if clock.advance() >= nap_end || yields >= W25_YIELD_NAP_CAP {
+                break;
+            }
+        }
+        // The IPC recv is kept only to consume an already-queued wake,
+        // never as the pace: an armed deadline may still lapse while
+        // the timer lives, but the yield loop above is what bounds the
+        // wake interval.
+        let _ = w15_timed_recv(W15_WATCHDOG_EP_SLOT, &mut out, 1);
+        let _ = vcpu_kick(vcpu);
+        let exits = W25_EXITS_SNAPSHOT.load(Ordering::Relaxed);
+        let now = clock.advance();
+        if exits != last_exits {
+            last_exits = exits;
+            last_advance_us = now;
+        }
+        let quiet_us = now.saturating_sub(last_advance_us);
+        // `clock.now_us` is the watchdog's own wall clock, so a
+        // starved twin still bounds the quiet window honestly --
+        // the verdict is wall-time, not cadence.
+        if quiet_us >= W25_STALL_QUIET_US
+            && now.saturating_sub(last_stall_us) >= W25_STALL_REPRINT_US
+            && stall_prints < W25_STALL_PRINTS_MAX
+        {
+            stall_prints += 1;
+            last_stall_us = now;
+            print("[vmm_smoke] w25 stall exits=");
+            print_u64(exits);
+            print(" quiet_us=");
+            print_u64(quiet_us);
+            print("\n");
+        }
+        if now.saturating_sub(last_alive_us) >= W25_ALIVE_STRIDE_US {
+            last_alive_us = now;
+            print("[vmm_smoke] w25 alive exits=");
+            print_u64(exits);
+            print("\n");
+        }
+    }
+}
+
+/// Spawn the watchdog twin. Same managed-thread recipe as bootcheck's
+/// role twins: retype a TCB + endpoint (the grant band -- the domain's
+/// bootstrap untyped is staged-out by the time the leg runs),
+/// `tcb_create` with the vcpu cptr as arg0, configure inheriting this
+/// vspace/cspace, start. Prints the first refused door on failure.
+fn w15_watchdog_spawn(cur: &mut PoolCursor, vcpu_cptr: u64) -> bool {
+    if !cur.object(W15_WATCHDOG_TCB_SLOT, CAP_TYPE_TCB, TCB_SIZE_BITS as u64) {
+        print("[vmm_smoke] w15 watchdog tcb retype refused\n");
+        return false;
+    }
+    if !cur.object(W15_WATCHDOG_EP_SLOT, CAP_TYPE_ENDPOINT, ENDPOINT_SIZE_BITS as u64) {
+        print("[vmm_smoke] w15 watchdog ep retype refused\n");
+        return false;
+    }
+    if tcb_create(W15_WATCHDOG_TCB_SLOT, vcpu_cptr) == u64::MAX {
+        print("[vmm_smoke] w15 watchdog tcb_create refused\n");
+        return false;
+    }
+    if tcb_configure(
+        W15_WATCHDOG_TCB_SLOT,
+        w15_watchdog_entry as *const () as u64,
+        0,
+        0,
+        0,
+    ) == u64::MAX
+    {
+        print("[vmm_smoke] w15 watchdog tcb_configure refused\n");
+        return false;
+    }
+    if tcb_start(W15_WATCHDOG_TCB_SLOT) == u64::MAX {
+        print("[vmm_smoke] w15 watchdog tcb_start refused\n");
+        return false;
+    }
+    true
+}
+
+fn w15_exc_forensics(gmap: &GpaMap, vcpu_cptr: u64, vector: u64) {
+    let sreg = |id: u64| vcpu_sreg_read(vcpu_cptr, id).unwrap_or(0);
+    // A failed RIP read skips the whole dump -- rip=0 is never
+    // synthesized into the forensic record.
+    let Ok(rip) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) else {
+        return;
+    };
+    let rsp = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
+    let rflags = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
+3733:fn w15_timed_recv(endpoint: u64, out: &mut RecvOutput, deadline: u64) -> u64 {
+3883:        let _ = w15_timed_recv(W15_WATCHDOG_EP_SLOT, &mut out, 1);

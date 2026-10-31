@@ -1,0 +1,61 @@
+# rev-w25-posix-mq -- evidence slices (verbatim greps)
+# carrier: kernel/logs/w25-posix-mq/carrier-release.host-smp1-m768.log
+# sha256: 359e9880790b70c0f1144c971e9cfbd3861d125919979c5969f9a6c56e4474d4
+# lines:  109488
+
+## A. the twelve persona marks + all + census + teardown (own line numbers, wire order)
+46628:veridian-ldd guest: w25mq init pid=1 ppid=0
+48049:veridian-ldd guest: w25mq opn a=3 b=4 mx=4 ms=64
+49915:veridian-ldd guest: w25mq att rc=0 fl=2048 mx=4 ms=64 cur=0 ok=1
+51151:veridian-ldd guest: w25mq ega rc=-11 ok=1
+52594:veridian-ldd guest: w25mq snd r0=0 r1=0 r2=0 ok=1
+53940:veridian-ldd guest: w25mq ful s4=0 s5=-11 ok=1
+55577:veridian-ldd guest: w25mq rcv p0=30 p1=7 p2=5 p3=0 ok=1
+57530:veridian-ldd guest: w25mq nfy rc=0 sg=10 cd=-3 f1=1 f2=1 f3=2 ok=1
+59105:veridian-ldd guest: w25mq tmo rc=-110 ms=399 ok=1
+60843:veridian-ldd guest: w25mq inh frk=46 xst=7 rp=9 cp=K7 ok=1
+62145:veridian-ldd guest: w25mq unl u=0 nx=-2 ok=1
+64890:veridian-ldd guest: w25mq all opn=1 att=1 ega=1 snd=1 ful=1 rcv=1 nfy=1 tmo=1 inh=1 unl=1 ok=1
+109480:[vmm_smoke] w25mq done: ini=1 opn=1 att=1 ega=1 snd=1 ful=1 rcv=1 nfy=1 tmo=1 inh=1 unl=1 all=1
+109488:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## B. hush marks -- mute rc=1 then the garble persists (F-4 evidence)
+43187:?veridian-ldd guest:e w25qcz prhintk-omute  rc=1w
+44359:ver1idian-ldd guest: w25qz echo-off rc=0
+45348:veridian-ldd guest: w25qz mounts=0
+
+## C. negative space -- zero persona fail marks, zero vec=0xd, vec=0xe confined
+persona fail marks (w25mq * fail): 0
+vec=0xd: 0
+vec=0xe hits past persona init :46628 (all [HYP] w17 bookkeeping):
+59120:[HYP] w17 demote vec=0xec exc=0xe
+59124:[HYP] w17 tail dup vec=0xec
+panic: 0
+Oops: 0
+BUG: 0
+BUG substring hits (all [TIMER DEBUG]):
+207:[TIMER DEBUG] cpu=0 tick=1
+209:[TIMER DEBUG] cpu=0 tick=2
+211:[TIMER DEBUG] cpu=0 tick=3
+
+## D. census arms + opn-fail exclusion (vmm_smoke/src/linux_leg.rs, both scan sites)
+15127:                                            && !uart.line(n).contains("opn fail")
+15333:                                        // (`w25mq <stage>`). `opn fail`
+15339:                                        if uart.line(n).contains("w25mq opn ")
+15340:                                            && !uart.line(n).contains("opn fail")
+15342:                                            w25mq_opn += 1;
+19344:            && !uart.line(uart.pending()).contains("opn fail")
+19529:        if uart.line(uart.pending()).contains("w25mq opn ")
+19530:            && !uart.line(uart.pending()).contains("opn fail")
+19532:            w25mq_opn += 1;
+
+## E. foreign staged feeds (disclosed, inert)
+9508:[vmm_smoke] w24 m fed gen=0 @exits=1
+107407:[vmm_smoke] w25fp fed gen=0 @exits=18165
+109470:[vmm_smoke] w25fp done: img=0 gen=0 stq=250 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+109471:[vmm_smoke] w25fm done: img=0 gen=0 stq=14 mnt=0 map=0 wrt=0 syn=0 fsy=0 dsy=0 prv=0 bus=0 vrd=0 ok=0 mk=0 wf=0 vf=0 bksec=none bkref=0 bkp=0
+109477:[vmm_smoke] w25fp done: ini=0 pw=0 mnt=0 mkn=0 stt=0 frk=0 chk=0 opw=0 wrr=0 nbr=0 nbb=0 pol=0 b2a=0 rep=0 all=0 orw=0 ord=0 rdd=0 o2w=0 w2r=0
+
+## F. sibling census ordering (w25in done immediately precedes w25mq done)
+109479:[vmm_smoke] w25in done: ini=0 pw=0 mnt=0 mkd=0 ino=0 adw=0 cre=0 mod=0 att=0 mov=0 del=0 ega=0 rmw=0 sup=0 all=0
+109480:[vmm_smoke] w25mq done: ini=1 opn=1 att=1 ega=1 snd=1 ful=1 rcv=1 nfy=1 tmo=1 inh=1 unl=1 all=1

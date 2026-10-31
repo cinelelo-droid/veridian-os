@@ -1,0 +1,34 @@
+rev-w25-tcp-bulk paired suite FAILED-name diff.
+BASE: detached worktree at f33dcba50 (the impl merge tip this
+lane branched from).
+HEAD: rev/w25-tcp-bulk lane tip (all deliverables committed).
+
+Invocation (both legs, verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  cargo test --manifest-path <wt>/kernel/tests/r01a-host/ \
+  Cargo.toml --lib
+
+Verbatim result tails:
+
+  BASE  test result: FAILED. 9704 passed; 634 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 42.14s
+  HEAD  test result: FAILED. 9714 passed; 637 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 39.58s
+
+Sorted FAILED-name comm (names extracted from the last
+`failures:` block of each leg):
+
+  HEAD-ONLY (new red at head):
+    r_rev_w25_tcp_bulk::tests::defect_n_w25tb_rev1_pin_prologue_demand_stale
+    r_rev_w25_tcp_bulk::tests::defect_n_w25tb_rev2_ack_pacing_overclaim
+    r_rev_w25_tcp_bulk::tests::defect_n_w25tb_rev3_hak_containment_unverifiable
+
+  HEALED (base-red -> head-green): none.
+
+Attribution: +10 green tests landed (9714 = 9704 + 10) and the
+three defect_* pins are red-by-design, asserting the FIXED
+surfaces until corr-w25-tcp-bulk. All 10 green re-derivation
+pins pass at head -- including rev_lane_bookkeeping, green
+because this file, the sidecar, the review doc, the TRACK-U
+row, the lib.rs admits, and the .gitignore negations exist.
+No lane byte touched a foreign pin: zero unexpected reds.

@@ -1,0 +1,110 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1-integration tip
+           46efd095a)
+BASE:      46efd095a (wave1/integration tip at branch time)
+BRANCH:    rev/w24-boot-gen3 (lane rev-w24-boot-gen3)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 1 minor / 2 notes.
+           Every substantive claim re-derives SOUND end to end
+           and all three refutation targets survive; the three
+           findings are pin-bound / carrier-bookkeeping /
+           evidence-scope class, none touching the claim.
+
+           Re-derived claims (all VERIFIED):
+           (a) gen-3 reaches userspace, same evidence class as
+           gen-2 plus stronger: 4x `Linux version 7.1.13`
+           banners; 4x `w15 userspace: rip=0x40216f` per-
+           generation ring-3 latch prints (5430/60827/110868/
+           160011 -- the latch re-arms u64::MAX per commit, so
+           the 4th is gen-3's own, inside its window after
+           commit 3's @154846); 4x `w21 conprobe done`; `w24 m
+           fed gen=3`/`s17 fed gen=3` staged-stream drains; 2x
+           `reboot: Restarting system` (gen-2 + gen-3).
+           (b) all three resets composed real door requests
+           with real commits: cf9 `rd @55615` -> `wr 0x2` ->
+           `wr 0xe` -> `req cf9 v=14 @55624` -> `SYS_VM_RESET
+           gen=1` -> `commit n=1 @55625`; kbd `rd @105678` ->
+           `wr 0xfe` -> `req kbd v=254 @105680` -> `commit
+           n=2 @105681`; `w19 dlvry v=0xd -> triple` (855686)
+           -> `req triple @154846` -> `commit n=3`. The fourth
+           request is real and honestly refused: `dlvry v=0xd
+           -> triple` :1126097 -> `w19 bound: triple past
+           reset door` :1126098 -> `w17r done: reqs=3 kbd=1
+           cf9=1 triple=1 commit=3 gen=3` -> teardown.
+           (c) no stale-marker vector: `w24_m_fed`/`door_fed`/
+           `s17_fed` re-arm `= false` in the commit block
+           (linux_leg.rs:10199-10201), `w15_first_user_rip`
+           re-arms `u64::MAX` (:10331), every `gen=` print is
+           the live `w17r_commit`; `w17r_commit += 1` has one
+           site (:10040).
+           (d) per-generation census distinct: `rampre g3
+           0x50000 nz=4 head=0x4d:0x32:0x47:0x57` (gen-2's
+           devmem `0x5747324d` verbatim) -> `rampost nz=0`;
+           authored spans parity (0x100000 nz=1718, 0x400000
+           nz=4084, initrd nz=997); `disksec s=8 nz=0` x3;
+           `vstate` st=0xf/st=0xf/st=0x0 (gen-2's orderly
+           shutdown cleared transports).
+           (e) bound logs honest PARTIALs: write-bound
+           `reqs=2/commit=2/gen=2` + `rsec=32 wsec=0` +
+           `disksec g2 nz=0` post-dd (write never reached
+           VMM backing); blk-read-bound `commit=3` + gen-3
+           ring-3 @160087 + `w24 park: ... s17=90` (reboot
+           fed, never executed); rx-bound `commit=3` +
+           `w15 park bound: 2048 polls ... if=1`.
+           (f) no fabrication vector in source: W24_GEN_SCRIPTS
+           is a real table; feed arms positional (w24 < door
+           < w17r) with `wire_pending()==0` per gate (one byte
+           per pass); w24g3 helpers read W11_GVA_BASE/W11_DISK_
+           VA/transport() -- no canned prints.
+
+           Findings: F-W24BG3-REV-1 (m) impl pin's
+           `conprobe done >= 3` under-asserts the every-
+           generation claim (4 exist) -- a missing gen-3 pass
+           cannot fail it. F-W24BG3-REV-2 (n) the
+           gen2-write-bound carrier has no committed .cmd.txt
+           run header (sha 681c18be.. uncross-checkable).
+           F-W24BG3-REV-3 (n) doc + TRACK-U enumerate
+           `exec /bin/sh` among gen-3's observed evidence;
+           no contiguous literal exists for any generation
+           -- transitively proven only. Waived: vacuous door-
+           gate clause + vacuous door-fed latches
+           (documented; ordering is positional + serialized),
+           `gN` = incoming-generation index, `SYS_VM_RESET
+           total=2` kernel queue field.
+
+EXPECTED-RED (paired base-vs-head FAILED-name diff):
+  this lane's defect pins, red by design until corr:
+    defect_m_w24bg3_rev1_conprobe_bound_underpins
+    defect_n_w24bg3_rev2_write_bound_cmdtxt_missing
+    defect_n_w24bg3_rev3_exec_sh_evidence_unscoped
+  sibling census/self-purity drift across the fleet is
+  integrator-owned (classified here, not chased): pre-existing
+  FAILED names identical on base and head legs.
+
+GATES (verbatim tails)
+
+  * cargo test --lib (paired, from /tmp):
+      base /home/ubuntu/repos/veridian-os-rev-w24bg3-base:
+        test result: FAILED. 9581 passed; 618 failed; 19 ignored
+      head rev/w24-boot-gen3 (all deliverables committed):
+        test result: FAILED. 9592 passed; 621 failed; 19 ignored
+      comm -23 (healed): none
+      comm -13 (new reds): 3, ALL classified --
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_m_w24bg3_rev1_conprobe_bound_underpins
+          defect_n_w24bg3_rev2_write_bound_cmdtxt_missing
+          defect_n_w24bg3_rev3_exec_sh_evidence_unscoped
+      Module re-run (final tree): 11 passed; 3 failed -- the
+      three defect pins only; all green re-derivations hold.
+
+  * `bash tools/check-abi-freeze.sh` -- PASS (frozen surface
+    identical; no manifest-touching commits)
+  * `cargo check --lib` -- compiles clean (warnings are
+    pre-existing fleet-wide)
+  * `rustfmt --check` on authored .rs files -- clean
+  * US-ASCII on authored files -- clean
+
+  Billing-block epoch: CI check-runs are not meaningful; the
+  local gates above are the lane's verification.

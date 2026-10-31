@@ -1,0 +1,35 @@
+# rev-w25-fd-notify evidence slices -- verbatim needle extractions
+# carrier: kernel/logs/w25-fd-notify/carrier-release.host-smp1-m768.log (95599 lines, sha256 34eabcab0651804b23df447d341f5c616521a3f29d5f427e525718f80ee54725)
+
+## .cmd.txt record (carrier-release.host-smp1-m768.cmd.txt)
+iter1_terminal_marker=observed
+iter1_log_sha256=34eabcab0651804b23df447d341f5c616521a3f29d5f427e525718f80ee54725
+marker_misses=0
+exit_status=0
+
+## the sixteen stage marks + aggregate (verbatim, in wire order)
+32971:[guest] veridian-ldd guest: w25fd init pid=1 ppid=0
+33853:[guest] veridian-ldd guest: w25fd tcr fd=3 rc=1
+34624:[guest] veridian-ldd guest: w25fd tst rc=1
+36100:[guest] veridian-ldd guest: w25fd pol rc=1 ev=1 ela=2287 ok=1
+37092:[guest] veridian-ldd guest: w25fd twt n=8 exp=1 ok=1
+38017:[guest] veridian-ldd guest: w25fd tpr exp=3 ok=1
+38899:[guest] veridian-ldd guest: w25fd efd fd=4 rc=1
+39935:[guest] veridian-ldd guest: w25fd acc v=12 dr=-11 ok=1
+40816:[guest] veridian-ldd guest: w25fd sem fd=5 rc=1
+42072:[guest] veridian-ldd guest: w25fd sct r1=1 r2=1 r3=1 dr=-11 ok=1
+42844:[guest] veridian-ldd guest: w25fd sbk rc=1
+43615:[guest] veridian-ldd guest: w25fd ins rc=1
+44497:[guest] veridian-ldd guest: w25fd sfd fd=6 rc=1
+45268:[guest] veridian-ldd guest: w25fd kil rc=1
+46612:[guest] veridian-ldd guest: w25fd srd n=128 sig=10 pid=1 code=0 ok=1
+47538:[guest] veridian-ldd guest: w25fd sdr rc=-11 ok=1
+50423:[guest] veridian-ldd guest: w25fd all tcr=1 tst=1 pol=1 twt=1 tpr=1 efd=1 acc=1 sem=1 sct=1 sbk=1 ins=1 sfd=1 kil=1 srd=1 sdr=1 dlv=0 ok=1
+
+## closing census + teardown
+95591:[vmm_smoke] w25fd done: tcr=1 tst=1 pol=1 twt=1 tpr=1 efd=1 acc=1 sem=1 sct=1 sbk=1 ins=1 sfd=1 kil=1 srd=1 sdr=1 dlv=0
+95599:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## absent needles (hunted, zero hits in 95599 lines)
+w25fd dlv            -- the handler's delivery emit; never ran (dlv=0)
+w25fd <stage> fail   -- none of the eight abort-capable stages failed

@@ -1,0 +1,19 @@
+TIMESTAMP_STOP: 2026-10-04T11:13:57Z
+RUNNER: tools/run-w3-linux-guest-r2.sh
+BASE: 16dd14b4f709be8be2a16c3b5e0b1e65b7a2136d
+SOURCE_HEAD: 3eed0ff53
+COMMAND: VMM_SMOKE_FEATURES=ext-smp-ipi RUN_ROOT=/home/ubuntu/repos/veridian-os/target/ext-vcpu-init-resumed-carrier bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --release
+CONFIGURED_TIMEOUT: 300 seconds
+OBSERVATION: QEMU still active at 371 seconds, 2026-10-04T11:13:10Z
+STOP: SIGTERM to the observed QEMU PID 31816 at 11:13:57Z
+RUNNER_STATUS: 1
+TERMINAL_MARKER: absent
+RUNNER_SIDECAR: not emitted; run_one enables errexit before returning 1
+BOUND: external observation stop after configured deadline overrun
+DEADLINE_PATH: run_one checks SECONDS >= deadline only after failed serial read; continuous VMX output prevents that check
+WARM_INIT: phase 0 success, head=1 age=1 wait=1, BSP attempts=2890 AP exits=12
+SIPI_RELEASE: phase 1 success, head=0 age=0 wait=0, AP entry cs-base=0x99000 rip=0
+POST_RELEASE: AP exit 256 observed
+FINAL_CENSUS: absent; no claim of final exit budget, final AP failures, or scheduled userspace
+RAW_PROVENANCE: raw-normalization-hashes.txt
+NORMALIZED_LOG_SHA256: 54d5e71d4a23680059b09ccf8c578e001030f8fb4480308a4fbfdd1fc1602d1a

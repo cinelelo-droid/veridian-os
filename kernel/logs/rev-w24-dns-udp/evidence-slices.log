@@ -1,0 +1,23 @@
+L1: BdsDxe: failed to load Boot0001 "UEFI QEMU DVD-ROM QM00003 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Secondary,Master,0x0): Not Found
+L2: BdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+L3: BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+L4: [ INFO]: bootloader/src/main.rs@101: [BOOT] VeridianOS Bootloader v0.1.0
+L8: [ INFO]: bootloader/src/main.rs@142: [BOOT] Kernel placed at phys 0x200000
+L572: [SYSCALL] SYS_RETYPE: untyped retype failed
+L688: [SYSCALL] SYS_RETYPE: untyped retype failed
+L33536: [vmm_smoke] w15net done: cfg=198,25 io=2,2 dfeat=0 acc=0 st=4 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0 tsy=0 sya=0 tes=0 tdt=0 tka=0 trp=0 tfi=0 tfa=0 tcl=0 tux=0 trs=0 tcb=0 tdp=0 hcn=0 hsy=0 hya=0 hes=0 hrq=0 hbd=0 hsg=0 hak=0 hfa=0 hcl=0 hux=0 hrs=0 hcb=0 hdp=0 dnq=0 dna=0 dno=0 dnb=0 dnk=0
+L288264: [guest] veridian-ldd guest: w24 done
+L288288: [vmm_smoke] w24 dns qry id=0x2407 sport=46028 qtype=1 name=w24dns.test
+L288289: [vmm_smoke] w24 dns ans staged
+L290195: [guest] veridian-ldd guest: w24 dns tx name=w24dns.test id=0x2407 len=29 rc=29 errno=0
+L292418: [guest] veridian-ldd guest: w24 dns qry=24070100000100000000000006773234646e7304746573740000010001
+L294157: [guest] veridian-ldd guest: w24 dns rx len=45 id=0x2407 flags=0x8580 qd=1 an=1
+L297161: [guest] veridian-ldd guest: w24 dns rrh=24078580000100010000000006773234646e7304746573740000010001c00c000100010000003c00040a000242
+L298482: [guest] veridian-ldd guest: w24 dns resolved=10.0.2.66 ttl=60
+L299418: [guest] veridian-ldd guest: w24 dns done ok=1
+L300321: [guest] veridian-ldd guest: w19 netinit park
+L345472: [vmm_smoke] w4 run done: exits=61166 guest_bytes=11657 unsupported_msrs=0
+L345487: [vmm_smoke] w14 done: msi_delivered=44 msi_seen=44 latched=44 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+L345496: [vmm_smoke] w15 sys done: entries=9 returns=19983 injected=19975 efer_sce=1 esites=2 rsites=8 site_ovf=19975
+L345497: [vmm_smoke] w15net done: cfg=211,28 io=32,50 dfeat=12 acc=4 st=15 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=7 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=2 atx=59487 arx=29 dsc=47 etx=0 erx=0 txk=1 rxk=1 rxp=12 txc=31 txb=2107 arm=1 rxf=16 rxb=1111 used=47 irq=40 held=0 msd=40 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=1 arep=1 ies=4 ier=4 pdr=0 tsy=1 sya=1 tes=1 tdt=1 tka=1 trp=1 tfi=1 tfa=1 tcl=1 tux=0 trs=0 tcb=0 tdp=0 hcn=1 hsy=1 hya=1 hes=1 hrq=1 hbd=0 hsg=3 hak=4 hfa=1 hcl=1 hux=0 hrs=0 hcb=0 hdp=0 dnq=1 dna=1 dno=0 dnb=0 dnk=0
+L345513: [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

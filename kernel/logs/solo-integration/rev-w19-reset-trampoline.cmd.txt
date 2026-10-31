@@ -1,0 +1,187 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w19-trampoline
+           (rev lane branched off origin/wave1/integration @
+           6d26ad891d3024897f34b84e08afa9bd8190abcb = the impl
+           merge -- the reviewed tip itself, per lane brief)
+BASE:      wave1/integration @6d26ad891 (branch point = review tip)
+BRANCH:    rev/w19-reset-trampoline (lane rev-w19-reset-trampoline)
+COMMITS:   (see git log rev/w19-reset-trampoline)
+PR:        base wave1/integration, hostile review of PR #254
+           feat/w19-reset-trampoline (impl commit 61aa64053 over
+           6298e8648)
+VERDICT:   REVISE -- 0c/1M/2m/1n. Headline claims re-derive
+           SOUND (delivery-fault loop: IDTR.base truncates to 0
+           under non-LMA delivery so the stale "IDT" is the
+           real-mode IVT -- every gate's synthetic present bit
+           reads clear, `v=0xe -> triple` is the correct composed
+           verdict; w17r latch + cap + both named bounds verbatim;
+           zero kernel/src+shared bytes; sibling door shapes
+           preserved; vec 8 reachable via bitmap 0x100). One (M)
+           run-aborting defect class in the unexercised
+           escalated-inject stage + two (m) model/claim defects +
+           one (n) honesty gap -- see FINDINGS. Gates: host suite
+           own-pins green + 4 expected-red defect pins + paired
+           base/HEAD FAILED-list diff = exactly the defect set;
+           tools/check-abi-freeze.sh PASS; rustfmt own file clean.
+
+SCOPE (hostile review lane -- read-only on production/lane)
+  feat/w19-reset-trampoline (PR #254): the rip=0x9a03b reboot
+  wedge root-caused to a DELIVERY-FAULT LOOP in the event
+  reflect path; the fix mirrors silicon's in-guest escalation
+  (delivery fault -> #DF -> triple) as a vmm_smoke-side
+  verdict cascade (`w19_walk3` + `w19_gate_state` +
+  `w19_deliver_verdict`) that latches the w17r reset door on a
+  proven triple and names two bounds verbatim.
+
+CLAIMS HUNTED (each re-derived independently)
+  1. Wedge = delivery-fault loop, not a real-mode gap.
+     VERIFIED: the committed census is verbatim
+     (carrier :55329-55331) -- cr0=0x80050033 (PE|PG),
+     cr4=0x1126f0 (PAE), efer=0x0 (no LMA), cs flat-32,
+     rip-walk=np (the fetch #PF), and the decisive eff=0x0:
+     IDTR.base 0xfffffe0000000000 truncated [31:0] -> base 0,
+     so every IDT gate read lands in the real-mode IVT at
+     page 0. The IVT bytes carry no present bits, so
+     gate14 -> NotPresent -> #NP(11) -> gate11 NotPresent ->
+     gate8 NotPresent -> `w19 dlvry v=0xe -> triple` (:55332).
+     Every stage consistent; the pre-fix 4,096-exit storm class
+     is absent post-fix (one exception exit precedes census).
+     Caveat folded to F-4: census `:ok` = translation-ok only.
+  2. w19_deliver_verdict mirror of silicon's escalation.
+     VERIFIED SOUND on the order: sreg-read fail -> plain
+     inject; LMA -> plain inject (scope gate); vec gate Ok ->
+     plain inject; BeyondLimit->13/Unmapped->14/NotPresent->11;
+     vec==8 (delivery-faulting #DF) -> Triple; fault_vec gate
+     Ok -> Inject(fault_vec); gate8 Ok -> BoundDf else Triple.
+     The architecturally-terminal states are right; the middle
+     stage's deliverability claim fails independently (F-1),
+     and the BoundDf rationale is overclaimed (F-2).
+  3. "#DF cannot be expressed via VM-entry intr-info".
+     REFUTED as stated (F-2): SDM 24.8.3 prescribes the
+     encoding (hw-ex, vec 8, bit11=1, code=0); the door
+     produces it whenever `reported_exception` pairs (8, code)
+     -- a reflected #DF sets exactly that report (vm.rs:2151,
+     :2997-3004). The cited 0x7 evidence is a bit11=0 vec-14
+     inject (w16 pfprobe :12899-12906, `ii=0x8000030e`), which
+     proves unpaired code vectors invalid -- not that vec 8 is
+     unexpressible. Inject(8) is reachable (gate8-Ok + vec==8
+     exits the first match arm).
+  4. Triple latch + W17R_MAX_RESETS cap honest.
+     VERIFIED: arm rides the w17r door verbatim (reqs/triple/
+     pending trio, `w17r reset req triple @exits=`, defer at
+     commit); cap=2 ends at `w19 bound: triple past reset door`
+     (log :55523); tail `reqs=2 kbd=0 cf9=0 triple=2 commit=2
+     defer=0 pending=0` (:55547).
+  5. Scope honesty: zero kernel/src+shared bytes.
+     VERIFIED: merge-pair diff = the nine whitelisted lane
+     files only; cascade tokens absent under kernel/src and
+     shared; `vm_inject_interrupt(vm_cptr, vec8)` + `w16 inj`/
+     `w16 ref` literals preserved (linux_leg :8779-8787); the
+     impl pins' proven-absent literal `vm_inject_interrupt(vm_cptr, 8)`
+     is technically true but cosmetic -- charged at F-2.
+  6. Named bounds honest / evidence verbatim.
+     VERIFIED: sha256 4051d3c7...25 over 55,549 lines; both
+     bound literals in doc; `w19 bound: triple past reset door`
+     + `exits=8997` in log; parked items (stale-PDPTR
+     kernel/src question, kbd/cf9 doors unreached) named.
+  7. Hostile angles: PAE/non-PAE/64-bit walk honesty --
+     VERIFIED (all four shapes modeled; PDPT at CR3&~0x1F,
+     2MB PDE bit 7, legacy PSE mask). Missed triples -- the
+     bitmap arms vec 8 (vmx.rs:1486-1497, 0x100) so a #DF exit
+     reaches the arm. w17r latch skipping pending delivery --
+     latch defers at commit, not request (correct layering).
+     W17R_MAX_RESETS=2 -- silicon would reset-loop forever; a
+     model cap is honest. Residual wrongness found: real-mode
+     IVT semantics (F-3) and the Hole->Ok re-wedge edge (F-4).
+
+FINDINGS
+  F-W19RT-REV-1 (M): the escalated `Inject(fault_vec)` stage
+    (fault_vec in {11,13,14}) is entry-invalid under PE=1.
+    The door pairs an error code only when
+    `reported_exception`'s vector equals the injected vector
+    (vmxrun.rs:429-434 + :475 `code`); a synthesized vector
+    carries bit 11 = 0, which SDM 26.2.1.3 requires to be 1
+    for code-carrying vectors whenever unrestricted-guest=0 OR
+    CR0.PE=1 -- and the lane's own scope is compat/protected
+    mode. The staged inject's `is_ok()` stays green (occupancy
+    check only); the NEXT vcpu_run fails VM-entry
+    (`vm_instruction_error=0x7`, the w16 pfprobe artifact is
+    this exact class: `ii=0x8000030e` -> `w4 vcpu_run FAILED`
+    -> run ends exits=123) -- the whole leg aborts un-named.
+    Dormant on the carrier (zero `-> inj` lines; all three
+    verdicts `-> triple`) but reachable in scope (a
+    partially-mapped stale IDT yields Inject(14) in protected
+    mode). Valid only in real mode (bit 11 must be 0 there) --
+    where F-3 makes the gate verdicts wrong anyway. Corrected
+    state: pair an architecturally-valid code (code-carrying
+    door variant), gate the stage out of PE=1, or demote it to
+    the named bounds.
+  F-W19RT-REV-2 (m): "#DF cannot be expressed via VM-entry
+    intr-info" is wrong on both axes -- SDM prescribes the
+    encoding, and the door produces it when
+    `reported_exception` pairs (8, code): `Inject(8)` at the
+    Ok arm is reachable today and, paired, is a valid
+    silicon-correct #DF delivery; unpaired (an interleaved
+    non-Exception exit cleared the report -- vm.rs:641) it is
+    the F-1 abort class. The impl pin's
+    `!contains("vm_inject_interrupt(vm_cptr, 8)")` proven-absent
+    is cosmetic (inj_vec==8 rides the vec8 branch), and
+    `w19 bound: gate8 ok, no DF door` can never name the vec-8
+    case it describes. Corrected state: the claim narrows to
+    "unsynthesizable for a vec!=8 cascade", the vec-8 arm is
+    gated on the pairing (or PE), and the pin/comment claims
+    say what is actually absent.
+  F-W19RT-REV-3 (m): real-mode (CR0.PE=0) delivery is
+    mis-modeled end to end -- `gate_size` is 8 for all non-LMA
+    while real mode uses 4-byte IVT far pointers at vec*4 with
+    no present bit (the wedge's own base-0 reads are IVT bytes
+    scored as protected-mode descriptors -- right verdict only
+    by coincidence of clear synthetic P bits), and the bit-11
+    requirement inverts for PE=0 (paired-code injects become
+    entry-invalid). Corrected state: gate_size = 4 with IVT
+    semantics under PE=0 (or the exclusion named as a bound).
+  F-W19RT-REV-4 (n): (a) census `:ok` means only
+    W19Walk::Hit -- presence is unprinted, so
+    `gate14=0x70:ok` beside `v=0xe -> triple` reads as a
+    contradiction; (b) `W19Walk::Hole -> Ok` re-wedges the
+    storm class when the unreadable table page is real,
+    un-named; (c) lib.rs END decl names
+    `w19_deliver_vector` vs `w19_deliver_verdict`.
+
+EXPECTED-RED CLASSIFICATION
+  Lane-attributable (assert the corrected state, red until corr):
+    defect_m_w19rt_rev1_escalated_inject_unpaired_code
+    defect_m_w19rt_rev2_df_door_claim_overbroad
+    defect_m_w19rt_rev3_real_mode_ivt_unmodeled
+    defect_n_w19rt_rev4_census_presence_and_hole_bound
+  Integrator-owned drift (not chased): sibling census-literal /
+  TRACK-U row-count re-aims carried by later merges -- the
+  paired-diff gate bounds this lane's red to exactly the four
+  defect pins (see below).
+
+GATES
+  1. serial host suite (run from /tmp):
+       cd /tmp && RUST_MIN_STACK=16777216 \
+         R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w19-trampoline \
+         cargo test --manifest-path \
+         /home/ubuntu/repos/veridian-os-rev-w19-trampoline/kernel/tests/r01a-host/Cargo.toml \
+         --lib
+     Paired attribution: baseline FAILED-name list captured on
+     the clean merge-tip tree; HEAD run's sorted-name diff must
+     add exactly the four defect pins above.
+     RESULT: base 8672 passed / 462 failed; HEAD 8679 passed /
+     466 failed; sorted FAILED-name delta = exactly the 4
+     defect_* pins, zero collateral. Own-pins filtered run:
+     7 green PASS + 4 expected-red FAIL.
+     NOTE: the merge tip carries a pre-existing E0428
+     (duplicate bare `pub mod r_rev_w17_userspace_bind;` at
+     lib.rs ~18503, present at base parent 6298e8648 --
+     integrator-owned). The base pairing used a scratch
+     worktree @6d26ad891 with that one line removed
+     (uncommitted); this lane's lib.rs heals it in-scope with
+     a heal comment.
+  2. tools/check-abi-freeze.sh -- PASS (frozen surface
+     identical; provenance walk empty).
+  3. rustfmt own pin file -- clean; lib.rs internal hunk
+     count 10 = base 10 (parity, only position shifts from
+     admit lines).

@@ -1,0 +1,14 @@
+BASE=ab4bb929c03c049a1c768a2c4e3b175de455837b
+test result: FAILED. 8625 passed; 438 failed; 19 ignored; 0 measured; 0 filtered out; finished in 21.83s
+HEAD=feat/ext-reset-correctness after integration merge
+test result: FAILED. 8624 passed; 444 failed; 19 ignored; 0 measured; 0 filtered out; finished in 21.85s
+471781019e5c0601506997ac505c27a031c42bfe7cafffe6ffcccc2e45adcb12  /home/ubuntu/.devin-files/ext-reset-fail-base-final.txt
+fce3c2ada3638b6cbb72f1da45533254435423ec74c98812a636a47face10391  /home/ubuntu/.devin-files/ext-reset-fail-head-final.txt
+
+New failure names, reviewed against their assertions:
+r_rev_w15_blk_mount::tests::zero_production_bytes
+r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_rev_w18_starve_bound::tests::review_bookkeeping

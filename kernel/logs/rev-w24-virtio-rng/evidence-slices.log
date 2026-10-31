@@ -1,0 +1,77 @@
+rev-w24-virtio-rng evidence slices -- every line extracted verbatim
+from the committed canonical carrier
+kernel/logs/w24-virtio-rng/carrier-release.host-smp1-m768.log
+sha256 4111b10c07f86f8b01b3e6fdcd38032c9f0925f353ba7b231da6c5eee86c84c1
+332,494 lines (both match the committed .cmd.txt).
+
+=== guest cmdline echo (rngprobe re-arm at the tail) ===
+17103:[guest] [    0.000000] Command line: console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t rngprobe
+
+=== rng device inventory + negotiation stages ===
+12496:[vmm_smoke] w13 virtio-rng present: pci 00:04.0 id 0x1044
+36328:[vmm_smoke] w17 rng io wr off=20 n=1 v=0x0
+36372:[vmm_smoke] w17 rng io wr off=20 n=1 v=0x1
+41812:[vmm_smoke] w17 rng io wr off=20 n=1 v=0x3
+42028:[vmm_smoke] w17 rng io wr off=20 n=1 v=0xb
+
+=== rng chain prints with fp (4x) ===
+42432:[vmm_smoke] w13 rng head=0 descs=1 bytes=64 fp=cf2e19c3d0f8df08
+42464:[vmm_smoke] w13 rng head=0 descs=1 bytes=64 fp=c78ba3cd9abd352b
+53678:[vmm_smoke] w13 rng head=0 descs=1 bytes=64 fp=43d4841baf68b654
+258925:[vmm_smoke] w13 rng head=0 descs=1 bytes=64 fp=0becbc29e372f98b
+
+=== MSI-X injects: non-console-tx, with following device line ===
+41763+[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x21
+41763+[vmm_smoke] w22 rx head=0 bytes=26
+42431+[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x24
+42431+[vmm_smoke] w13 rng head=0 descs=1 bytes=64 fp=cf2e19c3d0f8df08
+42463+[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x24
+42463+[vmm_smoke] w13 rng head=0 descs=1 bytes=64 fp=c78ba3cd9abd352b
+53677+[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x24
+53677+[vmm_smoke] w13 rng head=0 descs=1 bytes=64 fp=43d4841baf68b654
+258924+[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x24
+258924+[vmm_smoke] w13 rng head=0 descs=1 bytes=64 fp=0becbc29e372f98b
+43148+[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x25
+43148+[vmm_smoke] w11 svc type=0 sector=0x0 bytes=4096 status=0 descs=4
+332123+[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x25
+332123+[vmm_smoke] w11 svc type=0 sector=0x0 bytes=16384 status=0 descs=4
+
+=== inject census ===
+      1 data=0x21
+     28 data=0x22
+      4 data=0x24
+      2 data=0x25
+
+=== guest dd read (COM1-interleaved, line :58487) ===
+[guest] ] ddv rc=6e4 byrtes=6i4 hedx=c78iba3cad9abdn352b-1093fl67b0df0acbd6de5 f77eeg71b8ua4ba3e2717sf7380te589:8b742 1c06/7b8dbia0f2n6f6d3iaeb8t5a81e 165ardd8afe4eb2ac58c4c6e15h7c8e0e99b9d290d
+
+=== rngprobe end / conprobe ordering ===
+269981:[guest] veridian-ldd guest: w19 rngprobe end
+331649:[guest] w21 conprobe done
+
+=== final censuses ===
+[vmm_smoke] w13 done: rng_present=1 rng_fills=4 rng_bytes=256 rng_needs_reset=0 rng_notify=1 req=4
+[vmm_smoke] w14 blk done: cfg=209,28 bar=6,10 capwr=2 en=1 fm=0 vec=0x0,0x1,0xffff vprog=2 tblwr=10 tblrd=2 pba=0 dec=2,0,0,0 msi=2,0,0,0,0,0
+[vmm_smoke] w14 net done: cfg=211,28 bar=6,10 capwr=2 en=1 fm=0 vec=0x0,0x1,0x2 vprog=3 tblwr=15 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+[vmm_smoke] w14 rng done: cfg=192,28 bar=6,10 capwr=2 en=1 fm=0 vec=0x0,0x1,0xffff vprog=2 tblwr=10 tblrd=4 pba=0 dec=4,0,0,0 msi=4,0,0,0,0,0
+[vmm_smoke] w14 con done: cfg=211,28 bar=6,10 capwr=2 en=1 fm=0 vec=0x0,0x1,0x2 vprog=3 tblwr=15 tblrd=29 pba=0 dec=29,0,0,0 msi=29,0,0,0,0,0
+[vmm_smoke] w14 done: msi_delivered=9 msi_seen=35 latched=35 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+[vmm_smoke] w15net done: cfg=211,28 io=30,50 dfeat=12 acc=4 st=14 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=6 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=0 atx=54751 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0 tsy=0 sya=0 tes=0 tdt=0 tka=0 trp=0 tfi=0 tfa=0 tcl=0 tux=0 trs=0 tcb=0 tdp=0
+[vmm_smoke] w17 blk done: cfg=209,28 io=21,34 dfeat=12 acc=4 st=14 dok=1 fok=2 qpgm=19 qen=1 vecw=4 isr=0 dcfg=2 bell=1
+[vmm_smoke] w17 rng done: cfg=192,28 io=18,34 dfeat=12 acc=4 st=13 dok=1 fok=2 qpgm=19 qen=1 vecw=4 isr=0 dcfg=0 bell=1
+[vmm_smoke] w22con done: present=1 st=15 bell=2 txk=1 rxk=1 txc=28 txb=35 rxc=1 rxb=26 used=29 rxst=26 rxpend=0 lines=2 serr=0 nrst=0
+[vmm_smoke] w17 con done: cfg=211,28 io=24,50 dfeat=12 acc=4 st=12 dok=1 fok=2 qpgm=38 qen=2 vecw=6 isr=0 dcfg=2 bell=0
+
+=== teardown (final line) ===
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== F-2: the predecessor's identical committed dd read ===
+56859:[guest] [rngprobe] dd rc=64 bytes=64 hex=c78ba3cd9abd352b1093f67b0f0acb6de5f77ee71b8a4ba32717f7380e5898b7421c067b8dba0f26f6d3aeb85a81e165add8af4eb2c58c46e157c8e099b9290d
+
+=== F-1: w19 era had rng=0x21 legitimately (no console) ===
+41942:[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x21
+41974:[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x21
+42659:[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x22
+52925:[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x21
+192181:[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x21

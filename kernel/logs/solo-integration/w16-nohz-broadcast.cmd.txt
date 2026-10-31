@@ -1,0 +1,180 @@
+LANE:     w16-nohz-broadcast
+TIMESTAMP: 2026-10-02T10:10Z
+RUNNER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+        --cpu host --smp 1 --memory 768 --release
+        --run-root /tmp/w16nb-fix1
+        --log kernel/logs/w16-nohz-broadcast/carrier-release.host-smp1-m768.log
+BASE:     origin/wave1/integration f252f4e15 (lane tip)
+BRANCH:   feat/w16-nohz-broadcast
+PR-TITLE: w16-nohz-broadcast: interrupt-window exiting closes the eat-a-wake bound
+COMMITS:  (see git log feat/w16-nohz-broadcast)
+VERDICT:  BOUND-CLOSED-AT-MECHANISM -- the quiet-halt bound's
+        defect was root-caused and fixed: `vcpu_run`'s
+        `staged_inject.take()` consumed a committed wake vector
+        and VM-entry refused it under `intst=0x1`
+        (blocked-by-STI; the `sti; hlt` shadow of
+        `pv_native_safe_halt`) -- reason=0x80000021, vector
+        lost, re-halt, park bound. The fix pre-checks
+        deliverability per SDM Vol.3C 26.6.1, re-latches an
+        undeliverable inject, and arms CPU_BASED bit 2
+        (interrupt-window exiting) per entry -- the post-fix
+        canonical log shows the same wake (`vec=0x20 src=4`)
+        delivered verbatim: reason-7 window exit at
+        rip=0xffffffff822b7249 (past the halt rip), handler
+        code ran (three EPT exits at 0xffffffff812d885b..88d),
+        guest re-halted. The park bound then re-trips under a
+        new name -- producer-absence: the 5th TSCD handler
+        armed no next deadline (nohz stop-tick), and PIT/HPET/
+        RTC/ioapic carried zero armed producers for 2048 polls.
+        never_touched: shared/, ABI doors, sibling lanes' census
+        literals.
+
+SCOPE
+ - kernel/src/arch/x86_64/vmx.rs: `CPU_BASED_INTERRUPT_WINDOW_EXITING`
+   (bit 2, SDM 24.6.2) + `VmxCapabilities.int_window` read off the
+   proc-based allowed-1 mask in `init_bsp_probe`.
+ - kernel/src/arch/x86_64/vmxrun.rs: `vcpu_run` inject block --
+   deliverability pre-check (interruptibility[2:0] clear for all
+   types, bit-3 blocked-by-NMI clear for NMI, RFLAGS.IF for
+   ext-int); undeliverable inject re-latched on `staged_inject`
+   with `reported_exception` restored; per-entry arm/disarm of
+   0x4002 bit 2 gated on `caps.int_window`; bounded marker
+   `[HYP] w16 inject defer vec=.. window=..` (first 8 via
+   `W16_DEFER_SEEN`). Same inject path, zero new doors.
+ - vmm_smoke/src/linux_leg.rs (test-domain only): reason-7 window
+   exits counted as real exits (`w16_window_exits`, bounded
+   `[vmm_smoke] w16 irq-window exit @exits=` at 16 lines), census
+   tail `w16 done: window_exits=` after the w15 init-runs line.
+ - .gitignore: `!kernel/logs/w16-nohz-broadcast/**/*.log` negation.
+ - docs/adr/W16_NOHZ_BROADCAST.md (new): frontier verbatim,
+   cause-class decomposition, decision, parked items.
+ - docs/tracku/W16_NOHZ_BROADCAST.md (new): lane doc + evidence.
+ - kernel/tests/r01a-host/src/r_w16_nohz_broadcast.rs (new): 7
+   tests -- bound tail verbatim in order, defer+arm mechanism
+   anchors + write ordering, deferred-entry intr_info=0, leg
+   census needles + flap-guard ordering, canonical-log
+   mechanism-in-flight needles, docs, bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert after
+   `r_w15_syscall_delivery`, sorted ROWS insert after
+   `| w15-syscall-delivery-rev |`, `pub mod r_w16_nohz_broadcast;`
+   at END + lane comment.
+ - TRACK-U-NATIVE-USERLAND.md: END row | w16-nohz-broadcast |
+   (row census 621 -> 622).
+ - kernel/logs/w16-nohz-broadcast/carrier-bound-quiet-halt.log:
+   pre-fix bound preserved verbatim (182,432 lines; sha256
+   98e2d51c69d73bf9984193616b1d35a75836bf5262fc99de2d984ed5ec480aee).
+ - kernel/logs/w16-nohz-broadcast/carrier-release.host-smp1-m768.log:
+   post-fix canonical run (182,432 lines; sha256
+   9cb716e9bd6667a34386dbcd06b6589fdee2c5092cb27c4bcfe717f0e341ccd7).
+
+BOUNDS (post-fix, named verbatim)
+ - Producer-absence park: `w15 park bound: 2048 polls without a
+   deliverable vector if=1` after the delivered wake -- the
+   guest's 5th TSCD program armed no 6th deadline (nohz
+   stop-tick on an external-event wait), and every leg-side
+   periodic producer is guest-disarmed (`pit2 ch0_armed=0`,
+   `hpet_fired=0`, `rtc_fires=0`, ioapic drained). The next
+   named bound is the tick-supply / tick-broadcast-source
+   class: the parked vCPU needs a producer (armed deadline,
+   broadcast device, or device IRQ) the platform must supply
+   or the guest must arm -- decoding the exact wait site is a
+   successor lane.
+ - LAPIC-TSCD tick chain proven end-to-end meanwhile: 5
+   `w8 msr w0x6e0=` arms paired with 5 `w10 inject vec=0xec
+   ok=1` deliveries inside the serviced-exit path.
+ - Marker budgets bounded (defer prints 8, window prints 16);
+   counters stay exact past the caps.
+
+FINDINGS (verbatim tails, post-fix log)
+ - the delivered wake:
+   `[vmm_smoke] w15 wake vec=0x20 src=4 entry=1 polls=1`
+   `[HYP] VM-exit reason=0x7 qual=0x0 rip=0xffffffff822b7249 -> stop`
+   `[vmm_smoke] w16 irq-window exit @exits=34057`
+   `[vmm_smoke] w4 exit 15 p0=0x7`
+   `[HYP] VM-exit reason=0x30 qual=0x182 rip=0xffffffff812d885b -> stop`
+   `[HYP] VM-exit reason=0x30 qual=0x182 rip=0xffffffff812d885e -> stop`
+   `[HYP] VM-exit reason=0x30 qual=0x181 rip=0xffffffff812d888d -> stop`
+   `[HYP] VM-exit reason=0xc qual=0x0 rip=0xffffffff822b56ce -> stop`
+ - earlier defer evidence (vec=0x40 probe region):
+   `[HYP] w16 inject defer vec=0x40 window=true` x8
+   `[vmm_smoke] w16 irq-window exit @exits=12951`
+ - park bound + census tails:
+   `[vmm_smoke] w15 park bound: 2048 polls without a deliverable vector if=1`
+   `[vmm_smoke] w4 run done: exits=34061 guest_bytes=16259 unsupported_msrs=0`
+   `[vmm_smoke] w15 done: halt_entries=2 wake_deliveries=1 resumed_exits=1 park_polls=2049`
+   `[vmm_smoke] w16 done: window_exits=2`
+   `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT`
+ - bound log (pre-fix, preserved):
+   `[vmm_smoke] w15 wake vec=0x20 src=4 entry=1 polls=1`
+   `[HYP] VM-exit reason=0x80000021 qual=0x0 rip=0xffffffff822b56cf -> stop`
+   `[HYP] entry-fail image: efer=0xd01 entry=0x13fb intst=0x1 act=0x0`
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w16-nohz-broadcast \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-w16-nohz-broadcast/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_w16_nohz_broadcast
+ - bash tools/check-abi-freeze.sh
+ - cargo +nightly-2026-09-02 check -p vmm_smoke --target
+   x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 on lane-authored
+   files only (r_w16_nohz_broadcast.rs clean; production files
+   are hand-wrapped house-wide -- own hunks follow the file's
+   own style, whole-file rustfmt not run; lib.rs +2 drift
+   hunks are rustfmt's realignment of pre-existing neighboring
+   comment columns around the inserts, hunk-count vs base
+   verified).
+
+RESULT: BOUND-CLOSED-AT-MECHANISM (see VERDICT). Both carrier
+logs committed verbatim; mechanism+census pins green; 622
+TRACK-U rows; lib.rs x3 admits landed sorted.
+
+EXPECTED-RED (integrator-owned census drift -- classified, never
+chased). Own pins green; sibling literals that go stale under
+this lane's edits are the integrator's rebase surface, not this
+lane's semantic regressions.
+
+ Attributable to this lane (verified against base):
+ - Full-suite diff vs base: 459 failing tests at base, 460 at
+   this head -- net-new red = exactly one test,
+   `r41_1::interrupt_window_is_svm_shaped`: green at base, red
+   now -- its frozen review pin asserts
+   `!vmx.contains("INTERRUPT_WINDOW")` and the new
+   `CPU_BASED_INTERRUPT_WINDOW_EXITING` const legitimately
+   carries the substring; flips by design (the lane's mechanism
+   IS interrupt-window exiting). Every other failing test is
+   byte-identical to the base failure set.
+ - `r_rev_w9_native_halt_console::rev_tracker_census_and_bookkeeping`:
+   TRACK-U `| ` rows literal deepened 621 -> 622 (already red at
+   base, pinned 576).
+ - `recount:kernel_loc` literal: pinned 161_249 vs live
+   161_499 / 248 files (kernel src grew under w16 vmx/vmxrun
+   edits + lane files).
+
+ Already red at base, unchanged by this lane:
+ - `r41_1::vmcb_vmcs_surface_counts_and_named_absences`
+   (VMCS_CTRL_ count 22 vs pinned 21 -- this lane adds no
+   VMCS_CTRL_ const; the count is identical at base).
+ - `r41_1::vmexit_encode_covers_frozen_alphabet_and_decode_symmetry`
+   (vmx.rs already carries 3 `VmExit::` mentions at base; this
+   lane adds none).
+ - `r_rev_w15_halt_wake::zero_production_bytes` (kernel/src
+   vmx.rs already carries `w15` bytes at base; this lane's
+   markers are `W16`/`w16` -- untouched).
+ - `r_audit_merge14::merge_unions_verified` (users census 109
+   vs pinned 115 at base; this lane's pin file carries no
+   counted needles -- unchanged).
+ - ~430-class sibling census literals that literal
+   linux_leg.rs/vmx.rs/vmxrun.rs/lib.rs extents or row counts.
+ - tcg-boot-smoke chronically red (pre-existing, unrelated).
+
+ Other:
+ - vmm_smoke ELF: +census +print sites; demand re-measured on
+   the built ELF at this head: 96 (87 PT_LOAD + 8 stack +
+   DDENV) -- inside the band 3888..3989 (demand 101), no
+   stage_span re-aim needed.
+
+CI CLASSIFICATION: repo CI is dead account-wide (GitHub Actions
+billing outage -- pre-existing across lanes); gates were run
+locally per house convention. Not attributable to this lane.

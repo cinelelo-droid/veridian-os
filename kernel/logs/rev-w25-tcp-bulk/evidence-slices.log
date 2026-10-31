@@ -1,0 +1,56 @@
+# rev-w25-tcp-bulk evidence slices -- verbatim needle extractions
+# carrier: kernel/logs/w25-tcp-bulk/carrier-release.host-smp1-m768.log (432511 lines, sha256 b68a562cd0552b3049a9f7edaa616f98d0af69789da57735fab8a4cd19e49338)
+
+## :80 session topology (three sessions, all closed)
+299950:[vmm_smoke] w24 http syn seg=0x520x550xa0x00x20x20x20x760x650x720x690x640x80x00x450x00x00x3c0x590xda0x400x00x400x60xc80xd10xa0x00x20xf0xa0x00x20x20x8f0x380x00x500xa50xe10x360x630x00x00x00x00xa00x20xfa0xf00x3c0xac0x00x00x20x40x50xb40x40x2
+299951:[vmm_smoke] w24 http syn sport=36664 seq=0xa5e13663 conn=1
+299952:[vmm_smoke] w24 http synack seq=0x77241000 ack=0xa5e13664 staged
+301021:[vmm_smoke] w24 http req n=37 seq=0xa5e13664
+307469:[vmm_smoke] w24 http closed
+328437:[vmm_smoke] w24 http syn seg=0x520x550xa0x00x20x20x20x760x650x720x690x640x80x00x450x00x00x3c0x6a0x570x400x00x400x60xb80x540xa0x00x20xf0xa0x00x20x20xea0xd60x00x500x5a0xe90xa30x710x00x00x00x00xa00x20xfa0xf00x730x230x00x00x20x40x50xb40x40x2
+328438:[vmm_smoke] w24 http syn sport=60118 seq=0x5ae9a371 conn=2
+328439:[vmm_smoke] w24 http synack seq=0x77242000 ack=0x5ae9a372 staged
+349221:[vmm_smoke] w24 http req n=37 seq=0x5ae9a372
+362342:[vmm_smoke] w24 http closed
+377101:[vmm_smoke] w24 http syn seg=0x520x550xa0x00x20x20x20x760x650x720x690x640x80x00x450x00x00x3c0x7e0xf60x400x00x400x60xa30xb50xa0x00x20xf0xa0x00x20x20xea0xde0x00x500x120x2a0x8f0x370x00x00x00x00xa00x20xfa0xf00xe00x5b0x00x00x20x40x50xb40x40x2
+377102:[vmm_smoke] w24 http syn sport=60126 seq=0x122a8f37 conn=3
+377103:[vmm_smoke] w24 http synack seq=0x77243000 ack=0x122a8f38 staged
+378194:[vmm_smoke] w24 http req n=37 seq=0x122a8f38
+384759:[vmm_smoke] w24 http closed
+
+## w25b persona markers (guest side)
+378170:[guest] veridian-ldd guest: w25b connect pr=1 err=0
+379282:[guest] veridian-ldd guest: w25b send rc=37 errno=0
+380417:[guest] veridian-ldd guest: w25b rx total=10282 eof=1
+382101:[guest] veridian-ldd guest: w25b status=200 clen=10240 body=10240 eof=1 ok=1
+383598:[guest] veridian-ldd guest: w25b verify bad=0 sum=0x4987125ebbc4d925
+384746:[guest] veridian-ldd guest: w25b snmp retrans=0 ofo=0
+385620:[guest] veridian-ldd guest: w25b close rc=0
+386347:[guest] veridian-ldd guest: w25b done
+
+## w25 wire markers: request + headers + fin
+378195:[vmm_smoke] w25 bulk req n=37 seq=0x122a8f38
+378196:[vmm_smoke] w25 bulk hdr seq=0x77243001 n=42 staged
+378250:[vmm_smoke] w25 bulk fin staged
+
+## w25 body segments: first 3 + last 2 of 52 (full chain re-parsed in r_rev_w25_tcp_bulk.rs::seq_chain_rederived)
+378197:[vmm_smoke] w25 bulk seg seq=0x7724302b n=200 staged
+378198:[vmm_smoke] w25 bulk seg seq=0x772430f3 n=200 staged
+378199:[vmm_smoke] w25 bulk seg seq=0x772431bb n=200 staged
+378248:[vmm_smoke] w25 bulk seg seq=0x7724573b n=200 staged
+378249:[vmm_smoke] w25 bulk seg seq=0x77245803 n=40 staged
+
+## interleave inside the seg window (honest, one line)
+[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x28
+
+## last w15net done census (the lane census carrier)
+432491:[vmm_smoke] w15net done: cfg=211,28 io=32,50 dfeat=12 acc=4 st=15 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=7 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=2 atx=74732 arx=103 dsc=149 etx=0 erx=0 txk=1 rxk=1 rxp=20 txc=67 txb=4227 arm=1 rxf=82 rxb=15075 used=149 irq=67 held=0 msd=67 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=1 arep=1 ies=4 ier=4 pdr=0 tsy=2 sya=2 tes=2 tdt=2 tka=2 trp=2 tfi=2 tfa=2 tcl=2 tux=0 trs=0 tcb=0 tdp=0 hcn=3 hsy=3 hya=3 hes=3 hrq=3 hbd=0 hsg=7 hak=25 hfa=3 hcl=3 hux=0 hrs=0 hcb=0 hdp=0 bsg=52 bby=10240 bos=0 brt=0 bak=17 bfn=1 bsum=0x4987125ebbc4d925 dnq=1 dna=1 dno=0 dnb=0 dnk=0
+[vmm_smoke] w15net done: cfg=211,28 io=32,50 dfeat=12 acc=4 st=15 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=7 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=2 atx=74732 arx=103 dsc=149 etx=0 erx=0 txk=1 rxk=1 rxp=20 txc=67 txb=4227 arm=1 rxf=82 rxb=15075 used=149 irq=67 held=0 msd=67 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=1 arep=1 ies=4 ier=4 pdr=0 tsy=2 sya=2 tes=2 tdt=2 tka=2 trp=2 tfi=2 tfa=2 tcl=2 tux=0 trs=0 tcb=0 tdp=0 hcn=3 hsy=3 hya=3 hes=3 hrq=3 hbd=0 hsg=7 hak=25 hfa=3 hcl=3 hux=0 hrs=0 hcb=0 hdp=0 bsg=52 bby=10240 bos=0 brt=0 bak=17 bfn=1 bsum=0x4987125ebbc4d925 dnq=1 dna=1 dno=0 dnb=0 dnk=0
+
+## teardown bound
+432372:[vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x405482
+432511:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## earlier w15net done census prints (mid-run, zero ledgers -- the lane claims the LAST print)
+35824:[vmm_smoke] w15net done: cfg=198,25 io=2,2 dfeat=0 acc=0 st=4 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0 tsy=0 sya=0 tes=0 tdt=0 tka=0 trp=0 tfi=0 tfa=0 tcl=0 tux=0 trs=0 tcb=0 tdp=0 hcn=0 hsy=0 hya=0 hes=0 hrq=0 hbd=0 hsg=0 hak=0 hfa=0 hcl=0 hux=0 hrs=0 hcb=0 hdp=0 bsg=0 bby=0 bos=0 brt=0 bak=0 bfn=0 bsum=0x0 dnq=0 dna=0 dno=0 dnb=0 dnk=0
+432491:[vmm_smoke] w15net done: cfg=211,28 io=32,50 dfeat=12 acc=4 st=15 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=7 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=2 atx=74732 arx=103 dsc=149 etx=0 erx=0 txk=1 rxk=1 rxp=20 txc=67 txb=4227 arm=1 rxf=82 rxb=15075 used=149 irq=67 held=0 msd=67 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=1 arep=1 ies=4 ier=4 pdr=0 tsy=2 sya=2 tes=2 tdt=2 tka=2 trp=2 tfi=2 tfa=2 tcl=2 tux=0 trs=0 tcb=0 tdp=0 hcn=3 hsy=3 hya=3 hes=3 hrq=3 hbd=0 hsg=7 hak=25 hfa=3 hcl=3 hux=0 hrs=0 hcb=0 hdp=0 bsg=52 bby=10240 bos=0 brt=0 bak=17 bfn=1 bsum=0x4987125ebbc4d925 dnq=1 dna=1 dno=0 dnb=0 dnk=0

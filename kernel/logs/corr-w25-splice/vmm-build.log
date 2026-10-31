@@ -1,0 +1,55 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-head-w25sp/crates/microtensor-core/Cargo.toml
+workspace: /tmp/veridian-head-w25sp/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-head-w25sp/roottask/Cargo.toml
+workspace: /tmp/veridian-head-w25sp/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-head-w25sp/provider_svc/Cargo.toml
+workspace: /tmp/veridian-head-w25sp/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-head-w25sp/roottask_exit/Cargo.toml
+workspace: /tmp/veridian-head-w25sp/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-head-w25sp/ipc_timeout/Cargo.toml
+workspace: /tmp/veridian-head-w25sp/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-head-w25sp/ipc_copyout/Cargo.toml
+workspace: /tmp/veridian-head-w25sp/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-head-w25sp/vmm_smoke/Cargo.toml
+workspace: /tmp/veridian-head-w25sp/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-head-w25sp/tcg_driver/Cargo.toml
+workspace: /tmp/veridian-head-w25sp/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-head-w25sp/crates/e1000-claim-stub/Cargo.toml
+workspace: /tmp/veridian-head-w25sp/Cargo.toml
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded lock_api v0.4.14
+  Downloaded scopeguard v1.2.0
+  Downloaded spinning_top v0.2.5
+  Downloaded linked_list_allocator v0.10.6
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded foldhash v0.2.0
+  Downloaded getopts v0.2.24
+  Downloaded rustc-literal-escaper v0.0.8
+  Downloaded cfg-if v1.0.4
+  Downloaded rustc-demangle v0.1.28
+  Downloaded hashbrown v0.17.1
+  Downloaded libc v0.2.189
+   Compiling compiler_builtins v0.1.160 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling alloc v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+   Compiling scopeguard v1.2.0
+   Compiling veridian-shared v0.1.0 (/tmp/veridian-head-w25sp/shared)
+   Compiling lock_api v0.4.14
+   Compiling spinning_top v0.2.5
+   Compiling linked_list_allocator v0.10.6
+   Compiling libveridian v0.1.0 (/tmp/veridian-head-w25sp/libveridian)
+   Compiling vmm_smoke v0.1.0 (/tmp/veridian-head-w25sp/vmm_smoke)
+    Finished `release` profile [optimized] target(s) in 19.69s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

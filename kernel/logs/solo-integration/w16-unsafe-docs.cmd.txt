@@ -1,0 +1,107 @@
+TIMESTAMP: 2026-10-02T12Z (UTC)
+RUNNER:    devin session devin-2ba649165d2d4f9e8eddb768b3f53dac
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ 1a677f581 (branch point = tip; no
+           fuse needed -- worktree /home/ubuntu/repos/veridian-os)
+BRANCH:    feat/w16-unsafe-docs
+COMMITS:   this lane adds: kernel/tests/r01a-host/src/r_w16_unsafe_docs.rs,
+           docs/tracku/W16_UNSAFE_DOCS.md,
+           kernel/logs/solo-integration/w16-unsafe-docs.cmd.txt;
+           lib.rs END decl + sorted MODS admit + sorted ROWS admit;
+           TRACK-U END row | w16-unsafe-docs | (634 -> 635).
+           Edited: kernel/src across 46 files -- +559 `// SAFETY:`
+           comment lines, insertions only, zero deletions, zero
+           mechanism/behavior bytes (git diff -U0: every `+` line is
+           a `// SAFETY:` comment; every `-` line count is 0).
+VERDICT:   CLOSED -- REVISAO1 m-3 debt class discharged: the
+           kernel/src unsafe surface is inventoried end-to-end and
+           every site with a mechanically derivable justification
+           carries a `// SAFETY:` comment naming the guard; the
+           remainder is DEFERRED in the lane doc's table rather than
+           annotated with a guessed comment.
+SCOPE:     REVISAO1's m-3 only -- inventory kernel/src `unsafe`
+           blocks/fns missing SAFETY justifications; comment only
+           where the justification is mechanically derivable;
+           DEFERRED where it needs author knowledge.
+           (a) Census (keyword-position, UTF-16 tolerant): 680 sites
+           over 248 files -- 578 `unsafe {}` blocks, 71 `unsafe fn`,
+           8 `unsafe extern "C" fn`, 3 `unsafe extern "C" {}` blocks,
+           1 `unsafe impl`, 19 `#[unsafe(...)]` attrs. Documented iff
+           a SAFETY marker sits in the comment/attr region directly
+           above, inside the block span before a nested unsafe, or on
+           the enclosing `unsafe fn`'s contract.
+           (b) Split at HEAD: 635 documented (68 pre-existing + 567
+           covered by this lane's 559 comment lines -- a comment above
+           a `#[unsafe(...)]`-attr'd decl covers attr + decl together)
+           and 45 DEFERRED, all `unsafe {}` blocks in six files:
+           cap/space.rs x14 (VCPU-handle latch derefs + VcpuObject
+           methods), syscall/mod.rs x12 (TCB-pinned SyscallFrame raw
+           casts + VcpuObject::run), vmxrun.rs x8 + vm.rs x7
+           ((*vm)/(*gmem)/(*vcpu) late-binding handle derefs and
+           shared-state field writes), syscall.rs x3 (frame-address
+           casts), smp.rs x1 (PRE_IF_PM_TIMER watchdog Option static
+           beside the stale :307 marker).
+           (c) Comment classes written, each mechanically derivable:
+           adjacent bounds/mask/alignment checks; PMM-owned
+           direct-map frames named by the expression; `unsafe fn`
+           caller contracts (privileged op, operands/options declare
+           the effects); callee contracts at call sites (vmread/
+           vmwrite in VMX operation, page_table_leaf/slpt_leaf into
+           PMM table pages, lapic/vcpu IPI helpers, switch_to /
+           vmlaunch/vmresume/svm_vmrun stubs, trampoline entry);
+           linker/asm-provided symbols referenced by address only;
+           write-once init statics; volatile field access on a live
+           syscall-frame reference; POD `zeroed`.
+           (d) Sweep-cell reconciliation (doc section 3): the sweep
+           byte-needles count 650 at this base vs the pinned 645 at
+           0bb1b879 (+5 fused post-sweep legs under a3c05eddd/
+           448dd1d83 -- pre-existing integrator drift, not chased);
+           680 = 650 + 11 extern forms + 19 attrs; the lane's comment
+           bytes add zero `unsafe`/`asm!` needle hits.
+           Not in scope: REVISAO1's C-1/m-1/m-2 stay carried forward.
+FINDINGS:  zero defects in this lane's footprint. Adjacent
+           observations noted, not chased: six pre-existing loose
+           SAFETY markers without a directly-adjacent unsafe site
+           (pre_if_hpet.rs:381 stale host-fixture marker,
+           pre_if_pm_timer.rs:396 fn-prologue preamble, plus four
+           inside-unsafe-block markers at smp.rs x3 + cap/cnode.rs x1)
+           -- pinned as the named exempt set, not edited.
+GATES:     cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=
+           <repo> cargo test --manifest-path <repo>/kernel/tests/
+           r01a-host/Cargo.toml --lib -- 8,868 tests, 8,438 passed /
+           411 FAILED / 19 ignored (13.02s, post-sidecar run; all
+           four this-lane pins green).
+           bash tools/check-abi-freeze.sh: PASS (bound proof @
+           c6a079d557d3; amendment-backed drift 18 rows / 2 markers;
+           frozen surface identical -- zero shared/ bytes touched).
+           cargo check -p vmm_smoke --target x86_64-unknown-none:
+           PASS (nightly-2026-09-02, 12.42s).
+           cargo check -p veridian-kernel --target
+           x86_64-unknown-none: PASS (comments-only diff).
+           rustfmt --edition 2024 --check on r_w16_unsafe_docs.rs:
+           clean. rustfmt --check parity on all 46 touched kernel/src
+           files vs HEAD worktree: zero new Diff hunks introduced by
+           the comment lines (whole-file fmt is a per-lane no-op).
+           US-ASCII: pin file + lane doc + TRACK-U row + this sidecar
+           authored clean (`--`/`->`).
+EXPECTED-RED (classified, not chased):
+           - the ~400-pin census-literal drift class standing at tip
+             (TRACK-U row literals like r_w1_dma_unmap_tcg's
+             `rows == 625`, kernel_loc recount cells, END-decl
+             positional pins) -- integrator-owned; this lane's +1 row
+             (634 -> 635) and +559 comment-line LoC extend the same
+             class.
+           - the sweep census pin's `unsafe` literal (645) already
+             red at base -- the needles count 650 post-fusion; a
+             pre-existing drift this lane documents, not one it
+             introduces (lane comments add zero needle bytes).
+           - the defect_*_w15nb_rev* / defect_*_w15bm_* /
+             defect_*_intxrev_* pin classes, red by design --
+             untouched.
+           - unsafe_docs_bookkeeping red in the pre-sidecar run only;
+             green once this file lands.
+           - this file joins no census table -> zero sibling
+             re-aims.
+EVIDENCE:  kernel/tests/r01a-host/src/r_w16_unsafe_docs.rs (4 tests),
+           docs/tracku/W16_UNSAFE_DOCS.md (680-row inventory),
+           TRACK-U-NATIVE-USERLAND.md END row, this sidecar.

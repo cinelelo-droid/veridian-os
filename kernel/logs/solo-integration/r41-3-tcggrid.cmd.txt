@@ -1,0 +1,166 @@
+# r41-3 — Phase 41.3 sidecar: the TCG SVM regression grid (T — the live column)
+# Branch p41/3-tcggrid off hoplite/parion-f1e092d0 (base head dd29b520 —
+# the base advanced past the cited 216e329 with the phase40-rev merge;
+# branched at tip per P41-R1). Lane row: PLAN-PHASE41.md :332 verbatim.
+# Evidence root: kernel/logs/r41-3/ (marker table + bounds: NOTES.md).
+
+## (a) The mechanism grid — commands as run
+
+Six cells on the surviving 38.2 grid runner, sequential invocations,
+private CARGO_TARGET_DIR per cell (the 34.3 last-writer-wins hazard):
+
+  tools/run-r38-2-tcg.sh --init-features pt     --intremap 0 --repeat 3 --timeout 300 --run-root <cell run dir>
+  tools/run-r38-2-tcg.sh --init-features pt     --intremap 1 --repeat 3 --timeout 300 ...
+  tools/run-r38-2-tcg.sh --init-features ptvblk --intremap 0 ...
+  tools/run-r38-2-tcg.sh --init-features ptvblk --intremap 1 ...
+  tools/run-r38-2-tcg.sh --init-features ptgpu  --intremap 0 ...
+  tools/run-r38-2-tcg.sh --init-features ptgpu  --intremap 1 ...
+
+Feature set (the runner's pin): r02b-i1-logical-topology,pci-program,
+iommu-program-confirm,hypervisor-svm. QEMU 6.2.0, -accel tcg -cpu
+qemu64,+svm,+npt -machine q35, -device intel-iommu,intremap={off,on}.
+kernel.bin = 8,081,448 bytes — identical to the r39-4 recorded size.
+
+Verdict fields (every cell): iter{1,2,3}_marker_chains=present_in_order,
+exit_status=0 (QEMU exit 124 = the designed timeout exit; per-iteration
+serial interleave is the accepted DQ-34-6(i) flake class — no retry was
+needed this campaign, every chain landed in-order first pass).
+
+Committed evidence (force-added *.log per convention):
+  kernel/logs/r41-3/{pt-ir0,pt-ir1,ptvblk-ir0,ptvblk-ir1,ptgpu-ir0,ptgpu-ir1}/
+    r38-2-pttcg.cmd.txt + r38-2-pttcg.r{1,2,3}.log
+
+## Marker table — cell × baseline (method + named classes in NOTES.md)
+
+  cell        vs r38-2b     vs r39-4-tcg   vs r39-6-corr
+  pt-ir0      named-drift   named-drift    — (no such cell)
+  pt-ir1      named-drift   named-drift    named-drift
+  ptvblk-ir0  named-drift   named-drift    BYTE-IDENTICAL (0 diffs x3)
+  ptvblk-ir1  named-drift   named-drift    named-drift
+  ptgpu-ir0   named-drift   named-drift    — (no such cell)
+  ptgpu-ir1   named-drift   named-drift    named-drift
+
+Named-drift classes — all residuals are members of classes the earlier
+lanes already named; no new class, no missing mechanism marker:
+
+  * PA/HPA allocator layout (slpt=/ce@/table=/gpa/hpa values).
+  * 39.7 Navi33 relocation (2b3631bc, post-r39-4): the [IOMMU] program
+    summary line no longer prints gpu_blocked= — observability token
+    removed, blocked-domain program identical.
+  * 39.6 fault2 arc (a85bdbbe, post-r39-4): ptvblk cells emit the
+    additive `pt fault2 …` family + [P37-FAULT] journal lines; every
+    pre-39.6 marker still present verbatim.
+  * Serial-interleave splices (DQ-34-6(i)/38.8 residual): marker lines
+    glued mid-line, e.g. `mapped=[init-tx] frame retype failed` with
+    `944 intervals=3` on the next line.
+  * Settle-poll / cardinality nondeterminism (r39-4's named class):
+    GETFAULT `recorded none` counts, [SVM] NPT map range ±1-2,
+    window/mapped/intervals heap-layout values, transient retry
+    diagnostics (door stack staging, tcb retype, #GP DEBUG,
+    DmaDomain-not-quiesced teardown line) — absent this campaign =
+    cleaner runs, not lost markers.
+
+Line-shape audit (unique normalized marker shapes, baseline vs new):
+no baseline marker kind missing except the removed gpu_blocked= token.
+
+## (b) The vmentry-gate family — carriers + verdicts
+
+The run-r30-{1,2,6}-tcg.sh runners survived the 39.4 removal verbatim
+(the removal touched run-qemu-linux-kvm.sh + retired
+validate_phase5_guest_control.*) — they are the honest carriers,
+recorded. Run under the same pinned TCG profile + feature set; each
+landed kernel/logs/r41-3/vmentry-r30-{1,2,6}/r30-{1,2,6}-tcg.{cmd.txt,log}.
+
+Refusal evidence verbatim (all three legs):
+
+  [SVM] CPUID 0x8000000A decoded: revision=0x1 asid_count=16 np=true nrips=false decode_assist=false
+  [SVM] feature nrips=false
+  [VM] SYS_VCPU_RUN: nrips
+  [VMM] VCPU_RUN refused: nrips
+
+SYS_VCPU_RUN -> SYS_ERR_VM_UNSUPPORTED (VmmError::MissingCapability
+("nrips"); svm_vcpu_run gates np then nrips BEFORE vmcb.
+set_intercepts_basic() — kernel/src/vm.rs). The SYS_VCPU_REGS door chain
+runs on the created-but-refused vcpu (rax write+read-back 0xa1a1, rip
+0x1000, nrip read, unallocated reg/op refusals, nrip write refused,
+vcpu paused). `guest exit matrix observed`: zero occurrences.
+
+Leg verdicts: r30-1 PASS (18-marker chain — refusal + door chain on the
+refused vcpu verbatim per the PASS line); r30-2 PASS (23 markers — the
+bulk-map window chain + refusal + door); r30-6 PASS (35 markers — door
+sweep + §9 never-entered teardown: vCPU 1 freed ever_entered=false,
+Vm 1 freed run_cpu_mask=0x0, GuestMemory 1 quarantined: SVM NPT flush
+(VMCB TLB_CONTROL) is host-gated in A4).
+
+## (c) The bound, verbatim — recorded per cell in NOTES.md
+
+TCG = emulated SVM-only; `nrip-save` absent on qemu64,+svm,+npt -> the
+refusal IS the cell's verdict; no guest executes. DQ-29-1's answer
+stands, quoted in kernel/logs/r41-3/NOTES.md from
+kernel/logs/r29-dq/NOTES.md — never probed-around. No VMX TCG leg
+exists (TCG cannot emulate VT-x — the vendor twin bound); tools/
+carries no vmx+tcg runner (r41_3 pin `no_vmx_tcg_leg_exists`).
+
+## Runner/tool dispositions (41.3 owns tools/ dispositions per P41-R7)
+
+  * tools/run-r38-2-tcg.sh  — armed verbatim, re-run (this lane's grid).
+  * tools/run-r30-{1,2,6}-tcg.sh — armed verbatim, re-run (vmentry legs).
+  * tools/run-r39-6-tcg.sh  — survives as the fault-campaign carrier
+    (39.6-corr-owned, never edited); recorded, not re-run — its ptvblk
+    fault2 cells now ride inside the r38-2 grid's ptvblk profile.
+  * tools/run-qemu-linux-kvm.sh — KVM-parked (the 39.4-modified file);
+    untouched.
+  * No runner was added/retired/edited this lane — the roster stands.
+
+## r41_3 structural pins (kernel/tests/r01a-host/src/r41_3.rs, 9 tests)
+
+  mechanism_grid_runner_armed          — the armed shape verbatim
+  vmentry_gate_carriers_armed          — r30 chains + leg shapes
+  vmentry_refusal_mechanism_executed   — MissingCapability("nrips") ->
+    SYS_ERR_VM_UNSUPPORTED executed + gate order pinned (np < nrips <
+    err < intercepts)
+  vmentry_door_chain_surface_pinned    — SYS_VCPU_{RUN,REGS} arms +
+    svm_vmrun_stub exists
+  mechanism_grid_cell_roster_committed — all 6 cells' cmd.txt fields +
+    3 logs each
+  vmentry_cell_roster_committed        — refusal pair + door chain
+    verbatim per leg; `guest exit matrix observed` absent; r30-6 §9
+    teardown markers
+  marker_table_and_cell_bounds_verbatim — NOTES.md rows + bound text
+  no_vmx_tcg_leg_exists                — structural tools/ assertion
+  ledger_row_and_sidecar               — this file + the END-of-Ledger
+    row contract
+
+## Gates
+
+  cargo check -p veridian-kernel --target x86_64-unknown-none      clean
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell -p tmpfs
+    --features r02b-i1-logical-topology,pci-program,
+    iommu-program-confirm,hypervisor-svm,hypervisor-vmx            clean
+  host suite: 2718 passed / 0 failed / 19 ignored + 19 doctests
+    (2709 at base + 9 r41_3 pins; gate >=2704)
+  tools/check-abi-freeze.sh — exit 0 (frozen surface identical to
+    committed manifest; zero ABI deltas — the lane added none)
+
+## Findings for the architect
+
+  * No regressions — every residual drift lands in a named class.
+  * For 41.4 (multi-AP): nothing new surfaced; the grid's TCG cells
+    carry no APIC/SMP legs — the multi-AP shapes stay K/HW-parked.
+  * For 41.5 (Tier rows): the T column's ptvblk cells now carry the
+    39.6 fault2 arc markers — the matrix can cite the superset, but
+    byte-level equivalence claims must reference r39-6-corr, not
+    r39-4-tcg, as the nearest baseline for ptvblk-{ir0,ir1}.
+
+## Never-touched (P41-R7 + the lane's parallel-lane sets)
+
+G11 (assistant/, shared/src/assist_contract.rs, conformance/assist/,
+shell/, user/ask, tools/run-g*.sh), 40-rev (PLAN-PHASE40.md,
+REVIEW-INTERNAL-PHASE40-*), 39-rev (PLAN-PHASE39.md,
+REVIEW-INTERNAL-PHASE39-*), 39.6-corr (kernel/src/cap/space.rs,
+kernel/tests/r01a-host/src/r39_6.rs, tools/run-r39-6-tcg.sh), U12
+(shared/src/d3_contract.rs, vfs_contract.rs, vfs_server/, userland_rt/,
+shell/, tmpfs/). No cargo fmt --all. No docs/ring0/ normative text.
+No PR — branch pushed for the architect's merge.

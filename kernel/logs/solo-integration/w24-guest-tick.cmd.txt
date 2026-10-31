@@ -1,0 +1,22 @@
+w24-guest-tick carrier invocation (verbatim):
+
+  build payload (8-way, buildroot 2026.08 + linux 7.1.13 + tickprobe):
+    cd /home/ubuntu/repos/veridian-os-w24-guest-tick && \
+      tools/linux-guest/build.sh \
+      2>&1 | tee /tmp/buildroot-build.log
+
+  carrier run:
+    cd /home/ubuntu/repos/veridian-os-w24-guest-tick && \
+      VMM_SMOKE_FEATURES=w22-virtio-console \
+      tools/run-w3-linux-guest-r2.sh \
+        --linux-guest-carrier --cpu host --smp 1 --memory 768 --release \
+        --timeout 3600 \
+        --run-root /tmp/run-w24-guest-tick3 \
+        --log /home/ubuntu/repos/veridian-os-w24-guest-tick/kernel/logs/w24-guest-tick/carrier-release.host-smp1-m768.log
+
+  pin suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w24-guest-tick \
+      cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os-w24-guest-tick/kernel/tests/r01a-host/Cargo.toml \
+        --lib

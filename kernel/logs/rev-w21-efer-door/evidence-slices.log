@@ -1,0 +1,43 @@
+# rev-w21-efer-door evidence slices -- verbatim greps over the committed carrier log
+# log: kernel/logs/w21-efer-door/carrier-release.host-smp1-m768.log
+e9a803ce549a51741226be6b9e2745eb45b4adf6e1158d0b4b54898560497215  kernel/logs/w21-efer-door/carrier-release.host-smp1-m768.log
+114667 kernel/logs/w21-efer-door/carrier-release.host-smp1-m768.log
+
+== legal writes + sreg LMA recompute ==
+4533:[vmm_smoke] w8 msr w0xc0000080=0x100
+4540:[HYP] w7 entry image: efer=0x500 entry_ctls=0x13fb cr0=0x80050033 cr4=0x2020 cs.ar=0xc09b
+4615:[vmm_smoke] w8 msr w0xc0000080=0x901
+4623:[HYP] w7 entry image: efer=0xd01 entry_ctls=0x13fb cr0=0x80050033 cr4=0x20a0 cs.ar=0xa09b
+
+== refusals + deliveries (exactly 2 each, rip held) ==
+47666:[HYP] w21 efer wrmsr #GP val=0x0 rip=0x9a099
+47669:[vmm_smoke] w4 exception vector=0xd rip=0x9a099[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+47671:[HYP] w16 del vec=0xd ty=3 rip=0x9a099
+73375:[HYP] w21 efer wrmsr #GP val=0x0 rip=0x9a099
+73377:[vmm_smoke] w4 exception vector=0xd rip=0x9a099[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+73379:[HYP] w16 del vec=0xd ty=3 rip=0x9a099
+
+== guest #GP frames (EC=0, RIP=wrmsr site, RCX=IA32_EFER, CR0.PG=1) ==
+48360:[guest] [   75.112956] general protection fault: 0000 [#1] PREEMPT SMP PTI
+74068:[guest] [  160.846731] general protection fault: 0000 [#2] PREEMPT SMP PTI
+98230:|||||I|||||||general protection fault: 0000 [#2] PREEMPT SMP PTI
+[guest] [   75.112956] general protection fault: 0000 [#1] PREEMPT SMP PTI
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c2f000
+[HYP] VM-exit reason=0x1e qual=0x3fd0008 rip=0xffffffff816bc553 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+
+== one-boot proof: gen=0, monotonic stamps, single clean banner ==
+1
+47630:[guest] [   72.572917] Rebooting in 1 seconds..
+72487:[guest] [  154.024956] Kernel panic - not syncing: Attempted to kill init! exitcode=0x0000000b
+73339:[guest] [  158.350015] Rebooting in 1 seconds..
+98095:[guest] [  239.881371] Fixing recursive fault but reboot is needed!
+114657:[vmm_smoke] w17r done: reqs=0 kbd=0 cf9=0 triple=0 commit=0 defer=0 refused=0 gen=0 pending=0 script=0/90
+114659:[vmm_smoke] w21 done: gp=2 efer_ok=2
+114667:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+== refused operand never applied ==
+0

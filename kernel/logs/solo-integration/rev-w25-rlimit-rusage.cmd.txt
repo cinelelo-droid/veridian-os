@@ -1,0 +1,77 @@
+rev-w25-rlimit-rusage -- verbatim invocation record
+==================================================
+branch: rev/w25-rlimit-rusage (cut at wave1/integration
+tip d6297e9ad; PR base wave1/integration)
+
+worktree:
+  git -C /home/ubuntu/repos/veridian-os worktree add \
+    /home/ubuntu/repos/veridian-os-rev-w25-rlimit-rusage \
+    -b rev/w25-rlimit-rusage origin/wave1/integration
+
+paired suite (verbatim):
+
+  git -C /home/ubuntu/repos/veridian-os worktree add \
+    --detach /tmp/rev-w25rl-base d6297e9ad
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/tmp/rev-w25rl-base \
+    CARGO_TARGET_DIR=/tmp/rev-w25rl-base-target cargo test \
+    --manifest-path /tmp/rev-w25rl-base/kernel/tests/r01a-host/Cargo.toml --lib
+    -> FAILED. 10658 passed; 786 failed; 19 ignored
+       (base-tip inherited reds; zero intersect this lane)
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-rlimit-rusage \
+    CARGO_TARGET_DIR=/tmp/rev-w25rl-head-target cargo test \
+    --manifest-path /home/ubuntu/repos/veridian-os-rev-w25-rlimit-rusage/kernel/tests/r01a-host/Cargo.toml --lib
+    -> FAILED. 10672 passed; 791 failed; 19 ignored
+       (base 786 + the five expected-red defect_* pins;
+        +14 green pins; diff in
+        kernel/logs/rev-w25-rlimit-rusage/suite-failed-diff.txt)
+
+  module-level re-check (post-fix):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<t> cargo test \
+    --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w25_rlimit_rusage
+    -> 19 tests: 14 ok / 5 defect_* FAILED-by-design
+
+other gates (verbatim):
+
+  rustfmt --edition 2021 \
+    kernel/tests/r01a-host/src/r_rev_w25_rlimit_rusage.rs
+    (clean; no cargo fmt anywhere)
+
+  union ELF re-measure (F-1 evidence):
+  cd <wt> && RUSTFLAGS="-C link-arg=-Tagent.ld \
+    -C link-arg=--entry=_start -C link-arg=-z \
+    -C link-arg=max-page-size=4096 -C relocation-model=static \
+    -C code-model=small -C link-arg=-static \
+    -C link-arg=--no-dynamic-linker" \
+    CARGO_TARGET_DIR=/tmp/w25rl-elf-measure cargo build \
+    -p vmm_smoke --target x86_64-unknown-none --release \
+    --features w22-virtio-console
+  readelf -lW <built>/vmm_smoke | grep LOAD
+    -> LOAD page-spans 117+14+11 = 142 PT_LOAD
+    -> demand 142+16+1 = 159 vs band 3888..4046 = 158 slots
+
+  pack byte-identical reproduction:
+  tools/linux-guest/pack-w25-rlimit-initramfs.sh <out>
+    -> init sha256
+       31b8aa8352e40189d2f42fc0227c050e6ee58b5298308d28508ddc233cd58d3f
+       cpio sha256
+       687df9cdf0d5b05b474de308514f978594dbcd58afa034007d21b991c84702e9
+       (both == the lane sidecar's recorded figures)
+
+  sha256sum \
+    kernel/logs/w25-rlimit-rusage/carrier-release.host-smp1-m768.log
+    -> bebdad75c645da2dc8e6a9779545e6df3fa2c3871f19e8a85519df9db968f667
+       (== its .cmd.txt iter1_log_sha256)
+  wc -l <carrier> -> 104225 (the sidecar's own record
+    claims 104,227 -- F-W25RL-REV-5)
+
+  US-ASCII on every authored file: scan over
+    r_rev_w25_rlimit_rusage.rs + lib.rs edits + TRACK-U
+    row + .gitignore block + REVIEW doc + this sidecar +
+    evidence dir: 0 non-ASCII bytes each.
+
+  ZERO kernel/src/shared/libveridian/init/vmm_smoke/tools
+  bytes (git status: admits + review artifacts only).

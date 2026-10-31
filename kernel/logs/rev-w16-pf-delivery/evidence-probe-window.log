@@ -1,0 +1,92 @@
+[HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0x401306 -> stop
+[HYP] VM-entry returned status=0x0
+[guest] veridian-ldd guest: w16 pfprobe touch va=0x7f1b2b30a000
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x0 qual=0x7f1b2b30a000 rip=0x401086 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3fd0008 rip=0x4012fa -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0x401306 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3fd0008 rip=0x4012fa -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0x401306 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3fd0008 rip=0x4012fa -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0x401306 -> stop
+[HYP] VM-entry returned status=0x0
+[guest] veridian-ldd guest: w16 pfprobe read va=0x7f1b2b30b000
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x0 qual=0x7f1b2b30b000 rip=0x4010a9 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3fd0008 rip=0x4012fa -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0x401306 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0x401306 -> stop
+[HYP] VM-entry returned status=0x0
+[guest] veridian-ldd guest: w16 pfprobe touch2 va=0x7f1b2b30c000
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x0 qual=0x7f1b2b30c000 rip=0x4010c4 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3fd0008 rip=0x4012fa -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0x401306 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3fd0008 rip=0x4012fa -> stop
+[HYP] VM-entry returned status=0x0
+16621:[guest] [    0.000000] Command line: console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe loglevel=3 nohz=off
+34131:[guest] ?vveridian-ldd guest: w16 pfprobe begin
+34697:[guest] veridian-ldd guest: w16 pfprobe touch va=0x7f1b2b30a000
+35133:[guest] veridian-ldd guest: w16 pfprobe touched wr
+35684:[guest] veridian-ldd guest: w16 pfprobe read va=0x7f1b2b30b000
+36260:[guest] veridian-ldd guest: w16 pfprobe touch2 va=0x7f1b2b30c000
+36706:[guest] veridian-ldd guest: w16 pfprobe touched wr2
+37097:[guest] veridian-ldd guest: w16 pfprobe sink=0
+37518:[guest] veridian-ldd guest: w16 pfprobe continued

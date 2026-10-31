@@ -1,0 +1,177 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1-integration tip
+           c103b6857 -- the impl merge itself)
+BASE:      c103b6857 (wave1/integration tip at branch time)
+BRANCH:    rev/w24-virtio-rng (lane rev-w24-virtio-rng)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 2 minor / 1 note.
+           The datapath re-derives SOUND end to end; the
+           findings are attribution/claim-honesty class plus
+           one artifact-naming nit.
+
+           Re-derived claims (all VERIFIED):
+           (1) carrier identity: sha256 4111b10c07f86f8b01b3e6
+           fdcd38032c9f0925f353ba7b231da6c5eee86c84c1, 332,494
+           lines -- both match the committed .cmd.txt
+           (iter1_log_sha256 + iter1_terminal_marker=observed).
+           (2) cmdline re-arm: flat CMDLINE contains
+           `reboot=t rngprobe` at the tail and does NOT contain
+           the forbidden `nohz=off rngprobe` adjacency
+           (reboot=t sits between); /init gates rngprobe ahead
+           of the pfprobe block (init :34-36).
+           (3) guest bind chain as ordered COM1 subsequences
+           (the shared UART interleaves writers mid-line --
+           every guest needle is subsequence-pinned, never a
+           verbatim-line claim): `w19 rngprobe begin` ->
+           `[rngprobe] pci 00:04.0 vendor=0x1af4 device=0x1044
+           driver=virtio-pci` -> `id=0x0004` ->
+           `status=0x0000000f` -> `driver=virtio_rng` (one
+           print :51716) -> `avail=virtio_rng.0` /
+           `cur=virtio_rng.0` (:53665) -> `dd rc=64 bytes=64
+           hex=` (:58487) -> `w19 rngprobe end` (:269981) ->
+           `w21 conprobe done` (:331649).
+           (4) negotiation verbatim: `w17 rng io wr off=20 n=1
+           v=0x0` -> `0x1` -> `0x3` -> `0xb` in order; run-end
+           censuses byte-for-byte: `w17 rng done ... dok=1
+           fok=2 qpgm=19 qen=1 vecw=4 isr=0 bell=1` (:332476),
+           `w13 done: rng_present=1 rng_fills=4 rng_bytes=256
+           rng_needs_reset=0 rng_notify=1 req=4` (:332456),
+           `w14 rng done: ... en=1 vec=0x0,0x1,0xffff vprog=2
+           tblwr=10 tblrd=4 msi=4,0,0,0,0,0` (:332462), `w14
+           done: msi_delivered=9 msi_seen=35 latched=35 ...`
+           (:332464).
+           (5) byte-exactness re-derived from seed
+           0x57135EEDD11CE47E: the xorshift64* stream matches
+           all four printed `fp=` heads at cumulative stream
+           offsets 0/64/128/192 (chain0 cf2e19c3d0f8df08,
+           chain1 c78ba3cd9abd352b, chain2 43d4841baf68b654,
+           chain3 0becbc29e372f98b -- pairwise distinct) and
+           the guest's dd block equals chain 1's fill
+           stream[64..128] verbatim (64 bytes); fp ring is
+           fills & 15, printed only while entropy.fills > f0
+           inside a service call, bound *log < 16.
+           (6) model claim: `vmm_smoke/src/virtio/rng.rs`
+           byte-untouched by the impl delta (d7f7f2432..
+           c103b6857 touches linux_leg.rs cmdline + fp ring +
+           prints and loader.rs stage_span 3888->4010 only;
+           zero kernel/src/shared/tools/linux-guest bytes).
+           (7) interrupt honesty, correctly attributed (see
+           F-1): the rng requestq's delivered MSI-X data word
+           is 0x24 -- four `w14 irq inject addr=0xfee00000
+           data=0x24` lines, each exactly one line before a
+           `w13 rng head=` chain print; rng's `msi=4` accounts
+           for exactly those. The dd read completing is the
+           guest-side proof of delivery.
+           (8) regression legs + teardown: `w17 blk done dok=1
+           dcfg=2` (:332475), `w17 con done dok=1 dcfg=2`
+           (:332478), `w22con done: present=1 ... txb=35
+           rxb=26` (:332477), final line `[vmm_smoke] exiting;
+           teardown via SYS_PROCESS_EXIT` (:332494).
+
+           Findings:
+           F-W24VR-REV-1 (m): every impl surface (lane doc,
+           sidecar, commit subject, TRACK-U row) cites `w14
+           irq inject ... data=0x21` as the rng completion --
+           a stale w19 citation (rng genuinely used 0x21 in
+           that console-less run). In this log 0x21 is the
+           virtio-console RX queue's sole delivery (:41763 ->
+           `w22 rx head=0`); rng's delivered word is 0x24 x4,
+           blk's 0x25 x2, console's 0x22 x28 + 0x21 x1 (per-
+           device msi= 29+4+2+0 = 35 = msi_seen=latched=35).
+           The impl pin compounds it: `want.push(0x20 + v)`
+           fabricates {0x20,0x21} from the TABLE-ENTRY indices
+           (vec=0x0,0x1) and passes on the console's delivery
+           -- green even with zero rng interrupts delivered.
+           FIXED: surfaces name 0x24 and the pin asserts the
+           delivered word, not a derived constant.
+           F-W24VR-REV-2 (m): the "FIRST real virtio_rng
+           entropy read" headline is falsified by
+           kernel/logs/w19-rng-bind/carrier-release.
+           host-smp1-m768.log :56859 -- the byte-identical
+           committed `dd rc=64 bytes=64 hex=c78ba3cd...` read
+           (same probe binary, same seeded stream; re-derived
+           here). The doc body concedes "w19 proved the
+           bind+read path" while the title/TRACK-U/commit
+           claim unqualified FIRST. Honest novelty = first
+           byte-exact-verified read (fp ring) + first on the
+           post-w20 cmdline. FIXED: surfaces say so.
+           F-W24VR-REV-3 (n): "the shipped initramfs" names
+           the wrong artifact -- committed kernel/payloads/
+           linux/initramfs.cpio (w15 stock pair, 817,088 B
+           glibc init + dev nodes) carries zero probe strings;
+           the booted payload is the runtime-built
+           target/linux-guest/initramfs.cpio (Buildroot recipe
+           + post-build.sh compiles src/rng-probe.c ->
+           /usr/bin/rng-probe). FIXED: doc names it.
+
+SCOPE (review-only lane)
+
+  * docs/reviews/REVIEW-W24-VIRTIO-RNG.md -- verdict +
+    per-claim re-derivation + findings.
+  * kernel/logs/rev-w24-virtio-rng/ -- evidence-slices.log
+    (cmdline echo, negotiation, chain prints + fp, injects
+    with following lines, inject census, dd line, ordering,
+    final censuses, teardown, w19 predecessor dd + w19-era
+    injects), source-audit.log (impl diff scope, rng model
+    untouched, backend/fp/print constants, MSI-X semantics
+    vec= vs data=, impl pin fabrication, probe/gate sources,
+    committed-payload probe absence, US-ASCII census),
+    suite-failed-diff.txt (paired base/head FAILED lists,
+    comm).
+  * kernel/tests/r01a-host/src/r_rev_w24_virtio_rng.rs --
+    13 tests: 9 green re-derivation pins + 3 defect_* pins
+    asserting the FIXED state (expected-red until corr) +
+    rev_lane_bookkeeping.
+  * lib.rs x3 admits (sorted MODS `"r_rev_w24_virtio_rng"`
+    after `r_rev_w23_tcp_handshake`; sorted ROWS
+    `| w24-virtio-rng-rev |` pair-adjacent after
+    `| w24-virtio-rng |`; END decl after `r_w24_virtio_rng`),
+    TRACK-U +1 END row, .gitignore +1 negation
+    `!kernel/logs/rev-w24-virtio-rng/**/*.log`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools/linux-guest
+    bytes; ZERO edits to impl pins/doc/sidecar/row.
+
+GATES
+
+  * Host suite (both runs from /tmp, RUST_MIN_STACK=16777216):
+      base c103b6857 detached worktree /tmp/w24rev-base:
+        9149 passed / 545 failed / 19 ignored
+      HEAD rev/w24-virtio-rng worktree (pre-commit state):
+        9158 passed / 549 failed / 19 ignored
+      comm -23 (healed): none
+      comm -13 (new reds): 4 -- ALL this lane's own pins:
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_m_w24vr_rev1_msix_data_vector_misattributed
+          defect_m_w24vr_rev2_first_read_claim_falsified
+          defect_n_w24vr_rev3_shipped_initramfs_artifact
+        CLASS B (born-with-commit self-purity red):
+          rev_lane_bookkeeping (awaited suite-failed-diff.txt
+          + this sidecar)
+      Filtered rerun r_rev_w24_virtio_rng: 9 ok + 4 red
+      (3 defect + bookkeeping) -> 9 green + 3 defect once
+      the diff file + sidecar are committed.
+  * bash tools/check-abi-freeze.sh -> PASS (bound proof @
+    50da743d9d5f, provenance walk empty, frozen surface
+    identical).
+  * cargo check -p vmm_smoke --target x86_64-unknown-none ->
+    PASS (feature-off; impl diff added zero cfg gates).
+  * rustfmt own pin file clean (file-scoped `rustfmt
+    +nightly-2026-09-02`); US-ASCII all authored files.
+
+EXPECTED-RED (classified, not chased)
+
+  * CLASS A -- defect_* x3 above: red until a corr lane edits
+    the impl surfaces (doc title/claim cells, impl pin's
+    fabricated want-set, impl sidecar, impl TRACK-U row).
+    The rev lane never touches them.
+  * CLASS B -- rev_lane_bookkeeping red in the paired HEAD
+    run only: it awaits suite-failed-diff.txt + this sidecar,
+    which are themselves products of that run. Green once
+    committed.
+  * Sibling drift -- the 545 base reds (identical at HEAD):
+    integrator-owned census/TRACK-U literal drift across
+    earlier lanes plus upstream defect pins awaiting their
+    own corr lanes; this lane repairs none and adds none
+    outside its own four.

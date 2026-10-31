@@ -1,0 +1,84 @@
+# rev-w25-fd-notify source audit -- hostile re-derivation
+# audited: tools/linux-guest/src/w25-fd-init.c + tools/linux-guest/src/w25-fd-uart.h + tools/linux-guest/pack-w25-fd-initramfs.sh + vmm_smoke/src/linux_leg.rs + init/src/loader.rs + kernel/tests/r01a-host/src/r_w25_fd_notify.rs
+
+## persona: timerfd chain (w25-fd-init.c)
+198:    its.it_value.tv_nsec = 30000000;   # 30ms one-shot `tst` arm
+203:    w25_timerfd_settime((int)tfd, 0, &its,
+216-225: /* ... "The 30ms arm above expires inside the emit gap
+         * between the marks ... so the leg re-arms a fresh 500ms
+         * one-shot adjacent to the call" */   # the DISCLOSED re-arm
+229:    its.it_value.tv_nsec = 500000000;   # the arm `pol` measured
+234:    w25_clock_gettime(W25_CLOCK_MONOTONIC, &ts0);   # wait bracket
+238:    rc = w25_poll(&pfd, 1, 5000);
+239:    w25_clock_gettime(W25_CLOCK_MONOTONIC, &ts1);
+241:    pol_ok = rc == 1 && (pfd.revents & W25_POLLIN) && ela >= 1;
+271-274: it_interval/it_value = 20000000 + nanosleep(0, 55000000)
+         -> tpr_ok = rc == 0 && n == 8 && exp >= 2
+
+## persona: eventfd legs (w25-fd-init.c)
+289:    efd = w25_eventfd2(0, W25_EFD_NONBLOCK | W25_EFD_CLOEXEC);
+304-308: u64v = 5 / u64v = 7 writes -> one read -> u64v == 12,
+         dr = second read -> -W25_EAGAIN
+320:    acc_ok = n == 8 && u64v == 12 && dr == -W25_EAGAIN;
+331-333: mfd = w25_eventfd2(0, W25_EFD_SEMAPHORE | NONBLOCK | CLOEXEC)
+345:    u64v = 3 write -> v1/v2/v3 reads of 1 -> dr = -EAGAIN
+356:    sct_ok = v1 == 1 && v2 == 1 && v3 == 1 && dr == -W25_EAGAIN;
+
+## persona: signalfd chain (w25-fd-init.c)
+372:    rc = w25_rt_sigprocmask(W25_SIG_BLOCK, &mask, ...
+374:    "w25fd sbk rc=" emit -- adjacent to the SIG_BLOCK call
+385-395: SIGNAL_UNKILLABLE comment + act[1] = SA_SIGINFO|SA_RESTORER
+         + w25_rt_sigaction(W25_SIGUSR1, act, 0)
+150:    restorer trampoline: movq $15, %%rax; syscall (rt_sigreturn)
+140:    handler emits "w25fd dlv sig=" -- never reached (dlv=0)
+405:    sfd = w25_signalfd4(-1, &mask, ...
+418:    rc = w25_kill(w25_getpid(), W25_SIGUSR1);
+436-438: sno = si32[0]; code = si32[2]; spid = si32[3];
+         (ssi_signo@0=10, ssi_code@8=0 SI_USER, ssi_pid@12=1)
+
+## door header (w25-fd-uart.h)
+12-19: nr comment block -- :16 lists sys_timerfd_settime "nr 284"
+       [DEFECT F-W25FD-REV-3: timerfd_settime is nr 286 on x86_64;
+        284 is eventfd's nr]
+64: #define W25_SYS_timerfd_settime  286   # the correct define
+63: #define W25_SYS_timerfd_create   283
+65: #define W25_SYS_timerfd_gettime  287   # defined, no wrapper, unused
+66: #define W25_SYS_signalfd4        289
+67: #define W25_SYS_eventfd2         290
+156-161: w25_signalfd4 wrapper -- (fd, mask, 8, flags): kernel
+         sizemask-before-flags arg order verbatim
+
+## leg census machinery (vmm_smoke/src/linux_leg.rs)
+11974-11989: let mut w25fd_{tcr,tst,pol,twt,tpr,efd,acc,sem,sct,
+            sbk,ins,sfd,kil,srd,sdr,dlv} = 0u64  (16 decls)
+14366-14428: THR-line arm -- 16 `uart.line(n).contains("w25fd <st>")`
+             scans; `!contains("<st> fail")` exclusions on
+             tcr/tst/efd/sem/sbk/ins/sfd/kil
+18070-18132: tail-flush mirror -- 16 `uart.line(uart.pending())`
+             scans (the unterminated tail only; completed lines
+             counted once by the arm)
+19061:    print("[vmm_smoke] w25fd done: tcr=")  -- the only site
+
+## loader heal state (init/src/loader.rs)
+2783: limit: 4030 -- heal chain comments: 125 PT_LOAD pages
+      (101+13+11) + 16 stack + DDENV = demand 142,
+      band 3888..4030 inside fence 4030..4096
+lib.rs :13613: "init/src/loader.rs" => 5_238
+
+## impl pin defect surface (r_w25_fd_notify.rs)
+474-484: asserts "limit: 4030" + "124 PT_LOAD" + "demand 141"
+         [DEFECT F-W25FD-REV-4: mixes the live 4030 heal with
+          the predecessor unix-socket heal's 124/141; the 4030
+          heal's own numbers are 125/142]
+20-30: docstring narrates 30ms one-shot -> poll(5000) -> read,
+       omitting the 500ms re-arm [F-W25FD-REV-1 surface]
+
+## defective record surfaces (F-W25FD-REV-1)
+docs/tracku/W25_FD_NOTIFY.md :39-48 -- "30ms" arm -> poll(5000)
+   -> "a 20ms periodic re-arm"; the 500ms re-arm is absent
+TRACK-U-NATIVE-USERLAND.md :1223 -- "timerfd_settime 30ms
+   one-shot -> poll(5000) posting POLLIN"; no 500ms
+kernel/logs/solo-integration/w25-fd-notify.cmd.txt :59-62 --
+   DISCLOSES the 500ms re-arm correctly (the reference surface)
+kernel/logs/solo-integration/w25-fd-notify.cmd.txt :77 --
+   "sbk = the semaphore fd's storeback check" [F-W25FD-REV-2]

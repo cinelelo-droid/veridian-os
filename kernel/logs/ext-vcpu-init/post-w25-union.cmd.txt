@@ -1,0 +1,39 @@
+TIMESTAMP: 2026-10-05T09:47:32Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: 2bc961864cdc14888fc96b7720739c5c4bccd9c2
+SOURCE_HEAD: 0549f9753baca06d2a1d4ec1851d738ed7d387b2
+BRANCH: feat/ext-vcpu-init
+SCOPE: incoming W25 implementation/review/corrective union preserved
+byte-exact, apart from owned END admissions and warm solicitation.
+COMMAND: neutral /tmp; RUST_MIN_STACK=16777216;
+R01A_HOST_REPO_ROOT=<exact base/head>; cargo test --manifest-path
+<root>/kernel/tests/r01a-host/Cargo.toml --lib.
+BASE: 10433 passed; 712 failed; 19 ignored; exit101; 50.56s.
+HEAD: 10410 passed; 742 failed; 19 ignored; exit101; 51.83s.
+PAIR: 31 added / 1 healed / 711 shared; every name classified.
+Provisional parallel runs retained; canonical base then head ran serially.
+Parallel and serial failed-name sets are byte-identical on both sides.
+SHARED: prior655 +56 incoming snapshot/scope/defect failures, zero removed.
+FOCUSED: INIT7/0, SMP10/1, VMCS4/1. The two residuals are END literals.
+FORMAL: witness512; guards24576; delivery10268/726876; locks513/1373;
+target105/170; lifecycle613/3404; extendedVMCS2278/19532; zero violations.
+GATES: scoped format, plain/VMX/SVM kernel, VMM ext-smp-ipi and
+ext-smp-ipi,w22-virtio-console checks, W22-console release build,
+manifest, static net persona compile and paired freeze PASS.
+Paired clippy exits101 at unchanged shared/src/sched_gate.rs:21.
+CARRIER: timeout --signal=TERM --kill-after=15s 420s env
+VMM_SMOKE_FEATURES=ext-smp-ipi bash tools/run-w3-linux-guest-r2.sh
+--linux-guest-carrier --cpu host --smp 1 --memory 768 --release
+--timeout 300 --run-root target/ext-vcpu-init-w25-union-carrier.
+STARTED: 2026-10-05T09:40:32Z; ended at TIMESTAMP; outer124.
+Inner300s read timeout configured; outer420s includes builds.
+OBSERVED: target1 phase0 head1/age1/wait1 after AP12, BSP attempts2902;
+phase1 all local delivery fields0/wait0; re-entry cs-base0x99000/rip0;
+post-release AP13..32 and128. Last vmlaunch phys0x2aec8000 is an
+observation endpoint, not a proved wedge. No final census, terminal,
+runner sidecar, AP256, teardown probe or persona-completion marker.
+Guest inputs unchanged; staged VMM byte-equal to built image.
+No scheduled AP userspace, AMD, completed-carrier, final AP failure
+count or new W25-persona runtime claim. No virtio-stall signature
+establishing a need for the W20 control. Normalized driver and serial
+logs separate; original hashes in post-w25-union-raw-hashes.txt.

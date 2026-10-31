@@ -1,0 +1,118 @@
+# rev-w25-fifo-pipe source audit -- hostile re-derivation
+# audited: tools/linux-guest/src/w25-fifo-init.c + tools/linux-guest/src/w25-fifo-uart.h + tools/linux-guest/pack-w25-fifo-initramfs.sh + vmm_smoke/src/linux_leg.rs + init/src/loader.rs + kernel/tests/r01a-host/src/r_w25_fifo_pipe.rs + TRACK-U-NATIVE-USERLAND.md
+
+## persona: mount/mknod/stat leg (w25-fifo-init.c)
+118-134: fp_wait_blk() -- /dev/vda1 O_RDONLY|O_NONBLOCK poll loop,
+         tries>200 bound -> `pw tries=` (0 on the committed run)
+303-305: /* "The ext2 layout reads fine under the guest's ext4
+         * driver (the w25-mount/w25-fileio precedent: no ext2
+         * driver in the buildroot kernel, ext4 covers the
+         * family)" */ -- the ext2-image-via-ext4-driver carve-out
+306:    w25_mount("/dev/vda1", "/tmp", "ext4", 0)  -> `mnt rc=0 dev=vda1 fstype=ext4`
+318,320: w25_mknod("/tmp/w25fp"/"w25fq", W25_S_IFIFO|0644, 0) -> `mkn rc=0`
+333-343: w25_stat both; (st_mode & W25_S_IFMT) == W25_S_IFIFO;
+         w25_ln_hex8(st_mode) -> `stt m1=000011a4 m2=000011a4`
+         (0x11a4 == 0o10644 == S_IFIFO|0644 verbatim)
+
+## persona: fork + rendezvous chain (w25-fifo-init.c)
+355:    w25_pipe(go) + w25_pipe(ack) -- the COM1 serializer pair
+359:    c = w25_fork()              -> `frk rc=49 child=49`
+205-207 (child): emit `w25fc orw`, ack, open("/tmp/w25fp",
+         O_RDONLY) -- blocks, no writer
+378-398 (parent): go release; fp_proc_state(c) polls
+         /proc/49/stat field-after-last-`)` until != 'R'
+         (tries>40 bound) -> `chk st=S tr=1` -- the kernel-side
+         proof the child is ASLEEP inside the fifo open
+404:    w25_open("/tmp/w25fp", O_WRONLY)  -> `opw fd=7` (rendezvous)
+416:    w25_write(ofd, "W25FP-A2B", 9)    -> `wrr n=9`
+218-228 (child): open returns `ord fd=7`; read drains
+         `rdd n=9 ok=1` byte-exact
+427:    w25_open("/tmp/w25fq", O_RDONLY|O_NONBLOCK) -> `nbr fd=8`
+         (the POSIX carve-out: succeeds even with no writer)
+240 (child):    open("/tmp/w25fq", O_WRONLY)        -> `o2w fd=7`
+         -- sequenced BEFORE the parent's EAGAIN read: an
+         empty fifo with NO writer yields EOF=0, not -11
+444:    nbb_ok = nbb == -W25_EAGAIN -> `nbb rc=-11 ok=1`
+460-468: pre-poll(timeout=0) on the writer-held empty fifo2
+         -> pre=0; go; w25_poll(&pfd,1,10000) -> `pol pre=0 n=1
+         ev=1` (POLLIN when the B2A write lands)
+254-262 (child): `w25fc w2r n=9` -- written through fifo2, mark
+         held a second go byte behind `pol` (rev-1 emitted
+         immediately and shredded both mark heads)
+481+ (parent): `b2a n=9 ok=1` byte-exact; wait4 -> `rep rc=49
+         st=00000700 xst=7` (0x700 == exit(7)<<8); `all ... ok=1`
+
+## door header (w25-fifo-uart.h)
+25-33: nr defines newstat 4 / poll 7 / mknod 133 -- all correct
+       on x86_64; S_IFMT 00170000, S_IFIFO 0010000, POLLIN
+       0x0001, EAGAIN 11; w25_stat layout documented against
+       cp_new_stat fill order (st_mode @24); w25_pollfd 8-byte
+       {fd i32, events i16, revents i16}
+
+## pack script (pack-w25-fifo-initramfs.sh)
+53: mke2fs -t ext2 -b 1024 -N 16 -O none + E2FSPROGS_FAKE_TIME=0
+    -> byte-deterministic ext2-rev0 volume (the -t ext4 mount
+    is the driver, not the on-disk format)
+16-24: disk.img MBR type-0x83 @LBA128, VERIDIAN-W25FQ-IMG tag
+125-134: member lands immediately before TRAILER!!!
+
+## leg census (vmm_smoke/src/linux_leg.rs, test domain)
+12208-12227: 20 counters `w25fp_{ini,pw,mntr,mkn,stt,frk,chk,
+    opw,wrr,nbr,nbb,pol,b2a,rep,all}` + `w25fc_{orw,ord,rdd,
+    o2w,w2r}` -- `w25fp_mnt` name belongs to fileio-persist's
+    decl (struct field :10067, local :12064); renamed `w25fp_mntr`
+14926-15008 (THR-fed arm) + 18880-18958 (tail-flush mirror):
+    each stage counted at both sites; `pw`/`mnt`/`mkn`/`stt`/
+    `frk`/`opw`/`nbr` exclude `<stage> fail`; `chk`/`orw`/`ord`/
+    `rdd`/`o2w`/`w2r`/`wrr`/`nbb`/`pol`/`b2a`/`rep`/`all`/`ini`
+    carry no fail-mark variant by persona design
+20107-20152: census print `w25fp done: ini= pw= ... w2r=` --
+    source-order AFTER fileio's `w25fp done: img=` (:19807);
+    the comment block :20102-20109 discloses the dash/space
+    namespace split
+13540-13551: the fileio gen-script feed gate -- slice =
+    W25FP_GEN_SCRIPTS[w17r_commit.min(3)], paced one byte per
+    arm when uart_rx is rdai_armed + rx_claimed + wire idle +
+    LSR_DR==0; w25fp_stq counts the staged bytes
+13623-13631: `w25fp fed gen=` completion latch prints once the
+    whole slice queued (fired in this carrier: :107744
+    `w25fp fed gen=0 @exits=18167`; stq=250 == gen-0 script len)
+12372: gen-0 script = `echo w25fp-g0-start\nmkdir -p /mnt/data
+    \nmount -t ext2 /dev/vda1 /mnt/data || mount -t ext4 ... ||
+    mount /dev/vda1 /mnt/data\nrc=$?\necho W25FP-FILE-MARKER-
+    2e9d4c8f0157ab > /mnt/data/f\nsync\necho w25fp-mnt-rc=$rc
+    w25fp-wr-done > /dev/hvc0\n` -- fileio's own mount+write
+    commands, 250 bytes into THIS guest's COM1 RX
+    (persona opens /dev/ttyS0 only for the ECHO-off ioctl at
+    init.c :83-93 and never reads the console; inert)
+
+## header comment defects (w25-fifo-init.c)
+33-35: namespace note says "this lane's `w25fp done: pw=` census
+       prints strictly after it" -- the print is `w25fp done:
+       ini=` (F-W25FP-REV-2)
+44-46: wire-order comment `orw < chk(st=S) < opw < wrr < ord <
+       rdd < nbr < o2w < nbb(-EAGAIN) < w2r < pol(POLLIN) < b2a
+       < rep < all` -- inverts w2r/pol vs the committed carrier
+       (`pol` :64486 < `w2r` :65484) and the lane's own pin
+       (F-W25FP-REV-1)
+
+## loader heal chain (init/src/loader.rs :2804)
+limit: 4033 -- the chain ends `/* Re-aim (w25-fifo-pipe union,
+FEATURED re-measure): the twenty w25fp/w25fc census arms +
+`w25fp done` print grew the first LOAD one page -- FEATURED
+union ELF re-measured on this merged tree (agent.ld-linked):
+128 PT_LOAD pages (104+13+11) + 16 stack + DDENV = demand 145,
+band 3888..4033 inside fence headroom 4033..4096 */`
+3888 + 145 == 4033; headroom 4033..4096 = 63 slots
+
+## impl pin (r_w25_fifo_pipe.rs) + TRACK-U `| w25-fifo-pipe |` row (:1464)
+pin: 8 tests -- machinery (20 decls/20 arms x2/fail-excl +
+      census-after-fileio), guest_init_wired, carrier proof
+      (needles + wire order + S/EAGAIN/POLLIN/xst=7), census
+      recount, stage_span re-aim, docs, sidecar, bookkeeping.
+row: pins-cell says `stage_span re-aim (4031/143/126 PT_LOAD)`
+      -- the PRE-UNION lane measure; the same row's narrative
+      cell records 128 PT_LOAD/demand 145/`limit: 4033`
+      (F-W25FP-REV-4). Same cell: "all 21 marks" vs the
+      carrier's 20 stage marks (pin needles 22 lines incl.
+      census+teardown).

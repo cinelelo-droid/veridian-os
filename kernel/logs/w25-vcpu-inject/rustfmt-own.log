@@ -1,0 +1,100 @@
+== vmm_smoke/src/linux_leg/smp_entry.rs
+rc=0
+== vmm_smoke/src/linux_leg.rs
+Diff in /home/ubuntu/repos/veridian-os-w25-vcpu-inject/vmm_smoke/src/linux_leg.rs:42:
+ use crate::virtio::guestmem::GuestMem;
+ use crate::virtio::net::{self, NetBackend};
+ use crate::virtio::pci::{InjectDecision, VirtioPciDevice, VirtioPciError, MSIX_VECTOR_NONE};
+-use crate::virtio::rng::{self, RngBackend};
+ use crate::virtio::queue::ValidatedDesc;
++use crate::virtio::rng::{self, RngBackend};
+ use crate::{print, print_hex, print_u64};
+ use libveridian::syscalls::{
+     cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, retype,
+Diff in /home/ubuntu/repos/veridian-os-w25-vcpu-inject/vmm_smoke/src/linux_leg.rs:50:
+-    sched_now_us, tcb_configure, tcb_create, tcb_start, thread_arg0, vcpu_kick,
+-    vcpu_reg_read, vcpu_reg_write, vcpu_run, vcpu_sreg_read, vcpu_sreg_write,
+-    vm_inject_interrupt, vm_reset, vspace_map_frame,
++    sched_now_us, tcb_configure, tcb_create, tcb_start, thread_arg0, vcpu_kick, vcpu_reg_read,
++    vcpu_reg_write, vcpu_run, vcpu_sreg_read, vcpu_sreg_write, vm_inject_interrupt, vm_reset,
++    vspace_map_frame,
+ };
+ use libveridian::{
+-    types::RecvOutput, CAP_TYPE_CNODE, CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC,
+-    GMAP_PERM_READ,
+-    GMAP_PERM_WRITE, CAP_TYPE_ENDPOINT, CAP_TYPE_TCB, ENDPOINT_SIZE_BITS, TCB_SIZE_BITS,
+-    SYS_ERR_VM_INVALID, SYS_RECV, VCPU_REG_R10, VCPU_REG_R11, VCPU_REG_R12, VCPU_REG_R13, VCPU_REG_R14,
+-    VCPU_REG_R15, VCPU_REG_R8, VCPU_REG_R9, VCPU_REG_RAX, VCPU_REG_RBP, VCPU_REG_RBX,
+-    VCPU_REG_RCX, VCPU_REG_RDI, VCPU_REG_RDX, VCPU_REG_RFLAGS, VCPU_REG_RIP, VCPU_REG_RSI,
+-    VCPU_REG_RSP, VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_DEBUG, VCPU_RUN_EXIT_EPT_VIOLATION,
+-    VCPU_RUN_EXIT_EXCEPTION,
+-    VCPU_RUN_EXIT_EXTERNAL_INTERRUPT, VCPU_RUN_EXIT_HALT, VCPU_RUN_EXIT_INVALID_INSTRUCTION,
+-    VCPU_RUN_EXIT_IO, VCPU_RUN_EXIT_MSR, VCPU_RUN_EXIT_NESTED_PAGING_FAILURE, VCPU_RUN_EXIT_NPF,
+-    VCPU_RUN_EXIT_PAUSE,
+rc=0
+== vmm_smoke/src/boot/consumer.rs
+Diff in /home/ubuntu/repos/veridian-os-w25-vcpu-inject/vmm_smoke/src/boot/consumer.rs:272:
+     // and must be backed, or memblock top-down allocations there
+     // fault on every access (w7's sparse_init NULL-deref — the
+     // guest's `mem_section` arrays landed on unmapped pages).
+-    push(
+-        plan.initrd_gpa + plan.initrd_pages * 4096,
+-        plan.ram_size,
+-    );
++    push(plan.initrd_gpa + plan.initrd_pages * 4096, plan.ram_size);
+     (runs, n)
+ }
+ 
+Diff in /home/ubuntu/repos/veridian-os-w25-vcpu-inject/vmm_smoke/src/boot/consumer.rs:638:
+             let ebx: u64 = (1 << 16) | (8 << 8);
+             // EDX: FPU VME DE PSE TSC MSR PAE MCE CX8 APIC SEP MTRR PGE
+             // MCA CMOV PAT CLFLUSH MMX FXSR SSE SSE2 — a warm baseline.
+-            let edx: u64 = (1 << 0) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6)
+-                | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 11) | (1 << 12)
+-                | (1 << 13) | (1 << 14) | (1 << 15) | (1 << 16) | (1 << 19)
+-                | (1 << 23) | (1 << 24) | (1 << 25) | (1 << 26);
++            let edx: u64 = (1 << 0)
++                | (1 << 3)
++                | (1 << 4)
++                | (1 << 5)
++                | (1 << 6)
++                | (1 << 7)
++                | (1 << 8)
++                | (1 << 9)
++                | (1 << 11)
++                | (1 << 12)
+rc=0
+== kernel/tests/r01a-host/src/r_w25_vcpu_inject.rs
+rc=0
+== kernel/tests/r01a-host/src/lib.rs
+Diff in /home/ubuntu/repos/veridian-os-w25-vcpu-inject/kernel/tests/r01a-host/src/../../../../init/src/loader/claim_span.rs:43:
+ //! and drives the same checks against the recorded collision shapes.
+ 
+ use veridian_shared::slot_layout::{
+-    DOMAIN_SERVICE_IRQ_NOTIF_SLOT, DOMAIN_SERVICE_REGISTRY_SLOT, SlotSpan,
++    SlotSpan, DOMAIN_SERVICE_IRQ_NOTIF_SLOT, DOMAIN_SERVICE_REGISTRY_SLOT,
+ };
+ 
+ /// Child root-CNode bound — the loader authors every driver domain's
+Diff in /home/ubuntu/repos/veridian-os-w25-vcpu-inject/kernel/tests/r01a-host/src/../../../../libveridian/src/syscalls.rs:599:
+ /// result verbatim (`0` on success, `u64::MAX` on refusal).
+ #[inline(always)]
+ pub fn print(s: &str) -> u64 {
+-    unsafe {
+-        syscall(SYS_PRINT, s.as_ptr() as u64, s.len() as u64, 0, 0, 0)
+-    }
++    unsafe { syscall(SYS_PRINT, s.as_ptr() as u64, s.len() as u64, 0, 0, 0) }
+ }
+ 
+ /// Setup VirtIO queue parameters via VirtioDevice capability.
+Diff in /home/ubuntu/repos/veridian-os-w25-vcpu-inject/kernel/tests/r01a-host/src/../../../../libveridian/src/syscalls.rs:640:
+ #[inline(always)]
+ pub fn virtio_notify(cap_cptr: u64, queue_idx: u16) -> Result<(), ()> {
+     let ret = unsafe { syscall(SYS_VIRTIO_NOTIFY, cap_cptr, queue_idx as u64, 0, 0, 0) };
+-    if ret == 0 { Ok(()) } else { Err(()) }
++    if ret == 0 {
++        Ok(())
++    } else {
++        Err(())
++    }
+rc=0

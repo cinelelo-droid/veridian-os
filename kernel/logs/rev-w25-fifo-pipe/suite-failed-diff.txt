@@ -1,0 +1,49 @@
+# rev-w25-fifo-pipe paired suite FAILED-set diff
+# invocation (both legs): cd /tmp && RUST_MIN_STACK=16777216
+#   R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+#   <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+#
+# BASE: detached worktree /home/ubuntu/repos/veridian-os-rev-fifo-base
+#       @528b8c25d (post-merge integration tip, review cut)
+#   test result: FAILED. 10012 passed; 762 failed; 19 ignored;
+#     0 measured; 0 filtered out; finished in 72.92s
+# HEAD: lane tip a8f2c5b31 (all review deliverables committed)
+#   test result: FAILED. 10020 passed; 767 failed; 19 ignored;
+#     0 measured; 0 filtered out; finished in 79.18s
+#
+# comm -23 (names red at base, green at head -- healed): NONE
+# comm -13 (names green at base, red at head -- new reds): 5
+#
+#   CLASS A -- expected-red by design (assert the FIXED state,
+#   stay red until a corr lane heals the impl surfaces):
+#     r_rev_w25_fifo_pipe::tests::defect_m_w25fp_rev1_header_wire_order_inverted
+#     r_rev_w25_fifo_pipe::tests::defect_n_w25fp_rev2_header_census_name
+#     r_rev_w25_fifo_pipe::tests::defect_n_w25fp_rev3_fileio_feed_undisclosed
+#     r_rev_w25_fifo_pipe::tests::defect_n_w25fp_rev4_tracker_row_stale_literals
+#
+#   CLASS B -- sibling supersession drift (classified, not chased):
+#     r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+#       the corr-w25-fileio-persist lane's closed-delta scope pin
+#       enumerates its own lane-window kernel/tests files
+#       (SELF_RS/IMPL_PIN/LIB_RS) and trips on this lane's new
+#       kernel/tests/r01a-host/src/r_rev_w25_fifo_pipe.rs
+#       ("undeclared kernel/tests byte in the lane delta"); same
+#       drift class the rev-w25-fd-notify lane recorded for this
+#       exact pin. Its scope list needs its own re-aim on a
+#       later lane -- integrator-owned.
+#
+# All nine green re-derivation pins pass at HEAD including
+# rev_lane_bookkeeping; no base failure went green.
+#
+# --- verbatim `test result:` tails ---------------------------------
+# BASE  : test result: FAILED. 10012 passed; 762 failed; 19 ignored; 0 measured; 0 filtered out; finished in 72.92s
+# HEAD  : test result: FAILED. 10020 passed; 767 failed; 19 ignored; 0 measured; 0 filtered out; finished in 79.18s
+# OWN-MODULE (r_rev_w25_fifo_pipe::):
+#         test result: FAILED. 9 passed; 4 failed; 0 ignored; 0 measured; 10793 filtered out; finished in 1.13s
+#
+# --- the 5 comm -13 names ------------------------------------------
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_rev_w25_fifo_pipe::tests::defect_m_w25fp_rev1_header_wire_order_inverted
+r_rev_w25_fifo_pipe::tests::defect_n_w25fp_rev2_header_census_name
+r_rev_w25_fifo_pipe::tests::defect_n_w25fp_rev3_fileio_feed_undisclosed
+r_rev_w25_fifo_pipe::tests::defect_n_w25fp_rev4_tracker_row_stale_literals

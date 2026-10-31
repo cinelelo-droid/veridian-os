@@ -1,0 +1,26 @@
+12658: [vmm_smoke] w24 hvc0in staged n=34
+12659: [vmm_smoke] w22 virtio-console present: pci 00:05.0 id 0x1043
+17363: [guest] [    0.000000] Command line: console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t rngprobe tickprobe
+37441: [vmm_smoke] w4 guest halt after exits=4855
+37448: [vmm_smoke] w22con done: present=1 st=1 bell=0 txk=0 rxk=0 txc=0 txb=0 rxc=0 rxb=0 used=0 rxst=26 rxpend=60 lines=0 serr=0 nrst=0
+37449: [vmm_smoke] w24hvc0 done: cmdst=34
+46601: [guest] ?veridian-ldd gueest:c w24 hhvc0oinit  begiwn
+48035: [VMM][hvc0] w22-con-rx e2e-mark-0x022
+48132: [VMM][hvc0] echo w24hvc0-ok
+48487: [VMM][hvc0] cat /proc/version
+52753: [guest] egin
+59910: [guest] echoveridian-ldd guest: w24 hvc0init mounts=0
+67202: [guest]  w14-probeveridian-ldd guest: w24 hvc0init hvc0 open
+80030: [guest] cat /sys/block/vveridian-ldd guest: w24 hvc0init rx n=26 data=w22-con-rx e2e-mark-0x022\x0a
+81284: [guest] veridian-ldd guest: w24 hvc0init shell exec
+87296: [guest] veridian-ldd guest: w24 hvc0init shell exec
+87455: [VMM][hvc0] sh: can't access tty; job control turned off
+87576: [VMM][hvc0] ~ # echo w24hvc0-ok
+87608: [VMM][hvc0] w24hvc0-ok
+87728: [VMM][hvc0] ~ # cat /proc/version
+87854: [VMM][hvc0] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026
+132491: [vmm_smoke] w4 run done: exits=22132 guest_bytes=1593 unsupported_msrs=0
+132520: [VMM][hvc0] ~ #
+132521: [vmm_smoke] w22con done: present=1 st=15 bell=2 txk=1 rxk=1 txc=105 txb=366 rxc=1 rxb=60 used=106 rxst=26 rxpend=0 lines=9 serr=0 nrst=0
+132522: [vmm_smoke] w24hvc0 done: cmdst=34
+132540: [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

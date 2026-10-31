@@ -1,0 +1,31 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vcpu-inject/crates/microtensor-core/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vcpu-inject/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vcpu-inject/roottask/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vcpu-inject/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vcpu-inject/provider_svc/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vcpu-inject/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vcpu-inject/roottask_exit/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vcpu-inject/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vcpu-inject/ipc_timeout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vcpu-inject/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vcpu-inject/ipc_copyout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vcpu-inject/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vcpu-inject/vmm_smoke/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vcpu-inject/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vcpu-inject/tcg_driver/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vcpu-inject/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vcpu-inject/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vcpu-inject/Cargo.toml
+    Checking vmm_smoke v0.1.0 (/home/ubuntu/repos/veridian-os-w25-vcpu-inject/vmm_smoke)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.80s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

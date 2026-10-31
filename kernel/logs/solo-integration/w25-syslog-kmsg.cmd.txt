@@ -1,0 +1,306 @@
+# w25-syslog-kmsg -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 2bc961864 (merge tip;
+           rebased from 7accd28ca after corr/w25-eventfd +
+           feat/w25-sysv-sem landed mid-lane -- END-append
+           zones resolved theirs-then-mine; the FEATURED union
+           re-measure was re-derived at the fused tip)
+BRANCH:    feat/w25-syslog-kmsg
+LANE:      w25-syslog-kmsg
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-syslog-kmsg/carrier-release.host-smp1-m768.log
+          (the first hush mark `w25kz printk-mute rc=...` was
+          LOST on the early wire and the second arrived as
+          `ver1idian-ldd` -- the uncounted `w25kz` prefix exists
+          for exactly this class; every counted `w25km` mark
+          landed intact. Same class as the sibling lanes'
+          early-wire loss.)
+  :44341  [guest] ver1idian-ldd guest: w25kz echo-off rc=0
+  :45330  [guest] veridian-ldd guest: w25kz mounts=0
+  :46773  [guest] veridian-ldd guest: w25km init pid=1 ppid=0 mnt=0
+  :47934  [guest] veridian-ldd guest: w25km opn fd=3 ok=1
+  :49094  [guest] veridian-ldd guest: w25km wrt n=27 ok=1
+  :50374  [guest] veridian-ldd guest: w25km szb n=262144 ok=1
+  :51632  [guest] veridian-ldd guest: w25km szu n=25366 ok=1
+  :52978  [guest] veridian-ldd guest: w25km red n=512 pri=5 ok=1
+  :54562  [guest] veridian-ldd guest: w25km su2 a=25366 b=24854 t=1 ok=1
+  :57306  [guest] veridian-ldd guest: w25km d2q rdc=53 hit=1 rec=<13>[   66.978127] w25km-ring-token-7f3d2a ok=1
+  :60719  [guest] veridian-ldd guest: w25kz dbg pos=25343 ctx=  47.505079]     TERM=linux|<13>[   66.978127] w25km-ring-token-7f3d2a|
+  :63865  [guest] veridian-ldd guest: w25km ral n=25366 hit=1 cnt=1 pri=13 rec=<13>[   66.978127] w25km-ring-token-7f3d2a ok=1
+  :65308  [guest] veridian-ldd guest: w25km inv rc=-22 rc2=-22 ok=1
+  :66522  [guest] veridian-ldd guest: w25km enf rc=-2 ok=1
+  :69429  [guest] veridian-ldd guest: w25km all ini=1 opn=1 wrt=1 szb=1 szu=1 red=1 su2=1 d2q=1 ral=1 inv=1 enf=1 ok=1
+  :114032 [vmm_smoke] w25km done: ini=1 opn=1 wrt=1 szb=1 szu=1 red=1 su2=1 d2q=1 ral=1 inv=1 enf=1 all=1
+  :114040 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 344f251c267439c172dad456c630d7f00cd240130e90a0ff7ccfc6954210cb2a
+  lines: 114,040 -- zero kernel faults / panics / BUG: / Oops /
+  unhandled lines anywhere in the run (grep -cE "Kernel panic|
+  BUG:|Oops|vec=0xd|unhandled" over the whole log: 0 hits).
+  The runner record reads `iteration 1 terminal_marker=
+  observed sha256=344f251c...` and `overall terminal-marker
+  misses=0`; the .cmd.txt beside the log carries the recorded
+  invocation (run-root w25km-run-root5, timestamp
+  2026-10-05T06:29:49+00:00, exit_status=0).
+
+  what each counted mark proves:
+    init = persona up as pid 1 (ppid 0), mounts mask 0.
+    opn  = open("/dev/kmsg", O_WRONLY) -> fd=3 -- the userspace
+           INJECT side of the kernel log boundary.
+    wrt  = ONE 27-byte "<5>w25km-ring-token-7f3d2a\n" write --
+           devkmsg_write consumes the `<5>` level prefix; the
+           record lands LOG_USER(1)+5.
+    szb  = SYSLOG_ACTION_SIZE_BUFFER -> 262144 -- the ring's
+           power-of-two text arena.
+    szu  = SYSLOG_ACTION_SIZE_UNREAD -> 25366 -- BYTES still
+           unread on the type-2 cursor (records, measured in
+           bytes, not count).
+    red  = SYSLOG_ACTION_READ dequeues ONE unread record in the
+           old `<pri>text` syslog format (n=512, pri=5 -- a
+           kernel straggler, not the token; the oldest unread
+           record is what the cursor holds).
+    su2  = the second SIZE_UNREAD reads exactly szu-n: 25366 ->
+           24854, delta == the dequeued record's own 512 bytes
+           (t=1 -- converged on the first attempt; the bounded
+           retry covers stragglers landing between the two size
+           reads).
+    d2q  = drain-until-token: 53 type-2 READs and the token's
+           own record dequeues byte-verified -- rec= carries it
+           verbatim: `<13>[   66.978127] w25km-ring-token-
+           7f3d2a` (pri 13 = LOG_USER*8+5, the printk timestamp
+           `[ 66.978127]` riding inside the stored text --
+           CONFIG_PRINTK_TIME is part of the text).
+    ral  = SYSLOG_ACTION_READ_ALL dumps all live ring records
+           (n=25366): exactly one line `<13>[ts] TOKEN`
+           (hit=1 cnt=1), header pri=13, rec= verbatim -- the
+           dump does not move the type-2 cursor.
+    inv  = syslog(99) -> -22 (-EINVAL, unknown action) and
+           syslog(READ_ALL, buf, -1) -> -22 (-EINVAL, negative
+           len) -- the recorded returns ARE the evidence.
+    enf  = open("/dev/w25km-absent") -> -2 (-ENOENT).
+    all  = every per-stage verdict 1 (each derives from a
+           recorded rc/fd/n/pri/count field, not a restated
+           claim).
+  wire order on the single COM1 wire IS the causal proof
+  (single-process persona -- call order is emission order):
+  init < opn < wrt < szb < szu < red < su2 < d2q < ral < inv <
+  enf < all < census.
+  (`w25kz dbg` :60719 is the uncounted diagnostic channel: the
+  raw dump window around the first token byte -- the record's
+  true shape on the wire, header + timestamp + token + `|`.)
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-kmsg-init.c  -- /init persona: hush (w25kz marks,
+                        uncounted), open /dev/kmsg O_WRONLY,
+                        one 27-byte write, SIZE_BUFFER, then
+                        the type-2 read side: SIZE_UNREAD ->
+                        READ dequeue with the byte-delta pair
+                        inside a 16-try bounded quiet window,
+                        drain-until-token (d2q, 65536-read cap,
+                        empty-unread break so an evicted token
+                        fails honestly instead of blocking),
+                        READ_ALL byte-verified dump (the line
+                        must parse `<13>` + optional `[ts] ` +
+                        TOKEN + line-end; cnt==1, pri==13),
+                        the -EINVAL pair + -ENOENT door, the
+                        `w25km all` aggregate, park. _start is
+                        a naked asm entry (the w25-fd `vec=0xd`
+                        lesson: a plain-C _start misaligns SSE
+                        stack ops).
+  src/w25-kmsg-uart.h  -- the lane-local door: syslog nr 103;
+                        READ 2 / READ_ALL 3 / SIZE_UNREAD 9 /
+                        SIZE_BUFFER 10; EINVAL 22, ENOENT 2;
+                        three-arg w25_syslog helper over the
+                        shared w25-proc-uart.h door
+                        byte-identical (read 0, write 1, open
+                        2, nanosleep 35, getpid 39, pause 34,
+                        mount 165, ioctl 16, exit_group 231).
+  pack-w25-kmsg-initramfs.sh -- -nostdlib -static gcc build +
+                        newc cpio packer (init, dev/console,
+                        dev/null, dev/ttyS0). No disk.img
+                        member: the printk ring is a pure
+                        kernel buffer with no filesystem view
+                        to mount.
+  persona binary: 10904 bytes (-O2 freestanding no-pie), init
+  sha256 ffb02217964f45c22b4a5f001ea6133032e38c46ca52d5592e4a7f3e29f5667d
+  -- inside the payload window shared with the bzImage.
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it)
+  sudo -n chmod o+rw /dev/kvm  # one-time per boot (already 0666)
+  tools/linux-guest/pack-w25-kmsg-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root <RUN-ROOT> \
+    --log kernel/logs/w25-syslog-kmsg/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the buildroot linux 7.1.13 image; initramfs overlaid with
+  the packed persona (init sha256
+  ffb02217964f45c22b4a5f001ea6133032e38c46ca52d5592e4a7f3e29f5667d,
+  initramfs sha256
+  8f32fa97f882ee2033fa1d72d72fdf1757dd4f8c8967c9096858292ccf8ad023).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: twelve counters decl'd after the w25sf block;
+  counted in the THR-fed uart line arm AND the tail-flush
+  mirror; `opn`/`wrt` are the abort-capable stages and exclude
+  their `<stage> fail` marks in both sites; teardown prints
+  "w25km done: ini= opn= wrt= szb= szu= red= su2= d2q= ral=
+  inv= enf= all=" strictly after the w25sf block. The served
+  sibling censuses stay byte-identical in shape; this lane's
+  `w25km`/`w25kz` prefixes are unused elsewhere (collision-
+  checked at authoring -- `w25sg`/`w25sig` are the
+  w25-signal-delivery lane's).
+
+FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
+  F-W25FP-REV-3 disclosure): the union leg's staged-script
+  machinery fired inside this run -- `w24 m fed gen=0 @exits=1`
+  at :9511 and `w25fp fed gen=0 @exits=18162` at :107395, and
+  the censuses report stq=250 on `w25fp done: img=` (:114018)
+  and stq=49 on `w25fm done:` (:114019): 299 bytes of sibling
+  lanes' staged commands paced onto this guest's COM1 RX. Inert
+  by construction: the persona opens /dev/ttyS0 only for the
+  ECHO-off ioctl and never reads the console, so the staged
+  bytes sat unread to teardown -- exactly the fifo carrier's
+  shape (its `fed` marker + stq counts).
+
+  READ-SIDE SEMANTICS -- the two honest-fail runs that
+  re-derived the protocol (recorded for the next lane): the
+  type-2/3 syslog actions carry the OLD `<pri>text` record
+  format -- the `pri,seq,us,flags;text` header only rides
+  /dev/kmsg FILE reads -- and SIZE_UNREAD returns BYTES not
+  records (the delta across a READ equals that record's own
+  byte count, here 512). Each record's text opens with its
+  printk timestamp `[<secs>.<usec>] ` -- the stored text, not
+  metadata -- so the token's byte-exact shape is
+  `<13>[<ts>] w25km-ring-token-7f3d2a`. The d2q drain's
+  `last=`/`cur=` diagnostics (miss path only) and the uncounted
+  `w25kz dbg` dump-window mark are what surfaced this from the
+  wire instead of guessing.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console`: PASS -- the ELF
+    the stage_span re-aim measured (agent.ld-linked RUSTFLAGS
+    form; Finished `release` profile).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra
+    tools/linux-guest/src/w25-kmsg-init.c`: clean -- zero
+    errors/warnings on the touched .c (the shared door's
+    pre-existing unused-helper set is the only -Wextra noise
+    class; zero lane-local warnings).
+  * `rustfmt --edition 2021 kernel/tests/r01a-host/src/
+    r_w25_syslog_kmsg.rs`: clean (authored file formatted; no
+    workspace-wide fmt run -- the r01a-host convention).
+  * US-ASCII: `grep -qP '[^\x00-\x7F]'` over every authored file
+    -- CLEAN on all (w25-kmsg-init.c, w25-kmsg-uart.h,
+    pack-w25-kmsg-initramfs.sh, W25_SYSLOG_KMSG.md,
+    r_w25_syslog_kmsg.rs, and zero non-ASCII bytes in this
+    lane's added lines of linux_leg.rs / lib.rs / loader.rs /
+    TRACK-U / .gitignore -- those files carry pre-existing
+    non-ASCII in older provenance comments at tip).
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    twelve w25km census arms + `w25km done` print grew the
+    union ELF one page at the fused tip (first LOAD 111 ->
+    112). Re-measured on the rebased tree (agent.ld-linked,
+    --features w22-virtio-console): 137 PT_LOAD pages
+    (112+14+11) + 16 stack + DDENV = demand 154.
+    `init/src/loader.rs` limit 4041 -> 4042, band 3888..4042
+    inside fence headroom 4042..4096; provenance segment
+    appended inside the limit line's comment chain (+0 loader
+    lines -- lib.rs arm 5_260 held on live recount).
+    Lane-tip measure recorded verbatim: 135 PT_LOAD
+    (110+14+11) = demand 152 -> 4040; union supersession
+    re-derived at the rebase.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code
+    (verbatim tail below).
+  * own-module pin run (this lane's 8 pins on the live
+    evidence, verbatim tail below).
+  * host pin suite (paired comm diff vs merge-tip worktree):
+    verbatim tails + classified reds below (post-commit).
+
+SECOND-PASS GATE TAILS (verbatim, re-derived at the
+rebased lane tip post-commit):
+
+  abi-freeze (re-run at the fused tip, real exit code 0):
+    PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+    provenance walk: 73 manifest-touching commit(s) since
+    latest gated manifest commit 3bb2feb4a4e3
+    PASS: all 73 manifest-touching transition(s) since
+    latest gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+    (the per-commit FAIL line on `240cc1078e09`'s wording
+    cite is pre-existing in base and self-recovers on the
+    same row -- final verdict PASS, rc=0)
+
+  own-module:
+    cd /tmp && RUST_MIN_STACK=16777216
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os
+      cargo test --manifest-path
+      .../kernel/tests/r01a-host/Cargo.toml --lib
+      r_w25_syslog_kmsg
+    -> test result: ok. 8 passed; 0 failed; 0 ignored;
+       0 measured; 11164 filtered out; finished in 0.20s
+
+  FEATURED union build (the ELF the stage_span re-aim
+  measured):
+    cargo build -p vmm_smoke --target x86_64-unknown-none
+      --release --features w22-virtio-console
+    -> Finished `release` profile [optimized] target(s)
+       in 6.69s (rebuilt with the agent.ld RUSTFLAGS for
+       the union re-measure; only the pre-existing
+       future-incompat note on core/ nightly-2026-09-02;
+       zero warnings on the touched crate).
+
+  paired --lib suite (merge-tip worktree /tmp/w25km-base2 @
+  2bc961864 vs rebased HEAD, R01A_HOST_REPO_ROOT set per
+  side, RUST_MIN_STACK=16777216; re-run after the rebase):
+    BASE: test result: FAILED. 10433 passed; 712 failed;
+      19 ignored (60.23s)
+    HEAD: test result: FAILED. 10387 passed; 766 failed;
+      19 ignored (70.89s)
+    comm -13 (base-only reds): 0 lines -- the lane repairs
+      nothing it was not asked to.
+    comm -23 (head-only reds): 54 lines, ALL in the known
+      expected-red drift classes this +1 stage_span re-aim
+      (4041 -> 4042) plus the TRACK-U END row append plus
+      the new in-scope files induce every wave (the
+      arithmetic reconciles exactly: 10433 - 54 drifted + 8
+      new green pins = 10387 head passes; all 712 base
+      reds shared):
+      * stage_span literal staleness (15): prior lanes'
+        stage_span_reaimed pins citing their own measured
+        limit literal drifted by the 4041 -> 4042 re-aim
+        (the class every feat lane's re-aim produces;
+        siblings' sidecars carry the identical set).
+      * corr/rev scope + live-literal classes (39): the
+        corr_scope_*/zero_production_bytes/
+        zero_unowned_production_bytes/
+        impl_record_surfaces/record_surfaces_only pins
+        (the new tracked files land inside their measured
+        scope windows) and the *_cites_live_heal_literals/
+        *_tracker_row_literals/stale_literals/
+        bookkeeping/review_bookkeeping/
+        stage_span_demand_rederived pins (cell values and
+        ledger-row text drifted by the TRACK-U END row
+        append + the loader re-aim comment).
+    suite logs (run artifacts, not committed):
+      /tmp/w25km-head-suite2.log sha256=
+        10109f7efc978ad52080738fb5d9997886782f2472fad701c78c738034282e4c
+      /tmp/w25km-base-suite2.log sha256=
+        ce05a3d667cb844bb34493e98f37a2ddacb6d7b48a09206615360c77392d6d69

@@ -1,0 +1,51 @@
+TIMESTAMP: 2026-10-04T12:02:13Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: a91e1b83e2f4d72849603c6f9b13c5d00f7944e0
+SOURCE_HEAD: c13711e221a70baf942a0aac1e3eceb53218acd1
+PREVIOUS_HEAD: e061d29d30cd35a166d338e0eb075cd4b7f7a2a7
+BRANCH: feat/ext-vcpu-init
+SCOPE: integration union; preserve target INIT and authorized extractor;
+refresh source verification and paired evidence; no freeze-record repair.
+HOST_CWD: /tmp
+HOST_COMMAND: RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree>
+cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+FOCUSED: same command with r_ext_vcpu_init, r_ext_smp_ipi, r_ext_vmcs_state
+and -- --nocapture, sequentially (extractor paths shared per worktree).
+BASE_WORKTREE: /home/ubuntu/repos/veridian-os-vcpu-init-conflict-base
+HEAD_WORKTREE: /home/ubuntu/repos/veridian-os
+BASE_RESULT: FAILED. 9660 passed; 621 failed; 19 ignored
+HEAD_RESULT: FAILED. 9647 passed; 641 failed; 19 ignored
+COMPARE: LC_ALL=C sort -u; comm -13/-23/-12; 21 added/1 healed/620 shared
+SET_EQ: added and healed names byte-identical to previous paired receipts.
+INIT: 7 passed/0 failed; all source-derived products retain previous counts.
+SMP: 10 passed/1 failed; warm INIT semantic pin green, old END pin red.
+VMCS: 4 passed/1 failed; old END bookkeeping pin red.
+CHECK_KERNEL: cargo check -p veridian-kernel --target x86_64-unknown-none;
+exit 0, repeated with --features acpi,hypervisor-vmx,hypervisor-svm exit 0.
+CHECK_VMM: cargo check -p vmm_smoke --target x86_64-unknown-none
+--features ext-smp-ipi; exit 0.
+FORMAT: bash kernel/logs/ext-vcpu-init/check-format.sh; exit 0.
+CLIPPY: cargo clippy -p veridian-kernel --target x86_64-unknown-none;
+base/head exit 101, shared/src/sched_gate.rs:21 redundant comparison.
+FREEZE: bash tools/check-abi-freeze.sh; base/head exit 1:
+FAIL: committed amendment/decision record was removed or rewritten:
+  lost marker: ee1cbf3a
+FAIL: committed manifest is stale or the surface drifted without an amendment
+FREEZE_POLICY: guard/record unchanged; CONTRIBUTING requires PASS before push.
+PUBLICATION: local only; waiting for freeze repair authorization or integration repair.
+SOURCE_EQ: git diff --exit-code e061d29d3 HEAD -- kernel/src shared/src
+libveridian/src vmm_smoke/src/boot/smp.rs vmm_smoke/src/linux_leg/smp_entry.rs
+kernel/tests/r01a-host/src/r_ext_smp_ipi.rs
+kernel/tests/r01a-host/src/r_ext_vcpu_init.rs kernel/logs/ext-smp-ipi-audit/;
+exit 0: target production, source engines and legacy assertions unchanged.
+INCOMING_EQ: git diff --exit-code origin/wave1/integration -- incoming W25
+pin files, logs, persona/pack script and init/src/loader.rs; exit 0.
+BOOKKEEPING: sorted MODS/ROWS additions retained; incoming END decls/rows
+preserved in order, ext-vcpu-init appended last, every lane singleton retained.
+DIFF_CHECK: git diff --check (unstaged owned changes) exit 0. Full branch
+and incoming merge diffs flag previously committed raw carrier CRLF/whitespace;
+those prior logs remain byte-identical and are not rewritten.
+CARRIER: not repeated for the W25 telemetry update; previous logs retain
+their recorded source bounds. No new runtime claim.
+NORMALIZATION: new gate logs UTF-8 to ASCII//TRANSLIT and trailing-blank
+removal; original hashes in post-integration-raw-hashes.txt. Prior logs untouched.

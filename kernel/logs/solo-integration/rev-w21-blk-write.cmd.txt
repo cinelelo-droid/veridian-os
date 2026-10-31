@@ -1,0 +1,114 @@
+LANE:     rev-w21-blk-write
+TIMESTAMP: 2026-10-03T10Z
+RUNNER:   read-only hostile review -- no carrier re-run
+        (canonical artifact re-derived in place):
+        kernel/logs/w21-blk-write/carrier-release.
+        host-smp1-m768.log sha256
+        086432891e59dd4ce5f3749acfff79c832b40190d427c4527216
+        b51695871681, 118,449 lines -- verified verbatim
+        vs the impl sidecar's pinned digest
+BASE:     origin/wave1-integration 49fcee820
+BRANCH:   rev/w21-blk-write -- merge ed53f6392 fuses
+        origin/feat/w21-blk-write (impl head 04112d722,
+        UNMERGED at review time) onto the base; the review
+        verdict binds the impl bytes the fuse carries.
+PR-TITLE: rev-w21-blk-write: hostile review -- SOUND
+        0c/0M/0m/2n (roster endpoint cite, TRACK-U preas typo)
+COMMITS:  (see git log rev/w21-blk-write)
+VERDICT:  SOUND -- 0c/0M/0m/2n. Every load-bearing claim
+        re-derives: the O_DIRECT W21BLKWR pwrite reaches the
+        model as a real indirect chain (descs=4 =
+        shell+hdr+data+status); REQ_OUT data descs are
+        whole-chain direction-gated before a byte moves;
+        payload DMA'd guest->device via mem.copy_out ->
+        backend.write per 512B sector; S_OK written at
+        tail.addr+tail.len-1; used.len=1 (OUT/FLUSH) /
+        bytes+1 (IN/GET_ID); used entry posted before idx;
+        REQ_FLUSH gated on negotiated VIRTIO_BLK_F_FLUSH +
+        zero data descs; read-back is a second REQ_IN chain
+        returning the pattern off the W11Disk slice backing
+        (no cache shortcut exists; in-boot bound honestly
+        named; host-file write-back named successor work);
+        neighbors safe by capacity bound + by construction;
+        dsc census strictly append-only mirroring the net
+        convention (cen.dsc += c.descs, dsc=19 = 4+4+4+3+4);
+        5 blk injects data=0x22 @0xfee00000 + 2 rng 0x21 =
+        msi_delivered=7; paired suite diff EXACTLY +8/-0
+        matching impl's EXPECTED-RED verbatim; impl pins
+        5/5 green; abi-freeze PASS; vmm_smoke check PASS;
+        rustfmt +0 drift on linux_leg.rs (128->128 hunks);
+        authored files US-ASCII. PR CI: 18 fails ~3s each,
+        runner_id null, billing annotation -- jobs never
+        executed (account billing block, not a signal on
+        the change). never_touched: kernel/src/, shared/,
+        init/, lane files, sibling pins.
+
+FINDINGS (charged)
+ - F-W21BW-REV-1 (n): docs/tracku/W21_BLK_WRITE.md :92-93
+   cites the guest /sys/block roster as ":47728..:55894 ends
+   blk=vda" -- the committed roster spans :47728..:55898,
+   the LAST roster line is blk=loop3 at :55898, blk=vda is
+   second-to-last at :54874, and :55894 is a HYP VM-exit
+   line (not roster). Pin defect_n_w21bw_rev1_roster_endpoint.
+ - F-W21BW-REV-2 (n): the | w21-blk-write | TRACK-U row
+   carries "baseline-preas" -- truncated preads/pre-reads
+   typo in a durable ledger row. Pin
+   defect_n_w21bw_rev2_tracku_preas.
+
+EXPECTED-RED (classified, not chased)
+ - This lane's own adds (+1 TRACK-U row, lib.rs x3 admits,
+   +1 gitignore negation, +1 pin mod): the usual
+   census-literal / row-count / successor-admits drift
+   class, integrator-owned.
+ - defect_* pins x2 are expected-red BY DESIGN: they assert
+   the corrected states of F-W21BW-REV-1..2 and stay red
+   until a corr lane edits the lane files.
+ - zero_unowned_production_bytes is expected-red BY DESIGN
+   on this fused branch: the merge-base..HEAD range
+   contains the impl lane's linux_leg.rs + tools/linux-guest
+   bytes (head-relative self-purity -- green on the
+   integration tip once impl+rev land together; same class
+   as every prior rev lane's zero_production_bytes).
+ - The impl lane's +8 EXPECTED-RED set persists verbatim on
+   this tree (same classes): r_audit_merge22::
+   merge_unions_verified (TRACK-U row census -- now 700
+   with this row), r_corr_w20_net_traffic::
+   corr_rev3_npf1_marked_uncommitted (legit dok=1 txk=0 at
+   :118437 -- net bound, zero tx on blk-only initramfs),
+   r_rev_w15_blk_mount / w15_exception_delivery /
+   w15_net_bind / w16_nohz_broadcast / w16_unsafe_docs /
+   w20_pdptr_shadow self-purity pins (impl bytes in range).
+ - r_rev_w15_halt_wake::zero_production_bytes is red at
+   base AND head -- pre-existing, not gained.
+ - Sibling defect_* reds carried by the fusion remain
+   base-side truth, never this lane's reds.
+
+GATES (at fused head, merge-base = tip 49fcee820)
+ - suite: fused+deliverables run -- paired FAILED-name diff
+   vs the 49fcee820 baseline = impl's +8 (above) + this
+   lane's +3 (2 defect_* + self-purity) = +11/-0 expected.
+   Fused-impl tree measured 8895/505/19 vs base 8898/497/19.
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w21 \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-rev-w21/kernel/tests/r01a-host/Cargo.toml \
+  --lib
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 (own files only)
+ - US-ASCII on authored lines
+
+DELIVERABLES
+ - kernel/logs/rev-w21-blk-write/REVIEW-W21-BLK-WRITE.md
+ - kernel/tests/r01a-host/src/r_rev_w21_blk_write.rs (x10:
+   7 green re-derivation pins + 2 defect_* expected-red pins
+   + review bookkeeping)
+ - lib.rs x3 (sorted MODS insert after
+   r_rev_w20_shell_interact + sorted ROWS insert after
+   | w21-blk-write | + END decl append)
+ - TRACK-U-NATIVE-USERLAND.md +1 END row
+   | w21-blk-write-rev |
+ - .gitignore negation
+   !kernel/logs/rev-w21-blk-write/**/*.log
+ - docs/tracku/REV_W21_BLK_WRITE.md
+ - this sidecar

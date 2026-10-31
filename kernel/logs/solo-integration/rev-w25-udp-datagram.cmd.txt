@@ -1,0 +1,143 @@
+TIMESTAMP
+  2026-10-04 (rev-w25-udp-datagram lane day)
+
+RUNNER
+  Devin session -- hostile review lane; authored deliverables
+  only (docs/reviews, pin file, evidence dir, TRACK-U row,
+  lib.rs admits, .gitignore negations, this sidecar).
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes.
+
+BASE
+  detached worktree at 077ec7088 -- the impl merge tip this
+  lane branched from (feat/w25-udp-datagram merged onto
+  wave1/integration at 077ec7088, parents b202c7d21 /
+  4ed8327e3; lane-scope window b202c7d21..077ec7088 = 13
+  files, prod delta exactly 3: init/src/loader.rs,
+  tools/linux-guest/src/net-init.c, vmm_smoke/src/linux_leg.rs).
+
+BRANCH
+  rev/w25-udp-datagram (off 077ec7088)
+
+PR
+  base wave1/integration -- opened at lane end; no merge.
+
+VERDICT
+  SOUND -- 0 critical / 0 major / 0 minor / 3 notes.
+  Full findings: docs/reviews/REVIEW-W25-UDP-DATAGRAM.md.
+
+HOSTILE METHOD
+  Every claim of the lane's deliverables re-derived from the
+  committed carrier bytes, not the prose: all ten w25ud guest
+  marks + the wire's `w25ud req`/`ans staged` + both `w25ud
+  done:` emissions re-extracted verbatim (sha256
+  a713617b1c00277330e846de2be9b697653ebfd3e3219c77c1ee7758d3acd2e9,
+  485,927 lines -- recomputed, byte-identical to the impl
+  sidecar's claim); both payload hex marks re-decoded to bytes
+  (req = W25UDQ + nonce BE32 10B; ans = W25UD-REPLY + nonce
+  15B, the echo bound to the request's own bytes); the wire's
+  raw frame counters diffed against the w25-tcp-listen carrier
+  (txb +52 = the request frame size, rxb +57 = the reply,
+  txc/rxf +1 each -- proof independent of every w25ud mark);
+  the checksum claim audited at the virtio feature source
+  (NET_FEATURES = MAC|STATUS only -- no CSUM/GUEST_CSUM, so
+  the guest computes and validates in software both ways);
+  the synthesized-vs-real boundary re-read (w25ud_pkt builds
+  every wire byte; the guest ran the real SOCK_DGRAM path);
+  the ICMP/port-unreachable leg confirmed NOT claimed (no
+  connect() on the dgram socket, doc names the residual);
+  the negative check proven in source (ud_q inside the
+  fold+shape branch, ud_v inside the fold==0 branch, ud_a
+  only on a real pend stage; drops counted, never silent);
+  the loader recount arm re-measured (5,173 lines == the
+  expected_count arm 5_173); stage_span `limit: 4025` demand
+  137 + both re-aim comments verbatim; TRACK-U row read
+  field-by-field; .gitignore negations, lane-scope merge
+  window, and dedup all enumerated and refuted/verified.
+
+REVIEW INVOCATION
+  cat the lane's claims, then prove each or break it:
+  parse carrier verbatim -> census field recount -> payload
+  byte-decodes -> wire-counter cross-check -> checksum
+  mechanism at the feature source -> boundary + negative
+  check -> loader recount / stage_span -> TRACK-U /
+  .gitignore / scope audit -> SOUND|REVISE + defect_* pins.
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-UDP-DATAGRAM.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_udp_datagram.rs --
+    16 tests: 13 green re-derivation pins + 3 defect_* pins
+    asserting FIXED states (expected-red until corr).
+  * kernel/logs/rev-w25-udp-datagram/ --
+    evidence-slices.log (verbatim needle extractions),
+    source-audit.log (mechanism anchors),
+    suite-failed-diff.txt (paired FAILED-name comm diff).
+  * kernel/logs/solo-integration/rev-w25-udp-datagram.cmd.txt
+    -- this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the
+    `| w25-udp-datagram-rev |` END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert +
+    pair-adjacent ROWS insert + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-udp-datagram/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes
+    authored; ZERO impl-pin/doc/sidecar edits.
+
+GATES
+  * host pin suite: paired base-vs-head below.
+  * bash tools/check-abi-freeze.sh -- PASS:
+    "PASS (bound proof @ 50da743d9d5f) (amendment-backed
+    drift): 2 drifted row(s) covered by 1 new marker(s)",
+    "PASS: no manifest-touching commits since latest gated
+    manifest commit 50da743d9d5f -- provenance walk empty",
+    "PASS: frozen surface identical to committed manifest
+    (regen provenance verified)". (The chronic ee1cbf3a
+    stale row is healed upstream -- nothing to classify.)
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    (VMM_SMOKE_FEATURES=w22-virtio-console) -- PASS:
+    "Finished `dev` profile [unoptimized + debuginfo]
+    target(s) in 26.06s".
+  * `gcc -static -O2 tools/linux-guest/src/net-init.c` --
+    clean; warnings byte-identical to the detached base
+    worktree (12 note/warning lines, all pre-existing
+    format-truncation class).
+  * `rustfmt --edition 2021 --config skip_children=true
+    --check` on the pin file -- clean; lib.rs keeps its
+    hand-wrapped style (no rustfmt on mod-declaring files).
+  * US-ASCII on all authored bytes (verbatim non-ASCII in
+    the source audit transliterated -- em-dash -> ' -- ',
+    section sign -> 'sec.').
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  detached worktree @077ec7088:
+    test result: FAILED. 9861 passed; 666 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 47.19s
+  head  this worktree (lane tip):
+    test result: FAILED. 9873 passed; 670 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 63.34s
+  head-only (new red), comm -13 -- exactly this lane's four:
+    r_rev_w25_udp_datagram::tests::defect_n_w25ud_rev1_tracku_pin_count_off_by_one
+    r_rev_w25_udp_datagram::tests::defect_n_w25ud_rev2_nonce_template_overclaim
+    r_rev_w25_udp_datagram::tests::defect_n_w25ud_rev3_tx_mark_literal_fields
+    r_rev_w25_udp_datagram::tests::rev_lane_bookkeeping
+    (bookkeeping was red at run time only because the paired
+    diff file lands in this commit -- green post-authoring)
+  healed (base-red -> head-green), comm -23: 0
+  sibling drift: ZERO -- the only head-only reds are this
+  lane's own defect pins + the bookkeeping artifact.
+  full diff: kernel/logs/rev-w25-udp-datagram/suite-failed-diff.txt
+
+RESIDUALS (named, out of scope)
+  * n-W25UD-REV-1..3 are all record/naming class: the three
+    defect pins assert doc/ledger/pin FIXED states only; no
+    mechanism, census value, or exchange provenance was
+    faulted.
+  * The RFC 768 zero-checksum path is wired but unexercised
+    (the guest always emits a real checksum; no TX offload is
+    negotiated) -- disclosed by the impl doc and re-pinned.
+  * The reply-checksum==0x0000 transmit rule (RFC 768 wants
+    0xFFFF) is a cosmic builder edge -- cannot occur for this
+    payload and the verify-fold would still pass; noted, not
+    filed.
+  * `w25ud req`/`ans staged` prints are guard-bounded; the
+    census is the real bound (a retransmit burst surfaces in
+    udq first).

@@ -1,0 +1,50 @@
+# rev-w25-tcp-listen evidence slices -- verbatim needle extractions
+# carrier: kernel/logs/w25-tcp-listen/carrier-release.host-smp1-m768.log (464617 lines, sha256 c1f6e8c9cfa061fc85cbfd8f43a9092deb9d7d1e3a741c1dfbe5e150ba7dc591)
+
+## carrier identity (.cmd.txt)
+14:iter1_terminal_marker=observed
+15:iter1_log_sha256=c1f6e8c9cfa061fc85cbfd8f43a9092deb9d7d1e3a741c1dfbe5e150ba7dc591
+17:marker_misses=0
+18:exit_status=0
+
+## handshake + session wire-side markers (guest TX observed; wire TX staged)
+388698:[vmm_smoke] w25tl knock lport=8025 conn=1
+388699:[vmm_smoke] w25tl syn seq=0x77251000 dport=8025 staged
+388714:[vmm_smoke] w25tl synack seq=0xa3c36b2d ack=0x77251001 dport=8025
+388715:[vmm_smoke] w25tl estab seq=0x77251001 ack=0xa3c36b2e staged
+388716:[vmm_smoke] w25tl req n=39 staged
+412735:[vmm_smoke] w25tl rx n=28 seq=0xa3c36b2e
+412736:[vmm_smoke] w25tl ack staged
+413820:[vmm_smoke] w25tl fin seq=0xa3c36b4a
+413821:[vmm_smoke] w25tl finack staged
+413836:[vmm_smoke] w25tl closed rok=1
+
+## persona markers (guest side, ordered)
+387748:[guest] veridian-ldd guest: w25tl bind rc=0 errno=0
+388685:[guest] veridian-ldd guest: w25tl listen rc=0
+389761:[guest] veridian-ldd guest: w25tl knock rc=7 errno=0
+391303:[guest] veridian-ldd guest: w25tl accept fd=5 err=0 peer=10.0.2.2:8425
+392284:[guest] veridian-ldd guest: w25tl tcpdump begin
+411741:[guest] veridian-ldd guest: w25tl recv rc=39 errno=0
+412711:[guest] veridian-ldd guest: w25tl req ok=1 n=39
+413807:[guest] veridian-ldd guest: w25tl send rc=28 errno=0
+414701:[guest] veridian-ldd guest: w25tl close rc=0
+415638:[guest] veridian-ldd guest: w25tl lclose rc=0
+416641:[guest] veridian-ldd guest: w25tl snmp passive=1
+417666:[guest] veridian-ldd guest: w25tl passive-delta=1
+418426:[guest] veridian-ldd guest: w25tl done
+
+## mid-session /proc/net/tcp dump rows (window :395950..410640)
+[guest]   sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode                                                     
+[guest]    0: 00000000:1F59 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 441 1 0000000014405b8e 100 0 0 10 0                       
+[guest]    1: 0F02000A:809E 0202000A:0007 06 00000000:00000000 03:000013CD 00000000     0        0 0 3 000000003f1811d0                                      
+[guest]    2: 0F02000A:1F59 0202000A:20E9 01 00000000:00000027 00:00000000 00000000     0        0 443 1 0000000036f8512a 204 4 30 10 -1                     
+[guest]    3: 0F02000A:9EB0 0202000A:0007 06 00000000:00000000 03:00001626 00000000     0        0 0 3 00000000a74b6173                                      
+
+## censuses (early checkpoint :35875 + final :464593; served w15net :464592)
+[vmm_smoke] w25tl done: lcn=0 knk=0 syn=0 sya=0 est=0 rqs=0 drx=0 rby=0 aks=0 pak=0 fin=0 fna=0 cls=0 rok=0 lux=0 lrs=0 lck=0 ldp=0
+[vmm_smoke] w15net done: cfg=211,28 io=32,50 dfeat=12 acc=4 st=15 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=7 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=2 atx=80498 arx=112 dsc=160 etx=0 erx=0 txk=1 rxk=1 rxp=24 txc=73 txb=4578 arm=1 rxf=87 rxb=15388 used=160 irq=77 held=0 msd=77 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=1 arep=1 ies=4 ier=4 pdr=0 tsy=2 sya=2 tes=2 tdt=2 tka=2 trp=2 tfi=2 tfa=2 tcl=2 tux=0 trs=0 tcb=0 tdp=0 hcn=3 hsy=3 hya=3 hes=3 hrq=3 hbd=0 hsg=7 hak=25 hfa=3 hcl=3 hux=0 hrs=0 hcb=0 hdp=0 bsg=52 bby=10240 bos=0 brt=0 bak=17 bfn=1 bsum=0x4987125ebbc4d925 dnq=1 dna=1 dno=0 dnb=0 dnk=0
+[vmm_smoke] w25tl done: lcn=1 knk=1 syn=1 sya=1 est=1 rqs=1 drx=1 rby=28 aks=1 pak=1 fin=1 fna=1 cls=1 rok=1 lux=0 lrs=0 lck=0 ldp=0
+
+## anomaly/absence proof (zero hits each: ckbad rst unx dup knock-bad -- verified by grep)
+0

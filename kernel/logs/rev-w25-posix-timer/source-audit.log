@@ -1,0 +1,153 @@
+=== rev-w25-posix-timer source audit (tip c48301e43) ===
+
+--- F-1 (m): counted marks emit BEFORE their own checks; five surfaces claim the opposite ---
+
+tools/linux-guest/src/w25-posix-timer-init.c :51-53 (the file's own header):
+ * Every counted `w25tm <stage>` mark emits only after its own rc
+ * check passed (emit-after-check -- the F-W25EFD-REV-1 class
+ * cannot exist here); an abort emits `w25tm fail <stage>`, a
+
+docs/tracku/W25_POSIX_TIMER.md :74-79:
+Stage legs (each emits its counted mark only after its rc
+check passed; an abort emits `w25tm fail <stage>` -- the
+`fail` token between prefix and stage name makes needle
+aliasing structurally impossible, zero fail-exclusion
+guards; the F-W25EFD-REV-1 emit-before-check defect class
+cannot exist here):
+
+kernel/logs/solo-integration/w25-posix-timer.cmd.txt :146-150:
+  counted mark emits only after its own rc check passed, and
+  every abort path emits `w25tm fail <stage>` -- the `fail`
+  token between prefix and stage name makes aliasing
+  structurally impossible, so no stage's needle can count
+  its own abort (the F-W25EFD-REV-1 emit-before-check class
+  eliminated by construction).
+
+kernel/tests/r01a-host/src/r_w25_posix_timer.rs :45-51:
+//! `w25tm <stage>` mark emits ONLY after its stage's rc check
+//! passes -- an aborting stage emits `w25tm fail <stage>`
+//! instead, a line the stage needles structurally cannot
+//! alias ... (the F-W25EFD-REV-1 emit-before-check defect class
+//! cannot exist here).
+
+TRACK-U-NATIVE-USERLAND.md :1281 (the impl row's own prose):
+Emit discipline: every counted `w25tm <stage>` mark emits
+ONLY after its rc check passed; ... (the F-W25EFD-REV-1
+class eliminated by construction).
+
+THE CODE (emit line : check line, all in w25-posix-timer-init.c):
+  ins  :286-288 emit, :289-290 `if (rc != 0) fail(&ln,"ins")`   -- EMIT FIRST
+  cre  :301-305 emit, :306-307 fail("cre")                      -- EMIT FIRST
+  arm  :332-338 emit, :339-340 fail("arm")                      -- EMIT FIRST
+  gta  :341-351 emit, :352-353 fail("gta")                      -- EMIT FIRST
+  gtz  :405-411 emit, :412-413 fail("gtz")                      -- EMIT FIRST
+  blk  :423-425 emit, :426-427 fail("blk")                      -- EMIT FIRST
+  rm2  :436-440 emit, :441-442 fail("rm2")                      -- EMIT FIRST
+  unb  :454-458 emit, :459-460 fail("unb")                      -- EMIT FIRST
+  gto  :483-489 emit, :490-491 `if (gto < 0) fail`              -- EMIT FIRST
+  del  :498-500 emit, :501-502 fail("del")                      -- EMIT FIRST
+  cr2  :526-530 emit, :531-532 fail("cr2")                      -- EMIT FIRST
+  rp2  :544-548 emit, :549-550 fail("rp2")                      -- EMIT FIRST
+  dl2  :574-576 emit, :577-578 fail("dl2")                      -- EMIT FIRST
+  dng  :511-515 emit, :516-517 `if (!froz) fail` (verdict)      -- EMIT FIRST
+  rep  :557-567 emit, :568-569 `if (!ok_rep) fail`              -- EMIT FIRST
+  neg  :587-591 emit, :592-593 `if (!froz) fail`                -- EMIT FIRST
+  nvr  :634-640 emit, :641-642 `if (!ok_nvr) fail`              -- EMIT FIRST
+CHECK-FIRST (the dlv/odv shape the rest should have):
+  dlv  :362-375 `if (w25tm_hit[1] < 1) fail("dlv")` precedes :381-393 emit
+  odv  :461-462 `if (w25tm_hit[1] < 2) fail("odv")` precedes :467-479 emit
+  nvr  rc check :630-631 precedes :634 emit; the verdict check
+       follows the emit (mixed).
+
+Census counting semantics on the abort path (vmm_smoke/src/
+linux_leg.rs :16027-16091 THR arm + :20719-20783 mirror): the
+needles are `w25tm <stage> ` literals -- a `w25tm cre rc=-38`
+line counts cre=1 even though the timer never armed; the
+fail mark then emits `w25tm fail cre` and parks. The doc's
+claimed ENOSYS bound (:85-87 "the census recording zero
+armed stages") predicts the wrong census: on -ENOSYS the
+wire records cre=1 + fail cre + park, not zero armed
+stages. Carrier unaffected on this run (every rc=0, zero
+fail marks) -- latent-count + false-claims defect.
+
+--- F-2 (n): window budgets quoted as window spans; getoverrun misdescribed ---
+
+init.c :415-418 "hold ~85ms so several expirations coalesce"
+sidecar :123-125 "the 85ms masked window coalesced 364
+  expirations"
+doc :116 "`rep` -- ~95ms of live deliveries"
+init.c :481 "timer_getoverrun's own read of the same
+  overrun count"
+Carrier truth: odv ovr=364 at the 10ms interval == ~3,640
+masked guest-ms (the rm2 mark's flush + the poll loop +
+unb entry, all inside the disclosed ~6.7s-guest-ms-per-
+flush racing domain); rep's own stamps a=88672 b=92275
+span 3,603 guest-ms for 71 deliveries. The 85ms/95ms
+figures are the w25_wait_ms arguments, not the windows.
+timer_getoverrun returns the LATEST delivery's overrun on
+the still-armed periodic timer (gto=3), not the odv
+delivery's latched 364 -- "the same overrun count"
+misreads the syscall.
+
+--- F-3 (n): route-2 delivery verdict computed but discarded ---
+
+init.c :213-237 -- handler computes
+  ok = (sig == W25_SIGUSR1 && sno == W25_SIGUSR1 &&
+        code == W25_SI_TIMER && val == w25tm_expect);
+on every hit (w25tm_expect = W25_COOKIE_B set at :535 for
+the repeating leg), but the route-2 branch records only
+t0/tn: the delivered si_value 0x25c0ffeebb66cc33 +
+sno/code are never compared on the wire. rep/dng/neg
+carry hit counts + monotonicity only. Doc :159-161
+"si_code -2 (SI_TIMER) on every delivery" is over-broad:
+only the two route-1 deliveries carried siginfo fields.
+
+--- F-4 (n): stale/contradictory comments on three surfaces ---
+
+init.c :41-42 "settime one-shot 60ms" -- actual
+  `its.it_value.tv_sec = 60` (60 SECONDS; the leg's own
+  comment :595-601 says so and explains why).
+r_w25_posix_timer.rs :40 "arms a third timer 60ms out".
+vmm_smoke/src/linux_leg.rs :22459-22460 "(dlv/hdl/odv
+  emit from inside the guest's signal handler)" -- wrong:
+  the handler writes memory only (init.c :162-176), main
+  emits the marks from the once-only snapshots.
+
+--- F-5 (n): unexercised posix-timer surface named nowhere ---
+
+SIGEV_THREAD_ID, CLOCK_REALTIME, TIMER_ABSTIME (every
+settime sends flags=0), disarm-by-zero it_value,
+timer_getoverrun on a non-overrun timer (the 0-return
+path), SIGEV_NONE, NULL-sigevent (SIGALRM default),
+re-arm of a fired one-shot -- '0' hits in the lane doc.
+
+--- F-6 (n): merge a64f08bb9 shipped a build-broken linux_leg.rs ---
+
+Pre-heal brace delta +67 (unbalanced, ~70 `}` closers
+folded by line-dedup); heal c48301e43 restores them.
+Healed file == lane arms + w25ac arms byte-identical
+(diff lane-vs-healed shows only the w25ac additions);
+FEATURED build compiles; union ELF re-measures 140
+PT_LOAD (115+14+11) = demand 157 on this tree.
+
+--- emit-then-check ordering, verbatim ---
+init.c :312-318 (the armed-read ordering comment --
+gettime runs BEFORE the arm mark's flush):
+    /* Arm the 50ms one-shot, then read it_value back on the
+     * adjacent syscall: ... so the armed-read must run BEFORE
+     * the next line flush or the 50ms arm expires inside the
+     * emit gap and the wire honestly records v=0. */
+:323-326 settime then gettime (adjacent syscalls)
+:332-338 arm mark emit + flush
+:341-351 gta mark emit + flush -- order VERIFIED.
+
+--- hush chain: all clean ---
+:30313 [guest] veridian-ldd guest: w25nz printk-mute rc=1
+:31229 [guest] veridian-ldd guest: w25nz echo-off n/a
+:32000 [guest] veridian-ldd guest: w25nz mounts=0
+(no torn marks anywhere on this wire)
+
+--- fault scan ---
+panic: 0  Oops: 0  BUG:: 0  vec=0xd: 0  w25tm fail: 0
+[TIMER DEBUG] substring noise at :208/:210/:212 (kernel
+boot chatter, disclosed by the sidecar).

@@ -1,0 +1,148 @@
+# rev-w24-third-reset-bound -- the hostile independent review of
+# w24-third-reset-bound. Sidecar for `rev/w24-third-reset-bound`
+# cut at wave1/integration merge tip
+# 20861037537e376f4990f8cac92ab4dcc347688b (impl merge; impl tip
+# b72c5bd58d956ee0bb5f599e08563b296e92a0a9; merge parent1
+# f6e609bcf + parent2 b72c5bd58; impl's own base
+# b738f8dc57a73effe39dcc33846f1ded53a3bf15). Review doc
+# docs/reviews/REVIEW-W24-THIRD-RESET-BOUND.md -- VERDICT SOUND,
+# 0 critical / 0 major / 2 minor / 3 notes.
+#
+# ## SUBJECT UNDER REVIEW
+# Canonical `kernel/logs/w24-third-reset-bound/carrier-release.host-smp1-m768.log`
+#   sha256 b81135bb49a740842431a455135fd16c7d31a27556075c2fba0906f77a3e503a
+#   1,089,452 lines / 72,158,531 bytes, CRLF, zero ESC.
+#   ATTESTATION BREAK: the committed .cmd.txt beside it records
+#   iter1_log_sha256=eb1983c3... and fingerprints /tmp/w24-run2
+#   (esp + OVMF_VARS paths) while the impl sidecar's RUNNER names
+#   --run-root /tmp/w24-run5 -- the canonical log carries NO
+#   committed invocation record (sibling lanes' pairs all match
+#   byte-exact; interior coherence verified instead -- see F-1).
+# Sources audited at merged HEAD: vmm_smoke/src/linux_leg.rs,
+#   vmm_smoke/src/boot/uart16550.rs, shared/src/syscall_abi.rs,
+#   init/src/loader.rs, tools/run-w3-linux-guest-r2.sh.
+#
+# ## VERDICT -- SOUND (0c / 0M / 2m / 3n)
+# Every load-bearing claim re-derives SOUND from committed bytes,
+# never the lane doc:
+# - THREE-RESET CHAIN verbatim + ordered (:307140 req cf9 v=14
+#   @54099 -> commit n=1 @54100; :572595 req kbd v=254 @102834 ->
+#   commit n=2 @102835; :831068-70 wedge dump (idt=0x0+0x0 torn,
+#   np:blim gates 8+14) -> :831071 w19 dlvry v=0xd -> triple ->
+#   :831072 req triple @150347 -> :831074 SYS_VM_RESET gen=3 ->
+#   :831075 commit n=3 -> :1089406 second dlvry v=0xd ->
+#   :1089407 w19 bound: triple past reset door -> :1089408 w4 run
+#   done exits=197859 -> :1089436 w17r done reqs=3 kbd=1 cf9=1
+#   triple=1 commit=3 defer=2 refused=0 gen=3 pending=0
+#   script=90/90). Monotone @exits sweep: 352 tagged lines, one
+#   explained non-monotone (the w15-done frozen census snapshot).
+# - FIFO REORDER mechanism-honest: pointwise consumed-script gates
+#   at BOTH dispatch sites enforce w13 -> w15 -> w20 -> w21 door ->
+#   w17r -> w14 (the unbounded dd/conv=sync,fsync/sync blk pipeline
+#   gated on the reboot script fully staged). Log corroborates:
+#   door fed precedes s17 fed on gens 0/1 verbatim.
+# - BOUNCE DETECTOR honest + unexercised: post-commit gate
+#   (w17r_commit != 0), identical-(rip,vec) streak +=1 /
+#   re-baseline on differ, progress reset on IO|MSR|UNKNOWN,
+#   promotion arm guard-first (streak>=8 && rip<0x100000 && CPL0)
+#   replicating the literal Triple arm verbatim. Zero w24 dlvry /
+#   w24 dexc / w24 park: / w9 tight-loop / w15 park bound prints.
+# - CENSUS verbatim: reqs=3 commit=3 gen=3 exits=197859 all inside
+#   the verbatim block; four `w24 door fed` + four `w24 s17 fed`.
+# - BOOKKEEPING: impl delta 11 files exactly, zero
+#   kernel/src/shared/libveridian/tools bytes, init = loader
+#   `limit: 4015` only; rev lane authored zero production bytes.
+#
+# ## FINDINGS (defect_* pins assert the FIXED state; expected-red
+# ## until a corr lane heals them; corr leaves them untouched)
+# - F-W24TR-REV-1 (m) committed carrier cmd.txt attests a
+#   DIFFERENT run -- recorded sha eb1983c3... != b81135bb... and
+#   command fingerprints /tmp/w24-run2 vs sidecar's /tmp/w24-run5.
+#   Bookkeeping break, not fabrication (interior coherence holds:
+#   wedge dumps precede verdicts, restart lines bracket
+#   teardowns, census fields cross-check). FIXED = committed
+#   cmd.txt sha matches the committed log AND command
+#   fingerprints the sidecar-named run-root (or sidecar corrected
+#   to the attested root).
+# - F-W24TR-REV-2 (m) streak progress-reset enumerates only
+#   IO|MSR|UNKNOWN -- CPUID/EPT_VIOLATION/NPF/NPF13/
+#   INVALID_INSTRUCTION/DEBUG are guest instruction-boundary
+#   progress that do NOT clear the streak; the comment's
+#   "pio/mmio/msr" cites an MMIO kind the ABI does not carry.
+#   Latent wrong-promote (delivered-then-refault loop with only
+#   unmonitored progress), bounded by post-commit + CPL0 +
+#   rip<1MiB and unexercised in evidence. FIXED = the arm
+#   enumerates >3 kinds or a named census proves the gap dead.
+# - F-W24TR-REV-3 (n) `w24 door fed gen=` prints clamped
+#   w21_phase -- gen-3's (vacuous empty-script) feed prints
+#   `gen=2` @exits=150348; doc names 3 of 4 prints; sibling
+#   `w24 s17 fed` prints true w17r_commit. FIXED = marker prints
+#   the generation or doc names all four.
+# - F-W24TR-REV-4 (n) doc paired attribution stale -- "head: 572"
+#   is the dirty-tree figure; committed-state pairing is
+#   562->570 per the committed sidecar; doc names 8 of +10.
+#   FIXED = stale head count corrected or removed.
+# - F-W24TR-REV-5 (n) starvation census (583 drained, pid58
+#   st=0x102, exits 53480/53477) unverifiable -- honest
+#   re-run framing but no committed evidence file. FIXED = a
+#   committed artifact under kernel/logs/w24-third-reset-bound/
+#   beyond the canonical pair, or the doc marks it
+#   not-committed.
+#
+# Checked + waived: belt unexercised -> correctness audited at
+# source (arm parity + guards + bookkeeping); w17r_pending is
+# single-latch (commit arm services it at loop top before the
+# next exit dispatch); second `w19 dlvry v=0xd -> triple`
+# (:1089406) is gen-3's own teardown landing on the exhausted
+# door -- consistent with reqs=3/commit=3; cmd.txt
+# timestamp_start == timestamp_end is runner-script normal
+# (post-iteration write); CRLF + zero ESC matches siblings;
+# defer=2 consistent (non-commit generations' req paths).
+#
+# ## INVOCATIONS (verbatim, paired)
+# BASE worktree /tmp/wt-w24tr-base detached at 208610375;
+# HEAD = rev/w24-third-reset-bound worktree.
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=<worktree> cargo test \
+#     --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml \
+#     --lib
+# BASE result (208610375): FAILED. 9382 passed; 582 failed; 19 ignored
+# HEAD result (rev tip):   FAILED. 9390 passed; 587 failed; 19 ignored
+#   (paired FAILED-name diff: +5, all in this lane's own pin file --
+#   committed at
+#   kernel/logs/rev-w24-third-reset-bound/suite-failed-diff.txt)
+#
+# ## EXPECTED-RED classes held (classified, not chased):
+# - defect_* x5 red by design -- they assert the FIXED state of
+#   impl surfaces this lane must not touch (carrier cmd.txt
+#   attestation, linux_leg.rs streak reset set + door-fed label,
+#   lane doc attribution + starvation evidence). A corr lane flips
+#   them by healing the surface; the pins stay byte-identical.
+# - 582 standing failed at BASE identical at HEAD except +5, all
+#   in this lane's own pin file: the five defect_* (red by
+#   design). rev_lane_bookkeeping read red in the first paired run
+#   only while this sidecar + suite-failed-diff.txt were
+#   uncommitted; green at committed HEAD. Zero healed, zero
+#   cross-lane flips in the paired name-level comm diff.
+# - head-relative self-purity: bookkeeping asserts rev
+#   deliverables exist at HEAD -- red at BASE (files absent).
+# - successor_admits drift: pins written after this commit may
+#   add later admits; sorted-list assertions use contains()
+#   probes, never whole-list equality.
+# - census/TRACK-U literal drift: integrator-owned expected-red
+#   -- classified, never chased.
+#
+# ## GOVERNANCE
+# - ZERO production bytes authored: `git log --first-parent
+#   --no-merges --name-only 208610375..HEAD -- kernel/src shared
+#   init tools libveridian vmm_smoke/src` empty (pinned at HEAD).
+# - No kernel/src edit anywhere in the lane -- the [DECISAO]-grade
+#   fork gate was never approached.
+# - Diffs authored: REVIEW doc + pin file + lib.rs x3 + TRACK-U
+#   +1 row + .gitignore +2 negations + this sidecar + evidence x3.
+# - US-ASCII: every authored line ASCII-clean (verified per-file);
+#   evidence .logs quote carrier bytes verbatim (exempt class).
+# - Paired runs from /tmp, RUST_MIN_STACK=16777216,
+#   R01A_HOST_REPO_ROOT=<worktree>.
+# - abi-freeze PASS; cargo check -p vmm_smoke --target
+#   x86_64-unknown-none PASS; rustfmt own file; US-ASCII.

@@ -1,0 +1,216 @@
+LANE:     w16-intx-isr
+TIMESTAMP: 2026-10-02T10:30Z
+RUNNER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+        --cpu host --smp 1 --memory 768 --release
+        --run-root /tmp/w16intx-run
+        --log kernel/logs/w16-intx-isr/carrier-release.host-smp1-m768.log
+BASE:     origin/wave1/integration 7a6d7aa29 (lane base; nohz
+        merged)
+BRANCH:   feat/w16-intx-isr
+PR-TITLE: w16-intx-isr: legacy-INTx line->guest-ISR chain proven end to end
+COMMITS:  (see git log feat/w16-intx-isr)
+VERDICT:  CHAIN-PROVEN-E2E -- a line-class interrupt now fires
+        INTO the guest on every leg the VMM controls, with the
+        residual bounds named verbatim (not papered). The nohz
+        lane closed the door (deferred staged inject + armed
+        interrupt window); the residual park bound it handed
+        down -- producer-absence -- had three leg-side causes,
+        root-caused mechanically: (1) the serviced W9 cadence
+        debits `exits`, frozen while the vCPU is halted, and the
+        park's only pin-2 feed `pit2.irq0_due()` is dead this
+        boot (`pit2 ch0_armed=0` -- guest never programmed the
+        i8253); (2) the drain popped every latched (pin,vec)
+        per pass through the single `staged_inject` Option
+        slot, PIC leg nested inside the ioapic loop, silently
+        overwriting; (3) the i8259 port writes were shadowed by
+        a log-and-drop arm ahead of the model arms. Fixes
+        (leg-side, test-domain only): the `w16_tick_credit`
+        cadence credit debits one quantum per serviced exit and
+        per park poll (`W15Park::tick_credit`), fires pin 2 via
+        `ioapic.assert_line(2)` + `pic.raise_line(PIC_IRQ_PIT)`
+        twin-raise, and stands down on any real tick-class
+        delivery; the drain and the park pick take at most one
+        latched vector per pass and only peek while a door is
+        in flight (`w16_deferred` records full-door passes); the
+        PIC write shadow is folded into the four model arms;
+        the masked-RTE 0x30 fallback stands behind
+        `!w15_inj_in_flight`. Evidence run: 4,098 park wakes
+        delivered through 4,099 interrupt-window exits, the
+        ioapic-resolved 0x20 (`w15 wake vec=0x20 src=4`,
+        io_dlv=1, single door commit) and 4,111 0x30-fallback
+        commits each landing inside the guest -- 10 ratelimited
+        `pr_emerg` `No irq handler for 0.32`/`0.48` guest
+        prints prove the IDT -> `do_IRQ` dispatch ran for both
+        classes (`%d.%u` = cpu.vector; 0.48 = 0x30, 0.32 = 0x20).
+        never_touched: kernel/src/, shared/, ABI doors, the
+        HW-reduced FADT/MADT environment contract.
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs (test-domain only): `w16_tick_credit`
+   decl + serviced debit + park-side `W15Park::tick_credit`
+   plumbing + per-poll debit; park pick clause gains the credit
+   term with bounded `w16intx park fire pin=2 credit=` print;
+   serviced cadence leg re-gated on `(pit0_fired ||
+   (ch0-unarmed && credit >= W9_IRQ_PERIOD))` replacing
+   `exits - last_irq_inject` (the stamp's last write removed --
+   a credit, not a last-seen, unstarves the park); Inject arm
+   consumes pit2 edge + resets credit + twin-raises the PIC;
+   masked-RTE `_` arm gated on `!w15_inj_in_flight`; serviced
+   drain restructured -- IF gate -> one ioapic take/pass -> one
+   PIC take/pass -> else peek counts `w16_deferred`; lapic-page
+   EOI dword probe (`con::Lapic::MMIO_EOI`, count + clear +
+   shared `lapic_dirty` write-back); UART IIR +2 read count;
+   `No irq handler` guest-print count; `w16intx done:` census
+   tail; bounded `w16intx fire pin=2 credit=` print (16).
+ - vmm_smoke/src/boot/ioapic_guest.rs: `asserts: u64` +
+   `asserts()` (input-side line-raise census).
+ - vmm_smoke/src/boot/pic.rs: `eois: u64` (per-unit) +
+   `PicPair::eois()` (guest OCW2 EOI ack census).
+ - vmm_smoke/src/boot/uart16550.rs: `irq_falls: u64` +
+   `irq_falls()` -- INTR falling edges inside `refresh_irq` so
+   park polls count the deassert too.
+ - vmm_smoke/src/boot/consumer.rs: `pub const MMIO_EOI:
+   usize = 0x0b0` (the write-only EOI offset for the leg's
+   page probe).
+ - .gitignore: `!kernel/logs/w16-intx-isr/**/*.log` negation
+   (canonical carrier log is the lane evidence).
+ - docs/tracku/W16_INTX_ISR.md (new): mechanism + named bounds.
+ - kernel/tests/r01a-host/src/r_w16_intx_isr.rs (new): 7 tests.
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert after
+   `r_w16_hostbridge_regression`, sorted ROWS insert after
+   `| w16-hostbridge-regression |`, `pub mod r_w16_intx_isr;`
+   at END + lane comment.
+ - TRACK-U-NATIVE-USERLAND.md: END row | w16-intx-isr |
+   (row census 622 -> 623).
+ - kernel/logs/w16-intx-isr/carrier-release.host-smp1-m768.log:
+   canonical run (227,617 lines; sha256
+   412b0a2a54c8f7056dbdcdc38b5901f5b4f7bd0350dc8572d48af38d2f0d0691).
+
+BOUNDS (named verbatim, not chased)
+ - Registered device ISR: the guest registers no line handler
+   for vectors 0x20/0x30 -- IRQ0 sits in the nohz LAPIC-timer
+   class (sibling lane's domain) and the HW-reduced FADT +
+   PCAT_COMPAT=0 MADT declare no dual-8259, so no IRQ chip
+   claims the ioapic route. The guest-visible receipt is
+   `do_IRQ`'s `No irq handler`, not a registered driver's ISR
+   body; a registered handler needs a guest-side driver
+   binding, not a VMM gap.
+ - Controller EOI: `pic_eoi=0 lapic_eoi=0` -- with no
+   registered handler the guest's ack path never runs (the
+   0xb0 dword on the stub page stays 0; both OCW2 lanes
+   unwritten). Counters armed, will count the first ack.
+ - Line deassert: `deassert=0` -- IRQ0 resolved edge-class
+   (nothing level to retire) and the UART RX leg never fed a
+   byte this boot (`irq_edges=0`, `rx_delivered=0`); the INTR
+   fall counter is armed on the model.
+ - PIC resolve: `pic_dlv=0 pic_out=0 pic_eoi=0` -- the guest
+   never issues ICWs (environment contract), `init_done` stays
+   false; the single raised IR0 parks in IRR.
+ - `entered=0`: the kernel-landing census counts ring
+   crossings after a committed inject; the nohz park is
+   kernel-mode, wakes produce no low->high crossing. The
+   receipt class is `noirq` + the wake ledger.
+ - `defer=0`: the full-door deferral never hit -- the drain
+   always found the door free or IF=0.
+ - The "0.32" guest print sits earlier in the log than the
+   only committed vec-0x20 wake (src=4): the guest's print is
+   a ratelimited `pr_emerg` whose emission position is not the
+   commit position; the ioapic take ledger (`io_dlv=1`, single
+   door commit, vec 0x20) is the causal evidence.
+
+FINDINGS (verbatim tails, canonical log)
+ - producer fires, both sides of the halt line:
+   `[vmm_smoke] w16intx fire pin=2 credit=12951 @exits=12951`
+   `[vmm_smoke] w16intx park fire pin=2 credit=48 @poll=43`
+ - door commits:
+   `[vmm_smoke] w15 wake vec=0x20 src=4 entry=1 polls=1`
+   `[vmm_smoke] w15 wake vec=0x30 src=6 entry=2 polls=43`
+   (and 4,096 more src=6 wakes)
+ - guest-side receipts (pr_emerg_ratelimited,
+   `arch/x86/kernel/irq.c:275` `No irq handler for %d.%u`):
+   `[guest] [  170.992138] No irq handler for 0.48`
+   `[guest] [  172.333536] No irq handler for 0.32`
+   `[guest] [  197.393476] No irq handler for 0.48` x8
+ - wake/delivery ledger:
+   `[vmm_smoke] w15 done: halt_entries=4098 wake_deliveries=4098 resumed_exits=4098 park_polls=188460`
+   `[vmm_smoke] w16 done: window_exits=4099`
+ - chain census tail:
+   `[vmm_smoke] w16intx done: io_raise=4112 io_out=0 io_dlv=1 pic_raise=1 pic_dlv=0 pic_out=0 pic_eoi=0 inj=1 vec30=4111 defer=0 entered=0 lapic_eoi=0 iir_rd=1 deassert=0 noirq=10 wake=4098 credit=1`
+ - run close:
+   `[vmm_smoke] w4 run done: exits=42254 guest_bytes=16259 unsupported_msrs=0`
+   `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT`
+ - environment contract (unchanged): `w13 done: pic_raises=1
+   pic_injects=0 pic_out=0 pic_spurious=0 pic_imr=0x0` -- the
+   guest wrote zero PIC ports all boot.
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 on lane-authored
+   files only (r_w16_intx_isr.rs clean; production files are
+   hand-wrapped house-wide -- own hunks follow the file's own
+   style, whole-file rustfmt not run; linux_leg.rs was
+   reflowed once by mistake and fully reverted before
+   re-applying the edits by hand -- HEAD file is 91
+   rustfmt-diff hunks pre-existing, this lane adds ~1).
+
+RESULT: CHAIN-PROVEN-E2E (see VERDICT). Canonical log committed
+verbatim + gitignore-negated; mechanism+census pins green;
+623 TRACK-U rows; lib.rs x3 admits landed sorted.
+
+EXPECTED-RED (integrator-owned census drift -- classified, never
+chased). Own pins green; sibling literals that go stale under
+this lane's edits are the integrator's rebase surface, not this
+lane's semantic regressions.
+
+ Attributable to this lane (verified against base, suite diffed
+ verbatim):
+ - Full-suite diff: 452 failing at base vs 451 at head, failure
+   NAME set byte-identical after the stash-base run's artifact
+   (`r_vfscore_r1_corr::r4_every_pin_file_declared_once` red at
+   the stashed base only because the lane's new pin file sat
+   undeclared on disk; properly admitted, it is green at head).
+ - One sibling pin re-aimed under the lane convention:
+   `r_w15_halt_wake::same_door_consume_after_commit` window
+   2600 -> 4700 with a `Re-aim (w16-intx-isr)` tag -- the park
+   commit's src arms grew (ioapic/PIC takes record credit
+   resets; the vec30 arm comments its tick-class delivery),
+   pushing `take_irq0()`/the tally/reset past the old window.
+   Pinned semantics unchanged: every take still inside the
+   `is_ok()` arm.
+ - ~430-class sibling census literals that literal
+   linux_leg.rs extents/lines or row counts (TRACK-U 622->623,
+   MODS/ROWS +1, END +1 decl, linux_leg +~370 lines net) --
+   already red at base, unchanged by this lane.
+ - Any sibling pin literal-counting `pic.raise_line(`,
+   `ioapic.take_pending()`, `pic.take_pending()`, or the
+   `w10 pic out` bounded print -- the drain restructure and
+   the unshadow fold keep the semantics but move the call
+   sites. Verified pre-run: `pic.raise_line(` still >=3,
+   `rf & 0x200` precedes `ioapic.take_pending()` precedes
+   `pic.take_pending()`, `vm_inject_interrupt(vm_cptr,
+   W9_IRQ_VECTOR as u8)` kept single-line, `w11 inj pin=` /
+   `w13 inj irq=` print texts kept.
+
+ Already red at base, unchanged by this lane:
+ - `r41_1::interrupt_window_is_svm_shaped` (nohz lane's
+   legitimate flip; this lane adds no kernel/src bytes).
+ - `r_rev_w15_halt_wake::zero_production_bytes` (kernel/src
+   still carries only `w15`/`w16` bytes from prior lanes;
+   this lane's edits are vmm_smoke-only).
+ - tcg-boot-smoke chronically red (pre-existing, unrelated).
+
+ Other:
+ - vmm_smoke ELF: +census +print sites; demand inside the
+   pinned band, no stage_span re-aim needed (the stage_span
+   pins are already red at base for the pre-existing drift;
+   this lane's +prints stay inside the band).
+
+CI CLASSIFICATION: repo CI is dead account-wide (GitHub Actions
+billing outage -- pre-existing across lanes); gates were run
+locally per house convention. Not attributable to this lane.

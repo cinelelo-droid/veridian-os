@@ -1,0 +1,280 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w25-rtc-wallclock
+           (lane branched off origin/wave1/integration tip
+           d3b43f0d6; guest persona via
+           tools/linux-guest/pack-w25-rtc-initramfs.sh -- a
+           standalone static /init doing raw ioperm+inb/outb on
+           the CMOS door, since the stock payload's init never
+           reads the RTC)
+BASE:      wave1/integration
+BRANCH:    feat/w25-rtc-wallclock (lane w25-rtc-wallclock)
+COMMITS:   d58eb334d lane delta; second commit = this sidecar +
+           lib.rs loader census arm live recount 5_077 -> 5_088
+           (+11 loader lines = this lane's stage_span re-aim
+           provenance block)
+PR:        base wave1/integration, title
+           `w25-rtc-wallclock: guest wall clock via MC146818
+           0x70/0x71 door e2e -- decoded transcript + census +
+           persona`
+VERDICT:   PASS -- the guest wall clock reads end-to-end through
+           the MC146818 door: persona OUT 0x70 index selects +
+           IN 0x71 data reads decoded to named registers ->
+           bounded UIP poll (reg A bit7) -> BCD field reads
+           decoded per RegB DM/24h -> persona prints
+           `wall 2026-01-01 00:00:52` parsed from the registers,
+           `date 2026-01-01 0:01:08` as a second wall read, and
+           `chk up=69 j0=4294942597 dj=260 rtc_adv=1`
+           cross-checking RTC advance against uptime jiffies ->
+           census `w25rtc done: idx=47 ird=0 drd=45 dwr=2 uip=5
+           bcd=35 sts=5 ram=0` naming index selects, data reads,
+           UIP polls, BCD fields served.
+CARRIER:   VMM_SMOKE_FEATURES=w22-virtio-console
+           tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release --timeout 900
+           --run-root ~/.devin-files/w25rtc-canonical --log
+           kernel/logs/w25-rtc-wallclock/carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm)
+
+MEASURE-FIRST BASELINE (pre-census, same persona initramfs, tip
+d3b43f0d6)
+  kernel/logs/w25-rtc-wallclock/baseline-pre-census.host-smp1-m768.log:
+    [HYP] VM-exit reason=0x1e qual=0x700040 rip=0xffffffff8104faf6 -> stop
+    [HYP] VM-exit reason=0x1e qual=0x710048 rip=0xffffffff8104faf8 -> stop
+    (x dozens: qual 0x700040 = OUT 0x70 index write, 0x710048 =
+     IN 0x71 data read, rip pair = the kernel rtc_cmos CMOS_READ
+     loop; the persona's raw IO lands the same pair)
+    [guest] veridian-ldd guest: w25rtc wall 2026-01-01 00:00:52
+    [guest] veridian-ldd guest: w25rtc chk up=69
+        j0=4294942612 dj=262 rtc_adv=1
+    [vmm_smoke] w4 run done: exits=15989 guest_bytes=1467
+        unsupported_msrs=0
+  -- the door EXISTS and the model already serves:
+     vmm_smoke/src/boot/rtc.rs (w12-pit-rtc) implements ports
+     0x70/0x71, regs 0x00-0x0D + century 0x32, UIP = regA bit7
+     at sec_ticks >= 32760 (~244us of the 32768 Hz second), BCD
+     per RegB.DM, 24/12-hour, RegC read-clear, RegD VRT,
+     periodic/UIE IRQ8, and a FIXED epoch seed
+     SEED=(0,0,0,4,1,1) = Thu 2026-01-01 00:00:00,
+     SEED_YEAR=26 SEED_CENTURY=0x20 -- stated honestly: fixed
+     seed, NOT host-seeded. The baseline persona wall lines
+     print identically (wall 2026-01-01 00:00:52, rtc_adv=1);
+     the tip only lacked decode + census, so the lane adds
+     exactly those + the persona. Zero rtc.rs bytes.
+  kernel/logs/w25-rtc-wallclock/baseline-staging-denied.host-smp1-m768.log:
+    [loader] staging demand 133 exceeds declared span
+    3888..4018; denied
+  -- pre-lane drift, not lane-caused: the merged tip's demand
+     crept +3 pages over the last re-aim without a cell re-aim;
+     both worktrees re-measured 116 PT_LOAD (agent.ld-linked
+     ELF) so demand 133 = 116 + 16 stack + DDENV. Re-aimed
+     limit: 4021 (inside fence 4021..4096); the denial log is
+     kept as evidence of the measured drift.
+
+WHAT THE LANE BUILT
+  * vmm_smoke/src/linux_leg.rs -- decode + census only (rtc.rs
+    untouched): w25rtc_reg_name maps the latched index (& 0x7f)
+    to sec/sec_a/min/min_a/hr/hr_a/dow/dom/mon/yr/A/B/C/D/cen/
+    ram; counters w25r_{idx,ird,drd,dwr,uip,bcd,sts,ram,log};
+    bounded transcript (W25RTC_LOG_BUDGET=96): `w25rtc io 0x70
+    wr sel=<name> v=0xNN @exit=N`, `w25rtc io 0x71 rd
+    reg=<name> v=0xNN` (+` uip=<bit>` when the latched index is
+    regA), `w25rtc io 0x71 wr reg=<name> v=0xNN`; census tail
+    `w25rtc done: idx= ird= drd= dwr= uip= bcd= sts= ram=`
+    where drd = uip + bcd + sts + ram by construction (data
+    reads split by latched index: 0x0a -> uip, 0x00..0x09 and
+    0x32 -> bcd, 0x0b..0x0d -> sts, else -> ram).
+  * tools/linux-guest/src/w25-rtc-init.c +
+    tools/linux-guest/pack-w25-rtc-initramfs.sh -- the /init
+    persona: ioperm(0x3f8, 0x70, 0x71), bounded UIP poll on
+    regA bit7 (4M bound), reads regs 0/2/4/6/7/8/9/0x32
+    decoding BCD vs binary per RegB.DM and 24h/12h per RegB.24,
+    emits `w25rtc req` / `uip polls=N last=0xNN` / `regs dm=
+    24h= sec= min= hr= dow= dom= mon= yr= cen= B=` / `wall
+    YYYY-MM-DD HH:MM:SS` / `date` (a second independent wall
+    read) / `wall2` / `chk up= j0= dj= rtc_adv=` (RTC-advanced
+    seconds vs /proc/uptime jiffies) / `done`, then parks in
+    pause(). Pack script: gcc -static -O2 + python newc cpio
+    (init + dev/console,null,ttyS0 nodes).
+  * init/src/loader.rs -- stage_span re-aim only: band
+    3888..4018 -> 3888..4021 with a `Re-aim
+    (w25-rtc-wallclock)` provenance block naming the
+    pre-lane drift and the demand arithmetic; lane adds zero
+    pages of loader demand.
+  * kernel/tests/r01a-host/src/r_w25_rtc_wallclock.rs -- NEW
+    pin file (9 tests): model_serves_the_calendar (rtc.rs SEED
+    consts + UIP arm + BCD/RegB decode verbatim), door_census_
+    and_decode (counter block + name table + transcript +
+    census format), stage_span_reaim_holds (`limit: 4021` +
+    provenance), guest_persona_contract (persona markers +
+    ioperm + UIP poll + BCD decode + pause park), log_records_
+    the_wall_clock (canonical log landmark/order/content),
+    baseline_records_the_undecoded_door (baseline raw exits +
+    absent w25rtc lines + identical persona wall), denied_log_
+    names_the_drift, docs_hold_mechanism, lane_bookkeeping.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS admit
+    `"r_w25_rtc_wallclock"` after r_w25_blk_write_path, sorted
+    ROWS admit `"| w25-rtc-wallclock |"` after the
+    w25-blk-write-path-rev row, END decl `pub mod
+    r_w25_rtc_wallclock;` with the successor_admits lane
+    comment; loader census arm live-recounted 5_077 -> 5_088.
+  * TRACK-U-NATIVE-USERLAND.md -- single END row
+    `| w25-rtc-wallclock |` (ledger semantics preserved).
+  * docs/tracku/W25_RTC_WALLCLOCK.md -- the doc: measure-first
+    finding (door + model pre-existing), mechanism, evidence
+    chain, honest bounds (fixed 2026-01-01 epoch seed not
+    host-seeded; no periodic/alarm IRQ evidence claimed -- the
+    persona requests none; ~10ms/exit model tick is not
+    real-time rate).
+  * .gitignore -- `!kernel/logs/w25-rtc-wallclock/**/*.log`
+    negation so gate evidence commits.
+  * This sidecar.
+
+EVIDENCE (each line the committed canonical log carries verbatim)
+  kernel/logs/w25-rtc-wallclock/carrier-release.host-smp1-m768.log:
+    [vmm_smoke] w25rtc io 0x70 wr sel=sec v=0x0 @exit=2270
+    [vmm_smoke] w25rtc io 0x71 rd reg=sec v=0x22 @exit=2271
+    [vmm_smoke] w25rtc io 0x70 wr sel=A v=0xa @exit=2272
+    [vmm_smoke] w25rtc io 0x71 rd reg=A v=0x26 uip=0 @exit=2273
+    [vmm_smoke] w25rtc io 0x71 rd reg=B v=0x2 @exit=2287
+    [vmm_smoke] w25rtc io 0x71 wr reg=A v=0x26 @exit=4777
+    [vmm_smoke] w25rtc io 0x71 rd reg=C v=0x50 @exit=4783
+    [guest] veridian-ldd guest: w25rtc req
+    [guest] veridian-ldd guest: w25rtc uip polls=1 last=0x26
+    [guest] veridian-ldd guest: w25rtc regs dm=0 24h=1 sec=0x55
+        min=0x00 hr=0x00 dow=0x04 dom=0x01 mon=0x01 yr=0x26
+        cen=0x20 B=0x02
+    [guest] veridian-ldd guest: w25rtc wall 2026-01-01 00:00:52
+    [guest] veridian-ldd guest: w25rtc date 2026-01-01 0:01:08
+    [guest] veridian-ldd guest: w25rtc wall2 2026-01-01
+        00:01:08
+    [guest] veridian-ldd guest: w25rtc chk up=69
+        j0=4294942597 dj=260 rtc_adv=1
+    [vmm_smoke] w4 run done: exits=15990 guest_bytes=1467
+        unsupported_msrs=0
+    [vmm_smoke] w25rtc done: idx=47 ird=0 drd=45 dwr=2 uip=5
+        bcd=35 sts=5 ram=0
+    [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+  The decoded transcript shows both door users: the kernel
+  rtc_cmos probe (early exits ~2270: index selects sec/A, BCD
+  field reads sec/min/hr/dom/mon/yr, RegB read) and the
+  persona's raw IO (exits ~4766+: UIP poll on regA, sec
+  re-read, A/B register writes of the read-back values
+  v=0x26/v=0x02, RegC read-clear v=0x50). Census verdict:
+  47 index selects, 0 index-port reads, 45 data reads split
+  uip=5 + bcd=35 + sts=5 + ram=0, 2 data writes -- every
+  dispatch-named class is counted.
+
+GATES (verbatim tails)
+  * host suite (paired base d3b43f0d6 vs head; from /tmp,
+    RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+    --lib, --test-threads 16):
+    head suite (lane-delta commit d58eb334d, pre-sidecar):
+      test result: FAILED. 9636 passed; 645 failed;
+      19 ignored; 0 measured; 0 filtered out
+    base suite (detached d3b43f0d6, same invocation):
+      test result: FAILED. 9659 passed; 613 failed;
+      19 ignored; 0 measured; 0 filtered out
+    head suite final (sidecar commit 175096f30, same
+    invocation):
+      test result: FAILED. 9638 passed; 643 failed;
+      19 ignored; 0 measured; 0 filtered out
+    own-module filter `r_w25_rtc_wallclock` post-sidecar:
+      test result: ok. 9 passed; 0 failed; 0 ignored;
+      0 measured; 10291 filtered out
+  * `VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p
+    vmm_smoke --target x86_64-unknown-none --release`
+    -> Finished `release` profile, clean.
+  * `bash tools/check-abi-freeze.sh` ->
+    FAIL: `lost marker: ee1cbf3a` -- PRE-EXISTING on clean
+    tip d3b43f0d6 (reproduced identically with zero lane
+    changes; commit eb876f491 shows a prior fix for the same
+    marker class). Not lane-caused; classified not chased.
+  * `git diff origin/wave1/integration..HEAD -- kernel/src`
+    -> empty (kernel/src is [DECISAO]-grade STOP; zero bytes).
+    US-ASCII authored files (pin/doc/persona/pack/sidecar)
+    verified byte-exact; files edited in place follow their
+    pre-existing 80-col conventions.
+
+EXPECTED-RED (head d58eb334d vs base d3b43f0d6, comm-13 of the
+  sorted FAILED lists: 32 head-only at lane-delta commit,
+  30 standing at sidecar commit -- the two moved are owned:
+  the defect_am12_1_dup_loader_arm live-recount arm re-aimed
+  5_077 -> 5_088, and own lane_bookkeeping flips green once
+  this sidecar commits. All integrator-owned drift classes;
+  classified, not chased.)
+  * Self-purity class x23 -- pins asserting THEIR lane
+    authored zero vmm_smoke/tools/init/kernel-src bytes off
+    its own base; this lane legitimately ships
+    vmm_smoke/linux_leg.rs + init/loader.rs + tools/linux-guest
+    bytes, so they are red-by-design on this head (green again
+    post-merge):
+    r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+    r_rev_w15_blk_mount::zero_production_bytes
+    r_rev_w15_exception_delivery::zero_production_bytes_rederived
+    r_rev_w15_net_bind::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::zero_production_bytes
+    r_rev_w16_unsafe_docs::bookkeeping
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+    r_rev_w21_blk_write::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::zero_unowned_production_bytes
+    r_rev_w21_console_open::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::zero_unowned_production_bytes
+    r_rev_w24_dns_udp::scope_zero_production_bytes
+    r_rev_w24_hvc0_input::scope_zero_production_bytes
+    r_rev_w24_multi_conn::scope_zero_production_bytes
+    r_rev_w25_acpi_poweroff::impl_scope_and_lane_bookkeeping
+    r_rev_w25_blk_write_path::scope_zero_production_bytes
+    r_w24_http_complete::lane_scope_is_evidence_only
+  * Loader stage_span/demand ledger literals x7 -- this lane's
+    band re-aim (limit 4018 -> 4021, demand 130 -> 133)
+    drifts sibling frozen ledgers; the integrator re-aims at
+    the next fuse:
+    r_audit_merge29::sanctioned_supersessions_honest
+      (`limit: 4018` needle)
+    r_audit_merge_28::sanctioned_supersessions_honest
+      (`limit: 4018` needle)
+    r_rev_w24_hvc0_input::stage_span_ledger_honest
+    r_rev_w24_init_progress::defect_n_w24ip_rev3_demand_
+      provenance_committed (frozen defect pin -- drift class)
+    r_rev_w25_acpi_poweroff::union_stage_span_remeasure_disclosed
+      (`limit: 4018` + `113 PT_LOAD` needles)
+    r_w24_hvc0_input::stage_span_reaim_holds
+    r_w25_acpi_poweroff::stage_span_reaim_holds
+  * RE-AIMED GREEN in this lane (owned live-recount, not a
+    drift class): r_audit_merge12_w1::defect_am12_1_dup_loader_arm
+    -- its value guard compares expected_count against the live
+    loader line count; the +11 re-aim provenance block moved it,
+    so the arm was re-aimed 5_077 -> 5_088 with provenance in
+    the same commit as this sidecar.
+
+PAIRED ATTRIBUTION
+  Pairing vs fork base d3b43f0d6 (both suites run from /tmp
+  with RUST_MIN_STACK=16777216 and R01A_HOST_REPO_ROOT set,
+  --test-threads 16, on the lane-delta commit): base 9659 pass
+  / 613 fail; head 9636 pass / 645 fail -- 32 head-only reds,
+  all classified above (23 self-purity scope pins + 7 frozen
+  stage_span ledger literals + the owned recount arm + own
+  lane_bookkeeping pending this sidecar); 0 base-only (nothing
+  healed, nothing regressed that is not an owned re-aim or
+  owned drift). Post-sidecar head re-run at 175096f30: 9638
+  pass / 643 fail -- comm-13 vs the same base lands the 30
+  classified reds exactly (23 self-purity + 7 frozen ledger
+  literals), zero own-module reds.
+  Own pins: 9/9 green on the committed tree once this file
+  lands (8/9 at the lane-delta commit -- lane_bookkeeping is
+  the uncommitted-bytes class; it asserted this sidecar's
+  existence and its `test result:` lines).
+  Sibling cells re-aimed in place (tagged `Re-aim
+  (w25-rtc-wallclock)`):
+    lib.rs expected_count `"init/src/loader.rs"` arm
+      5_077 -> 5_088 (live recount; +11 = this lane's
+      stage_span provenance block)
+  The pre-commit suite also showed the usual
+  review_bookkeeping reds -- reverted green by commit as the
+  convention predicts (the uncommitted-bytes class).

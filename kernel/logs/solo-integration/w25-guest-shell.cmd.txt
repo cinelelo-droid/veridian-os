@@ -1,0 +1,171 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w25-guest-shell
+           (lane branched off origin/wave1-integration tip
+           8c6b04b55; Buildroot payload via tools/linux-guest
+           recipe + pack-w25-guest-shell-initramfs.sh member-swap:
+           /init persona + /etc/inittab only, every other member
+           byte-verbatim)
+BASE:      wave1/integration
+BRANCH:    feat/w25-guest-shell (lane w25-guest-shell)
+COMMITS:   (see git log feat/w25-guest-shell)
+PR:        base wave1/integration, title
+           `w25-guest-shell: first interactive getty/login session
+           on virtio-console hvc0`
+VERDICT:   PASS -- the virtio-console port becomes a real
+           controlling-tty login session end to end on this host.
+           w22 proved hvc0 output, w24 proved staged input into a
+           dup2'd `sh -i` (which printed `sh: can't access tty;
+           job control turned off` on its own wire); this lane
+           crosses the TTY-session boundary: busybox init respawns
+           `getty -L hvc0 0 vt100`, getty+login emit
+           `veridian-ldd login:` on the wire, the host-side feed
+           answers `root` over the push_rx door only after the
+           prompt tail lands, login spawns `/bin/sh` with a real
+           controlling tty (zero `can't access tty` in the whole
+           log -- the discriminator vs w24's session), and the
+           canned `id`/`uname -a`/`echo w25sh-shell-ok` commands
+           pace one per `# ` prompt tail with stdout riding the
+           transmitq back verbatim. `poweroff -f` closes through
+           the w25-acpi-poweroff S5 door (`w25 s5 door wr
+           v=0x34 typ=5`). Stock image needs no password (root's
+           shadow field empty upstream) and ships no
+           /etc/securetty (busybox is_tty_secure rules the absent
+           file all-secure) -- the armed `Password:` answer stays
+           unfired, per the brief's `if the image demands`.
+           Closing census `w25sh done: stg=4 seq=4 tries=1
+           fed=49` (four script lines + the username = 49 input
+           bytes, one username try, session closed) inside the
+           shared `w22con` teardown; clean teardown via
+           SYS_PROCESS_EXIT.
+CARRIER:   VMM_SMOKE_FEATURES=w22-virtio-console
+           tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release --timeout 3600
+           --run-root ~/.devin-files/w25gs-run3 --log
+           kernel/logs/w25-guest-shell/carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; sha256
+           13de607627a02f71928bbe0a0b6a00e481532e4b01765ea8159d1d5838b7cffa,
+           56633 lines; script .cmd.txt committed beside it)
+
+EVIDENCE (each line the committed log carries verbatim on
+[VMM][hvc0] unless noted; getty's own \r line discipline
+terminates the session lines)
+  * `[vmm_smoke] w22 virtio-console present: pci 00:05.0 id
+    0x1043` + `[vmm_smoke] w24 hvc0in staged n=34` -- the console
+    bound + the 60 staged legacy bytes (w22 greeting + w24
+    script) queued on the rx FIFO.
+  * `[VMM][hvc0] w22-con-rx e2e-mark-0x022` / `echo w24hvc0-ok` /
+    `cat /proc/version` -- all 60 staged bytes ldisc-echoed as
+    they land (input path live pre-userspace).
+  * `veridian-ldd guest: w25 shellinit ...` marks on `[guest]`
+    (serial door byte-interleaved with console=ttyS0 printk --
+    content intact, cosmetic garble only).
+  * `[VMM][hvc0] w25 shellinit drain n=60 lines=3` -- the persona
+    drains exactly the staged 60 bytes / 3 lines at init level
+    and emits the census on hvc0 itself so the canonical wire
+    carries it clean (this is what keeps getty's username read
+    from seeing bogus logins).
+  * `[VMM][hvc0] VeridianOS LDD guest` -- issue banner; then
+    `veridian-ldd login: root` -- getty's prompt and the echoed
+    username fused on one line (the feed pushed `root\n` at
+    `w25sh feed stg=1 seq=0 n=5` BEFORE this echo -- input
+    followed fresh output, the interactivity proof).
+  * `[VMM][hvc0] # id` -> `uid=0(root) gid=0(root)
+    groups=0(root),10(wheel)`; `# uname -a` -> `Linux
+    veridian-ldd 7.1.13 #1 SMP PREEMPT_DYNAMIC Fri Sep  4
+    15:16:40 UTC 2026 x86_64 GNU/Linux`; `# echo w25sh-shell-ok`
+    -> `w25sh-shell-ok` -- each command's prompt + echo + answer
+    verbatim, paced by `w25sh feed stg=3 seq=1..3`.
+  * `[VMM][hvc0] # poweroff -f` -> `[vmm_smoke] w25 s5 door wr
+    v=0x34 typ=5 @exits=8159` -- the session's exit path is the
+    armed ACPI door.
+  * `[vmm_smoke] w25sh done: stg=4 seq=4 tries=1 fed=49` +
+    `[vmm_smoke] w22con done: ...` -- lane census inside the
+    shared console teardown, then `exiting; teardown via
+    SYS_PROCESS_EXIT`.
+  * ABSENT: `can't access tty`, `Password:`, `Login incorrect`
+    -- controlling tty owned, no password demanded, no retries.
+
+IN-LANE MECHANISM
+  * `vmm_smoke/src/linux_leg.rs` (all `w22-virtio-console`-gated,
+    feature-off byte-identical): W25_SH_{USER,PASS,SCRIPT}
+    consts; W22ConSink `tail[128]` rolling window + tail_has/
+    tail_ends; W25ShFeed + w25_sh_step ladder (login->user,
+    Password-armed, `# ` paces the script, poweroff closes);
+    `mark` = sink.txb freshness gate; `w25sh done:` census at
+    every w22con_done site; step at serviced-exit, doorbell,
+    and park polls. One push_rx door -- zero console.rs bytes.
+  * `tools/linux-guest/src/w25-shell-init.c` + pack script: /init
+    mounts devtmpfs/proc/sysfs/tmpfs/devpts, mknod hvc0
+    fallback, bounded O_RDWR|O_NOCTTY|O_NONBLOCK open (600x
+    100ms), byte-wise drain (3 lines or 20 quiet polls, 600
+    bound), hvc0 census emit, close, execl /sbin/init.
+  * Packed `/etc/inittab`: `hvc0::respawn:/sbin/getty -L hvc0 0
+    vt100` (stock `console` getty would bind ttyS0 -- the
+    lane names hvc0 explicitly because CMDLINE carries
+    `console=ttyS0` only).
+  * init/src/loader.rs stage_span re-aim (sanctioned class):
+    the feed grew the union ELF one PT_LOAD page -- the
+    loader's own denial line `staging demand 134 exceeds
+    declared span 3888..4021; denied` is committed verbatim as
+    `carrier-release.host-smp1-m768.denied-stage134.log` (226
+    lines, sha256 a5cfc1fa9a44c7fe0303d3e4e3e81700e71e296caa6ec582191e6bef7a4e90ff);
+    re-measured on the built ELF: 117 PT_LOAD (94+12+11) + 16
+    stack + DDENV = 134 -> band 3888..4022 inside fence
+    4022..4096.
+  * Also committed: `carrier-release.host-smp1-m768.ok-no-hvc-
+    census.log` (56663 lines, sha256
+    32ff615b58cdffdc31ba2bf4f76f6a237820026592b55aed578a37589e317ce5)
+    -- the same session proven before the persona's hvc0 census
+    emit was added; kept as the intermediate-run record.
+
+GATES
+  * own pins: `r_w25_guest_shell` 7/7 green in the head suite
+    (9684 passed / 646 failed / 10349 total at
+    35591ed9b -- zero r_w25_guest_shell among the FAILED set)
+  * abi-freeze: identical FAIL at base AND head -- pre-existing
+    defect_am30_2 (`ee1cbf3a` debris marker live mid-table in
+    docs/ring0/ABI-FREEZE-1.0.md; derived manifest carries the
+    extra marker row, committed manifest doesn't). Zero
+    kernel/src/shared bytes authored by this lane; the drift is
+    base-state, list-don't-fix per convention.
+  * cargo check -p vmm_smoke --target x86_64-unknown-none: PASS
+    unfeatured AND --features w22-virtio-console (linux_leg
+    touched -- both directions verified post-re-aim)
+  * paired suite FAILED diff: base 633 FAILED -> head 646 FAILED;
+    comm -23 (new at head) = 13, comm -13 (fixed) = 0:
+
+      NEW-AT-HEAD (all two declared classes):
+      - stage_span literal supersession (my sanctioned re-aim
+        moves the `limit:` literal 4021 -> 4022):
+        r_rev_w25_process_lifecycle::tests::denial_log_records_span_denial
+        r_rev_w25_process_lifecycle::tests::union_stage_span_remeasure_disclosed
+        r_rev_w25_rtc_wallclock::tests::stage_span_reaim_and_denial
+        r_w25_process_lifecycle::tests::stage_span_reaimed
+        r_w25_rtc_wallclock::tests::stage_span_reaim_holds
+      - frozen-scope review_bookkeeping (this lane's authored
+        vmm_smoke/tools/loader bytes trip their zero-production
+        asserts -- same class w24-hvc0-input recorded):
+        r_rev_w18_starve_bound::tests::review_bookkeeping
+        r_rev_w18_syscall_census::tests::review_bookkeeping
+        r_rev_w19_net_traffic::tests::review_bookkeeping
+        r_rev_w19_probe_wedge::tests::review_bookkeeping
+        r_rev_w19_reset_trampoline::tests::review_bookkeeping
+        r_rev_w19_rng_bind::tests::review_bookkeeping
+        r_rev_w19_second_boot::tests::review_bookkeeping
+        r_rev_w19_vm_reset_op::tests::review_bookkeeping
+      FIXED-AT-HEAD: 0
+
+EXPECTED-RED / DRIFT (list, don't chase)
+  * `limit: 4021` literal pins in r_rev_w25_process_lifecycle
+    (x2 sites) + r_w25_rtc_wallclock now assert a superseded
+    band -- this lane's sanctioned stage_span re-aim moves the
+    literal to 4022; same expected-red class as every prior
+    re-aim, integrator-owned.
+  * frozen-scope sibling pins count this lane's authored bytes
+    in vmm_smoke/init/src/tools + lib.rs/TRACK-U admits as
+    post-freeze production bytes (same class w24-hvc0-input
+    recorded verbatim).
+  * Pre-existing base drift rides through identically:
+    kernel/src recount family, census literals, vmxrun.rs
+    needle losses, PoisonError cascades -- untouched by this
+    lane (zero kernel/src/shared bytes).

@@ -1,0 +1,2 @@
+PASS pub fn reset_delivery_epoch: byte-identical to paired base
+PASS pub(crate) fn vm_reset: byte-identical to paired base

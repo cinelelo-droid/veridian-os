@@ -1,0 +1,177 @@
+# rev-w25-epoll source audit -- verbatim file:line anchors for
+# every mechanism claim. Extraction: grep -n <needle> <file>.
+# All recorded needles re-verified on this tree at review cut
+# 528b8c25d (merge 83c74d96a + fifo-pipe union + heals).
+
+# === tools/linux-guest/src/w25-epoll-uart.h -- lane-local epoll door
+64:#define W25_SYS_epoll_create1    213
+   -- F-W25EP-REV-1: nr 213 is sys_epoll_create(size>0 ignored),
+   NOT sys_epoll_create1(flags) which is nr 291 on x86_64
+   (arch/x86/entry/syscalls/syscall_64.tbl: 213 epoll_create,
+   291 epoll_create1). w25_epoll_create1(W25_EPOLL_CLOEXEC)
+   therefore dispatched epoll_create(524288) -- a real epoll
+   instance minted (any positive size accepted; fd=3 on the
+   wire), but the EPOLL_CLOEXEC flag was consumed as the size
+   hint and never applied. Every surface that names the call
+   repeats the wrong identity (uart.h :2/:13/:64/:121-123,
+   init.c :8/:171, pack.sh :5, W25_EPOLL.md :6/:31/:43,
+   sidecar :55/:127/:144, impl pin :13/:20/:184/:192/:260/:563,
+   TRACK-U impl row).
+65:#define W25_SYS_clock_gettime    228      -- correct (x86_64)
+66:#define W25_SYS_epoll_wait       232      -- correct
+67:#define W25_SYS_epoll_ctl        233      -- correct
+68:#define W25_SYS_timerfd_create   283      -- correct
+69:#define W25_SYS_timerfd_settime  286      -- correct
+70:#define W25_SYS_eventfd2         290      -- correct
+63:#define W25_SYS_socketpair       53       -- correct
+72:#define W25_CLOCK_MONOTONIC 1             -- correct
+74:#define W25_AF_UNIX      1                -- correct
+75:#define W25_SOCK_STREAM  1                -- correct
+76:#define W25_SOCK_NONBLOCK 0x800           -- = O_NONBLOCK 04000
+77:#define W25_SOCK_CLOEXEC  0x80000         -- = O_CLOEXEC 02000000
+79:#define W25_EPOLLIN   0x00000001u         -- correct
+80:#define W25_EPOLLOUT  0x00000004u         -- correct
+81:#define W25_EPOLLET   0x80000000u         -- = 1u<<31, correct
+83:#define W25_EPOLL_CTL_ADD 1 / DEL 2 / MOD 3  -- correct
+87:#define W25_EPOLL_CLOEXEC 0x80000         -- correct value;
+                                          -- its consumer is F-1
+91-94:  W25_TFD_NONBLOCK/TFD_CLOEXEC, W25_EFD_NONBLOCK/EFD_CLOEXEC
+       0x800 / 0x80000                     -- correct
+104-113: struct w25_epoll_event { u32 events @0; u64 data @4 }
+       __attribute__((packed)) -- the kernel's 12-byte packed
+       ABI shape (epoll_event is packed on x86_64); correct.
+121-123: w25_epoll_create1 -> w25_sc1(W25_SYS_epoll_create1, flags)
+134-139: w25_epoll_wait(epfd, evs, max, ms) -> sc4(...,232,...)
+129:     w25_epoll_ctl(epfd, op, fd, ev)   -> sc4(...,233,...)
+150:     w25_timerfd_create(clk, flags)    -> sc2(...,283,...)
+158:     w25_timerfd_settime(fd, fl, new, old) -> sc4(...,286,...)
+165:     w25_eventfd2(count, flags)        -> sc2(...,290,...)
+116:     w25_socketpair(dom, ty, pr, sv)   -> sc4(...,53,...)
+144:     w25_clock_gettime(clk, ts)        -> sc2(...,228,...)
+#    All 8 door wrappers are used by the persona; no dead
+#    helpers in the lane-local header.
+
+# === tools/linux-guest/src/w25-epoll-init.c -- persona (587 lines)
+82-110: hush block -- printk-mute write + tty echo attempt +
+   mounts; emits w25mz marks (uncounted, family idiom).
+164-166: "w25ep init pid=" + getpid() + " ppid=" + getppid()
+171:     epfd = w25_epoll_create1(W25_EPOLL_CLOEXEC)   [F-1: runs
+   nr 213 = epoll_create(524288); fd=3 minted, flag dropped]
+172-178: "w25ep epc fd=" + fd + " rc=" + ok_epc (fd>=0)
+178:     "w25ep epc fail" + park on !ok_epc
+187-193: tfd = w25_timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK|
+   TFD_CLOEXEC); "w25ep tfd fd=" + rc; "tfd fail" + park
+204-208: w25_epoll_ctl(epfd, EPOLL_CTL_ADD, tfd, ev{EPOLLIN,
+   data.fd=tfd}); "w25ep add rc="; "add fail" + park
+218-223: ep_arm_ms(tfd, 500) one-shot; "w25ep arm rc=";
+   "arm fail" + park
+240:     THE SILENT SECOND RE-ARM -- ep_arm_ms(tfd, 500) inside
+   the wt1 leg (F-W25EP-REV-3: the marked arm's 500ms expired
+   in the emit gap; this second settime is what the measured
+   wait observed. Disclosed in the sidecar + persona comment,
+   omitted in the doc's arm bullet "the arm itself is
+   measured")
+247:     n = w25_epoll_wait(epfd, evs, 1, 5000), bracketed by
+   w25_clock_gettime(CLOCK_MONOTONIC) both sides -> ela=
+252-261: "w25ep wt1 n=" + " ev=" + " dfd=" + " ela=" + " ok="
+   (ok_wt1 = n==1 && EPOLLIN && data==tfd && ela>=1)
+272:     n = w25_epoll_wait(epfd, evs, 1, 250) -- NO read
+   between wt1 and lvl (F-W25EP-REV-2: the doc says 2000;
+   2000 is the evl leg's first wait, line 375)
+275-280: "w25ep lvl n=" + " ev=" + " ok=" (ok_lvl = n==1 &&
+   EPOLLIN && data==tfd)
+291:     w2 = w25_epoll_wait(epfd, evs, 1, 150) after read(8B)
+293-299: "w25ep trd n=" + " exp=" + " w0=" + " ok="
+   (ok_trd = rb==8 && exp>=1 && w2==0)
+313-323: epoll_ctl MOD data=487 + ep_arm_ms(400) + wait(4000);
+   "w25ep mod rc=" + " n=" + " dfd=" + " ok=" (dfd==487);
+   "mod fail" + park
+333:     ep_arm_ms(tfd, 0) disarm + read to EAGAIN drain
+340-346: efd = w25_eventfd2(0, EFD_NONBLOCK|EFD_CLOEXEC);
+   "w25ep efd fd=" + rc; "efd fail" + park
+355-359: epoll_ctl ADD efd {EPOLLIN}; "w25ep ead rc=";
+   "ead fail" + park
+375-389: write(efd, 1) + wait(2000) + wait(250) + read v=1;
+   "w25ep evl n1=" + " n2=" + " v=" + " ok="
+398-412: epoll_ctl DEL efd + write(efd, 5) + wait(150);
+   "w25ep del rc=1 n=" -- rc=1 is a HARD-CODED literal in the
+   emit text (:410), fenced: any rc!=0 on the ctl parks at
+   "del fail" (:398) before the literal can print. Waived
+   (guarded-literal idiom, family-established).
+424-432: w25_socketpair(AF_UNIX, SOCK_STREAM|NONBLOCK|CLOEXEC,
+   sv); "w25ep sp a=" + " b=" + " rc="; "sp fail" + park
+442-446: epoll_ctl ADD sv[0] {EPOLLIN|EPOLLET}; "w25ep eta rc=";
+   "eta fail" + park
+456-467: write(sv[1], "ab", 2) + wait(4,3000);
+   "w25ep et1 n=" + " ev=" + " dfd=" + " ok="
+477-483: read(sv[0], 1 byte) + wait(4,200) -> n==0;
+   "w25ep et2 rb=" + " n=" + " ok=" (the EPOLLET partial-drain
+   silence proof)
+493-505: write(sv[1], "c", 1) + wait(4,3000) + drain-to-EAGAIN
+   (rb=2 collects 'b'+'c'); "w25ep et3 n=" + " rb=" + " ok="
+515-521: all_ok = epc_ok && tfd_ok && ... && et3_ok; "w25ep all
+   epc=" + ... + " ok=" -- every field a recorded boolean
+end:     park()
+
+# Abort-capable stages (emit "<stage> fail" + park):
+# epc, tfd, add, arm, mod, efd, ead, del, sp, eta = 10.
+# wt1/lvl/trd/evl/et1/et2/et3 record ok=0 and continue;
+# init/all carry no fail path. Matches the census exclusion
+# set exactly.
+
+# === vmm_smoke/src/linux_leg.rs -- census machinery
+12176-12192: 17 counter decls (w25ep_epc .. w25ep_et3)
+14846-14915: THR live-line arm site -- uart.line(n).contains(
+   "w25ep <stage> ") x17, each counted once
+18805-18873: tail-flush mirror site on uart.pending() -- same
+   17 arms
+14847/14852/14857/14862/14876/14881/14886/14894/14899/14904 +
+18806/18811/18816/18821/18835/18840/18845/18853/18858/18863:
+   `&& !contains("<stage> fail")` on the 10 abort-capable
+   stages at BOTH sites -- a fail mark can never count as its
+   stage
+20065:   print("[vmm_smoke] w25ep done: epc=") -- 17 fields in
+   census order; sits after the w25fd block, before w18. The
+   needle `w25ep done: ` cannot self-match any stage arm
+   (arms match "w25ep <stage> " with trailing space).
+
+# === gcc gate check (re-run at the cut)
+# `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+#  -fno-pie -no-pie -Os -Wall -Wextra -fsyntax-only
+#  tools/linux-guest/src/w25-epoll-init.c` -> exit 0, ZERO
+# output (gcc's -Wunused-function needs codegen; syntax-only
+# emits nothing).
+# Real -Os `-c` build emits exactly 8 warnings, ALL from the
+# byte-identical shared w25-proc-uart.h: w25_ln_hex8,
+# w25_exit_group, w25_nanosleep, w25_wait4, w25_execve,
+# w25_fork, w25_dup2, w25_pipe -- no lane-local dead code.
+# (F-W25EP-REV-5: the sidecar's gate record bounds its
+# parenthetical to the wrong command's output.)
+
+# === FEATURED stage_span re-measure (w22-virtio-console,
+#     agent.ld-linked release ELF)
+# merge tip 83c74d96a: 0x67000 + 0xcd90 + 0xa958 -> 103+13+11
+#   = 127 PT_LOAD pages, demand 144 -> loader `limit: 4032`
+#   (the w25-epoll union block in loader.rs records exactly
+#   this).
+# parent d0d93906c: 126 PT_LOAD (102+13+11), demand 143 --
+#   the epoll census arms grew the first LOAD exactly +1 page.
+# review cut 528b8c25d: 128 PT_LOAD (104+13+11), demand 145,
+#   `limit: 4033` (the w25-fifo-pipe union block on top).
+# Lane sidecar's own record: "101 -> 102" first-LOAD growth at
+#   ITS tip (base 278cb16ad, pre-file-mmap union) --
+#   consistent; its totals (126 PT_LOAD, demand 143, limit
+#   4031) are true on the lane-tip tree.
+
+# === merge-scope (window d0d93906c..83c74d96a, 18 files)
+# .gitignore, TRACK-U-NATIVE-USERLAND.md, docs/tracku/
+# W25_EPOLL.md, init/src/loader.rs (re-aim comment + limit),
+# kernel/logs/solo-integration/w25-epoll.cmd.txt,
+# kernel/logs/w25-epoll/*.log+.cmd.txt,
+# kernel/tests/r01a-host/src/{lib.rs, r_audit_merge32.rs,
+# r_corr_w25_fd_notify.rs, r_rev_w25_fd_notify.rs,
+# r_w25_epoll.rs, r_w25_fd_notify.rs, r_w25_pthread.rs},
+# tools/linux-guest/{pack-w25-epoll-initramfs.sh,
+# src/w25-epoll-init.c, src/w25-epoll-uart.h},
+# vmm_smoke/src/linux_leg.rs
+# ZERO kernel/src, shared/, libveridian bytes.

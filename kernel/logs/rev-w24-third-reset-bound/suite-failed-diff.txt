@@ -1,0 +1,26 @@
+paired base-vs-HEAD FAILED-name diff for rev-w24-third-reset-bound
+
+BASE: /tmp/wt-w24tr-base detached at 20861037537e376f4990f8cac92ab4dcc347688b
+HEAD: rev/w24-third-reset-bound worktree (/home/ubuntu/repos/veridian-os)
+invoke: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+BASE result: FAILED. 9382 passed; 582 failed; 19 ignored
+HEAD result: FAILED. 9390 passed; 587 failed; 19 ignored
+delta: +5 failed, all in this lane's own pin file; zero healed, zero cross-lane flips
+
+=== newly-red at HEAD (comm -13 base head) ===
+r_rev_w24_third_reset_bound::tests::defect_m_w24tr_rev1_carrier_cmd_attests_wrong_run
+r_rev_w24_third_reset_bound::tests::defect_n_w24tr_rev3_door_fed_gen_label
+r_rev_w24_third_reset_bound::tests::defect_n_w24tr_rev4_attribution_stale
+r_rev_w24_third_reset_bound::tests::defect_n_w24tr_rev5_starvation_evidence_uncommitted
+r_rev_w24_third_reset_bound::tests::rev_lane_bookkeeping
+
+=== healed at HEAD (comm -23 base head) ===
+(none)
+
+NOTE: defect_m_w24tr_rev2_streak_reset_set_incomplete was
+authored vacuously-green in this run (a 600-char window bled
+into the match arms); re-aimed to bound the count to the
+matches! paren close -- red-by-design in the re-run.
+rev_lane_bookkeeping was red only while this file was
+uncommitted; green at committed HEAD.

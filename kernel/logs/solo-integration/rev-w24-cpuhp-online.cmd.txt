@@ -1,0 +1,144 @@
+# rev-w24-cpuhp-online -- the hostile independent review of
+# w24-cpuhp-online. Sidecar for `rev/w24-cpuhp-online` cut at
+# wave1/integration tip
+# 683cc1ec5cbb813be110909518cc5e550470163e (impl merge; impl tip
+# c2da36f3f3932c603fb9a88dcc21922628f48f8e; merge parent2
+# 162de50d63cd4731c34bf60e4bda6885a0cd58a0; impl's own base
+# 99edf8e529700a7b26424ef09d462819669bcdfa). Review doc
+# docs/reviews/REVIEW-W24-CPUHP-ONLINE.md -- VERDICT SOUND,
+# 0 critical / 0 major / 0 minor / 2 notes.
+#
+# ## SUBJECT UNDER REVIEW
+# Canonical `kernel/logs/w24-cpuhp-online/carrier-release.host-smp1-m768.log`
+#   sha256 a9bc28bd607376cf0671a9173a0b9c2bb5711da9fa7887e92a97ec2ccf8a1250
+#   29,659 lines -- matches the committed .cmd.txt + impl sidecar
+#   (iter1_terminal_marker=observed, exit_status=0; payload Linux
+#   7.1.13 buildroot)
+# Sources audited at merged HEAD: vmm_smoke/src/linux_leg.rs,
+#   vmm_smoke/src/linux_leg/smp_entry.rs, vmm_smoke/src/boot/consumer.rs
+# Untouched contract surfaces: kernel/src/cap/space.rs (inject door),
+#   libveridian/src/syscalls.rs (syscall surface)
+#
+# ## VERDICT -- SOUND (0c / 0M / 0m / 2n)
+# Every load-bearing claim re-derives SOUND from the committed
+# bytes, never the lane doc:
+# - SYNC-STATE WALK verbatim + ordered: va resolve
+#   0xffff88800f318018 (:27184, probe math re-derived exact:
+#   cpuhp_state 0xffffffff8378bfe0 + off 0xffff88808bb8c000 +
+#   field 0x38) -> v=1 n=1 KICKED -> v=3 n=26 ALIVE -> v=4 n=27
+#   SHOULD_ONLINE -> v=5 n=214 CPU_ONLINE. `apva == va`: the
+#   LAPIC-id fix visible at the cell level.
+# - IPI BRIDGE closed: three `w24 xipi dm=0 vec=0x0xfb` sends
+#   (n=174/216/230), all three delivered -- 2 via park-wake
+#   (`w23 inj src=wake vec=0x0xfb` @exit=2907/2913) + 1 via
+#   serviced (`w23 inj src=ipi vec=0x0xfb @exit=2924`). w23 done
+#   ledger: ipi=1 wake=4 (2 fwd + 2 BSP own-deadline vec=0xec
+#   through park). No coalescing loss on the run.
+# - THREE LAYERS at merged source, all vmm_smoke-only: park-poll
+#   interleave (smp.step inside the BSP halt park; honest
+#   park_steps=188 park_commits=4 park_refused=24), LAPIC-id
+#   normalization (raw >> 24 under xAPIC; id << 24 write +
+#   dest==id&0xff decode round-trip), storm gate
+#   (ap_broadcast_noisy = Active && sync_last<5; NMI + ipi latch
+#   ungated) + remote_ipi mailbox (Option slot, dm 0|1 vec>=16 +
+#   dm4 arm, take/latch, w24 xipi drain). Prior state at
+#   99edf8e52: census-only Remote, no latch.
+# - CENSUS byte-exact :29621; per-vCPU counters distinct
+#   (smp.bsp_entries on the leg vs entries/exits/failures on Ap).
+# - BOUND mechanism-correct + honestly named: inject door takes
+#   vm+vector, >=32 broadcasts by definition (space.rs:11422),
+#   InjectOccupied honest (:11404); exactly one
+#   `ext-smp AP bound: AP-HLT-frontier` print (:29620); no
+#   fabricated post-bound progress; no stale bound names.
+# - BOOKKEEPING: sha/line-count recompute matches committed
+#   records; sorted MODS + pair-adjacent ROWS + END decl;
+#   .gitignore negation; US-ASCII authored; lane delta 15 files,
+#   3 production (all vmm_smoke), zero kernel/src/shared/init/
+#   tools/libveridian.
+#
+# ## FINDINGS (defect_* pins assert the FIXED state; expected-red
+# ## until a corr lane heals them; corr leaves them untouched)
+# - F-W24CH-REV-1 (n) the remote-IPI mailbox is single-slot end
+#   to end with silent overwrite: sender `remote_ipi =
+#   Some((dm,vector))` drops an undrained send (consumer.rs:1506/
+#   :1509); receiver `latch_remote_ipi` writes `self.ipi =
+#   Some(vector)` unconditionally (:1790), overwriting a pending
+#   different-vector latch (self-IPI/MSI/earlier forward) with
+#   no drop count and no print. Unexercised on this run -- 3/3
+#   sends delivered, serialized same-vector. FIXED = a counted/
+#   printed drop or a queued/coalesce-checked latch.
+# - F-W24CH-REV-2 (n) the bound's absolute phrasing "the model
+#   has no AP-targeted wake source" omits SYS_VCPU_KICK
+#   (syscalls.rs:808): a vCPU-scoped poke exists (the leg uses
+#   it for virtio drains) but carries no vector -- a kick yields
+#   only a no-op VCPU_RUN_EXIT_KICK exit (smp_entry.rs:331), it
+#   cannot deliver the call-function vector. The conclusion
+#   stands; the record should name the kick beside the bound.
+#   FIXED = the lane doc or sidecar names vcpu_kick/SYS_VCPU_KICK.
+#
+# Checked + waived: "calibrate path" census narration (the %512
+# probes never fired -- 236 < 512; consistent class via 203
+# unprinted exits + evidenced LAPIC mmio/tsc-sync/online/HLT);
+# altsync v=0 single read (gs=0 degenerate to template cell --
+# live probe, correct non-fire; apsync watch resolved
+# apva == va); doc ledger quotes n=174 of 3 sends (verbatim);
+# BSP-side remote_ipi latch accepts BSP->AP sends nothing drains
+# (out of scope by named design; no regression vs census-only);
+# icr=4 AP-side ICR count not independently itemized; rustfmt
+# let-chain declines per lane rule.
+#
+# ## INVOCATIONS (verbatim, paired)
+# BASE worktree /tmp/w24ch-rev-base detached at 683cc1ec5;
+# HEAD = rev/w24-cpuhp-online worktree.
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=<worktree> cargo test \
+#     --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml \
+#     --lib -- --test-threads=1
+# BASE result (683cc1ec5):  FAILED. 9361 passed; 572 failed; 19 ignored
+# HEAD result (rev tip):    FAILED. 9368 passed; 576 failed; 19 ignored
+#   (HEAD run predates the sync_state_walk_ordered literal fix +
+#   this file's commit; committed-HEAD state: 9 own pins green +
+#   2 defect red-by-design -- single-filter re-run verified
+#   8 ok / 3 expected-red with bookkeeping pending the commit.)
+# (BASE output /tmp/w24ch-base-suite.log; HEAD
+#  /tmp/w24ch-rev-head-suite.log; paired FAILED-name diff
+#  committed at kernel/logs/rev-w24-cpuhp-online/suite-failed-diff.txt)
+#
+# ## EXPECTED-RED classes held (classified, not chased):
+# - defect_* x2 red by design -- they assert the FIXED state of
+#   impl surfaces this lane must not touch (consumer.rs latch
+#   x1, lane doc/sidecar bound text x1). A corr lane flips them
+#   by healing the surface; the pins stay byte-identical.
+# - 572 standing failed at BASE identical at HEAD except +4,
+#   all in this lane's own pin file: the two defect_* (red by
+#   design), rev_lane_bookkeeping (red only while its own
+#   evidence file was uncommitted; green at committed HEAD), and
+#   sync_state_walk_ordered (authored-pin literal drift on the
+#   VA constant -- fixed and green in the re-run). Zero healed,
+#   zero cross-lane flips in the paired name-level comm diff.
+# - head-relative self-purity: bookkeeping asserts rev
+#   deliverables exist at HEAD -- red at BASE (files absent).
+# - successor_admits drift: pins written after this commit may
+#   add later admits; sorted-list assertions use contains()
+#   probes, never whole-list equality.
+# - census/TRACK-U literal drift: integrator-owned expected-red
+#   -- classified, never chased.
+#
+# ## GOVERNANCE
+# - ZERO production bytes authored: `git log --first-parent
+#   --no-merges --name-only 683cc1ec5..HEAD -- kernel/src shared
+#   init tools libveridian vmm_smoke/src` empty (pinned at HEAD).
+# - No kernel/src edit anywhere in the lane -- the [DECISAO]-grade
+#   fork gate was never approached.
+# - Diffs authored: REVIEW doc + pin file + lib.rs x3 + TRACK-U
+#   +1 row + .gitignore +2 negations + this sidecar + evidence x3.
+# - US-ASCII: every authored line ASCII-clean (verified per-file);
+#   evidence .logs quote carrier bytes verbatim (exempt class).
+# - Paired runs sequential (--test-threads=1), /tmp-cd invocation
+#   + RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<worktree>.
+# - abi-freeze PASS; cargo check -p vmm_smoke --target
+#   x86_64-unknown-none PASS; rustfmt +nightly-2026-09-02 clean
+#   on the authored pin file.
+# - billing-block epoch live: GitHub check-runs fail in ~2s with
+#   a billing annotation -- local gates above are the
+#   verification surface, nothing repo-side can fix it.

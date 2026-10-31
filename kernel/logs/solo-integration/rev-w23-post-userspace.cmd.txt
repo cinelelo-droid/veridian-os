@@ -1,0 +1,182 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w23pu
+           (lane head branched off origin/wave1-integration tip
+           d7f7f2432 -- the impl merge itself)
+BASE:      d7f7f2432 (wave1/integration tip at branch time)
+BRANCH:    rev/w23-post-userspace (lane rev-w23-post-userspace)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 3 minor / 3 notes.
+           Every charged mechanism claim re-derives SOUND end to
+           end from the committed artifacts, including the
+           adjudicated corollary (boot-2 never reached userspace;
+           the second-pass doc's "real userspace" claim is
+           falsified). The defects are documentation-class:
+           three stale re-run-claim surfaces, a mislabeled "945"
+           anchor + impossible "8211" sum, and three smaller
+           evidence phrasings.
+
+           Re-derived claims (all VERIFIED):
+           (1) the 8192-exit decomposition: the w15 post-userspace
+           streak counts kernel-rip exits (rip >=
+           0xffff800000000000) only while w15_kernel_hi is set,
+           and kernel_hi is cleared SOLELY by the w17r commit
+           reset (linux_leg.rs:8049) -- never by the low-rip
+           else-arm. So the 18 post-commit decompressor low-rip
+           exits (:122543-:122646) neither count nor reset.
+           Measured on the committed BEFORE carrier: kernel-rip
+           exits in (last pre-commit CPL3 exit :120560, bound
+           print :163253] = 926 tail + 7266 boot-2 = 8192
+           EXACTLY. Boot-2 buckets byte-exact: I/O 4242
+           (earlycon 0x3f8/3fd/3f9/3fc = 1147+1155+42+9 = 2353;
+           PCI cfg 0xcf8/cfc/cfe/cfd/cff = 837+643+130+31+29 =
+           1670; RTC 0x70/71 = 72; virtio = 37), WRMSR-0x6e0
+           1393, HLT 1266 (all at 0xffffffff822b56ce), EPT 236,
+           CPUID 103, RDMSR 24, exc 2 -- healthy bring-up, no
+           wedge class.
+           (2) root cause verbatim: the pre-fix commit block
+           cleared w15_kernel_seen/prev_kernel/kernel_hi,
+           loop_*, timer_*, halt_streak, extint_*,
+           w16_tick_credit, w17_warn_exits, w17r_starve_*,
+           w17r/w20 script offsets -- NOT the frontier census
+           (w15_first_user_rip stayed 0x40216f) or the w18
+           table. Merged fix a9c96dcd3 (+34 lines, vmm_smoke
+           only) re-arms all six w15 fields + seven w18 members
+           inside the commit arm between `w17r_starve_n = 0;`
+           and `w17r_script_off = 0;` -- verified in merged
+           source. w19sb_saw_hi is not re-armed; harmless (its
+           gate additionally requires a post-commit cs&3==3
+           CPL3 exit).
+           (3) THE COROLLARY -- boot-2 never reached userspace,
+           all five points verbatim on the BEFORE carrier:
+           one `w15 userspace` print total (boot-1 @6073
+           :44391); all 9 `w18 new nr=` sightings @exit
+           6194..20222 < commit @20611; `w19sb done: resets=1
+           stage=console exits=28431`; the parked nr=169 frame
+           (fee1dead/28121969/0x1234567, ax=0xffffffffff
+           ffffda = -ENOSYS entry_SYSCALL_64 stamp, seen=1
+           done=0, hits=384 ~= the 389 kernel exits
+           20223..20611) is boot-1's in-flight sys_reboot
+           printed live off a stale slot table; and
+           `user_exits=5054 init_exits=5054` (every CPL3 exit
+           in the init band) with ZERO post-banner low-rip
+           exits. The second-pass doc's "real userspace"
+           reading is falsified by its own committed carrier;
+           the second-pass review's C-3 endorsed it and even
+           ordered the nr=169 print (:120567) after the commit
+           (:122529) it predates. F-3 carries the ledger
+           correction.
+           (4) SECONDARY verbatim: the tip carrier never
+           reaches the door -- `w17r done: reqs=0 ... commit=0
+           gen=0 ... script=0/90`, `w19sb done: resets=0
+           stage=none exits=17250`, `w20 done: scq=28
+           script=28/52`, `w14 done: chains=2 ... wsec=0`, the
+           dd read svc'd only at :104896 of 105216, `w16 task
+           pid=55 comm=0x6464 st=0x102`, guest poweroff at
+           `w4 run done: exits=17250`. Pre-existing at tip,
+           provably not this lane's diff (the fix sits inside
+           the commit arm, unreachable at commit=0); the stall
+           is not universal at tip (the tcp-handshake carrier
+           shows script=52/52) but the AFTER log's signature
+           matches the lane's named residual verbatim.
+           (5) honest close: the lane doc + sidecar state
+           "verified by the decomposition + the mechanism pins,
+           not by a live second boot" -- but F-1's three
+           surfaces contradict it.
+           (6) scope: `git diff a9c96dcd3^ a9c96dcd3 --
+           kernel/src shared init tools` = zero; authored
+           surfaces US-ASCII; BEFORE log predates the
+           irq-storm merge (zero `w23 done:` lines, vec30=43,
+           `No irq handler for 0.48` x22) and the AFTER log
+           carries the fix (vec30=0, mdrop=53).
+
+           Findings:
+           F-W23PU-REV-1 (m): three committed surfaces assert
+           a re-run outcome the committed AFTER log
+           contradicts -- TRACK-U row ("the re-run shows
+           boot-2's own `w15 userspace` crossing and the
+           cap-honest terminal bound"), lib.rs END-decl comment
+           ("reaches its own userspace crossing and the run
+           ends at the w17r cap's honest shutdown"), .gitignore
+           comment ("the committed carrier log records ...
+           boot-2's own userspace crossing, the gen=2 commit,
+           and the shutdown-at-cap terminal census"). The
+           committed log records resets=0, gen=0, one crossing
+           print (boot-1 @5394), zero bound prints, poweroff at
+           exits=17250. Stale expected-outcome text; the row
+           also miscounts "4 tests" (the pin file has 5).
+           F-W23PU-REV-2 (m): the "945" tail anchor is
+           mislabeled -- the doc's stated window (Restarting
+           flush :121062 -> banner :125376) measures 846 exits;
+           the real 945 spans [last CPL3 exit :120560, banner]
+           and includes 19 exits the kernel-rip-only streak
+           cannot count. The sidecar's "the bound fired at
+           945+7266=8211 >= 8192" is mechanically impossible
+           (the print is the counter verbatim: exactly 8192).
+           F-W23PU-REV-3 (m): the falsified "real userspace" /
+           "re-executed reboot -f" claim stands uncorrected in
+           docs/tracku/W23_SECOND_PASS.md.
+           F-W23PU-REV-4 (n): "two runs ... exits=17252 /
+           17250" -- only the 17250 run is committed (sha256
+           matches the .cmd.txt iter1 record).
+           F-W23PU-REV-5 (n): "running task comm=swapper at the
+           bound" overstates the census -- task-list head
+           comm=swapper/0, every task oncpu=0, no running
+           marker exists.
+           F-W23PU-REV-6 (n): "each HLT exit = one park
+           delivery cycle (1266 deliveries, mostly lapic due)"
+           -- census says wake_deliveries=4; the 1266 are HLT
+           exits / park-poll cycles.
+
+SCOPE (review-only lane)
+
+  * docs/reviews/REVIEW-W23-POST-USERSPACE.md -- verdict +
+    per-claim re-derivation + adjudication + findings.
+  * kernel/logs/rev-w23-post-userspace/ -- evidence-slices.log
+    (verbatim needle slices + the re-derived decomposition
+    census), source-audit.log (commit-block / streak-arm /
+    stage-arm / w18-admission excerpts + impl diff scope),
+    suite-failed-diff.txt (paired base/head FAILED lists).
+  * kernel/tests/r01a-host/src/r_rev_w23_post_userspace.rs --
+    15 tests: 9 green re-derivation pins + 6 defect_* pins
+    asserting the FIXED state (expected-red until corr).
+  * lib.rs x3 admits (sorted MODS `"r_rev_w23_post_userspace"`
+    after `r_rev_w23_irq_storm`; sorted ROWS
+    `| w23-post-userspace-rev |` pair-adjacent after
+    `| w23-post-userspace |`; END decl after
+    `r_audit_merge25`), TRACK-U +1 END row,
+    .gitignore +1 negation.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes; ZERO
+    edits to impl pins.
+
+GATES
+
+  * Host suite (both runs from /tmp, RUST_MIN_STACK=16777216):
+      base d7f7f2432 detached worktree (/tmp/rev-w23pu-base):
+      9141 passed / 542 failed / 19 ignored
+      HEAD rev/w23-post-userspace worktree: 9149 passed /
+      549 failed / 19 ignored
+      comm -23 (healed): none
+      comm -13 (new reds): 7 -- ALL this lane's own pins:
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_m_w23pu_rev1_rerun_outcome_claims
+          defect_m_w23pu_rev2_streak_arithmetic
+          defect_m_w23pu_rev3_second_pass_ledger
+          defect_n_w23pu_rev4_second_run_uncommitted
+          defect_n_w23pu_rev5_running_task_label
+          defect_n_w23pu_rev6_delivery_count
+        CLASS B (born-with-commit self-purity red):
+          rev_lane_bookkeeping (awaited suite-failed-diff.txt
+          + this sidecar)
+      Zero sibling pins broken; the reviewed lane's own pins
+      green at head (r_w23_post_userspace 5/5). Filtered
+      rerun: 8/15 ok + the 7 own reds -> 9/9 non-defect green
+      once committed.
+  * bash tools/check-abi-freeze.sh -> PASS (73
+    manifest-touching transitions amendment-covered; frozen
+    surface identical; one pre-existing amendment-citation
+    FAIL line on 240cc1078e09 -- unchanged, listed not
+    chased).
+  * cargo check -p vmm_smoke --target x86_64-unknown-none ->
+    PASS (feature-off; the impl diff added no cfg gates).
+  * rustfmt own pin file clean; US-ASCII all authored bytes.

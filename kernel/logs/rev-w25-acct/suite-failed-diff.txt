@@ -1,0 +1,50 @@
+paired suite-failed diff -- rev/w25-acct vs base @2b1b0155b
+================================================================
+method (verbatim commands, run SEQUENTIALLY from /tmp, separate
+CARGO_TARGET_DIRs; FAILED-name sets extracted by
+`grep -oP '^test \S+ \.\.\. FAILED$'`, then `comm -23/-13`):
+
+  base leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/wt-rev-w25-acct-base \
+      CARGO_TARGET_DIR=/tmp/rev-w25-acct-base-target \
+      cargo test --manifest-path \
+      /home/ubuntu/wt-rev-w25-acct-base/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+    -> test result: FAILED. 10535 passed; 767 failed; 19 ignored
+       (finished in 53.70s)
+    base worktree: /home/ubuntu/wt-rev-w25-acct-base @2b1b0155b
+    detached (the merge tip).
+
+  head leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-acct \
+      CARGO_TARGET_DIR=/tmp/rev-w25-acct-head-target \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-rev-w25-acct/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+    -> test result: FAILED. 10553 passed; 776 failed; 19 ignored
+       (finished in 59.43s)
+    head worktree: rev/w25-acct lane branch.
+
+HEALED (red at base, green at head): 0
+NEWLY-RED (green/absent at base, red at head): 9 -- all
+expected-red defect_* pins authored by this review; they assert
+the FIXED states of F-1..F-9 against the merged defect surface.
+
+  r_rev_w25_acct::tests::defect_m_w25ac_rev1_doc_names_wrong_kernel
+  r_rev_w25_acct::tests::defect_n_w25ac_rev2_sidecar_census_mislabel
+  r_rev_w25_acct::tests::defect_n_w25ac_rev3_kallsyms_symbol_name
+  r_rev_w25_acct::tests::defect_n_w25ac_rev4_ac_version_comment_stale
+  r_rev_w25_acct::tests::defect_n_w25ac_rev5_ac_etime_units_mislabeled
+  r_rev_w25_acct::tests::defect_n_w25ac_rev6_spin_window_comment_stale
+  r_rev_w25_acct::tests::defect_n_w25ac_rev7_runner_record_uncommitted
+  r_rev_w25_acct::tests::defect_n_w25ac_rev8_gates_looser_than_claims
+  r_rev_w25_acct::tests::defect_n_w25ac_rev9_unexercised_surface_unnamed
+
+Pre-existing failures (776 - 9 = 767 at head == 767 at base, same
+names): the integrator-owned census-drift class plus tcg-boot-smoke
+systemic billing red, identical on merged siblings -- nothing this
+lane touches. The 27-test delta (11321 -> 11348 total) is exactly
+this lane's pin file: 18 re-derivation pins green + 9 defect pins
+expected-red.

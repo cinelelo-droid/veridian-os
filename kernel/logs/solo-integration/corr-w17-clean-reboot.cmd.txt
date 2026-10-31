@@ -1,0 +1,166 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w17-clean-reboot
+           (corr head branched off origin/wave1/integration
+           tip 7e0538733 -- the rev-w17-clean-reboot merge, so
+           the defect pins ride this tree)
+BASE:      wave1/integration @7e0538733 (review merge; the
+           review examined merge-base of feat/w17-clean-reboot)
+BRANCH:    corr/w17-clean-reboot (lane corr-w17-clean-reboot)
+COMMITS:   (see git log corr/w17-clean-reboot)
+PR:        base wave1/integration, title
+           `corr-w17-clean-reboot: x3`
+VERDICT:   CLOSED -- all 3 findings of rev-w17-clean-reboot
+           (kernel/logs/rev-w17-clean-reboot/
+           REVIEW-W17-CLEAN-REBOOT.md, REVISE 0c/0M/2m/1n)
+           closed; the three `defect_*_w17cr_*` pins
+           (rev1/rev2/rev3) flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w17_clean_reboot.rs
+           and zero edits to the review doc's findings
+           (append-only corrective addendum: 3 CLOSED rows).
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs (F-1, test-domain):
+   * commit arm drain: inside `if w17r_pending {`'s commit
+     arm, after the `w17r commit n=` print -- seed IF=1 in
+     the about-to-be-discarded image
+     (`vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS)` then
+     `vcpu_reg_write(vcpu_cptr, VCPU_REG_RFLAGS,
+     pre_rfl | 0x200)` when clear), then drive at most
+     `W17R_DRAIN_EXITS` (=8) `vcpu_run` entries; each consume
+     pass lands at most one head slot and head + pending
+     latch + the 4-deep tail bound the queue at six vectors,
+     so the budget covers it with slack for non-consuming
+     exits. `w17r_drain` counts drive entries -- never a
+     claimed drain (the ABI exposes no inject clear and no
+     non-destructive occupancy read; a park that outlives
+     the bound crosses the re-author).
+   * defer arm + block comment rescoped: `w15_inj_in_flight`
+     defer orders only this leg's own door commits against
+     the re-author -- leg-local ordering, not a drain; the
+     block comment now says the drain clears
+     `staged_inject` / `staged_inject_tail` /
+     `pending_vector` parks into the boot that produced
+     them, best-effort.
+   * census: `w17r done:` gained `drain=<n>`; const
+     `W17R_DRAIN_EXITS` declared with the bound rationale.
+ - vmm_smoke/src/main.rs (F-3, test-domain): the probe-skip
+   gate is removed -- `w17r_payload_armed` deleted from
+   linux_leg.rs, `vm_inject_interrupt(vm_cptr, 0x40)` runs
+   unconditionally on every profile, the refused arm on
+   `vcpu_cptr` unchanged. Comment records the evidence:
+   `inject_demotable` / `inject_pending_demotable` admit an
+   exception-class commit over a parked ext-int head, so
+   the wedge's precondition is dead; the gate's residual
+   effect was dropping the contract probe's accepted-arm
+   coverage on the densest inject profile.
+ - TRACK-U-NATIVE-USERLAND.md (F-2): the
+   `| w17-clean-reboot |` row reads the committed log's
+   figures -- probe skip :12147, five accepted
+   `w16 inj v=0xe` reflects, starve bound :39694,
+   `exits=5090` (sha256 df5d6becf414..., 39,719 lines).
+   Plus the corr lane's END row `| corr-w17-clean-reboot |`
+   appended (653 `| ` rows).
+ - docs/tracku/W17_CLEAN_REBOOT.md: commit-machinery
+   section rewritten (defer = leg-local ordering; drain
+   mechanism + honest residual); "Fix" -> "Fix history"
+   names the gate removal + demote machinery +
+   unconditional arm; instruments gained
+   `W17R_DRAIN_EXITS` / `w17r_drain` / `drain=`;
+   discipline bullet updated.
+ - docs/tracku/W17_CLEAN_REBOOT_CORR.md: per-finding
+   closure + discipline + gates (this file's sibling).
+ - kernel/logs/rev-w17-clean-reboot/
+   REVIEW-W17-CLEAN-REBOOT.md: append-only
+   "## Corrective addendum (corr-w17-clean-reboot)" --
+   exactly 3 `CLOSED` occurrences post-marker + "Defect
+   pins:" paragraph naming the three pins + the
+   mechanism_verbatim_at_merge_tip expected-red note.
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert
+   `r_corr_w17_clean_reboot` + sorted ROWS insert
+   `| corr-w17-clean-reboot |` + END `pub mod` decl with
+   `Re-aim (corr-w17-clean-reboot)` comment.
+ - .gitignore: `!kernel/logs/corr-w17-clean-reboot/**/*.log`
+   negation (carrier log is leg-behavior evidence).
+ - kernel/tests/r01a-host/src/r_w17_clean_reboot.rs:
+   impl pin re-aims -- `probe_skip_gate_verbatim` rewritten
+   to assert the restored state (unconditional
+   `vm_inject_interrupt(vm_cptr, 0x40)`, accepted<refused
+   ordering, gate tokens absent from main + leg);
+   `docs_hold_mechanism` needle `w4_payload_armed` ->
+   `W17R_DRAIN_EXITS` + `inject_demotable`. Both carry
+   `Re-aim (corr-w17-clean-reboot)` tags.
+ - kernel/tests/r01a-host/src/r_corr_w17_clean_reboot.rs:
+   7 pin tests asserting the fixed state (commit-window
+   drain tokens + IF=1 seed + defer-before-commit kept;
+   bound >= six-vector queue depth + census field +
+   re-author never runs the vcpu; row figures re-derived
+   from the committed log; gate absent + accepted arm
+   restored + demote machinery verbatim; corr carrier log
+   wedge-free; defect pins verbatim + addendum CLOSED
+   count; bookkeeping).
+ - kernel/logs/corr-w17-clean-reboot/
+   carrier-release.host-smp1-m768.log: fresh carrier run off
+   this tree (leg behavior changed: drain + restored arm).
+
+FINDINGS CLOSED: F-W17CR-REV-1, F-W17CR-REV-2,
+F-W17CR-REV-3 (3 of 3; REVISE 0c/0M/2m/1n -> CLOSED).
+
+EXPECTED-RED (drift classes, not regressions):
+ - r_rev_w17_clean_reboot::tests::
+   mechanism_verbatim_at_merge_tip -- frozen review green
+   pin asserts the dropped gate's tokens verbatim
+   (`w17r_payload_armed` call in main.rs, helper in leg);
+   red BY DESIGN on this branch (F-3 removed the gate).
+   Flips back only by integrator re-aim.
+ - TRACK-U `| ` row census drift (rows now 653): sibling
+   pins whose stale literal counts absorb one increment of
+   this lane's END row + MODS/ROWS/END-decl growth --
+   integrator-owned recount class.
+ - sibling literal breaks pre-existing at base (verified at
+   HEAD): r_w15_halt_wake::same_door_consume_after_commit
+   anchors `vm_inject_interrupt` on a corr-w17-producer-
+   absence comment occurrence, not code;
+   r_w16_nohz_broadcast::defer_and_arm_mechanism_verbatim
+   pins pre-starvation-fix vmxrun.rs literals
+   (`ty != 2 || intst & 0b1000 == 0`,
+   `ty != 0 || regs.rflags & 0x200 != 0`) superseded by
+   merge 794f28019's deliverability shape.
+ - host-suite repo norm: ~419 pins red repo-wide at this
+   head (pre-existing class; none of this lane's pins adds
+   to it beyond the classes above).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216
+   R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+   <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+   -> 8595 passed; 419 failed; 19 ignored (EXPECTED-RED
+   above; all 3 defect_*_w17cr_* pins ok, 7/7
+   r_corr_w17_clean_reboot pins ok once this sidecar
+   exists, re-aimed impl pins ok).
+ - bash tools/check-abi-freeze.sh -> PASS (zero kernel/src
+   bytes on this lane).
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+   -> clean (17.48s).
+ - rustfmt +nightly-2026-09-02 --edition 2021 --check on
+   touched files -> own new file clean; pre-existing
+   drift (import ordering in linux_leg.rs, lib.rs)
+   left un-reformatted per convention.
+ - carrier run: tools/run-w3-linux-guest-r2.sh
+   --linux-guest-carrier --cpu host --smp 1 --memory 768
+   --release --run-root /tmp/corr-w17cr-run --log
+   kernel/logs/corr-w17-clean-reboot/
+   carrier-release.host-smp1-m768.log
+   -> completed through teardown ("exiting; teardown via
+   SYS_PROCESS_EXIT"), 85,331 lines. F-3 verified:
+   `vm_inject_interrupt accepted vector=0x40` fires
+   (:12152), `w16 inj v=0xe` reflects commit over the
+   parked 0x40 through the storm, no `probe skipped`
+   line, `w17r done: ... drain=0` census carries the
+   new field, reqs=0 matches the canonical profile.
+
+CARRIER LOG sha256
+8f7eb5963638a15446e5c8e21f9eb820cfc9f372a26331fa45586eeb51376a40
+kernel/logs/corr-w17-clean-reboot/carrier-release.host-smp1-m768.log
+census tail (:85329):
+`w17r done: reqs=0 kbd=0 cf9=0 triple=0 commit=0 defer=0
+ pending=0 script=0/90 drain=0`

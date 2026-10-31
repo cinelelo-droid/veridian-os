@@ -1,0 +1,59 @@
+=== vmm_smoke/src/linux_leg.rs at merge tip 5087c9bb0 (verbatim source slices) ===
+--- :4705-4726 the defer arm -- one counted exit, not a drain ---
+    while exits < con::MAX_CONSUMER_EXITS {
+        // W17 (clean-reboot): commit a latched reset request once
+        // the inject door is free -- a committed-but-undelivered
+        // vector belongs to the vCPU state the commit replaces, so
+        // the door drains on a counted exit first. The commit
+        // re-stages the authored pages, resets the legacy models,
+        // clears the leg's segment shadows, and re-authors the
+        // entry state; past the bound the doors go dead (the
+        // latched request drops uncommitted -- the honest bound
+        // for a reboot the model already granted once).
+        if w17r_pending {
+            if w15_inj_in_flight {
+                w17r_defer += 1;
+            } else if w17r_commit >= W17R_MAX_RESETS {
+                w17r_pending = false;
+            } else {
+                w17r_commit += 1;
+                print("[vmm_smoke] w17r reset commit n=");
+                print_u64(w17r_commit);
+                print(" @exits=");
+                print_u64(exits);
+                print("\n");
+--- :4993-4996 the flag clears on ANY counted exit's rip read ---
+                        w15_prev_kernel = w15_kernel;
+                    }
+                    w15_inj_in_flight = false;
+                }
+--- :5938-5944 the 8042 door arm (latched during the same service pass, AFTER the flag clear) ---
+                                // door.
+                                let v = p1 as u8;
+                                if v >= 0xF0 && v & 1 == 0 {
+                                    w17r_reqs += 1;
+                                    w17r_kbd += 1;
+                                    w17r_pending = true;
+                                    if w17r_req_log < 8 {
+--- :4865-4874 commit tail: script reset + re-author; no inject-state write exists in the block ---
+                // Re-feed the W17 script on the rebooted guest so the
+                // second boot issues its own `reboot -f` (latched,
+                // then dropped past the commit bound) and sysrq doors.
+                w17r_script_off = 0;
+                if !author_vcpu_entry(vcpu_cptr) {
+                    print("[vmm_smoke] w17r re-author failed\n");
+                    break;
+                }
+                print("[vmm_smoke] w17r re-authored: flat-32 entry\n");
+                w17r_pending = false;
+--- :2095-2096 + :2149-2156 author_vcpu_entry writes regs/sregs only (staged_inject/pending_vector untouched) ---
+fn author_vcpu_entry(vcpu_cptr: u64) -> bool {
+    let seg32 = [
+    for &(id, val) in [
+        (VCPU_REG_RIP, KERNEL_GPA as u64),
+        (VCPU_REG_RSI, ZPAGE_GPA as u64),
+        (VCPU_REG_RFLAGS, 2u64),
+        // The boot protocol provides no stack; the decompressor's
+        // 32-bit code makes calls, so seed one in the cmdline page's
+        // tail — the decompressed kernel authors its own later.
+        (VCPU_REG_RSP, 0x8FE0u64),

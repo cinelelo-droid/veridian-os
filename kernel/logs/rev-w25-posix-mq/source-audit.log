@@ -1,0 +1,115 @@
+# rev-w25-posix-mq -- source audit transcript
+# every check re-derived on this tree @1c243ad57
+
+## A. emit-then-check ordering (tools/linux-guest/src/w25-mq-init.c)
+-- opn: counted mark emits BEFORE `if (!ok_opn)` (F-1 evidence)
+21	        mqd2 = w25_mq_open("w25mq", O_RDWR, 0, 0);
+22	    ok_opn = mqd1 >= 0 && mqd2 >= 0;
+23	    w25_ln_str(&ln, "veridian-ldd guest: w25mq opn a=");
+24	    mq_ln_long(&ln, mqd1);
+25	    w25_ln_str(&ln, " b=");
+26	    mq_ln_long(&ln, mqd2);
+27	    w25_ln_str(&ln, " mx=4 ms=64");
+28	    w25_ln_flush(&ln);
+29	    if (!ok_opn) {
+210	        w25_mark("veridian-ldd guest: w25mq opn fail\n");
+211	        park();
+238:    w25_ln_str(&ln, "veridian-ldd guest: w25mq opn a=");
+244:    if (!ok_opn) {
+245:        w25_mark("veridian-ldd guest: w25mq opn fail\n");
+246:        park();
+499:    park();
+
+-- the only fail mark in the file is opn (verified: no other stage aborts)
+43: *   fail there; the bare key still queues under the same
+223:     * earlier generation would otherwise fail the O_EXCL. */
+245:        w25_mark("veridian-ldd guest: w25mq opn fail\n");
+
+## B. nfy rc attribution (F-6 evidence): rc= prints n0 (sigaction), not mq_notify r
+    r = w25_rt_sigaction(W25_SIGUSR1, act, 0);
+    n0 = r;
+    mq_sev_signal(&sev, W25_SIGUSR1, 0x5157);
+    r = w25_mq_notify((int)mqd1, &sev);
+    if (n0 == 0 && r == 0) {
+    w25_ln_str(&ln, "veridian-ldd guest: w25mq nfy rc=");
+    mq_ln_long(&ln, n0);
+    w25_ln_str(&ln, " sg=");
+
+## C. getattr comment-vs-code (F-5 evidence): mqd1 only
+ *   queue under two descriptors, per-description O_NONBLOCK.
+ *   mq_getsetattr reports the creation shape on both (curmsgs
+ *   empty, maxmsg/msgsize verbatim, flags differ by
+ *   description).
+    /* --- getattr: the creation shape on both descriptions --- */
+    r = w25_mq_getsetattr((int)mqd1, 0, &oattr);
+    ok_att = r == 0 && oattr.mq_maxmsg == 4 &&
+getsetattr call sites: 1
+250:    r = w25_mq_getsetattr((int)mqd1, 0, &oattr);
+
+## D. doc/sidecar claims under audit
+95:only abort-capable stage and carries the `opn fail` exclusion so an
+96:abort mark can never count as its stage) and prints
+17:          (hush mark, uncounted -- interleave garbled the
+18:          printk-mute mark itself before printk-mute landed.
+1247:| w25-posix-mq | `feat/w25-posix-mq` | `w25-posix-mq: x1` | `docs/tracku/W25_POSIX_MQ.md` -- the FIRST POSIX message-queue e2e in the guest: w25-fd-notify proved kernel-object fd read-outs (timerfd/eventfd/signalfd) and w25-signal-delivery the raw signal path, but the mqueue IPC namespace -- a named kernel object carrying sized PRIORITIZED messages, per-description O_NONBLOCK, the one-shot notification registration consumed on delivery, descriptor semantics surviving fork + mq_unlink -- was never exercised. Persona (`tools/linux-guest/src/w25-mq-init.c`, -nostdlib static init, lane-local door `w25-mq-uart.h` over shared `w25-proc-uart.h`; pack `tools/linux-guest/pack-w25-mq-initramfs.sh` writes a standalone initramfs with NO disk.img -- mqueue needs no mounted fs) mints `/w25mq` via `mq_open(O_RDWR|O_CREAT|O_EXCL|O_NONBLOCK, 0600, {maxmsg=4, msgsize=64})` = mqd1, re-opens the same name `O_RDWR` (no CREATE) = mqd2 the BLOCKING description, `mq_getsetattr` reads the creation shape back (fl=nonblock, mx=4, ms=64, cur=0), timedreceive on the empty nonblock mqd1 -> -EAGAIN, sends "a"@5 "b"@30 "c"@0 then "d"@7 fills 4/4 and "e"@9 -> -EAGAIN (full), the drain reads 30,7,5,0 -- PRIORITY order not send order; `rt_sigaction(SIGUSR1, SA_SIGINFO|SA_RESTORER)` + `mq_notify` arms the one-shot: empty->nonempty send fires si_signo=10 si_code=SI_MESGQ=-3 (f1=1), a second send after drain does NOT fire (registration consumed, f2=1), a re-arm fires again (f3=2); timedreceive on the empty BLOCKING mqd2 with an abs CLOCK_REALTIME +300ms deadline -> -ETIMEDOUT with the CLOCK_MONOTONIC window measured (a real timeout, not an instant -EAGAIN); fork: the pre-fork "P"@7 lands on the child via its inherited mqd1 and the child replies "K7"@9 on inherited mqd2 + exit 7, reaped; `mq_unlink` rc=0 retires the name under live descriptors and a no-create mq_open -> -ENOENT. Verdict FIXED: `w25mq all opn=1 att=1 ega=1 snd=1 ful=1 rcv=1 nfy=1 tmo=1 inh=1 unl=1 ok=1`; census `w25mq done: ini=1 opn=1 att=1 ega=1 snd=1 ful=1 rcv=1 nfy=1 tmo=1 inh=1 unl=1 all=1`. | host pins `kernel/tests/r01a-host/src/r_w25_posix_mq.rs` (+`pub mod r_w25_posix_mq;` at lib.rs END, sorted MODS insert after `r_w25_mount_fs` + sorted ROWS insert after `| w25-mount-fs-rev |`) -- machinery (12 decls, 12 scans x2 sites, `opn fail` exclusion x2 on the only abort-capable stage, done print strictly after `w25in done: ini=`)/wired (persona chain + uart door nrs 240/241/242/243/244/245 + 228/13/15 + attr/sigevent layouts + O_CREAT/O_EXCL + errno set)/carrier-needles + wire order (init < opn < att < ega < snd < ful < rcv < nfy < tmo < inh < unl < all < census) + field-exact (ega rc=-11, ful s5=-11, rcv prios 30/7/5/0, nfy sg=10 cd=-3 f1/f2/f3=1/1/2, tmo rc=-110 window-bounded, inh xst=7 rp=9 cp=K7, unl u=0 nx=-2, all ok=1) + census recount + stage_span re-aim + docs/sidecar/bookkeeping; 8 tests | Re-aim (w25-posix-mq): TRACK-U +1 END row; lib.rs x3 (sorted MODS/ROWS + END decl append) + loader arm `5_260 held` live recount (stage_span re-aim rode the limit line's inline chain; zero line growth); `.gitignore` +2 negations `!kernel/logs/w25-posix-mq/**/*.{log,txt}`; `init/src/loader.rs` stage_span `limit: 4036 -> 4037` + provenance (this lane's twelve w25mq census arms + `w25mq done` print grew the FEATURED union ELF's first PT_LOAD one page: 132 PT_LOAD (107+14+11), demand 149, band 3888..4037 inside fence headroom 4037..4096); `vmm_smoke/src/linux_leg.rs` w25mq census machinery (test domain): 12 counters + THR-arm scans + tail-flush mirror + `w25mq done` print after the w25in block; `tools/linux-guest/src/{w25-mq-init.c,w25-mq-uart.h}` + `tools/linux-guest/pack-w25-mq-initramfs.sh` -- ZERO kernel/src/shared/libveridian bytes, init touched only at the loader.rs re-aim | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib` (paired base-vs-HEAD FAILED-set comm diff) + `bash tools/check-abi-freeze.sh` + `cargo build -p vmm_smoke --features w22-virtio-console` + gcc persona rebuild + US-ASCII -- verbatim tails + gate records in `kernel/logs/solo-integration/w25-posix-mq.cmd.txt`; carrier `kernel/logs/w25-posix-mq/carrier-release.host-smp1-m768.log`; PR base wave1/integration |
+
+## E. merge heal defects (authored at 1c243ad57)
+-- F-2: defect_m_am32_1 contradictory needles
+        assert_eq!(
+            loader.matches("limit: 4038").count(),
+            1,
+            "m-AM32-1: stage_span limit: 4036 census != 1 \
+             (the heal keeps exactly one surviving limit row)"
+        );
+        assert!(
+            !loader.contains("limit: 4038"),
+            "m-AM32-1: stale base-side limit: 4035 row present"
+        );
+-- F-7a: rev-sysv-shm :32 comment pairs 4037 with demand 150
+//! (union `limit: 4037`, demand 150, band 3888..4037).
+-- F-7b: audit32 :651 comment pairs 131 PT_LOAD with demand 150
+        // Re-aim (integrator): 4035 -> 4036 with the w25-inotify
+        // union (FEATURED demand 150 = 131 PT_LOAD 106+14+11);
+        // stale-side needle advances to the last merged literal
+-- lane side (ac9f74145) carried the correct stale-side shape:
+655:            loader.matches("limit: 4036").count(),
+657:            "m-AM32-1: stage_span limit: 4036 census != 1 \
+661:            !loader.contains("limit: 4035"),
+662:            "m-AM32-1: stale base-side limit: 4035 row present"
+
+## F. gcc gate re-run -- real -Os compile emits exactly the 6 shared-header warnings
+6
+0
+
+## G. merge scope -- git diff --name-only 1c243ad57^1..1c243ad57
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_POSIX_MQ.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-posix-mq.cmd.txt
+kernel/logs/w25-posix-mq/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-posix-mq/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_audit_merge32.rs
+kernel/tests/r01a-host/src/r_corr_w25_fd_notify.rs
+kernel/tests/r01a-host/src/r_corr_w25_fifo_pipe.rs
+kernel/tests/r01a-host/src/r_rev_w25_epoll.rs
+kernel/tests/r01a-host/src/r_rev_w25_fd_notify.rs
+kernel/tests/r01a-host/src/r_rev_w25_fifo_pipe.rs
+kernel/tests/r01a-host/src/r_rev_w25_sysv_shm.rs
+kernel/tests/r01a-host/src/r_w25_epoll.rs
+kernel/tests/r01a-host/src/r_w25_fcntl_lock.rs
+kernel/tests/r01a-host/src/r_w25_fd_notify.rs
+kernel/tests/r01a-host/src/r_w25_fifo_pipe.rs
+kernel/tests/r01a-host/src/r_w25_inotify.rs
+kernel/tests/r01a-host/src/r_w25_posix_mq.rs
+kernel/tests/r01a-host/src/r_w25_pthread.rs
+kernel/tests/r01a-host/src/r_w25_sysv_shm.rs
+tools/linux-guest/pack-w25-mq-initramfs.sh
+tools/linux-guest/src/w25-mq-init.c
+tools/linux-guest/src/w25-mq-uart.h
+vmm_smoke/src/linux_leg.rs
+
+## H. persona rebuild -- byte-identical to sidecar records
+0b0071cf4fcb61f441a592da576ce3c5abb8124c5123e7923e4ba3eee822910c  target/w25-mq-initramfs/init
+d78469df8e34e05696a0d7676340e7779dfb42fc7f6ef158c35d8306f1a14f6d  /tmp/w25mq-initramfs.cpio

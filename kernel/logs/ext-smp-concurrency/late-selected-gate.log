@@ -1,0 +1,10 @@
+Paired selected late modules; all six changed modules; 32MiB stack; one thread; NOT a whole-suite claim.
+BASE ce49b875d594df5042b995a67f7e7cf708ab1685, clean detached worktree.
+CURRENT implementation working tree; original-base and final integration pairs retained separately.
+base=late-selected-base.log SHA256=45a7d07e52cb991128dfaad7d4b766508999660f75e2734bbc6b6a8f7f52a886
+head=late-selected-current.log SHA256=cdbf6758a0a88bcf7b2de2b7824587d377d51915f1582961a6a2351fa42c6c5a
+BASE passed/failed/ignored=(67, 7, 0); CURRENT=(67, 7, 0)
+inherited-red=7 newly-red=0 newly-green=0 added-tests=0
+Every new failure is classified below, with its actual assertion output.
+Original pins are preserved; green semantic products do not imply the whole suite is green.
+PASS: selected-module census, every newly-red classified, no removed tests, every added test green

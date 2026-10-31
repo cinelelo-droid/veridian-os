@@ -1,0 +1,92 @@
+# rev-w25-process-lifecycle source audit -- hostile re-derivation
+# audited: tools/linux-guest/src/w25-proc-{init,exit,hold}.c + w25-proc-uart.h + pack-w25-proc-initramfs.sh + vmm_smoke/src/linux_leg.rs + init/src/loader.rs
+
+## syscall numbers (w25-proc-uart.h) vs x86_64 table
+116:#define W25_SYS_read       0
+117:#define W25_SYS_write      1
+118:#define W25_SYS_open       2
+119:#define W25_SYS_close      3
+120:#define W25_SYS_ioctl      16
+121:#define W25_SYS_pipe       22
+122:#define W25_SYS_dup2       33
+123:#define W25_SYS_pause      34
+124:#define W25_SYS_nanosleep  35
+125:#define W25_SYS_getpid     39
+126:#define W25_SYS_fork       57
+127:#define W25_SYS_execve     59
+128:#define W25_SYS_wait4      61
+129:#define W25_SYS_getppid    110
+130:#define W25_SYS_mount      165
+131:#define W25_SYS_ioperm     173
+132:#define W25_SYS_exit_group 231
+-- fork=57 execve=59 wait4=61 exit_group=231 getpid=39 getppid=110 pipe=22 dup2=33 pause=34: all match the x86_64 syscall table
+
+## parent decode (w25-proc-init.c)
+172:    w0 = w25_wait4(c, &st, WNOHANG);
+188:    w = w25_wait4(c, &st, 0);
+190:        int exited = (w > 0 && (st & 0x7f) == 0);
+191:        int xst = exited ? ((st >> 8) & 0xff) : 0;
+196:        w25_ln_str(&ln, " exited=");
+197:        w25_ln_u32(&ln, (unsigned long)exited);
+198:        w25_ln_str(&ln, " xst=");
+199:        w25_ln_u32(&ln, (unsigned long)xst);
+201:        ok = (w == c) && exited && xst == 42;
+245:    w25_ln_str(&ln, " xst=42 ok=");
+
+## exec targets are DISTINCT binaries
+156:        w25_execve("/bin/w25exit", exit_argv, envp);
+159:        w25_mark("veridian-ldd guest: w25pc exec miss\n");
+219:        w25_execve("/bin/w25hold", hold_argv, envp);
+220:        w25_mark("veridian-ldd guest: w25ph exec miss\n");
+27:gcc $CFLAGS -o "$work/init" "$root/tools/linux-guest/src/w25-proc-init.c"
+28:gcc $CFLAGS -o "$work/bin/w25exit" "$root/tools/linux-guest/src/w25-proc-exit.c"
+29:gcc $CFLAGS -o "$work/bin/w25hold" "$root/tools/linux-guest/src/w25-proc-hold.c"
+
+## w25pc/w25ph marker strings absent from /init source
+39: * observed verbatim: `w25pl fork rc=` and `w25pc exec pid=`
+
+## leg census arms (vmm_smoke/src/linux_leg.rs)
+                                        if uart.line(n).contains("w25pl ") {
+                                            w25p_pl += 1;
+                                        }
+                                        if uart.line(n).contains("w25pc ") {
+                                            w25p_pc += 1;
+                                            if uart.line(n).contains("w25pc exit") {
+                                                w25p_cx += 1;
+                                            }
+                                        }
+                                        if uart.line(n).contains("w25ph ") {
+                                            w25p_ph += 1;
+                                        }
+        if uart.line(uart.pending()).contains("w25pl ") {
+            w25p_pl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pc ") {
+            w25p_pc += 1;
+            if uart.line(uart.pending()).contains("w25pc exit") {
+                w25p_cx += 1;
+            }
+        }
+        if uart.line(uart.pending()).contains("w25ph ") {
+            w25p_ph += 1;
+        }
+
+## loader bound order: ELF-span check precedes payload staging
+2561:        // union ELF's staging demand re-measured on the built ELF
+2622:        // loader's own denial line names it ("staging demand 133
+3054:        // staging demand is 600..642 (38 ELF pages + 4 stack + DDENV =
+3496:        print("[loader] payload window over radix-12 bound\n");
+3910:    if !claim_span::stage_demand_fits(spec.stage_span, stage_demand) {
+3911:        print("[loader] staging demand ");
+
+## the done-line xst literal
+245:    w25_ln_str(&ln, " xst=42 ok=");
+
+## error clamps (rc prints 0 on error)
+84:        w25_ln_u32(ln, pw < 0 ? 0 : (unsigned long)pw);
+174:    w25_ln_u32(&ln, w0 < 0 ? 0 : (unsigned long)w0);
+193:        w25_ln_u32(&ln, w < 0 ? 0 : (unsigned long)w);
+224:    w25_ln_u32(&ln, h < 0 ? 0 : (unsigned long)h);
+226:    w25_ln_u32(&ln, h < 0 ? 0 : (unsigned long)h);
+242:    w25_ln_u32(&ln, w < 0 ? 0 : (unsigned long)w);
+244:    w25_ln_u32(&ln, h < 0 ? 0 : (unsigned long)h);

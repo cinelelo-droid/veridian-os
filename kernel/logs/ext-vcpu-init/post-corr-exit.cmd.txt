@@ -1,0 +1,45 @@
+TIMESTAMP: 2026-10-04T15:48:45Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: 6841cad71058ef0b730e1108a8c14ca8e3db46ff
+SOURCE_HEAD: baad99855ba027326d2453e92f9e262ae6110d14
+PREVIOUS_HEAD: f123f61558b80823d36e51101f4017178419186d
+BRANCH: feat/ext-vcpu-init
+HOST_CWD: /tmp
+HOST_COMMAND: RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree>
+cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+BASE_WORKTREE: /home/ubuntu/repos/veridian-os-vcpu-init-shell-base
+HEAD_WORKTREE: /home/ubuntu/repos/veridian-os
+BASE_RESULT: FAILED. 9786 passed; 650 failed; 19 ignored
+HEAD_RESULT: FAILED. 9771 passed; 672 failed; 19 ignored
+PAIR: 23 added; 1 healed; 649 shared. All previous 22 added persist;
+new corr_scope_zero_production_bytes rejects authorized row-94 files.
+All six untouched exit-freeze defect pins pass on base and head through
+incoming claim-surface corrections; other shared/healed sets unchanged.
+Audit-31 census expects 797 versus base 806/head 807. No pin edits.
+FOCUSED: INIT 7/0, SMP 10/1, VMCS 4/1; corr-exit-freeze 8/1 (scope only).
+FORMAL: fixed witness 512; guards 24576; delivery 10268/726876;
+merged locks 513/1373; target locks 105/170; lifecycle 613/3404;
+VMCS state 2278/19532; prior products pass; zero VMCS violations.
+SOURCE_EQ: kernel/shared/libveridian/VMM/init/personas/runner and
+INIT/VMCS engines/prior assertion bodies unchanged from PREVIOUS_HEAD.
+Incoming corrections, pins, receipts and addendum equal integration.
+Incoming impl row/sidecar corrections preserved; own row/decl at END.
+FORMAT: bash kernel/logs/ext-vcpu-init/check-format.sh; PASS.
+KERNEL: cargo check -p veridian-kernel --target x86_64-unknown-none; PASS.
+FEATURES: same --features acpi,hypervisor-vmx,hypervisor-svm; PASS.
+VMM: cargo check -p vmm_smoke --target x86_64-unknown-none
+--features ext-smp-ipi and --features ext-smp-ipi,w22-virtio-console; PASS.
+W25_BUILD: VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p vmm_smoke
+--target x86_64-unknown-none --release --features w22-virtio-console; PASS.
+CLIPPY: cargo clippy -p veridian-kernel --target x86_64-unknown-none;
+FAIL on both sides: shared/src/sched_gate.rs:21 redundant_comparisons.
+FREEZE: bash tools/check-abi-freeze.sh; FAIL on both sides:
+lost immutable marker ee1cbf3a. No guard/record repair or push performed.
+CARRIER: no new run for this claim/pin-only union; byte-identical runtime
+sources preserve post-inject-carrier.log's source bound c1ebd51a9.
+That receipt observes target discard/WaitSipi/release/AP restart and exit128;
+wrapper 124 at 2026-10-04T15:31:48Z, no final census/terminal/AP256/probe.
+No completed-carrier, AP userspace, AMD or teardown-probe runtime claim.
+NORMALIZATION: new authored receipts ASCII//TRANSLIT, CRLF/trailing blank
+and EOF blank removal; raw hashes retained; incoming/previous logs intact.
+PUBLICATION: blocked; freeze PASS required before push.

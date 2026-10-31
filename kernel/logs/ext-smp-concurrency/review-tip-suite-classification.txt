@@ -1,0 +1,155 @@
+Paired complete host suites; 32MiB Rust stack; one test thread; no filters.
+BASE 744e8ff1414d41863633cc25f8073be3aad43a53, clean detached worktree.
+CURRENT implementation working tree; original-base and final integration pairs retained separately.
+base=suite-review-tip-base.log SHA256=92dbefbb8103420fdbd854bf736ff07fbde61b47a1d833519af27659615e4b98
+head=suite-review-tip-current.log SHA256=c0f88fa6de4fbdc8214feb16e738a27e49b36fddc8e916890c11f77e576ec105
+BASE passed/failed/ignored=(10656, 819, 19); CURRENT=(10644, 839, 19)
+inherited-red=819 newly-red=20 newly-green=0 added-tests=8
+Every new failure is classified below, with its actual assertion output.
+Original pins are preserved; green semantic products do not imply the whole suite is green.
+
+r29_4::tests::nrips_precondition_precedes_guest_state
+CLASS: Exact `if result.is_ok() {` needle: the success guard now also excludes invalid native entry results. NRIPS/NP gates still precede state access; failed entry claims roll back and do not publish currency.
+ACTUAL ASSERTION:
+thread 'r29_4::tests::nrips_precondition_precedes_guest_state' (2144) panicked at src/r29_4.rs:310:9:
+VcpuObject::run lost the result.is_ok() currency guard
+
+r29_7::tests::every_guest_efer_writer_keeps_svme_pin
+CLASS: Lexical writer census: the new sreg-to-setter delegation is not a literal OR at its call site. F-SMPC-1 fixed-state execution and 5126 SVM cases prove the live setter preserves SVME.
+ACTUAL ASSERTION:
+thread 'r29_7::tests::every_guest_efer_writer_keeps_svme_pin' (2163) panicked at src/r29_7.rs:98:9:
+assertion `left == right` failed: a new `set_guest_efer` call site appeared — audit it for the SVME class (expected every writer to arm or inherit it)
+  left: 2
+ right: 1
+
+r30_6::tests::currency_records_stay_behind_the_is_ok_gate
+CLASS: Exact success-gate spelling changed to `result.is_ok() && completed_guest_exit`; its extra condition prevents invalid entry results from publishing CPU currency or clearing an HLT fence.
+ACTUAL ASSERTION:
+thread 'r30_6::tests::currency_records_stay_behind_the_is_ok_gate' (2213) panicked at src/r30_6.rs:182:51:
+is_ok gate missing
+
+r41_1::tests::injection_staged_vs_live
+CLASS: Old tuple-assignment needle expected pending=None to write V_IRQ=0. F-SMPC-4 proves that cleared an already armed sibling event; the corrected conditional preserves it.
+ACTUAL ASSERTION:
+thread 'r41_1::tests::injection_staged_vs_live' (2959) panicked at src/r41_1.rs:692:9:
+vm.rs lost the per-entry V_IRQ write
+
+r41_1::tests::run_gate_asymmetry
+CLASS: Exact success-gate spelling changed; target latch/gate ownership is preserved and failed native entries are now excluded from currency publication.
+ACTUAL ASSERTION:
+thread 'r41_1::tests::run_gate_asymmetry' (2966) panicked at src/r41_1.rs:630:9:
+run lost the currency-record success gate
+
+r_class_audit3::tests::c3a_drop_callsite_census_exact
+CLASS: Exact old drop() call-site set omits the new bus-guard release before RIP emulation. Target latch remains held; claim Drop separately returns uncommitted events to their owner.
+ACTUAL ASSERTION:
+thread 'r_class_audit3::tests::c3a_drop_callsite_census_exact' (7007) panicked at src/r_class_audit3.rs:301:9:
+new drop() callsites outside the pinned set: {"kernel/src/vm/guest_apic_runtime.rs": 1}
+
+r_corr_w17_producer_absence::tests::corr_rev1_model_64bit_replies_verbatim
+CLASS: Old EFER read needle names the cached userspace value. The opt-in lane reads captured guest EFER and preserves LMA on writes; the old cached-value arm remains under cfg(not(feature)).
+ACTUAL ASSERTION:
+thread 'r_corr_w17_producer_absence::tests::corr_rev1_model_64bit_replies_verbatim' (7649) panicked at src/r_corr_w17_producer_absence.rs:131:13:
+leg kind arm lost con::MsrWrite::Efer => efer,
+
+r_rev_w13_guest_oom::tests::halt_semantics_from_code_and_log
+CLASS: The old 4000-byte HLT-arm window no longer reaches the unchanged legacy halt_streak>=48 bound after the feature's HLT-fence early continue. New lane polls both parked targets without counting false backend exits.
+ACTUAL ASSERTION:
+thread 'r_rev_w13_guest_oom::tests::halt_semantics_from_code_and_log' (14553) panicked at src/r_rev_w13_guest_oom.rs:446:9:
+the only halt-leg bound is the 48-exit streak
+
+r_rev_w14_console_echo::tests::census_shape_sites_and_ordering_rederived
+CLASS: Fixed byte window around the common HLT latch moved when the opt-in HLT early continue was inserted. Legacy latch/census order is retained below the feature block.
+ACTUAL ASSERTION:
+thread 'r_rev_w14_console_echo::tests::census_shape_sites_and_ordering_rederived' (14638) panicked at src/r_rev_w14_console_echo.rs:271:9:
+sibling-pinned latch window intact
+
+r_rev_w14_userfault_thread7::tests::fault_site_entry_chain_rederived
+CLASS: Fixed byte window around the HLT latch moved; the unchanged legacy census remains inside that latch below the opt-in concurrency branch.
+ACTUAL ASSERTION:
+thread 'r_rev_w14_userfault_thread7::tests::fault_site_entry_chain_rederived' (14657) panicked at src/r_rev_w14_userfault_thread7.rs:171:9:
+census inside the latch
+
+r_rev_w15_init_runs::tests::zero_production_bytes_rederived
+CLASS: Historical read-only review scope pin rejects kernel/src/arch/x86_64/svm.rs. The current goal explicitly grants kernel implementation; F-SMPC-1..4 have live fixed-state and base expected-red witnesses. This assertion is a zero-production-path rule, not an ABI manifest comparison; the 74-transition ABI gate passes. The old pin stays intact.
+ACTUAL ASSERTION:
+thread 'r_rev_w15_init_runs::tests::zero_production_bytes_rederived' (14774) panicked at src/r_rev_w15_init_runs.rs:346:13:
+production byte touched: kernel/src/arch/x86_64/svm.rs
+
+r_vmm_audit1::tests::f_vmm_1_8_table_mut_direct_map_deref
+CLASS: Historical needle demands INTR/NMI writes to MISC2. F-SMPC-2 executes the live RMW at the architecturally correct MISC1 0x0c and checks MISC2 preservation.
+ACTUAL ASSERTION:
+thread 'r_vmm_audit1::tests::f_vmm_1_8_table_mut_direct_map_deref' (25015) panicked at src/r_vmm_audit1.rs:441:9:
+assertion failed: svm2.contains("self.write_u32(VMCB_CONTROL_INTERCEPT_MISC2,")
+
+r_vmm_corr::tests::f_vmm_1_8_safety_docs_and_owned_bits_rmw
+CLASS: Historical needle demands an INTR/NMI MISC2 read. Live MISC1 RMW preserves other bits, tested over 4096 palettes and the base expected-red witness.
+ACTUAL ASSERTION:
+thread 'r_vmm_corr::tests::f_vmm_1_8_safety_docs_and_owned_bits_rmw' (25030) panicked at src/r_vmm_corr.rs:451:9:
+assertion failed: svm.contains("letmisc2=self.read_u32(VMCB_CONTROL_INTERCEPT_MISC2)?;")
+
+r_vmm_rev1::tests::minors_and_notes_needles_verified
+CLASS: Historical MISC2 expression needle is invalid after the real F-SMPC-2 intercept-word correction; fixed-state semantic successor passes.
+ACTUAL ASSERTION:
+thread 'r_vmm_rev1::tests::minors_and_notes_needles_verified' (25037) panicked at src/r_vmm_rev1.rs:276:9:
+assertion failed: svm.contains("(misc2&!INTR_MISC2_INTERCEPTS)|INTR_MISC2_INTERCEPTS")
+
+r_w14_console_echo::tests::halt_arm_census_ordering
+CLASS: Old 400-byte latch window no longer reaches the unchanged legacy census; feature HLT polling is an earlier separate branch.
+ACTUAL ASSERTION:
+thread 'r_w14_console_echo::tests::halt_arm_census_ordering' (25238) panicked at src/r_w14_console_echo.rs:211:9:
+the pinned 400-byte latch window still names the census
+
+r_w25_dns_resolve::tests::scope_zero_frozen_bytes
+CLASS: That userspace lane's scope gate requires zero changed kernel paths and names the seven authorized kernel implementation files in this lane. No shared scalar ABI or manifest byte changed: ABI freeze passes all 74 transitions. The current goal explicitly grants kernel implementation, so this is a scope-policy conflict; the original assertion is preserved.
+ACTUAL ASSERTION:
+thread 'r_w25_dns_resolve::tests::scope_zero_frozen_bytes' (25847) panicked at src/r_w25_dns_resolve.rs:487:9:
+production bytes changed under the frozen surface: kernel/src/arch/x86_64/svm.rs
+kernel/src/arch/x86_64/vmxrun.rs
+kernel/src/cap/space.rs
+kernel/src/guest_apic.rs
+kernel/src/main.rs
+kernel/src/vm.rs
+kernel/src/vm/guest_apic_runtime.rs
+
+r_w25_exit_freeze::tests::enter_marker_and_snapshot_wired
+CLASS: Exact adjacency needle is displaced by the opt-in deferred-AP exit dispatch between the legacy enter debug mark and common match. AP replies use the AP capability without a second native entry; hardware census owns source attribution.
+ACTUAL ASSERTION:
+thread 'r_w25_exit_freeze::tests::enter_marker_and_snapshot_wired' (25868) panicked at src/r_w25_exit_freeze.rs:86:9:
+enter marker must sit immediately before the vcpu_run match
+
+r_w25_rlimit_rusage::tests::scope_zero_frozen_bytes
+CLASS: That userspace lane's scope gate requires zero changed kernel paths and names the seven authorized kernel implementation files in this lane. No shared scalar ABI or manifest byte changed: ABI freeze passes all 74 transitions. The current goal explicitly grants kernel implementation, so this is a scope-policy conflict; the original assertion is preserved.
+ACTUAL ASSERTION:
+thread 'r_w25_rlimit_rusage::tests::scope_zero_frozen_bytes' (26003) panicked at src/r_w25_rlimit_rusage.rs:717:9:
+production bytes changed under the frozen surface: kernel/src/arch/x86_64/svm.rs
+kernel/src/arch/x86_64/vmxrun.rs
+kernel/src/cap/space.rs
+kernel/src/guest_apic.rs
+kernel/src/main.rs
+kernel/src/vm.rs
+kernel/src/vm/guest_apic_runtime.rs
+
+r_w25_tcp_listen::tests::scope_zero_frozen_bytes
+CLASS: That userspace lane's scope gate requires zero changed kernel paths and names the seven authorized kernel implementation files in this lane. No shared scalar ABI or manifest byte changed: ABI freeze passes all 74 transitions. The current goal explicitly grants kernel implementation, so this is a scope-policy conflict; the original assertion is preserved.
+ACTUAL ASSERTION:
+thread 'r_w25_tcp_listen::tests::scope_zero_frozen_bytes' (26088) panicked at src/r_w25_tcp_listen.rs:410:9:
+production bytes changed under the frozen surface: kernel/src/arch/x86_64/svm.rs
+kernel/src/arch/x86_64/vmxrun.rs
+kernel/src/cap/space.rs
+kernel/src/guest_apic.rs
+kernel/src/main.rs
+kernel/src/vm.rs
+kernel/src/vm/guest_apic_runtime.rs
+
+r_w25_udp_datagram::tests::scope_zero_frozen_bytes
+CLASS: That userspace lane's scope gate requires zero changed kernel paths and names the seven authorized kernel implementation files in this lane. No shared scalar ABI or manifest byte changed: ABI freeze passes all 74 transitions. The current goal explicitly grants kernel implementation, so this is a scope-policy conflict; the original assertion is preserved.
+ACTUAL ASSERTION:
+thread 'r_w25_udp_datagram::tests::scope_zero_frozen_bytes' (26100) panicked at src/r_w25_udp_datagram.rs:385:9:
+production bytes changed under the frozen surface: kernel/src/arch/x86_64/svm.rs
+kernel/src/arch/x86_64/vmxrun.rs
+kernel/src/cap/space.rs
+kernel/src/guest_apic.rs
+kernel/src/main.rs
+kernel/src/vm.rs
+kernel/src/vm/guest_apic_runtime.rs

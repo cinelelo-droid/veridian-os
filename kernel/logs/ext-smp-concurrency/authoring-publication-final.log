@@ -1,0 +1,2 @@
+committed-verbatim=kernel/logs/ext-smp-concurrency/svm-exclusive-carrier.log SHA256=b1de7b2da2ca693a23bac83e805faee54176132869a7ded116870bfe17e7c94d
+PASS: 26 authored file deltas ASCII; proof/sidecar ASCII; frozen surfaces and integrated loader unchanged; committed carrier bytes identical

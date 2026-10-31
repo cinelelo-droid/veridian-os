@@ -1,0 +1,240 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree (/tmp/wt-corr-head detached HEAD) for the
+           paired head run; this worktree for the static gates.
+BASE:      wave1/integration @d7777a35a (the tip carrying the
+           rev-w25-mount-fs merge; paired base ran detached on
+           it, sorted FAILED list committed at
+           kernel/logs/corr-w25-mount-fs/base-failed.txt)
+BRANCH:    corr/w25-mount-fs (lane corr-w25-mount-fs)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title `corr-w25-mount-fs: x2`
+VERDICT:   all four defect pins green by real change -- every
+           re-anchor in the rev pin file was satisfiable, so no
+           pin-shape caveat class is owed:
+
+           defect_m_w25mf_rev1_sidecar_pairdiff_reconciles ->
+             GREEN (the corrected SECOND PASS block's claim
+             satisfies the fail-set identity: 5 - 0 == 667 - 662).
+           defect_n_w25mf_rev2_teardown_line_cite ->
+             GREEN (the cite names the carrier's real last line
+             :109894; the :109897 cite is gone).
+           defect_n_w25mf_rev3_mnt_mark_literal_fields ->
+             GREEN (the `dev=vda1 fstype=ext4 ro=1` emit literal
+             is gone; the tuple is parsed off the kernel's own
+             /proc/mounts row before the mark prints).
+           defect_n_w25mf_rev4_image_fsck_nits ->
+             GREEN (the pack writer emits padding/ reserve/
+             e2fsck-clean metadata; e2fsck -fn RC=0 on the
+             writer's own image).
+
+SCOPE:     tools/linux-guest/src/w25-mount-init.c (F-REV-3:
+           the mnt mark's tuple is measured off the kernel's own
+           matched /proc/mounts row -- slurp moved before the
+           emit, `mf_ln_span` helper, /dev/ prefix strip, ro
+           decoded from the flags token); tools/linux-guest/
+           pack-w25-mount-initramfs.sh (F-REV-4: block bitmap
+           marks bits 0..20 = blocks 1..21 under bit i <->
+           block i+1 for first_data_block=1, block 0 the boot
+           reserve outside the bitmap inside the used total;
+           both bitmaps' out-of-range tail padding set);
+           kernel/logs/solo-integration/w25-mount-fs.cmd.txt
+           (F-REV-1: SECOND PASS totals/claim/name-lists
+           corrected in place with labeled-correction
+           provenance; F-REV-2: teardown cite :109894);
+           docs/reviews/REVIEW-W25-MOUNT-FS.md (append-only
+           corrective addendum); kernel/tests/r01a-host/src/
+           lib.rs (sorted MODS + sorted ROWS + END decl);
+           TRACK-U-NATIVE-USERLAND.md (+1 END row);
+           docs/tracku/CORR_W25_MOUNT_FS.md; kernel/tests/
+           r01a-host/src/r_corr_w25_mount_fs.rs; this sidecar;
+           kernel/logs/corr-w25-mount-fs/ gate logs + re-derived
+           rev1 repro lists; .gitignore +2 negations.
+           ZERO kernel/src/shared/init/libveridian/vmm_smoke
+           bytes. ZERO edits to r_rev_w25_mount_fs.rs defect_*
+           assertions and zero edits to the review doc's
+           findings. The frozen carrier
+           kernel/logs/w25-mount-fs/
+           carrier-release.host-smp1-m768.log is untouched --
+           its sha256
+           57a3ef9b7797fc338161ce11d8e1df172273578565df92f158
+           1dcfa8b25a9fee + 109,894 lines are re-anchored
+           verbatim, so no corrective carrier re-run is owed or
+           possible: REV-3/REV-4 correct the emitters so a
+           future emission is honest, and the committed carrier
+           stays the runtime evidence of the run that happened
+           (whose mnt mark the corrected emit reproduces
+           byte-for-byte on a correct run).
+
+FINDINGS CLOSED:
+  F-W25MF-REV-1 (m) -- the impl sidecar's SECOND PASS claimed
+    `0 healed; 85 newly-red` beside totals that required a
+    24-name net delta (head recorded 9,858/685 vs base recorded
+    9,875/661); the committed gate evidence did not
+    self-derive. CLOSED: re-derived at the surviving commits
+    9fa35faaf (the pre-squash 45db51738 content -- same
+    10,562-test inventory; the lane's own recorded post-rev
+    tree did not survive its squash-merge) vs f0a51649e: the
+    block now records head 9,876 pass / 667 fail, base
+    9,874 pass / 662 fail, 0 healed; 5 newly-red -- and
+    5 - 0 == 667 - 662, so the record self-derives off its
+    own numbers. The five head-only names are named in the
+    block (stage_span literal drift x2 + loader-arm stale x1
+    + committed-delta scope pins x2), the sorted failed-name
+    lists of both re-derived runs are committed at
+    kernel/logs/corr-w25-mount-fs/rev1-repro-{base,head}-
+    failed.txt, and every recorded figure survives verbatim
+    inside labeled-correction notes. The base-pass block is
+    corrected in place (9,874/662 + 98.41s tail) with the
+    recorded 9,875/661 kept in a labeled note; the dirty-pass
+    block carries the same non-self-deriving annotation.
+    Re-derived in corr_rev1_sidecar_pairdiff_reconciles.
+  F-W25MF-REV-2 (n) -- the GOAL EVIDENCE teardown cite named
+    :109897; the carrier's own last line is :109894. CLOSED:
+    the cite names the true line.
+    Re-derived in corr_rev2_teardown_cite_true.
+  F-W25MF-REV-3 (n) -- the `w25mf mnt` mark printed
+    `dev=vda1 fstype=ext4 ro=1` as call-argument literals among
+    measured `rc=`. CLOSED: the persona slurps /proc/mounts
+    BEFORE the mark prints and emits the tuple parsed off the
+    kernel's own matched mount-table row (a mount that
+    silently dropped MS_RDONLY now prints ro=0); on a correct
+    run the emitted text is byte-identical to the frozen
+    carrier's mark. The independent `mtab hit=1` leg is
+    verbatim, one mark later.
+    Re-derived in corr_rev3_mnt_mark_measured.
+  F-W25MF-REV-4 (n) -- the hand-built image was not
+    e2fsck-clean (block-bitmap frontier one block past the
+    authored set + both bitmaps' tail padding unset),
+    undisclosed on every surface. CLOSED: the writer marks
+    bits 0..20 (blocks 1..21; bit i <-> block i+1 under
+    first_data_block=1, block 0 the boot reserve inside the
+    used total 22) and sets both bitmaps' out-of-range tail
+    padding, with padding/reserve/e2fsck named in the
+    comments; `e2fsck -fn` on the writer's image exits clean:
+    14/64 files, 22/960 blocks.
+    Re-derived in corr_rev4_image_fsck_clean (the committed
+    writer's own python body re-run + real e2fsck inside the
+    pin).
+
+EXPECTED-RED (integrator-owned, not chased) --
+  r_rev_w25_mount_fs::tests::review_bookkeeping stays red at
+  both tips: its frozen `=> 5_183` census arm literal vs the
+  live `=> 5_206` cell (post-review union lanes moved it --
+  audited-literal drift class); r_audit_merge*-owned census/
+  arm literals + sibling committed-delta window pins go
+  head-red reading this lane's sanctioned tools/ + docs/
+  tracku/ + TRACK-U/lib.rs bytes inside their merge-base..HEAD
+  windows (the exact class F-W25MF-REV-1's corrected list
+  names); head-relative self-purity pins on prior lanes read
+  this lane's declared files inside their diff ranges.
+  Named in the paired attribution below -- listed, not fixed.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25mf detached @d7777a35a:
+        test result: FAILED. 9939 passed; 675 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 83.39s
+        (sorted list: kernel/logs/corr-w25-mount-fs/
+        base-failed.txt; full log base-suite.log)
+  head  this worktree committed @5405f59ae:
+        test result: FAILED. 9929 passed; 692 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 48.91s
+        (sorted list: kernel/logs/corr-w25-mount-fs/
+        head-failed.txt; full log head-suite.log)
+  base-only (healed, base-red -> head-green):
+        r_rev_w25_mount_fs::tests::defect_m_w25mf_rev1_
+          sidecar_pairdiff_reconciles (F-REV-1 real change);
+        r_rev_w25_mount_fs::tests::defect_n_w25mf_rev2_
+          teardown_line_cite (F-REV-2 real change);
+        r_rev_w25_mount_fs::tests::defect_n_w25mf_rev3_
+          mnt_mark_literal_fields (F-REV-3 real change);
+        r_rev_w25_mount_fs::tests::defect_n_w25mf_rev4_
+          image_fsck_nits (F-REV-4 real change).
+  head-only (new red -- 21 names, all committed-delta window
+        drift + the sidecar's own sequencing; comm verbatim at
+        kernel/logs/corr-w25-mount-fs/head-vs-base-comm.txt):
+        r_corr_w24_blk_persist_verify::tests::
+          corr_scope_zero_production_bytes
+        r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+        r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+        r_corr_w24_http_complete::tests::
+          corr_scope_zero_production_bytes
+        r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+        r_corr_w24_post_exec_io::tests::
+          corr_scope_is_records_domain
+        r_corr_w25_blk_write_path::tests::
+          corr_scope_zero_production_bytes
+        r_corr_w25_exit_freeze::tests::
+          corr_scope_zero_production_bytes
+        r_corr_w25_mount_fs::tests::corr_bookkeeping
+          (this lane's own bookkeeping pin -- red at the
+          paired-head commit only because the sidecar lands
+          in this same gate commit; verified green at tip by
+          the targeted module run noted in GATES)
+        r_corr_w25_rtc_wallclock::tests::
+          corr_scope_zero_production_bytes
+        r_rev_w15_blk_mount::tests::zero_production_bytes
+        r_rev_w15_exception_delivery::tests::
+          zero_production_bytes_rederived
+        r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+        r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+        r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+        r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+        r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+        r_rev_w21_console_open::tests::zero_unowned_production_bytes
+        r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+        r_w24_http_complete::tests::lane_scope_is_evidence_only
+        -- every one measures the shared merge-base..HEAD
+        window (or the sibling lane's own declared tools/
+        docs/ delta inside it) and trips on this lane's
+        sanctioned tools/linux-guest/ + docs/tracku/ +
+        TRACK-U/lib.rs/log bytes; the F-W25MF-REV-1-corrected
+        SECOND PASS names the same class. None is a semantic
+        regression: re-derived per-pin in the comm file.
+  still-red at both tips (not in comm):
+        r_rev_w25_mount_fs::tests::review_bookkeeping --
+          frozen `=> 5_183` arm literal vs live `=> 5_206`
+          (post-review union re-aims; integrator-owned), red
+          at base and at head identically.
+
+CARRIER RE-EMIT:
+  none owed -- and none possible: the frozen carrier's sha256
+  57a3ef9b7797fc338161ce11d8e1df172273578565df92f1581dcfa8b
+  25a9fee + 109,894 lines are re-anchored verbatim by the
+  green pins, so the committed carrier stays the runtime
+  evidence of the run that happened. The REV-3/REV-4 fixes
+  correct the emitters (the persona's mark emit + the pack
+  writer) so any future emission is honest; on a correct run
+  the corrected persona prints byte-identical text to the
+  frozen carrier's `w25mf mnt rc=0 dev=vda1 fstype=ext4 ro=1`
+  and the corrected writer's image passes `e2fsck -fn`
+  clean (22/960 blocks, 14/64 files -- log
+  kernel/logs/corr-w25-mount-fs/pack-e2fsck.log).
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists; verbatim
+     logs + sorted lists kernel/logs/corr-w25-mount-fs/
+     {base,head}-suite.log + {base,head}-failed.txt +
+     head-vs-base-comm.txt)
+  corr module cargo test --lib r_corr_w25_mount_fs:: at the
+    committed tip -> 7/7 green (the bookkeeping pin's sidecar
+    assert holds once this file lands)
+  rev module  cargo test --lib r_rev_w25_mount_fs:: -> 16/17
+    (all four defect_* green; review_bookkeeping red on the
+    integrator-owned `=> 5_183` literal, EXPECTED-RED above)
+  abi-freeze  bash tools/check-abi-freeze.sh -> PASS at head,
+    exit 0 (verbatim tail kernel/logs/corr-w25-mount-fs/
+    abi-freeze.log)
+  persona     gcc -fsyntax-only -nostdlib -ffreestanding
+              -fno-stack-protector -fno-pie -no-pie -Os -Wall
+              -Wextra tools/linux-guest/src/w25-mount-init.c
+              -> clean (gcc-syntax.log)
+  pack+fsck   bash tools/linux-guest/pack-w25-mount-initramfs.sh
+              <out.cpio> + dd the fs region (LBA 128, 1920
+              sectors) + e2fsck -fn -> RC=0, 14/64 files,
+              22/960 blocks (pack-e2fsck.log)
+  rustfmt     own files only (file-scope, stable toolchain)
+  US-ASCII    on authored + corrected files

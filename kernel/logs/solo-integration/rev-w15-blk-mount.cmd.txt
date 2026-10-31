@@ -1,0 +1,133 @@
+TIMESTAMP: 2026-10-02T06Z (UTC)
+RUNNER:    devin session devin-f6410ca3671a42d58c698ccf81835cac
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ 52d048e41 (impl PR #198 head
+           1083bad30 = impl 6dbed7ecc + sidecar 676f0c7fc over
+           892c9e006 fused forward -- wave tip already an
+           ancestor of the impl head, fuse no-op)
+BRANCH:    rev/w15-blk-mount (impl+fuse head 1083bad30;
+           this lane adds review files only)
+COMMITS:   this lane adds: docs/reviews/REVIEW_W15_BLK_MOUNT.md,
+           kernel/tests/r01a-host/src/r_rev_w15_blk_mount.rs,
+           kernel/logs/solo-integration/rev-w15-blk-mount.cmd.txt;
+           lib.rs END decl + sorted MODS admit + ROWS admit after
+           the impl row (pair-adjacent and sorted);
+           TRACK-U END row | w15-blk-mount-rev | (616 -> 617).
+           Zero kernel/src + shared/ + vmm_smoke bytes; read-only
+           on production + lane files.
+VERDICT:   REVISE - 0c/0M/0m/5n (F-W15BM-REV-1..5)
+SCOPE:     hostile, read-only; every PR-198 claim re-derived
+           from committed artifacts: the W15BlkBind census
+           mechanism + wiring (struct fields, poll semantics,
+           park field + park poll + per-exit poll beside
+           w14_poll, vlines at both flush sites, prints at both
+           census sites inside `if w11_present`), the run-end
+           ledger verbatim + arithmetic closure (8+5+4+4+31=52;
+           54+1=55; w13 blk=5 == w14 cfg=5), the offered-bitmap
+           decode vs the committed constants, the conf1 walk's
+           RIP provenance (all 109 conf-door exits at guest
+           kernel text 0xffffffff8*; the 0xCFB/0xCFE sanity burst
+           + the guest's own `PCI: Using configuration type 1
+           for base access` print; zero root-bus prints), the
+           7-byte empty `Scope(\_SB_)` DSDT, the module-free
+           payload (bzImage committed, extracted vmlinux carries
+           zero virtio_blk/virtblk hits; initramfs 6 newc
+           entries / 0 .ko / static init; the log's own
+           `Modules linked in:` empty), W11Disk scratch-MBR +
+           absent `root=`, the boot path + #DF park verbatim
+           (halt_entries=0 -> only the run-end print site
+           exercised), canonical-log sha256 + .gitignore +
+           line-count, zero production bytes via merge-base
+           diff, sorted admits + END decl, the disclosed
+           base-tip conflict-block heal, census-literal drift
+           classes.
+
+EVIDENCE   kernel/logs/w15-blk-mount/carrier-release.
+           host-smp1-m768.log committed (201,886 lines, sha256
+           43aa6f65a088f64befdf4b7f3c2a0a1850e080ab5495aff3ef7c
+           54dd292feebf pairs iter1_log_sha256 in the record;
+           marker_misses=0). Run-end ledger :201876-:201884 --
+           `w15 blk: st=0x0 bits=0x0 trans=0 resets=0 fok=0
+           facc=0x0 offered=0x130000200 vlines=0` (:201881, the
+           only `w15 blk:` in the log; halt_entries=0).
+           Conf1 census: cf8_wr=55 cf8_rd=2 cfc_wr=0 cfc_rd=52
+           hb=8 blk=5 net=4 rng=4 absent=31 dis=0 mal=0 ro=0.
+           All 109 conf-door exits at guest-text RIPs
+           (0xffffffff819a24ab/24b5/2455-class early sanity +
+           0xffffffff82a21e.. presence-walk burst) -- zero
+           non-guest RIPs. Boot path: `Run /init as init
+           process` (:160369), `w15 userspace: rip=0x402f02
+           @exit=30950` (:160385), `error_entry+0x14/0x140`
+           (:163131), `CR2: 00007ffec8157ff8` (:172611),
+           `Modules linked in:` empty (:178273), `Fatal
+           exception in interrupt` (:191248). Census code:
+           W15BlkBind :2479, poll :2491, line_hit :2509, print
+           :2523, park field :469/poll :609, per-exit :4320,
+           vlines :4607/:6164, prints :5590/:6289 inside
+           `if w11_present`. Findings: F-1 unbounded vlines
+           tokens (`vda`/`virtio0`-`virtio2` substrings --
+           `virtio1` matches virtio10+; `vda` matches drvdata;
+           virtioN not blk-attributable; the impl's own absence
+           proof used bounded `vda:`); F-2 the OVMF hedge is
+           resolved by the committed RIP attribution (doc lines
+           99-100); F-3 `resets` counts transitions-into-0 not
+           reset writes (write-0-at-0 invisible; doc :23 "reset
+           writes", ADR :33-35 "is visible, not silent");
+           F-4 sidecar "gated on w11_present like the sibling"
+           -- siblings print unconditionally (w14_census_print
+           :5589/:6284, w14_msix_done :6295+); F-5 the verbatim
+           excerpt reorders the run-end block (doc :56-:59 vs
+           log :201880-:201882).
+
+GATES:     cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+           <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+           -- baseline (lane tip 1083bad30, clean worktree at
+             /tmp/w15bm-baseline): 8232 passed / 459 FAILED
+             (expected-red norm);
+           -- this lane: 8243 passed / 465 FAILED; the sorted
+             FAILED diff vs baseline is exactly the 5
+             defect_*_w15bm_rev* pins (expected-red) + the impl's
+             own evidence_and_bookkeeping (its rows==616 literal
+             drifts on this +1 row; last-row/last-mod stay green
+             via the successor_admits hatch). Identical FAILED
+             name set across two lane runs (the suite summary's
+             off-by-one on run A's count vs its 465 printed
+             names is a harness accounting quirk -- the name
+             diff is authoritative).
+           bash tools/check-abi-freeze.sh: PASS (bound proof @
+           c6a079d557d3; amendment-backed drift 18 rows / 2
+           markers; frozen surface identical).
+           cargo check -p vmm_smoke --target x86_64-unknown-none:
+           PASS.
+           rustfmt +nightly-2026-09-02 --edition 2021 on
+           r_rev_w15_blk_mount.rs: clean.
+           US-ASCII: review doc + pin file + this sidecar clean;
+           TRACK-U row uses the ledger's own title convention.
+           (The pin file deliberately carries no census-literal
+           strings -- zero sibling re-aims.)
+
+EXPECTED-RED (classified, not chased):
+           - the ~430-pin census-literal drift class pre-existing
+             at tip (row/loc/user recounts, frozen TRACK-U
+             literals, loader arms) -- integrator-owned.
+           - this lane's +1 TRACK-U row stales the impl's
+             rows==616 literal inside
+             r_w15_blk_mount::evidence_and_bookkeeping --
+             expected red; last-row/last-mod stay green via the
+             successor_admits hatch.
+           - `r_w15_blk_mount::*` otherwise stays green at this
+             head.
+           - this file joins no census table -> zero sibling
+             re-aims.
+           - the 5 `defect_*_w15bm_rev*` pins assert the CORRECT
+             state: red now by construction, green only when a
+             corr lane lands the named fix.
+
+TAIL:      test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... FAILED
+           test r_wave_a_c6::tests::init_src_file_set_and_loc_final ... FAILED
+           test result: FAILED. 8243 passed; 465 failed; 19 ignored;
+           0 measured; 0 filtered out; finished in ~12s
+           (r_rev_w15_blk_mount filtered run: 12 passed;
+           the 5 defect_*_w15bm_rev* pins failed with their named
+           correct-state messages -- expected-red)

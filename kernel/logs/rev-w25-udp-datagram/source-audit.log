@@ -1,0 +1,119 @@
+# rev-w25-udp-datagram source audit -- verbatim file:line anchors
+# for every mechanism claim. Extraction: grep -n <needle>
+# <file>. Non-ASCII source chars transliterated to keep this
+# log US-ASCII (em-dash -> ' -- ', section sign -> 'sec.').
+
+6137:    // the wire's datagram peer on `W25UD_PORT`. `ud_q`
+6138:    // well-formed requests observed, `ud_a` answers staged,
+6139:    // `ud_v` answers whose emitted datagram verify-folded
+6140:    // clean before staging, `ud_b` malformed payloads
+6141:    // dropped, `ud_k` bad-checksum datagrams dropped,
+6142:    // `ud_f` verify-fold failures (a builder defect, never
+6143:    // expected). A clean exchange reads ud_q>=1 ud_a=1
+6144:    // ud_v=1 ud_b=0 ud_k=0 ud_f=0.
+6145:    ud_q: u64,
+6146:    ud_a: u64,
+6147:    ud_v: u64,
+6148:    ud_b: u64,
+6149:    ud_k: u64,
+6150:    ud_f: u64,
+6474:/// synthesized datagram peer on `W21_GW_IP`:`W25UD_PORT`
+6475:/// answering `W25UD_REQ`+nonce requests with
+6476:/// `W25UD_ANS`+nonce replies. The request's UDP checksum
+6484:const W25UD_PORT: u16 = 9525;
+6488:const W25UD_REQ: &[u8] = b"W25UDQ";
+6493:const W25UD_ANS: &[u8] = b"W25UD-REPLY";
+6658:/// `W25UD_PORT`, dport the request's source port, length +
+6659:/// checksum filled) + the answer payload: `W25UD_ANS` + the
+6663:fn w25ud_pkt(
+6676:    msg[..W25UD_ANS.len()].copy_from_slice(W25UD_ANS);
+6677:    msg[W25UD_ANS.len()..W25UD_ANS.len() + 4]
+6679:    let mn = W25UD_ANS.len() + 4;
+6697:    // UDP -- sport `W25UD_PORT`, dport the request's source.
+6700:    out[t..t + 2].copy_from_slice(&W25UD_PORT.to_be_bytes());
+8466:                    // `W25UD_PORT` answering `W25UD_REQ`+nonce
+8477:                    if ulen >= 8 && t + ulen <= seg_end && dport == W25UD_PORT {
+8486:                            self.ud_k += 1;
+8487:                            if self.ud_k <= 4 {
+8488:                                print("[vmm_smoke] w25ud ckbad\n");
+8490:                        } else if m.len() == W25UD_REQ.len() + 4
+8491:                            && &m[..W25UD_REQ.len()] == W25UD_REQ
+8495:                                m[W25UD_REQ.len()],
+8496:                                m[W25UD_REQ.len() + 1],
+8497:                                m[W25UD_REQ.len() + 2],
+8498:                                m[W25UD_REQ.len() + 3],
+8500:                            self.ud_q += 1;
+8501:                            if self.ud_q <= 8 {
+8502:                                print("[vmm_smoke] w25ud req nonce=");
+8509:                            let np = w25ud_pkt(&gmac, &gip, sport, nonce, &mut p);
+8518:                                self.ud_v += 1;
+8524:                                    self.ud_a += 1;
+8525:                                    if self.ud_a <= 4 {
+8526:                                        print("[vmm_smoke] w25ud ans staged\n");
+8532:                                self.ud_f += 1;
+8533:                                if self.ud_f <= 4 {
+8534:                                    print("[vmm_smoke] w25ud vfail\n");
+8538:                            self.ud_b += 1;
+8539:                            if self.ud_b <= 4 {
+8540:                                print("[vmm_smoke] w25ud badq\n");
+9378:    print("[vmm_smoke] w25ud done: udq=");
+9379:    print_u64(wire.ud_q);
+9381:    print_u64(wire.ud_a);
+9383:    print_u64(wire.ud_v);
+9385:    print_u64(wire.ud_b);
+9387:    print_u64(wire.ud_k);
+9389:    print_u64(wire.ud_f);
+43: *      `w24dns.test` sent over a SOCK_DGRAM socket to the
+79: *      a SOCK_DGRAM sendto() of `W25UDQ` + a lane nonce to the
+87: *      /proc/net/udp and the Udp InDatagrams/OutDatagrams
+192:static ssize_t recvfrom_wait(int fd, void *buf, size_t n,
+590:    sock = socket(AF_INET, SOCK_DGRAM, 0);
+699:            rc = sendto(ps, frame, 30, 0,
+727:        rc = sendto(sock, payload, (size_t)n, 0,
+843:            sendto(sock, payload, (size_t)n, 0,
+890:                rc = sendto(ps, pkt, sizeof pkt, 0,
+1271:        int ds = socket(AF_INET, SOCK_DGRAM, 0);
+1300:            rc = sendto(ds, qry, sizeof qry, 0,
+1973:                    int ks = socket(AF_INET, SOCK_DGRAM, 0);
+1991:                        sr = sendto(ks, knock, sizeof knock, 0,
+2164:    /* w25ud (udp-datagram): the FIRST UDP datagram exchange --
+2165:     * SOCK_DGRAM sendto() to the wire's synthesized datagram
+2174:     * tuple, and Udp InDatagrams/OutDatagrams over the block is
+2179:                                 "InDatagrams");
+2181:                                  "OutDatagrams");
+2182:        int us = socket(AF_INET, SOCK_DGRAM, 0);
+2185:                     "veridian-ldd guest: w25ud sock errno=%d\n",
+2202:            sr = sendto(us, req, sizeof req, 0,
+2212:                if (getsockname(us, (struct sockaddr *)&me,
+2216:                         "veridian-ldd guest: w25ud tx "
+2231:                         "veridian-ldd guest: w25ud req=%s\n",
+2239:                ssize_t rx = recvfrom_wait(us, rb, sizeof rb,
+2243:                             "veridian-ldd guest: w25ud rx "
+2263:                             "veridian-ldd guest: w25ud rx "
+2278:                                 "veridian-ldd guest: w25ud "
+2283:                             "veridian-ldd guest: w25ud "
+2289:             * /proc/net/udp row for this still-open socket
+2292:                int uf = open("/proc/net/udp", O_RDONLY);
+2299:                        mark("veridian-ldd guest: w25ud "
+2308:                         "veridian-ldd guest: w25ud close "
+2312:            /* Udp InDatagrams/OutDatagrams across the block --
+2317:                                         "Udp", "InDatagrams");
+2319:                                          "Udp", "OutDatagrams");
+2321:                         "veridian-ldd guest: w25ud snmp "
+2325:                         "veridian-ldd guest: w25ud "
+2333:        mark("veridian-ldd guest: w25ud done\n");
+5://! controlq (`VIRTIO_NET_F_CTRL_*` are never offered) and no
+6://! multi-queue pairs (`VIRTIO_NET_F_MQ` is never offered)  --  plus
+11://! Offered device features: [`VIRTIO_NET_F_MAC`] and
+12://! [`VIRTIO_NET_F_STATUS`] only. `VIRTIO_F_VERSION_1` is
+15://! every offload field usage is an unnegotiated-feature violation. Every routed protocol violation
+63:/// `VIRTIO_NET_F_MAC` (bit 5)  --  the device has a real MAC.
+64:pub const VIRTIO_NET_F_MAC: u64 = 1 << 5;
+65:/// `VIRTIO_NET_F_STATUS` (bit 16)  --  the cfg `status` field exists.
+66:pub const VIRTIO_NET_F_STATUS: u64 = 1 << 16;
+69:pub const NET_FEATURES: u64 = VIRTIO_NET_F_MAC | VIRTIO_NET_F_STATUS;
+92:/// behind `VIRTIO_NET_F_GUEST_ANNOUNCE`, never offered.
+249:                "net tx header uses unnegotiated offload feature"
+310:    /// sec.5.1.4 cfg image, `NET_FEATURES` on top of the transport
+319:                NET_FEATURES,
+392:    /// first desc, no unnegotiated offload bits), stream the

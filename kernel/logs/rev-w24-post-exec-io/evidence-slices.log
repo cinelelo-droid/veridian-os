@@ -1,0 +1,207 @@
+=== rev-w24-post-exec-io evidence slices (re-derived from committed carriers) ===
+=== PROBE carrier: sha256 3d6261f5.. 340,209 lines ===
+
+--- (a) door-occupancy verdict: injchk (ok,ok) at the bound ---
+340069:[vmm_smoke] w24 injchk v=0x78 r=ok
+340070:[vmm_smoke] w24 injchk v=0xe r=ok
+
+--- (a) the storm window: 0x25 commit -> 42x reason=0x0 -> hlt ---
+339805:[vmm_smoke] w10 inject vec=0x25 exits=60025 ok=1
+339809:[HYP] VM-exit reason=0x0 qual=0x49e353 rip=0x49e353 -> stop
+339814:[HYP] VM-exit reason=0x0 qual=0x4dc0c8 rip=0x49e397 -> stop
+339819:[HYP] VM-exit reason=0x0 qual=0x4deca0 rip=0x49e3d3 -> stop
+339824:[HYP] VM-exit reason=0x0 qual=0x4383b8 rip=0x4383b8 -> stop
+339829:[HYP] VM-exit reason=0x0 qual=0x7ffeb9957db8 rip=0x4383da -> stop
+339834:[HYP] VM-exit reason=0x0 qual=0x4e0531 rip=0x438192 -> stop
+339839:[HYP] VM-exit reason=0x0 qual=0x4b62a0 rip=0x494235 -> stop
+339844:[HYP] VM-exit reason=0x0 qual=0x47f337 rip=0x47f337 -> stop
+339849:[HYP] VM-exit reason=0x0 qual=0x4826ea rip=0x4826ea -> stop
+339854:[HYP] VM-exit reason=0x0 qual=0x401160 rip=0x401160 -> stop
+339859:[HYP] VM-exit reason=0x0 qual=0x17dfdd80 rip=0x49acb6 -> stop
+339864:[HYP] VM-exit reason=0x0 qual=0x4dffc0 rip=0x433969 -> stop
+339869:[HYP] VM-exit reason=0x0 qual=0x4aa8b0 rip=0x4396cb -> stop
+339874:[HYP] VM-exit reason=0x0 qual=0x17dfb400 rip=0x43e32f -> stop
+339879:[HYP] VM-exit reason=0x0 qual=0x4d04c9 rip=0x401ff0 -> stop
+339884:[HYP] VM-exit reason=0x0 qual=0x17dfe028 rip=0x439ccd -> stop
+339889:[HYP] VM-exit reason=0x0 qual=0x4cd6ab rip=0x436b42 -> stop
+339894:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+339899:[HYP] VM-exit reason=0x0 qual=0x40216f rip=0x40216f -> stop
+339904:[HYP] VM-exit reason=0x0 qual=0x49e01a rip=0x49e01a -> stop
+339909:[HYP] VM-exit reason=0x0 qual=0x4e04b8 rip=0x49e036 -> stop
+339914:[HYP] VM-exit reason=0x0 qual=0x4e1428 rip=0x49e810 -> stop
+339919:[HYP] VM-exit reason=0x0 qual=0x400040 rip=0x49e55f -> stop
+339924:[HYP] VM-exit reason=0x0 qual=0x4a3380 rip=0x4a3380 -> stop
+339929:[HYP] VM-exit reason=0x0 qual=0x4df630 rip=0x49e631 -> stop
+339934:[HYP] VM-exit reason=0x0 qual=0x26bc1028 rip=0x49e667 -> stop
+339939:[HYP] VM-exit reason=0x0 qual=0x26bc21f8 rip=0x49e667 -> stop
+339944:[HYP] VM-exit reason=0x0 qual=0x483013 rip=0x483013 -> stop
+339951:[HYP] VM-exit reason=0x0 qual=0x4dbf00 rip=0x401af4 -> stop
+339956:[HYP] VM-exit reason=0x0 qual=0x4ad988 rip=0x49b718 -> stop
+339961:[HYP] VM-exit reason=0x0 qual=0x4cd5ba rip=0x494235 -> stop
+339966:[HYP] VM-exit reason=0x0 qual=0x45e2d9 rip=0x45e2d9 -> stop
+339971:[HYP] VM-exit reason=0x0 qual=0x4babf9 rip=0x401760 -> stop
+339976:[HYP] VM-exit reason=0x0 qual=0x47786b rip=0x47786b -> stop
+339981:[HYP] VM-exit reason=0x0 qual=0x4d1852 rip=0x47738f -> stop
+339986:[HYP] VM-exit reason=0x0 qual=0x7ffc70b5ef30 rip=0x4773dd -> stop
+339991:[HYP] VM-exit reason=0x0 qual=0x4dec60 rip=0x49d890 -> stop
+339996:[HYP] VM-exit reason=0x0 qual=0x26bc3cd8 rip=0x49b694 -> stop
+340001:[HYP] VM-exit reason=0x0 qual=0x4dc904 rip=0x49e3db -> stop
+340006:[HYP] VM-exit reason=0x0 qual=0x7ffeb9957db8 rip=0x4383e3 -> stop
+340011:[HYP] VM-exit reason=0x0 qual=0x17dfddec rip=0x437f10 -> stop
+340016:[HYP] VM-exit reason=0x0 qual=0x17dfab10 rip=0x4347eb -> stop
+49455:[HYP] VM-exit reason=0xc qual=0x0 rip=0xffffffff822b56ce -> stop
+340021:[HYP] VM-exit reason=0xc qual=0x0 rip=0xffffffff822b56ce -> stop
+
+--- (a) kernel-rip exit inside the storm (F-1) ---
+44636:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+44893:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+45280:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+45387:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+45493:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+45596:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+45696:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+45833:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+45975:[HYP] VM-exit reason=0x0 qual=0x4080c8 rip=0xffffffff822ac270 -> stop
+53958:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+54100:[HYP] VM-exit reason=0x0 qual=0x40b0e8 rip=0xffffffff822ac270 -> stop
+277207:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+277362:[HYP] VM-exit reason=0x0 qual=0x40d248 rip=0xffffffff822ac270 -> stop
+287827:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+287962:[HYP] VM-exit reason=0x0 qual=0x40b0e8 rip=0xffffffff822ac270 -> stop
+339324:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+339473:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+339706:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+339894:[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop
+
+--- (a) dead-park censuses ---
+340037:[vmm_smoke] w15 park bound: 2048 polls without a deliverable vector if=1
+340038:[vmm_smoke] w24 park: ier=7 lsr=96 rbr=0 q=0 hold=56005 rd=587 oe=0 dlv=583 claim=1 line=0 s13=12 s14=232 s15=186 s20=52 door=11 s17=90
+340039:[vmm_smoke] w15 park uart: ier=0x0x7 hold=56005 wire=0 dr=0 over=0 edges=1 claimed=1
+340066:[vmm_smoke] w24 lapic lvtt=0x400ec svr=0x1ff tmict=0 tmcct=0 pend=0 dl=0 tsc=3166572896354 fires=25315 duela=59957 ipi=none
+340068:[vmm_smoke] w24 hpet fired=0 cnt=0 claim=0
+340179:[vmm_smoke] w15 done: halt_entries=266 wake_deliveries=0 resumed_exits=265 park_polls=2313 slot_drains=265
+340180:[vmm_smoke] w15 done: kernel_hi=1 user_exits=22706 init_exits=22706 first_rip=0x40216f @exit=6043 last_rip=0x4347eb exc_lines=16
+340183:[vmm_smoke] w16intx done: io_raise=52 io_out=0 io_dlv=0 pic_raise=52 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=0 defer=0 entered=22289 lapic_eoi=0 iir_rd=2483 deassert=1 noirq=2 wake=0 credit=47
+340184:[vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=0 ipi=9 due=25315 wake=0 refl=466 out acc=0 mdrop=51 pend=0 filt=0 fires=25315 apolls=0
+340185:[vmm_smoke] w23 rte: pend=0x0x0 irr=0x0x0
+
+--- (a) task census at the bound ---
+340073:[vmm_smoke] w16 pid1 ptregs cs=0x33 ip=0x483fc0 usp=0x7ffeb9957d18 ax=0x3d
+340160:[vmm_smoke] w16 task pid=60 comm=0x64640x0 st=0x102 oncpu=0 stack=0xffffc90000198000
+340161:[vmm_smoke] w16 task pid=61 comm=0x646f0x0 st=0x1 oncpu=0 stack=0xffffc900001ac000
+
+--- (a) vecirq ks=1 ---
+340049:[vmm_smoke] w21 vecirq v=0x25 desc=0xffff88800464f800 irq=31 md=0x25 act=0xffff88800455ba80 ks=1 kp=0xffffffff837a531c h=0xffffffff81388730 hw=0x1 st=0x0 st2=0x4000 ah=0xffffffff8193ec90 did=0xffff88800463f800 cb=0xffffffff81c88810 nx=0x0 nm=0xffffffffffffffff mpv=0xffff888003d440c8 nm2=0x3a30303a30303030 nm3=0xffff888003e920d0 nm4=0xffff8800302e3230 mb=0xffffffffffffffff mbg=0xffffffffffffffff mi=0 phw=0x1f
+
+--- (refute-3) uart: thr/dllwr/lcr + last IER arm + no write after ---
+45816:[vmm_smoke] w20 uwr off=1 v=0x7 @exit=6245
+143341:[vmm_smoke] w20 uwr off=1 v=0x5 @exit=24272
+277345:[vmm_smoke] w20 uwr off=1 v=0x7 @exit=48626
+299603:[vmm_smoke] w20 uwr off=1 v=0x5 @exit=52721
+324463:[vmm_smoke] w20 uwr off=1 v=0x7 @exit=57235
+325405:[vmm_smoke] w20 uwr off=1 v=0x5 @exit=57408
+328020:[vmm_smoke] w20 uwr off=1 v=0x7 @exit=57883
+328951:[vmm_smoke] w20 uwr off=1 v=0x5 @exit=58054
+339441:[vmm_smoke] w20 uwr off=1 v=0x7 @exit=59954
+
+--- (a) last TSCD arm + due ---
+339308:[vmm_smoke] w8 msr w0x6e0=0x2dfc5582a54
+339320:[vmm_smoke] w8 msr w0x6e0=0x2dfca7e8654
+339454:[vmm_smoke] w8 msr w0x6e0=0x2e0084ad654
+
+=== RELEASE carrier: sha256 c3417c59.. 607,133 lines ===
+
+--- (b) ALL 32 w24 reirq prints (29 bound-window + 3 early-park, F-2) ---
+47752:[vmm_smoke] w24 reirq blk n=1 v=0x25
+47753:[vmm_smoke] w24 reirq rng n=1 v=0x24
+47754:[vmm_smoke] w24 reirq con n=1 v=0x21
+340982:[vmm_smoke] w24 reirq blk n=2 v=0x25
+340983:[vmm_smoke] w24 reirq net n=1 v=0x29
+340984:[vmm_smoke] w24 reirq rng n=2 v=0x24
+340985:[vmm_smoke] w24 reirq con n=2 v=0x22
+341168:[vmm_smoke] w24 reirq blk n=3 v=0x25
+341169:[vmm_smoke] w24 reirq net n=2 v=0x29
+341170:[vmm_smoke] w24 reirq rng n=3 v=0x24
+341171:[vmm_smoke] w24 reirq con n=3 v=0x22
+341354:[vmm_smoke] w24 reirq blk n=4 v=0x25
+341355:[vmm_smoke] w24 reirq net n=3 v=0x29
+341356:[vmm_smoke] w24 reirq rng n=4 v=0x24
+341357:[vmm_smoke] w24 reirq con n=4 v=0x22
+341566:[vmm_smoke] w24 reirq blk n=5 v=0x25
+341567:[vmm_smoke] w24 reirq net n=4 v=0x29
+341568:[vmm_smoke] w24 reirq rng n=5 v=0x24
+341569:[vmm_smoke] w24 reirq con n=5 v=0x22
+341752:[vmm_smoke] w24 reirq blk n=6 v=0x25
+341753:[vmm_smoke] w24 reirq net n=5 v=0x29
+341754:[vmm_smoke] w24 reirq rng n=6 v=0x24
+341755:[vmm_smoke] w24 reirq con n=6 v=0x22
+341935:[vmm_smoke] w24 reirq blk n=7 v=0x25
+341936:[vmm_smoke] w24 reirq net n=6 v=0x29
+341937:[vmm_smoke] w24 reirq rng n=7 v=0x24
+341938:[vmm_smoke] w24 reirq con n=7 v=0x22
+342121:[vmm_smoke] w24 reirq blk n=8 v=0x25
+342122:[vmm_smoke] w24 reirq net n=7 v=0x29
+342123:[vmm_smoke] w24 reirq rng n=8 v=0x24
+342124:[vmm_smoke] w24 reirq con n=8 v=0x22
+342333:[vmm_smoke] w24 reirq net n=8 v=0x29
+
+--- (b) reposted-vector commits ok=1 (post-repost region) ---
+340902:[vmm_smoke] w10 inject vec=0x29 exits=60237 ok=1
+340918:[vmm_smoke] w10 inject vec=0xec exits=60239 ok=0
+340976:[vmm_smoke] w10 inject vec=0x29 exits=60249 ok=1
+340997:[vmm_smoke] w10 inject vec=0x29 exits=60252 ok=1
+341003:[vmm_smoke] w10 inject vec=0x25 exits=60253 ok=1
+341009:[vmm_smoke] w10 inject vec=0x24 exits=60254 ok=1
+341015:[vmm_smoke] w10 inject vec=0x22 exits=60255 ok=1
+341183:[vmm_smoke] w10 inject vec=0x29 exits=60285 ok=1
+341189:[vmm_smoke] w10 inject vec=0x25 exits=60286 ok=1
+341195:[vmm_smoke] w10 inject vec=0x24 exits=60287 ok=1
+341201:[vmm_smoke] w10 inject vec=0x22 exits=60288 ok=1
+341369:[vmm_smoke] w10 inject vec=0x29 exits=60318 ok=1
+341375:[vmm_smoke] w10 inject vec=0x25 exits=60319 ok=1
+341381:[vmm_smoke] w10 inject vec=0x24 exits=60320 ok=1
+341387:[vmm_smoke] w10 inject vec=0x22 exits=60321 ok=1
+341581:[vmm_smoke] w10 inject vec=0x29 exits=60356 ok=1
+341587:[vmm_smoke] w10 inject vec=0x25 exits=60357 ok=1
+341593:[vmm_smoke] w10 inject vec=0x24 exits=60358 ok=1
+341599:[vmm_smoke] w10 inject vec=0x22 exits=60359 ok=1
+341767:[vmm_smoke] w10 inject vec=0x29 exits=60389 ok=1
+
+--- (b) the one serviced-path refusal (vec=0xec ok=0) ---
+340916:[vmm_smoke] w16 irq-window exit @exits=60239
+340918:[vmm_smoke] w10 inject vec=0xec exits=60239 ok=0
+
+--- (b) zero w15 park bound ---
+0
+
+--- (b) cf9 door chain + garbled remnant + SYS_VM_RESET gen=1 ---
+344689:[guest] /bin/sh: can't access w21ctf9 cft9 prye
+344701:[vmm_smoke] w21rst door p=0xcf9 rd @exit=60932
+344713:[vmm_smoke] w21rst door p=0xcf9 wr v=0x2 @exit=60934
+344725:[vmm_smoke] w21rst door p=0xcf9 wr v=0xe @exit=60936
+344726:[vmm_smoke] w17r reset req cf9 v=14 @exits=60936
+344734:[VM] SYS_VM_RESET gen=1 total=1 pend=0 head=0 code=0 tail=0 age=0 exc=0 pfq=1 hlt=0 backend=0 berr=0
+
+--- (F-3) the garbled exec remnant is RELEASE-ONLY: probe carrier carries zero cf9-exec lines ---
+0
+
+--- (c) PARTIAL: last guest line + no w14 done + gen-2 svc err (F-5) ---
+37383:[vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 dsc=0 reset=0
+81336:[vmm_smoke] w24 door fed gen=0 @exits=12817
+93503:[vmm_smoke] w24 s17 fed gen=0 @exits=15068
+277234:[guest] veridian-ldd guest: w19 rngprobe end
+339353:[guest] w21 conprobe done
+344751:[vmm_smoke] w11 svc err
+384406:[vmm_smoke] w24 door fed gen=1 @exits=68555
+396589:[vmm_smoke] w24 s17 fed gen=1 @exits=70809
+574455:[guest] veridian-ldd guest: w19 rngprobe end
+309837:[guest] w21 d | serial_8250          /dev/ttyS       4 64-95 serial
+607077:[guest] w21 d | serial_8250          /dev/ttyS       4 64-95 serial
+
+--- (F-6) present: lines -- all five gen-1 (pre-reset), zero gen-2 ---
+138:[PHASE4] virtio-pci device not present: SKIP
+12594:[vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042
+12595:[vmm_smoke] w12 virtio-net present: pci 00:03.0 id 0x1041
+12596:[vmm_smoke] w13 pci host-bridge present: pci 00:00.0 id 0x1237
+12597:[vmm_smoke] w13 virtio-rng present: pci 00:04.0 id 0x1044
+12598:[vmm_smoke] w22 virtio-console present: pci 00:05.0 id 0x1043

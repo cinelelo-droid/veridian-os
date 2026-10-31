@@ -1,0 +1,112 @@
+# rev-w22-virtio-console sidecar -- invocation + gate tails + EXPECTED-RED.
+
+TIMESTAMP=2026-10-03T15:0*Z (verify + author window; gate tails below)
+BASE=5a0f1f77f (wave1/integration merge tip carrying feat/w22-virtio-console)
+BASE_PARENT=b36072ba1 (pre-merge parent; paired-diff base)
+BRANCH=rev/w22-virtio-console
+SUBJECT=feat/w22-virtio-console impl af89dc7aa + sidecar af9817cfc
+VERDICT=REVISE -- 0c/0M/1m/2n
+REVIEW_DOC=docs/reviews/REVIEW-W22-VIRTIO-CONSOLE.md
+EVIDENCE=kernel/logs/rev-w22-virtio-console/ (evidence-slices.log,
+  feature-off-elf-compare.txt, suite-failed-diff.txt)
+PIN=kernel/tests/r01a-host/src/r_rev_w22_virtio_console.rs (12 tests:
+  9 green re-derivation + 3 defect_* expected-red)
+
+SCOPE=review-only: docs/reviews/REVIEW-W22-VIRTIO-CONSOLE.md +
+  r_rev_w22_virtio_console.rs + TRACK-U +1 END row (715->716) +
+  lib.rs x3 admits (sorted MODS + sorted ROWS + END decl) +
+  .gitignore +1 negation + this sidecar + evidence files.
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes authored.
+
+FINDINGS=
+  F-W22VC-REV-1 (m): committed w22con_done prints ` st=` after
+    `present=`; both `w22con done:` lines in the canonical log
+    (:38686, :252517) lack the field. The committed log is a
+    pre-`st=` build's output -- canonical artifact does not
+    verify the committed emitter. defect pin asserts
+    code-shape == log-shape.
+  F-W22VC-REV-2 (n): TRACK-U `| w22-virtio-console |` row claims
+    "; 6 tests)"; impl pin file carries 10 #[test].
+  F-W22VC-REV-3 (n): "transitional pci id `0x1003`" mislabel on
+    doc row + pin header + END comment; model serves 0x1043
+    (non-transitional; enumerate read 1af4:1043 proves).
+
+GATES (verbatim tails) ==
+
+[1] own subset (post-sidecar, committed tree):
+    $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> cargo test \
+      --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_rev_w22_virtio_console
+    tail: test result: FAILED. 9 passed; 3 failed; 0 ignored;
+      0 measured; 9551 filtered out
+    (the 3 = defect_m_w22vc_rev1 / defect_n_w22vc_rev2 /
+     defect_n_w22vc_rev3 -- expected-red by design)
+
+[2] impl own pins at merge tip (paired run, full --lib):
+    base b36072ba1 -> 9010 passed; 512 failed; 19 ignored
+    head 5a0f1f77f -> 9017 passed; 515 failed; 19 ignored
+    r_w22_virtio_console own pins: 10/10 ok
+    NEW reds (5, all sanctioned census-count drift):
+      r_corr_w14_virtio_msix::corr_rev3_vec_last_seeds_none
+        (w14_msix() sites 5 vs pinned 4 -- +1 con)
+      r_rev_w14_virtio_msix::deliver_funnel_sole_door
+        (w14_deliver callsites 7 vs pinned 5 -- +2 con drains)
+      r_rev_w15_halt_wake::park_service_debits_identical_quantum
+        (w14_poll callsites 4 vs pinned 3 -- +1 con park)
+      r_rev_w4_bzimage_consumer::tracker_census_and_ledger_row
+        (TRACK-U `| ` census 715 vs pinned 714)
+      r_w4_bzimage_consumer::w4_lane_grammar
+        (TRACK-U row census 715 vs pinned 714)
+    healed at tip (2):
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+
+[3] feature-off ELF byte-identity:
+    $ cargo build -p vmm_smoke --target x86_64-unknown-none --release
+    (RUSTFLAGS: agent.ld link args + remap-path-prefix=<root>=/repo;
+     no VMM_SMOKE_FEATURES)
+    base b36072ba1: sha256 23ae6d74cf4e1601973d55d6c03212ab51a0bf6db748630344dc71f1ef575028
+    head 5a0f1f77f: sha256 23ae6d74cf4e1601973d55d6c03212ab51a0bf6db748630344dc71f1ef575028
+    cmp differing bytes: 0 (472,976 B both)
+
+[4] paired --lib (rev tree vs 5a0f1f77f tip):
+    tip  5a0f1f77f -> 9017 passed; 515 failed; 19 ignored
+    rev  head      -> 9026 passed; 518 failed; 19 ignored
+    FAILED-name diff (comm -13, new at rev head):
+      r_rev_w22_virtio_console::defect_m_w22vc_rev1_log_census_shape_stale
+      r_rev_w22_virtio_console::defect_n_w22vc_rev2_tracku_test_count
+      r_rev_w22_virtio_console::defect_n_w22vc_rev3_transitional_id_mislabel
+    comm -23 (healed): none -- zero collateral reds, zero heals.
+
+[5] abi-freeze:
+    $ bash tools/check-abi-freeze.sh
+    tail: PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+
+[6] cargo check:
+    $ cargo check -p vmm_smoke --target x86_64-unknown-none
+    tail: Finished `dev` profile [unoptimized + debuginfo]
+      target(s) in 13.22s -- clean
+
+[7] rustfmt own file:
+    $ rustfmt +nightly-2026-09-02 --edition 2021 --check \
+      kernel/tests/r01a-host/src/r_rev_w22_virtio_console.rs
+    tail: clean (post-fmt)
+
+EXPECTED-RED (post-commit suite) ==
+  - defect_m_w22vc_rev1_log_census_shape_stale -- F-1 by design
+  - defect_n_w22vc_rev2_tracku_test_count -- F-2 by design
+  - defect_n_w22vc_rev3_transitional_id_mislabel -- F-3 by design
+  - ~515-base residual: integrator-owned mass-red drift
+    (~470-520 names across census-pin surfaces; the merge
+    introduced exactly the 5 sanctioned drift reds above and
+    healed 2; zero mechanism reds).
+  - head-relative recount cells (TRACK-U `| ` census 716,
+    kernel/src 250 files/163832 LoC, init/src arm, stage_span
+    4007) drift as siblings merge -- classified, not chased.
+

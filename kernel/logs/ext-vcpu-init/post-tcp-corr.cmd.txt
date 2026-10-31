@@ -1,0 +1,45 @@
+TIMESTAMP: 2026-10-04T17:32:28Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: 3615b1612aa22b6a9f18206ea7ef3b9b466679c3
+SOURCE_HEAD: c3dc41cf559a9a99c0de47331212b2f9afcb57ed
+BRANCH: feat/ext-vcpu-init
+SCOPE: preserve incoming TCP-listen correction/doc/addendum/pins/raw
+logs/sidecar; own row/decl remain END; sorted admissions retained.
+INIT/VMCS/ABI/engines/runner/assertions equal2384b29cd. VMM delta to
+integration only smp.solicit_warm. Correction touches two wire print
+fields and persona full39-byte compare; staged wire semantics unchanged.
+SUITE: neutral /tmp, RUST_MIN_STACK=16777216,
+R01A_HOST_REPO_ROOT=<exact base/head>, cargo test --manifest-path
+<root>/kernel/tests/r01a-host/Cargo.toml --lib.
+BASE: test result: FAILED. 9838 passed; 656 failed; 19 ignored;
+0 measured; 0 filtered out; finished in 79.54s; exit101.
+HEAD: test result: FAILED. 9823 passed; 678 failed; 19 ignored;
+0 measured; 0 filtered out; finished in 41.24s; exit101.
+PAIR: sorted comm -23/-13/-12 =23 added/1 healed/655 shared.
+DELTA: incoming five review defects green on both sides; one corrective
+scope shared (base expects linux_leg in diff vs current merge-base,
+gets empty; head rejects authorized row94 kernel/shared/libveridian).
+Shared659-5+1=655; added/healed unchanged. Every name classified.
+OVERLAP: initial full head9821/680/19 overlapped focused engine builds
+in the same checkout; two extra SMP failures were link-time missing
+transitions*.rcgu.o, not assertion failures. Original receipt retained
+as post-tcp-corr-suite-head-overlap.log. Isolated full rerun restores
+both pins, matches focused INIT7/0 and SMP10/1 (only old END red).
+FOCUSED: INIT7/0, SMP10/1, VMCS4/1; TCP impl9/1, review16/1, corr7/1.
+The r_w25_tcp_listen substring filter includes corr too: combined16/2.
+FORMAL: INIT witness512; guards24576; delivery10268/726876; merged
+locks513/1373; target105/170; lifecycle613/3404; VMCS2278/19532;
+zero violations; prior products re-pass.
+GATES: scoped format, kernel plain and acpi,hypervisor-vmx,hypervisor-svm,
+VMM ext-smp-ipi and ext-smp-ipi,w22-virtio-console checks PASS;
+VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p vmm_smoke
+--target x86_64-unknown-none --release --features w22-virtio-console
+PASS; gcc -static -O2 net-init.c PASS; python3 tools/manifest.py check PASS.
+FREEZE: paired exit0, frozen surface identical to committed manifest.
+CLIPPY: paired exit101 at unchanged shared/src/sched_gate.rs:21.
+CARRIER: no new run, per incoming correction sidecar's unchanged staged
+wire semantics/source-only obligations. Prior post-signal carrier at
+5104452e1 retained: target INIT clear/WaitSipi/SIPI/re-entry and AP128,
+outer124 at420s build/run bound, inner300s timeout configured; no final
+census/terminal/AP256/AP userspace/AMD/teardown-probe/TCP/signal claim.
+Latest persona not rebuilt into guest or exercised; host compile only.

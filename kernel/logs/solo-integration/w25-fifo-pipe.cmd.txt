@@ -1,0 +1,277 @@
+# w25-fifo-pipe -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 1ca319e96 (merged tip)
+BRANCH:    feat/w25-fifo-pipe
+LANE:      w25-fifo-pipe
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-fifo-pipe/carrier-release.host-smp1-m768.log
+  :44648  [guest] ver1idian-ldd guest: w25fz echo-off rc=0
+          (hush mark, uncounted -- the leading byte was eaten by
+          interleave before printk-mute landed; same class as the
+          sibling lanes' early-wire loss)
+  :45637  [guest] veridian-ldd guest: w25fz mounts=0
+  :46917  [guest] veridian-ldd guest: w25fp init pid=1 ppid=0
+  :47980  [guest] veridian-ldd guest: w25fp pw tries=0
+  :49662  [guest] veridian-ldd guest: w25fp mnt rc=0 dev=vda1 fstype=ext4
+  :50689  [guest] veridian-ldd guest: w25fp mkn rc=0
+  :52393  [guest] veridian-ldd guest: w25fp stt m1=000011a4 m2=000011a4 ok=1
+  :53740  [guest] veridian-ldd guest: w25fp frk rc=49 child=49
+  :54598  [guest] veridian-ldd guest: w25fc orw
+  :55794  [guest] veridian-ldd guest: w25fp chk st=S tr=1
+  :56814  [guest] veridian-ldd guest: w25fp opw fd=7
+  :57812  [guest] veridian-ldd guest: w25fp wrr n=9
+  :58831  [guest] veridian-ldd guest: w25fc ord fd=7
+  :59939  [guest] veridian-ldd guest: w25fc rdd n=9 ok=1
+  :60959  [guest] veridian-ldd guest: w25fp nbr fd=8
+  :61979  [guest] veridian-ldd guest: w25fc o2w fd=7
+  :63184  [guest] veridian-ldd guest: w25fp nbb rc=-11 ok=1
+  :64486  [guest] veridian-ldd guest: w25fp pol pre=0 n=1 ev=1
+  :65484  [guest] veridian-ldd guest: w25fc w2r n=9
+  :66592  [guest] veridian-ldd guest: w25fp b2a n=9 ok=1
+  :68154  [guest] veridian-ldd guest: w25fp rep rc=49 st=00000700 xst=7
+  :71396  [guest] veridian-ldd guest: w25fp all pw=1 mnt=1 mkn=1 stt=1 frk=1 chk=1 opw=1 wrr=1 nbr=1 nbb=1 pol=1 b2a=1 rep=1 ok=1
+  :115842 [vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x40104a
+  :115934 [vmm_smoke] w4 run done: exits=19660 guest_bytes=2065 unsupported_msrs=0
+  :115987 [vmm_smoke] w25fp done: ini=1 pw=1 mnt=1 mkn=1 stt=1 frk=1 chk=1 opw=1 wrr=1 nbr=1 nbb=1 pol=1 b2a=1 rep=1 all=1 orw=1 ord=1 rdd=1 o2w=1 w2r=1
+  :115994 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: f0fb97727b94dc86f24d519bff562c2137614c1bef9f1c9c8a02331327cde966
+  lines: 115,994 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci over the whole
+  log: the only 3 hits are `[TIMER DEBUG]` lines matching the
+  substring "BUG"; ZERO vec=0xd records). The runner record
+  reads `iteration 1 terminal_marker=observed sha256=f0fb9772...`
+  and `overall terminal-marker misses=0`.
+
+  what each counted mark proves:
+    init = persona up as pid 1 (ppid 0) on the guest.
+    pw   = /dev/vda1 block device present (virtio-blk probe;
+           tries=0 -- enumerated by the time init polled).
+    mnt  = mount("/dev/vda1", "/tmp", "ext4", 0) rc=0 -- the
+           authored disk.img's ext2-layout filesystem mounted RW
+           through the ext4 driver family (buildroot kernel has
+           no ext2 driver; ext4 covers the family -- fileio/mount
+           precedent).
+    mkn  = mknod("/tmp/w25fp", S_IFIFO|0644) + mknod("/tmp/w25fq",
+           S_IFIFO|0644) rc=0 -- named-pipe nodes minted inside
+           the mounted fs's namespace.
+    stt  = stat both nodes: st_mode 0x11a4 == (S_IFIFO|0644)
+           -- the filesystem namespace carries real fifo nodes
+           (rendezvous point, not anonymous descriptors).
+    frk  = fork() -> child pid 49.
+    orw  = child pre-mark before its blocking O_RDONLY open.
+    chk  = parent sampled /proc/49/stat -> state 'S' on try 1:
+           kernel-side proof the child was ASLEEP inside the
+           fifo open before the writer appeared (the blocking-
+           open rendezvous claim).
+    opw  = parent's O_WRONLY open landed fd=7 -- the rendezvous
+           released the child's open.
+    wrr  = parent wrote "W25FP-A2B" (9 bytes).
+    ord  = child's earlier-blocked open returned fd=7.
+    rdd  = child read 9 bytes byte-exact (ok=1) -- A2B crossed
+           the fifo intact.
+    nbr  = parent opened /tmp/w25fq O_RDONLY|O_NONBLOCK fd=8.
+    o2w  = child opened /tmp/w25fq O_WRONLY fd=7 -- a writer
+           exists on fifo2 (required before the EAGAIN read:
+           an empty fifo with NO writer yields EOF=0, not -11).
+    nbb  = nonblocking read on the empty fifo2 -> -11 (-EAGAIN)
+           -- writer open but nothing buffered.
+    pol  = poll(timeout=0) on fifo2 pre=0 (empty), then poll
+           (timeout 10000) returned n=1 with revents POLLIN
+           (ev=1) -- the blocking-readiness flip when the
+           child's write arrived.
+    w2r  = child wrote "W25FP-B2A" (9 bytes) down fifo2 (the
+           mark emits a go-byte behind `pol` -- see serializer
+           note below).
+    b2a  = parent read the reply 9 bytes byte-exact (ok=1) --
+           bidirectional traffic through on-disk nodes.
+    rep  = wait4 reaped child 49, status 0x700 -> exit code 7.
+    all  = every per-stage verdict 1 (each derives from a
+           recorded rc/field, not a restated claim).
+  wire order on the single COM1 wire IS the causal proof:
+  init < pw < mnt < mkn < stt < frk < orw < chk < opw < wrr <
+  ord < rdd < nbr < o2w < nbb < pol < w2r < b2a < rep < all <
+  census. The go/ack pipe pair serializes every emission --
+  parent marks emit only while the child is inside a blocking
+  call; child marks only while the parent is parked in a
+  read/poll. `w2r` rides a SECOND go byte behind `pol` because
+  poll wakes the parent the instant the write lands (the first
+  persona revision emitted w2r immediately and shredded both
+  mark heads -- the wire showed a lone `e=0 n=1 ev=1` tail and
+  census read pol=0 w2r=0; the re-gated revision is the run
+  above).
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-fifo-init.c   -- /init persona: hush (w25fz marks,
+                            uncounted), /dev/vda1 wait loop,
+                            ext4 RW mount of the authored ext2
+                            image at /tmp, mknod pair, stat
+                            S_IFIFO checks, go/ack serializer,
+                            fork, /proc/<pid>/stat state poll
+                            (field after last `)`), parent
+                            O_WRONLY + 9-byte A2B write, child
+                            O_RDONLY open + read, fifo2
+                            O_RDONLY|O_NONBLOCK + O_WRONLY pair,
+                            -EAGAIN read, poll(timeout0)+poll(10s)
+                            flip, B2A byte-compare, wait4 exit-7
+                            reap, `w25fp all` aggregate, park.
+                            _start is a naked asm entry (the
+                            w25-fd `vec=0xd` lesson: a plain-C
+                            _start misaligns SSE stack ops).
+  src/w25-fifo-uart.h   -- the lane-local door: newstat 4,
+                            poll 7, mknod 133; W25_S_IFMT/S_IFIFO,
+                            W25_POLLIN, W25_EAGAIN; w25_stat +
+                            w25_pollfd layouts; includes the
+                            shared w25-proc-uart.h door byte-
+                            identical.
+  pack-w25-fifo-initramfs.sh -- -nostdlib -static gcc build +
+                            newc cpio packer (init, dev/console,
+                            dev/null, dev/ttyS0, dev/vda[1]
+                            static fallbacks) + byte-deterministic
+                            disk.img (MBR type-0x83 @LBA128,
+                            `VERIDIAN-W25FQ-IMG` tag at sector 1,
+                            128 KiB ext2 via `mke2fs -b 1024 -N 16
+                            -O none -L W25FQ -U ...f6` +
+                            E2FSPROGS_FAKE_TIME=0, appended before
+                            TRAILER!!!).
+  persona binary: ~10KB (-Os freestanding no-pie) -- inside the
+  payload window shared with the bzImage.
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it)
+  sudo -n chmod o+rw /dev/kvm  # one-time per boot
+  tools/linux-guest/pack-w25-fifo-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root target/w25-run \
+    --log kernel/logs/w25-fifo-pipe/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the buildroot linux 7.1.13 image; initramfs overlaid with
+  the packed persona (init sha256
+  53f080ebd52dc38e7f948dadc3296bf92d92b0414e9bc1be6492d0f8bf6e4b61,
+  initramfs sha256
+  ab5a703a223eba05dc61326ac18ed89f2b08a89a4d0ada4e6921d9bd34bb9ee3).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: twenty counters decl'd beside the w25fd block
+  (`w25fp_mntr` for mnt -- the bare `w25fp_mnt` name belongs to
+  fileio-persist's decl and shadowing it would cross-wire both
+  censuses); counted in the THR-fed uart line arm AND the tail-
+  flush mirror; the abort-capable stages (pw/mnt/mkn/stt/frk/
+  opw/nbr) exclude their `<stage> fail` marks in both sites;
+  teardown prints "w25fp done: ini= pw= mnt= mkn= stt= frk=
+  chk= opw= wrr= nbr= nbb= pol= b2a= rep= all= orw= ord= rdd=
+  o2w= w2r=" after the w25fd done block. `pw=` precedes `opw=`
+  in the line because field() substring-matches `pw=` inside
+  `opw=`. The served sibling census `w25fd done` stayed on the
+  wire byte-identical in shape (all-zero fields: no w25fd marks
+  exist in this persona); fileio's `w25fp done: img=` prints
+  above this lane's (dash-namespace is theirs; this lane's
+  space-form stream never matches its needles).
+
+FOREIGN STAGED FEED (disclosed under corr-w25-fifo-pipe,
+  F-W25FP-REV-3): the union leg's fileio-persist staged-script
+  machinery fired inside this run -- `w25fp fed gen=0
+  @exits=18167` latched at :107744 and fileio's own census
+  (:115983) prints `stq=250`: 250 bytes of the gen-0 slice
+  (mkdir/mount-fallback/W25FP-FILE-MARKER/sync commands) paced
+  one-per-exit onto this guest's COM1 RX. Sibling carriers
+  read `stq=0` -- this is the union carrier where the feed
+  actually fired. Inert by construction: the persona opens
+  /dev/ttyS0 only for the ECHO-off ioctl and never reads the
+  console, so the staged bytes sat unread to teardown.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console`: PASS (~7s;
+    the ELF the stage_span re-aim measured).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra -fsyntax-only
+    tools/linux-guest/src/w25-fifo-init.c`: clean -- zero
+    errors on the touched .c (only the pre-existing
+    unused-helper warnings the byte-identical shared header
+    emits for every persona).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_fifo_pipe.rs`: clean.
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    twenty w25fp/w25fc census arms + `w25fp done` print grew
+    the union ELF's first PT_LOAD one page. The
+    w25-file-mmap, w25-pthread and w25-epoll merges landed
+    mid-lane and carried their own arms onto the tip; the
+    union was re-measured on the merged tree (agent.ld-linked,
+    --features w22-virtio-console): 128 PT_LOAD pages
+    (104+13+11) + 16 stack + DDENV = demand 145.
+    `init/src/loader.rs` limit 4032 -> 4033, band 3888..4033
+    inside fence headroom 4033..4096; provenance comment
+    appended on the limit line.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * host pin suite (paired comm diff vs merge-base worktree):
+    verbatim tails + classified reds in the second-pass
+    section below.
+
+SECOND PASS (post-commit clean tree @ 00946af17):
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 10032 passed; 712 failed; 19 ignored; 0 measured; 0 filtered out; finished in 51.07s`
+  base (merge-base worktree 1ca319e96): BASE verbatim tail:
+    `test result: FAILED. 10050 passed; 686 failed; 19 ignored; 0 measured; 0 filtered out; finished in 50.38s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 26 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope/record pins x23 (n-AM24-5 class:
+      corr_scope_*/zero_production_bytes/
+      zero_unowned_production_bytes/lane_scope_is_evidence_only/
+      impl_record_surfaces/bookkeeping -- these pins assert the
+      merge-tip delta surface and go red on the next lane's
+      arrival by design; the healing pass is the successor's):
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_fd_notify::impl_record_surfaces
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - superseded stage_span literal pins x2 (the sanctioned
+      re-aim class: each lane's re-aim supersedes the previous
+      lane's pinned literals; the integrator heal re-aims them):
+      r_w25_fd_notify::stage_span_reaimed (asserts 4030/142)
+      r_w25_unix_socket::stage_span_reaimed (asserts 4029/141)
+    - defect-residual pin x1 (rev lanes' defect_* pins assert
+      FIXED states of records the world keeps moving;
+      expected-red by design until the corr pass):
+      r_audit_merge32::defect_m_am32_1_loader_marker_orphan
+  own pins: r_w25_fifo_pipe x8 all green on the head run.

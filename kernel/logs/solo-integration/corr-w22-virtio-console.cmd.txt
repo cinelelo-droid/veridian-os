@@ -1,0 +1,100 @@
+# corr-w22-virtio-console sidecar -- corrective closure of
+# rev-w22-virtio-console (REVISE 0c/0M/1m/2n).
+#
+TIMESTAMP: 2026-10-03T15:35Z
+RUNNER: devin session ff5b1abaf0634598b075723ec39dbeeb (box devin-box)
+BASE: 9de1617fd (origin/wave1/integration tip = the review merge)
+BRANCH: corr/w22-virtio-console
+PR: (lane PR vs wave1/integration -- see git)
+
+VERDICT: all 3 findings CLOSED -- the 3 defect_*_w22vc_rev* pins
+flip green via real artifact fixes; zero edits to
+kernel/tests/r01a-host/src/r_rev_w22_virtio_console.rs and zero
+edits to the review doc's findings (append-only corrective
+addendum).
+
+SCOPE (files touched):
+  docs/tracku/W22_VIRTIO_CONSOLE.md            (F-3 id label + F-1 record)
+  docs/tracku/CORR_W22_VIRTIO_CONSOLE.md       (new corr doc)
+  docs/reviews/REVIEW-W22-VIRTIO-CONSOLE.md    (append-only addendum)
+  TRACK-U-NATIVE-USERLAND.md                   (impl row count+id, rev row F-3 cite, END corr row)
+  kernel/tests/r01a-host/src/r_w22_virtio_console.rs   (pin header + needle)
+  kernel/tests/r01a-host/src/lib.rs            (decl comment + x3 admits)
+  kernel/tests/r01a-host/src/r_corr_w22_virtio_console.rs (new corr pin)
+  kernel/logs/solo-integration/corr-w22-virtio-console.cmd.txt (this file)
+  .gitignore                                   (corr evidence negation)
+  kernel/logs/corr-w22-virtio-console/         (paired FAILED lists + run record)
+  kernel/logs/w22-virtio-console/carrier-release.host-smp1-m768.log (re-emitted)
+  kernel/logs/w22-virtio-console/carrier-release.host-smp1-m768.cmd.txt (record re-derived)
+  kernel/logs/solo-integration/w22-virtio-console.cmd.txt (sha + census quote re-derived)
+  zero kernel/src, shared, tools, init/src, vmm_smoke bytes.
+
+FINDINGS CLOSED (3/3):
+  F-W22VC-REV-1 (m): canonical carrier log RE-EMITTED on tip
+    9de1617fd -- VMM_SMOKE_FEATURES=w22-virtio-console
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu
+    host --smp 1 --memory 768 --release --timeout 3600
+    --run-root /tmp/w22-reemit. terminal_marker=observed,
+    misses=0, exit_status=0, teardown via SYS_PROCESS_EXIT; the
+    w21-class environment stall did NOT reproduce on this box.
+    New log sha256 7a0abce9d464d26b87df1776ed62c680ae8977a0482a5
+    d7cb5cbdf2eeee05a50, 252,615 lines; both `w22con done:`
+    census lines carry ` st=` (st=1 pre-exchange :38778, st=15
+    final :252601) and every pinned field re-derives identical
+    (bell=2 txk=1 rxk=1 txc=28 txb=54 rxc=1 rxb=26 rxst=26
+    rxpend=0). Payload byte-identical: bzImage kernel 7.1.13,
+    initramfs sha def3bcd47e65... (same as impl lane). Record
+    re-derived at carrier-release.host-smp1-m768.cmd.txt;
+    log-quoting surfaces re-derived (impl sidecar sha/quote,
+    lane doc count/quote, TRACK-U impl row sha/count/quote).
+  F-W22VC-REV-2 (n): TRACK-U impl row now names "; 10 tests)"
+    (live #[test] count in r_w22_virtio_console.rs, re-derived
+    by corr_rev2_tracku_count_rederived).
+  F-W22VC-REV-3 (n): every lane surface that paired
+    "transitional" with 0x1003 now names the served modern pci
+    id 0x1043 (enumerate v=0x10431af4): lane doc, TRACK-U impl
+    row, impl pin header + pci_id_present needle, lib.rs END
+    decl comment, and the TRACK-U review row's F-3 citation
+    (verbatim wrong id remains only in the frozen review doc).
+
+EXPECTED-RED (merge-introduced, sanctioned):
+  r_rev_w22_virtio_console::tests::closing_census_and_teardown_verbatim
+    -- the frozen green pin asserts the old line count
+    `252_531`; the honest re-emit produced 252,615 lines.
+    Census field values, teardown needles, and the census
+    shape all still re-derive inside that test; only the
+    literal count drifts. Sanctioned log-verbatim drift.
+  r_rev_w16_unsafe_docs::tests::bookkeeping
+    -- integrator-owned merge-sweep: asserts git diff
+    merge-base..HEAD touches zero docs/tracku/ bytes for the
+    frozen w16 rev lane; every corr lane's mandated corr doc
+    trips it (same class recorded by corr-w21-console-open
+    and corr-w21-arp-resolve sidecars).
+
+GATES:
+  host suite (post-commit, tree at 56cbbc95b):
+    9041 passed / 522 failed / 19 ignored
+    paired vs base 9de1617fd (9035/523):
+      comm -23 (resolved): exactly the 3 defect_*_w22vc_rev*
+        pins this lane closes
+      comm -13 (new): the 2 sanctioned reds above, zero other
+    corr pin module: 5/5 ok; rev module: 11/12 ok (the
+    sanctioned line-count red is the only red there)
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS
+    (amendment-backed drift 2 rows/1 marker; provenance
+    walk empty; frozen surface identical)
+
+GITIGNORE: !kernel/logs/corr-w22-virtio-console/**/*.log added
+  (.gitignore :455); the w22-virtio-console dir's existing
+  negation covers the carrier log.
+
+PAIRED-DIFF: base=9de1617fd vs head=<this branch> r01a-host
+  suite; sorted FAILED-name lists under
+  kernel/logs/corr-w22-virtio-console/{base,head}-failed.log;
+  classification in suite-failed-diff.txt.
+
+SUITE-TAIL: test result: FAILED. 9041 passed; 522 failed;
+  19 ignored; finished in 23.51s -- the 522 are the
+  long-standing lane reds MINUS the 3 defect pins this lane
+  flips, PLUS the 2 sanctioned reds above (paired diff in
+  kernel/logs/corr-w22-virtio-console/suite-failed-diff.txt).

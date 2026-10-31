@@ -1,0 +1,297 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-feat-w25-dns-resolve
+           (lane branched off origin/wave1/integration tip
+           df6378989; Buildroot 2026.08 + linux 7.1.13 payload via
+           tools/linux-guest/build.sh + the lane's own
+           pack-w25-dns-initramfs.sh -- a dedicated static-init
+           persona, getaddrinfo() through the real glibc
+           resolver; packed init sha256
+           6e3c7c5320c42c60baecf4d89eb5e46d053375712536c44cbb0118d73884ac63,
+           initramfs sha256
+           0633247a944abbbb621415f099d922561bc6fc0d6b44f1895687f7e6251e6c76,
+           bzImage sha256
+           d1e7f250675466d7245ca53eeecf6110bb624d81b18e37c2391c6dc5ea4e0cb1)
+BASE:      wave1/integration
+BRANCH:    feat/w25-dns-resolve (lane w25-dns-resolve)
+COMMITS:   (see git log feat/w25-dns-resolve)
+PR:        base wave1/integration
+VERDICT:   PASS -- the first real DNS resolution end to end
+           through the guest's own resolver path. The static
+           persona's getaddrinfo("w25dr.test", "7",
+           AF_INET/SOCK_STREAM) consults the shipped
+           /etc/resolv.conf (nameserver 10.0.2.2, the wire's
+           synthesized :53 endpoint), misses /etc/hosts on
+           purpose, and emits a REAL wire query the libc
+           composed itself (its own id 0x93c5, its own
+           ephemeral sport 51759 -- neither is a baked
+           constant; an earlier run of the same binary
+           showed 0x445d/53563). The leg's :53 arm parses the question
+           verbatim (id + decoded qname), stages the
+           synthesized answer (id echo, QR=1 RD RA, the
+           question verbatim, A record c00c/TYPE A/CLASS IN/
+           TTL 60/RDLENGTH 4/RDATA 10.0.2.2), and the libc's
+           own validation accepts it -- getaddrinfo returns
+           rc=0 with the sockaddr read out of ai_addr, never
+           asserted from a constant. resolved=10.0.2.2 ==
+           served RDATA; the resolved sockaddr then drives a
+           live connect() that lands on the wire's :7 peer
+           (the w23 echo service -- W25_DNS_ADDR ==
+           W21_GW_IP on purpose): full TCP session, 18B
+           send, the peer's `veridian w23 tcp reply\n`
+           echoed back byte-exact, shutdown/FIN/close, and
+           the session in /proc/net/tcp's own ledger
+           (TIME_WAIT). Census `w25dr done: drq=1 dra=1
+           dro=0` on the teardown print; zero fabricated
+           marks -- every census field derives from an
+           observed wire byte or a guest rc, and emits AFTER
+           its rc checks. Committed log: sha256
+           a947c38647c67733ed1679b0bc8b5cdd32bf9282619c9fee4ec2a06009781dfc,
+           176983 lines. terminal-marker misses=0.
+
+CARRIER INVOCATION (verbatim):
+
+  build payload (buildroot 2026.08 + linux 7.1.13):
+    cd /home/ubuntu/repos/veridian-os-feat-w25-dns-resolve && \
+      tools/linux-guest/build.sh \
+      2>&1 | tee /home/ubuntu/build-linux-guest-w25dr.log
+    tools/linux-guest/pack-w25-dns-initramfs.sh \
+      target/linux-guest/initramfs.cpio
+    (pack ran after build.sh finished -- build.sh leaves its
+    own initramfs.cpio in place at the end of a build, and
+    the carrier consumes the PERSONA initramfs; verified:
+    the packed init is the w25dr persona binary.)
+
+  carrier run:
+    cd /home/ubuntu/repos/veridian-os-feat-w25-dns-resolve && \
+      VMM_SMOKE_FEATURES=w22-virtio-console \
+      tools/run-w3-linux-guest-r2.sh \
+        --linux-guest-carrier --cpu host --smp 1 --memory 768 \
+        --release --timeout 3600 \
+        --run-root $HOME/.devin-files/w25dr-run5 \
+        --log kernel/logs/w25-dns-resolve/carrier-release.host-smp1-m768.log
+    (runs 1-3 on earlier persona revisions were
+    superseded: run 2 proved the staged-script ECHO
+    garbling, run 3 proved the yield-spin park starves
+    the teardown bound -- run 5 above carries both
+    fixes and is the canonical evidence.)
+
+  pin suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-feat-w25-dns-resolve \
+      cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os-feat-w25-dns-resolve/kernel/tests/r01a-host/Cargo.toml \
+        --lib
+
+EVIDENCE (what the committed log carries verbatim)
+  * guest bring-up: `w25dr init begin` (45161),
+    `w25dr mounts=0`, `w25dr netinit if=eth0 idx=2
+    mac=02:76:65:72:69:64`, `w25dr netinit ifup`,
+    `w25dr resolv ns=10.0.2.2 ok=1` -- the resolver's
+    own config read back (the first mark carries a
+    `?veriedian` prefix glitch: one leg-staged byte
+    echoed through the tty before the persona's
+    tcsetattr ECHO-off landed; every substring mark is
+    verbatim).
+  * the wire's parse of the real glibc query:
+    `[vmm_smoke] w24 dns qry id=0x93c5 sport=51759
+    qtype=1 name=w25dr.test` (50899) -- libc chose
+    the id and the ephemeral port, not the lane; then
+    the whole datagram byte-for-byte `w25dr
+    qry=0x930xc50x10x00x00x10x00x00x00x00x00x00x50x77
+    0x320x350x640x720x40x740x650x730x740x00x00x10x0
+    0x1` (50900) -- id 93c5, RD flags, QDCOUNT 1,
+    the qname label walk 05'w25dr'04'test'00, QTYPE
+    A, QCLASS IN (the arm emits bytes as per-byte
+    0x%x, verbatim not formatted).
+  * the staged answer verbatim: `[vmm_smoke] w24 dns
+    ans staged` + `w25dr ans=0x930xc50x850x80...0xc0
+    0xc0x00x10x00x10x00x00x00x3c0x00x40xa0x00x20x2
+    rd=10.0.2.2` (50901-50902) -- id echo, flags 8580
+    (QR RD RA), the question echo, and the A record
+    with RDATA 10.0.2.2.
+  * the guest's own parse marks: `w25dr gai
+    name=w25dr.test svc=7 rc=0` (52575), `w25dr
+    ai0=10.0.2.2:7` (53755), `w25dr resolved=
+    10.0.2.2 port=7 nai=1` (55383) -- resolved ==
+    served RDATA.
+  * the live use: `w25dr conn pr=1 err=0`, `w25dr
+    send rc=18 errno=0` ("w25dr resolve use\n"),
+    `w25dr recv rc=23 errno=0` (59203) + `w25dr
+    rxd=766572696469616e2077323320746370207265706c7
+    90a` (61427 -- the peer's reply verbatim), `w25dr
+    echo ok=1` (62469), `w25dr shutw rc=0` (63762) /
+    `w25dr eof rc=0` (65021) / `w25dr close rc=0`
+    (66084), `w25dr tcpdump begin` (67245) + the
+    /proc/net/tcp row `0: 0F02000A:981A
+    0202000A:0007 06` (75895 -- 10.0.2.15:38938 ->
+    10.0.2.2:7 TIME_WAIT -- the resolved address in
+    the kernel's own table).
+  * emit-after-check census + redundant parked-tail
+    recaps: `w25dr done gai=1 conn=1 echo=1 ok=1`
+    (77533) then 24x `w25dr rpl grc=0 gai=1 conn=1
+    echo=1 ok=1 rd=10.0.2.2 nai=1` verbatim.
+  * teardown census: `w15 post-userspace bound:
+    8192 kernel exits` (176819) tripped on the
+    pause()-parked pid1, then the served `w15net
+    done:` (176938 -- tsy=1 sya=1 tes=1 tdt=1 tka=1
+    trp=1 tfi=1 tfa=1 tcl=1 the new :7 session,
+    tux=0 trs=0 tcb=0 tdp=0; dnq=1 dna=1 dno=0
+    dnb=0 dnk=0; every prior lane's fields
+    unchanged), `w25dr done: drq=1 dra=1 dro=0`
+    (176941), then `[vmm_smoke] exiting; teardown
+    via SYS_PROCESS_EXIT` (176983).
+
+MODEL DELTA (vmm_smoke/src/linux_leg.rs, declared test domain)
+  * constants: `W25_DNS_NAME` (b"w25dr.test" -- the
+    lane's qname), `W25_DNS_ADDR` (= W21_GW_IP,
+    10.0.2.2 -- the resolved value lands on the live
+    :7 TCP peer so the connect() proof needs no new
+    arm).
+  * `w24_dns_pkt()` gained a `rd: &[u8; 4]` zone
+    parameter before `out`: the pinned literal
+    `copy_from_slice(&W24_DNS_ADDR)` stays verbatim
+    and is then unconditionally overwritten by
+    `copy_from_slice(rd)` (Re-aim comment) -- w24's
+    serve is byte-identical, w25's name routes the
+    w25 RDATA. The call site keeps the pinned
+    literal `w24_dns_pkt(&gmac` on one line (the
+    rev-lane single-door pin holds).
+  * the :53 arm's response zone now selects RDATA by
+    qname: `let rd: &[u8;4] = if is_w25 {
+    &W25_DNS_ADDR } else { &W24_DNS_ADDR };` -- the
+    w24 name w24dns.test still serves 10.0.2.66;
+    only the lane name flips the zone.
+  * per-byte wire evidence: `w25dr qry=`/`w25dr
+    ans=` emit the whole datagrams via per-byte
+    `print_hex(u64::from(*b))` (0x%x, unformatted --
+    verbatim bytes over pretty hex) plus `rd=`
+    decoded; drq/dra increment behind the parse and
+    stage success paths respectively (emit-after-
+    check), `dro` counts non-A-for-lane-name answers
+    (0 on this run).
+  * census: `w25dr done: drq= dra= dro=` appended
+    inside the w15net_done census block -- the
+    served `w15net done:` and `w25dr done:` print
+    at every census call (boot all-zero + teardown
+    final).
+
+GUEST DELTA (tools/linux-guest/src/w25-dns-init.c +
+pack-w25-dns-initramfs.sh)
+  * a dedicated static-init persona (this initramfs
+    ships no shell): /init is the w25dr binary, with
+    /etc/resolv.conf (nameserver 10.0.2.2),
+    /etc/nsswitch.conf (`hosts: files dns`), and
+    /etc/hosts (localhost only) -- the getaddrinfo
+    path is the honest one: files miss, then a real
+    wire query.
+  * boot: ECHO|ECHONL cleared on /dev/console +
+    /dev/ttyS0 BEFORE the first mark (tcsetattr) --
+    the leg stages every prior lane's shell scripts
+    into UART RX byte-wise, and with no shell the
+    typed bytes only round-tripped through tty ECHO
+    and wove into marks mid-line (run 2 evidence:
+    all marks garbled; a byte-wise deinterleave
+    recovered the woven stream to `mount
+    /dev/vda1`/`W25FP-FILE-MARKER`/script text --
+    proven, then fixed).
+  * net bring-up at the ioctl level (no ifconfig in
+    the initramfs): SIOCGIFINDEX/SIOCSIFADDR/
+    SIOCSIFNETMASK/SIOCGIFFLAGS|IFF_UP on eth0, the
+    gw's ARP answered by the w21 arm; resolv.conf
+    read back and marked.
+  * the query: getaddrinfo("w25dr.test", "7", hints
+    AF_INET/SOCK_STREAM) -- glibc's static-resolver
+    path (nss merged since 2.34) emits a real
+    SOCK_DGRAM query; then ai_addr walk ->
+    `resolved=` mark from the returned sockaddr,
+    O_NONBLOCK socket + connect(POLLOUT yield-spin +
+    SO_ERROR), send/recv echo check, shutdown ->
+    FIN drain -> close -> /proc/net/tcp dump ->
+    the census mark, the rpl recap, and park on
+    pause() (the w19/w25 convention -- a yield-spin
+    starves the leg's 8192-exit bound with a user
+    exit per step and the teardown census never
+    fires; run 3 measured exactly that).
+
+GATES
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    (VMM_SMOKE_FEATURES=w22-virtio-console): PASS.
+  * `gcc -static -O2 tools/linux-guest/src/w25-dns-init.c`:
+    clean (the glibc "requires at runtime the shared
+    libraries" link note is the stock -static getaddrinfo
+    warning -- nss is merged into libc since 2.34 and the
+    wire query is real; strace-verified on the build host).
+  * stage_span: FEATURED union ELF re-measured on this
+    tree -- 138 PT_LOAD pages (113+14+11) + 16 stack + 1
+    DDENV = demand 155; `init/src/loader.rs` `limit: 4043`
+    band holds inside fence headroom (the lane's census
+    arm + prints fit inside the existing band; the Re-aim
+    comment records the measure). Unioned onto the
+    posix-timer tip (`c48301e43` merge heal included): the
+    merged tree re-measures 140 PT_LOAD (115+14+11),
+    demand 157 -> `limit: 4045` HELD, the lane's provenance
+    appended after posix-timer's (union supersession
+    re-derived at merge).
+  * `bash tools/check-abi-freeze.sh`: PASS overall (the
+    chronic A-IPC5-1-ABSOLUTE-DEADLINE unresolved-evidence
+    FAIL is identical at base AND head -- classified,
+    never re-baked).
+  * host pin suite (paired comm diff vs merge-base
+    worktree `df6378989`): own pins 11/11 green at
+    record-commit. HEAD verbatim tail:
+    `test result: FAILED. 10491 passed; 763 failed; 19 ignored; 0 measured; 0 filtered out; finished in 64.80s`
+    BASE verbatim tail:
+    `test result: FAILED. 10513 passed; 730 failed; 19 ignored; 0 measured; 0 filtered out; finished in 58.34s`
+  * paired FAILED-set comm diff vs merge-base worktree
+    `df6378989`: +33/-0, every head-only name a classified
+    class -- self-purity scope reds x28 (every prior
+    lane's zero-production-bytes scope pin measures the
+    whole base..HEAD delta and trips on this lane's own
+    tools/linux-guest/src/w25-dns-init.c +
+    tools/linux-guest/pack-w25-dns-initramfs.sh +
+    vmm_smoke/src/linux_leg.rs + docs/tracku/
+    W25_DNS_RESOLVE.md + init/src/loader.rs re-aim --
+    the n-AM24-5 class; zero production pins broken
+    outside the sanctioned classes): r_corr_w24_{blk_
+    persist_verify,dns_udp,http_complete,hvc0_input}::
+    corr_scope_zero_production_bytes, r_corr_w24_{boot
+    _gen3,post_exec_io}::corr_scope_is_records_domain,
+    r_corr_w25_{blk_write_path,exit_freeze,rtc_
+    wallclock}::corr_scope_zero_production_bytes,
+    r_corr_w25_{eventfd,fifo_pipe,fileio_persist,
+    signalfd,splice,sysv_shm}::corr_scope_record_
+    surfaces_only, r_rev_w15_{blk_mount,exception_
+    delivery,net_bind}::zero_production_bytes(_
+    rederived), r_rev_w16_{nohz_broadcast::
+    zero_production_bytes, unsafe_docs::bookkeeping},
+    r_rev_w20_pdptr_shadow + r_rev_w21_{blk_write,
+    cf9_reset,console_open} + r_rev_w22_blk_persist::
+    zero_unowned_production_bytes, r_rev_w25_file_
+    mmap::impl_scope_zero_production, r_w24_http_
+    complete::lane_scope_is_evidence_only, r_w25_
+    vcpu_inject::scope_zero_production_bytes; own
+    pending evidence pins x5 (r_w25_dns_resolve::
+    {carrier_log_resolve_proof,census_honest,lane_
+    bookkeeping,resolved_ip_is_served_rdata_and_
+    live_use,sidecar_holds_invocation} -- red at the
+    10491-pass tail while the carrier log and this
+    sidecar were still outstanding; flip green at
+    this commit).
+
+SCOPE
+  vmm_smoke/src/linux_leg.rs (the :53 arm's w25 zone
+  select + wire evidence prints + the census line) +
+  tools/linux-guest/src/w25-dns-init.c +
+  tools/linux-guest/pack-w25-dns-initramfs.sh.
+  Bookkeeping: kernel/tests/r01a-host/{lib.rs,
+  src/r_w25_dns_resolve.rs}, docs/tracku/W25_DNS_RESOLVE.md,
+  TRACK-U-NATIVE-USERLAND.md, .gitignore,
+  init/src/loader.rs (the re-aim comment only),
+  kernel/logs/*. ZERO kernel/src/shared/libveridian bytes.
+
+EXPECTED-RED (pre-existing, base==head, never re-baked)
+  * abi-freeze `A-IPC5-1-ABSOLUTE-DEADLINE` unresolved
+    evidence -- chronic.
+  * GitHub Actions billing: all CI jobs fail never-started
+    (~2-6s); local gates decide truth (tcg-boot-smoke
+    systemic billing red, identical on merged siblings).

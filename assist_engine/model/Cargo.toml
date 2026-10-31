@@ -1,0 +1,15 @@
+[package]
+name = "assistant-model"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "GGUF v3 reader: zero-copy over a mapped &[u8], fail-closed. no_std, zero-dep."
+
+[features]
+default = []
+std = []
+
+[lib]
+name = "assistant_model"
+path = "src/lib.rs"

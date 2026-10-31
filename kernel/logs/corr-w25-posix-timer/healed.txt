@@ -1,0 +1,4 @@
+r_rev_w25_posix_timer::tests::defect_m_w25tm_rev1_emit_before_check_everywhere
+r_rev_w25_posix_timer::tests::defect_n_w25tm_rev3_route2_siginfo_unverified
+r_rev_w25_posix_timer::tests::defect_n_w25tm_rev4_stale_comments
+r_rev_w25_posix_timer::tests::defect_n_w25tm_rev5_unexercised_surface_unnamed

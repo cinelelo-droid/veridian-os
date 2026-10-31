@@ -1,0 +1,20 @@
+32667:[vmm_smoke] w4 exception vector=0xe rip=0x40216f[vmm_smoke] w16 pfd rip=0x40216f rsp=0x7fff6e867d20 cpl=3 err=0x14
+32668:[vmm_smoke] w16 inj v=0xe
+32674:[vmm_smoke] w4 exception vector=0xe rip=0x49e01a[vmm_smoke] w16 pfd rip=0x49e01a rsp=0x7fff6e867d08 cpl=3 err=0x14
+32675:[vmm_smoke] w16 inj v=0xe
+32681:[vmm_smoke] w4 exception vector=0xe rip=0x49e036[vmm_smoke] w16 pfd rip=0x49e036 rsp=0x7fff6e867c50 cpl=3 err=0x6
+32682:[vmm_smoke] w16 inj v=0xe
+32688:[vmm_smoke] w4 exception vector=0xe rip=0x49e810[vmm_smoke] w16 pfd rip=0x49e810 rsp=0x7fff6e867c48 cpl=3 err=0x6
+32689:[vmm_smoke] w16 inj v=0xe
+32695:[vmm_smoke] w4 exception vector=0xe rip=0x49e55f[vmm_smoke] w16 pfd rip=0x49e55f rsp=0x7fff6e867be0 cpl=3 err=0x4
+32696:[vmm_smoke] w16 inj v=0xe
+32702:[vmm_smoke] w4 exception vector=0xe rip=0x4a3380[vmm_smoke] w16 pfd rip=0x4a3380 rsp=0x7fff6e867bb8 cpl=3 err=0x14
+32703:[vmm_smoke] w16 inj v=0xe
+32709:[vmm_smoke] w4 exception vector=0xe rip=0x49e631[vmm_smoke] w16 pfd rip=0x49e631 rsp=0x7fff6e867be0 cpl=3 err=0x6
+32710:[vmm_smoke] w16 inj v=0xe
+32716:[vmm_smoke] w4 exception vector=0xe rip=0x49e667[vmm_smoke] w16 pfd rip=0x49e667 rsp=0x7fff6e867be0 cpl=3 err=0x6
+32717:[vmm_smoke] w16 inj v=0xe
+32723:[vmm_smoke] w4 exception vector=0xe rip=0x49e667[vmm_smoke] w16 pfd rip=0x49e667 rsp=0x7fff6e867be0 cpl=3 err=0x6
+32724:[vmm_smoke] w16 inj v=0xe
+32730:[vmm_smoke] w4 exception vector=0xe rip=0x483013[vmm_smoke] w16 pfd rip=0x483013 rsp=0x7fff6e867b88 cpl=3 err=0x14
+32731:[vmm_smoke] w16 inj v=0xe

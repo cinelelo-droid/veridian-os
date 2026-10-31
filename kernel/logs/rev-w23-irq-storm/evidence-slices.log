@@ -1,0 +1,71 @@
+=== BEFORE-CHAIN: first fabrication (fire masked-drop -> vec30 inj -> del 0x30 -> 0.48 guest print) ===
+carrier-before.host-smp1-m768.log:17820: [vmm_smoke] w16intx fire pin=2 credit=2247 @exits=2247
+carrier-before.host-smp1-m768.log:17821: [vmm_smoke] w23 fire pin=2 out=masked-drop v=0x0x0 m=1 l=0 @exit=2247
+carrier-before.host-smp1-m768.log:20217: [vmm_smoke] w16intx fire pin=2 credit=2717 @exits=2717
+carrier-before.host-smp1-m768.log:20218: [vmm_smoke] w23 fire pin=2 out=masked-drop v=0x0x0 m=1 l=0 @exit=2717
+carrier-before.host-smp1-m768.log:20219: [vmm_smoke] w23 inj src=vec30 vec=0x0x30 @exit=2717
+carrier-before.host-smp1-m768.log:20222: [HYP] w16 del vec=0x30 ty=0 rip=0xffffffff8107d555
+carrier-before.host-smp1-m768.log:20919: [vmm_smoke] w16intx fire pin=2 credit=139 @exits=2856
+carrier-before.host-smp1-m768.log:20920: [vmm_smoke] w23 fire pin=2 out=masked-drop v=0x0x0 m=1 l=0 @exit=2856
+carrier-before.host-smp1-m768.log:20921: [vmm_smoke] w23 inj src=vec30 vec=0x0x30 @exit=2856
+carrier-before.host-smp1-m768.log:20924: [HYP] w16 del vec=0x30 ty=0 rip=0xffffffff8107d555
+carrier-before.host-smp1-m768.log:21621: [vmm_smoke] w16intx fire pin=2 credit=139 @exits=2995
+carrier-before.host-smp1-m768.log:21622: [vmm_smoke] w23 fire pin=2 out=masked-drop v=0x0x0 m=1 l=0 @exit=2995
+
+=== BEFORE: interrupt inject slot occupied (the defer=1 refusal of fire@2247) ===
+carrier-before.host-smp1-m768.log:17820: [vmm_smoke] w16intx fire pin=2 credit=2247 @exits=2247
+carrier-before.host-smp1-m768.log:17821: [vmm_smoke] w23 fire pin=2 out=masked-drop v=0x0x0 m=1 l=0 @exit=2247
+carrier-before.host-smp1-m768.log:17822: [VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+carrier-before.host-smp1-m768.log:17823: [vmm_smoke] w4 exit 15 p0=0x7
+carrier-before.host-smp1-m768.log:17824: [HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+
+=== BEFORE: all guest residual prints (8x 0.48 + 0.64 + 0.32 = noirq=10) ===
+carrier-before.host-smp1-m768.log:18492: [guest] [    2.505362] __common_interrupt: 0.64 No irq handler for vector
+carrier-before.host-smp1-m768.log:19163: [guest] [    4.727464] __common_interrupt: 0.32 No irq handler for vector
+carrier-before.host-smp1-m768.log:20902: [guest] [   10.335134] __common_interrupt: 0.48 No irq handler for vector
+carrier-before.host-smp1-m768.log:21604: [guest] [   10.335134] __common_interrupt: 0.48 No irq handler for vector
+carrier-before.host-smp1-m768.log:22306: [guest] [   10.335134] __common_interrupt: 0.48 No irq handler for vector
+carrier-before.host-smp1-m768.log:23009: [guest] [   10.335134] __common_interrupt: 0.48 No irq handler for vector
+carrier-before.host-smp1-m768.log:23711: [guest] [   10.335134] __common_interrupt: 0.48 No irq handler for vector
+carrier-before.host-smp1-m768.log:24413: [guest] [   10.335134] __common_interrupt: 0.48 No irq handler for vector
+carrier-before.host-smp1-m768.log:25115: [guest] [   10.335134] __common_interrupt: 0.48 No irq handler for vector
+carrier-before.host-smp1-m768.log:25818: [guest] [   10.335134] __common_interrupt: 0.48 No irq handler for vector
+
+=== BEFORE: teardown census ===
+carrier-before.host-smp1-m768.log:93063: [vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x402ae2
+carrier-before.host-smp1-m768.log:93078: [vmm_smoke] w4 run done: exits=16067 guest_bytes=1950 unsupported_msrs=0
+carrier-before.host-smp1-m768.log:93097: [vmm_smoke] w15 done: kernel_hi=1 user_exits=899 init_exits=899 first_rip=0x402960 @exit=5315 last_rip=0x402ae2 exc_lines=16
+carrier-before.host-smp1-m768.log:93100: [vmm_smoke] w16intx done: io_raise=11 io_out=0 io_dlv=0 pic_raise=0 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=10 defer=1 entered=863 lapic_eoi=0 iir_rd=3 deassert=0 noirq=10 wake=0 credit=3
+carrier-before.host-smp1-m768.log:93101: [vmm_smoke] w23 done: vec30=10 io=0 pic=0 nmi=1 ipi=0 due=5380 wake=0 refl=40 out acc=0 mdrop=11 pend=0 filt=0
+carrier-before.host-smp1-m768.log:93102: [vmm_smoke] w23 rte: pend=0x0x0 irr=0x0x0
+carrier-before.host-smp1-m768.log:93103: [vmm_smoke] w23 pic: init=0 icw2=0x0x0/0x0x0 imr=0x0x0 spur=0 last irq=0 vec=0x0x0
+
+=== AFTER: all fires (3, all masked-drop, zero fabricated commits) ===
+carrier-after.host-smp1-m768.log:17821: [vmm_smoke] w16intx fire pin=2 credit=2248 @exits=2248
+carrier-after.host-smp1-m768.log:17822: [vmm_smoke] w23 fire pin=2 out=masked-drop v=0x0x0 m=1 l=0 @exit=2248
+carrier-after.host-smp1-m768.log:20217: [vmm_smoke] w16intx fire pin=2 credit=470 @exits=2718
+carrier-after.host-smp1-m768.log:20218: [vmm_smoke] w23 fire pin=2 out=masked-drop v=0x0x0 m=1 l=0 @exit=2718
+carrier-after.host-smp1-m768.log:20462: [vmm_smoke] w16intx fire pin=2 credit=48 @exits=2766
+carrier-after.host-smp1-m768.log:20463: [vmm_smoke] w23 fire pin=2 out=masked-drop v=0x0x0 m=1 l=0 @exit=2766
+
+=== AFTER: guest residual prints (0.64 + 0.32 only = noirq=2; zero 0.48) ===
+carrier-after.host-smp1-m768.log:18492: [guest] [    3.541547] __common_interrupt: 0.64 No irq handler for vector
+carrier-after.host-smp1-m768.log:19163: [guest] [    6.741547] __common_interrupt: 0.32 No irq handler for vector
+
+=== AFTER: teardown census ===
+carrier-after.host-smp1-m768.log:86465: [vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x402ae2
+carrier-after.host-smp1-m768.log:86482: [vmm_smoke] w4 run done: exits=14775 guest_bytes=1414 unsupported_msrs=0
+carrier-after.host-smp1-m768.log:86501: [vmm_smoke] w15 done: kernel_hi=1 user_exits=899 init_exits=899 first_rip=0x402960 @exit=4213 last_rip=0x402ae2 exc_lines=16
+carrier-after.host-smp1-m768.log:86504: [vmm_smoke] w16intx done: io_raise=3 io_out=0 io_dlv=0 pic_raise=3 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=0 defer=0 entered=863 lapic_eoi=0 iir_rd=3 deassert=0 noirq=2 wake=0 credit=3
+carrier-after.host-smp1-m768.log:86505: [vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=1 ipi=0 due=5285 wake=0 refl=41 out acc=0 mdrop=3 pend=0 filt=0
+carrier-after.host-smp1-m768.log:86506: [vmm_smoke] w23 rte: pend=0x0x0 irr=0x0x0
+carrier-after.host-smp1-m768.log:86507: [vmm_smoke] w23 pic: init=0 icw2=0x0x0/0x0x0 imr=0x0x0 spur=0 last irq=0 vec=0x0x0
+
+=== AFTER: contract-probe 0x40 commit (the 0.64 residual's producer) ===
+carrier-after.host-smp1-m768.log:6334: [vmm_smoke] vm_inject_interrupt accepted vector=0x40
+carrier-after.host-smp1-m768.log:17826: [HYP] w16 del vec=0x40 ty=0 rip=0xffffffff819ef850
+carrier-after.host-smp1-m768.log:20644: [HYP] w16 del vec=0xec ty=0 rip=0xffffffff8107d979
+carrier-after.host-smp1-m768.log:25344: [HYP] w16 del vec=0xec ty=0 rip=0xffffffff82980842
+carrier-after.host-smp1-m768.log:26059: [HYP] w16 del vec=0xec ty=0 rip=0xffffffff81527b6b
+carrier-after.host-smp1-m768.log:26074: [HYP] w16 del vec=0xec ty=0 rip=0xffffffff815276e9
+

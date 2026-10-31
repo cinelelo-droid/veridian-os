@@ -1,0 +1,10 @@
+Paired complete host suites; 32MiB Rust stack; one test thread; no filters.
+BASE 7e11d791444670748d884b6a7b1456d52073d10e, clean detached worktree.
+CURRENT implementation working tree; original-base and final integration pairs retained separately.
+base=suite-integration-base.log SHA256=b15b1b7710db4644eba67f22550d46bee4c3356ea815e53ff58ff210f64c376b
+head=suite-integration-current.log SHA256=1fc131bd0c4382072790aecddd81f7bdfcd743604f2e163d51108c1aa85a3d8c
+BASE passed/failed/ignored=(10548, 763, 19); CURRENT=(10533, 786, 19)
+inherited-red=763 newly-red=23 newly-green=0 added-tests=8
+Every new failure is classified below, with its actual assertion output.
+Original pins are preserved; green semantic products do not imply the whole suite is green.
+PASS: complete census, every newly-red classified, no removed tests, every added test green

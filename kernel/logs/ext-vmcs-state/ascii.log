@@ -1,0 +1,3 @@
+US-ASCII authored files: PASS
+US-ASCII added cumulative lines: PASS
+git diff --check: PASS

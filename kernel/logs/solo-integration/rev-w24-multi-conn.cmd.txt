@@ -1,0 +1,150 @@
+----
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1-integration tip
+           39e328f0a -- the impl merge itself)
+BASE:      39e328f0a (wave1/integration tip at branch time)
+BRANCH:    rev/w24-multi-conn (lane rev-w24-multi-conn)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   SOUND -- 0 critical / 0 major / 0 minor / 2 notes.
+           Every substantive claim re-derives byte-exact from
+           the committed carrier and source; the findings are
+           two doc-completeness nits on bounds the lane added
+           or overclaimed -- n-class, both pinned expected-red
+           for a corr lane.
+
+           Re-derived claims (all VERIFIED):
+           (1) carrier identity: sha256
+           d59d3bd0f7b4e64ffc5611d7ea433ae3a77d0c8263f8c6fb73524
+           0dd0d6277f7, 383,049 lines / 25,700,274 bytes --
+           matches the committed .cmd.txt (iter1_log_sha256 +
+           iter1_terminal_marker=observed + marker_misses=0 +
+           exit_status=0); the timestamp_start==timestamp_end
+           coincidence is a runner stamp artifact, identical
+           in committed sibling records.
+           (2) concurrency REAL, not serialized: persona source
+           issues O_NONBLOCK + connect(as) + connect(bs) BEFORE
+           either wait_fd (:1340-1362); log `w24mc syn
+           a-err=115 b-err=115` (:289495); wire order both
+           conn-2 SYNs (:288301 :7, :288305 :80) BEFORE both
+           estabs (:288320 :7, :288322 :80); ONE /proc read
+           (open+read once into a 2048 buf, gated by
+           both-open=1 :292038) carries `E9B2 -> 0007 01`
+           (:304263) AND `AAF4 -> 0050 01` (:307939) AND conn-1
+           TW `E9AC -> 0007 06` (:300599) -- the guest kernel's
+           own table snapshot, not a stitched composite.
+           (3) per-conn seq/ack correct, no cross-talk: A (:7)
+           peer ISN 0x77232000; synack ack=0xb7bb4995 =
+           SYN+1; estab ack=0x77232001; data n=26
+           seq=0xb7bb4995 -> FIN seq=0xb7bb49af (=+26);
+           finack :314264; closed :314279. B (:80) peer ISN
+           0x77242000; segs 0x77242001+39 -> 0x77242028+22 ->
+           0x7724203e+22 -> finack seq 0x77242054; 39+22+22=83
+           = `b rx total=83`. pend frames bake tuple+seq at
+           stage time (copy_from_slice) -- cross-talk
+           impossible by construction; guest-verified: A's
+           rxd= hex = `veridian w23 tcp reply\n` (23B memcmp,
+           reply-ok=1), B's rxd= hex = `veridian w24 http
+           fetch body -- wire-served\n` (44B = W24_BODY,
+           status=200 clen=44 body=44 ok=1), a eof rc=0.
+           (4) ISN derivation honest: tcp_cls increments only
+           on the st==3->4 confirmed-close edge (:6341); the
+           st==4 arm serves W23_ISN + (tcp_cls+1)<<12 =
+           0x77232000 for conn #2 (:288302 verbatim); the :80
+           walk's http_conn<<12 shape verified pre-existing
+           (:6456-6477), conn #2 0x77242000 (:288306).
+           (5) tcp_st==4 re-listen arm correct vs silicon:
+           arm order <=1 -> st==4 -> RST -> endpoint-match
+           verified (:6078/:6130/:6192/:6200); arm re-learns
+           (sport, gip), fresh gnxt/wnxt, SYN-ACK staged,
+           st=1=syn_rcvd -- the new-incarnation accept shape.
+           The defect it fixes was REAL: at 39e328f0a^1 a
+           post-close SYN hit no arm (<=1 false, endpoint
+           match needs the old sport, RST false) -> tux.
+           (6) close orders both directions: guest FINs
+           A-then-B (fin :314263, closed :314279, before
+           http closed :322201); peer FINs B-then-A (finack
+           :309093 vs :314264); socket closes b-then-a
+           (:323128 vs :324086).
+           (7) census field-exact (:383032): tcl=2 hcl=2
+           tsy=2 sya=2 tes=2 tdt=2 tka=2 trp=2 tfi=2 tfa=2
+           hcn=2 hsy=2 hya=2 hes=2 hrq=2 hsg=6 hak=8 hfa=2
+           tux=0 trs=0 tcb=0 tdp=0 hux=0 hrs=0 hcb=0 hdp=0
+           pdr=0 serr=0 -- every field equals its print-site
+           count; the mid-boot census (:33541) is
+           pre-exchange (no double count); w24mc done
+           (:336940) precedes the post-userspace bound
+           (:382916).
+           (8) records honest: lane doc claims verified
+           verbatim incl. the named residuals (the F-7-class
+           :7 corner confirmed still latent in source --
+           mutually-exclusive if/else-if serving arm; the <=1
+           endpoint re-learn confirmed); impl sidecar records
+           match (sha, 383049, VERDICT PASS, paired
+           attribution 9470/591 -> 9469/607 at its own base/
+           head epochs); TRACK-U impl row (:1166) matches;
+           .gitignore negation present; scope clean (impl
+           delta = linux_leg.rs + net-init.c only; rev lane
+           zero production bytes).
+
+           Findings:
+           F-W24MC-REV-1 (n): doc :34 "seqs never alias
+           across connections" + pin :21 are unconditional,
+           but the RST arm clears st without touching
+           tcp_cls and the <=1 arm serves the base W23_ISN
+           unconditionally -- a post-RST re-connect reuses
+           conn #1's exact ISN (benign: one live session per
+           port; overclaimed text). FIXED: the bound named
+           or the invariant bounded.
+           F-W24MC-REV-2 (n): the st==4 arm accepts ANY
+           SYN && !ACK post-close -- a stale retransmitted
+           SYN of the dead conn opens a phantom session
+           where silicon's TIME_WAIT absorbs it (old-window
+           dup dropped; new incarnation needs a fresh ISN
+           the model cannot check). Narrow, unexercised,
+           unnamed. FIXED: residuals name it, or the arm
+           guards.
+
+GATES (verbatim tails)
+
+  * cargo test --lib (paired, from /tmp):
+      base /home/ubuntu/repos/veridian-os-rev-w24-multi-conn-base:
+        test result: FAILED. 9503 passed; 596 failed; 19 ignored
+      head rev/w24-multi-conn (all deliverables committed):
+        test result: FAILED. 9514 passed; 598 failed; 19 ignored
+      comm -23 (healed): none
+      comm -13 (new reds): 2, ALL classified --
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_n_w24mc_rev1_isn_alias_bound
+          defect_n_w24mc_rev2_stale_syn_timewait
+      Intermediate-run note: a pre-final head run (before the
+      sidecar + suite-diff landed and before a doc-needle fix)
+      also listed docs_sidecar_records_hold (needle named
+      `a-err=115`; the doc carries the claim as `connect(as)`
+      + `0202000A:0007`/`0202000A:0050` -- corrected to the
+      doc's own words) and rev_lane_bookkeeping (files not yet
+      on disk); both green at the recorded run.
+      Filtered rerun r_rev_w24_multi_conn: 11 ok + 2 defect red.
+  * bash tools/check-abi-freeze.sh -> PASS (bound proof +
+    provenance walk + frozen-surface regen all PASS).
+  * rustfmt own pin file clean (file-scoped
+    --config skip_children=true); US-ASCII all authored files
+    (TRACK-U's non-ASCII is pre-existing history; the appended
+    row is clean).
+  * pin crate compiles (cargo test --no-run clean; warnings
+    all pre-existing upstream).
+
+EXPECTED-RED (classified, not chased)
+
+  * CLASS A -- defect_* x2 above: red until a corr lane
+    bounds the never-alias invariant (doc names the
+    RST-recycle base-ISN reuse or drops the unconditional
+    phrase) and names the stale-SYN/no-TIME_WAIT bound on
+    the re-listen arms (or the arm guards). The rev lane
+    never touches them.
+  * Sibling drift -- the 596 base reds (identical at HEAD):
+    integrator-owned drift across earlier lanes plus
+    upstream defect pins awaiting their own corr lanes;
+    this lane repairs none and adds none outside its own
+    two.

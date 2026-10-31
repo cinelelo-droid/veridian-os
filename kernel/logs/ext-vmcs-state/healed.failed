@@ -1,0 +1,2 @@
+r_ext_smp_ipi::tests::defect_smp_cr_fold_snapshot_must_include_emulated_write
+r_ext_smp_ipi::tests::defect_smp_vmcs_switch_must_preserve_active_nmi_block

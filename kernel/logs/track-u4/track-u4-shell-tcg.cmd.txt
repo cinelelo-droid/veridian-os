@@ -1,0 +1,55 @@
+timestamp_start=2026-09-22T01:53:30+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=/home/ubuntu/repos/veridian-os/kernel/logs/track-u4/track-u4-shell-tcg.com1 (-serial chardev:com1); guest RX scripted via /home/ubuntu/repos/veridian-os/kernel/logs/track-u4/track-u4-shell-tcg.com1.in, guest TX drained from /home/ubuntu/repos/veridian-os/kernel/logs/track-u4/track-u4-shell-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt-gated: help, echo, ps, mounts, ls hello.txt, cat hello.txt, ask 'Once upon a time', quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 01:53:30 up  1:50,  0 users,  load average: 0.13, 0.84, 1.17
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=/home/ubuntu/repos/veridian-os/kernel/logs/track-u4/track-u4-shell-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u4esp -drive file=/tmp/u4-disks/u4_d1.71648.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u4.lbmPiw.fd -display none
+note=TCG emulated-evidence for Track U.4 — 'a real command set reaches the native shell domain over the console wire'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@479 -> [CONSOLE] irq4 fired@594
+iter1_order_pair_ok=[CONSOLE] close ack@616 -> [SHELL] console hello ack ver=1@621
+iter1_order_pair_ok=[SHELL] prompt up@639 -> [SHELL] cmd=help@2451
+iter1_order_pair_ok=[D3] blk provider registered@612 -> [VFS] blk provider endpoint ok@630
+iter1_order_pair_ok=[D3] vfs registered@924 -> [ASSIST] WGT_OPEN name=model.gguf@930
+iter1_order_pair_ok=[ASSIST] serving door=97@310046 -> [SHELL] cmd=ask@310571
+iter1_order_pair_ok=[SHELL] cmd=quit@310810 -> [SHELL] parked@310817
+iter1_order_pairs=all_honored
+iter1_detail_found=commands: help echo ls cat ask ps domains
+iter1_detail_found=u4 shell live
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=domains by registry probe
+iter1_detail_found=VRD1FS ro
+iter1_detail_found=vfs epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_prompt_count=9
+iter1_rx_byte_count=88
+iter1_busy_err_count=8
+iter1_shell_cmd_count=8
+iter1_registered_probe_count=17
+iter1_exit_status=0
+iter1_timeout_status=not_timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=80c0c3ebc568cccf6251f6c68905be0126346bfcd1e0d3dd65691899b7ad52dc
+timestamp_end=2026-09-22T02:08:39+00:00
+exit_status=0

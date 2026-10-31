@@ -1,0 +1,126 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w17rev
+           (rev lane head branched off impl head
+           794f2801922de47380743374f45b978e901fa943 =
+           origin/feat/w17-inject-starvation, NOT off
+           wave1/integration -- per lane brief)
+BASE:      wave1/integration @633a92069 (merge-base)
+BRANCH:    rev/w17-inject-starvation (lane rev-w17-inject-starvation)
+COMMITS:   (see git log rev/w17-inject-starvation)
+PR:        base wave1/integration, hostile review of PR #229
+           feat/w17-inject-starvation
+VERDICT:   SOUND -- 0c/0M/0m/3n. Every mechanical claim in
+           docs/tracku/W17_INJECT_STARVATION.md re-derives
+           independently from source + the canonical log.
+           Gates: host suite 12/12 own pins green + 412 fails
+           identical to impl head (zero new reds, sorted FAILED
+           diff byte-identical);
+           cargo check vmm_smoke (x86_64-unknown-none) clean;
+           tools/check-abi-freeze.sh PASS; rustfmt own files
+           clean.
+
+SCOPE (hostile review lane -- read-only on production/lane)
+  feat/w17-inject-starvation (PR #229): the corrective closing
+  the inject-slot starvation livelock the w17-virtio-bind-probe
+  lane caught on hardware (ioremap WARN ud2 -> #UD exits
+  forever; every SYS_VM_INJECT_INTERRUPT InjectOccupied from
+  ~exit 12950; 40k+ identical WRMSR/exc exit pairs).
+
+CLAIMS HUNTED (each re-derived independently)
+  1. inject_demotable admits only vector<32 over staged>=32
+     through BOTH inject_interrupt_vcpu arms AND the door
+     pre-pass (ModelOnly+Vmx arms, door occupancy asymmetries).
+     VERIFIED: vm.rs L1479-1496 (`if vector >= 32 return false`
+     + `matches!(staged_inject, Some(v) if v >= 32)` x2, Svm =>
+     false), vm.rs demote gate `if vector < 32 && staged >= 32`
+     x2, space.rs L11382-11416 (`inject_pending_demotable`,
+     `occupied && !demotable` on pending latch + latched vCPUs).
+  2. staged_inject_age bound W17_STAGED_INJECT_MAX_PARK=32
+     demotes/drops honestly with the verbatim re-park
+     `(*vcpu).staged_inject = deferred_vector;` inside the
+     `age <=` arm. VERIFIED vmxrun.rs L596-656 verbatim;
+     `age=33` demotes in log x8 (L12672-14028).
+  3. staged.or(pending) pending-preservation: same-vector shadow
+     W17_PEND_DUP, different pending queued (W17_PEND_QUEUED) or
+     latch restored (W17_PEND_KEPT) -- no path eats
+     pending_vector. VERIFIED vmxrun.rs L301-366; pv<32
+     unreachable audited (door refuses exc-behind-exc and the
+     demotable admit requires pv>=32).
+  4. Entry-bounce relatch on BOTH fail surfaces (status!=0 and
+     reason-bit31) re-latching vector+code+age=0 behind
+     `intr_info & (1<<31)`; deferred heads produce (0,0)
+     intr_info so no collision. VERIFIED vmxrun.rs L793-803 +
+     ~L847.
+  5. Tail dedupe/never-twice with full-tail drops counted on
+     every fallible push. VERIFIED: 3 consume dedupe+push sites
+     (pend-queue/requeue/bound) + door demote dedupe+push x2 +
+     commit supersede position/remove x2 + insert(0) after
+     remove(pos).
+  6. Log evidence verbatim: sha256
+     52f602989a74255f797cb8acd5a680af22bd0f06ea49a2e3de74b8a16ce93665,
+     84,141 lines, 14,001 VM-exit lines, `interrupt inject slot
+     occupied` x3 (L22707/32816/33564), #UD-past-tick chain
+     (L28778 w10 inject -> L28779 w4 exc 0x6 + demote vec=0xec
+     exc=0x6 -> L28782 tail dup 0xec -> L28783 w16 del vec=0x6
+     ty=3 at the trapping rip), WARN/Call Trace at L29025/29039,
+     teardown at L84141. VERIFIED all at independent recount.
+     Full w17 census: 25 marker lines = 16 demotes (0x40 exc=0xe
+     x3, 0x40 age=33 x8, 0xec exc=0x6 x2, 0xec exc=0xe x2, 0x30
+     exc=0xe x1) + 9 tail dups (0xec x5, 0x30 x4); zero pend/
+     relatch/phantom/starve/demote-drop/tail-drop lines -- those
+     paths never fired on this run.
+  7. Union-conflict semantics not reverted: intst&0b0111+IF gate
+     (L498), last_exit_hlt shadow clear under != u64::MAX guard
+     (L480-495), disjoint requeue-vs-park predicates (L501/554),
+     deferred_ext ext-int-only on both arms (L539/559),
+     CPU_BASED bit-2 arm per-entry (L676-690), phantom census on
+     ext-int AND NMI arms (L463-475/568-577). VERIFIED.
+  8. Producer-consumer race audit: the door holds EVERY populated
+     vCPU's latch across occupancy+writes (space.rs L11333-11362,
+     F-VMM-1-2) and run holds its own latch across the whole
+     in-flight span -- door demote/commit and consume
+     take/re-park cannot interleave. VERIFIED -- no race.
+
+FINDINGS (3 notes, zero defects)
+  N-W17IS-REV-1 (n): ModelOnly run arm consumes staged_inject +
+    pending_vector into `let _ = (...)` and returns
+    Ok(VmExit::Halt) without touching staged_inject_tail --
+    demote/pend pushes on ModelOnly are a bounded dead-letter
+    (cap 4, counted); "re-competes" is VMX-only.
+  N-W17IS-REV-2 (n): pend-keep restore writes the Vm-level
+    pending_vector under ONE vCPU latch; on multi-vCPU a sibling
+    run's consume can take the restored latch first
+    (first-consumer-wins, pre-existing class; unreachable on the
+    smp=1 evidence).
+  N-W17IS-REV-3 (n): tail Option<u32> code slot wired end-to-end
+    but never Some on a reachable path (the only code-carrying
+    producer is the door demote gated on staged>=32, which never
+    holds a code; all other producers push None).
+
+EVIDENCE
+  kernel/logs/rev-w17-inject-starvation/REVIEW-W17-INJECT-STARVATION.md
+    -- the review doc (claim-by-claim verdicts + verbatim line
+    positions).
+  kernel/tests/r01a-host/src/r_rev_w17_inject_starvation.rs
+    -- 12 pins (all green): admit-shape + demote-arm + bound +
+    pend-preserve + relatch + producer-census + union-survival
+    re-derivations, canonical-log census + sha256 + ordering,
+    three n_* current-truth pins, zero-production-bytes diff +
+    review bookkeeping. Zero defect_* pins -- no defect found.
+
+EXPECTED-RED (classified, not chased)
+  Sibling census literals (rows counts, kernel_loc, unsafe-needle
+  cells, mutex-PoisonError cascades) drift per integrator merges;
+  sibling defect_* pins stay red until their corr lanes land;
+  frozen "rederived absence" pins re-aim on merge. This lane
+  joins no census table -> zero sibling re-aims.
+
+GATES
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w17_inject_starvation
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p vmm_smoke --target x86_64-unknown-none
+  rustfmt +nightly-2026-09-02 --edition 2021 --check (own files)

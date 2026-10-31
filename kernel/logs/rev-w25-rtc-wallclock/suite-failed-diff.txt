@@ -1,0 +1,37 @@
+rev-w25-rtc-wallclock paired suite FAILED-name diff.
+BASE: detached worktree at a91e1b83e (wave1/integration tip at
+branch time -- the merge under review).
+HEAD: rev/w25-rtc-wallclock working tree (all deliverables in
+place incl. this file + the rev sidecar).
+
+Invocation (both legs):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  cargo test --manifest-path <wt>/kernel/tests/r01a-host/ \
+  Cargo.toml --lib
+
+Result lines:
+  BASE: test result: FAILED. 9660 passed; 621 failed; 19 ignored; 0 measured; 0 filtered out; finished in 47.04s
+  HEAD (recorded final run): test result: FAILED. 9671 passed; 625 failed; 19 ignored; 0 measured; 0 filtered out; finished in 58.03s
+
+FAILED-name set diff (base 621 names -> head 625 names):
+the ONLY additions are this lane's four defect_* pins,
+expected-red by design until a corr lane. All 11 green
+re-derivation pins pass (incl. rev_lane_bookkeeping). No
+head-unique collateral; no base failure went green.
+
+--- diff (base sorted FAILED list vs head sorted FAILED list) ---
+374a375,378
+> r_rev_w25_rtc_wallclock::tests::defect_m_w25rtc_rev1_uip_spec_window_claim
+> r_rev_w25_rtc_wallclock::tests::defect_n_w25rtc_rev2_persona_12h_meridian
+> r_rev_w25_rtc_wallclock::tests::defect_n_w25rtc_rev3_century_dm_decode
+> r_rev_w25_rtc_wallclock::tests::defect_n_w25rtc_rev4_denied_cmdtxt_missing
+621c625
+< result: FAILED. 9660 passed; 621 failed; 19 ignored; 0 measured; 0 filtered out; finished in 47.04s
+---
+> result: FAILED. 9671 passed; 625 failed; 19 ignored; 0 measured; 0 filtered out; finished in 58.03s
+
+Note: an intermediate head run before the rev sidecar existed
+showed a 5th head-only red (rev_lane_bookkeeping, missing
+deliverable). After the sidecar was written, the recorded run
+above greens bookkeeping and the head-only set is exactly the
+4 defect_* pins.

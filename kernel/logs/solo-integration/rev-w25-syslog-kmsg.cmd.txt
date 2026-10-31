@@ -1,0 +1,57 @@
+# rev-w25-syslog-kmsg -- hostile review of the merged w25-syslog-kmsg lane (merge 5ec3f3167)
+#
+# TIMESTAMP: 2026-10-05 (rev lane run; integration base wave1/integration)
+# RUNNER:    Devin (devin-258db5c583e142f895658263c92c99ee), x86_64-linux
+# BASE:      5ec3f3167  merge: feat/w25-syslog-kmsg (kmsg ring read-back byte-verified e2e; union demand 154 -> limit 4042)
+#            main-side parent 62a270504, lane-side parent d6c72117b (single impl commit)
+# BRANCH:    rev/w25-syslog-kmsg (worktree /home/ubuntu/repos/veridian-os-rev-w25-syslog-kmsg, detached then branched at 5ec3f3167)
+# PR:        (pending -- opened after commit; base wave1/integration)
+# VERDICT:   REVISE -- 0c/0M/1m/2n
+#            F-W25KM-REV-1 (m): doc's blanket FIRST ("no prior leg touched the printk ring at all") falsified
+#                             by w19-rng-bind's own committed carrier (rngprobe SYSLOG_ACTION_SIZE_BUFFER+READ_ALL,
+#                             [rngprobe] dmesg: stream; carrier :16820 cmdline, :59350+ ring lines) -- F-W24VR-REV-2 precedent
+#            F-W25KM-REV-2 (n): init.c dbg scan is a dead 24-byte NUL compare (for k<24; k==24 impossible) that
+#                             lands on the ring NUL window, printing pos= n-23 by accident-of-fit (carrier :60719
+#                             pos=25343 == :63865 ral n=25366 - 23) -- empirically correct here, not a real find
+#            F-W25KM-REV-3 (n): opn/wrt emit-then-check (init.c :323-327 emit before :328-330 fail-check,
+#                             :336-341 before :342-345) -- mitigated by self-describing ` ok=` fields and the
+#                             doc's verbatim-true "abort mark can never count"; fail marks excluded at both
+#                             census sites (linux_leg.rs :15734-15742 THR + :20201-20210 tail-flush)
+#
+# HOSTILE METHOD: nothing taken from the lane's own report/pins at face value. Every claim re-derived from
+#            carrier bytes + merged tree: sha256 344f251c... 114040 lines; every mark at cited line number;
+#            census recount all-1s at :114032; foreign feeds verified inert; merge window file-by-file
+#            (13 files, zero kernel/src/shared/libveridian/payload bytes, loader.rs +1/-1 literal);
+#            persona rebuilt byte-identical (init 10904B ffb02217..., initramfs 8f32fa97...);
+#            stage_span re-measured independently on this fused tree (agent.ld-linked FEATURED union ELF:
+#            137 PT_LOAD pages 112+14+11 + 16 stack + DDENV = demand 154, band 3888..4042 in fence headroom).
+#
+# REVIEW INVOCATION: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+#            cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+#            (paired: base = detached worktree at 5ec3f3167, head = this branch worktree; sequential, never parallel)
+#
+# EVIDENCE:  kernel/logs/rev-w25-syslog-kmsg/evidence-slices.log  (verbatim carrier greps, mark chain, feeds, F-1 proof)
+#            kernel/logs/rev-w25-syslog-kmsg/source-audit.log     (source re-derivation transcript)
+#            kernel/logs/rev-w25-syslog-kmsg/suite-failed-diff.txt (paired FAILED-set diff + attribution)
+#
+# GATES:     cargo test --lib (paired, above) -- compile gate; module re-run 13p/3f (3 expected-red defect pins)
+#            bash tools/check-abi-freeze.sh -- FINAL lines: PASS all 73 manifest-touching transitions
+#            amendment-covered; PASS frozen surface identical to committed manifest
+#            rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_rev_w25_syslog_kmsg.rs -- CLEAN
+#            US-ASCII: all authored surfaces CLEAN
+#
+# PAIRED ATTRIBUTION: base 10429p/747f -- head 10441p/751f. New red = exactly the three defect pins +
+#            review_bookkeeping (red only until the logs/sidecar it asserts were authored; green on re-run).
+#            Zero inherited-base drift: no non-lane test changed state.
+#
+# RESIDUALS: checked-and-waived per REVIEW-W25-SYSLOG-KMSG.md -- printk-mute lost mark (disclosed early-wire),
+#            w25se/w25ec absent from this carrier (pre-rebase build), `t=` attempts-vs-reads wording,
+#            red n=512 vs su2 delta, w18 sampling leg, dbg ctx window, enf O_RDWR.
+#
+# MERGE-RESOLUTION ADDENDUM: wave1/integration moved to 36c8ac12e (rev-w25-sysv-msq chain) before this PR
+#            merged; union resolution kept both sides on all 3 contested files (TRACK-U rows, lib.rs
+#            MODS/ROWS/END decls, .gitignore negations -- chronological append order). The union's
+#            stage_span supersession re-aimed the live literal 4042 -> 4043 (demand 154 -> 155,
+#            113+14+11 = 138 PT_LOAD re-measured on this tree); this lane's stage_span pin re-aimed onto
+#            the live literal per convention (sanctioned supersession, not a defect). Module re-run
+#            post-merge: 13p/3f (3 expected-red defect pins).

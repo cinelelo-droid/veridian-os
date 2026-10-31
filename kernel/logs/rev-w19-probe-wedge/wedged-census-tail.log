@@ -1,0 +1,38 @@
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w10 inject vec=0xec exits=4809 ok=1
+[vmm_smoke] w4 guest halt after exits=4809
+[vmm_smoke] w13 pci done: cf8_wr=750 cf8_rd=2 cfc_wr=72 cfc_rd=675 hb=84 blk=191 net=190 rng=190 absent=92 dis=0 mal=0 ro=14
+[vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 reset=0
+[vmm_smoke] w15 blk: st=0x0 bits=0x0 trans=0 resets=0 fok=0 facc=0x0 offered=0x130000200 vlines=0
+[vmm_smoke] w15net done: cfg=172,18 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x0 cmd=0x1 nrst=0
+[vmm_smoke] w17 blk done: cfg=173,18 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
+[vmm_smoke] w17 rng done: cfg=172,18 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
+[vmm_smoke] w9 halt: rip=0xffffffff822b56cf rsp=0xffffffff82c03e80 rflags=0x206 if=1
+[vmm_smoke] w9 halt: cr0=0x80050033 cr3=0x2c30000 cr4=0x1126f0 efer=0xd01 idt=0xfffffe0000000000+0xfff cs_ar=0xa09b ss_ar=0x1c000
+[vmm_smoke] w9 stk+0x0=0xffffffff822b7249
+[vmm_smoke] w9 stk+0x8=0xffffffff822b74d1
+[vmm_smoke] w9 stk+0x10=0xffffffff812b191b
+[vmm_smoke] w9 stk+0x18=0xffffffff813581e8
+[vmm_smoke] w9 stk+0x20=0xffffffff82c0ca00
+[vmm_smoke] w9 stk+0x50=0xffffffff82c0c030
+[vmm_smoke] w9 stk+0x58=0xffffffff81358404
+[vmm_smoke] w9 stk+0x68=0xffffffff822b7c6c
+[vmm_smoke] w9 stk+0x78=0xffffffff834d8fd5
+[vmm_smoke] w9 stk+0x80=0xffffffff8359e020
+[vmm_smoke] w9 stk+0xb0=0xffffffff834e3a74
+[vmm_smoke] w9 stk+0xb8=0xffffffff834e3bb1
+[vmm_smoke] w9 stk+0xd0=0xffffffff812a0566
+[vmm_smoke] w9 stack: text_words=13 other_nonzero=29
+[vmm_smoke] w9 idt vectors_present=0
+[vmm_smoke] w9 g[0]0xffffffff825ab7bc=0x653c70e06e74a676
+[vmm_smoke] w9 g[1]0xffffffff825ab7e6=0xe632e655c5e3367
+[vmm_smoke] w9 g[2]0xffffffff825ab6fc=0x66666ffed07567e0
+[vmm_smoke] w9 g[3]0xffffffff825ab708=0x6e74a67674150e63
+[vmm_smoke] w9 g[4]0xffffffff825ab710=0xf4737296056f63e0
+[vmm_smoke] w9 g[5]0xffffffff825ab718=0xe632e64d1056f63
+[vmm_smoke] w9 g[6]0xffffffff825ab720=0x73e06e74a6767414
+[vmm_smoke] w9 g[7]0xffffffff825ab728=0xec6b7378d5f9b371
+[vmm_smoke] w9 logbuf: no marker in first 64MB
+[vmm_smoke] w14 echo done: rx_in=0 irq4=0 inj4=0 rx_rd=1 tx_echo=0 rx_lines=0 init_seen=0
+[vmm_smoke] w10 lapic lvtt=0x400ec svr=0x1ff tmict=0 tmcct=0 pending=0
+[vmm_smoke] w10 lapic page+0x20=0x0

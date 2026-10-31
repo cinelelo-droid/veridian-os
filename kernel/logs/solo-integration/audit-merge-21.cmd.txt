@@ -1,0 +1,209 @@
+TIMESTAMP: 2026-10-03T06:10:00Z
+BASE: 0faa97bd7 (origin/wave1/integration tip; audit/merge-21 branched here)
+BRANCH: audit/merge-21 (wave1 line)
+VERDICT: 0c/0M/1m/4n
+WINDOW: e1ea4a785..0faa97bd7 first-parent -- 14 merges + 1
+  non-merge commit. Merges in first-parent landing order:
+  179adc017 (audit/merge-20; B==P2 landing),
+  1c85d13fc (corr/deep-audit-2; B==P2),
+  abca8763c (corr/w19-reset-trampoline),
+  47bdffd4e (feat/w19-reset-stack-underrun; B==P2),
+  64bcf1513 (feat/w19-net-traffic),
+  f6dcccba1 (feat/w19-second-boot self-fusion landing;
+  re-chains 13b9cdf54 to 2nd-parent ancestry),
+  8c47187e5 (feat/w19-rng-bind),
+  4a02bf576 (feat/w19-probe-wedge),
+  6cb0adaff (rev/w19-net-traffic),
+  722bccfb3 (rev/w19-rng-bind),
+  904bd0ce9 (corr/w19-net-traffic),
+  f9578c0e2 (rev/w19-probe-wedge),
+  08ea6073a (corr/w19-rng-bind),
+  0faa97bd7 (corr/w19-probe-wedge; B==P2).
+  Non-merge first-parent: 38a3dfb8b (integrator heal --
+  r_w14 frozen vmm-arm literal re-aimed 8 -> 16,
+  single-file pair diff verified).
+SCOPE: kernel/logs/audit-merge-21/AUDIT-MERGE-21.md +
+  docs/tracku/AUDIT_MERGE_21.md +
+  kernel/tests/r01a-host/src/r_audit_merge21.rs + lib.rs
+  admits (MODS/ROWS sorted inserts + END decl + loader
+  census-arm re-aim, Re-aim (audit-merge-21) x4) +
+  TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-21 |) +
+  .gitignore +1 negation (!kernel/logs/audit-merge-21/**) +
+  this sidecar + eight mechanical merge-artifact heals marked
+  `heal (audit-21)`: n-AM21-1 lib.rs END-decl
+  comment-template restorations (17 `//`-comment lines
+  across 8 decl blocks at 3 merges) + the m-AM21-1
+  annotation relocation. Zero bytes to kernel/src, shared/,
+  vmm_smoke, init/, tools/.
+
+FINDINGS:
+#   m-AM21-1 (m) -- committed-pin regression at 64bcf1513:
+#     the union (a) re-dropped the three comment lines
+#     audit-20 had restored on r_corr_w19_vm_reset_op's
+#     END-decl block (`// sidecar` + the `Decl at END` /
+#     `this lane's END decl */` pair) and (b) inserted the
+#     r_audit_merge19 junction annotation between the healed
+#     blank separator and `// w19-vm-reset-op`, silently
+#     flipping r_audit_merge20::tests::
+#     heal_n_am20_1_decl_templates_restored red on tips
+#     64bcf1513..0faa97bd7 -- the first recorded instance of
+#     a window merge breaking a committed green pin (the
+#     union resolver cannot distinguish healed lines from
+#     authored template lines, and an honest authored
+#     insertion breaks adjacency needles just like a drop).
+#     Healed this lane: lines restored verbatim + re-marked,
+#     annotation relocated under `pub mod r_audit_merge19;`
+#     (the decl it documents). Pin green again at tip.
+#   n-AM21-1 (n) -- END-decl comment-template drop class
+#     recurred: 17 `//`-comment lines union-dropped across 3
+#     merges on 8 decl blocks (abca8763c: pair on
+#     r_corr_deep_audit2 + pair on r_audit_merge20 +
+#     sidecar+pair on r_corr_w19_reset_trampoline;
+#     64bcf1513: sidecar+pair on r_rev_w19_reset_trampoline +
+#     sidecar+pair on r_corr_w19_vm_reset_op + sidecar on
+#     r_w19_reset_stack_underrun + pin-file on
+#     r_corr_w19_reset_trampoline + opener on
+#     r_w19_net_traffic; f9578c0e2: closer on
+#     r_corr_w19_net_traffic). All restored verbatim at
+#     parent positions; `heal (audit-21)` marks x8 ride the
+#     decls.
+#   n-AM21-2 (n) -- inherited pre-window dup sets carried
+#     unchanged (not merge-caused, screened not healed):
+#     TRACK-U row labels duplicated x8 (` Step `, ` U2 `,
+#     ` U4 `, ` U5 `, audit-init-1, audit-shell-1,
+#     audit-vfs-1, tcb-r1-corr -- all present at e1ea4a785),
+#     `pub mod r_urt_rev1;` x2, ROWS member strings x3
+#     (corr-w2-choreo-pool-headroom, rev-w5-sharedframe-
+#     nested, w5-sharedframe-nested). Integrator-owned census
+#     drift, classify not chase: TRACK-U `| ` rows 685 -> 686
+#     with this lane's END row, users 122 -> 123 with this
+#     pin.
+#   n-AM21-3 (n) -- topology notes: f6dcccba1 self-fusion
+#     re-chains 13b9cdf54 into second-parent ancestry (the
+#     second self-fusion landing on record,
+#     content-preserving); five B==P2 P2-contains-union
+#     landings (179adc017, 1c85d13fc, 47bdffd4e, f6dcccba1,
+#     0faa97bd7 -- result tree byte-identical to the lane
+#     head's, verified); the 64bcf1513 decl junction carried
+#     the m-AM20 dup-emission hazard (P2's pre-heal bare
+#     `pub mod r_audit_merge19;` vs P1's heal-marked copy)
+#     and was resolved honestly in-commit.
+#   n-AM21-4 (n) -- census-arm drift, healed: four window
+#     lanes unioned loader doc/provenance growth without
+#     re-aiming the init/src/loader.rs census cell (+6
+#     corr-w19-reset-trampoline at abca8763c, +13
+#     w19-reset-stack-underrun at 47bdffd4e, +10
+#     w19-second-boot at f6dcccba1, +6 w19-rng-bind at
+#     8c47187e5), leaving the arm 35 lines behind live
+#     (4_949 vs 4_984) at tip. Lane-side bookkeeping drift
+#     the unions carried, not a union defect --
+#     r_audit_merge20::merge_unions_verified was already
+#     drift-red on its frozen row-census literal, so no
+#     green pin flipped. Precedent in the arm's own
+#     provenance chain (fuse-w15-blk-mount healed
+#     w15-exception-delivery's non-re-aimed +17 the same
+#     way). Re-aimed to `=> 4_984` + provenance note this
+#     lane.
+
+GATES:
+
+# Gate 1 -- serial suite (r01a-host --lib, filtered to this lane's module)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+#     --lib r_audit_merge21::
+#
+#   Verbatim tail (post-sidecar run):
+#
+#   running 7 tests
+#   test r_audit_merge21::tests::merge_survival_table ... ok
+#   test r_audit_merge21::tests::reaims_and_arithmetic_honest ... ok
+#   test r_audit_merge21::tests::heal_n_am21_1_decl_templates_restored ... ok
+#   test r_audit_merge21::tests::heals_and_dedup_honest ... ok
+#   test r_audit_merge21::tests::lane_bookkeeping ... ok
+#   test r_audit_merge21::tests::window_lanes_admitted ... ok
+#   test r_audit_merge21::tests::merge_unions_verified ... ok
+#   test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 9309 filtered out; finished in 0.28s
+#
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#   PASS (bound proof @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+#   PASS: no manifest-touching commits since latest gated manifest commit 50da743d9d5f -- provenance walk empty
+#   PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# Gate 3 -- vmm_smoke compile check
+#
+#   cargo check -p vmm_smoke --target x86_64-unknown-none
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.19s
+#
+# Gate 4 -- rustfmt (own file only)
+#
+#   rustfmt +nightly-2026-09-02 --edition 2021 \
+#     kernel/tests/r01a-host/src/r_audit_merge21.rs
+#   exit 0, clean
+#
+# Whole-suite FAILED-diff (base 0faa97bd7 -> lane):
+#   BASE  0faa97bd7 (base worktree /tmp/am21/base-wt):
+#         8797 passed; 493 failed; 19 ignored
+#   LANE  audit/merge-21 (pre-sidecar snapshot):
+#         8804 passed; 493 failed; 19 ignored
+#   Base-only FAILED lines closed by this lane (2):
+#       r_audit_merge20::tests::heal_n_am20_1_decl_templates_restored
+#         -- the m-AM21-1 regression healed (restored trio +
+#         relocated annotation); green at lane tip.
+#       r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm
+#         -- its arm==live value guard re-greens on the n-AM21-4
+#         re-aim (the dup-arm defect stays closed; the arm is
+#         live-honest again).
+#   Lane-only FAILED lines (2):
+#       r_audit_merge21::tests::lane_bookkeeping -- fails only in
+#       the pre-sidecar snapshot (the pin asserts this very file
+#       exists); green once the sidecar lands (Gate 1 re-run 7/7).
+#       r_corr_w13_uart16550_rx::tests::corr_rev3_orphaned_w4_cell_named
+#         -- frozen `4_949` loader-arm literal drifts stale under
+#         the honest n-AM21-4 re-aim (`=> 4_984`); sanctioned
+#         re-aim drift class (the same class the arm's provenance
+#         chain carries for every prior re-aim).
+#
+# Live recounts bound by the pins:
+#   wc -l init/src/loader.rs == expected_count arm == 4_984
+#   (live-honest post re-aim)
+#   grep -c "^| " TRACK-U-NATIVE-USERLAND.md = 686 post-row
+#   (685 at tip + this lane's END row; 672 at window base
+#   e1ea4a785; +13 window-lane rows)
+#   loader census arm singleton; init/src census recount =
+#   7_095; users census = 123 (122 + this pin); MODS members
+#   unique; pub mod END-decl chronology singleton+ordered x14
+#   window lanes; disjunct 38; terminator 59;
+#   linux_leg union census green on vmm_smoke/src/linux_leg.rs
+#   (W19Walk + wedge census + W15NetCensus + rng binds +
+#   w19-second-boot snap frames all live at tip);
+#   acpi.rs CRS per-boot patcher machinery (offset consts
+#   137/141/149, CRS_MEM_WIN_MAX 0x3FFF_FFFF, 3 put_u32 writes);
+#   loader stage_span 3888..4001 demand re-measured 96 PT_LOAD
+#   + 16 stack + 1 DDENV = 113 from the built union ELF;
+#   heal-mark censuses (audit-17) x1 / (audit-18) x1 /
+#   (audit-19) x6 / (audit-20) x6 / (audit-21) x8;
+#   Re-aim (audit-merge-21) markers x4 in lib.rs.
+
+EXPECTED-RED (classified, not chased):
+#   * The serial suite's mass-red norm (~493 FAILED at base)
+#     is integrator-owned expected drift -- the verdict gate is
+#     the sorted FAILED-name diff vs the base worktree, never
+#     totals alone. Net diff: -2 re-greened by this lane's
+#     heals, +2 lane-caused (one self-referential pre-sidecar,
+#     one sanctioned re-aim-literal drift).
+#   * r_audit_merge20::merge_unions_verified stays red on its
+#     frozen row-census literal (686 vs pinned 672) -- sibling
+#     frozen literals are the sanctioned drift class; the lane
+#     does not rewrite other lanes' pins.
+#   * r_rev_w14_userfault_thread7::census_literals_rederived
+#     binds the `=> 4_949` arm literal -- already drift-red at
+#     base on other literals; the n-AM21-4 re-aim moves it
+#     deeper into the same red class (no diff line).
+#   * GitHub Actions billing block (jobs fail "account
+#     payments have failed") is not lane-caused; tcg-boot-smoke
+#     chronically red.

@@ -1,0 +1,14 @@
+PACK DETERMINISM GATE -- corr-w25-inotify
+invocation: bash tools/linux-guest/pack-w25-inotify-initramfs.sh <out> (twice)
+disk.img
+cdd66425915ad37d5b63d4e30faebb75f1316e7b1305e409c9eb356440357b4e  /home/ubuntu/repos/veridian-os-corr-w25-inotify/target/w25-inotify-initramfs/init
+a4ca2034c1d0c2838c0e48918d55df269c3defa397666905aceaf45d7e630eb1  /tmp/w25in-det-a.cpio
+90d5a79e6f1b6914f5681956a72c2907698e5d964f7bd794a78ad1197abc20de  target/w25-inotify-initramfs/fs.img
+a4ca2034c1d0c2838c0e48918d55df269c3defa397666905aceaf45d7e630eb1  /tmp/w25in-det-a.cpio
+cdd66425915ad37d5b63d4e30faebb75f1316e7b1305e409c9eb356440357b4e  target/w25-inotify-initramfs/init
+disk.img
+cdd66425915ad37d5b63d4e30faebb75f1316e7b1305e409c9eb356440357b4e  /home/ubuntu/repos/veridian-os-corr-w25-inotify/target/w25-inotify-initramfs/init
+a4ca2034c1d0c2838c0e48918d55df269c3defa397666905aceaf45d7e630eb1  /tmp/w25in-det-b.cpio
+90d5a79e6f1b6914f5681956a72c2907698e5d964f7bd794a78ad1197abc20de  target/w25-inotify-initramfs/fs.img
+a4ca2034c1d0c2838c0e48918d55df269c3defa397666905aceaf45d7e630eb1  /tmp/w25in-det-b.cpio
+VERDICT: initramfs byte-identical across repacks

@@ -1,0 +1,133 @@
+LANE:     rev-w20-shell-interact
+TIMESTAMP: 2026-10-03T08Z
+RUNNER:   read-only hostile review -- no carrier re-run
+        (canonical artifact re-derived in place):
+        kernel/logs/w20-shell-interact/carrier-release.
+        host-smp1-m768.log
+        sha256 b13921ed6b47bc6635410c052ef2d1dd53884249d4c848c86c6a2bff338ff5d5
+        101,499 lines -- verified
+        cross-check kernel/logs/w19-rng-bind/carrier-release.
+        host-smp1-m768.log re-derived for the rngprobe stall
+        window + pfprobe arrival
+BASE:     origin/wave1/integration 94ccdf77c (merge tip: lane
+        merged over first parent a8da8c34c)
+BRANCH:   rev/w20-shell-interact
+PR-TITLE: rev-w20-shell-interact: hostile review -- REVISE
+        0c/0M/2m/3n (uwr coverage overclaim, kmsg ranking
+        inversion, uncommitted-run citations, +7 branch-head
+        label, citation cluster)
+COMMITS:  (see git log rev/w20-shell-interact)
+VERDICT:  REVISE -- 0c/0M/2m/3n. The console-open-gap bound
+        re-derives in full from committed artifacts: pid1's
+        `comm=0x6873` = "sh" is a genuine guest-memory decode
+        off the w16 task walk (`init_task` head; siblings decode
+        kthreadd/pool_workqueue/kworker-R2 verbatim), `st=0x1`
+        interruptible, oncpu=0. The 16550 passed autoconfig
+        (SCR 0xa5/0x5a round-trip :4997-5001, IER=0xf selftest
+        :5548) and carried every guest byte through `pfprobe
+        continued` (:56187, last [guest] of 101,499). The open
+        path then never engaged: last traced non-THR write
+        @exit=5568, `armed=0` (latched IER.RDAI -- measured
+        model state, independent of tracer coverage), `scq=0
+        script=0/52`, `urd=4,13,498,2,2,1725,3,3` autoconfig
+        polling only, `irq_edges=0 inj4=0 ioapic_delivered=0`,
+        `rtc_seconds=203` + `w17r reqs=0 cf9=0 triple=0` kill
+        the wait/fallback classes. earlycon alive through
+        t=9.424s -- bound correctly placed at open/binding, not
+        earlier. stage_span 4001->4002 = demand 114 re-derived
+        on a carrier-flagged build (97 PT_LOAD + 16 stack + 1
+        DDENV). rngprobe-drop mechanism verified (~2k carrier
+        lines per guest line in the w19 log). Merge diff scope
+        clean: zero kernel/src/shared bytes.
+        never_touched: kernel/src/, vmm_smoke/, tools/, init/,
+        lane files, sibling pins.
+
+FINDINGS (charged)
+ - F-W20SI-REV-1 (m): docs/tracku/W20_SHELL_INTERACT.md claims
+   the `w20 uwr` tracer "prints every non-THR register write"
+   and reports "zero UART register activity of any kind"/"zero
+   port writes" after exit 5568. linux_leg.rs:7330 emits `w20
+   uwr` only when `off != 0 && w20_ier_log < 48` -- DLAB-steered
+   DLL writes at off=0 are invisible (zero `off=0` lines in the
+   committed trace) and the 48-entry cap is saturated
+   (`ier=48`), so a 49th+ write is untraced. Post-5568 THR
+   emission demonstrably continued (pfprobe markers :47950..
+   :56187 are themselves THR bytes). The bound survives on
+   `armed=0`, a measured register latch, not the capped trace.
+ - F-W20SI-REV-2 (m): "/dev/kmsg silence is the sharpest
+   single datum" inverts the evidence strength -- under the
+   run's own `loglevel=3`, a plain-text devkmsg write lands at
+   default_message_loglevel 4 and is never console-emitted, so
+   its silence is expected on a healthy binding and
+   discriminates nothing. The real discriminator is
+   /dev/console + /dev/ttyS0 silence + armed=0.
+ - F-W20SI-REV-3 (n): uncommitted-run citations presented
+   beside committed-log citations unmarked -- "run 3" w18 exits
+   6397/6480 vs the committed log's 6398 (:46245)/6482
+   (:46672); rngprobe "run 2" never-reached-pfprobe claim
+   contradicted by the committed w19 log (`pfprobe begin`
+   :247798 ~ 82% of the same 300s window).
+ - F-W20SI-REV-4 (n): sidecar "+7 gained" on "merged HEAD"
+   names `r_rev_w16_nohz_broadcast::zero_production_bytes` and
+   `r_rev_w16_unsafe_docs::bookkeeping` -- head-relative
+   self-purity pins that are green at merged-tip state
+   (verified at this base). Literal tip gained set is +5; +7 is
+   branch-head-accurate only.
+ - F-W20SI-REV-5 (n): citation-precision cluster -- `v=0xe ...
+   cpl=3` attributed to line 45498, which reads `vec=0xe`
+   without cpl (first `v=0xe` cpl=3 line is 45518); sidecar
+   "zero post-boot THR emission" where pfprobe markers are
+   post-boot THR bytes; "carried all 1713 printk bytes" where
+   ~200 are raw-ioperm pfprobe bytes; "203 rtc-seconds of live
+   churn afterward" where 203 is the run total.
+
+EXPECTED-RED (classified, not chased)
+ - defect_* pins x5 are expected-red BY DESIGN: they assert
+   the corrected state of F-W20SI-REV-1..5 and stay red until
+   a corr lane edits the lane files:
+   defect_m_w20si_rev1_uwr_tracer_is_bounded
+   defect_m_w20si_rev2_kmsg_is_loglevel_filtered
+   defect_n_w20si_rev3_uncommitted_run_citations
+   defect_n_w20si_rev4_gained_set_is_branch_head
+   defect_n_w20si_rev5_citation_cluster
+ - This lane's own adds (+1 TRACK-U row, lib.rs x3 admits, +1
+   gitignore negation, +1 pin mod): the usual census-literal /
+   row-count / successor-admits drift class, integrator-owned.
+ - All other suite failures at this tip pre-date this lane and
+   are integrator-owned drift (same classes as the subject
+   lane's sidecar).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib
+  -- suite at tip + lane adds: r_rev_w20_shell_interact
+     12 tests = 7 green (canonical_log_integrity,
+     pid1_comm_decode_genuine, console_open_gap_census,
+     sinks_silent_earlycon_alive, stage_span_and_rngprobe_reaim,
+     zero_kernel_src_scope, review_bookkeeping) + 5 defect_*
+     expected-red. Tip-baseline tail: 8849 passed / 499 failed
+     / 19 ignored (9,367).
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 (own file only)
+ - US-ASCII on authored lines
+
+DELIVERABLES
+ - kernel/logs/rev-w20-shell-interact/REVIEW-W20-SHELL-INTERACT.md
+ - kernel/logs/rev-w20-shell-interact/evidence-slices.log
+   (verbatim committed-log lines behind every citation)
+ - kernel/tests/r01a-host/src/r_rev_w20_shell_interact.rs
+   (x12: 6 green re-derivation pins + 5 defect_* expected-red
+   pins + review bookkeeping)
+ - lib.rs x3 (sorted MODS insert after
+   r_rev_w20_net_traffic + sorted ROWS insert after
+   | w20-shell-interact | + END decl append)
+ - TRACK-U-NATIVE-USERLAND.md +1 END row
+   | w20-shell-interact-rev |
+ - .gitignore negation
+   !kernel/logs/rev-w20-shell-interact/**/*.log
+ - docs/tracku/REV_W20_SHELL_INTERACT.md
+ - this sidecar

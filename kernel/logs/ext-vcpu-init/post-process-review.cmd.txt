@@ -1,0 +1,58 @@
+TIMESTAMP: 2026-10-04T12:53:48Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: 8c6b04b5537e50f9b96e321e148025e37b58748b
+SOURCE_HEAD: 18b0fb95cca02dae35939f3f762d25e607514831
+PREVIOUS_HEAD: db310febaeeeb4de1943c495f75195786d8fa49e
+BRANCH: feat/ext-vcpu-init
+SCOPE: preserve process lifecycle review and target INIT extractor; repeat
+source products and paired gates; no prior assertion/evidence changes.
+HOST_CWD: /tmp
+HOST_COMMAND: RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree>
+cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+FOCUSED: same invocation with r_ext_vcpu_init, r_ext_smp_ipi,
+r_ext_vmcs_state and -- --nocapture; sequential per-worktree extractors.
+BASE_WORKTREE: /home/ubuntu/repos/veridian-os-vcpu-init-process-review-base
+HEAD_WORKTREE: /home/ubuntu/repos/veridian-os
+BASE_RESULT: FAILED. 9690 passed; 633 failed; 19 ignored
+HEAD_RESULT: FAILED. 9676 passed; 654 failed; 19 ignored
+COMPARE: LC_ALL=C sort -u; comm -13/-23/-12; 22 added/1 healed/632 shared
+PRIOR_SET: all preceding 21 added names remain; the healed name is unchanged.
+NEW_ADDED: r_rev_w25_process_lifecycle::tests::impl_scope_and_lane_bookkeeping
+passes on base and rejects the authorized row-94 kernel/shared/VMM changes
+on head: compares 29b796009..HEAD and asserts zero production changes.
+Exact panic/file list retained in post-process-review-suite-head.log.
+NEW_SHARED: seven process lifecycle review fixed-state note pins; expected-red
+on both sides. Incoming review: 12 green tests on base/11 green on head.
+CLASSIFICATION: every name in post-process-review-classification.txt.
+INIT: 7 passed/0 failed; source-derived products retain previous counts.
+SMP: 10 passed/1 failed; warm INIT semantic pin green, old END literal red.
+VMCS: 4 passed/1 failed; old END bookkeeping literal red.
+CHECK_KERNEL: cargo check -p veridian-kernel --target x86_64-unknown-none;
+exit 0, repeated with --features acpi,hypervisor-vmx,hypervisor-svm exit 0.
+CHECK_VMM: VMM_SMOKE_FEATURES=ext-smp-ipi cargo check -p vmm_smoke
+--target x86_64-unknown-none --features ext-smp-ipi; exit 0.
+FORMAT: bash kernel/logs/ext-vcpu-init/check-format.sh; exit 0.
+CLIPPY: cargo clippy -p veridian-kernel --target x86_64-unknown-none;
+base/head exit 101; shared/src/sched_gate.rs:21 redundant comparison.
+FREEZE: bash tools/check-abi-freeze.sh; base/head exit 1:
+FAIL: committed amendment/decision record was removed or rewritten:
+  lost marker: ee1cbf3a
+FAIL: committed manifest is stale or the surface drifted without an amendment
+PUBLICATION: guard and freeze record unchanged; required PASS before push.
+SOURCE_EQ: git diff --exit-code db310feba HEAD -- kernel/src shared/src
+libveridian/src init/src vmm_smoke/src tools/linux-guest/
+kernel/tests/r01a-host/src/r_ext_smp_ipi.rs
+kernel/tests/r01a-host/src/r_ext_vcpu_init.rs kernel/logs/ext-smp-ipi-audit/;
+exit 0: all production, personas, source engines and legacy assertions unchanged.
+INCOMING_EQ: git diff --exit-code origin/wave1/integration --
+docs/reviews/REVIEW-W25-PROCESS-LIFECYCLE.md kernel/logs/rev-w25-process-lifecycle/
+kernel/tests/r01a-host/src/r_rev_w25_process_lifecycle.rs; exit 0.
+BOOKKEEPING: sorted admits retained; incoming review row/decl precede own
+END row/decl; each singleton; no conflict markers remain.
+DIFF_CHECK: owned source/bookkeeping and new evidence pass. Incoming raw
+evidence with CRLF is retained byte-for-byte from base, not rewritten;
+all prior raw carrier logs also unchanged.
+CARRIER: not repeated for review-only update; previous runtime receipts
+retain their recorded source bounds; no new claim.
+NORMALIZATION: new logs UTF-8 to ASCII//TRANSLIT, trailing blanks and EOF
+blank lines removed; original hashes in post-process-review-raw-hashes.txt.

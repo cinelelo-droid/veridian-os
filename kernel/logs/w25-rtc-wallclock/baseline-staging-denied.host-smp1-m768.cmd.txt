@@ -1,0 +1,37 @@
+# Invocation record for the committed baseline-staging-denied
+# log -- AUTHORED by corr-w25-rtc-wallclock (F-W25RTC-REV-4).
+#
+# No .cmd.txt was ever committed beside this log (the only one
+# of the lane's three carriers without a run header), so this
+# record is reconstructed: fields known verbatim (the recorded
+# sha256 of the committed artifact recomputed live, the
+# carrier shape shared with its two committed siblings --
+# linux-guest-carrier mode, the same features, smp=1, 768
+# MiB, nested-VMX-KVM-Intel on the impl box) are stated;
+# fields that cannot be re-derived (wall-clock timestamps,
+# load average, the exact qemu command line incl. the esp/ovmf
+# run-root dirs and the timeout the caller set) are marked
+# unrecorded. Verified off the committed log bytes: the live
+# loader denial at line 217 (`staging demand 133 exceeds
+# declared span 3888..4018; denied`) and the run's termination
+# on signal 15 (the log's last line: `qemu-system-x86_64:
+# terminating on signal 15 from pid 9300 (bash)`).
+timestamp_start=unrecorded (no record was ever committed)
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=unrecorded (no record was ever committed)
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg=unrecorded (no record was ever committed)
+command=unrecorded (no record was ever committed; same-carrier shape as the sibling records: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:<esp> -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=<ovmf-vars> -display none)
+iter1_terminal_marker=unrecorded (run ended on signal 15, not at a terminal marker)
+iter1_log_sha256=5a388cbd6d25af188c428de7a2e08fcbb42083f5df91b6a8a5142bc0dcd543a1
+iter1_denial_line=staging demand 133 exceeds declared span 3888..4018; denied
+timestamp_end=unrecorded (no record was ever committed)
+marker_misses=unrecorded (no record was ever committed)
+exit_status=terminated on signal 15 (per the log's last line)

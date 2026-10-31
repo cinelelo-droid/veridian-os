@@ -1,0 +1,156 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w24-ap-bringup-bound
+           (lane branched off origin/wave1/integration tip
+           50bc5a094 carrying the rev-w24-ap-bringup-bound merge)
+BASE:      wave1/integration @50bc5a094 (paired worktree
+           /tmp/veridian-base-w24ap, detached)
+BRANCH:    corr/w24-ap-bringup-bound (lane corr-w24-ap-bringup-bound)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w24-ap-bringup-bound: x4`
+VERDICT:   all four defect pins green -- two via real machinery
+           fixes in the declared test domain
+           (vmm_smoke/src/linux_leg/smp_entry.rs, the
+           w24_ept_diag arm): the access-class decode now names
+           the door's real MemAccess enum (0=read, 1=write,
+           2=exec, 3=read-write, "?" only for a kernel-VA-
+           corrupted nibble -- F-W24AP-REV-1) and the kptr scan
+           band covers the kernel-VA top half from the physmap
+           base (kernel text + physmap, the classes the scan's
+           comment names -- F-W24AP-REV-2); two via record
+           corrections (the impl TRACK-U row's pin cell now
+           reads "6 tests" -- F-W24AP-REV-3; the impl sidecar's
+           COMPANION RUN section now names the uncommitted
+           three-site perms_rw toggle -- F-W24AP-REV-4). Zero
+           edits to the review pin file
+           (kernel/tests/r01a-host/src/
+           r_rev_w24_ap_bringup_bound.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init + tools
+           bytes. No corrective carrier re-run is owed: the diag
+           arm fired zero times on both committed carriers (the
+           review verified this), so the committed carrier
+           (kernel/logs/w24-ap-bringup-bound/
+           carrier-release.host-smp1-m768.log) stays the runtime
+           evidence under the frozen pins, and every fix's
+           obligation is re-derived host-side live by the corr
+           pins. w24-cpuhp-online owns the cpuhp handshake
+           bound; this lane does not drive the AP online.
+
+SCOPE:     TRACK-U-NATIVE-USERLAND.md (impl row pin cell
+           "5 tests" -> "6 tests"; +1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits: sorted
+           MODS before `r_corr_w24_guest_tick`, sorted ROWS
+           before `| corr-w24-guest-tick |`, END decl append) +
+           vmm_smoke/src/linux_leg/smp_entry.rs (F-1 acc decode
+           against the real MemAccess enum; F-2 kptr band
+           widened to the kernel-VA top half) +
+           kernel/logs/solo-integration/w24-ap-bringup-bound.cmd.txt
+           (F-4: COMPANION RUN names the uncommitted perms_rw
+           toggle) + docs/reviews/REVIEW-W24-AP-BRINGUP-BOUND.md
+           (append-only corrective addendum). Lane files: corr
+           pin file kernel/tests/r01a-host/src/
+           r_corr_w24_ap_bringup_bound.rs, TRACK-U +1 END row
+           `| corr-w24-ap-bringup-bound |`,
+           docs/tracku/CORR_W24_AP_BRINGUP_BOUND.md, this
+           sidecar.
+
+FINDINGS CLOSED:
+  F-W24AP-REV-1 (m) -- `match p1 >> 60` mislabeled the live
+    classes (`1 => "read"`, `2 => "exec"`, `3 => "cond"`,
+    `_ => "?"`) against the door's `p1 = gva | access<<60` over
+    MemAccess { Read=0, Write=1, Exec=2, ReadWrite=3 }. Now
+    0=read, 1=write, 2=exec, 3=read-write, and a nibble above 3
+    (a kernel-VA gva ORing its own bits 60-63 into the field)
+    prints "?" rather than a wrong label. corr_rev1 re-reads
+    the enum off vm.rs and asserts every arm names its real
+    class with both wrong arms absent.
+  F-W24AP-REV-2 (m) -- the kptr band
+    0xffffff8000000000..0xffffffff00000000 was a VA hole
+    excluding both kernel text (tr_start ~0xffffffff81xxxxxx,
+    the pointer the scan exists to find) and physmap. Now
+    0xffff_8800_0000_0000..=0xffff_ffff_ffff_ffff -- the whole
+    top half from the physmap base. corr_rev2 re-parses the
+    bounds off the source line and probes them with the
+    committed carrier's own kernel-VA values (exit-11 rip
+    0xffffffff812a058b, exit-21 GS_BASE 0xffff88808bc8c000).
+  F-W24AP-REV-3 (n) -- the TRACK-U row's "5 tests" vs the pin
+    file's six `#[test]` fns. The row now reads "6 tests".
+    corr_rev3 re-counts the pin live and asserts the row text.
+  F-W24AP-REV-4 (n) -- the companion recipe's "Same command"
+    omitted that the perms_rw shape was an uncommitted three-
+    site source toggle; the recorded commands could not
+    reproduce run 2. The section now names the sites (ZPAGE,
+    GDT, ACPI in linux_leg.rs) and the toggle explicitly.
+    corr_rev4 re-reads the section window and re-derives the
+    toggle's object (the three sites carry perms_rwx at HEAD).
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod pins,
+  including r_ext_smp_ipi's at-end admissions);
+  `r_rev_w24_ap_bringup_bound::impl_scope_zero_production_bytes`
+  red by design -- the frozen review pin asserts zero vmm_smoke
+  bytes in merge-base..HEAD and this lane's mandated F-1/F-2
+  fix touches vmm_smoke/src/linux_leg/smp_entry.rs (the review
+  put the diag-arm fix in scope); head-relative self-purity
+  pins on prior lanes reading this lane's vmm_smoke/docs edits
+  as a production touch of their own frozen scope. Named in the
+  paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  base  /tmp/veridian-base-w24ap @50bc5a094 detached:
+    9300 passed / 570 failed / 19 ignored.
+  head  this worktree @4e48d4cd3 (post-commit):
+    9303 passed / 574 failed / 19 ignored.
+  comm -23 (healed, base-red -> head-green), 4 pins:
+    r_rev_w24_ap_bringup_bound::tests::defect_m_w24ap_rev1_diag_acc_mislabels
+    r_rev_w24_ap_bringup_bound::tests::defect_m_w24ap_rev2_kptr_scan_dead_band
+    r_rev_w24_ap_bringup_bound::tests::defect_n_w24ap_rev3_tracku_test_count
+    r_rev_w24_ap_bringup_bound::tests::defect_n_w24ap_rev4_companion_recipe_omitted
+  comm -13 (new red, head-only), 8 pins -- all the
+  EXPECTED-RED classes above, integrator-owned:
+    r_rev_w24_ap_bringup_bound::tests::impl_scope_zero_production_bytes
+      (frozen pin asserts zero vmm_smoke bytes in
+      merge-base..HEAD; the mandated F-1/F-2 smp_entry.rs fix
+      is exactly the production touch it freezes against)
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      (sibling self-purity pins reading this lane's +1
+      TRACK-U END row / +1 decl / MODS-ROWS admits as a
+      head-relative census drift on their frozen scopes)
+
+POST-PAIR FUSION: wave1/integration moved to 108a4b15d
+  (feat/w24-http-complete landed) before this lane's PR;
+  7907df269 merges it in. Resolution is landed-order union
+  on both contested surfaces: TRACK-U END rows (their row,
+  then this lane's) and lib.rs END decl blocks (their LANE
+  block + decl, then this lane's); sorted MODS/ROWS admits
+  merged clean (disjoint sorted regions). Post-merge the
+  w24-ap-bringup-bound pins stand 26 green / 1 red
+  (impl_scope_zero_production_bytes, classified above) and
+  the carried r_w24_http_complete pins stand 15 green / 2
+  red -- sorted_admit_positions (hard last-decl assert, the
+  same at-END drift class every END-append produces;
+  integrator-owned) and lane_scope_is_evidence_only
+  (base-relative self-purity reading this lane's
+  smp_entry.rs bytes as foreign production in its window;
+  goes green again at the merged tip where its self-diff is
+  empty). Both classified expected-red, not chased.
+
+GATES:
+  host suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  abi-freeze: bash tools/check-abi-freeze.sh
+  vmm_smoke: cargo check -p vmm_smoke --target
+    x86_64-unknown-none
+  rustfmt +nightly-2026-09-02 --edition 2021 on
+    r_corr_w24_ap_bringup_bound.rs + smp_entry.rs hunks
+  US-ASCII on authored + corrected files

@@ -1,0 +1,16 @@
+[vmm_smoke] double vcpu_kick coalesced
+[vmm_smoke] latched kick reports KICK once
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x11fb
+[HYP] vmcs guest sregs: 1 door fields applied
+[HYP] w16 del vec=0x40 ty=0 rip=0x1000
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x80000021 qual=0x0 rip=0x1000 -> stop
+[HYP] entry-fail image: efer=0x0 entry=0x11fb intst=0x0 act=0x0 dbgctl=0x0 sysenter=0x0/0x0/0x0 bnd=0x0
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] post-kick run exit UNKNOWN p0=0x80000021
+[VM] SYS_VCPU_KICK: capability-space check failed
+[vmm_smoke] vcpu_kick refused on non-vcpu VM_DENIED
+[VM] SYS_VCPU_KICK: vcpu object not found
+[vmm_smoke] vcpu_kick refused on dead cap VM_INVALID
+[vmm_smoke] gmem_unmap GPA 0x0 ok

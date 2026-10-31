@@ -1,0 +1,58 @@
+=== PEER CONSTANTS (vmm_smoke/src/linux_leg.rs) ===
+linux_leg.rs:4639: const W23_SVC_PORT: u16 = 7;
+linux_leg.rs:4642: const W23_ISN: u32 = 0x7723_0000;
+linux_leg.rs:4644: const W23_WIN: u16 = 29200;
+linux_leg.rs:4647: const W23_REPLY: &[u8] = b"veridian w23 tcp reply\n";
+
+=== CHECKSUM GATE (re-derived independently: RFC 1071 pseudo-header + 16-bit fold; fold==0 accept verified by emulating over all four synthesized segment shapes at the logged edges) ===
+linux_leg.rs:4765: fn w23_tcp_cksum(sip: &[u8; 4], dip: &[u8; 4], seg: &[u8]) -> u16
+linux_leg.rs:4983: self.tcp_ckb += 1;   (silent drop -- answer never staged; <=4-capped `w23 tcp ckbad` print)
+linux_leg.rs:4989: else if flags & W23_SYN != 0 && flags & W23_ACK == 0 && self.tcp_st <= 1   (checksum gate precedes this arm)
+
+=== STATE-WALK ARM ORDER (audited line by line :4968-5271) ===
+:4968  dport == W23_SVC_PORT           (else -> tcp_unx; off-port TCP untouched)
+:4970s doff < 20 || seg_end bounds     -> tcp_unx
+:4978s w23_tcp_cksum fold == 0 gate    -> else tcp_ckb (silent drop)
+:4989  SYN arm (st<=1): tcp_lport/tcp_gip RE-LEARNED unconditionally (F-3: endpoint-blind)
+       -> stage SYN-ACK seq=W23_ISN ack=gnxt(seq+1) W23_WIN MSS; st=1; tsy/sya
+:5040  RST arm: flags & W23_RST -> tcp_rst += 1; tcp_st = 0 (F-3: fires BEFORE endpoint match)
+:5048  endpoint match: tcp_st >= 1 && sport == tcp_lport && gip == tcp_gip
+:5051  seq == tcp_gnxt:
+         st==1: flags&ACK && ackn==tcp_wnxt -> st=2 tes (else tux)
+         st==2: plen>0 -> gnxt+=plen tdt + ACK staged tka; !FIN -> reply PSH|ACK trp (wnxt+=23);
+                FIN -> tfi, gnxt+=1, FIN|ACK seq=wnxt tfa, wnxt+=1, st=3; pure ACK -> no answer
+         st==3: flags&ACK && ackn==tcp_wnxt && plen==0 && !FIN -> st=4 tcl (`w23 tcp closed`)
+:5198  seq below edge (wrapping_sub > 0x8000_0000) -> tdp + edge re-ACK (st!=3: seq=wnxt ACK)
+       or FIN re-offer (st==3: seq=wnxt-1 FIN|ACK); stages via tcp_aks
+:5244  beyond edge -> tcp_unx (named bound: no reassembly)
+:5250  endpoint mismatch -> tcp_unx
+
+=== CENSUS PRINT (linux_leg.rs:5832-5857 -- field names match the pin's asserted needles verbatim) ===
+tsy=tcp_syn sya=tcp_sya tes=tcp_estab? (tes: tcp_st-2-transition counter) tdt=tcp_dtx
+tka=tcp_aks trp=tcp_rpl tfi=tcp_fin tfa=tcp_fna tcl=tcp_cls tux=tcp_unx trs=tcp_rst
+tcb=tcp_ckb tdp=tcp_dup
+
+=== NO CHECKSUM OFFLOAD (vmm_smoke/src/virtio/net.rs:64-69) ===
+NET_FEATURES = VIRTIO_NET_F_MAC | VIRTIO_NET_F_STATUS  (zero VIRTIO_NET_F_CSUM/GUEST_CSUM)
+
+=== GUEST PERSONA (tools/linux-guest/src/net-init.c:683-816) ===
+SOCK_STREAM + O_NONBLOCK connect() to 10.0.2.2:7, poll 30s bound, SO_ERROR harvest,
+send() "veridian w23 tcp data\n" (22B), recv() 256B + `rxd=` hex print,
+shutdown(SHUT_WR), recv()==0, close(), /proc/net/tcp dump, `w23 done`.
+mark() = com1_raw primary + /dev/console O_NONBLOCK fallback (marks drain
+byte-wise through VM-exits -> log line order is real-time order).
+
+=== LIB.RS HEAL AUDIT ===
+git show 6ab2df637:kernel/tests/r01a-host/src/lib.rs         -> 0 bytes (union drop confirmed)
+decl-set diff 6c39bde8a vs HEAD                             -> +`pub mod r_w23_tcp_handshake;` only
+                                                                (945 pre-existing decls all carried)
+F-2: `"r_audit_merge24"` + `"| audit-merge-24 |"` census strings present at c5101edab,
+     absent at 6c39bde8a AND tip -- heal `305b65309` rebuilt lib.rs from a pre-
+     audit-merge-24 snapshot; r_audit_merge24::lane_bookkeeping panics (.expect
+     "MODS admit") at tip AND at base -- pre-existing red surfaced by this audit.
+
+=== PRODUCTION SCOPE ===
+git diff --name-only 34071fa66..HEAD -- kernel/src shared init vmm_smoke/src tools -> (empty)
+git diff --name-only 6ab2df637..f12a298fc -- kernel/src shared init                -> (empty)
+impl footprint: linux_leg.rs +505, net-init.c +169, pin +340, lib.rs rebuild,
+docs/logs/tracker/gitignore only.

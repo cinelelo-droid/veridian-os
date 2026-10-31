@@ -1,0 +1,11 @@
+# WS1 font asset SHA-256 manifest
+# Generated: 2026-08-11
+# Branches: ws1-font-asset (from sealed 552c5e7)
+
+5b28d741221ef28317783e4129834ed0246d0d3a6814128dbf1ee70a232d943f  kernel/src/font8x16.raw
+af52bd24b47554603c3e59e50838ce81fcea67911dea642fb54c6e7b2ed89673  tools/gen-font8x16.py
+4a0543039fa33f3618377dc80efbb5d7f86ab9545e8c1ea87fa278557d04be40  kernel/src/font8x16.PROVENANCE.md
+a992a54dbc051be8b03067becb88e9f2fde580e8ba6b65797a3a069c96a96d81  upstream/vgafonts.c@81ec9ec (fetched copy)
+
+# Traceability: pre-existing untracked/ignored local file (NOT committed)
+cef4087334a3af69cd8c435d87a08cc565356af1e9bc0318d72739eb3f393e50  kernel/src/font8x16.raw (original untracked bytes, provenance unverifiable)

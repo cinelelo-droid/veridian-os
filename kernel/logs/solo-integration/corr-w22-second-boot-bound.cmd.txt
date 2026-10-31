@@ -1,0 +1,205 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w22sbb
+           (lane branched off origin/wave1/integration tip
+           9de1617fd carrying the rev-w22-second-boot-bound
+           merge)
+BASE:      wave1/integration @9de1617fd (paired worktree
+           /tmp/veridian-base-w22sbb, detached)
+BRANCH:    corr/w22-second-boot-bound (lane
+           corr-w22-second-boot-bound)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w22-second-boot-bound: x4`
+VERDICT:   all four defect pins green via one mechanism fix
+           (vmm_smoke only) + record/narration corrections.
+           Zero edits to the review pin file
+           (kernel/tests/r01a-host/src/r_rev_w22_second_boot_bound.rs)
+           and zero edits to the review doc's findings
+           (append-only corrective addendum); zero
+           kernel/src + shared + init + tools bytes -- the
+           only production-scope file is
+           vmm_smoke/src/linux_leg.rs (+105/-21). No
+           corrective carrier re-run is owed: REV-1/3/4 are
+           record/narration defects and REV-2's fix is
+           bounded to the carrier-side probe; the committed
+           canonical log
+           kernel/logs/w22-second-boot-bound/carrier-release.host-smp1-m768.log
+           stays byte-identical under the frozen pins
+           (sha256 86019bb1b228c882271d4a712fad67d2dd7a5aef
+           4bce943ded2eddc8caff465f).
+
+SCOPE:     vmm_smoke/src/linux_leg.rs (F-W22SBB-REV-2 --
+           w22_push_rsp IST resolution + fail-closed CS_AR +
+           w22_push_dead_code rsp-0x30 slot) +
+           kernel/logs/w22-second-boot-bound/carrier-release.
+           host-smp1-m768.cmd.txt (F-W22SBB-REV-1 -- record
+           corrected to verify the committed artifact,
+           un-derivable fields marked unrecorded,
+           CORRECTED-by attribution) +
+           docs/tracku/W22_SECOND_BOOT_BOUND.md +
+           TRACK-U-NATIVE-USERLAND.md impl row
+           (F-W22SBB-REV-3 -- 4,106 -> 4,097 real exits;
+           F-W22SBB-REV-4 -- 6 -> 7 tests).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w22_second_boot_bound.rs,
+           lib.rs x3 admits (sorted MODS after
+           r_corr_w21_blk_write, sorted ROWS after
+           `| corr-w21-blk-write |`, END decl),
+           TRACK-U +1 END row `| corr-w22-second-boot-bound |`,
+           .gitignore +1 negation
+           `!kernel/logs/corr-w22-second-boot-bound/**/*.log`,
+           docs/tracku/CORR_W22_SECOND_BOOT_BOUND.md, review
+           doc append-only addendum, this sidecar.
+
+FINDINGS CLOSED:
+  F-W22SBB-REV-1 (m) -- the committed .cmd.txt is a CORRECTED
+    reconstruction attributed to this lane: iter1_log_sha256=
+    re-derived live off the committed .log via sha256sum
+    (86019bb1b228c882271d4a712fad67d2dd7a5aef4bce943ded2eddc8caff465f
+    -- recorded hash equals artifact hash), command= names
+    --run-root /tmp/w22-run (the run-root the sidecar's
+    CARRIER stanza records for the committed log, not run2's
+    /tmp/w22-run2), iter1_terminal_marker=absent verified off
+    the log itself (ends mid `w9 g[7]` -- zero
+    `w17r done` census lines, zero
+    `exiting; teardown via SYS_PROCESS_EXIT` marker), and the
+    fields that cannot be re-derived for that run
+    (timestamp_start/timestamp_end, load_avg, the per-run
+    OVMF VARS suffix, marker_misses, exit_status) are marked
+    `unrecorded` rather than silently carrying run2's values.
+    corr_rev1 re-derives the sha live, re-reads the command
+    line, asserts the unrecorded marks, the absent marker,
+    and the log's own no-marker/no-census facts.
+  F-W22SBB-REV-2 (m) -- the probe now binds the resolved
+    push site, is vector-aware, and fails closed:
+    (a) IST'd gates: new fn w22_push_rsp runs before the
+        pinned probe arm inside the LMA branch. It bounds-
+        checks the descriptor (u64::from(vec)*16 vs
+        idt_limit), walks+reads the gate's first qword,
+        present-checks lo & (1<<47), decodes ist =
+        (lo >> 32) & 0x7, returns Some(rsp) for ist == 0,
+        and otherwise reads VCPU_SREG_TR_BASE/TR_LIMIT,
+        bounds-checks 0x24 + (ist-1)*8 against the TSS
+        limit, and walks+reads the istN qword through the
+        same in-tree machinery. Any failure returns None ->
+        Inject(vec): inconclusive keeps the reflect, never
+        arms escalation.
+    (b) fail-open CS_AR: .map(|ar| (ar >> 5) & 3 == 0)
+        .unwrap_or(false) -- absent CPL0 evidence the probe
+        is skipped (status-quo inject); unwrap_or(true) is
+        gone.
+    (c) error-code slot: new fn w22_push_dead_code probes
+        rsp-0x30, gated at the call site by
+        w19_code_carrying(vec) -- non-code vectors keep
+        exactly the five-qword shared frame, code-carrying
+        vectors (incl. #GP, #DF) get the full six-qword
+        frame. The frozen call-site text
+        `if cpl0 && w22_push_dead(gmap, cr0, cr3, cr4, efer, rsp)`
+        and the pinned signature/`1..=5` loop are preserved
+        verbatim -- the resolved site shadows rsp at the
+        call, so vector-awareness needed no new parameter.
+    corr_rev2 re-parses the leg source: resolution ordering
+    (call < arm, both inside the LMA branch), IST decode +
+    TSS machinery tokens in w22_push_rsp, fail-closed
+    binding, code_carry gating, and evaluates the covered-
+    frame set (shared {8..40} + gated {48} = full code
+    frame {8..48}; non-code stays {8..40}).
+  F-W22SBB-REV-3 (n) -- `4,106` was a string-count (every
+    line naming rip=0x100264); real `rip=0x100264 -> stop`
+    exits are 4,097 (the bound machinery censused 4096).
+    Corrected in docs/tracku/W22_SECOND_BOOT_BOUND.md
+    (4,106x -> 4,097x) and the `| w22-second-boot-bound |`
+    TRACK-U row. The rev row's 4,106 defect quote and the
+    attempt logs' (x4096) bound-census figure are
+    frozen/uncharged text and stay; the commit message
+    carrying the old figure is immutable ledger. corr_rev3
+    recounts the committed log live (4,097 vs 4,106) and
+    re-reads both corrected surfaces.
+  F-W22SBB-REV-4 (n) -- the impl row's tail read `6 tests`
+    while the pin file carries 7 `#[test]` fns (all green).
+    Row now reads `7 tests`. corr_rev4 recomputes the count
+    and re-reads the row.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Integrator-owned drift (census-literal/TRACK-U row-count
+  on the +1 END row and +1 MODS/ROWS/decl; last-row/last-mod
+  asserts covered by successor_admits where the hatch
+  reaches; head-relative self-purity pins asserting zero
+  vmm_smoke/docs/tracku bytes for frozen sibling lanes trip
+  on this lane's mandated machinery -- classified, not
+  chased). Named below in the paired attribution.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  Base: clean worktree /tmp/veridian-base-w22sbb
+    @9de1617fd -- 9035 passed / 523 failed / 19 ignored
+    (9,577 tests).
+  Head (post-commit): committed corr/w22-second-boot-bound
+    tip -- 9040 passed / 524 failed / 19 ignored (9,583
+    tests; +6 own corr pins).
+  comm -23 (base-red -> head-green, healed): exactly the
+    FOUR defect pins this lane exists to close --
+    r_rev_w22_second_boot_bound::tests::
+      defect_m_w22sbb_rev1_carrier_record_pairs_log
+      defect_m_w22sbb_rev2_push_dead_binds_push_site
+      defect_n_w22sbb_rev3_exit_census_is_exits
+      defect_n_w22sbb_rev4_row_census_matches_pins
+  comm -13 (base-green -> head-red, new): FIVE --
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      (sanctioned head-relative self-purity class: each
+      frozen sibling lane's pin asserts merge-base..HEAD
+      carries zero production bytes / zero docs/tracku
+      bytes for ITS lane; all five panic on this lane's
+      mandated machinery -- `production byte touched:
+      vmm_smoke/src/linux_leg.rs` x4 + `reviewed-lane byte
+      touched: docs/tracku/CORR_W22_SECOND_BOOT_BOUND.md`
+      -- exactly the REV-2 fix and the corr doc this lane
+      is charged to land. Integrator-owned, classified not
+      chased; the identical class named on
+      corr-w21-blk-write's pairing. A pre-commit
+      working-tree run additionally red'd 8
+      review_bookkeeping pins on the same mandated
+      vmm_smoke byte -- all green again once committed,
+      confirming the class is head-relative.)
+  Own module: 6/6 r_corr_w22_second_boot_bound pins green;
+    r_rev_w22_second_boot_bound 9/9 green including all 4
+    defect pins. (The first working-tree run red'd
+    corr_bookkeeping once on a stale-build is_ascii(LEG)
+    assert -- the compiled test predated the pin file's
+    LEG exclusion; the committed test guards authored
+    surfaces + a 233-count on the leg's pre-existing
+    non-ASCII lines, green on this re-run.)
+
+GATES
+  * serial suite r01a-host (paired, clean trees, run from
+    /tmp: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+    <repo>/kernel/tests/r01a-host/Cargo.toml --lib`) --
+    all four `defect_*_w22sbb_rev*` flipped green; comm
+    attribution above (4 healed, +5 new -- all sanctioned
+    self-purity; 523 vs 524 totals, name lists diffed --
+    totals can mask flips).
+  * `bash tools/check-abi-freeze.sh` -- PASS (all three
+    arms: bound proof amendment-backed @50da743d9d5f,
+    provenance walk empty, frozen surface identical).
+  * `cargo check -p vmm_smoke --target
+    x86_64-unknown-none` -- clean (REV-2 file compiles,
+    zero warnings on the leg).
+  * rustfmt -- `r_corr_w22_second_boot_bound.rs` formatted
+    + `--check` clean; `vmm_smoke/src/linux_leg.rs`
+    hunk hand-wrapped to the file's ~64-col comment /
+    100-col code style with every green-pin byte window
+    re-verified (needle, +-1600/600 slice, fn+1200 body);
+    lib.rs never formatted wholesale (mod-declaring file
+    -- own lines match sibling style).
+  * US-ASCII -- all authored + corrected files clean;
+    linux_leg.rs carries 233 pre-existing non-ASCII
+    comment lines (base-identical count, the lane's hunk
+    adds none; guarded by the corr_bookkeeping count
+    check).
+  * zombie carrier processes -- `pkill -f
+    '[q]emu-system-x86_64'` run before the pairing (no
+    carrier re-run owed this lane).

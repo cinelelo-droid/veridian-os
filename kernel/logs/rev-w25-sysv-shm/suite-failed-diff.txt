@@ -1,0 +1,31 @@
+# rev-w25-sysv-shm -- paired FAILED-name comm diff (verbatim)
+# base: detached worktree /tmp/wt-base-sysvshm @bee942bca
+# head: this worktree (lane tip) -- rev-w25-sysv-shm
+# extraction: awk /^failures:$/,/^test result:/ | sort -u | comm
+
+## tails
+base: test result: FAILED. 10221 passed; 696 failed; 19 ignored; 0 measured; 0 filtered out; finished in 50.96s
+head: test result: FAILED. 10234 passed; 704 failed; 19 ignored; 0 measured; 0 filtered out; finished in 58.52s
+
+## head-only (newly red):  8 tests
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_rev_w25_sysv_shm::tests::defect_m_w25ss_rev1_abort_counts_stage
+r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev2_bookends_are_armed
+r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev3_echo_off_loss_attribution
+r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev4_fsyntax_warnings_misbound
+r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev5_all_aggregate_drops_chk
+r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev6_echo_off_quote_normalized
+
+## healed (base-red -> head-green):  0 tests
+
+## classification
+r_rev_w25_sysv_shm::tests::defect_{m,n}_w25ss_rev{1..6}_* x6 -- the review
+  defect pins, expected-red by design (assert FIXED states).
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only +
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only --
+  expected-red drift class: those pins assert their own lane
+  delta (merge-base..HEAD restricted to declared surfaces),
+  which is false on any sibling lane branch; they go green
+  again on their own branch shape. Recorded verbatim, not
+  chased.

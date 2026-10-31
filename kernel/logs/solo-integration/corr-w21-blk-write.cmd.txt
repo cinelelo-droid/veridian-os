@@ -1,0 +1,130 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1/integration
+           tip 6191fb99c carrying the rev-w21-blk-write
+           merge)
+BASE:      wave1/integration @6191fb99c (paired worktree
+           /tmp/veridian-base, detached)
+BRANCH:    corr/w21-blk-write (lane corr-w21-blk-write)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w21-blk-write: x2`
+VERDICT:   both defect pins green via doc-side corrections
+           only -- narration fixes on the blk-write lane's
+           own report machinery (impl doc
+           docs/tracku/W21_BLK_WRITE.md + the
+           `| w21-blk-write |` TRACK-U row). Zero edits to
+           the review pin file or the review doc's findings
+           (append-only corrective addendum); zero
+           kernel/src + shared + vmm_smoke + init + tools
+           bytes. No corrective carrier re-run is owed
+           (both findings are narration defects; the
+           committed canonical log
+           kernel/logs/w21-blk-write/carrier-release.host-smp1-m768.log
+           stays byte-identical under the frozen pins,
+           sha256 086432891e59dd4c.../118,449 lines).
+
+SCOPE:     docs/tracku/W21_BLK_WRITE.md (F-W21BW-REV-1
+           roster cite -> committed ordering
+           :47728..:55898 ends blk=loop3, blk=vda
+           second-to-last at :54874) +
+           TRACK-U-NATIVE-USERLAND.md (F-W21BW-REV-2
+           `baseline-preas` -> `baseline-preads` on the
+           impl row only -- the rev row's defect quote is
+           frozen review text).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w21_blk_write.rs,
+           lib.rs x3 admits (sorted MODS after
+           r_corr_w20_shell_interact, sorted ROWS after
+           `| corr-w20-shell-interact |`, END decl),
+           TRACK-U +1 END row `| corr-w21-blk-write |`,
+           .gitignore +1 negation
+           `!kernel/logs/corr-w21-blk-write/**/*.log`,
+           docs/tracku/CORR_W21_BLK_WRITE.md, review doc
+           append-only addendum, this sidecar.
+
+FINDINGS CLOSED:
+  F-W21BW-REV-1 (n) -- /sys/block roster window+endpoint
+    re-parsed line-by-line off the committed log: roster =
+    every `w21 blkinit blk=` line, spans :47728 (blk=loop1)
+    .. :55898 (blk=loop3), blk=vda second-to-last at
+    :54874, :55894 is a `[HYP]` VMCS-controls line outside
+    the roster entirely. Doc now reads
+    ":47728..:55898 ends `blk=loop3`; `blk=vda`
+    second-to-last at :54874"; the wrong endpoint and the
+    `ends blk=vda` claim are gone. corr_rev1 re-derives the
+    roster live and asserts the corrected cite.
+  F-W21BW-REV-2 (n) -- `| w21-blk-write |` row re-read off
+    the ledger: `baseline-preas` spelled `baseline-preads`.
+    Propagation audit: the token survives only inside
+    frozen review text (the `| w21-blk-write-rev |` row's
+    defect quote + the rev lane's lib.rs decl comment).
+    corr_rev2 asserts the row.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Integrator-owned drift (census-literal/TRACK-U row-count
+  on the +1 END row and +1 MODS/ROWS/decl; last-row/last-mod
+  asserts covered by successor_admits where the hatch
+  reaches; any head-relative self-purity pin asserting zero
+  docs/tracku bytes for a frozen sibling lane's head trips
+  on this lane's mandated doc machinery -- classified, not
+  chased). Named below in the paired attribution.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  Base: clean worktree /tmp/veridian-base @6191fb99c --
+    8934 passed / 513 failed / 19 ignored (9,466 tests).
+  Head: committed corr/w21-blk-write tip @1143d0f3b --
+    8938 passed / 513 failed / 19 ignored (9,470 tests;
+    +4 own corr pins, bookkeeping pending at run time --
+    see below).
+  comm -23 (base-red -> head-green, healed): exactly the
+    TWO defect pins this lane exists to close --
+    r_rev_w21_blk_write::tests::
+      defect_n_w21bw_rev1_roster_endpoint
+      defect_n_w21bw_rev2_tracku_preas
+  comm -13 (base-green -> head-red, new): exactly TWO --
+    r_corr_w21_blk_write::tests::corr_bookkeeping
+      (pending-pin ONLY: this sidecar file did not exist
+      at head-run time, and `anchor_path(SIDECAR).exists()`
+      is its gate; the same pending-pin note the w18
+      sibling sidecar documents for review_bookkeeping --
+      post-write re-run confirms 4/4 own pins green, see
+      Own module below).
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      (sanctioned head-relative self-purity class: asserts
+      merge-base..HEAD carries zero docs/tracku bytes for
+      ITS lane's frozen head; this lane's mandated
+      docs/tracku/CORR_W21_BLK_WRITE.md + the W21_BLK_WRITE
+      narration fix trip it on any lane touching
+      docs/tracku -- the identical single gained name on
+      corr-w20-shell-interact's pairing. Integrator-owned,
+      classified not chased. The production-byte siblings
+      (zero_production_bytes* over kernel/src/shared/
+      tools/vmm_smoke) stay green here: this lane touches
+      zero production bytes. The +1 TRACK-U END row, +1
+      lib.rs END decl, sorted MODS/ROWS admits, .gitignore
+      negation and all new files produced no other new
+      FAILED names.)
+  Own module: 4/4 r_corr_w21_blk_write pins green after
+    this sidecar lands (3/4 at head-run time, bookkeeping
+    pending this file); r_rev_w21_blk_write 10/10 green.
+
+GATES
+  * serial suite r01a-host (paired, clean trees) --
+    this lane's 4 pins green; both
+    `defect_n_w21bw_rev*` flipped green; comm attribution
+    above (2 healed, +1 pending self-pin, +1 sanctioned
+    self-purity class; 513 vs 513 identical totals, name
+    lists diffed -- totals can mask flips).
+  * `bash tools/check-abi-freeze.sh` -- PASS (all three
+    arms: bound proof amendment-backed @50da743d9d5f,
+    provenance walk empty, frozen surface identical to
+    committed manifest; doc-side lane, zero kernel bytes).
+  * rustfmt -- own file only (r_corr_w21_blk_write.rs
+    formatted + `--check` clean; lib.rs never formatted --
+    mod-declaring file, own lines match sibling style).
+  * US-ASCII -- all lane files clean (zero non-ASCII in
+    added lines: pin file, corr doc, impl doc hunk,
+    TRACK-U row, addendum, this sidecar).
+  * cargo check -p vmm_smoke -- skipped: zero vmm_smoke
+    bytes on this lane (doc-side only).

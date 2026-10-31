@@ -1,0 +1,197 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (rev lane branched off origin/wave1/integration @
+           64bcf1513 = the impl merge -- the reviewed tip itself,
+           per lane brief)
+BASE:      wave1/integration @64bcf1513 (branch point = review tip)
+BRANCH:    rev/w19-net-traffic (lane rev-w19-net-traffic)
+COMMITS:   (see git log rev/w19-net-traffic)
+PR:        base wave1/integration, hostile review of PR #262
+           feat/w19-net-traffic
+VERDICT:   REVISE -- 0c/0M/3m/2n. Substantive claims re-derive
+           SOUND on committed artifacts: the regression window
+           attribution is exact (33 commits in
+           (acb2fecc9..f4cf74778]; e23461e68 + bb1a49ad4 the
+           only non-merge vmm_smoke commits; zero kernel/src,
+           shared/, tools/, libveridian/ non-merge commits);
+           the wedge census is byte-exact (:36731) and provable
+           at the VM-exit level (5,514 io exits, zero to the
+           0x1400 window); the 18-write decomposition, the
+           cap-walk field set, and the halt/refused-inject
+           signature all re-derive verbatim; the wedge shape
+           predates the lane on committed sibling logs
+           (cfg=145,18 io=0,0 in w19-vm-reset-op). Gates: host
+           suite own-pins 10 green + 5 expected-red defect pins
+           + bookkeeping; paired base/HEAD FAILED-list diff =
+           the defect set (bookkeeping goes green once this
+           sidecar exists); tools/check-abi-freeze.sh PASS;
+           cargo check vmm_smoke (x86_64-unknown-none) clean;
+           rustfmt own file clean.
+
+SCOPE (hostile review lane -- read-only on production/lane)
+  feat/w19-net-traffic (PR #262): the virtio_net datapath lane
+  that found the guest's virtio probe wedging upstream of the
+  datapath (io=0,0 on every function) and bounded the
+  regression to the w17-clean-reboot pair.
+
+CLAIMS HUNTED (each re-derived independently)
+  1. Window endpoints: acb2fecc9 GOOD / f4cf74778 BROKEN.
+     VERIFIED on committed logs: w17's canonical log carries
+     io=57,113 at teardown (:95175) + 3 bar3 commits
+     (:34125/:34146/:34237) + entered=752 census; the tip
+     canonical log carries cfg=172,18 io=0,0 verbatim (:36731)
+     with net=190 = 172+18 sibling arithmetic. This lane's own
+     re-runs land under kernel/logs/rev-w19-net-traffic/ --
+     see EVIDENCE E-11 ledger.
+  2. Attribution: the pair is the only leg-mechanism delta.
+     VERIFIED exact: `git rev-list --no-merges
+     acb2fecc9..f4cf74778 -- vmm_smoke/` = e23461e68 +
+     bb1a49ad4 only; the same over kernel/src, shared, tools,
+     libveridian = empty. No skipped commits. The probe-skip
+     gate drop (bb1a49ad4) is a no-op differentiator:
+     acb2fecc9's main.rs injects 0x40 unconditionally -- one
+     `accepted vector=0x40` per log.
+  3. Wedge signature. VERIFIED + sharpened: the census block
+     is verbatim; the 18 cfg writes are byte-exact (six BAR
+     probe/restore pairs, ROM probe, BAR0=0x1401 :35053,
+     cmd=0x1 :35674); zero BAR1+ address writes and zero bar3
+     commits; the cap walk carries cfg_type@+3 / bar@+4 /
+     next@+1 only (notify@96 sits in BAR1, never assigned);
+     post-cmd=1 the guest runs 41 more cfg reads then goes
+     silent; the vCPU halts at exit 4809 with if=1 while
+     vec=0xec injects turn refused-door ok=0 (5465/5610/7339).
+     "Probe live-wedged" is the right reading; the transcript
+     further shows PCI mmio resource assignment never ran for
+     this function.
+  4. Guest-side corroboration. NOT VERIFIABLE from the tree:
+     the sidecar's diag values (virtio EMPTY, driver=none,
+     enable=0, ndrv/vp, net=lo) carry no committed artifacts;
+     the only repo hit for `driver=none`/`netinit`/`ndrv` is
+     the sidecar. The values are internally coherent (enable=
+     is the driver-enable count, consistent with cmd=0x1).
+     Charged F-W19NT-REV-1; this lane re-ran the diag itself
+     (EVIDENCE E-11).
+  5. Mechanism class honesty. The class ("context that slept
+     and never woke -- delivery/tick starvation") is honestly
+     labeled a hypothesis and matches the committed signature
+     (IF=1 halt + refused inject door + armed LVTT). The
+     sidecar's location phrase "post-clean-reboot path" is
+     disproven by the same log (single boot, zero reset doors,
+     nrst=0); the pair's executed first-boot deltas (the
+     w17r_reserve_payload e820 RESERVED entries -- a
+     guest-visible map delta -- the KBD/CF9 intercepts, the
+     starve-bound instrumentation) are unenumerated in the
+     report. Charged F-W19NT-REV-3.
+  6. Apparatus + census byte-accuracy. VERIFIED: field-split
+     arms, ledger fields, doorbell order, static W15_CEN,
+     bounded frame prints, tr_cfg/tr_io budgets, done-line
+     tail all present and printed; net-init.c compiles
+     -static (bounded -Wformat-truncation warnings only);
+     pack-net-initramfs.sh emits valid newc 070701; impl pins
+     6/6 green at tip; the lib.rs dup-decl heal re-derives
+     (2x each at base 50da743d9, 1x each at tip).
+  7. Suite delta: impl lane's own pins introduce zero
+     unexpected red (6/6 isolated green); defect_* pins
+     untouched. This lane's own head-run diff is in GATES.
+
+FINDINGS
+  F-W19NT-REV-1 (m): the sidecar asserts run results with no
+    committed artifacts -- the net-init diag, the 5087c9bb0 /
+    4652a1706 / 29173d78c intermediate bisect runs, the
+    acb2fecc9 re-run, and the unmodified-tip net-init run.
+    Repo-wide, only the sidecar carries `driver=none`,
+    `netinit`, `ndrv`. Corrected state: commit the artifacts
+    under the lane log dir (or mark the classes uncommitted).
+  F-W19NT-REV-2 (m): sidecar :59 quotes
+    `(halt_entries=8440 wake_deliveries=8191 inj=752)`; the
+    committed w17 :95173 line carries `entered=752` and its
+    own `inj` field is 0. Byte-accuracy + semantic defect on
+    a verbatim-evidence claim. Corrected state: quote
+    `entered=752` verbatim.
+  F-W19NT-REV-3 (m): sidecar :82-83 locates the starvation on
+    "the post-clean-reboot path"; the canonical run is a
+    single first boot (zero reset doors, no kbd/cf9 reset
+    writes, nrst=0) -- the named path never executed, and the
+    pair's first-boot guest-visible deltas (e820 reserves,
+    intercepts, starve-bound instrumentation) go unenumerated.
+    Corrected state: re-locate to first-boot deltas and name
+    the BAR-assignment bound + the discriminating evidence.
+  F-W19NT-REV-4 (n): the doc narrates the find_capability
+    field set as cfg_type@+3/bar@+4/offset@+8/length@+12 per
+    position; the transcript carries only +3/+4/+1 -- the
+    +8/+12 fields are never read because the caps' BARs are
+    unassigned. Corrected state: narration matches the
+    transcript, or names the skip.
+  F-W19NT-REV-5 (n): kernel/logs/w19-net-traffic/ carries no
+    committed carrier-release.host-smp1-m768.cmd.txt; the w17
+    dir carries one. Corrected state: commit the invocation
+    record.
+
+EXPECTED-RED CLASSIFICATION
+  Lane-attributable (assert the corrected state, red until corr):
+    defect_m_w19nt_rev1_run_evidence_committed
+    defect_m_w19nt_rev2_sidecar_quotes_entered_752
+    defect_m_w19nt_rev3_mechanism_relocated_first_boot
+    defect_m_w19nt_rev6_stage_span_headroom
+    defect_n_w19nt_rev4_cap_fields_match_transcript
+    defect_n_w19nt_rev5_canonical_cmd_txt_committed
+  Integrator-owned drift (not chased): sibling census-literal /
+  TRACK-U row-count / END-row re-aims carried by other lanes --
+  the paired-diff gate bounds this lane's red to the defect set.
+
+GATES
+  1. serial host suite (run from /tmp):
+       cd /tmp && RUST_MIN_STACK=16777216 \
+         R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+         cargo test --manifest-path \
+         /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+         --lib
+     Paired attribution: baseline FAILED-name list captured on a
+     clean worktree of 64bcf1513 (/tmp/rev-w19-base) -- 489
+     reds. HEAD run + sorted-name diff: see the committed tail
+     below (rerun ledger).
+  2. tools/check-abi-freeze.sh -- PASS (frozen surface
+     identical; provenance walk empty).
+  3. cargo check -p vmm_smoke --target x86_64-unknown-none --
+     clean (nightly-2026-09-02; pre-existing core
+     future-incompat note only).
+  4. rustfmt own pin file only (nightly-2026-09-02, edition
+     2021); workspace untouched.
+
+RE-RUN LEDGER (all runs the recorded carrier recipe; payloads
+  named per run; committed artifacts under
+  kernel/logs/rev-w19-net-traffic/):
+  R1  acb2fecc9 + buildroot-7.1.13 -> net io=57,113 / blk
+      io=21,34, marker observed, teardown -- byte-identical
+      census to committed w17 log (:36802/:95175).
+      carrier-acb2fecc9-buildroot.log + carrier-acb2fecc9.cmd.txt
+  R2  acb2fecc9 + alpine-6.6.14 -> io=2,2 both dumps, marker,
+      teardown (probe reaches io, never binds).
+      carrier-acb2fecc9-alpine.log
+  R6  acb2fecc9 + alpine, zero QEMU contention -> identical
+      (exits=5248, cfg=174,25 io=2,2, teardown).
+      carrier-acb2fecc9-alpine2.log
+  R3  f4cf74778 + alpine -> io=0,0 both dumps, marker,
+      teardown. carrier-f4cf74778-alpine.log
+  R3b f4cf74778 + buildroot -> io=0,0 on net(172,18)/blk(173,18)
+      /rng(172,18) -- byte-identical to committed tip census;
+      halt exits=4808; teardown at :91988.
+      carrier-f4cf74778-buildroot.log
+  R4a/64bcf1513 + buildroot -> staging denial (demand 111 >
+  R4b span 3888..3998) at :213, silent CNODE_MINT spin, guest
+      never launches; reproducible contended and clean.
+      carrier-tip-alpine-stall.log + carrier-tip-alpine.log
+  R5  f4cf74778 + net-init initramfs -> guest diag:
+      virtio bus EMPTY (zero virtioN status prints),
+      pci3 enable=0, ndrv=9 vp=1 (virtio-pci registered),
+      pci2/3/4 en=0; harvested mid-dmesg-replay.
+      carrier-f4cf74778-netdiag.log
+
+  HEAD suite FAILED-name diff vs clean-64bcf1513 worktree
+  baseline (/tmp/rev-w19-base, 489 reds): +6, zero removals --
+  the six defect_*_w19nt_rev* pins above are the only new red
+  names (489 -> 496, sorted-name diff); module result
+  12 green / 6 defect expected-red / bookkeeping green.
+  abi-freeze PASS (frozen surface identical, provenance
+  verified); cargo check -p vmm_smoke --target
+  x86_64-unknown-none clean.

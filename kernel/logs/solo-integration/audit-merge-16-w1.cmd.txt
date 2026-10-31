@@ -1,0 +1,111 @@
+TIMESTAMP: 2026-10-02T15:45:00Z
+BASE: 810017c3d (origin/wave1/integration tip; audit/merge-16 branched here)
+BRANCH: audit/merge-16 (wave1 line; artifacts w1-suffixed vs parion audit-merge-16)
+VERDICT: 0c/0M/0m/4n
+WINDOW: 448dd1d83..810017c3d first-parent -- 9 merges (e020e3c61,
+  1a677f581, 5f96abb74, d3572da25, 633a92069, f31191a52, 6a44692ff,
+  db3121b0e, 810017c3d)
+SCOPE: docs/audits/AUDIT-MERGE-16-W1.md +
+  kernel/tests/r01a-host/src/r_audit_merge16_w1.rs + lib.rs admits
+  (MODS/ROWS sorted inserts + END decl, Re-aim (audit-merge-16-w1) x3)
+  + TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-16-w1 |)
+  + this sidecar + the briefed EXTRA TASK heal:
+  r_rev_w16_unsafe_docs.rs census literals re-derived honestly
+  (Re-aim (audit-merge-16) x7) + 153 stale file:line cells in
+  docs/tracku/W16_UNSAFE_DOCS.md remapped 1:1 order-preservingly.
+  Zero bytes to kernel/src, shared/, vmm_smoke, init/.
+
+FINDINGS:
+#   n-AM16-1 (n) -- 633a92069 sanctioned in-merge re-aim on
+#     r_w16_pf_delivery.rs (documented Re-aim (merge w16-pf-delivery x
+#     corr-nohz-broadcast) marker; InjectOccupied pre-pass made the
+#     arm-level tail push unreachable; both mechanisms live at tip).
+#   n-AM16-2 (n) -- screened marker classes, zero real markers at tip
+#     (672 carrier-log serial-data lines; ABI-FREEZE pinned ee1cbf3a;
+#     narrative quoting; inherited label/ROWS dups; r_urt_rev1
+#     comment-text decl false positive).
+#   n-AM16-3 (n) -- integrator-owned literal-census drift healed
+#     in-lane: unsafe {} 588 vs 578, unsafe fn 72 vs 71, total 691 vs
+#     680, markers 585 vs 586, coverage 480+107+15 vs 567+21+15, sweep
+#     needles (72,588,1)=661 vs (71,578,1)=645, vmxrun head sites 37
+#     vs 28; 153 doc cells remapped (vmx.rs 78, vm.rs 37, vmxrun.rs
+#     23, cap/space.rs 15; zero collapses, zero MOVED, 680 unique).
+#   n-AM16-4 (n) -- inherited unsorted MODS/ROWS pairs + inherited
+#     ROWS dup pair + r_urt_rev1 false positive + recount:kernel_loc
+#     frozen-cell drift; carried, not introduced.
+
+GATES:
+
+# Gate 1 -- serial suite (r01a-host --lib, filtered to this lane's module)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-merge16 \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os-merge16/kernel/tests/r01a-host/Cargo.toml \
+#     --lib r_audit_merge16_w1::
+#
+#   RUNS AT TIP -- the crate compiles at every commit in this window.
+#   Verbatim tail:
+#
+#   running 5 tests
+#   test r_audit_merge16_w1::tests::merge_survival_table ... ok
+#   test r_audit_merge16_w1::tests::window_lanes_admitted ... ok
+#   test r_audit_merge16_w1::tests::merge_unions_verified ... ok
+#   test r_audit_merge16_w1::tests::heal_n_am16_3_doc_cells_remapped ... ok
+#   test r_audit_merge16_w1::tests::lane_bookkeeping ... ok
+#   test result: 5 passed; 0 failed; 8932 filtered out
+#
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#   PASS (bound proof @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+#   PASS: no manifest-touching commits since latest gated manifest commit c6a079d557d3 -- provenance walk empty
+#   PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# Gate 3 -- vmm_smoke compile check
+#
+#   cargo check -p vmm_smoke --target x86_64-unknown-none
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.02s
+#
+# Gate 4 -- rustfmt (own file only)
+#
+#   rustfmt +nightly-2026-09-02 --edition 2021 \
+#     kernel/tests/r01a-host/src/r_audit_merge16_w1.rs
+#   exit 0, clean
+#
+# Whole-suite FAILED-diff (base 810017c3d -> lane):
+#   BASE  810017c3d: 8494 passed; 419 failed; 19 ignored
+#   LANE  audit/merge-16: 8504 passed; 414 failed; 19 ignored
+#   Base-only FAILED lines closed by this lane (the briefed EXTRA
+#   TASK -- the 5 drifted unsafe-docs census pins):
+#       r_rev_w16_unsafe_docs::tests::census_recount_independent
+#       r_rev_w16_unsafe_docs::tests::deferred_rows_markerless
+#       r_rev_w16_unsafe_docs::tests::lane_coverage_567
+#       r_rev_w16_unsafe_docs::tests::marker_census_recount
+#       r_rev_w16_unsafe_docs::tests::sweep_reconcile_numbers
+#   Lane-only FAILED lines: none expected (see note: the ledger row's
+#   first draft carried a `7ffe65d` literal and flipped 4 sibling pins
+#   (heal_m_am15_1_dup_row_deduped, doc_cells_at_sweep_truth,
+#   corr_rev1_crash_literals_match_committed_log,
+#   defect_m_w15ir_rev1_stale_crash_addresses) -- the F-AM15-1 class
+#   rediscovered live; row reworded to `0x7ffe..-family`, all 4 green
+#   again).
+#
+# Live recounts bound by the pins:
+#   wc -l init/src/loader.rs == expected_count arm (live-honest)
+#   grep -c "^| " TRACK-U-NATIVE-USERLAND.md = 642 (641 + this row)
+#   loader census arm singleton; init/src census recount = 7_060;
+#   users census = 118 (117 + this pin); MODS members unique;
+#   semantic-union mechanism asserts green on kernel/src/vm.rs +
+#   kernel/src/arch/x86_64/vmxrun.rs.
+
+EXPECTED-RED (integrator-owned):
+#   None of this lane's own pins are expected-red -- heal_n_am16_3_*
+#   asserts the remapped state this lane committed (green by design).
+#   Sibling-census drift classes owned by integrator convention
+#   (carried faithfully, not chase-healed): users 117->118 (this
+#   lane's pin joins central-table helpers; sibling
+#   assert_eq!(users, 11N) literals left integrator-owned), TRACK-U
+#   rows 641->642 (sibling assert_eq!(rows, 62N/63N) literals --
+#   already stale pre-lane), recount:kernel_loc frozen-cell drift
+#   (per-lane frozen basis, n-AM16-4).

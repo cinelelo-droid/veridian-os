@@ -1,0 +1,159 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w18-starve-bound
+           (rev lane branched off origin/wave1/integration @
+           9efd6aeb0e59bceeb9151789a37687dc519f747b = the impl
+           merge -- the reviewed tip itself, per lane brief)
+BASE:      wave1/integration @9efd6aeb0 (branch point = review tip)
+BRANCH:    rev/w18-starve-bound (lane rev-w18-starve-bound)
+COMMITS:   (see git log rev/w18-starve-bound)
+PR:        base wave1/integration, hostile review of PR #240
+           feat/w18-starve-bound (impl commits eb9bd7ed0 +
+           a829f7468 over bb51ff1de)
+VERDICT:   REVISE -- 0c/0M/4m/0n. Substantive claims all
+           re-derive SOUND (provenance, merged truth, censuses,
+           probe revert, zero production bytes, 7/7 impl pins
+           green); four (m) doc-honesty findings -- see FINDINGS.
+           Gates: host suite own-pins N green + 4 expected-red
+           defect pins + paired base/HEAD FAILED-list diff zero
+           net-new reds besides the defect set; tools/
+           check-abi-freeze.sh PASS; cargo check vmm_smoke
+           (x86_64-unknown-none) clean; rustfmt own file clean.
+
+SCOPE (hostile review lane -- read-only on production/lane)
+  feat/w18-starve-bound (PR #240): the w17-clean-reboot write-#PF
+  starvation root-caused to artifact drift (canonical produced by
+  e23461e68, predating fix 794f28019), merged-truth re-verification
+  of the exception-priority mechanism, zero production bytes.
+
+CLAIMS HUNTED (each re-derived independently)
+  1. Artifact-drift provenance. VERIFIED both ways: (a) ancestry --
+     `git merge-base --is-ancestor 794f28019 e23461e68` exits 1
+     (fix 794f2801922de47380743374f45b978e901fa943 committed
+     15:07:19Z; tip e23461e68a62783791328a59b23f1847fe45d459 at
+     17:09:26Z lacks it); (b) census void -- the committed log
+     (sha256 df5d6becf414c2b4..., 39,719 lines) has ZERO
+     `w16 inject defer` / `w16 defer` / `w17 demote` / `w17 tail` /
+     `W17_PEND_*` / `w17 starve drop` / `age=3*` lines; only
+     `[HYP] w16 del` x64 (pre-w17 delivery print). Storm verbatim:
+     `interrupt inject slot occupied` x512 contiguous
+     (:33476..:39693), `w17r starve bound: 512 refused injects
+     rip=0xffffffff822ac270 vec=14` :39694, `w4 run done:
+     exits=5090` :39696, `w16 done: pf_exits=517` :39712.
+     Partial-machinery hypothesis EXCLUDED: 794f28019 is ONE commit
+     adding inject_demotable + inject_pending_demotable together;
+     any build with the demote arm admits (and prints `w17 demote`)
+     rather than refusing -- 512 refuses + 0 demotes = arm absent.
+  2. Merged-truth "never-starve" mechanism. VERIFIED at tip:
+     space.rs:11382-11416 door pre-pass `occupied && !demotable`
+     on pending latch + every latched vCPU; vm.rs:1440
+     `inject_pending_demotable` = pv>=32 over vector<32;
+     vm.rs:1479-1496 `inject_demotable` = vector<32 over staged>=32
+     ModelOnly+Vmx (Svm false); both commit arms (vm.rs:1507-1600,
+     1624-1716) carry identical dedupe/demote-push/drop + supersede
+     + `staged_inject_code = code` writes; vmxrun.rs:141
+     W17_STAGED_INJECT_MAX_PARK=32, repark L596-656 ages
+     same-vector parks, all bound exits reset age=0; consume
+     `staged.or(pending)` (:309); <32 tail promotion over >=32
+     head (:374-382); ty selection vector==2->2 /<32->3 /else 0
+     (:429-435); ty==3 arm injects unconditionally (:584-591);
+     deliverable gate intst&0b0111+IF (:498); relatch on both
+     entry-fail surfaces (:793-804, :854-865).
+  3. F-DA-1 adjudication (brief's critical clause). The audit's
+     proven trace (DEEP-AUDIT-INTERRUPT-DELIVERY.md L133-163; pin
+     defect_da1_older_tail_cannot_starve_behind_new_commits still
+     expected-red on this tree) starves a TAIL element: T=[A=0x30],
+     door(B=0x31) commits on an empty head, consume delivers B,
+     repeat -- the door never inspects T and T[0] promotion fires
+     only when consume finds head=None. The lane's invariant is
+     exception-scoped and SURVIVES: exceptions never enter the tail
+     (demote pushes staged>=32 only; pend-queue pv<32 unreachable;
+     requeue/promote producers are ty=0 heads; NMI has its own
+     channel), the door never inspects T, the priority swap only
+     lifts <32 elements ahead, and ty=3 heads inject
+     unconditionally -- a <32 reflect cannot starve behind
+     F-DA-1's shape. The overclaim is in the boundary text (F-3).
+  4. Carrier log + probe revert. VERIFIED: canonical
+     carrier-release.host-smp1-m768.log sha256
+     71311ec6fffb3b7ada83ca6829b222b51c82b65426c1e8752e5ceeef7d39943a
+     71,260 lines; `w16 inj v=0xe` x32, `w16 ref v=0xe` x0,
+     `w17r starve bound` x0, `w18 occ` x0, `interrupt inject slot
+     occupied` x1 :26931, `w17 demote vec=0xec exc=0xe` x2
+     (:25341/:25952) + `w17 tail dup vec=0xec` x2, `w17 demote
+     vec=0xec age=33` x4, `w16 inject defer vec=0xec window=true`
+     x8, `exits=12291`, `user_exits=68`, `pf_exits=32`,
+     `w16intx ... defer=1`. Probe log 34,576 lines sha256
+     362b6f2d3f778544...; occupancy image :26930-26931 verbatim
+     (`w18 occ vec=0x30 pend=None` + `w18 occ vcpu
+     staged=Some(236) age=6 code=None taillen=0 tail0=None
+     rexc=None`). Zero production bytes: diff over the recorded
+     merge pair (9efd6aeb0^1 = 11f4f700c71dc898f638db442cd7908fa
+     586b4e8 -> 9efd6aeb0) lists only non-production files; `w18
+     occ` absent in kernel/src. Lane's 7 pins green at tip.
+
+FINDINGS (all minor -- doc/sidecar/row honesty, none mechanical)
+  F-W18SB-REV-1 (m): stale verbatim census literals -- the doc (and
+    the lib.rs END comment it seeded) says the census void spans
+    "84k+ lines" (the artifact is 39,719; 84,141 is the sibling
+    w17-inject-starvation log's size -- transposed across lanes),
+    and doc/sidecar/TRACK-U row/merge commit message all cite the
+    pre-fix run at exits=5095 where the committed log reads
+    exits=5090 (:39696) -- the figure the sibling review's
+    defect_m_w17cr_rev2 pin already corrected.
+  F-W18SB-REV-2 (m): "the only refuse class left is >=32-over->=32"
+    is false -- the same occupied pre-pass also refuses
+    <32-over-<32 (the doc's own piece-2 NMI case), >=32-over-<32
+    and every non-demotable pending-latch shape; vm.rs's own
+    inject_demotable doc comment names them.
+  F-W18SB-REV-3 (m): the residual boundary omits the deep-audit's
+    proven unbounded tail starvation of admitted >=32 commits
+    (F-DA-1; defect_da1 pin still expected-red on this tree) --
+    "asyncs must wait" understates a permanent case.
+  F-W18SB-REV-4 (m): the closing narrative misreads `w17 demote
+    vec=0xec exc=0xe` -- exc= prints the COMMITTING vector (args
+    (staged, vector)), the tail element carries the demoted head's
+    staged_inject_code (None for an ext-int), and the commit's code
+    rides the NEW staged head -- the opposite destination.
+
+EXPECTED-RED (defect pins assert the CORRECT state -- red now,
+green after a corr lane repairs the wording):
+  r_rev_w18_starve_bound::tests::defect_m_w18sb_rev1_stale_verbatim_figures
+  r_rev_w18_starve_bound::tests::defect_m_w18sb_rev2_refuse_enumeration_incomplete
+  r_rev_w18_starve_bound::tests::defect_m_w18sb_rev3_tail_starve_residual_unscoped
+  r_rev_w18_starve_bound::tests::defect_m_w18sb_rev4_demote_exc_field_misread
+
+GATES (verbatim tails)
+  own pins:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<worktree> cargo test \
+      --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_rev_w18_starve_bound
+    running 12 tests
+    test result: FAILED. 8 passed; 4 failed; 0 ignored
+    (the 4 FAILED are the expected-red defect_* set above)
+
+  serial suite base/HEAD FAILED-list diff
+  (base = worktree @9efd6aeb0e59bceeb9151789a37687dc519f747b):
+    base: test result: FAILED. 8603 passed; 426 failed; 19 ignored
+    HEAD: test result: FAILED. 8611 passed; 430 failed; 19 ignored
+    net-new reds = EXACTLY the four defect_m_w18sb_rev* pins
+    (sorted FAILED-list diff shows only those four added lines);
+    +8 new green (7 re-derivations + review_bookkeeping).
+
+  abi freeze:
+    bash tools/check-abi-freeze.sh
+    PASS (bound proof @ c6a079d557d3) (amendment-backed drift):
+      18 drifted row(s) covered by 2 new marker(s)
+    PASS: no manifest-touching commits since latest gated
+      manifest commit c6a079d557d3 -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen
+      provenance verified)
+
+  vmm_smoke:
+    cargo +nightly-2026-09-02 check -p vmm_smoke \
+      --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] (clean)
+
+  rustfmt:
+    rustfmt +nightly-2026-09-02 --edition 2021
+      kernel/tests/r01a-host/src/r_rev_w18_starve_bound.rs
+    (clean -- own new file only)

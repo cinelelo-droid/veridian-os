@@ -1,0 +1,23 @@
+BASE: 2738486699016ec590d0c31454aecc8d3c99c077
+SOURCE_HEAD: 02b2cabba4c1944764a9d24806b4a06bfd4fd064
+Kernel/shared/libveridian/INIT/VMCS/runner equality to c8717b9c1:
+Incoming exit-freeze source/pins/doc/logs/sidecar equality to integration:
+VMM delta to integration:
+diff --git a/vmm_smoke/src/linux_leg.rs b/vmm_smoke/src/linux_leg.rs
+index f7f2f7dbf..f4ec82c30 100644
+--- a/vmm_smoke/src/linux_leg.rs
++++ b/vmm_smoke/src/linux_leg.rs
+@@ -10855,6 +10855,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
+                 break;
+             }
+             smp.observe(vm_cptr, &lapic);
++            smp.solicit_warm(vm_cptr, &mut lapic);
+             smp.step(&gmap, &mut hpet, &mut ioapic, vcpu_cptr, &mut lapic);
+             if smp.complete() {
+                 break;
+Scoped merge diff check PASS, excluding protected incoming raw CRLF logs.
+Whole merge-base whitespace scan: FAIL on protected prior CRLF carriers,
+CLI diagnostic blanks and focused EOF blank; none rewritten in this update.
+3cc1aecc3e7bc5b47ca341044849603de9e8972932da81e2b9ff0cccbda62c62  kernel/logs/w25-exit-freeze/carrier-release.postfix.host-smp1-m768.log
+83b980dc91edd9a8a5b29d2c4f0f351939299058f7bf59c74b538ef359a1a54c  kernel/logs/w25-exit-freeze/carrier-release.prefix.host-smp1-m768.log
+No carrier byte-equivalence to c8717b9c1: unconditional watchdog changed.

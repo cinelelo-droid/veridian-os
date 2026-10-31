@@ -1,0 +1,21 @@
+# Reconstructed runner record (corr-w25-acct): the original
+# run's .cmd.txt lived under /tmp/w25ac-run/logs/ and was
+# never committed -- the only w25-* carrier dir without its
+# record pair. The fields below are exactly the ones the
+# lane sidecar recorded verbatim at cut time; fields the
+# sidecar never recorded are marked unknown rather than
+# invented. iter1_log_sha256 re-verifies against the
+# committed carrier today.
+timestamp_start=unknown (original record uncommitted)
+mode=linux-guest-carrier
+smp=1
+memory_mib=768
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+command=tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768
+iter1_terminal_marker=observed
+iter1_log_sha256=5861886bdf9e03c7f5c34f8a2b9023b76436553390bbd72325abf6c0bd898ca6
+timestamp_end=unknown
+marker_misses=0
+exit_status=0

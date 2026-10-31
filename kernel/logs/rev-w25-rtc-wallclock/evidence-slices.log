@@ -1,0 +1,80 @@
+# rev-w25-rtc-wallclock evidence slices -- verbatim extracts from
+# kernel/logs/w25-rtc-wallclock/carrier-release.host-smp1-m768.log
+# (sha256 30076065ec577401d3470ab76206d98e9b23bed7ad1f08f1ec71e7f8809bb075)
+# extracted 2026-10-04T12:24:56Z on branch rev/w25-rtc-wallclock
+
+=== 1. kernel rtc_cmos probe door hits (rip faf6/faf8, first cluster) ===
+16782:[HYP] VM-exit reason=0x1e qual=0x700040 rip=0xffffffff8104faf6 -> stop
+16788:[HYP] VM-exit reason=0x1e qual=0x710048 rip=0xffffffff8104faf8 -> stop
+16794:[HYP] VM-exit reason=0x1e qual=0x700040 rip=0xffffffff8104faf6 -> stop
+16800:[HYP] VM-exit reason=0x1e qual=0x710048 rip=0xffffffff8104faf8 -> stop
+16806:[HYP] VM-exit reason=0x1e qual=0x700040 rip=0xffffffff8104faf6 -> stop
+16812:[HYP] VM-exit reason=0x1e qual=0x710048 rip=0xffffffff8104faf8 -> stop
+... (19 pairs total)
+
+=== 2. kernel config writes (rip fb26/fb2a: sel then data write) ===
+29937:[HYP] VM-exit reason=0x1e qual=0x700040 rip=0xffffffff8104fb26 -> stop
+29943:[HYP] VM-exit reason=0x1e qual=0x710040 rip=0xffffffff8104fb2a -> stop
+29961:[HYP] VM-exit reason=0x1e qual=0x700040 rip=0xffffffff8104fb26 -> stop
+29967:[HYP] VM-exit reason=0x1e qual=0x710040 rip=0xffffffff8104fb2a -> stop
+
+=== 3. decoded transcript -- kernel probe sweep ===
+16784:[vmm_smoke] w25rtc io 0x70 wr sel=sec v=0x0 @exit=2270
+16790:[vmm_smoke] w25rtc io 0x71 rd reg=sec v=0x22 @exit=2271
+16796:[vmm_smoke] w25rtc io 0x70 wr sel=A v=0xa @exit=2272
+16802:[vmm_smoke] w25rtc io 0x71 rd reg=A v=0x26 uip=0 @exit=2273
+16808:[vmm_smoke] w25rtc io 0x70 wr sel=sec v=0x0 @exit=2274
+16814:[vmm_smoke] w25rtc io 0x71 rd reg=sec v=0x22 @exit=2275
+16820:[vmm_smoke] w25rtc io 0x70 wr sel=min v=0x2 @exit=2276
+16826:[vmm_smoke] w25rtc io 0x71 rd reg=min v=0x0 @exit=2277
+...
+=== 3b. decoded transcript -- reg-C read serving 0x50 (PF|UF, IRQF absent) ===
+29945:[vmm_smoke] w25rtc io 0x71 wr reg=A v=0x26 @exit=4777
+29969:[vmm_smoke] w25rtc io 0x71 wr reg=B v=0x2 @exit=4781
+29981:[vmm_smoke] w25rtc io 0x71 rd reg=C v=0x50 @exit=4783
+
+=== 4. persona w0 sweep -- the bytes that decode to wall 00:00:52 ===
+32720:[vmm_smoke] w25rtc io 0x70 wr sel=B v=0xb @exit=5263
+32732:[vmm_smoke] w25rtc io 0x71 rd reg=B v=0x2 @exit=5265
+32744:[vmm_smoke] w25rtc io 0x70 wr sel=sec v=0x0 @exit=5267
+32756:[vmm_smoke] w25rtc io 0x71 rd reg=sec v=0x52 @exit=5269
+32768:[vmm_smoke] w25rtc io 0x70 wr sel=min v=0x2 @exit=5271
+32780:[vmm_smoke] w25rtc io 0x71 rd reg=min v=0x0 @exit=5273
+32792:[vmm_smoke] w25rtc io 0x70 wr sel=hr v=0x4 @exit=5275
+32804:[vmm_smoke] w25rtc io 0x71 rd reg=hr v=0x0 @exit=5277
+32816:[vmm_smoke] w25rtc io 0x70 wr sel=dow v=0x6 @exit=5279
+32828:[vmm_smoke] w25rtc io 0x71 rd reg=dow v=0x4 @exit=5281
+32840:[vmm_smoke] w25rtc io 0x70 wr sel=dom v=0x7 @exit=5283
+32852:[vmm_smoke] w25rtc io 0x71 rd reg=dom v=0x1 @exit=5285
+32864:[vmm_smoke] w25rtc io 0x70 wr sel=mon v=0x8 @exit=5287
+32876:[vmm_smoke] w25rtc io 0x71 rd reg=mon v=0x1 @exit=5289
+32888:[vmm_smoke] w25rtc io 0x70 wr sel=yr v=0x9 @exit=5291
+
+=== 5. guest persona output block (8 lines verbatim) ===
+31219:[guest] veridian-ldd guest: w25rtc req
+32653:[guest] veridian-ldd guest: w25rtc uip polls=1 last=0x26
+37462:[guest] veridian-ldd guest: w25rtc regs dm=0 24h=1 sec=0x55 min=0x00 hr=0x00 dow=0x04 dom=0x01 mon=0x01 yr=0x26 cen=0x20 B=0x02
+39542:[guest] veridian-ldd guest: w25rtc wall 2026-01-01 00:00:52
+41609:[guest] veridian-ldd guest: w25rtc date 2026-01-01 0:01:08
+44241:[guest] veridian-ldd guest: w25rtc wall2 2026-01-01 00:01:08
+46233:[guest] veridian-ldd guest: w25rtc chk up=69 j0=4294942597 dj=260 rtc_adv=1
+46993:[guest] veridian-ldd guest: w25rtc done
+
+=== 6. census tail + run census ===
+92080:[vmm_smoke] w4 run done: exits=15990 guest_bytes=1467 unsupported_msrs=0
+92118:[vmm_smoke] w25rtc done: idx=47 ird=0 drd=45 dwr=2 uip=5 bcd=35 sts=5 ram=0
+
+=== 7. baseline: identical persona output, zero decode ===
+31177:[guest] veridian-ldd guest: w25rtc req
+32609:[guest] veridian-ldd guest: w25rtc uip polls=1 last=0x26
+37384:[guest] veridian-ldd guest: w25rtc regs dm=0 24h=1 sec=0x55 min=0x00 hr=0x00 dow=0x04 dom=0x01 mon=0x01 yr=0x26 cen=0x20 B=0x02
+39464:[guest] veridian-ldd guest: w25rtc wall 2026-01-01 00:00:52
+41531:[guest] veridian-ldd guest: w25rtc date 2026-01-01 0:01:08
+44147:[guest] veridian-ldd guest: w25rtc wall2 2026-01-01 00:01:08
+46139:[guest] veridian-ldd guest: w25rtc chk up=69 j0=4294942612 dj=262 rtc_adv=1
+46899:[guest] veridian-ldd guest: w25rtc done
+91986:[vmm_smoke] w4 run done: exits=15989 guest_bytes=1467 unsupported_msrs=0
+io-decode lines in baseline: 0
+
+=== 8. staging-denied: the loader's own demand number ===
+217:[loader] staging demand 133 exceeds declared span 3888..4018; denied

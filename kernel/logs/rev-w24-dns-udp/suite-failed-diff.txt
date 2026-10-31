@@ -1,0 +1,39 @@
+# rev-w24-dns-udp paired suite FAILED-name diff
+# invocation (both runs from /tmp, RUST_MIN_STACK=16777216,
+# R01A_HOST_REPO_ROOT=<tree>):
+#   cargo test --manifest-path <tree>/kernel/tests/r01a-host/Cargo.toml --lib
+# base: detached worktree at merge tip 2a0ed7ed4
+#   (/home/ubuntu/repos/veridian-os-rev-w24-dns-udp-base)
+# head: rev/w24-dns-udp lane tip (all deliverables committed)
+#
+# cargo summaries:
+#   base: test result: FAILED. 9477 passed; 592 failed; 19 ignored
+#   head: test result: FAILED. 9489 passed; 595 failed; 19 ignored
+#
+# comm -23 (FAILED names at base, gone at head -- healed): NONE
+#
+# comm -13 (new-in-head FAILED names): 3, all classified:
+
+CLASS A -- expected-red by design (defect_* pins asserting the
+FIXED state; stay red until a corr lane heals the impl surfaces):
+  r_rev_w24_dns_udp::tests::defect_n_w24dns_rev1_tracku_query_len
+  r_rev_w24_dns_udp::tests::defect_n_w24dns_rev2_qclass_bound
+  r_rev_w24_dns_udp::tests::defect_n_w24dns_rev3_end_decl_pair
+
+# base reds (592): the standing integrator-owned drift set --
+# identical at head except as listed above; not this lane's to
+# repair.
+#
+# intermediate-run note: on the pre-commit head run (before the
+# TRACK-U row + evidence files were written) two extra names
+# appeared and went green once the deliverables landed:
+#   r_rev_w24_dns_udp::tests::rev_lane_bookkeeping
+#     (missing suite-failed-diff.txt / sidecar)
+#   r_audit_merge6::tests::ledger_presence_census
+#     (its ledger census counts TRACK-U rows vs lib.rs ROWS
+#     entries; the admit pair must land together -- the row
+#     arriving with the commit closed the count)
+# neither survives the committed lane.
+#
+# filtered rerun (post-deliverables) is recorded in the sidecar:
+# r_rev_w24_dns_udp = 12 green + 3 defect expected-red.

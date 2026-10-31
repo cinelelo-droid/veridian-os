@@ -1,0 +1,15 @@
+     Running unittests src/lib.rs (/home/ubuntu/repos/veridian-os-w25-vcpu-inject/kernel/tests/r01a-host/target/debug/deps/r01a_host_invariants-b2096f98e2853f35)
+
+running 9 tests
+test r_w25_vcpu_inject::tests::docs_hold_the_gap ... ok
+test r_w25_vcpu_inject::tests::kick_scoped_but_vectorless ... ok
+test r_w25_vcpu_inject::tests::inject_door_has_no_vcpu_selector ... ok
+test r_w25_vcpu_inject::tests::probe_route_latches_on_live_model ... ok
+test r_w25_vcpu_inject::tests::scope_zero_production_bytes ... ok
+test r_w25_vcpu_inject::tests::route_half_wired ... ok
+test r_w25_vcpu_inject::tests::kernel_door_is_broadcast_by_definition ... ok
+test r_w25_vcpu_inject::tests::lane_bookkeeping ... ok
+test r_w25_vcpu_inject::tests::carrier_log_evidence ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 10374 filtered out; finished in 0.05s
+

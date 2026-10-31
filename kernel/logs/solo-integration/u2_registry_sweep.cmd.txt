@@ -1,0 +1,15 @@
+lane=u2
+TIMESTAMP=2026-09-26T04:15:00Z
+BRANCH=u/2-registry-sweep
+SCOPE=Registry withdrawal/lease sweep (R-U-7 deferred hygiene): no UNREGISTER/WITHDRAW op on the frozen wire — owner death IS withdrawal; bounded lazy leg sweep_bounded (SWEEP_BUDGET=4 probes per OP_REGISTER) + retained capacity leg sweep_dead; stale rows never resolve live via lookup's per-hit dead-owner leg; release frees name+deposit+owner (the row IS the lease); one liveness proof verbatim — tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, tid)
+METHOD=host pins + freeze gate + kernel/registry check; no TCG leg (pin lane)
+$ cargo check -p registry
+    Finished `dev` profile [unoptimized + debuginfo] target(s) — registry clean
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+$ cargo check --manifest-path kernel/Cargo.toml -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 535 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4997 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+VERDICT=GREEN — u2 sweep landed: bounded lazy leg (SWEEP_BUDGET=4, ⌈32/4⌉=8 ops drains the table) + capacity leg retained + per-hit consult leg; owner death = withdrawal on the frozen wire (no new ops); stale rows never resolve live (R-U-7 verbatim); release frees name+deposit+owner

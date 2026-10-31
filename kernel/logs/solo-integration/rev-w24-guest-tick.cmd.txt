@@ -1,0 +1,188 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w24
+           (lane head branched off origin/wave1-integration tip
+           f0dd1563e -- the impl merge itself)
+BASE:      f0dd1563e (wave1/integration tip at branch time)
+BRANCH:    rev/w24-guest-tick (lane rev-w24-guest-tick)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 1 minor / 3 notes.
+           The mechanism claim re-derives SOUND end to end; the
+           findings are committed-evidence narration class.
+
+           Re-derived claims (all VERIFIED):
+           (1) carrier identity: sha256 6d67982a641877c632d59d
+           a2b0308601753b839540d133d5bb0daf2f83b4ee7a, 339,670
+           lines -- both match the committed .cmd.txt
+           (iter1_log_sha256 + iter1_terminal_marker=observed,
+           exit_status=0, backend=nested-VMX-KVM-Intel).
+           (2) cmdline tail: flat CMDLINE ends
+           `... nohz=off reboot=t rngprobe tickprobe` (echo at
+           :17273); /init gates tickprobe FIRST among the
+           probe blocks (grep -qw ordering).
+           (3) root cause VERIFIED at the merge first parent:
+           b738f8dc5:vmm_smoke/src/boot/consumer.rs carries
+           the anchor model verbatim -- `TSC_TICKS_PER_EXIT =
+           30_000_000` (:801), `tsc_accum` field (:814), the
+           arm-time bump `if value > self.tsc_accum { self.
+           tsc_accum = value; }` (:1199-1200), the per-exit
+           credit `self.tsc_accum += TSC_TICKS_PER_EXIT`
+           (:1253), and the comparator `self.tsc_accum >=
+           self.tsc_deadline` (:1263-1264). The guest binds
+           LAPIC TSC-deadline alone: `w10 lapic lvtt=0x400ec
+           svr=0x1ff tmict=0 tmcct=0 pending=0 dl=0x0 fires=22`
+           (:37388) and `io_dlv=0 pit_edges=0 rtc_fires=0`
+           (w12/w16intx censuses) on this run AND the pre-fix
+           w24-virtio-rng carrier (identical bind shape).
+           (4) fix VERIFIED at HEAD: comparator :1274-1280 is
+           `guest_tsc() >= self.tsc_deadline` with
+           `guest_tsc()` = `_rdtsc()` (:811) -- fires at the
+           armed absolute deadline on the real clock; CPUID
+           0x15 returns (1, 96, 25_000_000, 0) so the guest's
+           armed values are real host-TSC values; ZERO
+           tsc_accum / TSC_TICKS_PER_EXIT residue at HEAD.
+           No fabrication: `fires=25315` == `due=25315` ==
+           25,315 `w8 msr w0x6e0` arms; `vec30=0 io=0 pic=0
+           pend=0`; `wake=0` -- every due commit came through
+           a serviced exit (the spurious class is ZERO, not
+           merely bounded).
+           (5) guest-side proof VERIFIED off the UART-
+           interleaved COM1 stream (raw [guest] emit lines,
+           subsequence-decoded): j0=429466787 mono=46x449 ->
+           `nsleep rc=0 dt_ms=388 j=429466796 dj=9` -> `poll
+           rc=0 dt_ms=395 j=429466808 dj=12` -> `sysinfo
+           uptime=61s` -> `verdict jiffies=advancing
+           sleeps=waking` -> done. The dynamic proof the
+           anchor model could not produce.
+           (6) secondary claims VERIFIED: disarmed bound
+           unchanged `w15 park bound: 2048 polls without a
+           deliverable vector if=1` (:339531); armed-park
+           bounds wired (W24_DUE_GRACE_TSC=~1s,
+           W24_ARMED_PARK_TSC=~10s) though unexercised this
+           run (see F-3); downstream probes completed
+           (`w19 rngprobe end`, `tx_echo=12052`, `w21
+           conprobe done`); teardown `exiting; teardown via
+           SYS_PROCESS_EXIT` is the last line.
+           (7) zero-scope VERIFIED: impl delta touches only
+           consumer.rs (accumulator out, comparator in),
+           linux_leg.rs (cmdline + census + bounds), vmx.rs
+           already carried the controls; probe is
+           tools/linux-guest/src/tick-probe.c via post-build.
+           This lane's own delta is doc + pins + ledger only.
+
+           Findings:
+           F-W24GT-REV-1 (m): the delivery-distance bullet
+           claims real-fire deliveries land "6-to-7000+ log
+           lines (hundreds-to-thousands of VM exits) after
+           their arm, versus ~1 exit under the removed
+           anchor". Both halves are falsified by the
+           committed logs. The `w23 inj src=due` prints are
+           the `w23_inj_trace` shared 64-line budget spent on
+           the FIRST injects of the run (59 due + 4 refl + 1
+           truncated here; 59 + 5 on the control) -- a print-
+           budget artifact, not a delivery distance. The
+           arm-to-print gap distribution is IDENTICAL on the
+           pre-fix w24-virtio-rng carrier: n=59 min=6
+           median=6 p90=184 max=7398, inj @exit deltas ~2 on
+           both. The real contrast is ordering-vs-real-time
+           (deadline honoured vs fired at arm-time), proven
+           by the tickprobe sleeps returning at their
+           requested durations -- not by log-line distance.
+           FIXED: doc states the print-budget mechanics and
+           drops the exit-count contrast.
+           F-W24GT-REV-2 (n): "all at the same
+           rip=0xffffffff813d17a0 arm site" -- 25,310 of
+           25,315 arms exit there, but the run's FIRST five
+           arms (:26711, :26726, :26740, :34147, :34162) came
+           through a second door at rip=0xffffffff812d391d.
+           FIXED: doc says dominant-door + five second-door
+           arms.
+           F-W24GT-REV-3 (n): the doc glosses `apolls=0` as
+           "deadlines delivered before their ~1 s grace" --
+           over-read: `wake=0 wake_deliveries=0` means the
+           park loop never observed an armed deadline this
+           run; the armed-park bound is wired but
+           unexercised. Deliveries resolved through the
+           serviced-exit due door. FIXED: doc reports
+           wired-not-exercised.
+           F-W24GT-REV-4 (n): the impl delta authored one new
+           em-dash byte in `r_w10_guest_tick.rs` ("the w24
+           root-cause <em-dash> see") and re-wrapped a second
+           into `consumer.rs` ("TSC-deadline <em-dash>
+           one-shot comparator on the"). US-ASCII authored
+           surfaces; captured .log bytes exempt. FIXED:
+           `--` in both authored spans.
+
+SCOPE (review-only lane)
+
+  * docs/reviews/REVIEW-W24-GUEST-TICK.md -- verdict +
+    per-claim re-derivation + findings.
+  * kernel/logs/rev-w24-guest-tick/ -- evidence-slices.log
+    (cmdline echo, lapic dump, arm->inj structural shape,
+    second-door arms, dominant door, inj-trace budget,
+    tickprobe raw+decoded, tick censuses, downstream probes,
+    teardown, control comparison, falsification
+    distribution), source-audit.log (impl diff scope,
+    accumulator at parent vs absent at HEAD, comparator /
+    CPUID 0x15 / VMX needles, park constants, tickprobe
+    recipe, inj-trace budget, US-ASCII census),
+    suite-failed-diff.txt (paired base/head FAILED lists,
+    comm).
+  * kernel/tests/r01a-host/src/r_rev_w24_guest_tick.rs --
+    16 tests: 11 green re-derivation pins + 4 defect_* pins
+    asserting the FIXED state (expected-red until corr) +
+    rev_lane_bookkeeping.
+  * lib.rs x3 admits (sorted MODS `"r_rev_w24_guest_tick"`
+    after `r_rev_w23_tcp_handshake`; sorted ROWS
+    `| w24-guest-tick-rev |` pair-adjacent after
+    `| w24-guest-tick |`; END decl at file end after
+    `r_w24_guest_tick`),
+    TRACK-U +1 END row, .gitignore +1 negation
+    `!kernel/logs/rev-w24-guest-tick/**/*.log`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools/linux-guest
+    bytes; ZERO edits to impl pins/doc/sidecar/row.
+
+GATES
+
+  * Host suite (both runs from /tmp, RUST_MIN_STACK=16777216):
+      base f0dd1563e detached worktree /tmp/w24gt-rev-base:
+        9245 passed / 562 failed / 19 ignored
+      HEAD rev/w24-guest-tick worktree (pre-commit state):
+        9256 passed / 567 failed / 19 ignored
+      comm -23 (healed): none
+      comm -13 (new reds): 5 -- ALL this lane's own pins:
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_m_w24gt_rev1_delivery_distance_mischaracterized
+          defect_n_w24gt_rev2_single_rip_overstatement
+          defect_n_w24gt_rev3_apolls_overread
+          defect_n_w24gt_rev4_authored_emdash
+        CLASS B (born-with-commit self-purity red):
+          rev_lane_bookkeeping (awaited suite-failed-diff.txt
+          + this sidecar)
+      Filtered rerun r_rev_w24_guest_tick: 11 ok + 5 red
+      (4 defect + bookkeeping) -> 11 green + 4 defect once
+      the diff file + sidecar are committed.
+  * bash tools/check-abi-freeze.sh -> PASS (all 73
+    manifest-touching transitions amendment-covered; frozen
+    surface identical).
+  * cargo check -p vmm_smoke --target x86_64-unknown-none ->
+    PASS (feature-off; zero cfg gates added).
+  * rustfmt own pin file clean (file-scoped `rustfmt
+    +nightly-2026-09-02`); US-ASCII all authored files
+    (<em-dash> transcribed where quoting source bytes).
+
+EXPECTED-RED (classified, not chased)
+
+  * CLASS A -- defect_* x4 above: red until a corr lane edits
+    the impl surfaces (lane doc bullets + the w10 pin's
+    authored em-dash + the re-wrapped consumer.rs comment).
+    The rev lane never touches them.
+  * CLASS B -- rev_lane_bookkeeping red in the paired HEAD
+    run only: it awaits suite-failed-diff.txt + this sidecar,
+    which are themselves products of that run. Green once
+    committed.
+  * Sibling drift -- the 562 base reds (identical at HEAD):
+    integrator-owned census/TRACK-U literal drift across
+    earlier lanes plus upstream defect pins awaiting their
+    own corr lanes; this lane repairs none and adds none
+    outside its own five.

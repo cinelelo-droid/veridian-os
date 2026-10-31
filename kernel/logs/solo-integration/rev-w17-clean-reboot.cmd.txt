@@ -1,0 +1,104 @@
+LANE:     rev-w17-clean-reboot
+TIMESTAMP: 2026-10-02T17:40Z
+RUNNER:   read-only hostile review -- no carrier re-run
+        (canonical artifact re-derived in place):
+        kernel/logs/w17-clean-reboot/carrier-release.host-smp1-m768.log
+        sha256 df5d6becf414c2b4fabda2b69f7955d213972225b22bc93fb2dc2b3757afa8cd
+        39,719 lines -- verified
+BASE:     origin/wave1/integration 5087c9bb0 (merge tip: lane
+        e23461e68 over 32c9bcca8; merge window also carries
+        w17-inject-starvation 794f28019 via 712de5d9f)
+BRANCH:   rev/w17-clean-reboot
+PR-TITLE: rev-w17-clean-reboot: hostile review -- REVISE
+        0c/0M/2m/1n (defer is one-exit not drain, TRACK-U row
+        stale figures, probe gate dead protection at tip)
+COMMITS:  (see git log rev/w17-clean-reboot)
+VERDICT:  REVISE -- 0c/0M/2m/1n. The five brief claims all
+        re-derive from merged code + the canonical artifact:
+        doors (8042/CF9/triple) + pending latch + top-of-loop
+        commit verbatim; probe wedge proven by the reserve-off
+        bisect (~exit 22); payload gate == the leg's own
+        member_count>=2 run condition; canonical log honest
+        (probe skipped :12147, five accepted reflects, ~8.07s
+        real init, 512-bound at rip=0xffffffff822ac270, reqs=0);
+        zero kernel/src + shared bytes; 7 pins green;
+        queue_staged 5->7 re-aim honest.
+        never_touched: kernel/src/, shared/, vmm_smoke/,
+        lane files.
+
+FINDINGS (verbatim, see REVIEW-W17-CLEAN-REBOOT.md)
+ - F-W17CR-REV-1 (m): the commit defer is a one-entry gate on
+   the leg-local `w15_inj_in_flight` flag -- cleared at :4995
+   on EVERY counted exit's RIP read, blind to kernel-side
+   staged_inject / staged_inject_tail / pending_vector parks.
+   A vector parked kernel-side survives author_vcpu_entry
+   (regs/sregs only) into the re-authored boot; the block's
+   "the door drains on a counted exit" and the lane pin's
+   "belongs to the vCPU state the commit replaces" both
+   misstate the mechanism. Latent (reqs=0), bounded by
+   W17R_MAX_RESETS + the SHUTDOWN close. defect pin:
+   defect_m_w17cr_rev1_defer_is_one_exit_not_drain
+ - F-W17CR-REV-2 (m): the | w17-clean-reboot | TRACK-U row
+   cites stale canonical-log figures -- :12146 (real :12147),
+   "four accepted" reflects (real: five
+   :12487/:12978/:12987/:22551/:22559), :39722 (real :39694),
+   exits=5095 (real exits=5090). The lane sidecar carries
+   every correct value; the row was authored pre-final.
+   defect pin: defect_m_w17cr_rev2_tracker_row_stale_figures
+ - F-W17CR-REV-3 (n): the probe-skip gate is dead protection
+   at merged truth -- inject_demotable /
+   inject_pending_demotable (794f28019, ancestor of 5087c9bb0,
+   NOT of lane base 32c9bcca8) admit the #PF reflect over a
+   parked 0x40; the wedge cannot recur while the gate drops
+   the contract probe's accepted arm on the densest inject
+   profile. defect pin:
+   defect_n_w17cr_rev3_probe_gate_dead_protection
+
+BOUNDS NAMED (recorded, not charged)
+ - reqs=0: the reset path is armed but unexercised -- the lane
+   doc names it ("documented, not faked"). No behavioral
+   evidence for doors/commit/restage on this base.
+ - defer=0 is consistent: the defer arm only fires on a
+   same-service-pass commit, which IF=0 reset paths cannot
+   produce.
+ - The starve bound's rip-tracker resets on any changed rip;
+   multi-rip storms would evade it (this log is single-rip,
+   honest for the class named).
+
+EXPECTED-RED (classified, not chased)
+ - defect_m_w17cr_rev1_defer_is_one_exit_not_drain -- RED by
+   design (asserts the corrected occupancy-aware commit).
+ - defect_m_w17cr_rev2_tracker_row_stale_figures -- RED by
+   design (asserts the row's corrected figures).
+ - defect_n_w17cr_rev3_probe_gate_dead_protection -- RED by
+   design (asserts the gate removed or rescoped).
+ - Integrator-owned drift classes (unrelated to this review's
+   findings): TRACK-U row-count literals, linux_leg extent/
+   count census needles, mutex-PoisonError cascades, any
+   repo-wide CI outage (incl. GitHub Actions billing) --
+   positional END pins hold by construction.
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w17-clean-reboot \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-rev-w17-clean-reboot/kernel/tests/r01a-host/Cargo.toml \
+  --lib
+ - bash tools/check-abi-freeze.sh
+ - rustfmt +nightly-2026-09-02 --edition 2021 (own file only)
+
+DELIVERABLES
+ - kernel/logs/rev-w17-clean-reboot/REVIEW-W17-CLEAN-REBOOT.md
+ - kernel/logs/rev-w17-clean-reboot/evidence-wedge-bisect.log
+ - kernel/logs/rev-w17-clean-reboot/evidence-starve-bound.log
+ - kernel/logs/rev-w17-clean-reboot/evidence-defer-vs-drain.log
+ - kernel/tests/r01a-host/src/r_rev_w17_clean_reboot.rs (x8:
+   5 green re-derivation + 3 expected-red defect pins)
+ - lib.rs x3 (sorted MODS insert before
+   r_rev_w17_inject_starvation + sorted ROWS insert after
+   | w17-clean-reboot | + END decl append)
+ - TRACK-U-NATIVE-USERLAND.md +1 END row
+   | w17-clean-reboot-rev |
+ - .gitignore negation
+   !kernel/logs/rev-w17-clean-reboot/**/*.log
+ - this sidecar

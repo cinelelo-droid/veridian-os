@@ -1,0 +1,36 @@
+[HYP] VM-exit reason=0x1e qual=0x3fd0008 rip=0xffffffff81976c83 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0xffffffff81976cb5 -> stop
+[HYP] VM-entry returned status=0x0
+[guest] [  251.619755] ioremap: invalid physical address 83828e1900000000
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3fd0008 rip=0xffffffff81976c83 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3f90000 rip=0xffffffff81976cb5 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x0 qual=0x0 rip=0xffffffff81205f43 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w10 inject vec=0xec exits=27475 ok=1
+[vmm_smoke] w4 exception vector=0x6 rip=0xffffffff81205f43 bytes=0xf0xb0x900xe90x150x3c0xe0x00x480x8b0x740x240x180x440x8b0x44
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x20 qual=0x0 rip=0xffffffff812d391d -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w8 msr w0x6e0=0x127ad2a08a6
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x0 qual=0x0 rip=0xffffffff81205f43 -> stop

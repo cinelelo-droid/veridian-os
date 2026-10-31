@@ -1,0 +1,133 @@
+# rev-w25-fcntl-lock source audit -- hostile re-derivation
+# audited: tools/linux-guest/src/w25-flock-init.c + w25-flock-uart.h
+#          + pack-w25-flock-initramfs.sh + vmm_smoke/src/linux_leg.rs
+#          + init/src/loader.rs + kernel/tests/r01a-host/src/
+#          r_w25_fcntl_lock.rs + TRACK-U-NATIVE-USERLAND.md
+#          + docs/tracku/W25_FCNTL_LOCK.md
+#          + kernel/logs/solo-integration/w25-fcntl-lock.cmd.txt
+
+## persona: mount + open legs (w25-flock-init.c)
+93-105: devtmpfs/proc mounts + printk-mute + ttyS0 echo-off
+        (the `w25lz`/`w25lcz` hush marks)
+146:    `pw` poll: open("/dev/vda1", O_RDONLY|O_NONBLOCK), retried
+        up to 200 x 100ms while the partition scan publishes the
+        node (carrier: tries=0)
+405:    mrc = w25_mount("/dev/vda1", "/tmp", "ext4", 0)  # flags 0
+        = RW
+417:    ofd = w25_open("/tmp/w25lkf", O_RDWR | W25_O_CREAT |
+        W25_O_TRUNC, 0644)
+        [DEFECT F-W25LK-REV-2: the impl sidecar's `opn =` gloss
+         records O_WRONLY -- the code is O_RDWR]
+
+## persona: POSIX fork leg (w25-flock-init.c)
+434-447: `lk1` = parent F_SETLK F_WRLCK [0,8) on fd3 -> rc=0
+452-456: `w25_pipe(go) + w25_pipe(ack)`, then c = w25_fork() ->
+        `frk rc=49 child=49`
+241-246: child_run: "The child's OWN open file description --
+        record locks are not inherited across fork()" ->
+        fd = w25_open("/tmp/w25lkf", O_RDWR, 0)
+        [DEFECT F-W25LK-REV-1: TRACK-U impl row + impl sidecar
+         `cnf =` gloss claim "the inherited fd" -- the child uses
+         its own freshly-opened description; the lane doc and the
+         impl pin docstring say own-fd correctly]
+255-262: gated phase 1 -- F_SETLK [0,8) -> rc == -W25_EAGAIN,
+        `cnf rc=-11 ok=1` (raw kernel verdict)
+266-276: gated phase 2 -- lk_getlk(fd, F_GETLK, 0, 8) reports
+        typ=1 ls=0 ll=8 pid=1 (parent's owner record)
+
+## persona: F_SETLKW blocking leg (w25-flock-init.c)
+293-302: child: `lkw` bare mark -> w25_write(ack_w) -> fl setup
+        (register work only) -> w25_fcntl(F_SETLKW) -- the only
+        call that can sleep in the window
+484-492: parent: go write -> ack read -> `pst = lk_proc_state(c)`
+        loop `pst != 'R' || ++tries > 40` (a 25ms nanosleep
+        between samples) -> `chk st=S tr=1`
+        [DEFECT F-W25LK-REV-3: lane doc claims "Bound 40 polls"
+         -- `++tries > 40` permits 41 R-samples; tr can reach 41]
+        Then F_UNLCK [0,8) -> `unl rc=0`; child's `wkw rc=0`
+        rides a go byte queued after unl flushed.
+
+## persona: split + merge legs (w25-flock-init.c)
+317-334: gated phase 5 -- child F_UNLCK [3,5) (l_start=3,
+        l_len=2) -> `spx rc=0`; kernel splits [0,8) into
+        [0,3)+[5,8)
+535-538: parent F_GETLK probes on its own fd: mid [3,5) -> mt=2
+        (UNLCK hole); low [0,3) -> lt=1 ls=0 ll=3 lp=49; high-side
+        [5,13) window resolves to the child's [5,8) lock -> ht=1
+        hs=5 hl=3 hp=49
+339-354: gated phase 6 -- child F_SETLK re-locks [3,5) ->
+        `mgx rc=0`
+570:    parent re-probe over [0,8) -> `mrg typ=1 ls=0 ll=8
+        pid=49` (one merged lock, owner = the child)
+
+## persona: OFD leg (w25-flock-init.c)
+596-597: fd2 = open; fd3 = open -- two descriptions of
+        /tmp/w25lkf in the SAME process
+600-608: F_OFD_SETLK F_WRLCK [16,24) on fd2 -> s1=0; the same on
+        fd3 -> s2=-11 (cross-description conflict, per-
+        description ownership)
+612-614: fd3 F_OFD_GETLK -> gt=1 gp=-1 (WRLCK, l_pid=-1: no pid
+        exists for a description owner); fd2 self-probe ->
+        gv=2 (UNLCK -- never self-conflicts)
+618-626: idempotent re-set s3=0; release ux=0
+        Range [16,24) disjoint from the POSIX [0,8) leg.
+
+## persona: reap + aggregate
+655:    w = w25_wait4(c, &st, 0) -> `rep rc=49 st=00000700
+        xst=7` (exit code 7 in the raw status byte)
+669:    all-ok ANDs the parent-side verdicts; child verdicts ride
+        their own marks
+
+## door header (w25-flock-uart.h)
+35: #define W25_SYS_fcntl 72        # correct nr
+37-42: F_GETLK=5 F_SETLK=6 F_SETLKW=7 / F_OFD_GETLK=36
+        F_OFD_SETLK=37 F_OFD_SETLKW=38  # all correct
+45-46: F_WRLCK 1 / F_UNLCK 2; 51: EAGAIN 11
+53-58: struct w25_flock -- s16 l_type@0, s16 l_whence@2, pad4,
+        s64 l_start@8, s64 l_len@16, s32 l_pid@24, pad4 = 32
+        bytes, the x86_64 kernel ABI verbatim
+62-64: w25_fcntl wrapper -> w25_sc3(72, fd, cmd, fl)
+
+## pack (pack-w25-flock-initramfs.sh)
+10/53: mke2fs -t ext2 -b 1024 -N 16 -O none + E2FSPROGS_
+        FAKE_TIME=0 -- byte-deterministic disk.img (MBR type-0x83
+        @LBA128, VERIDIAN-W25LK-IMG tag)
+120-124: static /dev/vda + /dev/vda1 block nodes at MAJOR 254
+        under a comment claiming slow-devtmpfs coverage "vda
+        majors 254/253 seen across kernels"
+        [DEFECT F-W25LK-REV-4: the committed kernel's virtio-blk
+         major is 253 -- the mount-fs lane's own carrier reads
+         `dev=253:1` (docs/tracku/W25_MOUNT_FS.md :84-120) -- so
+         the static fallback cannot resolve the device on the
+         kernel this pack ships. Harmless on the committed
+         carrier: devtmpfs published the real node (mnt rc=0)]
+
+## leg census machinery (vmm_smoke/src/linux_leg.rs)
+12242-12260: let mut w25lk_{ini,pw,mnt,opn,lk1,frk,chk,unl,spl,
+        mrg,ofd,rep,all} + w25lc_{cnf,own,lkw,wkw,spx,mgx} = 0u64
+        (19 decls)
+15077-15152: THR-line arm -- 19 `uart.line(n).contains("w25l? ")`
+        scans; `!<st> fail` exclusions on init/pw/mnt/opn/lk1/frk
+        (init's guard is a dead guard -- the persona emits no
+        `init fail`); `w25lc lkw` bare needle (no trailing space)
+19173-19243: tail-flush mirror -- the same 19 scans on the
+        unterminated tail only (no double count)
+20508:  print("[vmm_smoke] w25lk done: ini=")  -- the only site,
+        after fifo's `w25fp done: ini=` (:20457) in source order
+
+## loader + TRACK-U
+init/src/loader.rs :2804 `limit: 4036` with the re-aim chain:
+        the fcntl lane's own block "130 PT_LOAD pages
+        (105+14+11) ... demand 147 ... band 3888..4035" survives
+        verbatim; the live literals are the inotify union's
+        131/148/4036.
+TRACK-U `| w25-fcntl-lock |` row (:1478): the cnf narrative says
+        "child's `F_SETLK` on the inherited fd" -- F-W25LK-REV-1.
+
+## impl sidecar (kernel/logs/solo-integration/w25-fcntl-lock.cmd.txt)
+:21-22: "`w25lc ` arms take a trailing space" -- false for the
+        bare `lkw` needle (the same sidecar documents it
+        correctly at :216: "`lkw` carries no trailing space")
+        [DEFECT F-W25LK-REV-5: the universal is overbroad for
+         1-of-6 arms; the w25lcz safety conclusion still holds
+         because the garbled byte is `z`, not space]

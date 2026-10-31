@@ -1,0 +1,284 @@
+# w25-ptrace -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 728154184 (merged tip,
+           audit-merge-34 merge)
+BRANCH:    feat/w25-ptrace
+LANE:      w25-ptrace
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-ptrace/carrier-release.host-smp1-m768.log
+  :43184  [guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w
+          (the FIRST hush mark -- the persona's `w25nz
+          printk-mute` emit landed mangled on the wire: the
+          prefix itself shredded to `w25ncz`, the keyword to
+          `prhintk-omute`, a stray `w` on the rc. rc=1 is
+          legible, so the mute DID land and the post-mute
+          printk silence is real. The wire bytes are the
+          evidence -- recorded verbatim, never repaired.)
+  :44356  [guest] ver1idian-ldd guest: w25nz echo-off rc=0
+          (second hush mark, uncounted -- the `ver1idian`
+          byte-mangle class: the early-wire bytes land while
+          the host-side line assembly is still warm; the
+          uncounted `w25nz` prefix exists for exactly this.
+          Every counted `w25pt`/`w25px` mark landed intact.)
+  :45345  [guest] veridian-ldd guest: w25nz mounts=0
+          (third hush mark, uncounted -- landed clean.)
+  :46625  [guest] veridian-ldd guest: w25pt init pid=1 ppid=0
+  :48891  [guest] veridian-ldd guest: w25px tme rc=0 a=0x0000000000405000 v=0x50ba5ec0ffee1122
+  :50464  [guest] veridian-ldd guest: w25pt tme st=0000137f sig=19 ok=1
+  :52688  [guest] veridian-ldd guest: w25pt pek a=0x0000000000405000 v=0x50ba5ec0ffee1122 ok=1
+  :55551  [guest] veridian-ldd guest: w25pt pok a=0x0000000000405000 w=0xdead5eedc0de7744 rb=0xdead5eedc0de7744 ok=1
+  :58088  [guest] veridian-ldd guest: w25pt grg rip=0x00000000004014f2 orx=62 cs=0x0000000000000033 ok=1
+  :59249  [guest] veridian-ldd guest: w25pt cnt rc=0 ok=1
+  :60758  [guest] veridian-ldd guest: w25pt xit st=00000700 xst=7 ok=1
+  :62395  [guest] veridian-ldd guest: w25pt obs v=0xdead5eedc0de7744 ok=1
+  :63579  [guest] veridian-ldd guest: w25pt esx rc=-3 ok=1
+  :64841  [guest] veridian-ldd guest: w25px lup pid=47 it=50
+  :66593  [guest] veridian-ldd guest: w25pt att rc=0 st=0000137f sig=19 ok=1
+  :68285  [guest] veridian-ldd guest: w25pt stp rc=0 st=0000057f sig=5 ok=1
+  :69415  [guest] veridian-ldd guest: w25pt rat rc=0 ok=1
+  :71758  [guest] veridian-ldd guest: w25pt dtc rc=0 st=00000600 xst=6 ok=1
+  :72941  [guest] veridian-ldd guest: w25pt esr rc=-3 ok=1
+  :74123  [guest] veridian-ldd guest: w25pt epm rc=-1 ok=1
+  :77551  [guest] veridian-ldd guest: w25pt all tme=1 pek=1 pok=1 grg=1 cnt=1 xit=1 obs=1 esx=1 att=1 stp=1 rat=1 dtc=1 esr=1 epm=1 ok=1
+  :122138 [vmm_smoke] w25pt done: ini=1 tme=1 pek=1 pok=1 grg=1 cnt=1 xit=1 obs=1 esx=1 att=1 stp=1 rat=1 dtc=1 esr=1 epm=1 all=1 xtm=1 xlp=1
+  :122146 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 0fd6d0c30e34159304f831d5f4837d28258492c2a6654af6272e38ea30ea1be3
+  lines: 122,146 -- zero kernel faults / panics / BUG: / Oops /
+  vec=0xd records anywhere in the run (grep -c over the whole
+  log for `panic\b`, `BUG:`, `Oops`, `vec=0xd`, `Kernel panic`:
+  0 hits; the three `[TIMER DEBUG]` lines at :207/:209/:211
+  match a naive `BUG` grep -- substring noise, not records).
+  The runner record reads `iter1_terminal_marker=observed` and
+  `marker_misses=0`, `exit_status=0` (carrier cmd.txt beside
+  the log; its own timestamp fields are the runner's).
+
+  what each counted mark proves:
+    init = persona up as pid 1 (ppid 0) on the guest.
+    tme(px) = child A's PTRACE_TRACEME rc=0; it publishes
+           {&canary, canary} over the ctl pipe (the peek target
+           address came from the tracee, not a shared
+           assumption) then kill(self, SIGSTOP) -- emitted
+           while the parent sits inside wait4 (single-writer).
+    tme  = wait4 returns WIFSTOPPED with the real stop signal
+           decoded from si_status: st=0x137f, sig=19.
+    pek  = PTRACE_PEEKDATA at the pipe-reported address: the
+           kernel copies the word back through the tracer's own
+           `data` pointer (generic_ptrace_peekdata put_user()s
+           it there -- data=0 answers -EFAULT, observed once
+           during bring-up, fixed): v=0x50ba5ec0ffee1122
+           byte-exact vs the child's own report.
+    pok  = PTRACE_POKETEXT wrote 0xdead5eedc0de7744 and a
+           PEEKDATA re-read returns the same word -- the
+           mutation is live in the tracee's VA.
+    grg  = PTRACE_GETREGS fills the real 216-byte
+           user_regs_struct: rip=0x4014f2 inside the persona's
+           text window, orig_rax=62 (the kill that raised
+           SIGSTOP sits right behind rip), cs=0x33 verbatim.
+    cnt  = PTRACE_CONT rc=0 resumes the tracee.
+    xit  = wait4 reaps child A: st=0x0700, exit 7.
+    obs  = the 8 ctl-pipe bytes the RESUMED child re-read from
+           its own &canary equal the poked word -- the poke
+           landed in live tracee memory, observed by the
+           tracee itself.
+    esx  = GETREGS on the reaped pid answers -ESRCH.
+    lup(px) = child B armed then spins a bounded nanosleep
+           loop (~2.5s): a live running process (SIGSTOP
+           ignores nothing -- the loop never self-stops; the
+           ATTACH produces the stop).
+    att  = PTRACE_ATTACH on the running child B: rc=0 and
+           wait4 reports the group-stop notification
+           st=0x137f sig=19.
+    stp  = PTRACE_SINGLESTEP executes one user instruction
+           and the tracee stops again: st=0x057f sig=5
+           (SIGTRAP) -- the step path exists; the -EIO/-ENOSYS
+           honest bound was NOT taken.
+    rat  = post-DETACH re-attach probe: ATTACH rc=0 (a real
+           re-seize). Its own stop notification is consumed
+           before the second DETACH -- a pending SIGSTOP
+           landing post-detach freezes the released tracee
+           (observed mid-loop st=0x137f during bring-up;
+           sequencing fixed and recorded).
+    dtc  = the first DETACH rc=0 plus child B free-running to
+           exit 6: wait4 reaps st=0x0600 -- released tracees
+           keep running.
+    esr  = PEEKDATA on reaped child A's dead pid: -ESRCH (the
+           attach check fires before the data pointer).
+    epm  = PTRACE_ATTACH on pid 2 (kthreadd, no child of this
+           tracer): -EPERM verbatim.
+    all  = the aggregate: every field derives from a recorded
+           parent-side stage event; ok=1.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: eighteen counters decl'd beside the w25sn_drm
+  block (w25pt_{ini,tme,pek,pok,grg,cnt,xit,obs,esx,att,stp,
+  rat,dtc,esr,epm,all} + w25px_{tme,lup}); counted in the
+  THR-fed uart line arm AND the tail-flush mirror; teardown
+  prints "w25pt done: ini= ... xlp=" after the w25sm block
+  (the pre-existing w25pt-pthread census keeps its own `w25pt
+  done:` shape -- the two done-lines coexist; child fields
+  print as xtm/xlp so the field parser never aliases them).
+  ZERO `<stage> fail` exclusions anywhere: every counted mark
+  emits only after its own rc check passed, and every abort
+  path emits `w25pt fail <stage>`/`w25px fail <stage>` -- the
+  `fail` token between prefix and stage name makes aliasing
+  structurally impossible, so no stage's needle can count its
+  own abort (the F-W25EFD-REV-1 emit-before-check class
+  eliminated by construction). The `pipe`/`frk`/`syn` abort
+  paths sit under the same `w25pt fail` prefix and alias
+  nothing. The served sibling censuses stayed byte-identical
+  in shape (all-zero fields: no sibling marks exist in this
+  persona).
+
+FOREIGN STAGED FEED (disclosed per the corr-w25-fifo-pipe
+  precedent, F-W25FP-REV-3): the union leg's staged-script
+  machinery fired inside this run -- `w24 m fed gen=0 @exits=1`
+  latched at :9520 and `w25fp fed gen=0 @exits=18167` at
+  :107460; fileio's own `img=` census (:122120) prints
+  `stq=250` and w25fm's (:122121) `stq=111`. Inert by
+  construction: the persona opens /dev/ttyS0 only for the
+  ECHO-off ioctl and never reads the console, so the staged
+  bytes sat unread to teardown.
+
+LIVE SIBLING CENSUSES (named per F-W25EFD-REV-2): nonzero
+  siblings in this run's census dump: w18 `samples=2 slots=1
+  ovf=0` :122139, w23 `ipi=28` :122097, w19sb `exits=20846`
+  :122111, w21 `efer_ok=2` :122112, w25rtc `drd=30` :122115,
+  w25mf U64_MAX sentinels :122119, w25fp `stq=250` :122120,
+  w25fm `stq=111` :122121. The unstarted persona-census sets
+  (w25sh :122108, w25sp :122132, w25sf :122133, w25ef
+  :122134, w25se :122136, w25sm :122137) print all-zero
+  fields.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console` with the
+    run-w3 agent.ld RUSTFLAGS: PASS --
+    `Finished `release` profile [optimized] target(s) in 19.58s`
+    -- the ELF the stage_span re-aim measured (readelf -lW
+    per-segment page-span: 0x72000 -> 114 + 0xd998 -> 14 +
+    0xa958 -> 11 = 139 PT_LOAD; the run-root ELF
+    sha256 776698ebf6269824d5b2832d37cfbc6855e1ad2e0fd3d1deace555e7203960ab).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra -fsyntax-only
+    tools/linux-guest/src/w25-ptrace-init.c`: clean -- zero
+    errors AND zero warnings on the touched .c
+    (-fsyntax-only runs no codegen, so it emits no
+    -Wunused-function diagnostics; the shared w25-proc-uart.h
+    helpers warn only in the pack script's real -Os build,
+    same as every persona).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_ptrace.rs`: clean
+    (no diff).
+  * US-ASCII on every authored file (init.c, uart.h, pack.sh,
+    pin .rs, lane doc, this sidecar): 0 non-ASCII bytes each.
+  * persona + pack byte-identical rebuild: two consecutive
+    pack runs emit sha256
+    3bb001d39ea424f8ad1ac821b9b7f5c069d39922274626ab60f1233f57540f3e
+    for the /init binary (17960 bytes) and
+    50718a41e2a1dfbc901ce61191ca58f2449d57b2ca0660ede0f824dc4c4b8ed3
+    for the initramfs cpio (18944 bytes) -- deterministic.
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    eighteen w25pt/w25px census arms + `w25pt done` print
+    grew the union ELF's first PT_LOAD one page (113 -> 114).
+    FEATURED union ELF re-measured on this tree
+    (agent.ld-linked, readelf per-segment page-span + 16
+    stack + DDENV): 139 PT_LOAD pages (114+14+11) = demand
+    156. `init/src/loader.rs` limit 4043 -> 4044, band
+    3888..4044 inside fence headroom 4044..4096; provenance
+    appended in `/* */` form to the limit line's inert chain
+    (the line stays a single `//` comment -- wrapping in a
+    real block comment breaks the build via nested-comment
+    imbalance).
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * own-module pins (pre-sidecar): `r_w25_ptrace::` 5 of 8
+    green pre-sidecar (machinery_intact_at_tip,
+    guest_init_wired, carrier_log_ptrace_proof,
+    census_honest, stage_span_reaimed); docs_hold_mechanism
+    landed green with the doc's verbatim marks; the two
+    sidecar-backed tests red on this file's absence and go
+    green the moment it lands.
+
+SECOND PASS (clean tree):
+  head (lane worktree): HEAD verbatim tail:
+    `test result: FAILED. 10439 passed; 763 failed; 19 ignored; 0 measured; 0 filtered out; finished in 56.93s`
+    -- own pins all 8 green on the clean tree:
+    machinery_intact_at_tip, guest_init_wired,
+    carrier_log_ptrace_proof, census_honest,
+    stage_span_reaimed, docs_hold_mechanism,
+    sidecar_holds_invocation, lane_bookkeeping.
+  base (merge-base worktree 728154184): BASE verbatim tail:
+    `test result: FAILED. 10470 passed; 724 failed; 19 ignored; 0 measured; 0 filtered out; finished in 53.29s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 39 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - stage_span stale-literal class x18 (my `limit: 4043 ->
+      4044` re-aim turns sibling pins asserting the old
+      limit/demand literals newly-red -- the documented
+      re-aim drift class the integrator unions re-aim):
+      r_rev_w25_epoll::stage_span_demand_rederived
+      r_rev_w25_fd_notify::defect_n_w25fd_rev4_stage_span_pin_literals
+      r_rev_w25_posix_mq::stage_span_reaimed_honestly
+      r_rev_w25_signalfd::stage_span_reaimed_honestly
+      r_rev_w25_splice::stage_span_reaimed_honestly
+      r_rev_w25_sysv_sem::stage_span_reaimed_honestly
+      r_rev_w25_sysv_shm::stage_span_reaimed_honestly
+      r_w25_epoll::stage_span_reaimed
+      r_w25_fcntl_lock::stage_span_reaimed
+      r_w25_fd_notify::stage_span_reaimed
+      r_w25_fifo_pipe::stage_span_reaimed
+      r_w25_inotify::stage_span_reaimed
+      r_w25_posix_mq::stage_span_reaimed
+      r_w25_pthread::stage_span_reaimed
+      r_w25_signalfd::stage_span_reaimed
+      r_w25_splice::stage_span_reaimed
+      r_w25_syslog_kmsg::stage_span_reaimed
+      r_w25_sysv_msq::stage_span_reaimed
+      r_w25_sysv_sem::stage_span_reaimed
+      r_w25_sysv_shm::stage_span_reaimed
+    - committed-delta scope/record/heal-literal pins x5
+      (n-AM24-5 class: they assert the merge-tip delta
+      surface and go red on the next lane's arrival by
+      design; the healing pass is the successor's):
+      r_corr_w25_fd_notify::corr_rev4_pin_cites_live_heal_literals
+      r_corr_w25_fifo_pipe::corr_rev4_tracker_row_literals
+      r_corr_w25_pthread::corr_rev1_heal_verified
+      r_rev_w25_fd_notify::impl_record_surfaces
+      r_rev_w25_fifo_pipe::impl_record_surfaces
+    - review-row bookkeeping pins x9 (END-row census literals
+      -- the tracker's +1 row makes them stale, the
+      documented review_bookkeeping class):
+      r_rev_w18_starve_bound::review_bookkeeping
+      r_rev_w18_syscall_census::review_bookkeeping
+      r_rev_w19_net_traffic::review_bookkeeping
+      r_rev_w19_probe_wedge::review_bookkeeping
+      r_rev_w19_reset_trampoline::review_bookkeeping
+      r_rev_w19_rng_bind::review_bookkeeping
+      r_rev_w19_second_boot::review_bookkeeping
+      r_rev_w19_vm_reset_op::review_bookkeeping
+      r_rev_w25_epoll::review_bookkeeping
+    - ledger/marker stale-literal pins x2 (the audit-merge
+      row census and loader-marker provenance chain shifted
+      with the +1 END row and the limit re-aim):
+      r_audit_merge32::defect_m_am32_1_loader_marker_orphan
+      r_audit_merge6::ledger_presence_census
+    - own two pending pins (red only because this sidecar and
+      the TRACK-U row land in the same commit -- both green
+      on the clean tree):
+      r_w25_ptrace::lane_bookkeeping
+      r_w25_ptrace::sidecar_holds_invocation

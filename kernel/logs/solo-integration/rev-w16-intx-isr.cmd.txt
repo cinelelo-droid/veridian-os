@@ -1,0 +1,191 @@
+TIMESTAMP: 2026-10-02T11Z (UTC)
+RUNNER:    devin session devin-d3f130c490be45da98837cc5a6b7703e
+           (child of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ fafe59f70 (the merge commit
+           "Merge feat/w16-intx-isr into wave1 integration",
+           PR #216; impl head 8581e3112 over 07dbf3ab8 -- this
+           lane branches off the merge = the wave tip)
+BRANCH:    rev/w16-intx-isr (base = merge commit fafe59f70;
+           this lane adds review files only)
+COMMITS:   this lane adds: docs/reviews/REVIEW_W16_INTX_ISR.md,
+           kernel/tests/r01a-host/src/r_rev_w16_intx_isr.rs,
+           kernel/logs/solo-integration/rev-w16-intx-isr.cmd.txt;
+           lib.rs END decl + sorted MODS admit (before
+           r_rev_w16_nohz_broadcast) + sorted ROWS admit after
+           the impl row; TRACK-U END row | w16-intx-isr-rev |
+           (630 -> 631). Zero kernel/src + shared/ + vmm_smoke
+           bytes; read-only on production + lane files.
+VERDICT:   REVISE - 0c/2M/1m/3n (F-W16XI-REV-1..6)
+SCOPE:     hostile, read-only; every PR-216 claim re-derived
+           from committed artifacts: the census tails verbatim
+           (w15 done: halt_entries=4098 wake_deliveries=4098
+           resumed_exits=4098 park_polls=188460; w16 done:
+           window_exits=4099; w16intx done: io_raise=4112
+           io_out=0 io_dlv=1 pic_raise=1 pic_dlv=0 pic_out=0
+           pic_eoi=0 inj=1 vec30=4111 defer=0 entered=0
+           lapic_eoi=0 iir_rd=1 deassert=0 noirq=10 wake=4098
+           credit=1; w4 run done: exits=42254), the print
+           ledgers independently re-counted (16 w15 wake = 1x
+           vec=0x20 src=4 + 15x vec=0x30 src=6; 15 w16intx fire
+           + 1 w16intx park fire on the shared w16_fire_log
+           16-cap; 16 irq-window exit; 10 No irq handler = 9x
+           0.48 + 1x 0.32; 0 park bound; 8 [HYP] w16 inject
+           defer, all vec=0x40 nohz-probe era), the
+           raise-ledger identity io_raise == vec30 + io_dlv,
+           the five leg mechanisms verbatim (w16_tick_credit
+           debit at :4313 + :509 via W15Park::tick_credit :6319;
+           the IF-gated one-per-pass drain :4944-:4993 with the
+           in_flight&&IF&&pending defer-peek else; the four
+           PIC-unshadow arms :5215-:5265 with bounded w10 pic
+           out; the masked-RTE 0x30 fallback behind
+           !w15_inj_in_flight :5058-:5068; the EOI/IIR/noirq
+           probes :4491/:5519/:5151), the model-side counters
+           (ioapic.asserts pre-mask, pic.eois, uart.irq_falls,
+           consumer MMIO_EOI=0x0b0), zero kernel/src + shared/
+           bytes on the merge, and the starvation-free shape
+           (1 latched vector/drain-pass vs 1 fire/48-quanta;
+           the park pick drains the same latches while halted;
+           the 2048-poll bound caps the undeliverable case --
+           no starvation path, the real class is drop/clobber).
+
+EVIDENCE   kernel/logs/w16-intx-isr/carrier-release.host-
+           smp1-m768.log committed (227,617 lines, sha256
+           412b0a2a54c8f7056dbdcdc38b5901f5b4f7bd0350dc8572d48
+           af38d2f0d0691 -- the lane doc's cited prefix
+           verifies): :76538 first w16intx fire pin=2
+           credit=12951 @exits=12951 (credit-floor overshoot
+           -- first fire after the serviced era); :76936 first
+           No irq handler for 0.48 (guest t=170.99 -- a vec30
+           receipt that post-dates its commit); :77337 the
+           sole No irq handler for 0.32 (guest t=172.33 --
+           PRECEDES the only vec-0x20 commit by ~105k lines /
+           ~72s guest time: provenance unattributable to the
+           lane, see F-3); :182392 the only ioapic-resolved
+           delivery (w15 wake vec=0x20 src=4 entry=1 polls=1,
+           io_dlv=1=inj=1, guest t>244 -- the Serial: 8250
+           boot print at t=244.07 sits :182120); 15x
+           w15 wake vec=0x30 src=6 park wakes; :12061-:12266
+           the kernel defer channel's 8x w16 inject defer
+           vec=0x40 window=true (pre-boot, multi-entry
+           windows -- the mechanism live and exercised).
+           Census consistency: io_raise 4112 = 4111 masked
+           vec30 commits + 1 resolved; wake 4098 =
+           halt_entries = wake_deliveries = resumed_exits;
+           defer=0 scoped by its flag-keyed key only (see
+           F-6); guest never left kernel mode (user_exits=0).
+           Code anchors: linux_leg.rs :4313/:509/:6319
+           (credit debit both legs), :4407 (the unconditional
+           one-pass flag clear), :4885-:4919 (want_vector
+           arm, ungated commit), :4944-:4993 (drain: take ->
+           counters -> commit -> is_err break), :5018-:5070
+           (fire arm + masked vec30 behind !w15_inj_in_flight),
+           :6359-:6499 (park pick: peek -> commit ->
+           take-on-Ok, ungated), :6650 (fault-reflect,
+           ungated); vmxrun.rs :271-342 (staged/pending OR +
+           deferred re-latch + per-entry CPU_BASED bit-2 arm);
+           cap/space.rs :11306-11366 + vm.rs :1357-1389 (the
+           unconditional double-slot write -- F-W16NB-REV-1's
+           live clobber surface).
+
+FINDINGS   F-W16XI-REV-1 (M): the door-occupancy gate is the
+           leg's one-pass flag, not the door -- w15_inj_in_flight
+           is set at every commit and cleared unconditionally
+           at the next counted exit's RIP read; a kernel-side
+           defer spans entries while the flag reads false after
+           one, and only 3 of 6 commit sites consult it (park
+           pick, want_vector, fault-reflect inject
+           unconditionally). Under F-W16NB-REV-1's live
+           clobber any ungated commit inside a deferred window
+           silently eats the staged vector; w16_deferred counts
+           only flag-keyed peek-collisions and cannot see it.
+           Unexercised this run (every linux-era commit
+           followed an IF=1 witness or an IF=1 halt); the
+           guarantee is latent, not proven.
+           F-W16XI-REV-2 (M): the serviced drain takes before
+           it commits -- take_pending consumes the latch,
+           the counters increment, then is_err { break } drops
+           the taken resolve. Dead code under today's
+           infallible door; under the corr's refusing-door fix
+           for F-W16NB-REV-1 the first occupied-door pass eats
+           a latched interrupt the census already counted --
+           the flagged semantic collision with in-flight
+           corr/w16-nohz-broadcast. The park pick already does
+           peek -> commit -> take-on-Ok; the drain does not.
+           F-W16XI-REV-3 (m): the 0.32 print cannot be the
+           ioapic-resolved 0x20's receipt -- it precedes the
+           only such commit by ~105k lines; a ratelimited
+           pr_emerg cannot precede its own event. The 0x20
+           class's landing is unproven (plausible -- the wake
+           ended the park -- but the doc's "prints prove both
+           classes" only holds for 0x30).
+           F-W16XI-REV-4 (n): "each commit lands the deferred
+           vector through the window" -- 4,112 commits vs
+           4,099 window exits; ~13 serviced-era commits landed
+           directly, and per-commit defers are unobservable
+           leg-side.
+           F-W16XI-REV-5 (n): delivery names on commit-side
+           counts -- w15_wake_deliveries at commit, io_raise
+           per assert_line call pre-mask, w16_injects
+           pre-commit; "delivered through" inherits the gap.
+           F-W16XI-REV-6 (n): defer=0 counts only flag-keyed
+           peek-collisions (the kernel defer channel is
+           invisible to it) and the doc's bounds list never
+           names the scope; entered=0 is scoped honestly in
+           the bounds list (ring-crossings while the flag is
+           set, kernel-mode park named) and is not charged.
+
+GATES      serial --lib suite (RUST_MIN_STACK=16777216, run
+           from /tmp): 8360 passed / 463 failed / 19 ignored at
+           head -- the sorted FAILED diff vs the clean-base
+           fafe59f70 set is EXACTLY the 6 defect_*_intxrev_*
+           pins (zero healed, zero collateral). Two names the
+           diff shows as new --
+           r_corr_ipc_fase0::evidence_and_bookkeeping
+           (kernel/src line literal 161091 vs live 161497) and
+           r_corr_ipc_fase1::tracker_census (row literal 576 vs
+           live 630/631) -- were re-run on a clean worktree at
+           the merge commit and FAIL there identically:
+           pre-existing frozen-literal drift, not this lane's
+           (the earlier base capture simply missed them).
+           bash tools/check-abi-freeze.sh: PASS (bound proof @
+           c6a079d557d3; amendment-backed drift 18 rows / 2
+           markers; frozen surface identical).
+           cargo check -p vmm_smoke --target
+           x86_64-unknown-none: PASS (nightly-2026-09-02).
+           rustfmt +nightly-2026-09-02 --edition 2021 on
+           r_rev_w16_intx_isr.rs: clean.
+           US-ASCII: review doc + pin file + this sidecar
+           clean; TRACK-U row uses the ledger's own title
+           convention.
+
+EXPECTED-RED (classified, not chased):
+           - the ~430-pin census-literal drift class
+             pre-existing at tip (row/loc/user recounts,
+             frozen TRACK-U literals, loader arms) --
+             integrator-owned; this lane's +1 TRACK-U row
+             keeps the already-red rows-count pins in the
+             same class.
+           - this file joins no census table (no
+             current_value / expected_count / expected_str_len
+             / SUCCESSORS_SIZES literal -- matching
+             r_rev_w16_nohz_broadcast.rs's shape) -> zero
+             sibling re-aims.
+           - the 6 defect_*_intxrev_* pins assert the CORRECT
+             state: red now by construction, green only when
+             a corr lane lands the named fix -- zero
+             downstream edits to review files.
+           - the 6 defect_*_w16nb_rev* pins stay red at this
+             head (corr/w16-nohz-broadcast in flight, branch
+             not yet on origin -- F-W16XI-REV-2 is the
+             leg-side counterpart of that work: the drain's
+             take-before-commit must be re-aimed in the same
+             corrective wave or the refusing door eats
+             resolves).
+
+TAIL:      test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... FAILED
+           test r_wave_a_c6::tests::init_src_file_set_and_loc_final ... FAILED
+           test result: FAILED. 8360 passed; 463 failed; 19 ignored;
+           0 measured; 0 filtered out; finished in ~14s
+           (r_rev_w16_intx_isr filtered run: 14 tests -- 8 green
+           pins pass; the 6 defect_*_intxrev_* pins fail with
+           their named correct-state messages -- expected-red)

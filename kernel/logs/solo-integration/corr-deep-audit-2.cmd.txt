@@ -1,0 +1,120 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-deep-audit-2
+           (corr head branched off origin/wave1/integration tip
+           179adc017 -- the audit-merge-20 merge, so the defect
+           pins ride this tree)
+BASE:      wave1/integration @179adc017
+BRANCH:    corr/deep-audit-2 (lane corr-deep-audit-2)
+COMMITS:   (see git log corr/deep-audit-2)
+PR:        base wave1/integration, title `corr-deep-audit-2: x2`
+VERDICT:   CLOSED -- the last two open findings (F-DA-3, F-DA-4)
+           of kernel/logs/deep-interrupt-audit/
+           DEEP-AUDIT-INTERRUPT-DELIVERY.md (REVISE 0c/4M/2m/4n,
+           merged @cb94c9f57) closed; both `defect_da*` pins flip
+           green with zero edits to
+           kernel/tests/r01a-host/src/r_deep_interrupt_audit.rs
+           and zero edits to the audit doc's findings
+           (append-only `## Corrective addendum
+           (corr-deep-audit-2)`: 2 CLOSED rows).
+
+SCOPE
+ - kernel/src/arch/x86_64/vmxrun.rs (consume path):
+   * F-DA-3: the halt-swallow arm's clear now masks
+     `guest_intst & !0x7` (was `& !0xf`) on both the 0x4824
+     writeback and the local deliverability copy -- stale
+     instruction shadows (bits 0..1) + the legacy SMI-block bit
+     still lift, blocking-by-NMI (bit3) survives the wake until
+     the handler's IRET.
+   * F-DA-4: the pending-latch take is owner-keyed -- a <32
+     latch is taken only when this vCPU carries the commit's
+     copy (staged head or matching `reported_exception`); every
+     other arm takes verbatim. A bare sibling leaves the latch
+     standing for its owner.
+ - kernel/src/cap/space.rs (`vm_inject_interrupt`):
+   * F-DA-4: `reflection_targeted` partition -- a <32 commit
+     that at least one live vCPU reported stages on reporters
+     only (each reporter still draws its own error code); a
+     <32 commit with no reporter keeps the broadcast policy;
+     >=32 commits are broadcasts by definition. Occupancy
+     pre-pass and the latch shadow write are unchanged.
+ - kernel/src/vm.rs:
+   * F-DA-4 `svm_vcpu_run`: pending_own iff V_IRQ already
+     armed on this vCPU (fail-closed on a phantom read) or
+     `reported_exception` matches -- every broadcast commit
+     arms V_IRQ on each live vCPU, so the probe is exact.
+   * F-DA-4 ModelOnly arm: pending_own iff staged-or-reported
+     matches; the frozen invariant holds (inject slots
+     consumed, tail untouched).
+ - Zero vmm_smoke / shared bytes. Zero edits to
+   kernel/tests/r01a-host/src/r_deep_interrupt_audit.rs and to
+   the audit doc's findings.
+
+EVIDENCE
+ - kernel/logs/corr-deep-audit-2/scenarios.host.txt: the
+   audit's own symbolic model (rustc-compiled verbatim source
+   slices) exits clean on twelve of thirteen scenarios -- the
+   six defect drivers (starvation / fifo / nmi_shadow /
+   reflect_target / drop_log / reset_epoch) and the six green
+   probes (admit / symmetry / ownership / priority_pending /
+   age / gate_relatch).
+ - The frozen graph-closure assert (`seen.len() == 3518`) is
+   red on the UNMODIFIED base too: the corr-deep-audit merge
+   window legitimately shrank the quotient to 3317 (that
+   lane's own addendum records 3317). This fix is provably
+   graph-neutral -- the reachable canonical-key set is
+   byte-identical base-vs-head at 3317 states / 8 occupancy
+   cells / tails 0..4 (verified by dumping both quotients).
+ - Serial-suite delta vs base 179adc017: exactly defect_da3 +
+   defect_da4 flip red -> green; the +11 previously-green pins
+   that trip are all verbatim-needle/census classes below.
+
+GATES
+ - serial suite:
+     cd /tmp && RUST_MIN_STACK=16777216 \
+       R01A_HOST_REPO_ROOT=<repo> \
+       cargo test --manifest-path \
+       <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+     -> HEAD: 8704 passed / 476 failed / 19 ignored (9199)
+     -> BASE: 8704 passed / 467 failed / 19 ignored (9190)
+     -> delta: defect_da3 + defect_da4 red -> green; +11
+        verbatim-needle/census reds (enumerated below)
+ - bash tools/check-abi-freeze.sh -> PASS (kernel-internal
+   only, record class)
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+     -> clean (inside repo; pinned nightly-2026-09-02)
+ - rustfmt +nightly-2026-09-02 --edition 2021 --check on the
+   lane's own new files only
+
+EXPECTED-RED (classified, not chased)
+ - r_deep_interrupt_audit::green_reachable_symbolic_graph_
+   closure -- frozen `seen.len()==3518`/`edges==844212+seen`
+   quotient asserts a pre-corr-deep-audit state space; the
+   merged quotient is 3317 both on base and head (key sets
+   byte-identical) -- integrator-owned verbatim-literal drift.
+ - r_ext_reset_correctness
+   reset_projection_preserves_the_existing_graph_invariants --
+   same verbatim pre-corr-1 closure literal class (3518
+   states), recorded by corr-deep-audit's own sidecar.
+ - TRACK-U row-count / kernel-src LoC literal pins -- row +
+   line additions re-aim those literals at their next lane.
+ - Sibling census literals (users / disjunct counts) --
+   integrator-owned drift per lane convention.
+ - Frozen rev/impl pins asserting byte-shapes this lane
+   legitimately restructured (+11 vs base, all verbatim):
+   * r_w16_pf_delivery::consume_path_exception_priority and
+     ::interruptibility_gate_present -- needles on the old
+     `let pending = (*vm).irq_injection.pending_vector.take()`
+     and `guest_intst & !0xf`, both intentionally replaced by
+     the owner-keyed match and the `& !0x7` mask.
+   * r_w17_inject_starvation::frozen_consume_shapes_hold and
+     r_w18_starve_bound::refuse_class_is_bounded_low_vector_
+     only -- same unconditional-take needle.
+   * r_rev_w17_inject_starvation::pending_preserve_verified
+     and ::union_semantics_intact -- same two needles.
+   * r_rev_w18_starve_bound / r_rev_w18_syscall_census /
+     r_rev_w19_reset_trampoline / r_rev_w19_vm_reset_op
+     ::review_bookkeeping -- "production byte touched" guards
+     trip on this lane's vmxrun.rs / space.rs / vm.rs edits;
+     red on any lane carrying production bytes.
+   * r_audit_merge20::merge_unions_verified -- TRACK-U |-row
+     census literal (673 vs 672) -- row-count literal drift.

@@ -1,0 +1,40 @@
+4707d6fff075072cd9109d5692f9fde746a90f96
+3657873bc721bad62aab416e0fbfe2e9ab3c3711
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/audits/AUDIT-MERGE-32.md
+kernel/logs/audit-merge-32/.gitkeep
+kernel/logs/audit-merge-32/base-failed.log
+kernel/logs/audit-merge-32/base-suite.log
+kernel/logs/audit-merge-32/head-failed.log
+kernel/logs/audit-merge-32/head-suite.log
+kernel/logs/audit-merge-32/healed.log
+kernel/logs/audit-merge-32/new-red.log
+kernel/logs/solo-integration/audit-merge-32.cmd.txt
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_audit_merge32.rs
+runtime_formal_old_assertions_equal_61f5307f5=PASS
+incoming_audit32_preserved=PASS
+4a477d03409673ef8a682375ffa8ffccdcd959edda3a392a776963caf95f8292  kernel/src/vm.rs
+a113e1d0bd0d80348857edb9b4a81ea8b60a05e2a3c62b424aeca3ab38b27b41  kernel/src/cap/space.rs
+d12dde5372f38f5bb91a8f6396958888e51c2a71adc8c19d94a09d7b5fdf1659  kernel/src/arch/x86_64/vmx.rs
+80b16d311077905762ec790ea9ad6413be48e7ae5a44bf8d884d632b623c13b4  kernel/src/arch/x86_64/vmxrun.rs
+9330ba05b83ae57bf423e87ca99ece0df9b1d778be43eb162f2e9bd4b3b49be9  kernel/src/arch/x86_64/svm.rs
+e8cab150c90e3c89afa3a63e202fd44dad0b747c5c45bc3313d5bf766c265997  shared/src/syscall_abi.rs
+263f77066b225520ae2991cad15adc0702d68f2d4e9dad76f803cce1adaf73c5  libveridian/src/syscalls.rs
+7094e66f06e86122eb971cf0055f49c09d0052898f4e50917d115d743a04d485  vmm_smoke/src/linux_leg.rs
+bd56340feddcdb4a22a823c1842d13e8d615ef51df5b6c9798ea75874cc137f7  vmm_smoke/src/linux_leg/smp_entry.rs
+8c3cae9a786a8dda00d10a9ac6614011f9eafd25af59b8556f2739a492449a62  vmm_smoke/src/boot/smp.rs
+8105f79d988a8ac7485a310a4a525fe0ed3f9a137dc09331bebafdb87c27285a  tools/run-w3-linux-guest-r2.sh
+96eb33cdd6a5ba758c6911d9978e0262a33c66e2c5f7bfdfc61831b12eb8587e  kernel/logs/ext-vcpu-init/products.rs
+9e19341329f79b88b9c3d7d1857fc15ad9eb8d1e45aa2ef34c21233eb4989e2a  kernel/logs/ext-vcpu-init/adapters.rs
+f4a26692cc0f0a3a403b4c4ef339c316d5c0fbc0a6e3bd6ac78d2d55f9a91400  kernel/logs/ext-vcpu-init/init-roundtrip.rs
+1717688bf630087fa4d6987577d011fb4ff08f6a778a6281ad127895a27c82b3  kernel/logs/ext-smp-ipi-audit/two-vcpu.rs
+7e9fec39e0b997d632f1004a59dac10762f9941f87e6a4c4033b61ec44985dd9  kernel/logs/ext-vmcs-state/lifecycle.rs
+ff67cac8ba0ba639a692bf9ba668836ea0d0163fa3fac696d026f1e6754183be  kernel/logs/ext-vmcs-state/transitions.rs
+788f54c7045ae7d23d317c31746d5c247590c4579d1fa8380799bcbe3e0eaf5d  kernel/logs/ext-vmcs-state/register-bank.rs
+b41808cde5f8716acf91d3b8cb9fb9229f1bef5dfadfb5d02907c93aef0dbfe0  kernel/logs/ext-vmcs-state/register-roundtrip.rs
+864f384c47a5b1f16a8bb904250fe355c5b1ab9303cc69292c5db3c423630b5b  kernel/tests/r01a-host/src/r_ext_smp_ipi.rs
+ae93ddb862970fbd1f097e429cd9457aea0879c53067fd316c360ca7763ba197  kernel/tests/r01a-host/src/r_ext_vcpu_init.rs
+7792e9eef196ec7cacee7a250cfeb3daac24a5523aa6d14b93d0f4271e77b1c6  kernel/tests/r01a-host/src/r_ext_vmcs_state.rs
+f4aecb1031b5b27758c787f03b455a60f0585abb1b739ed6615d797d4348a1fb  kernel/logs/ext-vcpu-init/post-listen-carrier.log

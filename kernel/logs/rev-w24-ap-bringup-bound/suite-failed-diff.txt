@@ -1,0 +1,32 @@
+Paired suite diff -- rev-w24-ap-bringup-bound
+BASE worktree /tmp/w24ap-rev-base detached @ 855ecb1b00e01baa340d559d0e0b3bd48fb2f384
+HEAD worktree rev/w24-ap-bringup-bound (pre-commit authored state)
+Invocation (both, from /tmp):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test \
+    --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib -- --test-threads=1
+
+BASE result: FAILED. 9281 passed; 568 failed; 19 ignored  (/tmp/w24ap-base-suite.log)
+HEAD result: FAILED. 9290 passed; 573 failed; 19 ignored  (/tmp/w24ap-rev-head-suite.log)
+Delta: +14 tests (this lane's pin file), +5 failures, 0 fixed, 0 regressions
+
+=== FAILED names added at HEAD (sorted, comm -13):
+r_rev_w24_ap_bringup_bound::tests::defect_m_w24ap_rev1_diag_acc_mislabels
+r_rev_w24_ap_bringup_bound::tests::defect_m_w24ap_rev2_kptr_scan_dead_band
+r_rev_w24_ap_bringup_bound::tests::defect_n_w24ap_rev3_tracku_test_count
+r_rev_w24_ap_bringup_bound::tests::defect_n_w24ap_rev4_companion_recipe_omitted
+r_rev_w24_ap_bringup_bound::tests::rev_lane_bookkeeping
+
+=== FAILED names removed at HEAD (sorted, comm -23):
+
+=== classification of the 5 added failures:
+  defect_* x4 -- RED BY DESIGN: they assert the FIXED state of
+    impl surfaces this lane may not touch (a corr lane flips them
+    by healing the surface; the pins stay byte-identical).
+  rev_lane_bookkeeping -- red in the pre-commit suite run because
+    this very file did not exist yet; green at HEAD once committed
+    (head-relative self-purity class).
+
+=== standing 568 failures identical BASE->HEAD: the accumulated
+    expected-red population across all lanes (successor_admits,
+    census-literal drift, rederived-absence, lane_admissions, ...
+    integrator-owned classes) -- unchanged by this lane.

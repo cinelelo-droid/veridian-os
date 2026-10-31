@@ -1,0 +1,85 @@
+# rev-w25-splice -- evidence slices (verbatim greps)
+# carrier: kernel/logs/w25-splice/carrier-release.host-smp1-m768.log
+# sha256: 8ee20fa0e181eb73fb57e56917f9f5682ef19384fb3ec4ac0fa86242b0069ce2
+# lines:  111400
+
+## A. the thirteen persona marks + census + teardown (own line numbers, wire order)
+46898:[guest] veridian-ldd guest: w25sp init pid=1 ppid=0
+47961:[guest] veridian-ldd guest: w25sp pw tries=0
+49643:[guest] veridian-ldd guest: w25sp mnt rc=0 dev=vda1 fstype=ext4
+51281:[guest] veridian-ldd guest: w25sp mkf sfd=3 dfd=4 vfd=5 n=8192
+52508:[guest] veridian-ldd guest: w25sp pip rc=0 r=6 w=7
+53951:[guest] veridian-ldd guest: w25sp sp1 n=8192 rc=8192 ok=1
+55425:[guest] veridian-ldd guest: w25sp sp2 n=8192 rc=8192 ok=1
+56782:[guest] veridian-ldd guest: w25sp cmp n=8192 eq=1 ok=1
+58344:[guest] veridian-ldd guest: w25sp ein rc=-11 fl=00000002 ok=1
+60523:[guest] veridian-ldd guest: w25sp eou fill=65536 rc=-11 fl=00000002 drn=65536 ok=1
+62108:[guest] veridian-ldd guest: w25sp vms rc=5196 n=5196 eq=1 ok=1
+63909:[guest] veridian-ldd guest: w25sp tee rc=4096 a=4096 b=4096 eq=1 ok=1
+66794:[guest] veridian-ldd guest: w25sp all pw=1 mnt=1 mkf=1 pip=1 sp1=1 sp2=1 cmp=1 ein=1 eou=1 vms=1 tee=1 ok=1
+111392:[vmm_smoke] w25sp done: ini=1 pw=1 mnt=1 mkf=1 pip=1 sp1=1 sp2=1 cmp=1 ein=1 eou=1 vms=1 tee=1 all=1
+111400:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## B. hush marks -- two of three byte-mangled on the wire (undisclosed: F-6)
+43457:[guest] ?veridian-ldd guest:e w25icz prhintk-omute  rc=1w
+44629:[guest] ver1idian-ldd guest: w25iz echo-off rc=0
+45618:[guest] veridian-ldd guest: w25iz mounts=0
+
+## C. foreign staged feeds + served sibling censuses (F-5 evidence: two w25fp shapes)
+9792:[vmm_smoke] w24 m fed gen=0 @exits=1
+107731:[vmm_smoke] w25fp fed gen=0 @exits=18168
+111381:[vmm_smoke] w25fp done: img=1 gen=0 stq=250 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+111382:[vmm_smoke] w25fm done: img=1 gen=0 stq=26 mnt=0 map=0 wrt=0 syn=0 fsy=0 dsy=0 prv=0 bus=0 vrd=0 ok=0 mk=0 wf=0 vf=0 bksec=none bkref=0 bkp=0
+111388:[vmm_smoke] w25fp done: ini=0 pw=0 mnt=0 mkn=0 stt=0 frk=0 chk=0 opw=0 wrr=0 nbr=0 nbb=0 pol=0 b2a=0 rep=0 all=0 orw=0 ord=0 rdd=0 o2w=0 w2r=0
+111390:[vmm_smoke] w25in done: ini=0 pw=0 mnt=0 mkd=0 ino=0 adw=0 cre=0 mod=0 att=0 mov=0 del=0 ega=0 rmw=0 sup=0 all=0
+111391:[vmm_smoke] w25ss done: ini=0 get=0 at=0 frk=0 nt3=0 b2a=0 rp=0 nt1=0 dt=0 nt0=0 rm=0 rmv=0 all=0 cat=0 chk=0 wr=0 cdt=0
+
+## D. negative space -- zero persona fail marks, zero vec=0xd; vec=0xe all host-side records
+persona fail marks (w25sp <stage> fail): 0
+vec=0xd: 0
+vec=0xe needle hits: 89 -- every one is host-side bookkeeping
+  (w4 exception / w10 inject / w15 excd / w16 del / w17 demote /
+  w17 tail dup; vec=0xec substring noise included), never a guest
+  fault record. Sample:
+9971:[HYP] w16 del vec=0xe ty=3 rip=0xffffffff834e374f
+23949:[HYP] w16 del vec=0xec ty=0 rip=0xffffffff834e335c
+23961:[vmm_smoke] w10 inject vec=0xec exits=2817 ok=1
+23964:[HYP] w16 del vec=0xec ty=0 rip=0xffffffff812cacf7
+panic / Oops / BUG:: 0
+
+## E. census arms + exclusions (vmm_smoke/src/linux_leg.rs, both scan sites)
+15399:                                        if uart.line(n).contains("w25sp init ") {
+15403:                                        if uart.line(n).contains("w25sp pw ")
+15404:                                            && !uart.line(n).contains("pw fail")
+15408:                                        if uart.line(n).contains("w25sp mnt ")
+15409:                                            && !uart.line(n).contains("mnt fail")
+15413:                                        if uart.line(n).contains("w25sp mkf ")
+15414:                                            && !uart.line(n).contains("mkf fail")
+15418:                                        if uart.line(n).contains("w25sp pip ")
+15419:                                            && !uart.line(n).contains("pip fail")
+15422:                                        if uart.line(n).contains("w25sp sp1 ") {
+15425:                                        if uart.line(n).contains("w25sp sp2 ") {
+15428:                                        if uart.line(n).contains("w25sp cmp ") {
+15431:                                        if uart.line(n).contains("w25sp ein ") {
+15434:                                        if uart.line(n).contains("w25sp eou ") {
+15437:                                        if uart.line(n).contains("w25sp vms ") {
+15440:                                        if uart.line(n).contains("w25sp tee ") {
+15443:                                        if uart.line(n).contains("w25sp all ") {
+19639:        if uart.line(uart.pending()).contains("w25sp init ") {
+19643:        if uart.line(uart.pending()).contains("w25sp pw ")
+19644:            && !uart.line(uart.pending()).contains("pw fail")
+19648:        if uart.line(uart.pending()).contains("w25sp mnt ")
+19649:            && !uart.line(uart.pending()).contains("mnt fail")
+19653:        if uart.line(uart.pending()).contains("w25sp mkf ")
+19654:            && !uart.line(uart.pending()).contains("mkf fail")
+19658:        if uart.line(uart.pending()).contains("w25sp pip ")
+19659:            && !uart.line(uart.pending()).contains("pip fail")
+19662:        if uart.line(uart.pending()).contains("w25sp sp1 ") {
+19665:        if uart.line(uart.pending()).contains("w25sp sp2 ") {
+19668:        if uart.line(uart.pending()).contains("w25sp cmp ") {
+19671:        if uart.line(uart.pending()).contains("w25sp ein ") {
+19674:        if uart.line(uart.pending()).contains("w25sp eou ") {
+19677:        if uart.line(uart.pending()).contains("w25sp vms ") {
+19680:        if uart.line(uart.pending()).contains("w25sp tee ") {
+19683:        if uart.line(uart.pending()).contains("w25sp all ") {
+21041:    print("[vmm_smoke] w25sp done: ini=");

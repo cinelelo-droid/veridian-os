@@ -1,0 +1,117 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w24-blk-persist-verify
+           (lane branched off origin/wave1/integration tip
+           0f0b657bc carrying the rev-w24-blk-persist-verify
+           merge)
+BASE:      wave1/integration @0f0b657bc (paired worktree
+           /tmp/veridian-base-w24bpv, detached)
+BRANCH:    corr/w24-blk-persist-verify (lane
+           corr-w24-blk-persist-verify)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w24-blk-persist-verify: x1`
+VERDICT:   the lone defect pin green -- via a real record
+           correction: the impl lane doc's `imgdelta=1`
+           bullet (docs/tracku/W24_BLK_PERSIST_VERIFY.md) no
+           longer credits the window-scoped compare with all
+           "9 written sectors" -- imgdelta's memcmp covers
+           PROBE_LEN 4096 = 8 sectors at PROBE_SEC 16
+           (0x10..0x17) only; the ninth written sector (the
+           0x18 W22GEN ledger) is proven by the `att`
+           read-back (`first=57323247454e0100`, gen=1) and the
+           host `w22 img wb sec=0x18` dump. The bullet now
+           scopes the detection to the probe window and names
+           the ledger sector's separate proof
+           (F-W24BPV-REV-1). Zero edits to the review pin
+           file (kernel/tests/r01a-host/src/
+           r_rev_w24_blk_persist_verify.rs) and zero edits to
+           the review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + tools + vmm_smoke bytes. No
+           corrective carrier re-run is owed: the bytes the
+           finding cites are already on the committed carrier
+           (kernel/logs/w24-blk-persist-verify/
+           carrier-release.host-smp1-m768.log -- the review
+           re-derived them there), so the committed carrier
+           stays the runtime evidence under the frozen pins,
+           and the fix's obligation is re-derived host-side
+           live by the corr pins (the compare's scope
+           re-parsed off w22-blk-init.c, the carrier's cited
+           lines re-asserted in order, the corrected bullet
+           re-read for the scoped attribution).
+
+SCOPE:     docs/tracku/W24_BLK_PERSIST_VERIFY.md (F-1:
+           imgdelta bullet scoped to the probe window's eight
+           written sectors + ledger sector's proof named) +
+           docs/reviews/REVIEW-W24-BLK-PERSIST-VERIFY.md
+           (append-only corrective addendum) +
+           TRACK-U-NATIVE-USERLAND.md (+1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS before `r_corr_w24_guest_tick`, sorted
+           ROWS before `| corr-w24-guest-tick |`, END decl
+           append). Lane files: corr pin file
+           kernel/tests/r01a-host/src/
+           r_corr_w24_blk_persist_verify.rs,
+           docs/tracku/CORR_W24_BLK_PERSIST_VERIFY.md, this
+           sidecar.
+
+FINDINGS CLOSED:
+  F-W24BPV-REV-1 (n) -- the lane doc's `imgdelta=1` bullet
+    ended "detected the delta (the 9 written sectors)" while
+    imgdelta's compare is window-scoped: `w22-blk-init.c`
+    preads PROBE_LEN (4096 = 8 sectors) off `/disk.img` at
+    PROBE_SEC (16) and memcmps against the live vda window
+    `rbuf` at the same offset -- sectors 0x10..0x17 only.
+    The ninth written sector is the 0x18 `W22GEN` ledger
+    (`wratt sec=24`, 512B), proven by the `att` read-back
+    and the host `w22 img wb sec=0x18` dump -- not by the
+    window compare. The bullet now scopes the detection to
+    the probe window's eight written sectors and names the
+    ledger sector's separate proof. corr_rev1 re-parses the
+    compare's scope off the source, re-asserts the carrier's
+    persist/imgdelta/att/wb/delta_sectors lines in order,
+    and asserts the corrected bullet with `the 9 written
+    sectors` absent doc-wide.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod pins,
+  including r_ext_smp_ipi's at-END admissions); head-relative
+  self-purity pins on prior lanes reading this lane's
+  docs/tracku edits as a production touch inside their frozen
+  scopes. Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  base  /tmp/veridian-base-w24bpv @0f0b657bc detached:
+    9370 passed / 574 failed / 19 ignored.
+  head  this worktree @9a3ae2a8c (post-commit):
+    9374 passed / 574 failed / 19 ignored.
+  base-only (healed, base-red -> head-green), 1 pin:
+    r_rev_w24_blk_persist_verify::tests::
+      defect_n_w24bpv_rev1_imgdelta_nine_sector_scope
+  head-only (new red), 1 pin -- the EXPECTED-RED class
+  above, integrator-owned:
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      (frozen review pin asserts merge-base..HEAD carries
+      zero docs/tracku bytes; this lane's mandated doc
+      correction + corr doc are exactly that touch -- the
+      same self-purity class every later lane records)
+  Note: identical 574/574 failure totals mask the flip --
+  the comm-by-names diff is the attribution. Also observed:
+  r_rev_w24_blk_persist_verify::
+  impl_and_rev_zero_production_bytes is red at BOTH
+  endpoints (the merged w24-cpuhp-online landing
+  c2da36f3f authored vmm_smoke bytes inside its frozen
+  MERGE_TIP..HEAD first-parent walk) -- pre-existing base
+  red, not this lane's drift.
+
+GATES:
+  host suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  abi-freeze: bash tools/check-abi-freeze.sh
+  rustfmt +nightly-2026-09-02 --edition 2021 on
+    r_corr_w24_blk_persist_verify.rs
+  US-ASCII on authored + corrected files

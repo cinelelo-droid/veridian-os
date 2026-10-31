@@ -1,0 +1,154 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (rev lane head branched off impl head
+           ddf47aba5ab691a5a13e5053f4e2d54be8e6dcef =
+           origin/feat/w17-cfg-decode-garbage, NOT off
+           wave1/integration -- per lane brief)
+BASE:      wave1/integration merge-base = impl head ddf47aba5
+           (integration is already a descendant)
+BRANCH:    rev/w17-cfg-decode-garbage (lane rev-w17-cfg-decode-garbage)
+COMMITS:   (see git log rev/w17-cfg-decode-garbage)
+PR:        base wave1/integration, hostile review of PR #234
+           feat/w17-cfg-decode-garbage
+VERDICT:   REVISE -- 0c/0M/1m/3n. Every mechanical claim in
+           docs/tracku/W17_CFG_DECODE_GARBAGE.md re-derives
+           independently from source + the canonical log: no cfg
+           read path can emit 0x83828e19 (image/probe-mask/BAR3-
+           shadow/0xFF fill only), route decode + BAR census +
+           hi-dword slot + probe arm window honest, stale-RDX
+           attribution correct in mechanism AND ancestry, fresh
+           canonical log clean at the pinned sha256, zero
+           production bytes, 10/10 impl pins green. One defect
+           (F-W17CG-REV-1, m): the pinned rdmsr reply shape
+           truncates the modeled 64-bit fs/gs reads -- live
+           truncation in the lane's own canonical log; already
+           fixed on the merge target by corr-w17-producer-absence
+           (b9a6517ca), so the defect pin asserts the pair shape
+           and closes on merge. Three notes: doc over-claims the
+           `Freeing unused kernel image`/ptdump frontier (cmdline
+           rodata=off, neither literal in the log); this lane's
+           own merge leaked a diff3 block into .gitignore (healed
+           7618c9ba7; lane's file clean -- integrator-side slip);
+           partial BAR writes byte-merge raw bypassing the probe
+           machine (unreachable on evidence, cfc_wr=0).
+           Gates: host suite 11 own pins -> 10 green + 1
+           expected-red (the defect pin); full serial 8552
+           passed / 416 failed / 19 ignored at lane vs 415
+           failed at impl head ddf47aba5 -- the sorted FAILED
+           name diff is exactly the one new red (my defect
+           pin), zero unexpected drift;
+           cargo check vmm_smoke (x86_64-unknown-none) clean;
+           tools/check-abi-freeze.sh PASS; rustfmt own file
+           clean.
+
+SCOPE (hostile review lane -- read-only on production/lane)
+  feat/w17-cfg-decode-garbage (PR #234): the audit proving the
+  garbage BAR high dword was stale-RDX (not a decode defect) and
+  the decode honest end to end; guest reaches userspace with
+  virtio drivers enumerating only.
+
+CLAIMS HUNTED (each re-derived independently)
+  1. Decode honesty: every CFC read lane resolves to a mounted
+     function image, the armed size-probe mask, the guest-written
+     BAR3 shadow lanes, or the all-ones dead-lane/dead-bus fill
+     (bus_in_default, 0xFF/lane). No read path synthesizes a
+     literal -- 0x83828e19 unreachable. VERIFIED: pcihost.rs
+     route/reg, linux_leg.rs w11_cfg_decode + CFC dispatch
+     compose `v |= w << lanes*8` + dead-lane fill, pci.rs
+     cfg_read, consumer.rs bus_in_default.
+  2. BAR slots per mounted function: virtio BAR0 io (256B, type
+     0x01), BAR1 notify 64-bit owning BAR2 (bar_owner), BAR3 msix
+     0x1000 behind the w12 shadow swap, BAR4/5 unimplemented
+     (read 0, write dropped); host bridge BAR-less. VERIFIED
+     pci.rs constants + owner map + image writes.
+  3. 64-bit high-dword slot: BAR2 owner=1, probe reads the hi
+     mask, writes store `value & (mask64 >> 32)` -- honest
+     separate dword. VERIFIED.
+  4. Probe-mask arm window: arms only on a full-dword
+     `value & field_mask == field_mask` write, disarms on the
+     next full-dword write, swap only while armed. VERIFIED.
+  5. Stale-RDX attribution: reply comment names the mechanism
+     verbatim (`rdmsrq_safe` stale RDX as the high dword,
+     `stale_rdx << 32` parsed as phys); git merge-base proves
+     077a21112 IS an ancestor of lane base f86b3ae70 and is NOT
+     an ancestor of old-log tip 794f28019. Old log carries the
+     WARN chain verbatim (RBP: 83828e1900000000, uncore
+     discovery call trace). VERIFIED.
+  6. Canonical log: sha256
+     b185e28ad50c3a7f29c6317dca1e7aa5151676ce0738ed4e29bfd8e8548e6861,
+     84,367 lines, zero `ioremap: invalid physical address`,
+     zero `83828e19`; ordered frontier pfprobe begin/touch/
+     touched/read/touch2/sink/continued -> w15 post-userspace
+     bound 8192 kernel exits -> w4 run done exits=14012 ->
+     w15 done user_exits=963 -> w15net/w16intx done ->
+     teardown; w13 pci census verbatim x2 (cf8_wr=87 cf8_rd=2
+     cfc_wr=0 cfc_rd=84 hb=9 blk=6 net=5 rng=5 absent=59
+     dis=0 mal=0 ro=0). VERIFIED.
+  7. Pin hygiene + zero production: 10/10 impl pins green on
+     ddf47aba5; `git diff f86b3ae70..ddf47aba5 -- kernel/src
+     shared/ vmm_smoke/` empty. VERIFIED.
+
+FINDINGS (1 defect + 3 notes)
+  F-W17CG-REV-1 (m): the reply the lane pins as verbatim-correct
+    (`VCPU_REG_RAX, v` + `VCPU_REG_RDX, 0`) truncates the modeled
+    64-bit MSR reads -- msr_read_kind admits FsBase/GsBase whose
+    shadows are full u64, so `gs_base=0xffff88808c08c000` reads
+    back `0x8c08c000` (and RAX keeps v's high bits where hardware
+    zeroes). Live instance in the lane's own canonical log:
+    L22578 `w8 msr w0xc0000101=0xffff88808c08c000` -> L33225
+    `w8 msr r0xc0000101`. Bounded in-run (truncated value not
+    consumed back). Already filed F-W17PA-REV-1 and already fixed
+    on the merge target: corr-w17-producer-absence b9a6517ca
+    writes `VCPU_REG_RAX, v & 0xffff_ffff` + `VCPU_REG_RDX,
+    v >> 32` -- unmodeled answers still read EDX=0, so the
+    stale-RDX fix stands under the pair shape. Expected-red
+    defect pin asserts the pair and closes on merge.
+  F-W17CG-REV-2 (n): the doc claims `Freeing unused kernel
+    image` + the ptdump check passed; the cmdline boots
+    `rodata=off` (L16641) and neither literal appears in the
+    log. Frontier substance proven by stronger markers.
+  F-W17CG-REV-3 (n): this lane's integration merge 794a0ecaa
+    committed an unresolved diff3 block into .gitignore (lines
+    61-70, `<<<<<<<`/`||||||| f86b3ae70`/`=======`/`>>>>>>>`);
+    integrator healed at 7618c9ba7. The lane's committed
+    .gitignore is clean at f86b3ae70 and ddf47aba5.
+  F-W17CG-REV-4 (n): partial (size<4) BAR writes byte-merge raw
+    into the image, bypassing the probe arm state machine --
+    can clobber the hardwired type bits (BAR0 0x01 io bit,
+    BAR1 0x04 64-bit bits). Unreachable on evidence: PCI
+    enumeration probes are full-dword and cfc_wr=0.
+
+EVIDENCE
+  kernel/logs/rev-w17-cfg-decode-garbage/REVIEW-W17-CFG-DECODE-GARBAGE.md
+    -- the review doc (claim-by-claim verdicts + verbatim line
+    positions).
+  kernel/tests/r01a-host/src/r_rev_w17_cfg_decode_garbage.rs
+    -- 11 pins: read-source + route-decode + BAR-census +
+    hi-dword + probe-window re-derivations, stale-RDX
+    mechanism/ancestry pin, canonical-log sha256 + line census
+    + frontier ordering pins, one defect_* expected-red pin +
+    three n_* current-truth pins, zero-production diff +
+    review bookkeeping.
+
+EXPECTED-RED (classified, not chased)
+  - defect_m_w17cg_rev1_rdmsr_reply_pair_shape -- asserts the
+    corrected reply pair (`v & 0xffff_ffff` / `v >> 32`);
+    red on this branch (pre-corr shape at the base), green once
+    the merge result carries corr-w17-producer-absence (already
+    on wave1/integration at b9a6517ca).
+  - Sibling census literals (row counts, kernel_loc, unsafe-
+    needle cells, mutex-PoisonError cascades) drift per
+    integrator merges; sibling defect_* pins stay red until
+    their corr lanes land; frozen "rederived absence" pins
+    re-aim on merge. This lane joins no census table -> zero
+    sibling re-aims.
+
+GATES
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w17_cfg_decode_garbage
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p vmm_smoke --target x86_64-unknown-none
+  rustfmt +nightly-2026-09-02 --edition 2021 --check (own file)

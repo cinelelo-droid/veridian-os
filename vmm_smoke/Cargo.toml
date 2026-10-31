@@ -1,0 +1,19 @@
+[package]
+name = "vmm_smoke"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[features]
+ext-smp-ipi = []
+ext-smp-concurrency = ["ext-smp-ipi"]
+w22-virtio-console = []
+
+[dependencies]
+libveridian = { path = '../libveridian' }
+
+[profile.release]
+panic = "abort"
+lto = true
+opt-level = "s"

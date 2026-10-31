@@ -1,0 +1,67 @@
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3e000
+[HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0xffffffff81976cb5 -> stop
+[HYP] VM-entry returned status=0x0
+[guest] [  426.459768] x86/mm: Checking user space page tables
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3e000
+[HYP] VM-exit reason=0x1e qual=0x3fd0008 rip=0xffffffff81976c83 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3e000
+[HYP] VM-exit reason=0x1e qual=0x3f90000 rip=0xffffffff81976cb5 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3e000
+[HYP] VM-exit reason=0x0 qual=0x0 rip=0xffffffff812f3695 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w4 exception vector=0x6 rip=0xffffffff812f3695 bytes=0x670x480xf0xb90x3a0xe90x650xfb0xff0xff0x840xc00xf0x850xc00x2d
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3e000
+[HYP] VM-exit reason=0x20 qual=0x0 rip=0xffffffff813d17a0 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w8 msr w0x6e0=0x18ac501ebda
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3e000
+[HYP] VM-exit reason=0x0 qual=0x0 rip=0xffffffff812f3695 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w4 exception vector=0x6 rip=0xffffffff812f3695 bytes=0x670x480xf0xb90x3a0xe90x650xfb0xff0xff0x840xc00xf0x850xc00x2d
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3e000
+[HYP] VM-exit reason=0x20 qual=0x0 rip=0xffffffff813d17a0 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w8 msr w0x6e0=0x18acb4d3fda
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3e000
+[HYP] VM-exit reason=0x0 qual=0x0 rip=0xffffffff812f3695 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w4 exception vector=0x6 rip=0xffffffff812f3695 bytes=0x670x480xf0xb90x3a0xe90x650xfb0xff0xff0x840xc00xf0x850xc00x2d
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w8 msr w0x6e0=0x1bac2cfefda
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3e000
+[HYP] VM-exit reason=0x0 qual=0x0 rip=0xffffffff812f3695 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w17 rodata bound: 2048 ptdump warns -- rodata=off storm
+[vmm_smoke] w17 ioapic: pend=0x0
+[vmm_smoke] w17 task pid=4294967297 comm=swapper/0 state=0x0 sp=0xffffc9000000fac8
+[vmm_smoke] w17 task pid=8589934594 comm=kthreadd state=0x1 sp=0xffffc90000017e50
+[vmm_smoke] w17 t8589934594 stk+0x30=0xffffffff822b9fd7
+[vmm_smoke] w17 t8589934594 stk+0x98=0xffffffff822babc2
+[vmm_smoke] w17 t8589934594 stk+0xa8=0xffffffff8132c6e3
+[vmm_smoke] w17 t8589934594 stk+0xb0=0xffffffff8132c570
+[vmm_smoke] w17 t8589934594 stk+0xe0=0xffffffff812b0e39

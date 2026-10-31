@@ -1,0 +1,168 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w23
+           (lane branched off origin/wave1/integration tip
+           3e5e01b2b carrying the rev-w23-second-pass merge)
+BASE:      wave1/integration @3e5e01b2b (paired worktree
+           /tmp/veridian-base-w23sp, detached)
+BRANCH:    corr/w23-second-pass (lane corr-w23-second-pass)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w23-second-pass: x4`
+VERDICT:   all four defect pins green via print/doc fixes on
+           vmm_smoke/src/linux_leg.rs (F-3 refusal marker +
+           F-4 deferral docs -- the only production-scope file)
+           plus narration/record corrections on the impl lane's
+           own surfaces (impl doc, impl pin comments, impl
+           sidecar, impl TRACK-U row). Zero edits to the review
+           pin file
+           (kernel/tests/r01a-host/src/r_rev_w23_second_pass.rs)
+           and zero edits to the review doc's findings
+           (append-only corrective addendum); zero kernel/src +
+           shared + init + tools bytes. No corrective carrier
+           re-run is owed: F-1/F-2 are narration/record
+           defects, F-3 is a census-print marker under an
+           always-refused read path, F-4 is documentation; the
+           committed canonical logs stay the runtime evidence
+           under the frozen pins.
+
+SCOPE:     docs/tracku/W23_SECOND_PASS.md +
+           TRACK-U-NATIVE-USERLAND.md impl row +
+           kernel/logs/solo-integration/w23-second-pass.cmd.txt
+           + kernel/tests/r01a-host/src/r_w23_second_pass.rs
+           comments (F-W23SP-REV-1 -- phantom `0x102066` purged,
+           residual renamed to the re-decode: pushed rip =
+           0x100266 = lea result, pushed cs = 0x10; F-W23SP-REV-2
+           -- `Inject(3)` purged, arm narrated as Inject(vec) on
+           the reported stage vec 0xd) +
+           vmm_smoke/src/linux_leg.rs (F-W23SP-REV-3 --
+           w19sb_probe at_commit per-field `refused` markers;
+           F-W23SP-REV-4 -- w19_gate_state doc comment + LMA
+           `// Scope:` callsite + vec_gate callsite name the
+           gate TYPE/DPL deferral: Ok certifies reachability,
+           not deliverability).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w23_second_pass.rs,
+           lib.rs x3 admits (sorted MODS after
+           `r_corr_w22_virtio_console`, sorted ROWS after
+           `| corr-w22-virtio-console |`, END decl),
+           TRACK-U +1 END row `| corr-w23-second-pass |`,
+           docs/tracku/CORR_W23_SECOND_PASS.md, review doc
+           append-only addendum, this sidecar. No .gitignore
+           negation this lane -- no log files are authored.
+
+FINDINGS CLOSED:
+  F-W23SP-REV-1 (m) -- `0x102066` is gone from every impl
+    surface; the residual is renamed to what the bytes carry.
+    `print_hex` emits `0x%x` unpadded per byte
+    (vmm_smoke/src/main.rs:186), so the committed census
+    `stk@0x3a0eff0=0x660x20x100x0...` tokenizes uniquely to
+    bytes `0x66 0x02 0x10` -- the pushed-rip cell IS the lea
+    result 0x100266 (rax is censused 0x100266 on the adjacent
+    line) and the pushed cs 0x10 is __KERNEL_CS -> GDT[2] at
+    0x1da6020. The frame is exactly correct; no stale qword
+    exists; the "the model did not write" provenance is
+    withdrawn. corr_rev1 re-tokenizes the committed dump live
+    (each `0x`-delimited piece proven 1..=2 hex chars = one
+    byte), re-decodes both qwords LE, and re-reads the rax
+    census; the phantom figure is proven absent from every
+    committed log and every impl surface.
+  F-W23SP-REV-2 (n) -- `Inject(3)` is gone from every impl
+    surface; the narration names `Inject(vec)` on the REPORTED
+    stage vec. The armed exception bitmap bounces each
+    generated delivery fault back as its own exit, so the vec
+    reaching the arm is the escalated #GP 0xd -- the lane's own
+    census `w19 dlvry v=0xd -> triple`. corr_rev2 re-parses
+    `W19Gate::Ok => return W19Dlvry::Inject(vec)` from the leg
+    and re-reads the v=0xd census from the post-commit log.
+  F-W23SP-REV-3 (n) -- `w19sb_probe`'s at_commit arm emits a
+    per-field refusal marker when `w19sb_gread` returns 0:
+    `w19sb staged head=refused ltrsite=refused` under the armed
+    snapshot, instead of two unconditionally-empty fields that
+    read as "returned nothing". `w19sb_gread` still refuses
+    member page 0 by design (mem_base = KERNEL_GPA; both probe
+    GPAs +0/+0xf0 land inside it -- 0xf0 < 4096); the refusal
+    is the designed behavior, only the print was wrong.
+    corr_rev3 re-parses the refusal clause, the mem_base
+    binding, and both call sites, and asserts the markers.
+  F-W23SP-REV-4 (n) -- the `w19_gate_state` doc comment now
+    names the deferral verbatim: `Ok` certifies reachability,
+    not deliverability -- gate TYPE and DPL stay unchecked and
+    defer to silicon (a present but type-invalid gate
+    re-faults inside the guest and converges through the armed
+    exception bitmap on the next exit). The same note is
+    documented at both callsites: the `// Scope:` block above
+    the LMA gate consult and the comment above the `vec_gate`
+    arm. corr_rev4 re-reads the 400-byte head for type/dpl and
+    re-locates both callsite notes.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Integrator-owned drift (census-literal/TRACK-U row-count on
+  the +1 END row and +1 MODS/ROWS/decl; last-row/last-mod
+  asserts covered by successor_admits where the hatch reaches;
+  head-relative self-purity pins asserting zero vmm_smoke/
+  docs/tracku bytes for frozen sibling lanes trip on this
+  lane's mandated machinery -- classified, not chased). Named
+  in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  Base: clean worktree /tmp/veridian-base-w23sp @3e5e01b2b --
+    9065 passed / 555 failed / 19 ignored (9,639 tests).
+  Head (post-commit): committed corr/w23-second-pass tip
+    13709e4f0 -- 9069 passed / 557 failed / 19 ignored (9,645
+    tests; +6 own corr pins).
+  comm -23 (base-red -> head-green, healed): exactly the FOUR
+    defect pins this lane exists to close --
+    r_rev_w23_second_pass::tests::
+      defect_m_w23sp_rev1_rip_cell_is_lea_result
+      defect_n_w23sp_rev2_reflected_vec_is_reported
+      defect_n_w23sp_rev3_commit_probe_emits_marker
+      defect_n_w23sp_rev4_gate_ok_defers_type
+  comm -13 (base-green -> head-red, new): SIX --
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      (sanctioned head-relative self-purity class: each frozen
+      sibling lane's pin asserts merge-base..HEAD carries zero
+      production bytes / zero docs/tracku bytes for ITS lane;
+      all six panic on this lane's mandated machinery --
+      `production byte touched: vmm_smoke/src/linux_leg.rs` x4,
+      `production scope drifted` x1, `reviewed-lane byte
+      touched: docs/tracku/CORR_W23_SECOND_PASS.md` x1 --
+      exactly the F-3/F-4 fixes and the corr doc this lane is
+      charged to land. Integrator-owned, classified not
+      chased; the identical class named on
+      corr-w22-second-boot-bound's pairing.)
+  Own module: 6/6 r_corr_w23_second_pass pins green;
+    r_rev_w23_second_pass 11/11 green including all 4 defect
+    pins.
+
+GATES
+  * serial suite r01a-host (paired, clean trees, run from
+    /tmp: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib`) -- all four
+    `defect_*_w23sp_rev*` flipped green; comm attribution above
+    (4 healed, +6 new -- all sanctioned self-purity; 555 vs
+    557 totals, name lists diffed -- totals can mask flips).
+  * `bash tools/check-abi-freeze.sh` -- PASS (all three arms:
+    bound proof amendment-backed @50da743d9d5f, provenance walk
+    empty, frozen surface identical).
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    -- clean (the edited leg compiles).
+  * rustfmt -- `r_corr_w23_second_pass.rs` formatted +
+    `--check` clean; `vmm_smoke/src/linux_leg.rs` hunks
+    hand-wrapped to the file's ~64-col comment style with every
+    green-pin byte window re-verified (frozen probe arm needle,
+    +-1600/+600 slice, fn-head window); lib.rs never formatted
+    wholesale (mod-declaring file -- own lines match sibling
+    style).
+  * US-ASCII -- all authored + corrected files clean;
+    linux_leg.rs carries 233 pre-existing non-ASCII comment
+    lines (the lane's hunk adds none; guarded by the
+    corr_bookkeeping count check).
+  * zombie carrier processes -- `pkill -f
+    '[q]emu-system-x86_64'` before pairing (no carrier re-run
+    owed this lane).

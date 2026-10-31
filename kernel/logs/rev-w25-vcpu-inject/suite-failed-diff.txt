@@ -1,0 +1,29 @@
+# rev-w25-vcpu-inject paired FAILED-name comm diff
+# invocation: cd /tmp && RUST_MIN_STACK=16777216 \
+#   R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path \
+#   <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+# base = detached worktree @79976ee71 (impl merge tip)
+# head = rev/w25-vcpu-inject tip (all deliverables on disk)
+#
+# FAILED names taken from each run's last `failures:` block
+# (the `test result:` summary census), sorted, comm'd.
+
+## base test result
+test result: FAILED. 9751 passed; 648 failed; 19 ignored; 0 measured; 0 filtered out
+
+## head test result
+test result: FAILED. 9762 passed; 650 failed; 19 ignored; 0 measured; 0 filtered out
+
+## comm -13 -- head-only new red (expected-red by design)
+r_rev_w25_vcpu_inject::tests::defect_m_w25vi_rev1_never_calls_row56_false
+r_rev_w25_vcpu_inject::tests::defect_n_w25vi_rev2_kick_only_door_overbroad
+
+## comm -23 -- base-red healed by head
+(none)
+
+## census
+base FAILED set: 648 names
+head FAILED set: 650 names
+new-red: 2 (exactly the two defect_* pins this lane authors)
+healed: 0
+green re-derivation pins: 11/11 passing (9762 = 9751 + 11)

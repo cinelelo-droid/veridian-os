@@ -1,0 +1,157 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-exit-freeze
+           (lane branched off origin/wave1/integration tip
+           4743cfa20 carrying the rev-w25-exit-freeze merge)
+BASE:      wave1/integration @4743cfa20 (paired worktree
+           /tmp/veridian-base-w25ef, detached)
+BRANCH:    corr/w25-exit-freeze (lane corr-w25-exit-freeze)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-exit-freeze: x2`
+VERDICT:   all six defect pins green -- via real fixes on
+           the declared claim surfaces: (1) the lane doc,
+           impl sidecar, and TRACK-U impl row now name the
+           merged bail branch's `TimerImpl::set_oneshot(10)`
+           re-arm (scheduler.rs:2315-2336) and scope the
+           frozen sched clock to a SUSTAINED contention
+           streak, not one contended tick (F-W25EF-REV-1);
+           (2) the :24495 watchdog-silence bound, the
+           byte-interleaved `w25 alive` (:12635), the
+           dual-read of zero-stall, and the blocking
+           `CORE_QUEUES[cpu].lock()` stranding in
+           `yield_now`/`arm_ipc_timeout` bound the
+           guarantee to the deadline-lapse class on doc,
+           sidecar, and the impl row (F-W25EF-REV-2);
+           (3) "This lane reproduces it on" -> "instruments
+           the verbatim release carrier" (F-W25EF-REV-3);
+           (4) prefix census corrected to 218,429 `VM-exit
+           reason` lines / last `w25 enter` 218,368 on doc
+           + sidecar (F-W25EF-REV-4); (5) 42
+           `IPC_TIMEOUT_FIRED` verbatim on doc + sidecar,
+           prefix window :12751-:24619 (F-W25EF-REV-5);
+           (6) the frozen w24 tail renumbered to
+           :607131-:607133 (F-W25EF-REV-6). Zero edits to
+           the review pin file
+           (kernel/tests/r01a-host/src/
+           r_rev_w25_exit_freeze.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + vmm_smoke + tools bytes. No
+           corrective carrier re-run is owed: all six
+           findings are claim-surface defects, so the
+           committed carriers stay the runtime evidence
+           under the frozen pins and each fix's obligation
+           is re-derived host-side by
+           r_corr_w25_exit_freeze.rs.
+
+SCOPE:     docs/tracku/W25_EXIT_FREEZE.md (F-1 mechanism
+           corrected x2 + F-2 honest scope x3 + F-3 wording +
+           F-4 census + F-5 count x3 + F-6 numbering) +
+           kernel/logs/solo-integration/
+           w25-exit-freeze.cmd.txt (F-1 mechanism + F-2 scope
+           + F-4 census + F-5 count) +
+           TRACK-U-NATIVE-USERLAND.md (F-1/F-2 impl-row claims
+           corrected in place; +1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w25_blk_write_path`,
+           sorted ROWS after `| corr-w25-blk-write-path |`,
+           END decl append) +
+           docs/reviews/REVIEW-W25-EXIT-FREEZE.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations `!kernel/logs/corr-w25-exit-freeze/
+           **/*.{log,txt}`). Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w25_exit_freeze.rs,
+           docs/tracku/CORR_W25_EXIT_FREEZE.md, this
+           sidecar, kernel/logs/corr-w25-exit-freeze/
+           gate logs.
+
+FINDINGS CLOSED:
+  F-W25EF-REV-1 (M) -- the named mechanism said the
+    contended try_lock bail leaves the next tick never
+    armed; the merged bail re-arms via
+    `TimerImpl::set_oneshot(10)`. CLOSED: all three
+    surfaces name the re-arm and scope the freeze to
+    SUSTAINED contention. corr_rev1 re-anchors the re-arm
+    and re-reads all three surfaces.
+  F-W25EF-REV-2 (m) -- the postfix carrier demonstrates no
+    surviving sentinel past :24495 (last LAPSED,
+    now=8.984s; the single `w25 alive` is byte-interleaved);
+    the watchdog still strands on blocking CORE_QUEUES
+    locks. CLOSED: the doc/sidecar/impl row name the
+    :24495 bound, the dual-read, and bound the guarantee
+    to the deadline-lapse class. corr_rev2 re-anchors the
+    silence bound + both lock sites and re-reads the scope.
+  F-W25EF-REV-3 (n) -- "reproduces it on the verbatim
+    release carrier": the carrier completed clean.
+    CLOSED: instruments-wording. corr_rev3 re-anchors the
+    clean teardown and the corrected claim.
+  F-W25EF-REV-4 (n) -- "~200,030 VM exits": actual 218,429
+    VM-exit lines / last enter 218,368. CLOSED: the true
+    count on doc + sidecar. corr_rev4 recomputes the census
+    live off the committed bytes.
+  F-W25EF-REV-5 (n) -- "43 fires": actual 42x on both
+    pre-fix carriers. CLOSED: 42 verbatim on doc + sidecar
+    (prefix window corrected to :12751-:24619). corr_rev5
+    recomputes the FIRE census live.
+  F-W25EF-REV-6 (n) -- tail numbered :607133-:607135; real
+    triple :607131-:607133. CLOSED: the real line numbers.
+    corr_rev6 re-anchors the triple at its real lines.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod pins,
+  including r_ext_smp_ipi's at-END admissions and
+  r_w24_http_complete-class hard last-decl asserts);
+  head-relative self-purity pins on prior lanes reading this
+  lane's docs/tracku/TRACK-U/lib.rs/kernel-tests/logs edits
+  as a touch inside their frozen scopes. Named in the paired
+  attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  head test result: FAILED. 9785 passed; 651 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 39.57s
+  base test result: FAILED. 9771 passed; 656 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 39.16s
+  comm -23 base-failed.txt head-failed.txt (healed at head):
+    r_rev_w25_exit_freeze::tests::defect_M_w25ef_rev1_tick_bail_rearms
+    r_rev_w25_exit_freeze::tests::defect_m_w25ef_rev2_sentinel_silence
+    r_rev_w25_exit_freeze::tests::defect_n_w25ef_rev3_reproduce_wording
+    r_rev_w25_exit_freeze::tests::defect_n_w25ef_rev4_prefix_exit_census
+    r_rev_w25_exit_freeze::tests::defect_n_w25ef_rev5_fire_count
+    r_rev_w25_exit_freeze::tests::defect_n_w25ef_rev6_w24_tail_numbering
+  comm -13 base-failed.txt head-failed.txt (new red at head):
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      class: head-relative self-purity pin (integrator-owned).
+      Its `merge-base..HEAD` diff assert reads ANY
+      docs/tracku/ byte as a foreign touch -- green at the
+      detached base only because the diff there is empty, and
+      structurally red on every successor lane since every
+      corr lane must write docs/tracku/CORR_<lane>.md.
+      Panic: "reviewed-lane byte touched:
+      docs/tracku/CORR_W25_EXIT_FREEZE.md". Listed not
+      chased; re-aims at the next fuse. All other base
+      failures (656 - 6 healed = 650 names, byte-identical
+      base-to-head) are unchanged pre-existing drift.
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-exit-freeze/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> FAIL:
+    `lost marker: ee1cbf3a` -- PRE-EXISTING, identical at
+    base @4743cfa20 and head (the stray diff3 base marker
+    `||||||| ee1cbf3a` was healed out of ABI-FREEZE-1.0.md
+    section-13 by audit-30 deaf14cb5 but the manifest was never
+    re-baked; the gated regen path refuses the stale row
+    absent a naming section-13 amendment -- integrator-owned
+    conformance drift, listed not chased; the same
+    classification every lane since audit-30 has recorded)
+  vmm_smoke   not owed -- vmm_smoke/src untouched
+    (linux_leg carries zero lane bytes)
+  rustfmt     own files only (file-scope, nightly-2026-09-02)
+  US-ASCII    on authored + corrected files

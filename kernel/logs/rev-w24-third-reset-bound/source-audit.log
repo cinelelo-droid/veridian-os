@@ -1,0 +1,309 @@
+=== rev-w24-third-reset-bound source audit ===
+audited: vmm_smoke/src/linux_leg.rs + vmm_smoke/src/boot/uart16550.rs + init/src/loader.rs + kernel/logs/w24-third-reset-bound/*.cmd.txt + shared/src/syscall_abi.rs
+audit base: origin/wave1/integration merge tip 208610375; impl delta b738f8dc5..b72c5bd58 (11 files)
+
+--- impl delta file list (git diff --name-only b738f8dc5 b72c5bd58) ---
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W24_THIRD_RESET_BOUND.md
+init/src/loader.rs
+kernel/logs/solo-integration/w24-third-reset-bound.cmd.txt
+kernel/logs/w24-third-reset-bound/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w24-third-reset-bound/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w24_third_reset_bound.rs
+vmm_smoke/src/boot/uart16550.rs
+vmm_smoke/src/linux_leg.rs
+
+--- impl delta under production dirs (kernel/src shared init libveridian tools) ---
+init/src/loader.rs
+
+--- feed-gate chain at merged tip ---
+1286:    if *p.w13_script_off < p.script.len()
+1311:    if *p.w14_script_off < p.w14_script.len()
+1329:    if *p.w15_script_off < p.w15_script.len()
+1346:    if *p.w20_script_off < p.w20_script.len()
+1362:    if *p.w21_script_off < p.w21_script.len()
+10230:                if w13_script_off < W13_SCRIPT.len()
+10257:                if w14_script_off < W14_SCRIPT.len()
+10276:                if w15_script_off < W15_SCRIPT.len()
+10291:                if w20_script_off < W20_SCRIPT.len()
+10310:                if w21_script_off < w21_script.len()
+10347:                if w17r_script_off < W17_SCRIPT.len()
+
+--- streak machinery needles ---
+1089:const W24_DLVRY_BOUNCE_BOUND: u64 = 8;
+9212:    let mut w24_dlv_rip = u64::MAX;
+9213:    let mut w24_dlv_vec = 0xffu8;
+9214:    let mut w24_dlv_streak = 0u64;
+9530:                        w24_dlv_rip = u64::MAX;
+9531:                        w24_dlv_vec = 0xff;
+9532:                        w24_dlv_streak = 0;
+10927:                    VCPU_RUN_EXIT_IO | VCPU_RUN_EXIT_MSR | VCPU_RUN_EXIT_UNKNOWN
+10929:                    w24_dlv_streak = 0;
+10930:                    w24_dlv_rip = u64::MAX;
+10931:                    w24_dlv_vec = 0xff;
+13532:                        let w24_arm_rip =
+13535:                            if w24_arm_rip == w24_dlv_rip && vec8 == w24_dlv_vec {
+13536:                                w24_dlv_streak += 1;
+13538:                                w24_dlv_streak = 0;
+13539:                                w24_dlv_rip = w24_arm_rip;
+13540:                                w24_dlv_vec = vec8;
+13551:                            && w24_dlv_streak == 1
+13553:                            && w24_arm_rip < 0x10_0000
+13654:                        // `W24_DLVRY_BOUNCE_BOUND` passes running,
+13695:                                if w24_dlv_streak >= W24_DLVRY_BOUNCE_BOUND
+13696:                                    && w24_arm_rip < 0x10_0000
+13711:                                    print_hex(w24_arm_rip);
+13713:                                    print_u64(w24_dlv_streak);
+
+--- VCPU_RUN_EXIT kinds (shared/src/syscall_abi.rs) ---
+1148:pub const VCPU_RUN_EXIT_HALT: u64 = 1;
+1149:pub const VCPU_RUN_EXIT_PAUSE: u64 = 2;
+1150:pub const VCPU_RUN_EXIT_IO: u64 = 3;
+1151:pub const VCPU_RUN_EXIT_MSR: u64 = 4;
+1152:pub const VCPU_RUN_EXIT_CPUID: u64 = 5;
+1153:pub const VCPU_RUN_EXIT_EXCEPTION: u64 = 6;
+1154:pub const VCPU_RUN_EXIT_EPT_VIOLATION: u64 = 7;
+1155:pub const VCPU_RUN_EXIT_NPF: u64 = 8;
+1156:pub const VCPU_RUN_EXIT_SHUTDOWN: u64 = 9;
+1157:pub const VCPU_RUN_EXIT_INVALID_INSTRUCTION: u64 = 10;
+1158:pub const VCPU_RUN_EXIT_EXTERNAL_INTERRUPT: u64 = 11;
+1159:pub const VCPU_RUN_EXIT_TIMER: u64 = 12;
+1160:pub const VCPU_RUN_EXIT_NESTED_PAGING_FAILURE: u64 = 13;
+1161:pub const VCPU_RUN_EXIT_DEBUG: u64 = 14;
+1162:pub const VCPU_RUN_EXIT_UNKNOWN: u64 = 15;
+1167:pub const VCPU_RUN_EXIT_KICK: u64 = 16;
+
+--- exit-kind audit: reset set vs guest-progress kinds ---
+1856:        if matches!(
+1871:    matches!(
+2041:    matches!(v, 8 | 10..=14 | 17)
+2389:            W19Gate::Ok if matches!(walk_v, W19Walk::Hole) => "unproven",
+5365:                if matches!(e, blk::BlkError::FeatureNotNegotiated { .. })
+5366:                    || matches!(e, blk::BlkError::UnknownType { .. })
+10925:                if matches!(
+10947:                        if matches!(port, 0x2f8..=0x2ff | 0x3e8..=0x3ef | 0x2e8..=0x2ef)
+                            w16_deferred += 1;
+                        }
+                    }
+                    // IRQ0 tick: the guest-armed PIT ch0 is the real
+                    // source once it fires (w10); the w9 cadence
+                    // survives only while ch0 stays unarmed. Both legs
+                    // assert the modeled pin and let the RTE[2]
+                    // verdict gate the commit (a masked line drops
+                    // on the wire), and stand down once the HPET
+                    // claims the legacy line.
+                    // W12: the real-PIT model's own ch0 edges own IRQ0
+                    // once the guest arms a periodic mode -- the cadence
+                    // stands down like under the HPET claim (never a
+                    // double tick). (Under the fused port dispatch the
+                    // guest's ch0 program lands on `pit`; `pit2`'s ch0
+                    // is the model leg kept for the pin suite.)
+                    // corr-w10-guest-tick (F-W10GT-REV-4): `irq0_due()`
+                    // is checked before the IF gate; `take_irq0()`
+                    // runs on every reached fire -- a masked RTE
+                    // consumes the edge on the wire, so only an
+                    // IF-clear window leaves the latched edge for
+                    // the next exit.
+                    let pit0_fired = pit2.irq0_due();
+
+--- promotion arm body vs Triple arm body ---
+                                    if exc_samples <= 4 {
+                                        let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3)
+                                            .unwrap_or(0);
+                                        let mut bytes = [0u8; 16];
+                                        let mut got = 0usize;
+                                        for i in 0..2u64 {
+                                            if let Some(w) = w9_read_lin_u64(
+                                                &gmap,
+                                                cr3,
+                                                rip.wrapping_add(i * 8),
+                                            ) {
+                                                bytes[i as usize * 8..i as usize * 8 + 8]
+                                                    .copy_from_slice(&w.to_le_bytes());
+                                                got += 8;
+                                            }
+                                        }
+                                        if got > 0 {
+                                            print(" bytes=");
+                                            for b in bytes.iter().take(got) {
+                                                print_hex(u64::from(*b));
+                                            }
+                                        }
+                                        print("\n");
+                                    }
+                                }
+                                Err(_) => {
+                                    print("<unread>\n");
+                                }
+                            }
+                        }
+                        // W10: reflect the trapped fault — on real hw
+                        // it lands on the guest's IDT (extable fixups
+                        // and die paths resolve it there); leaving it
+                        // unreflected re-executes the faulting
+                        // instruction forever — the storms w9 observed.
+                        // corr-w10-guest-tick (F-W10GT-REV-3): the
+                        // door conveys the vector; the error code the
+                        // kernel packed into p0's high bits re-pairs
+                        // kernel-side on the vCPU's reported_exception
+                        // for the intr-info bit-11 + 0x4018 write.
+                        let vec8 = (p0 & 0xFF) as u8;
+                        let _err_code = if p0 >> 8 == u64::MAX {
+                            None
+                        } else {
+                            Some(p0 >> 8)
+                        };
+                        // W24 (third-reset-bound): consecutive
+                        // same-(rip,vec) exception exits are observed
+                        // delivery faults -- an identical rip means
+                        // the injected event provably never landed
+                        // (zero guest progress between exits).
+                        // Silicon collapses the whole cascade --
+                        // delivery fault, generated #DF, triple --
+                        // inside one pass; this model replays
+                        // stage-1 forever. Post-commit, a streak at
+                        // the bound IS the triple: promote the
+                        // inject verdict so the reset door latches
+                        // what hardware already showed. Restricted
+                        // to post-commit state: the reboot
+                        // trampoline is the regime whose delivery
+                        // windows are provably dead, and pre-reset
+                        // same-rip refaults (a handler fixing the
+                        // page between exits) stay untouched.
+                        let w24_arm_rip =
+                            vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(u64::MAX);
+                        if w17r_commit != 0 {
+                            if w24_arm_rip == w24_dlv_rip && vec8 == w24_dlv_vec {
+                                w24_dlv_streak += 1;
+                            } else {
+                                w24_dlv_streak = 0;
+                                w24_dlv_rip = w24_arm_rip;
+                                w24_dlv_vec = vec8;
+                            }
+                        }
+                        // The forensic dump fires on the FIRST
+                        // confirmed bounce of a trampoline-region
+                        // storm (streak==1): the exit is now proven
+                        // a re-delivery at the same instruction, so
+                        // the dump names the state the cascade is
+                        // looping on -- once per storm site, bounded
+                        // across the run.
+                        if w17r_commit != 0
+                                if !w19_esc_dumped {
+                                    w19_esc_dumped = true;
+                                    w19_wedge_census(&gmap, vcpu_cptr);
+                                }
+                                if w19_esc_lines < 16 {
+                                    w19_esc_lines += 1;
+                                    print("[vmm_smoke] w19 dlvry v=");
+                                    print_hex(u64::from(vec8));
+                                    print(" -> triple\n");
+                                }
+                                if w17r_commit < W17R_MAX_RESETS {
+                                    w17r_reqs += 1;
+                                    w17r_triple += 1;
+                                    w17r_pending = true;
+                                    if w17r_req_log < 8 {
+                                        w17r_req_log += 1;
+                                        print(
+                                            "[vmm_smoke] w17r reset req triple @exits=",
+                                        );
+                                        print_u64(exits);
+                                        print("\n");
+                                    }
+                                    continue;
+                                }
+                                print(
+                                    "[vmm_smoke] w19 bound: triple past reset door\n",
+                                );
+                                break;
+                            }
+
+--- carrier cmd.txt forensics ---
+timestamp_start=2026-10-04T00:02:10+00:00
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=900
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 00:02:10 up  1:37,  0 users,  load average: 1.10, 1.29, 1.55
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w24-run2/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w24-run2/ovmf/OVMF_VARS-w3lgr2.fd -display none
+iter1_terminal_marker=observed
+iter1_log_sha256=eb1983c3515efa037d81eed3f1e8d422e629c289fcab4b13233d7652026ca2ca
+timestamp_end=2026-10-04T00:02:10+00:00
+marker_misses=0
+exit_status=0
+
+recorded iter1_log_sha256 vs live sha256(committed log):
+iter1_log_sha256=eb1983c3515efa037d81eed3f1e8d422e629c289fcab4b13233d7652026ca2ca
+b81135bb49a740842431a455135fd16c7d31a27556075c2fba0906f77a3e503a  kernel/logs/w24-third-reset-bound/carrier-release.host-smp1-m768.log
+
+--- sibling lane cmd.txt/log pairs (all match) ---
+w13-guest-oom MATCH
+corr-w19-reset-trampoline MATCH
+w23-second-pass MATCH
+w14-virtio-blk-e2e MATCH
+
+--- sidecar RUNNER claim (run5) vs cmd.txt command (run2) ---
+RUNNER: bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --release --run-root /tmp/w24-run5 --log kernel/logs/w24-third-reset-bound/carrier-release.host-smp1-m768.log --timeout 900
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w24-run2/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w24-run2/ovmf/OVMF_VARS-w3lgr2.fd -display none
+
+--- commit-block streak reset + w21_phase clamp ---
+                        // W24 (third-reset-bound): the stale-delivery
+                        // streak is per-boot evidence -- a fresh
+                        // generation's identical-rip storm counts
+                        // from zero (the commit itself is the guest
+                        // progress the streak measures against).
+                        w24_dlv_rip = u64::MAX;
+                        w24_dlv_vec = 0xff;
+                        w24_dlv_streak = 0;
+                        // The new generation's scripts stage
+                        // fresh -- re-arm the feed markers.
+                        w24_door_fed = false;
+                        w24_s17_fed = false;
+                        // PCI program state clears like silicon: BAR
+                        // shadows re-arm empty and the doorbell trackers
+                        // forget the old GPAs. The stale gmem routes do
+                        // NOT stay mapped -- a fresh generation assigns
+                        // BARs wherever its allocator puts them, and a
+                        // gen-2 BAR3/notify commit landing on a gen-1
+                        // route writes into a sibling device's pin frame
+                        // (observed: rng's gen-2 BAR3 at a stale blk
+                        // BAR3 GPA routed rng's MSI-X table writes into
+                        w17r_script_off = 0;
+                        // W20: re-feed the shell probe the same way --
+                        // each boot's /bin/sh gets its own round-trip
+                        // before the reboot bytes land.
+                        w20_script_off = 0;
+                        // W21 (cf9-reset): advance the door phase and
+                        // restage the door cursor -- each boot types
+                        // its own door write (cf9 -> kbd -> none).
+                        w21_phase =
+                            (w21_phase + 1).min(W21_DOOR_SCRIPTS.len() - 1);
+                        w21_script_off = 0;
+                        if !author_vcpu_entry(vcpu_cptr) {
+
+--- door-fed marker labels ---
+                if w21_script_off == w21_script.len() && !w24_door_fed {
+                    w24_door_fed = true;
+                    print("[vmm_smoke] w24 door fed gen=");
+                    print_u64(w21_phase as u64);
+                    print(" @exits=");
+                    print_u64(exits);
+                    print("\n");
+                }
+                if w17r_script_off == W17_SCRIPT.len() && !w24_s17_fed {
+                    w24_s17_fed = true;
+                    print("[vmm_smoke] w24 s17 fed gen=");
+                    print_u64(w17r_commit as u64);
+                    print(" @exits=");
+                    print_u64(exits);
+                    print("\n");
+                }

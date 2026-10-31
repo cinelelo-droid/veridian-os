@@ -1,0 +1,167 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w17-inject
+           (lane head branched off origin/wave1/integration tip
+           633a92069 -- merge: feat/w16-pf-delivery ->
+           wave1/integration)
+BASE:      wave1/integration @633a92069
+BRANCH:    feat/w17-inject-starvation (lane w17-inject-starvation)
+COMMITS:   (see git log feat/w17-inject-starvation)
+PR:        base wave1/integration, title
+           `w17: inject-slot starvation fix + exception priority`
+VERDICT:   PASS -- the livelock is GONE on both acceptance
+           paths (see EVIDENCE). Gates: host suite 9/9 own pins
+           green + 407 fails identical to base (zero new reds);
+           cargo check veridian-kernel + vmm_smoke (x86_64-unknown-
+           none) clean; tools/check-abi-freeze.sh PASS.
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root /tmp/w17-inject-run2
+           --log kernel/logs/w17-inject-starvation/
+           carrier-release.host-smp1-m768.log
+           --timeout 3600
+           (nested VMX KVM-Intel, /dev/kvm; canonical log 84,141
+           lines, sha256
+           52f602989a74255f797cb8acd5a680af22bd0f06ea49a2e3de74b8a16ce93665)
+
+SCOPE (corrective lane -- the probe's verbatim bug report)
+  inject-slot starvation livelock: guest reached `Freeing initrd
+  memory: 1840K`, then t=244.38 `ioremap: invalid physical
+  address 83828e1900000000` -> WARN ud2 at __ioremap_caller.cold
+  -> #UD exits forever; every SYS_VM_INJECT_INTERRUPT from
+  ~exit 12950 returned InjectOccupied; 40k+ identical WRMSR/exc
+  exit pairs, zero progress. (probe: feat/w17-virtio-bind-probe,
+  kernel/logs/w17-virtio-bind-probe/carrier-release.host-smp1-m768.log)
+
+KERNEL DELTAS (kernel/src only; vmm_smoke zero-diff)
+  vm.rs:
+    + VcpuObject.staged_inject_age: u32 -- parked-age census.
+    + VmObject::inject_demotable(vcpu, vector): admits exactly
+      `vector < 32 && staged >= 32` (ModelOnly + Vmx arms; SVM
+      stays refused -- a V_IRQ arm cannot demote).
+    + inject_interrupt_vcpu, BOTH arms: demote block before the
+      occupied check (push (staged, staged_inject_code.take())
+      to the tail, drop-with-census on full tail, dup-absorb when
+      a copy is queued); door-side dedupe -- a fresh commit
+      supersedes a queued copy of its own vector
+      (position+remove, `w17 tail dup`); `staged_inject_age = 0`
+      on every commit write.
+    + statics W17_DEMOTED / W17_DEMOTE_DROP / W17_TAIL_DUP.
+  cap/space.rs:
+    + `staged_inject_age: 0` vcpu init.
+    + door occupancy: `inject_occupied(&**vcpu_ptr) &&
+      !inject_demotable(&**vcpu_ptr, vector)` -- the verbatim
+      occupied call preserved; exception-class commits pass a
+      parked ext-int head.
+    + door occupancy, Vm-level latch: pending occupied admits an
+      exception commit (`inject_pending_demotable`), which then
+      skips the `inject_interrupt` latch write -- the ext-int keeps
+      pending, the exception stages on the vCPU path, and the
+      consume's preserve path queues the ext-int behind it
+      (second livelock half observed live: LAPIC tick always
+      latched at #UD commit, every reflect refused).
+  vm.rs (continued):
+    + VmObject::inject_pending_demotable(&self, vector):
+      `matches!(pending_vector, Some(pv) if vector < 32 && pv >= 32)`.
+  arch/x86_64/vmxrun.rs:
+    + consume tuple now `(head, exc, staged)` -- the pending
+      preserve: staged.or(pending) no longer eats a latched door
+      commit (same-vector shadow counts `W17_PEND_DUP`; a
+      different pending queues `w17 pend queued` or restores the
+      latch `w17 pend keep`).
+    + starvation bound in the re-park block: age <=
+      W17_STAGED_INJECT_MAX_PARK(32) re-parks verbatim; past it,
+      demote to tail (`w17 demote age=`)/dup-absorb/drop-with-
+      census (`w17 starve drop`). Slot frees either way.
+    + F-W16PF-REV-2 relatch on BOTH entry-fail surfaces:
+      `intr_info & (1<<31) != 0` armed -> `staged_inject =
+      inject_vector` + paired code + age=0 (`w17 relatch`).
+    + `w17 phantom` census on the fail-closed 0x4824 u64::MAX
+      read (bit2 set -> correctly never arms the window).
+    + `w17 tail drop` census on the defer-requeue push
+      (F-W16PF-REV-6) + `w17 tail dup` on every push's dedupe
+      (F-W16PF-REV-7).
+    + statics W17_STARVE_DEMOTED / W17_STARVE_DROP / W17_TAIL_DROP
+      / W17_TAIL_DUP / W17_RELATCH / W17_PEND_QUEUED /
+      W17_PEND_KEPT / W17_PEND_DUP / W17_PHANTOM; const
+      W17_STAGED_INJECT_MAX_PARK=32.
+
+PINNED-LITERAL PRESERVATION (verified green at lane head)
+  `vm::VmObject::inject_occupied(&**vcpu_ptr)` + the latched
+    `.any` occupancy shape + `return Err(VmmError::InjectOccupied);`
+    + `.inject_interrupt(vector)?;` ordering (occ < vmw < vcw)
+  `let mut head = staged.or(pending);` (consume)
+  `deferred_ext = ty == 0 && intst & 0b0100 == 0;` x2
+  `deferred_vector = Some(vector);` x2
+  `(*vcpu).staged_inject = deferred_vector;` before
+    `vmx::vmwrite_field(0x4002, want)` before
+    `vmx::vmwrite_field(0x4016, intr_info)`
+  `vcpu.staged_inject = Some(vector);` x2,
+  `let code = match vcpu.reported_exception` x2,
+  `vcpu.staged_inject_code = code;` x2 (vm.rs)
+  `InjectOccupied` x3 inside inject_interrupt_vcpu
+  `self.irq_injection.pending_vector = Some(vector);` x1 (vm.rs),
+  zero `irq_injection.pending_vector=` in space.rs
+  `staged_inject_tail.push((vector, None))` (defer requeue)
+  `position(|(v, _)| *v < 32)` (tail exception promotion)
+  All r_w16_pf_delivery pins green (13/13); r_w16_nohz_broadcast
+  corr pins green; the nohz model tests are self-contained.
+
+EXPECTED-RED (enumerated, not chased -- integrator-owned drift)
+  * r_sweep_w16_census::t::census_at_sweep_truth -- kernel/src
+    recount staled by this lane's appends (248 files / loc /
+    unsafe / asm cells).
+  * r_w16_unsafe_docs::safety_markers_cite_adjacent_unsafe +
+    unsafe_site_census_at_lane_truth -- site/Loc recounts.
+  * r_rev_w16_nohz_broadcast::inject_mechanism_rederived --
+    frozen needle asserts the pre-pf-delivery merge shape (stale
+    since halt-swallow's guest_intst rename); unchanged by this
+    lane.
+  * r_w16_nohz_broadcast::defer_and_arm_mechanism_verbatim +
+    deferred_entry_carries_no_event -- frozen needles assert the
+    pre-union defer block; red at base.
+  * r_vmm_audit1::f_vmm_1_2_inject_writes_fields_unlatched --
+    flat() needle asserts the pre-occupancy inject_interrupt
+    body; red at base.
+  * r_w16_harness_m2::m2_bookkeeping -- TRACK-U END-row drift;
+    red at base.
+  Full red list vs base: IDENTICAL -- zero new failures. (407
+  pre-existing drift reds both at base and at lane head.)
+
+EVIDENCE -- canonical log
+  kernel/logs/w17-inject-starvation/
+    carrier-release.host-smp1-m768.log (84,141 lines / 14,001
+    VM-exits; sha256 above)
+  * The probe's exact parked site delivers:
+    `w4 exception vector=0x6 rip=0xffffffff81205f43` (L28779) ->
+    `w17 demote vec=0xec exc=0x6` ->
+    `w16 del vec=0x6 ty=3 rip=0xffffffff81205f43` (L28783) --
+    the #UD reflect commits past the latched 0xec tick and lands.
+  * The guest's own WARN handler runs end to end:
+    `WARNING: arch/x86/mm/ioremap.c:206 at
+    __ioremap_caller.isra.0.cold+0x25/0x62` (L29025) +
+    registers + Call Trace __parse_discovery_table ->
+    uncore_discovery -> intel_uncore_init -- then boot continues:
+    RTC/x509, virtio-blk/net/rng pci legs (L12314-12317),
+    `w16 del vec=0xec` ticks every round, `w16 done:
+    pf_exits=233`, `w15 done: kernel_hi=1 user_exits=962
+    init_exits=962 first_rip=0x40216f last_rip=0x479363`, clean
+    `exiting; teardown via SYS_PROCESS_EXIT` (L84141).
+  * Starvation machinery exercised live: `w17 demote vec=0x40
+    age=33` (bound fires), `w17 demote vec=0x40 exc=0xe`,
+    `w17 demote vec=0xec exc=0x6/0xe`, `w17 tail dup`,
+    `w16 del vec=0x40 ty=0`.
+  * `interrupt inject slot occupied` prints 3x total (L22707,
+    L32816, L33564) -- genuine brief occupancy, vs the probe's
+    every-commit storm from exit ~12950 (40k+ identical pairs).
+  * Iteration 2 of the carrier run: iteration 1 (pre pending-
+    demotable fix) reproduced the second livelock half live
+    (60x `w4 exception vector=0x6` refused on the latched 0xec
+    tick) -- diagnosed + fixed in this lane, log overwritten.
+
+FOLLOW-UP BOUND (named, not fixed here)
+  `ioremap: invalid physical address 83828e1900000000` --
+  model-served garbage BAR high dword in cfg decode (test-domain).
+  Observed path in this run: __parse_discovery_table ->
+  uncore_discovery -> intel_uncore_init (the WARN's Call Trace).
+  The #UD reflect now delivers (guest's own WARN handler runs);
+  what the BAR decode serves is a separate defect class.

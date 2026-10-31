@@ -1,0 +1,173 @@
+# w25-signal-delivery -- r01a host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-04T17:05Z (host run + carrier run)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1-integration @ d826473efe8bf9d01b5f62fe11b5bcf31c479fe8
+BRANCH:    feat/w25-signal-delivery
+LANE:      w25-signal-delivery
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-signal-delivery/carrier-release.host-smp1-m768.log
+  :46619  [guest] veridian-ldd guest: w25sg init pid=1 ppid=0
+  :47802  [guest] veridian-ldd guest: w25sg ins rc=0 blk=0
+  :48895  [guest] veridian-ldd guest: w25sg fork rc=46
+  :50553  [guest] veridian-ldd guest: w25sg snd pid=46 ppid=1 sig=10 rc=0
+  :51974  [guest] veridian-ldd guest: w25sg reap rc=46 st=00000000
+  :53439  [guest] veridian-ldd guest: w25sg dlv sig=10 sno=10 code=0
+  :54458  [guest] veridian-ldd guest: w25sg hdl ok=1
+  :55804  [guest] veridian-ldd guest: w25sg ret rc=0 hit=1 hok=1
+  :56949  [guest] veridian-ldd guest: w25sg fork2 rc=47
+  :58246  [guest] veridian-ldd guest: w25sg arm pid=47 ppid=1
+  :60023  [guest] veridian-ldd guest: w25sg seg rc=47 st=0000000b sig=11 core=0
+  :62084  [guest] veridian-ldd guest: w25sg all ins=1 snd=1 dlv=1 hdl=1 ret=1 seg=1 ok=1
+  :106669 [vmm_smoke] w25sig done: ins=1 snd=1 dlv=1 hdl=1 ret=1 seg=1
+  :106678 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 58e34cd947e7d3db6fc069367ca6a0377814336f3f1032a90fc3e133f4016c26
+  lines: 106,678 -- zero kernel faults / unhandled faults / panics /
+  BUG lines anywhere in the run; the #PF on the crasher child's
+  NULL-store was the guest kernel's own default-action terminate
+  (sig=11 == SIGSEGV, WIFSIGNALED), not a wedge.
+
+  what each counted mark proves:
+    ins = rt_sigaction(SIGUSR1) rc=0 and rt_sigprocmask(SIG_BLOCK,
+          {SIGUSR1}) rc=0 -- handler installed, delivery masked.
+    snd = a SECOND process (fork'd child pid 46, ppid=1 -- the ppid
+          proves the child was /init-spawned) ran kill(1, 10) and got
+          rc=0.
+    dlv = the handler ran only AFTER the parent's
+          rt_sigprocmask(SIG_UNBLOCK): the kernel delivered the
+          PENDING signal on the unblock's return path. sig=10 is the
+          kernel-delivered signo; sno=10 + code=0 are si_signo +
+          si_code verbatim from the rt_sigframe's siginfo_t (SI_USER
+          == kill(2) origin), which means the kernel built the frame
+          on the user stack correctly.
+    hdl = the handler validated its delivery payload in-context
+          (sig==10 && si_signo==10 && si_code==SI_USER) and wrote the
+          static globals w25sg_hit/w25sg_ok.
+    ret = rt_sigreturn resumed the interrupted context: the parent
+          observed the handler's globals post-resume (hit=1 hok=1)
+          and the mask was restored.
+    seg = the fatal half: a second fork'd child (pid 47) armed,
+          stored through NULL; the kernel's default action
+          terminated it and wait4 decoded WIFSIGNALED with
+          WTERMSIG 11 (status 0x000b) -- the class flag path
+          observed, not just the flag name.
+  wire order on the single COM1 wire IS the ordering proof:
+  ins < snd < reap < dlv < hdl < ret < arm < seg < all.
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-sig-init.c      -- /init persona: hush (w25sz), go/ack
+                            pipes (fd7/fd9), six-stage chain, park.
+  src/w25-sig-uart.h      -- signal door: W25_SYS_rt_sigaction 13,
+                            rt_sigprocmask 14, rt_sigreturn 15,
+                            kill 62; kernel sigaction layout;
+                            SA_SIGINFO|SA_RESTORER; SIG_BLOCK/
+                            UNBLOCK/SETMASK; sigsetsize 8.
+                            Reuses src/w25-proc-uart.h byte-identical
+                            (the rev pin on w25-proc-uart.h holds).
+  pack-w25-sig-initramfs.sh -- -nostdlib -static gcc build + newc
+                            cpio packer (init, dev/console 5:1,
+                            dev/null 1:3, dev/ttyS0 4:64).
+  persona binary: ~10KB (-Os freestanding no-pie) -- inside the
+  radix-12 4096-slot payload window shared with the ~3545-page
+  bzImage.
+
+CARRIER invocation (run from repo root):
+  sudo -n chmod 666 /dev/kvm   # one-time per boot
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root target/w25-run \
+    --log kernel/logs/w25-signal-delivery/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio} from
+  tools/linux-guest/build.sh (buildroot 2026.08, Linux 7.1.13);
+  initramfs overlaid with the packed persona via
+  tools/linux-guest/pack-w25-sig-initramfs.sh before the run.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: six w25sg-prefixed counters decl'd beside
+  w25p_cx; counted in the THR-fed uart line arm AND the
+  tail-flush mirror (uart.line(uart.pending())); teardown prints
+  "w25sig done: ins= snd= dlv= hdl= ret= seg=" after the w25p
+  done block. w25p counters correctly read 0 on this carrier
+  (the lifecycle persona is not running here).
+
+GATES:
+  host pin suite (paired base-vs-head run):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<repo> \
+      cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    base d826473ef (solo):    9,790 pass / 651 fail / 19 ignored
+    base a16e9c434 (merge 1): 9,808 pass / 653 fail / 19 ignored
+    base 63ca659c1 (merge 2): 9,820 pass / 658 fail / 19 ignored
+    head (fused, final):      9,807 pass / 679 fail / 19 ignored
+    own pins: 8/8 green (machinery, wiring, carrier proof, census
+      honesty, stage_span re-aim, docs, sidecar, bookkeeping).
+    paired comm diff vs the newest merged base (63ca659c1, the
+    rev-w25-tcp-listen landing): 0 healed; 21 newly-red, all
+    classified expected-red classes (listed, not fixed):
+      - r_audit_merge24::defect_am24_2_loader_arm_unreaimed:
+        integrator-owned loader-arm literal drift -- the union
+        protocol re-opens it every fuse (arm still 5_157 live;
+        the rev lane touched zero init bytes so the count did
+        not move at this fuse).
+      - head-relative scope/bookkeeping x20: corr_scope_* x9
+        (zero_production_bytes x7 + is_records_domain x2),
+        r_rev_w15_*/w16_nohz zero_production_bytes* x4,
+        r_rev_w16_unsafe_docs::bookkeeping x1,
+        r_rev_w20/w21/w22 zero_unowned_production_bytes x3,
+        r_rev_w25_tcp_listen::impl_scope_and_lane_bookkeeping
+        x1, r_w24_http_complete::lane_scope_is_evidence_only
+        + r_w25_vcpu_inject::scope_zero_production_bytes x2:
+        these pins measure whole base..HEAD bytes or hunt
+        frozen literals; every lane's landing trips them by
+        design (n-AM24-5 class).
+    (the intermediate solo run showed own bookkeeping reds
+    pending this file + the lib.rs loader arm stale at 5_127;
+    both closed -- the arm re-aimed 5_127 -> 5_137 solo, then
+    5_135 -> 5_157 at the merge recount, and
+    r_audit_merge31::defect_m_am31_1_loader_census_arm_stale /
+    r_audit_merge12_w1::defect_am12_1_dup_loader_arm went green
+    with the re-aim.)
+  abi-freeze: PASS on the fused tree (integrator heal at
+    a16e9c434 restored the ee1cbf3a row -- the solo-lane FAIL
+    was the chronic `lost marker: ee1cbf3a` class, red at base
+    AND solo head identically; zero wire-surface change in
+    this lane's diff either way).
+  vmm_smoke check: VMM_SMOKE_FEATURES=w22-virtio-console
+    cargo check -p vmm_smoke --target x86_64-unknown-none: PASS
+    (linux_leg.rs touched; nightly-2026-09-02).
+  carrier build: --release with agent.ld union flags; the
+    run-w3 script's own build. PT_LOAD re-measure: 118 pages
+    (95+12+11) at base AND head -> demand = 135; the band was
+    re-aimed 4022 -> 4023 solo (+1 tip drift, this lane adds 0).
+    At the w25-tcp-listen merge the fused union ELF re-measured
+    119 PT_LOAD (96+12+11) -> demand 136; the landed band is
+    4024 (theirs), both provenance blocks + the lib.rs arm
+    carried (5_135 -> 5_157 union recount), inside the same
+    4024..4096 fence.
+  pin crate compiles: the paired host suite run above is the
+    compile proof (r01a-host --lib built clean at both tips).
+  US-ASCII: git diff added lines checked -- all authored files
+    US-ASCII; "--" spelling throughout, no em-dashes.
+
+EXPECTED-RED classification (sibling drift, listed not fixed):
+  - stage_span literal class: sibling pins hunt `limit: 4022` /
+    stale band values; the live band is 4023 after this lane's
+    re-aim (theirs will re-aim on their next fuse).
+  - review_bookkeeping class (r_rev_w18_*, r_rev_w19_*):
+    byte-level needles on machinery that drifted at earlier
+    merges; unchanged by this lane.
+  - abi-freeze manifest: `lost marker: ee1cbf3a` -- chronic
+    merge-window staleness at tip; no kernel/src or shared/ byte
+    changed here.
+
+SCOPE held: vmm_smoke + tools/linux-guest + pins/docs/logs +
+loader stage_span provenance only. kernel/src: ZERO bytes.
+shared/: ZERO bytes.

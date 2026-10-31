@@ -1,0 +1,155 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree lane /home/ubuntu/repos/veridian-os-corr-w15-syscall
+           (corr head branched off rev head ed7e19dbf; fused with
+           wave1/integration tip 52d048e41 -- union-merge carrying
+           the exception-delivery lane; census tails unioned clean,
+           zero conflict-marker residue)
+BASE:      rev/w15-syscall-delivery @ed7e19dbf (= impl PR #200 head
+           80ec08cb8 + review doc + 5 defect pins)
+BRANCH:    corr/w15-syscall-delivery (lane corr-w15-syscall-delivery)
+COMMITS:   (see git log corr/w15-syscall-delivery)
+PR:        base wave1/integration, title `corr-w15-syscall-delivery: x5`
+VERDICT:   CLOSED -- all 5 findings of rev-w15-syscall-delivery
+           (docs/reviews/REVIEW_W15_SYSCALL_DELIVERY.md, REVISE
+           0c/0M/1m/4n) closed; all 5 `defect_*_w15sd_rev*` pins
+           flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w15_syscall_delivery.rs
+           and zero edits to the review doc's findings (append-only
+           corrective addendum).
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs only -- vmm_smoke is test domain,
+   zero kernel/src + shared/ bytes:
+   * Census RIP read binds `let w15_rip = vcpu_reg_read(vcpu_cptr,
+     VCPU_REG_RIP)`; the whole arm (kernel latch, entry/return/inj
+     classification, site stores, `w15_prev_kernel`, debit-flag
+     clear) runs under `if let Ok(w15_rip)` (F-W15SD-REV-1).
+   * The three sibling-carried reads the exception-delivery fuse
+     brought in take the same skip (`w15_exc_forensics` let-else,
+     the 64K beat `if let Ok(rip_h)`, the `w15 excd` line
+     `if let Ok(rip_e)`) -- zero `unwrap_or(0)` file-wide; frozen
+     r_rev_w15_init_runs::defect_n_w15ir_rev4 un-redds (F-1 scope).
+   * `let mut w15_site_ovf = 0u64` + per-table else-arm
+     `w15_site_ovf += 1` + `site_ovf=` print on the `w15 sys done:`
+     close line (F-W15SD-REV-3).
+   * Fault reflect: `if vm_inject_interrupt(vm_cptr, vec8).is_ok()
+     { w15_inj_in_flight = true; }` -- the `let _ =` ignore gone
+     (F-W15SD-REV-4).
+   * Both leg comments renamed to the kernel->user landing; the
+     `sysret/iret` hedge survives (F-W15SD-REV-2).
+ - docs/adr/W15_SYSCALL_DELIVERY.md + docs/tracku/W15_SYSCALL_DELIVERY.md:
+   landing renamed kernel->user (F-2), `site_ovf` named + close line
+   updated (F-3), motivation paragraph names the physical-LSTAR/
+   syscall_entry confused-host-entry hazard (F-5).
+ - kernel/tests/r01a-host/src/r_corr_w15_syscall_delivery.rs (new,
+   7 tests) + lib.rs x3 admits (sorted MODS insert after
+   `r_corr_w15_init_runs`, sorted ROWS insert after
+   `| corr-w15-init-runs |`, END decl).
+ - docs/reviews/REVIEW_W15_SYSCALL_DELIVERY.md: append-only
+   corrective addendum (findings byte-stable, each CLOSED).
+ - docs/tracku/W15_SYSCALL_DELIVERY_CORR.md (corr lane record).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row
+   `| corr-w15-syscall-delivery |` (615->616).
+
+FINDINGS CLOSED
+ - F-W15SD-REV-1 (m) -> defect_m_w15sd_rev1_rip_read_error_skips_
+   census GREEN: zero `unwrap_or(0)` RIP reads file-wide; the arm
+   is Ok-gated and the flag clear stays inside it.
+ - F-W15SD-REV-2 (n) -> defect_n_w15sd_rev2_landing_not_sysret_
+   evidence GREEN: `RIP after sysret` absent from ADR + lane doc,
+   `sysret-landing` absent from leg; kernel->user landing named.
+ - F-W15SD-REV-3 (n) -> defect_n_w15sd_rev3_site_overflow_counted
+   GREEN: `site_ovf` decl + both += arms + close-line print;
+   docs name the cap.
+ - F-W15SD-REV-4 (n) -> defect_n_w15sd_rev4_reflect_debit_gated_
+   on_commit GREEN: the exact `let _ =` two-line literal is gone;
+   the commit is `if ...vec8).is_ok()` (outside the review's
+   vec)-needle family, so the frozen gated==5 count holds and the
+   new arm makes it 6-of-6 gated).
+ - F-W15SD-REV-5 (n) -> defect_n_w15sd_rev5_lstar_counterfactual_
+   scoped GREEN: `LSTAR=0` absent from the ADR; the hazard is the
+   host's own `syscall_entry` per `syscall::init_core` (ground
+   truth pinned against kernel/src/arch/x86_64/syscall.rs).
+
+EXPECTED-RED (sibling drift, integrator-owned, listed not chased)
+ - Row/census literal class (deepened by this lane's +1 END row,
+   615->616): the ~450-class census/tracker literals
+   (evidence_and_bookkeeping, tracker_census,
+   recount_cells_merged_truth, kernel_src_zero_drift,
+   stage_span_*) unchanged in class from the rev head.
+ - Frozen sibling pins red at the fuse, not this lane:
+   r_corr_w15_init_runs::corr_rev1_crash_literals_match_committed_
+   log (committed TRACK-U rows 995/996 re-quote the pre-rebase
+   draw, fuse-carried) and r_corr_w14_virtio_msix::corr_rev4_nmi_
+   leg_attributed (`w14_msi_inj += 1` is 4 in the leg at both the
+   merge head and this tree -- the exception-delivery arms added
+   two sites; 4==4, untouched here).
+ - r_rev_w15_exception_delivery::defect_*_w15ed_rev* -- the
+   sibling review's own open defect pins, red by design until its
+   corr lane lands them; literals_rederived likewise.
+ - stage_span/loader-literal class (pre-existing union drift,
+   untouched by this lane).
+ - The last-row/last-mod asserts across sibling lanes are covered
+   by the successor_admits hatches (new MODS/ROWS/END admits
+   added sorted, per convention).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+   cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+   Cargo.toml --lib
+ - bash tools/check-abi-freeze.sh (PASS -- zero kernel/src +
+   shared/ bytes)
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 on own new file;
+   --check hunks on touched files vs rev head (pre-existing
+   hand-styled drift, none at this lane's lines)
+ - US-ASCII on all new content (the TRACK-U title cell carries
+   the lane's `x` count marker per convention)
+
+VERBATIM TAILS
+
+-- pins (w15_syscall_delivery filter -- impl 7 + rev 14 + corr 7
+   + census re-derivations): all 5 `defect_*_w15sd_rev*` pins
+   GREEN (defect_m_w15sd_rev1_rip_read_error_skips_census,
+   defect_n_w15sd_rev2_landing_not_sysret_evidence,
+   defect_n_w15sd_rev3_site_overflow_counted,
+   defect_n_w15sd_rev4_reflect_debit_gated_on_commit,
+   defect_n_w15sd_rev5_lstar_counterfactual_scoped); all 7 corr
+   tests green once this record landed; every impl + rev
+   re-derivation stays green.
+
+-- serial suite (cd /tmp, --test-threads=1):
+   test result: FAILED. 8235 passed; 453 failed; 19 ignored;
+   finished in 86.19s -- the 453 are the census-drift /
+   row-literal / stage_span / merge-window classes plus the
+   fuse-carried frozen-pin reds and the sibling lane's open
+   defect pins named above. The lane's own 7 corr tests + the 5
+   defect pins + impl/rev re-derivations are all green. Zero
+   unexpected red attributable to this lane.
+
+-- abi-freeze:
+   PASS (bound proof @ c6a079d557d3) (amendment-backed drift):
+   18 drifted row(s) covered by 2 new marker(s)
+   PASS: no manifest-touching commits since latest gated
+   manifest commit c6a079d557d3 -- provenance walk empty
+   PASS: frozen surface identical to committed manifest
+   (regen provenance verified)
+
+-- cargo check -p vmm_smoke --target x86_64-unknown-none:
+   Finished `dev` profile [unoptimized + debuginfo] target(s)
+   in 0.54s -- clean.
+
+-- rustfmt +nightly-2026-09-02 --edition 2021:
+   r_corr_w15_syscall_delivery.rs clean. --check on
+   vmm_smoke/src/linux_leg.rs: 86 hunks (84 at the merge head;
+   all hand-styled drift, none at this lane's lines -- the two
+   authored if-let reads sit inside rustfmt's 100-col window);
+   kernel/tests/r01a-host/src/lib.rs: hunks are pre-existing
+   comment-alignment drift, my three admits appear only as
+   context lines.
+
+-- US-ASCII: r_corr_w15_syscall_delivery.rs +
+   W15_SYSCALL_DELIVERY_CORR.md + the ADR/lane-doc heals + the
+   review-doc addendum verified is_ascii; authored lines
+   US-ASCII (the TRACK-U title cell carries the lane's `x`
+   count marker per convention).

@@ -1,0 +1,134 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1/integration
+           tip d4e33ac60 carrying the rev-w20-pdptr-shadow
+           merge 0cec8e385 + the corr-w20-shell-interact
+           merge)
+BASE:      wave1/integration
+BRANCH:    corr/w20-pdptr-shadow (lane corr-w20-pdptr-shadow)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w20-pdptr-shadow: x3`
+VERDICT:   all three defect pins green via doc-side
+           corrections plus one comment -- narration fixes on
+           the pdptr-shadow lane's own docs/census naming
+           (the impl doc docs/tracku/W20_PDPTR_SHADOW.md and
+           the rl legend comment in
+           kernel/src/arch/x86_64/vmxrun.rs; comment text
+           only, zero behavioral change). Zero edits to the
+           review pin file or the review doc's findings
+           (append-only corrective addendum); zero
+           shared/vmm_smoke/init/tools bytes. No corrective
+           carrier re-run is owed (all three findings are
+           narration defects; the committed canonical logs
+           stay byte-identical under the frozen pins).
+
+SCOPE:     docs/tracku/W20_PDPTR_SHADOW.md (F-W20PS-REV-1
+           one-per-boot count; F-W20PS-REV-2 rl=2 both
+           causes at :99 + :170; F-W20PS-REV-3 retirement
+           note) + kernel/src/arch/x86_64/vmxrun.rs (rl
+           legend comment only -- F-W20PS-REV-2's corrected
+           state names "code comment + doc").
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w20_pdptr_shadow.rs,
+           lib.rs x3 admits, TRACK-U END row, .gitignore
+           negation, docs/tracku/CORR_W20_PDPTR_SHADOW.md,
+           review-doc corrective addendum, this sidecar.
+
+FINDINGS CLOSED:
+  F-W20PS-REV-1 (m): CLOSED -- the doc now counts ONE
+    PAE-active entry per boot (one per wedge cycle):
+    three census events n=0/1/2 over the probe run's three
+    boots (initial boot + two `w17r reset commit`
+    generations; `w17r done` is an end-of-run tally, gen=2
+    counts committed reset generations; the third triple
+    hits `w19 bound: triple past reset door`). corr_rev1
+    re-counts the probe log live (3 events / 1 + 2 commits).
+  F-W20PS-REV-2 (n): CLOSED -- rl=2 named for both causes
+    in the code comment (vmxrun.rs :893-898) and the doc
+    (:99, :170): a PDPT read miss through the EPT (write
+    skipped) OR a vmwrite failure partway through the
+    four-field write (an earlier field may already have
+    been refreshed -- a partial write; self-heals next
+    entry via `sh != frv`). "keep the prior fields" scoped
+    to the read-miss arm. corr_rev2 re-parses the two rl=2
+    arms out of vmxrun.rs (`rl = if wr.is_ok() { 1 } else
+    { 2 };` + the read-miss else).
+  F-W20PS-REV-3 (n): CLOSED -- the doc now states the w19
+    reset-door evidence chain retires by design on this
+    path: fixed run `w17r done: reqs=0 ... commit=0` vs
+    probe `reqs=2 commit=2 gen=2` -- the door's triple
+    stimulus was the defect's own symptom; machinery
+    intact, still fires for legal-path resets. corr_rev3
+    re-derives both `w17r done` tallies off the committed
+    logs.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  r_rev_w20_pdptr_shadow::zero_unowned_production_bytes:
+    the frozen review file's own self-purity pin asserts
+    `origin/wave1/integration..HEAD` carries zero
+    kernel/src/shared/vmm_smoke/init/tools bytes for ITS
+    lane's head; this lane's mandated rl legend comment
+    edit in vmxrun.rs trips it -- head-relative
+    self-purity class, same as corr-w19-probe-wedge's
+    vmm_smoke edit and corr-w20-shell-interact's w16
+    bookkeeping trip.
+  kernel_loc census-literal drift: the +6 comment lines
+    in kernel/src/arch/x86_64/vmxrun.rs drift every frozen
+    `recount:kernel_loc` census cell -- census-literal
+    class, integrator re-aims.
+  Integrator-owned drift (census-literal/TRACK-U row-count
+    on the +1 END row and +1 MODS/ROWS/decl; last-row/
+    last-mod asserts covered by successor_admits where the
+    hatch reaches; any head-relative self-purity pin
+    asserting zero docs/tracku or kernel/src bytes for a
+    frozen sibling lane's head trips on this lane's
+    mandated doc machinery + comment -- classified, not
+    chased).
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  base @d4e33ac60: 8882 passed, 501 failed
+  head @c4e805d1b: 8883 passed, 505 failed
+  comm -13 (new on head -- all head-relative self-purity
+  pins tripping on the mandated kernel/src comment edit,
+  plus docs/tracku where the frozen pin sweeps it too;
+  integrator-owned expected-red, classified above):
+    r_rev_w15_blk_mount::zero_production_bytes
+    r_rev_w15_exception_delivery::zero_production_bytes_rederived
+    r_rev_w15_init_runs::zero_production_bytes_rederived
+    r_rev_w15_net_bind::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::zero_production_bytes
+    r_rev_w16_unsafe_docs::bookkeeping   (merge-base..HEAD
+        sweep banning kernel/src AND docs/tracku bytes for
+        its own lane's head -- trips on any corr lane)
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+  comm -23 (fixed on head -- the lane's defect pins flipped
+  green via the corrections, zero pin edits):
+    r_rev_w20_pdptr_shadow::defect_m_w20ps_rev1_pae_entry_count
+    r_rev_w20_pdptr_shadow::defect_n_w20ps_rev2_rl2_names_both_causes
+    r_rev_w20_pdptr_shadow::defect_n_w20ps_rev3_reset_chain_retired
+  This lane's own pins: 5/5 ok (corr_rev1..3,
+  corr_defect_pins_verbatim, corr_bookkeeping). No real
+  failures introduced.
+
+GATES
+  * serial suite r01a-host (paired, clean trees) -- see
+    PAIRED ATTRIBUTION; tails:
+    base: `test result: FAILED. 8882 passed; 501 failed;
+    19 ignored; finished in 27.86s`
+    head: `test result: FAILED. 8883 passed; 505 failed;
+    19 ignored; finished in 20.73s`
+    (the suite-level FAILED tail is the standing
+    expected-red set; the paired comm above is the verdict)
+  * `bash tools/check-abi-freeze.sh` -- PASS:
+    `PASS (bound proof @ 50da743d9d5f) (amendment-backed
+    drift): 2 drifted row(s) covered by 1 new marker(s)`
+    `PASS: no manifest-touching commits since latest gated
+    manifest commit 50da743d9d5f -- provenance walk empty`
+    `PASS: frozen surface identical to committed manifest
+    (regen provenance verified)`
+  * rustfmt -- own file only (r_corr_w20_pdptr_shadow.rs
+    formatted + clean; lib.rs never formatted).
+  * US-ASCII -- all lane files clean.
+  * cargo check -p vmm_smoke -- skipped: zero vmm_smoke
+    bytes on this lane (doc + comment only).

@@ -1,0 +1,79 @@
+# rev-w24-cpuhp-online source audit -- the three closed layers
+# re-anchored in merged HEAD sources (683cc1ec5 merge tip;
+# lane impl c2da36f3f vs its own base 99edf8e52).
+# All edits vmm_smoke-only: git diff --name-only 99edf8e52..c2da36f3f
+# -- kernel/src shared init tools libveridian = EMPTY (verified).
+
+## LAYER 1 -- shared-door deadlock fix (park-poll interleave)
+kernel/src/cap/space.rs (untouched kernel contract):
+11314:    pub(crate) fn vm_inject_interrupt(
+11398:                // `inject_interrupt_vcpu`; every other occupancy
+11404:            return Err(VmmError::InjectOccupied);
+11417:        // error code inside `inject_interrupt_vcpu`); a sibling that
+11422:        // broadcast by definition. The shared latch still shadows the
+11442:            vm::VmObject::inject_interrupt_vcpu(vcpu, vector)?;
+vmm_smoke/src/linux_leg.rs (park-poll interleave + counters):
+8883:    let mut w24_park_steps = 0u64;
+8885:    let mut w24_park_commits = 0u64;
+8887:    let mut w24_park_refused = 0u64;
+9113:            smp.step(&gmap, &mut hpet, &mut ioapic, vcpu_cptr, &mut lapic);
+9114:            if smp.complete() {
+12633:                                    smp.step(
+12638:                                        &mut *park.lapic,
+12640:                                    w24_park_steps += 1;
+12645:                                    if smp.complete() {
+12712:                                let wake: Option<(u8, u8)> = if park.lapic.peek_nmi().is_some() {
+12715:                                    && (!ap_noisy || park.lapic.pending_ipi().is_some())
+12723:                                    if let Some(v) = park.lapic.pending_ipi() {
+12725:                                    } else if let Some(v) = park.lapic.peek_due() {
+12840:                                                if park.lapic.nmi_from_msi() {
+
+## LAYER 2 -- LAPIC-id format correctness (xAPIC >>24 decode)
+614:    (p0 >> 24) & 1 != 0
+1156:    pub fn icr_x2apic_enabled(&self) -> bool {
+1157:        self.x2apic_enabled()
+1212:                        if self.x2apic_enabled() { id } else { id << 24 };
+1262:            LAPIC_ID => u64::from(self.local_apic_id()),
+1331:    pub fn local_apic_id(&self) -> u32 {
+1333:        if self.x2apic_enabled() {
+1336:            raw >> 24
+
+## LAYER 3 -- broadcast-storm gate + APIC-bus remote_ipi mailbox
+920:    remote_ipi: Option<(u8, u8)>,
+1055:            remote_ipi: None,
+1499:            // drains `remote_ipi` onto the destination vCPU's lapic.
+1506:                        self.remote_ipi = Some((dm as u8, vector));
+1509:                4 => self.remote_ipi = Some((dm as u8, vector)),
+1767:    /// lapic via `latch_remote_ipi`. Same consume discipline as
+1770:    pub fn take_remote_ipi(&mut self) -> Option<(u8, u8)> {
+1772:            self.remote_ipi.take()
+1783:    pub fn latch_remote_ipi(&mut self, dm: u8, vector: u8) {
+342:        while let Some((dm, vec)) = self.lapic.take_remote_ipi() {
+343:            bsp_lapic.latch_remote_ipi(dm, vec);
+344:            print("[vmm_smoke] w24 xipi dm=");
+10345:                    let ap_noisy = {
+10357:                    } else if rf & 0x200 != 0 && !ap_noisy {
+10498:                    if rf & 0x200 != 0 && !ap_noisy {
+10547:                            if !w15_inj_in_flight && !ap_noisy {
+12702:                                let ap_noisy = {
+12715:                                    && (!ap_noisy || park.lapic.pending_ipi().is_some())
+
+## BOUND MECHANISM -- syscall door contracts
+808:pub fn vcpu_kick(vcpu_cptr: u64) -> Result<(), u64> {
+1020:pub fn vm_inject_interrupt(vm_cptr: u64, vector: u8) -> Result<(), u64> {
+331:            | VCPU_RUN_EXIT_KICK => {}
+
+## PER-vCPU CENSUS counters (distinct fields)
+9537:            smp.bsp_entries += 1;
+191:        if self.entries >= 32768 {
+197:        self.entries += 1;
+204:            self.failures += 1;
+209:            self.failures += 1;
+212:            self.exits += 1;
+225:        if self.entries <= 32 || self.entries % 128 == 0 {
+227:            print_u64(self.entries);
+349:            print_u64(self.entries);
+425:                print_u64(self.entries);
+431:            print_u64(self.entries);
+446:                    print_u64(self.entries);
+462:                    print_u64(self.entries);

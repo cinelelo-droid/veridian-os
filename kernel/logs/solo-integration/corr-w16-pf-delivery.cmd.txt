@@ -1,0 +1,166 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w16-pf-delivery
+           (corr head branched off origin/wave1/integration tip
+           db3121b0e -- the merge commit of rev/w16-pf-delivery,
+           i.e. the tree the hostile review examined)
+BASE:      wave1/integration @db3121b0e (= impl PR #223 lane
+           commits bb2c79db6+dc8b0339a fused at semantic-union
+           633a92069 + review PR merge)
+BRANCH:    corr/w16-pf-delivery (lane corr-w16-pf-delivery)
+COMMITS:   (see git log corr/w16-pf-delivery)
+PR:        base wave1/integration, title
+           `corr: w16-pf-delivery findings`
+VERDICT:   CLOSED for the leg/doc/findings class -- 4 of 6
+           pinned findings of rev-w16-pf-delivery
+           (kernel/logs/rev-w16-pf-delivery/
+           REVIEW-W16-PF-DELIVERY.md, REVISE 0c/2M/2m/3n)
+           closed; the four in-scope `defect_*_pfrev_*` pins
+           (rev1/rev3/rev4/rev5) flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w16_pf_delivery.rs
+           and zero edits to the review doc's findings
+           (append-only corrective addendum: 4 CLOSED + 3
+           ASSIGNED-TO-W17 rows). rev2 + rev6 stay red BY
+           ASSIGNMENT: the vmxrun tail machinery (entry-bounce
+           re-latch, tail-full silent drops, tail-blind door
+           occupancy, vestigial Option<u32>) is owned by the
+           w17-inject-starvation lane which rewrites it --
+           zero kernel/src bytes on this lane.
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs (F-W16PF-REV-1, test-domain):
+   * the `w16 inj` census print is back behind
+     `is_ok()` -- only committed reflects carry it; the
+     refusal else-arm prints the distinct `w16 ref` literal
+     beside `w16_deferred += 1`. `w16 inj-defer` was rejected:
+     it still contains the `w16 inj` substring the defect
+     pin's 1,500-byte post-else window forbids.
+   * the census declaration comment names both markers.
+   * the frozen `leg_census_surface_present` pin binds only
+     the literal's presence; `[vmm_smoke] w16 inj v=0xe\n` is
+     retained verbatim in the commit arm, so the pin holds
+     with NO re-aim owed -- the re-aim instruction in the
+     work order is satisfied trivially and recorded here.
+   * `w16_deferred += 1;` bump-site count unchanged at 7
+     (>=6 required by r_corr_w16_intx_isr).
+ - docs/tracku/W16_PF_DELIVERY.md (F-3/F-4/F-5):
+   * escalation bullet now says Four `reason=0x80000021`
+     bounces (one early rip=0x1000 + three retries
+     rip=0xffffffff81976cb6) matching the log's 4 + 4
+     entry-fail image lines.
+   * the printed-witness chain is scoped to its bounds: `w16
+     del` 64 exhausts :29531, `w16 pfd`/`w16 inj` 48 exhaust
+     :32731, before the probe window :34697; ring-3 delivery
+     is proven by the announce -> reason=0x0 exit-qual ->
+     progress-print receipt, not by printed census lines.
+   * a new evidence-scope bullet names gaps (2)/(3)
+     code-closed but unexercised (`w16 def`=0, `[HYP] w16
+     inject defer`=0, `irq-window exit`=0) and assigns the
+     tail machinery (incl. re-latch, tail-full drops,
+     tail-blind occupancy) to w17-inject-starvation.
+ - kernel/logs/solo-integration/w16-pf-delivery.cmd.txt
+   (impl sidecar): Three -> Four on the bounce line.
+ - TRACK-U-NATIVE-USERLAND.md: `| w16-pf-delivery |` row
+   Three -> Four; +1 END row `| corr-w16-pf-delivery |`
+   (640->641).
+ - kernel/tests/r01a-host/src/r_w16_pf_delivery.rs: comment
+   re-aims tagged `Re-aim (corr-w16-pf-delivery):` (the
+   three -> the four x2); zero test-logic edits.
+ - kernel/tests/r01a-host/src/r_corr_w16_pf_delivery.rs (new,
+   8 tests) + lib.rs x3 admits (sorted MODS insert after
+   `r_corr_w16_nohz_broadcast`, sorted ROWS insert after
+   `| corr-w16-nohz-broadcast |`, END decl append).
+ - kernel/logs/rev-w16-pf-delivery/REVIEW-W16-PF-DELIVERY.md:
+   append-only `## Corrective addendum (corr-w16-pf-
+   delivery)` (findings byte-stable).
+ - docs/tracku/W16_PF_DELIVERY_CORR.md (corr lane record).
+
+FINDINGS CLOSED
+ - F-W16PF-REV-1 (M) -> defect_m_pfrev_rev1_inj_marker_
+   inverted GREEN: `w16 inj` in the commit arm, `w16 ref` in
+   the refusal arm, no `w16 inj` substring in the pin's
+   1,500-byte post-else window.
+ - F-W16PF-REV-3 (m) -> defect_m_pfrev_rev3_bounce_count
+   GREEN: "Four `reason=0x80000021`" on every stating
+   surface; the undercount literal absent.
+ - F-W16PF-REV-4 (m) -> defect_m_pfrev_rev4_census_bound_
+   scope GREEN: "each user fault witnessed" gone; bounds +
+   receipt named.
+ - F-W16PF-REV-5 (n) -> defect_n_pfrev_rev5_unexercised_tail_
+   scope GREEN: `def`=0 / unexercised / code-closed scope
+   tokens present.
+
+FINDINGS ASSIGNED (w17-inject-starvation; recorded, not fixed)
+ - F-W16PF-REV-2 (M) -> defect_m_pfrev_rev2_bounce_re_latch
+   stays RED here: the `entry_failed` re-latch hole is vmxrun
+   machinery inside the queue path w17 rewrites.
+ - F-W16PF-REV-6 (n) -> defect_n_pfrev_rev6_tail_full_silent
+   stays RED here: tail `let _ =` push/insert discards.
+ - F-W16PF-REV-7 (n): tail-blind door occupancy (dup same-
+   vector entries); documented in the review doc, rides the
+   same w17 rewrite. No defect pin exists for it.
+
+EXPECTED-RED (classified, not chased)
+ - r_rev_w16_pf_delivery::defect_m_pfrev_rev2_bounce_re_latch
+   + defect_n_pfrev_rev6_tail_full_silent -- w17-owned kernel/
+   src work by assignment (above).
+ - r_rev_w16_nohz_broadcast::inject_mechanism_rederived --
+   pre-existing vmxrun drift at base: the pin's flattened
+   `let ty = if vector == 2 { 2u64 } else if ...` needle vs
+   the file's multi-line shape; file is byte-identical to
+   base (`git diff db3121b0e -- vmxrun.rs` empty); red at
+   base too.
+ - Frozen TRACK-U `| ` row-count literals (e.g.
+   r_corr_w12_pit_rtc::corr_bookkeeping's pinned 625 vs live
+   641) and sibling census literals -- integrator-owned drift
+   that accrues per merged lane; +1 row is this lane's own
+   END admit.
+
+VERBATIM TAILS
+
+-- pins: r_rev_w16_pf_delivery 11/13 ok -- the 4 in-scope
+   `defect_*_pfrev_*` GREEN (rev1_inj_marker_inverted,
+   rev3_bounce_count, rev4_census_bound_scope,
+   rev5_unexercised_tail_scope); rev2 + rev6 RED by w17
+   assignment. r_corr_w16_pf_delivery 8/8 ok;
+   r_w16_pf_delivery 13/13 ok (leg_census_surface_present
+   green verbatim); r_corr_w16_intx_isr 10/10 ok;
+   r_corr_w16_nohz_broadcast 12/12 ok; r_rev_w16_intx_isr all
+   green.
+
+-- serial suite (cd /tmp, RUST_MIN_STACK=16777216,
+   R01A_HOST_REPO_ROOT=<tree>, -- --test-threads=1):
+   BASE  db3121b0e: 8481 passed; 422 failed; 19 ignored
+         (86.73s).
+   LANE  corr/w16-pf-delivery: 8492 passed; 419 failed; 19
+         ignored (84.30s; +8 lane pins, corr_bookkeeping red
+         only until this sidecar existed -- re-run green).
+   Sorted FAILED diff (base -> lane), base-only lines:
+     test r_rev_w16_pf_delivery::tests::defect_m_pfrev_rev1_
+       inj_marker_inverted ... FAILED      [F-1 closed]
+     test r_rev_w16_pf_delivery::tests::defect_m_pfrev_rev3_
+       bounce_count ... FAILED             [F-3 closed]
+     test r_rev_w16_pf_delivery::tests::defect_m_pfrev_rev4_
+       census_bound_scope ... FAILED       [F-4 closed]
+     test r_rev_w16_pf_delivery::tests::defect_n_pfrev_rev5_
+       unexercised_tail_scope ... FAILED   [F-5 closed]
+   Lane-only FAILED lines: corr_bookkeeping (self-sidecar
+   existence; resolved by this file).
+
+-- abi-freeze (bash tools/check-abi-freeze.sh):
+   PASS (bound proof @ c6a079d557d3) (amendment-backed
+         drift): 18 drifted row(s) covered by 2 new marker(s)
+   PASS: no manifest-touching commits since latest gated
+         manifest commit c6a079d557d3 -- provenance walk empty
+   PASS: frozen surface identical to committed manifest
+         (regen provenance verified)
+   (exit 0)
+
+-- checks: cargo check -p vmm_smoke --target
+   x86_64-unknown-none -- clean (14.24s).
+
+-- rustfmt +nightly-2026-09-02 --edition 2021
+   r_corr_w16_pf_delivery.rs -- clean (--check, zero edits
+   needed); pin tests re-green.
+
+-- US-ASCII: pin file + corr doc + review doc asserted in
+   corr_bookkeeping; sidecar authored US-ASCII.

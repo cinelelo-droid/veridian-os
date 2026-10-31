@@ -1,0 +1,124 @@
+rev-w24-init-progress evidence slices -- every needle re-derived
+from the committed carrier
+kernel/logs/w24-init-progress/carrier-release.host-smp1-m768.log
+sha256 57a9c52a19deda0725600b2cbf87caf7c4225e3588295946cae840afa7a0ee65
+340,188 lines (matches committed .cmd.txt iter1_log_sha256 +
+sidecar lines=340188 exit_status=0). Line numbers are 1-based.
+
+=== A. feed drain census (last occurrence of each marker) ======
+
+:340149 [vmm_smoke] w20 done: scq=52 script=52/52 rx_lines=0
+        prompt=0 ier=53 urd=587,5,2483,2,2,13706,925,3
+        uwd=13122,23,5,11,11,0,0,3 comx=6,6,6 rte4u=0 rte4m=1
+        (script=52/52 -- was frozen at 28/52 on the pre-fix tip)
+:340174 [vmm_smoke] w17r done: reqs=0 kbd=0 cf9=0 triple=0
+        commit=0 defer=0 refused=0 gen=0 pending=0 script=90/90
+        (script=90/90 -- was reqs=0 before)
+:340147 [vmm_smoke] w13 done: rx_delivered=583 rbr_reads=587 oe=0
+        irq_edges=1 inj4=0 armed=1
+:340050 [vmm_smoke] w15 park uart: ier=0x0x7 hold=56003 wire=0
+        dr=0 over=0 edges=1 claimed=1
+        (the new dump: wire EMPTY, receiver claimed, zero overruns)
+
+=== B. init persona (COM1 ordered subsequences; guest bytes are =
+===   interleaved on the shared UART -- subseq_of semantics,    =
+===   never verbatim-line claims) ===============================
+
+All of these verify True under the impl pin's exact com1_stream +
+subseq_of replication:
+  [tickprobe] begin
+  [tickprobe] j0=
+  [tickprobe] nsleep rc=0 dt_ms=
+  [tickprobe] poll rc=0 dt_ms=
+  [tickprobe] verdict jiffies=advancing sleeps=waking
+  [tickprobe] done
+  veridian-ldd guest: w19 rngprobe begin
+  [rngprobe] pci 00:04.0
+  [rngprobe] dd rc=
+  veridian-ldd guest: w19 rngprobe end
+  w16 pfprobe
+  w21 conprobe begin
+  w21 conprobe done
+  /init reached
+  bytes=64            (rngprobe's real 64-byte hwrng read)
+
+pid-1 shell at teardown (contiguous census line, NOT subseq):
+:340053 [vmm_smoke] w16 task pid=1 comm=0x68730x0 st=0x1 oncpu=0
+        stack=0xffffc9000000c000
+        (comm 0x6873 = "sh" little-endian -- pid 1 is the shell)
+
+=== C. staged commands execute + the bound's model side ========
+
+:340141 [vmm_smoke] w16 task pid=60 comm=0x64640x0 st=0x102
+        (dd, D-state -- never retires)
+:340142 [vmm_smoke] w16 task pid=61 comm=0x646f0x0 st=0x1
+        (od alive)
+:340066 [vmm_smoke] w16 task pid=2 comm=0x646461657268746b0x0
+        st=0x1  ("kthreadd" -- census is real task state)
+
+dd's bio, model side complete:
+:339815 [vmm_smoke] w14 irq inject addr=0xfee00000 data=0x25
+:339816 [vmm_smoke] w11 svc type=0 sector=0x0 bytes=16384
+        status=0 descs=4                     (svc'd clean)
+:339817 [vmm_smoke] w10 inject vec=0x25 exits=60025 ok=1
+        (MSI committed -- ok=1)
+:340051 [vmm_smoke] w21 blk ring ai=2 last=2 used=2 uev=1 af=0x0
+        eold=2 qv=0x1 md=0x25 mc=0x0 ma=0xfee00000 ab=0x465c800
+        ub=0x465c940 um=2 uf=0x0 ul=0x1001
+        (used.idx read back from guest memory = 2: the publish
+        reached the ring's guest-phys base ub=0x465c940; the
+        MSI-X entry md=0x25/mc=0x0/ma=0xfee00000 is unmasked and
+        matches the committed vector -- model did its side end
+        to end; nothing published is left unread by the MODEL)
+
+the residual, guest side only:
+:340049 [vmm_smoke] w15 park bound: 2048 polls without a
+        deliverable vector if=1
+:340166 [vmm_smoke] w23 rte: pend=0x0x0 irr=0x0x0
+        (LAPIC drained -- nothing pending to deliver)
+:340160 [vmm_smoke] w15 done: halt_entries=266 wake_deliveries=0
+        resumed_exits=265 park_polls=2313 slot_drains=265
+post-conprobe COM1 tail: exactly 1 byte (a newline) after the
+last "w21 conprobe done" -- under the pinned 64-byte bound; zero
+occurrences of w13-rx/w14-probe/w14-done/w20-alive/w20-done/
+w17-reboot/w17-rb-miss in the tail.
+
+=== D. blk queue + tick + regression legs =======================
+
+:340152 [vmm_smoke] w14 done: q_live=1 maps=1 bell=1 chains=2
+        empty=56317 in=2 out=0 flush=0 getid=0 other=0 rsec=40
+        wsec=0 ok=2 ioerr=0 irq=2 held=0 serr=0 rxq=232 dsc=8
+        reset=0            (chains=2 ok=2 ioerr=0)
+:340159 [vmm_smoke] w14 done: msi_delivered=9 msi_seen=35
+        latched=35 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+:340165 [vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=0 ipi=9
+        due=25315 wake=0 refl=467 out acc=0 mdrop=51 pend=0
+        filt=0 fires=25315 apolls=0
+        (fires=25315 real TSC-deadline ticks; vec30=0 wake=0 --
+        no fabricated wakes; tick machinery live at the bound,
+        so the park is not a no-jiffies wedge)
+:340170 [vmm_smoke] w17 blk done: cfg=209,28 io=21,34 dfeat=12
+        acc=4 st=14 dok=1 fok=2 qpgm=19 qen=1 vecw=4 isr=0
+        dcfg=2 bell=1
+:340171 [vmm_smoke] w17 rng done: cfg=192,28 io=18,34 dfeat=12
+        acc=4 st=13 dok=1 fok=2 qpgm=19 qen=1 vecw=4 isr=0
+        dcfg=2 bell=1
+:340169 [vmm_smoke] w15net done: cfg=211,28 io=30,50 ... dok=1
+:340172 [vmm_smoke] w22con done: present=1 st=15 bell=2 txk=1
+        rxk=1 txc=28 txb=35 rxc=1 rxb=26 used=29 rxst=26
+        rxpend=0 lines=2 serr=0 nrst=0
+:340190 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+        (terminal marker; cmd.txt iter1_terminal_marker=observed)
+
+=== E. provenance notes =========================================
+
+* The committed carrier predates the union merge: `w24 park:`
+  (w24-third-reset-bound's bound dump) has ZERO occurrences in
+  this log -- it ran on the feat tip where that dump did not
+  exist. The merged tip's bound block would print BOTH dumps
+  (see F-W24IP-REV-1: as merged, it does not compile at all).
+* `staging demand`: zero occurrences anywhere under
+  kernel/logs/w24-init-progress/ -- the loader denial line the
+  re-aim comment cites was never committed (F-W24IP-REV-3).
+* exits census: the last `exits=` print is 60068 (sidecar
+  records ~60,074 approximate; cmd.txt records exit_status=0).

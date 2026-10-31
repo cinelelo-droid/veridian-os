@@ -1,0 +1,3 @@
+37739:[vmm_smoke] w15 done: halt_entries=256 wake_deliveries=0 resumed_exits=255 park_polls=2048
+37740:[vmm_smoke] w15 done: kernel_hi=1 user_exits=958 init_exits=958 first_rip=0x40216f @exit=3908 last_rip=0x479363 exc_lines=16
+37741:[vmm_smoke] w16 done: pf_exits=232

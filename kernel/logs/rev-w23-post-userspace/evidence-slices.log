@@ -1,0 +1,152 @@
+=== rev-w23-post-userspace evidence slices ===
+
+-- BEFORE log sha256 + line count:
+c28b17456ba25291dc6d241c4e7273f71e3356370433a48c96ee13636e2d911b  kernel/logs/w23-second-pass/carrier-release.host-smp1-m768.log
+163433 kernel/logs/w23-second-pass/carrier-release.host-smp1-m768.log
+
+-- AFTER log sha256 + line count:
+da5c285b5a74166387e394cb8514ab42c7b4ae3e7355c54f5f6a476e66dc95e8  kernel/logs/w23-post-userspace/carrier-release.host-smp1-m768.log
+105258 kernel/logs/w23-post-userspace/carrier-release.host-smp1-m768.log
+
+-- sole 'w15 userspace' crossing print (BEFORE):
+44391:[vmm_smoke] w15 userspace: rip=0x40216f @exit=6073
+
+-- commit print + bound print (BEFORE):
+122529:[vmm_smoke] w17r reset req triple @exits=20611
+122531:[VM] SYS_VM_RESET gen=1 total=2 pend=0 head=0 code=0 tail=0 age=0 exc=1 pfq=1 hlt=0 backend=0 berr=0
+122532:[vmm_smoke] w17r reset commit n=1 @exits=20611 gen=1
+163253:[vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x49d890
+
+-- second banner + reboot flush anchors (BEFORE):
+15417:[guest] [    0.000000] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026
+125376:[guest] [    0.000000] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026
+121062:[guest] v/vda bs=512 skip=9 count=1|od -[  295.009197] reboot: Restarting system
+
+-- last pre-commit low-rip VM-exit :120560 and first post-commit decompressor exits :122543+:
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c15f000
+[HYP] VM-exit reason=0x0 qual=0x4dec60 rip=0x49d890 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] vmcs guest sregs: 40 door fields applied
+[HYP] VM-entry vmresume phys=0x2c15f000
+[HYP] VM-exit reason=0xa qual=0x0 rip=0xec37c9 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w10 icr v=0x0 n=0
+
+-- all 9 'w18 new nr=' sightings (all @exit <= 20222 < commit @20611):
+45152:[vmm_smoke] w18 new nr=59 ip=0x482b9d di=0x11637d60 si=0x11637ce8 dx=0x11637d38 r10=0x8 @exit=6194
+45570:[vmm_smoke] w18 new nr=1 ip=0x484107 di=0x1 si=0x11637ce0 dx=0x3c r10=0x51 @exit=6276
+86525:[vmm_smoke] w18 new nr=217 ip=0x404c8e di=0x3 si=0x7ffef49c6950 dx=0x1000 r10=0x1010 @exit=13858
+108134:[vmm_smoke] w18 new nr=56 ip=0x49e353 di=0x1200011 si=0x0 dx=0x0 r10=0x1cd744c0 @exit=17859
+108576:[vmm_smoke] w18 new nr=61 ip=0x483fc0 di=0xffffffffffffffff si=0x7fff0b704134 dx=0x0 r10=0x0 @exit=17945
+110359:[vmm_smoke] w18 new nr=16 ip=0x483055 di=0x3 si=0x8914 dx=0x7ffd1413ec30 r10=0x3ff3c1e8 @exit=18295
+110947:[vmm_smoke] w18 new nr=47 ip=0x49a231 di=0x3 si=0x7fff389e2218 dx=0x0 r10=0x2010 @exit=18410
+112109:[vmm_smoke] w18 new nr=44 ip=0x49a38f di=0x6 si=0x7ffe2b3766f0 dx=0x148 r10=0x0 @exit=18642
+120567:[vmm_smoke] w18 new nr=169 ip=0x4837a0 di=0xfffffffffee1dead si=0x28121969 dx=0x1234567 r10=0x0 @exit=20222
+
+-- nr=169 parked frame prints (BEFORE, both in bound census tail):
+163384:[vmm_smoke] w18 live nr=169 ip=0x4837a0 di=0xfffffffffee1dead si=0x28121969 dx=0x1234567 ax=0xffffffffffffffda hits=384
+163422:[vmm_smoke] w18 nr=169 seen=1 done=0 err=0
+163432:[vmm_smoke] w18 live nr=169 ip=0x4837a0 di=0xfffffffffee1dead si=0x28121969 dx=0x1234567 ax=0xffffffffffffffda hits=384
+
+-- stage + reset census (BEFORE):
+163386:[vmm_smoke] w4 run done: exits=28431 guest_bytes=5479 unsupported_msrs=0
+163411:[vmm_smoke] w17r done: reqs=1 kbd=0 cf9=0 triple=1 commit=1 defer=0 refused=0 gen=1 pending=0 script=0/90
+163412:[vmm_smoke] w19sb done: resets=1 stage=console exits=28431 scrubs=0
+
+-- w15/w18 census tails (BEFORE):
+163403:[vmm_smoke] w15 done: kernel_hi=1 user_exits=5054 init_exits=5054 first_rip=0x40216f @exit=6073 last_rip=0x49d890 exc_lines=16
+163414:[vmm_smoke] w18 done: samples=466 slots=7 ovf=0
+
+-- task census at the bound (BEFORE): first task + pid1 ptregs + vec30:
+163255:[vmm_smoke] w15 pid1: not found in task list
+163256:[vmm_smoke] w16 tasks head=0xffff888003dcb2e8
+163257:[vmm_smoke] w16 task pid=1 comm=0x2f726570706177730x30 st=0x102 oncpu=0 stack=0xffffc9000000c000
+163258:[vmm_smoke] w16 pid1 ptregs cs=0x1f0f ip=0x0 usp=0x0
+163406:[vmm_smoke] w16intx done: io_raise=14 io_out=0 io_dlv=0 pic_raise=1 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=43 defer=15 entered=4155 lapic_eoi=0 iir_rd=517 deassert=1 noirq=24 wake=4 credit=3
+
+-- 'No irq handler for 0.48' count (BEFORE):
+22
+
+-- AFTER log: sole crossing + bound absence + stall census:
+41024:[vmm_smoke] w15 userspace: rip=0x40216f @exit=5394
+0
+34825:[vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 dsc=0 reset=0
+34857:[vmm_smoke] w20 done: scq=0 script=0/52 rx_lines=0 prompt=0 ier=26 urd=1,4,1,2,1,1035,0,3 uwd=1037,8,4,8,3,0,0,3 comx=0,0,0 rte4u=0 rte4m=1
+41927:[vmm_smoke] w13 script armed n=1
+105216:[vmm_smoke] w4 run done: exits=17250 guest_bytes=3548 unsupported_msrs=0
+105222:[vmm_smoke] w20 done: scq=28 script=28/52 rx_lines=0 prompt=0 ier=45 urd=461,5,462,2,2,4009,460,3 uwd=3551,15,5,11,11,0,0,3 comx=6,6,6 rte4u=0 rte4m=1
+105225:[vmm_smoke] w14 done: q_live=1 maps=1 bell=1 chains=2 empty=14132 in=2 out=0 flush=0 getid=0 other=0 rsec=40 wsec=0 ok=2 ioerr=0 irq=2 held=0 serr=0 rxq=232 dsc=8 reset=0
+105236:[vmm_smoke] w16intx done: io_raise=54 io_out=0 io_dlv=0 pic_raise=54 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=0 defer=0 entered=4118 lapic_eoi=0 iir_rd=462 deassert=1 noirq=2 wake=0 credit=19
+105237:[vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=0 ipi=4 due=5036 wake=0 refl=405 out acc=0 mdrop=53 pend=0 filt=0
+105244:[vmm_smoke] w17r done: reqs=0 kbd=0 cf9=0 triple=0 commit=0 defer=0 refused=0 gen=0 pending=0 script=0/90
+105245:[vmm_smoke] w19sb done: resets=0 stage=none exits=17250 scrubs=0
+
+-- AFTER blk-pacing evidence:
+34825:[vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 dsc=0 reset=0
+39770:[vmm_smoke] w11 svc type=0 sector=0x0 bytes=4096 status=0 descs=4
+104896:[vmm_smoke] w11 svc type=0 sector=0x0 bytes=16384 status=0 descs=4
+105141:[vmm_smoke] w16 task pid=2 comm=0x646461657268746b0x0 st=0x1 oncpu=0 stack=0xffffc90000014000
+105214:[vmm_smoke] w16 task pid=55 comm=0x64640x0 st=0x102 oncpu=0 stack=0xffffc90000190000
+105225:[vmm_smoke] w14 done: q_live=1 maps=1 bell=1 chains=2 empty=14132 in=2 out=0 flush=0 getid=0 other=0 rsec=40 wsec=0 ok=2 ioerr=0 irq=2 held=0 serr=0 rxq=232 dsc=8 reset=0
+
+-- AFTER cmd.txt iter record:
+7:iteration=1 of 1
+15:iter1_log_sha256=da5c285b5a74166387e394cb8514ab42c7b4ae3e7355c54f5f6a476e66dc95e8
+
+=== re-derived 8192-exit decomposition (python census over the
+BEFORE carrier's own [HYP] VM-exit lines; kernel-rip =
+rip >= 0xffff800000000000) ===
+
+streak window: kernel-rip exits in (line 120560, line 163253]
+  line 120560 = last pre-commit low-rip (CPL3) exit, boot-1
+  line 122532 = 'w17r reset commit n=1 @exits=20611 gen=1'
+  line 125376 = second 'Linux version 7.1.13' banner
+  line 163253 = 'w15 post-userspace bound: 8192 kernel exits'
+
+  tail kernel-rip exits (120560,125376]:  926
+  boot-2 kernel-rip exits (125376,163253]: 7266
+  TOTAL:                                8192  EXACT
+
+  low-rip exits inside the window (post-commit decompressor
+  :122543-:122646, kernel_hi cleared by the commit reset so the
+  streak counter skips them): 18 -- counted in NEITHER figure.
+
+  all-exit cross-check: [120560,125376] inclusive = 945
+  (= 926 kernel + 18 post-commit low-rip + 1 boundary CPL3) --
+  the doc's '945' figure belongs to THIS window, while its
+  stated anchor '(the log lines between the reboot: Restarting
+  system flush :121062 and the second banner :125376)'
+  measures 846 exits.  See F-W23PU-REV-2.
+
+boot-2 reason buckets (verified byte-exact):
+  reason=0x1e I/O    : 4242   (earlycon 0x3f8/3fd/3f9/3fc:
+                               1147+1155+42+9 = 2353;
+                               PCI cfg 0xcf8/cfc/cfe/cfd/cff:
+                               837+643+130+31+29 = 1670;
+                               RTC 0x70/71: 36+36 = 72;
+                               virtio 0x1814/1014/1816/1016:
+                               12+11+7+7 = 37)
+  reason=0x20 WRMSR  : 1393   ('w8 msr w0x6e0' prints: 1388)
+  reason=0x0c HLT    : 1266   (ALL at rip=0xffffffff822b56ce)
+  reason=0x30 EPT    : 236
+  reason=0x0a CPUID  : 103
+  reason=0x1f RDMSR  : 24
+  reason=0x00 exc    : 2
+  total              : 7266
+
+leg-exits counter vs VM-exit-log-line calibration: +32
+(commit @exits=20611 is the 20579th VM-exit line; bound at
+leg exits=28431 is the 28399th).
+
+AFTER log (this lane's tip carrier, sha256 da5c285b...):
+  'w15 userspace' prints: 1 (boot-1 only, @exit=5394 :41024)
+  'post-userspace bound' prints: 0
+  w17r done: reqs=0 ... commit=0 gen=0 ... script=0/90
+  w19sb done: resets=0 stage=none exits=17250
+  w20 done: scq=28 script=28/52 (feed frozen mid-script)
+  w14 done: chains=2 wsec=0 (dd pipeline starved)
+  w11 svc type=0: only 2 (probe :39770, late :104896)
+  w16 task pid=55 comm=0x6464 ('dd') st=0x102 oncpu=0
+  w16intx done: vec30=0 | w23 done: mdrop=53 (irq-storm fix live)
+  w4 run done: exits=17250

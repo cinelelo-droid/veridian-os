@@ -1,0 +1,123 @@
+# rev-w25-inotify source audit -- hostile re-derivation
+# audited: tools/linux-guest/src/w25-inotify-init.c + tools/linux-guest/src/w25-inotify-uart.h + tools/linux-guest/pack-w25-inotify-initramfs.sh + vmm_smoke/src/linux_leg.rs + init/src/loader.rs + kernel/tests/r01a-host/src/r_w25_inotify.rs
+
+## door header (w25-inotify-uart.h)
+42-48: nrs verified against x86_64 /usr/include/asm/unistd_64.h:
+       rename 82, mkdir 83, unlink 87, chmod 90,
+       inotify_add_watch 254, inotify_rm_watch 255,
+       inotify_init1 294   # ALL CORRECT (epoll lane's nr-213
+                           # defect NOT repeated: 294 is the
+                           # real inotify_init1-with-flags nr)
+50:   #define W25_O_CREAT      00000100   # octal, correct
+52-53: IN_NONBLOCK 0x00000800 / IN_CLOEXEC 0x00080000   # correct
+55-62: IN_* constants 0x02/0x04/0x40/0x80/0x100/0x200/
+       0x40000000/0x8000                              # all correct
+64:   W25_IN_WATCH_MASK 0x000083c6 = MODIFY|ATTRIB|MOVED_FROM|
+       MOVED_TO|CREATE|DELETE|IGNORED                  # correct
+17-34: comment block accurate (record layout {wd s32, mask u32,
+       cookie u32, len u32, name[len]}, +16+len stride, NONBLOCK
+       -EAGAIN drain, MOVED pair sharing one nonzero cookie)
+
+## persona: drain machinery (w25-inotify-init.c)
+126-136: struct in_acc { n, rc, ev1, ev2, ck1, ck2, nm1[16],
+         nm2[16] } -- mask/cookie/name for the FIRST TWO records;
+         comment is honest: "(mask, cookie, name) verbatim".
+         NO wd field, NO len field      [F-W25IN-REV-4]
+138-150: in_nmcpy -- name copy bounded by min(len, NUL, 15)
+155-189: in_drain -- read loop, off += 16 + ev->len stride;
+         captures ev->mask/ev->cookie/ev->name (len-bounded)
+         for records 0 and 1; counts all records in a->n;
+         terminal read rc (-EAGAIN) in a->rc.
+         ev->wd NEVER READ                [F-W25IN-REV-4]
+209-217: in_nm_eq -- byte-exact name compare
+
+## persona: stage chain (w25-inotify-init.c)
+235-246: init mark prints unconditionally (pid=1 ppid=0);
+         NO `init fail` mark exists         [F-W25IN-REV-3]
+243-255: pw = in_wait_blk() -> `pw tries=0`; fail mark :249
+257-269: mnt = mount /dev/vda1 /tmp ext4 -> `mnt rc=0 dev=vda1
+         fstype=ext4`; fail mark :264
+271-279: mkd = mkdir /tmp/w25in 0755 -> `mkd rc=0`; fail :277
+282-290: ino = inotify_init1(NONBLOCK|CLOEXEC) -> `ino fd=3`;
+         fail :288
+292-303: adw = add_watch(ifd, /tmp/w25in, 0x83c6) -> `adw wd=1
+         mask=000083c6`; fail :301. mask field echoes the
+         REQUESTED constant, not kernel-stored -- waived.
+305-313: cre: open w25ina O_WRONLY|O_CREAT -> drain ->
+         cre_ok = n==1 && ev1==IN_CREATE && nm_eq(nm1,"w25ina")
+         (name bound)
+315-326: mod: open O_WRONLY + write "x" -> nwr==1 gated; drain
+         -> mod_ok = nwr==1 && n==1 && ev1==IN_MODIFY;
+         nm PRINTED but NOT bound              [F-W25IN-REV-4]
+328-332: att: chmod 0600 -> crc gated; att_ok = crc==0 && n==1
+         && ev1==IN_ATTRIB; nm printed, not bound [F-4]
+334-355: mov: rename w25ina->w25inb -> eq = n==2 && ck1!=0 &&
+         ck1==ck2; mov_ok = rrc==0 && eq && ev1==MOVED_FROM &&
+         ev2==MOVED_TO && nm_eq(nm1,"w25ina") && nm_eq(nm2,
+         "w25inb") -- cookie pairing + both names genuinely
+         bound. Carrier: ck=00000001 eq=1.
+357-362: del: unlink w25inb -> del_ok = urc==0 && n==1 &&
+         ev1==IN_DELETE && nm_eq(nm1,"w25inb") (name bound)
+364-371: ega: bare read on drained NONBLOCK queue -> -EAGAIN
+373-384: rmw: inotify_rm_watch -> rmc==0 && n==1 &&
+         ev1==IN_IGNORED (0x8000)
+386-398: sup: open w25inc O_CREAT after watch gone -> read
+         still -EAGAIN: suppression real
+401-431: all aggregate: every field a recorded rc/ok bit
+440-461: _start naked asm: endbr64 + andq $-16 %rsp parity +
+         exit via syscall 231 (exit_group) -- correct
+         entry-parity handling (w25-fd vec=0xd lesson)
+
+## pack script (pack-w25-inotify-initramfs.sh)
+11-12,47-48: header comment claims "byte-deterministic"
+         ext2 volume                                 [F-1]
+45:   CFLAGS -static -nostdlib -ffreestanding
+         -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra
+         -- init rebuild sha256 cdd6642591... matches sidecar
+54-56: E2FSPROGS_FAKE_TIME=0 mke2fs -t ext2 -b 1024 -N 16
+         -O none -L W25IN -U 00000000-...-f7 -F "$fs_img" 128K
+         [F-W25IN-REV-1: =0 is FALSY -> wall-clock inode
+          timestamps; s_hash_seed (16B @ sb+0xEC) always
+          randomized; two same-box repacks differ 30 bytes --
+          af649697... vs c4909a69... -- "byte-deterministic"
+          disproven. Recorded initramfs 302eeb378a... is a
+          one-draw value. Same claim rides fifo/fileio/flock/
+          fmmap pack scripts -- shared class, out of scope.]
+58+:  newc cpio emitted by inline python3 (070701 entries:
+         /init + /dev nodes + /proc + /tmp + disk.img member)
+
+## leg census (vmm_smoke/src/linux_leg.rs)
+12270-12284: 15 counters w25in_{ini,pw,mnt,mkd,ino,adw,cre,mod,
+         att,mov,del,ega,rmw,sup,all}
+15162-15217: THR arm: 15 stage needles + SIX
+         !contains("<stage> fail") exclusions
+         (init/pw/mnt/mkd/ino/adw) -- init guard is dead
+         (no `w25in init fail` mark exists)   [F-W25IN-REV-3]
+19250-19305: tail-flush mirror: same 15 + same six exclusions
+20553:    the single `w25in done:` print, strictly after
+         `w25fp done: ini=` (:114263 in carrier)
+
+## loader + impl pin
+loader.rs: `limit: 4036`, provenance chain "Re-aim
+         (w25-inotify union, FEATURED re-measure): 131 PT_LOAD
+         pages (106+14+11) + 16 stack + DDENV = demand 148,
+         band 3888..4036 inside fence headroom 4036..4096"
+lib.rs :13649: "init/src/loader.rs" => 5_260
+r_w25_inotify.rs: 8 impl tests present
+
+## sidecar + doc + TRACK-U
+sidecar :141 records `--timeout 3600` vs carrier .cmd.txt
+         `timeout_s=300` (runner default at
+         tools/run-w3-linux-guest-r2.sh:46, recorded :455;
+         siblings record 3600)                     [F-2]
+sidecar :154 "abort-capable stages (init/pw/mnt/mkd/ino/adw)"
+         -- six names, init not abort-capable       [F-3]
+doc :6 "every event the fs layer posts is drained and
+         verified" + :21 "{wd, mask, cookie, len, name}" --
+         overbroad (wd never read; len only bounds name copy;
+         cookie gated only on mov; mod/att names ungated)
+                                                     [F-4]
+doc :75-76 "the five abort-capable stages carry `<stage> fail`
+         exclusions" -- six guards exist             [F-3]
+TRACK-U `| w25-inotify |`: "abort-capable stages incl. init"
+         + "byte-deterministic disk.img"             [F-1, F-3]

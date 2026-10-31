@@ -1,0 +1,35 @@
+=== rev-w25-ptrace evidence slices (cut at tip dba411232, carrier kernel/logs/w25-ptrace/carrier-release.host-smp1-m768.log sha256 0fd6d0c30e34159304f831d5f4837d28258492c2a6654af6272e38ea30ea1be3, 122146 lines) ===
+
+--- hush chain (uncounted w25nz) ---
+[guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w
+[guest] ver1idian-ldd guest: w25nz echo-off rc=0
+[guest] veridian-ldd guest: w25nz mounts=0
+
+--- 18 counted marks at own lines ---
+46625:[guest] veridian-ldd guest: w25pt init pid=1 ppid=0
+48891:[guest] veridian-ldd guest: w25px tme rc=0 a=0x0000000000405000 v=0x50ba5ec0ffee1122
+50464:[guest] veridian-ldd guest: w25pt tme st=0000137f sig=19 ok=1
+52688:[guest] veridian-ldd guest: w25pt pek a=0x0000000000405000 v=0x50ba5ec0ffee1122 ok=1
+55551:[guest] veridian-ldd guest: w25pt pok a=0x0000000000405000 w=0xdead5eedc0de7744 rb=0xdead5eedc0de7744 ok=1
+58088:[guest] veridian-ldd guest: w25pt grg rip=0x00000000004014f2 orx=62 cs=0x0000000000000033 ok=1
+59249:[guest] veridian-ldd guest: w25pt cnt rc=0 ok=1
+60758:[guest] veridian-ldd guest: w25pt xit st=00000700 xst=7 ok=1
+62395:[guest] veridian-ldd guest: w25pt obs v=0xdead5eedc0de7744 ok=1
+63579:[guest] veridian-ldd guest: w25pt esx rc=-3 ok=1
+64841:[guest] veridian-ldd guest: w25px lup pid=47 it=50
+66593:[guest] veridian-ldd guest: w25pt att rc=0 st=0000137f sig=19 ok=1
+68285:[guest] veridian-ldd guest: w25pt stp rc=0 st=0000057f sig=5 ok=1
+69415:[guest] veridian-ldd guest: w25pt rat rc=0 ok=1
+71758:[guest] veridian-ldd guest: w25pt dtc rc=0 st=00000600 xst=6 ok=1
+72941:[guest] veridian-ldd guest: w25pt esr rc=-3 ok=1
+74123:[guest] veridian-ldd guest: w25pt epm rc=-1 ok=1
+77551:[guest] veridian-ldd guest: w25pt all tme=1 pek=1 pok=1 grg=1 cnt=1 xit=1 obs=1 esx=1 att=1 stp=1 rat=1 dtc=1 esr=1 epm=1 ok=1
+
+--- census + teardown ---
+[vmm_smoke] w25pt done: ini=1 tme=1 pek=1 pok=1 grg=1 cnt=1 xit=1 obs=1 esx=1 att=1 stp=1 rat=1 dtc=1 esr=1 epm=1 all=1 xtm=1 xlp=1
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+--- zero fail marks ---
+0
+--- panic/oops/BUG/vec=0xd ---
+0

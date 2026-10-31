@@ -1,0 +1,90 @@
+running 15 tests
+test r_deep_interrupt_audit::tests::green_audit_bookkeeping_and_ascii ... ok
+test r_deep_interrupt_audit::tests::green_drain_and_serialization_source_contracts ... ok
+test r_deep_interrupt_audit::tests::green_exception_priority_and_pending_preservation ... ok
+
+thread 'r_deep_interrupt_audit::tests::defect_da6_reset_discards_prior_epoch_delivery_state' (247805) panicked at src/r_deep_interrupt_audit.rs:108:9:
+reset_epoch:
+
+
+thread 'main' (247847) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:937:13:
+reset epoch 1 retained vector 48 from epoch 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'r_deep_interrupt_audit::tests::defect_da5_ninth_drop_is_census_visible' (247804) panicked at src/r_deep_interrupt_audit.rs:108:9:
+drop_log:
+
+
+thread 'main' (247843) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:925:13:
+assertion `left == right` failed: every lost vector must leave census evidence including ninth drop
+  left: 8
+ right: 9
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+thread 'r_deep_interrupt_audit::tests::defect_da3_halt_swallow_preserves_active_nmi_block' (247802) panicked at src/r_deep_interrupt_audit.rs:108:9:
+nmi_shadow:
+
+
+thread 'main' (247846) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:910:13:
+NMI handler HLT has not executed IRET: nested NMI must remain blocked
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+test r_deep_interrupt_audit::tests::green_all_interruptibility_masks_and_both_relatch_surfaces ...
+thread 'r_deep_interrupt_audit::tests::defect_da1_older_tail_cannot_starve_behind_new_commits' (247800) panicked at src/r_deep_interrupt_audit.rs:108:9:
+starvation:
+
+
+thread 'main' (247844) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:896:13:
+older deliverable 48 starved through 64 fresh 49 commits; stable repeat cycle
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+ok
+
+thread 'r_deep_interrupt_audit::tests::defect_da2_running_defer_preserves_tail_fifo' (247801) panicked at src/r_deep_interrupt_audit.rs:108:9:
+fifo:
+
+
+thread 'main' (247845) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:901:13:
+assertion `left == right` failed: blocked retry must retain FIFO head
+  left: Some(49)
+ right: Some(48)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+test r_deep_interrupt_audit::tests::defect_da5_ninth_drop_is_census_visible ... FAILED
+test r_deep_interrupt_audit::tests::defect_da3_halt_swallow_preserves_active_nmi_block ... FAILED
+test r_deep_interrupt_audit::tests::defect_da2_running_defer_preserves_tail_fifo ... FAILED
+test r_deep_interrupt_audit::tests::defect_da6_reset_discards_prior_epoch_delivery_state ... FAILED
+test r_deep_interrupt_audit::tests::defect_da1_older_tail_cannot_starve_behind_new_commits ... FAILED
+test r_deep_interrupt_audit::tests::green_exhaustive_door_admission_and_refusal ... ok
+
+thread 'r_deep_interrupt_audit::tests::defect_da4_reflection_is_local_to_faulting_vcpu' (247803) panicked at src/r_deep_interrupt_audit.rs:108:9:
+reflect_target:
+
+
+thread 'main' (247848) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:917:13:
+#PF reflected from CPU0 must not inject a code-free #PF on CPU1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+test r_deep_interrupt_audit::tests::green_logical_ownership_and_exclusive_defer_relatch ... ok
+test r_deep_interrupt_audit::tests::green_modelonly_vmx_commit_symmetry ... ok
+test r_deep_interrupt_audit::tests::defect_da4_reflection_is_local_to_faulting_vcpu ... FAILED
+test r_deep_interrupt_audit::tests::green_slot_age_bound_and_tail_repromotion ... ok
+graph closure: 3518 canonical states; 844212 transitions; 8 occupancy cells; tail lengths 0..4
+test r_deep_interrupt_audit::tests::green_reachable_symbolic_graph_closure ... ok
+
+failures:
+
+failures:
+    r_deep_interrupt_audit::tests::defect_da1_older_tail_cannot_starve_behind_new_commits
+    r_deep_interrupt_audit::tests::defect_da2_running_defer_preserves_tail_fifo
+    r_deep_interrupt_audit::tests::defect_da3_halt_swallow_preserves_active_nmi_block
+    r_deep_interrupt_audit::tests::defect_da4_reflection_is_local_to_faulting_vcpu
+    r_deep_interrupt_audit::tests::defect_da5_ninth_drop_is_census_visible
+    r_deep_interrupt_audit::tests::defect_da6_reset_discards_prior_epoch_delivery_state
+
+test result: FAILED. 9 passed; 6 failed; 0 ignored; 0 measured; 9026 filtered out; finished in 1.64s
+
+error: test failed, to rerun pass `--lib`

@@ -1,0 +1,270 @@
+# w25-signalfd -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 4a61d37da (merge tip)
+BRANCH:    feat/w25-signalfd
+LANE:      w25-signalfd
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-signalfd/carrier-release.host-smp1-m768.log
+          (the first hush mark `w25qz printk-mute rc=...` was
+          LOST on the early wire and the second arrived as
+          `ver1idian-ldd` -- the uncounted `w25qz` prefix exists
+          for exactly this class; every counted `w25sf` mark
+          landed intact. Same class as the sibling lanes'
+          early-wire loss.)
+  :44346  [guest] ver1idian-ldd guest: w25qz echo-off rc=0
+  :45335  [guest] veridian-ldd guest: w25qz mounts=0
+  :46615  [guest] veridian-ldd guest: w25sf init pid=1 ppid=0
+  :47634  [guest] veridian-ldd guest: w25sf sbk rc=0
+  :48817  [guest] veridian-ldd guest: w25sf ins rc=0 rc2=0
+  :49978  [guest] veridian-ldd guest: w25sf sfd fd=3 rc=1
+  :51183  [guest] veridian-ldd guest: w25sf ega rc=-11 ok=1
+  :52485  [guest] veridian-ldd guest: w25sf pl0 rc=0 ev=0 ok=1
+  :53505  [guest] veridian-ldd guest: w25sf kil rc=0
+  :54807  [guest] veridian-ldd guest: w25sf pl1 rc=1 ev=1 ok=1
+  :57008  [guest] veridian-ldd guest: w25sf srd n=128 sig=10 cd=0 pid=1 uid=0 err=0 zt=1 ok=1
+  :58495  [guest] veridian-ldd guest: w25sf msk rc=3 r1=-11 p1=0 ok=1
+  :60176  [guest] veridian-ldd guest: w25sf ms2 p2=1 sig=12 cd=0 pid=1 ok=1
+  :61825  [guest] veridian-ldd guest: w25sf unb d0=0 d1=1 sg=10 cd=0 ok=1
+  :64733  [guest] veridian-ldd guest: w25sf all sbk=1 ins=1 sfd=1 ega=1 pl0=1 kil=1 pl1=1 srd=1 msk=1 ms2=1 unb=1 ok=1
+  :109330 [vmm_smoke] w25sf done: ini=1 sbk=1 ins=1 sfd=1 ega=1 pl0=1 kil=1 pl1=1 srd=1 msk=1 ms2=1 unb=1 all=1
+  :109337 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 7905ff064ccdb925b88910880f1c1a66ba1e77caae84c2d238646c1a28145177
+  lines: 109,337 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci "BUG" over the
+  whole log: 3 hits, all `[TIMER DEBUG] cpu=0 tick=` substring
+  noise at :208/:210/:212 -- zero real BUG reports; ZERO
+  vec=0xd records). The runner record
+  reads `iteration 1 terminal_marker=observed sha256=7905ff06...`
+  and `overall terminal-marker misses=0`.
+
+  what each counted mark proves:
+    init = persona up as pid 1 (ppid 0) on the guest.
+    sbk  = rt_sigprocmask(SIG_BLOCK, {USR1|USR2}, sigsetsize 8)
+           rc=0 -- both probe signals blocked so every raise
+           below pends instead of delivering.
+    ins  = rt_sigaction on USR1 and USR2 both rc=0: the
+           never-run SA_SIGINFO|SA_RESTORER handlers (pid 1 is
+           SIGNAL_UNKILLABLE -- a SIG_DFL USRn is dropped at
+           send time, so the installs are what keep the raises
+           queueable; SA_RESTORER points the sigframe return at
+           the persona's own naked rt_sigreturn stub).
+    sfd  = signalfd4(-1, {USR1}, SFD_NONBLOCK|SFD_CLOEXEC,
+           sizemask 8) minted fd=3.
+    ega  = read(2) on the EMPTY signalfd -> -11 (-EAGAIN) --
+           the empty-queue edge.
+    pl0  = poll({sfd,POLLIN}, 0 timeout) -> rc=0, revents=0 --
+           no pending in-mask signal, the fd is not readable.
+    kil  = kill(getpid(), SIGUSR1) rc=0 -- the probe queued.
+    pl1  = poll -> rc=1, revents=POLLIN -- a pending in-mask
+           signal makes the fd readable.
+    srd  = read -> n=128, the full signalfd_siginfo:
+           ssi_signo=10 (USR1), ssi_errno=0, ssi_code=0
+           (SI_USER -- kill origin), ssi_pid=1 (self), ssi_uid=0,
+           zt=1 (bytes 20..127 all zero -- kill fills nothing
+           past ssi_uid). The read DEQUEUED the pending record.
+    msk  = signalfd4(sfd, {USR2}, 0) on the live fd returned
+           rc=3 -- the SAME fd (the update path replaces the
+           descriptor's mask); a fresh kill(USR1) then pends
+           out-of-mask: read -> r1=-11 (-EAGAIN) and poll ->
+           p1=0 -- queued but invisible to the fd.
+    ms2  = kill(USR2) inside the new mask: poll p2=1|POLLIN and
+           the read returns sig=12 (USR2), cd=0 (SI_USER),
+           pid=1 -- mask replacement is live, not cosmetic.
+    unb  = rt_sigprocmask(SIG_UNBLOCK, both) rc=0: the
+           still-pending second USR1 delivered to the handler --
+           d0=0 before, d1=1 after, si_signo=10 (sg=10),
+           si_code=0 (cd=0). Exactly one delivery: had the fd's
+           first read not dequeued USR1 #1, the ledger would
+           have shown d1=2.
+    all  = every per-stage verdict 1 (each derives from a
+           recorded rc/fd/sig/code/count field, not a restated
+           claim).
+  wire order on the single COM1 wire IS the causal proof
+  (single-process persona -- call order is emission order):
+  init < sbk < ins < sfd < ega < pl0 < kil < pl1 < srd < msk <
+  ms2 < unb < all < census.
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-sigfd-init.c -- /init persona: hush (w25qz marks,
+                        uncounted), rt_sigprocmask SIG_BLOCK
+                        both probes, never-run SA_SIGINFO|
+                        SA_RESTORER installs, signalfd4 create,
+                        empty-queue -EAGAIN read + poll 0,
+                        kill->poll 1|POLLIN, the 128-byte
+                        signalfd_siginfo deep decode (signo/
+                        errno/code/pid/uid + zero tail), the
+                        live signalfd4 mask replacement {USR1}
+                        -> {USR2} (same fd), the out-of-mask
+                        USR1 -EAGAIN + poll 0, the in-mask USR2
+                        record, SIG_UNBLOCK delivering exactly
+                        the masked-out pending USR1, `w25sf all`
+                        aggregate, park. _start is a naked asm
+                        entry (the w25-fd `vec=0xd` lesson: a
+                        plain-C _start misaligns SSE stack ops).
+  src/w25-sigfd-uart.h -- the lane-local door: poll 7,
+                        rt_sigaction 13, rt_sigprocmask 14,
+                        kill 62, signalfd4 289 (kernel arg order
+                        (fd, mask, sizemask, flags) -- sizemask
+                        BEFORE flags; fd=-1 creates, live fd
+                        replaces mask); POLLIN 0x0001;
+                        SFD_NONBLOCK 0x800 / SFD_CLOEXEC 0x80000;
+                        EAGAIN 11; SIG_BLOCK 0 / SIG_UNBLOCK 1;
+                        SIGUSR1 10 / SIGUSR2 12; SA_SIGINFO /
+                        SA_RESTORER; struct w25_pollfd (8 bytes,
+                        fd@0 events@4 revents@6); W25_SIGBIT
+                        single-word mask; the rt_sigaction
+                        wrapper passes sigsetsize 8; includes
+                        the shared w25-proc-uart.h door
+                        byte-identical (read 0, write 1, open 2,
+                        nanosleep 35, getpid 39, pause 34,
+                        mount 165, exit_group 231).
+  pack-w25-sigfd-initramfs.sh -- -nostdlib -static gcc build +
+                        newc cpio packer (init, dev/console,
+                        dev/null, dev/ttyS0). No disk.img member:
+                        a signalfd is a pure IPC anon inode with
+                        no filesystem view to mount.
+  persona binary: 10920 bytes (-Os freestanding no-pie), init
+  sha256 f528a262157f0e7c70aba1ad10c11b704e48dd370e5577d73bc0c63a629e75ff
+  -- inside the payload window shared with the bzImage.
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it)
+  sudo -n chmod o+rw /dev/kvm  # one-time per boot (already 0666)
+  tools/linux-guest/pack-w25-sigfd-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root <RUN-ROOT> \
+    --log kernel/logs/w25-signalfd/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the buildroot linux 7.1.13 image; initramfs overlaid with
+  the packed persona (init sha256
+  f528a262157f0e7c70aba1ad10c11b704e48dd370e5577d73bc0c63a629e75ff,
+  initramfs sha256
+  d63607783d0924c7cd19bd8e7adb6b4222d12cc3300d432011ffd1c8f212b544).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: thirteen counters decl'd after the w25mq block;
+  counted in the THR-fed uart line arm AND the tail-flush
+  mirror; `sbk`/`ins`/`sfd`/`kil` are the abort-capable stages
+  and exclude their `<stage> fail` marks in both sites;
+  teardown prints "w25sf done: ini= sbk= ins= sfd= ega= pl0=
+  kil= pl1= srd= msk= ms2= unb= all=" strictly after the w25mq
+  block. The served sibling censuses stay byte-identical in
+  shape; the `w25sf` prefix is lane-unique (collision-checked
+  at authoring, repo-wide grep); `w25qz` is shared with the
+  w25-posix-mq persona's own hush marks (emit sites in
+  `w25-mq-init.c` -- the prefix exists as the uncounted
+  garble-tolerant hush channel both lanes ride).
+
+FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
+  F-W25FP-REV-3 disclosure): the union leg's staged-script
+  machinery fired inside this run -- `w24 m fed gen=0 @exits=1`
+  at :9509 and `w25fp fed gen=0 @exits=18148` at :107316, and
+  the censuses report stq=250 on `w25fp done: img=` (:109318)
+  and stq=14 on `w25fm done:` (:109319): 264 bytes of sibling
+  lanes' staged commands paced onto this guest's COM1 RX. Inert
+  by construction: the persona opens /dev/ttyS0 only for the
+  ECHO-off ioctl and never reads the console, so the staged
+  bytes sat unread to teardown -- exactly the fifo carrier's
+  shape (its `fed` marker + stq counts).
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console`: PASS -- the ELF
+    the stage_span re-aim measured (agent.ld-linked RUSTFLAGS
+    form; Finished `release` profile in 24.45s).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra
+    tools/linux-guest/src/w25-sigfd-init.c`: clean -- zero
+    errors/warnings on the touched .c (the shared door's
+    pre-existing unused-helper set is the only -Wextra noise
+    class; zero lane-local warnings).
+  * `rustfmt --edition 2021 kernel/tests/r01a-host/src/
+    r_w25_signalfd.rs`: clean (authored file formatted; no
+    workspace-wide fmt run -- the r01a-host convention).
+  * US-ASCII: `grep -qP '[^\x00-\x7F]'` over every authored file
+    -- CLEAN on all (w25-sigfd-init.c, w25-sigfd-uart.h,
+    pack-w25-sigfd-initramfs.sh, W25_SIGNALFD.md,
+    r_w25_signalfd.rs, and zero non-ASCII bytes in this lane's
+    added lines of linux_leg.rs / lib.rs / loader.rs /
+    TRACK-U / .gitignore -- those files carry pre-existing
+    non-ASCII in older provenance comments at tip).
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    thirteen w25sf census arms + `w25sf done` print fit inside
+    the union ELF's first PT_LOAD page as built. Re-measured on
+    the lane-tip tree (agent.ld-linked, --features
+    w22-virtio-console): 133 PT_LOAD pages (108+14+11) + 16
+    stack + DDENV = demand 150. `init/src/loader.rs` limit
+    4038 HELD, band 3888..4038 inside fence headroom
+    4038..4096; provenance segment appended inside the limit
+    line's comment chain (+0 loader lines -- lib.rs arm
+    5_260 held on live recount).
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * host pin suite (paired comm diff vs merge-tip worktree):
+    verbatim tails + classified reds in the second-pass
+    section below.
+
+SECOND PASS (post-commit clean tree @ 58236f94d):
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 10255 passed; 736 failed; 19 ignored; 0 measured; 0 filtered out; finished in 50.99s`
+  base (merge-tip worktree 4a61d37da): BASE verbatim tail:
+    `test result: FAILED. 10271 passed; 712 failed; 19 ignored; 0 measured; 0 filtered out; finished in 92.96s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 24 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope/record pins x24 (n-AM24-5 class:
+      corr_scope_*/zero_production_bytes/
+      zero_unowned_production_bytes/impl_scope_zero_production/
+      lane_scope_is_evidence_only/bookkeeping literals --
+      these pins assert the merge-tip delta surface and go red
+      on the next lane's arrival by design; the healing pass
+      is the successor's):
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_file_mmap::impl_scope_zero_production
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - ZERO superseded stage_span literal pins (this lane's
+      FEATURED re-measure HELD the band at demand 150 /
+      limit 4038 -- no older literal was superseded).
+    - ZERO defect-residual pins tripped.
+  own pins: r_w25_signalfd x8 all green on the head run.
