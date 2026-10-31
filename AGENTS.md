@@ -5,6 +5,35 @@ alterar, rever ou integrar trabalho neste repositório.** O pedido atual do
 utilizador determina o âmbito da execução. Um pedido documental mantém esse
 âmbito; esta lista não inicia desenvolvimento contínuo nem lança subagentes.
 
+## Missão dos agentes
+
+**Concluir o VeridianOS como um sistema operativo independente, estável,
+seguro e utilizável no dia a dia, com userland e IA nativos.** Em pedidos de
+desenvolvimento, as pendências deste ficheiro constituem o plano de trabalho
+que os agentes devem executar, por prioridade e com resultados verificáveis:
+
+1. Integrar e conciliar as implementações já existentes nos branches,
+   snapshots e PRs, formando baselines coerentes e reproduzíveis.
+2. Estabilizar boot, IPC, memória, scheduler/SMP e ciclo de vida de processos,
+   fechando os bloqueios e regressões identificados.
+3. Resolver as falhas de segurança e autoridade e demonstrar o isolamento
+   de capacidades, serviços, IRQ e DMA/IOMMU.
+4. Consolidar VFS/persistência, rede e os serviços nativos LLM/OCR, com
+   contratos compatíveis, limites de recursos e percursos reais validados.
+5. Completar a validação integrada, as campanhas de hardware aplicáveis,
+   CI e releases reproduzíveis, com limitações e suporte demonstrados.
+
+O marco intermédio é uma alpha nativa demonstrável: arranque até uma shell
+utilizável, processos e serviços funcionais, fluxos E2E da entrega e uma
+demonstração de IA no perfil declarado. A entrega final exige estabilidade
+e repetibilidade do conjunto, além das demonstrações individuais.
+
+Cada agente deve trabalhar na pendência atribuída de maior prioridade que
+seja executável, respeitar dependências e isolamento de ficheiros, produzir
+evidência e cumprir os critérios de conclusão. O orquestrador coordena as
+frentes, revê as contribuições e integra o trabalho aprovado. Manter o
+backlog atualizado para que o agente seguinte continue a partir de factos.
+
 ## 1. Como usar este ficheiro
 
 Este é o backlog de entrada, verificado documentalmente em **31/10/2026**.
