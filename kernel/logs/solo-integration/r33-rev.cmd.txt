@@ -1,0 +1,70 @@
+# r33-rev — Phase 33 exit gate: internal adversarial + fidelity review
+# (P33-R7). Review-only lane — no code, no evidence changes; findings
+# land in REVIEW-INTERNAL-PHASE33-2026-09-21.md and this ledger row.
+# Evidence class: review record (not a test leg).
+# Base: origin/hoplite/parion-f1e092d0 head af06d94 (all 33.x merged).
+# Branch: p33/rev.
+# Inputs: PLAN-PHASE33.md (P33-R1..R7, DQ dispositions, carries,
+#   ledger); REVIEW-INTERNAL-PHASE32-2026-09-21.md (precedent —
+#   verdict line, m-/n- naming, axis ledger, dead axes, exit rec).
+# Owned files: REVIEW-INTERNAL-PHASE33-2026-09-21.md (new),
+#   PLAN-PHASE33.md (one ledger row appended at END of the Ledger
+#   table), this sidecar.
+#
+# Read order executed (per the 33-rev brief):
+#   PLAN-PHASE33.md in full; REVIEW-INTERNAL-PHASE32-2026-09-21.md;
+#   kernel/src/pci/capchain.rs (all 487 lines) + pci/ecam.rs dword
+#     reader; platform/{wiring,iommu_wiring,device_tree,ownership}.rs;
+#   cap/space.rs (claim restrict lift :2693, per-page mint :2700-2707,
+#     tail pushes :2709-2724, sec65 consume :4244, P33-ATTACH :4374,
+#     claim_binding stamp :3327, kill_claim_edges :5860,
+#     free_dma_domain :8876); platform/broker/{broker,policy}.rs
+#     (issue_dma_attachment claim arm + evaluate order);
+#   vmm_smoke/src/pt/{cfgshadow,barmirror,ioapic,bookkeep,teardown,mod}
+#     + pt_leg.rs (ioapic/bookkeep/teardown verified UNTOUCHED in diff);
+#   init/src/loader.rs (child slots 112/113, ptvblk request :1198,
+#     record_id lookup — requests.last() fix verified);
+#   shared/ddenv.rs + inventory.rs (per-page device_window_len);
+#   kernel/tests/r01a-host/src/r33_{1,2,3,4,4b,5}.rs — all read,
+#     pin counts: 31/6/9/5/10/8 = 69 phase-33 host pins;
+#   kernel/logs/r33-4/intremap-{0,1}/r{1,2,3}.log,
+#     r33-4v/intremap-{0,1}/r{1,2,3}.log,
+#     r33-4b/{diag-ir1,ir1,pt-ir1,pt-ir1-interleaved} + every .cmd.txt;
+#   kernel/logs/r33-k/NOTES.md (1252 lines — structure, K-pending
+#     labels, 33-K1..K3 invocations/verdict rules, prerequisite verbatim);
+#   kernel/logs/r32-7/config-write-histogram.md amendment (n-32-2 flag
+#     convention + 8th Excised class — table untouched);
+#   solo-integration sidecars r33-{1,2,3,4,4b,5}.
+#
+# Commands (evidence verification, verbatim greps):
+#   grep -nE 'P33-CHAIN|attach|hidden|excised|leaves=|teardown|gen='
+#     r33-4/intremap-{0,1}/r*.log r33-4v/intremap-*/r*.log
+#   grep -nE 'vblk|attach|re-point|quiesced|authorized'
+#     r33-4b/ir1/r33-4-pttcg.r*.log r33-4b/diag-ir1/*.log
+#   for f in <all 11 committed pt logs>; grep -o 'teardown order=.*' |
+#     md5sum — byte-identical across every run
+#   grep -nE 'marker_chains|exit_status|attach_verbatim|claim_denied'
+#     r33-4*/**/cmd.txt — present_in_order ×11, exit_status=0 each
+#   grep -n 'phase33 TCG 33.4 pt pass' — ABSENT: the runner emits
+#     marker_chains=OK (stdout) not a guest exit line; ledger's
+#     "exit_line" phrasing resolves to the runner verdict — recorded
+#   git diff --stat dde1019~1 af06d94 — 78 files, all inside declared
+#     lanes (see review axis 7)
+#
+# Host suite (the gate — doc-only, count must not move):
+#   cd /tmp && RUST_MIN_STACK=16777216 cargo test
+#     --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+#   BEFORE (at af06d94): 2109 passed / 0 failed / 19 ignored
+#     (+19 doctests)
+#   AFTER  (post-review commit, doc-only): 2109 passed / 0 failed /
+#     19 ignored (+19 doctests) — unchanged as required.
+#
+# Verdict: SOUND (0C/0M/2m/4n). Findings m-33-1 (claim plan tail
+# `let _ =` silent drop on 74-76-page records), m-33-2 (devtype-7
+# transit overclaims TranslatedPort for conventional endpoints — live
+# admit path, unreachable on q35), n-33-1 (33.5 ledger suite count
+# 2101 vs measured 2109 — sidecar correct), n-33-2 (Revoked arm
+# unpinned + byte-identical phrasing), n-33-3 (mask-probe MSE/BME
+# window + u32-saturated journal labels), n-33-4 (inventory lookup
+# unwrap_or(u32::MAX) fails open). Full text:
+# REVIEW-INTERNAL-PHASE33-2026-09-21.md.

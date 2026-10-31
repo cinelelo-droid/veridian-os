@@ -1,0 +1,73 @@
+name: Audit-style finding
+description: File a defect the pipeline can route — a surface, an anchor, a reproducer, an impact. Reported here, fixed by a corrective lane.
+title: "[finding] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository routes findings through the audit → corrective →
+        review pipeline ([docs/GOVERNANCE.md](../docs/GOVERNANCE.md)):
+        findings are *reported* with a reproducer, never self-fixed in the
+        report. A corrective lane owns the fix and names the finding id it
+        discharges; a review lane re-verifies the merge. Severity is
+        assigned on review — pick the closest class, don't self-grade up.
+
+        Evidence is a log or a pin, never prose (CONTRIBUTING.md). For a
+        documented-path failure (a command or TCG leg that fails), the
+        `bug_report` form is the better venue. An amendment-class item —
+        a frozen-ABI row or a boundary §5 refused row — rides the §8
+        amendment gate via the `improvement` form, not this one.
+  - type: input
+    id: surface
+    attributes:
+      label: Surface
+      description: The audited surface the defect lives on — crate/module/door/wire or doc path (e.g. kernel/src/cap/space.rs, shared d3 wire, docs/QUICKSTART.md).
+      placeholder: "kernel/src/cap/space.rs — the mint transfer gate"
+    validations:
+      required: true
+  - type: input
+    id: anchor
+    attributes:
+      label: Anchor
+      description: file:line of the defect, or the verbatim command/doc path that exposes it.
+      placeholder: "kernel/src/cap/space.rs:1694"
+    validations:
+      required: true
+  - type: textarea
+    id: reproducer
+    attributes:
+      label: Reproducer
+      description: The reproduction shape — a host pin, a runner leg with the log tail, or a minimal source trace. Paste verbatim.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: What the defect admits or breaks — who can trigger it, which invariant it touches (capability authority, wire totality, fail-closed posture).
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity (review assigns — pick the closest)
+      description: The C/M/m/n alphabet the pipeline uses.
+      options:
+        - "critical — live exploit shape or boundary violation"
+        - "major — a defect on the evidenced surface"
+        - "minor — fidelity/edge defect, bounded reach"
+        - "nit — note-class asymmetry or readability hazard"
+        - "unsure — let review grade it"
+    validations:
+      required: true
+  - type: checkboxes
+    id: pipeline
+    attributes:
+      label: Pipeline check
+      options:
+        - label: I am reporting this finding, not fixing it — a corrective lane owns the fix and names this finding's id (docs/GOVERNANCE.md).
+          required: true
+        - label: This is not an amendment-class item (a frozen-ABI row or a boundary §5 refused row) — those ride the §8 amendment gate via the improvement form.
+          required: true

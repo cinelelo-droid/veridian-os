@@ -1,0 +1,136 @@
+# r32-2-bar — Phase 32.2: real-inventory BAR-window authoring at the
+# join-time probe leg + the GSI-11 disposition leg (DQ-32-7 ratified
+# (a)). Evidence class H (journal leg rides 32.4's TCG run; the
+# lane-side TCG sanity boots are recorded at the tail of this file).
+# Base: origin/hoplite/parion-f1e092d0 (head 5046b57 — post-plan
+#   RATIFIED).
+# Branch: p32/2-bar.
+# Inputs: PLAN-PHASE32.md row 32.2; rulings P32-R2/R3 (authored,
+#   never fabricated — minted only from probed config space);
+#   dispositions DQ-32-6 (join-time probe leg, read-only, per-page
+#   len=0x1000 slices ≤MAX_MMIO_WINDOWS=4, INV-DD-11 preserved because
+#   pre-publish), DQ-32-7(a) (relocate DECLARED_TEST_DEVICE_IRQ off
+#   line 11 — prove the chosen line free via the IRQ journal, re-pin
+#   every committed log naming line 11), DQ-32-10 (I/O BARs recorded
+#   BarIo, never authored — no ring-3 port-I/O door).
+# Owned files: kernel/src/platform/{device_tree,iommu_wiring,wiring}.rs
+#   (author_mmio_window mutator; EndpointBarProbe/EndpointMmioVerdict +
+#   author_endpoint_bars gated pass; BootResourceHints.endpoint_bars +
+#   ENDPOINT_MMIO_VERDICTS journal + apply_dmar_inventory_with_probes),
+#   kernel/src/pci/ecam.rs (read_bar_dwords — READ-ONLY, no
+#   0xFFFFFFFF size-probe writes), kernel/src/main.rs
+#   (collect_endpoint_bar_probes + hints/journal plumbing + markers),
+#   DECLARED_TEST_DEVICE_IRQ relocation surface: wiring.rs const,
+#   tcg_driver/src/main.rs, init/src/loader.rs, tools/run-*-tcg.sh
+#   fixture args, kernel/logs/** committed artifacts naming line 11
+#   (header RE-PIN notes), kernel/tests/r01a-host/src/{r27_5,r27_6,
+#   r32_2}.rs + lib.rs, this sidecar, PLAN-PHASE32.md ledger.
+# Not touched: vm.rs/svm.rs/syscall (lane 32.1), docs/ring0/ (P32-R1),
+#   crates/*, vmm_smoke/.
+
+## DQ-32-7(a) line choice + journal proof
+
+# Chosen line: 5 (the DQ's "e.g. 5" candidate).
+#
+# Proof the line is free — IRQ-journal enumeration over the whole
+# committed TCG corpus (63 runs under r02b-i1-logical-topology):
+#   grep -roE '\[P27-IRQ\] probe [^ ]+ pin=[0-9]+ line=[0-9]+' kernel/logs/
+#     => line=10 ×128, line=11 ×128, line=255 ×192  (and nothing else)
+#   grep -roE 'verdict=...( { line: N|{line:N})' kernel/logs/
+#     => Authored{10} ×64, IsaCollision{11} ×128+1, IsaCollision{10} ×64,
+#        PinAbsent{255} ×192  (and nothing else)
+#   Declared singleton on the old tree: line 11 only
+#   (DECLARED_TEST_DEVICE_IRQ=11 at wiring.rs:87 pre-move).
+#   Line 5 has NO record anywhere — not probed, not authored, not
+#   collided, not declared. QEMU q35 standard ISA allocation also
+#   leaves 5 unused. 5 < MAX_BINDABLE_IRQ_LINE=120 → bindable.
+#   Vector becomes 32+5=37 (was 43).
+#
+# Post-move journal shape (host-pinned, r32_2): endpoint probed on 11
+# now mints Authored{11} (was IsaCollision{11} vs the fixture); an
+# endpoint probed on 5 still refuses IsaCollision{5} — the collision
+# gate moved with the constant.
+
+## Re-pin accounting (DQ-32-7a: "every committed log/expected file
+##   naming line 11")
+
+#  - tools/run-{r24-6b-tcg,r26-b-tcg-rdi,r26-milestone-tcg,r27-svc-tcg,
+#    r28-svc-tcg,blk-conf-tcg}.sh: `-device isa-serial,iobase=0x3e8,
+#    irq=11` → irq=5; echo strings + comments (GSI 11→5, vector 43→37).
+#  - tcg_driver/src/main.rs: EXPECT_IRQ 11→5; the bound marker prints
+#    EXPECT_IRQ (was literal line=11); comments re-pinned.
+#  - init/src/loader.rs: uart_irq11_pulse → uart_irq5_pulse (def +
+#    2 call sites); comments GSI 11→5, irq=11→irq=5, vector 43→37.
+#  - kernel/logs/**: 210 committed text artifacts naming line 11
+#    (117 .log serial captures + 92 .txt/.cmd.txt + DISPOSITION.md)
+#    got a prepended "# RE-PIN phase32-32.2" header note (content
+#    preserved verbatim — the runs genuinely ran line 11); 3 binaries
+#    (r26-b initramfs.tar ×2 + tcg_driver.elf — their embedded
+#    "line=11" strings are stale) got sibling *.RE-PIN.txt notes.
+#  - PLAN-PHASE*.md + REVIEW-INTERNAL-PHASE27-2026-09-20.md naming
+#    line 11 left verbatim (historical plan/review records, not run
+#    artifacts).
+#  - stale TCG claims: no committed expected-log claims are re-run —
+#    the only line-11 semantics a re-run would change are the fixture
+#    args above; the honest re-pin is the header note (per convention).
+
+## 32.2 verdict marker strings (for lane 32.4's pins)
+
+# Emitted by the join + the [P32-MMIO] serial markers in main.rs:
+#   probe:  "[P32-MMIO] probe {bdf} bars=0x{:08x} ×6"
+#   author: "[P32-MMIO] author bdf seg={} bus={:#04x} dev={:#04x} fn={}
+#            verdict={:?}"
+# EndpointMmioVerdict Debug strings (verbatim):
+#   BarWindow { bar, phys, pages }   — memory BAR authored: first
+#     `pages` pages (≤4, ≤record capacity) as len=0x1000 windows at
+#     `phys`.
+#   BarIo { bar, port }              — I/O BAR recorded, never authored
+#     (DQ-32-10).
+#   BarAbsent { bar }                — BAR dword zero / decoded base 0.
+#   BarUnaligned { bar, phys }       — memory base can't anchor a
+#     MmioWindow (not 4 KiB-aligned, or phys+0x1000 overflows).
+#   BarReserved { bar }              — reserved type encoding 0b01/0b11.
+#   BarConflict { bar, phys }        — page slice collides with an
+#     already-declared window; BAR stops at the first colliding page
+#     (emitted after a BarWindow{pages:prefix} when prefix>0).
+#   WindowBound { bar }              — record's MmioWindow list full
+#     (MAX_MMIO_WINDOWS=4).
+#   Unprobed                         — no probe reached the endpoint.
+#   RecordAbsent                     — probed BDF has no record
+#     (defensive).
+
+## Gates
+
+#  cargo check -p veridian-kernel --target x86_64-unknown-none            EXIT 0
+#  ... --features iommu-program                                          EXIT 0
+#  ... --features pci-program,iommu-program-confirm (TCG tier)           EXIT 0
+#  cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke
+#          --target x86_64-unknown-none                                   EXIT 0
+#  host suite (neutral cwd, RUST_MIN_STACK=16777216): 1974/0/19
+#    (+19 doctests) — baseline 1952 + r32_2's 22 pins; never decreased.
+
+## Lane-side TCG sanity (two boots, post-commit observation)
+
+#  tools/run-r24-6b-tcg.sh --features r02b-i1-logical-topology
+#    (no-DMAR profile — journals never fire, consistent with every
+#    committed log for this tier): isa-serial@0x3e8 irq=5 wired;
+#    TCG-DRIVER full chain PASS on the new line — "irq bound line=5",
+#    real GSI-5 edge notified badge=0x246b, acked, gen-2 roundtrip,
+#    PASS. The relocated fixture's semantics are unchanged (24.6).
+#  tools/run-blk-conf-tcg.sh --intremap 0 (the triple: r02b-i1-
+#    logical-topology,pci-program,iommu-program-confirm): DMAR present
+#    → both journals fire. [P32-MMIO] probe dumps raw BAR dwords;
+#    author verdicts on real QEMU BARs: 00:02.0 e1000
+#    BarWindow{bar0,0xC10A0000,4} WindowBound{1} BarIo{2,0x6060}
+#    WindowBound{3} — the ≤4-window bound asserted on real silicon;
+#    00:03.0 virtio-blk BarWindow{bar1,0xC10C5000,4} + 64-bit/Io
+#    decodes; 00:01.0 BarConflict{0,0xC0000000} (vs the pre-declared
+#    window) + BarWindow{2,0xC10C6000,4}; absent/reserved/64-bit
+#    consumption all exercised. [P27-IRQ] author verdicts change
+#    exactly as host-pinned: 00:02.0 Authored{11} (the freed line —
+#    was IsaCollision{11} on the fixture), 00:03.0 IsaCollision{11}
+#    (now vs the authored endpoint record — shared-line rule),
+#    00:1f.2 Authored{10}, PinAbsent{255} tail. chains A!RB!V!CP! all
+#    present, TCG-DRIVER PASS (line=5), exit 124 by design.
+#    Logs are /tmp-side evidence runs (re-pin accounting only — the
+#    committed artifacts carry header notes, not new logs).

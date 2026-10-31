@@ -1,0 +1,43 @@
+LANE: corr/registry-2-r1 — audit/registry-2 corrective (the three
+  EXPECTED-RED defect pins in kernel/tests/r01a-host/src/r_audit_registry2.rs)
+TIMESTAMP: 2026-09-28 (UTC)
+RUNNER: Devin session (lane corr/registry-2-r1)
+BASE: 1cf87fa4 (origin/hoplite/parion-f1e092d0 tip at branch point —
+  carries merged audit/registry-2)
+BRANCH: corr/registry-2-r1
+VERDICT: repaired all three audit/registry-2 defects on the COMPOSED
+  registry surface; defect pins flipped to assert-repaired and green.
+  F-ARG2-1 (major): closed kernel-side — reply_leg_delivered_cap's
+  non-channel arm now mints `rights ∩ {NONE}` (inert delivery; the
+  reply still commits so the caller unblocks). Registry-side refusal
+  was impossible: RecvOutput carries no cap type and no cap-type
+  syscall exists, and every registry reply site mints Endpoint anyway
+  — the kernel narrowing is the only sound seat. No §13/ABI wire
+  change. F-ARG2-2 (minor): rows gained a bound member_tid — recorded
+  once at REGISTER/claim (eager) or first live consult (lazy in
+  lookup()), never rebound; the member disjunct compares
+  sender==member_tid instead of a live name->owner resolve, so
+  reclaiming a dead member's name transfers nothing. F-ARG2-3
+  (minor): OP_NOTIFY_EXIT's caller must BE the live owner of the `pm`
+  row (janitor_tid() via member_owner consult) — badge-0 alone no
+  longer drives the scratch-TCB probe; init's advisory report is
+  refused (dead rows still drain lazily and via the capacity sweep).
+GATES:
+
+[1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+tail:
+    test result: ok. 6759 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+    (r_audit_registry2 defect pins assert repaired truth — green;
+     ~122 kernel/src recount cells re-aimed +6 for the space.rs
+     edit; registry census 680 -> 794; users=95 / rows=423
+     unchanged — no pin file or ledger row added)
+
+[2] ./tools/check-abi-freeze.sh
+tail:
+    PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] cargo check -p veridian-kernel + cargo check -p registry
+tail:
+    Finished `dev` profile [unoptimized + debuginfo] — both clean
