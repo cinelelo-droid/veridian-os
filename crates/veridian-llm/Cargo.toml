@@ -1,0 +1,25 @@
+[package]
+name = "veridian-llm"
+version = "0.1.0"
+edition = "2021"
+authors.workspace = true
+license.workspace = true
+description = "VeridianOS no_std decoder-only LLM inference: VDLM checkpoints, byte-level BPE, F32/INT4 transformer, KV cache, generation."
+
+[lib]
+name = "veridian_llm"
+path = "src/lib.rs"
+
+[features]
+default = []
+std = []
+
+[dependencies]
+libm = "0.2.8"
+microtensor-core = { path = "../microtensor-core", default-features = false, features = ["portable", "int4", "cache-tiling"] }
+microtensor-kv-cache = { path = "../microtensor-kv-cache", default-features = false }
+
+[[bin]]
+name = "vlm-tool"
+path = "src/bin/vlm_tool.rs"
+required-features = ["std"]

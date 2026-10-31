@@ -149,10 +149,16 @@ dependencies = [
 name = "llm_agent"
 version = "0.1.0"
 dependencies = [
- "libm",
  "libveridian",
- "microtensor-core",
  "microtensor-kv-cache",
+ "veridian-llm",
+]
+
+[[package]]
+name = "llm_client"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
 ]
 
 [[package]]
@@ -415,6 +421,15 @@ dependencies = [
  "sha2",
  "spin",
  "veridian-shared",
+]
+
+[[package]]
+name = "veridian-llm"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "microtensor-core",
+ "microtensor-kv-cache",
 ]
 
 [[package]]

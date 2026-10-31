@@ -8,6 +8,7 @@
 pub mod boot_info;
 pub mod component_abi;
 pub mod g3_contract;
+pub mod llm_proto;
 pub mod syscall_abi;
 
 pub use boot_info::BootInfo;

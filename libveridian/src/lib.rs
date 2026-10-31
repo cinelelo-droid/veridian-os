@@ -12,5 +12,6 @@ pub mod types;
 
 // Re-export common structs and constants
 pub use types::*;
+pub use veridian_shared::llm_proto;
 pub use veridian_shared::syscall_abi::*;
 pub mod ipc;

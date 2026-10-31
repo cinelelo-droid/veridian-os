@@ -94,6 +94,7 @@ fn detect_x86_runtime_features_impl() -> X86RuntimeFeatures {
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[allow(unused_unsafe)]
 fn detect_x86_runtime_features_x86() -> X86RuntimeFeatures {
     const CPUID_1_ECX_FMA: u32 = 1 << 12;
     const CPUID_1_ECX_XSAVE: u32 = 1 << 26;
@@ -112,9 +113,11 @@ fn detect_x86_runtime_features_x86() -> X86RuntimeFeatures {
     const XCR0_ZMM_HI256: u64 = 1 << 6;
     const XCR0_HI16_ZMM: u64 = 1 << 7;
 
-    let max_leaf = __cpuid_count(0, 0).eax;
-    let leaf1 = __cpuid_count(1, 0);
-    let ecx = leaf1.ecx;
+    let (max_leaf, ecx) = unsafe {
+        let max_leaf = __cpuid_count(0, 0).eax;
+        let leaf1 = __cpuid_count(1, 0);
+        (max_leaf, leaf1.ecx)
+    };
 
     let x86_xsave = (ecx & CPUID_1_ECX_XSAVE) != 0;
     let x86_osxsave = (ecx & CPUID_1_ECX_OSXSAVE) != 0;
@@ -148,7 +151,7 @@ fn detect_x86_runtime_features_x86() -> X86RuntimeFeatures {
     }
 
     if max_leaf >= 7 {
-        let leaf7 = __cpuid_count(7, 0);
+        let leaf7 = unsafe { __cpuid_count(7, 0) };
         features.x86_avx2 = (leaf7.ebx & CPUID_7_EBX_AVX2) != 0;
         features.x86_avx512f = (leaf7.ebx & CPUID_7_EBX_AVX512F) != 0;
         features.x86_avx512bw = (leaf7.ebx & CPUID_7_EBX_AVX512BW) != 0;

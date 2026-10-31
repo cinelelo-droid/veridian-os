@@ -91,11 +91,55 @@ pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
             inout("r8") extra_ptr => _,
             inout("r9") extra_caps => _,
             inout("r12") cptrs_ptr => _,
+            in("r15") 0u64,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
         );
     }
+}
+
+/// Send an IPC message with an explicit timeout in microseconds.
+/// Returns 0 on delivery, `SYS_ERR_IPC_TIMEOUT` on expiry, or u64::MAX.
+#[inline(always)]
+pub fn ipc_send_timeout(endpoint: u64, msg: &MessageRegisters, timeout_us: u64) -> u64 {
+    let extra_count = msg.info.length.saturating_sub(1) as u64;
+    let extra_ptr = if extra_count > 0 {
+        msg.words[1..].as_ptr() as u64
+    } else {
+        0
+    };
+    let extra_caps = msg.info.extra_caps as u64;
+    let mut cptrs = [0u64; 3];
+    for i in 0..msg.info.extra_caps.min(3) {
+        if let Some(ref cap) = msg.cap_transfer[i] {
+            cptrs[i] = cap.object_ref;
+        }
+    }
+    let cptrs_ptr = if extra_caps > 0 {
+        cptrs.as_ptr() as u64
+    } else {
+        0
+    };
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_SEND => ret,
+            inout("rdi") endpoint => _,
+            inout("rsi") msg.words[0] => _,
+            inout("rdx") msg.info.label => _,
+            inout("r10") extra_count => _,
+            inout("r8") extra_ptr => _,
+            inout("r9") extra_caps => _,
+            inout("r12") cptrs_ptr => _,
+            inout("r15") timeout_us => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
 }
 
 /// Receive an IPC message from an endpoint.
@@ -113,6 +157,30 @@ pub fn ipc_receive(endpoint: u64, out: &mut RecvOutput) -> u64 {
             inout("rsi") 0u64 => _sender_tid,
             inout("rdx") 0u64 => _label,
             inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
+/// Receive with an explicit timeout in microseconds. On timeout returns
+/// `SYS_ERR_IPC_TIMEOUT`; the output buffer must then be treated as invalid.
+#[inline(always)]
+pub fn ipc_receive_timeout(endpoint: u64, out: &mut RecvOutput, timeout_us: u64) -> u64 {
+    let mut word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") endpoint => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            inout("r15") timeout_us => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -163,6 +231,7 @@ pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, win
             inout("r12") cptrs_ptr => out_cap_slots_ptr,
             inout("r13") window => _,
             inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -243,6 +312,7 @@ pub fn ipc_reply_recv(
             inout("r9") extra_caps => out.extra_caps_count,
             inout("r12") cptrs_ptr => out_cap_slots_ptr,
             inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -257,6 +327,65 @@ pub fn ipc_reply_recv(
         out.cap_slots[0] = out_cap_slots_ptr;
     }
 
+    msg_word0
+}
+
+/// Reply to the last caller and wait for the next message with a timeout.
+/// Used by the service to keep the legacy `OP_PROCESS` call path compatible
+/// without blocking the LLM service loop forever.
+#[inline(always)]
+pub fn ipc_reply_recv_timeout(
+    endpoint: u64,
+    msg: &MessageRegisters,
+    out: &mut RecvOutput,
+    window: u64,
+    timeout_us: u64,
+) -> u64 {
+    if msg.info.length > 1 {
+        return u64::MAX;
+    }
+    let mut badge: u64;
+    let mut msg_word0: u64;
+    let mut label: u64;
+    let mut sender_tid: u64;
+    let mut out_cap_slots_ptr: u64;
+    let extra_caps = msg.info.extra_caps as u64;
+    let mut cptrs = [0u64; 3];
+    for i in 0..msg.info.extra_caps.min(3) {
+        if let Some(ref cap) = msg.cap_transfer[i] {
+            cptrs[i] = cap.object_ref;
+        }
+    }
+    let cptrs_ptr = if extra_caps > 0 {
+        cptrs.as_ptr() as u64
+    } else {
+        0
+    };
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_REPLY_RECV => msg_word0,
+            inout("rdi") endpoint => badge,
+            inout("rsi") msg.words[0] => sender_tid,
+            inout("rdx") msg.info.label => label,
+            in("r10") 0u64,
+            in("r8") window,
+            inout("r9") extra_caps => out.extra_caps_count,
+            inout("r12") cptrs_ptr => out_cap_slots_ptr,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            inout("r15") timeout_us => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.badge = badge;
+    out.label = label;
+    out.sender_tid = sender_tid;
+    out.words[0] = msg_word0;
+    if out.extra_caps_count > 0 {
+        out.cap_slots[0] = out_cap_slots_ptr;
+    }
     msg_word0
 }
 

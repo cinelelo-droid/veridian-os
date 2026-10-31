@@ -2460,8 +2460,12 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                 print("[init] File 'registry.elf' not found in initramfs.\n");
             }
 
-            // 2. Spawn LLM Agent (agent_idx = 1, is_registry = false)
-            let safetensors_data = archive.find_file("dummy.safetensors");
+            // 2. Spawn LLM Agent (agent_idx = 1, is_registry = false).
+            // The converted VDLM checkpoint is preferred; the legacy dummy
+            // safetensors payload remains a fallback for old boot profiles.
+            let safetensors_data = archive
+                .find_file("llm_model.vdm")
+                .or_else(|| archive.find_file("dummy.safetensors"));
 
             if let Some(agent_data) = archive.find_file("llm_agent.elf") {
                 if agent_data.len() >= 4
@@ -2494,6 +2498,22 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                 }
             } else {
                 print("[init] File 'vision_agent.elf' not found in initramfs.\n");
+            }
+
+            // 3b. Spawn the Ring 3 LLM client when staged. It talks to the
+            // registered llm_agent service through the naming server.
+            if let Some(client_data) = archive.find_file("llm_client.elf") {
+                let magic_ok = client_data.len() >= 4
+                    && client_data[0] == 0x7F
+                    && client_data[1] == b'E'
+                    && client_data[2] == b'L'
+                    && client_data[3] == b'F';
+                if magic_ok {
+                    print("[init] Found and spawning 'llm_client.elf' (Ring 3 client)...\n");
+                    crate::loader::spawn_llm_client(client_data);
+                } else {
+                    print("[init] Validation FAIL: Invalid 'llm_client.elf'.\n");
+                }
             }
 
             // 4. Spawn the ring-3 virtio-blk driver ONLY when its ELF was
