@@ -1,0 +1,130 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: dd5710e3 (wave1/integration tip — post corr-uc-iomem
+      sidecar merge)
+BRANCH: impl/w6-gmem-large-map
+VERDICT: A-D1-9 landed — SYS_GMEM_MAP_RANGE's window walk admits a
+         head slot holding a 2 MiB / 1 GiB Frame cap as the whole
+         commit: ONE 512- / 262144-page WB leaf interval via
+         GuestMemoryObject::map_leaf, Ok(run_pages) in RDX like the
+         4 KiB path — closing the A-D1-5 'production-latent'
+         backing-gate residual so huge/gigantic SharedFrame leaves
+         become installable through production doors. Head-granule
+         peek BEFORE the page_count vs window-slots span bound
+         (leaf commits read exactly the head slot — a 262144-page
+         commit is never bounded by the 4096-slot CNode ceiling;
+         the bound applies to the 4 KiB arm only); the per-slot
+         gate battery (Frame+WRITE, CDT, live, foreign-REVOKE)
+         verbatim on the head slot; undersized page_count
+         (InvalidArgument) and non-leaf-aligned gpa_base
+         (InvalidGpa) leaf gates pre-commit; unmap_range_reverse
+         leaf-unit sweep; non-head large frames keep the verbatim
+         InvalidMapping("window frame is not 4KiB"). §8 amendment:
+         previously-refused input class becomes defined — same
+         seven scalars, same RAX/RDX, same refusal alphabet
+         (refused→refused ordering swap inside the refused set
+         disclosed in A-D1-9); dispatch census unchanged.
+SCOPE: kernel/src/cap/space.rs (gmem_map_range leaf arm),
+       kernel/src/vm.rs (GuestMemoryObject::map_leaf +
+       unmap_range_reverse leaf-unit sweep),
+       kernel/src/syscall/mod.rs (row-73 arm comment re-aim —
+       body sha256 stable), shared/src/syscall_abi.rs +
+       kernel/src/syscall/abi.rs (row-73 doc rows re-aimed),
+       docs/ring0/decisions/A-D1-9-GMEM-MAP-RANGE-LARGE.md,
+       docs/ring0/ABI-FREEZE-1.0.md §13 amendment row,
+       conformance/abi-freeze-1.0.manifest.txt (baked via
+       freeze_manifest.py --amend), host lib.rs (MODS/ROWS/END
+       decl), pins r_w6_gmem_large_map.rs,
+       TRACK-U-NATIVE-USERLAND.md END row,
+       docs/tracku/W6_GMEM_LARGE_MAP.md,
+       docs/ring0/R0_14_TCB_STATEMENT.md (cap/ + syscall/ +
+       top-level + total census cells re-aimed),
+       kernel/tests/r01a-host/src/*.rs kernel/src-LoC pin literals
+       re-aimed 153_873 -> 154_022 with
+       Re-aim (w6-gmem-large-map) markers.
+OUT OF SCOPE: interior window indexes covered by a committed leaf
+       (don't-care — the walk reads them only if the caller places
+       its next slot_base there); mixed-granule prefix runs (leaf
+       arm = exactly the head slot); UC/IoMem leaves via row 73
+       (map_iomem stays the only UC path); page_count beyond the
+       head leaf's pages (commits the leaf — the run IS the head
+       slot); a first-slot leaf + adjacent slots as a run
+       extension (the leaf arm never walks further slots).
+EVIDENCE CLASS: served-door + host-pin lane, not a K-leg — the
+       pins drive PRODUCTION gmem_map_range + map_leaf through
+       GmemBackendState::ModelOnly; real EPT/NPT PS-leaf writes are
+       TCG/K-class (map_leaf's backend legs are the legs map_iomem
+       has exercised since A-38-1).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/tmp/w6glm \
+    cargo test --manifest-path \
+    /tmp/w6glm/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+
+CENSUS / RE-AIM ACCOUNTING:
+  kernel/src total LoC 153_873 -> 154_022 (+149 — space.rs grew
+  13_441 -> 13_526 (+85 leaf arm), vm.rs 3_139 -> 3_195 (+56
+  map_leaf + leaf-unit sweep), syscall/abi.rs 1_140 -> 1_144,
+  syscall/mod.rs 8_014 -> 8_018 (+8 row-73 doc twins)); re-aimed
+  across every pin literal asserting the kernel/src cell (148
+  numeric + 8 string-assert sites) with
+  `Re-aim (w6-gmem-large-map)` markers (newest-first in each
+  chain). R0_14 cluster cells: `cap/` 15,280 -> 15,365,
+  `syscall/` 9,800 -> 9,808, top-level 6,169 -> 6,225, `**total**`
+  153,873 -> 154,022. TRACKER `| ` census 495 -> 496 (+1 lane END
+  row — asserted in THIS lane's pin only). space.rs LoC literals
+  re-aimed 13441/13_441 -> 13526/13_526: r_cnode_audit1 (x2),
+  r_cnode_rev1, r_mm_audit1.
+  Source-shape re-aims (production source text this diff moved —
+  marked inline): r30_2 unwind needle -> leaf-unit sweep;
+  r_vmm_audit1/r_vmm_corr/r_vmm_rev1 unmap_range_reverse
+  signature needle -> +granule_bits arg (r_vmm_corr caller needle
+  likewise); r41_1 hypervisor cfg census 24+27+59 ->
+  25+28+61 (the leaf-unit Vmx/Svm unwind arms); r_evid_rev1
+  surface-section whitelist -> A-D1-9 decision file.
+
+MERGE-ORDER DISCLOSURE (integrator-owned cells left untouched):
+  TRACK-U `| ` row census literals pinned at 495 in sibling pin
+  files and the lib.rs `current_value` census arms
+  ("recount:kernel_loc" => "153_873" et al) are integrator-owned —
+  this lane does not touch them, so they read expected-red at this
+  lane head until the integrator re-derives them at the merged
+  tip. Pins that key on the live value — r_fp1_corr's
+  contains(current_value(...)) file sweep, r_exit_status_r2_corr's
+  recount cell, r_succ_table_corr::kernel_loc_cell_live,
+  r_corr_w5_sharedframe_rights_narrowing's lib-arm containment —
+  are expected-red for exactly the same reason: they self-heal
+  the moment the integrator's arm lands 154_022. Zero non-census
+  failures: every functional pin is green including all
+  SharedFrame doors and this lane's 12-test pin.
+
+--- verbatim tails ---
+
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test r_w6_gmem_large_map::tests::door_committed_leaf_installs_sharedframe_1g ... ok
+  test r_w6_gmem_large_map::tests::door_committed_leaf_installs_sharedframe_huge ... ok
+  test r_w6_gmem_large_map::tests::evidence_and_bookkeeping ... ok
+  test r_w6_gmem_large_map::tests::fourk_arm_unchanged ... ok
+  test r_w6_gmem_large_map::tests::large_frame_not_first_still_refuses ... ok
+  test r_w6_gmem_large_map::tests::leaf_arm_1g_head_commits_one_leaf_interval ... ok
+  test r_w6_gmem_large_map::tests::leaf_arm_2m_head_commits_one_leaf_interval ... ok
+  test r_w6_gmem_large_map::tests::leaf_arm_perms_honored ... ok
+  test r_w6_gmem_large_map::tests::leaf_arm_rdx_returns_leaf_pages_and_reissue_composes ... ok
+  test r_w6_gmem_large_map::tests::leaf_arm_refusals ... ok
+  test r_w6_gmem_large_map::tests::mechanism_source_shapes ... ok
+  test r_w6_gmem_large_map::tests::tracker_census ... ok
+  test result: FAILED. 7267 passed; 82 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.72s
+  (82 failures are the integrator-owned census set disclosed
+   above — zero non-census failures; MERGE-ORDER DISCLOSURE
+   enumerates every red cell)
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ 3340e4aded46) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest commit 3340e4aded46 — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  warning: `veridian-kernel` (bin "veridian-kernel") generated 545 warnings
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.17s

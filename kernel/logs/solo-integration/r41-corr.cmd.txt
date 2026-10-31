@@ -1,0 +1,180 @@
+r41-corr — phase 41-corr lane (p41/corr)
+
+timestamp=2026-09-22T22:00Z
+runner=devin (lane 41-corr — the F-40-1-5 `entry.window` corrective:
+  code + TCG evidence; the row id the architect named at PLAN-PHASE42
+  ratification and 41.6 recorded in the carries table)
+base=hoplite/parion-f1e092d0 @ e5206a64 (41.5 matrix + 41-inv sweep
+  merged; upstream may have advanced — re-pulled before push per
+  P41-R7)
+branch=p41/corr
+commits=phase41 41-corr: (≤2 — see git log)
+
+scope_walked =
+  The lane text verbatim (the F-40-1-5 corrective brief) +
+    PLAN-PHASE41.md :370 (F-40-1-5 "Carried-to-owner: 41.6" per
+    P42-R4(b), resolved at 0131c321 — this lane executes that
+    corrective row) + P41-R1..R8 :306–313.
+  docs/ring0/ABI-FREEZE-1.0.md §10 :342 — the finding verbatim:
+    SYS_VIRTIO_DMA_UNMAP unmaps + flushes but never cleared
+    `entry.window` (virtio/handoff.rs:327 `get_or_insert` — first
+    window wins, no removal path); "a corrective row may rewrite
+    the residual's lifecycle in a later phase" — this is that row.
+    §10 itself left verbatim (the finding's record stands).
+  docs/audits/AUDIT-BRIEF-PHASE40-40.1.md — the census's F-40-1-5
+    record.
+  kernel/src/virtio/handoff.rs — the residual site: record_window
+    :317–329 (`entry.window.get_or_insert(window)` :327 — the
+    r40_rev_corr pin's needle, kept at line 327), VirtioDeviceEntry
+    :42 (`pub window: Option<DmaWindow>` :72), with_entry :390.
+  kernel/src/syscall/mod.rs — the UNMAP arm :4798–4848: cap lookup
+    (VirtioDevice+WRITE) → `VIRTIO_DEVICES.lock()` (held for the
+    arm's duration) → idx/active gates → `#[cfg(iommu-program)]`
+    `Some(domain)` ⇒ unmap_domain_iova + flush_iotlb_domain,
+    `None` ⇒ fail-closed u64::MAX; tail `0`.
+  docs/ring0/R0_8_DRIVER_DOMAINS.md — the handoff's ownership
+    semantics the fix respects (the registering authority owns the
+    record's lifecycle — clearing on unmap-success is the
+    lifecycle completing, not an authority grab).
+  kernel/src/iommu/mod.rs :508–514 — unmap_iova removes
+    domain.mappings on exact (iova, len) match — the lifecycle
+    predicate the corrective mirrors.
+  tools/freeze_manifest.py :171–279/:318–378 — the watched surface:
+    mod.rs contributes arm pattern + cfg + cfg-block markers +
+    tail sentinels only; freeze-doc watched sections §3/§4/§5/
+    §7/§13 (§10 unwatched) → an arm-body edit yields a
+    byte-identical manifest — no amendment, structurally.
+  Consumer census (grep): zero in-tree SYS_VIRTIO_DMA_UNMAP
+    consumers — libveridian::virtio_dma_unmap (syscalls.rs:535)
+    is an uncalled wrapper; vmm_smoke uses SYS_DMA_UNMAP row 63;
+    crates/virtio-blk-driver/src/main.rs:623 "Do not unmap here:
+    the broker-mediated revoke path owns unmap + IOTLB".
+
+the_fix =
+  kernel/src/virtio/handoff.rs — new `impl VirtioDeviceEntry`
+    block after record_window (the :327 pin untouched):
+    `pub fn clear_window_on_unmap(&mut self, iova, len) -> bool` —
+    retires `self.window` iff the recorded window names the exact
+    (iova, len) the unmap invalidated; disjoint or partial records
+    stay live (nothing invalidated them; clearing would
+    manufacture the inverse bug). Returns true when retired.
+  kernel/src/syscall/mod.rs — the UNMAP arm: `let table` →
+    `let mut table`; on the `Some(domain)` success path after
+    flush_iotlb_domain succeeds, `table[idx].as_mut()` →
+    `e.clear_window_on_unmap(iova, len)` — inside the SAME table
+    hold as the unmap+flush (one critical section; no split-lock
+    window for a racing map record). Every failure arm returns
+    before the clear — a failed unmap keeps the window live, and
+    the record with it. The wire does not change (row semantics
+    already "unmaps + flushes"; clearing the never-licensed
+    residual is inside the arm's contract).
+  kernel/tests/r01a-host/src/r41_corr.rs — 10 pins (registered
+    `pub mod r41_corr;` in lib.rs):
+    arm_success_path_clears_record_source_probe (unmap→flush→
+    clear order; single retirement site; same-hold as_mut) +
+    failure_arms_never_clear_source_probe (every return u64::MAX
+    precedes the clear; None-branch fail-closed) +
+    clear_method_exact_match_and_first_wins_intact_source_probe
+    (the predicate verbatim; get_or_insert still at :327;
+    unmap_iova's exact-match removal still stands) +
+    claim_unmap_reclaim_reads_fresh_window (the exercised arc —
+    the re-claim's get_or_insert admits the fresh window; the
+    stale triple is gone) + stale_window_defect_shape_
+    demonstrated (without the retire, first-wins serves the
+    retired HPA — the defect's evidence) + disjoint_or_partial_
+    unmap_leaves_record + record_lifecycle_gates_hold (inactive
+    refuses record; empty-record clear is a no-op — idempotent)
+    + freeze_surface_byte_identical_source_probe (manifest
+    arm/cfg-block/tail/row-46 needles verbatim; §10 clause
+    needles intact) + tcg_leg_bound_no_unmap_consumer
+    (machine-checked bound) + ledger_row_and_sidecar.
+  kernel/tests/r01a-host/src/r41_{2,3,4,5}.rs — whitelist re-
+    anchors: "41-corr" added to each ledger-tail matches! set
+    (the e5206a64 convention).
+  PLAN-PHASE41.md — ONE ledger row at END (carries/dispositions
+    untouched — 41.6's file set).
+  kernel/logs/solo-integration/r41-corr.cmd.txt — this file.
+
+amendment = NONE — tools/freeze_manifest.py watches arm
+  membership/cfg-blocks/tail sentinels + freeze-doc §3/4/5/7/13;
+  the fix is an arm-body edit → manifest byte-identical;
+  tools/check-abi-freeze.sh → PASS exit 0. §10's clause is the
+  finding's record — closing the schedule it names is not an
+  amendment.
+
+tcg_bound =
+  No in-tree consumer calls SYS_VIRTIO_DMA_UNMAP (grep-verified:
+  libveridian wrapper uncalled; virtio-blk delegates unmap+IOTLB
+  to the broker revoke; vmm_smoke exercises row 63). No surviving
+  carrier exercises unmap→re-claim honestly → the TCG leg is a
+  NAMED CARRY for a lane that authors a consumer (e.g. a
+  virtio-blk teardown/detach arc exercising unmap→re-claim
+  verbatim). The structural fix is pinned host-side; nothing was
+  fabricated.
+
+ptvblk_nonreg =
+  bash tools/run-r38-2-tcg.sh --init-features ptvblk --repeat 1
+    --run-root kernel/logs/r41-corr/ptvblk-ir1 → choreography
+    complete (`pt leg complete` + `exiting; teardown via
+    SYS_PROCESS_EXIT` + `[init-pt] choreography complete`) before
+    the external 300s watchdog kill — the same close shape as the
+    r41-3 recorded cells (QEMU never powers off; the timeout kill
+    is the harness's close, not a leg verdict).
+  Marker audit vs the r41-3 ptvblk-ir1 baseline (r1): 18 diff
+    lines, all in already-named classes — serial-interleave
+    splices (DQ-34-6(i): the baseline's `pend=` splice vs my
+    clean `pend=0x0`; my `verdict=` line spliced mid-write by a
+    `[loader] Spawning driver domain` interleave, the
+    `MsiProgrammed` continuation landing verbatim on the next
+    line) + settle-poll/cardinality (one extra `pt fault
+    recorded none` poll iteration before the injected fault
+    arrived + the positional shift of the refault markers).
+    Zero missing marker kinds, zero changed verdicts — `fault
+    recorded reason=262 iova=0x8400000 id=25` / `refault` /
+    `fault2 refault` / `detach=Ok` / `re-detach=Ok` / both
+    quiesce refusals verbatim. PASS.
+  Bound stated honestly: the ptvblk arc never calls row 46, so
+    this cell is the non-regression floor, not the corrective's
+    evidence (the corrective's TCG leg is the named carry in
+    tcg_bound — never fabricated).
+
+suite = cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+  (from /tmp; RUST_MIN_STACK=16777216) — 2831/0/19 + 19 doctests
+  (+10 r41_corr pins over the 41.6-merged base; floor 2810 met — 2831 ≥ 2810), 0 failures.
+  tools/check-abi-freeze.sh → PASS exit 0.
+  cargo check -p veridian-kernel --target x86_64-unknown-none → clean.
+  workspace feature check → clean.
+commands =
+  git pull (hoplite/parion-f1e092d0)
+  git checkout -b p41/corr
+  kernel/src/virtio/handoff.rs + kernel/src/syscall/mod.rs edits
+  r41_corr.rs authored + lib.rs registration + r41_{2,3,4,5}
+    whitelist re-anchors
+  PLAN-PHASE41.md ledger row at END
+  RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml (cd /tmp)
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell -p tmpfs --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm,hypervisor-vmx
+  ./tools/run-r38-2-tcg.sh --init-features ptvblk (one iteration)
+
+flags_for_41.6 / 41-rev =
+  F-40-1-5 CLOSED this lane — the §10 clause stays verbatim as
+    the finding's record; if a later doc sweep re-dispositions
+    the clause text itself, that is a §10 edit inside the freeze
+    doc (unwatched section, but review-visible).
+  TCG leg carried: a consumer arc that unmaps then re-claims
+    (virtio-blk teardown/detach or a vmm_smoke row-46 leg) —
+    verify no stale-window collision verbatim; the structural
+    host pins here are the carry's proof.
+  The m-38-2 corroborate-vs-mint carry from DQ-41-3 stays
+    re-offered (mint = space.rs, corroborate = ddenv.rs/
+    inventory.rs; amendment-class verdict needed) — this lane
+    touched neither side.
+  `let mut table` under not(iommu-program) adds one same-class
+    unused-mut warning alongside the preexisting unused
+    iova/len warnings — no new warning class.

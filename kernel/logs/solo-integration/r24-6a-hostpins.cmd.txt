@@ -1,0 +1,165 @@
+# Phase 24.6a — adversarial host pins on the claim+gate machinery
+#
+# Scope honored: kernel/tests/r01a-host/ ONLY. New module
+# src/r24_6a.rs (26 tests) + harness registration in src/lib.rs.
+# No kernel/src, shared/, init/, libveridian/ changes. One in-scope
+# repair landed at base: the merged r24_5c.rs fixture still called
+# the retired tagged-authority seams (vm::register_vm_authority /
+# bind_vm_authority_to_cnode_slot / reset_vm_authorities) and did
+# not compile at f69b2adf — migrated to the current
+# test_install_authority_cap seam before any new work (baseline
+# restored: 1288 pass → 1314 with this module).
+#
+# Read first (in order):
+#   PLAN-PHASE24.md 24.6a row
+#   docs/ring0/R0_8_DRIVER_DOMAINS.md §8 (INV-DD-1..14)
+#   kernel/src/cap/space.rs — device_claim (gate ORDER: decode →
+#     access → SystemManager profile → inventory → lifecycle →
+#     target resolve → window/anchor preflight → generation alloc →
+#     install), delegation_binding_gate, deposit_ipc_caps_transactional,
+#     resolve_swept_claims, claim_containment_confirmed, retype gate
+#   kernel/src/platform/ownership.rs — ClaimTables, ClaimPhase,
+#     DeviceBindingTable (MAX_DEVICE_BINDINGS=64), mark_*/release/
+#     complete_* surfaces, pack_owner_root
+#
+# ── §A Re-claim matrix (INV-DD-2/4/5/13) ─────────────────────────
+#   live_claim_rejects_reclaim_from_any_caller_or_target — Live
+#     claims reject re-claim by the same caller into the same target,
+#     into a different target, by a SECOND SystemManager caller into
+#     a fresh target — and the lifecycle row fires before target
+#     resolution, so even a dead cptr reports CLAIMED.
+#   front_gates_fire_before_the_lifecycle_check — Minimal caller on
+#     a live device → INVALID (not CLAIMED); bad access → INVALID;
+#     absent record → UNKNOWN. The state row cannot be probed through
+#     the front gates.
+#   reclaim_after_release_installs_fresh_gen_and_owner — release
+#     drops the record but not the installed caps; re-claim into a
+#     DIFFERENT target gets gen+1 and owner = the new root.
+#   tombstones_block_reclaim_and_failed_is_terminal — Indeterminate
+#     → DEVICE_INDETERMINATE from every root; complete lifts it →
+#     re-claim gen+1; Failed → DEVICE_FAILED, release/complete both
+#     refuse it.
+#   capacity_preflight_burns_no_generation — binding table at
+#     window+1−1 free → claim fails u64::MAX preflight; the next
+#     claim still gets the un-consumed generation (preflight precedes
+#     the allocator).
+#   generation_counter_monotonic_and_reset_is_alias_free — dev0=1,
+#     dev1=2, release+re-claim dev0=3 (never reissued); reset
+#     restarts the counter but empties both tables, so the recycled
+#     number resolves nothing stale.
+#
+# ── §B Binding propagation stress (INV-DD-3) ─────────────────────
+#   copy_chain_propagates_binding_generation_exact — COPY→COPY
+#     grandchildren stay bound; copy into an INTERIOR (non-root)
+#     CNode of the owning root is bound and confined.
+#   mint_rights_degradation_preserves_binding — MINT with degraded
+#     rights carries the binding; mint-of-mint too.
+#   ipc_deposit_then_redeposit_stays_bound_and_confined — deposit
+#     lands rebound; re-deposit of the deposited child rebinds the
+#     grandchild; non-owner receiver rejects at every hop.
+#   binding_capacity_exhaustion_fails_closed_and_recovers — at
+#     exactly 64 entries a bound COPY fails closed (no partial
+#     propagation); a 2-bound-cap IPC batch preflights the whole
+#     count and deposits NOTHING on failure; one unbind restores
+#     propagation.
+#
+# ── §C Stale-generation negative space (INV-DD-4/8) ──────────────
+#   stale_generation_cap_is_inert_on_every_verb — release + re-claim
+#     at gen N+1 leaves the gen-N caps bound to the dead generation:
+#     COPY/MINT/MOVE/IPC all reject, the binding record stays honest
+#     (names gen N, never aliases N+1), and note_bound_cap_use on the
+#     stale cap cannot edge the successor out of Bound.
+#   tombstoned_claim_bound_cap_is_delegation_inert — a bound cap
+#     under an Indeterminate (then Failed) record: owner_of reads
+#     None for non-Live states so every gate fails closed — the
+#     tombstone never restores authority while the binding record
+#     still names the dead generation.
+#
+# ── §D Anchor games (INV-DD-1/8/10) ──────────────────────────────
+#   double_anchor_revoke_is_typed_failure — second revoke is the
+#     typed empty-slot error, not a no-op; the claim stays released.
+#   anchor_revoke_kills_derived_bound_children — a bound COPY child
+#     inside the anchor's subtree dies with it; binding dropped.
+#   bound_cap_laundered_outside_anchor_subtree_still_dies — a bound
+#     cap parked in a FOREIGN root (shared CDT identity via
+#     test_insert_cap) is outside the anchor's subtree but still dies:
+#     kill_claim_edges revokes by binding-table key, not tree position.
+#   non_anchor_authority_revoke_keeps_claim_live — the window's own
+#     bound Authority(DeviceDma) is NOT the anchor; revoking it drops
+#     only its binding — claim stays Live on the remaining edges.
+#   bound_authority_caps_are_non_delegable_and_non_transferable —
+#     the Authority type gate fires before the binding gate: a BOUND
+#     authority cannot COPY/MINT/MOVE/IPC even inside the owning
+#     root; the anchor itself is locked identically.
+#
+# ── §E Containment edge (INV-DD-8/13) ────────────────────────────
+#   surviving_claim_bound_domain_holds_the_tombstone — two claim-
+#     bound domains; domain-2's authority is unbound before the
+#     anchor dies so its subtree survives while the OBJECT keeps the
+#     claim_binding. Anchor revoke → Indeterminate; domain-1's corpse
+#     drains → STILL Indeterminate (release is staged on the LAST
+#     referencing domain); domain-2 cap death → orphan → drain →
+#     released → re-claim at gen+1.
+#
+# ── §F Cross-gate interplay (INV-DD-2/3/7/12) ────────────────────
+#   claim_and_virtio_bind_are_mutually_exclusive — both directions
+#     on PCI-BDF devices: claim-owned → bind rejects "device
+#     ownership is already recorded"; bind-owned → claim is CLAIMED.
+#   retype_gate_follows_the_live_generation — after release + re-
+#     grant to a different root at gen+1, the new owner retypes over
+#     the declared window and the old owner fails — the gate reads
+#     the live record, not cap possession or history.
+#   virtio_owned_declared_window_retype_is_owner_gated — a
+#     VIRTIO_BIND-recorded owner's declared window is gated exactly
+#     like a claim-owned one (non-owner rejects, owner passes).
+#
+# ── §G DDENV / corroboration (INV-DD-11 host half) ───────────────
+#   ddenv_corroboration_matches_the_installed_window — an
+#     InventoryPage mirroring the authored tree resolves both
+#     devices; after REAL claims, corroborate() names cap_slots that
+#     are verified against the actual CNode contents (IoMem@0,
+#     Interrupt singleton@1 line-exact, Authority grant@1, handle@2,
+#     DDENV_SLOT_NONE for the absent DMA slot, claim_generation exact).
+#   inventory_resolve_fails_closed_on_mismatch — class/tag/
+#     namespace/record mismatches resolve None; the authority
+#     namespace resolves only as DDENV_CLASS_AUTHORITY with the exact
+#     grant class and yields the one-slot window.
+#
+# ── §H Registry exactness (INV-DD-4 support) ─────────────────────
+#   recycled_cdt_node_cannot_alias_a_dead_binding — bound child
+#     revoked → node index returns to the free list → next derive
+#     recycles it at generation+1: the dead (node, gen) key fails
+#     closed while the recycled (node, gen+1) key resolves.
+#   recycled_owner_root_does_not_inherit_ownership — freeing the
+#     owner root's CNode object and recreating recycles the registry
+#     index at generation+1; the record's packed (id, gen) owner
+#     never satisfies is_owned_by for the recycled instance.
+#   pack_owner_root_roundtrip_is_exact — pack/unpack is lossless on
+#     boundary values (0, mid, u32::MAX).
+#
+# Verification: host suite run from a neutral cwd
+#   RUST_MIN_STACK=16777216 cargo test --manifest-path
+#     <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast --
+#     --test-threads=1
+#   → 1314 passed / 0 failed / 19 ignored (baseline 1288 + 26 new
+#     pins); doctests 19 pass, 1 ignored. (NB: cargo must run from
+#     outside the repo so the root .cargo/config.toml build-std
+#     section does not apply — an in-repo invocation produces a
+#     duplicate-lang-item E0152.)
+#
+#   Coverage map per INV-DD: DD-1 (anchor cascade reaches laundered
+#     bound caps), DD-2 (mutual exclusivity incl. VIRTIO_BIND both
+#     directions), DD-3 (propagation chains + confinement + capacity
+#     fail-closed), DD-4 (stale-gen inertness, monotonic allocator,
+#     recycled-identity alias-freedom), DD-5 (atomic preflight — no
+#     burned generation, no partial window), DD-7 (retype owner-gate
+#     generation-exact + mechanism-agnostic), DD-8 (tombstones block,
+#     non-anchor authority death is not anchor death, containment
+#     staged on last reference), DD-9 (Failed terminal — no release/
+#     complete), DD-10 (bound authorities non-delegable on every
+#     channel), DD-11 (DDENV corroboration vs real installed window),
+#     DD-12 (undeclared foreign retype unaffected — carried from
+#     r24_4), DD-13 (re-claim matrix + tombstone typing), DD-14
+#     (inventory resolve fail-closed).
+#
+#   No contract pin found wanting — no STOP conditions.

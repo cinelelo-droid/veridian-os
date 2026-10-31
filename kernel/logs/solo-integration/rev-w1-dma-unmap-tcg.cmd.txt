@@ -1,0 +1,88 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: 1f8eb1b2 (feat/w1-dma-unmap-tcg head; PR #23 into wave1/integration @83cfef9f, merge-base verified == 83cfef9f)
+BRANCH: rev/w1-dma-unmap-tcg
+SCOPE: hostile independent review of lane `dma-unmap-tcg` — an
+  evidence-only TCG leg discharging the R0_14 gate audit §5 named
+  carry "TCG unmap→reclaim consumer" via 41-ev's
+  vblk_ev_unmap_reclaim arc under QEMU-TCG. Read-only: review
+  artifacts only (docs/reviews/REVIEW-W1-DMA_UNMAP_TCG.md, host pin
+  r_rev_w1_dma_unmap_tcg + lib.rs END decl, this sidecar, one TRACK-U
+  END row). No TCG re-run — review re-derives against committed
+  serials and live host gates.
+
+VERDICT: SOUND — 0c/0M/0m/2n
+
+GATES: each re-run verbatim on this head; outputs below are real
+
+== gate 1: ABI freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+exit=0
+
+== gate 2: subject pin module ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib w1_dma_unmap
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 6882 filtered out
+(verbatim — matches the lane's sidecar claim)
+
+== gate 3: full host suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 6458 passed; 410 failed; 19 ignored; 0 measured; 0 filtered out
+— byte-identical to the lane's claim. Every panic sampled is the W1
+  batched re-aim class: "an unexpected U-ledger row follows …",
+  "must be the lib.rs END decl or a successor", "TRACK-U |-row census
+  drifted (left 442 vs right 441)". None name this lane's logic.
+
+== gate 4: kernel check spot ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features ""
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.27s
+(lane touches zero kernel bytes; one profile re-run as a spot check)
+
+== marker re-derivation (grep on committed serials) ==
+pt vblk live map iova=0x40020000      r1:615 r2:617 r3:615
+pt vblk ev unmap iova=0x40020000 ok   r1:618 r2:620 r3:618
+pt vblk ev remap iova=0x40020000 ok   r1:620 r2:622 r3:620
+pt vblk ev unmap-stale iova=0x40021000 ok  r1:623 r2:625 r3:623
+pt vblk ev unmap-zero refused         r1:624 r2:626 r3:624
+pt vblk live armed                    r1:626 r2:628 r3:626
+ordered in all three; pt legs done present; ev unmap strictly precedes
+the init-choreo FATAL in all three.
+
+== wedge re-derivation ==
+[CAP] retype_into_slot … dest_slot=499 requested_type=Notification …
+  free=0 … → [init-choreo] FATAL: doorbell retype failed  (verbatim in
+  r1:669-671, r2:663-665, r3:683-685)
+runner-listed missing markers each grep 0 in all three serials.
+preexisting: kernel/logs/r41-ev/ptvblk-ir1/r38-2-pttcg.r{1,2,3}.log
+  (committed 2026-09-23, pre-c4 2026-09-27) — same
+  base=0xc800000 … 4194304 free=0 pool signature, exactly 4 tolerated
+  retype failures each, no FATAL.
+uniqueness: grep -rl --include="*.log" "init-choreo] FATAL"
+  kernel/logs → only the tcg-dma-unmap cell matches.
+wave-a-c4.cmd.txt:19 — "TCG: not run this lane (no KVM on box; not
+  required by lane spec)" verbatim.
+c4 minted the consumer at slot 498 (ce06c7ec); d85ef415 bumped to 499.
+CHOREO_DOORBELL_SLOT=499 live at init/src/loader.rs:3899, retype at
+:4014.
+
+== runner cmd.txt spot checks ==
+exit_status=0; iter{1,2,3}_exit_status=124 + timeout_status=timed_out;
+iter{1,2,3}_marker_chains=broken; iter*_log_sha256 reproduce
+byte-exact (sha256sum on the committed logs); line-cited verbatims
+(vblk_driver/claim_denied/vblk/p35_evidence) land at the cited line
+numbers in all three iterations; tools/run-r38-2-tcg.sh:1275-1300
+confirms chains do not gate exit_status.
+
+== conventions ==
+pin file r_w1_dma_unmap_tcg.rs = 5 #[test]s, all green; END pub mod;
+END TRACK-U row, census base 441 → lane head 442 → this head 443;
+lane sidecar + lane doc present with the carry/bounds/class verbatim;
+diff scope = docs/, kernel/logs/, kernel/tests/r01a-host/,
+TRACK-U-NATIVE-USERLAND.md only — zero production/tool bytes.
+
+== findings ==
+F-W1-DMA_UNMAP_TCG-1 (n): slot attribution compresses ce06c7ec + d85ef415
+F-W1-DMA_UNMAP_TCG-2 (n): runner cmd.txt note= is canned 38.2b prose,
+  undisclosed in lane prose
+(full text: docs/reviews/REVIEW-W1-DMA_UNMAP_TCG.md)

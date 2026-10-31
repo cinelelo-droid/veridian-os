@@ -1,0 +1,150 @@
+track-u2 — Track U lane (track-u/2-userlandrt): userland_rt crate + program template
+
+timestamp=2026-09-21T22:50Z
+runner=devin (lane Track U.2 — H-only, no TCG milestone)
+base=hoplite/parion-f1e092d0@5aabdd4 ("track u1: console wire ruled D3-patterned (architect addendum)")
+branch=track-u/2-userlandrt
+commit=track u2: userland_rt crate + user/hello template + docs/USERLAND.md
+
+lane_scope=
+  Lift the shared userland runtime boilerplate out of the staged
+  domains into a `userland_rt` no_std crate, add the `user/hello`
+  program template on it, and write docs/USERLAND.md. Byte-identical
+  behavior mandate: every r27/r28/r29/r31/g4/g5 source pin stays green
+  — no test edits allowed. No PR, no docs/ring0/, no fmt --all.
+
+read_path=
+  vfs_server/src/main.rs — the domain-arm boilerplate superset:
+    ENTRY_RDI static + `.global _start` prologue, rust_entry's
+    rdi==arg0==DDENV_MAP_VADDR check, corroborate_ddenv_zero,
+    lookup_service/register_vfs (OP_LOOKUP/OP_REGISTER wire), the
+    call_deadline/recv_out/reply_one asm legs, print_num, park.
+  assistant/src/main.rs — the same shapes for the service domain,
+    plus stage_weights' inline vfs lookup (its own OP_LOOKUP loop).
+  conformance/blk-tcg-client/src/main.rs — the conformance client
+    copy: identical ENTRY_RDI/_start/corroborate/call family/park
+    plus lookup_provider and the foreign-thread machinery.
+  libveridian/ — syscall wrappers (print/yield_now/thread_arg0 etc.)
+    rt composes on.
+  shared/src/{ipc,d3_contract,slot_layout} — OP_LOOKUP/OP_REGISTER,
+    D3_OP_*, the DOMAIN_SERVICE_* band (96..102).
+  init/src/loader.rs — DriverDomainSpec/DRIVER_DOMAINS: spawn
+    contract (entry rdi + arg0 both = DDENV_MAP_VADDR on a
+    claims-free spec), slot-budget notes around line 1315.
+  kernel/tests/r01a-host/src/r28_2.rs, r28_5.rs, r28_7.rs, r28_8.rs,
+    r27_8.rs, r29_*.rs, r31_7.rs, g4_staging.rs, g5_realmodel.rs —
+    the pin map that bounds what may move.
+
+wrote=
+  userland_rt/ — NEW no_std crate (`#![deny(unsafe_code)]` with
+    fn-scoped allows on the asm legs; `forbid` can't scope). Exports:
+      domain_entry! — #[macro_export]ed trampoline emitting
+        `.weak _start` + `mov [ENTRY_RDI],rdi` + `jmp rust_entry`
+        INSIDE the consumer crate (global_asm merges crate-graph-wide
+        into one asm unit — a second `.global` would collide with
+        vfs_server's pinned copy; `.weak` + consumer invocation keeps
+        both assemblable and lets vfs's strong symbol win its link).
+      ENTRY_RDI / entry_rdi(); corroborate_ddenv_zero; park/halt;
+      print_hex/print_dec; IPC_REPLY_TIMEOUT_US/CALL_ERROR/
+      CALL_TIMEOUT; call_deadline_us/call_deadline/
+      call_words/call_words_deadline (rax=33 asm verbatim from
+      blk-client's copy); recv_out (rax=2) / reply_one (rax=34);
+      next_word/_deadline (D3_OP_NEXT pull shape);
+      lookup_service (OP_LOOKUP+retry→cap_slots[0]|u64::MAX);
+      register_service (OP_REGISTER + cap_transfer EP copy).
+  user/hello/ — NEW template crate (workspace member `user/hello`):
+    panic→halt, domain_entry!(), rust_entry corroborates the
+    claims-free spawn env (rdi==arg0==DDENV_MAP_VADDR +
+    ddenv_zero), prints [HELLO] markers, does one bounded
+    registry `blk` lookup, parks. Spec/DRIVER_DOMAINS wiring
+    DEFERRED to U5 — brief allows it; the initramfs loop skips
+    absent ELFs so the crate proves compile+link, spawn needs a
+    slot-band spec. Choice recorded here + docs/USERLAND.md.
+  vfs_server/src/main.rs — moved out: print_num (→
+    userland_rt::print_hex alias), call_words def (rt import),
+    recv_out def (rt import), IPC_REPLY_TIMEOUT_US const, the hlt
+    panic loop (→ userland_rt::halt), and park's body (→
+    userland_rt::park; the `fn park() -> !` token remains — it
+    closes r28_2's call_deadline pin slice). KEPT (pin-frozen):
+    ENTRY_RDI + `.global _start` global_asm + rust_entry body,
+    corroborate_ddenv_zero, lookup_service, register_vfs,
+    call_deadline, reply_one, serve, agent_boot, mbx_*, ServiceSlots.
+  assistant/src/main.rs — moved out: ENTRY_RDI+`_start` global_asm
+    (→ domain_entry!()), hlt panic (→ halt()), print_hex/print_dec,
+    park, corroborate_ddenv_zero, recv_out/reply_one,
+    call_deadline(+IPC_REPLY_TIMEOUT_US). register_assistant → shim
+    over userland_rt::register_service (keeps the
+    `fn register_assistant()` anchor + ASSIST_REGISTERED print);
+    call_words → shim over rt's (keeps the `fn call_words(`
+    g4_staging anchor). rust_entry is now `#[unsafe(no_mangle)] pub`
+    (the trampoline's `sym rust_entry` needs the symbol).
+  conformance/blk-tcg-client/src/main.rs — moved out: ENTRY_RDI+
+    global_asm (→ domain_entry!()), corroborate, IPC const, the
+    call_deadline/call_deadline_us/call_words/call_words_deadline
+    block, park; rust_entry → `#[unsafe(no_mangle)] pub`. Kept
+    (pin-frozen): lookup_provider, door_hello cap_transfer,
+    foreign_op_thread, DoorLink impls.
+  Cargo.toml — workspace members += userland_rt, user/hello.
+  {vfs_server,assistant,conformance/blk-tcg-client,user/hello}/
+    Cargo.toml — += userland_rt dep. Cargo.lock regenerated.
+  docs/USERLAND.md — "how to add a program": crate shape, the
+    domain_entry!/rust_entry contract, spec entry (deferred to U5,
+    assistant-spec shape called out), the agent.ld staging recipe,
+    the service-band slot table.
+
+evidence=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: clean
+    (warnings only, same as base).
+  cargo check -p veridian-kernel --features r02b-i1-logical-topology,
+    pci-program,iommu-program-confirm: clean (warnings only).
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p hello --target x86_64-unknown-none: clean.
+    NOTE `cargo check --workspace` fails at BASE on `scroll`
+    (E0152 duplicate lang item under the repo's build-std config on
+    the host target) — preexisting, unrelated to this lane; the
+    scoped list is the gate.
+  ELF link proof (agent.ld recipe, release):
+    hello/vfs_server/assistant + conformance/blk-tcg-client all link;
+    nm shows vfs `_start` T (strong, pinned) while hello/assistant/
+    blk-client carry rt's `_start` W (weak) + `rust_entry` T.
+  Host suite: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+    --manifest-path kernel/tests/r01a-host/Cargo.toml →
+    2234 passed; 0 failed (base 2234 — held).
+  TCG verbatim: tools/run-g3-assist-tcg.sh --run-root
+    /tmp/track-u2-run → iter1 exit=124 (designed timeout), chains
+    ARS!P!; assistant spawned through rt's trampoline (ASSIST_RDI_
+    MATCH + ASSIST_DDENV_CORROBORATED) and exchanged >1M registry
+    OP_LOOKUP round-trips via rt's call_deadline. chainS broken =
+    PREEXISTING: G4 (d47d762) added VFS_LOOKUP_RETRIES=1<<22 into a
+    vfs-less profile (~3.5K lookups/s under TCG ⇒ ~1200s needed vs
+    300s budget) — wedges on base independent of this lane.
+  TCG verbatim (the closer runner for this refactor):
+    tools/run-blk-conf-tcg.sh --run-root /tmp/track-u2-blk → iter1
+    exit=124, iter1_blkconf_verdict=PASS — all 28 conformance legs
+    green ([BLK-CONF] summary pass=28 fail=0 skip=0) through the
+    fully-moved blk client (rt trampoline + corroborate + call legs
+    + park). chainCONF/chainB/chainC/chainAr present_in_order;
+    chainA reports [PCI] device-bdf enumeration ordering — kernel
+    boot-side noise, kernel source untouched this lane (baseline
+    r31-10 sidecar shows the same chain flapping between runs).
+
+open_items=
+  - R-U-architect: `run-g3-assist-tcg.sh` is wedged on HEAD —
+    assistant's stage_weights burns VFS_LOOKUP_RETRIES=1<<22 against
+    a registry that can never resolve `vfs` in that profile. Either
+    the runner needs a --with-vfs mode or stage_weights needs a
+    bounded absence bound (e.g. cap at ~64 when the spec profile
+    is vfs-less). Not a U2 regression — flagging for a fix lane.
+  - R-U-architect: vfs_server keeps pin-frozen copies of
+    lookup_service/register_vfs/call_deadline/reply_one/corroborate
+    alongside rt's canonical versions — residual duplication is
+    pin-mandated this step; unpinning is an architect call (pins are
+    repo tests).
+  - R-U-architect: r27_8's AUDITED list covers vfs/assistant but not
+    conformance/blk-tcg-client, which also carries the asm surface —
+    left out of AUDITED deliberately (zero test edits this lane);
+    whether conformance crates join the audited set is a ruling.
+  - U5 picks up: DRIVER_DOMAINS spec + spawn for user/hello (or
+    whatever U5 calls it) — slot-band numbers per loader.rs's
+    budget note.

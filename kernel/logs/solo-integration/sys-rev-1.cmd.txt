@@ -1,0 +1,158 @@
+# sys-rev-1 — the audit-syscall-1 corrective review: adversarial +
+# fidelity review of a-sys-corr (corrective 652b3163, ledger-pin
+# fixup 43582a78, merge 879c5639) against docs/audits/
+# AUDIT-REPORT-SYSCALL-1.md.
+# lane: review/sys-1 off hoplite/parion-f1e092d0 (head 879c5639)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-05851556442d42ec85ce29bd5de30677)
+BASE: hoplite/parion-f1e092d0 @ 879c5639
+BRANCH: review/sys-1
+COMMITS: review i-sys-1: ×8
+SCOPE: docs/reviews/REV-SYS-1.md (verdict REVISE 0c/0M/0m/2n —
+       claim-fidelity census + cast-census re-run + Option-churn
+       census + findings table + per-fix verdicts + evidence record);
+       kernel/tests/r01a-host/src/r_sys_rev1.rs ×8 pins (verified-good
+       fix shapes + census-vs-disposition diff + Option-reader census
+       + re-aim strength + report shape and findings' anchors +
+       ledger row at END with `sys` admitted + sidecar fields);
+       `pub mod r_sys_rev1;` at END of lib.rs; one `| sys-rev-1 |` row
+       at END of ## U-ledger in TRACK-U-NATIVE-USERLAND.md. Review
+       lane: source untouched — findings reported, never fixed.
+       Prior lanes' pins untouched per review-lane convention.
+METHOD: re-derived every a-sys-corr claim against HEAD code (not the
+       ledger): (a) the three delivery legs' r14=0 writes
+       (:3536/:3948/:4004) each sit *after* the leg's own r14
+       out-ptr bind (:3468/:3894/:3961) — read-then-zero — and no
+       fourth `*_frame.r14 =` write exists file-wide; (b) the seven
+       doors + RETYPE joiner decode via try_from/gmap_perms_from_bits
+       into each arm's own refusal vocabulary — u64::MAX on
+       RETYPE/SETUP_QUEUE/NOTIFY/SET_STATUS (:777, :5143/:5147,
+       :5343, :5530), VmmError InvalidVector/InvalidMsr/InvalidPort
+       on the VM doors (:5961, :5983/:5987, :6009/:6013),
+       err.as_return_code() on MAP_RANGE perms (:6135); (c) READ_ISR
+       isr_cfg=None → u64::MAX :5398; (d) Option occupancy end-to-end
+       — record loop :2964-2985 Some/is_none, switch rebuild
+       scheduler.rs:2057 .flatten() with start<=end only, revoke
+       recompute :6457-6527 via ioport_ranges_for_root (space.rs:6584
+       → [Option;4]), tcb.rs:333/:515 field+init — port-0 (0,0)
+       grant records AND survives; (e) F-SYS-1-1's six legs
+       :4146/:4236/:4399/:4462/:4625/:4687 → six typed returns
+       :4160/:4253/:4412/:4479/:4638/:4704 (8 file-wide). Evasion
+       hunt: the mandated cast-census grep re-run and diffed against
+       the dispositions table — survivors exactly the two
+       noted-covered sites (:195 ipc_test cfg-gated; :2174
+       CapRights::from_bits mask decoder) plus width-preserving
+       `as usize` reads; mirror hunt — every try_from Err leg
+       returns its arm's vocabulary, no .unwrap_or/map_err
+       divergence. Option-churn: every reader/writer enumerated
+       (8 kernel touchpoints + 4 host-test mirrors); no
+       Vec<(u16,u16)> or (0,0)-sentinel survives. Re-aim check: 5
+       r_sys_audit1 markers + 9 marked collateral files assert
+       post-fix truth at ≥ strength; r_mem_rev1/r_comp_rev1 count
+       updates unmarked. Report-shape: "+7 r_sys_corr1" vs 8 actual
+       tests; "up from 3674" vs true 3671 base (3679−8; internally
+       inconsistent — 3674+7≠3679); CapRights anchor ~:2112/:2160 vs
+       actual :2174 (:2112 is itself an `as usize` row in the same
+       table). Recount re-executed mechanically at the merge
+       boundary: 248 files / 144,330 LoC / 558 lexical unsafe / 133
+       asm! — identical to the corrective's claim.
+PINS: +8 r_sys_rev1 — the six-leg propagation census (6 rx_out_ptr
+      legs, 6 typed returns in region, 8 file-wide + 3 .rax writes);
+      r14=0 write census (rx×1 + tx×2) + read-then-zero ordering
+      asserts + zero `frame.r14 = frame.r14` survivors; the
+      seven-door decode+refusal-vocabulary needles + survivor census
+      diff (sole rsiasu8 = ipc_test, CapRights::from_bits present, no
+      undispositioned narrowing); READ_ISR isr_cfg→MAX + dead
+      `_ => return 0` absence; the Option-reader census (tcb field +
+      [None;4] init, Some record, .flatten() rebuild without the
+      `if start <= end && end > 0` guard, ioport_ranges_for_root
+      signature + [None;4] seed, recompute write, the corrective's
+      functional Some((0,0)) mirror present); re-aim strength (≥5
+      markers + dead-needle absence + 9 collateral markers + 2
+      count-field asserts); report verdict cells (REVISE
+      0c/0M/0m/2n) + findings' anchors (r_sys_corr1 really carries 8
+      #[test] fns) + no-ghost references; ledger END row + sidecar
+      fields.
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+       --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/
+       Cargo.toml --lib — verbatim below; tools/check-abi-freeze.sh
+       — verbatim below. Pre-pin ancestry run at the merge boundary
+       recorded 3679/0/19 matching the corrective's sidecar
+       verbatim. This lane's `| sys-rev-1 |` row at END breaks the
+       predecessor ledger_row_at_end* whitelist pins whose successor
+       families don't admit `| sys` — standard review-lane fallout,
+       named not fixed: r_arch_audit1, r_arch_corr, r_arch_r1_corr,
+       r_arch_rev1, r_boot_audit1, r_boot_corr, r_boot_r1_corr,
+       r_boot_rev1, r_cap_r1_corr, r_cap_rev1, r_comp_audit1,
+       r_comp_corr, r_comp_r1_corr, r_comp_rev1, r_ipc_audit1,
+       r_mem_corr, r_mem_r1_corr, r_mem_rev1, r_sch_corr,
+       r_sch_r1_corr, r_sch_rev1, r_ulib_audit1, r_ulib_corr,
+       r_ulib_r1_corr, r_ulib_rev1, r_virt_audit1, r_virt_corr,
+       r_virt_r1_corr, r_virt_rev1 (29 ancestry pins, all
+       ledger_row_at_end* variants). TCG not re-run on this lane
+       (read-only review; equivalence re-verified from the
+       corrective's sidecar).
+VERDICT: REVISE — 0c/0M/0m/2n.
+       F-SYS-REV-1-1 (note) — the "+7 r_sys_corr1" pin count (commit
+         subject + sidecar PINS :88 + ledger row) vs the file's 8
+         #[test] fns, and "up from 3674" vs the true 3671 base
+         (3674+7=3681≠3679 — internally inconsistent).
+       F-SYS-REV-1-2 (note) — the CapRights survivor's census anchor
+         ~:2112 (report :36) / :2160 (ledger row) vs actual :2174 —
+         the same table lists :2112 among its own `as usize` rows
+         (self-collision).
+
+=== verbatim: tools/check-abi-freeze.sh ===
+PASS: frozen surface identical to committed manifest
+
+=== verbatim: host suite tail (cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib, run from /tmp with
+    RUST_MIN_STACK=16777216) ===
+test r_sys_rev1::tests::rev1_f_sys_1_1_six_legs_propagate_typed_copyout ... ok
+test r_sys_rev1::tests::rev1_f_sys_1_2_r14_zero_writes_read_then_zero ... ok
+test r_sys_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields ... ok
+test r_sys_rev1::tests::rev1_f_sys_1_4_read_isr_typed_refusal ... ok
+test r_sys_rev1::tests::rev1_f_sys_1_3_door_decoders_arm_vocabulary ... ok
+test r_sys_rev1::tests::rev1_re_aimed_audit_pins_strength ... ok
+test r_sys_rev1::tests::rev1_report_shape_and_findings_anchors ... ok
+test r_sys_rev1::tests::rev1_f_sys_1_5_option_reader_census ... ok
+
+failures:
+    r_arch_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_boot_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_cap_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_cap_rev1::tests::rev_ledger_row_at_end
+    r_comp_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_ipc_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_mem_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_mem_r1_corr::tests::position_ledger_and_sidecar
+    r_mem_rev1::tests::ledger_row_at_end_and_sidecar
+    r_sch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_ulib_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_virt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_r1_corr::tests::position_ledger_and_sidecar
+    r_virt_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+
+test result: FAILED. 3658 passed; 29 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.07s
+
+(3658 passed = the 3679-strong ancestry suite minus the 29 fallout
+pins + this lane's 8; all 29 failures are the named ancestry
+ledger_row_at_end* whitelist cascade on the new `| sys-rev-1 |` row —
+standard review-lane fallout; the pre-pin run at the merge boundary
+recorded 3679/0/19.)

@@ -1,0 +1,166 @@
+# Port Manifest — VeridianOS Ring 3 Export
+
+## Crate Identity
+- **Package name**: microtensor-core
+- **Library name**: microtensor_core
+- **Version**: 0.1.0
+- **Edition**: 2021
+- **License**: MIT OR Apache-2.0
+
+## Runtime Requirements
+- **std required**: no
+- **alloc required**: no (only when `std` feature is enabled for host detection)
+- **heap required**: no (all APIs work with caller-provided buffers, no Vec/Box in hot path)
+- **unsafe required**: only in SIMD backends (avx2, avx512-vnni), feature-gated
+
+## Feature Flags
+- **default**: ["portable", "int4", "cache-tiling"]
+- **portable**: [] — compatibility label, gates NO code (scalar + tiled always compiled)
+- **int4**: [] — compatibility label, gates NO code (INT4 API always compiled)
+- **cache-tiling**: [] — compatibility label, gates NO code (tiled kernel always compiled)
+- **avx2**: [] — AVX2/FMA backend (x86_64 only, feature-gated, runtime-gated via CPUID + OSXSAVE + XCR0 YMM)
+- **avx512-vnni**: [] — AVX-512 VNNI backend (x86_64 only, feature-gated, disabled-by-default, experimental)
+- **std**: [] — enable std (for host feature detection, tests)
+- **alloc**: [] — compatibility label, gates NO code
+Only `avx2` and `avx512-vnni` gate code; the rest exist so consumer
+feature lists keep resolving.
+
+## Backends
+| Backend | Available | Arch | Stability | Default Candidate | Runtime Gate |
+|---------|-----------|------|-----------|-------------------|--------------|
+| scalar | always | any | Stable | yes | none |
+| portable-tiled | always | any | Stable | yes | none |
+| avx2 | `avx2` feature | x86_64 | Experimental | no | CPUID AVX2+FMA + OSXSAVE + XCR0 YMM |
+| avx512-vnni | `avx512-vnni` feature | x86_64 | Placeholder | no | CPUID AVX512F/BW/VL/VNNI + OSXSAVE + XCR0 ZMM/opmask/hi16_zmm |
+
+## Dispatcher Policy
+- **Scalar is unconditional fallback**
+- **Auto dispatch** prefers AVX2 if: feature enabled + x86_64 + CPUID AVX2+FMA + OSXSAVE + XCR0 YMM
+- **Auto dispatch NEVER selects AVX-512 VNNI** — `FutureX86Avx512VnniInt4`
+  is ReservedFuture and not dispatchable under any policy; the SIMD fn
+  `backends::avx512_vnni::dot_u8_i8_vnni_unchecked` is callable only
+  directly under the `avx512-vnni` feature.
+- **Auto is not bit-exact** across hosts (AVX2 lane-parallel vs scalar
+  sequential accumulation order); `DispatchPolicy::Deterministic` pins
+  the sequential scalar kernel for identical bits everywhere.
+- `detect_runtime_platform_features()` is a raw CPUID+XGETBV probe run
+  once per process and cached in an AtomicU64; later calls read the cache.
+- **If any check fails or is uncertain** → falls back to scalar/portable-tiled
+
+## Public API Surface
+### Core Types
+- `BackendKind` — Scalar, X86Avx2, FutureX86Avx512Vnni
+- `KernelKind` — ScalarReference, PortableTiled, X86Avx2Int4, FutureX86Avx512VnniInt4
+- `DispatchPolicy` — Auto, Deterministic, PortableTiled, ScalarReference, RequireAvx2
+- `DispatchDecision` — selected kernel info
+- `PlatformFeatures` — runtime capability flags
+- `KernelInfo` — kernel metadata (stability, implementation status, feature req)
+
+### Matmul Functions
+- `matmul_f32_i4_rows_auto_into(m, n, k, x, packed_w, scales, c)` → `DispatchDecision`
+- `matmul_f32_i4_rows_dispatch_into(policy, features, m, n, k, x, packed_w, scales, c)`
+- `matmul_f32_i4_rows_grouped_scales_auto_into(m, n, k, group_size, x, packed_w, scales, c)`
+- `matmul_f32_i4_rows_grouped_scales_dispatch_into(policy, features, m, n, k, group_size, x, packed_w, scales, c)`
+
+### Dispatcher
+- `detect_runtime_platform_features()` → `PlatformFeatures`
+- `select_kernel(policy, features)` → `DispatchDecision`
+
+### Quantization (INT4)
+All public functions refuse bad inputs with typed `MicroTensorError`
+(never panic on caller miscounts):
+- `quant::int4::quantize_row_symmetric_i4(row, packed)` → `MicroTensorResult<f32>` scale
+- `quant::int4::dequantize_row_i4(packed, k, scale, out)` → `MicroTensorResult<()>`
+- `quant::int4::quantize_row_symmetric_i4_grouped(row, group_size, packed, scales)` → `MicroTensorResult<()>`
+- `quant::int4::dequantize_row_i4_grouped(packed, k, group_size, scales, out)` → `MicroTensorResult<()>`
+- `quant::int4::{packed_len, get_i4, set_i4, encode_i4, decode_i4_nibble}`
+  — `packed_len` is an infallible `pub const fn`; `get_i4`/`set_i4`/`encode_i4`
+  return `MicroTensorResult` (`InvalidIndex`/`InvalidValue`); `decode_i4_nibble`
+  is total.
+- `quant::groups::groups_per_row(k, group_size)` → `MicroTensorResult<usize>`
+
+### Quantization (VNNI prep)
+- `quant::vnni::expand_i4_row_to_i8(packed, k, out)`
+- `quant::vnni::quantize_f32_row_to_u8_asymmetric(x, out)` → `U8QuantParams`
+- `quant::vnni::dot_u8_i8_reference(x_u8, w_i8)`
+- `quant::vnni::dot_u8_i8_zero_point_corrected_reference(x_u8, w_i8, x_zero_point)`
+- `quant::vnni::dequantize_corrected_dot_to_f32(corrected_dot, x_scale, w_scale)`
+
+### Tiled Kernels
+- `kernels::tiled::TileShape { m, n, k }`
+- `kernels::tiled::DEFAULT_TILE_SHAPE` (4, 8, 64)
+- `kernels::tiled::matmul_f32_i4_rows_tiled_into(...)`
+- `kernels::tiled::matmul_f32_i4_rows_tiled_with_shape_into(tile, ...)`
+- `kernels::tiled::matmul_f32_i4_rows_grouped_scales_tiled_into(...)`
+- `kernels::tiled::matmul_f32_i4_rows_grouped_scales_tiled_with_shape_into(...)`
+
+### Smoke Test
+- `run_microtensor_core_smoke()` → `Result<(), MicroTensorError>`
+
+## Kernel Support Matrix
+| Kernel | Implemented | Stability | Default Candidate | Feature Required |
+|--------|-------------|-----------|-------------------|------------------|
+| scalar-reference | yes | Stable | yes | none |
+| portable-tiled | yes | Stable | yes | none |
+| x86-avx2-int4 | yes | Experimental | no | `avx2` |
+| future-x86-avx512-vnni-int4 | no (placeholder) | Placeholder | no | `avx512-vnni` |
+
+## Integration Target
+- **Kernel integration**: NO (userland only)
+- **Intended integration**: VeridianOS Ring 3 `llm_agent` or workspace crate
+- **Install path**: `veridian-os/crates/microtensor-core/`
+
+## Workspace Integration (VeridianOS)
+```toml
+# veridian-os/Cargo.toml
+[workspace.members]
+# ...
+"crates/microtensor-core"
+```
+
+## Consumer Integration (llm_agent/Cargo.toml)
+```toml
+microtensor-core = { path = "../crates/microtensor-core", default-features = false, features = ["portable", "int4", "cache-tiling"] }
+```
+
+## Smoke Test Invocation
+```rust
+use microtensor_core::run_microtensor_core_smoke;
+
+fn main() {
+    match run_microtensor_core_smoke() {
+        Ok(()) => println!("[LLM][MT] microtensor core smoke passed"),
+        Err(e) => panic!("microtensor core smoke failed: {}", e),
+    }
+}
+```
+
+## Dependencies
+- **No mandatory dependencies** (zero-dep core)
+- `alloc` only when `std` feature enabled (for host detection)
+- No third-party crates in core
+
+## Excluded from Export
+- `target/`
+- `.git/`
+- `bench-*.csv`
+- `benches/` (if any)
+- `vmlinux.asm`
+- Scratch files / temporary scripts
+- `src/bin/` (benchmarks)
+- Large test artifacts
+
+## Verification Checklist (Pre-Export)
+- [x] `cargo fmt` passes
+- [x] `cargo test` passes
+- [x] `cargo check --no-default-features` passes
+- [x] `cargo check --features portable,int4,cache-tiling` passes
+- [x] `cargo check --features portable,int4,cache-tiling,avx2` passes (if x86_64 + avx2 available)
+- [x] `cargo check --features portable,int4,cache-tiling,avx512-vnni` documented as experimental
+- [x] no_std build verified
+- [x] Smoke test validates scalar f32, int4, cache tiling, grouped scales
+- [x] AVX2 compile-check works with feature gate
+- [x] AVX-512 VNNI compile-check works with feature gate (disabled by default)
+
+## Status
+**READY FOR VERIDIANOS RING 3 INTEGRATION**

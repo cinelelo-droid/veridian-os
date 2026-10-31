@@ -1,0 +1,187 @@
+# evid-r1-corr — the evid-rev-1 REVIEW's CORRECTIVE lane.
+# Subject: docs/evid-rev-1.md verdict REVISE (0c/1M/1m/9n) on the
+# a-evid-corr freeze tooling. Closes F-EVID-REV-1-1 (major),
+# F-EVID-REV-1-2 (minor), dispositions all 9 notes. Scope:
+# tools/ + conformance/ + docs/ring0/ABI-FREEZE-1.0.md +
+# kernel/tests pins; kernel/src untouched (tooling, not kernel).
+# lane: corr/evid-rev-1 off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-e6bbb543d6094d02a33a2699166aca54)
+BASE: hoplite/parion-f1e092d0 @ 8ffac4b8
+BRANCH: corr/evid-rev-1
+COMMITS: evid r1 corr: ×1
+SCOPE: tools/freeze_manifest.py (FN_RE span accounting + rglob
+       decisions + strip_comment match-sites);
+       tools/check_abi_scope.py (real-§N where alts + §N what_keys +
+       fail-closed malformed + non-SYS fallback);
+       tools/verify-r02b-ilc-log.sh (left-anchored mask/target_count);
+       docs/ring0/ABI-FREEZE-1.0.md (§8 literal-§N + residual bounds,
+       §13 evid-r1-corr row);
+       conformance/abi-freeze-1.0.manifest.txt REGENERATED
+       (1410 -> 1418 rows, additive);
+       tools/test-freeze-manifest.sh NEW (15 legs);
+       tools/test-check-abi-scope.sh NEW (11 legs);
+       kernel/tests/r01a-host/src/r_evid_r1_corr.rs NEW + lib.rs END
+       mod + re-aim admissions suite-wide;
+       TRACK-U-NATIVE-USERLAND.md U-ledger END row;
+       docs/evid-r1-corr.md NEW (the report).
+METHOD: mechanism fix + verbatim re-proof on a byte-identical shadow
+        tree (/tmp/evid-shadow2 — tools/ + conformance/ + docs/ring0/
+        + shared/src/ + kernel/src/syscall/ copied + git init); the
+        review's exact adversarial legs re-run against the FIXED
+        parser/checker — escapes must now FAIL where they passed;
+        enumeration census diffed committed-old vs derived-new.
+
+ADVERSARIAL PROOF (verbatim, /tmp/evid-shadow2 --repo-root):
+  leg 1 (F-EVID-REV-1-1 control-inverted — escape must now DRIFT):
+    `pub escape_field: u64` appended inside `pub struct
+    SyscallFrame` (below the multi-line `unbind_irq_lines_for_claim`
+    sig at :640) AND `pub const REV_PROBE_BELOW: u64 = 0xdead;` at
+    file end -> derived manifest DIFFERS from committed: struct row
+    gains `escape_field: u64`, const row `REV_PROBE_BELOW` added ->
+    check_abi_scope.py reports drifted rows uncovered -> FAIL exit
+    1 (pre-fix: byte-identical, silent). The escape class is dead.
+  leg 2 (post-fix census — the recovered eight):
+    derived manifest enumerates the items the underflow hid:
+    abi.rs — `SyscallFrame {` with its 16-field list + #[repr(C)]
+    attr, `RecvOutput` (pub(crate), repr(C)),
+    reap_dead_bound_interrupts, msi_rearm, irq_ack_allowed;
+    mod.rs — deferred_proofs_self_test, cspace_dispatch_self_test,
+    trigger_hardware_interrupt. Old-vs-new committed diff: 8 rows
+    added, 0 removed — purely additive growth.
+  leg 3 (F-EVID-REV-1-2 — generic marker must FAIL):
+    docs/ring0/ABI-FREEZE-1.0.md §8 prose rewritten + a §13 row
+    naming only `conformance/abi-freeze-1.0.manifest.txt
+    bookkeeping` -> FAIL exit 1 — the §-carrying ref binds real
+    §N alternatives only; no generic doc-name alt remains on it.
+  leg 4 (real-§N binding must PASS):
+    the same §8 drift + a §13 row naming `ABI-FREEZE-1.0.md §8`
+    -> PASS (amendment-backed drift). The §N is derived from the
+    row itself (§N sha256: rows carry their §N what_keys).
+  leg 5 (§-boundary must FAIL):
+    §3 row drift + marker naming `§30` -> FAIL — § keys match on
+    word boundary; `§30` cannot ride `§3`.
+  leg 6 (malformed-row fallback must FAIL):
+    §13 row with <3 cells + any drift -> FAIL — corpus is "".
+  leg 7 (non-SYS arm fallback PASS/FAIL):
+    `arm 40` row drift + marker naming `arm 40` -> PASS;
+    same drift unmarked -> FAIL (F-EVID-REV-1-5 wedge closed
+    without reopening the escape).
+  re-verified sound legs on the same shadow: no-marker drift ->
+    FAIL; lost committed marker -> FAIL; wrong-column naming ->
+    FAIL; identical manifests -> PASS.
+
+F-X STATUS:
+  F-EVID-REV-1-1 CLOSED — collect_items FN_RE branch binds
+    `sig_lo = i` before the while-accumulator and sums
+    `for k in range(sig_lo, i + 1): depth += bd(lines[k])` — the
+    attr branch's correct per-line accounting applied to the sig
+    span. Manifest regenerated: 8 recovered rows enumerated
+    (SyscallFrame field list + repr, RecvOutput, 3 abi fns,
+    3 mod fns); the `pub escape_field`/`pub const` injection now
+    drifts loudly. The five multi-line trigger sites (abi.rs:640,
+    :755; mod.rs:6850; ddenv.rs:296; inventory.rs:226) verified —
+    items below every one now enumerate.
+  F-EVID-REV-1-2 CLOSED — where_alts returns §N-group-only for
+    §-carrying refs (generic alt only on §-less refs);
+    what_keys gives `§N sha256:` rows their `§N`/`§ N`/`section N`
+    keys; marker_surface_amendment returns "" on <3 cells;
+    §/section keys word-boundary-matched; [rows §N] refs bind §N.
+    Review legs 3/5 (generic marker, malformed row) now FAIL.
+  F-EVID-REV-1-3 DISPOSED (bounds enumerated, not fixed) — §8 now
+    enumerates the named residual classes verbatim: impl-private
+    decls, macro-generated items, `use`, fn-local items,
+    derive/doc attr content, comment-only edits, `pub union`,
+    lowercase `pub const`/`pub static`, `pub extern` blocks,
+    multi-line/generic impl heads, brace-next-line struct/enum
+    heads (`NAME ;` unit rows). None live in the watched set today
+    — verified: `pub union`, `pub static`, `pub extern`,
+    `pub const [a-z]` produce zero hits across all watched files.
+  F-EVID-REV-1-4 FIXED — ilc `mask=`/`target_count=` now
+    left-anchored `(^|[[:space:]])` on all three greps — `premask=`
+    no longer rides; right anchors preserved.
+  F-EVID-REV-1-5 FIXED — non-SYS arm/stub/tail/cfg-block rows fall
+    back to pattern-name tokens instead of empty what (the wedge
+    was fail-closed the wrong way; now keyable, still boundary-
+    matched).
+  F-EVID-REV-1-6 FIXED — decisions census `rglob("*")` — a file in
+    any subdirectory hashes under its relative path (self-test
+    leg asserts `nested/SUB-0001.md sha256:`).
+  F-EVID-REV-1-7 FIXED — match-sites + dispatch-start find
+    `match syscall_num` on `strip_comment(l)` code only — `//`
+    remarks cannot inflate or mislocate.
+  F-EVID-REV-1-8 LEAVE-INERT (proven) — slicer under-slice requires
+    a dedented comment/item at <=sig indent inside a fn body;
+    rustfmt-shaped kernel source places comments at body indent —
+    zero such shapes exist across the watched files (census: every
+    `//` line inside fn bodies sits at >= fn-decl indent; the
+    bound stays theoretical).
+  F-EVID-REV-1-9 LEAVE-INERT (inherent) — decision-file
+    self-attestation is the contract: a decision row names its own
+    surface. The check cannot prove a marker honest — it binds
+    drift to names, never names to intent. Documented bound, no
+    fix possible at this layer.
+
+VERIFIED SOUND (post-fix, at HEAD):
+  * old committed -> new derived drift: 10 rows (8 recovered +
+    §8 sha256 removed/added) covered by the single §13 evid-r1-corr
+    marker under the NEW binding -> PASS (amendment-backed).
+  * committed == derived after regeneration -> check-abi-freeze.sh
+    PASS (frozen surface identical).
+  * scope check fail-closed legs all hold: absent marker FAIL,
+    non-covering FAIL, lost marker FAIL, wrong-column FAIL,
+    malformed FAIL.
+  * arm census honest: 76 arm rows + body sha256 + sentinels;
+    match-sites=1 (comment mentions excluded).
+  * self-tests: test-freeze-manifest.sh 15/15 green,
+    test-check-abi-scope.sh 11/11 green — incl. the multi-line-sig
+    + pub-item-below adversarial enumeration leg and the review's
+    verbatim escapes.
+  * `;`-terminated decls inside impls keep depth exact — members
+    below still qualify `Impl::member` (self-test leg).
+  * decisions census recursive: subdir files hash under relative
+    paths (self-test leg); flat files unchanged.
+  * dispatch census: 76/76 arm rows enumerate; derived counters
+    stay exempt (arms =/members =).
+
+HONEST BOUNDS:
+  TCG/qemu not run (host-side guard surfaces only — audit-evid-1
+  precedent); manifest regeneration is honest — the growth is the
+  point: rows the underflow hid now appear (SyscallFrame — the
+  struct the ABI exists to describe — was invisible pre-fix);
+  §13 evid-r1-corr row names the recovered rows in its
+  Surface-touched cell so the scope check covers the growth it
+  legitimized under the NEW binding; F-EVID-REV-1-3 bounds now
+  enumerated in §8 verbatim (classes named, none live in the
+  watched set — verified by census); F-EVID-REV-1-8/1-9 left
+  inert with named proofs.
+
+PINS: kernel/tests/r01a-host/src/r_evid_r1_corr.rs (+`pub mod
+  r_evid_r1_corr;` at lib.rs END): FN_RE span accounting verbatim,
+  post-fix recovered census by name (+SyscallFrame field list),
+  scope-binding fixes verbatim, §13-row names-recovered + §8
+  clause, note dispositions (ilc left-anchor / rglob /
+  strip_comment / SYS_TOK preserved / minors), self-test corpus
+  extension, re-aim coverage census, ledger-END + sidecar +
+  own-mod-LAST.
+RE-AIMS (equal-or-greater, `Re-aim (evid-r1-corr)` markers): the
+  r_evid_rev1 mechanism pins flipped to assert the FIXED
+  mechanisms (underflow mechanism + invisible census + doc-hash
+  under-binding + ilc asymmetry + iterdir flatness); last-mod
+  disjunctions admit `pub mod r_evid_r1_corr;`; last-row gates
+  admit `| evid-r1-corr |`; SUCCESSORS unions + nine-file
+  pw2r/pw2 size censuses grew +1 (52/45/43/40/39/36/46/48/35).
+GATES: host suite green (cargo test --lib, RUST_MIN_STACK=16777216);
+  tools/check-abi-freeze.sh PASS on the regenerated manifest;
+  cargo check -p veridian-kernel clean;
+  tools/test-freeze-manifest.sh 15/15;
+  tools/test-check-abi-scope.sh 11/11.
+VERDICT: CLOSED — F-EVID-REV-1-1 + F-EVID-REV-1-2 fixed and
+  adversarially re-proven; all 9 notes dispositioned with named
+  proofs; the manifest honestly grows (+8 rows: SyscallFrame,
+  RecvOutput, reap_dead_bound_interrupts, msi_rearm,
+  irq_ack_allowed, deferred_proofs_self_test,
+  cspace_dispatch_self_test, trigger_hardware_interrupt) and the
+  scope check covers that growth under the new binding.
+BLOCKERS: none.
