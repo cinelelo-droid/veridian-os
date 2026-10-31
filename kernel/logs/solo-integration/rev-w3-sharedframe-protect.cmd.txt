@@ -1,0 +1,169 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 6084c43b (feat/w3-sharedframe-protect tip; base 759ecd37 =
+      origin/wave1/integration at branch point)
+BRANCH: rev/w3-sharedframe-protect
+VERDICT: REVISE — 0c/0M/1m/2n. Every headline claim independently
+         re-derived on the host model and at source: demote-only is
+         enforced at the wire (unknown bits + EXEC refused before any
+         mutation), the algebra (subset gate over every live install's
+         recorded rights word — disjoint-bit/WC tricks refuse as
+         widening), and the PTE synthesis (fixed
+         PRESENT|USER|NO_EXECUTE profile; WRITABLE the only
+         caller-influenced bit — no present/UC/WT weakening is
+         expressible). The walk is page-exact (SharedInstall.gpa) and
+         phys-gated per leaf (foreign PTEs never written; drifted
+         records drop wholesale). WRITE-holder gate consults the
+         looked-up cap's own rights word. Both paired records rewrite
+         under the same CAP_SPACE hold; unmap mid-protect is
+         structurally impossible. Census/amendment/manifest surface
+         internally consistent; freeze check re-run PASS.
+         Residual: F-W3SP-REV-1 (m) manufactures shootdown_pending on
+         a still-present leaf — the pending contract then drops both
+         paired records under a live RO translation (orphaned,
+         unwedgeable, dangling on frame teardown) — needs a corr
+         lane; plus two nit-class drifts (discarded exact-match
+         bools; reserved-typed comment narration still names row 78).
+SCOPE: docs/reviews/REVIEW_W3_SHAREDFRAME_PROTECT.md, pins
+       kernel/tests/r01a-host/src/r_rev_w3_sharedframe_protect.rs,
+       lib.rs END decl + sorted MODS/ROWS, TRACK-U END row
+       (460->461), this sidecar. Read-only on production files and
+       the lane's own files.
+
+ENV PROBE:
+  host test harness: R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os,
+  RUST_MIN_STACK=16777216, run from /tmp per convention. Model
+  statics used for fixtures: vmm::TRANSLATIONS, vmm::TRANSLATION_FLAGS,
+  vmm::SHOOTDOWN_WEDGED, PageTableManager::seed_page/map_page,
+  vmm::register_vspace/destroy_vspace/vspace_generation_of,
+  space.test_sharedframe_install_count/test_slot_cap/test_create_frame/
+  test_create_cnode/test_insert_cap/test_clear_pending_reclaim,
+  sf.installed(), frame.mappings().
+
+INDEPENDENT RE-VERIFICATION:
+  1. Demote-only, model re-derivation (r_rev_w3_sharedframe_protect):
+     - no installs -> InvalidMapping; unaligned gpa -> InvalidGpa;
+       out-of-window gpa -> InvalidArgument; unknown bit (1<<5) ->
+       InvalidArgument; EXEC -> InvalidArgument; non-SharedFrame cptr
+       -> CapSpace; READ-bearing sf cap -> CapSpace. All refuse BEFORE
+       mutation: leaf and both records byte-identical after each.
+     - rights algebra is subset-over-recorded-word, not "clear W":
+       W-install -> protect(WC) refuses (WC is widening, not demotion);
+       W-only + W|WC installs of the same page: protect(WC) refuses
+       wholesale (gate vets EVERY live install first); protect(0)
+       demotes both, records carry the new word verbatim (WC drops
+       with W — full demote writes the requested word); idempotent
+       re-demote legal (0 ⊆ 0).
+  2. Selection scope: window A's page under two registered vspaces
+     demotes in one call (count=2); window B's install (different
+     gpa, same root/vaddr family) untouched byte-for-byte; a leaf
+     rebound to a foreign phys -> PhysMismatch -> stale pair dropped
+     wholesale, foreign PTE + flags untouched, count excludes it.
+  3. TLB/shootdown ordering (source + model): re-flag writes the leaf,
+     then the acknowledged Protect shootdown fires on affine CPUs and
+     stale-marked sleepers are swept — leaf is authoritative RO+NX
+     before return. The pending leg re-drives retry_vspace_shootdown
+     (not the re-flag path): ACK -> drop_shared_install_records,
+     still-wedged -> blocked.
+  4. WRITE cap gate: has_right(WRITE) on the looked-up cap in the
+     caller's cspace — READ copy refuses CapSpace regardless of
+     caller domain.
+  5. Atomicity: demote gate precedes all mutation; per-leaf PTE reflag
+     + both record rewrites in the same CAP_SPACE hold; walk fully
+     serial; no half-demoted return (Ok(protected) or Err wholesale).
+  6. Unmap/revoke: protect cannot race unmap (same CAP_SPACE lock);
+     destroyed-vspace installs classify stale and drop before leaf
+     reads; demoted installs unmap identically (RO leaf path).
+  7. Census + amendment hygiene: dispatch alternation narrowed to
+     SYS_DEVICE_RESERVED_79 alone; row 78 armed beside the SharedFrame
+     family; r40_1 served-member list arms SYS_SHAREDFRAME_PROTECT
+     (alias not served); r40_3 NEVER_EMITTED retains the
+     SYS_DEVICE_RESERVED_78 alias (named, never emitted); A-D1-4
+     carries ## Surface touched + ## Out of scope; manifest rebake
+     identical (arms=82, members=84, 92 names, doc-hash rows present);
+     libveridian wrapper present.
+  8. Wire-side error surface (source pins): dispatch decodes
+     rdi=sf_cptr, rsi=gpa_base, rdx=new_flags; Ok -> rdx=protected
+     (0 in rax); Err -> as_return_code() (CapSpace -> VM_DENIED,
+     InvalidArgument/InvalidGpa/InvalidMapping -> VM_INVALID).
+
+FINDINGS (full detail in docs/reviews/REVIEW_W3_SHAREDFRAME_PROTECT.md):
+  F-W3SP-REV-1 (m): mark_mapping_pending (space.rs:7537) is invoked
+    from the ShootdownFailed arm on a leaf reprotect_page_expect just
+    re-flagged IN PLACE and left PRESENT. The pending bit's contract
+    is "the unmap already cleared the PTE — an ACK proves the last
+    stale reference gone, drop the record" (doc-comment space.rs:377-
+    380; the unmap pending arm's comment ~11160-11178 verbatim). Every
+    consumer — this door's own pending leg (7495-7506),
+    sweep_shared_installs (~7626+), unmap_frame_translations pending
+    arm — drops BOTH paired records on retry-ACK while the leaf still
+    translates. Model-verified: wedge -> protect err -> unwedge ->
+    next protect ACKs -> install count 0 with translate() still live.
+    Consequences: orphaned RO+NX user PTE unwedgeable by map ("already
+    mapped" forever, invisible to sweeps/unmap); stale map_flags (W)
+    vs leaf (RO) while blocked; on frame death a dangling read-only
+    translation into reclaimed memory. Same latent shape as row-10
+    SYS_FRAME_PROTECT (~11204) but newly manufactured on SharedFrame
+    paired records and documented as intended in the lane doc.
+    FIX: leaf-state discrimination in the pending leg (present ->
+    retain pair with demoted word, clear pending on re-ACK; absent ->
+    drop) or actual unmap before record drop.
+    Expected-red pin: defect_m_w3sp_rev1_pending_orphans_live_leaf.
+  F-W3SP-REV-2 (n): update_shared_install_flags (space.rs:7713-7740)
+    discards both exact-match bools (update_mapping_flags @7725,
+    update_install_flags) — half-failed pair update still writes the
+    other side, silently diverging the lockstep records.
+    Expected-red pin: defect_n_w3sp_rev2_update_flags_bool_discarded.
+  F-W3SP-REV-3 (n): reserved-typed narration still names armed row 78:
+    r40_1.rs header "72, 78, 79 to the typed refusal" + 78|79
+    alternation arm text; r40_2.rs "5 reserved-typed (67–69 +
+    72/78/79)" (now 4: 67-69 + 79); r40_3.rs "78/79" remark. Machine
+    cells all correct — comment drift only.
+    Expected-red pin: defect_n_w3sp_rev3_reserved_comment_drift.
+
+GATES:
+  - host suite (this branch):
+      cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os \
+        cargo test --manifest-path \
+        $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+      -> see tail below; expected-red class documented:
+         * this lane's defect pins (F-1/F-2/F-3) red until a corr lane;
+         * lane-head census-class drift: every prior lane's `rows, 460`
+           / `pub mod`-last / END pins drift +1 (TRACK-U 460->461,
+           MODS/ROWS/decl admitted) — documented convention: review
+           lanes do not re-aim other files' cells;
+         * all other pins green.
+  - bash tools/check-abi-freeze.sh -> PASS rc=0 (frozen surface
+    identical to committed manifest, regen provenance verified).
+  - cargo check -p veridian-kernel --target x86_64-unknown-none ->
+    Finished, 0 errors.
+
+HOST SUITE TAIL (this branch, /tmp):
+  test result: FAILED. 6985 passed; 39 failed; 19 ignored; 0 measured
+  Failures (39 = 3 defect + 36 documented census-drift class):
+    defect_m_w3sp_rev1_pending_orphans_live_leaf   (F-1, expected-red)
+    defect_n_w3sp_rev2_update_flags_bool_discarded (F-2, expected-red)
+    defect_n_w3sp_rev3_reserved_comment_drift      (F-3, expected-red)
+    + 36 prior-lane census/bookkeeping cells, every one the TRACK-U
+      `| ` census pin drift 460 -> 461 (verbatim: `left: 461,
+      right: 460`) — merge_unions_verified x5 (audit_merge10..14),
+      evidence_and_bookkeeping x16, lane_bookkeeping x3, tracker_census
+      x2, reaim_census/census_cells/sound_*/review_* x10. Convention:
+      review lanes do not re-aim other files' census cells; drift is
+      documented here and carried expected-red until the integrator's
+      post-merge re-aim.
+  My non-defect pins: 8/8 green (ledger census+row at 461, lib.rs
+  admissions, demote matrix, WC/subset algebra, cross-vspace+foreign-
+  leaf scope, PTE flag-profile caller-proof, census+amendment
+  re-verification, review bookkeeping).
+
+FREEZE TAIL:
+  PASS (bound proof @ 319b9d94fb3c) (amendment-backed drift): 7 drifted row(s) covered by 1 new marker(s)
+  PASS (regen provenance @ 6084c43bb711) (amendment-backed drift): 17 drifted row(s) covered by 3 new marker(s)
+  PASS: all 1 manifest-touching transition(s) since latest gated manifest commit 319b9d94fb3c are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+CARGO CHECK TAIL:
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+  (veridian-kernel, x86_64-unknown-none — 0 errors, 542 warnings,
+  warnings unchanged from lane head)

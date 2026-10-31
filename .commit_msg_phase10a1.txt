@@ -1,0 +1,3 @@
+phase10 10.1 (A1): reply fastpath copyout-free gates + review-by-boot fixes — slowpath reply-chain pairing (7 sites, fastpath parity) and libveridian r15=0 discipline
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

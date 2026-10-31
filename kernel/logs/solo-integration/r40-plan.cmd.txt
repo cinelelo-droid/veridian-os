@@ -1,0 +1,151 @@
+# r40-plan.cmd.txt — Phase 40 planning-lane sidecar
+#
+# Tasking: lane "Phase 40 — draft PLAN-PHASE40.md". Doc-only: the
+# plan draft + this sidecar + ONE ledger row + Sign-off PROPOSED.
+# No PR — the architect ratifies at merge. Branch: p40/plan.
+# Base: hoplite/parion-f1e092d0 @ e1b2b0d6f545
+# ("architect: Track-U close — U-ledger verdict + carry ownership").
+#
+# ## Steps performed
+#
+# 1. Pulled hoplite/parion-f1e092d0 → e1b2b0d; created p40/plan.
+# 2. Read the roadmap verbatim: `git show
+#    487ce77:PLAN-ROADMAP-PHASES-28-42.md` (absent at HEAD by
+#    construction) — Phase-40 rows 534–548 quoted verbatim into the
+#    plan's Normative inputs; Phase-41/42 rows read for the boundary
+#    (the Intel/VMX matrix and the 1.0 statement stay out).
+# 3. Read the format source: PLAN-PHASE39.md full (the shape:
+#    title → Base/Track/Why-now → numbered produce list →
+#    Normative inputs → Provisional-row allocation → Rulings →
+#    Amendments → Steps → verification gates → Carries → Design
+#    questions → Out of scope → Ledger → Sign-off). Draft mirrors
+#    it exactly.
+# 4. Read the normative set: RING0_ROADMAP (:26 R0.12 row —
+#    blocker column "Mudanças wire ad hoc"; :39 C+E convergência;
+#    :466/:492 posture), RING0_SCOPE, ABI_POLICY (compat text the
+#    40.2 leg lands concretely), R0_E1 full (§1 registers, §2
+#    errors MAX-1..=MAX-18 typed / MAX-19+ free, §3 rows incl.
+#    §3.7 device/broker, §9 classes + recorded amendments +
+#    F-22-1 at :530 + the 39.5 disposition tail naming 40.2 its
+#    venue), kernel/docs/VBRIDGE-CONTRACT.md (ratified "frozen at
+#    R0.12 and versioned from v1" — the per-wire precedent),
+#    ARCH-DECISION-3/-4/-5 (R-LDD-4 hostile input; DQ-LDD-1/
+#    DQ-AI-1 frozen-at-R0.12 dispositions; no SYS_DEBUG_* door).
+# 5. Verified the shared/ wire inventory at base: d3_contract
+#    (0x30/0x40 bands; A-31-BLK v1.1 + A-U6-VFS v2;
+#    D3_VFS_MAX_SESSIONS=4) + d3_session; spawn_contract
+#    (SPAWN_VERSION window [1,2]; ERR 1..=15); assist_contract
+#    (ASSIST_VERSION=1, [1,1] — G9 extension in flight, its set
+#    never touched); console_contract (v1, ops 0x60..0x68);
+#    vbridge_contract (VB_VERSION=1); ddenv (v2); inventory (v2);
+#    slot_layout bands (self-labeled FROZEN); g3_contract;
+#    component_abi; boot_info (MAGIC "VERIDIAN"); sched_gate —
+#    contract-internal, not a wire. `shared/src/n1_contract.rs`
+#    does NOT exist — N1 is named-absent verbatim (34-K1 K-parked).
+# 6. Verified libveridian at base: ~90 `pub fn` wrappers across
+#    syscalls/caps/ipc/mem; r38-k table "Missing wrappers: none";
+#    `grep -c '/// ```'` = 0 — zero doctests → 40.3's real delta
+#    is the doctest leg + row-by-row fidelity verdicts.
+# 7. Read the carries: kernel/logs/r37-k/NOTES.md +
+#    r38-k/NOTES.md (K-1..K-5, §9.5, F-22-9, 31-K1..6, 32-K1..5,
+#    33-K1..3, 34-K1, 35-K1, 36-K1..4, K-36-1/2, 37-K1/2,
+#    38-K-1..4; 38-HW campaign + P38-R6 flag); TRACK-U close
+#    record @ e1b2b0d (IPC_TIMEOUT_ARMED→39.8; n-U-2 UART
+#    hygiene; ASSIST pull-arm gen/epoch tag→G v2 note;
+#    MAX_CDT_NODES→shared unratified; vfs-v2 bulk-read
+#    workaround); AI-PILLAR ledger tail (pull-generation tag —
+#    candidate v2 fix; CDT ceiling; n-G-4; m-G-6/m-G-7;
+#    LDD-bridge oracle K-parked).
+# 8. Verified in-flight boundaries: 39.4 set = guest_control/ +
+#    kernel/src/arch/x86_64/hypervisor/{backend,cpu,mod}.rs +
+#    kernel/Cargo.toml + build.rs + main.rs (all still present at
+#    base — the removal lane is in flight); G9 set = assistant/ +
+#    shared/src/assist_contract.rs + user/ask/; 38-rev review in
+#    flight; no p40/g9 remote branches exist yet.
+# 9. Verified host suite from neutral cwd:
+#    `cd /tmp && RUST_MIN_STACK=16777216 cargo test
+#    --manifest-path kernel/tests/r01a-host/Cargo.toml` →
+#    **2550 passed / 0 failed / 19 ignored + 19 doctests** at
+#    e1b2b0d (the floor convention the plan records per P40-R6).
+# 10. Drafted PLAN-PHASE40.md (523 lines): milestone verbatim —
+#    "ABI frozen with a CI guard; wire contracts versioned and
+#    frozen"; row map 40.1..40.7 + 40-rev; P40-R1..R8; DQ-40-1..10
+#    all proposing (a); carries table verbatim; out-of-scope; one
+#    ledger row; Sign-off PROPOSED.
+# 11. git add PLAN-PHASE40.md + this sidecar; ONE commit
+#     `phase40 plan:`; push p40/plan (no PR).
+#
+# ## Normative inputs read (verbatim set)
+#
+# - 487ce77:PLAN-ROADMAP-PHASES-28-42.md — Phase-40 rows
+#   (40.1..40.5 + track line + exit) + 41/42 boundary rows.
+# - docs/ring0/RING0_ROADMAP.md — row 26 R0.12 + :39 + :466/:492.
+# - docs/ring0/RING0_SCOPE.md — the scope contract.
+# - docs/ring0/ABI_POLICY.md — major/minor/patch; stability
+#   classes; A-20-1/R-22-2 amendment discipline.
+# - docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — the syscall surface
+#   end-to-end + recorded amendments/dispositions tails.
+# - kernel/docs/VBRIDGE-CONTRACT.md — the freeze-by-record
+#   precedent.
+# - kernel/docs/ARCH-DECISION-3/4/5 — hostile-input posture +
+#   frozen-at-R0.12 dispositions + no-debug-door ruling.
+# - shared/src/* wire inventory (see step 5) at e1b2b0d.
+# - libveridian/src/* wrapper inventory (see step 6).
+# - kernel/logs/r37-k/NOTES.md + kernel/logs/r38-k/NOTES.md.
+# - TRACK-U-NATIVE-USERLAND.md (close record + carry tail).
+# - AI-PILLAR-ASSESSMENT.md (G-ledger tail + carries).
+# - PLAN-PHASE39.md (format + in-flight set + F-22-1 naming).
+#
+# ## Judgment calls recorded in the draft
+#
+# - The ABI-surface boundary (DQ-40-1): trust-boundary-exact —
+#   syscall ABI + every shared/ wire a second party must agree
+#   byte-for-byte; contract-internal surfaces (sched_gate's
+#   shared fn, conformance pins, vmm_smoke/init/kernel-internal)
+#   never freeze; every surface gets a verdict row.
+# - Freeze semantics (P40-R3/DQ-40-3): the served version set
+#   pins (SPAWN [1,2], ASSIST merged window verbatim, CONSOLE
+#   [1], VB1 [1], DDENV 2, INVENTORY 2, D3 v1+v1.1+v2); growth
+#   rides amendments under the compat text (additive-only until
+#   2.0 + deprecation window) — "Mudanças wire ad hoc" is the
+#   R0.12 blocker column verbatim.
+# - F-22-1 discharge (DQ-40-2): inside 40.2's wire review,
+#   closed "ratified-as-is" — the register-only-replies shape is
+#   the frozen contract's standing text (12.5 record: no free
+#   register exists); no new ADR, no register repurposed.
+# - N1 (DQ-40-5): named-absent — no wire file exists at freeze
+#   time; authoring it post-freeze is a 1.x amendment.
+# - The guard (DQ-40-4): pinned snapshot ABI-FREEZE-1.0.md +
+#   amendment-gated mechanical check — catches un-amended drift;
+#   honest that it never proves semantic stability.
+# - Row map beyond the roadmap's five: 40.6 doc tails + carries
+#   sweep, 40.7 dispositions + hygiene, 40-rev exit gate; 40.5
+#   sign-off depends on 40.1–40.4 + 40-rev (executes last).
+# - Zero rows allocated / zero amendments consumed (P40-R4) —
+#   the phase freezes what exists; rows 67–69/72/78–79 and cap
+#   type 12 (SharedFrame) keep their verbatim dispositions.
+# - In-flight ordering (DQ-40-8): nothing gates — the freeze's
+#   subject is disjoint from 39.4's kernel-internal removal;
+#   ASSIST freezes at whatever window the merged tree carries
+#   (G9 recorded, never predicted; its files never touched).
+#
+# ## Artifacts
+#
+# - PLAN-PHASE40.md (new — the deliverable; 523 lines).
+# - kernel/logs/solo-integration/r40-plan.cmd.txt (this file).
+#
+# ## Verification
+#
+# - Host suite re-run at base: 2550/0/19 + 19 doctests — matches
+#   the recorded floor; no code changes this lane (doc-only).
+# - `git status` clean apart from the two added files.
+# - Plan self-checks: milestone = roadmap exit verbatim; every
+#   roadmap row (40.1..40.5) present with roadmap-verbatim scope
+#   + the reconcile (40.2 names F-22-1's owner row per 39.5;
+#   40.3 names the zero-doctest delta; 40.4 names the guard's
+#   honest bound); DQs all propose (a); carries cover the full
+#   open set (K inventory, HW campaign, 39 in-flight rows, U
+#   carries, G carries, F-22-9/-12/-1, reserved rows, Navi33,
+#   vbridge daemon absence, audit HOLD, fuzz zero-findings).
+# - No docs/ring0/ edits; no touching of the 39.4/G9/38-rev
+#   sets; no cargo fmt; no PR.

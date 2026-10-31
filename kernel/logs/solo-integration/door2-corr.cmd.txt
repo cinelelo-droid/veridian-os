@@ -1,0 +1,38 @@
+lane=door2-corr
+TIMESTAMP: 2026-09-27T14:31Z
+BASE: origin/hoplite/parion-f1e092d0 @ b63aaae7 ("merge audit-merge-4: re-aim census cells to merged truth") — branched off fetched tip
+BRANCH: corr/door-2
+SCOPE: corrective for docs/audits/AUDIT-DOOR-1.md F-DOOR-4 + F-DOOR-5 on tmpfs/src/main.rs + llm_agent/src/main.rs only (init/src/spawn_door.rs, init/src/main.rs, init/src/proc_table.rs untouched — owned by in-flight lanes). F-DOOR-4: CREATE free-slot scan tombstones dead slots parked at u32::MAX (!e.used && e.generation != u32::MAX); saturating_add kept (still 2 sites), spent slot answers typed D3_VFS_ERR_TOO_MANY_FILES (alphabet freeze-gated, no new code). F-DOOR-5: wait_for_vision_agent is a bounded re-arm loop (VISION_RECV_BUDGET=4096) gated on the vision contract's exact delivered shape (kernel sender_tid nonzero/!=self, label 0, badge 0, length 1 + OP_PROCESS + zeroed words[1..8], exactly one cap type-checked by vspace_map_frame); refused messages sweep cap_slots[..min(extra_caps_count, MAX_EXTRA_CAPS)] and strike-count, accepted deposit revoked after the read. Wire unchanged (vision_agent untouched, SYS_REPLY stays 0). Residual documented: no stable sender identity reachable (no tid->name service, no probe cap) — bounded by shape.
+VERDICT: F-DOOR-4 + F-DOOR-5 CLOSED. Report: docs/corr/DOOR2-CORRECTIVE.md. Pins: kernel/tests/r01a-host/src/r_door2_corr.rs (END decl, 9 tests). Re-aims marked Re-aim (door2-corr): r_audit_door1.rs doc block + tmpfs 728->743 + llm 893->951 (mechanism censuses unchanged); r_llm_audit1.rs llm cell + cluster 1_669->1_727; r_lo_audit1.rs + r_urt_audit1.rs tmpfs cells 728->743; MODS/ROWS sorted inserts.
+GATES:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5850 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+  (first run pre-sidecar/pre-reaim-sweep: 4 failed — r_lo_audit1 + r_urt_audit1
+   tmpfs 728->743 cells (re-aimed), r_door2_corr::deferred_identity_absent on a
+   BOOT_DOMAIN_TIDS literal in llm_agent's doc comment (reworded), and
+   r_door2_corr::lane_bookkeeping on this not-yet-written sidecar —
+   R01A-HARNESS-ENV read error, not a pin violation)
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 2227df6cfe70) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2227df6cfe70 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.45s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.42s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.50s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.04s
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck -p tmpfs -p llm_agent --target x86_64-unknown-none
+Finished `dev` profile [unoptimized + debuginfo] target(s) (all clean; warnings pre-existing)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored

@@ -1,0 +1,152 @@
+# vmm-rev-1 — the audit-vmm-1 corrective review: adversarial +
+# fidelity review of a-vmm-corr (merge 160df111, reviewed at merge
+# HEAD 01c4ab26) against docs/audits/AUDIT-REPORT-VMM-1.md.
+# lane: review/vmm-1 off hoplite/parion-f1e092d0 (head 01c4ab26)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-0b9600620a364489a0fd085f3067864a)
+BASE: hoplite/parion-f1e092d0 @ 01c4ab26
+BRANCH: review/vmm-1
+COMMITS: review vmm-rev-1: ×1
+SCOPE: docs/reviews/REV-VMM-1.md (verdict SOUND — bound census +
+       latch census + evasion census + per-finding verdicts +
+       fidelity + whitelist-fallout note); kernel/tests/r01a-host/
+       src/r_vmm_rev1.rs x8 pins (bound-census counts 4 door + 2
+       record + 4 strict + 2 extent per walker, bound-before-descent-
+       before-write orderings + PS refusals + never-mask, inject
+       latch census + dying write census 3+4 + one pending_vector
+       writer + take_staged_controls 0 callers, minors/notes needles
+       incl. pause-fold ordering, carried-note double-anchor,
+       evasion cells, report + END-row + sidecar fields); `pub mod
+       r_vmm_rev1;` at END of lib.rs; one `| vmm-rev-1 |` row at END
+       of ## U-ledger in TRACK-U-NATIVE-USERLAND.md. Review lane:
+       source untouched — findings reported, never fixed. Prior
+       lanes' pins untouched per review-lane convention (whitelist
+       fallout recorded verbatim below).
+PINS: kernel/tests/r01a-host/src/r_vmm_rev1.rs x8 — bound_census_counts_match_merged_source,
+       bound_precedes_descent_and_write_in_both_walkers,
+       inject_latch_census_verified, minors_and_notes_needles_verified,
+       carried_note_is_named_and_the_code_still_monotone,
+       evasion_census_cells, report_shape_and_verdict_cells,
+       ledger_row_at_end_with_row_content (8 tests); `pub mod r_vmm_rev1;` at END of lib.rs.
+METHOD: re-derived every a-vmm-corr claim against HEAD code (not the
+       ledger). F-VMM-1-1: full PTE-write-path census — bound
+       precedes index derivation, ensure_table descent, and the leaf
+       write on every arm (`map_4k_inner` svm.rs:739<:755-757<:767;
+       `map_ps_leaf` :565-570<:588<:599/:613; `unmap_4k` :501;
+       `unmap_leaf` :636; `map_range_4k` extent :693-698; `translate`
+       :786; EPT twins :535/:608/:670/:721/:771/:798); ensure_table
+       refuses PS descent both twins (:843/:851); live-slot refusals
+       (:596/:603/:610/:764 and vmx :564/:640/:647/:652); record
+       bound :806 before backend call :870 and interval commit —
+       recorded gpa IS the bounded one; zero `& (LIMIT-1)` masking
+       (grep + pin). iomem door point bound sufficient: leaf_len |
+       2^48 so aligned base ⇒ extent in-range, plus the record belt.
+       F-VMM-1-2: door acquires ALL populated vCPU latches (Vec,
+       slot order, OutOfMemory on overflow releases via RAII) before
+       pending_vector write; writers under held guards; dying write
+       census — every one of 3 set + 4 clear sites under
+       vcpu.latch.lock() itself, so the door's dying skip cannot
+       race a transition; consumers all inside run's latch
+       (ModelOnly :1495-1531, SVM :2501-2512/:2517/:2552 — svm_vcpu_run
+       called :1547 inside the closure); VMX arm refuses
+       UnsupportedBackendFeature; take_staged_controls has 0 callers.
+       Deadlock freedom verified: CAP_SPACE serializes every
+       multi-latch taker; run holds one latch; kick try_locks.
+       F-VMM-1-3 typed residue (no `let _ =`); F-VMM-1-4 bound ≥64
+       before `as u8` + record belt + usize compare; F-VMM-1-5
+       report-Pause fold consume<vmrun<fold (residual: a consumed
+       pause on a non-HLT exit drops pause_consumed — the audit's
+       authorized disposition); F-VMM-1-6 CARRIED verbatim, named in
+       the corrective and monotone code still live; F-VMM-1-7
+       IA32_APIC_BASE probe (EXTD|EN gate → 0, probed base read);
+       F-VMM-1-8 SAFETY both twins + owned-bits r-m-w. Evasion:
+       SYS_GMEM_* exactly 4 doors all bounded; hpa always
+       object-derived (frame.phys_base()); VMCB/VMCS gpa-ish fields
+       internal phys only; VcpuReg closed enum (no Cr3);
+       unmap_frame_translations derives from committed intervals;
+       hypervisor/backend.rs GuestMemoryMapping dead trait;
+       virtio/iommu DMA a different address space. Fidelity: r_vmm_corr
+       behavioral pins drive production door bodies on the ModelOnly
+       seam; re-aimed r_vmm_audit1 pins assert fixed truth at
+       equal-or-greater strength.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  tools/check-abi-freeze.sh
+  find kernel/src -name '*.rs' -exec cat {} + | wc -l
+  grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src | wc -l
+  grep -rhc 'asm!' kernel/src --include='*.rs' | paste -sd+ | bc
+VERDICT:
+  SOUND — results recorded verbatim below.
+
+== host suite (r01a-host) ==
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+exit=101
+test result: FAILED. 3774 passed; 38 failed; 19 ignored; 0 measured;
+             0 filtered out; finished in 2.15s
+failures (all prior-lane U-ledger END/whitelist pins rejecting the new
+`| vmm-rev-1 |` row — the same expected review-lane fallout class
+virt-rev-1/sch-rev-1/mem-rev-1 recorded; `| vmm-` is the first family
+prefix the whitelist never admitted (`| virt-` admitted `virt-rev-1`);
+the next corrective re-aims the whitelists; this lane's own pins
+r_vmm_rev1 x8 all PASS):
+    r_arch_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_boot_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_cap_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_cap_rev1::tests::rev_ledger_row_at_end
+    r_cnode_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_ipc_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_rev1::tests::rev1_ledger_row_at_end_whitelist_propagation_and_sidecar
+    r_mem_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_mem_r1_corr::tests::position_ledger_and_sidecar
+    r_mem_rev1::tests::ledger_row_at_end_and_sidecar
+    r_sch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_sys_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_corr1::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_ulib_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_virt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_r1_corr::tests::position_ledger_and_sidecar
+    r_virt_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_vmm_audit1::tests::ledger_row_at_end_and_sidecar_fields
+Each panics verbatim 'an unexpected U-ledger row follows <lane>:' or
+'ledger row after audit-*-1 not whitelisted: | vmm-rev-1 |' on this
+lane's row — the same shape virt-rev-1 recorded.
+
+== check-abi-freeze ==
+tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+(exit=0)
+
+== mechanical recount (kernel/src) ==
+find kernel/src -name '*.rs' | wc -l            -> 248
+find kernel/src -name '*.rs' -exec cat {} + | wc -l -> 145088
+grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src | wc -l -> 564
+grep -rhc 'asm!' kernel/src --include='*.rs' | paste -sd+ | bc -> 133
+Matches the corrective's merged-truth claim exactly.
+
+== TCG ==
+None — a review lane samples nothing that would change the verdict;
+host-suite + source-census evidence only. TCG-only evidence, never
+hardware claims.

@@ -1,0 +1,122 @@
+# g22-r2-corr — the r2 CORRECTIVE on the `[[tool:script]]` union
+# census/dispatch, closing all three findings filed by
+# `g22-r1-corr-rev-1` (docs/g22-r1-corr-rev1.md, REVISE 0c/0M/1m/2n)
+# on `hoplite/parion-f1e092d0` @ a40a9c4c.
+#
+# Writes: docs/g22-r2-corr.md, this sidecar, the pin file +
+# `pub mod r_g22_r2_corr;` at lib.rs END, the `| g22-r2-corr |`
+# row at U-ledger END, the dispatch-side Interactive refusal in
+# shell/src/main.rs, the census closures in
+# shared/src/assist_toolcall.rs, TCG legs 11–15 in
+# tools/run-ai-g22-tcg.sh, and equal-or-greater re-aim repairs in
+# kernel/tests only. Zero kernel/src bytes, zero wire bytes.
+#
+# VERDICT: FIXED — 1m closed via shape (a) (post-expansion
+# `script: interactive` refusal at dispatch), 2n closed at the
+# mechanism (trim parity verbatim) and the narrower gate
+# (tail_dollar_sourced = u19_expand's sourced alphabet only).
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-67138382a534433a838c1a21debecd0f)
+BASE: hoplite/parion-f1e092d0 @ a40a9c4c
+BRANCH: corr/g22-r2
+COMMITS: g22-r2-corr: ×1
+SCOPE: R-G22-R1-REV-1-1 (dispatch-side post-expansion head
+       re-classification inside `dispatch` under SCRIPT_CAP),
+       R-G22-R1-REV-1-2 (`history -c` census arm →
+       `from_utf8(tail).unwrap_or("").trim() == "-c"`, dispatch
+       `arg.unwrap_or("").trim()` parity verbatim), R-G22-R1-REV-1-3
+       (`tail_dollar_sourced` — gate only `$NAME`/`${NAME}`/`$(`;
+       `$(` nbuf span marker now two bytes `$`+`(` so the tail
+       reads the span's `(` — the lone-`$` marker had made `$(…)`
+       indistinguishable from literal `$$`/`$`, an under-gate the
+       pin suite caught on `echo $(history)`).
+METHOD: enumerate, never sample — every minted-interactive form
+        (six verbs × `$(`/`$x` mints) mapped through the guard;
+        trim parity swept over the full printable alphabet + the
+        dead non-ASCII classes; tail forms enumerated against
+        u19_expand's expansion table verbatim; host pins assert
+        sites/order/counts.
+PINS: kernel/tests/r01a-host/src/r_g22_r2_corr.rs (7 tests) +
+      `pub mod r_g22_r2_corr;` at lib.rs END —
+      minted-interactive refuse-at-dispatch tuples (11 Mutating +
+      6 Interactive), the guard's site-order verbatim (utf8 arm <
+      `ifunsafe{SCRIPT_CAP}` < `cmd=`) + `pubfnscript_head_class`,
+      trim-parity (`\t`/`\u{b}`/`\u{a0}` Mutating + 6 ReadOnly
+      dead variants + the bad-byte cover needle), the narrowed
+      tail (9 ReadOnly literals + 8 Mutating sourced +
+      `nbuf[nlen]=b'('` ×2 + `last_b=b'('` ×2), sanctions held
+      (`let`/`expr`/`$((`, var-table, dead classes), own
+      artifacts, kernel/src recount (246/147,824/570/135).
+RE-AIMS: equal-or-greater (`Re-aim (g22-r2-corr)` markers):
+         14 `const SUCCESSORS` decls +1 member/+1 size (r_g17
+         51->52, r_iommu_r1_corr 70->71, r_lo_rev1 63->64,
+         r_pci_rev1 61->62, r_pci_rev1_corr 58->59, r_plat_rev1
+         57->58, r_plat_wire2 49->50, r_plat_wire2_rev 48->49,
+         r_plat_wire_r1_corr 53->54, r_plat_wire_rev1 54->55,
+         r_u22 53->54, r_u23 47->48, r_urt_r1_corr 64->65,
+         r_urt_rev1 66->67); r_llm_audit1 LAST_OK 47->48; ~50
+         last-mod disjunctions (`recv == Some(…)`, `*last_mod
+         ==`, `last.trim() ==`, `mods.last().map()` shapes) + the
+         last-row disjunctions admit the END mod/row; six
+         (file,n) census tables re-derived +1 (r_fp_rev1,
+         r_shell_rev1, r_vfs2_rev1, r_g22_r1_corr, r_g22_rev1,
+         r_plat_wire2_rev); the nine-cell pw2r literal mirrors
+         [70usize,63,61,58,57,54,64,66,53] -> [71usize,64,62,59,
+         58,55,65,67,54] + string forms across 22 files;
+         `LAST_OK: [&str; 47]` pins -> 48 (r_fp_rev1,
+         r_g22_r1_corr); census cells `(ASTOOL, 2714)`->
+         `(ASTOOL, 2753)` + `(SHELL, 12481)`->`(SHELL, 12500)`
+         (r_u29, r_u31, r_g18_r1_corr, r_llm_r2_corr, r_urt_audit1)
+         + live-recount pins 2_714->2_753 / 12_481->12_500
+         (r_g18_r1_corr, r_llm_audit1, r_llm_r2_corr); rev-1's own
+         pin file re-aimed (pub needle to the toolcall list, the
+         own-row rfind incl. `last` fallback, narrowed/trim/guard
+         needles); r_g22_r1_corr + r_g22_rev1 mechanism needles
+         re-aimed (tail_dollar_sourced, trim form) — zero
+         kernel/src bytes.
+HONEST BOUNDS:
+  1. REV-1-1's guard refuses the minted head POST-CONFIRM — the
+     operator's consent still displays the as-written union; the
+     refusal is the restored as-written invariant, not a second
+     consent round. Nested-source/eval/case/pipeline rows ride
+     the same cap — coverage is by construction, not enumeration.
+  2. REV-1-2's Unicode-whitespace variants stay dead at dispatch
+     (bad-byte arm, alphabet 0x20..=0x7e) — the parity now holds
+     at BOTH sites verbatim; only the space forms are live.
+  3. REV-1-3 residuum: `${NAME:-op}`-family forms stay Mutating
+     — the `${` head is sourced and its fallback text can carry
+     `>` post-expansion; `$(` tails stay Mutating (the inner
+     union's full authority). Neither is over-gate.
+  4. TCG evidence is TCG-only — never a hardware claim.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+    -> ok. 4840 passed; 0 failed; 19 ignored
+  tools/check-abi-freeze.sh
+    -> PASS: frozen surface identical to committed manifest
+  tools/run-ai-g22-tcg.sh — run attempted 2026-09-25
+    (~/g22r2-run): iter1_exit_status=124, timed_out, all inject
+    counters 0 (iter1_shell_cmd_count=0, marker_chains=BROKEN) —
+    the AI-DAEMON model-staging leg consumed the whole 4200s TCG
+    window before the shell prompt; identical posture to g22's
+    own committed evidence run (g22.cmd.txt same three fields).
+    Legs 11–15 (g22r2) are staged in the runner for the next
+    window:
+    `toolseq [[tool:script|$(echo edit) tmp:x]]` — proposed ->
+    verdict=approve -> reparse=call -> `[SHELL] script
+    interactive head=edit` + console `script: interactive` +
+    `script_lines=1 script_err=1`; `cmd=edit` absent.
+    `toolseq [[tool:script|x=edit; $x tmp:x]]` — proposed ->
+    approve -> reparse -> `script interactive head=edit` +
+    `script_lines=2 script_err=1` (the assign row ran).
+    `toolseq [[tool:script|echo $$]]` / `toolseq [[tool:script|
+    echo $?]]` — UNGATED (no TOOL_CONFIRM in window):
+    `script_lines=1 script_err=0` ×2.
+    `toolseq [[tool:script|history -c]]` — proposed ->
+    verdict=deny -> `refused confirm-denied`, `script_lines=`
+    absent (zero rows dispatch).
+VERDICT: FIXED — all three review findings closed; the
+         minted-interactive collapse is a refusal at dispatch,
+         the whitespace parity is real at both sites, the tail
+         gate matches the expansion alphabet exactly.

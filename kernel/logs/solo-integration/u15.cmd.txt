@@ -1,0 +1,132 @@
+timestamp_start=2026-09-23T10:50:18+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=2700
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u15.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u15.com1.in, guest TX drained from kernel/logs/solo-integration/u15.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help (sort/uniq/du/find/df listed), mounts, ls, fixtures (write a.txt, cp s.txt + append AAA, write+append×2 136-B big.txt), sort legs (lines.txt order pair, s.txt, hello.txt, not-found, big.txt + multisector.bin too-large), uniq legs (lines.txt 5/6 adjacent-dedup, s.txt, not-found), du legs (bare both, -a tmp:, hello.txt, tmp:a.txt, not-found, depth-overflow, blk:), find legs (blk: t 5 hits, blk: zzz no-match, tmp: s, hello.txt ell, not-found, depth-overflow, 33-B pattern bound), df legs (bare both, tmp:, blk: ro-na), non-regression (cat hello.txt, ls, cp lines.txt->tmp:l.txt + cat verbatim), cleanup (rm all four fixtures -> du tmp: 0 — the assistant's T20 legs need the foreign slots), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 10:50:18 up  2:59,  0 users,  load average: 0.71, 1.06, 1.13
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u15.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u15-run3/esp -drive file=/tmp/u15-run3/disks/u15_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u15-run3/ovmf/OVMF_VARS-u15.fd -display none
+note=TCG emulated-evidence for Track U.15 — 'sort/uniq/du/find/df run client-side on the D3 ops the shell already carries: real sorted order, POSIX-adjacent dedup, verbatim wire-byte totals, every bound + refusal typed on the wire'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@532 -> [CONSOLE] irq4 fired@831
+iter1_order_pair_ok=[CONSOLE] close ack@838 -> [SHELL] console hello ack ver=1@840
+iter1_order_pair_ok=[SHELL] prompt up@843 -> [SHELL] cmd=help@866
+iter1_order_pair_ok=[D3] blk provider registered@447 -> [VFS] blk provider endpoint ok@547
+iter1_order_pair_ok=[D3] vfs registered@784 -> [ASSIST] WGT_OPEN name=model.gguf@805
+iter1_order_pair_ok=[SPAWN] door thread armed@561 -> [SPAWN] registered as pm@584
+iter1_order_pair_ok=[TMPFS] serving door=97@552 -> [SHELL] cmd=help@866
+iter1_order_pair_ok=[TMPFS] tmpfs registered@551 -> [SHELL] cmd=write@987
+iter1_order_pair_ok=[SHELL] sort name=lines.txt@1354 -> banana@1357
+iter1_order_pair_ok=apple@1354 -> banana@1357
+iter1_order_pair_ok=banana@1357 -> cherry@1358
+iter1_order_pair_ok=[SHELL] sort name=tmp:big.txt@1509 -> verdict=too-large@1510
+iter1_order_pair_ok=du: refused depth-overflow@1870 -> [SHELL] du refused depth-overflow@1871
+iter1_order_pair_ok=find: refused depth-overflow@2127 -> [SHELL] find refused depth-overflow@2128
+iter1_order_pair_ok=[SHELL] find path=blk: pat=t@1924 -> blk:hello.txt@1926
+iter1_order_pair_ok=[SHELL] find path=blk: pat=zzz@1961 -> find: no-match@1964
+iter1_order_pair_ok=[SHELL] df arg=@2205 -> df tmpfs slots=@2208
+iter1_order_pair_ok=[SHELL] du bare@1682 -> du vfs @1685
+iter1_order_pair_ok=cp: copied lines.txt -> tmp:l.txt bytes=39@2383 -> [SHELL] cat name=tmp:l.txt@2423
+iter1_order_pair_ok=[SHELL] cmd=quit@2601 -> [SHELL] parked@2603
+iter1_order_pairs=all_honored
+iter1_fail_pattern=FAIL:393:[REG] reply-failure tolerated: FAIL
+iter1_fail_pattern=reason=fault:4126:[ASSIST] ERR op=000000000000005e reason=fault
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=sort uniq du find df
+iter1_detail_found=adjacent-dedup
+iter1_detail_found= lines=6
+iter1_detail_found= lines=6 out=5
+iter1_detail_found=apple
+iter1_detail_found=banana
+iter1_detail_found=cherry
+iter1_detail_found=AAA
+iter1_detail_found=sort: too-large
+iter1_detail_found=sort: err not-found
+iter1_detail_found=uniq: err not-found
+iter1_detail_found=du: err not-found
+iter1_detail_found=find: err not-found
+iter1_detail_found=du vfs 1186770
+iter1_detail_found=du tmpfs 193
+iter1_detail_found=du tmp: 193
+iter1_detail_found=du blk: 1186770
+iter1_detail_found=du hello.txt 49
+iter1_detail_found=du tmp:a.txt 5
+iter1_detail_found=a.txt 5
+iter1_detail_found=s.txt 52
+iter1_detail_found=du: refused depth-overflow
+iter1_detail_found=find: refused depth-overflow
+iter1_detail_found=find: no-match
+iter1_detail_found=find: pattern exceeds the 32-byte name bound
+iter1_detail_found=blk:hello.txt
+iter1_detail_found=blk:about.txt
+iter1_detail_found=blk:multisector.bin
+iter1_detail_found=blk:scratch.bin
+iter1_detail_found=blk:lines.txt
+iter1_detail_found=tmp:s.txt
+iter1_detail_found=df tmpfs slots=3/8 bytes=193/65536
+iter1_detail_found=df vfs files=6 bytes=1186770 capacity=ro-na
+iter1_detail_found=+? more
+iter1_detail_found=[SHELL] du tag=
+iter1_detail_found=[SHELL] find hits=
+iter1_detail_found=[SHELL] df ns=
+iter1_detail_found=cp: copied lines.txt -> tmp:l.txt bytes=39
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=deleted tmp:a.txt
+iter1_detail_found=deleted tmp:s.txt
+iter1_detail_found=deleted tmp:big.txt
+iter1_detail_found=deleted tmp:l.txt
+iter1_detail_found=du tmp: 0
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_sort_invoke_count=6
+iter1_uniq_invoke_count=3
+iter1_too_large_count=4
+iter1_du_invoke_count=8
+iter1_du_tag_count=5
+iter1_find_invoke_count=5
+iter1_find_nomatch_count=1
+iter1_find_hits_count=4
+iter1_df_report_count=4
+iter1_depth_overflow_count=4
+iter1_entries_overflow_count=0
+iter1_dir_unsupported_count=0
+iter1_ro_na_count=2
+iter1_more_marker_count=17
+iter1_not_found_count=4
+iter1_refused_count=14
+iter1_epoch_released_count=18
+iter1_shell_cmd_count=45
+iter1_prompt_count=45
+iter1_rx_byte_count=783
+iter1_busy_err_count=56
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=0
+iter1_timeout_status=not_timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=010bea90f815fcffee00e60395c0e22e05a3b15c6b04d9203447907b0b051de7
+timestamp_end=2026-09-23T11:11:05+00:00
+exit_status=0

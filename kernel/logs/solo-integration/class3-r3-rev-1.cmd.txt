@@ -1,0 +1,72 @@
+TIMESTAMP: 2026-09-27 (UTC)
+RUNNER: Devin (lane class3-r3-rev-1)
+BASE: 1f1c19de (origin/hoplite/parion-f1e092d0 — merge of corr/class-3-r3)
+BRANCH: rev/class-3-r3
+COMMITS: class3-r3-rev-1: ×1
+SCOPE: hostile review of docs/corr/CLASS3-R3-CORRECTIVE.md (the
+  corrective closing docs/reviews/REVIEW-CLASS3-R2.md's REVISE set
+  0c/0M/1m/2n), merged range 7a5712d4..63f5f09c. Verified at mechanism
+  level: R-CLASS3-R2-1 — the `dying && Inactive` sweep arm's
+  `*committed` gate binds the locked `due` snapshot destructured per
+  row (committed is monotone — `slot.3 = true` only — so staleness
+  bounds to one pass; a consumed/cleared row implies its destroy
+  already converged, so no never-reap leak). R-CLASS3-R2-2 —
+  `release_pending_exit` keyed on the (idx, vspace, vspace_generation)
+  occupant triple at both call sites (door erase captures
+  erased_vspace/erased_vspace_gen in-hold before *thread = None; the
+  SYS_PROCESS_EXIT rollback passes own_vspace/own_vspace_generation);
+  exactly two kernel call sites — no third caller missed. R-CLASS3-
+  R2-3 — the reaper `true` arm stamps KILLED | EXIT_REASON_KERNEL_
+  TEARDOWN inside the erase hold keyed on dead_generation;
+  first-terminal-wins makes the overwrite-over-EXITED impossible (the
+  victim's own write requires it Running while the erase requires it
+  probed Inactive — mutually exclusive). kernel/src +62 accounted
+  (sched +54, syscall +8; no dead scaffolding). ABI §13 record-class
+  row covers the SYS_PROCESS_EXIT body-sha drift; wire unchanged.
+VERDICT: SOUND — 0c/0M/0m/2n. Filed: R-CLASS3-R3-1 (n) — a refused
+  erase AFTER the victim's tick-park strands the speculative record
+  (restores touch only `dying`, no release runs pre-erase, every
+  sweep arm needs `*committed`); bounded — healed by a delete retry
+  or index-recycle+exit; strictly better than the speculative
+  destroy it replaced. R-CLASS3-R3-2 (n) — the gate inherits the
+  sweep's snapshot-vs-live split: a stale committed `due` row can
+  alias a recycled dying+Inactive occupant into a reaper-path erase
+  (TEARDOWN stamp over the deleter's reason + skipped keyed release);
+  practically unreachable, pre-existing.
+Doc: docs/reviews/REVIEW-CLASS3-R3.md; pins: r_class3_r3_rev1.rs.
+
+GATES:
+
+(tails appended verbatim below)
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    (first run: 5987 passed / 1 failed — this lane's own
+     deliverables pin on the not-yet-written sidecar; re-run below)
+    FINAL RUN TAIL:
+    test result: ok. 5988 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.63s
+
+$ bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 63f5f09cd4fc) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 63f5f09cd4fc — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.31s
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+    test result: ok. 1191 passed; 0 failed (+1 doc)
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path crates/microtensor-core/Cargo.toml
+    test result: ok. 63 passed; 0 failed
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+    test result: ok. 15 passed; 0 failed

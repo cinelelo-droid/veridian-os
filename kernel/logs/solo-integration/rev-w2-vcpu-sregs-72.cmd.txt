@@ -1,0 +1,115 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: 83a95d9e (feat/w2-vcpu-sregs-72 tip; merge-base with
+      wave1/integration = a6ddd2b5)
+BRANCH: rev/w2-vcpu-sregs-72
+RUNNER: r_rev_w2_vcpu_sregs_72 (this review lane, read-only on
+        production files and the lane's own files)
+COMMITS: rev/w2-vcpu-sregs-72 = lane head + pin + doc + sidecar +
+         TRACK-U row + lib.rs admissions only (zero kernel/src bytes)
+VERDICT: SOUND — 0c/0M/0m/3n. Every claimed encoding, offset,
+         serialization invariant, twin append, amendment artifact and
+         evidence marker independently re-verified — including a full
+         re-execution of the KVM-Intel leg on this host (62/62 markers,
+         PASS). Three bookkeeping notes only; nothing code-level.
+SCOPE: docs/reviews/REV_W2_VCPU_SREGS_72.md, pins
+       kernel/tests/r01a-host/src/r_rev_w2_vcpu_sregs_72.rs, lib.rs
+       END decl + sorted MODS/ROWS admits, TRACK-U END row, this
+       sidecar.
+
+ENV PROBE:
+  /dev/kvm present+rw (sudo -n chmod o+rw); grep -c vmx
+  /proc/cpuinfo = 16 (nested=Y); QEMU 6.2.0 + OVMF_CODE_4M.fd; host
+  INTEL XEON PLATINUM 8559C. KVM-Intel throughout.
+
+FINDINGS (verbatim):
+  F-W2-VCPU_SREGS_72-1 (n) — kernel/logs/solo-integration/
+    w2-vcpu-sregs-72.cmd.txt:9 claims "41 VCPU_SREG_* ids appended";
+    the allocatable sreg-id space is 40 ids (19..=58). 41 counts the
+    VCPU_SREG_END=59 sentinel const as an id.
+    Pin: defect_n_w2s72_1_sidecar_counts_sentinel_as_sreg_id (red here).
+  F-W2-VCPU_SREGS_72-2 (n) — docs/ring0/ABI-FREEZE-1.0.md §2 claims
+    "82 dispatch arm-pattern members"; the machine census is 81
+    (manifest members = 81; r40_1's dispatch_arm_members recount
+    agrees). Net delta across the amendment is 0 (+1 arm
+    SYS_VCPU_SREGS, -1 alternation member SYS_DEVICE_RESERVED_72) and
+    the pre-amendment "80" was already off by one.
+    Pin: defect_n_w2s72_2_freeze_doc_members_off_by_one (red here).
+  F-W2-VCPU_SREGS_72-3 (n) — the lane's TRACK-U row claims "8 tests"
+    for r_w2_vcpu_sregs_72.rs; the module defines 9 #[test] fns and
+    the scoped run reports 9 passed.
+    Pin: defect_n_w2s72_3_tracku_pin_count_undercounts (red here).
+
+LEGS (independent verification by this review):
+ 1. VMCS encodings recomputed: parsed SREG_VMCS_FIELDS in order and
+    the VMCS_GUEST_* const table, then asserted every entry against
+    the SDM Vol 3C App B guest-state encoding derived from the ABI id
+    layout — sel 0x0800+2i, base 0x6806+2i, limit 0x4800+2i, AR
+    0x4814+2i, GDTR/IDTR base 0x6816/0x6818 + limit 0x4810/0x4812,
+    CR0/3/4 0x6800/0x6802/0x6804, EFER 0x2806. All 40 correct.
+ 2. VMCB offsets recomputed vs APM Vol 2: SREG_SEG_BLOCKS =
+    [0x400,0x410,0x420,0x430,0x440,0x450,0x470,0x490,0x460,0x480]
+    (ES,CS,SS,DS,FS,GS,LDTR,TR,GDTR,IDTR), SREG_CR_FIELDS =
+    [0x558,0x550,0x548,0x4d0] (CR0,CR3,CR4,EFER); seg layout
+    sel@+0/attrib@+2/limit@+4/base@+8; all VMCB accesses bounds-checked
+    (VmcbOffsetOutOfRange). ar_to_attrib/attrib_to_ar verified as
+    exact inverses on the AR↔attrib packing; bit16 unusable dropped —
+    disclosed in the code comment.
+ 3. Concurrency: vcpu_sregs holds vcpu.latch across cap resolution →
+    dying check → Parked check → backend call; run() latches
+    run_state=Entered for the whole in-flight span and
+    vmxrun::vcpu_run locks VMX_RUN_GATE inside it. A door can never
+    observe Entered mid-call — !Parked is the fail-closed belt under
+    latch exclusion, not the serialization. Displaced-VMCS re-entry
+    (vmcs_clear) re-writes the full synced image — correct.
+ 4. ABI twins: identical 44-const appends both files (SYS_VCPU_SREGS=72,
+    ops 0/1, VCPU_SREG_* 19..=58, VCPU_SREG_END=59). Dispatch arm
+    consumes 72 with the row-71 scalar map (RDI/RSI/RDX/R10, RDX out).
+    Reserved alternation = SYS_DEVICE_RESERVED_78 | _79 — row 72 out,
+    nothing else orphaned. SYS_DEVICE_RESERVED_72 stays declared —
+    named-not-consumed convention.
+ 5. Amendment: docs/ring0/decisions/A-30-1-VCPU-SREGS.md RECORDED +
+    §13 a-30-1 manifest row + §3/§4 moves + rebaked manifest
+    (arms = 78, members = 81). bash tools/check-abi-freeze.sh -> PASS.
+ 6. Evidence honesty: all 62 CHAIN_EXEC markers re-derived from the
+    runner's own SPINE/DOOR_LEGS/CHAIN_EXEC arrays (with the
+    "${SPINE[@]}" splice) and confirmed byte-offset-ordered in the
+    committed serial; every claimed door marker verbatim; no panic in
+    the evidence window.
+ 7. KVM-Intel RE-EXECUTION on this host:
+    RUN_ROOT=kernel/logs/kvm-sregs-72/rev-reexec
+      tools/run-w2-sregs-kvm.sh --timeout 120
+      -> [OK] CHAIN_EXEC chain complete (62 markers in order)
+         [PASS] w2-sregs-kvm exec leg — SYS_VCPU_SREGS door evidence:
+         authored ds.base=0x4000 steered the blob's mov ax,[0x2000]
+         fault to EPT_VIOLATION p0=0x6000; first-entry apply marker +
+         synced post-exit reads + three typed refusals on KVM
+         nested-VMX. kernel.bin 8592168 bytes. The committed evidence
+         is genuine.
+ 8. Host suite (cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os cargo test
+    --manifest-path .../r01a-host/Cargo.toml --lib):
+    -> 6793 passed; 152 failed; 19 ignored — matches the lane's own
+       sidecar counts exactly. Every red classified: all are the
+       lane-head census class (r40_x frozen-set recounts → 87 consts /
+       78 arms / 81 members post-amend, kernel-src recounts, the
+       NEVER_EMITTED named-row membership now consumed, door-surface
+       source pins, the 55-point cfg-site census drifted by the new
+       VMX arms, r30_1's `ModelOnly { regs }` literal, prior defect
+       pins incl. r_rev_w1_reclaim_thread's). Lane's own pin 9/9 ok.
+       Zero semantic failures.
+ 9. Security: the door can author arbitrary CR3/EFER/CR0/CR4 values,
+    but sreg_effective clamps CR0/CR4 through the FIXED0/1 windows
+    (PE/PG only free under unrestricted guest; NE always forced), CR3
+    stays inside the EPT mapping (no escape — a bad GPA faults as
+    EPT_VIOLATION, exactly what the evidence shows), EFER bits land
+    through VM-entry's own guest-state checks (worst case = typed
+    entry failure, never a silent host escape). Dangerous fields are
+    bounded by hardware contract + the parked precondition.
+
+GATES: (verbatim tails)
+ gate 1 (host suite, lane head): test result: FAILED. 6793 passed;
+   152 failed; 19 ignored — reds are the lane-head census class
+   (LEG 8); own lane pin 9/9 ok; this review's pin on the review
+   branch: 3 expected-red defect pins + 9 green.
+ gate 2 (abi freeze): bash tools/check-abi-freeze.sh -> PASS (rc=0).
+ gate 3 (KVM re-exec): [PASS] w2-sregs-kvm exec leg (LEG 7).

@@ -1,0 +1,24 @@
+TIMESTAMP: 2026-09-28T00:25:00Z
+BASE: origin/hoplite/parion-f1e092d0 @ 9978e328
+BRANCH: rev/pm-failure-domain-r2-1
+VERDICT: REVISE — 0c/0M/1m/2n (docs/audits/REV-PM-FAILURE-DOMAIN-R2.md)
+GATES:
+1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+   test result: ok. 6308 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 10.65s
+2. bash tools/check-abi-freeze.sh
+   PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+   PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen provenance verified)
+3. cargo check -p veridian-kernel --target x86_64-unknown-none (×4 profiles: default / virtio / bringup-self-tests / iommu-program)
+   each tail: warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 ... (warnings only; Finished)
+   cargo check -p veridian-shared → Finished dev profile (11.83s)
+   cargo check -p shell → Finished dev profile (1.17s)
+   cargo check -p userland_rt → Finished dev profile (0.03s)
+   cargo check -p assistant → Finished dev profile (0.97s)
+   cargo check -p init → Finished dev profile (0.19s, 1 warning)
+   cargo check -p registry → Finished dev profile (0.07s)
+   cargo check -p bootcheck → Finished dev profile (0.23s, 2 warnings)
+4. crate tests (from /tmp, RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>):
+   veridian-vfs-core → test result: ok. 1 passed; 0 failed; 0 ignored (doctest lib.rs line 73)
+   microtensor-core → test result: ok. 0 passed; 0 failed
+   microtensor-kv-cache → test result: ok. 0 passed; 0 failed
