@@ -415,6 +415,22 @@ pub static PINNED_COMPONENT_HASHES: &[(&str, [u8; 32])] = &[
             0xf5, 0x4f, 0x51, 0x6f, 0x31, 0xeb,
         ],
     ),
+    /// `ext_ipc_e2e` -- ext-ipc-e2e native-userland IPC conversation
+    /// component (2026-10-02): two TCBs in one domain exchange a
+    /// 3-word CALL/REPLY conversation, a badged cap transfer into a
+    /// declared recv window, a badge-OR bound wake (@92), the
+    /// WOULD_BLOCK/UNBADGED/NO_RECV_SLOTS/lapsed-deadline negative
+    /// legs, and symmetric teardown under the A3 conservation census.
+    (
+        "ext_ipc_e2e",
+        [
+            0xf2, 0x2d, 0x46, 0xc0, 0xaa, 0x98, 0x3d,
+            0x60, 0x26, 0x90, 0x8c, 0x3d, 0xfe, 0x67,
+            0xd0, 0x1c, 0x1b, 0x9c, 0x79, 0x57, 0xa3,
+            0x11, 0xb3, 0x21, 0x3a, 0xc2, 0x38, 0x26,
+            0xdc, 0x9c, 0x27, 0x3d,
+        ],
+    ),
 ];
 
 /// S3 §4.2 4a + 4b + 3b: resolve the component's ELF slice from the

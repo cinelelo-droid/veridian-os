@@ -16,6 +16,7 @@ members = [
     "bootcheck",
     "pm",
     "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",
+    "ext_ipc_e2e",
     "vmm_smoke",
     "tcg_driver",
     "crates/e1000-claim-stub",

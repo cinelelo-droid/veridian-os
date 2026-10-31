@@ -171,6 +171,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ext_ipc_e2e"
+version = "0.1.0"
+
+[[package]]
 name = "fetch"
 version = "0.1.0"
 dependencies = [
