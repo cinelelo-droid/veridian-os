@@ -1,0 +1,31 @@
+# conformance/fuzz — Phase 39.3 hostile-input harness crate.
+#
+# Standalone host crate mirroring conformance/blk's isolation: its own
+# [workspace] so the repository's root .cargo/config.toml
+# (`build-std` for x86_64-unknown-none) never leaks into the host
+# target build. Invoke from a NEUTRAL working directory — cargo
+# discovers .cargo/config.toml from the cwd, so running anywhere under
+# the checkout re-arms build-std:
+#
+#   (cd /tmp && cargo test --manifest-path <repo>/conformance/fuzz/Cargo.toml)
+#   (cd /tmp && cargo run  --manifest-path <repo>/conformance/fuzz/Cargo.toml --bin fuzz-run)
+#
+# `tools/run-r39-3-fuzz.sh` wraps exactly that.
+
+[package]
+name = "r39-fuzz"
+version = "0.1.0"
+edition = "2024"
+
+# The crate is self-contained: no parent-workspace membership.
+[workspace]
+
+[dependencies]
+veridian-shared = { path = "../../shared" }
+
+[[bin]]
+name = "fuzz-run"
+path = "src/bin/fuzz_run.rs"
+
+[lints.rust]
+unsafe_code = "forbid"

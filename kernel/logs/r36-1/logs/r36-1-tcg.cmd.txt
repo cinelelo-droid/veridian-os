@@ -1,0 +1,13 @@
+timestamp_start=2026-09-21T21:32:29+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+init_features=
+smp=1
+timeout_s=240
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu qemu64,+svm,+npt, q35 — SVM+NP advertised, nrip-save absent per DQ-29-1)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 21:32:29 up 29 min,  0 users,  load average: 1.02, 0.48, 0.20
+command=qemu-system-x86_64 -accel tcg -cpu qemu64,+svm,+npt -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:kernel/logs/r36-1/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r36-1/ovmf/OVMF_VARS-r36-1.fd -display none
+note=TCG emulated-evidence for 36.1: A-36-1 SYS_VCPU_KICK door — parked kick consumed at the next run entry as exit class 16 (observable verbatim on stock TCG since the consume precedes the SVM nrips refusal), double-kick coalescing + consume-once, wrong-type + dead-cap refusals; the resident-IPI leg (VCPU_KICK_IPI_VECTOR=254) is K-parked in kernel/logs/r36-k/ (AMD nested-KVM box, user-owned)

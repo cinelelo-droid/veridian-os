@@ -1,0 +1,106 @@
+# rev-shell-surface-r1 — hostile re-review of merged
+# corr/shell-surface-r1 (lane f1f7e68e, merge 326b2d55). Read-only
+# on production files: pins + report + ledger + sidecar only.
+TIMESTAMP: 2026-09-28T09:Z
+RUNNER: devin (solo integration lane)
+BASE: origin/hoplite/parion-f1e092d0 @ 14542dba (tip at branch cut)
+BRANCH: rev/shell-surface-r1
+COMMITS: rev-shell-surface-r1: ×N
+SCOPE: docs/audits/REV-SHELL-SURFACE-R1.md +
+  kernel/tests/r01a-host/src/r_rev_ss_r1.rs + lib.rs registration
+  (MODS/ROWS sorted inserts + END decl) + re-aims marked
+  `Re-aim (rev-shell-surface-r1)` (r_audit_merge10 + r_audit_merge11
+  TRACK-U row census 414->415; r_userlandrt_r1_corr END-decl +
+  END-row asserts admit successors) + TRACK-U ledger END row.
+  Zero production bytes.
+METHOD: mechanism-level attack of every corr claim —
+  (a) PIPE_* write-site census confined to u23_run_segment, guard
+      `pipe: nested` before reset, nstages==1 compose; dispatch_line
+      call-site census = 9 (subst/time/propose/u26_dispatch_row/
+      eval/trap/REPLx2), all nested reaches funnel to the guarded
+      executor — xargs->eval/time/source and ERR-trap-mid-xargs
+      refuse typed; no arm-then-recurse path exists.
+  (b) u19_expand call-site census = 4 — all three callers map
+      SubstNested -> `subst: nested`; exhaustive match, no 4th
+      site; $(( arith correctly unguarded (never dispatches).
+  (c) u28_expand carries the single digit fold —
+      checked_mul(10)/checked_add; !!/!prefix never fold.
+  (d) con_read_line consumer census = 6 — cmd_edit/propose gates
+      precede first reads on read's triple
+      PIPE_CAP||SUBST_CAP||SCRIPT_CAP; edit/ask unseated from U21 so
+      live reach = SUBST_CAP/SCRIPT_CAP only; no interactive
+      regression.
+  (e) re-derivation verified on parent worktree /tmp/prefix-wt @
+      69a66bac (326b2d55^): all 5 r_audit_shellsurf f_ss_* pins
+      FAIL (see verbatim tail below); corr production diff
+      preserved byte-for-byte at 326b2d55.
+FINDINGS: 0c/0M/0m/2n — n-RSSR-1 corr doc names nonexistent
+  `u23_chain_node` (actual sites: u23_exec for-head + u30_expand
+  case); n-RSSR-2 F-SS-7 stat drain loops on PullWord::Data with no
+  in-shell iteration bound (termination rests on provider-honored
+  finite staged window).
+PINS: kernel/tests/r01a-host/src/r_rev_ss_r1.rs (8 tests)
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none \
+    (+ features virtio, bringup-self-tests, iommu-program)
+  cargo check --target x86_64-unknown-none: veridian-shared, shell,
+    userland_rt, assistant, init, registry, bootcheck, pm
+  crate tests from /tmp: veridian-vfs-core, microtensor-core,
+    microtensor-kv-cache
+VERDICT: SOUND — all five attack axes closed at mechanism level;
+  re-derived defect pins discriminate (5/5 FAIL unfixed on parent);
+  merge fidelity byte-for-byte. 0c/0M/0m/2n.
+
+== gate 0: re-derived defect pins on pre-fix parent ==
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/prefix-wt \
+  cargo test --manifest-path \
+  ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  r_audit_shellsurf::tests::f_ss
+failures:
+    r_audit_shellsurf::tests::f_ss_1_bang_fold_checked
+    r_audit_shellsurf::tests::f_ss_2_pipe_nested_guarded
+    r_audit_shellsurf::tests::f_ss_3_subst_under_pipe_guarded
+    r_audit_shellsurf::tests::f_ss_4_interactive_under_capture_gated
+    r_audit_shellsurf::tests::f_ss_5_quoted_subst_judged_at_scan
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured;
+6716 filtered out; finished in 0.01s
+(the corr lane's own re-derivations also fail on the parent:
+r_shellsurf_r1_corr f_ss_1..5 + f_ss_11 — 11 failed total under a
+bare `f_ss_` filter. Expected: those pins assert the repaired
+shape.)
+
+== gate 1: host pin suite (r01a-host) ==
+test result: ok. 6702 passed; 0 failed; 19 ignored; 0 measured;
+0 filtered out; finished in 11.57s
+
+== gate 2: abi-freeze ==
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted
+row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit
+3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen
+provenance verified)
+
+== gate 3: cargo check --target x86_64-unknown-none ==
+veridian-kernel (default): Finished
+veridian-kernel (virtio): Finished
+veridian-kernel (bringup-self-tests): Finished
+veridian-kernel (iommu-program): Finished
+veridian-shared: Finished
+shell: Finished
+userland_rt: Finished
+assistant: Finished
+init: Finished
+registry: Finished
+bootcheck: Finished
+pm: Finished
+
+== gate 4: crate tests ==
+veridian-vfs-core: test result: ok. 1191 passed; 0 failed
+veridian-vfs-core (doc): test result: ok. 1 passed; 0 failed
+microtensor-core: test result: ok. 63 passed; 0 failed
+microtensor-kv-cache: test result: ok. 15 passed; 0 failed

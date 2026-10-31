@@ -1,0 +1,90 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 255f702b (wave1/integration tip)
+BRANCH: feat/w4-sharedframe-1gib
+VERDICT: A-D1-5 landed — SYS_SHAREDFRAME_MAP's map_flags arg gains
+         door-scoped SHAREDFRAME_MAP_1G (bit 4, previously refused as
+         unknown; deliberately NOT in FRAME_MAP_KNOWN_BITS — sibling
+         doors keep refusing bit 4; mutually exclusive with bit 3).
+         Set: 1 GiB-aligned window gpa + page_index+262144 <=
+         len_pages + 1 GiB-aligned user_vaddr, the whole 262144-page
+         extent re-resolves contiguously through the bound gmem's
+         non-UC interval table and must be the phys_base of a live
+         FRAME_OBJECT_SIZE_BITS_1G frame (the Frame retype gate gains
+         size_bits=30) — ONE map_gigantic_page PDPT-PS leaf commits
+         plus the paired FrameMapping/SharedInstall records keyed at
+         the leaf base inside one CAP_SPACE hold (capacities
+         pre-checked; record failure unwinds the leaf). UNMAP
+         unchanged — translate(leaf base)==phys_base consult +
+         unmap_page clears the whole PDPTE. Wire shape unchanged (same
+         regs, RAX=0, RDX=hpa); flags absent => 4 KiB semantics
+         byte-identical. Reserved row 67 untouched — no
+         SYS_SHAREDFRAME_MAP2. The delegated-window bound lifts 1024
+         -> 524288 pages (2 GiB) so a leaf can sit at an interior
+         window position.
+SCOPE: kernel/src/mm/vmm.rs (map_gigantic_page + PDPT-PS translate/
+       unmap consults), kernel/src/mm/address.rs (GIGANTIC_PAGE_SIZE),
+       kernel/src/cap/space.rs (sharedframe_map gigantic leg +
+       SHAREDFRAME_MAX_PAGES 1024 -> 524288 + Frame retype size_bits=30
+       + test_create_frame_1g), kernel/src/syscall/abi.rs +
+       shared/src/syscall_abi.rs (SHAREDFRAME_MAP_1G + 1G size-bits
+       const rows + doc///! re-aims),
+       docs/ring0/decisions/A-D1-5-*.md,
+       docs/ring0/ABI-FREEZE-1.0.md (§13 row), docs/ring0/
+       R0_E1_RING3_ABI_CONTRACT.md (deferred-ledger re-scope),
+       conformance/abi-freeze-1.0.manifest.txt (rebaked via --amend;
+       arms/members unchanged at 82/84 — field-value extension),
+       host lib.rs (MODS/ROWS/END decl + GIGANTIC_TRANSLATIONS +
+       map_gigantic_page/map_page/map_huge_page/translate/unmap/
+       destroy/reset model parity + GIGANTIC_PAGE_SIZE mirror),
+       pins r_w4_sharedframe_1gib.rs, TRACK-U-NATIVE-USERLAND.md END
+       row.
+OUT OF SCOPE (named in A-D1-5): UC/IoMem-backed extents, nested/shadow
+       sharing, protect/reprotect of gigantic installs (SYS_SHAREDFRAME_
+       PROTECT is page-exact), a revoke-partial-granularity consult.
+EVIDENCE CLASS: host-model (the r01a model vmm mirrors
+       map_gigantic_page; no TCG/KVM leg — same class as
+       w3-sharedframe-2mib).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+
+(verbatim tails appended below)
+
+--- verbatim tails ---
+
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test r_w4_sharedframe_1gib::tests::gigantic_install_commits_one_pdpt_leaf_and_dual_records ... ok
+  test r_w4_sharedframe_1gib::tests::gigantic_extent_must_be_contiguous_and_non_uc ... ok
+  test r_w4_sharedframe_1gib::tests::gigantic_leaf_collisions_refuse_clean ... ok
+  test r_w4_sharedframe_1gib::tests::gigantic_install_refusal_shapes ... ok
+  test r_w4_sharedframe_1gib::tests::derive_bound_lifts_1024_to_524288 ... ok
+  test r_w4_sharedframe_1gib::tests::amendment_record_and_manifest ... ok
+  test r_w4_sharedframe_1gib::tests::evidence_and_bookkeeping ... ok
+  test r_w4_sharedframe_1gib::tests::tracker_census ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev1_dma_claim_undercovers_leaf ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev2_derive_bound_doc_stale ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev3_manifest_arms_cell ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev4_production_latency_undisclosed ... ok
+  test r_rev_w4_sharedframe_1gib::tests::defect_n_w4sf1g_rev5_sidecar_tails_empty ... ok
+  test r_rev_w4_sharedframe_1gib::tests::evidence_and_bookkeeping ... ok
+  test result: ok. 7152 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+  (corr-head re-aims applied across sibling pins: TRACK-U `| `
+   census 472/473 -> 474 (+1 corr END row), indent-aware slicer
+   census 23 -> 25 (+rev-w4 +corr-w4 slicers), r_rev_w4_sharedframe_1gib
+   A-D1-5 content-hash needle -> sha256:6ee79f90ac4bc023 — all
+   `Re-aim (corr-w4-sharedframe-1gib)` marked; defect pins green via
+   the corr head's source/doc/evidence fixes)
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ fdb9a8c7e35c) (amendment-backed drift): 4 drifted row(s) covered by 2 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest commit fdb9a8c7e35c — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+  (warnings only — 543 preexisting)

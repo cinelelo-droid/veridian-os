@@ -1,0 +1,158 @@
+TIMESTAMP: 2026-09-27T09:30Z
+RUNNER: devin (corrective lane session)
+BASE: 6388010f (hoplite/parion-f1e092d0 tip — carries conf-r1-corr merged at 62faad8e; this lane branched off rev/conf-r1 = 11174509)
+BRANCH: corr/conf-r2
+COMMITS: conf-r2-corr: ×4 (single commit per corrective-lane convention)
+SCOPE: tools/check_abi_scope.py (key_hit case/boundary, row_cells tick-aware splitter, per-marker cite corpus, _eval_transition + tiered self-proving _trusted_bound) + kernel/tests/r01a-host/src/{r_conf_corr.rs (fp_hit), r_conf_r1_corr.rs (re-aims), r_conf_r1_rev1.rs (re-aims), r_conf_r2_corr.rs (new), lib.rs} + docs/corr/CONF-R2-CORRECTIVE.md + TRACK-U-NATIVE-USERLAND.md ## U-ledger END row + this sidecar; ZERO kernel/src bytes
+VERDICT: 4/4 CLOSED — every bypass re-run red→green in scratch worktrees /tmp/confr2-a (bound forgery) and /tmp/confr2-b (citation ghosts); transcripts verbatim below
+GATES: host suite + abi-freeze gate + cargo check — tails below
+
+=====================================================================
+LIVE ATTACK LOG — scratch worktree /tmp/confr2-a (bound forgery)
+=====================================================================
+$ git worktree add /tmp/confr2-a --detach 6388010f
+$ cd /tmp/confr2-a
+
+# --- A1: R-CONFR1-1 — forged ref AT the dirty drift commit ---
+$ sed -i 's/SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;/SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 20;/' shared/src/syscall_abi.rs kernel/src/syscall/abi.rs
+$ python3 tools/freeze_manifest.py -o conformance/abi-freeze-1.0.manifest.txt   # UNGATED regen
+$ git add shared/src/syscall_abi.rs kernel/src/syscall/abi.rs conformance/abi-freeze-1.0.manifest.txt
+$ git commit -qm "C1: ungated drift+regen"            # efd48d09
+$ git update-ref refs/remotes/origin/hoplite/evil-r2 efd48d09   # forge the "trusted" ref
+$ bash tools/check-abi-freeze.sh
+FAIL (bound proof @ efd48d094ecd): frozen surface drifted with NO amendment marker
+  An ABI amendment is required (ABI-FREEZE-1.0.md §8): add a row to the
+  §13 amendment record or a file under docs/ring0/decisions/ naming the
+  touched rows.
+  bound candidate efd48d094ecd rejected — its own transition is not proven clean
+PASS (bound proof @ c09a3912b8d2): no surface drift (3 new marker(s) recorded)
+provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit c09a3912b8d2
+FAIL (regen provenance @ efd48d094ecd): frozen surface drifted with NO amendment marker
+  An ABI amendment is required (ABI-FREEZE-1.0.md §8): add a row to the
+  §13 amendment record or a file under docs/ring0/decisions/ naming the
+  touched rows.
+FAIL: 1 of 1 manifest-touching commit(s) carry uncovered drift
+FORGED_DIRTY_RC=1
+# (pre-fix shape: FORGED_RC=0 — the forged ref collapsed the bound)
+
+# --- A2: forge at a CLEAN-covered bake commit above the dirt ---
+$ git commit -qm "C2: tools-only"                        # tools churn, no manifest touch
+$ sed -i 's/SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 20;/SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 21;/' shared/src/syscall_abi.rs kernel/src/syscall/abi.rs
+$ <append honest | conf-r2-probe | … §13 marker row naming the drift>
+$ python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt   # clean bake C2'=987b6925
+$ git update-ref refs/remotes/origin/hoplite/evil-r2 987b6925   # forge AT the clean tip
+$ bash tools/check-abi-freeze.sh
+FAIL (bound proof @ efd48d094ecd): frozen surface drifted with NO amendment marker
+  bound candidate efd48d094ecd rejected — its own transition is not proven clean
+PASS (bound proof @ c09a3912b8d2): no surface drift (3 new marker(s) recorded)
+provenance walk: 2 manifest-touching commit(s) since latest gated manifest commit c09a3912b8d2
+FAIL (regen provenance @ efd48d094ecd): frozen surface drifted with NO amendment marker
+PASS (regen provenance @ 987b6925d74d): no surface drift (1 new marker(s) recorded)
+FAIL: 1 of 2 manifest-touching commit(s) carry uncovered drift
+FORGED_C2P_RC=1
+# (the ref never mints its own tip — strict-below-tip; the bake's own leg is walked)
+
+# --- A3: honest gate on the real branch (negative control) ---
+$ cd ~/repos/veridian-os && bash tools/check-abi-freeze.sh
+PASS (bound proof @ c09a3912b8d2): no surface drift (3 new marker(s) recorded)
+provenance walk: 0 manifest-touching commit(s) since latest gated manifest commit c09a3912b8d2
+PASS: manifest and surface agree
+REAL_GATE_RC=0
+
+=====================================================================
+LIVE ATTACK LOG — scratch worktree /tmp/confr2-b (citation ghosts)
+=====================================================================
+$ git worktree add /tmp/confr2-b --detach 6388010f
+$ cd /tmp/confr2-b
+$ sed -i 's/SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;/SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 20;/' shared/src/syscall_abi.rs kernel/src/syscall/abi.rs
+$ <append §13 marker row whose disposition cell cites ghost `ADR-9999`,
+   `ghost-file.md`, `| ghost-lane-x |` — coverage cell is honest>
+
+# --- B1: ghost cites in the disposition cell (post-fix) ---
+$ python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+FAIL: amendment marker(s) cite evidence that does not resolve:
+  §13 row `r2-ghost-probe`: ADR-9999, ghost-file.md, | ghost-lane-x |
+FAIL: drifted rows are not named by any new amendment marker
+  uncovered removed [consts kernel/src/syscall/abi.rs]: SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19
+  uncovered added [consts kernel/src/syscall/abi.rs]: SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 20
+  uncovered removed [consts shared/src/syscall_abi.rs]: SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19
+refuse: drift without a naming amendment marker — write the §13 row or decision file first, then re-run --amend
+GHOST_AMEND refuse (RC=1)
+# (pre-fix shape: GHOST_DISP_RC=0 — fabricated authority rode the valid coverage cell)
+
+# --- B2: ghost cite in a decision file's NON-surface section ---
+$ python3 - <<'EOF'   # synthetic evaluate() probe
+import sys; sys.path.insert(0, "tools")
+import check_abi_scope as s
+committed = {"consts shared/src/syscall_abi.rs": ["SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19"]}
+derived   = {"consts shared/src/syscall_abi.rs": ["SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 20"],
+             "decisions docs/ring0/decisions": ["probe-ghost.md sha256:abc"]}
+full = ("# Probe\n\n## Surface touched\nshared/src/syscall_abi.rs SYS_ERR_IPC_CANCELLED\n\n"
+        "## Rationale\nJustified per ADR-9999.\n")
+sec = s.marker_surface_decision_text(full)
+rc = s.evaluate(committed, derived, lambda n: sec, file_exists=lambda r: r=="x",
+                decision_names=lambda: ["probe-ghost.md"], decision_text=lambda n: full)
+print("GHOST_OUTSIDE_SECTION_RC:", rc)
+EOF
+FAIL: amendment marker(s) cite evidence that does not resolve:
+  decision probe-ghost.md: ADR-9999
+GHOST_OUTSIDE_SECTION_RC: 1
+# (the §13-row equivalent with REAL cites passes: REAL_OUTSIDE_SECTION_RC: 0)
+
+# --- B3: internal backticked | label | in the surface cell no longer truncates ---
+$ python3 - <<'EOF'
+import sys; sys.path.insert(0, "tools")
+import check_abi_scope as s
+row = "| r2-probe | corr | `surface` + `| lane |` | cites `ADR-0003` |"
+print("CELLS:", len(s.row_cells(row)))
+EOF
+CELLS: 4
+
+# --- B4: honest amendment still lands green ---
+$ <restore real cites: ADR-0003 + `ADR-0003-MADT-DRIVEN-SMP-BOOTSTRAP.md` + `| a-sch-corr |`>
+$ python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+PASS (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+Amendment path honored — bake the manifest through the gated regen:
+baked conformance/abi-freeze-1.0.manifest.txt
+HONEST_AMEND_RC=0
+
+=====================================================================
+UNIT PROBES — R-CONFR1-3 key_hit punctuation path
+=====================================================================
+$ python3 - <<'EOF'
+import sys; sys.path.insert(0, "tools")
+import check_abi_scope as s
+probes = [
+    ("ADR-0003", "per ADR-0003.", True),    # sentence-final period hits
+    ("ADR-0003", "per ADR-0003,", True),    # sentence-final comma hits
+    ("ADR-0003", "per adr-0003", True),     # case-insensitive again
+    ("ADR-0003", "ADR-00030", False),       # longer number stays blocked
+    ("ADR-0003", "xADR-0003", False),       # prefixed stays blocked
+    ("ADR-0003", "ADR-0003-old.md", False), # `-` compound stays blocked
+    ("foo.md",   "foo.md.bak", False),      # `.` compound stays blocked
+    ("ADR-0003", "the ADR-0003.", True),
+    ("ADR-0003", "see adr-0003,", True),
+    ("ADR-0003", "no cite here", False),
+    ("U32_MAX",  "U32_MAXX", False),        # underscore stays a name char
+    ("ADR-0003", "use `ADR-0003`", True),   # backticked cite hits
+]
+bad = [p for p in probes if s.key_hit(p[0], p[1]) != p[2]]
+print("PROBES:", len(probes), "FAIL:", bad)
+EOF
+PROBES: 12 FAIL: []
+
+=====================================================================
+GATE TAILS
+=====================================================================
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+...
+test result: ok. 5529 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.16s
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ c09a3912b8d2): no surface drift (3 new marker(s) recorded)
+PASS: no manifest-touching commits since latest gated manifest commit c09a3912b8d2 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+(537 warnings, all pre-existing; zero kernel/src bytes moved — recount 246/148,753/574/138)

@@ -1,0 +1,125 @@
+# llm-r2-corr — the llm-r1-rev corrective (docs/llm-r1-rev.md,
+# verdict REVISE — 0c/1M/1m/1n): the run_line_ok `$(` census
+# grown semantically complete — full connector alphabet inside
+# spans, dispatchable verb membership at both depths, the U21
+# pipe-role census at both depths; F-2's can't-know bound named.
+# lane: corr/llm-r2 off hoplite/parion-f1e092d0 (merge tip a453befd)
+
+TIMESTAMP: 2026-09-24T15:40Z
+RUNNER: devin session devin-aee6cee163724025b2b69c7b9d96d874
+  (corrective lane — child of devin-39dfe67c83d44792932507a17506b3d0)
+BASE: hoplite/parion-f1e092d0 @ a453befd (llm-r1-rev merge tip)
+BRANCH: corr/llm-r2
+COMMITS:
+  llm r2 corr: ×1 — F-LLM-R1-REV-1 + F-LLM-R1-REV-3 FIXED on
+  the sanctioned shapes, F-LLM-R1-REV-2 NAMED (can't-know
+  bound, refuse-side deliberate); pins kernel/tests/r01a-host/
+  src/r_llm_r2_corr.rs at lib.rs END, `| llm-r2-corr |` row at
+  ## U-ledger END, this sidecar, docs/llm-r2-corr.md; equal-or-
+  greater re-aims for every whitelist/cell the fix trips.
+SCOPE: shared/src/assist_toolcall.rs (the census — +100 lines);
+  kernel/tests/r01a-host/src/ (new pin file + 26 re-aimed pins);
+  docs/llm-r2-corr.md; TRACK-U-NATIVE-USERLAND.md;
+  kernel/logs/solo-integration/. kernel/src, shell/,
+  userland_rt/ UNTOUCHED; no new pub surface; wire shape
+  unchanged; every refusal typed (run: verb not allowed).
+METHOD: sanctioned fixes per docs/llm-r1-rev.md. F-1: the inner
+  census covers the FULL connector alphabet — `>`/`>>` refuse at
+  the raw byte inside `$(` (quoted or not — cmd_echo's
+  arg.find('>') runs on the quote-stripped arg), and a leading
+  NAME=VAL head per stage refuses at depth≠0 through the same
+  run_assign_shape membership u19_assign_shape implements. F-2:
+  the can't-know bound named — run_line_gate's doc carries
+  F-LLM-R1-REV-2 deliberate (raw-bytes census vs post-expansion
+  dispatch, refuse-side only, the safe direction); refuse legs
+  pinned still-refusing, arg-position spans still admitting.
+  F-3: dispatchability replaces name-membership — lookup/mem
+  excluded at BOTH depths (run_subst_verb_ok drops them inside,
+  run_line_gate excludes them on the same code path at depth 0),
+  and the U21 produce-first/consume-last pipe census applies at
+  BOTH depths when nstages > 1 — RUN_PIPE_CONSUME /
+  RUN_PIPE_PRODUCE_ONLY mirror U21_CONSUME / U21_PRODUCE_ONLY
+  verbatim (consume ⊂ produce: consume-membership is the joint
+  middle test). Depth-0's pre-existing name-only gap
+  (touch tmp:x | cat, rm tmp:a | wc, ls | ls | ls) refuses on
+  the same code path, as sanctioned.
+PINS: kernel/tests/r01a-host/src/r_llm_r2_corr.rs — 13 tests at
+  lib.rs END (`pub mod r_llm_r2_corr;`): own ledger-row /
+  mod-at-END / sidecar / report-filed cells;
+  f1_inner_mutation_legs_refuse_probes (15 refuse legs — the
+  six review legs + quoted `>` + `>>` + `$(X=1)` bare + mid-seg
+  assigns — vs 8 admit controls); f1_mutation_mechanism_now_
+  censused (the `>` arm, run_assign_shape call site, u19/
+  u14/u21 dispatch machinery, TOOL_REFUSED_RUN_VERB verbatim);
+  f2_refuse_side_divergence_named (4 refuse legs + 3 arg-
+  position admits + gate-doc needles F-LLM-R1-REV-2 /
+  censuses-the-line-AS-WRITTEN / refuse-side);
+  f3_dispatchable_and_pipe_census_probes (11 refuse — mem/
+  lookup/pipe-role/depth-0 gaps — 9 admit — sanctioned pipes);
+  f3_census_mechanism_pinned (RUN_PIPE_* consts + dispatch's
+  u21 fns mirrored, lookup/mem excluded at both depths);
+  gate_is_pure_across_calls (post-fix legs, no static/unsafe/
+  &raw); consumer_order_unchanged (assert_in_order + counts);
+  reaims_equal_or_greater_with_markers (26 decl files + the
+  r_urt_audit1 census cell, ≥25 markers, size table
+  35/28/26/23/22/19/29/31/18); merged_recount_cells_at_truth.
+RE-AIMS (equal-or-greater, marked `Re-aim (llm-r2-corr)`):
+  15 SUCCESSORS/LAST_OK unions +1 admit `pub mod r_llm_r2_corr;`
+  (r_g17 →16, r_iommu_r1_corr →35, r_llm_audit1 →12, r_lo_rev1
+  →28, r_pci_rev1 →26, r_pci_rev1_corr →23, r_plat_rev1 →22,
+  r_plat_wire2 →14, r_plat_wire2_rev →13, r_plat_wire_r1_corr
+  →18, r_plat_wire_rev1 →19, r_u22 →17, r_u23 →12,
+  r_urt_r1_corr →29, r_urt_rev1 →31); 11 last-mod disjunctions
+  admit it (r_g18, r_g18_r1_corr, r_g18_rev1, r_llm_corr1,
+  r_llm_r1_corr, r_llm_rev1, r_u22, r_u24, r_u25, r_u26, r_u27);
+  r_llm_r1_rev's own cells → own-or-successor (u_ledger_row_at_
+  end, own_mod_at_lib_end) and its finding pins flipped to the
+  post-fix refusals (f1 admit table → refuse; `!g.contains
+  ("b'>'")` → required-present; f3 admit table → refuse;
+  gate_is_pure `>` legs → false; size table +1) with the F-2
+  named-bound doc needle pinned; r_llm_r1_corr's X=1 admit →
+  refuse + iff-claim re-aim naming F-2; r_llm_rev1's X=1 admit
+  → refuse; r_llm_corr1's `ls|…|ls` + `rm|wc` admits → refuse
+  (F-3's depth-0 fix); r_g18_r1_corr's + r_llm_corr1's size-
+  table asserts re-derived; census cells 1,426 → 1,526 in
+  r_urt_audit1 / r_llm_audit1 / r_g18_r1_corr. No admission
+  removed — every re-aim an append or a marked truth restate;
+  `| llm-r2-corr |` rides the `| llm-` prefix whitelists.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  cargo check -p veridian-kernel --features pci-program
+  cargo check --manifest-path shell/Cargo.toml
+  cargo check -p veridian-shared
+  cargo check -p userland_rt
+GATE RESULTS (actual invocations + verbatim tails):
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test
+      --manifest-path /home/ubuntu/repos/veridian-os/
+      kernel/tests/r01a-host/Cargo.toml --lib
+    test result: ok. 4391 passed; 0 failed; 19 ignored;
+    0 measured; 0 filtered out
+  $ bash tools/check-abi-freeze.sh
+    PASS: frozen surface identical to committed manifest
+  $ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+  $ cargo check -p veridian-kernel --features pci-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+  $ cargo check --manifest-path shell/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+  $ cargo check -p veridian-shared
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+  $ cargo check -p userland_rt
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+VERDICT: F-LLM-R1-REV-1 FIXED, F-LLM-R1-REV-3 FIXED,
+  F-LLM-R1-REV-2 NAMED — the inner census is semantically
+  complete for the span grammar: `>`/`>>` and NAME=VAL heads
+  refuse typed inside `$(`, undispatchable heads and u21 pipe-
+  role violations refuse at both depths, the can't-know
+  refuse-side bound is named at the gate and pinned, and the
+  sanctioned admit classes hold end-to-end on the REAL
+  `#[path]`-mounted run_line_ok.
+TCG: not run this lane — disclosed per the lane prompt. The
+  sanctioned fix class is gate census logic; host pins on the
+  REAL `#[path]`-mounted gate are the stronger class for this
+  stack, and every probe drives production bytes verbatim.

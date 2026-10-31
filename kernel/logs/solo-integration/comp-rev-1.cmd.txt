@@ -1,0 +1,109 @@
+# comp-rev-1 — adversarial + fidelity review of the merged
+# a-comp-corr corrective (corr/comp-1 `9989ae52`, merge `b5c7f24e`,
+# reviewed at `de89c91e`) vs docs/audits/AUDIT-REPORT-COMP-1.md.
+# Verified: unwind_spawn exists once with reverse-acquisition order
+# (frames→vspace→cspace, all `let _ =`), exactly five post-commit
+# failure legs route through it (unwind_spawn( census = 6), the
+# caller rollback re-derives via vspace_generation_of, the
+# attachment-pair write census is 6↔6 symmetric, tombstone-first +
+# incarnation gate + cap_owns_phys leaf skip intact, F-16 vacuity +
+# CLAIM_TABLES edge documented, recount 248/144,096/560/133 exact.
+# Findings: F-COMP-REV-1-1 (minor) provision_device dissolves the
+# attachment pair without retiring attachment_epoch — a same-domain
+# re-attach on a claim-attached re-provision mints a byte-identical
+# DeviceAttachmentToken (F-9 violated); the sidecar-claimed
+# generations[] stamp never reaches a token field. F-COMP-REV-1-2
+# (note) the | a-comp-corr | ledger row claims the epoch advance +
+# restore + pre-commit arithmetic the code does not contain.
+# F-COMP-REV-1-3 (note) set.components.push failure arms leak the
+# armed component and bypass the already-spawned rollback — dead
+# code while resolved.len() <= MAX_COMPONENTS is preflighted.
+# lane: review/comp-1 off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-cffe2a36dc564bc3866a9a882260ae43)
+BASE: hoplite/parion-f1e092d0 @ de89c91e
+BRANCH: review/comp-1
+COMMITS: review comp-rev: ×13
+SCOPE: kernel/src/component/consumer.rs (unwind_spawn :498-505;
+       five legs :534/:558/:587/:617/:632 — NB the corrective
+       sidecar cites the first at :523, cite drift only; caller
+       rollback :803-824; push arms :704-705 + :796-802;
+       consume_and_spawn :685-707 dead — no callers),
+       kernel/src/platform/broker/broker.rs (provision_device
+       :115-170 — pair dissolve :143-144 + rollback :152-153, no
+       attachment_epoch; field doc :26-29 names two doors),
+       kernel/src/platform/broker/authority.rs:239-243 (F-9
+       retired-never-equal contract; DeviceAttachmentToken :244+
+       five Eq fields all derive from attachment_epoch + device
+       constants), kernel/src/mm/vmm.rs (vspace_generation_of
+       :1378; register_vspace_record :1440-1480; destroy_vspace
+       :1545+ incarnation gates, tombstone-first :1628-1638 before
+       walk :1653, cap_owns_phys leaf skip :1693/:1724),
+       TRACK-U-NATIVE-USERLAND.md | a-comp-corr | row :466
+       (epoch claims), TRACK-U U-ledger END row | comp-rev-1 |
+METHOD: fidelity cell-by-cell of each F-COMP-1-N fix at claimed
+        anchors; post-commit failure-leg census inside
+        spawn_component (5, complete — a 6th would be REVISE);
+        unwind-primitive refusal census (PMM.free /
+        destroy_vspace / destroy_cspace_handle / delete_thread —
+        every refusal mode unreachable for this caller profile →
+        `let _ =` dead-defensive); generation re-derivation proof
+        (phys cannot be re-issued while allocated+recorded;
+        tombstone-first ordering verified in-source); full write
+        census of attachment_issued/attachment_domain/
+        attachment_epoch in broker.rs (6/6/3 — the fourth
+        retirement door provision_device does not bump);
+        evasion hunt (let _ = / error-legs-Ok / #[allow] /
+        unchecked gen arithmetic / cfg-gated legs /
+        set.components overlap → one real hit class:
+        push-failure arms with zero teardown); mechanical
+        recount; TCG gap named — census proven at source.
+PINS: kernel/tests/r01a-host/src/r_comp_rev1.rs ×13 at lib.rs END —
+      unwind single-site + reverse-order + never-panics,
+      five-leg census (==6 with per-leg call texts), sanctioned
+      doors + incarnation gate + tombstone-first + leaf skip,
+      vspace_generation_of re-derivation + no gen-0 destroy
+      survives, attachment-pair write census 6↔6 + epoch bumps
+      ==3, F-16 vacuity + CLAIM_TABLES edge anchors,
+      F-COMP-REV-1-1 anchor (provision_device span: pair writes
+      present, attachment_epoch absent — re-aim on fix),
+      F-COMP-REV-1-2 anchor (the row's three epoch claims
+      present — re-aim on correction), F-COMP-REV-1-3 anchor
+      (both push-arm texts + rollback loop count == 1),
+      mechanical recount 248/144,096/560/133, re-aimed
+      r_comp_audit1 strength (5 test names + ≥4 Re-aim markers),
+      report shape, ledger-row-END + sidecar fields.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml → verbatim:
+      test result: FAILED. 3584 passed; 23 failed; 19 ignored; 0 measured; 0 filtered out; finished in 1.99s
+      test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+      test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+      (+13 r_comp_rev1 pins all pass; the 23 failures are EXACTLY the
+       expected review-lane fallout — every predecessor
+       ledger_row_at_end/position_ledger pin whose successor
+       whitelist lacks `| comp-`: r_arch_audit1, r_arch_corr,
+       r_arch_r1_corr, r_arch_rev1, r_boot_audit1, r_boot_corr,
+       r_boot_rev1, r_cap_r1_corr, r_cap_rev1, r_comp_audit1,
+       r_comp_corr, r_mem_corr, r_mem_r1_corr, r_mem_rev1,
+       r_sch_corr, r_sch_r1_corr, r_sch_rev1, r_ulib_audit1,
+       r_ulib_corr, r_virt_audit1, r_virt_corr, r_virt_r1_corr,
+       r_virt_rev1 — the architect's merge admits the family;
+       predecessor files untouched)
+  tools/check-abi-freeze.sh → verbatim:
+      PASS: frozen surface identical to committed manifest
+
+VERDICT:
+  REVISE — 0c/0M/1m/2n. All four audit findings verified landed at
+    claimed shape; the bonus generation fix verified; recount and
+    hop (xix) exact; TCG gap named and census-proven at source.
+    Residue: F-COMP-REV-1-1 (m) provision_device dissolves the
+    attachment without retiring attachment_epoch — same-domain
+    re-attach after re-provision mints a byte-identical token
+    (F-9 violated; generations[] never reaches a token field);
+    F-COMP-REV-1-2 (n) the ledger row claims the missing epoch
+    arithmetic verbatim; F-COMP-REV-1-3 (n) set.components.push
+    failure arms bypass both unwind layers (dead code while
+    resolved.len() <= MAX_COMPONENTS is preflighted).
+    Full report: docs/reviews/REV-COMP-1.md.
