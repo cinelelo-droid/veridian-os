@@ -1,0 +1,108 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 35853407 (rev/w3-sharedframe-protect tip; lane head 6084c43b =
+      feat/w3-sharedframe-protect tip; base 759ecd37 =
+      origin/wave1/integration at branch point)
+BRANCH: corr/w3-sharedframe-protect
+VERDICT: CLOSED — rev/w3-sharedframe-protect's REVISE 0c/0M/1m/2n all
+         fixed at source on kernel/src/cap/space.rs only.
+         F-W3SP-REV-1 (m): `shootdown_pending` is honest about leaf
+         state — the ShootdownFailed arm writes the committed demotion
+         into BOTH paired records via update_shared_install_flags
+         first, then marks pending ("invalidation owed on a LIVE
+         leaf"), and every pending consumer discriminates the leaf
+         before the drop contract: the door's own pending leg
+         (retry-ACK ⇒ live leaf ? clear_mapping_pending + keep pair :
+         drop_shared_install_records), sweep_shared_installs's
+         fast-path gated on leaf-not-ours (a live leaf falls through
+         to the phys-match unmap — an honest failure there re-marks
+         pending under the real PTE-cleared contract), and
+         unmap_frame_translations's pending arm gated identically
+         (repairs row-10 SYS_FRAME_PROTECT's inherited latent shape
+         in the shared consumer). New FrameObject::clear_mapping_pending.
+         F-W3SP-REV-2 (n): update_shared_install_flags -> bool
+         (`hits &=` both halves); Reprotected arm blocks on a
+         half-miss, wedged arm debug_assert!s — no silent divergence.
+         F-W3SP-REV-3 (n): r40_1/r40_2/r40_3 reserved-typed comments
+         narrowed to row 79 (72 armed by A-30-1, 78 by A-D1-4).
+SCOPE: kernel/src/cap/space.rs (production — leaf-state
+       discrimination, clear_mapping_pending, bool consumption, doc
+       contracts; +88 LoC net), pins
+       kernel/tests/r01a-host/src/r_corr_w3_sharedframe_protect.rs,
+       lib.rs END decl + sorted MODS/ROWS + central recount cells,
+       TRACK-U END row (461->462) + impl/rev Evidence cells,
+       docs/tracku/CORR_W3_SHAREDFRAME_PROTECT.md, review addendum in
+       docs/reviews/REVIEW_W3_SHAREDFRAME_PROTECT.md, impl-lane
+       doc/pin re-aims (W3_SHAREDFRAME_PROTECT.md pending semantics +
+       consult_legs_stale_and_pending keep-pair invariant),
+       r40_1/r40_2/r40_3 comment repair, cluster doc cells
+       (R0_14_TCB_STATEMENT.md cap/ + total), miscensus re-aims
+       (~140 sites: 152_586 -> 152_674, rows 460/461 -> 462, per-file
+       space.rs 12362 -> 12450, indent-aware slicer 18 -> 19,
+       debug_assert census 3 -> 4 in r_cap_rev1/r_cnode_rev1), this
+       sidecar. No ABI drift — frozen surface byte-identical.
+
+ENV PROBE:
+  host test harness: R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os,
+  RUST_MIN_STACK=16777216, run from /tmp per convention. Model
+  statics used for fixtures: vmm::TRANSLATIONS, vmm::TRANSLATION_FLAGS,
+  vmm::SHOOTDOWN_WEDGED, PageTableManager::seed_page/map_page/translate,
+  vmm::register_vspace/destroy_vspace/vspace_generation_of,
+  space.test_sharedframe_install_count/test_slot_cap/test_create_frame/
+  test_create_cnode/test_insert_cap/test_clear_pending_reclaim,
+  sf.installed(), frame.mappings(), sharedframe_object_mut().
+
+FIX SECTIONS:
+  F-W3SP-REV-1: space.rs — ShootdownFailed arm: writes demoted word
+    into the pair via update_shared_install_flags (debug_assert
+    double-guard), then mark_mapping_pending; mark_mapping_pending
+    doc records the live-leaf meaning; pending leg branches on
+    translate == frame_phys: live ⇒ clear_mapping_pending + keep,
+    absent ⇒ drop_shared_install_records; sweep_shared_installs and
+    unmap_frame_translations pending arms gated on leaf-not-ours.
+  F-W3SP-REV-2: space.rs — update_shared_install_flags -> bool,
+    `hits &=` frame.update_mapping_flags / sf.update_install_flags
+    halves, else-arms set hits = false; consumed at both call sites.
+  F-W3SP-REV-3: r40_1.rs (all 78|79 / 72, 78, 79 narration narrowed
+    to 79), r40_2.rs (reserved-typed 67–69 + 79), r40_3.rs (79
+    reserved-typed, 78 armed by A-D1-4). Comment text only.
+
+PINS: kernel/tests/r01a-host/src/r_corr_w3_sharedframe_protect.rs —
+  f1_pending_consumers_discriminate_leaf_state,
+  f2_update_flags_propagates_match_result,
+  f3_reserved_comments_name_only_row_79,
+  review_addendum_records_closure, evidence_and_bookkeeping (5 tests).
+  Expected-red rev pins all green: defect_m_w3sp_rev1_pending_orphans_
+  live_leaf, defect_n_w3sp_rev2_update_flags_bool_discarded,
+  defect_n_w3sp_rev3_reserved_comment_drift. Impl pin
+  consult_legs_stale_and_pending re-aimed to keep-pair semantics.
+
+GATES:
+  host suite:
+    cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os \
+      cargo test --manifest-path $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    tail: test result: ok. 7029 passed; 0 failed; 19 ignored; 0 measured;
+      0 filtered out (see final run below)
+  abi freeze:
+    bash tools/check-abi-freeze.sh
+    tail: PASS (bound proof @ 6084c43bb711) (amendment-backed drift):
+      17 drifted row(s) covered by 3 new marker(s)
+      PASS: no manifest-touching commits since latest gated manifest
+      commit 6084c43bb711 — provenance walk empty
+      PASS: frozen surface identical to committed manifest (regen
+      provenance verified)
+  kernel check:
+    cargo check -p veridian-kernel --target x86_64-unknown-none
+    tail: Finished `dev` profile [unoptimized + debuginfo] target(s)
+      (warnings only — preexisting lint/warning set, zero errors)
+
+CENSUS: TRACK-U `| ` rows 462 (461 + this lane's END row; impl/rev
+  Evidence cells amended in place); kernel/src recount (247, 152_674,
+  597, 140) — +88 LoC all in space.rs; MODS + ROWS sorted inserts +
+  `pub mod r_corr_w3_sharedframe_protect;` at lib.rs END.
+
+MERGE-ORDER DISCLOSURE: expected-red rev pins and the impl pin's
+  pending semantics were re-aimed in place; ~140 lane-head census
+  cells re-aimed in place (Re-aim (corr-w3-sharedframe-protect)
+  markers) so the host suite runs fully green on this head; the
+  integrator's landing order does not change any of these cells —
+  the kernel diff is confined to cap/space.rs and no ABI row moved.

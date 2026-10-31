@@ -1,0 +1,30 @@
+# audit-mtcore-1 — sidecar (the 34th audit cycle; microtensor-core numeric spine)
+
+TIMESTAMP: 2026-09-26T21:55:00Z
+RUNNER: devin audit lane (host-pins only; no TCG leg on a host-source audit surface)
+BASE: 8da2f1eb (origin/hoplite/parion-f1e092d0)
+BRANCH: audit/mtcore-1
+COMMITS: audit-mtcore-1: ×10
+SCOPE: crates/microtensor-core — 18 files, 2,953 LoC: lib.rs error.rs api.rs features.rs kernel.rs dispatch.rs smoke.rs kernels/{mod,scalar,tiled}.rs quant/{mod,groups,int4,vnni}.rs backends/{mod,avx2,avx512_vnni,x86}.rs
+VERDICT: findings-filed — 0c/0M/5m/5n
+
+MINORS:
+  F-MTCORE-1-1  quant::int4::* panic-on-input surface (assert!/indexing) on the contract's "unbreakable" list
+  F-MTCORE-1-2  VNNI reference dots non-saturating i32 accumulators vs claimed dpbusds parity (wrap >65,856)
+  F-MTCORE-1-3  dot_u8_i8_vnni_unchecked: saturating lanes + wrapping reduce + non-saturating tail
+  F-MTCORE-1-4  raw __cpuid_count/_xgetbv per call on auto-dispatch path vs contract §9.3 proxy mandate
+  F-MTCORE-1-5  DispatchPolicy::Auto silently swaps FP accumulation semantics (AVX2 vs scalar bits)
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  git push origin audit/mtcore-1
+
+GATE TAILS (verbatim, post-run):
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+    test result: ok. 5162 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 4.45s
+  $ bash tools/check-abi-freeze.sh
+    PASS: frozen surface identical to committed manifest
+  $ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.97s (535 pre-existing warnings, 0 errors)

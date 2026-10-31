@@ -1,0 +1,154 @@
+TIMESTAMP: 2026-10-01 UTC
+RUNNER:    worktree lane /home/ubuntu/repos/veridian-os-corr-w13-pci-hostbridge
+           (corr head branched off rev head 2cd8fa113, fused with
+           origin/wave1/integration 13364103c at merge e9d800825 --
+           OURS-additive conflicts keep both)
+BASE:      rev/w13-pci-hostbridge @2cd8fa113 (review PR #174 of
+           impl PR #172)
+BRANCH:    corr/w13-pci-hostbridge (lane corr-w13-pci-hostbridge)
+COMMITS:   (see git log corr/w13-pci-hostbridge)
+PR:        base wave1/integration, title `corr-w13-pci-hostbridge: ×3`
+VERDICT:   CLOSED -- all 3 findings of rev-w13-pci-hostbridge
+           (docs/reviews/REVIEW_W13_PCI_HOSTBRIDGE.md, REVISE
+           0c/1M/0m/2n) closed; all 3 `defect_*_w13phb_rev*` pins
+           flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w13_pci_hostbridge.rs
+           and zero edits to the review doc's findings
+           (append-only corrective addendum).
+
+SCOPE
+ - vmm_smoke/src/boot/pcihost.rs: `DEV_VIRTIO_RNG = 4` +
+   `PciFunc::VirtioRng` + the `route()` arm inside the SAME
+   single decode table (one decode owner per function slot --
+   the 00:00.0 host-bridge arm and the 00:04.0 rng arm coexist
+   as match rows). Reset image gains the QEMU-shaped subsys
+   pair `0x1AF4`/`0x1100` at 0x2C (RO) and IRQ line `0xFF` at
+   0x3C. `PciCensus` gains `pub rng`.
+ - vmm_smoke/src/linux_leg.rs: `w11_cfg_decode` maps
+   `PciFunc::VirtioRng` -> slot 3; both CFC dispatches
+   construct `W12PciDev::Rng(&mut w13_rng)` behind
+   `3 if w13_present` (same guard convention as blk/net),
+   counting `w13_pci.rng`; `w13_pci_census` takes
+   `w13_host.malformed()` as a third arg and prints it as
+   `mal=` (the leg-level `w13_pci.malformed` lane keeps
+   counting Err returns at the dispatch);
+   `debug_assert!(DEV_VIRTIO_RNG == W13_PCI_DEVNO)` joins the
+   sibling asserts.
+ - kernel/tests/r01a-host/src/r_corr_w13_pci_hostbridge.rs
+   (new, 7 tests) + lib.rs x3 admits (sorted MODS insert
+   between `r_corr_w13_guest_oom`/`r_corr_w13_pic_8259`,
+   sorted ROWS insert between `| corr-w13-guest-oom |`/
+   `| corr-w13-self-ipi |`, END decl).
+ - kernel/tests/r01a-host/src/r_w13_pci_hostbridge.rs: x4
+   re-aims tagged `Re-aim (corr-w13-pci-hostbridge)` -- the
+   dev scan `vec![0,2,3,4]`, `c.rng` in the zero-sum, the
+   3-arg census needle, TRACK-U rows 585.
+ - docs/reviews/REVIEW_W13_PCI_HOSTBRIDGE.md: append-only
+   corrective addendum (findings byte-stable, each CLOSED).
+ - docs/tracku/W13_PCI_HOSTBRIDGE_CORR.md (lane doc) +
+   TRACK-U +1 END row `| corr-w13-pci-hostbridge |`
+   (584->585).
+ - kernel/logs/w13-pci-hostbridge/carrier-release.host-smp1-m768.log
+   (+ .cmd.txt run record): regenerated honestly against a fresh
+   buildroot 2026.08 / kernel 7.1.13 payload built this lane (no
+   payload survived anywhere on the box). The census shape changed
+   (`rng=5` nonzero now); counters rescaled (cf8_wr=87 cfc_rd=84
+   hb=9 blk=6 net=5 absent=59 dis=0 mal=0 ro=0) on a 300s-bound
+   leg; `pci 0000:` / fatal strings still 0 hits; log sha256_16
+   4bb62d9fe1ef66f4, 182,386 lines.
+
+FINDINGS CLOSED
+ - F-W13PHB-REV-1 (M) -> defect_m_w13phb_rev1_rng_dev4_cfg_
+   unreachable GREEN: `latched(0,4,0,0).route()` -> Function(
+   VirtioRng, off) and the leg constructs `W12PciDev::Rng(`
+   in both dispatches -- one cfg path, no dead variant.
+ - F-W13PHB-REV-2 (n) -> defect_n_w13phb_rev2_corr_surface_
+   dropped GREEN: `cfg_read(0x2C, 4) == 0x1100_1AF4` on the
+   fused image (the modelled arm of the pin's disjunction);
+   the dropped 0x40.. PMC writable block acknowledged +
+   documented verbatim in the corr doc (impl's pinned RO
+   tail wins the collision).
+ - F-W13PHB-REV-3 (n) -> defect_n_w13phb_rev3_dead_malformed_
+   ledger GREEN: `w13_host.malformed()` consumed at both
+   census call sites; `mal=` prints the model's ledger.
+
+EXPECTED-RED (sibling drift, integrator-owned, listed not chased)
+ - r_rev_w13_pci_hostbridge::{log_type1_accepted_fatal_absent,
+   census_line_verbatim_and_counters, evidence_extracts_pair_
+   verbatim} -- the frozen review file's GREEN pins assert the
+   pre-rng carrier log verbatim (old census line, line/sha
+   anchors, 160,221-line count); the honest re-run flips them
+   red by design. `missing_pieces_parked_verbatim` STAYS GREEN
+   (`pci 0000:` still 0 hits; doc/ADR/sidecar needles untouched).
+ - r_rev_w13_pci_hostbridge::census_literals_rederived --
+   `rows == 583` literal predates this lane's END row (was
+   already integrator-owned census drift at 584).
+ - r_corr_w13_virtio_rng::corr_rev1_host_bridge_armed_same_
+   decode + corr_rev1_host_bridge_behavioral -- frozen-shape
+   asserts on the dropped flat-decode arm
+   (`pci_slot==pcihost::HOST_SLOT` x2, `let mut pci_host=`,
+   the 0x40.. writable block); the fused route-table arm is
+   the same-arm-discipline fix F-1 names, not the pinned
+   shape.
+ - r_w13_virtio_rng::evidence_and_bookkeeping +
+   r_rev_w13_virtio_rng::{pci_tail_evidence_rederived,
+   census_literals_rederived} + the ~430-pin census-drift
+   class -- pre-existing integrator-owned.
+ - the last-row/last-mod asserts across sibling lanes are
+   covered by the successor_admits hatches (new MODS/ROWS/END
+   admits added sorted, per convention).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+   cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+   Cargo.toml --lib
+ - bash tools/check-abi-freeze.sh (PASS expected -- zero
+   kernel/src + shared/ bytes, no census file moves)
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt on own new files (tree drift untouched)
+ - US-ASCII on all new content
+
+VERBATIM TAILS
+
+-- cargo check -p vmm_smoke --target x86_64-unknown-none:
+   Checking vmm_smoke v0.1.0 (vmm_smoke)
+   Finished `dev` profile [unoptimized + debuginfo] target(s)
+   in 13.78s
+
+-- abi-freeze:
+   PASS (bound proof @ 0752d69abb40) (amendment-backed drift):
+   28 drifted row(s) covered by 2 new marker(s)
+   PASS: no manifest-touching commits since latest gated
+   manifest commit 0752d69abb40 -- provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen
+   provenance verified)
+
+-- carrier leg (the log regeneration):
+   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host
+   --smp 1 --memory 768 --release --run-root
+   /tmp/corr-w13phb-carrier --log
+   kernel/logs/w13-pci-hostbridge/carrier-release.host-smp1-m768.log
+   [QEMU] iteration 1/1, 300s cap reached inside the w9 halt
+   diagnostics; census at :182361 carries rng=5.
+
+-- pins (own 7 + the 3 defect pins; filtered):
+   test r_corr_w13_pci_hostbridge::tests::corr_bookkeeping ... ok
+   test r_corr_w13_pci_hostbridge::tests::corr_defect_pins_verbatim ... ok
+   test r_corr_w13_pci_hostbridge::tests::corr_rev1_rng_dev4_dispatch_serves ... ok
+   test r_corr_w13_pci_hostbridge::tests::corr_rev1_rng_dev4_routes ... ok
+   test r_corr_w13_pci_hostbridge::tests::corr_rev2_fused_surface_carried ... ok
+   test r_corr_w13_pci_hostbridge::tests::corr_rev3_malformed_ledger_consumed ... ok
+   test r_rev_w13_pci_hostbridge::tests::defect_m_w13phb_rev1_rng_dev4_cfg_unreachable ... ok
+   test r_rev_w13_pci_hostbridge::tests::defect_n_w13phb_rev2_corr_surface_dropped ... ok
+   test r_rev_w13_pci_hostbridge::tests::defect_n_w13phb_rev3_dead_malformed_ledger ... ok
+
+CI CLASSIFICATION (PR #177, tcg-boot-smoke job 110372303867)
+- Failed identically to the classified repo-wide outage: qemu
+  timeout (mode: claimed); MISSING veridian>/ls/ps/run/spawned
+  markers; wire ends at "[uart] claimed by 19" / U3WIRE / U --
+  byte-identical signature to the rev sidecar's 15/15 census
+  (base tip 1f2194da run 36836774710 and every sibling lane).
+- This diff has zero kernel/src + shared bytes; tcg-boot-smoke
+  boots the kernel+userland shell and never enters the vmm
+  carrier this lane edits. Not attributable; recorded, not
+  chased.

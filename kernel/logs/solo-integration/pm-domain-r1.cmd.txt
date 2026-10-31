@@ -1,0 +1,93 @@
+TIMESTAMP: 2026-09-27T21:10:00Z
+BASE: hoplite/parion-f1e092d0 @ 49efc133
+BRANCH: corr/pm-domain-r1
+VERDICT: FIXED — all REV-PM-DOMAIN findings closed (C-PM-1, C-PM-2,
+M-PM-1, N-PM-1..4); re-aims marked Re-aim (pm-domain-r1-corr)
+GATES:
+
+1) cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+   test result: ok. 6157 passed; 0 failed; 19 ignored; 0 measured;
+   0 filtered out; finished in ~6s
+
+   (first pass 6153 passed / 4 failed: r_audit_door1 spawn_door LoC
+   cell 1315→1317, r_wave_a_c6 init/src total 5699→5717,
+   r_audit_merge6 ledger-presence census pending the ledger row, and
+   this lane's deliverables pin pending the sidecar — all re-aimed/
+   landed, final pass clean.)
+
+2) bash tools/check-abi-freeze.sh
+
+   PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3
+   drifted row(s) covered by 1 new marker(s)
+   PASS: no manifest-touching commits since latest gated manifest
+   commit 7365f223f5b1 — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen
+   provenance verified)
+
+3) cargo check -p veridian-kernel --target x86_64-unknown-none
+   (+ --features virtio, --features bringup-self-tests,
+      --features iommu-program)
+
+   all four profiles: Finished `dev` profile — clean (only the
+   pre-existing core future-incompat note).
+
+   cargo check -p veridian-shared — Finished dev
+   cargo check -p shell          — Finished dev
+   cargo check -p userland_rt    — Finished dev
+   cargo check -p assistant      — Finished dev
+   cargo check -p init           — Finished dev (1 pre-existing warning)
+   cargo check -p registry       — Finished dev
+   cargo check -p bootcheck      — Finished dev (2 pre-existing warnings)
+   cargo check -p pm             — Finished dev
+
+4) cd /tmp && same env — crate tests:
+
+   crates/veridian-vfs-core      — test result: ok. 1191 passed; 0
+                                   failed (+ 1 doc-test passed)
+   crates/microtensor-core       — test result: ok. 63 passed; 0 failed
+   crates/microtensor-kv-cache   — test result: ok. 15 passed; 0 failed
+
+No TCG evidence claimed (no KVM on this box — run-*-tcg.sh profiles
+were not booted). The fixes are proven by source semantics:
+
+C-PM-1 — PM_PACK_SCRATCH_SLOT 944 → 1062. 944 collided with
+bootcheck's `cnode_slot` in init's root CNode (retype_into_slot
+rejects "destination slot already occupied" → pack build aborted on
+frame 0 on every bootcheck-staged profile). 1062 is the first slot of
+the vacated door band: pm's own spawn consumed the ex-door trio
+1059..1061, and a survey of every init-root consumer (DRIVER_DOMAINS
+spec table, stage spans, sync pairs, grant stores, agent bands, frame
+bands — no `1062` literal anywhere in init/src) leaves 1062..1129
+empty at pack-build time. The build is also loud now:
+`if !build_delegation_pack(archive)` prints FATAL on the debug channel
+and withholds the sentinel mint — no `let _ =` swallow on a fatal
+bootstrap path.
+
+C-PM-2 — the ready sentinel mints CapRights::WRITE|GRANT (was bare
+WRITE). resolve_source_grantable gates BOTH SYS_CNODE_COPY (pm's
+sentinel probe) and SYS_CNODE_MINT (pm_loader's badged child copy at
+DOMAIN_SERVICE_REGISTRY_SLOT) on a GRANT-bearing source; minted
+rights are self.rights ∩ requested, so spawned children still receive
+WRITE-only — least privilege per call site, not a blanket ALL.
+
+M-PM-1 — coherent failure domain: every pack::mount failure arm
+(sentinel timeout, absent pack, header map, malformed header, frame
+map) prints FATAL and halt()s pm BEFORE spawn_door::serve() runs —
+the door endpoint is never minted and "pm" never registers, so
+clients get a clean registry-lookup refusal instead of a silent
+empty census (or a wedge on an extant-but-unserved endpoint).
+
+N-PM-1..4 — whole-pack overflow denial documented in
+shared/src/pm_pack.rs (no per-member skip claim); stale door-header
+text re-pointed at pm's own VSpace/CSpace and the delegation pack
+(pm/src/spawn_door.rs); pm's one-thread/no-reaper failure domain
+documented (pm/src/main.rs + docs/tracku/PM-DOMAIN.md); pm's untyped
+documented as the shared-watermark ALL-rights mint of init's root
+untyped that it is (docs/tracku/PM-DOMAIN.md N-PM-4 note).
+
+Side observation (out of lane scope, noted for the record): init-root
+slot 498 is shared between GRANT_STORE_CNODE_SLOTS[0] and the choreo
+doorbell retype (deliver_bootcheck_choreo). Pre-existing, untouched
+by this lane.

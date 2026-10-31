@@ -1,0 +1,165 @@
+timestamp_start=2026-09-23T17:35:20+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1100
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=/tmp/u17-root/logs/track-u17-tcg.com1 (-serial chardev:com1); guest RX scripted via /tmp/u17-root/logs/track-u17-tcg.com1.in, guest TX drained from /tmp/u17-root/logs/track-u17-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help (diff cmp cut tr file listed), mounts, ls — the assistant's T20 namespace legs fail closed on foreign tmpfs files, so every tmpfs write below gates on '[ASSIST] serving door=97' (verified iter-1/2); fixtures all tmpfs-built (cp lines.txt l1, 6 echo legs build l2 = cherry/apple/banana/apple/apple/date, 2 echo legs build csv.txt = aa:mmq:7 + bb:vvz:1, mkdir d1 — image is at MAX_ENTRIES=6 so the D1 carries only lines.txt), stat legs (lines.txt 39 B, err not-found, z.txt 0 B after touch), file legs (ASCII hello.txt, data scratch.bin/multisector.bin, dir-entry-empty d1, err not-found, empty z.txt), diff legs (identical x2 incl. the cp'd twin, the cherry->date last-line hunk both directions, csv-vs-l2 all-different drain, err not-found, model.gguf too-large, dir-entry drain), cmp legs (identical, differ byte 33 line 6, err not-found, too-large, EOF-on-d1, EOF-on-z.txt byte 1 line 1), cut legs (-f 2 -> b,d; -f 1,3 -> a:7,c:1; attached -d:/-f2; refusals: ranges not wire-expressible, 8-field bound, delimiter must be one char, missing -d usage, err not-found, dir-entry-empty), tr legs (a->b gives bpple/bbnbnb, -d a gives pple/bnn, literal-single-chars refusal, literal-set refusal, 8-char -d bound, 512-B window on multisector.bin +? more, err not-found, dir-entry in=0/out=0), touch z.txt -> file/stat/cmp empty+EOF legs, non-regression (cat hello.txt, sort lines.txt, wc lines.txt), cleanup (rm l1/l2/z + rmdir d1 -> du tmp: reads the assistant's own ring only), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 17:35:20 up  1:53,  0 users,  load average: 1.05, 1.20, 1.23
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=/tmp/u17-root/logs/track-u17-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u17-root/esp -drive file=/tmp/u17-root/disks/u17_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u17-root/ovmf/OVMF_VARS-u17.fd -display none
+note=TCG emulated-evidence for Track U.17 — the wave-5 file utilities (diff/cmp/cut/tr + file's classifier; stat's typed arm predates the wave and is exercised untouched) run client-side on the D3 ops the shell already carries: real staged-line hunks, wire-counted byte offsets, literal-delimiter fields, a named 512-B tr window, magic-free file typing, every bound + refusal typed on the wire'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@538 -> [CONSOLE] irq4 fired@809
+iter1_order_pair_ok=[CONSOLE] close ack@822 -> [SHELL] console hello ack ver=1@824
+iter1_order_pair_ok=[SHELL] prompt up@827 -> [SHELL] cmd=help@850
+iter1_order_pair_ok=[D3] blk provider registered@447 -> [VFS] blk provider endpoint ok@543
+iter1_order_pair_ok=[D3] vfs registered@777 -> [ASSIST] WGT_OPEN name=model.gguf@789
+iter1_order_pair_ok=[SPAWN] door thread armed@559 -> [SPAWN] registered as pm@582
+iter1_order_pair_ok=[TMPFS] serving door=97@549 -> [SHELL] cmd=help@850
+iter1_order_pair_ok=[TMPFS] tmpfs registered@548 -> [SHELL] cmd=cp@3032
+iter1_order_pair_ok=cp: copied lines.txt -> tmp:l1.txt@3037 -> files identical@3790
+iter1_order_pair_ok=appended 5 bytes to tmp:l2.txt@3329 -> files differ@3846
+iter1_order_pair_ok=files identical@3790 -> < cherry@3844
+iter1_order_pair_ok=< cherry@3844 -> > date@3845
+iter1_order_pair_ok=< date@3895 -> > cherry@3896
+iter1_order_pair_ok=< aa:mmq:7@3958 -> < bb:vvz:1@3959
+iter1_order_pair_ok=cmp: identical@4179 -> cmp: differ byte 33 line 6@4226
+iter1_order_pair_ok=stat: err not-found@3587 -> hello.txt: ASCII text@3621
+iter1_order_pair_ok=tmp:d1: empty@3697 -> file: err not-found@3732
+iter1_order_pair_ok=diff: err not-found@4010 -> diff: too-large@4065
+iter1_order_pair_ok=diff: too-large@4065 -> [SHELL] diff name=d1@4106
+iter1_order_pair_ok=cmp: err not-found@4269 -> cmp: too-large@4323
+iter1_order_pair_ok=cmp: too-large@4323 -> cmp: EOF on d1@4367
+iter1_order_pair_ok=cut: ranges not wire-expressible@4574 -> cut: field list exceeds the 8-field bound@4631
+iter1_order_pair_ok=cut: delimiter must be one char@4683 -> usage: cut@4719
+iter1_order_pair_ok=cut: err not-found@4761 -> cut name=d1 lines=0@4811
+iter1_order_pair_ok=mmq@3958 -> vvz@3959
+iter1_order_pair_ok=vvz@3959 -> aa:7@4469
+iter1_order_pair_ok=aa:7@4469 -> bb:1@4470
+iter1_order_pair_ok=deleted tmp:csv.txt@4843 -> bbnbnb@4893
+iter1_order_pair_ok=bbnbnb@4893 -> bnn@4942
+iter1_order_pair_ok=tr: literal single chars only - no ranges@4992 -> tr: literal set only - no ranges/classes@5029
+iter1_order_pair_ok=tr: -d set exceeds the 8-char bound@5072 -> tr: err not-found@5165
+iter1_order_pair_ok=tr: err not-found@5165 -> in=0 out=0 more=0@5211
+iter1_order_pair_ok=touch: made@5245 -> tmp:z.txt: empty@5293
+iter1_order_pair_ok=tmp:z.txt: empty@5293 -> tmp:z.txt - 0 bytes type=file@5326
+iter1_order_pair_ok=tmp:z.txt - 0 bytes type=file@5326 -> cmp: EOF on z.txt@5373
+iter1_order_pair_ok=[SHELL] cat name=tmp:l2.txt@5424 -> [SHELL] cat name=hello.txt@5459
+iter1_order_pair_ok=[SHELL] cmd=quit@5743 -> [SHELL] parked@5745
+iter1_order_pairs=all_honored
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=diff cmp cut tr file
+iter1_detail_found=cp: copied lines.txt -> tmp:l1.txt bytes=39
+iter1_detail_found=wrote 7 bytes to tmp:l2.txt
+iter1_detail_found=appended 5 bytes to tmp:l2.txt
+iter1_detail_found=wrote 9 bytes to tmp:csv.txt
+iter1_detail_found=appended 9 bytes to tmp:csv.txt
+iter1_detail_found=mkdir: made
+iter1_detail_found=lines.txt - 39 bytes type=file
+iter1_detail_found=tmp:l1.txt - 39 bytes type=file
+iter1_detail_found=stat: err not-found
+iter1_detail_found=hello.txt: ASCII text
+iter1_detail_found=scratch.bin: data
+iter1_detail_found=tmp:z.txt: empty
+iter1_detail_found=tmp:d1: empty
+iter1_detail_found=file: err not-found
+iter1_detail_found=files identical
+iter1_detail_found=files differ
+iter1_detail_found=---
+iter1_detail_found=< cherry
+iter1_detail_found=> date
+iter1_detail_found=< date
+iter1_detail_found=> cherry
+iter1_detail_found=< aa:mmq:7
+iter1_detail_found=< bb:vvz:1
+iter1_detail_found=cmp: identical
+iter1_detail_found=cmp: differ byte 33 line 6
+iter1_detail_found=cmp: EOF on z.txt byte 1 line 1
+iter1_detail_found=cmp: too-large
+iter1_detail_found=cmp: err not-found
+iter1_detail_found=cmp: EOF on d1 byte 1 line 1
+iter1_detail_found=diff: too-large
+iter1_detail_found=diff: err not-found
+iter1_detail_found=diff name=d1
+iter1_detail_found=mmq
+iter1_detail_found=vvz
+iter1_detail_found=aa:7
+iter1_detail_found=bb:1
+iter1_detail_found=cut: ranges not wire-expressible
+iter1_detail_found=cut: field list exceeds the 8-field bound
+iter1_detail_found=cut: delimiter must be one char
+iter1_detail_found=usage: cut
+iter1_detail_found=cut: err not-found
+iter1_detail_found=cut name=d1 lines=0
+iter1_detail_found=bpple
+iter1_detail_found=bbnbnb
+iter1_detail_found=bnn
+iter1_detail_found=tr: literal single chars only - no ranges
+iter1_detail_found=tr: literal set only - no ranges/classes
+iter1_detail_found=tr: -d set exceeds the 8-char bound
+iter1_detail_found=tr: err not-found
+iter1_detail_found=in=0 out=0 more=0
+iter1_detail_found=+? more
+iter1_detail_found=touch: made
+iter1_detail_found=deleted tmp:csv.txt
+iter1_detail_found=deleted tmp:l1.txt
+iter1_detail_found=deleted tmp:l2.txt
+iter1_detail_found=deleted tmp:z.txt
+iter1_detail_found=rmdir: removed
+iter1_detail_found=du tag=tmp:
+iter1_detail_found=wc: 6 6 39 lines.txt
+iter1_detail_found=cherry
+iter1_detail_found=apple
+iter1_detail_found=banana
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=sort name=lines.txt
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_diff_invoke_count=7
+iter1_cmp_invoke_count=6
+iter1_cut_invoke_count=9
+iter1_tr_invoke_count=8
+iter1_stat_invoke_count=4
+iter1_file_invoke_count=5
+iter1_identical_count=1
+iter1_differ_count=4
+iter1_too_large_count=2
+iter1_dir_entry_marker_count=7
+iter1_more_marker_count=6
+iter1_not_found_count=6
+iter1_refused_count=12
+iter1_epoch_released_count=53
+iter1_shell_cmd_count=64
+iter1_prompt_count=64
+iter1_rx_byte_count=1278
+iter1_busy_err_count=47
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=10cf0dbbc9b2d76e8be3ffc9cdccb2fa911767bc3f873522d1570a607dc6395a
+timestamp_end=2026-09-23T17:53:41+00:00
+exit_status=0

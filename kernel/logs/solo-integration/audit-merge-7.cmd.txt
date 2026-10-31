@@ -1,0 +1,41 @@
+TIMESTAMP: 2026-09-27 (UTC) — audit-merge-7 lane run
+BASE: origin/hoplite/parion-f1e092d0 @ 1580fe7c (window 790eedee..1580fe7c, 16 first-parent merges + 2 paired repair commits 98e7aa38/3c4790fa)
+BRANCH: audit/merge-7
+VERDICT: 0c/0M/2m/0n — all sixteen merges clean on bytes; F-AM7-1 (m) 92b1b537 committed a contradictory users double-assert + stale init/ expected_count keys healed by 98e7aa38; F-AM7-2 (m) 8b5bfd66 landed r_fabric_hygiene pinning dead init/src/spawn_door.rs healed by 3c4790fa.
+
+GATES:
+
+[GATE 1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+(note: two local pin-fix iterations before the green run — the
+r_audit_merge4 user census re-aimed 69->70 under `Re-aim
+(audit-merge-7)` since r_audit_merge7 reads expected_count, and this
+sidecar landed before the final gate-1 re-run it cites)
+TAIL:
+test result: ok. 6235 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+[GATE 2] bash tools/check-abi-freeze.sh
+TAIL:
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[GATE 3] cargo check -p veridian-kernel --target x86_64-unknown-none (+ --features virtio, --features bringup-self-tests, --features iommu-program) + cargo check for veridian-shared, shell, userland_rt, assistant, init, registry, bootcheck
+TAIL (veridian-kernel, all four profiles):
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.91s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.44s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.47s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.02s
+TAIL (veridian-shared / shell / userland_rt / assistant / init / registry / bootcheck):
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.08s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.06s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.83s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+
+[GATE 4] crate tests from /tmp with RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>: veridian-vfs-core, microtensor-core, microtensor-kv-cache
+TAIL:
+veridian-vfs-core: test result: ok. 1 passed; 0 failed
+microtensor-core: test result: ok. 0 passed; 0 failed
+microtensor-kv-cache: test result: ok. 0 passed; 0 failed

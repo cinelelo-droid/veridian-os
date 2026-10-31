@@ -1,0 +1,13 @@
+swe17(T1): single-CPU slot-reservation proof in sched self_test
+
+- Make scheduler::alloc_slot pub so it can be exercised from
+  sched::self_test.
+- Add test_slot_reservation_sequential: claims 8 sequential slots and
+  asserts each is in [4, MAX_THREADS), distinct, and never returned
+  twice.
+- Multi-AP reservation storm remains deferred to the architect's
+  QEMU bringup phase.
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

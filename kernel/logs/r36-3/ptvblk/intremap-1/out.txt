@@ -1,0 +1,42 @@
+==============================================================
+=  VeridianOS R36-3 MSI-bind TCG Evidence Builder               =
+==============================================================
+[BUILD] CARGO_TARGET_DIR=/home/ubuntu/repos/veridian-os/target
+[BUILD] mode=release features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm init_features=ptvblk intremap=1
+[IMAGE] Staged ESP + initramfs (vmm_smoke.elf + e1000_claim_stub.elf + virtio_blk_driver.elf)
+[QEMU] log=kernel/logs/r36-3/ptvblk/intremap-1/r36-3-msi-tcg.log timeout=240s intremap=1 smp=1 repeat=3
+(runner transcript reconstructed post-hoc — the lane ran the four cells back-to-back through one filtered stream; the verbatim evidence is cmd.txt + r{1,2,3}.log in this directory)
+[QEMU] iteration 1/3 exit=124 (designed) marker_chains=present_in_order log_sha256=5955b4a26d669c37c795342d9c1efc87987cc3c4c84f3d155a231b792bccec9f
+       536:[vmm_smoke] pt msi e1000 bound addr=0xfee01ff0 data=0x0
+       538:[vmm_smoke] pt msi e1000 ack re-armed
+       540:[vmm_smoke] pt msi e1000 dup refused rc=0xfffffffffffffff0
+       543:[vmm_smoke] pt msi vblk bound addr=0xfee01fd0 data=0x0
+       545:[vmm_smoke] pt msi vblk msix table[1] wrote addr=0xfee01fd0 data=0x0 readback=0xfee01fd0
+       546:[vmm_smoke] pt msi vblk doorbell ok
+       604:[vmm_smoke] pt msi observed badges=0x0
+       606:[vmm_smoke] pt msi cap dead=1
+       608:[vmm_smoke] pt msi vblk cap dead=1
+       538:[vmm_smoke] pt msi e1000 ack re-armed
+[QEMU] iteration 2/3 exit=124 (designed) marker_chains=present_in_order log_sha256=d74276cca2c9bb8bba8e0cdc6ab1da67538e8bcfa2fa605a81b32b13634cffdb
+       536:[vmm_smoke] pt msi e1000 bound addr=0xfee01ff0 data=0x0
+       538:[vmm_smoke] pt msi e1000 ack re-armed
+       540:[vmm_smoke] pt msi e1000 dup refused rc=0xfffffffffffffff0
+       543:[vmm_smoke] pt msi vblk bound addr=0xfee01fd0 data=0x0
+       544:[vmm_smoke] pt msi vblk msix table[1] wrote addr=0xfee01fd0 data=0x0 readback=0xfee01fd0
+       545:[vmm_smoke] pt msi vblk doorbell ok
+       604:[vmm_smoke] pt msi observed badges=0x0
+       606:[vmm_smoke] pt msi cap dead=1
+       608:[vmm_smoke] pt msi vblk cap dead=1
+       538:[vmm_smoke] pt msi e1000 ack re-armed
+[QEMU] iteration 3/3 exit=124 (designed) marker_chains=present_in_order log_sha256=442bb4fcdbed10555077c09eb833a010fe662936c28d974a8addff4fd175d5b7
+       536:[vmm_smoke] pt msi e1000 bound addr=0xfee01ff0 data=0x0
+       538:[vmm_smoke] pt msi e1000 ack re-armed
+       540:[vmm_smoke] pt msi e1000 dup refused rc=0xfffffffffffffff0
+       543:[vmm_smoke] pt msi vblk bound addr=0xfee01fd0 data=0x0
+       544:[vmm_smoke] pt msi vblk msix table[1] wrote addr=0xfee01fd0 data=0x0 readback=0xfee01fd0
+       545:[vmm_smoke] pt msi vblk doorbell ok
+       594:[vmm_smoke] pt msi observed badges=0x0
+       596:[vmm_smoke] pt msi cap dead=1
+       598:[vmm_smoke] pt msi vblk cap dead=1
+       538:[vmm_smoke] pt msi e1000 ack re-armed
+[DONE] sidecar=kernel/logs/r36-3/ptvblk/intremap-1/cmd.txt

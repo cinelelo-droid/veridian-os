@@ -1,0 +1,100 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/relation_cardinality.rs	2026-07-15 13:35:59.510400700 +0100
++++ kernel/tests/r01a-host/src/pm_tests/relation_cardinality.rs	2026-08-15 16:50:36.291177600 +0100
+@@ -3,16 +3,16 @@
+ //! Covers all acceptance cases from Implementar.md section 12.
+ //! These tests must remain green; cardinality must not regress other behaviors.
+ 
+-use veridian_platform_model::attributes::{
++use crate::platform::attributes::{
+     ArchitectureClass, BusClass, DeviceCapabilities, DeviceClass, DeviceLocator, EnabledState,
+     InterruptDomainClass, MemoryAttributes, MemoryKind,
+ };
+-use veridian_platform_model::builder::PlatformGraphBuilder;
+-use veridian_platform_model::error::PlatformError;
+-use veridian_platform_model::node::PlatformNode;
+-use veridian_platform_model::provenance::Provenance;
+-use veridian_platform_model::relation::{Relation, RelationKind};
+-use veridian_platform_model::GraphId;
++use crate::platform::builder::PlatformGraphBuilder;
++use crate::platform::error::PlatformError;
++use crate::platform::node::PlatformNode;
++use crate::platform::provenance::Provenance;
++use crate::platform::relation::{Relation, RelationKind};
++use crate::platform::GraphId;
+ 
+ /// Minimal provenance for tests.
+ fn p() -> Provenance {
+@@ -20,7 +20,7 @@
+ }
+ 
+ fn make_cpu(variant: u64) -> PlatformNode {
+-    PlatformNode::Cpu(veridian_platform_model::node::CpuNode::new(
++    PlatformNode::Cpu(crate::platform::node::CpuNode::new(
+         0,
+         variant,
+         EnabledState::Enabled,
+@@ -31,7 +31,7 @@
+ }
+ 
+ fn make_numa(variant: u32) -> PlatformNode {
+-    PlatformNode::Numa(veridian_platform_model::node::NumaNode {
++    PlatformNode::Numa(crate::platform::node::NumaNode {
+         domain_id: variant,
+         enabled: EnabledState::Enabled,
+         provenance: p(),
+@@ -39,7 +39,7 @@
+ }
+ 
+ fn make_device(variant: u32) -> PlatformNode {
+-    PlatformNode::Device(veridian_platform_model::node::DeviceNode::new(
++    PlatformNode::Device(crate::platform::node::DeviceNode::new(
+         DeviceClass::Network,
+         DeviceLocator::Virtual {
+             transport: 1,
+@@ -51,7 +51,7 @@
+ }
+ 
+ fn make_bus(variant: u32) -> PlatformNode {
+-    PlatformNode::Bus(veridian_platform_model::node::BusNode {
++    PlatformNode::Bus(crate::platform::node::BusNode {
+         bus_id: variant,
+         class: BusClass::Pci,
+         addressing_domain: 0,
+@@ -62,8 +62,8 @@
+ }
+ 
+ fn make_firmware(variant: u32) -> PlatformNode {
+-    PlatformNode::Firmware(veridian_platform_model::node::FirmwareNode {
+-        source: veridian_platform_model::provenance::FirmwareSource::Acpi,
++    PlatformNode::Firmware(crate::platform::node::FirmwareNode {
++        source: crate::platform::provenance::FirmwareSource::Acpi,
+         source_instance: 0,
+         source_object: variant as u64,
+         object_tag: 0x41435049, // 'ACPI'
+@@ -72,7 +72,7 @@
+ }
+ 
+ fn make_iommu(variant: u32) -> PlatformNode {
+-    PlatformNode::Iommu(veridian_platform_model::node::IommuUnitNode {
++    PlatformNode::Iommu(crate::platform::node::IommuUnitNode {
+         unit_id: variant,
+         input_address_width: 48,
+         output_address_width: 48,
+@@ -84,7 +84,7 @@
+ }
+ 
+ fn make_memory(variant: u32) -> PlatformNode {
+-    PlatformNode::MemoryRegion(veridian_platform_model::node::MemoryRegionNode::new(
++    PlatformNode::MemoryRegion(crate::platform::node::MemoryRegionNode::new(
+         (variant as u64) * 0x1000,
+         0x1000,
+         MemoryKind::Usable,
+@@ -94,7 +94,7 @@
+ }
+ 
+ fn make_interrupt_domain(variant: u32) -> PlatformNode {
+-    PlatformNode::InterruptDomain(veridian_platform_model::node::InterruptDomainNode {
++    PlatformNode::InterruptDomain(crate::platform::node::InterruptDomainNode {
+         domain_id: variant,
+         class: InterruptDomainClass::Global,
+         supports_edge: true,

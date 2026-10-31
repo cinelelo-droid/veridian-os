@@ -1,0 +1,78 @@
+TIMESTAMP: 2026-09-28T08:19Z
+BASE: acf08f03 (origin/hoplite/parion-f1e092d0 at lane cut — "merge audit/merge-10: dedupe Re-aim comment + re-derive TRACK-U row census 399 -> 402")
+BRANCH: audit/shell-surface
+LANE: audit/shell-surface — hostile mechanism-level audit of shell/src/main.rs as a unit (post-envp/post-ps tree, 17,007 LoC). Read-only on production files; findings + pins only.
+VERDICT: REVISE — 0c/2M/3m/7n (docs/audits/AUDIT-SHELL-SURFACE.md)
+
+Findings:
+  F-SS-1  (M)  u28_expand !n fold unchecked (main.rs:14668) — release wraps mod 2^64 into u28_entry; !18446744073709551618 dispatches history entry 2 (wrong-command execution); dev builds panic=abort.
+  F-SS-2  (M)  PIPE_* statics non-reentrant — u23_run_segment reset (7370-7376) clobbers an armed outer pipeline under nested dispatch_line (mid-pipe xargs -> eval/time/source, or ERR trap inside source-in-xargs).
+  F-SS-3  (m)  con_write PIPE_CAP-before-SUBST_CAP order (119/142): $( ) under armed outer PIPE_CAP splices empty + inner output lands in outer PIPE_OUT.
+  F-SS-4  (m)  interactive con_read_line under capture: cmd_edit sub-REPL (13253) and ShellConfirmGate::propose (12327) prompt blind into SUBST_OUT/PIPE_OUT ($(edit tmp:x)); only cmd_read is gated (9051).
+  F-SS-5  (m)  quoted $( escapes the scan-time grammar check (quote arm 6233-6246 precedes 6264) — refusal only at expansion, earlier segments already ran (breaks "half-parsed line never runs").
+  F-SS-6  (n)  u19_var_restore lossy edges (store-fail drop 8285, export mark never cleared 8286-8288) — latent under RO census.
+  F-SS-7  (n)  fs_stat_typed/fs_stat_pair drain exactly one NEXT — over-delivering provider leaves the pull armed.
+  F-SS-8  (n)  push_str_lim/push_dec_lim (511-533) index buf[n..] with room off n.min(len) — n>len panics; callers all bounded (latent).
+  F-SS-9  (n)  elif missing from u23_delim (6540) + dispatch keyword arm (13811) -> unknown command: not <kw>: stray; dispatch keyword arms unreachable dead-defense.
+  F-SS-10 (n)  exec_history/exec_vars tail-pop rows -= 1 underflow -> starts[usize::MAX] OOB (12660/12747) — latent at TOOL_RESULT_MAX=896.
+  F-SS-11 (n)  $( ) has no subshell scoping — inner dispatch mutates live vars/trap/history; ERR-trap text inside sourced subst captures into the splice; unannounced in U25 header.
+  F-SS-12 (n)  dispatch_line silent lens[n] < LINE_CAP drop per segment (6278/6312/6319) — latent; U36 getopts-class doc stale.
+
+Re-aims performed (each marked "Re-aim (audit-shell-surface)"):
+  lib.rs ×3 — MODS insert (after r_audit_merge10), ROWS insert (between | audit-shell-1 | and | audit-syscall-1 |), END decl block + pub mod r_audit_shellsurf;
+  r_evid1.rs — fn_body terminator census 57 -> 58 (this pin file's test fns carry the \n    fn  terminator);
+  r_audit_merge9.rs — r_evid1 needle "assert_eq!(files, 57" -> 58 + live recount 57 -> 58;
+  r_audit_merge10.rs — r_evid1 needle -> 58 + live recount 57 -> 58 + TRACK-U |-row census 402 -> 403.
+  No production bytes touched; no || disjuncts; no central-table keys added (census held at 17); users census untouched (pin file references no central tables).
+
+Suite expectation: RED on the unfixed tree by design — 5 defect pins assert the fixed shape (F-SS-1..5) plus lane_bookkeeping until sidecar lands; every other pin must stay green (re-aims keep the merged-truth censuses consistent).
+
+GATES:
+
+== GATE 1 ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+failures:
+    r_audit_shellsurf::tests::f_ss_1_bang_fold_checked
+    r_audit_shellsurf::tests::f_ss_2_pipe_nested_guarded
+    r_audit_shellsurf::tests::f_ss_3_subst_under_pipe_guarded
+    r_audit_shellsurf::tests::f_ss_4_interactive_under_capture_gated
+    r_audit_shellsurf::tests::f_ss_5_quoted_subst_judged_at_scan
+
+test result: FAILED. 6610 passed; 5 failed; 19 ignored; 0 measured; 0 filtered out; finished in 9.21s
+
+EXPECTED RED: exactly the 5 defect pins asserting the FIXED shape of F-SS-1..5 — each FAILs on the unfixed tree by design (a corrective lane flips them green). Every re-aimed census (r_evid1 58, r_audit_merge9/10 needle+recount+rows) and all other pins are green.
+
+== GATE 2 ==
+$ cd /home/ubuntu/repos/veridian-os && bash tools/check-abi-freeze.sh
+
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== GATE 3 ==
+$ cd /home/ubuntu/repos/veridian-os && cargo check -p veridian-kernel --target x86_64-unknown-none [--features virtio / bringup-self-tests / iommu-program]
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.75s
+(×4 — default + virtio + bringup-self-tests + iommu-program, all Finished)
+
+$ cargo check -p veridian-shared && -p shell && -p userland_rt && -p assistant && -p init && -p registry && -p bootcheck
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.65s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.29s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.07s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.25s
+(all warnings are pre-existing, zero new errors)
+
+== GATE 4 ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/crates/veridian-vfs-core/Cargo.toml
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+(lib test set above the doctest tail passed — vfs-core green)
+
+$ cd /tmp && cargo test --manifest-path <wt>/crates/microtensor-core/Cargo.toml && cargo test --manifest-path <wt>/crates/microtensor-kv-cache/Cargo.toml
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
