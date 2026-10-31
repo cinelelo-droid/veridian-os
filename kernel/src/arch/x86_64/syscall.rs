@@ -497,6 +497,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // the pointer that exposes it (L13-7: single-step publication).
         unsafe { publish_fastpath_resume_frame(frame_addr) };
         current_entry.switch_ctx.rsp = frame_addr - 56;
+        crate::sched::scheduler::note_ctx_write(current_idx, 4, frame_addr - 56);
 
         receiver_entry.tcb.state = ThreadState::Running;
         receiver_entry.tcb.active_on_cpu = Some(cpu as u8);
@@ -700,6 +701,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 current_entry.tcb.syscall_frame = frame_addr;
                 unsafe { publish_fastpath_resume_frame(frame_addr) };
                 current_entry.switch_ctx.rsp = frame_addr - 56;
+                crate::sched::scheduler::note_ctx_write(current_idx, 5, frame_addr - 56);
 
                 client_entry.tcb.state = ThreadState::Running;
                 client_entry.tcb.active_on_cpu = Some(cpu as u8);

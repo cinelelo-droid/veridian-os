@@ -735,4 +735,77 @@ mod execproto_tests {
         assert_eq!(t.live_bank_for_tid(0), None);
         assert!(!t.begin_exit(b));
     }
+
+    // -- Lane-11 kill/fault/silent-death transitions ----------------------
+
+    #[test]
+    fn fault_report_dispatch_gate() {
+        // Exception vectors 0..=31 are fault-report shaped; the exec
+        // request label and every other label family are not.
+        assert!(is_fault_report(0));
+        assert!(is_fault_report(13)); // #GP
+        assert!(is_fault_report(14)); // #PF
+        assert!(is_fault_report(FAULT_VECTOR_MAX));
+        assert!(!is_fault_report(32));
+        assert!(!is_fault_report(EXEC_REQ_LABEL));
+        assert!(!is_fault_report(u64::MAX));
+    }
+
+    #[test]
+    fn bank_table_fault_drains_and_reaps() {
+        let mut t = ExecBankTable::new();
+        let b = t.claim().unwrap();
+        t.seal_live(b, 77, 6);
+        // A kernel fault report for the bank's own tid: the child is
+        // parked Faulted and owes a TCB_DELETE — DRAINING + kill armed.
+        assert_eq!(t.live_bank_for_tid(77), Some(b));
+        assert!(t.begin_fault(b));
+        assert_eq!(t.state(b), EXEC_BANK_DRAINING);
+        assert!(t.kill_pending(b));
+        // A second report for the same bank refuses (not LIVE anymore).
+        assert!(!t.begin_fault(b));
+        // The delete lands (sweep retry); the probe then reaps clean.
+        t.clear_kill_pending(b);
+        assert!(!t.kill_pending(b));
+        t.finish_reap(b);
+        assert_eq!(t.state(b), EXEC_BANK_FREE);
+        assert!(!t.kill_pending(b));
+        // The window is immediately reclaimable.
+        assert_eq!(t.claim(), Some(b));
+        // finish_reap also clears a still-armed kill defensively.
+        let c = t.claim().unwrap();
+        t.seal_live(c, 90, 2);
+        assert!(t.begin_fault(c));
+        t.finish_reap(c);
+        assert!(!t.kill_pending(c));
+    }
+
+    #[test]
+    fn bank_table_silent_death_reaps_live_bank() {
+        let mut t = ExecBankTable::new();
+        let b = t.claim().unwrap();
+        t.seal_live(b, 41, 4);
+        // Third-party kill: bound thread vanished, no goodbye. The
+        // sweep's LIVE probe drains it — the window still returns FREE.
+        assert!(t.silent_exit(b));
+        assert_eq!(t.state(b), EXEC_BANK_DRAINING);
+        t.finish_reap(b);
+        assert_eq!(t.state(b), EXEC_BANK_FREE);
+        assert_eq!(t.tid(b), 0);
+        assert_eq!(t.claim(), Some(b));
+    }
+
+    #[test]
+    fn bank_table_foreign_fault_report_never_nominates() {
+        let mut t = ExecBankTable::new();
+        let b = t.claim().unwrap();
+        t.seal_live(b, 55, 3);
+        // A fault report must name a LIVE bank's recorded tid — a
+        // foreign tid finds no bank and nothing drains (the server
+        // falls through to the protocol-error path).
+        assert_eq!(t.live_bank_for_tid(999), None);
+        assert_eq!(t.state(b), EXEC_BANK_LIVE);
+        // And tid=0 (never a valid sender) matches nothing.
+        assert_eq!(t.live_bank_for_tid(0), None);
+    }
 }

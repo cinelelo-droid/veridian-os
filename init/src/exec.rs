@@ -34,13 +34,25 @@
 //!   may proceed to `SYS_PROCESS_EXIT`, so the notification can never
 //!   arrive after the bank was reclaimed. The sender's TID identifies
 //!   the bank.
+//! - a faulting child is routed by the `SYS_TCB_SET_FAULT_HANDLER`
+//!   installed at spawn: the kernel parks it `Faulted` and delivers a
+//!   report (label = vector, words = [rip, fault_addr, err, rflags]) to
+//!   this endpoint. The server deletes the parked thread — arming
+//!   `kill_pending` so the sweep retries a refused delete — and the bank
+//!   drains like a normal exit.
+//! - a child that dies WITHOUT goodbye (third-party `SYS_TCB_DELETE`, or
+//!   an exit that skipped the notify) leaves a sealed LIVE bank whose
+//!   bound-thread probe turns dead — the sweep drains + reclaims it as
+//!   `silent-death`, so a kill can never strand a window.
 //! - the bank then sits DRAINING until the reap pass *verifies* death:
 //!   `SYS_TCB_SET_PRIORITY` on the bank's TCB cap answers 0 while a
 //!   bound thread still exists and fails once `delete_thread` has both
 //!   freed the scheduler slot and unbound the TCB object (the kernel's
-//!   delete-time unbind sweep). Only then are the retained caps revoked
-//!   (root CNode, endpoint, scratch frame, image/stack frames) and the
-//!   window returned to FREE.
+//!   delete-time unbind sweep). Only then is the child VSpace destroyed
+//!   (`SYS_VSPACE_DESTROY` — a killed/faulted child never ran
+//!   `SYS_PROCESS_EXIT`, so no internal path reclaims it), the retained
+//!   caps revoked (root CNode, endpoint, scratch frame, image/stack
+//!   frames) and the window returned to FREE.
 //! - the child CSpace carries NO TCB cap: `destroy_cspace` refuses a
 //!   TCB-bearing CSpace outright (A3 ordering), so the self-TCB mint the
 //!   boot agents get is omitted for exec children.
@@ -48,9 +60,9 @@
 //!   `destroy_cspace` Phase 4 retains a still-referenced root rather
 //!   than failing post-commit; the object is freed when this service
 //!   revokes the cap during the reap pass.
-//! - a child that says goodbye and never exits (or dies without one)
-//!   keeps its window DRAINING/LIVE forever — bounded, fail-closed,
-//!   never silently reused.
+//! - a child that says goodbye and never exits keeps its window
+//!   DRAINING while its bound thread provably exists — bounded,
+//!   fail-closed, never silently reused.
 //! - SCRATCH isolation: this server is a second runtime spawner inside
 //!   init's VSpace, concurrent with the boot-time `spawn_agent` path
 //!   that stages through `loader::SCRATCH_VADDR`. The exec path stages
@@ -138,6 +150,17 @@ struct ExecBank {
     /// kernel's delete-time unbind it is re-bound by `SYS_TCB_CREATE`,
     /// never revoked or re-retyped.
     tcb_provisioned: AtomicU64,
+    /// 1 while the window owes a `SYS_TCB_DELETE` retry for a faulted
+    /// child (kernel parked it `Faulted`; the first delete may race a
+    /// switch-out window — the sweep retries every poll until the probe
+    /// proves the slot free).
+    kill_pending: AtomicU64,
+    /// VSpace root phys of the current generation (0 = none). A child
+    /// that is killed/faulted never runs `SYS_PROCESS_EXIT`, so its
+    /// init-owned VSpace record has no internal reclaim path — the reap
+    /// pass destroys it explicitly via `SYS_VSPACE_DESTROY` once the
+    /// bound thread is provably gone.
+    vspace_root: AtomicU64,
 }
 
 impl ExecBank {
@@ -147,6 +170,8 @@ impl ExecBank {
             tid: AtomicU64::new(0),
             frames_used: AtomicU64::new(0),
             tcb_provisioned: AtomicU64::new(0),
+            kill_pending: AtomicU64::new(0),
+            vspace_root: AtomicU64::new(0),
         }
     }
 }
@@ -169,10 +194,11 @@ fn claim_bank() -> Option<usize> {
 }
 
 /// Spawn succeeded: record the generation on the claimed window.
-fn seal_bank_live(bank_idx: usize, tid: u64, frames_used: u64) {
+fn seal_bank_live(bank_idx: usize, tid: u64, frames_used: u64, vspace_root: u64) {
     let bank = &BANKS[bank_idx];
     bank.tid.store(tid, Ordering::Release);
     bank.frames_used.store(frames_used, Ordering::Release);
+    bank.vspace_root.store(vspace_root, Ordering::Release);
     bank.tcb_provisioned.store(1, Ordering::Release);
     bank.state.store(EXEC_BANK_LIVE, Ordering::Release);
 }
@@ -201,6 +227,8 @@ fn finish_bank_reap(bank_idx: usize) {
     let bank = &BANKS[bank_idx];
     bank.tid.store(0, Ordering::Release);
     bank.frames_used.store(0, Ordering::Release);
+    bank.kill_pending.store(0, Ordering::Release);
+    bank.vspace_root.store(0, Ordering::Release);
     bank.state.store(EXEC_BANK_FREE, Ordering::Release);
 }
 
@@ -242,6 +270,17 @@ fn cleanup_spawn_window(bank_idx: usize, frame_hi: u64, thread_created: bool) ->
     let mut clean = true;
     if thread_created && tcb_delete(base + EXEC_OFF_TCB) == u64::MAX {
         clean = false;
+    }
+    // Failed-spawn VSpace teardown: the record is init-owned and has no
+    // internal reclaim path — destroy it whenever the bound thread is
+    // gone (a thread that could not be deleted keeps its VSpace
+    // referenced, and the quarantined bank's recorded root owns the
+    // eventual destroy).
+    if clean {
+        let vspace = BANKS[bank_idx].vspace_root.load(Ordering::Acquire);
+        if vspace != 0 && vspace_destroy(vspace) != u64::MAX {
+            BANKS[bank_idx].vspace_root.store(0, Ordering::Release);
+        }
     }
     let _ = cnode_revoke(base + EXEC_OFF_CNODE);
     let _ = cnode_revoke(base + EXEC_OFF_ENDPOINT);
@@ -303,6 +342,11 @@ pub fn exec_elf(elf_data: &[u8]) -> Result<SpawnedChild, u64> {
     if vspace_phys == u64::MAX {
         fail!(EXEC_ERR_RESOURCE, base + EXEC_OFF_FRAME_BASE, false);
     }
+    // Record the root BEFORE any step that can fail: the cleanup path
+    // destroys it, and a live bank needs it for the kill-path reap.
+    BANKS[bank_idx]
+        .vspace_root
+        .store(vspace_phys, Ordering::Release);
     // 64-slot child CSpace — the standard capability set fits in slots
     // 1..=4 (registry, scratch, own endpoint, exec endpoint). Slot 0
     // stays EMPTY on purpose: `destroy_cspace` refuses a CSpace that
@@ -423,11 +467,19 @@ pub fn exec_elf(elf_data: &[u8]) -> Result<SpawnedChild, u64> {
     if tcb_set_priority(tcb_slot, EXEC_CHILD_PRIORITY) == u64::MAX {
         fail!(EXEC_ERR_THREAD, frame_cur, true);
     }
+    // Fault-routing contract: a child that faults is kernel-parked
+    // `Faulted` and its report lands on THIS server's endpoint
+    // (`info.label` = exception vector, words = [rip, fault_addr, err,
+    // rflags]). Without the handler the park would be invisible and the
+    // bank would leak LIVE forever.
+    if tcb_set_fault_handler(tcb_slot, CPTR_EXEC_ENDPOINT) == u64::MAX {
+        fail!(EXEC_ERR_THREAD, frame_cur, true);
+    }
     if tcb_start(tcb_slot) == u64::MAX {
         fail!(EXEC_ERR_THREAD, frame_cur, true);
     }
 
-    seal_bank_live(bank_idx, tid, frames_used);
+    seal_bank_live(bank_idx, tid, frames_used, vspace_phys);
     Ok(SpawnedChild {
         bank,
         tcb_slot,
@@ -520,10 +572,22 @@ fn exec_bank_report(prefix: &[u8], bank: u64, tid: u64) {
     }
 }
 
-/// Probe-verified bank sweep: every DRAINING window whose child thread
-/// is provably gone is reclaimed — endpoint, scratch frame and all
-/// image/stack frame caps revoked, the (now unreferenced) child root
-/// CNode freed through its own revoke, and the window returned to FREE.
+/// Probe-verified bank sweep: every non-FREE window whose child thread
+/// is provably gone is reclaimed — the orphaned VSpace destroyed, the
+/// endpoint, scratch frame and all image/stack frame caps revoked, the
+/// (now unreferenced) child root CNode freed through its own revoke, and
+/// the window returned to FREE.
+///
+/// Two death classes are covered, not just the goodbye path:
+/// - DRAINING banks: exit was notified (or a fault report arrived, or a
+///   spawn was quarantined) — the probe owns the verified teardown. A
+///   `kill_pending` bank additionally retries `SYS_TCB_DELETE` on the
+///   faulted child every poll until the kernel frees the slot.
+/// - Sealed LIVE banks (tid != 0) are probed identically: a child that
+///   died WITHOUT a goodbye — third-party `SYS_TCB_DELETE`, or an exit
+///   path that skipped the notify — shows the same dead probe and is
+///   drained + reclaimed here (`silent-death` marker), so a kill can
+///   never strand a window LIVE forever.
 ///
 /// The probe is `SYS_TCB_SET_PRIORITY` on the window's TCB cap: the arm
 /// resolves `bound_thread_idx`, so it answers 0 while the object is
@@ -537,14 +601,50 @@ fn exec_bank_report(prefix: &[u8], bank: u64, tid: u64) {
 fn reap_finished_banks() {
     for bank_idx in 0..EXEC_BANK_SLOTS as usize {
         let bank = &BANKS[bank_idx];
-        if bank.state.load(Ordering::Acquire) != EXEC_BANK_DRAINING {
+        let state = bank.state.load(Ordering::Acquire);
+        if state == EXEC_BANK_FREE {
             continue;
         }
         let base = exec_bank_slot_base(bank_idx as u64);
-        if tcb_set_priority(base + EXEC_OFF_TCB, EXEC_CHILD_PRIORITY) != u64::MAX {
-            continue; // bound thread still exists — keep draining
-        }
         let tid = bank.tid.load(Ordering::Acquire);
+
+        // Faulted-child kill retry: the kernel parks a faulting child
+        // `Faulted`, which `SYS_TCB_DELETE` can remove — but the first
+        // delete may refuse on a transient switch-out window, so the
+        // sweep owns the retry until the probe turns.
+        if bank.kill_pending.load(Ordering::Acquire) != 0
+            && tcb_delete(base + EXEC_OFF_TCB) != u64::MAX
+        {
+            bank.kill_pending.store(0, Ordering::Release);
+        }
+
+        // Unsealed LIVE banks (tid==0 — mid-spawn, unreachable while the
+        // server is single-threaded but guarded anyway) are not probed:
+        // their TCB object may be provisioned-but-unbound and a dead
+        // probe would falsely reap the in-flight spawn.
+        if state == EXEC_BANK_LIVE && tid == 0 {
+            continue;
+        }
+        if tcb_set_priority(base + EXEC_OFF_TCB, EXEC_CHILD_PRIORITY) != u64::MAX {
+            continue; // bound thread still exists — keep waiting
+        }
+        if state == EXEC_BANK_LIVE {
+            // Bound thread gone with no goodbye: third-party kill or a
+            // self-exit that skipped the notify. Loudly logged — this is
+            // the path that proves kills cannot leak a bank.
+            exec_bank_report(b" silent-death tid=", bank_idx as u64, tid);
+            begin_bank_exit(bank_idx);
+        }
+        // Child VSpace teardown: a killed/faulted child never ran
+        // `SYS_PROCESS_EXIT`, so the init-owned VSpace record has no
+        // internal reclaim path. Unreferenced now that the bound thread
+        // is gone — destroy it before freeing the window. On the normal
+        // exit path the A3 reaper already destroyed it and the call is
+        // a harmless typed error.
+        let vspace = bank.vspace_root.load(Ordering::Acquire);
+        if vspace != 0 {
+            let _ = vspace_destroy(vspace);
+        }
         // The child's own destroy_cspace retained its root CNode object
         // (referenced by this cap); revoking now drops the last
         // reference so the object is freed — the orphan sweep/Phase B
@@ -637,6 +737,18 @@ fn exec_server_entry() -> ! {
 /// Decode one request, dispatch, and return the reply word0.
 fn handle_exec_request(out: &RecvOutput) -> u64 {
     if out.label != EXEC_REQ_LABEL {
+        // Kernel fault report? The exec child's fault handler routes its
+        // parked thread's report here: label = exception vector
+        // (0..=31), words = [rip, fault_addr, error_code, rflags], and
+        // `sender_tid` = the faulting child's TID. The bank match is the
+        // authority gate — a foreign small-label SEND can never nominate
+        // a window, and a matching report carries kill-authority only
+        // over the sender's OWN window.
+        if is_fault_report(out.label) {
+            if let Some(bank_idx) = live_bank_for_tid(out.sender_tid) {
+                return handle_fault_report(out, bank_idx);
+            }
+        }
         // Visible protocol drop: a wrong-label message is a protocol
         // violation worth diagnosing, never a silent no-op.
         let mut line = [0u8; 72];
@@ -674,6 +786,42 @@ fn handle_exec_request(out: &RecvOutput) -> u64 {
             reply_err(code)
         }
     }
+}
+
+/// Handle a kernel fault report for a LIVE bank's child. The kernel has
+/// already parked the child `Faulted` — it will never run again and
+/// never reaches `SYS_PROCESS_EXIT`, so the server owes it the teardown
+/// path the exit protocol otherwise provides: delete the parked thread
+/// (frees the scheduler slot + unbinds the TCB object, which turns the
+/// reap probe dead) and mark the bank DRAINING.
+///
+/// `kill_pending` is armed BEFORE the first delete attempt: a delete
+/// refused on a transient window (e.g. a switch-out in flight) is not
+/// lost — the reap sweep retries every poll until the probe turns, so
+/// the window closes for exactly as long as the thread provably exists.
+fn handle_fault_report(out: &RecvOutput, bank_idx: usize) -> u64 {
+    let mut line = [0u8; 112];
+    let mut n = append(&mut line, 0, b"[exec] bank ");
+    n = push_u64_dec(&mut line, n, bank_idx as u64);
+    n = append(&mut line, n, b" fault tid=");
+    n = push_u64_dec(&mut line, n, out.sender_tid);
+    n = append(&mut line, n, b" vec=");
+    n = push_u64_dec(&mut line, n, out.label);
+    n = append(&mut line, n, b" rip=");
+    // words[0] = faulting rip (kernel report contract); hex would need a
+    // second formatter — the decimal form is enough to correlate.
+    n = push_u64_dec(&mut line, n, out.words[0]);
+    n = append(&mut line, n, b"\n");
+    if let Ok(s) = core::str::from_utf8(&line[..n]) {
+        print(s);
+    }
+    let base = exec_bank_slot_base(bank_idx as u64);
+    BANKS[bank_idx].kill_pending.store(1, Ordering::Release);
+    if tcb_delete(base + EXEC_OFF_TCB) != u64::MAX {
+        BANKS[bank_idx].kill_pending.store(0, Ordering::Release);
+    }
+    begin_bank_exit(bank_idx);
+    reply_ok(0)
 }
 
 /// Handle a child's one-word `EXEC_CMD_EXIT` goodbye. The send

@@ -1719,6 +1719,7 @@ pub fn create_user_thread(
 
     let switch_ctx =
         crate::arch::Context::new_user_thread(stack_top, entry, user_stack_top, rdi, rsi);
+    note_ctx_write(idx, 1, switch_ctx.rsp);
     let sched_ctx = SchedContext::default();
 
     *THREADS[idx].lock() = Some(ThreadEntry {
@@ -3016,6 +3017,7 @@ pub fn configure_user_thread(
         0,
         0,
     );
+    note_ctx_write(thread_idx, 2, entry_slot.switch_ctx.rsp);
     entry_slot.tcb.context = super::tcb::CpuContext::new_user(entry, user_stack_top);
     entry_slot.tcb.vspace_root = vspace;
     if let Some(root_cap) = cspace_root {
@@ -3158,6 +3160,7 @@ pub fn fault_reply_thread(
                 entry.tcb.fault_snapshot = None;
                 entry.tcb.state = ThreadState::Ready;
                 entry.sched_ctx.replenish(q.local_ticks);
+                note_ctx_write(thread_idx, 3, entry.switch_ctx.rsp);
                 Some(entry.tcb.priority)
             }
             3 => {
@@ -3207,6 +3210,7 @@ pub fn fault_reply_thread(
                 entry.tcb.fault_snapshot = None;
                 entry.tcb.state = ThreadState::Ready;
                 entry.sched_ctx.replenish(q.local_ticks);
+                note_ctx_write(thread_idx, 3, entry.switch_ctx.rsp);
                 Some(entry.tcb.priority)
             }
             _ => return Err("invalid fault reply action"),
@@ -3764,6 +3768,7 @@ pub extern "C" fn clear_last_switched_out() {
                     // another cpu, which owns its flag now.
                     if entry.tcb.switch_out_pending == Some(cpu as u8) {
                         entry.tcb.switch_out_pending = None;
+                        note_ctx_write(idx, 6, entry.switch_ctx.rsp);
                     }
                 }
             }
@@ -3805,6 +3810,7 @@ pub extern "C" fn clear_last_switched_out() {
 
 fn execute_switch(pending: PendingSwitch) {
     clear_last_switched_out();
+    arm_frame_watch();
     let cpu = crate::mm::tlb::current_cpu_index();
     crate::mm::vmm::update_vspace_affinity(pending.old_vspace, pending.new_vspace, cpu);
 
@@ -4063,6 +4069,80 @@ fn execute_switch(pending: PendingSwitch) {
                         );
                     }
                 }
+                // Was the zeroed window *written* or *remapped*? Walk the
+                // shared kernel half for the frame's VA and compare the
+                // leaf phys against the BSS phys the kernel-image map
+                // established at boot. A changed leaf = page-table
+                // corruption; an unchanged leaf = a memory writer.
+                {
+                    let walk = crate::mm::vmm::PageTableManager::new_for_process(
+                        crate::mm::vmm::active_pml4(),
+                    )
+                    .inspect_page(crate::mm::address::VirtAddr::new(new_rsp));
+                    let expected_phys = new_rsp
+                        .wrapping_sub(0xFFFFFFFF80000000)
+                        .wrapping_add(0x200000)
+                        & !0xfff;
+                    crate::serial_println!(
+                        "[L13-7]   ptewalk pml4e={:#x} pdpte={:#x} pde={:#x} pte={:#x} leaf_phys={:#x} expected_phys={:#x}",
+                        walk.pml4e,
+                        walk.pdpte.unwrap_or(0),
+                        walk.pde.unwrap_or(0),
+                        walk.pte.unwrap_or(0),
+                        walk.physical.map(|p| p.as_u64()).unwrap_or(0),
+                        expected_phys,
+                    );
+                    // Wider zero extent: count zero qwords across the
+                    // frame's whole page so the dump shows whether this
+                    // was a surgical write or a bulk scrub.
+                    let mut zeros = 0u64;
+                    let page_base = new_rsp & !0xfff;
+                    for off in (0u64..0x1000).step_by(8) {
+                        if unsafe { *((page_base + off) as *const u64) } == 0 {
+                            zeros += 1;
+                        }
+                    }
+                    crate::serial_println!(
+                        "[L13-7]   zero qwords in frame page = {}/512",
+                        zeros
+                    );
+                    // Overflow forensics: if the adjacent-UPPER stack
+                    // overflowed, its writes descend from this stack's
+                    // top. Scan downward from the top: the first nonzero
+                    // qword marks the excursion's edge; the depth of the
+                    // surviving-vs-scrubbed boundary shows how far past
+                    // the slot base the writer went.
+                    if stack_top != 0 {
+                        let mut first_nonzero = 0u64;
+                        let mut cur = stack_top;
+                        while cur > stack_base {
+                            cur -= 8;
+                            if unsafe { *(cur as *const u64) } != 0 {
+                                first_nonzero = cur;
+                                break;
+                            }
+                        }
+                        crate::serial_println!(
+                            "[L13-7]   stack-top scan: first_nonzero={:#x} zero_run_from_top={:#x} bytes",
+                            first_nonzero,
+                            if first_nonzero != 0 { stack_top - first_nonzero } else { stack_top - stack_base },
+                        );
+                        // The adjacent-upper slot's base is this stack's
+                        // top. If that slot is live, its depth explains
+                        // whether the scrub was its overflow.
+                        let upper_idx = if new_idx + 1 < MAX_THREADS { new_idx + 1 } else { usize::MAX };
+                        if upper_idx != usize::MAX {
+                            if let Some(ue) = THREADS[upper_idx].lock().as_ref() {
+                                crate::serial_println!(
+                                    "[L13-7]   upper idx={} tid={} gen={} state={:?} cpu={} active_on={:?} stack=[{:#x},{:#x})",
+                                    upper_idx, ue.tcb.tid, ue.tcb.generation, ue.tcb.state,
+                                    ue.tcb.assigned_cpu, ue.tcb.active_on_cpu,
+                                    stack_top, stack_top + STACK_SIZE as u64,
+                                );
+                            }
+                        }
+                    }
+                }
                 let new_state = THREADS[new_idx].lock().as_ref().map(|e| {
                     (
                         e.tcb.state,
@@ -4114,15 +4194,185 @@ fn execute_switch(pending: PendingSwitch) {
                     "[L13-7]   new_thread={:?} old_thread={:?}",
                     new_state, old_state
                 );
+                let src = unsafe { CTX_WRITE_SRC[new_idx] };
+                crate::serial_println!(
+                    "[L13-7]   ctx_write_src: tag={} rsp={:#x} ret_at_write={:#x} cpu={}  (1=create 2=configure 3=fault_reply 4=fp-call 5=fp-replyrecv 6=deferred-save)",
+                    src.0, src.1, src.2, src.3
+                );
+                let osrc = pending.old_idx.map(|oi| unsafe { CTX_WRITE_SRC[oi] });
+                crate::serial_println!(
+                    "[L13-7]   old_ctx_write_src: {:?}",
+                    osrc
+                );
                 panic!(
                     "L13-7 corrupt resume frame: new_idx={} switch_rsp={:#x}",
                     new_idx, new_rsp
                 );
             }
         }
+        // DIAG: record the exact frame contract handed to switch_to — the
+        // post-mortem FATAL-CTX dump prints it to prove whether a RIP=0
+        // consume was a stale rsp, a torn frame, or not a switch at all.
+        {
+            let rsp = unsafe { (*new_ctx).rsp };
+            let ret = if rsp >= 0xffff_8000_0000_0000 {
+                unsafe { *((rsp as usize).wrapping_add(0x30) as *const u64) }
+            } else {
+                u64::MAX
+            };
+            unsafe {
+                LAST_SWITCH_AUDIT[cpu] = (new_idx as u64, rsp, ret, pending.old_idx.unwrap_or(usize::MAX) as u64);
+            }
+        }
+        // The frame this switch consumes leaves the park window: drop
+        // any watchpoints naming it so the resumed thread's own deeper
+        // stack use (or a later save landing at the same rsp) can't
+        // false-trip.
+        {
+            let rsp = unsafe { (*new_ctx).rsp };
+            let ret_addr = rsp.wrapping_add(0x30);
+            let mut changed = false;
+            for i in 0..3 {
+                if FRAME_WATCH_ADDR[i].load(Ordering::Acquire) == ret_addr {
+                    FRAME_WATCH_ADDR[i].store(0, Ordering::Release);
+                    FRAME_WATCH_OWNER[i].store(0, Ordering::Release);
+                    changed = true;
+                }
+            }
+            if changed {
+                arm_frame_watch();
+            }
+        }
         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
 
         clear_last_switched_out();
+    }
+}
+
+/// DIAG (lane11 bringup): per-cpu record of the last frame contract handed
+/// to `switch_to` — (new_idx, new_rsp, ret_slot, old_idx). Written inside
+/// `execute_switch` after the L13-7 validator, read by the `fatal_halt`
+/// post-mortem dump. Idle-loop/other-context crashes leave this stale —
+/// the tuple is advisory forensics, not a lock protocol.
+pub static mut LAST_SWITCH_AUDIT: [(u64, u64, u64, u64); CORE_QUEUE_COUNT] =
+    [(0, 0, 0, 0); CORE_QUEUE_COUNT];
+
+/// DIAG: per-slot breadcrumb of the last `switch_ctx.rsp` writer —
+/// (tag, value, frame_ret_at_write, cpu). Tags: 1=create_user_thread,
+/// 2=configure_user_thread, 3=fault_reply restart/patch, 4=fastpath
+/// publish (CALL arm), 5=fastpath publish (REPLY_RECV arm), 6=deferred
+/// switch_to save (recorded in clear_last_switched_out once the save
+/// has landed — frame_ret_at_write snapshots [rsp+0x30] so a zero
+/// frame found later can distinguish "save never landed" from
+/// "frame clobbered after the save").
+/// Printed by the L13-7 panic path so an all-zero/torn frame names its
+/// producer instead of arriving anonymous.
+pub static mut CTX_WRITE_SRC: [(u64, u64, u64, u64); MAX_THREADS] =
+    [(0, 0, 0, 0); MAX_THREADS];
+
+/// DIAG (lane11): hardware write-watchpoints on the last four parked
+/// switch frames. The L13-7 post-mortem proved the frame was populated
+/// when the deferred save landed (`ret_at_write`) yet read all-zero by
+/// the time `switch_to` consumed it — an active zeroing agent in the
+/// park window. `FRAME_WATCH_ADDR[i]` watches `frame[i]+0x30` (the ret
+/// slot `switch_to` pops); `FRAME_WATCH_OWNER[i]` = owner thread idx+1
+/// (0 = disarmed). Every cpu re-arms DR0..DR3 in `execute_switch`, so a
+/// writer on any cpu traps into `debug_handler` with the offending RIP.
+pub static FRAME_WATCH_ADDR: [AtomicU64; 3] =
+    [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+pub static FRAME_WATCH_OWNER: [AtomicU64; 3] =
+    [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+static FRAME_WATCH_NEXT: AtomicU64 = AtomicU64::new(0);
+
+/// DIAG (lane11): per-cpu watchpoint on the live syscall call-return
+/// slot (`syscall_frame - 8`). The RIP=0 post-mortem proved a `ret`
+/// popped 0 at that address — the pushed return address of
+/// `call dispatcher`/`call try_fastpath_lookup` was zeroed mid-call.
+/// Armed by `dispatch` entry; DR3 on every cpu names the slot for the
+/// thread currently in a slowpath syscall there.
+pub static CALLRET_WATCH: [AtomicU64; 4] =
+    [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+
+/// Program DR0..DR3 + DR7 on this cpu. DR0..DR2 = parked-frame ring,
+/// DR3 = this cpu's live call-return watch. Cheap enough to run once
+/// per execute_switch / dispatch entry.
+#[inline]
+pub fn arm_frame_watch() {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let a = [
+        FRAME_WATCH_ADDR[0].load(Ordering::Acquire),
+        FRAME_WATCH_ADDR[1].load(Ordering::Acquire),
+        FRAME_WATCH_ADDR[2].load(Ordering::Acquire),
+        if cpu < 4 { CALLRET_WATCH[cpu].load(Ordering::Acquire) } else { 0 },
+    ];
+    unsafe {
+        core::arch::asm!("mov dr0, {}", in(reg) a[0], options(nostack));
+        core::arch::asm!("mov dr1, {}", in(reg) a[1], options(nostack));
+        core::arch::asm!("mov dr2, {}", in(reg) a[2], options(nostack));
+        core::arch::asm!("mov dr3, {}", in(reg) a[3], options(nostack));
+        let mut dr7: u64;
+        core::arch::asm!("mov {}, dr7", out(reg) dr7, options(nostack));
+        // Clear all four bp enable + RW/LEN fields, then re-derive.
+        dr7 &= !((0xFF) | (0xFFFF_FFFF << 16));
+        for (i, addr) in a.iter().enumerate() {
+            if *addr != 0 {
+                // Gn (bit 2n+1), RW=write (0b10), LEN=8B (0b11)
+                dr7 |= (1u64 << (2 * i + 1)) | (0b10 << (16 + 4 * i)) | (0b11 << (18 + 4 * i));
+            }
+        }
+        core::arch::asm!("mov dr7, {}", in(reg) dr7, options(nostack));
+    }
+}
+
+/// Arm DR3 on `[frame_addr - 8]` — the return-address slot pushed by
+/// `call dispatcher` / `call try_fastpath_lookup` in `syscall_entry`.
+/// Nothing legitimately writes that slot while the call is in flight:
+/// a write is the corruptor by definition.
+#[inline]
+pub fn arm_callret_watch(frame_addr: u64) {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    if cpu >= 4 {
+        return;
+    }
+    CALLRET_WATCH[cpu].store(frame_addr.wrapping_sub(8), Ordering::Release);
+    arm_frame_watch();
+}
+
+/// Disarm all four watchpoints on this cpu.
+#[inline]
+pub fn disarm_frame_watch() {
+    unsafe {
+        let mut dr7: u64;
+        core::arch::asm!("mov {}, dr7", out(reg) dr7, options(nostack));
+        dr7 &= !((0xFF) | (0xFFFF_FFFF << 16));
+        core::arch::asm!("mov dr7, {}", in(reg) dr7, options(nostack));
+    }
+}
+
+#[inline]
+pub fn note_ctx_write(idx: usize, tag: u64, rsp: u64) {
+    if idx < MAX_THREADS {
+        let frame_ret = if rsp >= 0xffff_8000_0000_0000 {
+            unsafe { *((rsp as usize).wrapping_add(0x30) as *const u64) }
+        } else {
+            u64::MAX
+        };
+        unsafe {
+            CTX_WRITE_SRC[idx] = (
+                tag,
+                rsp,
+                frame_ret,
+                crate::mm::tlb::current_cpu_index() as u64,
+            );
+        }
+        // tag6 = the deferred save has landed and the flag cleared:
+        // the frame is now parked read-only until consume — watch it.
+        if tag == 6 && rsp != 0 {
+            let slot = (FRAME_WATCH_NEXT.fetch_add(1, Ordering::AcqRel) % 3) as usize;
+            FRAME_WATCH_ADDR[slot].store(rsp.wrapping_add(0x30), Ordering::Release);
+            FRAME_WATCH_OWNER[slot].store(idx as u64 + 1, Ordering::Release);
+            arm_frame_watch();
+        }
     }
 }
 

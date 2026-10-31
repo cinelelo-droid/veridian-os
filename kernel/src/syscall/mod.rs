@@ -38,6 +38,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             tcb.syscall_frame = frame_ptr;
         });
         scheduler::r01e_note_user_entry(idx);
+        // DIAG (lane11): DR3 names the live `call dispatcher` return
+        // slot for the rest of this syscall — nothing legitimately
+        // writes it while dispatch is in flight.
+        crate::sched::scheduler::arm_callret_watch(frame_ptr);
     }
 
     let syscall_num = frame.rax;
@@ -3017,6 +3021,65 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
                 None => {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: invalid frame object");
+                    u64::MAX
+                }
+            }
+        }
+        SYS_VSPACE_DESTROY => {
+            // RDI = VSpace root phys addr (a SYS_VSPACE_CREATE result).
+            // Lane-11 kill-path close: a supervisor-KILLED tenant never
+            // ran SYS_PROCESS_EXIT and its owner's CSpace outlives it,
+            // so neither the pending-exit reaper nor the dead-owner
+            // sweep ever reclaims the record — the stamped owner drives
+            // the destroy itself. Authority/gates mirror the orphan
+            // sweep's: generation-exact owner match (re-verified inside
+            // destroy_vspace_orphan's claim), no thread naming the
+            // VSpace (the caller's own included — self-destroy is
+            // unreachable by construction), and no pending-exit claim.
+            if frame.rsi != 0
+                || frame.rdx != 0
+                || frame.r10 != 0
+                || frame.r8 != 0
+                || frame.r9 != 0
+                || frame.r12 != 0
+            {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_VSPACE_DESTROY: reserved arguments must be zero"
+                );
+                return u64::MAX;
+            }
+            let target_root = match parse_vspace_root(frame.rdi) {
+                Ok(r) => r,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_DESTROY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_DESTROY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if crate::sched::scheduler::vspace_referenced(target_root) {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_VSPACE_DESTROY: vspace {:#x} still named by a live thread slot",
+                    target_root.as_u64()
+                );
+                return u64::MAX;
+            }
+            if crate::sched::scheduler::pending_exit_names(target_root) {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_VSPACE_DESTROY: vspace {:#x} claimed by the process-exit reaper",
+                    target_root.as_u64()
+                );
+                return u64::MAX;
+            }
+            match crate::mm::vmm::destroy_vspace_orphan(target_root, caller_root) {
+                Ok(_) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_DESTROY: {}", err);
                     u64::MAX
                 }
             }

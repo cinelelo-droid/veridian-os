@@ -104,6 +104,7 @@
 //! | `SYS_DMA_DOMAIN_BIND_NOTIFICATION` | domain | notif_cptr | — | — | — | — | — | 0 / MAX |
 //! | `SYS_DMA_DOMAIN_INVALIDATE` | domain | iova | len | — | — | — | — | 0 / typed |
 //! | `SYS_DMA_DEVICE_QUIESCE` | device_cptr | — | — | — | — | — | — | 0 / typed |
+//! | `SYS_VSPACE_DESTROY` | vspace_root | — | — | — | — | — | — | 0 / MAX |
 //!
 //! ### `SYS_RECV` / `SYS_REPLY_RECV` / `SYS_CALL` Extended Registers
 //!
@@ -272,6 +273,15 @@ pub const SYS_DMA_DOMAIN_INVALIDATE: u64 = 68;
 /// teardown: requires the domain's live attachment record; transport
 /// reset + IOMMU event-log drain, then the armed-queue table clears.
 pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
+/// `SYS_VSPACE_DESTROY` — RDI=vspace_root_phys → `0` / `MAX`.
+/// Supervisor-initiated VSpace teardown (lane-11 kill path): the
+/// caller's CSpace root must be the record's stamped owner, no thread
+/// may name the VSpace, and the A3 pending-exit reaper must not claim
+/// it. Self-destroy is unreachable — the caller's own thread always
+/// references its own VSpace. Amends the pre-lane-11 "no destroy verb"
+/// rule: that rule covered self-exit + owner-death; a killed tenant
+/// satisfies neither.
+pub const SYS_VSPACE_DESTROY: u64 = 70;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;

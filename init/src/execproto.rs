@@ -262,6 +262,21 @@ pub fn is_exit_request(words: &[u64; 8], length: u64) -> bool {
     length == EXEC_EXIT_MSG_WORDS && words[0] == EXEC_CMD_EXIT
 }
 
+/// Server-side dispatch gate: true iff a received message *carries the
+/// shape of a kernel fault report* — the child TCB's installed fault
+/// handler (`SYS_TCB_SET_FAULT_HANDLER` on `CPTR_EXEC_ENDPOINT`) makes
+/// the kernel deliver `info.label = exception vector` (0..32 on x86-64)
+/// with `words = [rip, fault_addr, error_code, rflags]` and
+/// `sender_tid` = the faulting child's TID. The label range is the gate;
+/// the caller still must confirm `live_bank_for_tid(sender_tid)` so a
+/// foreign thread's arbitrary small-label SEND cannot nominate a bank —
+/// a child can only ever fault-report (i.e. kill-authority over) its own
+/// window.
+pub const FAULT_VECTOR_MAX: u64 = 31;
+pub fn is_fault_report(label: u64) -> bool {
+    label <= FAULT_VECTOR_MAX
+}
+
 // -- Bank lifecycle model -------------------------------------------------
 //
 // The pure, syscall-free reference for the per-bank state machine the
@@ -274,7 +289,14 @@ pub fn is_exit_request(words: &[u64; 8], length: u64) -> bool {
 //   LIVE      --abort_claim(clean)-----------> FREE      (spawn failed before/without a bound thread)
 //   LIVE      --abort_claim(bound)-----------> DRAINING  (spawn failed with a live bound thread it could not delete — quarantine, reap on probe)
 //   LIVE      --begin_exit() (goodbye recv)--> DRAINING
+//   LIVE      --begin_fault() (fault rpt)----> DRAINING  (kernel parked child Faulted; kill_pending set, sweep retries TCB_DELETE)
+//   LIVE      --silent_exit() (probe=dead)---> DRAINING  (bound thread gone with NO goodbye — third-party kill or exit-without-notify)
 //   DRAINING  --finish_reap() (probe=dead)->-> FREE      (TCB object stays provisioned for reuse)
+//
+// `kill_pending` mirrors the exec.rs atomic: 1 while the sweep owes a
+// `SYS_TCB_DELETE` retry for a faulted child whose first delete refused
+// (a transient switch-out window). The probe keeps the window closed
+// until the delete lands.
 //
 // Invariants:
 // - `finish_reap` may only run after the kernel-side teardown is
@@ -291,6 +313,10 @@ pub struct ExecBankTable {
     tids: [u64; EXEC_BANK_SLOTS as usize],
     frames: [u64; EXEC_BANK_SLOTS as usize],
     tcb_objs: [bool; EXEC_BANK_SLOTS as usize],
+    /// Owed `SYS_TCB_DELETE` retries — set by `begin_fault` until the
+    /// parked child's delete lands (the sweep's probe keeps it closed
+    /// meanwhile).
+    kill_pending: [bool; EXEC_BANK_SLOTS as usize],
 }
 
 #[allow(dead_code)] // host-test reference model; exec.rs drives the atomic twin
@@ -301,6 +327,7 @@ impl ExecBankTable {
             tids: [0; EXEC_BANK_SLOTS as usize],
             frames: [0; EXEC_BANK_SLOTS as usize],
             tcb_objs: [false; EXEC_BANK_SLOTS as usize],
+            kill_pending: [false; EXEC_BANK_SLOTS as usize],
         }
     }
 
@@ -361,6 +388,40 @@ impl ExecBankTable {
         true
     }
 
+    /// Kernel fault report received for this bank's child: the child is
+    /// parked `Faulted`, never runs again, and owns no teardown path —
+    /// the server owes it a `SYS_TCB_DELETE`. LIVE -> DRAINING with the
+    /// kill recorded; the sweep retries until the probe proves the slot
+    /// free. False on a non-LIVE bank (stale/foreign report).
+    pub fn begin_fault(&mut self, bank: usize) -> bool {
+        if !self.begin_exit(bank) {
+            return false;
+        }
+        self.kill_pending[bank] = true;
+        true
+    }
+
+    /// Reap-poll verdict for a bound-thread probe: `true` while a kill is
+    /// owed (delete retry still armed).
+    pub fn kill_pending(&self, bank: usize) -> bool {
+        self.kill_pending[bank]
+    }
+
+    /// The owed delete finally landed (or was observed redundant — a
+    /// delete on an already-freed slot returns the same probe verdict).
+    pub fn clear_kill_pending(&mut self, bank: usize) {
+        self.kill_pending[bank] = false;
+    }
+
+    /// Silent-death transition: a sealed LIVE bank's bound thread is gone
+    /// with no goodbye on record — third-party `SYS_TCB_DELETE` or an
+    /// exit that skipped the notify. Identical teardown shape as
+    /// `begin_exit` but logged distinctly by the driver so the serial
+    /// evidence separates clean exits from kills.
+    pub fn silent_exit(&mut self, bank: usize) -> bool {
+        self.begin_exit(bank)
+    }
+
     /// Probe-verified reap complete: DRAINING -> FREE. Clears the
     /// generation bookkeeping; `tcb_objs` stays set — the TCB object is
     /// retained and re-bindable after the kernel's delete-time unbind.
@@ -369,6 +430,7 @@ impl ExecBankTable {
         self.states[bank] = EXEC_BANK_FREE;
         self.tids[bank] = 0;
         self.frames[bank] = 0;
+        self.kill_pending[bank] = false;
     }
 
     /// Abort a claimed spawn. `bound_thread_left` is true when a child

@@ -66,7 +66,113 @@ pub extern "C" fn divide_error_handler(frame: &InterruptFrame) {
 
 /// Debug Exception (#DB, vector 1)
 pub extern "C" fn debug_handler(frame: &InterruptFrame) {
-    crate::serial_println!("[EXCEPTION] #DB Debug at RIP={:#018x}", frame.rip);
+    let dr6: u64;
+    unsafe {
+        core::arch::asm!("mov {}, dr6", out(reg) dr6, options(nostack));
+        // Clear sticky status bits so subsequent hits re-fire.
+        core::arch::asm!("mov dr6, {}", in(reg) 0u64, options(nostack));
+    }
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let mut watched = [0u64; 4];
+    for i in 0..3 {
+        watched[i] = crate::sched::scheduler::FRAME_WATCH_ADDR[i]
+            .load(core::sync::atomic::Ordering::Acquire);
+    }
+    watched[3] = if cpu < 4 {
+        crate::sched::scheduler::CALLRET_WATCH[cpu].load(core::sync::atomic::Ordering::Acquire)
+    } else {
+        0
+    };
+    crate::serial_println!(
+        "[#DB] watchpoint hit rip={:#018x} dr6={:#x} cpu={} rsp={:#x} watch={:#x?}",
+        frame.rip, dr6, cpu, frame.rsp, watched
+    );
+    if dr6 & 0xF == 0 {
+        // Not a data watchpoint (single-step etc.) — legacy behaviour.
+        crate::serial_println!("[EXCEPTION] #DB Debug at RIP={:#018x}", frame.rip);
+        return;
+    }
+    // DR3 = live call-return watch (syscall_frame-8 on this cpu). A
+    // write mid-dispatch is the corruptor by definition; the only
+    // benign writer is a later `call` re-push (post-write value = a
+    // canonical kernel text addr) — pass those through silently.
+    if dr6 & (1 << 3) != 0 && cpu < 4 {
+        let w = watched[3];
+        if w != 0 {
+            let v = unsafe { *(w as *const u64) };
+            crate::serial_println!(
+                "[#DB]   DR3 callret fired: watched=[{:#x}] now={:#018x}",
+                w, v
+            );
+            let benign = v >= 0xffff_8000_0000_0000;
+            if !benign {
+                crate::serial_println!(
+                    "[#DB]   CALLRET CORRUPTOR: rip={:#x} wrote {:#x} to live call-return [{:#x}] current_idx={:?}",
+                    frame.rip, v, w, crate::sched::scheduler::current_thread_idx()
+                );
+                fatal_halt("kernel call-return watchpoint: live ret slot write", frame);
+            }
+        }
+    }
+    // DR0..DR2 = parked-frame ring — that slot's owner is the parked
+    // frame written.
+    for i in 0..3 {
+        if dr6 & (1 << i) == 0 {
+            continue;
+        }
+        let w = watched[i];
+        let owner = crate::sched::scheduler::FRAME_WATCH_OWNER[i]
+            .load(core::sync::atomic::Ordering::Acquire);
+        let v = if w != 0 { unsafe { *(w as *const u64) } } else { u64::MAX };
+        crate::serial_println!(
+            "[#DB]   DR{} fired: watched=[{:#x}] now={:#018x} owner_idx={}",
+            i, w, v, owner.wrapping_sub(1)
+        );
+        if owner == 0 {
+            continue;
+        }
+        let idx = (owner - 1) as usize;
+        // The watched word is frame+0x30; the frame base is w-0x30.
+        let still_parked = {
+            let t = crate::sched::scheduler::THREADS[idx].lock();
+            t.as_ref().map(|e| {
+                (
+                    e.switch_ctx.rsp == w.wrapping_sub(0x30),
+                    e.tcb.state,
+                    e.tcb.tid,
+                    e.tcb.generation,
+                )
+            })
+        };
+        crate::serial_println!("[#DB]   owner THREADS[{}] = {:?}", idx, still_parked);
+        match still_parked {
+            Some((true, state, tid, generation)) => {
+                // The parked frame is STILL live — the write that just
+                // trapped is the frame corruptor. frame.rip is the
+                // instruction AFTER the write (data watchpoints trap).
+                crate::serial_println!(
+                    "[#DB]   CORRUPTOR CAUGHT: rip={:#x} wrote parked frame of idx={} tid={} gen={} state={:?}",
+                    frame.rip, idx, tid, generation, state
+                );
+                crate::serial_println!(
+                    "[#DB]   current thread idx = {:?} rbx={:#x} rcx={:#x} rdx={:#x} rsi={:#x} rdi={:#x} rbp={:#x}",
+                    crate::sched::scheduler::current_thread_idx(),
+                    frame.rbx, frame.rcx, frame.rdx, frame.rsi, frame.rdi, frame.rbp
+                );
+                fatal_halt("kernel stack watchpoint: parked frame write", frame);
+            }
+            _ => {
+                // Slot freed/re-purposed or the frame was consumed since
+                // the watch was set: the write targeted dead memory
+                // legitimately — drop that watch and continue.
+                crate::sched::scheduler::FRAME_WATCH_ADDR[i]
+                    .store(0, core::sync::atomic::Ordering::Release);
+                crate::sched::scheduler::FRAME_WATCH_OWNER[i]
+                    .store(0, core::sync::atomic::Ordering::Release);
+                crate::sched::scheduler::arm_frame_watch();
+            }
+        }
+    }
 }
 
 /// Non-Maskable Interrupt (NMI, vector 2)
@@ -811,6 +917,109 @@ fn fatal_halt(exception: &str, frame: &InterruptFrame) -> ! {
         exception,
         if frame.cs & 3 == 3 { "user" } else { "kernel" }
     );
+    // Diagnostic context for the RIP=0-in-ring0 class: identify which
+    // thread this cpu was scheduled to, what its switch frame looks like
+    // NOW, and which thread was last switched out here. All reads are
+    // try_lock'd — this code runs on a dying cpu and must never block.
+    let cpu = crate::mm::tlb::current_cpu_index();
+    if cpu < 4 {
+        let cur = crate::sched::scheduler::CORE_QUEUES[cpu]
+            .try_lock()
+            .and_then(|q| q.current);
+        crate::serial_println!(
+            "[FATAL-CTX] cpu={} q.current={:?} last_switched_out={:?}",
+            cpu,
+            cur,
+            unsafe { crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] }
+        );
+        let audit = unsafe { crate::sched::scheduler::LAST_SWITCH_AUDIT[cpu] };
+        crate::serial_println!(
+            "[FATAL-CTX] last_switch: new_idx={} new_rsp={:#x} ret_slot={:#x} old_idx={}",
+            audit.0, audit.1, audit.2, audit.3
+        );
+        // All cpus' audits + currents: a frame consumed cross-core shows
+        // up on a different cpu's audit than the faulting one.
+        for c in 0..4usize {
+            let a = unsafe { crate::sched::scheduler::LAST_SWITCH_AUDIT[c] };
+            let qc = crate::sched::scheduler::CORE_QUEUES[c]
+                .try_lock()
+                .and_then(|q| q.current);
+            crate::serial_println!(
+                "[FATAL-CTX]   cpu{} cur={:?} audit(new={},rsp={:#x},ret={:#x},old={})",
+                c, qc, a.0, a.1, a.2, a.3
+            );
+        }
+        if let Some(idx) = cur {
+            if let Some(g) = crate::sched::scheduler::THREADS[idx].try_lock() {
+                if let Some(entry) = g.as_ref() {
+                    let rsp = entry.switch_ctx.rsp;
+                    let ret_slot = if rsp >= 0xffff_8000_0000_0000 {
+                        unsafe { *((rsp as usize).wrapping_add(0x30) as *const u64) }
+                    } else {
+                        u64::MAX
+                    };
+                    crate::serial_println!(
+                        "[FATAL-CTX] cur idx={} tid={} gen={} state={:?} dying={} \
+                         switch_ctx.rsp={:#x} ret_slot={:#x} kstack_top={:#x} \
+                         syscall_frame={:#x} sw_out_pending={:?} on_cpu={:?}",
+                        idx,
+                        entry.tcb.tid,
+                        entry.tcb.generation,
+                        entry.tcb.state,
+                        entry.tcb.dying,
+                        rsp,
+                        ret_slot,
+                        entry.tcb.kernel_stack_top,
+                        entry.tcb.syscall_frame,
+                        entry.tcb.switch_out_pending,
+                        entry.tcb.active_on_cpu,
+                    );
+                    // Who last wrote this slot's switch_ctx.rsp:
+                    // (tag, rsp, ret_at_write, cpu) — tags per
+                    // CTX_WRITE_SRC contract (1=create 2=configure
+                    // 3=fault_reply 4=fp-call 5=fp-replyrecv 6=save).
+                    let src = unsafe { crate::sched::scheduler::CTX_WRITE_SRC[idx] };
+                    crate::serial_println!(
+                        "[FATAL-CTX]   ctx_write_src idx={}: tag={} rsp={:#x} ret_at_write={:#x} cpu={}",
+                        idx, src.0, src.1, src.2, src.3
+                    );
+                    // Full nonzero-region scan of the current kernel
+                    // stack: shows which call chain was live (embedded
+                    // return addresses) instead of just the top window.
+                    let top = entry.tcb.kernel_stack_top;
+                    let base = top.saturating_sub(0x4000);
+                    if top >= 0xffff_8000_0000_0000 {
+                        let mut a = base;
+                        let mut printed = 0usize;
+                        let mut skipped = 0u64;
+                        while a < top && printed < 160 {
+                            let v = unsafe { *(a as *const u64) };
+                            if v != 0 {
+                                if skipped != 0 {
+                                    crate::serial_println!(
+                                        "[FATAL-CTX]   ... {:#x} zero bytes ...",
+                                        skipped
+                                    );
+                                    skipped = 0;
+                                }
+                                crate::serial_println!(
+                                    "[FATAL-CTX]   {:#018x}: {:#018x}",
+                                    a, v
+                                );
+                                printed += 1;
+                            } else {
+                                skipped += 8;
+                            }
+                            a += 8;
+                        }
+                        if printed == 0 {
+                            crate::serial_println!("[FATAL-CTX]   (stack all-zero)");
+                        }
+                    }
+                }
+            }
+        }
+    }
     halt_loop()
 }
 

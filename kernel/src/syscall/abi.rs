@@ -152,6 +152,22 @@ pub const SYS_DMA_DOMAIN_INVALIDATE: u64 = 68;
 /// on device families with no quiesce primitive and where the event
 /// drain cannot be proven.
 pub const SYS_DMA_DEVICE_QUIESCE: u64 = 69;
+/// LANE-11 supervisor-initiated VSpace teardown — the capability-model
+/// close for the kill path. RDI = VSpace root phys addr (the value
+/// `SYS_VSPACE_CREATE` returned); all other argument regs must be zero.
+/// Authority: the caller's CSpace root must be the record's stamped
+/// owner (the same generation-exact rule the orphan sweep applies —
+/// `destroy_vspace_orphan` re-verifies it under the claim).
+/// Refuses (typed log + MAX): malformed root, a VSpace still named by
+/// ANY thread slot (`vspace_referenced` — the caller's own included,
+/// which also makes self-destroy unreachable), a root the A3
+/// pending-exit reaper already claims, or the internal destroy
+/// preconditions (active PML4, held walk pin, mid-destroy).
+/// The pre-lane-11 rule "no destroy verb exists by design" covered
+/// self-exit + owner-death; a supervisor-KILLED tenant satisfies
+/// neither, so the owner-stamped destroy is the capability-consistent
+/// third arm.
+pub const SYS_VSPACE_DESTROY: u64 = 70;
 
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //

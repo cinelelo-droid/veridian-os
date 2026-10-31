@@ -531,6 +531,15 @@ pub(crate) fn vspace_create() -> u64 {
     unsafe { syscall(SYS_VSPACE_CREATE, 0, 0, 0, 0, 0) }
 }
 
+/// Lane-11 kill-path teardown: destroy a VSpace this domain registered
+/// (init's root is the stamped owner). Returns 0 on success — the
+/// kernel refuses while any thread slot still names the root, so the
+/// caller must prove the bound thread is gone first (the exec reap
+/// probe does exactly that ordering).
+pub(crate) fn vspace_destroy(vspace_root: u64) -> u64 {
+    unsafe { syscall(SYS_VSPACE_DESTROY, vspace_root, 0, 0, 0, 0) }
+}
+
 pub(crate) fn vspace_map_frame(
     frame_cptr: u64,
     vspace_phys: u64,
