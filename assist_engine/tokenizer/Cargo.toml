@@ -1,0 +1,18 @@
+[package]
+name = "assistant-tokenizer"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Byte-level BPE tokenizer over a borrowed vocab (GGUF tokenizer.ggml.* shape). no_std, zero-dep, arena-only."
+
+[features]
+default = []
+std = []
+
+[lib]
+name = "assistant_tokenizer"
+path = "src/lib.rs"
+
+[dev-dependencies]
+assistant-model = { path = "../model" }

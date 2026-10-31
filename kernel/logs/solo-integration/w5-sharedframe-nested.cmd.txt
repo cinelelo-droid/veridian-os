@@ -1,0 +1,95 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: d7da8670 (wave1/integration tip)
+BRANCH: feat/w5-sharedframe-nested
+VERDICT: A-D1-6 landed — SYS_SHAREDFRAME_DERIVE's RDI arg admits a
+         GRANT-held SharedFrame cap beside GuestMemory (a window as
+         another window's parent — the field-value/authority
+         extension class on served row 81). The SharedFrame leg
+         re-binds the parent's bound (gmem_id, gmem_generation)
+         verbatim via gmem_handle() (generation-exact), re-checks
+         the bound gmem live through the same slot_matches_handle
+         consult the map door carries, confines the child inside the
+         parent's [gpa_base, gpa_end) (delegation narrows, never
+         widens — escapes refuse InvalidMapping), runs the committed
+         guest-RAM coverage loop against the re-bound gmem's CURRENT
+         interval table, derives the CDT edge off the source cap
+         (revocation cascades gmem -> window -> nested window), and
+         mints commensurate child rights via the A-19-4
+         created_cap_rights mask. Wire shape unchanged (same regs,
+         RAX=0, dest-slot mint); Reserved row 67 untouched — no
+         SYS_SHAREDFRAME_DERIVE2. Dispatch census unchanged
+         (arms = 82, members = 84).
+SCOPE: kernel/src/cap/space.rs (sharedframe_derive source gate +
+       parent re-bind + confinement + bound-gmem liveness consult +
+       CDT edge off source cap + refusal strings re-aimed),
+       kernel/src/syscall/mod.rs (arm comment only — body
+       byte-identical), kernel/src/syscall/abi.rs +
+       shared/src/syscall_abi.rs (row-81 doc rows re-aimed
+       gmem_cptr -> gmem/sf_cptr + //! A-D1-6 note; const rows
+       unchanged), libveridian/src/syscalls.rs (sharedframe_derive
+       arg gmem_cptr -> src_cptr + doc re-aim; non-watched),
+       docs/ring0/decisions/A-D1-6-SHAREDFRAME-NESTED-WINDOWS.md +
+       A-D1-6-DOC-REBAKE.md,
+       docs/ring0/ABI-FREEZE-1.0.md (§13 row),
+       docs/ring0/R0_E1_RING3_ABI_CONTRACT.md (deferred-ledger
+       re-scope), docs/ring0/R0_14_TCB_STATEMENT.md (cap/ cluster +
+       total census rows), conformance/abi-freeze-1.0.manifest.txt
+       (rebaked via --amend; arms/members unchanged at 82/84 —
+       field-value extension), host lib.rs (MODS/ROWS/END decl),
+       pins r_w5_sharedframe_nested.rs, TRACK-U-NATIVE-USERLAND.md
+       END row, docs/tracku/W5_SHAREDFRAME_NESTED.md.
+OUT OF SCOPE (named in A-D1-6): true L2 nested gmem (a window over
+       guest memory owned by a VM whose own address space is itself
+       virtualized — the interval model carries hpa_base as raw
+       phys, no gmem->gmem interval kind exists, and no L2-capable
+       VM door exists to produce the nested backing), EPT/NPT-side
+       shadow sharing (the A-D1-1 R0.8 §7.3 backing delegation —
+       needs the shadow-NPT program leg no door exposes today), UC/
+       IoMem-backed extents (unchanged from A-D1-1).
+EVIDENCE CLASS: host-model (the r01a model cspace/CDT/interval
+       tables drive the nested derive, confinement, cascade and
+       coverage consults; no TCG/KVM leg — same class as
+       w3-sharedframe-2mib / w4-sharedframe-1gib).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/worktrees/w5-nested \
+    cargo test --manifest-path \
+    /home/ubuntu/worktrees/w5-nested/kernel/tests/r01a-host/Cargo.toml --lib
+  bash tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+
+(verbatim tails appended below)
+
+--- verbatim tails ---
+
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib (tail):
+  test r_w5_sharedframe_nested::tests::tracker_census ... ok
+  test r_w5_sharedframe_nested::tests::nested_derive_mints_subwindow_rebound_to_parent_gmem ... ok
+  test r_w5_sharedframe_nested::tests::nested_derive_confines_child_inside_parent_span ... ok
+  test r_w5_sharedframe_nested::tests::nested_derive_gates_source_rights_and_liveness ... ok
+  test r_w5_sharedframe_nested::tests::nested_derive_rechecks_current_gmem_coverage ... ok
+  test r_w5_sharedframe_nested::tests::revocation_cascades_window_to_nested_windows ... ok
+  test r_w5_sharedframe_nested::tests::bound_gmem_revocation_sweeps_whole_window_chain ... ok
+  test r_w5_sharedframe_nested::tests::nested_window_installs_through_bound_gmem ... ok
+  test r_w5_sharedframe_nested::tests::mechanism_source_shapes ... ok
+  test r_w5_sharedframe_nested::tests::amendment_record_and_manifest ... ok
+  test r_w5_sharedframe_nested::tests::evidence_and_bookkeeping ... ok
+  test result: ok. 7214 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+  (census re-aims applied across sibling pins: TRACK-U `| ` census
+   480 -> 481 (+1 END row), kernel/src total 153_355 -> 153_412 (+57),
+   space.rs 12_947 -> 13_001 (+54), libveridian syscalls.rs 1968 ->
+   1971 (+3), R0_14 cap/ cluster 14,786 -> 14,843 + total 153,318 ->
+   153,375 — all `Re-aim (w5-sharedframe-nested)` marked; the
+   literal `\n    fn ` terminator census stays 58 — the needle
+   counts fixture text, not real fns, and this pin file does not
+   join it)
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ d41f0881908d) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest commit d41f0881908d — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+  (warnings only — 543 preexisting)

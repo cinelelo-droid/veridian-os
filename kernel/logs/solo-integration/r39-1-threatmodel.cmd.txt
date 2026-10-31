@@ -1,0 +1,131 @@
+r39-1-threatmodel — phase 39.1 lane (p39/1-threatmodel)
+
+timestamp=2026-09-22T13:50Z
+runner=devin (lane 39.1 — THREAT_MODEL refresh, the
+  LDD-as-adversary row (doc): the docs/ring0/THREAT_MODEL.md
+  Phase-39 status tail, the PLAN-PHASE39 ledger row appended at
+  END, and this sidecar — doc lane by rule)
+base=hoplite/parion-f1e092d0@b5eb4c1 (PLAN-PHASE39 ratified —
+  P39-R1..R8 binding; DQ-39-1..10 all (a); pulled first, head
+  verified b5eb4c11)
+branch=p39/1-threatmodel
+commit=phase39 39.1: THREAT_MODEL refresh — the
+  LDD-as-adversary row (Phase-39 status tail: R-LDD-4 verbatim
+  adversary class + reach/boundary + the 37.2 verdict
+  cross-reference + the 39.2 brief forward-reference)
+
+file_set=
+  docs/ring0/THREAT_MODEL.md (the Phase-39 status tail —
+    appended after the Phase-13 tail, before "## Known-open
+    gaps"; the doc's own Phase-N-appended-section convention;
+    the normative body — "Adversários potenciais", the R0.6
+    agentes/vetores tables, every verified-boundaries tail —
+    is untouched verbatim per P39-R1's status-tails-excepted
+    clause)
+  PLAN-PHASE39.md (## Ledger row 39.1 appended at table END —
+    after 39-plan, before Sign-off; PLAN-PHASE38 never touched)
+  kernel/logs/solo-integration/r39-1-threatmodel.cmd.txt
+    (this file)
+  ZERO kernel/src, ZERO vmm_smoke — doc lane by rule (P39-R7).
+
+doc_tail=
+  THREAT_MODEL.md gains "## Phase 39 — the LDD-as-adversary
+    row (39.1; status tail, no normative edit)" — placement is
+    the doc's own convention: adversary classes normatively
+    live in "Adversários potenciais" (:16) and the R0.6
+    "### Agentes de ameaça" (:36+); both are normative body
+    and never edited, so the class lands as the status tail —
+    the tail itself says the "Adversários potenciais" row
+    predates the LDD charter and stays unchanged.
+  What the tail carries, each scope bullet verbatim:
+    - the LDD named as an adversary class per the roadmap's
+      39.1 text quoted verbatim; the class's normative ruling
+      cited at kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md
+      (R-LDD-4, RATIFIED Phase 29.1).
+    - the guest-RAM TCB honesty row — "guest RAM is the
+      adversary's own address space"; every door-layer read
+      out of it (DDENV contents, virtqueue descriptor/ring
+      contents, cfg-space contents) is adversary-controlled
+      input; R-LDD-4's ruling text cited verbatim: "The
+      kernel therefore treats data crossing from the LDD
+      (D3/N1 replies, virtqueue contents) as hostile input —
+      the same rule that already binds virtio-core consumers
+      (EN-03, typed errors, no silent success)"; plus the
+      R0_8 §7.3 trust-class text verbatim (guest-RAM TCB for
+      held frames + DMA TCB of its DmaDomain; not kernel TCB,
+      capability TCB, or any other domain's TCB).
+    - the compromised guest's reach — R-LDD-4 verbatim:
+      its own guest RAM, DMA within its DmaDomain
+      (GPA-identity mapped guest RAM — INV-PT-1), its vsock
+      peer (vmm), whatever the services it publishes accept
+      as input; INV-PT-1's bookkeeping named as the
+      containment the fault verdict exercises
+      (vmm_smoke/src/pt/bookkeep.rs attach gate
+      dma_map == gmem_map, H-pinned r32_3, TCG-exercised
+      32.4/32.6).
+    - its boundary — R-LDD-4 verbatim: other domains' memory,
+      capabilities it was not delegated, the kernel, other
+      devices.
+    - cross-references verbatim: the 37.2 containment verdict
+      — the emulated proof the boundary's DMA half holds
+      (QEMU 6.2 intel-iommu TCG, tools/run-r37-2-tcg.sh,
+      kernel/logs/r37-2/ptvblk-ir1/; sidecar
+      r37-2-tcg.cmd.txt); the fenced verbatim chain:
+        [P37-FAULT] delivered unit=0 frcd=0 sid=0x0018
+              did=Some(3) domain=2 class=Translation
+              reason=0x0106 iova=0x8400000
+        [P37-FAULT] quarantine domain=2 did=Some(3)
+              containment_confirmed=true
+        [P37-FAULT] domain=2 lifecycle Active -> Quarantined
+              fault_count=1 containment_confirmed=true
+    - the named forward-reference: the Phase-39.2 external
+      adversarial audit brief cites this row as its adversary
+      definition; its scope surfaces listed (vmm exit
+      dispatch, virtio-pci/virtqueue models, D3/N1 wire,
+      GMEM_MAP_IOMEM + INV-PT-1, VCPU_KICK races — A-36-1
+      latch/IPI/fold, kernel/src/vm.rs:1523+,
+      kernel/src/syscall/mod.rs:5138 — and the MSI-X table
+      intercept legs — SYS_INTERRUPT_MSI_BIND A-36-2 row 77,
+      kernel/src/syscall/mod.rs:5402,
+      vmm_smoke/src/pt/msi.rs claimed-IoMem table walks).
+    - the evidence-honesty line per P39-R4/R-LDD-9:
+      TCG-proven on the emulated VT-d backend = the emulated
+      path only, never a hardware claim; no guest executes
+      under TCG (MissingInvariantTsc — DQ-29-1 stands);
+      guest-executing/silicon legs stay K/HW-parked
+      run-ready under kernel/logs/ (carried inventory
+      r38-k/r38-hw; the phase's own r39-* records land as
+      their lanes produce them — none exist at 39.1 and the
+      tail never pretends otherwise); doc-only — zero
+      kernel/src, zero ABI rows (P39-R5).
+
+honesty_boundary=
+  Doc lane — status text only. The row lands as a status tail
+  because P39-R1 keeps the normative body verbatim; the tail
+  quotes R-LDD-4 rather than restating it, quotes the 37.2
+  milestone chain rather than paraphrasing it, and classes the
+  proof honestly (TCG/emulated — never silicon).
+
+flags_for_architect=
+  none-blocking: r39-k/r39-hw NOTES.md do not exist yet at
+  39.1 (the phase's parked-leg records land as their lanes
+  produce them); the tail cites the carried r38-k/r38-hw
+  inventory instead of naming a directory that is not there —
+  flagged so later lanes' own records are the link target.
+  Placement call: the doc's adversary classes live in
+  normative prose (never edited); the tail is the doc's only
+  writable convention — if the architect would rather the
+  class ALSO be mirrored into "Adversários potenciais" that
+  is a normative edit and a ruling, not a lane call.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    — clean (warnings only, unchanged from base)
+  host suite: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+    --manifest-path kernel/tests/r01a-host/Cargo.toml
+    — test result: ok. 2515 passed; 0 failed; 19 ignored;
+    0 measured; 0 filtered out (+ 19 doctests) — count held,
+    doc-only lane, zero structural pins needed (no
+    doc-reference required anchoring)
+
+timestamp_end=2026-09-22T13:55Z

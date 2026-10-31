@@ -1,0 +1,132 @@
+TIMESTAMP: 2026-09-30 UTC
+BASE: 961664ac1 (rev/ipc-fase3 head) fused with
+      wave1/integration @149f2e06b — merge 0c3deb4f6 (the tip
+      carried the w11-virtio-blk chain)
+BRANCH: corr/ipc-fase3 (lane ipc-fase3-corr)
+VERDICT: CLOSED — corr-ipc-fase3 lands the corrective leg for
+         review PR #136 (REVISE 0c/0M/2m/1n, impl PR #132
+         @9df7a0b1a). F-IPC3-REV-1 (minor — model fidelity):
+         kernel/tests/ipc-model/src/model.rs `suspend` armed
+         flag_cancelled on a reply-bound wait (`committed =
+         w.committed && !w.reply` stripped the install) where
+         production's pre-existing gate `pending_ipc.is_none() &&
+         reply_thread.is_none()` (kernel/src/sched/scheduler.rs
+         ~3459, F-SCH-REV-1-4, unchanged) refuses it — the model's
+         comment cited the gate but read it backwards. Production
+         is sound; the fix is IN THE MODEL: `committed` now covers
+         `w.reply` (`w.committed || w.reply`) and
+         `directed_reply_discard_on_torn_pairing` resolves
+         WaitState::Erred (production's ipc_reply_lost consume) —
+         never Cancelled, flag_cancelled never armed on the
+         reply-bound waiter. F-IPC3-REV-2 (minor): the reply leg's
+         discard arm in kernel/src/syscall/mod.rs stamped
+         ipc_reply_lost state-blind on every target whose stale
+         pairing named the server — a suspended-then-resumed
+         client exits on the raw frame.rax fallback, keeps
+         reply_thread, and a later reply landed a flag firing on
+         the thread's next unrelated IPC wait. Fixed: the pairing
+         still tears for every matching target
+         (reply_thread = None unconditional across the state
+         split — take_ipc_timeout clears the deadline on exit, so
+         an exited client's deadline is already dead) but the
+         loss wake + deadline disarm arm only inside
+         `tcb.state == ThreadState::Suspended` — the only
+         in-wait discard case (a live BlockedOnReceive target
+         revalidates and delivers above). The model's discard arm
+         carries the same `run == Suspended` gate on
+         flag_reply_lost. F-IPC3-REV-3 (nit): doc drift —
+         docs/tracku/IPC_FASE3.md "13 testes" -> 17 testes (the
+         pin carries 17); docs/adr/IPC-FASE3.md "loom twin do
+         sweep" -> perna loom inalterada (modela fila+commit sem
+         pairing — sem twin do sweep; loom_model.rs untouched).
+         All 4 defect_*_ipc3_rev* pins flip green; ZERO edits to
+         r_rev_ipc_fase3.rs; zero green-pin casualties in the rev
+         file — the Suspended arm keeps the contiguous
+         `reply_thread=None; ipc_reply_lost=true;
+         ipc_deadline=0;` triple that
+         rev_ipc3_promoted_case_eliminated_and_tcb_only pins.
+RE-AIM:   merged-tip census re-derived at corr head — kernel/src =
+          160_153 LoC (248 files — rev head 160_142 +11 from the
+          discard arm's state split + comment block);
+          TRACK-U `| ` rows = 553 (merged head 552 +1 END row);
+          recount:kernel_loc cell still pins 160_265 — stale at
+          rev head too (integrator-owned drift, classified not
+          chased). kernel/src/syscall/mod.rs +14/-3;
+          kernel/tests/ipc-model/src/model.rs +26/-13; docs ×2.
+EXPECTED-RED (classified, not chased):
+          * r_corr_ipc_fase0::corr_f2_suspended_reply_waiter_cancels
+            asserts the revoked model shape — `flag_cancelled`
+            armed on a suspended reply-bound caller and
+            WaitState::Cancelled on consume. F-IPC3-REV-1's fix
+            revokes exactly that shape (production never armed it);
+            the wait now resolves via the reply-loss wake
+            (Erred). Red BY DESIGN — semantics revoked, not
+            re-aimed (sibling-family casualty, named per the
+            corr-ipc-fase2 precedent).
+          * r_rev_ipc_fase3::tracker_census_and_bookkeeping
+            asserts TRACK-U census `rows, 546` — the corr row's
+            +1 (552->553 at merged head) drifts the literal
+            (sibling census drift, integrator-owned).
+          * r_ipc_fase3::bookkeeping_lane_row_docs_sidecar_and_
+            sorted_inserts asserts `lib.trim_end().ends_with(
+            "pub mod r_ipc_fase3;")` — red since the rev head
+            landed its own END decl; stays red under this decl
+            (conventional expected-red once a successor lands).
+          * recount:kernel_loc/r_succ_table_corr::kernel_loc_cell_
+            live asserts 160_265 vs live 160_153 — pre-existing
+            at rev head (160_142) too; integrator-owned.
+          * the whole pre-existing drift class — every other red
+            in the suite tail is an already-classified
+            expected-red (census literals, revoked reply-narrowing
+            shapes from the impl lane's rights-verbatim decision,
+            TEST_LOCK poison cascades).
+GATES:    cd / && RUST_MIN_STACK=16777216 cargo test
+          --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+          bash tools/check-abi-freeze.sh
+          cargo check -p veridian-kernel --target x86_64-unknown-none
+          cd /tmp && cargo test --manifest-path
+          /home/ubuntu/repos/veridian-os/kernel/tests/ipc-model/Cargo.toml
+          cd /tmp && RUSTFLAGS="--cfg loom" cargo test
+          --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/ipc-model/Cargo.toml --features loom
+
+== gate 1: host suite ==
+$ cd / && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 7495 passed; 454 failed; 19 ignored; 0 measured;
+0 filtered out — green modulo the classified expected-reds above;
+the four defect_*_ipc3_rev* pins flipped green:
+
+  r_rev_ipc_fase3::tests::defect_m_ipc3_rev1_suspend_must_not_cancel_reply_bound_waits ... ok
+  r_rev_ipc_fase3::tests::defect_m_ipc3_rev1_directed_leg_must_resolve_reply_lost ... ok
+  r_rev_ipc_fase3::tests::defect_m_ipc3_rev2_discard_must_not_arm_flag_on_exited_target ... ok
+  r_rev_ipc_fase3::tests::defect_n_ipc3_rev3_doc_count_drift ... ok
+
+  all eight verified-sound rev_ipc3_* legs stay green (zero
+  casualties in the review file); r_corr_ipc_fase3 5/5 green once
+  this sidecar lands.
+
+== gate 2: abi-freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS: all 57 manifest-touching transition(s) since latest gated
+manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen
+provenance verified) — zero wire drift (the fix touches no ABI
+surface).
+
+== gate 3: cargo check ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+exit 0 — E0133 entries are warning-level future-incompat in core,
+not errors.
+
+== gate 4: ipc-model ==
+$ cd /tmp && cargo test --manifest-path
+    /home/ubuntu/repos/veridian-os/kernel/tests/ipc-model/Cargo.toml
+test result: ok. 19 passed; 0 failed; 1 ignored
+$ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path
+    /home/ubuntu/repos/veridian-os/kernel/tests/ipc-model/Cargo.toml \
+    --features loom
+test result: ok. 22 passed; 0 failed; 1 ignored
+(loom leg unchanged — run from a neutral cwd via --manifest-path:
+the repo-root .cargo/config.toml build-std lists only
+core/alloc/compiler_builtins, which conflicts with loom's std
+deps when invoked inside the tree).

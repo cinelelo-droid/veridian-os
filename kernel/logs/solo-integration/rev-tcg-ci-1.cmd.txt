@@ -1,0 +1,68 @@
+TIMESTAMP: 2026-09-28T06:55:00Z
+BASE: 65d073ec (origin/hoplite/parion-f1e092d0 tip at branch-cut; the
+  reviewed tcg-ci merge itself)
+BRANCH: rev/tcg-ci-1
+VERDICT: SOUND — 0c/0M/2m/3n + one external blocker. Hostile
+  mechanism-level review of the merged TCG boot-smoke CI wiring
+  (feat/tcg-ci 75a7a2cd, merge 65d073ec): exit codes propagate, both
+  timeout layers coherent, every-push scope correct, zero silent-skip
+  vectors, four SHA pins + contents:read + zero secrets, script
+  byte-untouched by the merge, committed serial evidence verified
+  (sha256 e80ce841 matches sidecar; vfs:/tmpfs: sole header lines +
+  pm door LIST answer present — "probes-unanswered wedge resolved"
+  holds against the real probe protocol). Findings m-TC1-1 (run dirs
+  inside cached target/ — stale boots pollute the failure artifact
+  glob + cache accretion) and m-TC1-2 (if: failure() does not match a
+  cancelled conclusion — timeout/manual-cancel ships no evidence),
+  n-TC1-1/2/3 (push+PR double-fire & no concurrency, no
+  workflow_dispatch, toolchain comment overclaim). EXTERNAL BLOCKER:
+  every Actions job on the account fails at scheduling (billing —
+  "recent account payments have failed or your spending limit needs to
+  be increased"; observed on runs 36385880565/36386080993/36386558857
+  and equally on host.yml/abi-freeze.yml). The merged gate has never
+  executed a step; CI green is currently unachievable — fail-closed by
+  death, not a defect in the reviewed files. Report of record:
+  docs/audits/REV-TCG-CI-1.md. Zero production bytes.
+
+GATES:
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+     cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+     tail: test result: FAILED. 6573 passed; 2 failed; 19 ignored; 0 measured; 0 filtered out
+     (the ONLY 2 failures are this lane's defect pins asserting the FIX
+     shape on the unfixed tree, per the rev-lane defect-pin convention:
+       r_rev_tcg_ci_1::tests::defect_run_root_not_relocated  (m-TC1-1)
+       r_rev_tcg_ci_1::tests::defect_upload_skipped_on_cancel (m-TC1-2)
+     both panic with their finding text verbatim; all other pins
+     including lane_bookkeeping and the serial-evidence pin pass)
+
+  2. bash tools/check-abi-freeze.sh
+     tail:
+       PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+       PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+       PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.08s
+     cargo check ... --features virtio              tail: Finished in 3.45s
+     cargo check ... --features bringup-self-tests  tail: Finished in 2.48s
+     cargo check ... --features iommu-program       tail: Finished in 3.09s
+     cargo check -p veridian-shared -p shell -p userland_rt -p assistant \
+       -p init -p registry -p bootcheck -p pm --target x86_64-unknown-none
+     tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.29s / 0.19s
+
+  4. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+     cargo test --manifest-path <repo>/crates/veridian-vfs-core/Cargo.toml
+     tail: test result: ok. 1191 passed; 0 failed
+     cargo test --manifest-path <repo>/crates/microtensor-core/Cargo.toml
+     tail: test result: ok. 63 passed; 0 failed
+     cargo test --manifest-path <repo>/crates/microtensor-kv-cache/Cargo.toml
+     tail: test result: ok. 15 passed; 0 failed
+
+  5. LIVE CI STATE (gh api, not a lane gate — the gate cannot execute):
+     tcg-smoke runs 36385880565 (feat/tcg-ci push), 36386080993 +
+     36386558857 (hoplite pushes) all conclude failure in ~3s with zero
+     steps; job annotation verbatim:
+       "The job was not started because recent account payments have
+        failed or your spending limit needs to be increased. Please
+        check the 'Billing & plans' section in your settings"
+     host.yml run 36385702094 identical across all 15 jobs.

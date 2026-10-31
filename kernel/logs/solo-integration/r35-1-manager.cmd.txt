@@ -1,0 +1,94 @@
+r35-1-manager — phase 35.1 lane (p35/1-manager)
+
+timestamp=2026-09-21T17:00Z
+runner=devin (lane 35.1 — manager side)
+base=hoplite/parion-f1e092d0@ca15eda ("phase35: plan ratified — P35-R1..R5 + DQ-35-1..8 dispositions")
+branch=p35/1-manager
+commit=phase35 35.1: live-domain quiesce primitive + held-binding drain (manager side)
+
+fix_shape=
+  kernel/src/iommu/mod.rs:
+    - `clear_domain_contexts(&self, domain) -> Result<usize, IommuError>`
+      — the quarantine sequence's shared inner (assignments iterate the
+      domain's DID → `intel_vtd::quarantine_device_context` CE clear →
+      `intel_vtd::flush_domain`); `let _ = self.domain(domain)?` up front
+      — an absent DID refuses instead of a vacuous Ok(0).
+      `quarantine_domain` is the one-call delegate.
+    - `quiesce_domain_devices(&self, domain) -> Result<usize, IommuError>`
+      [iommu-program; host mirror cfg(all(test,not(iommu-program)))]
+      — the cooperative-quiesce leg: the same clear_domain_contexts run
+      (transient posture — assignments KEEP naming the domain; detach
+      still resolves them), `[P35-QUIESCE] did={} cleared={}`.
+      One parameterization, not a second sequence (P35-R2: the leg
+      proves out → Ok(cleared); the door's Quiesced+containment_confirmed
+      write is 35.2's).
+    - `drain_held_binding(&mut self, bdf, expected_did, space: &mut
+      CapabilitySpace) -> Result<(), IommuError>` [iommu-program; host
+      mirror without `space`]
+      — the release lattice's live arm. Leg order: release's gate prefix
+      verbatim (absent→DomainNotFound; already-blocked→Ok; foreign live
+      DID→PermissionDenied) → liveness pair (armed_notify_for_bdf under
+      one table-lock hold + mappings non-empty) → idle case delegates to
+      release_held_binding → provability gate BEFORE any leg (armed
+      entry without a notify surface, or a build without the
+      virtio+pci-program probe machinery → UnsafeToEnable,
+      side-effect-free) → disarm handshake (queue_armed cleared +
+      iommu_domain stamp cut in one hold) → revoke_domain_mappings →
+      fault-probe (notify_queue doorbell → 4M-iter
+      nonzero_fault_snapshot poll → drain_faults — the revoke_device
+      shape) → shared detach_and_deprogram tail ALWAYS runs (probe
+      failure still lands the device blocked — denied-but-intact — then
+      HardwareTimeout). `space` is threaded through the caller so the
+      closing drain_faults pass runs under the door's CAP_SPACE hold —
+      SMOKE_MANAGER is never re-taken under it.
+    - manager-held method forms `revoke_domain_mappings` /
+      `drain_faults` / `nonzero_fault_snapshot` (the free fns delegate
+      under SMOKE_MANAGER — the flush_iotlb_domain precedent).
+      Journals [P35-QUIESCE] / [P35-DRAIN] / [P35-PROBE] /
+      [P35-DRAIN-FAIL] (n-34-3 shape — "[P35-DRAIN-FAIL]" never collides
+      with the runner's '[P35-DRAIN]' count).
+  kernel/src/virtio/handoff.rs:
+    - `armed_notify_for_bdf(bdf) -> Option<(u64, Option<u64>)>` —
+      single-lock liveness read: bar + notify surface only while
+      active-and-armed.
+    - `disarm_queue_for_bdf(bdf) -> bool` — the second queue_armed
+      writer; clears queue_armed + iommu_domain on active-and-armed
+      entries only.
+  kernel/tests/r01a-host:
+    - r35_1.rs +12 pins (fixtures provisioned_held_binding/armed_entry;
+      ECAM-shadow devices, real VIRTIO_DEVICES table).
+    - Anchor maintenance on the clear_domain_contexts refactor:
+      r25_13b + r26_9 re-pointed at the shared inner (the sequence the
+      pins assert is unchanged; quarantine_domain delegates).
+
+pins=r35_1: 12
+  quiesce transient (state GuestCandidate, assignment kept) / absent-DID
+  refusal / Intel-only bookkeeping count / one-parameterization source
+  pin / armed+mapped drain e2e (drain → release → re-attach legal) /
+  mapped-without-armed / idle→release delegate / unarmable-consumer
+  UnsafeToEnable (P34-R2 shape) / gate-prefix equivalence live /
+  leg-order + failure shape on source / disarm writer semantics /
+  AMD-Vi bookkeeping-only arm.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+      EXIT:0
+  cargo check -p veridian-kernel --features iommu-program --target x86_64-unknown-none
+      EXIT:0
+  cargo check -p veridian-kernel --features iommu-program,virtio --target x86_64-unknown-none
+      EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server --features r02b-i1-logical-topology,pci-program,iommu-program-confirm --target x86_64-unknown-none
+      EXIT:0
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+      EXIT:0 — 2179 passed / 0 failed / 19 ignored (+19 doctests)
+      baseline 2167 → +12 r35_1 pins; suite never decreased.
+
+note=
+  Scope held: kernel/src/iommu/ + virtio/handoff.rs only (host-harness
+  files under kernel/tests/r01a-host/ per the pin convention; anchor
+  maintenance r25_13b/r26_9 documented above). No door wiring —
+  kernel_quiesce_dma_domain_unlocked untouched; the Quiesced state +
+  containment_confirmed writes are 35.2's cap/space.rs leg. No TCG —
+  the claim→attach→quiesce→detach arc is 35.3's runner. No fmt --all,
+  no docs/ring0/ edits. n-34-2 carried: the probe poll is bounded and
+  journaled observed — never claimed fenced.
