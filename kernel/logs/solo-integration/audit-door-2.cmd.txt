@@ -1,0 +1,35 @@
+TIMESTAMP: 2026-09-28T02:55Z
+BASE: 06d74a97e93ac1d849591cf0bb76d43635d523fc (origin/hoplite/parion-f1e092d0)
+BRANCH: audit/door-2
+VERDICT: 0 critical / 0 major / 1 minor / 6 latent-or-note — AUDIT-DOOR-2 (docs/audits/AUDIT-DOOR-2.md): F-DOOR2-3 minor (spawn_pull_word class-band sentinel vs contract exact-word; bare 0x77/0x78 proc-name words collide mid-pull — spawn_wait lapses `w`/`x`-named programs forever); latents F-DOOR2-1 (pm v1/v2 ops lack declared-length gates — zero-fill fail-closed), F-DOOR2-2 (NOTIFY_EXIT ungated words[1] — same class), F-DOOR2-4 (registry_srv verbatim-rights Send relay + no scope/member — bootcheck-confined); notes F-DOOR2-5 (zero door-side helper adoption), F-DOOR2-6 (final-ARG ACK shape ambiguity), F-DOOR2-7 (pm_err_tag missing codes 14-16).
+GATES:
+
+=== GATE 1: r01a-host lib suite ===
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 6386 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+=== GATE 2: abi freeze ===
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== GATE 3: cargo checks ===
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.09s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.56s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.82s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.99s
+$ cargo check -p veridian-shared / shell / userland_rt / assistant / init / registry / bootcheck
+    all Finished `dev` profile clean (warnings only: future-incompat core note, init ×1, bootcheck ×2)
+
+=== GATE 4: crate tests ===
+$ cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out (+1 doc-test)
+$ cargo test --manifest-path crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+$ cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out

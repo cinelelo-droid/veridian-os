@@ -1,0 +1,72 @@
+# r40-rev — Phase 40 exit gate: internal adversarial + fidelity review
+# lane: p40/rev off hoplite/parion-f1e092d0 (head 9477093b — 40.1–40.7 merged)
+
+TIMESTAMP: 2026-09-22
+RUNNER: devin (session devin-0e2e8d5c554a46d4b6d806abb6e34804)
+BASE: hoplite/parion-f1e092d0 @ 9477093b
+BRANCH: p40/rev
+COMMITS: phase40 rev: ×1
+SCOPE: PLAN-PHASE40.md row 40-rev verbatim — the phase exit gate
+       (P40-R8): seven audit axes over the merged phase, read-only.
+       Report REVIEW-INTERNAL-PHASE40-2026-09-22.md; verdict SOUND
+       (0c/0M/2m/2n); ONE ledger row at END; this sidecar; r40_rev
+       structural pins ×5. Zero functional edits.
+
+VERDICT: SOUND — every claimed marker reproduced verbatim at
+9477093b. Findings: m-40rev-1 (gate's stated wire-const coverage
+exceeds the manifest's watch set — §7 wire .rs sources + private
+fields inside watched files both gate-blind; D3_OP_LOAD_RANGE
+0x31→0x3F PASS leg reproduced), m-40rev-2 (arm-body semantic drift
+gate-blind; SYS_DMA_MAP rdx/rsi swap :5243 and dropped
+`frame.r15 != 0` :5360 both PASS; abi_gates pins compensate but the
+host suite is not CI-wired), n-40rev-1 (F-40-1-5 → "41.x" and
+F-40-3-1/3 → "amendment-or-fix lane" are directional owners — no
+numbered PLAN-PHASE41 row yet; self-disclosed at 40.7), n-40rev-2
+(F-40-1-5 cited :317, needle at :327 — substance verbatim).
+
+AXIS EVIDENCE (all reproduced, zero failed-to-reproduce):
+1. Census: independent reparse of `match syscall_num`
+   (kernel/src/syscall/mod.rs:144) — 76 arms/78 members incl. `_`
+   (manifest's 75/77 + `_`, same set). 74 implemented
+   {0-66,70,71,73-77}; 3 reserved-typed {67-69} →
+   SYS_ERR_DMA_UNSUPPORTED ~:5352; 3 reserved-unknown {72,78,79} →
+   `u64::MAX` via `_` ~:5473; 0 dead; 2 orphans {39,46} — wrapped but
+   zero out-of-libveridian callers; 2 named-not-consumed {72 A-30-1,
+   67 A-37-1}. Const twins 86 names/80 rows/6 dual-named. set_affinity
+   (38) consumed (init:2066, llm_agent:280) — correctly not orphan.
+2. Freeze: §3 row set = census set exactly; §4 dispositions verbatim;
+   §7 wire claims spot-verified (D3_VFS_MAX_SESSIONS=4, D3_VFS_ERR
+   1-12, KILL 0x79, BUDGET 0x7A, DDENV/INVENTORY v2+magics, ASSIST
+   window [1,2], VB_MAGIC/port 1024, n1 absent); ADR-0010 registers
+   match ipc_reply_recv (R14=out_ptr, fail-close length>1); R0_E1
+   corrections all landed verbatim (:84/:106 band MAX-18, :167
+   dual-gate, :516 +42/43/45, §3.5 unallocated tail).
+3. Wrappers: 84 distinct SYS_* refs → exactly the 74 impl rows;
+   F-40-3-1/2/3/5 all reproduced verbatim (tcb_configure R9
+   inexpressible + private tcb_configure_rdi ~init:525; RSI=0
+   hardwire :540/:555/:795; ipc_send -> () :75; R15=0 all IPC asm).
+4. Guard: manifest regenerates byte-identical (674 lines); self-test
+   all legs both directions; abi-freeze.yml valid YAML, real gate.
+5. Evasion: five adversarial legs in scratch worktree — classified
+   in report §5; two gate-blind classes (m-40rev-1/2), rest
+   acceptable-by-design per DQ-40-4(a)'s recorded bound.
+6. Sign-off: R0.12 CLOSED verbatim RING0_ROADMAP:1015-1030
+   (freeze-effective 31dd2a84); all cited shas resolve (a529ed64,
+   dee99fff, 31dd2a84, dd71a12c, 2b3a5006, 256bbef8, 37660186,
+   9927ce27, 8e48e997); m-38-2 owner real (DQ-41-3 → 41.5).
+7. Reproduction: this file IS the index; zero failed-to-reproduce.
+
+GATES:
+- cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+  kernel/tests/r01a-host/Cargo.toml — 2680 passed / 0 failed /
+  19 ignored + 19 doctests at review open (>=2680 floor met exactly)
+- tools/check-abi-freeze.sh — exits 0 on HEAD before the lane's
+  edits and after (report at repo root — outside every manifest
+  input path; r40_67's END pin already admits a `40-rev` row)
+
+FLAGS FOR THE ARCHITECT: the m-40rev-1/2 corrective shape is one
+guard-hardening row (extend the extractor to §7 wire sources +
+arm-body needles, or CI-wire the host suite) — Phase 41 or later;
+n-40rev-1's two directional carries should be absorbed by name in
+Phase-41's dispositions sweep. REVIEW-INTERNAL-PHASE40-2026-09-22.md
+carries the full axis-by-axis evidence.

@@ -1,0 +1,83 @@
+Phase 14.4 / A4 — §9 teardown machinery inside destroy_cspace
+Runner: Devin CLI, Windows host, nightly-2026-09-02
+Date: 2026-09-09
+
+Commands and results:
+
+1. cargo check -p veridian-kernel
+   Result: finished with warnings only (no errors).
+   Note: verifies cap/space.rs, vm.rs, and production vm-family registry
+         paths compile in the default feature set.
+
+2. cargo check -p veridian-kernel --features hypervisor-common
+   Result: finished with warnings only (no errors).
+   Note: verifies the combined hypervisor-common backend surface compiles
+         and that the r01a-host TLB seam (crate::mm::pmm::tlb::current_cpu_index)
+         matches the production path.
+
+3. cargo check -p veridian-kernel --features hypervisor-vmx
+   Result: finished with warnings only (no errors).
+
+4. cargo check -p veridian-kernel --features hypervisor-svm
+   Result: finished with warnings only (no errors).
+
+5. cargo test --manifest-path <repo>\kernel\tests\r01a-host\Cargo.toml
+   -- --test-threads=1  (from neutral CWD C:\Users\leo1l)
+   Result: 980 passed; 0 failed; 19 ignored; 19 doctests passed.
+   Command: $env:RUST_MIN_STACK='16777216'; cargo test --manifest-path
+       'C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\kernel\tests\r01a-host\Cargo.toml'
+       -- --test-threads=1
+
+   Pre-A4 baseline: 971 passed; A4 added 9 tests (all passed).
+
+   A4 test module: kernel/tests/r01a-host/src/r05_vm_a4.rs.
+   Covered scenarios:
+   - destroy_cspace_refuses_entered_vcpu_and_leaves_latches_clear
+   - destroy_cspace_frees_vm_family_in_rank_order
+   - destroy_cspace_clears_vcpu_table_slot
+   - destroy_cspace_copies_run_cpu_mask_to_gmem
+   - destroy_cspace_quarantines_cross_cpu_vcpu
+   - object_referenced_valid_ignores_revoked_foreign_cap (Vm)
+   - object_referenced_valid_ignores_revoked_foreign_gmem
+   - object_referenced_valid_ignores_revoked_foreign_vcpu
+   - destroy_cspace_invalidates_delegated_vm_cap_and_frees_vm
+
+Key implementation markers:
+- kernel/src/cap/space.rs:
+  - destroy_cspace (≈2070-2220): read-only candidate collection,
+    A3 TCB preflight, §9.4 vCPU park preflight, then slot
+    revocation/clearing, then rank-ordered free.
+  - park_preflight (≈2390-2470): sets vCPU dying latches, refuses on
+    VcpuRunState::Entered, rolls back latches on refusal.
+  - free_vcpu (≈2470-2540): detaches backend, clears vcpu_table, quarantines.
+  - free_vm (≈2540-2600): copies run CPU mask to GuestMemory before VM removal.
+  - free_gmem (≈2600-2650): consumes flush_cpu_mask, attempts backend teardown.
+  - object_referenced_valid (≈2320-2360): counts only CDT-valid caps, used for
+    Vm-family skip decisions (§9.8.3).
+
+- kernel/src/vm.rs:
+  - GuestMemoryObject::flush_cpu_mask / GuestMemoryObject::teardown.
+  - VcpuObject::detach, VcpuObject::record_run_cpu / run_cpu_history.
+  - VcpuRunState::Parked gate and vCPU object lock order
+    (CAP_SPACE -> vcpu-object-lock).
+
+- kernel/src/arch/x86_64/vmx.rs: crate-visible vmclear_instruction,
+  VMCS visibility used by the vCPU detach path.
+
+- kernel/tests/r01a-host/src/lib.rs: r05_vm_a4 module registration,
+  PMM/TLB test seams.
+
+- kernel/tests/r01a-host/src/r05_vm_a4.rs: 9 A4 teardown tests covering
+  the §9.7 failure surface, rank-ordered §9.3 frees, and §9.8.3
+  delegation-scoped revocation semantics.
+
+Notes:
+- A4 reordered destroy_cspace so that the §9.4 park preflight runs
+  before any slot is cleared or object is freed.  If preflight refuses,
+  the CSpace is unmodified (no slots cleared, no latches left set),
+  allowing a clean caller retry after Vcpu::pause.
+- The host test suite added a `cptr_in_root` helper and uses temporary
+  CNode-cap insertion/removal to construct delegated caps without making
+  the foreign CNode a subtree of the destroyed CSpace.  This lets the
+  tests verify §9.8.1/§9.8.3 revocation behavior without depending on
+  cross-CSpace destroy ordering.

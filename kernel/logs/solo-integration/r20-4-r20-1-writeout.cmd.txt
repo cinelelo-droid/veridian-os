@@ -1,0 +1,55 @@
+PHASE 20.4 — Ruling R-20-1 write-out (reclaim execution context)
+================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 40c4503 (20.3 tip).
+
+TASK (PLAN-PHASE20.md step 20.4)
+================================
+Write Ruling R-20-1 into the design documents:
+- `docs/ring0/R0_6_IOMMU_DESIGN.md` §3.2.1 addendum: dedicated kernel
+  reclaim thread (IF=1, non-IRQ, owns the unlocked quiesce body);
+  caller-side drain = claim + enqueue; revalidation re-observes
+  generation-exactly; rejected alternatives recorded; implementation
+  DEFERRED to the phase that enables `iommu-program`.
+- `DESIGN-PROPOSAL-FOUNDATION-REPAIR.md` §7 G-19-1 row update.
+
+WHAT CHANGED
+============
+`R0_6_IOMMU_DESIGN.md` — new block "3.2.1 Addendum R-20-1 — reclaim
+execution context model (Phase-20 ruling, 2026-09-12)":
+- Ratified: dedicated kernel reclaim thread — kernel-owned context,
+  scheduled like a TCB, owns the unlocked quiesce body.
+- Caller-side drains keep claim + enqueue only (PENDING_RECLAIM under
+  CAP_SPACE; never run the body).
+- Reclaim thread runs IF=1 non-IRQ — the legal context for the hardware
+  body (DTE/context re-point, domain-scoped IOTLB flush, bounded
+  completion poll).
+- Revalidation stays generation-exact (same slot_matches_handle
+  discipline as REV-06; stale generation = no-op).
+- Software-only body remains legal in today's opportunistic drain
+  context — nothing forces the thread to exist before hardware work.
+- Rejected (recorded): (a) blocking bounded poll in syscall context —
+  syscall entry is IF=0 (SF_MASK) and enabling IF mid-syscall is
+  unsafe; (b) a softirq layer for a single consumer — none exists,
+  unjustified; (c) polling under CAP_SPACE — forbidden verbatim by
+  §3.2.
+- Status: design ratified; implementation DEFERRED to `iommu-program`.
+
+`DESIGN-PROPOSAL-FOUNDATION-REPAIR.md` §7:
+- §7.2 A-19-1 row: the deferred-hardware note now names R-20-1 (was:
+  "behind open item G-19-1").
+- §7.3 G-19-1 row: now records the R-20-1 ruling + deferred status.
+- §7.3 G-19-2 and C2-N1 rows annotated with their Phase-20.2/20.3
+  dispositions (they were listed as open at Phase-19 close; leaving
+  them unmarked would misrepresent the ledger).
+
+VERIFICATION
+============
+- Documentation-only step: no code touched.
+- The R-20-1 ruling text mirrors PLAN-PHASE20.md "20.0 Architect
+  rulings" verbatim in substance; no new claims introduced.
+- No `cargo fmt --all`.
+
+EVIDENCE CLASS: documentation only (ruling write-out).
