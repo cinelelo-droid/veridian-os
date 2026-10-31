@@ -1,0 +1,38 @@
+BASE: origin/wave1/integration @ 3b937ca3
+BRANCH: rev/w5-sharedframe-protect-leaf
+LANE: hostile review of w5-sharedframe-protect-leaf (feat head bd0b81da, PR #69 -> wave1/integration); read-only on production + lane files; artifacts: docs/reviews/REVIEW_W5_SHAREDFRAME_PROTECT_LEAF.md, kernel/tests/r01a-host/src/r_rev_w5_sharedframe_protect_leaf.rs (+pub mod END decl, sorted MODS/ROWS), this TRACK-U END row, this sidecar.
+VERDICT: REVISE — 0c/0M/0m/2n
+FINDINGS:
+  F-W5PL-REV-1 (n): docs/ring0/R0_14_TCB_STATEMENT.md appended head-total row reads | **total** | **247** | **153,345** | with re-aim note "153,318 -> 153,345 (+27)". Delta honest (+27 space.rs) but carried on w4-sharedframe-1gib's stale chain (153,135 -> 153,318 missed w4-scheduler-mutex-leak's +37). §1 convention `find kernel/src -name '*.rs' -exec cat {} + | wc -l` re-derived live at this head = 153,382; the row is -37 stale. Pin: defect_n_w5pl_rev1_r0_14_head_total_stale (expected-red).
+  F-W5PL-REV-2 (n): host-model reprotect_page_expect (lib.rs ~1106-1132) computes `leaf` correctly (PDPT-gigantic then PD-huge, production order) but the select arm prefers exact `TRANSLATIONS[root][virt]` FIRST (`Some(p) => .., None => match leaf`), contradicting its own comment "production's walk meets the leaf entry first". Unreachable via served doors — production cannot express exact+leaf coexisting at one vaddr (a slot is a leaf or a pointer, never both) — model-fidelity nit. Pin: defect_n_w5pl_rev2_model_exact_before_leaf (expected-red).
+SCOPE (attacks (a)-(f), all re-derived at source + re-executed on host model):
+  (a) coverage selection: window-bounds gate precedes the walk; half-open sealed interval m.gpa <= gpa && gpa - m.gpa < leaf_pages·4096; boundary exclusive. No wrong-install path (same-vspace overlap PTE-impossible); every covering cross-vspace install is in scope. Mixed-state attack re-executed: leaf install in V1 + interval-table rebuild + 4KiB install over the SAME window gpa in V2 -> naming that gpa selects BOTH, count=2, leaf wholesale + page exact. Verified honest.
+  (b) wholesale leaf demote: reprotect_page_expect meets PDPT-PS leaf before PD-PS before PT; phys-match vs expected (frame leaf base); HUGE_PAGE re-armed; single &[virt] Protect shootdown = leaf-correct per invlpg semantics. No phantom 4KiB PTE. Multi-vspace 1GiB demote count=2 re-executed.
+  (c) post-protect lifecycle: unmap sweeps leaf + both records + leaf-base flag row wholesale; widening refuses BEFORE any PTE write; wedged leg commits reflag + marks pending (idempotent); retry ACK clears mark, pair keeps demoted word; destroyed-owner drop is leaf-granular. All re-executed.
+  (d) page-exact collapse: derive gates gpa_base&0xFFF==0 so leaf_pages==1 makes coverage == equality; all A-D1-4 refusal classes preserved (unaligned/out-of-window/no-installs/widening/EXEC/unknown-bit/leaf-bit-echo/wrong-cap/RO-cap) — re-executed.
+  (e) record consistency: update_shared_install_flags exact-tuple rewrites both records (pending bit recomputed first); drop_shared_install_records drops pair + domain row generation-exact; half-miss reported not committed.
+  (f) zero wire drift: git diff origin/wave1/integration...HEAD over shared/, libveridian/, kernel/src/syscall/, conformance/, ABI-FREEZE-1.0.md is EMPTY; row-78 twins + doc text byte-identical; no A-D1-7; check-abi-freeze PASS.
+  Census re-aims: every Re-aim(w5-sharedframe-protect-leaf) cell verified vs live truth — kernel/src 153_382, space.rs 12_974, cap/ 14_813, files 247, unsafe 599, asm! 141, TRACK-U rows 483->484 — all true EXCEPT F-W5PL-REV-1.
+GATES:
+  host suite at rev head: 7180 passed / 66 failed / 19 ignored.
+    Of 66 failures: 62 batched lane-head drift cells (TRACK-U `| `-row census 485 vs pinned 484 across prior lanes + r_evid_corr slicer census 28 vs 27 — expected review-lane drift, not re-aimed per convention), 1 END-reaching cell-check without an admit hatch (r_rev_w4_vcpu_sregs_live_write::review_bookkeeping — its last_row cell assert predates this END row, expected), 2 my expected-red defect pins (F-W5PL-REV-1/2 stay red until corr), 1 my evidence_and_bookkeeping (green — re-run at rev head after this sidecar existed: 8 passed / 2 failed, both expected-red defect pins).
+  bash tools/check-abi-freeze.sh: PASS (3/3)
+  cargo check -p veridian-kernel --target x86_64-unknown-none: Finished clean (545 preexisting warnings)
+  CI: billing-blocked; local gates only.
+--- verbatim tails ---
+$ RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib r_rev_w5_sharedframe_protect_leaf
+test result: FAILED. 8 passed; 2 failed; 0 ignored; 0 measured; 7255 filtered out; finished in 0.04s
+  failures: r_rev_w5_sharedframe_protect_leaf::tests::defect_n_w5pl_rev1_r0_14_head_total_stale
+            r_rev_w5_sharedframe_protect_leaf::tests::defect_n_w5pl_rev2_model_exact_before_leaf
+            (both expected-red defect pins — red until corr/w5-sharedframe-protect-leaf)
+
+$ (full suite) cargo test --lib
+test result: FAILED. 7180 passed; 66 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.28s
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ d41f0881908d) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit d41f0881908d — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+$ git diff origin/wave1/integration...HEAD -- shared/ libveridian/ kernel/src/syscall/ conformance/ docs/ring0/ABI-FREEZE-1.0.md | wc -l
+0

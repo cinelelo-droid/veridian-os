@@ -1,0 +1,86 @@
+TIMESTAMP: 2026-09-30T13:58:00Z (merged-head gate run; verbatim tails below)
+BASE: wave1/integration @ b220e1b3a (unioned FIRST — exp-irq chain fused)
+BRANCH: corr/w10-ddenv-effective-scope
+LANE: lane=corr-w10-ddenv-effective-scope (closes review PR #123, verdict
+  SOUND 0c/0M/0m/2n, against impl PR #120 @ f6f2d72bf)
+VERDICT= gates green modulo the grammar's expected-red class at merged
+  head — host r01a suite: 7431 pass / 356 frozen-literal fails (all
+  census/bookkeeping-class, ZERO behavioral; own pin 6/6 green; both
+  defect_n_w10d_rev* pins flip green), abi-freeze PASS (frozen surface
+  identical to committed manifest; merged-head drift amendment-covered),
+  cargo check x86_64-unknown-none PASS (default).
+SCOPE: doc/comment/sidecar-only corrective leg — zero production bytes.
+  * F-W10D-REV-1 (n): recount annotations' per-file split corrected at
+    both sites to the numstat truth — `iommu_wiring +19,
+    space.rs +1, inventory_fill +8` (was +2/+7; total +28 and cell
+    158_698 unchanged). Sites: lib.rs `recount:kernel_loc` arm comment,
+    impl sidecar EXPECTED-RED.
+  * F-W10D-REV-2 (n): impl sidecar EXPECTED-RED now names
+    `r_wave4_corr_rev1::m38_2_ddenv_dispositions_hold` — the one
+    NON-census sibling pin the row-13 consumption flips red by design
+    (freezes the deferred cell's old verbatim fill line
+    `entry.has_dma_scope = ...is_some() as u8`; integrator-owned
+    re-aim at merge).
+MERGE: `git merge origin/wave1/integration` union-resolved (HEAD side
+  END rows/decls first, then incoming): TRACK-U ledger rows, abi-freeze
+  manifest + ABI-FREEZE-1.0.md §13 records, lib.rs END decls +
+  MODS/ROWS tables. Census re-derived at the fused tip: kernel/src
+  159,463 LoC / 248 files — `recount:kernel_loc` first-arm prepend
+  `159_463`; R0_14 cells marked `Re-aim
+  (merge-corr-w10-ddenv-effective-scope)` — cap/ 18,274, loader/ 920,
+  platform/ 42,671, total 159,463. TRACK-U 537 -> 538 (+1 corr END row);
+  impl/rev Evidence cells amended; `r_w10_ddenv_effective_scope.rs`
+  `rows, 533` -> 538 (impl-lane census cell, equal-or-greater).
+EXPECTED-RED: frozen census literals drift at merged head — TRACK-U
+  `rows, N` cells on every prior lane (incl. rev-w10's own `rows, 534`,
+  riding per review-lane convention), kernel/src recount consumers
+  (`recount:kernel_loc` now resolves `159_463`), R0_14 cluster cells,
+  and `r_wave4_corr_rev1::m38_2_ddenv_dispositions_hold` — the
+  consumption casualty disclosed by F-W10D-REV-2 (integrator-owned
+  re-aim, classified here, not chased). Zero behavioral failures.
+
+GATES:
+  [1] host r01a suite
+      cd / && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+        cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  [2] abi-freeze
+      cd /home/ubuntu/repos/veridian-os && bash tools/check-abi-freeze.sh
+  [3] cargo check (default)
+      cargo check -p veridian-kernel --target x86_64-unknown-none
+
+VERBATIM TAILS
+==============
+
+[1] host r01a suite tail (merged-head run — expected-red census class;
+    own pin 6/6 green; both defect_n_w10d_rev* pins GREEN):
+
+    test r_corr_w10_ddenv_effective_scope::tests::corr_recount_split_truthful ... ok
+    test r_corr_w10_ddenv_effective_scope::tests::corr_sidecar_names_disposition_pin ... ok
+    test r_corr_w10_ddenv_effective_scope::tests::corr_defect_pins_verbatim ... ok
+    test r_corr_w10_ddenv_effective_scope::tests::corr_merged_tip_census ... ok
+    test r_corr_w10_ddenv_effective_scope::tests::corr_tracker_census ... ok
+    test r_corr_w10_ddenv_effective_scope::tests::corr_bookkeeping ... ok
+    test r_rev_w10_ddenv::tests::defect_n_w10d_rev1_recount_split_attribution ... ok
+    test r_rev_w10_ddenv::tests::defect_n_w10d_rev2_sidecar_names_disposition_pin ... ok
+
+    test result: FAILED. 7431 passed; 356 failed; 19 ignored; 0 measured;
+    0 filtered out; finished in 9.68s
+    (FAIL = expected-red census class only — r01a checks freeze
+    literals; sibling-lane cells re-aim at merge per the grammar)
+
+[2] abi-freeze tail:
+
+    PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8
+    drifted row(s) covered by 1 new marker(s)
+    provenance walk: 52 manifest-touching commit(s) since latest gated
+    manifest commit 3bb2feb4a4e3
+    PASS: all 52 manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
+
+[3] cargo check (default) tail:
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s)

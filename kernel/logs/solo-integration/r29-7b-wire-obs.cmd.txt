@@ -1,0 +1,62 @@
+# r29-7b — phase 29, corrective step 29.7b: F-29-02 vacuous door-wire
+# assertions + unobserved payload (corrective lane)
+#
+# Tasking: REVIEW-INTERNAL-PHASE29-2026-09-20.md F-29-02 (minor) —
+# blk-tcg-client case assertions at main.rs:205-251 were
+# client-synthesized (chunk offsets/pad/terminator echo/post-terminal
+# quiet are synthesized inside DoorLink — the wire can never show
+# them), and load cases never checked the received payload. Fix per
+# P29-R4: mark unobservable cells honestly; check payload where the
+# wire can observe; re-pin expected/native-tcg.txt; re-run TCG
+# intremap 0 AND 1.
+#
+# Base: p29/f-corrective @ 366f6ed (29.7a). One commit; no PR/merge.
+
+## Mechanism
+
+- conformance/blk/src/link.rs: `Observability` — a 4-field bitmap
+  (chunk_offset, chunk_pad, terminator_payload, post_terminal) plus
+  `ALL`/`DOOR_WIRE` consts; `D3Link::observability()` default = ALL.
+- cases.rs: `Verdict.wire_na` collects `NA_*` bits wherever an
+  `obs.x` gate skips a check; load-success paths run
+  `check_load_content` (expected_image_byte → every byte, else the
+  optional LBA-0 prefix + non-zero body); store-readback keeps its
+  own pattern-equality check.
+- table.rs: verdict lines render `\tn/a-wire:<csv>` when na ≠ 0.
+- blk-tcg-client: `observability() = DOOR_WIRE`,
+  `lba0_prefix = Some(&D1_LBA0_PREFIX)` (VRD1FS\0\0 + file_count=4 +
+  writable_mask=8 — the deterministic D1 header), `expected_image_byte
+  = None` (the D1 file bodies aren't byte-deterministic).
+- blk-conf (host) + tests: `expected_image_byte = Some(image_byte)` —
+  loopback payload checked byte-for-byte.
+- tests.rs: `DoorWireSim` wraps LoopbackProvider in the door-wire
+  shape (one-word reply + per-word pull + stream terminal) at
+  `Observability::DOOR_WIRE`; two new tests pin the n/a cell map and
+  prove a wrong payload FAILs the load cases.
+
+## Evidence
+
+Host loopback (ALL — nothing n/a): `cargo test` 7/0 incl. the two
+door-wire sim tests; `blk-conf` table unchanged 10/10 PASS.
+
+TCG legs (fresh table, re-pinned):
+- tools/run-blk-conf-tcg.sh --intremap 0 --repeat 1 \
+    --run-root kernel/logs/r29-7/intremap-0 →
+  iter1_blkconf_table=DIVERGED (new honest cells vs stale pin) →
+  re-pinned expected/native-tcg.txt →
+  re-run: iter1_blkconf_table=pinned_match, verdict=PASS,
+  order_pairs=all_honored, chains ARBVCP.
+- tools/run-blk-conf-tcg.sh --intremap 1 --repeat 1 \
+    --run-root kernel/logs/r29-7/intremap-1 →
+  iter1_blkconf_table=pinned_match, verdict=PASS, chains ARBVCP.
+
+Both postures: 10/10 PASS, load cells carry
+`n/a-wire:chunk-offset,chunk-pad,term-payload,post-term`, ERR cells
+carry `n/a-wire:term-payload,post-term`; no-hello/hello unchanged.
+The load cases passing proves the D1 LBA-0 prefix + non-zero-body
+content check held on the real device.
+
+Known pre-existing artifact (unchanged from 29.2 legs): every boot
+ends with the smp.rs:2328 UnknownLogicalId panic ~after verdict=PASS
+prints (AI-DAEMON migration under -smp 1) → iter exit=124; identical
+in r29-2/intremap-{0,1} baselines (exit_status=0 overall).

@@ -1,0 +1,283 @@
+timestamp_start=2026-09-24T08:52:00+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=5400
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u23.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u23.com1.in, guest TX drained from kernel/logs/solo-integration/u23.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help (control-flow rows listed), mounts, ls — the assistant's T20 namespace legs fail closed on foreign tmpfs files, so every tmpfs write below gates on '[ASSIST] serving door=97'; fixtures (echo legs build tmp:k1/tmp:k2/tmp:k3 — the -f/-e/-d operands + the while countdown's rm targets; foreign footprint <=3 entries); test/[ op coverage (-eq + &&/|| gating -> v-eq1/v-eq0, -f/-d/-e on tmpfs -> v-isfile/v-negf/v-nodir/v-exist/v-absnt, -n/-z -> v-nyes/v-zyes, =/!= -> v-seq/v-sne, -gt/-lt/-ge/-le/-ne -> v-gt/v-lt/v-ge/v-le/v-neq, 'test: bad integer' -> v-badint, 'test: err malformed' -> v-malx, 'test ! -f' -> v-negok, -a/-o -> v-and2/v-or2, '[: missing ]' -> v-missbr, skip -> 'chain skip echo never-eq'); if legs (then/else/none arms -> if-yes/if-else, &&-compound cond -> if-multi, piped cond -> pipe-cond, chained if feeding && -> chain-if + post-if, $? rule -> ifst-1/ifok-0, 'chain skip echo after-fi' on the no-else arm); for legs (multi-word + $NAME splice -> a/b/c + iter-p/iter-q, set-built list -> got-r/got-s, break/continue mid-list, quoted words split -> qq-a/qq-b/qq-c, body pipe 'echo $x | grep $x' -> m/n, empty-list no-dispatch 'ctrl=for words=0', post-loop keeps-lastw; refusals 'for: missing in'/'missing do'/'missing done'/'malformed name'/'too many words'); while legs (file-delete countdown -> deleted tmp:k1/tmp:k2 + gone1, continue loop, break loop, zero-iter + wst-1, 'while true' -> 'while: iteration cap' at iter 65 with 64 'while iter=' markers + 64 spin rows); grammar refusals BEFORE dispatch ('if: missing then'/'missing fi'/'missing cond'/'too deep'/'empty list'/'err malformed', 'while: missing do'/'missing cond'/'missing done'/'err malformed', delimiters 'then: err malformed'/'do: err malformed'/'fi: err malformed'/'done: err malformed', strays 'then: stray'/'else: stray'/'fi: stray'/'done: stray'/'in: stray', 'break: not in a loop'/'continue: not in a loop'); honesty edges (control verbs in a '|' stage -> 'pipe: err unsupported' + 'pipe refused verb=if'/'=test'/'=break', '(if' -> 'unknown command: (if'); cleanup 'du tmp:' + quit -> '[SHELL] parked'
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 08:52:00 up  3:15,  0 users,  load average: 0.36, 0.83, 0.96
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u23.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u23-esp -drive file=/tmp/u23-disks/u23_d1.150263.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u23.pFm17g.fd -display none
+note=TCG emulated-evidence for Track U.23 — shell control flow: 'test'/'[' status-only predicate (verbs -f/-d/-e via fs_stat_typed, -z/-n, =/!=, -eq..-ge i64, ! unary, -a/-o, '[: missing ]', 'test: bad integer'/'err malformed'/'too many words'/'unsupported'), if/for/while constructs census-parsed BEFORE dispatch (delimiters ; -joined, one nesting level '<kw>: too deep', conditions are whole segment ranges), FOR_MAX_WORDS=32 / WHILE_MAX_ITER=64 / TEST_WORDS_MAX=32 bounds as typed refusals, break/continue 'not in a loop' outside a loop, $? = last-executed command; all client-side over existing D3 ops — zero wire changes, no 0x4B minted, R-U-4 intact; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@564 -> [CONSOLE] irq4 fired@918
+iter1_order_pair_ok=[CONSOLE] close ack@925 -> [SHELL] console hello ack ver=1@927
+iter1_order_pair_ok=[SHELL] prompt up@930 -> [SHELL] cmd=help@939
+iter1_order_pair_ok=[D3] blk provider registered@474 -> [VFS] blk provider endpoint ok@572
+iter1_order_pair_ok=[D3] vfs registered@765 -> [ASSIST] WGT_OPEN name=model.gguf@768
+iter1_order_pair_ok=[SPAWN] door thread armed@590 -> [SPAWN] registered as pm@613
+iter1_order_pair_ok=[TMPFS] serving door=97@579 -> [SHELL] cmd=help@939
+iter1_order_pair_ok=[TMPFS] tmpfs registered@578 -> [SHELL] cmd=echo@1198
+iter1_order_pair_ok=[ASSIST] serving door=97@1177 -> wrote 3 bytes to tmp:k1@1200
+iter1_order_pair_ok=wrote 3 bytes to tmp:k1@1200 -> [SHELL] cmd=test@1285
+iter1_order_pair_ok=[SHELL] cmd=test@1285 -> [SHELL] test ok@1286
+iter1_order_pair_ok=[SHELL] test ok@1286 -> v-eq1@1288
+iter1_order_pair_ok=v-eq1@1288 -> [SHELL] test fail@1320
+iter1_order_pair_ok=[SHELL] test fail@1320 -> v-eq0@1322
+iter1_order_pair_ok=v-eq0@1322 -> [SHELL] cmd=[@1357
+iter1_order_pair_ok=[SHELL] cmd=[@1357 -> v-isfile@1362
+iter1_order_pair_ok=v-isfile@1362 -> v-negf@1402
+iter1_order_pair_ok=v-negf@1402 -> v-nodir@1441
+iter1_order_pair_ok=v-nodir@1441 -> v-exist@1480
+iter1_order_pair_ok=v-exist@1480 -> v-absnt@1520
+iter1_order_pair_ok=v-absnt@1520 -> v-nyes@1553
+iter1_order_pair_ok=v-nyes@1553 -> v-zyes@1592
+iter1_order_pair_ok=v-zyes@1592 -> v-seq@1624
+iter1_order_pair_ok=v-seq@1624 -> v-sne@1657
+iter1_order_pair_ok=v-sne@1657 -> v-gt@1690
+iter1_order_pair_ok=v-gt@1690 -> v-lt@1723
+iter1_order_pair_ok=v-lt@1723 -> v-ge@1756
+iter1_order_pair_ok=v-ge@1756 -> v-le@1789
+iter1_order_pair_ok=v-le@1789 -> v-neq@1823
+iter1_order_pair_ok=v-neq@1823 -> test: bad integer@1860
+iter1_order_pair_ok=test: bad integer@1860 -> v-badint@1862
+iter1_order_pair_ok=v-badint@1862 -> test: err malformed@1901
+iter1_order_pair_ok=test: err malformed@1901 -> v-malx@1903
+iter1_order_pair_ok=v-malx@1903 -> v-negok@1945
+iter1_order_pair_ok=v-negok@1945 -> v-and2@1999
+iter1_order_pair_ok=v-and2@1999 -> v-or2@2053
+iter1_order_pair_ok=v-or2@2053 -> [: missing ]@2087
+iter1_order_pair_ok=[: missing ]@2087 -> v-missbr@2089
+iter1_order_pair_ok=v-missbr@2089 -> chain skip echo never-eq@2125
+iter1_order_pair_ok=chain skip echo never-eq@2125 -> [SHELL] if take=then@2169
+iter1_order_pair_ok=[SHELL] if take=then@2169 -> if-yes@2171
+iter1_order_pair_ok=if-yes@2171 -> [SHELL] if take=else@2234
+iter1_order_pair_ok=[SHELL] if take=else@2234 -> if-else@2236
+iter1_order_pair_ok=if-else@2236 -> if-multi@2293
+iter1_order_pair_ok=if-multi@2293 -> pipe-cond@2350
+iter1_order_pair_ok=pipe-cond@2350 -> iffile@2400
+iter1_order_pair_ok=iffile@2400 -> chain-if@2481
+iter1_order_pair_ok=chain-if@2481 -> post-if@2483
+iter1_order_pair_ok=post-if@2483 -> [SHELL] if take=none@2536
+iter1_order_pair_ok=[SHELL] if take=none@2536 -> chain skip echo after-fi@2537
+iter1_order_pair_ok=chain skip echo after-fi@2537 -> ifst-1@2584
+iter1_order_pair_ok=ifst-1@2584 -> ifok-0@2629
+iter1_order_pair_ok=ifok-0@2629 -> [SHELL] ctrl=for words=@2666
+iter1_order_pair_ok=[SHELL] ctrl=for words=@2666 -> [SHELL] for var=x@2667
+iter1_order_pair_ok=[SHELL] for var=x@2667 -> iter-p@2718
+iter1_order_pair_ok=iter-p@2718 -> iter-q@2721
+iter1_order_pair_ok=iter-q@2721 -> [SHELL] cmd=set@2735
+iter1_order_pair_ok=[SHELL] cmd=set@2735 -> got-r@2777
+iter1_order_pair_ok=got-r@2777 -> got-s@2780
+iter1_order_pair_ok=got-s@2780 -> [SHELL] cmd=break@2851
+iter1_order_pair_ok=[SHELL] cmd=break@2851 -> [SHELL] break@2852
+iter1_order_pair_ok=[SHELL] break@2852 -> [SHELL] cmd=continue@2924
+iter1_order_pair_ok=[SHELL] cmd=continue@2924 -> [SHELL] continue@2925
+iter1_order_pair_ok=[SHELL] continue@2925 -> qq-a@2976
+iter1_order_pair_ok=qq-a@2976 -> qq-b@2979
+iter1_order_pair_ok=qq-b@2979 -> qq-c@2982
+iter1_order_pair_ok=qq-c@2982 -> keeps-lastw@3096
+iter1_order_pair_ok=keeps-lastw@3096 -> [SHELL] ctrl=for words=0@3133
+iter1_order_pair_ok=[SHELL] ctrl=for words=0@3133 -> [SHELL] while iter=@3222
+iter1_order_pair_ok=[SHELL] while iter=@3222 -> deleted tmp:k1@3235
+iter1_order_pair_ok=deleted tmp:k1@3235 -> deleted tmp:k2@3254
+iter1_order_pair_ok=deleted tmp:k2@3254 -> gone1@3302
+iter1_order_pair_ok=gone1@3302 -> deleted tmp:k3@3416
+iter1_order_pair_ok=deleted tmp:k3@3416 -> wst-1@3523
+iter1_order_pair_ok=wst-1@3523 -> spin@3561
+iter1_order_pair_ok=spin@3561 -> while: iteration cap@3814
+iter1_order_pair_ok=while: iteration cap@3814 -> if: missing then@3829
+iter1_order_pair_ok=if: missing then@3829 -> if: missing fi@3854
+iter1_order_pair_ok=if: missing fi@3854 -> if: missing cond@3878
+iter1_order_pair_ok=if: missing cond@3878 -> then: stray@3894
+iter1_order_pair_ok=then: stray@3894 -> fi: stray@3910
+iter1_order_pair_ok=fi: stray@3910 -> else: stray@3952
+iter1_order_pair_ok=else: stray@3952 -> then: err malformed@3979
+iter1_order_pair_ok=then: err malformed@3979 -> if: too deep@4018
+iter1_order_pair_ok=if: too deep@4018 -> while: missing do@4071
+iter1_order_pair_ok=while: missing do@4071 -> while: missing cond@4098
+iter1_order_pair_ok=while: missing cond@4098 -> while: missing done@4125
+iter1_order_pair_ok=while: missing done@4125 -> while: err malformed@4165
+iter1_order_pair_ok=while: err malformed@4165 -> do: err malformed@4199
+iter1_order_pair_ok=do: err malformed@4199 -> done: stray@4208
+iter1_order_pair_ok=done: stray@4208 -> in: stray@4226
+iter1_order_pair_ok=in: stray@4226 -> if: empty list@4248
+iter1_order_pair_ok=if: empty list@4248 -> if: err malformed@4303
+iter1_order_pair_ok=if: err malformed@4303 -> fi: err malformed@4338
+iter1_order_pair_ok=fi: err malformed@4338 -> done: err malformed@4375
+iter1_order_pair_ok=done: err malformed@4375 -> for: missing in@4406
+iter1_order_pair_ok=for: missing in@4406 -> for: malformed name@4439
+iter1_order_pair_ok=for: malformed name@4439 -> for: missing do@4462
+iter1_order_pair_ok=for: missing do@4462 -> for: missing done@4490
+iter1_order_pair_ok=for: missing done@4490 -> for: too many words@4586
+iter1_order_pair_ok=for: too many words@4586 -> break: not in a loop@4597
+iter1_order_pair_ok=break: not in a loop@4597 -> continue: not in a loop@4611
+iter1_order_pair_ok=continue: not in a loop@4611 -> pipe: err unsupported@4632
+iter1_order_pair_ok=pipe refused verb=if@4634 -> pipe refused verb=test@4698
+iter1_order_pair_ok=pipe refused verb=test@4698 -> pipe refused verb=break@4701
+iter1_order_pair_ok=pipe refused verb=break@4701 -> unknown command: (if@4703
+iter1_order_pair_ok=unknown command: (if@4703 -> du tag=tmp:@4719
+iter1_order_pair_ok=du tag=tmp:@4719 -> [SHELL] cmd=quit@4728
+iter1_order_pair_ok=[SHELL] cmd=quit@4728 -> [SHELL] parked@4730
+iter1_order_pairs=all_honored
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=wrote 3 bytes to tmp:k1
+iter1_detail_found=wrote 3 bytes to tmp:k2
+iter1_detail_found=wrote 5 bytes to tmp:k3
+iter1_detail_found=[SHELL] test ok
+iter1_detail_found=[SHELL] test fail
+iter1_detail_found=v-eq1
+iter1_detail_found=v-eq0
+iter1_detail_found=v-isfile
+iter1_detail_found=v-negf
+iter1_detail_found=v-nodir
+iter1_detail_found=v-exist
+iter1_detail_found=v-absnt
+iter1_detail_found=v-nyes
+iter1_detail_found=v-zyes
+iter1_detail_found=v-seq
+iter1_detail_found=v-sne
+iter1_detail_found=v-gt
+iter1_detail_found=v-lt
+iter1_detail_found=v-ge
+iter1_detail_found=v-le
+iter1_detail_found=v-neq
+iter1_detail_found=test: bad integer
+iter1_detail_found=v-badint
+iter1_detail_found=test: err malformed
+iter1_detail_found=v-malx
+iter1_detail_found=v-negok
+iter1_detail_found=v-and2
+iter1_detail_found=v-or2
+iter1_detail_found=[: missing ]
+iter1_detail_found=v-missbr
+iter1_detail_found=chain skip echo never-eq
+iter1_detail_found=[SHELL] if take=then
+iter1_detail_found=[SHELL] if take=else
+iter1_detail_found=[SHELL] if take=none
+iter1_detail_found=if-yes
+iter1_detail_found=if-else
+iter1_detail_found=if-multi
+iter1_detail_found=pipe-cond
+iter1_detail_found=iffile
+iter1_detail_found=chain-if
+iter1_detail_found=post-if
+iter1_detail_found=chain skip echo after-fi
+iter1_detail_found=ifst-1
+iter1_detail_found=ifok-0
+iter1_detail_found=[SHELL] ctrl=for words=
+iter1_detail_found=[SHELL] for var=
+iter1_detail_found=iter-p
+iter1_detail_found=iter-q
+iter1_detail_found=got-r
+iter1_detail_found=got-s
+iter1_detail_found=qq-a
+iter1_detail_found=qq-b
+iter1_detail_found=qq-c
+iter1_detail_found=keeps-lastw
+iter1_detail_missing=neverfor
+iter1_detail_found=[SHELL] while iter=
+iter1_detail_found=deleted tmp:k1
+iter1_detail_found=deleted tmp:k2
+iter1_detail_found=gone1
+iter1_detail_found=deleted tmp:k3
+iter1_detail_missing=wnever
+iter1_detail_missing=cnever
+iter1_detail_missing=bnever
+iter1_detail_missing=never1
+iter1_detail_found=wst-1
+iter1_detail_found=spin
+iter1_detail_found=while: iteration cap
+iter1_detail_found=if: missing then
+iter1_detail_found=if: missing fi
+iter1_detail_found=if: missing cond
+iter1_detail_found=then: stray
+iter1_detail_found=fi: stray
+iter1_detail_found=else: stray
+iter1_detail_found=then: err malformed
+iter1_detail_found=if: too deep
+iter1_detail_found=while: missing do
+iter1_detail_found=while: missing cond
+iter1_detail_found=while: missing done
+iter1_detail_found=while: err malformed
+iter1_detail_found=do: err malformed
+iter1_detail_found=done: stray
+iter1_detail_found=in: stray
+iter1_detail_found=if: empty list
+iter1_detail_found=if: err malformed
+iter1_detail_found=fi: err malformed
+iter1_detail_found=done: err malformed
+iter1_detail_found=for: missing in
+iter1_detail_found=for: malformed name
+iter1_detail_found=for: missing do
+iter1_detail_found=for: missing done
+iter1_detail_found=for: too many words
+iter1_detail_found=break: not in a loop
+iter1_detail_found=continue: not in a loop
+iter1_detail_found=pipe: err unsupported
+iter1_detail_found=pipe refused verb=
+iter1_detail_found=unknown command: (if
+iter1_detail_found=du tag=tmp:
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_test_ok_count=25
+iter1_test_fail_count=13
+iter1_test_cmd_count=34
+iter1_bracket_cmd_count=0
+iter1_if_then_count=6
+iter1_if_else_count=1
+iter1_if_none_count=2
+iter1_for_words_count=9
+iter1_for_var_count=18
+iter1_while_iter_count=72
+iter1_while_cap_count=1
+iter1_spin_count=64
+iter1_break_cmd_count=3
+iter1_continue_cmd_count=3
+iter1_chain_skip_count=7
+iter1_rm_invoke_count=3
+iter1_echo_invoke_count=119
+iter1_refused_count=10
+iter1_missing_then_count=2
+iter1_missing_do_count=4
+iter1_missing_done_count=2
+iter1_stray_count=5
+iter1_malformed_kw_count=7
+iter1_too_deep_count=1
+iter1_not_in_loop_count=3
+iter1_pipe_unsupported_count=3
+iter1_epoch_released_count=3
+iter1_shell_cmd_count=251
+iter1_prompt_count=88
+iter1_rx_byte_count=2664
+iter1_busy_err_count=195
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=0
+iter1_timeout_status=not_timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=b5e6e6a75ba12f6ef0a9b5b96d199a5e9fd272f5d01d9f1a33125f841c74bdff
+timestamp_end=2026-09-24T08:57:24+00:00
+exit_status=0
