@@ -1,0 +1,21 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/portability_contract.rs	2026-07-14 15:52:45.543279300 +0100
++++ kernel/tests/r01a-host/src/pm_tests/portability_contract.rs	2026-08-15 16:50:36.255252500 +0100
+@@ -8,8 +8,8 @@
+     // This is a documentation + audit test.
+     // NodeId now includes GraphId (u32) + slot + generation (u16+u16) = 8 bytes.
+     // usize must never appear in public platform data structures.
+-    use veridian_platform_model::GraphId;
+-    use veridian_platform_model::NodeId;
++    use crate::platform::GraphId;
++    use crate::platform::NodeId;
+     assert_eq!(core::mem::size_of::<NodeId>(), 8); // GraphId(u32) + u16 + u16
+     assert_eq!(core::mem::size_of::<GraphId>(), 4);
+     // Ensure no usize leaked into the identity types
+@@ -18,6 +18,6 @@
+ 
+ #[test]
+ fn node_id_is_copy_and_small() {
+-    use veridian_platform_model::NodeId;
++    use crate::platform::NodeId;
+     assert!(core::mem::size_of::<NodeId>() <= 16);
+ }
