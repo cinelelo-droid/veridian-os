@@ -1,0 +1,122 @@
+# i-rev-2 — internal adversarial + fidelity review of i1-corr2 + a-s1-corr
+# lane: i/rev-2 off hoplite/parion-f1e092d0 (head fb2932bc — both
+#        correctives merged: i1-corr2 via 2cc660d5 = 6fe3d763 + 0ff249a8;
+#        a-s1-corr via 83b3a269 = 4345e681; review-lane discipline:
+#        report + pins + ledger row + sidecar only, never fix;
+#        parallel lanes U14/G14/audit-vfs-1 disjoint)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-5db3ac5f15eb4a35b500ffd94aa6b0b3)
+BASE: hoplite/parion-f1e092d0 @ fb2932bc
+BRANCH: i/rev-2
+COMMITS: i-rev-2: ×1
+SCOPE: docs/audits/REVIEW-INTERNAL-I2-S1-2026-09-23.md (the report —
+       findings C/M/m/n with file:line + repro, per-axis verdicts,
+       dispositions, refusal-path audit, coverage matrix, evidence
+       reproduction, suite honesty, diff hygiene, exit recommendation,
+       carries); kernel/tests/r01a-host/src/r_i_rev2.rs ×12 pins +
+       lib.rs registration; TRACK-U-NATIVE-USERLAND.md `## U-ledger`
+       row at END; this sidecar. Reviewed surfaces (read-only):
+       kernel/src/sched/scheduler.rs, kernel/src/syscall/mod.rs,
+       kernel/src/cap/space.rs, kernel/src/ipc/{endpoint,notification}.rs,
+       kernel/src/sched/mod.rs, kernel/src/component/consumer.rs,
+       init/src/{spawn_door.rs,loader.rs,loader/spawn_pool.rs},
+       shell/src/main.rs, userland_rt/src/{lib.rs,toolcall.rs},
+       shared/src/spawn_contract.rs,
+       kernel/tests/r01a-host/src/{r_i1_corr2,r_i_rev1,r_s1_corr,r_s_audit1}.rs,
+       docs/audits/{REVIEW-INTERNAL-I1-2026-09-23.md,
+       AUDIT-REPORT-INIT-TRACK-1.md,AUDIT-REPORT-SHELL-TRACK-1.md}.
+
+VERDICT: REVISE — 0 critical / 1 major / 1 minor / 3 notes
+       (compact 0c/1M/1m/3n).
+
+AXIS VERDICTS:
+ 1. Lock-order honesty (PENDING_EXIT_VSPACES nests) — SOUND.
+    Bare scoped take at every site (record :3797, release :3811,
+    recorded :3827, reaper :3847/:3876/:3907); the only nest is the
+    three restores inside CORE_QUEUES+THREADS — scheduler→pending
+    one-way, no inverse anywhere (grep-clean).
+ 2. Conditional-restore totality — FINDINGS-FILED (M-I2-1).
+    Writers swept clean (T2 mark, exit mark :1271, ×3 conditionals,
+    zero unconditional-false; epilogue/CREATE-fail/sibling-gate/T8b all
+    share delete_thread). The hole is the premise: the record can be
+    SPECULATIVE — destroy_cspace failure rolls it back (:1264) with the
+    mark (:1271) never landing; a deleter refusing inside the window
+    restores false||true → dying on a live thread (over-mark; the
+    M-I1-1 inverse — live-marked IPC-absent but schedulable,
+    self-perpetuating via was_dying captures).
+ 3. record/pending idx fidelity — FINDINGS-FILED (n-I2-3).
+    (a) empty-marker 0 collides with thread_idx 0 —
+    pending_exit_recorded(0) ≡ true with any free slot (latent);
+    (b) erase→release window leaves a standing record on a freed idx
+    (recycled-occupant spurious restore — in-tree unreachable).
+ 4. Reproducer model fidelity — FINDINGS-FILED (n-I2-2).
+    Machine::process_exit fuses record+mark — no destroy-rollback arm;
+    the model cannot express M-I2-1 (n-I1-4 missing-actor class).
+ 5. release_pending_exit placement — SOUND.
+    Rollback :1264 + erase :3577 + reaper inline consume + post-consume
+    delete; pure exits drain at reap — 8-slot exhaustion via pure
+    exits impossible.
+ 6. Conversion fidelity vs toolcall.rs:841 — FINDINGS-FILED (m-I2-1).
+    All six legs verify (armed wants / usize::MAX can't-know / verdict
+    classes verbatim); the grep `n == 0` arm pre-empting `n < want →
+    io` keeps a narrowed A-S1-1 residual (got==0 fold → `no-match`).
+ 7. pm_next leg — SOUND (NEXT-only delegate, lapse typed, window-
+    independence preserved).
+ 8. A-S1-3 gate coverage — SOUND (all five named arms + run at the
+    28-B member bound = spawn_door's own enforcement; no sixth arm).
+ 9. Refusal totality regression — FINDINGS-FILED (n-I2-1).
+    fs_arm_err prints for lapse+typed-ERR only — off-alphabet request
+    replies are silent where fs_err_show emitted `err err`; zero
+    stranded callers of pm_pull_words/fs_stat.
+10. Evasion hunt + fidelity — SOUND (both ledger rows verify verbatim
+    vs git show except the option-1 premise M-I2-1 refutes — an honest
+    omission, not an evasion; zero failed-to-reproduce).
+
+FINDINGS:
+ M-I2-1 (major) — conditional restore reads a speculative record:
+    refused deleter inside record→destroy-fail→release installs
+    dying=true on a live thread (over-mark; consequence chain verified
+    — push_send refuses re-enqueue, waiter scans skip, notification
+    mirrors, BIND_THREAD re-verify refuses probe binds; schedulable
+    but IPC-absent; heals only via real exit or successful delete).
+    Discharge-owner: the option-1 restore premise (i1-corr3 territory
+    / architect ruling — option space recorded in the report).
+ m-I2-1 (minor) — cmd_grep `n == 0 → break` precedes `n < want → io`;
+    got==0 folds land `no-match` instead of `err io`.
+ n-I2-1 (note) — fs_arm_err silent else on off-alphabet request
+    replies (adversary class; missing marker, not a wrong verdict).
+ n-I2-2 (note) — reproducer fuses record+mark; can't express M-I2-1.
+ n-I2-3 (note) — idx-0/empty-sentinel collision + erase→release
+    standing-record window; both in-tree unreachable.
+
+CONFORMANT (verified, anchors in the report):
+ - lock order (no inverse nest); .dying-write totality; release
+   totality; in-hold tid re-verify; all six pull_bounded conversions
+   + pm_next; name-cap coverage incl. run's member bound; deletion
+   cleanliness; ledger-row fidelity (verbatim vs git show).
+
+GATES:
+ host suite: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+   --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+   → 3125/0/19 (pre-pins base 3111 + 14 r_i_rev2 pins) — all pass.
+ freeze: tools/check-abi-freeze.sh → PASS (exit 0; lane touches no ABI
+   surface — pins + report + ledger + sidecar only).
+ read-only on reviewed source: VERIFIED (diff = report + pins + lib.rs
+   + ledger row + sidecar only).
+
+EVIDENCE CLASS:
+ TCG-single-CPU cannot express the ≥2-CPU interleavings (M-I2-1's
+ deleter-concurrent-with-current window; same class as M-I1-1) —
+ mechanism-pinned at source; the host model can express it once the
+ reproducer grows the rollback arm (n-I2-2). TCG runs via
+ tools/run-r25-11-tcg.sh only when a lane mutates runtime paths —
+ this lane's diff is review artifacts only, none run.
+
+CARRIES:
+ - TCG-single-CPU bound (standing caveat, unchanged).
+ - exec_cat's can't-know arm silently claims completeness (more=0 on
+   SEEK-fail) where the shell's new arm prints `+? more` — toolcall-
+   layer asymmetry, future corrective sweep.
+ - fs_stat_typed's raw NEXT pulls (len word fs_is_err-checked only —
+   a DONE-aliased len passes as a size; pre-existing, same sweep).

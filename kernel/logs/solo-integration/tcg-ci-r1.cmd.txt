@@ -1,0 +1,75 @@
+TIMESTAMP: 2026-09-28T07:20:00Z
+BASE: c3282cbe (origin/hoplite/parion-f1e092d0 tip at branch-cut; the
+  rev/tcg-ci-1 merge itself)
+BRANCH: corr/tcg-ci-r1
+VERDICT: CLOSED — corrective for REV-TCG-CI-1's 2m+3n against
+  .github/workflows/tcg-smoke.yml.
+  m-TC1-1: run dirs relocated out of the cached target/ tree — the
+    smoke step exports RUN_ROOT: ${{ runner.temp }}/runs (the script's
+    env override, script:85) and the upload glob repoints to
+    ${{ runner.temp }}/runs/boot-smoke-*/. runner.temp is per-job, so a
+    cache restore can no longer land stale boot-smoke-* dirs into the
+    evidence glob and pass-run residue never accretes into the cargo
+    cache. The alternative — a `!target/runs` line in the cache `path:`
+    block — was rejected: actions/cache resolves `target` as an opaque
+    directory entry (implicitDescendants off), so negation patterns
+    never prune its children (actions/toolkit#2155); the exclusion
+    would document the fix without implementing it. RUN_ROOT is both
+    the prompt's preference and the only mechanically sound option.
+  m-TC1-2: upload step `if: failure() || cancelled()` — a
+    timeout-minutes expiry (or manual cancel) concludes `cancelled`,
+    which failure() alone does not match; the hang path the upload
+    exists for now ships serial.log + build.log + sidecar.
+  n-TC1-1: top-level `concurrency:` group `tcg-smoke-${{ github.ref }}`
+    with cancel-in-progress: true — a superseding push cancels the
+    in-flight job instead of queueing a second 60-min run; keyed on
+    github.ref so the pull_request merge-ref leg never cancels the
+    push leg. (No prior concurrency precedent in host.yml/
+    abi-freeze.yml — added as new convention for this high-cost job.)
+  n-TC1-2: `workflow_dispatch:` trigger added — gate re-runnable on
+    demand without an empty commit.
+  n-TC1-3: toolchain comment re-justified on the uefi target the
+    manifest lacks; the `does not read rust-toolchain.toml` overclaim
+    removed. host.yml carries the same comment text — left untouched,
+    out of this lane's scope (accepted-hardening).
+  External blocker (account billing — every Actions job dies at
+    scheduling) unchanged and out of repo scope.
+  Re-aims `Re-aim (tcg-ci-r1)`: r_rev_tcg_ci_1.rs defect pins ×2
+    re-derived in place to repaired truth; r_tcg_ci.rs upload-glob
+    needle target/runs/boot-smoke-*/ -> runs/boot-smoke-*/ + doc
+    wording. Zero production bytes; census held at 17; zero new
+    central-table keys.
+
+GATES:
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+     cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+     tail: test result: ok. 6599 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+     (pre-sidecar run showed the sole expected failure —
+      r_tcg_ci_r1::tests::lane_bookkeeping on the missing sidecar —
+      then all-pass once this file landed; both rev-lane defect pins
+      flipped to PASS on the repaired tree)
+
+  2. bash tools/check-abi-freeze.sh
+     tail:
+       PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+       PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+       PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     cargo check ... --features virtio              tail: Finished in 0.09s
+     cargo check ... --features bringup-self-tests  tail: Finished in 0.09s
+     cargo check ... --features iommu-program       tail: Finished in 0.09s
+     (incremental re-run timings; the cold run compiled clean with only
+      the pre-existing core future-incompat note)
+     cargo check -p veridian-shared -p shell -p userland_rt -p assistant \
+       -p init -p registry -p bootcheck -p pm --target x86_64-unknown-none
+     tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.04s / 0.08s
+
+  4. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+     cargo test --manifest-path <repo>/crates/veridian-vfs-core/Cargo.toml
+     tail: test result: ok. 1191 passed; 0 failed (+1 doctest)
+     cargo test --manifest-path <repo>/crates/microtensor-core/Cargo.toml
+     tail: test result: ok. 63 passed; 0 failed
+     cargo test --manifest-path <repo>/crates/microtensor-kv-cache/Cargo.toml
+     tail: test result: ok. 15 passed; 0 failed

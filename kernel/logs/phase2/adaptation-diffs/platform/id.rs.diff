@@ -1,0 +1,44 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/src/id.rs	2026-07-15 14:13:49.302556900 +0100
++++ kernel/src/platform/id.rs	2026-08-15 16:48:12.188947200 +0100
+@@ -174,12 +174,12 @@
+         let inv = NodeId::INVALID;
+         assert!(inv.is_invalid());
+         assert_eq!(inv, NodeId::INVALID);
+-        assert_ne!(inv, NodeId::new(crate::GraphId::new(0), 0, 1));
++        assert_ne!(inv, NodeId::new(crate::platform::GraphId::new(0), 0, 1));
+     }
+ 
+     #[test]
+     fn valid_handles_are_not_invalid() {
+-        let h = NodeId::new(crate::GraphId::new(0), 7, 3);
++        let h = NodeId::new(crate::platform::GraphId::new(0), 7, 3);
+         assert!(!h.is_invalid());
+         assert_eq!(h.slot(), 7);
+         assert_eq!(h.generation(), 3);
+@@ -190,13 +190,13 @@
+         // Display format is public and stable; we do not assert on Debug
+         // representation as it is internal and not part of the ownership contract.
+         assert_eq!(format!("{}", NodeId::INVALID), "<invalid>");
+-        let n = NodeId::new(crate::GraphId::new(0), 1, 1);
++        let n = NodeId::new(crate::platform::GraphId::new(0), 1, 1);
+         assert!(format!("{:?}", n).contains("NodeId("));
+     }
+ 
+     #[test]
+     fn ord_is_stable_for_sorting_helpers() {
+-        let g = crate::GraphId::new(0);
++        let g = crate::platform::GraphId::new(0);
+         let a = NodeId::new(g, 0, 1);
+         let b = NodeId::new(g, 1, 1);
+         let c = NodeId::new(g, 0, 2);
+@@ -209,8 +209,8 @@
+         // Evidence that GraphId ownership is what distinguishes NodeIds,
+         // even when slot and generation match. This test may use internal
+         // constructors because it lives inside the crate.
+-        let graph_a = crate::GraphId::new(1);
+-        let graph_b = crate::GraphId::new(2);
++        let graph_a = crate::platform::GraphId::new(1);
++        let graph_b = crate::platform::GraphId::new(2);
+ 
+         let node_a = NodeId::new(graph_a, 0, 1);
+         let node_b = NodeId::new(graph_b, 0, 1);

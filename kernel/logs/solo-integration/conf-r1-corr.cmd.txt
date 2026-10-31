@@ -1,0 +1,104 @@
+TIMESTAMP: 2026-09-27T07:03Z
+RUNNER: devin (corrective lane session)
+BASE: ee5ce3e1 (hoplite/parion-f1e092d0 tip — merge of 516ccf44 "conf-corr-rev-1")
+BRANCH: corr/conf-r1
+COMMITS: conf-r1-corr: ×7 (single commit per corrective-lane convention)
+SCOPE: tools/check_abi_scope.py (range-walk provenance, order-sensitive evaluate, punctuation boundary anchoring, §13 corpus cap + citation cross-validation) + tools/check-abi-freeze.sh (no-git fail-closed) + .github/workflows/abi-freeze.yml (ABI_FREEZE_REPLAY_BASE) + tools/run-{r29-4,r30-1,r30-2,r30-6,r36-1}-tcg.sh (assert_chain port) + tools/run-{ai-g17,ai-g18,ai-g19,ai-g20,ai-g21,ai-g22,g12,g14,g15,g23,g24,g25,g26,g27}-tcg.sh (domain-less emit badwin) + kernel/tests/r01a-host/src/{r_conf_r1_corr.rs (new), r_conf_rev.rs, r_conf_corr.rs, r_conformance_audit1.rs, r_evid_rev1.rs, r_evid_r1_corr.rs, lib.rs} (pins + re-aims) + TRACK-U-NATIVE-USERLAND.md ## U-ledger END row + this sidecar; ZERO kernel/src bytes
+VERDICT: 7/7 CLOSED — R-CONFC-1 (major) .. R-CONFC-7 live-proven below
+GATES: host suite + abi-freeze gate + cargo check — transcripts below
+
+=====================================================================
+GATE 1/3 — abi-freeze gate at lane HEAD (identical -> provenance walk)
+=====================================================================
+$ bash tools/check-abi-freeze.sh
+PASS: no manifest-touching commits since latest gated manifest commit c09a3912b8d2 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=====================================================================
+GATE 2/3 — LIVE COUNTERPROOF (R-CONFC-1): the review's C1+C2 launder
+           re-run in a scratch git worktree at ee5ce3e1 with the NEW
+           gate machinery copied in (gate reads worktree tool files;
+           the walk reads commit objects from the shared .git).
+=====================================================================
+$ git worktree add --detach /tmp/conf-r1-launder2 ee5ce3e1
+HEAD is now at ee5ce3e1 merge rev/conf-corr: conf-corr-rev-1 REVISE 0c/1M/3m/3n
+$ cp tools/{check_abi_scope.py,check-abi-freeze.sh,freeze_manifest.py} /tmp/conf-r1-launder2/tools/   # NEW gate machinery into the worktree
+
+# --- C1: unamended wire drift + UNGATED regen (the gate must fail here) ---
+$ sed -i "s/LLM_HEAP_SIZE: u64 = 16 \* 1024/LLM_HEAP_SIZE: u64 = 32 * 1024/" shared/src/syscall_abi.rs
+$ python3 tools/freeze_manifest.py -o conformance/abi-freeze-1.0.manifest.txt   # ungated write path
+$ git commit -m "C1: ungated drift+regen"
+127c0534 C1: ungated drift+regen
+$ bash tools/check-abi-freeze.sh        # at C1
+provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit c09a3912b8d2
+FAIL (regen provenance @ 127c05349b97): frozen surface drifted with NO amendment marker
+  An ABI amendment is required (ABI-FREEZE-1.0.md §8): add a row to the
+  §13 amendment record or a file under docs/ring0/decisions/ naming the
+  touched rows.
+FAIL: 1 of 1 manifest-touching commit(s) carry uncovered drift
+C1_GATE_RC=1
+
+# --- C2: junk §13 row + --amend bake (the review-proven launder step) ---
+$ sed -i appends "| conf-r1-launder (junk) | junk | docs/ring0/ABI-FREEZE-1.0.md §13 bookkeeping row | junk — no amendment content |"
+$ python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt   # gated bake
+PASS: no surface drift (1 new marker(s) recorded)
+Amendment path honored — bake the manifest through the gated regen:
+  python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+baked conformance/abi-freeze-1.0.manifest.txt
+$ git commit -m "C2: marker-only bake (launder)"
+dad17515 C2: marker-only bake (launder)
+127c0534 C1: ungated drift+regen
+ee5ce3e1 merge rev/conf-corr: conf-corr-rev-1 REVISE 0c/1M/3m/3n
+$ bash tools/check-abi-freeze.sh        # at C2 — NEW gate: the walk replays C1 too
+provenance walk: 2 manifest-touching commit(s) since latest gated manifest commit c09a3912b8d2
+FAIL (regen provenance @ 127c05349b97): frozen surface drifted with NO amendment marker
+  An ABI amendment is required (ABI-FREEZE-1.0.md §8): add a row to the
+  §13 amendment record or a file under docs/ring0/decisions/ naming the
+  touched rows.
+PASS (regen provenance @ dad17515aba6): no surface drift (1 new marker(s) recorded)
+FAIL: 1 of 2 manifest-touching commit(s) carry uncovered drift
+C2_GATE_RC=1
+
+=====================================================================
+GATE 3/3 — cargo check -p veridian-kernel (tail)
+=====================================================================
+$ cargo check -p veridian-kernel
+181 |     pub fn bind_iommu_did(&mut self, did: u16) -> Result<(), DmaDomainError> {
+    |            ^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0133`.
+warning: `veridian-kernel` (bin "veridian-kernel") generated 537 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 44 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.91s
+
+=====================================================================
+HOST SUITE — cd /tmp && RUST_MIN_STACK=16777216 cargo test
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  (final tail pasted below after the post-sidecar green run)
+=====================================================================
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+...
+test virtio_tests::queue::vio7b_packed_notification::out_of_bounds_offset_fails_open ... ok
+test virtio_tests::queue::vio7b_packed_notification::reserved_mode_fails_open ... ok
+test virtio_tests::queue::vio8_api_surface::capability_gate_is_true_from_vio7b ... ok
+test virtio_tests::queue::vio7b_packed_notification::split_proof_rejected ... ok
+test virtio_tests::queue::vio8_api_surface::queue_crate_has_no_transport_dependencies ... ignored, C-12: source-layout audit; superseded by C-13 forbid(unsafe)+token scan
+test virtio_tests::queue::vio8_api_surface::debug_output_redacts_guest_physical_addresses ... ok
+test virtio_tests::queue::vio8_api_surface::packed_facade_full_lifecycle ... ok
+test virtio_tests::queue::vio8_api_surface::split_facade_full_lifecycle ... ok
+test virtio_tests::transport::capability_walk_golden_vector ... ok
+test virtio_tests::queue::vio8_api_surface::packed_proof_is_rejected_by_split_queue ... ok
+test virtio_tests::transport::device_id_classification_modern_and_transitional ... ok
+test virtio_tests::transport::looping_capability_list_terminates_safely ... ok
+test virtio_tests::transport::missing_capabilities_status_bit_rejected ... ok
+test virtio_tests::queue::vio8_api_surface::split_proof_is_rejected_by_packed_queue ... ok
+test virtio_tests::transport::short_config_space_rejected ... ok
+test virtio_tests::transport::unknown_vendor_is_rejected_fail_closed ... ok
+test vmm_vb1::contract::tests::err_space_is_closed_and_contiguous ... ok
+test vmm_vb1::contract::tests::negotiate_is_typed_never_silent ... ok
+test vmm_vb1::contract::tests::ops_table_is_self_consistent ... ok
+test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... ok
+test r_wave4_corr::tests::kernel_recount_measured ... ok
+test r_vfscore_r1_corr::tests::r4_every_pin_file_declared_once ... ok
+
+test result: ok. 5468 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.85s
+

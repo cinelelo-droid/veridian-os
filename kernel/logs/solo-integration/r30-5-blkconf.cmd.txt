@@ -1,0 +1,155 @@
+timestamp=2026-09-20T18:20:00Z
+runner=30.5 BLK-CONF v2 lane (p30/b-blkconf2) — conformance/blk
+  strictly additive hardening (P30-R7): +11 cases over the v1 pins
+base=hoplite/parion-f1e092d0 @ 3068c3d — rebased mid-lane onto the
+  29.7b corrective (ad03e04: Observability/n-a-wire + v1 payload
+  checks) per DQ-30-4; expected/ re-pinned against the merged table
+  shape. An earlier 6-iteration TCG evidence set on the pre-rebase
+  tree (and a daa1dd8-tree set) were superseded and are not
+  committed.
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 6.2.0 TCG,
+  OVMF 4M, -smp 1
+
+scope: close v1's observability gaps with NEW cases only — never
+  weaken or re-spec a pinned v1 row (F-29-02's repair belongs to the
+  29.7 lane; this lane adds the content/epoch/adversarial/torn legs).
+  (i) content-pinned load — expected bytes derived from
+  tools/build_d1_disk.py's image layout (D1_LBA0 superblock/dir-table
+  + multisector.bin pinned verbatim; zero-fill + file-marker pins
+  byte-exact); (ii) reconnect/session-epoch — re-HELLO on the same
+  door + foreign-tid typed-ERR on the fresh epoch; (iii) adversarial
+  client legs — NEXT-without-stream, ops-after-terminal, malformed
+  HELLO, interleaved stage restage; (iv) torn-STORE — partial-store
+  visibility pinned to what the wire actually commits.
+
+====================================================================
+NEW CASES (row order — exec order puts the NEXT-probe legs before the
+arm-leaving legs; pull cursor is contract-silent, see findings):
+  load-content-pinned        D1 payload bytes byte-exact (LBA0 96B,
+    lba3-4 multisector 96B, lba2 hello 48B, lba6 zero-fill 48B)
+  reconnect-re-hello         re-HELLO after the first bind serves the
+    same door; NEXT pull on the fresh epoch terminates DONE
+  foreign-tid-hello          HELLO from a second tid -> ERR word
+    (reason=busy rides the fail-pattern count gate, expected x1)
+  adv-next-idle              NEXT with no armed stream -> DONE (x2)
+  adv-ops-after-terminal     op after terminal DONE/ERR -> typed ERR
+  adv-hello-malformed        junk-payload HELLO -> ACK (observed;
+    loopback StrictHello mutation proves the assertion observes the
+    validation leg)
+  adv-interleave-restages    STORE_CHUNK -> mid-store LOAD restages
+    the single shared 2048B buffer -> commit reads back image bytes
+  torn-store-partial         one STORE_CHUNK then commit -> target
+    shows [written 48B]++[staged image prefix] (torn-expect)
+  torn-store-commit-rejected STORE_RANGE count=5 -> ERR, stage intact,
+    commit writes the torn pattern
+  torn-store-failed-chunk    OOB STORE_CHUNK -> ERR mid-stream, stage
+    intact, commit writes the torn pattern
+  device-err-recovery        OOB STORE_RANGE -> ERR, then a bounded
+    single-probe LOAD checks the provider still serves
+
+====================================================================
+HOST LEG (in-process loopback):
+  command: (cd / && cargo test --manifest-path conformance/blk/Cargo.toml)
+           (cd / && cargo run  --manifest-path conformance/blk/Cargo.toml --bin blk-conf)
+  blk-conf crate: 10 passed / 0 failed (29.7b's DoorWireSim legs +
+    the v2 mutation legs).
+  host verdict table: 21/21 PASS, summary pass=21 fail=0 skip=0 —
+    pinned at conformance/blk/expected/loopback-host.txt (v1's 10
+    rows byte-identical; v2's 11 rows appended).
+  host suite (r01a-host incl. r29_2 pin module, pins updated
+    additively to 21 rows — file outside lane ownership, deviation
+    recorded): 1804 passed / 0 failed / 19 ignored + 19 doctests
+    (post-30.2 merged baseline).
+
+TCG LEG (emulated; not hardware):
+  command: tools/run-blk-conf-tcg.sh --intremap {0,1} --repeat 3
+           --run-root kernel/logs/r30-5/intremap-{0,1}
+  profile: kernel milestone triple + init --features blk-conf-profile;
+    disk = D1 image; client ELF staged as vfs_server.elf
+    (claims-free spec).
+
+  intremap-0: 3/3 iterations blkconf_table=pinned_match,
+    blkconf_verdict=NOT_PASS (the pinned FAIL row — see findings),
+    chainA/chainAr/chainB/chainCONF/chainC=present_in_order,
+    order_pairs=all_honored, claim_delivered_count=2.
+    log_sha256: f67619d1 / 0405c655 / 7cb5fda4
+  intremap-1: 3/3 iterations blkconf_table=pinned_match,
+    blkconf_verdict=NOT_PASS (same pinned FAIL row),
+    chainA/chainAr/chainB/chainCONF/chainC=present_in_order,
+    order_pairs=all_honored, claim_delivered_count=2,
+    reason=busy exactly once per iteration.
+    log_sha256: 86a478d9 / 0b7b6d54 / ee63dbe0
+  marker_chains=BROKEN on all 6 iterations is v_ok=0 on the pinned
+    FAIL verdict — the chain scans themselves are all clean; the
+    runner's aggregate folds the conformance verdict into the marker
+    flag. The busy count gate (`iter*_busy_gate`) ships in the runner
+    and reported exactly_once on all 6 iterations.
+
+  verdict table (all 6 iterations identical, pinned at
+  conformance/blk/expected/native-tcg.txt — the 29.7b n/a-wire cells
+  carry through onto every v2 row whose sub-assertions the door wire
+  cannot observe):
+    v1 rows 0-9 PASS (n/a-wire cells verbatim from 29.7b's pin)
+    v2 rows 10-19 PASS
+    device-err-recovery FAIL: recovery load not served
+    summary pass=20 fail=1 skip=0, verdict=FAIL
+
+findings (recorded, not papered over — per the lane's evidence rule):
+  F-30-05-1 NO RECOVERABLE READ PATH AFTER A DEVICE ERROR — and the
+    failure mode is NONDETERMINISTIC run to run. On TCG the recovery
+    probe (single send_once, 50ms deadline) after an OOB STORE_RANGE
+    ERR observes either of:
+      (a) no reply at all — provider wedged; consistent with the
+          virtqueue error path never advancing used_idx though the
+          device already published the entry (next request never
+          completes); or
+      (b) a typed `device-io` ERR to a VALID LBA-0 load — the
+          provider is alive but the device fault is sticky, every
+          subsequent device request fails the same way.
+    Both modes pin the same row `FAIL: recovery load not served` —
+    the contract promises no post-error recovery and the merged tree
+    provides none. The loopback model serves it, so host stays green —
+    a real driver divergence, not an artifact.
+    crates/virtio-blk-driver is outside this lane's ownership — named
+    for the architect, not fixed here.
+  F-30-05-2 PULL-CURSOR LIFETIME IS CONTRACT-SILENT. d3_contract.rs
+    arms the NEXT pull on CHUNK and ends it on DONE but never says
+    when the cursor lapses; the provider resets STREAM_OFF/STREAM_LEN
+    only on a successful LOAD_RANGE, so an abandoned stream survives
+    HELLO/STORE until the next load. The v2 legs pin that reset (every
+    arm-leaving leg is followed by another LOAD).
+  F-30-05-3 LBA5 (scratch.bin) is unpinnable on TCG — the provider's
+    own svc write leg rewrites it to "VERIDIAN-P27-SVC-WRITE" before
+    the client runs; D1_PINS excludes it by design.
+  F-30-05-4 NO CLOSE OP. The wire defines no session-close
+    primitive; "close → re-HELLO" reduces to the same-sender
+    idempotent re-HELLO the leg exercises. Epoch teardown per se is
+    untestable at wire level.
+  F-30-05-5 Loopback stage-source blindness: loopback_image_byte has
+    period 256, so staging the wrong LBA is invisible on host. The
+    first TCG run caught it (torn legs staged from scratch LBAs whose
+    content an earlier leg had committed over) — exec order + lba0
+    staging fixed it; recorded so the next lane knows why host-only
+    iteration is not sufficient for stage-dependent cases.
+  naming note: loopback's image byte fn is `image_byte` post-29.7b
+    (upstream renamed `loopback_image_byte`); the Config field is also
+    `image_byte` (per-leg granularity — `expected_image_byte` stays
+    None on TCG where only prefixes are pinned).
+  reason=busy moved out of the fail-pattern absence list — expected
+    exactly once per iteration (the foreign-tid leg's typed rejection);
+    the runner's busy count gate reported `exactly_once` on all 6
+    iterations. IPC_TIMEOUT_FIRED is the armed-deadline lapse
+    signature (post-28.3), not a wedge.
+
+known residuals (preexisting on this tree, not 30.5):
+  - post-verdict AI-DAEMON load-balance IPI panic at -smp 1
+    (smp.rs:2328) — fires when context-switches cross ~10000, AFTER
+    the verdict prints; designed timeout-124 exit follows regardless.
+    Suite cost is per-door-call (~2-4 cs) — the prefix-pin design
+    (96B/48B windows instead of full-sector drains) is what keeps the
+    run under the panic budget.
+  - serial tearing in the client's noisy spawn window (CHAIN_A's
+    terminal vfs-plumb marker matched on its tear-proof prefix).
+  - F-7 wire restriction stands: a payload word equal to DONE/ERR/
+    MAX/MAX-1 would terminate the pull early — verified absent from
+    every pinned prefix.

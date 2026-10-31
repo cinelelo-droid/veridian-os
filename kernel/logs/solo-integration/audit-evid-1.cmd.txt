@@ -1,0 +1,90 @@
+# audit-evid-1 — twenty-ninth external audit: the EVIDENCE layer
+# itself — the one surface every other proof in the project trusts
+# and no cycle had dedicated-audited: conformance/fuzz/src/harness/
+# (d3_wire.rs, n1_vb_wire.rs, vsock_frames.rs, virtq_desc.rs,
+# pci_cfg_write.rs + corpus.rs/host.rs machinery), conformance/assist/
+# + conformance/blk/ model-layer oracles (mutation legs, NA_*
+# wire-na honesty marks), conformance/blk-tcg-client/ (d1_pins),
+# tools/ (100 scripts / 56,369 lines: the 7 verify-* verifiers, the
+# 3 test-verify-* fixture suites, the 58 run-*-tcg* drivers, the
+# ~24 validate_phase*/matrix checklist legs, misc), tools/
+# check-abi-freeze.sh + tools/freeze_manifest.py + conformance/
+# abi-freeze-1.0.manifest.txt (the amendment-gated freeze), and
+# kernel/tests/r01a-host/'s pin-strength census (~182k LoC pins,
+# 4,534 tests at base: read_anchor/flat/fn_body methodology census,
+# repaired pins' successor-admit whitelists).
+# Read-only lane: report + pins + ledger row + sidecar fields.
+# lane: audit/evid-1 off hoplite/parion-f1e092d0 (head bdfb8ecc)
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-92337983cb1a424d8e85021df9de37dd)
+BASE: hoplite/parion-f1e092d0 @ bdfb8ecc
+BRANCH: audit/evid-1
+COMMITS: audit evid-1: ×1
+SCOPE: conformance/fuzz/src/ (all: 5 harnesses + corpus.rs 149 +
+       host.rs 286 + lib.rs; corpus/ 114 committed cases +
+       5 expected.txt); conformance/assist/src/ (model.rs 424 +
+       tests.rs 92 + cases.rs); conformance/blk/src/ (cases.rs 1121 +
+       tests.rs 401 + lib.rs); conformance/blk-tcg-client/src/
+       (d1_pins.rs 186); tools/verify-*.sh (7 scripts: r02b-ilc 189,
+       r02bi3a 108, r02bi3af 203, r02bi3af0e 78, r02bi3af0w 78,
+       r02bi3ar2 309, r02bi3ar2-production 121); tools/test-verify-*.sh
+       (3 fixture suites: ilc 178, bi3af 113, bi3ar2 177);
+       tools/run-*-tcg*.sh (58 drivers — 16 send-injection u-family,
+       42 fixture+marker verifiers); tools/check-abi-freeze.sh (73) +
+       tools/freeze_manifest.py (381) + conformance/
+       abi-freeze-1.0.manifest.txt (1,022 rows) + docs/ring0/
+       ABI-FREEZE-1.0.md; kernel/tests/r01a-host/src/ (~477 files,
+       ~182k LoC, methodology census: ~280 read_anchor, ~182 flat(),
+       ~59 fn_body, 97 whitelist carriers)
+METHOD: read-only audit of the evidence machinery — harness claim vs
+        exercised surface (input reaches the target? asserts gate on
+        behavior or presence? hostile classes emitted? oracle beyond
+        not-crash?), verifier classification (string-presence vs
+        behavioral effect re-derivation), freeze escape enumeration +
+        END-TO-END PROOF on a shadow --repo-root (audited tree
+        untouched): `pub escape_field: u64` on D3Session → derived
+        manifest byte-identical; `D3_OP_HELLO 0x30→0x31` + empty
+        fabricated `ARCH-DECISION-9999-fabricated.md` → gate exit 0
+        "PASS (amendment-backed drift)"; pin-strength census by
+        assertion-class counting + repaired-pin resampling
+        (disjunction arms / own-row census / successor admits).
+PINS: kernel/tests/r01a-host/src/r_evid1.rs (+`pub mod r_evid1;` at
+      lib.rs END) — 12 tests, all ≥ structural observation:
+      corpus↔expected set-equality census per harness (the F-EVID-1-4
+      latent gap pinned shut); freeze escape-surface verbatim census
+      (18/4/16/21 wire + 4fns/1static twin + 5 reprs + manifest
+      section-shape assert); marker-gate presence-only mechanism pin;
+      verifier self-test coverage census (3-of-7 exact set); ilc
+      substring-check pin; ledger admit-breadth census (344 single-char
+      + 287 broad admits, 97 files); fn_body over-slice terminator
+      census (38 pattern carriers / 12 find-slicers); d3_wire
+      colon-metric pin; u17 recorded-but-ungated pin;
+      report/ledger/sidecar bookkeeping. Own-row pin asserts
+      presence+fields only — no vacuous follower whitelist
+      (F-EVID-1-7 is what this lane measures, not repeats).
+      Predecessor pins re-aimed at equal-or-greater strength per the
+      suite's own convention (`// Re-aim (audit-evid-1)` markers in 38
+      files): every last-mod/last-row whitelist + SUCCESSORS union +
+      union-size census table admits the new mod/row (+1 each — the
+      whitelists still enumerate every successor; the re-aims are
+      themselves F-EVID-1-7's vacuous-class evidence).
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       kernel/tests/r01a-host/Cargo.toml --lib
+         → 4546 passed / 0 failed / 19 ignored (4534 base + 12)
+       cd /tmp && cargo test --manifest-path conformance/fuzz/Cargo.toml
+         → 13 passed (5 corpus replays + 5 sweeps + 3 vmm_vb1)
+       tools/check-abi-freeze.sh → PASS (frozen surface identical)
+       shadow-gate reproductions → recorded in F-EVID-1-1/-2
+VERDICT: findings-filed — 0c/2M/5m/5n (F-EVID-1-1..12 +
+         A-EVID-1-1..4). Freeze escape surface: enumerable, now pinned
+         (observed, not proven-closed). Verifier-class census:
+         ~16 behavioral / ~42 marker-attestation / 7 standalone /
+         ~35 other. Pin-strength census: ~5,166 contains-asserts vs
+         ~909 count-asserts (~15% structural-census class). ABI freeze
+         status: PASS at bdfb8ecc. Blockers: none.
+# divergence recorded: the freeze escapes were proven on a shadow
+# repo root (/tmp/freeze-esc) — read-only discipline held on the
+# audited tree; the shadow is a copy, the gate script the production
+# one. TCG legs not run — the commissioned surfaces are host-side
+# evidence machinery; censuses re-derive on the tree at pin-run time.
