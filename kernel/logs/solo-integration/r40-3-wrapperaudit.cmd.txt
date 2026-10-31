@@ -1,0 +1,76 @@
+# r40-3 — Phase 40.3: the libveridian wrapper-fidelity audit v2 (H)
+# lane: p40/3-wrapperaudit off hoplite/parion-f1e092d0 (freeze-landed head a529ed64)
+
+TIMESTAMP: 2026-09-22
+RUNNER: devin (session devin-b0956cabfbbf484dba0275a1bb320d0a)
+BASE: hoplite/parion-f1e092d0 @ a529ed64
+BRANCH: p40/3-wrapperaudit
+COMMITS: (see ledger; phase40 40.3: ×1)
+SCOPE: PLAN-PHASE40.md row 40.3 verbatim — coverage matrix (every
+       frozen row: wrapped / not-wrapped-by-audience /
+       not-wrapped-gap), per-row shape fidelity vs ABI-FREEZE-1.0
+       per-row fields (register/arg shape + error decode + cap-slot
+       conventions), the trap (non-frozen/stale emitted surface),
+       and the F-22-9 closure — the first executable fidelity pins,
+       "per-wrapper doctests or a wrapper_fidelity host-pin module
+       … whichever the code actually permits".
+
+METHOD: machine-derived emit census — every `SYS_*` const found in a
+  syscall-number position (`inout("rax") SYS_X =>` or
+  `syscall(`/`syscall7(` first arg) enumerated and joined to its
+  enclosing `pub fn`, then row-by-row vs ABI-FREEZE-1.0 §3.1–3.7.
+  Findings verified against real consumers (`init/src/runtime.rs`'s
+  private `tcb_configure_rdi` :533 — a live bypass). Doctest
+  impossibility PROBED live: `cargo test -p libveridian --doc` fails
+  E0152 (workspace build-std core vs sysroot core), and
+  allocator.rs holds #[global_allocator] + #[alloc_error_handler] —
+  the host module is the only honest executable surface; probe
+  reverted byte-identical.
+
+DELIVERABLES:
+- docs/audits/AUDIT-BRIEF-PHASE40-40.3.md — coverage matrix,
+  per-row verdicts, trap, findings ledger (F-40-3-1..6), F-22-9
+  discharge record.
+- kernel/tests/r01a-host/src/r40_3.rs — 26 pins: 6 EXECUTED over
+  verbatim-mounted libveridian sources (device_claim_target packing,
+  CapType/CapRights vs frozen alphabets, MessageRegisters/RecvOutput
+  shapes, registry codec round-trips) + 20 STRUCTURAL (74-row
+  coverage matrix as code, NEVER_EMITTED trap, per-row register
+  maps and out shapes, honest decode bands, zero-doctest state,
+  divergences pinned as state).
+- kernel/tests/r01a-host/src/lib.rs — r40_3 registration; mounts
+  `types` (name required — lv_syscalls/lv_ipc import `crate::types`),
+  `lv_ipc`, `lv_syscalls`, and swaps the hand-mirrored `syscall_abi`
+  facade for the REAL `#[path]` file (verified lossless — all 13
+  facade consts exist verbatim).
+- kernel/logs/solo-integration/r40-3-wrapperaudit.cmd.txt — this file.
+- PLAN-PHASE40.md — one ledger row appended at END of ## Ledger.
+
+RESULTS:
+- Coverage: 74 wrapped / 6 not-wrapped-by-audience / 0 gap.
+- Fidelity: 68 rows fully faithful incl. every out-register and
+  fail-closed surface; divergences = signature-width and
+  error-swallow narrowings, never wrong registers/cap slots.
+- Findings: F-40-3-1 (M — R9=initial_rdi inexpressible;
+  init bypasses via private syscall7), F-40-3-3 (M — ipc_send `()`
+  swallows wake/copyout codes), F-40-3-2 (L — dest_cnode=0 hardwired
+  on rows 50/51/59), F-40-3-4 (L — print `()` swallows MAX),
+  F-40-3-5 (I — R15=0 timeout, documented C1 hardening),
+  F-40-3-6 (I — extra_words/caps unclamped vs frozen bands).
+- Trap: clean — no reserved/dual-named/named-not-consumed opcodes.
+- F-22-9: discharged — wrapper-fidelity coverage exists and is
+  pinned (the host module IS the "whichever the code permits" arm).
+- Flags for 40.4: F-40-1-6 row-74 normative arg text still lives in
+  PLAN-PHASE32 amendments (carried); F-40-3-1/3 fix rows are
+  amendment-or-fix-lane work — pins record them as known state.
+
+GATES:
+- cargo check -p veridian-kernel --target x86_64-unknown-none — CLEAN
+- cargo check -p veridian-kernel -p veridian-shared -p init
+  -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt
+  -p console -p shell -p tmpfs --features
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+  hypervisor-svm,hypervisor-vmx — CLEAN
+- cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+  kernel/tests/r01a-host/Cargo.toml — 2620 passed / 0 failed /
+  19 ignored + 19 doctests (baseline was 2594 + r40_3 ×26)

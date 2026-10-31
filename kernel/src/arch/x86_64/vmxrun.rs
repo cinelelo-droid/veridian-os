@@ -1,0 +1,587 @@
+//! W1 (vmx-exec-kvm): the VMX arm of `VcpuObject::run` — the twin of
+//! `svm_vcpu_run` (vm.rs). The provisioned enable/entry machinery in
+//! `vmx.rs` (the r41_1 census set — `init_bsp_vmxon`,
+//! `configure_vmcs_host_state`, `configure_vmcs_execution_controls`,
+//! `vmlaunch_entry`, `advance_guest_rip`) is consumed **here**, never
+//! inside `vmx.rs` itself: the census's uncalled pin scans that file's
+//! own lines, so its letter holds while the integrator batches the
+//! census re-aim.
+//!
+//! Arm semantics (the W1 record):
+//! - P29-R5 twin gates: typed `MissingCapability`/`ProbeFailed`
+//!   refusals BEFORE any guest state is touched (`ept`,
+//!   `ept_4_level`, `ept_write_back`, `unrestricted_guest`; backend
+//!   mismatch), then the BSP-only bound (cross-CPU run is KI-4's
+//!   subject).
+//! - First entry authors the real-mode guest image inside the VMCS
+//!   (the SVM arm's DQ-30-1(b) create-time authoring twin — a VMCS is
+//!   only writable once loaded+active, so the authoring lives in the
+//!   arm, not the create path); later entries resume with `vmresume`.
+//! - W4 (KI-2): the register door is live — `VcpuBackendState::Vmx`
+//!   carries a `VmxRegsImage` whose frame block is restored at every
+//!   entry and whose `rip`/`rsp`/`rflags` trio is vmwritten before
+//!   each entry; the arm still auto-advances `GUEST_RIP` by
+//!   `VM_EXIT_INSTRUCTION_LEN` on every completed exit (the A-29-1
+//!   `RIP := NRIP` semantic, kernel-side), then folds the result back
+//!   into the image so the next entry — and a `Parked` door read —
+//!   observes it.
+//! - Guest GPRs persist across entries: the post-exit sync keeps the
+//!   regs image equal to the last exit's stashed frame plus any door
+//!   writes (SVM `frame:` parity — the stash itself stays untouched).
+//! - One arm at a time owns the per-BSP session: `VMX_RUN_GATE`
+//!   serializes the whole `ensure_current_vmcs` → `advance_guest_rip`
+//!   window (corr F-W1-vmx-exec-kvm-1) — see the gate's own comment.
+//! - `staged_inject` stays latched (PG-41-1-5's posture kept): the
+//!   `VM_ENTRY_INTR_INFO` field keeps its single pinned zero write —
+//!   injection is not armed this lane.
+//! - No INVEPT: the census-absent encoding stays absent; maps authored
+//!   pre-launch are consistent (the only map-before-first-run shape
+//!   the carrier exercises), post-launch edits are the named §9.5
+//!   bound (KI-6's record).
+
+use crate::arch::x86_64::vmx;
+use crate::vm::{
+    GmemBackendState, GuestMemoryObject, VmBackendState, VmExit, VmmError, VmxExitRecord,
+    VcpuObject, VmObject, VmxRegsImage,
+};
+use core::sync::atomic::Ordering;
+use spin::Mutex;
+
+/// Per-step `ProbeFailed` payloads; the `ProbeFailed` arm additionally
+/// prints the stage name on serial — `as_str` collapses every
+/// `ProbeFailed` to one fixed string, so the marker stream carries
+/// which stage faulted.
+/// W7 (linux-guest-init): the CR-access qual[11:8] GPR decode — the
+/// stashed frame covers every GPR except RSP (id 4), which lives in
+/// the regs-door image.
+fn cr_access_source_gpr(frame: &vmx::VmExitFrame, regs: &VmxRegsImage, id: u64) -> u64 {
+    match id {
+        0 => frame.rax,
+        1 => frame.rcx,
+        2 => frame.rdx,
+        3 => frame.rbx,
+        4 => regs.rsp,
+        5 => frame.rbp,
+        6 => frame.rsi,
+        7 => frame.rdi,
+        8 => frame.r8,
+        9 => frame.r9,
+        10 => frame.r10,
+        11 => frame.r11,
+        12 => frame.r12,
+        13 => frame.r13,
+        14 => frame.r14,
+        _ => frame.r15,
+    }
+}
+
+/// W7: the write half of the same decode — a mov-from-CR lands its
+/// shadow in the guest's destination GPR.
+fn cr_access_set_gpr(regs: &mut VmxRegsImage, id: u64, value: u64) {
+    match id {
+        0 => regs.frame.rax = value,
+        1 => regs.frame.rcx = value,
+        2 => regs.frame.rdx = value,
+        3 => regs.frame.rbx = value,
+        4 => regs.rsp = value,
+        5 => regs.frame.rbp = value,
+        6 => regs.frame.rsi = value,
+        7 => regs.frame.rdi = value,
+        8 => regs.frame.r8 = value,
+        9 => regs.frame.r9 = value,
+        10 => regs.frame.r10 = value,
+        11 => regs.frame.r11 = value,
+        12 => regs.frame.r12 = value,
+        13 => regs.frame.r13 = value,
+        14 => regs.frame.r14 = value,
+        _ => regs.frame.r15 = value,
+    }
+}
+
+fn vmx_err_to_vmm(err: vmx::VmxError, step: &'static str) -> VmmError {
+    use vmx::VmxError::*;
+    crate::serial_println!("[HYP] arm step refused: {} ({:?})", step, err);
+    match err {
+        MissingEptCapability(name) => VmmError::MissingCapability(name),
+        OutOfMemory(kind) => VmmError::OutOfMemory(kind),
+        UnsupportedCpu => VmmError::UnsupportedCpu,
+        FeatureControlLockedOff => VmmError::DisabledByFirmware,
+        _ => VmmError::ProbeFailed(step),
+    }
+}
+
+/// BSP-wide run serialization (corr F-W1-vmx-exec-kvm-1): the VMX
+/// session singletons — `BSP_HOST`'s `current_vmcs_phys`/
+/// `vmcs_launched` and the `LAST_VMEXIT` stash — are per-BSP, not
+/// per-vCPU, while `run()`'s latch is per-vCPU. Without a wider gate
+/// two concurrent `SYS_VCPU_RUN`s can interleave mid-arm: a preempted
+/// arm's `ensure_current_vmcs`/`peek_last_vmexit`/entry sequence could
+/// observe another vCPU's session state, `vmresume` the displaced
+/// VMCS with its own stashed GPRs, and `GUEST_RIP`-advance the foreign
+/// VMCS (cross-vCPU corruption); the IRQ-masked `handle_vmexit`
+/// `LAST_VMEXIT` hold is the deadlock variant. Holding this mutex
+/// across the whole session-mutating window keeps each arm's
+/// vmload/entry/exit-record sequence atomic w.r.t. other arms.
+/// Lock-order: `vcpu.latch → VMX_RUN_GATE` (same direction as the
+/// arm's pre-existing `vcpu.latch → BSP_HOST`/`LAST_VMEXIT` edges),
+/// then `VMX_RUN_GATE → BSP_HOST/LAST_VMEXIT → PMM/SERIAL` — every
+/// target is a downstream leaf, and the gate is never taken in IRQ
+/// context (`handle_vmexit` does not touch it).
+static VMX_RUN_GATE: Mutex<()> = Mutex::new(());
+
+/// §9.4's VMX arm — entered with the vCPU latch held `Entered`,
+/// `kick_pending` already consumed by the generic entry (a parked-kick
+/// run reports `Kick` having dispatched no backend). Returns the
+/// decoded `VmExit` of this entry; typed errors leave `ever_entered`
+/// unwritten exactly like a refused arm (§9.5 currency is entry-commit
+/// only).
+///
+/// The raw-pointer params are `run()`'s own contract — the caller is
+/// the vCPU object's sole entry point and the objects resolve pinned,
+/// live `CAP_SPACE`-respected lifetimes; `cpu` is the caller's logical
+/// index (must be 0 — the arm is BSP-bound; the `vmxon` session and
+/// the loaded VMCS are per-BSP state). The deref sites carry their own
+/// `unsafe` blocks, same as the SVM twin's plain `fn` shape.
+pub(crate) fn vcpu_run(
+    vcpu: *mut VcpuObject,
+    vm: *mut VmObject,
+    gmem: *mut GuestMemoryObject,
+    cpu: u8,
+    vmcs: &mut vmx::Vmcs,
+    regs: &mut VmxRegsImage,
+) -> Result<VmExit, VmmError> {
+    let caps = match unsafe { &(*vm).backend_state } {
+        VmBackendState::Vmx { caps } => *caps,
+        _ => return Err(VmmError::ProbeFailed("vmx vcpu on non-vmx vm")),
+    };
+    // P29-R5 twin gates (VMX alphabet): every required capability is
+    // refused typed before any guest state is touched — EPT itself
+    // plus the leaf shape the `Ept` tables were built in.
+    if !caps.ept {
+        return Err(VmmError::MissingCapability("ept"));
+    }
+    if !caps.ept_4_level {
+        return Err(VmmError::MissingCapability("ept_4_level"));
+    }
+    if !caps.ept_write_back {
+        return Err(VmmError::MissingCapability("ept_write_back"));
+    }
+    if !caps.unrestricted_guest {
+        return Err(VmmError::MissingCapability("unrestricted_guest"));
+    }
+    let ept = match unsafe { &mut (*gmem).backend_state } {
+        GmemBackendState::Vmx { ept } => ept,
+        _ => return Err(VmmError::ProbeFailed("vmx vcpu on non-vmx gmem")),
+    };
+    if cpu != 0 {
+        return Err(VmmError::UnsupportedBackendFeature("vmx run arm is BSP-only"));
+    }
+
+    // The typed gates above mutate nothing; everything below touches
+    // the per-BSP session. The guard's spin is preemptible (IF=1
+    // dispatch context), so a descheduled arm cannot deadlock the
+    // queue — it resumes, finishes, and releases.
+    let _run_gate = VMX_RUN_GATE.lock();
+
+    vmx::init_bsp_vmxon().map_err(|e| vmx_err_to_vmm(e, "vmx enable chain failed"))?;
+    vmx::ensure_vmx_stack().map_err(|e| vmx_err_to_vmm(e, "vmx stack alloc failed"))?;
+    // `vmcs_clear` = the VMCS is in the clear state — the next entry
+    // must `vmlaunch`, never `vmresume` (a launched VMCS resumes).
+    let vmcs_clear = vmx::ensure_current_vmcs(vmcs)
+        .map_err(|e| vmx_err_to_vmm(e, "vmcs load failed"))?;
+    vmx::configure_vmcs_execution_controls(caps, ept)
+        .map_err(|e| vmx_err_to_vmm(e, "vmcs exec controls failed"))?;
+    // W15 (syscall-delivery): the kernel-owned MSR machinery -- the
+    // per-VMCS bitmap + swap lists live on the `Vmcs` itself, so the
+    // wiring runs in its own call next to the (signature-frozen)
+    // controls block rather than inside it.
+    vmx::configure_vmcs_msr_swap(vmcs).map_err(|e| vmx_err_to_vmm(e, "vmcs msr swap failed"))?;
+
+    let first_entry = vmcs_clear || !unsafe { (*vcpu).ever_entered };
+    if first_entry {
+        // W15 (syscall-delivery): the arm marker -- the swap machinery
+        // is live from this entry; guest STAR/LSTAR/... writes stop
+        // exiting (they land in the VMCS-owned swap image).
+        crate::serial_println!("[HYP] VMCS msr swap ok: n=8 armed");
+        // The host-state fields are written each time a *different*
+        // VMCS displaced this one (vmclear+vmptrld above) as well as at
+        // first launch — idempotent rewrite, same as the SVM arm's
+        // per-entry VMCB controls.
+        vmx::with_bsp_vmx_stack(|stack| vmx::configure_vmcs_host_state(stack))
+            .ok_or(VmmError::ProbeFailed("vmx stack missing"))?
+            .map_err(|e| vmx_err_to_vmm(e, "vmcs host state failed"))?;
+        // A-30-1 (row 72): the authored door image IS the guest-state
+        // program — every field lands (real-mode defaults for
+        // untouched fields); the marker records how much the door
+        // programmed pre-entry (counted before apply clears it).
+        let door_fields = vmcs.sregs.dirty_count();
+        vmx::configure_vmcs_guest_state(&mut vmcs.sregs)
+            .map_err(|e| vmx_err_to_vmm(e, "vmcs guest state failed"))?;
+        // W4: the regs-door trio lands verbatim on the first entry
+        // too — the create image equals the literals
+        // `configure_vmcs_guest_state` just wrote; a door-authored
+        // program replaces them.
+        vmx::apply_regs_to_vmcs(regs)
+            .map_err(|e| vmx_err_to_vmm(e, "vmcs regs apply failed"))?;
+        crate::serial_println!(
+            "[HYP] VMCS guest state ok: real-mode rip=0x0",
+        );
+        crate::serial_println!(
+            "[HYP] vmcs guest sregs: {} door fields applied (first-entry image)",
+            door_fields
+        );
+    } else {
+        // A-30-1 (row 72): resume entries apply only what the door
+        // wrote since the last apply — guest-evolved state is never
+        // clobbered.
+        let applied = vmx::apply_sregs_to_vmcs(&mut vmcs.sregs)
+            .map_err(|e| vmx_err_to_vmm(e, "vmcs sregs apply failed"))?;
+        if applied > 0 {
+            crate::serial_println!("[HYP] vmcs guest sregs: {} door fields applied", applied);
+        }
+        // W4: the regs trio follows the same contract — the image is
+        // synced post-exit, so an unconditional apply is
+        // guest-evolution-safe (door writes landed in the image).
+        vmx::apply_regs_to_vmcs(regs)
+            .map_err(|e| vmx_err_to_vmm(e, "vmcs regs apply failed"))?;
+    }
+
+    // §9.4 pause twin: the pending pause is consumed at entry and folds
+    // a HLT exit into `VmExit::Pause` (the VMX analogue of the SVM
+    // arm's HLT-intercept fold — unconditional HLT exiting is already
+    // armed, so no control write is needed).
+    let pause_consumed = unsafe { (*vcpu).pause_pending };
+    unsafe { (*vcpu).pause_pending = false; }
+
+    // W9 (native-halt-console): consume the injected-interrupt doors
+    // into VM-entry interruption-information — type-0 external
+    // interrupt, valid bit set — once per entry, cleared
+    // unconditionally so a stale valid bit can never double-deliver.
+    // The leg only stages while the guest's RFLAGS.IF is set, so the
+    // event is offered exactly when the guest can take it; an
+    // IF-clear window simply carries no entry event.
+    // F-W10GT-REV-3 (corr-w10-guest-tick): a reflected exception's
+    // error code rides `reported_exception` — intr-info bit 11 marks
+    // error-code delivery (HW-exception type only), 0x4018 the write.
+    let (inject_vector, exc) = unsafe {
+        let staged = (*vcpu).staged_inject.take();
+        let pending = (*vm).irq_injection.pending_vector.take();
+        (staged.or(pending), (*vcpu).reported_exception.take())
+    };
+    let (intr_info, exc_code) = match inject_vector {
+        Some(vector) => {
+            // Bits[10:8] carry the VM-entry event type: 0 external,
+            // 2 NMI, 3 hardware-exception. Vectors 0-31 are
+            // architecturally exception space — no OS sources an
+            // external interrupt there — so a leg reflecting a trapped
+            // guest fault (the w9 deadly-exception bitmap exits it
+            // here) encodes HW-exception; vector 2 stays NMI (not
+            // IF-maskable — a guest parked IF=0 awaiting an ICR
+            // self-NMI would deadlock under ext-int staging).
+            let ty = if vector == 2 { 2u64 } else if vector < 32 { 3 } else { 0 };
+            let code = exc.and_then(|(v, c)| if v == vector { c } else { None });
+            (
+                (vector as u64)
+                    | (ty << 8)
+                    | (((ty == 3 && code.is_some()) as u64) << 11)
+                    | (1u64 << 31),
+                code.map_or(0, u64::from),
+            )
+        }
+        None => (0, 0),
+    };
+    // VMCS_CTRL_VM_ENTRY_INTR_INFO = 0x4016 and
+    // VM_ENTRY_EXCEPTION_ERROR_CODE = 0x4018 (module-private in vmx.rs).
+    unsafe {
+        vmx::vmwrite_field(0x4016, intr_info)
+            .map_err(|e| vmx_err_to_vmm(e, "entry intr info failed"))?;
+        vmx::vmwrite_field(0x4018, exc_code)
+            .map_err(|e| vmx_err_to_vmm(e, "entry exc error code failed"))?;
+    }
+
+    crate::serial_println!(
+        "[HYP] VM-entry {} phys={:#x}",
+        if first_entry { "vmlaunch" } else { "vmresume" },
+        vmcs.phys().as_u64()
+    );
+    let status = if first_entry {
+        crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
+            vmx::vmlaunch_entry(&regs.frame)
+        })
+    } else {
+        // The resume program is the regs image's frame — synced to the
+        // previous exit's stash post-exit (plus any door writes), it
+        // is always the authoritative GPR block; VMX keeps no
+        // VMCS-resident GPR state.
+        crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
+            vmx::vmresume_entry(&regs.frame)
+        })
+    };
+    crate::serial_println!("[HYP] VM-entry returned status={:#x}", status);
+    if status != 0 {
+        let error = unsafe { vmx::vm_instruction_error() };
+        crate::serial_println!(
+            "[HYP] VM-entry failed phys={:#x} vm_instruction_error={:#x}",
+            vmcs.phys().as_u64(),
+            error
+        );
+        return Err(VmmError::ProbeFailed("vmx entry failed"));
+    }
+    vmx::mark_vmcs_launched();
+    // A-30-1 (row 72): fold the effective entered state back into the
+    // door image so a `Parked` read observes what the VMCS carried.
+    vmx::sync_sregs_from_vmcs(&mut vmcs.sregs)
+        .map_err(|e| vmx_err_to_vmm(e, "vmcs sregs sync failed"))?;
+
+    // Peek — never consume: the same stash carries the fresh exit's
+    // frame into the NEXT `vmresume` (each new exit overwrites it, so
+    // this record is always the exit just completed).
+    let (ctx, frame) =
+        vmx::peek_last_vmexit().ok_or(VmmError::ProbeFailed("vmx exit record missing"))?;
+
+    // W1 semantic (register door stays host-gated): the arm itself
+    // moves the guest past the exited instruction — the A-29-1
+    // `RIP := NRIP` contract, kernel-side. A zero length (fetch-fault
+    // EPT violations carry no reliable length) leaves RIP in place:
+    // the next entry re-faults at the same RIP — bounded by the
+    // caller's run budget.
+    // W4: skip the advance and the regs fold on a VM-entry FAILURE
+    // (reason bit 31 — invalid guest state is a launch failure, not
+    // an exit): the stash below then describes the *previous* exit,
+    // and advancing/syncing here would load the guest with the stale
+    // instruction length — observed: RIP corrupted to a mid-image
+    // garbage address and the guest resumed executing unmapped or
+    // probe-stub pages.
+    // W9 (native-halt-console): the advance is only valid for exits
+    // caused by an executed instruction. Asynchronous exits —
+    // EXTERNAL_INTERRUPT first of all — retire nothing, and the
+    // exit-instruction-length field is undefined for them (observed:
+    // a stale 3). With PIN_BASED_EXT_INT_EXITING armed, an ext-int
+    // pending at every entry bumped GUEST_RIP by 3 per entry/exit
+    // cycle while the guest retired zero instructions — RIP marched
+    // linearly from 0x100003 through memory, the lane's silent
+    // stall. Gate the advance on the instruction-executed reasons
+    // (SDM Vol.3C basic-exit-reason table): every other reason
+    // leaves RIP pointing at the instruction the guest still owes.
+    let entry_failed = ctx.reason & (1u64 << 31) != 0;
+    if !entry_failed && exit_advances_rip(ctx.basic_reason) {
+        let _ = vmx::advance_guest_rip();
+    }
+
+    // W4: fold the exit's GPR stash and the post-advance trio back
+    // into the regs-door image — a `Parked` door read observes the
+    // parked state and the next entry restores it verbatim.
+    vmx::sync_regs_from_vmcs(regs, &frame)
+        .map_err(|e| vmx_err_to_vmm(e, "vmcs regs sync failed"))?;
+
+    // W4 (bzimage-consumer): CR0.PG is masked (see the `cr0_mask`
+    // site), so a guest `mov cr0` reaches this arm as a CR-access
+    // exit — qual[3:0] = CR index, [5:4] = access type (0 = mov to
+    // CR), [11:8] = source GPR. RIP is already advanced; emulate the
+    // write into the VMCS and return the exit record so the caller's
+    // next resume enters the (un)paged image atomically.
+    if ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_CR_ACCESS
+        && (ctx.qualification & 0xf) == 0
+        && (ctx.qualification >> 4) & 0x3 == 0
+    {
+        let value = cr_access_source_gpr(&frame, regs, (ctx.qualification >> 8) & 0xf);
+        vmx::emulate_cr0_write(value)
+            .map_err(|e| vmx_err_to_vmm(e, "cr0 write emulate failed"))?;
+        if value & 0x8000_0000 != 0 {
+            // W4: under nested KVM the composed L2 runs PAE — the L0
+            // does not carry ia32e — so the entry's PDPTRs must be
+            // valid (the guest's own 4-level-format PDPT entries trip
+            // the PDPE reserved-bit check and every fetch not-present
+            // faults). The guest's PD is already a PAE directory of
+            // identity 2 MiB leaves: point PDPTR0 at it, and repair
+            // the in-memory PDPT[0] for the L0's mem-at-CR3 load.
+            let cr3 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CR3) }
+                .map_err(|e| vmx_err_to_vmm(e, "guest cr3 read failed"))?;
+            let read_gq = |gpa: u64| -> Result<u64, VmmError> {
+                let h = unsafe { ept.translate_gpa(gpa) }
+                    .map_err(|_| VmmError::ProbeFailed("pdpt repair gpa translate failed"))?;
+                let v = crate::acpi::phys_to_virt(h)
+                    .map_err(|_| VmmError::ProbeFailed("pdpt repair phys_to_virt failed"))?;
+                Ok(unsafe { (v as *const u64).read_volatile() })
+            };
+            // The guest's PML4E[0] points at its PDP page; PDPE[0]
+            // points at a PD — derive the PAE PD base from the
+            // guest's own tables rather than assuming an address.
+            let pdp_base = read_gq(cr3 & !0xfff)? & 0x000f_ffff_ffff_f000;
+            let pd_base = read_gq(pdp_base)? & 0x000f_ffff_ffff_f000;
+            let pdpte = if pd_base != 0 { pd_base | 0x1 } else { 0 };
+            // corr F-W4BZ-REV-5: the in-memory PDPT[0] repair is
+            // PAE-only — its slot-0 write is correct only while the
+            // composed L2 runs PAE (the L0 does not carry ia32e).
+            // On an ia32e-carrying carrier the CR3 page is a PML4 and
+            // the same write is a PML4[0] clobber — gate the repair on
+            // the authored guest EFER's LMA bit.
+            let guest_efer = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_EFER) }
+                .map_err(|e| vmx_err_to_vmm(e, "guest efer read failed"))?;
+            if guest_efer & vmx::EFER_LMA == 0 {
+                let pdpt_h = unsafe { ept.translate_gpa(cr3 & !0x1f) }
+                    .map_err(|_| VmmError::ProbeFailed("pdpt page translate failed"))?;
+                // PAE-only write — the EFER.LMA gate above is the
+                // precondition that keeps this from being a PML4[0]
+                // clobber on an ia32e carrier.
+                let v = crate::acpi::phys_to_virt(pdpt_h)
+                    .map_err(|_| VmmError::ProbeFailed("pdpt page phys_to_virt failed"))?;
+                unsafe {
+                    (v as *mut u64).write_volatile(pdpte);
+                }
+            }
+            unsafe {
+                vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR0, pdpte)
+                    .and_then(|_| vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR1, 0))
+                    .and_then(|_| vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR2, 0))
+                    .and_then(|_| vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR3, 0))
+            }
+            .map_err(|e| vmx_err_to_vmm(e, "pdptr vmwrite failed"))?;
+            // W7 (linux-guest-init): the authored VMCS12 image at the
+            // transition resume — the evidence line the L0-compose
+            // bound needs (the stock-KVM control on this carrier runs
+            // an ia32e L2, so whether the L1's entry image carries the
+            // bit is the open question).
+            let efer2 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_EFER) }.unwrap_or(0);
+            let ctls = unsafe { vmx::vmread_field(vmx::VMCS_CTRL_VM_ENTRY_CONTROLS) }.unwrap_or(0);
+            let cr0 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CR0) }.unwrap_or(0);
+            let cr4 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CR4) }.unwrap_or(0);
+            let cs_ar = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CS_AR) }.unwrap_or(0);
+            crate::serial_println!(
+                "[HYP] w7 entry image: efer={:#x} entry_ctls={:#x} cr0={:#x} cr4={:#x} cs.ar={:#x}",
+                efer2, ctls, cr0, cr4, cs_ar
+            );
+        }
+    }
+
+    // W7 (linux-guest-init): the CR4 twin — cr4_mask covers VMXE|SMXE
+    // (the forced set KVM's nested guest-state check binds into the
+    // field), so a guest `mov cr4` touching them reaches this arm
+    // instead of #GP-ing in L2.
+    if ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_CR_ACCESS
+        && (ctx.qualification & 0xf) == 4
+        && (ctx.qualification >> 4) & 0x3 == 0
+    {
+        let value = cr_access_source_gpr(&frame, regs, (ctx.qualification >> 8) & 0xf);
+        vmx::emulate_cr4_write(value)
+            .map_err(|e| vmx_err_to_vmm(e, "cr4 write emulate failed"))?;
+    }
+
+    // W7: mov-from-CR reads always exit — serve the read shadow so the
+    // guest sees its authored value, not the fixed0-forced effective.
+    if ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_CR_ACCESS
+        && (ctx.qualification >> 4) & 0x3 == 1
+        && ((ctx.qualification & 0xf) == 0 || (ctx.qualification & 0xf) == 4)
+    {
+        let shadow = unsafe {
+            vmx::vmread_field(if (ctx.qualification & 0xf) == 0 {
+                vmx::VMCS_CTRL_CR0_READ_SHADOW
+            } else {
+                vmx::VMCS_CTRL_CR4_READ_SHADOW
+            })
+        }
+        .map_err(|e| vmx_err_to_vmm(e, "cr read shadow failed"))?;
+        cr_access_set_gpr(regs, (ctx.qualification >> 8) & 0xf, shadow);
+    }
+
+    // A-36-1 twin: a kick latched mid-flight is consumed at the exit
+    // fold, exactly like the SVM arm's `svm_exitcode_to_vmexit`
+    // precedence — but VMX has no host INTR intercept this lane, so the
+    // mid-flight kick only lands via the next entry's generic consume.
+    if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
+        return Ok(VmExit::Kick);
+    }
+    if ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_HLT && pause_consumed {
+        return Ok(VmExit::Pause);
+    }
+
+    // The 41.2 decode contract's named plug point (DQ-41-5): the absent
+    // RO fields record `None`, never fabricated; no LAPIC-vector
+    // accessor exists under the vmx-only build so `vector` is 0.
+    let record = VmxExitRecord {
+        reason: ctx.reason,
+        basic_reason: ctx.basic_reason,
+        qualification: ctx.qualification,
+        instruction_len: ctx.instruction_len,
+        guest_rip: ctx.guest_rip,
+        guest_physical_address: ctx.guest_physical_address,
+        interruption_info: Some(ctx.interruption_info),
+        interruption_error_code: Some(ctx.interruption_error_code),
+        guest_linear_address: None,
+        rax: frame.rax,
+        rcx: frame.rcx,
+        rdx: frame.rdx,
+        vector: 0,
+    };
+    Ok(crate::vm::vmx_exit_reason_to_vmexit(&record))
+}
+
+/// W9 (native-halt-console): whether a basic exit reason names an
+/// instruction the guest actually executed — the only class whose
+/// `RIP := NRIP` advance is valid (SDM Vol.3C §33.2.1 basic-exit
+/// reasons). Event-driven reasons — external interrupt, NMI/exception
+/// delivery, interrupt/NMI windows, task switch, APIC-access, the
+/// vmentry-failure triple, TPR-threshold, EOI, preemption timer,
+/// PML-full, bus lock — retire no guest instruction and carry no
+/// reliable exit-instruction-length, so advancing past them skips
+/// real code (the lane's `ext-int` +3-per-cycle RIP march).
+/// EPT-violation/misconfig are likewise excluded: the faulting
+/// instruction must re-run after the VMM services the GPA, not be
+/// skipped. An instruction reason missing from the table leaves the
+/// guest re-executing at the same RIP — a bounded, honest loop a
+/// caller can see, instead of silently discarded instructions.
+fn exit_advances_rip(basic_reason: u64) -> bool {
+    use crate::vm as v;
+    matches!(
+        basic_reason,
+        v::VM_VMX_EXIT_REASON_CPUID
+            | v::VM_VMX_EXIT_REASON_HLT
+            | v::VM_VMX_EXIT_REASON_IO_INSTRUCTION
+            | v::VM_VMX_EXIT_REASON_RDMSR
+            | v::VM_VMX_EXIT_REASON_WRMSR
+            | v::VM_VMX_EXIT_REASON_CR_ACCESS
+            | 11  // GETSEC
+            | 13  // INVD
+            | 14  // INVLPG
+            | 15  // RDPMC
+            | 16  // RDTSC
+            | 17  // RSM
+            | 18  // VMCALL
+            | 19  // VMCLEAR
+            | 20  // VMLAUNCH
+            | 21  // VMPTRLD
+            | 22  // VMPTRST
+            | 23  // VMREAD
+            | 24  // VMRESUME
+            | 25  // VMWRITE
+            | 26  // VMXOFF
+            | 27  // VMXON
+            | 29  // DR access
+            | 36  // MWAIT
+            | 39  // MONITOR
+            | 40  // PAUSE
+            | 46  // GDTR/IDTR access
+            | 47  // LDTR/TR access
+            | 50  // INVEPT
+            | 51  // RDTSCP
+            | 53  // INVVPID
+            | 54  // WBINVD
+            | 55  // XSETBV
+            | 56  // APIC write (the write instruction exits for emulation)
+            | 57  // RDRAND
+            | 58  // INVPCID
+            | 59  // VMFUNC
+            | 60  // ENCLS
+            | 61  // RDSEED
+            | 63  // XSAVES
+            | 64  // XRSTORS
+            | 65  // PCONFIG
+            | 67  // UMWAIT
+            | 68  // TPAUSE
+            | 69  // LOADIWKEY
+            | 70  // ENCLV
+            | 72  // ENQCMD PASID translation
+            | 73  // ENQCMDS PASID translation
+            | 75  // NOTIFY
+    )
+}

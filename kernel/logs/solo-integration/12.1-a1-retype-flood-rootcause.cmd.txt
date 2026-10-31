@@ -1,0 +1,127 @@
+timestamp=2026-09-08T09:05:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line, Phase 12)
+step=phase12 12.1 (A1) — retype free=0 flood root-cause + bounded fix
+base=b7b4fed (phase12 12.0 plan)
+toolchain=nightly-2026-09-02 (pinned), QEMU 10.2.1 TCG (WSL2; NOTE:
+  earlier sidecars recorded qemu 8.2.2 — different host image; OVMF 4M)
+
+== reproduction (pre-fix, this environment) ==
+cmd: tools/run-phase4-virtio.sh --accel tcg --iommu none --virtio-blk 0
+     --smp 1 --timeout 150 --run-root ~/veridian-p12-a1-smoke
+exit_status=124 expected (external timeout kill)
+serial_log_sha256=906b437c6a4f22ce0b6f92f00f4fbda98d4e382358e27fb64d87c458bebd96b2
+log: 48794 lines total; 8241 `[CAP] retype_into_slot: untyped failure`
+  lines, ALL free=0, ALL dest_slot=490, requested_type=Frame
+  size_bits=12 count=1, error="insufficient memory in Untyped region".
+  Flood starts at line 176 — immediately inside `llm_agent` spawn
+  ("[init] Found and spawning 'llm_agent.elf'..." [173],
+  "[loader] Spawning agent..." [174]) — and runs while provisioning
+  continues; llm spawn completes [12561], vision spawn completes [16713],
+  agents boot and serve to the timeout. The flood is BOUNDED, not
+  infinite: it is a per-page artifact of provisioning.
+  source= histogram: id3 x3596, id4 x2572, id5 x1548, id6 x524, id7 x0,
+  plus id1 x1 (see "adjacent observation" below).
+
+== caller identification ==
+Kernel log site: kernel/src/cap/space.rs:751 — emitted inside
+  `retype_into_slot` for EVERY `untyped.retype()` error; paired with the
+  dispatcher's `[SYSCALL] SYS_RETYPE: {}` line (kernel/src/syscall/mod.rs:646).
+  `source=` prints the resolved untyped OBJECT ID (source.object_ref,
+  syscall/mod.rs:638), not the cptr.
+Caller: init loader `provision_zeroed_region` (init/src/loader.rs:275),
+  the ADR-0005 memory-grant path — dest_slot=490 is AGENT_MEM_GRANT_SLOT
+  (loader.rs:37), the recycled grant frame slot. The inner
+  `for src in AGENT_MEM_UNTYPED_SLOTS` (shared/src/syscall_abi.rs:296,
+  cptrs 24-28) probes each pool untyped per page.
+Untyped id mapping (alloc_untyped is a 1-based table index,
+  space.rs:202): id1=bootstrap untyped (slot 1), id2=frame untyped
+  (slot 23), ids 3-7 = the five agent-memory pool untypeds at cptrs
+  24-28 (space.rs:595-603, each 4 MiB = 1024 x 4 KiB pages).
+WHICH untyped reports free=0: ids 3,4,5,6 — the first four pool
+  untypeds — each after serving exactly its 1024 pages.
+
+== classification: (a) expected exhaustion + over-chatty retry ==
+The histogram decodes the whole mechanism quantitatively:
+  id3 serves heap pages 1..1024 silently, dies; every page after that
+  re-probes it -> 3596 = 4620 - 1024 fails.
+  id4 serves 1024, then is re-probed -> 2572 = 4620 - 2048.
+  id5 -> 1548 = 4620 - 3072.  id6 -> 524 = 4620 - 4096.  id7 never dies.
+Total pool demand = 4620 pages = llm heap 4096 (LLM_HEAP_SIZE=16 MiB,
+  shared/syscall_abi.rs:298) + 3 worker stacks x 4 (12) + vision heap
+  512 (VISION_HEAP_SIZE=2 MiB, :299) — EXACTLY the documented demand.
+Pool capacity = 5 x 1024 = 5120 pages; id7 ends with ~500 spare.
+Accounting is exact: watermark==size at exhaustion, free=0 is TRUE, the
+  watermark is monotone (untyped.rs:139-148; reset() exists only for
+  full revoke, untyped.rs:160, never exercised on these caps). NO leak,
+  NO accounting defect — classification (a), not (b).
+The flood mechanism: a dead source can never serve this fixed-shape
+  request again (watermark never decreases), yet the per-page inner loop
+  re-probes it — one kernel failure pair per dead source per page, for
+  thousands of pages. Over-chatty retry of a terminal failure; the
+  kernel's per-failure log is doing its job and is NOT touched.
+
+== fix (userland only, init/src/loader.rs) ==
+`static AGENT_MEM_NEXT_SRC: AtomicUsize` — a monotone cursor over
+  AGENT_MEM_UNTYPED_SLOTS. Per page, the probe starts at the first
+  live source; a failed source is skipped permanently (terminal for
+  this request shape: watermark monotone, no revoke/reset of pool caps
+  mid-boot). When all sources are dead the same `[loader] agent-memory
+  untypeds exhausted` print fires and the spawn aborts — the terminal
+  outcome is unchanged; only the retry count changed. The kernel's
+  first-failure log stays: each source's FIRST exhaustion still emits
+  the full [CAP] diagnostic line exactly once.
+
+== post-fix gate: TCG smoke ==
+cmd: same as above, --run-root ~/veridian-p12-a1-fixed
+exit_status=124 expected
+serial_log_sha256=32ae1dc942a7d6a5f6d381f1a42b8f75276402c769753c4e3a31e0dfdb8fd6fa
+log: 34542 lines; `untyped failure` count = 5 total:
+  ids 3,4,5,6 once each [176-183] — each source's first exhaustion
+  preserved with the full diagnostic — plus the pre-existing id1 line
+  [496]. ZERO re-probes (8241 -> 5).
+  llm spawn completes at [185] (was [12561]); vision at [241];
+  [REG] reply-failure tolerated: PASS [172] — the phase-11 registry
+  chain unaffected; forbidden markers = 0 (no panic/#PF/#GP/#UD/BUG,
+  no FAILED); tail is the healthy registry OP_LOOKUP loop at timeout.
+
+== gates ==
+cmd: cargo check -p init --target x86_64-unknown-none
+  exit=0 (0 errors; 11 pre-existing warnings unchanged)
+cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+  exit=0 (0 errors; ZERO kernel source diff — userland-only fix)
+cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path
+     <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  938 passed / 0 failed / 19 ignored (unchanged from base)
+cmd: same for phase5-platform-adapters
+  exit=0  1109 passed / 0 failed (unchanged)
+cmd: same for phase5-component-manifest
+  exit=0  272 + 453 passed / 0 failed (unchanged)
+cmd: cargo test --manifest-path <repo>/shared/Cargo.toml
+  exit=0  2 passed
+cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path
+     <repo>/crates/veridian-vfs-core/Cargo.toml -- --test-threads=1
+  exit=0  1186 passed / 0 failed (+1 doctest)
+identity: kernel source untouched (git diff = init/src/loader.rs only);
+  the kernel binary is definitionally identical — identity holds
+  trivially, recorded rather than re-run.
+
+== adjacent observation (recorded, NOT fixed here) ==
+One `source=1` free=0 at dest_slot=1334 [post-fix line 496]: the
+  bootstrap untyped (id1, 4 MiB) is also fully consumed by init's own
+  object/ELF-frame retypes across the boot, and the echo test's rodata
+  frame retype fails once — the test aborts gracefully via fail! ->
+  return false (init/src/main.rs:1466-1467). Single bounded line, a
+  different pool, unrelated to the flood. Whether the bootstrap pool is
+  under-provisioned for the current boot set is a SIZING/policy question
+  for the architect — not an accounting defect and not in 12.1's scope.
+Pool headroom note: the agent-memory pool is 5x4 MiB = 20 MiB vs
+  default demand 4620 pages (~18.05 MiB) — it fits. In the storage-d1
+  profile vfs_server also takes a 2 MiB heap (spawn_agent non-Llm ->
+  VISION_HEAP_SIZE), pushing demand to ~20.05 MiB > pool — the pool
+  would exhaust and the spawn would abort at the "exhausted" print.
+  Host-gated profile; recorded for the architect's awareness, no fix.
+
+== verdict ==
+PASS — classification (a) recorded with anchors; bounded userland fix;
+  flood eliminated (8241 -> 5 lines) with each first-failure still
+  logged; all gates green; zero kernel diff.

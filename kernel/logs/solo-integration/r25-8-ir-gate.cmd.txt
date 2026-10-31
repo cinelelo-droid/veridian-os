@@ -1,0 +1,103 @@
+# r25-8-ir-gate — Phase 25.8 (GAP-25-3, P25-R5, DQ-25-8)
+# Base: hoplite/parion-f1e092d0 @ 5f4dc61.
+# Branch: p25/g-ir.
+# Output: interrupt-remapping data model + attach gate. ECAP.IR is now a
+#   precondition consumed from the cached caps; `GCMD.IRE` is written via
+#   the §5.4 sequence; an IRTE table type exists per unit; and the §5.1
+#   gate checks the unit's published IR state (enabled AND the device's
+#   source-id IRTE programmed) instead of refusing unconditionally.
+
+## Steps performed
+
+# 1. Normative inputs: PLAN-PHASE25 P25-R5 ("Interrupt remapping
+#    implemented before any attach succeeds — ECAP.IR → IRTE table →
+#    GCMD.IRE; the §5.1 gate already exists at the syscall layer"),
+#    step 25.8 row ("host model; enable gated"); R0_7_VTD_SURFACE_AUDIT
+#    GAP-25-3 (ECAP.IR unchecked, no IRTE table type, GCMD.IRE never
+#    written) + DQ-25-8 (MSI/MSI-X message-address policy scope);
+#    R0_6_IOMMU_DESIGN §5.1–5.4 (ratified precondition + enable order).
+
+# 2. IR data model (iommu::intel_ir — new pure module):
+#    - Direct-mapped indexing: the IRTE index IS the VT-d source-id
+#      (bus<<8 | dev<<3 | fn). irte_index(sid, entries) -> None past the
+#      table — fail-closed on out-of-table source-ids.
+#    - ir_table_size_sel picks the smallest IRTA size covering the max
+#      covered source-id; ceiling IR_TABLE_MAX_SIZE_SEL=10 (2048 slots).
+#      ir_table_order(sel) = sel-7 clamped — entries*16B -> pages.
+#    - IrEnable: §5.4 state machine over an IrRegs trait —
+#      WriteIrta -> IssueSirtp -> PollIrtps -> IssueIre -> PollIres ->
+#      Enabled|Failed. begin(false, ..) = InterruptRemapAbsent BEFORE
+#      any register write. The desired-state GCMD mask accumulates each
+#      committed bit (SRTP|SIRTP|IRE) — QEMU GCMD is desired-state
+#      write-through, so every write carries all committed bits.
+#    - Parked payload: IRTE_ATTACH_VECTOR=0xFD / DEST=0 programmed with
+#      SVT=ALL/SQ=FULL source binding; the vector/dest is provisional —
+#      MSI-config binding is DQ-25-8's deferred lane.
+#    - intel_encoding gains irte_present/irte_source_id/irte_svt/irte_sq
+#      decoders; tables.rs gains IntelIrTable { base, size_sel } +
+#      IommuUnitTables.intel_ir.
+
+# 3. Published state (platform::device_tree — always compiled):
+#    - IommuIrState { enabled, sids[32] } — bounded programmed-source-id
+#      record. attach_verdict(sid): absent/unenabled -> NotEnabled;
+#      enabled without the sid -> SourceIdNotProgrammed; both -> Ok.
+#      note_sid idempotent; capacity overflow -> IommuCapacityExceeded
+#      (fail closed, never a truncated programmed set).
+#    - IommuUnit.ir + set_unit_ir/iommu_unit publish plumbing. The type
+#      lives in platform (not crate::iommu) because device_tree compiles
+#      in all profiles and the inventory record is the gate's evidence.
+
+# 4. Enable + programming sites (iommu::intel_vtd, iommu-program gated):
+#    - enable_unit_ir runs inside program_blocked_unit after
+#      clear_faults: max covered sid -> sized IR table via
+#      allocate_table_block(IommuTableKind::IntelIrTable, order); zero
+#      the span; IrEnable::begin(caps.interrupt_remap, encode_irta(..),
+#      GCMD_SRTP, POLL_LIMIT).run — success sets unit.tables.intel_ir +
+#      unit.ir.mark_enabled() and returns the accumulated GCMD mask so
+#      the TE write carries SIRTP|IRE|TE. ECAP.IR=0 -> skip (not fail):
+#      non-IR units keep operating DMA-translation-only per §5.2.
+#      Enable failure -> logged, unit stays absent (fail closed).
+#    - program_device_irte: covering unit -> sid -> index; volatile
+#      write hi then lo (hi first so a partially-written entry never
+#      reads present) at table base + index*16; ir.note_sid records the
+#      programmed binding; IR-absent unit -> UnsafeToEnable.
+#    - attach_and_program_device programs the IRTE before attach_device
+#      only when the covering unit is IR-enabled — G3's §5.2 exception
+#      (fixed DMA window, DMA-only) is preserved untouched.
+#    - apply_dmar_inventory publishes the manager's outcome onto each
+#      joined inventory record via ir_state_for_unit(register_base) —
+#      register_base is the manager/inventory identity join.
+
+# 5. Gate re-point (cap::space dma_domain_attach_device, cfg(test) arm):
+#    resolves the covering unit from the test device tree and applies
+#    ir.attach_verdict(source_id). Verdicts: Ok -> proceed;
+#    NotEnabled / SourceIdNotProgrammed / no published state ->
+#    UnsupportedBackend (fail-closed polarity unchanged). The
+#    not(test) arm stays honest-absent until 25.10.
+
+# 6. DQ-25-8 MSI/MSI-X policy (documented on the intel_ir module):
+#    the attach gate needs only the remappable-format contract — the
+#    IRTE binds presence+source-id; compatibility-format MSI is not
+#    permitted (GCMD.CFI is never set); §5.2's G3-virtio exception
+#    (untranslated MSI/MSI-X under the fixed DMA window) stays as the
+#    contract documents. Writing the device's MSI address in remappable
+#    format per §5.3 is the MSI-config lane's deferred item — the
+#    gate's programmed-IRTE precondition lands today.
+
+## Verification
+
+# cargo check -p veridian-kernel --target x86_64-unknown-none: default,
+#   r02b-i1-logical-topology, iommu, iommu-program, pci-program — clean.
+# cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke
+#   --target x86_64-unknown-none — clean.
+# kernel/tests/r01a-host: RUST_MIN_STACK=16777216 cargo test
+#   (--manifest-path from /tmp) — 1389 passed / 0 failed / 19 ignored
+#   (baseline 1376/0/19 + 13 r25_8 pins). Zero regressions.
+
+## Deferrals / boundaries
+
+# - not(test) attach path: unchanged honest-absent; 25.10 wires the real
+#   inventory record consult.
+# - MSI remappable-address device write (§5.3): deferred to the
+#   MSI-config lane (DQ-25-8) — gate binds IRTE presence+SID today.
+# - GCMD.CFI stays clear: compatibility-format MSI remains unpermitted.

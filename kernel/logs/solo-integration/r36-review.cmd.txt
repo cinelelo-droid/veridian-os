@@ -1,0 +1,58 @@
+cmd=r36-review — Phase 36 internal adversarial + fidelity review (close gate)
+base=hoplite/parion-f1e092d0 @ 073fd23 (fc2fa63..HEAD = 50 commits)
+branch=p36/review
+date=2026-09-22
+
+steps:
+  1. git log fc2fa63..HEAD — 50 commits, every file list scoped to its
+     row (kernel arms, shared ABI twin, vmm_smoke, init loader, tools
+     runners, logs, ledger). No mass-format noise; docs/ring0 touched
+     only in the recorded-amendments block.
+  2. PLAN-PHASE36.md read in full — six step rows, DQ disposition
+     table, sign-off block, the `| 36-rev |` placeholder row at :478.
+  3. Raw-log fidelity greps — every ledgered verdict reproduced
+     verbatim (see report's Evidence reproduction section):
+       r36-1: kick chain :283-292 verbatim + 42-marker CHAIN_A
+       r36-2: 3/3 iter1_marker_chains=present_in_order
+       r36-3: ir0 refusals rc=0xffffffffffffffef ×2/leg ×3 runs,
+              ir1 IRTE authored index=255 vec=0x98 (e1000 sid 0x10),
+              index=254 vec=0x99 (vblk sid 0x18), badges=0x0
+       r36-4: cap@0x0x98:0x0x11 chain, msix mc off=0x98 enable=1,
+              arm readback=0x80018411, badges=0x0, 4×3/3 OK
+       r36-5: authored set + IsaCollision verdict + r36_5×12 pins
+       r36-6: frcd sid 0x18 admission, drain_at→detach_at shape,
+              cap@0x98:0x11 (fixed print), marker_chains=OK
+       r36-7: r36-k NOTES.md 2304 lines, K-36-1/K-36-2 run-ready,
+              25 carried rows dispositioned, R0_E1 needles
+     Zero unreproduced claims. Pin-count labels stale by one at
+     r36_4 (file=8 vs "×7") and r36_7 (file=7 vs "×6") — n-36-3.
+  4. Adversarial passes per the checklist: kick flag+IPI (consume-once,
+     never-inside-vmrun, dead-cap/non-vcpu refusals, coalescing);
+     claim-span preflight completeness across authority/stage/manual
+     mint paths; MSI_BIND bounds + intremap=0 non-partial-mint + the
+     flagged 254 collision (verified namespace-noncollision — IRTE
+     index vs IDT vector; the REAL collision is M-36-1: parked IRTE
+     delivers IDT vector 253 which has NO gate → #GP → halt_loop,
+     triggered by a guest's own-sid remappable write to the
+     passthrough MSI-X table); MSIX-MC mask correctness (0xC000_0000
+     RMW only, bounded chain walk, claim gate); INTx authored-vs-
+     fixed selection + collision gate; m-35 fixes (requester scoping,
+     all-entry stamp cut, closing drain ordering under the hold).
+  5. Cross-cutting: unwind paths in interrupt_msi_bind release
+     vector/band/IRTE on every Err arm; claim teardown + dead-notif
+     reap release route+vector consistently (BOUND→SMOKE order,
+     no inverse); no 34-rev-class sever-by-refusal found. Residual:
+     dedupe check-then-act window (m-36-1).
+  6. Host suite re-run at base: cd /tmp && RUST_MIN_STACK=16777216
+     cargo test --manifest-path ~/repos/veridian-os/kernel/tests/
+     r01a-host/Cargo.toml → 2303 passed / 0 failed / 19 ignored
+     (+19 doctests) — gate met exactly, pins=0 added.
+  7. Report REVIEW-INTERNAL-PHASE36-2026-09-22.md written;
+     `| 36-rev |` ledger row filled at :478.
+
+findings: 0 critical / 1 major (M-36-1 parked-IRTE→ungated-253) /
+  2 minor (m-36-1 dedupe race, m-36-2 MSI-cap dead letter) /
+  5 notes (n-36-1..5)
+
+verdict=REVISE — close gate held pending the M-36-1 corrective lane
+(or an architect boundary-carry ruling on the DQ-25-8 parked record).

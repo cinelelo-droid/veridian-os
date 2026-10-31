@@ -1,0 +1,131 @@
+TIMESTAMP: 2026-09-29T03:45Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --smp 1 --memory 512
+BASE:      wave1/integration 175cde45 (origin tip at branch)
+BRANCH: feat/w3-linux-guest-r2
+COMMITS:   (see git log feat/w3-linux-guest-r2)
+VERDICT:   PASS — KI-2 honest floor achieved: release linux-guest carrier ran the
+           real VMCS path end-to-end under nested-VMX KVM (vmlaunch→exit→vmresume
+           loop, K-class exit matrix incl. door-shifted EPT@0x6000, teardown
+           marker), 3/3 reps; debug carrier parks at KV-U-1 (root-caused, below);
+           literal /init leg parked on carrier coverage, not environment.
+
+SCOPE
+ - tools/run-w3-linux-guest-r2.sh (new): carrier / hypervisor-probe /
+   userland-kv-smoke modes; --cpu/--smp/--memory/--repeat/--timeout/--release;
+   per-rep .cmd.txt sidecars (backend, verbatim carrier_cpu=, host, cpu_model,
+   load_avg, QEMU command, terminal-marker verdicts, sha256s); fail-closed on
+   missing target/linux-guest/{bzImage,initramfs.cpio} for carrier mode.
+ - kernel/tests/r01a-host/src/r_w3_linux_guest_r2.rs (new, 8 pins):
+   runner/env-probe shape, ordered K-class serial chain, ran-vs-parked
+   evidence classes, sideband-commit, KV-U-1 mechanism anchors, bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: pub mod r_w3_linux_guest_r2; at END +
+   sorted MODS/ROWS inserts.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 462->463).
+ - docs/tracku/W3_LINUX_GUEST_R2.md (new): verbatim tails + honest bounds.
+ - kernel/logs/w3-linux-guest-r2/: committed serials + per-rep sidecars.
+ - ZERO production bytes: kernel/src, shared/src, init/src, bootloader/src,
+   abi/ untouched (lane-range pin honored — KV-U-1 is a scheduler kernel-src
+   defect named, not fixed, by this lane).
+
+ENV PROBE (KVM-Intel legs)
+ /dev/kvm crw-rw-rw-; kvm_intel nested=Y; Xeon Platinum 8375C; QEMU 6.2.0;
+ OVMF_CODE_4M/VARS_4M (VARS fresh-copied per rep); nested-VMX under -accel kvm.
+ carrier_cpu= verbatim: 'Icelake-Server-v5,+invtsc,+vmx' (x2) and 'host' (x1).
+ NOTE: Icelake-v5 model masks CPUID.VMX — +vmx required on top of W2's
+ Icelake-Server-v5,+invtsc accommodation; without it the HYP probe fails
+ closed: [VMX] CPUID VMX: unsupported / [HYP] probe failed: UnsupportedCpu.
+
+KVM-INTEL EVIDENCE — RAN CLASS (verbatim, carrier-release.icelake-vmx-smp1-m512.log,
+sha256 417f67da53f1abff32037ad9291b1f647963a5e1e6d60a754e66a04c962f7a93)
+ [HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+ [HYP] VMXON ok at phys 0x1bf73000
+ [HYP] VMCS controls ok: pin=0x16, proc=0x852061f2, secondary=0x82, exit=0x36ffb, entry=0x11fb
+ [HYP] VMCS guest state ok: real-mode rip=0x0
+ [HYP] vmcs guest sregs: 7 door fields applied (first-entry image)
+ [HYP] VM-entry vmlaunch phys=0x1bf72000
+ [HYP] VM-exit reason=0xa qual=0x0 rip=0x6 -> stop
+ [vmm_smoke] vcpu_run[0] exit=CPUID p0=0x0 p1=0x0
+ [HYP] VM-exit reason=0x1e qual=0xe90000 rip=0x10 -> stop
+ [vmm_smoke] vcpu_run[1] exit=IO p0=0x10100e9 p1=0x56
+ [vmm_smoke] vcpu_run[2] exit=MSR p0=0xc0010114 p1=0x0
+ [vmm_smoke] vcpu_run[3] exit=MSR p0=0x1c0010114 p1=0x0
+ [vmm_smoke] vcpu_run[4] exit=EPT_VIOLATION p0=0x6000 p1=0x0
+ [vmm_smoke] vcpu_run[5] exit=HALT p0=0x0 p1=0x0
+ [vmm_smoke] guest exit matrix observed (K-class)
+ [vmm_smoke] door-authored ds.base shifted paging-violation gpa to 0x6000
+ [vmm_smoke] vcpu_sregs post ds.base=0x4000 / post cs.ar=0x9b / post cr0=0x20
+ [vmm_smoke] kicked run reports KICK (class 16)
+ [vmm_smoke] post-kick run exit EPT_VIOLATION
+ [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT   <- terminal marker
+ Reps: rep2 icelake-vmx sha256 8e1b232925571444e469179af050f2655ed4588c7974e3109ba5bd1a44aeb18e
+       host          sha256 7ed50d72ec1fc70c7554dd673b9324fc5c7b12e80add957f204c08c595d6cbd0
+       (both terminal-marker observed; 3/3, marker_misses=0)
+
+KVM-INTEL EVIDENCE — PARKED CLASS (KV-U-1)
+ carrier.icelake-vmx-smp1-m512.log (debug): HYP probe passes
+   (backend=VMX, ept/unrestricted_guest=true), then serial ends at
+   [SCHED] Scheduler started / [TIMER DEBUG] cpu=0 tick=3 — silence.
+   No vmlaunch, no terminal marker: vmm_smoke never dispatched.
+ userland-kv-smoke.icelake-smp1-m512.log: same wall (no
+   'static kv cache smoke passed').
+ kv-u1-sideband.icelake-smp1-m512.log (50,010 lines): uniform
+   TPM-TIS rejects — 50,006 ops at base (50,004 'Invalid read' + 2
+   'Invalid write' @0xFED40000) + 4 reads @+0x14/+0x30; early-boot
+   burst-class, no timestamps/int records/phase markers — the stall
+   window is not locatable in-file; re-characterizes W1's
+   'sustained poll' as the OVMF TPM-probe class.
+ KV-U-1 root cause (gdb on QEMU stub — committed transcript
+   kernel/logs/w3-linux-guest-r2/kv-u1-gdb.txt): CORE_QUEUES[0]
+   spin-mutex held continuously — lock byte 0x01 at every attach
+   across a ~9.6M-tick storm; queue state ready_count=3,
+   current=Some(0), local_ticks=0 (the try_lock success arm at
+   scheduler.rs:2260 never ran once), last_programmed_delay=1
+   (start()'s first schedule_next_timer arm). Holder identified by
+   stack decode: a live, preempted context — kernel_main frozen
+   mid-hold inside sched::scheduler::start +
+   MutexGuard<CoreQueue>::deref_mut -> schedule_next_timer ->
+   set_oneshot -> lapic_set_oneshot -> lapic_write
+   (scheduler.rs:3091-3097), NOT a leaked guard on a dead context.
+   Every timer IRQ fails try_lock -> set_oneshot(10) re-arm storm
+   (scheduler.rs:2283-2287, ~13-22 kHz); handlers run IF=1 and the
+   unconditional 256x THREADS[i].lock() rollback scan (:2362,
+   :1299-1336) outlasts the window, so ticks preempt ticks (saved
+   IRQ frame: vector 0x20, rip=lapic_write+195, rflags=0x296).
+   Wedge sustain: the rescue path (timer_tick_inner ->
+   execute_switch) is gated by the same try_lock, so the frozen
+   start() frame never reschedules; hlt-loop breakpoint
+   (main.rs:1783) never hit across a 10s continue (+131k ticks,
+   lock still 0x01). Deterministic in debug; release timing dodges
+   it; absent in TCG.
+
+BOUND FOR THE LITERAL /init LEG (carrier coverage, not environment)
+ bzImage (14,513,152 B, HdrS 0x020f) + initramfs.cpio (1,881,600 B)
+ ride the tar as inert members — no bzImage consumer wired on
+ this leg (vmm_smoke::boot exists compiled-in via `mod boot;` but
+ has zero boot:: call sites; exercised only by the r30_3 host pin);
+ r30-2 gmem window (960 frames ~3.75 MiB) < bzImage. Marker
+ 'veridian-ldd guest: /init reached (tools/linux-guest r38-6)' not
+ emitted.
+
+LEGS
+ 1. cargo check -p veridian-kernel --target x86_64-unknown-none
+    -> Finished, 0 errors.
+ 2. bash tools/check-abi-freeze.sh -> PASS (frozen surface identical;
+    provenance walk empty; 7 drifted rows covered by 1 marker).
+ 3. host r01a suite -> (see GATES)
+ 4. tools/run-w3-linux-guest-r2.sh carrier reps -> terminal marker
+    observed 3/3 (above).
+
+GATES: (verbatim tails)
+ gate 1 (host suite): test result: FAILED. 6999 passed; 38 failed;
+   19 ignored — identical-tip reproduction recorded by the review
+   lane at c36cde67; all 38 reds are the batched lane-head census
+   class (prior lanes' evidence_and_bookkeeping/census pins frozen
+   at their merge-time TRACK-U truth, drifted by this lane's +1 END
+   row; integrator re-aims post-merge). Supersedes this sidecar's
+   earlier mid-development record '6998 passed; 39 failed' — stale
+   by one (pasted while the lane's own bookkeeping pin was still
+   red). Own pin r_w3_linux_guest_r2 8/8 ok.
+ gate 2 (abi freeze): PASS (verbatim above).
+ gate 3 (kernel check): cargo check -p veridian-kernel --target
+   x86_64-unknown-none -> Finished `dev` profile, 0 errors.

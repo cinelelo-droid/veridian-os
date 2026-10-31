@@ -1,0 +1,89 @@
+timestamp_start=2026-09-22T22:15:00+00:00
+lane=41-rev — Phase 41 internal adversarial + fidelity review (the exit gate); branch p41/rev; sidecar r41-rev.cmd.txt
+base=hoplite/parion-f1e092d0 @ 1b71a17 (all 41.x content rows + 41-inv + 41-corr merged)
+convention=every verification command recorded verbatim with its observed value. Review-only: no fixes except this lane's r41_rev pins.
+
+== axis 1 — census completeness ==
+grep -cE '#\[cfg\(feature = "hypervisor-vmx' kernel/src/vm.rs = 22 (census claim 22 — VERIFIED)
+grep -cE '#\[cfg\(feature = "hypervisor-svm' kernel/src/vm.rs = 25 (claim 25 — VERIFIED)
+grep -cE 'cfg\(not\(feature = "hypervisor-vmx' kernel/src/vm.rs = 3 (claim 3 — VERIFIED)
+grep -cE 'cfg\(not\(feature = "hypervisor-svm' kernel/src/vm.rs = 4 (claim 4 — VERIFIED)
+kernel/src/vm.rs:1751 `#[cfg(not(feature = "hypervisor-common"))]` = +1 (claim 1 — VERIFIED; total 55)
+grep -nE '#\[cfg' kernel/src/arch/x86_64/mod.rs = :12 hypervisor-common, :25 hypervisor-svm, :32 hypervisor-vmx (claim 3 — VERIFIED)
+kernel/src/main.rs:1367 `#[cfg(feature = "hypervisor")]` = 1 (claim 1 — VERIFIED)
+kernel/src/arch/x86_64/smp.rs:2355/:2359 `#[allow(dead_code)]` x2 on VCPU_KICK_IPI_VECTOR/send_vcpu_kick_ipi (claim 2 — VERIFIED; counted, not cfg attrs)
+TOTAL 61 = 55+3+1+2 — VERIFIED under the census's declared convention.
+FINDING n-41rev-1: grep -nE '#\[cfg' kernel/src/arch/x86_64/hypervisor/mod.rs = 4 (:34,:63,:72,:89); backend.rs = 8 (:86,:89,:103,:106,:127,:129,:133,:140) — 12 real cfg-split sites outside the 61 count; both files are cited verdict rows (boot dispatch mod.rs:12-96, legacy trait backend.rs:79-156) — coverage complete at row level; the composite understates cfg-attr granularity — wording/precision nit.
+Sampled cites resolve modulo the recorded -2 svm/vmx line drift (39-rev-corr be0b2ed4).
+
+== axis 2 — verifier's honesty ==
+kernel/src/vm.rs:2188 `pub fn vmx_exit_reason_to_vmexit(record: &VmxExitRecord)` — total (all 14 expressible reasons mapped; reason-0 split on interruption-info itype; basic_reason wildcard + malformed -> Unknown{raw}).
+P41-R4 bound verbatim at vm.rs:2060-2062 ("decode-contract parity only — the model never proves VMX executes, never proves a vmlaunch, never substitutes for the K-Intel column") — VERIFIED.
+Absent encodings 0x4404/0x4406/0x640a: absent from vmx.rs VMCS_RO_* (:142-146); r41_2 pins carry negative-grep source anchors + Option<u64> None verdicts — never fabricated — VERIFIED.
+
+== axis 3 — live column honesty ==
+REPRODUCED the ptvblk-ir0 byte-identical claim today: marker-normalized diff (grep \[vmm_smoke\]/\[VM\]/\[IOMMU\]/\[P37-/\[DMA\]/\[TEARDOWN\]/\[loader\] | sed s/^[0-9]+://;s/0x[0-9a-fA-F]+/0xN/g;s/[0-9]+/N/g):
+  r41-3/ptvblk-ir0/r38-2-pttcg.r{1,2,3}.log vs r39-6-corr/ptvblk-ir0/r39-6-pttcg.r{1,2,3}.log = 223 marker lines/iter, 0 diffs x3 — BYTE-IDENTICAL VERIFIED.
+Cell commands verified: ptvblk-ir1 ran `-accel tcg -cpu qemu64,+svm,+npt -device intel-iommu,intremap=on --init-features ptvblk` (its .cmd.txt verbatim); ir0 cells `intremap=off`. vmentry-r30-1/2/6 logs present.
+Every TCG cell is refusal/mechanism evidence (SYS_VCPU_RUN nrips refusal verbatim x3, ever_entered=false) — no guest claim.
+
+== axis 4 — silicon record honesty ==
+AMD legs diff-verified byte-identical vs kernel/logs/r39-k/NOTES.md (awk ###-section extraction x2):
+  IDENTICAL: K-1,K-2,K-3,K-4,K-5, 31-K1..31-K6, 32-K1..32-K5, 33-K1,K2,K3, 34-K1, 35-K1, 36-K1,K2,K4, K-36-1,K-36-2, 37-K1,K2, 38-K-1,K-2,K-3,K-4, 39-K-1..39-K-5, plus the DQ-39-9(a) disposition table + the 'Why these legs' bound block.
+Intel column: all 7 KI legs + HWI-1/HWI-2 carry "**Gate.** Not run — gated on Intel silicon" verbatim; I.3B-AMD carries "Not run — gated on the K-AMD box ... with multi-AP".
+Roster name-diff r39-k vs r41-k leg-name sets = EMPTY (no silent drops); 31-K* stays closed-as-moot (roster row verbatim + bodies retained as record).
+no-vendor-twin records: K-3 -> PG-41-1-10; K-36-1/K-36-2 -> PG-41-1-15 — VERIFIED at roster :76/:87/:88.
+
+== axis 5 — matrix honesty ==
+§7 machine-recomputed by parser over the document's own tables:
+  rows (a)-(m) = 11+3+2+21+7+11+6+3+2+7+2+1+3 = 79 — VERIFIED
+  cells = 395 — VERIFIED
+  tokens: T=38 (all TCG-SVM) / H=10 (all TCG-SVM) / HV=15 (all KVM-Intel) / gated=267 (+15 HV = 282) / named=63 / nvt=2 — VERIFIED
+  per-column split verbatim; §6 = 25 cells (2 T / 23 gated); evidenced = 63.
+Census rows == matrix rows per section exactly (no flattening): 79 = 79.
+>=30 row cites resolved: Cargo.toml:96-99 (feature lattice verbatim), hypervisor/cpu.rs:2-47, main.rs:1369 probe_auto, hypervisor/mod.rs:12-96 select_backend, hypervisor/backend.rs:79-156 legacy trait, vm.rs:74 VmmBackend, :513-521 staged_*, :884/:906 perms_for, :1659 probe_backend, :1839-1843 ASID gate, :1900-1925 twins, :1962-2048 svm decode total, vmx.rs:37-49 GS pair, :226-231 EXIT_REASON_*, :374 VmExitFrame r15-first, :838/:940/:960/:1078/:1163/:1231, svm.rs:121-127 SVM_EXIT_*, :242 frame, :896/:948 intercepts, :1176/:1246/:1320/:1359.
+Tier rows (HARDWARE_SUPPORT_POLICY Phase-41): 7 rows, no Tier 1; every row cites matrix cells; none stronger than its column — VERIFIED.
+
+== axis 6 — 41-corr fidelity ==
+kernel/src/virtio/handoff.rs:347-355 clear_window_on_unmap — exact-match `w.iova == iova && w.len == len` -> None; disjoint/partial survive — VERIFIED.
+kernel/src/syscall/mod.rs:4798-4848 — clear invoked inside the live `table` MutexGuard hold after unmap_domain_iova + flush_iotlb_domain succeed — VERIFIED.
+Failure arms before the clear: :4806 idx, :4810 entry, :4813 inactive (dead-check after :4809 pattern — pre-existing), :4824 unmap, :4831 flush = 5; None-domain :4845 fail-closed — VERIFIED (n-41rev-2: ledger's `x5 incl. None` phrasing conflates).
+manifest md5 HEAD vs worktree = bbaaf94db61bf7a3a5331a7890e2cef1 both — BYTE-IDENTICAL.
+zero in-tree virtio_dma_unmap consumers: only libveridian/src/syscalls.rs:535 definition + r41_corr/r40_3 pin references; SYS_DMA_UNMAP=63 is a different door — VERIFIED (r41_corr::tcg_leg_bound_no_unmap_consumer machine-checks it).
+FINDING n-41rev-3: m-38-2's 41.6 re-disposition "re-offer resolved to the named row: 41-corr" resolved the lane name, not the disposition — 41-corr (git show 1b71a17d --stat) touched virtio/handoff.rs + syscall/mod.rs only; the carry records it verbatim re-offered ("or a 42.x row" stands) at r41-corr.cmd.txt:174-175 — honest, wording nit.
+
+== axis 7 — carries honesty ==
+awk Carries..Ledger: 21 carry rows, 21 '(Re-dispositioned at 41.6' marks — all re-dispositioned.
+F-40-1-5 chain: 0131c321 (phase42 plan ratified 'F-40-1-5 -> 41.6') -> 41.6 row names 41-corr -> merge 1b71a17d — RESOLVES.
+Commit cites all resolve: 0fb6ee84 0097cdd7 f7974055 ef2566d2 d80b6d10 f931022b 9927ce27 75b88b83 536a7720 0131c321 1b71a17d d50067a3 a541909a 135c4544 2914335a a49a1bd7 a6c90367 216e3298 0bed47bd cf70cc10 0a7132ba a5b10088 291c80ad 88dd6017.
+r41-inv derivations rerun x10: svm 1602, vmx 1608, vmx unsafe 82, vmx asm 17, svm unsafe 40, svm asm 6, main unsafe 17, context unsafe 11, CORE_QUEUE_COUNT=4 placement.rs:9, Cargo.toml :17/:44 — ALL IDENTICAL.
+m-38-2 cites verify: cap/space.rs:2909 `dma_scope().is_some() && dma_covered`; ddenv.rs:351-355 has_dma_scope->dma_authority_slot; inventory.rs:267-271 device_window_len same bit — VERIFIED.
+
+== axis 8 — ledger/sidecar/suite fidelity ==
+Every '| 41.' row = done + commit resolves; sidecars r41-{1..6,inv-sweep,corr}.cmd.txt + this file all present.
+Suite arithmetic 2636->2673->2690->2718->2760->2802->2802/4(inv)->2821->2831 consistent.
+Doc tails present (HYPERVISOR_STATE Phase-41 tail, IOMMU_STATE Atualizacao, HARDWARE_SUPPORT_POLICY Phase-41 table).
+docs/ring0 ownership: only owning lanes touched (41.5 its docs; inv-sweep its file; 41.6 verbatim re-disposition parenthetical in ABI-FREEZE).
+No cargo fmt --all damage (commit stats targeted).
+FINDING m-41rev-1: ledger pin-count prose drifted twice — r41_1 row claims '16 structural pins' (code: 18 #[test]; the row's own '+18 r41_1 pins' + 135c4544 commit agree) and r41_5 row claims '20 structural pins' (code: 18 #[test]; 291c80ad commit agrees) — stale-prose drift, behavior unaffected. r41_2=17/r41_3=9/r41_4=37/r41_6=11/r41_corr=10 all verified.
+
+== axis 9 — evasion hunt ==
+No census->matrix flattening (79=79 section-exact).
+TCG commands match claims (see axis 3).
+Pins assert evidence not prose: r41_2::handle_vmexit_stays_unwired_skeleton greps the Stop-skeleton shape AND asserts count('vmx_exit_reason_to_vmexit(')==1 in kernel/src; totality executes the real decode 0..=0xffff + flagged words.
+SVM decode completeness (inverse direction): svm_exitcode_to_vmexit covers all 12 twins (7 SVM_EXIT_* + EXCP range + INTR/NMI/VINTR) + total `other` arm — INVALID(u64::MAX) correctly folds to Unknown.
+handle_vmexit unwired: vmx.rs:1149 = print+Stop skeleton, only ref = :1222 `handler = sym handle_vmexit` asm wiring (never invoked — vmlaunch never runs); vmx_exit_reason_to_vmexit has ZERO callers outside its definition — DQ-41-5(b) VERIFIED.
+
+== findings ==
+0 critical / 0 major / 1 minor / 3 notes — VERDICT: SOUND
+m-41rev-1: ledger pin-count drift x2 (r41_1 '16'->18, r41_5 '20'->18)
+n-41rev-1: census-61 composite understates hypervisor/*.rs 12 cfg attrs inside cited rows (2 counted items are dead_code allows)
+n-41rev-2: 41-corr ledger 'x5 incl. None' arm-count phrasing + dead !entry.active recheck :4812-4814 (pre-existing)
+n-41rev-3: m-38-2 're-offer resolved' resolved the name, not the disposition (stays honestly open)
+
+== gates ==
+host suite: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml = 2853 passed; 0 failed; 19 ignored + 19 doctests (base 2848 incl. r_g_rev3 x17 via 0e171df2 + 5 r41_rev pins; >=2848 gate met)
+tools/check-abi-freeze.sh = exit 0 (PASS: frozen surface identical to committed manifest)
+cargo check -p veridian-kernel --target x86_64-unknown-none = clean
+workspace feature check (-p veridian-shared -p init -p libveridian -p vmm_smoke) = clean
+timestamp_end=2026-09-22T22:40:00+00:00
