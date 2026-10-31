@@ -1,0 +1,388 @@
+# ai-g18 — Track G.18: multi-tool turns — the tool loop walks a
+# bounded SEQUENCE of [[tool:..]] emissions per turn (MULTI_MAX=4)
+# so the assistant completes multi-step tasks in one turn.
+# Lane ai/g18-multitool off hoplite/parion-f1e092d0.
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-09a84f046b374d799227083f5e0e4f52)
+BASE: hoplite/parion-f1e092d0 @79458971
+BRANCH: ai/g18-multitool
+COMMITS: ai g18: x1
+SCOPE: shared/src/assist_toolcall.rs (the G.18 consts +
+       sequence stepper — MULTI_MAX=4 emissions per turn,
+       MULTI_CTX_MAX=512 result bytes per turn, the four typed
+       refusals TOOL_REFUSED_MULTI_{TOO_MANY,BAD,DENIED,CTX}
+       (`refused multi: too many` / `refused multi: bad tool at `
+       / `refused multi: denied at ` / `refused multi: ctx bound`),
+       SeqStep{Call{next,call},Bad,Done} + parse_seq_at(text,from)
+       — a find_tag walk that yields each Call with `next` = the
+       byte offset past its `]]`, Bad on a malformed `[[tool:`
+       opener, Done at end; multi_turn_within_prompt() is the
+       const proof MULTI_MAX*(TOOL_CALL_MAX+1)+DENIED.len()+2
+       fits ASSIST_MAX_PROMPT_BYTES=1024 — the multi splice can
+       never overflow the prompt bound),
+       userland_rt/src/toolcall.rs (tool_loop gains the 'seq
+       loop: parse_seq_at(cur, at) per emission — Done breaks,
+       Bad mid-sequence (seq>=1) types `TOOL_MULTI stop=bad` +
+       `refused multi: bad tool at <seq+1>` and ends the turn;
+       a Call beyond MULTI_MAX types `stop=too-many` + the
+       refusal after calls 1..4 still ran; per-call the SAME
+       TOOL_BUDGET check, dispatch order, and gate path as the
+       solo leg verbatim — per-call row refusals (confirm-
+       required, tool-unsupported, dispatch) stay ROW RESULTS
+       spliced into context so call N sees calls 1..N-1's output
+       and the sequence runs on; the cumulative-ctx bound is a
+       refusal (`stop=ctx` + `refused multi: ctx bound`), never
+       silent truncation; a gate Deny is the one user verdict
+       that ends a sequence — `stop=denied` + `refused multi:
+       denied at <seq>`; run_exhausted/parse-failure keep their
+       solo semantics; seq==1 splices through the untouched
+       build_tool_turn (byte-identical solo transcript), seq>=2
+       appends `\n<call>\n<result>` rows; TOOL_MULTI seq= marks
+       ride calls 2+, TOOL_SPLICED once per turn),
+       shell/src/main.rs (cmd_tool gains a `raw` (toolseq) arm —
+       the scripted emission is bound-120 and sent verbatim
+       (multiple tags in one line) instead of tag-wrapped;
+       TOOL_EMIT prints `scripted seq=` for raw vs `scripted
+       tag=` for the tag path; dispatch + usage + HELP grow
+       `toolseq`; ShellConfirmGate unchanged — every run/
+       confirm: row inside a sequence passes the same per-call
+       gate),
+       user/ask/src/main.rs (t23/t24 scripted legs on
+       NoConfirm — t23 `mem df grep pie:tmp:assist_mem_notes`
+       three observation calls one splice; t24 `mem run write
+       tmp:askrun hi df` — the mid-seq run row refuses
+       confirm-required as a ROW RESULT and df still executes;
+       emitted= aggregate now over n1..n24),
+       conformance/assist (grammar 24->28: four multi-emission
+       rows — three-tag obs, tag+prose tail, mid-seq run, four-
+       tag — first-tag-wins against Call; a seq-walk block
+       asserts parse_seq_at Call{next}/Bad/Done positions across
+       a three-tag string incl. `[[tool:zzz]]`->Bad and the
+       unclosed `[[tool:df`->Bad; c_tool_bounds re-derives
+       MULTI_MAX/MULTI_CTX_MAX verbatim + the four refusal
+       texts; merge-tip repair: the preexisting `long=[0u8;96]`
+       grammar row panicked on base 79458971 (writes 98-100
+       bytes) — buffer re-sized to [0u8;104], documented),
+       tools/run-ai-g18-tcg.sh (the evidence runner — real
+       keystroke injections into the com1 FIFO; `y`/`n` answer
+       the bounded readline mid-sequence),
+       kernel/tests/r01a-host/src/r_g18.rs pins x11 + the
+       re-aimed successor whitelists (below), ledger row + this.
+
+VERDICT: the tool loop now executes a bounded SEQUENCE of
+       `[[tool:..]]` emissions per turn — MULTI_MAX=4 calls in
+       emission order, each parsed through the identical
+       grammar, each run/confirm row through the identical
+       gate, each result spliced into the same turn's context
+       (bounded MULTI_CTX_MAX=512) so call N conditions on
+       calls 1..N-1. Nothing about the per-call contract
+       changed: ShellConfirmGate still prints `assist-run:
+       <line>` + `confirm? [y/n]` and blocks on the readline
+       PER mutation row (inside a sequence too — the serial
+       below shows `proposed=` -> `y` -> approve -> dispatch
+       inside seq=2, and `n` -> deny -> `refused multi:
+       denied at 1` with call 2 never parsing); NoConfirm
+       still types `refused confirm-required` on mutation rows
+       while observation verbs run ungated — the ask client
+       can now mem+df+grep in ONE turn. Sequence stops are
+       typed refusals the model re-plans on, never silent
+       drops: a 5th tag splices `refused multi: too many`
+       after calls 1..4 ran; a malformed `[[tool:` opener at
+       position N splices `refused multi: bad tool at N`
+       (call N never parses); a Deny splices `refused multi:
+       denied at N`; ctx overflow splices `refused multi:
+       ctx bound`. Ordering honesty: sequential-only is the
+       documented bound (parse_seq_at yields in emission
+       order; no parallel dispatch exists or pretends to).
+       Zero new ASSIST wire ops; R-AI-4 unchanged
+       (assistant/src untouched — no `[[tool:`, no
+       assist_toolcall link, no D3 surface); `cargo check
+       -p veridian-shared -p userland_rt -p shell -p ask
+       --target x86_64-unknown-none` clean; abi-freeze PASS.
+       TOOL_LIVE stays prose-only — the 260k-class model
+       only chats; scripted-seq machinery legs are the
+       evidence (same posture as G11..G17).
+
+REFUSALS (verbatim, all typed): the four sequence stops
+       `refused multi: too many` / `refused multi: bad tool at `
+       / `refused multi: denied at ` / `refused multi: ctx bound`
+       — PLUS the per-call row refusals unchanged from G.17
+       (`tool-unsupported` / `confirm-required` /
+       `confirm-denied` / `run-bound` / `dispatch`) which inside
+       a sequence are ROW RESULTS, not stops.
+
+## TCG evidence — run-ai-g18-tcg.sh iter1 --timeout 4200
+#  runner: tools/run-ai-g18-tcg.sh --run-root
+#          kernel/logs/solo-integration/ai-g18-multitool-run
+#          --repeat 1 --skip-build  (ESP/disks prebuilt)
+#  log:    ai-g18-multitool-run/logs/track-g18-tcg.log
+#          (+ .cmd.txt + .scan.log + runner.out — committed
+#          alongside this file)
+#
+#  Process notes (recorded honestly):
+#  * An earlier launch of this lane's runner was killed
+#    mid-boot when a stale `CHAIN_G17` reference was spotted
+#    in its scan call — an empty array would have produced a
+#    VACUOUS g18_ok=1 (a dishonest pass). Fixed to CHAIN_G18/
+#    `G18` banner before this evidence run; the run below is
+#    the corrected runner's serial verbatim.
+#  * The TOOL_EXEC needle for the approve leg is nth-index 2
+#    (the ls call's exec precedes `verdict=approve`); the
+#    chain/pair tables were verified against this very log —
+#    all 75 chain entries and 19 order pairs match.
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (twenty-four legs — t1..t22 the G.11/G.15/G.17 set; the G.18 NoConfirm sequence legs: t23 [[tool:mem]] [[tool:df]] [[tool:grep pie:tmp:assist_mem_notes]] — three calls one splice; t24 [[tool:mem]] [[tool:run write tmp:askrun hi]] [[tool:df]] — the mid-seq run row refuses confirm-required and df still executes; SAVE transcript), toolseq [[tool:ls tmp:]] [[tool:run write tmp:m1 seq]] -> seq=2 -> proposed= -> injected 'y' -> wrote 3 bytes to tmp:m1 inside the tool window, cat tmp:m1 -> seq, toolseq [[tool:run rm tmp:m1]] [[tool:df]] -> injected 'n' -> refused confirm-denied + refused multi: denied at 1 (df never parses), cat tmp:m1 -> seq still, toolseq [[tool:mem]] [[tool:confirm:rm tmp:m1]] (forged mid-seq row) -> refused confirm-required, toolseq [[tool:mem]] [[tool:zzz]] -> refused multi: bad tool at 2, toolseq [[tool:mem]] [[tool:df]] [[tool:mem]] [[tool:df]] [[tool:ls]] -> refused multi: too many at the 5th, ls tmp: names m1, quit
+
+The G.18 legs, verbatim from the serial log (ask sid=12 on
+NoConfirm; the shell's own persistent sid=13 on
+ShellConfirmGate):
+
+  # t23 — three observation calls in ONE emission; seq= marks
+  # ride calls 2 and 3; all three results splice into the
+  # same turn:
+  [ASK] t23 TOOL_EMIT scripted tag="[[tool:mem]] [[tool:df]] [[tool:grep pie:tmp:assist_mem_notes]]"
+  [ASK] TOOL_CALL call="mem"
+  [ASK] TOOL_EXEC bytes=28
+  [ASK] TOOL_RESULT bytes=28
+  assist_mem_notes 14
+  +? more
+  tool mem ok
+  [ASK] TOOL_MULTI seq=2
+  [ASK] TOOL_CALL call="df"
+  [ASK] TOOL_EXEC bytes=91
+  [ASK] TOOL_RESULT bytes=91
+  tool df ok
+  [ASK] TOOL_MULTI seq=3
+  [ASK] TOOL_CALL call="grep pie:tmp:assist_mem_notes"
+  [ASK] TOOL_EXEC bytes=15
+  [ASK] TOOL_RESULT bytes=15
+  beep likes pie
+  tool grep pie:tmp:assist_mem_notes ok
+
+  # t24 — the mid-seq run row on NoConfirm refuses
+  # confirm-required AS A ROW (the sequence does not stop);
+  # call 3 (df) still executes:
+  [ASK] t24 TOOL_EMIT scripted tag="[[tool:mem]] [[tool:run write tmp:askrun hi]] [[tool:df]]"
+  [ASK] TOOL_CALL call="mem"
+  tool mem ok
+  [ASK] TOOL_MULTI seq=2
+  [ASK] TOOL_CALL call="run write tmp:askrun hi"
+  [ASK] TOOL_CONFIRM proposed="write tmp:askrun hi"
+  [ASK] TOOL_CONFIRM verdict=no-path
+  [ASK] TOOL_REFUSED confirm-required
+  [ASK] TOOL_RESULT bytes=24
+  refused confirm-required
+  tool run write tmp:askrun hi refused
+  [ASK] TOOL_MULTI seq=3
+  [ASK] TOOL_CALL call="df"
+  [ASK] TOOL_EXEC bytes=91
+  tool df ok
+  [ASK] emitted=1672
+  [ASK] exit
+
+  # shell leg 1 — approve mid-sequence: ls runs ungated; the
+  # run row hits the SAME per-call gate — proposed= -> bounded
+  # readline -> `y` (rx 0x79) -> verdict=approve -> reparse=
+  # call -> the shell's own `write` arm applies inside the
+  # tool window; `applied` is the row result:
+  [SHELL] cmd=toolseq
+  [SHELL] TOOL_EMIT scripted seq="[[tool:ls tmp:]] [[tool:run write tmp:m1 seq]]"
+  [SHELL] TOOL_CALL call="ls tmp:"
+  [SHELL] TOOL_EXEC bytes=122
+  [SHELL] TOOL_RESULT bytes=122
+  tool ls tmp: ok
+  [SHELL] TOOL_MULTI seq=2
+  [SHELL] TOOL_CALL call="run write tmp:m1 seq"
+  [SHELL] TOOL_CONFIRM proposed="write tmp:m1 seq"
+  assist-run: write tmp:m1 seq
+  confirm? [y/n]
+  y[CONSOLE] rx byte=0x0000000000000079
+  [SHELL] TOOL_CONFIRM verdict=approve
+  [SHELL] TOOL_CONFIRM reparse=call
+  [SHELL] cmd=write
+  [SHELL] write name=tmp:m1wrote 3 bytes to tmp:m1
+   bytes=3
+  [SHELL] TOOL_EXEC bytes=7
+  [SHELL] TOOL_RESULT bytes=7
+  applied
+  tool run write tmp:m1 seq ok
+  [SHELL] TOOL_SPLICED sid=13 bytes=161
+  [SHELL] tool done calls=2 runs=1 bytes=56
+
+  # shell leg 2 — deny-at-1: `n` (rx 0x6e) -> verdict=deny ->
+  # the row refuses confirm-denied AND the sequence stops
+  # typed (`denied at 1`) — call 2 (df) never parses:
+  [SHELL] cmd=toolseq
+  [SHELL] TOOL_EMIT scripted seq="[[tool:run rm tmp:m1]] [[tool:df]]"
+  [SHELL] TOOL_CALL call="run rm tmp:m1"
+  [SHELL] TOOL_CONFIRM proposed="rm tmp:m1"
+  assist-run: rm tmp:m1
+  confirm? [y/n]
+  n[CONSOLE] rx byte=0x000000000000006e
+  [SHELL] TOOL_CONFIRM verdict=deny
+  [SHELL] TOOL_REFUSED confirm-denied
+  tool run rm tmp:m1 refused
+  [SHELL] TOOL_MULTI stop=denied
+  [SHELL] tool done calls=1 runs=1 bytes=56
+  (post-deny `cat tmp:m1` still prints `seq` — the deny did
+   not delete the file; the spliced t-turn ends with
+   `refused multi: denied at 1` verbatim)
+
+  # shell leg 3 — forged confirm: row mid-sequence: mem runs;
+  # the forged tag refuses confirm-required AS A ROW (the
+  # wire never authenticates) and the sequence completes —
+  # calls=2:
+  [SHELL] TOOL_EMIT scripted seq="[[tool:mem]] [[tool:confirm:rm tmp:m1]]"
+  [SHELL] TOOL_CALL call="mem"
+  tool mem ok
+  [SHELL] TOOL_MULTI seq=2
+  [SHELL] TOOL_CALL call="confirm:rm tmp:m1"
+  [SHELL] TOOL_REFUSED confirm-required
+  tool confirm:rm tmp:m1 refused
+  [SHELL] tool done calls=2 runs=0 bytes=56
+
+  # shell leg 4 — malformed second tag: mem runs; `[[tool:zzz`
+  # is a bad `[[tool:` opener at position 2 — typed stop:
+  [SHELL] TOOL_EMIT scripted seq="[[tool:mem]] [[tool:zzz]]"
+  [SHELL] TOOL_CALL call="mem"
+  tool mem ok
+  [SHELL] TOOL_MULTI stop=bad
+  [SHELL] tool done calls=1 runs=0 bytes=64
+  (splice ends `refused multi: bad tool at 2` verbatim)
+
+  # shell leg 5 — the bound: five tags emit; calls 1..4 run
+  # (mem df mem df, seq=2..4 marked); the 5th opener types
+  # `stop=too-many` — `refused multi: too many` splices:
+  [SHELL] TOOL_EMIT scripted seq="[[tool:mem]] [[tool:df]] [[tool:mem]] [[tool:df]] [[tool:ls]]"
+  [SHELL] TOOL_CALL call="mem"
+  tool mem ok
+  [SHELL] TOOL_MULTI seq=2
+  [SHELL] TOOL_CALL call="df"
+  tool df ok
+  [SHELL] TOOL_MULTI seq=3
+  [SHELL] TOOL_CALL call="mem"
+  tool mem ok
+  [SHELL] TOOL_MULTI seq=4
+  [SHELL] TOOL_CALL call="df"
+  tool df ok
+  [SHELL] TOOL_MULTI stop=too-many
+  [SHELL] tool done calls=4 runs=0 bytes=64
+
+Machine-checked verdict lines from track-g18-tcg.cmd.txt
+(iter1 — the ONLY iteration this lane ran):
+
+  iter1_marker_chains=all_present_in_order
+       (chains=ARBVGCPXTSG18O — the G18 chain is 75 nth-indexed
+       serial needles covering t1..t24 and all five shell legs)
+  iter1_order_pairs=all_honored (19 pairs — incl. verdict=
+       approve -> 2x TOOL_EXEC (the run's exec, not the ls
+       call's), verdict=deny -> stop=denied, stop=denied ->
+       3x cmd=toolseq, cmd=quit -> parked)
+  iter1_g18_crosscheck=matched (every leg's splice text
+       verbatim in its EMIT->TOOL_SPLICED window on BOTH
+       clients)
+  iter1_g18_multi_seq_marks=9 (t23 x2 + t24 x2 + leg1 x1 +
+       forge x1 + bad x1 + toomany x3)
+  iter1_g18_multi_stop_denied=1 iter1_g18_multi_stop_bad=1
+       iter1_g18_multi_stop_toomany=1 iter1_g18_multi_stop_ctx=0
+  iter1_g18_refused_multi=6 (stop refusals + their spliced
+       echoes in later SPLICE ctx windows)
+  iter1_g18_seq_emit_count=5 iter1_g18_ask_t23_count=1
+       iter1_g18_ask_t24_count=1
+  iter1_g18_confirm_shown=6 iter1_g18_confirm_approve=1
+       iter1_g18_confirm_deny=1 iter1_g18_confirm_nopath=4
+       iter1_g18_confirm_reparse=1
+  iter1_g18_applied=1 (the anchored `^applied$` — the seq=2
+       write tmp:m1; the two ask-daemon `[POLICY] AI policy
+       applied` lines are excluded by the anchor)
+  iter1_g18_refused_required=6 iter1_g18_refused_denied=1
+       iter1_g18_refused_bound=1 iter1_g18_refused_unsupported=1
+  iter1_g18_run_used_marks=1 iter1_g18_run_exhausted=1
+       iter1_g18_run_call_count=8 iter1_g18_confirm_call_count=2
+  iter1_ask_tool_call_count=30 iter1_ask_tool_exec_count=22
+       iter1_ask_tool_spliced_count=26
+  iter1_shell_tool_call_count=10 iter1_shell_tool_exec_count=8
+       iter1_shell_tool_spliced_count=5
+       iter1_shell_tool_done_count=5
+  iter1_ask_exit_count=1 iter1_ask_save_count=1
+  iter1_exit_status=124 iter1_timeout_status=timed_out
+       (designed: `quit` parks the shell; the outer 4200s
+       timeout kills QEMU and the scan writes verdicts)
+  iter1_log_sha256=fea0f31d1df1ba954c77697d132c7f33c0a3a0c2
+       bc81a185907370b544f16253 (fresh run on the REBASED
+       tree — every census cell above reproduced verbatim
+       on the merged image; sha differs, evidence valid)
+
+## Pins + suite
+- conformance/assist: grammar 24->28 multi-emission rows +
+  the seq-walk block + c_tool_bounds MULTI derivations;
+  `cargo check` clean standalone. Merge-tip repair on base
+  79458971: the preexisting `long=[0u8;96]` hostile-len row
+  panicked (writes up to 100 bytes) — buffer re-sized to
+  [0u8;104]; recorded here and in docs/ai/G18.md.
+- r01a-host baseline + r_g18 pins x11 (bound consts verbatim
+  MULTI_MAX=4/MULTI_CTX_MAX=512 + the four refusal texts,
+  seq-walker shape (Call{next}/Bad/Done), deny-at-N ordering —
+  the `ifout.calls>=tc::TOOL_BUDGET` check precedes
+  `letex=matchcall{` per call AND the denied-stop needles,
+  sequential-order doc needle, ask-leg verbatim (NoConfirm x2
+  sites, t22->t23->t24->SAVE order, `+n22+n23+n24`),
+  shell toolseq verb + raw bound, conformance ;28] + seq-walk,
+  ledger-END/ai/g18-multitool/sidecar/runner cells, recount
+  cells 246/147,624/570/135 re-derived on this tree) + the
+  re-aimed prior-lane whitelists: g11_tooluse cmd_tool arity
+  (raw param), r_g_corr3 dead-band (bound is now a local —
+  tag-mode needle kept verbatim + raw-120 documented),
+  r_urt_audit1 census drift (+99/+115/+22 LoC re-derived;
+  SHELL census re-derived on the union to 8,278 — upstream
+  8,255 incl. U23's +903 control flow + this lane's +23),
+  plus the carried-forward re-aims (SUCCESSORS unions +
+  `| g`/`| g18` family whitelists + recount cells) — all
+  equal-or-greater, none weakened.
+- Merge tip moved 79458971 -> 639e2265 mid-lane (U23
+  control flow + audit-llm-1 + plat-wire-2-rev landed):
+  rebased; 17 union-style conflicts resolved (SUCCESSORS
+  whitelists + U-ledger + HELP_TEXT — `pub mod r_g18;` and
+  `| g18-multitool |` still last); rebase-tripped pins
+  re-aimed equal-or-greater: r_urt_rev1 SUCCESSORS full
+  21-entry union (hunk-local resolution had dropped the
+  ten in-hunk common entries — restored verbatim, E0308
+  caught it), r_u23 [&str;2] admits r_g18, r_plat_wire2_rev
+  [&str;3] + FAMILIES [&str;28] admits `| g`, r_llm_audit1
+  LAST_OK [&str;2] + cluster_census re-aimed to merged
+  truth (assist_toolcall 1,074 / toolcall 2,451). Full
+  suite re-run on the merged tree: 4260/0/19.
+- tools/check-abi-freeze.sh: PASS — manifest byte-identical
+  (client-side only, zero new ops).
+- kernel/src recount: byte-identical vs base (the lane
+  touched shared/userland/conformance/tests/docs/tools only)
+  — merged truth 246/147,624/570/135 re-derived on this tree.
+- Honest bound: TOOL_LIVE may stay 0 — the 260k-class model
+  emits prose; scripted-seq machinery legs are the evidence
+  (same posture as G11/G13/G15/G17).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+      kernel/tests/r01a-host/Cargo.toml --lib
+      -> test result: ok. 4260 passed; 0 failed; 19 ignored
+         (re-run on the REBASED tree — second merge tip
+         639e2265 landed mid-lane: U23 control flow +
+         audit-llm-1 + plat-wire-2-rev; upstream tests
+         added since the 4216 base run)
+  cd ~/repos/veridian-os && cargo check -p veridian-kernel
+      -> Finished `dev` profile (clean)
+  cd ~/repos/veridian-os && cargo check -p veridian-shared
+      -p userland_rt -p shell -p ask --target x86_64-unknown-none
+      -> Finished `none` profile (clean)
+  cd /tmp && RUST_MIN_STACK=16777216 cargo check --manifest-path
+      conformance/assist/Cargo.toml
+      -> Finished `dev` profile (clean)
+  tools/check-abi-freeze.sh
+      -> PASS: frozen surface identical to committed manifest
+  tools/run-ai-g18-tcg.sh --run-root
+      kernel/logs/solo-integration/ai-g18-multitool-run
+      --repeat 1
+      -> FRESH BUILD on the rebased tree (U23 sits in the
+         shell binary now); exit_status=0;
+         iter1_marker_chains=all_present_in_order
+         iter1_order_pairs=all_honored iter1_g18_crosscheck=matched

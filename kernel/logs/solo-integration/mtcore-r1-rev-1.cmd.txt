@@ -1,0 +1,107 @@
+TIMESTAMP: 2026-09-27T08:25Z
+RUNNER: devin session devin-59d0a6a1d74e4a2698a41e2a3e58a50d
+LANE: mtcore-r1-rev-1 — adversarial REVIEW of mtcore-r1-corr
+SCOPE: crates/microtensor-core + assist_engine/decode/src/stub.rs
+  (review is read-only on source; report + pins + ledger + sidecar only)
+BASE: 6388010f (hoplite/parion-f1e092d0 tip — the mtcore-r1-corr merge;
+  corrective commit 8de5688a "mtcore-r1-corr: ×6")
+BRANCH: rev/mtcore-r1
+COMMITS: (this lane's single commit — see git log)
+VERDICT: REVISE — 0c/0M/0m/2n
+
+UNDER-REVIEW DISPOSITIONS (mtcore-r1-corr's six claimed closures)
+
+  R-MTCORE-1-1 (minor)  VERIFIED CLOSED — real parity, proven on
+    silicon. dpbusds_lane_fold emulates _mm512_dpbusds_epi32
+    bit-for-bit: 16 i32 lanes, one exact quad (<=130,560) per 64B
+    chunk, per-lane saturating_add, saturating 16-lane fold,
+    saturating element tail. Three-way differential (production
+    vnni_unchecked under feature avx512-vnni vs the new reference vs
+    an independent i64-widened spec model) on this Emerald Rapids
+    host (avx512_vnni + OS ZMM; rustc 1.97.1 stabilizes intrinsics):
+    1,316 cases bit-identical — random lens 0..515, tails 1..63,
+    u8/i8 extremes, the 20,000-chunk counterexample (-1), single-lane
+    i32::MAX saturation.
+  R-MTCORE-1-2 (note)   VERIFIED CLOSED — "ten bools ... bits 0..=9".
+  R-MTCORE-1-3 (note)   VERIFIED CLOSED — zero panic bytes in
+    smoke.rs; groups_per_row?; typed SelfTest refusals; Result door.
+  R-MTCORE-1-4 (note)   VERIFIED CLOSED — detect_host_features
+    deleted (crate-wide is_x86_feature_detected! count = 0); VNNI
+    gate reads the shared cache; publish is ONE
+    store(pack(..)|FEATURES_VALID, Release) — no torn valid window;
+    CPUID leaf7 gated by max_leaf>=7, XGETBV under xsave+osxsave.
+  R-MTCORE-1-5 (note)   VERIFIED CLOSED — F-8 cell names eight sites;
+    grep census 4/2/2 confirmed.
+  R-MTCORE-1-6 (note)   VERIFIED CLOSED — for_config + quant_rows
+    fully checked_*/Result; crafted n_layers=usize::MAX/4 refuses
+    typed WeightArenaTooSmall; residual unchecked closures
+    (layer_offsets/head_w_packed/kv_per_token) provably bounded by
+    the checked for_config products.
+
+FINDINGS FILED
+
+  R1R-MTCORE-1 (note)  vnni.rs sum_i8_reference doc cites
+    `sum_i8_vnni_unchecked` — no such function in-tree (only
+    dot_u8_i8_vnni_unchecked exists).
+  R1R-MTCORE-2 (note)  clamp_i64_to_i32's unreachable try_from Err
+    arm falls back to i32::MAX — dead wrong-sign fallback if the
+    guards ever weakened.
+
+EARLIER CLOSURES: hold — F-1/F-4..F-10 anchors unchanged on files the
+merge did not touch; 15 re-aim markers equal-or-stronger (diff-audited);
+merge moved zero kernel/src bytes; avx512-vnni enabled nowhere in-tree;
+VNNI door unreachable via DispatchPolicy (parity proven but dormant).
+
+GATES:
+
+  1. host suite (neutral cwd): cd /tmp && RUST_MIN_STACK=16777216 \
+       cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  2. bash tools/check-abi-freeze.sh
+  3. cargo check -p veridian-kernel
+  4. standalone mtcore test: cp -r crates/microtensor-core /tmp/mtcore-test
+       && cd /tmp/mtcore-test && cargo test
+     (workspace -Zbuild-std E0152 is the known reason for the copy)
+  5. scratch differential: /tmp/mtcore-r1-rev (default + hw builds)
+
+GATE TAILS (verbatim)
+
+  [1] cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+        --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+      test result: ok. 5521 passed; 0 failed; 19 ignored; 0 measured;
+        0 filtered out   — 5507 baseline + 14 new r_mtcore_r1_rev1 pins
+
+  [2] bash tools/check-abi-freeze.sh
+      PASS: no manifest-touching commits since latest gated manifest
+        commit c09a3912b8d2 — provenance walk empty
+      PASS: frozen surface identical to committed manifest
+        (regen provenance verified)
+
+  [3] cargo check -p veridian-kernel
+      Finished `dev` profile — clean (pre-existing warnings only).
+
+  [4] cp -r crates/microtensor-core /tmp/mtcore-test &&
+      cd /tmp/mtcore-test && cargo test
+      test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured;
+        0 filtered out
+      incl. quant::vnni::tests::dot_u8_i8_reference_matches_per_lane_dpbusds_saturation
+            quant::vnni::tests::sum_i8_and_zp_reference_track_per_lane_saturation
+            smoke::tests::smoke_test_passes
+
+  [5] /tmp/mtcore-r1-rev scratch differential (release)
+      default build:  1,366/0 (fuzz 1320 + saturation 21 +
+                        typed-refusals 19 + weight-plan 6)
+      hw build (avx512-vnni): +1,316 hardware-differential cases,
+                        all bit-identical reference == spec ==
+                        _mm512_dpbusds_epi32 silicon — incl. the -1
+                        counterexample and single-lane MAX
+      TOTAL: 2,682/0
+
+NOTES
+
+  - TCG-only prior evidence; this lane adds REAL-hardware evidence —
+    the host is Intel Xeon Platinum 8559C with avx512_vnni and OS ZMM
+    state, so the unsafe dpbusds path executed natively.
+  - The | mtcore-r1-rev-1 | U-ledger row omits the literal heading
+    prefix so the rfind readers keep reaching END.
+  - No re-aims of prior pin files were needed; lib.rs carries the
+    two registration markers only.

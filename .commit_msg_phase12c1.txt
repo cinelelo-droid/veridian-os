@@ -1,0 +1,3 @@
+phase12 12.5 (C1): ADR-0010 SYS_CALL/SYS_REPLY_RECV word-parity — UNRATIFIED decision artifact: register allocation audited (CALL window in R13 preserves R8=extra_ptr; REPLY_RECV window in R8 exhausts the extra-words register; replies carry word0+label+caps, fail-closed both sides); candidate shapes A1/A2/A3 vs freeze-B with pre-R0.12 compatibility cost + ratification checklist; verdict reserved to the architect; doc-only, zero code change
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

@@ -1,0 +1,87 @@
+# a-virt-corr — the audit-virt-1 corrective: fixes for
+# docs/audits/AUDIT-REPORT-VIRT-1.md (F-VIRT-1-1 arm ordering +
+# once-ever latch, F-VIRT-1-2 unbounded cap offsets + discarded BAR
+# index, F-VIRT-1-3 head-wrap-stamped secondaries, F-VIRT-1-4..8
+# minors, A-VIRT-1-1..8 notes: 4 fixed / 3 documented / 1 carried).
+# lane: corr/virt-1 off hoplite/parion-f1e092d0 (head f7c95df1)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-d972358fc581489a9c8fedba8101b12c)
+BASE: hoplite/parion-f1e092d0 @ f7c95df1
+BRANCH: corr/virt-1
+COMMITS: corr a-virt: ×1
+SCOPE: kernel/src/syscall/mod.rs (SETUP_QUEUE arm re-ordered to
+       consult→verify→arm: `entry.iommu_domain` matched first with
+       typed `no-domain-bound`/`iommu-gate-absent` refusals →
+       `iommu::verify_domain_translation` → per-IOVA
+       `verify_iova_translation` over [r10,r8,r9] → bounded
+       `setup_queue(...,entry.bar_len)` → notify BAR-index+grant
+       check → epilogue mark; three `write_bar16(+28,0)` unwind
+       sites — a failed call leaves NOTHING armed; `TRANSLATION_LOGGED`
+       deleted; `setup_queue_epilogue` marks only with its own
+       disarm; `virtio_roundtrip_result` validates every verdict leg
+       BEFORE `ROUNDTRIP_LATCHED` + honest NOT-independent comment;
+       SET_STATUS negotiated leg = features write → FEATURES_OK-only
+       → `get_device_status` echo → refuse-or-keep; every door site
+       plumbs `entry.bar_len`); kernel/src/virtio/transport.rs
+       (`checked_mmio_addr` gains the grant-extent bound +
+       `MmioOutsideGrant`; all mmio fns take `bar_len`; `setup_queue`
+       enable-last returns queue_notify_off; `parse_capabilities`
+       honors `cap_len` (<16 → InvalidCapList, notify multiplier leg
+       gated >=20, checked_add wrap refused); `compute_notify_offset`
+       → `MissingNotifyCfg`); kernel/src/virtio/handoff.rs
+       (`validate_caps_against_grant` at registration — BarNotMapped /
+       MmioOutsideGrant; `armed_notify_for_bdf` returns the quad
+       (phys,notify_off,queue_idx,bar_len); revoke/drain probes
+       bounded; `teardown_device` captures reset_result then ALWAYS
+       retires active+armed record — A-VIRT-1-4);
+       kernel/src/virtio/boot_selftest.rs (`want_bar > 4` → 0 —
+       A-VIRT-1-7; latch static deleted);
+       kernel/src/virtio/queue/chain.rs (split `walk_indirect`
+       `check_metadata` on the table range before `st.indirect` —
+       F-VIRT-1-4); kernel/src/virtio/queue/packed/chain.rs
+       (per-position wrap `bits` in `complete()` — F-VIRT-1-3;
+       `heapsort_events`/`sift_down`/`event_less` replaces the O(n²)
+       sweep — F-VIRT-1-5; `ScratchTooSmall{area:Intervals}` — A-1-1;
+       decoded-not-MBZ `id` + u16-wrap bound documented — A-1-3/1-6);
+       kernel/src/virtio/queue/ring.rs (dead observability fields
+       documented — A-1-2); kernel/src/iommu/mod.rs
+       (`verify_domain_translation`/`verify_iova_translation` proof
+       doors; quad probe tuple);
+       crates/virtio-blk-driver/src/main.rs (A-VIRT-1-8 carry
+       documented — no capacity read lands; §8 wire frozen).
+PINS: kernel/tests/r01a-host/src/r_virt_corr.rs (+12 tests —
+      arm ordering + unwind + latch-deleted + epilogue-stamps-only;
+      grant bounds incl. registration validation + honored BAR index
+      + every door call site + no unbounded call surviving;
+      per-position wrap + a lap-crossing chain model; indirect
+      check_metadata ordering; heapsort shape; echo-leg ordering;
+      verdict-legs-before-latch; cap_len + MissingNotifyCfg; the eight
+      note dispositions; prior correctives unchanged; ledger END +
+      sidecar fields) — `pub mod r_virt_corr;` at lib.rs END.
+      Re-aims: r_virt_audit1.rs ×8 defect pins + the conformant
+      blk-driver capacity cell (carry disposition documented);
+      r_mem_rev1.rs ledger-END whitelist + recount tuple; r42_2.rs /
+      r42_6.rs recount cells; r37_6.rs / r35_1.rs / r35_4.rs /
+      r24_8d.rs / p37_rev.rs call-site + tuple re-shapes; r40_rev_corr
+      / r41_corr / lib.rs `handoff.rs:362` citations.
+      Doc recount rows: kernel/src = 248 .rs / 142,250 LoC /
+      557 unsafe / 132 asm! (+367: syscall +124, iommu +47,
+      virtio +196) — R0_14_TCB_STATEMENT §3 cells + hop (xi),
+      UNSAFE_INVENTORY, RING0_COMPONENT_INVENTORY, KERNEL_INVARIANTS.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  tools/check-abi-freeze.sh
+VERDICT:
+  fixed — all eight findings closed on source + eight notes
+  dispositioned (4 fixed, 3 documented in-place, A-VIRT-1-8 carried
+  to the next ABI amendment cycle — a device-cfg read door is a §8
+  wire change, out of this lane's wire-frozen scope). Prior
+  correctives verified intact (F-39-2-A retain-first+unwind,
+  clear_window_on_unmap exact-match, drain_held_binding provability,
+  dma_map_and_record unwind, `.dying =` write gate, may_process_queues).
+  TCG: tools/run-r39-6-tcg.sh --init-features ptvblk — the vblk claim
+  leg is the non-regression cell (the blk path must still serve);
+  TCG-only evidence, never hardware; on-metal fires named gap (lane
+  convention).

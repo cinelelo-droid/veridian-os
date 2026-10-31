@@ -1,0 +1,125 @@
+timestamp=2026-09-21T21:55Z
+runner=phase36 lane 36.2 (p36/2-claimspan) — the claim-span contract
+  (the G4-flagged P33-R4 class fix) per PLAN-PHASE36 row 36.2 +
+  P36-R4 (a spec's declared slots are inviolable) + DQ-36-6(a).
+base=hoplite/parion-f1e092d0 head 0e1e60d (merge: ai g5 real model on
+  TCG — the stated 51b7d52 was two commits back; branched from the
+  real pulled head).
+
+What landed:
+  * DriverDomainSpec gains `claim_span: SlotSpan` + `stage_span:
+    SlotSpan` + `reserved_slot: Option<u64>` — the declared bounds
+    (the `stage_slot` u64 floor is now a bound, not a floor).
+    SlotSpan{base,limit} lands in shared/src/slot_layout.rs —
+    contains/contains_span/intersects, exclusive limit.
+  * init/src/loader/claim_span.rs — the pure checker:
+    `check_window(window, claim_span, reserved, prior)` runs at
+    resolve time per request — order ChildBounds → SpanEscape →
+    ReservedSlot(slot) → WindowOverlap. `ReservedSpans::build` takes
+    the declared non-claim child slots: bootstrap pair always; the
+    sync pair when `sync` is declared; the DOMAIN_SERVICE band
+    96..=102 when `service` is declared; `reserved_slot` when
+    declared. Conditional defense is load-bearing: the vmm's e1000
+    window 40..111 legitimately covers 73 + 96..102 — a service-less
+    spec carries nothing to inviolate there.
+  * Allocator-aware placement: SpanEscape refuses any window that
+    exits the declared claim_span — windows land inside the declared
+    territory, never sprawl over declared slots.
+  * The staging side of the same class: `elf_load_pages` counts the
+    ELF's real PT_LOAD pages; `stage_demand_fits` refuses demand >
+    stage_span BEFORE any mint; three in-loop `stage >=
+    spec.stage_span.limit` guards stay fail-closed behind it.
+  * Typed refusals recorded verbatim in the journal:
+      "[loader] claim window <b>..<e> outside declared span
+       <sb>..<sl>; denied"
+      "[loader] claim window <b>..<e> covers declared slot <s>;
+       denied"
+      "[loader] staging demand <d> exceeds declared span <b>..<l>;
+       denied"
+      "[loader] staging overran declared span; denied" (belt)
+      plus the kept "[loader] request window out of child CNode
+      range; denied" / "[loader] request windows overlap; denied".
+  * spawn_unwind now sweeps spec.stage_span.base..stage_hi.
+
+Migration — every currently-green spec stays green:
+    vmm:      stage 833..890 (RELOCATED — see ruling below),
+              claim_span cfg-gated VMM_CLAIM_SPAN: ptvblk 32..127 /
+              pt 32..111 / default 32..33 (the authority window), no
+              reserved_slot.
+    tcg:      stage 465..490, claim_span 32..35, reserved Some(40)
+              (the self-retyped IRQ notification).
+    vblk:     stage 342..400, claim_span 64..71, reserved
+              Some(DOMAIN_DMA_EVIDENCE_SLOT) — the evidence DmaDomain.
+    e1000:    stage 282..300, claim_span 32..103 — admits the full
+              resolved e1000 window so the claim door still returns
+              DEVICE_CLAIMED verbatim under pt.
+    assistant: stage 704..832, claim_span EMPTY.
+    vfs:      stage 600..643 — THE SPAN THAT HAD TO MOVE: declared
+              600..639 was a comment, real demand ran 600..642; the
+              declared bound is now the demand's own edge, bounded
+              above by the assistant pair at 643/644. claim_span EMPTY.
+
+THE LANE'S OWN COLLISION (ruling candidate, recorded): migrating to
+honest bounds exposed a fourth instance of the class, bigger than the
+three named — vmm_smoke's real staging demand is 48 ELF pages + 4
+stack + DDENV = 53 slots, i.e. 420..473 against its declared-comment
+420..444. The live extent already swallowed THREE declared bands:
+the e1000 anchor window (445..449), the tcg choreo/validate band
+(450..464) and tcg's entire staging window (465..489). No runner
+co-stages vmm_smoke + tcg_driver today so it never bit on TCG — the
+same "silent growth, dormant collision" shape as P33-R4. tcg's choreo
+slots are ABI-pinned in tcg_driver's binary and cannot move, so the
+grown band relocates: vmm stage_span is now 833..890 (the free range
+above the assistant stage tail 832, below the console objects 1000).
+420..444 goes free again; the stub's 445..449 anchors and tcg's
+450..489 stay declared and are now genuinely unoccupied.
+
+Gates:
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    → Finished dev profile, warnings only (pre-existing).
+  cargo check -p veridian-kernel -p veridian-shared -p init
+      -p libveridian -p vmm_smoke -p vfs_server
+      --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+    → Finished dev profile, warnings only (pre-existing).
+  cargo check -p init --target x86_64-unknown-none × {default, pt,
+    ptvblk} → clean all three (VMM_CLAIM_SPAN ladder compiles each
+    rung).
+  Host suite (cd /tmp, RUST_MIN_STACK=16777216):
+    test result: ok. 2242 passed; 0 failed; 19 ignored; 0 measured
+    — base ~2218, count +24 (18 r36_2 pins + the stage_span token
+    migrations); never decreased.
+    r36_2 module: 18 pins, all pass — the three recorded collision
+    shapes refuse at spawn (ReservedSlot(48) on the e1000 shape,
+    ReservedSlot(67) on the vblk shape, stage_demand_fits false on
+    the vfs 600..639-over-42-page shape) + the disjoint-OK control on
+    today's declared geometry (vmm ptvblk's three windows inside
+    32..127 with the 112/113 sync pair as interior gap; vblk 64..71
+    disjoint from 71/72/73/96..102) + refusal precedence pinned
+    (bounds → escape → reserved → overlap).
+
+TCG (tools/run-r35-pt-tcg.sh, QEMU 6.2 TCG — no KVM claims):
+  pt intremap=1:  iteration 1 exit=124 marker_chains=OK
+    log_sha256=710c58c9a632a8f04384b963324c9a9b4979fba5fd12eab0f87ba6916a92c603
+    [loader] claim delivered gen=1 base=32 mmio=0 handle@32
+    [loader] claim delivered gen=2 base=40 mmio=3 irq=11@108 dma@109 handle@110
+    [loader] device claim failed reason=DEVICE_CLAIMED; spawn denied
+    [init-pt] choreography complete
+  ptvblk intremap=1: iteration 1 exit=124 marker_chains=OK
+    log_sha256=260c6ebab0d29f3c0cdb0af02299ff0d320eb483b643ee8456655e93537a8a96
+    gen=3 claim delivered base=120 mmio=2 dma@125 handle@126;
+    the 35.3 milestone shape verbatim: `pt vblk live map` /
+    `pt vblk live armed` / `[init-pt] vblk anchor revoked` /
+    `pt vblk gen1 handle dead` / `[P35-DRAIN] bdf=0000:00:03.0
+    old_did=1 new_did=0 disarmed=true revoked=1 probe=true` /
+    `pt vblk attach=Ok` / `[P35-QUIESCE] did=2 cleared=1` /
+    `pt vblk quiesce=Ok` / `pt vblk detach=Ok` / `pt vblk gen2
+    quiesce=Ok`.
+  ptvblk intremap=0: iteration 1 exit=124 marker_chains=OK
+    log_sha256=69742d20c8d69ed15c1b865fb31e6bf9238d81c85820a7bd5cbda3e3b9f79f39
+    `pt vblk attach refused rc=0xfffffffffffffff9` — the §5.1 IR-gate
+    refusal verbatim; zero P35-DRAIN/P35-QUIESCE lines.
+  Evidence logs: kernel/logs/r36-2/{pt,ptvblk}/intremap-{0,1}/.
+
+Zero spawn refusals on the real fleet — every declared span admits
+its spec's real computed windows on TCG; the contract refuses only
+the recorded collision shapes (host pins).

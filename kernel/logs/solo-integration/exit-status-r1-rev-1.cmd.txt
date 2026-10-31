@@ -1,0 +1,52 @@
+LANE: exit-status-r1-rev-1 (independent hostile re-review of corr/exit-status-1-r1)
+TIMESTAMP: 2026-09-27T14:30Z
+BASE: origin/hoplite/parion-f1e092d0 @ b63aaae7 ("merge audit-merge-4")
+TARGET: corr/exit-status-1-r1 tip 1c505ebb (onto feat/exit-status-1 @ 9dc7ead5)
+BRANCH: rev/exit-status-1-r1 (review lane on BASE; corr branch untouched)
+VERDICT: REVISE — 0c/0M/1m/2n (all F-ES1-1..6 closures verified;
+ residual F-ES1R1-1 erase→stamp publish window still live)
+
+GATES:
+
+G1 host suite:
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$PWD_REPO \
+    cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  TAIL: test result: ok. 5848 passed; 0 failed; 19 ignored; 0 measured;
+        0 filtered out
+  (first attempt failed: r_audit_merge4 census drifted 57→58 —
+   re-aimed 58 in place with Re-aim (exit-status-r1-rev-1); plus my own
+   doc-anchor/sidecar-not-yet-written failures, fixed)
+
+G2 ABI freeze: bash tools/check-abi-freeze.sh
+  TAIL: PASS (bound proof @ 2227df6cfe70) (amendment-backed drift):
+        6 drifted row(s) covered by 1 new marker(s)
+        PASS: frozen surface identical to committed manifest
+        (regen provenance verified)
+
+G3 kernel+crate cargo checks:
+  cargo check -p veridian-kernel --target x86_64-unknown-none [default]
+    TAIL: Finished `dev` profile [unoptimized + debuginfo] target(s)
+  --features virtio
+    TAIL: Finished `dev` profile
+  --features bringup-self-tests
+    TAIL: Finished `dev` profile
+  --features iommu-program
+    TAIL: Finished `dev` profile
+  -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry
+    TAIL: Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.08s
+  -p bootcheck
+    TAIL: Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+    (bootcheck exists on base; corr sidecar's "no such package" note was
+     measured on its older branch line)
+
+G4 crate tests (from /tmp, RUST_MIN_STACK + R01A_HOST_REPO_ROOT set):
+  crates/veridian-vfs-core
+    TAIL: test result: ok. 1191 passed; 0 failed; 0 ignored
+          (+ doctest result: ok. 1 passed)
+  crates/microtensor-core
+    TAIL: test result: ok. 63 passed; 0 failed; 0 ignored
+  crates/microtensor-kv-cache
+    TAIL: test result: ok. 15 passed; 0 failed; 0 ignored
+
+No .log artifacts written. No TCG (task does not require hardware evidence;
+no KVM on this box).

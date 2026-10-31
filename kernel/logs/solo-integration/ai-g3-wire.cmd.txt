@@ -1,0 +1,105 @@
+timestamp=2026-09-21T14:05:00Z
+runner=ai/g3-wire lane — Track-G step G3: the ASSIST wire contract + skeleton service domain
+branch=ai/g3-wire off hoplite/parion-f1e092d0 head 5c96dc8
+change=
+  shared/src/assist_contract.rs (new; future-frozen ABI surface):
+    ASSIST v1 wire — standalone contract (not derived from d3's codec,
+    cloned discipline). Versioned HELLO (ver_min|ver_max window +
+    feature mask, negotiated via own consts) binding tid+sid epochs;
+    ops 0x50..0x57: HELLO(0x50) PROMPT(0x51, ≤40B inline) PROMPT_CHUNK
+    (0x52, 40B splices at byte_off) PROMPT_COMMIT(0x53) NEXT(0x54,
+    per-word pull) ABORT(0x55) RESET(0x56) CLOSE(0x57); reply-only
+    alphabet 0x58..0x5d: DONE ACK SESSION TOKEN ERR WORD. Reply-bound
+    wire: 8-word request / 1-word reply, bulk stream = NEXT pulls of
+    8B words ending in DONE. Closed ERR taxonomy 1..10: malformed,
+    unsupported-version, unknown-op, bad-sid, busy, session-limit
+    (reserved), oversize, bad-state, fault, context-full. Epoch rules
+    cloned from D3: tid-bound sessions minted at HELLO (idempotent
+    re-HELLO re-issues sid), foreign tid → BUSY, armed pull lapses on
+    DONE-at-end/ERR-to-session-op/non-NEXT op/ABORT/RESET/CLOSE/
+    session-death (eviction), unarmed NEXT → BAD_STATE, dead sid →
+    BAD_SID except CLOSE (idempotent ACK), empty version window or
+    dirty sid high bits → MALFORMED. Bounds: 4 live sessions (LRU
+    evict = epoch-lapse), 1024B stage, 2048B out stage, 256 max_new.
+  assistant/ (new workspace crate; claims-free service domain binary):
+    no_std agent ELF; zero-entry DDENV corroborate; provider TCB@98
+    owns engine+session table (single-thread rule); in-domain REQ/RSP
+    mailbox (endpoint IPC decays in-domain) serves the T0..T12
+    evidence legs, then HANDOFF(0x7f) flips the provider to the
+    registered door EP@97 forever; REGISTER publishes `assistant`
+    with the service door cap. Generation is the declared stub:
+    TinyTransformer fabricated INT4 weights (SplitMix64 seed
+    0xA55157) over microtensor-core PortableTiled + per-session
+    RingKvCache in static arenas — real decode path, no learned
+    content (R-AI-3); byte→id identity prompt codec + `t<3d> `
+    render; real weights+vocab are G5.
+  init/src/loader.rs: DRIVER_DOMAINS entry — elf_name=assistant.elf,
+    pair 640/641, service tail 642..647, declared-anchor 648,
+    stage_slot 704 (640..704 chosen: nominal 290/291 collide with
+    e1000 staging 282..299; inserted before vfs to keep vfs-last).
+    requests=&[] — claims-free per R-AI-1/R-AI-5, no claim window.
+  conformance/assist/ (new standalone crate): ASSIST-CONF v1 leg-0
+    oracle — AssistLink (reply-bound: call→one word), 25 pinned legs
+    (version window/reject/malformed, idempotent HELLO, inline + chunked
+    prompt, pull integrity + tail-pad, lapse legs incl. ERR-lapse,
+    abort/reset/close, foreign-tid BUSY, LRU eviction, interleave,
+    sid-field-shape), in-process contract model sharing no code with
+    the domain, verdict table rendered + pinned in expected/model.txt;
+    mutation legs (StrictClose/NoBusyOnForeign/StickyPull) prove the
+    legs observe. Door-wire/LDD providers snap in via AssistLink later.
+  tools/run-g3-assist-tcg.sh (new): TCG runner — initramfs stages only
+    registry.elf + assistant.elf (every other spec absent → skipped);
+    chains A(boot spine)/R(registry)/S(assistant T0..T12→register→serve)
+    + order pairs; sidecar under the run root.
+  host pins updated: r28_1 (six-spec DRIVER_DOMAINS, occupied table
+    +640/648 +704 staging), r29_5 (budget/range/token pins), r27_3
+    (three service-block specs).
+gate=
+  cargo check -p veridian-kernel --target x86_64-unknown-none EXIT:0
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+    EXIT:0 (the milestone triple)
+  cargo check -p veridian-shared -p init -p assistant
+    --target x86_64-unknown-none EXIT:0
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → 2160 passed / 0 failed / 20 ignored (baseline 2141/0/19 — only
+    added; contract cfg(test)s + repinned assertions are +new)
+  cd /tmp && cargo test --manifest-path conformance/assist/Cargo.toml
+    → 4/4 green (pinned table + 3 mutation legs); assist-conf bin
+    renders 25 PASS / 0 FAIL against the contract model
+  TCG (tools/run-g3-assist-tcg.sh, QEMU 6.2.0 tcg/-cpu max/q35/
+    intel-iommu,intremap=on, smp 1, timeout-124 designed exit):
+    iter1 chains A+R+S all present_in_order, order_pairs all_honored,
+    claim_delivered_count=0 (claims-free mint confirmed), serial shows
+    spawn → DDENV zero corroborated → provider thread → ASSIST_MODEL
+    fabricated → T0..T12 ok → ASSIST_EVIDENCE_PASS → ASSIST_REGISTERED
+    name=assistant → door loop live → serving door=97; prompt leg
+    served real stub decode (`generated emitted=8 bytes=40`,
+    out="t058 t257 …"). Log + run sidecar committed at
+    kernel/logs/solo-integration/ai-g3-run/logs/.
+verification=
+  kernel/docs/ARCH-DECISION-4-NATIVE-AI-PILLAR.md — R-AI-1/R-AI-3/
+    R-AI-5 + DQ-AI-4 binding (domain-owned sessions+KV, bounded 4,
+    evictable, closed on CLOSE/epoch-lapse; tokenizer stays in-domain
+    — G3's identity codec stands in for it).
+  shared/src/d3_contract.rs — the epoch/pull-stream discipline cloned.
+  init/src/loader.rs spawn_driver_domain — the service-band mint path.
+flags=
+  1. ASSIST_MODEL/'door loop live' prints are provider-thread and race
+     the handoff print — recorded as detail scans, not chain edges.
+  2. Post-evidence KERNEL PANIC (smp.rs:2328 UnknownLogicalId): the
+     init AI-DAEMON imbalance heuristic migrates a TID to Core 1 on an
+     -smp 1 guest. PREEXISTING — identical panic is in committed
+     r29-2/blk-conf TCG evidence; fires after ASSIST_EVIDENCE_PASS,
+     recorded as fail_pattern like prior lanes. Not a G3 defect; the
+     fix belongs to whoever owns the daemon's topology query (flagged
+     for the spine, not this lane).
+  3. TCG evidence is in-domain: the mailbox legs are wire-identical
+     words minus endpoint transport (decays in-domain per P27). A real
+     cross-domain client leg (another domain LOOKUPs `assistant` and
+     calls ops on the door) is deferred — needs a second staged client
+     binary; the door path is live post-HANDOFF regardless.
+  4. Eviction (LRU at 4 sessions) is pinned in ASSIST-CONF against the
+     contract model; the domain's mailbox legs can't multi-client
+     (single bound tid) — the TCG leg documents this boundary.

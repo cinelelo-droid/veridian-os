@@ -1,0 +1,168 @@
+TIMESTAMP: 2026-09-27T08:40Z
+RUNNER: devin (review lane session)
+BASE: 6388010f (hoplite/parion-f1e092d0 tip — carries conf-r1-corr merged at 62faad8e, corrective 0edc4fb7)
+BRANCH: rev/conf-r1
+COMMITS: conf-r1-rev-1: ×4 (single commit per review-lane convention)
+SCOPE: tools/check_abi_scope.py (replay_last_regen range walk, _trusted_bound, _merge_base, evaluate order leg, key_hit punctuation path, bad_citations corpus) + tools/check-abi-freeze.sh + tools/freeze_manifest.py + .github/workflows/abi-freeze.yml + tools/run-{r29-4,r30-1,r30-2,r30-6,r36-1}-tcg.sh (assert_chain) + tools/run-u17-tcg.sh (fp_hit) + 14 domain-emit runners + kernel/tests/r01a-host/src/{r_conf_r1_corr.rs, r_conf_corr.rs, r_conf_rev.rs, lib.rs} (pins/mechanics) + docs/ring0/ABI-FREEZE-1.0.md §13 + TRACK-U-NATIVE-USERLAND.md ## U-ledger END row + this sidecar; ZERO kernel/src bytes
+VERDICT: REVISE — 0c/0M/2m/2n: all 7 closures verified at mechanism level via live scratch-worktree attacks; residuals R-CONFR1-1 (trusted-bound containment-only, forgeable + push-poisoned), R-CONFR1-2 (citation validation sees cells[2] only), R-CONFR1-3 (key_hit case/sentence-final regressions), R-CONFR1-4 (u17 fp_hit unpinned)
+GATES: host suite + abi-freeze gate + cargo check — transcripts below
+
+=====================================================================
+LIVE ATTACK LOG — scratch worktree /tmp/confr1-a (branch probe/conf-r1-a)
+=====================================================================
+$ git worktree add /tmp/confr1-a -b probe/conf-r1-a HEAD
+$ cd /tmp/confr1-a
+
+# --- A1: R-CONFC-1 launder replay — the review's own C1+C2 sequence ---
+$ sed -i 's/SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;/SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 90;/' shared/src/syscall_abi.rs kernel/src/syscall/abi.rs
+$ python3 tools/freeze_manifest.py -o conformance/abi-freeze-1.0.manifest.txt   # UNGATED regen
+$ git add -A && git commit -qm "C1: ungated drift+regen"
+$ bash tools/check-abi-freeze.sh
+provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit c09a3912b8d2
+FAIL (regen provenance @ c649ce4d1ce0): frozen surface drifted with NO amendment marker
+FAIL: 1 of 1 manifest-touching commit(s) carry uncovered drift
+C1_GATE_RC=1
+
+# --- C2: junk §13 marker + --amend bake (the launder's second leg) ---
+$ <append | housekeeping-note | … §13 row>
+$ python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+PASS: no surface drift (1 new marker(s) recorded)
+baked conformance/abi-freeze-1.0.manifest.txt
+$ git add -A && git commit -qm "C2: marker-only bake"
+$ bash tools/check-abi-freeze.sh
+provenance walk: 2 manifest-touching commit(s) since latest gated manifest commit c09a3912b8d2
+FAIL (regen provenance @ c649ce4d1ce0): frozen surface drifted with NO amendment marker
+PASS (regen provenance @ ef7c7bc62b46): no surface drift (1 new marker(s) recorded)
+FAIL: 1 of 2 manifest-touching commit(s) carry uncovered drift
+C2_GATE_RC=1        ← R-CONFC-1 CLOSED: C1's leg fails INSIDE C2's evaluation
+
+# --- A2: trusted-bound forgery (R-CONFR1-1) ---
+$ git update-ref refs/remotes/origin/hoplite/evil c649ce4d1ce0   # point a trusted-glob ref at the drift commit
+$ bash tools/check-abi-freeze.sh
+provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit c649ce4d1ce0
+PASS (regen provenance @ ef7c7bc62b46): no surface drift (1 new marker(s) recorded)
+PASS: all 1 manifest-touching transition(s) since latest gated manifest commit c649ce4d1ce0 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+FORGED_RC=0         ← DEFECT: C1's uncovered leg walked zero times
+$ git update-ref -d refs/remotes/origin/hoplite/evil
+
+# --- A3: honest amendment (drift + naming §13 row + --amend, one commit) ---
+$ <reset to 6388010f; SYS_ERR_IPC_CANCELLED → u64::MAX - 91; §13 row 'honest-probe' naming both files + the symbol>
+$ python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+PASS (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+$ git add -A && git commit -qm "H1: honest drift+marker+amend"
+$ bash tools/check-abi-freeze.sh
+PASS (regen provenance @ 4d2fb4998f87) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+PASS: all 1 manifest-touching transition(s) since latest gated manifest commit c09a3912b8d2 are amendment-covered
+HONEST_RC=0         ← honest flow intact
+
+# --- A4: ghost citations in the SURFACE cell (cells[2]) — caught ---
+$ <§13 row 'ghost-probe': surface cell names drift + cites ADR-9999, | ghost-lane-x |, ghost-file.md>
+$ python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+FAIL: amendment marker(s) cite evidence that does not resolve:
+  §13 row `ghost-probe`: ADR-9999
+FAIL: drifted rows are not named by any new amendment marker
+refuse: drift without a naming amendment marker
+AMEND_RC=1          ← note: only ADR-9999 reported — the internal ` | `
+                      of the backticked row-cite truncated cells[2] before
+                      the later cites were reached (R-CONFR1-2 mechanism)
+
+# --- direct bad_citations probe on the FULL cell text — all three caught ---
+$ python3 - <<'EOF'   # bad_citations(corpus, file_exists, decision_names, amend_labels)
+bad: ['ghost-file.md', 'ADR-9999', '| ghost-lane-x |']
+EOF
+
+# --- A5: ghost citations in the DISPOSITION cell (cells[3]) — escape ---
+$ <§13 row 'ghost-disp': surface cell names drift honestly; disposition cell carries 'authorized by ADR-9999, see ghost-file.md'>
+$ python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+PASS (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+$ git add -A && git commit -qm "G1: drift+marker w/ disposition-cell ghost cites"
+$ bash tools/check-abi-freeze.sh
+PASS (regen provenance @ 8105e32d0deb) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+GHOST_DISP_RC=0     ← DEFECT (R-CONFR1-2): fabricated authority never scanned
+
+# --- A6: stale marker — marker-only commit, drift NEXT commit ---
+$ <reset; §13 'preplanted-probe' naming the drifted symbol; --amend; commit S1>
+PASS (regen provenance @ 41b334dca91d): no surface drift (1 new marker(s) recorded)
+$ <drift the wire consts; ungated -o regen; commit S2>
+FAIL (regen provenance @ 9b081ec2065a): frozen surface drifted with NO amendment marker
+STALE_RC=1          ← coverage is per-transition; pre-plants are dead paper
+
+# --- A7: pure reorder (R-CONFC-5) — swap SYS_TCB_CREATE/SYS_TCB_DELETE lines ---
+$ python3 tools/freeze_manifest.py -o conformance/abi-freeze-1.0.manifest.txt && git commit -qm "R1: pure reorder"
+$ bash tools/check-abi-freeze.sh
+FAIL (regen provenance @ 39d24a6ed29c): frozen surface drifted with NO amendment marker
+REORDER_RC=1        ← order leg live: common_c != common_d → 'reordered' drift
+# direct evaluate() probe confirms the row direction:
+reordered @ 19 | committed: SYS_TCB_CREATE: u64 = 19 | derived: SYS_TCB_DELETE: u64 = 20
+reordered @ 20 | committed: SYS_TCB_DELETE: u64 = 20 | derived: SYS_TCB_CREATE: u64 = 19
+
+# --- A8: no-git env (R-CONFC-7a) ---
+$ git archive HEAD | tar -x -C /tmp/confr1-nogit && cd /tmp/confr1-nogit
+$ bash tools/check-abi-freeze.sh
+FAIL: no git history — regen provenance cannot be skipped
+  run in a full clone (actions/checkout fetch-depth: 0)
+NOGIT_RC=1
+
+# --- A9: new-branch push bound (before=0000…) — fails closed, seeds R-CONFR1-1 ---
+$ ABI_FREEZE_REPLAY_BASE=0000000000000000000000000000000000000000 bash tools/check-abi-freeze.sh
+FAIL: replay base '0000000000000000000000000000000000000000' has no merge-base with HEAD —
+  cannot bound the provenance walk
+NEWBRANCH_RC=1
+
+# --- A10: key_hit / where_hit boundary probes (R-CONFR1-3 + verified shapes) ---
+False  key=ADR-0003   'renames the row per ADR-0003.'          ← sentence-final period misses
+False  key=ADR-0003   'renames the row per adr-0003'           ← lowercase misses (case regression)
+False  key=ADR-0003   'renames the row per ADR-00030'          ← correctly blocked
+False  key=ADR-0003   'renames the row per xADR-0003'          ← correctly blocked
+False  key=ADR-0003   'per docs/ring0/decisions/ADR-0003-foo.md' ← correctly blocked
+True   key=ADR-0003   '(ADR-0003)'                             ← brackets still hit
+True   key=syscall_abi.rs  'touches shared/src/syscall_abi.rs' ← path tail hits
+False  key=syscall_abi.rs  'touches my_syscall_abi.rs'         ← correctly blocked
+True   key=abi.rs     'kernel/src/syscall/abi.rs'              ← filename-in-path hits
+False  key=A-M38-2    'per A-M38-2.'                           ← sentence-final misses
+False  key=A-M38-2    'per a-m38-2'                            ← lowercase misses
+True   key=SYS_ERR_IPC_CANCELLED  'renames SYS_ERR_IPC_CANCELLED.'  ← word path: period is a boundary
+False  key=SYS_ERR_IPC_CANCELLED  'renames sys_err_ipc_cancelled'   ← word path always case-sensitive (unchanged)
+False  alt=§3         'amends §30 rows'                        ← correctly blocked
+True   alt=§3         'amends §3 rows'
+False  alt=mod.rs     'kernel/src/syscall/mod.rs'              ← '/'-left blocked as designed
+False  alt=ABI-FREEZE-1.0.md  'see docs/ring0/ABI-FREEZE-1.0.md' ← pre-existing: full-path cite cannot locate the doc
+
+=====================================================================
+GATE 1/3 — abi-freeze gate at lane HEAD (clean tree, no probes)
+=====================================================================
+$ bash tools/check-abi-freeze.sh
+PASS: no manifest-touching commits since latest gated manifest commit c09a3912b8d2 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+BASE_RC=0
+
+=====================================================================
+GATE 2/3 — host pin suite (tail)
+=====================================================================
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+…
+test r_conf_r1_rev1::tests::confc1_range_walk_verified ... ok
+test r_conf_r1_rev1::tests::confr1_1_trusted_bound_is_containment_only ... ok
+test r_conf_r1_rev1::tests::confr1_2_citations_scoped_to_surface_cell ... ok
+test r_conf_r1_rev1::tests::confr1_3_key_hit_case_and_sentence_edges ... ok
+test r_conf_r1_rev1::tests::confr1_4_fp_hit_consumption_unpinned ... ok
+test r_conf_r1_rev1::tests::ledger_row_at_end_and_sidecar ... ok
+test r_conf_r1_rev1::tests::own_mod_last_in_lib_rs ... ok
+test r_conf_r1_rev1::tests::report_finding_census ... ok
+test r_conf_r1_rev1::tests::sidecar_carries_the_live_attacks ... ok
+test r_conf_r1_rev1::tests::successor_admits_self_registered_sorted ... ok
+test r_conf_r1_rev1::tests::verified_closures_hold ... ok
+test r_conf_r1_rev1::tests::kernel_src_recount_unchanged ... ok
+…
+test result: ok. 5519 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.94s
+
+=====================================================================
+GATE 3/3 — kernel check (tail)
+=====================================================================
+$ cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 537 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.90s
+
+Worktrees used: /tmp/confr1-a (all C/S/H/G/R probes + forgery), /tmp/confr1-nogit (no-git probe). No scratch commit was ever pushed; probe branch probe/conf-r1-a is local-only and deleted with the worktree.

@@ -1,0 +1,58 @@
+TIMESTAMP: 2026-09-27T20:20:00Z
+BASE: hoplite/parion-f1e092d0 @ 98e7aa38
+BRANCH: rev/pm-domain-1
+VERDICT: REVISE — 2c/0M/1m/4n (docs/audits/REV-PM-DOMAIN.md)
+GATES:
+
+1) cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+   test result: ok. 6138 passed; 0 failed; 19 ignored; 0 measured;
+   0 filtered out; finished in 7.64s
+
+   (first pass 6135 passed / 3 failed: r_pm_domain END-row pin re-aimed
+   `Re-aim (pm-domain-rev-1)`, one pin-file slice off-EOF fixed, sidecar
+   created — all resolved, final pass clean.)
+
+2) bash tools/check-abi-freeze.sh
+
+   PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted
+   row(s) covered by 1 new marker(s)
+   PASS: no manifest-touching commits since latest gated manifest commit
+   7365f223f5b1 — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen
+   provenance verified)
+
+3) cargo check -p veridian-kernel --target x86_64-unknown-none
+   (+ --features virtio, --features bringup-self-tests,
+      --features iommu-program)
+
+   all four profiles: Finished `dev` profile — clean (only the
+   pre-existing core future-incompat note).
+
+   cargo check -p veridian-shared — Finished dev (10.79s)
+   cargo check -p shell          — Finished dev (1.07s)
+   cargo check -p userland_rt    — Finished dev (0.02s)
+   cargo check -p assistant      — Finished dev (0.85s)
+   cargo check -p init           — Finished dev (0.15s; 1 pre-existing warning)
+   cargo check -p registry       — Finished dev (0.05s)
+   cargo check -p bootcheck      — Finished dev (0.19s; 2 pre-existing warnings)
+   cargo check -p pm             — Finished dev (0.12s)
+
+4) cd /tmp && same env — crate tests:
+
+   crates/veridian-vfs-core      — test result: ok. 1191 passed; 0 failed
+                                   (+ 1 doc-test passed)
+   crates/microtensor-core       — test result: ok. 63 passed; 0 failed
+   crates/microtensor-kv-cache   — test result: ok. 15 passed; 0 failed
+
+No TCG evidence claimed (no KVM on this box — run-*-tcg.sh profiles were
+not booted). Findings are proven by source inspection of the kernel's
+cap semantics: retype_into_slot rejects "destination slot already
+occupied" (C-PM-1: PM_PACK_SCRATCH_SLOT 944 = bootcheck cnode_slot 944
+in init's root); resolve_source_grantable requires GRANT on the source
+for BOTH SYS_CNODE_COPY and SYS_CNODE_MINT (C-PM-2: the delegated
+registry endpoint is minted CapRights::WRITE — the sentinel's copy
+probe can never observe it AND pm_loader's badged child mint always
+fails → RUN/RUNV dead on every profile; door still serves
+HELLO/LIST/STATUS with an empty census).

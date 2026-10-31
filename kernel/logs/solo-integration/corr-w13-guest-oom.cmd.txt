@@ -1,0 +1,129 @@
+TIMESTAMP: 2026-10-01 (UTC)
+RUNNER: devin session (worktree lane, solo integration)
+REPO: /home/ubuntu/repos/veridian-os-w13go-corr (worktree of
+  /home/ubuntu/repos/veridian-os)
+BRANCH: corr/w13-guest-oom (off rev head 3db3eb33f, fused
+  origin/wave1/integration -- already merged at 02672b72b)
+PR: base wave1/integration, title "corr-w13-guest-oom: x6"
+
+VERDICT: all six defect_*_w13go_rev* pins flip green via
+record/doc fixes only. Zero edits to
+kernel/tests/r01a-host/src/r_rev_w13_guest_oom.rs and zero
+edits to the review doc's findings (append-only corrective
+addendum). The GUEST_RAM_FLOOR fix itself was verified sound
+and is untouched -- this leg is record/doc honesty plus the
+tail characterization.
+
+SCOPE
+- kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.cmd.txt
+  -- regenerated honestly (F-1): iter1_log_sha256=6ee62d34...
+  pairs with the committed log; iter1_terminal_marker=absent
+  (real marker hits: 0); command= carries the sidecar's
+  /tmp/w13-oom-run6 root; timestamp_start != timestamp_end;
+  marker_misses=1 + exit_status=1 per the runner's marker-miss
+  semantics; unrecoverable wall bounds declared `-- bound:`,
+  not fabricated; '#' provenance header.
+- docs/tracku/W13_GUEST_OOM.md -- tail named verbatim (F-2:
+  halt print = census waypoint + continue; [#PF-EMERG] ->
+  [USERFAULT] parking thread 7); 0x1e census named the I/O
+  instruction class (F-3: 31,105 exits; qual >> 16 = port;
+  29,929 COM1 / 1,114 PCI-cfg / 42 RTC); 164,434 line count
+  (F-4); Kernel-diff shape section discloses the ~4.2k-line
+  rustfmt reflow riding 885c07049 (F-6).
+- docs/adr/W13_GUEST_OOM.md -- footnote re-tensed (w13-self-ipi
+  log dir absent at recorded base 00a3772a8, landed on
+  wave1/integration at union base 02672b72b); Consequences
+  bullet names the USERFAULT tail (F-2/F-4).
+- kernel/logs/solo-integration/w13-guest-oom.cmd.txt --
+  VERDICT + artifact block re-worded: 164,434, census-waypoint
+  tail named honestly, reflow disclosure bullet, "Run tail"
+  label (F-2/F-4/F-6).
+- kernel/tests/r01a-host/src/r_w13_guest_oom.rs -- header
+  literal healed 2,386 -> 2,385 (F-4).
+- init/src/loader.rs -- last `// Re-aim` above stage_span
+  re-tensed to the code's own union-2 measure, 82 / 3888..3970,
+  tagged /* Re-aim (corr-w13-guest-oom) */ (F-5; comment only).
+- kernel/tests/r01a-host/src/r_corr_w13_guest_oom.rs --
+  NEW, 8 tests: corr_rev1..rev6 re-derivations,
+  corr_defect_pins_verbatim, corr_bookkeeping.
+- kernel/tests/r01a-host/src/lib.rs -- x3: sorted MODS insert
+  (before r_corr_w13_pic_8259), sorted ROWS insert (before
+  | corr-w13-self-ipi |), END decl block appended after
+  pub mod r_rev_w13_guest_oom;.
+- docs/tracku/W13_GUEST_OOM_CORR.md -- NEW, per-finding
+  closure.
+- docs/reviews/REVIEW_W13_GUEST_OOM.md -- append-only
+  "## Corrective addendum (corr-w13-guest-oom)", 6 CLOSED
+  rows.
+- TRACK-U-NATIVE-USERLAND.md -- +1 END row
+  | corr-w13-guest-oom | (577->578).
+
+FINDINGS CLOSED (defect pin -> fix)
+- defect_M_w13go_rev1_carrier_record_pairs_log -> ok
+  (record regenerated honest: sha pairs, marker absent +
+   misses=1/exit=1, run6 root, differing timestamps)
+- defect_m_w13go_rev2_halt_tail_honestly_recorded -> ok
+  (USERFAULT/thread-7 tail named in doc+sidecar+ADR;
+   "designed HLT-exit stop" purged)
+- defect_m_w13go_rev3_io_exits_mislabeled -> ok
+  (0x1e = I/O instruction class, 31,105 live-counted,
+   COM1 0x3F8 dominates; EPT = 0x30)
+- defect_n_w13go_rev4_record_literals -> ok
+  (164,434 everywhere; 2,385 in lane pin; ADR re-tensed;
+   "Terminal:" label gone)
+- defect_n_w13go_rev5_stage_span_comment_stale -> ok
+  (last Re-aim above stage_span names 82/3970; 84/3972 gone)
+- defect_n_w13go_rev6_reflow_undisclosed -> ok
+  (rustfmt reflow disclosed in lane doc + sidecar)
+
+EXPECTED-RED (sibling drift, classified, not chased):
+- r_rev_w13_guest_oom::union_reaims_verified -- the
+  `rows - self_row == 576` literal predates this lane's +1
+  END row (577->578 at this head; zero edits to the review
+  file is a hard bound, so the literal goes expected-red
+  here and is integrator-owned, re-aimed at the next fuse).
+- 130 TRACK-U `| ` census pins (rows==576 class) now read
+  578 -- every tracker_census / evidence_and_bookkeeping /
+  census_cells pin carrying a live rows literal, unchanged
+  class from the rev head (they asserted 576 vs 577 then).
+- 5 successor-position pins displaced by this lane's END
+  decl + END row -- same class as at the rev head.
+- 78 mutex-PoisonError cascades -- collateral of the census
+  drift above, unchanged class.
+- users==108 unchanged: this lane's pin file deliberately
+  carries no census-table strings, so the rev file's green
+  users literal stays live-true (zero review-file edits).
+All other suite fails at this head are the repo-wide
+expected-red defect pins of open reviews -- unchanged by this
+lane.
+
+GATES
+1. Serial suite:
+   cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w13go-corr \
+     cargo test --manifest-path \
+     /home/ubuntu/repos/veridian-os-w13go-corr/kernel/tests/r01a-host/Cargo.toml \
+     --lib -- --test-threads=1
+   -> test result: FAILED. 8079 passed; 214 failed; 19
+   ignored (105.13s) -- the 214 are the classified sibling
+   drift above (130+5+78+1); rev head ran 219 = same set
+   plus the 6 own defect pins, now flipped green; zero other
+   regressions.
+   Filtered re-derivation (post-fixes):
+   cargo test --manifest-path ... --lib -- \
+     --test-threads=1 r_corr_w13_guest_oom r_rev_w13_guest_oom
+   -> r_corr_w13_guest_oom::tests::* 8/8 ok
+      r_rev_w13_guest_oom::tests::* 15/16 ok -- the 6
+      defect_*_w13go_rev* pins flipped green + 9 green
+      re-derivations; union_reaims_verified goes
+      expected-red on this lane's +1 END row -- classified
+      above
+2. bash tools/check-abi-freeze.sh -> PASS (record class:
+   log directory + docs only; no census-file moves -- sec.13
+   not triggered)
+3. cargo check -p vmm_smoke --target x86_64-unknown-none
+   -> clean (Finished; only pre-existing future-incompat
+   note on core)
+4. rustfmt +nightly --edition 2021 --check
+   kernel/tests/r01a-host/src/r_corr_w13_guest_oom.rs
+   -> clean

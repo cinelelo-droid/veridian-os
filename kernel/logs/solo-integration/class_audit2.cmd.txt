@@ -1,0 +1,15 @@
+# audit-class-2 sidecar — gate commands + verbatim tails at merge-candidate
+# 5697bb55 + lane files (report/pins/ledger/sidecar only; zero production
+# bytes). Suite run from neutral cwd per lane convention.
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+… (suite output truncated; tail below)
+test result: ok. 5483 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+$ bash tools/check-abi-freeze.sh
+PASS (regen provenance @ c09a3912b8d2): no surface drift (3 new marker(s) recorded)
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 537 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 44 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.83s

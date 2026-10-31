@@ -1,0 +1,3 @@
+phase12 12.1 (A1): retype free=0 flood root-cause — classification (a), expected exhaustion + over-chatty retry; the caller is init's provision_zeroed_region re-probing dead agent-memory pool untypeds once per page (8241 kernel lines for exactly 4620 documented demand pages; watermark accounting exact, id7 never exhausted). Fix: monotone AGENT_MEM_NEXT_SRC cursor stops re-probing terminal sources — each source's first failure still reaches the kernel log once, kernel untouched. Gates: init+kernel checks 0 errors; TCG smoke 8241->5 free=0 lines with spawns + [REG] chain green; host suites 938+1109+272+453+1186+2 all pass
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

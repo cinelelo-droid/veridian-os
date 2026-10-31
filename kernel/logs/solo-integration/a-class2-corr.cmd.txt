@@ -1,0 +1,26 @@
+a-class2-corr gates (5750e517 + corrective working tree, 2026-09-27T09:02Z)
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+test result: ok. 5492 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.9s
+
+$ bash tools/check-abi-freeze.sh
+PASS (regen provenance @ c09a3912b8d2) (amendment-backed drift): 6 drifted row(s) covered by 4 new marker(s)
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+
+$ cargo check -p veridian-kernel --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+
+$ cargo check -p veridian-kernel --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
+
+$ cargo check -p veridian-kernel --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+$ cargo check -p veridian-kernel -p veridian-shared -p shell -p userland_rt -p assistant
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+
+$ cd init && cargo check
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s

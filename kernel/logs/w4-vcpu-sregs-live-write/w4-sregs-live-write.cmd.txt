@@ -1,0 +1,16 @@
+timestamp_start=2026-09-29T05:35:38+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-vmx
+init_features=
+smp=4
+timeout_s=240
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+carrier_cpu=Icelake-Server-v5,+invtsc,+vmx
+backend=QEMU-KVM nested-VMX (qemu-system-x86_64, -accel kvm -cpu Icelake-Server-v5,+invtsc,+vmx, q35 — L0 nVMX carries the guest's VMX instructions)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz
+load_avg= 05:35:38 up 15 min,  0 users,  load average: 0.90, 0.46, 0.22
+nested=Y
+command=qemu-system-x86_64 -accel kvm -cpu Icelake-Server-v5,+invtsc,+vmx -machine q35 -m 256M -smp 4 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:kernel/logs/w4-vcpu-sregs-live-write/run/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/w4-vcpu-sregs-live-write/run/ovmf/OVMF_VARS-w2.fd -display none
+note=KVM-Intel evidence for W4 (vcpu-sregs-live-write): the SYS_VCPU_SREGS live-write leg — a mid-run ds.base rewrite (0x4000->0xc000) on a parked, previously-entered vCPU rides through two KICK-consume runs, the resume arm applies the single dirty field at the post-kick entry ([HYP] vmcs guest sregs: 1 door fields applied), and the zeros-tail fault reads gpa 0xc000 — the mid-run write->next-entry effect on real VMCS
+marker_rename=corr-w4-vcpu-sregs-live-write (F-W4VSL-REV-1): `[vmm_smoke] vcpu paused (never-entered)` at serial line 383 is the stale TCG-posture label this review flagged — on this leg the carrier pauses a vCPU that already ran six named exits (`[TEARDOWN] vCPU 1 freed ever_entered=true`). This serial is sha256-pinned evidence and stays verbatim; the carrier marker is now `vcpu paused (ever_entered=<bool>)` (this leg would print `ever_entered=true`) and the reviewed leg's gate carries `ever_entered=true`, the TCG legs carry `ever_entered=false`, and sibling KVM runners whose committed serials are ordered-matched by rev pins shortened to the posture-neutral `[vmm_smoke] vcpu paused`.

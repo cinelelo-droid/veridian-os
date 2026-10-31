@@ -1,0 +1,127 @@
+# a-boot-corr — the audit-boot-1 corrective lane.
+# Every finding of docs/audits/AUDIT-REPORT-BOOT-1.md fixed on
+# corr/boot-1 (anchors re-derived at HEAD); r_boot_corr.rs host
+# pins added at lib.rs END; r_boot_audit1 defect pins re-aimed at
+# equal-or-greater strength (Re-aim (a-boot-corr): markers).
+# lane: corr/boot-1 off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-54303b1508eb4fe0bd295926f04a4239)
+BASE: hoplite/parion-f1e092d0 @ 9988c3f3
+BRANCH: corr/boot-1
+COMMITS: corr a-boot: ×1
+SCOPE: the audit's F-BOOT-1-1..12 fixes at architect-sanctioned
+       shapes — mm::finalize_identity_teardown() lifted out of
+       mm::init and invoked from main.rs::_start after the add rsp
+       conversion AND after the last identity boot_info deref;
+       AllocateType::MaxAddress(IDENTITY_WINDOW_MAX=0xFFFF_FFFF)
+       bounds on every handoff alloc (stack/guard, BootInfo, initrd,
+       initramfs, PT frames) plus a claimed HANDOFF_STUB page
+       (MaxAddress(0xF_FFFF), BOOT_SERVICES_CODE — firmware NX-marks
+       data pages) executing the mov cr3/rsp/rdi/jmp switch under
+       the UEFI Win64 ABI (rcx/rdx/r8/r9); phys_to_ptr/push_free/
+       setup_direct_map identity derefs gated to the 4 GiB window
+       with the >4 GiB Usable span imported via the direct map;
+       per-page AllocateType::Address claim + pending-reserved push
+       for the 0x200000 deposit; fail-closed >256 descriptor gate,
+       Usable-overlap refusal, fail-closed verify_reservations;
+       framebuffer contract validation; file.read count honored;
+       SFS iterate-for-kernel-name; is_valid strengthened within
+       existing fields (no repr(C) change); phys_slice bounded to
+       the rounded direct-map extent; stride doc → pixels.
+METHOD: fixes on corr/boot-1; host pins kernel/tests/r01a-host/
+        src/r_boot_corr.rs at lib.rs END; defect pins re-aimed in
+        r_boot_audit1.rs (Re-aim (a-boot-corr): markers, equal-or-
+        greater strength); host suite run from neutral cwd;
+        check-abi-freeze; TCG -m 4096 A/B boot leg (baseline vs
+        fixed) for the audit's named >1 GiB gap.
+PINS: +8 r_boot_corr — teardown-order call-sequence, MaxAddress
+      bound census, HANDOFF_STUB page + call-site (Win64 regs),
+      phys-gate arms + >4 GiB import, fb validation, read-count,
+      descriptor fail-closed, overlap/fail-closed verify +
+      0x200000 deposit claim, ledger-END + sidecar fields;
+      29 r_boot_audit1 pins re-aimed; r42_2/r42_6 + doc tails
+      recounted → 248 .rs / 143,424 LoC / 557 unsafe / 133 asm!
+GATES: host suite 3509/0/19; tools/check-abi-freeze.sh PASS —
+       wire frozen, no repr(C) change (F-BOOT-1-10 carried to the
+       next §8 amendment cycle).
+VERDICT: all 12 findings closed — 1c/2M/6m fixed, 1-11/1-12
+         fixed, 1-10 dispositioned as deferred-with-owner (no
+         wire change possible); 6 notes dispositioned.
+HOLD DISCHARGE: TCG -m 4096 A/B leg — baseline faults #PF at
+    RIP=0x140006A1B (loader image >4 GiB across mov cr3); fixed
+    tree boots to "[MM] identity window above 1 GiB retired
+    (finalize_identity_teardown)" + post->4GiB import verify +
+    full PMM/VMM self-tests on 6144 MiB phys. TCG-only evidence,
+    never hardware.
+
+─────────────────────────────────────────────────────────────────
+1) FULL HOST SUITE (r01a-host — all pins incl. r_boot_corr + the
+   re-aimed r_boot_audit1, r42_2/r42_6 recounts):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+
+test result: FAILED. 3508 passed; 1 failed; 19 ignored
+  (the single failure pre-sidecar is
+   r_boot_corr::ledger_row_at_end_and_sidecar_fields — the pin
+   that requires THIS row + this file; resolved at commit time —
+   see §4 re-run)
+
+$ (post-commit, same command)
+test result: ok. 3509 passed; 0 failed; 19 ignored
+
+2) ABI FREEZE — shared/ repr(C) surface untouched:
+
+$ tools/check-abi-freeze.sh
+PASS
+
+3) TCG BOOT EVIDENCE — hand-rolled QEMU legs (TCG only, never
+   hardware). ESP at /tmp/bootleg-esp:
+   /EFI/BOOT/BOOTX64.EFI     = target/x86_64-unknown-uefi/debug/veridian-bootloader.efi
+   /EFI/veridian/kernel.bin  = llvm-objcopy -O binary of the x86_64-unknown-none kernel
+   /EFI/veridian/init.elf + initramfs.tar
+   QEMU: qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 4096
+         -smp 1 -serial stdio -no-reboot -no-shutdown -display none
+         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd
+         -drive if=pflash,format=raw,file=/tmp/bootleg-ovmf-vars.fd
+         -drive format=raw,file=fat:rw:/tmp/bootleg-esp
+
+   BASELINE (pre-fix tree, -m 4096) — F-BOOT-1-2 reproduces live:
+     OVMF exception dump: #PF at RIP = 0x140006A1B (I:1)
+     → the loader image landed ~5.2 GiB; the inline mov cr3
+       executed under old tables then the next fetch left the
+       identity window — dead at the switch, exactly as audited.
+
+   FIXED TREE (this lane, -m 4096) — verbatim serial tail:
+
+     [ INFO]: bootloader/src/main.rs@122: [BOOT] 677/2227 kernel
+              deposit pages pre-owned — coverage via
+              pending-reserved only
+     [ INFO]: bootloader/src/main.rs@293: [BOOT] Reserved ranges
+              recorded: 15
+     [ INFO]: bootloader/src/main.rs@311: [BOOT] Exiting boot
+              services...
+     [MM] Total physical address space: 6144 MiB
+     [PMM] reservation self-test passed (19 ranges)
+     [VMM] Setting up Direct Physical Map: 6 GiB at
+           0xffff800000000000
+     [VMM] Direct Physical Map: 6144 MiB mapped (1 PDPT entries)
+     [PMM] reservation self-test passed post->4GiB import (19 ranges)
+     [PMM] Switched to Direct Physical Map for metadata access
+     [PMM] All self-tests passed ✓
+     [VMM] All self-tests passed ✓
+     [MM] identity window above 1 GiB retired
+           (finalize_identity_teardown)
+     …kernel continues: scheduler + AI-DAEMON policy output…
+
+   The A/B is the discharge: the audit's named gap (no live
+   >1 GiB boot repro) is closed — the defect faults on the
+   baseline and the corrected boot reaches the post-handoff
+   kernel including the >4 GiB direct-map import and the deferred
+   identity teardown on a >4 GiB machine.
+
+4) LEDGER — one row | a-boot-corr | appended at END of
+   `## U-ledger` in TRACK-U-NATIVE-USERLAND.md, after
+   | audit-boot-1 | (chronological); family | a- already admitted.
+   Sidecar = this file.

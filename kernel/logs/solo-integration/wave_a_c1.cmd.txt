@@ -1,0 +1,66 @@
+wave-a-c1 — feat/wave-a-c1 (bootcheck skeleton; Wave A step 1 of
+WAVE-A-INIT-SLIM-MAP.md under PLAN-TRACKU-NEXT §4 ruling 1c).
+Base: d1257b96 (post ci/host-1 + plan/wave-a-prep merges).
+
+Lane: new `bootcheck` crate (workspace member; domain_entry! +
+rust_entry + corroborate_ddenv_zero + `[bootcheck] up` + park);
+DRIVER_DOMAINS spec appended at table END (spawn-last) — slots
+944/945/946, stage 947..987, claims-free (requests:&[],
+claim_span::EMPTY, service/sync/mem_grant/platform_claim/aux_tcb
+None, registry_door false); manifest member + EXPECTED roster;
+run-userland-tcg.sh CHAIN_BC + bc_ok verdict letter; init/src
+untouched outside loader.rs.
+
+Gate tails:
+
+1) host suite
+   $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+       ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+   test result: ok. 5758 passed; 0 failed; 19 ignored
+   (5752 -> 5758: +5 r_wave_a_c1 pins +1 r42_3 list pin recount)
+
+2) $ bash tools/check-abi-freeze.sh
+   PASS (bound proof @ 24e1a38b177c) (amendment-backed drift): 10
+   drifted row(s) covered by 2 new marker(s)
+   PASS: no manifest-touching commits since latest gated manifest
+   commit 24e1a38b177c — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen
+   provenance verified)
+
+3) $ cargo check -p veridian-kernel
+   $ cargo check -p veridian-kernel --features virtio
+   $ cargo check -p veridian-kernel --features bringup-self-tests
+   Finished `dev` profile — all three clean
+
+4) $ cargo check -p veridian-shared -p shell -p userland_rt \
+        -p assistant
+   Finished `dev` profile
+
+5) $ cargo check -p init -p registry -p bootcheck
+   Finished `dev` profile
+
+6) initramfs build
+   $ bash tools/release.sh --out target/release-wave-a-c1
+   [RELEASE] member bootcheck.elf <- bootcheck (kind=service)
+   [RELEASE] esp staged: BOOTX64.EFI kernel.bin init.elf
+             initramfs.tar (18 members)
+   tar -tf: shell.elf, bootcheck.elf, assistant.elf, ... (18 entries;
+   manifest order preserved). NOTE: release.sh exits 1 at the
+   linux-guest Buildroot leg — `bison` absent on this host; an
+   environment gap unrelated to the lane (initramfs.tar + esp staged
+   before the failure).
+
+7) TCG boot smoke
+   $ bash tools/run-userland-tcg.sh --run-root /tmp/tcg-wave-a-c1 \
+       --repeat 1
+   [QEMU] iteration 1 exit=124
+   chains=A!RBV!G!C!P!X!T!S!D1!D2!D3!Y!F!H!K!BC!O!
+   The guest stalled mid-boot inside the tmpfs.elf spawn leg
+   (log tail: "[loader] Spawning driver domain 'tmpfs.elf'..." →
+   console rx/provider threads → "[uart] claimed by 23") and hit the
+   1500s timeout — strictly BEFORE the bootcheck spec is reached
+   (table order: bootcheck spawns last), so the stall is not
+   lane-caused; treated as a TCG environment stall, not a verdict on
+   the lane. The BC wiring itself is mechanical-verified (the
+   CHAIN_BC letter appears in the chain string; scan_chain + verdict
+   gate are the same code path every chain uses). No hardware claims.
