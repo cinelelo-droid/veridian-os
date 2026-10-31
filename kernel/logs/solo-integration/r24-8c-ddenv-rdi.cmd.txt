@@ -1,0 +1,102 @@
+# Phase 24.8c — F-3 corrective: DDENV initial-RDI delivery (lane K)
+#
+# Finding (REVIEW-EXTERNAL-PHASE24-FIDELITY-2026-09-19.md, F-3):
+#   R0.8 §3 (doc lines 246–249) requires the DDENV page address
+#   delivered "via the existing entry-register convention (initial
+#   `RDI` — the `create_user_thread` rdi/rsi/`user_arg0` channel;
+#   `SYS_THREAD_ARG0` remains the read-back door)". The managed spawn
+#   path hardwired rdi=0: `configure_user_thread` built the entry frame
+#   with `new_user_thread(…, 0, 0)` and `CpuContext::new_user` zeroed
+#   rdi — SYS_THREAD_ARG0 was the only door.
+#
+# Scope honored: kernel/src/sched/{scheduler,tcb}.rs, init/src loader
+# spawn path + runtime wrappers, own test/sidecar/ledger files.
+# Cross-lane touch: kernel/src/syscall/mod.rs SYS_TCB_CONFIGURE arm —
+# 2-site minimal edit (register comment + frame.r9 argument), the only
+# door through which a distinct initial_rdi can reach the frame builder.
+#
+# ── Discriminator analysis (architect's question) ─────────────────
+#   There is NO single spawn path: `create_user_thread` (kernel-side
+#   ELF spawn — init itself, component-manifest boot path) already
+#   carries rdi/rsi params; the init-spawned path is TCB_CREATE
+#   (create_managed_user_thread, arg0 cookie only) + TCB_CONFIGURE
+#   (configure_user_thread, frame build). `Minimal` registration at
+#   configure_user_thread is NOT a usable driver-domain discriminator —
+#   it fires for every TCB_CONFIGURE-bound root (console, shell, echo,
+#   agents, choreo all Minimal-register). No kernel-side marker exists
+#   at configure time either: claims are installed and the DDENV page
+#   is mapped only AFTER configure (spawn steps 6–7), so the kernel
+#   cannot infer "driver domain" from state. The discriminator is
+#   therefore init itself — the value must arrive as a parameter.
+#
+# ── Design (architect ruling: parameter, not post-hoc syscall) ────
+#   * SYS_TCB_CONFIGURE gains initial_rdi on R9 — the ABI contract's
+#     designated extended register (R0_E1 §1 names R9 "arg6
+#     (extended)"; row 17 neither lists nor reserves it). Zero keeps
+#     the legacy behavior, so every existing caller is unchanged by
+#     construction. NOTE for contract owner: row 17 should gain
+#     "R9=initial_rdi(0=legacy)" wording — contract text is frozen in
+#     this lane (R-24-6), flagged here instead of edited.
+#   * configure_user_thread(…, initial_rdi) →
+#     Context::new_user_thread(…, initial_rdi, 0) — the delivered
+#     frame: user_mode_trampoline loads [rsp+48] into RDI before
+#     iretq — plus CpuContext::new_user(entry, stack, initial_rdi)
+#     for the tcb.context mirror (the audit's second citation).
+#   * CpuContext::new_user / Tcb::configure_user take the parameter;
+#     create_user_thread feeds its existing rdi param through to the
+#     mirror (was silently dropped — mirror vs frame drift).
+#   * init runtime: tcb_configure_rdi (syscall7, arg6=initial_rdi)
+#     alongside the unchanged 5-arg tcb_configure.
+#   * spawn_driver_domain: tcb_create(spec.tcb_slot, DDENV_MAP_VADDR)
+#     (arg0 read-back door, unchanged) + tcb_configure_rdi(…,
+#     DDENV_MAP_VADDR) (initial-RDI door). Both doors carry the same
+#     constant — agreement by loader discipline, pinned by r24_8c.
+#   * Fault-reply restart-at / patch-context keep rdi=0 — remediation
+#     re-entry is not a spawn; contract silent on restart registers.
+#
+# ── r01a-host pins (src/r24_8c.rs, 6 tests, source-level — the
+#    harness models sched via TestTcb facade, so delivery is pinned
+#    at the source level like r21_4/r22_4) ─────────────────────────
+#   r24_8c_dispatch_arm_threads_frame_r9_into_configure — the
+#     TCB_CONFIGURE arm passes frame.r9 into configure_user_thread
+#     and documents R9 = initial RDI.
+#   r24_8c_configure_user_thread_delivers_initial_rdi — signature
+#     takes initial_rdi; new_user_thread + CpuContext::new_user both
+#     receive it; the hardwired `0, 0` pair is gone from the arm.
+#   r24_8c_cpu_context_new_user_sets_rdi — new_user stores .rdi.
+#   r24_8c_driver_domain_spawn_uses_ddenv_vaddr_on_both_doors —
+#     spawn_driver_domain calls tcb_create(…, DDENV_MAP_VADDR) AND
+#     tcb_configure_rdi(…, DDENV_MAP_VADDR).
+#   r24_8c_non_driver_threads_keep_rdi_zero — plain tcb_configure
+#     stays 5-arg (R9=0); tcb_configure_rdi has exactly one call
+#     site; fault-reply new_user sites keep rdi=0.
+#   r24_8c_arg0_readback_door_unchanged — SYS_THREAD_ARG0 still
+#     returns tcb.user_arg0.
+#
+# ── flags for the architect (not STOPs) ───────────────────────────
+#   * Row 17 ABI wording is now code-ahead-of-contract: R9 was the
+#     designed arg6 extension register, unused and unreserved on this
+#     verb; the row needs "R9=initial_rdi" wording from the contract
+#     owner (docs/ring0 edits are out of lane scope).
+#   * Door agreement is init-discipline, not kernel-enforced: the
+#     contract's own create_user_thread channel keeps rdi/rsi/arg0
+#     independent (init gets rdi=initramfs_va, arg0=role), so the
+#     kernel must not fuse them — r24_8c pins the same-constant
+#     pairing at both call sites instead.
+#   * tcg_driver corroborates via thread_arg0() only — the fixture
+#     has no initial-RDI read; per lane discipline it was not
+#     rebuilt. Host pins cover the delivery chain end-to-end.
+#   * shared/src/ddenv.rs header still says "initial-arg0 channel" —
+#     descriptive prose, arg0 still carries the value; lane-A file
+#     left untouched.
+#
+# Verification:
+#   cargo check -p veridian-kernel --target x86_64-unknown-none —
+#     green, default profile.
+#   cargo check -p veridian-kernel --target x86_64-unknown-none
+#     --features r02b-i1-logical-topology — green.
+#   cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke
+#     --target x86_64-unknown-none — green.
+#   Host suite (neutral cwd /tmp, RUST_MIN_STACK=16777216): 1448
+#     passed / 0 failed / 19 ignored (baseline 1442 + 6 r24_8c pins);
+#     doctests 19/19. Zero regressions.

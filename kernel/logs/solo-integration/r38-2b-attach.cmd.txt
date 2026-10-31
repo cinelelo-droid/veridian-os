@@ -1,0 +1,224 @@
+r38-2b-attach — phase 38.2b lane (p38/2b-attach)
+
+timestamp=2026-09-22T13:40Z
+runner=devin (lane 38.2b — milestone completion: virtio handoff
+  registration so the ptgpu arc's attach=Ok / detach=Ok land for
+  the three virtio devices at 00:04.0/05.0/06.0 — the 38.2
+  flag-1 disposition verbatim)
+base=hoplite/parion-f1e092d0@9300ee3 (38.2 merged: ptgpu grid
+  7/7 with attach refused Door rc=…f8 on devices
+  0x2000/0x2800/0x3000 — the virtio handoff registry only knew
+  selftest vblk@03.0)
+branch=p38/2b-attach
+commit=phase38 38.2b: claim-facing virtio handoff registration —
+  virtio::boot_selftest::register_claim_facing_virtio walks the
+  PCI topology after run_boot_test and registers a handoff entry
+  per claim-able virtio device (vblk's S6 recipe minus the
+  attach/domain/range legs: ECFG cmd-write → VirtioPciDevice
+  capabilities → BAR phys/len from the device record's own mmio
+  window → fresh per-device DeviceBroker provision →
+  deliver_mmio → receive_mmio → dma_authority →
+  handoff::register_device), so SYS_DMA_ATTACH_DEVICE resolves a
+  real VirtioDeviceEntry for the claimed-but-unmanaged devices;
+  detach=Ok marker emitted where the plan carries a Detach step;
+  runner: ptgpu marker set extended (attach=Ok + detach=Ok under
+  ir1, typed refusal under ir0), posture pins a_ok/a_no/d_ok,
+  quiesce pin 3 journals under ptgpu+ir1, serial-interleave
+  detector widened (domain/kernel tag classes); ledger row 38.2b
+  at END, sidecar.
+
+refusal_owner (i) =
+  cap::space::dma_domain_attach_device — the claim mints a
+  tagged-inert VirtioDevice handle (packed_target |
+  CLAIM_HANDLE_TAG, space.rs ~1073), and with_entry() on that
+  handle finds no ACTIVE VIRTIO_DEVICES entry for
+  00:04.0/05.0/06.0 (handoff.rs: entry_index_for_bdf returns
+  None — table size 4, sole occupant the selftest vblk@03.0) →
+  typed `VirtioDevice entry not found` rc=…f8. NOT a
+  queue/datapath refusal — a registry-coverage refusal.
+  Resolution: extend the registry (the honest mechanism), never
+  a fake Ok.
+
+file_set=
+  kernel/src/virtio/boot_selftest.rs (owned — new
+    register_claim_facing_virtio(mcfg_entries, topology), gated
+    #[cfg(all(pci-program, iommu-program))]: PHASE2_STATE device
+    tree else return; per topology.devices filtered
+    bus==0 && (vendor==0x1af4 || did∈0x1000..=0x107f) minus
+    block IDs; require device-tree presence; skip already
+    registered; ECFG cmd write 0x04→0x7; VirtioPciDevice::new +
+    parse_capabilities + common_cfg; bar_phys via
+    bar_base_from_dump, bar_len from the device record's own
+    mmio_windows (skip if absent); map_mmio_region; per-device
+    manifest (DeviceId::platform(0, bus<<16|dev<<8|fn),
+    InterruptSource::PciMsi{bdf, message:0}) + fresh LOCAL
+    DeviceBroker — never PHASE2_BROKER, so issued_dma stays
+    false on the policy broker and may_be_assigned /
+    issue_dma_attachment still pass via the claim bridge;
+    provision_device → deliver_mmio → receive_mmio →
+    authority = *session.bundle().dma_authority() (real
+    broker-issued) → handoff::register_device →
+    release_provisioned. Silent: every failure continue —
+    fail-closed; one kernel image serves all init profiles.
+  kernel/src/main.rs (owned — invoke
+    register_claim_facing_virtio inside the existing
+    pci-program+iommu-program block after run_boot_test).
+  vmm_smoke/src/pt_leg.rs (owned — dev_teardown_leg: in the
+    teardown run ok arm, emit `pt {tag} detach=Ok` when the plan
+    carries a Detach step (set iff book().attach committed);
+    in the Err arm, a Door error at Step::Detach emits
+    `pt {tag} detach refused rc=…`. Fires only where a Detach
+    step exists — e1000/vblk/ir0 cells unchanged).
+  tools/run-r38-2-tcg.sh (owned — ptgpu VMM_MARKERS:
+    attach=Ok + detach=Ok when intremap=1, attach refused when
+    intremap=0; detach=Ok inserted between teardown run ok and
+    teardown order=; capture pattern gains `pt $tag detach`;
+    posture check expects per-device a_ok=1,a_no=0,d_ok=1 under
+    ir1 and a_ok=0,a_no=1,d_ok=0 under ir0; want_quiesce=3 under
+    ptgpu+ir1 (real attachments emit [P35-QUIESCE] per
+    quiesced domain) else 0; serial_interleave_suspect widened
+    to domain+kernel tag classes with embedded-bracket
+    matching; header/note rewritten for 38.2b).
+
+evidence (kernel/logs/r38-2b/<cell>/ — full serial logs +
+  per-cell cmd sidecars; 6 cells × 3 iters, all
+  marker_chains=present_in_order):
+
+  ptgpu x intremap=1 (THE MILESTONE) — marker chain verbatim per
+    family, in runner check order:
+
+    gpu (00:04.0, dev=0x2000 gen=3 window 136..143):
+      pt gpu ddenv corroborated dev=0x2000 gen=3 mmio=5
+        136@0xc10c7000 137@0x800004000 138@0x800005000
+        139@0x800006000 140@0x800007000 irq=10@141 dma@142
+        handle@143
+      pt gpu cfg dword0=0x10501af4 (virtio real) /
+        command write ok / write refused off=0x00 /
+        read refused off=0x1000
+      pt gpu cfg shadow built caps=6 hidden=0
+        authored=0x0x98:0x0x11 rom=0x0 pref=0x10 msix=1
+        intline=10 intpin=1
+      pt gpu iomem vspace map ok / read=0x0 /
+        gmem_map_iomem refused exec / non-iomem /
+        foreign-window UNREACHABLE
+      pt gpu shadow bar1 write verdict=BarProgram;
+        mirror bar1 mapped leaves=1 gpa=0x8200000;
+        shadow bar4-hi + bar4 write verdict=BarProgram;
+        mirror bar4 mapped leaves=4 gpa=0x8201000;
+        gmem_map_iomem refused exclusive
+      pt gpu dma domain created cptr=167; dma_map iova=gpa ok
+        x2; getfault none; attach=Ok   ← THE MILESTONE
+      pt gpu msi chain cap@0x98:0x11 + 5 x capid 9;
+        vectors=3; bound idx=0..2 addr=0xfee01f{d0,b0,90};
+        table[k] wrote/readback verbatim;
+        arm mc=0x80000000 readback=0x80028411;
+        doorbell refused
+      pt gpu teardown plan steps=14 / run ok /
+        detach=Ok /                      ← THE MILESTONE
+        order=D@0x8100000,D@0x8101000,I@0x8200000,I@0x8201000,
+        I@0x8202000,I@0x8203000,I@0x8204000,R@0x8100000,
+        R@0x8101000,F@0xa8,F@0xa9,F@0xaa
+      pt gpu gen2 live gen=7 cfg=1 iomem=1
+      [IOMMU][VT-d] IRTE programmed+IEC bdf=00:04.0 index=32;
+        context programmed did=2; [P35-QUIESCE] did=2 cleared=1;
+        IRTE cleared+IEC index=32; context cleared sid=0x20
+
+    inp kbd (00:05.0, dev=0x2800 gen=4 window 144..150):
+      same chain shape verbatim (shadow caps=6 rom=0x0
+        pref=0x10 intline=10); mirror gpa=0x8208000/0x8209000;
+        dma domain cptr=171; attach=Ok; msi vectors=2, binds
+        refused rc=0xffffffffffffffee BandExhausted x2,
+        doorbell refused; teardown steps=14, detach=Ok,
+        order D x2/I x5/R x2/F x3; gen2 live gen=8.
+        IRTE/context programmed did=3; P35-QUIESCE did=3;
+        IRTE/context cleared sid=0x28.
+
+    inp tab (00:06.0, dev=0x3000 gen=5 window 152..158):
+      same chain shape verbatim (intline=11); mirror
+        gpa=0x8210000/0x8211000; dma domain cptr=175;
+        attach=Ok; vectors=2 refused BandExhausted x2;
+        teardown steps=14, detach=Ok; gen2 live gen=9.
+        IRTE/context programmed did=4; P35-QUIESCE did=4;
+        IRTE/context cleared sid=0x30.
+
+    choreo close: anchor revoked x4 → caps dead x4 → re-claim
+      gen=6/7/8/9 → gen2 live x4 — gen-2 re-claim NOT regressed.
+    e1000 chain byte-identical to the pt cell — attach refused
+      Door rc=0xfffffffffffffff8 still (the registry only covers
+      virtio devices; e1000 stays unregistered → the
+      absence-pinned COMMITTED arm never fires).
+    iter1..3 all marker_chains=present_in_order; log sha256
+      6de7e47e… / d05a1a2c… / 0356b867… (3-run determinism).
+
+  ptgpu x intremap=0 — ECAP.IR=0: the attach resolves the
+    §5.1 IRTE precondition refusal PRE-DRAIN — typed
+    rc=0xfffffffffffffff9 on 00:04.0/05.0/06.0 (post-registration
+    — the refusal now comes from attach_gate_program_irte's
+    UnsupportedBackend, NOT the old …f8 entry-not-found); zero
+    sever, gens 7/8/9 re-claim live, choreo complete, 3/3
+    present_in_order; sha256 ee82e628… / 3b49efe8… / 3df6a5bd….
+
+  pt x intremap={0,1} — zero `pt gpu`/`pt inp` markers across
+    the whole run; the e1000 chains byte-identical; 3/3 each;
+    sha256 ad71e386…/a83618af…/ce7f29f4… (ir0) and
+    91536e34…/62e45700…/48ddd340… (ir1).
+
+  ptvblk x intremap={0,1} — the vblk lifecycle + fault arcs
+    unchanged (attach=Ok, live map/armed, bound+doorbell,
+    parked probe, anchor revoked, gen2 domain; ir0 pre-drain
+    refusal + zero sever); 3/3 each; sha256
+    240765bf…/c0a2cf27…/f58c9bf8… (ir0) and
+    c52e1af7…/7d70bb5b…/3c0e2c9d… (ir1).
+
+non_regressions (iii) =
+  - pt/ptvblk cells: pinned marker chains byte-identical 3/3.
+    One unpinned diagnostic line differs in pt-ir0:
+    `r30-2 window frames=946 → 952, intervals=2 → 1` — the
+    untyped-grant watermark shifted because the kernel image
+    grew (the new registration code consumes 6 pages); the
+    gmem window then coalesced into one interval. Diagnostic
+    only — not a pinned marker, not a behavior regression.
+  - ptgpu x ir0 typed refusal arm intact — rc=…f9 pre-drain,
+    zero sever.
+  - MSI-X BandExhausted posture honest: kbd/tab binds still
+    refuse rc=…ee; registration consumes VIRTIO_DEVICES table
+    slots only (4/4 — vblk + 3 ptgpu), zero IRQ band — flag-2's
+    floor untouched.
+  - Suite count never decreases: 2477 (unchanged — registration
+    is cfg-gated kernel runtime wiring unreachable from the
+    host suite; 0 new pins).
+  - honest bound (v) did NOT fire — attach=Ok landed for real
+    via the registry mechanism; no fake Ok anywhere.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none —
+    clean (pre-existing warnings only).
+  cargo check -p veridian-kernel -p veridian-shared -p init -p
+    libveridian -p vmm_smoke -p vfs_server -p assistant -p
+    userland_rt -p console -p shell -p tmpfs --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm,hypervisor-vmx — clean.
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml —
+    2477 passed; 0 failed; 19 ignored.
+  runner grid: 6 cells × 3 iters = 18/18
+    marker_chains=present_in_order (see evidence above).
+
+flags_for_architect=
+  1. RESOLVED — attach=Ok + detach=Ok land verbatim on all
+     three ptgpu devices at ir1 via the virtio handoff registry
+     extended claim-facing (see refusal_owner). VIRTIO_DEVICES
+     is now 4/4 occupied (vblk@03.0 + gpu@04.0 + kbd@05.0 +
+     tab@06.0) — MAX_VIRTIO_DEVICES=4 is at capacity; a fourth
+     registered device needs the table grown.
+  2. Input MSI-X binds resolve BandExhausted rc=…ee verbatim —
+     unchanged; the IRQ band stays the recorded floor.
+  3. MSI-X delivery stays the DQ-36-7 floor — arm attempted
+     verbatim (mc=0x80000000 readback=0x80028411), delivery
+     never claimed; QEMU emulated devices are mechanism tests
+     ONLY per P38-R4 — machinery chain asserted, never a
+     silicon claim, never a guest executing.
+  4. Serial-marker atomicity: the widened
+     serial_interleave_suspect caught one iter-2 splice
+     (loader/vmm_smoke interleave inside a line); retried once
+     per DQ-34-6(i), broken attempt kept verbatim.

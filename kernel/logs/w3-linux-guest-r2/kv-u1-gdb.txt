@@ -1,0 +1,254 @@
+================================================================================
+KV-U-1 — gdb attach trail on the QEMU -s stub (committed verbatim)
+Lane: corr/w3-linux-guest-r2   Captured: 2026-09-29 UTC
+================================================================================
+
+Reproduction of the uncommitted attach trail that the rev lane cited in
+docs/tracku/W3_LINUX_GUEST_R2.md §KV-U-1 (review finding F-1 / defect pin
+defect_m_w3lgr2_1). Everything below is verbatim gdb output against the
+parked debug boot.
+
+TARGET
+  qemu-system-x86_64 6.2.0
+    -accel kvm -cpu 'Icelake-Server-v5,+invtsc,+vmx' -m 512 -smp 1
+    -serial file:serial.log -no-reboot -no-shutdown
+    -drive format=raw,file=fat:rw:esp
+    -drive if=pflash,format=raw,readonly=on,file=OVMF_CODE_4M.fd
+    -drive if=pflash,format=raw,file=OVMF_VARS.fd
+    -display none -s                       # gdb stub on :1234
+  Kernel: target/x86_64-unknown-none/debug/veridian-kernel
+          (VMA 0xFFFFFFFF80000000 per kernel/linker.ld — symbols resolve
+           directly on the stub, no offset fixups)
+  Carrier state at capture: vmm_smoke.elf is the real lane build staged in
+  initramfs.tar; bzImage + initramfs.cpio are zero-fill placeholders while
+  the buildroot payload build is in flight. The park reproduces before any
+  consumers would read either payload, so the placeholder state is
+  immaterial to this trail.
+
+SERIAL SIGNATURE (the park — identical to the lane's committed capture)
+  [SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff80b31270
+  [SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff80b51270
+  [LOADER] Process spawned and scheduled
+  [MM] identity window above 1 GiB retired (finalize_identity_teardown)
+  [SCHED] Created kernel thread "reclaim" idx=6, stack_top=0xffffffff80b71270
+  [RECLAIM] spawned kernel reclaim thread idx=6
+  [SCHED] Scheduler started — preemptive multitasking active
+  [TIMER DEBUG] cpu=0 tick=1
+  [TIMER DEBUG] cpu=0 tick=2
+  [TIMER DEBUG] cpu=0 tick=3
+  <silence — no tick=4 line ever reaches the console>
+
+--------------------------------------------------------------------------------
+RESIDENCY SAMPLES — 7 consecutive attach/detach cycles (~1-2 s apart)
+--------------------------------------------------------------------------------
+$ gdb -batch -nx -ex "file target/x86_64-unknown-none/debug/veridian-kernel" \
+      -ex "target remote :1234" -ex "bt 7" \
+      -ex "p veridian_kernel::arch::x86_64::timer::TICKS"        # x7
+
+=== SAMPLE 1 ===
+#0  veridian_kernel::arch::x86_64::smp::lapic_write (reg=992, value=3) at kernel/src/arch/x86_64/smp.rs:2446
+#1  0xffffffff801f2167 in veridian_kernel::arch::x86_64::smp::lapic_set_oneshot (micros=10) at kernel/src/arch/x86_64/smp.rs:779
+#2  0xffffffff8008904a in veridian_kernel::arch::x86_64::{impl#1}::set_oneshot (micros=10) at kernel/src/arch/x86_64/mod.rs:118
+#3  0xffffffff800905aa in veridian_kernel::sched::scheduler::timer_tick (_tick=6237342) at kernel/src/sched/scheduler.rs:2287
+#4  0xffffffff8004e4ba in veridian_kernel::arch::x86_64::timer::timer_tick () at kernel/src/arch/x86_64/timer.rs:90
+#5  0xffffffff8007b462 in veridian_kernel::arch::x86_64::idt::interrupt_dispatch (frame=0xffff80001cb73740) at kernel/src/arch/x86_64/idt.rs:178
+$1 = core::sync::atomic::Atomic<u64> {v: ... (6237342)}
+
+=== SAMPLE 2 ===
+#0  veridian_kernel::arch::x86_64::smp::lapic_write (reg=896, value=624) at kernel/src/arch/x86_64/smp.rs:2446
+#1  0xffffffff801f21a4 in veridian_kernel::arch::x86_64::smp::lapic_set_oneshot (micros=10) at kernel/src/arch/x86_64/smp.rs:789
+#2  0xffffffff8008904a in veridian_kernel::arch::x86_64::{impl#1}::set_oneshot (micros=10) at kernel/src/arch/x86_64/mod.rs:118
+#3  0xffffffff800905aa in veridian_kernel::sched::scheduler::timer_tick (_tick=6258884) at kernel/src/sched/scheduler.rs:2287
+#4  0xffffffff8004e4ba in veridian_kernel::arch::x86_64::timer::timer_tick () at kernel/src/arch/x86_64/timer.rs:90
+#5  0xffffffff8007b462 in veridian_kernel::arch::x86_64::idt::interrupt_dispatch (frame=0xffff80001cb73740) at kernel/src/arch/x86_64/idt.rs:178
+$1 = ... Atomic<u64> ... (6258884)
+
+=== SAMPLE 3 ===
+#0  veridian_kernel::arch::x86_64::smp::lapic_write (reg=800, value=32) at kernel/src/arch/x86_64/smp.rs:2446
+#1  0xffffffff801f2176 in veridian_kernel::arch::x86_64::smp::lapic_set_oneshot (micros=10) at kernel/src/arch/x86_64/smp.rs:780
+#2  0xffffffff8008904a in veridian_kernel::arch::x86_64::{impl#1}::set_oneshot (micros=10) at kernel/src/arch/x86_64/mod.rs:118
+#3  0xffffffff800905aa in veridian_kernel::sched::scheduler::timer_tick (_tick=6281149) at kernel/src/sched/scheduler.rs:2287
+#4  0xffffffff8004e4ba in veridian_kernel::arch::x86_64::timer::timer_tick () at kernel/src/arch/x86_64/timer.rs:90
+#5  0xffffffff8007b462 in veridian_kernel::arch::x86_64::idt::interrupt_dispatch (frame=0xffff80001cb73740) at kernel/src/arch/x86_64/idt.rs:178
+$1 = ... Atomic<u64> ... (6281149)
+
+=== SAMPLE 4 ===
+#0  0xffffffff80285e4d in core::ub_checks::check_language_ub () at src/ub_checks.rs:108
+#1  0xffffffff8027f5a7 in core::num::{impl#11}::unchecked_add (self=234, rhs=1) at src/ub_checks.rs:77
+#2  core::iter::range::{impl#49}::forward_unchecked (start=234, n=1) at src/iter/range.rs:265
+#3  0xffffffff802965af in core::iter::range::{impl#5}::spec_next<usize> (self=0xffff80001cb72850) at src/iter/range.rs:1103
+#4  0xffffffff800a2ac0 in veridian_kernel::sched::scheduler::rollback_expired_migrations (now=1979378) at kernel/src/sched/scheduler.rs:1299
+#5  0xffffffff80090a4e in veridian_kernel::sched::scheduler::timer_tick (_tick=1979378) at kernel/src/sched/scheduler.rs:2362
+#6  0xffffffff8004e4ba in veridian_kernel::arch::x86_64::timer::timer_tick () at kernel/src/arch/x86_64/timer.rs:90
+$1 = ... Atomic<u64> ... (1979378)    [earlier attach in the same run]
+
+=== SAMPLE 5 ===
+#0  veridian_kernel::arch::x86_64::smp::lapic_write (reg=896, value=624) at kernel/src/arch/x86_64/smp.rs:2446
+#1  0xffffffff801f21a4 in veridian_kernel::arch::x86_64::smp::lapic_set_oneshot (micros=10) at kernel/src/arch/x86_64/smp.rs:789
+#2  0xffffffff8008904a in veridian_kernel::arch::x86_64::{impl#1}::set_oneshot (micros=10) at kernel/src/arch/x86_64/mod.rs:118
+#3  0xffffffff800905aa in veridian_kernel::sched::scheduler::timer_tick (_tick=9083037) at kernel/src/sched/scheduler.rs:2287
+#4  0xffffffff8004e4ba in veridian_kernel::arch::x86_64::timer::timer_tick () at kernel/src/arch/x86_64/timer.rs:90
+#5  0xffffffff8007b462 in veridian_kernel::arch::x86_64::idt::interrupt_dispatch (frame=0xffff80001cb73740) at kernel/src/arch/x86_64/idt.rs:178
+$1 = ... Atomic<u64> ... (9083037)
+
+=== SAMPLE 6 ===
+#0  core::sync::atomic::Atomic<bool>::compare_exchange_weak (self=0xffffffff80627a80 <veridian_kernel::sched::scheduler::THREADS+754048>, current=false, new=true, success=core::sync::atomic::Ordering::Acquire, failure=core::sync::atomic::Ordering::Relaxed) at .../core/src/sync/atomic.rs:1159
+#1  0xffffffff800a2b3d in spin::mutex::spin::SpinMutex<core::option::Option<veridian_kernel::sched::scheduler::ThreadEntry>, ...>::lock (self=0xffffffff80627a80 <...THREADS+754048>) at .../spin-0.9.8/src/mutex/spin.rs:182
+#2  spin::mutex::Mutex<core::option::Option<veridian_kernel::sched::scheduler::ThreadEntry>, spin::relax::Spin>::lock (self=0xffffffff80627a80 <...THREADS+754048>) at .../spin-0.9.8/src/mutex.rs:186
+#3  veridian_kernel::sched::scheduler::rollback_expired_migrations (now=9087979) at kernel/src/sched/scheduler.rs:1301
+#4  0xffffffff80090a4e in veridian_kernel::sched::scheduler::timer_tick (_tick=9087979) at kernel/src/sched/scheduler.rs:2362
+#5  0xffffffff8004e4ba in veridian_kernel::arch::x86_64::timer::timer_tick () at kernel/src/arch/x86_64/timer.rs:90
+$1 = ... Atomic<u64> ... (9087979)
+
+=== SAMPLE 7 ===
+#0  core::ptr::drop_glue<spin::mutex::MutexGuard<core::option::Option<veridian_kernel::sched::scheduler::ThreadEntry>>> () at .../core/src/ptr/mod.rs:848
+#1  0xffffffff800a2bcf in veridian_kernel::sched::scheduler::rollback_expired_migrations (now=9093161) at kernel/src/sched/scheduler.rs:1320
+#2  0xffffffff80090a4e in veridian_kernel::sched::scheduler::timer_tick (_tick=9093161) at kernel/src/sched/scheduler.rs:2362
+#3  0xffffffff8004e4ba in veridian_kernel::arch::x86_64::timer::timer_tick () at kernel/src/arch/x86_64/timer.rs:90
+#4  0xffffffff8007b462 in veridian_kernel::arch::x86_64::idt::interrupt_dispatch (frame=0xffff80001cb73740) at kernel/src/arch/x86_64/idt.rs:178
+$1 = ... Atomic<u64> ... (9093161)
+
+Residency across the capture window (11 attaches total including the
+ad-hoc probes interleaved below): every sample sits inside the timer
+IRQ — 5 in the failed-`try_lock` else-branch re-arm
+(`timer_tick` scheduler.rs:2287 -> `set_oneshot(10)`), 5 inside
+`rollback_expired_migrations`' unconditional 256-slot
+`THREADS[i].lock()` scan (scheduler.rs:1299-1336, called at :2362),
+1 in its per-slot Option::as_ref. Zero samples outside IRQ context.
+TICKS climbed 1,979,378 -> 9,667,970 across the window.
+
+--------------------------------------------------------------------------------
+QUEUE STATE AT ATTACH (CORE_QUEUES[0]; Mutex lock byte at +0, data at +8)
+--------------------------------------------------------------------------------
+$ gdb -batch -nx -ex "file ..." -ex "target remote :1234" \
+      -ex "info address veridian_kernel::sched::scheduler::CORE_QUEUES" \
+      -ex "x/1bx 0xffffffff80560030"   # Mutex::lock (AtomicBool)
+      -ex "x/2gx 0xffffffff80562038"   # data.current: Option<usize> (+8200)
+      -ex "x/1gx 0xffffffff80562328"   # data.ready_count        (+8952)
+      -ex "x/1gx 0xffffffff80562330"   # data.local_ticks        (+8960)
+      -ex "x/1gx 0xffffffff80563b40"   # data.last_programmed_delay (+15120)
+
+Symbol "veridian_kernel::sched::scheduler::CORE_QUEUES" is static storage at address 0xffffffff80560030.
+0xffffffff80560030 <CORE_QUEUES>:        0x01
+0xffffffff80562038 <CORE_QUEUES+8200>:   0x0000000000000001      0x0000000000000000
+0xffffffff80562328 <CORE_QUEUES+8952>:   0x0000000000000003
+0xffffffff80562330 <CORE_QUEUES+8960>:   0x0000000000000000
+0xffffffff80563b40 <CORE_QUEUES+15120>:  0x0000000000000001
+$1 = ... Atomic<u64> ... (6478699)
+
+Read: lock byte = 0x01 -> the queue mutex IS HELD at attach.
+      current = Some(0) (tagged Option<usize>), ready_count = 3
+      (init-tx idx 4, init-rx idx 5, reclaim idx 6 staged on the serial
+      trail above), local_ticks = 0 -> the `try_lock` success arm at
+      scheduler.rs:2260 (`local_ticks += last_programmed_delay`) NEVER
+      ran once across the whole storm; last_programmed_delay = 1 -> the
+      armed delay still reads the first `schedule_next_timer` value
+      (delay=1 for ready_count>0, scheduler.rs:2396-2399).
+
+--------------------------------------------------------------------------------
+IN-FLIGHT IRQ FRAME (InterruptFrame at 0xffff80001cb73740, layout per
+kernel/src/arch/x86_64/interrupts.rs:23-50: 15 pushed GPRs, then
+vector@+120, error_code@+128, rip@+136, cs@+144, rflags@+152,
+rsp@+160, ss@+168 — i.e. what the current IRQ preempted)
+--------------------------------------------------------------------------------
+$ gdb -batch -nx -ex "file ..." -ex "target remote :1234" \
+      -ex "x/22gx 0xffff80001cb73740" -ex "info symbol 0xffffffff801f1cb3"
+
+0xffff80001cb737b0: rax=0xffff8000fee00380   vector=0x0000000000000020
+0xffff80001cb737c0: error_code=0x0           rip=0xffffffff801f1cb3
+0xffff80001cb737d0: cs=0x0000000000000008    rflags=0x0000000000000296
+0xffff80001cb737e0: rsp=0xffff80001cb737f8   ss=0x0000000000000010
+veridian_kernel::arch::x86_64::smp::lapic_write + 195 in section .text
+
+Read: vector 0x20 = the LAPIC timer IRQ. The preempted RIP is itself
+inside lapic_write (the re-arm store) — i.e. this IRQ interrupted a
+PREVIOUS timer IRQ still inside its own re-arm path. Handlers run with
+IF=1 (rflags=0x296) and the 10 us re-arm arms the NEXT tick before the
+256-slot rollback scan finishes, so ticks preempt ticks; the IRQ stack
+accumulates nested InterruptFrames instead of returning to the base
+context.
+
+--------------------------------------------------------------------------------
+BASE CONTEXT — the stack above the deepest InterruptFrame
+--------------------------------------------------------------------------------
+$ gdb -batch -nx -ex "file ..." -ex "target remote :1234" \
+      -ex "x/60gx 0xffff80001cb737f8" -ex "info symbol <each text addr>"
+
+0xffff80001cb73848: 0x00000000000000e0   0xffffffff801f1ca9   <- lapic_write + 185
+0xffff80001cb73888: 0x000000000000003e   0xffffffff8008904a   <- X86Timer::set_oneshot + 10
+0xffff80001cb73898: 0x0000000000000001   0xffffffff8009db16   <- schedule_next_timer + 694
+0xffff80001cb738c8: 0x0000000000000000   0xffffffff80560038   <- &CORE_QUEUES[0].data
+0xffff80001cb73908: 0x0000000000000000   0xffffffff80560030   <- &CORE_QUEUES[0] (the Mutex)
+0xffff80001cb73918: 0xffffffff80560038   0x0000000000000001
+0xffff80001cb73948: 0xffff80001cb739b8   0xffffffff80052c5a   <- MutexGuard<CoreQueue>::deref_mut + 10
+0xffff80001cb73958: 0xffff80001cb739b8   0xffffffff800a42f3   <- sched::scheduler::start + 595
+0xffff80001cb73a28: 0xffffffff80560038   0xffffffff800042b3   <- _start + 17075 (kernel_main frame)
+
+veridian_kernel::arch::x86_64::smp::lapic_write + 185
+veridian_kernel::arch::x86_64::smp::lapic_set_oneshot + 196
+<veridian_kernel::arch::x86_64::X86Timer as veridian_kernel::arch::Timer>::set_oneshot + 10
+veridian_kernel::sched::scheduler::schedule_next_timer + 694
+<spin::mutex::MutexGuard<veridian_kernel::sched::scheduler::CoreQueue> as core::ops::deref::DerefMut>::deref_mut + 10
+veridian_kernel::sched::scheduler::start + 595
+_start + 17075
+
+Read: the frozen base context is
+  _start -> kernel_main -> sched::scheduler::start
+       -> MutexGuard<CoreQueue>::deref_mut        (guard live on stack)
+       -> schedule_next_timer
+       -> X86Timer::set_oneshot -> lapic_set_oneshot -> lapic_write
+i.e. kernel_main is preempted mid-hold INSIDE start()'s first
+schedule_next_timer call (scheduler.rs:3091-3097 — try_lock succeeded,
+guard held, arming delay=1 for ready_count=3). The guard was never
+dropped: the CPU left this frame and never returned — a live,
+preempted holder, not a leaked guard on a dead context.
+
+--------------------------------------------------------------------------------
+NEGATIVE TEST — the holder never reaches the post-start() park loop
+--------------------------------------------------------------------------------
+$ gdb -batch -nx -ex "file ..." -ex "target remote :1234" -ex "p TICKS"
+$1 = ... Atomic<u64> ... (7418815)
+
+$ timeout 10 gdb -batch -nx -ex "file ..." -ex "target remote :1234" \
+      -ex "hbreak *0xffffffff80004522" -ex "continue"
+  # *0xffffffff80004522 = kernel/src/main.rs:1783 `hlt` in the
+  #   post-start() `loop { hlt }` of the boot thread
+Hardware assisted breakpoint 1 at 0xffffffff80004522: file kernel/src/main.rs, line 1783.
+<10 s elapsed — no 'Breakpoint 1,' hit; gdb killed by timeout>
+
+$ gdb ... -ex "p TICKS" -ex "x/1bx &CORE_QUEUES[0].lock" -ex "x/1gx local_ticks"
+$1 = ... Atomic<u64> ... (7549518)
+0xffffffff80560030 <CORE_QUEUES>:        0x01
+0xffffffff80562330 <CORE_QUEUES+8960>:   0x0000000000000000
+
+Read: across 10 s wall the boot thread never executed the park loop
+while ~131k more timer IRQs ran; the queue lock stayed 0x01 and
+local_ticks stayed 0x0. The holder is frozen mid-hold — not
+rescheduled, never re-entered.
+
+--------------------------------------------------------------------------------
+INTERPRETATION (bounded to what this trail shows)
+--------------------------------------------------------------------------------
+1. CORE_QUEUES[0] is continuously held (lock byte 0x01 at every attach)
+   by a LIVE, preempted context: kernel_main's own start() frame, frozen
+   inside the first schedule_next_timer -> set_oneshot programming.
+2. Every timer IRQ fails try_lock at scheduler.rs:2259 and takes the
+   else-branch set_oneshot(10) at :2283-2287 (~10 us re-arm storm);
+   local_ticks=0 proves the success arm never ran.
+3. The unconditional rollback_expired_migrations scan at :2362 (256 x
+   THREADS[i].lock() at :1301) runs longer than the armed 10 us window
+   while IF=1, so ticks nest on the IRQ stack instead of returning —
+   the storm is self-sustaining.
+4. Rescue is impossible from IRQ context: execute_switch only runs on a
+   pending switch produced by timer_tick_inner, which is gated by the
+   same try_lock — the frozen start() frame is never rescheduled and
+   never drops the guard. The queue therefore stays held for the life
+   of the run.
+5. Threads idx 4/5/6 (init-tx, init-rx, reclaim) are staged
+   (ready_count=3) but never dispatched — ring-3 is never entered, not
+   merely silent.
+6. The defect lives in kernel/src/sched/ (the IRQ take-anything path +
+   the first-arm window in start/schedule_next_timer) — outside this
+   lane's allowed range; this trail names the mechanism and the timing
+   bound only.
+================================================================================

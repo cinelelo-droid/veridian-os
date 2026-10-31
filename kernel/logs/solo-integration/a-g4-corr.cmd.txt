@@ -1,0 +1,156 @@
+# a-g4-corr — the G-rev-4 corrective: architect's dispositions on
+# docs/audits/REVIEW-INTERNAL-TRACK-G-4-2026-09-23.md (merged 9c8ce671)
+# lane: corr/a-g4 off hoplite/parion-f1e092d0 (head 9c8ce671)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-165df93d9ac940339955f578272723c9)
+BASE: hoplite/parion-f1e092d0 @ 9c8ce671
+BRANCH: corr/a-g4
+COMMITS: corr a-g4: x1
+SCOPE: M-G4-1 (major, FIX by construction) — mem_census
+       (userland_rt/src/toolcall.rs) converted to the sanctioned
+       can't-know arm: pull_bounded(next, usize::MAX, d3_pull_word,
+       row-store) -> PullDrain, verbatim the ls_rows shape. The old
+       `w == D3_OP_DONE || fs_is_err(w) { break; }` fold is gone —
+       sentinel-shaped dirent words (a 53B file's own byte_len
+       0x35, a 55B file's bare-ERR 0x37, files named `5`/`7`),
+       transport lapses (u64::MAX/MAX-1), and mid-stream typed ERRs
+       can no longer fold into a silently-truncated Ok that
+       exec_write's `!exists && mem >= MEM_FILES_MAX` gate reads as
+       headroom. Verdicts: boundary Ambiguous{word==DONE,
+       got%6==0} = the can't-know terminator (the `+? more` class
+       — a real DONE and a file-`5` dirent word0 read identically
+       on this wire; no probe exists since a disarmed pull returns
+       DONE forever; the delivered count stands with the
+       provider's `too-many-files` ERR as the real last bound);
+       every other Ambiguous refuses typed — a real ERR surfaces
+       its code (push_refusal_code), sentinel-shaped data lands
+       code=0 -> `refused wire-ambiguity` (RefusedCode(0), out of
+       the providers' 1..=12 band); Overrun/Lapsed -> Err(0);
+       Done -> Ok (unreachable at want=MAX, arm kept for totality).
+       exec_write grew the `code == 0 -> refused wire-ambiguity`
+       arm (push_refuse_ambiguity sites 5 -> 6).
+       m-G4-1 (minor, FIX the prose) — the "count and create share
+       one hold" claim corrected at every site it lived: the
+       mem_census doc comment, r_g12.rs pin doc + head comment,
+       the r_g12 module comment in r01a-host lib.rs, the G12
+       ledger row, and g12-mem.cmd.txt. Real invariant: the epoch
+       binds the session (LS snapshots the table, a foreign bound
+       session's CREATE can still slip between); the provider's
+       typed `too-many-files` ERR is the last bound — the wire
+       refusal, not the hold.
+       n-G4-1 (RECORD) — code-0 band reservation is conventional,
+       not enforced; recorded verbatim in the row (contract lane
+       owns an explicit reservation if ever wanted).
+       n-G4-2 (ADDED) — pipe-in-text check
+       `[[tool:write|assist_mem_a|a|b]]` -> text `a|b` inside the
+       existing tool-write-grammar leg (CASE_COUNT=43 unchanged —
+       a check row, not a new leg).
+       n-G4-3 (ADDED) — the census-sentinel reproducer pin the
+       audit asked for: r_g4_corr::census_sentinel_drain_reproducer
+       stages the 53B-file byte_len at index 10 (mid-row) and
+       file-`5` name0 at index 6 (boundary) plus a mid-stream
+       typed ERR and a lapse through a verbatim pull_bounded
+       mirror — every truncation shape surfaces Ambiguous/Lapsed,
+       never a truncated count (post-fix the pin is positive).
+       Plus the two d3-wire corpus cases
+       026-census-sentinel-midrow / 027-census-sentinel-name with
+       pinned `pull:ambiguity` verdicts (count 25 -> 27).
+       n-G4-4 (OWNER NAMED) — the g12 sidecar's quoted
+       iter1_mem_write_call_count=5 is the run-1 hand census vs
+       the committed machine verdict 6; provenance annotated in
+       g12-mem.cmd.txt (annotated not amended — owner: evidence
+       lane), and the serial's `cat` pads annotated as the
+       PRE-a-g1-corr `got*8` emit shape (n-G4-3's sibling note —
+       evidence lane, record only).
+
+GATES: r01a-host 3041 + 19 doctests 0 failed (>=3034 floor);
+       conformance/fuzz d3-wire cases=27 mismatches=0;
+       check-abi-freeze.sh PASS byte-identical; cargo checks
+       clean (userland_rt, assistant, user/* bins,
+       conformance/assist, r02bi3ar2 bundle) — see ## Gates.
+
+## Conversion — verbatim
+  let drain = pull_bounded(
+      || call_words(ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
+      usize::MAX,
+      d3_pull_word,
+      |i, w| { let j = i % d3::D3_VFS_DIRENT_WORDS; row[j] = w;
+               if j == 5 { tally exists/mem per completed row } },
+  );
+  match drain {
+      PullDrain::Ambiguous { got, word }
+          if got % d3::D3_VFS_DIRENT_WORDS == 0
+              && word == d3::D3_OP_DONE => Ok((mem, exists)),
+      PullDrain::Ambiguous { word, .. } => Err(
+          if d3::d3_vfs_is_err(word) { d3::d3_vfs_err_code(word) }
+          else { 0 }),
+      PullDrain::Overrun { .. } | PullDrain::Lapsed { .. } => Err(0),
+      PullDrain::Done { .. } => Ok((mem, exists)),
+  }
+  exec_write: Err(0) -> `refused wire-ambiguity` (push_refuse_
+  ambiguity), Err(code!=0) -> `refused code=<n>` verbatim.
+
+## Corpus cases added (d3-wire 25 -> 27)
+- 026-census-sentinel-midrow: HELLO; STAGE idx=10 word=0x35 (the
+  53B file's byte_len, mid-row inside row 1); READ arm=144 (18
+  words = 3 dirent rows); NEXT x19. Verdict pins
+  `pull:ambiguity:10` — the sentinel surfaces mid-stream, never
+  folds.
+- 027-census-sentinel-name: HELLO; STAGE idx=6 word=0x35 (a file
+  named `5` — row 1's name word0, at the row boundary); READ
+  arm=144; NEXT x19. Verdict pins `pull:ambiguity:6` — the
+  boundary can't-know.
+- conformance/assist: `[[tool:write|assist_mem_a|a|b]]` -> Call
+  (Write{name:"assist_mem_a", text:"a|b"}) inside c_tool_write_
+  grammar (n-G4-2 — checks array 5 -> 6, CASE_COUNT=43).
+
+## Pins
+- r_g4_corr x7: mem_census_pull_bounded_verbatim (the
+  pull_bounded call + row store verbatim, fold gone,
+  census->bound->create ordering, exec_write code-0 arm);
+  cant_know_arm_verdicts (all four drain arms + the can't-know/
+  `+? more` doc markers); census_sentinel_drain_reproducer
+  (n-G4-3's host-side pin — mid-row/boundary sentinels, ERR,
+  lapse through the verbatim mirror); census_corpus_cases_pinned
+  (both .hex seeds + expected verdicts + r39_3 27);
+  pipe_in_text_check_exists (n-G4-2); hold_prose_corrected
+  (m-G4-1 at every claim site, stale claims gone);
+  ledger_row_at_end_and_sidecar_fields.
+- r_g_rev4 re-aimed (merge-fix re-anchor convention):
+  mem_census_sentinel_drain_current_shape anchors the post-fix
+  shape (pull_bounded present, fold gone);
+  wire_ambiguity_refusal_surface push_refuse_ambiguity 5 -> 6;
+  ledger_row_at_end -> G-rev-4 flanked by a-g1-corr / a-g4-corr.
+- r39_3 d3-wire corpus count 25 -> 27.
+
+## M-G4-1 discharge
+  CLOSED by construction: every truncation shape the audit named
+  (sentinel-shaped dirent data, transport lapse, mid-stream
+  typed ERR) now surfaces as a typed refusal or the recorded
+  can't-know close — a truncated count can never reach the
+  MEM_FILES_MAX gate as Ok, so the deterministic 53B-write
+  bypass is dead. The residual can't-know (boundary DONE vs
+  file-`5`, foreign-writer-only, bounded by the provider's
+  `too-many-files` ERR) is the documented class, verbatim the
+  ls_rows posture. The G-rev-4 REVISE discharges on this lane's
+  row.
+
+## Gates
+- cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+  kernel/tests/r01a-host/Cargo.toml -> 3041 passed + 19 doctests,
+  0 failed (>=3034 floor + the 7 r_g4_corr pins inside it; the
+  re-aimed r_g_rev4 pins green).
+- tools/run-r39-3-fuzz.sh equivalent (cargo run --bin fuzz-run
+  from /tmp): [FUZZ-d3-wire] cases=27 mismatches=0 unexpected=0
+  — both new cases replay their pinned pull:ambiguity verdicts.
+- tools/check-abi-freeze.sh -> PASS: frozen surface identical
+  to committed manifest (byte-identical — internal only).
+- cargo check --target x86_64-unknown-none clean:
+  userland_rt; assistant; shell + ask/bench/bulkread/bye/fetch/
+  filereader/fsbind/fsprobe/hello/pmprobe; conformance/assist;
+  r02bi3ar2-fuzz bundle.
+
+VERDICT: M-G4-1 CLOSED by construction; m-G4-1 corrected at every
+       claim site; n-G4-1 recorded, n-G4-2/3 added, n-G4-4 owner
+       named. All gates green — the G-rev-4 REVISE discharges.

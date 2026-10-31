@@ -1,0 +1,47 @@
+# r23-5-c1-corrective — Phase 23.5 sidecar (contract-space only)
+#
+# Scope: land the C1 corrective cycle answering
+# REVIEW-EXTERNAL-PHASE23-C1-2026-09-17.md (verdict HOLD). Four findings
+# F-23-01..04, all contract-text amendments. No code changes.
+
+git fetch origin && git checkout hoplite/parion-f1e092d0 && git pull --ff-only
+#   -> base f07c34cb (23.4 C1 report) present
+
+# ---- inputs re-read ----
+# REVIEW-EXTERNAL-PHASE23-C1-2026-09-17.md (findings + verdict)
+# R0_8_DRIVER_DOMAINS.md §1.4/§8; R0_E1 rows 1/33/34, §2 band, §3.6/§3.7
+# ADR-0011; kernel/src/cap/space.rs:3580 deposit_ipc_caps_transactional
+
+# ---- F-23-01 (gating): IPC cap transfer under the delegation gate ----
+# Source check: deposit_ipc_caps_transactional (space.rs:3580) deposits
+#   derived caps into the receiver root CNode cross-CSpace; per-cap
+#   checks today = GRANT required, SharedFrame rejected, Frame cross-root
+#   needs REVOKE. The ownership gate now names this funnel:
+#   - R0_E1 rows 1 (SEND), 33 (CALL), 34 (REPLY_RECV): auth column gains
+#     "device-resource caps deposit only into the OwningRoot's CSpace;
+#     Authority caps never transfer; fail-closed u64::MAX before commit".
+#   - R0_E1 §8 IPC-transfer paragraph: same gate stated at the lifecycle
+#     level (the "every transferred cap needs GRANT" text).
+#   - R0_8 §1.4: new paragraph naming the IPC extra_caps path ->
+#     deposit_ipc_caps_transactional as a delegation channel under the
+#     identical rule; same-root transfer stays legal; rejection is
+#     pre-commit, no partial deposit.
+#   - R0_8 §8 INV-DD-3 enforcement point: "delegation gates §1.4 —
+#     CNode verbs AND IPC deposit".
+#   - ADR-0011: Correcção C1 paragraph appended.
+
+# ---- F-23-02: stale band bound ----
+# R0_E1 §2 intro: `u64::MAX-1 ..= u64::MAX-10` -> `..= u64::MAX-15`.
+# Swept for other stale band refs: none (§9 deferred row already says
+# MAX-16+; §9 stable row enumerates stable codes only — correct).
+
+# ---- F-23-03: citation fix ----
+# R0_8 §1.4 "(ABI §3.1 rows 4–6)" -> "(ABI §3.1 rows 7, 21, 22)".
+
+# ---- F-23-04: reserved bits 55:48 ----
+# R0_E1 §3.7 row 70 + §3.6 item 9: bits 55:48 = reserved-zero;
+# non-zero -> SYS_ERR_CLAIM_INVALID.
+
+# ---- verification ----
+# Contract-space only: no build, no tests. Each edit re-read in place.
+# Windows r01a-host E0152: environmental — noted, not a finding.

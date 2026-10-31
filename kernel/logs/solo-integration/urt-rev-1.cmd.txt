@@ -1,0 +1,187 @@
+# urt-rev-1 — the audit-urt-1 corrective review: adversarial +
+# fidelity review of a-urt-corr (corr 9aa4d89b, merged f7beefc6,
+# reviewed at hoplite/parion-f1e092d0 tip f7beefc6 — the tree also
+# carries U19 832e7751/87a2ce86, which landed between the
+# corrective's cut 82db44f6 and its merge) against
+# docs/corr/URT-1-CORRECTIVE.md.
+# lane: review/urt-1 off hoplite/parion-f1e092d0 (head f7beefc6)
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-bec719ee6421414a9e8ee55b404e61de)
+BASE: hoplite/parion-f1e092d0 @ f7beefc6
+BRANCH: review/urt-1
+COMMITS: review urt-rev-1: ×1
+SCOPE: docs/reviews/REV-URT-1.md (verdict REVISE — 0c/0M/2m/1n —
+       all six corrective claims verified mechanically on merged
+       source, all 9 notes dispositioned, U19 composition clean,
+       tool lane charset-locked, merged recount re-derived
+       248/146,488/570/135; TWO minors + one nit filed:
+       F-URT-REV-1-1 the staging relocation's "demand 63 / zero
+       headroom" premise is lane-cut truth — U19's opt-level="z"
+       drops merged shell.elf demand to 54 ≤ 60 so the move is
+       dead ceremony wrt its stated reason (kept: the band is
+       vacant and the move revives the Phase-5 vm-pager + Phase-6
+       console legs dead since U8);
+       F-URT-REV-1-2 the `3700` census missed u5_spawn.rs's
+       SHELL_STAGE_LIMIT=3760 literal + "3700 stage base" prose;
+       F-URT-REV-1-3 the fold doc's "every consumer carries
+       `n < want`" is falsified tree-wide —
+       assistant::stream_fetch (weights-stream gated) re-arms
+       pulls on the unknowable cursor, user/bulkread benign);
+       kernel/tests/r01a-host/src/r_urt_rev1.rs ×11 pins;
+       `pub mod r_urt_rev1;` at END of lib.rs; one
+       `| urt-rev-1 |` row at END of ## U-ledger in
+       TRACK-U-NATIVE-USERLAND.md. Review lane: source untouched —
+       findings reported, never fixed. Prior lanes' pins untouched
+       per review-lane convention (whitelist fallout recorded
+       verbatim below).
+AXIS EVIDENCE: every a-urt-corr claim re-derived against HEAD code, not
+       the corrective doc.
+       Axis 1 (claim mechanisms): cmd_head/cmd_wc carry
+       `if n < n_want { print refused; u13_err(verb,
+       D3_VFS_ERR_IO); refused = true; break; }` (shell/src/main.rs
+       :2388-2400/:2547+) — the `refused` flag gates the success
+       tail, `Ok(0) => break` deleted; VFS_READ_WINDOW=512 /
+       HEAD_MAX_BYTES=16384 keep n_want>=1 in-loop so the got==0
+       fold is caught — semantic classification verified, not
+       text presence. u14_parent_check (:2093-2100: '/'-carrier →
+       synthesized err not-found) at exactly 12 call sites —
+       write :1260, append :1326, rm :1392, cp :1671-1672 both,
+       mv :1768-1769 both, mkdir :2128, touch :2192, rmdir :2260,
+       echo :3868, sed :4187 — every site post-fs_open/
+       u14_write_gate, pre-mutation, `vfs epoch released` cleanup.
+       exec_write's WRITE reply → err_code_or_io(r)
+       (toolcall.rs:1281); zero unguarded d3_vfs_err_code under
+       fs_is_err in the file. assist_turn :289-331: bound =
+       staged armed / u64::MAX lapsed; `take = (bound -
+       out.pulled).min(8)` bounds sink + capture loop; pulled
+       stays 8-granular. Notes: A-3 fs_is_err(ty) both twins
+       (fs_stat_typed :1507, fs_stat_pair :3334); A-9 mem_collect
+       all-helper decodes ×4 + no raw u64::MAX; A-1 fold doc names
+       Lapsed + the caller-recheck contract (lib.rs:591-603);
+       A-2/A-4/A-5/A-7 inert shapes stand; A-6 frozen under the
+       shared/ gate; A-8 dead-at-merge under U19 — the lane's own
+       pin already asserts the tombstone (export present).
+       Axis 2 (relocation scrutiny): [1065,1128) surveyed vacant —
+       door territory 1059..1064 (EP 1059/TCB 1060/stack 1061..1064)
+       below, tmpfs pair 1130..1199 above, agent-mem untypeds
+       1040..1058, console rodata durable 1030..1039 (10 pages);
+       agent_frame_budget consumes spec.stage_span.base dynamically
+       (loader.rs:862-867) so the fence self-tracks — vfs's 600
+       binds band-0 tighter than 1065, no budget regression. The
+       premise IS stale: lane-cut demand 63 (58 PT_LOAD+4+1) vs
+       merged demand 54 measured (49 PT_LOAD pages off `cargo
+       build --release -p shell --target x86_64-unknown-none` at
+       this tip +4 stack +1 DDENV) — 3700..3760 (60) still fits;
+       even 944..999 (55) fits. Kept anyway: vacant band + 9 slots
+       headroom + the unclaimed revival — VM_PAGER_INIT_IMAGE_
+       FRAME_BASE=3700 (init/src/main.rs:41) mints 69 pages
+       3700..3768 inside validate_vm_pager_exception_ipc in
+       sender_loop AFTER the DRIVER_DOMAINS spawn; under
+       shell@3700..3759 the retype refused on occupied slots
+       (kernel/src/cap/space.rs "destination slot already
+       occupied") — track-u11-userland.log:1021 shows
+       "VM Pager: failed to retype init image frame" and no Phase-6+
+       markers ever follow (persona parked in yield_now; TCG greps
+       shell markers so it never surfaced). With 3700..3759 vacated
+       and pool band-0 3760..3768 unminted until RUN, the leg
+       revives. `3700` census: init/src/main.rs:41 real,
+       spawn_pool.rs doc updated, loader.rs:836 transient-window
+       doc still true, loader.rs:2421 move record, r29_5/r36_2/
+       r28_1 re-aimed equal-strength — MISSED u5_spawn.rs
+       (F-URT-REV-1-2).
+       Axis 3 (cross-lane U19): export/set/env/unset route
+       u19_assign/u19_name_shape/u19_unset (:4621-4675) — never
+       u14_parent_check; `export NAME=VAL` not wrongly gated.
+       u19_expand runs per-segment inside dispatch_line (:4418)
+       BEFORE dispatch's token split (:4442→:5901) — a `/` minted
+       by `$X` lands in the gate verbatim.
+       Axis 4 (semantic evasion): dispatch table :5945-6007 — no
+       alias verb reaches an ungated mutation (true/:/help/?/ps/
+       domains/quit/exit read-only or parked). [[tool:write]] is
+       charset-locked — mem_name_ok (assist_toolcall.rs:638-647)
+       admits assist_mem_ + [a-z0-9_] only, no '/' reachable.
+       Bulk-read census beyond shell's 8: assistant::stream_fetch
+       (:3046-3053, weights-stream) re-arms on the unknowable
+       cursor — F-URT-REV-1-3; user/bulkread:426 benign smoke
+       (served=n).
+       Axis 5 (fidelity): r_urt_corr needles + r_urt_audit1
+       re-aims verified line-by-line on merged truth (census LoC
+       cells 2151/682; SHELL re-aimed to merged 6131 by the
+       merge itself — the architect's "deduped" fix-up, verified).
+       No vacuous/over-sliced cells found. Recount byte-exact:
+       248 .rs / 146,488 LoC / 570 lexical unsafe / 135 asm!.
+PINS: kernel/tests/r01a-host/src/r_urt_rev1.rs ×11 —
+       f_urt_1_1_head_wc_classify_sentinel_fold,
+       f_urt_1_2_uniform_name_grammar_census,
+       f_urt_1_3_4_gated_decode_and_len_bound_capture,
+       note_dispositions_verified,
+       u19_composition_no_gate_regression,
+       tool_lane_name_charset_locked,
+       relocation_span_and_vacancy_cells,
+       f_urt_rev_1_2_stale_u5_spawn_literal_present +
+       f_urt_rev_1_3_contract_overclaim_pinned,
+       report_ledger_sidecar_and_last_mod,
+       recount_cells_merged_truth;
+       `pub mod r_urt_rev1;` at END of lib.rs.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  find kernel/src -name '*.rs' -exec cat {} + | wc -l
+  grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src | wc -l
+  grep -rhc 'asm!' kernel/src --include='*.rs' | paste -sd+ | bc
+VERDICT:
+  REVISE — 0c/0M/2m/1n (F-URT-REV-1-1 relocation premise stale in
+  merged truth — dead ceremony, kept for vacancy + headroom + the
+  Phase-5/6 revival; F-URT-REV-1-2 stale SHELL_STAGE_LIMIT literal;
+  F-URT-REV-1-3 fold-doc "every consumer" overclaim vs
+  stream_fetch). Results verbatim below.
+
+GATE RESULTS (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  … test result: FAILED. 3987 passed; 6 failed; 19 ignored;
+    0 measured; 0 filtered out — all 11 r_urt_rev1 pins pass; the 6
+    failures are the recorded successor-whitelist fallout (names
+    verbatim):
+
+  r_iommu_r1_corr::tests::rev1_and_sibling_pins_re_aimed
+    panicked at src/r_iommu_r1_corr.rs:337:13:
+    unexpected mod after r_iommu_r1_corr: pub mod r_urt_rev1;
+
+  r_urt_corr::tests::ledger_row_at_end_and_sidecar_fields
+    panicked at src/r_urt_corr.rs:410:17:
+    ledger row after a-urt-corr not whitelisted: | urt-rev-1 | …
+
+  r_iommu_corr::tests::ledger_row_at_end_and_sidecar_fields
+    panicked at src/r_iommu_corr.rs:713:17 — same class (FAMILIES-18
+    predates `| u`)
+  r_arch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    panicked at src/r_arch_r1_corr.rs:391:13 — same class
+  r_tcb_r1_corr::tests::corr_report_ledger_row_and_sidecar_present
+    panicked at src/r_tcb_r1_corr.rs:438:17 — same class
+  r_tcb_rev1::tests::report_ledger_row_and_sidecar
+    panicked at src/r_tcb_rev1.rs:521:17 — same class
+
+  Each pin's frozen successor whitelist predates the `| u` family in
+  the canonical set (`| urt-rev-1 |` IS admitted by the expanded
+  whitelists — r_urt_audit1, r_iommu_r1_corr's row check, r_lo_audit1
+  all pass). The architect's next corrective re-aims them; this lane
+  does not re-aim other lanes' pins (review-lane convention — the
+  fallout is recorded, not fixed).
+
+$ tools/check-abi-freeze.sh
+  PASS: frozen surface identical to committed manifest
+  (byte-identical; this lane touches no shared/ bytes by mandate)
+
+RECOUNT (merged truth, canonical commands):
+  find kernel/src -name '*.rs' -exec cat {} + | wc -l
+    → 146488
+  find kernel/src -name '*.rs' | wc -l
+    → 248
+  grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src | wc -l
+    → 570
+  grep -rhc 'asm!' kernel/src --include='*.rs' | paste -sd+ | bc
+    → 135

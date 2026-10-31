@@ -1,0 +1,127 @@
+# a-vmm-corr — the audit-vmm-1 corrective: all eight findings of
+# docs/audits/AUDIT-REPORT-VMM-1.md (1c/1M/2m/4n) discharged on
+# corr/vmm-1, cut from hoplite/parion-f1e092d0 tip 71e2bc19.
+# Corrective lane: edits confined to the findings' surfaces —
+# kernel/src/vm.rs (F-VMM-1-1 GUEST_PHYS_LIMIT helpers + record-layer
+# bound, F-VMM-1-3 typed unwind residue + caller residue log,
+# F-VMM-1-4 record_run_cpu belt + detach usize compare,
+# F-VMM-1-5 pause fold + inject-writer latch-contract docs),
+# kernel/src/cap/space.rs (F-VMM-1-1 four door bounds + the
+# F-VMM-1-2 all-latch inject rewrite), kernel/src/syscall/mod.rs
+# (F-VMM-1-4 cpu_index >= 64 typed refusal),
+# kernel/src/arch/x86_64/svm.rs (F-VMM-1-1 walker belts + PS-leaf
+# descent + live-slot refusals, F-VMM-1-7 lapic probe, F-VMM-1-8
+# SAFETY docs + owned-bits MISC r-m-w), kernel/src/arch/x86_64/vmx.rs
+# (the compile-verified twin), the recount waterfall (TCB hop (xxv) +
+# §2/§3 cells + three inventory doc tails + r42_2/r42_6/r_boot_rev1/
+# r_comp_rev1/r_mem_rev1/r_sys_rev1 constants), new pins
+# r_vmm_corr.rs at lib.rs END, re-aimed defect pins in
+# r_vmm_audit1.rs (`/// F-X — Re-aim (a-vmm-corr): FIXED.` headers),
+# docs/corr/VMM-1-CORRECTIVE.md, this sidecar, and one
+# `| a-vmm-corr |` row at the END of `## U-ledger`.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-ac8da5bf5a3d40f18684f3d43106c303)
+BASE: hoplite/parion-f1e092d0 @ 71e2bc19
+BRANCH: corr/vmm-1
+COMMITS: corr a-vmm-1: ×1
+SCOPE: F-VMM-1-1 (critical -> FIXED) — canonical bound
+       `pub const GUEST_PHYS_LIMIT: u64 = 1u64 << 48` +
+       gpa_within_limit/gpa_range_within_limit (vm.rs :76-95):
+       every gpa door bounds typed InvalidGpa (space.rs
+       :6044/:6139/:6276; range extent gpa+len-1 < 2^48 at :6248);
+       belt at the walk — map_range_typed bounds base AND end,
+       map_4k_inner/map_ps_leaf/map_range_4k/unmap_4k/unmap_leaf/
+       translate bound gpa in both NPT (svm.rs) and EPT (vmx.rs);
+       map_4k_inner's leaf write gated on `*pte & NPT_PRESENT != 0 ->
+       BadMapping` (EPT READ|WRITE|EXEC -> BadEptMapping);
+       ensure_table refuses PS-leaf descent `entry & NPT_PS != 0 ->
+       BadMapping` (EPT EPT_PS -> BadEptMapping); no silent
+       normalization anywhere. F-VMM-1-2 (major -> FIXED) —
+       vm_inject_interrupt locks EVERY populated vCPU latch into a
+       heapless::Vec across the vm-level pending_vector write + all
+       staged writes; deadlock-free by census (park gate drops each
+       latch after dying, kick uses try_lock, run holds only its own
+       across one vmrun, doors serialize on the cap space);
+       lost-injection stays a typed VmmError, never Ok. F-VMM-1-3
+       (minor -> FIXED) — unmap_range_reverse returns
+       Result<(), VmmError>: only the expected not-mapped refusal is
+       tolerated, every other backend error is serial-logged per-gpa
+       and surfaced as InvalidMapping("map_range unwind stranded
+       backend leaves"); caller logs `gmem unwind residue:` and
+       propagates the primary error. F-VMM-1-4 (minor -> FIXED) —
+       run arm refuses cpu_index >= 64 typed
+       (UnsupportedBackendFeature — the cpu_bit bound shape) ahead
+       of `as u8`; record_run_cpu carries debug_assert!(cpu < 64) +
+       `cpu >= 64 -> return`; detach quarantine compares usize.
+       F-VMM-1-5 (note -> FIXED, report-Pause disposition) — the SVM
+       fold snapshots pause_pending; an HLT exit after a consumed
+       pause reports VmExit::Pause (ModelOnly parity). F-VMM-1-6
+       (note -> CARRIED verbatim) — ASID pool monotone-never-recycled;
+       recycling needs generation-tagged ASIDs + pool-wide TLB
+       shootdown semantics — non-trivial, named carry. F-VMM-1-7
+       (note -> FIXED) — lapic_exit_vector probes IA32_APIC_BASE via
+       `unsafe { read_msr }`: refuses unless APIC_BASE_EN set and
+       APIC_BASE_EXTD clear, base == 0 refuses, reads through
+       base + DIRECT_MAP_OFFSET. F-VMM-1-8 (note -> FIXED) —
+       npt_table_mut/ept table_mut carry SAFETY docs naming the deref
+       contract; set_intercepts_basic/set_intr_intercepts read-modify-
+       write — only owned intercept bits written (MISC1 =
+       (misc1 & !BASIC_MISC1_INTERCEPTS) | BASIC_MISC1_INTERCEPTS,
+       MISC2 twin).
+METHOD: corr/vmm-1 branched at hoplite/parion-f1e092d0 tip 71e2bc19;
+        anchors re-derived at the tip before editing; defect pins
+        re-aimed at equal-or-greater strength with
+        `Re-aim (a-vmm-corr)` headers asserting the post-fix shape;
+        recount-collateral pins whose cells the +325/+5 delta moved
+        re-aimed with the same markers (r42_2 EXPECT_*/doc-string/
+        arch-sub-split cells, r42_6 cells + doc-string census,
+        r_boot_rev1/r_comp_rev1/r_mem_rev1 recount cells,
+        r_sys_rev1's collateral count-field check); mechanical
+        recount (per r42_6 convention: .rs files, newline bytes,
+        unsafe-fn/block/impl lines, asm! lines) re-derived post-edit —
+        248/144,751/559/133 -> 248/145,076/564/133 (+325 LoC: vm +105,
+        cap/space +42, syscall/mod +13, svm +102, vmx +63; +5 unsafe:
+        vm +1 pause_consumed snapshot, space +3 latch acquisition +
+        held-guard deref, svm +1 lapic read_msr); host suite run from
+        neutral cwd; tools/check-abi-freeze.sh; cargo check -p
+        veridian-kernel. Zero shared/ edits — every refusal reuses an
+        existing VmmError/NptError/VmxError code; no new wire code.
+PINS: +10 r_vmm_corr — GUEST_PHYS_LIMIT census at every door arm +
+      record layer + both backend walkers + never-silent-mask
+      asserts; inject door latch acquisition ordered before every
+      field write + writers censused latch-bound; unmap residue typed
+      (Result + no `let _ =` + InvalidMapping needle + caller
+      residue log); cpu_index >= 64 typed refusal before `as u8` +
+      record/detach belts; SVM pause fold consumes pause_pending +
+      reports VmExit::Pause; lapic probe shape (MSR read + EN/EXTD
+      gate + base==0 refuse + direct-map compose); SAFETY doc +
+      r-m-w censuses both twins; report + ledger-row-END + sidecar
+      field asserts. Re-aimed in-lane: r_vmm_audit1's eight defect
+      pins (defect asserts -> fix asserts, equal-or-greater
+      strength). Collateral recount re-aims: r42_2 (EXPECT_LOC
+      145_076/EXPECT_UNSAFE 564 + published-cells + arch sub-splits
+      svm 1,751/41 vmx 1,719/82), r42_6 (recount cells + doc-string
+      census), r_boot_rev1/r_comp_rev1/r_mem_rev1 recount cells,
+      r_sys_rev1 collateral count-field check 144_751 -> 145_076.
+GATES:
+---- verbatim gate output ----
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 3755 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in ~2s
+(3755 = 3744 merged base + 10 r_vmm_corr pins + 1 collateral recount re-aim path; 0 failed)
+
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+    (524 warnings — pre-existing baseline classes: E0133 unsafe-without-
+    block in forbid-free modules, unused imports — unchanged class)
+
+VERDICT: all eight F-VMM-1-* findings discharged — 7 FIXED +
+         F-VMM-1-6 CARRIED verbatim (non-trivial per the notes rule).
+         Report docs/corr/VMM-1-CORRECTIVE.md; ledger row
+         `| a-vmm-corr |` at END of `## U-ledger`; no PR — pushed
+         corr/vmm-1 for the architect's merge.
+EVIDENCE-CLASS: TCG-only, never hardware; every VMX claim is the
+         compile-verified twin.

@@ -1,0 +1,209 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: fd006434 (feat/w4-scheduler-mutex-leak tip; base 255f702b =
+      wave1/integration merge tip the feat lane stacked on)
+BRANCH: rev/w4-scheduler-mutex-leak
+VERDICT: REVISE — 0c/0M/0m/2n. The KV-U-1 fix is correct at the
+         discipline and every headline claim re-derived first-hand on
+         this host: the pre-fix wedge reproduced twice (serial silence
+         at `[TIMER DEBUG] cpu=0 tick=3`), the livelock mechanism
+         verified by live gdb on this review's own wedged instance
+         (preempted frame parked at `lapic_write+0xc3` — byte-exact in
+         the built ELF; ~18.7k IRQ/s storm with TICKS/MIGRATION_EPOCH
+         advancing 1:1; `SCHEDULER_ACTIVE=1`; `CORE_QUEUES[0]` held),
+         and the post-fix dispatch reproduced (tick=1 -> `[init]
+         Initramfs loaded successfully at ring 3!` -> `[LLM][KV]
+         static kv cache smoke passed`, terminal_marker=observed).
+         Fix is discipline, not timing: 10us re-arm and ~1us clamp
+         byte-identical; IRQ-atomic publish+arm with the guard
+         released before IF restored; failed-tick early return
+         provably lossless; deferral bounded by hold duration. Both
+         findings are evidence-narrative accuracy nits only — no
+         production-code change required: F-1 the doc's "reachable at
+         IF=1 (a syscall context)" mis-states F-22-12 (syscall
+         contexts run IF=0 — inert-today hardening, still correct);
+         F-2 the impl pin's "every lock-held arm site in the
+         scheduler" comment overclaims a scheduler.rs-scoped census
+         (3 benign sched/mod.rs self-test sites uncounted).
+SCOPE: docs/reviews/REVIEW_W4_SCHEDULER_MUTEX_LEAK.md, pins
+       kernel/tests/r01a-host/src/r_rev_w4_scheduler_mutex_leak.rs,
+       lib.rs END decl + sorted MODS/ROWS, TRACK-U END row
+       (472->473), this sidecar. Read-only on production files and
+       the lane's own files.
+
+ENV PROBE:
+  host test harness: R01A_HOST_REPO_ROOT=$HOME/repos/veridian-rev-w4
+  (this lane's worktree — $HOME/repos/veridian-os is a separate
+  solo-integration checkout that does not contain this branch),
+  RUST_MIN_STACK=16777216, run from /tmp per convention.
+  KVM: /dev/kvm world-rw (`sudo -n chmod 666 /dev/kvm`), vmx x16,
+  qemu-system-x86_64 + OVMF_CODE_4M/OVMF_VARS + gdb available.
+  8 cores / 31G. rustc 1.100.0-nightly (nightly-2026-09-02).
+  Runner: tools/run-w3-linux-guest-r2.sh is UNTRACKED scratch —
+  absent from both branch tips; extracted from
+  `origin/feat/w3-linux-guest-r2` @`c36cde67` (identical bytes into
+  both worktrees; not committed — read-only lane).
+
+INDEPENDENT RE-VERIFICATION:
+  1. Pre-fix wedge (veridian-prefix worktree @255f702b, lane base):
+       tools/run-w3-linux-guest-r2.sh --userland-kv-smoke \
+         --cpu 'Icelake-Server-v5,+invtsc' --smp 1 --memory 512 \
+         --run-root ~/w4-repro/runroot-prefix --timeout 180
+     -> serial ends byte-identical to lane doc §4: `Scheduler started`
+        -> tick=1 -> tick=2 -> tick=3 -> SILENCE; QEMU still running
+        at timeout. Userspace (`[init] Initramfs loaded successfully
+        at ring 3!`) never dispatched.
+  2. Live gdb re-derivation (this review's own `-s` instance on the
+     pre-fix ESP, not the lane's session): 4 samples — every one
+     inside `lapic_write` at +0xc3, args cycling the arm sequence
+     (reg=0x3E0 divide=3; reg=0x320 LVT=32 unmasked-oneshot vector 32;
+     reg=0x380 initial count). ELF-verified: +0xc1 = `mov %ecx,(%rax)`
+     volatile store, +0xc3 = `add $0x58,%rsp`. Guest statics:
+     TICKS 0x18b562 -> 0x199054 (+56,050 in ~3s = ~18.7k IRQ/s —
+     each IRQ ~53us >= the ~30us tail, the starvation bound);
+     MIGRATION_EPOCH tracks 1:1 (fetch_add pre-lock, 2240-2242);
+     SCHEDULER_ACTIVE=1; CORE_QUEUES[0] lock word held=1. IRQ-context
+     eflags IF=0 on every sample — IRQs delivered and completing:
+     livelock confirmed (a deadlock inside rollback's blocking locks
+     would freeze TICKS). The `rflags=0x292` preempted-frame claim is
+     consistent by construction (pre-fix start() has no
+     disable_interrupts; boot context runs IF=1).
+  3. Post-fix dispatch (this worktree @fd006434 + review files):
+     same runner, run-root ~/w4-repro/runroot-fixed -> serial:
+     `Scheduler started` -> tick=1 -> `[init] Initramfs loaded
+     successfully at ring 3!` -> tick=2 -> `[RECLAIM] thread online
+     (IF=1, non-IRQ)` -> tick=3 -> registry spawn -> `[LLM][KV]
+     static kv cache smoke passed`; `terminal_marker=observed`,
+     misses=0 — byte-identical to the lane's claimed tails.
+  4. Lock-lifetime audit at source (scheduler.rs): start() 3107-3135
+     disable < store(Release) < try_lock < arm|1ms-fallback < `q`
+     drop at `if let` close < restore — guard released strictly
+     before IF. arm_ipc_timeout 2746-2783: disable < lock < push <
+     THREADS hold < explicit drop(q) < restore. timer_tick 2231-2384:
+     per-tick locals (pending/ipc_timeout_count/purge_backlog_len)
+     initialized 2244-2258, populated only inside the held block
+     (2265-2278) — provably empty on the failed leg; early `return`
+     at 2304 precedes rollback 2379 and execute_switch 2382.
+     MIGRATION_EPOCH fetch_add at 2240 precedes the probe — deadlines
+     keep aging on failed ticks. disable/restore helpers 5428-5445
+     was_enabled-guarded — nested-safe; windows balanced 7:7.
+  5. Kernel-wide arm census (wider than the lane's scheduler.rs
+     census): 4 TimerImpl::set_oneshot sites + 3 schedule_next_timer
+     callers cover every armed oneshot; smp.rs lapic_write sites are
+     0x3E0-divide/0x320-LVT/0x380-count inside lapic_set_oneshot +
+     masked-stop setup, plus ICR 0x300/0x310 (IPI) and 0xF0 spurious
+     — none arm outside the counted path; no other file calls
+     set_oneshot; cpu=current_cpu_index() at every reachable arm —
+     no remote-CPU arm exists; handle_pull_task_ipi never arms.
+     Residual surface (benign): sched/mod.rs 213/249/285 self-test
+     push_timer_event-under-lock sites, pre-start()
+     (SCHEDULER_ACTIVE gate, same-hold drains).
+  6. execute_switch callers all IRQ-atomic or IRQ: timer_tick (IRQ),
+     yield_now / block_current_inner / suspend_thread /
+     fastpath_switch — each verified at source.
+  7. Maintenance-tail bound: deferred_ipc_purge drains only under a
+     held lock (2267-2270) so queue-resident work persists across
+     failed ticks (<=16 + DROPPED_IPC_PURGES fallback unchanged);
+     rollback_expired_migrations sweeps ALL threads on the next
+     successful tick; no tick relies on the tail running that same
+     tick. Deferral = hold duration, not starvation.
+  8. Evidence-class honesty: lane doc §4 serials byte-identical to
+     both reproductions; §5 honest bounds real (KVM+debug path,
+     release/TCG non-reproducers by construction, SMP breadth);
+     recount cells re-derived (sched/ 7,898; kernel/src 153,172;
+     TRACK-U rows 472 at this head).
+
+FINDINGS (full detail in docs/reviews/REVIEW_W4_SCHEDULER_MUTEX_LEAK.md):
+  F-W4SML-REV-1 (n): lane doc §3 motivates the arm_ipc_timeout wrap
+    as "the only other arm-under-`q` site reachable at IF=1 (a
+    syscall context)" — false: F-22-12 (syscall.rs 143-151) masks IF
+    via IA32_FMASK and every kernel sti is was_enabled-guarded, so
+    syscall dispatch runs at IF=0 and all arm_ipc_timeout callers are
+    syscall/mod.rs dispatch paths (63/436/655/3576). The wrap is
+    correct inert-today hardening that closes the bug class; the
+    stated reachability mis-states the F-22-12 model other lanes cite.
+    FIX: reword the motivation (last arm-under-`q` outside an
+    IRQ-atomic window, hardened unconditionally).
+    Expected-red pin: defect_n_w4sml_rev1_if1_reachability_overclaimed.
+  F-W4SML-REV-2 (n): impl pin comment "Every lock-held arm site in
+    the scheduler" claims whole-module coverage while the census counts
+    scheduler.rs only — sched/mod.rs holds three more
+    push_timer_event-under-CORE_QUEUES-lock sites (self-test,
+    pre-start(), benign). Lane doc §5 scopes it correctly
+    ("in scheduler.rs"); only the comment overclaims.
+    FIX: scope the comment to scheduler.rs or fold the mod.rs sites
+    into the census.
+    Expected-red pin: defect_n_w4sml_rev2_census_comment_scope.
+
+GATES:
+  - host suite (this branch, against the worktree):
+      cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=$HOME/repos/veridian-rev-w4 \
+        cargo test --manifest-path \
+        $HOME/repos/veridian-rev-w4/kernel/tests/r01a-host/Cargo.toml --lib
+      -> see tail below; expected-red class documented:
+         * this lane's defect pins (F-1/F-2) red until a corr lane;
+         * lane-head census-class drift: every prior lane's `rows,472`
+           / `pub mod`-last / END pins drift +1 (TRACK-U 472->473,
+           MODS/ROWS/decl admitted) — documented convention: review
+           lanes do not re-aim other files' cells;
+         * all other pins green; this lane's 9 non-defect pins green.
+  - bash tools/check-abi-freeze.sh -> see FREEZE TAIL below.
+  - cargo check -p veridian-kernel --target x86_64-unknown-none ->
+    see CARGO CHECK TAIL below.
+
+MERGE RESOLUTION (wave1/integration f032cb11 absorbed post-commit):
+  Base advanced 255f702b -> f032cb11 (w3-linux-guest-r2 triple +
+  integrator "ledger/lib re-aims at merged tip"). 50 conflicted files,
+  every conflict one of two classes:
+  - TRACK-U-NATIVE-USERLAND.md: appended base's 3 w3 rows then this
+    branch's 2 (w4-feat, rev-w4) — rev row remains END. Merged
+    `| ` census: 471 + 3 + 1 + 1 = 476 (recounted).
+  - lib.rs: w3 MODS/ROWS entries kept before mine (their convention
+    places w3-linux-guest after the w3-sharedframe group); END decl
+    blocks = their 3 then my 2, `pub mod
+    r_rev_w4_scheduler_mutex_leak;` stays last line.
+  - 48 pin files: TRACK-U `rows` census cells resolved to merged
+    truth 476 with chain head `rev-w4 -> merge-w3 -> w4-feat`
+    (chronological newest-first; their tails preserved verbatim).
+    Cross-file chain asserts and own-row cells NOT in conflict were
+    left untouched per review-lane convention (expected-red, the
+    integrator's post-merge re-aim absorbs them — same ritual
+    f032cb11 ran for w3).
+  Zero kernel/src files conflicted; my LoC cells (sched/ 7898,
+  kernel/src 153172) remain exact at merged tip.
+
+HOST SUITE TAIL (merged tip, /tmp):
+  test result: FAILED. 7153 passed; 12 failed; 19 ignored; 0 measured
+  Failures (12 — all expected-red class):
+    defect_n_w4sml_rev1_if1_reachability_overclaimed (F-1, intended)
+    defect_n_w4sml_rev2_census_comment_scope         (F-2, intended)
+    r_evid_corr::slicers_terminate_indent_aware — left 25 vs right 24
+      (this pin's indent-aware `fn_body` slicer is the 25th — same
+      documented drift class as lane-head).
+    r_w4_scheduler_mutex_leak::evidence_and_bookkeeping — feat lane's
+      own-row cell sees merged 476 (documented drift).
+    r_w3/rev_w3/corr_w3_linux_guest_r2 own-row cells — 474 vs 476
+      (merged-tip drift, integrator re-aim class).
+    r_audit_merge13/14::merge_unions_verified,
+    r_rev_ts2_r2, r_rev_ts2_r3, r_ts2_r2_corr — cross-file asserts
+      pinning r_audit_merge10's chain at `rows, 474 /* merge-w3 */`;
+      the resolved file carries the canonical 476 head (non-conflicted
+      assert sites, left for the re-aim ritual).
+  My non-defect pins: 9/9 green at merged tip (bookkeeping pin's own
+  census re-aimed to 476 — my file, my right).
+
+  (pre-merge lane-head run, for the record: 7084 passed / 52 failed /
+  19 ignored — 2 defect + feat own-row cell + 49 `rows,472→473`
+  census-drift pins, all documented expected-red class.)
+
+FREEZE TAIL:
+  PASS (bound proof @ 255f702b66f4) (amendment-backed drift): 13 drifted row(s) covered by 3 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest commit 255f702b66f4 — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+CARGO CHECK TAIL:
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.40s
+  (veridian-kernel, x86_64-unknown-none — 0 errors, 545 warnings,
+  warnings ~unchanged from lane head: +3 vs 542 documented at
+  rev-w3-sharedframe-protect — preexisting class, none from this
+  review which touches no production files)

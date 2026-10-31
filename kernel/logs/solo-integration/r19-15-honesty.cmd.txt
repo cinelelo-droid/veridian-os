@@ -1,0 +1,83 @@
+FASE 19.15 — test honesty: weak-test replacement + §8.3 remainder.
+Base: hoplite/parion-f1e092d0 @ 43bf0a57 (19.14 tip).
+
+§8.1/§8.3 ITEMS CLOSED
+======================
+1. r19_untyped_a4::foreign_iomem_parent_never_reaches_pmm
+   (replaces iomem_free_never_calls_pmm_free — was WEAK: asserted only
+   order==4 and let a PmmOwned parent free the MMIO base).
+   Now: parent is `UntypedMemory::new_foreign` over 0xFEC0_0000; after
+   destroy, PMM's free log has ZERO entries and provably none carrying
+   the MMIO base. Mutation: PmmOwned parent or an MMIO-base free fails it.
+
+2. r19_untyped_a4::iomem_to_frame_same_slot_reuse_rejects_stale_iomem_cap
+   (replaces iomem_and_frame_same_table_distinguished_by_generation —
+   was WEAK/mislabeled: distinct slots, no reuse, no gen comparison).
+   Now: revoke frees the IoMem slot; a Frame retypes into the SAME slot
+   (asserted: same id, gen+1); a fabricated stale IoMem cap on a LIVE
+   derived edge must not resolve (cap_usable) — isolates the generation
+   check from edge death. Mutation: removing the gen check in
+   cap_usable/slot_matches_handle resolves the Frame → fails.
+
+3. r19_rights_a1::bootstrap_profile_rights_are_unchanged — rewritten:
+   builds a real bootstrap-shaped root (CNode + self-cap + ALL-rights
+   owned untyped + Foreign untyped), retypes all five RAM products +
+   IoMem through the real path, and asserts the INSTALLED caps' rights
+   equal each family mask — plus the retained pure-table half.
+
+4. r19_reclaim_a1::dma_domain_create_cdt_exhaustion_rolls_back_registry —
+   NEW (§8.3-12): CDT init(4) exactly covers the setup edges; the
+   create's derive fails as CapSpace; the registry slot is cleared
+   (dma_domain_object(1) none); freeing a sacrificial edge lets a retry
+   mint id 1 — the rolled-back slot is reused, not leaked.
+   Mutation: dropping the `.object = None` rollback → retry gets id 2.
+
+5. abi_gates::typed_error_values_are_equal_and_unique_in_both_twins —
+   NEW (§8.3-19): parses every `pub const SYS_ERR_*: u64` value
+   (`u64::MAX - N` or literal) from kernel/src/syscall/abi.rs and
+   shared/src/syscall_abi.rs; asserts per-name VALUE equality across the
+   twins, global uniqueness, and SYS_ERR_RECLAIM_RETAINED == MAX-9.
+   Mutation: change either twin to -8/-10 → equality/uniqueness fails.
+
+6. r19_untyped_a1::all_six_retype_products_stamp_exact_parent — NEW
+   (§8.3-6): table-driven over the six retypeable types (Endpoint 6,
+   Notification 6, CNode 4, Tcb 11, Frame 12 from the RAM untyped;
+   IoMem 12 from the Foreign untyped per the address gate); each asserts
+   ParentRef::Untyped { index, generation } exactly.
+   Mutation: removing any one `parent = parent_ref` fails that row.
+
+7. r19_reclaim_a1::pending_exit_released_on_destroy_failure —
+   strengthened (was partial: separate facade calls + source scan).
+   Now behavioral on the real functions: record → destroy FAILS on a
+   TCB-bearing cspace → release → table empty; PLUS rollback evidence
+   (tcb cap + root cnode still installed after the refused destroy);
+   PLUS the complement — a successful destroy on a clean cspace KEEPS
+   the record (count stays 1) — proving release is error-path-specific.
+   The host gap is documented in the docstring (mod.rs is not mounted;
+   the arm's order stays pinned by the source gate).
+   Mutation: no error-path release → count==1; unconditional release →
+   success-path count drops to 0.
+
+NOT COVERED (honest gaps): §8.3-7/8 (VSpace/GuestMemory mapping pins —
+pending the mapping-pin inventory), §8.3-18 quiesce-hook instrumentation
+(19.14's source gate stands in until the IF context exists), §8.3-20 SMP
+concurrency. Production-dispatch reachability remains a host limitation.
+
+VERIFICATION
+============
+r19_*: 83/83 pass (81 + all_six + cdt_exhaustion).
+abi_gates: 4/4 pass.
+Full r01a-host: 1141 passed; 0 failed; 19 ignored   (1138 + 3 net)
+doctests: 19 passed
+cargo check -p veridian-kernel                    PASS
+  --features virtio                               PASS
+  --features bringup-self-tests                   PASS
+  --target x86_64-unknown-none                    PASS
+  --target x86_64-unknown-none --features component-manifest PASS
+no cargo fmt --all                        (per instruction)
+
+Incidental fix during the step: `gen` is a reserved keyword in edition
+2024 — the new a4 test uses `gen0`.
+
+EVIDENCE CLASS: host-model only — the replaced/added tests assert
+stronger software-model properties; no QEMU/TCG or hardware claim.
