@@ -1,0 +1,82 @@
+TIMESTAMP: 2026-09-27T05:45Z
+RUNNER: devin (review lane session)
+BASE: 516ccf44 (hoplite/parion-f1e092d0 tip — merge of c09a3912 "a-conf-corr: ×11")
+BRANCH: rev/conf-corr
+COMMITS: conf-corr-rev-1: ×7 (single commit per review-lane convention)
+SCOPE: docs/reviews/REVIEW-CONF-CORR.md + kernel/tests/r01a-host/src/r_conf_rev.rs + kernel/tests/r01a-host/src/lib.rs (MODS `r_conf_rev` + ROWS `| conf-corr-rev-1 |` sorted + `pub mod r_conf_rev;` at END) + TRACK-U-NATIVE-USERLAND.md `## U-ledger` END row + this sidecar; ZERO kernel/src bytes, ZERO tools/conformance edits — all counterproofs ran in scratch worktrees /tmp/confrev*
+VERDICT: REVISE — 0c/1M/3m/3n (findings R-CONFC-1..7 filed in docs/reviews/REVIEW-CONF-CORR.md)
+
+COUNTERPROOF LOG (verbatim, scratch worktrees /tmp/confrev* off 516ccf44 —
+the audit's own method; review lane edits no audited source):
+
+  # R-CONFC-1 (major) — depth-1 provenance launder
+  /tmp/confrev C1: SYS_ERR_IPC_CANCELLED u64::MAX - 19 -> - 90 in
+    shared/src/syscall_abi.rs + `python3 tools/freeze_manifest.py -o` (ungated
+    derivation path, by design) + commit — zero amendment
+  $ bash tools/check-abi-freeze.sh          # at C1
+  FAIL (regen provenance @ f4828fb4333b): frozen surface drifted with NO amendment marker
+    An ABI amendment is required (ABI-FREEZE-1.0.md §8): add a row to the
+    §13 amendment record or a file under docs/ring0/decisions/ naming the
+    touched rows.
+  GATE_RC=1                                    <- the fix works at tip
+
+  /tmp/confrev C2: §13 row `housekeeping-note` (names nothing about the
+    drift) + `python3 tools/freeze_manifest.py --amend` + commit
+  $ bash tools/check-abi-freeze.sh          # at C2
+  PASS (regen provenance @ 1bc8b14b0925): no surface drift (1 new marker(s) recorded)
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+  GATE_RC=0                                    <- C1's unamended drift laundered:
+         `git log -n1` sees only C2; C1->C2 is a marker-only transition.
+         A two-commit PR [drift+regen, any-marker-bake] exits green.
+
+  # bounds — the hole requires >= 2 commits
+  /tmp/confrev5: drift + regen + junk-marker in ONE commit
+  $ bash tools/check-abi-freeze.sh
+  FAIL (regen provenance @ d612a4405066): drifted rows are not named by any new amendment marker
+    uncovered removed [consts shared/src/syscall_abi.rs]: SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 90
+    uncovered added   [consts shared/src/syscall_abi.rs]: SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 77
+  GATE_RC=1
+
+  # R-CONFC-5 — order-blind evaluate()
+  /tmp/confrev3: swapped SYS_CNODE_COPY / SYS_FRAME_MAP arm blocks in
+    kernel/src/syscall/mod.rs + regen + commit
+  $ bash tools/check-abi-freeze.sh
+  PASS (regen provenance): no surface drift (0 new marker(s))
+  GATE_RC=0          <- added/removed are membership tests; reorder invisible
+
+  # F-2 verified — stale manifest FAILs; --amend refuses unnamed drift
+  /tmp/confrev4: manifest one amendment stale -> GATE_RC=1
+                 --amend with scope-unnamed drift -> refuse rc=1
+
+  # attack (d) verified — .git-file worktree resolves git history correctly
+  # attack (b) verified benign — drift commit then later regen+amend covers
+  # attack (a) — phantom §13/decision citations never cross-validated (R-CONFC-6)
+
+  # F-8/9 fleet — canonical shapes verified in run-g27-tcg.sh:
+  #   :1220 failpat hit -> overall_status=1 (consumes, not just feeds)
+  #   :1067 END {exit !(seen>=nth && !found)} (xn fail-closed; all 360 fleet
+  #     call sites bind nth=1 — math exact)
+  #   :1055 cap && index($0, dom " TOOL_SPLICED") {cap=0} (domain-anchored;
+  #     dom="" residual when the emit line lacks ^[A-Z]+] — R-CONFC-7b)
+  # 3 random runners sampled: run-u18/run-g23 carry the fixed shapes;
+  # run-r29-4 (+r30-1/r30-2/r30-6/r36-1) `assert_chain` family UNSWEPT —
+  #   `head -n 1` first-occurrence binding + `ok=1` empty-chain vacuity
+  #   remain — R-CONFC-2
+
+GATES: (verbatim tails; all run on this branch)
+
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+      ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  test result: ok. 5435 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+    (interim pass: 2 artifact-missing pins on this lane's own deliverables
+    — report lane id + this sidecar — resolved before commit; final run
+    fully green)
+
+  $ bash tools/check-abi-freeze.sh
+  PASS (regen provenance @ c09a3912b8d2): no surface drift (3 new marker(s) recorded)
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+  RC=0
+
+  $ cargo check -p veridian-kernel        # neutral cwd /tmp
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.48s
+  RC=0   (536 warnings — pre-existing, unchanged from base)

@@ -1,0 +1,85 @@
+timestamp_start=2026-09-22T16:16:45+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/ai-g9.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/ai-g9.com1.in, guest TX drained from kernel/logs/solo-integration/ai-g9.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (RESUME restores the boot transcript -> 2 turns -> SAVE), run ask (RESUME restores run #1's turns), cat tmp:assist_history (transcript on tmpfs), write tmp:assist_history GARBAGE9 (hostile bytes), run ask (typed RESUME refusal — no sid mints), ask <p1> + ask <p2> (shell's persistent v2 conversation — mint falls back fresh on the refusal, turns continue, each turn SAVEs), run ask (RESUME restored — the repair was the ordinary write path), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 16:16:45 up  1:37,  0 users,  load average: 1.32, 1.35, 1.12
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/ai-g9.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/g9-esp -drive file=/tmp/g9-disks/g9_d1.67915.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-g9.EbLIew.fd -display none
+note=TCG emulated-evidence for Track G.9 — 'multi-turn conversation + persisted history': the 2-turn splice chain, ctx-bound eviction, SAVE/RESUME on tmpfs through the normal D3 write path, and the typed refusal on a hostile transcript — not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_chainG9=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@558 -> [CONSOLE] irq4 fired@993
+iter1_order_pair_ok=[CONSOLE] close ack@1003 -> [SHELL] console hello ack ver=1@1005
+iter1_order_pair_ok=[SHELL] prompt up@1012 -> [SHELL] cmd=help@7953
+iter1_order_pair_ok=[D3] blk provider registered@463 -> [VFS] blk provider endpoint ok@567
+iter1_order_pair_ok=[D3] vfs registered@947 -> [ASSIST] WGT_OPEN name=model.gguf@967
+iter1_order_pair_ok=[SPAWN] door thread armed@566 -> [SPAWN] registered as pm@600
+iter1_order_pair_ok=[TMPFS] serving door=97@587 -> [SHELL] cmd=help@7953
+iter1_order_pair_ok=[SHELL] cmd=run@8028 -> [ASK] alive@8038
+iter1_order_pair_ok=[ASK] exit@8562 -> [SHELL] cmd=cat@8730
+iter1_order_pair_ok=[SHELL] cmd=quit@9891 -> [SHELL] parked@9898
+iter1_order_pairs=all_honored
+iter1_detail_found=[ASK] sid=
+iter1_detail_found=[ASK] t1 emitted=
+iter1_detail_found=[ASK] t2 emitted=
+iter1_detail_found=[ASK] save bytes=
+iter1_detail_found=[ASK] resume-refused
+iter1_detail_found=[SHELL] ask sid=
+iter1_detail_missing=[SHELL] ask resumed sid=
+iter1_detail_found=[SHELL] ask save bytes=
+iter1_detail_found=[SHELL] ask done bytes=
+iter1_detail_found=XSCR_RESUME turns=
+iter1_detail_missing=XSCR_RESUME none
+iter1_detail_found=XSCR_RESUME_REFUSED cause=malformed
+iter1_detail_found=XSCR_SAVE sid=
+iter1_detail_found=XSCR_AUTO_SAVE sid=
+iter1_detail_found=HIST_EVICT reason=
+iter1_detail_found=SPLICE turns=
+iter1_detail_found=[SHELL] write name=tmp:assist_history
+iter1_detail_found=[SHELL] cat name=tmp:assist_history
+iter1_detail_found=[TMPFS] serving door=97
+iter1_ask_exit_count=4
+iter1_ask_t1_count=3
+iter1_ask_save_count=3
+iter1_ask_resume_refused_count=1
+iter1_xscr_resume_ok_count=4
+iter1_xscr_resume_none_count=0
+iter1_xscr_refused_count=3
+iter1_xscr_save_count=7
+iter1_xscr_autosave_count=6
+iter1_hist_evict_count=7
+iter1_splice_turns_count=19
+iter1_shell_ask_sid_count=2
+iter1_shell_ask_resumed_count=0
+iter1_shell_ask_save_count=2
+iter1_shell_ask_done_count=2
+iter1_spawned_run_count=4
+iter1_shell_cmd_count=10
+iter1_prompt_count=10
+iter1_rx_byte_count=166
+iter1_manifest_member_count=17
+iter1_tar_member_count=16
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=73a1dabd9fe3922a5dd70d31b40538923529805ad405fed95b5a14a3029ae429
+timestamp_end=2026-09-22T16:48:38+00:00
+exit_status=0

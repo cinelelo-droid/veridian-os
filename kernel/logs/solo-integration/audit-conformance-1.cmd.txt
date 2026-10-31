@@ -1,0 +1,47 @@
+TIMESTAMP: 2026-09-27T03:55Z (UTC; lane run start)
+RUNNER: devin audit lane session — https://app.devin.ai/sessions/7dbd1bdec89149a1ae22b0e8f246163e
+BASE: 1704cfae (1704cfae tip of origin/hoplite/parion-f1e092d0; "merge g/27-diff")
+BRANCH: audit/conformance-1
+COMMITS: audit-conformance-1: ×11 (one commit; report + pins + ledger row + sidecar; zero kernel/src bytes, zero production bytes)
+SCOPE: conformance/ (assist 49-case + blk 28-case tables + TCG harness) + tools/run-*.sh (87 runners) + tools/check-abi-freeze.sh + tools/check_abi_scope.py + tools/freeze_manifest.py + kernel/tests/r01a-host pin-farm mechanics
+VERDICT: findings-filed — 1c/3M/3m/4n
+
+FINDINGS (F-CONF-1-N) — every bypass proven in a scratch git worktree at 1704cfae, zero lane-tree source edits:
+  F-CONF-1-1  critical  tools/check-abi-freeze.sh:42-44 vs :47-53 — cmp -s identical-manifest PASS short-circuit runs BEFORE the marker scope check: drift + freeze_manifest.py regen in one commit passes RC=0 with zero amendment (proven: SYS_ERR_IPC_CANCELLED wire value changed → regen → "PASS: frozen surface identical"; the gate has never gated a landed amendment — every historical amendment regenerated atomically).
+  F-CONF-1-2  major     check_abi_scope.py:218-223 + committed manifest — new_markers are derived-minus-committed §13 rows never retired by a forced regen; manifest is 2 amendments stale at HEAD (u4, a-wave4-corr unbaked): proven — SYS_TCB_BIND_THREAD refusal→success arm-body drift covered by the stale markers' Surface cells ("PASS (amendment-backed drift): 2 drifted row(s) covered by 2 new marker(s)", RC=0, zero new amendment).
+  F-CONF-1-3  major     check_abi_scope.py:79-80 — mod.rs where-alts admit bare "mod"/"dispatch" substrings; "mod" ⊆ "module"/"model"/"modify": proven — body SYS_SEND drift covered by marker "module tweak for SYS_SEND only", file never named.
+  F-CONF-1-4  major     check_abi_scope.py:104-116,246 — existential any() over arm-row SYS_* tokens: proven — SYS_DEVICE_RESERVED_72 appended to the SYS_DMA_RESERVED_67|68|69 arm (real wire-membership change) covered by a marker naming only SYS_DMA_RESERVED_67 + dispatch; all 8 drifted rows covered.
+  F-CONF-1-5  minor     check_abi_scope.py:236-237,92-94 — decisions-kind where group carries the filename; what_keys = filename±.md: a marker merely mentioning ADR-XXXX.md covers an arbitrary content rewrite of that file.
+  F-CONF-1-6  minor     check_abi_scope.py:144-161 — marker_surface_decision corpus runs to EOF absent a next ATX heading (**bold** pseudo-headings accepted); corpus unbounded — a fabricated marker that enumerates the surface passes anything it names (gate attests naming, never truth; fabricated-unrelated markers still FAIL — evid-rev-1 holds).
+  F-CONF-1-7  minor     lib.rs:10129+ (MODS/ROWS), r_kvcache_audit1.rs:141-152 — ROWS admits "| --- |", "| ------ |", "| Item |", "| Need |", "| Option |", "| Step |", "| README |", "| CI |" (separators/generic labels satisfy "a successor row landed"); 291 call sites ×160 files; the admit-then-skip guard checks own-row cell needles only when the lane's row is literally last — own row absent + pin green.
+  F-CONF-1-8  note      run-g27-tcg.sh:1184-1196,1035-1053 — FAIL/PANIC/panic/unhandled/MISMATCH/verb-not-allowed pattern scan echoes to sidecar but never feeds overall_status; xn absence windows fail open (END {exit found} + unanchored /TOOL_SPLICED/ close across domains); "leg .*: PASS"-within-2-lines suppression whitelists FAIL prints a leg then overwrites.
+  F-CONF-1-9  note      run-g27-tcg.sh:723-745,780-781 — scan_chain chain_ok=1 init → empty chain attests vacuously; non-nth chains bind head -n1 (first occurrence) — a stale pre-window marker satisfies a chain while the real leg never ran (code comment admits it; scan_nth_chain fixes CHAIN_G27 only).
+  F-CONF-1-10 note      conformance/assist/src/cases.rs — 13/49 cases take _l: &mut L and never touch the provider link (grammar/alphabet legs on the shared convention tables); honest design via Mutation self-checks + byte-pinned expected/model.txt — note, not defect.
+  F-CONF-1-11 note      freeze_manifest.py:231-240,350-361,77-91 — latent deriver gaps: last struct field without trailing comma silently dropped; { on next line emits "NAME ;" unit row hiding member drift; lowercase pub const/static invisible ([A-Z0-9_]+ only). Latent at HEAD: all three syscall_abi.rs structs carry trailing commas + same-line braces.
+
+HONEST NEGATIVES (verified, no finding):
+  fabricated unrelated §13 marker correctly FAILs ("FAIL: drifted rows are not named by any new
+  amendment marker" RC=1) — the F-EVID-REV-1-2 fixes hold; proper file+key marker PASSes (intended
+  path); lost_markers fails closed on removed §13/decision rows; key_hit word-boundary blocks
+  §3-vs-§30 and D3_OP_HELLO-vs-EXTENDED collisions; ROWS needles are closed "| X |" labels — no
+  "| G23 |" vs "| G230 |" prefix collision; MODS is exact-match post-"pub mod " strip; conformance
+  CASE_COUNT 49/28 == run_case! site counts; Mutation self-checks prove legs observe; verdict
+  algebra fail-closed per chain flag (init 0); timeout-124 tolerated by design not vacuity; all 20
+  r01a-host #[ignore] documented (19 virtio C-12-superseded + 1 intentional-panic baseline); sampled
+  re-aim census honest (r_vfscore_r1_corr REAIM_COUNT=21 == on-disk count); all ASSIST_OP request
+  verbs + 23 TOOL_VERBS + 9 TOOL_RUN_VERBS covered by cases and/or ai-g TCG legs.
+
+GATES:
+
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    running 15 tests (r_conformance_audit1) — 15 passed; 0 failed
+    test result: ok. 5354 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.73s
+    (+15 vs the 5339 g/27 baseline — exactly the r_conformance_audit1 pin module)
+
+  $ bash tools/check-abi-freeze.sh
+    PASS: no surface drift (2 new marker(s) recorded)
+    RC=0 — the 2 recorded markers are the still-unbaked u4/a-wave4-corr §13 rows (F-CONF-1-2)
+
+  $ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.15s — 537 warnings, all
+    pre-existing (unexpected-cfg/unused-import noise on mounted kernel sources); zero errors.

@@ -1,0 +1,66 @@
+TIMESTAMP: 2026-09-28 UTC
+BASE: 83cfef9f
+BRANCH: feat/w1-vmx-exec-kvm
+VERDICT: KI-1 + KI-5 + KI-6 all PASS on real VMX silicon (evidence class KVM-Intel);
+         two real kernel defects surfaced by first-silicon execution, minimally
+         fixed and pinned (d-W1KVM-1 AP deadline, d-W1KVM-2 vmread/vmwrite
+         operand order). Host suite carries the designed census-drift reds
+         for the integrator's batched re-aim.
+SCOPE: kernel/src/arch/x86_64/{vmx.rs,vmxrun.rs(new),mod.rs,smp.rs},
+       kernel/src/vm.rs (Vmx arm wired), vmm_smoke/src/main.rs (door
+       tolerance), tools/run-w1-vmx-kvm.sh (new), .gitignore (evidence
+       un-ignore), docs/tracku/W1_VMX_EXEC_KVM.md, pins
+       r_w1_vmx_exec_kvm.rs, lib.rs END decl, TRACK-U row.
+
+ENV PROBE:
+  /dev/kvm present+rw; grep -c vmx /proc/cpuinfo = 16 (nested=Y);
+  QEMU 6.2.0 + OVMF + mtools.
+
+LEGS (committed serial logs, both KVM-Intel):
+  RUN_ROOT=kernel/logs/kvm-vmx-exec/ki1-carrier \
+    bash tools/run-w1-vmx-kvm.sh --expect exec --timeout 120
+    -> [OK] CHAIN_EXEC chain complete (43 markers in order)
+       [PASS] w1-vmx-kvm exec leg — KI-1 vmlaunch marker chain + KI-6
+       traversal Cpuid->Io->Msr->Msr->Npf->Halt decoded through the 41.2
+       contract, live-VMCS §9 teardown (vmclear + EPT-flush quarantine)
+       on KVM nested-VMX
+    Key markers: [HYP] VMXON ok at phys; [HYP] VMCS {controls,host state,
+       guest state} ok; [HYP] VM-entry vmlaunch phys=; exits
+       reason=0xa/0x1e/0x1f/0x20/0x30/0xc -> vcpu_run[0..5]
+       exit=CPUID/IO/MSR/MSR/EPT_VIOLATION/HALT; guest exit matrix
+       observed (K-class); kicked run reports KICK; post-kick run exit
+       EPT_VIOLATION; TEARDOWN vCPU 1 freed ever_entered=true,
+       Vm 1 run_cpu_mask=0x1, GuestMemory 1 flush_cpu_mask=0x1.
+
+  KI-5 ran on the pre-arm tree (Vmx arm reverted to the typed refusal,
+  reverted locally for the capture only):
+  RUN_ROOT=kernel/logs/kvm-vmx-exec/ki5-refusal \
+    bash tools/run-w1-vmx-kvm.sh --expect refusal --timeout 120
+    -> [OK] CHAIN_REFUSAL chain complete (42 markers in order)
+       [PASS] w1-vmx-kvm refusal leg — "VMX vmlaunch is host-gated in A3"
+       -> SYS_ERR_VM_UNSUPPORTED verbatim on VMX-capable silicon;
+       TEARDOWN vCPU 1 ever_entered=false, masks 0x0.
+
+GATES:
+  bash tools/check-abi-freeze.sh
+    -> PASS (bound proof @ 3bb2feb4a4e3) + PASS frozen surface identical — rc=0
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    --features ""        -> Finished dev profile — rc=0
+    --features virtio    -> rc=0
+    --features bringup-self-tests -> rc=0
+    --features iommu-program      -> rc=0
+  cargo check -p vmm_smoke -> rc=0
+  Host suite (cd /tmp, RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT set):
+    cargo test --manifest-path .../r01a-host/Cargo.toml --lib
+    -> 6340 passed; 531 failed; 19 ignored (lane head, as recorded)
+    -> rederived-on-corr-head (corr/w1-vmx-exec-kvm, 2026-09-28):
+       6356 passed; 530 failed; 19 ignored — fresh full re-run on this
+       head; both review defect pins now green, every remaining red is
+       the integrator-batched census class (corr END decl/row
+       unadmitted + rows 443->444 cells).
+    EXPECTED-RED class only: every failure is an integrator-batched
+    census cell — END-decl/END-row admission (~380), kernel/src file
+    count 246->247 (vmxrun.rs), kernel/src recount drift on
+    vmx.rs/vm.rs/smp.rs/mod.rs (incl. r42_2 vmx unsafe=82->* / asm!=17->*
+    counts), TRACK-U rows 441->442 cells. No r41_1 pin red; no semantic
+    assertion red.

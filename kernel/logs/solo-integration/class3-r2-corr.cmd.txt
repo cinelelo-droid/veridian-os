@@ -1,0 +1,60 @@
+TIMESTAMP: 2026-09-27 (UTC)
+RUNNER: Devin (lane class3-r2-corr)
+BASE: a672c18a (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/class-3-r2
+COMMITS: class3-r2-corr: ×1
+SCOPE: corrective closing docs/reviews/REVIEW-CLASS3-R1.md's REVISE
+  set (0c/0M/1m/1n). R-CLASS3-R1-1 (m): the sweep's erased-incumbent
+  re-drive arm is gated `None if *committed => Some(None)` — the same
+  predicate as the `!dying && *committed` sibling; the door erase's
+  post-`None`/pre-release gap stays (its release is the correct drain
+  for uncommitted leftovers — atomic erase+release rejected, no
+  lock-order change needed). R-CLASS3-R1-2 (n): all 6 fail-closed
+  restores are occupant-keyed — `(entry.tcb.generation ==
+  dead_generation && was_dying) || pending_exit_committed_for
+  (thread_idx, entry.tcb.vspace_root, entry.tcb.vspace_generation)` —
+  so a stale committed record from a freed occupant cannot poison
+  `dying` on the recycled one; idx-scoped `pending_exit_committed`
+  keeps only its 2 refusal-gate callers. Doc:
+  docs/corr/CLASS3-R2-CORRECTIVE.md; pins: r_class3_r2_corr.rs; lib.rs
+  mock mirror + MODS/ROWS sorted inserts + END decl; recount cell
+  149_165 -> 149_237 re-derived across ~120 files with
+  `Re-aim (class3-r2-corr)` markers; disjunct census held at 17.
+VERDICT: CORRECTIVE — both findings closed at mechanism level.
+
+GATES:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    (bootstrap run pre-sidecar/pre-recount-re-aim: 5734 passed;
+     123 failed — ~118 recount cells at 149_165 pre-re-derive +
+     own-pin needles + this sidecar's absence; re-run below after
+     the recount re-derive and this file landed)
+    FINAL RUN TAIL:
+    test result: ok. 5857 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.32s
+
+$ bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 2227df6cfe70) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 2227df6cfe70 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.17s
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+    test result: ok. 1191 passed; 0 failed (+1 doc)
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path crates/microtensor-core/Cargo.toml
+    test result: ok. 63 passed; 0 failed
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+    test result: ok. 15 passed; 0 failed

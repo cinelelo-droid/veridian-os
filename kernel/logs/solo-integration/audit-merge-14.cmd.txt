@@ -1,0 +1,97 @@
+LANE: audit-merge-14
+TIMESTAMP: 2026-09-28T12:20Z
+BASE: cdaca26a (origin/hoplite/parion-f1e092d0 tip at branch)
+BRANCH: audit/merge-14
+WINDOW: 71999dcb..cdaca26a (first-parent): merge 938fc074
+        (feat/user-elf-args, P2 c40166ee), merge 9c880160
+        (audit/merge-13, P2 30befaa5), merge 4348e769
+        (corr/registry-2-r1, P2 d67c6c7f), merge cdaca26a
+        (corr/probe-death-siblings, P2 dbde5781) — zero
+        separate janitorial heals; every marked
+        re-derivation fused in-commit.
+VERDICT: 0c/0M/0m/2n — all 4 merges clean on bytes at the
+         pair; zero lost bytes, zero file drops, zero
+         uncontested tears either direction, zero
+         committed conflict markers, zero uncompilable
+         union splices (first window clean on the
+         torn-union axis). Two nits (n), both recorded:
+         n-AM14-1 — 938fc074 resolved r_userlandrt_r1_corr's
+         lone contested hunk to P1's lane-mod assert
+         variant (`map_or` + "or admitted successor"
+         message), dropping P2's semantically-identical
+         `map(..).unwrap_or(false)` phrasing — a
+         resolve-to-one-side contest with equal
+         semantics; P2's adjacent Re-aim comment
+         survived. n-AM14-2 — cdaca26a fused
+         r_audit_door1's spawn_pool cell at the P2 value
+         397 but dropped P2's inline
+         `Re-aim (corr-probe-death-siblings)` annotation
+         inside the tuple (8->7 markers; value correct,
+         provenance comment lost — re-recorded in the
+         report). In-window heal: 4348e769 flipped
+         r_audit_registry2's F-ARG2-1/2/3 defect pins to
+         assert-repaired — merge-13's expected-red class
+         closed. Heal-verification at tip: users=98 single
+         assert across am4/am10/am11/am12/am13, rd3
+         absorbed needle users,98, TRACK-U |-rows 427, no
+         stale assert_eq!(users, 9[0-7] or
+         assert_eq!(rows, 42[0-6] surviving as real
+         asserts. Marker censuses consistent: every
+         Re-aim (audit-merge-1[0-3]) count matches the
+         merge11/12/13 pins. This lane re-aims: users
+         98->99 (r_audit_merge14 joins the central
+         table), rows 427->428, rd3 needle cells 98->99
+         — Re-aim (audit-merge-14) marked: lib.rs x3
+         (MODS/ROWS sorted + END decl block), am4 x1,
+         rd3 x1, am10/am11/am12/am13 x3 each
+         (users + rd3-needle check + TRACK-U census),
+         ts2r3 x2 (rd3 needle tuple + TRACK-U recount),
+         vfsreap x1 (TRACK-U recount),
+         r_probe_death_siblings x1 (END-row pin admits
+         admitted-successor last line).
+
+--- gate 1: cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path \
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+(first run, pre-sidecar)
+test result: FAILED. 6795 passed; 3 failed; 19 ignored —
+  r_audit_merge14::tests::lane_bookkeeping (this sidecar
+  not yet written — fixed) +
+  r_audit_merge14::tests::merge_unions_verified (pin
+  over-constrained: `contains("assert_eq!(,")` matched
+  r_audit_merge13's own comment quotes of the needle —
+  fixed by line-anchoring the torn-cell check) +
+  r_probe_death_siblings::tests::lane_bookkeeping (hard
+  END-row assert — re-aimed to the
+  own-END-or-admitted-successor hatch per convention).
+(final re-run, post-sidecar)
+test result: ok. 6798 passed; 0 failed; 19 ignored; 0
+  measured; 0 filtered out; finished in 9.78s — all-green
+  (F-ARG2-* defect pins healed in-window at 4348e769);
+  every r_audit_merge14 pin green
+  (merge_survival_table, window_lanes_admitted,
+  merge_unions_verified, lane_bookkeeping, reaim_census
+  — 5/5 ok).
+
+--- gate 2: bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+--- gate 3: cargo check matrix
+cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+    (539 warnings — all pre-existing cfg/unused-code class, none new)
+cargo check -p veridian-kernel --target x86_64-unknown-none
+    --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke
+    --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+NOTES:
+  - Branch only; NO merge/push to hoplite/parion-f1e092d0.
+  - nightly-2026-09-02, no_std x86_64-unknown-none. No KVM claims.
+  - Commit idents: git -c user.name="Leonardo Martins"
+    -c user.email="cinelelo@gmail.com" commit -m "audit-merge-14: xN".
+  - Pins/docs only — zero production bytes touched.

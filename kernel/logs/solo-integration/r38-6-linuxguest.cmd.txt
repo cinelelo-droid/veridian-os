@@ -1,0 +1,44 @@
+timestamp_start=2026-09-22T10:14:00+00:00
+lane=Phase 38.6 — tools/linux-guest/ image recipe (PLAN-PHASE38.md row 38.6 verbatim + architect dispositions)
+branch=p38/6-linuxguest
+base=hoplite/parion-f1e092d0 @ ffb2cdb
+dispositions=DQ-38-5 (a) ratified: Buildroot recipe authored now — image build is host-side evidence-of-recipe (H); guest boot under LDD is K (38-K-2), never claimed. DQ-LDD-4 resolved: Buildroot over Alpine.
+recipe=tools/linux-guest/{defconfig,linux.fragment,build.sh,post-build.sh,README.md,rootfs-overlay/init,src/vsock-probe.c}
+device_set=R-LDD-3 verbatim — virtio-console (hvc0, 0x1043 leg), virtio-vsock (AF_VSOCK, 0x1053 leg), virtio-blk (/dev/vda), virtio-net, virtio-gpu (framebuffer console), virtio-input (evdev); plus e1000e for the K-runner pt-delta NIC at addr=2.0
+kernel_fragment=x86_64 defconfig + fragment: VIRTIO_PCI(+LEGACY), VIRTIO_BLK, VIRTIO_NET, VIRTIO_CONSOLE+HVC_DRIVER+HVC_IRQ, VSOCKETS+VIRTIO_VSOCKETS(_COMMON), DRM_VIRTIO_GPU+DRM_FBDEV_EMULATION, VIRTIO_INPUT+INPUT_EVDEV, E1000E, BLK_DEV_INITRD, DEVTMPFS(+MOUNT), TMPFS/PROC_FS/SYSFS, SERIAL_8250(+CONSOLE), CMDLINE_BOOL+CMDLINE="console=tty0 console=ttyS0 console=hvc0" (no OVERRIDE — loader cmdline appended), RANDOMIZE_BASE off, IKCONFIG
+vbridge=ABSENT — no guest crate/binary exists in tree (contract consts only, VBRIDGE-CONTRACT.md + shared/src/vbridge_contract.rs); recipe stages VBRIDGE_ELF verbatim when one lands; absence recorded in README + post-build + build output, never fabricated
+vsock_probe=src/vsock-probe.c staged to /usr/bin/vsock-probe — the named 31-K2 probe shape: --peer-cid 2 --peer-port 1024 --expect-connect --expect-reply, markers [VSOCK-PROBE] socket ok / connect cid=%u port=%u ok / tx bytes=%zd / rx bytes=%zd / done
+buildroot_pin=buildroot-2026.08 (released 2026-09-04 per Last-Modified — ≥7 days old at fetch)
+buildroot_url=https://buildroot.org/downloads/buildroot-2026.08.tar.xz
+buildroot_sha256=87aaca4164ea9d5c8085854953018263f7963f07c22e73a2a2185cc98c581c34 (verified, verbatim from sha256sum)
+kernel_pinned=BR2_LINUX_KERNEL_LATEST_VERSION resolves linux 7.1.13 ([CONFIG] buildroot=2026.08 kernel=7.1.13)
+toolchain=BR2_TOOLCHAIN_BUILDROOT_UCLIBC — uClibc 1.0.59, gcc 15.3.0, BR2_STATIC_LIBS=y (static busybox + vsock-probe; initramfs needs no loader)
+host=Linux devin-box 6.8.0-1061-aws x86_64, INTEL(R) XEON(R) PLATINUM 8559C, 8 jobs
+host_prereqs=curl tar sha256sum make gcc g++ bison flex bc rsync cpio perl unzip file python3 (apt-get install -y bison flex libelf-dev applied this session)
+command=tools/linux-guest/build.sh --jobs 8 (full build — no --configured-only checkpoint needed; completed inside the bound)
+elapsed=real 12m53.487s, user 59m53.430s, sys 6m45.133s
+log=target/linux-guest/build-run.log (verbatim, gitignored target/)
+#
+# ── build attempt history (verbatim, the honest path) ──
+#
+attempt_1=host-skeleton install failed: '# check-package DoNotInstallToHostdirUsr' line exited 1 — strace showed /bin/bash -c "# check-package..." exiting 1 before any recipe command ran
+root_cause_1=session exports BASH_ENV=/opt/.devin/devin_bash_env → every bash -c make spawns sources it; when __COG_BASH_ENV_SOURCED=1 is inherited the env file `return`s early with status 1, and a comment-only bash -c keeps that status → make dies. Fix in build.sh: unset BASH_ENV (a plain unset of the marker loses — each bash -c re-exports it to deeper sub-makes). Verified: bash -c '# c' rc=1 with the marker set, rc=0 with BASH_ENV removed
+attempt_2=host-gcc-initial libcody failed: Makefile:94 ../../libcody/config.h.in — maintainer-mode autoheader demanded: gcc 15.3.0 tarball ships config.h.in (06:09:09.939220037) 357µs OLDER than configure.ac (06:09:09.939577347)
+root_cause_2=upstream timestamp skew in the gcc release tarball; libcody Makefile documents the escape "or make MAINTAINER=touch" — build.sh now passes MAINTAINER=touch on the Buildroot make line (propagates to sub-makes via MAKEFLAGS; only gcc-family makefiles read $(MAINTAINER))
+attempt_3=SUCCESS — full build, zero further host-env interventions
+#
+# ── what produced what (verbatim from build output) ──
+#
+produced_1=target/linux-guest/bzImage — bytes=14517248, boot_flag=0xaa55 @0x1fe, magic=HdrS @0x202, protocol=0x020f (≥0x0200), setup_sects=39, protected_offset=0x5000, protected_bytes=14496768, code32_start=0x00100000 (≠0); `file`: "Linux kernel x86 boot executable bzImage, version 7.1.13 #1 SMP PREEMPT_DYNAMIC Tue Sep 22 10:49:36 UTC 2026"
+produced_2=target/linux-guest/initramfs.cpio — bytes=1881600, magic=070701 (newc), TRAILER!!! at offset 857407; members: /init + busybox + usr/bin/vsock-probe (vbridge absent — recorded)
+sha256_bzImage=b04fa054d6e21146bf604ef0bfc9dbadcd43c93247b056fde22f2887bc1bf14c
+sha256_initramfs=2241508d39bfc0cae7e0bbc0d22633f7e5f897e37b336845d457ec63c3d4f57f
+packages_built=119 package stages logged (host-skeleton, host-gcc-initial/final 15.3.0, uclibc 1.0.59, linux 7.1.13, busybox 1.38.0, skeleton-init-sysv, ifupdown-scripts, rootfs cpio)
+post_build=[LDD-POST] markers in log: vsock-probe compiled static with buildroot cross-gcc, staged to /usr/bin/vsock-probe; vbridge absent — recorded, not staged; /init chmod 0755
+expected_outputs_record=[LDD-GUEST] expected outputs: target/linux-guest/bzImage (guest kernel, built-in cmdline console=tty0 console=ttyS0 console=hvc0) + target/linux-guest/initramfs.cpio (/init payload: busybox + vsock-probe; vbridge absent — recorded); consumer: tools/run-qemu-linux-kvm.sh --linux-guest-smoke --linux-kernel-path target/linux-guest/bzImage --linux-initramfs-path target/linux-guest/initramfs.cpio
+boundary=image builds on this host = evidence-of-recipe (H). Guest booting under the LDD = K (38-K-2, parked run-ready in kernel/logs/r38-k/NOTES.md), NEVER claimed — this box is Intel, no /dev/kvm svm/npt/nrip_save for guests, QEMU 6.2 TCG lacks nrip-save/invtsc so no guest executes under TCG (DQ-29-1)
+zero_device_models=recipe contains zero in-kernel device models — guest userspace only; Phase-39's removal boundary stays clean. This is the adoption-bridge layer per ARCH-DECISION-3 (Linux carries device functionality so the project does not).
+pins=r38_6 structural pins in kernel/tests/r01a-host/src/r38_6.rs (recipe files exist with declared grammar; defconfig names the R-LDD-3 virtio devices; build.sh executable + pins buildroot-2026.08 + sha256; README names the K boundary; sidecar + ledger row landed)
+ledger_row=one row appended at END of ## Ledger in PLAN-PHASE38.md — Commit column `phase38 38.6:`
+commit_style=phase38 38.6: (one commit — recipe + sidecar + ledger row + pins, the 38.4 pattern)
+note=H evidence: the image compiled and validated with the runner's own payload checks (HdrS/0xAA55/newc/TRAILER/members). Never a T/K/HW claim.

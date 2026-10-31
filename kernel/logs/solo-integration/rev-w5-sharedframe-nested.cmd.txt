@@ -1,0 +1,97 @@
+BASE: feat/w5-sharedframe-nested @d804984b (PR #66, base wave1/integration)
+BRANCH: rev/w5-sharedframe-nested
+LANE: hostile independent review of A-D1-6 nested SharedFrame window
+delegation — SYS_SHAREDFRAME_DERIVE's source cptr admits a GRANT-held
+SharedFrame cap beside GuestMemory (window-over-window): confinement
+inside the parent's [gpa_base, gpa_end), verbatim generation-exact
+re-bind of the parent's bound gmem, live slot_matches_handle re-check
+of the bound gmem, CURRENT interval-table coverage loop, CDT edge off
+the source cap (revocation cascades gmem -> window -> nested window),
+A-19-4 child rights mask, unchanged wire shape. Read-only on
+production files and the lane's own files; every committed claim
+re-derived at source and re-executed on the host model — including
+the first construction of the bound-gmem-death-under-live-parent
+scenario (Vm/gmem/vCPU caps removed + orphan sweep; slot-recycling
+second vm_create) the lane's own pins never exercised.
+VERDICT: REVISE — 0c/0M/0m/4n
+  F-W5SN-REV-1 (n): R0_14 cluster census misattributed — cap/ claims
+    14,843 (+57 whole-lane delta applied where space.rs is the only
+    touched cap/ file, +54 -> true 14,840); syscall/ never re-aimed —
+    claims 9,781 vs live 9,784 (mod.rs +1, abi.rs +2 unre-aimed).
+  F-W5SN-REV-2 (n): the headline generation-exact bound-gmem re-check
+    carries zero behavioral pin — lane file's GmemNotFound asserts
+    cover only a dead window source; deleting the consult keeps all
+    lane pins green.
+  F-W5SN-REV-3 (n): src_cptr lookup miss reports VmmError::GmemNotFound
+    — polymorphic RDI collapses source-miss and gmem-miss into one
+    wire-visible error class; the lane's own pin codifies it.
+  F-W5SN-REV-4 (n): amendment + lane doc claim a parent demoted by
+    A-D1-4 SYS_SHAREDFRAME_PROTECT mints commensurately reduced
+    children — PROTECT demotes installs/PTEs and never writes
+    cap.rights; children of a PROTECT'd parent mint at full cap rights.
+SCOPE: docs/reviews/REVIEW_W5_SHAREDFRAME_NESTED.md +
+kernel/tests/r01a-host/src/r_rev_w5_sharedframe_nested.rs (+pub mod at
+lib.rs END, MODS/ROWS sorted inserts) + TRACK-U rev END row (481->482)
++ this sidecar. Zero production bytes.
+GATES:
+  host suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=$HOME/worktrees/rev-w5-nested \
+      cargo test --manifest-path \
+      $HOME/worktrees/rev-w5-nested/kernel/tests/r01a-host/Cargo.toml --lib
+    (own pin green except the 4 expected-red defect_* pins; batched
+     lane-head census drift on sibling pins is expected-red at every
+     lane head — TRACK-U 481->482, END decl/row, merge-union row cells)
+  freeze: bash tools/check-abi-freeze.sh (from repo root)
+  kernel: cargo check -p veridian-kernel --target x86_64-unknown-none
+
+--- verbatim tails ---
+
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  (tail; expected-red: 4 defect_n_w5sn_rev* pins + ~60 batched
+   lane-head census/bookkeeping drift cells — TRACK-U 481->482, END
+   decl/row moved to this lane, merge-union row census cells. Own pin:
+   7/12 green + evidence_and_bookkeeping green post-sidecar, the 4
+   failures are the intentional expected-red defect asserts. Suite run
+   below predates this sidecar's existence — evidence pin re-verified
+   green after tails filled.)
+
+test result: FAILED. 7161 passed; 65 failed; 19 ignored; 0 measured; 0 filtered out; finished in 10.64s
+
+failures:
+    r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev1_r014_cluster_census
+    r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev2_bound_gmem_death_unpinned
+    r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev3_source_miss_error_class
+    r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev4_protect_demotion_overclaim
+    r_rev_w5_sharedframe_nested::tests::evidence_and_bookkeeping
+    (+ 60 batched census/bookkeeping drift cells on sibling pins:
+     TRACK-U `| ` rows 481->482, lib.rs END decl/row moved to this
+     lane, audit-merge* merge_unions row cells, slicer census — the
+     expected-red lane-head class; zero unexpected failures)
+
+$ cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib r_rev_w5_sharedframe_nested
+  (own-module post-sidecar verification; expected-red: the 4 defect_*
+   pins only)
+
+test result: FAILED. 8 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out
+
+failures:
+    r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev1_r014_cluster_census
+    r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev2_bound_gmem_death_unpinned
+    r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev3_source_miss_error_class
+    r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev4_protect_demotion_overclaim
+
+$ bash tools/check-abi-freeze.sh
+
+PASS (bound proof @ d41f0881908d) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit d41f0881908d
+PASS (regen provenance @ d804984b4374): no surface drift (3 new marker(s) recorded)
+PASS: all 1 manifest-touching transition(s) since latest gated manifest commit d41f0881908d are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  (tail)
+
+    Checking veridian-kernel v0.1.0 (/home/ubuntu/worktrees/rev-w5-nested/kernel)
+warning: `veridian-kernel` (bin "veridian-kernel") generated 545 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s
