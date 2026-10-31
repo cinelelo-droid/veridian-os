@@ -1,0 +1,50 @@
+BASE: impl/w7-iommu-multi-device @ a7ef1647 (PR #90 → wave1/integration; merge-base 82c18000)
+BRANCH: rev/w7-iommu-multi-device
+DOC: docs/reviews/REVIEW_W7_IOMMU_MULTI_DEVICE.md
+VERDICT: SOUND — 0c/0M/0m/4n (all note-class; no production-behavior divergence reachable)
+PINS: kernel/tests/r01a-host/src/r_rev_w7_iommu_multi_device.rs — 11 tests
+      (rev_record_semantics_and_growth, rev_gate_battery_on_anchor,
+      rev_programmed_set_lifts_install_consult,
+      rev_rebind_clears_set_and_redid_isolates,
+      rev_dispatch_census_and_wire_shape, rev_source_shapes —
+      verified re-executions + source anchors; 4 expected-red
+      defect_n_w7imd_rev* pins; tracker_census_and_bookkeeping)
+
+GATES:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w7rev \
+    cargo test --manifest-path /tmp/w7rev/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 7137 passed; 304 failed; 19 ignored; 0 measured; 0 filtered out
+(all 304 = integrator-owned expected-red classes — TRACK-U census
+literals (505 vs pinned 504), kernel/src recount + per-file LoC
+literals (155,375 vs pinned 155,214), R0_14 cells, 2 w6-era source
+needles (dma_programmed_device:Option<u32>), PoisonError cascades —
+victims re-run in isolation: all behavioral legs green, only
+tracker_census/bookkeeping literals stay red; zero lane-own
+failures, zero behavioral failures)
+
+$ bash tools/check-abi-freeze.sh
+PASS (regen provenance @ a7ef1647c8d7) (amendment-backed drift): 12 drifted row(s) covered by 2 new marker(s)
+PASS: all 20 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.58s
+(warnings only — 545, pre-existing classes)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features 'virtio,iommu-program,r02b-i1-logical-topology'
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.87s
+(warnings only — 408, pre-existing classes)
+
+RE-AIM NOTE: review lane = zero kernel/src bytes — the kernel_loc
+arm stays at the lane's 155_375; prior lanes' `rows, 505`/END
+census cells drift +1 expected-red (review-lane convention: not
+re-aimed here — the integrator's merged-tip union re-derives).
+
+DISCLOSURE: the task brief file
+(/home/ubuntu/brief_rev_iommu_multi_device.txt) was not present on
+this box (it lives on the parent session's machine; the parent was
+unmessageable, HTTP 403) — the rev-lane contract was reconstructed
+from the w6 rev-lane convention (git show 833d5f31 +
+r_rev_w6_gmem_large_map.rs) and the lane's own sidecar/doc.

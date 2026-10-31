@@ -1,0 +1,24 @@
+timestamp_start=2026-08-29T13:20:33+01:00
+features=pci-program,iommu-program,iommu-program-confirm,virtio
+iommu=amd
+virtio_blk=1
+smp=1
+timeout_s=45
+repeat=3
+backend=WSL2-KVM
+host=Linux Computador 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+cpu_model=AMD Ryzen 5 7500F 6-Core Processor
+load_avg= 13:20:33 up 30 min,  1 user,  load average: 1.25, 1.53, 1.42
+command=qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/target-phase5/roundtrip-runroot/esp-amd-retry -device amd-iommu -drive file=target-phase4/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-phase4.ygDCRx.fd -display none
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_log_sha256=6534860d54b5dfae2f7bc337b10c6817c143ee988133747759021419d4a3d974
+iter2_exit_status=124
+iter2_timeout_status=timed_out
+iter2_log_sha256=5c4bf976faf2ef9eaa99d5952abc2d36cbb7415b9b4c10d649bbe231b758bc42
+iter3_exit_status=124
+iter3_timeout_status=timed_out
+iter3_log_sha256=7d0adb3f35a04d6ccf830a27f02d1c9eb70f713c8475bfc6cb3d1c153eb8acef
+timestamp_end=2026-08-29T13:22:48+01:00
+exit_status=124
+timeout_status=timed_out

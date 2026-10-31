@@ -1,0 +1,61 @@
+timestamp=2026-09-20T19:31:00Z
+runner=phase31 implementation lane (p31/8-bounded) — step 31.8
+change=Bounded-resource teardown corrective (DQ-31-4, corrective now):
+  (i) kernel/src/vm.rs `map_range` interval coalescing — a commit that
+  abuts a live interval on BOTH the gpa and hpa axes under the same
+  perms merges in place (extend-tail, prepend, and bridge-merge which
+  frees the absorbed slot); the merge is committed only after the
+  backend walk and skips the tracker-capacity preflight, so a
+  mergeable commit lands on a FULL tracker — the N6 exhaustion
+  surface shrinks to genuinely disjoint extents.
+  (ii) `unmap_4k` interior-on-full is now contract-explicit: refuse
+  BEFORE the backend walk, transient (PTE + tracker untouched), with
+  the consumer set named — SYS_GMEM_UNMAP retries; the frame-death
+  consult `unmap_frame_translations` retains the dying frame
+  fail-closed (never free under a live PTE) and the orphan sweep
+  re-drives it once a slot frees. Residual: a tracker saturated until
+  GuestMemory death holds the frame — bounded, never unsafe.
+  (iii) `destroy_cspace` Phase-2 candidates moved to the shared static
+  `DESTROY_CANDIDATES` workspace (`MAX_DESTROY_CANDIDATES=16384` —
+  sized past the 13680-object registry population; dedup bounds
+  candidates at live objects + stale-gen duplicates), so a bulk-window
+  teardown (~1 Ki live frame caps now, ~32 K caps at the K target over
+  ≤12288 frame objects) no longer refuses `cspace object overflow`.
+  Still fail-closed on true overflow (pathological stale-gen /
+  non-registry fills). `ReclaimScope`/`park_preflight`/
+  `dma_domain_teardown_preflight` take slices so the 256-entry revoke
+  trigger shares the pass. F-30-06-1 landed as SIZING — the
+  drain-into-revoke contract note was not needed.
+  (iv) `MAX_IO_INTERCEPTS` 16→64 (ratified DQ-31-1(a)) — internal
+  heapless bound; the refuse-when-full edge moved, behavior at it
+  unchanged.
+  Test reshapes forced by coalescing (r30_2, disclosed): the adjacency
+  pin maps an hpa-disjoint second run (same-run adjacency now merges);
+  the full-tracker pin's 15 singles are gpa-gapped.
+pins=kernel/tests/r01a-host/src/r31_8.rs — 10 new host pins:
+  merge extend/prepend/bridge, both-axes+same-perms negative pin,
+  merge-on-full-tracker (the N6 fix edge), interior-on-full
+  refuse-then-drain, frame-death retain-then-drain (the N6 consumer
+  pin), destroy_past_256_candidates (F-30-06-1), io intercept bound=64,
+  and a source-shape mutation pin.
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm: EXIT:0
+  cargo test (r01a-host, /tmp, RUST_MIN_STACK=16777216):
+    1822 passed / 0 failed / 19 ignored — baseline 1812/0/19, +10.
+t_rerun=tools/run-r30-6-tcg.sh re-run (teardown surface touched):
+  PASS — 35-marker CHAIN_A in order; the observable stream is
+  byte-identical to the baseline modulo one serial interleave artifact:
+  `window frames=974`, `map_range mapped=974 intervals=2`, overlap
+  refused, unmap head+tail+interior ok, §9 teardown markers
+  (vCPU freed ever_entered=false, Vm freed run_cpu_mask=0x0,
+  GuestMemory flush_cpu_mask=0x0 + host-gated SVM quarantine),
+  `[A3] process exit`. The in-band `cnode_revoke(WIN_CN_SLOT)`
+  workaround is unchanged; with the resized candidate table the
+  destroy would now also succeed without it.
+evidence=kernel/logs/r31-8/{r31-8-tcg.log,r31-8-tcg.cmd.txt}
+note=TCG-class evidence only (P30-R3): no vmrun under TCG — K legs stay
+  K-pending (kernel/logs/r30-k/NOTES.md, AMD nested-KVM box,
+  user-owned).

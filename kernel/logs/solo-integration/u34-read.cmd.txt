@@ -1,0 +1,133 @@
+timestamp_start=2026-09-25T11:35:50+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=5400
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u34-read.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u34-read.com1.in, guest TX drained from kernel/logs/solo-integration/u34-read.com1.out
+script=LF for console evidence client at 'irq4 armed'; boot leg: 'tmpfs epoch bound' -> 'rc name=rc' -> 'rc: no file' -> 'rc_lines=0 rc_err=0' -> first prompt; help (the 'read [-r] [-p P] NAME..' row); console reads: 'read v'<-'hello world'->RV-hello world, 'read -p y/n: ans'<-'y'->ANS-YES / 'n'->ANS-NO / 'garbage'->ANS-WAT via case, 'read a b c'<-'x y z w'->SPLIT-x-y-z w (last takes remainder), 'x y'->MT-x-y-- (empty), 'read -r v'<-'a\b\c'->RAW-a\b\c; staged: 'cat tmp:rf | read l'->STG-r1 (row 1 via PIPE_IN), 'true | read l2'->read: eof, 'cat tmp:uf | read l3'->NUL-pad strip->TAIL-last-0; 'while read l' console iter: w1 w2 then >128B ends loop (WI-w1 WI-w2 read: too-long); refusals: read: args x3, read: flag x3, read: malformed name x2, read: no-stdin x3, read: too-long, read: value exceeds the 64-byte bound, read: variable table full (16 vars); 'exit' -> 'cmd=exit' + 'console epoch released' + '[SHELL] parked'
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 11:35:50 up  3:55,  0 users,  load average: 0.06, 0.36, 0.82
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u34-read.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u34-esp -drive file=/tmp/u34-run/disks/u34_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u34-run/ovmf/OVMF_VARS-u34.fd -display none
+note=TCG emulated-evidence for Track U.34 — shell 'read': ONE input line bound into SHELL_VAR via the U19 assign path (never fs, never the wire — R-U-4 intact, no 0x4B); console lines ride the SHARED con_read_line door (the REPL/ed machinery, no second reader); -r is the sanctioned no-op (raw-ish single mode — backslashes verbatim); -p prints one arg token verbatim; multi-name IFS-splits on space/tab, LAST name takes the remainder, short fields bind empty, >16 names -> read: args; a pipeline's LAST stage reads staged row-1 via PIPE_IN — PIPE_IN_ACTIVE is armed only inside stage dispatch so 'cmd | read' is the row-1 read verbatim, empty staging -> read: eof, NUL wire pad dropped (vars can't hold NUL); mid-pipe / stage 0 /  / [[tool:script]] -> read: no-stdin; 'cmd | while read' can never parse (while heads a ;-segment) — 'while read l' iterates CONSOLE lines ending on the head's nonzero (too-long here); over-LINE_CAP -> read: too-long, -s/-t/-a/-n -> read: flag; -n omitted (char-at-a-time needs a second reader — documented); all client-side — zero wire changes; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@564 -> [CONSOLE] irq4 fired@831
+iter1_order_pair_ok=[CONSOLE] close ack@842 -> [SHELL] console hello ack ver=1@844
+iter1_order_pair_ok=[D3] blk provider registered@476 -> [VFS] blk provider endpoint ok@570
+iter1_order_pair_ok=[D3] vfs registered@807 -> [ASSIST] WGT_OPEN name=model.gguf@837
+iter1_order_pair_ok=[SPAWN] door thread armed@593 -> [SPAWN] registered as pm@615
+iter1_order_pair_ok=[SHELL] console hello ack ver=1@844 -> [SHELL] tmpfs epoch bound@859
+iter1_order_pair_ok=[SHELL] tmpfs epoch bound@859 -> [SHELL] rc name=rc@860
+iter1_order_pair_ok=[SHELL] rc name=rc@860 -> [SHELL] rc: no file@863
+iter1_order_pair_ok=[SHELL] rc: no file@863 -> rc_lines=0 rc_err=0@864
+iter1_order_pair_ok=rc_lines=0 rc_err=0@864 -> [SHELL] prompt up@865
+iter1_order_pair_ok=[TMPFS] serving door=97@583 -> [SHELL] cmd=help@947
+iter1_order_pair_ok=[SHELL] prompt up@865 -> [SHELL] cmd=help@947
+iter1_order_pair_ok=[SHELL] cmd=help@947 -> RV-hello world@5376
+iter1_order_pair_ok=RV-hello world@5376 -> ANS-YES@5507
+iter1_order_pair_ok=ANS-YES@5507 -> ANS-NO@5621
+iter1_order_pair_ok=ANS-NO@5621 -> ANS-WAT@5746
+iter1_order_pair_ok=ANS-WAT@5746 -> SPLIT-x-y-z w@5818
+iter1_order_pair_ok=SPLIT-x-y-z w@5818 -> MT-x-y--@5879
+iter1_order_pair_ok=MT-x-y--@5879 -> RAW-a\b\c@5928
+iter1_order_pair_ok=RAW-a\b\c@5928 -> STG-r1@6053
+iter1_order_pair_ok=STG-r1@6053 -> read: eof@6085
+iter1_order_pair_ok=read: eof@6085 -> [SHELL] var set l3@6154
+iter1_order_pair_ok=[SHELL] var set l3@6154 -> TAIL-last-0@6186
+iter1_order_pair_ok=TAIL-last-0@6186 -> WI-w1@6413
+iter1_order_pair_ok=WI-w1@6413 -> WI-w2@6418
+iter1_order_pair_ok=WI-w2@6418 -> read: too-long@6422
+iter1_order_pair_ok=read: too-long@6422 -> LOOPDONE@6452
+iter1_order_pair_ok=LOOPDONE@6452 -> read: args@6472
+iter1_order_pair_ok=read: args@6472 -> read: flag@6585
+iter1_order_pair_ok=read: flag@6585 -> read: malformed name@6643
+iter1_order_pair_ok=read: malformed name@6643 -> [SHELL] read tag=no-stdin@8809
+iter1_order_pair_ok=[SHELL] read tag=no-stdin@8809 -> read: value exceeds the 64-byte bound@8919
+iter1_order_pair_ok=read: value exceeds the 64-byte bound@8919 -> read: variable table full (16 vars)@9016
+iter1_order_pair_ok=read: variable table full (16 vars)@9016 -> [SHELL] cmd=exit@9040
+iter1_order_pair_ok=[SHELL] cmd=exit@9040 -> [SHELL] parked@9042
+iter1_order_pairs=all_honored
+iter1_detail_missing=registered (virtio-blk, D3 provider)
+iter1_detail_missing=registered - VRD1FS ro
+iter1_detail_missing=registered - RAM arena rw
+iter1_detail_found=[SHELL] rc: no file
+iter1_detail_found=rc_lines=0 rc_err=0
+iter1_detail_found=[SHELL] prompt up
+iter1_detail_found=RV-hello world
+iter1_detail_found=ANS-YES
+iter1_detail_found=ANS-NO
+iter1_detail_found=ANS-WAT
+iter1_detail_found=SPLIT-x-y-z w
+iter1_detail_found=MT-x-y--
+iter1_detail_found=RAW-a\b\c
+iter1_detail_found=STG-r1
+iter1_detail_found=TAIL-last-0
+iter1_detail_found=WI-w1
+iter1_detail_found=WI-w2
+iter1_detail_found=LOOPDONE
+iter1_detail_found=[SHELL] pipe stages=2
+iter1_detail_found=[SHELL] read tag=
+iter1_detail_found=read: eof
+iter1_detail_found=[SHELL] var set l3
+iter1_detail_found=read: args
+iter1_detail_found=read: flag
+iter1_detail_found=read: malformed name
+iter1_detail_found=read: too-long
+iter1_detail_found=line too long
+iter1_detail_found=read: value exceeds
+iter1_detail_found=read: variable table full
+iter1_detail_found=[SHELL] var set v
+iter1_detail_found=[SHELL] var set ans
+iter1_detail_found=[SHELL] var set l
+iter1_detail_found=[SHELL] cmd=read
+iter1_detail_found=[SHELL] cmd=cat
+iter1_detail_found=[SHELL] cmd=write
+iter1_detail_found=[SHELL] cmd=exit
+iter1_detail_found=console epoch released
+iter1_detail_found=[SHELL] parked
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_read_cmd_count=24
+iter1_echo_cmd_count=15
+iter1_pipe_stages_count=3
+iter1_read_eof_count=1
+iter1_read_l3_bind_count=1
+iter1_read_args_count=3
+iter1_read_flag_count=3
+iter1_read_malformed_count=2
+iter1_read_no_stdin_count=1
+iter1_read_too_long_count=1
+iter1_read_value_bound_count=1
+iter1_read_table_full_count=1
+iter1_read_tag_count=9
+iter1_var_set_count=24
+iter1_shell_cmd_count=46
+iter1_prompt_count=41
+iter1_rx_byte_count=1098
+iter1_busy_err_count=45
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=83ea7febfd271236b5c7aa506c48f6665221cb518d076870f903fa4cfba58009
+timestamp_end=2026-09-25T13:05:51+00:00
+exit_status=0
+VERDICT=PASS — U34 read legs green: console reads through con_read_line (y/n/garbage prompt -> case, multi-name IFS split with remainder + empty binds, -r raw backslashes), staged row-1 via PIPE_IN (STG-r1), eof + NUL-pad strip, while-read console iteration ending on the too-long verdict, and every typed refusal (args/flag/malformed-name/no-stdin/too-long/value-bound/table-full) on the wire

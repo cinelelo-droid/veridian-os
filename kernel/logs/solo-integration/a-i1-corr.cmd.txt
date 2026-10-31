@@ -1,0 +1,131 @@
+# a-i1-corr — the audit-init-1 corrective lane
+# lane: corr/a-i1 off hoplite/parion-f1e092d0 (base 3971a96f —
+#        implements the architect's dispositions on
+#        docs/audits/AUDIT-REPORT-INIT-TRACK-1.md; parallel lanes
+#        G-rev-4 + 42-rev are review lanes — read-only, never edited)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-503f17a47ad1464ea6def500e45262be)
+BASE: hoplite/parion-f1e092d0 @ 3971a96f
+BRANCH: corr/a-i1
+COMMITS: corr a-i1: ×1
+SCOPE: kernel/src/cap/space.rs (the first-hit find →
+       tcb_objects_bound_to_thread full-scan capture +
+       unbind_all_tcb_objects_bound_to sweep; MAX_REGISTRY_TCBS
+       pub(crate)); kernel/src/sched/scheduler.rs (delete_thread
+       captures every bound object pre-erase, sweeps post-erase);
+       kernel/src/syscall/mod.rs (SYS_TCB_BIND_THREAD refuses a
+       dying/gone target inside the CAP_SPACE hold);
+       init/src/spawn_door.rs (op_kill victim-identity check +
+       stale-binding refusal — probe_tcb_armed now a param; A-I1-4
+       contract line; A-I1-6 residual record);
+       init/src/loader/spawn_pool.rs (band_tid accessor);
+       init/src/loader.rs (PT_LOAD validator in elf_load_pages +
+       the staging loop, byte-copy member belt, stack-page +
+       DDENV-page zero-fill); registry/src/main.rs (LOOKUP mint
+       ALL → WRITE); shared/src/spawn_contract.rs
+       (SPAWN_ERR_STALE_BINDING=16 + SPAWN_ERR_CODES_V2→6 +
+       amendment block); docs/ring0/ABI-FREEZE-1.0.md §13 row +
+       regenerated conformance/abi-freeze-1.0.manifest.txt;
+       kernel/tests/r01a-host/src/r_i1_corr.rs ×10 pins;
+       r_i_audit1.rs re-aimed post-fix; u_corr2.rs + track_u8.rs
+       alphabet updates; TRACK-U-NATIVE-USERLAND.md ledger row.
+VERDICT: dispositions-landed — A-I1-1/2/3/5 fixed, A-I1-4/6 recorded.
+
+AXIS EVIDENCE (all anchors re-derived at the corrected HEAD):
+1. A-I1-1 unbind-all — the shape chosen: capture-ALL-ids-pre-erase
+   (tcb_objects_bound_to_thread fills [u64; MAX_REGISTRY_TCBS] under
+   CAP_SPACE with no scheduler locks held — the same discipline as
+   the IPC-queue purge above it) + per-object identity-scoped clear
+   post-erase (unbind_all_tcb_objects_bound_to → the existing
+   unbind_tcb_object_if_bound_to per entry). Ordering proof: capture
+   runs after the dying mark at delete_thread's T2 and before the
+   locked erase — a bind section ordering before the capture is
+   swept; ordering after it cannot land because SYS_TCB_BIND_THREAD
+   now checks entry.tcb.dying INSIDE its CAP_SPACE section (THREADS
+   nests under CAP_SPACE — the inverse is the banned order — making
+   check+write atomic against mark→capture→clear). A post-erase
+   index scan was rejected: it cannot distinguish the dead thread's
+   bindings from a recycled index's new ones — identity-scoped clear
+   of the captured set is the only unambiguous shape.
+2. A-I1-1 op_kill — the victim-identity check binds the door's
+   scratch probe TCB to the band's RECORDED spawn tid
+   (pool.band_tid(band_index); tid↔index is fixed for a thread's
+   lifetime and nothing ever rebinds a band TCB object): a dead
+   recorded tid under a live-resolving band cap is `kill:
+   stale-binding` typed — refuse, never delete the wrong thread,
+   never reap (reap's tolerated tcb_delete would kill the
+   innocent). An unarmed probe cannot verify — the pre-fix path
+   stands there (post-fix the stale state is unreachable anyway).
+3. A-I1-2 — the PT_LOAD validator lands in BOTH elf_load_pages (the
+   demand pass → None is `malformed`) and the staging loop (→
+   `[loader] malformed program header` + spawn_unwind): p_filesz ≤
+   p_memsz, p_offset + p_filesz ≤ member_len, p_vaddr + p_memsz
+   (+0xFFF) no wrap — all checked arithmetic; the byte copy gains
+   the :1115-class member-bounds belt (unreachable post-validator).
+4. A-I1-3 — the 4 stack pages and the DDENV page zero through the
+   SCRATCH idiom (write_bytes(SCRATCH, 0, 4096)) before the vspace
+   map / the Ddenv struct write — ~20KB residual phys bytes per
+   spawn dead.
+5. A-I1-4 — contract line pinned at SPAWNED_DOMAIN_PRIORITY: `128`
+   is THE sanctioned probe-priority (the retype default space.rs
+   carries; the sweep's write is the bound — a read-only verb stays
+   over-scope for a note).
+6. A-I1-5 — registry LOOKUP mint narrows to CapRights::WRITE (the
+   resolver's only need is SEND); granted-rights-as-registration-
+   field recorded in-file for any future wider need.
+7. A-I1-6 — live-epoch parking stays bounded + gated; the
+   sanctioned residual is recorded in the door's class-gate
+   comment — context-register carry, no code.
+8. Amendment-class surface flagged per instructions: the ONE wire
+   change is `SPAWN_ERR_STALE_BINDING` = 16 adjoined contiguously +
+   `SPAWN_ERR_CODES_V2` [u64; 5] → [u64; 6] — §8 additive contract-
+   internal wire, §13 amendment-record row landed, manifest
+   regenerated (tools/check-abi-freeze.sh PASS). The unbind fix
+   itself is kernel-internal — no syscall-shape change.
+9. Sibling "first-match" sweep (the §H opening move): the only
+   bound_thread_idx scans remaining are read-only consumers —
+   reclaim_pins' full-iteration census (space.rs:8987) and
+   caller_has_tcb_write_cap_for_vspace (:7510-7528, iterates all) —
+   audited, safe, named. No other first-hit clear exists.
+10. Lock discipline: CAP_SPACE is never taken under THREADS/
+    CORE_QUEUES anywhere in the changed paths — the new check nests
+    THREADS[idx] inside CAP_SPACE only, the first such pair, and a
+    deadlock cycle would require the banned inverse.
+
+PINS: kernel/tests/r01a-host/src/r_i1_corr.rs ×10 — the unbind-all
+  shape + death-path call anchors; the BIND_THREAD dying refusal;
+  the kill stale-identity refusal verbatim + ordering (already-
+  exited < stale-check < delete) + band_tid + the contract code;
+  the phdr validator at both anchors (needle counts ≥2 ×3); the
+  zero-fill arms (stack leg + DDENV ordering); the priority-128
+  contract line + retype default; the WRITE-only mint (+ no ALL
+  remains); the A-I1-6 record; the amendment + ABI §13 + manifest;
+  the audit-pins re-aim assertion; ledger-row-at-END + sidecar
+  fields. r_i_audit1.rs re-aimed post-fix (chain pin plural,
+  reproducer asserts the fix, A-I1-2/3/5 flips, ledger END row).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → test result: ok. 3034 passed; 0 failed; 19 ignored
+      (+ 19 doctests) — baseline 3023 + r_i1_corr ×10 + the
+      re-aimed r_i_audit1 set (+1 net: reproducer rewritten
+      asserting the fix)
+  tools/check-abi-freeze.sh → PASS: frozen surface identical to
+      committed manifest (exit 0) — via the §13 a-i1-corr row +
+      regenerated manifest
+  cargo check --target x86_64-unknown-none → clean: veridian-kernel
+      (+ --features iommu-program), veridian-shared, init,
+      libveridian, registry, vmm_smoke. NOTE: --features
+      pi-inheritance fails at BASE too (missing `pi_selftest`
+      module — E0433; identical pre-change, not this lane).
+  r42 count pins: kernel/src +52 LoC drifted the published
+      inventory figures — refreshed the rederive pins + the
+      four publishing docs per the recount-tail convention
+      (R0_14 §2/§3 + §7 tail, UNSAFE_INVENTORY, COMP_INVENTORY,
+      KERNEL_INVARIANTS — each carries the a-i1-corr recount
+      row; 140,584 stays as 42.x history).
+
+HOLD DISCHARGE: corrective lane — dispositions landed, records
+  written, the one amendment-class surface flagged and recorded.

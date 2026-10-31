@@ -1,0 +1,42 @@
+TIMESTAMP: 2026-09-28T10:45Z
+BASE: 858ded6cc387029af47f5fb0b3e64245cda84efe (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/ts2-r3
+VERDICT: PASS — m-TS2R2-2 closed. The r2 serial log's sha256 is now
+literal-bound, same fix shape as the r1 log's R1_SHA:
+
+  - r_ts2_r2_corr.rs hardcodes R2_SHA
+    (157c350edf73953e823fbdaeab9a77696524dce54da146450f3c3a784068c1d8)
+    and r2_serial_evidence_content_pinned now compares the produced
+    log's recomputed sha256 against that literal — not only against
+    the sidecar's declared log_sha256= row — and binds the sidecar
+    row to the same literal (log==literal, sidecar==literal).
+  - r_rev_ts2_r2.rs defect pin defect_r2_serial_sha_literal_bound is
+    re-derived at repaired truth (Re-aim (corr/ts2-r3) marked): it
+    asserts the literal lives in the corr pins, that sha256sum of the
+    committed r2 log == the literal, and that the sidecar row == the
+    literal. A re-rolled log+sidecar pair can no longer pass
+    self-consistently.
+
+Determinism choice: the literal anchors the frozen committed
+artifact byte-for-byte. A fresh TCG run's log is NOT byte-stable
+(racing-domain write interleave, rebuild-dependent byte counts), so
+the gate keeps emitting the sidecar log_sha256= consistency row for
+produced logs while the pins bind the committed evidence — no
+canonicalized/deterministic-portion digest needed.
+
+No §13/ABI wire changes; no other pins weakened. Zero production
+bytes — pin files (docs+tests) only.
+
+GATES:
+  - host suite (cd /tmp; RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib):
+      6744 passed; 1 failed; 19 ignored — sole failure
+      r_audit_vfssrv::tests::defect_pins (F-AVS-1..3, unrelated lane
+      fixing them). defect_r2_serial_sha_literal_bound and
+      r2_serial_evidence_content_pinned both PASS at repaired truth.
+  - tools/check-abi-freeze.sh:
+      PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+      PASS: frozen surface identical to committed manifest (regen provenance verified)
+  - cargo check -p veridian-kernel --target x86_64-unknown-none:
+      Finished `dev` profile (warnings only)

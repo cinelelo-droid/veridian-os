@@ -1,0 +1,13 @@
+timestamp_start=2026-09-12T10:39:50+01:00
+features=r01d-tlb-ack-runtime,r02a1-topology-reconcile
+smp=4
+timeout_s=90
+repeat=1
+backend=QEMU-TCG (Windows-native qemu-system-x86_64, -accel tcg -cpu max)
+host=Windows (git-bash); QEMU "C:\Program Files\qemu\qemu-system-x86_64.exe"
+firmware=target/ovmf/OVMF.fd (combined, -bios)
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 4 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:kernel/logs/r20-2/r01d-tlb-ack-runtime/esp -bios target/ovmf/OVMF.fd -display none
+iter1_exit_status=124
+iter1_timeout_status=timed_out (kernel halted cleanly by contract; -no-shutdown kept QEMU alive until harness timeout)
+iter1_log_sha256=d1c0d6b48f40f0b6ac5699b9167c006a1af2d8b9085d85b36b91ba808818eecc
+note=r02a1-topology-reconcile is REQUIRED at this HEAD: without a topology source the build is BSP-only ("[R02BI3B] no topology source in build profile") and the fixture panics on the AP3-required assert. Documented combo per R0_2A_1_TOPOLOGY_RECONCILIATION.md (r01d + R0.2A.1 -> remote ACK fixture passes with 0xf).

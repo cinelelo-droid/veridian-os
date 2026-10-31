@@ -1,0 +1,12 @@
+timestamp_start=2026-09-12T10:41:55+01:00
+features=r01d-tlb-ack-timeout,r02a1-topology-reconcile
+smp=4
+timeout_s=90
+repeat=1
+backend=QEMU-TCG (Windows-native qemu-system-x86_64, -accel tcg -cpu max)
+host=Windows (git-bash); QEMU "C:\Program Files\qemu\qemu-system-x86_64.exe"
+firmware=target/ovmf/OVMF.fd (combined, -bios)
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 4 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:kernel/logs/r20-2/r01d-tlb-ack-timeout/esp -bios target/ovmf/OVMF.fd -display none
+iter1_exit_status=124
+iter1_timeout_status=timed_out (terminal KERNEL PANIC by contract; -no-shutdown kept QEMU alive until harness timeout)
+iter1_log_sha256=dcd29912862218b94b47d54a16a8c6fd92c3ce69df9a8f2bc7c8f0230b130d9a
