@@ -1,0 +1,67 @@
+PHASE 21.4b — documentation corrective (LOW): contract §5.1 missing
+lifecycle transitions + §3.2 scope-qualified heading
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ cf52cff4 (21.4a committed; corrective cycle
+in progress).
+
+FINDINGS (AUDIT-EXTERNAL-PHASE21-2026-09-13 §5, §1)
+====================================================
+F-21-3-1 (LOW): §5.1 did not document `Suspended -> Ready` via
+  `resume_thread` — it listed `Suspended` in the state set but only
+  documented the generic unblock `-> Ready`.
+F-21-3-2 (LOW): §5.1 did not document `BlockedOnException ->
+  {Inactive, Ready}` via `fault_reply_thread`.
+F-21-3-3 (LOW): §5.1 did not document `Faulted -> Inactive` (restart
+  policy, fault-reply action 0).
+R-21.1-3 (disposition note): §3.2 heading "Complete verified edge
+  table" asserted completeness beyond what is proven — the table is
+  complete within the audited host+TCG scope only; production-path
+  completeness under real multi-AP contention remains KVM-gated
+  (standing I.3B HOLD). Audit recommendation: qualify the heading or
+  add a scope note.
+
+CHANGES (docs/ring0/R0_10_CONCURRENCY_CONTRACT.md only)
+======================================================
+§5.1 — appended the audited transitions with code anchors:
+  - `Suspended -> Ready` via `resume_thread` (scheduler.rs:2678,
+    re-enqueue on `assigned_cpu` under CORE_QUEUES -> THREADS);
+    `Suspended` entry sites recorded (`suspend_thread` match,
+    scheduler.rs:2617-2644).
+  - `Faulted|BlockedOnException -> Inactive` via `fault_reply_thread`
+    action 0 (restart/park policy, scheduler.rs:3011; entry gate
+    :2998-2999).
+  - `Faulted|BlockedOnException -> Ready` via `fault_reply_thread`
+    actions 1-3 (resume/restart-entry/patch, scheduler.rs:3017/3048/
+    3097).
+§3.2 — heading now reads:
+  "Verified edge table — complete within the audited host+TCG surface;
+   production-path completeness remains KVM-gated under I.3B"
+
+VERIFICATION
+============
+- All cited anchors re-read against committed source @ cf52cff4:
+  `suspend_thread` :2595 (state match :2617-2644), `resume_thread`
+  :2655 (`state = Ready` :2678, push :2681), `fault_reply_thread`
+  :2973 (gate :2998-2999 accepts `Faulted|BlockedOnException`;
+  action 0 -> `Inactive` :3011; actions 1/2/3 -> `Ready`
+  :3017/3048/3097).
+- No host test consumes the contract text: grep over
+  kernel/tests/r01a-host/src confirms the only references to
+  R0_10_CONCURRENCY_CONTRACT.md are doc comments (lib.rs:194,
+  r21_2.rs:2); the order-monitor rank table is registered in code,
+  not parsed from the doc. The heading/§5.1 edits cannot regress a
+  pin.
+- Diff is confined to docs/ring0/R0_10_CONCURRENCY_CONTRACT.md; no
+  scheduler or formatting churn. `cargo fmt --all` not run (per
+  directive).
+
+SCOPE NOTES
+===========
+- Doc-only corrective group; no code behavior changed.
+- The §3.2 qualification is an honest scoping fix, not a contract
+  defect: edge completeness stays host+TCG-proven; multi-AP
+  production-path completeness remains KVM-gated under I.3B.
+- Ratified profile unchanged: at most four logical CPUs.

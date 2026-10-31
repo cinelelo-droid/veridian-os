@@ -1,0 +1,96 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: a3fac1a7 (corr merge: rev/w7-iommu-multi-device @ 61854fb1
+      + origin/wave1/integration @ 6e3c5cb4 incl. the w6-dbp chain;
+      merge base 82c18000)
+BRANCH: corr/w7-iommu-multi-device
+VERDICT: CLOSED — rev/w7-iommu-multi-device's SOUND 0c/0M/0m/4n all
+         four closed at production/evidence.
+         F-W7IMD-REV-1 (n): `narrow_shared_dma_claim`'s re-plant now
+         discriminates the same way the map-commit leg does — the
+         `match map_domain_iova(...)` arms `Err(PermissionDenied) =>
+         continue` (next member), any other Err breaks fail-closed
+         and Ok breaks on success. The blanket "any error tries the
+         next member" fall-through is gone — a widened/non-perms
+         refusal can no longer silently pin a narrower mapping on the
+         following member.
+         defect_n_w7imd_rev1_narrow_replant_discriminates_permission_denied
+         greens; corr pin f1_narrow_replant_discriminates_permission_denied
+         re-locks the match shape verbatim.
+         F-W7IMD-REV-2 (n): the cfg(test) door arm refuses records-first
+         on an over-bound set — `devices_in_iommu_domain(did)
+         .iter().flatten().count() > MAX_DMA_PROGRAMMED_DEVICES` =>
+         `InvalidState("bound device-set exceeds the program record
+         bound")` — before any record mutation. The `!packed_devices
+         .is_full()` silent-truncation gate is gone.
+         defect_n_w7imd_rev2_model_arm_refuses_over_bound_set greens;
+         corr pins f2_records_first_over_bound_refusal +
+         f2_table_full_set_mints_whole cover both bounds.
+         F-W7IMD-REV-3 (n): the model arm consults the anchor's own
+         membership before recording — `with_entry(cap.object_ref,
+         |e| e.iommu_domain == Some(did))` => on miss
+         `InvalidState("device is not attached to the window's bound
+         dma domain")`. The unconditional push is gone; an unstamped
+         or foreign-DID anchor cannot mint a program record it is not
+         a member of.
+         defect_n_w7imd_rev3_model_arm_checks_anchor_membership
+         greens; corr pins f3_unstamped_anchor_refuses +
+         f3_other_did_anchor_refuses_then_restamp drive both legs.
+         F-W7IMD-REV-4 (n): machine tie — `#[cfg(any(feature =
+         "virtio", test))] const _: () = assert!(crate::virtio::
+         handoff::MAX_VIRTIO_DEVICES <= MAX_DMA_PROGRAMMED_DEVICES)`
+         pins the program record bound to the device-table bound at
+         compile time; the comment-only duplication is gone.
+         defect_n_w7imd_rev4_record_bound_machine_tied greens; corr
+         pin f4_record_bound_machine_tied re-locks the assert.
+SCOPE: kernel/src/cap/space.rs (+28 LoC — re-plant match arms, model
+       arm anchor-consult + over-bound refusal, const-assert tie +
+       comment rewrite; kernel-internal, no wire drift),
+       docs/ring0/R0_14_TCB_STATEMENT.md (cap/ 16,380 + total 155,590
+       at corr-head live recount under Re-aim markers), pins
+       kernel/tests/r01a-host/src/r_corr_w7_iommu_multi_device.rs (10
+       tests) + sorted MODS/ROWS + END pub mod decl + kernel_loc tip
+       arm `155_590`, own-lane pin re-aims (rows 505 -> 510 in-place
+       cells; bind callsites + bind_perms arg), TRACK-U END row +
+       impl/rev Evidence amends, docs/reviews addendum + lane doc +
+       this sidecar.
+       Other lanes' census literals drift at this head —
+       integrator-owned expected-red, classified not chased.
+RE-AIM NOTE: the F-3 anchor-membership consult is real production
+       semantics now — the w6 sf-dma-program pin files (impl/rev/corr,
+       11 callsites) predate the membership stamp and model the OLD
+       unconditional-anchor arm: stamped_member(DEV_BDF) plants the
+       bound DID (3, matching their stamped() domain arm) the
+       production attach path guarantees. Same re-aim class as the
+       +bind_perms signature drift — fixtures honest to production.
+DISCLOSURE: GitHub Actions CI is dead (org billing) — local gates
+       are authoritative, verbatim tails below.
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+  test result: FAILED. 7184 passed; 309 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 8.95s
+  — all 309 failures are integrator-owned expected-red census/
+    bookkeeping drift on OTHER lanes' pins (merged-head recount cells
+    asserting pre-merge literals, TRACK-U row census, TEST_LOCK
+    poison cascades, pre-existing `dma_programmed_device:Option<u32>`
+    needle drift): ~87 PoisonError, ~84 TRACK-U census, ~120 kernel/src
+    recount/LoC literals, 2 w6-era source needles. Own-lane pins green:
+    r_w7_iommu_multi_device: 8/8 ok; r_rev_w7_iommu_multi_device: 8/8
+    ok incl. all 4 defect_* pins flipped green; r_corr_w7_iommu_multi_device:
+    10/10 ok once this sidecar lands (evidence pin reads it).
+    The w6 sf-dma-program family (impl 4 + rev 4 + corr 3) went red on
+    the F-3 anchor consult and was re-aimed per RE-AIM NOTE — all 11
+    back green.
+$ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ a7ef1647c8d7) (amendment-backed drift): 2
+  drifted row(s) covered by 2 new marker(s)
+  PASS: all 5 manifest-touching transition(s) since latest gated
+  manifest commit a7ef1647c8d7 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features virtio,iommu-program,r02b-i1-logical-topology
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+  (the SLPT-twin cfg leg + const-assert compile there)

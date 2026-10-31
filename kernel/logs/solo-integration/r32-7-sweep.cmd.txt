@@ -1,0 +1,83 @@
+timestamp=2026-09-21T04:13:00Z
+runner=phase32 doc/pin lane (p32/7-sweep) — step 32.7
+change=Carries + doc-tails sweep (the 31.9 analog — doc-only +
+  structural H pins; all surfaces settled by lanes 32.1–32.6):
+  (i) kernel/logs/r32-k/NOTES.md final form — verified complete as
+  32.5 left it (K-1..K-5 + 31-K1..31-K6 carries + A-29-1 traversal +
+  §9.5 pin + F-22-9 table + 32-K1..K-5 + runner block + both open
+  items; every leg K-pending-labeled). Appended only the missing
+  piece: the 31-rev n-31-1(i) dispatcher-side expectation (carries
+  section bullet, 32.7 absorb) + the header's verified-final mark.
+  (ii) Carries sweep — PLAN-PHASE32.md carries table: every open
+  finding row re-dispositioned at 32.7 — the K-legs carry (done 32.5,
+  re-verified), DQ-32-5's cap-chain walk (Phase-33/37 candidate
+  unchanged), the §6.5/s5.1-ir attach posture (unchanged — the
+  32.4/32.6 verdicts landed verbatim: `VirtioDevice entry not found`
+  upstream of §6.5), A-30-1 row 72 (parked — trigger unmet, box
+  unprovisioned), containment_confirmed (gained its missing
+  `**Left open**` mark — was unmarked), MSI/MSI-X + SharedFrame +
+  in-process models (36/39 unchanged), e1000 full-BAR + I/O BAR
+  (Phase-33 residuals), the older carries (F-22-12/F-22-1/G-19-1/
+  G-19-2b left open). NEW ROW: the 31-rev findings — majors +
+  m-31-3/4/5/8 closed at 31.10 (`bb58374`); m-31-7's diff3 marker
+  already dropped (`843bfe3`); m-31-6's raw-log convention confirmed
+  (kernel/logs/r32-{4,6}/ committed verbatim); n-31-1(i) absorbed
+  (r32-k); n-31-6 STORE_CHUNK left open (pre-existing, adjacent
+  surface). 14 rows, all marked.
+  (iii) Doc tails (status-tail appends only, no normative text) —
+  docs/ring0/RING0_ROADMAP.md gained the Phase-31 close-out row
+  (CLOSED — 31-rev REVISE + 31.10 corrective at bb58374/8fab519,
+  suite 1952/0/19) + the Phase-32 direction paragraph;
+  docs/ring0/HYPERVISOR_STATE.md gained the Phase-32 status note
+  naming vmm_smoke/src/pt/ with evidence classes honest (H/T landed,
+  K pending verbatim) — all SVM runtime rows stay "host-gated (K)"
+  verbatim; VMX rows unchanged.
+  (iv) kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md — R-LDD-5
+  bookkeeping status line appended: INV-PT-1 "vmm-enforced since
+  Phase 32" (bookkeep.rs gate, r32_3 H-pins, 32.4/32.6 T runs) + the
+  order clarification — P32-R5's DMA_UNMAP→GMEM_UNMAP→Frame-free is
+  the binding reading; the AD-3 prose order is descriptive (flagged
+  at 32.3, recorded in r32-k; normative text untouched).
+  (v) Config-write histogram committed — the artifact the plan names:
+  kernel/logs/r32-7/config-write-histogram.md (declared location — a
+  kernel/logs/ snapshot). The 7-class DropHistogram table, per-class
+  H-pinned counts from r32_3 (BadSize/Misaligned/OutOfRange/
+  BarPartial/AbsentBar/ReadOnly ×2/DoorRefused — every class
+  enumerable); the T column is an honest zero — no guest ran, and
+  the two refused probes in the r32-4/r32-6 logs are door-level
+  refusals on SYS_DEVICE_CFG, not DropClass events.
+  (vi) Hygiene absorbs (31-rev items naming Phase-32 surfaces,
+  per-file): n-31-1(i) → kernel/logs/r32-k/NOTES.md (the only
+  attention item naming a Phase-32 surface — the K-leg notes);
+  m-31-6 → confirmed satisfied by r32-4/r32-6 committed logs (no
+  edit needed); m-31-7 → already fixed at 843bfe3 (verified:
+  PLAN-PHASE31.md carries no `|||||||` marker).
+  Contradiction flagged (not fixed): the AD-3 R-LDD-5 prose order
+  ("IoMem/GMEM unmap → DMA unmap → Frame free") disagrees with
+  P32-R5's binding order (DMA_UNMAP→GMEM_UNMAP→Frame free) — the
+  status line records the ratified reading; normative text untouched.
+pins=kernel/tests/r01a-host/src/r32_7.rs — 8 structural pins
+  (r31_9/r32_5 pattern; read files, assert shapes, no behavior):
+  r32_k_final_form_complete_and_absorb_landed,
+  carries_sweep_leaves_no_row_without_a_marked_disposition,
+  carries_sweep_records_the_32_7_dispositions,
+  status_tails_record_phase_31_closure_and_phase_32_direction,
+  ad3_rldd5_status_line_appended_normative_untouched,
+  config_write_histogram_artifact_committed_and_enumerable,
+  hygiene_absorbs_landed_and_stale_text_gone,
+  plan_ledger_row_32_7_landed_at_end.
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm: EXIT:0
+  cargo test (r01a-host, /tmp, RUST_MIN_STACK=16777216):
+    2037 passed / 0 failed / 19 ignored (+19 doctests) —
+    baseline 2029/0/19, +8, none removed.
+  blk-conf host suite: untouched (no shared surface touched — the
+    gate does not apply to a doc-only + pin lane; recorded per lane
+    discipline).
+note=Doc-only + structural H sweep — no guest-visible behavior
+  changed. K legs stay K-pending (AMD nested-KVM box, user-owned);
+  TCG bound unchanged (DQ-29-1: no nrip-save under QEMU 6.2 TCG).
+  32-rev is the phase's exit gate.

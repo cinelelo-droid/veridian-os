@@ -1,0 +1,108 @@
+# ulib-r1-corr — the ulib-rev-1 corrective: REV-ULIB-1.md's findings
+# (0c/0M/1m/3n) dispositioned on corr/ulib-r1: the F-ULIB-REV-1-1 fix
+# (all six grown reply_recv copyout arms propagate
+# SYS_ERR_IPC_COPYOUT on write_recv_output Err) plus the
+# F-ULIB-REV-1-2..4 note dispositions (dead tx_migrating arm deleted;
+# dead non-CALL reply arm aligned to its CALL twin; Site-A
+# endpoint-gone leg normalized to u64::MAX).
+# Corrective lane: edits confined to the findings' surfaces —
+# kernel/src/syscall/mod.rs (the four dispositions + bound comments),
+# the recount waterfall (R0_14 hop (xxi) + §2 headline/§3 table +
+# the three inventory doc tails + r42_2/r42_6/r_boot_rev1/
+# r_mem_rev1 constants), new pins r_ulib_r1_corr.rs at lib.rs END,
+# re-aimed defect pins in r_ulib_rev1.rs + collateral in
+# r28_4.rs / r_ulib_corr.rs / r_ulib_audit1.rs
+# (`// Re-aim (ulib-r1-corr):` markers), this sidecar, and one
+# `| ulib-r1-corr |` row at the END of `## U-ledger`.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-2b6a6828689a48e1a07bade2beefbac4)
+BASE: hoplite/parion-f1e092d0 @ b5258dff
+BRANCH: corr/ulib-r1
+COMMITS: corr ulib-r1: ×1
+SCOPE: F-ULIB-REV-1-1 (minor → FIXED) — the six grown reply_recv
+       copyout arms (chained Ok arm, the resumed-pending arm, Site-A
+       Received + pending arms, Site-B Received + pending arms — the
+       arm census stays exactly six, verified no seventh) now
+       propagate the typed SYS_ERR_IPC_COPYOUT refusal on
+       write_recv_output Err exactly like the SYS_RECV siblings —
+       never a success word0 over an unwritten/stale RecvOutput. The
+       chained arm additionally hoists the committed peers'
+       bookkeeping (reply_owed = Some(next_idx) / unblock /
+       unblock_thread(tx_idx)) before the copyout — the sibling
+       order (SYS_RECV settles the sender before write_recv_output) —
+       so the refusal leg can't strand them. No
+       validate_optional_user_output was added: copy_to_user inside
+       write_recv_output validates the window internally, identical
+       to every sibling arm. F-ULIB-REV-1-2 (note → dispositioned by
+       deletion): the provably-dead tx_migrating arm (is_migrating
+       sets only on Ready threads; the picker refuses
+       `Ready && !is_migrating`, so BlockedOnReceive && is_migrating
+       cannot hold) is deleted outright — its pre-fix wake shape
+       (reply_owed restore + re-block + raw-rax resume with no
+       pending consume) is drift-bait; a ulib-r1-corr comment names
+       the bound at the site and the revalidate tuple collapses to
+       (tx_gen, tx_ok). F-ULIB-REV-1-3 (note → dispositioned by
+       alignment): the dead non-CALL reply arm now reads
+       tx_frame.r14 for the out-ptr and deposits cap_slots[0] in
+       r12 — textually identical to the CALL twin, so copying it
+       can't re-plant the stale shapes (rsi-as-out-ptr,
+       cptrs_ptr-echo-as-slot0); a bound comment names "all reply
+       targets are CALL-framed" and the deliverable narrowing
+       collapses to the uniform `f.r14 == 0 → min(1)` bound the
+       aligned shape licenses. F-ULIB-REV-1-4 (note → FIXED): the
+       Site-A endpoint-gone leg IS reachable (the endpoint can vanish
+       between the waiter wake and the pending consume) — it now
+       returns u64::MAX matching Site-B; the sole surviving
+       `None => read_volatile(&frame.rax)` leg is SYS_SEND's
+       pending_send_error fallback (a frame-completed delivery, not
+       endpoint-gone).
+METHOD: corr/ulib-r1 branched at hoplite/parion-f1e092d0 HEAD
+        b5258dff; anchors re-derived at the current tree before
+        editing; each Err leg gained `return SYS_ERR_IPC_COPYOUT;`
+        mirroring the SYS_RECV sibling shape; dead-arm dispositions
+        per the review's sanctioned options (delete the
+        migrating arm; align the non-CALL arm to the live twin);
+        defect pins re-aimed at equal-or-greater strength with
+        `// Re-aim (ulib-r1-corr):` markers; new pins
+        r_ulib_r1_corr.rs at lib.rs END assert the post-fix truth;
+        mechanical recount (per r42_6 convention: .rs files,
+        newline bytes, unsafe-fn/block/impl lines, asm! lines)
+        re-derived post-edit — 248/144,099/560/133 →
+        248/144,165/558/133 (`syscall/mod.rs` +66 net, −2 lexical
+        unsafe — the deleted arm's raw-rax resume + Site-A's raw-rax
+        endpoint-gone leg); host suite run from neutral cwd;
+        tools/check-abi-freeze.sh.
+PINS: +6 r_ulib_r1_corr — per-arm Err→propagate census (exactly six
+      `return SYS_ERR_IPC_COPYOUT` sites in the reply_recv region,
+      eight total incl. the two SYS_RECV legs), the arm census (six
+      `frame.r14` out-ptr reads — no seventh arm), the chained arm's
+      bookkeeping<copyout<word0 ordering, the tx_migrating deletion
+      (absence + bound comment + collapsed tuple), the non-CALL
+      alignment (stale rsi/r12-echo shapes absent; r14/cap_slots[0]
+      twins present; uniform narrowing), the Site-A/Site-B
+      endpoint-gone symmetry (both `u64::MAX`; sole raw-rax survivor
+      named), re-aim bookkeeping (markers in r_ulib_rev1 + r28_4 +
+      r_ulib_corr + r_ulib_audit1; dead defect asserts absent), and
+      ledger-row-at-END + sidecar fields. Re-aimed: r_ulib_rev1's
+      four finding tests (propagation census 6/8, arm absence +
+      bound comment, stale-field absence + twin-shape census 2/2,
+      asymmetry resolution 1→2 typed legs) + the narrowing text +
+      r28_4's flat_between anchor/count + r_ulib_corr's f.rsi assert
+      + r_ulib_audit1's narrowing contains + the four census pins
+      (r42_2, r42_6, r_boot_rev1, r_mem_rev1).
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+       --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/
+       Cargo.toml — verbatim:
+         test result: ok. 3624 passed; 0 failed; 19 ignored;
+         0 measured; 0 filtered out; finished in 2.56s
+       (up from the review lane's recorded suite via this lane's +6
+       r_ulib_r1_corr pins plus intervening re-aims; the
+       `| ulib-r1-corr |` row at END stays every predecessor
+       ledger_row_at_end pin GREEN — the successor-family whitelist
+       already admits `| ulib-`); tools/check-abi-freeze.sh —
+       verbatim:
+         PASS: frozen surface identical to committed manifest
+       (no repr(C) change — RecvOutput / cap-slot wire shapes
+       untouched; the fix is control-flow only).
+VERDICT: FIXED — 1m + 3n dispositioned; no wire change.

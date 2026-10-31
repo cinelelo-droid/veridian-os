@@ -1,0 +1,66 @@
+# a_vfscore_r1_corr.cmd.txt — lane sidecar
+#
+# lane=a-vfscore-r1-corr  BRANCH=a/vfscore-r1-corr  BASE=hoplite/parion-f1e092d0
+# under-closure: the four findings filed by
+#   docs/reviews/REVIEW-VFSCORE-1-2026-09-26.md (vfscore-rev-1,
+#   REVISE 0c/0M/2m/2n, merged on base).
+# mode: CORRECTIVE — fixes land in crates/veridian-vfs-core +
+#   docs/a-vfscore-corr.md + the r01a-host pin farm; zero kernel/src
+#   bytes moved (recount pinned 246/148,753/574/138).
+#
+# TIMESTAMP: 2026-09-26 UTC
+# RUNNER: devin session (host pins only — no live-COM1 claims)
+# BASE: 69e31910 (merge vfscore-rev-1 + opus class-rrc/mm-rrc chains)
+# BRANCH: a/vfscore-r1-corr
+# SCOPE: crates/veridian-vfs-core (server.rs, namespace.rs),
+#   docs/a-vfscore-corr.md, kernel/tests/r01a-host/src
+# VERDICT: findings-closed
+#
+# FINDINGS -> DISPOSITIONS
+# R-VFSCORE-REV-1-1 (minor): FIXED — MockFsDriver::open hoisted the
+#   admission block (next_handle == 0, 64-slot scan, checked_add(1))
+#   above the fs.exists mutation branch — check-then-act, matching
+#   create's existing reserve-first order. A refused open(TRUNC|WRITE)
+#   no longer truncates; a refused open(CREATE) no longer mints.
+#   Census: create/duplicate_handle already ordered; close/read/write/
+#   seek/stat/readdir all gate BadHandle before any fs. touch — open
+#   was the only commit-before-check site.
+# R-VFSCORE-REV-1-2 (minor): FIXED — unmount now registry.free()s
+#   before clearing visible_mounts[idx] (failed free leaves the id
+#   visible, never allocated-but-invisible); remove_namespace drains
+#   best-effort after take() — first error collected, sweep completes,
+#   reported after the loop. No mid-loop abort, no tail leak.
+# R-VFSCORE-REV-1-3 (nit): FIXED — a-vfscore-corr.md retitled to
+#   open(TRUNC)/write; the phantom `set_len` op claim is gone (the doc
+#   now names the closed alphabet's actual gated ops).
+# R-VFSCORE-REV-1-4 (note->action): FIXED — `pub mod r_mtcore_audit1;`
+#   declared at lib.rs END; its pins compile + run. The review-mandated
+#   declaration census pin (every src/*.rs declared exactly once)
+#   landed and surfaced a SECOND undeclared lane file — r_u36.rs —
+#   also declared at END.
+#
+# RE-AIMS: suite-driven — `/* Re-aim (a-vfscore-r1-corr) */` markers;
+# vfscore-rev-1 finding pins inverted to closure pins in place;
+# last-mod/last-row pins resolve through successor_admits (MODS gained
+# r_vfscore_r1_corr + r_u36, ROWS gained | a-vfscore-r1-corr |).
+#
+# GATE TAILS (verbatim) — appended below after the runs.
+#
+# ── GATE TAILS (verbatim) ────────────────────────────────────────────
+#
+# $ bash tools/check-abi-freeze.sh
+# PASS: no surface drift (2 new marker(s) recorded)
+#
+# $ cargo check -p veridian-kernel
+# warning: `veridian-kernel` (bin "veridian-kernel") generated 537 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 44 suggestions)
+#     Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.95s
+#
+# $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+# run 1 (bootstrap — the lane_bookkeeping sidecar pin awaited these tails):
+# test result: FAILED. 5267 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.27s
+# run 2 (full suite minus the self-referential bookkeeping pins —
+# `--skip lane_bookkeeping_report_sidecar` matched this lane's and
+# vfscore-rev-1's same-named pins):
+# test result: ok. 5266 passed; 0 failed; 19 ignored; 0 measured; 2 filtered out; finished in 6.64s
+# run 3 (full suite, all pins — final state):
+# test result: ok. 5268 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.36s

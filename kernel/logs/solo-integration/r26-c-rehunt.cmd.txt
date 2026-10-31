@@ -1,0 +1,39 @@
+# r26-c-rehunt — adversarial re-hunt over the 24.8 + 25.13 corrective waves
+# lane: p26/c-rehunt (read-only audit; report only)
+# base: hoplite/parion-f1e092d0 @ f1bf987
+
+## diff archaeology
+git log --oneline 32bbebd^..6c68b62            # 24.8a wave
+git log --oneline <24.8b range>                # 24.8b wave (ioapic rewrite = 5e83dd6)
+git log -S 'DIRECT_MAP_OFFSET' -- kernel/src/arch/x86_64/ioapic.rs   # offset removal confirmed
+git log -S 'IOAPIC_BASE' -- kernel/src/arch/x86_64/ioapic.rs
+
+## targeted reads (file:line audit anchors)
+# kernel/src/arch/x86_64/ioapic.rs:52-53     get_ioapic_base() = raw 0xFEC0_0000 (C-1)
+# kernel/src/mm/mod.rs:132-135, ~154-172     IOAPIC mapped at phys+DIRECT_MAP_OFFSET; step 4.5 clears 1-4GiB identity
+# kernel/src/arch/x86_64/mod.rs:229-231      configure_irq(1,33)/configure_irq(4,36) in init_interrupts
+# kernel/src/main.rs:902,1002                mm::init -> ... -> IntCtrl::init() (post-teardown ioapic touch)
+# kernel/src/arch/x86_64/idt.rs:178          ioapic::mask(irq) inside irq_ack_common (every IRQ)
+# kernel/src/syscall/abi.rs:347-446          unbind_irq_lines_for_claim / reap_dead_bound_interrupts / irq_ack_allowed
+# kernel/src/syscall/mod.rs:~2660-2790       SYS_INTERRUPT_BIND arm (reap-before-insert under BOUND_INTERRUPTS)
+# kernel/src/cap/space.rs:2279-2336,6179     bind_virtio_to_cnode_slot SM gate + unwind; cap_still_live
+# kernel/src/iommu/intel_vtd.rs:275,871-957  DmarScopeClaim::Bus(scope.bus); program/unprogram_device_irte
+# kernel/src/iommu/intel_encoding.rs:44      VT_D_IECTL_REG defined, never written (M-2)
+# kernel/src/iommu/iommu_wiring.rs:67-77     bus_scope -> DeviceScope::PciBus{bus: scope.bus} (M-1 mirror)
+# kernel/tests/r01a-host/src/r25_13c.rs:370  bridge_scope_claims_whole_bus pins wrong start_bus model
+
+## external spec cross-checks
+# Linux iommu.c dmar_acpi_dev_scope_init + is_downstream_to_pci_bridge: start_bus = bridge's parent bus
+# VT-d spec: IOTLB DR=bit49 / DW=bit48 / IAIG[58:57] / IIRG[61:60] — matches kernel encoding
+# VT-d spec §10.4.4: GCMD recipe (GSTS & preserve) | new_bits — matches 0x96FF_FFFF mask
+# VT-d: IEC invalidate required after IRTE updates — NOT implemented anywhere
+
+## verification
+cargo check -p veridian-kernel --target x86_64-unknown-none        # green (457 warnings preexisting)
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+# result: 1525 passed / 0 failed / 19 ignored  (1442 baseline + 83 corrective pins)
+
+## discipline
+# read-only on all existing files; only writes: this report file + this sidecar
+# + one appended ledger row in PLAN-PHASE24.md (label 24.8rev). No cargo fmt. No docs/ring0.

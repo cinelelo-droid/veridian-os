@@ -1,0 +1,134 @@
+r42-6-tails — phase 42.6 lane (p42/6-tails)
+
+timestamp=2026-09-23T03:55Z
+runner=devin (lane 42.6 — dispositions + hygiene (doc+H))
+base=hoplite/parion-f1e092d0 — branch cut @ 9495733d (HEAD at lane
+  start). In flight at branch state: a-g1-corr (assistant/,
+  userland_rt/ — A-G1-1..4's fixes land there; no a-g1-corr branch
+  exists at HEAD — recorded verbatim, never pre-staged) and G12
+  (userland_rt/, shell/, user/ask/, conformance/assist/ — the
+  toolcall/daemon-shape lane) — this lane touches none of their
+  never-touch sets.
+branch=p42/6-tails
+commits=phase42 42.6: (<=2 — see git log)
+
+scope_walked =
+  PLAN-PHASE42.md row 42.6 verbatim :106 + the rulings table + the
+    carries table :111+ (28 plan-time rows; +11 rows appended at this
+    sweep) + ## Ledger (completeness sweep; 42.6's row at END)
+  docs/ring0/R0_14_GATE_AUDIT.md — read (:178 m-38-2, :230, :244-245
+    A-42-1-1/A-42-1-2); NOT edited — the audit is a snapshot doc
+  docs/ring0/R0_14_TCB_STATEMENT.md — F-42-2-1: the PCI ECAM
+    whitelist entry amended in place (§4.1 cell + §4.3 disposition
+    record + §7 owner cell + the dated tail)
+  docs/ring0/R0_14_DIRECTION_1.X.md — §3 venue table + framing
+    (m-38-2 row added at 42.6 under a non-R0.* first-column id — the
+    name-diff pin preserved)
+  docs/ring0/RING0_ROADMAP.md — <!-- pending-signoff --> marker
+    appended; the R0.14 close-out row DRAFTED (lands only on the
+    architect's 42-rev sign-off — P42-R8/DQ-42-2); NO unearned
+    "R0.14 CLOSED" claim
+  docs/ring0/HARDWARE_SUPPORT_POLICY.md — Phase-42 boundary-record
+    tail (6 supported under-emulation / 15 gated / 6 refused —
+    R0_14_BOUNDARY_1.0.md cited)
+  docs/ring0/UNSAFE_INVENTORY.md + RING0_COMPONENT_INVENTORY.md +
+    KERNEL_INVARIANTS.md — 42.6 refresh rows; counts re-derived
+    machine-side at 9495733d with derivation commands recorded
+  docs/ring0/HYPERVISOR_STATE.md — 42.6 doc-status tail appended
+    (A-42-1-2's landed disposition — the :38-52 body matrix named
+    stale-with-named-tails verbatim)
+  docs/ring0/R0_14_BOUNDARY_1.0.md + RELEASE-1.0.md +
+    docs/audits/AUDIT-REPORT-ASSIST-TRACK-1.md — cited, never edited
+  kernel/tests/r01a-host/src/r42_6.rs — NEW, 10 structural pins
+  kernel/tests/r01a-host/src/lib.rs — + pub mod r42_6;
+
+lists_counts =
+  carries_table_data_rows=38 (27 plan-time tailed + 11 appended;
+    28 rows carry the literal tail — the appended "Audit §5 rows"
+    sweep row wears it verbatim as its own record)
+  plan_time_rows_marked=27/27 — every row carries
+    "(Re-dispositioned at 42.6 — ...)"
+  ledger_rows=42-plan + 42.1..42.5 all present (sweep complete;
+    no row missing); 42.6 appended at END
+  pins=r42_6 x10
+
+name_diff =
+  direction-note §3 vs audit §5 carried set — still empty (the
+  m-38-2 row's first col is "m-38-2", never R0.*; the audit's own
+  cell stays "open" at its snapshot HEAD; the audit doc untouched)
+
+gates_re-derived_at_HEAD=9495733d
+  suite: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    -> 2990 passed / 0 failed / 19 ignored + 19 doctests
+       (floor 2980 + r42_6 x10)
+  abi_freeze: tools/check-abi-freeze.sh -> PASS (exit 0)
+  cargo_checks: cargo check -p veridian-kernel --target
+    x86_64-unknown-none (default + --features iommu-program)
+    -> clean; cargo check -p veridian-shared -p init -p
+    libveridian -p vmm_smoke --target x86_64-unknown-none -> clean
+  counts (identical to the 42.2 TCB statement — zero drift):
+    find kernel/src -name '*.rs' | wc -l -> 248
+    cat $(find kernel/src -name '*.rs') | wc -l -> 140584
+    rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum -> 556 (47 files)
+    rg -c 'asm!' kernel/src -g '*.rs' | sum -> 132
+
+flags =
+  A-42-1-1 closed-landed 3e502970 (r21_2 re-arm fix — deterministic
+    n>=1, harness-only, zero kernel change)
+  A-42-1-2 landed — doc-status tail on HYPERVISOR_STATE.md (the
+    :38-52 body matrix stale-with-named-tails; the phase tails
+    carry current posture)
+  F-42-2-1 dispositioned — PCI ECAM whitelist entry amended in
+    place to "read + bounded-config-write leg (BDF-scoped, 4B,
+    gate-checked)" (the architect's call; never silently widened)
+  A-G1-1..4 owner a-g1-corr in flight — both legs verbatim
+    (client-side bounded-pull zero amendment + wire-level
+    armed-length as a direction-1.x amendment candidate);
+    A-G1-2 fix rides the lane / A-G1-3 oracle sanctioned /
+    A-G1-4 context-register residual
+  stage_span exact-fit headroom named carry — owner "the next
+    sizing event" (relocated window 3888..3947; fence 3947..4096)
+  TCG g11 staging bound named carry — owner "EVIDENCE_PASS-with-RESET
+    posture / future boxed silicon" (timeout_s=3600/7200 records)
+  ASCR witness residual context-register carry — "a provenance
+    witness, not a MAC" (forge requires owning sid + canonical name)
+  vbridge named carry — K-gap; VBRIDGE_ELF unbound; VB1 wire frozen
+  m-38-2 re-dispositioned carried-into-1.x — owner "the DDENV
+    amendment lane" (amendment-class on a frozen wire; direction
+    note §3 venue table, "added at 42.6's sweep")
+  U13 grep +N more recorded bound — scripted >16-match leg named
+  G12 in flight at branch state — never done
+  four silicon columns re-stated verbatim — DQ-RM-6 user-owned
+    logistics
+  TCG unmap->reclaim consumer LANDED 28af08bd (vmm_smoke
+    vblk_ev_unmap_reclaim; first in-tree SYS_VIRTIO_DMA_UNMAP
+    consumer); PI default-profile DEFERRED verbatim (owner the
+    architect); I.3B HOLD + R0.2B stay carried-into-1.x
+  RING0_ROADMAP R0.14 row withheld — pending-signoff marker only;
+    the row lands only on the architect's 42-rev sign-off; no
+    unearned close-out claim
+  nothing found unowned in the sweep — every open carry carried a
+    named owner/status verbatim; no unowned carry discovered
+
+deliverables =
+  PLAN-PHASE42.md — carries sweep (28 tails + 11 appended rows) +
+    the 42.6 ledger row at END
+  HYPERVISOR_STATE.md — 42.6 doc-status tail
+  R0_14_TCB_STATEMENT.md — §4.1 amended cell + §4.3 disposition
+    record + §7 owner cell + the dated tail
+  R0_14_DIRECTION_1.X.md — §3 m-38-2 row + framing line
+  RING0_ROADMAP.md — <!-- pending-signoff --> marker
+  HARDWARE_SUPPORT_POLICY.md — Phase-42 boundary-record tail
+  UNSAFE_INVENTORY.md + RING0_COMPONENT_INVENTORY.md +
+    KERNEL_INVARIANTS.md — 42.6 refresh rows
+  kernel/tests/r01a-host/src/r42_6.rs — 10 structural pins
+  this sidecar
+
+never_touched =
+  userland_rt/, shell/, user/ask/, conformance/assist/ (G12 sets)
+  assistant/, userland_rt/ (a-g1-corr sets)
+  crates/, kernel/src/ — zero code this lane (doc+H + pins only)
+  R0_14_GATE_AUDIT.md / R0_14_BOUNDARY_1.0.md / RELEASE-1.0.md —
+    snapshot docs, cited only
+  no cargo fmt --all; no PR — push; the architect merges

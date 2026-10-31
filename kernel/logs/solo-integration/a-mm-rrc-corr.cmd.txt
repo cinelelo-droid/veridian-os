@@ -1,0 +1,27 @@
+a-mm-rrc-corr — CORRECTIVE lane for docs/mm-rrc-rev-1.md (R-MM-RRC-1-1..4) on corr/mm-rrc cut from rev/mm-rrc @ a18de3e5.
+TIMESTAMP: 2026-09-26 (UTC)
+BRANCH: corr/mm-rrc
+SCOPE: production edits (vmm.rs leaf_differs A/D mask + rollback_mmio_installs full-rollback; ecam.rs end-to-end edit lock + Result-shaped door reads; pci/mod.rs EcamTransient split; capchain/space/boot_selftest/main callers); docs/a-mm-rrc-corr.md; r_mm_rrc_rev1 pins flipped to closure pins (// Re-aim (a-mm-rrc-corr)); ledger closure note + END row; this sidecar; equal-or-greater re-aims (/* Re-aim (a-mm-rrc-corr) */ markers).
+FIXES: 1-1 leaf_differs masks ACCESSED|DIRTY both sides; 1-2 PAGE_TABLE_EDIT_LOCK held end-to-end in map_ecam_page (VMM→EDIT, map_page order; lock-free IPI handler + bounded spin = no deadlock); 1-3 EcamOverflow vs EcamTransient split, transient never folds into absent (read_config_dump/door_msix_cap_offset return Result; Err(_) => continue zero-fill deleted); 1-4 rollback_mmio_installs unmaps [first, chunk_start) + batch[..n] on either Err arm — no partial install.
+PINS: r_mm_rrc_rev1 8 tests flipped to closure pins; re-aims: ~109 row-admission disjuncts + r_mm_rev1 closure needles + r_pci_audit1 A-4 + r_pci_rev1 + r36_4 + lib.rs PciError mirror + recount cells (r42_2/r42_6/r_mm_audit1/r_cnode_audit1/r_cnode_rev1/r_llm_*/r_plat_wire2_rev) + TCB statement §2/§3 (hop xli). Recount 246/148,430/574/138.
+
+GATES (verbatim tails):
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 4986 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in 3.83s
+(sole failure = own sidecar pin asserting this file's gate tails — filled by this run's verbatim tails; re-run below)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4987 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 537 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+$ cargo check -p veridian-kernel --features virtio
+warning: `veridian-kernel` (bin "veridian-kernel") generated 745 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+

@@ -1,0 +1,15 @@
+swe17(T9): SYS_REPLY_RECV ABI honesty + chained handoff fidelity
+
+- Reject SYS_REPLY_RECV calls with extra_words > 0 (reply extra words
+  are not supported in the ABI) and log a distinct line.
+- The chained handoff now reads the popped client's queued
+  tcb.ipc_message (words, cap_transfer and badge) under its THREADS
+  lock, deposits the transferred caps into the server's CSpace like
+  every other delivery path, copies the message to the server's
+  receive window, and closes the chain on deposit error.
+- Distinguish SYS_CALL from SYS_SEND clients in the chain: a SYS_CALL
+  client becomes the new reply target; a SYS_SEND client is unblocked.
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>
