@@ -1,0 +1,119 @@
+# r26-3-blk-ddenv — Phase 26.3 (virtio-blk driver DDENV consumption)
+# Base: origin/hoplite/parion-f1e092d0 (head 61906e3 at lane start —
+#   post-merge of 26.1 claim↔handoff join + 26.2 DRIVER_DOMAINS spec).
+# Branch: p26/i-blkddenv.
+# Inputs: PLAN-PHASE26.md (architect-ratified; P26-R1..R8, DQ-26-4
+#   resolved: delivery + CREATE evidence, ATTACH stays §5.1-gated) +
+#   the lane work order; tcg_driver/src/main.rs as the reference for
+#   the 24.8c entry-RDI prologue + corroborate_ddenv pattern.
+# Owned files: crates/virtio-blk-driver/src/main.rs, new test module
+#   kernel/tests/r01a-host/src/r26_3.rs, kernel/tests/r01a-host/src/lib.rs
+#   (module registration), PLAN-PHASE26.md ledger, this sidecar.
+# Not touched: init/ (26.2 spec landed), kernel/src/ (26.1 join landed),
+#   tcg_driver/ (26.4 lane), cap/space.rs, docs/ring0/.
+
+## Steps performed
+
+# 1. Branch
+git checkout -b p26/i-blkddenv origin/hoplite/parion-f1e092d0
+
+# 2. Entry-RDI capture (24.8c carry). The Rust `extern "C" fn _start`
+#    (which let the compiler infer the argument) is replaced by the
+#    tcg_driver prologue pattern: a global_asm! `_start` stores the raw
+#    rdi into `ENTRY_RDI` as its first instruction — before any Rust can
+#    clobber it — then jumps to `rust_entry`. The captured value is the
+#    register image the kernel seeded via SYS_TCB_CONFIGURE R9 →
+#    CpuContext.rdi, not an ABI argument.
+
+# 3. Both-doors corroboration. rust_entry reads `ENTRY_RDI` and
+#    `SYS_THREAD_ARG0` (`thread_arg0()`); the two doors must agree on
+#    `DDENV_MAP_VADDR` exactly. Serial verdict markers (greppable,
+#    [VBLK] prefix like [TCG-DRIVER]):
+#      [VBLK] VBLK_RDI_MATCH    rdi=arg0=0x7ffffd000000
+#      [VBLK] VBLK_RDI_MISMATCH rdi=.. arg0=..  → terminal FAIL park
+#    Divergence is a spawn-contract breach — it never falls back.
+
+# 4. DDENV consumption. `corroborate_ddenv(entry_rdi)` parses the block
+#    through the RDI-delivered address (the contract surface under
+#    evidence; arg0 is the read-back door MATCH already checked):
+#    header magic/version fail-closed, then resolve our own device
+#    entry by the 26.2 spec's identity tuple — namespace
+#    DEVICE_NS_PCI_BDF (0), record_id 0x1800 (PCI packing
+#    bus<<16|dev<<11|fn<<8 for 00:03.0), class DDENV_CLASS_GENERIC,
+#    class_tag 0x30 (DMAR_ENDPOINT_TYPE_TAG), access EXCLUSIVE. The
+#    resolved entry's `handle_slot`/`dma_authority_slot` are the ONLY
+#    cap source — `CHILD_CSPACE_VIRTIO_DEVICE_SLOT` (320) survives only
+#    on the legacy arms.
+#      [VBLK] VBLK_DDENV_CORROBORATED gen=N handle=65 dma_auth=64
+
+# 5. DQ-26-4 evidence leg (ratified: delivery + CREATE; attach gated).
+#    `dma_domain_create(dma_authority_slot, 0, handle_slot+1)` — the
+#    DmaDomain cap lands at the first slot past the claim window (66
+#    for this record). CREATE must succeed under TCG; ATTACH is
+#    §5.1-IR-gated and unreachable on the emulated intel-iommu
+#    (25.13b made the gate read live unit state; QEMU's unit cannot
+#    enable IR) — never attempted, boundary recorded by marker:
+#      [VBLK] VBLK_DMA_DOMAIN_CREATED id=N slot=66
+#      [VBLK] VBLK_DMA_DOMAIN_CREATE_FAILED err=0x..   (failure arm)
+#      [VBLK] VBLK_DMA_NO_SCOPE                       (no DMA scope)
+#      [VBLK] VBLK_ATTACH_GATED attach=never gate=s5.1-ir
+
+# 6. Legacy fallback (P26-R8's other profiles). The suppression is
+#    per-profile: a spec-less staging still spawns the ELF through
+#    `spawn_virtio_driver`, which uses the 5-arg `tcb_configure`
+#    (R9 = 0 → initial RDI = 0, pinned by r24_8c). Detection:
+#      entry_rdi == 0                      → VBLK_LEGACY_MODE no-rdi
+#      DDENV parse/resolve fails           → VBLK_DDENV_FAIL unresolved
+#                                           + VBLK_LEGACY_MODE ddenv-parse
+#    Both arms restore CHILD_CSPACE_VIRTIO_DEVICE_SLOT as cap_cptr —
+#    the SYS_VIRTIO_* protocol sequence is byte-identical after the
+#    slot-source swap (status chain → G3 dma_map → queue program →
+#    run() unchanged).
+
+## Verification
+
+# Crate target (both feature profiles):
+cargo check -p virtio-blk-driver --target x86_64-unknown-none
+cargo check -p virtio-blk-driver --features storage-d1 --target x86_64-unknown-none
+#   → clean; only pre-existing feature-gated dead_code warnings.
+
+# Kernel default + the P26-R6 milestone triple (composition gate):
+cargo check -p veridian-kernel --target x86_64-unknown-none
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+#   → clean (457 / 989 baseline warnings, all pre-existing).
+
+cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+    -p tcg_driver --target x86_64-unknown-none
+#   → clean.
+
+# Host suite (neutral cwd, stack bump):
+cd /tmp && RUST_MIN_STACK=16777216 \
+    cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+#   → 1548 passed / 0 failed / 19 ignored (+19 doctests).
+#   r26_3 contributes 7 pins: prologue store+sym, door corroboration,
+#   spec-identity resolve, slot-source selection (broker slot only on
+#   the two legacy arms), evidence-leg verbs (no dma_attach_device
+#   anywhere), marker ordering before virtio_get_status, frozen-schema
+#   field asserts.
+
+## Markers added (serial, [VBLK] prefix)
+
+#   VBLK_RDI_MATCH / VBLK_RDI_MISMATCH   — both-doors verdict
+#   VBLK_DDENV_CORROBORATED gen/handle/dma_auth — own entry resolved
+#   VBLK_DDENV_FAIL reason=unresolved    — block didn't carry our entry
+#   VBLK_LEGACY_MODE reason=no-rdi|ddenv-parse — legacy slot fallback
+#   VBLK_DMA_DOMAIN_CREATED id=N slot=66 / VBLK_DMA_DOMAIN_CREATE_FAILED
+#   VBLK_DMA_NO_SCOPE                    — record declares no DMA scope
+#   VBLK_ATTACH_GATED attach=never gate=s5.1-ir — the §5.1 boundary
+
+## STOPs / notes
+
+# - TCG evidence is NOT this lane's job (26.7 runs the milestone): the
+#   known upstream boot regression recorded in the 26.2 ledger row
+#   (wedge before init in every profile — install_from_madt stall /
+#   ioapic DIRECT_MAP #PF) is unchanged and untouched here.
+# - The DMA evidence leg only runs on the corroborated arm; under
+#   legacy spawns no Authority cap exists and none is exercised.
+# - storage-d1 feature keeps working: the door/DDENV preamble is
+#   feature-agnostic; the [D1]/[D3] evidence path is unchanged.

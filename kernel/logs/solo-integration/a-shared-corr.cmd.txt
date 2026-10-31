@@ -1,0 +1,84 @@
+# a-shared-corr — the audit-shared-1 corrective: F-SHARED-1-1..8.
+# Corrective lane — fixes land in shared/ + the four pull sites +
+# kernel/src syscall/mod.rs (the sanctioned F-SHARED-1-2 refusal arm
+# only), pins + re-aims at equal-or-greater, ledger row, this sidecar.
+# Zero wire-shape changes: the band move changes CLASSIFICATION, not
+# bytes on the wire (SYS_ERR_IPC_CANCELLED was always minted; it now
+# classifies Lapsed like the rest of the armed alphabet).
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-509d88b9d4024dea804abb43c0e07e08)
+BASE: hoplite/parion-f1e092d0 @ c0c3b1fd (merged tip; anchors re-derived at tip)
+BRANCH: corr/shared-1
+COMMITS: shared corr: ×8
+SCOPE: shared/src/{syscall_abi.rs, console_contract.rs, boot_info.rs,
+       ddenv.rs, assist_contract.rs}; kernel/src/syscall/mod.rs
+       (ONE refusal arm — F-SHARED-1-2 only); userland_rt/src/lib.rs
+       (two pull classifiers + import); vfs_server/src/main.rs
+       (drain terminator + import); conformance/fuzz/src/harness/
+       d3_wire.rs (classify leg); docs/ring0/{ABI-FREEZE-1.0.md,
+       R0_14_TCB_STATEMENT.md, R0_E1_RING3_ABI_CONTRACT.md};
+       conformance/abi-freeze-1.0.manifest.txt (regenerated);
+       kernel/tests/r01a-host (r_shared_corr.rs + re-aims);
+       TRACK-U-NATIVE-USERLAND.md ## U-ledger.
+
+VERDICT: fixes-landed — F-SHARED-1-1..8 closed, all re-aimed
+  equal-or-greater. The one kernel/src edit is the sanctioned
+  reserved-door arm; every other change is shared/, the four pull
+  sites, pins, docs, or bookkeeping.
+
+GATES RUN (verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    → test result: ok. 4476 passed; 0 failed; 19 ignored
+    (baseline 4463 + r_shared_corr 13; see TAIL below)
+  bash tools/check-abi-freeze.sh
+    → PASS: frozen surface identical to committed manifest
+    (amendment row a-shared-corr recorded in [amendments]; dispatch
+    census 80 members / 76 arms / reserved 72,78,79 → MAX-6)
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    → clean (zero errors)
+  cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features pci-program
+    → clean (zero errors)
+  cargo check -p veridian-shared / userland_rt / vfs_server /
+    conformance-fuzz (from /tmp, --manifest-path per crate)
+    → clean (zero errors)
+
+GATE TAIL (host suite, verbatim):
+  test result: ok. 4476 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 2.91s
+
+GATE TAIL (abi freeze, verbatim):
+  PASS: conformance/abi-freeze-1.0.manifest.txt is identical to the
+  frozen extraction of the current sources (members = 80, arms = 76)
+
+PINS: kernel/tests/r01a-host/src/r_shared_corr.rs (13 #[test]s at
+  lib.rs END): (i) floor-alphabet census — every armed SYS_ERR_* ≥
+  LAPSE_BAND_FLOOR, count-locked at 19, floor == alphabet minimum,
+  deliberate non-SYS_ERR_* name so refusal censuses never count it;
+  (ii) the four pull-site needles verbatim + emit census; (iii)
+  reserved-door arm parity + freeze amendment row; (iv) console band
+  truth + disjointness; (v) CSPACE_* literal-equal aliases; (vi)
+  BootInfo doc-line cite; (vii) ddenv clamps incl. published counts;
+  (viii) saturating slot edge probe; (ix) negotiate min-validation
+  both arms; (x) ledger END + sidecar fields + report cells; (xi)
+  own-mod LAST; (xii) re-aim census; (xiii) recount 246/147,636/570/135.
+
+RE-AIMS (equal-or-greater, `// Re-aim (a-shared-corr):` markers):
+  15 SUCCESSORS unions +1 each (declared sizes bumped); 16 last-mod
+  disjunctions; last-row admissions r_g18, r_g18_rev1, r_g19, r_g20,
+  r_llm_corr1, r_llm_r1_corr, r_llm_r1_rev, r_llm_r2_corr, r_llm_rev1,
+  r_s_audit2, r_u27, r40_wfix (`| a-` prefix), r_shared_audit1;
+  audit's own pins flipped post-fix (floor→LAPSE_BAND_FLOOR + 4-site
+  needles, negotiate (0,*)→None, ddenv post-fix, 0x43→0x4A, reserved
+  77→80-arm census, shared census 219 — see (xii) comment for the
+  −1 wrap fallout); r_d3_corr/r_d3_audit1/r28_8/r_g_rev4 band
+  needles → is_lapse_word; r40_1 77→80 members + arm parity;
+  r40_2 77→80 doc needle; r40_4 manifest 77/75→80/76; r40_3 census
+  comment; r34_4 CSPACE literal → alias + value asserts;
+  r_urt_audit1 URT_LIB 682→685; r_llm_r1_rev/r_llm_r2_corr size
+  tables post-fix; r_g20 last-mod/last-row/own-row census; union-size
+  mirror literals +1 (pw2 + r_llm_corr1/r_g18_r1_corr/r_g19/r_g20);
+  recount cells 147,624→147,636 (54 files) + R0_14 doc syscall row
+  8,968→8,980 / total +12.

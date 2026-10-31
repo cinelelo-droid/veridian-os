@@ -1,0 +1,22 @@
+timestamp=2026-09-05T19:26:19+01:00
+runner=devin-solo-integration
+tool=tools/test-verify-r02bi3ar2-log.sh
+OK  success smp4
+OK  wrong expected mask
+OK  missing mask
+OK  contradictory mask
+OK  partial mask token
+OK  timeout then accepted Online
+OK  timeout then rejection only (Success)
+OK  timeout then rejection only (PostInitTerminal)
+OK  authorization without commit
+OK  commit without authorization
+OK  effect before authorization
+OK  premature next AP
+OK  stale epoch
+OK  terminal overwritten
+OK  terminal overwritten (PostInitTerminal auth present)
+OK  expectation text mistaken for evidence
+
+verifier self-tests: 16 passed, 0 failed
+exit_status=0

@@ -1,0 +1,56 @@
+TIMESTAMP: 2026-09-27T21:55:00Z
+BASE: hoplite/parion-f1e092d0 @ c62f3172
+BRANCH: rev/registry-tidpin-1
+VERDICT: REVISE — 0c/0M/2m/4n. Mechanism verified clean (gate
+ordering, decode fail-closed matrix, tombstone member rule, tid
+monotonicity, wire compat, both census claims); two minors are
+doc-truth defects in docs/tracku/REGISTRY-TIDPIN.md (missed
+toolcall exec_lookup resolve path M-RT-1; inverted squatter
+framing M-RT-2). Review lane — read-only on production files.
+Re-aims marked Re-aim (registry-tidpin-rev-1)
+GATES:
+
+1) cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+     cargo test --manifest-path \
+     /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+     --lib
+
+   test result: ok. 6193 passed; 0 failed; 19 ignored; 0 measured;
+   0 filtered out; finished in 6.01s
+
+   (first pass 6191 passed / 2 failed — both in this lane's new pin
+   file: a NOT_FOUND needle typo (`;` for the source's `,` after
+   `status = 1`) and the deliverables pin firing before the sidecar
+   existed — re-derived in place, no other lane's pins touched;
+   final pass clean, zero `||` disjuncts added.)
+
+2) bash tools/check-abi-freeze.sh
+
+   PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3
+   drifted row(s) covered by 1 new marker(s)
+   PASS: no manifest-touching commits since latest gated manifest
+   commit 7365f223f5b1 — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen
+   provenance verified)
+
+3) cargo check -p veridian-kernel --target x86_64-unknown-none
+   (+ --features virtio, --features bringup-self-tests,
+     --features iommu-program)
+
+   all four: Finished `dev` profile [unoptimized + debuginfo]
+   target(s) — clean (pre-existing future-incompat warnings only)
+
+   cargo check -p veridian-shared -p shell -p userland_rt \
+     -p assistant -p init -p registry -p bootcheck \
+     --target x86_64-unknown-none
+
+   Finished `dev` profile — clean (pre-existing warnings only)
+
+4) crate tests (cd /tmp, same env):
+   crates/veridian-vfs-core      — test result: ok. 1191 passed
+                                   (+1 aux suite pass)
+   crates/microtensor-core       — test result: ok. 63 passed
+   crates/microtensor-kv-cache   — test result: ok. 15 passed
+
+   all clean.

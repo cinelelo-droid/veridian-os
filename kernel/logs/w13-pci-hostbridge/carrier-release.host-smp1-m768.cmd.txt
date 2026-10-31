@@ -1,0 +1,38 @@
+# Regenerated run record -- corr-w13-pci-hostbridge (rev F-1 rng arm
+# changes the census, so the canonical artifact is regenerated
+# honestly rather than doctored). All fields derive from the live
+# run or the committed artifact itself; nothing is back-filled.
+timestamp=2026-10-01 -- bound: wall-clock start not recorded by the
+#   harness; the artifact's mtime (12:25 UTC) is the run's end bound
+mode=linux-guest-carrier
+command=tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --release --run-root /tmp/corr-w13phb-carrier --log kernel/logs/w13-pci-hostbridge/carrier-release.host-smp1-m768.log
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=300
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+payload=target/linux-guest/{bzImage,initramfs.cpio} built this lane via
+#   tools/linux-guest/build.sh (buildroot=2026.08 kernel=7.1.13
+#   sha256=87aaca4164ea9d5c8085854953018263f7963f07c22e73a2a2185cc98c581c34)
+#   -- the prior artifact's payload predates the box; rebuilt honestly
+#   rather than inherited.
+log_sha256_16=4bb62d9fe1ef66f4
+log_lines=182386
+# Honest drift vs the impl-lane artifact this replaces:
+#   * the guest payload is a fresh buildroot 2026.08 / kernel 7.1.13
+#     (the box had NO surviving payload anywhere), so every log line
+#     position shifts -- device-present prints :5253-5255 -> :12218-12220,
+#     type-1 acceptance :112456 -> :114990.
+#   * rng=5 now non-zero: the dev-4 arm serves 5 CFC data cycles.
+#   * all counters rescaled by the longer leg (cf8_wr=87, cfc_rd=84,
+#     hb=9, blk=6, net=5, absent=59, dis=0, mal=0, ro=0) -- the leg was
+#     cut at 300s inside the w9 halt diagnostics, so `w4 run done`
+#     never prints; the mid-run census at :182361 is the artifact's
+#     only `w13 pci done` site.
+#   * `pci 0000:` / `PCI: Fatal` / `System does not support PCI` /
+#     `No config space access`: 0 hits log-wide, as before.
+# The rev lane's frozen log pins that assert the old verbatim surface
+# flip red on this regeneration -- expected-red, listed in the corr
+# doc and the solo sidecar, never chased.

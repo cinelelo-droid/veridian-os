@@ -1,0 +1,95 @@
+timestamp_start=2026-09-21T23:53:04+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+init_features=pt
+intremap=1
+iommu_device=intel-iommu,intremap=on
+smp=1
+timeout_s=240
+repeat=3
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu qemu64,+svm,+npt, q35, intel-iommu intremap=1, e1000e@00:02.0, virtio-blk-pci@00:03.0 iommu_platform)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 23:53:04 up  1:45,  0 users,  load average: 1.24, 1.42, 1.24
+command=qemu-system-x86_64 -accel tcg -cpu qemu64,+svm,+npt -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -netdev user,id=n0 -device e1000e,netdev=n0,addr=2.0 -drive file=kernel/logs/r36-3/pt/intremap-1/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on,addr=3.0 -drive format=raw,file=fat:rw:kernel/logs/r36-3/pt/intremap-1/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r36-3/pt/intremap-1/ovmf/OVMF_VARS-r36-3.fd -display none
+note=TCG serial-marker evidence for 36.3 (plan row 36.3 — A-36-2 kernel side, ABI row 77 SYS_INTERRUPT_MSI_BIND): the msi leg runs post-teardown pre-choreo and binds on the claim handles — e1000's tagged-inert handle (record declares PciMsi via the DMAR join) and under ptvblk the vblk working handle's table_index=1. Under intremap=0 the door's named refusal is verbatim ('pt msi e1000 refused rc=0xffffffffffffffef' = SYS_ERR_MSI_IR_ABSENT; P36-R3: never a compat-format fallback; zero 'IRTE authored' journals for the run). Under intremap=1 the mint lands: '[IOMMU][VT-d] IRTE authored bdf=… sid=… index=… vector=0x98 table=…' (kernel-owned band per DQ-36-4(a), sid-indexed parked entries untouched) → 'pt msi e1000 bound addr=… data=0' (remappable format) → 'ack re-armed' (SYS_IRQ_ACK = re-arm of the binding) → 'dup refused' ((claim,index) dedupe) → choreo close 'pt msi observed badges=…' + 'pt msi cap dead=1'. ptvblk adds the DQ-36-7(a) stretch: 'pt msi vblk bound' → 'msix table[1] wrote … readback=…' (authored remappable pair into the real MSI-X entry via the claim's IoMem) → 'doorbell' → the bound notification badge observed in i2d_seen or the floor verbatim (MSI-X enable/function-mask unreachable — above the cfg door's PCI_COMMAND reach; non-firing is the committed shape, delivery is the stretch, never fabricated). Under pt the vblk legs never fire — zero 'pt msi vblk' lines; every other chain byte-identical.
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_VMM_ddenv_verbatim=[vmm_smoke] pt ddenv corroborated dev=0x1000 gen=2 mmio=68 40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000 44@0xc10a4000 45@0xc10a5000 46@0xc10a6000 47@0xc10a7000 48@0xc10a8000 49@0xc10a9000 50@0xc10aa000 51@0xc10ab000 52@0xc10ac000 53@0xc10ad000 54@0xc10ae000 55@0xc10af000 56@0xc10b0000 57@0xc10b1000 58@0xc10b2000 59@0xc10b3000 60@0xc10b4000 61@0xc10b5000 62@0xc10b6000 63@0xc10b7000 64@0xc10b8000 65@0xc10b9000 66@0xc10ba000 67@0xc10bb000 68@0xc10bc000 69@0xc10bd000 70@0xc10be000 71@0xc10bf000 72@0xc1080000 73@0xc1081000 74@0xc1082000 75@0xc1083000 76@0xc1084000 77@0xc1085000 78@0xc1086000 79@0xc1087000 80@0xc1088000 81@0xc1089000 82@0xc108a000 83@0xc108b000 84@0xc108c000 85@0xc108d000 86@0xc108e000 87@0xc108f000 88@0xc1090000 89@0xc1091000 90@0xc1092000 91@0xc1093000 92@0xc1094000 93@0xc1095000 94@0xc1096000 95@0xc1097000 96@0xc1098000 97@0xc1099000 98@0xc109a000 99@0xc109b000 100@0xc109c000 101@0xc109d000 102@0xc109e000 103@0xc109f000 104@0xc10c0000 105@0xc10c1000 106@0xc10c2000 107@0xc10c3000 irq=11@108 dma@109 handle@110
+iter1_P33CHAIN_00:02.0_verdict=[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+iter1_P33CHAIN_00:03.0_verdict=[P33-CHAIN] probe 0000:00:03.0 verdict=RootComplexIntegrated
+iter1_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+iter1_attach_verbatim=[vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+iter1_p35_evidence=281:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf06000
+iter1_p35_evidence=282:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 aw=1 slpt=0xbf0a000 ce@0xbf05180
+iter1_msi_evidence=522:[vmm_smoke] pt msi e1000 bound addr=0xfee01ff0 data=0x0
+iter1_msi_evidence=524:[vmm_smoke] pt msi e1000 ack re-armed
+iter1_msi_evidence=526:[vmm_smoke] pt msi e1000 dup refused rc=0xfffffffffffffff0
+iter1_msi_evidence=537:[vmm_smoke] pt msi observed badges=0x0
+iter1_msi_evidence=539:[vmm_smoke] pt msi cap dead=1
+iter1_msi_evidence=521:[SYSCALL] SYS_INTERRUPT_MSI_BIND: bdf=0000:00:02.0 index=0 irte=255 vector=0x98 addr=0xfee01ff0
+iter1_msi_evidence=525:[SYSCALL] SYS_INTERRUPT_MSI_BIND: Invalid("MSI table index is already bound under this claim")
+iter1_msi_evidence=520:[IOMMU][VT-d] IRTE authored bdf=0000:00:02.0 sid=0x10 index=255 vector=0x98 table=0xbf06000
+iter1_msi_evidence=523:[SYSCALL] SYS_IRQ_ACK: MSI vector 152 re-armed (binding live)
+iter1_msi_evidence=523:[SYSCALL] SYS_IRQ_ACK: MSI vector 152 re-armed (binding live)
+iter1_msi_evidence=524:[vmm_smoke] pt msi e1000 ack re-armed
+iter1_p34_release_count=0
+iter1_p35_drain_count=0
+iter1_p35_quiesce_count=0
+iter1_irte_authored_count=1
+iter1_marker_chains=present_in_order
+iter1_log_sha256=a25f897fb1f29e2ce5944dd186de2f093baa1f207106b326578e7703786b5439
+iter2_exit_status=124
+iter2_timeout_status=timed_out
+iter2_VMM_ddenv_verbatim=[vmm_smoke] pt ddenv corroborated dev=0x1000 gen=2 mmio=68 40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000 44@0xc10a4000 45@0xc10a5000 46@0xc10a6000 47@0xc10a7000 48@0xc10a8000 49@0xc10a9000 50@0xc10aa000 51@0xc10ab000 52@0xc10ac000 53@0xc10ad000 54@0xc10ae000 55@0xc10af000 56@0xc10b0000 57@0xc10b1000 58@0xc10b2000 59@0xc10b3000 60@0xc10b4000 61@0xc10b5000 62@0xc10b6000 63@0xc10b7000 64@0xc10b8000 65@0xc10b9000 66@0xc10ba000 67@0xc10bb000 68@0xc10bc000 69@0xc10bd000 70@0xc10be000 71@0xc10bf000 72@0xc1080000 73@0xc1081000 74@0xc1082000 75@0xc1083000 76@0xc1084000 77@0xc1085000 78@0xc1086000 79@0xc1087000 80@0xc1088000 81@0xc1089000 82@0xc108a000 83@0xc108b000 84@0xc108c000 85@0xc108d000 86@0xc108e000 87@0xc108f000 88@0xc1090000 89@0xc1091000 90@0xc1092000 91@0xc1093000 92@0xc1094000 93@0xc1095000 94@0xc1096000 95@0xc1097000 96@0xc1098000 97@0xc1099000 98@0xc109a000 99@0xc109b000 100@0xc109c000 101@0xc109d000 102@0xc109e000 103@0xc109f000 104@0xc10c0000 105@0xc10c1000 106@0xc10c2000 107@0xc10c3000 irq=11@108 dma@109 handle@110
+iter2_P33CHAIN_00:02.0_verdict=[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+iter2_P33CHAIN_00:03.0_verdict=[P33-CHAIN] probe 0000:00:03.0 verdict=RootComplexIntegrated
+iter2_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+iter2_attach_verbatim=[vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+iter2_p35_evidence=281:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf06000
+iter2_p35_evidence=282:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 aw=1 slpt=0xbf0a000 ce@0xbf05180
+iter2_msi_evidence=522:[vmm_smoke] pt msi e1000 bound addr=0xfee01ff0 data=0x0
+iter2_msi_evidence=524:[vmm_smoke] pt msi e1000 ack re-armed
+iter2_msi_evidence=526:[vmm_smoke] pt msi e1000 dup refused rc=0xfffffffffffffff0
+iter2_msi_evidence=537:[vmm_smoke] pt msi observed badges=0x0
+iter2_msi_evidence=539:[vmm_smoke] pt msi cap dead=1
+iter2_msi_evidence=521:[SYSCALL] SYS_INTERRUPT_MSI_BIND: bdf=0000:00:02.0 index=0 irte=255 vector=0x98 addr=0xfee01ff0
+iter2_msi_evidence=525:[SYSCALL] SYS_INTERRUPT_MSI_BIND: Invalid("MSI table index is already bound under this claim")
+iter2_msi_evidence=520:[IOMMU][VT-d] IRTE authored bdf=0000:00:02.0 sid=0x10 index=255 vector=0x98 table=0xbf06000
+iter2_msi_evidence=523:[SYSCALL] SYS_IRQ_ACK: MSI vector 152 re-armed (binding live)
+iter2_msi_evidence=523:[SYSCALL] SYS_IRQ_ACK: MSI vector 152 re-armed (binding live)
+iter2_msi_evidence=524:[vmm_smoke] pt msi e1000 ack re-armed
+iter2_p34_release_count=0
+iter2_p35_drain_count=0
+iter2_p35_quiesce_count=0
+iter2_irte_authored_count=1
+iter2_marker_chains=present_in_order
+iter2_log_sha256=169a1451f8fc0b51535efcba70a359d8641fff6313c6ce0efb67e8930b896497
+iter3_exit_status=124
+iter3_timeout_status=timed_out
+iter3_VMM_ddenv_verbatim=[vmm_smoke] pt ddenv corroborated dev=0x1000 gen=2 mmio=68 40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000 44@0xc10a4000 45@0xc10a5000 46@0xc10a6000 47@0xc10a7000 48@0xc10a8000 49@0xc10a9000 50@0xc10aa000 51@0xc10ab000 52@0xc10ac000 53@0xc10ad000 54@0xc10ae000 55@0xc10af000 56@0xc10b0000 57@0xc10b1000 58@0xc10b2000 59@0xc10b3000 60@0xc10b4000 61@0xc10b5000 62@0xc10b6000 63@0xc10b7000 64@0xc10b8000 65@0xc10b9000 66@0xc10ba000 67@0xc10bb000 68@0xc10bc000 69@0xc10bd000 70@0xc10be000 71@0xc10bf000 72@0xc1080000 73@0xc1081000 74@0xc1082000 75@0xc1083000 76@0xc1084000 77@0xc1085000 78@0xc1086000 79@0xc1087000 80@0xc1088000 81@0xc1089000 82@0xc108a000 83@0xc108b000 84@0xc108c000 85@0xc108d000 86@0xc108e000 87@0xc108f000 88@0xc1090000 89@0xc1091000 90@0xc1092000 91@0xc1093000 92@0xc1094000 93@0xc1095000 94@0xc1096000 95@0xc1097000 96@0xc1098000 97@0xc1099000 98@0xc109a000 99@0xc109b000 100@0xc109c000 101@0xc109d000 102@0xc109e000 103@0xc109f000 104@0xc10c0000 105@0xc10c1000 106@0xc10c2000 107@0xc10c3000 irq=11@108 dma@109 handle@110
+iter3_P33CHAIN_00:02.0_verdict=[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+iter3_P33CHAIN_00:03.0_verdict=[P33-CHAIN] probe 0000:00:03.0 verdict=RootComplexIntegrated
+iter3_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+iter3_attach_verbatim=[vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+iter3_p35_evidence=281:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf06000
+iter3_p35_evidence=282:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 aw=1 slpt=0xbf0a000 ce@0xbf05180
+iter3_msi_evidence=522:[vmm_smoke] pt msi e1000 bound addr=0xfee01ff0 data=0x0
+iter3_msi_evidence=524:[vmm_smoke] pt msi e1000 ack re-armed
+iter3_msi_evidence=526:[vmm_smoke] pt msi e1000 dup refused rc=0xfffffffffffffff0
+iter3_msi_evidence=537:[vmm_smoke] pt msi observed badges=0x0
+iter3_msi_evidence=539:[vmm_smoke] pt msi cap dead=1
+iter3_msi_evidence=521:[SYSCALL] SYS_INTERRUPT_MSI_BIND: bdf=0000:00:02.0 index=0 irte=255 vector=0x98 addr=0xfee01ff0
+iter3_msi_evidence=525:[SYSCALL] SYS_INTERRUPT_MSI_BIND: Invalid("MSI table index is already bound under this claim")
+iter3_msi_evidence=520:[IOMMU][VT-d] IRTE authored bdf=0000:00:02.0 sid=0x10 index=255 vector=0x98 table=0xbf06000
+iter3_msi_evidence=523:[SYSCALL] SYS_IRQ_ACK: MSI vector 152 re-armed (binding live)
+iter3_msi_evidence=523:[SYSCALL] SYS_IRQ_ACK: MSI vector 152 re-armed (binding live)
+iter3_msi_evidence=524:[vmm_smoke] pt msi e1000 ack re-armed
+iter3_p34_release_count=0
+iter3_p35_drain_count=0
+iter3_p35_quiesce_count=0
+iter3_irte_authored_count=1
+iter3_marker_chains=present_in_order
+iter3_log_sha256=1deb108957e1750dafaceb3a20b68e987d6b1af167f3071d6f17aa41a190b40e
+timestamp_end=2026-09-22T00:05:04+00:00
+exit_status=0

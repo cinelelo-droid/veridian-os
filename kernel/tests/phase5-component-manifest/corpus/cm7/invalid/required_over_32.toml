@@ -1,0 +1,9 @@
+manifest_version = "3.0"
+component_id = "org.example.cm7.invalid"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+required_dependencies = ["service:org.example.cm7.r00", "service:org.example.cm7.r01", "service:org.example.cm7.r02", "service:org.example.cm7.r03", "service:org.example.cm7.r04", "service:org.example.cm7.r05", "service:org.example.cm7.r06", "service:org.example.cm7.r07", "service:org.example.cm7.r08", "service:org.example.cm7.r09", "service:org.example.cm7.r10", "service:org.example.cm7.r11", "service:org.example.cm7.r12", "service:org.example.cm7.r13", "service:org.example.cm7.r14", "service:org.example.cm7.r15", "service:org.example.cm7.r16", "service:org.example.cm7.r17", "service:org.example.cm7.r18", "service:org.example.cm7.r19", "service:org.example.cm7.r20", "service:org.example.cm7.r21", "service:org.example.cm7.r22", "service:org.example.cm7.r23", "service:org.example.cm7.r24", "service:org.example.cm7.r25", "service:org.example.cm7.r26", "service:org.example.cm7.r27", "service:org.example.cm7.r28", "service:org.example.cm7.r29", "service:org.example.cm7.r30", "service:org.example.cm7.r31", "service:org.example.cm7.r32"]
+[entrypoint]
+kind = "native_symbol"
+target = "cm7_entry"

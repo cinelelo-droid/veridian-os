@@ -1,0 +1,52 @@
+track-u-rev2 — internal adversarial + fidelity review of merged U6 (5168b1c),
+U7 (b3db29a), U8 (36539c7). Review lane: report, never fix. Branch
+track-u/rev2, base hoplite/parion-f1e092d0 @ 8e8ae9f9 (pulled).
+
+Surface read in full:
+  shared/src/d3_contract.rs, shared/src/d3_session.rs,
+  shared/src/spawn_contract.rs, shared/src/slot_layout.rs,
+  shared/src/assist_contract.rs (VB1 twin),
+  vfs_server/src/main.rs, tmpfs/src/main.rs,
+  crates/veridian-vfs-core/src/block_transport.rs (send_seek),
+  init/src/spawn_door.rs, init/src/loader/spawn_pool.rs,
+  init/src/proc_table.rs, init/src/loader.rs (DRIVER_DOMAINS + mints),
+  registry/src/main.rs, shell/src/main.rs,
+  kernel/src/sched/{tcb,scheduler}.rs + kernel/src/syscall/mod.rs
+  (tid monotonicity, sender_tid provenance, TCB_DELETE failure modes,
+  ensure_tcb_target_isolation),
+  user/{fetch,ask,bench,filereader,hello,bye}/src/main.rs,
+  manifest/userland.toml, tools/manifest.py, tools/run-userland-tcg.sh,
+  kernel/tests/r01a-host/src/{u6_vfs2,u7_demos,track_u8,u_rev,u5_spawn}.rs.
+
+Fidelity (raw-log reproduction):
+  kernel/logs/track-u6/track-u6-vfs2-tcg.log   33815 lines — every ledgered
+    marker verbatim: arena bytes=65536@489, read-only code=8@2198,
+    seek-off=256@2335, [FR] bound vfs=1 tmpfs=1@2542, bytes=56@2558,
+    exhaust code=11@3624 / code=9@3640, parking epochs-held@3641,
+    entries=8@4031, not-found code=5@4230.
+  kernel/logs/track-u7/track-u7-userland-tcg.log 32642 lines — FETCH/ASK/BENCH
+    markers verbatim incl. check=11400714825385622549@9882; all 13 chains
+    present_in_order; order_pairs=all_honored; zero fail-pattern hits;
+    tar_member_count=0 recorded (dead count pin — tar_entries subshell-scoped).
+  kernel/logs/solo-integration/track-u8.log    10289 lines — not-spawned@2248,
+    killed band 1@2346 + killed pid=10@2348, kill hello row@2490,
+    bands used=1/2@2511, untyped watermark@2518, no-such-pid@2686,
+    already-exited@2764; exit_status=0 (not_timed_out).
+
+Suite (scoped): cd /tmp && RUST_MIN_STACK=16777216 cargo test
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  => 2502 passed / 0 failed / 19 ignored + 19 doctests — matches head claim.
+
+Verdict: REVISE — 3 major / 6 minor / 7 notes.
+  M-U2-1 pm epoch death-blind: bound_tid clears only on owner CLOSE
+    (spawn_door.rs:546-594); bound-then-dead requester => permanent busy
+    brick; monotonic tids => dead tid never re-matches.
+  M-U2-2 D3 session tables death-blind: slot frees only on owner
+    D3_OP_CLOSE; filereader's designed zombie ([FR] parking epochs-held)
+    + U8 KILL make leaks routine; 4 leaks => sessions-full forever for
+    all clients incl. shell per-command epochs.
+  M-U2-3 spawned programs are unscoped pm clients: HELLO binds any tid,
+    no caller-class gate — RUN (nested spawn/pool drain), KILL sibling,
+    epoch squat all reachable; R-U-3 delegation revisit produced no
+    wire boundary (badge mechanism exists at registry, never extended).
+Report: REVIEW-INTERNAL-TRACK-U-2-2026-09-22.md. No functional edits.
