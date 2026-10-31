@@ -1,0 +1,138 @@
+TIMESTAMP: 2026-10-01 (UTC)
+RUNNER: devin session (worktree lane, solo integration)
+REPO: /home/ubuntu/repos/veridian-os-corr-w13urx (worktree of
+  /home/ubuntu/repos/veridian-os)
+BRANCH: corr/w13-uart16550-rx (off rev head 10946ba6c, fused
+  origin/wave1/integration -- already merged at rev head)
+PR: base wave1/integration, title "corr-w13-uart16550-rx: x5"
+
+VERDICT: all five defect_*_w13urx_rev* pins flip green via
+production/doc fixes only. Zero edits to
+kernel/tests/r01a-host/src/r_rev_w13_uart16550_rx.rs and zero
+edits to the review doc's findings (append-only corrective
+addendum).
+
+SCOPE
+- vmm_smoke/src/boot/uart16550.rs -- MCR masked store:
+  * new `pub const MCR_MASK: u8 = 0x1F` (DTR/RTS/OUT1/OUT2/
+    LOOP -- silicon MCR is a 5-bit latch).
+  * `reg_write` offset-4 arm stores `v & MCR_MASK`; bits 5..7
+    read 0 (`out 0x3FC,0xFF` reads 0x1F).
+  * doc header names +4 a 5-bit latch.
+- vmm_smoke/src/boot/pic.rs -- new `pub const PIC_IRQ_UART:
+  u8 = 4` beside PIC_IRQ_PIT/PIC_IRQ_RTC.
+- vmm_smoke/src/linux_leg.rs --
+  * UART edge block: `pic.raise_line(pic::PIC_IRQ_UART)` added
+    beside `ioapic.assert_line(uart16550::UART_IRQ_PIN)` (the
+    parallel-sink twin-raise convention PIT/RTC follow);
+    comment re-worded to the parallel-sink truth.
+  * `w13 irq4 out=` census map reordered to IoOutcome
+    declaration order (Inject=1, Coalesced=2, MaskedDrop=3,
+    PendLatch=4, DeliverNow=5, catch-all 6) matching the hpet
+    `w11 fire` block.
+- vmm_smoke/src/boot/consumer.rs -- removed dead
+  `pub fn uart_in` + `UART_LSR_READY` (unrouted: the COM1
+  `in` dispatch serves 0x3F8..=0x3FF through
+  `uart_rx.reg_read`).
+- kernel/tests/r01a-host/src/r_w4_bzimage_consumer.rs --
+  Re-aim tag: `w4_msr_and_bus_tables` UART asserts moved off
+  the removed `con::uart_in` onto the model's register file
+  (fresh Uart16550: LSR 0x60, RBR 0).
+- kernel/tests/r01a-host/src/r_corr_w13_uart16550_rx.rs --
+  NEW, 7 tests: corr_rev1..rev5 re-derivations,
+  corr_defect_pins_verbatim, corr_bookkeeping.
+- kernel/tests/r01a-host/src/lib.rs -- x3: sorted MODS insert
+  (after r_corr_w13_self_ipi), sorted ROWS insert (after
+  | corr-w13-self-ipi |), END decl block appended after
+  pub mod r_rev_w13_uart16550_rx;.
+- docs/tracku/W13_UART16550_RX.md -- parallel-sink re-word
+  (lane-scope bullet + parked list drops the PIC-pin entry --
+  landed, not parked).
+- docs/adr/W13_UART16550_RX.md -- PIC binding bullet re-aimed
+  to the parallel-sink bound.
+- docs/tracku/W13_UART16550_RX_CORR.md -- NEW, per-finding
+  closure.
+- docs/reviews/REVIEW_W13_UART16550_RX.md -- append-only
+  "## Corrective addendum (corr-w13-uart16550-rx)", 5 CLOSED
+  rows.
+- kernel/logs/solo-integration/w13-uart16550-rx.cmd.txt --
+  SIBLING DRIFT now names r_w4_bzimage_consumer (F-3).
+- TRACK-U-NATIVE-USERLAND.md -- +1 END row
+  | corr-w13-uart16550-rx | (574->575).
+
+FINDINGS CLOSED (defect pin -> fix)
+- defect_m_w13urx_rev1_mcr_5bit_readback -> ok
+  (v & 0x1F store; bits 5..7 read 0)
+- defect_n_w13urx_rev2_pic_ir4_parallel_sink -> ok
+  (twin-raise pic.raise_line(PIC_IRQ_UART) in the edge
+   window; behaviorally delivers (4, 0x24) on the pair)
+- defect_n_w13urx_rev3_orphaned_w4_loader_cell -> ok
+  (literal healed 4_860 at fused tip + sidecar names it)
+- defect_n_w13urx_rev4_uart_in_dead_route_unnamed -> ok
+  (dead surface removed; sibling pin re-aimed onto the model)
+- defect_n_w13urx_rev5_census_out_enum_order -> ok
+  (enum-declaration order like the hpet block)
+
+EXPECTED-RED (sibling drift, classified, not chased):
+- r_rev_w13_uart16550_rx::census_literals_rederived --
+  `rows == 574` literal predates this lane's END row
+  (574->575); successor census literals are
+  integrator-owned, re-aimed at the next fuse.
+- r_w13_uart16550_rx::evidence_and_bookkeeping --
+  `rows == 563` literal predates this lane's END row; the
+  last-row/last-mod asserts are covered by the
+  successor_admits hatch convention.
+- r_w4_bzimage_consumer::w4_lane_grammar -- `rows == 565`
+  TRACK-U census literal, same class.
+- r_corr_w4_bzimage_consumer::evidence_and_bookkeeping --
+  R0_14 kernel/src LoC census drift at the fused tip
+  (160170 vs live 161086), pre-existing.
+All other suite fails at this head are the repo-wide
+expected-red defect pins of open reviews -- unchanged by this
+lane.
+
+GATES
+1. Serial suite:
+   cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w13urx \
+     cargo test --manifest-path \
+     /home/ubuntu/repos/veridian-os-corr-w13urx/kernel/tests/r01a-host/Cargo.toml \
+     --lib -- --test-threads=1
+   -> test result: FAILED. 7828 passed; 429 failed; 19
+   ignored (the 429 are the repo-wide expected-red defect
+   pins of open reviews + the classified sibling-drift
+   literals above)
+   Filtered re-derivation (post-fixes):
+   cargo test --manifest-path ... --lib -- \
+     r_rev_w13_uart16550_rx r_w4_bzimage_consumer \
+     r_w13_uart16550_rx r_corr_w13_uart16550_rx
+   -> r_corr_w13_uart16550_rx::tests::* 7/7 ok
+      r_rev_w13_uart16550_rx::tests::* 16/16 ok pre-ledger
+      (5 defect pins flipped green + 11 green
+      re-derivations); census_literals_rederived goes
+      expected-red on this lane's +1 END row -- classified
+      above
+      r_w13_uart16550_rx::tests::* -- evidence_and_bookkeeping
+      red, classified sibling drift above
+      r_w4_bzimage_consumer::tests::* -- w4_lane_grammar red,
+      classified sibling drift above
+      r_corr_w4_bzimage_consumer::evidence_and_bookkeeping
+      red, classified sibling drift above
+2. bash tools/check-abi-freeze.sh ->
+   PASS (bound proof @ 6d4d83acc567) (amendment-backed
+     drift): 6 drifted row(s) covered by 1 new marker(s)
+   PASS: no manifest-touching commits since latest gated
+     manifest commit 6d4d83acc567 -- provenance walk empty
+   PASS: frozen surface identical to committed manifest
+     (regen provenance verified)
+   (no amendment needed: vmm_smoke + kernel/tests + docs are
+   outside the frozen kernel/src+shared surface)
+3. cargo check -p vmm_smoke --target x86_64-unknown-none
+   -> Finished dev profile, warnings only.
+4. rustfmt:
+   r_corr_w13_uart16550_rx.rs -- rustfmt --check CLEAN (new
+   file).
+   Touched files carry identical rustfmt-diff hunk counts to
+   their rev-head bases (uart16550.rs 1, pic.rs 2,
+   consumer.rs 9, linux_leg.rs 66, r_w4_bzimage_consumer.rs
+   6 -- all pre-existing drift, zero new violations).

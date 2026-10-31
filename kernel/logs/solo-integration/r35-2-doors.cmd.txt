@@ -1,0 +1,95 @@
+r35-2-doors — phase 35.2 lane (p35/2-doors)
+
+timestamp=2026-09-21T17:05Z
+runner=devin (lane 35.2 — door arms)
+base=hoplite/parion-f1e092d0@d359217 ("phase35 35.1: live-domain quiesce primitive + held-binding drain (manager side)")
+branch=p35/2-doors
+commit=phase35 35.2: the door arms — quiesce hardware leg, claim-side drain verdict, held-drain retirement (cap/space side)
+
+fix_shape=
+  kernel/src/cap/space.rs (all new code under the milestone triple
+  `all(not(test), iommu-program, virtio, r02b-i1-logical-topology)`):
+    - `DmaDomainClaim` gains `hardware_quiesce: Option<Result<(),
+      DmaDomainError>>` — the claim carries a hardware verdict the
+      claim-side leg already proved; the drain's step (b) consumes it
+      verbatim, never re-decides (P35-R2 / P35-R3: the verdict is made
+      once, at the ratified door boundary).
+    - `quiesce_attached_hardware_leg(&mut claim, iommu_did, terminal)`
+      — the one shared leg: `iommu_domain = Some(did)` →
+      `iommu::quiesce_domain_devices(DmaDomainId(did))`, `None` → the
+      mapped `DomainNotFound` refusal (a stamped-DID-less attachment is
+      unprovable — P35-R3 fails closed). `Ok` commits `post_lifecycle =
+      terminal` + `post_containment_confirmed = true`; ANY `Err` commits
+      the byte-identical `Quarantined` + `false` terminal. The leg never
+      lives inside `kernel_quiesce_dma_domain_unlocked` — that snapshot
+      stays pure software (r19 source-window pin still holds; new
+      `unlocked_body_never_names_the_hardware_leg` pin enforces it).
+    - (i) `SYS_DMA_DOMAIN_QUIESCE` / `kernel_quiesce_dma_domain`: under
+      the milestone cfg, `has_attached_devices` AND `pre_lifecycle ∈
+      {Created, Active}` → the leg with the `Quiesced` terminal; every
+      other shape + the whole non-milestone build → the byte-identical
+      unlocked transition. The post_* writeback + commit path unchanged.
+    - (ii) the deferred-drain arm: `claim_drain_entry` — after the
+      claim's own lifecycle gate and the in-flight `CLAIMED_RECLAIM`
+      push — runs the leg INSIDE the claim's CAP_SPACE hold with the
+      `Quarantined` terminal (CAP_SPACE → SMOKE_MANAGER, the
+      `drain_faults` MMIO precedent; DQ-35-2(a)). A revoked domain
+      carrying an attached device claims, proves
+      `Quarantined`+confirmed, and `complete_drain_entry` frees it —
+      the permanent-wedge arm closes. `drain_pending_reclaim` step (b):
+      `snapshot.already_eligible || match snapshot.hardware_quiesce {
+      Some(r) => r.is_ok(), None => kernel_quiesce_dma_domain_unlocked(..)
+      .is_ok() }` — the software fallback is the byte-identical default
+      on every other build.
+    - (iii) `dma_domain_attach_device`: the capless survey's retirement
+      call is `iommu::drain_held_binding(bdf, live_did, self)` — the
+      door's own CAP_SPACE hold threaded to the probe's closing
+      `drain_faults` (DQ-35-3(a), no ABI row). `release_held_binding`
+      no longer appears in space.rs — it is the drain's idle delegate.
+      On `Ok` the release/attach sequence continues verbatim
+      (`released_held = true` retained for the m-34-1 un-stamp leg);
+      on typed refusal → `unprogram_irte_for_attach(irte_lease)` +
+      `unwind_issuance` + `Err(map_iommu_error)` — the release refusal
+      word-for-word; the arm stays post-gate so refusals preserve
+      pre-gate IRTEs per the `GateIrteLease` (M-34-1 carries).
+  kernel/tests/r01a-host:
+    - r35_2.rs +7 pins: door-arm dispatch + leg terminal writes +
+      unlocked-body purity + claim→verdict→complete order + attach
+      drain call/refusal order on source; live: byte-identical
+      quiesce refusal and drain-retains-attached on the cfg(test) arm.
+    - r34_2/r34_5 anchor maintenance: four release-seat pins re-pointed
+      at the drain call (`drain_held_binding(bdf,live_did,self)`);
+      ordering, refusal shape, and production-arm exclusivity asserted
+      verbatim — the seat is unchanged, the call in it is new.
+
+pins=r35_2: 7
+  door arm dispatch (milestone gate → leg → software fallback →
+  writeback) / leg honest-or-absent terminal writes / unlocked body
+  never names the hardware leg (P35-R2) / claim carries verdict →
+  drain frees (claim→complete order, free gate) / attach door calls
+  drain with verbatim refusal unwind (DQ-35-3) / cfg(test) quiesce
+  refusal byte-identical live / cfg(test) drain retains attached live.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+      EXIT:0
+  cargo check -p veridian-kernel --features iommu-program --target x86_64-unknown-none
+      EXIT:0
+  cargo check -p veridian-kernel --features iommu-program,virtio --target x86_64-unknown-none
+      EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server --features r02b-i1-logical-topology,pci-program,iommu-program-confirm --target x86_64-unknown-none
+      EXIT:0
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+      EXIT:0 — 2186 passed / 0 failed / 19 ignored (+19 doctests)
+      baseline 2179 → +7 r35_2 pins; suite never decreased.
+
+note=
+  Scope held: kernel/src/cap/space.rs + host-harness files only (the
+  manager surface is 35.1's, untouched). The hardware leg runs at door
+  boundaries per DQ-35-2(a) — inside the claim's own CAP_SPACE hold for
+  the drain arm, inside the quiesce door's CAP_SPACE→SMOKE_MANAGER
+  order for (i); SMOKE_MANAGER is never re-taken under it. No TCG —
+  the claim→attach→quiesce→detach arc is 35.3's runner; K-gated legs
+  recorded run-ready, not claimed. Pin amendments limited to the four
+  r34_2/r34_5 release-seat anchors the ratified drain arm superseded —
+  documented in-file. No fmt --all, no docs/ring0/ edits.

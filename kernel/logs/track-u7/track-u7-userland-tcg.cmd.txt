@@ -1,0 +1,88 @@
+timestamp_start=2026-09-22T09:19:15+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/track-u7/track-u7-userland-tcg.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/track-u7/track-u7-userland-tcg.com1.in, guest TX drained from kernel/logs/track-u7/track-u7-userland-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, ls, cat hello.txt, run fetch, run ask, run bench, ps, write tmp:hello.tmp + cat (verbatim), write blk:ro.tmp (read-only), run missing (no-such-program), cat nosuch.txt (not-found), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 09:19:15 up 53 min,  0 users,  load average: 0.47, 1.05, 1.09
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/track-u7/track-u7-userland-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u7-esp -drive file=/tmp/u7-disks/u7_d1.29604.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u7.dAPrKY.fd -display none
+note=TCG emulated-evidence for Track U.7 — 'the manifest-declared userland runs end-to-end: fetch reads hello.txt over D3_VFS, ask generates over ASSIST, bench runs a bounded loop; each exits clean' — not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_chainD1=present_in_order
+iter1_chainD2=present_in_order
+iter1_chainD3=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@496 -> [CONSOLE] irq4 fired@1018
+iter1_order_pair_ok=[CONSOLE] close ack@1027 -> [SHELL] console hello ack ver=1@1030
+iter1_order_pair_ok=[SHELL] prompt up@1036 -> [SHELL] cmd=help@1147
+iter1_order_pair_ok=[D3] blk provider registered@599 -> [VFS] blk provider endpoint ok@615
+iter1_order_pair_ok=[D3] vfs registered@975 -> [ASSIST] WGT_OPEN name=model.gguf@983
+iter1_order_pair_ok=[SPAWN] door thread armed@500 -> [SPAWN] registered as pm@536
+iter1_order_pair_ok=[TMPFS] serving door=97@524 -> [SHELL] cmd=help@1147
+iter1_order_pair_ok=[SHELL] cmd=run@1553 -> [FETCH] alive@1563
+iter1_order_pair_ok=[FETCH] exit@1602 -> [ASK] alive@9535
+iter1_order_pair_ok=[ASK] exit@9811 -> [BENCH] alive@9880
+iter1_order_pair_ok=[BENCH] exit@9884 -> [SHELL] cmd=ps@9904
+iter1_order_pair_ok=[SHELL] cmd=quit@10439 -> [SHELL] parked@10446
+iter1_order_pairs=all_honored
+iter1_detail_found=[SHELL] write name=tmp:hello.tmp bytes=8
+iter1_detail_found=read-only
+iter1_detail_found=tag=read-only
+iter1_detail_found=[SHELL] ls ns=vfs
+iter1_detail_found=[SHELL] ls ns=tmpfs
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk
+iter1_detail_found=[FETCH] ns=vfs path=hello.txt bytes=56
+iter1_detail_found=[ASK] sid=
+iter1_detail_found=[ASK] emitted=
+iter1_detail_found=[BENCH] iters=4096
+iter1_detail_found=[SPAWN] run fetch -> band
+iter1_detail_found=[SPAWN] run ask -> band
+iter1_detail_found=[SPAWN] run bench -> band
+iter1_detail_found=no-such-program
+iter1_detail_found=not-found
+iter1_detail_found=processes (pm door LIST):
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_fetch_exit_count=1
+iter1_ask_exit_count=1
+iter1_bench_exit_count=1
+iter1_fetch_ns_vfs_count=1
+iter1_ask_emitted_count=1
+iter1_bench_done_count=1
+iter1_spawned_run_count=3
+iter1_no_such_program_count=1
+iter1_read_only_err_count=1
+iter1_not_found_count=1
+iter1_ls_vfs_count=1
+iter1_ls_tmpfs_count=1
+iter1_shell_cmd_count=13
+iter1_prompt_count=14
+iter1_rx_byte_count=153
+iter1_busy_err_count=64
+iter1_prompt_lapsed_count=1
+iter1_manifest_member_count=14
+iter1_tar_member_count=0
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=4c648f335c9d99aacbe06aeec94670bc93b8ee0ecbfa61e23d606ba38a25f0d2
+timestamp_end=2026-09-22T09:44:16+00:00
+exit_status=0

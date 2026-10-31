@@ -1,0 +1,74 @@
+timestamp=2026-09-21T03:27Z
+runner=phase32 implementation lane (p32/5-krec) — step 32.5
+change=The guest-observation milestone record — K-parked, run-ready
+  (the 31.9/r30-6 convention; doc-only + structural H pins):
+  (i) kernel/logs/r32-k/NOTES.md created — the r31-k standing record
+      carried verbatim (K-1..K-5 + 31-K1..31-K6 + the A-29-1 full
+      traversal Cpuid→Io→Msr→Msr→Npf→Halt + the §9.5 currency pin +
+      the F-22-9 wrapper table), per-leg 32.5 deltas where Phase-32
+      landings touch context (MAX_IO_INTERCEPTS=64 + the
+      DECLARED_TEST_DEVICE_IRQ 11→5 relocation stand as already
+      recorded; K-4 notes A-32-1's §9 IoMem-unmap ordering; K-5 notes
+      the interval tracker now carries UC IoMem leaves; 31-K5/31-K6
+      note the pt-armed intercept set + the pt-side Npf whitelist;
+      F-22-9 notes rows 74/75 allocated with libveridian wrappers
+      driven by pt_leg's RealDoor under T).
+  (ii) Phase-32 guest legs 32-K1..32-K5 recorded run-ready, each
+      self-labeled "K-pending — not evidence":
+        32-K1 the Phase-29 bare payload extended (a second checked-in
+          blob — blob.bin stays byte-pinned by r29_4) reads the
+          passed-through e1000 STATUS at the guest-chosen BAR GPA and
+          writes it to a logged port — the phase's exit criterion;
+        32-K2 the INTx chain end-to-end (e1000 asserts — ICS
+          self-write or observed traffic — → bound Notification →
+          RTE re-decode → VM_INJECT_INTERRUPT(0x50) → guest x2APIC
+          0x80B EOI → IRQ_ACK marker pair, level-triggered
+          coalescing + re-inject);
+        32-K3 the attach attempt under K + the §6.5 status question —
+          the same `VirtioDevice entry not found` /
+          rc=0xfffffffffffffff8 refusal expected verbatim under both
+          IR postures (the gap is kernel evidence-gathering, not
+          emulation; DQ-32-5 names the Phase-33-or-37 owner);
+        32-K4 the UC-leaf read-back — [SVM] NPT map range perms=
+          0x800000000000001f (PWT|PCD|NX) on every guest-mapped IoMem
+          leaf vs WB-RAM 0x8000000000000007 (32-rev's named check);
+        32-K5 teardown/re-claim under a live guest — the pt orderer
+          with ever_entered=true + non-zero masks, the real NPT flush,
+          GCP-6 gen-2 re-claim.
+  (iii) Runner block recorded verbatim: run-qemu-linux-kvm.sh shape
+      (accel kvm, cpu host,+nx,+xsave,+svm,+npt,+nrip-save, -smp 4,
+      OVMF pflash pair, ESP fat:rw, the [GATE] np/nrips probe riding
+      first) PLUS the pt delta — `-machine q35` (stock `pc` has no
+      DMAR → no endpoint records), `-device intel-iommu,intremap=
+      {on,off}` (the 25.11 `dma-translation` probe — QEMU ≥7.x only),
+      `-netdev user,id=n0 -device e1000e,netdev=n0,addr=2.0` (record
+      id 0x1000), initramfs vmm_smoke.elf + e1000_claim_stub.elf,
+      init `--features pt`, kernel features the TCG leg's verbatim.
+      Executable-shaped launch block; labeled "not evidence".
+  (iv) Two K-phase open items recorded in-file: the IOAPIC
+      access-shape question (the model's flat register file vs a
+      literal select/window — unexpressible without write-value
+      delivery; candidates instruction-decode on write-trap or
+      authored-route bypass; decided by observed guest behaviour at
+      first K boot) and the R-LDD-5 order clarification (P32-R5's
+      DMA_UNMAP→GMEM_UNMAP binding order governs; AD-3's prose is
+      descriptive — bookkeeping note, no doc edit).
+pins=kernel/tests/r01a-host/src/r32_5.rs — 6 structural pins
+  (r30_6/r31_9 pattern; read files, assert shapes, no behaviour):
+  r32_k_notes_names_every_parked_leg_and_labels_each_pending,
+  r31_k_record_stays_intact_for_the_carry_diff,
+  r32_k_legs_carry_executable_shaped_invocations_and_plan_row_content,
+  plan_ledger_row_32_5_landed,
+  r32_k_runner_delta_is_verbatim,
+  r32_k_names_the_recorded_open_items.
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke
+    --target x86_64-unknown-none: EXIT:0
+  cargo test (r01a-host, /tmp, RUST_MIN_STACK=16777216):
+    2016 passed / 0 failed / 19 ignored (+19 doctests) —
+    baseline 2010/0/19, +6, none removed.
+note=Doc-only record lane — no guest-visible behaviour changed;
+  every leg is K-pending (AMD nested-KVM box provisioning,
+  user-owned); TCG bound unchanged (DQ-29-1: no nrip-save under QEMU
+  6.2 TCG). Ledger row appended at table END per P32-R10.

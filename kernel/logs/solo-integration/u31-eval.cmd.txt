@@ -1,0 +1,163 @@
+timestamp_start=2026-09-25T06:02:01+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=5400
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u31-eval.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u31-eval.com1.in, guest TX drained from kernel/logs/solo-integration/u31-eval.com1.out
+script=LF for console evidence client at 'irq4 armed'; boot leg before injection: 'tmpfs epoch bound' -> 'rc name=rc' -> 'rc: no file' -> 'rc_lines=0 rc_err=0' -> first prompt; then: help (eval at the HELP_TEXT tail + its row) -> 'eval && echo EVALOK' (bare eval = POSIX exit-0, the && gate fires) -> 'eval echo U31HI' -> 'eval line=echo U31HI' + 'cmd=echo' + 'U31HI'; var legs 'C=echo' + 'X=U31WORLD' ('var set', no cmd=); 'eval $C U31SUB' -> 'eval line=echo U31SUB' + 'U31SUB' (var expands outer, inner dispatch runs the joined text); 'eval echo $$X' -> 'eval line=echo $X' + 'U31WORLD' ($$ is the only $-escape — the literal $ re-parses); 'false; eval "echo got$?"' -> 'eval line=echo got1' + 'got1' ($? reads false's flag on the OUTER parse — a quoted ? masks to the glob sentinel but the $\x03 arm still reads the flag — the u27 quirk eval surfaced and closed); 'eval 'v=U31INNER; echo $$v'' -> 'eval line=v=U31INNER; echo $v' + 'var set v' + 'U31INNER'; 'for v in p q; do eval "$v=VAL$v"; done' -> 'eval line=p=VALp'/'eval line=q=VALq' + 'var set p'/'var set q', 'echo $p $q' -> 'VALp VALq' (eval'd assigns persist session-visible); 'eval 'echo pipe | wc'' -> 'eval line=echo pipe | wc' + 'cmd=echo'/'cmd=wc'/'wc name=-' + 'wc: 1 1 6 -' (inner pipe through the same pipeline); 'eval 'echo U31FILE > tmp:x'' -> 'eval line=echo U31FILE > tmp:x' + 'wrote 8 bytes to tmp:x', 'cat tmp:x' -> 'U31FILE'; depth bounds: 'eval eval eval eval echo U31D4' (EVAL_DEPTH_MAX=4) -> 'U31D4', 'eval eval eval eval eval echo boom' -> 'eval: too deep' typed refusal; named divergences: 'eval 'echo hi' | grep h' -> 'pipe: err unsupported' (eval outside the produce/consume census), 'tool run 'write tmp:z hi; eval rm tmp:x'' -> 'run: verb not allowed' (the union gate's exclusion class — the chain inside the quoted payload, census refuses the eval head pre-propose, nothing writes tmp:z); 'echo $(eval 'echo U31CAP')' -> eval inside substitution splices 'U31CAP'; cleanup 'rm tmp:x'; 'eval "exit"' -> 'eval line=exit' + 'cmd=exit' + 'console epoch released' + '[SHELL] parked'
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 06:02:01 up  1:14,  0 users,  load average: 2.22, 1.77, 1.47
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u31-eval.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u31-esp -drive file=/tmp/u31-disks/u31_d1.52004.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u31.k0RIfL.fd -display none
+note=TCG emulated-evidence for Track U.31 — the eval builtin: eval [args...] joins its args with single spaces and re-parses/re-dispatches through the SAME line pipeline a typed line takes (connector scan, u19 expansion, glob, pipe split, U23 construct census — ShellConfirmGate/tool:script union gate apply identically); '[SHELL] eval line=<joined>' journals the re-parsed text before every inner dispatch; bounds: EVAL_DEPTH_MAX=4 in-flight frames ('eval: too deep' typed, never silent), LINE_CAP by construction (the join only removes bytes); named divergences: eval never rides a pipe stage ('pipe: err unsupported' — an eval-headed stage would let the inner staging reset clobber the outer capture) and stays out of the tool-run union alphabet ('run: verb not allowed' — the joined payload's verbs hide behind the join, the edit/source exclusion class); 'eval' alone = POSIX exit-0, 'eval "exit"' propagates the quit family like a sourced mid-session row; all client-side — zero wire changes, no new mints, R-U-4 intact; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@571 -> [CONSOLE] irq4 fired@649
+iter1_order_pair_ok=[CONSOLE] close ack@657 -> [SHELL] console hello ack ver=1@659
+iter1_order_pair_ok=[D3] blk provider registered@477 -> [VFS] blk provider endpoint ok@570
+iter1_order_pair_ok=[D3] vfs registered@790 -> [ASSIST] WGT_OPEN name=model.gguf@802
+iter1_order_pair_ok=[SPAWN] door thread armed@588 -> [SPAWN] registered as pm@612
+iter1_order_pair_ok=[SHELL] console hello ack ver=1@659 -> [SHELL] tmpfs epoch bound@669
+iter1_order_pair_ok=[SHELL] tmpfs epoch bound@669 -> [SHELL] rc name=rc@670
+iter1_order_pair_ok=[SHELL] rc name=rc@670 -> [SHELL] rc: no file@675
+iter1_order_pair_ok=[SHELL] rc: no file@675 -> rc_lines=0 rc_err=0@676
+iter1_order_pair_ok=rc_lines=0 rc_err=0@676 -> [SHELL] prompt up@681
+iter1_order_pair_ok=[TMPFS] serving door=97@583 -> [SHELL] cmd=help@908
+iter1_order_pair_ok=[SHELL] prompt up@681 -> [SHELL] cmd=help@908
+iter1_order_pair_ok=[SHELL] cmd=help@908 -> [SHELL] cmd=eval@5378
+iter1_order_pair_ok=[SHELL] cmd=eval@5378 -> EVALOK@5380
+iter1_order_pair_ok=EVALOK@5380 -> [SHELL] eval line=echo U31HI@5411
+iter1_order_pair_ok=[SHELL] eval line=echo U31HI@5411 -> [SHELL] var set C@5439
+iter1_order_pair_ok=U31HI@5411 -> [SHELL] var set C@5439
+iter1_order_pair_ok=[SHELL] var set C@5439 -> [SHELL] var set X@5464
+iter1_order_pair_ok=[SHELL] var set C@5439 -> [SHELL] eval line=echo U31SUB@5494
+iter1_order_pair_ok=[SHELL] eval line=echo U31SUB@5494 -> [SHELL] eval line=echo $X@5530
+iter1_order_pair_ok=[SHELL] var set X@5464 -> [SHELL] eval line=echo $X@5530
+iter1_order_pair_ok=[SHELL] eval line=echo $X@5530 -> U31WORLD@5532
+iter1_order_pair_ok=U31WORLD@5532 -> [SHELL] cmd=false@5571
+iter1_order_pair_ok=[SHELL] cmd=false@5571 -> [SHELL] eval line=echo got1@5573
+iter1_order_pair_ok=[SHELL] eval line=echo got1@5573 -> [SHELL] eval line=v=U31INNER; echo $v@5618
+iter1_order_pair_ok=got1@5573 -> [SHELL] var set v@5619
+iter1_order_pair_ok=[SHELL] eval line=v=U31INNER; echo $v@5618 -> [SHELL] var set v@5619
+iter1_order_pair_ok=U31INNER@5618 -> [SHELL] eval line=p=VALp@5677
+iter1_order_pair_ok=[SHELL] eval line=p=VALp@5677 -> [SHELL] var set p@5678
+iter1_order_pair_ok=[SHELL] var set p@5678 -> [SHELL] eval line=q=VALq@5681
+iter1_order_pair_ok=[SHELL] eval line=q=VALq@5681 -> [SHELL] var set q@5682
+iter1_order_pair_ok=[SHELL] var set q@5682 -> VALp VALq@5713
+iter1_order_pair_ok=VALp VALq@5713 -> [SHELL] wc name=-@5754
+iter1_order_pair_ok=[SHELL] wc name=-@5754 -> wc: 1 1 6 -@5755
+iter1_order_pair_ok=wc: 1 1 6 -@5755 -> [SHELL] eval line=echo U31FILE > tmp:x@5799
+iter1_order_pair_ok=[SHELL] eval line=echo U31FILE > tmp:x@5799 -> wrote 8 bytes to tmp:x@5802
+iter1_order_pair_ok=wrote 8 bytes to tmp:x@5802 -> [SHELL] cmd=cat@5867
+iter1_order_pair_ok=[SHELL] cmd=cat@5867 -> [SHELL] eval line=eval eval eval echo U31D4@5876
+iter1_order_pair_ok=U31FILE@5799 -> [SHELL] eval line=eval eval eval echo U31D4@5876
+iter1_order_pair_ok=[SHELL] eval line=eval eval eval echo U31D4@5876 -> [SHELL] eval line=eval eval echo U31D4@5878
+iter1_order_pair_ok=[SHELL] eval line=eval eval echo U31D4@5878 -> [SHELL] eval line=eval echo U31D4@5880
+iter1_order_pair_ok=[SHELL] eval line=eval echo U31D4@5880 -> [SHELL] eval line=echo U31D4@5882
+iter1_order_pair_ok=[SHELL] eval line=echo U31D4@5882 -> [SHELL] eval line=eval eval eval eval echo boom@5934
+iter1_order_pair_ok=U31D4@5876 -> eval: too deep@5942
+iter1_order_pair_ok=[SHELL] eval line=eval echo boom@5940 -> eval: too deep@5942
+iter1_order_pair_ok=eval: too deep@5942 -> pipe: err unsupported@5980
+iter1_order_pair_ok=pipe: err unsupported@5980 -> [SHELL] pipe err tag=unsupported@5981
+iter1_order_pair_ok=[SHELL] pipe err tag=unsupported@5981 -> [SHELL] pipe refused verb=eval@5982
+iter1_order_pair_ok=[SHELL] pipe refused verb=eval@5982 -> U31CAP@6029
+iter1_order_pair_ok=pipe: err unsupported@5980 -> U31CAP@6029
+iter1_order_pair_ok=U31CAP@6029 -> verb not allowed@6097
+iter1_order_pair_ok=verb not allowed@6097 -> rm name=tmp:x@6309
+iter1_order_pair_ok=rm name=tmp:x@6309 -> [SHELL] eval line=exit@6342
+iter1_order_pair_ok=[SHELL] eval line=exit@6342 -> [SHELL] cmd=exit@6343
+iter1_order_pair_ok=[SHELL] cmd=exit@6343 -> [SHELL] parked@6345
+iter1_order_pairs=all_honored
+iter1_detail_found=[D3] blk provider registered
+iter1_detail_found=[D3] vfs registered
+iter1_detail_found=[TMPFS] tmpfs registered
+iter1_detail_found=[SHELL] rc: no file
+iter1_detail_found=rc_lines=0 rc_err=0
+iter1_detail_found=[SHELL] cmd=help
+iter1_detail_found=[SHELL] cmd=eval
+iter1_detail_found=EVALOK
+iter1_detail_found=[SHELL] eval line=echo U31HI
+iter1_detail_found=U31HI
+iter1_detail_found=[SHELL] var set C
+iter1_detail_found=[SHELL] eval line=echo U31SUB
+iter1_detail_found=U31SUB
+iter1_detail_found=[SHELL] var set X
+iter1_detail_found=[SHELL] eval line=echo $X
+iter1_detail_found=U31WORLD
+iter1_detail_found=[SHELL] cmd=false
+iter1_detail_found=[SHELL] eval line=echo got1
+iter1_detail_found=got1
+iter1_detail_found=[SHELL] var set v
+iter1_detail_found=U31INNER
+iter1_detail_found=[SHELL] eval line=p=VALp
+iter1_detail_found=[SHELL] var set p
+iter1_detail_found=[SHELL] eval line=q=VALq
+iter1_detail_found=[SHELL] var set q
+iter1_detail_found=VALp VALq
+iter1_detail_found=[SHELL] eval line=echo pipe | wc
+iter1_detail_found=[SHELL] cmd=wc
+iter1_detail_found=[SHELL] wc name=-
+iter1_detail_found=wc: 1 1 6 -
+iter1_detail_found=[SHELL] eval line=echo U31FILE > tmp:x
+iter1_detail_found=wrote 8 bytes to tmp:x
+iter1_detail_found=U31FILE
+iter1_detail_found=[SHELL] eval line=eval eval eval echo U31D4
+iter1_detail_found=[SHELL] eval line=eval eval echo U31D4
+iter1_detail_found=[SHELL] eval line=eval echo U31D4
+iter1_detail_found=[SHELL] eval line=echo U31D4
+iter1_detail_found=U31D4
+iter1_detail_found=[SHELL] eval line=eval echo boom
+iter1_detail_found=eval: too deep
+iter1_detail_found=[SHELL] pipe refused verb=eval
+iter1_detail_found=pipe: err unsupported
+iter1_detail_found=[SHELL] eval line=echo U31CAP
+iter1_detail_found=U31CAP
+iter1_detail_found=verb not allowed
+iter1_detail_found=rm name=tmp:x
+iter1_detail_found=[SHELL] eval line=exit
+iter1_detail_found=[SHELL] cmd=exit
+iter1_detail_found=console epoch released
+iter1_detail_found=[SHELL] parked
+iter1_detail_found=epoch bound
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_eval_cmd_count=21
+iter1_eval_line_count=19
+iter1_echo_cmd_count=12
+iter1_wc_cmd_count=1
+iter1_cat_cmd_count=1
+iter1_false_cmd_count=1
+iter1_tool_cmd_count=1
+iter1_var_set_count=5
+iter1_too_deep_count=1
+iter1_pipe_unsupported_count=1
+iter1_verb_not_allowed_count=2
+iter1_not_found_count=0
+iter1_epoch_released_count=3
+iter1_shell_cmd_count=40
+iter1_prompt_count=22
+iter1_rx_byte_count=431
+iter1_busy_err_count=7
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=ff4e0a283030b9fa30c85a3b567e7dc54f233622cc18e5bdf1f52ad0d083ac2d
+timestamp_end=2026-09-25T07:41:48+00:00
+exit_status=0
+VERDICT=PASS — U31 eval legs green: joined-text re-parse through the line pipeline (vars/pipes/redirects/subst), POSIX exit-0 + exit-propagation, EVAL_DEPTH_MAX bound + both named divergences typed on the wire

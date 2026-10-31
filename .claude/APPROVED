@@ -1,0 +1,135 @@
+APPROVED — VERIDIANOS PHASE 21, STEP 21.2: R0.10 EVIDENCE BUILD-OUT (STEP REVIEW)
+Date: 2026-09-13
+Reviewer: Devin (mandatory workflow step 3) — independent pass;
+nothing from the implementer's own step-3 record (b9bb4791) trusted.
+Verdict: APPROVED — step 21.2 only. Covers commit
+4cbefd81 on hoplite/parion-f1e092d0. Independently re-derived: host
+suite re-run 1200/0/19 + 19 doctests on nightly-2026-09-02; all seven
+committed .log SHA-256s recomputed and match sidecars; markers grepped
+from committed logs (all [R01C1]/[PI]/[R02A1] present; r01c2 run1 #PF
+RIP=0x600000002, rerun #PF RIP=0xffffffff806c8080); verifiers re-run —
+verify-r01d-log.ps1 PASS (one verdict over runtime+timeout logs),
+verify-r01c2-log.ps1 FAIL on exactly the two claimed missing markers;
+F-21-2-1 mechanism re-derived in source (publish scheduler.rs:1863
+precedes deferred switch_to save :3702; switch_out_pending :1994
+consulted only in deletion gates :3072/:3124; pick_next_inner :1756
+has no save-completion gate; nm confirms rerun RIP lands inside the
+.data THREADS region). Two doc-accuracy nits corrected this pass
+(sidecar "Match" vs recorded CompatibleDifference; §1.1 CNODE_POOL
+cell stale post-E60/E61). OPEN carried items: F-21-2-1 (r01c2 verifier
+still FAILING) and R-21.1-3 (edge-table completeness unproven) — both
+to 21.3. XCPU-7/L-IRQ-1 stay class (d) under I.3B HOLD. Full record:
+REVIEW.md.
+
+---
+
+APPROVED — VERIDIANOS PHASE 21, STEP 21.1: R0_10_CONCURRENCY_CONTRACT (STEP REVIEW)
+Date: 2026-09-13
+Reviewer: Devin (mandatory workflow step 3) — independent pass.
+Verdict: APPROVED — step 21.1 only. Covers commit
+87ce176c on hoplite/parion-f1e092d0. Verified: docs-only commit
+(contract +543, sidecar +97, ledger +1); contract has all 7 promised
+sections; §1.1 inventory = 27 static mutexes; edge table 59 rows at
+commit (now 61 after the 21.2 E60/E61 amendment — both edges verified
+real and blocking in source). Completeness caveat: the missed edges
+prove the lexical scan is not exhaustive — carried as R-21.1-3 to the
+21.3 audit. Scope: contract-step approval only — no phase or R0.10
+gate claim. Full record: REVIEW.md.
+
+---
+
+APPROVED — VERIDIANOS PHASE 21, STEP 21.0: R0.10 PLAN + ROADMAP SYNC (STEP REVIEW)
+Date: 2026-09-12
+Reviewer: Devin (mandatory workflow step 3)
+Verdict: APPROVED — step 21.0 only. Covers commits
+707fd3f4fb7d9e37bb9e6ba35473ad1f449403fd (plan + roadmap sync) and
+9a0b72a0c859897c49f335d220719f61a9f493af (review corrective) on
+hoplite/parion-f1e092d0, base 8491ad9f (Phase-20 closure). Verified:
+docs-only diffs, base/range claims re-derived and accurate, plan meets
+architect spec (context, ordered steps, R-21-2 testable evidence rule,
+test plan), host-gated boundary and ≤4-CPU freeze declared, ledger rows
+per commit, porcelain clean. First pass found one factual error
+(`THREADS[1024]`; actual `MAX_THREADS = 256`,
+kernel/src/sched/scheduler.rs:24) — closed by corrective 9a0b72a
+(`THREADS[256]`, re-verified vs source). Scope: plan-step approval
+only — no phase or R0.10 gate claim; steps 21.1+ require per-step
+review. Full record: REVIEW.md.
+
+---
+
+PRIOR APPROVALS (historical record — superseded for currency, kept for
+provenance; newest first):
+
+APPROVED — VERIDIANOS PHASE 21, STEP 21.2: R0.10 EVIDENCE BUILD-OUT (STEP REVIEW)
+Date: 2026-09-13
+Reviewer: Devin (mandatory workflow step 3)
+Verdict: APPROVED — step 21.2 only. Covers commit
+4cbefd81 on hoplite/parion-f1e092d0. Verified independently: host
+suite re-run 1200/0/19 + 19 doctests on nightly-2026-09-02; all seven
+committed .log SHA-256s match sidecars; verifiers re-run —
+verify-r01d-log.ps1 PASS (one verdict over runtime+timeout logs),
+verify-r01c2-log.ps1 FAIL on exactly the claimed missing markers;
+F-21-2-1 mechanism re-derived (switch_out_pending never consulted by
+destination pickup; publish at scheduler.rs:1863 precedes the deferred
+switch_to save). Contract §6 updated to name evidence per row;
+XCPU-7/L-IRQ-1 stay class (d) under I.3B HOLD. OPEN carried item:
+F-21-2-1 — remote-ready publish precedes deferred switch-out save;
+r01c2 verifier remains FAILING until resolved in 21.3+ corrective.
+Three doc-accuracy findings (line refs, toolchain label, verifier
+phrasing) corrected this pass. Full record: REVIEW.md.
+[Provenance: implementer's own step-3 record at b9bb4791 — superseded
+by the independent reviewer pass above; its claims were re-verified
+claim-by-claim and found accurate.]
+
+APPROVED — VERIDIANOS PHASE 21, STEP 21.1: R0_10_CONCURRENCY_CONTRACT (STEP REVIEW)
+Date: 2026-09-13
+Reviewer: Devin (mandatory workflow step 3)
+Verdict: APPROVED — step 21.1 only. Covers commit
+87ce176c on hoplite/parion-f1e092d0. Verified: docs-only commit
+(contract +543, sidecar, ledger row); 27 static mutexes counted vs
+claim; all 7 sections present; 59-edge table at commit. One
+completeness finding (closed in 4cbefd8): the lexical scanner missed
+CDT->CNODE_POOL / THREADS->CNODE_POOL — caught by the 21.2 runtime
+monitor and amended as E60/E61 per the contract's discovered-edge
+rule; CNODE_POOL remains a pure sink. Scope: contract-step approval
+only — no phase or R0.10 gate claim. Full record: REVIEW.md.
+[Provenance: implementer's own step-3 record at b9bb4791 — superseded
+by the independent reviewer pass above.]
+
+APPROVED — VERIDIANOS PHASE 6: COMPONENT WIRING (S3–S7, SOLO-INTEGRATION LINE)
+Date: 2026-09-05 (architect-of-record closure pass)
+Reviewer: architect-of-record, review-until-clean loop per step (REVIEW-PHASE6.md)
+Verdict: APPROVED at sandbox fidelity — all sandbox-executable gates green
+(twin validator 13 PASS; boot evidence for the first real component and the
+provider-swap collection; consumer fuzz 4.5M+ iterations totality). Two
+host-gated items remain OPEN with NO waiver: WS4-CANON-1 23/23 (KVM-only)
+and PS1 twin native execution (PowerShell 5.1). Full record:
+kernel/docs/phase6/{LEDGER,MANIFEST,REVIEW}-PHASE6.md and
+kernel/logs/solo-integration/phase6-validator.cmd.txt.
+
+APPROVED — VERIDIANOS PHASE 4: USER-SPACE SANDBOXING & VIRTIO (IMPLEMENTATION REVIEW)
+Date: 2026-08-29 (fresh reviewer pass after R-1..R-8 remediation)
+Reviewer: independent fresh pass verifying runtime evidence against the repo
+Verdict: APPROVED — the Phase 4 implementation passed independent review with
+real, independently verified runtime evidence; zero blocking findings remain.
+
+Scope: Phase 4 VirtIO Core Port + PCI-VirtIO Transport + Broker Capability Handoff + Ring-3 Driver + IOMMU End-to-End DMA Confinement on branch phase4-user-space-sandboxing, base (PHASE3_CLOSURE_HEAD) 00bc98ddf8519fb8398db988ea123a80ecf2e6a0.
+Review HEAD: 5b7e166 (post-remediation; R-1 through R-8 + validators committed).
+Full independent verification: kernel/logs/phase4/REVIEW-PHASE4-IMPL.md.
+
+Evidence highlights (all independently verified against raw files):
+- Host suite 892 passed / 0 failed / 19 ignored.
+- validate_phase4.sh/.ps1: 13/13 CHECK PASS, byte-identical content, exit 0; both executed natively.
+- VirtIO G3 boot: 7/7 [PHASE4] markers present in canonical order (lines 165-308), zero #PF.
+- Boot matrix: 23/23 WS4-CANON-1 GREEN (smp1=3/3 BspOnly, smp2=10/10 aps=1, smp4=10/10 aps=3); MANIFEST.sha256 116/116 OK.
+- Fuzz (G4): virtio_queue_fuzz (142M runs) + virtio_transport_fuzz (165M runs) = >307M runs, 0 crashes/timeouts/leaks, 301s wall each; raw campaign logs committed.
+- Dry-run identity (G5): C-10.1 & C-11 both-sided audit PASS + zero Phase 4 marker leakage in default control.
+- C-10.2: Phase 4 markers strictly additive vs Phase 3 baselines.
+- Ledger: PHASE4-EVIDENCE-INTEGRITY-1 registers all 8 false claims with corrective commit hashes.
+
+Remediation: R-1 through R-8 complete. Original false-evidence commits preserved (no history surgery); corrections are new commits with real evidence.
+
+Provenance of prior approvals (kept on record; superseded by this approval):
+- .claude/APPROVED (previous contents, 2026-08-19): "APPROVED — VERIDIANOS PHASE 4" (original, based on false evidence) — superseded by this fresh pass.
+- kernel/logs/phase4/APPROVED-PHASE3-SNAPSHOT.txt: Phase 3 approval preserved verbatim.
+- .claude/APPROVED-I3B (2026-08-11): R0.2B-I.3B logical-topology approval (unchanged).

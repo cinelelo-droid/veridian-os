@@ -1,0 +1,51 @@
+manifest_version = "3.0"
+component_id = "org.example.cm5c.case-31-max-32-capabilities"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+required_dependencies = [
+    "service:org.example.service.s00",
+    "service:org.example.service.s01",
+    "service:org.example.service.s02",
+    "service:org.example.service.s03",
+    "service:org.example.service.s04",
+    "service:org.example.service.s05",
+    "service:org.example.service.s06",
+]
+capability_requests = [
+    "filesystem:component-data:read-only",
+    "filesystem:component-cache:read-only",
+    "filesystem:temporary:read-only",
+    "filesystem:shared-data:read-only",
+    "network:loopback:tcp:connect",
+    "network:loopback:tcp:listen",
+    "network:loopback:udp:connect",
+    "network:loopback:udp:listen",
+    "network:local-network:tcp:connect",
+    "network:local-network:tcp:listen",
+    "network:local-network:udp:connect",
+    "network:local-network:udp:listen",
+    "network:internet:tcp:connect",
+    "network:internet:tcp:listen",
+    "network:internet:udp:connect",
+    "network:internet:udp:listen",
+    "device:display:shared",
+    "device:human-input:shared",
+    "device:audio-input:shared",
+    "device:audio-output:shared",
+    "device:camera:shared",
+    "device:removable-storage:shared",
+    "compute:gpu:shared",
+    "compute:npu:shared",
+    "compute:dsp:shared",
+    "service:org.example.service.s00:invoke",
+    "service:org.example.service.s01:invoke",
+    "service:org.example.service.s02:invoke",
+    "service:org.example.service.s03:invoke",
+    "service:org.example.service.s04:invoke",
+    "service:org.example.service.s05:invoke",
+    "service:org.example.service.s06:invoke",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

@@ -1,0 +1,79 @@
+timestamp=2026-09-19T13:55–14:30 UTC
+runner=corrective lane p26/o-qi — defect 1 of the r26-7 intremap=on cascade
+step=phase26 26.10a: QI-ring invalidation for context-cache + IOTLB on
+     QI-armed units (register interface is dead once GCMD.QIE latches)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86_64 6.2.0 TCG -cpu max
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm (P26-R6)
+base=0e79ea0 (hoplite/parion-f1e092d0), commits 08bd9cd
+
+=====================================================================
+DEFECT (repro on kernel/logs/r26-7/ir-on/)
+=====================================================================
+QEMU 6.2 vtd_handle_ccmd_write/vtd_handle_iotlb_write: once s->qi_enabled
+it warn-once logs "Queued Invalidation enabled, should not use
+register-based invalidation" and IGNORES the write — CCMD.ICC /
+IOTLB.IVT stay set forever. Spec-consistent strictness (VT-d: software
+should submit context/IOTLB invalidations via the QI ring on QI-enabled
+units). run_invalidate_plan polled ICC/IVT to HardwareTimeout on every
+post-arm invalidate → PHASE3 map leg fail → attach-context fail.
+
+=====================================================================
+FIX
+=====================================================================
+- intel_encoding.rs: cc_inv_dsc (QI_CC_TYPE=0x1, G[5:4] global/domain/
+  device, DID[31:16], SID[47:32], FM[49:48]) + iotlb_inv_dsc
+  (QI_IOTLB_TYPE=0x2, G[5:4], DW=6, DR=7, DID[31:16]; page qw1 = the
+  encode_iva IVA layout verbatim). All reserved fields zero (checked vs
+  QEMU 6.2 VTD_CC_INV_DESC_LO_RSVD=0xfffc00000000ffc0 and
+  VTD_IOTLB_INV_DESC_LO_RSVD=0xffffffff0000ff00 / HI=0xf80). Ring
+  helpers qi_iqh_index (IQH byte offset → desc index) + qi_iqt_tail
+  (wrapped tail index → byte offset) — QEMU rejects IQT ≥ iq_size.
+- intel_vtd.rs: qi_submit_sync — descs[] + drain Wait (SW status write,
+  IECTL stays masked) submitted at the IQH-derived position with
+  per-index mod-256 wrap; bounded status poll classifies
+  HardwareTimeout. Stateless: every submission drains before returning
+  so IQH==IQT==next free slot — no software tail (IntelInvQueue dropped
+  tail/marker). qi_iec_sync is now a thin wrapper (IEC path unchanged).
+- run_invalidate_plan dispatches on unit.tables.intel_invq — installed
+  iff GSTS.QIES latched at the M-2 arm (fail closed: ECAP.QI=0 refuses
+  IR). Some -> QI descriptors; None -> register path unchanged.
+  Call sites: program_blocked_unit (pre-arm -> register), program/un-
+  program_device_context, flush_domain, flush_global, fault-scoped drain.
+
+=====================================================================
+EVIDENCE — tools/run-r26-milestone-tcg.sh --intremap 1 --repeat 3
+   run-root kernel/logs/r26-10/ir-on/  (3/3 all chains present_in_order)
+=====================================================================
+QEMU-6.2-specific behavior: CCMD/IOTLB refusal once qi_enabled (emulator
+models the strict end of the spec). Spec-required: QI descriptor layouts,
+Wait-desc drain ordering, fences.
+
+ir-on r1 chain (all 3 runs identical shape):
+  L162  QI enabled unit=0 queue=0x2a2c000          (M-2 arm)
+  L163  interrupt remapping enabled unit=0
+  L179  invalidate(QI) ctx=Domain(1) iotlb=Page{did:1}   <- map leg now
+  L180  [PHASE3] iommu roundtrip map ok                   completes via QI
+  L184  unmap+flush ok / L186 roundtrip PASS / L190 fault-path PASS
+  L197  IRTE programmed+IEC sid=0x18 index=24      (IEC on QI ring, M-2)
+  L199  context programmed bdf=00:03.0 did=2
+  L200  invalidate(QI) ctx=Domain(2) iotlb=Domain{did:2}
+  L201  [PHASE4] broker provisioned virtio-blk     <- attach-context OK
+  L336  [VBLK] VBLK_ATTACH_GATED attach=never gate=s5.1-ir
+        GATE VERDICT: attach still gated at the §5.1 live-state boundary
+        (the QEMU IOAPIC sid>IR_TABLE_MAX_SID boundary the milestone
+        anticipated — recorded, legitimate; driver's SYS_DMA_ATTACH
+        remains gated). The map/invalidate legs are what broke before.
+  L345  [PHASE4] single round-trip PASS (device DMA through IOVA)
+  L354  fault verified dma-to-unmapped-iova + QI invalidation per fault
+  L359  clean shutdown / revocation PASS
+  zero: HardwareTimeout, FATAL, panic, drop-bomb — all 3 runs.
+
+=====================================================================
+EVIDENCE — --intremap 0 --repeat 3 (no regression)
+=====================================================================
+kernel/logs/r26-10/ir-off/ — 3/3 runs all chains present_in_order,
+zero fail patterns, zero HardwareTimeout/FATAL/panic. Register path
+unchanged (intel_invq stays None — IR never arms).
+Suite: host 1577/0/19 incl. 6 r26_10 pins; cargo check clean on default +
+iommu-program + the P26-R6 triple + veridian-shared/init/libveridian/
+vmm_smoke.

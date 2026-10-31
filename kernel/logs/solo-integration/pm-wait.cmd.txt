@@ -1,0 +1,36 @@
+LANE: pm-wait (feat/wave-b3) — Track U Wave B step 3: pm wait() readback
+TIMESTAMP: 2026-09-27T19:45Z
+BASE: hoplite/parion-f1e092d0 tip 98e7aa38
+BRANCH: feat/wave-b3
+VERDICT: PASS — wire unchanged (no SPAWN_OP_WAIT; STATUS's `state | code<<32` row pull is the wait surface); userland_rt::spawn_wait bounded-poll client leg; shell `run` waits + reports `wait pid=N <class> [code=C]` with fail() on nonzero/faulted/killed; pm_row_print splits the packed word; user/bye argv[1] → exit(code) exercises the nonzero leg.
+GATES:
+
+=== G1: r01a host suite ===
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 6134 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.61s
+
+=== G2: abi freeze ===
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+=== G3: cargo checks ===
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.94s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.42s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.51s
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.02s
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck -p pm -p bye
+    Finished `dev` profile — all clean (init: 1 preexisting warning; bootcheck: 2 preexisting warnings)
+
+=== G4: crate tests (from /tmp, same env) ===
+$ cargo test --manifest-path .../crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+$ cargo test --manifest-path .../crates/microtensor-core/Cargo.toml
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+$ cargo test --manifest-path .../crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

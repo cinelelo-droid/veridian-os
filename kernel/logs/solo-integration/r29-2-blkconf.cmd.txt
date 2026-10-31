@@ -1,0 +1,71 @@
+timestamp=2026-09-20T12:20:00Z
+runner=29.2 BLK-CONF v1 oracle lane (p29/b-blkconf) — conformance/blk
+  host oracle + blk-tcg-client on the reply-bound domain wire
+base=hoplite/parion-f1e092d0 @ ae5678a (PLAN-PHASE29 ratified)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 6.2.0 TCG,
+  OVMF 4M, -smp 1
+
+scope: land the BLK-CONF v1 oracle on the merged tree — the executable
+  definition of "the same conformance suite" (P29-R9, DQ-29-2a/3).
+  conformance/blk ported from devin/1789847903-roadmap-phases-28-42
+  (cases/link/table/loopback/tests/bin/expected — verbatim where the
+  contract allows); the Ring-3 side rewritten for the reply-bound
+  door wire (ipc_send+deposit -> deadline-armed SYS_CALL + D3_OP_NEXT
+  pull); the client staged AS vfs_server.elf on the claims-free spec
+  under the conf profile (zero spec-table change); N=3 x intremap{0,1}.
+
+====================================================================
+HOST LEG (in-process loopback):
+  command: (cd / && cargo test --manifest-path conformance/blk/Cargo.toml)
+           (cd / && cargo run  --manifest-path conformance/blk/Cargo.toml --bin blk-conf)
+  blk-conf crate: 5 passed / 0 failed (incl. the new
+    missing_store_chunk_ack_fails_store_readback mutation case —
+    NoAckOnStoreChunk keeps store-readback honest under P29-R4).
+  host verdict table: 10/10 PASS, summary pass=10 fail=0 skip=0 —
+    pinned at conformance/blk/expected/loopback-host.txt.
+  host suite (r01a-host incl. r29_2 pin module, 7 pins):
+    1721 passed / 0 failed / 19 ignored + 19 doctests.
+
+TCG LEG (emulated; not hardware):
+  command: tools/run-blk-conf-tcg.sh --intremap {0,1} --repeat 3
+           --run-root kernel/logs/r29-2/intremap-{0,1}
+  profile: kernel milestone triple + init --features blk-conf-profile;
+    disk = D1 image (scratch.bin writable at LBA 64); client ELF
+    staged as vfs_server.elf (claims-free spec; svc choreo suppressed
+    so the provider door serves on the fresh claim generation).
+
+  intremap-0: 3/3 iterations chains=ARBVCP, blkconf_table=pinned_match,
+    blkconf_verdict=PASS, marker_chains=all_present_in_order,
+    order_pairs=all_honored, claim_delivered_count=2.
+    log_sha256: f0a43109 / f0640285 / b997e3fa
+  intremap-1: 3/3 iterations chains=ARBVCP, blkconf_table=pinned_match,
+    blkconf_verdict=PASS, marker_chains=all_present_in_order,
+    order_pairs=all_honored, claim_delivered_count=2.
+    log_sha256: 990a7176 / d5961fd9 / e1e6cd3c
+
+  verdict table (all 6 iterations identical, pinned at
+  conformance/blk/expected/native-tcg.txt):
+    no-hello / hello / load-single-sector / load-max-range /
+    load-zero-count / load-oversized / store-readback /
+    store-chunk-oversized / unknown-op / device-io = 10 x PASS,
+    summary pass=10 fail=0 skip=0, verdict=PASS.
+
+contract divergences found: NONE on this tree — the merged provider's
+  door loop conforms to d3_contract.rs on every leg the oracle
+  exercises (ACK replies, ERR reasons, NEXT pull, DONE terminator).
+  The roadmap branch's F-28-1 store-ack divergence is absent
+  (P29-R4 confirmed live).
+
+known residuals (preexisting on this tree, not 29.2):
+  - post-verdict AI-DAEMON load-balance IPI panic at -smp 1
+    ("scheduler IPI target must resolve in the frozen topology:
+    UnknownLogicalId", kernel/src/arch/x86_64/smp.rs:2328) — identical
+    signature in kernel/logs/r28-6/fix-verify-siblings and
+    r28-8/tcg/intremap-0 runs; fires after verdict=PASS, gates nothing,
+    and the designed timeout-124 exit follows regardless.
+  - serial tearing can split a print mid-line in the client's noisy
+    spawn window; CHAIN_A's terminal vfs-plumb marker is matched on its
+    tear-proof prefix (documented in the runner).
+  - F-7 wire restriction stands: a payload word equal to DONE/ERR/
+    MAX/MAX-1 would terminate the pull early (documented contract
+    limitation; the scratch pattern never produces it).
