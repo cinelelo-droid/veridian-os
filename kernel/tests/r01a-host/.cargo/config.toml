@@ -1,0 +1,6 @@
+# Isolate host tests from the freestanding workspace build-std config.
+[build]
+# intentionally empty — use host target and host std
+
+[unstable]
+# do not inherit parent build-std
