@@ -1,0 +1,128 @@
+# r28-7 — residuals sweep: spawn-lifecycle residual + 27-rev minors
+# lane: p28/g-residuals (base hoplite/parion-f1e092d0 @919b47f after
+#       rebase; spawned at db6a110, rebased over the 28.1 merge)
+# scope: (i) DQ-28-4 spawn_unwind residual, (ii) 27-rev minors
+#        F-5/F-9/F-10 (+records for F-6/F-7/F-8/F-11/F-13/F-15),
+#        (iii) 27.8b asm carry-over verify, (iv) F-22-9 wrapper audit.
+#
+# commands:
+#   cargo check -p veridian-kernel --target x86_64-unknown-none
+#   cargo check -p veridian-kernel --target x86_64-unknown-none \
+#       --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+#   cargo check --bin virtio-blk-driver \
+#       --manifest-path crates/virtio-blk-driver/Cargo.toml \
+#       --target x86_64-unknown-none            # plain
+#   cargo check --bin virtio-blk-driver \
+#       --manifest-path crates/virtio-blk-driver/Cargo.toml \
+#       --target x86_64-unknown-none --features storage-d1
+#   cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+#       -p vfs_server --target x86_64-unknown-none
+#   cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+#       --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+#
+# results:
+#   cargo check: green, all crates + both driver tiers
+#   host suite: 1661 passed / 0 failed / 19 ignored (+19 doctests)
+#     = 1651 post-28.1 merge + r28_7 (10 new pins)
+#
+# ─── (i) DQ-28-4 → verdict TRACTABLE (b): kernel-side teardown bound to
+#     lifecycle, no new ABI verb. ─────────────────────────────────────
+#
+# mechanism (three pieces):
+#   a. kernel/src/cap/space.rs — the Tcb object's SchedulerManaged pin is
+#      conditional: reclaim_pins consults bound_thread_idx and proves the
+#      bound thread is LIVE via with_tcb_mut(..).is_some(). An unbound
+#      Tcb (tcb_create failed, or the binding died with its thread) is
+#      ordinary residue: reclaim_pass routes it to free_residual_object
+#      (clears tcbs[slot].object, report.tcbs += 1) and free_orphan's
+#      sweep arm covers Tcb — previously both pinned it forever.
+#   b. kernel/src/syscall/mod.rs SYS_TCB_DELETE — the last-binder hook.
+#      The arm captures the target's vspace_root BEFORE delete_thread
+#      clears the slot; after a successful delete, if the root is
+#      Registered and the post-delete THREADS scan finds no binder, the
+#      arm calls destroy_vspace — the identical contract
+#      SYS_PROCESS_EXIT's reaper (reap_exited_thread) already applies.
+#      Registered-gate keeps never-registered roots (init boot,
+#      component spawn) fail-closed. Refusals (still-active root,
+#      Destroyed state) are logged and retained — the delete's result
+#      is never polluted.
+#   c. init/src/loader.rs spawn_driver_domain — the VSpace create +
+#      TCB create + configure moved ahead of staging (was: vspace
+#      create post-mints, TCB bind post-staging). Every post-bind abort
+#      unwinds through tcb_delete → the last-binder hook reclaims the
+#      child VSpace with the thread.
+#
+# remaining bound (the (c)-ruling allowance, documented):
+#   A spawn aborted at tcb_create/tcb_configure — the only steps between
+#   vspace existence and the bind — still orphans one VSpace
+#   (phys-addressed, never bound, no destroy verb). Bounded by spawn
+#   failure count; spawn_unwind's doc names the narrowed pre-bind
+#   window and the reason it is unreachable by construction.
+#
+# alternatives evaluated + rejected:
+#   - re-parenting the VSpace phys under the child CNode for CDT
+#     cascade: the CNode's own reclaim must then handle a phys-named
+#     non-cap object, and unwinding a multi-cspace graph risks UAF —
+#     heavier than the residual it removes.
+#   - orphan sweep on "0 bound threads": a Registered VSpace with zero
+#     binders is a LEGITIMATE steady state (e.g. IoMem-test vspaces are
+#     created and mapped without ever hosting a thread) — a count-based
+#     sweep would reclaim live roots.
+#   - unwind-time synthetic bind (tcb_configure a doomed thread just to
+#     tear it down): allocates scheduler state under exactly the PMM
+#     pressure that causes aborts — self-defeating.
+#
+# ─── (ii) 27-rev minors ──────────────────────────────────────────────
+#
+#   F-5 stream aliasing → DQ-28-9(a) IMPLEMENTED.
+#     vblk phase-B door + vfs door: first HELLO binds session_tid to the
+#     kernel-delivered sender (out[0]); a HELLO from any other tid while
+#     open takes err_marker(busy) + D3_OP_ERR and the binding stands.
+#     Same-sender re-HELLO is idempotent — a retried HELLO after a
+#     dropped ACK must not wedge the bound requester. No session-close
+#     op — one requester per door epoch; respawn = new door epoch.
+#     door_probe dropped its HELLO: the probes run on the provider
+#     domain's own threads sharing the door — not requesters — so a
+#     foreign-sender HELLO would now consume the busy marker; probes
+#     ride the requester's open session (vfs mounts before any probe).
+#     Phase-A mailbox loop keeps no gate — the mbx transport delivers
+#     no sender identity and the bridge is single-producer by
+#     construction. Aliasing (two senders interleaving ops inside one
+#     session) is contract violation, not an enforced gate — per (a).
+#   F-9 → CLOSED: DomainServiceSpec::client_endpoint_slot doc now says
+#     RW|GRANT (HELLO deposits the cap into the provider — IPC cap
+#     transfer requires GRANT on the source).
+#   F-10 → DOCUMENTED-INERT: mint-on-demand rejected — the mint stays
+#     unconditional so the DOMAIN_SERVICE band shape is identical for
+#     every service spec (per-spec variability would collide with the
+#     28.1 slot-audit surface); the consume-side gate
+#     (irq_slot == DDENV_SLOT_NONE → VBLK_IRQ_ABSENT) makes the unbound
+#     Notification provably inert — one object per service domain.
+#   F-6/F-7/F-8/F-11 → RECORDED for 28.5 (bridge retirement consumes the
+#     wart set — dead REQUESTER_EP/CLIENT_EP state and the dual
+#     transport go with the mailbox leg); not implemented here.
+#   F-13 → DEFERRED (§11 IRQ door) — recorded.
+#   F-15 → RE-AFFIRMED: the IRQ bind/ack leg is never exercised on lines
+#     the authoring did not route — VBLK_IRQ_ABSENT is the honest
+#     record, not claimed coverage.
+#
+# ─── (iii) 27.8b carry-over verify ───────────────────────────────────
+#   echo_srv_recv_word (init/src/main.rs:816) + r01b3_recv_with_output
+#   (:1697) both conform to the F-2 discipline already: every
+#   kernel-written register is inout(_)=>_ (rdi/rsi/rdx/r8/r9/r10/r12/
+#   r14/r15), r13 declared clobbered, rcx/r11 declared, nostack +
+#   preserves_flags. No fix needed — conformance pinned in r28_7.
+#
+# ─── (iv) F-22-9 wrapper coverage ────────────────────────────────────
+#   vfs-domain-leg verbs → libveridian wrappers, all present:
+#   ipc_send / ipc_receive / ipc_receive_zero_copy / ipc_call /
+#   ipc_reply_recv (registry OP_LOOKUP/OP_REGISTER ride on ipc_call
+#   payloads — not verbs), signal / wait / yield_now / print /
+#   thread_id / thread_arg0, tcb_create / tcb_configure / tcb_start /
+#   tcb_delete, cnode_mint / cnode_copy / cnode_revoke, device_claim.
+#   Verdict: zero additive wrappers needed (pinned in r28_7).
+#
+# pins: kernel/tests/r01a-host/src/r28_7.rs — 10 tests.
+# commits: phase28 28.7: kernel-side lifecycle teardown … (DQ-28-4b)
+#          phase28 28.7: single-requester busy marker + 27-rev minors …
+#          phase28 28.7: r28_7 pins …

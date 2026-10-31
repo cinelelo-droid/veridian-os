@@ -1,0 +1,6 @@
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/faults/timeout-before-online/logs/r02bi3ar2-smp2.log --mode PostInitTerminal --expect-previous SchedulerReady
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 PostInitTerminal previous=SchedulerReady
+
+exit_code: 0

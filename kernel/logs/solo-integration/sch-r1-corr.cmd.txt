@@ -1,0 +1,126 @@
+# sch-r1-corr — the sch-rev-1 corrective (append-side identity +
+# pi-order wedge + fault-forward disarm + committed-cancel gates +
+# tautology + wait-instance purge keys)
+# lane: corr/sch-r1 off hoplite/parion-f1e092d0 (head b162f386 —
+#       fixes findings filed by docs/reviews/REV-SCH-1.md; the
+#       architect merges — no PR)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-afa24f7b37424fc5b12983ee092201ab)
+BASE: hoplite/parion-f1e092d0 @ b162f386
+BRANCH: corr/sch-r1
+COMMITS: corr sch-r1: ×1
+SCOPE: kernel/src/ipc/endpoint.rs (cursor_bound_here +
+       last_bound_from_head + first_bound_from_head helpers, all four
+       push arms identity-gated, remove_from_queue neighbour consults,
+       unlink_ordered_already_locked gated, select_max_effective
+       self_handle + skip-not-stop, prepare_waiter ipc_block_seq bump);
+       kernel/src/ipc/notification.rs (same append gate + neighbour
+       consults + bind bump); kernel/src/arch/x86_64/interrupts.rs
+       (fault-forward routed through commit_pending_ipc);
+       kernel/src/sched/scheduler.rs (3-tuple purge machinery +
+       mark-time ipc_block_seq capture + take_ipc_wait_cancelled
+       committed-consume refuse + suspend arm gate);
+       kernel/src/sched/tcb.rs (ipc_block_seq field);
+       kernel/src/sched/mod.rs (self-test tuple literal);
+       kernel/src/cap/space.rs (purge_ipc_waiter 3-arg +
+       (binding, seq) gate); kernel/tests/r01a-host/src/
+       r_sch_r1_corr.rs (×9 pins, new — mod appended at lib.rs END);
+       TestTcb mirror ipc_block_seq; re-aims: r_sch_rev1.rs (×6 pins +
+       ledger whitelist admits | sch), r_sch_corr.rs (tuple + gate),
+       r_sched_audit1.rs (tautology dropped + tuple needles),
+       r42_2.rs/r42_6.rs (LoC recount re-aim); doc recount tails:
+       UNSAFE_INVENTORY/RING0_COMPONENT_INVENTORY/KERNEL_INVARIANTS/
+       R0_14_TCB_STATEMENT; TRACK-U-NATIVE-USERLAND.md ledger row at
+       END.
+VERDICT: findings resolved — F-SCH-REV-1-1 (major) fixed via
+       refuse-and-scan append discipline; F-SCH-REV-1-2 (minor) fixed
+       via skip-not-stop selection; F-SCH-REV-1-3 (minor) fixed via
+       commit-shaped routing; F-SCH-REV-1-4 (minor) fixed via
+       committed-state gates both sides; F-SCH-REV-1-5 (note)
+       tautology dropped; F-SCH-REV-1-6 (note) fixed via ipc_block_seq
+       wait-instance keys. Contract-internal only — zero wire/ABI
+       change; §8 untouched; no unconditional .dying write added.
+
+AXIS EVIDENCE (all anchors re-derived at b162f386):
+1. F-SCH-REV-1-1 RESOLVED — every append arm validates the cursor's
+   blocked_on against self_handle (cursor_bound_here) BEFORE writing
+   through it; on mismatch the arm takes a bounded read-only scan
+   (last_bound_from_head for tail-appends, first_bound_from_head for
+   head-prepends — bounded by MAX_THREADS, the same reachability a
+   pop sees) for a bound-here anchor; none found → the singleton arm
+   installs the node and heals the stale cursors. Foreign nodes are
+   traversed but NEVER written. remove_from_queue (endpoint),
+   remove_thread (notification), and unlink_ordered_already_locked
+   each consult the neighbour's blocked_on before writing its links.
+   FUNCTIONAL host proof: a stale tail cursor (member re-bound to a
+   different endpoint mid-queue) grafts nothing — the append lands in
+   the singleton arm, the foreign node's live links are untouched, and
+   the foreign queue still delivers it; same for the head-prepend
+   direction.
+2. F-SCH-REV-1-2 RESOLVED — select_max_effective takes self_handle
+   and skips `dying || !bound` inside the scan (skip-not-stop): the
+   foreign-bound max node can never be selected, so the post-lock
+   `return None` is a TOCTOU revalidation that cannot wedge — the
+   refused node is skipped at selection, not re-picked.
+3. F-SCH-REV-1-3 RESOLVED — the fault-forward arm mirrors the SYS_SEND
+   idiom: the peer's generation rides back on ep.take_last_delivered()
+   (a second with_endpoint_mut hold), the install goes through
+   commit_pending_ipc (generation + state==BlockedOnReceive +
+   !ipc_timed_out gate + ipc_deadline=0 disarm — the same discipline
+   as commit_reply_link / wake_with_object_destroyed /
+   ipc_deposit_commit_leg), and unblock_thread runs only on a
+   committed install; a refused commit drops the forward and the
+   faulted thread still parks on ThreadState::Faulted.
+4. F-SCH-REV-1-4 RESOLVED — suspend_thread arms ipc_wait_cancelled
+   only while pending_ipc.is_none() && reply_thread.is_none();
+   take_ipc_wait_cancelled refuses the consume on a committed install
+   (clears the stale flag, returns false, payload + deposited caps
+   stand). The commit→unblock window can no longer cancel a resolved
+   wait.
+5. F-SCH-REV-1-5 RESOLVED — r_sched_audit1.rs:921's `count() >= 0`
+   disjunct dropped; the assertion binds the real
+   `assigned_cpu = 0; // Default to Core 0` spawn-site bound (>= 1).
+6. F-SCH-REV-1-6 RESOLVED — new per-TCB `ipc_block_seq: u64` wraps-
+   increments at EVERY wait-queue bind (endpoint prepare_waiter,
+   notification push_wait — armed or not; ipc_wait_seq is stamped
+   only for armed waits so it cannot discriminate an unarmed
+   same-object re-block). deferred_ipc_purge / ipc_timeouts /
+   purge_backlog carry (tid, Option<BlockedOn>, u64); the mark
+   captures (marked_blocked_on, marked_block_seq) under the same
+   lock; purge_ipc_waiter gates live == (Some(expected), expected_seq)
+   under one lock — a same-object re-block inside the deferral window
+   refuses the stale purge. FUNCTIONAL host proof: purge with a stale
+   seq leaves the live wait linked; purge with the live seq unlinks.
+
+RE-AIMS (never weakened — equal or stronger post-fix truth):
+- r_sch_rev1.rs: F-SCH-REV-1-1/-1-2/-1-3/-1-5/-1-6 pins now assert the
+  fix shapes; f_sch_1_2 machinery pins follow the 3-tuple; the
+  sch-rev-1 ledger whitelist admits the | sch successor family;
+  `Re-aim (sch-r1-corr)` markers present.
+- r_sch_corr.rs: identity-tuple needles follow the 3-tuple +
+  marked_block_seq capture + 3-arg callsite + (binding, seq) gate.
+- r_sched_audit1.rs: tautology dropped (the F-1-5 fix itself) +
+  ipc_timeouts/purge-gate needles follow the new shapes.
+- r42_2.rs/r42_6.rs: LoC census re-derived (248 .rs / 142,179 LoC /
+  557 unsafe / 132 asm! — +296 vs a-mem-corr-merge); doc recount tails
+  appended to all four census docs.
+- a-sch-corr pop-side invariants asserted unchanged (is_bound_here
+  consults, refuse arms, commit gates, conditional .dying restore).
+
+GATES (run records):
+- cargo check -p veridian-kernel --target x86_64-unknown-none: PASS
+  (warnings pre-existing; pi-inheritance-order feature check also
+  PASS).
+- Host suite: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+  --manifest-path kernel/tests/r01a-host/Cargo.toml —
+  "test result: ok. 3395 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 2.05s" (+19 doctests: "test result:
+  ok. 19 passed; 0 failed; 0 ignored") — verbatim.
+- tools/check-abi-freeze.sh: "PASS: frozen surface identical to
+  committed manifest" — verbatim.
+- TCG leg: none this lane — every fix is queue-internal bookkeeping +
+  pin machinery; the sch-rev-1 review named no TCG reach for these
+  findings (the F-1-2 site is feature-gated off-TCG; the F-1-3 fault
+  path needs a userspace fault storm to reach — named honestly).
+  TCG-only evidence wherever claimed; never hardware.

@@ -1,0 +1,194 @@
+# a-d3-corr — the audit-d3-1 corrective: every finding of
+# docs/audits/AUDIT-REPORT-D3-SESSION-1.md landed its
+# contract-shaped fix — the blk door's stream arms bind to the
+# recorded rider set, the pull classifiers' Lapsed set spans the
+# kernel's typed-error band, the ERR predicate splits exact
+# (pull wire) vs reply mask (request level), the last unbounded
+# drains route through pull_bounded, arm_pull clamps inside the
+# table, the tail word zero-pads, err_code decodes only ERR-class
+# replies, and the fuzz harness mirrors the real wire.
+# lane: corr/d3-1 off hoplite/parion-f1e092d0 (head f8d9f5a9 —
+#       post audit/d3-1 merge + r_cap_audit1 END-row re-anchor)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-f8b426489eff49709e07708edcc17f32)
+BASE: hoplite/parion-f1e092d0 @ f8d9f5a9
+BRANCH: corr/d3-1
+COMMITS: corr a-d3: ×2
+SCOPE: crates/virtio-blk-driver/src/main.rs (stream-arm rider
+       gate :2141-2150 + BLK_PROBE_TID static :1181 + door_probe
+       publishes via thread_id() + doctrine comment);
+       shared/src/d3_contract.rs (d3_vfs_is_err → exact ==0x37,
+       new d3_vfs_err_reply request-level mask, rider-set
+       doctrine record); shared/src/d3_session.rs (arm_pull
+       clamps len.min(D3_BULK_MAX)); userland_rt/src/lib.rs
+       (d3_pull_word + spawn_pull_word Lapsed →
+       SYS_ERR_MSI_KIND_ABSENT band; vfs_read_bulk gated
+       err_code + Done-arm terminator split);
+       userland_rt/src/toolcall.rs (err_reply gates ×5 +
+       bulkread-print gate); vfs_server/src/main.rs (drain
+       terminator band + NEXT tail-pad + amended 28.8 comment);
+       tmpfs/src/main.rs (NEXT tail-pad); assistant/src/main.rs
+       (request-level err_reply ×8 + gated lineage decode);
+       user/fetch + user/filereader (read_all → pull_bounded);
+       user/bulkread (pull_verify/pull_count → pull_bounded;
+       pull_n_verify partial pull stays hand-bounded +
+       classified); conformance/fuzz/src/harness/d3_wire.rs
+       (HELLO split 0x40-only, armed-bound want model, band
+       classifier, err_reply decode) + lib.rs re-export +
+       corpus/d3-wire/expected.txt regenerated ×8 rows +
+       FINDINGS.md audit note; kernel/tests/r01a-host/src/
+       r_d3_corr.rs (new pins file ×8) + lib.rs END + re-aimed
+       stale anchors in r_d3_audit1.rs + r28_7.rs + r28_8.rs +
+       r_g1_corr.rs + r_g4_corr.rs + r_g_audit1.rs +
+       r_g_rev4.rs + r_s_audit1.rs + u6_vfs2.rs.
+VERDICT: findings-fixed — all seven dispositions landed.
+       F-D3-A-1 (major → FIXED): the stream arms carry a
+       rider-set guard — `out[0] != session_tid && out[0] !=
+       blk_probe_tid()` → the same typed busy/D3_OP_ERR refusal
+       the boundary ops hand out; the kernel-delivered
+       `out[0]` is unforgeable. door_probe — the designed
+       ride-along the audit's doctrine comment names — publishes
+       its own tid into BLK_PROBE_TID before its first op, so
+       the recorded rider set is the real set ({session_tid,
+       BLK_PROBE_TID}); u64::MAX = unset, an unprobed epoch
+       carries no second rider. No new wire op, no amendment —
+       the invariant holds on the existing check shape.
+       F-D3-A-2 (minor → FIXED): Lapsed = `w >=
+       SYS_ERR_MSI_KIND_ABSENT` (u64::MAX-18 — the re-derived
+       kernel alphabet floor; the audit's recorded MAX-1..MAX-15
+       predates the MSI triple). Data/Sentinel/Lapsed totality
+       kept: the band precedes sentinel checks, band words can
+       never carry payload (unrepresentable data — the F-7
+       class). vfs's domain_read_range terminator widened to
+       the same band.
+       F-D3-A-3 (minor → FIXED): `d3_vfs_is_err` is the pull
+       wire's exact `== D3_OP_ERR` (the provider leg's own set);
+       the request-level mask moved to `d3_vfs_err_reply` — a
+       coded refusal (0x37|code<<32) decodes as ERR at request
+       level, DATA on the pull wire. Migrated: assistant ×8,
+       toolcall gates ×5, bulkread print, fuzz reply decodes;
+       pull-wire sites (classifiers, Ambiguous offender decode)
+       keep exact.
+       F-D3-A-4 (minor → FIXED): fetch/filereader `read_all` and
+       bulkread `pull_verify`/`pull_count` route pull_bounded
+       (can't-know want=usize::MAX, d3_pull_word classified —
+       Ambiguous folds to the site's own verdict, Overrun is
+       Err). `pull_n_verify`'s deliberate partial pull stays
+       hand-bounded (pull_bounded would eat word n+1) but now
+       classified through d3_pull_word.
+       F-D3-A-5 (note → FIXED): arm_pull clamps inside the
+       table (len.min(D3_BULK_MAX)) — the bound can never be
+       missed by a future caller; vfs+tmpfs NEXT arms zero-pad
+       the tail word (`take = min(len-off, 8)` + copy_from_slice
+       + zero buffer) — no same-session residue past pull_len.
+       blk exempt (count*512 is 8-aligned by construction).
+       F-D3-A-6 (note → FIXED): `err_code` decodes only on
+       `d3_vfs_err_reply` — vfs_read_bulk's `!= CHUNK` arm,
+       toolcall's LS heads ×2 + READ_BULK heads ×2 + MEM print,
+       bulkread's blk-door print, assistant's lineage-gap decode;
+       vfs_read_bulk's Done arm splits the terminator (clean
+       DONE → Ok; typed ERR terminator → Err(code); else
+       ERR_IO). MAX/0x35 replies can no longer fabricate codes.
+       F-D3-A-7 (note → FIXED): harness binds only
+       D3_VFS_HELLO (0x40) — v1 0x30 takes the real `_` arm;
+       READ models `arm = min(avail, len)` off the planted
+       stage's extent and reads the armed bound back; the
+       classifier mirrors the kernel band; reply decodes use
+       err_reply; corpus rows regenerated for the intentional
+       semantics (P39-R8 — recorded in FINDINGS.md audit notes).
+
+AXIS EVIDENCE (all anchors re-derived at f8d9f5a9):
+1. stream-arm tid gate — verbatim arm on the door loop ahead of
+   the four stream ops; host model proves the audit's
+   decision-table trigger refuses (foreign tid ×4 ops → busy)
+   and the riders stream (opener + recorded probe → serve).
+2. Lapsed band — both classifiers carry
+   `w >= SYS_ERR_MSI_KIND_ABSENT` ×2; pins assert the band's
+   floor is the real mounted const (MAX-18) and floor < every
+   typed error; model checks COPYOUT/DESTROYED/MAX lapse,
+   band-adjacent words stay Data.
+3. err predicates — the exact/mask split asserted through the
+   real mounted codecs (not text): aliased word → not is_err,
+   is err_reply; coded refusal → not is_err, is err_reply, code
+   round-trips.
+4. pull census — the three unconverted legs all route
+   pull_bounded + d3_pull_word; the raw `== DONE || err` drains
+   are gone; pull_n_verify's partial bound survives; the
+   provider census (sess.pull_next ×1 each) holds.
+5. TCG — see GATES. blk-door legs exercised in-image under the
+   rider gate ([D3] multisector stream PASS, ERR legs
+   no-hello/unknown-op/oversized-range PASS, write leg PASS,
+   blk provider registered); the vfs-mount leg never reached —
+   the run wedges on the standing untyped-arena bound
+   (free=0 retype failures during spawn; same class recorded in
+   r36-6/g8 logs) while assistant's standing 1<<22 vfs staging
+   poll saturates the registry door; bulkread/filereader legs
+   never spawned — the foreign-tid refusal itself is pin+model
+   verified, not TCG-exercised (named bound).
+
+PINS: kernel/tests/r01a-host/src/r_d3_corr.rs ×8 — rider-set
+  gate verbatim + probe publish + arm order; audit-trigger
+  reproducer (foreign stream op → busy; opener + probe → serve);
+  Lapsed band on the real kernel alphabet; exact/reply split
+  proven on mounted codecs; converted-leg census; arm_pull
+  bound via the mounted table + tail-pad on both providers;
+  err_code gating sites; fuzz harness alignment + regenerated
+  corpus rows; ledger-row-END + sidecar fields. Re-aims at
+  equal strength per convention: r_d3_audit1 (A-1 count 2→3 +
+  gate, A-2 band + model, A-3 split + band, A-4 converted
+  asserts, A-5 clamp + take-pad, A-6 gated decodes + Done split,
+  A-7 split HELLO + armed want, conformant tail-pad), r28_7
+  (boundary tid count 2→3 + rider assert), r28_8 (terminator
+  band), r_g1_corr (vfs-open err_reply), r_g4_corr (corpus row
+  prefixes for the armed-bound model), r_g_audit1 (err_reply at
+  both sites), r_g_rev4 (band classifier + err_reply marker),
+  r_s_audit1 (Done-arm split), u6_vfs2 (coded-ERR → err_reply +
+  exact-is_err pin).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → 3235/0/19 clean
+  tools/check-abi-freeze.sh → PASS (frozen surface identical —
+    the err_predicate split adds no syscall/abi surface)
+  cd /tmp && cargo test --manifest-path
+    ~/repos/veridian-os/conformance/fuzz/Cargo.toml
+    → d3-wire corpus replay green post-regeneration (8 rows
+    re-verdicted by the realigned model — intentional semantics
+    per P39-R8, logged in FINDINGS.md)
+  TCG (run-u12-bulkread-tcg.sh, RUN_ROOT=u12-d3corr): iter1
+    exit=124 timed_out, marker_chains=BROKEN — the run wedges at
+    domain bring-up: spawn-time untyped retype `free=0` (the
+    standing arena bound — r36-6/g8 logs carry the same shape)
+    while assistant's standing `VFS_LOOKUP_RETRIES = 1<<22`
+    registry flood (assistant/src/main.rs:1874 — 4.19M UNKNOWN
+    lookups logged) starves vfs's bounded `blk` lookup.
+    Chains B/C/P/X/T present_in_order — including the blk door's
+    own legs under the rider gate (multisector stream PASS
+    bytes=768 ops=1; ERR legs no-hello/unknown-op/oversized-
+    range PASS; write leg via blk PASS bytes=512; `blk provider
+    registered`; 11 registered-probe legs). Chains A/R/V/G/U/
+    F/S broken — A's `'vfs' plumbed` marker is log-interleaved by
+    the flood (vfs DID spawn: VFS_DOMAIN_ARM + provider-tcb
+    prints at :508-509) and vfs never resolves `blk` (stuck in
+    lookup_service while the door is saturated); R's
+    reply-failure self-test reads FAIL (consistent with the
+    arena bound); V/G/U/F/S never reach their legs — no
+    `[VFS] blk provider endpoint ok`, no bulkread/filereader
+    spawn, no scripted shell stream, no rider-gate refusal leg.
+    Named bound, not a fix-surface failure: none of the wedge's
+    moving parts (spawn pacing, registry, cap mint, IPC timeout)
+    are on this diff; the gate's refusal arm is pin+model
+    verified rather than TCG-exercised (same convention as
+    A-V1-1's named on-wire gap).
+
+HOLD DISCHARGE: corr: every finding of the audit-d3-1 contract
+  dispositioned — the architect's stream-arm binding landed as
+  the rider-set gate (no amendment needed — the door already
+  receives the kernel-delivered sender tid); minors + notes
+  fixed in place. Reproducer pins cover the decision-table
+  trigger (refuses) and legit door usage (serves). Sidecar
+  + ledger row at END; no PR — pushed for the architect's
+  merge. TCG leg wedged on a standing environmental bound —
+  named honestly, evidence honest about what ran.

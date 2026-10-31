@@ -1,0 +1,43 @@
+timestamp_start=2026-09-30T14:00:00+00:00
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=512
+timeout_s=300
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+command=bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release --skip-build --run-root /tmp/w11-run2 --log kernel/logs/w11-virtio-blk/carrier-release.host-smp1-m512.log
+iter1_terminal_marker=observed
+iter1_log_sha256_prefix=a82984b003e666ee
+
+EVIDENCE (w11-virtio-blk leg):
+- L5139 [vmm_smoke] w11 flat window gva=0x100000000000 len=0x3400000
+- L5144 [vmm_smoke] w11 disk committed sectors=16384
+- L5145 [vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042
+- L69140 [guest] [    0.000000] Calibrating delay loop...
+
+VERDICT: device presented to the guest bus (vmm-side log line
+verbatim); guest boot UNREGRESSED vs w9 — parks at the identical
+`Calibrating delay loop...` (the first-timer-tick bound owned by the
+w10-guest-tick lane). The guest-side `virtio_blk`/`vda` probe line is
+PARKED, blocker verbatim: guest needs the timer tick to advance past
+delay calibration into PCI bus enumeration — no virtio_blk driver
+registration is reachable before it (LAPIC LVT is w10's live scope).
+The v1 run (carrier-release.host-smp1-m512.v1-spandeny.log) is kept
+as the span-deny artifact of record for the loader span bump
+(3954 -> 3958, init/src/loader.rs re-aim comment).
+
+BOUNDS recorded with this leg:
+- kernel payload member index-0 page (KERNEL_GPA) is not in the flat
+  window — a nested index-0 cap shares its cptr with the containing
+  CNode and cannot be re-resolved post-hoc (kernel
+  cptr_has_remaining_bits stops the walk at level 1). Covered by a
+  scratch frame so GuestMem stays one live mapping; the model's
+  mem_gap refuses descriptor overlaps (BlkError::MemGap);
+  GpaMap::read short-stops on the page rather than returning the
+  stand-in.
+- BAR3 (MSI-X) pinned at ram_size; guest BAR3 base writes are
+  shadowed + echoed, the real frame is committed on first write.
+- INTx delivery absent — only MSI-X-armed Inject{addr,data} reaches
+  SYS_VM_INJECT_INTERRUPT.

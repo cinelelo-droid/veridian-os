@@ -1,0 +1,118 @@
+r37-4-hwrecord — phase 37.4 lane (p37/4-hwrecord)
+
+timestamp=2026-09-22T06:45Z
+runner=devin (lane 37.4 — the parked campaign run-ready record
+  (doc): the roadmap's verbatim bare-metal legs with every kernel
+  prerequisite re-pointed at the landed mechanisms, plus the r36-k
+  inventory promoted verbatim and this phase's K-parked storm legs)
+base=hoplite/parion-f1e092d0@7d3c4e7 (37.1 journal + 37.2 TCG
+  milestone + 37.3 pins all merged)
+branch=p37/4-hwrecord
+commit=phase37 37.4: the run-ready record — r37-hw (roadmap legs
+  37.1–37.5 verbatim, prerequisites re-pointed) + r37-k (the r36-k
+  inventory promoted verbatim + 37-K1/37-K2 storm legs); zero
+  kernel/src changes, doc lane by rule.
+
+file_set=
+  kernel/logs/r37-hw/NOTES.md (new — the parked bare-metal
+    campaign: roadmap 37.1–37.5 verbatim as 37-HW-1..37-HW-5,
+    run-ready, self-labeled "not evidence")
+  kernel/logs/r37-k/NOTES.md (new — the r36-k inventory promoted
+    verbatim + per-leg 37.4 deltas + the new storm legs)
+  kernel/logs/solo-integration/r37-4-hwrecord.cmd.txt (this file)
+  PLAN-PHASE37.md (ledger row 37.4)
+  ZERO kernel/src, ZERO docs/ring0/ — doc lane, kernel/logs/ only.
+
+r37-hw leg list (kernel/logs/r37-hw/NOTES.md):
+  37-HW-1  logistics + safety (roadmap 37.1 verbatim, doc):
+           UEFI boot media (removable — dev box is Windows/WSL2),
+           console capture (UEFI console / screen capture vs USB
+           debug class — consumer AM5 has no UART), firmware
+           checklist (IOMMU=Enabled, SVM=Enabled, boot-from-USB,
+           firmware version recorded verbatim for the 37.6
+           promote-exactly-what-ran policy), sacrificial-device
+           inventory — xHCI or spare NVMe, NEVER the boot disk,
+           NEVER the boot GPU (RX 7600 = Navi 33 is 38.3's subject
+           and the owner's console); the ask names device classes,
+           the BDF/slot is the box owner's call.
+  37-HW-2  bare-metal UEFI boot + IVRS + boot_selftest (roadmap
+           37.2 verbatim): `boot_selftest` (virtio/boot_selftest.rs,
+           main.rs:234), IVRS parse (acpi/ivrs.rs →
+           amd_vi::discover_units :47 — the only non-gated pub fn),
+           the blocked-DTE program under iommu-program-confirm
+           (amd_vi.rs:123-205), selftest (iommu/selftest.rs —
+           IOMMU_STATE gate 9 / F-15-12's verdict).
+  37-HW-3  AMD-Vi DTE programming + IOTLB invalidation + IR table
+           on real silicon + containment_confirmed=true + the
+           unmapped-DMA fault injection (roadmap 37.3 verbatim —
+           the TCG milestone's silicon twin): per-device DTE
+           (F-15-2, mod.rs:1946's bookkeeping Ok(()) arm),
+           encode_invalidate_iommu_pages + cmd-buffer flush
+           (amd_vi.rs:365-427, F-15-7), IntRemapEn absent from
+           encode_control_enable (F-15-9), the real-silicon reading
+           of containment_confirmed (P37-R4 carries the emulated
+           proof), and the verbatim `pt fault recorded` chain from
+           kernel/logs/r37-2/ptvblk-ir1/ quoted as the emulated
+           evidence it must reproduce (AMD-side register/field
+           names where they differ — event-log record vs FRCD).
+  37-HW-4  `vmm` LDD sacrificial-device passthrough + Linux drive +
+           BLK-CONF-if-NVMe (roadmap 37.4 verbatim): the claim arc,
+           SYS_DMA_ATTACH/DETACH with release/drain inline, the
+           Linux Driver Domain (ARCH-DECISION-3 + the linux-guest
+           recipe), the landed MSI surface (row 77 + authored
+           IRTEs + bounded SYS_DEVICE_CFG arm) or INTx (A-36-3),
+           BLK-CONF over the LDD when NVMe (r29_2 host-pinned;
+           r31-10 emulated log).
+  37-HW-5  MSI-X delivery on real silicon (roadmap 37.5 verbatim)
+           — cross-referenced to r37-k leg 36-K2, never duplicated.
+  plus the emulated-AMD-Vi note (DQ-37-4(a)): QEMU 6.2 ships
+  `-device amd-iommu` but amd_vi.rs targets the QEMU 10.x model —
+  the header statement quoted verbatim; the backend half is F-15's
+  substance; the emulated AMD leg recorded as an option the
+  campaign may consume, never claimed.
+
+r37-k promotions (kernel/logs/r37-k/NOTES.md):
+  promoted verbatim from r36-k: K-1..K-5 (+ the A-29-1 traversal,
+  the §9.5 currency pin, the F-22-9 wrapper table), 31-K1..31-K6,
+  32-K1..32-K5 (the promoted exit-criteria set), 33-K1..33-K3,
+  34-K1, 35-K1, 36-K1..36-K4, K-36-1/K-36-2 — each carried leg
+  gains a `**37.4 delta:**` (32-K set: `**37.4 promotion
+  delta:**`); substantive deltas only where Phase-37 landings
+  touch context: K-4 + 32-K5 (the faulted-terminal reclaim
+  posture), §9.5 (refused fault doors write no records), F-22-9
+  (zero ABI rows consumed — DQ-37-2(a)), 32-K3 (post-attach fault
+  posture), 33-K2 (37-HW-4 is its silicon twin), 35-K1 (the
+  faulted terminal joins the lifecycle set), 36-K2 (the leg IS
+  roadmap 37.5 — 37-HW-5 cross-references), 36-K3 (the AMD-Vi IR
+  half needs 37-HW-3's sub-leg).
+  new at 37.4: 37-K1 the contended fault-drain storm, 37-K2 the
+  domain-overlap storm — `-smp` unreachable on TCG
+  (MissingInvariantTsc, storm-tcg-attempts.cmd.txt); the G-19-1
+  deferred-evidence carry covers the reclaim half verbatim.
+  runner-shape updates: the TCG runner this delta parallels is
+  `tools/run-r37-2-tcg.sh`; log destinations r37-k; the ptvblk
+  block gains the "CHANGED at 37" fault-arc note.
+
+honesty_boundary=
+  Every leg records RUN-READY — legs, prerequisites, device asks,
+  runner/verdict shape — never a claimed result. No silicon
+  evidence exists or is implied anywhere in either file; where a
+  floor was committed on TCG the floor text is quoted verbatim as
+  the emulated evidence the silicon twin must reproduce.
+
+flags_for_architect=
+  none-blocking: 37-HW-3's per-device DTE leg names
+  `attach_and_program_device`'s AmdVi arm (mod.rs:1946) as the
+  mechanism to be built — the plan's own carries already say the
+  backend half is the campaign's work; recorded verbatim, not
+  silently assumed. 36-K3's IR leg notes its AMD twin depends on
+  37-HW-3's IR sub-leg (IntRemapEn absent — F-15-9); if the
+  architect would rather split 36-K3 into a VT-d-only leg, that is
+  a ruling, not a lane call.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    (+ scoped features — doc lane, verify only)
+  host suite: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+    --manifest-path kernel/tests/r01a-host/Cargo.toml
+    — must not decrease (base 2376/0/19 +19 doctests)
