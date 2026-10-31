@@ -1,0 +1,108 @@
+PHASE 21.4c — source-pin hygiene: anchors must not fail on a copied
+checkout / wrong invocation root
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ df05c96 (21.4a + 21.4b committed).
+
+DEFECT (AUDIT-EXTERNAL-PHASE21-2026-09-13 §7)
+============================================
+The auditor ran the r01a-host suite from a host copy at
+/tmp/r01a-host-audit (the workspace .cargo/config.toml forces
+build-std, conflicting with the harness's standalone [workspace]).
+Result: 1219 total / 1167 pass / **33 FAIL** — every failure a
+source-pinning test reading kernel sources via
+`concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/...")` with
+`os error 2`. Location failures are indistinguishable from pin
+violations; a gate that fails on checkout location eventually hides a
+real failure.
+
+FIX
+===
+kernel/tests/r01a-host/build.rs (new): when the real repo layout is
+present at compile time (probe: kernel/src/sched/scheduler.rs under
+<manifest>/../../..), stamps it as `cargo:rustc-env=R01A_HOST_STAMPED_ROOT`;
+otherwise emits a cargo::warning that pins need the runtime override.
+kernel/tests/r01a-host/src/source_pins.rs (new): the single resolver
+all pins now use —
+  repo_root() order: R01A_HOST_REPO_ROOT (runtime env) >
+                     R01A_HOST_STAMPED_ROOT (build stamp) >
+                     CARGO_MANIFEST_DIR/../../.. (in-tree default).
+  read_anchor()/read_anchor_at()/anchor_path() resolve repo-root-
+  relative paths; a missing anchor panics/returns AnchorError with
+  "[R01A-HARNESS-ENV] wrong invocation root ... environment error,
+  not a pin violation" naming the override — never silent, never a
+  generic pin failure.
+Converted all 16 kernel-src pin sites in abi_gates.rs (3 consts +
+5 read sites), r19_reclaim_a1.rs, r19_reclaim_b1.rs (2),
+r19_vspace_b2.rs (2), r20_c2n1.rs (3), r21_2.rs (3), r21_4.rs (2).
+
+Cargo subtlety found during verification: rustc-env vars are
+re-exported by cargo into the test process env — a same-named stamp
+would shadow the runtime override under `cargo test`. The stamp
+therefore uses the distinct name R01A_HOST_STAMPED_ROOT; the override
+keeps R01A_HOST_REPO_ROOT.
+
+ALSO FIXED — latent test over-strictness surfaced by verification
+==================================================================
+r02bi3ar2_model::threaded_commit_duplicate_effects_advance_once began
+failing deterministically under the rebuilt binary (code-layout shift
+widened the race window): a racing commit helper that loses the CAS
+observes the already-advanced state and gets Err(WrongState) — which
+the test's `.expect("commit failed")` treated as fatal. Production
+callers (smp.rs:1719/2239) already treat that rejection as benign
+("a concurrent helper is completing the chain; effects are idempotent,
+wait for the committed word"), and the predecessor ApBootstrapControl
+explicitly tolerated WrongState for idempotent helping (commit
+5a8a6f96). The test now accepts `Committed` or `Err(WrongState)` per
+helper — other rejection kinds (StaleEpoch, TerminalState,
+InvalidTransition) remain fatal. Verified: HEAD binary 3/3 pass,
+pre-fix working tree 3/3 FAIL (WrongState{TlbEffectsPublished}),
+post-fix 3/3 pass.
+
+VERIFICATION
+============
+Unit (source_pins, 6 tests):
+  in_tree_root_resolves_kernel_anchor / _shared_anchor — default
+    resolution finds real anchors;
+  resolution_order_runtime_stamp_manifest — override > stamp > default;
+  copied_checkout_reads_through_explicit_root — tempdir tree serves
+    anchors;
+  missing_anchor_reports_wrong_invocation_root — message names
+    "wrong invocation root", R01A_HOST_REPO_ROOT, "environment error",
+    "not a pin violation";
+  genuine_source_mismatch_still_fails — corrupted anchor still fails
+    the pin predicate (the gate still bites).
+
+End-to-end on a compile-able copy (/tmp/r21-4c-copy: kernel/src +
+shared/src + crate; #[path] includes force that minimum layout):
+  A. copy, no env     → stamp=copy root, pins pass (16/16 filtered set)
+  B. copy + R01A_HOST_REPO_ROOT=/tmp/r21-4c-empty → pins FAIL with the
+     distinct env-error message (5/5 abi_gates) — location failure is
+     now unmistakable
+  C. copy + R01A_HOST_REPO_ROOT=<real repo> → pins run against real
+     source and pass (27/27 incl. r21_2/r21_4)
+
+In-tree full suite (neutral cwd; repo build-std leaks into host target
+otherwise): `RUST_MIN_STACK=33554432 cargo test --manifest-path
+kernel/tests/r01a-host/Cargo.toml` → **1211 passed / 0 failed /
+19 ignored** (+19 doctests). Baseline 1205/0/19 at 21.4a; delta =
++6 source_pins tests; the threaded-commit test now passes with the
+corrected concurrent-loser semantics.
+
+NOTE: the audit's exact copy geometry is unrecoverable (a bare-crate
+copy cannot compile — lib.rs #[path]-includes kernel/src + shared/src,
+so the audit copy must have preserved enough layout to compile while
+missing the pinned paths). All three resolver branches are verified
+end-to-end regardless: correct root, absent anchor, runtime repoint.
+
+SCOPE NOTES
+===========
+- virtio_tests/* still use CARGO_MANIFEST_DIR+crates/… paths, but every
+  such read sits inside `#[ignore]`d C-12 tests (superseded by the C-13
+  token scan) and the referenced crates/virtio-* dirs do not exist in
+  this checkout — dead pins, out of scope for this group.
+- Test-harness only: no production kernel code changed by this group.
+- Ratified profile unchanged: at most four logical CPUs; KVM/I.3B
+  limitations stand.

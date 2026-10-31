@@ -1,0 +1,125 @@
+PHASE 20.8 — NF-C1-1: structurally-atomic IPC cap-deposit → commit
+(external C1 review REVIEW-EXTERNAL-PHASE20-C1-2026-09-12 §4)
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ cc2724fd (post-C1-review tip).
+
+DEFECT
+======
+NF-C1-1 (MEDIUM, unclosed slice of F-20-8): `try_deposit_received_caps`
+installed real derived capabilities into the receiver's CSpace BEFORE
+`commit_pending_ipc` / `commit_reply_link` ran. A peer that expired in
+the deposit→commit window made the commit refuse, but the inserted caps
+remained as orphaned authority (cap injection). The same window existed
+in the SYS_CALL/REPLY_RECV direct-copy arms (deposit → frame-write hold)
+and the chained-client arm.
+
+FIX — STRUCTURAL ATOMICITY, NOT ROLLBACK
+========================================
+`kernel/src/cap/space.rs`
+- NEW `CapabilitySpace::ipc_deposit_and_commit(...)` — under the
+  ratified lock order CAP_SPACE (held by &mut self) → THREADS[peer]:
+  recheck peer generation + state + ipc_timed_out → caller `plan`
+  (in-hold pre-deposit validation / queued-message reads) →
+  `deposit_ipc_caps_transactional` → caller `commit` (pending_ipc /
+  reply_thread / state / saved-frame write). The timeout/destroy path
+  takes the same THREADS[peer] lock before mutating peer state
+  (scheduler.rs:2134), so no state change can interpose between the
+  recheck and the commit — the window is closed by construction.
+- NEW `DepositCommitError { PeerGone, Rejected, Deposit }` — phase
+  split preserves each arm's pre-existing requeue semantics:
+  PeerGone → never requeue the peer; Rejected → deposit never ran;
+  Deposit → peer still a live waiter, requeueable.
+- `deposit_ipc_caps_transactional` hardened to true all-or-nothing: a
+  mid-loop CDT `derive`/`create_root` failure now revokes the already
+  prepared node prefix instead of leaking it. All inserts run only
+  after every fallible point (validation, CDT prep, commit-time
+  revalidation) has passed — inserts themselves are infallible
+  (pre-scanned free slots under the same &mut self hold).
+
+`kernel/src/syscall/helpers.rs`
+- `try_deposit_received_caps` REMOVED — the split deposit-then-commit
+  helper no longer exists anywhere in the tree.
+
+`kernel/src/syscall/mod.rs` — all 8 deposit→commit sites converted:
+- SYS_SEND: combined hold on the receiver; commit installs pending_ipc.
+- SYS_RECV (is_syscall): combined hold on the sender; deposit target is
+  the current thread's root (explicit `deposit_root`, fetched before
+  CAP_SPACE); commit pairs reply link + BlockedOnReceive.
+- SYS_CALL→SYS_RECV arm: combined hold on rx; commit installs
+  reply_thread + pending_ipc. The early `reply_thread` write at frame-
+  addr read is gone — the link now exists only inside a committed hold.
+- SYS_CALL→SYS_REPLY_RECV arm (direct copy): the saved-frame write IS
+  this arm's commit — recheck + deposit + reply link + frame writes +
+  user copyout all inside the combined hold (CAP_SPACE → THREADS → no
+  further locks; `copy_to_user_in_vspace` is lock-free).
+- SYS_REPLY_RECV tx-frame arm: same direct-copy shape on tx.
+- SYS_REPLY_RECV chained-client arm: `plan` reads the popped client's
+  queued ipc_message in-hold; deposit target = current (server) root.
+- SYS_REPLY_RECV Received arms (both window variants): combined hold on
+  the popped sender; deposit target = current (server) root; the
+  sender's generation is prefetched (no PoppedPeer in these arms) and
+  re-verified authoritatively inside the hold.
+
+`kernel/tests/r01a-host/src/lib.rs` (mirror)
+- `sched::tcb::PendingIpc` stub + `pub use TestTcb as Tcb` alias so the
+  shared helper signature names one tcb type in both builds.
+- `TestTcb` += `ipc_timed_out`, `pending_ipc`, `reply_thread`.
+
+`kernel/src/sched/mod.rs`
+- `[C1-1]` self-test: fabricated probe TCB + real minimal root cspace —
+  happy path (real cap deposit + pending_ipc + reply link), expired
+  peer (PeerGone, zero new slots, commit never ran), non-GRANT deposit
+  failure (Deposit, nothing installed, commit never ran). The deposited
+  slot is revoked afterwards so the runner's cspace is unchanged.
+
+`kernel/tests/r01a-host/src/r20_nf_c1_1.rs` — 6 host tests:
+- expired_peer_commit_refusal_leaves_no_orphan_caps (peer in the
+  expired shape → Err(PeerGone), all receiver slots empty, no
+  pending_ipc, no reply_thread);
+- recycled_peer_generation_refuses_without_caps;
+- deposit_failure_installs_no_caps_and_no_commit (3 good caps, only 2
+  free slots → Err(Deposit), no partial install, commit never ran);
+- plan_rejection_is_pre_deposit_and_reports_rejected;
+- happy_path_installs_caps_pending_ipc_and_reply_link;
+- explicit_deposit_root_targets_a_different_cspace (SYS_RECV shape).
+
+MUTATION-SENSITIVITY: disabling the in-hold recheck (peer check forced
+off) makes `expired_peer_*` and `recycled_peer_*` FAIL (caps install
+before refusal under the old order). Verified empirically this run:
+mutant → 2 failed; revert → green.
+
+INVARIANT RESTORED
+==================
+No capability is ever installed in a receiver's CSpace without its IPC
+commit in the same hold; no pending_ipc / reply link is ever installed
+without its caps. The deposit→commit window that timed-out peers could
+exploit no longer exists.
+
+VERIFICATION
+============
+- `cargo check -p veridian-kernel` clean: default + bringup-self-tests
+  + virtio.
+- Host suite serial: 1189/0/19 (+6 new: r20_nf_c1_1) + 19 doctests.
+- Mutation check: recheck-disabled mutant → 2 NF-C1-1 tests FAIL;
+  reverted → green.
+- TCG -smp 2 boot with bringup-self-tests:
+  `[C1-1] deposit+commit atomicity: PASS happy + expired-refused +
+  deposit-fail`; `[F201]`, `[F208]`, `[F209]` still PASS; all subsystem
+  self-tests green; workload shape unchanged vs. the 20.6f baseline
+  log; zero panics.
+  Log: kernel/logs/r20-8/r20-8-tcg-selftest.log
+  sha256=75fd3af60e599f8613180e051cf833efae03d0fc6a1bd141e4d250fdd40ff940
+  ESP: kernel/logs/r20-8/esp/ (kernel.bin = llvm-objcopy -O binary of
+  the bringup-self-tests build; bootloader/init/initramfs carried over
+  from the r20-6f ESP unchanged).
+- No `cargo fmt --all`.
+
+EVIDENCE CLASS: host-model (real space.rs + mirror THREADS) +
+in-kernel self-test + TCG -smp 2 runtime. The seam models peer expiry
+as a state the combined hold refuses — an interleave that races the
+timeout path INSIDE the hold cannot be forced, since timeout takes the
+same peer lock; the window is closed by construction, and that is the
+fix's claim — noted honestly.

@@ -1,0 +1,115 @@
+# init-rev-1 — the a-init-corr corrective's adversarial review:
+# docs/a-init-corr.md's seven fixes (F-INIT-1-1..7) + the zero-wire
+# claim, mechanism-level re-derived at merge HEAD (8db2c563) — never
+# the lane's own pin text.
+#
+# F-INIT-1-1 VERIFIED: ONE shared `decode_cap_transfer_window`
+# (libveridian/src/syscalls.rs:86) walks `extra_caps.min(3)`, refuses
+# the first `None`; all six encoders ride it (ulib ipc_send/ipc_call/
+# ipc_reply_recv, userland_rt call_deadline_us, vfs_server +
+# virtio-blk-driver storage-d1 call_deadline). Census closed: no 7th
+# encoder, no inlined `match msg.cap_transfer[i]` twin; the EIGHT
+# honest `cap_transfer[0] = Some(Capability` marshals (spawn_door,
+# registry, llm_agent, vision_agent, userland_rt, vfs_server,
+# virtio-blk-driver, blk-tcg-client) each declare `extra_caps = 1`;
+# `num_caps > MAX_EXTRA_CAPS` refuses over-declared windows in the
+# kernel (helpers.rs:473) so positions >=3 are unreachable;
+# `None`-then-`Some` refuses (never strips); under-declare loses
+# only the caller's own caps.
+# F-INIT-1-2 VERIFIED: both stash panics fire at the drop point —
+# 25th record / 25th PT-frame — `F-INIT-1-2 fail-closed` verbatim;
+# the drains' `assert!(boot_info.add_reserved(...))` stand.
+# F-INIT-1-3 VERIFIED + R-INIT-REV-1-1 (nit): fb_size.checked_add(4095)
+# + four pmm checked_adds + the is_valid fb arm all on the crafted-
+# input path; `calculate_total_physical` (mm/mod.rs:352 `region.start
+# + region.size`, :358 round-up) keeps an unchecked add on the same
+# input class, ordered BEFORE pmm's checked sites (:57 < :138) —
+# crafted wrap under-maps the direct map; availability-bound only;
+# documented residual, never fixed by this lane.
+# F-INIT-1-4 VERIFIED: BOOT_DOMAIN_TIDS write-before-publish
+# (record_boot_domain :2743 < arm_spawn_door :2787);
+# PM_SPAWN_CLIENTS=&["shell"]; is_pm_spawn_client fails closed on
+# missing name; NEXT_TID monotonic fetch_add kills tid recycling.
+# F-INIT-1-5/6/7 VERIFIED: PullDrain::Ambiguous arms verbatim at
+# every pull consumer — census broader than the corrective lists
+# (toolcall 13, shell 12, urt/lib 2, assistant 2, bulkread 1; the
+# corrective enumerates only the first three files); `[init] PANIC`
+# marker on SYS_PRINT then recovery_spin(); loader unwraps are
+# typed refusals + spawn_unwind(claimed + 1) x2; sid32 bounded once
+# at the mint edge, `sid as u32` == 0 over all 48 consume sites.
+# Zero-wire VERIFIED: SYS_ 105, asm! 15, kernel/src 246/147,824 —
+# all held at merge HEAD.
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-f6f9717905e14ae08c4298d62d068b74)
+BASE: hoplite/parion-f1e092d0 @ 8db2c563
+BRANCH: rev/init-1
+COMMITS: rev init-1: x1
+SCOPE: docs/a-init-corr.md merged truth — F-INIT-1-1..7 + zero-wire
+METHOD: mechanism-level re-derivation at merge HEAD; whole-tree
+        census greps (cap_transfer / extra_caps / cptrs /
+        Ambiguous / sid as / SYS_ / asm!); crafted-input reasoning
+        per attack shape (over-declared window, None-then-Some,
+        under-declare, tid recycle, missing-name RUN, wrap-before-
+        pmm).
+PINS: kernel/tests/r01a-host/src/r_init_rev1.rs (16 tests) +
+      `pub mod r_init_rev1;` at lib.rs END — helper census verbatim
+      (signature flat-match + call-site counts), census-completeness
+      grep evidence (decode ==1, marshals ==8 == `extra_caps = 1`
+      declarations), kernel >3-refusal, both stash markers + drain
+      asserts, checked-adds + is_valid needles + the residual
+      pinned-present, BOOT_DOMAIN_TIDS ordering + gate needles +
+      NEXT_TID monotonic, Ambiguous census x5 files, panic-marker +
+      `claimed + 1` x2, sid32 census (`sid as u32` == 0), zero-wire
+      SYS_ 105 + asm! 15, ledger END + sidecar fields + own-mod
+      LAST, re-aim census, kernel/src recount 246/147,824.
+RE-AIMS: equal-or-greater (`Re-aim (init-rev-1)` markers):
+         15 SUCCESSORS/LAST_OK unions +1 member +1 size; 34 last-mod
+         disjunctions + `pub mod r_init_rev1;`; 31 last-row + 12
+         later-row whitelist finals + `| init-rev-1 |`; r_iommu_corr
+         FAMILIES +1 row member; r_vfs3_corr own-mod assert_eq ->
+         disjunction + own-row needles retargeted to its own ledger
+         row (rev/vfs-3 precedent); LAST_OK 38->39 + three
+         `contains` pins re-derived 38||39; pw2r nine-file
+         SUCCESSORS-size census +1 ([62,55,53,50,49,46,56,58,45]) +
+         member admission; the three 14-file (file,n) census tables
+         (fp_rev1/shell_rev1/vfs2_rev1) +1 each; 16 usize-mirror
+         files + 3 string-mirror needles re-derived — zero
+         kernel/src bytes, zero tools/ bytes.
+HONEST BOUNDS:
+  1. R-INIT-REV-1-1 (nit): `calculate_total_physical` carries two
+     unchecked adds on the crafted-BootInfo class (region.start +
+     region.size; max_addr + (1<<30) - 1) and runs before pmm's
+     checked sites — a wrap under-maps the direct map; availability
+     only, no aliasing. Filed; this lane never fixes.
+  2. The `PullDrain::Ambiguous` census is broader than the
+     corrective enumerates — assistant x2 + bulkread x1 carry arms
+     verbatim; doc lists only toolcall/shell/urt. Wider is safer;
+     filed as a doc-bound observation inside F-INIT-1-5's verify.
+  3. The honest marshal census is 8 sites (REGISTER/door-hello
+     legs), wider than a userland-door-only reading — every site
+     pairs its Some entry with `extra_caps = 1`.
+  4. TCG legs not run — host-side review surface (audit-evid-1 /
+     fp-rev-1 / shell-rev-1 precedent).
+
+GATES:
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+      --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+    -> test result: ok. 4753 passed; 0 failed; 19 ignored
+  $ tools/check-abi-freeze.sh
+    -> PASS: frozen surface identical to committed manifest
+  $ cargo check -p veridian-kernel -p libveridian -p userland_rt \
+      -p init -p veridian-bootloader
+    -> Finished `dev` profile (0 errors)
+  $ cargo check -p vfs_server -p virtio-blk-driver \
+      --features virtio-blk-driver/storage-d1
+    -> Finished `dev` profile (0 errors)
+
+VERDICT: findings-filed — 0c/0M/0m/1n
+  1. R-INIT-REV-1-1 (nit): unchecked `region.start + region.size` +
+     `(1<<30) - 1` round-up in calculate_total_physical on the
+     crafted-BootInfo class, ordered before pmm's checked sites;
+     availability-bound — the direct map under-covers physical RAM;
+     never aliased, never fixable by a review lane.
+
+BLOCKERS: none

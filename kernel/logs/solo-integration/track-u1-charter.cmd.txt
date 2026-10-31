@@ -1,0 +1,60 @@
+track-u1-charter — Track U lane (track-u/1-charter): ARCH-DECISION-5 native userland charter
+
+timestamp=2026-09-21T22:05Z
+runner=devin (lane Track U.1 — doc-only charter)
+base=hoplite/parion-f1e092d0@333d4c3 ("track u: survey ratified — R-U-1..7 dispositions")
+branch=track-u/1-charter
+commit=track u1: ARCH-DECISION-5 native userland charter
+
+lane_scope=
+  Doc-only charter lane: writes kernel/docs/ARCH-DECISION-5-NATIVE-USERLAND.md
+  in the ARCH-DECISION-4 shape (binding rulings + context +
+  alternatives-rejected), carrying the §8 ratified dispositions
+  verbatim as R-U-1..7, the honesty boundary adoption, and the
+  U1..U10 spine verbatim. Appends the Track-U disposition line to the
+  survey §8 and the U1 row to the survey's U-ledger. No
+  implementation code, no docs/ring0/ edits, no cargo fmt --all,
+  no PR — branch push only.
+
+read_path=
+  TRACK-U-NATIVE-USERLAND.md — the survey: §5 U-step spine
+    (U1..U10 names/classes/deps), §7 honesty boundary, §8 R-U-1..7
+    ARCHITECT dispositions (ratified at 333d4c3 — binding).
+  kernel/docs/ARCH-DECISION-4-NATIVE-AI-PILLAR.md — the style
+    template: title block, Status paragraph, numbered Thesis/
+    Rulings/spine sections, "Architect dispositions" sign-off,
+    closing "next work item" line; G-ledger shape mirrored for the
+    U-ledger row.
+  kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md — R-LDD-1/-6
+    letters the R-U-2/R-U-4 rulings lean on (carve-out precedent +
+    VFS write posture context).
+  kernel/logs/solo-integration/track-u-survey.cmd.txt — sidecar
+    convention for this run-record.
+
+wrote=
+  kernel/docs/ARCH-DECISION-5-NATIVE-USERLAND.md — new charter:
+    §1 context (independent-OS end-state; userland is the identity;
+    Linux = adoption bridge only; R-LDD-6 + R-AI-1 carve-out
+    precedent), §2 R-U-1..7 verbatim rulings with context +
+    alternatives-rejected, §3 honesty boundary adoption (H/T/K
+    discipline; "recognizable OS" only at U10; no claim precedes
+    evidence), §4 U-step spine U1..U10 verbatim (one table), closing
+    Architect-dispositions recap + U2 as next item.
+  TRACK-U-NATIVE-USERLAND.md — §8 Track-U disposition line noting
+    the charter landed ("this commit"); one row appended at END of
+    ## U-ledger (U1 charter, branch, evidence=pins doc-only, notes).
+  kernel/logs/solo-integration/track-u1-charter.cmd.txt — this
+    sidecar.
+
+evidence=
+  none — doc-only lane; no cargo build, no host suite, no TCG run
+  executed or claimed by this lane. git status clean otherwise;
+  markdown parses; links resolve.
+
+open_items=
+  None needing a new ruling — every R-U-* disposition was already
+  ratified at 333d4c3 and is carried verbatim. U2 (userland_rt +
+  user/ template) is the next schedulable item; U3/U4 wait on the
+  console wire-contract question the survey left for the architect
+  at U1 (new `console` family vs D3-patterned — recorded in the
+  spine text, still an open architect pick for U3's plan lane).

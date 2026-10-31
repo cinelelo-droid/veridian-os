@@ -1,0 +1,305 @@
+r36-8-corrective — phase 36.8 lane (p36/8-corrective)
+
+timestamp=2026-09-22T04:05Z
+runner=devin (lane 36.8 — the 36-rev REVISE dispositions: M-36-1
+  ruling (a) the EOI-only stub gate; m-36-1 the dedupe check-then-act;
+  m-36-2 record-only; n-36-1..5 notes read verbatim)
+base=hoplite/parion-f1e092d0@1c7e387 (36.1–36.7 + 36-rev merged)
+branch=p36/8-corrective
+commit=phase36 36.8: 36-rev REVISE dispositions — isr_253 EOI-only
+  gate for the parked sid-indexed attach IRTE (M-36-1 ruling (a)),
+  interrupt_msi_bind dedupe recheck inside the insert hold (m-36-1),
+  MSI(0x05) dead-letter carry (m-36-2), notes verbatim + n-36-3
+  label fix, TCG parked-IRTE probe leg
+
+fix_shape=
+  M-36-1 (major — ruling (a), the EOI-only stub gate) —
+    kernel/src/arch/x86_64/idt.rs:
+    `isr_253` is installed at IDT vector 253 — the vector the parked
+    sid-indexed attach IRTE delivers (`IRTE_ATTACH_VECTOR = 0xFD`,
+    intel_ir.rs:56; written into IRTE[sid] at intel_vtd.rs:1211 via
+    `encode_irte_fixed(sid, IRTE_ATTACH_VECTOR, IRTE_ATTACH_DEST)`).
+    The defect: a passthrough guest writing `index = own sid` into
+    its MSI-X table armed a present+verified delivery on a vector
+    with NO gate → the CPU took #GP on delivery → `halt_loop` on an
+    innocent context (interrupts.rs). The gate shape, verbatim:
+      253 => {
+          // M-36-1 / DQ-25-8: the parked sid-indexed attach IRTE
+          // (PRESENT + SVT=ALL/SQ=FULL bound to the device's own sid)
+          // delivers this vector when a device raises a remappable
+          // request on `index = own sid`. Inert by design: journal
+          // once per boot, EOI, return — never a fault, never a halt.
+          if PARKED_IRTE_DELIVERY_LOGGED
+              .compare_exchange(false, true, Ordering::Relaxed, Ordering::Relaxed)
+              .is_ok()
+          {
+              crate::serial_println!("[IOMMU][VT-d] parked-irte delivery observed");
+          }
+          unsafe {
+              // Send EOI to APIC
+              let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+              lapic.add(0xB0 / 4).write_volatile(0);
+          }
+      }
+    Seating (the IPI-cluster order is preserved): stub
+    `isr_no_error!(isr_253, 253);` between isr_252/isr_254; install
+    `set(253, isr_253, 0);` between set(252)/set(254) inside
+    `init()`; dispatch arm between the `252 =>`/`254 =>` arms and
+    before the `_ => unhandled_interrupt` fallthrough. The parked
+    entry's *semantics* stay per DQ-25-8 — the sid-indexed write
+    still finds a programmed PRESENT entry rather than faulting; the
+    fix makes the delivery inert-by-design, not absent. The journal
+    is one-shot per boot (`AtomicBool` latch — the first delivery
+    prints `parked-irte delivery observed`, every later one EOIs
+    silently) so a delivery storm cannot flood COM1.
+  m-36-1 (minor — the dedupe check-then-act) —
+    kernel/src/cap/space.rs `interrupt_msi_bind`:
+    the pre-route dedupe (`Dedupe on (claim, table_index)`) is not
+    atomic with the insert — a racing same-index bind could mint
+    between the check and the second `BOUND_INTERRUPTS.lock()`, and
+    the insert's first-`is_none()` slot write would have aliased two
+    vectors to one table slot. The recheck now runs inside the
+    insert hold, strictly post-`msi_bind_route` and strictly
+    pre-slot-write:
+      let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+      // m-36-1: re-check the (claim, table_index) dedupe inside
+      // the insert hold — the pre-route check is not atomic
+      // with this insert, so a racing bind on the same index
+      // may have minted in between. Refuse the late insert
+      // rather than alias two vectors to one table slot.
+      let duplicate = registry.iter().flatten().any(|bound| { … same
+          (claim, table_index) predicate … });
+      if duplicate {
+          drop(registry);
+          crate::iommu::release_msi_route(&route);
+          crate::syscall::msi_vector_free(vector);
+          return Err(MsiBindError::Invalid(
+              "MSI table index is already bound under this claim",
+          ));
+      }
+    The late refusal unwinds the route (IRTE band index + IEC) and
+    the vector before returning — the same `Invalid` verdict as the
+    pre-route check, no new refusal surface.
+  m-36-2 (record-only — no code) — verbatim from
+    REVIEW-INTERNAL-PHASE36-2026-09-22.md:
+    "the MSI(0x05) authored pair is unreachable end-to-end — the
+     cfgshadow authored list + the `MsiProgrammed` shadow commits are
+     real, but no door leg publishes the authored addr/data into a
+     real MSI capability's registers. MSI-X works because the table
+     lives in the BAR window (the guest writes {addr,data} into a
+     table entry through the claim's IoMem); MSI has no such window —
+     the message addr/data live in the cap itself and the bounded
+     door writes only PCI_COMMAND + the MSI-X msg-ctrl dword. The
+     e1000's MSI cap is structurally unarmable through today's door
+     surface."
+    DISPOSITION: carried — appended to the plan's carries verbatim as
+    "MSI(0x05) delivery path — dead letter until a device requires
+    it; MSI-X path is the armed one". The mechanism is correct and
+    evidence-verified (the shadow commits MsiProgrammed on TCG); it
+    simply has no consumer that lands on silicon. Re-open only when
+    a device genuinely requires the MSI message-write path.
+
+n-36-1..5 (recorded verbatim from the report; dispositions):
+
+  n-36-1 (note) — `declares_msi` is kind-level; an undeclared
+    `table_index` still mints cap + IRTE + vector
+    (`cap/space.rs:3330-3349` checks the device record declares MSI
+    capability *kind*, not that it declares this specific table
+    index. A claimed device whose record declares MSI at all accepts
+    any `table_index` — bounded (16-slot registry, 64-entry band,
+    sid-verified routes only) and the guest-side authored chain only
+    ever proposes declared indices, but the door trusts the caller's
+    index beyond the record's own declaration.)
+    DISPOSITION: record-only (the report's own option) — a
+    per-index declared-set check lands if the record model grows
+    one; carried.
+
+  n-36-2 (note) — the flagged "IRTE 254 vs kick vector 254" is a
+    namespace non-collision — verified, not a defect
+    (`VCPU_KICK_IPI_VECTOR = 254` is an *IDT vector*; authored IRTE
+    *indices* 255/254 are interrupt-remap-table entry positions.
+    `msi_vector_alloc` emits only host vectors 152..167 — the kick
+    IPI vector and every authored vector live in disjoint
+    namespaces; index→vector decoupling is what the IRTE payload
+    carries. The one genuine namespace collision class is M-36-1's
+    parked-253 vs the 250/252/254 IPI cluster — fixed by this lane.)
+    DISPOSITION: record-only — verified non-collision; no code.
+
+  n-36-3 (note) — lane-text pin counts undercount by one: r36_4
+    claimed ×7 (file carries 8), r36_7 ×6 (file carries 7)
+    (`kernel/tests/r01a-host/src/r36_4.rs` holds 8 `#[test]`s …;
+    `r36_7.rs` holds 7. The ledger texts (PLAN-PHASE36.md:474,477)
+    say ×7/×6. Suite arithmetic confirms the files (2296 + 7 = 2303
+    at 36.7), and the ≥-gate is what the suite line asserts — the
+    labels are stale by one.)
+    DISPOSITION: LANDED — the ledger labels are corrected in place
+    (`Host pins `r36_4` ×7` → `×8`; `Host pins `r36_7` ×6` → `×7`).
+    Trivially landable per the architect's notes clause; a ledger
+    fidelity nit, not a suite defect. Host-pinned in r36_8 so a
+    future stale label fails loudly.
+
+  n-36-4 (note) — `authored_config_for`'s ISO match assumes the
+    probed `0x3C` line is already the post-override GSI
+    (`platform/iommu_wiring.rs:303-341` matches `iso.gsi == line`
+    where `line` is the kernel's probed interrupt-line field. On
+    QEMU every _PRT/GSI truth is already the routed number … A
+    platform whose firmware leaves the pre-override `source_irq` in
+    `0x3C` would match nothing and fall to the conforming-default
+    arm — authored authoring silently degrades rather than
+    mis-programs.)
+    DISPOSITION: record-only — platform assumption, QEMU-true; the
+    architect may pin it in the HW leg. Carried.
+
+  n-36-5 (note) — `cap@0x0x98` double-prefix print — cosmetic,
+    fixed at 36.6; earlier raw logs remain verbatim-pre-fix.
+    DISPOSITION: already landed at 36.6 — verbatim record only.
+
+host_pins=r36_8 ×9 (kernel/tests/r01a-host/src/r36_8.rs):
+  r36_8_parked_irte_gate_installed — `isr_no_error!(isr_253, 253)`,
+    `set(253, isr_253, 0)`, `253 =>` present; stub/install/dispatch
+    each ordered between the 252/254 neighbours; the `unhandled`
+    fallthrough trails the cluster. (The ruling's host-side
+    structural pin — vector 253 has a gate after IDT init; the IDT
+    table is host-inspectable through the source the same way the
+    152..167 band is pinned.)
+  r36_8_parked_delivery_arm_inert_by_design — the `253 =>` arm
+    carries the one-shot latch, the `parked-irte delivery observed`
+    journal, and the LAPIC EOI write; it contains NO `panic!(`,
+    `halt_loop`, `unhandled_interrupt(`, `breakpoint`, `int3`.
+  r36_8_parked_irte_delivers_the_gated_vector — `IRTE_ATTACH_VECTOR
+    = 0xFD` in intel_ir.rs; `encode_irte_fixed(sid,
+    IRTE_ATTACH_VECTOR, IRTE_ATTACH_DEST)` in intel_vtd.rs — the
+    gate covers exactly the vector the parked entry delivers.
+  r36_8_msi_bind_recheck_inside_insert_hold — ordered anchors inside
+    `interrupt_msi_bind`: pre-route dedupe → `msi_bind_route` →
+    second `BOUND_INTERRUPTS.lock()` → the recheck's `let duplicate`
+    → the `release_msi_route` unwind → the insert loop; the `Invalid`
+    verdict string appears exactly twice (both dedupe sites).
+  r36_8_second_bind_same_index_deduped — BEHAVIORAL: a second bind
+    on the same (claim, table_index) refuses `Invalid`; vector
+    allocation count stays 1; the registry still carries exactly
+    one binding on the first mint's vector.
+  r36_8_msi_authored_pair_carry_row — the named m-36-2 row sits in
+    the carries table (`MSI(0x05) delivery path — dead letter until
+    a device requires it; MSI-X path is the armed one`,
+    `36-rev (m-36-2)`, `**Carried — 36.8**`).
+  r36_8_notes_pin_labels_current — the corrected labels present
+    (`Host pins `r36_4` ×8`, `Host pins `r36_7` ×7`) and the stale
+    forms absent.
+  r36_8_ledger_row_appended_at_end — `| 36.8 |` lands after
+    `| 36-rev |` and before `## Sign-off`, naming the gate, the
+    dedupe fix, the sidecar, and this pin file.
+  r36_8_tcg_leg_scripts_the_parked_trigger — `msi_vblk_parked_probe`
+    composes `index = own sid` (`(v.device_id >> 8) & 0xFFFF`,
+    `0xFEE0_0000` head + format bit + index at [19:5]), writes
+    `queue_msix_vector=1` via the virtio common-cfg window, and
+    doorbells; the runner pins `pt msi vblk parked probe` and greps
+    `parked-irte delivery observed` verbatim + counted.
+  Updated pin: r36_7's carries row count 25 → 26 (the m-36-2 row).
+
+tcg_evidence (kernel/logs/r36-8/ptvblk/intremap-1/ —
+  `tools/run-r36-4-vmmmsi.sh --init-features ptvblk --intremap 1
+  --repeat 1`, iter1 exit=124 designed timeout,
+  marker_chains=present_in_order):
+    [vmm_smoke] pt msi vblk parked probe sid=0x18 addr=0xfee00310
+    [vmm_smoke] pt msi vblk parked commoncfg bar=4 off=0x0
+      qsel=0x0 qmv=0x1
+    [vmm_smoke] pt msi vblk parked table[1] wrote addr=0xfee00310
+      data=0x0 readback=0xfee00310
+    [vmm_smoke] pt msi vblk parked doorbell ok
+    iter1_parked_irte_delivery_count=0
+    iter1_msix_mc_journal_count=1  iter1_irte_authored_count=2
+    iter1_p35_verdict=attach_ok
+  The parked leg ran END-TO-END verbatim: `index = own sid` (0x18 →
+  the crafted 0xFEE00310) is armed into the real MSI-X entry[1] via
+  the claim's IoMem window (readback identical), `queue_msix_vector=1`
+  is programmed through the guest-legitimate common-cfg window (the
+  write the authored arc never made — `qmv=0x1` read back), and the
+  doorbell fired (`ok`). QEMU's emulated vIOMMU did NOT deliver the
+  device's remappable write — `parked-irte delivery observed` printed
+  zero times (`delivery_count=0`, the TCG floor verbatim, never
+  fabricated; the isr_253 gate + the armed write are the committed
+  evidence either way, delivery-on-silicon is hardware leg material).
+  Two infra fixes rode this cell: (a) `msix_table_map` is now
+  idempotent on its VA-fixed mapping — the authored leg leaves the
+  table mapped at `PT_MSIX_VADDR` and the door refuses a duplicate
+  VA map (`parked map refused rc=-1` in the first attempt's log);
+  (b) the run flaked once on a serial interleave — the teardown-order
+  print absorbed `,[SYSCALL] SYS_TCB_DELETE…` mid-line with the F@
+  tail on the next line; the DQ-34-6(i) signature required
+  space-adjacent tags and missed the comma-adjacent splice, so it
+  never retried — the signature is widened to `[^[]*\[` (the intent
+  was never spacing-dependent).
+
+tcg_leg= (the ruling's conditional — the scriptable trigger EXISTS
+  and was added):
+  `vmm_smoke/src/pt_leg.rs` `msi_vblk_parked_probe` runs inside the
+  ptvblk+intremap=1 bind-Ok arm after the authored doorbell:
+    1. `parked probe sid=` — sid = `device_id >> 8` (namespace-0
+       device_id packs `bus<<16|dev<<11|fn<<8`; vblk `0x1800` →
+       sid `0x18`). The crafted remappable address is
+       `0xFEE0_0000 | (sid & 0x7FFF) << 5 | 1<<4` = `0xFEE00310` —
+       `index = own sid`, exactly the reachability the review named.
+    2. `parked commoncfg …` — the virtio common-cfg window is
+       reached by walking the vendor caps (id `0x09`, cfg_type 1)
+       through the cfg door, resolving its BAR, and mapping the
+       page through the claim's IoMem window at `PT_MSIX_CFG_VADDR`
+       (0x4004_0000); `queue_select=0` + `queue_msix_vector=1` are
+       written + read back. (This is the write the authored arc
+       never makes — the probable reason `observed badges=0x0` is
+       the standing floor: a queue with `queue_msix_vector=0xFFFF`
+       never fires an MSI-X entry.)
+    3. `parked table[1] wrote addr=0xfee00310 …` — entry 1's
+       authored address is overwritten with the parked index
+       through the same claim-IoMem mechanism the authored write
+       rides (shared `msix_table_map` helper, verbatim refusal
+       markers under a `parked` label).
+    4. `parked doorbell ok/refused` — `virtio_notify(handle, 0)`;
+       the device's queue-0 notification write then targets the
+       parked IRTE. Whether TCG's vIOMMU delivers it is QEMU's
+       truth — a delivery lands on isr_253 and journals
+       `parked-irte delivery observed` once; absence under TCG is
+       the emulated floor, never a pin (the armed write + the gate
+       install are the committed evidence either way).
+  Runner (`tools/run-r36-4-vmmmsi.sh`): `"[vmm_smoke] pt msi vblk
+  parked probe"` is pinned in the VMM chain inside the
+  ptvblk+intremap=1 block (the probe prints it unconditionally once
+  entered — mid-leg step verdicts are verbatim greps, never chain
+  pins); every `parked` step line rides the `pt msi ` evidence
+  grep; the kernel journal is captured verbatim
+  (`*_parked_irte_evidence`) + counted (`*_parked_irte_delivery_
+  count`), and a count >1 is a chain anomaly (the one-shot latch
+  must hold).
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none —
+    clean.
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm —
+    clean (warnings only — pre-existing).
+  host suite: 2312 passed / 0 failed / 19 ignored (+19 doctests) —
+    base 2303 + 9 new r36_8 pins; never decreased.
+  cargo fmt — NOT run (lane rule).
+  TCG non-regression (IDT/iommu touched): see tcg_evidence below —
+    `run-r36-4-vmmmsi.sh --init-features ptvblk --intremap 1`
+    under kernel/logs/r36-8/ptvblk/intremap-1/.
+
+ruling_notes_for_the_architect=
+  - The parked-entry semantics (DQ-25-8) are unchanged — delivery
+    is inert-by-design, not absent; whether the parked entry should
+    exist at all stays the architect's boundary ruling (the review
+    flags it).
+  - `queue_msix_vector` is never programmed by the kernel's virtio
+    `setup_queue` — the choreo's authored legs doorbell a queue whose
+    device-side vector stays 0xFFFF. The 36.8 probe writes it through
+    the guest-legitimate common-cfg window for the parked trigger
+    only; whether this observation changes the standing `badges=0x0`
+    floor's root-cause story is left to the architect.
+  - TCG delivery of the parked write is disproven under this QEMU
+    posture — `delivery_count=0` verbatim: the armed write + readback
+    + doorbell all landed, the emulated vIOMMU never raised the
+    interrupt. isr_253's gate, the host pin, and the scripted armed
+    write stand as the committed evidence; a delivery is a hardware
+    leg's material.

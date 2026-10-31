@@ -1,0 +1,3 @@
+phase10 10.3 (B1): C2 verdict — RATIFIED-AMENDED; donation core first (pi-inheritance), D5 ordering its own sub-gate (pi-inheritance-order); implementation contracted to phase 11
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

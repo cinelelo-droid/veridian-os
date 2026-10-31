@@ -1,0 +1,82 @@
+# contrib-2 — contribution experience wave 2 (doc/config lane)
+# lane: contrib/2 off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-d3882a579c43423d9cca8a2f77cea16b)
+BASE: hoplite/parion-f1e092d0 @ 6b95cb46 (corr a-g4 merged)
+BRANCH: contrib/2
+COMMITS: contrib-2: ×2
+SCOPE: .github/ISSUE_TEMPLATE/ (bug_report.yml + feature_request.yml —
+       modern form schemas), .github/PULL_REQUEST_TEMPLATE.md (new),
+       README.md (Kernel-1.0 status line, top blockquote — no other
+       README change), docs/README.md (index entries for the three new
+       files), CONTRIBUTING.md (minimal-CI clause + one ledger row at
+       END), kernel/tests/r01a-host/src/r_contrib2.rs + lib.rs mod
+       registration, this sidecar.
+
+GATES re-derived at HEAD (each run verbatim, not prose):
+  host suite (neutral cwd /tmp,
+    RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml):
+    BASE 3049 passed / 0 failed / 19 ignored + 19 doctests
+    HEAD 3057 passed / 0 failed / 19 ignored + 19 doctests
+    — the ≥3049 floor plus this lane's 8 r_contrib2 pins
+  tools/check-abi-freeze.sh:
+    PASS — exit 0 (untouched surface)
+  YAML validation (python3 yaml.safe_load):
+    .github/ISSUE_TEMPLATE/bug_report.yml     — parses clean
+    .github/ISSUE_TEMPLATE/feature_request.yml — parses clean
+    .github/workflows/abi-freeze.yml           — parses clean (re-checked)
+
+WORKFLOWS AUDIT — verbatim findings (nothing speculative created):
+  * .github/workflows/ carries ONLY abi-freeze.yml — freeze-guard job
+    (tools/check-abi-freeze.sh) + abi-gates-pins job (the abi_gates
+    host filter on the pinned nightly). CI is minimal-by-design; the
+    local checks in CONTRIBUTING.md are the lane gates. Recorded in
+    CONTRIBUTING.md verbatim, not expanded.
+  * pull_request trigger: ALREADY PRESENT (line 18, `pull_request:`)
+    alongside `push:` — no fix needed; the cheap improvement named in
+    the work-order does not apply.
+  * No other workflow file exists; none was authored (the work-order
+    forbids speculative workflows).
+
+LICENSE CHECK — verbatim finding (reported, never authored):
+  * LICENSE present at repo root. SPDX: MIT OR Apache-2.0
+    (file's own SPDX-License-Identifier line; README's License section
+    agrees: "MIT OR Apache-2.0; see LICENSE").
+
+DELIVERABLES:
+  .github/ISSUE_TEMPLATE/bug_report.yml — form schema (name/title/
+    labels/body): environment input (OS + `qemu-system-x86_64 --version`
+    + OVMF + ref, placeholder names r0_14-kernel-1.0), Expected/Actual
+    textareas, "the TCG leg verbatim" shell-rendered textarea,
+    RUST_MIN_STACK=16777216 host-suite note, required boundary checkbox
+    ("not a gated (§4) or refused (§5) item").
+  .github/ISSUE_TEMPLATE/feature_request.yml — form schema: venue
+    dropdown tied to the R0.x roadmap phases + the direction note's
+    D-1..D-4 rows verbatim + §4 gated leg + §5 amendment-class path;
+    prerequisite-gate + evidence-path textareas; links
+    docs/ring0/R0_14_DIRECTION_1.X.md + docs/ring0/RING0_ROADMAP.md.
+  .github/PULL_REQUEST_TEMPLATE.md — ## Summary / ## Evidence (suite
+    count + tools/check-abi-freeze.sh + TCG legs verbatim + the
+    `not run — gated on X` phrasing) / ## Boundary check (supported §3 /
+    gated §4 / refused §5 — links R0_14_BOUNDARY_1.0.md) / ## Carries
+    (named carries + sidecar + ledger row at END).
+  README.md — Kernel-1.0 status line in the top blockquote: tag
+    `r0_14-kernel-1.0`, host pin suite 3050+ green / 0 failed,
+    "Supported = under-emulation (TCG) only; hardware legs gated",
+    boundary-doc link. No badges, no external services.
+  docs/README.md — three index entries (the two issue forms + the PR
+    template) appended to the user-facing list.
+  CONTRIBUTING.md — the CI sentence now says minimal-by-design
+    verbatim; one contrib-2 ledger row appended at END.
+  kernel/tests/r01a-host/src/r_contrib2.rs — 8 structural pins;
+    `pub mod r_contrib2;` registered next to `pub mod r_contrib;`.
+
+NEVER TOUCHED: .github/workflows/abi-freeze.yml contents (audit only —
+  the file already carries push + pull_request triggers), any new
+  workflow file (speculative CI forbidden), LICENSE (verified, not
+  authored), docs/ring0/ normative text, shared/ or any wire (zero
+  code lane), PLAN-PHASE*.md / TRACK-U / AI-PILLAR ledgers,
+  manifest/userland.toml, conformance/, `cargo fmt --all`. No PR —
+  branch pushed for the architect to merge.

@@ -1,0 +1,95 @@
+LANE: w6-dma-bind-perms (implementation leg)
+BASE: wave1/integration @ dd5710e3 (worktree /tmp/w6dbp off origin/wave1/integration)
+BRANCH: impl/w6-dma-bind-perms
+AMENDMENT: A-D1-10 — docs/ring0/decisions/A-D1-10-SHAREDFRAME-DMA-BIND-PERMS.md
+PIN: kernel/tests/r01a-host/src/r_w6_dma_bind_perms.rs (10 tests)
+LANE-DOC: docs/tracku/W6_DMA_BIND_PERMS.md
+
+ARG CLASS: previously-ignored-becomes-defined — RDX was dead at the
+row-79 door (dispatch arm discarded it); A-D1-10 makes it the
+domain-visibility rights word over DMA_PERM_READ | DMA_PERM_WRITE.
+
+SEMANTICS:
+  bind_perms == 0            -> today's semantics exactly (unrestricted R|W)
+  bind_perms in mask, != 0   -> rows plant install_perms & bind_perms
+  install_perms & bind == 0  -> refuse InvalidMapping in the bound
+                                consult, pre-PTE-commit
+  bind_perms & !mask != 0    -> refuse InvalidArgument (both bind paths)
+  same-domain re-bind        -> effective-mask compare (0 ≡ R|W):
+                                identical Ok, strict subset narrows the
+                                live ceiling (installs-live + lifecycle
+                                refusals still gate), widening/disjoint
+                                refuses InvalidMapping
+  different LIVE domain      -> refuses (unchanged)
+  PROTECT demote             -> narrows the planted row in lockstep
+                                (R|W -> R; W-ceiling row drops +
+                                refcount released + record cleared)
+  UNMAP / DESTROY / DOMAIN_FREE -> sweeps key exact records; narrowed
+                                rows release symmetric (unchanged)
+
+SURFACE: kernel/src/syscall/mod.rs (rdx leg), kernel/src/syscall/abi.rs
++ shared/src/syscall_abi.rs (row-79 register-map cell + const docs +
+A-D1-10 note), kernel/src/cap/space.rs (dma_bind_perms field + accessor,
+bind_dma_domain perms word, bound-consult empty refusal, narrowed plant,
+mask check + effective-mask re-bind, update_shared_install_flags lockstep
++ update_install_dma), libveridian/src/syscalls.rs (bind_perms -> rdx).
+Manifest rebaked via tools/freeze_manifest.py --amend; §13 marker row
+names SYS_SHAREDFRAME_DMA_BIND + every drifted member.
+
+CENSUS RE-AIMS (this lane owns):
+  R0_14: `cap/` 15,280 -> 15,420 (+140); total 153,873 -> 154,020
+         (+147 — space.rs +140, mod.rs +3, abi.rs +4).
+  space.rs LoC literals 13,441 -> 13,581 re-aimed in place:
+         r_cnode_audit1 (x2), r_cnode_rev1, r_mm_audit1.
+  Old-pin callsites: 32 sharedframe_dma_bind(...) calls across
+         r_w3/r_corr_w3/r_rev_w3/r_corr_w5/r_rev_w5 re-aimed with
+         `, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 =
+         unrestricted */`; 2 dispatch needles (r_w3, r_rev_w3) re-aimed
+         to `...,frame.rdx)` with the marker comment.
+  lib.rs: sorted MODS + ROWS inserts + `pub mod r_w6_dma_bind_perms;`
+         at END.
+  TRACK-U: +1 END row (495 -> 496).
+  Suite-wide census sweep (the w5-nested/uc-iomem convention — suite
+  runs fully green at lane head; every cell the diff drifts is
+  re-aimed in place with `Re-aim (w6-dma-bind-perms)` markers):
+  kernel/src total 153_873 -> 154_020 across asserts, tuples
+  (247, x, 599, 141), current_value arms (lib.rs x2), escaped-needle
+  mirrors, and comment-quoted cells (158 sites); TRACK-U `| ` row
+  census 495 -> 496 across asserts + comment/string mirrors (143
+  sites); libveridian syscalls.rs LoC 1971 -> 1979 (+8 — bind_perms
+  arg + docs, 7 sites); R0_14 `syscall/` cluster 9,800 -> 9,807 (+7
+  — mod.rs +3, abi.rs +4); notes_pinned naming bound admits
+  A-D1-10-SHAREDFRAME-DMA-BIND-PERMS.md (r_evid_rev1); w3 rev pin
+  manifest body-sha needle a2d6bbeb5503c803 -> 34e11be803ed6f71
+  (r_rev_w3_sharedframe_dma_bind) — body drifts with the bind_perms
+  signature.
+
+MERGE-ORDER DISCLOSURE: ~465 lane-head census cells re-aimed in
+  place (Re-aim (w6-dma-bind-perms) markers) so the host suite runs
+  fully green on this head; the integrator's landing order does not
+  change any of these cells — the kernel diff is confined to
+  cap/space.rs + syscall/{mod,abi}.rs + the shared abi doc twin and
+  no ABI row moved beyond the documented A-D1-10 amendment cells.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w6dbp \
+    cargo test --manifest-path /tmp/w6dbp/kernel/tests/r01a-host/Cargo.toml --lib
+  cd /tmp/w6dbp && bash tools/check-abi-freeze.sh
+  cd /tmp/w6dbp && cargo check -p veridian-kernel --target x86_64-unknown-none
+
+--- verbatim tails ---
+
+$ cargo test --lib (tail):
+  test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... ok
+  test r_wave4_r2_rev1::tests::writer_census_kernel_wide ... ok
+  test r_wave4_corr::tests::kernel_recount_measured ... ok
+  test result: ok. 7347 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+$ bash tools/check-abi-freeze.sh (tail):
+  PASS (bound proof @ 3340e4aded46) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest commit 3340e4aded46 — provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none (tail):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+  (warnings only — 545 preexisting; none on the lane's new items)

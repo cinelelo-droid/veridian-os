@@ -1,0 +1,141 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 09db9f6f (rev/ipc-fase0 tip); merge 5cbc7881 carried
+      origin/wave1/integration at the corr worktree (union via
+      integrator convention — foreign census pins took
+      integration's side; TRACK-U/lib.rs hand-unioned)
+BRANCH: corr/ipc-fase0
+VERDICT: CLOSED — rev/ipc-fase0's REVISE 0c/0M/3m/4n, all seven
+         findings closed at model + evidence. MODEL lane: fixes
+         land in kernel/tests/ipc-model/ + harness/doc cells; zero
+         kernel/src production bytes (R0_14 **total** 155,401
+         re-derived live in evidence_and_bookkeeping).
+         F-IPC0-REV-1 (m): `TimerFire`'s consult now admits
+         `Popped` waits in both `is_enabled` and `enabled()` — the
+         drain keys the THREAD (run ∈ BlockedOnSend|BlockedOnReceive,
+         `ipc_deadline`/`ipc_wait_seq` naming the wait), never the
+         queue position — so the mark lands in the pop→revalidate
+         window, `revalidate`'s marked/flag consults are live code,
+         and the owner resolves TimedOut (the ADR's I6 mechanism is
+         exercised end-to-end). Surfacing follow-on: `consume` on a
+         `Popped` wait tears down the peer's `in_flight` + `Commit`
+         hold and logs `RevalidateFail` (the owner can legitimately
+         wake mid-window — the doomed delivery dies on the same
+         evidence the recheck consulted). defect_m_ipc0_rev1 greens.
+         F-IPC0-REV-2 (m): reply waits arm — `spawn_reply_wait`
+         emits `armed: true, committed: false` (born mid-commit;
+         `reply_deliver` is its own commit), the morphed
+         `call_reblock` form keeps `committed` (I1's evidence — its
+         send caps committed) but lapses via `(!committed ||
+         reply)`; `suspend` consults `committed && !reply` (a
+         suspended reply-blocked caller flag-cancels). The failed
+         `reply_deliver` wedge is gone — the armed deadline lapses
+         the bound wait, and the recheck clears `reply_owed` either
+         way. defect_m_ipc0_rev2 greens.
+         F-IPC0-REV-3 (m): `dead_link(id, w)` consults
+         owner_gen/occupied/`bound_wait == Some(id)` only — the
+         wake-mark consults are gone (marked/cancelled/suspended
+         waits pop exactly once; production `pop_recv`/`pop_send`
+         consult `is_bound_here` + `dying` only, comment corrected).
+         The commit recheck refuses them — corr legs drive
+         marked-pop-once and suspended-pop both ways.
+         defect_m_ipc0_rev3 greens.
+         F-IPC0-REV-4 (n): `consume` splits — `pending` →
+         `Delivered`, `pending_err` → new terminal model-internal
+         `WaitState::Erred` (production `SYS_ERR_IPC_COPYOUT`).
+         defect_n_ipc0_rev4 greens.
+         F-IPC0-REV-5 (n): docs/tracku/IPC_FASE0.md Kani cell
+         re-aimed — `unwind 24` + the real proof names
+         (`commit_window_is_order_gated`,
+         `timer_fire_gate_is_identity_keyed`,
+         `bound_thread_cannot_attempt_a_second_wait`).
+         defect_n_ipc0_rev5 greens.
+         F-IPC0-REV-6 (n): TRACK-U `| ipc-fase0 |` pins cell
+         re-aimed in place — 12 testes / 9 interleavings dirigidos /
+         unwind 24. defect_n_ipc0_rev6 greens.
+         F-IPC0-REV-7 (n): dead arms purged — `p.seq == u64::MAX`
+         purge arm (a rebind stamps a fresh seq; the stale refusal
+         needs no sentinel), the `(waits.len() < MAX_WAITS || true)`
+         tautology in `enabled()`, and the explorer's
+         `w.seq == u64::MAX` I4 carve-out. defect_n_ipc0_rev7
+         greens.
+         Explorer-forced (not a named finding): I6 audits
+         `w.caps_installed && !w.committed` — a reply wait carries
+         `caps_installed` from its send delivery (those caps
+         committed); without the consult the 400k-state exploration
+         flagged 1,614 states of one shape (morphed reply wait
+         lapses post-commit).
+SCOPE: kernel/tests/ipc-model/src/model.rs + explore.rs (all seven
+       fixes + the consume-mid-window teardown + I6 contract
+       consult), kernel/tests/r01a-host/src/r_rev_ipc_fase0.rs
+       (3 defect-truth `rev_*` legs re-aimed/renamed to post-fix
+       truth with Re-aim (corr-ipc-fase0) markers — the 7 defect_*
+       pins flip green untouched), kernel/tests/r01a-host/src/
+       r_ipc_fase0.rs (END-row pin gains the successor_admits
+       hatch), kernel/tests/r01a-host/src/r_corr_ipc_fase0.rs NEW
+       (12 tests) + sorted MODS/ROWS admits + END pub mod decl,
+       TRACK-U-NATIVE-USERLAND.md (`| corr-ipc-fase0 |` END row +
+       impl/rev Evidence amends + `| ipc-fase0 |` pins-cell re-aim),
+       docs/tracku/IPC_FASE0.md (Kani cell), docs/tracku/
+       CORR_IPC_FASE0.md NEW, docs/reviews/REVIEW_IPC_FASE0.md
+       corrective addendum, this sidecar.
+       Other lanes' census literals drift at this head —
+       integrator-owned expected-red, classified not chased (the
+       integrator's sweep owns them).
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+$ bash tools/check-abi-freeze.sh
+$ cd /tmp && cargo check -p veridian-kernel --target x86_64-unknown-none --manifest-path <wt>/kernel/Cargo.toml
+$ cd /tmp && cargo test --manifest-path <wt>/kernel/tests/ipc-model/Cargo.toml
+$ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path <wt>/kernel/tests/ipc-model/Cargo.toml --features loom
+--- verbatim tails appended below ---
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/ipc0c \
+    cargo test --manifest-path /tmp/ipc0c/kernel/tests/r01a-host/Cargo.toml --lib
+  test result: FAILED. 7353 passed; 157 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 8.51s
+  — all 157 failures are integrator-owned expected-red on OTHER lanes'
+    pins: ~58 census/bookkeeping literals asserting pre-merge recounts
+    (TRACK-U rows 507/501 vs live 510, kernel/src LoC literals,
+    lane-head END asserts) + ~71 PoisonError collateral (foreign
+    `.lock().expect()` victims of the same census panics — the
+    documented order-fragile-suite artifact; the rev-side convention
+    `unwrap_or_else(|e| e.into_inner())` was applied to THIS lane's
+    files only: 9 sites in r_ipc_fase0.rs + the 16 shared lib.rs
+    TEST_LOCK sites, clearing all own-adjacent poison victims) +
+    residual foreign expected-red. ZERO failures in this lane's
+    modules: r_ipc_fase0 13/13 ok (incl. the re-aimed END-row hatch),
+    r_rev_ipc_fase0 18/18 ok incl. ALL 7 defect_* pins flipped green
+    + the 3 renamed post-fix re-derivations,
+    r_corr_ipc_fase0 13/13 ok.
+$ bash tools/check-abi-freeze.sh
+  PASS (regen provenance @ d4863d65cec2): no surface drift
+  PASS (regen provenance @ 43d2f3340052) (amendment-backed drift):
+    2 drifted row(s) covered by 2 new marker(s)
+  PASS (regen provenance @ cf9745e747f5) (amendment-backed drift):
+    12 drifted row(s) covered by 2 new marker(s)
+  PASS (regen provenance @ af9458bbf1dc) (amendment-backed drift):
+    12 drifted row(s) covered by 1 new marker(s)
+  PASS (regen provenance @ 74f669dd76a9) (amendment-backed drift):
+    1 drifted row(s) covered by 2 new marker(s)
+  PASS (regen provenance @ 2c10a87885c3): no surface drift
+  PASS: all 6 manifest-touching transition(s) since latest gated
+    manifest commit 7d0fbf3102bf are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
+$ cd /tmp/ipc0c && cargo check -p veridian-kernel --target x86_64-unknown-none
+  Finished `dev` profile — warnings only, zero errors, zero bytes
+  altered in kernel/src.
+$ cd /tmp && cargo test --manifest-path /tmp/ipc0c/kernel/tests/ipc-model/Cargo.toml
+  test result: ok. 4 passed; 0 failed; 1 ignored (exhaustive e2e);
+  includes explore_bounded(400_000) clean + is_enabled random-walk
+  equivalence (19.0s).
+$ cd /tmp && RUSTFLAGS="--cfg loom" cargo test \
+    --manifest-path /tmp/ipc0c/kernel/tests/ipc-model/Cargo.toml --features loom
+  test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured;
+  0 filtered out; finished in 19.22s — incl.
+  loom_queue_commit_interleavings_hold_invariants.
+$ cargo kani — NOT INSTALLED on this box; committed
+  kernel/logs/kani-fase0.log (3/3 VERIFICATION:- SUCCESSFUL) stands;
+  this lane changed no proof-gated shape (the 3 unwind-24
+  truth-tables consult unchanged `is_enabled` fields; Erred is a
+  model-internal resolution invisible to the truth tables).

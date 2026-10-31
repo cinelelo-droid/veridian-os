@@ -1,0 +1,135 @@
+timestamp_start=2026-09-24T10:42:07+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u25.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u25.com1.in, guest TX drained from kernel/logs/solo-integration/u25.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help (the '$(cmd)' row listed), mounts, ls — the assistant's T20 namespace legs fail closed on foreign tmpfs files, so every tmpfs write below gates on '[ASSIST] serving door=97'; fixtures (tmp:f = 'kval' single-word — the assign operand; tmp:a = subone/subtwo 14 B — the normalization operand); capture legs (K=$(cat tmp:f) — inner cmd=cat only, assign-position subst dispatches zero outer verbs — then echo $K -> 'kval'; echo $(cat tmp:a) -> 'subone subtwo' whitespace-normalized; echo $(wc -l tmp:f) -> echoed 'wc: 1 tmp:f'; inner machinery legs: echo $(cat tmp:a | grep subtwo) -> 'subtwo' via a real inner pipe, echo $(cat tmp:a ; echo innermk) -> 'subone subtwo innermk' via a real inner chain; outer-pipe leg echo $(cat tmp:a) | grep subtwo -> spliced echo stages into PIPE_OUT, grep filters); $? legs (false -> echo $? -> '1'; echo $(cat tmp:nope) -> inner 'cat: err not-found' captured and echoed verbatim; echo $? -> '0' — the inner failure never leaks onto $?: CMD_FAILED save/restore); write-gate verbatim (echo $(cat tmp:f) > tmp:sc.txt -> 'wrote 5 bytes to tmp:sc.txt'; cat tmp:sc.txt -> 'kval'); typed refusals (echo $(cat tmp:a -> 'subst: unclosed' at parse, zero dispatches; echo $(echo $(echo deep)) -> 'subst: too deep' at parse, zero dispatches; echo $(cat tmp:big) -> inner cat dispatches once then 'subst: output cap' — the 40-echo-leg tmp:big ~4.4 KB overflows SUBST_MAX_OUT=4096 mid-capture, the outer echo never dispatches); gate-splice leg (tool run write tmp:u25gate $(cat tmp:f) -> expansion splices 'kval' before the verb parses; TOOL_CONFIRM proposed=write tmp:u25gate kval  displays the FINAL post-splice text; injected 'y' -> exec_line -> 'cmd=write' -> '[SHELL] write name=tmp:u25gate' -> D3 too-many-files refusal (5th foreign entry over f/a/sc/big) -> 'refused dispatch' / TOOL_REFUSED dispatch — tmp:u25gate never lands; no context can carry a raw $(; cleanup rm tmp:f / tmp:a / tmp:sc.txt / tmp:big, du tmp:, quit -> [SHELL] parked — every inner + outer dispatch emits '[SHELL] cmd=<verb>' (send gates on the cumulative count; parse-refused lines dispatch zero and gate via send_marker; cmd= 79)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 10:42:07 up  3:06,  0 users,  load average: 1.33, 1.17, 1.13
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u25.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u25-run5/esp -drive file=/tmp/u25-run5/disks/u25_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u25-run5/ovmf/OVMF_VARS-u25.fd -display none
+note=TCG emulated-evidence for Track U.25 — command substitution '$(cmd)' in the shell's expansion grammar (inner dispatch through the SAME dispatch_line — chains and pipes compose inside; bounded capture into SUBST_MAX_OUT=4096 — a distinct const from PIPE_MAX; whitespace-normalized splice pre token split; 'subst: unclosed'/'too deep'/'output cap' typed verbatim — parse-side refusals BEFORE any dispatch; CMD_FAILED save+restore keeps 0 at the outer result; R-U-4 untouched — the write arm takes a spliced line verbatim) run client-side on the con_write the shell already emits; zero wire changes; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@568 -> [CONSOLE] irq4 fired@878
+iter1_order_pair_ok=[CONSOLE] close ack@884 -> [SHELL] console hello ack ver=1@886
+iter1_order_pair_ok=[SHELL] prompt up@889 -> [SHELL] cmd=help@898
+iter1_order_pair_ok=[D3] blk provider registered@475 -> [VFS] blk provider endpoint ok@573
+iter1_order_pair_ok=[D3] vfs registered@764 -> [ASSIST] WGT_OPEN name=model.gguf@767
+iter1_order_pair_ok=[SPAWN] door thread armed@589 -> [SPAWN] registered as pm@612
+iter1_order_pair_ok=[TMPFS] serving door=97@579 -> [SHELL] cmd=help@898
+iter1_order_pair_ok=[TMPFS] tmpfs registered@578 -> [SHELL] cmd=echo@1156
+iter1_order_pair_ok=wrote 5 bytes to tmp:f@1158 -> wrote 7 bytes to tmp:a@1186
+iter1_order_pair_ok=wrote 7 bytes to tmp:a@1186 -> appended 7 bytes to tmp:a@1215
+iter1_order_pair_ok=appended 7 bytes to tmp:a@1215 -> [SHELL] cmd=cat@1236
+iter1_order_pair_ok=[SHELL] cmd=cat@1236 -> kval@1255
+iter1_order_pair_ok=kval@1255 -> subone subtwo@1284
+iter1_order_pair_ok=subone subtwo@1284 -> wc: 1 tmp:f@1313
+iter1_order_pair_ok=wc: 1 tmp:f@1313 -> [SHELL] pipe stages=2@1349
+iter1_order_pair_ok=[SHELL] pipe stages=2@1349 -> innermk@1404
+iter1_order_pair_ok=innermk@1404 -> [SHELL] cmd=false@1460
+iter1_order_pair_ok=[SHELL] cmd=false@1460 -> cat: err not-found@1505
+iter1_order_pair_ok=cat: err not-found@1505 -> wrote 5 bytes to tmp:sc.txt@1561
+iter1_order_pair_ok=wrote 5 bytes to tmp:sc.txt@1561 -> subst: unclosed@1610
+iter1_order_pair_ok=subst: unclosed@1610 -> subst: too deep@1642
+iter1_order_pair_ok=subst: too deep@1642 -> wrote 111 bytes to tmp:big@1776
+iter1_order_pair_ok=wrote 111 bytes to tmp:big@1776 -> appended 111 bytes to tmp:big@1915
+iter1_order_pair_ok=appended 111 bytes to tmp:big@1915 -> subst: output cap@7081
+iter1_order_pair_ok=subst: output cap@7081 -> [SHELL] TOOL_CONFIRM proposed=@7141
+iter1_order_pair_ok=[SHELL] TOOL_CONFIRM proposed=@7141 -> [SHELL] write name=tmp:u25gate@7154
+iter1_order_pair_ok=[SHELL] write name=tmp:u25gate@7154 -> [SHELL] TOOL_REFUSED dispatch@7158
+iter1_order_pair_ok=[SHELL] TOOL_REFUSED dispatch@7158 -> deleted tmp:f@7191
+iter1_order_pair_ok=deleted tmp:sc.txt@7228 -> deleted tmp:big@7246
+iter1_order_pair_ok=deleted tmp:big@7246 -> du tag=tmp:@7263
+iter1_order_pair_ok=du tag=tmp:@7263 -> [SHELL] cmd=quit@7272
+iter1_order_pair_ok=[SHELL] cmd=quit@7272 -> [SHELL] parked@7274
+iter1_order_pairs=all_honored
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=wrote 5 bytes to tmp:f
+iter1_detail_found=wrote 7 bytes to tmp:a
+iter1_detail_found=appended 7 bytes to tmp:a
+iter1_detail_found=subone
+iter1_detail_found=subtwo
+iter1_detail_found=subone subtwo
+iter1_detail_found=subone subtwo innermk
+iter1_detail_found=innermk
+iter1_detail_found=wc: 1 tmp:f
+iter1_detail_found=kval
+iter1_detail_found=cat: err not-found
+iter1_detail_found=wrote 5 bytes to tmp:sc.txt
+iter1_detail_found=subst: unclosed
+iter1_detail_found=subst: too deep
+iter1_detail_found=subst: output cap
+iter1_detail_found=write name=tmp:u25gate
+iter1_detail_found=refused dispatch
+iter1_detail_found=TOOL_CONFIRM proposed=
+iter1_detail_found=TOOL_CONFIRM verdict=approve
+iter1_detail_found=TOOL_REFUSED dispatch
+iter1_detail_found=[SHELL] pipe stages=2
+iter1_detail_found=grep name=-
+iter1_detail_found=wc name=f
+iter1_detail_found=tmp:big
+iter1_detail_found=wrote 111 bytes to tmp:big
+iter1_detail_found=appended 111 bytes to tmp:big
+iter1_detail_found=deleted tmp:f
+iter1_detail_found=deleted tmp:a
+iter1_detail_found=deleted tmp:sc.txt
+iter1_detail_found=deleted tmp:big
+iter1_detail_found=du tag=tmp:
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_subst_tag_count=3
+iter1_subst_unclosed_count=1
+iter1_subst_too_deep_count=1
+iter1_subst_output_cap_count=1
+iter1_gate_write_u25gate_count=1
+iter1_pipe_stages2_count=2
+iter1_grep_pipe_count=2
+iter1_wc_name_count=1
+iter1_tool_confirm_count=1
+iter1_tool_approve_count=1
+iter1_tool_refused_dispatch_count=1
+iter1_subone_row_count=3
+iter1_subtwo_row_count=5
+iter1_innermk_count=1
+iter1_kval_count=8
+iter1_cat_not_found_count=1
+iter1_false_cmd_count=1
+iter1_echo_invoke_count=54
+iter1_cat_invoke_count=10
+iter1_rm_invoke_count=4
+iter1_refused_count=11
+iter1_epoch_released_count=55
+iter1_shell_cmd_count=79
+iter1_prompt_count=69
+iter1_rx_byte_count=5562
+iter1_busy_err_count=155
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=b4c0172df9438beed529d41300062c14c2f2bda9886e41a9830ee1502225ce1d
+timestamp_end=2026-09-24T11:07:07+00:00
+exit_status=0

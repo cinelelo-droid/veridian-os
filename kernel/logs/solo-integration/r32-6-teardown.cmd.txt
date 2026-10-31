@@ -1,0 +1,151 @@
+# r32-6-teardown — Phase 32.6: teardown/kill-switch pinning.
+# Evidence H + T. The 32.3 orderer (vmm_smoke/src/pt/teardown.rs)
+# asserted on a mocked syscall log host-side, and the observed
+# teardown order pinned on the r32-pt-tcg stream — the kernel logs
+# these door calls only on refusal, so one additive marker line
+# echoes the order witness.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 110a77e (32.3+32.4 merged).
+# Branch p32/6-teardown. One commit `phase32 32.6:`; no PR — the
+# architect merges.
+
+## Steps performed
+
+git pull --ff-only origin hoplite/parion-f1e092d0   # 110a77e
+git checkout -b p32/6-teardown
+
+# host pins (H): kernel/tests/r01a-host/src/r32_6.rs + mod decl
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+#   -> 2023 passed / 0 failed / 19 ignored (+19 doctests)
+
+# T leg (both intremap postures, N=3 each; logs under r32-6/):
+./tools/run-r32-pt-tcg.sh --intremap 1 --repeat 3 --timeout 120 \
+    --run-root kernel/logs/r32-6/intremap-1 \
+    --log kernel/logs/r32-6/intremap-1/r32-6-teardown.log \
+    > kernel/logs/r32-6/intremap-1.out.txt
+./tools/run-r32-pt-tcg.sh --intremap 0 --repeat 3 --timeout 120 \
+    --run-root kernel/logs/r32-6/intremap-0 \
+    --log kernel/logs/r32-6/intremap-0/r32-6-teardown.log \
+    > kernel/logs/r32-6/intremap-0.out.txt
+
+## Normative inputs read
+
+- PLAN-PHASE32.md row 32.6 + rulings P32-R5 (unmap order),
+  P32-R6 (IOAPIC/intx chain scope), P32-R8 (evidence classes —
+  H/T only, K legs stay parked); A-32-1 §9 tail ("IoMem
+  guest-unmaps precede claim-anchor revoke") at row 74; R-LDD-5
+  binding order via P32-R5 (32.3 flagged the literal-text
+  disagreement — the binding stands).
+- vmm_smoke/src/pt/teardown.rs + bookkeep.rs — the orderer:
+  TearPlan (pure value) + run (witness-before-door, halt-on-
+  refusal); PtBook phase floor + order_log.
+- vmm_smoke/src/pt_leg.rs — the T leg's teardown_phase/choreo_phase
+  (TearInput shape: domain=51, attached=false post-P32-R9 refusal,
+  anchor=None init-owned, frames 52/53/54).
+- tools/run-r32-pt-tcg.sh + kernel/logs/r32-4/intremap-{0,1}/*.log
+  — the committed corpus the order pin extends.
+
+## File decomposition (declared)
+
+#   kernel/tests/r01a-host/src/r32_6.rs  — owned; 13 pins:
+#     plan purity; verbatim sequence (plan + journal + witness);
+#     the live-run shape == steps=12; step→phase mapping; phase
+#     rank order; skip-absent matrix (empty / attached-without-
+#     domain / no-iomem / no-frames / no-anchor); partial states
+#     (mapped-not-attached; attached-but-quiesce-refused);
+#     halt-on-refusal at every position (journal ends at the
+#     refused call); witness refusal precedes the door; MAX_STEPS
+#     exact bound (259 fits, 260 PlanOverflow).
+#   kernel/tests/r01a-host/src/lib.rs    — `pub mod r32_6;` decl.
+#   vmm_smoke/src/pt_leg.rs              — ONE additive marker:
+#     `pt teardown order=<L>@<addr>,...` echoes the PtBook order
+#     witness after `teardown run ok` (the kernel prints these
+#     doors only on refusal — intra-sequence order was not
+#     legible on the stream; lane scope allows one line).
+#   tools/run-r32-pt-tcg.sh              — additive pins only:
+#     `pt teardown order=` added to the VMM chain; new
+#     TD_ORDER cross-domain chain (teardown steps=12 → run ok →
+#     order → legs done → anchor revoked → caps dead → re-claim
+#     gen= → gen2 caps live → choreography complete); per-iter
+#     exact-match on the order line (CRLF-stripped — serial is
+#     \r\n); drain-line count pin for GCP-6.
+#   kernel/logs/r32-6/intremap-{0,1}/    — raw serial logs
+#     r32-6-teardown.r{1,2,3}.log + per-run cmd.txt sidecars;
+#     intremap-{0,1}.out.txt runner stdout.
+#   this sidecar; PLAN-PHASE32.md ledger row at END.
+# Not touched: kernel/src/**, shared/**, init/**, vmm_smoke/src/pt/**
+#   (no orderer gap found — every leg the row names is expressible;
+#   no in-lane fix needed), every other spec/elf.
+
+## GCP-6 / RevokeIndeterminate honesty note
+
+#   `RevokeIndeterminate` never prints its name on the stream — a
+#   still-indeterminate record surfaces to device_claim as
+#   SYS_ERR_DEVICE_INDETERMINATE, which the choreo's bounded loop
+#   answers with a drain-revoke on the (always empty) PT_DRAIN_SLOT
+#   + retry. Each retry would print one more
+#   `SYS_CNODE_REVOKE: target slot is empty`. Every iteration shows
+#   exactly ONE such line — the standing post-revoke drain — then
+#   `re-claim gen=3`: the re-claim went through first-attempt, no
+#   indeterminate surfaced. The runner pins drains==1 per iter.
+
+## Results — markers (verbatim; identical both postures, N=3 each)
+
+#  intremap=1 r1..r3 + intremap=0 r1..r3 — every iteration
+#  `iterN_marker_chains=present_in_order`, zero unexpected markers,
+#  `iterN_exit_status=124` (designed timeout exit).
+#
+#  teardown tail (posture-identical, line numbers r3/ir1):
+#    pt teardown plan steps=12
+#    pt teardown run ok
+#    pt teardown order=D@0x8000000,D@0x8001000,
+#      I@0x8004000,I@0x8005000,I@0x8006000,I@0x8007000,
+#      R@0x8000000,R@0x8001000,F@0x34,F@0x35,F@0x36
+#    pt legs done
+#    [init-pt] anchor revoked
+#    [SYSCALL] SYS_CNODE_REVOKE: target slot is empty  (drain ×1)
+#    (cap-death probes refuse: cfg/irq/iomap — verbatim typed)
+#    pt caps dead (cfg+irq+iomem refused)
+#    [init-pt] re-claim gen=3
+#    pt gen2 caps live gen=3 STATUS=0x80283
+#    pt leg complete → choreography complete
+#
+#  Order reading: D×2 (DMA_UNMAP of the guest-RAM iovas) → I×4
+#  (GMEM_UNMAP of the IoMem mirror leaves) → R×2 (GMEM_UNMAP of the
+#  RAM leaves) → F×3 (frame frees). QUIESCE precedes them
+#  (unwitnessed control leg — steps=12 = 1 control + 11 witnessed).
+#  DETACH absent (attach refused P32-R9); anchor revoke absent
+#  (init-owned — init's revoke is the `anchor revoked` marker).
+#  IoMem guest-unmaps precede RAM unmaps and the claim-anchor
+#  revoke — A-32-1 §9 tail + P32-R5 order observed live.
+
+## Host pin list (r32_6, 13 tests)
+
+#  plan_is_pure · teardown_verbatim_sequence ·
+#  live_run_shape_is_steps_12 · step_phase_mapping ·
+#  phase_rank_ascending · skip_all_absent ·
+#  attached_without_domain_emits_no_control_legs ·
+#  absent_phases_leave_no_gap · mapped_but_not_attached ·
+#  attached_but_quiesce_refused · halt_on_refusal_every_leg ·
+#  witness_refusal_precedes_the_door · plan_capacity_is_exact
+
+## Gates
+
+#  cargo check -p veridian-kernel --target x86_64-unknown-none  EXIT 0
+#  cargo check -p veridian-kernel --target x86_64-unknown-none
+#      --features r02b-i1-logical-topology,pci-program,
+#                 iommu-program-confirm,hypervisor-svm          EXIT 0
+#  cargo check -p veridian-shared -p init -p libveridian
+#          -p vmm_smoke --target x86_64-unknown-none            EXIT 0
+#  cargo check -p init --features pt (x86_64-unknown-none)      EXIT 0
+#  host suite: 2023/0/19 (+19 doctests) — baseline 2010 never
+#    decreased (+13 r32_6 pins).
+
+## Evidence class
+
+#  H (host pins on the production orderer) + T (TCG serial-marker
+#  legs in kernel/logs/r32-6/intremap-{0,1}/*.rN.log). No KVM, no
+#  hardware claims (P32-R8); guest-observation legs stay K-parked.
+#  Orderer gap: none — defect vs delta question resolved as "no
+#  gap"; every named leg is expressible and pinned.

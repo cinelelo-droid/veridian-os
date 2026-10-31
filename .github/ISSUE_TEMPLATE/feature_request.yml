@@ -1,0 +1,52 @@
+name: Feature request
+description: Propose work against a named venue — a roadmap phase, a 1.x direction row, or a gated leg.
+title: "[feat] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Feature requests land against a named venue, never as open-ended asks.
+        The R0.x roadmap (`docs/ring0/RING0_ROADMAP.md`) sequences phases
+        R0.0–R0.14 (Kernel 1.0). Post-1.0 items live in the direction note —
+        [docs/ring0/R0_14_DIRECTION_1.X.md](../docs/ring0/R0_14_DIRECTION_1.X.md)
+        — where each row names its prerequisite gate and candidate venue,
+        never a promise. Boundary §4 gated legs are logistics-gated (owner:
+        the user); §5 refused items need an amendment-class proposal, not a
+        feature request.
+  - type: dropdown
+    id: venue
+    attributes:
+      label: Venue
+      description: Which named venue does this request ride? A direction row stays direction until its gate opens.
+      options:
+        - "Roadmap phase (R0.x) — name the phase below"
+        - "D-1: SharedFrame (GPA-scoped model access) — the §8 amendment gate"
+        - "D-2: Multi-vCPU guests — the K-capable phase set"
+        - "D-3: Audio — rides the LDD set's own gates"
+        - "D-4: Second LDD instance — after first-instance lifecycle evidence"
+        - "Boundary §4 gated leg — name its park location"
+        - "Amendment-class proposal — a §5 refused item via §13 / docs/ring0/decisions/"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you want built and why — reference the contract, lane record, or direction row it derives from.
+    validations:
+      required: true
+  - type: textarea
+    id: prerequisite
+    attributes:
+      label: Prerequisite gate
+      description: The gate that must open first, verbatim from the direction note or boundary doc (e.g. "the K legs land first", "the §8 amendment gate", "the DQ-31-3 trigger unmet"). If none applies, say so.
+    validations:
+      required: false
+  - type: textarea
+    id: evidence_path
+    attributes:
+      label: Evidence path
+      description: How the request would be evidenced once landed — which runner, pin, or log carries the claim. "Evidence is a log or a pin, never prose" (CONTRIBUTING.md).
+    validations:
+      required: false

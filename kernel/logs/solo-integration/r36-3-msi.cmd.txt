@@ -1,0 +1,127 @@
+timestamp=2026-09-21T23:35:00Z
+runner=phase36 lane 36.3 (p36/3-msi) — A-36-2 kernel side: ABI row 77
+  SYS_INTERRUPT_MSI_BIND — the mint door, the kernel-owned IRTE index
+  band (DQ-36-4(a)), the reserved IDT vector band dispatch
+  (DQ-36-5(a)), MSI IRQ_ACK = binding re-arm; record what the door
+  returns, never inflate.
+base=hoplite/parion-f1e092d0 head 75f1430 (36.1 kick + 36.2 claim-span
+  merged)
+runner_file=tools/run-r36-3-msi-tcg.sh — copy of run-r35-pt-tcg.sh with
+  the phase-36.3 marker set: VMM chain gains `pt msi e1000 ` +
+  (ptvblk) `pt msi vblk ` between the teardown-order line and
+  `pt legs done`; under intremap=1 the choreo tail gains
+  `pt msi observed badges=` + `pt msi cap dead=1` (+ `vblk cap dead=1`
+  under ptvblk) — printed only when a mint landed. Per-iteration
+  `iter{N}_msi_evidence=` captures `pt msi *` +
+  `[SYSCALL] SYS_INTERRUPT_MSI_BIND:*` + `IRTE authored` +
+  `MSI vector … re-armed`; `iter{N}_irte_authored_count=` + the
+  P36-R3 consistency pins (intremap=0 → authored count MUST be 0;
+  intremap=1 → mint line and authored journal are the same event, one
+  without the other = anomaly, both directions pinned). Absence pins:
+  `pt msi e1000 dup NOT refused`, `pt msi cap dead=0`, `pt msi vblk
+  cap dead=0`.
+fixture=TCG qemu64,+svm,+npt -machine q35 -device
+  intel-iommu,intremap={on,off} e1000e@00:02.0 virtio-blk-pci@00:03.0
+  iommu_platform; N=3 per cell; timeout-124 is the designed exit.
+evidence=kernel/logs/r36-3/{pt,ptvblk}/{intremap-0,intremap-1}/
+  r{1,2,3}.log + out.txt + cmd.txt
+
+MSI leg shape (the committed surface):
+  The msi phase runs post-teardown pre-choreo in the vmm domain and
+  binds on the claim handles: e1000's tagged-inert handle
+  (table_index=0 — the record declares InterruptSource::PciMsi via the
+  DMAR-scope join, join_iommu_inventory authors PciMsi{message:0} on
+  every endpoint record) and under ptvblk the vblk working handle's
+  table_index=1 (queue vector; the record is PciMsiX). The notification
+  is the domain's choreo sink PT_I2D_SLOT with badges 1<<40/1<<41 —
+  above every choreo bit, verdict read out of the accumulated i2d_seen
+  (never a blocking wait — SYS_WAIT would park the domain).
+  Minted cap slots 130/131 sit outside every claim window; the minted
+  Interrupt is a CDT child of the device handle + bind_cap-registered
+  so irq_ack_allowed / unbind_irq_lines_for_claim / the reap all see
+  it.
+
+ptvblk + intremap=1 (3/3 identical shape — the full mint arc, not the
+floor):
+  [IOMMU][VT-d] IRTE authored bdf=0000:00:02.0 sid=0x10 index=255
+      vector=0x98 table=0x2ac0000     (kernel-owned band, top-down;
+      sid-indexed parked entries untouched — P36-R3)
+  [SYSCALL] SYS_INTERRUPT_MSI_BIND: bdf=0000:00:02.0 index=0 irte=255
+      vector=0x98 addr=0xfee01ff0
+  [vmm_smoke] pt msi e1000 bound addr=0xfee01ff0 data=0x0
+                                       (remappable format per
+      encode_remappable_msi_address)
+  [SYSCALL] SYS_IRQ_ACK: MSI vector 152 re-armed (binding live)
+  [vmm_smoke] pt msi e1000 ack re-armed   (MSI IRQ_ACK = re-arm)
+  [SYSCALL] SYS_INTERRUPT_MSI_BIND: Invalid("MSI table index is
+      already bound under this claim")
+  [vmm_smoke] pt msi e1000 dup refused rc=0xfffffffffffffff0
+                                       ((claim, index) dedupe)
+  [IOMMU][VT-d] IRTE authored bdf=0000:00:03.0 sid=0x18 index=254
+      vector=0x99 table=0x2ac0000
+  [vmm_smoke] pt msi vblk bound addr=0xfee01fd0 data=0x0
+  [vmm_smoke] pt msi vblk msix table[1] wrote addr=0xfee01fd0 data=0x0
+      readback=0xfee01fd0              (the authored remappable pair
+      landed in the REAL MSI-X table entry through the claim's IoMem
+      window — cfg cap-chain walk found cap 0x11, BIR=1 offset 0 →
+      DDENV window match → vspace_map_frame → volatile write + readback)
+  [vmm_smoke] pt msi vblk doorbell ok  (virtio_notify on the armed
+      queue through the working handle)
+  [vmm_smoke] pt msi observed badges=0x0
+  [vmm_smoke] pt msi cap dead=1
+  [vmm_smoke] pt msi vblk cap dead=1
+  verdict rows: iter{1,2,3}_irte_authored_count=2;
+      iter{1,2,3}_marker_chains=present_in_order; exit=124 (designed).
+
+DQ-36-7(a) STRETCH VERDICT — verbatim: delivery NOT observed
+  (`observed badges=0x0` on all three iters) — the authored IRTEs, the
+  remappable pair, the real MSI-X table write and the doorbell all
+  landed, but the bound notification never received the badge. The
+  reachability boundary is structural: QEMU's virtio-blk-pci MSI-X
+  delivery needs the MSI-X Enable + Function-Mask-clear control bits,
+  and the SYS_DEVICE_CFG door surface covers PCI_COMMAND only — the
+  function's MSI-X ctrl word is above the door's reach, so no
+  userspace path can arm the engine in this fixture. The refusal floor
+  is the committed shape; the write evidence is verbatim; nothing
+  fabricated. Flag for architect ruling: whether 36.4's cfgshadow
+  un-excision carries a device-cfg surface extension for MSI-X ctrl,
+  or kernel-observed MSI delivery stays K-parked.
+
+ptvblk + intremap=0 (3/3): the named refusal, verbatim and identical
+  across iters —
+  [SYSCALL] SYS_INTERRUPT_MSI_BIND: IrAbsent
+  [vmm_smoke] pt msi e1000 refused rc=0xffffffffffffffef   (=
+      SYS_ERR_MSI_IR_ABSENT, u64::MAX-16 — fail-closed, never a
+      compat-format fallback, P36-R3)
+  [vmm_smoke] pt msi vblk refused rc=0xffffffffffffffef
+  iter{1,2,3}_irte_authored_count=0 — zero authored IRTEs pinned; the
+  attach-gate refusal line `interrupt remapping is a precondition …`
+  unchanged (pre-existing); every 35.3 chain byte-identical.
+
+pt + intremap=1 (3/3): e1000 mint verbatim (`IRTE authored …
+  sid=0x10 index=255 vector=0x98`, `bound addr=0xfee01ff0 data=0x0`,
+  `ack re-armed`, `dup refused rc=0xfffffffffffffff0`,
+  `observed badges=0x0`, `cap dead=1`); ZERO `pt msi vblk` lines —
+  the vblk legs never fire without the 0x1800 claim (non-regression
+  pin); irte_authored_count=1; every other chain byte-identical.
+
+pt + intremap=0 (3/3): `pt msi e1000 refused
+  rc=0xffffffffffffffef` + `IrAbsent`; irte_authored_count=0; zero
+  `pt msi vblk`; byte-identical otherwise.
+
+no-unit note: the pt runner cannot exercise covering-unit-absent —
+  without `-device intel-iommu` the DMAR join never authors endpoint
+  records and the vmm's claims themselves fail pre-claim. The absent-
+  unit shape is host-pinned instead (r36_3_ir_absent_no_unit_and_
+  unarmed asserts IrAbsent with NO unit installed + with an unarmed
+  unit).
+
+gates: `cargo check -p veridian-kernel --target x86_64-unknown-none`
+  clean; `cargo check -p veridian-kernel -p veridian-shared -p init
+  -p libveridian -p vmm_smoke -p vfs_server --features
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm` clean
+  (warnings only — pre-existing edition-2024 unsafe_op warnings);
+  host suite 2264 passed / 0 failed / 19 ignored (+19 doctests) —
+  2252 base + 12 r36_3 pins, never decreased.
+N-per-cell: 3/3 in all four cells (12 boots, zero serial-interleave
+  retries — no broken chain carried the flake signature).
