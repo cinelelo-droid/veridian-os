@@ -1,0 +1,84 @@
+class2-r3-corr — CORRECTIVE for REVIEW-CLASS2-R2 findings R-CLASS2-R2-1-1..4
+Date: 2026-09-27. Lane: corr/class-2-r3 (branched from rev/class-2-r2
+@ 4af7e9a4, merged with latest base hoplite/parion-f1e092d0 @ 634a8ac4
+via 0fe175f2 — conflicts in TRACK-U + lib.rs resolved union-style).
+Report: docs/corr/CLASS2-R3-CORRECTIVE.md — verdict findings-closed.
+
+R-1 (M): (a) the dead-notification ISR sweep records `evicted` under the
+BOUND_INTERRUPTS hold and runs park+quiesce+mask+reclaim-print only inside
+`if evicted`; `same_entry` now carries `entry.msi == bound.msi` so a stale
+clone can never evict a re-minted entry by signature collision. (b)
+IommuManager::release_msi_route re-checks the band slot's owner tag under
+SMOKE_MANAGER and returns a verdict — contains && owner != Some(tag) →
+false, touch nothing — and drain_orphaned_msi_routes frees route.vector
+only on true. A stale parked route frees neither slot nor vector.
+R-2 (n): ORPHANED_MSI_ROUTES_MAX = BOUND_INTERRUPTS_MAX + const-assert ≥;
+the (impossible) push-fail arm counts ORPHANED_MSI_ROUTES_DROPPED
+(AtomicU64, cfg(test) accessor) + serial_println! under target_os="none" —
+never `let _`.
+R-3 (n): drain's syscall-side guard take runs inside
+arch::x86_64::interrupts::without_interrupts (IOAPIC_LOCK precedent —
+lock + IRQ-off): the same-CPU ISR↔spin::Mutex edge is gone; documented
+on the static.
+R-4 (n): park-on-evict pinned at production text
+(r1_production_park_gated_on_evict) + race-model host test
+(r1_stale_park_discarded_live_untouched): unbind+reap+rebind inside the
+clone→evict window → stale sweep parks nothing; a force-parked stale
+route is refused by the drain — live vector stays allocated, the next
+bind mints the NEXT band slot. Non-vacuity by scratch mutation in
+throwaway worktree /tmp/r3mut: drop `if evicted` → shape pin fails;
+revert owner-check → verdict + race pins fail.
+
+Frozen-surface drift (BOUND_INTERRUPTS_MAX const, orphaned_msi_routes_dropped
+cfg(test) fn, the two statics re-spelled to named consts) is kernel-internal
+bookkeeping; §13 amendment recorded and manifest regenerated via the gated
+--amend path (iommu/mod.rs is unwatched — release_msi_route's `-> bool`
+signature is not a manifest row).
+
+== gate: host invariants suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+test result: FAILED. 5727 passed; 6 failed; 19 ignored; 0 measured; 0 filtered out
+(first real run — recount cells + stale sweep-shape pins pending re-aim)
+
+test result: FAILED. 5731 passed; 2 failed; 19 ignored; 0 measured; 0 filtered out
+(second run — r_shellverbs_r1_corr END-row/disjunct-census re-aims pending;
+only deliverables_pinned + that pin failing)
+
+test result: FAILED. 5732 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out
+(third run — only deliverables_pinned pending this sidecar; fourth run
+identical, the pin requires this file's own final tail)
+
+test result: ok. 5733 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+== gate: frozen-surface provenance ==
+$ bash tools/check-abi-freeze.sh
+
+PASS (bound proof @ 24e1a38b177c) (amendment-backed drift): 10 drifted row(s) covered by 2 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 24e1a38b177c — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate: kernel compile ==
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) (pre-existing warnings only)
+
+$ cargo check -p veridian-kernel --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) (pre-existing warnings only)
+
+$ cargo check -p veridian-kernel --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) (pre-existing warnings only)
+
+$ cargo check -p veridian-kernel --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) (pre-existing warnings only)
+
+== gate: 5-crate compile ==
+$ cargo check -p veridian-kernel -p veridian-shared -p shell -p userland_rt -p assistant
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+== gate: init ==
+$ cd init && cargo check
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.34s (pre-existing warnings only)
+
+== gate: registry ==
+$ cargo check --manifest-path registry/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s

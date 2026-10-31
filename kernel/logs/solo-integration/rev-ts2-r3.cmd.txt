@@ -1,0 +1,108 @@
+TIMESTAMP: 2026-09-28T11:00Z
+RUNNER: host-only pins (no KVM claims; TCG wire evidence reviewed, not re-run)
+BASE: a2d89e40 (origin/hoplite/parion-f1e092d0 tip at branch time)
+BRANCH: rev/ts2-r3
+REVIEWED: merge a2d89e40 (lane squash ee92aa73 = corr/ts2-r3).
+          Read-only on production files.
+          Merge fidelity: `git diff ee92aa73 a2d89e40` lane files = empty.
+SCOPE: m-TS2R2-2 closure — R2_SHA literal bound in r_ts2_r2_corr pins,
+       r2_serial_evidence_content_pinned compares recomputed digest to
+       literal + binds sidecar to literal, r_rev_ts2_r2 defect pin
+       re-derived at repaired truth.
+
+METHOD:
+- literal check: independently recomputed
+  `sha256sum kernel/logs/solo-integration/tcg-smoke-2-r2.serial.log`
+  == R2_SHA literal (157c350edf73953e823fbdaeab9a77696524dce54da146450f3c3a784068c1d8)
+  == r2 sidecar log_sha256= row (line 79). R1_SHA precedent verified
+  the same way (5df06716...).
+- fail-closed: three live tamper runs on the committed worktree —
+  (1) append 1 byte to the frozen r2 log, (2) zero the sidecar's
+  digest row (self-consistent re-roll shape), (3) flip the literal's
+  first nibble inside r_ts2_r2_corr.rs. Each turns BOTH
+  r2_serial_evidence_content_pinned and defect_r2_serial_sha_literal_bound
+  red; `git checkout` restores green.
+- fresh-TCG leg: tools/check-boot-smoke.sh:808 emits
+  `log_sha256=$(sha256sum "$log_path" | awk '{print $1}')` for the
+  produced log — a fresh run's pair is self-consistent (passes); the
+  literal binds only the committed frozen artifacts, so no
+  canonicalization leg can silently accept corruption.
+- defect pin: re-derived pin asserts literal-in-corr +
+  log==literal + sidecar==literal — PASS at repaired truth; the
+  three tamper vectors above each flip it red.
+- r1-vs-r2: r2 sidecar bound DIRECTLY to the literal; r1 bound
+  sidecar->recomputed (transitively literal). r2 >= r1 strict.
+- discrimination: at pre-merge 858ded6c the corr file carried no
+  R2_SHA literal (grep 0) — the re-derived defect pin's first
+  conjunct fails there (prefix-absent).
+
+VERDICT: SOUND — 0c/0M/0m/2n.
+  n-TS2R3-1 (n): defect pin's corr conjunct is text-level
+    (contains(R2_SHA) + contains("sha256_of(R2_SERIAL)")); a weakened
+    self-consistent compare keeping the literal in file text would
+    pass it. Closed at arg-order level by this lane's
+    sound_literal_is_the_compare_target (literal must be the assert
+    RHS, exactly once).
+  n-TS2R3-2 (n): n-TS2R2-4 carryover — first parseable log_sha256=
+    row binds; second conflicting row unverified. Both sidecars ==1
+    row, pinned.
+
+PINS: kernel/tests/r01a-host/src/r_rev_ts2_r3.rs (7 tests)
+  sound_literal_is_committed_log_digest
+  sound_literal_is_the_compare_target
+  sound_gate_produced_log_self_consistent
+  sound_r2_binding_at_least_r1_strict
+  sound_census_cells_and_reaim_marks
+  nits_bound_at_current_truth
+  lane_bookkeeping
+RE-AIMS (marked `Re-aim (rev-ts2-r3)`):
+  lib.rs x3 (MODS/ROWS sorted inserts + END decl doc block)
+  r_audit_merge10.rs / r_audit_merge11.rs / r_audit_merge12.rs
+    (TRACK-U | -row census 421 -> 422)
+  r_ts2_r2_corr.rs + r_rev_ts2_r2.rs (rows cell needles 421 -> 422)
+  zero production bytes (docs+tests only); zero || disjuncts (17
+  held); zero central-table additions (users 94 held); terminator 58
+  held (this file names no terminator-pattern literal).
+
+GATES: host suite --lib from /tmp + live tamper matrix +
+       check-abi-freeze.sh + cargo check -p veridian-kernel.
+       Tails below.
+
+== gate 1 == live tamper matrix (mechanism verification) ==
+$ printf 'X' >> .../tcg-smoke-2-r2.serial.log; cargo test --lib r2_serial
+  r_rev_ts2_r2::tests::defect_r2_serial_sha_literal_bound ... FAILED
+  r_ts2_r2_corr::tests::r2_serial_evidence_content_pinned ... FAILED
+$ git checkout log; sed -i sidecar digest->000...; cargo test --lib r2_serial
+  both FAILED
+$ git checkout sidecar; sed -i literal nibble in r_ts2_r2_corr.rs; cargo test
+  both FAILED
+$ git checkout r_ts2_r2_corr.rs  -> both ok
+
+== gate 2 == host suite from /tmp ==
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-ts2-r3 \
+    cargo test --manifest-path /home/ubuntu/repos/veridian-os-rev-ts2-r3/kernel/tests/r01a-host/Cargo.toml --lib
+running 6771 tests (+7 this lane)
+failures:
+    r_audit_vfssrv::tests::defect_pins
+    (F-AVS-1: sessions-full sweep reaps live sessions — unrelated
+     audit/vfs-server lane in flight, expected-red)
+test result: FAILED. 6751 passed; 1 failed; 19 ignored
+(all 7 r_rev_ts2_r3 pins pass; re-aimed cells green)
+
+== gate 3 == bash tools/check-abi-freeze.sh ==
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 4 == cargo check -p veridian-kernel --target x86_64-unknown-none ==
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.98s
+    (warnings only — zero errors)
+
+== gate 5 == pre-merge discrimination ==
+$ git show 858ded6c:kernel/tests/r01a-host/src/r_ts2_r2_corr.rs | grep -c "R2_SHA"
+0
+(literal prefix-absent — the re-derived defect pin's first conjunct
+ fails on the pre-merge tree; sha256_of(R2_SERIAL) text WAS present
+ in the old self-consistent assert, so the literal conjunct is the
+ discriminating one)

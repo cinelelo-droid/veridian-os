@@ -1,0 +1,85 @@
+PHASE 19.18d — F-12: test honesty, properties #4/#5/#7/#8/#9/#10
+================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 92edd261 (19.18c tip).
+
+FINDING (AUDIT-EXTERNAL-2026-09-10.md F-12, MEDIUM)
+==================================================
+Six load-bearing properties of the R0.6 DMA/teardown surface were
+untested or vacuously tested. Per the phase scope, #4, #5, #7, #8, #9,
+#10 are now covered (vacuous siblings #1-#3 already had real coverage;
+the F-9/F-10 mislabeled tests were rebuilt in 19.17).
+
+#4 — exact-unmap-only (NEW r06_iommu_a2::dma_domain_unmap_requires_exact_range)
+    Maps iova=0x10000 len=0x1000, then drives FOUR refused unmaps through
+    the `m.iova == iova && m.len == len` predicate at space.rs:2047:
+    partial range (0x800), wrong length (0x2000), offset start (0x10800),
+    overlapping-but-wrong iova (0x0F000). Each refusal is followed by
+    mappings.len()==1 + dma_ref_count()==1 — refused-without-mutation —
+    and an exact-range positive control proves the test does not pass by
+    refusing everything.
+
+#5 — iova+len overflow (REWRITE r06_iommu_a2::dma_domain_map_rejects_overflow)
+    Was vacuous: `u64::MAX - 0x800` is not page-aligned, so the alignment
+    gate at space.rs:1947 fired first and the checked_add at :1952 was
+    never reached. Now `iova = 0xFFFF_FFFF_FFFF_F000` + `len = 0x1000`:
+    aligned, and len <= frame size, so if the overflow gate were deleted
+    the map would succeed — the error assertion is mutation-sensitive.
+    Added mappings-empty + dma_ref==0 postconditions.
+
+#7 — has_dma_ref->continue with surviving domain
+    (NEW r06_iommu_a3::dma_pinned_frame_retained_when_domain_survives_destroy)
+    F-2 variant B shape: a foreign CNode (outside the destroyed tree)
+    holds a live cap to the domain -> teardown preflight skips it (no
+    quiesce needed on the delegated path) -> the mapped frame's free hits
+    `has_dma_ref` and retains. Asserts dma_domains_freed==0, frames==0,
+    domain + mapping + dma_ref_count==1 all live after destroy_cspace Ok.
+
+#8 — zero-mutation refusal (STRENGTHENED
+    r06_iommu_a3::dma_domain_destroy_preflight_refuses_unquiesced)
+    The test now snapshots the domain+frame caps (cap_type, object_ref,
+    object_gen, cdt_node), installs an Untyped candidate, and after the
+    refused destroy asserts: no CNode slot cleared (identical caps at
+    dest:5/6, root:0/2 intact), no CDT node revoked (the domain cap still
+    resolves through lookup_slot_cap — a dead edge resolves absent), no
+    frame/untyped freed (dma_ref==1, untyped_object live), NOTHING reached
+    the PMM (take_free_log empty), and a second destroy refuses
+    identically (nothing drained underneath).
+
+#9 — observed teardown rank order
+    (NEW r05_vm_a4::destroy_cspace_observes_vcpu_vm_dma_gmem_rank_order)
+    First test to hold all four object types in one CSpace: Vm + vCPU +
+    derived GuestMemory + a quiesced DmaDomain. Asserts the EVENT LOG —
+    positions strictly Vcpu < Vm < DmaDomain < GuestMemory plus recorded
+    ranks (Vm=2, DmaDomain=3, GuestMemory=4; the vCPU freed inside
+    free_vm records the owner's rank, so the assertion is
+    vcpu_rank <= vm_rank — the real invariant, not the stale counts-only
+    reading the audit flagged).
+
+#10 — stale/revoked DmaDomain cap refused
+    (NEW r06_iommu_a3::dma_domain_map_and_unmap_reject_revoked_domain_cap)
+    Domain cap installed at a root slot so the REAL revoke path
+    (revoke_cap_in_slot: CDT revoke + sweep) applies — not a synthetic
+    CDT.lock().revoke. Post-revoke, map AND unmap refuse with
+    CapSpace|CdtInvalid (a dead edge resolves as absent — the CdtInvalid
+    equivalent through lookup_slot_cap); the domain's mapping and the
+    frame's dma_ref are untouched. This is the test that would have
+    caught F-1.
+
+VERIFICATION
+============
+Host suite run with the documented `.cargo/config.toml` build-std
+workaround (emptied for the run, restored after — tree clean).
+- `cargo test r06_iommu_a2::` 11/11
+- `cargo test r06_iommu_a3::` 13/13
+- `cargo test r05_vm_a4::` 10/10
+- no cargo fmt --all (per instruction)
+
+NOTE: the first a4 run showed cascading PoisonError failures after the
+new test's rank assertion rejected (vCPU event records the owner Vm's
+rank 2 when freed inside free_vm — documented in the test comment).
+Corrected; all 10 green.
+
+EVIDENCE CLASS: host-model — assert semantics, no hardware claims.

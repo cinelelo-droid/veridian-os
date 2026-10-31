@@ -1,0 +1,47 @@
+BASE: origin/wave1/integration @ dd5710e3
+BRANCH: rev/w6-dma-bind-perms
+LANE: hostile review of w6-dma-bind-perms (feat head 43d2f334, PR #84 -> wave1/integration); read-only on production + lane files; artifacts: docs/reviews/REVIEW_W6_DMA_BIND_PERMS.md, kernel/tests/r01a-host/src/r_rev_w6_dma_bind_perms.rs (+pub mod END decl, sorted MODS/ROWS), this TRACK-U END row, this sidecar.
+VERDICT: REVISE — 0c/0M/0m/2n
+FINDINGS:
+  F-W6DBP-REV-1 (n): docs/ring0/decisions/A-D1-10-SHAREDFRAME-DMA-BIND-PERMS.md:49 claims the demote-to-empty drop runs "with the frame-side record unwound inside the hold" — false. Production ordering (update_shared_install_flags) applies the domain-ledger effects (drop/narrow) BEFORE the record consult (sf.update_install_dma): `let narrowed` → `drop_shared_dma_record(dma)`/`row.perms = narrowed` land before `hits &= sf.update_install_dma(record, dma_update)`. The record-side update is consulted LAST, not unwound first "inside the hold". Fix: reword the amendment to the real ordering or move the record consult ahead of the ledger effects. Pin: defect_n_w6dbp_rev1_amendment_unwound_overclaim (expected-red).
+  F-W6DBP-REV-2 (n): same ordering as a latent structural issue — the ledger mutation commits before the install-record consult, so a hypothetical mid-mutation bail would leave ledger/record desynced. Unreachable today (no fallible op sits between), but the consult-last shape is exactly the class A-D1-4's review flagged; a comment or consult-first reorder makes the invariant explicit. Pin: defect_n_w6dbp_rev2_ledger_effect_before_record_consult (expected-red).
+SCOPE (attacks re-derived at source + re-executed on host model):
+  (a) wire: row-79 dispatch passes frame.rdx verbatim (`sharedframe_dma_bind(caller_root, frame.rdi, frame.rsi, frame.rdx)`); both ABI twins carry the bind_perms RDX cell; libveridian wrapper takes bind_perms and wires it onto RDX via syscall7; manifest row-79 body sha drifted a2d6bbeb5503c803 -> 34e11be803ed6f71 with arms=82/members=84 and the A-D1-10 doc-hash row adjoined. Verified.
+  (b) bind door: cap shape checks precede the mask refusal (`unknown dma bind perms` on bits outside DMA_PERM_READ|DMA_PERM_WRITE) BEFORE the `let existing` consult; same-domain re-bind compares effective masks with 0 ≡ R|W normalization — identical idempotent Ok, strict-subset falls through installs-live/lifecycle/iommu gates to re-stamp via bind_dma_domain(domain_handle, bind_perms), widen/disjoint refuses InvalidMapping; different-live-domain refuses; dead domain overwrites. All re-executed on the host model.
+  (c) map consult: bound branch reads dma_bind_perms; eff_perms = R|W narrowed by nonzero ceiling; eff==0 refuses InvalidMapping BEFORE vmm.map_* PTE commit AND before the frame-side add_mapping record; plant stamps perms = install_perms & ceiling onto the DmaMapping row (iova=gpa, len=leaf_size) + lifecycle Created->Active + claim_binding edge + frame.dma_ref_count.checked_add(1). Adversarially re-executed: 2MiB leaf install under R ceiling plants len=2MiB perms=R; W-only ceiling on non-writable leaf refuses pre-commit.
+  (d) protect lockstep: demote narrows the planted row from its own recorded perms (ceiling preserved — never re-widens); narrowed==0 drops row + refcount + record clears; nonzero narrows via exact-tuple row find. Adversarially re-executed: parent-window demote narrows the descendant window's planted row on the same domain.
+  (e) release symmetry: drop_shared_dma_record is exact-tuple position + decrement gated on real removal; dma_domain_unmap keys iova+len only (perm-blind — narrowed rows release); free_dma_domain swaps/drains all rows. Dead-domain re-bind restamps verified on host model.
+  (f) wire drift confined to the amendment: git diff origin/wave1/integration...HEAD over shared/, libveridian/, kernel/src/syscall/, conformance/, ABI-FREEZE-1.0.md = 159 lines across exactly 6 files — manifest row-79 body+doc-hash rows, ABI-FREEZE marker row, abi.rs twin cells + bind_perms const, mod.rs dispatch, libveridian wrapper, shared twin — all provenance-covered by check-abi-freeze PASS (17 transitions).
+  Census re-aims: every Re-aim(w6-dma-bind-perms) cell verified vs live truth — kernel/src 154_020, space.rs 13_581, cap/ 15_420, syscall/ 9_807, libveridian 1_979, TRACK-U rows 496->497 (+1 this review's END row).
+GATES:
+  host suite at rev head: 7281 passed / 79 failed / 19 ignored.
+    Of 79 failures: 75 batched lane-head drift cells (TRACK-U `| ` census 497 vs pinned 496 across prior lanes' tracker_census/evidence_and_bookkeeping/census cells — expected review-lane drift, not re-aimed per convention), 2 my expected-red defect pins (F-W6DBP-REV-1/2 stay red until corr), 1 my evidence_and_bookkeeping + 1 wire needle fix (both green — re-run at rev head after this sidecar existed: 11 passed / 2 failed, both expected-red defect pins).
+  lane-head baseline re-derived first-hand: 7347 passed / 0 failed / 19 ignored at 43d2f334.
+  bash tools/check-abi-freeze.sh: PASS
+  cargo check -p veridian-kernel --target x86_64-unknown-none: Finished clean (545 preexisting warnings)
+  CI: billing-blocked; local gates only.
+--- verbatim tails ---
+$ RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib r_rev_w6_dma_bind_perms
+test result: FAILED. 11 passed; 2 failed; 0 ignored; 0 measured; 7366 filtered out
+  failures: r_rev_w6_dma_bind_perms::tests::defect_n_w6dbp_rev1_amendment_unwound_overclaim
+            r_rev_w6_dma_bind_perms::tests::defect_n_w6dbp_rev2_ledger_effect_before_record_consult
+            (both expected-red defect pins — red until corr/w6-dma-bind-perms)
+
+$ (full suite) cargo test --lib
+test result: FAILED. 7281 passed; 79 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.87s
+$ bash tools/check-abi-freeze.sh
+PASS (regen provenance @ 16de06026d7a): no surface drift (3 new marker(s) recorded)
+PASS (regen provenance @ 3340e4aded46) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 43d2f3340052) (amendment-backed drift): 2 drifted row(s) covered by 2 new marker(s)
+PASS: all 17 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) — 545 preexisting warnings
+$ git diff origin/wave1/integration...HEAD --stat -- shared/ libveridian/ kernel/src/syscall/ conformance/ docs/ring0/ABI-FREEZE-1.0.md
+ conformance/abi-freeze-1.0.manifest.txt |  4 +++-
+ docs/ring0/ABI-FREEZE-1.0.md            |  2 ++
+ kernel/src/syscall/abi.rs               |  4 ++++
+ kernel/src/syscall/mod.rs              |  7 +++++--
+ libveridian/src/syscalls.rs            | 14 +++++++++++---
+ shared/src/syscall_abi.rs              | 22 ++++++++++++++++++++--
+ 6 files changed, 45 insertions(+), 8 deletions(-)

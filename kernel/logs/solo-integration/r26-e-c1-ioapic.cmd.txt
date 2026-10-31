@@ -1,0 +1,17 @@
+# r26-e-c1 — C-1 ioapic physmap deref (REVIEW-INTERNAL-CORRECTIVE-2026-09-19)
+# lane: p26/e-critical
+# base: origin/hoplite/parion-f1e092d0 @ 6d56060
+
+## finding
+# kernel/src/arch/x86_64/ioapic.rs:52 — get_ioapic_base() returned raw phys
+# 0xFEC0_0000. Identity map torn down at mm step 4.5 → guaranteed #PF at
+# init_interrupts (arch/x86_64/mod.rs:229,231) + every IRQ ack (idt.rs:178).
+
+## fix
+# IOAPIC_PHYS const + ioapic_virt_base() = IOAPIC_PHYS + DIRECT_MAP_OFFSET;
+# all three deref sites (configure_irq/mask/unmask) take the translated base.
+# New pin module kernel/tests/r01a-host/src/r26_9.rs pins the physmap shape.
+
+## checks
+cargo check -p veridian-kernel --target x86_64-unknown-none
+# (full verification matrix + TCG boot evidence land with the final push)

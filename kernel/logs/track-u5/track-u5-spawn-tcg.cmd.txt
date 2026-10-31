@@ -1,0 +1,72 @@
+timestamp_start=2026-09-22T03:32:44+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/track-u5/track-u5-spawn-tcg.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/track-u5/track-u5-spawn-tcg.com1.in, guest TX drained from kernel/logs/track-u5/track-u5-spawn-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run missing (NO_SUCH_PROGRAM), run hello x2 (bands 0-1), ps (pm LIST), run hello x2 (POOL_EXHAUSTED), ps, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 03:32:44 up 46 min,  0 users,  load average: 0.97, 1.98, 2.01
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/track-u5/track-u5-spawn-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u5-esp4 -drive file=/tmp/u5-disks/u5_d1.21524.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u5.PeC6eb.fd -display none
+note=TCG emulated-evidence for Track U.5 — 'run hello reaches the pm spawn door; a real claims-free domain runs; the pool refuses typed at exhaustion'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@482 -> [CONSOLE] irq4 fired@1093
+iter1_order_pair_ok=[CONSOLE] close ack@1102 -> [SHELL] console hello ack ver=1@1105
+iter1_order_pair_ok=[SHELL] prompt up@1111 -> [SHELL] cmd=help@1201
+iter1_order_pair_ok=[D3] blk provider registered@582 -> [VFS] blk provider endpoint ok@597
+iter1_order_pair_ok=[D3] vfs registered@956 -> [ASSIST] WGT_OPEN name=model.gguf@969
+iter1_order_pair_ok=[SPAWN] registered as pm@517 -> [SHELL] cmd=run@1287
+iter1_order_pair_ok=[SPAWN] door thread armed@485 -> [SPAWN] registered as pm@517
+iter1_order_pair_ok=[SHELL] cmd=quit@1908 -> [SHELL] parked@1915
+iter1_order_pairs=all_honored
+iter1_detail_found=commands: help echo ls cat ask run
+iter1_detail_found=no-such-program
+iter1_detail_found=state=live
+iter1_detail_found=pool-exhausted
+iter1_detail_found=processes (pm door LIST):
+iter1_detail_found=live 
+iter1_detail_found=[SPAWN] registered as pm
+iter1_detail_found=[SPAWN] run hello -> band
+iter1_detail_found=[HELLO] alive
+iter1_detail_found=[HELLO] domain-arm corroborated
+iter1_detail_found=[HELLO] registry blk=
+iter1_detail_found=[HELLO] done
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_spawn_run_hello_count=2
+iter1_hello_alive_count=2
+iter1_hello_corroborated_count=2
+iter1_hello_regblk_count=2
+iter1_hello_done_count=2
+iter1_pool_exhausted_count=2
+iter1_no_such_program_count=1
+iter1_pm_list_count=2
+iter1_live_row_state_count=16
+iter1_state_live_ack_count=2
+iter1_pid_row_count=15
+iter1_prompt_count=10
+iter1_rx_byte_count=69
+iter1_busy_err_count=88
+iter1_shell_cmd_count=9
+iter1_registered_probe_count=11
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=f14858571b2ea96879fb672b160c0134aec6f3765046838ed55a2ed440c6b8f3
+timestamp_end=2026-09-22T03:57:45+00:00
+exit_status=0
