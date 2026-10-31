@@ -441,8 +441,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "vision-core"
+version = "0.1.0"
+
+[[package]]
+name = "vision-protocol"
+version = "0.1.0"
+
+[[package]]
+name = "vision-service"
+version = "0.1.0"
+dependencies = [
+ "vision-core",
+ "vision-protocol",
+]
+
+[[package]]
 name = "vision_agent"
 version = "0.1.0"
 dependencies = [
  "libveridian",
+ "vision-protocol",
+ "vision-service",
+]
+
+[[package]]
+name = "vision_client"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "vision-protocol",
 ]

@@ -1,0 +1,13 @@
+[package]
+name = "vision-service"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+name = "vision_service"
+
+[dependencies]
+vision-core = { path = "../vision-core" }
+vision-protocol = { path = "../vision-protocol" }

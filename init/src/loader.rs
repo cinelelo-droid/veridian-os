@@ -46,6 +46,12 @@ const AGENT_MEM_GRANT_SLOT: u64 = 490;
 const VIRTIO_DRIVER_AGENT_IDX: u64 = 3;
 const VIRTIO_DRIVER_FRAME_BASE: u64 = 2820;
 
+/// Independent vision test client. It reuses the generic agent spawn path but
+/// gets a dedicated heap size, REVOKE on its reply endpoint (so the service can
+/// recycle the capability slot) and the last free frame window below 4096.
+const VISION_CLIENT_AGENT_IDX: u64 = 4;
+const VISION_CLIENT_FRAME_BASE: u64 = 4000;
+
 pub fn spawn_virtio_driver(elf_data: &[u8]) {
     print("[loader] Spawning virtio-blk driver agent...\n");
     let cnode_slot = AGENT_CNODE_SLOT + VIRTIO_DRIVER_AGENT_IDX * 10;
@@ -270,6 +276,12 @@ pub fn spawn_agent(
 ) {
     let cnode_slot = 200 + agent_idx * 10;
     let tcb_slot = 201 + agent_idx * 10;
+    let is_vision_client = agent_idx == VISION_CLIENT_AGENT_IDX;
+    let frame_alloc_start = if is_vision_client {
+        VISION_CLIENT_FRAME_BASE
+    } else {
+        FRAME_ALLOC_START + agent_idx * 1000
+    };
 
     print("[loader] Spawning agent...\n");
     if elf_data.len() < size_of::<Elf64_Ehdr>() {
@@ -431,7 +443,21 @@ pub fn spawn_agent(
     let phnum = ehdr.e_phnum as usize;
 
     let scratch_base = 0x7000_0000_0000;
-    let mut current_frame_slot = FRAME_ALLOC_START + agent_idx * 1000;
+    let mut current_frame_slot = frame_alloc_start;
+
+    // Root CNode is 12-bit; fail closed instead of wrapping into other
+    // components' slots if an ELF outgrows its window.
+    let check_slot = |slot: u64, what: &str| -> bool {
+        if slot >= 4096 {
+            print("[loader] agent frame window exhausted (");
+            print(what);
+            print(")
+");
+            false
+        } else {
+            true
+        }
+    };
 
     for i in 0..phnum {
         let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
@@ -455,6 +481,9 @@ pub fn spawn_agent(
             for p in 0..pages {
                 let page_vaddr = start_page + p * 4096;
 
+                if !check_slot(current_frame_slot, "load") {
+                    return;
+                }
                 if retype_frame_4k_into(current_frame_slot) == u64::MAX {
                     print("[loader] failed to allocate frame\n");
                     return;
@@ -578,6 +607,9 @@ pub fn spawn_agent(
 
     for p in 0..stack_pages {
         let page_vaddr = stack_start + p * 4096;
+        if !check_slot(current_frame_slot, "stack") {
+            return;
+        }
         if retype_frame_4k_into(current_frame_slot) == u64::MAX {
             print("[loader] failed to allocate stack frame\n");
             return;
@@ -595,6 +627,8 @@ pub fn spawn_agent(
     if !is_registry {
         let heap_size = if agent_idx == 1 {
             libveridian::types::LLM_HEAP_SIZE
+        } else if is_vision_client {
+            libveridian::types::VISION_CLIENT_HEAP_SIZE
         } else {
             libveridian::types::VISION_HEAP_SIZE
         };

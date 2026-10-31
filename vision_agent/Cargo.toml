@@ -7,3 +7,5 @@ license.workspace = true
 
 [dependencies]
 libveridian = { path = '../libveridian' }
+vision-protocol = { path = "../crates/vision-protocol" }
+vision-service = { path = "../crates/vision-service" }

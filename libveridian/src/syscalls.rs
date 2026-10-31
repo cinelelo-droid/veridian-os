@@ -98,6 +98,74 @@ pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
     }
 }
 
+/// Send with a scheduler-tick deadline (C1 contract). Returns 0 on delivery,
+/// `SYS_ERR_IPC_TIMEOUT` if the receiver never accepted the message, or
+/// `u64::MAX` for other failures. Used by the vision service so an abandoned
+/// client cannot wedge the single-threaded server forever.
+#[inline(always)]
+pub fn ipc_send_timeout(endpoint: u64, msg: &MessageRegisters, timeout_ticks: u64) -> u64 {
+    let extra_count = msg.info.length.saturating_sub(1) as u64;
+    let extra_ptr = if extra_count > 0 {
+        msg.words[1..].as_ptr() as u64
+    } else {
+        0
+    };
+    let extra_caps = msg.info.extra_caps as u64;
+    let mut cptrs = [0u64; 3];
+    for i in 0..msg.info.extra_caps.min(3) {
+        if let Some(ref cap) = msg.cap_transfer[i] {
+            cptrs[i] = cap.object_ref;
+        }
+    }
+    let cptrs_ptr = if extra_caps > 0 {
+        cptrs.as_ptr() as u64
+    } else {
+        0
+    };
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_SEND => ret,
+            inout("rdi") endpoint => _,
+            inout("rsi") msg.words[0] => _,
+            inout("rdx") msg.info.label => _,
+            inout("r10") extra_count => _,
+            inout("r8") extra_ptr => _,
+            inout("r9") extra_caps => _,
+            inout("r12") cptrs_ptr => _,
+            inout("r15") timeout_ticks => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+/// Receive with a scheduler-tick deadline. Returns `SYS_ERR_IPC_TIMEOUT` on
+/// expiry; the output structure must not be consumed in that case.
+#[inline(always)]
+pub fn ipc_receive_timeout(endpoint: u64, out: &mut RecvOutput, timeout_ticks: u64) -> u64 {
+    let mut word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") endpoint => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            inout("r15") timeout_ticks => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
 /// Receive an IPC message from an endpoint.
 #[inline(always)]
 pub fn ipc_receive(endpoint: u64, out: &mut RecvOutput) -> u64 {

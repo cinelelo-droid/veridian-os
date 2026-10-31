@@ -1,0 +1,10 @@
+[package]
+name = "vision_client"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+libveridian = { path = '../libveridian' }
+vision-protocol = { path = "../crates/vision-protocol" }

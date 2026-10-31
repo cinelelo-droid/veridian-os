@@ -10,6 +10,13 @@ pub fn init_heap(heap_start: usize, heap_size: usize) {
     }
 }
 
+/// `(used, free)` bytes reported by the linked-list allocator. Used by the
+/// vision service to prove that cancelled/repeated tasks do not retain heap.
+pub fn heap_stats() -> (usize, usize) {
+    let heap = ALLOCATOR.lock();
+    (heap.used(), heap.free())
+}
+
 #[alloc_error_handler]
 fn alloc_error_handler(layout: Layout) -> ! {
     panic!(

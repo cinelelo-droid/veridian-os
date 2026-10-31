@@ -1,0 +1,13 @@
+# name	format	ground_truth
+clean_1	pgm	VISION OCR 2026
+clean_2	pgm	LINE ONE 42\nSECOND LINE
+scale2_1	pgm	SMALL 256
+scale4_1	pgm	BIG 100
+punctuation_1	pgm	A-Z 0.5
+noisy_1	pgm	NOISE 7 TEST
+lowcontrast_1	pgm	LOW CONTRAST 9
+unknown_1	pgm	AB?CD
+bmp_text	bmp	BMP 24
+ppm_text	ppm	RGB 6
+shapes	pgm	
+no_text	pgm	

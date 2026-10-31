@@ -2496,6 +2496,23 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                 print("[init] File 'vision_agent.elf' not found in initramfs.\n");
             }
 
+            // 3b. Optional independent vision client (vision/OCR e2e profile).
+            //     It is present only in the dedicated vision initramfs, so
+            //     regular boot images remain unchanged.
+            if let Some(client_data) = archive.find_file("vision_client.elf") {
+                if client_data.len() >= 4
+                    && client_data[0] == 0x7F
+                    && client_data[1] == b'E'
+                    && client_data[2] == b'L'
+                    && client_data[3] == b'F'
+                {
+                    print("[init] Found and spawning 'vision_client.elf'...\n");
+                    crate::loader::spawn_agent(client_data, None, 4, false);
+                } else {
+                    print("[init] Validation FAIL: Invalid 'vision_client.elf'.\n");
+                }
+            }
+
             // 4. Spawn the ring-3 virtio-blk driver ONLY when its ELF was
             //    staged into this profile's initramfs (G3 runs). Absent file
             //    keeps every other boot marker-free.

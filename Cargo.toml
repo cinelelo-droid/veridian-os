@@ -9,6 +9,10 @@ members = [
     "crates/microtensor-core",
     "crates/virtio-blk-driver",
     "crates/veridian-vfs-core",
+    "crates/vision-core",
+    "crates/vision-protocol",
+    "crates/vision-service",
+    "vision_client",
 ]
 
 [workspace.package]

@@ -289,6 +289,9 @@ pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
 pub const AGENT_HEAP_BASE: u64 = 0x5000_0000_0000;
 pub const LLM_HEAP_SIZE: u64 = 16 * 1024 * 1024;
 pub const VISION_HEAP_SIZE: u64 = 2 * 1024 * 1024;
+/// Ring 3 vision client heap. The client only stores fragment/result buffers,
+/// so it gets a smaller slice of the same 20 MiB agent-memory pool.
+pub const VISION_CLIENT_HEAP_SIZE: u64 = 512 * 1024;
 pub const LLM_WORKER_STACK_BASE: u64 = 0x5200_0000_0000;
 pub const LLM_WORKER_STACK_STRIDE: u64 = 0x10000;
 pub const LLM_WORKER_STACK_SIZE: u64 = 0x4000;
