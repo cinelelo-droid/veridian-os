@@ -1,0 +1,121 @@
+PHASE 20.6f — F-20-6 + F-20-7 + F-20-8: IPC lifecycle
+(audit AUDIT-EXTERNAL-PHASE20-2026-09-12)
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 2494b61 (20.6e tip).
+
+DEFECTS
+=======
+F-20-6 (MEDIUM): `free_residual_object` dropped endpoint/notification
+objects with queued waiters still linked — permanent lost wakeup.
+F-20-7 (MEDIUM): `SYS_SIGNAL` ran `signal()` (pop waiter) and `wait()`
+(consume word) under two separate CAP_SPACE holds — a second signaler
+interleaved, re-enqueued a popped waiter, and woke it with bits=0.
+`push_wait`/`pop_wait` also lacked the T2 dying filters the endpoint
+queues have. Same two-step existed in `trigger_hardware_interrupt`
+and the DMA-fault owner notification (which discarded the popped
+waiter entirely — unlinked, never unblocked: a lost wakeup).
+F-20-8 (MEDIUM): between the T4c peer revalidation and the
+`set_pending_ipc` / reply-link commit (separate THREADS holds) the
+peer could expire → stale pending_ipc consumed by its NEXT recv and a
+dangling reply_thread.
+
+WHAT CHANGED
+============
+`shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs`
+- NEW `SYS_ERR_OBJECT_DESTROYED = u64::MAX - 10` — public ABI,
+  USER-APPROVED (stop-condition checkpoint was raised; the user
+  selected the new typed error over reuse/pin).
+
+`kernel/src/sched/tcb.rs`
+- `ipc_object_destroyed: bool` wake flag.
+
+`kernel/src/sched/scheduler.rs`
+- `take_ipc_object_destroyed()` — consumes the flag and clears the
+  same IPC leftovers a timeout does (wake classes are mutually
+  exclusive; whichever consumes first wins).
+- `wake_with_object_destroyed(idx)` — flag BEFORE unblock so a
+  cross-CPU schedule never observes a bare wake.
+- `take_ipc_timeout()` now also clears `pending_ipc`,
+  `reply_thread`, `pending_send_error`, and a racing
+  `ipc_object_destroyed` — but ONLY on a real timeout (a normal wake's
+  delivered pending_ipc must survive until the resume path reads it).
+- `commit_pending_ipc(idx, gen, state, pending)` — F-20-8 atomic
+  recheck+store under ONE THREADS hold.
+- `commit_reply_link(idx, gen, state, reply_to, new_state)` — same for
+  the reply-link + state transition.
+- sched self-test `[F208]`: live-waiter commit OK; expired peer
+  refused for both commit kinds; stale generation refused;
+  take_ipc_timeout clears seeded leftovers on the current thread.
+
+`kernel/src/cap/space.rs`
+- `free_residual_object` Endpoint/Notification arms drain-and-fail:
+  pop every queued waiter and `wake_with_object_destroyed` it. Single
+  funnel — `free_orphan` routes all frees here.
+- DMA-fault owner notification uses `signal_and_consume` and now
+  actually unblocks the popped waiter (was: linked out, never woken).
+- New `#[cfg(test)] test_create_endpoint`.
+
+`kernel/src/ipc/notification.rs`
+- `push_wait`/`pop_wait` gain the T2 dying filters (endpoint parity:
+  dying push refused + links cleared; dying head skipped on pop).
+- `pop_wait` is `pub` for the destroy drain.
+- NEW `signal_and_consume(bits) -> Option<(idx, word)>` — OR bits,
+  pop, and hand the merged word back in ONE operation.
+
+`kernel/src/syscall/mod.rs`
+- SYS_SIGNAL: single `with_notification_mut` hold via
+  `signal_and_consume`; the pop+consume race is gone.
+- `trigger_hardware_interrupt`: same conversion.
+- All 14 `ipc_timed_out` resume sites now also check
+  `ipc_object_destroyed()` → `SYS_ERR_OBJECT_DESTROYED`.
+- SYS_WAIT resume checks `ipc_object_destroyed()` (no timeout is
+  armed on that path).
+- SYS_SEND: `commit_pending_ipc` replaces bare `set_pending_ipc`.
+- SYS_RECV is_syscall branch: `commit_reply_link` rechecks the sender
+  (BlockedOnSend, gen, not timed out) under the same hold that links
+  the reply chain.
+- SYS_CALL: `commit_pending_ipc` for the SYS_RECV-delivery branch;
+  on refusal the already-set receiver reply_thread is cleared.
+
+NOT CHANGED (verified, not a defect)
+====================================
+- arch/x86_64/syscall.rs fastpath: `pop_recv_already_locked` runs
+  with the receiver's THREADS entry already locked and validates
+  `state == BlockedOnReceive` under it — the commit window cannot
+  open there; a timed-out receiver is refused and falls to the
+  slowpath.
+- Reply-waiters are not queue members; endpoint destroy does not owe
+  them a wake (their reply link is a separate relationship with its
+  own timeout).
+
+INVARIANT DISCHARGE
+===================
+IPC-001/IPC-003 carve-outs re-closed: no waiter can be stranded on a
+destroyed object; notification delivery is atomic per signaler; a
+committed pending_ipc always names a live, still-blocked peer.
+
+VERIFICATION
+============
+- `cargo check -p veridian-kernel` clean: default +
+  bringup-self-tests.
+- Host suite serial: 1183/0/19 (+7 new: r20_f20_6 x3, r20_f20_7 x3
+  — F-20-8's commit helpers are kernel-side) + 19 doctests.
+- TCG -smp 2 boot with bringup-self-tests:
+  `[F208] commit-window recheck: PASS expired-refused +
+  timeout-cleared`; `[F201]`, `[F209]` still PASS; all self-tests
+  green; workload (notification test, registry, echo) unchanged vs.
+  the 20.6d baseline log; zero panics.
+  Log: kernel/logs/r20-6f/r20-6f-tcg-selftest.log
+  sha256=57deeb0b43ec886014450aed61b3351459cc23c85f1e594e884e798b2c30eb1c8
+  ESP: kernel/logs/r20-6f/esp/ (kernel.bin = llvm-objcopy -O binary of
+  the bringup-self-tests build).
+- No `cargo fmt --all`.
+
+EVIDENCE CLASS: host-model (real notification.rs + space.rs drain via
+compiled production code) + in-kernel self-test + TCG -smp 2 runtime.
+A two-CPU interleave that races a signaler pair is source-verified
+closed by the single-hold consume; no fixture forces that exact
+interleave — noted honestly.

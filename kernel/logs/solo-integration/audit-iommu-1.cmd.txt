@@ -1,0 +1,236 @@
+# audit-iommu-1 — twenty-first external audit: the IOMMU/DMAR
+# boundary, never dedicated-audited — kernel/src/iommu/ whole (the
+# IommuManager + door-adjacent arms in mod.rs, the VT-d SLPT
+# build/map/unmap walks + context/IRTE programming + queued-
+# invalidation + fault drain in intel_vtd.rs, the AMD-Vi blocked-DTE
+# twin in amd_vi.rs, intel_encoding.rs/amd_encoding.rs descriptor
+# encoders, intel_caps.rs/intel_ir.rs/intel_invscope.rs caps + IR
+# band + invalidate plans, domain.rs/fault.rs/scope.rs/tables.rs/
+# bounds.rs/selftest.rs), plus the untrusted-firmware parse surfaces
+# kernel/src/acpi/dmar.rs + kernel/src/acpi/ivrs.rs whole, the
+# authority kernel kernel/src/platform/broker/authority.rs, the
+# claim-side cap/space.rs DMA arms end-to-end (domain
+# create/map/unmap :3911-4190, the attach door :4967-5389,
+# dma_detach_repoint_proven + repoint lattice, teardown
+# :10280-10339), the hardware-ledger door arms
+# kernel/src/syscall/mod.rs :5796-5920 + :6404-6463,
+# virtio/handoff.rs armed/disarm/record_window,
+# platform/device_tree.rs IommuIrState/IommuUnit, platform/
+# interrupt.rs PciBdf, mm/vmm.rs map_page_no_flush, platform/
+# wiring.rs RMRR deny wiring, virtio/boot_selftest.rs PHASE4 arm.
+# Read-only lane: report + pins + ledger row + sidecar fields.
+# lane: audit/iommu-1 off hoplite/parion-f1e092d0 (head bb834424)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-d057df9f466d4950b1b07312661a60fa)
+BASE: hoplite/parion-f1e092d0 @ bb834424
+BRANCH: audit/iommu-1
+COMMITS: audit iommu-1: ×1
+SCOPE: kernel/src/iommu/mod.rs (all, 2444 LoC);
+       kernel/src/iommu/intel_vtd.rs (all, 1843 LoC);
+       kernel/src/iommu/intel_encoding.rs (all, 1299 LoC);
+       kernel/src/iommu/amd_vi.rs (all, 494 LoC);
+       kernel/src/iommu/intel_ir.rs (all, 361 LoC);
+       kernel/src/iommu/fault.rs (all, 250 LoC);
+       kernel/src/iommu/amd_encoding.rs (all, 204 LoC);
+       kernel/src/iommu/scope.rs (all, 187 LoC);
+       kernel/src/iommu/intel_invscope.rs (all, 175 LoC);
+       kernel/src/iommu/intel_caps.rs (all, 128 LoC);
+       kernel/src/iommu/tables.rs (all, 126 LoC);
+       kernel/src/iommu/domain.rs (all, 116 LoC);
+       kernel/src/iommu/selftest.rs (all, 230 LoC);
+       kernel/src/iommu/bounds.rs (all, 91 LoC);
+       kernel/src/acpi/dmar.rs (all, 326 LoC);
+       kernel/src/acpi/ivrs.rs (all, 251 LoC);
+       kernel/src/cap/space.rs DMA arms (:3911-4190 domain
+       create/map/unmap, :4967-5389 attach door,
+       dma_detach_repoint_proven, teardown :10280-10339);
+       kernel/src/platform/broker/authority.rs (:480-584);
+       kernel/src/syscall/mod.rs (:5796-5920 the
+       SYS_VIRTIO_DMA_MAP/UNMAP arms, :6404-6463 the
+       SYS_DMA_DOMAIN_* arms); kernel/src/virtio/handoff.rs
+       (armed/disarm/window records); kernel/src/platform/
+       device_tree.rs (IommuIrState/IommuUnit);
+       kernel/src/platform/interrupt.rs (PciBdf);
+       kernel/src/mm/vmm.rs (:457-532 map_page_no_flush);
+       kernel/src/platform/wiring.rs (RMRR deny wiring);
+       kernel/src/virtio/boot_selftest.rs (PHASE4 arm). ~7,948 LoC
+       in-scope + ~3,700 LoC boundary surface.
+METHOD: mechanical read of the surface at HEAD (bb834424) — every
+        anchor re-derived by line + needle; the seven commissioned
+        axes each dispositioned: (1) Authority — every SLPT/domain/
+        assignment mutation path censused for caller-authority:
+        map_iova carries the Some-`DmaDomainObject` authority under
+        authorize_mapping, the cap-side dma_domain_map/unmap are
+        bookkeeping-only (F-3), attach gate-authorizes via
+        authorize_dma_assign + the F-18 repoint lattice; (2)
+        Bounds/arithmetic — slpt_iova_limit bound on every walk,
+        iova+len checked_add, did_supported before CE writes, the
+        QI bound debug_assert-only (F-11), cap_nfr `as u8` wrap
+        (F-6), irte_index unbounded in quiesce_msi_route (F-16);
+        (3) Lifecycle/generation — DID = domains.len() never
+        recycled, m-34-2 same-token reclaim, hardware_programmed
+        dead field (F-10); (4) Completeness — every door arm's
+        validation vs contract: the SYS_DMA_MAP/UNMAP
+        silent-success shape (F-3), the bookkeep-vs-hardware
+        ledger divergence; (5) Ordering/holds — single
+        SMOKE_MANAGER, documented CAP_SPACE→(VIRTIO_DEVICES→)
+        SMOKE_MANAGER at every nested site, IRTE-before-attach
+        ordering (F-8), two-hold armed read (F-9); (6)
+        Eviction/revocation — leaf-clear→flush→record-remove order
+        verified on unmap_iova, revoke drains mappings+devices, but
+        mid-range map errors leave unrecorded live leaves (F-1)
+        and the AMD flush is did-0 hardcoded (F-2); (7) unsafe
+        census — 41 strict sites in scope (intel_vtd 22, amd_vi
+        17, mod 2; zero elsewhere), hold discipline verified.
+        Carries re-verified, not re-filed: repoint lattice (F-18),
+        DID-never-recycled + m-34-2 reclaim, hi-then-lo present-bit
+        ordering, IEC both legs (M-2), 26.10a QI routing, RMRR deny
+        vs AMD IVMD log-only, F-3 capacity pre-check, F-10
+        leaf-clear-before-invalidate, F-16 did bound, F-17
+        alignment, m-1 note_sid-first, m-34-1 GateIrteLease
+        provenance, m-35-2 bdf re-validation, F-39-2-A hold order.
+PINS: kernel/tests/r01a-host/src/r_iommu_audit1.rs at lib.rs END
+      (+23 tests): report shape + verdict cells + eight surface
+      rows + section needles; all 16 finding field blocks + 9
+      notes; per-finding anchors — F-1 mid-range `?` no-unwind +
+      `!recorded` asymmetry + `let _ =` swallow, F-2 hardcoded
+      did-0 flush vs the encoder's domain_id param, F-3
+      bookkeeping-only dma_domain_map/unmap (no SMOKE_MANAGER/
+      map_iova reach) + the SYS_VIRTIO_DMA_* hardware-ledger
+      contrast, F-4 unconditional write_volatile leaf + first-match
+      unmap + no leaf consult, F-5 in-loop PreparedTablePage push +
+      no free arm, F-6 cap_nfr `as u8` wrap, F-7 allocating
+      slpt_leaf/page_table_leaf on unmap vs non-allocating
+      read_leaf_pte, F-8 IRTE-before-attach ordering + no internal
+      unwind + the bare boot_selftest caller + GateIrteLease
+      contrast, F-9 two-hold held_binding_queue_armed vs
+      armed_notify_for_bdf's single hold, F-10 hardware_programmed
+      ×3 write-false-only, F-11 debug_assert QI bound + no
+      release-mode refusal, F-12 fixed 4-byte IVHD stride + no
+      0x42/0x46/0xF0 dispatch, F-13 authority.is_none gate on
+      unmap_iova + revoke's drain call, F-14 DRHD flags refusal vs
+      RMRR flags unread + register_base alignment-only, F-15
+      map_page_no_flush on both register windows, F-16 unbounded
+      slots.add(irte_index*2) vs program_msi_irte's guards;
+      conformant anchors — resolve_covering Conflicting/Uncovered,
+      repoint lattice refuse (legal_repoint + UnsafeToEnable +
+      same-domain/blocked conjuncts), did_supported before the CE
+      write, hi-then-lo CE ordering, note_sid before IRTE writes,
+      attach_verdict enabled+sid_programmed, drain_order
+      FRI-anchored + nfr==0, fsts_ack_mask PPF-conditional,
+      program_msi_irte index guards, map_iova gates
+      (validate_map_range + authorize_mapping + is_full),
+      detach hardware-before-bookkeeping, disarm single-hold,
+      authorize overlap/PROHIBITED, domain-scoped flush on unmap;
+      census cells — file LoC ×14 + dmar/ivrs 326/251, strict
+      unsafe 22/17/2 = 41 in scope, bounds constants
+      (MAX_IOMMU_UNITS 8, MAX_IOMMU_UNIT_SCOPES 32,
+      MAX_DMA_DOMAINS 8, MAX_DEVICE_ASSIGNMENTS 64,
+      MAX_TABLE_PAGES 32, MAX_DMA_MAPPINGS 4,
+      MAX_AUTHORITY_RANGES 8, MAX_UNIT_IR_SIDS 32,
+      IR_TABLE_MAX_SIZE_SEL 10, QI_QUEUE_ENTRIES 256,
+      AMD_DEVICE_TABLE_ENTRIES 256, FAULT_DRAIN_PASS_BUDGET 8);
+      ledger-END + sidecar fields; README tally >=20 + row | 21 |;
+      kernel/src recount cell 248/145,088.
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+       → recorded below.
+       tools/check-abi-freeze.sh → recorded below.
+VERDICT: findings-filed — 0c/1M/7m/8n. F-IOMMU-1-1 (M):
+    map_domain_range propagates a mid-range `?` with the installed
+    leaf prefix live and unrecorded (intel_vtd.rs:752-761 +
+    amd_vi.rs:298-306 twin); map_iova's `!recorded` unwind
+    (mod.rs:454-469) covers only the record-push arm, the error arm
+    at :427/:434 bypasses it, and the unwind itself is
+    let _ =-best-effort — dma_release_phys_range frees the range's
+    retention on Err → installed-but-unrecorded leaves keep
+    translating into freed/re-issued frames, invisible to every
+    record-driven consult. F-IOMMU-1-2 (m): amd_vi::flush_domain
+    hardcodes encode_invalidate_iommu_pages(0) (amd_vi.rs:395)
+    regardless of the caller's did (latent — no AMD translating
+    arm). F-IOMMU-1-3 (m): SYS_DMA_MAP/SYS_DMA_UNMAP are
+    bookkeeping-only — success never installs a translation and the
+    two ledgers (DmaDomainObject.mappings frame-cap-keyed vs
+    DmaDomain.mappings hpa-keyed) diverge by construction
+    (space.rs:4026-4190). F-IOMMU-1-4 (m): no same-IOVA dedup —
+    unconditional leaf overwrite (intel_vtd.rs:726,
+    amd_vi.rs:281) + duplicate records + first-match unmap
+    (mod.rs:519) → record↔leaf divergence + asymmetric retention
+    release. F-IOMMU-1-5 (m): allocate_table_block pushes records
+    inside the alloc loop (mod.rs:763-772) — mid-loop CapacityFull
+    orphans the buddy block's unrecorded tail, irrecoverable PMM
+    leak. F-IOMMU-1-6 (m): cap_nfr `(((cap>>40)&0xff)+1) as u8`
+    wraps NFR=0xFF→0 (intel_encoding.rs:214-216) → fault_regs=0 →
+    FRCD unmapped + drain reads nothing → the cooperative-quiesce
+    fault probe dead on 256-register hardware, defective and
+    healthy units indistinguishable. F-IOMMU-1-7 (m):
+    unmap_domain_range reuses the allocating leaf walk
+    (intel_vtd.rs:776, amd_vi.rs:320) — empty-range unmap
+    allocates+records phantom table pages under the shared
+    MAX_TABLE_PAGES=32 budget. F-IOMMU-1-8 (m):
+    attach_and_program_device programs the IRTE before
+    attach_device (mod.rs:1979-1991) with a caller-must-unwind
+    contract boot_selftest.rs:247 doesn't carry — mid-attach
+    failure strands IRTE+sid+(maybe)assignment → repoint lattice
+    refuses every later claim → permanently unclaimable device.
+    F-IOMMU-1-9..16 (n): held_binding_queue_armed's two-hold
+    TOCTOU (mod.rs:2242-2253); dead hardware_programmed field
+    (mod.rs:210/1058/1068); qi_submit_sync debug_assert-only bound
+    + stateless-IQH skew (intel_vtd.rs:1084-1129); IVHD fixed
+    4-byte stride desync (ivrs.rs:223-249); unmap_iova
+    authority.is_none() wedge (mod.rs:493 vs :1505-1558); DRHD
+    flags refused vs RMRR flags unread + register_base unchecked
+    (dmar.rs:216-218/:230-249, intel_vtd.rs:1534-1558);
+    extend_window/AmdRegs::map map_page_no_flush no TLB flush
+    (intel_vtd.rs:1568+, amd_vi.rs:449+); quiesce_msi_route
+    unbounded slots.add(irte_index*2) (mod.rs:2147-2155).
+HOLD DISCHARGE: read-only on kernel/src, user/, init/, bootloader/,
+    shared/ — file findings, never fix; conventions replicated
+    verbatim from the CNODE/VMM cycles; anchors re-derived at
+    bb834424; TCG-only evidence, never hardware. Prior-lane pin
+    fallout expected: r_tcb_audit1::readme_tally_row_present
+    asserts `findings-filed` 20 (tally now 21) and
+    r_vmm_rev1::ledger_row_at_end_with_row_content fails on this
+    lane's END row — the same whitelist/tally re-aim class every
+    audit lane lands.
+
+── GATE OUTPUT (verbatim) ──────────────────────────────────────────
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+   Compiling r01a-host-invariants v0.1.0 (/home/ubuntu/repos/veridian-os/kernel/tests/r01a-host)
+   (warnings elided — unexpected_cfgs on iommu-program, as recorded by every prior lane)
+
+… (full test-name list elided — 3835 tests enumerated) …
+
+test result: FAILED. 3833 passed; 2 failed; 19 ignored; 0 measured; 0 filtered out; finished in ~2.1s
+
+failures (verbatim — both prior-lane pins, the documented
+whitelist/tally fallout class; all 23 r_iommu_audit1 pins pass):
+
+    r_tcb_audit1::tests::readme_tally_row_present
+      panicked at src/r_tcb_audit1.rs:631:9:
+      assertion failed: readme.contains("findings-filed` 20")
+      — the tally legitimately bumped to 21 by this lane's report row;
+      a stale-literal pin, same class as the whitelist fallout.
+
+    r_vmm_rev1::tests::ledger_row_at_end_with_row_content
+      panicked at src/r_vmm_rev1.rs:385:13:
+      a ledger row follows vmm-rev-1: | audit-iommu-1 | …
+      — this lane's row at ## U-ledger END; r_vmm_rev1 asserts no row
+      follows its own, the documented END-pin fallout every new lane
+      lands (its own sidecar records 38 identical prior-lane failures
+      on `| vmm-rev-1 |`). Prior lanes' pins untouched per the
+      review-lane convention — the next corrective re-aims them.
+
+$ ./tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+(exit=0)
+
+$ find kernel/src -name '*.rs' | wc -l
+248
+$ find kernel/src -name '*.rs' -exec cat {} + | wc -l
+145088
+Matches the merged-truth recount cell exactly (248/145,088 — the
+recount pin asserts the same pair).

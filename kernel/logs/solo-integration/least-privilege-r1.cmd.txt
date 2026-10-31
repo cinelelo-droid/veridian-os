@@ -1,0 +1,35 @@
+TIMESTAMP: 2026-09-28T00:55Z
+BASE: origin/hoplite/parion-f1e092d0 @ 09985a02 ("Merge remote-tracking branch 'origin/rev/least-privilege-1' into hoplite/parion-f1e092d0")
+BRANCH: corr/least-privilege-r1
+VERDICT: doc-truth corrective — closes rev/least-privilege-1's 2 minors + 2 notes; doc-only, zero code-behavior change.
+  m-LP-1: LEAST-PRIVILEGE.md §3 gate table no longer claims SYS_CNODE_MOVE needs source GRANT — corrected to "consults no right on the source" (bare root slot index, liveness/type gates; dest CNode WRITE). Remaining §3 rows re-verified against kernel/src/syscall/mod.rs + cap/{space,transfer_policy,helpers}.rs and tightened (SYS_RECV/REPLY_RECV = Endpoint READ; SYS_VSPACE_MAP_FRAME + cross-root REVOKE; decode_frame_page_flags READ/WRITE/EXECUTE doors stated).
+  m-LP-2: residual census recounted — 29 CapRights::ALL literals (space.rs 13 = 10 root-CSpace + 3 cfg(test) helpers; capability.rs 3 = family_mask + 2 fixtures; cap/mod.rs 2 fixtures; init/main.rs 3 bootcheck; 8 dead cap_transfer metadata). Doc now reads "29 ... literals remain" with a summing category list (was "20 sites", categories summed 28, fixture bullet undercounted 4-as-3).
+  n-LP-1: doorbell rows 8–9 record live bidirectional use — console waits DOMAIN_SERVICE_REQ_NOTIF_SLOT; conformance foreign thread signals AND waits DOMAIN_SERVICE_RSP_NOTIF_SLOT. "uniform band" framing removed.
+  n-LP-2: scratch-frame row records that dropped READ closes SYS_FRAME_MAP/SYS_FRAME_PROTECT outright (decode_frame_page_flags requires READ unconditionally).
+  Disposition: r_rev_least_privilege.rs defect pins re-derived at corrected text (Re-aim marked); new pin r_least_privilege_r1.rs (6 tests); TRACK-U row appended; lib.rs MODS/ROWS sorted + END decl.
+
+GATES:
+
+[1] cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    first run: 6310 passed / 1 failed (deliverables_present — sidecar not yet written) / 19 ignored
+    final: test result: ok. 6311 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.75s
+
+[2] bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] cargo check -p veridian-kernel --target x86_64-unknown-none  (×4 profiles)
+    default:              Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.89s
+    --features virtio:    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.38s
+    --features bringup-self-tests: Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.39s
+    --features iommu-program:      Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.05s
+    cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck --target x86_64-unknown-none:
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.03s
+
+[4] crate tests from /tmp (RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>):
+    crates/veridian-vfs-core:     test result: ok. 1191 passed; 0 failed (+1 doctest ok)
+    crates/microtensor-core:      test result: ok. 63 passed; 0 failed
+    crates/microtensor-kv-cache:  test result: ok. 15 passed; 0 failed
+
+No TCG evidence — no KVM on this box; doc-truth lane, no runtime claim.

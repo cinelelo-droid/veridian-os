@@ -1,0 +1,64 @@
+timestamp_start=2026-09-22T21:15:00+00:00
+lane=41-inv — RING0_COMPONENT_INVENTORY mechanical sweep (doc-only); base hoplite/parion-f1e092d0@0131c321 (named head d80b6d1 had advanced via upstream merges — lane branched at the pulled tip)
+method=unsafe recount = the project's declared lexical class per docs/ring0/UNSAFE_INVENTORY.md:63 'Recontagem lexical (`unsafe fn` + `unsafe {`)' — command: grep -cE 'unsafe fn|unsafe \{' <files>; asm recount: grep -c 'asm!' <files>; line counts: wc -l; every row re-derived on the current checkout. The lane-suggested `grep -c 'unsafe '` was also run per row for reconciliation — its delta over the lexical class is named per row.
+note=the baseline Unsafe column was an approximate hand-count (e.g. TLB claim 5 while mm/tlb.rs alone held 15-20 unsafe lines at fe95c025; IPC claim 0 while syscall/ held 35 unsafe-bearing lines) — never one mechanical convention. The column is re-derived under the declared lexical class; nothing else in the file asserted a count.
+
+== 39.4 status-tail paragraph (the named carry) ==
+svm.rs lines: claim 1604 | wc -l kernel/src/arch/x86_64/svm.rs = 1602 | STALE -> refreshed. Cause: be0b2ed4 (phase39 rev-corr) removed 2 dead MTRR consts (IA32_MTRR_CAP, IA32_MTRR_DEF_TYPE) per backend.
+vmx.rs lines: claim 1611 | wc -l kernel/src/arch/x86_64/vmx.rs = 1608 | STALE -> refreshed. Same cause (−2); the 1611 figure itself read 1610 at its own commit 720ca229 (off-by-one at write time) — recorded for provenance.
+vmx.rs unsafe: claim 82 | grep -cE 'unsafe fn|unsafe \{' vmx.rs = 82 | KEPT verbatim (18 unsafe fn + 64 unsafe {). Reconciliation: lane's verbatim grep -c 'unsafe ' = 84 — delta = the 2 `unsafe extern "C" fn` stubs (:1161 vmexit_stub, :1229 vmlaunch_entry) outside the lexical class.
+vmx.rs asm!: claim 19->17 | grep -c 'asm!' = 17 | KEPT verbatim (pre-removal 19 verified at b0379add^).
+svm.rs unsafe: claim 53->40 | grep -cE 'unsafe fn|unsafe \{' svm.rs = 40 | KEPT verbatim (7+33; grep -c 'unsafe ' also = 40 — no unsafe-extern lines). Pre-removal 53 verified at b0379add^ under both conventions.
+svm.rs asm!: claim 7->6 | grep -c 'asm!' svm.rs = 6 | KEPT (pre-removal 7 verified at b0379add^).
+guest_control: claim 'leaves no component row; 84 #[cfg(test)] unit tests retired-named' | ls kernel/src/guest_control -> absent; ls kernel/build.rs -> absent; grep -rn 'guest_control\|guest-control' kernel/src kernel/Cargo.toml -> 0 hits; grep -c '#[test]' over b0379add^:kernel/src/guest_control/* = 84 | KEPT verbatim — all claims verified.
+removed features {guest-control, linux-guest-debug, linux-guest-embedded-payload, hypervisor-linux-smoke, hypervisor-smoke}: grep kernel/Cargo.toml -> all absent | KEPT verbatim (only hypervisor-common/-vmx/-svm/hypervisor remain at :96-99).
+backend.rs 'lost only the launch_*_smoke_guest cfg arms': grep -rn 'launch.*smoke\|smoke_guest' kernel/src -> 0 hits; file exists at kernel/src/arch/x86_64/hypervisor/backend.rs (156 lines) | KEPT verbatim.
+
+== component table — Unsafe column recount (grep -cE 'unsafe fn|unsafe \{') ==
+Boot/loader (main.rs + loader/*.rs): claim 20 | main.rs:17 elf.rs:5 inventory.rs:1 inventory_fill.rs:0 mod.rs:4 = 27 | STALE -> 27
+CPU/GDT/TSS/IDT (arch/x86_64/*): claim 'alto' (qualitative) | whole-dir recount = 277 | KEPT verbatim (no numeric cite to refresh; count recorded)
+APIC/timer (smp.rs, timer.rs, smp_bootstrap_model): claim 33 | smp.rs:58 timer.rs:4 smp_bootstrap_model.rs:0 = 62 | STALE -> 62
+PMM/VMM (mm/pmm.rs, vmm.rs): claim 23 | pmm.rs:15 vmm.rs:20 = 35 | STALE -> 35
+TLB (mm/tlb.rs, mm/tlb_protocol.rs): claim 5 | tlb.rs:18 tlb_protocol.rs:0 = 18 | STALE -> 18
+Scheduler/TCB (sched/*): claim 20 | mod.rs:1 scheduler.rs:19 (pi/placement/sc/tcb/timer_rearm/pi_selftest:0) = 20 | KEPT verbatim
+Capabilities (cap/*): claim 2 | space.rs:9 (rest:0) = 9 | STALE -> 9
+IPC/notifications (ipc/*, syscall): claim 0 | ipc/*.rs:0 + syscall/*.rs (helpers:4 mod.rs:36 telemetry:7, abi/r01b3_trace:0) = 47 | STALE -> 47 (arch/x86_64/syscall.rs adds 10 if the row's 'syscall' is read to include the arch entry — recorded, not counted)
+ELF/initramfs (loader/*): claim 9 | = 10 | STALE -> 10
+FPU/context (context.rs): claim 19 | = 11 | STALE -> 11. Reconciliation: the claim was the baseline's bare `grep -c unsafe` (19 then, still 19 now). Under the declared lexical class the unsafe-extern naked trampolines (:151/:204/:218/:294) and #[unsafe(naked)] attrs are outside the count — grep -c 'unsafe ' = 15.
+ACPI/PCI (acpi/*, pci/*): claim 10 | acpi (madt:1 mod:2 rsdp:4 sdt:3) + pci (ecam:2) = 12 | STALE -> 12
+HPET F.0 prereq (acpi/hpet.rs, pre_if_hpet.rs): claim 2 | hpet.rs:0 + pre_if_hpet.rs:6 = 6 | STALE -> 6
+HPET F.0E temp enable (pre_if_hpet.rs, hpet_temp_enable, tsc_hpet_calibration): claim '1 store pair' (qualitative transaction descriptor — enable write + restore write; hpet_temp_enable.rs:3 doc) | files exist; fn+{ count 6+0+0 | KEPT verbatim
+PM Timer F.0W (acpi/fadt.rs, pre_if_pm_timer.rs): claim 3 | fadt.rs:0 + pre_if_pm_timer.rs:3 = 3 | KEPT verbatim
+IOMMU (iommu/*): claim 8 | amd_vi.rs:17 intel_vtd.rs:22 mod.rs:2 = 41 | STALE -> 41
+VMX/EPT (vmx.rs): claim 82 | = 82 | KEPT verbatim
+SVM/NPT (svm.rs): claim 40 | = 40 | KEPT verbatim
+Common VMM API (hypervisor/backend.rs): claim 0 | = 0 | KEPT verbatim
+Device ownership: claim 'ausente' | kernel/src/platform/ownership.rs exists (918 lines, 0 unsafe; unconditional `pub mod ownership` platform/mod.rs:50; SYS_DEVICE_CLAIM cap/space.rs:908+; host tests phase2_tests/ownership.rs:4 + phase3_tests/ownership_iommu.rs:12 + r24_8b.rs:6 + more) | STALE -> files refreshed to platform/ownership.rs, Testes nenhum->host; class D / gate n/a / unsafe 0 / next-gate design/ABI unchanged
+Serial/framebuffer: claim 20 | serial.rs:9 + framebuffer.rs:8 = 17 | STALE -> 17
+Panic/hardening (panic.rs): claim '2+' | = 2 | KEPT verbatim (2 >= 2)
+
+== line:col and symbol cites ==
+mm/tlb.rs:27-37 (ACTIVE_VSPACES): | cite STALE — the [AtomicU64; MAX_TRACKED_CPUS] literal now spans :52-61; MAX_TRACKED_CPUS=8 at mm/tlb_targets.rs:4 -> refreshed to :52-61; 'oito' accurate (8 entries)
+'quatro scheduler queues': CORE_QUEUE_COUNT=4 at sched/placement.rs:9 | KEPT
+'Q8 capacidade oito' / 'four-queue/Q8': heapless::mpmc::Q8 x CORE_QUEUE_COUNT at sched/scheduler.rs:210 | KEPT
+LogicalCpuId: exists, smp_bootstrap_model.rs (used bootstrap_slot.rs:11) | KEPT
+'policy Navi33 são específicos da máquina': KEPT — still accurate; the policy/discovery lives in tools/navi33_candidates.py (RING0_SCOPE migration candidates); the only kernel/src hit is a doc-pointer comment at pci/topology.rs:3.
+
+== feature-gate cells vs kernel/Cargo.toml ==
+r01d-tlb-ack :17 | r02b-i3af0-hpet :44 | r02b-i3af0e-hpet-temp-enable :62 | r02b-i3af0w-pm-timer :52 | acpi :85 | pci :86 | iommu* (iommu/iommu-smoke/iommu-program/iommu-program-confirm :87-90) | hypervisor-common :96 | hypervisor-vmx :97 | hypervisor-svm :98 | 'A.1 snapshot targets' -> r02b-ilc-a1-selected-targets (line exists) | all KEPT
+
+== era-scoped test counts (dated validation sections — append-only records, not current-state claims) ==
+'28 tests' (R0.1B) / '29 tests' (R0.1C) / '44 isolated host tests' (R0.1E) / 'Fourteen host-deterministic tests' (R0.1A): KEPT verbatim — era claims; the harness now holds 1965 #[test] in kernel/tests/r01a-host (grep -c '#[test]' src/*.rs + src/**) — growth recorded, dated claims untouched.
+
+== post-removal drift beyond numbers ==
+1) HPET F.0E row was spliced across two source lines in 97028fb8 (malformed table row) — rejoined; file names verified (pre_if_hpet.rs / hpet_temp_enable.rs / tsc_hpet_calibration.rs); 'HPET/TSC sample math.rs' resolved to the sample math inside tsc_hpet_calibration.rs (no math.rs exists).
+2) Device ownership 'ausente' row — see table section.
+3) Observation only, NOT fixed (adding rows would restructure): platform/, virtio/, component/, object/, dma_domain.rs, vm.rs exist without component rows — census predates them.
+4) docs/ring0/README.md:32 still cites kernel/src/main.rs:297 smoke + svm.rs:1523 Linux SVM — outside this lane's file set; recorded here for the architect.
+
+== gates ==
+cargo check -p veridian-kernel --target x86_64-unknown-none = clean
+cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke --target x86_64-unknown-none = clean
+host suite (cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml) = 2798 passed / 4 failed / 19 ignored (2802 total, post-rebase onto 88dd6017 with the 41.5 merge) + 19 doctests — the 4 fails are r41_2/r41_3/r41_4/r41_5 ::tests::ledger_row_and_sidecar each panicking "unexpected ledger row after 41.X's: 41-inv"; their matches! whitelists predate this lane and lack '41-inv'. The 8e48e997 precedent (r39_7 re-aimed for 39.6-corr/39.8/39-rev) is the standard fix — add '41-inv' to the four allowed sets — but those pin files sit outside this lane's file set; flagged for the architect, NOT edited here.
+tools/check-abi-freeze.sh = PASS (exit 0)
+timestamp_end=2026-09-22T21:35:00+00:00

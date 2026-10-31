@@ -1,0 +1,131 @@
+# r29-plan — PLAN-PHASE29 draft (planning lane, no implementation)
+#
+# Tasking: draft PLAN-PHASE29.md following the adopted roadmap
+# (PLAN-ROADMAP-PHASES-28-42.md on devin/1789847903-roadmap-phases-28-42,
+# R-RM-1: no new native device drivers — every new device class arrives
+# via a Ring-3 VMM running stock Linux, publishing on the same D3 wire),
+# reconciled to this tree (our Phase 28 closed Track-E differently: the
+# vfs claims-free service domain merged — the roadmap's Phase-28 items
+# ARCH-DECISION-3 + BLK-CONF were never landed here and fold into this
+# phase alongside the roadmap's Phase-29 vmrun headline).
+#
+# Base: origin/hoplite/parion-f1e092d0 @ cf7216e. Branch p29/plan.
+# Deliverable: PLAN-PHASE29.md only + this sidecar. No ledger row
+# (planning rows live in the sign-off note only). No PR/merge.
+
+## Steps performed
+
+# (pre-existing clone, clean tree)
+git fetch origin hoplite/parion-f1e092d0 devin/1789847903-roadmap-phases-28-42
+git checkout -b p29/plan origin/hoplite/parion-f1e092d0   # cf7216e
+
+## Normative inputs read
+
+- PLAN-PHASE28.md (format precedent — milestone evaluation, rulings
+  table, steps w/ evidence+doability+deps, Carries dispositions, DQ
+  blocks, empty ledger, sign-off shape) + its ledger/carries
+- docs/ring0/RING0_ROADMAP.md tail (status tail ends at Phase 23;
+  R0.8 = last Ring-0 surface contract; C+E before R0.12 freeze)
+- kernel/docs/ARCH-DECISION-2.md (INV-SYM, CRIT-DECAY (a)-(d),
+  INV-POSIX, F-16)
+- docs/ring0/R0_8_DRIVER_DOMAINS.md (§7.1 VMM loop, §7.3 TCB honesty,
+  §10 evidence classes, §11 named deferrals, INV-DD-11 boot-frozen
+  inventory — the constraint behind the BAR-authoring deferral)
+- PLAN-ROADMAP-PHASES-28-42.md on the roadmap branch (R-RM-1; evidence
+  classes H/T/K/HW; Phase-29..42 sequence; DQ-RM-1 answered: TCG svm+npt
+  no-nrips on BOTH 6.2 and 9.2 → 29-33 runtime evidence K-only)
+- roadmap-branch PLAN-PHASE29.md (their vmrun draft: refusal-first,
+  NRIPS precondition, closed exit table, A-29-1 register door,
+  host-tick ExternalInterrupt pin — ported as our 29.4)
+- roadmap-branch kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md
+  (R-LDD-1..9, DQ-LDD-1..4 — the port source for 29.1)
+- roadmap-branch PLAN-PHASE28.md (their BLK-CONF steps + F-28-1
+  D3_OP_ACK divergence + F-28-2 record)
+- roadmap-branch conformance/blk/ + conformance/blk-tcg-client/ +
+  tools/run-blk-conf-tcg.sh (the port source for 29.2)
+- kernel/logs/r28-dq/NOTES.md on the roadmap branch (QEMU 9.2.0 build,
+  cpuinfo probes, kernel [HYP] probe: np=true nrips=false)
+- init/src/loader.rs (DRIVER_DOMAINS — 5 specs with explicit
+  stage_slot windows all <4096; spawn_driver_domain zero-request
+  acceptance; spawn_agent's FRAME_ALLOC_START=500 + idx*1000 band —
+  the F-28-2 surface; spawn_unwind)
+- init/src/main.rs (agent spawns: registry idx0, llm idx1, vision
+  idx2, vfs-fallback idx3 — idx>=4 never reached at base)
+- shared/src/slot_layout.rs (DOMAIN_SERVICE_* 96..102 vs
+  CHILD_CSPACE_* agent band), shared/src/d3_contract.rs (D3_OP_ACK
+  intermediate STORE_CHUNK reply — the contract our provider now
+  follows)
+- crates/virtio-blk-driver/src/main.rs (door loop: reply-bound wire;
+  HELLO session binding DQ-28-9a; STORE_CHUNK -> D3_OP_ACK — F-28-1
+  absent here; vfs_client_leg consumes vfs not blk — a conf client is
+  the blk door's only external requester when staged as the vfs spec)
+- kernel/src/vm.rs (SVM arm of VcpuObject::run still returns
+  UnsupportedBackendFeature("SVM vmrun is host-gated in A3")),
+  kernel/src/arch/x86_64/svm.rs (NRIPS refusal + svm_vmrun_stub at
+  :3656 + frozen smoke paths)
+- vmm_smoke/src/main.rs (Phase-14.5 skeleton; vcpu_run -> typed
+  VM_UNSUPPORTED at base)
+- tools/run-r28-svc-tcg.sh (profile the conf TCG leg wraps),
+  tools/run-qemu-linux-kvm.sh (K-leg profile pattern)
+- REVIEW-INTERNAL-PHASE28-2026-09-20.md (carried findings: 28.6
+  deferrals (a) push_send/push_recv TOCTOU + (b) ai_daemon -smp1
+  migrate panic; documented bounds)
+
+## Probes executed this lane
+
+- QEMU version on this box: 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31);
+  no qemu-new local build present (that was the roadmap lane's box).
+- DQ-29-1 capability probe — QMP query-cpu-model-expansion under
+  -accel tcg (QEMU 6.2.0): svm=true, npt=true, nrip-save=false,
+  vmx=false, all vmx-* false; "-cpu qemu64,+svm,+npt" accepted under
+  TCG (-M none init quirk aside). svm.rs refuses SVM guests without
+  NRIPS by standing ruling -> DQ-29-1 answer: Ring-3 vmrun runtime
+  evidence is class K; TCG carries the fail-closed refusal leg only.
+  K is NOT-YET-AVAILABLE (AMD nested-KVM box provisioning is
+  user-owned) -> 29.4's runtime legs are scheduled and K-parked.
+- F-28-2 applicability check on the merged tree: the idx-4 overflow
+  (500 + 4*1000 = 4500 > radix-12 root CNode 4096) lives in
+  spawn_agent's band arithmetic only. The merged 5-spec DRIVER_DOMAINS
+  uses explicit stage_slot windows (600..639/342..399/282..299/465../
+  420..) — all audited <4096 by the r28_1 pins; unreachable on the
+  domain path. The ported BLK-CONF client rides a claims-free domain
+  spawn (P29-R9), so the phase is not blocked; 29.5 lands the
+  fail-closed bound + pin for the latent agent-path defect (a 5th
+  agent must refuse by name, not die inside SYS_RETYPE; the idx-3 band
+  also threads the worker TCB/notif bands at 3500+idx*32/3600+idx*32).
+- cargo check -p veridian-kernel --target x86_64-unknown-none
+  --features "r02b-i1-logical-topology,pci-program,iommu-program-confirm"
+  -> Finished clean (warnings only): milestone triple composes at base.
+
+## Findings driving the proposed step list
+
+- The roadmap's ordering survives reconciliation: its Phase-28 items
+  the merged tree lacks (AD-3 charter, BLK-CONF) fold in as 29.1/29.2;
+  its Phase-29 headline (real vmrun) lands as 29.4 with the honest
+  class split DQ-29-1 forces — T = PASS-by-refusal, runtime = K-parked.
+- e1000 stays deferred (DQ-29-7): under R-LDD-1 its only role is the
+  passthrough fixture; the BAR-authoring-point + G3-scope rulings only
+  matter where a BAR window is actually guest-mapped (roadmap Phase
+  32's SYS_GMEM_MAP_IOMEM) — deciding them now spends architect
+  attention on a door no P29 step exercises.
+- BLK-CONF port deltas vs the roadmap source: reply-bound SYS_CALL
+  link (their client predates the wire standardization), DOMAIN_SERVICE
+  band (registry@96 / client EP@99) instead of CHILD_CSPACE_*,
+  fresh_provider: true (door_probe no longer HELLOs -> the no-hello
+  case is live), contract-conformant STORE_CHUNK ACK, and a pinned
+  expected/native-tcg.txt fresh from this tree.
+
+## Artifacts
+
+- PLAN-PHASE29.md (draft; rulings P29-R1..R10 provisional pending
+  architect sign-off; DQ-29-1 answered, DQ-29-2..8 provisional;
+  ledger intentionally empty)
+- kernel/logs/solo-integration/r29-plan.cmd.txt (this file)
+
+## Verification
+
+Planning artifact only — no implementation code touched. Doability:
+the milestone-triple cargo check is green at base (above); the DQ-29-1
+probe ran against the installed QEMU and matches the roadmap lane's
+recorded answer on both QEMU versions; the F-28-2 check was verified
+by direct inspection of loader.rs band arithmetic on this tree.

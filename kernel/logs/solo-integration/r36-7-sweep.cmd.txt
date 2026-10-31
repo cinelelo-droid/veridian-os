@@ -1,0 +1,165 @@
+timestamp=2026-09-22T02:30:00Z
+runner=phase36 doc/pin lane (p36/7-sweep) — step 36.7
+change=amendment ratification + r36-k record + carries + doc tails
+  sweep (the 35.5 analog — doc-only + structural H pins; all
+  surfaces settled by lanes 36.1–36.6; milestone full shape at head
+  a89b11d):
+  (i) Amendment ratification — docs/ring0/R0_E1_RING3_ABI_CONTRACT.md:
+  §2 error table appends the `SYS_ERR_MSI_*` band (`MAX-16`
+  IR_ABSENT fail-closed-never-compat per P36-R3; `MAX-17`
+  BAND_EXHAUSTED; `MAX-18` KIND_ABSENT) and re-floors the free
+  band to `MAX-19 and below`; §3.6 deviation list +items 14/15
+  (row 75 `RDX(out)` = read dword — A-32-4; row 77 `RDX`/`R8` out —
+  A-36-2); §3.7 row 75's terse cell replaced by the full semantics
+  verbatim incl. the bounded extension (writes = RMW gated to
+  `PCI_COMMAND @ 0x04, mask=0x0407` ∪ `the function's walked MSI-X
+  cap-0x11 message-control dword, mask=MSIX_MSG_CTRL_DOOR_MASK=
+  0xC000_0000` — Enable+Fmask only; claim-authority owner gate;
+  journaled `SYS_DEVICE_CFG: msix mc bdf=… off=… enable=…
+  fmask=…`), rows **76/77 appended ALLOCATED** (A-36-1
+  `SYS_VCPU_KICK` — flag latch + resident `VCPU_KICK_IPI_VECTOR`
+  254 IPI + entry/fold consume → `VCPU_RUN_EXIT_KICK`=16, P36-R2
+  current-or-next-run semantic, coalesce-to-Ok; A-36-2
+  `SYS_INTERRUPT_MSI_BIND` — args/returns/auth verbatim, the
+  claim-gated lazy singleton mint, `SYS_IRQ_ACK` re-arm edge
+  semantics), rows 78–79 stay reserved; §7 `SYS_IRQ_ACK` gains the
+  MSI binding-slot re-arm branch; §9 deferred row updated
+  (reserved numbers 67–69/72/78–79, codes `MAX-19+`); new
+  `### Recorded amendments (Phase 36 — A-36-1/A-36-2/A-36-3 + the
+  bounded A-32-4 extension)` block ratifies the three amendments +
+  the extension verbatim, records **DQ-33-4's pt-shadow excision
+  lifted** (MSI 0x05 / MSI-X 0x11 authored caps, `MsiProgrammed` /
+  `MsixMcForwarded` / `ReadOnly` policy, MSI-X table page
+  PASSTHROUGH per P36-R3) and the TCG delivery floor verbatim —
+  arm reaches silicon `pt msi vblk msix arm mc=0x80000000
+  readback=0x80018411` (through the claim gate, journaled
+  `SYS_DEVICE_CFG: msix mc bdf=0000:00:03.0 off=0x98 enable=1
+  fmask=0`); delivery never observed on TCG (`observed
+  badges=0x0`, zero `pt msi inject`) → the named K leg 36-K2 on
+  real silicon.
+  (ii) kernel/logs/r36-k/NOTES.md rebuilt to FINAL FORM (~2290
+  lines, r35-k carried verbatim as the convention requires): every
+  prior parked leg (K-1..K-5 + the A-29-1 traversal + the §9.5
+  currency pin + 31-K1..K6 + the F-22-9 table re-stamped current
+  at 36.7 + the promoted 32-K1..K5 + 33-K1..K3 + 34-K1 + 35-K1)
+  verbatim, K-pending-labeled, with per-leg **36.7 delta** notes
+  where Phase-36 landings touch expectations — 31-K5's
+  enumeration chain is the un-excised one (MSI-X leads at 0x98);
+  32-K2's bind RTE is now authored-shaped
+  (`rte=authored(dest=0,level=1,low=0)`, n-32-1 bindings);
+  33-K1's e1000e verdict updates (the driver may select MSI/MSI-X
+  — recorded verbatim, not a failure); K-3 notes the vector-254
+  kick-IPI class; 32-K5 notes MSI bindings retire inside the same
+  teardown orderers; §9.5 re-confirmed on the landed doors
+  (refused kicks/binds + entry-consumed kicks write no records).
+  Runner shape: pt legs ride the K delta of
+  `tools/run-r36-4-vmmmsi.sh`; INTx legs of `run-r36-5-tcg.sh`;
+  the kick legs get their own vmm-only block off
+  `run-r36-1-tcg.sh`; the r30-k verbatim block carried; stage/log
+  dirs r36-k-stage/kernel/logs/r36-k. NEW LEGS recorded run-ready:
+  **K-36-1** (resident kick interrupts an in-flight vmrun —
+  pin: exit=KICK, no EXTERNAL_INTERRUPT carries vector 254),
+  **K-36-2** (kick-under-load ordering — kick→exit latency,
+  coalesced kicks, ordering vs the host-tick leg), the 36.1 landed
+  mechanism verbatim, **36-K1** (the roadmap's Phase-36 guest legs
+  verbatim — resident kick under load/kick ordering vs injected
+  interrupts; guest-observed MSI-X delivery + VM_INJECT latency;
+  MSI-X storm; the ptvblk/e1000 guest-visible cap-chain; INTx
+  authored-trigger under a real guest — every kernel prerequisite
+  re-pointed at the landed mechanism), **36-K2** (MSI/MSI-X
+  delivery on real silicon — the 36.4 floor verbatim incl.
+  `IRTE authored bdf=0000:00:03.0 sid=0x18 index=254 vector=0x99`,
+  `bound addr=0xfee01fd0`, `msix table[1] wrote … readback=`, the
+  msix-mc journal + `readback=0x80018411` arm, `badges=0x0` +
+  zero injects; positive form `pt msi inject index=1 vector=0x99`),
+  **36-K3** (authored IRTEs under intremap on real VT-d — SVT=ALL/
+  SQ=FULL real-sid; foreign-index guess faults on SID
+  verification; sid-indexed parked entry untouched), **36-K4**
+  (INTx authored on a real APIC — `[P36-ISO] overrides=5`,
+  `verdict=Authored{gsi:11,trigger:Level,polarity:ActiveHigh}`,
+  `rte=authored(…)`, the authored masked-level/edge legs).
+  Conventions carried + extended: n-32-1 verbatim + its 36.5
+  authored bindings (masked-level pends/delivers on unmask;
+  masked-edge drops), n-32-2's verbatim record (36.5 binding:
+  unchanged — whole-dword RTE writes, no straddling on the
+  authored legs), and the NEW delivery-floor convention (arm
+  T-evidenced verbatim; delivery stays K — never fabricated).
+  Both open items carried verbatim; the trailer re-stamped
+  "Carries re-affirmed at 36.7".
+  (iii) Carries sweep — PLAN-PHASE36.md's carries table: all 16
+  prior rows re-marked at 36.7 (guest-legs row → Executed at 36.7
+  with 36-K1 recorded verbatim; claim-span contract → Confirmed
+  landed (the vmm 420→833 relocation recorded as the fourth
+  dormant-collision instance); m-35-1..3 → Confirmed landed; the
+  MSI/KICK/trigger/async row → Confirmed (delivery = K, async
+  channel stays its own carry); s5.1-ir → Confirmed; row 72 →
+  Confirmed parked; 78–79 → Confirmed reserved; G-19-1 /
+  SYS_VIRTIO_* bundle / forced-exit bundle / F-22-12 bundle /
+  n-32-1-2 / n-34-2 / containment_confirmed → Confirmed carried;
+  n-35-1..3 → **n-35-1 forwarded to a 37.x lane**, n-35-2/3
+  recorded posture; MSI-delivery row → Re-dispositioned at 36.7
+  with the named legs 36-K2/36-K3/36-K4 + K-36-1/K-36-2).
+  NINE NEW ROWS appended at the table end: the **MSI surface edge
+  cases** (plan 36.7(iii)) → Dispositioned at 36.7 — index-band
+  exhaustion is the typed `SYS_ERR_MSI_BAND_EXHAUSTED` refusal
+  (host-pinned); a foreign index guess faults on SID verification
+  (SVT=ALL/SQ=FULL, fail-closed by hardware); vector-band
+  collision ruled out by construction (band above the IOAPIC
+  ceiling below the IPI cluster + (claim,index) dedupe); r36-4
+  `cap@0x0x98` → Landed at 36.6; r36-1 vector-254 → record-only
+  (allocation recorded in R0_E1); r36-3 covering-unit-absent →
+  record-only (host-pinned); r36-5's three architect-ruling flags
+  → record-only carried; r36-2 stage_span relocation → landed
+  in-lane, the dormant-collision class recorded as a 36-rev
+  ruling input; n-35-1 → a 37.x lane; `IPC_TIMEOUT_ARMED` COM1
+  print throttle → hygiene carry (TRACK-U); the in-init fb+PS/2
+  shell → fixture note (TRACK-U). 25 rows total, all marked.
+  (iv) Doc tails (status-tail appends only, no normative text) —
+  docs/ring0/RING0_ROADMAP.md gained "## Phase-35 close-out and
+  Phase-36 direction" (Phase-35 closed complete at 35-rev;
+  Phase-36 landed as the interrupt-door completion phase — the
+  kick door, the per-vector mint, the un-excised cap chain + the
+  bounded arm + the delivery floor, INTx authoring, the
+  claim-span contract; Phase-37 direction names the K legs +
+  containment_confirmed + n-35-1).
+  docs/ring0/HYPERVISOR_STATE.md gained the "## Phase-36 status
+  note" — SYS_VCPU_KICK mechanism + the vector-254 allocation +
+  the §9.5 currency re-confirmation + the K legs; VMX rows
+  unchanged. docs/ring0/IOMMU_STATE.md gained "## Atualização da
+  Phase 36" (IrteBand + SVT=ALL/SQ=FULL authored encode + the
+  row-77 door + the intremap=0 named refusal + INTx authored +
+  the arm-vs-delivery split — no ratified-text edits).
+  (v) Sign-off prep — every 36.x ledger row verified citing
+  verbatim artifacts (suite counts, verbatim markers, log paths,
+  runner names, sidecar names): 36-plan carries/deferrals named
+  verbatim; 36.1–36.6 each cite the runner, the verbatim marker
+  chains, the suite delta, the sidecar, and the pin names — no
+  row missing its pointer; 36-rev can check against files.
+pins=kernel/tests/r01a-host/src/r36_7.rs — 6 structural pins
+  (r35_5 pattern; read files, assert shapes, no behavior):
+  r36_k_final_form_complete_and_conventions_landed,
+  carries_sweep_leaves_no_row_without_a_marked_disposition,
+  carries_sweep_records_the_36_7_dispositions,
+  amendment_ratification_recorded_in_r0_e1,
+  status_tails_record_phase_35_closure_and_phase_36_direction,
+  interrupt_door_seats_preserved_in_source,
+  plan_ledger_row_36_7_landed_at_end.
+  lib.rs union-merged (own comment block after r36_6).
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm
+    --target x86_64-unknown-none: EXIT:0
+  cargo test (r01a-host, /tmp, RUST_MIN_STACK=16777216):
+    2303 passed / 0 failed / 19 ignored (+19 doctests) —
+    2297→2303, +6, none removed.
+note=Doc-only + structural H sweep — no guest-visible behavior
+  changed. K legs stay K-pending (AMD nested-KVM box, user-owned);
+  TCG bound unchanged (DQ-29-1: no nrip-save under QEMU 6.2 TCG).
+  MSI delivery on real silicon + guest-observed kick ordering are
+  the named Phase-37/K carries (36-K2/36-K3/36-K4 + K-36-1/2).
+  36-rev is the phase's exit gate. Ruling inputs carried for the
+  architect: the dormant-collision class (fourth P33-R4-class
+  instance, r36-2) and r36-5's three flagged cells — recorded,
+  not defects.

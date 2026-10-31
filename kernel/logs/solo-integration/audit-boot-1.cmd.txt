@@ -1,0 +1,139 @@
+# audit-boot-1 — thirteenth external audit: the bootloader +
+# handoff-contract surface — bootloader/src/{main,paging}.rs,
+# shared/src/boot_info.rs, kernel/src/main.rs _start through
+# Phase-14, kernel/src/mm/{mod,pmm,vmm}.rs init chain,
+# kernel/src/framebuffer.rs, kernel/src/arch/x86_64/smp.rs
+# (0x8000 trampoline), kernel/src/acpi/* phys_slice consumption.
+# Read-only lane: report + pins + ledger row + sidecar fields.
+# lane: audit/boot-1 off hoplite/parion-f1e092d0 (head 871e1711)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-9b254f7719c549e8a89ed67a0729a3f6)
+BASE: hoplite/parion-f1e092d0 @ 871e1711
+BRANCH: audit/boot-1
+COMMITS: audit boot-1: ×1
+SCOPE: bootloader/src/main.rs (SFS first-handle FS selection,
+       FileInfo-sized alloc + discarded read count, unclaimed raw
+       write of kernel.bin at 0x200000 before later allocations,
+       AllocateType::AnyPages for initrd/initramfs/stack/BootInfo,
+       PendingReservedSink + fail-closed reserved drain,
+       exit_boot_services + descriptor→MemoryRegion conversion +
+       the 256-entry truncation guard, mov cr3/rsp/rdi/jmp switch,
+       get_framebuffer_info bpp/pixel-format collapse, find_rsdp
+       first-match); bootloader/src/paging.rs (4 GiB identity PDs,
+       higher-half kernel window + total_size/.min(512), pd_extra
+       writable alias of phys 0..1 GiB, PT_FRAMES 24-stash,
+       table_at phys derefs); shared/src/boot_info.rs (repr(C)
+       BootInfo/MemoryMap/MemoryRegion/MemoryRegionKind/
+       FramebufferInfo/PixelFormat, regions() clamp, add_region
+       assert, add_reserved bool arm, magic-only is_valid, stride
+       doc unit); kernel/src/main.rs _start (BSS zero, BOOT_INFO
+       direct-map alias vs the identity parameter through
+       is_valid/framebuffer/memory_map/mm::init/
+       run_phase11a_probe/Phase-14, add rsp/rbp conversion);
+       kernel/src/mm/mod.rs (reserved-list assembly + capacity
+       assert + F-MEM-1-6 three-window rsp fallback,
+       verify_reservations Err arm, LAPIC/IOAPIC/fb maps,
+       step-4.5 PDPT[1..3] teardown, set_direct_map_ready,
+       calculate_total_physical kind filter); kernel/src/mm/pmm.rs
+       (phys_to_ptr identity arm, init_with_reservations clip loop,
+       1 MiB floor, add_region/push_free header writes,
+       verify_reservations + free_list_contains walks,
+       finalize_detector/alloc_map carve — the free=0/DetectorOffline
+       standing bound observed, not re-filed); kernel/src/mm/vmm.rs
+       (init_from_current CR3 read, setup_direct_map's identity
+       derefs of pml4 + PMM-allocated PDPT/PD frames,
+       map_page_no_flush); kernel/src/framebuffer.rs (fb_ptr
+       identity bind + immediate clear, y*stride+x writes with no
+       size bound, enable_direct_map unchecked add);
+       kernel/src/arch/x86_64/smp.rs (0x8000 trampoline copy via
+       direct map, payload offsets, AP BSS stacks);
+       kernel/src/acpi/{mod,rsdp,sdt,dmar}.rs (phys_slice/
+       phys_to_virt checked_add + no coverage bound, RSDP
+       signature/checksum/length validation, RMRR parse +
+       rmrr_covers deny consult).
+METHOD: source-level re-derivation of every anchor at 871e1711 —
+       read-only audit (kernel/src, user/, init/, bootloader/,
+       shared/ never modified); uefi-rs 0.33 exit_boot_services
+       (8-entry slack + two attempts + reset COLD) and
+       RegularFile::read chunked-short-read semantics verified
+       against the vendored 0.33.0 tag sources; ordering claims
+       pinned by position assertions (mm::init before add rsp
+       before Phase-11a/14 derefs); prior-fix families
+       (F-MEM-1-*/REV incl. the F-MEM-1-6 three-window fallback +
+       F-MEM-REV-1-3 parked frees, F-SCH-1-*/REV, F-39-2-*,
+       F-LLM-1-*, i1/i2 saga, F-VIRT-1-*, F-ARCH-1-* covered-if-seen
+       under the a-arch-corr lane) confirmed not re-filed; the
+       256 MiB TCG --memory default verified across tools/run-*.sh.
+PINS: kernel/tests/r01a-host/src/r_boot_audit1.rs ×16 — report
+      shape + verdict + tree hash; every finding carries all six
+      field blocks + the no-fix disclaimer; per-finding anchors
+      re-resolve at HEAD (teardown-before-switch ordering +
+      post-switch identity derefs; AnyPages census + absent
+      MaxAddress + the switch asm; phys_to_ptr identity arm +
+      push_free header write + vmm as_u64() as *mut derefs + the
+      1 MiB-only floor; KERNEL_PHYS_LOAD write before allocs +
+      no AtAddress; silent entry_count<MAX guard vs the
+      fail-closed drain assert; advisory Err arm + checker
+      machinery; bytes_per_pixel:4 + Bgr collapse + no info.size
+      bound + unchecked enable_direct_map + page-exact aperture
+      map; alloc::vec![0u8; file_size] + discarded read count +
+      no assert in load_file; locate_handle_buffer first() + no
+      get_image_file_system; magic-only is_valid + absent
+      version/struct_size + regions() clamp; phys_slice
+      checked_add-only + kind-filtered total_physical;
+      "bytes per scan line" doc vs stride:strideasu32 +
+      fb_ptr:*mutu32); conformant anchors ×1 (1 MiB floor,
+      direct-map trampoline write, regions() clamp, fail-closed
+      add_reserved + drain assert, RSDP checksum gates); ledger
+      row at END + sidecar fields; README tally = 13.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml → verbatim:
+      test result: ok. 3480 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 2.06s
+      (all 16 r_boot_audit1 pins pass; two prior pins re-aimed
+      in-lane — r_arch_audit1's exact-12 README tally → monotone
+      ≥12 (cycle 13 raised the tally), r_mem_r1_corr's
+      last-lib.rs-mod + last-ledger-row positions → successor-
+      family whitelist; no other prior pin required re-aim)
+  tools/check-abi-freeze.sh → verbatim:
+      PASS: frozen surface identical to committed manifest
+      (read-only lane: zero wire change by construction)
+
+VERDICT:
+  findings-filed — 1c/2M/6m/3n. F-BOOT-1-1 (critical): step-4.5
+    clears pdpt.entries[1..3] (mm/mod.rs:203-205) while _start is
+    still executing on the identity boot stack and before the
+    last identity boot_info derefs (main.rs:1380, :1446, :1512) —
+    any handoff object ≥1 GiB (the normal case on any >1 GiB-RAM
+    machine under top-down AnyPages) faults mid-init; the 256 MiB
+    TCG default masks it. F-BOOT-1-2 (major): unbounded AnyPages
+    for every handoff object + the loader's own image unprotected
+    across mov cr3 — ≥4 GiB placement faults at the switch.
+    F-BOOT-1-3 (major): phys_to_ptr's identity arm + push_free
+    header writes + setup_direct_map's as_u64()-as-*mut derefs
+    assume all managed phys <4 GiB — >4 GiB Usable regions fault
+    inside PMM/direct-map init. F-BOOT-1-4..9 (minor): unclaimed
+    0x200000 image write; silent >256-descriptor map truncation;
+    no Usable-overlap check + fail-open reservation self-test;
+    fb contract unvalidated (bpp 4, Bitmask/BltOnly→Bgr, no
+    stride*height≤size bound); file.read count discarded;
+    .first() SFS lottery. F-BOOT-1-10..12 (nit): magic-only
+    BootInfo handshake; phys_slice trusts firmware phys inside
+    the rounded direct map; stride doc claims bytes, carries
+    pixels. 6 notes recorded. The reserved_ranges drain, 1 MiB
+    trampoline floor, regions() clamps, and RSDP checksum gates
+    verified CONFORMANT at anchor.
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed
+  (1c/2M/6m/3n). No fabricated severities; CONFORMANT only
+  where evidence stands at anchor; prior fixes (F-MEM-1-*,
+  F-MEM-REV-1-*, F-SCH-1-*, F-SCH-REV-1-*, F-39-2-*, F-LLM-1-*,
+  i1/i2 dying/pending_exit saga, F-VIRT-1-*, F-ARCH-1-* — the
+  a-arch-corr lane owns that family) verified intact or marked
+  covered-if-seen, not re-filed. TCG-only evidence, never
+  hardware — F-BOOT-1-1/2/3 reaches are arithmetic on UEFI's
+  documented top-down allocation + the repo's own 256 MiB test
+  default; the ordering claims are mechanism-pinned at source,
+  and the report says the rigs never exercise the fault window.

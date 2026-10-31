@@ -1,0 +1,129 @@
+# a-vfs3-corr — the vfs2-rev-1 REVIEW's R-VFS2-REV-1-1 CORRECTIVE lane.
+# Subject: docs/vfs2-rev-1.md + docs/vfs-rev-1.md — the F-VFS-1-2
+# sentinel class surviving on vfs_server's dirent NAME words
+# (word0-3 of the packed D3_VFS_LS dirent rows): `entry_at`
+# returned blk-image entry names verbatim and the LS arm packed
+# them raw. The image validator (`block_transport.rs`) admits every
+# ASCII byte — `is_ascii` passes 0x35/0x37 — so a crafted image
+# entry name of length ≡1 (mod 8) ending in '5'/'7' packed a word
+# the pull legs read as D3_OP_DONE/D3_OP_ERR mid-row. The exact
+# class a-vfs-corr closed for tmpfs names and a-vfs2-corr closed
+# for the length twin.
+# Scope: vfs_server/src/main.rs + kernel/tests pins + docs/tracker;
+# kernel/src + tools/ untouched; frozen surface unchanged
+# (manifest byte-identical — the bound already lives in
+# shared/src/d3_contract.rs from a-vfs-corr).
+# lane: corr/vfs-3 off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-b901f3acf50c4d2cb4a508d7e4310df9)
+BASE: hoplite/parion-f1e092d0
+BRANCH: corr/vfs-3
+COMMITS: corr vfs-3: ×1
+SCOPE: vfs_server/src/main.rs (the LS dirent NAME guard —
+       `d3_wire_name_ok(&nw)` consulted on the BUILT 32-byte wire
+       field ahead of `buf[wlen..wlen + 32].copy_from_slice(&nw)`,
+       typed `wire-ambiguous-name` / `d3_vfs_err(D3_VFS_ERR_IO)` at
+       request level, raw pack line verbatim);
+       kernel/tests/r01a-host/src/lib.rs (`pub mod r_vfs3_corr;` at
+       END);
+       kernel/tests/r01a-host/src/r_vfs3_corr.rs NEW (12 pins);
+       re-aim admissions suite-wide;
+       TRACK-U-NATIVE-USERLAND.md U-ledger END row;
+       docs/a-vfs3-corr.md NEW (the report).
+METHOD: the a-vfs-corr name-bound discipline applied at the vfs
+       dirent name pack — the same bound the tmpfs twin carries,
+       consulted at the identical guard position (ahead of the pack
+       line) with the identical request-level refusal. The pull
+       wire has no escape/framing for an ambiguous payload word
+       (F-7 restriction), so the fix is a serve-side bound, never a
+       re-encode: refused names are a typed refusal at request
+       level, never a minted sentinel, never a silent censor,
+       never a fabricated name.
+CENSUS (every vfs_server name-pack site — the bound covers the
+       whole class, not one site): the LS dirent `nw` pack is the
+       SOLE name-pack on the reply legs — STAT replies
+       `[len, type]` (the name stays request-side via
+       `entry_by_name` and already transits the `:666` request
+       bound), OPEN replies an fd word, the blk leg serves
+       sectors. Guard inside the row assembly covers all LS rows.
+POSTURE: the a-vfs2-corr bound verbatim — the file exists, its
+       row is unservable; request-level abort before arm_pull
+       (no partial listing is staged — never a silent censor).
+       Skip-the-entry was rejected: it censors a directory row
+       silently. Mint-on-load rejected: the image validator's
+       ASCII alphabet is a load contract, not a wire contract —
+       the wire field is bounded at serve time.
+MINT BATTERY (re-executed on the REAL production bound —
+       `crate::d3_contract::d3_wire_name_ok`):
+  refused:   "5", "7" (word0 = 0x35/0x37), "aaaaaaaa5"/"aaaaaaaa7"
+             (word1), 17-char '5'/'7' (word2), 25-char '5'/'7'
+             (word3), a field packing LAPSE_BAND_FLOOR /
+             SYS_ERR_IPC_CANCELLED in word0 (the lapse band —
+             unreachable via ASCII names, refused anyway), plus the
+             name classes the bound always refused: "a/b", "a:b",
+             "..", edge whitespace.
+  admitted:  "a", "hello.txt", "55" (word0 = 0x3535 — not DONE),
+             "55555555" (0x3535.. — not DONE).
+  arm projection `nw -> if !d3_wire_name_ok(&nw) { d3_vfs_err(D3_VFS_ERR_IO) } else { pack }`:
+             the sentinel-named entry's row answers 0x37|(12<<32)
+             — d3_vfs_err_reply(w), d3_vfs_err_code(w)==12,
+             w != D3_OP_DONE, w != D3_OP_ERR, !d3_vfs_is_err(w).
+             Honest names project to themselves.
+HONEST BOUNDS:
+  TCG/qemu not run (host-side guard surfaces only — audit-evid-1
+  precedent; the shape is pinned verbatim by the host pins);
+  mint reach is crafted-image only — vfs_server CREATE/WRITE/
+  DELETE fold to `d3_vfs_err(D3_VFS_ERR_READ_ONLY)` on the wire
+  and a sentinel-named entry is unaddressable anyway (the :666
+  request bound refuses its name); the bound refuses `/` and `:`
+  too — an image entry so named was already unaddressable via
+  OPEN (same request bound), so its row's refusal changes no
+  client-reachable surface; the bound lives in §7 already (the
+  a-vfs-corr landing) — this lane moved zero frozen-surface
+  bytes; client legs stay typed (masked ERR / Ambiguous drain).
+PINS: kernel/tests/r01a-host/src/r_vfs3_corr.rs (+`pub mod
+  r_vfs3_corr;` at lib.rs END): bound derivation (word-exact
+  D3_OP_DONE/D3_OP_ERR/is_lapse_word, no literals), the LS-arm
+  verbatim guard + pack-line precedence + sole-site census
+  (STAT=[len,type], OPEN=fd, blk=sectors), the real-bound mint
+  battery (every word slot + lapse band + adjacent-ASCII window +
+  refusal-word shape), tmpfs-twin parity (request bound on both),
+  client lockstep (shell fs_is_err masked leg + ls drain refusal,
+  toolcall ls_rows nameb decode + Ambiguous drain, assistant
+  pull_bounded, pull classifier drains), crafted-image reach
+  (validator lines verbatim + READ_ONLY fold intact), freeze
+  honesty (manifest rows verbatim, 6 pub const fn rows, no
+  d3_wire_len_ok on the contract), ledger-END + sidecar fields +
+  own-mod-LAST + union admissions, re-aim census, recount
+  246/147,824/570/135.
+RE-AIMS (equal-or-greater, `Re-aim (a-vfs3-corr)` markers):
+  15 union members (14 SUCCESSORS + LAST_OK, all +1 size);
+  33 last-mod disjunction arms (`last.trim()`/`last==Some`/
+  `*last_mod`/`mods.last().map`/`m.trim`/`lib[last_pos..]`
+  variants) + r_shell_rev1's strict own-mod assert ->
+  disjunction; 28 END-sensitive row-chain arms (`last`/`next_row`/
+  `prev`/`t`/`line`/`rows[idx-1]`/`last_row.contains`/
+  `!last.contains`/`src.contains` variants); pw2r nine-file
+  SUCCESSORS-size census +1 (cases 59->60/52->53/50->51/47->48/
+  46->47/43->44/53->54/55->56/42->43) + all `&str; N` decls +
+  the three 14-file (file,n) census tables (fp_rev1/shell_rev1/
+  vfs2_rev1) + the usize mirrors [59..42]->[60..43] in 14 files +
+  the string mirrors in llm_r1_rev/u29/llm_r2_corr + the
+  LAST_OK literal [36]->[37] mirrors; r_vfs2_rev1's
+  `residual_image_name_class_note` retired to FIXED-shape
+  (guard asserted present + pack-line precedence, validator +
+  READ_ONLY + tmpfs transitivity kept); r_shell_rev1's
+  own_artifacts field census re-aimed onto its own row.
+  FAMILIES arrays untouched — the `| a-` prefix member already
+  admits `| a-vfs3-corr |` in all 16.
+GATES: host suite green (cargo test --lib,
+  RUST_MIN_STACK=16777216); tools/check-abi-freeze.sh PASS
+  (manifest byte-identical — no watched-file pub item added);
+  cargo check -p veridian-kernel + -p vfs_server + -p tmpfs +
+  -p userland_rt + -p shell clean (x86_64-unknown-none).
+VERDICT: CLOSED — R-VFS2-REV-1-1 fixed: a crafted-image entry
+  name that would pack D3_OP_DONE/D3_OP_ERR mid-row now answers
+  the typed D3_VFS_ERR_IO refusal at request level; zero
+  kernel/src bytes, zero tools/ bytes, manifest byte-identical.
+BLOCKERS: none.

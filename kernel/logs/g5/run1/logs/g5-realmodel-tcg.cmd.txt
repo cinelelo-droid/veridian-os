@@ -1,0 +1,17 @@
+timestamp_start=2026-09-21T20:09:54+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+virtio_blk=1
+registry=1
+smp=1
+timeout_s=1200
+repeat=2
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+disk_sha256=556012f2499e92a69cd3132e0f555932543fcbdac76d2a2e009498c06bd921ab
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci iommu_platform=on, isa-serial@0x3e8 irq=5)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 20:09:54 up 59 min,  0 users,  load average: 1.38, 0.51, 0.29
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/g5/run1/esp -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=5,chardev=tcgirq -drive file=kernel/logs/g5/run1/disks/g5_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/g5/run1/ovmf/OVMF_VARS-g5.fd -display none
+note=TCG emulated-evidence for the G5 real-model leg (stories260k.gguf staged into mem_grant via vfs; GgufModel + SPM tokenizer; real detokenized text on the ASSIST NEXT pull); not hardware, not a performance claim
