@@ -1,0 +1,181 @@
+r36-5-intx — phase 36.5 lane (p36/5-intx)
+
+timestamp=2026-09-21T22:40Z
+runner=devin (lane 36.5 — A-36-3 INTx trigger/polarity/destination authoring)
+base=hoplite/parion-f1e092d0@7faf669
+branch=p36/5-intx
+commit=phase36 36.5: INTx trigger/polarity/destination authoring (A-36-3, no ABI row)
+
+fix_shape=
+  kernel/src/platform/interrupt.rs:
+    - `IrqTrigger::{Conforms,Edge,Level}` + `IrqPolarity::{Conforms,
+      ActiveHigh,ActiveLow}` — firmware-vocabulary mirrors of
+      acpi::madt's enums (platform modules carry no acpi types).
+    - `IrqSourceOverride{bus,source_irq,gsi,polarity,trigger}` — the
+      platform view of one MADT ISO.
+    - `AuthoredIrqConfig{dest:u8,polarity,trigger}` — the RESOLVED
+      per-line redirection config (Conforms never stored — resolved at
+      authoring).
+  kernel/src/acpi/madt.rs: untouched — ISOs already parse to
+    `InterruptOverride`; `PlatformTopology.interrupt_overrides` already
+    carries them.
+  kernel/src/platform/device_tree.rs:
+    - `DeviceResources.irq_configs: [Option<AuthoredIrqConfig>;
+      MAX_IRQ_SOURCES]` — parallel-by-index to `irq_sources` (record-
+      carried; no shared statics inside join/mint paths).
+    - `irq_config(source)` lookup + `author_irq_config(source, config)`
+      gate set: undeclared source → InvalidProperty; `Conforms`
+      polarity/trigger → InvalidProperty; identical re-stamp Ok;
+      differing re-stamp InvalidProperty.
+    - `DeviceTree::author_irq_config(id, source, config)` sibling of
+      `author_irq_source`.
+  kernel/src/platform/iommu_wiring.rs:
+    - `EndpointIrqVerdict::Authored` gains `{gsi,trigger,polarity}`
+      (was `{line}` — the amendment's literal shape; the probed 0x3C
+      line IS the post-override GSI on APIC systems, match is
+      `iso.gsi == line`, no source_irq fallback).
+    - `author_endpoint_irqs(tree,endpoints,probes,isos,verdicts)` —
+      `isos` is the parameter-threaded override slice.
+    - `authored_config_for(line,isos)`: ISO names the GSI → declared
+      polarity/trigger (ISO `Conforms` resolves to the ISA default
+      Edge/ActiveHigh); no ISO → PCI-INTx contract Level/ActiveLow;
+      dest=0 (physical BSP) always.
+    - `author_one` `Ok(true)` arm: stamps the record via
+      `author_irq_config` in the same breath as `author_irq_source`;
+      verdict carries the resolved triple.
+  kernel/src/platform/wiring.rs:
+    - `madt_iso_to_platform(&InterruptOverride) -> IrqSourceOverride`.
+    - `apply_dmar_inventory_with_probes(..., isos, verdicts,
+      mmio_verdicts)` — ISOs parameter-threaded; `install_from_madt`
+      maps `topology.interrupt_overrides` into the bounded vec inside
+      try_call_once. `apply_dmar_inventory_with_irq` /
+      `apply_dmar_inventory` pass `&[]` (conforming-default posture
+      where no topology exists).
+  kernel/src/cap/capability.rs:
+    - `InterruptAuthored{dest:u8,level:bool,active_low:bool}`;
+      `INTERRUPT_AUTHORED_MASK=0xFFFF_FFFF_0000_0000`;
+      `IRQ_AUTH_PRESENT` bit0, level bit1, active-low bit2, dest dword
+      bits[15:8].
+    - `with_interrupt_authored` / `interrupt_authored` — the authored
+      record rides `object_ref`'s upper dword; the low dword's
+      `(end<<16)|start` singleton encoding is untouched
+      (`interrupt_singleton_line` unaffected).
+    - `mint()` Interrupt arm: `object_ref = (badge &
+      !INTERRUPT_AUTHORED_MASK) | (self.object_ref &
+      INTERRUPT_AUTHORED_MASK)` — a delegated Interrupt keeps its
+      parent's authored record AND badge bits ≥32 are masked (forge
+      path closed: a badge can never stamp a fake authored dword).
+  kernel/src/cap/space.rs:
+    - `ClaimSlot::Interrupt{line,authored}` — the claim-plan loop reads
+      `resources.irq_config(*source)` (record-carried, race-free under
+      parallel join paths).
+    - `install_claim_slot` Interrupt arm mints the singleton then
+      `with_interrupt_authored`-stamps when `Some`.
+  kernel/src/arch/x86_64/ioapic.rs:
+    - `RteShape{dest,level,active_low}` + `RteShape::fixed(dest)`;
+      `configure_irq` delegates to `configure_irq_shaped` — the fixed
+      masked/physical/edge/high shape is extended (lo bit15 trigger,
+      lo bit13 polarity, hi bits31:24 dest), never replaced where no
+      authored record exists. Mask/unmask bit-16 RMW untouched.
+  kernel/src/syscall/mod.rs (SYS_INTERRUPT_BIND):
+    - `rte_shape = interrupt_cap.interrupt_authored().map(Into RteShape)
+      .unwrap_or(RteShape::fixed(0))` → `configure_irq_shaped(irq,
+      vector, true, rte_shape)` — still masked-on-bind.
+    - bound marker now ends `rte=authored(dest={},level={},low={})` or
+      `rte=fixed`; the pinned `Bound IRQ {} to Notification {} with
+      badge {:#x}` prefix is verbatim.
+  kernel/src/main.rs: `[P36-ISO] overrides=N` + per-ISO
+    `[P36-ISO] override src_irq=… gsi=… polarity=… trigger=…` printed
+    before the P27-IRQ author loop — the authored set's provenance
+    recorded verbatim (ISOs present or absent, conforming defaults
+    named on the verdict line).
+  vmm_smoke/src/pt/ioapic.rs:
+    - `pend:u32` — masked level asserts latch here; `notify` masked arm
+      keys on the RTE's authored trigger bit: level latches `pend`,
+      edge drops (n-32-1 verbatim). A stale pend (RTE re-programmed
+      edge/re-routed while masked) drops at inject, never delivers as
+      an edge. `bind` clears irr+pend; `eoi` current-vector match
+      unchanged. `pending()` accessor for the legs.
+  vmm_smoke/src/pt_leg.rs (irq_phase, after `re-inject ok`):
+    - authored legs: drain eoi → masked level RTE (0x50|1<<15|1<<16)
+      → Masked + `pend=0x800` → unmasked level → Injected +
+      `pend=0x0` → eoi → masked edge (0x50|1<<16) → Masked `pend=0x0`
+      → unmasked edge → Injected. Markers `pt ioapic authored
+      masked-level pended pend=`/`masked-level delivered pend=`/
+      `masked-edge dropped pend=`/`edge re-assert injected`.
+  tools/run-r36-5-tcg.sh: cloned from run-r35-pt-tcg.sh (chain shape,
+    sidecar, interleave retry all verbatim); KERNEL_MARKERS gains
+    `[P36-ISO] overrides=` + the pinned authored verdict; VMM_MARKERS
+    gains the four authored-trigger legs after `re-inject ok`.
+  tools/run-r32-pt-tcg.sh: the frozen marker updated to the Authored
+    `{gsi,trigger,polarity}` shape (the verdict enum's print changed —
+    the r32 cell's claim posture is byte-identical).
+  kernel/logs/r36-k/NOTES.md: n-32-1 + n-32-2 recorded verbatim (the
+    carried-verbatim convention is 36.7's; the records land here) +
+    the 36.5 binding notes.
+
+pins=r36_5: 12
+  behavioral — ISO-named GSI authors the declared shape / ISO
+  Conforms resolves to ISA edge/high / absent ISO defaults to PCI
+  INTx level/low / match is gsi-only (a source_irq-coincident ISO on a
+  different gsi does not fire) / author_irq_config gate set
+  (undeclared source, Conforms refused, same/different re-stamp) /
+  cap record roundtrip + mint inherits authored record and masks
+  badge bits ≥32.
+  structural — verdict/cap/RteShape/bind-door/claim-slot surfaces +
+  vmm model arms + runner markers + r36-k records.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+      EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+      EXIT:0
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+      EXIT:0 — 2246 passed / 0 failed / 19 ignored (+19 doctests)
+      baseline 2234 → +12 r36_5 pins; suite never decreased.
+      (r24_8d text pin updated for the ClaimSlot::Interrupt
+      `{line,authored}` field — the per-source install shape pinned
+      is unchanged.)
+  TCG grid — tools/run-r36-5-tcg.sh, 4 cells × 3 iterations each:
+      kernel/logs/r36-5/{pt,ptvblk}/intremap-{0,1}/
+      (log sha256 + iterN_marker_chains + verbatim captures in each
+      cell's r36-5-intx.cmd.txt sidecar)
+
+  T-leg verdict lines (verbatim, kernel/logs/r36-5/pt/intremap-1/r36-5-intx.log):
+      [P36-ISO] overrides=5
+      [P36-ISO] override src_irq=0 gsi=2 polarity=Conforms trigger=Conforms
+      [P36-ISO] override src_irq=5 gsi=5 polarity=ActiveHigh trigger=Level
+      [P36-ISO] override src_irq=9 gsi=9 polarity=ActiveHigh trigger=Level
+      [P36-ISO] override src_irq=10 gsi=10 polarity=ActiveHigh trigger=Level
+      [P36-ISO] override src_irq=11 gsi=11 polarity=ActiveHigh trigger=Level
+      [P27-IRQ] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=Authored { gsi: 11, trigger: Level, polarity: ActiveHigh }
+      [P27-IRQ] author bdf seg=0 bus=0x00 dev=0x03 fn=0 verdict=IsaCollision { line: 11 }
+      [P27-IRQ] author bdf seg=0 bus=0x00 dev=0x1f fn=2 verdict=Authored { gsi: 10, trigger: Level, polarity: ActiveHigh }
+      [SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 11 to Notification 1 with badge 0x32 rte=authored(dest=0,level=1,low=0)
+      [vmm_smoke] pt ioapic authored masked-level pended pend=0x800
+      [vmm_smoke] pt ioapic authored masked-level delivered pend=0x0
+      [vmm_smoke] pt ioapic authored masked-edge dropped pend=0x0
+      [vmm_smoke] pt ioapic authored edge re-assert injected
+
+note=
+  q35 verdict rationale: the QEMU MADT carries 5 ISOs (irq0→gsi2
+  Conforms/Conforms; irq5/9/10/11 → same-numbered gsi, ActiveHigh +
+  Level). The e1000's INTxA routes to gsi 11 — the ISO declares it —
+  so the authored config is Level/ActiveHigh (the ISO's declared
+  values, NOT the PCI-INTx default). Absent an ISO the conforming
+  PCI default would be level/active-low; an ISO Conforms field
+  resolves to the ISA default edge/active-high. The bind marker's
+  rte=authored(dest=0,level=1,low=0) is the authored record verbatim
+  (level=1, low=0).
+  Architect-ruling items: (1) hand-minted Interrupt singletons off
+  the global 0xFF0000 range cap carry no authored bits → the fixed
+  shape still programs at bind (authored configs ride only
+  claim-delivered source caps) — named, not hard-failed; (2) the
+  mint() badge-mask change means upper badge bits on Interrupt mints
+  are now discarded — deliberate forge-path closure, flagged for the
+  record; (3) `dest` is authored 0 (physical BSP) unconditionally —
+  MADT ISOs carry no destination field and this box is UP, so the
+  field exists for the record but only 0 is authored this phase.
+  Ledger: the ratified plan ships empty per-step rows; this lane fills
+  its own row in place (the "appended at END" rule honored as
+  no-reordering — each lane's row lands at its numbered slot).

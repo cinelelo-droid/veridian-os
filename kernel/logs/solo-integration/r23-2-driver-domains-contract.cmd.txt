@@ -1,0 +1,78 @@
+# r23-2-driver-domains-contract — Phase 23.2 sidecar (doc-only step)
+#
+# Scope: author docs/ring0/R0_8_DRIVER_DOMAINS.md implementing the
+# ratified DQ-23-1..7 decisions (PLAN-PHASE23.md, f0168d9). One new doc,
+# ledger row, this sidecar. No code, contract-table, or test changes.
+
+git fetch origin && git checkout hoplite/parion-f1e092d0 && git pull --ff-only
+#   -> base f0168d9d (23.1 decisions: DQ table ratified) present
+
+# ---- inputs re-read ----
+# PLAN-PHASE23.md                         (ratified DQ table — binding)
+# docs/ring0/R0_8_SURFACE_AUDIT.md        (full re-read: §a broker
+#   inventory, §b doors+authority chains, §c manifest/platform join,
+#   §d VCPU_RUN, §e sandbox provenance, §f GAP-23-1..9 + DQ evidence)
+# docs/ring0/R0_E1_RING3_ABI_CONTRACT.md  (§3.1–3.6 rows cited; §9
+#   dispositions incl. SharedFrame R0.1B.4 deferral status)
+# docs/ring0/R0_10_CONCURRENCY_CONTRACT.md      (normative voice model)
+# docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md  (normative voice model)
+
+# ---- source anchors re-verified for contract claims ----
+# shared/src/slot_layout.rs               (slot contracts; VIRTIO_DEVICE_SLOT=320)
+# kernel/src/sched/scheduler.rs:1635      create_user_thread(rdi,rsi,user_arg0)
+# kernel/src/arch/x86_64/context.rs:84    new_user_thread -> initial RDI/RSI
+# init/src/runtime.rs:151                 thread_arg0 -> SYS_THREAD_ARG0 read-back
+# shared/src/component_abi.rs             ComponentAbi versioned-metadata pattern
+# kernel/src/component/types/capability_request.rs:128–176
+#                                         DeviceClass/DeviceAccess fields
+
+# ---- checks ----
+rg -n "PM-I020|PM-INV|GCP-6|INV-SYM|indeterminate|Failed" docs/ring0/R0_8_SURFACE_AUDIT.md
+#   -> invariant IDs cited verbatim from audit §e
+rg -n "^#|^##|^###" docs/ring0/R0_E1_RING3_ABI_CONTRACT.md
+#   -> section numbering for cross-refs (§3.1 rows 3/4-6/30-32,
+#      §3.2 row 47, §3.4 rows 50/52/59, §3.5 rows 60-66, §6, §7, §8, §9)
+
+# ---- written ----
+# docs/ring0/R0_8_DRIVER_DOMAINS.md  (517 lines)
+#   §1  ownership model: owns(DeviceId,claim_generation)->OwningRoot;
+#       resource-bearing PlatformDevice mandate (Phase 24); creation
+#       gates (RETYPE-IoMem/VIRTIO_BIND/DMA_DOMAIN_CREATE/claim);
+#       delegation gates; Exclusive vs Shared (Shared = declared-but-
+#       unimplemented until per-class rows)
+#   §2  claim op semantics: inputs, atomic installed set (IoMem per
+#       window, singleton IRQ caps, DMA authority/domain, device handle,
+#       grant-class authority caps), all-or-nothing, SystemManager-only,
+#       generation-exact, re-claim matrix. Number/registers/errors = 23.3.
+#   §3  DDENV child env block layout + init inventory publication —
+#       declarative, entry-register delivery (RDI) + THREAD_ARG0 read-back
+#   §4  lifecycle: Ring-3-observed typestate (Bound on claim; Active on
+#       first delivered-cap use; Failed terminal; Revoked re-claimable),
+#       driver-death coupling = cap-death + containment-confirmed,
+#       GCP-6 RevokeIndeterminate (never restores authority, blocks
+#       re-claim)
+#   §5  IRQ: singleton-bind requirement (GAP-23-5 fix row), declared-
+#       source-only, edge/active-high/APIC0 hardwiring + MSI deferrals
+#   §6  authority cap: VM_HOSTING/DEVICE_DMA/BROKER_FACING grant classes,
+#       claim-issued only, non-retypeable, mint-once, generation-exact,
+#       non-delegable; VirtioDevice -> pure device handle; VM_CREATE/
+#       DMA_DOMAIN_CREATE re-pointed; GAP-23-4 unissued-authority recorded
+#   §7  VMM Ring-3: vcpu_run loop cited (not re-specified); models =
+#       separate domains over Endpoint/Notification; SharedFrame deferral
+#       STANDS — guest RAM reaches models via delegated Frame caps;
+#       honesty row: model joins guest-RAM TCB (flagged architect-level
+#       if GPA scoping ever needed)
+#   §8  INV-DD-1..14 invariants with enforcement points
+#   §9  TCB split: kernel column vs SystemManager policy; malicious-init
+#       bound stated
+#   §10 evidence classes (host / TCG / hardware-gated deferrals)
+#   §11 open items for 23.3 (7 amendment candidates) + carried deferrals
+
+# ---- verification ----
+# Doc-only step: no build run (no code touched). Cross-checked every
+# cited ABI row number/register convention against the dispatcher arms
+# mapped in 23.1 (SYS_RETYPE=3, VSPACE_MAP_FRAME=30, IOPORT_ENABLE=31,
+# INTERRUPT_BIND=32, IRQ_ACK=36, virtio 40-48, VM 50-59, DMA 60-66).
+# Ratified-DQ conformance: every § implements the f0168d9 ruling;
+# no contradiction found -> no STOP.
+# Windows r01a-host E0152: environmental (build-std), noted not a finding.

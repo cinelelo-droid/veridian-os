@@ -1,0 +1,83 @@
+LANE: audit-merge-13
+TIMESTAMP: 2026-09-28T11:45Z
+BASE: 71999dcb (origin/hoplite/parion-f1e092d0 tip at branch)
+BRANCH: audit/merge-13
+WINDOW: a6b89d80..71999dcb (first-parent): merge b76f40f4
+        (rev/tcg-smoke-2-r2, P2 cf7ea7cd), heal 5df8235a,
+        merge 752a5e30 (audit/vfs-server, P2 ee79b596), heal
+        858ded6c, merge a2d89e40 (corr/ts2-r3, P2 ee92aa73),
+        merge 11231abe (corr/vfs-reap, P2 f9dc9ef9),
+        merge ec79b4e4 (audit/registry-2, P2 6d0fbef1),
+        merge 1cf87fa4 (rev/ts2-r3, P2 03594662),
+        merge 71999dcb (rev/vfs-reap, P2 3d462767)
+VERDICT: 0c/0M/2m/1n — all 7 merges clean on bytes at the pair; zero
+         lost bytes, zero file drops, zero uncontested tears either
+         direction, zero resolve-to-one-side contests, zero committed
+         conflict markers, zero chain-internal merges (a2d89e40 +
+         11231abe had zero contested files outright). Two committed-red
+         classes (m), both healed in-window: F-AM13-1 — b76f40f4
+         committed a TORN union-splice in r_ts2_r2_corr's
+         lane_mod_is_end assert (orphan
+         `|| last.map(successor_admits).unwrap_or(false),` + orphan
+         `"lane mod not at lib.rs END: {last:?}"` in the assert! arg
+         list + duplicated 16-line tail — uncompilable &str||bool +
+         unqualified successor_admits), healed by 5df8235a (fused
+         own-END-or-admitted-successor assert + successor_admits
+         hatch + needle cells 419->420). F-AM13-2 — 752a5e30 committed
+         torn `assert_eq!(,` census cells at 5 sites (am4 users,
+         am10 users+rows, am11 users+rows), doubled rd3-needle union
+         asserts in am10/am11 (adjacent .contains("users, 93") +
+         .contains("users, 92")), and a torn rd3 assert (orphan
+         .contains("users, 94"), after the message literal) —
+         uncompilable, healed by 858ded6c -> users=94, rows=421.
+         n-AM13-1 (nit): ec79b4e4 committed duplicated
+         (am10, "users, 95") + (am11, "users, 95") needle tuples in
+         r_ts2_r2_corr's census list — harmless dup still satisfied by
+         absorbed literals. Heal-verification: at tip users=95 single
+         assert across am4/am10/am11/am12, rd3 absorbed needle
+         users,95, TRACK-U |-rows 424, no stale assert_eq!(users, 9[34]
+         or assert_eq!(rows, 42[0-3] surviving. This lane re-aims:
+         users 95->96 (r_audit_merge13 joins the central table),
+         rows 424->425 (| audit-merge-13 | END row); absorbed literals
+         users,95 / rows,424 (and 419/420/421/422/423 chains) retained
+         in comment cells — corr + rev needle lists still demand them.
+         Re-aim (audit-merge-13) marks: lib.rs x3 + am4 x1 + rd3 x1 +
+         am10 x3 + am11 x5 + am12 x3 + r_rev_ts2_r3 x2 +
+         r_rev_vfs_reap x1. Report: docs/audits/AUDIT-MERGE-13.md
+
+GATES:
+--- gate 1: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+(first run, mid-lane, pre-sidecar + pre-verdict-literal)
+test result: FAILED. 6770 passed; 6 failed; 19 ignored —
+  r_audit_merge13::tests::lane_bookkeeping (sidecar not yet written) +
+  r_audit_merge13::tests::merge_survival_table (verdict literal
+  "0c/0M/2m/1n" not yet in report — fixed) +
+  r_audit_merge13::tests::merge_unions_verified (pin over-constrained:
+  demanded rows,422 absorbed cell in r_audit_merge12 — that lane never
+  absorbed 422; corr's rows,422 tuples bind am10/am11 only — fixed by
+  scoping the absorbed-cell table per file) + the 3 documented
+  r_audit_registry2 F-ARG2-* defect pins (expected-red by design —
+  corrective lane in flight).
+(final re-run, post-sidecar)
+test result: FAILED. 6773 passed; 3 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 9.68s — the only failures are the 3
+  documented r_audit_registry2 F-ARG2-* defect pins (expected-red by
+  design — corrective lane in flight); every r_audit_merge13 pin
+  green (merge_survival_table, window_lanes_admitted,
+  merge_unions_verified, lane_bookkeeping, reaim_census — 5/5 ok).
+
+--- gate 2: ./tools/check-abi-freeze.sh
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+--- gate 3: cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.58s
+    (539 warnings — all pre-existing cfg/unused-code class, none new)
+
+NOTES:
+  - Branch only; NO merge/push to hoplite/parion-f1e092d0.
+  - nightly-2026-09-02, no_std x86_64-unknown-none. No KVM claims.
+  - Commit idents: git -c user.name="Leonardo Martins"
+    -c user.email="cinelelo@gmail.com" commit -m "audit-merge-13: xN".
+  - Pins/docs only — zero production bytes touched.

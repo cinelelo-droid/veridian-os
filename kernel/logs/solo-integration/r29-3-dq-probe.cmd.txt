@@ -1,0 +1,57 @@
+# r29-3 — DQ-29-1 TCG capability probe artifact + NRIPS gate host pin
+#
+# Tasking: PLAN-PHASE29 step 29.3 (folded into lane p29/c-vmm per the
+# architect's sign-off) — land the DQ-29-1 answer: verify on THIS box
+# (QEMU 6.2.0, TCG) whether TCG exposes SVM with NPT and nRIP-save to
+# guests; record the verbatim QMP transcript + conclusion; add the
+# host pin on the NRIPS gate.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ ae5678a. Branch p29/c-vmm.
+# Evidence class: T (emulated TCG advertisement), never hardware truth.
+# No PR/merge.
+
+## Steps performed
+
+# probe — QMP cpu-model expansion under TCG, captured verbatim
+qemu-system-x86_64 -accel tcg -machine q35 -qmp stdio -display none
+  {"execute":"qmp_capabilities"}
+  {"execute":"query-cpu-model-expansion","arguments":{"type":"static","model":{"name":"qemu64"}}}
+  {"execute":"query-cpu-model-expansion","arguments":{"type":"static","model":{"name":"EPYC"}}}
+  {"execute":"query-cpu-model-expansion","arguments":{"type":"static","model":{"name":"max"}}}
+  {"execute":"quit"}
+
+# pinned profile model expansion (accepted under TCG):
+qemu-system-x86_64 -accel tcg -cpu qemu64,+svm,+npt -machine q35 -qmp stdio -display none
+  {"execute":"qmp_capabilities"}
+  {"execute":"query-cpu-model-expansion","arguments":{"type":"static","model":{"name":"qemu64","props":{"svm":true,"npt":true}}}}
+  {"execute":"quit"}
+
+qemu-system-x86_64 --version   # QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+
+## Recorded answer (verbatim in kernel/logs/r29-dq/NOTES.md + *.jsonl)
+
+- qemu64:            svm=true  npt=false nrip-save=false vmx=false
+- EPYC (anomaly):    svm=true  npt=true  nrip-save=true  vmx=false  (recorded, not actioned)
+- max:               svm=true  npt=true  nrip-save=false vmx=false
+- qemu64,+svm,+npt:  svm=true  npt=true  nrip-save=false vmx=false  (pinned TCG profile CPU)
+
+# host pin leg
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml r29_3
+# → 4 passed (r29_3::tests::*)
+
+## Outputs
+
+- kernel/logs/r29-dq/NOTES.md                       — the recorded answer
+- kernel/logs/r29-dq/qmp-probe-commands.txt         — commands sent, verbatim
+- kernel/logs/r29-dq/qmp-cpu-model-expansion.jsonl  — QMP replies, verbatim
+- kernel/logs/r29-dq/qmp-qemu64-svm-npt-expansion.jsonl
+- kernel/tests/r01a-host/src/r29_3.rs               — NRIPS-gate host pin (4 tests)
+
+## Answer to DQ-29-1 (recorded in NOTES.md)
+
+Ring-3 `vmrun` runtime evidence is class K (AMD nested-KVM box —
+provisioning user-owned). TCG carries the fail-closed refusal leg only
+(P29-R5). TCG `qemu64,+svm,+npt` advertises svm+npt, not nrip-save → the
+SVM arm of `VcpuObject::run` must produce the typed `MissingCapability`
+refusal before any guest state is touched (29.4).

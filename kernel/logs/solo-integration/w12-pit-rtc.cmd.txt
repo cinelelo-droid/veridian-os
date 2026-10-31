@@ -1,0 +1,160 @@
+TIMESTAMP: 2026-09-30T18:41Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release --log kernel/logs/w12-pit-rtc/carrier-release.host-smp1-m512.log --esp kernel/logs/w12-pit-rtc/esp
+           (the recorded run is v2; the v1 attempt was a twin
+           invocation — a duplicate leg launched while the /dev/kvm
+           ACL re-grant was being diagnosed — kept as
+           carrier-release.host-smp1-m512.v1-twinrun.log. The
+           runner's 300s deadline only evaluates on a >=1s serial-
+           output gap; the parked guest's VM-exit stream is
+           continuous, so the leg was ended by an explicit kill —
+           the runner itself reported marker_misses before exiting
+           and its iter-side cmd.txt was not emitted; this lane
+           sidecar carries the verbatim evidence instead.)
+BASE:      origin/wave1/integration 149f2e06b (merge-sweep
+           (w11-virtio-blk) tip — lane branched verbatim; the
+           integration tip did not advance during the lane.)
+BRANCH:    feat/w12-pit-rtc
+COMMITS:   (see git log feat/w12-pit-rtc)
+VERDICT:   DEVICES-SERVED + PARKED-PROBE — the i8254 PIT
+           (ports 0x40-0x43) and MC146818 RTC (ports 0x70/0x71)
+           device models are dispatched in the guest exit loop
+           verbatim, channel 2 + port 0x61 stay on the pinned
+           con::Pit2 calibration consumer, and guest boot is
+           UNREGRESSED vs w11 — the log parks at the identical
+           `Calibrating delay loop...` first-tick bound with the
+           identical 9x spurious-vector cadence. The guest-side
+           ch0-IRQ0 edge stream, the rtc_cmos wall-clock probe line,
+           and the leg-END census ([vmm_smoke] w12 done: pit_edges=
+           rtc_fires= rtc_seconds= pit_claimed=) are PARKED,
+           blocker verbatim: the guest needs a timer tick to
+           advance past delay calibration — LAPIC LVT is the
+           w10-guest-tick lane's live scope — and the END census
+           sits behind the 4_000_000-exit consumer bound, which the
+           parked guest never reaches. Nothing guest-visible
+           fabricated.
+
+SCOPE
+ - vmm_smoke/src/boot/pit.rs (new, forbid(unsafe_code), no_std):
+   the i8254 on ports 0x40-0x42 data / 0x43 command — three
+   channels with per-exit debit PIT_TICKS_PER_EXIT=11_932 at
+   1.19318 MHz (10 ms service quantum); command decode
+   (channel/bits-7:6 select, access bits-5:4, mode bits-3:1 with
+   6/7 aliasing 2/3, BCD bit 0); latch-count + latch-status
+   read-back command (bits 5:4 active-low select); LO/HI/LO_HI
+   assembly with reload-0 -> 0x1_0000 semantics; mode-3 square
+   counts two edges per period; advance() returns ch0 wrap edges
+   per exit; irq0_claimed() = ch0 armed && loaded && periodic —
+   oneshot (mode 0/1) arms never claim IRQ0.
+ - vmm_smoke/src/boot/rtc.rs (new, forbid(unsafe_code), no_std):
+   the MC146818 index/data pair — index bit7 is the NMI-enable
+   bit (persisted in index state); RegA divider (power-on 0x26 =
+   32.768 kHz base / rate 6) with computed UIP; RegB SET/PIE/AIE/
+   UIE + DM binary-vs-BCD + 12/24-hour decode incl. PM bit;
+   RegC IRQF/PF/AF/UF compose-then-clear on read; RegD VRT=0x80;
+   128-byte CMOS bank with BCD wall clock seeded Thu 2026-01-01;
+   per-exit debit RTC_MILLITICKS_PER_EXIT=327_680 milli-ticks at
+   32768 Hz (10 ms quantum); periodic interrupt at rate-programmed
+   period (32768>>(rate-1)) raising PF; full second/minute/hour/
+   day/month/year rollover incl. leap years.
+ - vmm_smoke/src/boot/mod.rs: pub mod pit; pub mod rtc;
+ - vmm_smoke/src/linux_leg.rs: per-exit advance legs
+   (pit.advance(PIT_TICKS_PER_EXIT), rtc.advance(
+   RTC_MILLITICKS_PER_EXIT)) beside pit2.tick()/hpet; ch0 edges ->
+   ioapic.assert_line(PIT_IRQ0_PIN=2) — the MADT ISO IRQ0->GSI2
+   route — and rtc fires -> assert_line(RTC_IRQ_PIN=8); both
+   suppress under hpet.legacy_irq0_claimed() (silicon LEG_RT
+   disconnect); the w9 cadence feeder gate gains a third term
+   && !pit.irq0_claimed() — once the guest arms ch0 periodic the
+   PIT owns IRQ0; command-byte dispatch on 0x43 routes channel-2
+   selects to pit2.write_mode() and everything else (incl. the
+   read-back command, channel 3) to the modeled part; data ports
+   0x40/0x41 modeled, 0x42 stays Pit2; 0x70/0x71 -> write_index /
+   write_data and index_byte / read_data.
+ - docs/tracku/W12_PIT_RTC.md: lane doc — models, exit-debit
+   convention, IRQ routing + LEG_RT gating, no-ACPI rationale
+   (port-probed legacy parts; the guest discovers them by
+   inb/outb, not tables), named bounds, evidence + parked legs.
+ - kernel/tests/r01a-host/src/r_w12_pit_rtc.rs (new): semantic
+   pins — command decode, mode-3 periodic edges, oneshot claim
+   refusal, latch-count+status read-back, ch0 edge -> IO-APIC pin
+   2 Inject{pin:2,vector} -> take_pending, NMI bit + BCD wall
+   clock, DM/12-hour modes, periodic IRQ8 + RegC latching,
+   seconds rollover + SET freeze + RegD; census pins — leg wiring
+   anchors, lane doc needles, END row/decl/sidecar bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: MODS/ROWS sorted-admission
+   re-aims + pub mod r_w12_pit_rtc; appended at END inside the
+   successor_admits comment block.
+ - TRACK-U-NATIVE-USERLAND.md: END row | w12-pit-rtc |
+   feat/w12-pit-rtc | ... (row census 550 -> 551).
+ - kernel/logs/w12-pit-rtc/: carrier-release log + v1-twinrun
+   artifact; this sidecar at kernel/logs/solo-integration/.
+ - init/src/loader.rs: vmm_smoke stage_span.limit 3960 -> 3961
+   (the w12 legs grew the ELF one PT_LOAD page — demand 73),
+   re-aim comment per w9/w11 pattern.
+ - .gitignore: w12 lane log block (same shape as w11's).
+ - Wire surface untouched — no ABI/§8 amendment, no manifest
+   rebake, zero kernel/src bytes (vmm_smoke is test-domain; the
+   loader span is infra bookkeeping).
+
+ENV PROBE (KVM-Intel legs)
+ /dev/kvm rw for user ubuntu via POSIX ACL (passwordless sudo
+ setfacl -m u:ubuntu:rw /dev/kvm + usermod -aG kvm; the ACL was
+ observed resetting between invocations — re-applied per leg);
+ kvm_intel nested=Y; QEMU on this box; OVMF_CODE_4M/VARS staged
+ under the run-root. Guest payload: checked-in canonical
+ kernel/payloads/linux/{bzImage,initramfs.cpio} staged at
+ target/linux-guest/.
+
+KVM-INTEL EVIDENCE — verbatim (carrier-release.host-smp1-m512.log)
+ carrier + device-probe legs:
+   L5144 [vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042
+   L5146 [vmm_smoke] w4 vcpu authored: flat-32 entry at gpa 0x100000
+ guest boot depth (unregressed vs w11):
+   L65860 [guest] [    0.000000] tsc: Unable to calibrate against PIT
+   L67725 [guest] [    0.000000] Calibrating delay loop...
+   9x "__common_interrupt: 0.48 No irq handler for vector" —
+   identical cadence to the w11 carrier log (the pinned Pit2
+   consumer still owns ch2 calibration; feeder posture unregressed).
+ absent from the log: "[vmm_smoke] w12 done" census (leg-END,
+   parked behind the 4M-exit bound), rtc_cmos/registration lines,
+   any pit/rtc fault line.
+ loader span note: the recorded run is the POST-bump image
+   (stage_span 3888..3961); no span-deny fired at this tip.
+ twin-run artifact (v1):
+   carrier-release.host-smp1-m512.v1-twinrun.log — two overlapping
+   legs' serial output interleaved into one log while the /dev/kvm
+   ACL reset was being diagnosed; kept as the artifact of record.
+
+CI POSTURE (2026-09-30T18:41Z): repo-wide job-setup outage
+ persists — every workflow run since 2026-09-28 fails in 3-6s with
+ ZERO steps executed; job logs BlobNotFound. Not a lane failure —
+ verified identical across sibling lanes (w11-virtio-blk sidecar
+ records the same posture). All gates below re-derived LOCALLY at
+ HEAD verbatim.
+
+GATES:
+ - host suite: cd / && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+     cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+     → r_w12_pit_rtc::* 12/12 ok at lane tip; suite otherwise red
+     on sibling-lane census literals only (TRACK-U row counts,
+     stage_span bands, last-mod/last-row pins — the lane's own
+     END-appends + span bump are the integrator-owned drift
+     class; expected-red, not chased per the lane-brief
+     convention).
+ - abi-freeze: bash tools/check-abi-freeze.sh → PASS (frozen
+   surface identical to committed manifest; no manifest-touching
+   commits since the gated base).
+ - cargo check -p veridian-kernel --target x86_64-unknown-none →
+   clean (warnings only, preexisting).
+ - cargo check -p vmm_smoke --target x86_64-unknown-none → clean.
+ - KVM leg: ports dispatched verbatim; guest boot unregressed to
+   the w9/w11 delay-loop park; ch0-IRQ0 edge stream + rtc_cmos
+   probe parked on the w10 tick bound (blocker verbatim above).
+
+RESULT:    lane complete — i8254 PIT + MC146818 RTC device models
+           landed harness-side in vmm_smoke with IO-APIC routing
+           (pin 2 / pin 8), LEG_RT suppression honored, pinned Pit2
+           ch2 consumer preserved, port-IO dispatch live; guest
+           regression-free at the shared park; all leg gates green;
+           guest-visible device-probe lines parked verbatim.

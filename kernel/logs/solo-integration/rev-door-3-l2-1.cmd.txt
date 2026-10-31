@@ -1,0 +1,82 @@
+LANE: rev-door-3-l2-1 — hostile review of corr/door-3-l2 (merged)
+TIMESTAMP: 2026-09-28T06:20:00Z
+BASE: 41b76056 (origin/hoplite/parion-f1e092d0 — merge of corr squash
+  9ce062d9 `door-3-l2: ×1`)
+BRANCH: rev/door-3-l2-1
+VERDICT: SOUND — 0c/0M/0m/0L/2n (docs/audits/REV-DOOR3-L2-1.md).
+  Mechanism verified end to end: enumerators are the sole staged-word
+  source (2 `self.words[self.len] = ` sites, both enumerator-fed;
+  single `pull.arm_budget` arm; budget_*_words reference census 6);
+  sweep domain ≡ production input domain (live ∈ 0..=MAX proven by
+  the two-writer invariant on `live`; i ∈ 0..MAX; used ∈ {0,1} — no
+  off-by-one, no unreachable-input gap); wire bytes byte-identical to
+  pre-fix literals (executed production const fns via host #[path]
+  include); pub boundary intra-crate (private mods in pm/src/main.rs);
+  LoC cells recount live (400/1319); defect pin re-derived
+  non-vacuously. Both claimed drift probes re-executed live: sentinel
+  inside budget_row_words → E0080; 7th element → E0308 (reverted).
+  Nits: n-D3L2R-1 census pins the `self.words[self.len] = ` idiom
+  only (post-arm overwrite/alternate-index/`self.len` re-arm escapes);
+  n-D3L2R-2 (pre-existing) arm_budget writes unguarded vs arm_rows'
+  PULL_WORDS_CAP guard — loud panic on a MAX>19 bump, never silent.
+
+GATES:
+1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+   cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+   tail (pre-sidecar run): test result: FAILED. 6545 passed; 3 failed; 19 ignored
+     failures: r_rev_door_3_l1_1::tests::reaimed_pins_assert_fixed_truth
+       (census needle 81 -> re-aimed 82 by this lane),
+       r_rev_door_3_l2_1::tests::report_and_bookkeeping
+       (audit doc missing L-D3L1-1 token — fixed),
+       r_rev_shell_envp_r1_1::tests::defect_run_argv_charset_past_door
+       (DEFECT R-SER1-1 — fails by design on current tree, awaiting
+        unmerged corr/shell-envp-r2; pre-existing, not this lane)
+   [GATE-1 re-run after fixes + this sidecar — see GATES:EVIDENCE]
+
+2. bash tools/check-abi-freeze.sh
+   tail:
+     PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+     PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+     PASS: frozen surface identical to committed manifest (regen provenance verified)
+   exit=0
+
+3. cargo check -p veridian-kernel --target x86_64-unknown-none
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s)
+   cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s)
+   cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s)
+   cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s)
+   cargo check -p veridian-shared -p shell -p userland_rt -p assistant \
+     -p init -p registry -p bootcheck -p pm --target x86_64-unknown-none
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.06s
+   (pm included — it carries the const _: () BUDGET proof under review;
+   proof evaluates clean, sweeping budget_totals_words/budget_row_words)
+   all exit=0
+
+4. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+   cargo test --manifest-path <wt>/crates/veridian-vfs-core/Cargo.toml
+   tail: test result: ok. 1191 passed; 0 failed
+   cargo test --manifest-path <wt>/crates/microtensor-core/Cargo.toml
+   tail: test result: ok. 63 passed; 0 failed
+   cargo test --manifest-path <wt>/crates/microtensor-kv-cache/Cargo.toml
+   tail: test result: ok. 15 passed; 0 failed
+   all exit=0
+
+DRIFT PROBES (re-executed this lane, reverted after check):
+   budget_row_words with `band.tcb_slot` replaced by
+   `veridian_shared::spawn_contract::SPAWN_OP_DONE`:
+     error[E0080]: evaluation panicked: assertion failed: budget_word_pull_safe(row[j])
+       --> pm/src/spawn_pool.rs:393:17
+   7th row element (band.anchor_base appended):
+     error[E0308]: expected an array with a size of 6, found one with a size of 7
+
+GATES:EVIDENCE
+[GATE-1 re-run after fixes + sidecar write]
+test result: FAILED. 6547 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out
+failures: r_rev_shell_envp_r1_1::tests::defect_run_argv_charset_past_door
+          (DEFECT R-SER1-1 — fails by design at current truth; the fix
+           lands with unmerged corr/shell-envp-r2 — pre-existing,
+           unrelated to this lane)
+All 7 r_rev_door_3_l2_1 tests pass; zero unexpected failures.

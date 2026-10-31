@@ -1,0 +1,103 @@
+PHASE 20.6c — F-20-3 + F-20-10: serialized vspace destroy + PMM
+double-free/foreign-free detector (audit AUDIT-EXTERNAL-PHASE20-2026-09-12)
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 54d1073 (20.6b tip).
+
+DEFECT (F-20-3, HIGH)
+=====================
+`destroy_vspace` walked the user-half page tables and freed leaf/table
+frames with NO `PAGE_TABLE_EDIT_LOCK`, while `map_page`/`unmap_page`
+hold it. Two concurrent reapers — or a map in flight against a vspace
+being destroyed — could write PTEs into frames already returned to the
+PMM (and reallocated).
+
+DEFECT (F-20-10, LOW→HIGH interaction)
+======================================
+`BuddyAllocator::free` had no ownership oracle: `NotOwned`/`DoubleFree`
+existed in `PmmError` but were never returned. A double free (which
+F-20-3 made reachable via un-serialized destroys) silently re-pushed
+the block, inflating `free_frames` and aliasing future allocations.
+
+WHAT CHANGED
+============
+`kernel/src/mm/vmm.rs` — destroy_vspace serialization
+- Now holds `CAP_SPACE` (outermost) → `PAGE_TABLE_EDIT_LOCK` across the
+  classification, the full table walk, every PMM free, the registry
+  release and the tombstone write. Order is consistent with the
+  established `CAP_SPACE → PAGE_TABLE_EDIT_LOCK` edge from
+  `free_frame_object`; all inner locks stay leafward
+  (CREATED_VSPACES → DESTROYED_VSPACES, PMM, TLB).
+- `cap_owns_phys` is queried on the HELD guard — the free-fn variant
+  re-locks CAP_SPACE and would self-deadlock.
+- Tombstone re-check INSIDE the hold: a second reaper serialized behind
+  the first sees `VSpaceRegistration::Destroyed` and refuses
+  ("vspace already destroyed") before touching reclaimed tables.
+- All three callers run lock-free: spawn rollback (consumer.rs),
+  exit reaper (`reap_exited_thread`, documented "no locks held"),
+  A1 self-test.
+
+`kernel/src/mm/pmm.rs` — F-20-10 detector
+- `BuddyAllocator` gains a managed-segment list (`managed[64]`, recorded
+  during init clipping; overflow disables the detector, never the
+  memory) plus a carved allocated-frame bitmap: 1 bit per 4 KiB frame
+  over `[span_base, span_end)`, 1 = allocated.
+- `finalize_detector()` allocates the bitmap through the normal
+  allocator once `phys_to_ptr` can reach any address — wired into
+  `set_direct_map_ready` (Direct Physical Map live on target; host
+  tests call it directly under identity mapping). Seeding: all-ones,
+  then every free-list block's frames cleared — blocks allocated before
+  finalize correctly read allocated, so no false DoubleFree.
+- The carved block is removed from the managed list (whole order block,
+  incl. tail) → a stray free of bitmap memory is `NotOwned`, not
+  silently accepted.
+- `free()`: before any mutation — misaligned base or outside every
+  managed segment → `NotOwned`; frames already read free →
+  `DoubleFree`. Documented residual: right-base/wrong-order frees are
+  not order-verified (bitmap tracks allocation, not order).
+- `allocate_with_color` marks the returned block; init resets all
+  detector state (host re-init safe).
+
+`kernel/tests/r01a-host/src/lib.rs` + tests
+- vmm mirror `destroy_vspace` now returns `Result` and mirrors the
+  in-hold tombstone re-check; 7 call sites updated.
+- NEW `r20_c2n1::second_destroy_is_refused_before_reclaim` — second
+  destroy refuses, zero PMM frees.
+- NEW `f20_10_*` (3 tests in `phase2_tests/pmm_reservation.rs`, real
+  production pmm.rs via mm_s7a): double-free is `DoubleFree` and does
+  NOT inflate `free_frames`; foreign/misaligned frees are `NotOwned`;
+  pre-finalize leniency documented.
+
+INVARIANT DISCHARGE
+===================
+MM-002/MM-003 carve-outs re-closed: vspace teardown is serialized
+against map/unmap and double-destroy is refused before reclaim; PMM
+free is ownership-checked (double-free observable, pool not inflated).
+
+VERIFICATION
+============
+- `cargo check -p veridian-kernel` clean: default + virtio profiles.
+- Host suite serial: 1174/0/19 (+4 new: 3 PMM detector + 1 double-
+  destroy) + 19 doctests.
+- TCG -smp 2 boot with bringup-self-tests: `[PMM] F-20-10: double-free
+  detector live (56891 frames, 7112 bytes bitmap)`; PMM/VMM/CAP/SCHED/
+  IPC self-tests all pass WITH the detector live; `[A1] vspace destroy:
+  PASS leaves=8 tables=7 free_before=19833 free_after=19833` under the
+  new serialization; user workload (init-tx/init-rx incl. real
+  delete_thread/vspace teardown: "already destroyed — provisioned stack
+  was reclaimed") completes; zero panics. Log:
+  kernel/logs/r20-6c/r20-6c-tcg-selftest.log
+  sha256=69dbac13d7303ae2c16e61f6b312f46ad1f2fbc6d80e78ecc646955c102e38e2
+  (ESP: kernel/logs/r20-6c/esp/).
+- NOTE: `platform::broker::tests::test_bootstrap_devices` stack-
+  overflows on HEAD under the default Windows test-thread stack —
+  PRE-EXISTING (verified on stashed tree), unrelated to this change;
+  needs `RUST_MIN_STACK>=8MiB`. Logged for 20.6g harness hygiene.
+- No `cargo fmt --all`.
+
+EVIDENCE CLASS: host-model (real pmm.rs + mirror) + in-kernel
+self-tests + TCG -smp 2 runtime. A true mid-destroy concurrent map
+cannot be forced by the fixtures; the serialization is source-verified
+(lock order documented in code) — noted honestly.

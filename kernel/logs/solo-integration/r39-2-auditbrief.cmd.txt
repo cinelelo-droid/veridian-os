@@ -1,0 +1,244 @@
+r39-2-auditbrief — phase 39.2 lane (p39/2-auditbrief)
+
+timestamp=2026-09-22T14:20Z
+runner=devin (lane 39.2 — the external adversarial audit
+  brief (doc → HOLD): the six-surface LDD audit brief authored
+  under docs/audits/ per the 22.3 convention, the
+  PLAN-PHASE39 ledger row appended at END, and this sidecar —
+  doc lane by rule)
+base=hoplite/parion-f1e092d0@0978ca22 (PLAN-PHASE39 ratified —
+  P39-R1..R8 binding; DQ-39-1..10 all (a); pulled first, head
+  verified 8c0ed114 at authoring; the base moved mid-lane to
+  0978ca22 (38.8 dispositions — PLAN-PHASE38 + its sidecar +
+  r01a-host pins only; every file the brief cites is
+  byte-identical, all file:line anchors verified there); rebased
+  onto it before push per P39-R7; the brief pins 0978ca22)
+branch=p39/2-auditbrief
+commit=phase39 39.2: the external adversarial audit brief —
+  docs/audits/AUDIT-BRIEF-PHASE39-39.2.md (six roadmap-verbatim
+  surfaces with file:line + coverage matrices + named gaps;
+  adversary = the 39.1 THREAT_MODEL tail's R-LDD-4 quotes
+  verbatim; HOLD recorded "audit: brief delivered, cycle
+  pending" — CONFORMANT never fabricated per P39-R8/DQ-39-7(a))
+
+file_set=
+  docs/audits/AUDIT-BRIEF-PHASE39-39.2.md (new — the
+    deliverable; docs/audits/ is a new directory: the 22.x/23.x
+    brief precedent files sit at repo root, but the plan row's
+    own example names docs/audits/ and the lane brief says
+    "under docs/" — the plan's path wins over root precedent)
+  PLAN-PHASE39.md (## Ledger row 39.2 appended at table END —
+    after 39.1, before Sign-off; PLAN-PHASE38 never touched)
+  kernel/logs/solo-integration/r39-2-auditbrief.cmd.txt
+    (this file)
+  ZERO kernel/src, ZERO vmm_smoke — doc lane by rule (P39-R7).
+
+doc_tail=
+  The brief is self-contained for an auditor who has not read
+  the repo — §1 mission, §2 the adversary (the 39.1 tail's
+  R-LDD-4 texts quoted verbatim so the brief stands alone:
+  guest-RAM TCB honesty + trust class + reach + boundary + the
+  37.2 verdict TCG-classed), §3 orientation (layout map for
+  kernel/src, shared/, vmm_smoke/, provider domains, r01a-host
+  pins, conformance/blk, logs), §4 the six scope items, §5
+  exclusions, §6 audit axes, §7 pre-filed carries, §8 method,
+  §9 output contract, §10 rules.
+
+  Scope items — each authored with surface file:line (at
+  pinned HEAD 0978ca22), what a hostile stream can ask, the
+  coverage matrix (pins/logs), and named gaps:
+
+  §4.1 vmm exit dispatch — syscall/mod.rs:5069 VCPU_RUN arm
+    (runner marker sched:1789, delete_thread refusal) →
+    space.rs:6139 vcpu_run_prepare → vm.rs:1346 fold (latch
+    across the in-flight vmrun, Parked→Entered, resident_cpu
+    publish :1384, kick consume :1385, currency only when
+    entered_backend) → svm_vcpu_run :2085 (P29-R5 NRIPS/NP
+    gates :2096-2101, BSP-only, vmcb arms, svm_vmrun_stub,
+    SvmExitRecord, fold consume :2197) →
+    svm_exitcode_to_vmexit :1962 (total — Unknown{raw} to
+    ring 3); VmExit::encode :377-452; vmx handle_vmexit :3244;
+    vmm_smoke main :469-501 bounded loop (MAX_EXITS=8 :144).
+    Intercept arms: IO :5054→:6111, MSR :5039→:6085,
+    VCPU_PAUSE :5121→:6176, VM_INJECT_INTERRUPT :5023→:6050.
+    Pins: r29_4 (5 — NRIPS order + total exitcode table +
+    twin-const drift), r05_vmexit_decode, r36_1. Gaps: real
+    hostile vmrun never driven (no KVM; P29-R5 pinned
+    pass-by-refusal only); Unknown{raw} info flow sanctioned
+    not proven; exit rate kernel-unbounded; never-exiting
+    guest pins its runner; VMX leg source-reviewed only.
+
+  §4.2 virtio-pci/virtqueue — vmm_smoke/src/virtio/: queue.rs
+    (forbid(unsafe); compute :283, desc_entry :498,
+    avail_idx :531, walk_chain :767-839 — head<qsize, bitmap
+    cycles, KNOWN-flags, negotiated-indirect, check_buffer
+    :647 in-RAM, total_bytes checked_add, ChainTooLong;
+    walk_indirect :846 — len≠0/%16/align16/≤65536;
+    walk_indirect_table :694 nested refused; pop_avail :909
+    no-advance-on-Err→NEEDS_RESET; needs_irq :984,
+    vring_need_event :1006; MAX_QSIZE 32768), guestmem.rs
+    (the only guest-RAM bridge — check :109, copy_out :133,
+    read/write_obj :149), pci.rs (1391 — cfg/negotiation/
+    doorbell/MSI-X), vsock.rs (1865 — r31_4's pinned parser,
+    39.3 corpus seed), console.rs (557). Kernel-adjacent:
+    SYS_VIRTIO_SETUP_QUEUE :4498 (u16 truncation :4514/:4516,
+    caller GPAs→device cfg), NOTIFY :4538, READ_ISR :4567,
+    VIRTIO_DMA_MAP :4724. Pins: r31_1, r31_2 (14 — P31-R8
+    hostile-input suite), r31_3, r31_4, r31_5. Gaps:
+    conformance/fuzz/ absent (39.3 pending — cited
+    coverage-in-progress, never claimed); TOCTOU multi-read
+    (idx→ring→desc as separate snapshots, guest mutates
+    between); WRITE descriptors may alias the queue's own
+    metadata (in-RAM only gate); used-ring forgeable; walk
+    cost O(qsize) legal input; SETUP_QUEUE truncation + raw
+    GPA programming (SLPT the only fence).
+
+  §4.3 D3/N1 — shared/src/d3_contract.rs (ops 0x30-0x34, VFS
+    0x40+, A-31-BLK v1.1 teardown/cursor/per-op-fault
+    amendment), d3_session.rs (bounded table, owns_fd/tid
+    token match), g3_contract.rs:44 (D3_MAX_SECTORS=4).
+    Decoders spread across providers — vfs_server dispatch
+    ~:476-660; virtio-blk provider loop ~:1990-2185
+    (busy/no-hello gates, LOAD_RANGE
+    count==0||count>4||byte_len>2048, NEXT per-word pull from
+    STREAM_OFF/STREAM_LEN, STORE_CHUNK off+48>2048, unknown-op;
+    2048-byte PROVIDER_STAGE). conformance/blk loopback.rs
+    Mutation enum — the adversarial-provider oracles
+    (DropDone/WrongChunkOffset/CorruptPayload/StickyPull/
+    StrictHello/StrictClose/NoErrOnOversized/
+    NoBusyOnForeignHello/NoBusyOnForeignClose/
+    NoAckOnStoreChunk). N1 ABSENT verbatim —
+    shared/src/n1_contract.rs does not exist; 34-K1 K-parked
+    wholesale (r36-k:1584, r37-k:1690; R-34-1 names the
+    intended shape). Pins: r27_x/r28_x, r29_2, r31_6
+    (A-31-BLK), r31_7 (F-30-05-1). Gaps: N1 by construction;
+    refusal-taxonomy coherence across two decoders; HELLO
+    flood→SESSIONS_FULL (bounded, availability class); eager
+    count*512 compute-then-check (debug panic/release wrap
+    shape); cap-deposit rides HELLO + D3_SVC_HANDOFF; carries
+    F-30-05-3/n-31-6 named open; cross-session fd-token ride.
+
+  §4.4 GMEM_MAP_IOMEM + INV-PT-1 — claim mint
+    space.rs:2727 device_claim → chunk enum :2860-2900
+    (ddenv::iomem_chunk_size_bits ddenv.rs:88-101 — greatest
+    admitted {30,21,12} dividing phys re-picked per offset;
+    MAX_CLAIM_IOMEM_MINTS 192 :1084; MAX_CLAIM_IOMEM_PAGES 72,
+    r33_6-pinned); DDENV v2 block ddenv.rs:20/:27/:45/:81/:103
+    + corroborate :295-358 (per-chunk cap_slot run).
+    SYS_GMEM_MAP_IOMEM :4984 → gmem_map_iomem :5857-5922
+    (WRITE both, CDTs, owner root :5902, P32-R7 exclusivity
+    :5914-5921, hpa_end checked_add) → map_iomem vm.rs:701
+    (EXEC refused :709, UC leaf, backend :926 PS-leaves).
+    SYS_GMEM_UNMAP :5010 → :6023-6044 — no attach/refcount
+    gate on in-flight DMA. Identity-DMA: VIRTIO_DMA_MAP :4724
+    (authority.authorize + validate_dma_window +
+    dma_map_and_record :5754 stamp+bdf one-lock →
+    map_domain_iova + record_window), DMA_MAP :5243,
+    DMA_UNMAP :5270, DMA_ATTACH :5323. INV-PT-1:
+    pt/bookkeep.rs — PageSet, note_* :233-250, dma_map :253,
+    dma_unmap :269, attach gate :282-309 (dma_map==gmem_map),
+    order_log :347. Pins: r32_3 (22), r33_6, r34_1/2, r38_1,
+    r38_2, r38_3, r33_1, r37_6; logs r37-2/{pt,ptvblk}-ir*,
+    r38-2/{pt,ptgpu,ptvblk}-ir*; 37.2 verdict is the emulated
+    containment the triangle leans on. Gaps: INV-PT-1
+    attach-time only (post-attach divergence ungated —
+    device writes HPAs the guest's NPT no longer maps);
+    n-34-2 unfenceable posted writes carried; lying-DDENV
+    record→cap corroboration domain-trusted; unmap→reclaim
+    ordering vs live SLPT; SETUP_QUEUE's arbitrary ring GPAs
+    consume this triangle; TCG = emulated-VT-d only.
+
+  §4.5 VCPU_KICK races — syscall/mod.rs:5138 arm →
+    space.rs:6219 vcpu_kick (WRITE+CDT; never spins the
+    latch) → vm.rs:1523-1568 kick (try_lock dying read,
+    kick_pending Release, resident_cpu Acquire →
+    send_vcpu_kick_ipi smp.rs:2356-2365 vector 254);
+    consume points entry :1385 + fold :2197-2199;
+    coalesce P36-R2; currency only when entered_backend;
+    vmm_smoke legs :671-708. Pins: r36_1 (10 — latch,
+    consume-at-entry, coalesce, no-currency-on-entry-kick),
+    r35_1/r35_2 adjacent. Gaps: adversarial-timing cells
+    K-parked (TCG can't observe concurrency — the 37-K1/K2
+    bound; 39.6 owns the emulated lifecycle half);
+    kick-flood = per-call IPI though the flag coalesces;
+    resident_cpu staleness → spurious IPI target;
+    try_lock-contended kick lands a flag mid-teardown.
+
+  §4.6 MSI-X table intercept — syscall/mod.rs:5402-5449
+    SYS_INTERRUPT_MSI_BIND (dead-binding reap BEFORE the
+    CAP_SPACE hold :5412) → space.rs:3271+ interrupt_msi_bind
+    (table_index ≤0x7FF; VirtioDevice+WRITE+CDT;
+    ownership::binding_of; declares_msi via
+    claim_inventory_tree; notification cap; out_slot empty;
+    IrAbsent w/o iommu-program :3392; msi_vector_alloc;
+    dedupe (claim,table_index) checked twice — m-36-1
+    recheck inside insert hold :3442+; msi_bind_route;
+    mint (v<<16)|v; outcome remappable-MSI addr + VTD_IR
+    data + irte_index + vector); fallback stub :3567.
+    pt/msi.rs — bind :150-172 (door → route record +
+    authored pair), program :179-187 (guest-programmed
+    vector), notify :194-224 (VM_INJECT the guest's vector,
+    never the IRTE's; Unprogrammed = evidence), ack :229,
+    MAX_MSI_ROUTES 8, P36-R3 policy :20-25. pt/cfgshadow.rs —
+    authored MSI/MSI-X caps :30-50, CAP_ID_MSIX :110,
+    MC_DOOR_MASK 0xC000_0000 :116, msg-ctrl forward +
+    table-BIR/PBA read-only :955-1000, DropHistogram.
+    pt_leg.rs — authored pair into the real MSI-X table via
+    claim IoMem (volatile writes :1752-1756/:2606-2615;
+    msix_vaddr :586/:624/:662; queue_msix_vector :1899;
+    msi_phase :1465+ — bind/ack/dup-refusal/program legs).
+    Pins: r36_3 (12 — IrAbsent/BandExhausted/KindAbsent +
+    IRTE/vector bands), r36_4 (8 — vmm passthrough + bounded
+    door mask), r36_5, r36_8 (isr_253 EOI, m-36-1 recheck,
+    m-36-2 dead letter), r34_1, r37_6; TCG r38-2 grid. Gaps:
+    delivery never observed (DQ-36-7 floor; 38-K-3/38-HW
+    parked — every bind pin is door-side); guest rewrites
+    its own table post-bind (P36-R3 — the walk's next-read
+    question); MAX_MSI_ROUTES exhaustion probe; m-36-2 dead
+    route race; notify injects guest-chosen vector (cross-
+    domain vector-leak check on the (v<<16)|v mint shape).
+
+  HOLD state: recorded verbatim in the brief header and the
+  39.2 ledger row — "audit: brief delivered, cycle pending".
+  CONFORMANT is the external cycle's own verdict; never
+  fabricated here (P39-R8, DQ-39-7(a)).
+
+honesty_boundary=
+  Doc lane — the brief cites file:line at the pinned HEAD
+  (verified this lane, not copied from docs); every TCG leg
+  is labeled emulated-only (the 37.2 verdict and the r38-2
+  grid prove the emulated VT-d path, never silicon); every
+  guest-executing/concurrency leg is named K/HW-parked with
+  its parking record; N1 is named absent (34-K1 parked) not
+  silently scoped out; conformance/fuzz/ is named absent and
+  credited to 39.3, never claimed as coverage; the HOLD is
+  recorded verbatim — no CONFORMANT is asserted.
+
+flags_for_architect=
+  non-blocking: (a) the brief lands at
+  docs/audits/AUDIT-BRIEF-PHASE39-39.2.md — the plan row's
+  own example path — while every prior AUDIT-BRIEF file sits
+  at repo root; the lane brief said "under docs/" so the
+  plan's path wins, flagged so the architect can move it if
+  root is the preferred convention. (b) Host suite count
+  moved 2515→2527 on the base (the ai-g-corr merge's +12
+  pins at 327e0b50) and again 2527→2530 on the rebase
+  (0978ca22's r38_8 pins) — the lane's doc touches nothing;
+  the suite was re-run at the rebased tree and reports 2530.
+  (c) r39-k/r39-hw NOTES.md still absent at 39.2 — the
+  brief cites the carried r38-k/r38-hw inventory + the named
+  parked-leg records (same flag as 39.1; they land as their
+  lanes produce them).
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    — clean (Finished dev profile; warnings only, unchanged
+    from base — kernel untouched this lane)
+  host suite: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+    --manifest-path kernel/tests/r01a-host/Cargo.toml
+    — test result: ok. 2530 passed; 0 failed; 19 ignored;
+    0 measured; 0 filtered out (+ 19 doctests) — re-run at
+    the rebased tree (0978ca22); count held over the ≥2515
+    floor (doc-only lane, zero structural pins needed)
+
+timestamp_end=2026-09-22T14:35Z

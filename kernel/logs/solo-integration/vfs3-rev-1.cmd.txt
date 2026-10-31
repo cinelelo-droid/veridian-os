@@ -1,0 +1,67 @@
+# vfs3-rev-1 — the a-vfs3-corr corrective's ADVERSARIAL REVIEW lane.
+# Subject: docs/a-vfs3-corr.md + docs/vfs2-rev-1.md —
+# R-VFS2-REV-1-1 claimed FIXED: `d3_wire_name_ok(&nw)` consulted
+# ahead of the sole vfs_server dirent name-pack site (LS dirent
+# arm), verbatim twin refusal, "file exists, row unservable"
+# posture; zero client edits, zero wire changes, zero kernel/src
+# bytes — every claim re-derived at mechanism level on the MERGED
+# truth at HEAD, never the lane's own pin text.
+# Scope: kernel/tests/r01a-host/src (pins + re-aims) +
+# docs/vfs3-rev-1.md + TRACK-U-NATIVE-USERLAND.md + this sidecar;
+# kernel/src + shared/src + tools/ untouched. REVIEW — never fix.
+# lane: rev/vfs-3 off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-cce8b6bd5d9e4a55ba058433a4549594)
+BASE: hoplite/parion-f1e092d0
+BRANCH: rev/vfs-3
+COMMITS: rev vfs-3: ×1
+SCOPE: kernel/tests/r01a-host/src/lib.rs (`pub mod r_vfs3_rev1;`
+       at END);
+       kernel/tests/r01a-host/src/r_vfs3_rev1.rs NEW (10 pins:
+       sole-site census verbatim + names, guard-before-pack
+       ordering on the same `nw`, refused-set derivation census
+       + sibling-sentinel closure, refusal-parity twin lines +
+       typed client legs re-derived, posture-delta documentation,
+       escape-census + kernel/src recount 246/147,824/570/135,
+       residual-class sweep, own artifacts + ledger-END +
+       own-mod-LAST, union+FAMILIES admissions, re-aim census);
+       113 prior pin files re-aimed at equal-or-greater
+       (246 `// Re-aim (vfs3-rev-1):` markers);
+       docs/vfs3-rev-1.md NEW;
+       TRACK-U-NATIVE-USERLAND.md `| vfs3-rev-1 |` at `## U-ledger`
+       END.
+VERDICT: findings-filed 0c/0M/0m/2n — all seven review items
+       VERIFIED at mechanism level on merged truth. N-1 the F-7
+       sentinel-in-payload wire restriction stands (documented);
+       N-2 posture delta vs tmpfs documented (listing-wide abort
+       on one refused crafted-image name).
+
+# === gate tails (verbatim) ===
+# G1 — host suite (neutral cwd, E0152 workaround)
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4735 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 8.74s
+
+# G2 — ABI freeze
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+# G3 — cargo check clean (veridian-kernel, vfs_server, tmpfs,
+#      userland_rt, shell)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none \
+    && cargo check -p vfs_server -p tmpfs -p userland_rt -p shell
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.92s
+    Checking veridian-shared v0.1.0
+    Checking veridian-vfs-proto v0.1.0
+    Checking libveridian v0.1.0
+    Checking userland_rt v0.1.0
+    Checking shell v0.1.0
+    Checking tmpfs v0.1.0
+    Checking vfs_server v0.1.0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.77s
+  (warnings: pre-existing unexpected-cfg + workspace-profile notes only)
+
+# TCG legs not run — host-side review surface (audit-evid-1 /
+# fp-rev-1 precedent).
