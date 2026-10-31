@@ -1,0 +1,36 @@
+lane=door2-rev-1
+TIMESTAMP: 2026-09-27T14:55Z
+BASE: origin/hoplite/parion-f1e092d0 @ cb3b918c ("merge door2-corr onto parion staging") — branched off fetched tip
+BRANCH: rev/door-2
+SCOPE: independent hostile REVIEW of merged corr/door-2 (ca6bc3ce "door2-corr: ×1", range b63aaae7..ca6bc3ce — tmpfs tombstone fix + llm_agent handshake). Read-only: findings filed, no production bytes moved. Probes: F-DOOR-4 tombstone distinguishability / resurrection paths / generation write census (sole assign = CREATE bump; DELETE carries none) / cheap-park reachability (~2^32 real recycles, not reachable) / fd alias under the two-conjunct gate; F-DOOR-5 shape satisfiability by a non-vision caller (registry LOOKUP "llm_agent" is unauthenticated — fn lookup(name, probe_armed) takes no caller arg, so any domain mints the SEND cap and satisfies every conjunct) / deposit revocation completeness across all loop exits (accept-after-read, refusal sweep+budget-exhaust, map-failure leg — all paths release delivered caps) / kernel copyout contract (write_recv_output fully overwrites words+count+slots per delivery; SYS_ERR_IPC_COPYOUT commits caps but never delivers slot numbers → orphans; ipc_receive return ignored → non-delivery arms burn strikes on stale recv_out) / mapping persistence (SHARED_VADDR frame outlives the revoked cap — revoke != unmap) / liveness parity (budget bounds delivered refusals, not silence — hangs as before on a quiet vision_agent).
+VERDICT: REVISE — 0c/0M/1m/4n. F-DOOR-4 CLOSED verified at mechanism level. F-DOOR-5 mechanism verified but "shape-bounded sender" is not authentication: R-DOOR2-REV1-1 (m) any registry client can win the handshake by speaking the public contract shape; R-DOOR2-REV1-2..5 (n) non-delivery strikes / copyout-commit orphans / persistent SHARED_VADDR mapping / one-way budget exhaustion. Report: docs/reviews/REVIEW-DOOR2.md. Pins: kernel/tests/r01a-host/src/r_door2_rev1.rs (END decl, 10 tests — verified-sound pins + finding-shape pins that a corrective flips). Re-aims: MODS/ROWS sorted inserts + END decl block, marked Re-aim (door2-rev-1); zero foreign pin edits.
+GATES:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=~/repos/veridian-os cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 5868 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+  (first run pre-sidecar: 5867 passed / 1 failed — r_door2_rev1::lane_bookkeeping
+   on this not-yet-written sidecar — R01A-HARNESS-ENV read error, not a pin
+   violation; same convention as corr lane sidecars)
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 2227df6cfe70) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 2227df6cfe70 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+Finished `dev` profile [unoptimized + debuginfo] target(s) — clean (core future-incompat warning pre-existing)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+Finished `dev` profile [unoptimized + debuginfo] target(s) — clean
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+Finished `dev` profile [unoptimized + debuginfo] target(s) — clean
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+Finished `dev` profile [unoptimized + debuginfo] target(s) — clean
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck --target x86_64-unknown-none
+Finished `dev` profile [unoptimized + debuginfo] target(s) — all clean (warnings pre-existing)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored (+1 doc/extra bin)
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored

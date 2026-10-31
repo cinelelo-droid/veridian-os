@@ -1,0 +1,75 @@
+# rev-pm-register-1 — hostile review of merged diag/pm-register
+# (D-PMREG-1 grant_untyped bootstrap untyped WRITE->R|W|G,
+#  D-PMREG-2 pm retype_tcb size_bits 0->TCB_SIZE_BITS).
+# lane: rev/pm-register-1 off hoplite/parion-f1e092d0 (head 1081c241)
+
+TIMESTAMP: 2026-09-28T04:30Z
+BASE: 1081c241
+BRANCH: rev/pm-register-1
+COMMITS: pm-register-rev-1: ×N
+SCOPE: docs/audits/REV-PM-REGISTER-1.md,
+       kernel/tests/r01a-host/src/r_rev_pm_register_1.rs (6 tests),
+       lib.rs MODS/ROWS/END (Re-aim pm-register-rev-1),
+       TRACK-U-NATIVE-USERLAND.md row at END.
+       Zero production bytes moved.
+
+VERDICT: SOUND — 0c/0M/1m/3n.
+  D-PMREG-1 mechanism exact: created_cap_rights intersects {R,W,G}
+    with authority; WRITE-only untyped => children {W,X,V,REVOKE};
+    SYS_RECV Endpoint+READ, IPC transfer GRANT-on-cap, mint/copy
+    source GRANT all verified in-tree. R|W|G provably minimal.
+  D-PMREG-2 exact: kernel TCB_OBJECT_SIZE_BITS=11 == shared
+    TCB_SIZE_BITS=11; pm passes the named constant (arg4->r10).
+  R-PMREG-1 (m): pm_loader.rs:351 twin mint still WRITE-only under
+    grant_untyped:false guard — armed defect pinned wrong-way by
+    pm_loader_minimal_root_narrowed; defect pin bound at current
+    truth in r_rev_pm_register_1.
+  R-PMREG-2 (n): accepted widening — G makes the untyped itself
+    delegable (COPY/MINT source + IPC-transferable memory authority).
+  R-PMREG-3 (n): doc precision (spawn_domain vs spawn_driver_domain;
+    sidecar 10.2M vs doc 10,290,784; W|X|V omits REVOKE).
+  R-PMREG-4 (n): excerpt carries unattributed SYS_CNODE_COPY
+    "invalid source capability pointer" / init-tx chatter.
+
+GATES:
+  (1) cd /tmp && RUST_MIN_STACK=16777216
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os
+      cargo test --manifest-path
+      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+      tail: "test result: ok. 6451 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 6.04s"
+      (diag sidecar recorded 6402; +49 = r_rev_pm_register_1's 6 +
+       rev-door-3-1/shell-envp merge-window landings; re-run
+       post-rebase onto 1081c241)
+  (2) bash tools/check-abi-freeze.sh
+      tail: "PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed
+      drift): 8 drifted row(s) covered by 1 new marker(s) /
+      PASS: no manifest-touching commits since latest gated manifest
+      commit 3bb2feb4a4e3 — provenance walk empty /
+      PASS: frozen surface identical to committed manifest (regen
+      provenance verified)"
+  (3) cargo check -p veridian-kernel --target x86_64-unknown-none
+      (+virtio, +bringup-self-tests, +iommu-program — all clean, only
+      the pre-existing core future-incompat note) + cargo check for
+      veridian-shared, shell, userland_rt, assistant, init, registry,
+      bootcheck, pm — all clean
+  (4) cd /tmp (same env) crate tests:
+      vfs-core: "test result: ok. 1191 passed; 0 failed" (+1 doctest)
+      microtensor-core: "test result: ok. 63 passed; 0 failed"
+      microtensor-kv-cache: "test result: ok. 15 passed; 0 failed"
+
+REVIEW-SCOPE NOTES (no TCG run required for a review lane):
+  - Live-verified (not re-run under TCG): created_cap_rights R/W/G
+    intersect + unconditional REVOKE (capability.rs:318);
+    SYS_RETYPE Untyped+WRITE (mod.rs:750); SYS_RECV Endpoint+READ
+    (mod.rs:453); transfer GRANT on the transferred cap
+    (resolve_ipc_send_caps); mint/copy source GRANT
+    (resolve_source_grantable, space.rs:2455); mint rights clamp
+    source∩requested (capability.rs:449); kernel r10=size_bits
+    decode (mod.rs:784); TCB_OBJECT_SIZE_BITS=11 (space.rs:163) ==
+    TCB_SIZE_BITS=11 (syscall_abi.rs:778); pm 0..64 OP_REGISTER loop
+    (spawn_door.rs:996) + tight ipc_receive serve loop (:1039);
+    pm_loader twin mint WRITE under `if spec.grant_untyped`
+    (pm_loader.rs:351) + sole spec grant_untyped:false
+    (spawn_door.rs:708); census live: loader.rs=4071, init/src=6141,
+    loader GRANT.0=6, spawn_door.rs=1332.

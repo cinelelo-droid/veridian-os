@@ -1,0 +1,131 @@
+# rev-w9-iommu-nested-shadow — hostile review sidecar
+#
+# Lane under review: impl/w9-iommu-nested-shadow @ ec103db4b (PR #108 ->
+# wave1/integration). Review branch rev/w9-iommu-nested-shadow unions the
+# impl head with origin/wave1/integration @ 7243c6fd6 (merge commit
+# 3b6d77d22 on the review branch — census cells re-derived as union /
+# merged-truth values at the merged tip; conflicting census literals
+# resolved by actual recount).
+#
+# SCOPE: review lane — read-only on production files and the lane's own
+# files; the only tree edits are mechanical merge-union resolutions on
+# integrator-owned cells (lib.rs `recount:*` first arm = live merged-tip
+# value, manifest amendment-row position per §13 doc order), plus this
+# review's own deliverables (REVIEW_W9_IOMMU_NESTED_SHADOW.md,
+# r_rev_w9_iommu_nested_shadow.rs, lib.rs MODS/ROWS/END admits, TRACK-U
+# END row, this sidecar).
+#
+# VERDICT: REVISE — 0c/1M/0m/1n.
+#
+#   F-W9INS-REV-1 (M): sharedframe_dma_widen (row 86, unioned in by the
+#     integration merge — the door did not exist at impl base) rewrites
+#     the claim row perms + drains/replants the SL twin `if row_found`
+#     but carries no `fl_mappings` leg: after `bind R; map(RW install);
+#     widen R|W` the shadow record still holds R while claim + twin
+#     moved — silent ledger divergence on a served path.
+#     Expected-red pin: defect_M_w9ins_rev1_widen_leaves_shadow_stale —
+#     reproduces verbatim: `left: DmaPerms { read: true, write: false }
+#     right: DmaPerms { read: true, write: true }`.
+#
+#   F-W9INS-REV-2 (n): sharedframe_dma_unbind's cfg(test) arm drains the
+#     FL twin with bare `let _ =` — every unmap_domain_fl error class
+#     absorbed — where the production arm propagates via
+#     `map_iommu_error`; the adjacent comment discloses only the
+#     DomainNotFound absorb. Mirror-honesty nit: the model
+#     under-reports a propagation production observes.
+#     Expected-red source-shape pin:
+#     defect_n_w9ins_rev2_unbind_test_arm_absorbs_drain_errors.
+#
+#   WITHDRAWN candidate (not a finding): the narrow FL leg omits the
+#     SL leg's `frame_object_at(m.frame)` guard — unreachable by
+#     construction: sharedframe_protect classifies installs before
+#     narrow runs, sweeping dead-backed installs to stale_installs
+#     (remove_install_exact), so no dead frame reaches
+#     narrow_shared_dma_claim (the liveness consult is the upstream
+#     generation-exact slot_matches_handle); the SL guard also exists
+#     to resolve f.phys_base() — the FL record keys on
+#     dma.mapping.iova and needs no backing consult. Re-executed on
+#     the model (rev_narrow_dead_backing_unreachable): dead-backed
+#     install + protect -> swept, ledger consistent.
+#
+# VERIFIED (re-derived true at the merged head):
+#   - map_fl gate ladder == map_iova verbatim (bounds -> state ->
+#     capability fail-closed -> bound authority over (gpa,len) ->
+#     gva-overlap AlreadyMapped -> capacity-first push); drain-by-record
+#     keyed (gpa,len), Ok(None) on miss, never capability-gated.
+#   - domain_fl_capable: EVERY live assignment's bdf must resolve an
+#     IntelVtd cover with ECAP.NEST && ECAP.ECS — false on empty,
+#     uncovered, Conflicting, non-Intel, or partial coverage.
+#   - Door consults re-check assignment_domain(bdf) inside the
+#     SMOKE_MANAGER hold (consult-last, m-35-2 verbatim); lock order
+#     cap-space -> manager identical to SL legs; no new ordering.
+#   - Program door (both cfg arms), sharedframe_map commit leg +
+#     unwind, unbind production drain (per-install, unconditional,
+#     error-propagating), drop_shared_dma_record, dma_domain_unmap,
+#     revoke_domain_mappings (snapshot + clear) — all consistent.
+#   - Contract: §13 row verbatim, record class + parked arm named,
+#     zero new IommuError variants, dispatch census arms=85 members=85
+#     SYS_*=94 unchanged, R0_E1 deferred cell keeps L2 gmem + EPT/NPT
+#     shadow deferred; manifest amendment row in §13 doc order.
+#   - Evidence: parked leg named verbatim (lane doc + §13 + sidecar);
+#     no hardware evidence asserted. Lane's own gate log re-read
+#     (7,278 pass / 295 frozen-literal at impl base).
+#
+# PRIOR-FINDING interactions: F-W6DP-REV generation-blind sweep (FL
+#   drains key on records, not blind), F-W7IMD-REV-1..4 multi-device
+#   (EVERY-assignment conjunct + member discrimination respected),
+#   F-W7DU-REV unbind drain (consistent), F-W8DBW-REV widen replant —
+#   the widen's SL legs respect it; the missing FL twin is
+#   F-W9INS-REV-1.
+#
+# GATES on this branch (verbatim tails):
+#
+#   1) Host suite — full single-thread run:
+#      cd /tmp && RUST_MIN_STACK=16777216 \
+#        R01A_HOST_REPO_ROOT=/tmp/w9ins-rev \
+#        cargo test --manifest-path /tmp/w9ins-rev/kernel/tests/r01a-host/Cargo.toml \
+#          --lib -- --test-threads=1
+#      => 7,352 passed / 309 failed / 19 ignored (7,680 total)
+#
+#      Same suite at base tip /tmp/w9ins-base @ 7243c6fd6:
+#      7,638 passed / 0 failed / 19 ignored — the base is fully green;
+#      every failure below is merge-drift or this lane's own reds.
+#
+#      Expected-red classification of the 309 (zero behavioral):
+#        - 236 frozen census/bookkeeping literal fails at merged tip
+#          (integrator-owned drift): TRACK-U `| ` census 527, kernel/src
+#          LoC 157_087 recount cells (R0_14 arm chain — first arm = live
+#          merged value, provenance arms stay frozen), space.rs LoC,
+#          file-count cells, the impl pin's own `rows, 517` (517 base
+#          +10 merge drift +1 rev END row), `loc 156_582`, rev-w8
+#          `rows, 518`, corr-w8 `rows, 525`, sibling-lane frozen cells —
+#          per review-lane convention classified, NOT re-aimed.
+#        - 71 PoisonError cascade fails: the first census-literal panic
+#          unwinds through a held HARNESS_TEST_LOCK, poisoning every
+#          later plain-`.unwrap()` lock user — incl. the sharedframe
+#          w2/w3/w4/w5 pins and the 2 r_sch_r1_corr tests. Downstream
+#          artifact of the literal drift, not behavioral evidence.
+#        - 2 defect_* fails — the findings themselves.
+#
+#      Review-pin legs: 11/11 non-defect tests green; defect_*
+#      expected-red x2 at this head (green on corr, zero edit).
+#      Filtered behavioral census (impl convention): all non-census,
+#      non-PoisonError legs pass — zero behavioral failures.
+#
+#   2) ABI freeze:
+#      bash tools/check-abi-freeze.sh  => PASS
+#      (manifest row position re-aimed to §13 doc order — the merge
+#      union appended w9 last; the freeze tool derives canonical order
+#      from the doc, so the committed row sits before w8-dma-bind-widen;
+#      all 6 amendments amendment-covered, zero surface drift).
+#
+#   3) Kernel typecheck:
+#      cargo check -p veridian-kernel --target x86_64-unknown-none
+#      => PASS (default + --features iommu-program,virtio,r02b-i1-logical-topology)
+#
+# PR: rev/w9-iommu-nested-shadow -> wave1/integration.
+# Files: docs/reviews/REVIEW_W9_IOMMU_NESTED_SHADOW.md +
+#   kernel/tests/r01a-host/src/r_rev_w9_iommu_nested_shadow.rs +
+#   lib.rs x3 (sorted MODS/ROWS + END decl) + TRACK-U END row (527) +
+#   this sidecar; production files untouched beyond the mechanical
+#   merge unions named above.

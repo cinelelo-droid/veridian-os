@@ -1,0 +1,63 @@
+TIMESTAMP: 2026-09-27T18:35Z (UTC)
+BASE: origin/hoplite/parion-f1e092d0 @ c6e1dec3 (merged tip — contains the
+  registry-lease merge 807036ff; reviewed the merged tree, read-only on
+  production files)
+BRANCH: rev/registry-lease-1
+VERDICT: REVISE — 1c/0M/1m/3n (R-RL-1 c: merge broke init —
+  program_preflight never closes, notify/sweep/stray-op_run nested inside,
+  `cargo check -p init` unclosed delimiter at spawn_door.rs:1275; R-RL-2 m:
+  capacity sweep_dead drains the target's own tombstone before
+  tombstone_index consults — scoped tombstone's name reclaimable unscoped
+  under pressure; R-RL-3 n: band-tid reports unreachable for real leases,
+  badged spawneds never REGISTER; R-RL-4 n: bind probe "fails iff dead" is
+  looser — live thread with no CSpace root also fails (unreachable);
+  R-RL-5 n: sweep_dead_domains rides only RUN/KILL/STATUS — <=16x400ms
+  bounded door stall if registry is dead) — docs/audits/REV-REGISTRY-LEASE.md
+GATES:
+
+== gate 1: host pin suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+test r_rev_registry_lease::tests::hint_vs_proof_sound ... ok
+test r_rev_registry_lease::tests::lane_bookkeeping ... ok
+test r_rev_registry_lease::tests::merge_break_structure_pinned ... ok
+test r_rev_registry_lease::tests::report_coverage_and_deadline ... ok
+test r_rev_registry_lease::tests::same_op_scope_loss_pinned ... ok
+test r_rev_registry_lease::tests::tombstone_semantics_sound ... ok
+test result: ok. 6043 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.61s
+
+== gate 2: ABI freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ fe206e9961b3): no surface drift (1 new marker(s) recorded)
+PASS: no manifest-touching commits since latest gated manifest commit fe206e9961b3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 3: cargo checks ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s)  (default)
+$ ... --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ ... --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ ... --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+$ cargo check -p veridian-shared / shell / userland_rt / assistant / registry / bootcheck
+    Finished `dev` profile [unoptimized + debuginfo] target(s)  — all 6 PASS
+$ cargo check -p init
+    error: this file contains an unclosed delimiter --> init/src/spawn_door.rs:1275:3
+     |                                                                                  - unclosed delimiter
+    ...
+    1275 | }
+         |  ^
+    error: could not compile `init` (bin "init") due to 1 previous error
+    FAIL — R-RL-1 (the filed critical; lane tip 84569c82 and merge-base
+    ff205c3d both balance — only merge commit 807036ff's splice is
+    malformed; bake commits fe206e99/c6e1dec3 did not repair it)
+
+== gate 4: crate tests from /tmp (same env) ==
+$ cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+$ cargo test --manifest-path crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+$ cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
