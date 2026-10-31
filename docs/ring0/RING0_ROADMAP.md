@@ -1,0 +1,329 @@
+# Ring 0 roadmap
+> Escopo: baseline documental R0.0 do checkout auditado. Evidencia: codigo, feature gates, testes, scripts, logs e commits atuais. Limitacoes e decisoes pendentes sao explicitas neste documento. Atualizar quando a responsabilidade privilegiada, a evidencia ou o contrato referido mudar.
+
+## Objetivo
+
+Organizar a evolução para Kernel 1.0 por tracks paralelos e gates de convergência.
+
+## Estado e âmbito
+
+**Scaffold de roadmap.** Não autoriza implementação. Cada fase exige evidência e preservação de boundaries em RING0_CHARTER.md.
+
+| Fase | Objetivo e artefactos | Blockers / saída | Proibido antes da saída |
+| --- | --- | --- | --- |
+| R0.0 | Baseline e 12 documentos | Inventário/invariantes auditados | Implementação R0.x |
+| R0.1 | Contrato e threat model | IDs, owners e revisão | Congelar ABI |
+| R0.2 | Plataforma x86-64 genérica | MADT/topologia/timers | Prometer hardware global |
+| R0.3 | Estabilizar AMD SVM/NPT | run atual, init ou limite explícito | Declarar maturidade sem evidência |
+| R0.4 | Paridade Intel VMX/EPT | hardware Intel evidence | Claims de paridade |
+| R0.5 | Interface virtualização comum | VM/vCPU/memory ABI | VMM Ring 3 amplo |
+| R0.6 | AMD-Vi | maps, faults, recovery | Passthrough |
+| R0.7 | Intel VT-d | mesmos gates + hardware | Passthrough |
+| R0.8 | Driver domains/VMM Ring 3 | ownership e ABI | Device models kernel |
+| R0.9 | Caps/IPC/MM audit | invariantes/testes | ABI freeze |
+| R0.10 | SMP/concurrency hardening | stress/ack/lifecycle | Escalar CPU support |
+| R0.11 | Security hardening | threat tests/fuzz plan | Tier 1 claims |
+| R0.12 | ABI freeze | compat policy/review | Mudanças wire ad hoc |
+| R0.13 | Matriz multiplataforma | Intel/AMD regressions | Kernel 1.0 |
+| R0.14 | Kernel 1.0 | todos os gates | crescimento do TCB |
+
+## Tracks paralelos
+
+- Track A: Platform.
+- Track B: Virtualization.
+- Track C: Capabilities/IPC/SMP invariants.
+- Track D: IOMMU/device ownership.
+- Track E: Ring 3 ABI/services.
+- Track F: Validation.
+
+Convergências: C+E antes de ABI freeze; A+D antes de passthrough; B+E antes de VMM Ring 3; todos antes de R0.14.
+
+## Próxima fase recomendada
+
+R0.1A — Formalização e testes dos invariantes de capabilities, IPC, scheduler e TLB.
+
+## Limitações, decisões pendentes e atualização
+
+SVM, VMX, plataforma e IOMMU avançam em paralelo; não impor sequência linear falsa. Atualizar gates por evidência real e não iniciar passthrough, active IOMMU ou freeze ABI sem critérios de saída.
+
+## R0.1A completion evidence and next task
+
+The R0.1A host harness passed fourteen deterministic tests on 2026-07-11.
+Kernel debug/release plus `bringup-self-tests`, VMX, SVM, and IOMMU feature
+builds compiled for `x86_64-unknown-none`. This establishes finite policy
+coverage, not runtime proof of SMP or APIC behavior; those remain explicit
+R0.1B/R0.10 gates.
+
+## R0.1B evidence and successor gate
+
+R0.1B added finite real-module CSpace/CDT transaction coverage and compiled
+kernel self-tests for registry-backed endpoint/notification index reuse. A
+temporary-artifact QEMU run reached both its IPC marker and the CNode dispatcher
+marker. It does not establish usercopy-backed cap transfer or SMP/TLB behaviour.
+The next focused gate is a runtime syscall transfer test with explicit serial
+markers; SMP migration and TLB acknowledgements remain separate R0.10 work.
+
+## R0.1B.3 successor gate
+
+The focused runtime syscall-transfer gate passed in a disposable QEMU checkout:
+Ring 3 words, capability transfer, usercopy rejection, seven transactional
+fault points, and no partial receiver wakeup emitted their dedicated markers.
+The next critical-path phase is R0.1C, covering SMP concurrency, wakeups, and
+migration under separately defined entry and exit criteria. It must not expand
+the VM/device ABI scope.
+
+`SYS_CALL`/`SYS_REPLY_RECV` word-transfer parity is a separate ABI-design gate:
+their current argument allocation does not provide the `SYS_SEND` extra-word
+pointer. It must not be inferred from the R0.1B.3 SEND/RECV evidence.
+
+## R0.1C: SMP concurrency, wakeups, and migration
+
+**Entry criteria.** R0.1B.3 runtime IPC evidence is recorded; the Git and
+`Cargo.lock` baseline is recorded before the phase; and no public ABI, VMM, or
+TLB-shootdown acknowledgement work is included.
+
+**Exit criteria.** For each remote wakeup or runnable-thread migration, the
+scheduler must either admit the thread to its intended destination or retain a
+single runnable source placement. A full remote mailbox or a contended TCB
+must not silently lose a thread. Wakeup remains exactly-once and must not make
+a thread runnable on two CPUs. Deterministic host regressions, kernel debug and
+release builds, and a temporary `-smp 4` QEMU runtime marker must cover the
+affected path. TLB invalidation acknowledgements remain R0.1D.
+
+**Out of scope.** New syscall ABI, `SharedFrame`, VMM mapping policy, VMX/SVM,
+IOMMU, device work, and `SYS_CALL`/`SYS_REPLY_RECV` expansion.
+
+**R0.1C.1 evidence (complete).** The mailbox contract and static inventory are
+recorded in `R0_1C_1_MPMC_MAILBOX_CONTRACT.md`. The host harness uses the public
+`heapless::mpmc::Q8` API with unique ID/sequence/checksum messages: exact
+capacity, full/empty, wraparound, deterministic interleavings and true host
+2P/2C delivery pass without loss or duplication. A disposable feature-gated
+`-smp 4` QEMU boot emitted all R0.1C.1 saturation markers and no `#UD`.
+
+**Scope boundary.** The runtime smoke proves a feature-gated AP3-to-BSP queue
+delivery and the existing AP3 PULL_TASK IPI wakeup, but not contended-TCB
+handling or a successful TCB migration. The former duplicate-live-TCB hook
+remains removed. R0.1C is still open: R0.1C.2 must exercise legitimate
+scheduler-owned TCBs and explicit cross-CPU wakeup acknowledgements before
+R0.1D can begin.
+
+**Historical recommendation.** R0.1C.2 was the required wakeup and migration
+gate. Its completion evidence is recorded below; R0.1D remains unstarted.
+
+**R0.1C.2 evidence (complete, 2026-07-13).** Three loader-created Ring 3
+TCBs exercised a real notification wakeup, duplicate wakeup containment, both
+migration directions, two opposite-direction messages, and a bounded timeout
+rollback. Three temporary `-smp 4` QEMU boots emitted all seven R0.1C.2
+markers without `#PF`, `#UD`, or panic. The host harness has 38 tests,
+including R0.1C.2 ownership and timeout regressions. No public ABI, VMM, TLB,
+VMX, SVM, or IOMMU contract changed.
+
+**Current recommended phase.** R0.1D: TLB shootdown with acknowledgments. Do
+not start it as part of this closeout.
+
+## R0.1D: TLB shootdown acknowledgment and reclaim (complete bounded contract)
+
+The implementation serializes producers, publishes a full request before
+vector 251, requires ACK-mask equality for the fixed online CPU set, and
+refuses VMM reclaim after timeout. Three isolated `-smp 4` fixtures passed
+local, BSP/AP3, stale-translation, duplicate/stale-IPI, concurrent-unmap and
+post-ACK-reclaim markers; `tools/verify-r01d-log.ps1` checks that evidence with
+the separate terminal timeout boot that withholds AP3. Do not infer PCID,
+INVPCID, ASIDs, hotplug or page-table destruction from this bounded completion.
+
+## R0.1E: base-boot stabilization and TCB fault diagnosis (complete)
+
+R0.1E associates `RIP=0x7005` with the truncated high-half return from
+`CapabilitySpace::alloc_object<TcbObject>` and CR2 with the same kernel-stack
+underflow. It does not alter user mappings, U/S, NX, or the fixture contract.
+The stack has a measured lower bound, the diagnostic walks intended code/stack
+mappings before entry, and fault tracing avoids blocking scheduler locks.
+R0.1D keeps ACK/reclaim semantics but targets the active/pending CR3 union.
+
+Exit evidence is 44 isolated host tests, debug/release R0.1E builds, three
+temporary base boots to LLM and Vision userland, and an isolated R0.1D ACK
+regression. Hardware feature gates are compile evidence only. R0.2 is not started.
+
+## R0.2A: MADT topology shadow
+
+R0.2 begins with safe MADT discovery and deterministic bounded topology only.
+The exit evidence is an isolated host parser suite, normal kernel feature
+builds, and temporary QEMU `-smp 1`, `-smp 2`, and `-smp 4` serial markers
+verified by `tools/verify-r02a-log.ps1`. R0.2B remains blocked unless the
+shadow comparison is `Match` or a documented `CompatibleDifference`; it must
+not infer routing or AP-start policy from R0.2A.
+
+## R0.2A.1: temporal MADT/SMP reconciliation
+
+The post-barrier comparison now proves logical online masks `0x1`, `0x3`, and
+`0xf` for temporary QEMU `-smp 1/2/4`. The previous R0.2A mismatch was an
+observation before AP startup, not a bootstrap failure. R0.2B remains a future
+design phase: it may consume this evidence but must not be implemented here.
+
+## R0.2B: MADT-driven SMP bootstrap (planned, not implemented)
+
+ADR-0003 and `R0_2B_SMP_BOOTSTRAP_PLAN.md` define the proposed 1.0 profile:
+serial xAPIC bootstrap of at most four logical CPUs selected from MADT. The BSP
+is logical 0; only enabled type-0 APs with `apic_id <= 255` are candidates.
+Surplus candidates are capacity-limited, not bootstrap failures; type-9/x2APIC,
+high APIC IDs, hotplug, NUMA, routing and timer changes remain excluded.
+
+Absent/invalid MADT or an ineligible BSP selects BSP-only without returning to
+legacy fixed targets. Once INIT/SIPI has been sent to a selected AP, timeout or
+identity/epoch mismatch is terminal in this profile; degraded post-SIPI
+continuation is not authorised. Implementation remains blocked on a complete
+`LogicalCpuId` migration, an epoch-bound serial trampoline protocol, a
+non-truncated CR3 contract and documented pre-interrupt timing.
+
+## R0.2B-T: host models and tests (complete)
+
+The pure `smp_bootstrap_model` and 23 deterministic `r02b_*` host tests now
+cover MADT-driven selection, dense logical IDs, APIC mapping, state/epoch/ACK,
+resource ownership, fallback/terminal boundaries, scheduler/TLB/ICR policies,
+address validation and the pre-IF deadline contract. They are not wired to
+`boot_aps` or runtime subsystems. The deadline recommendation is conditional:
+evaluate invariant TSC only after CPUID and calibration evidence; fixed spin
+loops are rejected. The next permitted phase is **R0.2B-I.1 — LogicalCpuId and
+frozen-topology integration**; it must separately preserve this model contract.
+
+## Deferred phase: Shared-memory ABI and lifecycle
+
+R0.1B.4 is not complete and is not an implementation phase under the current
+contract. `SharedFrame` is deferred to a future dedicated shared-memory ABI and
+lifecycle phase. That phase must first define legitimate public creation,
+authority, mapping and unmap lifecycle, ownership, VMM-side rollback, and the
+relationship between capability revocation and already-installed mappings.
+
+Until then, IPC has no authority to create a mapping, select a virtual address,
+or modify an address space for `SharedFrame`. ADR-0002 records the provisional
+capability-only transfer rule and the missing decisions. No `Frame` to
+`SharedFrame` conversion, new right, syscall, or handle type is authorized by
+this roadmap update.
+
+## R0.2B-I.1: frozen logical-topology integration (CLOSED in the modern MADT/SMP path)
+
+Feature `r02b-i1-logical-topology` freezes the bounded selected identity map
+before `boot_aps`, validates AP identity at Rust entry, and moves scheduler and
+TLB IPI boundaries to `LogicalCpuId`. It is closed as part of the modern
+MADT/SMP path and its accepted I.3A-F evidence. The exact historical I.1
+runtime profile remains validation-only under I.LD.2: its poll budget is not a
+production temporal proof and may be classified
+`VALIDATION-ENVIRONMENT-LIMITATION` after legal AP progress.
+
+## R0.2B-I.2: serial bootstrap slot (CLOSED in the modern serial bootstrap path)
+
+Feature `r02b-i2-bootstrap-slot` replaces the global AP-ready handshake with
+a versioned payload and monotonic attempt state. It is closed in the modern
+serial bootstrap path through the accepted I.3A-F state, epoch, and terminal
+deadline evidence. The exact historical I.2 runtime profile remains
+validation-only under I.LD.2; it must not be silently composed with I.3A-F and
+its poll timeout is not a production gate.
+
+## R0.2B-I.3A: pre-IF architectural deadlines (CLOSED via I.3A-F on this backend)
+
+The deadline state machine, pre-INIT BSP-only rejection, and post-INIT
+terminal policy are closed on this WSL/KVM backend through the calibrated
+invariant-TSC provider in I.3A-F. The isolated CPUID-only profile remains
+**BLOCKED-EXTERNAL** here: Hyper-V exposes invariant TSC with
+`-cpu host,migratable=off`, but omits CPUID 0x15/0x16. That limitation is a
+backend capability gap, not a failure of the closed I.3A-F path. The retained
+evidence is `R0_2B_I3A_KVM_EXTERNAL_VALIDATION.md`.
+
+Current production revalidation found a separate post-INIT reliability problem
+at `PerCpuInitialized`; it is owned by I.3A-R and does not reopen I.3A-F
+frequency-source selection or authorize I.3B.
+
+I.3B is not part of I.3A and remains not authorized.
+
+## R0.2B-I.3A-F.0: HPET prerequisite
+
+Feature `r02b-i3af0-hpet` discovers and validates the ACPI HPET table, freezes
+an immutable descriptor, maps a narrow NX supervisor non-cacheable MMIO window,
+and exposes a read-only calibration source candidate when firmware has already
+enabled the main counter. No TSC calibration, no HPET writes, no PIT, no INIT
+side effects. Contract: `R0_2B_I3AF0_HPET_PREREQUISITE_CONTRACT.md`.
+
+## R0.2B-I.3A-F.0W: ACPI PM Timer watchdog
+
+Feature `r02b-i3af0w-pm-timer` parses FADT, freezes a PM Timer descriptor
+(SystemIO or SystemMemory), and establishes a read-only pre-IF watchdog with
+architectural frequency 3 579 545 Hz and 24/32-bit modular deadlines. Required
+before any F.0E temporary HPET enable. Contract:
+`R0_2B_I3AF0W_PM_TIMER_WATCHDOG_CONTRACT.md`.
+
+## R0.2B-I.3A-F.0E: HPET temporary enable
+
+Feature `r02b-i3af0e-hpet-temp-enable` performs a BSP-only temporary ENABLE_CNF
+transaction under the F.0W PM Timer watchdog, then restores the exact config
+snapshot. No TSC frequency. Contract: `R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_CONTRACT.md`.
+
+## R0.2B-I.3A-F: HPET calibration of invariant TSC (CLOSED)
+
+Feature `r02b-i3af-hpet-tsc-calibration` measures invariant-TSC frequency against
+a temporary HPET enable (F.0E) when CPUID 0x15/0x16 are absent. Final clock remains
+`BootstrapClock::InvariantTsc`. The accepted close-out is host 167/167, synthetic
+verifier 14/14, three KVM Success runs each at `-smp 1/2/4`, nine pre-INIT
+faults, three I.3A post-INIT faults, and the specified R0.1C.2/R0.1D/R0.1E
+regressions. Contract: `R0_2B_I3AF_HPET_TSC_CALIBRATION_CONTRACT.md`.
+
+## R0.2B-I.LD: legacy bootstrap deadline disposition (ARCHITECTURE CLOSED; no runtime implementation)
+
+The exact historical I.2/I.1/A.1 profiles retain their bounded
+`LegacyBootstrapDeadline(100_000)` poll protocol. Its budget is not physical
+time and cannot distinguish a stopped AP from a delayed vCPU on WSL/KVM. The
+rejected corrective must not be revived by adding I/O delay, fixed counts, or a
+clock to an exact legacy profile. Decision **C** is recorded in
+`R0_2B_ILD_LEGACY_RUNTIME_POLICY_HANDOFF.md`: historical exact-profile runs are
+validation-only and are not a production gate for the modern I.3A-F path.
+
+## R0.2B-I.LC: A.1 selected-target cardinality corrective (CLOSED)
+
+The exact R0.2A.1 profile derives AP boot targets from the immutable
+`r02a1_configure` selected-mask/APIC snapshot (bit test over logical IDs, never
+`count_ones()` as a range). `-smp 1` yields zero AP attempts; `-smp 2` only
+logical 1; `-smp 4` logicals 1–3. Contract:
+`R0_2B_ILC_A1_SELECTED_TARGET_CARDINALITY_CONTRACT.md`. Handoff:
+`R0_2B_ILC_A1_SELECTED_TARGET_CARDINALITY_HANDOFF.md`.
+
+Formal status:
+
+```text
+R0.2B-I.LC implementation: CLOSED
+A.1 selected-target cardinality: CLOSED
+A.1 exact historical smp=4 runtime: VALIDATION-ENVIRONMENT-LIMITATION under
+I.LD.2; not a production blocker
+```
+
+## R0.2B-I.3A-R: post-INIT architectural deadline reliability corrective (REJECTED)
+
+I.3A-R (`4cd4569`, `0e85ec0`) is rejected negative evidence. It is not a
+functional base. Superseded by I.3A-R2.
+
+## R0.2B-I.3A-R2: linearizable post-INIT admission and terminalization (IN PROGRESS)
+
+Packed epoch|state|cause CAS authority, direct terminal CAS, Online ==
+OnlineCommitted with bounded A.1/TLB helping. Handoff:
+`R0_2B_I3AR2_LINEARIZABLE_POST_INIT_ADMISSION_HANDOFF.md`. Contract:
+`R0_2B_I3AR2_LINEARIZABLE_POST_INIT_ADMISSION_CONTRACT.md`.
+
+Formal state:
+
+```text
+R0.2B-I.3A-R:  REJECTED
+R0.2B-I.3A-R2: IN PROGRESS
+R0.2B-I.3A-F:  IMPLEMENTED — formal close-out pending
+R0.2B-I.3A:    NOT CLOSED
+R0.2B-I.3B:    NOT STARTED / blocked
+```
+
+## R0.2B-I.3B (NOT STARTED / not authorized)
+
+I.3B must not start until I.3A-R2 closes (or a successor authority phase) and
+the remaining production regression gate is explicitly reviewed. I.LD exact
+historical polling is not itself a production blocker under the approved
+validation-only policy; it remains separately recorded and must not be hidden
+by composing I.3A-F into a legacy feature set.
+
+The dense `legacy_boot_cpu_count` list is intentional I.1 compatibility debt
+and the central implementation objective of I.3B, not a pre-I.3B blocker. This
+remains distinct from I.LD historical validation limitations.
