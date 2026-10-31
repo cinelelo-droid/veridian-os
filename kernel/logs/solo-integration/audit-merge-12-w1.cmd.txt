@@ -1,0 +1,119 @@
+TIMESTAMP: 2026-10-01T09:10:00Z
+BASE: 1f2194da0 (origin/wave1/integration tip; audit/merge-12 branched here)
+BRANCH: audit/merge-12 (wave1 line; artifacts w1-suffixed vs parion audit-merge-12)
+VERDICT: 0c/0M/2m/1n
+WINDOW: f643e7bab..1f2194da0 first-parent -- 4 merges (eca571290,
+  02672b72b, e169cca0f, 1f2194da0) + 1 janitorial heal (9e67f5425)
+SCOPE: docs/audits/AUDIT-MERGE-12-W1.md +
+  kernel/tests/r01a-host/src/r_audit_merge12_w1.rs + lib.rs admits
+  (MODS/ROWS sorted inserts + END decl, Re-aim (audit-merge-12-w1) x3)
+  + TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-12-w1 |)
+  + docs/tracku/AUDIT_MERGE_12.md + this sidecar. Zero bytes to
+  kernel/src, shared/, vmm_smoke, init/.
+
+GATES:
+
+# Gate 1 -- serial suite (r01a-host --lib)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-audit-merge-12 \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os-audit-merge-12/kernel/tests/r01a-host/Cargo.toml \
+#     --lib
+#
+# test result (first pass, pre-sidecar): FAILED. 8109 passed;
+#   227 failed; 19 ignored; 0 measured; 0 filtered out
+#
+# Own-pin verdicts (first pass):
+#   test r_audit_merge12_w1::tests::merge_survival_table ... ok
+#   test r_audit_merge12_w1::tests::window_lanes_admitted ... ok
+#   test r_audit_merge12_w1::tests::merge_unions_verified ... ok
+#   test r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm ... FAILED
+#     (EXPECTED-RED: asserts the healed state -- exactly one
+#     "init/src/loader.rs" => census arm; live count is 2, the
+#     committed duplicate. Flips green on the corr-class heal.)
+#   test r_audit_merge12_w1::tests::lane_bookkeeping ... FAILED
+#     (transient: sidecar not yet written at first pass; green on
+#     the confirmation pass below)
+#
+# CONFIRMATION (post-sidecar, own pins only):
+#
+#   ... same invocation, filter r_audit_merge12_w1 -- --test-threads=1
+#
+#   test r_audit_merge12_w1::tests::lane_bookkeeping ... ok
+#   test r_audit_merge12_w1::tests::merge_survival_table ... ok
+#   test r_audit_merge12_w1::tests::merge_unions_verified ... ok
+#   test r_audit_merge12_w1::tests::window_lanes_admitted ... ok
+#   test r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm ... FAILED
+#     (EXPECTED-RED -- left: 2, right: 1; the committed duplicate)
+#
+#   test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured;
+#   8350 filtered out; finished in 0.43s
+
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#
+#   PASS: all 67 manifest-touching transition(s) since latest gated
+#   manifest commit 3bb2feb4a4e3 are amendment-covered
+#   PASS: frozen surface identical to committed manifest (regen
+#   provenance verified)
+
+# Gate 3 -- cargo check
+#
+#   cargo check -p veridian-kernel
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.25s
+#   (550 warnings: pre-existing dead-code/unused baseline; zero errors)
+
+# Gate 4 -- rustfmt on own pin file
+#
+#   rustfmt +nightly-2026-09-02 --check --edition 2021 \
+#     kernel/tests/r01a-host/src/r_audit_merge12_w1.rs
+#   (clean -- no diff)
+
+EXPECTED-RED (pre-existing drift, classified not chased):
+
+  - r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm --
+    this lane's defect pin for F-AM12-1; asserts the healed state.
+    Green when the dead 4_865 arm is deleted (corr-class owns).
+  - r_audit_merge10 users census: pin 108 vs live 111 (+1 this lane's
+    pin file joins the central table as usual; +2 in-window lanes).
+  - r_audit_merge11_w1 TRACK-U rows pin: 576 vs live 582 (+3
+    guest-oom-fuse rows and +3 virtio-rng rows and +1 this lane).
+  - r26_2/r29_5 stage_span tuple cell: (3888, 3970) stale vs the
+    string pin's fused truth 3971 (rng union demand 83 re-aimed the
+    string arm only; the tuple cell stayed at union-2's 3970).
+  - r_audit_merge11/merge_unions_verified and ~220 other failures in
+    the 227-failure total: the standing expected-red drift surface
+    documented by predecessors (stale census literals, healed-defect
+    pins, integrator-owned re-aim debt). No new failure classes were
+    introduced by this lane: own pins 4x green + 1 expected-red +
+    lane_bookkeeping green at confirmation.
+
+FINDINGS CLOSED:
+
+  - F-AM12-1 (m): 1f2194da0 committed a duplicate
+    "init/src/loader.rs" => arm in expected_count (committed-tree
+    :13005 P1 4_874 wins correct; :13006 P2 4_865 dead -- warn-level
+    unreachable_patterns only). UNHEALED at window end; corr-class
+    owns the one-line deletion. Defect pin:
+    defect_am12_1_dup_loader_arm (expected-red).
+  - F-AM12-2 (m): inherited F-AM11-1 committed-marker leak healed
+    in-window -- heal-id 9e67f5425 (janitorial, -2/+0, union content
+    retained). Clean pair, listed minor per protocol.
+  - n-AM12-1 (n): screened classes + inherited duplicates +
+    post-fuse census drift -- see audit doc sec. Findings.
+
+Method evidence: first-parent census over all 4 merges + 1 janitorial
+  of f643e7bab..1f2194da0 (added-line survival, file-drop census,
+  uncontested-fidelity diff, resolve-to-one-side census, committed
+  conflict-marker scan across every commit's result tree at
+  line-start <<<<<<< / >>>>>>> / ||||||| / ======= -- false positives
+  screened: carrier-log memblock ||||||| lines incl. the new
+  w13-virtio-rng log, binary fuzz corpus blobs b707ff58/6f9e82a3,
+  ABI-FREEZE pinned ||||||| ee1cbf3a), and git merge-file --diff3
+  re-derivation of every contested file (2 at eca571290 + 13 at
+  1f2194da0; .gitignore + linux_leg auto-identical, TRACK-U 6 END
+  rows + lib.rs 6 decls union-verified once each, stage_span
+  3888+83=3971 consistent, loader recount 4_874 live-true, 9 pin
+  census cells re-derived at fused truth).

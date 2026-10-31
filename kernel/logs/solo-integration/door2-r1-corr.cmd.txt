@@ -1,0 +1,19 @@
+TIMESTAMP: 2026-09-27T15:42Z
+BASE: 9f41da74 (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/door2-r1
+VERDICT: F-R-DOOR2-REV1-1 closed to the reachable bound — REGISTER's optional words[5] (length>=6) declares the row's resolve scope (REGISTER_SCOPE_BOOT_CLASS); the OP_LOOKUP mint is gated on the kernel-written endpoint badge (!boot_class_only || out.badge == 0 → NOT_FOUND, no scope oracle). Caller-class authentication, not caller-asserted. Residual recorded verbatim: boot-class-wide, not tid-pinned — per-name allowlist needs a tid→name binding no in-band mechanism reaches (Wave C). R-DOOR2-REV1-2 closed (kernel-written sender_tid sentinel splits non-delivery from refusals; nondeliveries bounded separately). R-DOOR2-REV1-3 closed (frame_unmap precedes the accept-leg revoke). R-DOOR2-REV1-4/-5 documented residuals (kernel copyout-after-commit orphans; silence parity with the old one-shot).
+GATES:
+1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+   test result: ok. 5913 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.36s
+2. bash tools/check-abi-freeze.sh
+   PASS (bound proof @ 65bf596658ce) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+   PASS: no manifest-touching commits since latest gated manifest commit 65bf596658ce — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen provenance verified)
+3. cargo check -p veridian-kernel --target x86_64-unknown-none (default/virtio/bringup-self-tests/iommu-program)
+   all four: Finished `dev` profile [unoptimized + debuginfo] target(s) — 0 errors
+   cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck --target x86_64-unknown-none
+   Finished `dev` profile — 0 errors
+4. crate tests from /tmp (RUST_MIN_STACK=16777216)
+   veridian-vfs-core: test result: ok. 1 passed; 0 failed
+   microtensor-core: test result: ok. 0 passed; 0 failed
+   microtensor-kv-cache: test result: ok. 0 passed; 0 failed

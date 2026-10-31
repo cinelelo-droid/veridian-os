@@ -1,0 +1,36 @@
+timestamp_start=2026-09-22T13:53:10+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=
+registry=1
+smp=1
+timeout_s=240
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+initramfs=registry.elf+assistant.elf (all other DRIVER_DOMAINS specs absent → skipped)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 13:53:10 up 26 min,  0 users,  load average: 0.90, 0.41, 0.17
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/solo-integration/ai-g-corr-run/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/solo-integration/ai-g-corr-run/ovmf/OVMF_VARS-g3.fd -display none
+note=TCG emulated-evidence for the G3 ASSIST wire contract + skeleton domain lane (claims-free spawn + register + stub-model serve); not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[loader] Spawning driver domain 'assistant.elf@374 -> [ASSIST] alive@439
+iter1_order_pair_ok=[init] Found and spawning 'registry.elf' (Naming Server)@348 -> [ASSIST] ASSIST_REGISTERED name=assistant@835
+iter1_order_pairs=all_honored
+iter1_detail_found=[loader] domain service 'assistant' plumbed
+iter1_detail_missing=[ASSIST] ASSIST_MODEL cfg=
+iter1_detail_found=[ASSIST] generated emitted=
+iter1_detail_found=[ASSIST] door loop live
+iter1_detail_found=[ASSIST] session open sid=
+iter1_detail_missing=[ASSIST] evict sid=
+iter1_claim_delivered_count=0
+iter1_domain_spawned_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=1d7a3462b49035659c65af51bc541c19e96c11ec173c35467b3e83fc548901fb
+timestamp_end=2026-09-22T13:57:11+00:00
+exit_status=0

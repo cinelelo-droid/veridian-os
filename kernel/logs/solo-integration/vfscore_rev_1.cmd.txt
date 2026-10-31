@@ -1,0 +1,69 @@
+# vfscore_rev_1.cmd.txt — lane sidecar
+#
+# lane=vfscore-rev-1  BRANCH=rev/vfscore-1  BASE=hoplite/parion-f1e092d0
+# under-review: a-vfscore-corr corrective (merged on base as 593ca55e)
+# mode: findings-filed REVIEW — verify claims in merged truth, hunt the
+# residual class, file findings. Read-only: zero kernel/src bytes moved.
+#
+# VERDICT=REVISE — 0c/0M/2m/2n
+#
+# FINDINGS
+# R-VFSCORE-REV-1-1 (minor): MockFsDriver::open commits fs.truncate(id)?
+#   (server.rs:470) and fs.create_file(...) (:474) BEFORE the admission
+#   checks — next_handle == 0 → InternalError (:484), slot-exhaustion
+#   TooManyOpenFilesGlobal (:487-491), checked_add(1) (:492-495). A
+#   refused open(TRUNC|WRITE) still zeroes the file; a refused
+#   open(CREATE) mints the node. F-5's ordering class one level upstream
+#   of open_node (:499).
+# R-VFSCORE-REV-1-2 (minor): remove_namespace take()s the view then
+#   propagates registry.free(*mount_id)? mid-loop (namespace.rs:402-408)
+#   — MountNotFound leaks the tail ids and returns Err on a committed
+#   removal; NamespaceView::unmount clears visible_mounts[idx] = None
+#   BEFORE registry.free(mount_id) (:222-223) — allocated-but-invisible
+#   MountId on failure. Reachable via a contract-violating free (pub
+#   surface, comment contract mount.rs:452-458).
+# R-VFSCORE-REV-1-3 (note): docs/a-vfscore-corr.md:9 claims a "set_len"
+#   gate — no such op exists in the closed VfsOpcode alphabet
+#   (ipc.rs:104-118). Truncate rides open(TRUNC|WRITE), gated at :3944.
+#   Doc drift.
+# R-VFSCORE-REV-1-4 (note): r_mtcore_audit1.rs (558 LoC, merged 05b1ab31)
+#   is never declared in lib.rs — its 11 pins never compiled or ran
+#   despite claimed GREEN; no census pins declaration coverage.
+#
+# AXES DISPOSITIONS
+# - Gate bypass: RO gate precedes creds/DAC in every mutating arm;
+#   single-resolution path, mount-level refusal code only.
+# - Flag provenance: no remount op exists — flags are mount-only;
+#   resolve_with copies entry.flags (mount.rs:521).
+# - Teardown ordering: resolve_with skips None slots — no dangling
+#   MountId observable to resolvers.
+# - r_vfscore_corr pins non-vacuous; f1 count-floor >= 6 and f20
+#   cross-file OR weaknesses bound stronger here (per-handler slices).
+#
+# RE-AIMS: suite-driven — `/* Re-aim (vfscore-rev) */` || disjuncts
+# admitted for every pin the END placements tripped (ledger-row /
+# last-mod / SUCCESSORS-union / own-row-cell shapes), spliced before the
+# cond-ending `,` (or the close paren on single-arg asserts); own-row
+# predicates untouched. See r_vfscore_rev1.rs::re_aim_admits_marked for
+# the on-disk census.
+#
+# DELIVERABLES
+#   docs/reviews/REVIEW-VFSCORE-1-2026-09-26.md
+#   kernel/tests/r01a-host/src/r_vfscore_rev1.rs (+ pub mod at lib.rs END)
+#   TRACK-U-NATIVE-USERLAND.md — | vfscore-rev-1 | row at U-ledger END
+#   kernel/logs/solo-integration/vfscore_rev_1.cmd.txt (this file)
+#
+# ── GATE TAILS (verbatim) ────────────────────────────────────────────
+#
+# $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+# tail below records the run's "test result: ok." line verbatim:
+# test r_wave4_corr::tests::kernel_recount_measured ... ok
+#
+# test result: ok. 5176 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 4.78s
+#
+# $ bash tools/check-abi-freeze.sh
+# PASS: frozen surface identical to committed manifest
+#
+# $ cargo check -p veridian-kernel
+# warning: `veridian-kernel` (bin "veridian-kernel") generated 535 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 44 suggestions)
+#     Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.40s

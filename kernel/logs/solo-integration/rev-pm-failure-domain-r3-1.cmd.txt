@@ -1,0 +1,87 @@
+TIMESTAMP: 2026-09-28T01:58:13Z
+BASE: de5264f2 (origin/hoplite/parion-f1e092d0)
+BRANCH: rev/pm-failure-domain-r3-1
+VERDICT: SOUND — 0c/0M/0m/2n. Hostile re-review of merged
+corr/pm-failure-domain-r3 (squash 3f990236): the presence-proven
+verdict holds under all six attack angles. (1) Dead-but-not-erased
+incarnations cannot resolve: bound_tcb_thread_idx reads bound_thread()
+only (the dead_thread breadcrumb is never consulted) and revalidates
+the generation on the live slot; slot-1060's ALL-rights mint carries
+READ (the call's gate) and REVOKE (isolation); the call refuses the
+one present-but-snapshot-less class — committed EXITED — which is
+irrevocable, so the refuse is honest-permanent. (2) Convergence:
+mark-in-flight → snapshot resolves → TRANSIENT-MARK re-poll; restore →
+probe rebinds; commit → sweep dead-binds → PERMANENT. No interleaving
+leaves a live pm PERMANENT or a dead pm TRANSIENT: entry.tcb.dying has
+exactly two writers, the exit stamp precedes *thread=None in one hold,
+the sweep runs post-erase, the fault snapshot is stamped before every
+park arm, and all snapshot clearers sit inside the !dying-gated
+fault-reply dispatch. The watch's ungated delete landing mid-mark and
+the erase-committed-but-MAX edge both degrade to the honest permanent
+leg. (3) The arm enforces identical caller_root-vs-target_root +
+REVOKE isolation as BIND/DELETE. (4) All three retry classes counted
+under PM_REFUSAL_PRINT_BUDGET with suppression arms; permanent prints
+once under the latch. (5) Defect pins flip on the pre-merge tree.
+(6) Census live: 1063 probe before build_delegation_pack; 1064 in no
+init source outside the survey; 1065..1129 surveyed-vacant-not-taken;
+tmpfs 1130+. n-R-PFD-R3-1: the oracle is presence∧snapshot-bearing,
+not pure presence — latent seam for a future revocable
+present+dying+snapshot-less class. n-R-PFD-R3-2: the shared counter
+makes the suppression marker a global first-crossing, not "one each".
+GATES:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+(pre-pin-fix run: 6366 passed, 1 failed — dead_but_not_erased_never_resolves
+mis-pinned the (idx,gen)-exact sweep's identifier names; re-derived to
+`Some((expected_idx, expected_generation))`, re-run below)
+test result: ok. 6367 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 5.73s
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 7365f223f5b1 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.38s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+
+$ cargo check -p veridian-shared --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+
+$ cargo check -p shell --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.03s
+
+$ cargo check -p userland_rt --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+
+$ cargo check -p assistant --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.02s
+
+$ cargo check -p init --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s
+
+$ cargo check -p registry --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+
+$ cargo check -p bootcheck --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s
+
+$ cd /tmp && cargo test --manifest-path <wt>/crates/veridian-vfs-core/Cargo.toml
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+$ cd /tmp && cargo test --manifest-path <wt>/crates/microtensor-core/Cargo.toml
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+$ cd /tmp && cargo test --manifest-path <wt>/crates/microtensor-kv-cache/Cargo.toml
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

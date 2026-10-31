@@ -1,0 +1,106 @@
+TIMESTAMP: 2026-10-01T20Z (UTC)
+RUNNER:    devin session devin-38a1835131fa48158a7b2d53056e6e63
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ 220ecf982 (impl PR #189 head
+           06cabe88e; tip already an ancestor -- fuse no-op)
+BRANCH:    rev/w15-init-runs (impl head 06cabe88e; this lane adds
+           review files only)
+COMMITS:   this lane adds: docs/reviews/REVIEW_W15_INIT_RUNS.md,
+           kernel/tests/r01a-host/src/r_rev_w15_init_runs.rs,
+           kernel/logs/solo-integration/rev-w15-init-runs.cmd.txt;
+           lib.rs END decl + sorted MODS/ROWS admits;
+           TRACK-U END row | w15-init-runs-rev | (602 -> 603).
+           Zero kernel/src + shared/ + vmm_smoke bytes; read-only on
+           production + lane files.
+VERDICT:   REVISE - 0c/0M/2m/3n (F-W15IR-REV-1..5)
+SCOPE:     hostile, read-only; every PR-189 claim re-derived from
+           committed artifacts: the leg census arms + arithmetic
+           closure on the committed log, the userspace evidence +
+           banner silence, the rodata=off route-around and the
+           guest's own confirmation line, the committed #DF dump's
+           self-consistency (and the docs' stale quotes of it),
+           the cpio/ELF geometry re-parsed live (band vs extent),
+           the runner script record block, loader stage_span +
+           demand recount (81 PT_LOAD pages re-measured on a fresh
+           runner-RUSTFLAGS release build), the merge-base diff for
+           zero production bytes, the tip's union-merge residue
+           verified AT 220ecf982, and census-literal drift classes.
+
+EVIDENCE   kernel/logs/w15-init-runs/carrier-release.host-smp1-m768.log
+           committed (201,881 lines, sha256
+           990fb4839e0fb046f9b3328538d6ca07e9c147dd7c1aa5806100644aebef11f2
+           pairs iter1_log_sha256 in the record); `Run /init as
+           init process` :160368; `w15 userspace: rip=0x402f02
+           @exit=30950` :160384; `Kernel memory protection
+           disabled.` :159927; `Kernel command line:` carries
+           rdinit=/init + rodata=off (x2); #DF dump `RSP:
+           0010:00007ffdcebf8000` + `CR2: 00007ffdcebf7ff8` x2
+           (CR2 = RSP-8, user VA); `w15 pid1 ptregs cs=0x33
+           ip=0x479020 usp=0x7ffdcebf8c18`; `w15 done:
+           kernel_hi=1 user_exits=43 init_exits=43`; `w4 run
+           done: exits=39184`; closure 39184-8192-30950+1=43;
+           banner `VeridianOS Linux guest init reached` 0 hits.
+           vmm_smoke/src/linux_leg.rs (:2978-:3118 the census arms;
+           :3089 `unwrap_or(0)` rip read -- F-4; :3090 boundary
+           latch; :3104 `else if w15_kernel_hi` gate; :3117 band
+           `(0x40_0000..0x4B_6000)` -- F-2; :866-:960
+           `w15_pid1_census` on_cpu printed but the frame walk
+           ungated -- F-5). initramfs.cpio re-parsed live: init
+           mode=0100755 size=817088 ELF64 entry=0x401780 PT_LOAD
+           ends 0x4004e0/0x485f4d/0x4abea0/0x4b7268 -- extent
+           exceeds the band limit by 0x1268 -- F-2. docs quote
+           `0x7ffe65d0a000`/`0x7ffe65d09ff8` (ADR :112/:114/:125,
+           lane doc :149/:150/:157/:160, sidecar :34/:36,
+           TRACK-U row) -- `7ffe65d` 0 hits in the committed log
+           -- F-1. ADR :97-:99 quotes the probe-run park verbatim
+           (state=0x2 sp=0xffffc9000000bd48 seven-frame chain)
+           with no committed probe log -- F-3.
+
+GATES:     cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+           <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+           -- baseline (impl head 06cabe88e, clean): 423 FAILED
+           before this lane's pin file existed, 424 once it was
+           on disk undeclared (r4_every_pin_file_declared_once);
+           both expected-red classes;
+           -- this lane (green+expected-red): 8124 passed / 429
+           FAILED; diff vs the same-tree baseline is exactly the
+           5 defect_*_w15ir_rev* pins (expected-red) + the impl's
+           own evidence_and_bookkeeping (rows 602->603 literal
+           stale) - r4_every_pin_file_declared_once (this lane's
+           END decl closed the undeclared-file redness the
+           baseline carried while the pin file was on disk).
+           bash tools/check-abi-freeze.sh: PASS (bound proof @
+           c6a079d557d3; amendment-backed drift 18 rows / 2
+           markers; frozen surface identical).
+           cargo check -p vmm_smoke --target x86_64-unknown-none:
+           PASS.
+           rustfmt +nightly-2026-09-02 --edition 2021 on
+           r_rev_w15_init_runs.rs: clean.
+           US-ASCII: review doc + pin file + this sidecar clean;
+           TRACK-U row uses the ledger's own title convention.
+
+EXPECTED-RED (classified, not chased):
+           - the ~430-pin census-literal drift class pre-existing
+             at tip (expected_count/users recounts, TRACK-U row
+             literals, loader arms) -- integrator-owned.
+           - this lane's +1 TRACK-U row stales every rows==602 /
+             last-row literal authored before it (impl's own
+             `evidence_and_bookkeeping` carries both -- expected
+             red via the successor_admits hatch for last-row; the
+             602 literal goes red).
+           - `r_w15_init_runs::*` stays green at this head (its
+             successor_admits hatches admit this lane's row/decl).
+           - this file joins no census table -> zero sibling
+             re-aims.
+           - the 5 `defect_*_w15ir_rev*` pins assert the CORRECT
+             state: red now by construction, green only when a
+             corr lane lands the named fix.
+
+TAIL:      test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... FAILED
+           test r_wave_a_c6::tests::init_src_file_set_and_loc_final ... FAILED
+           test result: FAILED. 8124 passed; 429 failed; 19 ignored;
+           0 measured; 0 filtered out; finished in 15.67s
+           (r_rev_w15_init_runs filtered run: 9 passed; the 5
+           defect_*_w15ir_rev* pins failed with their named
+           correct-state messages -- expected-red)

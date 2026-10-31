@@ -1,0 +1,137 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: 81764206 (rev/w5-sharedframe-nested tip; lane head d804984b =
+      feat/w5-sharedframe-nested tip; base d7da8670 =
+      origin/wave1/integration at branch point)
+BRANCH: corr/w5-sharedframe-nested
+VERDICT: CLOSED — rev/w5-sharedframe-nested's REVISE 0c/0M/0m/4n all
+         fixed at source/doc/evidence.
+         F-W5SN-REV-1 (n): R0_14 cluster census re-derived — cap/
+         cell reads 14,840 (the w5 lane applied the whole-lane +57
+         delta where space.rs was the only touched cap/ file, +54)
+         and syscall/ reads 9,784 (mod.rs +1 abi.rs +2 unre-aimed).
+         F-W5SN-REV-2 (n): the lane pin file gains the
+         gmem-death-under-live-parent fixture
+         (bound_gmem_death_under_live_parent_refuses_derive) —
+         cnode.remove lifts the Vm/gmem/vCPU caps, the orphan sweep
+         frees the unreferenced bound gmem under the live W1, and
+         derive refuses GmemNotFound on both the empty-slot and the
+         slot-recycle generation-mismatch arms.
+         F-W5SN-REV-3 (n): src_cptr lookup miss reports
+         CapSpace("shared-frame src cap not found") instead of
+         conflating into GmemNotFound; the coverage fetch re-spelled
+         let-else keeps GmemNotFound the bound-gmem miss class; the
+         lane pin's dead-source assert re-aimed to CapSpace.
+         F-W5SN-REV-4 (n): amendment + lane doc corrected — PROTECT
+         demotes installs/PTEs, never cap.rights; children of a
+         PROTECT'd parent mint at the parent's full cap rights; a
+         rights-narrowing follow-on is named residual.
+SCOPE: kernel/src/cap/space.rs (production — typed source-miss
+       verdict + let-else coverage fetch; same-line edits,
+       LoC-neutral), pins kernel/tests/r01a-host/src/
+       r_corr_w5_sharedframe_nested.rs + r_w5_sharedframe_nested.rs
+       (gmem-death fixture + re-aims), lib.rs END decl + sorted
+       MODS/ROWS, TRACK-U END row (482->483) + impl/rev Evidence
+       cells, docs/ring0/ABI-FREEZE-1.0.md §13 errata row
+       (w5-sharedframe-nested-corr), docs/ring0/decisions/
+       A-D1-6-SHAREDFRAME-NESTED-WINDOWS.md (PROTECT inheritance
+       correction), docs/ring0/R0_14_TCB_STATEMENT.md (cap//syscall/
+       cluster cells), docs/tracku/W5_SHAREDFRAME_NESTED.md
+       (PROTECT correction), docs/tracku/CORR_W5_SHAREDFRAME_NESTED.md,
+       review addendum in docs/reviews/REVIEW_W5_SHAREDFRAME_NESTED.md,
+       this sidecar, sibling lane-head census cells re-aimed in place
+       (Re-aim (corr-w5-sharedframe-nested) markers). ABI drift: one
+       §13 record-class errata row + the A-D1-6 content-hash row —
+       covered by the corr marker.
+
+ENV PROBE:
+  host test harness: R01A_HOST_REPO_ROOT=$HOME/worktrees/corr-w5-nested,
+  RUST_MIN_STACK=16777216, run from /tmp per convention.
+
+FIX SECTIONS:
+  F-W5SN-REV-1: docs/ring0/R0_14_TCB_STATEMENT.md — cap/ cell
+    14,843 -> 14,840, syscall/ cell 9,781 -> 9,784 (corr re-aim
+    comments prepended).
+  F-W5SN-REV-2: r_w5_sharedframe_nested.rs — new pin
+    bound_gmem_death_under_live_parent_refuses_derive driving
+    test_remove_cap + test_set_orphan_work_pending +
+    drain_pending_reclaim_for into the GmemNotFound refusal, plus
+    the slot-recycle generation-mismatch arm; fresh_space resets
+    orphan_work_pending.
+  F-W5SN-REV-3: space.rs sharedframe_derive — src lookup miss
+    .ok_or(VmmError::GmemNotFound) -> .ok_or(VmmError::CapSpace(
+    "shared-frame src cap not found")); coverage fetch ->
+    let Some(gmem) = self.gmem_object(gmem_handle.id) else {
+    return Err(VmmError::GmemNotFound); }; (same-line, LoC-neutral).
+    r_w5_sharedframe_nested.rs — dead-source assert re-aimed
+    GmemNotFound -> CapSpace.
+  F-W5SN-REV-4: A-D1-6-SHAREDFRAME-NESTED-WINDOWS.md +
+    W5_SHAREDFRAME_NESTED.md — PROTECT inheritance claim corrected
+    (cap.rights-only mask; PROTECT demotes installs; children of a
+    PROTECT'd parent mint at full rights; narrowing follow-on
+    residual).
+
+PINS: kernel/tests/r01a-host/src/r_corr_w5_sharedframe_nested.rs —
+  f1_r014_cluster_cells_reaimed,
+  f2_lane_pin_carries_gmem_death_fixture,
+  f2_dead_gmem_under_live_parent_refuses_derive,
+  f3_source_miss_typed_capspace, f4_protect_overclaim_corrected,
+  review_addendum_records_closure, evidence_and_bookkeeping (7
+  tests). Expected-red rev pins all green:
+  defect_n_w5sn_rev1_r014_cluster_census,
+  defect_n_w5sn_rev2_bound_gmem_death_unpinned,
+  defect_n_w5sn_rev3_source_miss_error_class,
+  defect_n_w5sn_rev4_protect_demotion_overclaim. Lane pin re-aims:
+  dead-source verdict CapSpace; TRACK-U census cells 481/482 -> 483.
+
+GATES:
+  host suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=$HOME/worktrees/corr-w5-nested \
+      cargo test --manifest-path \
+      $HOME/worktrees/corr-w5-nested/kernel/tests/r01a-host/Cargo.toml --lib
+  abi freeze:
+    bash tools/check-abi-freeze.sh
+  kernel check:
+    cargo check -p veridian-kernel --target x86_64-unknown-none
+
+CENSUS: TRACK-U `| ` rows 483 (482 + this lane's END row; impl/rev
+  Evidence cells amended in place); kernel/src recount unchanged —
+  line-neutral space.rs edits (153_412); MODS + ROWS sorted inserts +
+  `pub mod r_corr_w5_sharedframe_nested;` at lib.rs END.
+
+MERGE-ORDER DISCLOSURE: expected-red rev pins flipped green by the
+  source/doc/evidence fixes; the batched lane-head `| `-row census
+  cells are re-aimed in place with Re-aim (corr-w5-sharedframe-nested)
+  markers; the integrator's landing order does not change any of
+  these cells — the kernel diff is confined to cap/space.rs
+  line-neutral edits and the only ABI-surface drift is the
+  record-class errata + decision-file hash covered by the corr §13
+  marker.
+
+--- verbatim tails ---
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/worktrees/corr-w5-nested cargo test --manifest-path $HOME/worktrees/corr-w5-nested/kernel/tests/r01a-host/Cargo.toml --lib
+test r_corr_w5_sharedframe_nested::tests::f1_r014_cluster_cells_reaimed ... ok
+test r_corr_w5_sharedframe_nested::tests::f2_lane_pin_carries_gmem_death_fixture ... ok
+test r_corr_w5_sharedframe_nested::tests::f2_dead_gmem_under_live_parent_refuses_derive ... ok
+test r_corr_w5_sharedframe_nested::tests::f3_source_miss_typed_capspace ... ok
+test r_corr_w5_sharedframe_nested::tests::f4_protect_overclaim_corrected ... ok
+test r_corr_w5_sharedframe_nested::tests::review_addendum_records_closure ... ok
+test r_corr_w5_sharedframe_nested::tests::evidence_and_bookkeeping ... ok
+test r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev1_r014_cluster_census ... ok
+test r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev2_bound_gmem_death_unpinned ... ok
+test r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev3_source_miss_error_class ... ok
+test r_rev_w5_sharedframe_nested::tests::defect_n_w5sn_rev4_protect_demotion_overclaim ... ok
+test r_w5_sharedframe_nested::tests::bound_gmem_death_under_live_parent_refuses_derive ... ok
+test r_evid_corr::tests::slicers_terminate_indent_aware ... ok
+
+test result: ok. 7234 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.81s
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ d804984b4374): no surface drift (3 new marker(s) recorded)
+PASS: no manifest-touching commits since latest gated manifest commit d804984b4374 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+warning: `veridian-kernel` (bin "veridian-kernel") generated 545 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 43 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.35s

@@ -1,0 +1,140 @@
+timestamp_start=2026-09-24T01:49:16+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u20.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u20.com1.in, guest TX drained from kernel/logs/solo-integration/u20.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help (edit listed), mounts, ls — the assistant's T20 namespace legs fail closed on foreign tmpfs files, so every tmpfs write below gates on '[ASSIST] serving door=97'; fixtures (write tmp:e0.txt 'first line' 10 B no-newline — the staged tail path; echo legs build tmp:e1.txt = alpha/beta/gamma 17 B 3 lines; many.txt 257 lines ~514 B D1-carried for the over-LINES cap leg); session A on e0 (l, a input-mode + 'second line' + '.', l, w -> 'edit: wrote 23 bytes to tmp:e0.txt', q clean, cat shows both lines); session B on e1 (l, 2 -> '2<tab>beta', = -> 2, $ -> '3<tab>gamma', s/gamma/delta/, 1, a/'alpha2'/., i/'inserted'/., d deletes 'inserted', l -> alpha alpha2 beta delta, p, quit-guard: q -> '?'+ed warn, p clears, q -> warn again, consecutive q exits UNSAVED — cat proves alpha/beta/gamma unchanged); session C (1, s/alpha/omega/, w -> 'edit: wrote 17 bytes to tmp:e1.txt', $, a/'delta2'/. + w -> 'edit: wrote 24 bytes', q clean — cat -> omega/beta/gamma/delta2); session D the 'ed' alias (l, x -> '?'+ed bad, 99 out-of-range -> '?'+ed bad, q clean); refusals verbatim (edit tmp:d2/sub -> 'edit: err not-found' (parent-check arm), edit barefile -> read-path, bare 'edit' -> usage, edit blk:many.txt -> 'edit: too-large' on the 257th line — the over-LINES cap, edit blk:model.gguf -> 'edit: too-large' stat preflight + 'verdict=too-large flen=', edit blk:hello.txt stages 1 then w -> 'edit: err read-only' R-U-4's wire refusal, q! force-quit); session F new-file arm (edit tmp:newf.txt -> 'edit: new file', a/'fresh one'/. + w CREATEs -> 'edit: wrote 10 bytes', cat shows it); cleanup rm/rmdir drains the foreign footprint (<=2 concurrent throughout), du tmp:, quit -> [SHELL] parked — editor commands emit '[SHELL] ed cmd=' (never cmd=), input-mode lines '[SHELL] ed data', send_ed/send_ed_data gate on the counts (ed cmds 37, ed data 10, ed bad 2, ed warn 2, edit wrote= 4, repl/closed 6 each, cmd= 29)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 01:49:16 up  1:26,  0 users,  load average: 0.94, 0.68, 0.95
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u20.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u20-run/esp -drive file=/tmp/u20-run/disks/u20_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u20-run/ovmf/OVMF_VARS-u20.fd -display none
+note=TCG emulated-evidence for Track U.20 — the in-shell line editor (edit/ed ed-subset: numbered prints, p l N $ . = a i d s/OLD/NEW/[g] w q/q!, the ? + ed-bad malformed arm, .-terminated input mode, the dirty-buffer two-key quit guard, the absent-name new-file arm, over-cap + parent-not-found + read-path + usage + wire read-only refusals) run client-side on the ops the shell already carries — writes ride the second-epoch fs_create/fs_write_all tmpfs door; zero wire changes'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@546 -> [CONSOLE] irq4 fired@831
+iter1_order_pair_ok=[CONSOLE] close ack@837 -> [SHELL] console hello ack ver=1@839
+iter1_order_pair_ok=[SHELL] prompt up@842 -> [SHELL] cmd=help@924
+iter1_order_pair_ok=[D3] blk provider registered@455 -> [VFS] blk provider endpoint ok@551
+iter1_order_pair_ok=[D3] vfs registered@795 -> [ASSIST] WGT_OPEN name=model.gguf@817
+iter1_order_pair_ok=[SPAWN] door thread armed@563 -> [SPAWN] registered as pm@587
+iter1_order_pair_ok=[TMPFS] serving door=97@558 -> [SHELL] cmd=help@924
+iter1_order_pair_ok=[TMPFS] tmpfs registered@557 -> [SHELL] cmd=write@3315
+iter1_order_pair_ok=wrote 10 bytes to tmp:e0.txt@3317 -> [SHELL] edit repl@3354
+iter1_order_pair_ok=edit: 10 bytes@3353 -> edit: 17 bytes@3700
+iter1_order_pair_ok=appended 6 bytes to tmp:e1.txt@3663 -> edit: 17 bytes@3700
+iter1_order_pair_ok=[SHELL] edit wrote=@3478 -> [SHELL] cmd=cat@3525
+iter1_order_pair_ok=[SHELL] ed cmd=s/gamma/delta/@3810 -> [SHELL] ed warn@4021
+iter1_order_pair_ok=alpha2@3979 -> [SHELL] ed warn@4021
+iter1_order_pair_ok=edit: wrote 17 bytes to tmp:e1.txt@4224 -> edit: wrote 24 bytes to tmp:e1.txt@4320
+iter1_order_pair_ok=[SHELL] ed warn@4021 -> [SHELL] ed bad@4455
+iter1_order_pair_ok=edit: err not-found@4597 -> edit: bare names are read-path@4627
+iter1_order_pair_ok=edit: bare names are read-path@4627 -> usage: edit@4647
+iter1_order_pair_ok=usage: edit@4647 -> edit: too-large@4688
+iter1_order_pair_ok=edit: too-large@4688 -> verdict=too-large flen=@4731
+iter1_order_pair_ok=verdict=too-large flen=@4731 -> edit: 49 bytes@4770
+iter1_order_pair_ok=edit: err read-only@4809 -> edit: new file@4903
+iter1_order_pair_ok=edit: new file@4903 -> fresh one@5044
+iter1_order_pair_ok=edit: new file@4903 -> edit: wrote 10 bytes to tmp:newf.txt@4986
+iter1_order_pair_ok=fresh one@5044 -> deleted tmp:newf.txt@5111
+iter1_order_pair_ok=deleted tmp:e0.txt@4527 -> deleted tmp:e1.txt@4865
+iter1_order_pair_ok=deleted tmp:e1.txt@4865 -> deleted tmp:newf.txt@5111
+iter1_order_pair_ok=deleted tmp:newf.txt@5111 -> du tag=tmp:@5143
+iter1_order_pair_ok=[SHELL] cmd=quit@5162 -> [SHELL] parked@5164
+iter1_order_pairs=all_honored
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=wrote 10 bytes to tmp:e0.txt
+iter1_detail_found=edit: 10 bytes
+iter1_detail_found=edit: 17 bytes
+iter1_detail_found=edit: 49 bytes
+iter1_detail_found=edit: new file
+iter1_detail_found=edit: wrote 23 bytes to tmp:e0.txt
+iter1_detail_found=edit: wrote 17 bytes to tmp:e1.txt
+iter1_detail_found=edit: wrote 24 bytes to tmp:e1.txt
+iter1_detail_found=edit: wrote 10 bytes to tmp:newf.txt
+iter1_detail_found=wrote 6 bytes to tmp:e1.txt
+iter1_detail_found=appended 5 bytes to tmp:e1.txt
+iter1_detail_found=appended 6 bytes to tmp:e1.txt
+iter1_detail_found=first line
+iter1_detail_found=second line
+iter1_detail_found=alpha2
+iter1_detail_found=delta2
+iter1_detail_found=fresh one
+iter1_detail_found=omega
+iter1_detail_found=beta
+iter1_detail_found=gamma
+iter1_detail_found=edit: err not-found
+iter1_detail_found=edit: bare names are read-path
+iter1_detail_found=usage: edit
+iter1_detail_found=edit: too-large
+iter1_detail_found=verdict=too-large
+iter1_detail_found=edit: err read-only
+iter1_detail_found=[SHELL] ed cmd=
+iter1_detail_found=[SHELL] ed data
+iter1_detail_found=[SHELL] ed bad
+iter1_detail_found=[SHELL] ed warn
+iter1_detail_found=[SHELL] edit repl
+iter1_detail_found=[SHELL] edit wrote=
+iter1_detail_found=[SHELL] edit closed
+iter1_detail_found=ed> 
+iter1_detail_found=deleted tmp:e0.txt
+iter1_detail_found=deleted tmp:e1.txt
+iter1_detail_found=deleted tmp:newf.txt
+iter1_detail_found=du tag=tmp:
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_edit_invoke_count=10
+iter1_ed_alias_count=1
+iter1_ed_cmd_count=37
+iter1_ed_data_count=10
+iter1_ed_bad_count=2
+iter1_ed_warn_count=2
+iter1_edit_wrote_count=4
+iter1_edit_repl_count=6
+iter1_edit_closed_count=6
+iter1_new_file_count=1
+iter1_read_only_count=1
+iter1_edit_notfound_count=1
+iter1_too_large_count=2
+iter1_write_invoke_count=1
+iter1_echo_invoke_count=3
+iter1_cat_invoke_count=4
+iter1_rm_invoke_count=4
+iter1_refused_count=9
+iter1_epoch_released_count=22
+iter1_shell_cmd_count=29
+iter1_prompt_count=30
+iter1_rx_byte_count=591
+iter1_busy_err_count=52
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=3f0f767f59ad486085d03e74d61e1217f79afa835550bd3853a48bf9d190432a
+host_suite_cmd=cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+host_suite_result=3895 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out (exit 0)
+abi_freeze_cmd=tools/check-abi-freeze.sh
+abi_freeze_result=PASS: frozen surface identical to committed manifest
+timestamp_end=2026-09-24T02:14:17+00:00
+exit_status=0
