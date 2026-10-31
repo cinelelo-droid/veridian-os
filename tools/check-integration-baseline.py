@@ -6,6 +6,7 @@ Outputs and build caches must be outside the checkout. A failed step is retained
 and stops the campaign; use a new output directory for a subsequent campaign.
 """
 import argparse
+import ast
 import hashlib
 import io
 import json
@@ -248,9 +249,65 @@ class Campaign:
         self.data["payload_scope"] = "Fresh kernel, bootloader and init; sealed checked-in A3 fixture. Manifest profile executes the fixture, not init or a shell."
         self.save()
 
+    def use_image(self, previous):
+        """Reuse passed gates after a pre-guest launch error, with the same inputs."""
+        previous = previous.resolve()
+        old = json.loads((previous / "receipt.json").read_text())
+        if set(old["source_sha256"]) != set(self.data["source_sha256"]):
+            raise ValueError("image source inventory changed")
+        runner = "tools/check-integration-baseline.py"
+        for name, digest in old["source_sha256"].items():
+            if name != runner and digest != self.data["source_sha256"][name]:
+                raise ValueError("image source changed: " + name)
+        before = git("show", old["head"] + ":" + runner).stdout
+        if hashlib.sha256(before.encode()).hexdigest() != old["source_sha256"][runner]:
+            raise ValueError("original runner source mismatch")
+        def definitions(source):
+            tree = ast.parse(source)
+            names = {"validate_serial", "MARKERS", "REJECT", "PROFILES", "AGENT_FLAGS", "SOURCE_PATHS"}
+            result = {}
+            for node in tree.body:
+                if getattr(node, "name", None) in names:
+                    result[node.name] = ast.dump(node)
+                if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and node.targets[0].id in names:
+                    result[node.targets[0].id] = ast.dump(node)
+                if isinstance(node, ast.ClassDef) and node.name == "Campaign":
+                    for method in node.body:
+                        if getattr(method, "name", None) in {"host", "builds", "stage"}:
+                            result[method.name] = ast.dump(method)
+            return result
+        if definitions(before) != definitions(Path(__file__).read_text()):
+            raise ValueError("gate, verifier or packaging definitions changed; run the full campaign")
+        required = {"host", "component-host", "ignored-inventory", "baseline-verifier"}
+        required |= {"build-" + n for n in PROFILES} | {"build-bootloader", "build-init"}
+        required |= {"verifier-" + n for n in ["r02b-ilc", "r02bi3af", "r02bi3ar2"]}
+        if not required.issubset({s["name"] for s in old["steps"]}) or any(s["exit"] for s in old["steps"]):
+            raise ValueError("not all prerequisite gates passed")
+        for step in old["steps"]:
+            if sha(previous / step["log"]) != step["log_sha256"]:
+                raise ValueError("prerequisite log changed")
+        for cycle in old["native"]:
+            if cycle["exit"] != 1 or cycle["serial_sha256"] != hashlib.sha256(b"").hexdigest():
+                raise ValueError("guest execution/failure requires a new complete campaign")
+        for name, digest in old["image_sha256"].items():
+            if sha(previous / "esp" / name) != digest:
+                raise ValueError("built image changed")
+        for name in PROFILES:
+            step = next(s for s in old["steps"] if s["name"] == "build-" + name)
+            if sha(previous / "elf" / (name + ".elf")) != step["elf_sha256"]:
+                raise ValueError("built ELF changed")
+        shutil.copytree(previous / "esp", self.out / "esp")
+        self.data.update(image_sha256=old["image_sha256"], payload_scope=old["payload_scope"],
+                         gates_dependency=dict(directory=str(previous), head=old["head"],
+                             receipt_sha256=sha(previous / "receipt.json"),
+                             unchanged_gate_definitions=True,
+                             scope="Passed host/build gates reused after pre-guest launch error. All inputs except runner unchanged; gate/verifier/packaging AST unchanged."))
+        self.save()
+
     def native(self):
         args = self.args
-        self.stage()
+        if "image_sha256" not in self.data:
+            self.stage()
         version = self.step("qemu-version", [args.qemu, "--version"])
         self.data["qemu_version"] = version.read_text().splitlines()[0]
         self.data["firmware_sha256"] = {str(p): sha(p) for p in [args.ovmf_code, args.ovmf_vars]}
@@ -263,7 +320,7 @@ class Campaign:
                     "-machine", "q35", "-m", "256", "-display", "none", "-net", "none",
                     "-no-reboot", "-no-shutdown", "-drive", "if=pflash,format=raw,readonly=on,file=" + str(args.ovmf_code),
                     "-drive", "if=pflash,format=raw,file=" + str(run / "vars.fd"),
-                    "-drive", "format=raw,readonly=on,file=fat:ro:" + str(self.out / "esp"),
+                    "-drive", "if=virtio,format=raw,readonly=on,file=fat:ro:" + str(self.out / "esp"),
                     "-serial", "file:" + str(log)]
             if args.qemu_data_dir:
                 argv += ["-L", str(args.qemu_data_dir)]
@@ -319,14 +376,19 @@ def main():
     p.add_argument("--ovmf-vars", type=Path, required=True)
     p.add_argument("--tcg-runs", type=int, default=3)
     p.add_argument("--boot-timeout", type=int, default=90)
+    p.add_argument("--image-from", type=Path, help="reuse checked host/build gates after a pre-guest launch failure")
     a = p.parse_args()
     if not 1 <= a.tcg_runs <= 20 or not 1 <= a.boot_timeout <= 600:
         p.error("runs must be 1..20; boot timeout must be 1..600 seconds")
     campaign = Campaign(a)
     try:
         campaign.step("rustc-version", ["rustc", "-Vv"])
-        campaign.host()
-        campaign.builds()
+        if a.image_from:
+            campaign.use_image(a.image_from)
+            campaign.step("baseline-verifier", [sys.executable, "-B", ROOT / "tools/tests/test_integration_baseline.py"])
+        else:
+            campaign.host()
+            campaign.builds()
         campaign.native()
         if sources() != campaign.data["source_sha256"]:
             raise RuntimeError("source changed during campaign")

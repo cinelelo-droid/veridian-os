@@ -86,3 +86,16 @@ Corrigiu-se exclusivamente o argumento de arranque do runner, mantendo o backend
 fat:ro. As duas tentativas ficam conservadas. A campanha completa final usa
 `/workspace/scratch/base01-campaign-final`; a identidade da imagem sera comparada
 com a tentativa anterior ao boot.
+
+O frontend IDE de QEMU 6.2 continuou a recusar fat:ro, mesmo com readonly=on.
+Uma sondagem com CPU pausado confirmou que o frontend VirtIO aceita essa
+combinacao. A execucao final usa `if=virtio,readonly=on,file=fat:ro:...` para o
+ESP; isto muda o transporte de boot usado pelo firmware e nao certifica o
+driver VirtIO nativo. A imagem continua byte-identica e somente de leitura.
+
+`--image-from` permite repetir apenas o arranque depois de uma falha anterior
+a qualquer execucao do guest. Exige todos os gates host/build aprovados,
+mesmos inputs (exceto o runner), mesmas definicoes AST de gates/verificador/
+packaging, checksums dos logs, dos seis ELF e da imagem. A dependencia conserva
+o SHA e o recibo originais; o novo arranque conserva o seu proprio SHA.
+Alteracoes de fontes, gates ou imagens recusam esse reaproveitamento.
