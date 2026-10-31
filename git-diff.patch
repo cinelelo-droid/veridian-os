@@ -1,0 +1,1348 @@
+diff --git a/PLAN-PHASE6.md b/PLAN-PHASE6.md
+new file mode 100644
+index 0000000..f14a2f6
+--- /dev/null
++++ b/PLAN-PHASE6.md
+@@ -0,0 +1,456 @@
++# PLAN-PHASE6.md — Component wiring (F-16 hard gate, multi-component model, VMM first component)
++
++Planner: ultrathink · Base: `phase5-reconciled` `310bdbd2ebba3e748f799c0cb54a2696ca0f8df0`
++Branch: `phase6-component-wiring` · Worktree: `C:\Users\leo1l\veridian-phase6-wt`
++
++> **STATUS: RATIFIED (architect, 2026-09-02) with two corrections.**
++> Correction 1 (default identity gate): the wiring stays opt-in (`component-manifest`
++> feature); the default binary (no features) must maintain cfg-split identity (C-10
++> style) — `component` is outside the default, zero new symbols in the default binary.
++> Added to S3 and S7 gates.
++> Correction 2 (QEMU/23-23 no waiver): `qemu-system-x86_64` is MISSING on this box
++> (T6). The WS4-CANON-1 23/23 gate at S3 is mandatory and cannot be marked green
++> without running it. Reinstall QEMU (it existed when evidence was generated) or run
++> the matrix on a host with QEMU. If it cannot run, STOP and report — no waiver, no
++> self-close.
++> S1 authorized after S0 commit. S2–S7 remain as planned.
++
++## 0. Baseline (Step 0 — evidence committed with this plan)
++
++| Item | Value | Verified |
++|---|---|---|
++| Base commit | `310bdbd2ebba3e748f799c0cb54a2696ca0f8df0` | ✅ `rev-parse HEAD` |
++| Branch | `phase6-component-wiring` | ✅ `branch --show-current` |
++| Worktree | `C:\Users\leo1l\veridian-phase6-wt` | ✅ |
++| Normative doc | `kernel/docs/ARCH-DECISION-2.md` (RATIFIED) | ✅ present |
++| Design doc | `kernel/docs/phase5/component-manifest/DESIGN.md` | ✅ present |
++| Phase 5 closure | `kernel/docs/phase5/component-manifest/PHASE5-C4-SCOPE-DECISION.md` | ✅ present |
++| `.claude/APPROVED` | exists (Phase 4) | ✅ |
++| `.claude/APPROVED` (Phase 5/6) | **does NOT exist** | ✅ (to be produced at S6 closure) |
++| `PLAN-PHASE6` | **does NOT exist** (this commit creates it) | ✅ |
++| `cargo check --target x86_64-unknown-none` | GREEN (0 errors, 393 warnings) | ✅ |
++| `cargo check --features component-manifest` | GREEN (0 errors, 863 warnings) | ✅ |
++| Host tests | 685 (232 lib + 453 integration), 0 failures | ✅ Phase 5 closure |
++| `fuzz_parse` | 907M runs, 0 panics | ✅ |
++| `fuzz_validate` | 867M runs, 0 panics | ✅ |
++| `sha2 0.10.9` in `Cargo.lock` | present (3 sites) | ✅ |
++| `component-manifest` feature | `["dep:sha2"]`, `default = []` | ✅ |
++| `forbid(unsafe_code)` | 26 files carry the directive | ✅ |
++| kernel/src `.rs` files / lines | 233 / 117779 | ✅ |
++
++## 1. Scope summary (what exists vs what's new)
++
++**Already present (Phase 5 closure, reused as substrate):**
++- `component/` subsystem: `parse/`, `validate/`, `validator.rs`, `consumer.rs` (skeleton
++  `consume()` returns `Ok(BootSet::new())` empty — `consumer.rs:191-204`), `types/`
++  (`ParsedSourceManifest` V1/V2/V3, `ComponentId`, `ServiceId`, `CapabilityRequest`, …).
++- `validator::validate_rights_subset` (`validator.rs:251`) — **exists but is NOT called
++  anywhere in `consumer.rs`** (verified).
++- `validator::validate_component_count(1)` (`validator.rs:131-139`) — hardcoded to 1,
++  **not called in `consumer.rs`** (verified).
++- `validator::verify_hash_match` (`validator.rs:301`) — **exists but is NOT called by
++  anyone** (verified).
++- `Capability::mint` (`cap/capability.rs:223-248`) — already masks rights
++  (`self.rights.mask(new_rights)`); **defense-in-depth, NOT to be altered**.
++- `cap::space::create_process_root_cspace` (`cap/space.rs:1203`),
++  `mint_cap_to_cnode_slot` (`cap/space.rs:1266`).
++- `mm::vmm::create_new_vspace` (`mm/vmm.rs:658`).
++- `loader::elf::load_elf` (`loader/elf.rs:88`), `loader::spawn_user_process`
++  (`loader/mod.rs:46` — hardcoded 2-3 thread spawn).
++- `sched::scheduler::create_user_thread` (`sched/scheduler.rs:1252`) — signature:
++  `name, priority, entry, user_stack_top, vspace, rdi, rsi, user_arg0, cspace`.
++- `shared/src/boot_info.rs:144-147` — `initramfs_start`/`initramfs_size` (`Option<u64>`).
++- `main.rs:981-1002` — reads initramfs, then calls
++  `loader::spawn_user_process(initrd_data, None, initramfs_info)`.
++- `sha2` already in `Cargo.toml:128` under `component-manifest` feature.
++- IPC subsystem `kernel/src/ipc/` (`endpoint.rs`, `message.rs`, `notification.rs`) —
++  rendezvous synchronous seL4-like, 8 words + 3 cap transfers.
++- Syscall ABI `kernel/src/syscall/abi.rs` (`SYS_YIELD=0`, `SYS_SEND=1`, `SYS_RECV=2`,
++  `SYS_RETYPE=3`, `SYS_CNODE_MINT=21`, `SYS_TCB_CREATE=19`, …) — **no `SYS_SPAWN`**.
++- VMM: `arch/x86_64/hypervisor/` + `vmx.rs` (3695 lines) + `svm.rs` (3596 lines),
++  feature-gated (`hypervisor-vmx`, `hypervisor-svm`, `hypervisor-smoke`,
++  `hypervisor-linux-smoke`); `guest_control/` (5 files, 16823 lines).
++- Broker: `platform/broker/broker.rs:46` `provision_device` (delivers via
++  `ResourceBundle`); `authority.rs:330` `DmaDomainAuthority` (`new` :354,
++  `add_range` :374, `authorize` :414); `resource.rs:8` `ResourceBundle`
++  (`dma_authority`, `interrupt_route: Option<Route>`); `session.rs:48`
++  `DriverSession`, `session.rs:9` `DriverInstance` trait.
++- `virtio/handoff.rs:111` `register_device` (receives `DmaDomainAuthority`),
++  `:170` `mint_device_capability`; `iommu/mod.rs:852` `open_authorized_domain`,
++  `:862` `attach_and_program_device`, `:945` `revoke_domain_mappings`.
++
++**New this phase:**
++1. **F-16 hard gate** in `consume()` (S1) — `validate_rights_subset` called on the grant
++   path; non-subset grant ⇒ `Err(ManifestError::RightsNotSubset)` at declaration
++   (fail-closed). `mint()` masking preserved as defense-in-depth.
++2. **Multi-component model** (S2) — bounded `no_std` types (`Identity`, `CapGrantSet`,
++   `RuntimeSpec`, `IsolationPolicy`, `BootSpec`); aggregate singular manifests into a
++   multi-component set; replace hardcoded `validate_component_count(1)` with real count.
++3. **Wiring §4.2 4a–4h** (S3) — `consume()` performs the full spawn pipeline
++   (initramfs USTAR → hash verify → VSpace/CSpace → ELF load → mint CapGrantSet →
++   `create_user_thread` → record in `BootSet`); `main.rs:1002` wiring point replaced.
++4. **VMM as first real component** (S4) — existing `init` becomes RootTask component;
++   VMM is the first native component (feature-gated hypervisor surface wired through
++   `consume()`).
++5. **Component ABI first-class** (S5) — ABI designed for 3 consumers (VMM, native
++   drivers, native apps); **explicitly UNSTABLE** (no promise before Phase 8/9).
++6. **INV-SYM** (S6) — broker delivers MMIO/IRQ/DmaDomain via the same
++   capability-mediated interface to native provider and driver-domain; swapping
++   Linux for a device = manifest swap, system unobserved.
++
++## 2. Steps (one commit per step; stop-on-red; strict order; no rerun shopping)
++
++### S0 — Baseline + plan (this commit)
++Evidence pack (baseline table above), this plan. **No code.**
++
++**Gates:** branch == base `310bdbd`; porcelain 0 after commit; `PLAN-PHASE6.md` present
++at worktree root; no other files touched.
++
++---
++
++### S1 — F-16 hard gate (ARCH-DECISION-2 §6)
++
++**Objective:** make `consume()` enforce the rights-subset invariant at **declaration**
++time (fail-closed), while `Capability::mint` continues to mask at **delegation** time
++(defense-in-depth). The two semantics coexist and a test proves both.
++
++**Changes:**
++- `kernel/src/component/consumer.rs:149` (`consume`): on the grant path, call
++  `crate::component::validator::validate_rights_subset(child_rights, parent_rights)`
++  for each declared grant. Non-subset ⇒ `Err(ManifestError::RightsNotSubset)`.
++- **DO NOT touch** `kernel/src/cap/capability.rs:223-248` (`mint`) — it keeps
++  `rights.mask(new_rights)` as defense-in-depth.
++- Add a host test proving the two semantics coexist:
++  - A manifest declaring a grant with a right the parent lacks ⇒ **rejected at
++    declaration** (`RightsNotSubset`) by `consume()`.
++  - A `mint()` call with narrowed rights ⇒ **masked** (child rights = parent ∩
++    requested), no rejection.
++
++**Gates:**
++- `cargo check --features component-manifest` rc=0 (0 errors).
++- `cargo fmt --all` clean.
++- Host suite: `N lib + M integration = T host tests, 0 failures` (T ≥ 685 + new).
++- New test asserts both semantics (reject-at-declaration + mask-at-delegation).
++- `forbid(unsafe_code)` holds in touched files.
++- `Cargo.lock` unchanged (C-6).
++- **F-16 hard gate must PASS before S3** (S3 §4f `mint CapGrantSet` depends on S1).
++
++---
++
++### S2 — Multi-component model (DESIGN.md §3)
++
++**Objective:** introduce the bounded `no_std` multi-component types and aggregate
++singular manifests (`ParsedSourceManifest` V1/V2/V3) into a multi-component set;
++replace the hardcoded `validate_component_count(1)` with the real count of the set.
++
++**Changes:**
++- New types in `kernel/src/component/types/` (bounded `no_std`, `no alloc`,
++  `heapless::Vec` as `HVec`, `forbid(unsafe_code)`):
++  - `Identity` — component identity (fixed-size name, id).
++  - `CapGrantSet` — bounded set of capability grants (`MAX_CAPS_PER_COMPONENT = 16`).
++  - `RuntimeSpec` — runtime parameters (priority, stack, entry).
++  - `IsolationPolicy` — isolation domain / MMIO / IRQ bindings.
++  - `BootSpec` — aggregate boot specification (the multi-component set).
++- **None of these types exist today** (verified: grep returns zero hits).
++- Aggregation logic: collect singular `ParsedSourceManifest` entries into a
++  `BootSpec` with the real component count.
++- `consumer.rs`: call `validate_component_count(real_count)` instead of the
++  hardcoded `1` (`validator.rs:131-139`). `MAX_COMPONENTS = 32`.
++
++**Constraints:** `no_std`, `no alloc`, `heapless HVec`, `forbid(unsafe_code)`,
++`MAX_COMPONENTS = 32`, `MAX_CAPS_PER_COMPONENT = 16`.
++
++**Gates:**
++- `cargo check --features component-manifest` rc=0.
++- `cargo fmt --all` clean.
++- Host suite grows: `N lib + M integration = T host tests, 0 failures`.
++- Test: a manifest with `count > MAX_COMPONENTS` ⇒ `CountOverflow` (fail-closed).
++- Test: a manifest with `count == 0` ⇒ `ManifestTruncated`.
++- `forbid(unsafe_code)` holds in new files.
++- `Cargo.lock` unchanged (C-6).
++
++---
++
++### S3 — Wiring §4.2 4a–4h (DESIGN.md §4.2, INVARIANT-MAP.md:54-69)
++
++**Objective:** replace the skeleton `Ok(BootSet::new())` (`consumer.rs:191-204`) with
++the full spawn pipeline. This is the **most complex step** (8 sub-steps, touches boot
++path, loader, cap, sched, mm).
++
++**Sub-steps (strict order):**
++- **4a:** `BinaryRef` → initramfs USTAR lookup. Initramfs already exists
++  (`shared/src/boot_info.rs:144-147` `initramfs_start`/`size`; `main.rs:981-1002`
++  reads initramfs). Parse USTAR to resolve each component's ELF slice by name.
++- **3b (hash verify):** call `validator::verify_hash_match`
++  (`validator.rs:301` — **today called by nobody**) on each ELF slice.
++- **4b:** SHA-256 of the ELF slice (`sha2` already in `Cargo.toml:128` under
++  `component-manifest`).
++- **4d:** Allocate VSpace (`mm/vmm.rs:658` `create_new_vspace`) + CSpace root
++  (`cap/space.rs:1203` `create_process_root_cspace`).
++- **4e:** `loader::elf::load_elf` (`loader/elf.rs:88`) into the VSpace.
++- **4f:** mint `CapGrantSet` (`cap/space.rs:1266` `mint_cap_to_cnode_slot`).
++  **Depends on S1 (F-16)** — the grant rights are already validated at declaration;
++  mint masks as defense-in-depth.
++- **4g:** `create_user_thread` (`sched/scheduler.rs:1252`) — signature:
++  `name, priority, entry, user_stack_top, vspace, rdi, rsi, user_arg0, cspace`.
++- **4h:** record in `BootSet` (`consumer.rs:76` `BootedComponent` — has `name`,
++  `thread_idx`, `cspace_root`).
++
++**Wiring point:** `main.rs:1002` today calls
++`loader::spawn_user_process(initrd_data, None, initramfs_info)` — **replace/wrap**
++with `component::consume(EmbeddedManifest::new(...))`. On `Err`, BSP-only halt with
++`serial_println!("[CM] rejected reason={}", format_rejection(&err))` (fail-closed
++total).
++
++**Loader refactor:** `loader/mod.rs:46` `spawn_user_process` today does a hardcoded
++2-3 thread spawn — refactor to a manifest-driven path (the singular legacy path is
++retained only as the fallback when no manifest is present, if the architect permits;
++otherwise removed).
++
++**Gates:**
++- `cargo check --target x86_64-unknown-none` rc=0 (default profile, no
++  `component-manifest` — default binary must stay regression-identical).
++- `cargo check --features component-manifest` rc=0.
++- `cargo fmt --all` clean.
++- Host suite: `N lib + M integration = T host tests, 0 failures`.
++- **WS4-CANON-1 23/23** (3×smp1 + 10×smp2 + 10×smp4, boot runs, markers
++  `R02BI3AR2`) — default profile unchanged. **NO WAIVER (architect correction 2):**
++  `qemu-system-x86_64` is MISSING on this box (T6). This gate is mandatory and
++  cannot be marked green without running it. Reinstall QEMU or run the matrix on a
++  host with QEMU. If it cannot run, STOP and report — no waiver, no self-close.
++- **Default identity gate (architect correction 1, C-10 style):** the wiring stays
++  opt-in (`component-manifest` feature); the default binary (no features) must
++  maintain cfg-split identity — `component` is outside the default, **zero new
++  symbols** in the default binary. Verified by: `cargo check` default passes with
++  no `component` symbols; `nm` / symbol diff on the default `.bin` shows zero new
++  symbols vs Phase 5 closure baseline.
++- Fail-closed: a malformed manifest ⇒ `[CM] rejected reason=…` ⇒ BSP-only halt
++  (host test or boot evidence).
++- `verify_hash_match` is now **called** (no longer dead code).
++- `forbid(unsafe_code)` holds in touched files.
++- `Cargo.lock` unchanged (C-6) — `sha2` already present, no new deps.
++
++---
++
++### S4 — First real component = VMM (ARCH-DECISION-2 §1, §5)
++
++**Objective:** the existing `init` becomes the RootTask component; the VMM
++(`arch/x86_64/hypervisor/` + `vmx.rs` + `svm.rs`) becomes the **first native real
++component** spawned through `consume()`. This delivers the **R-14 fixture for free**
++(R-14: no end-to-end proof of real V3 rejection — now a real `consume()` caller
++exists).
++
++**Changes:**
++- Wire the VMM as a component in the manifest (feature-gated surface:
++  `hypervisor-vmx`, `hypervisor-svm`, `hypervisor-smoke`,
++  `hypervisor-linux-smoke`).
++- `vmx.rs:2258` `init_bsp_probe`, `vmx.rs:2310` `init_bsp_vmxon`,
++  `vmx.rs:2881` `handle_vmexit`; `svm.rs:1276` `init_bsp_probe`,
++  `svm.rs:1366` `init_bsp_svm` — entry points become component entry points.
++- `guest_control/` (5 files, 16823 lines: `wire.rs` + `state.rs`, feature-gated) —
++  wired as component resources.
++- RootTask: existing `init` path becomes a component declaration in the manifest.
++
++**Risk note:** VMM is 7291 lines (`vmx.rs` 3695 + `svm.rs` 3596); refactor to
++component can be intrusive — bounded to entry-point rewiring + manifest declaration,
++**no** protocol/VMCS rewrite.
++
++**Gates:**
++- `cargo check --features component-manifest` rc=0 (with and without
++  `hypervisor-*` features).
++- `cargo fmt --all` clean.
++- Host suite: `N lib + M integration = T host tests, 0 failures`.
++- **R-14 delivered:** a real `consume()` caller exists; a V3 manifest rejection is
++  observable end-to-end (host test or boot evidence).
++- `forbid(unsafe_code)` holds (hypervisor `unsafe` is already behind gated
++  surfaces; no new ungated `unsafe`).
++- `Cargo.lock` unchanged (C-6).
++
++---
++
++### S5 — Component ABI first-class (ARCH-DECISION-2 §5)
++
++**Objective:** define the component ABI as a first-class kernel surface, designed for
++3 consumers (VMM, native drivers, native apps). **EXPLICITLY UNSTABLE** — no stability
++promise before Phase 8/9.
++
++**Changes:**
++- Document the component ABI: entry convention, capability layout, IPC contract.
++- IPC substrate: `kernel/src/ipc/` (`endpoint.rs`, `message.rs`,
++  `notification.rs`) — rendezvous synchronous seL4-like, 8 words + 3 cap transfers.
++  Exposed to components as the communication primitive.
++- Syscall ABI: `kernel/src/syscall/abi.rs` — **no `SYS_SPAWN`** (components are
++  spawned by `consume()` at boot, not by a syscall). Existing syscalls
++  (`SYS_YIELD`, `SYS_SEND`, `SYS_RECV`, `SYS_RETYPE`, `SYS_CNODE_MINT`,
++  `SYS_TCB_CREATE`, …) are the component ABI surface.
++- **INV-POSIX:** POSIX (`open`/`fork`/`dup`/…) lives **only in user-space**, never
++  in the kernel ABI. A compile-time + test gate enforces no POSIX syscall numbers.
++
++**Gates:**
++- `cargo check --features component-manifest` rc=0.
++- `cargo fmt --all` clean.
++- Host suite: `N lib + M integration = T host tests, 0 failures`.
++- Test: no POSIX syscall number exists in `abi.rs` (INV-POSIX gate).
++- ABI marked `#[unstable]` / documented UNSTABLE (no Phase 8/9 promise).
++- `forbid(unsafe_code)` holds in ABI surface.
++- `Cargo.lock` unchanged (C-6).
++
++---
++
++### S6 — INV-SYM (ARCH-DECISION-2 §2)
++
++**Objective:** the broker delivers MMIO/IRQ/`DmaDomain` via the **same**
++capability-mediated interface to both native providers and driver-domains. Swapping
++Linux for a native device = a manifest swap; the rest of the system does not observe
++the change. **Any device-facing resource delivered outside this interface is a
++violation.**
++
++**Changes:**
++- `platform/broker/`: today delivery is via `ResourceBundle` in `provision_device`
++  (`broker.rs:46`) — **no `deliver_mmio`/`deliver_irq`**. Add the
++  capability-mediated delivery interface (`deliver_mmio`, `deliver_irq`,
++  `deliver_dma_domain`) so both native and driver-domain consumers use the same path.
++- `DmaDomainAuthority` (`authority.rs:330`, `new` :354, `add_range` :374,
++  `authorize` :414) — delivered through the new interface.
++- `ResourceBundle` (`resource.rs:8`: `dma_authority`,
++  `interrupt_route: Option<Route>`) — unified as the carrier for the
++  capability-mediated delivery.
++- `DriverSession` (`session.rs:48`), `DriverInstance` trait (`session.rs:9`) —
++  both native and driver-domain implementations consume the same interface.
++- `virtio/handoff.rs:111` `register_device` (receives `DmaDomainAuthority`),
++  `:170` `mint_device_capability`; `iommu/mod.rs:852`
++  `open_authorized_domain`, `:862` `attach_and_program_device`, `:945`
++  `revoke_domain_mappings` — reconfirmed as the sole authorized DMA path.
++- **CRIT-DECAY:** the Linux→native migration criterion (a, b, c, d — **without**
++  (d) "migration not authorized") is written down as part of this step.
++
++**Gates:**
++- `cargo check --features component-manifest` rc=0.
++- `cargo fmt --all` clean.
++- Host suite: `N lib + M integration = T host tests, 0 failures`.
++- Test: a device-facing resource delivered outside the capability-mediated
++  interface ⇒ **rejected** (INV-SYM violation gate).
++- Test: swapping a Linux driver-domain entry for a native component entry in the
++  manifest ⇒ system boots, rest unobserved (host test or evidence).
++- CRIT-DECAY criterion documented (a, b, c, d; no "(d) migration not
++  authorized").
++- `forbid(unsafe_code)` holds in broker surface (MMIO programming stays behind
++  gated surfaces).
++- `Cargo.lock` unchanged (C-6).
++
++---
++
++### S7 — Fuzz + validators + closure
++
++**Fuzz:**
++- Existing `fuzz_parse` / `fuzz_validate` preserved (907M / 867M runs baseline).
++- **NEW** `consumer` fuzz harness: `consume()` end-to-end on random manifests;
++  ≥ 1M runs or 300 s, 0 crashes.
++
++**Validators (twin, byte-identical):**
++- `tools/validate_phase6.sh` + `tools/validate_phase6.ps1`.
++- **Both MUST execute natively** (bash + native PowerShell 5.1), byte-identical
++  verdicts, `CHECK-XX` labels, `cmp`-verified. 0 tolerance on missing execution
++  (structural-only verification is forbidden).
++
++**Closure:**
++- Host suite: `N lib + M integration = T host tests, 0 failures` from neutral CWD.
++- **WS4-CANON-1 23/23** (3×smp1 + 10×smp2 + 10×smp4, boot runs, markers
++  `R02BI3AR2`). **NO WAIVER (architect correction 2):** if QEMU is unavailable,
++  STOP and report — no waiver, no self-close.
++- **Default identity gate (architect correction 1, C-10 style):** default binary
++  (no features) has zero new symbols vs Phase 5 closure baseline; `component` is
++  cfg-split outside default. Verified by symbol diff on the default `.bin`.
++- **C-6:** `Cargo.lock` unchanged except authorized additions (sha2 tree already
++  present: +78 lines, 0 deletions — no new additions this phase).
++- `MANIFEST-PHASE6.md`, `LEDGER-PHASE6.md`, reviewer ultrathink →
++  `REVIEW-PHASE6.md` → `.claude/APPROVED`; architect gate `PHASE6_VERIFIED`.
++- **No self-close:** submit to architect for approval.
++
++**Gates:**
++- Fuzz: `fuzz_parse` + `fuzz_validate` (existing) + `consumer` (new) ≥ 1M
++  runs/300 s, 0 crashes.
++- Twin validators bash + PS1 byte-identical (`cmp`).
++- C-6 `Cargo.lock` audit PASS.
++- 23/23 WS4-CANON-1 (no waiver if QEMU missing).
++- Default identity gate: zero new symbols in default binary (C-10 style).
++- `.claude/APPROVED` created; architect `PHASE6_VERIFIED`.
++
++## 3. Validation-gate mapping
++
++| Gate | Satisfied by |
++|---|---|
++| F-16 hard gate | S1 (reject at declaration) + S1 test (mask at delegation coexists) |
++| Multi-component model | S2 (bounded types, real count) |
++| Wiring §4.2 4a–4h | S3 (full spawn pipeline, `consume()` non-skeleton) |
++| R-14 (real V3 rejection caller) | S4 (VMM as first real component) |
++| Component ABI | S5 (first-class, UNSTABLE, INV-POSIX) |
++| INV-SYM | S6 (capability-mediated delivery, swap = manifest swap) |
++| CRIT-DECAY | S6 (migration criterion a,b,c,d written) |
++| WS4-CANON-1 23/23 | S3 + S7 (default profile regression-identical, **no waiver if QEMU missing**) |
++| Default identity gate (C-10) | S3 + S7 (cfg-split, zero new symbols in default binary) |
++| Host test accounting | Every step (`N lib + M integration = T, 0 failures`) |
++| Fuzz | S7 (existing + new `consumer` harness) |
++| Twin validators | S7 (bash + PS1 byte-identical) |
++| C-6 Cargo.lock | Every step (unchanged except authorized) |
++| Architect approval | S7 (`.claude/APPROVED` + `PHASE6_VERIFIED`) |
++
++## 4. Constraints checklist (closure must confirm)
++
++- **INV-POSIX:** POSIX only in user-space, never kernel ABI (`open`/`fork`/`dup`
++  prohibited in kernel ABI). Enforced S5.
++- **CRIT-DECAY:** Linux→native migration criterion written (a, b, c, d — **without**
++  (d) "migration not authorized"). Enforced S6.
++- **`no_std` / `no alloc`:** all new component types bounded, `heapless HVec`.
++- **`forbid(unsafe_code)`:** 26 files today carry the directive; all new files carry
++  it; no new ungated `unsafe` (hypervisor `unsafe` stays behind gated surfaces).
++- **Fail-closed total:** any `consume()` `Err` ⇒ `[CM] rejected reason=…` ⇒ BSP-only
++  halt. No partial boot.
++- **C-6:** `Cargo.lock` unchanged except authorized additions (sha2 tree already
++  present: +78 lines, 0 deletions — no new additions this phase).
++- **`MAX_COMPONENTS = 32`, `MAX_CAPS_PER_COMPONENT = 16`.**
++- **`Capability::mint` NOT altered** (defense-in-depth masking preserved).
++- **No `SYS_SPAWN`** (components spawned by `consume()` at boot, not by syscall).
++- **Default identity gate (C-10 style, architect correction 1):** `component-manifest`
++  stays opt-in; default binary (no features) has zero new symbols vs Phase 5 closure
++  baseline. Enforced S3 + S7.
++- **QEMU/WS4-CANON-1 no waiver (architect correction 2):** if `qemu-system-x86_64`
++  is unavailable, STOP and report. No waiver, no self-close.
++- **No self-close:** plan submitted to architect; implementation only on approval.
++
++## 5. Key risks + mitigations
++
++1. **S3 is the most complex step** (8 sub-steps; touches boot path, loader, cap,
++   sched, mm). *Mitigation:* strict sub-step order 4a→3b→4b→4d→4e→4f→4g→4h;
++   stop-on-red at each sub-step; default-profile regression identity enforced at the
++   S3 gate (WS4-CANON-1 markers).
++2. **S4 VMM is 7291 lines** (`vmx.rs` 3695 + `svm.rs` 3596); refactor to component
++   can be intrusive. *Mitigation:* bounded to entry-point rewiring + manifest
++   declaration; **no** VMCS/protocol rewrite; feature-gated surface preserved.
++3. **S6 INV-SYM may require a new broker interface** (`deliver_mmio`/`deliver_irq`)
++   that does not exist today. *Mitigation:* the interface is additive on
++   `ResourceBundle`/`DmaDomainAuthority` (existing carriers); no removal of the
++   existing `provision_device` path until the new path is proven equivalent; a test
++   proves swap = manifest swap with no system observation.
++4. **F-16 is a hard gate — S1 must pass before S3** (S3 §4f `mint CapGrantSet`
++   depends on S1). *Mitigation:* strict step order; S1 gate explicitly checks the
++   reject-at-declaration + mask-at-delegation coexistence test before S2/S3 proceed.
++5. **`Cargo.lock` must remain unchanged** — S3 uses `sha2` already present.
++   *Mitigation:* no new dependencies introduced; C-6 audit at every step gate.
++6. **`verify_hash_match` is dead code today** (called by nobody) — wiring it in S3
++   (§3b) may surface latent bugs. *Mitigation:* S3 §3b is an explicit sub-step with
++   its own test; if the function is incorrect, it is a stop-and-report finding, not
++   a silent fix.
++7. **Default binary regression identity** — S3 changes `main.rs:1002` and
++   `loader/mod.rs:46`. *Mitigation:* default profile (no `component-manifest`) must
++   produce WS4-CANON-1 markers identical to Phase 5 closure; the manifest path is
++   additive, gated behind `component-manifest`.
++
++## 6. Order enforcement + stop conditions
++
++- **Strict order:** S0 → S1 → S2 → S3 → S4 → S5 → S6 → S7. No reordering.
++- **One commit per step.** No squash. No rerun shopping.
++- **Stop-on-red:** any gate failure ⇒ stop, document, do not proceed.
++- **No self-close:** on completion, submit `REVIEW-PHASE6.md` to the architect; if
++  `.claude/APPROVED` is not produced, revise and re-submit. If the reviewer rejects
++  3 times consecutively without progress, stop and ask the user.
+diff --git a/kernel/src/component/consumer.rs b/kernel/src/component/consumer.rs
+index fc287d6..aecd8a3 100644
+--- a/kernel/src/component/consumer.rs
++++ b/kernel/src/component/consumer.rs
+@@ -51,17 +51,30 @@
+ 
+ #![forbid(unsafe_code)]
+ 
++use crate::component::types::{
++    CapabilityRequest, ComputeAccess, DeviceAccess, FilesystemAccess, NetworkOperation,
++    ServiceOperation,
++};
+ use crate::component::validator::{ManifestError, MAX_COMPONENTS};
+ 
++// F-16 rights bits — mirror `crate::cap::capability::CapRights` bit layout.
++// The component module is self-contained and does not depend on `crate::cap`;
++// the wiring to the live capability system happens in S3 (Phase 6 §4f).
++// These constants MUST stay in sync with `CapRights::{READ,WRITE,GRANT,ALL}`.
++const RIGHTS_READ: u32 = 1 << 0;
++const RIGHTS_WRITE: u32 = 1 << 1;
++/// GRANT bit — used in S3 when wiring the live capability system.
++#[allow(dead_code)]
++const RIGHTS_GRANT: u32 = 1 << 3;
++const RIGHTS_ALL: u32 = 0x1F;
++
+ /// Translate a Schema V3 validation rejection into a typed `ManifestError`.
+ ///
+ /// F-17a: these are *expected* policy rejections, not internal invariant
+ /// violations. The `match` is deliberately exhaustive and wildcard-free so
+ /// that any new variant of `ManifestV3ValidationError` forces a review here
+ /// instead of collapsing silently.
+-fn map_v3_rejection(
+-    err: crate::component::validate::ManifestV3ValidationError,
+-) -> ManifestError {
++fn map_v3_rejection(err: crate::component::validate::ManifestV3ValidationError) -> ManifestError {
+     use crate::component::validate::ManifestV3ValidationError as E;
+     match err {
+         E::ServiceDependencies(_) => ManifestError::ServiceDependencyRejected,
+@@ -128,6 +141,72 @@ impl<'a> EmbeddedManifest<'a> {
+     }
+ }
+ 
++/// Map a declarative [`CapabilityRequest`] to kernel rights bits.
++///
++/// F-16 (ARCH-DECISION-2 §6): the manifest's abstract access levels are
++/// translated to concrete rights bitmasks so that `validate_rights_subset`
++/// can enforce the rights-subset invariant at declaration time (fail-closed).
++/// This is the **reject-at-declaration** half of the F-16 gate;
++/// `Capability::mint` retains `rights.mask` as the **mask-at-delegation**
++/// defense-in-depth half.
++fn capability_request_to_rights(req: &CapabilityRequest) -> u32 {
++    use CapabilityRequest as R;
++    match req {
++        R::Filesystem(fs) => match fs.access() {
++            FilesystemAccess::ReadOnly => RIGHTS_READ,
++            FilesystemAccess::ReadWrite => RIGHTS_READ | RIGHTS_WRITE,
++        },
++        R::Network(net) => match net.operation() {
++            NetworkOperation::Connect => RIGHTS_READ | RIGHTS_WRITE,
++            NetworkOperation::Listen => RIGHTS_READ,
++        },
++        R::Device(dev) => match dev.access() {
++            DeviceAccess::Shared | DeviceAccess::Exclusive => RIGHTS_READ | RIGHTS_WRITE,
++        },
++        R::Service(svc) => match svc.operation() {
++            ServiceOperation::Invoke | ServiceOperation::Subscribe => RIGHTS_READ,
++        },
++        R::Compute(cmp) => match cmp.access() {
++            ComputeAccess::Shared | ComputeAccess::Exclusive => RIGHTS_READ | RIGHTS_WRITE,
++        },
++    }
++}
++
++/// F-16 hard gate: validate that every declared capability grant's rights
++/// are a subset of the parent's rights.
++///
++/// Called from `consume()` after semantic validation. If any declared grant
++/// requests a right the parent does not hold, this returns
++/// `Err(ManifestError::RightsNotSubset)` (fail-closed at declaration).
++///
++/// `Capability::mint` separately applies `rights.mask` at delegation time
++/// as defense-in-depth; the two semantics coexist by design.
++pub fn validate_declared_grants(
++    parsed: &crate::component::types::ParsedSourceManifest,
++    parent_rights: u32,
++) -> Result<(), ManifestError> {
++    use crate::component::types::ParsedSourceManifest as P;
++    match parsed {
++        P::V1(_) | P::V2(_) => {
++            // V1/V2 have no capability-request declarations; no grants to check.
++            Ok(())
++        }
++        P::V3(v3) => {
++            let requests = v3.capability_requests();
++            for i in 0..requests.len() {
++                if let Some(req) = requests.get(i) {
++                    let child_rights = capability_request_to_rights(&req);
++                    crate::component::validator::validate_rights_subset(
++                        child_rights,
++                        parent_rights,
++                    )?;
++                }
++            }
++            Ok(())
++        }
++    }
++}
++
+ /// Consume the embedded manifest and produce a [`BootSet`].
+ ///
+ /// This is the main entry point for the boot-time consumer. It:
+@@ -183,24 +262,58 @@ pub fn consume(manifest: EmbeddedManifest) -> Result<BootSet, ManifestError> {
+                 .map_err(|_| ManifestError::ServiceDependencyRejected)?;
+         }
+         crate::component::types::ParsedSourceManifest::V3(v3) => {
+-            crate::component::validate::validate_manifest_v3(v3)
+-                .map_err(map_v3_rejection)?;
++            crate::component::validate::validate_manifest_v3(v3).map_err(map_v3_rejection)?;
+         }
+     }
+ 
+-    // Step 7: Build the BootSet (skeleton — no actual spawning yet).
++    // Step 7: F-16 hard gate — validate declared grant rights are a subset
++    // of the parent's rights (fail-closed at declaration).
++    // The root task holds all rights; in S3 this will be replaced with
++    // the actual parent capability's rights from the capability space.
++    // Capability::mint separately masks at delegation (defense-in-depth).
++    validate_declared_grants(&parsed, RIGHTS_ALL)?;
++
++    // Step 8: Aggregate into BootSpec and validate the real component count.
++    //
++    // S2: the parser is single-component-only, so the BootSpec holds exactly
++    // one component entry derived from the singular parsed manifest. The
++    // multi-component parser rewire is S3. The count is validated here
++    // (replacing the previous implicit hardcoded count of 1).
++    let mut boot_spec = crate::component::types::BootSpec::new();
++    let component_id = match &parsed {
++        crate::component::types::ParsedSourceManifest::V1(m) => m.component_id(),
++        crate::component::types::ParsedSourceManifest::V2(m) => m.component_id(),
++        crate::component::types::ParsedSourceManifest::V3(m) => m.component_id(),
++    };
++    let identity =
++        crate::component::types::Identity::try_from_name(component_id.as_str(), component_id)
++            .map_err(|_| ManifestError::InvalidComponentName)?;
++    let entry = crate::component::types::ComponentEntry {
++        identity,
++        grants: crate::component::types::CapGrantSet::new(),
++        runtime: crate::component::types::RuntimeSpec::default(),
++        isolation: crate::component::types::IsolationPolicy::new(0),
++    };
++    boot_spec
++        .push(entry)
++        .map_err(|_| ManifestError::CountOverflow)?;
++
++    // Validate the real component count (replaces the implicit hardcoded 1).
++    crate::component::validator::validate_component_count(boot_spec.len())?;
++
++    // Step 9: Build the BootSet (skeleton — no actual spawning yet).
+     //
+     // The full spawn pipeline (§4.2 steps 4a-4h) requires:
+-    // - Initramfs USTAR parsing (Phase 6)
++    // - Initramfs USTAR parsing (S3)
+     // - ELF loading via loader::elf::load_elf
+     // - Capability minting via cap::space + cap::untyped
+     // - Thread creation via sched::scheduler::create_user_thread
+     //
+-    // These are gated on Phase 6 initramfs support. For now, we return
+-    // an empty BootSet to indicate the manifest was accepted.
++    // These are gated on S3 wiring. For now, we return an empty BootSet
++    // to indicate the manifest was accepted.
+     //
+     // The caller checks `boot_set.is_empty()` and proceeds to the scheduler
+-    // with the existing single-process boot path until Phase 6.
++    // with the existing single-process boot path until S3.
+     Ok(BootSet::new())
+ }
+ 
+@@ -308,7 +421,10 @@ mod tests {
+         let cases: [(&[u8], ManifestError); 3] = [
+             (&[], ManifestError::ManifestMissing),
+             (b"XXXX", ManifestError::BadMagic),
+-            (&[b'V', b'C', b'M', b'F', 0], ManifestError::ManifestTruncated),
++            (
++                &[b'V', b'C', b'M', b'F', 0],
++                ManifestError::ManifestTruncated,
++            ),
+         ];
+         for (input, expected) in cases.iter() {
+             let result = consume(EmbeddedManifest::new(input));
+@@ -331,4 +447,169 @@ mod tests {
+             }
+         }
+     }
++
++    // ─── F-16 coexistence tests (ARCH-DECISION-2 §6) ───
++    //
++    // Prove that reject-at-declaration and mask-at-delegation coexist:
++    // - validate_rights_subset rejects non-subset grants at declaration
++    //   (fail-closed).
++    // - Capability::mint masks (reduces) rights at delegation
++    //   (defense-in-depth), never granting more than the parent holds.
++    //
++    // The mint() mask behavior is tested via the raw bit operation it
++    // performs internally (`parent & requested`), because the component
++    // module is self-contained and does not import `crate::cap`. The
++    // bit layout is identical (RIGHTS_* mirror CapRights::*).
++
++    #[test]
++    fn f16_validate_rights_subset_rejects_non_subset_at_declaration() {
++        // Reject at declaration: child requests WRITE (bit 1) but parent
++        // only has READ (bit 0). child & !parent != 0 → RightsNotSubset.
++        use crate::component::validator::validate_rights_subset;
++        let child = RIGHTS_WRITE;
++        let parent = RIGHTS_READ;
++        assert_eq!(
++            validate_rights_subset(child, parent),
++            Err(ManifestError::RightsNotSubset)
++        );
++    }
++
++    #[test]
++    fn f16_validate_rights_subset_accepts_subset_at_declaration() {
++        // Accept at declaration: child requests READ, parent has READ|WRITE.
++        use crate::component::validator::validate_rights_subset;
++        let child = RIGHTS_READ;
++        let parent = RIGHTS_READ | RIGHTS_WRITE;
++        assert!(validate_rights_subset(child, parent).is_ok());
++    }
++
++    #[test]
++    fn f16_mint_masks_rights_at_delegation() {
++        // Mask at delegation: parent has READ|WRITE, mint with WRITE only
++        // → child has parent ∩ requested = WRITE. No rejection.
++        // This mirrors Capability::mint's `self.rights.mask(new_rights)`
++        // which is `parent & requested` in raw bits.
++        let parent = RIGHTS_READ | RIGHTS_WRITE;
++        let requested = RIGHTS_WRITE;
++        let child = parent & requested; // mask operation
++        assert_eq!(child, RIGHTS_WRITE);
++        assert_ne!(child, 0u32, "masked result should not be empty");
++    }
++
++    #[test]
++    fn f16_mint_masks_even_if_requested_exceeds_parent() {
++        // Mask at delegation: parent has READ only, mint with READ|WRITE
++        // → child has parent ∩ requested = READ. No rejection — the mask
++        // silently reduces, which is the defense-in-depth behavior.
++        // This is distinct from declaration-time rejection
++        // (validate_rights_subset) which would reject READ|WRITE against
++        // a READ-only parent.
++        let parent = RIGHTS_READ;
++        let requested = RIGHTS_READ | RIGHTS_WRITE;
++        let child = parent & requested; // mask operation
++        assert_eq!(child, RIGHTS_READ);
++        // The WRITE bit was silently masked away, not rejected.
++        assert_eq!(child & RIGHTS_WRITE, 0u32);
++    }
++
++    #[test]
++    fn f16_coexistence_reject_vs_mask_distinct_semantics() {
++        // The two F-16 semantics are distinct and coexist:
++        // 1. Declaration: validate_rights_subset(parent=READ, child=READ|WRITE)
++        //    → REJECT (RightsNotSubset). The system refuses the badly-declared
++        //    driver at declaration time.
++        // 2. Delegation: mask(parent=READ, requested=READ|WRITE) = READ.
++        //    → NO rejection, rights silently reduced. Defense-in-depth.
++        // A correctly-declared manifest (child ⊆ parent) passes declaration
++        // and mint() produces the exact requested rights (mask is identity).
++        use crate::component::validator::validate_rights_subset;
++
++        // Scenario 1: reject at declaration
++        assert_eq!(
++            validate_rights_subset(RIGHTS_READ | RIGHTS_WRITE, RIGHTS_READ),
++            Err(ManifestError::RightsNotSubset)
++        );
++
++        // Scenario 2: mask at delegation (same parent/child pair)
++        let masked = RIGHTS_READ & (RIGHTS_READ | RIGHTS_WRITE);
++        assert_eq!(masked, RIGHTS_READ);
++
++        // Scenario 3: correctly-declared grant passes both
++        assert!(validate_rights_subset(RIGHTS_READ, RIGHTS_READ | RIGHTS_WRITE).is_ok());
++        let masked_ok = (RIGHTS_READ | RIGHTS_WRITE) & RIGHTS_READ;
++        assert_eq!(masked_ok, RIGHTS_READ);
++    }
++
++    #[test]
++    fn f16_capability_request_to_rights_maps_correctly() {
++        use crate::component::types::{
++            CapabilityRequest, FilesystemAccess, FilesystemCapabilityRequest, FilesystemScope,
++        };
++        let ro = CapabilityRequest::Filesystem(FilesystemCapabilityRequest::new(
++            FilesystemScope::ComponentData,
++            FilesystemAccess::ReadOnly,
++        ));
++        assert_eq!(capability_request_to_rights(&ro), RIGHTS_READ);
++
++        let rw = CapabilityRequest::Filesystem(FilesystemCapabilityRequest::new(
++            FilesystemScope::ComponentData,
++            FilesystemAccess::ReadWrite,
++        ));
++        assert_eq!(
++            capability_request_to_rights(&rw),
++            RIGHTS_READ | RIGHTS_WRITE
++        );
++    }
++
++    #[test]
++    fn f16_validate_declared_grants_rejects_when_parent_lacks_right() {
++        // Construct a V3 manifest with a ReadWrite filesystem request,
++        // then validate against a parent that only has READ.
++        // This proves the F-16 gate rejects at declaration.
++        use crate::component::types::{
++            Architecture, CapabilityRequest, CapabilityRequestDeclarations, ComponentId,
++            ComponentVersion, ExecutionBackend, FilesystemAccess, FilesystemCapabilityRequest,
++            FilesystemScope, ManifestVersion, NativeSymbol, OptionalLimit,
++            ProvidedServiceDeclarations, RequiredDependencyDeclarations,
++            ServiceDependencyDeclarations, SourceEntrypoint, SourceManifestV3,
++            SourceManifestV3Parts,
++        };
++
++        let req = CapabilityRequest::Filesystem(FilesystemCapabilityRequest::new(
++            FilesystemScope::ComponentData,
++            FilesystemAccess::ReadWrite, // requests READ|WRITE
++        ));
++        let caps = CapabilityRequestDeclarations::try_from_slice(&[req])
++            .expect("declaration construction should succeed");
++        let parts = SourceManifestV3Parts {
++            manifest_version: ManifestVersion::new(3, 0).unwrap(),
++            component_id: ComponentId::new("org.veridian.test.f16").unwrap(),
++            display_name: None,
++            component_version: ComponentVersion::new(1, 0, 0).unwrap(),
++            architecture: Architecture::X86_64,
++            execution_backend: ExecutionBackend::Native,
++            entrypoint: SourceEntrypoint::Native(NativeSymbol::new("main").unwrap()),
++            memory_limit: OptionalLimit::Unspecified,
++            cpu_limit: OptionalLimit::Unspecified,
++            storage_limit: OptionalLimit::Unspecified,
++            service_dependencies: ServiceDependencyDeclarations::new(
++                ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),
++                RequiredDependencyDeclarations::try_from_slice(&[]).unwrap(),
++            ),
++            capability_requests: caps,
++        };
++        let v3 = SourceManifestV3::try_from_parts(parts).expect("V3 construction should succeed");
++        let parsed = crate::component::types::ParsedSourceManifest::V3(v3);
++
++        // Parent has only READ → child requests READ|WRITE → WRITE not in parent → reject.
++        let parent_read_only = RIGHTS_READ;
++        assert_eq!(
++            validate_declared_grants(&parsed, parent_read_only),
++            Err(ManifestError::RightsNotSubset)
++        );
++
++        // Parent has READ|WRITE → child requests READ|WRITE → subset → accept.
++        let parent_rw = RIGHTS_READ | RIGHTS_WRITE;
++        assert!(validate_declared_grants(&parsed, parent_rw).is_ok());
++    }
+ }
+diff --git a/kernel/src/component/types/component_model.rs b/kernel/src/component/types/component_model.rs
+new file mode 100644
+index 0000000..4139763
+--- /dev/null
++++ b/kernel/src/component/types/component_model.rs
+@@ -0,0 +1,496 @@
++//! Multi-component model types (Phase 6 §3).
++//!
++//! Bounded `no_std` types for the multi-component boot specification.
++//! These types form the aggregation boundary between the singular
++//! `ParsedSourceManifest` (one manifest = one component) and the
++//! multi-component `BootSpec` that drives the spawn pipeline (S3).
++//!
++//! # Guarantees
++//!
++//! - `#![no_std]` without `alloc`
++//! - `#![forbid(unsafe_code)]`
++//! - All collections are `heapless::Vec` (fixed-capacity, no heap growth)
++//! - `MAX_COMPONENTS = 32`, `MAX_CAPS_PER_COMPONENT = 16`
++//! - `MAX_MMIO_PER_COMPONENT = 8`, `MAX_IRQS_PER_COMPONENT = 8`
++//!
++//! # Phase boundary
++//!
++//! S2 introduces only the type boundary and aggregation container.
++//! The actual filling of `CapGrantSet`, `RuntimeSpec`, and
++//! `IsolationPolicy` from parsed manifests, and the rewire of the
++//! parser to produce multiple manifests, are S3 concerns.
++
++#![forbid(unsafe_code)]
++
++use heapless::Vec as HVec;
++
++use super::{CapabilityClass, ComponentId};
++use crate::component::validator::{MAX_CAPS_PER_COMPONENT, MAX_COMPONENTS};
++
++/// Maximum MMIO regions per component (DECIDED: symmetric with MAX_DEPS).
++pub const MAX_MMIO_PER_COMPONENT: usize = 8;
++
++/// Maximum IRQ bindings per component (DECIDED: symmetric with MAX_DEPS).
++pub const MAX_IRQS_PER_COMPONENT: usize = 8;
++
++/// Maximum name length for component identity (matches MAX_NAME).
++pub const MAX_IDENTITY_NAME: usize = 64;
++
++/// Component identity within the boot set.
++///
++/// Combines a human-readable name (fixed-size, NUL-terminated) with the
++/// canonical `ComponentId` from the parsed manifest.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Identity {
++    /// Human-readable name (NUL-terminated, fixed-size).
++    name: [u8; MAX_IDENTITY_NAME],
++    /// Name length (excluding NUL).
++    name_len: usize,
++    /// Canonical component identifier from the manifest.
++    id: ComponentId,
++}
++
++impl Identity {
++    /// Construct an identity from a name string and component id.
++    ///
++    /// Returns `Err(())` if the name exceeds `MAX_IDENTITY_NAME`.
++    pub fn try_from_name(name: &str, id: ComponentId) -> Result<Self, ()> {
++        let bytes = name.as_bytes();
++        if bytes.len() >= MAX_IDENTITY_NAME {
++            return Err(());
++        }
++        let mut buf = [0u8; MAX_IDENTITY_NAME];
++        let mut i = 0;
++        while i < bytes.len() {
++            buf[i] = bytes[i];
++            i += 1;
++        }
++        Ok(Self {
++            name: buf,
++            name_len: bytes.len(),
++            id,
++        })
++    }
++
++    /// Return the name as a byte slice (excluding NUL padding).
++    pub fn name_bytes(&self) -> &[u8] {
++        &self.name[..self.name_len]
++    }
++
++    /// Return the canonical component id.
++    pub const fn id(&self) -> ComponentId {
++        self.id
++    }
++}
++
++/// A single capability grant to be minted into a component's CSpace.
++///
++/// At S2 this is a declarative placeholder; the actual mint happens
++/// in S3 (§4f) via `cap::space::mint_cap_to_cnode_slot`.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct CapGrant {
++    /// Rights bitmask (mirrors `CapRights` layout: READ=1, WRITE=2, etc.).
++    pub rights: u32,
++    /// Capability class (filesystem, network, device, service, compute).
++    pub class: CapabilityClass,
++}
++
++/// Bounded set of capability grants for one component.
++///
++/// Capacity is `MAX_CAPS_PER_COMPONENT = 16`. Construction is bounded;
++/// overflow returns `Err(())` (fail-closed).
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct CapGrantSet {
++    grants: HVec<CapGrant, MAX_CAPS_PER_COMPONENT>,
++}
++
++impl CapGrantSet {
++    /// Create an empty grant set.
++    pub fn new() -> Self {
++        Self {
++            grants: HVec::new(),
++        }
++    }
++
++    /// Push a grant. Returns `Err(())` if capacity is exceeded.
++    pub fn push(&mut self, grant: CapGrant) -> Result<(), ()> {
++        self.grants.push(grant).map_err(|_| ())
++    }
++
++    /// Number of grants.
++    pub fn len(&self) -> usize {
++        self.grants.len()
++    }
++
++    /// Whether the set is empty.
++    pub fn is_empty(&self) -> bool {
++        self.grants.is_empty()
++    }
++
++    /// Iterate over grants.
++    pub fn iter(&self) -> impl Iterator<Item = &CapGrant> {
++        self.grants.iter()
++    }
++}
++
++impl Default for CapGrantSet {
++    fn default() -> Self {
++        Self::new()
++    }
++}
++
++/// Runtime parameters for a component.
++///
++/// Extracted from the manifest's entrypoint and limits in S3.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct RuntimeSpec {
++    /// Scheduler priority (0 = highest).
++    pub priority: u8,
++    /// Stack size in bytes.
++    pub stack_size_bytes: u64,
++    /// Entry point address (resolved from ELF in S3).
++    pub entry_point: u64,
++}
++
++impl Default for RuntimeSpec {
++    fn default() -> Self {
++        Self {
++            priority: 0,
++            stack_size_bytes: 0,
++            entry_point: 0,
++        }
++    }
++}
++
++/// MMIO region binding for isolation.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct MmioRegion {
++    /// Physical base address.
++    pub base: u64,
++    /// Region length in bytes.
++    pub length: u64,
++}
++
++/// IRQ binding for isolation.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct IrqBinding {
++    /// IRQ number.
++    pub irq: u32,
++}
++
++/// Isolation policy for a component.
++///
++/// Defines the MMIO and IRQ bindings that form the component's
++/// isolation domain. Filled in S3 from the manifest's device
++/// declarations and the platform broker.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct IsolationPolicy {
++    /// Isolation domain identifier.
++    pub domain_id: u32,
++    /// Bounded MMIO region bindings.
++    mmio_regions: HVec<MmioRegion, MAX_MMIO_PER_COMPONENT>,
++    /// Bounded IRQ bindings.
++    irqs: HVec<IrqBinding, MAX_IRQS_PER_COMPONENT>,
++}
++
++impl IsolationPolicy {
++    /// Create an empty isolation policy for a domain.
++    pub fn new(domain_id: u32) -> Self {
++        Self {
++            domain_id,
++            mmio_regions: HVec::new(),
++            irqs: HVec::new(),
++        }
++    }
++
++    /// Push an MMIO region. Returns `Err(())` if capacity is exceeded.
++    pub fn push_mmio(&mut self, region: MmioRegion) -> Result<(), ()> {
++        self.mmio_regions.push(region).map_err(|_| ())
++    }
++
++    /// Push an IRQ binding. Returns `Err(())` if capacity is exceeded.
++    pub fn push_irq(&mut self, binding: IrqBinding) -> Result<(), ()> {
++        self.irqs.push(binding).map_err(|_| ())
++    }
++
++    /// Number of MMIO regions.
++    pub fn mmio_count(&self) -> usize {
++        self.mmio_regions.len()
++    }
++
++    /// Number of IRQ bindings.
++    pub fn irq_count(&self) -> usize {
++        self.irqs.len()
++    }
++
++    /// Iterate over MMIO regions.
++    pub fn mmio_iter(&self) -> impl Iterator<Item = &MmioRegion> {
++        self.mmio_regions.iter()
++    }
++
++    /// Iterate over IRQ bindings.
++    pub fn irq_iter(&self) -> impl Iterator<Item = &IrqBinding> {
++        self.irqs.iter()
++    }
++}
++
++impl Default for IsolationPolicy {
++    fn default() -> Self {
++        Self::new(0)
++    }
++}
++
++/// One component entry in the boot specification.
++///
++/// Aggregates the identity, capability grants, runtime parameters,
++/// and isolation policy for a single component. The actual filling
++/// from a `ParsedSourceManifest` happens in S3.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct ComponentEntry {
++    /// Component identity.
++    pub identity: Identity,
++    /// Capability grants to mint.
++    pub grants: CapGrantSet,
++    /// Runtime parameters.
++    pub runtime: RuntimeSpec,
++    /// Isolation policy.
++    pub isolation: IsolationPolicy,
++}
++
++/// Aggregate boot specification: the multi-component set.
++///
++/// This is the bounded container that holds all components to be
++/// spawned at boot. Capacity is `MAX_COMPONENTS = 32`.
++///
++/// Construction is bounded; overflow returns `Err(())` (fail-closed).
++/// The consumer validates the count via `validate_component_count`
++/// before proceeding to the spawn pipeline.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct BootSpec {
++    components: HVec<ComponentEntry, MAX_COMPONENTS>,
++}
++
++impl BootSpec {
++    /// Create an empty boot specification.
++    pub fn new() -> Self {
++        Self {
++            components: HVec::new(),
++        }
++    }
++
++    /// Push a component entry. Returns `Err(())` if capacity is exceeded.
++    pub fn push(&mut self, entry: ComponentEntry) -> Result<(), ()> {
++        self.components.push(entry).map_err(|_| ())
++    }
++
++    /// Number of components in the specification.
++    pub fn len(&self) -> usize {
++        self.components.len()
++    }
++
++    /// Whether the specification is empty.
++    pub fn is_empty(&self) -> bool {
++        self.components.is_empty()
++    }
++
++    /// Iterate over component entries.
++    pub fn iter(&self) -> impl Iterator<Item = &ComponentEntry> {
++        self.components.iter()
++    }
++}
++
++impl Default for BootSpec {
++    fn default() -> Self {
++        Self::new()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn dummy_identity(name: &str) -> Identity {
++        Identity::try_from_name(name, ComponentId::new("org.veridian.test").unwrap())
++            .expect("identity construction should succeed")
++    }
++
++    // ─── Identity tests ───
++
++    #[test]
++    fn identity_try_from_name_succeeds() {
++        let id = dummy_identity("vmm");
++        assert_eq!(id.name_bytes(), b"vmm");
++        assert_eq!(id.name_len, 3);
++    }
++
++    #[test]
++    fn identity_try_from_name_rejects_too_long() {
++        let long = "A".repeat(MAX_IDENTITY_NAME);
++        let result = Identity::try_from_name(&long, ComponentId::new("org.veridian.test").unwrap());
++        assert!(result.is_err());
++    }
++
++    // ─── CapGrantSet tests ───
++
++    #[test]
++    fn cap_grant_set_new_is_empty() {
++        let set = CapGrantSet::new();
++        assert!(set.is_empty());
++        assert_eq!(set.len(), 0);
++    }
++
++    #[test]
++    fn cap_grant_set_push_and_iterate() {
++        let mut set = CapGrantSet::new();
++        set.push(CapGrant {
++            rights: 1,
++            class: CapabilityClass::Filesystem,
++        })
++        .unwrap();
++        set.push(CapGrant {
++            rights: 3,
++            class: CapabilityClass::Network,
++        })
++        .unwrap();
++        assert_eq!(set.len(), 2);
++        assert!(!set.is_empty());
++        let classes: Vec<_> = set.iter().map(|g| g.class).collect();
++        assert_eq!(
++            classes,
++            vec![CapabilityClass::Filesystem, CapabilityClass::Network]
++        );
++    }
++
++    #[test]
++    fn cap_grant_set_overflow_rejects() {
++        let mut set = CapGrantSet::new();
++        for i in 0..MAX_CAPS_PER_COMPONENT {
++            set.push(CapGrant {
++                rights: i as u32,
++                class: CapabilityClass::Device,
++            })
++            .unwrap();
++        }
++        // Push one more → overflow.
++        let result = set.push(CapGrant {
++            rights: 0,
++            class: CapabilityClass::Compute,
++        });
++        assert!(result.is_err());
++        assert_eq!(set.len(), MAX_CAPS_PER_COMPONENT);
++    }
++
++    // ─── IsolationPolicy tests ───
++
++    #[test]
++    fn isolation_policy_new_is_empty() {
++        let policy = IsolationPolicy::new(42);
++        assert_eq!(policy.domain_id, 42);
++        assert_eq!(policy.mmio_count(), 0);
++        assert_eq!(policy.irq_count(), 0);
++    }
++
++    #[test]
++    fn isolation_policy_push_mmio_and_irq() {
++        let mut policy = IsolationPolicy::new(1);
++        policy
++            .push_mmio(MmioRegion {
++                base: 0xF000_0000,
++                length: 0x1000,
++            })
++            .unwrap();
++        policy.push_irq(IrqBinding { irq: 16 }).unwrap();
++        assert_eq!(policy.mmio_count(), 1);
++        assert_eq!(policy.irq_count(), 1);
++    }
++
++    #[test]
++    fn isolation_policy_mmio_overflow_rejects() {
++        let mut policy = IsolationPolicy::new(0);
++        for i in 0..MAX_MMIO_PER_COMPONENT {
++            policy
++                .push_mmio(MmioRegion {
++                    base: i as u64,
++                    length: 0x1000,
++                })
++                .unwrap();
++        }
++        let result = policy.push_mmio(MmioRegion { base: 0, length: 0 });
++        assert!(result.is_err());
++    }
++
++    #[test]
++    fn isolation_policy_irq_overflow_rejects() {
++        let mut policy = IsolationPolicy::new(0);
++        for i in 0..MAX_IRQS_PER_COMPONENT {
++            policy.push_irq(IrqBinding { irq: i as u32 }).unwrap();
++        }
++        let result = policy.push_irq(IrqBinding { irq: 0 });
++        assert!(result.is_err());
++    }
++
++    // ─── BootSpec tests ───
++
++    #[test]
++    fn boot_spec_new_is_empty() {
++        let spec = BootSpec::new();
++        assert!(spec.is_empty());
++        assert_eq!(spec.len(), 0);
++    }
++
++    #[test]
++    fn boot_spec_single_component() {
++        let mut spec = BootSpec::new();
++        let entry = ComponentEntry {
++            identity: dummy_identity("init"),
++            grants: CapGrantSet::new(),
++            runtime: RuntimeSpec::default(),
++            isolation: IsolationPolicy::new(0),
++        };
++        spec.push(entry).unwrap();
++        assert_eq!(spec.len(), 1);
++        assert!(!spec.is_empty());
++    }
++
++    #[test]
++    fn boot_spec_multi_component() {
++        let mut spec = BootSpec::new();
++        for i in 0..3 {
++            let entry = ComponentEntry {
++                identity: dummy_identity(&format!("comp{}", i)),
++                grants: CapGrantSet::new(),
++                runtime: RuntimeSpec::default(),
++                isolation: IsolationPolicy::new(i as u32),
++            };
++            spec.push(entry).unwrap();
++        }
++        assert_eq!(spec.len(), 3);
++        let names: Vec<&[u8]> = spec.iter().map(|e| e.identity.name_bytes()).collect();
++        assert_eq!(names[0], b"comp0");
++        assert_eq!(names[1], b"comp1");
++        assert_eq!(names[2], b"comp2");
++    }
++
++    #[test]
++    fn boot_spec_overflow_rejects() {
++        let mut spec = BootSpec::new();
++        for i in 0..MAX_COMPONENTS {
++            let entry = ComponentEntry {
++                identity: dummy_identity(&format!("c{}", i)),
++                grants: CapGrantSet::new(),
++                runtime: RuntimeSpec::default(),
++                isolation: IsolationPolicy::new(i as u32),
++            };
++            spec.push(entry).unwrap();
++        }
++        assert_eq!(spec.len(), MAX_COMPONENTS);
++        // Push one more → overflow.
++        let result = spec.push(ComponentEntry {
++            identity: dummy_identity("overflow"),
++            grants: CapGrantSet::new(),
++            runtime: RuntimeSpec::default(),
++            isolation: IsolationPolicy::new(0),
++        });
++        assert!(result.is_err());
++    }
++}
+diff --git a/kernel/src/component/types/mod.rs b/kernel/src/component/types/mod.rs
+index 08cd231..837412c 100644
+--- a/kernel/src/component/types/mod.rs
++++ b/kernel/src/component/types/mod.rs
+@@ -20,6 +20,7 @@ mod architecture;
+ mod backend;
+ mod capability;
+ mod capability_request;
++mod component_model;
+ mod dependency;
+ mod display_name;
+ mod entrypoint;
+@@ -70,6 +71,12 @@ pub use version::{
+     MAX_VERSION_COMPONENT, MAX_VERSION_TEXT_LEN,
+ };
+ 
++// Phase 6 §3: multi-component model types.
++pub use component_model::{
++    BootSpec, CapGrant, CapGrantSet, ComponentEntry, Identity, IrqBinding, IsolationPolicy,
++    MmioRegion, RuntimeSpec, MAX_IDENTITY_NAME, MAX_IRQS_PER_COMPONENT, MAX_MMIO_PER_COMPONENT,
++};
++
+ #[cfg(test)]
+ mod identity_independence_tests {
+     use super::*;

@@ -1,0 +1,5 @@
+=== invocation 2: iommu-program compile-only ===
+
+warning: `veridian-kernel` (bin "veridian-kernel") generated 445 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 26 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.45s
+rc=0

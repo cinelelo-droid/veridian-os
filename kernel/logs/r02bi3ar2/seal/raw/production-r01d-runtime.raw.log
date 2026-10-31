@@ -1,0 +1,6 @@
+command: bash tools/verify-r02bi3ar2-production.sh --log kernel/logs/r02bi3ar2/production/r01d-tlb-ack-runtime/logs/r02bi3ar2-smp4.log --profile r01d-tlb-ack-runtime
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: production r01d-tlb-ack-runtime
+
+exit_code: 0
