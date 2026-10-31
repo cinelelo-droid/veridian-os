@@ -1,0 +1,70 @@
+PHASE 20.6g — harness hygiene (audit §5 hygiene item; spec 20.6g)
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 740b8f1 (20.6f tip).
+
+DEFECT
+======
+The Phase-20 parallel run produced 13 r19_* failures (pool-exhaustion,
+leftover-log shape). Every test passed isolated and under
+`--test-threads=1` — shared-state pollution, not a code regression. A
+gate that flakes 1% of the time eventually hides a real failure.
+
+ROOT CAUSES (two, both fixed)
+=============================
+1. Per-module `TEST_LOCK` statics — 31 separate `std::sync::Mutex<()>`
+   instances. Tests inside one module serialized, but tests across
+   modules still raced on the shared globals they all touch (CDT, PMM,
+   BOOT_INFO, THREADS, vmm registry, CAP_SPACE drain state).
+2. `acpi::TABLE_POOL` — a single-slot `Mutex<Option<&'static [u8]>>`.
+   `set_table` overwrote the one installed table; parallel phase3
+   dmar/ivrs tests parsed each other's bytes (the comment even
+   documented "tests run single-threaded").
+
+WHAT CHANGED
+============
+`kernel/tests/r01a-host/src/lib.rs`
+- NEW `HARNESS_TEST_LOCK` — one `Mutex<()>` for the whole suite.
+  All 31 `static TEST_LOCK` declarations (every test module, including
+  the big mod inside lib.rs) now alias it via
+  `use crate::HARNESS_TEST_LOCK as TEST_LOCK;` — lock-taking tests are
+  globally serialized.
+- `TABLE_POOL` is now `BTreeMap<u64, &'static [u8]>`: `set_table`
+  hands out a unique phys base per call (monotone counter from
+  TEST_TABLE_PHYS) so tables can never collide; `phys_slice` looks up
+  by phys. The two `read_descriptor(TEST_TABLE_PHYS)` sites in
+  phase3_tests/dmar_ivrs.rs now use the phys of the descriptor that
+  `set_table` returned.
+- lib.rs header documents the harness contract:
+  external `--manifest-path` invocation (root `.cargo/config.toml`
+  build-std breaks host builds — E0152) and `RUST_MIN_STACK=8388608`
+  (CapabilitySpace fixtures are ~1.9 MiB stack values; the default
+  1 MiB Windows test-thread stack overflows — STATUS_STACK_OVERFLOW is
+  an environment fault, not a test failure).
+
+`kernel/tests/r01a-host/src/platform/broker/tests.rs`
+- `test_bootstrap_devices` body now runs on a spawned thread with a
+  16 MiB stack — the `bootstrap_devices` 512-slot session return is a
+  multi-hundred-KB+ by-value temporary. The test no longer depends on
+  the env var.
+
+VERIFIED-NOT-NEEDED
+===================
+- A per-crate `.cargo/config.toml` with `build-std = []` +
+  `[env] RUST_MIN_STACK` was tried: child configs cannot neutralize the
+  parent's `build-std` list (duplicate `core` persisted). Reverted.
+- Forcing `--test-threads=1` inside the harness is not expressible in
+  Cargo config; the shared lock achieves the same guarantee while
+  keeping the parallel gate honest.
+
+VERIFICATION
+============
+- Parallel (`cargo test`, default threads): 1183/0/19 + 19 doctests —
+  THREE consecutive runs, zero failures (previously 13).
+- Serial remains green (identical count).
+- No `cargo fmt --all`; kernel sources untouched by this phase.
+
+EVIDENCE CLASS: harness-only. The lock + pool changes affect test
+code and test-mirror code only; no production source moved.

@@ -1,0 +1,81 @@
+# r31-rev — phase 31, step 31-rev: the internal adversarial +
+# fidelity review (P31-R10 exit gate; 24.7/30-rev precedent).
+# Read-only — produces the review document + findings, no code fixes.
+
+# Tasking: PLAN-PHASE31.md row 31-rev + P31-R10 + the carries-table
+# attention list (the 31.2 four observed-behaviour pins + 31.3's
+# RX-doorbell note). Evidence classes H/T/K audited per claim.
+# Lane owns: REVIEW-INTERNAL-PHASE31-2026-09-20.md (new),
+# PLAN-PHASE31.md (+1 ledger row at table end), this sidecar.
+# No code, no test files, no normative text touched — host suite
+# count must be unchanged (no structural pins added).
+
+## Steps performed
+
+git pull --ff-only origin hoplite/parion-f1e092d0   # head = 0187b18
+git checkout -b p31/rev
+
+## Read order executed
+
+- PLAN-PHASE31.md (rulings P31-R1..R10, DQ-31-1..8, ledger, carries)
+- shared/src/d3_contract.rs — A-31-BLK v1.1 RATIFIED block + consts
+- vmm_smoke/src/virtio/{guestmem,queue,pci,console,vsock}.rs — full
+- vmm_smoke/src/vb1/{mod,codec,session,connector,pipe}.rs — full
+- kernel/src/vm.rs — MAX_IO_INTERCEPTS=64, map_range coalescing
+  (both-axes abut + same-perms, bridge frees a slot, merge committed
+  post-backend, coalesce skips the capacity preflight), unmap_4k
+  interior-on-full refuse-before-backend + transient semantics
+- kernel/src/cap/space.rs — DESTROY_CANDIDATES shared static
+  (MAX=16384, identity-triple dedup, fail-closed overflow, CAP_SPACE
+  lock order), unmap_frame_translations retain path, orphan_sweep
+  re-drive
+- crates/virtio-blk-driver/src/main.rs — reconcile_used at both
+  request tops + request_failed on all 10 error exits; chain restore
+  on every exit; door-loop lapse-on-arrival + D3_OP_CLOSE arm
+- conformance/blk — v3 rows 22..28 in cases/table/expected, mutation
+  proofs, F-30-05-5 image_byte widen, device-err-recovery re-pin
+- kernel/tests/r01a-host/src/r31_{1..9}.rs — pin inventories
+- kernel/logs/r31-k/NOTES.md — every leg K-pending, executable-shaped,
+  self-labeled not evidence; r30-k legs carried verbatim
+- kernel/logs/solo-integration/r31-{1,2,3,4,5,6,7,8,9}*.cmd.txt +
+  kernel/logs/r31-8/r31-8-tcg.log (committed, markers verified)
+
+## Axes results (see the review doc for per-finding evidence)
+
+1. Evidence-class fidelity: claims match classes; K never claimed;
+   31.7's T claim commits no raw iteration logs (m-31-6).
+2. Hostile coverage gaps enumerated (vsock indirect chains, pend
+   saturation, stale-slot marker, >8-desc RX, mixed console chains,
+   credit wrap, STORE_CHUNK craft).
+3. VB1 pinned numerics vs VBRIDGE-CONTRACT.md: verified, no
+   divergence.
+4. A-31-BLK normative MUSTs satisfied in the driver code.
+5. Corrective-lane honesty verified (r30-5 FAIL preserved; r31-8 log
+   carries claimed markers; widen + re-pins disclosed).
+6. P31-R9 grep gate clean — every diff file inside declared scope;
+   docs/ring0 appends are status tails only.
+7. K-record clean.
+8. Attention list: all five items accept-as-documented.
+9. Adversarial hunt: M-31-1 (indirect blindness), M-31-2
+   (CtrlBackpressure wedge), m-31-3/4/5/8; n-31-6..10 recorded.
+
+## Gates re-run (verification, not new evidence)
+
+- cargo test r01a-host (/tmp, RUST_MIN_STACK=16777216):
+  **1940 passed / 0 failed / 19 ignored + 19 doctests** — unchanged
+  from 31.9's claim (doc-only review adds no pins).
+- cargo test conformance/blk (/tmp): **13/0**.
+- cargo check -p veridian-kernel --target x86_64-unknown-none +
+  the milestone feature set: EXIT 0.
+
+## Verdict
+
+REVISE — 0 critical / 2 major / 6 minor / 6 notes. Corrective lane
+proposed: vsock shell-aware descriptor consumption + pend-saturation
+disposition + r31_4 pins (indirect TX/RX/event, FIFO saturation),
+console data_descs shell-only filter; minors/notes ride along.
+
+## Evidence class
+
+Review is a host-side audit artifact — no guest instruction ran;
+nothing herein is K/T evidence.

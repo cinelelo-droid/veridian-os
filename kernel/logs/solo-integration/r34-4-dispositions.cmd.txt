@@ -1,0 +1,117 @@
+timestamp=2026-09-21T13:14Z
+runner=phase34 lane 34.4 (p34/4-dispositions) — ratified dispositions
+  + hygiene per PLAN-PHASE34 row 34.4: diagnose the e1000_claim_stub
+  TCB death under ptvblk (DQ-34-5), record the serial-interleave
+  convention (DQ-34-6(i)), sweep 34.1–34.3 minors.
+base=hoplite/parion-f1e092d0 (34.1–34.3 merged; milestone attach=Ok
+  3/3 under intremap=1 already landed)
+
+DQ-34-5 diagnosis — source-1 bootstrap-untyped ledger (the init root
+  slot-1 object = ONE 4 MiB buddy block, kernel BOOTSTRAP_UNTYPED_ORDER
+  =10 = buddy maximum; the pool cannot grow). Draws before the stub's
+  retype_tcb(281), in order:
+    init boot objects: registry endpoint (64 B) + init-tx battery
+      (~250 KiB — cross/notif/fault endpoints, test-registry + echo
+      spawns, stress endpoints)
+    vmm_smoke spawn ≈ 100 KiB: TCB 2 KiB + radix-12 CNode carve 4 KiB
+      + 18 ELF frames + 4 stack frames + DDENV frame + sync notif pair
+      (VSpace is PMM, not source-1)
+    PT choreo TCB 2 KiB (start_domain_choreo, PT_CHOREO_TCB)
+    virtio_blk_driver denied spawn ≈ 46 KiB: TCB 2 KiB + CNode 4 KiB +
+      10 staging frames (6 ELF + 4 stack) — all consumed BEFORE the
+      claim door returns DEVICE_CLAIMED; spawn_unwind revokes every
+      cap but the watermark never rewinds (kernel/src/cap/untyped.rs:
+      "Monotonically increasing; never decreases until full revoke" —
+      objects reclaim, carve returns only on full-untyped revoke)
+    vmm_smoke r30-2 window: radix-10 window CNode + retype 4 KiB frames
+      until the grant exhausts — BY DESIGN the DQ-30-6 ceiling probe;
+      923 frames landed ≈ 3.78 MiB (r34-3 ptvblk r1.log). The drain
+      takes whatever the profile leaves; under ptvblk the extra denied
+      spawn moves the stub's first retype past the wall.
+  NOT drawn: the third DomainDeviceRequest (record 0x1800 base=120)
+    mints cap-table entries only — zero untyped draw.
+    AGENT_MEM_UNTYPED_SLOTS [24..28] (5×4 MiB disjoint) untouched —
+    registry/llm/vision/vfs ELFs are absent in the ptvblk initramfs so
+    provision_zeroed_region/spawn_agent never run.
+  VERDICT: budget overflow — the profile's true demand under a
+    designed drain; every consumed byte is a live or properly-revoked
+    object, no retype is gratuitous, no path leaks. Deterministic
+    12/12 ptvblk boots (r33-4v intremap-{0,1} ×3 + r34-3 ptvblk ×6 —
+    dest_slot=281, free=0). Relocatable-draw arm evaluated and moot:
+    re-sourcing spawn retypes to AGENT_MEM would work (init-side only)
+    but buys nothing — the drain mints from the child's own slot-1
+    mint and would exhaust source-1 regardless.
+  DISPOSITION: DQ-34-5(a) — the pinned stub death stands. No unique
+    evidence lost: under `pt` the stub reaches the claim door and
+    DEVICE_CLAIMED is verbatim (r34-3/pt/*/r*.log, 6/6); under ptvblk
+    the denial is carried by virtio_blk_driver's spawn (the vmm claims
+    0x1800 first at base=120; driver's identical request denied). The
+    stub's e1000 claim evidence already proven under pt. Recorded:
+    disposition comment on the spec (init/src/loader.rs) + STUB_MARKERS
+    comment (tools/run-r34-pt-tcg.sh).
+
+DQ-34-6(i) — serial-interleave convention recorded in
+  tools/run-r34-pt-tcg.sh:
+    serial_interleave_suspect() — a chain-breaking log line carrying a
+      second writer's tag mid-line. Two directions: domain-tag start +
+      kernel tag inside, kernel-tag start + domain tag inside.
+      Same-writer compounds excluded ([IOMMU][VT-d] is adjacent, no
+      space; [ INFO]: … [BOOT] opens with neither class).
+    Verified: fires 2/2 on the r33-4b/pt-ir1-interleaved flake
+      (the [CAP]-in-[vmm_smoke] ddenv splice + a [SYSCALL]-in-
+      [vmm_smoke] splice); 0 hits across every clean log (r34-3 ×12,
+      r33-4v ×6, r33-4b pt-ir1/ir1/diag).
+    Convention: chain_ok==0 AND signature → re-run that iteration once.
+      Broken attempt's log + iter{i}_* rows kept verbatim; retry lands
+      under iter{i}r_* keys + …r{i}.retry.log +
+      iter{i}_serial_interleave_retry=1. A retry that also breaks
+      stands as evidence — a non-signature break never retries.
+
+Minors sweep (34.1–34.3 sidecars):
+    34.3's pipefail gap was fixed in-lane (|| true on the verdict
+      lookups) — nothing carried.
+    ABSORBED: the shared-CARGO_TARGET_DIR last-writer-wins hazard
+      (pt-built init.elf staged into ptvblk ESPs when feature-variant
+      builds race) is now documented at build_disk in the runner.
+    34.1's forward dead-code warnings resolved at 34.2 (the free fns
+      are wired); no open minors remain in 34.1/34.2 notes.
+
+pins=kernel/tests/r01a-host/src/r34_4.rs — 10 structural pins:
+  bootstrap_untyped_is_one_4mib_block_at_slot_1,
+  spawn_retypes_draw_only_from_bootstrap_untyped,
+  agent_mem_pools_are_disjoint_and_agent_only,
+  untyped_watermark_is_monotone_until_full_revoke,
+  denied_spawn_consumes_structure_before_the_claim,
+  r30_2_window_is_a_designed_drain,
+  ptvblk_claim_posture_is_vmm_first_driver_denied,
+  runner_records_serial_interleave_retry_convention,
+  runner_interleave_signature_matches_the_flake_shape,
+  runner_documents_shared_target_dir_race.
+  lib.rs: `pub mod r34_4;` union-merged after the r34_2 block.
+
+files=init/src/loader.rs (disposition comment only — no code change),
+  tools/run-r34-pt-tcg.sh (convention + detector + one-retry loop +
+  hazard note), kernel/tests/r01a-host/src/{r34_4.rs,lib.rs},
+  PLAN-PHASE34.md (one ledger row at table end).
+  kernel/src/ untouched — no leak found, nothing to fix.
+
+gates=
+  bash -n tools/run-r34-pt-tcg.sh                        EXIT:0
+  detector standalone: flake log → suspect; r34-3 ptvblk+pt r1 → clean
+  cargo check -p veridian-kernel --target x86_64-unknown-none  EXIT:0
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    --features r02b-i1-logical-topology,pci-program,
+    iommu-program-confirm,hypervisor-svm                     EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm                                           EXIT:0
+  host suite (cd /tmp && RUST_MIN_STACK=16777216 cargo test
+    --manifest-path kernel/tests/r01a-host/Cargo.toml):
+    2151 passed / 0 failed / 19 ignored (+19 doctests) —
+    baseline 2141/0/19 held, +10, none removed.
+
+note=no kernel change — the lane lands comments + pins only; no TCG
+  re-run (evidence legs already landed at 34.3; the retry convention
+  is forward-looking). No PR, no cargo fmt --all, no docs/ring0/
+  edits, one commit, one ledger row at table end.

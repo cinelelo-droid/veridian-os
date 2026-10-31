@@ -1,0 +1,82 @@
+timestamp=2026-09-05T15:10:00Z
+runner=architect-solo-phase7 (branch solo-integration)
+step=7.3 A3 — process exit, spawn/run/exit conservation cycle
+kernel_features=component-manifest,bringup-self-tests
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=1 ovmf=4M timeout=220s
+
+syscall:
+  SYS_PROCESS_EXIT = 49 (appended dense in BOTH kernel/src/syscall/abi.rs
+  and shared/src/syscall_abi.rs — INV-POSIX/drift/dense gates green in the
+  r01a suite). No POSIX semantics: capability-model self exit.
+
+handler ordering (threads -> CSpace -> block/switch -> VSpace+TCB by the
+post-switch reaper):
+  - siblings on the same VSpace deleted first; a Running sibling refuses
+    the exit fail-closed (multi-CPU stop-the-world is a documented
+    follow-up; the caller retries)
+  - the teardown intent is RECORDED before any mutation (a full pending
+    table refuses with the process fully intact)
+  - destroy_cspace in-handler (the A2 TCB preflight applies: a process
+    holding TCB caps must release them first)
+  - dying mark + block_current(Inactive) as the final statement — the
+    never-return: block_current performs the context switch inside the
+    syscall and an Inactive thread is never scheduled again (the payload's
+    "[RX] exit RETURNED" line NEVER appears in the boot log)
+
+reaper (sched/scheduler.rs):
+  PENDING_EXIT_VSPACES registry + sweep on every clear_last_switched_out:
+  for each dying+Inactive pending exit — destroy_vspace first (RETRY while
+  it is still the active CR3 somewhere — correct under any switch
+  interleaving), then delete_thread, then the bringup conservation verdict.
+
+boot evidence (a3-boot4.log):
+  [CM] booted 1 component(s)
+  [RX] alive tid=... / [RX] retype ok: granted untyped authority live
+  [RX] exiting
+  [A3] process exit: thread 4 exiting
+  [A3] process exit: PASS pmm=21049 registries restored (vspace destroy
+       Ok(DestroyVSpaceReport { leaf_frames: 6, table_frames: 8 }))
+  spawn -> run -> exit cycle with PMM AND typed-registry counts returning
+  to pre-spawn values. 6 leaves = ELF segments (2) + kernel-provisioned
+  stack (4); 8 tables = PML4 + ELF chain (3) + the shared-PDPT
+  stack/telemetry chains (4).
+
+real_defects_found_and_fixed (review-by-boot):
+  1. The reaper initially fired synchronously from the LAST_SWITCHED_OUT
+     path and the destroy REFUSED ("cannot destroy the active VSpace")
+     — the CR3 had not moved yet at that interleaving. Fixed with
+     retry-on-active + a pending-table sweep on every clear (the
+     LAST_SWITCHED_OUT slot is overwritten by each switch and cannot be
+     the retry carrier).
+  2. PRE-EXISTING LATENT DEFECT: idle threads were created with
+     vspace_root = ZERO, so switches TO idle never reloaded CR3 — the CPU
+     kept executing on the last user VSpace's page-table root, forever,
+     and a torn-down VSpace could never be reclaimed. Fixed: idle threads
+     carry the kernel PML4 (init_ap_idle). This also means the kernel no
+     longer executes idle on a dead user page-table root.
+  3. First-cut conservation FAIL (pmm 21048->21034, registries conserved)
+     was the diagnostic that exposed both.
+
+rollback wiring (closes the 7.1 spawn-atomicity residual):
+  consume_collection_and_spawn's SPAWN phase rolls back any already-spawned
+  components on a spawn-TIME failure (PMM OOM, ELF load failure) using the
+  A1/A2 primitives in the same ordering as SYS_PROCESS_EXIT
+  (delete thread -> destroy CSpace -> destroy VSpace); BootedComponent
+  gained vspace_root for this.
+
+default-binary note:
+  SYS_PROCESS_EXIT is CORE kernel ABI (any process must be able to exit),
+  not opt-in component wiring: the default binary legitimately gains the
+  exit machinery (+28,672 bytes; the new symbols are the destroy/reaper/
+  block/delete paths and their generic instantiations). The Phase-6
+  identity gate concerned the component-manifest opt-in split, which is
+  unchanged (the component subsystem stays cfg-gated). The ABI gates
+  (INV-POSIX / drift / dense numbering) pass with syscall 49 in both
+  ABI files.
+
+gates:
+  cargo build component-manifest,bringup-self-tests EXIT:0; default EXIT:0
+  r01a-host 931/0/19 (includes the ABI gates with the new number)
+  phase5 consumer+collection 27/0
+  boot evidence above.

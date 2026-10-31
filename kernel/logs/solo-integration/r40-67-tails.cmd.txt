@@ -1,0 +1,144 @@
+# r40-67 — Phase 40.6+40.7: doc tails + dispositions sweep (doc+H)
+# lane: p40/67-tails off hoplite/parion-f1e092d0 (40.5-merged head 31dd2a84 — R0.12 CLOSED)
+
+TIMESTAMP: 2026-09-22
+RUNNER: devin (session devin-8b6b83408b1e410e8d9a27268e434d6a)
+BASE: hoplite/parion-f1e092d0 @ 31dd2a84
+BRANCH: p40/67-tails
+COMMITS: phase40 40.6: ×1 + phase40 40.7: ×1
+SCOPE: PLAN-PHASE40.md rows 40.6 + 40.7 verbatim — the closing rows of
+       the R0.12 ABI/wire freeze phase: status tails where each doc's
+       convention asks for them, every open carry re-dispositioned,
+       the phase's own items appended, ledger completeness swept.
+
+## Doc tails landed (status tails only — no normative rewrites)
+
+* `docs/ring0/RING0_ROADMAP.md` — `## Phase-39 close-out and Phase-40
+  direction` appended at file end (the scaffold's R0.12 row stays
+  verbatim — closures live in appended sections). Phase 39 recorded
+  at branch state: 39.4 THE REMOVAL (b0379add/d57be88d/720ca229),
+  39.5 the F-22 pair (b448e2e0), 39.6 + 39.6-corr
+  (5e5446c4/a85bdbbe + 0fb6ee84), 39.7 the Navi33 relocation
+  (2b3631bc/eca33dd9); 39.8 + 39-rev in flight verbatim —
+  never pre-staged (DQ-40-8(a)). Phase 40 close-out: **R0.12 CLOSED**
+  at freeze-effective `31dd2a84` — the milestone verbatim ("ABI
+  frozen with a CI guard; wire contracts versioned and frozen"), the
+  guard named (freeze_manifest.py → committed manifest +
+  check-abi-freeze.sh + abi-freeze.yml), the legs 40.1..40.7 + 40-rev
+  named, next = R0.13 (PLAN-PHASE41 ratified a541909a).
+* `docs/ring0/IOMMU_STATE.md` — `## Atualização da Phase 40` (pt-BR
+  convention, "sem nova norma"): the freeze landed, zero linhas ABI
+  consumidas, nenhuma disposição de gate vira — the freeze is
+  ABI-surface not silicon (P40-R5/DQ-40-7); F-15 gap verbatim, K/HW
+  campaigns run-ready never claimed; QEMU/TCG boundary restated.
+* `docs/ring0/HYPERVISOR_STATE.md` — `## Phase-40 status note`: zero
+  ABI rows consumed; the VM/VCPU/GMEM rows frozen-as-contract
+  (stability-of-shape never evidence-of-work, DQ-40-7); the kept
+  post-removal mechanism untouched; SVM rows host-gated (K) verbatim.
+* `docs/ring0/HARDWARE_SUPPORT_POLICY.md` — `## Phase 40`: no tier
+  claim flips; the support table gains no row; the matrix/Tier rows
+  are Phase-41's subject; 38-HW stays run-ready — never executed.
+* `docs/ring0/ABI_POLICY.md` — Estado do freeze → post-freeze binding:
+  the amendment gate now **vinculativo** (the guard + the committed
+  manifest + CI), the **§13 record mechanism** cited (a new Amendment
+  row or a `decisions/` file rides every legitimate drift, manifest
+  regen is its bookkeeping), effective `31dd2a84` — R0.12 CLOSED;
+  additive-until-2.0 now executed mechanically, not self-imposed.
+* `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — `### Recorded
+  dispositions (Phase 40.6)`: the amendment rule is now mechanically
+  enforced — recorded only, zero rows/zero contract text changed.
+  **SYSCALL_TABLE: n/a** — no such file exists (the 40.1 audit's G1
+  record: the served surface is this contract + the dispatch table).
+
+## Carries sweep (31 rows)
+
+Every inherited row re-dispositioned verbatim — `(Re-dispositioned at
+40.7 — ...)` appended to each Disposition cell:
+
+* **Landed-closed:** F-22-1 → 40.2 `a529ed64` (ratified-as-is);
+  F-22-9 → 40.3 `dee99fff` (74/74 wrapped, 0 gaps); the reserved-rows
+  set → frozen verbatim at 40.2 `a529ed64`; Navi33 → 39.7
+  (`2b3631bc`/`eca33dd9`); 38-rev → SOUND `256bbef8`; the Phase-39
+  in-flight set → 39.4/39.5/39.6/39.6-corr/39.7 landed (shas named);
+  G9 → merged `2b3a5006`, §7 ASSIST window [1,2] verbatim; the U12
+  bulk-read op → `D3_VFS_READ_BULK` 0x4A merged `37660186`/`9927ce27`
+  inside window [1,2].
+* **Carried verbatim (owners unchanged):** the K-leg inventory;
+  38-HW (P38-R6 flag stands); A-30-1 sregs (trigger unmet); s5.1-ir;
+  G-19-1/2b; m-36-2 closed; MSI/F-15; the OwningRoot/DQ-27-8/F-13/
+  28.6/F-30-05-3/N9/31.2/31.3/n-31-6 set; forced-exit/I.3B/25.12/24.7;
+  n-32/n-34/claim-window; vbridge daemon (VB1 wire frozen at v1);
+  fb+PS/2; the remaining U/G-track carries (IPC_TIMEOUT_ARMED → 39.8's
+  owner row; pull-generation tag = post-freeze amendment class,
+  recorded never authored; CDT ceiling unratified; n-G-4; m-G-6/7;
+  LDD-bridge oracle K-parked); 39.2's external-audit HOLD outstanding
+  verbatim; 39.3's green corpus.
+* **New rows appended (the phase's own):** F-40-1-5 `entry.window`
+  residual → **carried-to-owner: a 41.x corrective row** (the 40.5
+  sign-off's verbatim name — also recorded in the freeze doc's §10
+  cell, prose outside the gate); F-40-3-1/3 → **carried-to-owner: the
+  amendment-or-fix lane** (wrapper-surface, not ABI-frozen); F-40-3-2/
+  4/5/6 → record-only / fold-in; the 40.4 gate-boundary flag →
+  record-only (by design — DQ-40-4(a)); **m-38-2** (DDENV
+  corroborate-vs-mint precondition divergence) → **carried-to-owner:
+  Phase 41** — DQ-41-3 names the disposition, lands at 41.5; the
+  G9-adjacent ASSIST-window record → record-only (G-corr-2 owns the
+  in-flight set); the in-flight lanes (39.8, 39-rev, G-corr-2, 41.1)
+  → recorded verbatim at branch state, never pre-staged (P40-R7).
+
+## Pins — r40_67 (structural only)
+
+* `roadmap_marks_r0_12_closed_and_records_39_close_out` — the new
+  section's needles (R0.12 CLOSED at 31dd2a84, the milestone verbatim,
+  the guard, 39.x landed set, 39.8/39-rev verbatim, R0.13 next); the
+  R0.12 scaffold row verbatim; the prior close-out survives.
+* `state_docs_carry_phase_40_tails` — IOMMU/HV/HWPOL tail needles.
+* `compat_and_contract_record_post_freeze_binding` — ABI_POLICY's
+  vinculativo state + §13 mechanism; R0_E1's Phase-40.6 block.
+* `carries_sweep_dispositions_verbatim` — every carries row marked at
+  40.7 (>=31 rows machine-checked), the named dispositions verbatim,
+  the freeze doc's §10 owner cell.
+* `ledger_completeness_and_40_7_at_end` — every 40.x step has a
+  ledger row; rows after 40.7 may only be Phase-40 closing rows.
+* `freeze_doc_keeps_the_amendment_record` — §13 present with its
+  seeded rows.
+* `sidecar_exists` — this file.
+
+## Flags for 40-rev
+
+* The `entry.window` residual (F-40-1-5) is carried to a 41.x
+  corrective row — not yet assigned a concrete 41.x number.
+* F-40-3-1/3 sit on the amendment-or-fix lane — the lane/owner row
+  is named by convention, not yet a numbered plan row.
+* The 39.8 + 39-rev + G-corr-2 + 41.1 lanes remain in flight — their
+  ledger/carry state will move after this sweep lands.
+
+## Gates executed
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  -> clean (0 errors; warnings pre-existing classes only)
+$ cargo check -p veridian-kernel -p veridian-shared -p init \
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant \
+    -p userland_rt -p console -p shell -p tmpfs \
+    --features r02b-i1-logical-topology,pci-program,\
+    iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+  -> clean (0 errors; 1016 warnings — the pre-existing set verbatim)
+$ tools/check-abi-freeze.sh
+  -> PASS exit 0 — "frozen surface identical to committed manifest";
+     the lane's doc edits never entered the derived surface (§10 is
+     prose outside the gate — no manifest regen needed).
+$ (cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/\
+    Cargo.toml)
+  -> 2657 passed / 0 failed / 19 ignored + 19 doctests
+     (2650 base + 7 r40_67 structural pins)
+
+## Iteration notes
+
+Two doc-tail needles initially collided with existing host pins and
+were adjusted before this commit — the ABI_POLICY `Estado do freeze`
+heading keeps its `(Phase 40.2)` anchor verbatim (r40_2's pin asserts
+it; the post-freeze binding paragraph lives under the heading), and
+the HWPOL Phase-40 section paraphrases Phase-41's "Tier 1" clause
+(r37_5/r38_7 pins assert the no-silicon-tier sections stay free of
+the literal). Both fixes keep the tails' substance verbatim.

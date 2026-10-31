@@ -1,0 +1,142 @@
+# audit-mem-1 — tenth external audit: the physical/virtual memory
+# core — the PMM buddy allocator + F-20-10 allocated-frame detector,
+# vspace ops (map/unmap/protect + the C2-N1 tombstone registry +
+# destroy_vspace), the direct physical map + boot-map surgery, the
+# untyped lifecycle (retype/derive/free_untyped_object/reset), the
+# frame-mapping record producer + stored-root consumer doors, and
+# the spawn-time memory-pressure machinery (SpawnPool windows,
+# stage_demand_fits, spawn_unwind, virtio/bdev staging loops, CDT
+# arena exhaustion). Read-only lane: report + pins + ledger row +
+# sidecar fields.
+# lane: audit/mem-1 off hoplite/parion-f1e092d0 (head 90e76d00)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-b0fb9be39a6846cb907b64ad8cfd6ee0)
+BASE: hoplite/parion-f1e092d0 @ 90e76d00
+BRANCH: audit/mem-1
+COMMITS: audit mem-1: ×1
+SCOPE: kernel/src/mm/pmm.rs (1039 — buddy bitmap/free/allocate,
+       free_at_best_effort, mark_frames, is_address_in_usable_ram,
+       RESERVATION_CAP + mark_kernel_region_used arms, the
+       allocated-frame detector alloc_map/bit-alloc/detector_disabled,
+       dma_ref_count + F-20-10 reuse site); kernel/src/mm/vmm.rs
+       (10614 — PageTableManager new/phys_base, map_page/
+       map_page_no_flush/map_huge_page + W^X refusals + USER-bit
+       semantics + no-leak-on-fail walks, unmap_page/
+       unmap_page_no_flush, translate, VSpaceRegistration +
+       vspace_registration_state + note_vspace_destroyed +
+       destroy_vspace, batch TLB ops + propagate_vspace_shootdowns,
+       FLUSH_PORT_IPI/flush_window/commit_ms + send_flush_port_ipi,
+       vspace_counterparty registry 128-slot policy + limits());
+       kernel/src/mm/mod.rs + address.rs + usercopy.rs (boot-
+       kernel stack reservation + BOOT_STACK_VIRT bridge, direct-
+       map offset/add extent, identity-map PDPT[1..3] surgery,
+       copy_{to,from}_user_in_vspace); kernel/src/cap/untyped.rs +
+       space.rs lifecycle arms (retype door count=1 whitelist +
+       monotone watermark + checked_add, derive_cdt/revoke_orphaned_
+       children, free_untyped_object + free_frame_object arm
+       ordering + untypeds_pinned, reset() gating, add_mapping/
+       remove_mapping_exact/mark_mapping_pending, SLPT/dma_ref_
+       count double-take contract, SYS_FRAME_MAP + SYS_VSPACE_MAP_
+       ANON + SYS_VSPACE_MAP_FRAME map-time gates, cap_owns_phys
+       deadlock-avoidant consults); frame-record consumers
+       (syscall/mod.rs SYS_FRAME_UNMAP + SYS_FRAME_PROTECT +
+       SYS_TCB_CONFIGURE + caller_has_tcb_write_cap_for_vspace +
+       SYS_TCB_DELETE, syscall/helpers.rs release_provisioned_user_
+       stack + write_recv_output_to_vspace, scheduler.rs:3620);
+       init/src/loader/spawn_pool.rs + claim_span.rs + loader.rs
+       (staging windows, demand-fit fence, spawn_unwind helper,
+       spawn_virtio_driver + spawn_block_driver byte-copy loops,
+       stage_span invariants); kernel/src/cap/cdt.rs node-arena
+       exhaustion refusal.
+METHOD: source-level re-derivation of every anchor at 90e76d00 —
+       read-only audit (never modified); grep census for every
+       claimed call-site set (vspace_registration_state consults =
+       3; FrameObject.mappings producers/consumers; PDPT-entry
+       clears; detector_disabled exits); defect-evidence verbatim
+       needles host-pinned; ordering pins where sequence is the
+       defect (unmap-before-phys-check, frees-before-Err, object-
+       None-before-PMM.free); region-scoped absence pins where the
+       defect is a missing consult; reach traced end-to-end in the
+       report reach blocks; severities per lane alphabet c/M/m/n —
+       findings require anchor + concrete trigger, trigger-free
+       candidates demoted to notes; conventions replicated
+       verbatim from the nine prior audit reports.
+PINS: r_mem_audit1.rs — report exists/sections/shape; field
+       blocks ×7 + finding-descriptor census; F-MEM-1-1 producer
+       (record names target vspace, mapper=caller, rollback) +
+       UNMAP door (walk + post-damage phys-check ordering + no
+       consult) + PROTECT door (forged-PTE install ordering + no
+       consult) + sister doors (stack release, reply leg) +
+       CONFIGURE stored-root arm + decode stale-TCB match +
+       consult census (exactly 3 sites) + destroy never scrubs
+       FrameObject.mappings (structure + index direction +
+       no-free-records assertion) + conformant reference triple;
+       F-MEM-1-2 translate→direct-map write + no leaf flags + no
+       consult; F-MEM-1-3 unchecked free() + alloc_map gate +
+       detector_disabled exits + audit-shaped params; F-MEM-1-4
+       mid-walk Err post-frees pre-tombstone ordering + let _ =
+       discards; F-MEM-1-5 free_untyped_object corrective ordering
+       + parity gap vs free_frame_object; F-MEM-1-6 fallback arm +
+       no KERNEL_VMA arm; F-MEM-1-7 file_pos<copy_file_end absent
+       elf_data.len() bound + unbounded current_frame_slot;
+       untyped lifecycle conformant anchors (count=1 whitelist,
+       watermark, ParentRef+CDT, reset only in cap/mod.rs:174);
+       pressure machinery (stage_demand_fits, pool constants,
+       PoolRefusal::Exhausted, CDT typed refusal, in-loop fence);
+       vspace ops (TLB ordering, W^X, USER semantics, phys match
+       on unmap, stale-flags skip, rollback, topology walk + huge
+       arm); direct-map + is_address_in_usable_ram checked; MAP_ANON
+       allocation/retype/rollback triple; identity-map surgery
+       survival; ledger-row-END (whitelist-tolerant) + sidecar
+       fields; README tally (findings-filed 9).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → see report verdict (suite run at commit)
+  tools/check-abi-freeze.sh → PASS (read-only lane: zero wire
+    change by construction)
+
+VERDICT:
+  findings-filed — 1c/3M/3m/7n. F-MEM-1-1 (critical): frame-
+    mapping records outlive their vspace — SYS_VSPACE_MAP_FRAME
+    records {vspace_root: target}; destroy_vspace frees tables +
+    leaves + tombstones but never scrubs FrameObject.mappings;
+    five stored-root doors run new_for_process(stale_root) with
+    no vspace_registration_state consult — SYS_FRAME_UNMAP walks
+    recycled phys and phys-matches AFTER the PTE clear,
+    SYS_FRAME_PROTECT additionally map_pages a forged PTE into
+    the re-issued frame (cross-domain r/w/x injection); plus
+    release_provisioned_user_stack, copy_to_user_in_vspace, the
+    TCB_CONFIGURE auto-provision arm, and the stale-bound-TCB
+    decode. F-MEM-1-2 (major): copy_to_user_in_vspace
+    translate→direct-map write with no leaf WRITABLE/USER check —
+    RO-bypass on live vspaces + arbitrary-phys write on stale
+    roots. F-MEM-1-3 (major): the F-20-10 detector is optional —
+    free()'s checks sit behind `alloc_map != 0`; detector
+    disabled → unchecked frees corrupt the free lists (silent
+    double-issue). F-MEM-1-4 (major): destroy_vspace mid-walk
+    Err after committed frees, no tombstone → retry re-walks
+    freed frames; let _ = discards → counters count attempted
+    frees. F-MEM-1-5/6/7 (minor): free_frame_object object=None
+    before PMM.free + discard (F-CAP-1-6 corrective applied to
+    untypeds only); boot-stack fallback subtracts DIRECT_MAP_
+    OFFSET from any higher-half %rsp → ~128TiB garbage band,
+    live stack unreserved; spawn_virtio_driver staging bound by
+    file_pos<copy_file_end with no elf_data.len() → OOB read +
+    unbounded frame slots + unchecked phdr wrap. 7 notes.
+    TLB/W^X/USER/retype/free=0/SpawnPool/CDT/hold-contract all
+    verified CONFORMANT at anchor.
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed
+  (1c/3M/3m/7n). No fabricated severities; CONFORMANT only
+  where evidence stands at anchor; parallel-lane files
+  read-only; in-flight work never cited as landed. TCG-only
+  evidence, never hardware — every filed arm is a byte shape
+  or host-checkable arithmetic; the critical+majors' on-metal
+  fires (recycled-table walk + forged PTE install, crafted
+  ELF blob) are named gaps. Divergence recorded: the
+  prompt's ARCH-DECISION-ROADMAP.md does not exist — the
+  ledger row lands at END of ## U-ledger in
+  TRACK-U-NATIVE-USERLAND.md per the audit-lane convention.

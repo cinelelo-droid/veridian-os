@@ -1,0 +1,149 @@
+# r33-1-capwalk — Phase 33.1: the §6.5 evidence pipeline — PCIe
+# cap-chain walk over real ECAM config space + claim-path consumption.
+# Evidence class H (the T journal leg rides 33.4's TCG run per the
+# plan row; no lane-side TCG sanity run — the lane instructions cap
+# TCG at a trivial smoke and 33.4 owns the T leg).
+# Base: origin/hoplite/parion-f1e092d0 (head 7501f79 — post-plan
+#   RATIFIED).
+# Branch: p33/1-capwalk.
+# Inputs: PLAN-PHASE33.md row 33.1; rulings P33-R2 (chain evidence is
+#   read-only inventory authored at join — a collect_endpoint_chain_probes
+#   sibling + author_endpoint_sec65 in the pre-PHASE2_STATE publish
+#   window, INV-DD-11; product = typed verdict on the endpoint's
+#   DeviceResources; unprobed/absent records keep honest-unknown
+#   fail-closed defaults — no silent posture change), P33-R3 (the walk
+#   reads real config space via pci::ecam — never the guest shadow);
+#   disposition DQ-33-1(a) (new kernel/src/pci/capchain.rs; platform/
+#   keeps policy semantics).
+# Owned files: kernel/src/pci/capchain.rs (new — the walk),
+#   kernel/src/pci/{mod,ecam}.rs (module decl + bounded dword reader),
+#   kernel/src/platform/device_tree.rs (DeviceResources.sec65 +
+#   ChainVerdict/Sec65Evidence/Sec65UnsafeCaps/Sec65Assignment record
+#   vocabulary + author_sec65_evidence + sec65_assignment),
+#   kernel/src/platform/iommu_wiring.rs (EndpointChainProbe /
+#   EndpointSec65Verdict + author_endpoint_sec65),
+#   kernel/src/platform/wiring.rs (BootResourceHints.endpoint_chains +
+#   ENDPOINT_SEC65_VERDICTS journal + the sibling call in
+#   install_from_madt's install block + dmar_endpoint_bdfs extraction),
+#   kernel/src/main.rs (collect_endpoint_chain_probes +
+#   P33-CHAIN markers), kernel/src/cap/space.rs (the not(test)
+#   iommu-program claim arm consumes the record's evidence),
+#   kernel/tests/r01a-host/src/{r33_1.rs,lib.rs}, this sidecar,
+#   PLAN-PHASE33.md ledger.
+# Not touched: docs/ring0/ (P33-R6 no normative edits), vmm_smoke/pt
+#   (33.2/33.3), init/ + tools/ runners (33.4), shared/ contract.
+
+## Design (what the walk does)
+
+# probe_endpoint(topology, mcfg, bdf) — None when no covering MCFG
+# entry or the vendor dword reads all-ones (unprobed → authors
+# nothing). Otherwise:
+#   * upstream chain from PciTopology: parent bridge = same-segment
+#     device whose secondary_bus == current bus (bounded 8 hops).
+#     No parent → RootComplexIntegrated when the bus is a segment
+#     root bus (covering entry's start_bus or architected bus 0),
+#     else ChainBreak{at} (a device enumerated on a bridge-invisible
+#     bus). Parent devtype (PCI_EXP cap 0x10, bits[7:4] of the u16 at
+#     cap+2): root port (0x4) → TranslatedPort{port_bdf} (single
+#     egress = the root complex — vacuous translation); switch DSP
+#     (0x6) → ACS arbitration: ACS cap-bit + ctrl-bit set →
+#     TranslatedPort + acs Some(true); absent/disabled →
+#     UntranslatedPort{at} + acs Some(false); unreadable walk →
+#     UntranslatedPort + acs None. Switch USP / PCIe→PCI / PCI→PCIe
+#     parents (0x5/0x7/0x8) are transit hops; an endpoint-class
+#     devtype on a type-1 parent, a hop bound, or a cyclic chain →
+#     ChainBreak{at}.
+#   * endpoint's own PCI_EXP devtype + extended-capability walk
+#     (0x100 list head, dword-aligned next pointers, 64-hop bound +
+#     visited-set): SR-IOV(0x10)/ARI(0x0E)/ATS(0x0F)/PRI(0x13)/
+#     PASID(0x1B) control words → the five unsafe_* Option<bool>s;
+#     a malformed mid-walk dword or a cycle → UNKNOWN (all None).
+#   * multifunction clustering → peer_group Some(seg<<16|bus<<8|dev)
+#     when same-seg/bus/dev sibling functions exist; single-function
+#     endpoints → None (bus-level clustering would block every q35
+#     bus-0 endpoint on PeerGroupNotCoAssigned — rejected).
+# Reads: read_config_dump covers 0x00..0xFF (status/cap-list walk);
+# the new pci::ecam::read_config_dword is the bounded >0xFF leg
+# (config_phys already gates ≤0x0ffc aligned). No writes — P33-R3
+# read-only.
+
+## Journal + authoring shape (P33-R2 honoured verbatim)
+
+# The pinned apply_dmar_inventory_with_probes(...) call shape is
+# untouched (r32_2's flat pin still matches — the endpoint-scope BDF
+# set was extracted to dmar_endpoint_bdfs(dmar), call-site var name
+# preserved). author_endpoint_sec65 rides as a sibling call inside the
+# same pre-publish install block, journalling to the new
+# ENDPOINT_SEC65_VERDICTS beside ENDPOINT_IRQ/MMIO_VERDICTS.
+# EndpointSec65Verdict Debug strings (verbatim):
+#   Authored { verdict }        — Sec65Evidence written to the record.
+#   AlreadyDeclared { verdict } — identical re-author (join idempotent).
+#   Unprobed                    — no probe reached the endpoint.
+#   Conflict                    — a different evidence value already
+#     authored (InvalidProperty) — refuse, never overwrite.
+#   RecordAbsent                — probed BDF has no record (defensive).
+# Serial markers (caller-side; platform modules never log):
+#   "[P33-CHAIN] probe {bdf} verdict={:?}"             — per scope probe.
+#   "[P33-CHAIN] author bdf seg={} bus={:#04x}
+#      dev={:#04x} fn={} verdict={:?}"                — per scope verdict.
+#   "[P33-CHAIN] topology enumeration failed; chain probes empty"
+# Claim path (space.rs, the not(test) iommu-program arm): the record's
+# Sec65Assignment feeds IommuAssignmentInput verbatim —
+# downstream_port_translates_p2p ← verdict translates (Integrated /
+# TranslatedPort), acs.peer_forwarding_disabled ← authored Option,
+# the five unsafe_* ← unsafe_caps, peer_group ← authored Option;
+# peer_group_members_assigned stays false (no co-assignment leg this
+# phase), identity_map_policy stays false. No record / unprobed →
+# Sec65Assignment::FAIL_CLOSED — identical posture to the old
+# honest-unknown literals (false / all-None / None). The cfg(test)
+# arm keeps synthetic fixtures — policy pins unchanged.
+
+## Gates
+
+#  cargo check -p veridian-kernel --target x86_64-unknown-none   EXIT 0
+#    (bare tier — note `mod pci` is cfg(feature="pci"): capchain is
+#    compiled by the feature gate below, not this one)
+#  cargo check -p veridian-kernel -p veridian-shared -p init
+#      -p libveridian -p vmm_smoke -p vfs_server
+#      --features r02b-i1-logical-topology,pci-program,
+#                  iommu-program-confirm,hypervisor-svm          EXIT 0
+#  host suite (neutral cwd, RUST_MIN_STACK=16777216): 2068/0/19
+#    (+19 doctests +1 ignored doctest) — baseline 2037/0/19 +
+#    r33_1's 31 pins; never decreased.
+
+## Host pins (r33_1, 31 tests — all green)
+
+#  Verdicts: integrated endpoint → RootComplexIntegrated (translating,
+#   vacuous ACS Some(true)); root-port parent → TranslatedPort;
+#   switch-DSP ACS enabled/absent/disabled/unreadable → each verdict;
+#   chain breaks — bridge-invisible bus, type-1 parent with no PCIe
+#   cap, endpoint-class type-1 parent, cyclic chain at the hop bound —
+#   each → ChainBreak{at}.
+#  Unsafe caps: all five enabled → per-cap Some(true); PCIe function
+#   with no ext caps → all Some(false) (proven absent);
+#   ARI/PASID-only subset; malformed std-cap loop and ext-cap
+#   self-loop → UNKNOWN (never fabricated false).
+#  Clustering: multifunction siblings → Some(seg<<16|bus<<8|dev);
+#   single-function → None.
+#  Authoring: idempotent re-author → AlreadyDeclared; endpoint absent
+#   from probe set → Unprobed (record untouched); scope-fn absent from
+#   topology → RecordAbsent; conflicting re-author → Conflict +
+#   original evidence retained.
+#  Claim path: authored evidence flows into IommuAssignmentInput —
+#   integrated → Assignable; UntranslatedPort →
+#   Blocked(DownstreamPortNoP2pTranslation); unsafe ATS →
+#   Blocked(Unsafe{Ats}); peer_group → Blocked(PeerGroupNotCoAssigned);
+#   unprobed record → FAIL_CLOSED input → Blocked (posture identical
+#   to the pre-33.1 honest-unknown literals).
+#  Source pins: capchain module + read-only gate, the sibling join
+#   call + journal + marker strings, the collector + double-enumeration
+#   comment, the space.rs consumption arm, the record vocabulary.
+
+## Notes for 33.4
+
+#  q35 sanity the T leg should reproduce: every DMAR endpoint scope is
+#  bus 0 → P33-CHAIN author verdicts Authored{RootComplexIntegrated}
+#  for 00:00.0/00:01.0/00:02.0/00:1f.0/00:1f.2/00:1f.3 (the real
+#  committed DMAR scope set). Two enumerations per boot are by design
+#  (the collector runs before pci::probe owns a topology — the second
+#  enumerate_into is read-only and duplicates the [PCI] device lines).
