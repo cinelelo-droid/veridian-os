@@ -1,0 +1,194 @@
+# r31-10-corrective — phase 31, step 31.10: the 31-rev corrective on
+# vmm_smoke/src/virtio/{vsock,console}.rs (host evidence + one honest
+# T leg: the blk-conf TCG re-run 31.7 claimed but never logged).
+#
+# Tasking: PLAN-PHASE31.md 31-rev row + REVIEW-INTERNAL-PHASE31-
+# 2026-09-20.md (verdict REVISE 0C/2M/6m/6n). Lane owns the two virtio
+# device-model files, kernel/tests/r01a-host/src/r31_10.rs (new file —
+# declared: the corrective's pins sit in one place; the r31_3/r31_4
+# helper surfaces are test-module-private, so the needed wrappers are
+# duplicated per the per-file pin precedent), kernel/logs/ TCG raw
+# logs, and the PLAN-PHASE31.md ledger row appended at END.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 843bfe3 (stray diff3 marker
+# at PLAN-PHASE31.md:277 already removed there — m-31-7 closed at
+# base, not re-fixed). Branch p31/10-corrective. One commit
+# `phase31 31.10:`; no PR — the architect merges.
+
+## Steps performed
+
+git pull --ff-only origin hoplite/parion-f1e092d0   # 843bfe3
+git checkout -b p31/10-corrective
+
+## Normative inputs read
+
+- REVIEW-INTERNAL-PHASE31-2026-09-20.md — the work order: findings
+  M-31-1/M-31-2 (majors), m-31-3..8 minors, attention-list items all
+  ruled accept-as-documented (not relitigated); STORE_CHUNK
+  bound-check overflow recorded pre-existing at base.
+- vmm_smoke/src/virtio/queue.rs — the scratch shape the fix keys on:
+  `walk_chain` pushes direct descs as `TableKind::Direct`; on an
+  INDIRECT outer desc `walk_indirect` validates the table
+  (len%16, 16B-aligned, in-RAM, ≤MAX_INDIRECT_ENTRIES) and pushes THE
+  SHELL as `TableKind::Direct` immediately before `walk_indirect_table`
+  pushes each entry as `TableKind::Indirect`. Invariant: every
+  `Direct` precedes every `Indirect`; the shell is the LAST `Direct`
+  iff ≥1 `Indirect` exists. `chain.total_bytes` already excludes the
+  shell; `chain.len` includes it. `ValidatedDesc` stores no INDIRECT
+  bit — shell detection is positional (queue.rs stays untouched).
+- vmm_smoke/src/virtio/{vsock,console}.rs — every consumer site.
+- kernel/tests/r01a-host/src/{r31_2 (host builders), r31_3, r31_4}.rs —
+  pin conventions; r31_3 already carried the pure-indirect console TX
+  pin (shell+1 entry — passes pre-fix because no Direct data desc
+  exists to drop).
+- tools/run-blk-conf-tcg.sh + kernel/logs/r30-5/ layout — the raw-log
+  precedent m-31-6 restores.
+
+## Root causes (confirmed)
+
+- M-31-1: vsock negotiated VIRTIO_F_INDIRECT_DESC
+  (TRANSPORT_FEATURES) but `on_tx_chain`/`on_rx_chain`/`on_ev_chain`
+  gated and `gather_read`/`park_buf` consumed the raw scratch prefix —
+  the shell desc (addr=table GPA, len=16×entries, flags=INDIRECT) was
+  parsed as packet bytes / gated as a buffer. TX: table bytes decode
+  as a nonsense header → named violation + NEEDS_RESET on a legal
+  chain. RX/EV: the shell's missing WRITE bit → RxDescNotWritable +
+  NEEDS_RESET; park path would have parked the table as a buffer.
+- M-31-2: six `pending.push(...)` sites propagated the bare
+  `CtrlBackpressure` Err — the popped TX chain never completed and the
+  guest saw no recovery signal (16 dead-tuple packets with no parked
+  RX buffers wedge silently).
+- m-31-3: console `data_descs` dropped EVERY `Direct` desc once any
+  `Indirect` existed — a legal mixed chain (direct data descs → shell
+  → table) lost its leading bytes.
+- m-31-4: `peer_credit`/`our_credit`/the RW inbound gate widened u32
+  wire counters into u64 — post-4 GiB wrap underflows (debug panic /
+  spurious CreditExceeded); `peer_fwd_cnt.min(tx_cnt)` additionally
+  clamped a hostile/wrapped fwd counter into max credit.
+- m-31-5: `Pending::Data(slot)` markers outliving their conn head-of-
+  lined the FIFO behind the slot's next owner — the fresh conn's data
+  could precede its own RESPONSE (wire-order violation) or stall it.
+- m-31-8: `park_buf` charged `chain.len` — the shell counted against
+  MAX_BUF_DESCS, so a ≤8-entry indirect chain empty-completed; the
+  bound itself was undocumented.
+- Pre-existing-at-base found en route: `gather_read`'s `skip-skipped`
+  underflowed (subtract overflow panic) on any desc following a
+  partially-read desc — latent in the pre-fix code, unreachable before
+  the fix because the only caller's skip arithmetic never landed
+  mid-chain; the new split-header pins hit it. Fixed in-file.
+
+## The fix
+
+- `VsockDevice::chain_descs` — the chain's validated scratch prefix
+  (ScratchTooSmall re-check, same as console's).
+- `VsockDevice::data_descs` / `VirtioConsole::data_descs` — identical
+  positional rule in both models: the shell is the last `Direct` iff
+  any `Indirect` exists; every other desc is data (mixed chains keep
+  their leading direct descs). Shell's WRITE flag carries no meaning.
+- `on_rx_chain`/`on_ev_chain`/`on_tx_chain` gate over `data_descs`;
+  `gather_read` iterates `data_descs` (header+payload never read the
+  table); `park_buf` copies data descs only — shell never parks,
+  never counts against MAX_BUF_DESCS.
+- M-31-2 disposition (b), documented per the work order: `Pend::pend`
+  latches NEEDS_RESET on a full FIFO — the model could not queue the
+  protocol answer it owes; absorb would wedge a popped-never-completed
+  TX chain with no guest-visible recovery. Same disposition as the six
+  `fail(CtrlBackpressure)` internal-invariant arms of the identical
+  error. All push sites (emit_hdr, CREDIT_REQUEST arm, four
+  sync_conns emissions) route through it; `pend` takes
+  `&mut self.pending` + `&mut self.pci` field-disjoint so a live
+  `conns` borrow may cross the call.
+- m-31-4: `peer_credit`/`our_credit` and the RW inbound gate compute
+  the in-flight difference by `wrapping_sub` on the u32 counters, then
+  widen — modular distance past the wrap; a fwd counter ahead of its
+  peer counter reads as max-inflight (credit 0), never negative.
+- m-31-5: `Pend::drop_data(slot)` compact-removes `Data(slot)` markers
+  in place (FIFO order preserved); called in `on_request` at slot
+  alloc — a marker for a `None` slot is always stale.
+- m-31-8: `MAX_BUF_DESCS` now bounds data descriptors; a chain out-
+  running it is consumed with a len-0 completion — the documented
+  consume-and-advance bound (avail ring always drains; a reposting
+  driver spins on its own offer, never wedges the device).
+- `#[cfg(test)] VsockConn::seed_rx_counters` — the host pin installs a
+  post-wrap counter pair directly (4 GiB of wire traffic ≈ 1M packets
+  is not pinnable); everything observable still goes through the wire.
+
+## Pins (kernel/tests/r01a-host/src/r31_10.rs — 12 new)
+
+- tx_indirect_request_connects — shell+1-entry REQUEST parses;
+  conn created; RESPONSE lands at the posted buffer. [pre-fix FAIL:
+  table bytes decode → BadDstCid+NR]
+- tx_indirect_split_header_and_payload — 44-byte header split across
+  two table entries + payload entry; RW data reaches the endpoint.
+  [pre-fix FAIL: same gate]
+- tx_mixed_direct_then_indirect — direct desc carries the first 24
+  header bytes, a chained shell+table carries the rest. [pre-fix FAIL]
+- rx_indirect_buffer_parks_and_fills — writable-entry indirect RX
+  posts park (shell flagged INDIRECT|WRITE — its direction bit is
+  inert); RESPONSE+RW land at the table entries' GPAs. [pre-fix FAIL:
+  RxDescNotWritable at the shell]
+- ev_indirect_buffer_parks_and_fills — indirect event buffer parks;
+  armed TRANSPORT_RESET fills the entry. [pre-fix FAIL: same gate]
+- pend_saturation_latches_needs_reset — MAX_PENDING dead-tuple RSTs
+  queue with no parked RX buffers; the next is CtrlBackpressure +
+  NEEDS_RESET; status-0 reset recovers, TRANSPORT_RESET arms.
+  [pre-fix FAIL: bare Err, needs_reset stayed false]
+- peer_credit_wraps_modular — CREDIT_UPDATE fwd_cnt=0xFFFF_FFFC after
+  tx_cnt=4 reads inflight=8 (mod 2^32), credit=buf_alloc-8.
+  [pre-fix FAIL: min-clamp gave 4096]
+- inbound_credit_wraps_modular — seeded post-wrap counters (hook:
+  cfg(test) `seed_rx_counters`): our_credit=RX_CAP-3, a wire-legal
+  2-byte RW accepted, recv wraps fwd_cnt to 0. [pre-fix FAIL by
+  reasoning: `u64::from(1)-u64::from(0xFFFF_FFFE)` underflows and the
+  host suite runs debug → panic; the seed hook is new test-only
+  surface so the pin cannot compile pre-fix]
+- stale_data_marker_dropped_on_slot_reuse — Data(0) outlives a RST'd
+  conn; the reused slot's RESPONSE precedes its greeting on the wire.
+  [pre-fix FAIL: stale marker emitted conn-2 data before RESPONSE]
+- rx_park_bound_counts_data_descs — indirect shell+8 writable entries
+  parks (16-deep ring); a 9-data-desc direct chain completes empty
+  (documented bound — identical pre/post, pins the contract).
+  [pre-fix FAIL on the indirect leg via the shell gate]
+- console_tx_mixed_chain_keeps_direct_descs — "AB"(direct)+"CD"(table)
+  emits "ABCD". [pre-fix FAIL: emitted only "CD"]
+- console_rx_mixed_chain_fills_direct_first — staged input fills the
+  direct desc then the entry; used len=4. [pre-fix FAIL: direct
+  dropped, entry got the first bytes]
+
+Pre-fix verification method: `git checkout 843bfe3 --` on the two
+model files with the pin file in place — 11/11 runnable pins FAILED on
+the pre-fix code with the expected signatures (RxDescNotWritable at
+shell indices, bare CtrlBackpressure, dropped direct bytes, stale-
+marker misorder, clamped credit); the twelfth verified by reasoning as
+noted above. Fix files then restored byte-identical.
+
+## Gates
+
+- cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT 0.
+- cargo check -p veridian-kernel -p veridian-shared -p init
+  -p libveridian -p vmm_smoke -p vfs_server --features
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm
+  --target x86_64-unknown-none: EXIT 0.
+- Host suite (cd /tmp, RUST_MIN_STACK=16777216): 1952/0/19 + 19
+  doctests — baseline 1940 → +12 r31_10 pins; never decreased.
+- blk-conf host suite (cd /, fresh CARGO_TARGET_DIR): 13/0.
+- TCG re-run (m-31-6): tools/run-blk-conf-tcg.sh --intremap {0,1}
+  --repeat 3 — results + raw logs under kernel/logs/r31-10/
+  (intremap-{0,1}/r29-2-blk-conf-tcg.r{1,2,3}.log + blk-conf-table.rN
+  + per-posture .out.txt). Verdict recorded in the ledger row.
+
+## Evidence class
+
+Host (H) + one honest T leg (the blk-conf TCG re-run whose committed
+raw logs close m-31-6). virtio model changes are host-pinned; the TCG
+run re-proves the 31.7 claim on the merged tree.
+
+## Noted for the architect
+
+- The gather_read partial-skip underflow was latent at base
+  (pre-existing; unreachable until the fix made indirect TX chains
+  reach gather at all). Fixed in-file; noted per the review's
+  pre-existing-defect convention.
+- STORE_CHUNK bound-check overflow (review note) — left as-is:
+  pre-existing at base, outside this lane's owned files.
+- r31-k/NOTES.md untouched — no recorded invocation changed.

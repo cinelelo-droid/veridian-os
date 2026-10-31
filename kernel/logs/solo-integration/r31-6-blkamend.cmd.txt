@@ -1,0 +1,158 @@
+# r31-6-blkamend — phase 31, step 31.6: the A-31-BLK amendment draft
+# for the D3 wire contract (F-30-05-2 pull-cursor lifetime + F-30-05-4
+# missing close op). Doc + host pins only; the amendment lands PROPOSED
+# — the architect ratifies its text at merge (the 30.4 VBRIDGE pattern).
+#
+# Tasking: PLAN-PHASE31.md step 31.6 row + A-31-BLK amendment row +
+# the sign-off's DQ-31-7 ratification (additive `v1.1` block inside
+# shared/src/d3_contract.rs — consts + doc text co-located; NO separate
+# amendment doc; no v1 row re-speced; additive-only stands). Lane owns
+# shared/src/d3_contract.rs + kernel/tests/r01a-host/src/r31_6.rs +
+# its mounts + conformance/blk text (v3 scope draft only — no new
+# expected rows run this step; they ride 31.7's TCG evidence after
+# ratification).
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 6454c7f (ratified plan).
+# Branch p31/6-blkamend. One commit; no PR — the architect merges.
+
+## Steps performed
+
+git fetch origin
+git checkout -b p31/6-blkamend origin/hoplite/parion-f1e092d0  # 6454c7f
+
+## Normative inputs read
+
+- PLAN-PHASE31.md — step 31.6 row, the A-31-BLK amendment entry
+  (disposition site for F-30-05-2 + F-30-05-4, additive-only), rulings
+  P31-R1 (additive-only contract files) / P31-R9 (lane discipline:
+  one commit, sidecar, ledger row at table end, no fmt --all, rebase
+  before push, no PR), the carries table (F-30-05-1/2/4/5
+  dispositions), the sign-off's DQ-31-7 (a) ratification.
+- PLAN-PHASE30.md — the 30.5 ledger row and the carries table's
+  F-30-05-* finding text (the wedge/sticky `device-io` modes, the
+  cursor-lifetime silence, the absent close op).
+- shared/src/d3_contract.rs — the whole v1 file (op space 0x30..0x38
+  provider + 0x40..0x43 vfs; module-doc conventions; per-const doc
+  comments; NEXT pull paragraph is the wire spec half).
+- conformance/blk/ — README (the fixed 21-row case order, the v2
+  execution-order workaround for the contract-silent cursor, the
+  Findings section), src/cases.rs (row construction + the
+  `device-err-recovery` send_once probe), src/link.rs (the D3Link
+  surface — abandon_stream/send_once/foreign_hello), src/loopback.rs
+  (the contract-shaped model: session_tid binding, pending_err
+  deferral, NEXT-always-DONE cursor shape), expected/{loopback-host,
+  native-tcg}.txt (the pinned verdict tables).
+- crates/virtio-blk-driver/src/main.rs — the provider door loop
+  (Phase B ~line 1958-2114: HELLO binds session_tid, busy on foreign
+  tid, !session_open → no-hello ERR, LOAD_RANGE arms STREAM_LEN/
+  STREAM_OFF on success, NEXT walks the cursor, DONE past end — and
+  resets the cursor ONLY on a successful LOAD_RANGE), and the
+  F-30-05-1 site (~343-393 + 455-489): `used_idx` advances only on
+  the success path; PollTimeout/BadUsedGeometry/BlockStatus leave it
+  stale though the device published the used entry → next request's
+  expected_used is permanently behind → wedge (or sticky device-io —
+  same stale-cursor class). Also the descriptor len/flags restore is
+  success-only.
+- kernel/tests/r01a-host/src/{r28_2.rs,r30_4.rs,source_pins.rs} — the
+  flat-decl frozen-contract pin shape and the doc↔consts bijection
+  idiom this lane's pins extend to the single-file contract.
+- kernel/docs/VBRIDGE-CONTRACT.md §3 — the ratified teardown precedent
+  (BYE/BYE_ACK, epoch, post-teardown typed refusal) consulted for the
+  CLOSE semantics' shape.
+
+## Amendment shape (what the architect is ratifying)
+
+Additive `v1.1` block in the shared/src/d3_contract.rs module doc +
+one appended const. Every v1 row byte-identical; the provider band
+stays the closed contiguous space 0x30..=0x39 (0x39 appended, never a
+renumber); the vfs band and the single `D3_OP_ERR` refusal word are
+untouched.
+
+- `D3_OP_CLOSE = 0x39` — words `[op]`. On an open epoch: lapses the
+  armed pull cursor, clears `session_tid`, replies `D3_OP_ACK`; ops
+  then take `no-hello` ERR until a fresh HELLO (any sender — the
+  binding is cleared). Idempotent on a dead epoch (still ACK — the
+  same resend-safety as same-sender re-HELLO). Foreign-tid CLOSE on an
+  open epoch → typed `busy` ERR — the boundary ops (HELLO, CLOSE) are
+  the tid-checked set; the 28.8 ride-along doctrine stays scoped to
+  stream ops. No in-flight drain exists on the reply-bound wire
+  (synchronous call/reply); uncommitted staged bytes are stage state,
+  not epoch state — the torn-store rules are unchanged.
+- Pull-cursor lifetime, made normative: arms on a `D3_OP_CHUNK` reply
+  to a successful `D3_OP_LOAD_RANGE` (vfs side: `D3_VFS_READ`); lapses
+  at the earliest of — NEXT reaching the staged end (the past-end
+  reply is DONE; a lapsed cursor is exactly that state), ANY non-NEXT
+  op arriving (the stream is abandoned; the op dispatches on its own
+  merits, never answered with residual words), any `D3_OP_ERR` reply,
+  `D3_OP_CLOSE`, or the epoch ending. A lapsed cursor serves nothing:
+  later NEXT → DONE, never stale bytes. A LOAD_RANGE while armed
+  abandons the old stream and on success arms the fresh cursor.
+- Device-fault semantics, named: per-op, never session-poisoning. The
+  provider MUST keep answering subsequent ops on their merits —
+  promptly and typed (a healthy device serves; a still-faulting device
+  re-answers `device-io`), never silence. To hold that it MUST leave
+  the virtqueue consistent after every request outcome: consume each
+  used entry the device published on success AND on the
+  PollTimeout/BadUsedGeometry/BlockStatus paths, and restore the shared
+  descriptor chain on every exit. The observed wedge/sticky modes are
+  the defect the 31.7 corrective removes; after it lands a persistent
+  `device-io` means the device itself still faults.
+
+## Pins (r31_6, 6 tests — all green)
+
+- v1_op_codes_byte_stable_close_appended — every v1 decl flat-identical
+  (the r28_2 frozen list) + `pub const D3_OP_CLOSE: u64 = 0x39` exists;
+  `D3_VFS_WRITE` stays absent (P28-R4).
+- const_values_frozen_and_close_value — compile-time asserts on the
+  mounted module: v1 values frozen, CLOSE==0x39, provider band exactly
+  0x30..=0x39 distinct-contiguous, vfs band 0x40..=0x43.
+- doc_consts_bijection_total_over_extended_set — every `D3_*` token in
+  doc text resolves to a `pub const` (no phantom ops) and every `D3_*`
+  const carries its `///` block; `D3_OP_CLOSE` lands in both surfaces.
+- err_shape_unchanged — `D3_OP_ERR` is the only `*ERR*` const at 0x37;
+  the `D3_OP_*` space is exactly the enumerated 10-name closed set.
+- amendment_block_present_and_proposed — A-31-BLK/v1.1 markers, the
+  PROPOSED status line for merge-time ratification, both findings
+  named, the lapse triggers + idempotent teardown + per-op fault text.
+- v1_module_doc_byte_stable — the v1 module doc + the NEXT pull
+  paragraph survive verbatim.
+
+## conformance/blk v3 scope (draft only — nothing runs this step)
+
+README gained the v3 row draft: `close-epoch-teardown`,
+`close-idempotent`, `close-lapses-armed-pull`, `close-clears-tid-
+binding`, `foreign-tid-close-busy`, `non-next-op-lapses-pull`,
+`err-reply-lapses-pull` — rows 22..28 appended after the 21 (P30-R7
+additive). Companion changes named for 31.7's ownership: loopback
+gains CLOSE + lapse discipline; `device-err-recovery` re-pins from
+pinned-FAIL to the corrected verdict (record preserved); F-30-05-5's
+wider `image_byte` alphabet lands with the loopback extension. The
+v3 rows FAIL against the un-corrected provider by design — ordered
+after ratification, riding 31.7's TCG evidence.
+
+## Gates
+
+- cargo check -p veridian-kernel --target x86_64-unknown-none: green.
+- cargo check -p veridian-kernel -p veridian-shared -p init
+  -p libveridian -p vmm_smoke -p vfs_server --features
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm: green.
+- Host suite (cd /tmp, RUST_MIN_STACK=16777216): 1818/0/19 + 19
+  doctests (baseline 1812 + 6 r31_6 pins — never decreased).
+
+## Evidence class
+
+Doc + host pins (H). No runtime claim — the amendment is PROPOSED text;
+the provider corrective and the v3 evidence are 31.7's. Ratification
+is the architect's at merge (the 30.4 VBRIDGE pattern).
+
+## Noted for the architect (ratification surface)
+
+- CLOSE on a dead epoch replies ACK (idempotent teardown — the
+  re-HELLO resend rationale applied symmetrically). The strict
+  alternative — `no-hello` ERR like every other pre-session op — keeps
+  the HELLO gate absolute; the amendment picked resend-safety because
+  CLOSE performs no dispatchable work. If the architect prefers strict,
+  it is a one-line change plus the v3 `close-idempotent` row's verdict.
+- Foreign-tid CLOSE is `busy` (tid-checked like HELLO) — a second
+  tid-check site beyond the v1 doctrine, chosen because CLOSE destroys
+  the epoch where stream ops only ride it.

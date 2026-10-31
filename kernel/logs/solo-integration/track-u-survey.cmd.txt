@@ -1,0 +1,98 @@
+track-u-survey — Track U lane (track-u/survey): native userland bootstrap survey + plan
+
+timestamp=2026-09-21T21:50Z
+runner=devin (lane Track U — doc-only survey)
+base=hoplite/parion-f1e092d0@7faf669 ("merge: phase36 36.1 SYS_VCPU_KICK")
+branch=track-u/survey
+commit=track u: native userland bootstrap survey + plan doc
+
+lane_scope=
+  Doc-only survey + plan for the post-kernel native userland track
+  (the G-survey analog): current-state map, gap-to-"recognizable-OS",
+  U1..U10 decomposition with H/T/K evidence classes + kernel-phase
+  dependencies, done-before-GitHub mapping, honesty constraints,
+  architect-ruling set. No implementation code, no docs/ring0/ edits,
+  no ledger row, no cargo fmt --all, no PR — branch push only.
+
+read_path=
+  AI-PILLAR-ASSESSMENT.md — doc shape mirrored (inventory / gap table /
+    ranked gaps / options / workstream / honesty / rulings / ledger)
+    + §8 G-disposition convention.
+  PLAN-ROADMAP-PHASES-28-42.md — absent at HEAD as expected; read
+    verbatim via `git show 487ce77:` (the roadmap commit) — gate map
+    28..42, evidence classes H/T/K/HW, DQ-RM-1..6.
+  kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md — R-LDD-1..9
+    (the "no new native drivers" / "apps live in the LDD" tension the
+    console-input leg brushes; INV-SYM; CRIT-DECAY (d); evidence
+    honesty).
+  kernel/docs/ARCH-DECISION-4-NATIVE-AI-PILLAR.md — R-AI-1..5 (the
+    pillar carve-out precedent the R-U rulings lean on), Track-G
+    milestone table, the G-ledger convention.
+  docs/ring0/RING0_ROADMAP.md — phase close-outs 28..35 + Phase-36
+    direction at head.
+  shared/src/syscall_abi.rs — ABI rows 0..79 (76 consumed by A-36-1;
+    SYS_PRINT out-only; no serial-input door).
+  shared/src/d3_contract.rs (D3 + D3_VFS op tables, NEXT-pull epoch),
+    shared/src/assist_contract.rs (ASSIST v1 ops 0x50..0x57),
+    shared/src/slot_layout.rs (DOMAIN_SERVICE band 96..102).
+
+surveyed_code=
+  init/src/main.rs — roottask; in-init console stack: keyboard_driver
+    (IRQ1→notification→KbSharedBuffer, :3879), console_server
+    (framebuffer IoMem retype + 8x16 glyph draw + kb→shell bridge,
+    :4760), shell_main/execute_command (help/echo/mem/ps/cap — ps/cap
+    hardcoded, no IPC, :5115/:5295), validate_console_and_shell
+    (:5578); registry.elf spawn via spawn_agent idx 0 (:2506);
+    embedded registry_srv test fixture (:1373).
+  init/src/loader.rs — spawn_agent (agent profile, AgentKind,
+    :614/:526) vs spawn_driver_domain (:1726); DRIVER_DOMAINS table
+    (:1350..1648): vmm_smoke / tcg_driver / virtio_blk_driver /
+    e1000_claim_stub / assistant (mem_grant) / vfs_server; DDENV RDI
+    door; spawn_unwind bounded rollback; hand-allocated init-root slot
+    budget comments (the 600..641 vfs overrun recorded at :1622).
+  registry/src/main.rs — OP_REGISTER/OP_LOOKUP, 32 slots, cap-deposit
+    replies, reply-failure tolerance.
+  vfs_server/src/main.rs — claims-free domain arm; D3_VFS
+    HELLO/OPEN/READ/CLOSE; single-requester typed-ERR contract
+    (DQ-28-9a); VRD1FS mount through `blk`.
+  tools/build_d1_disk.py — VRD1FS: ≤6 fixed entries, flat, writable-mask
+    scratch.bin (block-level only); --model-file for the G5 GGUF.
+  vmm_smoke/src/virtio/{mod,console,vsock}.rs — Phase-31 virtio-pci
+    transport + console/vsock device models are GUEST-facing (hvc0 ↔
+    ConsoleSink host door); not a native input path. H-pinned, K-parked
+    runtime legs.
+  assistant/src/main.rs — G5 real model staged via vfs into the 4 MiB
+    mem_grant; ASSIST door on EP@97; in-domain evidence session; the
+    deferred second-ELF door client named verbatim.
+  conformance/{blk,assist,blk-tcg-client} — BLK-CONF/ASSIST-CONF
+    oracles; blk-tcg-client is the only existing second-domain service
+    client ELF (the shell-client precedent).
+  tools/run-*-tcg.sh — per-runner ESP+initramfs+D1 assembly; `-serial
+    stdio -display none` everywhere; QEMU 6.2 TCG (+local ≥9.x for
+    IR/NPT legs); -smp 1 pinned.
+  kernel/src/main.rs:1524 — loader::spawn_user_process(init) boot door;
+    component-manifest path (`manifest.vcmf`) exists but does not reach
+    init's table (loader.rs:1186 comment).
+
+findings=
+  G-U1 no reachable interactive surface: fb+PS/2 shell only;
+    -display none on every evidence run; SYS_PRINT is out-only.
+  G-U2 no client/program model: spawn is boot-time static tables only;
+    blk-tcg-client is the sole second-ELF client; init-root slot map is
+    comment-budgeted (one real collision already).
+  G-U3 fs is a fixture: VRD1FS ≤6-entry RO wire, single-requester, no
+    LS/STAT/WRITE; veridian-vfs-core already models the upgrade.
+  G-U4 no packaging surface: no template crate, no composition
+    manifest, runner-per-leg staging.
+  G-U5 ps/cap hardcoded: process table is init bookkeeping — zero
+    kernel surface needed.
+  done-before-GitHub: README minimal, no quickstart, no CI, no
+    examples/ walkthrough; consolidated LIMITATIONS absent.
+  R-U-1..7 rulings flagged for the architect (shell host split, UART
+    vs virtio-console vs display-only input, spawn authority, fs write
+    policy, in-repo vs sibling repo, introspection door, registry
+    sweep).
+
+evidence=
+  none — doc-only lane; no cargo build, no host suite, no TCG run
+  executed or claimed by this lane.

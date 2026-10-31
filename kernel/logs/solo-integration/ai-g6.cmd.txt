@@ -1,0 +1,171 @@
+timestamp=2026-09-21T22:55:00Z
+runner=ai/g6-quant-migrator lane — Track-G step G6: migrator panic
+  corrective + quantized-row forward
+branch=ai/g6-quant-migrator off hoplite/parion-f1e092d0 head 7faf669
+change=
+  ITEM A — AI-DAEMON -smp1 migrator panic corrective (kernel surface).
+    Root cause (reproduced verbatim below): init's ai_daemon_entry
+    reads TelemetryData.context_switches_cores[4] every 10k cs; under
+    -smp 1 cores 1..3 stay 0, the imbalance rule
+    (max>5 && diff*100/max>30) fires on ABSENT cores, SYS_TCB_MIGRATE
+    passes the capacity check, enqueue_remote_ready calls
+    send_preemption_ipi, and send_ipi_to_logical(logical=1) hits the
+    r02b-i1 frozen-topology expect() at smp.rs:2328 —
+    UnknownLogicalId, system halted mid-staging.
+    Fix (presence, not capacity):
+    - shared/src/sched_gate.rs (NEW, no_std pure): TRACKED_CORES=4,
+      cpu_online(mask,cpu), online_count, ungated_imbalance (the
+      pre-fix rule model — control pin), imbalance_target(&cores,mask)
+      → least-loaded ONLINE core or None when <2 cores online or skew
+      only vs absent ones. Daemon and kernel gates share the fn;
+      host-mounted for pins.
+    - shared/src/syscall_abi.rs: TelemetryData gains online_cpus:
+      AtomicU64 — kernel publishes the authoritative ONLINE_TLB_CPUS
+      mask so userspace sees presence.
+    - kernel: syscall/telemetry.rs seeds online_cpus at page init
+      (mm::init has already registered BSP) + note_cpu_online()
+      fetch_or's each AP; mm/tlb.rs exports online_cpus_mask() and
+      calls note_cpu_online from register_online_cpu_index.
+    - syscall/mod.rs SYS_TCB_MIGRATE dispatch refuses offline targets
+      (u64::MAX + serial note) after valid_cpu.
+    - sched/scheduler.rs: enqueue_remote_ready returns false for
+      offline targets (covers steal/affinity/direct/staged funnels —
+      callers already roll back on false); begin_remote_migration and
+      request_current_thread_migration return Err("... not online");
+      the unblock-path preemption IPI gates on presence too.
+    - arch/x86_64/smp.rs send_preemption_ipi: the frozen-topology
+      expect() becomes a serial note + drop — a user-reachable syscall
+      edge must not be able to panic the kernel.
+    - init/src/main.rs ai_daemon_entry: reads the page's online_cpus
+      (Acquire) and picks via imbalance_target; when ungated_imbalance
+      would have fired but every skewed core is absent, prints the
+      one-line marker `skew only vs absent cores, migrator gated
+      (online=%d)` and no syscall is made.
+  ITEM B — quantized-row forward in assist_engine.
+    GgufModel's matvec already runs the dequant-row path
+    (allocation-free GgufArena, consistent with no_std +
+    forbid(unsafe_code)); the gap was block decode for the three
+    remaining legacy quants.
+    - assist_engine/model/src/ggml.rs: Q4_1Block (f16 d + f16 m +
+      qs[16], y=lo*d+m / hi*d+m), Q5_0Block (f16 d + u32 qh LE +
+      qs[16], y=(q|bit<<4 −16)*d), Q5_1Block (d+m+qh+qs, y=q*d+m) —
+      layouts and quantizers verified against ggml-org/ggml
+      ggml-quants.c + ggml-common.h.
+    - decode/src/gguf_model.rs: three match arms mirroring Q4_0,
+      const-bound on block_bytes; dequant_row exported.
+    - tools/gguf_quantize.py (NEW): v3→v3 re-encode with reference
+      ggml quantizers; eligibility = llama.cpp's rule (2-d, inner%32)
+      so ffn_down (inner 172) and 1-d norms stay F32; metadata copied
+      verbatim, tensor offsets re-laid on 32-byte alignment.
+    - Real fixtures committed (generated FROM the real stories260k
+      checkpoint by reference quantizers — not fabricated):
+      stories260k.q8_0.gguf (489152B, sha256 e09d15fb…3cba3) and
+      stories260k.mixed.gguf (416960B, sha256 0cfa908b…f6dc46) whose
+      eligible tensors cycle Q8_0→Q4_0→Q4_1→Q5_0→Q5_1 so ONE forward
+      exercises every block decoder. README + SHA256SUMS updated.
+gate=
+  cargo check -p veridian-kernel --target x86_64-unknown-none — clean.
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    --features r02b-i1-logical-topology,pci-program,
+    iommu-program-confirm — clean.
+  Host suite (cd /tmp && RUST_MIN_STACK=16777216 cargo test
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/
+    Cargo.toml): 2260 passed / 0 failed / 19 ignored on the rebased
+    tree (2261 pre-rebase) — base moved 2252→2260 with +8 G6 pins
+    (g6_migrator.rs), count did not decrease.
+    Migrator pins: observed shape [10004,0,0,0]+mask 0b0001 fires the
+    legacy rule but yields NO target under the gate; starvation shapes
+    (0/1 core online, skew confined to absent cores) cannot fire; real
+    skew across present cores still migrates (incl. partial topology
+    0b0101→core 2); source pins cover page publication, kernel gates,
+    and the daemon's shared-gate use.
+    Quant pins (assist_engine/decode, cargo test): gguf_quant.rs +6 —
+    per-type decode coverage on the mixed file; dequant rows within
+    one |d| step of the F32 source (signed-d bound; the 15/31 nibble
+    cap makes |d| the tight worst case, verified against python
+    dequant); exact f32-bit probes at nibble/qh boundaries; OOB row
+    rejected; quantized forward argmax+logit bits pinned (Q8: tok 432
+    @0x41592e6f; MIX: tok 267 @0x4151d7e7); the greedy prefix matches
+    the F32 golden's first 16 ids byte-for-byte
+    [432,383,286,261,376,298,315,421,395,317,426,338,401,396,267,337].
+    The gguf_stories golden stays 4/4 green.
+  TCG (tools/run-g5-realmodel-tcg.sh, QEMU 6.2.0 tcg/-cpu max/q35/
+    intel-iommu,intremap=on, virtio-blk-pci iommu_platform=on, smp 1):
+    BEFORE (pre-fix repro, /tmp/g6-repro — identical shape, unpatched
+      tree): migrator fired on absent cores and panicked mid-staging —
+      verbatim:
+      [AI-DAEMON] Telemetry read: cs=10004, syscalls=61500,
+        page_faults=2, ticks=371
+      [AI-DAEMON] Core switches: C0=10004, C1=0, C2=0, C3=0
+      [AI-DAEMON] Core imbalance detected, migrating TID 5 to Core 1
+      ║            KERNEL PANIC                          ║
+      ║ Location: kernel/src/arch/x86_64/smp.rs:2328: 14
+      ║ Message:  scheduler IPI target must resolve in the frozen
+      ║ topology: UnknownLogicalId
+      [FATAL] System halted. Reset required.
+    AFTER ×2 runs (pre-rebase /tmp/g6-fixed AND post-rebase onto
+      75f1430 = /tmp/g6-rebased — identical verdicts): panic ABSENT
+      (0 KERNEL PANIC/FATAL lines in both) — every daemon
+      slice gated on presence, verbatim first slice:
+      [AI-DAEMON] Telemetry read: cs=10000, syscalls=70138,
+        page_faults=2, ticks=234
+      [AI-DAEMON] Core switches: C0=10000, C1=0, C2=0, C3=0
+      [AI-DAEMON] skew only vs absent cores, migrator gated (online=1)
+      …repeated every slice through staging (4449 lines run-1,
+      2544 run-2), then
+      the full G5 milestone chain in order:
+      [ASSIST] WGT_STAGED bytes=1185344
+      [ASSIST] WGT_MODEL_OK bytes=1185344 tensors=48 meta=18
+        name=tinyllamas-stories-260k params=292800 f32_tensors=48
+        other_tensors=0
+      [ASSIST] ASSIST_MODEL name=tinyllamas-stories-260k vocab=512
+        dim=64 layers=5 heads=8 kv_heads=4 head_dim=8 hidden=172
+        ctx=512 kv_bytes=2621440 stack_bytes=131072
+        grant_used=3940352
+      [ASSIST] generated emitted=48 bytes=138 ids=432,383,286,261,376,
+        298,315,421,395,317,426,338,401,396,267,337,410,408,419,292,
+        411,322,265,282,295,433,426,385,328,432,358,263,377,267,265,
+        282,295,433,335,311,357,343,426,342,394,261,370,432,
+      [ASSIST] T5 pull-done out=", there was a little girl named Lily.
+        She loved to play outside in the park. One day, she went to
+        the park with her mommy. They saw a big,"
+      → ASSIST_EVIDENCE_PASS → ASSIST_REGISTERED name=assistant →
+      serving door=97 → door loop live. Panic lines in log: 0.
+    run-1 (pre-rebase) sha256=fe2ddb704436cd19cb0f99d97197121682bf7176cb9edea862291d3abe3cc1d7
+    run-2 (rebased 75f1430) sha256=25c0fb56b9e34e154c841fe76c7275f5cf0ee2fe73d6e591b1d90c99bc621919
+verification=
+  kernel/docs/ARCH-DECISION-4-NATIVE-AI-PILLAR.md — R-AI-3: the same
+    byte-exact real-model text chain stays green with the gate live;
+    migrator evidence is the verbatim before/after lines above, both
+    captured under tools/run-g5-realmodel-tcg.sh -smp 1.
+  R-AI-4: untouched — no grant/ABI edits.
+  R-AI-5: staging fabric untouched; SYS_TCB_MIGRATE is an existing
+    ABI row, only its dispatch gate changed.
+  DQ-AI-3: quantized-path pins run the same in-domain forward; the
+    quantized fixtures are byte-generated from the same real
+    checkpoint by the reference quantizer algorithms, so the pin
+    compares quantized-vs-F32 behavior, not hand-authored bytes.
+flags=
+  1. Strict-order side chains drifted identically BEFORE and AFTER:
+     CHAIN_V flags [D3] vfs registered one line before [VFS] serving
+     (repro 822/823, run-1 870/871, run-2 871/872) — serial
+     interleave; the causal pair vfs-registered → WGT_OPEN honored.
+     CHAIN_A flags `[init] 'assistant.elf' claimed by a DRIVER_DOMAINS
+     spec` missing + a one-line PCI interleave — the marker is never
+     printed on this spawn path in ANY run (pre-fix or post-fix);
+     script-vs-init drift, not G6. All order_pairs honored, G5 chain
+     in order both after-runs.
+  2. NEEDS ARCHITECT RULING: tools/gguf_v1_to_v3.py's GGML_BLOCK maps
+     Q5_1 to (32,22) — correct ggml layout is (32,24) (d+m+qh+qs).
+     Inert today (no Q5_1 input has ever been transcoded); left
+     untouched — correcting a lane-external tool's table is above
+     this lane's pay grade; gguf_quantize.py uses correct sizes.
+  3. The gated marker prints per telemetry slice while skew stays
+     confined to absent cores — matches the daemon's existing
+     per-slice telemetry verbosity; no rate-limit added.
+  4. Migrator gating semantics: when ≥2 cores are online and real
+     skew exists, the daemon migrates to the least-loaded ONLINE core
+     (previously it could pick an offline max-skew core). Under -smp1
+     online=1 there is never a legal target — the gate is the honest
+     answer, not a suppressed symptom.

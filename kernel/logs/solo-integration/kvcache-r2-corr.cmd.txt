@@ -1,0 +1,84 @@
+# kvcache-r2-corr — solo-integration run record
+
+TIMESTAMP: 2026-09-27T06:30:00Z
+RUNNER: lane session devin-41ff65cd898a4d16a0860fdf05c1c000
+LANE: kvcache-r2-corr (corrective for the kvcache-r1-rev1 findings,
+  report docs/reviews/REVIEW-KVCACHE-R1.md merged at 73ba25aa;
+  verdict REVISE 0c/0M/2m/1n)
+SCOPE: crates/microtensor-kv-cache + host pins — zero kernel/src bytes
+BASE: 73ba25aa
+BRANCH: corr/kvcache-r2
+COMMITS: kvcache-r2-corr: ×3
+VERDICT: findings-closed (3/3 applied; no silent skips)
+
+FINDINGS DISPOSITIONS
+  R-KVCACHE-R1-1 (minor): FIXED — the reviewer's preferred minimal
+    mechanism landed: generation 0 is the never-minted sentinel.
+    `resolve()` refuses a gen-0 handle `InvalidSequence` outright (the
+    first mint bumps a slot to epoch 1, so gen-0 only ever exists on
+    slots that were never activated), and re-checks `active` after the
+    generation match — a fabrication carrying an inactive slot's
+    CURRENT post-end epoch resolves on generation and answers
+    `SequenceInactive` at the gate. Never-minted and ended
+    fabrications are now distinguished; `resolve() ⇒ active` holds
+    literally; `sequence_is_active`'s `Ok(false)` is unobservable; the
+    six post-resolve `SequenceInactive` arms are genuinely dead
+    defense-in-depth (the identical arm inside `resolve()` takes the
+    arm census to 7 — r_kvcache_r1_corr's pin re-aimed). No storage
+    growth: SequenceState is unchanged, no new error variant.
+  R-KVCACHE-R1-2 (minor): FIXED — the pre-corr bound is restored on
+    every table→ref_counts index in the fork path. The validation
+    pass computes `p_block = slot / block_size` unconditionally and
+    refuses `InvariantViolation` on `>= total_physical_blocks`
+    (covering the share leg's `ref_counts[p_block] += 1`); under the
+    copy leg a whole-range per-token probe bounds every translated
+    slot (catches entries the block-boundary probes miss when a
+    wrapped head is unaligned) and the pop-set tail is bounded too,
+    covering `ref_counts[p_block] = 1` on popped blocks.
+    corrupt_state_for_testing gained action 13 (out-of-range block in
+    the free stack's pop tail) so both bounds are exercised.
+  R-KVCACHE-R1-3 (note): FIXED — the copy leg is transactional via
+    the simplest honest shape: the whole-range token validation plus
+    the pop-set bound run before the `// Mutation pass.` marker, so
+    every `?` in the copy legs is unreachable on the state the call
+    observed. Under a corrupt table entry the refusal is dry — no
+    popped blocks, no refcount writes, no half-written unminted
+    target (was: mid-copy TokenOutOfRange leaking both).
+
+NOTES
+  - KvCacheError alphabet unchanged — InvalidSequence /
+    SequenceInactive / InvariantViolation already cover every new
+    refusal shape; `EmptyPrefix` still closes the enum.
+  - Crate stays `#![no_std]` + `#![forbid(unsafe_code)]`; zero `as`
+    casts, zero panic channel on production paths; panic-style macros
+    live only in the cfg(test) modules.
+  - Crate census re-derived: 13 files / 3,072 LoC (audit1 pin
+    re-aimed) — multi.rs +82 (docs + gates), lib.rs +2, plus the new
+    r2_regression_tests.rs module (252).
+  - Re-aims: r_kvcache_r1_rev.rs ×6 (all defect-binding pins flipped
+    onto post-fix truth), r_kvcache_r1_corr.rs ×1 (arm census 6→7),
+    r_kvcache_audit1.rs ×1 (crate census) — each carries a
+    `Re-aim (kvcache-r2-corr)` marker.
+
+GATES:
+  1. host suite (neutral cwd): cd /tmp && RUST_MIN_STACK=16777216 \
+       cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  2. bash tools/check-abi-freeze.sh
+  3. cargo check -p veridian-kernel
+  4. cargo test -p microtensor-kv-cache
+
+GATE TAILS (verbatim)
+
+  1. test result: ok. 5451 passed; 0 failed; 19 ignored; 0 measured;
+     0 filtered out; finished in 6.02s
+  2. PASS (regen provenance @ c09a3912b8d2): no surface drift
+     (3 new marker(s) recorded)
+     PASS: frozen surface identical to committed manifest
+     (regen provenance verified)
+  3. warning: `veridian-kernel` (bin "veridian-kernel") generated
+     537 warnings (run `cargo fix --bin "veridian-kernel" -p
+     veridian-kernel` to apply 44 suggestions)
+         Finished `dev` profile [unoptimized + debuginfo] target(s)
+         in 13.39s
+  4. running 9 tests ... test result: ok. 9 passed; 0 failed;
+     0 ignored; 0 measured; 0 filtered out; finished in 0.00s

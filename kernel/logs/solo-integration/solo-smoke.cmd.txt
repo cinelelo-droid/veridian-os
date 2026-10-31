@@ -1,0 +1,24 @@
+timestamp=2026-09-03T13:12:00Z
+runner=architect-solo-phase
+branch=hardening-integration
+merge_head=d77a6045c5b79881a4e4c58baa6c00a44e28455a
+build_head=6cedfb6 (d77a604 + llm_agent x86_softfloat_sse allow)
+kernel_features=default (no features)
+build_mode=debug
+toolchain=nightly 1.100.0-nightly (2e2b193f8 2026-09-02)
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg
+cpu=max
+machine=q35
+mem=256M
+smp=1
+ovmf=4M (/usr/share/OVMF/OVMF_CODE_4M.fd + VARS copy)
+timeout_s=180
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -display none -drive format=raw,file=fat:rw:esp -drive if=pflash,format=raw,readonly=on,file=OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=OVMF_VARS-solo.fd
+exit_status=124
+timeout_status=timed_out (expected; kernel alive until kill)
+log_sha256=866231ae58de4bd05623c0aded4b6f8c2b85d679b46c91fe226b74752bfd4e33
+verdict=PASS
+pass_criteria=[KERN] boot sequence complete (BootInfo validated, PMM frames, SCHED init); userspace reached (registry IPC served: 42215 calls; llm_agent/vision_agent active); zero [FATAL]/panics/halts/double-faults; kernel alive at timeout kill.
+notable="[SYSCALL] SYS_REPLY_RECV: reply target 8 not waiting for server" observed in steady-state — SWE-1.7 T5/4c state re-validation refusing a stale reply target instead of writing a live frame.
+note=llm_agent/vision_agent built after crate-level allow(x86_softfloat_sse) in llm_agent (rust#117938; current nightly denies avx2/fma target_feature on x86_64-unknown-none). Toolchain pin follow-up recorded.

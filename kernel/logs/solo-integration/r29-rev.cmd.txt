@@ -1,0 +1,49 @@
+# r29-rev — Phase 29 internal adversarial + fidelity review lane
+#
+# Tasking: PLAN-PHASE29.md row 29-rev — review the merged Phase-29 diff
+#   (cf7216e..HEAD @ 8ed3cff) across the six axes: BLK-CONF verdict table
+#   vs d3_contract.rs (P29-R4), AD3-vs-AD2 charter consistency, 29.3/29.4
+#   evidence-class honesty (P29-R8), 29.5 bound pins, 29.6 doc accuracy,
+#   adversarial pass on the new svm.rs/vm.rs run arm + spawn_agent guard.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 8ed3cff. Branch p29/rev.
+# Read-only: no kernel/init/conformance code touched — the report is the
+# deliverable. One commit `phase29 29-rev:`.
+
+## Steps performed
+
+git fetch origin
+git checkout -b p29/rev origin/hoplite/parion-f1e092d0        # 8ed3cff
+git diff cf7216e..HEAD --stat                                # 69 files, +50367/-103 (log-dominated)
+git diff cf7216e..HEAD -- kernel/src/vm.rs kernel/src/arch/x86_64/svm.rs init/src/loader.rs
+# per-file reads: conformance/blk{,-tcg-client}, vmm_smoke, r29_*.rs pins,
+#   ARCH-DECISION-{2,3}, r29-{dq,4,k} logs/NOTES, RING0_ROADMAP/HYPERVISOR_STATE
+#   tails, tools/run-{blk-conf,r29-4}-tcg.sh, sidecars r29-{1..6}
+md5sum kernel/logs/r29-2/intremap-*/blk-conf-table.r*.txt conformance/blk/expected/native-tcg.txt
+#   -> all 6 extracted tables byte-identical to the pinned expectation
+python3 parse of kernel/logs/r29-dq/qmp-*.jsonl             # verbatim match to NOTES table
+grep -n marker chain vs kernel/logs/r29-4/r29-4-tcg-refusal.log   # 12/12 in order, panic after window
+grep -c 'pub fn \(vm_create\|vcpu_\|gmem_\|vm_inject\|vm_set_\|vm_derive\)' libveridian/src/syscalls.rs
+#   -> all 10 Vm-family rows (50-59) have wrappers (F-22-9 spot-check true)
+
+## Host gates (re-run on this lane's tree)
+
+cargo check -p veridian-kernel --target x86_64-unknown-none   # green (warnings only)
+(cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml)    # 1748/0/19 + 19 doctests
+(cd / && cargo test --manifest-path \
+    ~/repos/veridian-os/conformance/blk/Cargo.toml)           # blk-conf 5/0
+(cd / && cargo run  --manifest-path \
+    ~/repos/veridian-os/conformance/blk/Cargo.toml --bin blk-conf)  # loopback 10/10 PASS,
+#   byte-matches conformance/blk/expected/loopback-host.txt
+#   (cd / avoids the repo-root .cargo/config.toml build-std profile — the
+#   per-29.2-sidecar convention; running inside the tree E0152's on a
+#   duplicate `core` lang item)
+
+## Verdict
+
+REVISE — 0 critical / 1 major / 2 minor / 4 notes.
+F-29-01 (major): set_guest_boot_real_mode leaves guest EFER.SVME clear
+(svm.rs:1226) — first real vmrun on the K box exits VMEXIT_INVALID; the
+"executes unmodified" claim for the parked legs is overclaimed. Full
+finding list + per-ledger-row audit: REVIEW-INTERNAL-PHASE29-2026-09-20.md.

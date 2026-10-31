@@ -1,0 +1,298 @@
+# ai-g15 — Track G.15: the assistant's read-only senses — the
+# `[[tool:..]]` alphabet's second OBSERVATION wave, client-executed.
+# Lane ai/g15-toolwave2 off hoplite/parion-f1e092d0.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-78c45975075b4e10818a82af097586c4)
+BASE: hoplite/parion-f1e092d0 @879c5639
+BRANCH: ai/g15-toolwave2
+COMMITS: ai g15: x1
+SCOPE: shared/src/assist_toolcall.rs (TOOL_VERBS [&str;6] ->
+       [&str;15] — nine observation verbs appended: df, find, grep,
+       wc, head, tail, stat, file, mem; enum +9 variants; parse_inner
+       +9 arms incl. find_ns for the `[ns:]<substr>` form and grep's
+       first-`:` split; canonical_echo +9 arms; grammar doc records
+       the wave, the drops, and the mutating-verbs bound),
+       userland_rt/src/toolcall.rs (exec_df, exec_find, exec_grep,
+       exec_wc, exec_head, exec_tail, exec_stat, exec_file, exec_mem
+       — all client-side through the caller's own doors: bind ->
+       drain -> release over the vfs LS/OPEN/SEEK_END/SEEK_SET/
+       READ_BULK/STAT pulls + pm LIST/STATUS/NEXT; shared machinery
+       ls_drain for the enumerations, read_window for the file
+       windows, push_refuse funnel for the typed refusals;
+       TOOL_WIN_MAX=D3_BULK_MAX, TOOL_HEAD_LINES=10),
+       user/ask/src/main.rs (t10..t18 scripted Emit::Once legs —
+       one per verb — between the G.12 recall legs and SAVE),
+       conformance/assist (CASE_COUNT stays 49 — 11 wave-2 checks
+       fold into the existing legs; c_tool_bounds re-derives the
+       15-verb literal), tools/run-g15-tcg.sh (the evidence runner),
+       r_g15.rs pins x8 + re-aimed g11/g13/rev4 needles, ledger row
+       + this.
+
+VERDICT: the closed `[[tool:..]]` alphabet grew NINE read arms —
+       `df`, `find`, `grep`, `wc`, `head`, `tail`, `stat`, `file`,
+       `mem` — every one client-executed through the CALLER's own
+       doors (the same vfs surface the shell's own commands ride).
+       Zero new ASSIST ops; the assistant domain stays claims-free
+       (R-AI-4 unchanged — no `[[tool:`, no assist_toolcall link, no
+       D3 surface in assistant/src). The `t\n<call>\n<result>`
+       u-record rides PROMPT v2 as opaque bytes; every cap
+       (TOOL_BUDGET=4, TOOL_ROW_MAX=16, TOOL_RESULT_MAX=896,
+       TOOL_TAG_MAX=96, TOOL_TAG_INNER_MAX=94) stands — the wave
+       raised none of them.
+
+ALPHABET (final, 15): ls, cat, lookup, ps, status, write — the G.11
+       set — then df, find, grep, wc, head, tail, stat, file, mem.
+
+DROPS (recorded in the grammar doc + here — every drop is a
+       missing-door or subsumption, never a capability reach):
+       `uptime` / `sys` — the spawned callers' pm surface has no
+       tick/uptime row (LIST=0x72, STATUS=0x73, NEXT=0x74 only;
+       SPAWN_OP_BUDGET stays fenced by the M-U2-3 ruling) — no door
+       the caller owns exposes a counter the verb could read.
+       `du` — subsumed: df's per-provider totals carry the usage
+       answer, stat's single-file row carries the per-file answer;
+       a directory-tree walk would add a verb with no distinct
+       surface.
+       Every MUTATING verb beyond `write` — run, mkdir, rmdir, mv,
+       cp, write-to-non-mem, kill, spawn — excluded by design: the
+       assistant observes and remembers; it does not act outside
+       its memory namespace.
+
+BOUNDS (verbatim, all named constants — none raised):
+       TOOL_BUDGET=4, TOOL_ROW_MAX=16, TOOL_RESULT_MAX=896,
+       TOOL_TAG_MAX=96, TOOL_TAG_INNER_MAX=94 — unchanged.
+       NEW named bounds: TOOL_WIN_MAX=d3::D3_BULK_MAX (the 4096B
+       armed read window — no read verb pulls further than the
+       wire's own bulk ceiling); TOOL_HEAD_LINES=10 (the shell's
+       own head cap); `file` samples <=64B.
+       `find` enumerates the same dirent drain as `ls` (ls_drain) —
+       TOOL_ROW_MAX bounds it; `grep` reads the file window once,
+       scans lines for the literal substring, prints matches under
+       TOOL_ROW_MAX; wc/head/tail/stat/file take `<ns:name>` via
+       resolve_ns; `mem` takes no arg (the census verb is the
+       genuinely different path the architect's `assist_mem_*`
+       recall named — it lists the namespace, not a file's bytes).
+       A-G1-1 discipline verbatim: armed pulls via
+       d3_pull_bounded/pull_bounded; Ambiguous{got} at a dirent
+       boundary -> can't-know `+? more`; mid-row sentinel -> Err(0)
+       proven collision; armed-window sentinel -> Err(0). `tail`
+       has NO can't-know arm — it cannot position an end window
+       without SEEK — so it fails typed.
+MARKER VOCABULARY (each verbatim in the result text):
+       `+N more` suppressed rows, `+? more` can't-know tail,
+       `-N earlier`/`-? earlier` tail coverage cut, `no-match`,
+       `no-mem`, `capacity=ro-na` (vfs has no capacity op on the
+       wire — the row names it honestly), `refused wire-ambiguity`
+       (code=0), `refused code=<n>`/`refused absent` shared.
+
+## TCG evidence — run-g15-tcg.sh iter1 --timeout 4200
+#  runner: tools/run-g15-tcg.sh --run-root /tmp/g15-run{,2}
+#  log:    /tmp/g15-run{,2}/logs/track-g15-tcg.log (+ .cmd.txt)
+#  (committed copies: ai-g15-run/logs/ under this directory —
+#  run 2's serial + scan + machine verdict)
+#
+#  Process note (recorded honestly): run 1's serial log is intact
+#  and every marker below is verbatim from it — but the runner file
+#  was edited mid-run (a comment naming this sidecar, inserted for
+#  the r_g15 pin), bash re-read past the launch offset, and the
+#  tail accounting hit `line 1126: unexpected EOF` AFTER the
+#  iteration verdict lines were written (the g12 lane's documented
+#  mid-run-edit hazard). Run 1's verdict also carried one real
+#  needle bug: the wc cross-check expected `0 4 14` where `beep
+#  likes pie` is 3 words — `0 3 14` is the correct count (the exec
+#  arm was right; the needle was wrong). Fixed in-tree; a second
+#  full run (/tmp/g15-run2) re-executed every leg with the
+#  corrected needle — its cmd.txt is the machine verdict.
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (eighteen legs: t1..t6 the G.11 set, t7 write|assist_mem_notes -> ok, t8 ls tmp: names it, t9 cat reads bytes verbatim, t10 df both providers, t11 find mem, t12 mem census, t13 stat, t14 file, t15 wc, t16 head, t17 tail, t18 grep pie:; SAVE transcript), ls tmp: (the mem file named), tool cat tmp:assist_mem_notes (second-session recall), tool write|assist_mem_scratch (2nd mem file ok), tool df, tool find mem, tool mem, tool stat tmp:assist_mem_notes, tool file tmp:assist_mem_notes, tool wc tmp:assist_mem_notes, tool head tmp:assist_mem_notes, tool tail tmp:assist_mem_notes, tool grep pie:tmp:assist_mem_notes, quit
+
+The wave-2 legs, verbatim from the serial log (ask spawned
+sid=12; the shell's own persistent sid=13):
+
+  [ASK] t10 TOOL_EMIT scripted tag="[[tool:df]]"
+  [ASK] TOOL_CALL call="df"
+  [ASK] TOOL_EXEC bytes=91
+  [ASK] TOOL_RESULT bytes=91
+  vfs:
+  files=5 bytes=1186731 capacity=ro-na
+  +? more
+  tmpfs:
+  slots=5/8 bytes=180/65536
+
+  [ASK] t11 TOOL_EMIT scripted tag="[[tool:find mem]]"
+  [ASK] TOOL_CALL call="find mem"
+  [ASK] TOOL_EXEC bytes=29
+  [ASK] TOOL_RESULT bytes=29
+  tmp:assist_mem_notes
+  +? more
+
+  [ASK] t12 TOOL_EMIT scripted tag="[[tool:mem]]"
+  [ASK] TOOL_CALL call="mem"
+  [ASK] TOOL_EXEC bytes=28
+  [ASK] TOOL_RESULT bytes=28
+  assist_mem_notes 14
+  +? more
+
+  [ASK] t13 TOOL_EMIT scripted tag="[[tool:stat tmp:assist_mem_notes]]"
+  [ASK] TOOL_CALL call="stat tmp:assist_mem_notes"
+  [ASK] TOOL_EXEC bytes=22
+  [ASK] TOOL_RESULT bytes=22
+  assist_mem_notes 14 1
+
+  [ASK] t14 TOOL_EMIT scripted tag="[[tool:file tmp:assist_mem_notes]]"
+  [ASK] TOOL_CALL call="file tmp:assist_mem_notes"
+  [ASK] TOOL_EXEC bytes=29
+  [ASK] TOOL_RESULT bytes=29
+  assist_mem_notes: ASCII text
+
+  [ASK] t15 TOOL_EMIT scripted tag="[[tool:wc tmp:assist_mem_notes]]"
+  [ASK] TOOL_CALL call="wc tmp:assist_mem_notes"
+  [ASK] TOOL_EXEC bytes=7
+  [ASK] TOOL_RESULT bytes=7
+  0 3 14
+
+  [ASK] t16 TOOL_EMIT scripted tag="[[tool:head tmp:assist_mem_notes]]"
+  [ASK] TOOL_CALL call="head tmp:assist_mem_notes"
+  [ASK] TOOL_EXEC bytes=15
+  [ASK] TOOL_RESULT bytes=15
+  beep likes pie
+
+  [ASK] t17 TOOL_EMIT scripted tag="[[tool:tail tmp:assist_mem_notes]]"
+  [ASK] TOOL_CALL call="tail tmp:assist_mem_notes"
+  [ASK] TOOL_EXEC bytes=15
+  [ASK] TOOL_RESULT bytes=15
+  beep likes pie
+
+  [ASK] t18 TOOL_EMIT scripted tag="[[tool:grep pie:tmp:assist_mem_notes]]"
+  [ASK] TOOL_CALL call="grep pie:tmp:assist_mem_notes"
+  [ASK] TOOL_EXEC bytes=15
+  [ASK] TOOL_RESULT bytes=15
+  beep likes pie
+
+  # second client, same surface — the shell's own doors, after the
+  # second mem file lands (scratch written by the shell's own write
+  # arm `tool write|assist_mem_scratch|pie twice` -> `ok 9`):
+
+  [SHELL] TOOL_EMIT scripted tag="df"
+  [SHELL] TOOL_CALL call="df"
+  [SHELL] TOOL_EXEC bytes=92
+  [SHELL] TOOL_RESULT bytes=92
+  vfs:
+  files=5 bytes=1186731 capacity=ro-na
+  +? more
+  tmpfs:
+  slots=6/8 bytes=1148/65536
+
+  [SHELL] TOOL_CALL call="find mem"
+  [SHELL] TOOL_EXEC bytes=52
+  [SHELL] TOOL_RESULT bytes=52
+  tmp:assist_mem_notes
+  tmp:assist_mem_scratch
+  +? more
+
+  [SHELL] TOOL_CALL call="mem"
+  [SHELL] TOOL_EXEC bytes=49
+  [SHELL] TOOL_RESULT bytes=49
+  assist_mem_notes 14
+  assist_mem_scratch 9
+  +? more
+
+  [SHELL] TOOL_CALL call="stat tmp:assist_mem_notes"
+  [SHELL] TOOL_RESULT bytes=22
+  assist_mem_notes 14 1
+
+  [SHELL] TOOL_CALL call="file tmp:assist_mem_notes"
+  [SHELL] TOOL_RESULT bytes=29
+  assist_mem_notes: ASCII text
+
+  [SHELL] TOOL_CALL call="wc tmp:assist_mem_notes"
+  [SHELL] TOOL_RESULT bytes=7
+  0 3 14
+
+  [SHELL] TOOL_CALL call="head tmp:assist_mem_notes"
+  [SHELL] TOOL_RESULT bytes=15
+  beep likes pie
+
+  [SHELL] TOOL_CALL call="tail tmp:assist_mem_notes"
+  [SHELL] TOOL_RESULT bytes=15
+  beep likes pie
+
+  [SHELL] TOOL_CALL call="grep pie:tmp:assist_mem_notes"
+  [SHELL] TOOL_RESULT bytes=15
+  beep likes pie
+
+Census (iter1): ask parsed calls=20 across the turns (t3 ls + t4
+       cat-miss + t5 repeat x4 + t7..t18 the write + recall + nine
+       wave-2 legs + budget refusals); shell tool calls=11 (cat +
+       write-scratch + the nine wave-2 verbs); TOOL_LIVE=0 prose on
+       every live leg — the 260k-class model only chats (honest
+       bound, machinery legs are the evidence — same posture as
+       G11/G13).
+
+ORDER_PAIRS: all honored — ask's `df` precedes the ask splice
+       stream's tail end; ask's `mem` precedes the shell's `mem`
+       (the spawned client's wave-2 verbs land before the second
+       client's); ask's `grep pie:` precedes the shell's eleventh
+       TOOL_SPLICED (its last tool leg).
+
+## Non-obvious leg notes
+- `+? more` under df/find/mem is the HONEST can't-know tail: the
+  vfs dirent drain hits the armed-pull Ambiguous-at-boundary arm
+  (the provider has more dirents than one LS window proves); the
+  marker is the A-G1-1 unknowable-tail vocabulary, not a defect.
+- `capacity=ro-na` is the honest vfs row — the wire has no
+  capacity op; df names it rather than fabricate a figure.
+- `0 3 14` — `beep likes pie` is 3 words/14 bytes/0 newlines;
+  an earlier draft of the runner expected `0 4 14` (a transcription
+  miscount, corrected — the exec arm's count was always right).
+- `tail`'s trailing window rides SEEK_END (the only verb whose
+  pull positions from the end); `head` reads the leading window;
+  both bound rows at TOOL_HEAD_LINES=10.
+- TOOL_LIVE stays 0 — the 260k-class model emits prose (the G13
+  measured bound); the scripted emitters are the machinery legs.
+  Not hardware; TCG only.
+
+## Verbatim machine census (from track-g15-tcg.cmd.txt run 2)
+  iter1_marker_chains=all_present_in_order (ARBVGCPXTSG15O)
+  iter1_order_pairs=all_honored
+  iter1_wave2_crosscheck=matched (every wave-2 leg's result text
+       verbatim in its EMIT→TOOL_SPLICED window on BOTH clients)
+  iter1_ask_tool_call_count=18 (t3..t18 incl. the budget legs;
+       ask_tool_exec=17 — the t5 arm's refusals count no exec)
+  iter1_shell_tool_call_count=11 exec=11 (cat + write-scratch +
+       the nine wave-2 verbs — none refused)
+  iter1_wave2_{df,find,mem,stat,file,wc,head,tail,grep}_count=2
+       (each verb parsed+executed once per client)
+  iter1_mem_write_call_count=2 (1 ask t7 + 1 shell scratch)
+  iter1_exit_status=124 iter1_timeout_status=timed_out
+  iter1_log_sha256=b2d68cf9c0a8ae19369571bc68f0cc0bfc001b
+       dbf0aac528424571866c361867
+  — run 1's accounting crashed on the mid-run runner edit AFTER
+    the iteration verdict lines (the g12-documented hazard):
+    iter1_marker_chains=BROKEN with O! solely the wc-needle miss
+    (iter1_wave2_crosscheck=missed:t15-wc-counts shell-wc on the
+    `0 4 14` typo — both legs emitted `0 3 14` verbatim);
+    iter1_order_pairs=all_honored; iter1_exit_status=124
+    timed_out; log_sha256=9880f83b59a5180b36ed540b0ecfb9a9244
+    b56ae4d2138e42b2cc2602c291842. Serial evidence intact above.
+
+## Pins + suite
+- conformance/assist: pass=49 fail=0 — the wave-2 grammar checks
+  (parse shapes incl. `find tmp:x`/missing-arg/hostile colons, the
+  hostile-prose additions incl. the dropped verbs' names,
+  canonical echoes, the 15-verb `c_tool_bounds` re-derivation).
+- r01a-host: baseline 3679/0/19 + r_g15 pins x8 (alphabet at
+  [&str;15] verbatim, all nine exec arms + shared machinery +
+  dispatch, bounds unchanged + the wave-2 marker vocabulary,
+  zero-new-wire-surface grep-pins incl. R-AI-4, ask scripted legs
+  in order + emitted= aggregate over n1..n18, conformance wave-2
+  anchors, recorded drops named in the doc, ledger row at END +
+  sidecar fields); g11_tooluse/r_g13 alphabet needles re-aimed to
+  [&str;15]; r_g_rev4's push_refuse_ambiguity funnel count
+  re-derived 6->7 for the shared push_refuse.
+- tools/check-abi-freeze.sh: PASS — manifest byte-identical
+  (client-side only, zero new ops).
+- kernel/src recount: byte-identical (git diff vs base = 0) —
+  the lane touched userland+shared only.
+- Honest bound: TOOL_LIVE may stay 0 — the 260k-class model emits
+  prose; machinery legs are the evidence (same posture as G11).

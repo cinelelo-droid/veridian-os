@@ -1,0 +1,148 @@
+r42-5-direction — phase 42.5 lane (p42/5-direction)
+
+timestamp=2026-09-23T00:35Z
+runner=devin (lane 42.5 — the post-1.0 direction note (doc))
+base=hoplite/parion-f1e092d0 — branch cut @ bb45b734 ("merge
+  p42/4-boundary: R0_14_BOUNDARY_1.0 — 6 supported / 15 gated /
+  6 refused"; the boundary doc 9a366987 landed, pushed d05f766e).
+  In flight at branch state: G-corr-3 (assistant/, userland_rt/,
+  conformance/assist/, shell/, user/ask — the ASCR-forgery
+  consequence's resolution lands there; no ai/g-corr-3 branch
+  exists at HEAD — recorded verbatim, never pre-staged) and 42.3
+  (tools/release.sh, RELEASE-1.0*, MANIFEST.sha256 absent at HEAD)
+  — this lane touches none of their never-touch sets.
+branch=p42/5-direction
+commits=phase42 42.5: (<=2 — see git log)
+
+scope_walked =
+  PLAN-PHASE42.md row 42.5 verbatim :105 (the roadmap's verbatim
+    list + the Track-G continuation + the Track-U residual set +
+    the "deliberately does not do" list carried forward) + rulings
+    P42-R1..R8 :72–81 — P42-R1 (evidence-only: prerequisite +
+    candidate venue on every row), P42-R3 (a gated leg is
+    logistics, never a defect), P42-R7 (lane discipline) +
+    DQ-42-4 (SharedFrame = first 1.x amendment candidate, files at
+    the §8 gate when a phase consumes it) + DQ-42-5(a) (in-flight
+    recorded verbatim at branch state).
+  docs/ring0/R0_14_GATE_AUDIT.md — the venue column: §3 verdicts
+    + §5's consolidated carry table (the six carried-into-1.x
+    rows: R0.1B.4, R0.2B, R0.2B-I.3B, R0.3, R0.4, R0.7 — the
+    name-diff this doc's §3 closes to empty).
+  docs/ring0/R0_14_BOUNDARY_1.0.md — the dep (merged bb45b734):
+    §4 gated cells (G-6 the LDD set, G-7 the -smp/vCPU family,
+    G-12 the frozen-reserved ABI surface), §5 refused R-1..R-6.
+  docs/ring0/ABI-FREEZE-1.0.md §4 (reserved dispositions verbatim
+    — rows 67–69/72/78–79, A-30-1/A-37-1 named-not-consumed) +
+    §7 (assist_contract frozen at v2, window [1,2]) + §8 (the
+    amendment gate) + conformance/abi-freeze-1.0.manifest.txt +
+    shared/src/syscall_abi.rs (CAP_TYPE_SHARED_FRAME: u64 = 12).
+  kernel/docs/ARCH-DECISION-4-NATIVE-AI-PILLAR.md — the R-AI-1..5
+    rulings (the Track-G record: claims-free pillar, honesty
+    boundary, sized-to-hardware, G7 oracle K-parked, G8 far).
+  kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md — R-LDD-6
+    (the enumeration incl. audio) + R-LDD-8 (one LDD until proven
+    otherwise; the split is a 1.x topic).
+  kernel/docs/ARCH-DECISION-5-NATIVE-USERLAND.md — R-U-1..7 (the
+    Track-U residuals' rulings: write posture, lease sweep,
+    in-init scaffolding).
+  AI-PILLAR-ASSESSMENT.md — the G-ledger: G-corr/G-corr-2 landed
+    (M-G-1..4, M-G2-1 closed by construction), G-rev-3 REVISE →
+    G-corr-3 (M-G3-1 + m-G3-1..5 incl. m-G3-5 ASCR forgery), the
+    G8 hugepage bound record (49 of 2048 nodes), G10's CDT
+    verdict, G11's tool-use v1 + the prose bound.
+  REVIEW-INTERNAL-TRACKG3-2026-09-22.md — the G-rev-3 finding
+    table + dispositions verbatim (G-corr-3's carried scope:
+    transcript reclaim, DONE-tail drain, tag bound, truncation
+    markers, sink boundary, ASCR provenance or shared-trust).
+  REVIEW-INTERNAL-TRACK-G-2026-09-22.md +
+    REVIEW-INTERNAL-TRACK-G-2-2026-09-22.md — the earlier REVISE
+    owners verbatim.
+  TRACK-U-NATIVE-USERLAND.md — the close-out carries owned
+    verbatim (R-U-4 posture, R-U-7 lease sweep, in-init
+    scaffolding, n-U-2 claimed-UART prints, the pull-arm
+    generation/epoch tag, MAX_CDT_NODES, IPC_TIMEOUT_ARMED,
+    vfs-v2 bulk-read).
+  docs/ring0/RING0_ROADMAP.md :229–241 — the SharedFrame deferral
+    verbatim (the phase must first define creation, authority,
+    mapping/unmap lifecycle, ownership, VMM-side rollback,
+    revocation vs installed mappings; ADR-0002's provisional
+    capability-transfer-only rule).
+  The roadmap plan pin (git show 487ce77:PLAN-ROADMAP-PHASES-28-42.md)
+    — the "deliberately does not do" list verbatim (six bullets)
+    + DQ-RM-2/DQ-RM-6.
+  PLAN-PHASE31.md — DQ-31-3 (the A-30-1 park trigger: first
+    K-capable phase opens) + DQ-31-6 (per-VMM vsock CID, default 2).
+  kernel/logs/r41-k/NOTES.md — the authored K legs (KI-4, I.3B-AMD,
+    KI-7) the multi-AP/multi-vCPU gates wait on.
+  kernel/logs/g8/timeout-bound/iter1.cmd.txt (timeout_s=3600) +
+    kernel/logs/solo-integration/{ai-g8-hugepage,ai-g11}.cmd.txt
+    — the SmolLM2 ~110-min TCG staging bound + the TOOL_LIVE
+    tag=prose records verbatim.
+  tools/run-userland-tcg.sh (-smp 1 pinned) +
+    kernel/src/arch/x86_64/smp.rs (MissingInvariantTsc) +
+    tools/linux-guest/build.sh (VBRIDGE_ELF unbound, vbridge
+    absent recorded) + kernel/src/cap/cdt.rs (MAX_CDT_NODES=2048)
+    + shared/src/{assist_contract,assist_toolcall}.rs +
+    assistant/src/main.rs (assist_history_ namespace) +
+    docs/ring0/RING0_SCOPE.md + docs/ring0/decisions/
+    ADR-0002-SHAREDFRAME-LIFECYCLE.md.
+
+lists_counts =
+  §2 the roadmap's verbatim list = 4 rows: D-1 SharedFrame
+    (GPA-scoped model access — first 1.x amendment candidate,
+    cap type 12 + rows 67–69/72/78–79 frozen-reserved in 1.0,
+    DQ-31-3 trigger unmet verbatim, §8 gate when consumed);
+    D-2 multi-vCPU guests (-smp-bound + vCPU-family surfaces —
+    I.3B HOLD, KI-4 cross-CPU vmclear, MissingInvariantTsc
+    structural); D-3 audio (prerequisite: a running LDD/guest —
+    vbridge absent, R-1/R-5 refusal stands natively); D-4 second
+    LDD instance (prerequisite: R-LDD-8/DQ-RM-2's condition —
+    first instance's lifecycle evidence on the K legs).
+  §3 the carried-into-1.x venue table = 6 rows — the audit §5
+    carry cells verbatim, venue column landed:
+    name_diff = EMPTY (R0.1B.4, R0.2B, R0.2B-I.3B, R0.3, R0.4,
+    R0.7 all present).
+  §4 the Track-G continuation = 8 rows (REVISE-owner chain,
+    G-corr-3 in flight, SmolLM2 bound, MAX_CDT_NODES kept,
+    assist_history_<sid> bound, ASSIST v2 window, tool-use v1
+    alphabet + prose bound, K-parked G7/G8-far).
+  §5 the Track-U residual set = 7 rows (U-1..U-7 incl. two
+    record-only discharged rows).
+  §6 the refusals-until-amended = 6 verbatim bullets + DQ-RM-6.
+
+gates_re-derived_at_HEAD =
+  tools/check-abi-freeze.sh — exit 0.
+  cargo check -p veridian-kernel --target x86_64-unknown-none —
+    clean (default + --features iommu-program).
+  cargo check -p veridian-shared -p init -p libveridian -p
+    vmm_smoke --target x86_64-unknown-none — clean.
+  host suite (cd /tmp, RUST_MIN_STACK=16777216, manifest
+    kernel/tests/r01a-host/Cargo.toml): 2915 passed / 0 failed /
+    19 ignored + 19 doctests — the r42_4 floor 2904 + r42_5 x11.
+
+flags =
+  doc-only lane — no runtime code touched; the direction doc is
+  direction (prerequisite + candidate venue per row), never a
+  plan/commitment; the SharedFrame amendment is NAMED only
+  (DQ-42-4) — never drafted inside a doc lane; no cargo fmt
+  --all; no PR — push, the architect merges.
+
+deliverables =
+  docs/ring0/R0_14_DIRECTION_1.X.md — the post-1.0 direction
+    note (verbatim list + carried-into-1.x venues + Track-G +
+    Track-U + refusals, every row prerequisite-named).
+  kernel/tests/r01a-host/src/r42_5.rs — 11 structural pins +
+    `pub mod r42_5;` in lib.rs.
+  kernel/logs/solo-integration/r42-5-direction.cmd.txt — this
+    sidecar.
+  PLAN-PHASE42.md — ONE ledger row appended at END.
+
+never_touched =
+  42.3's set: tools/release.sh, RELEASE-1.0*, MANIFEST.sha256
+    (all absent at HEAD).
+  41-ev's set: vmm_smoke/, tools/run-*-tcg.sh,
+    kernel/logs/r41-ev/.
+  G-corr-3's set: assistant/, userland_rt/, conformance/assist/,
+    shell/, user/ask — the ASCR-forgery consequence's resolution
+    lands there; its shape recorded at branch state only (the
+    review's own rows), never pre-staged, never done.

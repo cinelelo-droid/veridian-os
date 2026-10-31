@@ -1,0 +1,371 @@
+timestamp_start=2026-09-22T18:11:33+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+init_features=ptvblk
+intremap=1
+iommu_device=intel-iommu,intremap=on
+smp=1
+timeout_s=300
+repeat=3
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu qemu64,+svm,+npt, q35, intel-iommu intremap=1, e1000e@00:02.0, virtio-blk-pci@00:03.0 iommu_platform, virtio-gpu-pci@00:04.0 disable-legacy+iommu_platform, virtio-keyboard-pci@00:05.0, virtio-tablet-pci@00:06.0, -display none)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 18:11:33 up 23 min,  0 users,  load average: 1.04, 0.42, 0.19
+command=qemu-system-x86_64 -accel tcg -cpu qemu64,+svm,+npt -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -netdev user,id=n0 -device e1000e,netdev=n0,addr=2.0 -drive file=/tmp/r39-6-corr-tcg/ptvblk-ir1/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on,addr=3.0 -device virtio-gpu-pci,disable-legacy=on,iommu_platform=on,addr=4.0 -device virtio-keyboard-pci,addr=5.0 -device virtio-tablet-pci,addr=6.0 -drive format=raw,file=fat:rw:/tmp/r39-6-corr-tcg/ptvblk-ir1/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/r39-6-corr-tcg/ptvblk-ir1/ovmf/OVMF_VARS-r39-6.fd -display none
+note=TCG serial-marker evidence for 39.6 (plan row 39.6 — the lifecycle fault-injection campaign: the Phase-35 matrix under adversarial timing on the surviving post-ring0-removal tree). Same fixture + claim choreography as 35.3/37.2/38.2 — the vmm claims e1000 00:02.0 (window 40..110) and under ptvblk additionally claims virtio-blk 00:03.0 (record 0x1800, base=120). The 39.6 cells ride the 37.2 fault arc's end state verbatim (marker family 'pt fault2'): (a) 'pt fault2 map' — dma_map against the Quarantined domain (the lifecycle gate's typed refusal under ir1; under ir0 the first arc's settle already landed Quiesced — same gate, same verdict family); (b) 'pt fault2 attach' — SYS_DMA_ATTACH_DEVICE naming the quarantined domain: the door's own verdict recorded verbatim whatever it returns — an attach=Ok is the cell's own evidence, never silenced; (c) 'pt fault2 domain' -> dma_map x2 -> 'pt fault2 reattach' -> 'pt fault2 armed' -> 'pt fault2 recorded' — the re-provision cell: a second fault domain minted at slot 128 beside the faulted one, the same device re-attached, the same bogus arm doorbelled, the SECOND delivered fault resolving through domain 2's own GETFAULT with a fresh DID + fresh log (the generation lattice: a recorded fault on domain A never transfers into domain B's containment) -> 'pt fault2 quiesce refused' -> 're-detach' -> 'settle'. Under intremap=0 the fault arcs' attach legs refuse per §5.1 pre-drain: 'pt fault2 map refused'/'attach refused'/'reattach refused' record the same lifecycle/refusal verdicts with zero [P37-FAULT] delivered and zero 'pt fault2 recorded'. Under pt/ptgpu no vblk claim exists — every 'pt fault'/'pt fault2' marker stays at zero (the non-regression claim; the ptgpu legs' own chains are unchanged verbatim). Mechanism tests ONLY per P39-R4: real cfg reads, authored caps, NPT writes, domain gates — never a silicon claim, never a guest executing (MissingInvariantTsc). e1000 attach stays 'VirtioDevice entry not found' rc=...f8; cfg/mirror/teardown/GCP-6 chains byte-identical; the cells that need real concurrency or a running guest are K-parked verbatim in kernel/logs/r39-k/NOTES.md, never fabricated here.
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_VMM_ddenv_verbatim=[vmm_smoke] pt ddenv corroborated dev=0x1000 gen=2 mmio=68 40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000 44@0xc10a4000 45@0xc10a5000 46@0xc10a6000 47@0xc10a7000 48@0xc10a8000 49@0xc10a9000 50@0xc10aa000 51@0xc10ab000 52@0xc10ac000 53@0xc10ad000 54@0xc10ae000 55@0xc10af000 56@0xc10b0000 57@0xc10b1000 58@0xc10b2000 59@0xc10b3000 60@0xc10b4000 61@0xc10b5000 62@0xc10b6000 63@0xc10b7000 64@0xc10b8000 65@0xc10b9000 66@0xc10ba000 67@0xc10bb000 68@0xc10bc000 69@0xc10bd000 70@0xc10be000 71@0xc10bf000 72@0xc1080000 73@0xc1081000 74@0xc1082000 75@0xc1083000 76@0xc1084000 77@0xc1085000 78@0xc1086000 79@0xc1087000 80@0xc1088000 81@0xc1089000 82@0xc108a000 83@0xc108b000 84@0xc108c000 85@0xc108d000 86@0xc108e000 87@0xc108f000 88@0xc1090000 89@0xc1091000 90@0xc1092000 91@0xc1093000 92@0xc1094000 93@0xc1095000 94@0xc1096000 95@0xc1097000 96@0xc1098000 97@0xc1099000 98@0xc109a000 99@0xc109b000 100@0xc109c000 101@0xc109d000 102@0xc109e000 103@0xc109f000 104@0xc10c0000 105@0xc10c1000 106@0xc10c2000 107@0xc10c3000 irq=11@108 dma@109 handle@110
+iter1_P33CHAIN_00:02.0_verdict=[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+iter1_P33CHAIN_00:03.0_verdict=[P33-CHAIN] probe 0000:00:03.0 verdict=RootComplexIntegrated
+iter1_P33CHAIN_00:04.0_verdict=[P33-CHAIN] probe 0000:00:04.0 verdict=RootComplexIntegrated
+iter1_P33CHAIN_00:05.0_verdict=[P33-CHAIN] probe 0000:00:05.0 verdict=RootComplexIntegrated
+iter1_P33CHAIN_00:06.0_verdict=[P33-CHAIN] probe 0000:00:06.0 verdict=RootComplexIntegrated
+iter1_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+iter1_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: DmaDomain not in an active lifecycle
+iter1_attach_verbatim=[vmm_smoke] pt vblk attach=Ok
+iter1_attach_verbatim=[vmm_smoke] pt vblk detach=Ok
+iter1_attach_verbatim=[vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+iter1_vblk_driver_verbatim=423:[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec — legacy spawn suppressed (P26-R8)
+iter1_vblk_driver_verbatim=453:[loader] Spawning driver domain 'virtio_blk_driver.elf'...
+iter1_claim_denied_verbatim=463:[loader] device claim failed reason=DEVICE_CLAIMED; spawn denied
+iter1_p35_evidence=666:[P35-DRAIN] bdf=0000:00:03.0 old_did=1 new_did=0 disarmed=true revoked=1 probe=true
+iter1_p35_evidence=657:[P35-PROBE] bdf=0000:00:03.0 fsts=0x00000002 frcd=0x40020000:0xc000000600000018
+iter1_p35_evidence=662:[P35-PROBE] bdf=0000:00:03.0 did=1 observed=true records=1
+iter1_p35_evidence=673:[P35-QUIESCE] did=2 cleared=1
+iter1_p35_evidence=342:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf03000
+iter1_p35_evidence=649:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf03000
+iter1_p35_evidence=667:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf03000
+iter1_p35_evidence=697:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf03000
+iter1_p35_evidence=699:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf03000
+iter1_p35_evidence=735:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf03000
+iter1_p35_evidence=737:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf03000
+iter1_p35_evidence=663:[IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+iter1_p35_evidence=675:[IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+iter1_p35_evidence=721:[IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+iter1_p35_evidence=758:[IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+iter1_p35_evidence=665:[IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18 did=None unit=0
+iter1_p35_evidence=677:[IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18 did=None unit=0
+iter1_p35_evidence=723:[IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18 did=None unit=0
+iter1_p35_evidence=760:[IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18 did=None unit=0
+iter1_p35_evidence=343:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 aw=1 slpt=0xbf07000 ce@0xbf02180
+iter1_p35_evidence=669:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=2 aw=1 slpt=0x2ae1000 ce@0xbf02180
+iter1_p35_evidence=701:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=3 aw=1 slpt=0x2aeb000 ce@0xbf02180
+iter1_p35_evidence=739:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=4 aw=1 slpt=0x2af9000 ce@0xbf02180
+iter1_vblk_verbatim=581:[vmm_smoke] pt vblk live map iova=0x40020000
+iter1_vblk_verbatim=583:[vmm_smoke] pt vblk live armed
+iter1_vblk_verbatim=641:[vmm_smoke] pt vblk gen1 handle dead
+iter1_vblk_verbatim=646:[vmm_smoke] pt vblk gen2 domain cptr=115
+iter1_vblk_verbatim=647:[vmm_smoke] pt vblk gen2 dma_map iova=0x8000000 ok
+iter1_vblk_verbatim=648:[vmm_smoke] pt vblk gen2 dma_map iova=0x8001000 ok
+iter1_vblk_verbatim=679:[vmm_smoke] pt vblk gen2 quiesce=Ok
+iter1_vblk_verbatim=635:[init-pt] vblk anchor revoked
+iter1_vblk_verbatim=643:[init-pt] vblk re-claim gen=5
+iter1_p37_evidence=660:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter1_p37_evidence=687:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter1_p37_evidence=707:[P37-FAULT] delivered unit=0 frcd=0 sid=0x0018 did=Some(3) domain=2 class=Translation reason=0x0106 iova=0x8400000
+iter1_p37_evidence=709:[P37-FAULT] quarantine domain=2 did=Some(3) containment_confirmed=true
+iter1_p37_evidence=710:[P37-FAULT] domain=2 lifecycle Active -> Quarantined fault_count=1 containment_confirmed=true
+iter1_p37_evidence=711:[P37-FAULT] drain unit=0 delivered=1 marked=0 unresolved=0
+iter1_p37_evidence=717:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter1_p37_evidence=744:[P37-FAULT] delivered unit=0 frcd=0 sid=0x0018 did=Some(4) domain=3 class=Translation reason=0x0106 iova=0x8400000
+iter1_p37_evidence=746:[P37-FAULT] quarantine domain=3 did=Some(4) containment_confirmed=true
+iter1_p37_evidence=747:[P37-FAULT] domain=3 lifecycle Active -> Quarantined fault_count=1 containment_confirmed=true
+iter1_p37_evidence=748:[P37-FAULT] drain unit=0 delivered=1 marked=0 unresolved=0
+iter1_p37_evidence=753:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter1_fault_verbatim=681:[vmm_smoke] pt fault domain cptr=127
+iter1_fault_verbatim=682:[vmm_smoke] pt fault dma_map iova=0x8000000 ok
+iter1_fault_verbatim=683:[vmm_smoke] pt fault dma_map iova=0x8001000 ok
+iter1_fault_verbatim=684:[vmm_smoke] pt fault preattach armed bogus=0x8400000
+iter1_fault_verbatim=689:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=690:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=691:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=692:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=693:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=694:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=695:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=696:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=703:[vmm_smoke] pt fault attach=Ok
+iter1_fault_verbatim=704:[vmm_smoke] pt fault armed bogus=0x8400000
+iter1_fault_verbatim=705:[vmm_smoke] pt fault recorded none
+iter1_fault_verbatim=713:[vmm_smoke] pt fault recorded reason=262 iova=0x8400000 id=25
+iter1_fault_verbatim=714:[vmm_smoke] pt fault refault reason=262 iova=0x8400000 id=25
+iter1_fault_verbatim=720:[vmm_smoke] pt fault quiesce refused rc=0xfffffffffffffff8
+iter1_fault_verbatim=724:[vmm_smoke] pt fault detach=Ok
+iter1_fault_verbatim=726:[vmm_smoke] pt fault settle quiesce refused rc=0xfffffffffffffff8
+iter1_fault_verbatim=728:[vmm_smoke] pt fault2 map refused rc=0xfffffffffffffff8
+iter1_fault_verbatim=730:[vmm_smoke] pt fault2 attach refused rc=0xfffffffffffffff8
+iter1_fault_verbatim=732:[vmm_smoke] pt fault2 domain cptr=128
+iter1_fault_verbatim=733:[vmm_smoke] pt fault2 dma_map iova=0x8000000 ok
+iter1_fault_verbatim=734:[vmm_smoke] pt fault2 dma_map iova=0x8001000 ok
+iter1_fault_verbatim=741:[vmm_smoke] pt fault2 reattach=Ok
+iter1_fault_verbatim=742:[vmm_smoke] pt fault2 armed bogus=0x8400000
+iter1_fault_verbatim=750:[vmm_smoke] pt fault2 recorded reason=262 iova=0x8400000 id=25
+iter1_fault_verbatim=755:[vmm_smoke] pt fault2 refault reason=262 iova=0x8400000 id=25
+iter1_fault_verbatim=757:[vmm_smoke] pt fault2 quiesce refused rc=0xfffffffffffffff8
+iter1_fault_verbatim=761:[vmm_smoke] pt fault2 re-detach=Ok
+iter1_fault_verbatim=763:[vmm_smoke] pt fault2 settle quiesce refused rc=0xfffffffffffffff8
+iter1_fault2_verbatim=728:[vmm_smoke] pt fault2 map refused rc=0xfffffffffffffff8
+iter1_fault2_verbatim=730:[vmm_smoke] pt fault2 attach refused rc=0xfffffffffffffff8
+iter1_fault2_verbatim=732:[vmm_smoke] pt fault2 domain cptr=128
+iter1_fault2_verbatim=733:[vmm_smoke] pt fault2 dma_map iova=0x8000000 ok
+iter1_fault2_verbatim=734:[vmm_smoke] pt fault2 dma_map iova=0x8001000 ok
+iter1_fault2_verbatim=741:[vmm_smoke] pt fault2 reattach=Ok
+iter1_fault2_verbatim=742:[vmm_smoke] pt fault2 armed bogus=0x8400000
+iter1_fault2_verbatim=750:[vmm_smoke] pt fault2 recorded reason=262 iova=0x8400000 id=25
+iter1_fault2_verbatim=755:[vmm_smoke] pt fault2 refault reason=262 iova=0x8400000 id=25
+iter1_fault2_verbatim=757:[vmm_smoke] pt fault2 quiesce refused rc=0xfffffffffffffff8
+iter1_fault2_verbatim=761:[vmm_smoke] pt fault2 re-detach=Ok
+iter1_fault2_verbatim=763:[vmm_smoke] pt fault2 settle quiesce refused rc=0xfffffffffffffff8
+iter1_p34_release_count=0
+iter1_p35_drain_count=1
+iter1_p35_quiesce_count=1
+iter1_p37_delivered_count=2
+iter1_p37_journal_count=12
+iter1_p37_recorded_count=1
+iter1_p37_recorded2_count=1
+iter1_pt_fault_line_count=32
+iter1_pt_fault2_line_count=12
+iter1_p35_verdict=attach_ok drain_at=666 release_at=none attach_at=671 quiesce_at=674 detach_at=678
+iter1_p37_verdict=recorded attach_at=703 delivered_at=707 armed_at=704 recorded_at=713
+iter1_p39_verdict=cells map_refused_at=728 map_ok_at=none attach_ok_at=none attach_refused_at=730 reattach_ok_at=741 reattach_refused_at=none recorded_at=750 delivered2_at=744
+iter1_marker_chains=present_in_order
+iter1_log_sha256=4d8357187bc2bcbdeec30767da0c3329c66ff2681ba76e61e367d8571296f77f
+iter2_exit_status=124
+iter2_timeout_status=timed_out
+iter2_VMM_ddenv_verbatim=[vmm_smoke] pt ddenv corroborated dev=0x1000 gen=2 mmio=68 40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000 44@0xc10a4000 45@0xc10a5000 46@0xc10a6000 47@0xc10a7000 48@0xc10a8000 49@0xc10a9000 50@0xc10aa000 51@0xc10ab000 52@0xc10ac000 53@0xc10ad000 54@0xc10ae000 55@0xc10af000 56@0xc10b0000 57@0xc10b1000 58@0xc10b2000 59@0xc10b3000 60@0xc10b4000 61@0xc10b5000 62@0xc10b6000 63@0xc10b7000 64@0xc10b8000 65@0xc10b9000 66@0xc10ba000 67@0xc10bb000 68@0xc10bc000 69@0xc10bd000 70@0xc10be000 71@0xc10bf000 72@0xc1080000 73@0xc1081000 74@0xc1082000 75@0xc1083000 76@0xc1084000 77@0xc1085000 78@0xc1086000 79@0xc1087000 80@0xc1088000 81@0xc1089000 82@0xc108a000 83@0xc108b000 84@0xc108c000 85@0xc108d000 86@0xc108e000 87@0xc108f000 88@0xc1090000 89@0xc1091000 90@0xc1092000 91@0xc1093000 92@0xc1094000 93@0xc1095000 94@0xc1096000 95@0xc1097000 96@0xc1098000 97@0xc1099000 98@0xc109a000 99@0xc109b000 100@0xc109c000 101@0xc109d000 102@0xc109e000 103@0xc109f000 104@0xc10c0000 105@0xc10c1000 106@0xc10c2000 107@0xc10c3000 irq=11@108 dma@109 handle@110
+iter2_P33CHAIN_00:02.0_verdict=[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+iter2_P33CHAIN_00:03.0_verdict=[P33-CHAIN] probe 0000:00:03.0 verdict=RootComplexIntegrated
+iter2_P33CHAIN_00:04.0_verdict=[P33-CHAIN] probe 0000:00:04.0 verdict=RootComplexIntegrated
+iter2_P33CHAIN_00:05.0_verdict=[P33-CHAIN] probe 0000:00:05.0 verdict=RootComplexIntegrated
+iter2_P33CHAIN_00:06.0_verdict=[P33-CHAIN] probe 0000:00:06.0 verdict=RootComplexIntegrated
+iter2_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+iter2_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: DmaDomain not in an active lifecycle
+iter2_attach_verbatim=[vmm_smoke] pt vblk attach=Ok
+iter2_attach_verbatim=[vmm_smoke] pt vblk detach=Ok
+iter2_attach_verbatim=[vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+iter2_vblk_driver_verbatim=425:[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec — legacy spawn suppressed (P26-R8)
+iter2_vblk_driver_verbatim=455:[loader] Spawning driver domain 'virtio_blk_driver.elf'...
+iter2_claim_denied_verbatim=465:[loader] device claim failed reason=DEVICE_CLAIMED; spawn denied
+iter2_p35_evidence=668:[P35-DRAIN] bdf=0000:00:03.0 old_did=1 new_did=0 disarmed=true revoked=1 probe=true
+iter2_p35_evidence=659:[P35-PROBE] bdf=0000:00:03.0 fsts=0x00000002 frcd=0x40020000:0xc000000600000018
+iter2_p35_evidence=664:[P35-PROBE] bdf=0000:00:03.0 did=1 observed=true records=1
+iter2_p35_evidence=675:[P35-QUIESCE] did=2 cleared=1
+iter2_p35_evidence=344:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf10000
+iter2_p35_evidence=651:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf10000
+iter2_p35_evidence=669:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf10000
+iter2_p35_evidence=699:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf10000
+iter2_p35_evidence=701:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf10000
+iter2_p35_evidence=737:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf10000
+iter2_p35_evidence=739:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf10000
+iter2_p35_evidence=665:[IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+iter2_p35_evidence=677:[IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+iter2_p35_evidence=723:[IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+iter2_p35_evidence=760:[IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+iter2_p35_evidence=667:[IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18 did=None unit=0
+iter2_p35_evidence=679:[IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18 did=None unit=0
+iter2_p35_evidence=725:[IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18 did=None unit=0
+iter2_p35_evidence=762:[IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18 did=None unit=0
+iter2_p35_evidence=345:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 aw=1 slpt=0xbf14000 ce@0xbf0f180
+iter2_p35_evidence=671:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=2 aw=1 slpt=0x2afa000 ce@0xbf0f180
+iter2_p35_evidence=703:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=3 aw=1 slpt=0x2af4000 ce@0xbf0f180
+iter2_p35_evidence=741:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=4 aw=1 slpt=0x2aee000 ce@0xbf0f180
+iter2_vblk_verbatim=583:[vmm_smoke] pt vblk live map iova=0x40020000
+iter2_vblk_verbatim=585:[vmm_smoke] pt vblk live armed
+iter2_vblk_verbatim=643:[vmm_smoke] pt vblk gen1 handle dead
+iter2_vblk_verbatim=648:[vmm_smoke] pt vblk gen2 domain cptr=115
+iter2_vblk_verbatim=649:[vmm_smoke] pt vblk gen2 dma_map iova=0x8000000 ok
+iter2_vblk_verbatim=650:[vmm_smoke] pt vblk gen2 dma_map iova=0x8001000 ok
+iter2_vblk_verbatim=681:[vmm_smoke] pt vblk gen2 quiesce=Ok
+iter2_vblk_verbatim=637:[init-pt] vblk anchor revoked
+iter2_vblk_verbatim=645:[init-pt] vblk re-claim gen=5
+iter2_p37_evidence=662:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter2_p37_evidence=689:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter2_p37_evidence=709:[P37-FAULT] delivered unit=0 frcd=0 sid=0x0018 did=Some(3) domain=2 class=Translation reason=0x0106 iova=0x8400000
+iter2_p37_evidence=711:[P37-FAULT] quarantine domain=2 did=Some(3) containment_confirmed=true
+iter2_p37_evidence=712:[P37-FAULT] domain=2 lifecycle Active -> Quarantined fault_count=1 containment_confirmed=true
+iter2_p37_evidence=713:[P37-FAULT] drain unit=0 delivered=1 marked=0 unresolved=0
+iter2_p37_evidence=718:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter2_p37_evidence=746:[P37-FAULT] delivered unit=0 frcd=0 sid=0x0018 did=Some(4) domain=3 class=Translation reason=0x0106 iova=0x8400000
+iter2_p37_evidence=748:[P37-FAULT] quarantine domain=3 did=Some(4) containment_confirmed=true
+iter2_p37_evidence=749:[P37-FAULT] domain=3 lifecycle Active -> Quarantined fault_count=1 containment_confirmed=true
+iter2_p37_evidence=750:[P37-FAULT] drain unit=0 delivered=1 marked=0 unresolved=0
+iter2_p37_evidence=756:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter2_fault_verbatim=683:[vmm_smoke] pt fault domain cptr=127
+iter2_fault_verbatim=684:[vmm_smoke] pt fault dma_map iova=0x8000000 ok
+iter2_fault_verbatim=685:[vmm_smoke] pt fault dma_map iova=0x8001000 ok
+iter2_fault_verbatim=686:[vmm_smoke] pt fault preattach armed bogus=0x8400000
+iter2_fault_verbatim=691:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=692:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=693:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=694:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=695:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=696:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=697:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=698:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=705:[vmm_smoke] pt fault attach=Ok
+iter2_fault_verbatim=706:[vmm_smoke] pt fault armed bogus=0x8400000
+iter2_fault_verbatim=707:[vmm_smoke] pt fault recorded none
+iter2_fault_verbatim=715:[vmm_smoke] pt fault recorded reason=262 iova=0x8400000 id=25
+iter2_fault_verbatim=720:[vmm_smoke] pt fault refault reason=262 iova=0x8400000 id=25
+iter2_fault_verbatim=722:[vmm_smoke] pt fault quiesce refused rc=0xfffffffffffffff8
+iter2_fault_verbatim=726:[vmm_smoke] pt fault detach=Ok
+iter2_fault_verbatim=728:[vmm_smoke] pt fault settle quiesce refused rc=0xfffffffffffffff8
+iter2_fault_verbatim=730:[vmm_smoke] pt fault2 map refused rc=0xfffffffffffffff8
+iter2_fault_verbatim=732:[vmm_smoke] pt fault2 attach refused rc=0xfffffffffffffff8
+iter2_fault_verbatim=734:[vmm_smoke] pt fault2 domain cptr=128
+iter2_fault_verbatim=735:[vmm_smoke] pt fault2 dma_map iova=0x8000000 ok
+iter2_fault_verbatim=736:[vmm_smoke] pt fault2 dma_map iova=0x8001000 ok
+iter2_fault_verbatim=743:[vmm_smoke] pt fault2 reattach=Ok
+iter2_fault_verbatim=744:[vmm_smoke] pt fault2 armed bogus=0x8400000
+iter2_fault_verbatim=752:[vmm_smoke] pt fault2 recorded reason=262 iova=0x8400000 id=25
+iter2_fault_verbatim=753:[vmm_smoke] pt fault2 refault reason=262 iova=0x8400000 id=25
+iter2_fault_verbatim=759:[vmm_smoke] pt fault2 quiesce refused rc=0xfffffffffffffff8
+iter2_fault_verbatim=763:[vmm_smoke] pt fault2 re-detach=Ok
+iter2_fault_verbatim=765:[vmm_smoke] pt fault2 settle quiesce refused rc=0xfffffffffffffff8
+iter2_fault2_verbatim=730:[vmm_smoke] pt fault2 map refused rc=0xfffffffffffffff8
+iter2_fault2_verbatim=732:[vmm_smoke] pt fault2 attach refused rc=0xfffffffffffffff8
+iter2_fault2_verbatim=734:[vmm_smoke] pt fault2 domain cptr=128
+iter2_fault2_verbatim=735:[vmm_smoke] pt fault2 dma_map iova=0x8000000 ok
+iter2_fault2_verbatim=736:[vmm_smoke] pt fault2 dma_map iova=0x8001000 ok
+iter2_fault2_verbatim=743:[vmm_smoke] pt fault2 reattach=Ok
+iter2_fault2_verbatim=744:[vmm_smoke] pt fault2 armed bogus=0x8400000
+iter2_fault2_verbatim=752:[vmm_smoke] pt fault2 recorded reason=262 iova=0x8400000 id=25
+iter2_fault2_verbatim=753:[vmm_smoke] pt fault2 refault reason=262 iova=0x8400000 id=25
+iter2_fault2_verbatim=759:[vmm_smoke] pt fault2 quiesce refused rc=0xfffffffffffffff8
+iter2_fault2_verbatim=763:[vmm_smoke] pt fault2 re-detach=Ok
+iter2_fault2_verbatim=765:[vmm_smoke] pt fault2 settle quiesce refused rc=0xfffffffffffffff8
+iter2_p34_release_count=0
+iter2_p35_drain_count=1
+iter2_p35_quiesce_count=1
+iter2_p37_delivered_count=2
+iter2_p37_journal_count=12
+iter2_p37_recorded_count=1
+iter2_p37_recorded2_count=1
+iter2_pt_fault_line_count=32
+iter2_pt_fault2_line_count=12
+iter2_p35_verdict=attach_ok drain_at=668 release_at=none attach_at=673 quiesce_at=676 detach_at=680
+iter2_p37_verdict=recorded attach_at=705 delivered_at=709 armed_at=706 recorded_at=715
+iter2_p39_verdict=cells map_refused_at=730 map_ok_at=none attach_ok_at=none attach_refused_at=732 reattach_ok_at=743 reattach_refused_at=none recorded_at=752 delivered2_at=746
+iter2_marker_chains=present_in_order
+iter2_log_sha256=bfe2238af8b86f853b9474e5a3eb06782fe81cfe9c1cf2727ed2fab4e4308dfe
+iter3_exit_status=124
+iter3_timeout_status=timed_out
+iter3_VMM_ddenv_verbatim=[vmm_smoke] pt ddenv corroborated dev=0x1000 gen=2 mmio=68 40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000 44@0xc10a4000 45@0xc10a5000 46@0xc10a6000 47@0xc10a7000 48@0xc10a8000 49@0xc10a9000 50@0xc10aa000 51@0xc10ab000 52@0xc10ac000 53@0xc10ad000 54@0xc10ae000 55@0xc10af000 56@0xc10b0000 57@0xc10b1000 58@0xc10b2000 59@0xc10b3000 60@0xc10b4000 61@0xc10b5000 62@0xc10b6000 63@0xc10b7000 64@0xc10b8000 65@0xc10b9000 66@0xc10ba000 67@0xc10bb000 68@0xc10bc000 69@0xc10bd000 70@0xc10be000 71@0xc10bf000 72@0xc1080000 73@0xc1081000 74@0xc1082000 75@0xc1083000 76@0xc1084000 77@0xc1085000 78@0xc1086000 79@0xc1087000 80@0xc1088000 81@0xc1089000 82@0xc108a000 83@0xc108b000 84@0xc108c000 85@0xc108d000 86@0xc108e000 87@0xc108f000 88@0xc1090000 89@0xc1091000 90@0xc1092000 91@0xc1093000 92@0xc1094000 93@0xc1095000 94@0xc1096000 95@0xc1097000 96@0xc1098000 97@0xc1099000 98@0xc109a000 99@0xc109b000 100@0xc109c000 101@0xc109d000 102@0xc109e000 103@0xc109f000 104@0xc10c0000 105@0xc10c1000 106@0xc10c2000 107@0xc10c3000 irq=11@108 dma@109 handle@110
+iter3_P33CHAIN_00:02.0_verdict=[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+iter3_P33CHAIN_00:03.0_verdict=[P33-CHAIN] probe 0000:00:03.0 verdict=RootComplexIntegrated
+iter3_P33CHAIN_00:04.0_verdict=[P33-CHAIN] probe 0000:00:04.0 verdict=RootComplexIntegrated
+iter3_P33CHAIN_00:05.0_verdict=[P33-CHAIN] probe 0000:00:05.0 verdict=RootComplexIntegrated
+iter3_P33CHAIN_00:06.0_verdict=[P33-CHAIN] probe 0000:00:06.0 verdict=RootComplexIntegrated
+iter3_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+iter3_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: DmaDomain not in an active lifecycle
+iter3_attach_verbatim=[vmm_smoke] pt vblk attach=Ok
+iter3_attach_verbatim=[vmm_smoke] pt vblk detach=Ok
+iter3_attach_verbatim=[vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+iter3_vblk_driver_verbatim=423:[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec — legacy spawn suppressed (P26-R8)
+iter3_vblk_driver_verbatim=453:[loader] Spawning driver domain 'virtio_blk_driver.elf'...
+iter3_claim_denied_verbatim=463:[loader] device claim failed reason=DEVICE_CLAIMED; spawn denied
+iter3_p35_evidence=666:[P35-DRAIN] bdf=0000:00:03.0 old_did=1 new_did=0 disarmed=true revoked=1 probe=true
+iter3_p35_evidence=657:[P35-PROBE] bdf=0000:00:03.0 fsts=0x00000002 frcd=0x40020000:0xc000000600000018
+iter3_p35_evidence=662:[P35-PROBE] bdf=0000:00:03.0 did=1 observed=true records=1
+iter3_p35_evidence=673:[P35-QUIESCE] did=2 cleared=1
+iter3_p35_evidence=342:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf13000
+iter3_p35_evidence=649:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf13000
+iter3_p35_evidence=667:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf13000
+iter3_p35_evidence=697:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf13000
+iter3_p35_evidence=699:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf13000
+iter3_p35_evidence=735:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf13000
+iter3_p35_evidence=737:[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf13000
+iter3_p35_evidence=663:[IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+iter3_p35_evidence=675:[IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+iter3_p35_evidence=721:[IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+iter3_p35_evidence=758:[IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+iter3_p35_evidence=665:[IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18 did=None unit=0
+iter3_p35_evidence=677:[IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18 did=None unit=0
+iter3_p35_evidence=723:[IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18 did=None unit=0
+iter3_p35_evidence=760:[IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18 did=None unit=0
+iter3_p35_evidence=343:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 aw=1 slpt=0xbf17000 ce@0xbf12180
+iter3_p35_evidence=669:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=2 aw=1 slpt=0x2af1000 ce@0xbf12180
+iter3_p35_evidence=701:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=3 aw=1 slpt=0x2afb000 ce@0xbf12180
+iter3_p35_evidence=739:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=4 aw=1 slpt=0xfe09000 ce@0xbf12180
+iter3_vblk_verbatim=581:[vmm_smoke] pt vblk live map iova=0x40020000
+iter3_vblk_verbatim=583:[vmm_smoke] pt vblk live armed
+iter3_vblk_verbatim=641:[vmm_smoke] pt vblk gen1 handle dead
+iter3_vblk_verbatim=646:[vmm_smoke] pt vblk gen2 domain cptr=115
+iter3_vblk_verbatim=647:[vmm_smoke] pt vblk gen2 dma_map iova=0x8000000 ok
+iter3_vblk_verbatim=648:[vmm_smoke] pt vblk gen2 dma_map iova=0x8001000 ok
+iter3_vblk_verbatim=679:[vmm_smoke] pt vblk gen2 quiesce=Ok
+iter3_vblk_verbatim=635:[init-pt] vblk anchor revoked
+iter3_vblk_verbatim=643:[init-pt] vblk re-claim gen=5
+iter3_p37_evidence=660:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter3_p37_evidence=687:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter3_p37_evidence=707:[P37-FAULT] delivered unit=0 frcd=0 sid=0x0018 did=Some(3) domain=2 class=Translation reason=0x0106 iova=0x8400000
+iter3_p37_evidence=709:[P37-FAULT] quarantine domain=2 did=Some(3) containment_confirmed=true
+iter3_p37_evidence=710:[P37-FAULT] domain=2 lifecycle Active -> Quarantined fault_count=1 containment_confirmed=true
+iter3_p37_evidence=711:[P37-FAULT] drain unit=0 delivered=1 marked=0 unresolved=0
+iter3_p37_evidence=717:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter3_p37_evidence=744:[P37-FAULT] delivered unit=0 frcd=0 sid=0x0018 did=Some(4) domain=3 class=Translation reason=0x0106 iova=0x8400000
+iter3_p37_evidence=746:[P37-FAULT] quarantine domain=3 did=Some(4) containment_confirmed=true
+iter3_p37_evidence=747:[P37-FAULT] domain=3 lifecycle Active -> Quarantined fault_count=1 containment_confirmed=true
+iter3_p37_evidence=748:[P37-FAULT] drain unit=0 delivered=1 marked=0 unresolved=0
+iter3_p37_evidence=754:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter3_fault_verbatim=681:[vmm_smoke] pt fault domain cptr=127
+iter3_fault_verbatim=682:[vmm_smoke] pt fault dma_map iova=0x8000000 ok
+iter3_fault_verbatim=683:[vmm_smoke] pt fault dma_map iova=0x8001000 ok
+iter3_fault_verbatim=684:[vmm_smoke] pt fault preattach armed bogus=0x8400000
+iter3_fault_verbatim=689:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=690:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=691:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=692:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=693:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=694:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=695:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=696:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=703:[vmm_smoke] pt fault attach=Ok
+iter3_fault_verbatim=704:[vmm_smoke] pt fault armed bogus=0x8400000
+iter3_fault_verbatim=705:[vmm_smoke] pt fault recorded none
+iter3_fault_verbatim=713:[vmm_smoke] pt fault recorded reason=262 iova=0x8400000 id=25
+iter3_fault_verbatim=714:[vmm_smoke] pt fault refault reason=262 iova=0x8400000 id=25
+iter3_fault_verbatim=720:[vmm_smoke] pt fault quiesce refused rc=0xfffffffffffffff8
+iter3_fault_verbatim=724:[vmm_smoke] pt fault detach=Ok
+iter3_fault_verbatim=726:[vmm_smoke] pt fault settle quiesce refused rc=0xfffffffffffffff8
+iter3_fault_verbatim=728:[vmm_smoke] pt fault2 map refused rc=0xfffffffffffffff8
+iter3_fault_verbatim=730:[vmm_smoke] pt fault2 attach refused rc=0xfffffffffffffff8
+iter3_fault_verbatim=732:[vmm_smoke] pt fault2 domain cptr=128
+iter3_fault_verbatim=733:[vmm_smoke] pt fault2 dma_map iova=0x8000000 ok
+iter3_fault_verbatim=734:[vmm_smoke] pt fault2 dma_map iova=0x8001000 ok
+iter3_fault_verbatim=741:[vmm_smoke] pt fault2 reattach=Ok
+iter3_fault_verbatim=742:[vmm_smoke] pt fault2 armed bogus=0x8400000
+iter3_fault_verbatim=750:[vmm_smoke] pt fault2 recorded reason=262 iova=0x8400000 id=25
+iter3_fault_verbatim=751:[vmm_smoke] pt fault2 refault reason=262 iova=0x8400000 id=25
+iter3_fault_verbatim=757:[vmm_smoke] pt fault2 quiesce refused rc=0xfffffffffffffff8
+iter3_fault_verbatim=761:[vmm_smoke] pt fault2 re-detach=Ok
+iter3_fault_verbatim=763:[vmm_smoke] pt fault2 settle quiesce refused rc=0xfffffffffffffff8
+iter3_fault2_verbatim=728:[vmm_smoke] pt fault2 map refused rc=0xfffffffffffffff8
+iter3_fault2_verbatim=730:[vmm_smoke] pt fault2 attach refused rc=0xfffffffffffffff8
+iter3_fault2_verbatim=732:[vmm_smoke] pt fault2 domain cptr=128
+iter3_fault2_verbatim=733:[vmm_smoke] pt fault2 dma_map iova=0x8000000 ok
+iter3_fault2_verbatim=734:[vmm_smoke] pt fault2 dma_map iova=0x8001000 ok
+iter3_fault2_verbatim=741:[vmm_smoke] pt fault2 reattach=Ok
+iter3_fault2_verbatim=742:[vmm_smoke] pt fault2 armed bogus=0x8400000
+iter3_fault2_verbatim=750:[vmm_smoke] pt fault2 recorded reason=262 iova=0x8400000 id=25
+iter3_fault2_verbatim=751:[vmm_smoke] pt fault2 refault reason=262 iova=0x8400000 id=25
+iter3_fault2_verbatim=757:[vmm_smoke] pt fault2 quiesce refused rc=0xfffffffffffffff8
+iter3_fault2_verbatim=761:[vmm_smoke] pt fault2 re-detach=Ok
+iter3_fault2_verbatim=763:[vmm_smoke] pt fault2 settle quiesce refused rc=0xfffffffffffffff8
+iter3_p34_release_count=0
+iter3_p35_drain_count=1
+iter3_p35_quiesce_count=1
+iter3_p37_delivered_count=2
+iter3_p37_journal_count=12
+iter3_p37_recorded_count=1
+iter3_p37_recorded2_count=1
+iter3_pt_fault_line_count=32
+iter3_pt_fault2_line_count=12
+iter3_p35_verdict=attach_ok drain_at=666 release_at=none attach_at=671 quiesce_at=674 detach_at=678
+iter3_p37_verdict=recorded attach_at=703 delivered_at=707 armed_at=704 recorded_at=713
+iter3_p39_verdict=cells map_refused_at=728 map_ok_at=none attach_ok_at=none attach_refused_at=730 reattach_ok_at=741 reattach_refused_at=none recorded_at=750 delivered2_at=744
+iter3_marker_chains=present_in_order
+iter3_log_sha256=c0924f9f7ea58f0264b0f6a8b8871493babcf6a5fe480f7ba40a31973df7ffd1
+timestamp_end=2026-09-22T18:26:34+00:00
+exit_status=0

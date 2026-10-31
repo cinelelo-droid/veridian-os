@@ -1,0 +1,151 @@
+timestamp_start=2026-09-24T22:57:58+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=5400
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u29.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u29.com1.in, guest TX drained from kernel/logs/solo-integration/u29.com1.out
+script=LF for console evidence client at 'irq4 armed'; boot leg before injection: 'tmpfs epoch bound' -> 'rc name=rc' -> 'rc: no file' -> 'rc_lines=0 rc_err=0' -> first prompt; then: help -> fixture 'echo VERIDIAN-U29-BIN > tmp:b' (17 known ASCII bytes); od legs: 'od tmp:b' -> '0000000 56 45..' + trailing '0000011', 'od -A d -t c' -> 7-wide addrs + '  \n' fields + '0000017', 'od -t x2 -N 8 -j 1' -> LE pairs '5245 4449 4149 2d4e' + '0000009', 'od -j 99' -> 'od: skip-past-end', 'od -N 0' -> trailing '0000000' alone, 'od -t q'/'od -A z' -> usage; -C legs: 'hexdump tmp:b' + 'xxd tmp:b' -> '00000000  56 45..' + '|VERIDIAN-U29-BIN|' + the C2 B7 gutter on the 0a row + '00000011', 'xxd -r' -> 'xxd: -r refused', 'hexdump -x' -> usage; strings legs: 'strings tmp:b' -> 'VERIDIAN-U29-BIN', 'strings blk:multisector.bin' -> header + three 95-byte ' !"#..' runs (59/315/571), 'strings -n 96' -> header only, 'strings -t d' -> 7-wide space-padded offsets; pipe legs: 'od tmp:b | grep 56' / 'hexdump tmp:b | grep VERIDIAN' / 'strings blk:multisector.bin | grep FILE' (produce membership) + 'cat tmp:b | od' -> 'name=-' consume arm -> '0000011' trailing; typed refusals: 'od tmp:d' -> the dir-entry-as-empty-file dump '0000000'/'rows-end=0' (is-dir TCG-unreachable, U14), 'od tmp:missing' -> 'od: err not-found', 'strings -n 999' -> 'strings: n exceeds the 256-byte run bound'; cleanup 'rmdir tmp:d' + 'rm tmp:b' + 'exit' -> 'cmd=exit' + 'console epoch released' + '[SHELL] parked'
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 22:57:58 up  5:51,  0 users,  load average: 0.11, 0.71, 1.00
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u29.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u29-esp -drive file=/tmp/u29-run/disks/u29_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u29-run/ovmf/OVMF_VARS-u29.fd -display none
+note=TCG emulated-evidence for Track U.29 — byte-dump + printable-scan verbs: od POSIX-lite (-A x|d|o|n address radix, -t x1|x2|c|d1|d2 field type, -N/-j bounds, trailing offset line, 'od: skip-past-end' typed refusal), hexdump canonical -C layout (offset + 16 hh fields + ' |ascii|' with U+00B7 for non-printables), xxd aliasing the -C layout ('xxd: -r refused' typed), strings printable runs (0x20..0x7e) >=min with -t x|d|o|n offset column and the '256-byte run bound' refusal; the head/wc bound census (<=16384 then '+? more'), 'n < n_want' -> 'io', all four in U21_CONSUME (twelve now — 'od tmp:x | grep aa' proves produce membership); all client-side — zero wire changes, no 0x4B minted, R-U-4 intact; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@568 -> [CONSOLE] irq4 fired@850
+iter1_order_pair_ok=[CONSOLE] close ack@856 -> [SHELL] console hello ack ver=1@858
+iter1_order_pair_ok=[D3] blk provider registered@475 -> [VFS] blk provider endpoint ok@573
+iter1_order_pair_ok=[D3] vfs registered@808 -> [ASSIST] WGT_OPEN name=model.gguf@831
+iter1_order_pair_ok=[SPAWN] door thread armed@591 -> [SPAWN] registered as pm@614
+iter1_order_pair_ok=[SHELL] console hello ack ver=1@858 -> [SHELL] tmpfs epoch bound@862
+iter1_order_pair_ok=[SHELL] tmpfs epoch bound@862 -> [SHELL] rc name=rc@863
+iter1_order_pair_ok=[SHELL] rc name=rc@863 -> [SHELL] rc: no file@866
+iter1_order_pair_ok=[SHELL] rc: no file@866 -> rc_lines=0 rc_err=0@867
+iter1_order_pair_ok=rc_lines=0 rc_err=0@867 -> [SHELL] prompt up@868
+iter1_order_pair_ok=[TMPFS] serving door=97@580 -> [SHELL] cmd=help@955
+iter1_order_pair_ok=[SHELL] prompt up@868 -> [SHELL] cmd=help@955
+iter1_order_pair_ok=[SHELL] cmd=help@955 -> [SHELL] cmd=echo@3559
+iter1_order_pair_ok=[SHELL] cmd=echo@3559 -> wrote 17 bytes to tmp:b@3561
+iter1_order_pair_ok=wrote 17 bytes to tmp:b@3561 -> [SHELL] cmd=mkdir@3599
+iter1_order_pair_ok=wrote 17 bytes to tmp:b@3561 -> [SHELL] cmd=od@3642
+iter1_order_pair_ok=[SHELL] cmd=od@3642 -> [SHELL] od name=b a=120 t=0 j=0@3644
+iter1_order_pair_ok=[SHELL] od name=b a=120 t=0 j=0@3644 -> 0000000 56 45 52 49@3645
+iter1_order_pair_ok=0000000 56 45 52 49@3645 -> 0000011@3647
+iter1_order_pair_ok=0000011@3647 -> 0000017@3697
+iter1_order_pair_ok=0000017@3697 -> 0000001 5245 4449 4149 2d4e@3756
+iter1_order_pair_ok=0000001 5245 4449 4149 2d4e@3756 -> 0000009@3757
+iter1_order_pair_ok=0000009@3757 -> od: skip-past-end@3801
+iter1_order_pair_ok=od: skip-past-end@3801 -> usage: od@3890
+iter1_order_pair_ok=usage: od@3890 -> [SHELL] cmd=hexdump@3972
+iter1_order_pair_ok=[SHELL] cmd=hexdump@3972 -> [SHELL] hexdump name=b@3974
+iter1_order_pair_ok=[SHELL] hexdump name=b@3974 -> 00000000  56 45 52 49@3980
+iter1_order_pair_ok=[SHELL] hexdump name=b@3974 -> |VERIDIAN-U29-BIN|@3980
+iter1_order_pair_ok=VERIDIAN-U29-BIN@3980 -> 00000011@3982
+iter1_order_pair_ok=00000011@3982 -> [SHELL] cmd=xxd@4018
+iter1_order_pair_ok=[SHELL] cmd=xxd@4018 -> [SHELL] xxd name=b@4020
+iter1_order_pair_ok=[SHELL] xxd name=b@4020 -> xxd: -r refused@4068
+iter1_order_pair_ok=xxd: -r refused@4068 -> usage: hexdump@4110
+iter1_order_pair_ok=usage: hexdump@4110 -> [SHELL] cmd=strings@4153
+iter1_order_pair_ok=[SHELL] cmd=strings@4153 -> [SHELL] strings name=b n=4@4155
+iter1_order_pair_ok=[SHELL] strings name=b n=4@4155 -> [SHELL] strings name=multisector.bin n=4@4212
+iter1_order_pair_ok=VERIDIAN-U29-BIN@3980 -> [SHELL] strings name=multisector.bin n=4@4212
+iter1_order_pair_ok=[SHELL] strings name=multisector.bin n=4@4212 -> VERIDIAN-D1-FILE-CONTENT-2 @4213
+iter1_order_pair_ok=VERIDIAN-D1-FILE-CONTENT-2 @4213 ->      59 @4351
+iter1_order_pair_ok=     59 @4351 ->     315 @4352
+iter1_order_pair_ok=    315 @4352 ->     571 @4358
+iter1_order_pair_ok=    571 @4358 -> strings: n exceeds the 256-byte run bound@4406
+iter1_order_pair_ok=strings: n exceeds the 256-byte run bound@4406 -> [SHELL] cmd=grep@4460
+iter1_order_pair_ok=[SHELL] cmd=grep@4460 -> [SHELL] cmd=cat@4646
+iter1_order_pair_ok=[SHELL] cmd=cat@4646 -> od name=-@4653
+iter1_order_pair_ok=od name=-@4653 -> od name=d@4692
+iter1_order_pair_ok=od name=d@4692 -> od: err not-found@4743
+iter1_order_pair_ok=od: err not-found@4743 -> [SHELL] cmd=rmdir@4781
+iter1_order_pair_ok=[SHELL] cmd=rmdir@4781 -> rm name=tmp:b@4825
+iter1_order_pair_ok=rm name=tmp:b@4825 -> [SHELL] cmd=exit@4855
+iter1_order_pair_ok=[SHELL] cmd=exit@4855 -> [SHELL] parked@4857
+iter1_order_pairs=all_honored
+iter1_detail_missing=registered (virtio-blk, D3 provider)
+iter1_detail_missing=registered - VRD1FS ro
+iter1_detail_missing=registered - RAM arena rw
+iter1_detail_found=wrote 17 bytes to tmp:b
+iter1_detail_found=[SHELL] rc: no file
+iter1_detail_found=rc_lines=0 rc_err=0
+iter1_detail_found=[SHELL] od name=b a=120 t=0 j=0
+iter1_detail_found=0000000 56 45 52 49 44 49 41 4e 2d 55 32 39 2d 42 49 4e
+iter1_detail_found=0000010 0a
+iter1_detail_found=0000011
+iter1_detail_found=0000016
+iter1_detail_found=0000017
+iter1_detail_found=0000001 5245 4449 4149 2d4e
+iter1_detail_found=0000009
+iter1_detail_found=od: skip-past-end
+iter1_detail_found=usage: od
+iter1_detail_found=[SHELL] hexdump name=b
+iter1_detail_found=00000000  56 45 52 49 44 49 41 4e
+iter1_detail_found=|VERIDIAN-U29-BIN|
+iter1_detail_found=|·|
+iter1_detail_found=00000011
+iter1_detail_found=[SHELL] xxd name=b
+iter1_detail_found=xxd: -r refused
+iter1_detail_found=usage: hexdump
+iter1_detail_found=[SHELL] strings name=b n=4
+iter1_detail_found=VERIDIAN-U29-BIN
+iter1_detail_found=[SHELL] strings name=multisector.bin n=4
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-2 
+iter1_detail_found=     59 
+iter1_detail_found=    315 
+iter1_detail_found=    571 
+iter1_detail_found=strings: n exceeds the 256-byte run bound
+iter1_detail_found=name=-
+iter1_detail_found=[SHELL] cmd=mkdir
+iter1_detail_found=od name=d a=120
+iter1_detail_found=od: err not-found
+iter1_detail_found=[SHELL] cmd=rmdir
+iter1_detail_found=[SHELL] cmd=exit
+iter1_detail_found=console epoch released
+iter1_detail_found=[SHELL] parked
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_od_cmd_count=11
+iter1_hexdump_cmd_count=3
+iter1_xxd_cmd_count=2
+iter1_strings_cmd_count=6
+iter1_grep_pipe_count=3
+iter1_cat_pipe_count=1
+iter1_pipe_name_dash_count=4
+iter1_skip_past_end_count=1
+iter1_xxd_r_refused_count=1
+iter1_run_bound_count=1
+iter1_dir_entry_count=1
+iter1_not_found_count=1
+iter1_epoch_released_count=21
+iter1_shell_cmd_count=32
+iter1_prompt_count=29
+iter1_rx_byte_count=496
+iter1_busy_err_count=49
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=d914431bfb61ada1e7b26a0c7c6311978a4b85e0e897b0284b1f0d4db91905c9
+timestamp_end=2026-09-25T00:28:00+00:00
+exit_status=0
+VERDICT=PASS — U29 byte-dump + printable-scan legs green: od/hexdump/xxd/strings rows + typed refusals + pipe membership on the wire

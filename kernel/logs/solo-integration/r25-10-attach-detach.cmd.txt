@@ -1,0 +1,119 @@
+# r25-10-attach-detach — Phase 25.10 (GAP-25-13, P25-R4, P25-R5)
+# Base: origin/hoplite/parion-f1e092d0 (4186b8e).
+# Branch: p25/i-attach.
+# Output: production attach/detach path for Intel VT-d — DID
+#   materialization (`DmaDomainObject::bind_iommu_did` stamping
+#   `iommu_domain` after `program_device_context` succeeds), the real
+#   `iommu-program` detach leg (`unprogram_device_context` = CE quiesce/
+#   clear → IRTE drop → domain-scoped invalidate → blocked-domain
+#   re-key), and the `cap/space.rs` production arms preserving the
+#   coverage → broker policy → §5.1 IR check → issuance → hardware →
+#   bookkeeping ordering. r01a-host pins in r25_10.rs.
+
+## Steps performed
+
+# 1. Branch
+git checkout -b p25/i-attach origin/hoplite/parion-f1e092d0
+
+# 2. Normative inputs read:
+#    - PLAN-PHASE25.md step 25.10 row + P25-R4 (DID-scoped
+#      invalidation, DID source = the object's `iommu_domain`),
+#      P25-R5 (IR before attach), P25-R6 (scope-exact), P25-R7 (RMRR
+#      deny-list), P25-R8 (polled fault drain), P25-R10 (per-device
+#      unit→backend resolution).
+#    - docs/ring0/R0_6_IOMMU_DESIGN.md §5 (attach/detach/quiesce
+#      contract), §4.5 (fault ordering), §6.6 (cap ops).
+#    - docs/ring0/R0_7_VTD_SURFACE_AUDIT.md GAP-25-13 (this step);
+#      GAP-25-14 (authority-tagged VirtioDevice/Vm) is cross-phase and
+#      not this step.
+#    - kernel/src/iommu/{mod,intel_vtd,intel_ir,intel_invscope,
+#      intel_caps}.rs, dma_domain.rs, cap/space.rs DMA surface,
+#      platform/broker/{broker,authority,policy}.rs,
+#      platform/{device_tree,wiring}.rs, main.rs ordering.
+
+# 3. Constraint map (what the audit fixed):
+#    - DID source: `DmaDomainObject.iommu_domain` (Option<u16>) is the
+#      materialized binding; `iommu::DmaDomainId(pub u16)` is the
+#      manager-side id whose `.0` is stamped. One domain ↔ one DID.
+#    - The production attach/detach arms need the broker + frozen
+#      inventory, which exist only under `r02b-i1-logical-topology`
+#      (`platform::wiring` is gated there) — the arm cfg is therefore
+#      `all(not(test), iommu-program, virtio, r02b-i1-logical-topology)`.
+#    - `DmaDomainAuthority::<MAX_RANGES>::new` is pub(crate) — the
+#      first attach constructs it from memory_domain + domain_token +
+#      the minted attachment_token without touching authority.rs.
+#    - §6.5 evidence (ACS forwarding, unsafe-cap set, peer-group,
+#      downstream-port P2P) has no production source — no PCIe
+#      capability-chain walker, no bus hierarchy in the inventory — so
+#      the production input carries honest unknowns and `evaluate`
+#      fail-closes to `Blocked`. The gate is not widened.
+#    - Publish ordering: `apply_dmar_inventory` (inside the r02a1
+#      topology freeze, main.rs:182) runs BEFORE `iommu::program`
+#      (main.rs:219), so the frozen tree's `IommuIrState` is always
+#      `absent()` in production — the §5.1 cap gate refuses
+#      `NotEnabled`. Attach in production therefore stays fail-closed
+#      this step; publishing the post-program IR state is a follow-up
+#      (recorded in the ledger row).
+#    - `unprogram_device_irte` clears the slot but keeps `ir.sids`:
+#      the sid record is the §5.1 gate's provision evidence — dropping
+#      it would wedge re-attach (the gate fires before re-program).
+#    - `entry.iommu_domain` (virtio handoff) is NOT stamped — the cap
+#      domain's <8>-range authority would fail `map_iova`'s authorize
+#      and break SYS_VIRTIO_DMA_MAP (G3).
+#    - `kernel_quiesce_dma_domain_unlocked` stays non-blocking
+#      (G-19-1): detach's quiesce is the CE re-point inside
+#      `unprogram_device_context` — no new in-flight translations after
+#      the re-point; §3.2's bounded poll is `run_invalidate_plan`'s
+#      completion wait.
+#    - Lock order: detach runs under CAP_SPACE → SMOKE_MANAGER, same
+#      as `drain_faults`'s cap-side handlers (bounded MMIO allowed).
+#    - `map_iommu_error` folds the hardware-leg IommuError into
+#      DmaDomainError: coverage/capability absences → UnsupportedBackend,
+#      guard/state failures → InvalidState, CapacityFull → RegistryFull.
+
+# 4. Commits (one per logical step):
+#    a. dma_domain.rs — `bind_iommu_did` (idempotent same-DID, typed
+#       refusal on conflict; `iommu_domain` doc rewritten: never
+#       cleared, outlives the record).
+#    b. iommu — `unprogram_device_irte` (lo/present first, then hi;
+#       sid record kept), `unprogram_device_context` (covering unit →
+#       CE quiesce+clear → IRTE drop → `InvalidatePlan::for_domain`
+#       scoped flush; CE-absent → record's domain.0 fallback),
+#       `detach_and_deprogram_device` (backend resolve → record↔domain
+#       match → hardware leg → `set_blocked_domain` LAST).
+#    c. cap/space.rs — production attach arm (dedup A16-D-13, real
+#       evidence gather, policy → IR gate → issuance →
+#       `attach_and_program_device` → `bind_iommu_did` + record push;
+#       post-gate failures unwind issuance, record-push failure also
+#       unwinds the hardware leg) + production detach arm
+#       (`dma_detach_repoint_proven` → `attached_devices.remove` →
+#       `clear_dma_attachment`) + `map_iommu_error`; `#[cfg(test)]`
+#       simulation arms preserved.
+#    d. r01a-host r25_10.rs — 13 pins (below).
+
+## Result
+
+# cargo check: clean (0 errors) under default, r02b-i1-logical-topology,
+#   iommu, iommu-program, pci-program, and the production-arm combo
+#   pci-program+r02b-i1-logical-topology; shared crates
+#   (veridian-shared/init/libveridian/vmm_smoke) clean.
+# r01a-host: 1442 lib tests + 19 doctests, 0 failed — includes 13 new
+#   r25_10 pins: bind_iommu_did stamp/idempotent/conflict-refusal, DID
+#   resolves AND outlives the attachment record (mid-detach fault
+#   observability), detach plan = domain-scoped + named-global
+#   fallbacks only, ND-width overflow = typed refusal pinned ahead of
+#   the volatile CE writes, source-pinned orderings (unprogram:
+#   CE-clear→IRTE→invalidate; manager: de-program→re-key last; cap:
+#   repoint→record-remove→issuance-clear; attach: policy→IR→issuance→
+#   program→bookkeeping), IRTE lo-before-hi clear with sid record kept,
+#   re-attach = bumped-epoch token + same-DID rebind + gate stays
+#   passable.
+# Hardware-gated: the MMIO legs (program/unprogram context, IRTE,
+#   invalidate completion polls) are `iommu-program`-gated; on-box
+#   evidence is 25.11/25.12's lane. Production attach stays fail-closed
+#   on §6.5 evidence + published-IR freshness — both recorded.
+
+cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+# (E0152 duplicate-lang-item workaround: run via --manifest-path from
+# /tmp, same as the documented harness note.)

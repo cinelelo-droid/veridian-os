@@ -1,0 +1,13 @@
+lane=m-38-2
+TIMESTAMP=2026-09-26T01:55:00Z
+BRANCH=m/38-2-ddenv-amend
+SCOPE=DDENV corroborate-vs-mint precondition divergence — first 1.x amendment (A-M38-2); shared mint_precondition single-source + host pins; deferred dma_covered cell recorded doc-side only
+METHOD=host pins + freeze gate + kernel check; no TCG leg (pin lane)
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+$ cargo check --manifest-path kernel/Cargo.toml -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 535 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4987 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+VERDICT=amendment filed + code-converged — ddenv::CLAIM_IOMEM_MINT_BUDGET / window_mintable / mint_precondition single-source the structural gates (InventoryPage::resolve + cap/space.rs IoMem belt both consult); deferred cell recorded doc-side: has_dma_scope declared-vs-effective slot mislabel needs wire drift (INVENTORY v3 / fill-side semantics), deferred to a phase that opens the gate

@@ -1,0 +1,67 @@
+TIMESTAMP: 2026-09-27 (UTC)
+RUNNER: Devin (lane class3-r3-corr)
+BASE: 7a5712d4 (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/class-3-r3
+COMMITS: class3-r3-corr: ×1
+SCOPE: corrective closing docs/reviews/REVIEW-CLASS3-R2.md's REVISE
+  set (0c/0M/1m/2n). R-CLASS3-R2-1 (m): the sweep's `dying &&
+  Inactive` reap arm is gated on `*committed` — the deleter-mark +
+  tick-park transient can no longer destroy-drive a speculative
+  record. R-CLASS3-R2-2 (n): `release_pending_exit` is keyed on the
+  occupant triple (idx, vspace, vspace_generation) — the door call
+  passes the erased occupant's captured (vspace_root,
+  vspace_generation), the rollback its own (own_vspace,
+  own_vspace_generation). R-CLASS3-R2-3 (n): `match reaping`'s `true`
+  arm stamps KILLED | EXIT_REASON_KERNEL_TEARDOWN inside the erase
+  hold (first-terminal-wins makes it a no-op when EXITED/FAULTED
+  stands). Doc: docs/corr/CLASS3-R3-CORRECTIVE.md; pins:
+  r_class3_r3_corr.rs; recount cell 149_520 -> 149_582 re-derived
+  across ~120 files with `Re-aim (class3-r3-corr)` markers; disjunct
+  census held at 17; central-table users held at 60.
+VERDICT: CORRECTIVE — all three findings closed at mechanism level.
+
+GATES:
+
+(tails appended verbatim below)
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    (bootstrap run pre-sidecar/pre-re-aim pass: 5950 passed; 10
+     failed — the remaining recount/needle cells (r42_2 cluster
+     sums, r_exit_status1 KILLED census, r_sched_audit1 sweep
+     window, r_sys_r1_corr mod.rs anchor, r_tcb_audit1 window,
+     r_tcb_r1_corr/r_tcb_rev1 arm needles, r_exit_status_r1_corr
+     census, r_audit_merge4 users count via this pin's own
+     comment token) + this sidecar's absence; all re-aimed with
+     `Re-aim (class3-r3-corr)` markers; re-run below)
+    FINAL RUN TAIL:
+    test result: ok. 5960 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.17s
+
+$ bash tools/check-abi-freeze.sh
+    (first run FAILed: SYS_PROCESS_EXIT dispatch `body` sha256
+     drifted (keyed release_pending_exit rollback call) — §13 row
+     `class3-r3-corr` appended to docs/ring0/ABI-FREEZE-1.0.md,
+     manifest baked via the gated --amend path, re-run below)
+    PASS (bound proof @ 1ae266d12259) (amendment-backed drift): 11 drifted row(s) covered by 2 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 1ae266d12259 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.47s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.51s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.16s
+
+$ cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init -p registry -p bootcheck
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.38s
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+    test result: ok. 1191 passed; 0 failed (+1 doc)
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path crates/microtensor-core/Cargo.toml
+    test result: ok. 63 passed; 0 failed
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test --manifest-path crates/microtensor-kv-cache/Cargo.toml
+    test result: ok. 15 passed; 0 failed
