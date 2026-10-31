@@ -26,7 +26,7 @@ dos gates, do verificador e do packaging. Cada recibo conserva o seu SHA real.
 | Bootloader / init | ambos compilados |
 | Processo A3 em QEMU 6.2, TCG smp1 | 3/3 ciclos; A1/A2 conservam 31061 frames; A3 restaura PMM/registos |
 | Lifetime em cada ciclo | switches=1, stale_events=0, stale_completions=0 |
-| Reutilizacao com fonte/imagem alterada | duas recusas antes de executar o guest |
+| Reutilizacao com hashes de fonte/imagem divergentes | duas recusas antes de executar o guest |
 
 Os 19 testes unitarios ignorados nao foram executados: 18 auditorias C-12
 substituidas pelos controlos C-13 e uma baseline negativa que provoca panic
