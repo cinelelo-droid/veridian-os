@@ -1,0 +1,49 @@
+TIMESTAMP: 2026-09-28T06:40Z
+BASE: eb876f49 (origin/hoplite/parion-f1e092d0)
+BRANCH: audit/pm-internals
+VERDICT: 0 critical / 2 Major / 2 minor / 5 nit — see docs/audits/AUDIT-PM-INTERNALS.md.
+The host suite is EXPECTED RED on r_audit_pmint::tests::defect_pins
+only — the F-PMINT-* defect pins assert the fix shapes and fail on
+the unfixed tree by design.
+
+GATES:
+
+1) Host pin suite (defect pins red by design):
+   cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+   verbatim tail:
+
+   ---- r_audit_pmint::tests::defect_pins stdout ----
+   thread 'r_audit_pmint::tests::defect_pins' (30078) panicked at src/r_audit_pmint.rs:125:9:
+   F-PMINT-1: pm_loader copy loop copies bytes below p_vaddr and underflows page_vaddr - p_vaddr
+
+   failures:
+       r_audit_pmint::tests::defect_pins
+
+   test result: FAILED. 6569 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.09s
+
+   (The single failure is this lane's defect-pin test — F-PMINT-1/-2/-3/-4
+   fix-shape asserts plus the five nit pins, all red on the unfixed tree
+   as designed. Every other test — census, presence pins, bookkeeping —
+   is green.)
+
+2) ABI freeze:
+   bash tools/check-abi-freeze.sh
+   verbatim tail:
+   PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+   PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3) cargo check — veridian-kernel x86_64-unknown-none (default +
+   --features virtio + --features bringup-self-tests +
+   --features iommu-program) and veridian-shared, shell, userland_rt,
+   assistant, init, registry, bootcheck, pm:
+   verbatim tail (each): Finished `dev` profile [unoptimized + debuginfo]
+   target(s) in ~2.4-3.4s — all green; only pre-existing warnings and
+   the known core future-incompat note.
+
+4) Crate tests (from /tmp, same env):
+   cargo test --manifest-path crates/veridian-vfs-core/Cargo.toml
+   verbatim tail: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+   microtensor-core: test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   microtensor-kv-cache: test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

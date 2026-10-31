@@ -1,0 +1,118 @@
+timestamp_start=2026-09-22T21:50:00+00:00
+lane=42.3 — release engineering (H); base hoplite/parion-f1e092d0@3e502970 final rebase (the lane absorbed three upstream landings: 42.1+42.2+39.2-corr — kernel/src +162 LoC; then 42.4+42.5+r21_2-fix+41-ev — 41-ev touched init/src/loader.rs + vmm_smoke/src/pt_leg.rs, real release inputs; the evidence below is the THIRD real run+verify at final head 9a5b7ee8 so the manifest's source_commit names an on-branch state; the two earlier runs at 672dcc5d and 60965148 are recorded history); lane branch p42/3-release
+row=PLAN-PHASE42.md row 42.3 verbatim — tools/release.sh authored (P42-R5 release set + MANIFEST.sha256 + input-pins header + --verify rebuild-diff leg, DQ-42-3(a)); docs/ring0/RELEASE-1.0.md record (artefact list + input pins + P42-R2 verbatim); evidence = the real run on this lane (P42-R7).
+
+== release set (P42-R5 verbatim) ==
+25 artefacts hashed in MANIFEST.sha256 — sha256sum -c clean:
+  esp/EFI/BOOT/BOOTX64.EFI              (bootloader, x86_64-unknown-uefi; PE normalized — see bounds)
+  esp/EFI/veridian/kernel.bin           (kernel, llvm-objcopy -O binary; features r02b-i1-logical-topology,pci-program,iommu-program-confirm — the TCG runner's pin verbatim)
+  esp/EFI/veridian/init.elf             (init --features blk-conf-profile)
+  esp/EFI/veridian/initramfs.tar        (17 member elfs, deterministic ustar, declaration order)
+  userland/*.elf x17                    (every tools/manifest.py members row: registry virtio_blk_driver vfs_server tmpfs console shell assistant + hello bye filereader fetch ask bench bulkread fsbind fsprobe pmprobe — ask included, optional=no; assistant optional=yes staged, model.gguf in profile)
+  disks/d1.img                          (tools/build_d1_disk.py --model-file assist_engine/fixtures/stories260k.gguf; staged iff assistant member)
+  linux-guest/bzImage                   (Buildroot 2026.08 recipe, kernel 7.1.13 — K-gated consumption, artefact reproducible)
+  linux-guest/initramfs.cpio            (Buildroot 2026.08 recipe — BR2_REPRODUCIBLE)
+  vmm_smoke.elf                         (the roadmap's "vmm" leg — the only reproducible vmm artefact today, P42-R5)
+
+== input pins (header, verbatim — host inputs pinned by hash, never shipped; P42-R2/R5) ==
+  # VeridianOS MANIFEST.sha256 — tools/release.sh (Phase 42.3; P42-R2 honesty floor, P42-R5 release set)
+  # source_commit=9a5b7ee8e76ea8d46abf42cd8aac5acc48100908
+  # source_tree_dirty=yes
+  # toolchain_channel=nightly-2026-09-02 (rust-toolchain.toml pin verbatim)
+  # rust_toolchain_toml_sha256=bbd0cb7fcd20cc158cb8329d031c0c69afbb80b81ad3ea8bc55a0a8c0de9d0d7
+  # rustc_version=rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
+  # cargo_lock_sha256=8d116247361f1ec15ed00786995794eb839f2c4da2217a11ad10a4074653c3e1
+  # kernel_features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+  # init_features=blk-conf-profile
+  # profile=assistant
+  # qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+  # ovmf_code=/usr/share/OVMF/OVMF_CODE_4M.fd sha256=79809fbf9a39943c576a072df411d3393eb54e9b53dece84ba66c50b4de3d34d
+  # ovmf_vars=/usr/share/OVMF/OVMF_VARS_4M.fd sha256=5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e
+  # buildroot=2026.08 tarball_sha256=87aaca4164ea9d5c8085854953018263f7963f07c22e73a2a2185cc98c581c34 reproducible=BR2_REPRODUCIBLE
+  # linux_guest_kernel=7.1.13
+  # host=Linux 6.8.0-1061-aws x86_64
+  # inputs=host-supplied (OVMF firmware, QEMU binary, rust toolchain) pinned by hash/version — never shipped
+
+== run 1 — the real release run (P42-R7) ==
+cmd=tools/release.sh  (fresh out-dir on the rebased tree; buildroot output/ wiped first so the toolchain rebuilt under the pinned pkgversion — see intervention 2)
+full log: kernel/logs/r42-3/release-run1.log (RUN_RC=0). Verdict tail verbatim:
+  [RELEASE] member user-pmprobe.elf <- pmprobe (kind=program)
+  [RELEASE] esp staged: BOOTX64.EFI kernel.bin init.elf initramfs.tar (17 members; PE stamps normalized)
+  [RELEASE] d1.img staged (assistant=1)
+  [RELEASE] vmm_smoke.elf staged
+  buildroot=2026.08 kernel=7.1.13 sha256=87aaca4164ea9d5c8085854953018263f7963f07c22e73a2a2185cc98c581c34
+  [RELEASE] MANIFEST.sha256: 25 artefacts + input-pins header
+  [RELEASE] self-check: sha256sum -c clean
+  RUN_RC=0
+
+== run 2 — the --verify leg (DQ-42-3(a); verify IS the reproducibility proof) ==
+cmd=tools/release.sh --verify  (wipes buildroot output/ again, full rebuild from pinned inputs at final head 9a5b7ee8, byte-diff of artefact manifest lines + non-source pins)
+full log: kernel/logs/r42-3/release-verify.log (VERIFY_RC=0). Verdict tail verbatim:
+  [VERIFY] reference=/home/ubuntu/repos/veridian-os/target/release-1.0/MANIFEST.sha256
+  [VERIFY] rebuilt  =/home/ubuntu/repos/veridian-os/target/release-1.0.verify/MANIFEST.sha256
+  [VERIFY] artefacts: byte-identical across the rebuild (25 lines)
+  [VERIFY] input pins: identical (toolchain/lockfile/ovmf/qemu/buildroot/features)
+  [VERIFY] PASS — manifest reproduced byte-identical on the pinned inputs (25 artefacts)
+  VERIFY_RC=0
+
+== manifest verbatim ==
+  # VeridianOS MANIFEST.sha256 — tools/release.sh (Phase 42.3; P42-R2 honesty floor, P42-R5 release set)
+  # source_commit=9a5b7ee8e76ea8d46abf42cd8aac5acc48100908
+  # source_tree_dirty=yes
+  # toolchain_channel=nightly-2026-09-02 (rust-toolchain.toml pin verbatim)
+  # rust_toolchain_toml_sha256=bbd0cb7fcd20cc158cb8329d031c0c69afbb80b81ad3ea8bc55a0a8c0de9d0d7
+  # rustc_version=rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
+  # cargo_lock_sha256=8d116247361f1ec15ed00786995794eb839f2c4da2217a11ad10a4074653c3e1
+  # kernel_features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+  # init_features=blk-conf-profile
+  # profile=assistant
+  # qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+  # ovmf_code=/usr/share/OVMF/OVMF_CODE_4M.fd sha256=79809fbf9a39943c576a072df411d3393eb54e9b53dece84ba66c50b4de3d34d
+  # ovmf_vars=/usr/share/OVMF/OVMF_VARS_4M.fd sha256=5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e
+  # buildroot=2026.08 tarball_sha256=87aaca4164ea9d5c8085854953018263f7963f07c22e73a2a2185cc98c581c34 reproducible=BR2_REPRODUCIBLE
+  # linux_guest_kernel=7.1.13
+  # host=Linux 6.8.0-1061-aws x86_64
+  # inputs=host-supplied (OVMF firmware, QEMU binary, rust toolchain) pinned by hash/version — never shipped
+  556012f2499e92a69cd3132e0f555932543fcbdac76d2a2e009498c06bd921ab  disks/d1.img
+  664c930f4b401b1e2218bb2e89bc76d29375831d632e8cd5985e60b6361f4823  esp/EFI/BOOT/BOOTX64.EFI
+  b8cdde0e62d7fdc23f9339882f8771587e2c17fafab65d528f22e2eeb75e4e72  esp/EFI/veridian/init.elf
+  a90a18af8913d6c1ffaf92089a0d49effc1f64b90cbb56125d5218dd2d819b9c  esp/EFI/veridian/initramfs.tar
+  1935e6a9a35ec3caf628c187a62b5c1ca8109033a830e88d4b21d30f37366313  esp/EFI/veridian/kernel.bin
+  cb96e81b3501ee54e65c61517e7b11431d8d09e9a902f7a154e9a09ec1749515  linux-guest/bzImage
+  a932d87293893e90f9fd4cc0bb609241d1e1c6dcca373ee83ab13dba080858ac  linux-guest/initramfs.cpio
+  e4d84210067e79775682e0a011edab25dd885418a0700ae3ff52a9137620b054  userland/assistant.elf
+  33a3197d150baa75ec182ae6636fd05e6aea0c8b3d0c5de998e4d3a30aa56a41  userland/console.elf
+  01a412686f216a7337e14c0877e406f21699808a1c2de4ffb538a7c8594b9cae  userland/registry.elf
+  695a5c016520fb4d38b2a40d1ebd0f4bbdb40e7d063ad7775f1e188dc2588229  userland/shell.elf
+  cd19db516252ef8a991ec683089c871468c860a3fb3fbb155c50b8ca8948e9b3  userland/tmpfs.elf
+  35c2cc66357a2b0331763a5068bdc132e8db90d647121ea0c5194b634aab54fb  userland/user-ask.elf
+  dfc3b050f0b04ed30f08e88db8598aea795131edb84b9b27aebb6c50184764d5  userland/user-bench.elf
+  9083210def7c08aac44f34c4ef49ca4f50cdebad4c9707b282c9fdf037bc3f3b  userland/user-bulkread.elf
+  1bc4123b1376145b4091c5b83a5f664b976f8d3031c2d00a9f62e052fbef9af6  userland/user-bye.elf
+  98ccdf3d86bb773bde63e1886cb6eb1c31e33b68796c49428fd138cc66f5dbf7  userland/user-fetch.elf
+  1c68376f8ebb2cb5b2c92615ef1a37e837f9a1f47e2248be9cdd209c7d3c3c03  userland/user-filereader.elf
+  f416f35d9b9015ab1eb26e35034543e81bbd34e335a09c7f4a6f1e336dd01267  userland/user-fsbind.elf
+  6007b9c31aee16ad311d5e4f3f4adb529bb69fc431c9a4a6f4a608f5b208e97d  userland/user-fsprobe.elf
+  2f79e203cf123072465992bc44b579f3b103b3b05ad01539a3e0eae63066d293  userland/user-hello.elf
+  1edd52c33476ada1518bc603843181875a157e85930973db83ce8a03bf6f4649  userland/user-pmprobe.elf
+  91ffc9e06336afcb01ee9542e53ba303a9f0ec1e70eee78ff9b1965eeb469618  userland/vfs_server.elf
+  5dafe642305856eb8b7d15b0191b7556234340b69355003a7af9e87459f24ba3  userland/virtio_blk_driver.elf
+  6f325f921436b0af1d28a19e67d6fae25c99bf0fedad21ef1c20a0dbe7230aac  vmm_smoke.elf
+
+== reproducibility interventions (honest disclosure — RELEASE-1.0.md §4 carries both; r42_3 pins assert them) ==
+1. BOOTX64.EFI — rust-lld stamps COFF TimeDateStamp (real epoch), the debug-directory entry stamp, and the 16-byte RSDS PDB GUID. First --verify run drifted on all three. release.sh now zeroes them on the shipped copy post-build (PE normalizer inside the script; the cargo-target artefact stays verbatim). Both copies converge to sha256 664c930f4b401b1e2218bb2e89bc76d29375831d632e8cd5985e60b6361f4823.
+2. linux-guest pair — Buildroot's setlocalversion ran `git describe` inside the extracted buildroot tree; under the repo it walked up to veridian-os's HEAD and stamped `-g<commit>-dirty` into gcc --with-pkgversion → vmlinux banner, IKCFG config.gz (CONFIG_CC_VERSION_TEXT), busybox all carried the enclosing repo state. tools/linux-guest/build.sh now drops an empty .git sentinel into the extracted tree so the walk-up fails closed and BR2_VERSION_FULL pins to the tarball's own 2026.08 (source state still pinned separately as source_commit). Verified: banner reads 'Buildroot 2026.08' in both runs.
+Also: tools/linux-guest/defconfig BR2_REPRODIBLE=y (mtimes clamped, cpio --reproducible) — committed earlier this lane.
+First --verify attempt before these fixes: FAIL — 3 artefacts drifted (BOOTX64.EFI, bzImage, initramfs.cpio). After fixes: PASS 25/25 (evidence above).
+
+== ledger ordinality note ==
+My row was appended at END at lane time (per the row's verbatim "ONE row appended at END"); 42.4/42.5 landed upstream mid-lane and their r42_4/r42_5 pins prove the merged ledger is ordinal (a row may only be followed by later-numbered rows). Moved the 42.3 row between 42.2 and 42.4; r42_3's own pin updated to the same whitelist. Suite re-green 2937/0.
+
+== cross-lane regression note ==
+wfix-1's d7e4bb02 (ipc_send/print return the wire codes) broke two member crates' statement-position match arms. crates/virtio-blk-driver fixed in-lane (`;` on the two svc_revoke_leg matches — architect-sanctioned, release-set ownership); user/ask fixed by the architect at 672dcc5 (G11's set — never touched by this lane).
+
+== gates ==
+tools/check-abi-freeze.sh -> exit 0
+cargo check -p veridian-kernel --target x86_64-unknown-none -> clean
+cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke --target x86_64-unknown-none -> clean
+host suite: 2937 passed / 0 failed on the final merged tree (2906 + r42_4 x12 + r42_5 x11 + 42.1's r21_2 fix +42.5/42.4 lane adds — r42_3 14/14; RUST_MIN_STACK=16777216; log kernel/logs/r42-3/host-suite.log)

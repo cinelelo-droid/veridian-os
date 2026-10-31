@@ -1,0 +1,176 @@
+TIMESTAMP: 2026-10-01T14Z (UTC)
+RUNNER:    devin session devin-4b83dbae02df46ee8d7f085de2711501
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ 8331c706f (impl PR #180 head
+           4b6c694b5; merge-base f0f833ca6)
+BRANCH:    rev/w14-virtio-blk-e2e (impl head 4b6c694b5 fused with
+           the wave tip 8331c706f -> merge cf0289def, OURS-additive
+           conflicts keeping both sides sorted; this lane adds
+           review files only)
+COMMITS:   this lane adds: docs/reviews/REVIEW_W14_VIRTIO_BLK_E2E.md,
+           kernel/tests/r01a-host/src/r_rev_w14_virtio_blk_e2e.rs,
+           kernel/logs/solo-integration/rev-w14-virtio-blk-e2e.cmd.txt;
+           lib.rs END decl + sorted MODS/ROWS admits;
+           TRACK-U END row | w14-virtio-blk-e2e-rev | (593 -> 594).
+           Zero kernel/src + shared/ + vmm_smoke bytes; read-only on
+           production + lane files.
+VERDICT:   REVISE - 0c/1M/0m/3n (F-W14BE-REV-1..4)
+SCOPE:     hostile, read-only; every PR-180 claim re-derived from
+           committed artifacts: merge-base..impl diff census (zero
+           bytes in virtio model files, kernel/src, shared), the
+           model re-driven end-to-end host-side through the leg's
+           own r31_2 helpers (driver-set GPAs, notify door, IN image
+           bytes, zero-fill, OUT->FLUSH->readback, GET_ID serial,
+           armed/masked door decisions, IOERR-as-completion, and the
+           EVENT_IDX suppression window driven live), the impl's
+           own 12-pin suite re-run on the committed tree, leg-source
+           anchors for the census/feed/halt-arm wiring, the runner
+           script's record block for timestamp honesty, and the
+           .gitignore/log-file census for the evidence pairing.
+
+EVIDENCE   kernel/tests/r01a-host/src/r_w14_virtio_blk_e2e.rs re-run
+           on the committed tree: 11 pass, `carrier_log_verbatim`
+           PANICS -- [R01A-HARNESS-ENV] anchor not readable
+           (kernel/logs/w14-virtio-blk-e2e/carrier-release.host-smp1-m768.log
+           absent; .gitignore:11 `*.log` applies, no
+           `!kernel/logs/w14-virtio-blk-e2e/**` negation unlike
+           w13-pci-hostbridge :26 and w14-userfault-thread7 :28);
+           kernel/logs/w14-virtio-blk-e2e/carrier-release.host-smp1-m768.cmd.txt
+           committed (18 lines): mode=linux-guest-carrier, smp=1,
+           memory_mib=768, exit_status=0, marker_misses=0,
+           iter1_terminal_marker=observed,
+           iter1_log_sha256=d6420d8936642ae2bc951e63e62daac171e25cf4d8f9b7fc1d433aa1bfdcbe46
+           (pairs with nothing -- the artifact is absent),
+           timestamp_start == timestamp_end = 2026-10-01T14:15:10+00:00
+           (runner-shaped honest: tools/run-w3-linux-guest-r2.sh
+           writes timestamp_start then timestamp_end post-`run_one`
+           in its record block ~L424-478);
+           vmm_smoke/src/virtio/blk.rs (:499 `bytes` accumulates
+           only in the REQ_IN arm :556 -- REQ_OUT arm writes the
+           backend but never counts it; :283 doc says "OUT: read";
+           :449-492 dispatch returns Err on every unhandled
+           req_type, so a chain with `other` type never completes);
+           vmm_smoke/src/virtio/pci.rs (:1337 raise_queue_irq ->
+           needs_irq -> :1290-1331 msix_decide; Ok(None) =
+           suppressed; Masked sets the PBA bit);
+           vmm_smoke/src/virtio/queue.rs (:984 needs_irq ->
+           vring_need_event wrap-aware (old,new] window under
+           EVENT_IDX; :998 note_irq_eval records the baseline on a
+           fired eval only);
+           vmm_smoke/src/linux_leg.rs (:1369 fn w14_census_print;
+           :2871 w14 staged-feed arm gated on script bound +
+           rdai_armed + RTE[4] unmasked, `queue_staged` accepting a
+           chunk per serviced exit; :2852 the w13 single-shot
+           `queue_input(W13_SCRIPT)` arm precedes it; :2895 +
+           :3852 the two `w11_service` call sites both taking
+           `&mut w14_cen`; :4080-4094 halt arm: `halt_dumped =
+           true;` -> prints -> w13_pci_census -> bare
+           `w14_census_print` -> `w9_halt_census` inside the
+           rev pin's 400-byte latch window; :4486 second print at
+           teardown; :2693/:2703/:2715 per-exit `pit2.tick()`/
+           `lapic.tick()` + :3112-3133 irq0_due/take_irq0/
+           assert_line(PIT_IRQ0_PIN) feeder -- the exit-debited
+           interrupt mechanism behind the park attribution);
+           vmm_smoke/src/boot/uart16550.rs (`pub fn queue_staged`
+           thin wrapper over `queue_input` -- the single-producer
+           census stays 1);
+           the 400-byte fix verified in the diff: on the impl
+           branch the latch needle lands at arm+291 B.
+
+FINDINGS   F-W14BE-REV-1 (M) the carrier evidence is not
+           committed: the .log was gitignored and never added the
+           sibling-lane `!kernel/logs/<lane>/**` negation, so
+           `carrier_log_verbatim` panics on any clean checkout
+           (11/12 not the claimed 12/12), `iter1_log_sha256` +
+           `iter1_terminal_marker=observed` pair with nothing, and
+           every log-side claim (pv_native_safe_halt dead-park,
+           virtio_blk_init initcall6 ordering, `No irq handler`
+           lines, the all-zero `w14 done:` census at halt arm +
+           teardown, terminal boundary) is asserted not
+           re-derivable; the lane sidecar's "log committed
+           verbatim" is false as written. Correct state: the log
+           committed AND the negation landed AND the record's
+           sha256 pairs the committed bytes.
+           defect pin: defect_m_w14be_rev1_carrier_log_uncommitted.
+           F-W14BE-REV-2 (n) `wsec` + `other` are structurally dead:
+           `cen.sec_w += u64::from(c.bytes) / 512` reads a field the
+           model never sets on REQ_OUT (bytes += only in the IN
+           arm, though its doc says "OUT: read") so wsec is pinned
+           at 0 forever; `cen.req_other` is unreachable since
+           unhandled types Err/serr before completing. The lane's
+           own anchor pin entrenches the dead sec_w line. Correct
+           state: an OUT chain reports bytes moved (or the leg
+           stops feeding sec_w from the dead field) AND req_other
+           dropped or named dead.
+           defect pin: defect_n_w14be_rev2_dead_census_fields.
+           F-W14BE-REV-3 (n) EVENT_IDX suppression claimed as
+           coverage (lane doc pin table + ADR section 7) but no
+           committed pin asserts it -- the door test negotiates
+           EVENT_IDX out. The machinery is real and pinnable (this
+           review drives it: used_event=10 -> suppressed, used
+           still posts; used_event=2 -> Inject again). Correct
+           state: a committed pin arms used_event and asserts
+           irq == None, or the docs scope to armed/masked.
+           defect pin: defect_n_w14be_rev3_door_coverage_overclaimed.
+           F-W14BE-REV-4 (n) pin-coverage over-claims: "12 tests,
+           all driving the real VirtioBlk" (7 drive; 5 are
+           source/evidence anchors), and `model_surface_unchanged`
+           names a diff-property while asserting presence of 13
+           needles only. Correct state: the count scoped honestly
+           AND the pin renamed or deepened.
+           defect pin: defect_n_w14be_rev4_pin_claims_overcount.
+
+SIBLING DRIFT (listed, not chased -- integrator-owned expected-red
+ at this review head; the pin file joins NO census table, so this
+ lane creates zero sibling re-aims):
+ - Row-count literals (the 584/577/565-class literals incl.
+   r_rev_w14_userfault_thread7 `rows == 584`) deepen on this
+   lane's 593->594 append -- pre-existing class, unchanged.
+ - Hatch-less last-decl asserts and the last-row chain deepen on
+   this lane's END decl + END row -- same class.
+ - The impl lane's own `evidence_and_bookkeeping` pin now resolves
+   via successor_admits (its `| w14-virtio-blk-e2e |` last-row
+   needle and `pub mod r_w14_virtio_blk_e2e;` last-decl needle are
+   superseded by this review row/decl) -- the designed hatch, not
+   a violation.
+ - All four defect_*_w14be_rev* pins are expected-red here and
+   flip green only on a corr lane's fixes.
+ - The impl lane's `carrier_log_verbatim` is red on the committed
+   tree by F-1 itself (environment panic on the absent anchor).
+
+GATES:
+=== serial suite (own pins) ===
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib r_rev_w14_virtio_blk_e2e -- --test-threads=1
+  running 13 tests
+  ... test r_rev_w14_virtio_blk_e2e::tests::spec_datapath_rederived ... ok
+  failures:
+      r_rev_w14_virtio_blk_e2e::tests::defect_m_w14be_rev1_carrier_log_uncommitted
+      r_rev_w14_virtio_blk_e2e::tests::defect_n_w14be_rev2_dead_census_fields
+      r_rev_w14_virtio_blk_e2e::tests::defect_n_w14be_rev3_door_coverage_overclaimed
+      r_rev_w14_virtio_blk_e2e::tests::defect_n_w14be_rev4_pin_claims_overcount
+  test result: FAILED. 9 passed; 4 failed; 0 ignored; 0 measured;
+  8467 filtered out; finished in 0.02s
+  (9 green + the 4 defect_* expected-red; impl's
+  r_w14_virtio_blk_e2e::evidence_and_bookkeeping re-run green on
+  this tree via successor_admits)
+=== abi-freeze ===
+  $ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ c6a079d557d3) (amendment-backed drift): 18
+  drifted row(s) covered by 2 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+  commit c6a079d557d3 -- provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+=== cargo check ===
+  $ cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in
+  12.34s
+=== rustfmt ===
+  $ rustfmt +nightly-2026-09-02 --edition 2021 --check
+    kernel/tests/r01a-host/src/r_rev_w14_virtio_blk_e2e.rs
+  (clean, no output)
+=== US-ASCII ===
+  grep -nP '[^\x00-\x7F]' on the pin file + review doc: no matches

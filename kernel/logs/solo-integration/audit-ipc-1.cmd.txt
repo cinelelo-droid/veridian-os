@@ -1,0 +1,89 @@
+# audit-ipc-1 — the sixteenth external adversarial audit cycle
+# Lane conventions replicated verbatim from the prior cycles:
+# read-only on source, anchors re-derived mechanically, zero
+# fabricated severities, findings filed — never fixed — in the
+# house report format.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin session (solo integration lane)
+BASE: hoplite/parion-f1e092d0
+BASE-HEAD: da02cc07
+BRANCH: audit/ipc-1
+COMMITS: `audit ipc-1:` (one commit)
+SCOPE: kernel/src/ipc/ (endpoint state machine — SEND/CALL/RECV/
+REPLY_RECV arms, pending installs, park/cancel semantics, badge
+minting provenance, cap-carrier deposit) + the adjacent files the
+IPC contract crosses: arch/x86_64/syscall.rs (try_fastpath_lookup),
+sched/scheduler.rs (wake consumes, block/suspend/resume, timeout
+machinery, fault_reply_thread, delete_thread),
+arch/x86_64/interrupts.rs (fault forward), cap/space.rs (deposit/
+commit legs, purge, destroy drain), syscall/mod.rs (the four IPC
+doors + suspend/wait/signal gates), libveridian/syscalls.rs (the
+register contract).
+METHOD: mechanical anchor re-derivation at da02cc07; leg-by-leg
+census of every pop → revalidate → deposit → commit → unblock →
+consume chain on BOTH the slowpath doors and the arch fastpath;
+evasion hunt — for each prior corrective that touched the surface
+(cap-r1-corr narrowing order, sch-corr/sch-r1-corr identity
+binding, a-ulib-corr badge provenance) the legs it was required
+to land in were enumerated and checked one by one.
+
+PINS: kernel/tests/r01a-host/src/r_ipc_audit1.rs (+10 tests at
+lib.rs END — report shape/verdict/tree, finding field blocks,
+per-finding anchors, deliver-leg census, conformant anchors,
+ledger END + sidecar fields, README tally)
+
+FINDINGS (1c/6M/2m/4n):
+- F-IPC-1-1 critical: suspend marks Suspended inside the
+  send/recv pre-block window; prepare_waiter clears the armed
+  cancel flag as "stale"; block_current's allowed set excludes
+  Suspended → thread runs marked Suspended, committed send
+  undeliverable, SYS_SEND pre-write reports success;
+  resume_thread enqueues the still-q.current TCB → same index on
+  two cores.
+- F-IPC-1-2 major: pending_send_error armed for CALL producers
+  (mod.rs:539/:595) but consumed only by SYS_SEND (:438) →
+  fabricated word0=33 reply + stale error on a later send.
+- F-IPC-1-3 major: fastpath chained arm target_rdi =
+  endpoint_cap.badge (:926) — server's own badge, not the
+  client's ipc_badge (a-ulib-corr evasion).
+- F-IPC-1-4 major: same arm reply-pairs EVERY popped client
+  (no is_syscall) and never deposits cap_transfer; r9/r12 echo.
+- F-IPC-1-5 major: reply_thread never cleared at delivery →
+  suspend arm-gate (:3028) skipped → untyped frame.rax resume.
+- F-IPC-1-6 major: fastpath reply leg lacks
+  reply_thread==current (:593-626 vs slowpath :3753) → stale
+  reply_owed forges a reply into a call to another server.
+- F-IPC-1-7 major: queued fault-forward parks Faulted while
+  queue-linked → recv revalidation can never pass → spurious
+  MAX, fault lost; fault_reply_thread never unlinks.
+- F-IPC-1-8 minor: take_ipc_wait_cancelled lacks the sibling
+  remove_thread_from_ipc_queues → ghost pops.
+- F-IPC-1-9 minor: pop head-advance prev_blocked=None ungated
+  (4 endpoint sites + pop_wait) — the sch-r1-corr gate missed
+  the pops.
+- F-IPC-1-10 note: wake-flag cross-clear asymmetry (latent).
+- F-IPC-1-11 note: dead non-CALL reply arm echoes server
+  r8/r10/r12/r14 + rsi-as-out-ptr write; live r14 echo ABI-dead.
+- F-IPC-1-12 note: chained next-client picks skip is_migrating.
+- F-IPC-1-13 note: SYS_WAIT never arms r15 + drain covers
+  Send|Receive only; fault forward carries badge:0.
+
+GATES:
+- host suite (from neutral cwd):
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  → `test result: ok. 3614 passed; 0 failed; 19 ignored` (lib)
+    + `test result: ok. 19 passed; 0 failed` (compile-fail
+    doctests). All 15 r_ipc_audit1 pins green.
+- tools/check-abi-freeze.sh → `PASS: frozen surface identical
+  to committed manifest`.
+
+VERDICT: findings-filed — 1c/6M/2m/4n (13 findings).
+HOLD DISCHARGE: all commissioned surfaces carry a verdict
+(findings-filed — none skipped silently); every finding's anchors
+re-derived at HEAD by content search and re-pinned in
+r_ipc_audit1.rs; no source file modified (read-only lane);
+census shifts no prior count (the six new badge/consume censuses
+are IPC-internal; prior pins' counts untouched — verified by the
+full suite).

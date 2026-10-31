@@ -1,0 +1,108 @@
+timestamp=2026-09-21T13:05:00Z
+runner=phase34 lane 34.3 (p34/3-tcg) — THE milestone: the TCG ptvblk
+  verdict leg on the 34.1+34.2 release-inside-door composition
+  (P34-R2 / DQ-34-1(a)); record what the door returns, never inflate.
+base=hoplite/parion-f1e092d0 head efe58fc (34.1+34.2 merged)
+runner_file=tools/run-r34-pt-tcg.sh — copy of run-r33-pt-tcg.sh with
+  the phase-34 marker set: per-iteration `iter{N}_p34_evidence=`
+  serial-line-numbered captures of [P34-RELEASE] / IRTE programmed+IEC
+  / IRTE cleared+IEC / context cleared / context programmed / re-point
+  on bdf=0000:00:03.0; `iter{N}_p34_release_count`; posture pins —
+  zero release + zero sever-side-effects asserted under `pt` (the
+  live-binding non-sever pin) and under ptvblk+intremap=0 (the
+  side-effect-free IR-gate refusal); under ptvblk+intremap=1 the
+  verdict is recorded verbatim (`iter{N}_p34_verdict=attach_ok|
+  attach_refused|no_attach_line release_at=.. attach_at=..
+  detach_at=..`), pinned only for internal consistency (attach=Ok
+  without a PRIOR release = anomaly; committed attach without detach
+  = anomaly).
+fixture=TCG qemu64,+svm,+npt -machine q35 -device
+  intel-iommu,intremap={on,off} e1000e@00:02.0 virtio-blk-pci@00:03.0
+  iommu_platform; N=3 per cell; timeout-124 is the designed exit.
+evidence=kernel/logs/r34-3/{pt,ptvblk}/{intremap-0,intremap-1}/
+  r{1,2,3}.log + out.txt + cmd.txt
+
+MILESTONE VERDICT — ptvblk + intremap=1 (3/3 identical):
+  [vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+      (e1000 leg — 'VirtioDevice entry not found' at with_entry,
+       unchanged)
+  [IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24
+      (attach gate)
+  [IOMMU] authorized guest-candidate domain id=3 root=deferred
+      (issuance — the 33.4b claim arm admits)
+  [IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+  [IOMMU][VT-d] invalidate(QI) ctx=Domain(2) iotlb=Domain { did: 2 }
+  [IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18 did=Some(2)
+  [P34-RELEASE] bdf=0000:00:03.0 old_did=2 new_did=0
+      ← THE 34.2 release fires on the capless boot binding: PHASE4's
+        domain-2 assignment has no CSpace DmaDomainObject →
+        release_held_binding detaches + deprograms → parked blocked.
+  [IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24
+      (attach_and_program_device re-arms the released IRTE)
+  [IOMMU] domain id=3 root=0xfe47000 backend=IntelVtd
+  [IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=3
+      (re-point blocked→3 lands; entry.iommu_domain re-stamped)
+  [vmm_smoke] pt vblk attach=Ok                        ← THE MILESTONE
+  [IOMMU][VT-d] IRTE cleared+IEC / context cleared did=Some(3)
+  [vmm_smoke] pt vblk detach=Ok
+  order per iteration (cmd.txt iter{N}_p34_verdict):
+    r1: release_at=513 attach_at=518 detach_at=522
+    r2: release_at=515 attach_at=520 detach_at=524
+    r3: release_at=515 attach_at=520 detach_at=524
+  Deterministic across all three boots — the claim-authorized release
+  of the PHASE4 boot-held binding composes end-to-end on real VT-d:
+  claim → gate → issuance → release(2→blocked) → re-point(blocked→3)
+  → attach=Ok → detach=Ok.
+
+ptvblk + intremap=0 (3/3 identical) — side-effect-free refusal PINNED:
+  [DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a precondition
+        for device assignment and the covering unit refused the
+        device's IRTE
+  [vmm_smoke] pt vblk attach refused rc=0xfffffffffffffff9
+  iter{N}_p34_release_count=0 ×3; zero IRTE-clear / context-clear /
+  re-point markers on 00:03.0 — the boot binding stays bound to
+  kernel domain 2 byte-identical (context programmed did=2 observed
+  at boot, no sever). The vmm's third claim still delivers
+  (gen=3 base=120 mmio=2 dma@125 handle@126) and the staged
+  virtio_blk_driver's identical request resolves DEVICE_CLAIMED;
+  spawn denied.
+
+pt (both postures, 6/6) — non-sever pin held:
+  byte-identical 33.4 claim posture: gen=1 base=32 + gen=2 base=40
+  delivered, stub's re-claim denied (DEVICE_CLAIMED; spawn denied),
+  e1000 attach refuses 'VirtioDevice entry not found'
+  rc=0xfffffffffffffff8, gen=3 re-claim handshake intact, teardown
+  order + GCP-6 chains present_in_order. virtio_blk_driver is not
+  staged under pt (runner gates it on ptvblk). ZERO P34-RELEASE lines
+  across all six iterations — release_held_binding never fires on a
+  device the vmm never claimed; PHASE4's domain-2 binding keeps
+  driving.
+
+Run hygiene note (recorded verbatim, infra not serial):
+  first grid attempt staged the `pt`-built init.elf into the ptvblk
+  cells — the runner's shared CARGO_TARGET_DIR is last-writer-wins
+  across parallel feature builds (four cells raced on
+  target/x86_64-unknown-none/release/init; sha256 of the staged ESP
+  binary matched the pt-only build). Symptom: the vmm's third request
+  never issued (no 'claim delivered gen=3 base=120'), the staged
+  driver claimed 0x1800 itself (gen=3 base=64) then unwound on the
+  sync-slot collision, and iter1 hit iter_marker_chains=broken — the
+  milestone legs were absent because the vblk claim never existed.
+  Both ptvblk cells were wiped and rerun; the rerun ESPs carry the
+  ptvblk init (a86ca8d5…) and the third claim delivers every boot.
+  Also fixed in-lane: the new ptvblk+ir1 verdict block's four
+  `grep -nF … | head | cut` lookups died under `set -o pipefail` when
+  the 'attach refused' pattern was absent on a successful attach —
+  `|| true` added (tools/run-r34-pt-tcg.sh).
+  Serial-interleave flake: did NOT recur in this grid.
+
+N-per-cell: pt/intremap-0 3/3 chains OK; pt/intremap-1 3/3;
+  ptvblk/intremap-0 3/3; ptvblk/intremap-1 3/3 — every iteration
+  exit=124 (designed timeout), marker_chains=present_in_order.
+
+Gates:
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm   OK
+  host suite (cd /tmp && RUST_MIN_STACK=16777216 cargo test
+    --manifest-path kernel/tests/r01a-host/Cargo.toml):
+    2141 passed / 0 failed / 19 ignored — baseline held exactly.

@@ -1,0 +1,124 @@
+PHASE 20.3 — C2-N1: never-registered vs destroyed VSpace (tri-state)
+====================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 3421c6e (20.2 tip).
+
+TASK (PLAN-PHASE20.md step 20.3)
+================================
+Distinguish never-registered from destroyed in the VSpace registration
+record (tri-state or equivalent) so `delete_thread`'s stack-skip and
+`unmap_frame_translations`' dead-owner record-drop are precise. If the
+never-registered-live case still defers correctly, implement the
+distinction anyway and document the deferral contract — no silent
+conflation. Observable test: never-registered vs destroyed VSpace
+produce observably different teardown behavior.
+
+PROBLEM (verified in source)
+============================
+`vspace_is_registered` was a bare bool: absent record == dead. That
+conflated two cases with opposite safety needs:
+- DESTROYED: `destroy_vspace` ran, page tables reclaimed — touching them
+  is a UAF; the mapping record is stale bookkeeping (drop it).
+- NEVER-REGISTERED: registry-full at creation or a non-registering
+  path — lifecycle UNPROVEN: the tables may be live and still
+  translating the frame. Treating it as dead dropped the record and let
+  the frame be freed under a possibly-live translation (the real
+  hazard), and made `delete_thread` skip stack reclaim silently.
+
+DESIGN (implemented)
+====================
+`kernel/src/mm/vmm.rs`:
+- `pub enum VSpaceRegistration { Registered, Destroyed, NeverRegistered }`.
+- `DESTROYED_VSPACES`: bounded tombstone ring (capacity 64, PhysAddr
+  slots, ZERO = empty). `destroy_vspace` pushes the root whether or not
+  a record existed — an explicitly destroyed unregistered root now
+  classifies Destroyed (more precise than before).
+- `vspace_registration_state(root)`: Registered (record present) >
+  Destroyed (tombstone) > NeverRegistered (neither). Registered-first
+  precedence makes a recycled root correct.
+- `note_vspace_destroyed` (called by destroy_vspace under
+  CREATED_VSPACES — lock order CREATED_VSPACES -> DESTROYED_VSPACES) and
+  `clear_vspace_tombstone` (called by `register_created_vspace` on
+  insert — a recycled root drops its stale tombstone).
+- Ring eviction: oldest tombstone overwritten -> root degrades to
+  NeverRegistered -> conservative retain. Eviction costs precision only.
+- `vspace_is_registered` retained, redefined as `== Registered`.
+
+Caller changes:
+- `unmap_frame_translations` (cap/space.rs): Destroyed -> drop record
+  (unchanged NEW-2 semantics); NeverRegistered -> `return false`
+  RETAIN — do not walk the tables, do not free the page; deferral
+  resolves only if `destroy_vspace` later tombstones the root (it
+  reclaims the leaves itself); a never-registered VSpace that is never
+  destroyed keeps the frame retained — bounded leak, never an unsafe
+  free. Registered -> unchanged translate-before-unmap + shootdown.
+- `delete_thread` (sched/scheduler.rs): Destroyed -> skip + distinct
+  log ("already destroyed — reclaimed with the tables");
+  NeverRegistered -> skip + distinct log ("never registered — reclaim
+  DEFERRED (lifecycle unproven)"); Registered -> unchanged
+  unmap+free; ZERO root still takes the live path (unmap guarded out,
+  stack frame freed) exactly as before.
+
+DEFERRAL CONTRACT (documented in code)
+======================================
+NeverRegistered defers, correctly, and now explicitly: teardown does
+not touch unproven page tables and does not free frames they may
+translate. The deferral resolves only via `destroy_vspace` on the root
+(which reclaims leaves and tombstones it). Permanent non-resolution is
+a bounded leak — fail-closed, never an unsafe free.
+
+HOST MIRROR + TESTS (kernel/tests/r01a-host)
+============================================
+Mirror in `lib.rs::mm::vmm`: same enum, same 64-slot ring, same
+precedence, same eviction; `destroy_vspace`/`register_vspace`/
+`reset_vspaces` updated; `delete_thread` model dispatches on the
+tri-state and records each classification into the observability
+channel `DELETE_THREAD_VSPACE_CLASS`.
+New module `r20_c2n1` (7 tests, all passing):
+- tri_state_classification_is_observably_distinct (Registered /
+  Destroyed / NeverRegistered + recycled-root tombstone clear)
+- registry_full_root_is_never_registered_not_destroyed (the core
+  conflation case)
+- tombstone_eviction_degrades_to_never_registered (honest bound)
+- frame_reclaim_retains_on_never_registered_vspace (frame + record +
+  translation all survive; mutation criterion: conflation drops the
+  record and frees under a live translation)
+- frame_reclaim_drops_record_on_destroyed_vspace (NEW-2 dead-owner path
+  not regressed)
+- delete_thread_never_registered_vs_destroyed_observably_distinct
+  (recorded classes differ; destroyed stack freed exactly once by
+  destroy_vspace; never-registered stack NOT freed, translation left
+  in place)
+- c2n1_production_wiring_is_pinned_by_source (source gate on both
+  production sites + the tombstone call)
+
+Updated pin: `r19_vspace_b2::new2_production_wiring_is_pinned_by_source`
+now looks for `vspace_registration_state` (the check it pinned changed
+name, same ordering property) and its window grew 9000 -> 12000 chars
+because the C2-N1 dispatch lengthened `delete_thread` (the pinned call
+site moved past the old window — the pin failed on absence, not on
+semantics; verified).
+
+VERIFICATION
+============
+- cargo check -p veridian-kernel --target x86_64-unknown-none: clean
+  (warnings only, pre-existing dead-code class).
+- Same with `bringup-self-tests`, `iommu,iommu-program`,
+  `r01d-tlb-ack-runtime,r02a1-topology-reconcile`: all clean.
+- Host suite (from `cd /`, per harness convention — the repo-root
+  build-std config must not apply): 1166 passed / 0 failed / 19 ignored
+  (1159 base + 7 new), 19 doctests.
+- No `cargo fmt --all`.
+
+EVIDENCE CLASS: host software-model + source gate. No hardware, SMP or
+TCG claim — the tri-state is bookkeeping + caller discipline.
+
+LIMITS / NOTES
+==============
+- `destroy_vspace` on a NEVER-REGISTERED root still walks its tables
+  directly (pre-existing: the affinity guard only sees registered
+  records — an unregistered active VSpace is invisible to it; unchanged
+  by this step, worth noting for the 20.5 sweep).
+- The MM-002 re-drive edge logged in 20.1 remains open by design.
