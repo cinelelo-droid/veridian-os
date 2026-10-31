@@ -22,7 +22,7 @@ Adversários potenciais: processo/driver/VMM Ring 3, Linux guest e aplicações 
 | Ring 3 → syscall | CPtr/usercopy | `kernel/src/syscall/mod.rs:24-3052` | auditoria adversarial |
 | Processo → IPC | endpoint/capability | `ipc/endpoint.rs:248-302` | timeouts e PI |
 | Capability → object | CSpace/CDT | `cap/space.rs:758-885` | destruction/lifecycle |
-| Driver → MMIO/DMA | sem cap DMA | `iommu/mod.rs:251-289` | ownership/map-unmap |
+| Driver → MMIO/DMA | broker authority + generation-checked domain lifecycle + transactional map/unmap + confirmed per-unit IOTLB invalidation | `kernel/src/platform/broker/authority.rs`, `kernel/src/iommu/domain.rs`, `kernel/src/iommu/table.rs`, `kernel/src/iommu/invalidation.rs`, `kernel/src/virtio/handoff.rs` | AMD device attach unsupported; no physical multi-IOMMU validation |
 | Guest → VM-exit | handlers VMX/SVM | `vmx.rs:2881`, `svm.rs:2649` | ABI Ring 3 |
 | Firmware → ACPI | checksum/parse | `acpi/mod.rs:45-140` | MADT/FADT/HPET |
 | AP → estado partilhado | atomics/mutex/IPI | `smp.rs:250-347` | topologia/stress |
@@ -198,12 +198,43 @@ fail-closed evidence. They do not close the gaps listed below.
 | C3 copyout contract | after a committed capability deposit, a failed receiver copyout returns `SYS_ERR_IPC_COPYOUT`; deposited caps remain | `kernel/logs/solo-integration/ipc-timeouts-c1c3.cmd.txt` | sender-context copyout paths still log-and-lose |
 | D1 storage path | real virtio-blk read through fixed DMA window, split-ring, read-only fixed-layout VFS, exact file content match | `kernel/logs/solo-integration/storage-d1.cmd.txt` | write path, multi-sector streaming, separate VFS server deferred to D2+ |
 
+## Phase 7.7 DMA lifecycle hardening (2026-10-23)
+
+The DMA boundary was hardened and exercised against the production modules.
+This section records bounded evidence, not a physical-isolation claim.
+
+| Property | Implemented/verified | Evidence | Residual |
+|---|---|---|---|
+| Empty/invalid DMA permissions | `authorize` rejects zero permissions; `add_range`/map reject empty and write-only requests | `aud050-repro-pre-fix.cmd.txt`, `aud050-post-fix.cmd.txt`, `phase3_tests::authority`, `dma_domain_tests` | none for the authority surface |
+| Grant/device ownership | Broker binds a device location; attach and registration reject another BDF; second authority bind rejected | `dma_domain_tests`, `virtio_tests::handoff` | kernel-internal caller is trusted |
+| Lifecycle linearization | `Revoked` blocks map/authorize; generation-checked handle rejects stale IDs after slot reuse | `DMA_LIFECYCLE_CONTRACT.md`, `dma_domain_tests` | no formal proof |
+| Transactional mappings | Preflight bounds/alignment/overlap/alias/capacity; rollback on allocation, write and read-back failure; unmap restores on write failure | `dma_table_tests` | bounded to 64 pages/operation |
+| Multi-unit invalidation | Explicit inventory; all enabled units visited; per-unit completion; partial never global success | `dma_invalidation_tests`, `dma_hardening_tests` | host boundary only for >1 unit |
+| Intel protocol | Context + IOTLB completion polls per unit | QEMU D1 and G3 logs | single QEMU unit, TCG |
+| AMD protocol | Dedicated completion store, monotonic sequence, ring wrap, all units visited | host dispatch/completion tests | no AMD hardware; device attach unsupported |
+| Revocation order | Linearization -> quiesce -> unmap -> context clear -> confirmed flush -> release/quarantine | G3 revocation log, `virtio_tests::handoff` | caller must provide quiesce |
+| Quarantine | Failed teardown retains tables/handles; explicit recovery only | handoff quarantine test, counters | user-page retention across process exit is A1/A3 work |
+| Diagnostics | Bounded counters for domains/mappings/flushes/timeouts/quarantine | `IommuManager::snapshot`, `summary_log` | no unlimited logging |
+
+**Closed by this work:** AUD-050 (zero-permission authority) and AUD-047
+(AMD multi-unit early return). Both have pre-fix reproductions and post-fix
+tests; no physical multi-AMD evidence is claimed.
+
+**Explicit non-claims:** no passthrough, no new IOMMU activation mode, no AMD
+authorized device attach, no interrupt remapping, no ATS/PRI, no nested
+translation, no physical multi-IOMMU isolation. QEMU is one Intel unit under
+TCG; the G3/D1 runs used a reduced initramfs because this environment's
+unrelated LLM/vision agent loading exhausts its fixed untyped pool (the base
+commit fails the same way).
+
 ## Known-open gaps (do not claim closed)
 
 - **C2 priority inheritance:** design-only, not ratified or implemented.
 - **AUD-055 context-switch window:** old side marks Ready before `switch_to` saves context; a racing `TCB_DELETE` can free the slot mid-save. Fix belongs to a scheduler-focused step.
-- **AUD-050 zero-permission DMA authorization:** `DmaDomainAuthority::authorize` accepts `DmaPermissions{false,false}`. D1 passes real R|W permissions (3), but the authorization surface is still under-audited.
-- **AUD-047 AMD multi-unit IOTLB flush:** `flush_domain` returns after the first AMD unit; irrelevant to D1 but not fixed.
+- **AMD device context:** authorized AMD domains cannot attach a device; devices remain behind the blocked DTE. No AMD runtime isolation claim.
+- **Physical multi-IOMMU:** host tests cover 1/2/4/7 units, but no QEMU or physical multi-unit run exists.
+- **Quarantine page retention across process exit:** IOMMU tables/identifiers are retained, but the A1/A3 teardown integration for user pages is separate work.
+- **Interrupt remapping / ATS / PRI / nested translation / passthrough:** unsupported.
 - **I.3B multi-AP runtime:** E1 re-review on the R2 baseline returned `HOLD`; multi-AP KVM evidence is host-gated.
 
 ## Limitações, decisões pendentes e atualização

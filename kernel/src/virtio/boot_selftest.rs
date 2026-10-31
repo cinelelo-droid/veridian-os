@@ -211,6 +211,12 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         dev_identity,
     );
 
+    let device_location = crate::platform::broker::authority::DmaDeviceLocation::new(
+        dev.bdf.segment,
+        dev.bdf.bus,
+        dev.bdf.device,
+        dev.bdf.function,
+    );
     // Handoff-table authority (<16 ranges, user-syscall gate).
     let mut table_auth = match crate::platform::broker::authority::DmaDomainAuthority::<16>::new(
         mem_id, dom_token, att_token,
@@ -221,8 +227,12 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
             return;
         }
     };
+    if let Err(err) = table_auth.bind_device_location(device_location) {
+        crate::serial_println!("[PHASE4] broker provision FAILED reason=device-bind {:?}", err);
+        return;
+    }
     // Manager-bound authority (<8 ranges, IOMMU gate).
-    let mgr_auth = match build_manager_authority() {
+    let mgr_auth = match build_manager_authority(device_location) {
         Ok(a) => a,
         Err(reason) => {
             crate::serial_println!("[PHASE4] broker provision FAILED reason={}", reason);
@@ -321,8 +331,9 @@ fn bar_base_from_dump(config_dump: &[u8; 256], want_bar: u8) -> u64 {
 }
 
 #[cfg(feature = "iommu-program")]
-fn build_manager_authority()
--> Result<crate::platform::broker::authority::DmaDomainAuthority<8>, &'static str> {
+fn build_manager_authority(
+    device_location: crate::platform::broker::authority::DmaDeviceLocation,
+) -> Result<crate::platform::broker::authority::DmaDomainAuthority<8>, &'static str> {
     use crate::platform::broker::authority::{
         DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity,
         DmaBufferKind, DmaDomainAuthority, DmaDomainGeneration, DmaDomainId as BrokerDomainId,
@@ -340,6 +351,9 @@ fn build_manager_authority()
     );
     let mut authority =
         DmaDomainAuthority::<8>::new(mem_id, dom_token, attachment).map_err(|_| "authority-new")?;
+    authority
+        .bind_device_location(device_location)
+        .map_err(|_| "authority-device-binding")?;
     authority
         .add_range(
             g3_contract::G3_DMA_VADDR_BASE,

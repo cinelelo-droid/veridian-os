@@ -42,6 +42,8 @@ target-phase3-*.nm
 target-phase4-*.nm
 # Phase 4 evidence serial logs are tracked (boot matrix + IOMMU/virtio evidence).
 !kernel/logs/phase4/**/*.log
+# Phase 7.7 DMA lifecycle evidence serial logs are tracked.
+!kernel/logs/phase7-dma/**/*.log
 # Phase 4 matrix run staging (build outputs, not evidence).
 kernel/logs/phase4/matrix/**/build-stage/
 kernel/logs/phase4/matrix/**/esp/

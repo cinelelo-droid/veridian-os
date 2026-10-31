@@ -21,14 +21,17 @@ use core::sync::atomic::{Ordering, fence};
 use super::amd_encoding::{
     AMD_BUF_LEN_FIELD_4K, AMD_DEV_TABLE_SIZE_FIELD_256, AMD_DTE_SIZE_BYTES, AMD_MMIO_CMD_BUF_BASE,
     AMD_MMIO_CMD_TAIL, AMD_MMIO_CONTROL, AMD_MMIO_DEV_TABLE_BASE, AMD_MMIO_EVT_LOG_BASE,
-    AMD_MMIO_STATUS, AMD_PT_48BIT_MASK, AMD_PT_ADDR_MASK, AMD_PT_PRESENT, AMD_STATUS_CMDBUF_RUN,
-    AMD_STATUS_EVENT_INT, AMD_STATUS_EVT_OVF, encode_blocked_dte, encode_completion_wait,
-    encode_control_enable, encode_invalidate_iommu_pages, encode_page_dir_entry,
-    encode_page_leaf_entry,
+    AMD_MMIO_STATUS, AMD_STATUS_CMDBUF_RUN, AMD_STATUS_EVENT_INT, AMD_STATUS_EVT_OVF,
+    encode_blocked_dte, encode_completion_wait, encode_control_enable,
+    encode_invalidate_iommu_pages,
 };
 
 #[cfg(feature = "iommu-program")]
 use super::IommuProgramOptions;
+#[cfg(feature = "iommu-program")]
+use super::domain::DmaDomainHandle;
+#[cfg(feature = "iommu-program")]
+use super::table::{self, AmdPtCodec, MapOutcome, TableMemory, UnmapOutcome};
 #[cfg(feature = "iommu-program")]
 use super::{DmaPerms, Hpa, Iova};
 use super::{IommuBackendKind, IommuError, IommuManager, IommuTableKind, IommuUnit};
@@ -85,15 +88,18 @@ pub fn discover_units(ivrs: &IvrsTable, manager: &mut IommuManager) -> Result<()
         let device_table = manager.allocate_table_block(IommuTableKind::AmdDeviceTable, 1)?;
         let command_buffer = manager.allocate_table_page(IommuTableKind::AmdCommandBuffer)?;
         let event_log = manager.allocate_table_page(IommuTableKind::AmdEventLog)?;
+        let completion = manager.allocate_table_page(IommuTableKind::AmdCompletionStore)?;
         unit.tables.amd_device = Some(device_table);
         unit.tables.amd_command = Some(command_buffer);
         unit.tables.amd_event = Some(event_log);
+        unit.tables.amd_completion = Some(completion);
         crate::serial_println!(
-            "[IOMMU][AMD-Vi] prepared Device/Command/Event tables segment={} device_table={:#x} command={:#x} event={:#x} programmed=false",
+            "[IOMMU][AMD-Vi] prepared Device/Command/Event/Completion tables segment={} device_table={:#x} command={:#x} event={:#x} completion={:#x} programmed=false",
             ivhd.pci_segment_group,
             device_table.as_u64(),
             command_buffer.as_u64(),
-            event_log.as_u64()
+            event_log.as_u64(),
+            completion.as_u64()
         );
         manager.push_unit(unit)?;
     }
@@ -233,114 +239,137 @@ fn write_blocked_device_table(device_table: PhysAddr) -> Result<(), IommuError> 
 
 // --- AMD-Vi page-table programming + command-buffer flush (Objective 1) ------
 
-/// Walk (and allocate) the AMD 4-level page table rooted at `root` down to the
-/// leaf PTE for `iova`. Intermediate entries carry the AMD Next-Level field
-/// (bits [11:9]) so the hardware walk descends correctly; leaves are level 0.
+/// Direct-map/PMM adapter for the shared transactional table core.
 #[cfg(feature = "iommu-program")]
-unsafe fn page_table_leaf(
-    manager: &mut IommuManager,
-    root: PhysAddr,
-    iova: u64,
-) -> Result<*mut u64, IommuError> {
-    if iova > AMD_PT_48BIT_MASK {
-        return Err(IommuError::AddressOverflow);
-    }
-    let mut table = root.as_u64() + DIRECT_MAP_OFFSET;
-    for level in (1..=3usize).rev() {
-        let shift = 12 + 9 * level;
-        let index = ((iova >> shift) & 0x1FF) as usize;
-        // SAFETY: table addresses come from page-aligned PMM allocations added
-        // to the direct-map offset; index is bounded to 0..512 by the mask.
-        let entry_ptr = unsafe { (table as *mut u64).add(index) };
-        let entry = unsafe { core::ptr::read_volatile(entry_ptr) };
-        if entry & AMD_PT_PRESENT == 0 {
-            let next = manager.allocate_table_page(IommuTableKind::AmdPageTableRoot)?;
-            let encoded = encode_page_dir_entry(next.as_u64(), level as u8);
-            unsafe { core::ptr::write_volatile(entry_ptr, encoded) };
-            table = next.as_u64() + DIRECT_MAP_OFFSET;
-        } else {
-            table = (entry & AMD_PT_ADDR_MASK) + DIRECT_MAP_OFFSET;
-        }
-    }
-    let index = ((iova >> 12) & 0x1FF) as usize;
-    Ok(unsafe { (table as *mut u64).add(index) })
+struct AmdPtMemory<'a> {
+    manager: &'a mut IommuManager,
+    domain: DmaDomainHandle,
+    allocated: usize,
 }
 
-/// Program one 4 KiB second-level mapping (leaf PTE).
 #[cfg(feature = "iommu-program")]
-fn map_domain_page(
+impl TableMemory for AmdPtMemory<'_> {
+    fn read_entry(&mut self, table: u64, index: usize) -> Result<u64, IommuError> {
+        if index >= table::TABLE_ENTRIES {
+            return Err(IommuError::ProgramGuardFailed);
+        }
+        let ptr = (table + DIRECT_MAP_OFFSET) as *const u64;
+        Ok(unsafe { core::ptr::read_volatile(ptr.add(index)) })
+    }
+
+    fn write_entry(&mut self, table: u64, index: usize, value: u64) -> Result<(), IommuError> {
+        if index >= table::TABLE_ENTRIES {
+            return Err(IommuError::ProgramGuardFailed);
+        }
+        let ptr = (table + DIRECT_MAP_OFFSET) as *mut u64;
+        unsafe { core::ptr::write_volatile(ptr.add(index), value) };
+        Ok(())
+    }
+
+    fn allocate_table(&mut self) -> Result<u64, IommuError> {
+        let page = self
+            .manager
+            .allocate_table_page_for_domain(IommuTableKind::AmdPageTableRoot, self.domain)?;
+        self.allocated += 1;
+        Ok(page.as_u64())
+    }
+
+    fn table_capacity_remaining(&self) -> usize {
+        self.manager.table_capacity_for(self.domain)
+    }
+
+    fn tables_allocated(&self) -> usize {
+        self.allocated
+    }
+}
+
+/// Preflight a mapping without modifying page tables.
+#[cfg(feature = "iommu-program")]
+pub fn plan_domain_range(
     manager: &mut IommuManager,
+    domain: DmaDomainHandle,
     root: PhysAddr,
     iova: Iova,
     hpa: Hpa,
-    perms: DmaPerms,
-) -> Result<(), IommuError> {
-    let leaf = unsafe { page_table_leaf(manager, root, iova.0)? };
-    let encoded = encode_page_leaf_entry(hpa.0, perms.read, perms.write);
-    unsafe { core::ptr::write_volatile(leaf, encoded) };
-    Ok(())
+    len: u64,
+    page_size: u64,
+) -> Result<table::MapPlan, IommuError> {
+    let mut memory = AmdPtMemory {
+        manager,
+        domain,
+        allocated: 0,
+    };
+    table::plan_range::<_, AmdPtCodec>(&mut memory, root.as_u64(), iova.0, hpa.0, len, page_size)
 }
 
 /// Map a page-aligned IOVA range into the domain's AMD page tables.
-/// The caller (IommuManager::map_iova) has already validated alignment +
-/// overflow; `len` is a non-zero multiple of the page size.
 #[cfg(feature = "iommu-program")]
 pub fn map_domain_range(
     manager: &mut IommuManager,
+    domain: DmaDomainHandle,
     root: PhysAddr,
     iova: Iova,
     hpa: Hpa,
     len: u64,
     perms: DmaPerms,
-) -> Result<(), IommuError> {
-    let pages = len / PAGE_SIZE;
-    for page in 0..pages {
-        map_domain_page(
-            manager,
-            root,
-            Iova(iova.0 + page * PAGE_SIZE),
-            Hpa(hpa.0 + page * PAGE_SIZE),
-            perms,
-        )?;
-    }
-    Ok(())
+) -> Result<MapOutcome, IommuError> {
+    let mut memory = AmdPtMemory {
+        manager,
+        domain,
+        allocated: 0,
+    };
+    table::map_range::<_, AmdPtCodec>(
+        &mut memory,
+        root.as_u64(),
+        iova.0,
+        hpa.0,
+        len,
+        perms,
+        PAGE_SIZE,
+    )
 }
 
-/// Unmap a page-aligned IOVA range (clear leaf PTEs).
+/// Unmap a page-aligned IOVA range, verifying every committed leaf first.
 #[cfg(feature = "iommu-program")]
 pub fn unmap_domain_range(
     manager: &mut IommuManager,
+    domain: DmaDomainHandle,
     root: PhysAddr,
     iova: Iova,
+    hpa: Hpa,
     len: u64,
-) -> Result<(), IommuError> {
-    let pages = len / PAGE_SIZE;
-    for page in 0..pages {
-        let leaf = unsafe { page_table_leaf(manager, root, iova.0 + page * PAGE_SIZE)? };
-        unsafe { core::ptr::write_volatile(leaf, 0) };
-    }
-    Ok(())
+    perms: DmaPerms,
+) -> Result<UnmapOutcome, IommuError> {
+    let mut memory = AmdPtMemory {
+        manager,
+        domain,
+        allocated: 0,
+    };
+    table::unmap_range::<_, AmdPtCodec>(
+        &mut memory,
+        root.as_u64(),
+        iova.0,
+        len,
+        hpa.0,
+        perms,
+        PAGE_SIZE,
+    )
 }
 
-/// Read-only walk of the AMD page table: return the leaf PTE value for
-/// `iova`, or 0 when any level is not present. No allocation, no MMIO writes.
+/// Read-only walk of the AMD page table.
 #[cfg(feature = "iommu-program")]
-pub fn read_leaf_pte(root: PhysAddr, iova: u64) -> Result<u64, IommuError> {
-    if iova > AMD_PT_48BIT_MASK {
-        return Err(IommuError::AddressOverflow);
-    }
-    let mut table = root.as_u64() + DIRECT_MAP_OFFSET;
-    for level in (1..=3usize).rev() {
-        let shift = 12 + 9 * level;
-        let index = ((iova >> shift) & 0x1FF) as usize;
-        let entry = unsafe { core::ptr::read_volatile((table as *const u64).add(index)) };
-        if entry & AMD_PT_PRESENT == 0 {
-            return Ok(0);
-        }
-        table = (entry & AMD_PT_ADDR_MASK) + DIRECT_MAP_OFFSET;
-    }
-    let index = ((iova >> 12) & 0x1FF) as usize;
-    Ok(unsafe { core::ptr::read_volatile((table as *const u64).add(index)) })
+pub fn read_domain_leaf(
+    manager: &mut IommuManager,
+    domain: DmaDomainHandle,
+    root: PhysAddr,
+    iova: u64,
+) -> Result<Option<u64>, IommuError> {
+    let mut memory = AmdPtMemory {
+        manager,
+        domain,
+        allocated: 0,
+    };
+    table::read_leaf::<_, AmdPtCodec>(&mut memory, root.as_u64(), iova)
 }
 
 /// Read-only snapshot of the AMD-Vi STATUS register, masked to the fault/event
@@ -361,9 +390,14 @@ pub fn read_event_status(base: u64) -> Result<u64, IommuError> {
 /// the 4 KiB buffer). Reusing a fixed offset would leave QEMU's head pointer
 /// equal to the tail on the second flush (head==tail => no work), so the
 /// completion store would never update and the poll would spuriously timeout.
+/// Invalidate all translations for one AMD unit, then wait for that unit's
+/// own completion store. The expected value is a monotonically increasing
+/// sequence number, so a delayed duplicate from a previous command cannot be
+/// mistaken for this command's completion. The command ring wraps at a command
+/// boundary instead of writing across the end of the 4 KiB buffer.
 #[cfg(feature = "iommu-program")]
 fn flush_one_unit(manager: &mut IommuManager, unit_index: usize) -> Result<(), IommuError> {
-    let (command, event, register_base) = {
+    let (command, completion, register_base) = {
         let unit = manager
             .units
             .get(unit_index)
@@ -371,30 +405,49 @@ fn flush_one_unit(manager: &mut IommuManager, unit_index: usize) -> Result<(), I
         if unit.backend != IommuBackendKind::AmdVi {
             return Err(IommuError::ProgramGuardFailed);
         }
+        if !unit.translation_enabled {
+            // No enabled translation, hence no cache for this unit.
+            return Ok(());
+        }
         (
             unit.tables
                 .amd_command
                 .ok_or(IommuError::ProgramGuardFailed)?,
             unit.tables
-                .amd_event
+                .amd_completion
                 .ok_or(IommuError::ProgramGuardFailed)?,
             unit.register_base,
         )
     };
     let regs = AmdRegs::map(register_base)?;
     let tail = manager.units[unit_index].cmd_tail;
+    let expected = manager.units[unit_index].cmd_seq;
+    let next_seq = match expected.wrapping_add(1) {
+        0 => 1,
+        next => next,
+    };
 
-    // Completion store: last 8 bytes of the EVENT-LOG page (separate from
-    // the command ring, so command writes can never overwrite it).
-    let store_phys = event.as_u64() + PAGE_SIZE - 8;
+    // Completion store: a dedicated page, never aliased with the
+    // hardware-written event log or the command ring.
+    let store_phys = completion.as_u64();
     let store_virt = (store_phys + DIRECT_MAP_OFFSET) as *mut u64;
+
+    let command_bytes = 2 * 16u64;
+    let tail = if tail + command_bytes > PAGE_SIZE {
+        0
+    } else {
+        tail
+    };
+    if tail % 16 != 0 {
+        return Err(IommuError::ProgramGuardFailed);
+    }
 
     // Write the two commands at the current ring-tail offset (16-byte
     // aligned; `tail` is a byte offset).
     let base = (command.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
     let words = unsafe { base.add((tail / 8) as usize) };
     let inv = encode_invalidate_iommu_pages(0);
-    let cw = encode_completion_wait(store_phys, 0x5A5A_0000);
+    let cw = encode_completion_wait(store_phys, expected);
     unsafe {
         core::ptr::write_volatile(words.add(0), inv[0]);
         core::ptr::write_volatile(words.add(1), inv[1]);
@@ -406,18 +459,30 @@ fn flush_one_unit(manager: &mut IommuManager, unit_index: usize) -> Result<(), I
     // hardware to consume them.
     fence(Ordering::SeqCst);
 
-    let new_tail = (tail + 2 * 16) % PAGE_SIZE;
+    let new_tail = (tail + command_bytes) % PAGE_SIZE;
     manager.units[unit_index].cmd_tail = new_tail;
+    manager.units[unit_index].cmd_seq = next_seq;
     regs.write64(AMD_MMIO_CMD_TAIL, new_tail);
 
     for _ in 0..AMD_POLL_LIMIT {
         let done = unsafe { core::ptr::read_volatile(store_virt) };
-        if done == 0x5A5A_0000 {
-            return Ok(());
+        match super::amd_flush::classify_completion(done, expected) {
+            super::amd_flush::CompletionPoll::Confirmed => return Ok(()),
+            super::amd_flush::CompletionPoll::Invalid => {
+                // A delayed/duplicate completion or foreign value is not
+                // evidence of this command completing.
+                return Err(IommuError::InvalidationProtocolError);
+            }
+            super::amd_flush::CompletionPoll::Pending => core::hint::spin_loop(),
         }
-        core::hint::spin_loop();
     }
     Err(IommuError::HardwareTimeout)
+}
+
+/// Public per-unit entry used by the manager's inventory dispatcher.
+#[cfg(feature = "iommu-program")]
+pub fn flush_unit(manager: &mut IommuManager, unit_index: usize) -> Result<(), IommuError> {
+    flush_one_unit(manager, unit_index)
 }
 
 #[cfg(feature = "iommu-program")]

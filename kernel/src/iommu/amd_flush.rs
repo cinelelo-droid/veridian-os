@@ -6,6 +6,30 @@
 
 use super::error::IommuError;
 
+/// Interpretation of one read of the dedicated completion store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompletionPoll {
+    /// The store is still zero; the command has not completed.
+    Pending,
+    /// The store holds this command's sequence number.
+    Confirmed,
+    /// The store holds a different non-zero value: a delayed/duplicate
+    /// completion or a protocol violation. Never treat this as success.
+    Invalid,
+}
+
+pub const fn classify_completion(observed: u64, expected: u64) -> CompletionPoll {
+    if expected == 0 {
+        CompletionPoll::Invalid
+    } else if observed == 0 {
+        CompletionPoll::Pending
+    } else if observed == expected {
+        CompletionPoll::Confirmed
+    } else {
+        CompletionPoll::Invalid
+    }
+}
+
 pub trait AmdFlushOps {
     /// Emit and await completion on one unit. Returning `Ok(())` means the
     /// backend observed its completion store, not merely that it wrote a tail.

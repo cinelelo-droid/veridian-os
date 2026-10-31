@@ -3941,6 +3941,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let vaddr = frame.rsi;
             let len = frame.rdx;
             let perms_raw = frame.r10;
+            if perms_raw == 0 || perms_raw & !0b11 != 0 {
+                crate::serial_println!(
+                    "[SYSCALL] DMA_MAP: invalid permission bits {:#x}",
+                    perms_raw
+                );
+                return u64::MAX;
+            }
             let perms = crate::platform::broker::DmaPermissions {
                 read: (perms_raw & 1) != 0,
                 write: (perms_raw & 2) != 0,
@@ -3963,7 +3970,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(_) => return u64::MAX,
             };
             let vmm = PageTableManager::new_for_process(vspace_root);
-            let phys = match validate_dma_window(&vmm, vaddr, len) {
+            let phys = match validate_dma_window(&vmm, vaddr, len, perms.write) {
                 Ok(p) => p,
                 Err(reason) => {
                     crate::serial_println!(
@@ -4137,19 +4144,40 @@ pub(crate) fn validate_dma_window(
     vmm: &PageTableManager,
     vaddr: u64,
     len: u64,
+    device_writes: bool,
 ) -> Result<PhysAddr, &'static str> {
     if vaddr % PAGE_SIZE != 0 || len == 0 || len % PAGE_SIZE != 0 {
         return Err("vaddr/len not page-aligned");
+    }
+    if vaddr > USER_CANONICAL_TOP || vaddr >= DIRECT_MAP_OFFSET {
+        return Err("vaddr outside user canonical range");
+    }
+    let last = vaddr.checked_add(len).ok_or("vaddr+len overflow")?;
+    if last > USER_CANONICAL_TOP || last >= DIRECT_MAP_OFFSET {
+        return Err("vaddr+len outside user canonical range");
     }
     let mut first_phys: Option<u64> = None;
     let mut next_phys: Option<u64> = None;
     let mut offset = 0u64;
     while offset < len {
         let va = VirtAddr::new(vaddr.checked_add(offset).ok_or("vaddr+offset overflow")?);
-        let pa = match vmm.translate(va) {
-            Some(p) => p.as_u64(),
-            None => return Err("unmapped virtual page in DMA window"),
-        };
+        let inspection = vmm.inspect_page(va);
+        let leaf = inspection.leaf.ok_or("unmapped virtual page in DMA window")?;
+        if leaf & PageFlags::PRESENT.bits() == 0 || leaf & PageFlags::USER.bits() == 0 {
+            return Err("DMA window page is not user-accessible");
+        }
+        if device_writes {
+            if leaf & PageFlags::WRITABLE.bits() == 0 {
+                return Err("DMA write window page is read-only");
+            }
+            if leaf & PageFlags::NO_EXECUTE.bits() == 0 {
+                return Err("DMA write window page is executable");
+            }
+        }
+        let pa = inspection
+            .physical
+            .ok_or("unmapped virtual page in DMA window")?
+            .as_u64();
         if offset == 0 {
             first_phys = Some(pa);
             next_phys = pa.checked_add(PAGE_SIZE);
@@ -4209,7 +4237,7 @@ fn test_dma_window_validation() {
         .expect("map T6 frame B");
 
     // Defect-proof assertion: non-contiguous backing must be rejected.
-    assert!(validate_dma_window(&vmm, VA_BASE, 2 * PAGE_SIZE).is_err());
+    assert!(validate_dma_window(&vmm, VA_BASE, 2 * PAGE_SIZE, false).is_err());
 
     // Contiguous positive case: draw until two adjacent frames appear.
     let mut pmm = PMM.lock();
@@ -4234,16 +4262,16 @@ fn test_dma_window_validation() {
     vmm.map_page(VirtAddr::new(VA_BASE + 3 * PAGE_SIZE), e, flags)
         .expect("map T6 frame E");
     assert_eq!(
-        validate_dma_window(&vmm, VA_BASE + 2 * PAGE_SIZE, 2 * PAGE_SIZE)
+        validate_dma_window(&vmm, VA_BASE + 2 * PAGE_SIZE, 2 * PAGE_SIZE, true)
             .map(|p| p.as_u64()),
         Ok(d.as_u64())
     );
 
     // Unmapped page inside the window, and alignment/length rejections.
-    assert!(validate_dma_window(&vmm, VA_BASE + 8 * PAGE_SIZE, 2 * PAGE_SIZE).is_err());
-    assert!(validate_dma_window(&vmm, VA_BASE + 0x80, PAGE_SIZE).is_err());
-    assert!(validate_dma_window(&vmm, VA_BASE, 0).is_err());
-    assert!(validate_dma_window(&vmm, VA_BASE, PAGE_SIZE + 0x80).is_err());
+    assert!(validate_dma_window(&vmm, VA_BASE + 8 * PAGE_SIZE, 2 * PAGE_SIZE, false).is_err());
+    assert!(validate_dma_window(&vmm, VA_BASE + 0x80, PAGE_SIZE, false).is_err());
+    assert!(validate_dma_window(&vmm, VA_BASE, 0, false).is_err());
+    assert!(validate_dma_window(&vmm, VA_BASE, PAGE_SIZE + 0x80, false).is_err());
 
     // B-011 end-to-end hygiene: a successful copy must clear the recovery
     // slots, and a validate-failure copy must never leave a stale window.

@@ -1,0 +1,11 @@
+path=target-d1-run/disks/test_blk.img
+bytes=8388608
+sha256=e4af856c7bfdc38f81c8b18be8187db9888c33d1199a84aa0f07fadc668a5f4a
+file=hello.txt bytes=49 content_sha256=d9a868d7d4e9e6354db0d0865ddffcf6825c3e50ac50a320d6d60fee1cdfa3a4
+file=about.txt bytes=57 content_sha256=c2454181fc212281eb41be75888ed23ea018a995c3b2d84b9dcc3eadbf53b186
+file=multisector.bin bytes=795 content_sha256=38c3087f4ed11f5971e739a9847d0f2909c8ec771bf87721033f3cc1af861c28
+[QEMU] Command: qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 512M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:target-d1-run/esp -device intel-iommu,dma-translation=on -drive file=target-d1-run/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=target-d1-run/ovmf/OVMF_VARS-phase4.fd -display none
+[QEMU] log=target-d1-run/logs/phase4-intel-virtio1-smp1.log timeout=150s features=storage-d1,bringup-self-tests,iommu-program-confirm iommu=intel smp=1
+[QEMU] iteration 1/1 log=target-d1-run/logs/phase4-intel-virtio1-smp1.log
+[QEMU] iteration 1 exit=124 log_sha256=db0924fd9c3f601857fc79d5e1991769eac132ad02adfa1d7b5b88842569ccf8
+[QEMU] overall exit=124

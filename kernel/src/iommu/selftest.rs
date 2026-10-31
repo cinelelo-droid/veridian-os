@@ -71,6 +71,7 @@ pub fn run_selftest(manager: &mut IommuManager) {
 
 /// map -> verify read-back -> unmap -> flush -> verify post-unmap fail-closed.
 fn run_roundtrip(manager: &mut IommuManager) -> Result<(), IommuError> {
+    let free_before = PMM.lock().free_frames();
     // One PMM page backs the test mapping (no heap).
     let hpa = PMM.lock().allocate(0).ok_or(IommuError::OutOfMemory)?;
     crate::serial_println!(
@@ -95,7 +96,11 @@ fn run_roundtrip(manager: &mut IommuManager) -> Result<(), IommuError> {
         SELFTEST_IOVA_LEN,
         perms,
     )?;
-    crate::serial_println!("[PHASE3] iommu roundtrip map ok domain={}", domain.0);
+    crate::serial_println!(
+        "[PHASE3] iommu roundtrip map ok domain={} gen={}",
+        domain.id().0,
+        domain.generation()
+    );
 
     // Translation read-back: every leaf PTE present and pointing at hpa+page.
     let root = manager
@@ -104,7 +109,7 @@ fn run_roundtrip(manager: &mut IommuManager) -> Result<(), IommuError> {
         .ok_or(IommuError::DomainNotFound)?;
     for page in 0..SELFTEST_IOVA_PAGES {
         let iova = SELFTEST_IOVA_BASE + page * PAGE_SIZE;
-        let leaf = read_leaf_pte(manager, root, iova)?;
+        let leaf = read_leaf_pte(manager, domain, root, iova)?;
         if leaf & 1 == 0 {
             return Err(IommuError::ProgramGuardFailed);
         }
@@ -124,14 +129,28 @@ fn run_roundtrip(manager: &mut IommuManager) -> Result<(), IommuError> {
     // Post-unmap: leaf PTE must be not-present (translation fails).
     for page in 0..SELFTEST_IOVA_PAGES {
         let iova = SELFTEST_IOVA_BASE + page * PAGE_SIZE;
-        let leaf = read_leaf_pte(manager, root, iova)?;
+        let leaf = read_leaf_pte(manager, domain, root, iova)?;
         if leaf & 1 != 0 {
             return Err(IommuError::ProgramGuardFailed);
         }
     }
     crate::serial_println!("[PHASE3] iommu roundtrip post-unmap fail-closed ok");
 
+    // Exercise the real release path even in the boot self-test: no mappings,
+    // confirmed invalidation, then domain tables/identifier returned.
+    manager.destroy_domain(domain)?;
+    crate::serial_println!("[PHASE3] iommu roundtrip domain release ok");
+
     PMM.lock().free(hpa, 0);
+    let free_after = PMM.lock().free_frames();
+    crate::serial_println!(
+        "[PHASE3] iommu roundtrip pmm conserved before={} after={}",
+        free_before,
+        free_after
+    );
+    if free_after != free_before {
+        return Err(IommuError::ConservationViolation);
+    }
     Ok(())
 }
 
@@ -201,15 +220,22 @@ fn build_test_authority() -> Result<DmaDomainAuthority<MAX_AUTHORITY_RANGES>, Io
     Ok(authority)
 }
 
-/// Dispatch the read-only leaf walk to the active backend.
-fn read_leaf_pte(manager: &IommuManager, root: PhysAddr, iova: u64) -> Result<u64, IommuError> {
-    let has_intel = manager
-        .units
-        .iter()
-        .any(|unit| unit.backend == IommuBackendKind::IntelVtd);
-    if has_intel {
-        super::intel_vtd::read_leaf_pte(root, iova)
-    } else {
-        super::amd_vi::read_leaf_pte(root, iova)
-    }
+/// Dispatch the read-only leaf walk to the domain's backend.
+fn read_leaf_pte(
+    manager: &mut IommuManager,
+    domain: super::DmaDomainHandle,
+    root: PhysAddr,
+    iova: u64,
+) -> Result<u64, IommuError> {
+    let backend = manager
+        .domain(domain)?
+        .backend
+        .ok_or(IommuError::UnsupportedIommu)?;
+    let leaf = match backend {
+        IommuBackendKind::IntelVtd => {
+            super::intel_vtd::read_domain_leaf(manager, domain, root, iova)?
+        }
+        IommuBackendKind::AmdVi => super::amd_vi::read_domain_leaf(manager, domain, root, iova)?,
+    };
+    Ok(leaf.unwrap_or(0))
 }

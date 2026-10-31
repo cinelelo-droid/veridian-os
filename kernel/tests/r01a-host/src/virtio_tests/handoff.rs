@@ -9,12 +9,12 @@ use crate::platform::broker::authority::{
     MemoryDomainId,
 };
 use crate::virtio::handoff::{
-    is_device_active, mint_device_capability, register_device, revoke_device, HandoffError,
-    MAX_DEVICE_RANGES,
+    HandoffError, MAX_DEVICE_RANGES, begin_revocation, is_device_active, is_device_quarantined,
+    mark_queue_armed, mint_device_capability, register_device, reset_for_test, revoke_device,
 };
 use crate::virtio::transport::{
-    VirtioPciCap, VirtioPciCapType, VirtioPciDevice, VIRTIO_PCI_DEVICE_ID_BLOCK,
-    VIRTIO_PCI_VENDOR_ID,
+    VIRTIO_PCI_DEVICE_ID_BLOCK, VIRTIO_PCI_VENDOR_ID, VirtioPciCap, VirtioPciCapType,
+    VirtioPciDevice,
 };
 
 fn create_mock_authority() -> DmaDomainAuthority<MAX_DEVICE_RANGES> {
@@ -48,6 +48,13 @@ fn create_mock_authority() -> DmaDomainAuthority<MAX_DEVICE_RANGES> {
         DmaPermissions::DEVICE_READ,
         DmaBufferKind::Pinned,
     )
+    .unwrap();
+
+    // The provisioning path binds the authority to the device location; a
+    // handoff registration for any other BDF must be rejected.
+    auth.bind_device_location(crate::platform::broker::authority::DmaDeviceLocation::new(
+        0, 0, 4, 0,
+    ))
     .unwrap();
 
     auth
@@ -126,7 +133,18 @@ fn create_broker_mmio_grant() -> crate::platform::broker::MMIOGrant {
 fn broker_handoff_and_cspace_rights_confinement() {
     let auth = create_mock_authority();
     let dev = create_mock_device();
-    let handle = register_device(dev, auth, create_broker_mmio_grant(), Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
+    let handle = register_device(
+        dev,
+        auth,
+        create_broker_mmio_grant(),
+        Bdf {
+            segment: 0,
+            bus: 0,
+            device: 4,
+            function: 0,
+        },
+    )
+    .expect("registration ok");
 
     let mut cnode = CNode::new(4, 0, 0).unwrap();
     // Mint with full RW + GRANT rights
@@ -195,7 +213,18 @@ fn dma_domain_authority_boundary_enforcement() {
 fn revocation_lawful_order_enforced() {
     let auth = create_mock_authority();
     let dev = create_mock_device();
-    let handle = register_device(dev, auth, create_broker_mmio_grant(), Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
+    let handle = register_device(
+        dev,
+        auth,
+        create_broker_mmio_grant(),
+        Bdf {
+            segment: 0,
+            bus: 0,
+            device: 4,
+            function: 0,
+        },
+    )
+    .expect("registration ok");
 
     assert!(is_device_active(handle));
 
@@ -209,4 +238,132 @@ fn revocation_lawful_order_enforced() {
     let mut cnode = CNode::new(4, 0, 0).unwrap();
     let res = mint_device_capability(&mut cnode, 3, handle, CapRights::RW);
     assert_eq!(res, Err(HandoffError::DeviceInactive));
+}
+
+#[test]
+fn revocation_linearization_blocks_handoff_and_submit() {
+    reset_for_test();
+    let auth = create_mock_authority();
+    let dev = create_mock_device();
+    let bdf = Bdf {
+        segment: 0,
+        bus: 0,
+        device: 4,
+        function: 0,
+    };
+    let handle = register_device(dev, auth, create_broker_mmio_grant(), bdf).expect("register");
+    assert!(is_device_active(handle));
+
+    begin_revocation(handle).expect("enter revocation");
+    assert!(
+        !is_device_active(handle),
+        "revoking is immediately not submittable"
+    );
+    assert_eq!(
+        begin_revocation(handle),
+        Err(HandoffError::OrderingViolation),
+        "only one path may own the revocation transition"
+    );
+
+    let mut cnode = CNode::new(4, 0, 0).unwrap();
+    assert_eq!(
+        mint_device_capability(&mut cnode, 2, handle, CapRights::RW),
+        Err(HandoffError::DeviceInactive),
+        "a capability cannot be minted after the linearization point"
+    );
+}
+
+#[test]
+fn successful_revocation_is_idempotent() {
+    reset_for_test();
+    let auth = create_mock_authority();
+    let dev = create_mock_device();
+    let bdf = Bdf {
+        segment: 0,
+        bus: 0,
+        device: 4,
+        function: 0,
+    };
+    let handle = register_device(dev, auth, create_broker_mmio_grant(), bdf).expect("register");
+    revoke_device(handle).expect("first revoke");
+    assert!(!is_device_active(handle));
+    revoke_device(handle).expect("repeated revoke is idempotent");
+    assert!(!is_device_active(handle));
+    assert!(!is_device_quarantined(handle));
+}
+
+#[test]
+fn armed_queue_without_a_reset_path_is_quarantined_and_retained() {
+    reset_for_test();
+    let auth = create_mock_authority();
+    let dev = create_mock_device();
+    let bdf = Bdf {
+        segment: 0,
+        bus: 0,
+        device: 4,
+        function: 0,
+    };
+    let handle = register_device(dev, auth, create_broker_mmio_grant(), bdf).expect("register");
+    mark_queue_armed(handle, 0x1000).expect("arm");
+
+    // The host profile has no pci-program MMIO reset, so an armed queue cannot
+    // be proven stopped. Revocation must retain the entry and resources.
+    assert_eq!(revoke_device(handle), Err(HandoffError::Quarantined));
+    assert!(!is_device_active(handle));
+    assert!(is_device_quarantined(handle));
+    assert_eq!(
+        revoke_device(handle),
+        Err(HandoffError::Quarantined),
+        "quarantine is not retried without a state change"
+    );
+}
+
+#[test]
+fn concurrent_revocations_do_not_corrupt_the_entry() {
+    reset_for_test();
+    let auth = create_mock_authority();
+    let dev = create_mock_device();
+    let bdf = Bdf {
+        segment: 0,
+        bus: 0,
+        device: 4,
+        function: 0,
+    };
+    let handle = register_device(dev, auth, create_broker_mmio_grant(), bdf).expect("register");
+
+    let mut workers = Vec::new();
+    for _ in 0..8 {
+        workers.push(std::thread::spawn(move || revoke_device(handle)));
+    }
+    let mut ok = 0;
+    let mut errors = 0;
+    for worker in workers {
+        match worker.join().expect("worker") {
+            Ok(()) => ok += 1,
+            Err(HandoffError::OrderingViolation) | Err(HandoffError::DeviceInactive) => errors += 1,
+            Err(HandoffError::Quarantined) => errors += 1,
+            Err(other) => panic!("unexpected revocation result: {other:?}"),
+        }
+    }
+    assert!(ok >= 1, "at least one revocation completes");
+    assert_eq!(ok + errors, 8);
+    assert!(!is_device_active(handle));
+}
+
+#[test]
+fn registration_rejects_an_authority_bound_to_another_device() {
+    reset_for_test();
+    let auth = create_mock_authority();
+    let dev = create_mock_device();
+    let wrong = Bdf {
+        segment: 0,
+        bus: 0,
+        device: 5,
+        function: 0,
+    };
+    assert_eq!(
+        register_device(dev, auth, create_broker_mmio_grant(), wrong),
+        Err(HandoffError::Unauthorized),
+        "the authority names 00:04.0, not 00:05.0"
+    );
 }

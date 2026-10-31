@@ -16,6 +16,10 @@ use crate::pci::topology::PciTopology;
 #[cfg(feature = "iommu-program")]
 use super::IommuProgramOptions;
 #[cfg(feature = "iommu-program")]
+use super::domain::DmaDomainHandle;
+#[cfg(feature = "iommu-program")]
+use super::table::{self, IntelSlptCodec, MapOutcome, TableMemory, UnmapOutcome};
+#[cfg(feature = "iommu-program")]
 use super::{DmaPerms, Hpa, Iova};
 use super::{IommuBackendKind, IommuError, IommuManager, IommuTableKind, IommuUnit};
 
@@ -276,173 +280,190 @@ fn clear_faults(regs: &VtdRegs) {
 // 4-level IA-32e-style walk (PML4 -> PDPT -> PD -> PT), 4 KiB leaf pages.
 
 #[cfg(feature = "iommu-program")]
-const SLPT_PRESENT: u64 = 1 << 0;
-#[cfg(feature = "iommu-program")]
-const SLPT_RW: u64 = 1 << 1;
-#[cfg(feature = "iommu-program")]
-const SLPT_48BIT_MASK: u64 = 0x0000_FFFF_FFFF_FFFF;
-#[cfg(feature = "iommu-program")]
 const SLPT_ADDR_MASK: u64 = 0x000F_FFFF_FFFF_F000;
 
-/// Walk (and allocate) the second-level table rooted at `root` down to the
-/// leaf PTE for `iova`. Fail-closed on address overflow or allocation failure.
-/// (Inside the sealed `iommu-program` exception surface.)
+/// Direct-map/PMM adapter for the shared transactional table core.
 #[cfg(feature = "iommu-program")]
-unsafe fn slpt_leaf(
-    manager: &mut IommuManager,
-    root: PhysAddr,
-    iova: u64,
-) -> Result<*mut u64, IommuError> {
-    if iova > SLPT_48BIT_MASK {
-        return Err(IommuError::AddressOverflow);
-    }
-    let mut table = root.as_u64() + DIRECT_MAP_OFFSET;
-    for level in (1..=3usize).rev() {
-        let shift = 12 + 9 * level;
-        let index = ((iova >> shift) & 0x1FF) as usize;
-        let entry_ptr = (table as *mut u64).add(index);
-        let entry = core::ptr::read_volatile(entry_ptr);
-        if entry & SLPT_PRESENT == 0 {
-            let next = manager.allocate_table_page(IommuTableKind::IntelSecondLevelRoot)?;
-            core::ptr::write_volatile(entry_ptr, next.as_u64() | SLPT_PRESENT | SLPT_RW);
-            table = next.as_u64() + DIRECT_MAP_OFFSET;
-        } else {
-            table = (entry & SLPT_ADDR_MASK) + DIRECT_MAP_OFFSET;
-        }
-    }
-    let index = ((iova >> 12) & 0x1FF) as usize;
-    Ok((table as *mut u64).add(index))
+struct SlptMemory<'a> {
+    manager: &'a mut IommuManager,
+    domain: DmaDomainHandle,
+    allocated: usize,
 }
 
-/// Program one 4 KiB second-level mapping (leaf PTE).
 #[cfg(feature = "iommu-program")]
-fn map_domain_page(
+impl TableMemory for SlptMemory<'_> {
+    fn read_entry(&mut self, table: u64, index: usize) -> Result<u64, IommuError> {
+        let ptr = (table + DIRECT_MAP_OFFSET) as *const u64;
+        if index >= table::TABLE_ENTRIES {
+            return Err(IommuError::ProgramGuardFailed);
+        }
+        Ok(unsafe { core::ptr::read_volatile(ptr.add(index)) })
+    }
+
+    fn write_entry(&mut self, table: u64, index: usize, value: u64) -> Result<(), IommuError> {
+        let ptr = (table + DIRECT_MAP_OFFSET) as *mut u64;
+        if index >= table::TABLE_ENTRIES {
+            return Err(IommuError::ProgramGuardFailed);
+        }
+        unsafe { core::ptr::write_volatile(ptr.add(index), value) };
+        Ok(())
+    }
+
+    fn allocate_table(&mut self) -> Result<u64, IommuError> {
+        let page = self
+            .manager
+            .allocate_table_page_for_domain(IommuTableKind::IntelSecondLevelRoot, self.domain)?;
+        self.allocated += 1;
+        Ok(page.as_u64())
+    }
+
+    fn table_capacity_remaining(&self) -> usize {
+        self.manager.table_capacity_for(self.domain)
+    }
+
+    fn tables_allocated(&self) -> usize {
+        self.allocated
+    }
+}
+
+/// Preflight a mapping without modifying page tables.
+#[cfg(feature = "iommu-program")]
+pub fn plan_domain_range(
     manager: &mut IommuManager,
+    domain: DmaDomainHandle,
     root: PhysAddr,
     iova: Iova,
     hpa: Hpa,
-    perms: DmaPerms,
-) -> Result<(), IommuError> {
-    let leaf = unsafe { slpt_leaf(manager, root, iova.0)? };
-    let mut flags = SLPT_PRESENT;
-    if perms.write {
-        flags |= SLPT_RW;
-    }
-    unsafe { core::ptr::write_volatile(leaf, hpa.0 | flags) };
-    #[cfg(feature = "storage-d1")]
-    crate::serial_println!(
-        "[D1] VT-d leaf iova={:#x} hpa={:#x} pte={:#x}",
+    len: u64,
+    page_size: u64,
+) -> Result<table::MapPlan, IommuError> {
+    let mut memory = SlptMemory {
+        manager,
+        domain,
+        allocated: 0,
+    };
+    table::plan_range::<_, IntelSlptCodec>(
+        &mut memory,
+        root.as_u64(),
         iova.0,
         hpa.0,
-        hpa.0 | flags
-    );
-    Ok(())
+        len,
+        page_size,
+    )
 }
 
 /// Map a page-aligned IOVA range into the domain's second-level tables.
-/// The caller (IommuManager::map_iova) has already validated alignment +
-/// overflow; `len` is a non-zero multiple of the page size.
+/// Preflight, rollback and read-back live in `iommu::table`.
 #[cfg(feature = "iommu-program")]
 pub fn map_domain_range(
     manager: &mut IommuManager,
+    domain: DmaDomainHandle,
     root: PhysAddr,
     iova: Iova,
     hpa: Hpa,
     len: u64,
     perms: DmaPerms,
-) -> Result<(), IommuError> {
-    let pages = len / PAGE_SIZE;
-    for page in 0..pages {
-        map_domain_page(
-            manager,
-            root,
-            Iova(iova.0 + page * PAGE_SIZE),
-            Hpa(hpa.0 + page * PAGE_SIZE),
-            perms,
-        )?;
+) -> Result<MapOutcome, IommuError> {
+    let mut memory = SlptMemory {
+        manager,
+        domain,
+        allocated: 0,
+    };
+    let outcome = table::map_range::<_, IntelSlptCodec>(
+        &mut memory,
+        root.as_u64(),
+        iova.0,
+        hpa.0,
+        len,
+        perms,
+        PAGE_SIZE,
+    )?;
+    #[cfg(feature = "storage-d1")]
+    if let Ok(Some(leaf)) =
+        table::read_leaf::<_, IntelSlptCodec>(&mut memory, root.as_u64(), iova.0)
+    {
+        crate::serial_println!(
+            "[D1] VT-d leaf iova={:#x} hpa={:#x} pte={:#x}",
+            iova.0,
+            hpa.0,
+            leaf
+        );
     }
-    Ok(())
+    Ok(outcome)
 }
 
-/// Unmap a page-aligned IOVA range (clear leaf PTEs).
+/// Unmap a page-aligned IOVA range, verifying every committed leaf first.
 #[cfg(feature = "iommu-program")]
 pub fn unmap_domain_range(
     manager: &mut IommuManager,
+    domain: DmaDomainHandle,
     root: PhysAddr,
     iova: Iova,
+    hpa: Hpa,
     len: u64,
-) -> Result<(), IommuError> {
-    let pages = len / PAGE_SIZE;
-    for page in 0..pages {
-        let leaf = unsafe { slpt_leaf(manager, root, iova.0 + page * PAGE_SIZE)? };
-        unsafe { core::ptr::write_volatile(leaf, 0) };
-    }
-    Ok(())
+    perms: DmaPerms,
+) -> Result<UnmapOutcome, IommuError> {
+    let mut memory = SlptMemory {
+        manager,
+        domain,
+        allocated: 0,
+    };
+    table::unmap_range::<_, IntelSlptCodec>(
+        &mut memory,
+        root.as_u64(),
+        iova.0,
+        len,
+        hpa.0,
+        perms,
+        PAGE_SIZE,
+    )
 }
 
-/// Read-only walk of the second-level table: return the leaf PTE value for
-/// `iova`, or 0 when any level is not present. No allocation, no MMIO writes.
-/// Used by the boot-time self-test to verify map/unmap read-back.
+/// Read-only walk of the second-level table.
 #[cfg(feature = "iommu-program")]
-pub fn read_leaf_pte(root: PhysAddr, iova: u64) -> Result<u64, IommuError> {
-    if iova > SLPT_48BIT_MASK {
-        return Err(IommuError::AddressOverflow);
-    }
-    let mut table = root.as_u64() + DIRECT_MAP_OFFSET;
-    for level in (1..=3usize).rev() {
-        let shift = 12 + 9 * level;
-        let index = ((iova >> shift) & 0x1FF) as usize;
-        let entry = unsafe { core::ptr::read_volatile((table as *const u64).add(index)) };
-        if entry & SLPT_PRESENT == 0 {
-            return Ok(0);
-        }
-        table = (entry & SLPT_ADDR_MASK) + DIRECT_MAP_OFFSET;
-    }
-    let index = ((iova >> 12) & 0x1FF) as usize;
-    Ok(unsafe { core::ptr::read_volatile((table as *const u64).add(index)) })
-}
-
-/// Program a Root Entry (bus) -> Context Entry (device/function) pair routing
-/// `bdf` DMA requests through the authorized domain's second-level root.
-/// Writes only this device's slots; every other context entry stays zeroed
-/// (blocked). Re-validates tables via SRTP and invalidates context-cache and
-/// IOTLB afterwards so live translation observes the new routing immediately.
-#[cfg(feature = "iommu-program")]
-pub fn program_device_context(
+pub fn read_domain_leaf(
     manager: &mut IommuManager,
-    domain_id: super::DmaDomainId,
+    domain: DmaDomainHandle,
+    root: PhysAddr,
+    iova: u64,
+) -> Result<Option<u64>, IommuError> {
+    let mut memory = SlptMemory {
+        manager,
+        domain,
+        allocated: 0,
+    };
+    table::read_leaf::<_, IntelSlptCodec>(&mut memory, root.as_u64(), iova)
+}
+
+/// Intel units whose firmware scope covers `bdf`.
+#[cfg(feature = "iommu-program")]
+fn matching_units(manager: &IommuManager, bdf: Bdf) -> ([usize; super::MAX_IOMMU_UNITS], usize) {
+    let mut indices = [0usize; super::MAX_IOMMU_UNITS];
+    let mut count = 0usize;
+    for (index, unit) in manager.units.iter().enumerate() {
+        if unit.backend != IommuBackendKind::IntelVtd {
+            continue;
+        }
+        if unit.covers(bdf) != super::IommuCoverage::Known {
+            continue;
+        }
+        indices[count] = index;
+        count += 1;
+    }
+    (indices, count)
+}
+
+#[cfg(feature = "iommu-program")]
+fn write_context_entry(
+    root: PhysAddr,
+    context: PhysAddr,
     bdf: Bdf,
+    did: u16,
     second_level_root: PhysAddr,
 ) -> Result<(), IommuError> {
-    let unit_index = {
-        let mut found = None;
-        for (index, unit) in manager.units.iter().enumerate() {
-            if unit.backend != IommuBackendKind::IntelVtd {
-                continue;
-            }
-            if unit.segment != bdf.segment && !unit.include_all {
-                continue;
-            }
-            found = Some(index);
-            break;
-        }
-        found.ok_or(IommuError::UnsupportedIommu)?
-    };
-    let (root, context) = {
-        let unit = &manager.units[unit_index];
-        (
-            unit.tables
-                .intel_root
-                .ok_or(IommuError::ProgramGuardFailed)?,
-            unit.tables
-                .intel_context
-                .ok_or(IommuError::ProgramGuardFailed)?,
-        )
-    };
     if !root.is_aligned() || !context.is_aligned() || !second_level_root.is_aligned() {
         return Err(IommuError::ProgramGuardFailed);
     }
-
     unsafe {
         // Root Table Entry (16 B): lower qword bit0 Present + CTP bits [51:12].
         let root_entries = (root.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
@@ -454,18 +475,13 @@ pub fn program_device_context(
         }
 
         // Context Table Entry (16 B), legacy mode: qword 0 contains
-        // SLPTPTR + P; qword 1 contains DID[23:8] and AW[2:0].  The prior
-        // implementation reversed these qwords, which QEMU correctly treated
-        // as an invalid/unmapped context and prevented device DMA completion.
+        // SLPTPTR + P; qword 1 contains DID[23:8] and AW[2:0].
         let ce_base = (context.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
         let ce_offset = ((bdf.device as usize) << 3 | bdf.function as usize) * 2;
-        let did = domain_id.0 as u64;
         let ce_low: u64 = second_level_root.as_u64() | 1;
         // Legacy context AW encoding is level-minus-2: AW=2 selects the
-        // four-level/48-bit SLPT (the QEMU VT-d model decodes level as
-        // 2 + AW). AW=4 is invalid context programming, despite the
-        // capability's SAGAW bit numbering also containing a value 4.
-        let ce_high: u64 = (did << 8) | 2;
+        // four-level/48-bit SLPT.
+        let ce_high: u64 = ((did as u64) << 8) | 2;
         crate::serial_println!(
             "[IOMMU][VT-d] context programmed bdf={} did={} slpt={:#x} ce@{:#x}",
             bdf,
@@ -477,34 +493,139 @@ pub fn program_device_context(
         core::ptr::write_volatile(ce_base.add(ce_offset), ce_low);
     }
     core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+    Ok(())
+}
 
-    let regs = VtdRegs::map(manager.units[unit_index].register_base)?;
+#[cfg(feature = "iommu-program")]
+fn zero_context_entry(context: PhysAddr, bdf: Bdf) -> Result<(), IommuError> {
+    if !context.is_aligned() {
+        return Err(IommuError::ProgramGuardFailed);
+    }
+    unsafe {
+        let ce_base = (context.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+        let ce_offset = ((bdf.device as usize) << 3 | bdf.function as usize) * 2;
+        core::ptr::write_volatile(ce_base.add(ce_offset + 1), 0);
+        core::ptr::write_volatile(ce_base.add(ce_offset), 0);
+    }
+    core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+    Ok(())
+}
+
+#[cfg(feature = "iommu-program")]
+fn program_context_on_unit(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    bdf: Bdf,
+    did: u16,
+    second_level_root: PhysAddr,
+) -> Result<(), IommuError> {
+    let (root, context, register_base, enabled) = {
+        let unit = manager
+            .units
+            .get(unit_index)
+            .ok_or(IommuError::ProgramGuardFailed)?;
+        (
+            unit.tables
+                .intel_root
+                .ok_or(IommuError::ProgramGuardFailed)?,
+            unit.tables
+                .intel_context
+                .ok_or(IommuError::ProgramGuardFailed)?,
+            unit.register_base,
+            unit.translation_enabled,
+        )
+    };
+    if !enabled {
+        // Attaching a device must never be the operation that turns
+        // translation on. That is the boot profile's explicit decision.
+        return Err(IommuError::UnsafeToEnable);
+    }
+    write_context_entry(root, context, bdf, did, second_level_root)?;
+
+    let regs = VtdRegs::map(register_base)?;
     validate_enable_guards(root, context)?;
     let gsts = regs.read32(VT_D_GSTS_REG);
     let active_root = regs.read64(VT_D_RTADDR_REG) & SLPT_ADDR_MASK;
-    if gsts & GSTS_TES != 0 && active_root != root.as_u64() {
+    if gsts & GSTS_TES == 0 || active_root != root.as_u64() {
         return Err(IommuError::ProgramGuardFailed);
     }
-    if active_root != root.as_u64() {
-        regs.write64(VT_D_RTADDR_REG, root.as_u64());
-        core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-    }
-    let srtp_command = if gsts & GSTS_TES != 0 {
-        GCMD_SRTP | GCMD_TE
-    } else {
-        GCMD_SRTP
-    };
-    regs.write32(VT_D_GCMD_REG, srtp_command);
+    regs.write32(VT_D_GCMD_REG, GCMD_SRTP | GCMD_TE);
     poll_status32(&regs, VT_D_GSTS_REG, GSTS_RTPS, GSTS_RTPS)?;
     context_global_invalidate(&regs)?;
     let ecap = regs.read64(VT_D_ECAP_REG);
     iotlb_global_invalidate(&regs, ecap)?;
     clear_faults(&regs);
-    if gsts & GSTS_TES == 0 {
-        regs.write32(VT_D_GCMD_REG, GCMD_SRTP | GCMD_TE);
-        poll_status32(&regs, VT_D_GSTS_REG, GSTS_TES, GSTS_TES)?;
-    }
     Ok(())
+}
+
+/// Program a Root Entry (bus) -> Context Entry (device/function) pair routing
+/// `bdf` DMA requests through the authorized domain's second-level root on
+/// **every** Intel unit that covers the device. Returns the programmed unit
+/// bitmask. If a later unit fails, previously programmed contexts are cleared
+/// and flushed before the error is returned.
+#[cfg(feature = "iommu-program")]
+pub fn program_device_context(
+    manager: &mut IommuManager,
+    domain: DmaDomainHandle,
+    bdf: Bdf,
+    second_level_root: PhysAddr,
+) -> Result<u16, IommuError> {
+    let (indices, count) = matching_units(manager, bdf);
+    if count == 0 {
+        return Err(IommuError::UnsupportedIommu);
+    }
+    let did = domain.id().0;
+    let mut programmed = 0u16;
+    for position in 0..count {
+        let unit_index = indices[position];
+        match program_context_on_unit(manager, unit_index, bdf, did, second_level_root) {
+            Ok(()) => programmed |= 1 << unit_index,
+            Err(error) => {
+                for previous in 0..position {
+                    let previous_index = indices[previous];
+                    if let Some(unit) = manager.units.get(previous_index) {
+                        if let Some(context) = unit.tables.intel_context {
+                            let _ = zero_context_entry(context, bdf);
+                            let _ = flush_unit(manager, previous_index);
+                        }
+                    }
+                }
+                return Err(error);
+            }
+        }
+    }
+    Ok(programmed)
+}
+
+/// Block this device's context on every covering Intel unit and flush the
+/// context/IOTLB caches. Used for quiesce-before-release and rollback.
+#[cfg(feature = "iommu-program")]
+pub fn clear_device_context(manager: &mut IommuManager, bdf: Bdf) -> Result<(), IommuError> {
+    let (indices, count) = matching_units(manager, bdf);
+    let mut first_error = None;
+    for position in 0..count {
+        let unit_index = indices[position];
+        let context = manager
+            .units
+            .get(unit_index)
+            .and_then(|unit| unit.tables.intel_context);
+        let zeroed = context.map(|context| zero_context_entry(context, bdf));
+        if let Some(Err(error)) = zeroed {
+            if first_error.is_none() {
+                first_error = Some(error);
+            }
+            continue;
+        }
+        if let Err(error) = flush_unit(manager, unit_index) {
+            if first_error.is_none() {
+                first_error = Some(error);
+            }
+        }
+    }
+    match first_error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 
 /// Read-only snapshot of the VT-d fault status registers (FSTS + FRCD) for
@@ -519,19 +640,28 @@ pub fn read_fault_regs(base: u64) -> Result<(u32, u64, u64), IommuError> {
     ))
 }
 
-/// Flush the IOTLB + context cache across every Intel unit (global
-/// invalidation is the fail-closed safe choice until per-domain ids are wired).
+/// Invalidate context-cache and IOTLB on one Intel unit. Success means both
+/// completion conditions were observed (`CCMD.ICC` and `IVA/IVT` cleared).
+/// A unit with translation disabled has no cache to invalidate.
 #[cfg(feature = "iommu-program")]
-pub fn flush_domain(manager: &IommuManager) -> Result<(), IommuError> {
-    for unit in manager.units.iter() {
-        if unit.backend != IommuBackendKind::IntelVtd {
-            continue;
-        }
-        let regs = VtdRegs::map(unit.register_base)?;
-        let ecap = regs.read64(VT_D_ECAP_REG);
-        context_global_invalidate(&regs)?;
-        iotlb_global_invalidate(&regs, ecap)?;
+pub fn flush_unit(manager: &mut IommuManager, unit_index: usize) -> Result<(), IommuError> {
+    let (backend, enabled, register_base) = {
+        let unit = manager
+            .units
+            .get(unit_index)
+            .ok_or(IommuError::ProgramGuardFailed)?;
+        (unit.backend, unit.translation_enabled, unit.register_base)
+    };
+    if backend != IommuBackendKind::IntelVtd {
+        return Err(IommuError::ProgramGuardFailed);
     }
+    if !enabled {
+        return Ok(());
+    }
+    let regs = VtdRegs::map(register_base)?;
+    let ecap = regs.read64(VT_D_ECAP_REG);
+    context_global_invalidate(&regs)?;
+    iotlb_global_invalidate(&regs, ecap)?;
     Ok(())
 }
 
@@ -580,7 +710,7 @@ impl VtdRegs {
             | PageFlags::NO_EXECUTE;
         VMM.lock()
             .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(page_phys), flags)
-            .expect("[VT-d] MMIO mapping: page table OOM during init");
+            .map_err(|_| IommuError::OutOfMemory)?;
         Ok(Self { base })
     }
 

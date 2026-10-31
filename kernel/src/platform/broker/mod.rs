@@ -55,8 +55,8 @@ pub mod session;
 
 pub use authority::{
     AuthorityRange, DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken,
-    DeviceIdentity, DmaBufferKind, DmaDomainAuthority, DmaDomainGeneration, DmaDomainId,
-    DmaDomainToken, DmaPermissions, IntegrationError, MemoryDomainId,
+    DeviceIdentity, DmaBufferKind, DmaDeviceLocation, DmaDomainAuthority, DmaDomainGeneration,
+    DmaDomainId, DmaDomainToken, DmaPermissions, IntegrationError, MemoryDomainId,
 };
 pub use broker::DeviceBroker;
 pub use error::BrokerError;

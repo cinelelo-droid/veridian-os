@@ -19,7 +19,7 @@ use spin::Mutex;
 use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::cap::cnode::CNode;
 #[cfg(feature = "iommu-program")]
-use crate::iommu::DmaDomainId as IommuDomainId;
+use crate::iommu::DmaDomainHandle as IommuDomainHandle;
 use crate::pci::device::Bdf;
 use crate::platform::broker::authority::{
     DmaBufferKind, DmaDomainAuthority, DmaPermissions, IntegrationError,
@@ -51,7 +51,7 @@ pub struct VirtioDeviceEntry {
     pub bdf: Bdf,
     /// Authorized GuestCandidate IOMMU domain backing this device.
     #[cfg(feature = "iommu-program")]
-    pub iommu_domain: Option<IommuDomainId>,
+    pub iommu_domain: Option<IommuDomainHandle>,
     /// Set when the single permitted capability mint has happened.
     pub handed_off: bool,
     /// True once the driver armed queue 0 (doorbell exercised).
@@ -60,6 +60,13 @@ pub struct VirtioDeviceEntry {
     /// Hardware-recorded IOMMU fault observed after mapping removal.
     #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
     pub fault_observed: Option<(u32, u64, u64)>,
+    /// Revocation linearization flag: once set, every submit/map/mint path
+    /// observes the entry as inactive.
+    pub revoking: bool,
+    /// Teardown failed after revocation began; resources are retained.
+    pub quarantined: bool,
+    /// A completed revocation is idempotent.
+    pub revocation_complete: bool,
     /// The one recorded full-window DMA mapping used by round-trip verification.
     pub window: Option<DmaWindow>,
 }
@@ -85,6 +92,9 @@ impl VirtioDeviceEntry {
             queue_notify_offset: None,
             #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
             fault_observed: None,
+            revoking: false,
+            quarantined: false,
+            revocation_complete: false,
             window: None,
         }
     }
@@ -103,6 +113,9 @@ pub enum HandoffError {
     SlotFull,
     OrderingViolation,
     AlreadyHandedOff,
+    /// Revocation began but DMA could not be proven stopped and/or the IOMMU
+    /// invalidation did not complete. Resources remain retained.
+    Quarantined,
     Integration(IntegrationError),
     /// VirtIO transport-level BAR/MMIO operation failed (e.g. address overflow).
     Transport(TransportError),
@@ -132,6 +145,16 @@ pub fn register_device(
     mmio: crate::platform::broker::resource::MMIOGrant,
     bdf: Bdf,
 ) -> Result<u64, HandoffError> {
+    let location = authority
+        .device_location()
+        .ok_or(HandoffError::Unauthorized)?;
+    if location.segment != bdf.segment
+        || location.bus != bdf.bus
+        || location.device != bdf.device
+        || location.function != bdf.function
+    {
+        return Err(HandoffError::Unauthorized);
+    }
     let mut table = VIRTIO_DEVICES.lock();
     for (idx, slot) in table.iter_mut().enumerate() {
         if slot.is_none() {
@@ -172,13 +195,24 @@ pub fn authorize_range(handle: u64, base: u64, len: u64) -> Result<(), HandoffEr
 /// Bind the entry to its authorized IOMMU domain (context programming happens
 /// in the boot path; this records the association for verify/revoke paths).
 #[cfg(feature = "iommu-program")]
-pub fn set_iommu_domain(handle: u64, domain: IommuDomainId) -> Result<(), HandoffError> {
+pub fn set_iommu_domain(handle: u64, domain: IommuDomainHandle) -> Result<(), HandoffError> {
     let mut table = VIRTIO_DEVICES.lock();
     let idx = handle as usize;
     if idx >= MAX_VIRTIO_DEVICES {
         return Err(HandoffError::DeviceNotFound);
     }
     let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
+    if !entry.active {
+        return Err(HandoffError::DeviceInactive);
+    }
+    // The IOMMU domain must have been attached to exactly this BDF. This
+    // prevents a provisioning path from re-pointing a device grant at a
+    // domain provisioned for another device.
+    match crate::iommu::domain_attached_bdf(domain) {
+        Ok(Some(attached)) if attached == entry.bdf => {}
+        Ok(_) => return Err(HandoffError::OrderingViolation),
+        Err(_) => return Err(HandoffError::OrderingViolation),
+    }
     entry.iommu_domain = Some(domain);
     Ok(())
 }
@@ -259,98 +293,76 @@ pub fn with_entry<R>(handle: u64, f: impl FnOnce(&VirtioDeviceEntry) -> R) -> Op
     table[idx].as_ref().map(f)
 }
 
-/// Perform lawful-order broker-mediated revocation.
-///
-/// Order (fail-closed):
-///   1. unmap EVERY recorded mapping on the bound IOMMU domain (+IOTLB flush);
-///      leaves are proven not-present by the shared helper.
-///   2. deterministic fault probe: doorbell the armed queue against the now
-///      unmapped IOVA and poll FSTS/FRCD until a fault is recorded; missing
-///      hardware evidence => Err (no silent substitution).
-///   3. reset + mark inactive LAST — capability is observable-as-revoked only
-///      after steps 1–2 completed.
-#[allow(unused_variables)]
-pub fn revoke_device(device_handle: u64) -> Result<(), HandoffError> {
-    #[cfg(feature = "iommu-program")]
-    let _had_domain = {
-        let domain = with_entry(device_handle, |e| e.iommu_domain).flatten();
-        match domain {
-            Some(dom) => match crate::iommu::revoke_domain_mappings(dom) {
-                Ok(n) => {
-                    crate::serial_println!("[PHASE4] revoke unmap+flush complete ranges={}", n);
-                    true
-                }
-                Err(err) => {
-                    crate::serial_println!("[PHASE4] revoke unmap FAIL reason={:?}", err);
-                    return Err(HandoffError::OrderingViolation);
-                }
-            },
-            None => false,
-        }
-    };
-
-    // Deterministic fault probe (only when both gated surfaces exist and the
-    // queue was actually armed by the driver).
-    #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
-    let (armed, fault_ok) = {
-        let info = with_entry(device_handle, |e| {
-            (
-                e.queue_armed,
-                e.bar_phys,
-                e.queue_notify_offset,
-                e.device.common_cfg.map(|c| c.offset),
-            )
-        });
-        match info {
-            Some((true, bar_phys, Some(notify_off), _common)) => {
-                crate::virtio::transport::mmio::notify_queue(bar_phys, notify_off, 0)?;
-                let mut observed = false;
-                for _ in 0..4_000_000u32 {
-                    if let Some(snapshot) = crate::iommu::nonzero_fault_snapshot() {
-                        crate::serial_println!(
-                            "[PHASE4] iommu fault verified reason=dma-to-unmapped-iova fsts={:#010x} frcd={:#x}:{:#x}",
-                            snapshot.0,
-                            snapshot.1,
-                            snapshot.2
-                        );
-                        observed = true;
-                        break;
-                    }
-                    core::hint::spin_loop();
-                }
-                (true, observed)
-            }
-            _ => (false, true),
-        }
-    };
-    #[cfg(not(all(feature = "iommu-program", feature = "pci-program")))]
-    let (armed, fault_ok) = (false, true);
-
-    if armed && !fault_ok {
-        crate::serial_println!(
-            "[PHASE4] clean shutdown / revocation FAIL reason=no-iommu-fault-after-unmap"
-        );
-        // Fail-closed memory hygiene still applies even on red.
-        teardown_device(device_handle)?;
+/// Cross the revocation linearization point. After this returns `Ok`, every
+/// syscall path observes the device as inactive, so no new submit or map can
+/// enter the old authority. Idempotent only after a completed revocation.
+pub fn begin_revocation(device_handle: u64) -> Result<(), HandoffError> {
+    let mut table = VIRTIO_DEVICES.lock();
+    let idx = device_handle as usize;
+    if idx >= MAX_VIRTIO_DEVICES {
+        return Err(HandoffError::DeviceNotFound);
+    }
+    let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
+    if entry.revocation_complete {
+        return Ok(());
+    }
+    if entry.quarantined {
+        return Err(HandoffError::Quarantined);
+    }
+    if entry.revoking {
         return Err(HandoffError::OrderingViolation);
     }
-
-    teardown_device(device_handle)?;
-    crate::serial_println!("[PHASE4] clean shutdown / revocation PASS");
+    if !entry.active {
+        return Err(HandoffError::DeviceInactive);
+    }
+    entry.revoking = true;
+    entry.active = false;
     Ok(())
 }
 
-fn teardown_device(device_handle: u64) -> Result<(), HandoffError> {
-    #[cfg(feature = "pci-program")]
-    {
-        let info = with_entry(device_handle, |e| {
-            (e.device.common_cfg.map(|c| c.offset), e.bar_phys)
-        });
-        if let Some((Some(common_off), bar_phys)) = info {
+#[cfg(feature = "pci-program")]
+fn quiesce_device(device_handle: u64) -> Result<(), HandoffError> {
+    let mmio = with_entry(device_handle, |entry| {
+        (
+            entry.device.common_cfg.map(|common| common.offset),
+            entry.bar_phys,
+            entry.queue_armed,
+        )
+    });
+    match mmio {
+        Some((Some(common_off), bar_phys, _armed)) => {
             crate::virtio::transport::mmio::reset_device(bar_phys, common_off)?;
+            Ok(())
+        }
+        // An armed queue with no reset capability cannot be proven quiesced.
+        Some((None, _, true)) => Err(HandoffError::Quarantined),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(not(feature = "pci-program"))]
+fn quiesce_device(device_handle: u64) -> Result<(), HandoffError> {
+    // Without MMIO there is no way to stop an armed queue. A device that was
+    // never armed cannot submit, so only that case is safe to continue.
+    match with_entry(device_handle, |entry| entry.queue_armed) {
+        Some(false) => Ok(()),
+        _ => Err(HandoffError::Quarantined),
+    }
+}
+
+fn mark_quarantined(device_handle: u64) {
+    let mut table = VIRTIO_DEVICES.lock();
+    let idx = device_handle as usize;
+    if idx < MAX_VIRTIO_DEVICES {
+        if let Some(entry) = table[idx].as_mut() {
+            entry.active = false;
+            entry.revoking = true;
+            entry.quarantined = true;
         }
     }
+}
 
+fn finish_revocation(device_handle: u64) -> Result<(), HandoffError> {
     let mut table = VIRTIO_DEVICES.lock();
     let idx = device_handle as usize;
     if idx >= MAX_VIRTIO_DEVICES {
@@ -358,7 +370,68 @@ fn teardown_device(device_handle: u64) -> Result<(), HandoffError> {
     }
     let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
     entry.active = false;
+    entry.revoking = false;
+    entry.revocation_complete = true;
     Ok(())
+}
+
+/// Perform lawful-order broker-mediated revocation.
+///
+/// Order (fail-closed):
+///   1. cross the revocation linearization point (new submits/maps rejected);
+///   2. stop/quiesce the device through the existing reset mechanism;
+///   3. remove every mapping and confirm invalidation on every required unit;
+///   4. release the IOMMU domain and mark the capability inactive.
+///
+/// If step 2 or 3 cannot be proven, the entry and all IOMMU resources remain
+/// retained and the function returns `Quarantined`; no page/table is freed.
+#[allow(unused_variables)]
+pub fn revoke_device(device_handle: u64) -> Result<(), HandoffError> {
+    let already = with_entry(device_handle, |entry| entry.revocation_complete)
+        .ok_or(HandoffError::DeviceNotFound)?;
+    if already {
+        return Ok(());
+    }
+    begin_revocation(device_handle)?;
+
+    if let Err(err) = quiesce_device(device_handle) {
+        mark_quarantined(device_handle);
+        crate::serial_println!("[PHASE4] revocation QUARANTINED reason=quiesce {:?}", err);
+        return Err(err);
+    }
+
+    #[cfg(feature = "iommu-program")]
+    {
+        let domain = with_entry(device_handle, |entry| entry.iommu_domain).flatten();
+        if let Some(dom) = domain {
+            match crate::iommu::revoke_domain(dom) {
+                Ok(n) => {
+                    crate::serial_println!("[PHASE4] revoke unmap+flush complete ranges={}", n);
+                }
+                Err(err) => {
+                    mark_quarantined(device_handle);
+                    crate::serial_println!(
+                        "[PHASE4] revocation QUARANTINED reason=iommu {:?}",
+                        err
+                    );
+                    return Err(HandoffError::Quarantined);
+                }
+            }
+        }
+    }
+
+    finish_revocation(device_handle)?;
+    crate::serial_println!("[PHASE4] clean shutdown / revocation PASS");
+    Ok(())
+}
+
+pub fn is_device_quarantined(device_handle: u64) -> bool {
+    with_entry(device_handle, |entry| entry.quarantined).unwrap_or(false)
+}
+
+#[cfg(not(target_os = "none"))]
+pub fn reset_for_test() {
+    *VIRTIO_DEVICES.lock() = [None, None, None, None];
 }
 
 /// Check if a given device handle is active and valid.
@@ -367,7 +440,7 @@ pub fn is_device_active(device_handle: u64) -> bool {
     let idx = device_handle as usize;
     if idx < MAX_VIRTIO_DEVICES {
         if let Some(ref entry) = table[idx] {
-            return entry.active;
+            return entry.active && !entry.revoking && !entry.quarantined;
         }
     }
     false

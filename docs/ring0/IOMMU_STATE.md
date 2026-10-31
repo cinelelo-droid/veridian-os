@@ -1,44 +1,123 @@
 # IOMMU state
-> Escopo: baseline documental R0.0 do checkout auditado. Evidencia: codigo, feature gates, testes, scripts, logs e commits atuais. Limitacoes e decisoes pendentes sao explicitas neste documento. Atualizar quando a responsabilidade privilegiada, a evidencia ou o contrato referido mudar.
 
-## Objetivo
+> Scope: current checkout, branch `solo-integration`, base
+> `e34950b1f9e46e9cc9881a60f7e3b4d07d63d423`. Updated 2026-10-23 after the
+> DMA lifecycle hardening. This is an implementation map, not a hardware
+> isolation claim.
 
-Fixar o limite atual de AMD-Vi, VT-d e DMA comum antes de qualquer passthrough.
+## Feature chain
 
-## Estado e âmbito
+`iommu` → `iommu-smoke` → `iommu-program` → `iommu-program-confirm`
+(`kernel/Cargo.toml`). Default builds are discovery/dry-run only. Active
+translation is admitted only by the explicit `iommu-program-confirm` profile;
+attaching a device can no longer be the operation that enables TE.
 
-**Experimental.** O chain iommu → iommu-smoke → iommu-program → iommu-program-confirm está em kernel/Cargo.toml:13-17. A auditoria compilou os gates, mas não executou programação ativa.
+## Common domain layer (`kernel/src/iommu/domain.rs`)
 
-## AMD-Vi
+- `DmaDomainId` is the 16-bit hardware DID; `DmaDomainHandle` adds a monotonic
+  generation. All manager operations take the handle.
+- `DomainIdAllocator` reuses a destroyed slot with a fresh generation, so a
+  stale handle fails with `StaleDomainHandle`.
+- Lifecycle: `Created`, `Configured`, `Active`, `Revoked`,
+  `InvalidationPending`, `Quarantined`, `Failed`, `Destroyed`.
+  `begin_revoke` is the map/revoke linearization point.
+- Authority bind is single-shot; device attach is single-device and requires
+  the broker-bound device location to match the BDF.
+- Mapping records are bounded, non-overlapping by IOVA and non-aliasing by HPA.
+- The manager tracks owned table pages per domain for release.
 
-IVRS/IVHD/IVMD são parseados em kernel/src/acpi/ivrs.rs:69-245. Discovery prepara device table, command buffer e event log em iommu/amd_vi.rs:12-50. Mesmo no caminho program, program_blocked_unit declara enable skipped: not yet safe em amd_vi.rs:54-73.
+## Transactional mapping layer (`kernel/src/iommu/table.rs`)
 
-Estado: parsing Implemented; descoberta Partially implemented; tradução/map-unmap/interrupt remapping/passthrough Missing.
+Both backends share one walk, preflight, install, read-back and rollback path.
+Checks include alignment, 48-bit IOVA / 52-bit HPA limits, overflow, overlap,
+HPA aliasing, permissions, table capacity and a page-count bound. A failure
+mid-install clears every leaf written by that attempt; newly allocated
+intermediate tables remain zeroed/owned/accounted. A mapping record is
+committed only after invalidation confirms.
 
-## Intel VT-d
+`unmap` preflights every leaf against the committed HPA/permissions before
+clearing. A partial write failure restores the expected leaves; a failed
+restore is a typed rollback failure and quarantines the domain.
 
-DMAR, DRHD e RMRR são parseados em kernel/src/acpi/dmar.rs:63-267. Discovery prepara root/context tables em iommu/intel_vtd.rs:59-95. O caminho confirmado escreve RTADDR, invalida context/IOTLB e pede TE em intel_vtd.rs:147-175; sem confirmação, termina dry-run na linha 148.
+## Intel VT-d (`kernel/src/iommu/intel_vtd.rs`)
 
-Estado: parsing/preparação Partially implemented; programação hardware Experimental; hardware proof Unknown.
+- DMAR/DRHD/RMRR parsing and root/context table preparation are implemented.
+- `program_blocked_unit` writes a default-deny root/context table and, only
+  under `iommu-program-confirm`, writes RTADDR, enables SRTP/TE, confirms
+  RTPS/TES, then invalidates context/IOTLB and clears faults.
+- A translating context is programmed on **every** Intel unit whose firmware
+  scope covers the BDF. Attach requires the unit to already have translation
+  enabled; it does not activate a dry-run unit.
+- Flush per unit observes CCMD.ICC clearing and the IOTLB IVT bit clearing.
+  A partial multi-unit flush is reported as a typed failure.
+- QEMU evidence: one Intel unit, q35, TCG. No physical VT-d validation.
 
-## Camada comum
+## AMD-Vi (`kernel/src/iommu/amd_vi.rs`)
 
-IommuManager cria domínio bloqueado e assignments em iommu/mod.rs:221-249. Porém map_iova e unmap_iova devolvem UnsupportedMapping em 251-285 e flush_iotlb é stub em 287-289. smoke é read-only em 525-558.
+- IVRS/IVHD/IVMD parsing, device/command/event table preparation, blocked DTE
+  table and the confirm-gated enable sequence are implemented.
+- Command/event buffers and a **dedicated completion-store page** are prepared
+  per unit. The completion store is not aliased with the event log.
+- Per-unit flush writes `INVALIDATE_IOMMU_PAGES` + `COMPLETION_WAIT` at a
+  command-boundary ring slot and waits for the exact per-unit sequence number.
+  A delayed/duplicate/foreign non-zero value is a protocol error; a bounded
+  zero wait is a timeout. All AMD units in the inventory are visited; an early
+  success cannot terminate the flush (AUD-047).
+- **Authorized device attach is not implemented for AMD.** A mapping domain is
+  used by the unattached boot self-test only; devices stay behind the blocked
+  DTE. `attach_and_program_device` fails closed for an AMD domain rather than
+  pretending isolation. Multi-unit AMD flush is host-tested at the dispatch and
+  completion boundary, not on AMD hardware.
 
-## Gates antes de tradução/passthrough
+## Invalidation inventory (`kernel/src/iommu/invalidation.rs`)
 
-1. ownership exclusivo;
-2. domain lifecycle;
-3. map/unmap;
-4. IOTLB invalidation;
-5. fault handling;
-6. interrupt remapping;
-7. reset/quarantine;
-8. recovery;
-9. hardware test controlado.
+The inventory is explicit: all enabled units of the domain's backend, or all
+enabled units of both backends for a global flush. Every target is attempted.
+`FlushReport` records per-unit `Confirmed`/`Timeout`/`ProtocolError`/
+`Unavailable` and refuses to call a partial report complete. The AMD and Intel
+protocols are documented and implemented separately.
 
-> GPU passthrough não pode começar antes destes gates.
+## Lifecycle / revocation / quarantine
 
-## Limitações, decisões pendentes e atualização
+`docs/ring0/DMA_LIFECYCLE_CONTRACT.md` is normative for states, ownership,
+ordering, lock discipline and diagnostics. In summary:
 
-Não existem capabilities DMA/MMIO, ownership de device ou recovery. Atualizar antes de habilitar TE, atribuir device ou expor DMA a Ring 3.
+1. mark the handoff entry inactive (revocation linearization);
+2. reset/quiesce the device via existing MMIO;
+3. unmap every leaf;
+4. clear the device context;
+5. confirm invalidation on every required unit;
+6. release IOMMU table pages and the handle; return the device to the blocked
+   domain.
+
+A failure at step 2–5 leaves the entry/domain quarantined; no table page or
+identifier is released. An explicit `recover_quarantined_domain` is the only
+retry, and it still requires a complete flush.
+
+## Gates
+
+| Gate | State | Evidence |
+|---|---|---|
+| Exclusive ownership | Implemented: device location binding, single attach, blocked-domain takeover only | `platform/broker`, `dma_domain_tests`, `virtio_tests::handoff` |
+| Domain lifecycle | Implemented | `DMA_LIFECYCLE_CONTRACT.md`, `dma_domain_tests` |
+| Map/unmap | Implemented transactionally | `dma_table_tests`; D1/G3 logs |
+| IOTLB invalidation | Implemented per unit with completion evidence | `dma_invalidation_tests`; G3 revocation |
+| Fault handling | Partial: registers read/logged; no recovery from fault storm | `fault.rs`, QEMU fault-path marker |
+| Interrupt remapping | Missing | — |
+| Reset/quarantine | Partial: virtio reset path; quarantine retains resources | handoff tests; G3 log |
+| Recovery | Explicit recovery only | `recover_quarantined_domain` |
+| Hardware test | QEMU TCG single Intel unit only | `kernel/logs/phase7-dma/*` |
+
+## Limitations
+
+- No physical multi-IOMMU / AMD hardware validation.
+- No AMD authorized device context; AMD device DMA remains blocked.
+- No interrupt remapping, ATS/PRI, nested translation or passthrough.
+- Quarantined user-page retention across process exit depends on the separate
+  A1/A3 teardown agent; this change never frees those pages, but does not claim
+  the process-exit integration.
+- Manager-level revocation requires the caller to quiesce the device; the
+  manager can clear/flush its context but cannot reset arbitrary hardware.
+
+> Passthrough and active-IOMMU expansion remain forbidden without the R0.6/R0.7
+> gates. This state document does not authorize them.

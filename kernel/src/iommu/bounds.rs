@@ -11,6 +11,11 @@
 /// `pages * page_size` comfortably inside `usize`/`u64` without overflow.
 pub const MAX_TABLE_ORDER: usize = 9;
 
+/// Four-level Intel VT-d / AMD-Vi IOVAs are 48-bit.
+pub const MAX_IOVA_EXCLUSIVE: u64 = 1 << 48;
+/// Architectural physical-address width accepted by the DMA paths.
+pub const MAX_HPA_EXCLUSIVE: u64 = 1 << 52;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoundsError {
     /// Request wrap-around, zero-length, or misalignment.
@@ -39,8 +44,11 @@ pub fn validate_map_range(
     {
         return Err(BoundsError::AddressOverflow);
     }
-    iova.checked_add(len).ok_or(BoundsError::AddressOverflow)?;
-    hpa.checked_add(len).ok_or(BoundsError::AddressOverflow)?;
+    let iova_end = iova.checked_add(len).ok_or(BoundsError::AddressOverflow)?;
+    let hpa_end = hpa.checked_add(len).ok_or(BoundsError::AddressOverflow)?;
+    if iova_end > MAX_IOVA_EXCLUSIVE || hpa_end > MAX_HPA_EXCLUSIVE {
+        return Err(BoundsError::AddressOverflow);
+    }
     Ok(())
 }
 
@@ -55,7 +63,10 @@ pub fn validate_unmap_range(iova: u64, len: u64, page_size: u64) -> Result<(), B
     if !is_page_aligned(iova, page_size) || !is_page_aligned(len, page_size) {
         return Err(BoundsError::AddressOverflow);
     }
-    iova.checked_add(len).ok_or(BoundsError::AddressOverflow)?;
+    let iova_end = iova.checked_add(len).ok_or(BoundsError::AddressOverflow)?;
+    if iova_end > MAX_IOVA_EXCLUSIVE {
+        return Err(BoundsError::AddressOverflow);
+    }
     Ok(())
 }
 

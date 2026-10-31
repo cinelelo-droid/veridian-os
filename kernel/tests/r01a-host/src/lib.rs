@@ -5475,4 +5475,7 @@ pub static __kernel_end: u8 = 0;
 // std-only — runs here, never on target).
 pub mod abi_gates;
 
+pub mod dma_domain_tests;
 pub mod dma_hardening_tests;
+pub mod dma_invalidation_tests;
+pub mod dma_table_tests;
