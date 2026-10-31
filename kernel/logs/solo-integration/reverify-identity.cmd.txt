@@ -1,0 +1,10 @@
+--- identity comparison (HEAD worktree vs main worktree) ---
+head=90ad61463314043b847f15fe584f2b556ae66933
+base_target=/mnt/c/Users/leo1l/AppData/Local/Temp/veridian-reverify-head
+curr_target=/mnt/c/Users/leo1l/AppData/Local/Temp/veridian-reverify-worktree
+base_size=6778376
+curr_size=6778376
+base_sha=8899aa986e7c84de2ab471843cace156da3cc03ce73491e1189c97240624b14f
+curr_sha=8899aa986e7c84de2ab471843cace156da3cc03ce73491e1189c97240624b14f
+symbols=IDENTICAL
+binary=IDENTICAL

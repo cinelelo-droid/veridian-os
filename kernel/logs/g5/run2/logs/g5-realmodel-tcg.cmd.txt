@@ -1,0 +1,64 @@
+timestamp_start=2026-09-21T20:25:25+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+virtio_blk=1
+registry=1
+smp=1
+timeout_s=960
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+disk_sha256=556012f2499e92a69cd3132e0f555932543fcbdac76d2a2e009498c06bd921ab
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci iommu_platform=on, isa-serial@0x3e8 irq=5)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 20:25:25 up  1:15,  0 users,  load average: 1.15, 1.23, 0.96
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/g5/run2/esp -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=5,chardev=tcgirq -drive file=kernel/logs/g5/run2/disks/g5_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/g5/run2/ovmf/OVMF_VARS-g5.fd -display none
+note=TCG emulated-evidence for the G5 real-model leg (stories260k.gguf staged into mem_grant via vfs; GgufModel + SPM tokenizer; real detokenized text on the ASSIST NEXT pull); not hardware, not a performance claim
+iter1_chainA_marker_out_of_order=[PCI] device bdf=0000:00:03.0@134
+iter1_chainA_marker_missing=[init] 'assistant.elf' claimed by a DRIVER_DOMAINS spec
+iter1_chainA=broken
+iter1_chainAr=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV_marker_out_of_order=[D3] vfs registered@876
+iter1_chainV=broken
+iter1_chainG5_marker_missing=[ASSIST] WGT_GRANT base=600000000000 bytes=4194304
+iter1_chainG5_marker_missing=[ASSIST] WGT_STAGED bytes=1185344
+iter1_chainG5_marker_missing=[ASSIST] WGT_MODEL_OK bytes=1185344
+iter1_chainG5_marker_missing=name=tinyllamas-stories-260k
+iter1_chainG5_marker_missing=params=292800
+iter1_chainG5_marker_missing=f32_tensors=48
+iter1_chainG5_marker_missing=[ASSIST] provider thread started
+iter1_chainG5_marker_missing=[ASSIST] ASSIST_MODEL name=tinyllamas-stories-260k
+iter1_chainG5_marker_missing=[ASSIST] T5 pull-done out=", there was a little girl named Lily
+iter1_chainG5_marker_missing=[ASSIST] ASSIST_EVIDENCE_PASS
+iter1_chainG5_marker_missing=[ASSIST] ASSIST_REGISTERED name=assistant
+iter1_chainG5_marker_missing=[ASSIST] serving door=97
+iter1_chainG5=broken
+iter1_chainC=present_in_order
+iter1_order_pair_ok=[loader] Spawning driver domain 'vfs_server.elf@462 -> [VFS] alive@474
+iter1_order_pair_ok=[loader] Spawning driver domain 'assistant.elf@412 -> [ASSIST] alive@465
+iter1_order_pair_ok=[D3] blk provider registered@575 -> [VFS] blk provider endpoint ok@585
+iter1_order_pair_ok=[D3] vfs registered@876 -> [ASSIST] WGT_OPEN name=model.gguf@882
+iter1_order_pairs=all_honored
+iter1_panic_after_window=byte:102097>0:aidaemon-smp1-artifact
+iter1_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter1_detail_missing=handle=65
+iter1_detail_missing=dma_auth=64
+iter1_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter1_detail_missing=slot=69
+iter1_detail_found=00007ffffd000000
+iter1_detail_found=[SCHED] IPC_TIMEOUT_ARMED
+iter1_detail_found=[SCHED] IPC_TIMEOUT_FIRED
+iter1_claim_delivered_count=2
+iter1_domain_spawned_count=4
+iter1_wgt_staged_count=0
+iter1_g5_model_meta=
+iter1_g5_ids=
+iter1_g5_text_line=
+iter1_exit_status=0
+iter1_timeout_status=not_timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=b93cd3adc5706c56e32d9b777796ddc4b9868dbeb1d007c2c16126d644123acd
+timestamp_end=2026-09-21T20:37:05+00:00
+exit_status=1

@@ -1,0 +1,53 @@
+TIMESTAMP: 2026-09-28T05:45:00Z
+BASE: c0acad37 (origin/hoplite/parion-f1e092d0)
+BRANCH: corr/door-3-l2
+VERDICT: L-D3L1-1 CLOSED — arm_budget stages the BUDGET rows from
+  spawn_pool's shared pub const-fn enumerators
+  (budget_totals_words / budget_row_words) and the const _: () proof
+  sweeps the same fns at every reachable input; staged set ≡ swept
+  set by construction. Fail-to-build verified live: a SPAWN_OP_DONE
+  substitution inside budget_row_words fails `cargo check -p pm
+  --target x86_64-unknown-none` at
+  `assertion failed: budget_word_pull_safe(row[j])`; a 7th row
+  element fails on the [u64; 6] return type. Wire bytes identical
+  to the pre-fix literals; zero ABI drift.
+
+GATES:
+1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+   cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+   tail: test result: ok. 6521 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+
+2. bash tools/check-abi-freeze.sh
+   tail:
+     PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+     PASS: no manifest-touching commits since latest gated manifest commit 3bb2feb4a4e3 — provenance walk empty
+     PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+3. cargo check -p veridian-kernel --target x86_64-unknown-none
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s)
+   cargo check -p veridian-kernel --target x86_64-unknown-none --features virtio
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s)
+   cargo check -p veridian-kernel --target x86_64-unknown-none --features bringup-self-tests
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s)
+   cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+   cargo check -p veridian-shared -p shell -p userland_rt -p assistant -p init \
+     -p registry -p bootcheck -p pm --target x86_64-unknown-none
+   tail: Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.02s
+   (pm carries the const _: () BUDGET proof, which evaluates clean;
+   the proof sweeps budget_totals_words / budget_row_words — the same
+   enumerators arm_budget stages from)
+
+4. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+   cargo test --manifest-path <repo>/crates/veridian-vfs-core/Cargo.toml
+   tail: test result: ok. 1191 passed; 0 failed
+   cargo test --manifest-path <repo>/crates/microtensor-core/Cargo.toml
+   tail: test result: ok. 63 passed; 0 failed
+   cargo test --manifest-path <repo>/crates/microtensor-kv-cache/Cargo.toml
+   tail: test result: ok. 15 passed; 0 failed
+
+DRIFT PROBE (evidence for L-D3L1-1 close-out — reverted after check):
+   budget_row_words with `band.tcb_slot` replaced by
+   `veridian_shared::spawn_contract::SPAWN_OP_DONE`:
+     error[E0080]: evaluation panicked: assertion failed: budget_word_pull_safe(row[j])
+   a 7th row element: error[E0308]: mismatched types ([u64; 7] vs [u64; 6])

@@ -1,0 +1,132 @@
+# i1-corr2 — the i-rev-1 corrective (M-I1-1 + m-I1-1 discharge)
+# lane: corr/i1-corr2 off hoplite/parion-f1e092d0 (head 04f93e88 —
+#        the i-rev-1 merge; implementation-lane discipline: the
+#        report's discharge matrix is the sanctioned design; the
+#        architect's option-1 ruling on the escalated straddler is
+#        part of the landed design; parallel lanes U14/G14/a-s1-corr
+#        disjoint)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-be62e198aecf45128e9c51ec897428de)
+BASE: hoplite/parion-f1e092d0 @ 04f93e88
+BRANCH: corr/i1-corr2
+COMMITS: corr i1-corr2: ×2 (arm-i baseline + option-1 ruling
+         extension)
+SCOPE: kernel/src/sched/scheduler.rs — delete_thread: `was_dying`
+       captured at the T2 mark + `was_dying ||
+       pending_exit_recorded(thread_idx)` on every fail-closed
+       gate; `pending_exit_recorded` reader (bare read-only scan
+       of PENDING_EXIT_VSPACES — the new nest inside
+       CORE_QUEUES+THREADS has no inverse: the table is taken
+       bare at every site); `release_pending_exit(thread_idx)` on
+       the erase path. kernel/src/syscall/mod.rs — BIND_THREAD
+       re-verifies the occupant's `tcb.tid == frame.rsi` inside
+       the CAP_SPACE hold (m-I1-1). Host-suite pins r_i1_corr2.rs
+       ×7 + re-aims (r_i_rev1 ×2 + ledger END→position+family,
+       r_i1_corr ×1 + successor `| i1-`, r_i_audit1 ×2,
+       r_s_audit1 ×1, r19_vspace_b2 window, r42_2/r42_6 recount
+       +43 → 140,679). docs/ring0 recount-tail rows only (R0_14
+       §2/§3/§7, UNSAFE_INVENTORY, COMP_INVENTORY,
+       KERNEL_INVARIANTS — counts, never normative text).
+       TRACK-U-NATIVE-USERLAND.md `## U-ledger` row at END; this
+       sidecar. Read-only audited: cap/space.rs, cap/tcb.rs (the
+       charter's `kernel/src/cap/tcb.rs` does not exist — the
+       refusal lives in syscall/mod.rs; sched/tcb.rs is the TCB
+       struct), sched/mod.rs, spawn_door.rs, loader.rs residuals.
+VERDICT: DISCHARGED — every sanctioned arm landed, including the
+       ruling's conditional restore; the straddler ordering this
+       lane escalated is closed by the same arm.
+
+ARMS DISCHARGED (anchors):
+(i) conditional-restore undo — the T2 mark captures
+    `was_dying = entry.tcb.dying` before writing `dying = true`
+    (scheduler.rs:3439); all three fail-closed gates write
+    `entry.tcb.dying = was_dying || pending_exit_recorded
+    (thread_idx)` (:3499/:3509/:3519 — the pre-fix unconditional
+    `dying = false` at :3486/:3496/:3506). The invariant the
+    ruling names: once `record_pending_exit` ran
+    (syscall/mod.rs:1252 — always before the :1271 mark) the exit
+    committed and `dying` is irrevocable by any deleter's undo.
+    `pending_exit_recorded` (scheduler.rs:3827) is a read-only
+    `.iter().any()` scan — no writes under the nest, per the
+    ruling. Zero unconditional-false survivors; every `.dying`
+    write in delete_thread + the SYS_TCB_DELETE epilogue + the
+    syscall arm + the CREATE/sibling-gate callers audited — all
+    share the one function; the bringup self-test asserts
+    `!dying` post-refusal and still holds (live thread, no
+    record: was_dying=false || false → false).
+(ii) pending-record release on erase — `release_pending_exit
+     (thread_idx)` on the erase path post-lock-drop, before the
+     binding sweep (scheduler.rs after `*thread = None`; erase <
+     release < unbind sweep pinned). A kill inside the unreaped
+     Inactive window erases AND releases — no stranded
+     record/VSpace; the table can't leak → no ×8 exit refusal.
+(iii) second-deleter reproducer —
+      r_i1_corr2::m_i1_1_second_deleter_reproducer ×3 arms on a
+      split mark/rest model (struct-for-struct): Arm A —
+      exit-marked + refused kill → `dying` stays → reaper ready
+      refires; Arm B — kill in unreaped window → erase + record
+      released; Arm C — the straddler: deleter marking BEFORE
+      exit's mark (was_dying=false), refusal inside the
+      mark→block_current gap → the standing record keeps the
+      mark → ready refires. FAILS on pre-fix ordering AND on the
+      was_dying-only ordering per the pin comment.
+m-I1-1 — BIND_THREAD: `with_tcb_mut(target_idx, |tcb| (tcb.tid,
+         tcb.dying))` + `Some((tid, false)) if tid == frame.rsi`
+         inside the CAP_SPACE hold (syscall/mod.rs — the checked
+         flag and the bound object describe the same thread; the
+         flag check, identity check, and bind write are atomic).
+
+INTERLEAVINGS:
+(a) corpse strand — CLOSED in every ordering: mark-after-mark
+    restores true via was_dying; the straddler (mark-before-mark,
+    refusal in the mark→commit gap) restores true via the
+    standing record; restore before the record writes false and
+    the exit marks later — reaped in all cases.
+(b) post-capture/pre-erase bind window — CLOSED: a refused
+    delete can never restore `false` over a mark exit owns (the
+    record outlives the mark), so the in-hold refusal stays
+    armed + m-I1-1's tid re-verify.
+
+RESIDUALS RECORDED VERBATIM:
+  m-I1-2 — init/src/loader.rs:743 agent_staged_pages unchecked
+    end-page — outside this lane's file surface; the report's own
+    residual row carries it.
+  n-I1-1 — init/src/loader.rs:2788 file_off_base unchecked-but-
+    unreachable under the stage bound.
+  n-I1-2 — spawn_door.rs:522-527 + scheduler.rs:1806 +
+    spawn_pool.rs:272 three-way stale-binding fold (typed +
+    retry-legal; outcome-correct coarse label).
+  n-I1-3 — registry/src/main.rs:155-160 WRITE-only mint
+    ambient-WRITE residual (sanctioned; the class-gate is the
+    fence).
+  n-I1-4 — single-deleter reproducer class — arm grown here
+    (now ×3 arms incl. straddler).
+
+PINS: kernel/tests/r01a-host/src/r_i1_corr2.rs ×7 — was_dying
+  capture-before-mark + conditional restore ×3 gates + zero
+  unconditional-false + reader shape + reaper predicate +
+  exit-mark ordering; release-on-erase ordering + ≥2 release
+  sites; second-deleter reproducer ×3 arms + fails-pre-fix
+  comment; in-hold tid re-verify + the dying-only shape absent;
+  loader residuals verbatim; ledger row at END + predecessor
+  family; sidecar fields. Re-aims at equal strength: r_i_rev1
+  axis-1 (post-ruling anchors + counts) + its END-row pin to
+  position+successor-family, r_i1_corr + r_i_audit1 +
+  r_s_audit1 successor whitelists + `| i1-`, r19_vspace_b2
+  window widened past the grown body, r42_2 + r42_6 recount
+  140,636 → 140,679 (docs carry i1-corr2 recount rows per the
+  recount-tail convention).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → test result: ok. 3103 passed; 0 failed; 19 ignored
+      (+ 19 doctests) — 3096 held + r_i1_corr2 ×7
+  tools/check-abi-freeze.sh → PASS (exit 0) — no wire change;
+      kernel-internal + init side only.
+  cargo check kernel + init (scoped, x86_64-unknown-none) → clean.
+
+OBSERVABILITY: the M-I1-1 interleavings need ≥2 CPUs — mechanism-
+  pinned at source + modeled host-side, the same evidence class
+  the review itself used (no TCG leg exists; TCG is single-CPU).

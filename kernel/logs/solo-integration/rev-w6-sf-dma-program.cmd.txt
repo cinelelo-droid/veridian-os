@@ -1,0 +1,58 @@
+BASE: origin/wave1/integration @ 9f4d61ee-era; feat head 7d0fbf31 (PR #77)
+BRANCH: rev/w6-sf-dma-program
+LANE: hostile review of w6-sf-dma-program (feat head 7d0fbf31, PR #77 -> wave1/integration); read-only on production + lane files; artifacts: docs/reviews/REVIEW_W6_SF_DMA_PROGRAM.md, kernel/tests/r01a-host/src/r_rev_w6_sf_dma_program.rs (+pub mod END decl, sorted MODS/ROWS), this TRACK-U END row (census 493->494), this sidecar.
+VERDICT: REVISE — 0c/2M/0m/2n
+FINDINGS:
+  F-W6DP-REV-1 (M): sharedframe_dma_program's install sweep consults `self.frame_object(install.frame.id)` (space.rs:8165) — id-only, against SharedInstall.frame's documented generation-exact contract (space.rs:434-437) and the slot_matches_handle(CapType::Frame, m.frame) convention on the sibling consults (8474, 8696/8708). Reachable: bound-window map -> SYS_DMA_UNMAP claim row -> frame free -> slot recycle -> program plants iova=gpa -> NEW frame's phys_base (wrong-hpa grant; target carries no dma_ref_count). Pin: defect_M_w6dp_rev1_sweep_generation_blind (expected-red).
+  F-W6DP-REV-2 (M): SYS_SHAREDFRAME_PROTECT rewrites only FrameMapping.map_flags + SharedInstall.map_flags (update_shared_install_flags 8867-8905) — the paired DmaMapping.perms (planted at map commit 7650-7654) and its SLPT twin keep the planted R|W across an RO demote; device retains write on a guest-read-only page. Unnamed in A-D1-8's residual list. Pin: defect_M_w6dp_rev2_protect_skips_dma_perms (expected-red; refusal arm also honest).
+  F-W6DP-REV-3 (n): drop_shared_dma_record comment (space.rs:8822-8824) claims "the domain's own free dropped the hardware domain whole" — free_dma_domain (13371-13447) drops cap-side rows + object only, no iommu/manager call; the domain record + SLPT rows persist dormant on the dead DID (inert — DID never reissued — but mechanism claim false). Pin: defect_n_w6dp_rev3_domain_free_overclaim (expected-red).
+  F-W6DP-REV-4 (n): cfg(test) arm (8229-8326) blind-counts installed().iter().flatten().count() — production's sweep skips dead-backed installs; stale install -> model N+1 vs production N (out-count divergence only). Pin: defect_n_w6dp_rev4_test_arm_blind_count (expected-red).
+SCOPE (hunt items, all re-derived at source + re-executed where model-reachable):
+  gate ordering: cap-shape -> binding -> domain liveness/lifecycle -> DID stamp -> device selector -> assignment -> authority -> plants -> context program -> window stamp; every refusal precedes the first mutation — fail-closed.
+  generation-exactness: sf cap cap_names_live_object; bound domain slot_matches_handle on the recorded handle; device entries index-immortal (active=false in place, never recycled) -> index-keyed with_entry consult sound. EXCEPT the install sweep — F-1.
+  iova->hpa perms at plant: the LIVE install.map_flags word at both plant sites (8174-8178, 7670-7724) — pre-program demotion plants R-only. Post-program demotion never reaches the pair — F-2.
+  bound-authority extension: authorize-domain-iova-span containment + add_range overlap/partial-cover refusal; a window extends only the domain it is bound to — no creep.
+  in-hold drains: every claim-row removal drains the twin — dma_domain_unmap (5036-5047), drop_shared_dma_record (8840-8857), map-commit unwinds (7698, 7758-7770); unmap_iova drain-by-record, no assignment gate (F-IOMMU-1-13). Domain free leaves dormant twins — F-3 documents the overclaim.
+  live-install sweep: leaf_pages*4096 through map_domain_range's 4KiB walk — full span, 4K/2MiB/1GiB alike.
+  programmed-count honesty: Ok|AlreadyMapped only; idempotent re-run verified in-model.
+  mid-door residual: post-plant attach failure -> planted rows + unstamped window -> installs refuse until re-run — consistent, fail-closed, named honestly.
+  cfg(test) arm: gates mirror production verbatim modulo honestly-excluded hardware legs; blind count diverges — F-4.
+  census: freeze_manifest.py regen byte-identical (arms=83, members=85, row-84 + amendment present); freeze-doc 94 SYS_* names / 85 rows; TRACK-U | rows 493 at lane head (494 after this END row); kernel/src recount 154_128 — matches lib.rs cell.
+GATES:
+  host suite at rev head: 7250 passed / 76 failed / 19 ignored.
+    Of 76 failures: 4 mine (the defect_{M,n}_w6dp_rev* expected-red pins — red until corr/w6-sf-dma-program), 72 prior-lane census/bookkeeping cells drifted +1 by this review's TRACK-U END row (| rows 493->494) and lib.rs END decl — the standard review-lane census drift, integrator-owned per convention, not re-aimed. Baseline at feat head was 7317/0/19; every w6 behavioral pin (program_counts_installs_and_stamps_window, program_refusal_shapes, programmed_window_install_plants_claim_row, rebind_clears_program_proof, unmap_drains_claim_row_on_programmed_window, mechanism_source_shapes, census_cells_and_bookkeeping — the last modulo its own census cell) is green.
+    Note: my two lock-holding defect pins run their bodies under catch_unwind and drop TEST_LOCK normally before resuming the panic — an expected-red panic would otherwise poison the model lock and cascade to every later lock-holder (observed as 153 failures on the first run; the fix removes the artifact — the remaining set is honest drift only).
+  bash tools/check-abi-freeze.sh: PASS (bound proof @ 3340e4aded46; regen provenance @ 7d0fbf3102bf; frozen surface identical to committed manifest).
+  cargo check -p veridian-kernel --target x86_64-unknown-none: Finished clean (545 preexisting warnings).
+  cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program,virtio,r02b-i1-logical-topology: Finished clean (22.01s; 408 preexisting warnings) — production door leg compiles under the feature triad.
+  CI: billing-blocked; local gates only.
+--- verbatim tails ---
+$ RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_rev_w6_sf_dma_program
+test result: FAILED. 5 passed; 4 failed; 0 ignored; 0 measured; 7336 filtered out
+  failures: r_rev_w6_sf_dma_program::tests::defect_M_w6dp_rev1_sweep_generation_blind
+            r_rev_w6_sf_dma_program::tests::defect_M_w6dp_rev2_protect_skips_dma_perms
+            r_rev_w6_sf_dma_program::tests::defect_n_w6dp_rev3_domain_free_overclaim
+            r_rev_w6_sf_dma_program::tests::defect_n_w6dp_rev4_test_arm_blind_count
+            (all four expected-red defect pins — red until corr/w6-sf-dma-program;
+             rev2 demonstrates the live divergence in-model: claim row kept
+             Some(3)=R|W across the RO demote; rev4: model counts Ok(1) where
+             production's sweep counts Ok(0))
+
+$ (full suite) cargo test --lib
+test result: FAILED. 7250 passed; 76 failed; 19 ignored; 0 measured; 0 filtered out
+  (of 76 failures: 4 my defect pins; 72 prior-lane census/bookkeeping cells — TRACK-U
+   | rows 494 vs pinned 493 + lib.rs END/MODS/ROWS cells drifted by this review's
+   artifacts — integrator-owned expected-red, not re-aimed)
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3340e4aded46) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit 3340e4aded46
+PASS (regen provenance @ 7d0fbf3102bf) (amendment-backed drift): 12 drifted row(s) covered by 2 new marker(s)
+PASS: all 1 manifest-touching transition(s) since latest gated manifest commit 3340e4aded46 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.08s
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program,virtio,r02b-i1-logical-topology
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.01s

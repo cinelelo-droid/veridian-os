@@ -1,0 +1,13 @@
+timestamp_start=2026-09-20T15:50:45+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+init_features=
+smp=1
+timeout_s=120
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu qemu64,+svm,+npt, q35 — SVM+NP advertised, nrip-save absent per DQ-29-1)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 15:50:45 up  1:18,  0 users,  load average: 0.81, 0.39, 0.26
+command=qemu-system-x86_64 -accel tcg -cpu qemu64,+svm,+npt -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/home/ubuntu/repos/veridian-os/kernel/logs/r30-2/run3/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/home/ubuntu/repos/veridian-os/kernel/logs/r30-2/run3/ovmf/OVMF_VARS-r30-2.fd -display none
+note=TCG emulated-evidence for 30.2: PASS-by-refusal for VCPU_RUN (P29-R5) + the A-30-2 SYS_GMEM_MAP_RANGE bulk-map chain (window cnode -> one interval -> overlap refusal + unmap splits) + the SYS_VCPU_REGS door chain; achieved window size bounded by the 4 MiB domain untyped (DQ-30-6 honesty row) — K legs K-pending (AMD nested-KVM box, user-owned)

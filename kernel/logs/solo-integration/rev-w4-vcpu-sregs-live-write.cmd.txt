@@ -1,0 +1,264 @@
+TIMESTAMP: 2026-09-29 UTC
+BASE: bc431d4d (feat/w4-vcpu-sregs-live-write tip; stacked on
+      f032cb11 = wave1/integration tip carrying the w3 merge set)
+BRANCH: rev/w4-vcpu-sregs-live-write
+VERDICT: REVISE — 0c/0M/0m/3n. The SYS_VCPU_SREGS live-write claim
+         ("verified-complete" — the mechanism was already end-to-end;
+         the lane's deliverable was the missing K-class evidence leg)
+         re-derived first-hand on this host: door→staged-image→dirty→
+         resume-apply→post-exit-sync path verified line-by-line; the
+         parked-window shape proven at the latch semantics
+         (VcpuRunState = {Parked, Entered} only; Entered written at
+         vm.rs:1470 and Parked restored at :1586 on every return path
+         inside the latch guard; the door's blocking lock() can only
+         observe Parked — VcpuNotParked is an unreachable typed
+         backstop); kick-consume non-dispatch verified at source
+         (generic kick_pending.swap before entered_backend=true →
+         Ok(VmExit::Kick)) and in serial; the QEMU/KVM nested-VMX leg
+         re-executed on this host — CHAIN_EXEC 69/69 markers in order,
+         `1 door fields applied` at the post-kick vmresume, shifted
+         zeros-tail fault `EPT_VIOLATION p0=0xc000`; committed serial
+         sha256 recomputes (3df2aa3a…); zero production bytes (9-file
+         diff). Findings: evidence/doc accuracy nits only —
+         F-1 the committed serial's `vcpu paused (never-entered)`
+         marker is false on this leg (6 named exits + teardown
+         `ever_entered=true`; stale TCG-posture label baked into the
+         new CHAIN_EXEC gate); F-2 doc honest bound says "the SVM
+         VMCB arm shares the staged-image contract" — SVM has no
+         staged image (`VcpuBackendState::Svm { vmcb, .. }` carries
+         no `sregs`; the door write lands directly on the VMCB save
+         area — live by construction); F-3 the impl's TRACK-U row
+         says "the bit survives mid-flight kicks" — the leg's kicks
+         were parked-latched (generic-entry consume); "mid-flight"
+         is the defined in-flight term (vm.rs: consumed at the
+         backend's own consume point — those runs dispatch and apply
+         first); true under either reading, loose term in the
+         ledger.
+SCOPE: docs/reviews/REVIEW_W4_VCPU_SREGS_LIVE_WRITE.md, pins
+       kernel/tests/r01a-host/src/r_rev_w4_vcpu_sregs_live_write.rs,
+       lib.rs END decl + sorted MODS/ROWS, TRACK-U END row
+       (475->476), this sidecar. Read-only on production files and
+       the lane's own files.
+
+ENV PROBE:
+  host test harness: R01A_HOST_REPO_ROOT=$HOME/worktrees/
+  rev-w4-sregs-live (this lane's worktree — $HOME/repos/veridian-os
+  is a separate wave1/integration checkout that does not contain
+  this branch), RUST_MIN_STACK=16777216, run from /tmp per
+  convention.
+  KVM: /dev/kvm was root:kvm 0660 — `sudo -n chmod 0666 /dev/kvm`
+  (the identical workaround the lane's sidecar records for its
+  host); kvm_intel nested=Y; qemu-system-x86_64 6.2.0;
+  host CPU Xeon Platinum 8559C (evidence host was 8375C — per-run
+  hardware recorded verbatim in run sidecars).
+  24 cores. rustc 1.100.0-nightly (nightly-2026-09-02).
+  Runner: tools/run-w4-sregs-live-write.sh (tracked, this lane).
+
+INDEPENDENT RE-VERIFICATION:
+  1. Host suite at feat head + review files: 7111 passed / 55
+     failed / 19 ignored — the 55 are: 51 batched lane-head
+     census-drift class (`left: 476 right: 47x` — convention, not
+     re-aimed) + the impl pin's own `rows=475` census drifting +1
+     under this row + this lane's 3 expected-red defect pins.
+     (The feat-head baseline run was 7104/51/19 — identical to the
+     lane sidecar's tail.)
+  2. QEMU/KVM leg re-executed: `tools/run-w4-sregs-live-write.sh`
+     under -accel kvm, `-cpu Icelake-Server-v5,+invtsc,+vmx`,
+     run-root ~/w4rev-run — CHAIN_EXEC consumed all 69 markers in
+     order, marker_misses=0, panic gate clean, PASS. Evidence-leg
+     tail (verbatim from this host's run, serial
+     ~/w4rev-run/logs/w4-sregs-live-write.log):
+
+       [vmm_smoke] vcpu_run[5] exit=HALT p0=0x0 p1=0x0
+       [vmm_smoke] guest exit matrix observed (K-class)
+       [vmm_smoke] door-authored ds.base shifted paging-violation gpa to 0x6000
+       [vmm_smoke] vcpu_sregs post ds.base=0x4000
+       [vmm_smoke] vcpu_sregs post cs.ar=0x9b
+       [vmm_smoke] vcpu_sregs post cr0=0x20
+       [vmm_smoke] vcpu_sregs post ldtr.ar=0x10000
+       [vmm_smoke] vcpu_sregs mid-run ds.base write 0x4000->0xc000
+       ... (7b vcpu_regs host-gated refusals, inject leg)
+       [vmm_smoke] vcpu paused (never-entered)        <-- F-1: false on
+       [vmm_smoke] vcpu_pause refused on non-vcpu VM_DENIED   this leg
+       [vmm_smoke] vcpu_kick accepted
+       [vmm_smoke] kicked run reports KICK (class 16)
+       [vmm_smoke] double vcpu_kick coalesced
+       [vmm_smoke] latched kick reports KICK once
+       [HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+       [HYP] VMCS controls ok: pin=0x16, proc=0x852061f2, secondary=0x82, exit=0x36ffb, entry=0x11fb
+       [HYP] vmcs guest sregs: 1 door fields applied
+       [HYP] VM-entry vmresume phys=0xd02c000
+       [HYP] VM-exit reason=0x30 qual=0x183 rip=0x2b -> stop
+       [HYP] VM-entry returned status=0x0
+       [vmm_smoke] post-kick run exit EPT_VIOLATION p0=0xc000
+       [vmm_smoke] mid-run ds.base write shifted next-entry fault gpa to 0xc000
+       ... (refusal legs, unmaps, revoke)
+       [TEARDOWN] vCPU 1 freed ever_entered=true
+       [TEARDOWN] Vm 1 freed run_cpu_mask=0x1
+       [TEARDOWN] GuestMemory 1 flush_cpu_mask=0x1
+       [TEARDOWN] GuestMemory 1 quarantined: VMX EPT flush (INVEPT) is host-gated in A4
+       [A3] process exit: thread 7 exiting
+       qemu-system-x86_64: terminating on signal 15 from pid 15086 (timeout)
+
+     Diff vs the committed serial
+     (kernel/logs/w4-vcpu-sregs-live-write/w4-sregs-live-write.log)
+     is exactly three lines: `[SMP] LAPIC Timer calibrated:`
+     constant (625772 vs 624716 — hardware jitter), the
+     `[vmm_smoke] alive tid=` / `[init] File 'pm.elf' not found`
+     interleave order, and the timeout pid — no content drift.
+     Committed log sha256 recomputed:
+     3df2aa3a387c67b583da32df14d4a85117fe4f60bbee045727893e24c6ef6c11
+     — matches the lane's recorded value.
+  3. Source-path re-derivation (line-anchored):
+       cap/space.rs:8631 vcpu_sregs — CSpace-root gate
+         (slot_matches_handle CNode) → Vcpu cap + WRITE →
+         require_valid_cdt → blocking latch.lock() → dying →
+         `run_state != Parked` → VcpuNotParked →
+         VcpuObject::sregs(vcpu_ptr, op, sreg_id, value).
+       vm.rs:3120 sreg_write — Vmx arm `vmcs.sregs.set`; Svm arm
+         `vmcb.sreg_write` (no staged image — F-2 ground truth);
+         ModelOnly stages with no backend apply.
+       vm.rs:2763 VcpuSregImage::set → `dirty |= 1 << idx`;
+         `sync` writes fields only; `clear_dirty` zeroes.
+       vmx.rs:1840 SREG_VMCS_FIELDS — 40 VMCS_GUEST_* entries,
+         zero VMCS_HOST_ (recounted); :1903 sreg_effective CR0/CR4
+         clamp windows, all others verbatim; :1995
+         apply_sregs_to_vmcs dirty-only + clear_dirty after loop +
+         count return; :2018 sync_sregs_from_vmcs 40-field fold.
+       vmxrun.rs:143 first_entry = vmcs_clear || !ever_entered;
+         first arm = configure_vmcs_guest_state + "(first-entry
+         image)" marker; else arm = apply + marker only when
+         applied > 0; post-exit mark_vmcs_launched :218 → sync :221
+         → advance_guest_rip :236 → kick consume :242.
+       vm.rs:1470 Entered / :1586 Parked — the in-flight span is
+         inside the latch; generic kick consume :1477 returns
+         Ok(VmExit::Kick) before entered_backend=true (:1479).
+       Blob disasm (vmm_smoke/payload/blob.bin): 0x27
+         `mov ax,[0x2000]`→EPT@0x6000; 0x2a `hlt`→advance to 0x2b;
+         0x2b+ zeros tail `add [bx+si],al`, bx=si=0 → fault gpa =
+         ds.base exactly. Counterfactual: absent the write the
+         post-kick fault would be gpa 0x4000 (first-entry image).
+  4. Zero-production-bytes diff re-run: 9 files — lane doc, TRACK-U
+     row, pin file, lib.rs ×3, runner, committed serial + run
+     sidecar; kernel/src, shared/src, init/src, bootloader/src
+     untouched.
+  5. TRACK-U census recounted: parent f032cb11 = 474 `| ` rows;
+     feat head = 475 (impl row — the brief's "477+1" figure
+     miscounted); this lane's row makes 476.
+  6. ABI surface: SYS_VCPU_SREGS=72 (shared/syscall_abi.rs:354,
+     kernel/syscall/abi.rs:182), dispatch at syscall/mod.rs:6661 →
+     space.vcpu_sregs(root, cptr, op, sreg_id, value); wire ids
+     19–58 (VCPU_REG_END=19, VCPU_SREG_END=59).
+
+FINDINGS (full detail in docs/reviews/REVIEW_W4_VCPU_SREGS_LIVE_WRITE.md):
+  F-W4VSL-REV-1 (n): committed serial + new CHAIN_EXEC gate carry
+    `[vmm_smoke] vcpu paused (never-entered)` on vcpu_cptr — false on
+    this leg (six named exits + teardown `ever_entered=true`);
+    stale TCG-posture label from the 30.6 leg, institutionalized by
+    the new ordered gate; serial committed unannotated.
+    FIX: posture-neutral/honest carrier marker + chain + serial note.
+    Expected-red pin: defect_n_w4vsl_rev1_never_entered_label_stale.
+  F-W4VSL-REV-2 (n): doc honest bound "the SVM VMCB arm shares the
+    staged-image contract" — SVM has no staged image (VcpuBackendState::
+    Svm { vmcb, .. } carries no sregs; sreg_write lands directly on the
+    VMCB save area — live by construction, no dirty bitmap/apply).
+    The staged-image contract is the VMX mechanism.
+    FIX: name SVM's direct-VMCB-write shape.
+    Expected-red pin: defect_n_w4vsl_rev2_svm_staged_image_overclaim.
+  F-W4VSL-REV-3 (n): impl TRACK-U row "the bit survives mid-flight
+    kicks" — the leg's kicks were parked-latched (consumed at generic
+    entry); "mid-flight" is the defined in-flight term (vm.rs:1474-75:
+    "a kick latched mid-flight is instead consumed at the backend's
+    own consume point" — the exit fold, AFTER the apply). True under
+    either reading but mislabels the latch posture in the ledger.
+    FIX: "parked-latched kicks".
+    Expected-red pin: defect_n_w4vsl_rev3_midflight_kicks_loose_term.
+
+GATES:
+  - host suite (this branch, against the worktree):
+      cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=$HOME/worktrees/rev-w4-sregs-live \
+        cargo test --manifest-path \
+        $HOME/worktrees/rev-w4-sregs-live/kernel/tests/r01a-host/Cargo.toml --lib
+      -> see tail below; expected-red class documented:
+         * this lane's 3 defect pins red until a corr lane;
+         * lane-head census-class drift: every prior lane's
+           `rows,47x` / END census pins drift +1 (TRACK-U 475->476,
+           MODS/ROWS/decl admitted) — documented convention: review
+           lanes do not re-aim other files' cells;
+         * all other pins green; this lane's 8 non-defect pins green.
+  - bash tools/check-abi-freeze.sh -> see FREEZE TAIL below.
+  - cargo check -p veridian-kernel --target x86_64-unknown-none ->
+    see CARGO CHECK TAIL below.
+
+SUITE TAIL (final run, this branch @ review head):
+        r_corr_w3_sharedframe_dma_bind::tests::evidence_and_bookkeeping
+        r_corr_w3_sharedframe_protect::tests::evidence_and_bookkeeping
+        r_echo_bounds::tests::lane_bookkeeping_and_evidence_limits
+        r_echo_envp_argc0::tests::lane_bookkeeping_and_evidence_limits
+        r_echo_readback_r1::tests::lane_bookkeeping_and_evidence_limits
+        r_rev2_corr_echo_gate_defaults::tests::evidence_and_bookkeeping
+        r_rev_echo_gate_chain::tests::evidence_and_bookkeeping
+        r_rev_probe_death_siblings::tests::reaim_census
+        r_rev_registry_2_r1::tests::sound_audit_pins_sharp_census_held
+        r_rev_tcg_echo_readback_1::tests::evidence_and_bookkeeping
+        r_rev_ts2_r3::tests::sound_census_cells_and_reaim_marks
+        r_rev_user_elf_args::tests::census_cells_at_post_review_truth
+        r_rev_vfs_reap::tests::sound_defect_pins_sharp_census_held
+        r_rev_w1_dma_unmap_tcg::tests::review_evidence_and_bookkeeping
+        r_rev_w1_linux_guest_kvm::tests::evidence_and_bookkeeping
+        r_rev_w1_vmx_exec_kvm::tests::evidence_and_bookkeeping
+        r_rev_w2_choreo_pool_headroom::tests::rev_lane_bookkeeping
+        r_rev_w2_i3b_kvm_intel::tests::review_bookkeeping
+        r_rev_w2_sharedframe_d1::tests::evidence_and_bookkeeping
+        r_rev_w2_vcpu_sregs_72::tests::evidence_and_bookkeeping
+        r_rev_w3_linux_guest_r2::tests::review_bookkeeping
+        r_rev_w3_sharedframe_2mib::tests::evidence_and_bookkeeping
+        r_rev_w3_sharedframe_2mib::tests::tracker_census
+        r_rev_w3_sharedframe_dma_bind::tests::evidence_and_bookkeeping
+        r_rev_w3_sharedframe_protect::tests::tracker_census_and_ledger_row
+        r_rev_w4_vcpu_sregs_live_write::tests::defect_n_w4vsl_rev1_never_entered_label_stale
+        r_rev_w4_vcpu_sregs_live_write::tests::defect_n_w4vsl_rev2_svm_staged_image_overclaim
+        r_rev_w4_vcpu_sregs_live_write::tests::defect_n_w4vsl_rev3_midflight_kicks_loose_term
+        r_w1_dma_unmap_tcg::tests::evidence_and_bookkeeping
+        r_w1_linux_guest_kvm::tests::evidence_and_bookkeeping
+        r_w1_reclaim_thread::tests::evidence_and_bookkeeping
+        r_w1_vmx_exec_kvm::tests::evidence_and_bookkeeping
+        r_w2_choreo_pool_headroom::tests::lane_bookkeeping
+        r_w2_i3b_kvm_intel::tests::evidence_and_bookkeeping
+        r_w2_sharedframe_d1::tests::tracker_census
+        r_w2_vcpu_sregs_72::tests::evidence_and_bookkeeping
+        r_w3_linux_guest_r2::tests::evidence_and_bookkeeping
+        r_w3_sharedframe_2mib::tests::tracker_census
+        r_w3_sharedframe_dma_bind::tests::tracker_census
+        r_w3_sharedframe_protect::tests::tracker_census
+        r_w4_vcpu_sregs_live_write::tests::evidence_and_bookkeeping
+    
+    test result: FAILED. 7111 passed; 55 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.05s
+    
+    error: test failed, to rerun pass `--lib`
+
+FREEZE TAIL:
+    PASS (bound proof @ 255f702b66f4) (amendment-backed drift): 13 drifted row(s) covered by 3 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 255f702b66f4 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+CARGO CHECK TAIL:
+        |
+    127 | impl DmaDomainObject {
+        | -------------------- methods in this implementation
+    ...
+    163 |     pub const fn broker_token(&self) -> DmaDomainToken {
+        |                  ^^^^^^^^^^^^
+    ...
+    181 |     pub fn bind_iommu_did(&mut self, did: u16) -> Result<(), DmaDomainError> {
+        |            ^^^^^^^^^^^^^^
+    
+    For more information about this error, try `rustc --explain E0133`.
+    warning: `veridian-kernel` (bin "veridian-kernel") generated 543 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 43 suggestions)
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+    warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+    note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+NOTE: GitHub Actions CI is org-billing-blocked (fails ~3-14s with
+zero steps on every branch) — local gates only, per lane convention.

@@ -1,0 +1,189 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001H[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader\src\main.rs@064: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader\src\main.rs@067: [BOOT] Loading kernel...
+[ INFO]: bootloader\src\main.rs@070: [BOOT] Kernel loaded: 8484744 bytes
+[ INFO]: bootloader\src\main.rs@077: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader\src\main.rs@082: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader\src\main.rs@092: [BOOT] Loading initrd...
+[ INFO]: bootloader\src\main.rs@103: [BOOT] Initrd loaded: 4866680 bytes at phys 0x1cc21000
+[ INFO]: bootloader\src\main.rs@112: [BOOT] Loading initramfs...
+[ INFO]: bootloader\src\main.rs@123: [BOOT] Initramfs loaded: 15580160 bytes at phys 0x1ac80000
+[ INFO]: bootloader\src\main.rs@138: [BOOT] ACPI RSDP found at 0x1fe63000
+[ INFO]: bootloader\src\main.rs@148: [BOOT] Kernel stack: 0x1bc45000-0x1bd45000
+[ INFO]: bootloader\src\main.rs@152: [BOOT] Setting up page tables...
+[ INFO]: bootloader\src\main.rs@155: [BOOT] PML4 at 0x1de0c000
+[ INFO]: bootloader\src\main.rs@191: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader\src\main.rs@209: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 93 entries
+[KERN] Total usable RAM: 413 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d57
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0x1de0c000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x2a5b000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x812000
+[PMM init] region: 0x813000 - 0x814000
+[PMM init] region: 0x1780000 - 0x1ac80000
+[PMM init] region: 0x1bb7c000 - 0x1bc45000
+[PMM init] region: 0x1ddbd000 - 0x1dde2000
+[PMM] reservation self-test passed (17 ranges)
+[KERN] PMM: 99346 frames available (388 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] F-20-10: double-free detector live (122081 frames, 15264 bytes bitmap)
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 99346 frames (388 MiB)
+[PMM]   Free:  99334 frames (388 MiB)
+[PMM]   Used:  12 frames (48 KiB)
+[PMM]   Color 0 Order 1: 1 blocks × 8 KiB = 8 KiB
+[PMM]   Color 0 Order 2: 1 blocks × 16 KiB = 16 KiB
+[PMM]   Color 0 Order 5: 2 blocks × 128 KiB = 256 KiB
+[PMM]   Color 0 Order 6: 1 blocks × 256 KiB = 256 KiB
+[PMM]   Color 0 Order 7: 3 blocks × 512 KiB = 1536 KiB
+[PMM]   Color 0 Order 8: 2 blocks × 1024 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 96 blocks × 4096 KiB = 393216 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0x2a60000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[TLB] map shootdown failed (TimedOut { id: 0, target_mask: 0, acknowledged_mask: 0 }); PTE rolled back
+[F209] map shootdown rollback: PASS err + PTE-clear + remap-ok
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0x1bc42000
+[CAP] Initializing capability system...
+[CAP] CDT initialized (2048 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 630843 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3B] no topology source in build profile; BSP-only (fixed AP list removed)
+[KERN] Interrupts enabled (STI)
+[KERN] System call interface (syscall/sysret) configured
+[CAP] Running self-tests...
+[CAP]   ✓ CNode: insert/lookup/remove OK (16 slots)
+[CAP]   ✓ Rights enforcement: mint + mask OK
+[CAP]   ✓ CDT: delegation chain + cascade revocation OK
+[CAP]   ✓ Untyped: retype + watermark + reset OK
+[CAP] All self-tests passed ✓
+[SCHED] Running self-tests...
+[SCHED]   ✓ TCB creation + kernel configure OK
+[SCHED]   ✓ SchedContext budget/period OK
+[SCHED]   ✓ alloc_slot 8 sequential claims are distinct and in bounds
+[A055] delete switch-out refusal: PASS refused unpoisoned cleaned
+[F201] stale timer event: PASS no-ghost + real-timeout-unchanged
+[F208] commit-window recheck: PASS expired-refused + timeout-cleared
+[C1-1] deposit+commit atomicity: PASS happy + expired-refused + deposit-fail
+[SCHED] All self-tests passed ✓
+[B011] usercopy recovery window: PASS (outside no-redirect, inside redirect, half-open, disarmed)
+[DEBUG USERCOPY] Translation failed for page 0x400000008000 in PML4 0x1de0c000
+[T6] DMA window validation: PASS (non-contiguous rejected, contiguous accepted, unmapped/alignment rejected)
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SCHED] Created managed user thread "ioport-recompute-test" idx=12, stack_top=0xffffffff809b8000
+[T8b] IoPort revocation recompute: PASS (cap->range, revoke->empty)
+[SOLO] deferred proofs (T6, T8b, usercopy hygiene): PASS
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SYSCALL] SYS_CNODE_COPY: source capability missing GRANT right
+[SYSCALL] CSpace dispatcher self-test passed
+[IPC] Running self-tests...
+[IPC]   ✓ Send→Receive rendezvous: word=0xdeadbeef, badge=0x42
+[IPC]   ✓ Receive→Send rendezvous: word=0xcafebabe, badge=0x99
+[IPC] Queue cleanup prevents stale TCB slot wakeups
+[IPC] All self-tests passed ✓
+[VMM] Created new VSpace: PML4 at 0x2a63000, kernel entries copied from 0x1de0c000
+[A1] vspace destroy: PASS leaves=8 tables=7 free_before=83964 free_after=83964
+[A2] cspace destroy: PASS cnodes=1 untypeds=1 frames=1 phys_freed=4194304 pmm_before=83964 pmm_after=83964
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[KERN] Found initrd at phys 0x1cc21000 (4866680 bytes)
+[KERN] Found initramfs at phys 0x1ac80000 (15580160 bytes)
+[LOADER] Spawning new user process...
+[ELF] Loading segment: VAddr 0x400000 - 0x507516 (264 pages) flags: P|U
+[ELF] Loading segment: VAddr 0x508000 - 0x52f338 (40 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x52f338 - 0x52f558 (1 pages) flags: P|W|U|NX
+[LOADER] Telemetry page mapped at virtual 0x7fffff000000
+[LOADER] User stack allocated at 0x700000000000
+[LOADER] User stack allocated at 0x700000010000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (15580160 bytes)
+[LOADER] User entry point: 0x415e60
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x87000
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff808b8000
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff808d8000
+[LOADER] Process spawned and scheduled
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[TIMER DEBUG] cpu=0 tick=2
+[init-rx] receiver online
+[TIMER DEBUG] cpu=0 tick=3
+[init-tx] bootstrap IPC endpoint ready
+[init] Initramfs loaded successfully at ring 3!
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[loader] Spawning agent...
+[VMM] Created new VSpace: PML4 at 0x1ac53000, kernel entries copied from 0x2a63000
+[init-rx] bootstrap IPC endpoint ready
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff808f8000
+[loader] LLM Agent spawned successfully!
+[init] Found and spawning 'llm_agent.elf'...
+[loader] Spawning agent...
+[VMM] Created new VSpace: PML4 at 0x1ac5b000, kernel entries copied from 0x2a63000
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80918000
+[loader] LLM Agent spawned successfully!
+[init] Found and spawning 'vision_agent.elf'...
+[loader] Spawning agent...
+[VMM] Created new VSpace: PML4 at 0x1ac66000, kernel entries copied from 0x2a63000
+[llm_agent] Booting...
+[SYSCALL] SYS_VSPACE_MAP_ANON: feature disabled
+[llm_agent] Failed to allocate heap!
+[registry] Received IPC! op=OP_REGISTER
+[llm_agent] Registered with Naming Server successfully.
+[SCHED] Created managed user thread "tcb-child" idx=12, stack_top=0xffffffff809b8000
+[loader] LLM Agent spawned successfully!
+[SYSCALL] SYS_TCB_SUSPEND: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_START: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_CONFIGURE: cannot configure running thread
+[SYSCALL] SYS_TCB_START: thread is already started/active
+[SCHED] Created managed user thread "tcb-child" idx=13, stack_top=0xffffffff809d8000
+[SYSCALL] SYS_TCB_CREATE: TCB object already bound to a thread
+[SYSCALL] SYS_TCB_START: thread has not been configured
+[SYSCALL] SYS_TCB_DELETE: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_RESUME: thread is not suspended
+[SYSCALL] SYS_FRAME_PROTECT: W^X policy forbids WRITE+EXEC mappings
+[vision_agent] Booting...
+[SYSCALL] SYS_VSPACE_MAP_ANON: feature disabled
+[vision_agent] Failed to allocate heap!
