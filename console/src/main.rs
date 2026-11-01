@@ -85,6 +85,10 @@ mod compositor;
 mod shadow;
 mod vibrancy;
 mod aqua;
+mod motion;
+#[allow(dead_code)] // AQ11 model; native Mission Control hookup pending (needs the VRAM arena).
+mod mission;
+mod aqua_motion;
 mod components;
 mod controls;
 mod desktop;

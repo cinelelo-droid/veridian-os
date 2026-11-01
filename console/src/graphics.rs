@@ -684,6 +684,7 @@ fn aqua_area(workspace: &crate::workspace::Workspace, desktop: &Desktop, area: c
         aqua::place(layout, workspace.session.visible.is_some(), active);
     }
     let mut strip = aqua::AquaPixels::strip(area);
+    let motion = crate::aqua_motion::frame();
     if aqua::window_visible() {
         if workspace.session.visible == Some(crate::actions::App::Terminal) {
             crate::components::scene(&mut strip, theme, layout);
@@ -695,9 +696,17 @@ fn aqua_area(workspace: &crate::workspace::Workspace, desktop: &Desktop, area: c
             paint_scene(workspace, desktop, &mut aqua::AquaPixels::surface(clip));
         }
         // SAFETY: provider only, after init.
-        unsafe { aqua::compose(area) };
+        match motion {
+            Some(f) => unsafe { aqua::compose_motion(area, &f) },
+            None => unsafe { aqua::compose(area) },
+        }
     } else {
         paint_scene(workspace, desktop, &mut strip);
+        // AQ10: a closing / minimising window leaves through its last surface.
+        if let Some(f) = motion {
+            // SAFETY: provider only, after init.
+            unsafe { aqua::compose_motion(area, &f) };
+        }
     }
     paint_overlays(workspace, desktop, &mut strip);
     // SAFETY: the visible raster is the mapped frame 1.
@@ -737,6 +746,15 @@ pub fn compose_step() {
                 APPLIED_ACCESS=workspace.preferences.access;
                 APPLIED_THEME = requested;
                 (&mut *(&raw mut DAMAGE)).full();
+            }
+            if (*(&raw const crate::aqua::STATE)).ready {
+                // AQ10: window transitions ride the compositor arena.
+                let damage = &mut *(&raw mut DAMAGE);
+                if crate::aqua_motion::observe(&workspace.session, damage) {
+                    let window = workspace.session.layout().window;
+                    paint_scene(workspace, desktop, &mut crate::aqua::AquaPixels::surface(window));
+                }
+                crate::aqua_motion::advance(damage);
             }
             let damage = &mut *(&raw mut DAMAGE);
             if let Some(area) = damage.take() {

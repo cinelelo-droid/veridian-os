@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aqua (AQ01..AQ04) host gate: compile the real console render modules with
+"""Aqua (AQ01..AQ04, AQ10, AQ11) host gate: compile the real console render modules with
 their golden fixtures and run them on the host.
 
 The modules are integer-only no_std code; here they are pulled in with
@@ -13,8 +13,8 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ['vector', 'compositor', 'shadow', 'vibrancy']
-FIXTURES = ['aq01_vector', 'aq02_compositor', 'aq03_shadow', 'aq04_vibrancy']
+MODULES = ['vector', 'compositor', 'shadow', 'vibrancy', 'motion', 'mission']
+FIXTURES = ['aq01_vector', 'aq02_compositor', 'aq03_shadow', 'aq04_vibrancy', 'aq10_motion', 'aq11_mission']
 
 
 def main():

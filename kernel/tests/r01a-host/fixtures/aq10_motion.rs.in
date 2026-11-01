@@ -1,0 +1,249 @@
+#[cfg(test)]
+mod aq10_motion {
+    use crate::compositor::{Compositor, Layer};
+    use crate::motion::*;
+    use crate::vector::{IRect, Path, Raster};
+
+    fn f(v: f64) -> i32 {
+        (v * 65536.0).round() as i32
+    }
+
+    /// Reference CSS cubic-bezier in f64 (bisection).
+    fn css(x1: f64, y1: f64, x2: f64, y2: f64, t: f64) -> f64 {
+        let b = |p1: f64, p2: f64, s: f64| 3.0 * (1.0 - s).powi(2) * s * p1 + 3.0 * (1.0 - s) * s * s * p2 + s.powi(3);
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..60 {
+            let m = (lo + hi) / 2.0;
+            if b(x1, x2, m) < t { lo = m } else { hi = m }
+        }
+        b(y1, y2, (lo + hi) / 2.0)
+    }
+
+    #[test]
+    fn bezier_matches_css_reference() {
+        for (curve, (x1, y1, x2, y2)) in [
+            (EASE_IN_OUT, (0.42, 0.0, 0.58, 1.0)),
+            (EASE, (0.25, 0.1, 0.25, 1.0)),
+            (EASE_OUT, (0.0, 0.0, 0.58, 1.0)),
+            (EASE_IN, (0.42, 0.0, 1.0, 1.0)),
+        ] {
+            assert_eq!(curve.at(0), 0);
+            assert_eq!(curve.at(UNIT), UNIT);
+            let mut last = 0;
+            for i in 1..64 {
+                let t = i as f64 / 64.0;
+                let got = curve.at(f(t));
+                let want = f(css(x1, y1, x2, y2, t));
+                assert!((got - want).abs() <= 40, "t={t} got={got} want={want}");
+                assert!(got >= last, "monotonic");
+                last = got;
+            }
+        }
+        for i in 1..32 {
+            let t = f(i as f64 / 64.0);
+            assert!((EASE_IN_OUT.at(UNIT - t) - (UNIT - EASE_IN_OUT.at(t))).abs() <= 40, "symmetric");
+        }
+    }
+
+    #[test]
+    fn spring_overshoots_and_settles_like_reference() {
+        let s = SPRING_WINDOW;
+        let w = 2.0 * std::f64::consts::PI / (s.response_ms as f64 / 1000.0);
+        let z = s.damping as f64 / 1000.0;
+        let wd = w * (1.0 - z * z).sqrt();
+        let mut peak = 0;
+        for ms in (0..600).step_by(10) {
+            let t = ms as f64 / 1000.0;
+            let want = 1.0 - (-z * w * t).exp() * ((wd * t).cos() + z / (1.0 - z * z).sqrt() * (wd * t).sin());
+            let got = s.at_ms(ms);
+            assert!((got - f(want)).abs() <= f(0.02), "ms={ms} got={} want={want}", got as f64 / 65536.0);
+            peak = peak.max(got);
+        }
+        assert!(peak > UNIT && peak < UNIT + UNIT / 20, "small overshoot, got {}", peak as f64 / 65536.0);
+        let settle = s.settle_ms();
+        assert!((300..900).contains(&settle), "settle={settle}");
+        assert!((s.at_ms(settle) - UNIT).abs() < UNIT / 200);
+        assert!((0..1500).all(|ms| SPRING_SMOOTH.at_ms(ms) <= UNIT + UNIT / 500), "critical: no visible overshoot");
+        let bouncy = (0..800).map(|ms| SPRING_BOUNCY.at_ms(ms)).max().unwrap();
+        assert!(bouncy > peak);
+    }
+
+    #[test]
+    fn tracks_are_time_based_and_exact_at_end() {
+        let t = Track::new(100, 300, 1000, 200, Curve::Bezier(EASE_IN_OUT));
+        assert_eq!(t.value(0), 100, "before start");
+        assert_eq!(t.value(1000), 100);
+        assert!((t.value(1100) - 200).abs() <= 1, "symmetric midpoint");
+        assert_eq!(t.value(1200), 300);
+        assert_eq!(t.value(99_999), 300, "a late frame lands exactly on the end value");
+        assert!(t.done(1200) && !t.done(1199));
+        let d = Track::new(0, 10, 0, 100, Curve::Linear).delayed(50);
+        assert_eq!(d.value(40), 0);
+        assert_eq!(d.value(100), 5);
+        assert_eq!(d.end(), 150);
+        let s = Track::new(0, 1000, 0, 1, Curve::Spring(SPRING_WINDOW));
+        assert_eq!(s.duration, SPRING_WINDOW.settle_ms());
+        assert_eq!(s.value(s.end()), 1000);
+    }
+
+    #[test]
+    fn pacer_widens_under_slow_frames_and_recovers() {
+        let mut p = Pacer::new();
+        p.reset(0);
+        assert!(p.due(0));
+        p.record(0, 80);
+        assert_eq!(p.interval, 100);
+        assert!(!p.due(50) && p.due(100));
+        p.record(400, 520);
+        assert_eq!(p.interval, 120, "capped");
+        assert!(p.dropped >= 1, "gap counted as dropped frames");
+        for k in 0..40 {
+            let s = 1000 + k * 200;
+            p.record(s, s + 4);
+        }
+        assert_eq!(p.interval, 16, "cheap frames return to 60 Hz");
+    }
+
+    #[test]
+    fn window_transitions_open_close_minimise_restore() {
+        let home = Rect::new(108, 60, 584, 420);
+        let dock = Rect::new(380, 548, 40, 40);
+        let o = Transition::open(home, 0);
+        let first = o.frame(0);
+        assert_eq!(first.opacity, 0);
+        let b = first.quad.bounds();
+        assert!((b.width() - 526).abs() <= 1 && (b.height() - 378).abs() <= 1, "starts at 0.9: {b:?}");
+        assert!(o.frame(60).opacity > 100, "fades in fast");
+        let end = o.frame(o.end());
+        assert!(end.done && end.opacity == 255 && end.quad == Quad::from_rect(home));
+        let c = Transition::close(home, 0);
+        assert_eq!(c.frame(0).quad, Quad::from_rect(home));
+        assert!(c.frame(c.end()).opacity == 0 && c.frame(c.end()).done);
+        let m = Transition::minimise(home, dock, 0);
+        assert_eq!(m.frame(0).quad, Quad::from_rect(home));
+        let mid = m.frame(GENIE_MS as u64 / 2).quad;
+        assert!(mid.bend, "genie bends");
+        assert!(mid.br - mid.bl < mid.tr - mid.tl, "bottom narrows first");
+        assert_eq!(m.frame(m.end()).quad.bounds(), dock);
+        let r = Transition::restore(home, dock, 0);
+        assert_eq!(r.frame(0).quad.bounds(), dock);
+        assert_eq!(r.frame(r.end()).quad, Quad::from_rect(home));
+        assert!(r.frame(r.end()).shadow);
+    }
+
+    #[test]
+    fn genie_is_continuous() {
+        let home = Rect::new(100, 50, 600, 450);
+        let dock = Rect::new(500, 550, 44, 44);
+        let mut prev = genie(home, dock, 0);
+        for i in 1..=64 {
+            let q = genie(home, dock, i * UNIT / 64);
+            for (a, b) in [(q.tl, prev.tl), (q.tr, prev.tr), (q.bl, prev.bl), (q.br, prev.br)] {
+                assert!((a - b).abs() <= 40 * 256, "edge jump at {i}");
+            }
+            assert!((q.top - prev.top).abs() <= 40 && (q.bottom - prev.bottom).abs() <= 40);
+            assert!(q.bottom > q.top);
+            prev = q;
+        }
+    }
+
+    #[test]
+    fn dock_bounce_decays() {
+        let b = Bounce::new(0, 3);
+        assert_eq!(b.offset(0), 0);
+        let peak1 = (0..420).map(|t| b.offset(t)).max().unwrap();
+        let peak3 = (840..1260).map(|t| b.offset(t)).max().unwrap();
+        assert_eq!(peak1, 18);
+        assert!(peak3 < peak1 && peak3 > 0);
+        assert_eq!(b.offset(1260), 0);
+        assert!(b.done(1260));
+    }
+
+    #[test]
+    fn timeline_start_replace_reap() {
+        let home = Rect::new(0, 0, 100, 100);
+        let mut tl = Timeline::new();
+        assert!(tl.start(1, Transition::open(home, 0)));
+        assert!(tl.start(1, Transition::close(home, 10)), "replace in place");
+        assert_eq!(tl.items.iter().flatten().count(), 1);
+        assert_eq!(tl.get(1).unwrap().kind, Kind::Close);
+        assert!(tl.active());
+        assert_eq!(tl.reap(CLOSE_MS as u64 + 10), 1);
+        assert!(!tl.active());
+    }
+
+    fn arena() -> Vec<u32> {
+        let mut a = vec![0u32; 40 * 30];
+        for y in 0..30 {
+            for x in 0..40 {
+                a[y * 40 + x] = if x < 20 { 0x00ff_0000 } else { 0x0000_00ff };
+            }
+        }
+        a
+    }
+
+    #[test]
+    fn identity_quad_equals_plain_compose() {
+        let (mut r, mut p) = (Box::new(Raster::new()), Box::new(Path::new()));
+        let mut c = Box::new(Compositor::new());
+        let mut l = Layer::new(1, IRect::new(5, 4, 40, 30), 0);
+        l.radius = 6;
+        let s = c.push(l, &mut r, &mut p).unwrap();
+        let a = arena();
+        let mut plain = vec![0x0022_2222u32; 60 * 40];
+        c.compose(&a, &mut plain, 60, IRect::new(0, 0, 60, 40));
+        let mut quad = vec![0x0022_2222u32; 60 * 40];
+        c.compose_quad(s, &Quad::from_rect(Rect::new(5, 4, 40, 30)), false, &a, &mut quad, 60, IRect::new(0, 0, 60, 40));
+        assert_eq!(plain, quad);
+    }
+
+    #[test]
+    fn downscaled_quad_is_box_filtered_and_strip_exact() {
+        let (mut r, mut p) = (Box::new(Raster::new()), Box::new(Path::new()));
+        let mut c = Box::new(Compositor::new());
+        let s = c.push(Layer::new(1, IRect::new(0, 0, 40, 30), 0), &mut r, &mut p).unwrap();
+        let a = arena();
+        let q = Quad::from_rect(Rect::new(10, 10, 20, 15));
+        let mut full = vec![0u32; 50 * 48];
+        c.compose_quad(s, &q, false, &a, &mut full, 50, IRect::new(0, 0, 50, 48));
+        assert_eq!(full[12 * 50 + 12], 0x00ff_0000);
+        assert_eq!(full[12 * 50 + 27], 0x0000_00ff);
+        assert_eq!(full[9 * 50 + 12], 0, "outside the quad");
+        let mut small = vec![0u32; 20 * 10];
+        c.compose_quad(s, &Quad::from_rect(Rect::new(0, 0, 13, 10)), false, &a, &mut small, 20, IRect::new(0, 0, 20, 10));
+        let mid = small[5 * 20 + 6];
+        assert!((mid >> 16) & 255 > 40 && mid & 255 > 40, "box filter mixes: {mid:06x}");
+        let mut stitched = vec![0u32; 50 * 48];
+        for band in 0..2 {
+            let mut strip = vec![0u32; 50 * 24];
+            c.compose_quad(s, &q, false, &a, &mut strip, 50, IRect::new(0, band * 24, 50, 24));
+            stitched[(band * 24 * 50) as usize..((band + 1) * 24 * 50) as usize].copy_from_slice(&strip);
+        }
+        assert_eq!(full, stitched);
+    }
+
+    #[test]
+    fn genie_quad_composes_inside_bounds_with_aa_edges() {
+        let (mut r, mut p) = (Box::new(Raster::new()), Box::new(Path::new()));
+        let mut c = Box::new(Compositor::new());
+        let s = c.push(Layer::new(1, IRect::new(0, 0, 40, 30), 0), &mut r, &mut p).unwrap();
+        let a = arena();
+        let q = genie(Rect::new(0, 0, 40, 30), Rect::new(30, 40, 8, 8), UNIT / 2);
+        let b = q.bounds();
+        let mut dst = vec![0u32; 64 * 64];
+        c.compose_quad(s, &q, false, &a, &mut dst, 64, IRect::new(0, 0, 64, 64));
+        let mut partial = 0;
+        for y in 0..64 {
+            for x in 0..64 {
+                let v = dst[y * 64 + x];
+                if v != 0 {
+                    assert!(x as i32 >= b.x0 && (x as i32) < b.x1 && y as i32 >= b.y0 && (y as i32) < b.y1);
+                    if ((v >> 16) & 255).max(v & 255) < 250 {
+                        partial += 1;
+                    }
+                }
+            }
+        }
+        assert!(partial > 4, "anti-aliased bent edges");
+    }
+}

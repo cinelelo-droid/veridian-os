@@ -1,0 +1,140 @@
+#[cfg(test)]
+mod aq11_mission {
+    use crate::mission::*;
+    use crate::motion::{Rect, UNIT};
+
+    const AREA: Rect = Rect { x0: 40, y0: 52, x1: 760, y1: 520 };
+
+    fn win(id: u8, live: bool) -> Window {
+        Window { id, home: Rect::new(108, 60, 584, 420), live }
+    }
+
+    #[test]
+    fn grid_fits_and_never_overlaps() {
+        for n in 1..=MAX_WINDOWS {
+            let homes = vec![Rect::new(108, 60, 584, 420); n];
+            let mut out = [Rect::default(); MAX_WINDOWS];
+            grid(&homes, AREA, 28, &mut out);
+            for i in 0..n {
+                let a = out[i];
+                assert!(a.x0 >= AREA.x0 && a.x1 <= AREA.x1 && a.y0 >= AREA.y0 && a.y1 + LABEL_H <= AREA.y1, "n={n} {a:?}");
+                assert!(a.width() > 100, "thumbnail too small n={n}");
+                let ratio = a.width() as i64 * 420 - a.height() as i64 * 584;
+                assert!(ratio.abs() <= 584 + 420, "aspect n={n}");
+                assert!(a.width() <= 584 * 85 / 100 + 1, "never larger than 85%");
+                for b in &out[..i] {
+                    assert!(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 + LABEL_H <= b.y0 || b.y1 + LABEL_H <= a.y0, "overlap n={n}");
+                }
+            }
+        }
+        assert_eq!(columns(1, AREA, 584, 420), 1);
+        assert_eq!(columns(4, AREA, 584, 420), 2);
+        assert_eq!(columns(3, AREA, 584, 420), 2);
+    }
+
+    #[test]
+    fn last_row_is_centred() {
+        let homes = vec![Rect::new(0, 0, 400, 300); 3];
+        let mut out = [Rect::default(); MAX_WINDOWS];
+        grid(&homes, AREA, 28, &mut out);
+        let centre = (out[2].x0 + out[2].x1) / 2;
+        assert!((centre - (AREA.x0 + AREA.x1) / 2).abs() <= 2, "centre {centre}");
+    }
+
+    #[test]
+    fn open_animates_live_window_then_closes_to_choice() {
+        let mut m = Mission::new();
+        assert!(!m.is_shown());
+        m.open(&[win(1, true), win(2, false), win(3, false)], AREA, 1000);
+        assert_eq!(m.phase, Phase::Opening);
+        assert_eq!(m.quad(0, 1000).bounds(), m.windows[0].unwrap().home, "live window starts at home");
+        assert_eq!(m.alpha(1, 1000), 0, "others fade in");
+        assert_eq!(m.veil(1000), 0);
+        assert!(m.tick(1100));
+        let end = m.progress.end().max(m.dim.end());
+        assert!(!m.tick(end));
+        assert_eq!(m.phase, Phase::Open);
+        assert_eq!(m.quad(0, end).bounds(), m.cells[0]);
+        assert_eq!(m.veil(end), 255);
+        assert_eq!(m.alpha(2, end), 255);
+        let c = m.cells[1];
+        assert_eq!(m.pointer((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2), Some((None, Some(1))));
+        assert_eq!(m.pointer((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2), None, "no change");
+        assert_eq!(m.hit(0, 0), None);
+        m.close(Some(1), end + 10);
+        assert_eq!(m.phase, Phase::Closing);
+        assert_eq!(m.alpha(1, end + 10), 255, "chosen window stays opaque");
+        let fin = m.progress.end().max(m.dim.end());
+        assert!(!m.tick(fin));
+        assert_eq!(m.phase, Phase::Closed);
+        assert_eq!(m.chosen, Some(1));
+        assert_eq!(m.quad(1, fin).bounds(), m.windows[1].unwrap().home, "chosen flies home");
+    }
+
+    #[test]
+    fn reopening_mid_close_is_continuous() {
+        let mut m = Mission::new();
+        m.open(&[win(1, true)], AREA, 0);
+        let end = m.progress.end().max(m.dim.end());
+        m.tick(end);
+        m.close(None, end);
+        let mid = end + u64::from(CLOSE_MS) / 2;
+        let before = m.quad(0, mid);
+        m.open(&[win(1, true)], AREA, mid);
+        let after = m.quad(0, mid);
+        assert!((before.bounds().x0 - after.bounds().x0).abs() <= 1, "no jump");
+        assert!(m.progress.value(mid) > 0 && m.progress.value(mid) < UNIT);
+    }
+
+    #[test]
+    fn keyboard_steps_wrap() {
+        let mut m = Mission::new();
+        m.open(&[win(1, true), win(2, false), win(3, false)], AREA, 0);
+        assert_eq!(m.step(1), Some(0));
+        assert_eq!(m.step(1), Some(1));
+        assert_eq!(m.step(-2), Some(2));
+    }
+
+    #[test]
+    fn backdrop_blurs_and_upsamples_smoothly() {
+        let mut buf = vec![0u32; BACKDROP_PIXELS];
+        let mut scratch = vec![0u32; 128];
+        build_backdrop(&mut |x, _| if x < 400 { 0 } else { 0x00ff_ffff }, &mut buf, &mut scratch);
+        let row: Vec<u32> = (0..800).map(|x| backdrop_at(&buf, x, 300) & 255).collect();
+        assert!(row[0] < 4 && row[799] > 251);
+        assert!(row[400] > 60 && row[400] < 195, "edge blurred: {}", row[400]);
+        for x in 1..800 {
+            assert!(row[x] >= row[x - 1], "monotonic ramp");
+            assert!(row[x] - row[x - 1] <= 8, "smooth upsample at {x}");
+        }
+        assert!(row.iter().filter(|&&v| v > 8 && v < 247).count() > 40, "wide gaussian-like ramp");
+        assert_eq!(veil(0x00ff_ffff, 0x00ff_ffff, 0), 0x00ff_ffff);
+        assert_eq!(veil(0x0000_0000, 0x00ff_ffff, 255), 0x009e_9e9e);
+    }
+
+    #[test]
+    fn downscale_is_an_exact_box_mean() {
+        let mut src = vec![0u32; 8 * 4];
+        for y in 0..4 {
+            for x in 0..8 {
+                src[y * 8 + x] = if (x + y) % 2 == 0 { 0x00ff_ffff } else { 0 };
+            }
+        }
+        let mut dst = vec![0u32; 4 * 2];
+        downscale(&src, 8, 4, 8, &mut dst, 4, 2);
+        assert!(dst.iter().all(|&v| v == 0x0080_8080), "checkerboard averages to grey: {dst:x?}");
+        let mut one = vec![0u32; 1];
+        downscale(&[0x0010_2030; 6], 3, 2, 3, &mut one, 1, 1);
+        assert_eq!(one[0], 0x0010_2030);
+    }
+
+    #[test]
+    fn hover_ring_is_antialiased_outside_the_thumbnail() {
+        let r = Rect::new(20, 20, 60, 40);
+        assert_eq!(ring_coverage(r, 8, 3, 40, 30), 0, "inside thumbnail");
+        assert_eq!(ring_coverage(r, 8, 3, 40, 18), 255, "on the ring");
+        assert_eq!(ring_coverage(r, 8, 3, 40, 10), 0, "far outside");
+        let partial = (14..26).filter(|&x| { let c = ring_coverage(r, 8, 3, x, 17); c > 0 && c < 255 }).count();
+        assert!(partial >= 1, "AA on the rounded corner");
+    }
+}

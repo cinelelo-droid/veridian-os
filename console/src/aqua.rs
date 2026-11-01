@@ -263,6 +263,27 @@ pub unsafe fn compose(area: Rect) {
     }
 }
 
+/// AQ10: compose the window layer through a transition frame (scaled /
+/// genie-warped quad, faded) instead of its rest rectangle. The layer's
+/// surface keeps the window's last complete paint.
+///
+/// # Safety
+/// Provider thread only, after `init`.
+#[inline(never)]
+pub unsafe fn compose_motion(area: Rect, frame: &crate::motion::Frame) {
+    unsafe {
+        let s = &mut *(&raw mut STATE);
+        let dst = core::slice::from_raw_parts_mut((s.base as *mut u32).add(STRIP + area.x), WIDTH * STRIP_ROWS - area.x);
+        let strip = IRect::new(area.x as i32, area.y as i32, area.width as i32, area.height as i32);
+        let arena_ro = core::slice::from_raw_parts((s.base as *const u32).add(FRAME_PIXELS), FRAME_PIXELS);
+        let saved = s.compositor.layers[0].opacity;
+        s.compositor.layers[0].opacity = frame.opacity;
+        s.compositor.compose_quad(0, &frame.quad, frame.shadow, arena_ro, dst, WIDTH, strip);
+        s.compositor.layers[0].opacity = saved;
+        s.strips += 1;
+    }
+}
+
 /// Store the composed strip to the visible raster.
 ///
 /// # Safety
