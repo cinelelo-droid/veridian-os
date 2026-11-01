@@ -21,6 +21,19 @@ use core::sync::atomic::{AtomicBool, Ordering};
 pub static INTER_REGULAR: &[u8] = include_bytes!("../assets/inter-regular-latin1.ttf");
 pub static INTER_SEMIBOLD: &[u8] = include_bytes!("../assets/inter-semibold-latin1.ttf");
 
+/// Whether `fonts::UI` labels route through this module. On in the console
+/// binary. The inherited Track U host gates pin exact VUI1 atlas pixels, so
+/// test builds start with it off; AQ05 tests switch it on explicitly.
+static UI_PROPORTIONAL: AtomicBool = AtomicBool::new(!cfg!(test));
+
+pub fn ui_proportional() -> bool {
+    UI_PROPORTIONAL.load(Ordering::Relaxed)
+}
+
+pub fn set_ui_proportional(on: bool) {
+    UI_PROPORTIONAL.store(on, Ordering::Relaxed);
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Weight {
     Regular = 0,
@@ -458,6 +471,7 @@ pub fn draw(
 }
 
 /// Draws with the pen at `x256` (1/256 px) and the baseline at `baseline`.
+#[inline(never)]
 pub fn draw_fine(
     pixels: &mut dyn Pixels,
     x256: i32,

@@ -376,4 +376,32 @@ mod aq05_text {
         assert_eq!(text::baseline_offset(text::BODY), 13);
         let _ = UNIT;
     }
+
+    #[test]
+    fn aq05_ui_labels_route_to_proportional_text_and_mono_stays_bitmap() {
+        use crate::fonts::{MONO, UI};
+        let sample = "Definições".as_bytes();
+        text::set_ui_proportional(false);
+        let legacy = UI.measure(sample);
+        let mut old = Frame::new(200, 30, 0xffffff);
+        crate::canvas::label(&mut old, 2, 2, sample, UI, 0, Paint::Solid(0xffffff));
+        text::set_ui_proportional(true);
+        assert!(UI.is_ui() && !MONO.is_ui());
+        assert_eq!(UI.measure(sample), text::measure(text::BODY, sample));
+        assert_ne!(UI.measure(sample), legacy, "UTF-8 accents no longer measure as two '?' glyphs");
+        let mut new = Frame::new(200, 30, 0xffffff);
+        crate::canvas::label(&mut new, 2, 2, sample, UI, 0, Paint::Solid(0xffffff));
+        let mut direct = Frame::new(200, 30, 0xffffff);
+        text::draw(&mut direct, 2, 2, sample, text::BODY, 0, Paint::Solid(0xffffff));
+        assert!(new.data == direct.data, "canvas::label(UI) is text::draw(BODY)");
+        assert!(new.data != old.data);
+        // The terminal atlas is untouched by the switch.
+        let mut mono_on = Frame::new(200, 30, 0xffffff);
+        crate::canvas::label(&mut mono_on, 2, 2, b"ls -la", MONO, 0, Paint::Solid(0xffffff));
+        text::set_ui_proportional(false);
+        let mut mono_off = Frame::new(200, 30, 0xffffff);
+        crate::canvas::label(&mut mono_off, 2, 2, b"ls -la", MONO, 0, Paint::Solid(0xffffff));
+        assert!(mono_on.data == mono_off.data);
+        assert_eq!(MONO.measure(b"ls -la"), 6 * MONO.measure(b"l"));
+    }
 }
