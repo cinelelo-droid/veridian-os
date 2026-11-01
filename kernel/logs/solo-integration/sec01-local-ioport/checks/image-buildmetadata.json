@@ -1,0 +1,33 @@
+{
+  "old_sha256": "f500ff1b3d43f5ce121fda75acd4c732b2aa250c58a14947ee98f5dd78ad9edb",
+  "new_sha256": "d461540f04eba273257acf7dd7772c4afb3d6b12a9cb1c82803f676553ba7001",
+  "differing_offsets": [
+    128,
+    129,
+    47428,
+    47429,
+    47456,
+    47457,
+    47458,
+    47459,
+    47460,
+    47461,
+    47462,
+    47463
+  ],
+  "allowed_metadata_ranges": [
+    [
+      128,
+      132
+    ],
+    [
+      47428,
+      47432
+    ],
+    [
+      47456,
+      47472
+    ]
+  ],
+  "other_bytes_identical": true
+}

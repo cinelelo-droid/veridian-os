@@ -52,6 +52,9 @@ def main():
         assert sha(raw("elf/" + name + ".elf.gz")) == step["elf_sha256"]
     for name, digest in data["image_sha256"].items():
         assert sha(raw("image/" + name + ".gz")) == digest
+    old_efi = gzip.decompress((ROOT / "kernel/logs/solo-integration/sec01-kernel-memory/image/EFI/BOOT/BOOTX64.EFI.gz").read_bytes())
+    metadata = definitions["pe_metadata_changes"](old_efi, raw("image/EFI/BOOT/BOOTX64.EFI.gz"))
+    assert metadata == manifest["efi_metadata_only"] == json.loads(raw("checks/image-buildmetadata.json"))
     assert len(data["native"]) == 3
     positive = []
     for cycle in data["native"]:

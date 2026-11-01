@@ -1,0 +1,19 @@
+{
+  "exit": 0,
+  "argv": [
+    "rustfmt",
+    "--check",
+    "--edition",
+    "2024",
+    "--config",
+    "skip_children=true",
+    "kernel/src/arch/x86_64/io_bitmap.rs",
+    "kernel/src/arch/x86_64/tss.rs",
+    "kernel/tests/r01a-host/src/sec01_ioport_local.rs"
+  ],
+  "source_sha256": {
+    "kernel/src/arch/x86_64/io_bitmap.rs": "026a4b0bb54fd28259d3fbebf8682c638f1cc8d448ff4809f198b0a7a1ef4021",
+    "kernel/src/arch/x86_64/tss.rs": "e04bee6462e14f4c2d4a576d14691778af4439161836f0ac4bdad62db545ae73",
+    "kernel/tests/r01a-host/src/sec01_ioport_local.rs": "b5c41e93bb8770b9827b9e1b0ed893858cb3af70b32de3d866691fb279fd407c"
+  }
+}

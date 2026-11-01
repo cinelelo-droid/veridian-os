@@ -1,0 +1,7 @@
+{
+  "source_head": "aeeac7d947b62fd1306d4a76493ba8880af0c5bf",
+  "witness_head": "d3dbb6f89b9268b447aaed2ec5b0c03257431af9",
+  "prior_head": "a88f6200cb8706f51e341ceac18011fd5c1ce463",
+  "recompute_sha256": "a12d255930bbafccd9af1b85d12079b49e91782ffce40610e4ea77a42b401399",
+  "scope": "Instrumented native before witness; current test and helpers, exact prior recompute body. No Ring 3 IN/OUT or device I/O executed."
+}

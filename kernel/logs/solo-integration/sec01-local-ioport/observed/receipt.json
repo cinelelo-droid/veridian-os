@@ -1,0 +1,83 @@
+{
+  "verdict": "PASS",
+  "head": "55f34c8bc50dbaecac383955ccc67b4430d6043c",
+  "image_head": "0a45a90a359dad31d17ba47d8e7471e3040dfebd",
+  "observer_sha256": "14fb9bc72d4e50e535f6f74ae9ffdfa295cc21c85cdf54b1707ef1034c11a364",
+  "campaign_sha256": "db15ef4b6fdf26e7751248182c1f5b89f543034b08aa8cd18c3186727ca54cf6",
+  "before_sha256": "880d961924ab0be3c6d45d85b70cf67c3dffe477a9226a814b1f6d75d3440596",
+  "positive": [
+    {
+      "switches_before": 0,
+      "switches_after": 0,
+      "ownership": {
+        "allocation": [
+          127324160,
+          196526080
+        ],
+        "mapped": [
+          127926272,
+          195035136
+        ],
+        "linked_bytes": 40212144,
+        "file_bytes": 6387780,
+        "relocated": true,
+        "metrics": {
+          "a1_free": 20017,
+          "a2_free": 20017,
+          "switches": 1,
+          "stale_events": 0,
+          "stale_completions": 0
+        }
+      }
+    },
+    {
+      "switches_before": 0,
+      "switches_after": 0,
+      "ownership": {
+        "allocation": [
+          127324160,
+          196526080
+        ],
+        "mapped": [
+          127926272,
+          195035136
+        ],
+        "linked_bytes": 40212144,
+        "file_bytes": 6387780,
+        "relocated": true,
+        "metrics": {
+          "a1_free": 20017,
+          "a2_free": 20017,
+          "switches": 1,
+          "stale_events": 0,
+          "stale_completions": 0
+        }
+      }
+    },
+    {
+      "switches_before": 0,
+      "switches_after": 0,
+      "ownership": {
+        "allocation": [
+          127324160,
+          196526080
+        ],
+        "mapped": [
+          127926272,
+          195035136
+        ],
+        "linked_bytes": 40212144,
+        "file_bytes": 6387780,
+        "relocated": true,
+        "metrics": {
+          "a1_free": 20017,
+          "a2_free": 20017,
+          "switches": 1,
+          "stale_events": 0,
+          "stale_completions": 0
+        }
+      }
+    }
+  ],
+  "scope": "Local active TSS memory and descriptor identity; seeded grant, real cap revoke, no yield. No Ring 3 IN/OUT, remote CPU disarm, concurrency or global F-GC-2 closure."
+}

@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 from runpy import run_path
+import struct
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -26,6 +27,42 @@ def read(path):
 
 def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT)
+
+
+def pe_metadata_changes(old, new):
+    """Allow only COFF/debug timestamps and the CodeView GUID to differ."""
+    def fields(raw):
+        pe = struct.unpack_from("<I", raw, 0x3c)[0]
+        assert raw[:2] == b"MZ" and raw[pe:pe + 4] == b"PE\0\0"
+        sections = struct.unpack_from("<H", raw, pe + 6)[0]
+        optional = pe + 24
+        assert struct.unpack_from("<H", raw, optional)[0] == 0x20b
+        size = struct.unpack_from("<H", raw, pe + 20)[0]
+        debug_rva, debug_size = struct.unpack_from("<II", raw, optional + 112 + 6 * 8)
+        offset = None
+        for i in range(sections):
+            section = optional + size + i * 40
+            virtual_size, rva, raw_size, raw_offset = struct.unpack_from("<IIII", raw, section + 8)
+            if rva <= debug_rva < rva + raw_size:
+                offset = raw_offset + debug_rva - rva
+        assert offset is not None and debug_size % 28 == 0
+        ranges = [(pe + 8, pe + 12)]
+        for i in range(debug_size // 28):
+            entry = offset + i * 28
+            kind, length, _, pointer = struct.unpack_from("<IIII", raw, entry + 12)
+            ranges.append((entry + 4, entry + 8))
+            if kind == 2:
+                assert length >= 24 and raw[pointer:pointer + 4] == b"RSDS"
+                ranges.append((pointer + 4, pointer + 20))
+        return ranges
+    assert len(old) == len(new)
+    ranges = fields(old)
+    assert ranges == fields(new)
+    differences = [i for i, (a, b) in enumerate(zip(old, new)) if a != b]
+    assert differences and all(any(start <= i < end for start, end in ranges) for i in differences)
+    return dict(old_sha256=sha(old), new_sha256=sha(new),
+                differing_offsets=differences, allowed_metadata_ranges=[list(pair) for pair in ranges],
+                other_bytes_identical=True)
 
 
 def main():
@@ -65,7 +102,12 @@ def main():
         keep(path, "elf/" + name + ".elf.gz", True)
     prior = read(ROOT / "kernel/logs/solo-integration/sec01-kernel-memory/receipt.json")
     image_changes = [n for n, h in data["image_sha256"].items() if prior["image_sha256"][n] != h]
-    assert image_changes == ["EFI/veridian/kernel.bin"]
+    assert image_changes == ["EFI/BOOT/BOOTX64.EFI", "EFI/veridian/kernel.bin"]
+    old_efi = gzip.decompress((ROOT / "kernel/logs/solo-integration/sec01-kernel-memory/image/EFI/BOOT/BOOTX64.EFI.gz").read_bytes())
+    assert sha(old_efi) == prior["image_sha256"]["EFI/BOOT/BOOTX64.EFI"]
+    metadata = pe_metadata_changes(old_efi, (RUN / "esp/EFI/BOOT/BOOTX64.EFI").read_bytes())
+    (SCRATCH / "image-buildmetadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    keep(SCRATCH / "image-buildmetadata.json", "checks/image-buildmetadata.json")
     for name, digest in data["image_sha256"].items():
         assert sha((RUN / "esp" / name).read_bytes()) == digest
         keep(RUN / "esp" / name, "image/" + name + ".gz", True)
@@ -95,7 +137,9 @@ def main():
     assert sha((SCRATCH / "native-before/witness.elf").read_bytes()) == before["elf_sha256"]
     for name, digest in before["image_sha256"].items():
         assert sha((SCRATCH / "native-before/esp" / name).read_bytes()) == digest
-        if name != "EFI/veridian/kernel.bin":
+        if name == "EFI/BOOT/BOOTX64.EFI":
+            assert digest == prior["image_sha256"][name]
+        elif name != "EFI/veridian/kernel.bin":
             assert digest == data["image_sha256"][name]
     failed = read(SCRATCH / "campaign/receipt.json")
     assert failed["verdict"] == "FAIL" and failed["source_sha256"] == data["source_sha256"]
@@ -146,7 +190,7 @@ def main():
         component_host=next(s["test_results"] for s in data["steps"] if s["name"] == "component-host"),
         scope=observed["scope"], integration="pending", native_cycles=3, native_expected_failures=1,
         cache_failure="Foreign worktree ELF reused in the shared target; failed receipt and logs retained. Complete campaign repeated in an exclusive target.",
-        image_members_changed=image_changes, positive=positive,
+        image_members_changed=image_changes, efi_metadata_only=metadata, positive=positive,
         collector_sha256=sha(Path(__file__).read_bytes()), artifacts=artifacts)
     (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print("SEC-01 local IOPB evidence PASS:", len(artifacts), "artifacts")

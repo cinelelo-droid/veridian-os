@@ -1,0 +1,12 @@
+{
+  "head": "a88f6200cb8706f51e341ceac18011fd5c1ce463",
+  "exit": 101,
+  "source_sha256": "fb731836f7ccfe7a2a74f13976b1b6d9657303a01bb20503c90c0195514931f7",
+  "witness_sha256": "b293b5de8eb275ecbeabc979650fcd73371bc81f89a4d13cb7e12ca1a998e935",
+  "argv": [
+    "/workspace/scratch/sec01-local-ioport/before-witness"
+  ],
+  "env": {
+    "R01A_HOST_REPO_ROOT": "/workspace/scratch/sec01-local-ioport/before-tree"
+  }
+}

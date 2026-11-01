@@ -194,6 +194,33 @@ BOOT_SERVICES, W^X, shell, SMP, KVM ou hardware. Resultados e limites em
 [manifesto](kernel/logs/solo-integration/sec01-kernel-memory/manifest.json).
 As disposições das outras linhas e os restantes bloqueios continuam abertos.
 
+**Progresso local F-GC-2 em 01/11/2026:** a frente
+`fix/sec01-local-ioport-revocation`, baseada em `a88f6200c`, acrescenta o commit
+do bitmap IOPB da CPU atual ao fim da recomputação de permissões. A atualização
+mantém o TCB bloqueado e exclui o agendamento local durante a reconstrução;
+sem TCB atual, bloqueia todas as portas. O context switch usa o mesmo renderer,
+que começa por negar todas as portas e preserva a convenção existente dos
+quatro intervalos. A ABI de syscalls e o layout da TSS mantêm-se.
+
+O witness nativo usa o corpo anterior de `recompute_ioport_ranges`, com teste
+instrumentado na TSS selecionada por TR/GDTR: depois da revogação real, o bitmap
+retinha as permissões e a verificação parou o kernel. Na fonte corrigida, nove
+testes novos passaram; a campanha em `0a45a90a3` passou 981 testes host, 19 de
+documentação, 271/453 de componentes, seis builds de kernel, bootloader/init e
+três arranques TCG smp1 A3. Nos três, os 65 536 bits ficaram negados com o mesmo
+contador de context switches antes e depois. O teste usa um grant semeado no
+TCB de boot, revogação de capacidade real e inspeção da TSS; não executa IN/OUT
+em Ring 3. Os testes ignorados anteriores mantêm os mesmos nomes.
+
+**Estado: por integrar; F-GC-2 continua aberto para SMP.** Falta linearizar
+grant/revoke/dispatch e demonstrar o desarme de vítimas ativas noutras CPUs,
+com confirmação e identidades de TCB/CSpace válidas durante a operação. Não se
+declara concluído esse protocolo nem a concorrência do sweep em três fases.
+O erro de cache da primeira campanha, a reprodução anterior, a reconstrução
+isolada e os limites estão em
+[SEC-01 Local IOPB](docs/baselines/SEC-01-LOCAL-IOPB.md) e no
+[manifesto](kernel/logs/solo-integration/sec01-local-ioport/manifest.json).
+
 ## 3. P1 — Integração e restantes correções por concluir
 
 ### INT-01 — Rever e concluir o trabalho já existente
@@ -290,6 +317,14 @@ Pontos de entrada existentes, a consultar no ramo que os contém:
 Este levantamento é documental: os gates acima não foram executados para
 certificar novamente essas baselines. Um log antigo deve conservar o SHA,
 backend, perfil e limites que realmente demonstra.
+
+**Tooling observado em 01/11/2026:** na frente local F-GC-2, o Cargo reutilizou
+o ELF de um worktree instrumentado quando dois checkouts partilharam
+`CARGO_TARGET_DIR`; os hashes da imagem e do witness eram idênticos. A campanha
+falhada foi conservada e a campanha completa passou num target exclusivo.
+Usar caches separados por checkout. **Por endurecer no runner genérico:**
+impedir esta reutilização entre worktrees e verificar a proveniência dos
+artefactos, além dos hashes dos ficheiros de fonte.
 
 ## 5. HW-01 / LDD-01 / AI-01 — Validação e evolução condicionadas
 
