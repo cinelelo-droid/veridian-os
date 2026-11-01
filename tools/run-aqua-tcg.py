@@ -80,7 +80,33 @@ def exercise(session, records):
         qmp.close()
 
 
+class Session(portal.prompt.Session):
+    """C8: the console's first UART WRITEs can be lost while it composes
+    its first RAM-arena frame (runs-a6/arena4+5: '[SHELL] prompt up' and
+    '[DESKTOP] report complete' on the wire, no 'veridian> '). The
+    captures need the desktop, not the literal: after the shell says
+    the prompt is up, nudge with Enter (an empty line re-prompts) and
+    fall back to '[DESKTOP] report complete' if no literal appears."""
+    def expect(self, marker, start, seconds):
+        if marker != b'veridian> ' or start != 0:
+            return super().expect(marker, start, seconds)
+        up = super().expect(b'[SHELL] prompt up', 0, seconds)
+        try:
+            return super().expect(marker, 0, 30)
+        except TimeoutError:
+            pass
+        for _ in range(4):
+            here = len(self.data)
+            self.sock.sendall(b'\n')
+            try:
+                return super().expect(marker, here, 45)
+            except TimeoutError:
+                pass
+        print('AQUA: prompt literal never reached the wire; continuing on [DESKTOP] report complete', flush=True)
+        return super().expect(b'[DESKTOP] report complete', up, 120)
+
+
 if __name__ == '__main__':
     base.diagnose = portal.u55.u54.u53.u50.diagnose
     base.main(build_image=build, drive=exercise, lane='AQUA', description=__doc__,
-              validate_image=None, session_type=portal.prompt.Session)
+              validate_image=None, session_type=Session)

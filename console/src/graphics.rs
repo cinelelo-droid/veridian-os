@@ -324,23 +324,41 @@ impl Pixels for NativePixels {
 /// AQ02: console-local slot for the second 2 MiB IoMem frame of the display
 /// untyped (outside init's claim span 32..44, inside console's own CNode).
 const AQUA_ARENA_SLOT: u64 = DISPLAY_CONSOLE_FRAME_SLOT + 1;
+/// AQ02 option b: console-local slot where init grants one ordinary 2 MiB
+/// RAM frame for the compositor arena (`init/src/console_graphics.rs`,
+/// `AQUA_ARENA_RAM_SLOT`; see docs/aqua/AQ02.md "Arena de RAM").
+const AQUA_ARENA_RAM_SLOT: u64 = DISPLAY_CONSOLE_FRAME_SLOT + 2;
 
-/// Map off-screen VRAM right after the visible frame and build the
-/// compositor; on any refusal the desktop keeps direct composition.
+/// Map the compositor arena's frame 2 right after the visible frame and
+/// build the compositor. Off-screen VRAM is preferred (no RAM spent);
+/// when the framebuffer untyped is exactly the visible 2 MiB (GOP-sized,
+/// F-CNODE-1-4) the RAM frame init granted is used instead. On any
+/// refusal the desktop keeps direct composition.
 #[inline(never)]
 fn aqua_arena() {
-    if retype(DISPLAY_CONSOLE_UNTYPED_SLOT, AQUA_ARENA_SLOT, CAP_TYPE_IOMEM, 21, 1) == u64::MAX {
-        print("[AQUA] arena unavailable: retype refused; direct composition\n");
+    let arena = FRAMEBUFFER + FRAME_BYTES as u64;
+    let kind = if retype(DISPLAY_CONSOLE_UNTYPED_SLOT, AQUA_ARENA_SLOT, CAP_TYPE_IOMEM, 21, 1) != u64::MAX {
+        if vspace_map_frame_into(AQUA_ARENA_SLOT, 0, arena, FRAME_MAP_WRITE).is_err() {
+            let _ = cnode_revoke(AQUA_ARENA_SLOT);
+            print("[AQUA] arena unavailable: map refused; direct composition\n");
+            return;
+        }
+        "vram"
+    } else if vspace_map_frame_into(AQUA_ARENA_RAM_SLOT, 0, arena, FRAME_MAP_WRITE).is_ok() {
+        print("[AQUA] vram tail refused (fb untyped = visible frame); using ram arena\n");
+        "ram"
+    } else {
+        print("[AQUA] arena unavailable: retype refused, no ram grant; direct composition\n");
         return;
-    }
-    if vspace_map_frame_into(AQUA_ARENA_SLOT, 0, FRAMEBUFFER + FRAME_BYTES as u64, FRAME_MAP_WRITE).is_err() {
-        let _ = cnode_revoke(AQUA_ARENA_SLOT);
-        print("[AQUA] arena unavailable: map refused; direct composition\n");
-        return;
-    }
-    // SAFETY: provider thread; frames 43 and 44 now map 4 MiB at FRAMEBUFFER.
+    };
+    // SAFETY: provider thread; frame 43 and the arena frame now map 4 MiB
+    // contiguously at FRAMEBUFFER.
     if unsafe { crate::aqua::init(FRAMEBUFFER as usize, crate::layout::NATIVE.window_radius as i32) } {
-        print("[AQUA] compositor ready arena=vram frames=43,44 layers=1 shadows=active,inactive vibrancy=menu,dock\n");
+        print("[AQUA] compositor ready arena=");
+        print(kind);
+        print(" frames=43,");
+        print(if kind == "vram" { "44" } else { "45" });
+        print(" layers=1 shadows=active,inactive vibrancy=menu,dock\n");
     }
 }
 
