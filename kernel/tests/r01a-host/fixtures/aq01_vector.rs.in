@@ -26,6 +26,18 @@ mod aq01_vector {
     }
     const WHITE: u32 = 0xffff_ffff;
 
+    /// Write a premultiplied buffer as PPM (composited over white) into
+    /// $AQUA_DUMP so the golden scenes can be inspected as images.
+    pub(crate) fn dump(name: &str, px: &[u32], w: i32, h: i32) {
+        let Ok(dir) = std::env::var("AQUA_DUMP") else { return };
+        let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
+        for &p in px {
+            let c = over(p, 0xffff_ffff);
+            out.extend_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8]);
+        }
+        std::fs::write(format!("{dir}/{name}.ppm"), out).unwrap();
+    }
+
     fn fill(c: &mut Canvas, build: impl FnOnce(&mut Path)) -> usize {
         let (mut r, mut p, _) = tools();
         let mut s = c.surface();
@@ -57,7 +69,9 @@ mod aq01_vector {
         let mut c = Canvas::new(8, 8);
         fill(&mut c, |p| p.rect(px(1) + ONE / 2, px(1) + ONE / 2, px(3), px(3)));
         assert_eq!(c.a(1, 1), 64);
-        assert_eq!(c.a(4, 1), 128);
+        assert_eq!(c.a(4, 1), 64);
+        assert_eq!(c.a(2, 1), 128);
+        assert_eq!(c.a(1, 3), 128);
         assert_eq!(c.a(4, 4), 64);
     }
 
@@ -77,7 +91,8 @@ mod aq01_vector {
         }
         assert_eq!(c.a(0, 0), 255);
         assert_eq!(c.a(7, 7), 0);
-        assert_eq!(c.alpha_sum(), 32 * 255 - 4 * 0);
+        // 28 full pixels + 8 half pixels (127.5 rounds to 128).
+        assert_eq!(c.alpha_sum(), 28 * 255 + 8 * 128);
     }
 
     #[test]
@@ -334,7 +349,8 @@ mod aq01_vector {
             }
         }
         assert!(sums[0] > sums[1] && sums[1] > sums[2], "{sums:?}");
-        assert_eq!(sums[0], (18 * 4 + 16 * 4 - 2 * 2 + 4) as u64 * 255 - 0);
+        // Two 64 px² bars, 4 px² overlap, plus the 2×2 miter square.
+        assert_eq!(sums[0], (64 + 64 - 4 + 4) * 255);
     }
 
     #[test]
@@ -403,9 +419,72 @@ mod aq01_vector {
         s.cap = Cap::Round;
         stroke(&p, s, &mut out);
         r.fill(&out, FillRule::NonZero, &Paint::Solid(premul(0xffff_9500)), 255, &mut c.surface(), clip);
+        dump("aq01-golden", &c.px, c.w, c.h);
         let d = digest(&c.px);
         std::eprintln!("AQ01 golden digest {d:#018x}");
         assert_eq!(d, AQ01_GOLDEN);
     }
-    const AQ01_GOLDEN: u64 = 0;
+    const AQ01_GOLDEN: u64 = 0x5b4d_1c45_64c4_8d3d;
+
+    #[test]
+    fn showcase_scene_is_pinned() {
+        // Evidence scene (dumped as docs evidence): even-odd star, radial
+        // gradient disc, ellipse, open strokes with each join and cap, a
+        // clipped squircle and a translucent overlay.
+        let (w, h) = (240, 160);
+        let mut c = Canvas::new(w, h);
+        let (mut r, mut p, mut out) = tools();
+        let full = IRect::new(0, 0, w, h);
+        let bg = Paint::Linear { a: Point::px(0, 0), b: Point::px(0, h), g: Gradient::two(premul(0xffeef2f7), premul(0xffc9d3e0)) };
+        p.rect(0, 0, px(w), px(h));
+        r.fill(&p, FillRule::NonZero, &bg, 255, &mut c.surface(), full);
+        // Five-point star, even-odd leaves the pentagon hollow.
+        p.clear();
+        let star = [(40, 8), (52, 62), (8, 28), (72, 28), (28, 62)];
+        p.move_to(Point::px(star[0].0, star[0].1));
+        for &(x, y) in &star[1..] {
+            p.line_to(Point::px(x, y));
+        }
+        p.close();
+        r.fill(&p, FillRule::EvenOdd, &Paint::Solid(premul(0xffff_3b30)), 255, &mut c.surface(), full);
+        // Radial disc.
+        p.clear();
+        p.circle(px(120), px(36), px(28));
+        let mut g = Gradient::with(&[(0, premul(0xffffffff)), (26000, premul(0xff34c759)), (65536, premul(0xff1d6b34))]);
+        g.spread = Spread::Pad;
+        let rad = Paint::Radial { c: Point::px(110, 26), r: px(40), g };
+        r.fill(&p, FillRule::NonZero, &rad, 255, &mut c.surface(), full);
+        // Ellipse with 60 % opacity.
+        p.clear();
+        p.ellipse(px(196), px(36), px(36), px(20));
+        r.fill(&p, FillRule::NonZero, &Paint::Solid(premul(0xffaf52de)), 153, &mut c.surface(), full);
+        // Strokes: miter / round / bevel zig-zags.
+        for (i, (join, cap)) in [(Join::Miter, Cap::Butt), (Join::Round, Cap::Round), (Join::Bevel, Cap::Square)].into_iter().enumerate() {
+            p.clear();
+            out.clear();
+            let x0 = 12 + i as i32 * 76;
+            p.move_to(Point::px(x0, 120));
+            p.line_to(Point::px(x0 + 18, 84));
+            p.line_to(Point::px(x0 + 36, 120));
+            p.line_to(Point::px(x0 + 54, 84));
+            p.end_open();
+            let mut s = Stroke::new(px(7));
+            s.join = join;
+            s.cap = cap;
+            stroke(&p, s, &mut out);
+            r.fill(&out, FillRule::NonZero, &Paint::Solid(premul(0xff00_7aff)), 255, &mut c.surface(), full);
+        }
+        // Squircle clipped to its left half, plus translucent white glass.
+        p.clear();
+        p.squircle(px(20), px(130), px(90), px(26), px(13));
+        r.fill(&p, FillRule::NonZero, &Paint::Solid(premul(0xffff_9500)), 255, &mut c.surface(), IRect::new(0, 0, 65, h));
+        p.clear();
+        p.rounded_rect(px(130) + ONE / 2, px(128) + ONE / 3, px(100), px(28), px(8));
+        r.fill(&p, FillRule::NonZero, &Paint::Solid(premul(0x8cff_ffff)), 255, &mut c.surface(), full);
+        dump("aq01-showcase", &c.px, w, h);
+        let d = digest(&c.px);
+        std::eprintln!("AQ01 showcase digest {d:#018x}");
+        assert_eq!(d, AQ01_SHOWCASE);
+    }
+    const AQ01_SHOWCASE: u64 = 0x21d3_8679_3436_98a5;
 }

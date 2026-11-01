@@ -174,7 +174,10 @@ pub struct Path {
     open: bool,
     first: usize,
     pub overflow: bool,
-    /// Flattening tolerance in 24.8 units (default ⅛ px).
+    /// More than MAX_CONTOURS contours: still fillable, not strokable.
+    pub contours_truncated: bool,
+    /// Flattening tolerance in 24.8 units (default 1/32 px: chords lie
+    /// inside convex curves, so a coarse tolerance visibly thins shapes).
     pub tolerance: i32,
 }
 
@@ -190,7 +193,8 @@ impl Path {
             open: false,
             first: 0,
             overflow: false,
-            tolerance: ONE / 8,
+            contours_truncated: false,
+            tolerance: ONE / 32,
         }
     }
 
@@ -199,6 +203,7 @@ impl Path {
         self.contour_len = 0;
         self.open = false;
         self.overflow = false;
+        self.contours_truncated = false;
     }
 
     pub fn lines(&self) -> &[Line] {
@@ -219,7 +224,9 @@ impl Path {
                     (self.first as u16, (self.len - self.first) as u16, closed);
                 self.contour_len += 1;
             } else {
-                self.overflow = true;
+                // Contours only feed the stroker; fills ignore them, so a
+                // stroke output made of many pieces stays fillable.
+                self.contours_truncated = true;
             }
         }
         self.open = false;
@@ -262,14 +269,18 @@ impl Path {
         let dd = isqrt((ddx * ddx + ddy * ddy) as u64) as i64;
         let tol = self.tolerance.max(1) as i64;
         let n = (isqrt((dd / (8 * tol)) as u64) as i64 + 1).clamp(1, 64);
-        for i in 1..=n {
-            // t = i/n in 16.16; Bernstein form in i64.
-            let t = (i << 16) / n;
+        for i in 1..n {
+            // t = i/n in 16.16; Bernstein form in i128, rounded to nearest so
+            // mirrored curves flatten to mirrored vertices.
+            let t = ((i << 16) + n / 2) / n;
             let u = 65536 - t;
-            let x = (u * u * p0.x as i64 + 2 * u * t * c.x as i64 + t * t * p.x as i64) >> 32;
-            let y = (u * u * p0.y as i64 + 2 * u * t * c.y as i64 + t * t * p.y as i64) >> 32;
-            self.line_to(if i == n { p } else { Point::new(x as i32, y as i32) });
+            let ev = |a: i32, b: i32, c2: i32| {
+                let v = (u * u) as i128 * a as i128 + (2 * u * t) as i128 * b as i128 + (t * t) as i128 * c2 as i128;
+                round_shift(v, 32)
+            };
+            self.line_to(Point::new(ev(p0.x, c.x, p.x), ev(p0.y, c.y, p.y)));
         }
+        self.line_to(p);
     }
 
     /// Cubic Bézier; n uniform segments bound the error by 3·max|Δ²| / (4n²).
@@ -282,20 +293,17 @@ impl Path {
         let dd = isqrt((d1x * d1x + d1y * d1y).max(d2x * d2x + d2y * d2y) as u64) as i64;
         let tol = self.tolerance.max(1) as i64;
         let n = (isqrt((3 * dd / (4 * tol)) as u64) as i64 + 1).clamp(1, 96);
-        for i in 1..=n {
-            let t = (i << 16) / n;
+        for i in 1..n {
+            let t = ((i << 16) + n / 2) / n;
             let u = 65536 - t;
-            // Products kept in 2^48 scale: split to avoid i64 overflow.
-            let uu = (u * u) >> 16;
-            let tt = (t * t) >> 16;
-            let w0 = (uu * u) >> 16;
-            let w1 = (3 * uu * t) >> 16;
-            let w2 = (3 * u * tt) >> 16;
-            let w3 = (tt * t) >> 16;
-            let x = (w0 * p0.x as i64 + w1 * c1.x as i64 + w2 * c2.x as i64 + w3 * p.x as i64) >> 16;
-            let y = (w0 * p0.y as i64 + w1 * c1.y as i64 + w2 * c2.y as i64 + w3 * p.y as i64) >> 16;
-            self.line_to(if i == n { p } else { Point::new(x as i32, y as i32) });
+            let (u, t) = (u as i128, t as i128);
+            let (w0, w1, w2, w3) = (u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t);
+            let ev = |a: i32, b: i32, c: i32, d: i32| {
+                round_shift(w0 * a as i128 + w1 * b as i128 + w2 * c as i128 + w3 * d as i128, 48)
+            };
+            self.line_to(Point::new(ev(p0.x, c1.x, c2.x, p.x), ev(p0.y, c1.y, c2.y, p.y)));
         }
+        self.line_to(p);
     }
 
     pub fn close(&mut self) {
@@ -484,9 +492,15 @@ const SQ_ARC: i32 = 28640;
 const SQ_HC: i32 = 12331;
 const SQ_HS: i32 = 6283;
 
+/// Round-half-away-from-zero shift, symmetric for mirrored geometry.
+fn round_shift(v: i128, s: u32) -> i32 {
+    let h = 1i128 << (s - 1);
+    (if v >= 0 { (v + h) >> s } else { -((-v + h) >> s) }) as i32
+}
+
 #[inline(always)]
 fn mulq(v: i32, q: i32) -> i32 {
-    ((v as i64 * q as i64 + 32768) >> 16) as i32
+    round_shift(v as i128 * q as i128, 16)
 }
 
 /// cos/sin of 2πi/32 in 16.16.
@@ -543,6 +557,10 @@ fn normal(a: Point, b: Point, h: i32) -> Point {
 /// segment, a join piece per interior vertex and caps on open ends. All
 /// pieces have the same orientation, so the non-zero union is the stroke.
 pub fn stroke(src: &Path, style: Stroke, out: &mut Path) {
+    if src.overflow || src.contours_truncated {
+        out.overflow = true;
+        return;
+    }
     let h = (style.width / 2).max(1);
     for ci in 0..src.contour_len {
         let (first, count, closed) = src.contours[ci];
@@ -576,8 +594,7 @@ pub fn stroke(src: &Path, style: Stroke, out: &mut Path) {
 fn join(out: &mut Path, l0: Line, l1: Line, h: i32, style: Stroke) {
     let v = l0.b;
     match style.join {
-        Join::Round => out.disc(v, h),
-        Join::Bevel | Join::Miter => {
+        Join::Round | Join::Bevel | Join::Miter => {
             let n0 = normal(l0.a, l0.b, h);
             let n1 = normal(l1.a, l1.b, h);
             // Outer side: the turn direction picks which offset pair is outside.
@@ -586,6 +603,26 @@ fn join(out: &mut Path, l0: Line, l1: Line, h: i32, style: Stroke) {
             let s = if d0 > 0 { -1 } else { 1 };
             let a = Point::new(v.x + s * n0.x, v.y + s * n0.y);
             let b = Point::new(v.x + s * n1.x, v.y + s * n1.y);
+            if style.join == Join::Round {
+                // Outer wedge only, as a fan whose step count follows the
+                // turn angle (chord gap ≤ ~h/50): flattened curves turn by a
+                // few degrees per vertex and must not cost a full disc each.
+                let gap = (a.x - b.x) as i64 * (a.x - b.x) as i64 + (a.y - b.y) as i64 * (a.y - b.y) as i64;
+                let chord = isqrt(gap as u64) as i64;
+                let steps = ((chord * 8 / (h as i64).max(1)) as usize).clamp(1, 16);
+                let mut pts = [Point::default(); 19];
+                pts[0] = v;
+                pts[1] = a;
+                for k in 1..steps {
+                    let mx = (n0.x as i64 * (steps - k) as i64 + n1.x as i64 * k as i64) * s as i64;
+                    let my = (n0.y as i64 * (steps - k) as i64 + n1.y as i64 * k as i64) * s as i64;
+                    let ml = isqrt((mx * mx + my * my) as u64).max(1) as i64;
+                    pts[k + 1] = Point::new(v.x + (mx * h as i64 / ml) as i32, v.y + (my * h as i64 / ml) as i32);
+                }
+                pts[steps + 1] = b;
+                out.polygon(&pts[..steps + 2]);
+                return;
+            }
             if style.join == Join::Miter {
                 // Miter tip along the bisector; length h / cos(θ/2).
                 let mx = (n0.x + n1.x) as i64;
