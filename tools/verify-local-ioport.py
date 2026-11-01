@@ -73,7 +73,13 @@ def main():
     assert before["verdict"] == "EXPECTED_FAILURE_OBSERVED" and before["build"]["exit"] == 0
     assert before["source_head"] == normal["head"]
     prior = subprocess.check_output(["git", "show", before["prior_head"] + ":kernel/src/syscall/mod.rs"], cwd=ROOT, text=True)
-    witness = subprocess.check_output(["git", "show", before["witness_head"] + ":kernel/src/syscall/mod.rs"], cwd=ROOT, text=True)
+    witness_raw = (a.before / "witness-syscall.rs").read_bytes()
+    assert sha(witness_raw) == before["source_sha256"]["kernel/src/syscall/mod.rs"]
+    assert set(before["source_sha256"]) == set(normal["source_sha256"])
+    changed = [name for name, digest in before["source_sha256"].items()
+               if normal["source_sha256"][name] != digest]
+    assert changed == ["kernel/src/syscall/mod.rs"]
+    witness = witness_raw.decode()
     assert recompute(prior) == recompute(witness)
     assert sha(recompute(prior).encode()) == before["recompute_sha256"]
     assert "refresh_current_io_ports" not in recompute(witness)
