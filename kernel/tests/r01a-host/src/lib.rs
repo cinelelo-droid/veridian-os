@@ -5469,3 +5469,6 @@ mod aud055_tests;
 
 #[cfg(test)]
 mod sec01_boot_info;
+
+#[cfg(test)]
+mod boot02_files;

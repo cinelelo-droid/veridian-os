@@ -200,6 +200,14 @@ pasta de origem não certifica o estado funcional do conteúdo.
 - [ ] Tratar `F-BH2-3` juntamente com o achado canónico `A-BOOT-1-3`, pois o
   ledger o identifica como duplicado; manter uma única responsabilidade.
 
+**Execução F-BH2-6 iniciada em 01/11/2026:** a frente
+`fix/boot02-bounded-file-loading`, a partir de `21ea0e44b`, limita os ficheiros
+de arranque antes da alocação e exige todos os bytes anunciados pelo firmware.
+É um pré-requisito para tratar a extensão física em F-BH2-1. Só a ausência real
+permite omitir ficheiros opcionais. A regressão e o âmbito constam de
+[BOOT-02 Files](docs/baselines/BOOT-02-FILES.md); a campanha integrada está por
+executar. O achado e os restantes itens de boot permanecem por integrar.
+
 ### VCPU-01 / TRACE-01 — Restantes achados abertos na fonte
 
 - [ ] `F-VL2-2`: revalidar o consumo do destino de injeção pendente nas

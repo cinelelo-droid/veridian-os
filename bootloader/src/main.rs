@@ -20,6 +20,7 @@ use uefi::{CStr16, Identify};
 use veridian_shared::boot_info::*;
 
 mod paging;
+mod file_load;
 
 /// Path to the kernel binary on the EFI System Partition.
 const KERNEL_PATH: &CStr16 = uefi::cstr16!("\\EFI\\veridian\\kernel.bin");
@@ -91,7 +92,7 @@ fn main() -> Status {
 
     // 🚀 Step 2.5: Load Initrd 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀
     log::info!("[BOOT] Loading initrd...");
-    let initrd_data = load_file(INITRD_PATH);
+    let initrd_data = load_optional_file(INITRD_PATH, file_load::MAX_INITRD_BYTES);
     let (initrd_phys, initrd_size) = if let Some(data) = &initrd_data {
         let size = data.len() as u64;
         let pages = (size as usize + 4095) / 4096;
@@ -111,7 +112,7 @@ fn main() -> Status {
 
     // 🚀 Step 2.6: Load Initramfs 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀
     log::info!("[BOOT] Loading initramfs...");
-    let initramfs_data = load_file(INITRAMFS_PATH);
+    let initramfs_data = load_optional_file(INITRAMFS_PATH, file_load::MAX_INITRAMFS_BYTES);
     let (initramfs_phys, initramfs_size) = if let Some(data) = &initramfs_data {
         let size = data.len() as u64;
         let pages = (size as usize + 4095) / 4096;
@@ -273,11 +274,22 @@ fn main() -> Status {
 
 /// Load the kernel binary from the EFI filesystem.
 fn load_kernel_file() -> Vec<u8> {
-    load_file(KERNEL_PATH).expect("[BOOT] Failed to load kernel file")
+    load_file(KERNEL_PATH, file_load::MAX_KERNEL_BYTES).expect("[BOOT] Failed to load kernel file")
 }
 
-/// Load a file from the EFI filesystem.
-fn load_file(path: &CStr16) -> Option<Vec<u8>> {
+/// Missing optional images retain the legacy path. A present but invalid or
+/// unreadable image must not silently become an absent image.
+fn load_optional_file(path: &CStr16, limit: usize) -> Option<Vec<u8>> {
+    match load_file(path, limit) {
+        Ok(data) => Some(data),
+        Err(file_load::LoadError::NotFound) => None,
+        Err(error) => panic!("[BOOT] Optional boot image rejected: {:?}: {:?}", path, error),
+    }
+}
+
+/// Load one complete, bounded file from the EFI filesystem.
+fn load_file(path: &CStr16, limit: usize) -> Result<Vec<u8>, file_load::LoadError> {
+    use file_load::LoadError;
     let sfs_handle = boot::locate_handle_buffer(SearchType::ByProtocol(&SimpleFileSystem::GUID))
         .expect("[BOOT] No filesystem found")
         .first()
@@ -291,18 +303,26 @@ fn load_file(path: &CStr16) -> Option<Vec<u8>> {
 
     let file_handle = root
         .open(path, FileMode::Read, FileAttribute::empty())
-        .ok()?;
+        .map_err(|error| {
+            if error.status() == Status::NOT_FOUND {
+                LoadError::NotFound
+            } else {
+                log::error!("[BOOT] Open failed: {:?}", error.status());
+                LoadError::Read
+            }
+        })?;
 
-    let mut file = file_handle.into_regular_file()?;
+    let mut file = file_handle.into_regular_file().ok_or(LoadError::NotRegular)?;
 
     let mut info_buf = [0u8; 256];
-    let info = file.get_info::<FileInfo>(&mut info_buf).ok()?;
-    let file_size = info.file_size() as usize;
-
-    let mut data = alloc::vec![0u8; file_size];
-    file.read(&mut data).ok()?;
-
-    Some(data)
+    let info = file.get_info::<FileInfo>(&mut info_buf).map_err(|_| LoadError::Metadata)?;
+    let reported = info.file_size();
+    file_load::load_bounded(reported, limit, |buffer| {
+        file.read(buffer).map_err(|error| {
+            log::error!("[BOOT] Read failed: {:?}", error.status());
+            LoadError::Read
+        })
+    })
 }
 
 /// Get framebuffer information from GOP.
