@@ -39,7 +39,7 @@ pub(super) const AQUA_ARENA_RAM_SLOT: u64 = 45;
 /// is the bootcheck choreo domain (inert under blk-conf-profile, which
 /// suppresses the svc choreo); when the pool cannot fit the frame the
 /// retype is refused and the console keeps direct composition.
-fn aqua_arena(_spec: &DriverDomainSpec) {
+fn aqua_arena(spec: &DriverDomainSpec) {
     if retype_frame_2m_from_into(CPTR_FRAME_UNTYPED, AQUA_ARENA_FRAME) == u64::MAX {
         print("[loader] console aqua arena unavailable: ram retype refused\n");
         return;
