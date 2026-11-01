@@ -107,7 +107,8 @@ def verify_parent(base, directory):
     base.git("merge-base", "--is-ancestor", data["head"], "HEAD")
     if any(s["exit"] or s["timed_out"] for s in data["steps"]):
         raise ValueError("normal campaign contains an unsuccessful step")
-    snapshots = base.build_inputs.verify_image(directory, data, base.build_plan())
+    base.build_inputs.verify_image(directory, data, base.build_plan())
+    snapshots = base.build_inputs.verify_builds(directory, data, base.build_plan())
     if len(data["native"]) < 3:
         raise ValueError("three normal native baseline cycles are required")
     for run in data["native"]:
