@@ -1,0 +1,17 @@
+{
+  "argv": [
+    "rustfmt",
+    "--edition",
+    "2024",
+    "--config",
+    "skip_children=true",
+    "--check",
+    "bootloader/src/file_load.rs",
+    "kernel/tests/r01a-host/src/boot02_files.rs"
+  ],
+  "exit": 0,
+  "source_sha256": {
+    "bootloader/src/file_load.rs": "81bee43604ce85f7106da68e39da6d24f3ecaf442e2afff1274ea0d00b637eb6",
+    "kernel/tests/r01a-host/src/boot02_files.rs": "58c33b0b6fc1ba1d7425b5f138aabbee2c9126ad24d1022298aefe1882e040d4"
+  }
+}

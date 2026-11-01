@@ -1,0 +1,23 @@
+{
+  "head": "21ea0e44b6306085831bc21d340013d0a05ef902",
+  "exit": 101,
+  "scope": "Standalone structural witness; no large allocation attempted.",
+  "source_sha256": "9b2bc6031fab7b5a63ae28f4b51fe5f2234ea47bae2503274afde7531ae4fffb",
+  "witness_sha256": "497ce6d9f152bc7e65eb64bf1e19e103c3eaa246897fe8c16161511135f6cf8e",
+  "argv": [
+    "rustc",
+    "--edition=2024",
+    "--test",
+    "kernel/tests/r01a-host/src/boot02_files.rs",
+    "-o",
+    "/workspace/scratch/boot02-file-loading/before-test"
+  ],
+  "run_argv": [
+    "/workspace/scratch/boot02-file-loading/before-test",
+    "--test-threads=1"
+  ],
+  "cwd": "/workspace/veridian-os",
+  "env": {
+    "CARGO_MANIFEST_DIR": "/workspace/veridian-os/kernel/tests/r01a-host"
+  }
+}

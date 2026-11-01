@@ -200,13 +200,26 @@ pasta de origem não certifica o estado funcional do conteúdo.
 - [ ] Tratar `F-BH2-3` juntamente com o achado canónico `A-BOOT-1-3`, pois o
   ledger o identifica como duplicado; manter uma única responsabilidade.
 
-**Execução F-BH2-6 iniciada em 01/11/2026:** a frente
-`fix/boot02-bounded-file-loading`, a partir de `21ea0e44b`, limita os ficheiros
-de arranque antes da alocação e exige todos os bytes anunciados pelo firmware.
-É um pré-requisito para tratar a extensão física em F-BH2-1. Só a ausência real
-permite omitir ficheiros opcionais. A regressão e o âmbito constam de
-[BOOT-02 Files](docs/baselines/BOOT-02-FILES.md); a campanha integrada está por
-executar. O achado e os restantes itens de boot permanecem por integrar.
+**Progresso F-BH2-6 em 01/11/2026:** a frente
+`fix/boot02-bounded-file-loading`, baseada em `21ea0e44b`, implementou limites
+antes da alocação, conversão verificada, alocação falível e leitura até completar
+os bytes anunciados pelo firmware. Limites do perfil atual: kernel/initrd
+32 MiB cada e initramfs 64 MiB; não são um orçamento agregado de memória.
+Só NOT_FOUND permite omitir imagens opcionais; ficheiros presentes inválidos
+ou incompletos recusam o arranque. O formato dos seus conteúdos não é validado
+por este recorte. A reserva física de F-BH2-1 permanece por corrigir.
+
+A fonte de produção e os gates foram validados em `5a7ceafb4`: dez testes novos,
+960 testes host, 19 de documentação, 271/453 de componentes, seis builds de
+kernel, bootloader/init e três arranques TCG smp1 A3. Duas cópias da imagem com
+kernel/initramfs excessivos foram recusadas por OVMF/bootloader com TooLarge,
+antes da entrada do kernel. Os 19 testes unitários ignorados anteriores mantêm
+os mesmos nomes; não foram convertidos em sucessos.
+
+**Estado: por integrar.** Os comandos, recusas reais, regressão anterior e
+limitações estão em [BOOT-02 Files](docs/baselines/BOOT-02-FILES.md) e no
+[manifesto](kernel/logs/solo-integration/boot02-files/manifest.json). Não se fecha
+a integração nas outras linhas, F-BH2-1 nem os bloqueios RUN-01/SEC-01 restantes.
 
 ### VCPU-01 / TRACE-01 — Restantes achados abertos na fonte
 
