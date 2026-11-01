@@ -1,0 +1,3 @@
+[AQUA] compositor ready arena=ram frames=43,45 layers=1 shadows=active,inactive vibrancy=menu,dock
+[AQUA] vram tail refused (fb untyped = visible frame); using ram arena
+[loader] console aqua arena granted ram=2MiB
