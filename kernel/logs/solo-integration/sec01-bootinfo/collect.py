@@ -103,8 +103,9 @@ def main():
     for cycle in data["native"]:
         for name in ["serial.log", "qemu.log"]:
             keep(RUN / ("tcg-" + str(cycle["cycle"])) / name, "tcg-" + str(cycle["cycle"]) + "/" + name + ".gz", True)
-    for name in ["before-source.json", "before-command.json", "regression-before.rs", "registry-before.diff", "layout.rs", "layout-before.txt", "layout-after.txt", "layout-receipt.json", "existing-work.json", "existing-work-refresh.json", "format-receipt.json", "format-final.log"]:
+    for name in ["before-source.json", "before-command.json", "regression-before.rs", "layout.rs", "layout-before.txt", "layout-after.txt", "layout-receipt.json", "existing-work.json", "existing-work-refresh.json", "format-receipt.json", "format-final.log"]:
         keep(SCRATCH / name, "checks/" + name)
+    keep(SCRATCH / "registry-before.diff", "checks/registry-before.diff.gz", True)
     for name in ["before.log", "after-targeted.log"]:
         keep(SCRATCH / name, "checks/" + name + ".gz", True)
     patch = SCRATCH / "correction.diff"

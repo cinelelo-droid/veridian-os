@@ -58,7 +58,7 @@
     "after_passed": 6,
     "invalid_reference_executed": false
   },
-  "collector_sha256": "a11bcbdd66dba1d61b7578977cdf480a82612d786b2e0978df2c690a73bfc6d8",
+  "collector_sha256": "8607fa6f03a73368b5aa7e89d68ab63c0318b1d2fb19f3b0a8c74c4b81eb0452",
   "artifacts": {
     "kernel/logs/solo-integration/sec01-bootinfo/receipt.json": {
       "bytes": 241974,
@@ -326,13 +326,6 @@
       "source_bytes": 997,
       "source_sha256": "084288aa8563526ceb46351afaaefacd234857132ddf646879e7f62960d99528"
     },
-    "kernel/logs/solo-integration/sec01-bootinfo/checks/registry-before.diff": {
-      "bytes": 311,
-      "sha256": "fb3ef85e4463bc45b4afcc77ac6cb00de3d18a6cb3272598db1fcdb5a752ae93",
-      "gzip": false,
-      "source_bytes": 311,
-      "source_sha256": "fb3ef85e4463bc45b4afcc77ac6cb00de3d18a6cb3272598db1fcdb5a752ae93"
-    },
     "kernel/logs/solo-integration/sec01-bootinfo/checks/layout.rs": {
       "bytes": 1284,
       "sha256": "b6fba9ad8f4dec9ba31db5091d01f61a32f41bf444cdf01f75bdcbe14fe75649",
@@ -388,6 +381,13 @@
       "gzip": false,
       "source_bytes": 0,
       "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/registry-before.diff.gz": {
+      "bytes": 188,
+      "sha256": "1f4c916df32f2057d8b3968409645443d03de98107c54452758a42e488b02219",
+      "gzip": true,
+      "source_bytes": 311,
+      "source_sha256": "fb3ef85e4463bc45b4afcc77ac6cb00de3d18a6cb3272598db1fcdb5a752ae93"
     },
     "kernel/logs/solo-integration/sec01-bootinfo/checks/before.log.gz": {
       "bytes": 4540,
