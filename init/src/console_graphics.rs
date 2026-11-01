@@ -30,8 +30,17 @@ pub(super) const AQUA_ARENA_RAM_SLOT: u64 = 45;
 /// at 800x600 it is exactly the visible 2 MiB and has no VRAM tail.
 /// Only issued after the display claim succeeded; failure is non-fatal
 /// (the console keeps direct composition).
-fn aqua_arena(spec: &DriverDomainSpec) {
-    if retype_frame_2m_from_into(spec.untyped_source, AQUA_ARENA_FRAME) == u64::MAX {
+///
+/// Pool: the reserved FRAME Untyped (slot 23), never the shared 4 MiB
+/// bootstrap pool `spec.untyped_source` — a 2 MiB-aligned frame there
+/// drained it to free=0 and the console's own INFO_FRAME / spawn
+/// machinery retypes then failed ("console graphics handoff failed;
+/// spawn denied", runs-a6/arena2). The FRAME pool's only other drawer
+/// is the bootcheck choreo domain (inert under blk-conf-profile, which
+/// suppresses the svc choreo); when the pool cannot fit the frame the
+/// retype is refused and the console keeps direct composition.
+fn aqua_arena(_spec: &DriverDomainSpec) {
+    if retype_frame_2m_from_into(CPTR_FRAME_UNTYPED, AQUA_ARENA_FRAME) == u64::MAX {
         print("[loader] console aqua arena unavailable: ram retype refused\n");
         return;
     }
