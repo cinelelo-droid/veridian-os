@@ -212,20 +212,21 @@ pub fn fit(style: Style, text: &[u8], width: usize) -> usize {
         return 0;
     };
     let limit = width as i32 * UNIT;
+    let limit = limit - embolden(style.weight);
     let mut end = 0usize;
-    let mut last = 0i32;
-    let total = shape(&face, style, text, |offset, glyph, pen| {
-        if pen > limit {
+    let mut stopped = false;
+    shape(&face, style, text, |offset, glyph, pen| {
+        let last = pen + scaled(&face, i32::from(face.advance(glyph)), style.size64);
+        if pen > limit || last > limit {
+            // `shape` returns the pen before the rejected glyph, so the
+            // caller must not treat that partial advance as "fits".
+            stopped = true;
             return false;
         }
-        end = offset;
-        last = pen + scaled(&face, i32::from(face.advance(glyph)), style.size64);
-        if last <= limit {
-            end = offset + decode(text, offset).1;
-        }
-        last <= limit
+        end = offset + decode(text, offset).1;
+        true
     });
-    if total <= limit { text.len() } else { end }
+    if stopped { end } else { text.len() }
 }
 
 const ELLIPSIS: &[u8] = "\u{2026}".as_bytes();
