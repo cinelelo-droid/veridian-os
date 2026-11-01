@@ -9,6 +9,7 @@ import argparse
 import ast
 import hashlib
 import io
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,9 @@ import tomllib
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
+_build_spec = importlib.util.spec_from_file_location("baseline_build", ROOT / "tools/baseline_build.py")
+build_inputs = importlib.util.module_from_spec(_build_spec)
+_build_spec.loader.exec_module(build_inputs)
 REFERENCES = {
     "solo-integration": "cb528d97a1648ce30521f2f763d418d82de4fc8b",
     "integration/native-alpha": "be9d07cb693ccc5a4baa11d00f6313b115d3d305",
@@ -43,6 +47,8 @@ SOURCE_PATHS = [
     "kernel/tests/r01a-host", "kernel/tests/phase5-component-manifest",
     "kernel/payloads/roottask_exit", "tools/check-integration-baseline.py",
     "tools/tests/test_integration_baseline.py",
+    "tools/baseline_build.py",
+    "tools/tests/probe_build_isolation.py",
     "tools/test-verify-r02b-ilc-log.sh", "tools/test-verify-r02bi3af-log.sh",
     "tools/test-verify-r02bi3ar2-log.sh", "tools/verify-r02b-ilc-log.sh",
     "tools/verify-r02bi3af-log.sh", "tools/verify-r02bi3ar2-log.sh",
@@ -89,6 +95,19 @@ def git(*args, check=True):
 def sources():
     names = git("ls-files", "-z", "--", *SOURCE_PATHS).stdout.split("\0")
     return {n: sha(ROOT / n) for n in names if n}
+
+
+def build_plan():
+    plan = {"build-" + name: dict(binary="veridian-kernel", package="kernel",
+                executable="x86_64-unknown-none/release/veridian-kernel",
+                snapshot="elf/" + name + ".elf", features=features.split(",") if features else [])
+            for name, features in PROFILES.items()}
+    plan["build-bootloader"] = dict(binary="veridian-bootloader", package="bootloader",
+        executable="x86_64-unknown-uefi/release/veridian-bootloader.efi",
+        snapshot="binaries/bootloader.efi", features=[])
+    plan["build-init"] = dict(binary="init", package="init",
+        executable="x86_64-unknown-none/release/init", snapshot="binaries/init.elf", features=[])
+    return plan
 
 
 def compare():
@@ -138,12 +157,12 @@ class Campaign:
     def __init__(self, args):
         self.args = args
         self.out = args.output.resolve()
-        self.target = args.target_dir.resolve()
-        for path in [self.out, self.target]:
+        self.target_parent = args.target_dir.resolve()
+        for path in [self.out, self.target_parent]:
             if path.is_relative_to(ROOT):
                 raise ValueError("outputs/build cache must be outside the checkout")
         self.out.mkdir(parents=True, exist_ok=False)
-        self.env = dict(os.environ, CARGO_TARGET_DIR=str(self.target), CARGO_INCREMENTAL="0")
+        self.env = dict(os.environ, CARGO_INCREMENTAL="0")
         self.env["RUSTUP_TOOLCHAIN"] = tomllib.loads((ROOT / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
         self.env.pop("RUSTFLAGS", None)
         self.data = dict(started=now(), head=git("rev-parse", "HEAD").stdout.strip(),
@@ -153,9 +172,20 @@ class Campaign:
                          scope="solo kernel/component baseline; no native shell, VFS E2E, KVM or hardware certification",
                          verdict="RUNNING")
         self.save()
-        if self.data["dirty"]:
-            raise ValueError("campaign requires a clean checkout")
-        git("merge-base", "--is-ancestor", self.data["comparison"]["refs"]["solo-integration"], "HEAD")
+        try:
+            if self.data["dirty"]:
+                raise ValueError("campaign requires a clean checkout")
+            git("merge-base", "--is-ancestor", self.data["comparison"]["refs"]["solo-integration"], "HEAD")
+            self.target, cache = build_inputs.allocate_target(self.target_parent, ROOT,
+                self.data["source_sha256"], self.env["RUSTUP_TOOLCHAIN"])
+            self.env["CARGO_TARGET_DIR"] = str(self.target)
+            self.data["build_cache"] = cache
+            shutil.copyfile(self.target / build_inputs.OWNER, self.out / cache["owner_snapshot"])
+            self.save()
+        except Exception as error:
+            self.data.update(verdict="FAIL", error=str(error), finished=now())
+            self.save()
+            raise
 
     def save(self):
         (self.out / "receipt.json").write_text(json.dumps(self.data, indent=2) + "\n")
@@ -187,6 +217,8 @@ class Campaign:
 
     def host(self):
         self.step("baseline-verifier", [sys.executable, "-B", ROOT / "tools/tests/test_integration_baseline.py"])
+        self.step("build-isolation-probe", [sys.executable, "-B", ROOT / "tools/tests/probe_build_isolation.py",
+                  "--output", self.out / "build-isolation-probe"])
         extra = dict(RUST_MIN_STACK="16777216", CARGO_PROFILE_TEST_DEBUG="0",
                      CARGO_PROFILE_TEST_OPT_LEVEL="1", CARGO_PROFILE_TEST_DEBUG_ASSERTIONS="true",
                      CARGO_PROFILE_TEST_OVERFLOW_CHECKS="true",
@@ -207,30 +239,38 @@ class Campaign:
             self.step("verifier-" + name, ["bash", ROOT / ("tools/test-verify-" + name + "-log.sh")])
 
     def builds(self):
-        (self.out / "elf").mkdir()
+        plan = build_plan()
         for name, features in PROFILES.items():
             argv = ["cargo", "build", "--locked", "-p", "veridian-kernel",
                     "--target", "x86_64-unknown-none", "--release"]
             if features:
                 argv += ["--features", features]
-            self.step("build-" + name, argv)
-            target = self.out / "elf" / (name + ".elf")
-            shutil.copyfile(self.target / "x86_64-unknown-none/release/veridian-kernel", target)
-            self.data["steps"][-1]["elf_sha256"] = sha(target)
-            self.save()
-        self.step("build-bootloader", ["cargo", "build", "--locked", "-p", "veridian-bootloader",
-                                       "--target", "x86_64-unknown-uefi", "--release"])
-        self.step("build-init", ["cargo", "build", "--locked", "-p", "init",
+            self.build("build-" + name, argv, plan["build-" + name])
+        self.build("build-bootloader", ["cargo", "build", "--locked", "-p", "veridian-bootloader",
+                                       "--target", "x86_64-unknown-uefi", "--release"], plan["build-bootloader"])
+        self.build("build-init", ["cargo", "build", "--locked", "-p", "init",
                                  "--target", "x86_64-unknown-none", "--release"],
+                  plan["build-init"],
                   extra_env=dict(RUSTFLAGS=AGENT_FLAGS))
 
+    def build(self, name, argv, spec, extra_env=None):
+        build_inputs.verify_live_owner(self.data["build_cache"])
+        log = self.step(name, [*argv, "--message-format=json-render-diagnostics"], extra_env=extra_env)
+        provenance = build_inputs.capture(log, self.data["build_cache"], spec, self.out)
+        self.data["steps"][-1]["build_provenance"] = provenance
+        if name.startswith("build-") and name not in {"build-bootloader", "build-init"}:
+            self.data["steps"][-1]["elf_sha256"] = provenance["sha256"]
+        self.save()
+
     def stage(self):
+        build_inputs.verify_live_owner(self.data["build_cache"])
+        snapshots = build_inputs.verify_builds(self.out, self.data, build_plan())
         esp = self.out / "esp"
         boot, files = esp / "EFI/BOOT", esp / "EFI/veridian"
         boot.mkdir(parents=True)
         files.mkdir()
-        shutil.copyfile(self.target / "x86_64-unknown-uefi/release/veridian-bootloader.efi", boot / "BOOTX64.EFI")
-        shutil.copyfile(self.target / "x86_64-unknown-none/release/init", files / "init.elf")
+        shutil.copyfile(snapshots["build-bootloader"], boot / "BOOTX64.EFI")
+        shutil.copyfile(snapshots["build-init"], files / "init.elf")
         sysroot = subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip()
         objcopy = next(Path(sysroot).glob("lib/rustlib/*/bin/llvm-objcopy"))
         self.step("objcopy-lifecycle", [objcopy, "-O", "binary", self.out / "elf/component-lifecycle.elf", files / "kernel.bin"])
@@ -246,6 +286,13 @@ class Campaign:
                 member.mode = 0o644
                 tar.addfile(member, io.BytesIO(raw))
         self.data["image_sha256"] = {str(p.relative_to(esp)): sha(p) for p in sorted(esp.rglob("*")) if p.is_file()}
+        self.data["image_build_inputs"] = {
+            member: dict(step=step, snapshot_sha256=sha(snapshots[step]), transform=transform)
+            for member, step, transform in [
+                ("EFI/BOOT/BOOTX64.EFI", "build-bootloader", "copy"),
+                ("EFI/veridian/init.elf", "build-init", "copy"),
+                ("EFI/veridian/kernel.bin", "build-component-lifecycle", "objcopy")]
+        }
         self.data["payload_scope"] = "Fresh kernel, bootloader and init; sealed checked-in A3 fixture. Manifest profile executes the fixture, not init or a shell."
         self.save()
 
@@ -253,6 +300,7 @@ class Campaign:
         """Reuse passed gates after a pre-guest launch error, with the same inputs."""
         previous = previous.resolve()
         old = json.loads((previous / "receipt.json").read_text())
+        build_inputs.verify_image(previous, old, build_plan())
         if set(old["source_sha256"]) != set(self.data["source_sha256"]):
             raise ValueError("image source inventory changed")
         runner = "tools/check-integration-baseline.py"
@@ -264,7 +312,7 @@ class Campaign:
             raise ValueError("original runner source mismatch")
         def definitions(source):
             tree = ast.parse(source)
-            names = {"validate_serial", "MARKERS", "REJECT", "PROFILES", "AGENT_FLAGS", "SOURCE_PATHS"}
+            names = {"validate_serial", "build_plan", "MARKERS", "REJECT", "PROFILES", "AGENT_FLAGS", "SOURCE_PATHS"}
             result = {}
             for node in tree.body:
                 if getattr(node, "name", None) in names:
@@ -273,12 +321,12 @@ class Campaign:
                     result[node.targets[0].id] = ast.dump(node)
                 if isinstance(node, ast.ClassDef) and node.name == "Campaign":
                     for method in node.body:
-                        if getattr(method, "name", None) in {"host", "builds", "stage"}:
+                        if getattr(method, "name", None) in {"__init__", "step", "host", "build", "builds", "stage", "verify_image_provenance"}:
                             result[method.name] = ast.dump(method)
             return result
         if definitions(before) != definitions(Path(__file__).read_text()):
             raise ValueError("gate, verifier or packaging definitions changed; run the full campaign")
-        required = {"host", "component-host", "ignored-inventory", "baseline-verifier"}
+        required = {"host", "component-host", "ignored-inventory", "baseline-verifier", "build-isolation-probe"}
         required |= {"build-" + n for n in PROFILES} | {"build-bootloader", "build-init"}
         required |= {"verifier-" + n for n in ["r02b-ilc", "r02bi3af", "r02bi3ar2"]}
         if not required.issubset({s["name"] for s in old["steps"]}) or any(s["exit"] for s in old["steps"]):
@@ -298,16 +346,35 @@ class Campaign:
                 raise ValueError("built ELF changed")
         shutil.copytree(previous / "esp", self.out / "esp")
         self.data.update(image_sha256=old["image_sha256"], payload_scope=old["payload_scope"],
+                         image_build_inputs=old["image_build_inputs"],
                          gates_dependency=dict(directory=str(previous), head=old["head"],
                              receipt_sha256=sha(previous / "receipt.json"),
                              unchanged_gate_definitions=True,
                              scope="Passed host/build gates reused after pre-guest launch error. All inputs except runner unchanged; gate/verifier/packaging AST unchanged."))
         self.save()
 
+    def verify_image_provenance(self):
+        dependency = self.data.get("gates_dependency")
+        if dependency:
+            previous = Path(dependency["directory"])
+            if sha(previous / "receipt.json") != dependency["receipt_sha256"]:
+                raise ValueError("prerequisite receipt changed")
+            old = json.loads((previous / "receipt.json").read_text())
+            build_inputs.verify_image(previous, old, build_plan())
+            for key in ["image_sha256", "image_build_inputs"]:
+                if self.data[key] != old[key]:
+                    raise ValueError("reused image provenance changed")
+            for name, digest in self.data["image_sha256"].items():
+                if sha(self.out / "esp" / name) != digest:
+                    raise ValueError("reused image changed: " + name)
+        else:
+            build_inputs.verify_image(self.out, self.data, build_plan())
+
     def native(self):
         args = self.args
         if "image_sha256" not in self.data:
             self.stage()
+        self.verify_image_provenance()
         version = self.step("qemu-version", [args.qemu, "--version"])
         self.data["qemu_version"] = version.read_text().splitlines()[0]
         self.data["firmware_sha256"] = {str(p): sha(p) for p in [args.ovmf_code, args.ovmf_vars]}
@@ -369,7 +436,8 @@ class Campaign:
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output", type=Path, required=True)
-    p.add_argument("--target-dir", type=Path, required=True)
+    p.add_argument("--target-dir", type=Path, required=True,
+                   help="parent for a new private build target for this campaign; existing files are preserved")
     p.add_argument("--qemu", type=Path, required=True)
     p.add_argument("--qemu-data-dir", type=Path)
     p.add_argument("--ovmf-code", type=Path, required=True)
@@ -392,6 +460,7 @@ def main():
         campaign.native()
         if sources() != campaign.data["source_sha256"]:
             raise RuntimeError("source changed during campaign")
+        campaign.verify_image_provenance()
         campaign.data.update(verdict="PASS", finished=now())
     except Exception as error:
         campaign.data.update(verdict="FAIL", error=str(error), finished=now())
