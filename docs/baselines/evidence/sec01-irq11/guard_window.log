@@ -1,0 +1,6 @@
+[guard-gap] binding=2 acked=true masked=true
+[before-consult] binding=2 acked=true masked=false
+[drain-evicted] binding=2 acked=true masked=true
+[mask-before-rebind] binding=2 acked=true masked=false
+[without-ack] binding=2 acked=false masked=true
+[serialized-shape-model-only] binding=2 acked=true masked=false

@@ -1,0 +1,228 @@
+{
+  "kind": "source-review-and-manual-models",
+  "inventory": {
+    "solo": {
+      "commit": "2a974c4c30c524f1dbc5ecf680e3e345892cf0ce",
+      "kernel_tree": "751cb926abb669b804061ab02a1bae3edfd96074",
+      "files": {
+        "kernel/src/syscall/abi.rs": {
+          "blob": "40e24ef10d09c8ad369b912d3f0102ed57a4e1f6",
+          "sha256": "b17334b773bc5996a65901650ac31ecdac906a5e03c4187051173faf271f7aa0",
+          "bytes": 6059
+        },
+        "kernel/src/syscall/mod.rs": {
+          "blob": "f9142aabbfe2cae9c3a77092dc9ef7291643f0b5",
+          "sha256": "6e6548b0df54c6790092c6f553a210d2ed4e28f07235b0e123e87b14763d44d9",
+          "bytes": 220819
+        },
+        "kernel/src/cap/space.rs": {
+          "blob": "74e8b882ef5faad527a8ff863f2174707c6d627f",
+          "sha256": "88fd47802d9035973fa6e90d4bdf3cdffe37e758690ad8913075eea83cbfb326",
+          "bytes": 65526
+        },
+        "kernel/src/arch/x86_64/ioapic.rs": {
+          "blob": "a2edca1a0917247e959b3b7ee62e3e1e365d5a86",
+          "sha256": "876e319dcb299b575473c7e3ca44cf7ab20a733fe3e9ca7c84e20a13b3e99648",
+          "bytes": 2428
+        },
+        "kernel/src/arch/x86_64/idt.rs": {
+          "blob": "6f50a74cf0d0c952c65476707e2ee1d3a8db9aa0",
+          "sha256": "84e9b52472e852f15a6d0343b6f06219c90fadb7f6ee7bf0e4f8773fcc466669",
+          "bytes": 9389
+        }
+      },
+      "canonical_reaper_symbols_absent": true
+    },
+    "default": {
+      "commit": "cb528d97a1648ce30521f2f763d418d82de4fc8b",
+      "kernel_tree": "c3d956edacf1775fd6d7cc89f7118934dc8c1329",
+      "files": {
+        "kernel/src/syscall/abi.rs": {
+          "blob": "40e24ef10d09c8ad369b912d3f0102ed57a4e1f6",
+          "sha256": "b17334b773bc5996a65901650ac31ecdac906a5e03c4187051173faf271f7aa0",
+          "bytes": 6059
+        },
+        "kernel/src/syscall/mod.rs": {
+          "blob": "d476b41dbc658b9275efec46d52d1ab9005bf24c",
+          "sha256": "fb731836f7ccfe7a2a74f13976b1b6d9657303a01bb20503c90c0195514931f7",
+          "bytes": 218527
+        },
+        "kernel/src/cap/space.rs": {
+          "blob": "74e8b882ef5faad527a8ff863f2174707c6d627f",
+          "sha256": "88fd47802d9035973fa6e90d4bdf3cdffe37e758690ad8913075eea83cbfb326",
+          "bytes": 65526
+        },
+        "kernel/src/arch/x86_64/ioapic.rs": {
+          "blob": "a2edca1a0917247e959b3b7ee62e3e1e365d5a86",
+          "sha256": "876e319dcb299b575473c7e3ca44cf7ab20a733fe3e9ca7c84e20a13b3e99648",
+          "bytes": 2428
+        },
+        "kernel/src/arch/x86_64/idt.rs": {
+          "blob": "6f50a74cf0d0c952c65476707e2ee1d3a8db9aa0",
+          "sha256": "84e9b52472e852f15a6d0343b6f06219c90fadb7f6ee7bf0e4f8773fcc466669",
+          "bytes": 9389
+        }
+      },
+      "canonical_reaper_symbols_absent": true
+    },
+    "wave": {
+      "commit": "c1c46da607a1bdfb5a3d015860be15412c201089",
+      "kernel_tree": "1c108da7ebb72d67f82500fd344623aa1ac53c6f",
+      "files": {
+        "kernel/src/syscall/abi.rs": {
+          "blob": "369bed97cd027b8dc1fd1e91f5dd8ea4a8d21f61",
+          "sha256": "af08feddf747c16d725af2db6482e874729d1d929ab6be0f46b15dc9cb1d502e",
+          "bytes": 85516
+        },
+        "kernel/src/syscall/mod.rs": {
+          "blob": "94ed6cb46486c27247dc27537cd913f9d8c155a9",
+          "sha256": "e8d01eb0261d8aeedc8c8cc8bb7eec6554b71e70bbef16e7395a431d36bb5bf5",
+          "bytes": 472156
+        },
+        "kernel/src/cap/space.rs": {
+          "blob": "814494ee41de3d7ad1125c68892e455cdf0bd0b0",
+          "sha256": "453fd82585b0e2f9e11053e484c94fff4bea052277644dc35cd24677c9e0a7f3",
+          "bytes": 864972
+        },
+        "kernel/src/arch/x86_64/ioapic.rs": {
+          "blob": "285bae1f8c9a38a320464df675ebcbff79d21fe8",
+          "sha256": "6af7c4d3f47815c092055a1f1903d462050cac3fd36bd866807a93a9918d3659",
+          "bytes": 10682
+        },
+        "kernel/src/arch/x86_64/idt.rs": {
+          "blob": "dadb1fceda2ae2e60a112090ac5dcd857a718bfb",
+          "sha256": "c70df037486fc0a2a058e0cd410e7069c7a4150cfc9ee3958439596ea086f196",
+          "bytes": 27671
+        },
+        "kernel/src/arch/x86_64/syscall.rs": {
+          "blob": "7fc307e62997b88ae818cc9470cbf267b4219913",
+          "sha256": "f2cbe3d57905c51528d76b3be39287c8ca7e1f628b9ae35a965332175b7fbf24",
+          "bytes": 63414
+        },
+        "docs/tracku/AUDIT_INTX_LATEMASK.md": {
+          "blob": "69405328420ed2daa81a6454d5d1a7077bb9d691",
+          "sha256": "72a88e1988385eb667296df7c4c7373523300c2cf06f39a846bb1d24cded79ea",
+          "bytes": 13007
+        },
+        "docs/tracku/AUDIT_FINDINGS.md": {
+          "blob": "917353fd2d15fccd6b5fe9dd541d81e19a07a9ff",
+          "sha256": "f01782b82eef9da5764a484f641a37942771c617eb4c56a83ca6055c0f5ecc35",
+          "bytes": 349715
+        },
+        "kernel/logs/w25-intx-latemask-records/intx_late_mask_model.rs": {
+          "blob": "93b18d8a84d018e3fcb880ee21ae34a3dd712c3a",
+          "sha256": "772e09b8b1471883aff41b5995dd33b7cc3758754e8a6af047174b1f1dd77740",
+          "bytes": 14066
+        }
+      }
+    },
+    "alpha": {
+      "commit": "be9d07cb693ccc5a4baa11d00f6313b115d3d305",
+      "kernel_tree": "8a60f33b0325e99fb6fd8282529553efc349e919",
+      "files": {
+        "kernel/src/syscall/abi.rs": {
+          "blob": "c3081fb7bd4bdbbb67fd01120534fec9c720a502",
+          "sha256": "88758bd1d8940a8f2f0e56f56ffd21e7c0453b5d23775fc0e7e008a098ad679d",
+          "bytes": 41502
+        },
+        "kernel/src/syscall/mod.rs": {
+          "blob": "8f2440767f58330bb901d5999753a852e93061e9",
+          "sha256": "3c58a8e03de6893232fd5ed762eef812008d9e902c4bc240709c5b7861665edc",
+          "bytes": 385329
+        },
+        "kernel/src/cap/space.rs": {
+          "blob": "48f6407f1951159e1c0cc457e8590c761a0fb9a5",
+          "sha256": "b80037fd179baf2e303dc96399ccc2a31c9db16ca811bf01fa1804c7c272661d",
+          "bytes": 365639
+        },
+        "kernel/src/arch/x86_64/ioapic.rs": {
+          "blob": "0cd3c0c3892d30c9a30d276f3539554fac3b302d",
+          "sha256": "b90c515b39a625b0ec686df62206e190d39556a1c9e5f36a7b7bc601c0ea90a2",
+          "bytes": 3779
+        },
+        "kernel/src/arch/x86_64/idt.rs": {
+          "blob": "78c3292818122f68cf423f9915fe37813edd090c",
+          "sha256": "8a3249975696c7079cc87fac94239e7797d91112ef2a1e2333f9e7724d61d8dd",
+          "bytes": 13900
+        }
+      },
+      "canonical_reaper_symbols_absent": true
+    }
+  },
+  "wave_caller_sites": [
+    {
+      "arm": "SYS_CNODE_REVOKE => {",
+      "loop": 3995,
+      "guard": 4003,
+      "mask": 4005
+    },
+    {
+      "arm": "SYS_INTERRUPT_BIND => {",
+      "loop": 5026,
+      "guard": 5034,
+      "mask": 5036
+    },
+    {
+      "arm": "crate::syscall::abi::SYS_INTERRUPT_MSI_BIND => {",
+      "loop": 8548,
+      "guard": 8557,
+      "mask": 8559
+    },
+    {
+      "arm": "abi::SYS_IRQ_CONTROL => {",
+      "loop": 8961,
+      "guard": 8970,
+      "mask": 8972
+    }
+  ],
+  "wave_drain_mask": 1413,
+  "wave_claim_unbind_mask": 1477,
+  "scope": "F-IRQ-11 remains OPEN in Wave 1; canonical reaper absent in surveyed other kernel trees. Source inspection and manual models only; no kernel fix, syscall execution, native IRQ/MMIO, SMP or hardware validation.",
+  "env": {
+    "RUSTUP_TOOLCHAIN": "nightly-2026-09-02"
+  },
+  "reviewer_sha256": "46401fb8913fe26ea02f80ee4d23c0ae8331632a47bbb35a4b9abdbce143f232",
+  "rustc": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)\nbinary: rustc\ncommit-hash: 5db7f4be8a36c1b8ae19299469e2be2b0f052c21\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.0\n",
+  "models": [
+    {
+      "name": "intx_late_mask_model",
+      "source_sha256": "772e09b8b1471883aff41b5995dd33b7cc3758754e8a6af047174b1f1dd77740",
+      "build_argv": [
+        "rustc",
+        "-O",
+        "/workspace/veridian-os/docs/baselines/evidence/sec01-irq11/intx_late_mask_model.rs",
+        "-o",
+        "/tmp/sec01-irq11-model-2tq5am8z/intx_late_mask_model"
+      ],
+      "build_exit": 0,
+      "cwd": "/tmp/sec01-irq11-model-2tq5am8z",
+      "build_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "argv": [
+        "/tmp/sec01-irq11-model-2tq5am8z/intx_late_mask_model"
+      ],
+      "exit": 0,
+      "stdout_sha256": "77aeb944089b10fb76f5e131d19602d3d13b641c0c4fd52e2985656b0925f652",
+      "source_kind": "manual abstraction, not kernel source"
+    },
+    {
+      "name": "guard_window",
+      "source_sha256": "a2d19b5b3f18b27fa0155a50b75f3d23d0667926fa782a4a46aaa7d8a0b63c86",
+      "build_argv": [
+        "rustc",
+        "-O",
+        "/workspace/veridian-os/docs/baselines/evidence/sec01-irq11/guard_window.rs",
+        "-o",
+        "/tmp/sec01-irq11-model-2tq5am8z/guard_window"
+      ],
+      "build_exit": 0,
+      "cwd": "/tmp/sec01-irq11-model-2tq5am8z",
+      "build_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "argv": [
+        "/tmp/sec01-irq11-model-2tq5am8z/guard_window"
+      ],
+      "exit": 0,
+      "stdout_sha256": "2faf789b308654b26c5839e7757f83e26e54391597972f7853e815d28cda060b",
+      "source_kind": "manual abstraction, not kernel source"
+    }
+  ]
+}

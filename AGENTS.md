@@ -133,7 +133,10 @@ e campanha de regressão executada no commit integrado.
 - [ ] `F-GC-2`: revogação de IoPort e desativação efetiva da permissão IOPB
   quando a thread ainda está a executar.
 - [ ] `F-IRQ-11`: máscaras IOAPIC tardias após reap que podem atingir uma
-  linha entretanto reassociada; verificar serialização e rebind/ACK.
+  linha entretanto reassociada na Wave 1; verificar serialização e rebind/ACK.
+  O reaper deste achado não existe nas fontes solo/Native Alpha consultadas;
+  aplicar a correção na implementação correspondente, sem inferir segurança
+  global pela ausência desse percurso noutra baseline.
 - [ ] `F-BH2-1`: reserva/ownership da extensão física mapeada para o kernel,
   incluindo a cauda além do comprimento do ficheiro.
 - [ ] `F-BH2-7`: inicialização de `BootInfo` antes de formar referências a
@@ -247,6 +250,28 @@ IN em Ring 3 está validada no BSP. Esta frente não altera o kernel de produç�
 nem demonstra linearização grant/revoke/dispatch, desarme de vítimas remotas,
 concorrência do sweep, conservação completa dos objetos do perfil de teste,
 KVM/hardware ou a disposição do achado nas outras linhas.
+
+**Reclassificação documental F-IRQ-11 em 01/11/2026:** após atualizar as
+referências remotas, o reap/drain e os cinco pontos tardios foram confirmados
+na Wave 1 `c1c46da607`; os quatro helpers canónicos não existem em `kernel/src`
+de solo `cb528d97a1`, da cadeia local `2a974c4c3` ou de Native Alpha `be9d07cb6`.
+A correção deve ser feita na linha que contém esse mecanismo. A ausência em
+solo não fecha o achado Wave 1 nem demonstra o isolamento IRQ de solo.
+
+Os quatro callers já contêm o guard de F-E2E-SVC-2, mas o consult liberta
+`BOUND_INTERRUPTS` antes do mask. Permanece a janela consult livre → rebind →
+ACK/unmask → mask tardio. O `if evicted` do drain não cobre essa janela;
+o claim-unbind conserva a exclusão CAP do caller e mantém a sua disposição
+separada. O modelo herdado foi reexecutado, mas não inclui o guard atual;
+um modelo manual focado verificou os seis interleavings/controlos relevantes.
+São evidência documental/model-only, sem execução de kernel, TCG ou SMP.
+
+**Estado: aberto na fonte Wave 1; nenhuma correção de produção nesta revisão.**
+Os SHAs, pontos atuais, modelos, comandos e critérios da futura correção estão
+em [SEC-01 IRQ-11 Scope](docs/baselines/SEC-01-IRQ11-SCOPE.md) e no
+[recibo de revisão](docs/baselines/evidence/sec01-irq11/review.json).
+Não transportar o reaper nem binários Wave 1 para solo sem a conciliação de
+ABI e validação da integração previstas em BASE-01.
 
 ## 3. P1 — Integração e restantes correções por concluir
 
