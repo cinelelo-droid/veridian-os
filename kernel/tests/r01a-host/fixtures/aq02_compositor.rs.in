@@ -1,0 +1,133 @@
+#[cfg(test)]
+mod aq02_compositor {
+    use crate::compositor::*;
+    use crate::vector::{IRect, Path, Raster};
+
+    fn tools() -> (Box<Raster>, Box<Path>) {
+        (Box::new(Raster::new()), Box::new(Path::new()))
+    }
+
+    /// Arena with two 40×30 surfaces filled with distinct opaque colours.
+    fn arena() -> Vec<u32> {
+        let mut a = vec![0u32; 2 * 40 * 30 + 4096];
+        a[..1200].fill(0x00ff_0000);
+        a[1200..2400].fill(0x0000_00ff);
+        a
+    }
+
+    #[test]
+    fn square_layer_composes_exactly() {
+        let (mut r, mut p) = tools();
+        let mut c = Box::new(Compositor::new());
+        c.push(Layer::new(1, IRect::new(10, 5, 40, 30), 0), &mut r, &mut p).unwrap();
+        let a = arena();
+        let mut dst = vec![0x0011_2233u32; 100 * 50];
+        c.compose(&a, &mut dst, 100, IRect::new(0, 0, 100, 50));
+        assert_eq!(dst[5 * 100 + 10], 0x00ff_0000);
+        assert_eq!(dst[34 * 100 + 49], 0x00ff_0000);
+        assert_eq!(dst[4 * 100 + 10], 0x0011_2233);
+        assert_eq!(dst[5 * 100 + 50], 0x0011_2233);
+        assert_eq!(c.composed, 1200);
+    }
+
+    #[test]
+    fn z_order_raise_and_hit() {
+        let (mut r, mut p) = tools();
+        let mut c = Box::new(Compositor::new());
+        let red = c.push(Layer::new(1, IRect::new(0, 0, 40, 30), 0), &mut r, &mut p).unwrap();
+        let blue = c.push(Layer::new(2, IRect::new(20, 10, 40, 30), 1200), &mut r, &mut p).unwrap();
+        let a = arena();
+        let mut dst = vec![0u32; 80 * 50];
+        c.compose(&a, &mut dst, 80, IRect::new(0, 0, 80, 50));
+        assert_eq!(dst[15 * 80 + 25], 0x0000_00ff, "blue on top");
+        assert_eq!(c.hit(25, 15), Some(blue));
+        let changed = c.raise(red).unwrap();
+        assert_eq!(changed, IRect { x0: 20, y0: 10, x1: 40, y1: 30 });
+        assert_eq!(c.order(), &[blue as u8, red as u8]);
+        c.compose(&a, &mut dst, 80, IRect::new(0, 0, 80, 50));
+        assert_eq!(dst[15 * 80 + 25], 0x00ff_0000, "red raised");
+        assert_eq!(c.hit(25, 15), Some(red));
+        assert_eq!(c.hit(50, 35), Some(blue));
+        assert_eq!(c.raise(red), None, "already on top");
+        assert_eq!(c.find(2), Some(blue));
+    }
+
+    #[test]
+    fn opacity_is_premultiplied_over() {
+        let (mut r, mut p) = tools();
+        let mut c = Box::new(Compositor::new());
+        let mut l = Layer::new(1, IRect::new(0, 0, 40, 30), 0);
+        l.opacity = 128;
+        c.push(l, &mut r, &mut p).unwrap();
+        let a = arena();
+        let mut dst = vec![0x0000_ff00u32; 40 * 30];
+        c.compose(&a, &mut dst, 40, IRect::new(0, 0, 40, 30));
+        // 128/255 red over green.
+        assert_eq!(dst[0], 0x0080_7f00);
+        // Premultiplied surfaces: a half-transparent white pixel.
+        let mut c = Box::new(Compositor::new());
+        let mut l = Layer::new(1, IRect::new(0, 0, 1, 1), 0);
+        l.opaque = false;
+        c.push(l, &mut r, &mut p).unwrap();
+        let mut dst = vec![0u32; 1];
+        c.compose(&[0x8080_8080], &mut dst, 1, IRect::new(0, 0, 1, 1));
+        assert_eq!(dst[0], 0x0080_8080);
+    }
+
+    #[test]
+    fn rounded_corners_are_antialiased_and_symmetric() {
+        let (mut r, mut p) = tools();
+        let mut c = Box::new(Compositor::new());
+        let mut l = Layer::new(1, IRect::new(0, 0, 40, 30), 0);
+        l.radius = 10;
+        let s = c.push(l, &mut r, &mut p).unwrap();
+        let k = &c.corners[s];
+        assert_eq!(k.size, 17);
+        assert_eq!(k.at(40, 30, 0, 0), 0);
+        assert_eq!(k.at(40, 30, 20, 15), 255);
+        assert_eq!(k.at(40, 30, 20, 0), 255, "edge middle");
+        let partial = (0..17).filter(|&i| { let v = k.at(40, 30, i, 1); v > 0 && v < 255 }).count();
+        assert!(partial >= 2, "AA ramp on the corner, got {partial}");
+        // Circular corners are tighter (reach = radius) than continuous ones.
+        let mut round = Box::new(Corner::EMPTY);
+        round.build_into(10, false, &mut r, &mut p);
+        assert_eq!(round.size, 11);
+        assert!((0..11).any(|i| round.at(40, 30, i, 2) != k.at(40, 30, i, 2)), "distinct profiles");
+        for y in 0..30 {
+            for x in 0..40 {
+                assert_eq!(k.at(40, 30, x, y), k.at(40, 30, 39 - x, y));
+                assert_eq!(k.at(40, 30, x, y), k.at(40, 30, x, 29 - y));
+            }
+        }
+        // Outside the corner the desktop shows through; hit-testing agrees.
+        let a = arena();
+        let mut dst = vec![0x0000_ff00u32; 40 * 30];
+        c.compose(&a, &mut dst, 40, IRect::new(0, 0, 40, 30));
+        assert_eq!(dst[0], 0x0000_ff00);
+        assert_eq!(dst[15 * 40 + 20], 0x00ff_0000);
+        assert_eq!(c.hit(0, 0), None);
+        assert_eq!(c.hit(20, 15), Some(s));
+    }
+
+    #[test]
+    fn strips_compose_like_one_frame() {
+        // Composing in 24-line damage strips equals one full pass.
+        let (mut r, mut p) = tools();
+        let mut c = Box::new(Compositor::new());
+        let mut l = Layer::new(1, IRect::new(7, 3, 40, 30), 0);
+        l.radius = 9;
+        l.opacity = 200;
+        c.push(l, &mut r, &mut p).unwrap();
+        let a = arena();
+        let mut full = vec![0x0033_3333u32; 60 * 48];
+        c.compose(&a, &mut full, 60, IRect::new(0, 0, 60, 48));
+        let mut stitched = vec![0x0033_3333u32; 60 * 48];
+        for band in 0..2 {
+            let y0 = band * 24;
+            let mut strip = stitched[y0 as usize * 60..(y0 + 24) as usize * 60].to_vec();
+            c.compose(&a, &mut strip, 60, IRect::new(0, y0, 60, 24));
+            stitched[y0 as usize * 60..(y0 + 24) as usize * 60].copy_from_slice(&strip);
+        }
+        assert_eq!(full, stitched);
+    }
+}

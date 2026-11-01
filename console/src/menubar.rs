@@ -504,9 +504,12 @@ pub struct Look {
 }
 
 impl Look {
-    /// Fake vibrancy until lane A's blur lands: a strong tint over the wallpaper.
+    /// AQ04 vibrancy: the blurred, saturated, tinted menu-bar material
+    /// from the compositor arena (`canvas::vibrant` -> `Paint::Backdrop`);
+    /// without the arena (host proofs, serial fallback) a strong tint
+    /// over the wallpaper.
     pub fn bar_paint(&self) -> Paint {
-        Paint::Layers(self.wallpaper, [Tint { colour: self.bar, alpha: self.bar_alpha }, Tint::NONE])
+        canvas::vibrant(Paint::Layers(self.wallpaper, [Tint { colour: self.bar, alpha: self.bar_alpha }, Tint::NONE]))
     }
 }
 

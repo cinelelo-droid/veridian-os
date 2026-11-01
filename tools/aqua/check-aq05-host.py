@@ -122,6 +122,10 @@ def main():
             source += f'#[path={json.dumps(str(path))}] pub mod {name};\n'
     source += f'#[path={json.dumps(str(out / "expected.rs"))}] mod expected;\n'
     for fixture in sorted((ROOT / 'kernel/tests/r01a-host/fixtures').glob('aq0*.rs.in')) + sorted((ROOT / 'kernel/tests/r01a-host/fixtures').glob('aq2*.rs.in')):
+        # AQ01-04 fixtures (vector/compositor/shadow/vibrancy) run in
+        # tools/check-aqua-host.py with their own module set.
+        if fixture.name[:4] in ('aq01', 'aq02', 'aq03', 'aq04'):
+            continue
         source += fixture.read_text() + '\n'
     driver = out / 'aq05.rs'
     driver.write_text(source)

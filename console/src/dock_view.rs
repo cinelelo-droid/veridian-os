@@ -182,8 +182,11 @@ pub struct Look {
 }
 
 impl Look {
+    /// AQ04 vibrancy when the compositor arena holds the Dock material
+    /// (`aqua::backdrops` registers rows SHELF_Y..+SHELF_HEIGHT); tinted
+    /// wallpaper otherwise.
     pub fn shelf_paint(&self) -> Paint {
-        Paint::Layers(self.wallpaper, [Tint { colour: self.shelf, alpha: self.shelf_alpha }, Tint::NONE])
+        canvas::vibrant(Paint::Layers(self.wallpaper, [Tint { colour: self.shelf, alpha: self.shelf_alpha }, Tint::NONE]))
     }
 }
 

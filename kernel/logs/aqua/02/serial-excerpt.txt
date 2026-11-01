@@ -1,0 +1,3 @@
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=21)
+[AQUA] arena unavailable: retype refused; direct composition
+[CONSOLE] graphics ready backend=bochs width=800 height=600 stride=800 bpp=32

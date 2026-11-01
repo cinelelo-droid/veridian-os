@@ -37,7 +37,7 @@ pub fn base(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout) {
     if crate::layout::aqua_shell() {
         return; // AQ07: the Aqua menu bar is painted by aqua_shell.
     }
-    fill(pixels, layout.menu, Paint::Solid(p.menu));
+    fill(pixels, layout.menu, canvas::vibrant(Paint::Solid(p.menu)));
     rect(
         pixels,
         layout.menu.x,
@@ -46,7 +46,7 @@ pub fn base(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout) {
         1,
         Paint::Solid(p.menu_border),
     );
-    let menu = Paint::Solid(p.menu);
+    let menu = canvas::vibrant(Paint::Solid(p.menu));
     stroke(pixels, (17, 10), (22, 19), 2, p.accent, menu);
     stroke(pixels, (22, 19), (27, 10), 2, p.accent, menu);
     label(
@@ -208,7 +208,7 @@ pub fn toolbar(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, active: 
     } else {
         actions::title(active)
     };
-    fill(pixels, layout.active_menu, Paint::Solid(p.menu));
+    fill(pixels, layout.active_menu, canvas::vibrant(Paint::Solid(p.menu)));
     label(
         pixels,
         layout.active_menu.x + 15,
@@ -216,7 +216,7 @@ pub fn toolbar(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, active: 
         title,
         UI,
         p.ink,
-        Paint::Solid(p.menu),
+        canvas::vibrant(Paint::Solid(p.menu)),
     );
     if active != 255 {
         fill(pixels, layout.window_title, theme.title(layout));
@@ -238,7 +238,7 @@ pub fn toolbar(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, active: 
         dock.width,
         dock.height,
         layout.dock_radius,
-        theme.dock(),
+        canvas::vibrant(theme.dock()),
         Paint::Wallpaper(theme.wallpaper),
     );
     for (index, action) in crate::desktop_style::dock_actions(theme).enumerate() {
