@@ -182,7 +182,10 @@ fn dock_damage(l: &dock_view::Layout) -> Rect {
     Rect::new(left, dock_view::REGION.y, right.min(WIDTH) - left, dock_view::REGION.height)
 }
 
-/// Called once per compose step, before damage is drained.
+/// Called once per compose step, before damage is drained. Not inlined:
+/// its Dock entry list would otherwise land in `graphics::compose_step`'s
+/// frame (U85 stack bound 512 B; 1672 B when inlined).
+#[inline(never)]
 pub fn tick(w: &Workspace, theme: &Theme, position: usize, damage: &mut Damage) {
     if !enabled() {
         return;
