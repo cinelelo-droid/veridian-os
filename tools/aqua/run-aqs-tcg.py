@@ -17,6 +17,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 aqb = importlib.import_module('run-aqb-tcg')
 u, base, portal = aqb.u, aqb.base, aqb.portal
+# C9: same lost-first-UART-write tolerance as tools/run-aqua-tcg.py (044d2824c)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+Session = importlib.import_module('run-aqua-tcg').Session
 
 POINTER = re.compile(rb'\[CONSOLE\] pointer x=(\d+) y=(\d+)')
 
@@ -112,4 +115,4 @@ def exercise(session, records):
 if __name__ == '__main__':
     base.diagnose = portal.u55.u54.u53.u50.diagnose
     base.main(build_image=aqb.build, drive=exercise, lane='AQUA', description=__doc__,
-              validate_image=None, session_type=portal.prompt.Session)
+              validate_image=None, session_type=Session)
