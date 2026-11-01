@@ -322,9 +322,39 @@ backend, perfil e limites que realmente demonstra.
 o ELF de um worktree instrumentado quando dois checkouts partilharam
 `CARGO_TARGET_DIR`; os hashes da imagem e do witness eram idênticos. A campanha
 falhada foi conservada e a campanha completa passou num target exclusivo.
-Usar caches separados por checkout. **Por endurecer no runner genérico:**
-impedir esta reutilização entre worktrees e verificar a proveniência dos
-artefactos, além dos hashes dos ficheiros de fonte.
+Este bloqueio é tratado na frente abaixo; a campanha anterior e o seu estado
+continuam preservados no respetivo commit.
+
+**Progresso VAL-01 em 01/11/2026:** a frente
+`fix/val01-build-provenance`, baseada em `9b796a25d`, corrigiu o runner genérico
+e passou a campanha em `308d11735`. Cada execução cria um target vazio e
+exclusivo dentro do pai indicado por `--target-dir`. O recibo fixa checkout,
+toolchain, digest dos inputs declarados e identidade desse target. Os ficheiros
+que já existam no pai são preservados.
+
+Os oito binários primários exigem eventos JSON do Cargo com `fresh=false`,
+manifesto e fonte no checkout esperado e output no target privado. Cada output
+é copiado imediatamente para um snapshot com SHA; o staging usa esses snapshots
+e verifica as ligações entre builds e imagem. A validação volta a correr antes
+e depois dos arranques. Recibos sem esta proveniência são recusados por
+`--image-from`; mantém-se a recusa de reutilizar uma campanha que já executou
+um guest.
+
+Passaram 27 testes do runner, incluindo 19 novos; a prova com dois worktrees
+Git reais reproduziu B a executar o binário A no cache partilhado e confirmou
+os outputs A/B corretos nos targets privados. O replay de um primário cached
+e o artefacto de outro checkout foram recusados. Passaram também 981 testes
+host, 19 de documentação, 271/453 de componentes, seis perfis de kernel,
+bootloader/init e três arranques TCG smp1 A3. Os seis ELFs de kernel coincidem
+com os da entrega anterior; o código de produção do OS não mudou. As exclusões
+anteriores mantêm-se.
+
+**Estado: por integrar.** A proveniência cobre os inputs declarados e o percurso
+do runner, com Cargo e compilador confiados; não constitui build hermético nem
+atestado criptográfico. Os resultados, custos e compatibilidade do argumento
+de cache estão em [VAL-01 Build Provenance](docs/baselines/VAL-01-BUILD-PROVENANCE.md)
+e no [manifesto](kernel/logs/solo-integration/val01-build-provenance/manifest.json).
+Os restantes gates VAL-01, RUN-01/SEC-01 e a integração continuam pendentes.
 
 ## 5. HW-01 / LDD-01 / AI-01 — Validação e evolução condicionadas
 

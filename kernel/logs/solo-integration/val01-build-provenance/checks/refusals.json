@@ -1,0 +1,57 @@
+{
+  "verdict": "PASS",
+  "cases": [
+    {
+      "case": "legacy",
+      "argv": [
+        "python3",
+        "-B",
+        "/workspace/veridian-os/tools/check-integration-baseline.py",
+        "--target-dir",
+        "/workspace/scratch/boot02-target",
+        "--qemu",
+        "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+        "--qemu-data-dir",
+        "/workspace/scratch/u41-qemu/roms",
+        "--ovmf-code",
+        "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+        "--ovmf-vars",
+        "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd",
+        "--output",
+        "/workspace/scratch/val01-build-provenance/refuse-legacy",
+        "--image-from",
+        "/workspace/scratch/sec01-local-ioport/campaign-exclusive"
+      ],
+      "exit": 1,
+      "diagnostic": "no private build-target provenance",
+      "receipt": "/workspace/scratch/val01-build-provenance/refuse-legacy/receipt.json",
+      "log": "refuse-legacy.log"
+    },
+    {
+      "case": "after-guest",
+      "argv": [
+        "python3",
+        "-B",
+        "/workspace/veridian-os/tools/check-integration-baseline.py",
+        "--target-dir",
+        "/workspace/scratch/boot02-target",
+        "--qemu",
+        "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+        "--qemu-data-dir",
+        "/workspace/scratch/u41-qemu/roms",
+        "--ovmf-code",
+        "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+        "--ovmf-vars",
+        "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd",
+        "--output",
+        "/workspace/scratch/val01-build-provenance/refuse-after-guest",
+        "--image-from",
+        "/workspace/scratch/val01-build-provenance/campaign"
+      ],
+      "exit": 1,
+      "diagnostic": "guest execution/failure requires a new complete campaign",
+      "receipt": "/workspace/scratch/val01-build-provenance/refuse-after-guest/receipt.json",
+      "log": "refuse-after-guest.log"
+    }
+  ]
+}

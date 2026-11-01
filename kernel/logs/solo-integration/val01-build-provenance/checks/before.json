@@ -1,0 +1,12 @@
+{
+  "head": "9b796a25d43b0c065a85bf4a9817cf1dbc65ffe0",
+  "argv": [
+    "python3",
+    "-B",
+    "/workspace/scratch/val01-build-provenance/before-witness.py"
+  ],
+  "exit": 1,
+  "source_sha256": "f71abfe422ea945e47a3e74d71f21180570315d26109e4f8737daf4ac14da764",
+  "witness_sha256": "1f994f5844188593dc2193e682d0f0dc64b069b004732f640d2648de7aa5822a",
+  "scope": "Actual Campaign constructor with controlled Git metadata; refuses the previously accepted shared target."
+}

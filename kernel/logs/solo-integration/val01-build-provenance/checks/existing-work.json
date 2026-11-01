@@ -1,0 +1,19 @@
+{
+  "variants": 1,
+  "records": [
+    {
+      "blob": "c49fd4eb65b5877c53cb9bec072c533dda3a4da8",
+      "refs": [
+        "refs/remotes/origin/feat/base-01-verified-baseline",
+        "refs/remotes/origin/fix/boot02-bounded-file-loading",
+        "refs/remotes/origin/fix/sec01-bootinfo-initialization",
+        "refs/remotes/origin/fix/sec01-kernel-memory-ownership",
+        "refs/remotes/origin/fix/sec01-local-ioport-revocation"
+      ],
+      "target_lines": [
+        "        self.target = args.target_dir.resolve()",
+        "        self.env = dict(os.environ, CARGO_TARGET_DIR=str(self.target), CARGO_INCREMENTAL=\"0\")"
+      ]
+    }
+  ]
+}

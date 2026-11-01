@@ -1,0 +1,8 @@
+{
+  "before": {
+    "path": "/workspace/scratch/boot02-target/x86_64-unknown-none/release/veridian-kernel",
+    "sha256": "7966cdc743e5a8f3b8c1c8319ccf69420ee8477d669ed3e0eb2fca233308c135"
+  },
+  "observed_after_sha256": "7966cdc743e5a8f3b8c1c8319ccf69420ee8477d669ed3e0eb2fca233308c135",
+  "unchanged": true
+}

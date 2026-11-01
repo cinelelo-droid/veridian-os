@@ -1,0 +1,8 @@
+{
+  "policy": "private-per-campaign-v1",
+  "base": "/workspace/scratch/boot02-target",
+  "directory": "/workspace/scratch/boot02-target/baseline-ngv41zw5",
+  "checkout": "/workspace/veridian-os",
+  "source_sha256": "fbc1e8a857399f7af7e68fc5cf1f6b67014b9dc744c4b15a39f73d0b3e17e2a7",
+  "toolchain": "nightly-2026-09-02"
+}
