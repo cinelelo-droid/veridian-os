@@ -5466,3 +5466,6 @@ pub mod abi_gates;
 
 #[cfg(test)]
 mod aud055_tests;
+
+#[cfg(test)]
+mod sec01_boot_info;

@@ -8,6 +8,7 @@
 extern crate alloc;
 
 use alloc::vec::Vec;
+use core::mem::MaybeUninit;
 use uefi::boot::{self, AllocateType, MemoryType, SearchType};
 use uefi::mem::memory_map::MemoryMap as MemoryMapTrait;
 use uefi::prelude::*;
@@ -164,7 +165,11 @@ fn main() -> Status {
     .expect("[BOOT] Failed to allocate BootInfo")
     .as_ptr() as u64;
 
-    let boot_info = unsafe { &mut *(boot_info_phys as *mut BootInfo) };
+    // SAFETY: allocate_pages returned exclusive, page-aligned storage large
+    // enough for BootInfo. Firmware makes no Rust value-initialization promise;
+    // only MaybeUninit may be borrowed until every field has a valid value.
+    let storage = unsafe { &mut *(boot_info_phys as *mut MaybeUninit<BootInfo>) };
+    let boot_info = BootInfo::initialize_in(storage);
     // S7a: seed the explicit reservation list with the BootInfo frame itself
     // and everything recorded so far (initrd, initramfs, stack, boot PTs).
     let boot_info_end = boot_info_phys + boot_info_pages as u64 * 4096;

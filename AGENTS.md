@@ -142,6 +142,15 @@ e campanha de regressão executada no commit integrado.
 **Fecho:** mecanismos de autoridade/ownership demonstrados, testes de recusa e
 falha relevantes e revisão das consequências de concorrência e recuperação.
 
+**Execução F-BH2-7 iniciada em 01/11/2026:** a frente
+`fix/sec01-bootinfo-initialization`, baseada em `6e4619a86`, trata a inicialização
+no produtor de `BootInfo` em solo. A correção usa armazenamento `MaybeUninit`
+e um valor tipado completo antes da primeira referência a `BootInfo`; conserva
+o layout do handoff. A regressão anterior e os testes dirigidos estão descritos
+em [SEC-01 BootInfo](docs/baselines/SEC-01-BOOTINFO.md). A campanha integrada
+está por executar; o achado permanece por integrar e não fecha os restantes
+itens SEC-01 nem a disposição Wave 1.
+
 ## 3. P1 — Integração e restantes correções por concluir
 
 ### INT-01 — Rever e concluir o trabalho já existente
