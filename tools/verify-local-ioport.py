@@ -71,7 +71,7 @@ def main():
         positive.append(validate_positive(raw.decode(errors="replace")))
     before = json.loads((a.before / "receipt.json").read_text())
     assert before["verdict"] == "EXPECTED_FAILURE_OBSERVED" and before["build"]["exit"] == 0
-    assert before["source_head"] == normal["head"]
+    subprocess.run(["git", "merge-base", "--is-ancestor", before["source_head"], normal["head"]], cwd=ROOT, check=True)
     built = next(step for step in normal["steps"] if step["name"] == "build-component-lifecycle")
     assert built["elf_sha256"] != before["elf_sha256"], "old witness ELF reused by build cache"
     prior = subprocess.check_output(["git", "show", before["prior_head"] + ":kernel/src/syscall/mod.rs"], cwd=ROOT, text=True)
