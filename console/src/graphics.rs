@@ -1108,6 +1108,7 @@ pub fn write(byte: u8) {
             if !READY {
                 desktop.readiness(&mut NativePixels, true);
                 READY = true;
+                crate::layout::AQUA_BAR_DIRTY.store(true, Ordering::Release);
             }
             if APPLICATION_VISIBLE {
                 desktop.write(&mut Hidden, byte);
@@ -1127,6 +1128,7 @@ pub fn echo(byte: u8, active: u8) {
             if !READY {
                 desktop.readiness(&mut NativePixels, true);
                 READY = true;
+                crate::layout::AQUA_BAR_DIRTY.store(true, Ordering::Release);
             }
             if APPLICATION_VISIBLE {
                 // A byte admitted before F2 can still be awaiting READ. Retain
@@ -1137,6 +1139,7 @@ pub fn echo(byte: u8, active: u8) {
             if ACTIVE != active {
                 desktop.toolbar(&mut NativePixels, active);
                 ACTIVE = active;
+                crate::layout::AQUA_BAR_DIRTY.store(true, Ordering::Release);
             }
             let browsing = desktop.history.offset != 0;
             desktop.echo(&mut NativePixels, byte);

@@ -199,13 +199,12 @@ fn frame(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
 pub fn toolbar(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, active: u8) {
     if crate::layout::aqua_shell() {
         // AQ07-09: bar title, window title and Dock belong to aqua_shell.
-        // Only a change of the active app re-damages the bar: this runs per
-        // painted strip, and an unconditional flag made every bar/Dock paint
-        // damage the bar again (compose never idled; aqs4).
-        static LAST: core::sync::atomic::AtomicU16 = core::sync::atomic::AtomicU16::new(u16::MAX);
-        if LAST.swap(u16::from(active), core::sync::atomic::Ordering::AcqRel) != u16::from(active) {
-            crate::layout::AQUA_BAR_DIRTY.store(true, core::sync::atomic::Ordering::Release);
-        }
+        // Runs per painted strip, twice with different `active` (scene: 0,
+        // overlays: visible app), so it must not damage anything: an edge
+        // detector here flipped every strip and compose never idled (aqs4,
+        // aqs9). Active-app changes reach the bar via aqua_shell::tick's key
+        // and graphics' ACTIVE/READY transitions.
+        let _ = active;
         return;
     }
     let p = &theme.palette;
@@ -294,11 +293,9 @@ pub fn toolbar(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, active: 
 #[inline(never)]
 pub fn readiness(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, ready: bool) {
     if crate::layout::aqua_shell() {
-        // Re-damage the bar only when readiness flips (see `toolbar`).
-        static LAST: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(u8::MAX);
-        if LAST.swap(u8::from(ready), core::sync::atomic::Ordering::AcqRel) != u8::from(ready) {
-            crate::layout::AQUA_BAR_DIRTY.store(true, core::sync::atomic::Ordering::Release);
-        }
+        // Per-strip too (scene passes true, overlays pass READY): no damage
+        // here; graphics marks the bar dirty when READY becomes true.
+        let _ = ready;
         return;
     }
     let p = &theme.palette;
