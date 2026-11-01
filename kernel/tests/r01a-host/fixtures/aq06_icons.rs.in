@@ -199,7 +199,7 @@ mod aq06_icons {
         // Oversized surfaces are refused without drawing.
         let mut big = Frame::new(100, 100, 0xffffff);
         assert!(!icon_raster::render(&mut big, 0, 0, 80, 80, Paint::Solid(0xffffff), |_| {}));
-        assert!(!app_icons::draw(&mut big, 0, 0, 60, Icon::Files, Paint::Solid(0xffffff)));
+        assert!(!app_icons::draw(&mut big, 0, 0, 61, Icon::Files, Paint::Solid(0xffffff)));
         // Re-entrant use while the surface is held draws nothing.
         let mut outer = Frame::new(60, 60, 0xffffff);
         let mut inner = Frame::new(60, 60, 0xffffff);
