@@ -1,0 +1,379 @@
+// AQ05 proportional text: parser, rasterizer, cache and layout.
+#[cfg(test)]
+mod aq05_text {
+    use crate::canvas::{Paint, Pixels};
+    use crate::expected;
+    use crate::text::{self, Align, Style, Weight};
+    use crate::text_raster::{Raster, UNIT};
+    use crate::ttf::Face;
+
+    struct Frame {
+        width: usize,
+        height: usize,
+        data: Vec<u32>,
+        clip: (usize, usize, usize, usize),
+    }
+
+    impl Frame {
+        fn new(width: usize, height: usize, colour: u32) -> Self {
+            Self {
+                width,
+                height,
+                data: vec![colour; width * height],
+                clip: (0, 0, width, height),
+            }
+        }
+        fn ink_columns(&self, ink: impl Fn(u32) -> bool) -> Option<(usize, usize)> {
+            let mut range: Option<(usize, usize)> = None;
+            for y in 0..self.height {
+                for x in 0..self.width {
+                    if ink(self.data[y * self.width + x]) {
+                        range = Some(range.map_or((x, x), |(a, b)| (a.min(x), b.max(x))));
+                    }
+                }
+            }
+            range
+        }
+    }
+
+    impl Pixels for Frame {
+        fn pixel(&mut self, x: usize, y: usize, colour: u32) {
+            assert!(x < self.width && y < self.height, "draw outside frame {x},{y}");
+            let (l, t, r, b) = self.clip;
+            assert!(x >= l && x < r && y >= t && y < b, "draw outside clip {x},{y}");
+            self.data[y * self.width + x] = colour;
+        }
+        fn bounds(&self) -> (usize, usize, usize, usize) {
+            self.clip
+        }
+    }
+
+    fn faces() -> [(Face, &'static [(u32, u16, u16, Option<(i16, i16, i16, i16)>, u64, bool)], &'static [(u16, u16, i32)], u16, i16, i16, u16); 2] {
+        [
+            (
+                text::face(Weight::Regular).expect("regular parses"),
+                expected::REGULAR_GLYPHS,
+                expected::REGULAR_PAIRS,
+                expected::REGULAR_UPEM,
+                expected::REGULAR_ASCENDER,
+                expected::REGULAR_DESCENDER,
+                expected::REGULAR_COUNT,
+            ),
+            (
+                text::face(Weight::Semibold).expect("semibold parses"),
+                expected::SEMIBOLD_GLYPHS,
+                expected::SEMIBOLD_PAIRS,
+                expected::SEMIBOLD_UPEM,
+                expected::SEMIBOLD_ASCENDER,
+                expected::SEMIBOLD_DESCENDER,
+                expected::SEMIBOLD_COUNT,
+            ),
+        ]
+    }
+
+    #[test]
+    fn aq05_header_metrics_match_fonttools() {
+        for (face, _, _, upem, ascender, descender, count) in faces() {
+            assert_eq!(face.units_per_em, upem);
+            assert_eq!(face.ascender, ascender);
+            assert_eq!(face.descender, descender);
+            assert_eq!(face.glyph_count, count);
+        }
+    }
+
+    #[test]
+    fn aq05_cmap_advance_bounds_match_fonttools() {
+        let mut composites = 0;
+        for (face, glyphs, ..) in faces() {
+            for &(code, gid, advance, bbox, _, composite) in glyphs {
+                assert_eq!(face.glyph_index(code), gid, "cmap U+{code:04X}");
+                assert_eq!(face.advance(gid), advance, "advance U+{code:04X}");
+                let ours = face.bounds(gid).map(|b| (b.x_min, b.y_min, b.x_max, b.y_max));
+                assert_eq!(ours, bbox, "bbox U+{code:04X}");
+                composites += usize::from(composite);
+            }
+            assert_eq!(face.glyph_index(0x4e2d), 0, "unmapped CJK is notdef");
+        }
+        assert!(composites >= 10, "accented letters exercise composite glyphs: {composites}");
+    }
+
+    #[test]
+    fn aq05_gpos_pair_kerning_matches_fonttools() {
+        let mut checked = 0;
+        for (face, glyphs, pairs, ..) in faces() {
+            for &(left, right, value) in pairs {
+                assert_eq!(face.kerning(left, right), value, "pair {left}/{right}");
+                checked += 1;
+            }
+            // Every sampled pair that fontTools reports as zero is zero here.
+            for &(_, a, ..) in glyphs.iter().take(40) {
+                for &(_, b, ..) in glyphs.iter().take(40) {
+                    if !pairs.iter().any(|&(l, r, _)| l == a && r == b) {
+                        assert_eq!(face.kerning(a, b), 0, "unexpected kern {a}/{b}");
+                    }
+                }
+            }
+        }
+        assert!(checked > 300, "kerning sample too small: {checked}");
+        let face = text::face(Weight::Regular).unwrap();
+        let t = face.glyph_index(u32::from('T'));
+        let o = face.glyph_index(u32::from('o'));
+        assert!(face.kerning(t, o) < 0, "T-o tightens");
+    }
+
+    /// Coverage mass equals the exact outline area (fontTools AreaPen) at
+    /// several sizes and subpixel phases: an independent check of the
+    /// flattener, the composite transforms and the signed-area accumulation.
+    #[test]
+    fn aq05_coverage_mass_matches_outline_area() {
+        let mut raster = Box::new(Raster::new());
+        let mut out = vec![0u8; 96 * 96];
+        let mut worst = 0f64;
+        let mut glyph_count = 0;
+        for (face, glyphs, _, upem, ..) in faces() {
+            for &(code, gid, _, bbox, area, _) in glyphs {
+                if bbox.is_none() {
+                    continue;
+                }
+                for (px, phase) in [(13, 0), (13, 128), (20, 64), (40, 192)] {
+                    let place = raster
+                        .rasterize(&face, gid, px * 64, phase, 0, &mut out)
+                        .unwrap_or_else(|| panic!("raster U+{code:04X} at {px}px"));
+                    let mass: u64 = out[..place.width * place.height].iter().map(|&c| u64::from(c)).sum();
+                    let ours = mass as f64 / 255.0;
+                    let scale = f64::from(px) / f64::from(upem);
+                    let expected = area as f64 * scale * scale;
+                    let error = (ours - expected).abs() / expected.max(1.0);
+                    // Thin glyphs at 13px lose a little to rounding of each
+                    // 8-bit pixel; allow 4% or a third of a pixel.
+                    assert!(
+                        error < 0.04 || (ours - expected).abs() < 0.34,
+                        "U+{code:04X} {px}px phase {phase}: {ours:.2} vs {expected:.2}"
+                    );
+                    worst = worst.max(error);
+                    glyph_count += 1;
+                }
+            }
+        }
+        assert!(glyph_count > 400);
+        println!("aq05 coverage-mass worst relative error {worst:.4} over {glyph_count} rasterizations");
+    }
+
+    #[test]
+    fn aq05_subpixel_phase_moves_centroid() {
+        let face = text::face(Weight::Regular).unwrap();
+        let gid = face.glyph_index(u32::from('l'));
+        let mut raster = Box::new(Raster::new());
+        let mut centroid = |phase: i32| {
+            let mut out = vec![0u8; 96 * 96];
+            let place = raster.rasterize(&face, gid, 13 * 64, phase, 0, &mut out).unwrap();
+            let (mut sum, mut weighted) = (0f64, 0f64);
+            for y in 0..place.height {
+                for x in 0..place.width {
+                    let c = f64::from(out[y * place.width + x]);
+                    sum += c;
+                    weighted += c * (x as f64 + f64::from(place.left));
+                }
+            }
+            weighted / sum
+        };
+        let base = centroid(0);
+        let half = centroid(128);
+        assert!((half - base - 0.5).abs() < 0.08, "half-pixel phase moved {:.3}", half - base);
+    }
+
+    #[test]
+    fn aq05_composite_accent_sits_above_base() {
+        let face = text::face(Weight::Regular).unwrap();
+        let mut raster = Box::new(Raster::new());
+        let mut out = vec![0u8; 96 * 96];
+        for (plain, accented) in [('a', 'ã'), ('c', 'ç'), ('e', 'é'), ('o', 'õ'), ('A', 'Ã')] {
+            let plain_box = face.bounds(face.glyph_index(plain as u32)).unwrap();
+            let accent = face.glyph_index(accented as u32);
+            let accent_box = face.bounds(accent).unwrap();
+            if accented == 'ç' {
+                assert!(accent_box.y_min < plain_box.y_min, "cedilla descends");
+            } else {
+                assert!(accent_box.y_max > plain_box.y_max, "{accented} has a mark above");
+            }
+            let place = raster.rasterize(&face, accent, 13 * 64, 0, 0, &mut out).unwrap();
+            let ink = |y: usize| out[y * place.width..(y + 1) * place.width].iter().any(|&c| c > 40);
+            let quarter = place.height / 4;
+            assert!((0..=quarter).any(ink), "{accented}: ink at the top of the box");
+            assert!((place.height - 1 - quarter..place.height).any(ink), "{accented}: ink at the bottom");
+        }
+    }
+
+    #[test]
+    fn aq05_utf8_decode_and_latin1_fallback() {
+        assert_eq!(text::decode("ç".as_bytes(), 0), (0xe7, 2));
+        assert_eq!(text::decode("€".as_bytes(), 0), (0x20ac, 3));
+        assert_eq!(text::decode(&[0xe7, b'a'], 0), (0xe7, 1), "Latin-1 byte");
+        assert_eq!(text::decode(&[0xc0, 0x80], 0), (0xc0, 1), "overlong rejected");
+        assert_eq!(text::decode(&[0xed, 0xa0, 0x80], 0), (0xed, 1), "surrogate rejected");
+        let codes: Vec<u32> = text::chars("Ação".as_bytes()).map(|(_, c)| c).collect();
+        assert_eq!(codes, [0x41, 0xe7, 0xe3, 0x6f]);
+    }
+
+    #[test]
+    fn aq05_measure_is_sum_of_advances_and_kerning() {
+        let face = text::face(Weight::Regular).unwrap();
+        let style = text::BODY;
+        let word = "Tová";
+        let ids: Vec<u16> = word.chars().map(|c| face.glyph_index(c as u32)).collect();
+        let mut units = 0i64;
+        for (i, &g) in ids.iter().enumerate() {
+            units += i64::from(face.advance(g));
+            if i > 0 {
+                units += i64::from(face.kerning(ids[i - 1], g));
+            }
+        }
+        let expected = units * 13 * 256 / 2048;
+        let ours = i64::from(text::measure_fine(style, word.as_bytes()));
+        assert!((ours - expected).abs() <= ids.len() as i64 * 2, "{ours} vs {expected}");
+        assert!(text::measure(style, b"WWWW") > text::measure(style, b"iiii"));
+        assert!(text::measure(text::EMPHASIS, b"Finder") >= text::measure(style, b"Finder"));
+        assert_eq!(text::measure(style, b""), 0);
+    }
+
+    #[test]
+    fn aq05_fit_ellipsize_and_wrap() {
+        let style = text::BODY;
+        let long = "Definições do sistema e preferências".as_bytes();
+        let mut buffer = [0u8; 64];
+        let shown = text::ellipsize(style, long, 120, &mut buffer);
+        assert!(shown.ends_with("…".as_bytes()));
+        assert!(text::measure(style, shown) <= 120, "ellipsized fits");
+        assert!(core::str::from_utf8(shown).is_ok(), "never splits a UTF-8 sequence");
+        let short = b"Finder";
+        assert_eq!(text::ellipsize(style, short, 200, &mut buffer), short);
+        let fitted = text::fit(style, long, 60);
+        assert!(core::str::from_utf8(&long[..fitted]).is_ok());
+        assert!(text::measure(style, &long[..fitted]) <= 60);
+        let paragraph = "O VeridianOS desenha texto proporcional com anti-aliasing.\nSegunda linha.".as_bytes();
+        let mut lines = Vec::new();
+        let count = text::wrap(style, paragraph, 150, |s, e| lines.push((s, e)));
+        assert_eq!(count, lines.len());
+        assert!(count >= 4);
+        for &(s, e) in &lines {
+            assert!(text::measure(style, &paragraph[s..e]) <= 150, "line {:?}", core::str::from_utf8(&paragraph[s..e]));
+        }
+        assert_eq!(&paragraph[lines[count - 1].0..lines[count - 1].1], b"Segunda linha.");
+        // A word wider than the box is broken between characters.
+        let mut pieces = 0;
+        text::wrap(style, b"Supercalifragilistico", 40, |_, _| pieces += 1);
+        assert!(pieces >= 3);
+    }
+
+    #[test]
+    fn aq05_draw_blends_over_behind_and_respects_clip() {
+        let mut frame = Frame::new(200, 40, 0xffffff);
+        frame.clip = (10, 5, 120, 30);
+        let advance = text::draw(&mut frame, 4, 8, "Ação concluída".as_bytes(), text::BODY, 0x000000, Paint::Solid(0xffffff));
+        assert!(advance > 60);
+        let dark = |c: u32| c & 0xff < 0x80;
+        let (first, last) = frame.ink_columns(dark).expect("ink");
+        assert!(first >= 10 && last < 120);
+        // Intermediate coverage produces grey anti-aliased pixels.
+        assert!(frame.data.iter().any(|&c| c != 0xffffff && c != 0 && (c & 0xff) > 0x30 && (c & 0xff) < 0xd0));
+        // Ink lands between the label top and the baseline + descent.
+        let rows: Vec<usize> = (0..40).filter(|&y| (0..200).any(|x| dark(frame.data[y * 200 + x]))).collect();
+        assert!(*rows.first().unwrap() >= 8 && *rows.last().unwrap() <= 8 + 16);
+    }
+
+    #[test]
+    fn aq05_alignment_and_cache_reuse() {
+        let mut left = Frame::new(200, 24, 0);
+        let mut centre = Frame::new(200, 24, 0);
+        let mut right = Frame::new(200, 24, 0);
+        let word = b"Terminal";
+        for (frame, align) in [(&mut left, Align::Left), (&mut centre, Align::Center), (&mut right, Align::Right)] {
+            text::draw_in(frame, 0, 2, 200, word, text::BODY, align, 0xffffff, Paint::Solid(0));
+        }
+        let lit = |c: u32| c > 0x404040;
+        let l = left.ink_columns(lit).unwrap();
+        let c = centre.ink_columns(lit).unwrap();
+        let r = right.ink_columns(lit).unwrap();
+        assert!(l.0 <= 2);
+        assert!(r.1 >= 196);
+        let mid = (c.0 + c.1) / 2;
+        assert!((mid as i32 - 100).abs() <= 2, "centred at {mid}");
+        let (before, ..) = text::cache_stats();
+        let mut again = Frame::new(200, 24, 0);
+        text::draw_in(&mut again, 0, 2, 200, word, text::BODY, Align::Left, 0xffffff, Paint::Solid(0));
+        assert_eq!(text::cache_stats().0, before, "cached glyphs are not rasterized again");
+        assert_eq!(again.data, left.data, "cache hit draws identical pixels");
+    }
+
+    #[test]
+    fn aq05_every_portuguese_letter_renders() {
+        let letters = "áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ";
+        for weight in [Weight::Regular, Weight::Semibold, Weight::Bold] {
+            let face = text::face(weight).unwrap();
+            for ch in letters.chars() {
+                assert_ne!(face.glyph_index(ch as u32), 0, "{ch} mapped");
+                let mut frame = Frame::new(32, 32, 0);
+                let mut buf = [0u8; 4];
+                text::draw(&mut frame, 4, 4, ch.encode_utf8(&mut buf).as_bytes(), Style::new(weight, 16), 0xffffff, Paint::Solid(0));
+                let ink = frame.data.iter().filter(|&&c| c > 0x808080).count();
+                assert!(ink > 12, "{ch} {weight:?} drew {ink} px");
+            }
+        }
+    }
+
+    #[test]
+    fn aq05_malformed_fonts_are_rejected_without_panics() {
+        assert!(Face::parse(&[]).is_none());
+        assert!(Face::parse(b"OTTO\0\0\0\0\0\0\0\0").is_none());
+        let source = text::INTER_REGULAR;
+        // Truncations and byte flips across the directory and tables.
+        for cut in [4usize, 12, 40, 200, 2000, source.len() / 2, source.len() - 1] {
+            let data: &'static [u8] = Box::leak(source[..cut].to_vec().into_boxed_slice());
+            if let Some(face) = Face::parse(data) {
+                let mut raster = Box::new(Raster::new());
+                let mut out = vec![0u8; 96 * 96];
+                for code in 0x20..0x7f {
+                    let g = face.glyph_index(code);
+                    let _ = face.kerning(g, g);
+                    let _ = raster.rasterize(&face, g, 13 * 64, 0, 0, &mut out);
+                }
+            }
+        }
+        let mut seed = 0x1234_5678u32;
+        for _ in 0..64 {
+            let mut data = source.to_vec();
+            for _ in 0..16 {
+                seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                let at = (seed as usize >> 4) % data.len();
+                data[at] ^= (seed >> 24) as u8 | 1;
+            }
+            let data: &'static [u8] = Box::leak(data.into_boxed_slice());
+            if let Some(face) = Face::parse(data) {
+                let mut raster = Box::new(Raster::new());
+                let mut out = vec![0u8; 96 * 96];
+                for code in [0x41u32, 0x61, 0xe3, 0xe7, 0x2026] {
+                    let g = face.glyph_index(code);
+                    let _ = face.kerning(g, face.glyph_index(0x56));
+                    let _ = raster.rasterize(&face, g, 13 * 64, 64, 0, &mut out);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn aq05_large_sizes_and_bounds() {
+        let face = text::face(Weight::Semibold).unwrap();
+        let mut raster = Box::new(Raster::new());
+        let mut out = vec![0u8; 96 * 96];
+        let g = face.glyph_index(u32::from('W'));
+        assert!(raster.rasterize(&face, g, 64 * 64, 0, 0, &mut out).is_some(), "64px fits");
+        assert!(raster.rasterize(&face, g, 160 * 64, 0, 0, &mut out).is_none(), "oversized glyph refused");
+        let mut small = [0u8; 4];
+        assert!(raster.rasterize(&face, g, 13 * 64, 0, 0, &mut small).is_none(), "short output refused");
+        let m = text::metrics(text::BODY);
+        assert_eq!(m.ascent, (1984 * 13 * 256 + 1024) / 2048);
+        assert!(text::line_height(text::BODY) >= 15 && text::line_height(text::BODY) <= 17);
+        assert_eq!(text::baseline_offset(text::BODY), 13);
+        let _ = UNIT;
+    }
+}
