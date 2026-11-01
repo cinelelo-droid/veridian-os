@@ -68,7 +68,8 @@ def main():
                         text = log.read_text(errors="replace") if log.exists() else ""
                         if "[KERN]" in text or proc.poll() is not None:
                             break
-                        if "TooLarge" in text and "[BOOT]" in text and "PANIC" in text:
+                        diagnostic = "[BOOT] Failed to load kernel file" if label == "kernel" else "[BOOT] Optional boot image rejected"
+                        if "TooLarge" in text and diagnostic in text:
                             observed = observed or time.monotonic()
                             if time.monotonic() - observed >= 2:
                                 case["verdict"] = "PASS"
