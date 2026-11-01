@@ -1,0 +1,411 @@
+#[cfg(test)]
+mod aq01_vector {
+    use crate::vector::*;
+
+    struct Canvas {
+        px: std::vec::Vec<u32>,
+        w: i32,
+        h: i32,
+    }
+    impl Canvas {
+        fn new(w: i32, h: i32) -> Self {
+            Self { px: vec![0; (w * h) as usize], w, h }
+        }
+        fn surface(&mut self) -> Surface<'_> {
+            Surface::new(&mut self.px, self.w, self.h)
+        }
+        fn a(&self, x: i32, y: i32) -> u32 {
+            self.px[(y * self.w + x) as usize] >> 24
+        }
+        fn alpha_sum(&self) -> u64 {
+            self.px.iter().map(|p| u64::from(p >> 24)).sum()
+        }
+    }
+    fn tools() -> (Box<Raster>, Box<Path>, Box<Path>) {
+        (Box::new(Raster::new()), Box::new(Path::new()), Box::new(Path::new()))
+    }
+    const WHITE: u32 = 0xffff_ffff;
+
+    fn fill(c: &mut Canvas, build: impl FnOnce(&mut Path)) -> usize {
+        let (mut r, mut p, _) = tools();
+        let mut s = c.surface();
+        fill_with(&mut r, &mut p, &mut s, &Paint::Solid(WHITE), build)
+    }
+
+    #[test]
+    fn integer_rect_is_pixel_exact() {
+        let mut c = Canvas::new(16, 16);
+        let n = fill(&mut c, |p| p.rect(px(3), px(4), px(5), px(6)));
+        assert_eq!(n, 30);
+        for y in 0..16 {
+            for x in 0..16 {
+                let inside = (3..8).contains(&x) && (4..10).contains(&y);
+                assert_eq!(c.a(x, y), if inside { 255 } else { 0 }, "({x},{y})");
+            }
+        }
+    }
+
+    #[test]
+    fn half_pixel_edges_are_half_covered() {
+        let mut c = Canvas::new(16, 16);
+        fill(&mut c, |p| p.rect(px(2) + ONE / 2, px(2), px(4), px(4)));
+        assert_eq!(c.a(2, 3), 128);
+        assert_eq!(c.a(3, 3), 255);
+        assert_eq!(c.a(6, 3), 128);
+        assert_eq!(c.a(7, 3), 0);
+        // Quarter pixel in both axes at a corner.
+        let mut c = Canvas::new(8, 8);
+        fill(&mut c, |p| p.rect(px(1) + ONE / 2, px(1) + ONE / 2, px(3), px(3)));
+        assert_eq!(c.a(1, 1), 64);
+        assert_eq!(c.a(4, 1), 128);
+        assert_eq!(c.a(4, 4), 64);
+    }
+
+    #[test]
+    fn diagonal_edge_area_is_analytic() {
+        // Triangle (0,0)-(8,0)-(0,8): pixel on the diagonal is half covered,
+        // total area 32 px² = 8160 alpha units.
+        let mut c = Canvas::new(8, 8);
+        fill(&mut c, |p| {
+            p.move_to(Point::px(0, 0));
+            p.line_to(Point::px(8, 0));
+            p.line_to(Point::px(0, 8));
+            p.close();
+        });
+        for i in 0..8 {
+            assert_eq!(c.a(i, 7 - i), 128, "diagonal {i}");
+        }
+        assert_eq!(c.a(0, 0), 255);
+        assert_eq!(c.a(7, 7), 0);
+        assert_eq!(c.alpha_sum(), 32 * 255 - 4 * 0);
+    }
+
+    #[test]
+    fn circle_area_and_symmetry() {
+        let mut c = Canvas::new(64, 64);
+        fill(&mut c, |p| p.circle(px(32), px(32), px(20)));
+        let area = c.alpha_sum() as f64 / 255.0;
+        let expect = core::f64::consts::PI * 400.0;
+        assert!((area - expect).abs() < expect * 0.004, "area {area} vs {expect}");
+        for y in 0..64 {
+            for x in 0..64 {
+                let a = c.a(x, y) as i32;
+                for (mx, my) in [(63 - x, y), (x, 63 - y), (y, x)] {
+                    assert!((a - c.a(mx, my) as i32).abs() <= 2, "sym ({x},{y})");
+                }
+            }
+        }
+        assert_eq!(c.a(32, 32), 255);
+        assert_eq!(c.a(32, 11), 0);
+    }
+
+    #[test]
+    fn fill_rules_differ_on_overlap() {
+        let shape = |p: &mut Path| {
+            p.rect(px(2), px(2), px(8), px(8));
+            p.rect(px(6), px(6), px(8), px(8));
+        };
+        let (mut r, mut p, _) = tools();
+        shape(&mut p);
+        let mut nz = Canvas::new(16, 16);
+        let mut eo = Canvas::new(16, 16);
+        r.fill(&p, FillRule::NonZero, &Paint::Solid(WHITE), 255, &mut nz.surface(), IRect::new(0, 0, 16, 16));
+        r.fill(&p, FillRule::EvenOdd, &Paint::Solid(WHITE), 255, &mut eo.surface(), IRect::new(0, 0, 16, 16));
+        assert_eq!(nz.a(7, 7), 255);
+        assert_eq!(eo.a(7, 7), 0);
+        assert_eq!(eo.a(3, 3), 255);
+        assert_eq!(eo.a(12, 12), 255);
+        // A reversed inner contour punches a hole under non-zero too.
+        let mut p2 = Box::new(Path::new());
+        p2.rect(px(2), px(2), px(12), px(12));
+        p2.move_to(Point::px(5, 5));
+        p2.line_to(Point::px(5, 11));
+        p2.line_to(Point::px(11, 11));
+        p2.line_to(Point::px(11, 5));
+        p2.close();
+        let mut ring = Canvas::new(16, 16);
+        r.fill(&p2, FillRule::NonZero, &Paint::Solid(WHITE), 255, &mut ring.surface(), IRect::new(0, 0, 16, 16));
+        assert_eq!(ring.a(8, 8), 0);
+        assert_eq!(ring.a(3, 8), 255);
+    }
+
+    #[test]
+    fn clip_rect_bounds_drawing() {
+        let mut c = Canvas::new(32, 32);
+        let (mut r, mut p, _) = tools();
+        p.circle(px(16), px(16), px(14));
+        let n = r.fill(&p, FillRule::NonZero, &Paint::Solid(WHITE), 255, &mut c.surface(), IRect::new(10, 12, 6, 5));
+        assert_eq!(n, 30);
+        for y in 0..32 {
+            for x in 0..32 {
+                let inside = (10..16).contains(&x) && (12..17).contains(&y);
+                assert_eq!(c.a(x, y), if inside { 255 } else { 0 });
+            }
+        }
+        // Shapes partly left of the clip keep full interior coverage.
+        let mut c = Canvas::new(32, 8);
+        p.clear();
+        p.rect(px(-40), px(0), px(50), px(8));
+        r.fill(&p, FillRule::NonZero, &Paint::Solid(WHITE), 255, &mut c.surface(), IRect::new(0, 0, 32, 8));
+        assert_eq!(c.a(0, 3), 255);
+        assert_eq!(c.a(9, 3), 255);
+        assert_eq!(c.a(10, 3), 0);
+    }
+
+    #[test]
+    fn premultiplied_blend_math() {
+        assert_eq!(mul255(255, 255), 255);
+        assert_eq!(mul255(128, 255), 128);
+        assert_eq!(mul255(255, 0), 0);
+        for a in 0..=255u32 {
+            for b in [0u32, 1, 127, 128, 254, 255] {
+                assert_eq!(mul255(a, b), (a * b + 127) / 255, "{a}*{b}");
+            }
+        }
+        assert_eq!(premul(0x80ff_0000), 0x8080_0000);
+        let half_red = premul(0x80ff_0000);
+        assert_eq!(over(half_red, 0xff00_00ff), 0xff80_007f);
+        assert_eq!(over(0, 0xff12_3456), 0xff12_3456);
+        assert_eq!(over(0xff01_0203, 0xff12_3456), 0xff01_0203);
+        assert_eq!(scale(0xffff_ffff, 128), 0x8080_8080);
+        // over() never produces a channel above alpha on valid inputs.
+        for sa in [0u32, 1, 64, 200, 254] {
+            let s = premul((sa << 24) | 0x00ff_80ff);
+            let d = premul(0xc0ff_ffff);
+            let o = over(s, d);
+            let a = o >> 24;
+            for sh in [0, 8, 16] {
+                assert!((o >> sh) & 255 <= a);
+            }
+        }
+    }
+
+    #[test]
+    fn opacity_scales_coverage() {
+        let mut c = Canvas::new(8, 8);
+        let (mut r, mut p, _) = tools();
+        p.rect(px(1), px(1), px(4), px(4));
+        r.fill(&p, FillRule::NonZero, &Paint::Solid(WHITE), 128, &mut c.surface(), IRect::new(0, 0, 8, 8));
+        assert_eq!(c.a(2, 2), 128);
+        assert_eq!(c.px[2 * 8 + 2], 0x8080_8080);
+    }
+
+    #[test]
+    fn linear_gradient_endpoints_and_monotonic() {
+        let mut c = Canvas::new(256, 4);
+        let mut g = Gradient::two(0xff00_0000, 0xffff_ffff);
+        g.dither = false;
+        let paint = Paint::Linear { a: Point::px(0, 0), b: Point::px(256, 0), g };
+        let (mut r, mut p, _) = tools();
+        p.rect(0, 0, px(256), px(4));
+        r.fill(&p, FillRule::NonZero, &paint, 255, &mut c.surface(), IRect::new(0, 0, 256, 4));
+        let red = |x: i32| (c.px[x as usize] >> 16) & 255;
+        assert!(red(0) <= 1);
+        assert!(red(255) >= 254);
+        for x in 1..256 {
+            assert!(red(x) >= red(x - 1));
+        }
+        assert_eq!(c.px[128] >> 24, 255);
+        // Dithered variant stays within one level of the exact ramp.
+        let mut d = Canvas::new(256, 4);
+        let paint = Paint::Linear { a: Point::px(0, 0), b: Point::px(256, 0), g: Gradient::two(0xff00_0000, 0xffff_ffff) };
+        r.fill(&p, FillRule::NonZero, &paint, 255, &mut d.surface(), IRect::new(0, 0, 256, 4));
+        for i in 0..256 {
+            let e = (c.px[i] >> 16) & 255;
+            let v = (d.px[i] >> 16) & 255;
+            assert!((e as i32 - v as i32).abs() <= 1);
+        }
+    }
+
+    #[test]
+    fn multi_stop_and_spread() {
+        let g = Gradient::with(&[(0, 0xff00_0000), (32768, 0xffff_0000), (65536, 0xff00_00ff)]);
+        let mut g = g;
+        g.dither = false;
+        assert_eq!(g.at(0, 0), 0xff00_0000);
+        assert_eq!(g.at(32768, 0), 0xffff_0000);
+        assert_eq!(g.at(65536, 0), 0xff00_00ff);
+        assert_eq!(g.at(-5000, 0), 0xff00_0000);
+        g.spread = Spread::Repeat;
+        assert_eq!(g.at(65536 + 32768, 0), 0xffff_0000);
+        g.spread = Spread::Reflect;
+        assert_eq!(g.at(65536 + 16384, 0), g.at(65536 - 16384, 0));
+    }
+
+    #[test]
+    fn radial_gradient_is_radially_symmetric() {
+        let mut c = Canvas::new(41, 41);
+        let mut g = Gradient::two(0xffff_ffff, 0xff00_0000);
+        g.dither = false;
+        let paint = Paint::Radial { c: Point::new(px(20) + ONE / 2, px(20) + ONE / 2), r: px(20), g };
+        let (mut r, mut p, _) = tools();
+        p.rect(0, 0, px(41), px(41));
+        r.fill(&p, FillRule::NonZero, &paint, 255, &mut c.surface(), IRect::new(0, 0, 41, 41));
+        let v = |x: i32, y: i32| c.px[(y * 41 + x) as usize] & 255;
+        assert_eq!(v(20, 20), 255);
+        assert_eq!(v(0, 20), v(40, 20));
+        assert_eq!(v(20, 0), v(20, 40));
+        assert_eq!(v(5, 7), v(35, 33));
+        assert!(v(10, 20) > v(5, 20));
+    }
+
+    #[test]
+    fn squircle_is_symmetric_and_smoother_than_circle_corners() {
+        let mut sq = Canvas::new(100, 100);
+        fill(&mut sq, |p| p.squircle(px(10), px(10), px(80), px(80), px(20)));
+        let mut rr = Canvas::new(100, 100);
+        fill(&mut rr, |p| p.rounded_rect(px(10), px(10), px(80), px(80), px(20)));
+        for y in 0..100 {
+            for x in 0..100 {
+                let a = sq.a(x, y) as i32;
+                assert!((a - sq.a(99 - x, y) as i32).abs() <= 3, "mirror x ({x},{y})");
+                assert!((a - sq.a(x, 99 - y) as i32).abs() <= 3, "mirror y ({x},{y})");
+                assert!((a - sq.a(y, x) as i32).abs() <= 3, "transpose ({x},{y})");
+            }
+        }
+        // Edges are straight in the middle; the smoothed corner starts 1.6r
+        // from the vertex, so it removes more of the corner than the arc...
+        assert_eq!(sq.a(50, 10), 255);
+        assert_eq!(sq.a(10, 50), 255);
+        assert!(sq.alpha_sum() < rr.alpha_sum());
+        // ...but stays within the classic 1.6r envelope and the box.
+        assert_eq!(sq.a(9, 50), 0);
+        assert!(sq.alpha_sum() > (80 * 80 - 4 * 32 * 32) as u64 * 255);
+        // Monotone corner: coverage along the top row grows toward the centre.
+        let row: std::vec::Vec<u32> = (10..50).map(|x| sq.a(x, 10)).collect();
+        for w in row.windows(2) {
+            assert!(w[1] + 1 >= w[0]);
+        }
+    }
+
+    #[test]
+    fn rounded_rect_matches_quarter_circle_area() {
+        let mut c = Canvas::new(64, 64);
+        fill(&mut c, |p| p.rounded_rect(px(2), px(2), px(60), px(60), px(16)));
+        let area = c.alpha_sum() as f64 / 255.0;
+        let expect = 3600.0 - (4.0 - core::f64::consts::PI) * 256.0;
+        assert!((area - expect).abs() < 3.0, "{area} vs {expect}");
+    }
+
+    #[test]
+    fn stroke_width_and_joins() {
+        let (mut r, mut src, mut out) = tools();
+        // Horizontal 4 px wide line from x=4..28 at y=10: covers rows 8..12.
+        src.move_to(Point::px(4, 10));
+        src.line_to(Point::px(28, 10));
+        src.end_open();
+        stroke(&src, Stroke::new(px(4)), &mut out);
+        let mut c = Canvas::new(32, 20);
+        r.fill(&out, FillRule::NonZero, &Paint::Solid(WHITE), 255, &mut c.surface(), IRect::new(0, 0, 32, 20));
+        assert_eq!(c.a(10, 8), 255);
+        assert_eq!(c.a(10, 11), 255);
+        assert_eq!(c.a(10, 7), 0);
+        assert_eq!(c.a(10, 12), 0);
+        assert_eq!(c.a(3, 10), 0);
+        assert_eq!(c.alpha_sum(), 24 * 4 * 255);
+        // Square cap extends by half the width at each end.
+        out.clear();
+        let mut s = Stroke::new(px(4));
+        s.cap = Cap::Square;
+        stroke(&src, s, &mut out);
+        let mut c = Canvas::new(32, 20);
+        r.fill(&out, FillRule::NonZero, &Paint::Solid(WHITE), 255, &mut c.surface(), IRect::new(0, 0, 32, 20));
+        assert_eq!(c.alpha_sum(), 28 * 4 * 255);
+        // Miter vs bevel vs round on a right angle: miter fills the corner square.
+        src.clear();
+        src.move_to(Point::px(4, 4));
+        src.line_to(Point::px(20, 4));
+        src.line_to(Point::px(20, 20));
+        src.end_open();
+        let mut sums = [0u64; 3];
+        for (i, join) in [Join::Miter, Join::Round, Join::Bevel].into_iter().enumerate() {
+            out.clear();
+            let mut s = Stroke::new(px(4));
+            s.join = join;
+            stroke(&src, s, &mut out);
+            let mut c = Canvas::new(32, 32);
+            r.fill(&out, FillRule::NonZero, &Paint::Solid(WHITE), 255, &mut c.surface(), IRect::new(0, 0, 32, 32));
+            sums[i] = c.alpha_sum();
+            if join == Join::Miter {
+                assert_eq!(c.a(21, 2), 255, "miter corner pixel");
+            }
+            if join == Join::Bevel {
+                assert_eq!(c.a(21, 2), 0, "bevel cuts the corner");
+            }
+        }
+        assert!(sums[0] > sums[1] && sums[1] > sums[2], "{sums:?}");
+        assert_eq!(sums[0], (18 * 4 + 16 * 4 - 2 * 2 + 4) as u64 * 255 - 0);
+    }
+
+    #[test]
+    fn curves_flatten_within_tolerance() {
+        let mut p = Box::new(Path::new());
+        p.move_to(Point::px(0, 0));
+        p.quad_to(Point::px(50, 100), Point::px(100, 0));
+        p.end_open();
+        // Quadratic apex at t=½ is y=50; flattened vertices lie on the curve.
+        let max_y = p.lines().iter().map(|l| l.b.y).max().unwrap();
+        assert!((max_y - px(50)).abs() <= ONE / 8, "{max_y}");
+        assert!(p.len >= 8 && p.len <= 64);
+        p.clear();
+        p.move_to(Point::px(0, 0));
+        p.cubic_to(Point::px(0, 100), Point::px(100, 100), Point::px(100, 0));
+        p.end_open();
+        let max_y = p.lines().iter().map(|l| l.b.y).max().unwrap();
+        assert!((max_y - px(75)).abs() <= ONE / 4, "{max_y}");
+        assert_eq!(p.lines().last().unwrap().b, Point::px(100, 0));
+    }
+
+    #[test]
+    fn overflow_refuses_partial_shapes() {
+        let (mut r, mut p, _) = tools();
+        for i in 0..(MAX_LINES as i32 / 4 + 4) {
+            p.rect(px(i % 30), px(1), px(1), px(1));
+        }
+        assert!(p.overflow);
+        let mut c = Canvas::new(32, 4);
+        let n = r.fill(&p, FillRule::NonZero, &Paint::Solid(WHITE), 255, &mut c.surface(), IRect::new(0, 0, 32, 4));
+        assert_eq!(n, 0);
+        assert_eq!(c.alpha_sum(), 0);
+    }
+
+    #[test]
+    fn isqrt_exact() {
+        for v in [0u64, 1, 2, 3, 4, 15, 16, 17, 1 << 40, (1 << 40) + 1, u32::MAX as u64 * 3] {
+            let s = isqrt(v);
+            assert!(s * s <= v && (s + 1) * (s + 1) > v, "{v}");
+        }
+    }
+
+    #[test]
+    fn golden_scene_digest() {
+        // Pin a composite scene: gradient squircle, translucent circle and a
+        // round-joined stroke. A change here must be deliberate.
+        let mut c = Canvas::new(120, 90);
+        let (mut r, mut p, mut out) = tools();
+        let clip = IRect::new(0, 0, 120, 90);
+        p.squircle(px(10), px(10), px(100), px(70), px(18));
+        let paint = Paint::Linear {
+            a: Point::px(0, 10),
+            b: Point::px(0, 80),
+            g: Gradient::two(premul(0xff5a_c8fa), premul(0xff00_7aff)),
+        };
+        r.fill(&p, FillRule::NonZero, &paint, 255, &mut c.surface(), clip);
+        p.clear();
+        p.circle(px(80), px(40), px(22));
+        r.fill(&p, FillRule::NonZero, &Paint::Solid(premul(0x99ff_ffff)), 255, &mut c.surface(), clip);
+        p.clear();
+        p.move_to(Point::px(20, 70));
+        p.cubic_to(Point::px(40, 20), Point::px(60, 90), Point::px(100, 30));
+        p.end_open();
+        let mut s = Stroke::new(px(3));
+        s.join = Join::Round;
+        s.cap = Cap::Round;
+        stroke(&p, s, &mut out);
+        r.fill(&out, FillRule::NonZero, &Paint::Solid(premul(0xffff_9500)), 255, &mut c.surface(), clip);
+        let d = digest(&c.px);
+        std::eprintln!("AQ01 golden digest {d:#018x}");
+        assert_eq!(d, AQ01_GOLDEN);
+    }
+    const AQ01_GOLDEN: u64 = 0;
+}
