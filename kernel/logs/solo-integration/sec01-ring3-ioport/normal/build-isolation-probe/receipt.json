@@ -1,0 +1,399 @@
+{
+  "verdict": "PASS",
+  "toolchain": "nightly-2026-09-02",
+  "commands": [
+    {
+      "name": "git-init",
+      "argv": [
+        "git",
+        "init",
+        "-q"
+      ],
+      "cwd": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a",
+      "env": {
+        "RUSTUP_TOOLCHAIN": "nightly-2026-09-02",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "exit": 0,
+      "log": "git-init.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "lockfile",
+      "argv": [
+        "cargo",
+        "generate-lockfile",
+        "--offline"
+      ],
+      "cwd": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a",
+      "env": {
+        "RUSTUP_TOOLCHAIN": "nightly-2026-09-02",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "exit": 0,
+      "log": "lockfile.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "add-a",
+      "argv": [
+        "git",
+        "add",
+        "."
+      ],
+      "cwd": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a",
+      "env": {
+        "RUSTUP_TOOLCHAIN": "nightly-2026-09-02",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "exit": 0,
+      "log": "add-a.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "commit-a",
+      "argv": [
+        "git",
+        "-c",
+        "user.name=Build probe",
+        "-c",
+        "user.email=probe@example.invalid",
+        "commit",
+        "-qm",
+        "fixture A"
+      ],
+      "cwd": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a",
+      "env": {
+        "RUSTUP_TOOLCHAIN": "nightly-2026-09-02",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "exit": 0,
+      "log": "commit-a.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "worktree-b",
+      "argv": [
+        "git",
+        "worktree",
+        "add",
+        "--detach",
+        "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-b",
+        "HEAD"
+      ],
+      "cwd": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a",
+      "env": {
+        "RUSTUP_TOOLCHAIN": "nightly-2026-09-02",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "exit": 0,
+      "log": "worktree-b.log",
+      "log_sha256": "73fd6aec4eef944c4c675a2c08a9289daa5c7a1711423b458d374622cff771cf"
+    },
+    {
+      "name": "add-b",
+      "argv": [
+        "git",
+        "add",
+        "src/main.rs"
+      ],
+      "cwd": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-b",
+      "env": {
+        "RUSTUP_TOOLCHAIN": "nightly-2026-09-02",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "exit": 0,
+      "log": "add-b.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "commit-b",
+      "argv": [
+        "git",
+        "-c",
+        "user.name=Build probe",
+        "-c",
+        "user.email=probe@example.invalid",
+        "commit",
+        "-qm",
+        "fixture B"
+      ],
+      "cwd": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-b",
+      "env": {
+        "RUSTUP_TOOLCHAIN": "nightly-2026-09-02",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "exit": 0,
+      "log": "commit-b.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "cargo-version",
+      "argv": [
+        "cargo",
+        "--version"
+      ],
+      "cwd": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a",
+      "env": {
+        "RUSTUP_TOOLCHAIN": "nightly-2026-09-02",
+        "CARGO_INCREMENTAL": "0"
+      },
+      "exit": 0,
+      "log": "cargo-version.log",
+      "log_sha256": "ffaa6868afa1ecd521f385e5a52e88f8c76ad2565e9ab432fdf708ecf664409a"
+    },
+    {
+      "name": "legacy-a",
+      "argv": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--offline",
+        "--message-format=json-render-diagnostics"
+      ],
+      "cwd": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a",
+      "env": {
+        "RUSTUP_TOOLCHAIN": "nightly-2026-09-02",
+        "CARGO_INCREMENTAL": "0",
+        "CARGO_TARGET_DIR": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent"
+      },
+      "exit": 0,
+      "log": "legacy-a.log",
+      "log_sha256": "b77d457ecc445dbd8875de8a8c5fba2975429277aeede1ce78f3e4851491c771"
+    },
+    {
+      "name": "legacy-b",
+      "argv": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--offline",
+        "--message-format=json-render-diagnostics"
+      ],
+      "cwd": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-b",
+      "env": {
+        "RUSTUP_TOOLCHAIN": "nightly-2026-09-02",
+        "CARGO_INCREMENTAL": "0",
+        "CARGO_TARGET_DIR": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent"
+      },
+      "exit": 0,
+      "log": "legacy-b.log",
+      "log_sha256": "84e9080642db284f8e6b8d27fe639834e8976b32bc715a60c17d0050626685db"
+    },
+    {
+      "name": "cold-a",
+      "argv": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--offline",
+        "--message-format=json-render-diagnostics"
+      ],
+      "cwd": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a",
+      "env": {
+        "RUSTUP_TOOLCHAIN": "nightly-2026-09-02",
+        "CARGO_INCREMENTAL": "0",
+        "CARGO_TARGET_DIR": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent/baseline-xxmq1zpq"
+      },
+      "exit": 0,
+      "log": "cold-a.log",
+      "log_sha256": "af8841097396bdd6f2315d7a2aa9b63300f13e08798c4dc25748cd42bfbef573"
+    },
+    {
+      "name": "cold-b",
+      "argv": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--offline",
+        "--message-format=json-render-diagnostics"
+      ],
+      "cwd": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-b",
+      "env": {
+        "RUSTUP_TOOLCHAIN": "nightly-2026-09-02",
+        "CARGO_INCREMENTAL": "0",
+        "CARGO_TARGET_DIR": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent/baseline-sp4p5uiw"
+      },
+      "exit": 0,
+      "log": "cold-b.log",
+      "log_sha256": "f992581da18c92572a5b56c9f0b44c4e5b03b50ce7007462ab825789b3d64dab"
+    },
+    {
+      "name": "warm-b",
+      "argv": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--offline",
+        "--message-format=json-render-diagnostics"
+      ],
+      "cwd": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-b",
+      "env": {
+        "RUSTUP_TOOLCHAIN": "nightly-2026-09-02",
+        "CARGO_INCREMENTAL": "0",
+        "CARGO_TARGET_DIR": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent/baseline-sp4p5uiw"
+      },
+      "exit": 0,
+      "log": "warm-b.log",
+      "log_sha256": "8979901f71a3ed78925d8f4792908b87e13b8b9b198dd30357c0db9b9410fbc2"
+    }
+  ],
+  "cold": [
+    {
+      "checkout": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a",
+      "source_sha256": {
+        "Cargo.toml": "ee6518a825a08d80312c37751428f33371c081107b7bb9097ba91a13326f2b07",
+        "Cargo.lock": "82cbd6bb53e6c1796b51def63d3aa837e40c30804a7841d564af61dc75688719",
+        "rust-toolchain.toml": "bbd0cb7fcd20cc158cb8329d031c0c69afbb80b81ad3ea8bc55a0a8c0de9d0d7",
+        "src/main.rs": "ab1429cbe7858d063fc46a82767312a95fa50c926472650c0a67b66ecd9f51a4"
+      },
+      "build_cache": {
+        "policy": "private-per-campaign-v1",
+        "base": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent",
+        "directory": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent/baseline-xxmq1zpq",
+        "checkout": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a",
+        "source_sha256": "51a4ccb61a7e90612a941896a5d91b38aac8e40187a256afc1a15a6d06f69298",
+        "toolchain": "nightly-2026-09-02",
+        "owner_sha256": "6952ac034ae5c74a3a694bf371eb7447ebdbe590fc1a1a43ce8276321794ceda",
+        "owner_snapshot": "build-target.json"
+      },
+      "provenance": {
+        "spec": {
+          "binary": "cache-probe",
+          "package": ".",
+          "executable": "release/cache-probe",
+          "snapshot": "binaries/cache-probe",
+          "features": []
+        },
+        "cargo": {
+          "reason": "compiler-artifact",
+          "package_id": "path+file:///workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a#cache-probe@0.1.0",
+          "manifest_path": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a/Cargo.toml",
+          "target": {
+            "kind": [
+              "bin"
+            ],
+            "crate_types": [
+              "bin"
+            ],
+            "name": "cache-probe",
+            "src_path": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a/src/main.rs",
+            "edition": "2024",
+            "doc": true,
+            "doctest": false,
+            "test": true
+          },
+          "profile": {
+            "opt_level": "3",
+            "debuginfo": 0,
+            "debug_assertions": false,
+            "overflow_checks": false,
+            "test": false
+          },
+          "features": [],
+          "filenames": [
+            "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent/baseline-xxmq1zpq/release/cache-probe"
+          ],
+          "executable": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent/baseline-xxmq1zpq/release/cache-probe",
+          "fresh": false
+        },
+        "source_sha256": "51a4ccb61a7e90612a941896a5d91b38aac8e40187a256afc1a15a6d06f69298",
+        "snapshot": "binaries/cache-probe",
+        "sha256": "c4e72be55bb2d309758576e36f3a720a16e4fbb7449d19b334a26ad597dd7ef7"
+      },
+      "stdout": "A",
+      "log": "cold-a.log",
+      "log_sha256": "af8841097396bdd6f2315d7a2aa9b63300f13e08798c4dc25748cd42bfbef573"
+    },
+    {
+      "checkout": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-b",
+      "source_sha256": {
+        "Cargo.toml": "ee6518a825a08d80312c37751428f33371c081107b7bb9097ba91a13326f2b07",
+        "Cargo.lock": "82cbd6bb53e6c1796b51def63d3aa837e40c30804a7841d564af61dc75688719",
+        "rust-toolchain.toml": "bbd0cb7fcd20cc158cb8329d031c0c69afbb80b81ad3ea8bc55a0a8c0de9d0d7",
+        "src/main.rs": "44c23cfa372b6081dc9d8acaf3060774c5d2365e15a9645b1016bfd0f6964da2"
+      },
+      "build_cache": {
+        "policy": "private-per-campaign-v1",
+        "base": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent",
+        "directory": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent/baseline-sp4p5uiw",
+        "checkout": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-b",
+        "source_sha256": "3ae59dfa77bdefb38c6433cae33ad35bd03faabd38e8c683791da174f402d08c",
+        "toolchain": "nightly-2026-09-02",
+        "owner_sha256": "3e6457d0b5558b4f4daa6ddad114e67e87746816d190c5609b9a84a39f0512bc",
+        "owner_snapshot": "build-target.json"
+      },
+      "provenance": {
+        "spec": {
+          "binary": "cache-probe",
+          "package": ".",
+          "executable": "release/cache-probe",
+          "snapshot": "binaries/cache-probe",
+          "features": []
+        },
+        "cargo": {
+          "reason": "compiler-artifact",
+          "package_id": "path+file:///workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-b#cache-probe@0.1.0",
+          "manifest_path": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-b/Cargo.toml",
+          "target": {
+            "kind": [
+              "bin"
+            ],
+            "crate_types": [
+              "bin"
+            ],
+            "name": "cache-probe",
+            "src_path": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-b/src/main.rs",
+            "edition": "2024",
+            "doc": true,
+            "doctest": false,
+            "test": true
+          },
+          "profile": {
+            "opt_level": "3",
+            "debuginfo": 0,
+            "debug_assertions": false,
+            "overflow_checks": false,
+            "test": false
+          },
+          "features": [],
+          "filenames": [
+            "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent/baseline-sp4p5uiw/release/cache-probe"
+          ],
+          "executable": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent/baseline-sp4p5uiw/release/cache-probe",
+          "fresh": false
+        },
+        "source_sha256": "3ae59dfa77bdefb38c6433cae33ad35bd03faabd38e8c683791da174f402d08c",
+        "snapshot": "binaries/cache-probe",
+        "sha256": "89113105e4a0f6f0635419efc6e4625cc67c16432e60acb6d8e959dde7c33381"
+      },
+      "stdout": "B",
+      "log": "cold-b.log",
+      "log_sha256": "f992581da18c92572a5b56c9f0b44c4e5b03b50ce7007462ab825789b3d64dab"
+    }
+  ],
+  "observer_sha256": "9d6efae13a04910644f0ad69fa70f60e97a518cea14d77a183399df5694a5037",
+  "helper_sha256": "8a8eb39a07f1c71f73a3d2381f4efe4f9f10a216d82e798e37e1f995f6ead0f8",
+  "legacy": [
+    {
+      "checkout": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-a",
+      "stdout": "A",
+      "fresh": false,
+      "sha256": "c4e72be55bb2d309758576e36f3a720a16e4fbb7449d19b334a26ad597dd7ef7"
+    },
+    {
+      "checkout": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-b",
+      "stdout": "A",
+      "fresh": true,
+      "sha256": "c4e72be55bb2d309758576e36f3a720a16e4fbb7449d19b334a26ad597dd7ef7"
+    }
+  ],
+  "legacy_wrong_binary_observed": true,
+  "warm_rejected": "primary binary was reused from cache instead of compiled",
+  "foreign_rejected": "Cargo artifact belongs to another checkout"
+}

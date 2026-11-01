@@ -1,0 +1,8 @@
+{
+  "policy": "private-per-campaign-v1",
+  "base": "/workspace/scratch/boot02-target",
+  "directory": "/workspace/scratch/boot02-target/baseline-yv93qtb2",
+  "checkout": "/workspace/scratch/sec01-ring3-ioport/native-v2/before-tree",
+  "source_sha256": "f788cbd9038cdeee90960ee38e0674f85ca807ca6a61aea50ff749e6c2c0e332",
+  "toolchain": "nightly-2026-09-02"
+}

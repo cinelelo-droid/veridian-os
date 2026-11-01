@@ -221,6 +221,33 @@ isolada e os limites estão em
 [SEC-01 Local IOPB](docs/baselines/SEC-01-LOCAL-IOPB.md) e no
 [manifesto](kernel/logs/solo-integration/sec01-local-ioport/manifest.json).
 
+**Progresso Ring 3 F-GC-2 em 01/11/2026:** a frente
+`test/sec01-ring3-ioport-revocation`, baseada em `3ef376e4e`, acrescenta um
+perfil opt-in de init para observar a revogação local numa instrução IN real.
+O worker tem CSpace própria e apenas a porta `0x80`; partilha a VSpace com o
+controlador. Na fonte `df5b86e5c`, três ciclos TCG smp1 confirmaram IN permitido,
+self revoke, #GP no RIP exato, fault IPC/snapshot concordantes, nova concessão,
+recuperação por fault reply, eliminação do worker e revogação dos grants de teste.
+As amostras do contador de context switches recusam trocas que pudessem ocultar
+o defeito. O mesmo init com o corpo histórico de recompute reproduziu IN a
+regressar após revoke, num worktree e target isolados.
+
+Passaram nove testes novos do oráculo, oito do verificador de logs, 990 testes
+host, 19 de documentação, 271/453 de componentes, seis builds de kernel,
+bootloader/init e três arranques normais A3. Os seis ELFs normais de kernel
+coincidem com a entrega VAL-01 anterior. Os 19 testes unitários e o exemplo de
+documentação ignorados mantêm-se. A falha inicial do runner antes de QEMU foi
+preservada e a campanha completa repetida após a sua correção. Fontes, comandos,
+logs, controlo histórico e snapshots constam de
+[SEC-01 Ring 3 IOPB](docs/baselines/SEC-01-RING3-IOPB.md) e do
+[manifesto](kernel/logs/solo-integration/sec01-ring3-ioport/manifest.json).
+
+**Estado: por integrar; F-GC-2 continua aberto para SMP.** A lacuna de execução
+IN em Ring 3 está validada no BSP. Esta frente não altera o kernel de produção
+nem demonstra linearização grant/revoke/dispatch, desarme de vítimas remotas,
+concorrência do sweep, conservação completa dos objetos do perfil de teste,
+KVM/hardware ou a disposição do achado nas outras linhas.
+
 ## 3. P1 — Integração e restantes correções por concluir
 
 ### INT-01 — Rever e concluir o trabalho já existente

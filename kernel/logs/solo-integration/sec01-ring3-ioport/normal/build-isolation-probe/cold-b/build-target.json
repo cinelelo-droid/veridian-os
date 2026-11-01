@@ -1,0 +1,8 @@
+{
+  "policy": "private-per-campaign-v1",
+  "base": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent",
+  "directory": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/target-parent/baseline-sp4p5uiw",
+  "checkout": "/workspace/scratch/sec01-ring3-ioport/campaign-v2/build-isolation-probe/worktree-b",
+  "source_sha256": "3ae59dfa77bdefb38c6433cae33ad35bd03faabd38e8c683791da174f402d08c",
+  "toolchain": "nightly-2026-09-02"
+}
