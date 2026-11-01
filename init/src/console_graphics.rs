@@ -48,7 +48,11 @@ fn aqua_arena(spec: &DriverDomainSpec) {
         AQUA_ARENA_FRAME,
         spec.cnode_slot,
         AQUA_ARENA_RAM_SLOT,
-        CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+        // REVOKE is the kernel's cross-root share right: a Frame owned by
+        // init's CSpace maps into the console's VSpace only with it
+        // (SYS_VSPACE_MAP_FRAME, "frame mapping across CSpace roots
+        // requires REVOKE share right"; arena3 refused the map without).
+        CAP_RIGHT_READ | CAP_RIGHT_WRITE | CAP_RIGHT_REVOKE,
         0,
     ) == u64::MAX
     {
