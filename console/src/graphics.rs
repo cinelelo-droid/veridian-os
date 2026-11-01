@@ -683,7 +683,7 @@ fn aqua_area(workspace: &crate::workspace::Workspace, desktop: &Desktop, area: c
         aqua::backdrops(theme, layout, key);
         aqua::place(layout, workspace.session.visible.is_some(), active);
     }
-    let mut strip = aqua::StripPixels { area };
+    let mut strip = aqua::AquaPixels::strip(area);
     if aqua::window_visible() {
         if workspace.session.visible == Some(crate::actions::App::Terminal) {
             crate::components::scene(&mut strip, theme, layout);
@@ -692,7 +692,7 @@ fn aqua_area(workspace: &crate::workspace::Workspace, desktop: &Desktop, area: c
         }
         let clip = aqua::intersect(area, layout.window);
         if clip.width != 0 && clip.height != 0 {
-            paint_scene(workspace, desktop, &mut aqua::SurfacePixels { clip });
+            paint_scene(workspace, desktop, &mut aqua::AquaPixels::surface(clip));
         }
         // SAFETY: provider only, after init.
         unsafe { aqua::compose(area) };

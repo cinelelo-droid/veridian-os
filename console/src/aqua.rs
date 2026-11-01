@@ -191,45 +191,49 @@ pub unsafe fn backdrops(theme: &Theme, layout: &Layout, key: u64) {
     }
 }
 
-/// Painter target for the strip buffer (screen coordinates).
-pub struct StripPixels {
+/// Painter target for both aqua buffers (screen coordinates): the strip
+/// buffer (desktop layer + overlays) or the app window surface.
+///
+/// One type on purpose: every painter is generic over `Pixels`, so two
+/// target types monomorphized every app painter twice and pushed the
+/// console ELF past its 200-slot staging band (`console staging exceeds
+/// its band`, U45 validate) once AQ01-04 and AQ05-06 were merged.
+pub struct AquaPixels {
     pub area: Rect,
+    surface: bool,
 }
-impl Pixels for StripPixels {
+impl AquaPixels {
+    /// The strip buffer for damage band `area`.
+    pub const fn strip(area: Rect) -> Self {
+        Self { area, surface: false }
+    }
+    /// The window surface, clipped to `clip`.
+    pub const fn surface(clip: Rect) -> Self {
+        Self { area: clip, surface: true }
+    }
+}
+impl Pixels for AquaPixels {
     fn pixel(&mut self, x: usize, y: usize, colour: u32) {
         let (l, t, r, b) = self.bounds();
         if x < l || x >= r || y < t || y >= b {
             return;
         }
-        // SAFETY: the strip lives in the mapped tail of frame 1.
+        // SAFETY: the strip lives in the mapped tail of frame 1; frame 2
+        // holds SURFACE_ROWS full-width rows.
         unsafe {
             let base = (*(&raw const STATE)).base as *mut u32;
-            *base.add(STRIP + (y - self.area.y) * WIDTH + x) = colour;
+            if self.surface {
+                if y < SURFACE_TOP || y >= SURFACE_TOP + SURFACE_ROWS {
+                    return;
+                }
+                *base.add(f2((y - SURFACE_TOP) * WIDTH + x)) = colour;
+            } else {
+                *base.add(STRIP + (y - self.area.y) * WIDTH + x) = colour;
+            }
         }
     }
     fn bounds(&self) -> (usize, usize, usize, usize) {
         (self.area.x, self.area.y, self.area.x + self.area.width, self.area.y + self.area.height)
-    }
-}
-
-/// Painter target for the app window surface (screen coordinates).
-pub struct SurfacePixels {
-    pub clip: Rect,
-}
-impl Pixels for SurfacePixels {
-    fn pixel(&mut self, x: usize, y: usize, colour: u32) {
-        let (l, t, r, b) = self.bounds();
-        if x < l || x >= r || y < t || y >= b || y < SURFACE_TOP || y >= SURFACE_TOP + SURFACE_ROWS {
-            return;
-        }
-        // SAFETY: frame 2 holds SURFACE_ROWS full-width rows.
-        unsafe {
-            let base = (*(&raw const STATE)).base as *mut u32;
-            *base.add(f2((y - SURFACE_TOP) * WIDTH + x)) = colour;
-        }
-    }
-    fn bounds(&self) -> (usize, usize, usize, usize) {
-        (self.clip.x, self.clip.y, self.clip.x + self.clip.width, self.clip.y + self.clip.height)
     }
 }
 
