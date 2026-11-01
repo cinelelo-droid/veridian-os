@@ -20,7 +20,7 @@ BASELINE = run_path(str(ROOT / "tools/check-integration-baseline.py"))
 sha = BASELINE["sha"]
 WINDOW = 64 * 1024 * 1024
 ALIGNMENT = 2 * 1024 * 1024
-DIAGNOSTIC = "[BOOT] Cannot claim complete kernel memory — refusing to boot"
+DIAGNOSTIC = "[BOOT] Cannot claim complete kernel memory"
 
 
 def validate_owned_serial(text):
@@ -94,7 +94,8 @@ def main():
                     text = log.read_text(errors="replace") if log.exists() else ""
                     if "[KERN]" in text or "[BOOT] Kernel placed" in text or proc.poll() is not None:
                         break
-                    if DIAGNOSTIC in text and "Preferred" in text and "Below" in text:
+                    if (DIAGNOSTIC in text and "Unavailable" in text
+                            and "Kernel claim Preferred" in text and "Kernel claim Below" in text):
                         observed = observed or time.monotonic()
                         if time.monotonic() - observed >= 2:
                             case["verdict"] = "PASS"
