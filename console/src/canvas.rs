@@ -84,6 +84,13 @@ pub struct Backdrop {
 }
 pub static mut BACKDROP: Backdrop = Backdrop { enabled: false, base: 0, regions: [(0, 0, 0, 0, 0); 2], count: 0 };
 
+/// Out of line and cold so `Paint::at` callers keep their frames.
+#[cold]
+#[inline(never)]
+fn backdrop_or(fallback: u32, x: usize, y: usize) -> u32 {
+    backdrop(x, y).unwrap_or(fallback)
+}
+
 #[inline(never)]
 pub fn backdrop(x: usize, y: usize) -> Option<u32> {
     // SAFETY: provider-only state; `base` addresses the mapped arena whose
@@ -129,7 +136,7 @@ impl Paint {
                     paper
                 }
             }
-            Self::Backdrop(fallback) => backdrop(x, y).unwrap_or(fallback),
+            Self::Backdrop(fallback) => backdrop_or(fallback, x, y),
             Self::Gradient(top, bottom, start, height) => blend(
                 bottom,
                 top,
