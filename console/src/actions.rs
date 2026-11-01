@@ -119,7 +119,7 @@ pub const ACTIONS: &[Action] = &[
         scan_code: 0x58,
         title: b"Calculadora",
         dock: Some(DockEntry {
-            label: b"F12 Calculo",
+            label: "F12 Cálculo".as_bytes(),
             icon: Icon::Calculator,
         }),
         effect: Effect::Open(App::Calculator),

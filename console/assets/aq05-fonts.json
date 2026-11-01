@@ -1,0 +1,18 @@
+{
+  "upstream": "Inter 4.1, https://github.com/rsms/inter, SIL Open Font License 1.1",
+  "unicodes": "U+0020-007E,U+00A0-00FF,U+2013,U+2014,U+2018,U+2019,U+201C,U+201D,U+2022,U+2026,U+20AC,U+2190-2193,U+2318,U+2325,U+21E7,U+2303",
+  "faces": {
+    "inter-regular-latin1.ttf": {
+      "input": "Inter-Regular.ttf",
+      "input_sha256": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
+      "bytes": 29704,
+      "sha256": "813d6964fab7995630f1b85169a44c2a64cb8499f3463c54337c1d6b911a02bd"
+    },
+    "inter-semibold-latin1.ttf": {
+      "input": "Inter-SemiBold.ttf",
+      "input_sha256": "78a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3",
+      "bytes": 30368,
+      "sha256": "18a09172e7698008d8104e249cbce520979ed93161d7f5f2ee9a35d5e2a1b628"
+    }
+  }
+}

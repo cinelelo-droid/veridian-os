@@ -193,7 +193,7 @@ fn frame(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
 pub fn toolbar(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, active: u8) {
     let p = &theme.palette;
     let title = if active == 255 {
-        b"Secretaria".as_slice()
+        "Secretária".as_bytes()
     } else {
         actions::title(active)
     };
@@ -311,6 +311,10 @@ pub fn icon(
     theme: &Theme,
     layout: &Layout,
 ) {
+    // AQ06: anti-aliased squircle app icons with vector glyphs.
+    if crate::app_icons::draw_index(pixels, x, y, layout.icon_size, app as usize, behind) {
+        return;
+    }
     let colours = &theme.icons;
     let (top, bottom) = colours.faces[app as usize];
     let face = Paint::Gradient(top, bottom, y, layout.icon_size);

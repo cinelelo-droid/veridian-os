@@ -50,7 +50,16 @@ impl Font {
         })
     }
 
+    /// AQ05: the UI atlas is replaced by proportional anti-aliased Inter
+    /// (`crate::text`); the monospace terminal atlas is untouched.
+    pub fn is_ui(self) -> bool {
+        core::ptr::eq(self.0.as_ptr(), UI.0.as_ptr())
+    }
+
     pub fn measure(self, text: &[u8]) -> usize {
+        if self.is_ui() && crate::text::ui_proportional() {
+            return crate::text::measure(crate::text::BODY, text);
+        }
         text.iter()
             .filter_map(|&byte| self.glyph(byte))
             .fold(0usize, |width, glyph| width.saturating_add(glyph.advance))

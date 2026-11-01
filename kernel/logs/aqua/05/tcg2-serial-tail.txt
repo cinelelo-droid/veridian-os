@@ -1,0 +1,5 @@
+[DESKTOP] visible app=2
+[DESKTOP] report complete
+[DESKTOP] visible app=2
+[LAUNCHER] visible query= count=10 selected=2 top=0
+[DESKTOP] report complete

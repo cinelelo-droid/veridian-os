@@ -62,16 +62,16 @@ fn contains(text: &[u8], query: &[u8]) -> bool {
 /// The action catalog owns titles/icons/effects. Descriptions and aliases are optional presentation metadata.
 pub fn description(effect: Effect) -> &'static [u8] {
     match effect {
-        Effect::Files => b"Explora disco e RAM; le e organiza ficheiros",
+        Effect::Files => "Explora disco e RAM; lê e organiza ficheiros".as_bytes(),
         Effect::Terminal => b"Comandos e programas do sistema",
-        Effect::Open(App::Calculator) => b"Calculos com parenteses e historico da sessao",
+        Effect::Open(App::Calculator) => "Cálculos com parênteses e histórico da sessão".as_bytes(),
         Effect::Open(App::Notes) => b"Escreve, pesquisa e guarda notas na RAM",
         Effect::Open(App::Processes) => b"Consulta processos e atividade do sistema",
         Effect::Open(App::Preferences) => b"Escolhe o ambiente e consulta o sistema",
-        Effect::Open(App::Help) => b"Descobre aplicacoes e atalhos",
+        Effect::Open(App::Help) => "Descobre aplicações e atalhos".as_bytes(),
         Effect::CycleTheme => b"Alterna entre os ambientes claro e escuro",
         Effect::Overview => b"Restaura e alterna entre vistas abertas",
-        Effect::Activity => b"Consulta resultados das operacoes na RAM",
+        Effect::Activity => "Consulta resultados das operações na RAM".as_bytes(),
         _ => b"Abrir aplicacao",
     }
 }
@@ -306,7 +306,7 @@ impl Launcher {
             174,
             149,
             if self.query.len == 0 {
-                b"Pesquisar aplicacoes ou acoes..."
+                "Pesquisar aplicações ou ações…".as_bytes()
             } else {
                 self.query.value()
             },

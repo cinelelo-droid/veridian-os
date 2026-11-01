@@ -284,6 +284,10 @@ pub fn label(
     colour: u32,
     behind: Paint,
 ) {
+    if font.is_ui() && crate::text::ui_proportional() {
+        crate::text::draw(pixels, x, y, bytes, crate::text::BODY, colour, behind);
+        return;
+    }
     let (left, top, right, bottom) = pixels.bounds();
     for &byte in bytes {
         if let Some(glyph) = font.glyph(byte) {
