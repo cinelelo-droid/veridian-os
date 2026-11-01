@@ -1,0 +1,66 @@
+{
+  "backend": "TCG",
+  "smp": 1,
+  "assistant": false,
+  "qemu_argv": [
+    "qemu-system-x86_64",
+    "-accel",
+    "tcg",
+    "-cpu",
+    "max",
+    "-smp",
+    "1",
+    "-machine",
+    "q35",
+    "-m",
+    "256",
+    "-display",
+    "none",
+    "-net",
+    "none",
+    "-no-reboot",
+    "-no-shutdown",
+    "-device",
+    "intel-iommu,intremap=on,dma-translation=on",
+    "-drive",
+    "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "-drive",
+    "if=pflash,format=raw,file=/workspace/veridian/logs/aqua-b/tcg3/OVMF_VARS.fd",
+    "-drive",
+    "format=raw,file=fat:rw:/workspace/veridian/logs/aqua-b/tcg3/esp",
+    "-drive",
+    "file=/workspace/veridian/logs/aqua-b/tcg3/d1.img,if=none,id=testdrv,format=raw",
+    "-device",
+    "virtio-blk-pci,drive=testdrv,bus=pcie.0,addr=0x3,disable-legacy=on,iommu_platform=on",
+    "-chardev",
+    "socket,id=com1,path=/workspace/veridian/logs/aqua-b/tcg3/com1.sock,server=on,wait=off",
+    "-serial",
+    "chardev:com1",
+    "-icount",
+    "shift=3,sleep=on",
+    "-qmp",
+    "unix:/workspace/veridian/logs/aqua-b/tcg3/monitor.sock,server=on,wait=off"
+  ],
+  "head": "dfa415a32e708f21d44d7b659c3e09cd0217e752",
+  "dirty": true,
+  "verdict": "PASS",
+  "commands": [
+    {
+      "capture": "/workspace/veridian/logs/aqua-b/tcg3/desktop.png"
+    },
+    {
+      "capture": "/workspace/veridian/logs/aqua-b/tcg3/files-window.png"
+    },
+    {
+      "capture": "/workspace/veridian/logs/aqua-b/tcg3/launcher.png"
+    },
+    {
+      "aqua_lines": [
+        "[RENDER] strips=25 pixels=480000 full=1",
+        "[RENDER] strips=26 pixels=499200 full=1",
+        "[RENDER] strips=25 pixels=480000 full=1"
+      ]
+    }
+  ],
+  "qemu_returncode": 0
+}
