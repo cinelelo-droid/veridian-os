@@ -1,0 +1,37 @@
+
+running 32 tests
+test aq01_vector::clip_rect_bounds_drawing ... ok
+test aq01_vector::circle_area_and_symmetry ... ok
+test aq01_vector::curves_flatten_within_tolerance ... ok
+test aq01_vector::diagonal_edge_area_is_analytic ... ok
+test aq01_vector::fill_rules_differ_on_overlap ... ok
+test aq01_vector::golden_scene_digest ... ok
+test aq01_vector::half_pixel_edges_are_half_covered ... ok
+test aq01_vector::integer_rect_is_pixel_exact ... ok
+test aq01_vector::isqrt_exact ... ok
+test aq01_vector::linear_gradient_endpoints_and_monotonic ... ok
+test aq01_vector::multi_stop_and_spread ... ok
+test aq01_vector::opacity_scales_coverage ... ok
+test aq01_vector::overflow_refuses_partial_shapes ... ok
+test aq01_vector::premultiplied_blend_math ... ok
+test aq01_vector::radial_gradient_is_radially_symmetric ... ok
+test aq01_vector::rounded_rect_matches_quarter_circle_area ... ok
+test aq01_vector::showcase_scene_is_pinned ... ok
+test aq01_vector::squircle_is_symmetric_and_smoother_than_circle_corners ... ok
+test aq01_vector::stroke_width_and_joins ... ok
+test aq02_compositor::opacity_is_premultiplied_over ... ok
+test aq02_compositor::rounded_corners_are_antialiased_and_symmetric ... ok
+test aq02_compositor::square_layer_composes_exactly ... ok
+test aq02_compositor::strips_compose_like_one_frame ... ok
+test aq02_compositor::z_order_raise_and_hit ... ok
+test aq03_shadow::inactive_shadow_is_smaller_and_lighter ... ok
+test aq03_shadow::nine_slice_maps_corners_and_stretches_edges ... ok
+test aq03_shadow::shadow_darkens_under_and_around_the_window ... ok
+test aq03_shadow::tile_is_soft_symmetric_and_fades_out ... ok
+test aq04_vibrancy::box_blur_preserves_flat_colour_and_spreads_edges ... ok
+test aq04_vibrancy::material_region_golden ... ok
+test aq04_vibrancy::material_saturates_then_tints ... ok
+test aq04_vibrancy::three_passes_approximate_a_gaussian ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
