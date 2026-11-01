@@ -1,0 +1,90 @@
+#[cfg(test)]
+mod aq03_shadow {
+    use crate::compositor::*;
+    use crate::shadow::{self, Style};
+    use crate::vector::{IRect, Path, Raster};
+
+    fn tile(style: Style, radius: i32) -> (Vec<u8>, i32) {
+        let (mut r, mut p) = (Box::new(Raster::new()), Box::new(Path::new()));
+        let mut t = vec![0u8; shadow::MAX_TILE * shadow::MAX_TILE];
+        let s = shadow::build(style, radius, &mut t, &mut r, &mut p);
+        t.truncate((s * s) as usize);
+        (t, s)
+    }
+
+    #[test]
+    fn tile_is_soft_symmetric_and_fades_out() {
+        let (t, s) = tile(shadow::ACTIVE, 14);
+        assert_eq!(s, shadow::ACTIVE.tile(14));
+        let at = |x: i32, y: i32| t[(y * s + x) as usize] as i32;
+        let c = s / 2;
+        assert!(at(c, c) >= 250, "centre is solid {}", at(c, c));
+        assert_eq!(at(0, c), 0, "fades out at the edge");
+        assert_eq!(at(0, 0), 0);
+        for y in 0..s {
+            for x in 0..s {
+                assert!((at(x, y) - at(s - 1 - x, y)).abs() <= 1 && (at(x, y) - at(x, s - 1 - y)).abs() <= 1);
+            }
+        }
+        // Monotonic ramp from the outside towards the centre along the middle row.
+        for x in 1..=c {
+            assert!(at(x, c) >= at(x - 1, c), "x={x}");
+        }
+        // The ramp is wide (≈ gaussian), not a hard step.
+        let ramp = (0..c).filter(|&x| at(x, c) > 5 && at(x, c) < 250).count();
+        assert!(ramp >= 12, "ramp {ramp}");
+    }
+
+    #[test]
+    fn inactive_shadow_is_smaller_and_lighter() {
+        assert!(shadow::INACTIVE.extent() < shadow::ACTIVE.extent());
+        assert!(shadow::INACTIVE.opacity < shadow::ACTIVE.opacity);
+        assert!(shadow::INACTIVE.dy < shadow::ACTIVE.dy);
+    }
+
+    #[test]
+    fn nine_slice_maps_corners_and_stretches_edges() {
+        assert_eq!(shadow::slice(0, 300, 101), 0);
+        assert_eq!(shadow::slice(49, 300, 101), 49);
+        assert_eq!(shadow::slice(150, 300, 101), 50);
+        assert_eq!(shadow::slice(299, 300, 101), 100);
+        assert_eq!(shadow::slice(250, 300, 101), 51);
+    }
+
+    #[test]
+    fn shadow_darkens_under_and_around_the_window() {
+        let (t, s) = tile(shadow::ACTIVE, 12);
+        let (mut r, mut p) = (Box::new(Raster::new()), Box::new(Path::new()));
+        let (w, h) = (200, 140);
+        // Arena: surface (white window) then tile as one byte per u32.
+        let mut arena = vec![0x00ff_ffffu32; 120 * 80];
+        let tile_at = arena.len();
+        arena.extend(t.iter().map(|&v| u32::from(v)));
+        let mut c = Box::new(Compositor::new());
+        let mut l = Layer::new(1, IRect::new(40, 30, 120, 80), 0);
+        l.radius = 12;
+        let st = shadow::ACTIVE;
+        l.shadow = Some(Shadow { tile: tile_at, size: s, extent: st.extent(), dx: st.dx, dy: st.dy, opacity: st.opacity });
+        c.push(l, &mut r, &mut p).unwrap();
+        let bg = 0x00c0_c0c0;
+        let mut dst = vec![bg; w * h];
+        c.compose(&arena, &mut dst, w, IRect::new(0, 0, w as i32, h as i32));
+        let px = |x: usize, y: usize| dst[y * w + x] & 255;
+        assert_eq!(px(100, 70), 255, "window content stays white");
+        assert!(px(100, 112) < 0xc0, "shadow below the window: {}", px(100, 112));
+        assert!(px(100, 25) > px(100, 112), "offset downwards");
+        assert_eq!(px(2, 2), 0xc0, "far away untouched");
+        // Under the rounded corner the shadow shows, not the window.
+        assert!(px(40, 30) < 0xc0 && px(40, 30) != 255);
+        assert!(c.shadowed > 0);
+        if let Ok(dir) = std::env::var("AQUA_DUMP") {
+            let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
+            for p in &dst {
+                out.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8]);
+            }
+            std::fs::write(format!("{dir}/aq03-shadow.ppm"), out).unwrap();
+        }
+        assert_eq!(crate::vector::digest(&dst), AQ03_GOLDEN);
+    }
+    const AQ03_GOLDEN: u64 = 9526479242079546512;
+}

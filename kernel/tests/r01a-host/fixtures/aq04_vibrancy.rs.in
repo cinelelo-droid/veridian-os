@@ -1,0 +1,83 @@
+#[cfg(test)]
+mod aq04_vibrancy {
+    use crate::vibrancy::*;
+
+    #[test]
+    fn box_blur_preserves_flat_colour_and_spreads_edges() {
+        let mut s = vec![0u32; 64];
+        let mut line = vec![0x0040_8020u32; 64];
+        box_line(&mut line, 1, 64, 4, &mut s);
+        assert!(line.iter().all(|&p| p == 0x0040_8020));
+        let mut step: Vec<u32> = (0..64).map(|i| if i < 32 { 0 } else { 0x00ff_ffff }).collect();
+        box_line(&mut step, 1, 64, 4, &mut s);
+        assert_eq!(step[27], 0);
+        assert_eq!(step[36], 0x00ff_ffff);
+        assert!((step[31] & 255) > 80 && (step[31] & 255) < 128, "{:x}", step[31]);
+        for i in 1..64 {
+            assert!((step[i] & 255) >= (step[i - 1] & 255));
+        }
+    }
+
+    #[test]
+    fn three_passes_approximate_a_gaussian() {
+        // An impulse spread by 3 box passes is smooth, symmetric, unimodal,
+        // and conserves (approximately) its energy.
+        let (w, h) = (41, 41);
+        let mut buf = vec![0u32; w * h];
+        buf[20 * w + 20] = 0x00ff_ffff;
+        let mut s = vec![0u32; 64];
+        // Scale up to avoid rounding everything to zero: use a 9×9 block.
+        for y in 16..25 { for x in 16..25 { buf[y * w + x] = 0x00ff_ffff; } }
+        blur(&mut buf, w, h, w, 3, &mut s);
+        let v = |x: usize, y: usize| (buf[y * w + x] & 255) as i32;
+        assert!(v(20, 20) > 120, "{}", v(20, 20));
+        for d in 1..12 {
+            assert!(v(20 + d, 20) <= v(20 + d - 1, 20));
+            assert!((v(20 + d, 20) - v(20 - d, 20)).abs() <= 1);
+            assert!((v(20, 20 + d) - v(20 + d, 20)).abs() <= 1, "axis rounding");
+        }
+        let energy: i32 = buf.iter().map(|p| (p & 255) as i32).sum();
+        assert!((energy - 81 * 255).abs() < 81 * 255 / 20, "{energy}");
+    }
+
+    #[test]
+    fn material_saturates_then_tints() {
+        let grey = finish(0x0080_8080, &LIGHT);
+        let (r, g, b) = ((grey >> 16) & 255, (grey >> 8) & 255, grey & 255);
+        assert!(r.abs_diff(g) <= 3 && g.abs_diff(b) <= 3, "grey stays neutral {grey:x}");
+        let blue = 0x0040_60c0;
+        let no_tint = Material { tint_alpha: 0, ..LIGHT };
+        let s = finish(blue, &no_tint);
+        assert!((s & 255) > 0xc0 && ((s >> 16) & 255) < 0x40, "saturated {s:x}");
+        let t = finish(blue, &LIGHT);
+        assert!(((t >> 16) & 255) > ((s >> 16) & 255), "white tint lifts red {t:x}");
+        let d = finish(blue, &DARK);
+        assert!((d & 255) < (t & 255));
+    }
+
+    #[test]
+    fn material_region_golden() {
+        // A wallpaper-like gradient with a bright blob, built as menu-bar material.
+        let (w, h) = (200, 28);
+        let mut buf: Vec<u32> = (0..w * h).map(|i| {
+            let (x, y) = ((i % w) as i32, (i / w) as i32);
+            let d = (x - 150) * (x - 150) + (y - 10) * (y - 10) * 4;
+            let blob = (255 - d.min(255 * 16) / 16) as u32;
+            let base = 0x0030_5090u32;
+            mix(0x00ff_a040, base, blob as u8)
+        }).collect();
+        let raw = buf.clone();
+        let mut s = vec![0u32; 256];
+        build(&mut buf, w, h, w, &LIGHT, &mut s);
+        assert_ne!(raw, buf);
+        if let Ok(dir) = std::env::var("AQUA_DUMP") {
+            let mut out = format!("P6\n{w} {}\n255\n", h * 2).into_bytes();
+            for p in raw.iter().chain(buf.iter()) {
+                out.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8]);
+            }
+            std::fs::write(format!("{dir}/aq04-material.ppm"), out).unwrap();
+        }
+        assert_eq!(crate::vector::digest(&buf), AQ04_GOLDEN);
+    }
+    const AQ04_GOLDEN: u64 = 11292993587965503948;
+}
