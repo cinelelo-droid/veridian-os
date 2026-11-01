@@ -88,6 +88,11 @@ mod aq02_compositor {
         assert_eq!(k.at(40, 30, 20, 0), 255, "edge middle");
         let partial = (0..17).filter(|&i| { let v = k.at(40, 30, i, 1); v > 0 && v < 255 }).count();
         assert!(partial >= 2, "AA ramp on the corner, got {partial}");
+        // Circular corners are tighter (reach = radius) than continuous ones.
+        let mut round = Box::new(Corner::EMPTY);
+        round.build_into(10, false, &mut r, &mut p);
+        assert_eq!(round.size, 11);
+        assert!((0..11).any(|i| round.at(40, 30, i, 2) != k.at(40, 30, i, 2)), "distinct profiles");
         for y in 0..30 {
             for x in 0..40 {
                 assert_eq!(k.at(40, 30, x, y), k.at(40, 30, 39 - x, y));

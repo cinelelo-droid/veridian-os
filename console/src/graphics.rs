@@ -321,6 +321,29 @@ impl Pixels for NativePixels {
     }
 }
 
+/// AQ02: console-local slot for the second 2 MiB IoMem frame of the display
+/// untyped (outside init's claim span 32..44, inside console's own CNode).
+const AQUA_ARENA_SLOT: u64 = DISPLAY_CONSOLE_FRAME_SLOT + 1;
+
+/// Map off-screen VRAM right after the visible frame and build the
+/// compositor; on any refusal the desktop keeps direct composition.
+#[inline(never)]
+fn aqua_arena() {
+    if retype(DISPLAY_CONSOLE_UNTYPED_SLOT, AQUA_ARENA_SLOT, CAP_TYPE_IOMEM, 21, 1) == u64::MAX {
+        print("[AQUA] arena unavailable: retype refused; direct composition\n");
+        return;
+    }
+    if vspace_map_frame_into(AQUA_ARENA_SLOT, 0, FRAMEBUFFER + FRAME_BYTES as u64, FRAME_MAP_WRITE).is_err() {
+        let _ = cnode_revoke(AQUA_ARENA_SLOT);
+        print("[AQUA] arena unavailable: map refused; direct composition\n");
+        return;
+    }
+    // SAFETY: provider thread; frames 43 and 44 now map 4 MiB at FRAMEBUFFER.
+    if unsafe { crate::aqua::init(FRAMEBUFFER as usize, crate::layout::NATIVE.window_radius as i32) } {
+        print("[AQUA] compositor ready arena=vram frames=43,44 layers=1 shadows=active,inactive vibrancy=menu,dock\n");
+    }
+}
+
 pub fn initialize(provider_tcb: u64) -> bool {
     // SAFETY: init always installs this initialized readonly page in console.
     let info = unsafe { &*(DISPLAY_BOOT_INFO_VADDR as *const DisplayBootInfo) };
@@ -360,6 +383,7 @@ pub fn initialize(provider_tcb: u64) -> bool {
         print("[CONSOLE] graphics unavailable: mode readback refused; prior mode restored\n");
         return false;
     }
+    aqua_arena();
     // Keep device/service readiness ahead of the first expensive composition.
     // User WRITE/READ begins after registration and the startup client's CLOSE.
     // SAFETY: this function and every later renderer access run on the provider.
@@ -619,6 +643,67 @@ unsafe fn accept_files(workspace: &mut crate::workspace::Workspace) {
 
 /// At most24 scanlines per door request, after replying. Dirty bands share the
 /// same budget as initial composition; new input never restarts unrelated bands.
+/// The app scene: wallpaper, window chrome and the active application.
+#[inline(never)]
+fn paint_scene(workspace: &crate::workspace::Workspace, desktop: &Desktop, strip: &mut impl Pixels) {
+    if workspace.session.visible != Some(crate::actions::App::Terminal) {
+        workspace.paint(strip, desktop.theme());
+    } else {
+        desktop.paint_in(strip, workspace.session.layout());
+        if workspace.workbench.open {crate::workbench::paint(workspace,strip,desktop.theme());}
+    }
+}
+
+/// Global layers above every window: menu titles, Dock, launcher, panels.
+#[inline(never)]
+fn paint_overlays(workspace: &crate::workspace::Workspace, desktop: &Desktop, strip: &mut impl Pixels) {
+    crate::components::toolbar(strip,desktop.theme(),workspace.session.layout(),
+        workspace.session.visible.map(|app| app as u8).unwrap_or(255));
+    crate::desktop_suite::space_badge(workspace,strip,desktop.theme());
+    // SAFETY: provider-only flag read.
+    desktop.readiness(strip, unsafe { READY });
+    workspace.launcher.paint(strip, desktop.theme());
+    crate::session_view::paint(workspace,strip,desktop.theme());
+}
+
+/// AQ02: desktop layer into the strip buffer, the app into its window
+/// surface, window composed with shadow and AA corners, overlays on top,
+/// then one store per pixel to the visible raster.
+#[inline(never)]
+fn aqua_area(workspace: &crate::workspace::Workspace, desktop: &Desktop, area: crate::layout::Rect) {
+    use crate::aqua;
+    let layout = workspace.session.layout();
+    let theme = desktop.theme();
+    let active = !(workspace.launcher.open || workspace.dialog.is_some()
+        || workspace.session.panel != crate::session::Panel::None);
+    // SAFETY: provider only; both frames were mapped by `initialize`.
+    unsafe {
+        let key = (APPLIED_THEME as u64) ^ (u64::from(APPLIED_ACCENT) << 8) ^ (APPLIED_STYLE << 16)
+            ^ ((layout as *const crate::layout::Layout as u64) << 1);
+        aqua::backdrops(theme, layout, key);
+        aqua::place(layout, workspace.session.visible.is_some(), active);
+    }
+    let mut strip = aqua::StripPixels { area };
+    if aqua::window_visible() {
+        if workspace.session.visible == Some(crate::actions::App::Terminal) {
+            crate::components::scene(&mut strip, theme, layout);
+        } else {
+            crate::components::scene_with_hint(&mut strip, theme, layout, workspace.hint());
+        }
+        let clip = aqua::intersect(area, layout.window);
+        if clip.width != 0 && clip.height != 0 {
+            paint_scene(workspace, desktop, &mut aqua::SurfacePixels { clip });
+        }
+        // SAFETY: provider only, after init.
+        unsafe { aqua::compose(area) };
+    } else {
+        paint_scene(workspace, desktop, &mut strip);
+    }
+    paint_overlays(workspace, desktop, &mut strip);
+    // SAFETY: the visible raster is the mapped frame 1.
+    unsafe { aqua::present(area, FRAMEBUFFER as *mut u32) };
+}
+
 pub fn compose_step() {
     use crate::actions::App;
     let mut wake_worker = false;
@@ -655,19 +740,13 @@ pub fn compose_step() {
             }
             let damage = &mut *(&raw mut DAMAGE);
             if let Some(area) = damage.take() {
-                let mut strip = crate::damage::Clip { pixels: &mut NativePixels, area };
-                if workspace.session.visible != Some(App::Terminal) {
-                    workspace.paint(&mut strip, desktop.theme());
+                if (*(&raw const crate::aqua::STATE)).ready {
+                    aqua_area(workspace, desktop, area);
                 } else {
-                    desktop.paint_in(&mut strip, workspace.session.layout());
-                    if workspace.workbench.open {crate::workbench::paint(workspace,&mut strip,desktop.theme());}
+                    let mut strip = crate::damage::Clip { pixels: &mut NativePixels, area };
+                    paint_scene(workspace, desktop, &mut strip);
+                    paint_overlays(workspace, desktop, &mut strip);
                 }
-                crate::components::toolbar(&mut strip,desktop.theme(),workspace.session.layout(),
-                    workspace.session.visible.map(|app| app as u8).unwrap_or(255));
-                crate::desktop_suite::space_badge(workspace,&mut strip,desktop.theme());
-                desktop.readiness(&mut strip, READY);
-                workspace.launcher.paint(&mut strip, desktop.theme());
-                crate::session_view::paint(workspace,&mut strip,desktop.theme());
             }
             if damage.idle() && (REPORT_PENDING || damage.finishable()) {
                 let work = damage.finish().unwrap_or_default();

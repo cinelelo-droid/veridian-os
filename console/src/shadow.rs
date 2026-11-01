@@ -51,13 +51,18 @@ pub fn slice(v: i32, len: i32, size: i32) -> i32 {
 }
 
 /// Build the tile into `tile` (S×S bytes, one per entry). Returns S.
-pub fn build(style: Style, radius: i32, tile: &mut [u8], raster: &mut Raster, path: &mut Path) -> i32 {
+pub fn build(style: Style, radius: i32, smooth: bool, tile: &mut [u8], raster: &mut Raster, path: &mut Path) -> i32 {
     let s = style.tile(radius);
     assert!(s as usize <= MAX_TILE && tile.len() >= (s * s) as usize);
     let e = style.extent();
     tile[..(s * s) as usize].fill(0);
     path.clear();
-    path.squircle(vector::px(e), vector::px(e), vector::px(s - 2 * e), vector::px(s - 2 * e), vector::px(radius));
+    let (o, len) = (vector::px(e), vector::px(s - 2 * e));
+    if smooth {
+        path.squircle(o, o, len, len, vector::px(radius));
+    } else {
+        path.rounded_rect(o, o, len, len, vector::px(radius));
+    }
     raster.coverage(path, FillRule::NonZero, IRect::new(0, 0, s, s), &mut |x, y, a| {
         tile[(y * s + x) as usize] = a;
     });

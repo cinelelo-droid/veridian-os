@@ -7,7 +7,7 @@ mod aq03_shadow {
     fn tile(style: Style, radius: i32) -> (Vec<u8>, i32) {
         let (mut r, mut p) = (Box::new(Raster::new()), Box::new(Path::new()));
         let mut t = vec![0u8; shadow::MAX_TILE * shadow::MAX_TILE];
-        let s = shadow::build(style, radius, &mut t, &mut r, &mut p);
+        let s = shadow::build(style, radius, true, &mut t, &mut r, &mut p);
         t.truncate((s * s) as usize);
         (t, s)
     }

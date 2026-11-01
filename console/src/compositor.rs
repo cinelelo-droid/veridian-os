@@ -11,9 +11,9 @@
 //! stored once to the framebuffer. All arithmetic is integer.
 use crate::vector::{self, FillRule, IRect, Path, Raster, mul255};
 
-pub const MAX_LAYERS: usize = 6;
+pub const MAX_LAYERS: usize = 4;
 /// Largest corner mask edge (continuous corners reach 1.6 × radius).
-pub const MAX_CORNER: usize = 40;
+pub const MAX_CORNER: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shadow {
@@ -35,6 +35,8 @@ pub struct Layer {
     pub surface: usize,
     pub stride: usize,
     pub radius: i32,
+    /// Continuous-curvature (squircle) corners; false = circular arcs.
+    pub smooth: bool,
     pub opacity: u8,
     /// Surface pixels are 0x00RRGGBB painter output (treated as opaque);
     /// otherwise they are premultiplied ARGB.
@@ -51,6 +53,7 @@ impl Layer {
             surface,
             stride: (rect.x1 - rect.x0) as usize,
             radius: 0,
+            smooth: true,
             opacity: 255,
             opaque: true,
             shadow: None,
@@ -88,23 +91,28 @@ pub struct Corner {
 impl Corner {
     pub const EMPTY: Self = Self { radius: 0, size: 0, mask: [0; MAX_CORNER * MAX_CORNER] };
 
-    /// Rasterize the top-left corner of a continuous-curvature rectangle.
-    pub fn build(radius: i32, raster: &mut Raster, path: &mut Path) -> Self {
-        let mut c = Self::EMPTY;
-        let size = (((radius * 8 + 4) / 5) as usize + 1).min(MAX_CORNER);
+    /// Rasterize the top-left corner in place (the mask never transits the
+    /// one-page provider stack).
+    pub fn build_into(&mut self, radius: i32, smooth: bool, raster: &mut Raster, path: &mut Path) {
+        self.mask.fill(0);
+        self.radius = radius.max(0);
+        let reach = if smooth { (radius * 8 + 4) / 5 } else { radius };
+        let size = (reach.max(0) as usize + 1).min(MAX_CORNER);
+        self.size = if radius <= 0 { 0 } else { size };
         if radius <= 0 {
-            return c;
+            return;
         }
-        c.radius = radius;
-        c.size = size;
         let big = (size as i32) * 4;
         path.clear();
-        path.squircle(0, 0, vector::px(big), vector::px(big), vector::px(radius));
-        let mask = &mut c.mask;
+        if smooth {
+            path.squircle(0, 0, vector::px(big), vector::px(big), vector::px(radius));
+        } else {
+            path.rounded_rect(0, 0, vector::px(big), vector::px(big), vector::px(radius));
+        }
+        let mask = &mut self.mask;
         raster.coverage(path, FillRule::NonZero, IRect::new(0, 0, size as i32, size as i32), &mut |x, y, a| {
             mask[y as usize * size + x as usize] = a;
         });
-        c
     }
 
     /// Coverage of pixel (x, y) of a w×h rectangle with this corner on all
@@ -153,7 +161,7 @@ impl Compositor {
         }
         let slot = self.count;
         self.layers[slot] = layer;
-        self.corners[slot] = Corner::build(layer.radius, raster, path);
+        self.corners[slot].build_into(layer.radius, layer.smooth, raster, path);
         self.order[self.count] = slot as u8;
         self.count += 1;
         Some(slot)
@@ -163,7 +171,8 @@ impl Compositor {
     pub fn set_radius(&mut self, slot: usize, radius: i32, raster: &mut Raster, path: &mut Path) {
         if self.layers[slot].radius != radius || self.corners[slot].radius != radius {
             self.layers[slot].radius = radius;
-            self.corners[slot] = Corner::build(radius, raster, path);
+            let smooth = self.layers[slot].smooth;
+            self.corners[slot].build_into(radius, smooth, raster, path);
         }
     }
 

@@ -68,6 +68,48 @@ pub enum Paint {
     Layers(Wallpaper, [Tint; 2]),
     Split(u32, u32, usize, usize, u32),
     Gradient(u32, u32, usize, usize),
+    /// AQ04 vibrancy: the cached material behind the menu bar / Dock;
+    /// outside any registered region the solid fallback is used.
+    Backdrop(u32),
+}
+
+/// AQ04 — material regions registered by the native compositor. Disabled
+/// (host proofs, no off-screen VRAM) means every `Backdrop` is its fallback.
+pub struct Backdrop {
+    pub enabled: bool,
+    pub base: usize,
+    /// (x, y, width, height, cache offset in pixels), cache stride = width.
+    pub regions: [(usize, usize, usize, usize, usize); 2],
+    pub count: usize,
+}
+pub static mut BACKDROP: Backdrop = Backdrop { enabled: false, base: 0, regions: [(0, 0, 0, 0, 0); 2], count: 0 };
+
+#[inline(never)]
+pub fn backdrop(x: usize, y: usize) -> Option<u32> {
+    // SAFETY: provider-only state; `base` addresses the mapped arena whose
+    // regions were validated when registered.
+    unsafe {
+        let b = &*(&raw const BACKDROP);
+        if !b.enabled {
+            return None;
+        }
+        for &(rx, ry, w, h, off) in &b.regions[..b.count] {
+            if x >= rx && x < rx + w && y >= ry && y < ry + h {
+                return Some((b.base as *const u32).add(off + (y - ry) * w + (x - rx)).read_volatile() & 0x00ff_ffff);
+            }
+        }
+        None
+    }
+}
+
+/// The material version of a solid surface paint when vibrancy is live.
+pub fn vibrant(paint: Paint) -> Paint {
+    // SAFETY: provider-only read of a plain flag.
+    match (paint, unsafe { (*(&raw const BACKDROP)).enabled }) {
+        (Paint::Solid(c), true) => Paint::Backdrop(c),
+        (other, true) => Paint::Backdrop(other.at(0, 0)),
+        (other, false) => other,
+    }
 }
 
 impl Paint {
@@ -87,6 +129,7 @@ impl Paint {
                     paper
                 }
             }
+            Self::Backdrop(fallback) => backdrop(x, y).unwrap_or(fallback),
             Self::Gradient(top, bottom, start, height) => blend(
                 bottom,
                 top,
