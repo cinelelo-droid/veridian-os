@@ -23,6 +23,13 @@ use core::sync::atomic::{AtomicBool, Ordering};
 /// (AQ08: 64 so magnified Dock icons up to 60 px fit; `touched` is a u64 row mask.)
 pub const EDGE: usize = 64;
 const AREA: usize = EDGE * EDGE;
+/// Static fallback surface edge for no-arena mode: host builds keep the full
+/// edge (AQ06/AQ08 gates); the console binary keeps 24 px (cursor sprites
+/// still render) so the ELF fits its 200-page staging band.
+pub const FALLBACK_EDGE: usize = if cfg!(test) { EDGE } else { 24 };
+const FALLBACK_AREA: usize = FALLBACK_EDGE * FALLBACK_EDGE;
+/// u32 words `adopt_store` needs: colour plane, then layer + prim bytes.
+pub const STORE_WORDS: usize = AREA + AREA / 2;
 
 /// sin(k * 11.25 deg) * 4096 for k in 0..=8.
 const SIN: [i32; 9] = [0, 799, 1567, 2276, 2896, 3406, 3784, 4017, 4096];
@@ -90,10 +97,52 @@ pub enum Mode {
 pub struct Surface {
     width: usize,
     height: usize,
-    px: [u32; AREA],
-    layer: [u8; AREA],
-    prim: [u8; AREA],
+    /// Arena-backed planes (`STORE_WORDS` words) or null for the fallback.
+    store: *mut u32,
+    fallback_px: [u32; FALLBACK_AREA],
+    fallback_layer: [u8; FALLBACK_AREA],
+    fallback_prim: [u8; FALLBACK_AREA],
     touched: [u64; EDGE],
+}
+
+impl Surface {
+    fn edge(&self) -> usize {
+        if self.store.is_null() { FALLBACK_EDGE } else { EDGE }
+    }
+
+    /// (colour, layer, primitive, touched rows), borrowed together.
+    fn parts(&mut self) -> (&mut [u32], &mut [u8], &mut [u8], &mut [u64; EDGE]) {
+        if self.store.is_null() {
+            (&mut self.fallback_px, &mut self.fallback_layer, &mut self.fallback_prim, &mut self.touched)
+        } else {
+            // SAFETY: `adopt_store` contract: STORE_WORDS words, disjoint planes.
+            unsafe {
+                let px = core::slice::from_raw_parts_mut(self.store, AREA);
+                let bytes = self.store.add(AREA) as *mut u8;
+                let layer = core::slice::from_raw_parts_mut(bytes, AREA);
+                let prim = core::slice::from_raw_parts_mut(bytes.add(AREA), AREA);
+                (px, layer, prim, &mut self.touched)
+            }
+        }
+    }
+
+    fn px(&self) -> &[u32] {
+        if self.store.is_null() {
+            &self.fallback_px
+        } else {
+            // SAFETY: as `parts`.
+            unsafe { core::slice::from_raw_parts(self.store, AREA) }
+        }
+    }
+
+    fn layer(&self) -> &[u8] {
+        if self.store.is_null() {
+            &self.fallback_layer
+        } else {
+            // SAFETY: as `parts`.
+            unsafe { core::slice::from_raw_parts(self.store.add(AREA) as *const u8, AREA) }
+        }
+    }
 }
 
 struct Shared {
@@ -101,7 +150,7 @@ struct Shared {
     surface: UnsafeCell<Surface>,
 }
 
-// SAFETY: `busy` serialises every access to `surface`.
+// SAFETY: `busy` serialises every access to `surface` (including `store`).
 unsafe impl Sync for Shared {}
 
 static SHARED: Shared = Shared {
@@ -109,12 +158,42 @@ static SHARED: Shared = Shared {
     surface: UnsafeCell::new(Surface {
         width: 0,
         height: 0,
-        px: [0; AREA],
-        layer: [0; AREA],
-        prim: [0; AREA],
+        store: core::ptr::null_mut(),
+        fallback_px: [0; FALLBACK_AREA],
+        fallback_layer: [0; FALLBACK_AREA],
+        fallback_prim: [0; FALLBACK_AREA],
         touched: [0; EDGE],
     }),
 };
+
+/// Moves the surface planes to `store` (`STORE_WORDS` u32 words) so icons up
+/// to `EDGE` px render. False (nothing changed) when busy.
+///
+/// # Safety
+/// `store` must stay mapped, writable and unaliased forever.
+pub unsafe fn adopt_store(store: *mut u32) -> bool {
+    if store.is_null()
+        || SHARED
+            .busy
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+    {
+        return false;
+    }
+    // SAFETY: exclusive while `busy` is held.
+    unsafe { (*SHARED.surface.get()).store = store };
+    SHARED.busy.store(false, Ordering::Release);
+    true
+}
+
+/// Largest surface edge available now.
+pub fn edge() -> usize {
+    if SHARED.busy.load(Ordering::Acquire) {
+        return 0;
+    }
+    // SAFETY: a racy read of a pointer only ever set once from null.
+    unsafe { (*SHARED.surface.get()).edge() }
+}
 
 /// Draw context handed to a scene.
 pub struct Painter<'a> {
@@ -289,9 +368,10 @@ impl Painter<'_> {
     /// Rasterizes the primitive and merges it into the current layer.
     pub fn end(&mut self, mode: Mode) {
         let (w, h) = (self.surface.width, self.surface.height);
-        let prim = &mut self.surface.prim[..w * h];
+        let (_, layer, prim, _) = self.surface.parts();
+        let prim = &mut prim[..w * h];
         self.raster.fill(w, h, prim);
-        for (cell, &p) in self.surface.layer[..w * h].iter_mut().zip(prim.iter()) {
+        for (cell, &p) in layer[..w * h].iter_mut().zip(prim.iter()) {
             let a = u32::from(*cell);
             let p = u32::from(p);
             *cell = match mode {
@@ -304,30 +384,31 @@ impl Painter<'_> {
     /// Composites the current layer with `ink` at `alpha` and clears it.
     pub fn paint(&mut self, ink: Ink, alpha: u8) {
         let (w, h) = (self.surface.width, self.surface.height);
+        let (px, layer, _, touched) = self.surface.parts();
         for y in 0..h {
             let colour = ink.at(y as i32);
             for x in 0..w {
                 let index = y * w + x;
-                let coverage = self.surface.layer[index];
+                let coverage = layer[index];
                 if coverage == 0 {
                     continue;
                 }
                 let a = (u32::from(coverage) * u32::from(alpha) + 127) / 255;
-                self.surface.px[index] = blend(colour, self.surface.px[index], a as u8);
-                self.surface.touched[y] |= 1 << x;
-                self.surface.layer[index] = 0;
+                px[index] = blend(colour, px[index], a as u8);
+                touched[y] |= 1 << x;
+                layer[index] = 0;
             }
         }
     }
 
     /// Layer coverage at a pixel (for tests).
     pub fn coverage(&self, x: usize, y: usize) -> u8 {
-        self.surface.layer[y * self.surface.width + x]
+        self.surface.layer()[y * self.surface.width + x]
     }
 
     /// Composited colour at a pixel (for tests).
     pub fn colour(&self, x: usize, y: usize) -> u32 {
-        self.surface.px[y * self.surface.width + x]
+        self.surface.px()[y * self.surface.width + x]
     }
 }
 
@@ -355,15 +436,22 @@ pub fn render(
     }
     // SAFETY: the flag above grants exclusive access until it is released.
     let surface = unsafe { &mut *SHARED.surface.get() };
+    if w > surface.edge() || h > surface.edge() {
+        SHARED.busy.store(false, Ordering::Release);
+        return false;
+    }
     surface.width = w;
     surface.height = h;
     surface.touched = [0; EDGE];
-    for row in 0..h {
-        for col in 0..w {
-            let sx = (x + col as i32).clamp(0, WIDTH as i32 - 1) as usize;
-            let sy = (y + row as i32).clamp(0, HEIGHT as i32 - 1) as usize;
-            surface.px[row * w + col] = behind.at(sx, sy);
-            surface.layer[row * w + col] = 0;
+    {
+        let (px, layer, _, _) = surface.parts();
+        for row in 0..h {
+            for col in 0..w {
+                let sx = (x + col as i32).clamp(0, WIDTH as i32 - 1) as usize;
+                let sy = (y + row as i32).clamp(0, HEIGHT as i32 - 1) as usize;
+                px[row * w + col] = behind.at(sx, sy);
+                layer[row * w + col] = 0;
+            }
         }
     }
     let drawn = crate::text::with_raster(|raster| {
@@ -384,7 +472,7 @@ pub fn render(
                 if px < left as i32 || px >= right || surface.touched[row] & (1 << col) == 0 {
                     continue;
                 }
-                pixels.pixel(px as usize, py as usize, surface.px[row * w + col]);
+                pixels.pixel(px as usize, py as usize, surface.px()[row * w + col]);
             }
         }
     }

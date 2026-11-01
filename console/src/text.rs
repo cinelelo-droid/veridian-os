@@ -323,9 +323,19 @@ fn trim_end(text: &[u8], start: usize, mut end: usize) -> usize {
 
 // ---------------------------------------------------------------- cache --
 
-const SLOTS: usize = 384;
-const ARENA: usize = 40 * 1024;
+/// Glyph cache size when the store lives in the aqua RAM arena (see
+/// `adopt_store`).
+pub const SLOTS: usize = 384;
+pub const ARENA: usize = 40 * 1024;
+/// Static fallback store for no-arena mode. Host builds keep the full size
+/// so the AQ05 gates see the same cache; the console binary keeps a small
+/// one (the console ELF staging band is 200 pages, U45 validate).
+const FALLBACK_SLOTS: usize = if cfg!(test) { SLOTS } else { 32 };
+const FALLBACK_ARENA: usize = if cfg!(test) { ARENA } else { 2 * 1024 };
 const PHASES: i32 = 4;
+
+/// Bytes `adopt_store` needs: entries, then the coverage arena.
+pub const STORE_BYTES: usize = SLOTS * core::mem::size_of::<Entry>() + ARENA;
 
 #[derive(Clone, Copy)]
 struct Entry {
@@ -346,9 +356,12 @@ const EMPTY: Entry = Entry {
 };
 
 struct Cache {
-    entries: [Entry; SLOTS],
+    /// Arena-backed store (entries then coverage bytes) or null for the
+    /// static fallback below.
+    store: *mut u8,
+    fallback_entries: [Entry; FALLBACK_SLOTS],
     used: usize,
-    arena: [u8; ARENA],
+    fallback_arena: [u8; FALLBACK_ARENA],
     arena_used: usize,
     raster: Raster,
     flushes: u32,
@@ -360,15 +373,38 @@ struct Shared {
     cache: UnsafeCell<Cache>,
 }
 
-// SAFETY: `busy` serialises every access to `cache`.
+// SAFETY: `busy` serialises every access to `cache` (including `store`).
 unsafe impl Sync for Shared {}
+
+/// Moves the glyph cache store (entries + coverage arena) to `store`, which
+/// must hold `STORE_BYTES` bytes, 8-byte aligned, for the rest of the
+/// process. The cache is flushed. False (nothing changed) when busy.
+///
+/// # Safety
+/// `store` must stay mapped, writable and unaliased forever.
+pub unsafe fn adopt_store(store: *mut u8) -> bool {
+    if store.is_null() || store as usize % core::mem::align_of::<Entry>() != 0 {
+        return false;
+    }
+    with_cache(|cache| {
+        cache.store = store;
+        cache.flush();
+    })
+    .is_some()
+}
+
+/// Whether the glyph cache uses an adopted (arena) store.
+pub fn store_adopted() -> bool {
+    with_cache(|cache| !cache.store.is_null()).unwrap_or(false)
+}
 
 static SHARED: Shared = Shared {
     busy: AtomicBool::new(false),
     cache: UnsafeCell::new(Cache {
-        entries: [EMPTY; SLOTS],
+        store: core::ptr::null_mut(),
+        fallback_entries: [EMPTY; FALLBACK_SLOTS],
         used: 0,
-        arena: [0; ARENA],
+        fallback_arena: [0; FALLBACK_ARENA],
         arena_used: 0,
         raster: Raster::new(),
         flushes: 0,
@@ -411,8 +447,47 @@ fn key(weight: Weight, glyph: u16, size64: u16, phase: i32) -> u64 {
 }
 
 impl Cache {
+    fn slots(&self) -> usize {
+        if self.store.is_null() { FALLBACK_SLOTS } else { SLOTS }
+    }
+
+    fn capacity(&self) -> usize {
+        if self.store.is_null() { FALLBACK_ARENA } else { ARENA }
+    }
+
+    fn entries(&mut self) -> &mut [Entry] {
+        if self.store.is_null() {
+            &mut self.fallback_entries
+        } else {
+            // SAFETY: `adopt_store` contract: SLOTS aligned entries.
+            unsafe { core::slice::from_raw_parts_mut(self.store as *mut Entry, SLOTS) }
+        }
+    }
+
+    fn arena(&self) -> &[u8] {
+        if self.store.is_null() {
+            &self.fallback_arena
+        } else {
+            // SAFETY: `adopt_store` contract: ARENA bytes follow the entries.
+            unsafe { core::slice::from_raw_parts(self.store.add(SLOTS * core::mem::size_of::<Entry>()), ARENA) }
+        }
+    }
+
+    /// Coverage arena and rasterizer, borrowed together.
+    fn arena_raster(&mut self) -> (&mut [u8], &mut Raster) {
+        if self.store.is_null() {
+            (&mut self.fallback_arena, &mut self.raster)
+        } else {
+            // SAFETY: as `arena`; disjoint from `raster`.
+            let arena = unsafe {
+                core::slice::from_raw_parts_mut(self.store.add(SLOTS * core::mem::size_of::<Entry>()), ARENA)
+            };
+            (arena, &mut self.raster)
+        }
+    }
+
     fn flush(&mut self) {
-        self.entries = [EMPTY; SLOTS];
+        self.entries().fill(EMPTY);
         self.used = 0;
         self.arena_used = 0;
         self.flushes = self.flushes.wrapping_add(1);
@@ -421,22 +496,27 @@ impl Cache {
     /// Finds or rasterizes a glyph; returns its entry.
     fn glyph(&mut self, face: &Face, weight: Weight, glyph: u16, size64: u16, phase: i32) -> Entry {
         let wanted = key(weight, glyph, size64, phase);
-        let mut slot = (wanted.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40) as usize % SLOTS;
+        let slots = self.slots();
+        let mut slot = (wanted.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40) as usize % slots;
         loop {
-            let entry = self.entries[slot];
+            let entry = self.entries()[slot];
             if entry.key == wanted {
                 return entry;
             }
             if entry.key == 0 {
                 break;
             }
-            slot = (slot + 1) % SLOTS;
+            slot = (slot + 1) % slots;
         }
         let ppem64 = i32::from(size64);
         let bold = embolden(weight);
         let need = crate::text_raster::placement(face, glyph, ppem64, phase, bold)
             .map_or(0, |p| p.width * p.height);
-        if self.used * 4 >= SLOTS * 3 || self.arena_used + need > ARENA {
+        if self.used * 4 >= slots * 3 || self.arena_used + need > self.capacity() {
+            if self.used == 0 {
+                // Larger than the whole (fallback) arena: draw nothing.
+                return Entry { key: wanted, ..EMPTY };
+            }
             self.flush();
             return self.glyph(face, weight, glyph, size64, phase);
         }
@@ -444,8 +524,8 @@ impl Cache {
         let place = if need == 0 {
             None
         } else {
-            self.raster
-                .rasterize(face, glyph, ppem64, phase, bold, &mut self.arena[start..start + need])
+            let (arena, raster) = self.arena_raster();
+            raster.rasterize(face, glyph, ppem64, phase, bold, &mut arena[start..start + need])
         };
         self.rasterized = self.rasterized.wrapping_add(1);
         let entry = Entry {
@@ -456,7 +536,7 @@ impl Cache {
         if let Some(place) = place {
             self.arena_used += place.width * place.height;
         }
-        self.entries[slot] = entry;
+        self.entries()[slot] = entry;
         self.used += 1;
         entry
     }
@@ -523,7 +603,7 @@ pub fn draw_fine(
                     if px < left || px >= right {
                         continue;
                     }
-                    let coverage = cache.arena[row + gx as usize];
+                    let coverage = cache.arena()[row + gx as usize];
                     if coverage != 0 {
                         let (px, py) = (px as usize, py as usize);
                         pixels.pixel(px, py, blend(colour, behind.at(px, py), coverage));

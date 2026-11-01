@@ -6,8 +6,11 @@
 //!   800×600 raster; the 44 288-pixel tail holds the strip buffer and the
 //!   menu-bar material cache.
 //! * frame 2 (IoMem@44, the next 2 MiB of the display untyped, mapped right
-//!   after frame 1): the app window surface, Dock material, shadow tiles and
-//!   the AQ01 rasterizer scratch.
+//!   after frame 1): the app window surface, Dock material, shadow tiles,
+//!   the AQ01 rasterizer scratch, and (C10) the AQ05 glyph cache store and
+//!   the AQ06 icon surface, which otherwise cost ~65 KB of console statics
+//!   (console staging band is 200 pages; the statics keep a small fallback
+//!   for no-arena mode).
 use crate::canvas::{self, Pixels};
 use crate::compositor::{Compositor, Layer, Shadow};
 use crate::layout::{Layout, Rect, WIDTH};
@@ -27,13 +30,32 @@ pub const SURFACE_TOP: usize = 28;
 pub const SURFACE_ROWS: usize = 502;
 pub const DOCK_CACHE: usize = WIDTH * SURFACE_ROWS;
 pub const DOCK_MAX: usize = WIDTH * 64;
+/// Shadow tiles are sized for the native window radius (the only radius
+/// `init` is called with), not `shadow::MAX_TILE`: 107² + 83² words instead
+/// of 2 × 160², which frees room for the glyph and icon stores.
+const fn tile_words(style: Style) -> usize {
+    let t = style.tile(crate::layout::NATIVE.window_radius as i32) as usize;
+    t * t
+}
+pub const TILE_ACTIVE_WORDS: usize = tile_words(shadow::ACTIVE);
+pub const TILE_INACTIVE_WORDS: usize = tile_words(shadow::INACTIVE);
+const fn align16(v: usize) -> usize {
+    (v + 15) & !15
+}
 pub const TILE_ACTIVE: usize = DOCK_CACHE + DOCK_MAX;
-pub const TILE_INACTIVE: usize = TILE_ACTIVE + shadow::MAX_TILE * shadow::MAX_TILE;
-pub const RASTER: usize = TILE_INACTIVE + shadow::MAX_TILE * shadow::MAX_TILE;
-pub const PATH: usize = RASTER + core::mem::size_of::<Raster>().div_ceil(4) + 16;
-pub const SCRATCH: usize = PATH + core::mem::size_of::<Path>().div_ceil(4) + 16;
+pub const TILE_INACTIVE: usize = TILE_ACTIVE + TILE_ACTIVE_WORDS;
+pub const RASTER: usize = align16(TILE_INACTIVE + TILE_INACTIVE_WORDS);
+pub const PATH: usize = align16(RASTER + core::mem::size_of::<Raster>().div_ceil(4) + 16);
+pub const SCRATCH: usize = align16(PATH + core::mem::size_of::<Path>().div_ceil(4) + 16);
+/// AQ05 glyph cache store (`text::adopt_store`).
+pub const GLYPHS: usize = align16(SCRATCH + WIDTH);
+/// AQ06 icon surface planes (`icon_raster::adopt_store`).
+pub const ICONS: usize = align16(GLYPHS + crate::text::STORE_BYTES.div_ceil(4));
+pub const ARENA_END: usize = ICONS + crate::icon_raster::STORE_WORDS;
 const _: () = assert!(MENU_CACHE + WIDTH * MENU_ROWS <= FRAME_PIXELS);
-const _: () = assert!(SCRATCH + WIDTH <= FRAME_PIXELS);
+const _: () = assert!(ARENA_END <= FRAME_PIXELS);
+const _: () = assert!(shadow::ACTIVE.tile(crate::layout::NATIVE.window_radius as i32) as usize <= shadow::MAX_TILE);
+const _: () = assert!(shadow::INACTIVE.tile(crate::layout::NATIVE.window_radius as i32) as usize <= shadow::MAX_TILE);
 
 pub const WINDOW: u8 = 1;
 
@@ -89,7 +111,11 @@ pub unsafe fn init(base: usize, radius: i32) -> bool {
         path.tolerance = crate::vector::ONE / 32;
         for (i, style) in [shadow::ACTIVE, shadow::INACTIVE].into_iter().enumerate() {
             let off = f2(if i == 0 { TILE_ACTIVE } else { TILE_INACTIVE });
-            let n = shadow::MAX_TILE * shadow::MAX_TILE;
+            let n = if i == 0 { TILE_ACTIVE_WORDS } else { TILE_INACTIVE_WORDS };
+            let t = style.tile(radius);
+            if t <= 0 || (t * t) as usize > n {
+                return false;
+            }
             let bytes = core::slice::from_raw_parts_mut(a.as_mut_ptr().add(off) as *mut u8, n);
             let size = shadow::build(style, radius, false, bytes, raster, path);
             // Widen bytes to one u32 per entry in place, back to front.
@@ -109,6 +135,9 @@ pub unsafe fn init(base: usize, radius: i32) -> bool {
             return false;
         }
         s.base = base;
+        // Move the big text/icon working sets out of console statics.
+        crate::text::adopt_store(a.as_mut_ptr().add(f2(GLYPHS)) as *mut u8);
+        crate::icon_raster::adopt_store(a.as_mut_ptr().add(f2(ICONS)));
         s.ready = true;
         true
     }
