@@ -13,6 +13,7 @@ pub mod hpet_temp_enable;
 pub mod hypervisor;
 pub mod idt;
 pub mod interrupts;
+pub mod io_bitmap;
 pub mod ioapic;
 pub mod pic;
 #[cfg(feature = "r02b-i3af0-hpet")]

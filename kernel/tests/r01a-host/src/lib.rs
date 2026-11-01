@@ -5475,3 +5475,6 @@ mod boot02_files;
 
 #[cfg(test)]
 mod sec01_kernel_memory;
+
+#[cfg(test)]
+mod sec01_ioport_local;
