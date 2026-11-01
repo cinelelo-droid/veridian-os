@@ -255,6 +255,11 @@ pub fn hit_test(x: usize, y: usize) -> Option<u8> {
     fn inside(area: Rect, x: usize, y: usize) -> bool {
         x >= area.x && y >= area.y && x < area.x + area.width && y < area.y + area.height
     }
+    // AQ07/AQ08: the Aqua menu bar and Dock are provider-side pointer targets
+    // (menus, magnified hit boxes); deliver them as pointer gestures.
+    if crate::layout::aqua_shell() && (y < NATIVE.menu.height || y >= crate::layout::AQUA_DOCK_TOP) {
+        return None;
+    }
     if let Some(action) = ACTIONS
         .iter()
         .find(|action| action.effect == Effect::CycleTheme)

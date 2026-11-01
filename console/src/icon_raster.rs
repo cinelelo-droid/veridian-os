@@ -20,7 +20,8 @@ use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 /// Largest surface edge in pixels.
-pub const EDGE: usize = 48;
+/// (AQ08: 64 so magnified Dock icons up to 60 px fit; `touched` is a u64 row mask.)
+pub const EDGE: usize = 64;
 const AREA: usize = EDGE * EDGE;
 
 /// sin(k * 11.25 deg) * 4096 for k in 0..=8.

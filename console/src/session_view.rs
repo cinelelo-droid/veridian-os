@@ -117,6 +117,8 @@ pub fn handle(w: &mut Workspace, event: Event) -> Command {
 pub fn paint(w: &Workspace, pixels: &mut impl Pixels, theme: &Theme) {
     let p = &theme.palette;
     let bg = Paint::Solid(p.paper);
+    let layout = w.session.layout();
+    if !crate::layout::aqua_shell() {
     // Keep an explicit unread count even when the history is empty.
     canvas::rect(pixels, 640, 0, 44, 27, Paint::Solid(p.menu));
     canvas::label(
@@ -144,7 +146,6 @@ pub fn paint(w: &Workspace, pixels: &mut impl Pixels, theme: &Theme) {
         },
         Paint::Solid(p.menu),
     );
-    let layout = w.session.layout();
     let dock = layout.dock(crate::desktop_style::dock_actions(theme).count());
     for (i, action) in crate::desktop_style::dock_actions(theme).enumerate() {
         if let Some(app) = actions::app(action.effect) {
@@ -174,6 +175,7 @@ pub fn paint(w: &Workspace, pixels: &mut impl Pixels, theme: &Theme) {
                 State::Closed => {}
             }
         }
+    }
     }
     if w.session.panel == Panel::None {
         if !w.launcher.open {

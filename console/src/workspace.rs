@@ -148,6 +148,8 @@ impl Workspace {
     // Modal dispatch stays outside the application handler's large legacy frames.
     #[inline(never)]
     pub fn handle(&mut self,event:Event)->Command {
+        // AQ07-09: menu bar, Dock, window edges/title get the first look.
+        if let Some(command) = crate::aqua_shell::intercept(self, event) { return command; }
         if matches!(event,Event::Click(x,y) if controls::contains(crate::desktop_portal::HOME_MENU,x,y))
             && !self.workbench.open && self.dialog.is_none() && !self.launcher.open
             && self.session.panel == crate::session::Panel::None && !self.notes.tools.open && !self.notes.search.replace.open {

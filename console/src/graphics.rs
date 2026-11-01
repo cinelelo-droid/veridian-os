@@ -654,6 +654,7 @@ pub fn compose_step() {
                 (&mut *(&raw mut DAMAGE)).full();
             }
             let damage = &mut *(&raw mut DAMAGE);
+            crate::aqua_shell::tick(workspace, desktop.theme(), POINTER_POSITION.load(Ordering::Acquire), damage);
             if let Some(area) = damage.take() {
                 let mut strip = crate::damage::Clip { pixels: &mut NativePixels, area };
                 if workspace.session.visible != Some(App::Terminal) {
@@ -664,10 +665,12 @@ pub fn compose_step() {
                 }
                 crate::components::toolbar(&mut strip,desktop.theme(),workspace.session.layout(),
                     workspace.session.visible.map(|app| app as u8).unwrap_or(255));
+                crate::aqua_shell::paint_under(workspace,&mut strip,desktop.theme());
                 crate::desktop_suite::space_badge(workspace,&mut strip,desktop.theme());
                 desktop.readiness(&mut strip, READY);
                 workspace.launcher.paint(&mut strip, desktop.theme());
                 crate::session_view::paint(workspace,&mut strip,desktop.theme());
+                crate::aqua_shell::paint_over(workspace,&mut strip,desktop.theme(),READY);
             }
             if damage.idle() && (REPORT_PENDING || damage.finishable()) {
                 let work = damage.finish().unwrap_or_default();

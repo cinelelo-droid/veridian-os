@@ -1,5 +1,9 @@
 //! Small provider-owned pointer overlay. Restore it before any scene mutation.
+//! AQ23: when `cursors` is enabled the overlay is a 24x24 anti-aliased
+//! sprite (shape chosen by the shell) blended over the saved pixels; the
+//! original bitmap arrow remains the fallback (and the host-gate baseline).
 use crate::canvas::Pixels;
+use crate::cursors::{self, Shape, Sprite};
 use crate::layout::{HEIGHT, WIDTH};
 use crate::theme::Theme;
 
@@ -13,6 +17,7 @@ const FACE: [u16; 20] = [
     0, 0, 0x0002, 0x0006, 0x000e, 0x001e, 0x003e, 0x007e, 0x00fe, 0x01fe, 0x03fe, 0x07fe, 0x003e,
     0x0036, 0x0062, 0x00c0, 0x0180, 0x0100, 0, 0,
 ];
+const BOX: usize = cursors::EDGE;
 
 pub trait Surface: Pixels {
     fn read_pixel(&self, x: usize, y: usize) -> u32;
@@ -33,7 +38,11 @@ pub struct Pointer {
     x: usize,
     y: usize,
     visible: bool,
-    saved: [u32; SIZE.0 * SIZE.1],
+    /// Box origin of the AA sprite (top-left, after hotspot), and whether it was used.
+    sprite_at: Option<(usize, usize)>,
+    saved: [u32; BOX * BOX],
+    sprite: Sprite,
+    shape: Option<(Shape, u8)>,
 }
 
 impl Pointer {
@@ -42,12 +51,26 @@ impl Pointer {
             x: 0,
             y: 0,
             visible: false,
-            saved: [0; SIZE.0 * SIZE.1],
+            sprite_at: None,
+            saved: [0; BOX * BOX],
+            sprite: Sprite { px: [0; BOX * BOX] },
+            shape: None,
         }
     }
 
     pub fn hide(&mut self, surface: &mut impl Surface) {
         if !self.visible {
+            return;
+        }
+        if let Some((bx, by)) = self.sprite_at.take() {
+            for y in 0..BOX.min(HEIGHT - by) {
+                for x in 0..BOX.min(WIDTH - bx) {
+                    if self.sprite.px[y * BOX + x] >> 24 != 0 {
+                        surface.pixel(bx + x, by + y, self.saved[y * BOX + x]);
+                    }
+                }
+            }
+            self.visible = false;
             return;
         }
         for y in 0..SIZE.1.min(HEIGHT - self.y) {
@@ -64,6 +87,34 @@ impl Pointer {
         self.hide(surface);
         self.x = x.min(WIDTH - 1);
         self.y = y.min(HEIGHT - 1);
+        if cursors::enabled() {
+            let wanted = cursors::current();
+            if self.shape != Some(wanted) {
+                if cursors::render_into(wanted.0, wanted.1, &mut self.sprite) {
+                    self.shape = Some(wanted);
+                } else {
+                    self.shape = None;
+                }
+            }
+            if let Some((shape, _)) = self.shape {
+                let (hx, hy) = shape.hotspot();
+                let bx = self.x.saturating_sub(hx);
+                let by = self.y.saturating_sub(hy);
+                for row in 0..BOX.min(HEIGHT - by) {
+                    for col in 0..BOX.min(WIDTH - bx) {
+                        let s = self.sprite.px[row * BOX + col];
+                        if s >> 24 != 0 {
+                            let under = surface.read_pixel(bx + col, by + row);
+                            self.saved[row * BOX + col] = under;
+                            surface.pixel(bx + col, by + row, cursors::over(s, under));
+                        }
+                    }
+                }
+                self.sprite_at = Some((bx, by));
+                self.visible = true;
+                return;
+            }
+        }
         for y in 0..SIZE.1.min(HEIGHT - self.y) {
             for x in 0..SIZE.0.min(WIDTH - self.x) {
                 if let Some(colour) = colour(theme, x, y) {

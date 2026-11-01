@@ -34,6 +34,9 @@ pub fn base(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout) {
         Rect::new(0, 0, WIDTH, crate::layout::HEIGHT),
         wallpaper,
     );
+    if crate::layout::aqua_shell() {
+        return; // AQ07: the Aqua menu bar is painted by aqua_shell.
+    }
     fill(pixels, layout.menu, Paint::Solid(p.menu));
     rect(
         pixels,
@@ -151,7 +154,7 @@ fn frame(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
         1,
         Paint::Solid(p.window_rule),
     );
-    for (index, colour) in p.frame_markers.iter().enumerate() {
+    for (index, colour) in p.frame_markers.iter().enumerate().filter(|_| !crate::layout::aqua_shell()) {
         rounded(
             pixels,
             area.x + 16 + index * 19,
@@ -176,6 +179,9 @@ fn frame(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
             wallpaper
         },
     );
+    if crate::layout::aqua_shell() {
+        return; // AQ08: the Aqua Dock paints its own shadow.
+    }
     let dock = layout.dock(crate::desktop_style::dock_actions(theme).count());
     shadow(
         pixels,
@@ -191,6 +197,11 @@ fn frame(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
 
 #[inline(never)]
 pub fn toolbar(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, active: u8) {
+    if crate::layout::aqua_shell() {
+        // AQ07-09: bar title, window title and Dock belong to aqua_shell.
+        crate::layout::AQUA_BAR_DIRTY.store(true, core::sync::atomic::Ordering::Release);
+        return;
+    }
     let p = &theme.palette;
     let title = if active == 255 {
         "Secretária".as_bytes()
@@ -276,6 +287,10 @@ pub fn toolbar(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, active: 
 
 #[inline(never)]
 pub fn readiness(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, ready: bool) {
+    if crate::layout::aqua_shell() {
+        crate::layout::AQUA_BAR_DIRTY.store(true, core::sync::atomic::Ordering::Release);
+        return;
+    }
     let p = &theme.palette;
     let area = layout.readiness;
     let menu = Paint::Solid(p.menu);

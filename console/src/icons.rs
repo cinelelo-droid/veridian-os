@@ -71,9 +71,10 @@ pub enum Symbol {
     Person,
     House,
     Plus,
+    Logo,
 }
 
-pub const ALL: [Symbol; 20] = [
+pub const ALL: [Symbol; 21] = [
     Symbol::Folder,
     Symbol::Doc,
     Symbol::Terminal,
@@ -94,6 +95,7 @@ pub const ALL: [Symbol; 20] = [
     Symbol::Person,
     Symbol::House,
     Symbol::Plus,
+    Symbol::Logo,
 ];
 
 use Cmd::*;
@@ -204,6 +206,12 @@ pub fn data(symbol: Symbol) -> &'static [Cmd] {
             Line(W, &[(98, 212), (98, 150), (142, 150), (142, 212)]),
         ],
         Symbol::Plus => &[Line(20, &[(120, 35), (120, 205)]), Line(20, &[(35, 120), (205, 120)])],
+        // AQ07: VeridianOS mark for the system menu (a filled "V" leaf).
+        Symbol::Logo => &[
+            Path(&[Op::M(18, 34), Op::Q(78, 30, 120, 150), Op::Q(162, 30, 222, 34), Op::Q(170, 110, 120, 222), Op::Q(70, 110, 18, 34), Op::Z]),
+            Cut,
+            Path(&[Op::M(84, 70), Op::Q(110, 100, 120, 150), Op::Q(100, 120, 84, 70), Op::Z]),
+        ],
     }
 }
 

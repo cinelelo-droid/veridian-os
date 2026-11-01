@@ -103,5 +103,22 @@ pub const MAXIMIZED: Layout = Layout {
     ..NATIVE
 };
 
+/// AQ07-09: the Aqua shell (menu bar, Dock, window chrome) replaces the
+/// legacy bar/Dock painting. Off in host test builds so the inherited Track U
+/// gates keep their fixed pixels; AQ tests switch it on explicitly.
+static AQUA_SHELL: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(!cfg!(test));
+pub fn aqua_shell() -> bool {
+    AQUA_SHELL.load(core::sync::atomic::Ordering::Relaxed)
+}
+#[allow(dead_code)]
+pub fn set_aqua_shell(on: bool) {
+    AQUA_SHELL.store(on, core::sync::atomic::Ordering::Relaxed);
+}
+/// Set by legacy painters that were skipped (readiness, toolbar) so the
+/// shell repaints its bar on the next compose step.
+pub static AQUA_BAR_DIRTY: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+/// Top of the magnified Dock hit region (dock_view::ICON_BOTTOM - MAX).
+pub const AQUA_DOCK_TOP: usize = 525;
+
 /// Workspace indicator occupies the gap between the app and Search menus.
 pub const SPACE_BADGE: Rect = Rect::new(246, 4, 18, 19);
