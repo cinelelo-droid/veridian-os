@@ -11,6 +11,44 @@ use veridian_shared::syscall_abi::*;
 pub(super) const INFO_FRAME: u64 = 900;
 const SCRATCH: u64 = 0x7000_0000_0000;
 
+/// AQ02 (option b, docs/aqua/AQ02.md): init-root park slot for the console
+/// compositor's RAM arena frame (next to INFO_FRAME, same surveyed gap).
+/// Init keeps the original for the domain's lifetime (retention model of
+/// INFO_FRAME); the console receives a RW copy at
+/// [`AQUA_ARENA_RAM_SLOT`] and maps it itself.
+pub(super) const AQUA_ARENA_FRAME: u64 = 901;
+/// Console-local slot of the RAM arena copy: right after the console's own
+/// VRAM-arena slot 44 (DISPLAY_CONSOLE_FRAME_SLOT + 1), outside the
+/// declared claim span 32..44 and the service band 96..102. Mirrored by
+/// `console/src/graphics.rs::AQUA_ARENA_RAM_SLOT`.
+pub(super) const AQUA_ARENA_RAM_SLOT: u64 = 45;
+
+/// AQ02 option b: grant the console one ordinary 2 MiB RAM frame for its
+/// off-screen compositor arena (window surface, shadow tiles, Dock
+/// material, AQ01 raster scratch, AQ10/AQ11 thumbnails). Needed because
+/// the framebuffer Untyped is sized by the GOP mode (F-CNODE-1-4, kept):
+/// at 800x600 it is exactly the visible 2 MiB and has no VRAM tail.
+/// Only issued after the display claim succeeded; failure is non-fatal
+/// (the console keeps direct composition).
+fn aqua_arena(spec: &DriverDomainSpec) {
+    if retype_frame_2m_from_into(spec.untyped_source, AQUA_ARENA_FRAME) == u64::MAX {
+        print("[loader] console aqua arena unavailable: ram retype refused\n");
+        return;
+    }
+    if cnode_mint(
+        AQUA_ARENA_FRAME,
+        spec.cnode_slot,
+        AQUA_ARENA_RAM_SLOT,
+        CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] console aqua arena unavailable: grant refused\n");
+        return;
+    }
+    print("[loader] console aqua arena granted ram=2MiB\n");
+}
+
 pub(super) fn backing_admitted(info: &DisplayBootInfo) -> bool {
     let Some(fb) = info.framebuffer() else {
         return false;
@@ -141,6 +179,7 @@ pub(super) fn provision(
                         }
                         delivered = original;
                         print("[loader] console display/keyboard grant corroborated\n");
+                        aqua_arena(spec);
                     }
                     Ok(_) => {
                         *claimed = 1;
