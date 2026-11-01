@@ -193,7 +193,7 @@ fn frame(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, hint: &[u8]) {
 pub fn toolbar(pixels: &mut dyn Pixels, theme: &Theme, layout: &Layout, active: u8) {
     let p = &theme.palette;
     let title = if active == 255 {
-        b"Secretaria".as_slice()
+        "Secretária".as_bytes()
     } else {
         actions::title(active)
     };
