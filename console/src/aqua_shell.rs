@@ -270,7 +270,6 @@ pub fn tick(w: &Workspace, theme: &Theme, position: usize, damage: &mut Damage) 
     }
     // Pointer shape.
     let (x, y) = s.pointer;
-    let window = w.session.layout().window;
     let shape = if let Some(r) = s.resize {
         chrome::cursor_for(r.edge)
     } else if let Some(edge) = resize_zone(w, x, y) {

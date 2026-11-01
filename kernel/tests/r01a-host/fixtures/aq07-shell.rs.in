@@ -1,0 +1,434 @@
+// AQ07 (menu bar), AQ08 (Dock), AQ09 (window chrome), AQ23 (cursors):
+// host tests of the pure shell modules. Appended to the AQ05 driver.
+#[cfg(test)]
+mod aq07_shell {
+    use crate::canvas::{Paint, Pixels, Wallpaper};
+    use crate::chrome::{self, DoubleClick, Edge, Light};
+    use crate::cursors::{self, Shape, Sprite};
+    use crate::dock_view::{self, Entry, Kind};
+    use crate::layout::{Rect, HEIGHT, WIDTH};
+    use crate::menubar::{self, Cmd, Context, MenuState, Outcome, Status, StatusKind, View};
+
+    struct Buf {
+        px: Vec<u32>,
+    }
+    impl Buf {
+        fn new(c: u32) -> Self {
+            Self { px: vec![c; WIDTH * HEIGHT] }
+        }
+        fn at(&self, x: usize, y: usize) -> u32 {
+            self.px[y * WIDTH + x]
+        }
+    }
+    impl Pixels for Buf {
+        fn pixel(&mut self, x: usize, y: usize, c: u32) {
+            if x < WIDTH && y < HEIGHT {
+                self.px[y * WIDTH + x] = c;
+            }
+        }
+    }
+    fn lum(c: u32) -> u32 {
+        ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255)
+    }
+    const WALL: Wallpaper = Wallpaper { top: 0x6a8fd0, bottom: 0xd9a4c4, blue: 0x3c6fe0, peach: 0xf6b28c };
+
+    fn ctx(app: u8, name: &'static [u8], notes: bool) -> Context {
+        let mut c = Context::desktop();
+        c.app = app;
+        c.app_name = name;
+        c.has_window = app != 0;
+        c.notes = notes;
+        c.views[0] = Some(View { id: 4, name: b"Terminal", minimized: false });
+        c.views[1] = Some(View { id: 7, name: b"Notas", minimized: true });
+        c
+    }
+    fn look() -> menubar::Look {
+        menubar::Look {
+            wallpaper: WALL,
+            bar: 0xf4f4f6,
+            bar_alpha: 200,
+            ink: 0x1d1d1f,
+            muted: 0x6e6e73,
+            accent: 0x0a64d8,
+            ready: 0x28c840,
+            waiting: 0xfebc2e,
+            highlight: 0xd2d2d6,
+            menu: 0xf5f5f7,
+            menu_border: 0xc8c8cc,
+            selected_ink: 0xffffff,
+            disabled: 0xa0a0a6,
+            separator: 0xd8d8dc,
+        }
+    }
+    fn overlaps(a: Rect, b: Rect) -> bool {
+        a.width > 0 && b.width > 0 && a.x < b.x + b.width && b.x < a.x + a.width
+    }
+
+    #[test]
+    fn aq07_status_never_overlaps_titles_or_itself() {
+        for name in [&b"Terminal"[..], b"Calculadora", "Definições".as_bytes(), "Secretária".as_bytes()] {
+            for unread in [0, 3, 12] {
+                for ready in [false, true] {
+                    let c = ctx(12, name, false);
+                    let s = Status { clock: b"12:34", unread, ready, space: 1, keyboard: b"US" };
+                    let left = menubar::titles_end(&c);
+                    let boxes = menubar::status_layout(&s, left);
+                    for (i, a) in boxes.iter().enumerate() {
+                        if a.width == 0 {
+                            continue;
+                        }
+                        assert!(a.x >= left && a.x + a.width <= WIDTH, "{i} out of range");
+                        for b in &boxes[i + 1..] {
+                            assert!(!overlaps(*a, *b), "status items overlap");
+                        }
+                    }
+                    // Clock, bell, ready are always present (the old F11/Pronto clash).
+                    assert!(boxes[0].width > 0 && boxes[1].width > 0);
+                    let ready_box = boxes[menubar::STATUS_ORDER.iter().position(|k| *k == StatusKind::Ready).unwrap()];
+                    assert!(ready_box.width > 0, "readiness dropped for {:?}", core::str::from_utf8(name));
+                    assert_eq!(menubar::status_at(&s, left, boxes[1].x + 2, 10), Some(StatusKind::Bell));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn aq07_titles_are_contiguous_and_bold_app_name() {
+        let c = ctx(4, b"Terminal", false);
+        let mut end = 0;
+        for i in 0..menubar::TITLES {
+            let r = menubar::title_rect(&c, i);
+            assert!(r.x >= end, "title {i} overlaps previous");
+            end = r.x + r.width;
+            assert_eq!(menubar::title_at(&c, r.x + r.width / 2, 10), Some(i));
+        }
+        assert!(crate::text::measure(crate::text::EMPHASIS, b"Terminal") > crate::text::measure(crate::text::BODY, b"Terminal"));
+        assert_eq!(menubar::title_at(&c, 5, 40), None);
+    }
+
+    #[test]
+    fn aq07_dropdowns_hover_disabled_separators_and_commands() {
+        let c = ctx(7, b"Notas", true);
+        let mut m = MenuState::new();
+        // Open the system (logo) menu.
+        assert_eq!(m.press(&c, 15, 10), Outcome::Consumed);
+        assert_eq!(m.open, Some(0));
+        let r = menubar::dropdown_rect(&c, 0);
+        let built = menubar::build(&c, 0);
+        assert!(built.items().iter().any(|i| i.cmd == Cmd::Lock && i.enabled));
+        assert!(built.items().iter().any(|i| !i.separator() && !i.enabled), "disabled entries exist");
+        // Walk every row: separators never hit; disabled rows swallow the click.
+        let mut top = r.y + menubar::MENU_PAD;
+        for (i, item) in built.items().iter().enumerate() {
+            let y = top + item.height() / 2;
+            let hit = menubar::item_at(&c, 0, r.x + 30, y);
+            if item.separator() {
+                assert_eq!(hit, None);
+            } else {
+                assert_eq!(hit, Some(i));
+            }
+            top += item.height();
+        }
+        assert_eq!(top + menubar::MENU_PAD, r.y + r.height);
+        // Hover moves with the pointer, disabled items don't light up.
+        let restart = built.items().iter().position(|i| i.label == "Reiniciar…".as_bytes()).unwrap();
+        let ry = r.y + menubar::MENU_PAD + built.items()[..restart].iter().map(|i| i.height()).sum::<usize>() + 5;
+        m.pointer(&c, r.x + 30, ry);
+        assert_eq!(m.hover, None);
+        assert_eq!(m.press(&c, r.x + 30, ry), Outcome::Consumed);
+        assert_eq!(m.open, Some(0), "disabled click keeps the menu open");
+        // Sliding onto another title switches menus (macOS behaviour).
+        let file = menubar::title_rect(&c, 2);
+        assert!(m.pointer(&c, file.x + 5, 10));
+        assert_eq!(m.open, Some(2));
+        // Notes adds Save/New tab; Enter on keyboard selection runs it.
+        let f = menubar::build(&c, 2);
+        assert!(f.items().iter().any(|i| i.cmd == Cmd::Save));
+        m.hover = menubar::step(&c, 2, None, true);
+        let chosen = m.hover.unwrap();
+        assert_eq!(f.items()[chosen].cmd, Cmd::NewTab);
+        assert_eq!(m.activate(&c), Outcome::Run(Cmd::NewTab));
+        assert_eq!(m.open, None);
+        // Click outside closes and is swallowed.
+        let mut m = MenuState::new();
+        m.press(&c, file.x + 5, 10);
+        assert_eq!(m.press(&c, 700, 400), Outcome::Consumed);
+        assert_eq!(m.open, None);
+        // Window menu lists views with a check on the active one.
+        let w = menubar::build(&c, 5);
+        let notes = w.items().iter().find(|i| i.cmd == Cmd::Open(7)).unwrap();
+        assert!(notes.checked && notes.suffix.len() > 0);
+        // Keyboard stepping skips separators and disabled rows.
+        let e = menubar::build(&c, 3);
+        let first = menubar::step(&c, 3, None, true).unwrap();
+        assert!(e.items()[first].enabled && !e.items()[first].separator());
+    }
+
+    #[test]
+    fn aq07_paint_bar_and_dropdown() {
+        crate::app_icons::set_enabled(true);
+        let c = ctx(7, b"Notas", true);
+        let s = Status { clock: b"09:41", unread: 2, ready: true, space: 0, keyboard: b"US" };
+        let mut m = MenuState::new();
+        m.press(&c, menubar::title_rect(&c, 2).x + 4, 10);
+        let r = menubar::dropdown_rect(&c, 2);
+        m.pointer(&c, r.x + 30, r.y + menubar::MENU_PAD + 5);
+        let mut b = Buf::new(0x777777);
+        let l = look();
+        menubar::paint_bar(&mut b, &l, &c, &m, &s);
+        menubar::paint_dropdown(&mut b, &l, &c, &m);
+        // Bar is a tint over the wallpaper, light.
+        assert!(lum(b.at(780, 2)) > 3 * 200);
+        // Logo mark drawn in ink.
+        let logo = (6..40).flat_map(|x| (4..24).map(move |y| (x, y))).filter(|&(x, y)| lum(b.at(x, y)) < 3 * 120).count();
+        assert!(logo > 20, "logo pixels {logo}");
+        // Open title highlighted.
+        let t = menubar::title_rect(&c, 2);
+        assert_eq!(b.at(t.x + 2, t.y + t.height / 2), l.highlight);
+        // Hovered item uses the accent, text in white over it.
+        let y = r.y + menubar::MENU_PAD + 2;
+        assert_eq!(b.at(r.x + r.width / 2 + 40, y), l.accent);
+        let white = (r.x + 20..r.x + 120).filter(|&x| b.at(x, y + 9) > 0xe0e0e0 && b.at(x, y + 9) != l.menu).count();
+        assert!(white > 3);
+        // Right-aligned shortcut: ink ends near the right padding.
+        let row = y + 30;
+        let right = (r.x..r.x + r.width).rev().find(|&x| lum(b.at(x, row)) < 3 * 200 && b.at(x, row) != l.menu_border).unwrap_or(0);
+        assert!(right + 30 >= r.x + r.width && right < r.x + r.width - 8, "shortcut right edge {right} vs {}", r.x + r.width);
+        // Unread badge in accent at the bell.
+        let boxes = menubar::status_layout(&s, menubar::titles_end(&c));
+        let bell = boxes[1];
+        assert!((bell.x..bell.x + bell.width).any(|x| b.at(x, 13) == l.accent));
+        let path = std::env::var("AQ07_PNG").ok();
+        if let Some(p) = path {
+            write_ppm(&b, &p);
+        }
+    }
+
+    fn write_ppm(b: &Buf, path: &str) {
+        let mut out = format!("P6\n{} {}\n255\n", WIDTH, HEIGHT).into_bytes();
+        for c in &b.px {
+            out.extend_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, *c as u8]);
+        }
+        std::fs::write(path, out).unwrap();
+    }
+
+    fn apps(n: usize) -> Vec<Entry> {
+        let mut v: Vec<Entry> = (0..n).map(|i| Entry { id: i as u8 + 1, kind: Kind::App(i % 7), label: b"Notas", running: i % 2 == 0 }).collect();
+        v.push(Entry { id: 2, kind: Kind::Trash, label: b"Lixo", running: false });
+        v
+    }
+
+    #[test]
+    fn aq08_cosine_falloff() {
+        assert_eq!(dock_view::falloff(0), 4096);
+        assert_eq!(dock_view::falloff(dock_view::RANGE), 0);
+        let mut last = 4097;
+        for d in 0..dock_view::RANGE {
+            let f = dock_view::falloff(d);
+            let exact = (1.0 + (std::f64::consts::PI * d as f64 / dock_view::RANGE as f64).cos()) / 2.0 * 4096.0;
+            assert!((f as f64 - exact).abs() < 0.004 * 4096.0, "d={d} {f} vs {exact}");
+            assert!(f <= last, "monotone");
+            last = f;
+        }
+        assert_eq!(dock_view::magnified(0), dock_view::MAX);
+        assert_eq!(dock_view::magnified(500), dock_view::BASE);
+    }
+
+    #[test]
+    fn aq08_layout_magnifies_and_hits() {
+        let e = apps(7);
+        let rest = dock_view::layout(&e, None);
+        assert_eq!(rest.len, 8);
+        assert!(rest.slots[..8].iter().all(|s| s.size == dock_view::BASE && s.y + s.size == dock_view::ICON_BOTTOM));
+        let centre = rest.shelf.x + rest.shelf.width / 2;
+        assert!(centre.abs_diff(WIDTH / 2) <= 1, "centred");
+        assert!(rest.separator > rest.slots[6].x + dock_view::BASE && rest.separator < rest.slots[7].x, "separator before trash");
+        // Pointer over icon 3: it is the largest, neighbours fall off symmetrically.
+        let px = rest.slots[3].rest;
+        let l = dock_view::layout(&e, Some(px));
+        assert_eq!(l.slots[3].size, dock_view::MAX);
+        assert!(l.slots[2].size < dock_view::MAX && l.slots[2].size > dock_view::BASE);
+        assert_eq!(l.slots[2].size, l.slots[4].size);
+        assert!(l.slots[0].size <= l.slots[1].size);
+        for i in 1..l.len {
+            assert!(l.slots[i].x >= l.slots[i - 1].x + l.slots[i - 1].size, "no overlap");
+        }
+        assert!(l.shelf.width > rest.shelf.width);
+        // Clicking where the magnified icon is drawn hits it.
+        for i in 0..l.len {
+            let r = dock_view::layout(&e, Some(l.slots[i].x + l.slots[i].size / 2));
+            let s = r.slots[i];
+            assert_eq!(dock_view::hit(&e, s.x + s.size / 2, s.y + s.size / 2), Some(i), "slot {i}");
+        }
+        assert!(dock_view::hovering(&e, px, dock_view::SHELF_Y + 5));
+        assert!(!dock_view::hovering(&e, px, 300));
+        assert_eq!(dock_view::hit(&e, 3, 590), None);
+        // Above-the-shelf region bound used by the IRQ hit test.
+        assert_eq!(dock_view::ICON_BOTTOM - dock_view::MAX, crate::layout::AQUA_DOCK_TOP);
+    }
+
+    #[test]
+    fn aq08_bounce_two_decaying_hops() {
+        assert_eq!(dock_view::bounce(0), 0);
+        let peak1 = dock_view::bounce(250_000);
+        let peak2 = dock_view::bounce(675_000);
+        assert!(peak1 >= 17 && peak1 <= 18);
+        assert!(peak2 > 0 && peak2 < peak1);
+        assert_eq!(dock_view::bounce(900_000), 0);
+        assert_eq!(dock_view::bounce(5_000_000), 0);
+    }
+
+    #[test]
+    fn aq08_paint_shelf_icons_dots_tooltip() {
+        crate::app_icons::set_enabled(true);
+        let e = apps(4);
+        let mut b = Buf::new(0);
+        crate::canvas::rect(&mut b, 0, 0, WIDTH, HEIGHT, Paint::Wallpaper(WALL));
+        let look = dock_view::Look { wallpaper: WALL, shelf: 0xf7f7f9, shelf_alpha: 150, rim: 0xdcdde1, dot: 0x2a2a2d, tip: 0xf2f2f4, tip_ink: 0x1d1d1f, separator: 0xb8b9bd };
+        let rest = dock_view::layout(&e, None);
+        let px = rest.slots[1].rest;
+        let frame = dock_view::Frame { pointer: Some(px), hovered: Some(1), bouncing: None };
+        dock_view::paint(&mut b, &look, &e, &frame);
+        let l = dock_view::layout(&e, Some(px));
+        // Shelf is lighter than the wallpaper beneath (translucent tint).
+        let (sx, sy) = (l.shelf.x + 4, l.shelf.y + l.shelf.height - 3);
+        let wall = WALL.at(sx, sy);
+        assert!(lum(b.at(sx + 20, sy)) > lum(wall));
+        // Running dot under icon 0 (running), none under icon 1.
+        let dot = |i: usize| (l.slots[i].x..l.slots[i].x + l.slots[i].size).any(|x| b.at(x, l.shelf.y + l.shelf.height - 5) == look.dot);
+        assert!(dot(0) && !dot(1) && dot(2));
+        // Magnified icon painted where the layout says.
+        let s = l.slots[1];
+        assert!(s.size > dock_view::BASE);
+        assert_ne!(b.at(s.x + s.size / 2, s.y + 4), WALL.at(s.x + s.size / 2, s.y + 4));
+        // Tooltip above it.
+        let tip_y = s.y - 20;
+        assert!((s.x..s.x + s.size).any(|x| b.at(x, tip_y) == look.tip));
+        if let Ok(p) = std::env::var("AQ08_PNG") {
+            write_ppm(&b, &p);
+        }
+    }
+
+    #[test]
+    fn aq09_resize_zones_and_cursors() {
+        let w = Rect::new(24, 58, 752, 450);
+        assert_eq!(chrome::zone(w, 24, 58), Some(Edge::NW));
+        assert_eq!(chrome::zone(w, 775, 507), Some(Edge::SE));
+        assert_eq!(chrome::zone(w, 775, 58), Some(Edge::NE));
+        assert_eq!(chrome::zone(w, 24, 507), Some(Edge::SW));
+        assert_eq!(chrome::zone(w, 400, 56), Some(Edge::N));
+        assert_eq!(chrome::zone(w, 400, 510), Some(Edge::S));
+        assert_eq!(chrome::zone(w, 21, 300), Some(Edge::W));
+        assert_eq!(chrome::zone(w, 778, 300), Some(Edge::E));
+        assert_eq!(chrome::zone(w, 400, 300), None);
+        assert_eq!(chrome::zone(w, 400, 40), None);
+        assert_eq!(chrome::cursor_for(Edge::E), Shape::ResizeH);
+        assert_eq!(chrome::cursor_for(Edge::N), Shape::ResizeV);
+        assert_eq!(chrome::cursor_for(Edge::NW), Shape::ResizeNwse);
+        assert_eq!(chrome::cursor_for(Edge::SW), Shape::ResizeNesw);
+        // Live outline follows the pointer and is clamped to the work area.
+        let p = chrome::preview(w, Edge::SE, (775, 507), (900, 700));
+        assert_eq!((p.x, p.y, p.x + p.width, p.y + p.height), (24, 58, 800, 530));
+        assert!(chrome::snap(w, p, false), "growing snaps to maximised");
+        let small = chrome::preview(w, Edge::SE, (775, 507), (770, 500));
+        assert!(!chrome::snap(w, small, false));
+        let max = Rect::new(0, 28, 800, 502);
+        let back = chrome::preview(max, Edge::W, (1, 300), (120, 300));
+        assert!(!chrome::snap(max, back, true), "shrinking restores");
+        let min = chrome::preview(w, Edge::SE, (775, 507), (0, 0));
+        assert!(min.width >= 160 && min.height >= 120);
+    }
+
+    #[test]
+    fn aq09_double_click_and_light_cells() {
+        let mut d = DoubleClick::new();
+        assert!(!d.press(1_000_000, 300, 70));
+        assert!(d.press(1_300_000, 302, 71));
+        assert!(!d.press(1_400_000, 302, 71), "third click starts over");
+        assert!(!d.press(2_000_000, 302, 71), "too slow");
+        assert!(!d.press(2_100_000, 330, 71), "moved");
+        let w = Rect::new(24, 58, 752, 450);
+        for i in 0..3 {
+            // Same 19 px cells as session::hit_control.
+            let cell = Rect::new(w.x + 12 + i * 19, w.y + 11, 19, 19);
+            let l = chrome::light_rect(w, i);
+            assert!(l.x >= cell.x && l.x + l.width <= cell.x + cell.width && l.y >= cell.y && l.y + l.height <= cell.y + cell.height);
+            assert_eq!(chrome::light_at(w, l.x + 6, l.y + 6), Some(chrome::LIGHTS[i]));
+        }
+        assert!(chrome::in_title(w, 38, 400, 70));
+        assert!(!chrome::in_title(w, 38, w.x + 20, w.y + 20), "lights are not the drag strip");
+    }
+
+    #[test]
+    fn aq09_traffic_lights_paint() {
+        let w = Rect::new(24, 58, 752, 450);
+        let look = chrome::Look { title: Paint::Solid(0xececee), ink: 0x1d1d1f, inactive_ink: 0x9a9aa0 };
+        let centre = |i: usize| {
+            let r = chrome::light_rect(w, i);
+            (r.x + 6, r.y + 3)
+        };
+        let mut b = Buf::new(0xececee);
+        chrome::paint(&mut b, &look, w, 38, b"Notas", true, false, None);
+        let (x, y) = centre(0);
+        let c = b.at(x, y + 3);
+        assert!((c >> 16) & 255 > 0xd0 && (c >> 8) & 255 < 0x90, "red close {c:06x}");
+        let (x, y) = centre(2);
+        let g = b.at(x, y + 3);
+        assert!((g >> 8) & 255 > 0xa0 && (g >> 16) & 255 < 0x80, "green zoom {g:06x}");
+        // Title centred, semibold ink.
+        let ink: Vec<usize> = (w.x..w.x + w.width).filter(|&x| (58 + 12..58 + 28).any(|y| lum(b.at(x, y)) < 3 * 100)).collect();
+        let mid = (ink.first().unwrap() + ink.last().unwrap()) / 2;
+        assert!(mid.abs_diff(w.x + w.width / 2) <= 3, "title centre {mid}");
+        // Inactive: grey lights.
+        let mut b = Buf::new(0xececee);
+        chrome::paint(&mut b, &look, w, 38, b"Notas", false, false, None);
+        let (x, y) = centre(0);
+        let c = b.at(x, y + 3);
+        assert!(((c >> 16) & 255).abs_diff(c & 255) < 12, "grey {c:06x}");
+        // Hover reveals glyphs: a dark pixel at the close centre.
+        let mut b = Buf::new(0xececee);
+        chrome::paint(&mut b, &look, w, 38, b"Notas", true, true, None);
+        let r = chrome::light_rect(w, 0);
+        let dark = (r.x + 3..r.x + 10).flat_map(|x| (r.y + 3..r.y + 10).map(move |y| (x, y))).filter(|&(x, y)| lum(b.at(x, y)) < 3 * 110).count();
+        assert!(dark >= 4, "close glyph pixels {dark}");
+        if let Ok(p) = std::env::var("AQ09_PNG") {
+            write_ppm(&b, &p);
+        }
+    }
+
+    #[test]
+    fn aq23_cursor_sprites() {
+        let mut s = Sprite { px: [0; cursors::EDGE * cursors::EDGE] };
+        for shape in cursors::ALL {
+            assert!(cursors::render_into(shape, 0, &mut s), "{shape:?}");
+            let opaque = s.px.iter().filter(|p| *p >> 24 == 255).count();
+            let partial = s.px.iter().filter(|p| (*p >> 24) > 0 && (*p >> 24) < 255).count();
+            assert!(opaque > 10 && partial > 4, "{shape:?} opaque {opaque} partial {partial}");
+            let (hx, hy) = shape.hotspot();
+            let near = (hy.saturating_sub(2)..hy + 3).flat_map(|y| (hx.saturating_sub(2)..hx + 3).map(move |x| (x, y))).any(|(x, y)| s.px[y * cursors::EDGE + x] >> 24 > 0);
+            assert!(near, "{shape:?} hotspot on the shape");
+        }
+        // Arrow: black body with white rim.
+        assert!(cursors::render_into(Shape::Arrow, 0, &mut s));
+        let body = s.px[10 * cursors::EDGE + 4];
+        assert_eq!(body >> 24, 255);
+        assert!(body & 0xffffff < 0x202020);
+        assert!(s.px.iter().any(|p| p >> 24 == 255 && p & 0xffffff > 0xf0f0f0));
+        // Spinner rotates and is colourful.
+        let mut a = Sprite { px: [0; cursors::EDGE * cursors::EDGE] };
+        assert!(cursors::render_into(Shape::Wait, 0, &mut a));
+        assert!(cursors::render_into(Shape::Wait, 3, &mut s));
+        assert_ne!(a.px, s.px);
+        let reds = a.px.iter().filter(|p| ((*p >> 16) & 255) > 0xc0 && (*p & 255) < 0x60 && *p >> 24 == 255).count();
+        let blues = a.px.iter().filter(|p| (*p & 255) > 0xc0 && ((*p >> 16) & 255) < 0x60 && *p >> 24 == 255).count();
+        assert!(reds > 3 && blues > 3);
+        // Blending: opaque wins, transparent keeps the background.
+        assert_eq!(cursors::over(0xff00_0000, 0x123456), 0x000000);
+        assert_eq!(cursors::over(0x00ff_ffff, 0x123456), 0x123456);
+        // Shape state.
+        assert!(cursors::set(Shape::IBeam, 0));
+        assert!(!cursors::set(Shape::IBeam, 5), "phase ignored for non-wait");
+        assert_eq!(cursors::current().0, Shape::IBeam);
+        cursors::set(Shape::Arrow, 0);
+    }
+}

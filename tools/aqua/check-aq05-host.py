@@ -15,7 +15,7 @@ from fontTools.pens.areaPen import AreaPen
 ROOT = Path(__file__).resolve().parents[2]
 FONTS = {'regular': 'console/assets/inter-regular-latin1.ttf', 'semibold': 'console/assets/inter-semibold-latin1.ttf'}
 SAMPLE = 'AVTaoWYyLkfrvjgçãéêõúíóÁÉÇÃÕàâ…«»€0123456789.,;:!?()[]{}@&%$#*+-=/\\\'"Ficheiros Definições'
-MODULES = ['layout', 'fonts', 'canvas', 'ttf', 'text_raster', 'text', 'icons', 'icon_raster', 'app_icons', 'cursors']
+MODULES = ['layout', 'fonts', 'canvas', 'ttf', 'text_raster', 'text', 'icons', 'icon_raster', 'app_icons', 'cursors', 'menubar', 'dock_view', 'chrome']
 
 
 def pair_kerning(font):
