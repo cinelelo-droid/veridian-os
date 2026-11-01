@@ -162,6 +162,38 @@ Os comandos, fontes, falha anterior e resultados estão em
 outras linhas continuam pendentes. Não se fecha a disposição Wave 1 nem os
 restantes itens SEC-01/RUN-01; esta campanha não demonstra KVM/hardware.
 
+**Progresso F-BH2-1/F-BH2-2 em 01/11/2026:** a frente
+`fix/sec01-kernel-memory-ownership` parte de `99f2ad5e0`, com destino a
+`solo-integration`. A fonte validada em `a7e16af58` reclama ao firmware uma
+janela física completa de 64 MiB antes da primeira cópia. O linker recusa
+imagens cuja extensão em memória, incluindo BSS, exceda essa janela. Se a
+posição preferida estiver ocupada, uma alocação contígua abaixo de 4 GiB fornece
+uma base alinhada; a margem de alinhamento também fica reservada. Não há
+reclamação página a página nem candidato parcialmente reclamado nesta adaptação.
+
+O PMM recebe a base física real, exige uma reserva explícita para a janela
+inteira e verifica as suas listas livres. O kernel verifica as traduções das
+32 folhas da janela e a ausência de mapeamento no primeiro byte seguinte.
+O layout de BootInfo, os tamanhos dos ficheiros e a ABI de syscalls permanecem
+iguais; kernel e bootloader são entregues em conjunto.
+
+A regressão estrutural falhou na fonte anterior; 12 testes novos passaram,
+incluindo recusa de reserva apenas do ficheiro e exclusão de toda a janela pelo
+PMM de produção. Passaram 972 testes host, 19 de documentação, 271/453 de
+componentes, seis perfis de kernel, bootloader/init e três arranques TCG smp1 A3
+com relocação real. O linker recusou uma imagem de teste excessiva; com 96 MiB
+de RAM, o firmware recusou a janela e o bootloader parou antes da cópia. As duas
+recusas reais de ficheiros excessivos de F-BH2-6 também passaram nesta imagem.
+Os 19 testes unitários e o exemplo de documentação ignorados mantêm-se.
+
+**Estado: por integrar.** A janela de 64 MiB e até 2 MiB menos uma página de
+alinhamento ficam indisponíveis até ao fim da execução, incluindo a margem não
+usada. Esta política exige memória contígua e não demonstra recuperação de
+BOOT_SERVICES, W^X, shell, SMP, KVM ou hardware. Resultados e limites em
+[SEC-01 Kernel Memory](docs/baselines/SEC-01-KERNEL-MEMORY.md) e no
+[manifesto](kernel/logs/solo-integration/sec01-kernel-memory/manifest.json).
+As disposições das outras linhas e os restantes bloqueios continuam abertos.
+
 ## 3. P1 — Integração e restantes correções por concluir
 
 ### INT-01 — Rever e concluir o trabalho já existente
@@ -207,7 +239,7 @@ os bytes anunciados pelo firmware. Limites do perfil atual: kernel/initrd
 32 MiB cada e initramfs 64 MiB; não são um orçamento agregado de memória.
 Só NOT_FOUND permite omitir imagens opcionais; ficheiros presentes inválidos
 ou incompletos recusam o arranque. O formato dos seus conteúdos não é validado
-por este recorte. A reserva física de F-BH2-1 permanece por corrigir.
+por este recorte. A reserva física de F-BH2-1 é tratada na frente SEC-01 acima.
 
 A fonte de produção e os gates foram validados em `5a7ceafb4`: dez testes novos,
 960 testes host, 19 de documentação, 271/453 de componentes, seis builds de

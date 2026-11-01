@@ -1,0 +1,109 @@
+{
+  "head": "14d0b48dccc818c763c70465d6cc5e875d10981f",
+  "image_head": "a7e16af587bafdbf9b1af3c8f51b715d21100e59",
+  "observer_sha256": "26806f5c62acfafd4b5f0b554496def9872e367d5868a6e9c9f72d4bff1a1505",
+  "campaign_sha256": "82f41e520bf5262646a470069ec4ca08231addd361f2307d0c7c196940fdc459",
+  "positive": [
+    {
+      "allocation": [
+        127324160,
+        196526080
+      ],
+      "mapped": [
+        127926272,
+        195035136
+      ],
+      "linked_bytes": 40208048,
+      "file_bytes": 6383684,
+      "relocated": true,
+      "metrics": {
+        "a1_free": 20018,
+        "a2_free": 20018,
+        "switches": 1,
+        "stale_events": 0,
+        "stale_completions": 0
+      }
+    },
+    {
+      "allocation": [
+        127324160,
+        196526080
+      ],
+      "mapped": [
+        127926272,
+        195035136
+      ],
+      "linked_bytes": 40208048,
+      "file_bytes": 6383684,
+      "relocated": true,
+      "metrics": {
+        "a1_free": 20018,
+        "a2_free": 20018,
+        "switches": 1,
+        "stale_events": 0,
+        "stale_completions": 0
+      }
+    },
+    {
+      "allocation": [
+        127324160,
+        196526080
+      ],
+      "mapped": [
+        127926272,
+        195035136
+      ],
+      "linked_bytes": 40208048,
+      "file_bytes": 6383684,
+      "relocated": true,
+      "metrics": {
+        "a1_free": 20018,
+        "a2_free": 20018,
+        "switches": 1,
+        "stale_events": 0,
+        "stale_completions": 0
+      }
+    }
+  ],
+  "cases": [
+    {
+      "case": "no-contiguous-window",
+      "ram_mib": 96,
+      "argv": [
+        "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+        "-accel",
+        "tcg",
+        "-cpu",
+        "qemu64,+nx",
+        "-smp",
+        "1",
+        "-machine",
+        "q35",
+        "-m",
+        "96",
+        "-display",
+        "none",
+        "-net",
+        "none",
+        "-no-reboot",
+        "-no-shutdown",
+        "-drive",
+        "if=pflash,format=raw,readonly=on,file=/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+        "-drive",
+        "if=pflash,format=raw,file=/workspace/scratch/sec01-kernel-ownership/memory-probes/no-contiguous-window/vars.fd",
+        "-drive",
+        "if=virtio,format=raw,readonly=on,file=fat:ro:/workspace/scratch/sec01-kernel-ownership/campaign/esp",
+        "-serial",
+        "file:/workspace/scratch/sec01-kernel-ownership/memory-probes/no-contiguous-window/serial.log",
+        "-L",
+        "/workspace/scratch/u41-qemu/roms"
+      ],
+      "verdict": "PASS",
+      "exit": 0,
+      "serial_sha256": "824940c13f223e047aa3199ec9648e6658e8bff1cdc6a5593a2c9225949b9e1a",
+      "copied": false,
+      "kernel_started": false
+    }
+  ],
+  "verdict": "PASS"
+}

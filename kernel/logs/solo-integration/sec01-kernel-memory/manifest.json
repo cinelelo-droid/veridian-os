@@ -1,0 +1,524 @@
+{
+  "verdict": "PASS",
+  "findings": [
+    "F-BH2-1",
+    "F-BH2-2"
+  ],
+  "starting_base": "99f2ad5e00619c54ecad93eb378043c809483c72",
+  "tested_head": "a7e16af587bafdbf9b1af3c8f51b715d21100e59",
+  "source_pins": 1477,
+  "host": [
+    {
+      "passed": 972,
+      "failed": 0,
+      "ignored": 19
+    },
+    {
+      "passed": 0,
+      "failed": 0,
+      "ignored": 1
+    },
+    {
+      "passed": 19,
+      "failed": 0,
+      "ignored": 0
+    }
+  ],
+  "component_host": [
+    {
+      "passed": 271,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "passed": 453,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "passed": 0,
+      "failed": 0,
+      "ignored": 0
+    }
+  ],
+  "scope": "Solo 64 MiB kernel-window ownership, relocation and PMM exclusion; integration pending. No W^X, reclamation, shell, SMP or hardware closure.",
+  "kernel_release_profiles": [
+    "default",
+    "component-lifecycle",
+    "storage-d1",
+    "migration",
+    "linearizable",
+    "tlb-ack"
+  ],
+  "linked_memory_spans": {
+    "default": 40076904,
+    "component-lifecycle": 40208048,
+    "storage-d1": 40186848,
+    "migration": 40089240,
+    "linearizable": 40249433,
+    "tlb-ack": 40085176
+  },
+  "native_cycles": 3,
+  "native_refusals": 3,
+  "positive": [
+    {
+      "allocation": [
+        127324160,
+        196526080
+      ],
+      "mapped": [
+        127926272,
+        195035136
+      ],
+      "linked_bytes": 40208048,
+      "file_bytes": 6383684,
+      "relocated": true,
+      "metrics": {
+        "a1_free": 20018,
+        "a2_free": 20018,
+        "switches": 1,
+        "stale_events": 0,
+        "stale_completions": 0
+      }
+    },
+    {
+      "allocation": [
+        127324160,
+        196526080
+      ],
+      "mapped": [
+        127926272,
+        195035136
+      ],
+      "linked_bytes": 40208048,
+      "file_bytes": 6383684,
+      "relocated": true,
+      "metrics": {
+        "a1_free": 20018,
+        "a2_free": 20018,
+        "switches": 1,
+        "stale_events": 0,
+        "stale_completions": 0
+      }
+    },
+    {
+      "allocation": [
+        127324160,
+        196526080
+      ],
+      "mapped": [
+        127926272,
+        195035136
+      ],
+      "linked_bytes": 40208048,
+      "file_bytes": 6383684,
+      "relocated": true,
+      "metrics": {
+        "a1_free": 20018,
+        "a2_free": 20018,
+        "switches": 1,
+        "stale_events": 0,
+        "stale_completions": 0
+      }
+    }
+  ],
+  "image_members_changed": [
+    "EFI/BOOT/BOOTX64.EFI",
+    "EFI/veridian/kernel.bin"
+  ],
+  "collector_sha256": "587e61dedc39e2ef718c92ec07fa860b00c17e6bffb9a883861daf5c88d08a72",
+  "artifacts": {
+    "kernel/logs/solo-integration/sec01-kernel-memory/receipt.json": {
+      "bytes": 242553,
+      "sha256": "82f41e520bf5262646a470069ec4ca08231addd361f2307d0c7c196940fdc459",
+      "gzip": false,
+      "source_bytes": 242553,
+      "source_sha256": "82f41e520bf5262646a470069ec4ca08231addd361f2307d0c7c196940fdc459"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/rustc-version.log.gz": {
+      "bytes": 177,
+      "sha256": "44daeacc61ec7ea4860d339ad600eaf131ba231140c6c77bcb31b31ecf7911c4",
+      "gzip": true,
+      "source_bytes": 214,
+      "source_sha256": "61663754b5ed916b4d1e642b188f84803e92d6d0a8672b64d0daaa91ac293a5a"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/baseline-verifier.log.gz": {
+      "bytes": 54,
+      "sha256": "6e6e5adc5e9a061374c49540ce99669bc1eb93b61d2b5a6861ffa52f44601098",
+      "gzip": true,
+      "source_bytes": 106,
+      "source_sha256": "fc23540c8545d4075fe2f0420accd022e74e5566176c3bd4c597964ff02c2e14"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/host.log.gz": {
+      "bytes": 34625,
+      "sha256": "d0e1f91d252c65a127cf72ad803157d6f893e4a87fb76227dbb22062510ab917",
+      "gzip": true,
+      "source_bytes": 209382,
+      "source_sha256": "51ada6beabd523f4308f2aace06c35937b9a205fdb832cfa76cb64230fb78d23"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/component-host.log.gz": {
+      "bytes": 10867,
+      "sha256": "5d5c44e3fbe632131836b59004fc84133bc95eca9199b7551554cfc26a19149e",
+      "gzip": true,
+      "source_bytes": 62416,
+      "source_sha256": "97ee7b4753179ff9bfb2d003b22c277b7e66146f9433eded5473805cbd5eb35f"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/ignored-inventory.log.gz": {
+      "bytes": 4804,
+      "sha256": "1d6f6686fc17f047d0fa141cc52921ed6b1b85a9a76148b5379f9d8bdb3c45ad",
+      "gzip": true,
+      "source_bytes": 29524,
+      "source_sha256": "40236573982292c2857ed10c15b8eab0b739ea26063f01b466848e7da4a27a75"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/verifier-r02b-ilc.log.gz": {
+      "bytes": 228,
+      "sha256": "f26e556074870a61708521c052273b33db12f47974120ba9df9966d85e938520",
+      "gzip": true,
+      "source_bytes": 622,
+      "source_sha256": "db0a2c6f84a715ddb0f5122d588d2080af42b728d5a9893b6690d6bdd51d9de0"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/verifier-r02bi3af.log.gz": {
+      "bytes": 183,
+      "sha256": "d3fcf96bcc8e9bff4f3efe5f59fac47fa55804e1e2f35b23a405a9456ca9dc1e",
+      "gzip": true,
+      "source_bytes": 316,
+      "source_sha256": "f7cf06def847e8095018e750ab31422a365985f34ec1a9844b62fad619e4c3c8"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/verifier-r02bi3ar2.log.gz": {
+      "bytes": 285,
+      "sha256": "08f11189602d778b0f2fb7d8b8e4ec62ddfee6b7dc600b82453e0124641d1502",
+      "gzip": true,
+      "source_bytes": 533,
+      "source_sha256": "b204f3a21517e9419b0a76c0212cc4ff6d3a63c72a6cf518d6d07a2fd033563a"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/build-default.log.gz": {
+      "bytes": 23861,
+      "sha256": "ac4f6da7683075acf2a391541c0647284c5aa5bf403a9e306d154c0f7ce91acd",
+      "gzip": true,
+      "source_bytes": 138694,
+      "source_sha256": "747641437858a81eb60a6b771fbf941d798aec6c1c2b4191a41dc2cb28687a84"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/build-component-lifecycle.log.gz": {
+      "bytes": 36288,
+      "sha256": "36569540a91d2c315439ee687c4bce2a4d6105a124ea119458bdd4eeea187e98",
+      "gzip": true,
+      "source_bytes": 231530,
+      "source_sha256": "de10652f1227d56a80a6bcc50b8a64be3f65835f8073fcd074fbdea847a6cccb"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/build-storage-d1.log.gz": {
+      "bytes": 60517,
+      "sha256": "49107c14ee1e2ebeb0ea6c570fed64766a7c1d0a0d5708835841d89bde56ceb8",
+      "gzip": true,
+      "source_bytes": 370250,
+      "source_sha256": "71dde341ce7cece9dda4c411b8ea56a9a54ad8d1c876eb19648d1b9738a03b7d"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/build-migration.log.gz": {
+      "bytes": 23850,
+      "sha256": "ea2e62871c35bfdc360d37a56e50ca875817a5e52e9f0b93a3bb98e36d40f24c",
+      "gzip": true,
+      "source_bytes": 138626,
+      "source_sha256": "828649547d5504553cd7e396177094ab23f1087e2d9cf27cad906a7fd1412979"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/build-linearizable.log.gz": {
+      "bytes": 23023,
+      "sha256": "a63a56f7f889d843ab6d416141cf6c8fa1b287479788db60f3ff9094e708dd49",
+      "gzip": true,
+      "source_bytes": 128956,
+      "source_sha256": "a30a252affb3eaa3c9a6627cee58b9a5e02a6f0e7ea146dc183982b58ac91768"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/build-tlb-ack.log.gz": {
+      "bytes": 23773,
+      "sha256": "214645060d0fdbeaaaf0fb2edcbf5e6e9213e8692cb01948184925887eb5fe53",
+      "gzip": true,
+      "source_bytes": 138372,
+      "source_sha256": "c65884c854ba502dcdf3a3c8df0cdd33c33093cb1ae7d5e3b91f706bc1381ddc"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/build-bootloader.log.gz": {
+      "bytes": 474,
+      "sha256": "2c782f962a34971bff1144091f5d3a7d57f501b76b7aacaeb205c77245dfd3e9",
+      "gzip": true,
+      "source_bytes": 1581,
+      "source_sha256": "beb8fede64db4f381e29d04a04fc615be6c6448698f47e9437cf24deb74424f0"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/build-init.log.gz": {
+      "bytes": 1594,
+      "sha256": "610910ff7b38247274b7999269779186e68ee97a461c60830adc1f35140cba92",
+      "gzip": true,
+      "source_bytes": 5395,
+      "source_sha256": "d7f8841e4e60d6109d8a41030cd4329ac9c1bcdf9a21cebbb76966af8cbae4dc"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/objcopy-lifecycle.log.gz": {
+      "bytes": 20,
+      "sha256": "f61f27bd17de546264aa58f40f3aafaac7021e0ef69c17f6b1b4cd7664a037ec",
+      "gzip": true,
+      "source_bytes": 0,
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/logs/qemu-version.log.gz": {
+      "bytes": 140,
+      "sha256": "b4fcb24e36fbb2885d7715a7a58bacce4a80f79ca15646ef49251ced96927bfe",
+      "gzip": true,
+      "source_bytes": 134,
+      "source_sha256": "d5e1ae8dd845009e27fe1cab4612650fd6a774c76bff3d06e929069de043f7f5"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/elf/default.elf.gz": {
+      "bytes": 141414,
+      "sha256": "6d8e947bae31305ceb9746e75871deb2e1ce01afd786f3263d5bf1ed4bdd278b",
+      "gzip": true,
+      "source_bytes": 6300568,
+      "source_sha256": "2c8f842ce43547a6559fa91caaecc119de2064d7cffde3bdb1531f7b4e5dc3ef"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/elf/component-lifecycle.elf.gz": {
+      "bytes": 202041,
+      "sha256": "ad6116599b1c5291c0a9ff7c27d99aadde0ad9f62bd2a211ac514595d57776b6",
+      "gzip": true,
+      "source_bytes": 6438336,
+      "source_sha256": "4a69d7eeadd43b29b0b65e309f45ddad9472d927a2709b7390eb25f125be0e47"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/elf/storage-d1.elf.gz": {
+      "bytes": 183692,
+      "sha256": "9c333fcd0c72d9b65332052b442206028e9a9efb175c4b60e7cadf5cde839501",
+      "gzip": true,
+      "source_bytes": 6408744,
+      "source_sha256": "d4c0e22df7a5ad9522277bacf54b3e9d21535f0d61db5d882237907d8ed838d3"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/elf/migration.elf.gz": {
+      "bytes": 145429,
+      "sha256": "7dfda0408827c47425979f0194d325021679f3c1896ca46bb45a8b55a20c5b5a",
+      "gzip": true,
+      "source_bytes": 6315040,
+      "source_sha256": "71ec0f58d194086021775ba7d6cf5336173cde04e3f6cd2343392682fab8bd27"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/elf/linearizable.elf.gz": {
+      "bytes": 202602,
+      "sha256": "0bdece1261f490ec443e4decae4677c7ca05ef44542de6f7940a517f7e49c792",
+      "gzip": true,
+      "source_bytes": 6451528,
+      "source_sha256": "3bfccb3ce419a8c4a641ae5bd1e65b3df60a1a6aa3acd1dd544545c884eea6d2"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/elf/tlb-ack.elf.gz": {
+      "bytes": 144012,
+      "sha256": "1824f681e45b38fff146b6de8ab23fee7bd8a3f52590c2a51da9da3fb6038d97",
+      "gzip": true,
+      "source_bytes": 6310200,
+      "source_sha256": "addcea4e46ceb26bc35e5edd557b5bc2bf078d13ce449d802a850b4370cbcd1c"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/image/EFI/BOOT/BOOTX64.EFI.gz": {
+      "bytes": 22909,
+      "sha256": "9bd83ee7ae75fd8783e2ae328d556316e78b8452434300abdfe49f8a503c7231",
+      "gzip": true,
+      "source_bytes": 49152,
+      "source_sha256": "f500ff1b3d43f5ce121fda75acd4c732b2aa250c58a14947ee98f5dd78ad9edb"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/image/EFI/veridian/init.elf.gz": {
+      "bytes": 98835,
+      "sha256": "319451688ed41077c0063d84a3d8e2bea34b2e2b877d451f27b1b2d75ce4b3d3",
+      "gzip": true,
+      "source_bytes": 272584,
+      "source_sha256": "a3281febfa0d94439d123127234583194b154b2abdbf0ad495b2b99915ce4ab8"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/image/EFI/veridian/initramfs.tar.gz": {
+      "bytes": 1289,
+      "sha256": "528bcdcb2169045a10ed42aed51aef7d80ba5e4b6e1af056d740df916834d444",
+      "gzip": true,
+      "source_bytes": 20480,
+      "source_sha256": "631d75bb13ccbab56c21c1571b0da1afd6fee1ad647aa8ad0fe668642d422380"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/image/EFI/veridian/kernel.bin.gz": {
+      "bytes": 191967,
+      "sha256": "8d02457e00e72f2ad01f4b6ee45c96f646ce467935176d9071c53934a341a14f",
+      "gzip": true,
+      "source_bytes": 6383684,
+      "source_sha256": "24f506ebeec3fa98a1410beb1b434a0a58894a0f31fdcaa3cf23068e1c12b209"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/tcg-1/serial.log.gz": {
+      "bytes": 3108,
+      "sha256": "8cfeea1576080e46c3dc0ec55c76e763bbf5dd2287405b25732579b5d015fc0c",
+      "gzip": true,
+      "source_bytes": 8378,
+      "source_sha256": "5f8a9b93f594cf20ff1944ef0d585f1348d3330339abc924ff7239f74e42e86d"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/tcg-1/qemu.log.gz": {
+      "bytes": 90,
+      "sha256": "53dc7d574e722c7b230b2f531eef125cc815063327d3e489d0a3e67fcf9aec72",
+      "gzip": true,
+      "source_bytes": 70,
+      "source_sha256": "d992671be2ecfa2fd59ef6edb4cf95c6e91e9459cb024e3fff5cf06f9e4c5d95"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/tcg-2/serial.log.gz": {
+      "bytes": 3108,
+      "sha256": "f3d98563fca0f578ecf99895ed91cbe544e84fbd481aa9e431069c3eacc0683b",
+      "gzip": true,
+      "source_bytes": 8378,
+      "source_sha256": "5bfab9ba947f660b60dad17fdb0ad5d34da08a6a0916c8f737e204ad4e012434"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/tcg-2/qemu.log.gz": {
+      "bytes": 90,
+      "sha256": "53dc7d574e722c7b230b2f531eef125cc815063327d3e489d0a3e67fcf9aec72",
+      "gzip": true,
+      "source_bytes": 70,
+      "source_sha256": "d992671be2ecfa2fd59ef6edb4cf95c6e91e9459cb024e3fff5cf06f9e4c5d95"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/tcg-3/serial.log.gz": {
+      "bytes": 3108,
+      "sha256": "fceb8827451785ebe57f46d67a1bb94d7e378935095b12b303b5ba3e8bd91865",
+      "gzip": true,
+      "source_bytes": 8378,
+      "source_sha256": "f3aaea0196f58b73d9aeccfda4f0b199220a2416e2927f7a38cab8c259255a81"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/tcg-3/qemu.log.gz": {
+      "bytes": 90,
+      "sha256": "53dc7d574e722c7b230b2f531eef125cc815063327d3e489d0a3e67fcf9aec72",
+      "gzip": true,
+      "source_bytes": 70,
+      "source_sha256": "d992671be2ecfa2fd59ef6edb4cf95c6e91e9459cb024e3fff5cf06f9e4c5d95"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/memory-probes/receipt.json": {
+      "bytes": 2727,
+      "sha256": "2011768d27086dd9077c613c49b489543e505615a7f6227c92d2658500bdd9d1",
+      "gzip": false,
+      "source_bytes": 2727,
+      "source_sha256": "2011768d27086dd9077c613c49b489543e505615a7f6227c92d2658500bdd9d1"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/memory-probes/observer.py.gz": {
+      "bytes": 2289,
+      "sha256": "8cc88b3184d3b2977d65a317074f63afe564472d1bf865f36858456c0345f8ed",
+      "gzip": true,
+      "source_bytes": 6126,
+      "source_sha256": "26806f5c62acfafd4b5f0b554496def9872e367d5868a6e9c9f72d4bff1a1505"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/memory-probes/no-contiguous-window/serial.log.gz": {
+      "bytes": 411,
+      "sha256": "ca85aa0f8b0b321c1657b080c47a8cfe8b7295e3e6152d749921d5c630ed916d",
+      "gzip": true,
+      "source_bytes": 831,
+      "source_sha256": "824940c13f223e047aa3199ec9648e6658e8bff1cdc6a5593a2c9225949b9e1a"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/memory-probes/no-contiguous-window/qemu.log.gz": {
+      "bytes": 90,
+      "sha256": "c023f71d7010a30bca1a31650be9da1226a1ac8673e91bc37ad8e64655a41061",
+      "gzip": true,
+      "source_bytes": 70,
+      "source_sha256": "7fdd5f1cec8a41091200344838ed3b43803fe287b74b235bff88f7d16dab8ecb"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/file-refusals/receipt.json": {
+      "bytes": 2918,
+      "sha256": "8858bb916e57d4f0488647c0d866a940be9d3da24479b42ff3fd45a09d51a4ce",
+      "gzip": false,
+      "source_bytes": 2918,
+      "source_sha256": "8858bb916e57d4f0488647c0d866a940be9d3da24479b42ff3fd45a09d51a4ce"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/file-refusals/observer.py.gz": {
+      "bytes": 1735,
+      "sha256": "3957044efe4d7cd77d3d429ff0772a267d48f01a9fecee453f1fc2d71f3dccaf",
+      "gzip": true,
+      "source_bytes": 4763,
+      "source_sha256": "8027e0f3a979434a73b961ae2cde310e6de1fdc89b6952d44b39f91e30b22807"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/file-refusals/kernel/serial.log.gz": {
+      "bytes": 258,
+      "sha256": "f2b29d1c65386c80488f74ffad558ff2d6912362447f47f921e36223fc50ddc3",
+      "gzip": true,
+      "source_bytes": 475,
+      "source_sha256": "f0327ea3d0e40af1bd96fdd5e8b4db65cf24bbb5dd497e6eee7998083d8092dc"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/file-refusals/kernel/qemu.log.gz": {
+      "bytes": 90,
+      "sha256": "68ff3dbc6ee1dc90da86cd178f78abc1cafe59685998fcf31c34b4bd32e718b4",
+      "gzip": true,
+      "source_bytes": 70,
+      "source_sha256": "d27278750b83053953a30c8b0525d42b55120095c89e3baedadae85699ebcea6"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/file-refusals/archive/serial.log.gz": {
+      "bytes": 537,
+      "sha256": "305284deee7da16c2a52c3c612224496283a056581a803210906a4d44d046b1f",
+      "gzip": true,
+      "source_bytes": 1314,
+      "source_sha256": "e8e435d04abd8867919ebda0785ec1ea539f04a6153bd9d47901bb2a3bd101e8"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/file-refusals/archive/qemu.log.gz": {
+      "bytes": 90,
+      "sha256": "68ff3dbc6ee1dc90da86cd178f78abc1cafe59685998fcf31c34b4bd32e718b4",
+      "gzip": true,
+      "source_bytes": 70,
+      "source_sha256": "d27278750b83053953a30c8b0525d42b55120095c89e3baedadae85699ebcea6"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/checks/before.json": {
+      "bytes": 701,
+      "sha256": "96c7dafe6a1f716fb9180f6d615f58e2c4570f1b99a80e01fc8309552d209806",
+      "gzip": false,
+      "source_bytes": 701,
+      "source_sha256": "96c7dafe6a1f716fb9180f6d615f58e2c4570f1b99a80e01fc8309552d209806"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/checks/before-witness.rs": {
+      "bytes": 520,
+      "sha256": "475b72f641ef3c67e66dc252b251c80df3367215bac96e8281523a30fe0f150b",
+      "gzip": false,
+      "source_bytes": 520,
+      "source_sha256": "475b72f641ef3c67e66dc252b251c80df3367215bac96e8281523a30fe0f150b"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/checks/existing-work.json": {
+      "bytes": 205780,
+      "sha256": "7d1cbfb151da212d9044c851f21603e44ccde262799fb738aab15ad212fa036f",
+      "gzip": false,
+      "source_bytes": 205780,
+      "source_sha256": "7d1cbfb151da212d9044c851f21603e44ccde262799fb738aab15ad212fa036f"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/checks/oversized.rs": {
+      "bytes": 452,
+      "sha256": "e3c42429551ca38037d8e3872d523c69dcd511c80d64b54f450d2a0ff52c6666",
+      "gzip": false,
+      "source_bytes": 452,
+      "source_sha256": "e3c42429551ca38037d8e3872d523c69dcd511c80d64b54f450d2a0ff52c6666"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/checks/oversized.json": {
+      "bytes": 609,
+      "sha256": "886b70f5832cd83b9a1770e290d3f9c62749ded72400b47ba5b987f85bcf416e",
+      "gzip": false,
+      "source_bytes": 609,
+      "source_sha256": "886b70f5832cd83b9a1770e290d3f9c62749ded72400b47ba5b987f85bcf416e"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/checks/format.json": {
+      "bytes": 436,
+      "sha256": "9938c5c399bf506c2bf845a9003ba7c2a1c9afa9ed25f05239abbad1185d7b96",
+      "gzip": false,
+      "source_bytes": 436,
+      "source_sha256": "9938c5c399bf506c2bf845a9003ba7c2a1c9afa9ed25f05239abbad1185d7b96"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/checks/format.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip": false,
+      "source_bytes": 0,
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/checks/before.log.gz": {
+      "bytes": 351,
+      "sha256": "88d263545edabc5eab7983e1eb0d4c2efdddc75a53af02c773fc86d2017b5c1b",
+      "gzip": true,
+      "source_bytes": 611,
+      "source_sha256": "f9fd9ef08b40a049b5a28eca95811af3ac7ff986c0c17059379efbec8f14be2c"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/checks/targeted.log.gz": {
+      "bytes": 4740,
+      "sha256": "8301845f5ce8d390f5840f876d20435c71bbc32302a476a36c8a3ca694090ff0",
+      "gzip": true,
+      "source_bytes": 29002,
+      "source_sha256": "9013bc7b4c397df1518e82f9b2627935d4170247d3c29c4d7f2154d441125d4b"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/checks/oversized.log.gz": {
+      "bytes": 431,
+      "sha256": "1d4251091f8e655d888192169cd33ed1fcea6cee76c52ce1faa6c7ee2210e9f1",
+      "gzip": true,
+      "source_bytes": 768,
+      "source_sha256": "78f1fa5073020cde2fba3ed99f4b38cada7b1f1686da162adb5c5a5ed50aa6ab"
+    },
+    "kernel/logs/solo-integration/sec01-kernel-memory/checks/correction.diff.gz": {
+      "bytes": 8591,
+      "sha256": "c42c615f6e6a8412a7077e2fd510dee24fbb7f9d0e2490eff42189ace24253cd",
+      "gzip": true,
+      "source_bytes": 29659,
+      "source_sha256": "cd12be656d465e343961af5f70a617eee8c9f460137a619121b16895159d0abe"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "argv": [
+    "rustc",
+    "--target",
+    "x86_64-unknown-none",
+    "--edition=2024",
+    "--crate-type",
+    "bin",
+    "-Cpanic=abort",
+    "-Copt-level=1",
+    "-Clink-arg=-T/workspace/veridian-os/kernel/linker.ld",
+    "-Ccode-model=kernel",
+    "-Crelocation-model=static",
+    "/workspace/scratch/sec01-kernel-ownership/oversized.rs",
+    "-o",
+    "/workspace/scratch/sec01-kernel-ownership/oversized"
+  ],
+  "exit": 1,
+  "fixture_sha256": "e3c42429551ca38037d8e3872d523c69dcd511c80d64b54f450d2a0ff52c6666",
+  "linker_sha256": "c9e72fd6587f658d375f56e89ebcbf5586b46fa6aa4024f4aadafbca123509f9"
+}

@@ -1,0 +1,15 @@
+{
+  "exit": 0,
+  "argv": [
+    "rustfmt",
+    "--check",
+    "--edition",
+    "2024",
+    "shared/src/kernel_memory.rs",
+    "kernel/tests/r01a-host/src/sec01_kernel_memory.rs"
+  ],
+  "source_sha256": {
+    "shared/src/kernel_memory.rs": "9cefa6572146c2faadb69415ce6891c74da7cf6e75185f505545cff91f54ebe0",
+    "kernel/tests/r01a-host/src/sec01_kernel_memory.rs": "537e730e07b165a7569faa41add2de822f329457971d19d25f4255698b6e9672"
+  }
+}

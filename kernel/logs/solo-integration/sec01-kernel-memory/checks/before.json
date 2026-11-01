@@ -1,0 +1,20 @@
+{
+  "head": "99f2ad5e00619c54ecad93eb378043c809483c72",
+  "exit": 101,
+  "source_sha256": "db25b151937745cc5ea1f7e9f390101cdcc9eedf14581f3d0bd11df8084de9cf",
+  "witness_sha256": "475b72f641ef3c67e66dc252b251c80df3367215bac96e8281523a30fe0f150b",
+  "command": [
+    "/workspace/scratch/sec01-kernel-ownership/before-witness"
+  ],
+  "env": {
+    "R01A_HOST_REPO_ROOT": "/workspace/scratch/sec01-kernel-ownership/before-tree"
+  },
+  "scope": "Structural before witness; no unclaimed physical writes executed.",
+  "compile_argv": [
+    "rustc",
+    "--test",
+    "/workspace/scratch/sec01-kernel-ownership/before-witness.rs",
+    "-o",
+    "/workspace/scratch/sec01-kernel-ownership/before-witness"
+  ]
+}
