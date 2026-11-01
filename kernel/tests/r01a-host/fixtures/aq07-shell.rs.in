@@ -66,7 +66,8 @@ mod aq07_shell {
 
     #[test]
     fn aq07_status_never_overlaps_titles_or_itself() {
-        for name in [&b"Terminal"[..], b"Calculadora", "Definições".as_bytes(), "Secretária".as_bytes()] {
+        let names: [&'static [u8]; 4] = [b"Terminal", b"Calculadora", "Definições".as_bytes(), "Secretária".as_bytes()];
+        for name in names {
             for unread in [0, 3, 12] {
                 for ready in [false, true] {
                     let c = ctx(12, name, false);
@@ -376,7 +377,7 @@ mod aq07_shell {
         let g = b.at(x, y + 3);
         assert!((g >> 8) & 255 > 0xa0 && (g >> 16) & 255 < 0x80, "green zoom {g:06x}");
         // Title centred, semibold ink.
-        let ink: Vec<usize> = (w.x..w.x + w.width).filter(|&x| (58 + 12..58 + 28).any(|y| lum(b.at(x, y)) < 3 * 100)).collect();
+        let ink: Vec<usize> = (w.x + 76..w.x + w.width - 76).filter(|&x| (58 + 12..58 + 28).any(|y| lum(b.at(x, y)) < 3 * 100)).collect();
         let mid = (ink.first().unwrap() + ink.last().unwrap()) / 2;
         assert!(mid.abs_diff(w.x + w.width / 2) <= 3, "title centre {mid}");
         // Inactive: grey lights.
