@@ -7,6 +7,8 @@ edition = "2024"
 default = ["experimental-multiprocess"]
 experimental-multiprocess = []
 r01c2-runtime = []
+# Dedicated native BSP evidence; runs instead of the normal init test sequence.
+sec01-ioport-ring3 = []
 
 [dependencies]
 veridian-shared = { path = "../shared" }

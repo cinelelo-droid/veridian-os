@@ -5478,3 +5478,6 @@ mod sec01_kernel_memory;
 
 #[cfg(test)]
 mod sec01_ioport_local;
+
+#[cfg(test)]
+mod sec01_ioport_ring3;

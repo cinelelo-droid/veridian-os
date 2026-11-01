@@ -49,6 +49,7 @@ SOURCE_PATHS = [
     "tools/tests/test_integration_baseline.py",
     "tools/baseline_build.py",
     "tools/tests/probe_build_isolation.py",
+    "tools/run-ioport-ring3.py", "tools/tests/test_ioport_ring3.py",
     "tools/test-verify-r02b-ilc-log.sh", "tools/test-verify-r02bi3af-log.sh",
     "tools/test-verify-r02bi3ar2-log.sh", "tools/verify-r02b-ilc-log.sh",
     "tools/verify-r02bi3af-log.sh", "tools/verify-r02bi3ar2-log.sh",

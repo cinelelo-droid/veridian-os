@@ -13,6 +13,8 @@ static R01B3_RUNTIME_MODE: AtomicBool = AtomicBool::new(false);
 
 // -- Syscall ABI (from shared crate) --
 mod runtime;
+#[cfg(feature = "sec01-ioport-ring3")]
+mod ioport_probe;
 
 use libveridian::types::*;
 use runtime::*;
@@ -2368,6 +2370,9 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
+    #[cfg(feature = "sec01-ioport-ring3")]
+    ioport_probe::run();
+
     let tid = thread_id();
     if tid == u64::MAX {
         print("[init] failed to query thread id\n");
