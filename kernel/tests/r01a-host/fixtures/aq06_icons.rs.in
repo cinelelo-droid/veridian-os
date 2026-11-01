@@ -1,0 +1,245 @@
+// AQ06 vector icons: AA filler, SF-Symbols-style set, squircle app icons.
+#[cfg(test)]
+mod aq06_icons {
+    use crate::app_icons::{self, Icon};
+    use crate::canvas::{Paint, Pixels};
+    use crate::icon_raster::{self, Ink, Mode, px};
+    use crate::icons::{self, Symbol};
+
+    struct Frame {
+        width: usize,
+        height: usize,
+        data: Vec<u32>,
+        clip: (usize, usize, usize, usize),
+        writes: usize,
+    }
+
+    impl Frame {
+        fn new(width: usize, height: usize, colour: u32) -> Self {
+            Self { width, height, data: vec![colour; width * height], clip: (0, 0, width, height), writes: 0 }
+        }
+        fn at(&self, x: usize, y: usize) -> u32 {
+            self.data[y * self.width + x]
+        }
+        fn ink(&self, x0: usize, y0: usize, w: usize, h: usize, background: u32) -> usize {
+            let mut count = 0;
+            for y in y0..y0 + h {
+                for x in x0..x0 + w {
+                    if self.at(x, y) != background {
+                        count += 1;
+                    }
+                }
+            }
+            count
+        }
+        fn write_ppm(&self, path: &str) {
+            let mut out = format!("P6\n{} {}\n255\n", self.width, self.height).into_bytes();
+            for &c in &self.data {
+                out.extend_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8]);
+            }
+            std::fs::write(path, out).unwrap();
+        }
+    }
+
+    impl Pixels for Frame {
+        fn pixel(&mut self, x: usize, y: usize, colour: u32) {
+            let (l, t, r, b) = self.clip;
+            assert!(x >= l && x < r && y >= t && y < b && x < self.width && y < self.height, "draw outside clip {x},{y}");
+            self.data[y * self.width + x] = colour;
+            self.writes += 1;
+        }
+        fn bounds(&self) -> (usize, usize, usize, usize) {
+            self.clip
+        }
+    }
+
+    fn grey(c: u32) -> u32 {
+        ((c & 0xff) + ((c >> 8) & 0xff) + ((c >> 16) & 0xff)) / 3
+    }
+
+    #[test]
+    fn aq06_circle_area_and_antialiased_edge() {
+        let mut frame = Frame::new(40, 40, 0xffffff);
+        let mut total = 0u64;
+        let mut partial = 0;
+        assert!(icon_raster::render(&mut frame, 0, 0, 40, 40, Paint::Solid(0xffffff), |p| {
+            p.begin();
+            p.circle((px(20), px(20)), px(15));
+            p.end(Mode::Union);
+            for y in 0..40 {
+                for x in 0..40 {
+                    let c = p.coverage(x, y);
+                    total += u64::from(c);
+                    if c > 10 && c < 245 {
+                        partial += 1;
+                    }
+                }
+            }
+            p.paint(Ink::Solid(0), 255);
+        }));
+        let area = total as f64 / 255.0;
+        let exact = core::f64::consts::PI * 225.0;
+        assert!((area - exact).abs() / exact < 0.01, "area {area} vs {exact}");
+        assert!(partial > 40, "edge pixels are anti-aliased ({partial})");
+        assert_eq!(frame.at(20, 20), 0);
+        assert_eq!(frame.at(1, 1), 0xffffff);
+    }
+
+    #[test]
+    fn aq06_stroke_pieces_saturate_and_holes_punch() {
+        let mut frame = Frame::new(40, 40, 0xffffff);
+        icon_raster::render(&mut frame, 0, 0, 40, 40, Paint::Solid(0xffffff), |p| {
+            // An L-shaped stroke: the joint must be fully covered, not cancelled.
+            p.begin();
+            p.stroke(&[(px(5), px(5)), (px(30), px(5)), (px(30), px(30))], px(4), false);
+            p.end(Mode::Union);
+            assert_eq!(p.coverage(30, 5), 255);
+            assert_eq!(p.coverage(15, 5), 255);
+            assert_eq!(p.coverage(15, 15), 0);
+            p.paint(Ink::Solid(0), 255);
+            // Ring: outer positive, inner reversed in one primitive.
+            p.begin();
+            p.circle((px(15), px(25)), px(10));
+            p.circle_dir((px(15), px(25)), px(6), true);
+            p.end(Mode::Union);
+            assert_eq!(p.coverage(15, 25), 0, "hole");
+            assert_eq!(p.coverage(15, 17), 255, "ring body");
+            // Cut mode subtracts from the layer.
+            p.begin();
+            p.polygon(&[(px(0), px(0)), (px(40), px(0)), (px(40), px(23)), (px(0), px(23))]);
+            p.end(Mode::Cut);
+            assert_eq!(p.coverage(15, 17), 0);
+            assert_eq!(p.coverage(15, 33), 255);
+        });
+    }
+
+    #[test]
+    fn aq06_every_symbol_draws_inside_its_box_at_ui_sizes() {
+        for size in [12usize, 16, 22, 32, 44] {
+            for symbol in icons::ALL {
+                let mut frame = Frame::new(60, 60, 0xffffff);
+                assert!(icons::draw(&mut frame, 6, 6, size, symbol, 0x000000, Paint::Solid(0xffffff)));
+                let inked = frame.ink(0, 0, 60, 60, 0xffffff);
+                assert!(inked >= size * 2, "{symbol:?}@{size} draws ({inked})");
+                // Nothing outside the box (+1 px AA slack).
+                assert_eq!(frame.ink(0, 0, 60, 5, 0xffffff), 0, "{symbol:?}@{size} top");
+                assert_eq!(frame.ink(0, 0, 5, 60, 0xffffff), 0, "{symbol:?}@{size} left");
+                assert_eq!(frame.ink(0, 6 + size + 1, 60, 60 - (7 + size), 0xffffff), 0, "{symbol:?}@{size} bottom");
+                assert_eq!(frame.ink(6 + size + 1, 0, 60 - (7 + size), 60, 0xffffff), 0, "{symbol:?}@{size} right");
+                // Anti-aliased: intermediate greys exist.
+                assert!(frame.data.iter().any(|&c| grey(c) > 40 && grey(c) < 215), "{symbol:?}@{size} AA");
+            }
+        }
+    }
+
+    #[test]
+    fn aq06_symbols_are_distinct_and_shaped() {
+        let mut masks = Vec::new();
+        for symbol in icons::ALL {
+            let mut frame = Frame::new(30, 30, 0xffffff);
+            icons::draw(&mut frame, 3, 3, 24, symbol, 0, Paint::Solid(0xffffff));
+            masks.push(frame.data.iter().map(|&c| grey(c) < 128).collect::<Vec<_>>());
+        }
+        for i in 0..masks.len() {
+            for j in i + 1..masks.len() {
+                let diff = masks[i].iter().zip(&masks[j]).filter(|(a, b)| a != b).count();
+                assert!(diff > 30, "{:?} vs {:?} differ by {diff}", icons::ALL[i], icons::ALL[j]);
+            }
+        }
+        // Magnifier: hollow lens centre, solid handle end.
+        let mut frame = Frame::new(30, 30, 0xffffff);
+        icons::draw(&mut frame, 3, 3, 24, Symbol::Magnifier, 0, Paint::Solid(0xffffff));
+        assert_eq!(frame.at(3 + 10, 3 + 10), 0xffffff, "lens hollow");
+        assert!(grey(frame.at(3 + 19, 3 + 19)) < 80, "handle");
+        // Gear: hole in the middle, body around it.
+        let mut frame = Frame::new(30, 30, 0xffffff);
+        icons::draw(&mut frame, 3, 3, 24, Symbol::Gear, 0, Paint::Solid(0xffffff));
+        assert_eq!(frame.at(15, 15), 0xffffff, "gear hole");
+        assert!(grey(frame.at(15, 15 - 6)) < 60, "gear body");
+    }
+
+    #[test]
+    fn aq06_app_icons_are_gradient_squircles_with_glyph_and_shadow() {
+        app_icons::set_enabled(true);
+        let bg = 0xe8e8ea;
+        for app in app_icons::ALL {
+            let mut frame = Frame::new(60, 60, bg);
+            assert!(app_icons::draw(&mut frame, 10, 10, 36, app, Paint::Solid(bg)));
+            let style = app_icons::style(app);
+            // Corners stay background (rounded), centre edge columns are body.
+            assert_eq!(frame.at(10, 10), bg, "{app:?} corner");
+            assert_eq!(frame.at(45, 45), bg, "{app:?} corner");
+            let top = frame.at(28, 12);
+            let bottom = frame.at(28, 43);
+            assert_ne!(top, bottom, "{app:?} gradient");
+            let near = |a: u32, b: u32| (0..3).all(|s| ((a >> (s * 8)) & 255).abs_diff((b >> (s * 8)) & 255) < 40);
+            if app != Icon::Notes {
+                assert!(near(frame.at(11, 28), crate::canvas::blend(style.bottom, style.top, 128)), "{app:?} body colour {:06x}", frame.at(11, 28));
+            }
+            // Glyph colour appears.
+            assert!(frame.data.iter().any(|&c| near(c, style.glyph)), "{app:?} glyph");
+            // Shadow darkens just below the body, nothing far away.
+            assert!(grey(frame.at(28, 47)) < grey(bg), "{app:?} shadow");
+            assert_eq!(frame.at(28, 50), bg);
+            assert_eq!(frame.at(5, 28), bg);
+        }
+        app_icons::set_enabled(false);
+        let mut frame = Frame::new(60, 60, bg);
+        assert!(!app_icons::draw(&mut frame, 10, 10, 36, Icon::Files, Paint::Solid(bg)));
+        assert_eq!(frame.writes, 0);
+    }
+
+    #[test]
+    fn aq06_clip_and_busy_and_limits() {
+        app_icons::set_enabled(true);
+        let mut frame = Frame::new(60, 60, 0xffffff);
+        frame.clip = (20, 20, 40, 40);
+        app_icons::draw(&mut frame, 10, 10, 36, Icon::Terminal, Paint::Solid(0xffffff));
+        assert!(frame.writes > 0);
+        // Oversized surfaces are refused without drawing.
+        let mut big = Frame::new(100, 100, 0xffffff);
+        assert!(!icon_raster::render(&mut big, 0, 0, 80, 80, Paint::Solid(0xffffff), |_| {}));
+        assert!(!app_icons::draw(&mut big, 0, 0, 60, Icon::Files, Paint::Solid(0xffffff)));
+        // Re-entrant use while the surface is held draws nothing.
+        let mut outer = Frame::new(60, 60, 0xffffff);
+        let mut inner = Frame::new(60, 60, 0xffffff);
+        icon_raster::render(&mut outer, 0, 0, 20, 20, Paint::Solid(0xffffff), |_| {
+            assert!(!icons::draw(&mut inner, 0, 0, 16, Symbol::Bell, 0, Paint::Solid(0xffffff)));
+        });
+        assert_eq!(inner.writes, 0);
+        // Drawing near the screen edge never writes off-screen.
+        let mut edge = Frame::new(crate::layout::WIDTH, 50, 0xffffff);
+        icons::draw(&mut edge, crate::layout::WIDTH - 8, 0, 16, Symbol::Wifi, 0, Paint::Solid(0xffffff));
+        app_icons::set_enabled(false);
+    }
+
+    #[test]
+    fn aq06_contact_sheet() {
+        // Renders every symbol and app icon on light and dark backgrounds
+        // for visual inspection (written next to the test binary).
+        app_icons::set_enabled(true);
+        let (w, h) = (560, 260);
+        let mut frame = Frame::new(w, h, 0xf5f5f7);
+        for y in h / 2..h {
+            for x in 0..w {
+                frame.data[y * w + x] = 0x1e1e20;
+            }
+        }
+        for (half, (bg, ink)) in [(0xf5f5f7u32, 0x1d1d1fu32), (0x1e1e20, 0xf5f5f7)].into_iter().enumerate() {
+            let y0 = half * h / 2;
+            for (i, symbol) in icons::ALL.into_iter().enumerate() {
+                icons::draw(&mut frame, 10 + i * 27, y0 + 8, 18, symbol, ink, Paint::Solid(bg));
+            }
+            for (i, symbol) in icons::ALL.into_iter().enumerate().take(10) {
+                icons::draw(&mut frame, 10 + i * 40, y0 + 34, 32, symbol, ink, Paint::Solid(bg));
+            }
+            for (i, app) in app_icons::ALL.into_iter().enumerate() {
+                app_icons::draw(&mut frame, 14 + i * 52, y0 + 76, 40, app, Paint::Solid(bg));
+            }
+        }
+        app_icons::set_enabled(false);
+        if let Ok(dir) = std::env::var("AQ06_SHEET_DIR") {
+            frame.write_ppm(&format!("{dir}/aq06-contact-sheet.ppm"));
+        }
+    }
+}

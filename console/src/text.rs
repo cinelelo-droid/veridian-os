@@ -390,6 +390,13 @@ fn with_cache<R>(work: impl FnOnce(&mut Cache) -> R) -> Option<R> {
     Some(result)
 }
 
+/// Lends the shared rasterizer (flattened lines + band accumulators) to the
+/// AQ06 icon filler so icons add no second copy of that working memory.
+/// `None` while text is being drawn.
+pub fn with_raster<R>(work: impl FnOnce(&mut Raster) -> R) -> Option<R> {
+    with_cache(|cache| work(&mut cache.raster))
+}
+
 /// (glyphs rasterized, cache flushes, live entries, arena bytes) for tests
 /// and serial reports.
 pub fn cache_stats() -> (u32, u32, usize, usize) {

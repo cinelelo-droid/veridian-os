@@ -142,6 +142,33 @@ impl Flattener {
     fn map(&self, x: i32, y: i32) -> (i32, i32) {
         (self.scale.x(x), self.scale.y(y))
     }
+
+    /// Starts a path given directly in bitmap space (1/256 px, y down).
+    pub fn begin_pixels(&mut self) {
+        self.reset(Scale {
+            ppem64: 64,
+            units_per_em: 256,
+            dx: 0,
+            dy: 0,
+            embolden: 0,
+        });
+    }
+
+    pub fn px_move(&mut self, x: i32, y: i32) {
+        self.move_to(x, -y);
+    }
+
+    pub fn px_line(&mut self, x: i32, y: i32) {
+        self.line_to(x, -y);
+    }
+
+    pub fn px_quad(&mut self, cx: i32, cy: i32, x: i32, y: i32) {
+        self.quad_to(cx, -cy, x, -y);
+    }
+
+    pub fn px_close(&mut self) {
+        self.close();
+    }
 }
 
 impl Default for Flattener {
@@ -282,11 +309,26 @@ impl Raster {
         if !face.outline(glyph, &mut self.flat) || self.flat.overflowed() {
             return None;
         }
-        let width = place.width;
+        self.fill(place.width, place.height, out);
+        if embolden > 0 {
+            smear(out, place.width, place.height, embolden);
+        }
+        Some(place)
+    }
+
+    /// Accumulates the current flattened lines into an 8-bit coverage
+    /// bitmap of `width` x `height` (row-major); shared by glyphs and the
+    /// AQ06 icon filler. Coverage is |winding area| saturated to 255.
+    pub fn fill(&mut self, width: usize, height: usize, out: &mut [u8]) {
+        let width = width.min(MAX_EDGE);
+        let height = height.min(MAX_EDGE);
+        if out.len() < width * height {
+            return;
+        }
         let stride = width + 2;
         let mut band_top = 0usize;
-        while band_top < place.height {
-            let rows = BAND.min(place.height - band_top);
+        while band_top < height {
+            let rows = BAND.min(height - band_top);
             for cell in self.acc[..stride * rows].iter_mut() {
                 *cell = 0;
             }
@@ -306,10 +348,6 @@ impl Raster {
             }
             band_top += rows;
         }
-        if embolden > 0 {
-            smear(out, place.width, place.height, embolden);
-        }
-        Some(place)
     }
 }
 
