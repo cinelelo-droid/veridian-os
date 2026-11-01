@@ -1,0 +1,17 @@
+{
+  "argv": [
+    "rustfmt",
+    "--edition",
+    "2024",
+    "--config",
+    "skip_children=true",
+    "--check",
+    "shared/src/boot_info.rs",
+    "kernel/tests/r01a-host/src/sec01_boot_info.rs"
+  ],
+  "exit": 0,
+  "source_sha256": {
+    "shared/src/boot_info.rs": "5431a7fbfe369a3ab2951a3475fd1afeef55f40ac16a6f94934f0f08ed4ff1ec",
+    "kernel/tests/r01a-host/src/sec01_boot_info.rs": "4fdf9663653c30f0666f8d842854d0ac28a408325df4cf9b0946bded53c1bb9d"
+  }
+}

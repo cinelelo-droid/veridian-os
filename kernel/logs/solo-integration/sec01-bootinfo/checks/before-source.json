@@ -1,0 +1,12 @@
+{
+  "head": "6e4619a86df030f595506ae7a240e898e5806dd9",
+  "source_sha256": {
+    "bootloader/src/main.rs": "123457fc3d1cae510155e4f656a619eaeb01249ae116cd05b70811eade8bc022",
+    "shared/src/boot_info.rs": "166e70e487441f08dfac536d0a208a8cfbee235fc924033ad00fcfbbc03419e0"
+  },
+  "recorded": "2026-11-01T06:20:59.154441+00:00",
+  "dirty": true,
+  "scope": "Production source unchanged at the listed HEAD; one new structural regression test and its registration are uncommitted. No invalid BootInfo reference is executed.",
+  "test_sha256": "084288aa8563526ceb46351afaaefacd234857132ddf646879e7f62960d99528",
+  "registry_sha256": "1bf14cfe0405717d0d1bf5fc2ae8fad46942e5513ecd496b33899bce5c643c57"
+}

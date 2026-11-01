@@ -142,14 +142,25 @@ e campanha de regressão executada no commit integrado.
 **Fecho:** mecanismos de autoridade/ownership demonstrados, testes de recusa e
 falha relevantes e revisão das consequências de concorrência e recuperação.
 
-**Execução F-BH2-7 iniciada em 01/11/2026:** a frente
-`fix/sec01-bootinfo-initialization`, baseada em `6e4619a86`, trata a inicialização
-no produtor de `BootInfo` em solo. A correção usa armazenamento `MaybeUninit`
-e um valor tipado completo antes da primeira referência a `BootInfo`; conserva
-o layout do handoff. A regressão anterior e os testes dirigidos estão descritos
-em [SEC-01 BootInfo](docs/baselines/SEC-01-BOOTINFO.md). A campanha integrada
-está por executar; o achado permanece por integrar e não fecha os restantes
-itens SEC-01 nem a disposição Wave 1.
+**Progresso F-BH2-7 em 01/11/2026:** a frente
+`fix/sec01-bootinfo-initialization`, baseada em `6e4619a86`, corrigiu e validou
+o produtor de `BootInfo` de solo no commit
+`ec7b858d8cda73f327f56afada80c4c19be53476`. O armazenamento é tratado como
+`MaybeUninit` até receber um valor tipado completo, antes da primeira referência
+a `BootInfo`. Os campos, discriminantes e layout do handoff permanecem iguais.
+
+A regressão estrutural falhou antes da correção; seis testes novos passaram,
+incluindo memória suja e canários. A campanha passou 950 testes host, 19 de
+documentação, 271/453 de componentes, seis builds de kernel, bootloader/init e
+três arranques TCG smp1 A3. As exclusões anteriores foram conservadas. Só o
+executável UEFI mudou na imagem; kernel, init e initramfs mantiveram os bytes.
+Os comandos, fontes, falha anterior e resultados estão em
+[SEC-01 BootInfo](docs/baselines/SEC-01-BOOTINFO.md) e no
+[manifesto de evidências](kernel/logs/solo-integration/sec01-bootinfo/manifest.json).
+
+**Estado: por integrar.** A aceitação em `solo-integration` e a adaptação às
+outras linhas continuam pendentes. Não se fecha a disposição Wave 1 nem os
+restantes itens SEC-01/RUN-01; esta campanha não demonstra KVM/hardware.
 
 ## 3. P1 — Integração e restantes correções por concluir
 

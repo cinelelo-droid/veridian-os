@@ -1,0 +1,16 @@
+size=6712 align=8
+magic=0
+memory_map=8
+framebuffer=6160
+kernel_phys_start=6200
+kernel_virt_start=6208
+kernel_size=6216
+rsdp_address=6224
+kernel_stack_top=6240
+kernel_stack_size=6248
+initrd_start=6256
+initrd_size=6272
+initramfs_start=6288
+initramfs_size=6304
+reserved_count=6320
+reserved_ranges=6328

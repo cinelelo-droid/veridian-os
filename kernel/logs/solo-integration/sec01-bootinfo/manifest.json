@@ -1,0 +1,414 @@
+{
+  "verdict": "PASS",
+  "finding": "F-BH2-7",
+  "starting_base": "6e4619a86df030f595506ae7a240e898e5806dd9",
+  "tested_head": "ec7b858d8cda73f327f56afada80c4c19be53476",
+  "scope": "Typed BootInfo producer initialization on solo, unchanged handoff layout; no other SEC-01/RUN-01 closure or hardware claim.",
+  "disposition": "Corrected and validated in fix/sec01-bootinfo-initialization; integration and other branch dispositions pending.",
+  "source_pins": 1473,
+  "host": [
+    {
+      "passed": 950,
+      "failed": 0,
+      "ignored": 19
+    },
+    {
+      "passed": 0,
+      "failed": 0,
+      "ignored": 1
+    },
+    {
+      "passed": 19,
+      "failed": 0,
+      "ignored": 0
+    }
+  ],
+  "component_host": [
+    {
+      "passed": 271,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "passed": 453,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "passed": 0,
+      "failed": 0,
+      "ignored": 0
+    }
+  ],
+  "kernel_release_profiles": [
+    "default",
+    "component-lifecycle",
+    "storage-d1",
+    "migration",
+    "linearizable",
+    "tlb-ack"
+  ],
+  "native_cycles": 3,
+  "image_members_changed": [
+    "EFI/BOOT/BOOTX64.EFI"
+  ],
+  "structural_regression": {
+    "before_passed": 0,
+    "before_failed": 1,
+    "after_passed": 6,
+    "invalid_reference_executed": false
+  },
+  "collector_sha256": "a11bcbdd66dba1d61b7578977cdf480a82612d786b2e0978df2c690a73bfc6d8",
+  "artifacts": {
+    "kernel/logs/solo-integration/sec01-bootinfo/receipt.json": {
+      "bytes": 241974,
+      "sha256": "de09e78185a925c1bee3d72d4ef39887f678ef6836bdca913d8310e21a146a56",
+      "gzip": false,
+      "source_bytes": 241974,
+      "source_sha256": "de09e78185a925c1bee3d72d4ef39887f678ef6836bdca913d8310e21a146a56"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/rustc-version.log.gz": {
+      "bytes": 177,
+      "sha256": "44daeacc61ec7ea4860d339ad600eaf131ba231140c6c77bcb31b31ecf7911c4",
+      "gzip": true,
+      "source_bytes": 214,
+      "source_sha256": "61663754b5ed916b4d1e642b188f84803e92d6d0a8672b64d0daaa91ac293a5a"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/baseline-verifier.log.gz": {
+      "bytes": 54,
+      "sha256": "0c451f21dba6f569a43dcde0db6eb678bb272b764bc466fa837b19d0bb0b1e13",
+      "gzip": true,
+      "source_bytes": 106,
+      "source_sha256": "322e9bec5d6bbde47d6476008f309469c1e42048ed96320a3bae52af8811e27a"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/host.log.gz": {
+      "bytes": 33979,
+      "sha256": "a0187f711090a1206d877b2fbc1aab16c7339a2db771cfd70e2cf6bc3c3e7ef9",
+      "gzip": true,
+      "source_bytes": 206826,
+      "source_sha256": "1c13c3c3b79ba6b2ceadabd0b75d1401bd0899946078c5b57230f1c1d33f28fd"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/component-host.log.gz": {
+      "bytes": 10967,
+      "sha256": "c0aa6ec7c578cadab7b0a3dd7fbc1bb7ae928c301622795619e8758667fe8ce7",
+      "gzip": true,
+      "source_bytes": 62694,
+      "source_sha256": "3eb4f02208e3c86832c92c0b87c10fdda3b8d39055e132ebb7e169465d999551"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/ignored-inventory.log.gz": {
+      "bytes": 4659,
+      "sha256": "4d00d15b0784721ffca7a4370cf29e3eb010c0619188d0991af323b494fefdf9",
+      "gzip": true,
+      "source_bytes": 28843,
+      "source_sha256": "717c3bd81a2d89eeebec456b301d229d775dc8a7143a98d514699ce6fdc37d73"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/verifier-r02b-ilc.log.gz": {
+      "bytes": 228,
+      "sha256": "f26e556074870a61708521c052273b33db12f47974120ba9df9966d85e938520",
+      "gzip": true,
+      "source_bytes": 622,
+      "source_sha256": "db0a2c6f84a715ddb0f5122d588d2080af42b728d5a9893b6690d6bdd51d9de0"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/verifier-r02bi3af.log.gz": {
+      "bytes": 183,
+      "sha256": "d3fcf96bcc8e9bff4f3efe5f59fac47fa55804e1e2f35b23a405a9456ca9dc1e",
+      "gzip": true,
+      "source_bytes": 316,
+      "source_sha256": "f7cf06def847e8095018e750ab31422a365985f34ec1a9844b62fad619e4c3c8"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/verifier-r02bi3ar2.log.gz": {
+      "bytes": 285,
+      "sha256": "08f11189602d778b0f2fb7d8b8e4ec62ddfee6b7dc600b82453e0124641d1502",
+      "gzip": true,
+      "source_bytes": 533,
+      "source_sha256": "b204f3a21517e9419b0a76c0212cc4ff6d3a63c72a6cf518d6d07a2fd033563a"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/build-default.log.gz": {
+      "bytes": 24074,
+      "sha256": "e8bcd21a86dce0a68a900f7e9f7b19bb3eb9abf0744897566df1425abee4eda5",
+      "gzip": true,
+      "source_bytes": 139387,
+      "source_sha256": "96dd8ba6675606fc16243e0147083e539d73a21f9d4d1ca4545f16e923f5a14e"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/build-component-lifecycle.log.gz": {
+      "bytes": 36398,
+      "sha256": "88b6ec17c2ac12d1da503f6fdd9a1640fef20c755c089b347b46182c8dc68ad5",
+      "gzip": true,
+      "source_bytes": 231810,
+      "source_sha256": "218935426d12526d8715d3a49114128edf645253a4bd4347068868a2549305f2"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/build-storage-d1.log.gz": {
+      "bytes": 60515,
+      "sha256": "3b53990b9fddb6c1a82f2b67fb70daecba43bb91cc6edc3bd51c399f553f5cce",
+      "gzip": true,
+      "source_bytes": 370250,
+      "source_sha256": "60343a88b31ddccf0ee64bcb460b127830f47f8057e01944a3d47df914f73ec6"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/build-migration.log.gz": {
+      "bytes": 23846,
+      "sha256": "4ad7965950fb13994ab8d6258ced32b6e10b987626ee5294faa69e3a4b81623b",
+      "gzip": true,
+      "source_bytes": 138626,
+      "source_sha256": "6e679e4da61eae48fb8e343d518323609eb6cb618cefe9902c37238eb90a8108"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/build-linearizable.log.gz": {
+      "bytes": 23023,
+      "sha256": "e1a803ece5874539dcda848574a40647c65817bf491b07547883aeb98e4583ab",
+      "gzip": true,
+      "source_bytes": 128956,
+      "source_sha256": "66079fc0e377f533b2fdcd659557c594bbb1ee307fdeab79215e221911f14c4b"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/build-tlb-ack.log.gz": {
+      "bytes": 23769,
+      "sha256": "f0fe5e58cb9dd525e18431af11ee71967760b32de8461b92b818d0bc65d3050f",
+      "gzip": true,
+      "source_bytes": 138372,
+      "source_sha256": "970a34c2f6fa6b7189a541af8ee60eaec9db36b129831172943f0bc4a2bfdd98"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/build-bootloader.log.gz": {
+      "bytes": 677,
+      "sha256": "a3aece1c97b68934cf70a60ab2bee2fc24b9723d3ec450e65522112aa4c16a09",
+      "gzip": true,
+      "source_bytes": 2503,
+      "source_sha256": "55f445d1446590558ca32e7b6ed36db72687be4f29c7dc2b70783279e6b19ff1"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/build-init.log.gz": {
+      "bytes": 1695,
+      "sha256": "0547e652d6d6d5514616b0b320c122338c5043c94eddebbc7d26bfd5f0c8715b",
+      "gzip": true,
+      "source_bytes": 5989,
+      "source_sha256": "b50061171167b2b92350b136608a004c4ad32b9b9285e7357f860ee8c4a778f7"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/objcopy-lifecycle.log.gz": {
+      "bytes": 20,
+      "sha256": "f61f27bd17de546264aa58f40f3aafaac7021e0ef69c17f6b1b4cd7664a037ec",
+      "gzip": true,
+      "source_bytes": 0,
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/logs/qemu-version.log.gz": {
+      "bytes": 140,
+      "sha256": "b4fcb24e36fbb2885d7715a7a58bacce4a80f79ca15646ef49251ced96927bfe",
+      "gzip": true,
+      "source_bytes": 134,
+      "source_sha256": "d5e1ae8dd845009e27fe1cab4612650fd6a774c76bff3d06e929069de043f7f5"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/elf/default.elf.gz": {
+      "bytes": 140407,
+      "sha256": "9e744488bea34bd6f13492430f5e031c18992d0d01d34b8b869cbfeb17059c0e",
+      "gzip": true,
+      "source_bytes": 6295832,
+      "source_sha256": "e348d7e158e4c2f304d0a2033b9f2150688705edb09fbc0cd4f5d4fc0168a1c1"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/elf/component-lifecycle.elf.gz": {
+      "bytes": 201364,
+      "sha256": "729b118f8d70a8b0672905c4051f9fe20a8a663017677c0741cc08c75f6c9b07",
+      "gzip": true,
+      "source_bytes": 6434104,
+      "source_sha256": "be7498406fed99ae62464056d15e9f9c9a415273593b5345550ed6eb348c2a5d"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/elf/storage-d1.elf.gz": {
+      "bytes": 182795,
+      "sha256": "9cd2056707a8d4d126b474df1da2f7e7673a015c3201a3d564dbd2116f50ff70",
+      "gzip": true,
+      "source_bytes": 6404248,
+      "source_sha256": "0fe154d1f55d53b5f1a1ed45bc6339e998199eef99eeea3420521fecc5d25d07"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/elf/migration.elf.gz": {
+      "bytes": 144627,
+      "sha256": "01df84a84d465e00cb9ebb569a4403bf140e7b4c464aae68e7b922284ce40a46",
+      "gzip": true,
+      "source_bytes": 6314392,
+      "source_sha256": "37752fc366b7118b7aa4565ad76adb163163643d4d9fe8347417a876a15ca14a"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/elf/linearizable.elf.gz": {
+      "bytes": 201742,
+      "sha256": "562605d5094f91c120790cabb0e52f3ab2aa59cda281dbf7cc0ac68ec58bb0d6",
+      "gzip": true,
+      "source_bytes": 6450888,
+      "source_sha256": "12fbf562b9772d6ed92bb700a1f3511ac1f38c58ec16d008cbb315d6018164cf"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/elf/tlb-ack.elf.gz": {
+      "bytes": 143161,
+      "sha256": "1a1059825fc243a45192ed5aa8df7ccc3d6498fb604ad85e0ba9e0870964f84d",
+      "gzip": true,
+      "source_bytes": 6305464,
+      "source_sha256": "3370cf11b68e0585079daf7e00bb54d8ab2dd2a45ee8ff5f91ae6d18b9565cfe"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/image/EFI/BOOT/BOOTX64.EFI.gz": {
+      "bytes": 16788,
+      "sha256": "94d27621249856a83e52b8707f87f3c1ea7b043fd0f85e302d2197f920fa1b10",
+      "gzip": true,
+      "source_bytes": 38912,
+      "source_sha256": "0e21978d0f1a3d8c6ca5a1674b5843810896f910b2952ace555eb582d59eeaf6"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/image/EFI/veridian/init.elf.gz": {
+      "bytes": 98835,
+      "sha256": "319451688ed41077c0063d84a3d8e2bea34b2e2b877d451f27b1b2d75ce4b3d3",
+      "gzip": true,
+      "source_bytes": 272584,
+      "source_sha256": "a3281febfa0d94439d123127234583194b154b2abdbf0ad495b2b99915ce4ab8"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/image/EFI/veridian/initramfs.tar.gz": {
+      "bytes": 1289,
+      "sha256": "528bcdcb2169045a10ed42aed51aef7d80ba5e4b6e1af056d740df916834d444",
+      "gzip": true,
+      "source_bytes": 20480,
+      "source_sha256": "631d75bb13ccbab56c21c1571b0da1afd6fee1ad647aa8ad0fe668642d422380"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/image/EFI/veridian/kernel.bin.gz": {
+      "bytes": 191104,
+      "sha256": "01431bac7c80292ab207931df3a2cd17a1b5b7bfef5e2e07ef382c9cdfd3a464",
+      "gzip": true,
+      "source_bytes": 6379588,
+      "source_sha256": "89a538384a185ec240b8cf07d5b0304cb38446ea1731c9962e3a8dc761d2af01"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/tcg-1/serial.log.gz": {
+      "bytes": 2989,
+      "sha256": "55582fe45fcae358f0704bd24fdf03d31470e103acc2c36584693294de7d69a5",
+      "gzip": true,
+      "source_bytes": 8016,
+      "source_sha256": "25036a2baac1fb769b7c9190599acdebfa68a2123153c52f39d2bf5321a1059b"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/tcg-1/qemu.log.gz": {
+      "bytes": 88,
+      "sha256": "6deef398dcf681c7e09efd115cfa767cfe72fb101e866a080519bb7f2e30bbd3",
+      "gzip": true,
+      "source_bytes": 68,
+      "source_sha256": "12edd35ee4d35a7497ac5d73af9a4fe0012f486b02ff3dbf073b49e088612c79"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/tcg-2/serial.log.gz": {
+      "bytes": 2990,
+      "sha256": "a22106505710c5d58ded5856ef5a7a299504104fd72a30d391f58e87273fe092",
+      "gzip": true,
+      "source_bytes": 8016,
+      "source_sha256": "c9e6a0a8d727e3dbd7d9f530dcaa6d5b70ccfb41f5f377ef943b1ac86fa42580"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/tcg-2/qemu.log.gz": {
+      "bytes": 88,
+      "sha256": "6deef398dcf681c7e09efd115cfa767cfe72fb101e866a080519bb7f2e30bbd3",
+      "gzip": true,
+      "source_bytes": 68,
+      "source_sha256": "12edd35ee4d35a7497ac5d73af9a4fe0012f486b02ff3dbf073b49e088612c79"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/tcg-3/serial.log.gz": {
+      "bytes": 2988,
+      "sha256": "ea1ab1ba2ffe9329bc275a000386cfdbc15f7ef530556f2ad68dd69b7d810e44",
+      "gzip": true,
+      "source_bytes": 8016,
+      "source_sha256": "0c20b46b1f5e53ab7229cd2ed9e996866559cc023b46fd861108b61b4e729220"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/tcg-3/qemu.log.gz": {
+      "bytes": 88,
+      "sha256": "6deef398dcf681c7e09efd115cfa767cfe72fb101e866a080519bb7f2e30bbd3",
+      "gzip": true,
+      "source_bytes": 68,
+      "source_sha256": "12edd35ee4d35a7497ac5d73af9a4fe0012f486b02ff3dbf073b49e088612c79"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/before-source.json": {
+      "bytes": 698,
+      "sha256": "4b98cf6fd9e5425debce15334ff308bf7f1d233d68583ff39603e58cd6a15f11",
+      "gzip": false,
+      "source_bytes": 698,
+      "source_sha256": "4b98cf6fd9e5425debce15334ff308bf7f1d233d68583ff39603e58cd6a15f11"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/before-command.json": {
+      "bytes": 854,
+      "sha256": "6946a022387873a3846cddacb420dc5ece7f05bf15d45e01ea76e7260a964264",
+      "gzip": false,
+      "source_bytes": 854,
+      "source_sha256": "6946a022387873a3846cddacb420dc5ece7f05bf15d45e01ea76e7260a964264"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/regression-before.rs": {
+      "bytes": 997,
+      "sha256": "084288aa8563526ceb46351afaaefacd234857132ddf646879e7f62960d99528",
+      "gzip": false,
+      "source_bytes": 997,
+      "source_sha256": "084288aa8563526ceb46351afaaefacd234857132ddf646879e7f62960d99528"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/registry-before.diff": {
+      "bytes": 311,
+      "sha256": "fb3ef85e4463bc45b4afcc77ac6cb00de3d18a6cb3272598db1fcdb5a752ae93",
+      "gzip": false,
+      "source_bytes": 311,
+      "source_sha256": "fb3ef85e4463bc45b4afcc77ac6cb00de3d18a6cb3272598db1fcdb5a752ae93"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/layout.rs": {
+      "bytes": 1284,
+      "sha256": "b6fba9ad8f4dec9ba31db5091d01f61a32f41bf444cdf01f75bdcbe14fe75649",
+      "gzip": false,
+      "source_bytes": 1284,
+      "source_sha256": "b6fba9ad8f4dec9ba31db5091d01f61a32f41bf444cdf01f75bdcbe14fe75649"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/layout-before.txt": {
+      "bytes": 299,
+      "sha256": "5e8afb4a94b0848cfcd17be0ad951cd95f08b8dfe03a61077b26c88ba2344bbc",
+      "gzip": false,
+      "source_bytes": 299,
+      "source_sha256": "5e8afb4a94b0848cfcd17be0ad951cd95f08b8dfe03a61077b26c88ba2344bbc"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/layout-after.txt": {
+      "bytes": 299,
+      "sha256": "5e8afb4a94b0848cfcd17be0ad951cd95f08b8dfe03a61077b26c88ba2344bbc",
+      "gzip": false,
+      "source_bytes": 299,
+      "source_sha256": "5e8afb4a94b0848cfcd17be0ad951cd95f08b8dfe03a61077b26c88ba2344bbc"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/layout-receipt.json": {
+      "bytes": 323,
+      "sha256": "a5b1e49a7eab8d592d3dc7e27eb2a5b2e6cf8870041e66a9ff2e0e70a1fc32bc",
+      "gzip": false,
+      "source_bytes": 323,
+      "source_sha256": "a5b1e49a7eab8d592d3dc7e27eb2a5b2e6cf8870041e66a9ff2e0e70a1fc32bc"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/existing-work.json": {
+      "bytes": 97785,
+      "sha256": "d9d8a387df4a8c0e55cb11fc4b52ad40300d1a3d55ddb848b3db44dbc544ba42",
+      "gzip": false,
+      "source_bytes": 97785,
+      "source_sha256": "d9d8a387df4a8c0e55cb11fc4b52ad40300d1a3d55ddb848b3db44dbc544ba42"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/existing-work-refresh.json": {
+      "bytes": 84,
+      "sha256": "58a33f92cd914450cbc0d705c0233dbd5e4dcbd39f64d63ba56ffb3a2e17d269",
+      "gzip": false,
+      "source_bytes": 84,
+      "source_sha256": "58a33f92cd914450cbc0d705c0233dbd5e4dcbd39f64d63ba56ffb3a2e17d269"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/format-receipt.json": {
+      "bytes": 462,
+      "sha256": "1d6c2e291504dcc59a9d1ba9a50e83effe08999d355f4a71cfedaddd416c6708",
+      "gzip": false,
+      "source_bytes": 462,
+      "source_sha256": "1d6c2e291504dcc59a9d1ba9a50e83effe08999d355f4a71cfedaddd416c6708"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/format-final.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip": false,
+      "source_bytes": 0,
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/before.log.gz": {
+      "bytes": 4540,
+      "sha256": "af999247b7a0d37e46f4f730eec1936427a1d8e536e93b179f3e3722402b0e47",
+      "gzip": true,
+      "source_bytes": 28930,
+      "source_sha256": "0777529b72c5886a66e2ead5dd104925d3cf9f00928e64d7afc54391324566e8"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/after-targeted.log.gz": {
+      "bytes": 4396,
+      "sha256": "7b2a4295cc7d05edd20ec43d1b72f7240e67968ad225bc4c9e6ceeab2700371d",
+      "gzip": true,
+      "source_bytes": 27743,
+      "source_sha256": "fad2331ef6dd4352262c108891dad94f7ebc019d0ad2bb3b71fbfcb455c8aaef"
+    },
+    "kernel/logs/solo-integration/sec01-bootinfo/checks/correction.diff.gz": {
+      "bytes": 3158,
+      "sha256": "992c941ab35f233f4ef4d10157d0963f02dcb0e4489000487c0e42c08e3a4d84",
+      "gzip": true,
+      "source_bytes": 9678,
+      "source_sha256": "989c343819d01805334c231e18151ad199488a0ca851615832db9026b7e10c67"
+    }
+  }
+}

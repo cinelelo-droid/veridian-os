@@ -1,0 +1,7 @@
+{
+  "before_sha256": "5e8afb4a94b0848cfcd17be0ad951cd95f08b8dfe03a61077b26c88ba2344bbc",
+  "after_sha256": "5e8afb4a94b0848cfcd17be0ad951cd95f08b8dfe03a61077b26c88ba2344bbc",
+  "equal": true,
+  "host": "x86_64",
+  "scope": "Pinned-toolchain size, alignment and fifteen field offsets; not a byte serialization guarantee."
+}
