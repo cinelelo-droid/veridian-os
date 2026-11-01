@@ -65,6 +65,23 @@ pub fn init(boot_info: &'static BootInfo) {
     // (first 4 GiB mapped by bootloader)
     {
         let mut pmm = pmm::PMM.lock();
+        unsafe extern "C" {
+            static __kernel_end: u8;
+        }
+        assert_eq!(boot_info.kernel_virt_start, veridian_shared::kernel_memory::KERNEL_VIRT_BASE);
+        let linked_size = (&raw const __kernel_end as u64)
+            .checked_sub(boot_info.kernel_virt_start)
+            .expect("[MM] Invalid linked kernel extent");
+        let explicit = boot_info.reserved_ranges
+            .get(..boot_info.reserved_count as usize)
+            .expect("[MM] Invalid reservation count");
+        let kernel_range = veridian_shared::kernel_memory::kernel_reservation(
+            boot_info.kernel_phys_start, boot_info.kernel_size, linked_size, explicit,
+        ).expect("[MM] Kernel memory ownership missing — refusing PMM initialization");
+        crate::serial_println!(
+            "[MM] Kernel memory owned: {:#x}..{:#x} linked={} file={}",
+            kernel_range.0, kernel_range.1, linked_size, boot_info.kernel_size
+        );
         // S7a: reserve EVERY bootloader allocation — explicit BootInfo
         // reserved ranges (boot PTs, BootInfo frame, exit-map buffer, stack,
         // initrd, initramfs) plus the stack/initrd/initramfs fields. The PMM
@@ -73,7 +90,8 @@ pub fn init(boot_info: &'static BootInfo) {
         let stack_top = boot_info.kernel_stack_top;
         let stack_size = boot_info.kernel_stack_size;
         let mut reserved: [(u64, u64); 32] = [(0, 0); 32];
-        let mut rc = 0usize;
+        reserved[0] = kernel_range;
+        let mut rc = 1usize;
         let stack_base = stack_top.saturating_sub(stack_size);
         reserved[rc] = (stack_base, stack_top);
         rc += 1;
@@ -101,7 +119,7 @@ pub fn init(boot_info: &'static BootInfo) {
         pmm.init_with_reservations(&boot_info.memory_map, &reserved[..rc]);
         match pmm.verify_reservations(&reserved[..rc]) {
             Ok(()) => crate::serial_println!("[PMM] reservation self-test passed ({} ranges)", rc),
-            Err(reason) => crate::serial_println!("[PMM] RESERVATION SELF-TEST FAILED: {}", reason),
+            Err(reason) => panic!("[PMM] RESERVATION SELF-TEST FAILED: {}", reason),
         }
         crate::kprintln!(
             "[KERN] PMM: {} frames available ({} MiB usable)",
@@ -188,6 +206,28 @@ pub fn init(boot_info: &'static BootInfo) {
     // From now on, free block metadata is accessed via DIRECT_MAP_OFFSET
     // instead of identity mapping.
     pmm::set_direct_map_ready();
+
+    // Verify the live CR3 translation for every dedicated kernel leaf, its
+    // last byte, and the first byte beyond the owned window. Generic physical
+    // aliases elsewhere in the boot tables are outside this window contract.
+    {
+        use veridian_shared::kernel_memory::{KERNEL_ALIGNMENT, KERNEL_WINDOW_SIZE};
+        let vmm = vmm::VMM.lock();
+        for offset in (0..KERNEL_WINDOW_SIZE).step_by(KERNEL_ALIGNMENT as usize) {
+            for byte in [offset, offset + KERNEL_ALIGNMENT - 1] {
+                assert_eq!(
+                    vmm.translate(address::VirtAddr::new(boot_info.kernel_virt_start + byte))
+                        .map(|phys| phys.as_u64()),
+                    Some(boot_info.kernel_phys_start + byte),
+                    "[MM] Kernel translation leaves its owned physical window"
+                );
+            }
+        }
+        assert!(vmm.translate(address::VirtAddr::new(
+            boot_info.kernel_virt_start + KERNEL_WINDOW_SIZE
+        )).is_none(), "[MM] Kernel mapping exceeds its owned window");
+        crate::serial_println!("[MM] Kernel mapping verified: 32 leaves; owned bounds passed");
+    }
 
     // Step 5: Print PMM statistics
     {

@@ -18,9 +18,12 @@ use uefi::proto::media::fs::SimpleFileSystem;
 use uefi::table::cfg;
 use uefi::{CStr16, Identify};
 use veridian_shared::boot_info::*;
+use veridian_shared::kernel_memory::{self, ClaimRequest};
 
 mod paging;
 mod file_load;
+
+const _: () = assert!(file_load::MAX_KERNEL_BYTES as u64 <= kernel_memory::KERNEL_WINDOW_SIZE);
 
 /// Path to the kernel binary on the EFI System Partition.
 const KERNEL_PATH: &CStr16 = uefi::cstr16!("\\EFI\\veridian\\kernel.bin");
@@ -31,11 +34,8 @@ const INITRD_PATH: &CStr16 = uefi::cstr16!("\\EFI\\veridian\\init.elf");
 /// Path to the initramfs tar archive on the EFI System Partition.
 const INITRAMFS_PATH: &CStr16 = uefi::cstr16!("\\EFI\\veridian\\initramfs.tar");
 
-/// Where to load the kernel in physical memory (2 MiB, page-aligned).
-const KERNEL_PHYS_LOAD: u64 = 0x200000;
-
 /// Virtual address for the Higher Half kernel mapping.
-const KERNEL_VIRT_BASE: u64 = 0xFFFF_FFFF_8000_0000;
+const KERNEL_VIRT_BASE: u64 = kernel_memory::KERNEL_VIRT_BASE;
 
 const KERNEL_STACK_SIZE: u64 = 1024 * 1024;
 
@@ -55,6 +55,7 @@ impl PendingReservedSink {
                     return;
                 }
             }
+            panic!("[BOOT] pending reservation capacity exceeded — refusing to boot");
         }
     }
 }
@@ -71,12 +72,37 @@ fn main() -> Status {
     let kernel_size = kernel_data.len() as u64;
     log::info!("[BOOT] Kernel loaded: {} bytes", kernel_size);
 
-    // Copy kernel to its physical load address
+    // Claim the complete mapped window, including BSS and alignment headroom,
+    // before copying. The linker rejects images that outgrow this contract.
+    let placement = kernel_memory::claim_kernel_memory(|request| {
+        let (kind, pages) = match request {
+            ClaimRequest::Preferred { base, pages } => (AllocateType::Address(base), pages),
+            ClaimRequest::Below { max_address, pages } => (AllocateType::MaxAddress(max_address), pages),
+        };
+        match boot::allocate_pages(kind, MemoryType::LOADER_DATA, pages) {
+            Ok(address) => Some(address.as_ptr() as u64),
+            Err(error) => {
+                log::warn!("[BOOT] Kernel claim {:?} refused: {:?}", request, error.status());
+                None
+            }
+        }
+    }).expect("[BOOT] Cannot claim complete kernel memory — refusing to boot");
+    let kernel_phys = placement.kernel_start;
+    PendingReservedSink::push(placement.allocation_start, placement.allocation_end);
+    log::info!(
+        "[BOOT] Kernel ownership: {:#x}..{:#x}; mapped {:#x}..{:#x}",
+        placement.allocation_start, placement.allocation_end,
+        kernel_phys, kernel_phys + kernel_memory::KERNEL_WINDOW_SIZE
+    );
+
+    // SAFETY: the successful bulk allocation owns the entire destination,
+    // including the linker-bounded BSS. The source buffer is a separate live
+    // firmware allocation and the bounded file is smaller than the window.
     unsafe {
-        let dest = KERNEL_PHYS_LOAD as *mut u8;
+        let dest = kernel_phys as *mut u8;
         core::ptr::copy_nonoverlapping(kernel_data.as_ptr(), dest, kernel_data.len());
     }
-    log::info!("[BOOT] Kernel placed at phys {:#x}", KERNEL_PHYS_LOAD);
+    log::info!("[BOOT] Kernel placed at phys {:#x}", kernel_phys);
 
     // ── Step 2: Acquire GOP framebuffer ────────────────────────────────
     let framebuffer_info = get_framebuffer_info();
@@ -152,8 +178,7 @@ fn main() -> Status {
 
     // ── Step 5: Set up page tables ─────────────────────────────────────
     log::info!("[BOOT] Setting up page tables...");
-    let pml4_phys =
-        paging::setup_page_tables(KERNEL_PHYS_LOAD, kernel_size, stack_phys, KERNEL_STACK_SIZE);
+    let pml4_phys = paging::setup_page_tables(kernel_phys);
     log::info!("[BOOT] PML4 at {:#x}", pml4_phys);
 
     // ── Step 6: Allocate and prepare BootInfo ──────────────────────────
@@ -201,7 +226,7 @@ fn main() -> Status {
     boot_info.magic = BootInfo::MAGIC;
     boot_info.memory_map = MemoryMap::empty();
     boot_info.framebuffer = framebuffer_info;
-    boot_info.kernel_phys_start = KERNEL_PHYS_LOAD;
+    boot_info.kernel_phys_start = kernel_phys;
     boot_info.kernel_virt_start = KERNEL_VIRT_BASE;
     boot_info.kernel_size = kernel_size;
     boot_info.rsdp_address = rsdp_address;

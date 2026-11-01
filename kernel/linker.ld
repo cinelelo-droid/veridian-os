@@ -61,6 +61,11 @@ SECTIONS
     __kernel_size = __kernel_end - __kernel_start;
     __kernel_phys_end = KERNEL_LMA + __kernel_size;
 
+    /* Must match shared/src/kernel_memory.rs. The raw file omits BSS; the
+     * loader owns this complete window before any kernel byte is written. */
+    ASSERT(__kernel_size <= 64 * 1024 * 1024,
+           "kernel exceeds owned 64 MiB boot window")
+
     /* Discard unnecessary sections */
     /DISCARD/ :
     {

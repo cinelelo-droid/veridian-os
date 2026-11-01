@@ -4,6 +4,7 @@
 //! mapping at 0xFFFFFFFF80000000 for the kernel. Uses 2 MiB huge pages.
 
 use uefi::boot::{self, AllocateType, MemoryType};
+use veridian_shared::kernel_memory::{KERNEL_ALIGNMENT, KERNEL_WINDOW_SIZE, KernelPlacement, KERNEL_PAGES};
 
 const PRESENT: u64 = 1 << 0;
 const WRITABLE: u64 = 1 << 1;
@@ -43,12 +44,10 @@ unsafe fn table_at(phys: u64) -> &'static mut [u64; 512] {
 /// Maps:
 /// - Identity map: first 4 GiB (phys == virt) for bootloader transition
 /// - Higher Half: KERNEL_VIRT_BASE → kernel_phys for kernel code/data
-pub fn setup_page_tables(
-    kernel_phys: u64,
-    kernel_size: u64,
-    _stack_phys: u64,
-    stack_size: u64,
-) -> u64 {
+pub fn setup_page_tables(kernel_phys: u64) -> u64 {
+    KernelPlacement::from_allocation(kernel_phys, KERNEL_PAGES)
+        .expect("[BOOT] Invalid kernel mapping window");
+    assert_eq!(kernel_phys % KERNEL_ALIGNMENT, 0);
     let pml4_phys = alloc_page_table();
     let pml4 = unsafe { table_at(pml4_phys) };
 
@@ -78,16 +77,11 @@ pub fn setup_page_tables(
     let pd_kernel = alloc_page_table();
     pdpt_higher_table[pdpt_idx] = pd_kernel | PRESENT | WRITABLE;
 
-    // Align kernel_phys down to 2 MiB boundary for huge pages
-    let kernel_phys_base = kernel_phys & !(2 * 1024 * 1024 - 1);
-
     let pd_kernel_table = unsafe { table_at(pd_kernel) };
-    // Map enough 2 MiB pages to cover the kernel + extra space
-    let total_size = kernel_size + stack_size + 64 * 1024 * 1024;
-    let num_huge_pages = (total_size + (2 * 1024 * 1024 - 1)) / (2 * 1024 * 1024);
-
-    for i in 0..num_huge_pages.min(512) {
-        let phys_addr = kernel_phys_base + i * 2 * 1024 * 1024;
+    // This dedicated kernel window is completely owned, not file-size slack.
+    let num_huge_pages = KERNEL_WINDOW_SIZE / KERNEL_ALIGNMENT;
+    for i in 0..num_huge_pages {
+        let phys_addr = kernel_phys + i * KERNEL_ALIGNMENT;
         pd_kernel_table[i as usize] = phys_addr | PRESENT | WRITABLE | HUGE_PAGE;
     }
 

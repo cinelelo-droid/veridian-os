@@ -6,6 +6,7 @@
 #![no_std]
 
 pub mod boot_info;
+pub mod kernel_memory;
 pub mod component_abi;
 pub mod g3_contract;
 pub mod syscall_abi;

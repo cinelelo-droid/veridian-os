@@ -5472,3 +5472,6 @@ mod sec01_boot_info;
 
 #[cfg(test)]
 mod boot02_files;
+
+#[cfg(test)]
+mod sec01_kernel_memory;
