@@ -2,6 +2,11 @@
 
 [Guia](README.md) · [PRs](pull-requests.md) · [Trabalho recuperado](recovered-work.md) · [Arquivo](archive/README.md)
 
+Este é o inventário de 31/10/2026, com os SHAs dessa recolha. Para as oito
+entregas cumulativas posteriores desta frente, consultar o
+[handoff de solo de 02/11/2026](solo-handoff.md); o seu destino e as pontas
+foram novamente consultados, sem recontagem global deste catálogo.
+
 ## Integração (4)
 
 | Branch | Commit inventariado | Relação com a integração | PRs |

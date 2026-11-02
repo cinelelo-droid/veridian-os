@@ -36,8 +36,10 @@ backlog atualizado para que o agente seguinte continue a partir de factos.
 
 ## 1. Como usar este ficheiro
 
-Este é o backlog de entrada, verificado documentalmente em **31/10/2026**.
-Regista pendências de integração, correção e validação. Antes de executar uma
+Este backlog parte do levantamento documental de **31/10/2026**, com mapa de
+entrada atualizado em **02/11/2026**. Os progressos abaixo conservam as datas
+e os SHAs das respetivas verificações. Regista pendências de integração,
+correção e validação. Antes de executar uma
 tarefa, confirmar o estado no ramo escolhido, procurar trabalho já existente
 e identificar a evidência que falta. Atualizar este ficheiro quando uma
 pendência for efetivamente concluída ou reclassificada.
@@ -47,11 +49,11 @@ Estados usados: **por integrar**, **aberto na fonte**, **por validar** e
 estar por integrar ou validar noutro. Publicar um commit ou arquivar um ramo
 preserva trabalho; a aceitação funcional exige a evidência correspondente.
 
-### Referências do levantamento
+### Referências atualizadas em 02/11/2026
 
 | Linha | Commit consultado | Papel |
 |---|---|---|
-| `solo-integration` | `83a204d993316b330289aea43f24d5fcf5a89807` | Ramo predefinido e localização deste backlog. |
+| `solo-integration` | `cb528d97a1648ce30521f2f763d418d82de4fc8b` | Ramo predefinido; a cadeia recente abaixo ainda está por integrar. |
 | `integration/native-alpha` | `be9d07cb693ccc5a4baa11d00f6313b115d3d305` | Integração Native Alpha. |
 | `wave1/integration` | `c1c46da607a1bdfb5a3d015860be15412c201089` | Integração Wave 1, ledger de auditorias e trabalho Track U/G. |
 | `wave1-integration` | mesmo commit Wave 1 acima | Nome também utilizado como base de PRs existentes. |
@@ -62,15 +64,27 @@ tarefa e PR. Consultar o [guia dos branches](docs/branches/README.md), a
 [PRs e suas dependências](docs/branches/pull-requests.md) e o
 [trabalho local recuperado](docs/branches/recovered-work.md).
 
+O levantamento inicial consultou solo em `83a204d993`; a tabela acima resulta
+de um novo fetch. A [cadeia cumulativa de solo](docs/branches/solo-handoff.md)
+identifica oito entregas publicadas, os seus SHAs e gates, até
+`docs/sec01-irq11-applicability` em `daa0382653`. Essa ponta contém 29 commits
+além de `solo-integration`; as oito frentes são dependentes entre si. A próxima
+integração deve rever o conjunto e validar o SHA final, sem reaplicar cada
+ponta como se fosse uma alteração independente.
+
 O levantamento encontrou **62 PRs abertos**, **90 ramos classificados como
 pendentes de integração** e **10 referências de trabalho recuperado pendente**
 (nove snapshots de alterações locais e uma versão divergente). São contagens
-datadas: reconfirmá-las antes de repartir trabalho. A recuperação e organização
+datadas de 31/10: reconfirmá-las antes de repartir trabalho. O suplemento de
+02/11 cobre apenas a cadeia de oito entregas, sem recontagem global de PRs
+ou branches. A recuperação e organização
 dos branches já foram executadas; usar o catálogo para localizar o código.
 
 Se o checkout de outro ramo ainda não tiver este ficheiro, consultar a versão
 atual do ramo predefinido: `git show origin/solo-integration:AGENTS.md`, após
 atualizar essa referência remota. Manter o contexto ao trocar de worktree.
+Para trabalho na cadeia cumulativa, conservar também o contexto da sua ponta:
+o AGENTS.md do destino ainda não contém esses progressos por integrar.
 
 ## 2. P0 — Pendências prioritárias
 
@@ -105,6 +119,19 @@ checksums constam de [BASE-01](docs/baselines/BASE-01.md) e do seu
 Os critérios acima continuam abertos até à integração efetiva e validação
 da combinação pretendida. Este recorte não fecha RUN-01, SEC-01 nem a
 integração Native Alpha, e não demonstra shell, VFS E2E, KVM ou hardware.
+
+**Handoff BASE-01 em 02/11/2026:** foram confirmadas as dependências das oito
+entregas recentes e reverificados os seus arquivos nos respetivos SHAs de
+entrega, em checkouts isolados: oito verificadores passaram. Não foram
+reexecutados builds, testes host ou guests. A campanha completa mais recente
+continua a ser a fonte `df5b86e5ce`, descrita no progresso Ring 3 abaixo.
+Os resultados de baselines sucessivas não se somam como testes independentes.
+
+**Estado: por integrar.** O [handoff](docs/branches/solo-handoff.md) e o seu
+[recibo](docs/branches/evidence/solo-handoff/handoff.json) fixam a ordem,
+29 commits, 12 referências consultadas e a matriz da próxima integração.
+Os verificadores históricos devem correr nos SHAs de entrega correspondentes;
+a passagem dos arquivos não substitui os gates da combinação integrada.
 
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
@@ -277,8 +304,10 @@ ABI e validação da integração previstas em BASE-01.
 
 ### INT-01 — Rever e concluir o trabalho já existente
 
-- [ ] Triar os 62 PRs abertos e os 90 ramos pendentes: identificar alterações
+- [ ] Atualizar o inventário de PRs abertos e ramos pendentes a partir do
+  levantamento de 31/10 (62 PRs e 90 ramos nessa data): identificar alterações
   já integradas, commits únicos, dependências entre PRs, conflitos e gates.
+  Incluir o suplemento da cadeia solo, sem o tratar como oito patches isolados.
 - [ ] Rever os nove snapshots abaixo e decidir por integração, adaptação ou
   substituição justificada por implementação já existente.
 - [ ] Conciliar a versão divergente

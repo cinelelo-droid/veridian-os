@@ -2,6 +2,11 @@
 
 Atualizado em **31/10/2026**. O repositório ficou com **199 ramos mantidos** e **1646 ramos históricos preservados em tags anotadas**. Os 62 PRs abertos mantiveram os ramos de origem e de destino.
 
+**Suplemento de 02/11/2026:** o [handoff da cadeia solo](solo-handoff.md)
+mapeia oito entregas cumulativas recentes, com dependências, SHAs e gates.
+As contagens e tabelas do catálogo de 31/10 continuam a ser históricas; o
+suplemento não as apresenta como uma recontagem global atual.
+
 ## Onde encontrar o trabalho
 
 - [Ramos mantidos, por finalidade](active.md).
