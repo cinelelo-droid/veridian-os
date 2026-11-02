@@ -1,0 +1,8 @@
+{
+  "policy": "private-per-campaign-v1",
+  "base": "/workspace/scratch/sec01-irq11-implementation/kernel-targets",
+  "directory": "/workspace/scratch/sec01-irq11-implementation/kernel-targets/baseline-ekfrthyt",
+  "checkout": "/workspace/scratch/sec01-irq11-implementation/tree",
+  "source_sha256": "5fe821ec5f3660086a9d25dbd1b0f80f6360bdd70ffd47d1f7ff295a7fe6e335",
+  "toolchain": "nightly-2026-09-02"
+}

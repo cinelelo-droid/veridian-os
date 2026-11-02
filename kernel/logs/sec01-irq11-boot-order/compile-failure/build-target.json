@@ -1,0 +1,8 @@
+{
+  "policy": "private-per-campaign-v1",
+  "base": "/workspace/scratch/sec01-irq11-implementation/kernel-targets",
+  "directory": "/workspace/scratch/sec01-irq11-implementation/kernel-targets/baseline-zos8alim",
+  "checkout": "/workspace/scratch/sec01-irq11-implementation/tree",
+  "source_sha256": "16c3194fdd92272cde2665d651e26df9b4483cd06718cd4f1ad16d1a594fa4e7",
+  "toolchain": "nightly-2026-09-02"
+}

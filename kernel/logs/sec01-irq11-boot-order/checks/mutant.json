@@ -1,0 +1,15 @@
+{
+  "exit": 101,
+  "argv": [
+    "cargo",
+    "test",
+    "--locked",
+    "--manifest-path",
+    "/workspace/scratch/sec01-irq11-implementation/tree/kernel/tests/irq11-host/Cargo.toml",
+    "--lib"
+  ],
+  "source_sha256": "1f608623e307075a1d9d27652bc2a75388c37f06433500dd202df3b8b55efe42",
+  "mutant_sha256": "7a70b5d6787702226098c33b00f3f5dc59cb49d892b52b06e3c8c85018912112",
+  "source_restored": true,
+  "scope": "Deliberate dropped-guard mutation of the production helper; not an unmodified historical kernel run."
+}

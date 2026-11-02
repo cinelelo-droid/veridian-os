@@ -1,0 +1,528 @@
+{
+  "report": {
+    "source_head": "29687e034ca3b8f630be9f732119004ee36ad935",
+    "observer_head": "4320a6a523aba3212b713c33238eede19df57b1c",
+    "source_pins": 358,
+    "focused_host": 7,
+    "boot_regression": 1,
+    "source_pins_tests": 11,
+    "positive_tcg": 3,
+    "retained_native_failures": 1,
+    "scope": "Production mask helper, BSP LAPIC-registration order and real RTE readback. No full r01a suite, IRQ injection, Ring 3 BIND/ACK, SMP, hardware or integrated-release certification."
+  },
+  "verifier_sha256": "b5d75825947216684ad17d6c729fafc240bfe365ee5bda935c09ca8c2fb177a1",
+  "artifacts": {
+    "after/abi-freeze.log.gz": {
+      "logical": "after/abi-freeze.log",
+      "compressed": true,
+      "sha256": "a553c7ab37db3bd980bab1c5b3daaceb8fcd4827916bd66b170b87d9a2095d10",
+      "bytes": 1484,
+      "source_sha256": "3d969da0887356b9c3da13a930dc84b3b2a98baf97c292be6de8ccdb8317ab80",
+      "source_bytes": 10857
+    },
+    "after/binaries/bootloader.efi.gz": {
+      "logical": "after/binaries/bootloader.efi",
+      "compressed": true,
+      "sha256": "9a7d3809f813d800627dbeb71853cb9722465bebd9b35bdd117e7389a70f6957",
+      "bytes": 24171,
+      "source_sha256": "339ea1ff0de2945f1bce89cc67ae888ef0f19c0128c053ff4bfe4300628a093c",
+      "source_bytes": 52224
+    },
+    "after/binaries/default.elf.gz": {
+      "logical": "after/binaries/default.elf",
+      "compressed": true,
+      "sha256": "ff02a49c76e8453f8ea09fcafa9aac077c6425831e63c932bc84f71692942e39",
+      "bytes": 290418,
+      "source_sha256": "c47aeed31bcb0944f21c20fc3703453c66f5fa7ede998a1eac113380f7f7a787",
+      "source_bytes": 9295544
+    },
+    "after/binaries/logical.elf.gz": {
+      "logical": "after/binaries/logical.elf",
+      "compressed": true,
+      "sha256": "6f7af268109894a2b038f7369c1ecd3cf4e6f9b5940f94f6b9114d1a767e4968",
+      "bytes": 359537,
+      "source_sha256": "4ebb88dd234a55105c361553b35d098da5999f92fd3e4ed405be6f99ae4caa7f",
+      "source_bytes": 9465256
+    },
+    "after/binaries/probe.elf.gz": {
+      "logical": "after/binaries/probe.elf",
+      "compressed": true,
+      "sha256": "76f5bab3f68b6a65d3272632b770a0a07a07dcb55d909bef79c7d46062891755",
+      "bytes": 275497,
+      "source_sha256": "5ad8cbdbf4647d45f831ed89b05e8f561053729948a0f8117b118c022c7b4904",
+      "source_bytes": 9255712
+    },
+    "after/boot-order-host.log.gz": {
+      "logical": "after/boot-order-host.log",
+      "compressed": true,
+      "sha256": "fe05659b6525774c287a4bda17403dfb72d3de82be070070db321d29b34fad65",
+      "bytes": 371,
+      "source_sha256": "0ae6de9182d0122954515311879ca52c6b2a535a30eebf6433cf46ede0bd6213",
+      "source_bytes": 693
+    },
+    "after/build-bootloader.log.gz": {
+      "logical": "after/build-bootloader.log",
+      "compressed": true,
+      "sha256": "6a47793c6ce80539981262f42f36af3e20b47914a4556ca723a5340dd1ca9fcf",
+      "bytes": 2859,
+      "source_sha256": "f0bcb4c4703b9a9a78155d3d7fc3105f5b205bd1b37966ee56c8832b37d7c1e5",
+      "source_bytes": 29657
+    },
+    "after/build-default.log.gz": {
+      "logical": "after/build-default.log",
+      "compressed": true,
+      "sha256": "402075bbcef42e0353c32948abfee538570bd0a22d6ac61da3d6c247d0ebd774",
+      "bytes": 37475,
+      "source_sha256": "68f61801afd3f911043631cbd769ad139159a645858b5a1b1791690337618583",
+      "source_bytes": 222565
+    },
+    "after/build-logical.log.gz": {
+      "logical": "after/build-logical.log",
+      "compressed": true,
+      "sha256": "8c9e44ab111b8137f1499ab4390569b99c98e390e6eb7089e6dd007abfcdcfda",
+      "bytes": 31441,
+      "source_sha256": "92e7073b74a6ee7cf5781ad45c9274197144eb877115e63e1f096239e4322e12",
+      "source_bytes": 185064
+    },
+    "after/build-probe.log.gz": {
+      "logical": "after/build-probe.log",
+      "compressed": true,
+      "sha256": "7a0b3aa3c56fa1bb0511bc8324d8a8c2458cffc088891f4c68aa21325369be44",
+      "bytes": 37542,
+      "source_sha256": "e391036fa6d2769a6f97ff4614140f826e7d1b61405925f5178f9fd583ec8028",
+      "source_bytes": 222563
+    },
+    "after/build-target.json": {
+      "logical": "after/build-target.json",
+      "compressed": false,
+      "sha256": "17d209c3f49dde4efb02815e7d30a531a7a92b083c70cf71e13efd7df5a4faf5",
+      "bytes": 405,
+      "source_sha256": "17d209c3f49dde4efb02815e7d30a531a7a92b083c70cf71e13efd7df5a4faf5",
+      "source_bytes": 405
+    },
+    "after/focused-host.log.gz": {
+      "logical": "after/focused-host.log",
+      "compressed": true,
+      "sha256": "c6ebff64654c53ada4f47c20997a5bb34a3750f8045e643dc769ac209bcbcc88",
+      "bytes": 626,
+      "source_sha256": "7acbbfd3191268fd55a621b6f42861f0c911b99d115d7b1dd42bd2da7f3684e4",
+      "source_bytes": 1263
+    },
+    "after/receipt.json": {
+      "logical": "after/receipt.json",
+      "compressed": false,
+      "sha256": "cc7c628912513d43388664da3ec23d9505677efcbd2fcfdfcb647f89aceacc93",
+      "bytes": 51763,
+      "source_sha256": "cc7c628912513d43388664da3ec23d9505677efcbd2fcfdfcb647f89aceacc93",
+      "source_bytes": 51763
+    },
+    "before/abi-freeze.log.gz": {
+      "logical": "before/abi-freeze.log",
+      "compressed": true,
+      "sha256": "d065543e9ce5127162beb564edefe3727b03713e6610bcbf3fcfa875053aea40",
+      "bytes": 253,
+      "source_sha256": "00086cf7e0449ce0ed70b82cea286f748db8b8181a3b2e63324c7b41539cfa41",
+      "source_bytes": 505
+    },
+    "before/binaries/bootloader.efi.gz": {
+      "logical": "before/binaries/bootloader.efi",
+      "compressed": true,
+      "sha256": "ba4bfc15e5ce18ddb84c6110723f3844aee29b4730311a90605e35fa77328ef9",
+      "bytes": 24169,
+      "source_sha256": "165b6d25c989d3cf3fc16abc8d9eb5838af6bab292a5d0526a3cc3169120f621",
+      "source_bytes": 52224
+    },
+    "before/binaries/default.elf.gz": {
+      "logical": "before/binaries/default.elf",
+      "compressed": true,
+      "sha256": "3f79af64a06f2cb0f4d33c60b6c7c5744acb367a85fad726a3197a5b507056af",
+      "bytes": 290323,
+      "source_sha256": "1a86fbeca1fdc487dd66e75b8790c04a4d2ee8efaf79c0edd00985120caff99d",
+      "source_bytes": 9295544
+    },
+    "before/binaries/probe.elf.gz": {
+      "logical": "before/binaries/probe.elf",
+      "compressed": true,
+      "sha256": "fbafd5e0f6597c304eebb1caa128f83981dda739bada9f5b443e5b98aa8528fe",
+      "bytes": 275368,
+      "source_sha256": "6f7064f246855bbd2116a098102f62242b3f7ad1f136f77a78b8c0bd1737650f",
+      "source_bytes": 9255712
+    },
+    "before/build-bootloader.log.gz": {
+      "logical": "before/build-bootloader.log",
+      "compressed": true,
+      "sha256": "f64d0702907e89c5689d27b190a6e2ddcf0b92d9a8b0c692e4ba48e7ffa628a1",
+      "bytes": 2868,
+      "source_sha256": "e3fbcd81bbe3a5fa635b155fc584b4d07bd7c044e7ef4e3a43fb4b2e0857a595",
+      "source_bytes": 29657
+    },
+    "before/build-default.log.gz": {
+      "logical": "before/build-default.log",
+      "compressed": true,
+      "sha256": "23f48385139d1982d727c1a6ddc8f73bf910fe1fa2159afc3a28dd00f7de5b61",
+      "bytes": 37479,
+      "source_sha256": "3f3c77752e7b4a48feb333ed342d8e424d2a5af3283a321ce864f66b4c4b66bc",
+      "source_bytes": 222565
+    },
+    "before/build-probe.log.gz": {
+      "logical": "before/build-probe.log",
+      "compressed": true,
+      "sha256": "51d9ef4b5f94edf32b30dfc5b36103eff164b0ee0a91512702fc311cefb59d95",
+      "bytes": 37543,
+      "source_sha256": "1bf9c58406ceecda76fa2d5df833f9d3b4ad537a1ce4c4a9d17a0433e4e650a4",
+      "source_bytes": 222563
+    },
+    "before/build-target.json": {
+      "logical": "before/build-target.json",
+      "compressed": false,
+      "sha256": "5186110f2479c3877c92fe48337bf59991e04bc8bce43cb397e21c3f3034cfda",
+      "bytes": 405,
+      "source_sha256": "5186110f2479c3877c92fe48337bf59991e04bc8bce43cb397e21c3f3034cfda",
+      "source_bytes": 405
+    },
+    "before/focused-host.log.gz": {
+      "logical": "before/focused-host.log",
+      "compressed": true,
+      "sha256": "cea90b57f3add9aa72f1fc13d5e91fb8d81a590bd600f6a82fdf19427359193f",
+      "bytes": 622,
+      "source_sha256": "48a34b82908991cbf235594d1118872e5ac5080b24d3d636a66c5542ac900610",
+      "source_bytes": 1263
+    },
+    "before/receipt.json": {
+      "logical": "before/receipt.json",
+      "compressed": false,
+      "sha256": "bca3bfef70e0576dbc6e8a703d43f7486f989e45b551c89b702ce33d2e80a6c3",
+      "bytes": 48310,
+      "source_sha256": "bca3bfef70e0576dbc6e8a703d43f7486f989e45b551c89b702ce33d2e80a6c3",
+      "source_bytes": 48310
+    },
+    "build_inputs.py": {
+      "logical": "build_inputs.py",
+      "compressed": false,
+      "sha256": "8a8eb39a07f1c71f73a3d2381f4efe4f9f10a216d82e798e37e1f995f6ead0f8",
+      "bytes": 8788,
+      "source_sha256": "8a8eb39a07f1c71f73a3d2381f4efe4f9f10a216d82e798e37e1f995f6ead0f8",
+      "source_bytes": 8788
+    },
+    "checks/baseline-host.log.gz": {
+      "logical": "checks/baseline-host.log",
+      "compressed": true,
+      "sha256": "4eae2c2fe2d97e3da6be84fc3c6d6ebdefea3f7ab9d24c0d2043f100c5ea6fbd",
+      "bytes": 32932,
+      "source_sha256": "0d5b21632f0a975ab85ed56e83772779deb93cfb9afa7cde8f5e56d9619155eb",
+      "source_bytes": 426810
+    },
+    "checks/before-mm.rs": {
+      "logical": "checks/before-mm.rs",
+      "compressed": false,
+      "sha256": "d2dfac2144cb84d026faca6e0cd9dd4f913a5489a644d64aac0780f7ecbde563",
+      "bytes": 22933,
+      "source_sha256": "d2dfac2144cb84d026faca6e0cd9dd4f913a5489a644d64aac0780f7ecbde563",
+      "source_bytes": 22933
+    },
+    "checks/boot-order-before.log.gz": {
+      "logical": "checks/boot-order-before.log",
+      "compressed": true,
+      "sha256": "c824ae94fd3b462f2a796a08b08d7b862ee103323bb2d0043423978e60b87732",
+      "bytes": 535,
+      "source_sha256": "36b0066591ad9c0b1651aa2ef8897f21177145381bd7c1a61ae9f323fe8c639a",
+      "source_bytes": 1044
+    },
+    "checks/cache-reclamation.json": {
+      "logical": "checks/cache-reclamation.json",
+      "compressed": false,
+      "sha256": "1ab7e5a8adcca7e429010353203f13b4ecdf70a7874492e5fab2f5ae6460236f",
+      "bytes": 490,
+      "source_sha256": "1ab7e5a8adcca7e429010353203f13b4ecdf70a7874492e5fab2f5ae6460236f",
+      "source_bytes": 490
+    },
+    "checks/mutant-irq-mask.rs": {
+      "logical": "checks/mutant-irq-mask.rs",
+      "compressed": false,
+      "sha256": "7a70b5d6787702226098c33b00f3f5dc59cb49d892b52b06e3c8c85018912112",
+      "bytes": 916,
+      "source_sha256": "7a70b5d6787702226098c33b00f3f5dc59cb49d892b52b06e3c8c85018912112",
+      "source_bytes": 916
+    },
+    "checks/mutant.json": {
+      "logical": "checks/mutant.json",
+      "compressed": false,
+      "sha256": "0b67a59cc110f285d2c1f58385280b09faab9a8b92911ca78310416937677237",
+      "bytes": 520,
+      "source_sha256": "0b67a59cc110f285d2c1f58385280b09faab9a8b92911ca78310416937677237",
+      "source_bytes": 520
+    },
+    "checks/mutant.log.gz": {
+      "logical": "checks/mutant.log",
+      "compressed": true,
+      "sha256": "e7c155efee0219aea4cb54b77637113411b7ff860b1546269e382058421114a8",
+      "bytes": 730,
+      "source_sha256": "7953250c8c45ecee941f6eb207ae99c99b60ffdfd897325fed757a888e122ab2",
+      "source_bytes": 1580
+    },
+    "checks/source-pins-after.log.gz": {
+      "logical": "checks/source-pins-after.log",
+      "compressed": true,
+      "sha256": "d9928d755dc09f710f39e8850756b84e560027dcdf31d6b53801bbb89604173c",
+      "bytes": 306,
+      "source_sha256": "0af81e1477ac9027a4d6ecdf506810397c696e4068fa6ca8f5323ad54abfe291",
+      "source_bytes": 720
+    },
+    "checks/source-pins-before.log.gz": {
+      "logical": "checks/source-pins-before.log",
+      "compressed": true,
+      "sha256": "92957e9d17aad011ac08e61513c837aeb5e3a82c1edfdffde43cf0769965c311",
+      "bytes": 754,
+      "source_sha256": "06fc5df73bee9625eb046c7af04a96b1503a0efd42f22a6568b4545fa68cd9ef",
+      "source_bytes": 2602
+    },
+    "checks/source-pins-runner.rs": {
+      "logical": "checks/source-pins-runner.rs",
+      "compressed": false,
+      "sha256": "4364cfc983531d2a2f2642303b2aeb03b084b0b36a62f6adca82961c8ce9ae04",
+      "bytes": 254381,
+      "source_sha256": "4364cfc983531d2a2f2642303b2aeb03b084b0b36a62f6adca82961c8ce9ae04",
+      "source_bytes": 254381
+    },
+    "checks/source-pins.json": {
+      "logical": "checks/source-pins.json",
+      "compressed": false,
+      "sha256": "40fb1e4567bec5c5210972db993da22f1e71a48ba873a26d9cc2616d8777a068",
+      "bytes": 144,
+      "source_sha256": "40fb1e4567bec5c5210972db993da22f1e71a48ba873a26d9cc2616d8777a068",
+      "source_bytes": 144
+    },
+    "compile-failure/abi-freeze.log.gz": {
+      "logical": "compile-failure/abi-freeze.log",
+      "compressed": true,
+      "sha256": "d065543e9ce5127162beb564edefe3727b03713e6610bcbf3fcfa875053aea40",
+      "bytes": 253,
+      "source_sha256": "00086cf7e0449ce0ed70b82cea286f748db8b8181a3b2e63324c7b41539cfa41",
+      "source_bytes": 505
+    },
+    "compile-failure/binaries/default.elf.gz": {
+      "logical": "compile-failure/binaries/default.elf",
+      "compressed": true,
+      "sha256": "3f79af64a06f2cb0f4d33c60b6c7c5744acb367a85fad726a3197a5b507056af",
+      "bytes": 290323,
+      "source_sha256": "1a86fbeca1fdc487dd66e75b8790c04a4d2ee8efaf79c0edd00985120caff99d",
+      "source_bytes": 9295544
+    },
+    "compile-failure/build-default.log.gz": {
+      "logical": "compile-failure/build-default.log",
+      "compressed": true,
+      "sha256": "6c613748d63675af68672ca61567b30c935fe94ea332ec29d4006e6f62c9df0d",
+      "bytes": 37477,
+      "source_sha256": "1c75c08a7a8934aff923a4744ccc391475759691b65c7c70241216bfdf23555a",
+      "source_bytes": 222565
+    },
+    "compile-failure/build-probe.log.gz": {
+      "logical": "compile-failure/build-probe.log",
+      "compressed": true,
+      "sha256": "353a1fb895281fc7dbedb6fc2ed282ec006b602d49ae5aa62ecac74819eec6e8",
+      "bytes": 7698,
+      "source_sha256": "6810965687d0865336c1dd608e296f1e2bbae8eeb1e51b510e021981582cbac2",
+      "source_bytes": 53960
+    },
+    "compile-failure/build-target.json": {
+      "logical": "compile-failure/build-target.json",
+      "compressed": false,
+      "sha256": "30313baf8332199b7c6ddda0ee9adbe24655d46cca3f330a1ea072d8f896ae3f",
+      "bytes": 405,
+      "source_sha256": "30313baf8332199b7c6ddda0ee9adbe24655d46cca3f330a1ea072d8f896ae3f",
+      "source_bytes": 405
+    },
+    "compile-failure/focused-host.log.gz": {
+      "logical": "compile-failure/focused-host.log",
+      "compressed": true,
+      "sha256": "8f30bafc8ee0c50dd8a0accc0b452d95b0a72b847f57d636229335b4a7319973",
+      "bytes": 624,
+      "source_sha256": "435b09990542d5d8ad19fd7d06f591e18926c43a1d4eaceebea633eae00ee8ac",
+      "source_bytes": 1263
+    },
+    "compile-failure/receipt.json": {
+      "logical": "compile-failure/receipt.json",
+      "compressed": false,
+      "sha256": "815b17480b22b28ad5670fbfaeae670e78950b0b7d3b869d05ad1e5438440636",
+      "bytes": 43947,
+      "source_sha256": "815b17480b22b28ad5670fbfaeae670e78950b0b7d3b869d05ad1e5438440636",
+      "source_bytes": 43947
+    },
+    "freeze-failure/abi-freeze.log.gz": {
+      "logical": "freeze-failure/abi-freeze.log",
+      "compressed": true,
+      "sha256": "f2c411b0b79e329234b72d916b1187190e12a4f74cee08481f16871880fe33ff",
+      "bytes": 1469,
+      "source_sha256": "a30d21eee4b6e9f176685c6fb3caa26b19cd039fcbad4798930b8b2d7694cd58",
+      "source_bytes": 2845
+    },
+    "freeze-failure/build-target.json": {
+      "logical": "freeze-failure/build-target.json",
+      "compressed": false,
+      "sha256": "f68270f42ee1e0aa42fa3aee1ebf53fb60fe38477e5405ab021edfc7fa1ac007",
+      "bytes": 405,
+      "source_sha256": "f68270f42ee1e0aa42fa3aee1ebf53fb60fe38477e5405ab021edfc7fa1ac007",
+      "source_bytes": 405
+    },
+    "freeze-failure/focused-host.log.gz": {
+      "logical": "freeze-failure/focused-host.log",
+      "compressed": true,
+      "sha256": "e00144b6d50b43bc83de56e5b881ad4c6455217ac0f5cd1f4bba37ac7e6fa3e7",
+      "bytes": 686,
+      "source_sha256": "a2698c1d3810d4fe605cd762db83175f119af0bca80ca7117dcecde5fb06f076",
+      "source_bytes": 1388
+    },
+    "freeze-failure/receipt.json": {
+      "logical": "freeze-failure/receipt.json",
+      "compressed": false,
+      "sha256": "a86852ccad4d52f30f5df57c85b8f2c1634c943efe9b32fa1ffc5563bf8ac565",
+      "bytes": 40987,
+      "source_sha256": "a86852ccad4d52f30f5df57c85b8f2c1634c943efe9b32fa1ffc5563bf8ac565",
+      "source_bytes": 40987
+    },
+    "native-after/esp/EFI/BOOT/BOOTX64.EFI": {
+      "logical": "native-after/esp/EFI/BOOT/BOOTX64.EFI",
+      "compressed": false,
+      "sha256": "339ea1ff0de2945f1bce89cc67ae888ef0f19c0128c053ff4bfe4300628a093c",
+      "bytes": 52224,
+      "source_sha256": "339ea1ff0de2945f1bce89cc67ae888ef0f19c0128c053ff4bfe4300628a093c",
+      "source_bytes": 52224
+    },
+    "native-after/esp/EFI/veridian/kernel.bin.gz": {
+      "logical": "native-after/esp/EFI/veridian/kernel.bin",
+      "compressed": true,
+      "sha256": "7ee06bb15c52a4e284df5f317f2b411720fe9a64a6cd631dcba069a39160d052",
+      "bytes": 257329,
+      "source_sha256": "c3a57aaddf849c15c6f35561c551ddaa71ef8531560df297c32cd2aa45755491",
+      "source_bytes": 9154232
+    },
+    "native-after/receipt.json": {
+      "logical": "native-after/receipt.json",
+      "compressed": false,
+      "sha256": "36c4086fbf597260abfaa3fb98a1f9d70edf2a0fd0b5110886382fb70b9e32d8",
+      "bytes": 5398,
+      "source_sha256": "36c4086fbf597260abfaa3fb98a1f9d70edf2a0fd0b5110886382fb70b9e32d8",
+      "source_bytes": 5398
+    },
+    "native-after/tcg-1/qemu.log.gz": {
+      "logical": "native-after/tcg-1/qemu.log",
+      "compressed": true,
+      "sha256": "50e4a848cd501d1fab15c30f4a16605b78fbfc4d542afe11073bacfc3820cb7e",
+      "bytes": 90,
+      "source_sha256": "f73af4e8778dcff739f05dbf5e136bac5be7bf2f1df333bc473d168320a849be",
+      "source_bytes": 70
+    },
+    "native-after/tcg-1/serial.log.gz": {
+      "logical": "native-after/tcg-1/serial.log",
+      "compressed": true,
+      "sha256": "f756eeb0ad0d6f7f7224b269ab073bddf1b10a9ba13d8a071d098e1c5d0600a7",
+      "bytes": 2640,
+      "source_sha256": "66ca5befae424b1d17e887a590f8c25a8a5af2fbc13edd53c9e7efacb20858e2",
+      "source_bytes": 70484
+    },
+    "native-after/tcg-2/qemu.log.gz": {
+      "logical": "native-after/tcg-2/qemu.log",
+      "compressed": true,
+      "sha256": "50e4a848cd501d1fab15c30f4a16605b78fbfc4d542afe11073bacfc3820cb7e",
+      "bytes": 90,
+      "source_sha256": "f73af4e8778dcff739f05dbf5e136bac5be7bf2f1df333bc473d168320a849be",
+      "source_bytes": 70
+    },
+    "native-after/tcg-2/serial.log.gz": {
+      "logical": "native-after/tcg-2/serial.log",
+      "compressed": true,
+      "sha256": "940aa583d6cc3ae8a75e9376d4ebc7c64feb76d5e24f54349de2cc256890f10e",
+      "bytes": 2640,
+      "source_sha256": "2410b1388263272a35875ab455983da25c01d0254c607eb53b4cccb5cc3d88ac",
+      "source_bytes": 70484
+    },
+    "native-after/tcg-3/qemu.log.gz": {
+      "logical": "native-after/tcg-3/qemu.log",
+      "compressed": true,
+      "sha256": "50e4a848cd501d1fab15c30f4a16605b78fbfc4d542afe11073bacfc3820cb7e",
+      "bytes": 90,
+      "source_sha256": "f73af4e8778dcff739f05dbf5e136bac5be7bf2f1df333bc473d168320a849be",
+      "source_bytes": 70
+    },
+    "native-after/tcg-3/serial.log.gz": {
+      "logical": "native-after/tcg-3/serial.log",
+      "compressed": true,
+      "sha256": "a8e8252d060482b48a11e37640fdd5ee5bb767e8d9789452143888c0d56fd2ce",
+      "bytes": 2640,
+      "source_sha256": "5df1891930527c22f1f176f721cc2f093057573d9f0f23dd4e736d901686026e",
+      "source_bytes": 70484
+    },
+    "native-before/esp/EFI/BOOT/BOOTX64.EFI": {
+      "logical": "native-before/esp/EFI/BOOT/BOOTX64.EFI",
+      "compressed": false,
+      "sha256": "165b6d25c989d3cf3fc16abc8d9eb5838af6bab292a5d0526a3cc3169120f621",
+      "bytes": 52224,
+      "source_sha256": "165b6d25c989d3cf3fc16abc8d9eb5838af6bab292a5d0526a3cc3169120f621",
+      "source_bytes": 52224
+    },
+    "native-before/esp/EFI/veridian/kernel.bin.gz": {
+      "logical": "native-before/esp/EFI/veridian/kernel.bin",
+      "compressed": true,
+      "sha256": "743e5399824c708c7a19890860ba4afea7fb782f8aa2eed65f3e3a532f4b3e91",
+      "bytes": 257190,
+      "source_sha256": "253e1158e00e53ea8e50b9e846307bd41838d6c569a1298b1b5e006f5d5bcc6a",
+      "source_bytes": 9154232
+    },
+    "native-before/receipt.json": {
+      "logical": "native-before/receipt.json",
+      "compressed": false,
+      "sha256": "d255cb6e9f1095842102f905d88e15b7f64e082624f0e1c52e9346b93506dcee",
+      "bytes": 2920,
+      "source_sha256": "d255cb6e9f1095842102f905d88e15b7f64e082624f0e1c52e9346b93506dcee",
+      "source_bytes": 2920
+    },
+    "native-before/tcg-1/qemu.log.gz": {
+      "logical": "native-before/tcg-1/qemu.log",
+      "compressed": true,
+      "sha256": "9bc46861e51e0a800cbc83b20cd35f28dfe549e41e051bac72dd13611dc3e60e",
+      "bytes": 90,
+      "source_sha256": "fd5039b98ef71cf230bd7e279177866eb03cc34ee05d81d05578e8809bde3428",
+      "source_bytes": 70
+    },
+    "native-before/tcg-1/serial.log.gz": {
+      "logical": "native-before/tcg-1/serial.log",
+      "compressed": true,
+      "sha256": "1ce1f3819b80306c6b4851f37d24ca8e1cb18c2c3ed27460d26d9865be964403",
+      "bytes": 3321,
+      "source_sha256": "4d2f1c420acaf3541def79cfcae8591ec2fbb0ad8ceec1c963cc590755df19c9",
+      "source_bytes": 71280
+    },
+    "recipes/campaign-dual.py": {
+      "logical": "recipes/campaign-dual.py",
+      "compressed": false,
+      "sha256": "2573b3f742f6a0414aa792cc705dfad5d80c41ce8da0c05bbb2ebb0ac0f53ede",
+      "bytes": 3880,
+      "source_sha256": "2573b3f742f6a0414aa792cc705dfad5d80c41ce8da0c05bbb2ebb0ac0f53ede",
+      "source_bytes": 3880
+    },
+    "recipes/campaign-v3.py": {
+      "logical": "recipes/campaign-v3.py",
+      "compressed": false,
+      "sha256": "1163f84798c9a4341aeb2faf7ed84fc73ff1d3def6716a3b9c194917984bb8b2",
+      "bytes": 3522,
+      "source_sha256": "1163f84798c9a4341aeb2faf7ed84fc73ff1d3def6716a3b9c194917984bb8b2",
+      "source_bytes": 3522
+    },
+    "recipes/native-dual.py": {
+      "logical": "recipes/native-dual.py",
+      "compressed": false,
+      "sha256": "ec934c96e5bd01b176d90c9beaee50ccfc43b1b281ad10535630e0a67e6fef90",
+      "bytes": 4800,
+      "source_sha256": "ec934c96e5bd01b176d90c9beaee50ccfc43b1b281ad10535630e0a67e6fef90",
+      "source_bytes": 4800
+    },
+    "recipes/native.py": {
+      "logical": "recipes/native.py",
+      "compressed": false,
+      "sha256": "a10f3b7ef86d4055a39bedce0f65777d65257ecc56b9076b6a0a77820fdff5c9",
+      "bytes": 4793,
+      "source_sha256": "a10f3b7ef86d4055a39bedce0f65777d65257ecc56b9076b6a0a77820fdff5c9",
+      "source_bytes": 4793
+    }
+  }
+}

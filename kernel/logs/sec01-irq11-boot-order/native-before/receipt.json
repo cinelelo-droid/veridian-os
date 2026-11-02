@@ -1,0 +1,69 @@
+{
+  "head": "ae99cfb072e0262947b9cb9edd9bcf3b1a45c6e1",
+  "build_receipt_sha256": "bca3bfef70e0576dbc6e8a703d43f7486f989e45b551c89b702ce33d2e80a6c3",
+  "image_sha256": {
+    "EFI/BOOT/BOOTX64.EFI": "165b6d25c989d3cf3fc16abc8d9eb5838af6bab292a5d0526a3cc3169120f621",
+    "EFI/veridian/kernel.bin": "253e1158e00e53ea8e50b9e846307bd41838d6c569a1298b1b5e006f5d5bcc6a"
+  },
+  "image_bindings": {
+    "uefi_sha256": "165b6d25c989d3cf3fc16abc8d9eb5838af6bab292a5d0526a3cc3169120f621",
+    "kernel_elf_sha256": "6f7064f246855bbd2116a098102f62242b3f7ad1f136f77a78b8c0bd1737650f",
+    "objcopy": [
+      "/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/bin/llvm-objcopy",
+      "-O",
+      "binary",
+      "/workspace/scratch/sec01-irq11-implementation/campaign-v3/binaries/probe.elf",
+      "/workspace/scratch/sec01-irq11-implementation/native/esp/EFI/veridian/kernel.bin"
+    ]
+  },
+  "firmware_sha256": {
+    "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd": "624e06de18b4fa535e90db7160d00d3d07d206422b89999bf1e27d920264e4e0",
+    "/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_VARS_4M.fd": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+  },
+  "qemu_version": "QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)",
+  "qemu_sha256": "d3c1a558ad220e77a4412048c8d96b44f8c2b41c7ad2a4ecfe522a4b122fe067",
+  "cycles": [
+    {
+      "cycle": 1,
+      "argv": [
+        "/workspace/scratch/u41-qemu/usr/bin/qemu-system-x86_64",
+        "-L",
+        "/workspace/scratch/u41-qemu/roms",
+        "-accel",
+        "tcg",
+        "-cpu",
+        "qemu64,+nx",
+        "-smp",
+        "1",
+        "-machine",
+        "q35",
+        "-m",
+        "256",
+        "-display",
+        "none",
+        "-net",
+        "none",
+        "-no-reboot",
+        "-no-shutdown",
+        "-drive",
+        "if=pflash,format=raw,readonly=on,file=/workspace/scratch/u41-qemu/usr/share/OVMF/OVMF_CODE_4M.fd",
+        "-drive",
+        "if=pflash,format=raw,file=/workspace/scratch/sec01-irq11-implementation/native/tcg-1/vars.fd",
+        "-drive",
+        "if=virtio,format=raw,readonly=on,file=fat:ro:/workspace/scratch/sec01-irq11-implementation/native/esp",
+        "-serial",
+        "file:/workspace/scratch/sec01-irq11-implementation/native/tcg-1/serial.log"
+      ],
+      "verdict": "FAIL",
+      "smp": 1,
+      "backend": "TCG",
+      "exit": 0,
+      "seconds": 1.913686367000082,
+      "serial_sha256": "4d2f1c420acaf3541def79cfcae8591ec2fbb0ad8ceec1c963cc590755df19c9",
+      "qemu_log_sha256": "fd5039b98ef71cf230bd7e279177866eb03cc34ee05d81d05578e8809bde3428"
+    }
+  ],
+  "verdict": "FAIL",
+  "scope": "TCG BSP only; actual IOAPIC mask readback, boot registry fixture and RTE restoration. No interrupt injection, Ring 3 BIND/ACK, full userland boot or SMP execution.",
+  "error": "native case failed; original logs retained"
+}

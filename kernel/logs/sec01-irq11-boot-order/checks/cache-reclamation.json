@@ -1,0 +1,11 @@
+{
+  "removed_own_disposable_targets": [
+    "/workspace/scratch/boot02-target/baseline-bc8iyczd",
+    "/workspace/scratch/boot02-target/baseline-3fucekwn",
+    "/workspace/scratch/boot02-target/baseline-ngv41zw5",
+    "/workspace/scratch/boot02-target/baseline-07z7xydk",
+    "/workspace/scratch/boot02-target/baseline-943cflpm",
+    "/workspace/scratch/boot02-target/baseline-yv93qtb2"
+  ],
+  "retained_evidence": "/workspace/veridian-os/kernel/logs/solo-integration/sec01-ring3-ioport"
+}
