@@ -223,6 +223,35 @@ pub fn mask(irq: u16) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Diagnostic profile only: snapshot one real redirection entry.
+#[cfg(feature = "sec01-irq11-selftest")]
+pub(crate) fn probe_read_rte(irq: u16) -> (u32, u32) {
+    assert!(irq < MAX_IRQ_LINE);
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let _guard = IOAPIC_LOCK.lock();
+        let low = IOREDTBL_BASE + 2 * irq as u8;
+        unsafe { (read_register(ioapic_virt_base(), low), read_register(ioapic_virt_base(), low + 1)) }
+    })
+}
+
+/// Restore the diagnostic entry while masked, preserving its original words.
+#[cfg(feature = "sec01-irq11-selftest")]
+pub(crate) fn probe_restore_rte(irq: u16, original: (u32, u32)) {
+    assert!(irq < MAX_IRQ_LINE);
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let _guard = IOAPIC_LOCK.lock();
+        let low = IOREDTBL_BASE + 2 * irq as u8;
+        let base = ioapic_virt_base();
+        unsafe {
+            let current = read_register(base, low);
+            write_register(base, low, current | (1 << 16));
+            write_register(base, low + 1, original.1);
+            IRQ_LINE_LEVEL[irq as usize].store(((original.0 >> 15) & 1) as u8, Ordering::Release);
+            write_register(base, low, original.0);
+        }
+    });
+}
+
 /// Unmask an IRQ (enable it).
 pub fn unmask(irq: u16) -> Result<(), &'static str> {
     if irq >= MAX_IRQ_LINE {
