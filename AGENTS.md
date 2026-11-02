@@ -300,11 +300,14 @@ em [SEC-01 IRQ-11 Scope](docs/baselines/SEC-01-IRQ11-SCOPE.md) e no
 Não transportar o reaper nem binários Wave 1 para solo sem a conciliação de
 ABI e validação da integração previstas em BASE-01.
 
-**Implementação local F-IRQ-11 iniciada em 02/11/2026:** após o pedido de
-execução do backlog, foi criada a frente local
-`fix/sec01-irq11-mask-serialization`, baseada em Wave 1 `c1c46da607`.
-Último commit local observado: `ae99cfb072e0262947b9cb9edd9bcf3b1a45c6e1`.
-**O código ainda não foi publicado nem integrado.**
+**Implementação F-IRQ-11 publicada em 02/11/2026:** a frente
+`fix/sec01-irq11-mask-serialization`, baseada em Wave 1 `c1c46da607`, foi
+publicada em `ae99cfb072e0262947b9cb9edd9bcf3b1a45c6e1`. A entrega cumulativa
+`fix/boot02-lapic-registration-order`, em
+`3fbbfe4d3348b01b87402e298b22f7a97f9bb776`, inclui esta correção, a segunda
+implementação de boot descrita em BOOT-02, os ajustes dos observadores e as
+evidências. O destino é `wave1/integration`; não reaplicar o primeiro ramo
+por cima da entrega cumulativa nem transportar os binários para solo.
 
 Os quatro callers e o drain passaram a delegar num commit que mantém
 BOUND_INTERRUPTS desde o consult até à escrita IOAPIC, com interrupções locais
@@ -314,23 +317,37 @@ binding sobrevivente partilhado e erro do backend. Um mutante que liberta o
 guard antes do efeito foi recusado por dois testes; é um controlo por mutação,
 não uma execução do kernel histórico. O freeze exigiu e recebeu uma emenda
 record-class para os corpos observados; o gate passou, sem novos números ou
-formatos de syscall. Compilaram kernel normal, perfil de diagnóstico e UEFI.
+formatos de syscall. A campanha final compilou kernel normal, perfil de
+diagnóstico IRQ, perfil de topologia lógica e o UEFI correspondente, com
+targets privados e proveniência dos quatro outputs primários.
 
-A tentativa do harness histórico r01a terminou com falta de espaço durante a
-compilação, antes dos testes; não existe aprovação da suite completa.
-O primeiro arranque TCG smp1/256 MiB falhou antes do diagnóstico, em
-`mm::init`, com #PF em `0xffff8000fee00020`. Não houve validação nativa de
-máscara/entrega IRQ nem SMP. A origem desse fault ainda precisa de diagnóstico;
-não o atribuir a F-E2E-SOAK-2 sem reproduzir na baseline correspondente.
+Após a correção da ordem de boot, três ciclos TCG smp1/256 MiB confirmaram
+por leitura da IOAPIC que a linha sem binding fica mascarada, uma fixture de
+rebind permanece desmascarada e o RTE original é reposto. O perfil chega ao
+diagnóstico depois da inicialização normal de memória, CAP, scheduler e
+interrupções, e para antes do loader de userland. A fixture não é uma sessão
+Ring 3 de BIND/ACK; não houve injeção/entrega IRQ nem interleavings SMP nativos.
 
-O ambiente ficou indisponível antes do arquivo e push finais. O último
-checkout usado foi `/workspace/scratch/sec01-irq11-implementation/tree`;
-logs, recibos e snapshots ficaram no diretório pai, incluindo
-`campaign-v3/receipt.json`, `native/receipt.json` e `baseline-host.log`.
-**Estado: trabalho local por recuperar/publicar, por validar e por integrar;
-F-IRQ-11 global continua aberto.** Ao recuperar o ambiente, confirmar o
-checkout e os hashes, conservar as falhas, concluir o arquivo/publicação,
-reconciliar os pins históricos afetados e completar a validação nativa/SMP.
+Onze testes originais de registos/guards passaram numa extração focada: os
+dados históricos usam o commit imutável `55b91a5e91`, enquanto os dois guards
+armados continuam a ler a fonte atual. Isto não executa toda a crate r01a.
+A tentativa da suite completa terminou com falta de espaço na compilação,
+antes dos testes; não existe aprovação dessa suite.
+
+O ambiente foi recuperado e os hashes confirmados. O arquivo publicado
+conserva 64 artefactos, incluindo as recusas iniciais de freeze/compilação,
+a falha de recursos, os pins anteriores e o #PF anterior à correção de boot.
+O verificador da entrega passou a partir dos snapshots e recibos arquivados.
+A fonte compilada é `29687e034ca3b8f630be9f732119004ee36ad935`; os observadores
+foram reconciliados em `4320a6a523aba3212b713c33238eede19df57b1c`.
+Comandos, hashes, resultados e limites constam do
+[relatório das duas implementações](https://github.com/cinelelo-droid/veridian-os/blob/3fbbfe4d3348b01b87402e298b22f7a97f9bb776/docs/tracku/SEC01_IRQ11_AND_BOOT_ORDER.md)
+e do [manifesto de evidências](https://github.com/cinelelo-droid/veridian-os/blob/3fbbfe4d3348b01b87402e298b22f7a97f9bb776/kernel/logs/sec01-irq11-boot-order/manifest.json).
+
+**Estado: por integrar; F-IRQ-11 global continua aberto.** Faltam a suite
+relevante completa, entrega IRQ e concorrência SMP nativas, além dos gates
+da combinação integrada. O teste com duas threads é host, não uma campanha
+SMP de kernel. Os restantes itens SEC-01/RUN-01 continuam pendentes.
 
 ## 3. P1 — Integração e restantes correções por concluir
 
@@ -371,6 +388,25 @@ pasta de origem não certifica o estado funcional do conteúdo.
   do bootloader e limites para tamanhos vindos de metadados de ficheiros.
 - [ ] Tratar `F-BH2-3` juntamente com o achado canónico `A-BOOT-1-3`, pois o
   ledger o identifica como duplicado; manter uma única responsabilidade.
+
+**Implementação da ordem BSP/LAPIC em 02/11/2026:** o arranque do diagnóstico
+F-IRQ-11 reproduziu #PF em `0xffff8000fee00020`, antes de chegar às asserções.
+Na configuração raw-APIC, o registo BSP na TLB lia o ID da LAPIC antes de
+existir o seu mapeamento. O commit `29687e034ca3b8f630be9f732119004ee36ad935`
+move os registos raw e lógico para depois do direct map e das folhas LAPIC e
+IOAPIC, antes da propagação do kernel-half e dos utilizadores de shootdown.
+As identidades BSP e os contratos de BootInfo/PMM são preservados.
+
+A regressão da ordem falhou antes da alteração e passou depois. Compilaram
+os três perfis de kernel e o UEFI; os três ciclos TCG acima passaram pela
+inicialização de memória e chegaram à leitura real da IOAPIC, sem deslocar
+o diagnóstico para antes de `mm::init`. O primeiro arranque falhado permanece
+no arquivo da entrega cumulativa `fix/boot02-lapic-registration-order` em
+`3fbbfe4d3348b01b87402e298b22f7a97f9bb776`, ligado no progresso F-IRQ-11.
+
+**Estado: por integrar em Wave 1.** Esta correção resolve o fault concreto de
+ordem de mapeamento; não identifica nem fecha o achado intermitente
+F-E2E-SOAK-2, os itens de handoff abaixo ou a validação de boot completo/SMP.
 
 **Progresso F-BH2-6 em 01/11/2026:** a frente
 `fix/boot02-bounded-file-loading`, baseada em `21ea0e44b`, implementou limites
