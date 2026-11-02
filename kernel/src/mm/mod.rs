@@ -41,19 +41,6 @@ pub fn init(boot_info: &'static BootInfo) {
     {
         let mut vmm = vmm::VMM.lock();
         vmm.init_from_current();
-        #[cfg(feature = "r02b-i1-logical-topology")]
-        tlb::register_online_cpu(
-            crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::BSP,
-            vmm::active_pml4(),
-        )
-        .expect("BSP must fit the fixed TLB CPU topology");
-        #[cfg(feature = "r02b-i1-logical-topology")]
-        crate::serial_println!("[R02BI1] TLB logical targeting validated logical_id=0");
-        #[cfg(not(feature = "r02b-i1-logical-topology"))]
-        // F-TLB-8: registration takes the raw APIC id and claims the first
-        // dense index -- BSP is always slot 0 no matter its hardware id.
-        tlb::register_online_cpu(tlb::current_apic_id() as usize, vmm::active_pml4())
-            .expect("BSP must fit the fixed TLB CPU topology");
     }
 
     // Step 2: Calculate total physical memory from the memory map
@@ -183,6 +170,22 @@ pub fn init(boot_info: &'static BootInfo) {
         let ioapic_virt = address::VirtAddr::new(0xFEC00000 + address::DIRECT_MAP_OFFSET);
         vmm.map_page_no_flush(ioapic_virt, ioapic_phys, mmio_flags)
             .expect("[MM] IOAPIC mapping: page table OOM during boot");
+        // BSP registration reads the LAPIC ID through its direct-map leaf.
+        // Install both APIC leaves first, without invoking a shootdown.
+        #[cfg(feature = "r02b-i1-logical-topology")]
+        tlb::register_online_cpu(
+            crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::BSP,
+            vmm::active_pml4(),
+        )
+        .expect("BSP must fit the fixed TLB CPU topology");
+        #[cfg(feature = "r02b-i1-logical-topology")]
+        crate::serial_println!("[R02BI1] TLB logical targeting validated logical_id=0");
+        #[cfg(not(feature = "r02b-i1-logical-topology"))]
+        // F-TLB-8: registration takes the raw APIC id and claims the first
+        // dense index -- BSP is always slot 0 no matter its hardware id.
+        tlb::register_online_cpu(tlb::current_apic_id() as usize, vmm::active_pml4())
+            .expect("BSP must fit the fixed TLB CPU topology");
+        crate::serial_println!("[MM] BSP TLB registration complete after APIC mappings");
         // F-VS-1: propagate the committed kernel-half installs.
         vmm::propagate_kernel_half();
 
