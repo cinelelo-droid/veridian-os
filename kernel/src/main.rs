@@ -1845,7 +1845,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 
     #[cfg(feature = "sec01-irq11-selftest")]
     {
-        syscall::abi::irq11_native_self_test();
+        syscall::irq11_native_self_test();
         arch::x86_64::interrupts::halt_loop();
     }
 
