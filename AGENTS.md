@@ -300,6 +300,38 @@ em [SEC-01 IRQ-11 Scope](docs/baselines/SEC-01-IRQ11-SCOPE.md) e no
 Não transportar o reaper nem binários Wave 1 para solo sem a conciliação de
 ABI e validação da integração previstas em BASE-01.
 
+**Implementação local F-IRQ-11 iniciada em 02/11/2026:** após o pedido de
+execução do backlog, foi criada a frente local
+`fix/sec01-irq11-mask-serialization`, baseada em Wave 1 `c1c46da607`.
+Último commit local observado: `ae99cfb072e0262947b9cb9edd9bcf3b1a45c6e1`.
+**O código ainda não foi publicado nem integrado.**
+
+Os quatro callers e o drain passaram a delegar num commit que mantém
+BOUND_INTERRUPTS desde o consult até à escrita IOAPIC, com interrupções locais
+excluídas. Um harness focado compila diretamente a função de produção com
+spin::Mutex: sete testes passaram, incluindo rebind/ACK com duas threads,
+binding sobrevivente partilhado e erro do backend. Um mutante que liberta o
+guard antes do efeito foi recusado por dois testes; é um controlo por mutação,
+não uma execução do kernel histórico. O freeze exigiu e recebeu uma emenda
+record-class para os corpos observados; o gate passou, sem novos números ou
+formatos de syscall. Compilaram kernel normal, perfil de diagnóstico e UEFI.
+
+A tentativa do harness histórico r01a terminou com falta de espaço durante a
+compilação, antes dos testes; não existe aprovação da suite completa.
+O primeiro arranque TCG smp1/256 MiB falhou antes do diagnóstico, em
+`mm::init`, com #PF em `0xffff8000fee00020`. Não houve validação nativa de
+máscara/entrega IRQ nem SMP. A origem desse fault ainda precisa de diagnóstico;
+não o atribuir a F-E2E-SOAK-2 sem reproduzir na baseline correspondente.
+
+O ambiente ficou indisponível antes do arquivo e push finais. O último
+checkout usado foi `/workspace/scratch/sec01-irq11-implementation/tree`;
+logs, recibos e snapshots ficaram no diretório pai, incluindo
+`campaign-v3/receipt.json`, `native/receipt.json` e `baseline-host.log`.
+**Estado: trabalho local por recuperar/publicar, por validar e por integrar;
+F-IRQ-11 global continua aberto.** Ao recuperar o ambiente, confirmar o
+checkout e os hashes, conservar as falhas, concluir o arquivo/publicação,
+reconciliar os pins históricos afetados e completar a validação nativa/SMP.
+
 ## 3. P1 — Integração e restantes correções por concluir
 
 ### INT-01 — Rever e concluir o trabalho já existente
