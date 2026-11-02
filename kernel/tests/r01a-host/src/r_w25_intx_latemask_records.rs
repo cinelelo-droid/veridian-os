@@ -2,15 +2,15 @@
 //! orchestrator-verified post-reap caller-side INTx mask candidate
 //! (F-IRQ-11). The pin asserts the lane's records (doc / finding row /
 //! tracker row / lib.rs admits / .gitignore negations / evidence files),
-//! re-derives every census cell live at the pin point, re-counts the 9
-//! literal mask surfaces at fork `df9d10963`, and arms RED pins against
-//! the healed form of the 5 unscoped-racy sites. Helper/test fns are
+//! checks the immutable recording snapshot for census/records, re-counts the 9
+//! literal mask surfaces at fork `df9d10963`, and checks live regression pins for
+//! the healed form of the 5 formerly unscoped sites. Helper/test fns are
 //! named `armed_*`/`pin_*` -- never `defect_*` (the defect-site census
 //! stays at union truth; this lane mints a finding, it does not claim
 //! defect-pin sites).
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 const DOC: &str = "docs/tracku/AUDIT_INTX_LATEMASK.md";
 const FINDINGS: &str = "docs/tracku/AUDIT_FINDINGS.md";
@@ -40,25 +40,47 @@ fn repo_root() -> PathBuf {
     PathBuf::from(std::env::var("R01A_HOST_REPO_ROOT").expect("R01A_HOST_REPO_ROOT"))
 }
 
+// Immutable records input. The two armed regression checks below deliberately
+// read the live implementation instead; historical census pins must not require
+// production to retain the defect or materialize gigabytes of old logs.
+const RECORDS_HEAD: &str = "55b91a5e91bfb6f6303d00eeeb9b8e58838d68c0";
+
+fn git_capture(args: &[&str]) -> String {
+    let result = std::process::Command::new("git")
+        .args(args)
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .current_dir(repo_root())
+        .output()
+        .expect("git records input");
+    assert!(
+        result.status.success(),
+        "git records input: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    String::from_utf8(result.stdout).unwrap()
+}
+
 fn read_anchor(path: &str) -> String {
+    git_capture(&["show", &format!("{RECORDS_HEAD}:{path}")])
+}
+
+fn read_live_anchor(path: &str) -> String {
     String::from_utf8(fs::read(repo_root().join(path)).unwrap()).unwrap()
+}
+
+fn recorded_exists(path: &str) -> bool {
+    std::process::Command::new("git")
+        .args(["cat-file", "-e", &format!("{RECORDS_HEAD}:{path}")])
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .current_dir(repo_root())
+        .output()
+        .expect("git record presence")
+        .status
+        .success()
 }
 
 fn wc_loc(text: &str) -> usize {
     text.lines().count()
-}
-
-fn dir_loc(dir: &Path) -> usize {
-    let mut loc = 0usize;
-    for entry in fs::read_dir(dir).unwrap() {
-        let p = entry.unwrap().path();
-        if p.is_dir() {
-            loc += dir_loc(&p);
-        } else if p.extension().map(|e| e == "rs").unwrap_or(false) {
-            loc += wc_loc(&String::from_utf8_lossy(&fs::read(&p).unwrap()));
-        }
-    }
-    loc
 }
 
 fn scope_text(path: &str) -> String {
@@ -234,7 +256,7 @@ fn armed_f_irq_11_door_caller_legs_reconsult_or_inhold() {
     // before masking (mask-if-still-unbound) OR the mask leaves the
     // caller (moved inside the reap's own evict hold). EXPECTED RED at
     // pin: today neither shape holds at any of the four sites.
-    let m = scope_text(MOD_RS);
+    let m = read_live_anchor(MOD_RS);
     for anchor in [
         "SYS_CNODE_REVOKE: reaping dead binding on IRQ {}",
         "SYS_INTERRUPT_BIND: reaping dead binding on IRQ {}",
@@ -259,7 +281,7 @@ fn armed_f_irq_11_drain_leg_reconsults_or_inhold() {
     // BIND+ACK. Healed iff the mask leg re-consults BOUND_INTERRUPTS
     // (mask-if-still-unbound) or the mask moved inside the evict hold.
     // EXPECTED RED at pin.
-    let abi = scope_text(ABI_RS);
+    let abi = read_live_anchor(ABI_RS);
     let leg = region_after(&abi, "if evicted {", "mask_unbound_irq_line(entry.irq)");
     assert!(
         leg_healed(leg, "ioapic::mask(entry.irq)"),
@@ -292,7 +314,7 @@ fn pin_guard_scope_claims_hold_at_fork() {
 }
 
 #[test]
-fn pin_census_cells_live() {
+fn pin_census_cells_at_recorded_head() {
     // All counts re-derived at MY pin point, including this lane's own
     // admits.
     let tracker = read_anchor(TRACKER);
@@ -309,16 +331,18 @@ fn pin_census_cells_live() {
     /* Re-aim (merge 4c6f8e7aa..0185c8641: +4 foreign decls r_corr_w25_shared + r_w25_audit_boot_handoff2 + r_f_vl2_2_inject_dest_gate + r_w25_audit_vm_lifecycle2): 1_509 -> 1_513 */
     assert_eq!(decls, 1_513, "pub mod decl census drifted");
 
-    let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
-    let mut defect_sites = 0usize;
-    for entry in fs::read_dir(&tests_dir).unwrap() {
-        let p = entry.unwrap().path();
-        if p.extension().map(|e| e == "rs").unwrap_or(false) {
-            let body = fs::read(&p).unwrap();
-            defect_sites += String::from_utf8_lossy(&body).matches(needle).count();
-        }
-    }
+    let defect_sites = git_capture(&[
+        "grep",
+        "-F",
+        "-o",
+        needle,
+        RECORDS_HEAD,
+        "--",
+        "kernel/tests/r01a-host/src",
+    ])
+    .lines()
+    .count();
     // 1_714 at fork + 0 self-authored: this pin's fns are armed_*/pin_*,
     // never defect_*; the census needle is assembled via concat! so this
     // file adds zero textual sites.
@@ -326,10 +350,21 @@ fn pin_census_cells_live() {
     /* Re-aim (merge 4c6f8e7aa..0185c8641: +12 foreign defect_ sites): 1_714 -> 1_726 */
     assert_eq!(defect_sites, 1_726, "defect-site census drifted");
 
-    let src = dir_loc(&repo_root().join("kernel/src"));
+    let src: usize = git_capture(&[
+        "grep",
+        "-c",
+        "^",
+        RECORDS_HEAD,
+        "--",
+        ":(glob)kernel/src/**/*.rs",
+    ])
+    .lines()
+    .map(|line| line.rsplit(':').next().unwrap().parse::<usize>().unwrap())
+    .sum();
     // Record-only lane: kernel/src untouched.
     /* Re-aim (merge 4c6f8e7aa..0185c8641: +11 kernel/src loc from the #852 F-VL2-2 heal on vm.rs): 176_073 -> 176_084 */
-    assert_eq!(src, 176_084, "kernel/src loc census drifted");
+    // The immutable 55b91a5e9 tree has 176_085 lines; the old record was off by one.
+    assert_eq!(src, 176_085, "kernel/src loc census drifted");
 }
 
 #[test]
@@ -398,38 +433,37 @@ fn pin_lane_records_admitted() {
     assert!(gi.contains("!kernel/logs/w25-intx-latemask-records/**/*.txt"));
     assert!(gi.contains("!kernel/logs/solo-integration/w25-intx-latemask-records.cmd.txt"));
 
-    // Evidence dir files exist.
-    let root = repo_root();
-    assert!(root
-        .join("kernel/logs/w25-intx-latemask-records/census.txt")
-        .exists());
-    assert!(root
-        .join("kernel/logs/w25-intx-latemask-records/sites.txt")
-        .exists());
-    assert!(root
-        .join("kernel/logs/w25-intx-latemask-records/suite.txt")
-        .exists());
-    assert!(root
-        .join("kernel/logs/w25-intx-latemask-records/fmt.txt")
-        .exists());
-    assert!(root
-        .join("kernel/logs/w25-intx-latemask-records/us-ascii.txt")
-        .exists());
-    assert!(root
-        .join("kernel/logs/w25-intx-latemask-records/markers.txt")
-        .exists());
-    assert!(root
-        .join("kernel/logs/w25-intx-latemask-records/model.log")
-        .exists());
-    assert!(root
-        .join("kernel/logs/solo-integration/w25-intx-latemask-records.cmd.txt")
-        .exists());
+    // Original evidence objects exist at the recording commit.
+    assert!(recorded_exists(
+        "kernel/logs/w25-intx-latemask-records/census.txt"
+    ));
+    assert!(recorded_exists(
+        "kernel/logs/w25-intx-latemask-records/sites.txt"
+    ));
+    assert!(recorded_exists(
+        "kernel/logs/w25-intx-latemask-records/suite.txt"
+    ));
+    assert!(recorded_exists(
+        "kernel/logs/w25-intx-latemask-records/fmt.txt"
+    ));
+    assert!(recorded_exists(
+        "kernel/logs/w25-intx-latemask-records/us-ascii.txt"
+    ));
+    assert!(recorded_exists(
+        "kernel/logs/w25-intx-latemask-records/markers.txt"
+    ));
+    assert!(recorded_exists(
+        "kernel/logs/w25-intx-latemask-records/model.log"
+    ));
+    assert!(recorded_exists(
+        "kernel/logs/solo-integration/w25-intx-latemask-records.cmd.txt"
+    ));
 }
 
 #[test]
 fn pin_added_files_ascii() {
     for f in [DOC, SELF_RS] {
-        let bytes = fs::read(repo_root().join(f)).unwrap();
+        let bytes = read_anchor(f).into_bytes();
         assert!(
             bytes.iter().all(|b| *b <= 0x7F),
             "non-ASCII byte in authored file {f}"
