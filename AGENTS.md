@@ -349,6 +349,57 @@ relevante completa, entrega IRQ e concorrência SMP nativas, além dos gates
 da combinação integrada. O teste com duas threads é host, não uma campanha
 SMP de kernel. Os restantes itens SEC-01/RUN-01 continuam pendentes.
 
+**Quatro implementações SEC-01/BOOT-02/TRACE-01 em 04/11/2026:** após novo
+fetch, as três referências de integração mantinham os SHAs da tabela inicial.
+A frente `fix/agents-four-boot-trace` parte da entrega IRQ/LAPIC `3fbbfe4d33`
+e publica o conjunto cumulativo em
+`059350a4dd5b929115fa9db127da357287ca81b9`, com destino a `wave1/integration`.
+A fonte compilada e executada é `c41c89250c757ded4369b979ceaeccc45cd96ed0`.
+Não aplicar os antecessores como patches independentes nem transportar os
+binários desta linha para solo/Native Alpha sem conciliar os seus contratos.
+
+1. **F-BH2-7:** o produtor Wave 1 usa `MaybeUninit<BootInfo>` e inicialização
+   tipada completa antes da primeira referência a BootInfo. Adapta a solução
+   já existente em solo; preserva tamanho, alinhamento e offsets do handoff.
+2. **F-BH2-6:** limites por imagem de 32 MiB para kernel/initrd e 64 MiB para
+   initramfs, conversão verificada, reserva falível e leitura até completar
+   os bytes anunciados. Só NotFound permite ausência opcional. Preserva a
+   pesquisa em todos os volumes SFS, sem aceitar ficheiros presentes inválidos.
+3. **F-BH2-4:** uma tentativa de depósito recusada liberta apenas as páginas
+   que conseguiu reclamar, antes de tentar outro candidato; preserva a página
+   estrangeira e o sufixo não tocado. Erro no rollback interrompe o boot.
+4. **F-GC-1:** remove a emissão duplicada de PENDING_AFTER_SET em SYS_SEND.
+   Corrige também 19 chamadas de trace que passavam Capability por valor onde
+   a assinatura existente exige referência, permitindo compilar o perfil IPC.
+
+Passaram 23 testes focados novos/adaptados, dois testes originais guestctl
+num wrapper limitado e os oito testes IRQ/ordem BSP anteriores. Os quatro
+witnesses estruturais falham na base e passam depois; um mutante sem rollback
+é recusado por três testes. O gate de ABI/proveniência passou com dois registos
+record-class, sem alterar campos de boot, números, erros ou wire de syscall.
+Compilaram três perfis de kernel e dois UEFI, com cinco outputs primários
+fresh=false em target privado e snapshots fixados.
+
+Passaram dez casos TCG smp1/256 MiB: três arranques normais até ao diagnóstico
+IOAPIC; três com rollback confirmado no alocador UEFI real; um com kernel só
+no segundo volume; e três recusas reais por tamanho excessivo de kernel,
+initrd e initramfs antes da entrada no kernel. Os casos positivos validam
+BootInfo e param no diagnóstico, antes do loader de userland. O rollback usa
+uma fixture controlada de contenção, limpa antes do carregamento normal.
+
+O arquivo conserva 89 artefactos, incluindo a falha inicial do perfil de
+trace e a fixture host herdada com stride inválido; esta foi corrigida sem
+relaxar o validador Wave. O verificador passou a partir do arquivo. Ver o
+[relatório das quatro implementações](https://github.com/cinelelo-droid/veridian-os/blob/059350a4dd5b929115fa9db127da357287ca81b9/docs/tracku/AGENTS_FOUR_BOOT_TRACE.md)
+e o [manifesto](https://github.com/cinelelo-droid/veridian-os/blob/059350a4dd5b929115fa9db127da357287ca81b9/kernel/logs/agents-four-boot-trace/manifest.json).
+
+**Estado: por integrar.** Não se executou a suite histórica r01a completa nem
+uma sessão IPC Ring 3; o trace tem cobertura estrutural e build com a feature
+ativa. Boot completo, SMP, KVM/hardware e gates da combinação integrada
+continuam pendentes. F-BH2-1, F-BH2-5 e os bloqueios RUN-01 não são fechados
+por estas correções. A correção F-VL2-2 já estava presente e não foi repetida
+nem contada entre as quatro; falta rever a sua disposição global.
+
 ## 3. P1 — Integração e restantes correções por concluir
 
 ### INT-01 — Rever e concluir o trabalho já existente
