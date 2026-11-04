@@ -135,7 +135,7 @@ fn main() -> Status {
     let kernel_pages = (kernel_data.len() + 4095) / 4096;
     let mut failed_pages: Vec<u64> = Vec::new();
     let Some(deposit_phys) = claim_deposit_span(kernel_pages, &mut failed_pages) else {
-        let unclaimed = failed_pages.len();
+        let rejected_candidates = failed_pages.len();
         log::error!(
             "[BOOT-CENSUS] kernel_data buffer {:#x}..{:#x}",
             kernel_data.as_ptr() as u64,
@@ -144,7 +144,7 @@ fn main() -> Status {
         let digest = deposit_census(&failed_pages);
         dump_low_window();
         panic!(
-            "[BOOT] {unclaimed}/{kernel_pages} kernel deposit pages pre-owned ({digest}) — refusing to boot (F-BOOT-1 fail-closed)"
+            "[BOOT] {rejected_candidates} rejected deposit candidates for a {kernel_pages}-page image ({digest}) — refusing to boot (F-BOOT-1 fail-closed)"
         );
     };
     log::info!("[BOOT] Kernel deposit: {kernel_pages} pages at {deposit_phys:#x}");

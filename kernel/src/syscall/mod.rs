@@ -760,7 +760,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 };
 
             #[cfg(feature = "r01b-runtime-ipc")]
-            r01b3_trace::event("SEND_ENTER", endpoint_cap, None, None);
+            r01b3_trace::event("SEND_ENTER", &endpoint_cap, None, None);
 
             #[cfg(feature = "r01b-runtime-ipc")]
             if frame.rdx == crate::cap::ipc_test::ARM_LABEL {
@@ -795,7 +795,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
             #[cfg(feature = "r01b-runtime-ipc")]
             r01b3_trace::event(
                 "SEND_RESOLVE",
-                endpoint_cap,
+                &endpoint_cap,
                 Some(sender_idx),
                 None,
             );
@@ -916,14 +916,14 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "ENDPOINT_MATCH",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "TRANSFER_PREPARE",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
@@ -1021,21 +1021,21 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "TRANSFER_COMMIT",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_AFTER_SET",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_BEFORE_WAKE",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
@@ -1043,7 +1043,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_AFTER_WAKE",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
@@ -1084,7 +1084,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
             #[cfg(feature = "r01b-runtime-ipc")]
-            r01b3_trace::event("RECV_ENTER", endpoint_cap, None, None);
+            r01b3_trace::event("RECV_ENTER", &endpoint_cap, None, None);
             let out_ptr = frame.r14;
             // F-22-2 (22.4e): RDX (receive window) is reserved — ignored.
             // The field was validated and stored but never consumed by
@@ -1098,7 +1098,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
             #[cfg(feature = "r01b-runtime-ipc")]
-            r01b3_trace::event("RECV_VALIDATE_OUTPUT", endpoint_cap, None, None);
+            r01b3_trace::event("RECV_VALIDATE_OUTPUT", &endpoint_cap, None, None);
 
             let receiver_idx = match scheduler::current_thread_idx() {
                 Some(idx) => idx,
@@ -1277,7 +1277,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             #[cfg(feature = "r01b-runtime-ipc")]
                             r01b3_trace::event(
                                 "SEND_ERROR_WAKE",
-                                endpoint_cap,
+                                &endpoint_cap,
                                 Some(sender_idx),
                                 Some(receiver_idx),
                             );
@@ -1295,7 +1295,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                             #[cfg(feature = "r01b-runtime-ipc")]
                             r01b3_trace::event(
                                 "SEND_ERROR_WAKE",
-                                endpoint_cap,
+                                &endpoint_cap,
                                 Some(sender_idx),
                                 Some(receiver_idx),
                             );
@@ -1402,9 +1402,9 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 ReceiveResult::WouldBlock => unreachable!("blocking recv reported WouldBlock"),
                 ReceiveResult::Blocked => {
                     #[cfg(feature = "r01b-runtime-ipc")]
-                    r01b3_trace::event("RECV_ENQUEUE", endpoint_cap, None, Some(receiver_idx));
+                    r01b3_trace::event("RECV_ENQUEUE", &endpoint_cap, None, Some(receiver_idx));
                     #[cfg(feature = "r01b-runtime-ipc")]
-                    r01b3_trace::event("RECV_BLOCK", endpoint_cap, None, Some(receiver_idx));
+                    r01b3_trace::event("RECV_BLOCK", &endpoint_cap, None, Some(receiver_idx));
                     if !arm_ipc_timeout_from_frame(frame, syscall_num) {
                         ipc_timed_out();
                         return SYS_ERR_IPC_TIMEOUT;
@@ -1435,7 +1435,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECV_RESUME",
-                        endpoint_cap,
+                        &endpoint_cap,
                         None,
                         Some(resumed_idx),
                     );
@@ -1471,7 +1471,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_BEFORE_TAKE",
-                        endpoint_cap,
+                        &endpoint_cap,
                         None,
                         Some(resumed_idx),
                     );
@@ -1482,7 +1482,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_AFTER_TAKE",
-                        endpoint_cap,
+                        &endpoint_cap,
                         None,
                         Some(resumed_idx),
                     );
@@ -1510,7 +1510,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "COPYOUT_BEGIN",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(pending.sender_idx),
                         Some(resumed_idx),
                     );
@@ -1543,7 +1543,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "COPYOUT_END",
-                        endpoint_cap,
+                        &endpoint_cap,
                         Some(pending.sender_idx),
                         Some(resumed_idx),
                     );
