@@ -1,0 +1,555 @@
+{
+  "schema": 1,
+  "result": {
+    "source": "c41c89250c757ded4369b979ceaeccc45cd96ed0",
+    "host_regressions": 23,
+    "original_guestctl_checks": 2,
+    "prior_irq_boot_checks": 8,
+    "primary_builds": 5,
+    "native_cases": {
+      "normal": 3,
+      "rollback": 3,
+      "multi-sfs": 1,
+      "oversize-kernel": 1,
+      "oversize-initrd": 1,
+      "oversize-initramfs": 1
+    },
+    "scope": "Four corrections, scoped host and TCG smp1 evidence. No full r01a suite, userspace IPC session, SMP, KVM, hardware or integration certification."
+  },
+  "artifacts": {
+    "after/abi-freeze.log": {
+      "archive": "artifacts/after/abi-freeze.log.gz",
+      "size": 11075,
+      "sha256": "3df059a4fc68b437c4c4dbc209cb7d0218e5d1172d2f58d707782e4a15d013db",
+      "gzip_sha256": "4af193b2cbc478853511ba808570545df4b836808e69470ad62848bbe219b6e1"
+    },
+    "after/agents-four-host.log": {
+      "archive": "artifacts/after/agents-four-host.log.gz",
+      "size": 2312,
+      "sha256": "2d7773db01c51d9fa4b89a0077bc1ad66b934f22cc5b4b20e23b3ff1f2cb5e67",
+      "gzip_sha256": "72606b99715677fe319cf43f53080084ce4e896ac2d087928de32fc760d005a0"
+    },
+    "after/binaries/bootloader-diagnostic.efi": {
+      "archive": "artifacts/after/binaries/bootloader-diagnostic.efi.gz",
+      "size": 62464,
+      "sha256": "7243f1f3e53517faf0db6f560ebc380ad16eaf19d42ad0823ea9b612af6d8d45",
+      "gzip_sha256": "9bfc6c2ee6173ed546f0dc160f5624d4d6b98553c1b22e3c23948bacd75819c2"
+    },
+    "after/binaries/bootloader.efi": {
+      "archive": "artifacts/after/binaries/bootloader.efi.gz",
+      "size": 59904,
+      "sha256": "cb37bea355ffdfb877a46d858a824bb88c8b09bc0425e888bff14b0ab122182c",
+      "gzip_sha256": "a9a48f882a16fd523da2825ca916438e73ac6c4766b2677ac5885004a001c3c5"
+    },
+    "after/binaries/default.elf": {
+      "archive": "artifacts/after/binaries/default.elf.gz",
+      "size": 9295544,
+      "sha256": "2b39db3fe6ae36ce56941a109c3d076437124ab49c32b167596f083ba3c1d807",
+      "gzip_sha256": "2a63963f472e1b1ad7601725eada9b7393b2b8eaf7000cdcf96f7a2594684057"
+    },
+    "after/binaries/logical.elf": {
+      "archive": "artifacts/after/binaries/logical.elf.gz",
+      "size": 9465256,
+      "sha256": "2c7e0e950cff085bbc2ad6bcdd6fb9a4ad31523c2a56b328b6c77727568b7430",
+      "gzip_sha256": "dd23d157d9d748104b8fad695a79e08eb92882b48fc5fe713a5b561fb8701ccd"
+    },
+    "after/binaries/probe.elf": {
+      "archive": "artifacts/after/binaries/probe.elf.gz",
+      "size": 9260608,
+      "sha256": "befbba9e2cf2a5296766069483282ec56bdaafd4cca5bc08c0b5a60e805ea912",
+      "gzip_sha256": "b9976a085ef31893015903d9f5576b942316dfaeb9707bd38a668262eff0784c"
+    },
+    "after/boot-order-host.log": {
+      "archive": "artifacts/after/boot-order-host.log.gz",
+      "size": 568,
+      "sha256": "70d1243c1dab4a831d030d8085b266092bb62fcbbe1cfc2f33b39864bcce5398",
+      "gzip_sha256": "7c3ebffe7eff4d0a25fba138426083e878006d3f82e7c2508fe7e6a69a34a9d2"
+    },
+    "after/build-bootloader-diagnostic.log": {
+      "archive": "artifacts/after/build-bootloader-diagnostic.log.gz",
+      "size": 27917,
+      "sha256": "690419cd0e97562d799f6ca222a07e13a1d247d721810adf4b0aa0a42030f4c6",
+      "gzip_sha256": "293a6d03e07c94e9055608ea2ac7d2f2161854436086675cd6ff81811456c3d9"
+    },
+    "after/build-bootloader.log": {
+      "archive": "artifacts/after/build-bootloader.log.gz",
+      "size": 28931,
+      "sha256": "3eff0e574fe7587698dffe9f31188900b20b5ae1abd70bdd4e89109cf27ea788",
+      "gzip_sha256": "81ce95c072e0df26e66eac41e086e6500de33ab928fc2d170f5267deca107f8f"
+    },
+    "after/build-default.log": {
+      "archive": "artifacts/after/build-default.log.gz",
+      "size": 222115,
+      "sha256": "1f323e41df3415763b2249810801c53a268c7a8338443577d97dc44c17df1f4f",
+      "gzip_sha256": "23876d5860517edead3fab3fce9b0365e3314eabea19ddba73ba1c80a9b5e120"
+    },
+    "after/build-logical.log": {
+      "archive": "artifacts/after/build-logical.log.gz",
+      "size": 184614,
+      "sha256": "c28c51d5e6486d7f7847ec7b7578d6977697dc1a1eb41d7e6b2d35e0bc75c3b5",
+      "gzip_sha256": "3da3a18d00c09ace2bdd78fe5e5b19e0d6d38a7d5eacae6fcace1632017c1364"
+    },
+    "after/build-probe.log": {
+      "archive": "artifacts/after/build-probe.log.gz",
+      "size": 221860,
+      "sha256": "67c7b879545517ff41af03d8be40f56b26e9282867279cf6fb15bc96fcc5af4b",
+      "gzip_sha256": "f27fe395819f4dba25cddfad44f359528c34dd335d9467d0a73c7ab06179fd65"
+    },
+    "after/build-target.json": {
+      "archive": "artifacts/after/build-target.json.gz",
+      "size": 375,
+      "sha256": "2207df22084947995d40624aaa4e4337fc43a1ccd5f290b75c2f3a93e2d04185",
+      "gzip_sha256": "8f98394f30b2aaa22b20bb7bfd3c0ba1629bb48a8f0beff52060ac40a435a1eb"
+    },
+    "after/focused-host.log": {
+      "archive": "artifacts/after/focused-host.log.gz",
+      "size": 1263,
+      "sha256": "16a56faae772e9a72964083991a9277017e00f3db7abf996ada8add3344920c1",
+      "gzip_sha256": "c9cf9e8adaaad7a7f4735e90ab73423a0ccdb7156461625b57b0f644a616c024"
+    },
+    "after/receipt.json": {
+      "archive": "artifacts/after/receipt.json.gz",
+      "size": 56017,
+      "sha256": "ca994a5805c0272127ce2772ea2ac50325d3152bab71a1c2bab2248125baa761",
+      "gzip_sha256": "4a54f6a42ee3de2a8df2275099467aa119d0cb72efdf4ba469a02ed61e6313df"
+    },
+    "build_inputs.py": {
+      "archive": "artifacts/build_inputs.py.gz",
+      "size": 8788,
+      "sha256": "8a8eb39a07f1c71f73a3d2381f4efe4f9f10a216d82e798e37e1f995f6ead0f8",
+      "gzip_sha256": "d1fabf9d2c68ad637ad86e37b003d682ef59d7f4ead3a70479f08453fd12aca3"
+    },
+    "checks/cache-reclamation.json": {
+      "archive": "artifacts/checks/cache-reclamation.json.gz",
+      "size": 1168,
+      "sha256": "abbf6bd727b54c0d1b1bf72c6d82b542ac03949528aae642ca7c07663bae7534",
+      "gzip_sha256": "722569ef515209a8cefe23cdec8ef9ef061c307dafaef53ecf6c944a05494f21"
+    },
+    "checks/freeze-after.log": {
+      "archive": "artifacts/checks/freeze-after.log.gz",
+      "size": 10857,
+      "sha256": "3d969da0887356b9c3da13a930dc84b3b2a98baf97c292be6de8ccdb8317ab80",
+      "gzip_sha256": "a553c7ab37db3bd980bab1c5b3daaceb8fcd4827916bd66b170b87d9a2095d10"
+    },
+    "checks/freeze-bake-v2-final.log": {
+      "archive": "artifacts/checks/freeze-bake-v2-final.log.gz",
+      "size": 277,
+      "sha256": "5e16a6d7a9f50fa9ba60cb5a612e3b5b68562c9e8edd4af8a173de0b46450d70",
+      "gzip_sha256": "ac9a49db694f48485d8218017133346e2e134431ef3f10c2356b95ed878cd8ee"
+    },
+    "checks/freeze-bake-v2.log": {
+      "archive": "artifacts/checks/freeze-bake-v2.log.gz",
+      "size": 331,
+      "sha256": "71fb9ca3207b380e58979833469713796bfb66be310c861d0c8191a5919dfb56",
+      "gzip_sha256": "57263bb07f4eaa1384d15d7a53c2c92a68eb4daac21bd44b2e3f6163e013ddce"
+    },
+    "checks/freeze-bake.log": {
+      "archive": "artifacts/checks/freeze-bake.log.gz",
+      "size": 277,
+      "sha256": "5e16a6d7a9f50fa9ba60cb5a612e3b5b68562c9e8edd4af8a173de0b46450d70",
+      "gzip_sha256": "ac9a49db694f48485d8218017133346e2e134431ef3f10c2356b95ed878cd8ee"
+    },
+    "checks/guestctl-live.log": {
+      "archive": "artifacts/checks/guestctl-live.log.gz",
+      "size": 184,
+      "sha256": "c679dae0cb114055441eff6eb80657a9f97c0ebf0ae5c514f25f73a4720e5c5f",
+      "gzip_sha256": "3929316a4c02728a36dd90bbdb38bb4f7cd0c3d49d3c54db0234dc519f75e92d"
+    },
+    "checks/guestctl-recorded.log": {
+      "archive": "artifacts/checks/guestctl-recorded.log.gz",
+      "size": 166,
+      "sha256": "3b8bf4a4b5fa8eab58e692d33dd69545ec3c11a82fdaedbc9148bd73c745f264",
+      "gzip_sha256": "28edaacd4d201d1ef7db8811d0bac95277e326aaa603721cc70a4c710d56f43e"
+    },
+    "checks/host-after.log": {
+      "archive": "artifacts/checks/host-after.log.gz",
+      "size": 2408,
+      "sha256": "8a4fce00c3fa9e8e84ef9e7735a1db0e4f535b4935b03a5d463263784f4b5b7e",
+      "gzip_sha256": "4908e3075adaf30da8d27a3d2f167cf9ee9418ce961c0c46f8cee7e2f4199c40"
+    },
+    "checks/host-first-fixture.rs": {
+      "archive": "artifacts/checks/host-first-fixture.rs.gz",
+      "size": 6032,
+      "sha256": "4fdf9663653c30f0666f8d842854d0ac28a408325df4cf9b0946bded53c1bb9d",
+      "gzip_sha256": "19ab82355bc0d897435b43525e330312b9f4ff4ce4726d6f67a497cac4d0a4b5"
+    },
+    "checks/host-first.log": {
+      "archive": "artifacts/checks/host-first.log.gz",
+      "size": 2757,
+      "sha256": "7a9d72ca4545b866a512753974513da4908a2d13f6f78d544050a1c2714614f3",
+      "gzip_sha256": "bd2c90f2b4604d0da3e76b58a88c7e0f147247fd542b422ff1ac0e1343e027f7"
+    },
+    "checks/mutant-deposit.rs": {
+      "archive": "artifacts/checks/mutant-deposit.rs.gz",
+      "size": 1235,
+      "sha256": "2141a5399e98eb9a431c94200aa087cd145aca9416b01a8c6dd33efa030880fb",
+      "gzip_sha256": "634ba0b051ae4b28bc8a3a4f58ab84697ae1a1c2e84bd14293042a41e0504bae"
+    },
+    "checks/mutant.json": {
+      "archive": "artifacts/checks/mutant.json.gz",
+      "size": 308,
+      "sha256": "db98c1fe72efd67ca6e4a7a9b1b1feddde98a5b8e8268302ad3f15c5a81182dc",
+      "gzip_sha256": "d06bcd5074e089b4e47a7ca0d71ab23a61a1c366a18cbaa82ac9fdd61f0a4156"
+    },
+    "checks/mutant.log": {
+      "archive": "artifacts/checks/mutant.log.gz",
+      "size": 3473,
+      "sha256": "be7653f583dca96ea3d1f4741b9aa19515095b097e0bfbe58a1dfeb8d38c67af",
+      "gzip_sha256": "8963025f9416f6defe64ee16118f477c10fd208dfd24f1db9ba17268f0d99590"
+    },
+    "checks/observer.json": {
+      "archive": "artifacts/checks/observer.json.gz",
+      "size": 821,
+      "sha256": "33d82199b988382952354aa6622a24e157c2ad42cad6cfd150b79810d270eb1d",
+      "gzip_sha256": "cc40eef1ee732b7a18621f4ad829d94c6f9f8a2adfb42d9ac4a5f0657cc4a30e"
+    },
+    "checks/source-regressions.json": {
+      "archive": "artifacts/checks/source-regressions.json.gz",
+      "size": 884,
+      "sha256": "ade525b29ad9916d927b99854e894400af448a2467642ae21bae1d5e24f4f8bf",
+      "gzip_sha256": "daff9f829051e24b83bd1312f21ba42de8242aa2ace96adcf9bac1dad8a84bd0"
+    },
+    "compile-failure/abi-freeze.log": {
+      "archive": "artifacts/compile-failure/abi-freeze.log.gz",
+      "size": 10966,
+      "sha256": "0aa79f4d97f807edbc64717c20919f2a64317e28efbe2c19270b416a6c6a750e",
+      "gzip_sha256": "f3c2ae2b36e5051b484fae1428690fa41454feb851c5e532d91748de99eda112"
+    },
+    "compile-failure/agents-four-host.log": {
+      "archive": "artifacts/compile-failure/agents-four-host.log.gz",
+      "size": 2439,
+      "sha256": "24c5de9dd6754b3cc853970e7a551609bbee12a8c7ca1c5b8b0c7d4a80507e37",
+      "gzip_sha256": "04a793c8fd13edf590716823986ae97d333c6e36dd083d9b9129a50542381e23"
+    },
+    "compile-failure/binaries/default.elf": {
+      "archive": "artifacts/compile-failure/binaries/default.elf.gz",
+      "size": 9295544,
+      "sha256": "2b39db3fe6ae36ce56941a109c3d076437124ab49c32b167596f083ba3c1d807",
+      "gzip_sha256": "2a63963f472e1b1ad7601725eada9b7393b2b8eaf7000cdcf96f7a2594684057"
+    },
+    "compile-failure/boot-order-host.log": {
+      "archive": "artifacts/compile-failure/boot-order-host.log.gz",
+      "size": 568,
+      "sha256": "70d1243c1dab4a831d030d8085b266092bb62fcbbe1cfc2f33b39864bcce5398",
+      "gzip_sha256": "7c3ebffe7eff4d0a25fba138426083e878006d3f82e7c2508fe7e6a69a34a9d2"
+    },
+    "compile-failure/build-default.log": {
+      "archive": "artifacts/compile-failure/build-default.log.gz",
+      "size": 222115,
+      "sha256": "f37499a89a2864ea27785ce4c0e32a2712cdb866c90958aad7ff0bcdb248513a",
+      "gzip_sha256": "0119c930499529eacd236658361a5f5d4a2f8c6c36517233495541c27ed1d22c"
+    },
+    "compile-failure/build-probe.log": {
+      "archive": "artifacts/compile-failure/build-probe.log.gz",
+      "size": 65735,
+      "sha256": "9f3013a57a7c866a1d03d66e84b9161e6ce5d35957587c50da21e0ea1dd38d8f",
+      "gzip_sha256": "e35c19e3f261f74e38180b76531cc11acea180696e22f129f88e1e9c4e12e9bc"
+    },
+    "compile-failure/build-target.json": {
+      "archive": "artifacts/compile-failure/build-target.json.gz",
+      "size": 375,
+      "sha256": "12d8b97e02a4ea58ffff6b474cbccef723a4094f1e9cdf9b2832c10758d13caa",
+      "gzip_sha256": "fa4058f745ba0543b23c3a2232990aa96e0a39af1a357cb50692890321435e9d"
+    },
+    "compile-failure/focused-host.log": {
+      "archive": "artifacts/compile-failure/focused-host.log.gz",
+      "size": 1263,
+      "sha256": "28be51dd4920341643cc21004dbdc100f5832f551222a820a4f73605b4a0b685",
+      "gzip_sha256": "ccd7c932178568f64d383b34acf45b94ef8d490c184b2f5a6e96a8a1dce2657d"
+    },
+    "compile-failure/receipt.json": {
+      "archive": "artifacts/compile-failure/receipt.json.gz",
+      "size": 46355,
+      "sha256": "686d39b678b3c3613411201ad50e812a48d1290ecbfc3c7faf3d46669b0bf321",
+      "gzip_sha256": "779506c8ed011af9eafa75847c57f5c963a1ac89f7d68e99de00f62249afe673"
+    },
+    "native/kernel.bin": {
+      "archive": "artifacts/native/kernel.bin.gz",
+      "size": 9158336,
+      "sha256": "d9bb19eb37673859f6f7d7b5d7aaa6fdc5fbc89a134133c43f1c025c507500cb",
+      "gzip_sha256": "c2f894c5ad7662457db847454c05c4b83ee214f11a0bd3b57b0203fb867eec15"
+    },
+    "native/multi-sfs-1/esp/EFI/BOOT/BOOTX64.EFI": {
+      "archive": "artifacts/native/multi-sfs-1/esp/EFI/BOOT/BOOTX64.EFI.gz",
+      "size": 59904,
+      "sha256": "cb37bea355ffdfb877a46d858a824bb88c8b09bc0425e888bff14b0ab122182c",
+      "gzip_sha256": "a9a48f882a16fd523da2825ca916438e73ac6c4766b2677ac5885004a001c3c5"
+    },
+    "native/multi-sfs-1/qemu.log": {
+      "archive": "artifacts/native/multi-sfs-1/qemu.log.gz",
+      "size": 69,
+      "sha256": "df309e9a27879ce07856a294a6d3a8e6f9990abdb89f2b9457347a121d0970b1",
+      "gzip_sha256": "f3168ba061e8c045e33a4bae62e38513b3c0d7c4ca46cdc9397603f0f941643f"
+    },
+    "native/multi-sfs-1/secondary/EFI/veridian/kernel.bin": {
+      "archive": "artifacts/native/multi-sfs-1/secondary/EFI/veridian/kernel.bin.gz",
+      "size": 9158336,
+      "sha256": "d9bb19eb37673859f6f7d7b5d7aaa6fdc5fbc89a134133c43f1c025c507500cb",
+      "gzip_sha256": "c2f894c5ad7662457db847454c05c4b83ee214f11a0bd3b57b0203fb867eec15"
+    },
+    "native/multi-sfs-1/serial.log": {
+      "archive": "artifacts/native/multi-sfs-1/serial.log.gz",
+      "size": 70452,
+      "sha256": "37ce479d041f963426dae922d6c591a95248c83fc22f7ff35186e699efdec221",
+      "gzip_sha256": "7b38b96414d9735218459921c73b3d7a2f90d08c41a86490286661cb96741e55"
+    },
+    "native/normal-1/esp/EFI/BOOT/BOOTX64.EFI": {
+      "archive": "artifacts/native/normal-1/esp/EFI/BOOT/BOOTX64.EFI.gz",
+      "size": 59904,
+      "sha256": "cb37bea355ffdfb877a46d858a824bb88c8b09bc0425e888bff14b0ab122182c",
+      "gzip_sha256": "a9a48f882a16fd523da2825ca916438e73ac6c4766b2677ac5885004a001c3c5"
+    },
+    "native/normal-1/esp/EFI/veridian/kernel.bin": {
+      "archive": "artifacts/native/normal-1/esp/EFI/veridian/kernel.bin.gz",
+      "size": 9158336,
+      "sha256": "d9bb19eb37673859f6f7d7b5d7aaa6fdc5fbc89a134133c43f1c025c507500cb",
+      "gzip_sha256": "c2f894c5ad7662457db847454c05c4b83ee214f11a0bd3b57b0203fb867eec15"
+    },
+    "native/normal-1/qemu.log": {
+      "archive": "artifacts/native/normal-1/qemu.log.gz",
+      "size": 69,
+      "sha256": "df309e9a27879ce07856a294a6d3a8e6f9990abdb89f2b9457347a121d0970b1",
+      "gzip_sha256": "f3168ba061e8c045e33a4bae62e38513b3c0d7c4ca46cdc9397603f0f941643f"
+    },
+    "native/normal-1/serial.log": {
+      "archive": "artifacts/native/normal-1/serial.log.gz",
+      "size": 70484,
+      "sha256": "10b8de016bb31a71fef6d9ad75fb9ab5c22454744cc57539cfbf4c01706bfa2f",
+      "gzip_sha256": "9cd871b436758dc1074112a3224e9be4bf5fb54d976ef835cec87bb9c06dadc7"
+    },
+    "native/normal-2/esp/EFI/BOOT/BOOTX64.EFI": {
+      "archive": "artifacts/native/normal-2/esp/EFI/BOOT/BOOTX64.EFI.gz",
+      "size": 59904,
+      "sha256": "cb37bea355ffdfb877a46d858a824bb88c8b09bc0425e888bff14b0ab122182c",
+      "gzip_sha256": "a9a48f882a16fd523da2825ca916438e73ac6c4766b2677ac5885004a001c3c5"
+    },
+    "native/normal-2/esp/EFI/veridian/kernel.bin": {
+      "archive": "artifacts/native/normal-2/esp/EFI/veridian/kernel.bin.gz",
+      "size": 9158336,
+      "sha256": "d9bb19eb37673859f6f7d7b5d7aaa6fdc5fbc89a134133c43f1c025c507500cb",
+      "gzip_sha256": "c2f894c5ad7662457db847454c05c4b83ee214f11a0bd3b57b0203fb867eec15"
+    },
+    "native/normal-2/qemu.log": {
+      "archive": "artifacts/native/normal-2/qemu.log.gz",
+      "size": 69,
+      "sha256": "df309e9a27879ce07856a294a6d3a8e6f9990abdb89f2b9457347a121d0970b1",
+      "gzip_sha256": "f3168ba061e8c045e33a4bae62e38513b3c0d7c4ca46cdc9397603f0f941643f"
+    },
+    "native/normal-2/serial.log": {
+      "archive": "artifacts/native/normal-2/serial.log.gz",
+      "size": 70484,
+      "sha256": "60ed8440c2de50d96f4e0311ce4107261382cf0deebaf6788b13b229b534bd4d",
+      "gzip_sha256": "00172f964bd63f1c8d50ca54849836065d6f8d016ce75e9dcc3ba7054b15f056"
+    },
+    "native/normal-3/esp/EFI/BOOT/BOOTX64.EFI": {
+      "archive": "artifacts/native/normal-3/esp/EFI/BOOT/BOOTX64.EFI.gz",
+      "size": 59904,
+      "sha256": "cb37bea355ffdfb877a46d858a824bb88c8b09bc0425e888bff14b0ab122182c",
+      "gzip_sha256": "a9a48f882a16fd523da2825ca916438e73ac6c4766b2677ac5885004a001c3c5"
+    },
+    "native/normal-3/esp/EFI/veridian/kernel.bin": {
+      "archive": "artifacts/native/normal-3/esp/EFI/veridian/kernel.bin.gz",
+      "size": 9158336,
+      "sha256": "d9bb19eb37673859f6f7d7b5d7aaa6fdc5fbc89a134133c43f1c025c507500cb",
+      "gzip_sha256": "c2f894c5ad7662457db847454c05c4b83ee214f11a0bd3b57b0203fb867eec15"
+    },
+    "native/normal-3/qemu.log": {
+      "archive": "artifacts/native/normal-3/qemu.log.gz",
+      "size": 69,
+      "sha256": "df309e9a27879ce07856a294a6d3a8e6f9990abdb89f2b9457347a121d0970b1",
+      "gzip_sha256": "f3168ba061e8c045e33a4bae62e38513b3c0d7c4ca46cdc9397603f0f941643f"
+    },
+    "native/normal-3/serial.log": {
+      "archive": "artifacts/native/normal-3/serial.log.gz",
+      "size": 70484,
+      "sha256": "c4d1793ac92482b0868ac1aba6e7d0428910f38d665e98e57824312525a6445d",
+      "gzip_sha256": "240363ed514169ac9d1ab8c2857422e8b8fb771a1cea922ec55f0e560ab77bd3"
+    },
+    "native/oversize-initramfs-1/esp/EFI/BOOT/BOOTX64.EFI": {
+      "archive": "artifacts/native/oversize-initramfs-1/esp/EFI/BOOT/BOOTX64.EFI.gz",
+      "size": 59904,
+      "sha256": "cb37bea355ffdfb877a46d858a824bb88c8b09bc0425e888bff14b0ab122182c",
+      "gzip_sha256": "a9a48f882a16fd523da2825ca916438e73ac6c4766b2677ac5885004a001c3c5"
+    },
+    "native/oversize-initramfs-1/esp/EFI/veridian/initramfs.tar": {
+      "archive": "artifacts/native/oversize-initramfs-1/esp/EFI/veridian/initramfs.tar.gz",
+      "size": 67108865,
+      "sha256": "91990977345985aaf03af1358f4f989d7eaf985b58529efb72f613c588f6599a",
+      "gzip_sha256": "719550ab3277997340d0801e4b24cae400fc493a86769125450f92d51cd4cb6e"
+    },
+    "native/oversize-initramfs-1/esp/EFI/veridian/kernel.bin": {
+      "archive": "artifacts/native/oversize-initramfs-1/esp/EFI/veridian/kernel.bin.gz",
+      "size": 9158336,
+      "sha256": "d9bb19eb37673859f6f7d7b5d7aaa6fdc5fbc89a134133c43f1c025c507500cb",
+      "gzip_sha256": "c2f894c5ad7662457db847454c05c4b83ee214f11a0bd3b57b0203fb867eec15"
+    },
+    "native/oversize-initramfs-1/qemu.log": {
+      "archive": "artifacts/native/oversize-initramfs-1/qemu.log.gz",
+      "size": 69,
+      "sha256": "df309e9a27879ce07856a294a6d3a8e6f9990abdb89f2b9457347a121d0970b1",
+      "gzip_sha256": "f3168ba061e8c045e33a4bae62e38513b3c0d7c4ca46cdc9397603f0f941643f"
+    },
+    "native/oversize-initramfs-1/serial.log": {
+      "archive": "artifacts/native/oversize-initramfs-1/serial.log.gz",
+      "size": 1138,
+      "sha256": "be65b7948990f8d9360f390b95ea6ca12d8c33b4a92f4a8f547d01ce2f2739fc",
+      "gzip_sha256": "6ac27125fd46f332786b5f533729cc09775b4fd6c95ac86b79eb53114a96fb0f"
+    },
+    "native/oversize-initrd-1/esp/EFI/BOOT/BOOTX64.EFI": {
+      "archive": "artifacts/native/oversize-initrd-1/esp/EFI/BOOT/BOOTX64.EFI.gz",
+      "size": 59904,
+      "sha256": "cb37bea355ffdfb877a46d858a824bb88c8b09bc0425e888bff14b0ab122182c",
+      "gzip_sha256": "a9a48f882a16fd523da2825ca916438e73ac6c4766b2677ac5885004a001c3c5"
+    },
+    "native/oversize-initrd-1/esp/EFI/veridian/init.elf": {
+      "archive": "artifacts/native/oversize-initrd-1/esp/EFI/veridian/init.elf.gz",
+      "size": 33554433,
+      "sha256": "bdf7fbb54387c24608fd757a1b31c32cabcd7b6bee8ff3345c897139fffc072a",
+      "gzip_sha256": "6c1017d6317fb181987bef2d12403828bf485beee9aae8bc78801d0a0525ea57"
+    },
+    "native/oversize-initrd-1/esp/EFI/veridian/kernel.bin": {
+      "archive": "artifacts/native/oversize-initrd-1/esp/EFI/veridian/kernel.bin.gz",
+      "size": 9158336,
+      "sha256": "d9bb19eb37673859f6f7d7b5d7aaa6fdc5fbc89a134133c43f1c025c507500cb",
+      "gzip_sha256": "c2f894c5ad7662457db847454c05c4b83ee214f11a0bd3b57b0203fb867eec15"
+    },
+    "native/oversize-initrd-1/qemu.log": {
+      "archive": "artifacts/native/oversize-initrd-1/qemu.log.gz",
+      "size": 69,
+      "sha256": "df309e9a27879ce07856a294a6d3a8e6f9990abdb89f2b9457347a121d0970b1",
+      "gzip_sha256": "f3168ba061e8c045e33a4bae62e38513b3c0d7c4ca46cdc9397603f0f941643f"
+    },
+    "native/oversize-initrd-1/serial.log": {
+      "archive": "artifacts/native/oversize-initrd-1/serial.log.gz",
+      "size": 985,
+      "sha256": "0583ae8d80fb5e85453080008f152fad1d003bea756a9f341191f0d10145c177",
+      "gzip_sha256": "dd342e8bca13cf2843ef88d69057c947ea6f5ffbc4925528ae10ee580b125519"
+    },
+    "native/oversize-kernel-1/esp/EFI/BOOT/BOOTX64.EFI": {
+      "archive": "artifacts/native/oversize-kernel-1/esp/EFI/BOOT/BOOTX64.EFI.gz",
+      "size": 59904,
+      "sha256": "cb37bea355ffdfb877a46d858a824bb88c8b09bc0425e888bff14b0ab122182c",
+      "gzip_sha256": "a9a48f882a16fd523da2825ca916438e73ac6c4766b2677ac5885004a001c3c5"
+    },
+    "native/oversize-kernel-1/esp/EFI/veridian/kernel.bin": {
+      "archive": "artifacts/native/oversize-kernel-1/esp/EFI/veridian/kernel.bin.gz",
+      "size": 33554433,
+      "sha256": "bdf7fbb54387c24608fd757a1b31c32cabcd7b6bee8ff3345c897139fffc072a",
+      "gzip_sha256": "6c1017d6317fb181987bef2d12403828bf485beee9aae8bc78801d0a0525ea57"
+    },
+    "native/oversize-kernel-1/qemu.log": {
+      "archive": "artifacts/native/oversize-kernel-1/qemu.log.gz",
+      "size": 69,
+      "sha256": "df309e9a27879ce07856a294a6d3a8e6f9990abdb89f2b9457347a121d0970b1",
+      "gzip_sha256": "f3168ba061e8c045e33a4bae62e38513b3c0d7c4ca46cdc9397603f0f941643f"
+    },
+    "native/oversize-kernel-1/serial.log": {
+      "archive": "artifacts/native/oversize-kernel-1/serial.log.gz",
+      "size": 475,
+      "sha256": "c1aabf17441e6094404d9810706339fdd1a009ae587d29823d91da430f5dd204",
+      "gzip_sha256": "6723bd6d1fa4d940987c2145322e7146c7655b588735e62bebf4ed6ff8e4aa4c"
+    },
+    "native/receipt.json": {
+      "archive": "artifacts/native/receipt.json.gz",
+      "size": 17570,
+      "sha256": "4a687a44fa8ae2a9d6e5cbb3e87fe4bceb1ef619131babe930b1d24024030e61",
+      "gzip_sha256": "5b6afa6349c290d94e571ebec0ce4358ad192f2a62cad487d40089bebfefcd0e"
+    },
+    "native/rollback-1/esp/EFI/BOOT/BOOTX64.EFI": {
+      "archive": "artifacts/native/rollback-1/esp/EFI/BOOT/BOOTX64.EFI.gz",
+      "size": 62464,
+      "sha256": "7243f1f3e53517faf0db6f560ebc380ad16eaf19d42ad0823ea9b612af6d8d45",
+      "gzip_sha256": "9bfc6c2ee6173ed546f0dc160f5624d4d6b98553c1b22e3c23948bacd75819c2"
+    },
+    "native/rollback-1/esp/EFI/veridian/kernel.bin": {
+      "archive": "artifacts/native/rollback-1/esp/EFI/veridian/kernel.bin.gz",
+      "size": 9158336,
+      "sha256": "d9bb19eb37673859f6f7d7b5d7aaa6fdc5fbc89a134133c43f1c025c507500cb",
+      "gzip_sha256": "c2f894c5ad7662457db847454c05c4b83ee214f11a0bd3b57b0203fb867eec15"
+    },
+    "native/rollback-1/qemu.log": {
+      "archive": "artifacts/native/rollback-1/qemu.log.gz",
+      "size": 69,
+      "sha256": "df309e9a27879ce07856a294a6d3a8e6f9990abdb89f2b9457347a121d0970b1",
+      "gzip_sha256": "f3168ba061e8c045e33a4bae62e38513b3c0d7c4ca46cdc9397603f0f941643f"
+    },
+    "native/rollback-1/serial.log": {
+      "archive": "artifacts/native/rollback-1/serial.log.gz",
+      "size": 70686,
+      "sha256": "4a595e4981fb394b182184f0298cbe4cf605aa5bfd085f355bb068567bdc180c",
+      "gzip_sha256": "b301c44578894c6f5a53b1b086090642bc82c7959fbd68f8549ffdd43c14466f"
+    },
+    "native/rollback-2/esp/EFI/BOOT/BOOTX64.EFI": {
+      "archive": "artifacts/native/rollback-2/esp/EFI/BOOT/BOOTX64.EFI.gz",
+      "size": 62464,
+      "sha256": "7243f1f3e53517faf0db6f560ebc380ad16eaf19d42ad0823ea9b612af6d8d45",
+      "gzip_sha256": "9bfc6c2ee6173ed546f0dc160f5624d4d6b98553c1b22e3c23948bacd75819c2"
+    },
+    "native/rollback-2/esp/EFI/veridian/kernel.bin": {
+      "archive": "artifacts/native/rollback-2/esp/EFI/veridian/kernel.bin.gz",
+      "size": 9158336,
+      "sha256": "d9bb19eb37673859f6f7d7b5d7aaa6fdc5fbc89a134133c43f1c025c507500cb",
+      "gzip_sha256": "c2f894c5ad7662457db847454c05c4b83ee214f11a0bd3b57b0203fb867eec15"
+    },
+    "native/rollback-2/qemu.log": {
+      "archive": "artifacts/native/rollback-2/qemu.log.gz",
+      "size": 69,
+      "sha256": "df309e9a27879ce07856a294a6d3a8e6f9990abdb89f2b9457347a121d0970b1",
+      "gzip_sha256": "f3168ba061e8c045e33a4bae62e38513b3c0d7c4ca46cdc9397603f0f941643f"
+    },
+    "native/rollback-2/serial.log": {
+      "archive": "artifacts/native/rollback-2/serial.log.gz",
+      "size": 70686,
+      "sha256": "34aecc5a5e15c9f66c62ab97575bd6e68d93eb4d2e49a7a2dd0b740990948350",
+      "gzip_sha256": "f403af8f8e1888a96a66ecdc7b850d7e8895e7bfaeaeb6435191c0a2adb4be12"
+    },
+    "native/rollback-3/esp/EFI/BOOT/BOOTX64.EFI": {
+      "archive": "artifacts/native/rollback-3/esp/EFI/BOOT/BOOTX64.EFI.gz",
+      "size": 62464,
+      "sha256": "7243f1f3e53517faf0db6f560ebc380ad16eaf19d42ad0823ea9b612af6d8d45",
+      "gzip_sha256": "9bfc6c2ee6173ed546f0dc160f5624d4d6b98553c1b22e3c23948bacd75819c2"
+    },
+    "native/rollback-3/esp/EFI/veridian/kernel.bin": {
+      "archive": "artifacts/native/rollback-3/esp/EFI/veridian/kernel.bin.gz",
+      "size": 9158336,
+      "sha256": "d9bb19eb37673859f6f7d7b5d7aaa6fdc5fbc89a134133c43f1c025c507500cb",
+      "gzip_sha256": "c2f894c5ad7662457db847454c05c4b83ee214f11a0bd3b57b0203fb867eec15"
+    },
+    "native/rollback-3/qemu.log": {
+      "archive": "artifacts/native/rollback-3/qemu.log.gz",
+      "size": 69,
+      "sha256": "df309e9a27879ce07856a294a6d3a8e6f9990abdb89f2b9457347a121d0970b1",
+      "gzip_sha256": "f3168ba061e8c045e33a4bae62e38513b3c0d7c4ca46cdc9397603f0f941643f"
+    },
+    "native/rollback-3/serial.log": {
+      "archive": "artifacts/native/rollback-3/serial.log.gz",
+      "size": 70686,
+      "sha256": "6cb92ef0c7e7410f68a47b881d795fcbd0ec2215d211ed46c4e39db3dad835df",
+      "gzip_sha256": "d21ed84aa06302feb86f89c5e37346d2feb982990c0bd0dc839705c5054ffa13"
+    },
+    "recipes/campaign-v2.py": {
+      "archive": "artifacts/recipes/campaign-v2.py.gz",
+      "size": 4438,
+      "sha256": "fe47d3c98996a96543493e3c159ac8765f1553f29abbbd0f189089d2d4f8c181",
+      "gzip_sha256": "609ce5227411a02173f2a0ed9fc568a018d35e60fa598485e6c464c259b01a90"
+    },
+    "recipes/campaign.py": {
+      "archive": "artifacts/recipes/campaign.py.gz",
+      "size": 4435,
+      "sha256": "d13f3905296cdd4d71ca0d81253763df9edf7822c42d068c9caf60a97fdd77db",
+      "gzip_sha256": "a6c16c5120bbde893eec9d8d111adb2f2ca3c16d4e4de1881aaa29cbba2e7685"
+    },
+    "recipes/guestctl-runner.rs": {
+      "archive": "artifacts/recipes/guestctl-runner.rs.gz",
+      "size": 254374,
+      "sha256": "fc0d8a95ec7371fd6aec3fe695f35331616013e4015a4a48f1823ea3e3a7466d",
+      "gzip_sha256": "0b76b0875b3abe2ccb5aa7b0493b6db2b3fba208e84481ff8c21ed8269de39ef"
+    },
+    "recipes/native.py": {
+      "archive": "artifacts/recipes/native.py.gz",
+      "size": 6537,
+      "sha256": "8aa2ab1a3abb87819b3cc05d5c318531a950a0c734bc509c3599d36261c05d43",
+      "gzip_sha256": "4c21ec5611fc74ca9fd83942ceffd2609f5d2f7bb084ce47fac24de0c4a6a421"
+    }
+  }
+}
