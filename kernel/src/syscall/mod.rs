@@ -1034,13 +1034,6 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
-                        "PENDING_AFTER_SET",
-                        endpoint_cap,
-                        Some(sender_idx),
-                        Some(receiver.idx),
-                    );
-                    #[cfg(feature = "r01b-runtime-ipc")]
-                    r01b3_trace::event(
                         "RECEIVER_BEFORE_WAKE",
                         endpoint_cap,
                         Some(sender_idx),

@@ -189,7 +189,14 @@ fn defect_guestctl_2_ioport_revoke_never_disarms_live_iopb() {
 fn defective_sites_verbatim_at_pin() {
     // The two defective sites exist verbatim at the pin point -- the
     // defect pins above are armed against their healed forms.
-    let m = scope_text(MOD_RS);
+    // Historical capture, distinct from the live healed-form guards above.
+    // A later production correction must not recreate the recorded defect.
+    let output = std::process::Command::new("git")
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .args(["show", &format!("{BASE}:{MOD_RS}")])
+        .current_dir(repo_root()).output().expect("recorded syscall source");
+    assert!(output.status.success());
+    let m = String::from_utf8(output.stdout).unwrap();
     assert_eq!(
         m.matches("PENDING_AFTER_SET").count(),
         2,

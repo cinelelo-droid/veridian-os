@@ -172,6 +172,38 @@ pub struct BootInfo {
 }
 
 impl BootInfo {
+    /// A fully initialized Rust value for producer setup, without live resources.
+    ///
+    /// The zero magic deliberately fails `is_valid`: the producer must populate
+    /// the handoff and publish `MAGIC` before passing it to the kernel. This is
+    /// typed initialization, not a promise that all object bytes (padding or
+    /// inactive Option payloads) are initialized or suitable for serialization.
+    pub const fn empty() -> Self {
+        Self {
+            magic: 0,
+            memory_map: MemoryMap::empty(),
+            framebuffer: None,
+            kernel_phys_start: 0,
+            kernel_virt_start: 0,
+            kernel_size: 0,
+            rsdp_address: None,
+            kernel_stack_top: 0,
+            kernel_stack_size: 0,
+            initrd_start: None,
+            initrd_size: None,
+            initramfs_start: None,
+            initramfs_size: None,
+            reserved_count: 0,
+            reserved_ranges: [(0, 0); 24],
+        }
+    }
+
+    /// Initialize firmware-provided storage before exposing a typed reference.
+    /// As with `MaybeUninit::write`, any previous contents are not dropped.
+    pub fn initialize_in(storage: &mut core::mem::MaybeUninit<Self>) -> &mut Self {
+        storage.write(Self::empty())
+    }
+
     /// Record an explicit reserved physical range (bootloader allocations).
     /// Returns false when the bounded array is full (C-7: callers must treat
     /// a false return as a boot-stopping fault — dropping a live range is

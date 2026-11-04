@@ -3,6 +3,11 @@ name = "veridian-bootloader"
 version.workspace = true
 edition.workspace = true
 
+[features]
+default = []
+# Real firmware-allocator diagnostic; never enabled in the default image.
+boot-regression-selftest = []
+
 [dependencies]
 veridian-shared = { path = "../shared" }
 uefi = { version = "0.33", features = ["alloc", "global_allocator", "panic_handler", "logger"] }

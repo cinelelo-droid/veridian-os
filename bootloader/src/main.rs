@@ -8,6 +8,7 @@
 extern crate alloc;
 
 use alloc::vec::Vec;
+use core::mem::MaybeUninit;
 use uefi::boot::{self, AllocateType, MemoryType, SearchType};
 use uefi::mem::memory_map::MemoryMap as MemoryMapTrait;
 use uefi::prelude::*;
@@ -19,6 +20,10 @@ use uefi::{CStr16, Identify};
 use veridian_shared::boot_info::*;
 
 mod paging;
+mod file_load;
+mod deposit;
+#[cfg(feature = "boot-regression-selftest")]
+mod selftest;
 
 /// Path to the kernel binary on the EFI System Partition.
 const KERNEL_PATH: &CStr16 = uefi::cstr16!("\\EFI\\veridian\\kernel.bin");
@@ -99,6 +104,8 @@ fn main() -> Status {
     uefi::helpers::init().unwrap();
 
     log::info!("[BOOT] VeridianOS Bootloader v0.1.0");
+    #[cfg(feature = "boot-regression-selftest")]
+    selftest::rollback();
 
     // ── Step 1: Load kernel binary ─────────────────────────────────────
     log::info!("[BOOT] Loading kernel...");
@@ -164,7 +171,7 @@ fn main() -> Status {
 
     // 🚀 Step 2.5: Load Initrd 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀
     log::info!("[BOOT] Loading initrd...");
-    let initrd_data = load_file(INITRD_PATH);
+    let initrd_data = load_optional_file(INITRD_PATH, file_load::MAX_INITRD_BYTES);
     let (initrd_phys, initrd_size) = if let Some(data) = &initrd_data {
         let size = data.len() as u64;
         let pages = (size as usize + 4095) / 4096;
@@ -188,7 +195,7 @@ fn main() -> Status {
 
     // 🚀 Step 2.6: Load Initramfs 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀
     log::info!("[BOOT] Loading initramfs...");
-    let initramfs_data = load_file(INITRAMFS_PATH);
+    let initramfs_data = load_optional_file(INITRAMFS_PATH, file_load::MAX_INITRAMFS_BYTES);
     let (initramfs_phys, initramfs_size) = if let Some(data) = &initramfs_data {
         let size = data.len() as u64;
         let pages = (size as usize + 4095) / 4096;
@@ -281,7 +288,10 @@ fn main() -> Status {
             HANDOFF_STUB.len(),
         );
     }
-    let boot_info = unsafe { &mut *(boot_info_phys as *mut BootInfo) };
+    // Firmware supplies exclusive page-aligned storage, not a valid Rust value.
+    // Borrow only MaybeUninit until all fields, enum tags and Options are valid.
+    let storage = unsafe { &mut *(boot_info_phys as *mut MaybeUninit<BootInfo>) };
+    let boot_info = BootInfo::initialize_in(storage);
     // S7a: seed the explicit reservation list with the BootInfo frame itself
     // and everything recorded so far (initrd, initramfs, stack, boot PTs).
     let boot_info_end = boot_info_phys + boot_info_pages as u64 * 4096;
@@ -404,9 +414,8 @@ fn main() -> Status {
 /// ours. A page that rejects its claim is collected into `failed` for
 /// the census: a snapshot that lied means ownership is uncertain, and
 /// the caller refuses to boot rather than copy over a maybe-foreign
-/// page. Pages claimed from a rejected candidate stay ours
-/// (LOADER_DATA), so a later candidate's free run can never overlap
-/// them.
+/// page. A rejected candidate releases exactly the pages this attempt claimed
+/// before any retry. A failed rollback halts boot rather than hide lost pages.
 fn claim_deposit_span(kernel_pages: usize, failed: &mut Vec<u64>) -> Option<u64> {
     let span = kernel_pages as u64 * 4096;
     let map = boot::memory_map(MemoryType::LOADER_DATA).ok()?;
@@ -435,18 +444,18 @@ fn claim_deposit_span(kernel_pages: usize, failed: &mut Vec<u64>) -> Option<u64>
     bases.dedup();
 
     for &base in &bases {
-        let mut ok = true;
-        for p in 0..kernel_pages {
-            let phys = base + p as u64 * 4096;
-            if boot::allocate_pages(AllocateType::Address(phys), MemoryType::LOADER_DATA, 1)
-                .is_err()
-            {
-                ok = false;
-                failed.push(phys);
-            }
-        }
-        if ok {
-            return Some(base);
+        let outcome = deposit::claim_candidate(
+            base,
+            kernel_pages,
+            |phys| boot::allocate_pages(AllocateType::Address(phys), MemoryType::LOADER_DATA, 1).is_ok(),
+            |phys| unsafe {
+                // Only pages successfully claimed by this candidate are released.
+                boot::free_pages(core::ptr::NonNull::new(phys as *mut u8).unwrap(), 1)
+            },
+        ).expect("[BOOT] Kernel deposit rollback failed — refusing to boot");
+        match outcome {
+            deposit::ClaimOutcome::Claimed => return Some(base),
+            deposit::ClaimOutcome::Rejected { at } => failed.push(at),
         }
     }
     None
@@ -540,47 +549,49 @@ fn dump_low_window() {
 
 /// Load the kernel binary from the EFI filesystem.
 fn load_kernel_file() -> Vec<u8> {
-    load_file(KERNEL_PATH).expect("[BOOT] Failed to load kernel file")
+    load_file(KERNEL_PATH, file_load::MAX_KERNEL_BYTES).expect("[BOOT] Failed to load kernel file")
 }
 
-/// Load a file from the EFI filesystem — iterate EVERY SFS handle for
-/// the path (F-BOOT-1-9: the first handle is not necessarily the ESP we
-/// booted from) and honor `read`'s actual byte count (F-BOOT-1-8: a
-/// short read truncates instead of leaving a synthetic zero tail).
-fn load_file(path: &CStr16) -> Option<Vec<u8>> {
-    let handles = boot::locate_handle_buffer(SearchType::ByProtocol(&SimpleFileSystem::GUID))
-        .expect("[BOOT] No filesystem found");
+/// Only genuine absence permits skipping an optional image. A present image
+/// with invalid metadata, allocation failure or incomplete bytes stops boot.
+fn load_optional_file(path: &CStr16, limit: usize) -> Option<Vec<u8>> {
+    match load_file(path, limit) {
+        Ok(data) => Some(data),
+        Err(file_load::LoadError::NotFound) => None,
+        Err(error) => panic!("[BOOT] Optional boot image rejected: {:?}: {:?}", path, error),
+    }
+}
 
+/// Search every SFS volume (F-BOOT-1-9), then read a present file completely
+/// within its role's admission bound. Never return truncated success.
+fn load_file(path: &CStr16, limit: usize) -> Result<Vec<u8>, file_load::LoadError> {
+    use file_load::LoadError;
+    let handles = boot::locate_handle_buffer(SearchType::ByProtocol(&SimpleFileSystem::GUID))
+        .map_err(|_| LoadError::Read)?;
+
+    let mut lookup_error = None;
     for handle in handles.iter() {
         let Ok(mut sfs) = boot::open_protocol_exclusive::<SimpleFileSystem>(*handle) else {
+            lookup_error = Some(LoadError::Read);
             continue;
         };
         let Ok(mut root) = sfs.open_volume() else {
+            lookup_error = Some(LoadError::Read);
             continue;
         };
-        let Ok(file_handle) = root.open(path, FileMode::Read, FileAttribute::empty()) else {
-            continue;
+        let file_handle = match root.open(path, FileMode::Read, FileAttribute::empty()) {
+            Ok(file) => file,
+            Err(error) if error.status() == Status::NOT_FOUND => continue,
+            Err(_) => return Err(LoadError::Read),
         };
-        let Some(mut file) = file_handle.into_regular_file() else {
-            continue;
-        };
+        let mut file = file_handle.into_regular_file().ok_or(LoadError::NotRegular)?;
         let mut info_buf = [0u8; 256];
-        let Ok(info) = file.get_info::<FileInfo>(&mut info_buf) else {
-            continue;
-        };
-        let file_size = info.file_size() as usize;
-
-        let mut data = alloc::vec![0u8; file_size];
-        let Ok(read) = file.read(&mut data) else {
-            continue;
-        };
-        if read < file_size {
-            log::warn!("[BOOT] short read: {} of {} bytes", read, file_size);
-        }
-        data.truncate(read);
-        return Some(data);
+        let info = file.get_info::<FileInfo>(&mut info_buf).map_err(|_| LoadError::Metadata)?;
+        return file_load::load_bounded(info.file_size(), limit, |buffer| {
+            file.read(buffer).map_err(|_| LoadError::Read)
+        });
     }
-    None
+    Err(lookup_error.unwrap_or(LoadError::NotFound))
 }
 
 /// Get framebuffer information from GOP.
