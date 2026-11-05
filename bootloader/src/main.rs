@@ -16,6 +16,9 @@ use uefi::proto::media::file::{File, FileAttribute, FileInfo, FileMode};
 use uefi::proto::media::fs::SimpleFileSystem;
 use uefi::table::cfg;
 use uefi::{CStr16, Identify};
+use veridian_shared::boot_file::{
+    BootFileKind, BufferError, ExactReadError, checked_file_len, read_exact,
+};
 use veridian_shared::boot_info::*;
 use veridian_shared::kernel_window::KernelWindow;
 
@@ -100,7 +103,17 @@ fn main() -> Status {
 
     // 🚀 Step 2.5: Load Initrd 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀
     log::info!("[BOOT] Loading initrd...");
-    let initrd_data = load_file(INITRD_PATH);
+    let initrd_data = match load_file(INITRD_PATH, BootFileKind::Initrd) {
+        Ok(data) => Some(data),
+        Err(LoadFileError::NotFound) => {
+            log::warn!("[BOOT] No initrd found");
+            None
+        }
+        Err(error) => {
+            log::warn!("[BOOT] Initrd rejected: {:?}", error);
+            None
+        }
+    };
     let (initrd_phys, initrd_size) = if let Some(data) = &initrd_data {
         let size = data.len() as u64;
         let pages = (size as usize + 4095) / 4096;
@@ -120,7 +133,17 @@ fn main() -> Status {
 
     // 🚀 Step 2.6: Load Initramfs 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀
     log::info!("[BOOT] Loading initramfs...");
-    let initramfs_data = load_file(INITRAMFS_PATH);
+    let initramfs_data = match load_file(INITRAMFS_PATH, BootFileKind::Initramfs) {
+        Ok(data) => Some(data),
+        Err(LoadFileError::NotFound) => {
+            log::warn!("[BOOT] No initramfs found");
+            None
+        }
+        Err(error) => {
+            log::warn!("[BOOT] Initramfs rejected: {:?}", error);
+            None
+        }
+    };
     let (initramfs_phys, initramfs_size) = if let Some(data) = &initramfs_data {
         let size = data.len() as u64;
         let pages = (size as usize + 4095) / 4096;
@@ -310,36 +333,70 @@ fn claim_kernel_window(window: KernelWindow) -> Option<u64> {
 
 /// Load the kernel binary from the EFI filesystem.
 fn load_kernel_file() -> Vec<u8> {
-    load_file(KERNEL_PATH).expect("[BOOT] Failed to load kernel file")
+    load_file(KERNEL_PATH, BootFileKind::Kernel)
+        .unwrap_or_else(|error| panic!("[BOOT] Kernel file rejected: {:?}", error))
 }
 
-/// Load a file from the EFI filesystem.
-fn load_file(path: &CStr16) -> Option<Vec<u8>> {
-    let sfs_handle = boot::locate_handle_buffer(SearchType::ByProtocol(&SimpleFileSystem::GUID))
-        .expect("[BOOT] No filesystem found")
-        .first()
-        .copied()
-        .expect("[BOOT] No filesystem handle");
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LoadFileError {
+    FilesystemUnavailable,
+    NotFound,
+    NotRegularFile,
+    MetadataUnavailable,
+    InvalidSize(BufferError),
+    AllocationFailed,
+    Read(ExactReadError),
+}
 
-    let mut sfs = boot::open_protocol_exclusive::<SimpleFileSystem>(sfs_handle)
-        .expect("[BOOT] Failed to open SimpleFileSystem");
+/// Load a bounded file, trying each firmware filesystem handle in turn.
+fn load_file(path: &CStr16, kind: BootFileKind) -> Result<Vec<u8>, LoadFileError> {
+    let handles = boot::locate_handle_buffer(SearchType::ByProtocol(&SimpleFileSystem::GUID))
+        .map_err(|_| LoadFileError::FilesystemUnavailable)?;
+    let mut candidate_error = None;
 
-    let mut root = sfs.open_volume().expect("[BOOT] Failed to open volume");
+    for handle in handles.iter() {
+        let Ok(mut sfs) = boot::open_protocol_exclusive::<SimpleFileSystem>(*handle) else {
+            candidate_error = Some(LoadFileError::FilesystemUnavailable);
+            continue;
+        };
+        let Ok(mut root) = sfs.open_volume() else {
+            candidate_error = Some(LoadFileError::FilesystemUnavailable);
+            continue;
+        };
+        let Ok(file_handle) = root.open(path, FileMode::Read, FileAttribute::empty()) else {
+            continue;
+        };
+        let Some(mut file) = file_handle.into_regular_file() else {
+            candidate_error = Some(LoadFileError::NotRegularFile);
+            continue;
+        };
 
-    let file_handle = root
-        .open(path, FileMode::Read, FileAttribute::empty())
-        .ok()?;
+        let mut info_buf = [0u8; 256];
+        let Ok(info) = file.get_info::<FileInfo>(&mut info_buf) else {
+            candidate_error = Some(LoadFileError::MetadataUnavailable);
+            continue;
+        };
+        let file_size = match checked_file_len(info.file_size(), kind.max_bytes()) {
+            Ok(size) => size,
+            Err(error) => {
+                candidate_error = Some(LoadFileError::InvalidSize(error));
+                continue;
+            }
+        };
+        let mut data = Vec::new();
+        if data.try_reserve_exact(file_size).is_err() {
+            candidate_error = Some(LoadFileError::AllocationFailed);
+            continue;
+        }
+        data.resize(file_size, 0);
+        if let Err(error) = read_exact(&mut data, |buffer| file.read(buffer).ok()) {
+            candidate_error = Some(LoadFileError::Read(error));
+            continue;
+        }
+        return Ok(data);
+    }
 
-    let mut file = file_handle.into_regular_file()?;
-
-    let mut info_buf = [0u8; 256];
-    let info = file.get_info::<FileInfo>(&mut info_buf).ok()?;
-    let file_size = info.file_size() as usize;
-
-    let mut data = alloc::vec![0u8; file_size];
-    file.read(&mut data).ok()?;
-
-    Some(data)
+    Err(candidate_error.unwrap_or(LoadFileError::NotFound))
 }
 
 /// Get framebuffer information from GOP.
