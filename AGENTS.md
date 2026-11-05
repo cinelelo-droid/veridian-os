@@ -99,6 +99,12 @@ e os gates legados não foram enfraquecidos. Ver o
 aprovados neste bloco; não duplicar a implementação por causa do `OPEN`
 histórico. A implementação não existe na baseline Solo.
 
+Na primeira execução de CI do ramo Wave, `freeze-guard` e `abi-freeze`
+falharam com `ABI_FREEZE_REPLAY_BASE` igual a 40 zeros (push de criação do
+ramo), sem merge-base. Esse bloqueio confirmado nos logs é distinto das
+5/132 transições do replay local. O workflow não foi alterado nem o guard
+contornado; o draft #907 não tem CI certificado.
+
 **Continuação prioritária:** fechar os gates do ramo concreto — boot/IPC na
 Wave, receive prolongado no Solo e titular remoto/migração no IOPB. O timeout
 debug/TCG permanece uma falha, distinta do KV Release aprovado; não há prova
