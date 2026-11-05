@@ -431,21 +431,18 @@ mod tests {
         );
     }
 
-    // === F-IRQ-9 (n): count before unmask; timestamp after the arm.
+    // === F-IRQ-9: stop the old arm before starting the new one unmasked.
 
-    /// `lapic_set_oneshot` programs `0x380` (initial count) before
-    /// `0x320` (LVT unmask); `set_oneshot` stores `LAST_ONESHOT_US`
-    /// after the arm returns.
     #[test]
     fn fix_irq9_oneshot_order() {
         let smp = read_anchor(SMP_RS);
         let body = fn_body(&smp, "pub fn lapic_set_oneshot");
-        let cnt = pos(body, "lapic_write(0x380, safe_count);");
-        let lvt = pos(body, "lapic_write(0x320, 32);");
-        assert!(
-            cnt < lvt,
-            "the initial count must program before the LVT unmask"
-        );
+        let mask = pos(body, "lapic_write(0x320, 32 | (1 << 16));");
+        let stop = pos(body, "lapic_write(0x380, 0);");
+        let unmask = pos(body, "lapic_write(0x320, 32);");
+        let arm = pos(body, "lapic_write(0x380, safe_count);");
+        assert!(mask < stop && stop < unmask && unmask < arm,
+            "cancel the stale count before unmasking and arming the new shot");
         let m = read_anchor(ARCHMOD_RS);
         let set = fn_body(&m, "fn set_oneshot");
         let arm = pos(set, "smp::lapic_set_oneshot(micros);");

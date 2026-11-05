@@ -316,25 +316,18 @@ mod tests {
         );
     }
 
-    /// F-IRQ-9 (n): `lapic_set_oneshot` unmasks the LVT (~0x320)
-    /// before writing the new initial count (0x380), and `set_oneshot`
-    /// stores the new `last_oneshot_us` before the arm runs -- a
-    /// stale in-flight count firing early is charged at the new
-    /// interval. Healed shape: count write precedes LVT unmask and
-    /// the shadow store follows the arm.
+    /// F-IRQ-9: stop stale counts before unmask, then arm the new shot.
     #[test]
     fn defect_irq9_oneshot_reprogram_order() {
         let s = read_anchor(SMP);
-        let f = s
-            .find("pub fn lapic_set_oneshot")
-            .expect("lapic_set_oneshot drifted");
-        let w = &s[f..s.len().min(f + 2_200)];
-        let lvt = w.find("0x320").expect("LVT write");
-        let cnt = w.find("0x380").expect("count write");
-        assert!(
-            cnt < lvt,
-            "F-IRQ-9 healed: initial count is programmed before the LVT unmask"
-        );
+        let f = s.find("pub fn lapic_set_oneshot").expect("set_oneshot");
+        let w = &s[f..s.len().min(f + 2_400)];
+        let mask = w.find("lapic_write(0x320, 32 | (1 << 16))").expect("mask");
+        let stop = w.find("lapic_write(0x380, 0)").expect("stop old count");
+        let unmask = w.find("lapic_write(0x320, 32);").expect("unmask");
+        let arm = w.find("lapic_write(0x380, safe_count)").expect("new count");
+        assert!(mask < stop && stop < unmask && unmask < arm,
+            "stale counts must stop before unmask; the new shot must start unmasked");
     }
 
     /// F-IRQ-10 (n): `configure_irq_shaped` writes the RTE hi dword
