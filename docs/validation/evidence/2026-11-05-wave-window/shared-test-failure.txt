@@ -1,0 +1,37 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-wave-check/crates/microtensor-core/Cargo.toml
+workspace: /tmp/veridian-wave-check/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-wave-check/roottask/Cargo.toml
+workspace: /tmp/veridian-wave-check/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-wave-check/provider_svc/Cargo.toml
+workspace: /tmp/veridian-wave-check/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-wave-check/roottask_exit/Cargo.toml
+workspace: /tmp/veridian-wave-check/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-wave-check/ipc_timeout/Cargo.toml
+workspace: /tmp/veridian-wave-check/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-wave-check/ipc_copyout/Cargo.toml
+workspace: /tmp/veridian-wave-check/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-wave-check/vmm_smoke/Cargo.toml
+workspace: /tmp/veridian-wave-check/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-wave-check/tcg_driver/Cargo.toml
+workspace: /tmp/veridian-wave-check/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/veridian-wave-check/crates/e1000-claim-stub/Cargo.toml
+workspace: /tmp/veridian-wave-check/Cargo.toml
+   Compiling veridian-shared v0.1.0 (/tmp/veridian-wave-check/shared)
+error[E0425]: cannot find type `Vec` in this scope
+   --> shared/src/assist_contract.rs:617:22
+    |
+617 |         let mut all: Vec<u64> = ASSIST_REQUEST_OPS_V1.to_vec();
+    |                      ^^^ not found in this scope
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `veridian-shared` (lib test) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

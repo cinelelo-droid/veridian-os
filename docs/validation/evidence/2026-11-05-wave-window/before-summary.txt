@@ -1,0 +1,28 @@
+Original serial sha256: 835662386ab038cfbd3c34f237191c32846d42f9acefda98b2b87a08fb45d5c5
+Original lines: 1851
+Prompt occurrences: 0
+
+MARKERS
+[ INFO]: bootloader/src/main.rs@151: [BOOT] Kernel placed at phys 0x1800000
+[PMM init] kernel start phys: 0x200000, end phys: 0x2c3b000
+[PMM] reservation self-test passed (19 ranges)
+[PMM init] kernel start phys: 0x200000, end phys: 0x2c3b000
+[PMM] reservation self-test passed post->4GiB import (19 ranges)
+[SCHED] Scheduler started — preemptive multitasking active
+
+LAST 15 LINES
+[TLB] stale-sweep ring full: dropping armed sweep for 0x1bfbd000
+[TLB] stale-sweep ring full: dropping armed sweep for 0x1bfbd000
+[TLB] stale-sweep ring full: dropping armed sweep for 0x1bfbd000
+[TLB] stale-sweep ring full: dropping armed sweep for 0x1bfbd000
+[TLB] stale-sweep ring full: dropping armed sweep for 0x1bfbd000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (1536000 bytes)
+[LOADER] User entry point: 0x40a780
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff80a430b0
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff80a630b0
+[LOADER] Process spawned and scheduled
+[MM] identity window above 1 GiB retired (finalize_identity_teardown)
+[SCHED] Created kernel thread "reclaim" idx=6, stack_top=0xffffffff80a830b0
+[RECLAIM] spawned kernel reclaim thread idx=6
+[SCHED] Scheduler started — preemptive multitasking active
+qemu-system-x86_64: terminating on signal 15 from pid 43251 (timeout)
