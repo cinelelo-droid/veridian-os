@@ -251,14 +251,18 @@ mod tests {
     }
 
     /// Row 33 `SYS_CALL`: reply lands in RAX(=word0)/RDX/R9/R12 with
-    /// R14=out_ptr, R13/R15 zeroed; RDI/RSI are NOT reply outputs
-    /// (the stale-register badge/sender_tid mapping was removed —
-    /// out.badge/out.sender_tid are explicitly zeroed).
+    /// R14=out_ptr, R13/R15 zeroed. RDI/RSI may be clobbered but have
+    /// no exposed reply identity; badge/sender_tid remain zero.
     #[test]
     fn row33_ipc_call_register_and_out_map() {
         let src = read_anchor(SYSCALLS_RS);
+        let start = src.find("pub fn ipc_call(").expect("CALL wrapper");
+        let end = src[start..].find("\n///").expect("next wrapper");
+        let src = &src[start..start + end];
         for needle in [
             "inout(\"rax\") SYS_CALL => word0",
+            "inout(\"rdi\") endpoint => _",
+            "inout(\"rsi\") msg.words[0] => _",
             "inout(\"rdx\") msg.info.label => out.label",
             "inout(\"r9\") extra_caps => out.extra_caps_count",
             "inout(\"r12\") cptrs_ptr => out_cap_slots_ptr",
@@ -269,6 +273,8 @@ mod tests {
         ] {
             assert!(src.contains(needle), "SYS_CALL map missing: {needle}");
         }
+        assert!(!src.contains("in(\"rdi\")"));
+        assert!(!src.contains("in(\"rsi\")"));
     }
 
     /// Row 34 `SYS_REPLY_RECV`: the ADR-0010 fail-close — multi-word
