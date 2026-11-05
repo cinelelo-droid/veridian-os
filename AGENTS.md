@@ -224,6 +224,14 @@ Este levantamento é documental: os gates acima não foram executados para
 certificar novamente essas baselines. Um log antigo deve conservar o SHA,
 backend, perfil e limites que realmente demonstra.
 
+**Campanha Solo de 05/11/2026:** o ramo
+`hoplite/lepreon-d295756e--boot-ownership--boot-files--grant-scan`, commit
+`2bd7f9ae4cd6745a8a723696ed4b58c4f602ba91`, passou o smoke KV nativo em
+Release/TCG com multiprocess ativo e 512 MiB (2/2). O timeout debug e o erro
+de disponibilidade do registry continuam abertos; não é fecho do RUN-01
+Wave nem certificação de SMP/IA completa. Ver
+[gates e classificação](docs/validation/2026-11-05-grant-scan.md).
+
 ## 5. HW-01 / LDD-01 / AI-01 — Validação e evolução condicionadas
 
 - [ ] Completar as campanhas KVM/hardware que permanecem condicionadas ao
