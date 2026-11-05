@@ -399,20 +399,21 @@ mod tests {
         assert!(scheduler::record_pending_exit(3, vspace, 0));
         assert_eq!(scheduler::pending_exit_count(), 1);
 
+        let ut_id = install_untyped(&mut space, root);
         space
-            .test_insert_cap(
-                root,
+            .retype_into_slot(
+                crate::cnode_h(&*space, root),
+                crate::untyped_h(&*space, ut_id),
+                CapRights::ALL,
+                2,
+                CapType::Tcb,
+                11,
                 1,
-                Capability::for_object(
-                    CapType::Tcb,
-                    CapRights::ALL,
-                    ObjectHandle {
-                        id: 1,
-                        generation: 0,
-                    },
-                ),
+                space.test_untyped_cap_edge(ut_id),
             )
-            .expect("tcb cap");
+            .expect("retype live TCB");
+        let tcb_cap = space.test_slot_cap(root, 2).expect("live TCB cap");
+        assert!(space.cap_usable(&tcb_cap), "fixture TCB cap is live");
         assert!(
             space.destroy_cspace(root).is_err(),
             "a TCB-bearing CSpace refuses destroy (the error path §3.10 fixes)"
@@ -424,7 +425,7 @@ mod tests {
         // Rollback evidence: the failed destroy consumed nothing — the
         // cspace and its caps are all still live.
         assert!(
-            space.test_slot_cap(root, 1).is_some(),
+            space.test_slot_cap(root, 2).is_some(),
             "the failed destroy left the tcb cap installed"
         );
         assert!(
