@@ -129,15 +129,30 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap();
         let (mut space, root, _dest) = fresh_space();
 
-        let bad = Capability::new(
+        let handle = space
+            .test_alloc_dma_domain()
+            .expect("allocate live DmaDomain object");
+        space
+            .test_insert_cap(
+                root,
+                3,
+                Capability::for_object(CapType::DmaDomain, CapRights::DMA_DOMAIN_FAMILY, handle),
+            )
+            .expect("install live DmaDomain cap");
+        let live_cap = space.test_slot_cap(root, 3).expect("live DmaDomain cap");
+        assert!(space.cap_usable(&live_cap), "fixture cap names a live object");
+
+        let bad = Capability::for_object(
             CapType::DmaDomain,
             CapRights::DMA_DOMAIN_FAMILY | CapRights::EXECUTE,
-            1,
+            handle,
         );
         let err = space
-            .test_insert_cap(root, 3, bad)
+            .test_insert_cap(root, 4, bad)
             .expect_err("EXECUTE must be rejected on DmaDomain");
         assert!(err.contains("EXECUTE"));
+        assert!(space.cap_usable(&live_cap), "rejection preserves object liveness");
+        assert!(space.dma_domain_object(handle.id).is_some());
     }
 
     #[test]

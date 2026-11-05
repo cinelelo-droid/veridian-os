@@ -56,6 +56,25 @@ mod tests {
         }
     }
 
+    fn body(src: &str, signature: &str) -> String {
+        let rest = &src[src.find(signature).expect("function missing")..];
+        let start = rest.find('{').expect("function body missing");
+        let mut depth = 0;
+        for (index, byte) in rest.bytes().enumerate().skip(start) {
+            match byte {
+                b'{' => depth += 1,
+                b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return rest[start..=index].to_string();
+                    }
+                }
+                _ => {}
+            }
+        }
+        panic!("unterminated function body");
+    }
+
     /// The 2 MiB frame granularity exists at both ABI layers and the
     /// retype validator admits exactly {12, 21} — nothing else. The
     /// IoMem arm stays 4 KiB-only.
@@ -105,20 +124,32 @@ mod tests {
     #[test]
     fn vmm_huge_surface() {
         let vmm = flat(&read_anchor(KERNEL_VMM));
-        let map = between(&vmm, "fnmap_huge_page(", "fnretry_vspace_shootdown(");
+        let map = body(&vmm, "fnmap_huge_page(");
         for token in [
             "PageFlags::WRITABLE",
             "panic!",               // W^X
             "HUGE_PAGE_SIZE-1)!=0", // both addrs 2 MiB-aligned
-            "alloc_zeroed_table",
-            "pte_present(pd.entries[pd_idx])",
-            "Err(\"2MiBregionalreadymapped\")",
-            "|PageFlags::HUGE_PAGE.0",
+            "InstallJournal::<2,0>::new()",
+            "self.map_huge_install(virt,phys,flags,&mutjournal)",
+            "self.rollback_install(&journal)",
             "flush_vspace_invalidations_batched",
-            "unmap_page_no_flush(virt)", // rollback
+            "unmap_page_no_flush_deferred(virt,&mutdeferred)",
+            "deferred.retain_unproven_unminted(virt,&journal)",
         ] {
             assert!(map.contains(token), "map_huge_page missing {token}");
         }
+        let install = body(&vmm, "fnmap_huge_install(");
+        for token in [
+            "self.alloc_table_journaled(journal,",
+            "pte_present(pd.entries[pd_idx])",
+            "Err(\"2MiBregionalreadymapped\")",
+            "|PageFlags::HUGE_PAGE.0",
+        ] {
+            assert!(install.contains(token), "huge install missing {token}");
+        }
+        let allocation = body(&vmm, "fnalloc_table_journaled<");
+        assert!(allocation.contains("self.alloc_zeroed_table()"));
+        assert!(allocation.contains("journal.table(parent_phys,idx,old_entry,frame)"));
         // The shootdown happens under the page-table edit lock — same
         // discipline as map_page.
         let lock = map.find("PAGE_TABLE_EDIT_LOCK.lock()");
@@ -128,7 +159,10 @@ mod tests {
             "edit lock orders the shootdown"
         );
 
-        let unmap = between(&vmm, "fnunmap_page_no_flush(", "///Unmapasingle4KiBpage.");
+        let wrapper = body(&vmm, "fnunmap_page_no_flush(");
+        assert!(wrapper.contains("self.unmap_page_no_flush_deferred(virt,&mutdeferred)"));
+        assert!(wrapper.contains("deferred.retain_unproven(virt)"));
+        let unmap = body(&vmm, "fnunmap_page_no_flush_deferred(");
         for token in [
             "pte_huge(pdpt_entry)",
             "pdpt.entries[pdpt_idx]=0",
