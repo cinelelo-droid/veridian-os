@@ -1,0 +1,34 @@
+=== r_fix_boot_deposit::tests::deposit_ ===
+test r_fix_boot_deposit::tests::deposit_claim_order_and_consumers ... ok
+test r_fix_boot_deposit::tests::deposit_relocates_on_foreign_window ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 16062 filtered out; finished in 0.01s
+=== r_fix_boot_deposit::tests::fail_closed_panic_carries_map_type ===
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 16064 filtered out; finished in 0.00s
+=== r_w25_audit_boot_handoff2::tests::defect_bh2_2_ ===
+test r_w25_audit_boot_handoff2::tests::defect_bh2_2_kernel_phys_range_stale_base ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16063 filtered out; finished in 0.00s
+=== r_w25_audit_boot_handoff2::tests::defect_bh2_4_ ===
+test r_w25_audit_boot_handoff2::tests::defect_bh2_4_claim_leaks_partial_candidate ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16063 filtered out; finished in 0.00s
+=== r_w25_audit_boot_handoff2::tests::window_claim_ ===
+test r_w25_audit_boot_handoff2::tests::window_claim_healing_and_remaining_findings_are_pinned ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16063 filtered out; finished in 0.00s
+=== r_w25_audit_boot_handoff2::tests::honest_negatives_hold ===
+test r_w25_audit_boot_handoff2::tests::honest_negatives_hold ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16063 filtered out; finished in 0.00s
+=== phase2_tests::pmm_reservation ===
+test phase2_tests::pmm_reservation::c7_fully_reserved_region_yields_no_frames ... ok
+test phase2_tests::pmm_reservation::c7_many_nonusable_labels_beyond_any_fixed_cap_are_all_applied ... ok
+test phase2_tests::pmm_reservation::c7_multiple_adjacent_and_overlapping_reservations_all_excluded ... ok
+test phase2_tests::pmm_reservation::c7_unaligned_reservation_clamps_to_whole_pages ... ok
+test phase2_tests::pmm_reservation::f20_10_detector_off_before_finalize_is_fail_closed ... ok
+test phase2_tests::pmm_reservation::f20_10_double_free_is_observable_and_does_not_inflate_pool ... ok
+test phase2_tests::pmm_reservation::f20_10_foreign_and_misaligned_frees_are_not_owned ... ok
+test phase2_tests::pmm_reservation::pmm_reservations_and_no_double_allocation ... ok
+test phase2_tests::pmm_reservation::relocated_kernel_window_is_bounded_and_reserved_from_pmm ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 16055 filtered out; finished in 0.02s
+=== irq9 ===
+test r_audit_irq_ipi::tests::defect_irq9_oneshot_reprogram_order ... ok
+test r_fix_w25_irq_ipi::tests::fix_irq9_oneshot_order ... ok
+test r_rev_w25_fix_irq_ipi::tests::healed_irq9_oneshot ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 16061 filtered out; finished in 0.00s

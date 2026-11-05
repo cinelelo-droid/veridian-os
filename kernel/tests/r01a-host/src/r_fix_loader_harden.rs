@@ -247,33 +247,25 @@ mod tests {
 
     // === F-BOOT-1: the kernel-deposit claim is fail-closed.
 
-    /// `unclaimed != 0` panics (the `kernel deposit pages
-    /// pre-owned` diagnostic kept verbatim + `refusing to boot`)
-    /// instead of warning and copying anyway.
+    /// A failed whole-window claim stops boot before any image copy.
     #[test]
     fn f_boot_1_fail_closed() {
         let bl = read_anchor(BL_MAIN);
         let f = flat(&bl);
-        assert!(
-            f.contains("panic!(\"[BOOT]{unclaimed}/{kernel_pages}kerneldepositpagespre-owned"),
-            "the fail-closed panic arm is missing"
-        );
-        assert!(
-            f.contains("refusingtoboot(F-BOOT-1fail-closed)"),
-            "the fail-closed marker is missing"
-        );
+        let claim = f.find("claim_kernel_window(kernel_window)").expect("claim");
+        let refusal = f.find(".expect(\"[BOOT]Nocontiguousfirmware-ownedkernelwindowavailable\")")
+            .expect("the fail-closed refusal is missing");
+        let reserve = f.find("PendingReservedSink::push(kernel_phys,kernel_end)").expect("reserve");
+        let copy = f.find("copy_nonoverlapping(kernel_data.as_ptr(),dest,kernel_data.len())")
+            .expect("image copy");
+        assert!(claim < refusal && refusal < reserve && reserve < copy);
         assert!(
             !f.contains("log::warn!(\"[BOOT]{unclaimed}"),
             "the warn-and-copy arm survives"
         );
-        // The claim still precedes the copy and still feeds the
-        // pending-reserved sink (the pinned shape). Post
-        // fix/w25-boot-deposit the span base is the runtime-selected
-        // `deposit_phys` (relocated off KERNEL_PHYS_LOAD when the
-        // map reports foreign owners) -- fail-closed shape holds.
-        assert!(f.contains("AllocateType::Address(phys)"));
-        assert!(f.contains("PendingReservedSink::push(deposit_phys"));
-        assert!(f.contains("deposit_physas*mutu8"));
+        assert!(f.contains("AllocateType::Address(base)"));
+        assert!(f.contains("window.page_count()"));
+        assert!(f.contains("kernel_physas*mutu8"));
     }
 
     // === F-SPAWN-1: declared payload that cannot stage denies

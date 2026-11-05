@@ -304,8 +304,10 @@ mod tests {
             count(&pmm, "checked_add(region.size)") >= 3 && count(&pmm, "checked_add(r.size)") >= 1,
             "the region-end adds are not all checked"
         );
-        // The kernel range is symbol-derived, not field-derived.
-        assert!(pmm.contains("kernel_phys_range"));
+        assert!(mm.contains("range_at(boot_info.kernel_phys_start)"));
+        assert!(mm.contains("linked_size <= window.byte_len()"));
+        assert!(mm.contains("reserved[rc] = kernel_range;"));
+        assert!(!pmm.contains("fn kernel_phys_range"));
     }
 
     /// F-INIT-1-4 (minor): the spawn authority is a caller-class gate

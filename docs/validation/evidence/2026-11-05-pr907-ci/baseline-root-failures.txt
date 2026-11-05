@@ -1,0 +1,72 @@
+
+=== baseline g8_hugepage::tests::vmm_huge_surface ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running unittests src/lib.rs (veridian-wave-check/kernel/tests/r01a-host/target/debug/build/r01a-host-invariants/0862f60e6d1f3c88/out/r01a_host_invariants-0862f60e6d1f3c88)
+
+running 1 test
+test g8_hugepage::tests::vmm_huge_surface ... FAILED
+
+failures:
+
+---- g8_hugepage::tests::vmm_huge_surface stdout ----
+
+thread 'g8_hugepage::tests::vmm_huge_surface' (52629) panicked at src/g8_hugepage.rs:120:13:
+map_huge_page missing alloc_zeroed_table
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    g8_hugepage::tests::vmm_huge_surface
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16058 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `--lib`
+exit=101
+
+=== baseline phase3_tests::dmar_ivrs::golden_sdt_read_descriptor_accepts_valid_table ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.46s
+     Running unittests src/lib.rs (veridian-wave-check/kernel/tests/r01a-host/target/debug/build/r01a-host-invariants/0862f60e6d1f3c88/out/r01a_host_invariants-0862f60e6d1f3c88)
+
+running 1 test
+test phase3_tests::dmar_ivrs::golden_sdt_read_descriptor_accepts_valid_table ... FAILED
+
+failures:
+
+---- phase3_tests::dmar_ivrs::golden_sdt_read_descriptor_accepts_valid_table stdout ----
+
+thread 'phase3_tests::dmar_ivrs::golden_sdt_read_descriptor_accepts_valid_table' (52693) panicked at src/phase3_tests/dmar_ivrs.rs:214:10:
+valid table must pass read_descriptor: InvalidSdt
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    phase3_tests::dmar_ivrs::golden_sdt_read_descriptor_accepts_valid_table
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16058 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`
+exit=101
+
+=== baseline r06_iommu_a1::tests::dma_domain_caps_reject_execute ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running unittests src/lib.rs (veridian-wave-check/kernel/tests/r01a-host/target/debug/build/r01a-host-invariants/0862f60e6d1f3c88/out/r01a_host_invariants-0862f60e6d1f3c88)
+
+running 1 test
+test r06_iommu_a1::tests::dma_domain_caps_reject_execute ... FAILED
+
+failures:
+
+---- r06_iommu_a1::tests::dma_domain_caps_reject_execute stdout ----
+
+thread 'r06_iommu_a1::tests::dma_domain_caps_reject_execute' (52733) panicked at src/r06_iommu_a1.rs:140:9:
+assertion failed: err.contains("EXECUTE")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r06_iommu_a1::tests::dma_domain_caps_reject_execute
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16058 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`
+exit=101

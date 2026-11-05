@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running unittests src/lib.rs (pr907-host-target/debug/build/r01a-host-invariants/debadb1e31429a9e/out/r01a_host_invariants-debadb1e31429a9e)
+
+running 4 tests
+test kernel_window::tests::candidates_fit_inside_one_firmware_region ... ok
+test kernel_window::tests::covers_file_bss_and_alignment_tail ... ok
+test kernel_window::tests::rejects_empty_overflow_and_truncated_windows ... ok
+test kernel_window::tests::relocated_range_reserves_the_entire_mapping ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 16060 filtered out; finished in 0.00s
+

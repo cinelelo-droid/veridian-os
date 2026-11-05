@@ -138,11 +138,20 @@ mod tests {
         }
     }
 
-    /// Lexical recount over the 3-file spine matches the doc's
-    /// coverage claims; drift flips this pin red.
+    /// Recount the audited revision; live ownership checks below cover successors.
     #[test]
     fn lexical_spine_recount() {
-        let total: u64 = SCOPE.iter().map(|f| wc_loc(f)).sum();
+        let total: u64 = SCOPE.iter().map(|path| {
+            let out = Command::new("git")
+                .args(["show", &format!("{BASE}:{path}")])
+                .current_dir(repo_root())
+                .output()
+                .expect("git show audited source");
+            assert!(out.status.success(), "audited source missing: {BASE}:{path}");
+            let text = String::from_utf8_lossy(&out.stdout);
+            text.matches('\n').count() as u64
+                + u64::from(!text.is_empty() && !text.ends_with('\n'))
+        }).sum();
         assert_eq!(SCOPE.len(), 3, "scope file count drifted");
         assert_eq!(total, 1_042, "scope line census drifted");
     }

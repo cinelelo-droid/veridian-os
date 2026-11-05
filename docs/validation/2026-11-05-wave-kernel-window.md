@@ -1,5 +1,8 @@
 # BASE-01 / SEC-01 — port de ownership para a Wave 1
 
+Seguimento dos checks do PR: [correções e gates ainda abertos](2026-11-05-pr907-ci.md).
+Este registo abaixo preserva a campanha original e os respetivos SHAs.
+
 Data: 05/11/2026. Linha de destino **`wave1/integration`**, separada da stack
 Solo; não transporta a Wave inteira para `solo-integration`.
 Base e módulos userland: `c1c46da607a1bdfb5a3d015860be15412c201089`.
