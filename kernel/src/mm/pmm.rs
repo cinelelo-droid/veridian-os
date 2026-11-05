@@ -134,8 +134,8 @@ impl BuddyAllocator {
         self.init_with_reservations(memory_map, &[]);
     }
 
-    /// Initialize free lists, excluding the kernel image AND any extra
-    /// reserved physical ranges (the bootloader-allocated boot stack).
+    /// Initialize free lists, excluding all caller-provided physical ranges.
+    /// The caller must include the actual, possibly relocated kernel window.
     ///
     /// Phase 2 fix (S7 root-cause): UEFI may report the boot-stack pages as
     /// Usable (observed: stack 0xc1e5000-0xc225000 vs Usable region ending
@@ -183,33 +183,6 @@ impl BuddyAllocator {
 
         let regions = memory_map.regions();
 
-        // G2: the kernel-image range is derived from the linker symbol ONLY
-        // on target. Off-target (host harness) there is no kernel image, and
-        // the previous wrapping math produced a garbage range from host
-        // symbol addresses (symbol + 0x8000_0000) — whether it covered the
-        // test span depended on ASLR, silently emptying the pool and failing
-        // the reservation tests.
-        #[cfg(all(target_os = "none", target_arch = "x86_64"))]
-        let kernel_range: (u64, u64) = {
-            unsafe extern "C" {
-                static __kernel_end: u8;
-            }
-            let kernel_start_phys = 0x200000u64;
-            // wrapping: on-target values never underflow (symbol >= KERNEL_VMA).
-            let kernel_end_phys_raw =
-                unsafe { (&__kernel_end as *const u8 as u64).wrapping_sub(0xFFFFFFFF80000000) }
-                    .wrapping_add(0x200000);
-            let kernel_end_phys = (kernel_end_phys_raw + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
-            crate::serial_println!(
-                "[PMM init] kernel start phys: {:#x}, end phys: {:#x}",
-                kernel_start_phys,
-                kernel_end_phys
-            );
-            (kernel_start_phys, kernel_end_phys)
-        };
-        #[cfg(not(all(target_os = "none", target_arch = "x86_64")))]
-        let kernel_range: (u64, u64) = (0, 0); // no kernel image off-target
-
         // G2: collect, de-no-op, and SORT every reservation (kernel image,
         // caller ranges, all non-Usable map labels). The previous chained
         // iterator clipped in arbitrary order: a later reservation starting
@@ -234,7 +207,6 @@ impl BuddyAllocator {
             buf[*count] = raw;
             *count += 1;
         }
-        push_reservation(&mut reservations, &mut res_count, kernel_range);
         for raw in extra_reserved.iter().copied() {
             push_reservation(&mut reservations, &mut res_count, raw);
         }

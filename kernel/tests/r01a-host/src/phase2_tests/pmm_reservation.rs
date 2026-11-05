@@ -246,3 +246,34 @@ fn pmm_is_free_frame_prevents_a_second_teardown_free() {
         "a duplicate teardown free must be skipped, not double-counted"
     );
 }
+
+#[test]
+fn relocated_kernel_tail_is_never_imported_as_free() {
+    let pages = 64;
+    let (ptr, base, end) = aligned_span(pages);
+    let kernel_start = base + 8 * PAGE;
+    let file_end = kernel_start + 2 * PAGE;
+    let mapped_end = kernel_start + 24 * PAGE;
+    let reserved = [(kernel_start, mapped_end)];
+    let mut map = MemoryMap::empty();
+    map.add_region(region(base, end - base, MemoryRegionKind::Usable));
+    let mut pmm = BuddyAllocator::new();
+    pmm.init_with_reservations(&map, &reserved);
+    assert_eq!(pmm.free_frames(), pages as usize - 24);
+    pmm.verify_reservations(&reserved).unwrap();
+    let mut allocated = 0;
+    while let Some(frame) = pmm.allocate(0) {
+        let phys = frame.as_u64();
+        assert!(phys < kernel_start || phys >= mapped_end);
+        assert!(!(file_end..mapped_end).contains(&phys));
+        allocated += 1;
+    }
+    assert_eq!(allocated, pages as usize - 24);
+    unsafe {
+        std::alloc::dealloc(
+            ptr,
+            std::alloc::Layout::from_size_align(pages as usize * PAGE as usize, PAGE as usize)
+                .unwrap(),
+        );
+    }
+}

@@ -17,6 +17,7 @@ use uefi::proto::media::fs::SimpleFileSystem;
 use uefi::table::cfg;
 use uefi::{CStr16, Identify};
 use veridian_shared::boot_info::*;
+use veridian_shared::kernel_window::KernelWindow;
 
 mod paging;
 
@@ -53,6 +54,7 @@ impl PendingReservedSink {
                     return;
                 }
             }
+            panic!("[BOOT] pending reservation capacity exceeded");
         }
     }
 }
@@ -69,12 +71,20 @@ fn main() -> Status {
     let kernel_size = kernel_data.len() as u64;
     log::info!("[BOOT] Kernel loaded: {} bytes", kernel_size);
 
-    // Copy kernel to its physical load address
+    let kernel_window = KernelWindow::for_image(kernel_size)
+        .expect("[BOOT] Kernel image exceeds the supported mapping window");
+    let kernel_phys = claim_kernel_window(kernel_window)
+        .expect("[BOOT] No contiguous firmware-owned kernel window available");
+    let (_, kernel_end) = kernel_window.range_at(kernel_phys).unwrap();
+    PendingReservedSink::push(kernel_phys, kernel_end);
+    log::info!("[BOOT] Kernel window claimed: {kernel_phys:#x}..{kernel_end:#x}");
+
+    // Claim the complete mapped window, including BSS, before writing.
     unsafe {
-        let dest = KERNEL_PHYS_LOAD as *mut u8;
+        let dest = kernel_phys as *mut u8;
         core::ptr::copy_nonoverlapping(kernel_data.as_ptr(), dest, kernel_data.len());
     }
-    log::info!("[BOOT] Kernel placed at phys {:#x}", KERNEL_PHYS_LOAD);
+    log::info!("[BOOT] Kernel placed at phys {:#x}", kernel_phys);
 
     // ── Step 2: Acquire GOP framebuffer ────────────────────────────────
     let framebuffer_info = get_framebuffer_info();
@@ -150,8 +160,7 @@ fn main() -> Status {
 
     // ── Step 5: Set up page tables ─────────────────────────────────────
     log::info!("[BOOT] Setting up page tables...");
-    let pml4_phys =
-        paging::setup_page_tables(KERNEL_PHYS_LOAD, kernel_size, stack_phys, KERNEL_STACK_SIZE);
+    let pml4_phys = paging::setup_page_tables(kernel_phys, kernel_window);
     log::info!("[BOOT] PML4 at {:#x}", pml4_phys);
 
     // ── Step 6: Allocate and prepare BootInfo ──────────────────────────
@@ -196,7 +205,7 @@ fn main() -> Status {
     boot_info.magic = BootInfo::MAGIC;
     boot_info.memory_map = MemoryMap::empty();
     boot_info.framebuffer = framebuffer_info;
-    boot_info.kernel_phys_start = KERNEL_PHYS_LOAD;
+    boot_info.kernel_phys_start = kernel_phys;
     boot_info.kernel_virt_start = KERNEL_VIRT_BASE;
     boot_info.kernel_size = kernel_size;
     boot_info.rsdp_address = rsdp_address;
@@ -265,6 +274,38 @@ fn main() -> Status {
             options(noreturn)
         );
     }
+}
+
+fn claim_kernel_window(window: KernelWindow) -> Option<u64> {
+    let claim = |base| {
+        boot::allocate_pages(
+            AllocateType::Address(base),
+            MemoryType::LOADER_DATA,
+            window.page_count(),
+        )
+        .is_ok()
+    };
+    if claim(KERNEL_PHYS_LOAD) {
+        return Some(KERNEL_PHYS_LOAD);
+    }
+
+    let map = boot::memory_map(MemoryType::LOADER_DATA).ok()?;
+    for desc in map.entries() {
+        if desc.ty != MemoryType::CONVENTIONAL {
+            continue;
+        }
+        let Some(size) = desc.page_count.checked_mul(4096) else {
+            continue;
+        };
+        let Some(base) = window.candidate_in(desc.phys_start, size) else {
+            continue;
+        };
+        // One atomic firmware allocation: failed candidates retain no pages.
+        if base != KERNEL_PHYS_LOAD && claim(base) {
+            return Some(base);
+        }
+    }
+    None
 }
 
 /// Load the kernel binary from the EFI filesystem.
