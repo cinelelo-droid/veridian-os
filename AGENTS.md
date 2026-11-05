@@ -232,6 +232,13 @@ de disponibilidade do registry continuam abertos; não é fecho do RUN-01
 Wave nem certificação de SMP/IA completa. Ver
 [gates e classificação](docs/validation/2026-11-05-grant-scan.md).
 
+**Registry, 05/11/2026:** a recuperação de reply falhada da Native Alpha foi
+adaptada no commit `90bd51e16e79b3aa190aaf8dd21447d99546ee42` (ramo
+`hoplite/lepreon-d295756e--boot-ownership--boot-files--grant-scan--registry-recovery`).
+O smoke KV passou, mas uma observação pós-KV registou 300 rearmes antes de
+um receive fatal; **disponibilidade continua aberta**, implementação em draft.
+Ver [evidência sem ocultar a falha](docs/validation/2026-11-05-registry-recovery.md).
+
 ## 5. HW-01 / LDD-01 / AI-01 — Validação e evolução condicionadas
 
 - [ ] Completar as campanhas KVM/hardware que permanecem condicionadas ao
