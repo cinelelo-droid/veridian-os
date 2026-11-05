@@ -72,6 +72,39 @@ Se o checkout de outro ramo ainda não tiver este ficheiro, consultar a versão
 atual do ramo predefinido: `git show origin/solo-integration:AGENTS.md`, após
 atualizar essa referência remota. Manter o contexto ao trocar de worktree.
 
+### Execução de 05/11/2026 — frentes publicadas e estado de aceitação
+
+Registo deste bloco de trabalho; **PR publicado não equivale a integração**.
+À verificação final, os sete PRs estavam abertos, sem revisão GitHub; nenhum
+foi fundido pelo agente. As relações de base preservam as linhas distintas:
+
+| PR | Âmbito | Base / estado |
+|---|---|---|
+| [#901](https://github.com/cinelelo-droid/veridian-os/pull/901) | Inicialização válida de BootInfo | Solo, aberto para revisão |
+| [#902](https://github.com/cinelelo-droid/veridian-os/pull/902) | Janela kernel completa + TCG reprodutível | #901, aberto para revisão |
+| [#903](https://github.com/cinelelo-droid/veridian-os/pull/903) | Limites e reads completos de ficheiros UEFI | #902, aberto para revisão |
+| [#905](https://github.com/cinelelo-droid/veridian-os/pull/905) | Scan de grants + KV Release/TCG 2/2 | #903, aberto para revisão |
+| [#904](https://github.com/cinelelo-droid/veridian-os/pull/904) | Refresh IOPB após revoke | #903, draft: prova SMP pendente |
+| [#906](https://github.com/cinelelo-droid/veridian-os/pull/906) | Registry rearma receive após reply falhada | #905, draft: receive fatal após 300 rearmes |
+| [#907](https://github.com/cinelelo-droid/veridian-os/pull/907) | Ownership portado à Wave 1 | Wave 1, draft: boot e gates legados/ABI pendentes |
+
+O draft #907 confirma a reserva real `0x1800000..0x8400000`, mas a comparação
+TCG/512 MiB continua sem prompt antes/depois, com chains quebradas. O manifesto
+ABI atual é idêntico; o replay global falha em 5/132 transições históricas,
+e os gates legados não foram enfraquecidos. Ver o
+[registo Wave no commit publicado](https://github.com/cinelelo-droid/veridian-os/blob/de1c1e333806f836f8a61944f8a77b3d05110baf/docs/validation/2026-11-05-wave-kernel-window.md).
+
+`F-VL2-2` já tem correção Wave no commit
+`9c2c9f327e115ad4d35f3c700481dc27811e4d75`, com 7 testes host dirigidos
+aprovados neste bloco; não duplicar a implementação por causa do `OPEN`
+histórico. A implementação não existe na baseline Solo.
+
+**Continuação prioritária:** fechar os gates do ramo concreto — boot/IPC na
+Wave, receive prolongado no Solo e titular remoto/migração no IOPB. O timeout
+debug/TCG permanece uma falha, distinta do KV Release aprovado; não há prova
+SMP, KVM, hardware, alpha completa ou release. Reconfirmar CI e integração em
+vez de transformar este registo datado em certificação permanente.
+
 ## 2. P0 — Pendências prioritárias
 
 ### BASE-01 — Fixar uma baseline de integração verificável
