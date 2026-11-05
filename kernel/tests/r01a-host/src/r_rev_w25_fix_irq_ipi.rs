@@ -503,8 +503,7 @@ mod tests {
         }
     }
 
-    /// F-IRQ-9: lapic_set_oneshot programs the initial count BEFORE the
-    /// LVT unmask; LAST_ONESHOT_US stores after the arm commits.
+    /// F-IRQ-9: cancel the old arm, unmask, then start the new shot.
     #[test]
     fn healed_irq9_oneshot() {
         let smp = read_anchor(SMP_RS);
@@ -514,7 +513,10 @@ mod tests {
             .find("lapic_write(0x380, safe_count)")
             .expect("count write");
         let unmask = body.find("lapic_write(0x320, 32);").expect("LVT unmask");
-        assert!(count < unmask, "count must precede the LVT unmask");
+        let mask = body.find("lapic_write(0x320, 32 | (1 << 16))").expect("mask");
+        let stop = body.find("lapic_write(0x380, 0)").expect("stop old count");
+        assert!(mask < stop && stop < unmask && unmask < count,
+            "cancel stale counts before unmasking; short new shots must not expire masked");
         let arch = read_anchor(ARCHMOD_RS);
         let arm = arch.find("lapic_set_oneshot(micros)").expect("arm");
         let store = arch

@@ -806,16 +806,13 @@ pub fn lapic_set_oneshot(micros: u64) {
 
         // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
         unsafe {
+            lapic_write(0x320, 32 | (1 << 16));
+            lapic_write(0x380, 0);
             lapic_write(0x3E0, 0x03); // Divide by 16
-            // F-IRQ-9: program the initial count BEFORE unmasking the
-            // LVT. The old order unmasked ~9 lines early, so a stale
-            // in-flight count could expire inside the window and
-            // deliver vector 32 at a time the caller accounts as the
-            // NEW interval (scheduler.rs charges `last_oneshot_us`
-            // per tick). Count -> LVT-unmask leaves no armed-but-stale
-            // window.
-            lapic_write(0x380, safe_count);
+            // Stop the old arm before unmasking; a short new arm must not
+            // expire while masked and lose the only scheduler wakeup.
             lapic_write(0x320, 32); // Unmasked, One-Shot mode (bit 17 = 0), Vector = 32
+            lapic_write(0x380, safe_count);
         }
         return;
     }
