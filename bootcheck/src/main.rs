@@ -25,6 +25,7 @@ use veridian_shared::syscall_abi::{CSPACE_SELF_SLOT, FRAME_MAP_WRITE};
 mod choreo;
 mod gauntlet;
 mod runtime;
+mod signal_scratch;
 
 use gauntlet::*;
 use runtime::*;

@@ -23,6 +23,10 @@
 extern crate self as spin;
 extern crate self as veridian_shared;
 
+#[cfg(test)]
+#[path = "../../../../bootcheck/src/signal_scratch.rs"]
+mod bootcheck_signal_scratch;
+
 #[path = "../../../../shared/src/g3_contract.rs"]
 pub mod g3_contract;
 
