@@ -111,6 +111,9 @@ pub mod proc_table;
 #[path = "../../../../shared/src/syscall_abi.rs"]
 pub mod syscall_abi;
 
+#[path = "../../../../shared/src/kernel_window.rs"]
+pub mod kernel_window;
+
 #[path = "../../../../libveridian/src/ipc.rs"]
 pub mod lv_ipc;
 #[path = "../../../../libveridian/src/syscalls.rs"]
@@ -32166,6 +32169,3 @@ pub mod r_corr_e2e_svc3;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (corr-e2e-plt6): this lane's END decl */
 pub mod r_corr_e2e_plt6;
-
-#[path = "../../../../shared/src/kernel_window.rs"]
-pub mod kernel_window;

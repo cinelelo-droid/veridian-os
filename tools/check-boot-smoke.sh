@@ -134,6 +134,9 @@ serial_base="${log_path%.log}.com1"
 mkdir -p "$boot_dir" "$esp_dir" "$(dirname "$serial_base")"
 
 say() { echo "[check-boot-smoke] $*"; }
+report_missing_run_exit_marker() {
+    printf '%s\n' '[check-boot-smoke] MISSING marker: run exit verdict (pid-bound `wait pid=N exited code=7`)'
+}
 die_harness() { say "HARNESS-FAIL: $*"; echo "harness_fail=$*" >> "$cmd_side"; exit $EXIT_HARNESS_FAIL; }
 
 # --- marker lists (mirror r_tcg_gate.rs — keep in lockstep) -----------
@@ -914,7 +917,7 @@ if [[ "$claim_mode" == "claimed" ]]; then
     # refusal are predicate legs, not fragment markers.
     if ! probe_run_exit_answered; then
         echo "marker_missing=run exit verdict (wait pid=N exited code=7 bound to a spawned pid)" >> "$cmd_side"
-        say "MISSING marker: run exit verdict (pid-bound `wait pid=N exited code=7`)"
+        report_missing_run_exit_marker
         fail=1
     fi
     if ! probe_bogus_answered; then
