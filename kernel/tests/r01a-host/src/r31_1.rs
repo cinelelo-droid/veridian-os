@@ -1260,6 +1260,12 @@ mod tests {
         // MSI-X disabled → Disabled regardless of the entry.
         assert_eq!(d.msix_decide(&mut m, 1), Ok(vpci::InjectDecision::Disabled));
 
+        d.cfg_write(
+            vpci::CFG_COMMAND as u16,
+            2,
+            u32::from(vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_MEM | vpci::PCI_COMMAND_BUS_MASTER),
+        )
+        .unwrap();
         // Enable MSI-X (cap msg_ctrl bit 15, high byte 0x80).
         d.cfg_write(vpci::CAP_MSIX_OFF as u16 + 2, 2, 0x8000)
             .unwrap();
@@ -1296,8 +1302,12 @@ mod tests {
         );
 
         // MEM decode off → Disabled (the BAR cannot be reached).
-        d.cfg_write(vpci::CFG_COMMAND as u16, 2, u32::from(vpci::PCI_COMMAND_IO))
-            .unwrap();
+        d.cfg_write(
+            vpci::CFG_COMMAND as u16,
+            2,
+            u32::from(vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_BUS_MASTER),
+        )
+        .unwrap();
         assert_eq!(d.msix_decide(&mut m, 1), Ok(vpci::InjectDecision::Disabled));
     }
 
@@ -1363,6 +1373,12 @@ mod tests {
             .unwrap();
         m2.write_obj_unaligned::<u16>(AVAIL + 4 + u64::from(QMAX) * 2, 1)
             .unwrap();
+        d2.cfg_write(
+            vpci::CFG_COMMAND as u16,
+            2,
+            u32::from(vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_MEM | vpci::PCI_COMMAND_BUS_MASTER),
+        )
+        .unwrap();
         let r = d2.raise_queue_irq(&mut m2, 0).unwrap();
         assert_eq!(
             r,

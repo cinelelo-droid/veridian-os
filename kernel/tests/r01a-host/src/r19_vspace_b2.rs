@@ -257,12 +257,10 @@ mod tests {
         );
     }
 
-    /// NEW-2 source gate: the production `destroy_vspace` calls
-    /// `cap_owns_phys` before the leaf free and never holds PMM across
-    /// the walk; the production `delete_thread` consults
-    /// `vspace_is_registered` before the stack unmap/free. The host
-    /// model mirrors those bodies verbatim — this gate pins the real
-    /// wiring so the mirror cannot silently drift.
+    /// NEW-2 source gate: `destroy_vspace` skips capability-owned leaves
+    /// and locks PMM only for individual frees. `delete_thread` skips a
+    /// destroyed VSpace and retains stacks when lifecycle or shootdown
+    /// completion is unproven.
     /// Mutation criterion: drop the production check/skip → the source
     /// assertions fail even though the model tests still pass.
     #[test]
@@ -273,40 +271,87 @@ mod tests {
         // live-set consult grew the body ahead of the leaf free —
         // widen the window so it still covers it.
         let window = &vmm_src[dv..(dv + 14000).min(vmm_src.len())];
-        let check = window.find("cap_owns_phys").expect("cap-owned leaf check");
-        let leaf_free = window
-            .find("pmm.lock().free(leaf_phys")
-            .expect("leaf free");
+        let leaf = window
+            .find("let leaf_phys = PhysAddr::new(leaf & PTE_ADDR_MASK);")
+            .expect("4 KiB leaf");
+        let leaf_window = &window[leaf..];
+        let check = leaf_window
+            .find("cap_space.cap_owns_phys(leaf_phys)")
+            .expect("cap-owned leaf check");
+        let leaf_free = leaf_window
+            .find("pmm.lock().free(leaf_phys, 0)")
+            .expect("4 KiB leaf free");
         assert!(
             check < leaf_free,
-            "the cap-owns check precedes the leaf free in destroy_vspace"
+            "cap-owned 4 KiB leaves are not freed by destroy_vspace"
         );
+        assert!(window.contains("let pmm = &PMM;"), "PMM is locked per free");
         assert!(
             !window.contains("let mut pmm = PMM.lock();"),
             "PMM must not be held across the walk (CAP_SPACE → PMM order)"
         );
 
         let sched_src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
-        let dt = sched_src.find("pub fn delete_thread").expect("delete_thread");
-        // Window covers the whole body incl. the C2-N1 tri-state dispatch.
-        // Re-aimed post-i1-corr2: the was_dying capture/restore +
-        // release-on-erase arms grew the body; widen the window so it
-        // still covers the stack free. Re-aimed post-mem-r1-corr: the
-        // generation tuple + CAP_SPACE-hold consult grew it further.
-        // Re-aim (a-tcb-corr): the delete family (wrapper + reaping + impl)
-        // grew the span — widen the window to cover the impl body.
-        let window = &sched_src[dt..(dt + 26_000).min(sched_src.len())]; // Re-aim (merge exit-status-1+class3-r2): delete family + kill-stamp gate pushed the stack-free leg past 22k
-        // C2-N1: the dead-vspace check is now the tri-state classifier —
-        // `vspace_registration_state` (Destroyed vs NeverRegistered).
+        let inner = sched_src
+            .find("fn delete_thread_impl_inner(")
+            .expect("delete_thread_impl_inner");
+        let end = sched_src[inner..]
+            .find("\npub fn fastpath_switch(")
+            .map(|n| inner + n)
+            .expect("end of delete_thread_impl_inner");
+        let window = &sched_src[inner..end];
+        // C2-N1 classifies the exact VSpace incarnation before dispatch.
         let dead_check = window
-            .find("vspace_registration_state")
-            .expect("C2-N1 tri-state registration check");
-        let stack_free = window
-            .find("PMM.lock().free(stack_phys")
-            .expect("stack free");
+            .find("vspace_registration_state_at(vspace_root, vspace_gen)")
+            .expect("generation-exact C2-N1 registration check");
+        let dispatch = window
+            .find("match registration {")
+            .expect("VSpace registration dispatch");
+        let destroyed = dispatch
+            + window[dispatch..]
+                .find("VSpaceRegistration::Destroyed")
+                .expect("destroyed VSpace arm");
+        let never_registered = destroyed
+            + window[destroyed..]
+                .find("VSpaceRegistration::NeverRegistered")
+                .expect("unproven VSpace arm");
+        let registered = never_registered
+            + window[never_registered..]
+                .find("VSpaceRegistration::Registered")
+                .expect("live VSpace arm");
+        let stack_free = window.find("free(stack_phys, 0)").expect("stack free");
         assert!(
-            dead_check < stack_free,
-            "delete_thread checks vspace liveness before freeing the stack"
+            dead_check < dispatch
+                && dispatch < destroyed
+                && destroyed < never_registered
+                && never_registered < registered
+                && registered < stack_free,
+            "delete_thread only reclaims a stack for a live VSpace"
+        );
+        let non_live_arms = &window[destroyed..registered];
+        assert!(
+            non_live_arms.contains("reclaim DEFERRED")
+                && !non_live_arms.contains("unmap_page(")
+                && !non_live_arms.contains("free(stack_phys"),
+            "dead or unproven VSpaces are skipped without walking or freeing the stack"
+        );
+
+        let shootdown_failure = window
+            .find("Err(crate::mm::vmm::UnmapError::ShootdownFailed")
+            .expect("stack unmap shootdown failure arm");
+        let shootdown_retry = shootdown_failure
+            + window[shootdown_failure..]
+                .find("PageTableManager::retry_vspace_shootdown")
+                .expect("stack shootdown retry");
+        let retained = shootdown_retry
+            + window[shootdown_retry..stack_free]
+                .find("stack frame NOT reclaimed")
+                .expect("failed shootdown retains the stack frame");
+        assert!(
+            shootdown_failure < shootdown_retry
+                && shootdown_retry < retained
+                && retained < stack_free,
+            "an unproven shootdown retains the stack instead of returning it to PMM"
         );
     }
 }
