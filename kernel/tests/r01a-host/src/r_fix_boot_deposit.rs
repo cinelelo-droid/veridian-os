@@ -129,152 +129,98 @@ mod tests {
     //        foreign firmware pages; the per-page claim still runs
     //        fail-closed on whatever the map reported free.
 
-    /// The claim is per-page over a map-selected span, precedes the
-    /// deposit copy, the pending-reserved push, and the page-table
-    /// setup that binds the higher-half map to the same base.
-    /// KERNEL_PHYS_LOAD survives as the preferred candidate, not the
-    /// destination literal.
+    /// The whole image/BSS window is claimed before being reserved,
+    /// copied, mapped, and recorded at the selected physical base.
     #[test]
     fn deposit_claim_order_and_consumers() {
         let m = read_anchor(MAIN_RS);
         let load = pos(&m, "let kernel_data = load_kernel_file();");
-        let claim = pos(&m, "claim_deposit_span(kernel_pages, &mut failed_pages)");
-        let shield = pos(&m, "PendingReservedSink::push(deposit_phys");
-        let dest = pos(&m, "let dest = deposit_phys as *mut u8;");
+        let window = pos(&m, "KernelWindow::for_image(kernel_size)");
+        let claim = pos(&m, "claim_kernel_window(kernel_window)");
+        let extent = pos(&m, "kernel_window.range_at(kernel_phys).unwrap()");
+        let shield = pos(&m, "PendingReservedSink::push(kernel_phys, kernel_end)");
+        let dest = pos(&m, "let dest = kernel_phys as *mut u8;");
         let copy = pos(
             &m,
             "copy_nonoverlapping(kernel_data.as_ptr(), dest, kernel_data.len())",
         );
-        let pt = pos(
-            &m,
-            "paging::setup_page_tables(deposit_phys, kernel_size, stack_phys",
-        );
+        let pt = pos(&m, "paging::setup_page_tables(kernel_phys, kernel_window)");
+        let boot_info = pos(&m, "boot_info.kernel_phys_start = kernel_phys;");
         assert!(
-            load < claim && claim < shield && shield < dest && dest < copy && copy < pt,
-            "deposit claim -> shield -> copy -> page-table ordering broken"
-        );
-        // The relocated base feeds every consumer that used to
-        // hardwire KERNEL_PHYS_LOAD; the constant itself survives
-        // only as the preferred candidate + const declaration.
-        assert!(
-            m.contains("boot_info.kernel_phys_start = deposit_phys;"),
-            "boot_info no longer records the actual deposit base"
-        );
-        assert!(
-            m.contains("[BOOT] Kernel deposit: {kernel_pages} pages at {deposit_phys:#x}"),
-            "the deposit relocation log line moved"
-        );
-        assert!(
-            m.contains("const KERNEL_PHYS_LOAD: u64 = 0x200000"),
-            "the link-fixed preferred-base constant was removed"
+            load < window
+                && window < claim
+                && claim < extent
+                && extent < shield
+                && shield < dest
+                && dest < copy
+                && copy < pt
+                && pt < boot_info,
+            "window sizing/claim -> reserve -> copy/map -> BootInfo ordering broken"
         );
         let flat: String = m.chars().filter(|c| !c.is_whitespace()).collect();
         assert!(
-            !flat.contains("KERNEL_PHYS_LOADas*mutu8"),
-            "the copy still targets the hardwired window"
-        );
-        assert!(
             !flat.contains("PendingReservedSink::push(KERNEL_PHYS_LOAD"),
-            "the pending-reserved push stopped shielding the real span"
+            "the pending-reserved push stopped shielding the selected range"
         );
     }
 
-    /// The relocation scan itself: KERNEL_PHYS_LOAD wins only when
-    /// its whole window is CONVENTIONAL-free; otherwise the lowest
-    /// free, 2 MiB-aligned, contiguous CONVENTIONAL span under the
-    /// identity window is claimed.
+    /// A single firmware allocation claims every page in the window;
+    /// relocation candidates must fit wholly inside a conventional
+    /// descriptor and the preferred base is tried first.
     #[test]
     fn deposit_relocates_on_foreign_window() {
         let m = read_anchor(MAIN_RS);
-        let cds = body(&m, "fn claim_deposit_span(");
+        let cds = body(&m, "fn claim_kernel_window(");
         assert!(
             cds.contains("boot::memory_map(MemoryType::LOADER_DATA)"),
             "the scan stopped reading the firmware memory map"
         );
         assert!(
-            cds.contains("map_window_free(&map, KERNEL_PHYS_LOAD, span)"),
+            cds.contains("claim(KERNEL_PHYS_LOAD)"),
             "the link-fixed window lost its preferred-candidate check"
         );
         assert!(
-            cds.contains("d.ty != MemoryType::CONVENTIONAL"),
+            cds.contains("desc.ty != MemoryType::CONVENTIONAL"),
             "candidate runs no longer require free pages"
         );
         assert!(
-            cds.contains("& !0x1F_FFFF"),
-            "the candidate base lost 2 MiB alignment"
+            cds.contains("window.candidate_in(desc.phys_start, size)"),
+            "candidates are no longer bounded by the full window"
+        );
+        // One UEFI request claims the complete extent, so a failed
+        // candidate cannot leave a prefix allocated by this loop.
+        assert!(
+            cds.contains("AllocateType::Address(base)"),
+            "the selected base is not claimed"
         );
         assert!(
-            cds.contains("IDENTITY_WINDOW_MAX"),
-            "the deposit is unbounded above the identity window"
-        );
-        // The map scan only *selects* the span; the per-page
-        // AllocateType::Address claims are what make it ours, and a
-        // rejection is recorded for the census -- never skipped.
-        assert!(
-            cds.contains("AllocateType::Address(phys)"),
-            "the per-page fail-loud claim went away"
+            cds.contains("window.page_count()"),
+            "the claim no longer covers every window page"
         );
         assert!(
-            cds.contains("MemoryType::LOADER_DATA"),
-            "claims no longer tag LOADER_DATA"
+            cds.matches("boot::allocate_pages(").count() == 1,
+            "a candidate is claimed by more than one firmware allocation"
         );
         assert!(
-            cds.contains("failed.push(phys)"),
-            "claim failures are not collected for the census"
-        );
-        let mwf = body(&m, "fn map_window_free(");
-        assert!(
-            mwf.contains("d.ty != MemoryType::CONVENTIONAL"),
-            "window-free stopped honoring foreign map types"
+            !cds.contains("free_pages") && !cds.contains("for p in"),
+            "claim failure can leave a partial candidate allocated"
         );
     }
 
-    /// F-BOOT-1's security property is preserved end-to-end: a page
-    /// that rejects its claim despite a free map entry (drift or a
-    /// snapshot lie) refuses the boot; the panic still names the
-    /// unclaimed count and carries the census digest -- the
-    /// memory-map type of the offending pages.
+    /// If no descriptor can provide a complete window, boot fails
+    /// closed instead of continuing with an unclaimed image range.
     #[test]
-    fn fail_closed_panic_carries_map_type() {
+    fn no_contiguous_kernel_window_fails_closed() {
         let m = read_anchor(MAIN_RS);
         assert!(
-            m.contains(
-                "[BOOT] {unclaimed}/{kernel_pages} kernel deposit pages pre-owned ({digest})"
-            ),
-            "the fail-closed panic lost the page count or the map-type digest"
+            m.contains("claim_kernel_window(kernel_window)")
+                && m.contains("No contiguous firmware-owned kernel window available"),
+            "missing kernel-window claim or fail-closed boot path"
         );
+        let claim = body(&m, "fn claim_kernel_window(");
         assert!(
-            m.contains("refusing to boot (F-BOOT-1 fail-closed)"),
-            "the panic lost the fail-closed marker"
-        );
-        // The census still runs BEFORE the panic and walks the map.
-        let census = pos(&m, "deposit_census(&failed_pages)");
-        let panic = pos(&m, "kernel deposit pages pre-owned");
-        assert!(census < panic, "panic fires before the census runs");
-        let dc = body(&m, "fn deposit_census(");
-        assert!(
-            dc.contains("boot::memory_map(MemoryType::LOADER_DATA)"),
-            "the census stopped walking the firmware memory map"
-        );
-        assert!(
-            dc.contains("type={:?}"),
-            "the census no longer prints each page's map type"
-        );
-        assert!(
-            dc.contains("[BOOT-CENSUS] pre-owned run"),
-            "the census run print is gone"
-        );
-        // A refused candidate collects failures; a candidate that
-        // claims cleanly is the deposit. No success is returned
-        // while any page rejects.
-        let cds = body(&m, "fn claim_deposit_span(");
-        assert!(
-            cds.contains("ok = false") && cds.contains("failed.push(phys)"),
-            "a rejected page no longer fails its candidate"
-        );
-        assert!(
-            cds.contains("return Some(base)") && cds.contains("None"),
-            "the claim lost its success/refusal arms"
+            claim.contains("window.page_count()") && claim.contains("None"),
+            "failure does not refuse the whole-window claim"
         );
     }
 
