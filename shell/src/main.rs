@@ -749,15 +749,14 @@ fn cmd_run(con: u64, arg: Option<&str>) {
     };
     let (class, payload) = sc::spawn_reply_split(reply);
     if class == sc::SPAWN_OP_ACK {
-        con_write(con, b"spawned ");
-        con_write(con, name.as_bytes());
-        // ` pid=N state=live` lands in ONE write so `pid=N` survives
-        // the SCHED interleave for the scripted session's grep.
-        let mut tail = [0u8; 48];
-        let n = build_dec_tail(&mut tail, b" pid=", payload);
-        let live = b" state=live\r\n";
-        tail[n..n + live.len()].copy_from_slice(live);
-        con_write(con, &tail[..n + live.len()]);
+        // Keep the program name and its PID in the same console write.
+        let mut line = [0u8; 96];
+        let n = push_str(&mut line, 0, b"spawned ");
+        let n = push_str(&mut line, n, name.as_bytes());
+        let n = push_str(&mut line, n, b" pid=");
+        let n = push_dec(&mut line, n, payload);
+        let n = push_str(&mut line, n, b" state=live\r\n");
+        con_write(con, &line[..n]);
         // Wave-B3: `run` waits — a bounded STATUS readback on the
         // same bound epoch reads the child's terminal class and its
         // kernel-carried code; a still-live child at the poll bound

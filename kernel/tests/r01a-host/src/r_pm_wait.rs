@@ -173,14 +173,21 @@ mod tests {
             !body[run_arm..run_arm + 220].contains("fail()"),
             "a still-running child is not a failure verdict"
         );
-        // The spawn ACK's single-write `state=live` shape survives —
-        // the scripted session greps `pid=N` and `state=live`.
+        // The whole spawn ACK must be one write, not only its PID tail.
         for needle in [
-            "build_dec_tail(&mut tail, b\" pid=\"",
-            "b\" state=live\\r\\n\"",
+            "push_str(&mut line, 0, b\"spawned \")",
+            "push_str(&mut line, n, name.as_bytes())",
+            "push_str(&mut line, n, b\" pid=\")",
+            "push_dec(&mut line, n, payload)",
+            "push_str(&mut line, n, b\" state=live\\r\\n\")",
+            "con_write(con, &line[..n])",
         ] {
             assert!(shell.contains(needle), "run ACK lost `{needle}`");
         }
+        let run = shell.find("fn cmd_run(").expect("run command");
+        let ack = run + shell[run..].find("if class == sc::SPAWN_OP_ACK {").unwrap();
+        let ack_end = shell[ack..].find("pm_wait_report(con, ep, payload)").unwrap();
+        assert_eq!(shell[ack..ack + ack_end].matches("con_write(").count(), 1);
     }
 
     /// `pm_row_print` splits `state | code<<32` — the class arm
