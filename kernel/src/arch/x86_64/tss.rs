@@ -73,6 +73,25 @@ impl TaskStateSegment {
     pub fn reset_iopb(&mut self) {
         self.iopb = [0xFF; 8192];
     }
+
+    /// Replace the I/O bitmap with the supplied currently authorized ranges.
+    pub fn replace_ioport_ranges(&mut self, ranges: &[(u16, u16); 4]) {
+        self.reset_iopb();
+        for &(start, end) in ranges {
+            if start <= end && end > 0 {
+                for port in start..=end {
+                    self.enable_port(port);
+                }
+            }
+        }
+    }
+
+    /// Whether this TSS currently grants the port in its I/O bitmap.
+    pub fn io_port_is_enabled(&self, port: u16) -> bool {
+        let byte = (port / 8) as usize;
+        let bit = (port % 8) as u8;
+        byte < self.iopb.len() && self.iopb[byte] & (1 << bit) == 0
+    }
 }
 
 /// Per-core TSS array.
@@ -132,6 +151,16 @@ pub fn reset_io_ports() {
     if cpu < 4 {
         unsafe {
             CORE_TSS[cpu].reset_iopb();
+        }
+    }
+}
+
+/// Rebuild the current CPU's I/O bitmap from the running thread's ranges.
+pub fn set_current_ioport_ranges(ranges: &[(u16, u16); 4]) {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    if cpu < 4 {
+        unsafe {
+            CORE_TSS[cpu].replace_ioport_ranges(ranges);
         }
     }
 }
