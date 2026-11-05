@@ -927,6 +927,12 @@ mod tests {
         let mut c = cdev();
         let mut m = ram();
         program_bars(&mut c);
+        c.cfg_write(
+            vpci::CFG_COMMAND as u16,
+            2,
+            u32::from(vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_MEM | vpci::PCI_COMMAND_BUS_MASTER),
+        )
+        .unwrap();
         negotiate(&mut c);
         // TX queue with vector 1, RX with vector 2.
         program_queue(&mut c, Q_TX, QMAX, 1, G1);
