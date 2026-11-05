@@ -267,11 +267,15 @@ mod tests {
             "the identical leg lost its provenance call"
         );
         let wf = read_anchor(WORKFLOW);
-        for needle in ["fetch-depth: 0", "ABI_FREEZE_REPLAY_BASE"] {
+        for needle in ["fetch-depth: 0", "python3 tools/run_abi_freeze_check.py"] {
             assert!(
                 wf.contains(needle),
                 "workflow provenance wiring drifted: `{needle}`"
             );
+        }
+        let selector = read_anchor("tools/run_abi_freeze_check.py");
+        for needle in ["ABI_FREEZE_REPLAY_BASE", "check_environment", "subprocess.call"] {
+            assert!(selector.contains(needle), "replay-base selector lost {needle}");
         }
     }
 
