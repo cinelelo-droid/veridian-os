@@ -74,12 +74,9 @@ jobs:
           # shallow clone.
           fetch-depth: 0
       - name: Check ABI freeze guard
-        env:
-          # The env-bound replay base: the PR base tip, or the push's
-          # `before` SHA — commits at-or-below it were gated when they
-          # landed. merge-base resolves it inside the scope check.
-          ABI_FREEZE_REPLAY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: tools/check-abi-freeze.sh
+        run: |
+          python3 tools/test_abi_freeze_replay_base.py
+          python3 tools/run_abi_freeze_check.py
 
   check:
     runs-on: ubuntu-latest
