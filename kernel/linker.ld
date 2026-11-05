@@ -61,6 +61,9 @@ SECTIONS
     __kernel_size = __kernel_end - __kernel_start;
     __kernel_phys_end = KERNEL_LMA + __kernel_size;
 
+    /* Must fit the bootloader's full-window reservation budget. */
+    ASSERT(SIZEOF(.bss) <= 96M, "kernel BSS exceeds the bootloader ownership budget")
+
     /* Discard unnecessary sections */
     /DISCARD/ :
     {

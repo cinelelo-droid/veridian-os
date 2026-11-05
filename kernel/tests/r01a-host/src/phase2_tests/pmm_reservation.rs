@@ -14,6 +14,8 @@
 use crate::mm_s7a::pmm::{BuddyAllocator, PMM};
 use veridian_shared::boot_info::{MemoryMap, MemoryRegion, MemoryRegionKind};
 
+use veridian_shared::kernel_window::{KernelWindow, HUGE_PAGE_SIZE, KERNEL_BSS_BUDGET};
+
 const PAGE: u64 = 4096;
 
 /// Page-aligned host "physical" span (2 MiB — one max-order block).
@@ -363,4 +365,27 @@ fn f20_10_detector_off_before_finalize_is_fail_closed() {
             std::alloc::Layout::from_size_align(16 * PAGE as usize, PAGE as usize).unwrap(),
         )
     };
+}
+
+#[test]
+fn relocated_kernel_window_is_bounded_and_reserved_from_pmm() {
+    let image_bytes = 9_567_144;
+    let window = KernelWindow::for_image(image_bytes).unwrap();
+    assert!(window.byte_len() >= image_bytes + KERNEL_BSS_BUDGET + HUGE_PAGE_SIZE);
+    assert_eq!(window.byte_len() % HUGE_PAGE_SIZE, 0);
+
+    let (ptr, base, _end) = aligned_span(128);
+    let kernel_range = (base + 16 * PAGE, base + 32 * PAGE);
+    let mut map = MemoryMap::empty();
+    map.add_region(region(base, 128 * PAGE, MemoryRegionKind::Usable));
+    let mut pmm = BuddyAllocator::new();
+    pmm.init_with_reservations(&map, &[kernel_range]);
+    assert_eq!(pmm.free_frames(), 128 - 16);
+    while let Some(addr) = pmm.allocate_with_color(0, None) {
+        let frame = addr.as_u64();
+        assert!(!(frame < kernel_range.1 && frame + PAGE > kernel_range.0));
+    }
+    unsafe {
+        std::alloc::dealloc(ptr, std::alloc::Layout::from_size_align(128 * PAGE as usize, PAGE as usize).unwrap());
+    }
 }

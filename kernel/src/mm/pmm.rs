@@ -55,8 +55,7 @@ pub enum PmmError {
 /// Maximum number of cache colors supported (e.g., up to 256 for a large L3 cache).
 const MAX_COLORS: usize = 256;
 
-/// Bound on the sorted reservation set built during map import
-/// (kernel image + caller ranges + every non-Usable descriptor).
+/// Bound on caller ranges plus every non-Usable descriptor.
 const RESERVATION_CAP: usize = 512;
 
 /// Shift for page size (4096 = 1 << 12).
@@ -284,8 +283,8 @@ impl BuddyAllocator {
         self.init_with_reservations(memory_map, &[]);
     }
 
-    /// Initialize free lists, excluding the kernel image AND any extra
-    /// reserved physical ranges (the bootloader-allocated boot stack).
+    /// Initialize free lists, excluding all caller-provided physical ranges.
+    /// The caller must include the actual kernel window from BootInfo.
     ///
     /// Phase 2 fix (S7 root-cause): UEFI may report the boot-stack pages as
     /// Usable (observed: stack 0xc1e5000-0xc225000 vs Usable region ending
@@ -333,9 +332,8 @@ impl BuddyAllocator {
         }
 
         let regions = memory_map.regions();
-        let kernel_range = Self::kernel_phys_range();
         let (reservations, res_count) =
-            Self::collect_reservations(regions, kernel_range, extra_reserved);
+            Self::collect_reservations(regions, extra_reserved);
 
         // F-BOOT-1-6: reject overlapping Usable regions — a map that
         // lists the same frames twice would double-issue them.
@@ -398,53 +396,19 @@ impl BuddyAllocator {
         self.initialized = true;
     }
 
-    /// The kernel image's phys range: linker-symbol-derived on target
-    /// ONLY. Off-target (host harness) there is no kernel image, and
-    /// the previous wrapping math produced a garbage range from host
-    /// symbol addresses (symbol + 0x8000_0000) — whether it covered the
-    /// test span depended on ASLR, silently emptying the pool and
-    /// failing the reservation tests (G2).
-    fn kernel_phys_range() -> (u64, u64) {
-        #[cfg(all(target_os = "none", target_arch = "x86_64"))]
-        {
-            // SAFETY: linker/asm-provided symbols; referenced by address only.
-            unsafe extern "C" {
-                static __kernel_end: u8;
-            }
-            let kernel_start_phys = 0x200000u64;
-            // wrapping: on-target values never underflow (symbol >= KERNEL_VMA).
-            let kernel_end_phys_raw =
-                // SAFETY: linker-provided symbol referenced by address only; never dereferenced.
-                unsafe { (&__kernel_end as *const u8 as u64).wrapping_sub(0xFFFFFFFF80000000) }
-                    .wrapping_add(0x200000);
-            let kernel_end_phys = (kernel_end_phys_raw + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
-            crate::serial_println!(
-                "[PMM init] kernel start phys: {:#x}, end phys: {:#x}",
-                kernel_start_phys,
-                kernel_end_phys
-            );
-            (kernel_start_phys, kernel_end_phys)
-        }
-        #[cfg(not(all(target_os = "none", target_arch = "x86_64")))]
-        {
-            (0, 0) // no kernel image off-target
-        }
-    }
-
-    /// G2: collect, de-no-op, and SORT every reservation (kernel image,
-    /// caller ranges, all non-Usable map labels). The previous chained
+    /// G2: collect, de-no-op, and SORT caller ranges and all non-Usable
+    /// map labels. The caller supplies the kernel window. The previous
+    /// chained
     /// iterator clipped in arbitrary order: a later reservation starting
     /// inside an already-EMITTED segment was silently skipped, so the
     /// excluded union depended on input order. Sorted clipping is
     /// order-independent.
     fn collect_reservations(
         regions: &[veridian_shared::boot_info::MemoryRegion],
-        kernel_range: (u64, u64),
         extra_reserved: &[(u64, u64)],
     ) -> ([(u64, u64); RESERVATION_CAP], usize) {
         let mut reservations: [(u64, u64); RESERVATION_CAP] = [(0, 0); RESERVATION_CAP];
         let mut res_count = 0usize;
-        push_reservation(&mut reservations, &mut res_count, kernel_range);
         for raw in extra_reserved.iter().copied() {
             push_reservation(&mut reservations, &mut res_count, raw);
         }
@@ -571,9 +535,8 @@ impl BuddyAllocator {
         extra_reserved: &[(u64, u64)],
     ) {
         let regions = memory_map.regions();
-        let kernel_range = Self::kernel_phys_range();
         let (reservations, res_count) =
-            Self::collect_reservations(regions, kernel_range, extra_reserved);
+            Self::collect_reservations(regions, extra_reserved);
         self.import_region_window(
             regions,
             &reservations[..res_count],
