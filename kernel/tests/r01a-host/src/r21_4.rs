@@ -225,6 +225,9 @@ mod tests {
         let calls = sched_src.matches("enqueue_remote_ready(").count();
         assert_eq!(calls, 5, "decl + 4 publish sites");
         let affinity = fn_body(&sched_src, "fn set_affinity");
+        assert!(affinity.contains("without_interrupts"));
+        assert!(affinity.contains("set_affinity_inner(thread_idx, affinity_mask, expected_generation)"));
+        let affinity = fn_body(&sched_src, "fn set_affinity_inner");
         assert!(
             affinity.contains("entry.tcb.is_migrating"),
             "affinity must reject an in-flight (staged) migration"
@@ -249,8 +252,10 @@ mod tests {
             .find("thread_idx < CORE_QUEUE_COUNT")
             .expect("idle guard missing from remote admission");
         let lock = begin
-            .find("THREADS[thread_idx].lock()")
+            .find(".try_lock()")
             .expect("tcb lock");
+        assert!(begin[..lock].contains("THREADS[thread_idx]"));
+        assert!(begin[lock..].contains(".ok_or(\"migration candidate TCB is busy\")?"));
         assert!(guard < lock, "idle guard must precede the TCB lock");
 
         // The steal path admits through the same funnel — the guard
