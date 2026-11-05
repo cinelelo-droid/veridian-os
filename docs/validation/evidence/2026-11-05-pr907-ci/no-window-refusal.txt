@@ -5,4 +5,3 @@ running 1 test
 test r_fix_boot_deposit::tests::no_contiguous_kernel_window_fails_closed ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16063 filtered out; finished in 0.00s
-

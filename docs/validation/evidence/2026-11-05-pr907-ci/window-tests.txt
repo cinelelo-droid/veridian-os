@@ -8,4 +8,3 @@ test kernel_window::tests::rejects_empty_overflow_and_truncated_windows ... ok
 test kernel_window::tests::relocated_range_reserves_the_entire_mapping ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 16060 filtered out; finished in 0.00s
-
