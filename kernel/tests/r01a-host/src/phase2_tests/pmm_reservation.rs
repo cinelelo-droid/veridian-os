@@ -374,18 +374,36 @@ fn relocated_kernel_window_is_bounded_and_reserved_from_pmm() {
     assert!(window.byte_len() >= image_bytes + KERNEL_BSS_BUDGET + HUGE_PAGE_SIZE);
     assert_eq!(window.byte_len() % HUGE_PAGE_SIZE, 0);
 
-    let (ptr, base, _end) = aligned_span(128);
-    let kernel_range = (base + 16 * PAGE, base + 32 * PAGE);
+    let low_physical_range = window.range_at(0x8000_0000).unwrap();
+    assert_eq!(low_physical_range.1 - low_physical_range.0, window.byte_len());
+
+    let window_pages = window.page_count() as u64;
+    let margin_pages = 2 * HUGE_PAGE_SIZE / PAGE;
+    let total_pages = window_pages + 2 * margin_pages;
+    let (ptr, base, end) = aligned_span(total_pages);
+    let kernel_range = (
+        base + margin_pages * PAGE,
+        base + (margin_pages + window_pages) * PAGE,
+    );
+    assert_eq!(kernel_range.1 - kernel_range.0, window.byte_len());
+    assert!(kernel_range.1 < end);
     let mut map = MemoryMap::empty();
-    map.add_region(region(base, 128 * PAGE, MemoryRegionKind::Usable));
+    map.add_region(region(base, total_pages * PAGE, MemoryRegionKind::Usable));
     let mut pmm = BuddyAllocator::new();
     pmm.init_with_reservations(&map, &[kernel_range]);
-    assert_eq!(pmm.free_frames(), 128 - 16);
+    assert_eq!(pmm.free_frames(), total_pages - window_pages);
     while let Some(addr) = pmm.allocate_with_color(0, None) {
         let frame = addr.as_u64();
         assert!(!(frame < kernel_range.1 && frame + PAGE > kernel_range.0));
     }
     unsafe {
-        std::alloc::dealloc(ptr, std::alloc::Layout::from_size_align(128 * PAGE as usize, PAGE as usize).unwrap());
+        std::alloc::dealloc(
+            ptr,
+            std::alloc::Layout::from_size_align(
+                (total_pages * PAGE) as usize,
+                PAGE as usize,
+            )
+            .unwrap(),
+        );
     }
 }
