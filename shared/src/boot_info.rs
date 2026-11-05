@@ -160,6 +160,27 @@ pub struct BootInfo {
 }
 
 impl BootInfo {
+    /// Create fully initialized storage, not yet marked ready for handoff.
+    pub const fn empty() -> Self {
+        Self {
+            magic: 0,
+            memory_map: MemoryMap::empty(),
+            framebuffer: None,
+            kernel_phys_start: 0,
+            kernel_virt_start: 0,
+            kernel_size: 0,
+            rsdp_address: None,
+            kernel_stack_top: 0,
+            kernel_stack_size: 0,
+            initrd_start: None,
+            initrd_size: None,
+            initramfs_start: None,
+            initramfs_size: None,
+            reserved_count: 0,
+            reserved_ranges: [(0, 0); 24],
+        }
+    }
+
     /// Record an explicit reserved physical range (bootloader allocations).
     /// Returns false when the bounded array is full (C-7: callers must treat
     /// a false return as a boot-stopping fault — dropping a live range is
@@ -182,5 +203,77 @@ impl BootInfo {
     /// Validate the boot info magic number.
     pub fn is_valid(&self) -> bool {
         self.magic == Self::MAGIC
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::mem::MaybeUninit;
+
+    fn assert_empty(info: &BootInfo) {
+        assert_eq!(info.magic, 0);
+        assert!(!info.is_valid());
+        assert_eq!(info.memory_map.entry_count, 0);
+        assert_eq!(info.memory_map._padding, 0);
+        assert!(info.memory_map.regions().is_empty());
+        for region in &info.memory_map.entries {
+            assert_eq!(region.start, 0);
+            assert_eq!(region.size, 0);
+            assert_eq!(region.kind, MemoryRegionKind::Reserved);
+        }
+        assert!(info.framebuffer.is_none());
+        assert_eq!(info.kernel_phys_start, 0);
+        assert_eq!(info.kernel_virt_start, 0);
+        assert_eq!(info.kernel_size, 0);
+        assert!(info.rsdp_address.is_none());
+        assert_eq!(info.kernel_stack_top, 0);
+        assert_eq!(info.kernel_stack_size, 0);
+        assert!(info.initrd_start.is_none());
+        assert!(info.initrd_size.is_none());
+        assert!(info.initramfs_start.is_none());
+        assert!(info.initramfs_size.is_none());
+        assert_eq!(info.reserved_count, 0);
+        assert_eq!(info.reserved_ranges, [(0, 0); 24]);
+    }
+
+    #[test]
+    fn initialize_uninitialized_storage() {
+        let mut storage = MaybeUninit::<BootInfo>::uninit();
+        let info = storage.write(BootInfo::empty());
+        assert_empty(info);
+    }
+
+    #[test]
+    fn initialize_dirty_firmware_storage() {
+        let mut storage = MaybeUninit::<BootInfo>::uninit();
+        // Arbitrary firmware bytes must never become typed enum/Option values.
+        unsafe {
+            storage
+                .as_mut_ptr()
+                .cast::<u8>()
+                .write_bytes(0xFF, core::mem::size_of::<BootInfo>());
+        }
+        let storage_ptr = &raw mut storage;
+        let info = unsafe { &mut *storage_ptr }.write(BootInfo::empty());
+        assert_empty(info);
+    }
+
+    #[test]
+    fn initialized_reservations_remain_fail_closed() {
+        let mut storage = MaybeUninit::<BootInfo>::uninit();
+        let info = storage.write(BootInfo::empty());
+        assert!(!info.add_reserved(0x2000, 0x1000));
+        assert!(!info.add_reserved(0x1000, 0x1000));
+        assert_eq!(info.reserved_count, 0);
+        for index in 0..info.reserved_ranges.len() {
+            let start = (index as u64 + 1) * 4096;
+            assert!(info.add_reserved(start, start + 4096));
+            assert_eq!(info.reserved_ranges[index], (start, start + 4096));
+        }
+        let ranges = info.reserved_ranges;
+        assert!(!info.add_reserved(0x100000, 0x101000));
+        assert_eq!(info.reserved_count as usize, ranges.len());
+        assert_eq!(info.reserved_ranges, ranges);
     }
 }
