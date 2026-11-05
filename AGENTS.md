@@ -87,6 +87,12 @@ atualizar essa referência remota. Manter o contexto ao trocar de worktree.
 **Fecho:** baseline identificada por SHA, âmbito explícito e resultados
 reproduzíveis dos gates exigidos para esse âmbito.
 
+**Primeira frente (05/11/2026):** destino `solo-integration`, partida
+`cb528d97a1648ce30521f2f763d418d82de4fc8b`; comparação das três linhas,
+gates host e builds registados em
+[BASE-01 / SEC-01 — BootInfo](docs/validation/2026-11-05-bootinfo.md).
+Âmbito limitado a `F-BH2-7`; não certifica a integração de userland da Wave 1.
+
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
 **Estado:** aberto na fonte. No ledger Wave 1 consultado, tratar:
@@ -119,6 +125,10 @@ e campanha de regressão executada no commit integrado.
   incluindo a cauda além do comprimento do ficheiro.
 - [ ] `F-BH2-7`: inicialização de `BootInfo` antes de formar referências a
   campos com discriminantes e tags que exigem valores válidos.
+  **Corrigido e validado no ramo `hoplite/lepreon-d295756e`, por integrar**:
+  commit `6edc38b93b1420edb0d33259a15b45d9918570d1`, com reprodução anterior,
+  testes de regressão, Miri e builds no
+  [registo de evidência](docs/validation/2026-11-05-bootinfo.md).
 
 **Fecho:** mecanismos de autoridade/ownership demonstrados, testes de recusa e
 falha relevantes e revisão das consequências de concorrência e recuperação.
