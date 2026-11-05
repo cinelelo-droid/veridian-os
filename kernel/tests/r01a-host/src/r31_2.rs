@@ -1633,8 +1633,12 @@ mod tests {
             put_msix_entry(&mut m, MSIX_BASE, 1, 0xFEE0_0000, 0x40, 0);
             assert_eq!(d.msix_decide(&mut m, 1), Ok(InjectDecision::Disabled));
             msix_on(&mut d, false);
-            d.cfg_write(vpci::CFG_COMMAND as u16, 2, u32::from(vpci::PCI_COMMAND_IO))
-                .unwrap();
+            d.cfg_write(
+                vpci::CFG_COMMAND as u16,
+                2,
+                u32::from(vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_BUS_MASTER),
+            )
+            .unwrap();
             assert_eq!(d.msix_decide(&mut m, 1), Ok(InjectDecision::Disabled));
             assert_clean(&d);
         }
@@ -1645,6 +1649,14 @@ mod tests {
             let mut m = ram();
             program_bars(&mut d);
             msix_on(&mut d, false);
+            d.cfg_write(
+                vpci::CFG_COMMAND as u16,
+                2,
+                u32::from(
+                    vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_MEM | vpci::PCI_COMMAND_BUS_MASTER,
+                ),
+            )
+            .unwrap();
             put_msix_entry(&mut m, MSIX_BASE, 1, 0xFEE0_0000, 0x40, 1);
             assert_eq!(d.msix_decide(&mut m, 1), Ok(InjectDecision::Masked));
             assert_eq!(m.read_obj_unaligned::<u8>(MSIX_BASE + 0x800).unwrap(), 0x02);
@@ -1669,7 +1681,9 @@ mod tests {
             d.cfg_write(
                 vpci::CFG_COMMAND as u16,
                 2,
-                u32::from(vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_MEM),
+                u32::from(
+                    vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_MEM | vpci::PCI_COMMAND_BUS_MASTER,
+                ),
             )
             .unwrap();
             msix_on(&mut d, false);
@@ -1693,7 +1707,9 @@ mod tests {
             d.cfg_write(
                 vpci::CFG_COMMAND as u16,
                 2,
-                u32::from(vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_MEM),
+                u32::from(
+                    vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_MEM | vpci::PCI_COMMAND_BUS_MASTER,
+                ),
             )
             .unwrap();
             msix_on(&mut d, false);
@@ -1970,6 +1986,14 @@ mod tests {
             let mut d = dev();
             let mut m = ram();
             program_bars(&mut d);
+            d.cfg_write(
+                vpci::CFG_COMMAND as u16,
+                2,
+                u32::from(
+                    vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_MEM | vpci::PCI_COMMAND_BUS_MASTER,
+                ),
+            )
+            .unwrap();
             negotiate(&mut d);
             // The queue's MSI-X vector must be written before enable.
             iow(&mut d, vpci::REG_QUEUE_MSIX_VECTOR as u16, 2, 0).unwrap();

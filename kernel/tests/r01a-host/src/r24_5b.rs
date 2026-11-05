@@ -92,6 +92,7 @@ mod tests {
     struct ClaimTablesCleanup;
     impl Drop for ClaimTablesCleanup {
         fn drop(&mut self) {
+            crate::virtio::handoff::reset_devices();
             ownership::reset_ownership();
             *CLAIM_TEST_DEVICE_TREE.lock() = None;
         }
@@ -248,33 +249,66 @@ mod tests {
         );
     }
 
-    /// Row 50 rejects everything that is not `Authority`+`WRITE`+
-    /// `VM_HOSTING` — including the retired tagged `VirtioDevice`
-    /// overload and the `Vm` cap that row 60 (not row 50) accepts.
+    /// Row 50 rejects live non-authority caps and wrong grant classes,
+    /// including the retired tagged VirtioDevice encoding.
     #[test]
     fn vm_create_rejects_every_non_vm_hosting_shape() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
+        crate::virtio::handoff::reset_devices();
         let (mut space, _caller_root, _caller_cap, vmm_root, _cp, _dest) = fresh_spaces();
+
+        let device_handle = crate::virtio::handoff::register_device(
+            crate::virtio_tests::handoff::create_mock_device(),
+            crate::virtio_tests::handoff::create_mock_authority(),
+            crate::virtio_tests::handoff::create_broker_mmio_grant(),
+            crate::pci::device::Bdf {
+                segment: 0,
+                bus: 0,
+                device: 4,
+                function: 0,
+            },
+        )
+        .expect("live device fixture");
+        let device_cap =
+            crate::virtio::handoff::mint_device_capability(device_handle, CapRights::ALL)
+                .expect("live device capability");
+        space
+            .test_insert_cap(vmm_root, 9, device_cap)
+            .expect("live device cap inserts");
+        // Create a real Vm object and derive its cap into the VMM root so
+        // the type-denial case passes registry liveness validation.
+        space
+            .test_install_authority_cap(
+                vmm_handle(&space, vmm_root),
+                5,
+                16,
+                AuthorityGrantClass::VmHosting,
+            )
+            .expect("VM fixture authority");
+        model_vm_create(&mut space, vmm_root, 16, 6, 7).expect("live VM fixture");
+        space
+            .copy_cap_to_cnode_slot(vmm_root, dest_cptr(7), 5, 13)
+            .expect("live VM cap copies into the VMM root");
 
         // Missing cap.
         assert_eq!(
-            model_vm_create(&mut space, vmm_root, 9, 6, 3),
+            model_vm_create(&mut space, vmm_root, 8, 6, 3),
             Err(VmmError::NoAuthority)
         );
-        // Pure device handle — a VirtioDevice cap is never authority.
+        assert_eq!(
+            model_vm_create(&mut space, vmm_root, 9, 6, 3),
+            Err(VmmError::NoAuthority),
+            "a live VirtioDevice cap is never VM_CREATE authority"
+        );
+        // Wrong grant classes — DEVICE_DMA and BROKER_FACING do not
+        // authorize VM_CREATE.
         for (slot, cap) in [
-            (
-                9usize,
-                Capability::new(CapType::VirtioDevice, CapRights::ALL, 0),
-            ),
-            // The retired tagged representation: high-bit object_ref.
+            // The retired tagged representation is still refused by row 50.
             (
                 10usize,
                 Capability::new(CapType::VirtioDevice, CapRights::ALL, 1 << 63),
             ),
-            // Wrong grant classes — DEVICE_DMA and BROKER_FACING do not
-            // authorize VM_CREATE.
             (
                 11usize,
                 Capability::new(
@@ -291,11 +325,6 @@ mod tests {
                     AuthorityGrantClass::BrokerFacing.as_u8() as u64,
                 ),
             ),
-            // A Vm cap is row-60 authority, never row-50.
-            (
-                13usize,
-                Capability::new(CapType::Vm, CapRights::VM_FAMILY, 1),
-            ),
             // An Authority cap naming a non-class object_ref.
             (
                 14usize,
@@ -311,6 +340,11 @@ mod tests {
                 "slot {slot} must be refused"
             );
         }
+        assert_eq!(
+            model_vm_create(&mut space, vmm_root, 13, 6, 3),
+            Err(VmmError::NoAuthority),
+            "a live Vm cap is row-60 authority, never row-50"
+        );
 
         // Authority(VM_HOSTING) without WRITE — the verb bit.
         space

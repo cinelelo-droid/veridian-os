@@ -243,13 +243,10 @@ pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, _wi
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_CALL => word0,
-            // RDI/RSI are NOT defined outputs of SYS_CALL — the reply
-            // delivers word0/label/caps in RAX/RDX/R9/R12 only, so badge
-            // and sender_tid have no reply meaning. Mapping the stale
-            // registers into out.badge/out.sender_tid produced garbage
-            // (slowpath echoed inputs, fastpath zeros). Zero them below.
-            in("rdi") endpoint,
-            in("rsi") msg.words[0],
+            // Reply identity is not exposed here, but both registers
+            // may be overwritten by delivery and must be clobbers.
+            inout("rdi") endpoint => _,
+            inout("rsi") msg.words[0] => _,
             inout("rdx") msg.info.label => out.label,
             inout("r10") extra_count => _,
             inout("r8") extra_ptr => _,

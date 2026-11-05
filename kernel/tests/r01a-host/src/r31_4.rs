@@ -1258,6 +1258,15 @@ mod tests {
             ..Default::default()
         };
         h::program_bars(d.pci_mut());
+        d.pci_mut()
+            .cfg_write(
+                vpci::CFG_COMMAND as u16,
+                2,
+                u32::from(
+                    vpci::PCI_COMMAND_IO | vpci::PCI_COMMAND_MEM | vpci::PCI_COMMAND_BUS_MASTER,
+                ),
+            )
+            .unwrap();
         h::negotiate_mask(
             d.pci_mut(),
             (vpci::VIRTIO_F_INDIRECT_DESC | vpci::VIRTIO_F_EVENT_IDX) as u32,
