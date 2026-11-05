@@ -6016,15 +6016,15 @@ pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr, u6
 /// `EXIT_REASON_FAULT_REPLY_PARK` — and `park_faulted` on the
 /// parked-thread transition); read-and-popped by
 /// `SYS_TCB_EXIT_STATUS` (reap-once). Bounded like
-/// PENDING_EXIT_VSPACES — no allocation. A full table drops the new
+/// the scheduler's thread capacity — no allocation. A full table drops the new
 /// record: status is evidence, never a refusal — teardown bookkeeping
 /// never blocks on it, and a dropped record degrades to the
 /// pre-amendment state ("exited"/"killed" class without a code). A
 /// record whose generation is superseded by index reuse is replaced
 /// on the next write for that index, so the table cannot leak stale
 /// rows past thread-slot recycling.
-pub static EXIT_STATUS: Mutex<[(usize, u64, u64); 8]> =
-    Mutex::new([(usize::MAX, 0, 0); 8]);
+pub static EXIT_STATUS: Mutex<[(usize, u64, u64); MAX_THREADS]> =
+    Mutex::new([(usize::MAX, 0, 0); MAX_THREADS]);
 
 /// Record a terminal status for (thread_idx, generation).
 /// First-terminal-wins (ADR-0013 §ordering, exit-status-r1-corr
@@ -6096,6 +6096,16 @@ pub fn exit_status_self_test() {
     record_exit_status(T0, 8, 1 << 32);
     record_exit_status(T0, 8, (1 << 32) | 5);
     assert_eq!(take_exit_status(T0, 8), Some(1 << 32));
+    // Boot checks can leave more than eight unread terminal records.
+    for offset in 0..9 {
+        record_exit_status(MAX_THREADS + 200 + offset, 1, (1 << 32) | offset as u64);
+    }
+    for offset in 0..9 {
+        assert_eq!(
+            take_exit_status(MAX_THREADS + 200 + offset, 1),
+            Some((1 << 32) | offset as u64),
+        );
+    }
     // full-table drop: every record fresh and foreign-index — the new
     // write is dropped, teardown is never refused.
     {

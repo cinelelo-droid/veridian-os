@@ -88,16 +88,20 @@ mod tests {
         );
     }
 
-    /// The status word lives in a bounded static 8-slot table keyed
+    /// The status word lives in a bounded scheduler-sized table keyed
     /// by (thread_idx, generation) — no allocation anywhere.
     #[test]
     fn storage_is_bounded_static_table() {
         let s = read_anchor(SCHED);
         let sc: String = s.chars().filter(|c| !c.is_whitespace()).collect();
         assert!(
-            sc.contains("EXIT_STATUS:Mutex<[(usize,u64,u64);8]>"),
-            "EXIT_STATUS must be a fixed 8-slot (idx, gen, word) table"
+            sc.contains("EXIT_STATUS:Mutex<[(usize,u64,u64);MAX_THREADS]>"),
+            "EXIT_STATUS must cover the scheduler's thread capacity"
         );
+        assert!(sc.contains("Mutex::new([(usize::MAX,0,0);MAX_THREADS])"));
+        let self_test = &s[s.find("pub fn exit_status_self_test").expect("self-test")..];
+        assert!(self_test.contains("for offset in 0..9"));
+        assert!(self_test.contains("take_exit_status(MAX_THREADS + 200 + offset, 1)"));
         let fn_region = {
             let at = s.find("pub fn record_exit_status").unwrap();
             let end = s.find("pub fn exit_status_self_test").unwrap();

@@ -58,9 +58,12 @@ withdrawn.
 ### Storage — bounded, no allocation, leak-free
 
 `kernel/src/sched/scheduler.rs` gains `EXIT_STATUS: Mutex<[(usize,
-u64, u64); 8]>` — `(thread_idx, generation, status_word)` records,
-the same 8-slot bound discipline as `PENDING_EXIT_VSPACES` (the
-table this lane just hardened under F-C3B-1). Records are written
+u64, u64); MAX_THREADS]>` — `(thread_idx, generation, status_word)` records.
+The scheduler-sized bound replaces the original eight slots: the boot
+gauntlet can leave eight unread records before a shell-spawned program
+exits, discarding its nonzero code. At `MAX_THREADS = 256`, the table
+occupies 6144 bytes on x86_64; `PENDING_EXIT_VSPACES` remains eight slots.
+Records are written
 at the terminal transition and survive thread-entry erase, so a
 post-reap read still resolves. A full table **drops the new
 record** — status is evidence, never a refusal: teardown never
@@ -98,15 +101,15 @@ already-consumed terminal thread (e.g. `reap_dead_band`'s tolerated
 delete of a popped bound-Faulted band, `spawn_unwind`'s delete of a
 never-started TCB) — the re-stamp is reachable while the breadcrumb
 lives and becomes a table-only row once the cap is revoked. Each
-orphan occupies one of 8 slots until a same-index supersede evicts
+orphan occupies one of `MAX_THREADS` slots until a same-index supersede evicts
 it — bounded, self-healing on slot recycle; accepted, not closed.
 
 **Bound-terminal residual (F-ES1R1-2 — admitted):** a bound
 parked-Faulted (or fault-reply-parked) thread whose record was
 dropped at a full table probes `live` forever — nothing sets
 `dying`, nothing erases it while it stays bound, and init's own
-delete path goes through the probe. Bounded by the 8-slot table
-(full-table pressure is itself rare); accepted residual.
+delete path goes through the probe. The scheduler-sized table reduces
+pressure but does not remove this full-table residual; accepted residual.
 
 ### Read — `SYS_TCB_EXIT_STATUS` (row 80), cap-gated, reap-once
 
