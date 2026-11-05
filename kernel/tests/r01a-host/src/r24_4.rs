@@ -626,48 +626,45 @@ mod tests {
         let _ = caller_cap;
     }
 
-    /// A second bind against an already-recorded device fails closed —
-    /// the row's "owned by another root" plus §1.5's one-live-generation
-    /// exclusivity (same-root repeats are equally impossible).
+    /// A second bind against the live entry fails at the ownership gate;
+    /// duplicate physical BDFs are rejected by registration instead.
     #[test]
     fn virtio_bind_rejects_already_owned_device() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, _caller_cap) = fresh_space();
-        let h1 = register_device(
+        let handle = register_device(
             crate::virtio_tests::handoff::create_mock_device(),
             crate::virtio_tests::handoff::create_mock_authority(),
             crate::virtio_tests::handoff::create_broker_mmio_grant(),
             VIRTIO_DEV_BDF,
         )
-        .expect("first registration");
-        let h2 = register_device(
-            crate::virtio_tests::handoff::create_mock_device(),
-            crate::virtio_tests::handoff::create_mock_authority(),
-            crate::virtio_tests::handoff::create_broker_mmio_grant(),
-            VIRTIO_DEV_BDF,
-        )
-        .expect("second registration (same BDF, distinct handle)");
+        .expect("device registration");
         let root_handle = crate::cnode_h(&space, root);
         space
             .bind_virtio_to_cnode_slot(
                 root_handle,
                 0,
                 20,
-                h1,
+                handle,
                 CapRights::RW | CapRights::REVOKE,
             )
             .expect("first bind records ownership");
-        space
+        let err = space
             .bind_virtio_to_cnode_slot(
                 root_handle,
                 0,
                 21,
-                h2,
+                handle,
                 CapRights::RW | CapRights::REVOKE,
             )
-            .expect_err("a recorded device cannot be bound again");
-        // And the mint-once latch is untouched by the ownership reject —
-        // h2's entry stays bindable for a post-release world.
+            .expect_err("an already-owned live device cannot be bound again");
+        assert_eq!(err, "device ownership is already recorded");
+        assert!(space.test_slot_cap(root, 21).is_none());
+        assert_eq!(
+            ownership::owner_of(&virtio_device_id()),
+            Some((1, pack_owner_root(root_handle.id, root_handle.generation))),
+            "the rejected bind leaves the original ownership intact"
+        );
     }
 }

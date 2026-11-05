@@ -938,8 +938,13 @@ mod tests {
         let err = space
             .revoke_cap_in_slot(root, 5)
             .expect_err("second revoke is a typed failure");
-        assert!(err.contains("empty"), "expected empty-slot error, got: {err}");
-        assert_eq!(ownership::claim_state(&device0()), None);
+        assert_eq!(err, "invalid target cptr");
+        assert!(space.test_slot_cap(root, 5).is_none());
+        assert_eq!(
+            ownership::claim_state(&device0()),
+            None,
+            "the failed second revoke leaves the released claim unchanged"
+        );
         let _ = claim_gen;
     }
 

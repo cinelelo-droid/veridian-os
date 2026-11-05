@@ -373,9 +373,53 @@ mod tests {
         );
 
         let vmm_src = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
+        let destroy = vmm_src
+            .find("pub fn destroy_vspace(")
+            .expect("destroy_vspace");
+        let destroy_end = vmm_src[destroy + 1..]
+            .find("\npub fn ")
+            .map(|n| destroy + 1 + n)
+            .unwrap_or(vmm_src.len());
+        let destroy_window = &vmm_src[destroy..destroy_end];
+        let tombstone = destroy_window
+            .find("note_vspace_destroyed(")
+            .expect("destroy_vspace tombstones the root");
         assert!(
-            vmm_src.contains("note_vspace_destroyed(root, tombstone_generation"),
-            "destroy_vspace tombstones the root"
+            destroy_window[..tombstone].contains("Some(entry.generation)")
+                && destroy_window[tombstone..]
+                    .contains("tombstone_generation.unwrap_or_else(next_vspace_generation)"),
+            "the tombstone records the dead incarnation or a fresh generation for an untracked root"
+        );
+        let walk = destroy_window
+            .find("let mut report = DestroyVSpaceReport")
+            .expect("post-tombstone reclaim walk");
+        assert!(
+            tombstone < walk,
+            "the incarnation is tombstoned before reclaim walks the root"
+        );
+
+        let state = vmm_src
+            .find("pub fn vspace_registration_state_at(")
+            .expect("generation-aware VSpace classifier");
+        let state_end = vmm_src[state + 1..]
+            .find("\npub fn ")
+            .map(|n| state + 1 + n)
+            .unwrap_or(vmm_src.len());
+        let state_window = &vmm_src[state..state_end];
+        assert!(
+            state_window.contains("entry.generation == generation")
+                && state_window.contains("*g >= generation"),
+            "registration and destruction tombstones classify the requested generation"
+        );
+
+        let note = vmm_src
+            .find("pub(crate) fn note_vspace_destroyed(")
+            .expect("generation-keyed tombstone helper");
+        let note_window = &vmm_src[note..(note + 1000).min(vmm_src.len())];
+        assert!(
+            note_window.contains("*r == root && *g == generation")
+                && note_window.contains("ring.roots[cursor] = (root, generation)"),
+            "the tombstone ring deduplicates and stores the root-generation pair"
         );
     }
 }

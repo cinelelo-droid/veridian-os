@@ -273,10 +273,8 @@ mod tests {
         // stale occupants, so the count is 2+, never a site elsewhere.
         let total = sched.matches(".timer_queue.push(").count();
         let inside = helper.matches(".timer_queue.push(").count();
-        // Re-aim (a-fp-corr): the drain's deferred re-push is the single
-        // sanctioned site outside the helper — F-FP-1-2's q.current
-        // consult re-queues an event that landed inside a still-running
-        // thread's pre-block window instead of dropping it.
+        // The drain retains current-owner and contended-TCB events;
+        // neither retry creates a new deadline.
         let drain = flat_between(
             &sched,
             "pub(crate)fndrain_expired_timer_events(",
@@ -284,8 +282,16 @@ mod tests {
         );
         let in_drain = drain.matches(".timer_queue.push(").count();
         assert!(
-            total >= 1 && in_drain == 1 && total == inside + in_drain,
+            inside == 2 && in_drain == 2 && total == inside + in_drain,
             "timer_queue.push sites must live in push_timer_event + the drain's deferred re-push (total={total}, inside={inside}, drain={in_drain})"
+        );
+        assert_in_order(
+            &drain,
+            &[
+                "letSome(mutthread)=THREADS[thread_idx].try_lock()else{",
+                "q.timer_queue.push(TimerEvent{deadline:evt_deadline,thread_idx,wait_seq:evt_wait_seq,generation:evt_generation,})",
+                "break;",
+            ],
         );
         assert_in_order(
             &helper,
@@ -351,7 +357,8 @@ mod tests {
             &body,
             &[
                 "drain_expired_timer_events(&mutq,",
-                "timer_tick_inner(&mutq,cpu,elapsed);",
+                "pending=timer_tick_inner(&mutq,cpu,elapsed.saturating_sub(prior_tail_us));",
+                "ifpending.is_none(){",
                 "schedule_next_timer(&mutq);",
                 "IPC_TIMEOUT_FIRED",
             ],
