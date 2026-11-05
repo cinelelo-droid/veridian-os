@@ -18,6 +18,7 @@ use libveridian::types::*;
 use runtime::*;
 use veridian_shared::syscall_abi::*;
 
+mod grant_sources;
 mod loader;
 mod registry_srv;
 mod tar;

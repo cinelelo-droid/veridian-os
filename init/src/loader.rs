@@ -1,5 +1,6 @@
 use crate::runtime::*;
 use core::mem::size_of;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 #[repr(C, packed)]
 struct Elf64_Ehdr {
@@ -35,6 +36,11 @@ const AGENT_CNODE_SLOT: u64 = 200;
 const AGENT_TCB_SLOT: u64 = 201;
 const FRAME_ALLOC_START: u64 = 500;
 const AGENT_MEM_GRANT_SLOT: u64 = 490;
+const AGENT_MEM_SOURCE_PAGES: usize = 1024;
+const AGENT_MEM_TOTAL_PAGES: usize =
+    AGENT_MEM_SOURCE_PAGES * veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len();
+static AGENT_MEM_ALLOCATED_PAGES: AtomicUsize = AtomicUsize::new(0);
+static AGENT_MEM_NEXT_SOURCE: AtomicUsize = AtomicUsize::new(0);
 /// Dedicated resource slots for the virtio-blk driver agent.
 ///
 /// The init root CNode has 2^12 slots, so the driver cannot reuse the
@@ -216,20 +222,23 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
 /// mapped memory, not caps.
 fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u64) -> bool {
     const SCRATCH: u64 = 0x7000_0000_0000;
-    let pages = size / 4096;
+    let pages = (size / 4096) as usize;
+    let allocated = AGENT_MEM_ALLOCATED_PAGES.load(Ordering::Relaxed);
+    if pages > AGENT_MEM_TOTAL_PAGES.saturating_sub(allocated) {
+        print("[loader] agent-memory untypeds exhausted\n");
+        return false;
+    }
     for p in 0..pages {
-        let page_vaddr = base + p * 4096;
-        let mut placed = false;
-        for src in veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS {
-            if crate::runtime::retype_frame_4k_from_into(src, frame_slot) != u64::MAX {
-                placed = true;
-                break;
-            }
-        }
-        if !placed {
-            print("[loader] agent-memory untypeds exhausted\n");
+        let page_vaddr = base + (p as u64) * 4096;
+        if !crate::grant_sources::try_retype_from_sources(
+            &veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS,
+            &AGENT_MEM_NEXT_SOURCE,
+            |source| crate::runtime::retype_frame_4k_from_into(source, frame_slot) != u64::MAX,
+        ) {
+            print("[loader] failed to retype agent-memory frame\n");
             return false;
         }
+        AGENT_MEM_ALLOCATED_PAGES.fetch_add(1, Ordering::Relaxed);
         if frame_map(
             frame_slot,
             SCRATCH,
