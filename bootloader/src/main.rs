@@ -164,7 +164,9 @@ fn main() -> Status {
     .expect("[BOOT] Failed to allocate BootInfo")
     .as_ptr() as u64;
 
-    let boot_info = unsafe { &mut *(boot_info_phys as *mut BootInfo) };
+    // Firmware pages may contain invalid enum/Option tags until initialized.
+    let boot_info = unsafe { &mut *(boot_info_phys as *mut core::mem::MaybeUninit<BootInfo>) }
+        .write(BootInfo::empty());
     // S7a: seed the explicit reservation list with the BootInfo frame itself
     // and everything recorded so far (initrd, initramfs, stack, boot PTs).
     let boot_info_end = boot_info_phys + boot_info_pages as u64 * 4096;
@@ -175,7 +177,6 @@ fn main() -> Status {
             PendingReservedSink::push(f, f + 4096);
         }
     }
-    boot_info.reserved_count = 0;
     unsafe {
         let base = &raw const PENDING_RESERVED;
         for i in 0..(*base).len() {
