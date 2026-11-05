@@ -123,6 +123,10 @@ e campanha de regressão executada no commit integrado.
   linha entretanto reassociada; verificar serialização e rebind/ACK.
 - [ ] `F-BH2-1`: reserva/ownership da extensão física mapeada para o kernel,
   incluindo a cauda além do comprimento do ficheiro.
+  **Corrigido no ramo `hoplite/lepreon-d295756e--boot-ownership`, por integrar**:
+  commit `18ac67d29c4bec6516d277ed50dc4d09ff66c1d5`, com gates host/Miri,
+  realocação e recusa por falta de memória em QEMU/TCG no
+  [registo de ownership](docs/validation/2026-11-05-kernel-window.md).
 - [ ] `F-BH2-7`: inicialização de `BootInfo` antes de formar referências a
   campos com discriminantes e tags que exigem valores válidos.
   **Corrigido e validado no ramo `hoplite/lepreon-d295756e`, por integrar**:
@@ -168,6 +172,12 @@ pasta de origem não certifica o estado funcional do conteúdo.
 - [ ] Revalidar `F-BH2-2`, `F-BH2-4`, `F-BH2-5` e `F-BH2-6`: relocação e
   reservas físicas, rollback de páginas já reclamadas, memória recuperável
   do bootloader e limites para tamanhos vindos de metadados de ficheiros.
+  **05/11/2026:** no ramo `hoplite/lepreon-d295756e--boot-ownership`, o commit
+  `18ac67d29c4bec6516d277ed50dc4d09ff66c1d5` corrige a reserva com base
+  realocada (`F-BH2-2`) e evita reclamações parciais por candidato
+  (`F-BH2-4`) através de alocação contígua única. Ver
+  [evidência e limitações](docs/validation/2026-11-05-kernel-window.md).
+  Não altera a disposição destes IDs na Wave 1; `F-BH2-5/6` continuam abertos.
 - [ ] Tratar `F-BH2-3` juntamente com o achado canónico `A-BOOT-1-3`, pois o
   ledger o identifica como duplicado; manter uma única responsabilidade.
 
