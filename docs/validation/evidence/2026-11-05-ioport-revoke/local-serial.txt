@@ -1,0 +1,133 @@
+BdsDxe: loading Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+[ INFO]: bootloader/src/main.rs@069: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader/src/main.rs@072: [BOOT] Loading kernel...
+[ INFO]: bootloader/src/main.rs@075: [BOOT] Kernel loaded: 6952992 bytes
+[ INFO]: bootloader/src/main.rs@083: [BOOT] Kernel window claimed: 0x1800000..0x8200000
+[ INFO]: bootloader/src/main.rs@090: [BOOT] Kernel placed at phys 0x1800000
+[ INFO]: bootloader/src/main.rs@095: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader/src/main.rs@105: [BOOT] Loading initrd...
+[ WARN]: bootloader/src/main.rs@109: [BOOT] No initrd found
+[ WARN]: bootloader/src/main.rs@130: [BOOT] No initrd found!
+[ INFO]: bootloader/src/main.rs@135: [BOOT] Loading initramfs...
+[ WARN]: bootloader/src/main.rs@139: [BOOT] No initramfs found
+[ WARN]: bootloader/src/main.rs@164: [BOOT] No initramfs found!
+[ INFO]: bootloader/src/main.rs@171: [BOOT] ACPI RSDP found at 0x1fb7e000
+[ INFO]: bootloader/src/main.rs@181: [BOOT] Kernel stack: 0x1d97a000-0x1da7a000
+[ INFO]: bootloader/src/main.rs@185: [BOOT] Setting up page tables...
+[ INFO]: bootloader/src/main.rs@187: [BOOT] PML4 at 0x1ea71000
+[ INFO]: bootloader/src/main.rs@224: [BOOT] Reserved ranges recorded: 12
+[ INFO]: bootloader/src/main.rs@242: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 131 entries
+[KERN] Total usable RAM: 352 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d57
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0x1ea71000
+[MM] Total physical address space: 1024 MiB
+[PMM init] kernel window: 0x1800000..0x8200000
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] region: 0x1000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x810000
+[PMM init] region: 0x1780000 - 0x1800000
+[PMM init] region: 0x8200000 - 0x1bf75000
+[PMM init] region: 0x1bf95000 - 0x1d97a000
+[PMM init] region: 0x1e15c000 - 0x1e193000
+[PMM init] region: 0x1ea63000 - 0x1ea65000
+[PMM init] region: 0x1fe00000 - 0x1fe77000
+[PMM] reservation self-test passed (15 ranges)
+[KERN] PMM: 90000 frames available (351 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 90000 frames (351 MiB)
+[PMM]   Free:  89992 frames (351 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 1: 4 blocks × 8 KiB = 32 KiB
+[PMM]   Color 0 Order 2: 4 blocks × 16 KiB = 64 KiB
+[PMM]   Color 0 Order 3: 2 blocks × 32 KiB = 64 KiB
+[PMM]   Color 0 Order 4: 4 blocks × 64 KiB = 256 KiB
+[PMM]   Color 0 Order 5: 5 blocks × 128 KiB = 640 KiB
+[PMM]   Color 0 Order 6: 4 blocks × 256 KiB = 1024 KiB
+[PMM]   Color 0 Order 7: 1 blocks × 512 KiB = 512 KiB
+[PMM]   Color 0 Order 8: 3 blocks × 1024 KiB = 3072 KiB
+[PMM]   Color 0 Order 9: 3 blocks × 2048 KiB = 6144 KiB
+[PMM]   Color 0 Order 10: 85 blocks × 4096 KiB = 348160 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0x1bf60000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x1800000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0x808000
+[CAP] Initializing capability system...
+[CAP] CDT initialized (2048 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 628657 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3B] no topology source in build profile; BSP-only (fixed AP list removed)
+[KERN] Interrupts enabled (STI)
+[KERN] System call interface (syscall/sysret) configured
+[CAP] Running self-tests...
+[CAP]   ✓ CNode: insert/lookup/remove OK (16 slots)
+[CAP]   ✓ Rights enforcement: mint + mask OK
+[CAP]   ✓ CDT: delegation chain + cascade revocation OK
+[CAP]   ✓ Untyped: retype + watermark + reset OK
+[CAP] All self-tests passed ✓
+[SCHED] Running self-tests...
+[SCHED]   ✓ TCB creation + kernel configure OK
+[SCHED]   ✓ SchedContext budget/period OK
+[SCHED]   ✓ alloc_slot 8 sequential claims are distinct and in bounds
+[SCHED] All self-tests passed ✓
+[B011] usercopy recovery window: PASS (outside no-redirect, inside redirect, half-open, disarmed)
+[DEBUG USERCOPY] Translation failed for page 0x400000008000 in PML4 0x1ea71000
+[T6] DMA window validation: PASS (non-contiguous rejected, contiguous accepted, unmapped/alignment rejected)
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x0
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[T8b] live self-revoke: PASS (bitmap denied revoked port, retained grants active without switch)
+[SOLO] deferred proofs (T6, T8b, usercopy hygiene): PASS
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x0
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0x80000000 (size_bits=22)
+[SYSCALL] SYS_CNODE_COPY: source capability missing GRANT right
+[SYSCALL] CSpace dispatcher self-test passed
+[IPC] Running self-tests...
+[IPC]   ✓ Send→Receive rendezvous: word=0xdeadbeef, badge=0x42
+[IPC]   ✓ Receive→Send rendezvous: word=0xcafebabe, badge=0x99
+[IPC] Queue cleanup prevents stale TCB slot wakeups
+[IPC] All self-tests passed ✓
+[VMM] Created new VSpace: PML4 at 0x80e000, kernel entries copied from 0x1ea71000
+[A1] vspace destroy: PASS leaves=8 tables=7 free_before=83842 free_after=83842
+[A2] cspace destroy: PASS cnodes=1 untypeds=1 frames=1 phys_freed=4194304 pmm_before=83842 pmm_after=83842
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[KERN] WARNING: No initrd found. System will idle.
+[SCHED] Scheduler started — preemptive multitasking active
