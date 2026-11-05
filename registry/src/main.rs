@@ -8,6 +8,8 @@ use libveridian::types::{
     CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters, RecvOutput,
 };
 
+mod recovery;
+
 const MAX_SERVICES: usize = 32;
 
 struct Registry {
@@ -50,7 +52,12 @@ pub extern "C" fn _start() -> ! {
     let mut out = RecvOutput::new();
 
     // Initial receive (no reply)
-    ipc_receive(endpoint, &mut out);
+    if ipc_receive(endpoint, &mut out) == u64::MAX {
+        print("[registry] initial receive failed; server loop ending\n");
+        loop {
+            libveridian::syscalls::yield_now();
+        }
+    }
 
     loop {
         let mut reply_msg = MessageRegisters::empty();
@@ -112,7 +119,9 @@ pub extern "C" fn _start() -> ! {
         if status != 0 {
             // Very hacky debug prints
             print("[registry] Returning error status! Words: ");
-            if status == 2 {
+            if status == 1 {
+                print("NOT_FOUND\n");
+            } else if status == 2 {
                 print("BAD_REQUEST\n");
             } else if status == 3 {
                 print("REGISTRY_FULL\n");
@@ -138,9 +147,22 @@ pub extern "C" fn _start() -> ! {
         }
 
         let rr = ipc_reply_recv(endpoint, &reply_msg, &mut out, 0);
-        if rr == u64::MAX {
-            print("[registry] ipc_reply_recv failed; server loop ending\n");
+        let reply_failed = rr == u64::MAX;
+        let next_request =
+            recovery::next_request(if reply_failed { Err(rr) } else { Ok(()) }, || {
+                let result = ipc_receive(endpoint, &mut out);
+                if result == u64::MAX {
+                    Err(result)
+                } else {
+                    Ok(())
+                }
+            });
+        if next_request.is_err() {
+            print("[registry] receive failed; server loop ending\n");
             break;
+        }
+        if reply_failed {
+            print("[registry] reply failure tolerated; receive re-armed\n");
         }
     }
 

@@ -5472,3 +5472,7 @@ mod init_grant_sources;
 
 #[cfg(test)]
 mod init_grant_budget_tests;
+
+#[cfg(test)]
+#[path = "../../../../registry/src/recovery.rs"]
+mod registry_recovery;
