@@ -74,6 +74,28 @@ pub fn init(boot_info: &'static BootInfo) {
         let stack_size = boot_info.kernel_stack_size;
         let mut reserved: [(u64, u64); 32] = [(0, 0); 32];
         let mut rc = 0usize;
+        let window = veridian_shared::kernel_window::KernelWindow::for_image(boot_info.kernel_size)
+            .expect("invalid kernel image size");
+        let kernel_range = window
+            .range_at(boot_info.kernel_phys_start)
+            .expect("invalid kernel physical window");
+        unsafe extern "C" {
+            static __kernel_end: u8;
+        }
+        let linked_size = (core::ptr::addr_of!(__kernel_end) as u64)
+            .checked_sub(boot_info.kernel_virt_start)
+            .expect("invalid kernel virtual base");
+        assert!(
+            linked_size <= window.byte_len(),
+            "kernel exceeds claimed boot window"
+        );
+        reserved[rc] = kernel_range;
+        rc += 1;
+        crate::serial_println!(
+            "[PMM init] kernel window: {:#x}..{:#x}",
+            kernel_range.0,
+            kernel_range.1
+        );
         let stack_base = stack_top.saturating_sub(stack_size);
         reserved[rc] = (stack_base, stack_top);
         rc += 1;
@@ -87,7 +109,7 @@ pub fn init(boot_info: &'static BootInfo) {
         }
         for i in 0..boot_info.reserved_count as usize {
             // Fail-closed tripwire: BootInfo caps reserved_ranges at 24 and
-            // this caller adds 3 fixed ranges, so the drop below is
+            // this caller adds 4 fixed ranges, so the drop below is
             // unreachable today — but it must never silently drop if either
             // bound grows. (Indexing reserved_ranges[i] already panics
             // fail-closed if reserved_count exceeds the struct array.)
