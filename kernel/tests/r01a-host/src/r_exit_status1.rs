@@ -3,7 +3,7 @@
 //! code arg (RDI was reserved-ignored pre-amendment — proven: the
 //! arm read no frame register), `SYS_TCB_EXIT_STATUS` (row 80) is
 //! the capability-gated reap-once read, `EXIT_STATUS` is the
-//! bounded 8-slot kernel table, and `TcbObject.dead_thread` is the
+//! bounded scheduler-sized kernel table, and `TcbObject.dead_thread` is the
 //! read-side-only breadcrumb that lets a band cap authenticate a
 //! post-reap status read. Amendment record
 //! `docs/ring0/decisions/ADR-0013-EXIT-STATUS-CHANNEL.md`; §13 row in
@@ -17,7 +17,7 @@
 //!    `& 0xFFFF_FFFF`; KILLED/FAULTED words exist only inside the
 //!    kernel's terminal-transition sites;
 //!  * reap-once — `take_exit_status` pops the record;
-//!  * no-reap bound — fixed `[.; 8]` table, drop-new on full, no
+//!  * no-reap bound — fixed `[.; MAX_THREADS]` table, drop-new on full, no
 //!    allocator, no teardown refusal.
 
 #[cfg(test)]
@@ -218,7 +218,7 @@ mod tests {
     // ── (iv) no-reap bound ─────────────────────────────────────────
 
     /// A full table drops the new record — the write path contains no
-    /// panic/unwrap/teardown refusal; capacity is exactly 8.
+    /// panic/unwrap/teardown refusal; capacity follows the scheduler.
     #[test]
     fn no_reap_bound_drop_new() {
         let s = read_anchor(SCHED);
