@@ -34,10 +34,11 @@ real dos grants de bootstrap é:
 | Heap Vision de 2 MiB | 512 |
 | Total de grants / restante | 4 620 / 500 |
 
-Registry não pede heap desse pool. Os segmentos PT_LOAD medidos por
-`readelf` foram 272/339/302 páginas para registry/LLM/vision; com as stacks
-principais são 925 páginas adicionais, saídas do Untyped de bootstrap
-separado, não destes cinco pools. Native Alpha tem um sexto pool, mas isso
+Registry não pede heap desse pool. Em debug, os segmentos PT_LOAD medidos
+por `readelf` foram 272/339/302 páginas para registry/LLM/vision; com as
+stacks principais são 925 páginas adicionais. Em Release são 33/40/34,
+ou 119 páginas com as stacks. Saem do Untyped de bootstrap separado, não
+destes cinco pools. Native Alpha tem um sexto pool, mas isso
 exigiria conciliar o slot 32 ocupado pelo echo nesta linha; a contagem acima
 não justificou esse aumento nem a alteração de CPtrs.
 
