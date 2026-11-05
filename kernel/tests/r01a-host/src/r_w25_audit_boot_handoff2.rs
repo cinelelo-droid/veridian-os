@@ -51,6 +51,7 @@ mod tests {
     const BL_PAGING: &str = "bootloader/src/paging.rs";
     const SH_BI: &str = "shared/src/boot_info.rs";
     const K_MAIN: &str = "kernel/src/main.rs";
+    const K_MM: &str = "kernel/src/mm/mod.rs";
     const K_PMM: &str = "kernel/src/mm/pmm.rs";
     const K_VMM: &str = "kernel/src/mm/vmm.rs";
     const BASE: &str = "518bbb28e76019568d74edc9d7b8cde8e99a052c";
@@ -175,12 +176,18 @@ mod tests {
     /// `boot_info.kernel_phys_start` (no literal base remains).
     #[test]
     fn defect_bh2_2_kernel_phys_range_stale_base() {
-        let s = read_anchor(K_PMM);
-        let f = s.find("fn kernel_phys_range").expect("fn drifted");
-        let w = &s[f..s.len().min(f + 3_000)];
+        let s = read_anchor(K_MM);
         assert!(
-            !w.contains("0x200000"),
-            "F-BH2-2 healed: kernel_phys_range derives from boot_info.kernel_phys_start"
+            s.contains("KernelWindow::for_image(boot_info.kernel_size)")
+                && s.contains("range_at(boot_info.kernel_phys_start)")
+                && s.contains("reserved[rc] = kernel_range;"),
+            "F-BH2-2 healed: PMM reserves the complete window at BootInfo's actual base"
+        );
+        let pmm = read_anchor(K_PMM);
+        assert!(
+            !pmm.contains("fn kernel_phys_range")
+                && !pmm.contains("let kernel_start_phys = 0x200000u64;"),
+            "PMM retained the obsolete link-fixed kernel base"
         );
     }
 
@@ -204,19 +211,22 @@ mod tests {
         );
     }
 
-    /// F-BH2-4 (n): `claim_deposit_span` leaks a failed
-    /// candidate's already-claimed pages -- they stay LOADER_DATA
-    /// (conversion maps it to `Reserved`), never freed nor
-    /// recorded. Healed shape: the candidate's claims are rolled
-    /// back with `free_pages`.
+    /// F-BH2-4 (n): the former per-page loop could leak a prefix
+    /// when a later page claim failed. A single request now claims
+    /// the entire candidate window atomically.
     #[test]
     fn defect_bh2_4_claim_leaks_partial_candidate() {
         let s = read_anchor(BL_MAIN);
-        let f = s.find("fn claim_deposit_span").expect("fn drifted");
-        let w = &s[f..s.len().min(f + 4_000)];
+        let w = kernel_claim_body(&s);
         assert!(
-            w.contains("free_pages"),
-            "F-BH2-4 healed: failed candidates free their claimed pages"
+            w.contains("AllocateType::Address(base)")
+                && w.contains("window.page_count()")
+                && w.matches("boot::allocate_pages(").count() == 1,
+            "F-BH2-4 healed: each candidate is one full-window firmware allocation"
+        );
+        assert!(
+            !w.contains("for p in") && !w.contains("free_pages"),
+            "candidate claims must not be split into partially retained pages"
         );
     }
 
@@ -287,19 +297,30 @@ mod tests {
         assert!(unbounded_prealloc(after), "bound-after accepted");
     }
 
-    /// The defected shapes, verbatim at pin time (green).
+    fn kernel_claim_body(src: &str) -> &str {
+        let start = src
+            .find("fn claim_kernel_window(")
+            .expect("claim_kernel_window drifted");
+        let rest = &src[start..];
+        let end = rest
+            .find("\nfn load_kernel_file(")
+            .expect("claim_kernel_window boundary drifted");
+        &rest[..end]
+    }
+
+    /// Keep the changed window contract and still-open audit findings
+    /// pinned against their current production sources.
     #[test]
-    fn defective_sites_verbatim_at_pin() {
+    fn window_claim_healing_and_remaining_findings_are_pinned() {
         let m = read_anchor(BL_MAIN);
-        assert!(m.contains(
-            "PendingReservedSink::push(deposit_phys, deposit_phys + kernel_pages as u64 * 4096)"
-        ));
-        let c = m.find("fn claim_deposit_span").expect("claim drifted");
-        let w = &m[c..c + 4_000];
+        assert!(m.contains("PendingReservedSink::push(kernel_phys, kernel_end)"));
+        let w = kernel_claim_body(&m);
         assert!(
-            !w.contains("free_pages"),
-            "pin-time defect: failed candidates keep their claims"
+            w.contains("AllocateType::Address(base)") && w.contains("window.page_count()"),
+            "kernel window is not claimed at its full extent"
         );
+        assert_eq!(w.matches("boot::allocate_pages(").count(), 1);
+        assert!(!w.contains("for p in") && !w.contains("free_pages"));
         let l = m.find("fn load_file").expect("load_file drifted");
         let wl = &m[l..l + 4_000];
         assert!(wl.contains("alloc::vec![0u8; file_size]"));
@@ -307,10 +328,16 @@ mod tests {
         assert!(p.contains("phys_addr | PRESENT | WRITABLE | HUGE_PAGE"));
         assert!(
             !p.contains("NO_EXECUTE"),
-            "pin-time defect: no NX in boot tables"
+            "the independent NX finding changed"
+        );
+        let mm = read_anchor(K_MM);
+        assert!(
+            mm.contains("range_at(boot_info.kernel_phys_start)")
+                && mm.contains("reserved[rc] = kernel_range;"),
+            "PMM init no longer reserves the real kernel window"
         );
         let pmm = read_anchor(K_PMM);
-        assert!(pmm.contains("let kernel_start_phys = 0x200000u64;"));
+        assert!(!pmm.contains("let kernel_start_phys = 0x200000u64;"));
         assert!(pmm.contains("r.kind != veridian_shared::boot_info::MemoryRegionKind::Usable"));
     }
 
@@ -320,9 +347,10 @@ mod tests {
     fn honest_negatives_hold() {
         let m = read_anchor(BL_MAIN);
         for n in [
-            "fn claim_deposit_span",
-            "fn map_window_free",
-            "AllocateType::Address(phys)",
+            "fn claim_kernel_window",
+            "AllocateType::Address(base)",
+            "window.page_count()",
+            "window.candidate_in(desc.phys_start, size)",
             "for handle in handles.iter()",
             "data.truncate(read)",
             "< MAX_MEMORY_MAP_ENTRIES",
