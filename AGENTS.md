@@ -177,7 +177,12 @@ pasta de origem não certifica o estado funcional do conteúdo.
   realocada (`F-BH2-2`) e evita reclamações parciais por candidato
   (`F-BH2-4`) através de alocação contígua única. Ver
   [evidência e limitações](docs/validation/2026-11-05-kernel-window.md).
-  Não altera a disposição destes IDs na Wave 1; `F-BH2-5/6` continuam abertos.
+  Não altera a disposição destes IDs na Wave 1; `F-BH2-5` continua aberto.
+  `F-BH2-6` foi corrigido no ramo
+  `hoplite/lepreon-d295756e--boot-ownership--boot-files`, por integrar,
+  commit `5c940a1ec8a514a74d2e70f24797e4b60b1c506f`: caps antes de alocar,
+  reads completos e recusa de kernels vazios/oversized em QEMU. Ver
+  [evidência e perfil](docs/validation/2026-11-05-boot-files.md).
 - [ ] Tratar `F-BH2-3` juntamente com o achado canónico `A-BOOT-1-3`, pois o
   ledger o identifica como duplicado; manter uma única responsabilidade.
 
