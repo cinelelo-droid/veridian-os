@@ -629,6 +629,7 @@ fn pending_irq_deliveries_dropped() -> u64 (pub(crate)) cfg(test)
 fn drain_pending_irq_deliveries()
 fn unbind_irq_lines_for_claim(device: crate::platform::device_tree::DeviceId, claim_gen: u32,) -> heapless::Vec<u16, 16>
 fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16>
+fn mask_unbound_irq_line(irq: u16) (pub(crate)) cfg(target_os = "none")
 fn irq_line_still_bound(irq: u16) -> bool
 fn msi_rearm(vector: u16) -> bool
 fn irq_ack_allowed(bound: &BoundInterrupt, ack_cap: &crate::cap::capability::Capability,) -> bool
@@ -781,7 +782,7 @@ body SYS_PRINT sha256:247a75ad54bd15c6
 body SYS_YIELD sha256:661d418b31787391
 body SYS_CNODE_MINT sha256:e31974b630440383
 body SYS_CNODE_MOVE sha256:5243670b6a42c3da
-body SYS_CNODE_REVOKE sha256:b26c9d2578582fe4
+body SYS_CNODE_REVOKE sha256:683ee89678fc2755
 body SYS_SIGNAL sha256:8db1b48b274a86c6
 body SYS_WAIT sha256:07e73ae9c4b1e325
 body SYS_TCB_SET_FAULT_HANDLER sha256:770b3f85a58019dd
@@ -790,7 +791,7 @@ body SYS_TCB_FAULT_REPLY sha256:aacf7fbbefabd23f
 body SYS_VSPACE_CREATE sha256:cceb92efff88da47
 body SYS_VSPACE_MAP_FRAME sha256:80dd9915a055e7db
 body SYS_IOPORT_ENABLE sha256:56100962b525ba82
-body SYS_INTERRUPT_BIND sha256:306d87e83eb1ec93
+body SYS_INTERRUPT_BIND sha256:e61254ba2c97fd45
 body SYS_CALL sha256:21883e597d5a62dd
 body SYS_REPLY_RECV sha256:c02674c0714f41f9
 body SYS_REPLY sha256:a8595e8e046949b9
@@ -832,7 +833,7 @@ body SYS_DMA_ATTACH_DEVICE sha256:c6605e505fae4b3f
 body SYS_DMA_DETACH_DEVICE sha256:064943a40651aeba
 body SYS_DMA_RESERVED_67 | SYS_DMA_RESERVED_68 | SYS_DMA_RESERVED_69 sha256:27e6ec4828974d92
 body SYS_DEVICE_CLAIM sha256:00938e8f8ac09442
-body SYS_INTERRUPT_MSI_BIND sha256:3eaaea6a10b9fc1c
+body SYS_INTERRUPT_MSI_BIND sha256:c6f0713549b8b84e
 body SYS_DEVICE_CFG sha256:7449ebfa9929e77a
 body SYS_TCB_EXIT_STATUS sha256:c4c92954587d7852
 body SYS_SHAREDFRAME_DERIVE sha256:72528598530267a8
@@ -843,7 +844,7 @@ body SYS_SHAREDFRAME_DMA_PROGRAM sha256:269d7c1bb0d82bbd
 body SYS_SHAREDFRAME_DMA_UNBIND sha256:ad8faa019cc7f848
 body SYS_SHAREDFRAME_PROTECT sha256:3ac2a6a31e7d36be
 body SYS_SHAREDFRAME_DMA_WIDEN sha256:a7c108554ff11734
-body SYS_IRQ_CONTROL sha256:0027b918a7a3188a
+body SYS_IRQ_CONTROL sha256:b6de546fcab5bc83
 body SYS_VM_RESET sha256:44fdbcfe1d58597f
 body SYS_VM_VCPU_INIT sha256:e173f5670c60ee33
 tail SYS_NBSEND -> 0
@@ -1756,6 +1757,7 @@ corr-w25-ipc-pairing (corr leg -- F-ITA-REV-1 + F-IT-REV-{1,2,4}, the rev-audit-
 corr-w25-shared (corr leg -- F-SHR-3 per-session staged-pull bound, heal landed via PR #889; docs/tracku/CORR_W25_SHARED.md) | corr/w25-shared | shared/src/d3_session.rs -- D3Session gains field pull_stage: u64 (init D3_BULK_MAX as u64); arm_pull clamps len.min(s.pull_stage) so a per-session staged bound caps the pull cursor instead of every armed pull defaulting to the global bulk max (F-SHR-3 over-serve heal). docs/ring0/ABI-FREEZE-1.0.md -- this sec.13 record row; conformance/abi-freeze-1.0.manifest.txt -- regenerated via the gated --amend path under this row (integrator bake: the heal landed without its freeze bookkeeping). No new syscall, no row move, no register-map or feature-matrix change | sec.8 additive contract-internal struct-field amendment -- one u64 field adjoined to the frozen D3Session struct: the wire ops are unchanged (same D3_VFS alphabet, same success/refusal shapes); the new bound tightens an existing internal cursor -- honest additive drift, now named + rebaked
 corr-e2e-svc3 (corr leg -- F-E2E-SVC-3 post-claim IRQ4 never delivers; docs/tracku/CORR_E2E_SVC3.md) | corr/e2e-svc3 | kernel/src/syscall/mod.rs -- body SYS_IRQ_CONTROL + body SYS_INTERRUPT_BIND + body SYS_INTERRUPT_MSI_BIND sha256 drift (dispatch body sha256 drift only): the SYS_IRQ_CONTROL slice carries reap_dead_bound_interrupts's cap_still_live consult, which resolves through CapabilitySpace::cap_usable -- whose object leg now reads cap_names_live_object(cap) instead of slot_matches_handle(cap.cap_type, cap.object_handle()) (the registry-slot matcher's None arm refused every non-registry CapType, so the minted CapType::Interrupt IrqHandler was born dead to the dead-binding reap and the first post-bind SYS_CNODE_REVOKE masked IRQ4 forever); the SYS_INTERRUPT_BIND + SYS_INTERRUPT_MSI_BIND body drift is the inherited F-E2E-SVC-2 heal landed unbaked at PR #895 (the IOAPIC-mask legs consult abi::irq_line_still_bound before masking so a shared line under a surviving co-binding is not left armed-but-never-firing). kernel/src/syscall/abi.rs -- fn irq_line_still_bound(irq: u16) -> bool adjoined (the F-E2E-SVC-2 consult; record-baked here, inherited unbaked at the merge). kernel/src/cap/space.rs -- the re-pointed cap_usable leg + its provenance comment (kernel-internal, unwatched). init/src/loader.rs -- shell stage_span 1340..1434 -> 1340..1435 (kernel-internal, unwatched). tools/run-userland-tcg.sh -- nxt helper restored + w verdict counter seeded (non-watched). docs/ring0/ABI-FREEZE-1.0.md -- this sec.13 record row; conformance/abi-freeze-1.0.manifest.txt -- regenerated via the gated --amend path under this row. docs/tracku/{CORR_E2E_SVC3,E2E_USERLAND_SERVICES}.md + docs/tracku/AUDIT_FINDINGS.md + kernel/logs/corr-e2e-svc3/ + kernel/logs/solo-integration/corr-e2e-svc3.cmd.txt + kernel/tests/r01a-host/src/r_corr_e2e_svc3.rs + lib.rs/TRACK-U/.gitignore admits (non-watched). No new syscall, no row move, no register-map or feature-matrix change | sec.8 record-class -- every served row's wire shape unchanged (same args, same success/refusal shapes and error alphabet on all doors); the change re-points a kernel-internal liveness predicate the door consults -- no wire-contract drift
 merge-e2e-shell-lifecycle (integrator leg -- F-E2E-SH-2 heal landed via PR #896; docs/tracku/E2E_SHELL_LIFECYCLE.md) | merge/e2e-shell-lifecycle | kernel/src/syscall/mod.rs -- body SYS_PRINT sha256 drift (dispatch body sha256 drift only): the SYS_PRINT arm now writes through the unheld print_domain path so domain-origin prints stay live while the console holds the COM1 claim (F-E2E-SH-2 -- the n-U-2 UART-claim divert muted all SYS_PRINT for the whole interactive session; kernel-origin prints still held). Wire contract unchanged -- same args (RDI=str_ptr, RSI=len<=4096), same success word 0, same refusal alphabet; only the arm body's write leg moved. kernel/src/serial.rs (print_domain/print_domain_byte) is kernel-internal, unwatched | sec.8 record-class -- domain-print routing hardening: the door's wire contract is unchanged; the drift is the one body text + this row and the manifest rebake
+QODER-IRQ11-2026-11-17 | Working tree qoder/os-complete-2026-11-17 | kernel/src/syscall/mod.rs: body SYS_CNODE_REVOKE, body SYS_INTERRUPT_BIND, body SYS_INTERRUPT_MSI_BIND, body SYS_IRQ_CONTROL; kernel/src/syscall/abi.rs: fn mask_unbound_irq_line | Record-class port of 054b9efb1: keep the unbound-line decision and IOAPIC mask under one interrupt-excluded registry hold, including the dead-notification drain. Shared bindings suppress the mask; MSI release and lock ordering remain unchanged. No syscall number, wire layout, rights, register map or refusal code changes. Native SMP/hardware validation remains pending.
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e

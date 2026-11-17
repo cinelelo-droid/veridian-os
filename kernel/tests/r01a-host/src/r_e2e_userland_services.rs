@@ -107,10 +107,10 @@ mod tests {
             "the helper carries its finding marker"
         );
         let m = read_anchor(SYSCALL_MOD);
-        let guards = m.matches("irq_line_still_bound(dead_irq)").count();
+        let guards = m.matches("mask_unbound_irq_line(dead_irq)").count();
         assert!(
             guards >= 4,
-            "all IOAPIC mask legs gate on the live-binding consult (found {guards})"
+            "all IOAPIC mask legs delegate the atomic live-binding commit (found {guards})"
         );
     }
 

@@ -1410,7 +1410,7 @@ pub fn drain_pending_irq_deliveries() {
                         let _ = route;
                     } else {
                         #[cfg(target_os = "none")]
-                        let _ = crate::arch::x86_64::ioapic::mask(entry.irq);
+                        mask_unbound_irq_line(entry.irq);
                     }
                     crate::serial_println!(
                         "[IRQ] bound IRQ {} reclaimed: notification cap is dead",
@@ -1571,6 +1571,25 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
     #[cfg(any(feature = "iommu-program", test))]
     drain_orphaned_msi_routes();
     evicted
+}
+
+#[path = "irq_mask.rs"]
+mod irq_mask;
+
+#[cfg(target_os = "none")]
+pub(crate) fn mask_unbound_irq_line(irq: u16) {
+    if irq >= crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+        return;
+    }
+    let commit = || {
+        irq_mask::mask_if_unbound(
+            &BOUND_INTERRUPTS,
+            irq,
+            |entry| entry.irq,
+            crate::arch::x86_64::ioapic::mask,
+        )
+    };
+    let _ = crate::arch::x86_64::interrupts::without_interrupts(commit);
 }
 
 /// F-E2E-SVC-2: true while any registry entry still binds `irq`.
