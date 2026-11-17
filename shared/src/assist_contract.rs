@@ -614,7 +614,7 @@ mod tests {
         for &r in &ASSIST_REPLY_OPS_V1 {
             assert!(!assist_op_known(r), "reply op {r:#x} leaked into request alphabet");
         }
-        let mut all: Vec<u64> = ASSIST_REQUEST_OPS_V1.to_vec();
+        let mut all = ASSIST_REQUEST_OPS_V1.to_vec();
         all.extend_from_slice(&ASSIST_REQUEST_OPS_V2);
         let mut sorted = all.clone();
         sorted.sort();
