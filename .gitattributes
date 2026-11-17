@@ -2,3 +2,6 @@
 # Terminal CRs and compiler formatting belong to the captured output.
 kernel/logs/ext-smp-concurrency/*.log -text -whitespace linguist-generated=true
 kernel/logs/ext-smp-concurrency/*.txt -text
+
+tools/**/*.sh text eol=lf
+docs/ring0/decisions/** -text
