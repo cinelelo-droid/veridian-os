@@ -1137,8 +1137,8 @@ fn call_deadline(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput) -> u64 {
         core::arch::asm!(
             "syscall",
             inlateout("rax") 33u64 => ret, // SYS_CALL
-            in("rdi") ep,
-            in("rsi") msg.words[0],
+            inout("rdi") ep => _,
+            inout("rsi") msg.words[0] => _,
             inlateout("rdx") msg.info.label => out.label,
             inout("r10") extra_count => _,
             inout("r8") extra_ptr => _,

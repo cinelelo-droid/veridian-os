@@ -250,15 +250,136 @@ mod tests {
         }
     }
 
+    // Keep comments and neighboring functions from satisfying operand checks.
+    fn call_body(src: &str, signature: &str) -> String {
+        let start = src.find(&format!("\n{signature}")).expect("CALL wrapper");
+        let tail = &src[start..];
+        let mut chars = tail[tail.find('{').expect("CALL body")..].chars().peekable();
+        let mut body = String::new();
+        let mut depth = 0;
+        let mut comment_depth = 0;
+        let mut quoted = false;
+        while let Some(ch) = chars.next() {
+            if comment_depth > 0 {
+                if ch == '/' && chars.peek() == Some(&'*') {
+                    chars.next();
+                    comment_depth += 1;
+                } else if ch == '*' && chars.peek() == Some(&'/') {
+                    chars.next();
+                    comment_depth -= 1;
+                }
+                continue;
+            }
+            if quoted {
+                body.push(ch);
+                if ch == '\\' {
+                    body.push(chars.next().expect("escaped string character"));
+                } else if ch == '"' {
+                    quoted = false;
+                }
+                continue;
+            }
+            match ch {
+                '/' if chars.peek() == Some(&'/') => {
+                    for ch in chars.by_ref() {
+                        if ch == '\n' {
+                            break;
+                        }
+                    }
+                    body.push('\n');
+                    continue;
+                }
+                '/' if chars.peek() == Some(&'*') => {
+                    chars.next();
+                    comment_depth = 1;
+                    body.push(' ');
+                    continue;
+                }
+                '"' => quoted = true,
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                _ => {}
+            }
+            body.push(ch);
+            if depth == 0 {
+                return body;
+            }
+        }
+        panic!("unclosed CALL wrapper: {signature}");
+    }
+
+    fn assert_call_clobbers(path: &str, signature: &str, rax: &str, rdi: &str, rsi: &str) {
+        let body = call_body(&read_anchor(path), signature);
+        let start = body.find("core::arch::asm!(").expect("CALL asm");
+        let asm = &body[start..];
+        let end = asm.find(");").expect("CALL asm end");
+        let lines: Vec<_> = asm[..end].lines().map(str::trim).collect();
+        for operand in ["\"syscall\",", rax, rdi, rsi, "out(\"rcx\") _,", "out(\"r11\") _,"] {
+            assert!(lines.contains(&operand), "{path} {signature}: missing {operand}");
+        }
+    }
+
+    #[test]
+    fn row33_ipc_call_userland_rt_clobbers() {
+        assert_call_clobbers(
+            "userland_rt/src/lib.rs", "pub fn call_deadline_us(",
+            "inlateout(\"rax\") 33u64 => ret,",
+            "inout(\"rdi\") ep => _,", "inout(\"rsi\") msg.words[0] => _,",
+        );
+    }
+
+    #[test]
+    fn row33_ipc_call_vfs_server_clobbers() {
+        assert_call_clobbers(
+            "vfs_server/src/main.rs", "fn call_deadline(",
+            "inlateout(\"rax\") 33u64 => ret,",
+            "inout(\"rdi\") ep => _,", "inout(\"rsi\") msg.words[0] => _,",
+        );
+    }
+
+    #[test]
+    fn row33_ipc_call_notify_registry_exit_clobbers() {
+        assert_call_clobbers(
+            "pm/src/spawn_door.rs", "fn notify_registry_exit(",
+            "inout(\"rax\") SYS_CALL => _,",
+            "inout(\"rdi\") PM_REGISTRY_ENDPOINT_SLOT => _,",
+            "inout(\"rsi\") OP_NOTIFY_EXIT => _,",
+        );
+    }
+
+    #[test]
+    fn row33_ipc_call_registry_probe_dead_clobbers() {
+        assert_call_clobbers(
+            "pm/src/spawn_door.rs", "fn registry_probe_dead(",
+            "inout(\"rax\") SYS_CALL => status,",
+            "inout(\"rdi\") PM_REGISTRY_ENDPOINT_SLOT => _,",
+            "inout(\"rsi\") OP_PROBE_DEATH => _,",
+        );
+    }
+
+    #[test]
+    fn row33_ipc_call_body_excludes_comments_and_neighbors() {
+        let src = r#"
+fn call() {
+    // inout("rdi") ep => _, }
+    /* inout("rsi") word => _, /* nested { */ } */
+    if true { core::arch::asm!("{escaped}"); }
+}
+fn next() { inout("rdi") ep => _, }
+"#;
+        let body = call_body(src, "fn call(");
+        assert!(!body.contains("inout"));
+        assert!(!body.contains("fn next"));
+        assert!(body.contains("core::arch::asm!(\"{escaped}\")"));
+        assert!(body.trim_end().ends_with("}\n}"));
+    }
+
     /// Row 33 `SYS_CALL`: reply lands in RAX(=word0)/RDX/R9/R12 with
     /// R14=out_ptr, R13/R15 zeroed. RDI/RSI may be clobbered but have
     /// no exposed reply identity; badge/sender_tid remain zero.
     #[test]
     fn row33_ipc_call_register_and_out_map() {
-        let src = read_anchor(SYSCALLS_RS);
-        let start = src.find("pub fn ipc_call(").expect("CALL wrapper");
-        let end = src[start..].find("\n///").expect("next wrapper");
-        let src = &src[start..start + end];
+        let src = call_body(&read_anchor(SYSCALLS_RS), "pub fn ipc_call(");
         for needle in [
             "inout(\"rax\") SYS_CALL => word0",
             "inout(\"rdi\") endpoint => _",

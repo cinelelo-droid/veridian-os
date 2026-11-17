@@ -560,8 +560,8 @@ fn notify_registry_exit(tid: u64) {
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_CALL => _,
-            in("rdi") PM_REGISTRY_ENDPOINT_SLOT,
-            in("rsi") OP_NOTIFY_EXIT,
+            inout("rdi") PM_REGISTRY_ENDPOINT_SLOT => _,
+            inout("rsi") OP_NOTIFY_EXIT => _,
             inout("rdx") 0u64 => _,   // label
             inout("r10") 1u64 => _,  // one extra word: the dead-tid hint
             inout("r8") extra.as_ptr() as u64 => _,
@@ -603,8 +603,8 @@ fn registry_probe_dead(tid: u64) -> bool {
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_CALL => status,
-            in("rdi") PM_REGISTRY_ENDPOINT_SLOT,
-            in("rsi") OP_PROBE_DEATH,
+            inout("rdi") PM_REGISTRY_ENDPOINT_SLOT => _,
+            inout("rsi") OP_PROBE_DEATH => _,
             inout("rdx") 0u64 => _,   // label
             inout("r10") 1u64 => _,  // one extra word: the suspect tid
             inout("r8") extra.as_ptr() as u64 => _,
