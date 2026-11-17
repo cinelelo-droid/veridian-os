@@ -788,6 +788,10 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
 
         q.current = Some(receiver_idx);
+        crate::arch::x86_64::tss::replace_local_ioport_ranges(
+            cpu,
+            &receiver_entry.tcb.allowed_io_ranges,
+        );
         receiver_entry.sched_ctx.replenish(q.local_ticks);
 
         let sender_tid = current_entry.tcb.tid;
@@ -1112,6 +1116,10 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 }
 
                 q.current = Some(reply_idx);
+                crate::arch::x86_64::tss::replace_local_ioport_ranges(
+                    cpu,
+                    &client_entry.tcb.allowed_io_ranges,
+                );
                 client_entry.sched_ctx.replenish(q.local_ticks);
 
                 // F-MM-1-1: the droppable affinity-mask update is gone

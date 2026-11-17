@@ -30,9 +30,7 @@
 //!     exactly one marker per real transition). No inversion is
 //!     possible: the poll takes only THREADS slot locks, never
 //!     CAP_SPACE, never an outer held lock.
-//!   * Grant-side ordering: the arm's poll precedes the
-//!     `enable_io_port` TSS loop, so the mark lands before any port
-//!     becomes drivable — no unmarked byte can reach the wire.
+//!   * Grant-side polling precedes the current-thread TSS refresh.
 //!
 //! Pins assert CURRENT truth; a regression drifts them and re-arms
 //! the finding. `successor_admits` MODS/ROWS carry this lane's
@@ -92,25 +90,23 @@ mod tests {
         assert_eq!(modrs.matches(CALL).count(), 4, "mod.rs census");
         assert_eq!(sched.matches(CALL).count(), 2, "scheduler census");
         assert_eq!(sched_mod.matches(CALL).count(), 1, "sched/mod census");
-        // The sweep polls once, at its end, after CAP_SPACE drops.
-        let sweep = fn_window(&modrs, "pub(crate) fn recompute_ioport_ranges()", 3_500);
-        let f = flat(&sweep);
+        // The sweep polls once after CAP_SPACE drops, then refreshes.
+        let sweep = modrs.split_once("pub(crate) fn recompute_ioport_ranges()")
+            .expect("sweep lost").1;
+        let sweep = sweep.split_once("\n}").expect("sweep end lost").0;
+        let f = flat(sweep);
         assert!(
-            f.contains("drop(space);crate::serial::uart_claim_poll();"),
-            "recompute's poll must follow drop(space) — the post-hold chokepoint"
+            f.ends_with("drop(space);crate::serial::uart_claim_poll();scheduler::refresh_current_ioport_ranges();"),
+            "recompute must end in drop(space), poll, then current-thread TSS refresh"
         );
         assert_eq!(sweep.matches(CALL).count(), 1, "sweep polls exactly once");
-        // The fused ENABLE arm polls on success only, after the
-        // CAP_SPACE drop and before the TSS enable.
-        let arm = fn_window(&modrs, "SYS_IOPORT_ENABLE =>", 6_500);
-        let fa = flat(&arm);
-        assert!(
-            fa.contains("drop(space);matchresult{Some(Ok(()))=>{")
-                && fa.contains("crate::serial::uart_claim_poll();")
-                && fa.find("uart_claim_poll").expect("poll")
-                    < fa.find("enable_io_port").expect("tss"),
-            "grant-side order drifted: poll must sit post-drop(space), pre-TSS-enable"
-        );
+        // Polling must follow both grant locks and precede local installation.
+        let arm = modrs.split_once("SYS_IOPORT_ENABLE =>").expect("arm lost").1;
+        let arm = arm
+            .split_once("SYS_INTERRUPT_BIND =>")
+            .expect("next arm lost")
+            .0;
+        crate::r_u4::assert_ioport_enable_refresh(arm);
     }
 
     /// Revoke-side: every range-stripping door funnels through the
@@ -185,34 +181,44 @@ mod tests {
         }
         // The sweep's CAP_SPACE guard drops before its poll; the ENABLE
         // arm drops `space` before the match.
-        let sweep = fn_window(&modrs, "pub(crate) fn recompute_ioport_ranges()", 3_500);
+        let sweep = modrs.split_once("pub(crate) fn recompute_ioport_ranges()")
+            .expect("sweep lost").1;
+        let sweep = sweep.split_once("\n}").expect("sweep end lost").0;
         let sp = sweep.find("CAP_SPACE.lock()").expect("sweep lock lost");
         let dp = sweep.find("drop(space)").expect("sweep drop lost");
         let pl = sweep
             .find("crate::serial::uart_claim_poll()")
             .expect("sweep poll lost");
-        assert!(sp < dp && dp < pl, "sweep lock-order drifted");
+        let refresh = sweep.find("scheduler::refresh_current_ioport_ranges();")
+            .expect("sweep TSS refresh lost");
+        assert!(sp < dp && dp < pl && pl < refresh, "sweep lock-order drifted");
+        assert!(flat(sweep).ends_with(
+            "drop(space);crate::serial::uart_claim_poll();scheduler::refresh_current_ioport_ranges();"
+        ), "sweep poll/refresh must run after the grant locks drop");
+        crate::r_u4::assert_current_ioport_refresh();
     }
 
-    /// Grant-side marking: a COM1-intersecting grant marks the claim
-    /// before the port becomes drivable — poll precedes the TSS loop
-    /// in the success arm, and the write itself is the fused
-    /// `grant_io_range` under CAP_SPACE -> THREADS (unchanged).
+    // UART ownership must be published before ports become drivable.
     #[test]
     fn grant_side_marks_before_drivable() {
         let modrs = read_anchor(MODRS);
-        let arm = fn_window(&modrs, "SYS_IOPORT_ENABLE =>", 6_500);
-        let fa = flat(&arm);
+        let arm = modrs.split_once("SYS_IOPORT_ENABLE =>").expect("arm lost").1;
+        let arm = arm
+            .split_once("SYS_INTERRUPT_BIND =>")
+            .expect("next arm lost")
+            .0;
+        let fa = flat(arm);
         for needle in [
             "letspace=crate::cap::space::CAP_SPACE.lock();",
             "letresult=scheduler::with_tcb_mut(target_idx,|tcb|",
             "grant_io_range(tcb,start,end)",
             "drop(space);",
             "crate::serial::uart_claim_poll();",
-            "crate::arch::x86_64::tss::enable_io_port(port);",
+            "scheduler::refresh_current_ioport_ranges();",
         ] {
             assert!(fa.contains(needle), "grant arm drifted: {needle}");
         }
+        crate::r_u4::assert_ioport_enable_refresh(arm);
     }
 
     /// The predicate and marker bodies are unchanged — intersection,

@@ -390,16 +390,30 @@ mod tests {
             tcb.contains("allowed_io_ranges:[None;MAX_IO_RANGES],"),
             "TCB allowed_io_ranges does not init [None; 4]"
         );
-        // The switch-time rebuild iterates Some entries — a port-0-only
-        // grant survives: no `end > 0` guard on the range apply.
+        // Inclusive TSS rebuilding must preserve a port-0-only grant.
         let sched = flat(&read_anchor(SCHEDULER));
         assert!(
-            sched.contains("for&(start,end)inentry.tcb.allowed_io_ranges.iter().flatten()"),
-            "switch-time rebuild does not flatten the Option slots"
+            sched.contains("tss::replace_local_ioport_ranges(cpu,&entry.tcb.allowed_io_ranges,);"),
+            "scheduler no longer passes the Option table to the local TSS helper"
+        );
+        crate::r_u4::assert_current_ioport_refresh();
+        let tss = read_anchor("kernel/src/arch/x86_64/tss.rs");
+        let replace = tss
+            .split_once("pub fn replace_ioport_ranges(")
+            .expect("TSS rebuild missing")
+            .1;
+        let replace = flat(
+            replace.split_once("\n    }").expect("TSS rebuild end missing").0,
+        );
+        assert!(replace.contains("ranges:&[Option<(u16,u16)>]"));
+        assert!(replace.contains("self.reset_iopb();self.iopb_end=0xFF;"));
+        assert!(
+            replace.contains("for&(start,end)inranges.iter().flatten(){ifstart<=end{forportinstart..=end{self.enable_port(port);}"),
+            "TSS rebuild must flatten Option slots and apply both endpoints"
         );
         assert!(
-            sched.contains("ifstart<=end{") && !sched.contains("ifstart<=end&&end>0"),
-            "switch-time io-range rebuild still keys on end > 0"
+            !replace.contains("end>0") && !sched.contains("ifstart<=end&&end>0"),
+            "io-range rebuild still keys on end > 0"
         );
         // The cap-space reader produces Option rows too.
         let space = flat(&read_anchor(SPACE));

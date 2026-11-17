@@ -225,18 +225,16 @@ mod tests {
         );
     }
 
-    /// The chokepoint has no escape: `recompute_ioport_ranges`'s body
-    /// is loop-then-`drop(space); poll; }` with no `return`, `?`,
-    /// `break`, or `continue` — every caller inherits the poll.
+    // Every recompute caller must reach both the post-hold poll and refresh.
     #[test]
     fn chokepoint_no_early_return() {
         let modrs = read_anchor(MODRS);
         let start = modrs
             .find("pub(crate) fn recompute_ioport_ranges() {")
             .expect("recompute lost");
-        // Body = to the matching close at column 0 ("\n}").
+        // Body = to the matching close at column 0 (LF or CRLF).
         let end = modrs[start..]
-            .find("\n}\n")
+            .find("\n}")
             .map(|i| start + i)
             .expect("recompute body end lost");
         let body = &modrs[start..end];
@@ -251,12 +249,14 @@ mod tests {
                 "recompute_ioport_ranges gained an early-exit `{bad}` — the poll can be skipped"
             );
         }
-        // And the poll IS the last statement — nothing runs after it.
+        // Neither the poll nor the refresh may run under grant locks.
+        let compact: String = body.chars().filter(|c| !c.is_whitespace()).collect();
         assert!(
-            body.trim_end()
-                .ends_with("crate::serial::uart_claim_poll();"),
-            "chokepoint poll is not the fn's last statement"
+            compact.ends_with("drop(space);crate::serial::uart_claim_poll();scheduler::refresh_current_ioport_ranges();"),
+            "chokepoint must end in drop(space), poll, then current-thread TSS refresh"
         );
+        assert_eq!(body.matches("scheduler::refresh_current_ioport_ranges();").count(), 1);
+        crate::r_u4::assert_current_ioport_refresh();
         // Caller census: every caller funnels through the chokepoint.
         assert_eq!(
             modrs.matches("recompute_ioport_ranges();").count(),
@@ -286,7 +286,7 @@ mod tests {
         let sched = read_anchor(SCHED);
         let sched_mod = read_anchor(SCHED_MOD);
         // ENABLE arm: drop(space) before the match, poll inside the
-        // success arm before the TSS enable loop.
+        // success arm before the current thread's local TSS refresh.
         let arm_start = modrs.find("SYS_IOPORT_ENABLE =>").expect("arm lost");
         let arm = &modrs[arm_start
             ..arm_start
@@ -295,22 +295,30 @@ mod tests {
                     .expect("next arm lost")];
         let drop_at = arm.find("drop(space)").expect("space drop lost");
         let poll_at = arm.find(CALL).expect("arm poll lost");
-        let tss_at = arm.find("enable_io_port").expect("tss enable lost");
+        let tss_at = arm.find("scheduler::refresh_current_ioport_ranges();")
+            .expect("local TSS refresh lost");
         assert!(
             drop_at < poll_at && poll_at < tss_at,
-            "ENABLE arm order must be drop(space) < poll < TSS enable"
+            "ENABLE arm order must be drop(space) < poll < current-thread TSS refresh"
         );
-        // recompute: drop(space) immediately before the tail poll.
+        crate::r_u4::assert_ioport_enable_refresh(arm);
+        // A later function's drop or poll must not satisfy this ordering check.
         let rec_start = modrs
             .find("pub(crate) fn recompute_ioport_ranges() {")
             .expect("recompute lost");
-        let rec = &modrs[rec_start..];
+        let rec = modrs[rec_start..].split_once("\n}").expect("recompute end lost").0;
         let rec_drop = rec.rfind("drop(space)").expect("recompute drop lost");
         let rec_poll = rec.rfind(CALL).expect("recompute poll lost");
+        let rec_refresh = rec.find("scheduler::refresh_current_ioport_ranges();")
+            .expect("recompute refresh lost");
         assert!(
-            rec_drop < rec_poll,
-            "recompute poll must follow CAP_SPACE release"
+            rec_drop < rec_poll && rec_poll < rec_refresh,
+            "recompute poll/refresh must follow CAP_SPACE release in that order"
         );
+        let compact: String = rec.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(compact.ends_with(
+            "drop(space);crate::serial::uart_claim_poll();scheduler::refresh_current_ioport_ranges();"
+        ));
         // configure: drop(thread) then poll, no queue lock between.
         let conf = sched
             .find("entry_slot.tcb.set_cspace(root_cap)")
@@ -355,7 +363,7 @@ mod tests {
         let ser = read_anchor(SERIAL);
         let pb = ser.find("pub fn uart_claim_poll() {").expect("poll lost");
         let pe = ser[pb..]
-            .find("\n}\n")
+            .find("\n}")
             .map(|i| pb + i)
             .expect("poll end lost");
         let pbody = &ser[pb..pe];
@@ -381,13 +389,17 @@ mod tests {
     fn abi_amendment_honest() {
         let manifest = read_anchor("conformance/abi-freeze-1.0.manifest.txt");
         assert!(
-            manifest.contains("body SYS_IOPORT_ENABLE sha256:56100962b525ba82"),
+            manifest.contains("body SYS_IOPORT_ENABLE sha256:09a8bd2107cf2c1f"),
             "manifest ENABLE body hash drifted — rerun the gated regen"
         );
         let freeze = read_anchor("docs/ring0/ABI-FREEZE-1.0.md");
         assert!(
             freeze.contains("wave4-r2-corr (W4CR-1)"),
             "§13 lost the wave4-r2-corr record row"
+        );
+        assert!(
+            freeze.contains("QODER-IOPB-LOCAL-2026-11-17"),
+            "§13 lost the local IOPB installation record"
         );
     }
 

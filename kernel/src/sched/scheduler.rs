@@ -2392,6 +2392,12 @@ fn do_switch_inner(
                 entry.tcb.active_on_cpu = Some(cpu as u8);
                 // Re-picked without leaving the core: no save is pending.
                 entry.tcb.switch_out_pending = None;
+                crate::arch::x86_64::tss::replace_local_ioport_ranges(
+                    cpu,
+                    &entry.tcb.allowed_io_ranges,
+                );
+            } else {
+                crate::arch::x86_64::tss::replace_local_ioport_ranges(cpu, &[]);
             }
             return None;
         }
@@ -2454,17 +2460,12 @@ fn do_switch_inner(
                 new_vspace = entry.tcb.vspace_root;
                 new_kernel_stack = entry.tcb.kernel_stack_top;
 
-                crate::arch::x86_64::tss::reset_io_ports();
-                // a-sys-corr (F-SYS-1-5): ranges are Option — a
-                // Some((0, 0)) port-0-only grant is a real grant the
-                // old `end > 0` sentinel guard would have dropped.
-                for &(start, end) in entry.tcb.allowed_io_ranges.iter().flatten() {
-                    if start <= end {
-                        for port in start..=end {
-                            crate::arch::x86_64::tss::enable_io_port(port);
-                        }
-                    }
-                }
+                crate::arch::x86_64::tss::replace_local_ioport_ranges(
+                    cpu,
+                    &entry.tcb.allowed_io_ranges,
+                );
+            } else {
+                crate::arch::x86_64::tss::replace_local_ioport_ranges(cpu, &[]);
             }
         }
 
@@ -3887,6 +3888,25 @@ pub fn current_thread_idx() -> Option<usize> {
         }
         CORE_QUEUES[cpu].lock().current
     })
+}
+
+// No CAP_SPACE, THREADS or CORE_QUEUES hold may enter this local refresh.
+pub(crate) fn refresh_current_ioport_ranges() {
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let cpu = crate::mm::tlb::current_cpu_index();
+        let q = CORE_QUEUES[cpu].lock();
+        if let Some(current_idx) = q.current {
+            let thread = THREADS[current_idx].lock();
+            if let Some(entry) = thread.as_ref() {
+                crate::arch::x86_64::tss::replace_local_ioport_ranges(
+                    cpu,
+                    &entry.tcb.allowed_io_ranges,
+                );
+                return;
+            }
+        }
+        crate::arch::x86_64::tss::replace_local_ioport_ranges(cpu, &[]);
+    });
 }
 
 /// Get the cache color of the current running thread.

@@ -4909,12 +4909,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                     // BEFORE the TSS bitmap makes any port drivable,
                     // so no byte can reach a COM1 wire unmarked.
                     crate::serial::uart_claim_poll();
-                    let current_idx = scheduler::current_thread_idx();
-                    if current_idx == Some(target_idx) {
-                        for port in start..=end {
-                            crate::arch::x86_64::tss::enable_io_port(port);
-                        }
-                    }
+                    scheduler::refresh_current_ioport_ranges();
                     0
                 }
                 Some(Err(err)) => {
@@ -9113,6 +9108,7 @@ pub(crate) fn recompute_ioport_ranges() {
     // ratified CAP_SPACE -> THREADS order.
     drop(space);
     crate::serial::uart_claim_poll();
+    scheduler::refresh_current_ioport_ranges();
 }
 
 /// T6: translate every page of [vaddr, vaddr+len) in `vmm` and prove the

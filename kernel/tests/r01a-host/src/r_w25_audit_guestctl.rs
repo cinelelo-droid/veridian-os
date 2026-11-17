@@ -157,38 +157,37 @@ fn defect_guestctl_1_pending_after_set_emitted_twice() {
 }
 
 #[test]
-fn defect_guestctl_2_ioport_revoke_never_disarms_live_iopb() {
-    // F-GC-2: `recompute_ioport_ranges` (kernel/src/syscall/mod.rs)
-    // rewrites every thread's `allowed_io_ranges` after an IoPort
-    // revoke/destroy/move, but NO path disarms the LIVE TSS IOPB: the
-    // only disarm is `tss::reset_io_ports()` inside the context-switch
-    // rebuild (kernel/src/sched/scheduler.rs), so a revoked grant stays
-    // hardware-enabled on any cpu whose resident victim keeps running
-    // (bounded by preemption quantum; a self-revoking caller keeps its
-    // own ports until it yields). Heal: the sweep (or the revoke door)
-    // re-arms the current cpu's IOPB from the recomputed ranges.
+fn defect_guestctl_2_ioport_revoke_refreshes_local_iopb() {
+    // Local repair only: remote running CPUs remain an open F-GC-2 obligation.
     let m = scope_text(MOD_RS);
     let sched = fs::read_to_string(repo_root().join("kernel/src/sched/scheduler.rs")).unwrap();
-    assert!(m.contains("fn recompute_ioport_ranges()"), "sweep exists");
-    let sweep = region(
-        &m,
-        "fn recompute_ioport_ranges()",
-        "crate::serial::uart_claim_poll();",
+    let sweep = region(&m, "fn recompute_ioport_ranges()", "/// T6: translate");
+    let drop_at = sweep.find("drop(space);").expect("CAP_SPACE release");
+    let poll_at = sweep.find("crate::serial::uart_claim_poll();").expect("UART poll");
+    let refresh_at = sweep
+        .find("scheduler::refresh_current_ioport_ranges();")
+        .expect("local live IOPB refresh");
+    assert!(drop_at < poll_at && poll_at < refresh_at);
+    assert!(sweep.contains("space.cap_usable(&root_cap)"));
+    let refresh = region(
+        &sched,
+        "fn refresh_current_ioport_ranges()",
+        "/// Get the cache color",
     );
-    assert!(
-        sweep.contains("reset_io_ports"),
-        "heal: the recompute sweep disarms/re-arms the live IOPB, not just the TCB tuple"
-    );
-    assert!(
-        sched.contains("crate::arch::x86_64::tss::reset_io_ports();"),
-        "switch-time disarm site pinned"
-    );
+    assert!(refresh.contains("interrupts::without_interrupts(||"));
+    assert!(refresh.contains("let q = CORE_QUEUES[cpu].lock();"));
+    assert!(refresh.contains("let thread = THREADS[current_idx].lock();"));
+    assert!(refresh.contains("&entry.tcb.allowed_io_ranges,"));
+    assert!(refresh.contains("tss::replace_local_ioport_ranges(cpu, &[]);"));
+    let tss = read_anchor("kernel/src/arch/x86_64/tss.rs");
+    let replace = region(&tss, "pub fn replace_ioport_ranges(", "/// Per-core TSS array.");
+    assert!(replace.contains("self.reset_iopb();"));
+    assert!(replace.contains("self.iopb_end = 0xFF;"));
 }
 
 #[test]
 fn defective_sites_verbatim_at_pin() {
-    // The two defective sites exist verbatim at the pin point -- the
-    // defect pins above are armed against their healed forms.
+    // F-GC-1 stays record-only; F-GC-2 pins only the local repair.
     let m = scope_text(MOD_RS);
     assert_eq!(
         m.matches("PENDING_AFTER_SET").count(),
@@ -196,13 +195,13 @@ fn defective_sites_verbatim_at_pin() {
         "F-GC-1 site: the event is still emitted twice"
     );
     let sched = fs::read_to_string(repo_root().join("kernel/src/sched/scheduler.rs")).unwrap();
-    assert_eq!(
-        sched
-            .matches("crate::arch::x86_64::tss::reset_io_ports();")
-            .count(),
-        1,
-        "F-GC-2 site: the only IOPB disarm still lives in the switch path"
-    );
+    let switch = region(&sched, "fn do_switch_inner(", "/// F-SCHED-2");
+    let repick = region(switch, "if old_idx == new_idx", "let mut force_tlb_flush");
+    assert!(repick.contains("tss::replace_local_ioport_ranges("));
+    assert!(repick.contains("&entry.tcb.allowed_io_ranges,"));
+    let real_switch = region(switch, "let mut force_tlb_flush", "q.current = Some(new_idx);");
+    assert!(real_switch.contains("tss::replace_local_ioport_ranges("));
+    assert!(real_switch.contains("&entry.tcb.allowed_io_ranges,"));
 }
 
 #[test]

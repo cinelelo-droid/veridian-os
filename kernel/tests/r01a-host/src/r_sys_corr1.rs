@@ -176,8 +176,14 @@ mod tests {
         assert!(tcb.contains("puballowed_io_ranges:[Option<(u16,u16)>;MAX_IO_RANGES]"));
         assert!(tcb.contains("allowed_io_ranges:[None;MAX_IO_RANGES],"));
         let sched = flat(&read_anchor(SCHED));
-        assert!(sched.contains("entry.tcb.allowed_io_ranges.iter().flatten()"));
-        assert!(!sched.contains("ifstart<=end&&end>0"));
+        assert!(sched.contains(
+            "tss::replace_local_ioport_ranges(cpu,&entry.tcb.allowed_io_ranges,);"
+        ));
+        let tss = flat(&read_anchor("kernel/src/arch/x86_64/tss.rs"));
+        assert!(tss.contains("CORE_TSS[cpu].replace_ioport_ranges(ranges);"));
+        assert!(tss.contains("for&(start,end)inranges.iter().flatten()"));
+        assert!(tss.contains("ifstart<=end{forportinstart..=end{self.enable_port(port);"));
+        assert!(!tss.contains("ifstart<=end&&end>0"));
         let space = flat(&read_anchor(SPACE));
         assert!(space.contains(
             "letmutranges=[None;crate::sched::tcb::MAX_IO_RANGES];" /* Re-aim (a-class-corr) */

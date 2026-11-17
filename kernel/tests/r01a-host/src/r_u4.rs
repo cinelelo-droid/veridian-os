@@ -36,6 +36,81 @@
 //!     verbatim gate tails. The kernel/src recount is measured
 //!     (246/148,480/571/135).
 
+// Snapshot-based refresh could reinstall revoked permissions.
+#[cfg(test)]
+pub(crate) fn assert_current_ioport_refresh() {
+    use crate::source_pins::read_anchor;
+
+    fn function(src: &str, sig: &str) -> String {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
+        let tail = &src[start..];
+        // Column-zero close accepts both LF and CRLF without widening the body.
+        let end = tail.find("\n}").expect("function close missing") + 2;
+        tail[..end]
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .flat_map(str::chars)
+            .filter(|c| !c.is_whitespace())
+            .collect()
+    }
+
+    let sched = read_anchor("kernel/src/sched/scheduler.rs");
+    assert_eq!(
+        function(&sched, "pub(crate) fn refresh_current_ioport_ranges()"),
+        concat!(
+            "pub(crate)fnrefresh_current_ioport_ranges(){",
+            "crate::arch::x86_64::interrupts::without_interrupts(||{",
+            "letcpu=crate::mm::tlb::current_cpu_index();",
+            "letq=CORE_QUEUES[cpu].lock();",
+            "ifletSome(current_idx)=q.current{",
+            "letthread=THREADS[current_idx].lock();",
+            "ifletSome(entry)=thread.as_ref(){",
+            "crate::arch::x86_64::tss::replace_local_ioport_ranges(cpu,&entry.tcb.allowed_io_ranges,);",
+            "return;}}",
+            "crate::arch::x86_64::tss::replace_local_ioport_ranges(cpu,&[]);",
+            "});}"
+        ),
+        "refresh must install under IRQ/CORE/THREADS protection, deny absent entries, and never silently skip an invalid CPU"
+    );
+    let tss = read_anchor("kernel/src/arch/x86_64/tss.rs");
+    assert_eq!(
+        function(&tss, "pub(crate) fn replace_local_ioport_ranges("),
+        concat!(
+            "pub(crate)fnreplace_local_ioport_ranges(cpu:usize,ranges:&[Option<(u16,u16)>]){",
+            "unsafe{CORE_TSS[cpu].replace_ioport_ranges(ranges);}}"
+        ),
+        "local TSS leaf must use the explicit CPU without topology/lock acquisition or a silent fallback"
+    );
+}
+
+// Reusing request ranges after releasing grant locks can restore revoked ports.
+#[cfg(test)]
+pub(crate) fn assert_ioport_enable_refresh(arm: &str) {
+    let code: String = arm
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .flat_map(str::chars)
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    assert!(
+        code.contains(concat!(
+            "grant_io_range(tcb,start,end)});drop(space);",
+            "matchresult{Some(Ok(()))=>{crate::serial::uart_claim_poll();",
+            "scheduler::refresh_current_ioport_ranges();0}"
+        )),
+        "ENABLE must close THREADS, drop CAP_SPACE, then poll and refresh only on success"
+    );
+    assert_eq!(
+        code.matches("scheduler::refresh_current_ioport_ranges();").count(),
+        1
+    );
+    assert!(
+        !code.contains("enable_io_port("),
+        "ENABLE must not apply the request snapshot"
+    );
+    assert_current_ioport_refresh();
+}
+
 #[cfg(test)]
 mod tests {
     use crate::source_pins::{read_anchor, repo_root};
@@ -301,11 +376,13 @@ mod tests {
             "SYS_IOPORT_ENABLE arm lost its poll"
         );
         let poll_at = arm.find(CALL).expect("poll lost");
-        let tss_at = arm.find("enable_io_port").expect("tss enable lost");
+        let tss_at = arm.find("scheduler::refresh_current_ioport_ranges();")
+            .expect("local TSS refresh lost");
         assert!(
             poll_at < tss_at,
-            "the claim mark must precede the TSS bitmap enable"
+            "the claim mark must precede the current thread's TSS refresh"
         );
+        super::assert_ioport_enable_refresh(arm);
         // The poll runs post-hold: CAP_SPACE dropped before it.
         let drop_at = arm.find("drop(space)").expect("space drop lost");
         assert!(
@@ -327,6 +404,9 @@ mod tests {
             rec_drop < rec_poll,
             "the sweep's poll must run after CAP_SPACE is released"
         );
+        assert!(flat(rec).ends_with(
+            "drop(space);crate::serial::uart_claim_poll();scheduler::refresh_current_ioport_ranges();"
+        ), "the sweep must finish with post-hold poll then current-thread TSS refresh");
         // Mechanical invariant: every writer of a live thread's
         // `allowed_io_ranges` reaches a poll within WINDOW bytes.
         // `enclosing` is the text from the site's enclosing fn decl

@@ -254,9 +254,25 @@ mod tests {
         assert!(tcb.contains("puballowed_io_ranges:[Option<(u16,u16)>;MAX_IO_RANGES]"));
         assert!(tcb.contains("allowed_io_ranges:[None;MAX_IO_RANGES],"));
         let sched = flat(&read_anchor(SCHED));
-        assert!(sched.contains("entry.tcb.allowed_io_ranges.iter().flatten()"));
+        assert!(sched.contains(
+            "tss::replace_local_ioport_ranges(cpu,&entry.tcb.allowed_io_ranges,);"
+        ));
+        crate::r_u4::assert_current_ioport_refresh();
+        let tss = read_anchor("kernel/src/arch/x86_64/tss.rs");
+        let replace = tss
+            .split_once("pub fn replace_ioport_ranges(")
+            .expect("TSS rebuild missing")
+            .1;
+        let replace = flat(
+            replace.split_once("\n    }").expect("TSS rebuild end missing").0,
+        );
+        assert!(replace.contains("ranges:&[Option<(u16,u16)>]"));
+        assert!(replace.contains("self.reset_iopb();self.iopb_end=0xFF;"));
+        assert!(replace.contains(
+            "for&(start,end)inranges.iter().flatten(){ifstart<=end{forportinstart..=end{self.enable_port(port);}"
+        ));
         assert!(
-            !sched.contains("ifstart<=end&&end>0"),
+            !replace.contains("end>0") && !sched.contains("ifstart<=end&&end>0"),
             "the (0,0)-sentinel `end > 0` guard resurfaced in the rebuild"
         );
         let space = flat(&read_anchor(SPACE));

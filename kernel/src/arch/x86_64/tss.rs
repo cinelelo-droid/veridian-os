@@ -73,6 +73,18 @@ impl TaskStateSegment {
     pub fn reset_iopb(&mut self) {
         self.iopb = [0xFF; 8192];
     }
+
+    pub fn replace_ioport_ranges(&mut self, ranges: &[Option<(u16, u16)>]) {
+        self.reset_iopb();
+        self.iopb_end = 0xFF;
+        for &(start, end) in ranges.iter().flatten() {
+            if start <= end {
+                for port in start..=end {
+                    self.enable_port(port);
+                }
+            }
+        }
+    }
 }
 
 /// Per-core TSS array.
@@ -116,6 +128,13 @@ pub fn init_core(cpu_id: usize) {
 pub fn tss_ptr_core(cpu_id: usize) -> *const TaskStateSegment {
     // SAFETY: `CORE_TSS` indexes the per-CPU static table; bounds on this path keep the index in range.
     unsafe { &CORE_TSS[cpu_id.min(3)] as *const TaskStateSegment }
+}
+
+// Callers pass their local CPU with IRQs masked, avoiding topology locks under THREADS.
+pub(crate) fn replace_local_ioport_ranges(cpu: usize, ranges: &[Option<(u16, u16)>]) {
+    unsafe {
+        CORE_TSS[cpu].replace_ioport_ranges(ranges);
+    }
 }
 
 /// Enable a specific I/O port on the current core.

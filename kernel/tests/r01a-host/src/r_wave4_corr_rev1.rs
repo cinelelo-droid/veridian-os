@@ -61,13 +61,6 @@ mod tests {
         src.chars().filter(|c| !c.is_whitespace()).collect()
     }
 
-    /// Extract a function body by its signature head (anchor +
-    /// brace-matched slice, generous bound).
-    fn fn_window(src: &str, head: &str, len: usize) -> String {
-        let i = src.find(head).unwrap_or_else(|| panic!("{head} lost"));
-        src[i..(i + len).min(src.len())].to_string()
-    }
-
     /// The report exists with the verdict, tally, and the finding id.
     #[test]
     fn report_shape() {
@@ -119,21 +112,31 @@ mod tests {
         );
         // The ENABLE arm now re-derives the claim post-hold, before
         // the TSS bitmap makes the granted ports drivable.
-        let arm = fn_window(&modrs, "SYS_IOPORT_ENABLE =>", 6_000);
+        let arm = modrs.split_once("SYS_IOPORT_ENABLE =>").expect("arm lost").1;
+        let arm = arm
+            .split_once("SYS_INTERRUPT_BIND =>")
+            .expect("next arm lost")
+            .0;
+        let drop_at = arm.find("drop(space)").expect("space drop lost");
+        let poll_at = arm.find(CALL).expect("poll lost");
+        let refresh_at = arm.find("scheduler::refresh_current_ioport_ranges();")
+            .expect("TSS refresh lost");
         assert!(
-            arm.contains("uart_claim_poll")
-                && arm.contains("drop(space)")
-                && arm.find("uart_claim_poll").expect("poll lost")
-                    < arm.find("enable_io_port").expect("tss lost"),
+            drop_at < poll_at && poll_at < refresh_at,
             "W4CR-1 closed: SYS_IOPORT_ENABLE arm must mark the claim post-hold before ports are drivable"
         );
-        // The revoke sweep re-polls once at its post-hold exit — the
-        // single chokepoint every mutation door funnels through.
-        let sweep = fn_window(&modrs, "pub(crate) fn recompute_ioport_ranges()", 3_000);
+        crate::r_u4::assert_ioport_enable_refresh(arm);
+        // Recompute must publish UART ownership before installing the current table.
+        let sweep = modrs.split_once("pub(crate) fn recompute_ioport_ranges()")
+            .expect("sweep lost").1;
+        let sweep = sweep.split_once("\n}").expect("sweep end lost").0;
         assert!(
-            sweep.contains("allowed_io_ranges") && sweep.contains("uart_claim_poll"),
-            "W4CR-1 closed: recompute_ioport_ranges lost its post-hold poll"
+            sweep.contains("allowed_io_ranges") && flat(sweep).ends_with(
+                "drop(space);crate::serial::uart_claim_poll();scheduler::refresh_current_ioport_ranges();"
+            ),
+            "W4CR-1 closed: recompute_ioport_ranges lost its post-hold poll/refresh tail"
         );
+        assert_eq!(sweep.matches(CALL).count(), 1, "sweep must poll exactly once");
         // The intersection predicate + tid-carrying poll body are
         // still the live shapes (the mechanism is right; only the
         // enforcement is gone).
