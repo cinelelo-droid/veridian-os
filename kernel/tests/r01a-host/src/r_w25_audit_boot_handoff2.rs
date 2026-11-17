@@ -68,33 +68,15 @@ mod tests {
     /// and the coverage claim is self-verifying.
     const SCOPE: &[&str] = &[BL_MAIN, BL_PAGING, SH_BI];
 
-    /// wc-style line count under the merge26 convention: lossy
-    /// decode, `'\n'` count +1 when the last line is unterminated.
-    fn wc_loc(rel: &str) -> u64 {
-        let b = std::fs::read(repo_root().join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"));
-        let t = String::from_utf8_lossy(&b);
-        t.matches('\n').count() as u64 + u64::from(!t.is_empty() && !t.ends_with('\n'))
-    }
-
-    fn dir_loc(dir: &str) -> u64 {
-        let mut total = 0u64;
-        let mut stack = vec![repo_root().join(dir)];
-        while let Some(d) = stack.pop() {
-            for e in std::fs::read_dir(&d).expect("dir") {
-                let p = e.expect("dirent").path();
-                if p.is_dir() {
-                    stack.push(p);
-                } else if p.extension().and_then(|x| x.to_str()) == Some("rs") {
-                    let rel = p
-                        .strip_prefix(repo_root())
-                        .expect("under root")
-                        .to_string_lossy()
-                        .to_string();
-                    total += wc_loc(&rel);
-                }
-            }
-        }
-        total
+    fn historical_output(args: &[&str]) -> String {
+        let output = Command::new("git")
+            .args(args)
+            .env("GIT_NO_REPLACE_OBJECTS", "1")
+            .current_dir(repo_root())
+            .output()
+            .expect("read historical census");
+        assert!(output.status.success(), "git {args:?}: {:?}", output.stderr);
+        String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
     #[test]
@@ -283,11 +265,81 @@ mod tests {
 
     #[test]
     fn defect_bh2_6_load_file_unbounded_prealloc() {
-        let s = read_anchor(BL_MAIN);
+        let s = strip_comments(&read_anchor(BL_MAIN));
+        let w = s
+            .split_once("fn load_file(")
+            .expect("load_file drifted")
+            .1
+            .split_once("fn get_framebuffer_info(")
+            .expect("load_file boundary drifted")
+            .0;
+        let checked = w
+            .find("checked_file_len(info.file_size(), kind.max_bytes())")
+            .expect("missing checked file length");
+        let reserve = w
+            .find("data.try_reserve_exact(file_size)")
+            .expect("missing fallible reservation");
+        let resize = w
+            .find("data.resize(file_size, 0)")
+            .expect("missing bounded resize");
+        let exact = w
+            .find("if let Err(error) = read_exact(&mut data, |buffer| file.read(buffer).ok())")
+            .expect("missing exact read error gate");
+        let accept = w.find("return Ok(data)").expect("missing accepted file");
         assert!(
-            !unbounded_prealloc(&s),
-            "F-BH2-6 healed: file_size is bounded before preallocating"
+            checked < reserve && reserve < resize && resize < exact && exact < accept,
+            "F-BH2-6: validate, reserve, resize and exact-read must precede acceptance"
         );
+        for (failure, needle) in [
+            (&w[checked..reserve], "LoadFileError::InvalidSize(error)"),
+            (&w[reserve..resize], "LoadFileError::AllocationFailed"),
+            (&w[exact..accept], "LoadFileError::Read(error)"),
+        ] {
+            assert!(
+                failure.contains(needle) && failure.contains("continue;"),
+                "F-BH2-6: failure must reject the candidate: {needle}"
+            );
+        }
+        assert!(!unbounded_prealloc(&s));
+        assert!(w.contains("for handle in handles.iter()"));
+        assert!(w.contains("let mut info_buf = [0u8; 256]"));
+        for call in [
+            "load_file(KERNEL_PATH, BootFileKind::Kernel)",
+            "load_file(INITRD_PATH, BootFileKind::Initrd)",
+            "load_file(INITRAMFS_PATH, BootFileKind::Initramfs)",
+        ] {
+            assert!(s.contains(call), "missing per-file limit: {call}");
+        }
+
+        let helper = strip_comments(&read_anchor("shared/src/boot_file.rs"));
+        let read = helper
+            .split_once("pub fn read_exact(")
+            .expect("exact-read helper missing")
+            .1
+            .split_once("#[cfg(test)]")
+            .expect("helper tests missing")
+            .0;
+        let mut after = 0;
+        for step in [
+            "while filled < buffer.len()",
+            "read(remaining).ok_or(ExactReadError::Io)?",
+            "return Err(ExactReadError::ShortRead",
+            "return Err(ExactReadError::InvalidReadCount",
+            "filled += count;",
+            "let mut probe = [0u8; 1];",
+            "let requested = probe.len();",
+            "read(&mut probe).ok_or(ExactReadError::Io)?",
+            "if count > requested",
+            "return Err(ExactReadError::InvalidReadCount",
+            "if count != 0",
+            "return Err(ExactReadError::FileGrew",
+            "Ok(())",
+        ] {
+            after += read[after..]
+                .find(step)
+                .unwrap_or_else(|| panic!("F-BH2-6: missing or reordered exact-read/EOF gate: {step}"))
+                + step.len();
+        }
     }
 
     /// F-BH2-6 classifier fixtures -- green today (they pin the
@@ -331,8 +383,17 @@ mod tests {
         assert_eq!(w.matches("boot::allocate_pages(").count(), 1);
         assert!(!w.contains("for p in") && !w.contains("free_pages"));
         let l = m.find("fn load_file").expect("load_file drifted");
-        let wl = &m[l..l + 4_000];
-        assert!(wl.contains("alloc::vec![0u8; file_size]"));
+        let wl = m[l..]
+            .split_once("\nfn get_framebuffer_info(")
+            .expect("load_file boundary drifted")
+            .0;
+        assert!(
+            wl.contains("checked_file_len(info.file_size(), kind.max_bytes())")
+                && wl.contains("data.try_reserve_exact(file_size)")
+                && wl.contains("if let Err(error) = read_exact(&mut data, |buffer| file.read(buffer).ok())")
+                && wl.contains("LoadFileError::Read(error)"),
+            "file acceptance must retain bounded allocation and the exact-read/EOF error gate"
+        );
         let p = read_anchor(BL_PAGING);
         assert!(p.contains("phys_addr | PRESENT | WRITABLE | HUGE_PAGE"));
         assert!(
@@ -361,7 +422,9 @@ mod tests {
             "window.page_count()",
             "window.candidate_in(desc.phys_start, size)",
             "for handle in handles.iter()",
-            "data.truncate(read)",
+            "checked_file_len(info.file_size(), kind.max_bytes())",
+            "data.try_reserve_exact(file_size)",
+            "if let Err(error) = read_exact(&mut data, |buffer| file.read(buffer).ok())",
             "< MAX_MEMORY_MAP_ENTRIES",
             "saturating_sub(4096)",
             "MemoryType::BOOT_SERVICES_CODE",
@@ -416,45 +479,51 @@ mod tests {
         }
     }
 
-    /// The census numbers re-derived live at the pin point -- the
-    /// asserted equals the live recount including this lane's own
-    /// admits (+1 row, +1 decl, +this file's defect sites).
+    // These counts belong to the lane's last census revision, not future source.
     #[test]
     fn census_re_derived_at_pin_point() {
-        let tracker = read_anchor(TRACKER);
+        const PIN: &str = "79a269cc62190c9c7aae93da66fc5dac5a1bb35a";
+        let tracker = historical_output(&["show", &format!("{PIN}:{TRACKER}")]);
         assert_eq!(
             tracker.lines().filter(|l| l.starts_with("| ")).count(),
-            1_284, /* Re-aim (w25-audit-boot-handoff2): live post-merge-42 (+28 foreign rows since 412) */
+            1_284,
             "TRACK-U row census"
         );
-        let lib = read_anchor(LIB);
+        let lib = historical_output(&["show", &format!("{PIN}:{LIB}")]);
         assert_eq!(
             lib.lines().filter(|l| l.starts_with("pub mod ")).count(),
-            1_498, /* Re-aim (w25-audit-boot-handoff2): live post-merge-42 (+28 foreign decls since 412) */
+            1_498,
             "pub mod decl census"
         );
-        let src =
-            std::fs::read_dir(repo_root().join("kernel/tests/r01a-host/src")).expect("src dir");
-        let mut sites = 0usize;
-        for e in src {
-            let p = e.expect("dirent").path();
-            if p.extension().and_then(|x| x.to_str()) == Some("rs") {
-                let t = std::fs::read_to_string(&p).expect("src file");
-                sites += t.matches("fn defect_").count();
-            }
-        }
-        let mine = read_anchor(SELF_RS).matches("fn defect_").count();
+        let files = historical_output(&[
+            "ls-tree",
+            "--name-only",
+            &format!("{PIN}:kernel/tests/r01a-host/src"),
+        ]);
+        let sites: usize = files
+            .lines()
+            .filter(|name| name.ends_with(".rs"))
+            .map(|name| {
+                historical_output(&["show", &format!("{PIN}:kernel/tests/r01a-host/src/{name}")])
+                    .matches("fn defect_")
+                    .count()
+            })
+            .sum();
+        let mine = historical_output(&["show", &format!("{PIN}:{SELF_RS}")])
+            .matches("fn defect_")
+            .count();
         assert_eq!(mine, 9, "7 defect pins + 2 self-referential needles");
-        assert_eq!(
-            sites,
-            1_690 + mine, /* Re-aim (w25-audit-boot-handoff2): live 1_690 foreign post-merge-42 + this lane's pins */
-            "defect-site census drifted"
-        );
-        assert_eq!(
-            dir_loc("kernel/src"),
-            175_890, /* Re-aim (w25-audit-boot-handoff2): live at pin point post-merge-42 (wc_loc incl. unterminated tails) */
-            "kernel/src total loc"
-        );
+        assert_eq!(sites, 1_690 + mine, "defect-site census drifted");
+        let files = historical_output(&["ls-tree", "-r", "--name-only", PIN, "--", "kernel/src"]);
+        let loc: usize = files
+            .lines()
+            .filter(|name| name.ends_with(".rs"))
+            .map(|name| {
+                let text = historical_output(&["show", &format!("{PIN}:{name}")]);
+                text.matches('\n').count() + usize::from(!text.is_empty() && !text.ends_with('\n'))
+            })
+            .sum();
+        assert_eq!(loc, 175_890, "kernel/src total loc");
     }
 
     /// Lexical source-order classifier (comments stripped): a

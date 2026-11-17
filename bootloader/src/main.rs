@@ -16,6 +16,9 @@ use uefi::proto::media::file::{File, FileAttribute, FileInfo, FileMode};
 use uefi::proto::media::fs::SimpleFileSystem;
 use uefi::table::cfg;
 use uefi::{CStr16, Identify};
+use veridian_shared::boot_file::{
+    BootFileKind, BufferError, ExactReadError, checked_file_len, read_exact,
+};
 use veridian_shared::boot_info::*;
 use veridian_shared::kernel_window::KernelWindow;
 
@@ -136,7 +139,17 @@ fn main() -> Status {
 
     // 🚀 Step 2.5: Load Initrd 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀
     log::info!("[BOOT] Loading initrd...");
-    let initrd_data = load_file(INITRD_PATH);
+    let initrd_data = match load_file(INITRD_PATH, BootFileKind::Initrd) {
+        Ok(data) => Some(data),
+        Err(LoadFileError::NotFound) => {
+            log::warn!("[BOOT] No initrd found!");
+            None
+        }
+        Err(error) => {
+            log::warn!("[BOOT] Initrd rejected: {:?}", error);
+            None
+        }
+    };
     let (initrd_phys, initrd_size) = if let Some(data) = &initrd_data {
         let size = data.len() as u64;
         let pages = (size as usize + 4095) / 4096;
@@ -154,13 +167,22 @@ fn main() -> Status {
         PendingReservedSink::push(phys, phys + pages as u64 * 4096);
         (Some(phys), Some(size))
     } else {
-        log::warn!("[BOOT] No initrd found!");
         (None, None)
     };
 
     // 🚀 Step 2.6: Load Initramfs 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀
     log::info!("[BOOT] Loading initramfs...");
-    let initramfs_data = load_file(INITRAMFS_PATH);
+    let initramfs_data = match load_file(INITRAMFS_PATH, BootFileKind::Initramfs) {
+        Ok(data) => Some(data),
+        Err(LoadFileError::NotFound) => {
+            log::warn!("[BOOT] No initramfs found!");
+            None
+        }
+        Err(error) => {
+            log::warn!("[BOOT] Initramfs rejected: {:?}", error);
+            None
+        }
+    };
     let (initramfs_phys, initramfs_size) = if let Some(data) = &initramfs_data {
         let size = data.len() as u64;
         let pages = (size as usize + 4095) / 4096;
@@ -182,7 +204,6 @@ fn main() -> Status {
         PendingReservedSink::push(phys, phys + pages as u64 * 4096);
         (Some(phys), Some(size))
     } else {
-        log::warn!("[BOOT] No initramfs found!");
         (None, None)
     };
 
@@ -414,47 +435,77 @@ fn claim_kernel_window(window: KernelWindow) -> Option<u64> {
 
 /// Load the kernel binary from the EFI filesystem.
 fn load_kernel_file() -> Vec<u8> {
-    load_file(KERNEL_PATH).expect("[BOOT] Failed to load kernel file")
+    load_file(KERNEL_PATH, BootFileKind::Kernel)
+        .unwrap_or_else(|error| panic!("[BOOT] Kernel file rejected: {:?}", error))
 }
 
-/// Load a file from the EFI filesystem — iterate EVERY SFS handle for
-/// the path (F-BOOT-1-9: the first handle is not necessarily the ESP we
-/// booted from) and honor `read`'s actual byte count (F-BOOT-1-8: a
-/// short read truncates instead of leaving a synthetic zero tail).
-fn load_file(path: &CStr16) -> Option<Vec<u8>> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LoadFileError {
+    FilesystemUnavailable,
+    NotFound,
+    OpenFailed(Status),
+    NotRegularFile,
+    MetadataUnavailable,
+    InvalidSize(BufferError),
+    AllocationFailed,
+    Read(ExactReadError),
+}
+
+// The first firmware filesystem handle need not name the boot ESP.
+fn load_file(path: &CStr16, kind: BootFileKind) -> Result<Vec<u8>, LoadFileError> {
     let handles = boot::locate_handle_buffer(SearchType::ByProtocol(&SimpleFileSystem::GUID))
-        .expect("[BOOT] No filesystem found");
+        .map_err(|_| LoadFileError::FilesystemUnavailable)?;
+    let mut candidate_error = None;
 
     for handle in handles.iter() {
         let Ok(mut sfs) = boot::open_protocol_exclusive::<SimpleFileSystem>(*handle) else {
+            candidate_error = Some(LoadFileError::FilesystemUnavailable);
             continue;
         };
         let Ok(mut root) = sfs.open_volume() else {
+            candidate_error = Some(LoadFileError::FilesystemUnavailable);
             continue;
         };
-        let Ok(file_handle) = root.open(path, FileMode::Read, FileAttribute::empty()) else {
-            continue;
+        let file_handle = match root.open(path, FileMode::Read, FileAttribute::empty()) {
+            Ok(file) => file,
+            Err(error) => {
+                if error.status() != Status::NOT_FOUND {
+                    candidate_error = Some(LoadFileError::OpenFailed(error.status()));
+                }
+                continue;
+            }
         };
         let Some(mut file) = file_handle.into_regular_file() else {
+            candidate_error = Some(LoadFileError::NotRegularFile);
             continue;
         };
         let mut info_buf = [0u8; 256];
         let Ok(info) = file.get_info::<FileInfo>(&mut info_buf) else {
+            candidate_error = Some(LoadFileError::MetadataUnavailable);
             continue;
         };
-        let file_size = info.file_size() as usize;
+        let file_size = match checked_file_len(info.file_size(), kind.max_bytes()) {
+            Ok(size) => size,
+            Err(error) => {
+                candidate_error = Some(LoadFileError::InvalidSize(error));
+                continue;
+            }
+        };
 
-        let mut data = alloc::vec![0u8; file_size];
-        let Ok(read) = file.read(&mut data) else {
+        let mut data = Vec::new();
+        if data.try_reserve_exact(file_size).is_err() {
+            candidate_error = Some(LoadFileError::AllocationFailed);
             continue;
-        };
-        if read < file_size {
-            log::warn!("[BOOT] short read: {} of {} bytes", read, file_size);
         }
-        data.truncate(read);
-        return Some(data);
+        data.resize(file_size, 0);
+        if let Err(error) = read_exact(&mut data, |buffer| file.read(buffer).ok()) {
+            log::warn!("[BOOT] {:?} read rejected: {:?}", kind, error);
+            candidate_error = Some(LoadFileError::Read(error));
+            continue;
+        }
+        return Ok(data);
     }
-    None
+    Err(candidate_error.unwrap_or(LoadFileError::NotFound))
 }
 
 /// Get framebuffer information from GOP.
