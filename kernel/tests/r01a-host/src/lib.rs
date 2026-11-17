@@ -2749,13 +2749,15 @@ mod tests {
                 Capability::new(CapType::CNode, CapRights::READ, destination),
             )
             .expect("read-only destination CNode cap");
+        let stale_destination = space.test_create_cnode(5).expect("temporary destination CNode");
         space
             .test_insert_cap(
                 root,
                 6,
-                Capability::new(CapType::CNode, CapRights::WRITE, 0),
+                Capability::new(CapType::CNode, CapRights::WRITE, stale_destination),
             )
-            .expect("dangling destination CNode cap");
+            .expect("live destination CNode cap");
+        space.test_free_cnode(stale_destination);
         space
             .test_insert_cap(
                 root,
