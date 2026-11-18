@@ -93,6 +93,20 @@ gates host e builds registados em
 [BASE-01 / SEC-01 — BootInfo](docs/validation/2026-11-05-bootinfo.md).
 Âmbito limitado a `F-BH2-7`; não certifica a integração de userland da Wave 1.
 
+**Sessão de integração (18/11/2026):** a baseline `solo-integration` integrou
+a stack de boot do ramo `hoplite/lepreon-d295756e` e o scan de grants do init:
+F-BH2-7 via PR #901 (rebase, commits 70363cf/8590459), F-BH2-1/2/4 via
+PR #902 (rebase, commits 27e522a/d5e60fe), F-BH2-6 via port direto do
+PR #903 (commit 6416d921, delta fiel do head 6fbecd65) e o scan de grants
+via PR #905 (squash, commit 73cbc1e1). O estado de mergeabilidade do GitHub
+para o PR #903 permaneceu bloqueado após os merges rebase; o port direto
+preservou o conteúdo verificado byte a byte. Os gates destes PRs foram
+documentados pelos autores nos respetivos registos de validação e **não
+foram re-executados** no ambiente do orquestrador (sem toolchain Rust/QEMU);
+re-executar os gates no checkout antes de declarar a baseline certificada.
+RUN-01, SEC-01 (F-GC-2, F-IRQ-11), F-BH2-5 e as observações de timeout
+debug/registry do smoke continuam abertos.
+
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
 **Estado:** aberto na fonte. No ledger Wave 1 consultado, tratar:
@@ -234,7 +248,8 @@ backend, perfil e limites que realmente demonstra.
 Release/TCG com multiprocess ativo e 512 MiB (2/2). O timeout debug e o erro
 de disponibilidade do registry continuam abertos; não é fecho do RUN-01
 Wave nem certificação de SMP/IA completa. Ver
-[gates e classificação](docs/validation/2026-11-05-grant-scan.md).
+[gates e classificação](docs/validation/2026-11-05-grant-scan.md). Integrado em
+`solo-integration` via PR #905 (squash `73cbc1e1`, 18/11/2026).
 
 ## 5. HW-01 / LDD-01 / AI-01 — Validação e evolução condicionadas
 
