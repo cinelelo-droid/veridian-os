@@ -545,6 +545,7 @@ CHAIN_U=(
     "[BR] refusal pre-session code=3"
     "[BR] bound vfs=1 tmpfs=1"
     "[BR] fill wrote=4096"
+    "[BR] create-full no-mutation=1 recovered=1"
     "[BR] refusal len0 code=1"
     "[BR] refusal bad-handle code=6"
     "[BR] samefd chunked=64 bulk=448 verified=1"

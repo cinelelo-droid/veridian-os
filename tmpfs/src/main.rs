@@ -463,6 +463,11 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 err_marker(op, "malformed");
                 return d3_vfs_err(D3_VFS_ERR_MALFORMED);
             }
+            // Dispatch is serialized and TFDS/session fd tables are paired.
+            if unsafe { &*(&raw const TFDS) }[idx].iter().all(Option::is_some) {
+                err_marker(op, "too-many-fds");
+                return d3_vfs_err(D3_VFS_ERR_TOO_MANY_FDS);
+            }
             let files = unsafe { &mut *(&raw mut FILES) };
             let f = match file_index(&name[..nlen]) {
                 // Existing name → truncate in place (the amendment's

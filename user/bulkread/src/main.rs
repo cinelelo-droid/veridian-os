@@ -51,10 +51,12 @@ use userland_rt::{
     print_dec, print_hex, pull_bounded, vfs_read_bulk, PullDrain, PullWord,
 };
 use veridian_shared::d3_contract::{
-    d3_vfs_err_code, d3_vfs_err_reply, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK,
-    D3_OP_CLOSE, D3_OP_ERR, D3_OP_HELLO, D3_OP_NEXT, D3_VFS_CLOSE,
-    D3_VFS_CREATE, D3_VFS_HELLO, D3_VFS_OPEN,
-    D3_VFS_READ, D3_VFS_READ_BULK, D3_VFS_SEEK, D3_VFS_SEEK_SET, D3_VFS_WRITE,
+    d3_vfs_err, d3_vfs_err_code, d3_vfs_err_reply, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK,
+    D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_NEXT, D3_VFS_ATTR, D3_VFS_CLOSE,
+    D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NOT_FOUND,
+    D3_VFS_ERR_TOO_MANY_FDS, D3_VFS_HELLO, D3_VFS_MAX_FDS, D3_VFS_OPEN,
+    D3_VFS_READ, D3_VFS_READ_BULK, D3_VFS_SEEK, D3_VFS_SEEK_CUR, D3_VFS_SEEK_SET,
+    D3_VFS_STAT, D3_VFS_TYPE_FILE, D3_VFS_WRITE,
 };
 use veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT;
 
@@ -277,6 +279,83 @@ fn fill_big(ep: u64) -> u64 {
     wrote
 }
 
+// Keep the caller's fd at offset zero for the remaining bulk-read checks.
+fn create_full_probe(ep: u64, fd: u64) -> bool {
+    let named = |op, name: &str| {
+        let nw = name_words(name);
+        call_words(ep, &[op, nw[0], nw[1], nw[2], nw[3], 0, 0, 0])
+    };
+    let stat_ok = || {
+        if named(D3_VFS_STAT, "br_big.tmp") != D3_OP_CHUNK {
+            return false;
+        }
+        let len = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+        let kind = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+        let end = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+        len == D3_BULK_MAX as u64 && kind == D3_VFS_TYPE_FILE && end == D3_OP_DONE
+    };
+    let absent = d3_vfs_err(D3_VFS_ERR_NOT_FOUND);
+    // Spawned clients may query ATTR but cannot grant EXEC.
+    let attrs = named(D3_VFS_ATTR, "br_big.tmp");
+    if attrs != D3_OP_ACK || !stat_ok() || named(D3_VFS_STAT, "br_fd.tmp") != absent {
+        return false;
+    }
+
+    let mut extra = [u64::MAX; D3_VFS_MAX_FDS - 1];
+    let mut full = true;
+    for slot in &mut extra {
+        match open(ep, "br_big.tmp") {
+            Ok(h) => *slot = h,
+            Err(_) => full = false,
+        }
+    }
+    let mut ok = full;
+    if full {
+        let refusal = Err(d3_vfs_err(D3_VFS_ERR_TOO_MANY_FDS));
+        // Name validation still wins over capacity, including empty names.
+        ok &= create(ep, "") == Err(d3_vfs_err(D3_VFS_ERR_MALFORMED));
+        ok &= create(ep, "br_big.tmp\0x") == Err(d3_vfs_err(D3_VFS_ERR_MALFORMED));
+        ok &= create(ep, "br_big.tmp") == refusal;
+        ok &= create(ep, "br_fd.tmp") == refusal;
+        ok &= stat_ok();
+        ok &= named(D3_VFS_ATTR, "br_big.tmp") == attrs;
+        let still_absent = named(D3_VFS_STAT, "br_fd.tmp") == absent;
+        ok &= still_absent;
+        // Read through a spare fd: the original cursor must stay at zero.
+        if call_words(
+            ep,
+            &[D3_VFS_READ_BULK, extra[0], D3_BULK_MAX as u64, 0, 0, 0, 0, 0],
+        ) == D3_OP_CHUNK
+        {
+            let (words, bad) = pull_verify(ep, 0);
+            ok &= words == FILE_WORDS && bad == 0;
+        } else {
+            ok = false;
+        }
+        ok &= call_words(ep, &[D3_VFS_SEEK, fd, D3_VFS_SEEK_CUR, 0, 0, 0, 0, 0])
+            == D3_OP_ACK;
+        if !still_absent {
+            // Clean a leaked name on a broken server, never a pre-existing file.
+            let _ = named(D3_VFS_DELETE, "br_fd.tmp");
+        }
+
+        let released = call_words(ep, &[D3_VFS_CLOSE, extra[0], 0, 0, 0, 0, 0, 0])
+            == D3_OP_ACK;
+        extra[0] = u64::MAX;
+        ok &= released;
+        if released {
+            // Reuse the name: the file table can already be full on repeat runs.
+            ok &= fill_big(ep) == D3_BULK_MAX as u64;
+        }
+    }
+    for h in extra {
+        if h != u64::MAX {
+            ok &= call_words(ep, &[D3_VFS_CLOSE, h, 0, 0, 0, 0, 0, 0]) == D3_OP_ACK;
+        }
+    }
+    ok
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_entry() -> ! {
     print("[BR] alive\n");
@@ -345,6 +424,16 @@ pub extern "C" fn rust_entry() -> ! {
             park();
         }
     };
+
+    if wrote != D3_BULK_MAX as u64 || !create_full_probe(ep_t, fd_t) {
+        print("[BR] FAIL reason=create-full\n");
+        let _ = call_words(ep_t, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+        let _ = call_words(ep_v, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+        print("[BR] epochs-released\n");
+        print("[BR] parked\n");
+        park();
+    }
+    print("[BR] create-full no-mutation=1 recovered=1\n");
 
     // The READ op's own gates on the bulk alphabet: len==0 →
     // malformed; a foreign handle → bad-handle.
