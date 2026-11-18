@@ -378,6 +378,26 @@ mod tests {
     }
 
     #[test]
+    fn row33_ipc_call_init_notify_pm_exit_clobbers() {
+        assert_call_clobbers(
+            "init/src/pm_delegation.rs", "fn notify_pm_exit(",
+            "inout(\"rax\") SYS_CALL => _,",
+            "inout(\"rdi\") CPTR_REGISTRY_ENDPOINT => _,",
+            "inout(\"rsi\") libveridian::ipc::OP_NOTIFY_EXIT => _,",
+        );
+    }
+
+    #[test]
+    fn row33_ipc_call_virtio_blk_deadline_clobbers() {
+        assert_call_clobbers(
+            "crates/virtio-blk-driver/src/main.rs", "    fn call_deadline(",
+            "inlateout(\"rax\") 33u64 => ret,",
+            "inout(\"rdi\") ep => _,",
+            "inout(\"rsi\") msg.words[0] => _,",
+        );
+    }
+
+    #[test]
     fn row33_ipc_call_body_excludes_comments_and_neighbors() {
         let src = r#"
 fn call() {

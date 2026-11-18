@@ -587,8 +587,8 @@ fn notify_pm_exit(tid: u64) {
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_CALL => _,
-            in("rdi") CPTR_REGISTRY_ENDPOINT,
-            in("rsi") libveridian::ipc::OP_NOTIFY_EXIT,
+            inout("rdi") CPTR_REGISTRY_ENDPOINT => _,
+            inout("rsi") libveridian::ipc::OP_NOTIFY_EXIT => _,
             inout("rdx") 0u64 => _,   // label
             inout("r10") 1u64 => _,  // one extra word: the dead-tid hint
             inout("r8") extra.as_ptr() as u64 => _,
