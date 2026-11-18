@@ -5,3 +5,6 @@ pub mod golden_madt;
 pub mod pmm_reservation;
 pub mod ownership;
 pub mod broker_delivery;
+
+/// F-BH2-5: BootloaderReclaimable release (production PMM mount).
+pub mod pmm_bootloader_reclaim;

@@ -125,6 +125,14 @@ pub fn init(boot_info: &'static BootInfo) {
             Ok(()) => crate::serial_println!("[PMM] reservation self-test passed ({} ranges)", rc),
             Err(reason) => crate::serial_println!("[PMM] RESERVATION SELF-TEST FAILED: {}", reason),
         }
+        // F-BH2-5: reclaim UEFI BOOT_SERVICES_* pages into the free pool,
+        // clipped against the same boot reservations. Boot services are
+        // already exited; runtime-services memory stays excluded.
+        let reclaimed = pmm.reclaim_bootloader_regions(&boot_info.memory_map, &reserved[..rc]);
+        crate::serial_println!(
+            "[PMM] bootloader reclaimable: {} frames released",
+            reclaimed
+        );
         crate::kprintln!(
             "[KERN] PMM: {} frames available ({} MiB usable)",
             pmm.free_frames(),
