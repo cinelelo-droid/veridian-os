@@ -123,13 +123,15 @@ e campanha de regressão executada no commit integrado.
   linha entretanto reassociada; verificar serialização e rebind/ACK.
 - [ ] `F-BH2-1`: reserva/ownership da extensão física mapeada para o kernel,
   incluindo a cauda além do comprimento do ficheiro.
-  **Corrigido no ramo `hoplite/lepreon-d295756e--boot-ownership`, por integrar**:
+  **Corrigido no ramo `hoplite/lepreon-d295756e--boot-ownership`; integrado
+  em `solo-integration` via PR #902 (18/11/2026, commits 27e522a/d5e60fe)**:
   commit `18ac67d29c4bec6516d277ed50dc4d09ff66c1d5`, com gates host/Miri,
   realocação e recusa por falta de memória em QEMU/TCG no
   [registo de ownership](docs/validation/2026-11-05-kernel-window.md).
 - [ ] `F-BH2-7`: inicialização de `BootInfo` antes de formar referências a
   campos com discriminantes e tags que exigem valores válidos.
-  **Corrigido e validado no ramo `hoplite/lepreon-d295756e`, por integrar**:
+  **Corrigido e validado no ramo `hoplite/lepreon-d295756e`; integrado em
+  `solo-integration` via PR #901 (18/11/2026, commits 70363cf/8590459)**:
   commit `6edc38b93b1420edb0d33259a15b45d9918570d1`, com reprodução anterior,
   testes de regressão, Miri e builds no
   [registo de evidência](docs/validation/2026-11-05-bootinfo.md).
@@ -178,9 +180,11 @@ pasta de origem não certifica o estado funcional do conteúdo.
   (`F-BH2-4`) através de alocação contígua única. Ver
   [evidência e limitações](docs/validation/2026-11-05-kernel-window.md).
   Não altera a disposição destes IDs na Wave 1; `F-BH2-5` continua aberto.
+  Integrado em `solo-integration` via PR #902 (18/11/2026).
   `F-BH2-6` foi corrigido no ramo
-  `hoplite/lepreon-d295756e--boot-ownership--boot-files`, por integrar,
-  commit `5c940a1ec8a514a74d2e70f24797e4b60b1c506f`: caps antes de alocar,
+  `hoplite/lepreon-d295756e--boot-ownership--boot-files`; integrado em
+  solo-integration via port direto do PR #903 (18/11/2026), correção
+  `5c940a1ec8a514a74d2e70f24797e4b60b1c506f`: caps antes de alocar,
   reads completos e recusa de kernels vazios/oversized em QEMU. Ver
   [evidência e perfil](docs/validation/2026-11-05-boot-files.md).
 - [ ] Tratar `F-BH2-3` juntamente com o achado canónico `A-BOOT-1-3`, pois o
