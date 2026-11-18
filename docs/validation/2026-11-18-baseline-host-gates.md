@@ -53,3 +53,22 @@ Ambos **Finished** sem erros (apenas warnings preexistentes, incluindo os
 - Delta vs. registo E1-R2 de 05/11: a baseline cresceu com os merges
   #901–#905; a suite passou de 947 para **948** testes (o teste T8b de
   integração do grant-scan somado no squash `73cbc1e1`).
+
+## Estado do CI observado (VAL-01, 18/11/2026)
+
+- O repo define três workflows ativos (`host`, `tcg-smoke`, `abi-freeze`),
+  mas **a linha `solo-integration` não contém `.github/workflows/`**: os PRs
+  contra esta baseline não disparam Actions (observado no PR #908: apenas
+  uma verificação externa Devin, sem runs do repo).
+- As últimas três execuções `tcg-smoke` no ramo `qoder/os-complete-2026-11-17`
+  (runs 44253664895, 44253300277, 44252499500, 18/11/2026) falharam em 3–4 s
+  com **nenhum passo executado** — classificadas como falha de
+  infraestrutura de arranque do runner (billing/disponibilidade), não como
+  defeito do repositório; os respetivos logs já expiraram no armazenamento
+  (404 na blob de logs), pelo que não é possível decompor mais.
+- Runs históricos de 05/11 nos ramos `hoplite/**` da stack de boot mostram
+  `tcg-smoke`/`abi-freeze` a passar e `host` misto (p.e. PR #907: tcg-smoke
+  e abi-freeze success, host failure 43m58s) — não reanalisados aqui.
+- Consequência para esta re-execução: os gates host/build desta linha têm
+  de ser executados manualmente (como acima) até a baseline adotar os
+  workflows ou estes serem transportados num ramo de integração.
