@@ -299,6 +299,90 @@ impl BuddyAllocator {
         self.initialized = true;
     }
 
+    /// F-BH2-5: release `BootloaderReclaimable` memory (UEFI
+    /// BOOT_SERVICES_CODE/DATA pages the bootloader labeled) into the free
+    /// pool. Boot services are already exited when the kernel runs, so
+    /// firmware will never touch these frames again; runtime-services
+    /// classes (`AcpiReclaimable`, `AcpiNvs`, `Reserved`) stay excluded.
+    /// The caller MUST pass the same reservation slice used at
+    /// `init_with_reservations`, so boot-critical ranges living inside a
+    /// reclaimable region (boot stack, kernel window, initrd) remain
+    /// excluded. Returns the number of frames reclaimed.
+    pub fn reclaim_bootloader_regions(
+        &mut self,
+        memory_map: &veridian_shared::boot_info::MemoryMap,
+        reserved: &[(u64, u64)],
+    ) -> u64 {
+        const RECLAIM_RESERVATION_CAP: usize = 64;
+        assert!(
+            reserved.len() <= RECLAIM_RESERVATION_CAP,
+            "F-BH2-5 reclaim reservation overflow"
+        );
+        let mut clips: [(u64, u64); RECLAIM_RESERVATION_CAP] = [(0, 0); RECLAIM_RESERVATION_CAP];
+        let mut clip_count = 0usize;
+        for raw in reserved.iter().copied() {
+            if raw.0 >= raw.1 {
+                continue;
+            }
+            clips[clip_count] = raw;
+            clip_count += 1;
+        }
+        for i in 1..clip_count {
+            let key = clips[i];
+            let mut j = i;
+            while j > 0 && clips[j - 1].0 > key.0 {
+                clips[j] = clips[j - 1];
+                j -= 1;
+            }
+            clips[j] = key;
+        }
+
+        let mut reclaimed: u64 = 0;
+        for region in memory_map.regions() {
+            if region.kind != veridian_shared::boot_info::MemoryRegionKind::BootloaderReclaimable
+            {
+                continue;
+            }
+            let region_start = region.start.max(0x10_0000);
+            let region_end = region.start + region.size;
+            let mut start = (region_start + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+            let mut end = region_end & !(PAGE_SIZE - 1);
+            if start >= end {
+                continue;
+            }
+            for &(raw_start, raw_end) in &clips[..clip_count] {
+                let res_start = raw_start & !(PAGE_SIZE - 1);
+                let res_end = (raw_end + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+                if start < res_end && end > res_start {
+                    if start >= res_start && end <= res_end {
+                        start = end;
+                    } else if start < res_start && end > res_end {
+                        let num_frames = ((res_start - start) / PAGE_SIZE) as u64;
+                        reclaimed += num_frames;
+                        self.total_frames += num_frames as usize;
+                        self.add_region(start, res_start);
+                        start = res_end;
+                    } else if end > res_end {
+                        start = res_end;
+                    } else {
+                        end = res_start;
+                    }
+                }
+                if start >= end {
+                    break;
+                }
+            }
+            if start >= end {
+                continue;
+            }
+            let num_frames = ((end - start) / PAGE_SIZE) as u64;
+            reclaimed += num_frames;
+            self.total_frames += num_frames as usize;
+            self.add_region(start, end);
+        }
+        reclaimed
+    }
+
     /// Add a contiguous region to the free lists.
     /// Greedily creates the largest possible blocks.
     fn add_region(&mut self, mut start: u64, end: u64) {

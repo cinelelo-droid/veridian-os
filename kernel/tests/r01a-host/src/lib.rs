@@ -30,6 +30,7 @@ pub mod boot_info {
         AcpiReclaimable,
         LoaderData,
         BootServices,
+        BootloaderReclaimable,
         RuntimeServices,
     }
     #[derive(Clone, Copy)]
