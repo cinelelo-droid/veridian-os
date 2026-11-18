@@ -105,7 +105,9 @@ documentados pelos autores nos respetivos registos de validação e **não
 foram re-executados** no ambiente do orquestrador (sem toolchain Rust/QEMU);
 re-executar os gates no checkout antes de declarar a baseline certificada.
 RUN-01, SEC-01 (F-GC-2, F-IRQ-11), F-BH2-5 e as observações de timeout
-debug/registry do smoke continuam abertos.
+debug/registry do smoke continuam abertos. Ponto de situação dos ramos e
+PRs frente à baseline (18/11/2026), com os drafts #904/#906/#907 realinhados
+para solo-integration: [docs/branches/status-2026-11-18.md](docs/branches/status-2026-11-18.md).
 
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
