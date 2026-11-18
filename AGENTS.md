@@ -182,8 +182,9 @@ pasta de origem não certifica o estado funcional do conteúdo.
   Não altera a disposição destes IDs na Wave 1; `F-BH2-5` continua aberto.
   Integrado em `solo-integration` via PR #902 (18/11/2026).
   `F-BH2-6` foi corrigido no ramo
-  `hoplite/lepreon-d295756e--boot-ownership--boot-files`, por integrar,
-  commit `5c940a1ec8a514a74d2e70f24797e4b60b1c506f`: caps antes de alocar,
+  `hoplite/lepreon-d295756e--boot-ownership--boot-files`; integrado em
+  solo-integration via port direto do PR #903 (18/11/2026), correção
+  `5c940a1ec8a514a74d2e70f24797e4b60b1c506f`: caps antes de alocar,
   reads completos e recusa de kernels vazios/oversized em QEMU. Ver
   [evidência e perfil](docs/validation/2026-11-05-boot-files.md).
 - [ ] Tratar `F-BH2-3` juntamente com o achado canónico `A-BOOT-1-3`, pois o
