@@ -42,6 +42,18 @@ Rebase mecânico contra `solo-integration` não é executável nem útil:
 - `solo-integration` mantém-se sem `.github/workflows/` — PRs contra
   esta baseline não disparam Actions; gates continuam manuais.
 
+## Frentes acrescentadas (prosseguimento autónomo)
+
+- **#912** (novo, Wave 1): heal `F-GC-1` — `PENDING_AFTER_SET` emitido
+  exatamente uma vez por SYS_SEND entregue; pins do guestctl re-aimed;
+  bloco duplicado do ledger AUDIT_FINDINGS removido (fixa os pins de
+  contagem F-GC e F-IRQ-11); emenda sec.8 + rebake com
+  `check-abi-freeze.sh` PASS. Preexistente descoberto: `r01b-runtime-ipc`
+  bit-rotted no tip (20 erros na base).
+- **INT-01**: triagem dos 69 PRs abertos em
+  `docs/branches/triage-2026-11-18-open-prs.md` (entregue no PR #911);
+  suplantados ancestry: #26/#29/#30/#31.
+
 ## Ambiente de autoria — limites ativos
 
 - QEMU/KVM indisponível: gates de arranque não executáveis.
