@@ -109,6 +109,33 @@ debug/registry do smoke continuam abertos. Ponto de situação dos ramos e
 PRs frente à baseline (18/11/2026), com os drafts #904/#906/#907 realinhados
 para solo-integration: [docs/branches/status-2026-11-18.md](docs/branches/status-2026-11-18.md).
 
+**2.ª sessão de 18/11/2026 (desenvolvimento):** o PR #904 (F-GC-2) foi
+retomado e rebased sobre a baseline integrada (mergeable; gates 950 host +
+builds re-executados). Novos PRs: #908 (gates host/builds da baseline
+re-executados pelo orquestrador — 948/0/19 + 19 doctests, dois builds
+Finished; CI atual classificado como falha de infraestrutura de runner em
+arranque, e a linha Solo mantém-se sem workflows), #909 contra a linha
+Wave 1 (F-IRQ-11: correção de produção publicada em draft, espelho host
+corrigido, harness focado 7/7; suite r01a Wave bloqueada por memcg ~4 GiB
+com OOM SIGKILL, e #PF em `mm::init` por diagnosticar com QEMU) e #910
+(F-BH2-5: `reclaim_bootloader_regions` no PMM com 3 testes host, suite
+951/0/19; draft bloqueado até smoke TCG). Para o PR #907 recomenda-se port
+direto auditável como no #903 em vez de rebase mecânico. Ver [ponto de
+situação da 2.ª sessão](docs/branches/status-2026-11-18-session2.md).
+
+**3.ª frente (18/11/2026, prosseguimento autónomo):** INT-01 recebeu a
+primeira passagem documental dos 69 PRs abertos
+([triagem](docs/branches/triage-2026-11-18-open-prs.md)): cadeia echo
+(#2–#22) por raiz, 37 WAVE_LINE, 6 targets Solo; suplantados verificados
+por ancestry contra `wave1/integration`: **#26, #29, #30, #31**
+(fechar por registo); #24/#33 têm 2–3 patches únicos. O PR #912 abriu o
+heal de `F-GC-1` na linha Wave 1 (emissão única de PENDING_AFTER_SET,
+pins re-aimed, dedução do bloco duplicado do ledger AUDIT_FINDINGS que
+deixava os pins de contagem vermelhos, emenda sec.8 + rebake do
+manifesto ABI com freeze guard PASS). Descoberta preexistente: a feature
+`r01b-runtime-ipc` não compila no tip Wave 1 (20 erros E0308/E0133 nos
+call sites do trace, verificados contra a base sem o heal).
+
 ### RUN-01 — Fechar os bloqueios de execução registados em Wave 1
 
 **Estado:** aberto na fonte. No ledger Wave 1 consultado, tratar:
