@@ -3999,11 +3999,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 );
                 // F-E2E-SVC-2: the line is shared across bindings — mask
                 // only once no live binding remains on it.
-                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE
-                    && !abi::irq_line_still_bound(dead_irq)
-                {
-                    let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
-                }
+                abi::mask_unbound_irq_line(dead_irq);
             }
             result
         }
@@ -5030,11 +5026,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 );
                 // F-E2E-SVC-2: the line is shared across bindings — mask
                 // only once no live binding remains on it.
-                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE
-                    && !abi::irq_line_still_bound(dead_irq)
-                {
-                    let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
-                }
+                abi::mask_unbound_irq_line(dead_irq);
             }
 
             // m-4 (26.9): recheck + dedupe + insert + program under ONE
@@ -8553,11 +8545,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 #[cfg(target_os = "none")]
                 // F-E2E-SVC-2: the line is shared across bindings — mask
                 // only once no live binding remains on it.
-                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE
-                    && !abi::irq_line_still_bound(dead_irq)
-                {
-                    let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
-                }
+                abi::mask_unbound_irq_line(dead_irq);
             }
             let caller_root = match current_cspace_root() {
                 Ok(r) => r.object_handle(),
@@ -8966,11 +8954,7 @@ fn dispatch_inner(frame: &mut SyscallFrame) -> u64 {
                 #[cfg(target_os = "none")]
                 // F-E2E-SVC-2: the line is shared across bindings — mask
                 // only once no live binding remains on it.
-                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE
-                    && !abi::irq_line_still_bound(dead_irq)
-                {
-                    let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
-                }
+                abi::mask_unbound_irq_line(dead_irq);
             }
             let caller_root = match current_cspace_root() {
                 Ok(r) => r.object_handle(),

@@ -260,7 +260,7 @@ fn armed_f_irq_11_drain_leg_reconsults_or_inhold() {
     // (mask-if-still-unbound) or the mask moved inside the evict hold.
     // EXPECTED RED at pin.
     let abi = scope_text(ABI_RS);
-    let leg = region_after(&abi, "if evicted {", "ioapic::mask(entry.irq)");
+    let leg = region_after(&abi, "if evicted {", "mask_unbound_irq_line(entry.irq)");
     assert!(
         leg_healed(leg, "ioapic::mask(entry.irq)"),
         "heal: drain mask leg re-consults BOUND_INTERRUPTS or moved in-hold"

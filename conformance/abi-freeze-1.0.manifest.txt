@@ -629,6 +629,8 @@ fn pending_irq_deliveries_dropped() -> u64 (pub(crate)) cfg(test)
 fn drain_pending_irq_deliveries()
 fn unbind_irq_lines_for_claim(device: crate::platform::device_tree::DeviceId, claim_gen: u32,) -> heapless::Vec<u16, 16>
 fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16>
+fn mask_unbound_irq_line(irq: u16) (pub(crate)) cfg(target_os = "none")
+fn irq11_native_self_test() (pub(crate)) cfg(all(feature = "sec01-irq11-selftest", target_os = "none"))
 fn irq_line_still_bound(irq: u16) -> bool
 fn msi_rearm(vector: u16) -> bool
 fn irq_ack_allowed(bound: &BoundInterrupt, ack_cap: &crate::cap::capability::Capability,) -> bool
@@ -781,7 +783,7 @@ body SYS_PRINT sha256:247a75ad54bd15c6
 body SYS_YIELD sha256:661d418b31787391
 body SYS_CNODE_MINT sha256:e31974b630440383
 body SYS_CNODE_MOVE sha256:5243670b6a42c3da
-body SYS_CNODE_REVOKE sha256:b26c9d2578582fe4
+body SYS_CNODE_REVOKE sha256:683ee89678fc2755
 body SYS_SIGNAL sha256:8db1b48b274a86c6
 body SYS_WAIT sha256:07e73ae9c4b1e325
 body SYS_TCB_SET_FAULT_HANDLER sha256:770b3f85a58019dd
@@ -790,7 +792,7 @@ body SYS_TCB_FAULT_REPLY sha256:aacf7fbbefabd23f
 body SYS_VSPACE_CREATE sha256:cceb92efff88da47
 body SYS_VSPACE_MAP_FRAME sha256:80dd9915a055e7db
 body SYS_IOPORT_ENABLE sha256:56100962b525ba82
-body SYS_INTERRUPT_BIND sha256:306d87e83eb1ec93
+body SYS_INTERRUPT_BIND sha256:e61254ba2c97fd45
 body SYS_CALL sha256:21883e597d5a62dd
 body SYS_REPLY_RECV sha256:c02674c0714f41f9
 body SYS_REPLY sha256:a8595e8e046949b9
@@ -832,7 +834,7 @@ body SYS_DMA_ATTACH_DEVICE sha256:c6605e505fae4b3f
 body SYS_DMA_DETACH_DEVICE sha256:064943a40651aeba
 body SYS_DMA_RESERVED_67 | SYS_DMA_RESERVED_68 | SYS_DMA_RESERVED_69 sha256:27e6ec4828974d92
 body SYS_DEVICE_CLAIM sha256:00938e8f8ac09442
-body SYS_INTERRUPT_MSI_BIND sha256:3eaaea6a10b9fc1c
+body SYS_INTERRUPT_MSI_BIND sha256:c6f0713549b8b84e
 body SYS_DEVICE_CFG sha256:7449ebfa9929e77a
 body SYS_TCB_EXIT_STATUS sha256:c4c92954587d7852
 body SYS_SHAREDFRAME_DERIVE sha256:72528598530267a8
@@ -843,7 +845,7 @@ body SYS_SHAREDFRAME_DMA_PROGRAM sha256:269d7c1bb0d82bbd
 body SYS_SHAREDFRAME_DMA_UNBIND sha256:ad8faa019cc7f848
 body SYS_SHAREDFRAME_PROTECT sha256:3ac2a6a31e7d36be
 body SYS_SHAREDFRAME_DMA_WIDEN sha256:a7c108554ff11734
-body SYS_IRQ_CONTROL sha256:0027b918a7a3188a
+body SYS_IRQ_CONTROL sha256:b6de546fcab5bc83
 body SYS_VM_RESET sha256:44fdbcfe1d58597f
 body SYS_VM_VCPU_INIT sha256:e173f5670c60ee33
 tail SYS_NBSEND -> 0
@@ -1786,6 +1788,7 @@ A-EXP-IRQ-2-RENUMBER-ROW-88.md sha256:bf0d22907d0caa1b
 A-G19-1-RECLAIM-THREAD-DOOR-ENQUEUE.md sha256:ed841bd5ab9a5368
 A-IPC5-1-ABSOLUTE-DEADLINE.md sha256:9d7df69fb29bb96d
 A-M38-2-DDENV-CORROBORATE-MINT.md sha256:e7f746ba8368d50f
+A-SEC01-IRQ11-MASK-COMMIT.md sha256:304c7ef6e5222ab7
 A-U5-1-ASSIST-EPOCH-TAG.md sha256:3e1ce82d986ff31e
 A-W9INS-DOC-REORDER.md sha256:f4d883c3a2009fb7
 ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md sha256:62759b43d1e1c12e

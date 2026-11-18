@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [features]
+sec01-irq11-selftest = []
 default = []
 # development-only concession pending the untyped-debit design; not a production capability
 vspace-map-anon = []

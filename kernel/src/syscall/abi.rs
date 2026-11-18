@@ -1410,7 +1410,7 @@ pub fn drain_pending_irq_deliveries() {
                         let _ = route;
                     } else {
                         #[cfg(target_os = "none")]
-                        let _ = crate::arch::x86_64::ioapic::mask(entry.irq);
+                        mask_unbound_irq_line(entry.irq);
                     }
                     crate::serial_println!(
                         "[IRQ] bound IRQ {} reclaimed: notification cap is dead",
@@ -1571,6 +1571,57 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
     #[cfg(any(feature = "iommu-program", test))]
     drain_orphaned_msi_routes();
     evicted
+}
+
+#[path = "irq_mask.rs"]
+mod irq_mask;
+
+/// F-IRQ-11 / F-E2E-SVC-2: the bound consult and hardware effect are one
+/// IRQ-atomic registry hold. BIND programs under the same registry lock;
+/// IOAPIC takes only its own leaf lock. No CAP_SPACE/CDT acquisition here.
+#[cfg(target_os = "none")]
+pub(crate) fn mask_unbound_irq_line(irq: u16) {
+    if irq >= crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+        return; // Preserve INTx bounds and MSI's separate release path.
+    }
+    let commit = || irq_mask::mask_if_unbound(
+        &BOUND_INTERRUPTS, irq, |entry| entry.irq,
+        crate::arch::x86_64::ioapic::mask,
+    );
+    let _ = crate::arch::x86_64::interrupts::without_interrupts(commit);
+}
+
+/// Dedicated BSP profile: real IOAPIC mask readback and rebound preservation.
+/// Uses a boot-only registry fixture; it does not inject IRQs or run syscalls.
+#[cfg(all(feature = "sec01-irq11-selftest", target_os = "none"))]
+pub(crate) fn irq11_native_self_test() {
+    use crate::arch::x86_64::{interrupts, ioapic};
+    use crate::cap::capability::{CapRights, CapType, Capability};
+    interrupts::without_interrupts(|| {
+        const LINE: u16 = 23; // Last entry of Q35's 24-entry IOAPIC.
+        assert!(BOUND_INTERRUPTS.lock().iter().all(Option::is_none));
+        let original = ioapic::probe_read_rte(LINE);
+        ioapic::configure_irq(LINE, 55, 0, true).unwrap();
+        ioapic::unmask(LINE).unwrap();
+        assert_eq!(ioapic::probe_read_rte(LINE).0 & (1 << 16), 0);
+        mask_unbound_irq_line(LINE);
+        assert_ne!(ioapic::probe_read_rte(LINE).0 & (1 << 16), 0);
+        crate::serial_println!("[IRQ11] unbound line masked: real RTE confirmed");
+        BOUND_INTERRUPTS.lock()[0] = Some(BoundInterrupt {
+            irq: LINE,
+            notification: Capability::new(CapType::Notification, CapRights::ALL, 0),
+            badge: 2, claim: None, msi: None, handler: None,
+        });
+        ioapic::configure_irq(LINE, 55, 0, true).unwrap();
+        ioapic::unmask(LINE).unwrap();
+        mask_unbound_irq_line(LINE);
+        assert_eq!(ioapic::probe_read_rte(LINE).0 & (1 << 16), 0);
+        crate::serial_println!("[IRQ11] rebound line remains unmasked: real RTE confirmed");
+        BOUND_INTERRUPTS.lock()[0] = None;
+        ioapic::probe_restore_rte(LINE, original);
+        assert_eq!(ioapic::probe_read_rte(LINE), original);
+        crate::serial_println!("[IRQ11] PASS RTE restored; BSP readback only");
+    });
 }
 
 /// F-E2E-SVC-2: true while any registry entry still binds `irq`.

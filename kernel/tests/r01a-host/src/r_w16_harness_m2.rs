@@ -127,7 +127,8 @@ mod tests {
     fn shadow_scheduler_mirror_behaviour() {
         let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
-        let idx = create_kernel_thread("reclaim", 128, test_entry);
+        let idx = create_kernel_thread("reclaim", 128, test_entry)
+            .expect("[SCHED] No free thread slots!");
         {
             let g = THREADS[idx].lock();
             let entry = g.as_ref().expect("spawn installed no slot");

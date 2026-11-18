@@ -1843,6 +1843,12 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     // ── Phase 12: IPC Self-Test ──────────────────────────────────────
     run_bringup_self_tests();
 
+    #[cfg(feature = "sec01-irq11-selftest")]
+    {
+        syscall::irq11_native_self_test();
+        arch::x86_64::interrupts::halt_loop();
+    }
+
     // ── Boot complete ─────────────────────────────────────────────────
     kprintln!();
     kprintln!("═══════════════════════════════════════════════════");
