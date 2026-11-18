@@ -248,3 +248,10 @@ SMP/hw claims deliberately out of scope: host passes != SMP proof.
 (bookkeeping green, 2 defect pins red-by-design) + `rustfmt --edition
 2021` own pin only + marker scan + US-ASCII -- verbatim tails in the
 sidecar. Remote CI ambient-red -- classified vs siblings.
+
+## Disposition addendum (gc1-trace-heal, 18/11/2026)
+
+F-GC-1 closed by the heal lane `fix/w1-gc1-trace-duplicate`: the
+duplicate PENDING_AFTER_SET emission is removed (exactly one event per
+delivered send). Records re-aims and gates: `docs/tracku/FIX_W25_GC1_TRACE.md`.
+F-GC-2 remains OPEN (live-IOPB disarm on revoke).

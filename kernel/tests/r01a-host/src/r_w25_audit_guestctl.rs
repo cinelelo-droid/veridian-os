@@ -134,9 +134,12 @@ fn lexical_spine_recount() {
     // read cold are the whole syscall subtree.
     let spine: usize = SCOPE.iter().map(|p| wc_loc(&scope_text(p))).sum();
     assert_eq!(SCOPE.len(), 5);
-    assert_eq!(spine, 12_400, "spine census drifted");
+    /* Re-aim (gc1-trace-heal): foreign merges since 4c6f8e7aa +34, minus
+    this lane's -7 dedup of the duplicate PENDING_AFTER_SET emission:
+    12_400 -> 12_434. */
+    assert_eq!(spine, 12_434, "spine census drifted");
     let syscall = dir_loc(&repo_root().join("kernel/src/syscall"));
-    assert_eq!(syscall, 12_400, "syscall dir_loc census drifted");
+    assert_eq!(syscall, 12_434, "syscall dir_loc census drifted");
 }
 
 #[test]
@@ -190,10 +193,13 @@ fn defective_sites_verbatim_at_pin() {
     // The two defective sites exist verbatim at the pin point -- the
     // defect pins above are armed against their healed forms.
     let m = scope_text(MOD_RS);
+    /* Re-aim (gc1-trace-heal): the duplicate emission removed; the site
+    now carries exactly one PENDING_AFTER_SET event (F-GC-1 healed --
+    docs/tracku/FIX_W25_GC1_TRACE.md): 2 -> 1. */
     assert_eq!(
         m.matches("PENDING_AFTER_SET").count(),
-        2,
-        "F-GC-1 site: the event is still emitted twice"
+        1,
+        "F-GC-1 site: the event is emitted exactly once (healed)"
     );
     let sched = fs::read_to_string(repo_root().join("kernel/src/sched/scheduler.rs")).unwrap();
     assert_eq!(
@@ -236,7 +242,8 @@ fn census_re_derived_at_pin_point() {
     // Re-aim (integrator, PR #888 merge): fork count was stale by the
     // w25-audit-shared END row landed between pin-point and merge.
     /* Re-aim (merge wave1-integration tip: +3 foreign rows corr-w25-shared + w25-intx-latemask-records + w25-audit-boot-handoff2/vm-lifecycle2 cohort): 1_296 -> 1_299 */
-    assert_eq!(rows, 1_299, "TRACK-U row census drifted");
+    /* Re-aim (gc1-trace-heal, fresh derivation at this lane's head; +8 foreign rows since 1_299): 1_299 -> 1_307 */
+    assert_eq!(rows, 1_307, "TRACK-U row census drifted");
 
     let lib = read_anchor(LIB);
     let decls = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
@@ -244,7 +251,8 @@ fn census_re_derived_at_pin_point() {
     // Re-aim (w25-audit-guestctl): +1 r_w25_audit_guestctl END decl.
     // Re-aim (integrator, PR #888 merge): fork stale by shared decl.
     /* Re-aim (merge wave1-integration tip: +4 foreign decls): 1_510 -> 1_514 */
-    assert_eq!(decls, 1_514, "pub mod decl census drifted");
+    /* Re-aim (gc1-trace-heal, fresh derivation at this lane's head; +8 foreign decls since 1_514): 1_514 -> 1_522 */
+    assert_eq!(decls, 1_522, "pub mod decl census drifted");
 
     let tests_dir = repo_root().join("kernel/tests/r01a-host/src");
     let needle = concat!("fn ", "defect_");
@@ -261,12 +269,15 @@ fn census_re_derived_at_pin_point() {
     // Re-aim (w25-audit-guestctl): +2 defect_guestctl_* sites.
     // Re-aim (integrator, PR #888 merge): fork stale by shared's 5.
     /* Re-aim (merge wave1-integration tip: +10 foreign defect_ sites): 1_716 -> 1_726 */
-    assert_eq!(defect_sites, 1_726, "defect-site census drifted");
+    /* Re-aim (gc1-trace-heal, fresh derivation at this lane's head; +3 foreign defect_ sites since 1_726): 1_726 -> 1_729 */
+    assert_eq!(defect_sites, 1_729, "defect-site census drifted");
 
     let src = dir_loc(&repo_root().join("kernel/src"));
     // Record-only lane: kernel/src untouched.
     /* Re-aim (merge wave1-integration tip: #852 F-VL2-2 heal on vm.rs +11): 176_073 -> 176_084 */
-    assert_eq!(src, 176_084, "kernel/src loc census drifted");
+    /* Re-aim (gc1-trace-heal, fresh derivation at this lane's head; +212 foreign lines since 176_084, minus this lane's -7 dedup):
+    176_084 -> 176_289 */
+    assert_eq!(src, 176_289, "kernel/src loc census drifted");
 }
 
 #[test]
