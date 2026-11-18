@@ -358,6 +358,26 @@ mod tests {
     }
 
     #[test]
+    fn row33_ipc_call_bootcheck_doomed_client_clobbers() {
+        assert_call_clobbers(
+            "bootcheck/src/gauntlet.rs", "fn reg_doomed_client_entry(",
+            "inout(\"rax\") SYS_CALL => word0,",
+            "inout(\"rdi\") CPTR_REGISTRY_ENDPOINT => _,",
+            "inout(\"rsi\") 2u64 => _,",
+        );
+    }
+
+    #[test]
+    fn row33_ipc_call_bootcheck_lookup_clobbers() {
+        assert_call_clobbers(
+            "bootcheck/src/gauntlet.rs", "fn reg_lookup_call(",
+            "inout(\"rax\") SYS_CALL => word0,",
+            "inout(\"rdi\") CPTR_REGISTRY_ENDPOINT => _,",
+            "inout(\"rsi\") 2u64 => _,",
+        );
+    }
+
+    #[test]
     fn row33_ipc_call_body_excludes_comments_and_neighbors() {
         let src = r#"
 fn call() {

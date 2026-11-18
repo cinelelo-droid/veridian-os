@@ -1352,8 +1352,8 @@ fn reg_doomed_client_entry() -> ! {
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_CALL => word0,
-            in("rdi") CPTR_REGISTRY_ENDPOINT,
-            in("rsi") 2u64, // OP_LOOKUP (libveridian::ipc)
+            inout("rdi") CPTR_REGISTRY_ENDPOINT => _,
+            inout("rsi") 2u64 => _, // OP_LOOKUP (libveridian::ipc)
             inout("rdx") 0u64 => _, // label
             inout("r10") 4u64 => _, // extra words — keeps the CALL off the fastpath
             inout("r8") name.as_ptr() as u64 => _,
@@ -1371,7 +1371,9 @@ fn reg_doomed_client_entry() -> ! {
         REG_DOOMED_TIMED_OUT.store(true, Ordering::Relaxed);
         print("[reg-doomed] call timed out in reply-wait\n");
     } else {
-        print("[reg-doomed] call returned before the deadline\n");
+        print("[reg-doomed] call returned before the deadline word0=");
+        print_u64(word0);
+        print("\n");
     }
     // Hand the CPU back: drop below the caller and suspend — bootcheck
     // stays the only high-priority actor until the fixture completes.
@@ -1396,8 +1398,8 @@ fn reg_lookup_call(out: &mut RecvOutput, timeout_us: u64) -> u64 {
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_CALL => word0,
-            in("rdi") CPTR_REGISTRY_ENDPOINT,
-            in("rsi") 2u64, // OP_LOOKUP (libveridian::ipc)
+            inout("rdi") CPTR_REGISTRY_ENDPOINT => _,
+            inout("rsi") 2u64 => _, // OP_LOOKUP (libveridian::ipc)
             inout("rdx") 0u64 => _, // label
             inout("r10") 4u64 => _, // extra words: the (empty) service name
             inout("r8") name.as_ptr() as u64 => _,
@@ -1464,7 +1466,7 @@ pub(crate) fn validate_registry_reply_failure() -> bool {
         print("[REG] reply-failure tolerated: SKIP (priority control failed)\n");
         let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
     } else {
-        let _ = tcb_start(REG_DOOMED_TCB_SLOT);
+        let start_rc = tcb_start(REG_DOOMED_TCB_SLOT);
         // The caller (128) outranks the starved server (60): these
         // yields run bootcheck or the doomed thread, never the server,
         // until the armed deadline has fired in reply-wait and the
@@ -1488,6 +1490,17 @@ pub(crate) fn validate_registry_reply_failure() -> bool {
         if doomed_timed_out && (word0 == 0 || word0 == 1) {
             print("[REG] reply-failure tolerated: PASS\n");
         } else {
+            print("[REG] diag probe=");
+            print_u64(probe);
+            print(" start=");
+            print_u64(start_rc);
+            print(" timed_out=");
+            print_u64(u64::from(doomed_timed_out));
+            print(" spins=");
+            print_u64(spins);
+            print(" post=");
+            print_u64(word0);
+            print("\n");
             fail!("[REG] reply-failure tolerated: FAIL\n");
         }
     }
