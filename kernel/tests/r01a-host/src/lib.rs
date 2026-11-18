@@ -12,9 +12,8 @@ pub mod g3_contract;
 /// Host facade: the syscall-ABI surface referenced by included kernel
 /// sources. Source of truth is shared/src/syscall_abi.rs — keep in sync
 /// (the host crate aliases itself as `veridian_shared`).
-pub mod syscall_abi {
-    pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
-}
+#[path = "../../../../shared/src/syscall_abi.rs"]
+pub mod syscall_abi;
 
 use core::ops::{Deref, DerefMut};
 
@@ -5466,3 +5465,10 @@ pub mod abi_gates;
 
 #[cfg(test)]
 mod aud055_tests;
+
+#[cfg(test)]
+#[path = "../../../../init/src/grant_sources.rs"]
+mod init_grant_sources;
+
+#[cfg(test)]
+mod init_grant_budget_tests;
